@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 296 of 466 subcommands
+  spelling is `-T` at the root and `-t` on the 299 of 471 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -93,6 +93,7 @@ Commands:
   ap|cxp                                 Payables controls: reconcile the vendor subledger against the control account, and run the named checks
   bank|banco                             Bank accounts and bank statements: master data and imported statements
   asset|activo                           Fixed asset register: the ledger of what the company owns and depreciates
+  inventory|inventario                   The inventory cost engine: items of merchandise, their cost and the cost of sales
   depreciation|depreciacion              The monthly depreciation run: compute it, look at it, then post it
   batch|lote                             Staged entry batches: list, inspect, check, post transactionally and reverse as a unit
   closing|cierre-proceso                 The close as a process: conduct it, read it, and hand over the dossier that proves it
@@ -2467,9 +2468,9 @@ Usage: mnemosine account role set|fijar [options] <role> <code>
 Repoint a role to another account, or create a qualified variant
 
 Arguments:
-  role                     one of: activo_fijo, anticipo_clientes,
-                           anticipo_proveedores, banco, comision_bancaria,
-                           costo_ventas… (see role list)
+  role                     one of: activo_fijo, ajuste_inventario,
+                           anticipo_clientes, anticipo_proveedores, banco,
+                           comision_bancaria… (see role list)
   code                     account code the role should point to
 
 Options:
@@ -8184,6 +8185,128 @@ Examples:
   # An entity created before the seeding existed: give it the six classes.
   # Running it again creates nothing and overwrites no class you adjusted.
   mnemosine asset category seed --entity "Comercializadora del Bajío"
+```
+
+## `mnemosine inventory` (alias: inventario)
+
+```
+Usage: mnemosine inventory|inventario [options] [command]
+
+The inventory cost engine: items of merchandise, their cost and the cost of
+sales
+
+Options:
+  -h, --help      display help for command
+
+Commands:
+  item|articulo   The item master: the merchandise an entity buys and sells
+  help [command]  display help for command
+```
+
+### `mnemosine inventory item` (alias: articulo)
+
+```
+Usage: mnemosine inventory item|articulo [options] [command]
+
+The item master: the merchandise an entity buys and sells
+
+Options:
+  -h, --help                     display help for command
+
+Commands:
+  create|crear [options] <code>  Create an item of merchandise, with the formula
+                                 of inventory_cost_formula and its accounts from
+                                 the roles
+  list|listar [options]          List the items of the entity with their
+                                 formula, units, value and accounts
+  show|ver [options] <code>      Show one item: its formula, units, value,
+                                 average unit cost and accounts
+  help [command]                 display help for command
+```
+
+#### `mnemosine inventory item create` (alias: crear)
+
+```
+Usage: mnemosine inventory item create|crear [options] <code>
+
+Create an item of merchandise, with the formula of inventory_cost_formula and
+its accounts from the roles
+
+Arguments:
+  code                     the item code, unique in the entity
+
+Options:
+  --name <text>            the item name
+  --description <text>     a longer description
+  --type <type>            the item type: merchandise, raw-material,
+                           work-in-process, finished-good; only merchandise is
+                           costed (default: "merchandise")
+  --json                   JSON output
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+The entity must answer lleva_inventarios = perpetuos. The item takes the formula inventory_cost_formula gives when it is created (weighted_average or fifo; LIFO is refused) and keeps it; its inventory, cost-of-sales and revenue accounts are those of the roles inventario, costo_ventas and ingreso. Nothing is posted: the item is born with no units and no value.
+
+Examples:
+  mnemosine inventory item create SODA-600 --name "Cola soda 600 ml" --entity "Acme SA"
+  mnemosine inventory item create SODA-600 --name "Cola soda 600 ml" --json
+```
+
+#### `mnemosine inventory item list` (alias: listar)
+
+```
+Usage: mnemosine inventory item list|listar [options]
+
+List the items of the entity with their formula, units, value and accounts
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  -n, --limit <n>                          maximum rows to return
+  --offset <n>                             skip this many rows
+  -s, --status <state...>                  filter by lifecycle state (repeatable)
+  -a, --all                                no default limit; include archived and closed
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Examples:
+  mnemosine inventory item list --entity "Acme SA"
+  mnemosine inventory item list --status inactive --json
+```
+
+#### `mnemosine inventory item show` (alias: ver)
+
+```
+Usage: mnemosine inventory item show|ver [options] <code>
+
+Show one item: its formula, units, value, average unit cost and accounts
+
+Arguments:
+  code                                     the item code
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Examples:
+  mnemosine inventory item show SODA-600 --entity "Acme SA"
+  mnemosine inventory item show SODA-600 --json
 ```
 
 ## `mnemosine depreciation` (alias: depreciacion)
