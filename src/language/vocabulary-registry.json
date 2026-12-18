@@ -7117,6 +7117,30 @@
     },
     {
       "class": "policy-key",
+      "where": "fx_bank_amount_vat_rate",
+      "es": "fx_bank_amount_vat_rate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-1164): the rate the PPD VAT of a payment or collection booked at the bank's amount is converted at."
+    },
+    {
+      "class": "policy-value",
+      "where": "fx_bank_amount_vat_rate/bank_rate",
+      "es": "bank_rate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the VAT is converted at the bank amount over the foreign amount."
+    },
+    {
+      "class": "policy-value",
+      "where": "fx_bank_amount_vat_rate/published_rate",
+      "es": "published_rate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the VAT is converted at the published rate of the day, as before the key."
+    },
+    {
+      "class": "policy-key",
       "where": "role_repoint_with_history",
       "es": "role_repoint_with_history",
       "en": null,
