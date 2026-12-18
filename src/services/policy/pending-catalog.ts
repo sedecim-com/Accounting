@@ -1173,14 +1173,19 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 40,
   },
   {
+    // MNE-001-849 (#111) · Reader: `readPtuMonthly` (ptu.ts), once per `ptu accrue`; with no (the default)
+    // the leaf refuses, and any value it does not know fails closed. `declararPtu` (provisions-run.ts)
+    // points the benefit run to that leaf.
     key: 'provision_ptu_mensual',
     textKey: 'monthly_ptu_accrual',
     jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Does the firm provision PTU monthly, or only at year end?',
     impact:
-      'A monthly PTU provision needs an ESTIMATE of the year\'s taxable profit, which is a judgement. Provisioning ' +
-      'only at close leaves eleven months without the charge, and a twelfth carrying all of it.',
+      'A monthly PTU provision needs an ESTIMATE of the year\'s taxable profit, and so of its PTU, which is a ' +
+      'judgement: with si, `ptu accrue` drafts each month 1/12 of the firm\'s estimate and `ptu close` books the ' +
+      'difference at year end. Provisioning only at close leaves eleven months without the charge, and a twelfth ' +
+      'carrying all of it.',
     options: [
       { value: 'no', label: 'Only at year end, once taxable profit is known' },
       { value: 'si', label: 'Monthly, over estimated taxable profit' },
