@@ -2615,6 +2615,33 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 57,
   },
   {
+    // MNE-001-1164 (#1295) · The owner's answer to decision MNE-001-1152 (#1066, comment
+    // 7558447163): option (C), the bank's rate by default. Reader: `vatFxOf` (ar-ap-posting.ts),
+    // once per vendor payment or customer receipt, only when fx_payment_through_other_currency_account
+    // took a bank amount; any value it does not know fails closed.
+    key: 'fx_bank_amount_vat_rate',
+    textKey: 'fx_bank_amount_vat_rate',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'A foreign-currency payment or collection went through a peso bank account and was booked at what the bank moved (--bank-amount): at what rate is the IVA of a PPD that becomes creditable or due converted?',
+    impact:
+      'Governs the IVA line of `payment create` for a PPD vendor bill and of `receipt record` for a PPD customer invoice in a foreign currency, when fx_payment_through_other_currency_account is "bank_amount" and a bank amount was given; ar-ap-posting.ts reads it only then. The pending IVA always leaves at the document\'s rate. With "bank_rate" the IVA that becomes creditable (1130) or due (2120) is converted at the rate the bank converted at, the bank amount over the foreign amount: USD 116.00 at 18.00 paid with 2,140.00 on a day the DOF published 18.30 credits 295.17 (rate 18.4482758621). With "published_rate" it is converted at the published rate of the day, as before this key: 292.80. The realized exchange difference takes the gap, so the entry foots (44.83 and 47.20 of loss). The payment keeps the published rate of its day; a payment or collection without a bank amount is not affected.',
+    options: [
+      { value: 'bank_rate', label: 'At the rate the bank converted at: the bank amount over the foreign amount' },
+      { value: 'published_rate', label: 'At the published rate of the day, as before this key' },
+    ],
+    defaultValue: 'bank_rate',
+    defaultRationale:
+      'CFF art. 20, third paragraph, as the corpus quotes it, takes the rate at which the foreign currency was acquired, and the published rate only when there was no acquisition; the fourth sends the credit of a tax paid in a foreign currency to that rule. A payment through a peso account bought its dollars at the bank\'s rate, which the bank amount states. The owner chose it as the default of ADR-0006 for both sides (decision MNE-001-1152). The text does not say that dollars collected from a customer were acquired, which is why the published rate stays an answer the firm may give.',
+    whyAsking:
+      'When the bank converted the money, two rates are at hand for the IVA: the one the bank applied, which the bank amount states, and the one the DOF published for the day. Firms may differ, above all on a collection. Until you choose, I use the bank\'s, as the owner decided.',
+    whatIDo:
+      'With "bank_rate" I convert the IVA that becomes creditable or due at the bank amount over the foreign amount. With "published_rate" I convert it at the published rate of the day. Either way the realized exchange difference takes the gap.',
+    ifSkipped: 'I convert that IVA at the rate the bank converted at.',
+    priority: 57,
+  },
+  {
     // MNE-001-956 (#101) · A role repointed away from an account that still has a balance or open
     // documents. Reader: `setAccountRole` (account-roles-service.ts), once per repoint, only when the
     // account it leaves has history; any value it does not know fails closed.

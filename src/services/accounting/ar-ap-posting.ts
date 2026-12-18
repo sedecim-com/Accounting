@@ -887,8 +887,8 @@ const OTHER_CURRENCY_BANK_VALUES = ['refuse', 'bank_amount'];
  *
  * Through an account kept in another currency the bank converted the money at
  * the rate it sold it at (CFF art. 20, third paragraph: the rate at which
- * the foreign currency was acquired; read in the official text, last reform
- * DOF 09-04-2026, of which the corpus carries only the first paragraph), and
+ * the foreign currency was acquired; the corpus quotes it in mexico-cfdi.md,
+ * last reform DOF 09-04-2026), and
  * the panel key says what happens, read only then: "refuse" (the default)
  * refuses naming the key; "bank_amount" takes the amount the person declared,
  * in the functional currency the account must be kept in. Any other value
@@ -930,6 +930,44 @@ async function declaredBankAmount(
     throw new AccountingError('FX_BANK_CURRENCY_MISMATCH', { key: 'error.FX_BANK_CURRENCY_MISMATCH.bank_amount_missing', params });
   }
   return new Decimal(declared).toFixed(4);
+}
+
+/** fx_bank_amount_vat_rate: the rate the PPD VAT of a payment or receipt booked at the bank's amount is converted at. */
+const BANK_AMOUNT_VAT_RATE_POLICY = 'fx_bank_amount_vat_rate';
+const BANK_AMOUNT_VAT_RATE_VALUES = ['bank_rate', 'published_rate'];
+
+/**
+ * MNE-001-1164 · The exchange context the PPD VAT of a payment or receipt is
+ * released at (`ivaReclassLines`). Without a bank amount it is the payment
+ * day's published rate, as always. With one (`declaredBankAmount`) the panel
+ * key decides, read only then: "bank_rate", the default the owner chose in
+ * decision MNE-001-1152 (#1066), converts the VAT that becomes creditable or
+ * due at the rate the bank converted at, the bank amount over the foreign
+ * amount, to the rate column's ten decimals (CFF art. 20, third and fourth
+ * paragraphs: the rate the foreign currency was acquired at, quoted in
+ * mexico-cfdi.md); "published_rate" keeps the published rate of the day, the
+ * figure before the key. Any other value fails closed. The realized difference
+ * absorbs the gap either way, so the entry foots.
+ */
+async function vatFxOf(
+  client: pg.PoolClient,
+  payment: PaymentRow,
+  fx: ContextoCambiario,
+  bankAmount: string | null
+): Promise<IvaFx> {
+  const published = ivaFxOf(fx);
+  if (bankAmount === null) return published;
+  const scope = { tenantId: await tenantDe(client, payment.entity_id), entityId: payment.entity_id };
+  const policy = await getPolicy(scope, BANK_AMOUNT_VAT_RATE_POLICY, client);
+  if (policy.value === 'published_rate') return published;
+  if (policy.value !== 'bank_rate') {
+    throw new AccountingError('FX_POLITICA_DESCONOCIDA', {
+      key: 'error.FX_POLITICA_DESCONOCIDA.policy',
+      params: { policy: BANK_AMOUNT_VAT_RATE_POLICY, value: policy.value, known: BANK_AMOUNT_VAT_RATE_VALUES.join(', ') },
+    });
+  }
+  const bankRate = new Decimal(bankAmount).dividedBy(payment.payment_amount).toDecimalPlaces(10, Decimal.ROUND_HALF_UP);
+  return { ...published, paymentRate: bankRate.toFixed(10) };
 }
 
 /**
@@ -1030,7 +1068,10 @@ async function ivaReclassLines(
    * that becomes due (iva_trasladado / iva_acreditable) is converted, because
    * the tax is caused when the money moves (LIVA arts. 1-B, 5-III and 11) and
    * art. 20 CFF converts it at that day's rate. The gap between the two is
-   * part of the realised exchange difference the caller books.
+   * part of the realised exchange difference the caller books. MNE-001-1164:
+   * when the money went through an account kept in the functional currency
+   * at the bank's amount, that rate is the bank's unless
+   * fx_bank_amount_vat_rate says otherwise (`vatFxOf`).
    */
   fx?: IvaFx,
   /** MNE-001-955 part 3 · an application of cash on account: only the rows it wrote release. */
@@ -1177,7 +1218,7 @@ export async function postCustomerPaymentEntry(
   // allocation that released nothing does.
   const vat = payment.holdsIvaUntilCashed
     ? { lines: [], documents: [], items: [] }
-    : await ivaReclassLines(client, 'issued', payment, fx ? ivaFxOf(fx) : undefined);
+    : await ivaReclassLines(client, 'issued', payment, fx ? await vatFxOf(client, payment, fx, bankAmount) : undefined);
   // #699 · The IEPS a PPD sale parked is caused by the same collection (LIEPS
   // art. 10, with LIVA's tests of collection by art. 5o.-C), so it moves on
   // this entry with the VAT, and a held cheque moves it on its cashing.
@@ -2613,7 +2654,7 @@ export async function postVendorPaymentEntry(
   await assertForeignPaymentNamesBank(client, payment, bank, fx);
   const iva = payment.holdsIvaUntilCashed
     ? { lines: [], documents: [], items: [] }
-    : await ivaReclassLines(client, 'received', payment, fx ? ivaFxOf(fx) : undefined);
+    : await ivaReclassLines(client, 'received', payment, fx ? await vatFxOf(client, payment, fx, bankAmount) : undefined);
   // The IVA each application born with this payment released, 0 included,
   // stored on its row (105) so `payment unapply` re-parks it exactly instead
   // of re-deriving it under another context.
