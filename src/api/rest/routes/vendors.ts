@@ -107,7 +107,9 @@ router.get('/', requirePermission('bills:read'), requireEntityAccess, asyncHandl
 }));
 
 // POST /v1/vendors
-router.post('/', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'vendors' }), requirePermission('bills:create'), requireEntityAccess, validateBody(createVendorSchema), asyncHandler(async (req: Request, res: Response) => {
+// CONTRACT (MNE-001-1180): without `currency_code` (absent or blank) the vendor
+// is created in the entity's functional currency; it used to be USD.
+router.post('/', declararRiesgoRuta({ riesgo: 'escritura', escribe: "vendors; with no currency_code, in the entity's functional currency" }), requirePermission('bills:create'), requireEntityAccess, validateBody(createVendorSchema), asyncHandler(async (req: Request, res: Response) => {
   const vendor = await createVendor(
     { ...req.body, created_by: req.user!.user_id },
     { includeBankSecrets: true }

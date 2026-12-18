@@ -72,9 +72,10 @@ const SPANISH_AS_BEFORE: readonly Case[] = [
   [`${B}.iva_without_acts`, { who: WHO, iva: '16.0000', ivaField: 22, valueField: 12 },
     `${WHO}: tiene IVA de 16.0000 (campo 22) sin un valor de los actos mayor a cero en el campo 12, y el ` +
       'layout sólo admite el IVA cuando lo hay (§3.3).'],
-  [`${B}.border_rate`, { who: WHO },
-    `${WHO}: tiene actos a la tasa del 8 %, y el layout los separa en región fronteriza NORTE (campos 8 y 18) ` +
-      'y SUR (10 y 20). El expediente no dice en cuál está el proveedor.'],
+  [`${B}.border_region`, { who: WHO, declared: 'northern', from: '2026-05-01' },
+    `${WHO}: tiene actos a la tasa del 8 %, y la entidad declaró la región fronteriza norte sólo desde el ` +
+      '2026-05-01. El layout declara el 8 % en las casillas de la región fronteriza norte (campos 8 y 18) o de la ' +
+      'sur (10 y 20) (§3.2, §3.3).'],
   [`${B}.unnamed_rates`, { who: WHO, rates: '11.00, 4.00' },
     `${WHO}: tiene importes a tasas que el layout no nombra (11.00, 4.00).`],
   [`${B}.foreign_zero_rate`, { who: WHO, base: '300.0000' },
@@ -130,9 +131,10 @@ const ENGLISH: readonly Case[] = [
   [`${B}.iva_without_acts`, { who: WHO, iva: '16.0000', ivaField: 22, valueField: 12 },
     `${WHO}: it has IVA of 16.0000 (field 22) with no value of acts above zero in field 12, and the layout ` +
       'only accepts the IVA when there is one (§3.3).'],
-  [`${B}.border_rate`, { who: WHO },
-    `${WHO}: it has acts at the 8 % rate, and the layout splits them into the NORTHERN border region (fields 8 ` +
-      'and 18) and the SOUTHERN one (10 and 20). The record does not say which one the vendor is in.'],
+  [`${B}.border_region`, { who: WHO, declared: 'northern', from: '2026-05-01' },
+    `${WHO}: it has acts at the 8 % rate, and the entity declared the northern border region only from ` +
+      '2026-05-01. The layout declares the 8 % in the boxes of the northern border region (fields 8 and 18) or the ' +
+      'southern one (10 and 20) (§3.2, §3.3).'],
   [`${B}.unnamed_rates`, { who: WHO, rates: '11.00, 4.00' },
     `${WHO}: it has amounts at rates the layout does not name (11.00, 4.00).`],
   [`${B}.foreign_zero_rate`, { who: WHO, base: '300.0000' },
@@ -262,8 +264,9 @@ describe('the SAT serializer refuses by key, with the codes it always had', () =
         '  · La política diot_creditable_iva_proportion vale "block": el IVA acreditable se reparte a mano en el ' +
         'portal. Contesta "workpaper_proration" para que el archivo lo declare a la proporción del art. 5 frac. V ' +
         'LIVA del papel de trabajo del IVA.\n' +
-        '  · Papelería del Centro (ABC010101AA1): tiene actos a la tasa del 8 %, y el layout los separa en región ' +
-        'fronteriza NORTE (campos 8 y 18) y SUR (10 y 20). El expediente no dice en cuál está el proveedor.\n' +
+        '  · Papelería del Centro (ABC010101AA1): tiene actos a la tasa del 8 %, y la entidad no ha declarado su ' +
+        'región fronteriza. El layout declara el 8 % en las casillas de la región fronteriza norte (campos 8 y 18) ' +
+        'o de la sur (10 y 20) (§3.2, §3.3).\n' +
         '  · Fletes del Norte (FNO010101AA1): el neto del mes es negativo (campo 12: -1000.0000; campo 22: ' +
         '-160.0000): lo que el mes deshizo o devolvió supera a lo que pagó. Gastos de un pago desaplicado o ' +
         'reversado en el mes: BILL-UNDONE. El layout no admite importes negativos y declara las devoluciones, ' +
@@ -275,9 +278,9 @@ describe('the SAT serializer refuses by key, with the codes it always had', () =
         '  · The policy diot_creditable_iva_proportion is set to "block": the creditable IVA is allocated by hand ' +
         'in the portal. Answer "workpaper_proration" for the file to declare it at the IVA workpaper\'s proportion ' +
         'of LIVA art. 5 frac. V.\n' +
-        '  · Papelería del Centro (ABC010101AA1): it has acts at the 8 % rate, and the layout splits them into the ' +
-        'NORTHERN border region (fields 8 and 18) and the SOUTHERN one (10 and 20). The record does not say which ' +
-        'one the vendor is in.\n' +
+        '  · Papelería del Centro (ABC010101AA1): it has acts at the 8 % rate, and the entity has not declared its ' +
+        'border region. The layout declares the 8 % in the boxes of the northern border region (fields 8 and 18) or ' +
+        'the southern one (10 and 20) (§3.2, §3.3).\n' +
         '  · Fletes del Norte (FNO010101AA1): the month\'s net is negative (field 12: -1000.0000; field 22: ' +
         '-160.0000): what the month undid or returned exceeds what it paid. Bills of a payment unapplied or ' +
         'reversed in the month: BILL-UNDONE. The layout accepts no negative amounts and declares returns, ' +

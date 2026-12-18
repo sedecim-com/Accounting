@@ -2,6 +2,7 @@ import type { Desglose } from './desglose.js';
 import type { Hallazgo } from './hallazgos.js';
 import type { TerceroDiot } from './tercero.js';
 import type { Proration } from '../../fiscal/iva-workpaper.js';
+import type { BorderRegionDeclaration } from '../../jurisdiction/border-region.js';
 
 // ============================================================
 // F07c · LA FORMA DE LA DECLARACIÓN, SEPARADA DE CÓMO SE ESCRIBE
@@ -80,4 +81,9 @@ export interface DiotConstruida {
    * proportion boxes follow it only under `diot_creditable_iva_proportion = workpaper_proration`.
    */
   proration?: Proration | null;
+  /**
+   * MNE-001-1200 · The border region the entity declared (`entity edit --border-region`) and the day it
+   * applies from; null when it declared none. The SAT file's 8 % goes to that region's boxes.
+   */
+  borderRegion?: BorderRegionDeclaration | null;
 }

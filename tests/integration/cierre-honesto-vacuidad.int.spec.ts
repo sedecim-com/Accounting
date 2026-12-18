@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
-import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, closeWithoutBankReconciliation, type Fixture } from './helpers/tenant-fixture.js';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { getPeriodCloseStatus, softClosePeriod } from '../../src/services/accounting/period-close.js';
 import { createJournalEntry, postJournalEntry } from '../../src/services/accounting/posting.js';
@@ -75,6 +75,10 @@ describe('universo poblado: la semántica de siempre sigue intacta', () => {
   let activo: string;
 
   beforeAll(async () => {
+    // MNE-001-950: the firm answers `warn` for the missing reconciliation,
+    // which is the semantics this block keeps; under the default (`block`)
+    // the same box blocks, and mne-001-950's spec tests that.
+    await closeWithoutBankReconciliation(f);
     cuentaBancaria = uuidv4();
     await query(
       `INSERT INTO bank_accounts (id, entity_id, account_name, bank_name, gl_account_id, currency_code, is_active)
@@ -106,7 +110,8 @@ describe('universo poblado: la semántica de siempre sigue intacta', () => {
     const { items, warnings, can_close } = await checklistDe(2);
     const banco = items['Bank reconciliations complete'];
     expect(banco.is_complete).toBe(false);
-    expect(banco.details).toBe('1 accounts not reconciled');
+    // MNE-001-950: the box names the account it is missing.
+    expect(banco.details).toBe('1 accounts not reconciled: Operativa');
     expect(warnings).toContain('1 bank accounts not reconciled');
     expect(can_close).toBe(true); // sigue siendo aviso, no bloqueo
   });
