@@ -214,6 +214,10 @@ describe('the locality baseline', () => {
       'entry trace record': local({ remote: 'server' }),
       // MNE-001-1000: it only writes the database, and --yes answers its confirmation.
       'vendor-credit unapply': local({ remote: 'server' }),
+      // MNE-001-1204 (#1464): they read and write the database only.
+      'inventory item create': local({ remote: 'server' }),
+      'inventory item list': local({ remote: 'server', file_outputs: ['output'] }),
+      'inventory item show': local({ remote: 'server', file_outputs: ['output'] }),
       init: local({ interactive: true }),
       lang: local(),
       login: local({ interactive: true }),
