@@ -1132,6 +1132,13 @@ export const EN = {
   'error.VALIDATION_ERROR.employee.postal_code_invalid':
     'The postal code "{value}" is not 5 digits. Nothing was written.',
   // ---- end of MNE-001-278 ----
+  // ---- MNE-001-1041 · entity edit judges the regime against the RFC and the registration's check digit (issue #1340) ----
+  'error.VALIDATION_ERROR.entity.tax_regime_person_mismatch':
+    'The tax regime {regime} does not apply to the RFC {rfc}: an RFC of {length} characters is a ' +
+    '{person, select, moral {persona moral} other {persona física}}, and c_RegimenFiscal gives it {allowed}. Nothing was written.',
+  'error.VALIDATION_ERROR.entity.imss_registration_check_digit':
+    'The IMSS employer registration "{value}" does not end in its check digit: the 11th character is a digit. Nothing was written.',
+  // ---- end of MNE-001-1041 ----
   // ---- MNE-001-928 · the payroll CFDI's receiver from the employee's own record (issue #92) ----
   // Items of `error.VALIDATION_ERROR.payroll.cfdi_parties_missing`: `state` is `missing` or `invalid`, and
   // `value` is what is recorded when it is invalid. Commands, flags, file fields and the XML attributes are literals.

@@ -1,0 +1,150 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const mockClient = { query: vi.fn() };
+vi.mock('../../../src/database/connection.js', () => ({
+  query: vi.fn(),
+  withTransaction: vi.fn(async (fn: (c: unknown) => unknown) => fn(mockClient)),
+}));
+
+import {
+  createEntity,
+  updateEntityTaxProfile,
+  validateEntityTaxProfile,
+} from '../../../src/services/entity/entity-service.js';
+import { findingsOf } from '../../../src/services/entity/fiscal-identity-census.js';
+import { ValidationError } from '../../../src/utils/errors.js';
+
+// ============================================================
+// MNE-001-1041 (#1340). The payroll CFDI states the entity's RegimenFiscal and
+// RegistroPatronal; a PAC refuses a regime that does not apply to the issuer's
+// type of person (CFDI40141), and the IMSS a registration whose check digit is
+// wrong. The rules and their sources: src/ai/docs/mexico-cfdi.md.
+//
+// SAT test RFCs: EKU9003173C9 (12, moral) and CACX7605101P8 (13, física).
+// ============================================================
+
+const MORAL = 'EKU9003173C9';
+const FISICA = 'CACX7605101P8';
+const TENANT = 'tttttttt-tttt-tttt-tttt-tttttttttttt';
+const AUDIT = { userId: 'uuuuuuuu-uuuu-uuuu-uuuu-uuuuuuuuuuuu', tenantId: TENANT, reason: 'constancia' };
+
+function refusal(fn: () => unknown): ValidationError | null {
+  try {
+    fn();
+    return null;
+  } catch (e) {
+    return e as ValidationError;
+  }
+}
+
+beforeEach(() => mockClient.query.mockReset());
+
+describe('the regime against the type of RFC', () => {
+  it('refuses a regime of a persona física on a 12-character RFC, by key, naming what applies, en and es', () => {
+    const err = refusal(() => validateEntityTaxProfile({ taxRegime: '612' }, MORAL));
+    expect(err).toBeInstanceOf(ValidationError);
+    expect(err?.messageKey?.key).toBe('error.VALIDATION_ERROR.entity.tax_regime_person_mismatch');
+    expect(err?.message).toContain('The tax regime 612 does not apply to the RFC EKU9003173C9');
+    expect(err?.message).toContain('12 characters is a persona moral');
+    expect(err?.message).toContain('601, 603, 610, 620, 622, 623, 624, 626');
+    expect(err?.localized('es')).toContain('El régimen fiscal 612 no corresponde al RFC EKU9003173C9');
+    expect(err?.localized('es')).toContain('es de persona moral');
+  });
+
+  it('refuses a regime of a persona moral on a 13-character RFC', () => {
+    const err = refusal(() => validateEntityTaxProfile({ taxRegime: '601' }, FISICA));
+    expect(err?.messageKey?.key).toBe('error.VALIDATION_ERROR.entity.tax_regime_person_mismatch');
+    expect(err?.message).toContain('13 characters is a persona física');
+    expect(err?.message).toContain('605, 606, 607, 608, 610, 611, 612, 614, 615, 616, 621, 625, 626');
+  });
+
+  it('takes a regime that applies to the RFC, and 610 and 626 on either', () => {
+    expect(validateEntityTaxProfile({ taxRegime: '601' }, MORAL)).toEqual({ tax_regime: '601' });
+    expect(validateEntityTaxProfile({ taxRegime: '612' }, FISICA)).toEqual({ tax_regime: '612' });
+    for (const rfc of [MORAL, FISICA]) {
+      expect(validateEntityTaxProfile({ taxRegime: '626' }, rfc)).toEqual({ tax_regime: '626' });
+      expect(validateEntityTaxProfile({ taxRegime: '610' }, rfc)).toEqual({ tax_regime: '610' });
+    }
+  });
+
+  it('does not judge what the catalog does not type: a generic RFC, no RFC, or a code the sheet omits', () => {
+    expect(validateEntityTaxProfile({ taxRegime: '601' }, 'XAXX010101000')).toEqual({ tax_regime: '601' });
+    expect(validateEntityTaxProfile({ taxRegime: '612' }, 'XEXX010101000')).toEqual({ tax_regime: '612' });
+    expect(validateEntityTaxProfile({ taxRegime: '612' }, '12-3456789')).toEqual({ tax_regime: '612' });
+    expect(validateEntityTaxProfile({ taxRegime: '612' })).toEqual({ tax_regime: '612' });
+    expect(validateEntityTaxProfile({ taxRegime: '609' }, FISICA)).toEqual({ tax_regime: '609' });
+  });
+
+  it('entity edit reads the stored RFC on the locked row and refuses before any UPDATE', async () => {
+    mockClient.query.mockImplementation(async (sql: string) => {
+      if (/FOR UPDATE/.test(sql)) return { rows: [{ tax_id: MORAL, tax_regime: null, tax_postal_code: '01000' }] };
+      return { rows: [], rowCount: 1 };
+    });
+    await expect(updateEntityTaxProfile('entity-1', TENANT, { taxRegime: '612' }, AUDIT)).rejects.toMatchObject({
+      messageKey: { key: 'error.VALIDATION_ERROR.entity.tax_regime_person_mismatch' },
+    });
+    const sqls = (mockClient.query.mock.calls as Array<[string]>).map((c) => c[0]);
+    expect(sqls.some((s) => /SELECT tax_id, tax_regime/.test(s))).toBe(true);
+    expect(sqls.some((s) => /UPDATE legal_entities/.test(s))).toBe(false);
+    expect(sqls.some((s) => /audit_log/.test(s))).toBe(false);
+  });
+
+  it('entity edit writes a fitting regime, and the RFC stays out of the audited old values', async () => {
+    mockClient.query.mockImplementation(async (sql: string) => {
+      if (/FOR UPDATE/.test(sql)) return { rows: [{ tax_id: MORAL, tax_regime: null, tax_postal_code: '01000' }] };
+      return { rows: [], rowCount: 1 };
+    });
+    const p = await updateEntityTaxProfile('entity-1', TENANT, { taxRegime: '601' }, AUDIT);
+    expect(p).toEqual({ tax_regime: '601', tax_regime_name: 'General de Ley Personas Morales', tax_postal_code: '01000' });
+    const audit = (mockClient.query.mock.calls as Array<[string, unknown[]]>).find((c) => /INSERT INTO audit_log/.test(c[0]))!;
+    expect(JSON.stringify(audit[1])).not.toContain(MORAL);
+  });
+
+  it('entity create refuses the mismatch before touching the database', async () => {
+    await expect(
+      createEntity({ name: 'Acme SA', taxId: MORAL, country: 'MX', taxRegime: '612' })
+    ).rejects.toMatchObject({ messageKey: { key: 'error.VALIDATION_ERROR.entity.tax_regime_person_mismatch' } });
+    expect(mockClient.query).not.toHaveBeenCalled();
+  });
+});
+
+describe('the IMSS registration ends in its check digit', () => {
+  it('refuses an 11th character that is not a digit, by key, en and es', () => {
+    for (const bad of ['Y541234510A', 'y54-12345-10-x']) {
+      const err = refusal(() => validateEntityTaxProfile({ imssRegistration: bad }));
+      expect(err).toBeInstanceOf(ValidationError);
+      expect(err?.messageKey?.key).toBe('error.VALIDATION_ERROR.entity.imss_registration_check_digit');
+      expect(err?.message).toContain(`"${bad}" does not end in its check digit`);
+      expect(err?.localized('es')).toContain(`«${bad}» no termina en su dígito verificador`);
+    }
+  });
+
+  it('keeps the shape refusal for a registration that is not 11 letters and digits', () => {
+    const err = refusal(() => validateEntityTaxProfile({ imssRegistration: 'Y54123451' }));
+    expect(err?.messageKey?.key).toBe('error.VALIDATION_ERROR.entity.imss_registration_invalid');
+  });
+
+  it('takes ten letters or digits and a digit', () => {
+    expect(validateEntityTaxProfile({ imssRegistration: 'Y5412345108' })).toEqual({ imss_registro_patronal: 'Y5412345108' });
+    expect(validateEntityTaxProfile({ imssRegistration: 'ABCDEFGHIJ0' })).toEqual({ imss_registro_patronal: 'ABCDEFGHIJ0' });
+  });
+});
+
+describe('the census names what entity edit would refuse', () => {
+  it('a stored mismatch, and a stored registration that is malformed or ends in a letter', () => {
+    expect(findingsOf({ tax_id: MORAL, tax_regime: '612', imss_registro_patronal: 'Y541234510A' })).toEqual([
+      { code: 'regime_person_mismatch', regime: '612', person: 'moral' },
+      { code: 'imss_registration_check_digit', registration: 'Y541234510A' },
+    ]);
+    expect(findingsOf({ tax_id: FISICA, tax_regime: '601', imss_registro_patronal: 'B0000000000X' })).toEqual([
+      { code: 'regime_person_mismatch', regime: '601', person: 'fisica' },
+      { code: 'imss_registration_shape', registration: 'B0000000000X' },
+    ]);
+  });
+
+  it('nothing for data the checks take, or for data not captured', () => {
+    expect(findingsOf({ tax_id: MORAL, tax_regime: '601', imss_registro_patronal: 'Y5412345108' })).toEqual([]);
+    expect(findingsOf({ tax_id: FISICA, tax_regime: null, imss_registro_patronal: null })).toEqual([]);
+    expect(findingsOf({ tax_id: 'XAXX010101000', tax_regime: '601', imss_registro_patronal: null })).toEqual([]);
+  });
+});

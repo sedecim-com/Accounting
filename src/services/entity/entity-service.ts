@@ -7,6 +7,7 @@ import { SAT_CATALOGS } from '../xml-ingestion/sat-catalogs.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { parseMinimumWageZone } from '../payroll/mx/minimum-wage-zone.js';
 import { fiscalYearStartMonth, jurisdictionOf } from '../jurisdiction/jurisdiction.js';
+import { imssRegistrationProblem, regimePersonMismatch, regimesFor } from './fiscal-identity.js';
 
 // ============================================================
 // ENTITY CREATION — the root of the dependency graph
@@ -149,9 +150,29 @@ export interface EntityTaxProfile {
 
 const REGIMES = SAT_CATALOGS.REGIMEN_FISCAL as Record<string, string>;
 
-/** The columns to write, validated. An omitted field is left out, not cleared. */
+/**
+ * Refuses a regime c_RegimenFiscal does not give to the RFC's type of person
+ * (#1340, MNE-001-1041; the table and its source: fiscal-identity.ts).
+ */
+export function assertRegimeFitsRfc(regime: string, taxId: string | null | undefined): void {
+  const person = regimePersonMismatch(regime, taxId);
+  if (person === null) return;
+  throw new ValidationError(
+    {
+      key: 'error.VALIDATION_ERROR.entity.tax_regime_person_mismatch',
+      params: { regime, rfc: String(taxId).trim().toUpperCase(), person, length: person === 'moral' ? 12 : 13, allowed: regimesFor(person).join(', ') },
+    },
+    'tax_regime'
+  );
+}
+
+/**
+ * The columns to write, validated. An omitted field is left out, not cleared.
+ * With the RFC, the regime is also judged against its type of person.
+ */
 export function validateEntityTaxProfile(
-  patch: EntityTaxProfilePatch
+  patch: EntityTaxProfilePatch,
+  taxId?: string | null
 ): { tax_regime?: string; tax_postal_code?: string; imss_registro_patronal?: string } {
   const out: { tax_regime?: string; tax_postal_code?: string; imss_registro_patronal?: string } = {};
   if (patch.taxRegime !== undefined) {
@@ -161,6 +182,7 @@ export function validateEntityTaxProfile(
         `The tax regime '${patch.taxRegime}' is not in c_RegimenFiscal: use a catalog code (601, 612, 626…).`
       );
     }
+    assertRegimeFitsRfc(regime, taxId);
     out.tax_regime = regime;
   }
   if (patch.taxPostalCode !== undefined) {
@@ -173,12 +195,16 @@ export function validateEntityTaxProfile(
   if (patch.imssRegistration !== undefined) {
     // NOTE: an IMSS registration is 11 characters, the width the IDSE batch
     // writes it in (imss-idse-adapter.ts); its printed form carries hyphens.
+    // Its eleventh is the check digit, numeric (the IMSS batch-file
+    // structure); how it is computed no official text reached says, so it is
+    // not computed (MNE-001-1041).
     const registration = patch.imssRegistration.toUpperCase().replace(/[\s-]/g, '');
-    if (!/^[A-Z0-9]{11}$/.test(registration)) {
-      throw new ValidationError(
-        { key: 'error.VALIDATION_ERROR.entity.imss_registration_invalid', params: { value: patch.imssRegistration } },
-        'imss_registro_patronal'
-      );
+    const problem = imssRegistrationProblem(registration);
+    if (problem !== null) {
+      const key = problem === 'shape'
+        ? 'error.VALIDATION_ERROR.entity.imss_registration_invalid'
+        : 'error.VALIDATION_ERROR.entity.imss_registration_check_digit';
+      throw new ValidationError({ key, params: { value: patch.imssRegistration } }, 'imss_registro_patronal');
     }
     out.imss_registro_patronal = registration;
   }
@@ -206,6 +232,8 @@ export async function getEntityTaxProfile(entityId: string, tenantId: string): P
 /**
  * Sets regime and/or postal code of an active entity, validated before the
  * transaction opens, with the tenant in the UPDATE and the change audited.
+ * The regime against the RFC needs the stored RFC, so that check runs on the
+ * locked row, before the UPDATE (MNE-001-1041).
  */
 export async function updateEntityTaxProfile(
   entityId: string,
@@ -220,12 +248,14 @@ export async function updateEntityTaxProfile(
   }
 
   return withTransaction(async (client) => {
-    const before = await client.query<{ tax_regime: string | null; tax_postal_code: string | null }>(
-      `SELECT tax_regime, tax_postal_code FROM legal_entities
+    const before = await client.query<{ tax_id: string | null; tax_regime: string | null; tax_postal_code: string | null }>(
+      `SELECT tax_id, tax_regime, tax_postal_code FROM legal_entities
         WHERE id = $1 AND tenant_id = $2 AND is_active = true FOR UPDATE`,
       [entityId, tenantId]
     );
     if (before.rows.length === 0) throw new NotFoundError('Active legal entity', entityId);
+    const { tax_id: taxId, ...old } = before.rows[0];
+    if (changes.tax_regime !== undefined) assertRegimeFitsRfc(changes.tax_regime, taxId);
 
     const sets = columns.map((c, i) => `${c} = $${i + 3}`).join(', ');
     const updated = await client.query(
@@ -244,13 +274,13 @@ export async function updateEntityTaxProfile(
       action: 'update',
       entityType: 'legal_entities',
       entityId,
-      oldValues: { ...before.rows[0] },
+      oldValues: { ...old },
       newValues: changes,
       reason: audit.reason,
     });
 
     const registration = changes.imss_registro_patronal;
-    return { ...profileOf({ ...before.rows[0], ...changes }), ...(registration ? { imss_registro_patronal: registration } : {}) };
+    return { ...profileOf({ ...old, ...changes }), ...(registration ? { imss_registro_patronal: registration } : {}) };
   });
 }
 
@@ -356,7 +386,7 @@ export async function createEntity(
   }
   const taxId = normalizeTaxId(input.taxId, input.country);
   const currency = input.currency ?? profile.currency;
-  const fiscal = validateEntityTaxProfile(input);
+  const fiscal = validateEntityTaxProfile(input, taxId);
   const taxRegime = fiscal.tax_regime ?? null;
   const taxPostalCode = fiscal.tax_postal_code ?? null;
   const minimumWageZone = input.minimumWageZone === undefined ? null : parseMinimumWageZone(input.minimumWageZone);

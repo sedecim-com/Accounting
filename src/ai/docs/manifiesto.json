@@ -14,7 +14,8 @@
       "src/services/xml-ingestion/cfdi-taxonomy.ts",
       "src/services/integrations/mexico/pac/pac-router.ts",
       "src/api/rest/routes/invoices.ts",
-      "src/ai/ingest-service.ts"
+      "src/ai/ingest-service.ts",
+      "src/services/entity/fiscal-identity.ts"
     ],
     "receivables.md": [
       "src/services/ar/invoice-service.ts",
@@ -198,6 +199,7 @@
     "src/services/payroll/mx/cfdi-nomina-generator.ts": "4d04fef4e7886cb7eec6ab2db84d26e7759127eb",
     "src/services/fiscal/provisional-isr-asset-sales.ts": "2e63a4ee6668eb908baed19d2335230b18cef382",
     "src/services/fiscal/provisional-income-tax.ts": "57473fa106481de367cb485f506a8e717e6d46e3",
-    "src/services/accruals/schedule-cancellation.ts": "946a070a1201aa5c7d628cc3a10249db1b14d2ba"
+    "src/services/accruals/schedule-cancellation.ts": "946a070a1201aa5c7d628cc3a10249db1b14d2ba",
+    "src/services/entity/fiscal-identity.ts": "fbc94dabb54fcd5bdb52bf401f7ce7e47b8faa81"
   }
 }
