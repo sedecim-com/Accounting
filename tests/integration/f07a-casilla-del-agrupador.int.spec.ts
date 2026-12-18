@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, closeOverEarlierOpenPeriods, type Fixture } from './helpers/tenant-fixture.js';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import {
   getPeriodCloseStatus,
@@ -63,6 +63,9 @@ async function postear(mes: number, debe: string, haber: string, importe = '1000
 
 beforeAll(async () => {
   f = await crearInquilino('F07a · la casilla del agrupador');
+  // It closes a later month with the ones before it open: the order of the
+  // closes is not what this spec tests (MNE-001-950).
+  await closeOverEarlierOpenPeriods(f);
 });
 
 afterAll(async () => {

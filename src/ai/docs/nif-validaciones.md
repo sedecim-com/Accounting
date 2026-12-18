@@ -19,7 +19,7 @@ algo, y para saber qué NO se valida solo (y por tanto exige tu criterio).
 |---|---|---|
 | `balance` | Cargos = abonos, igualdad EXACTA (sin tolerancia) | NIF A-1, cap. 20, dualidad económica. El CHECK de la BD también lo exige al postear |
 | `lineAmount` | Cada línea tiene exactamente uno de cargo/abono, y positivo | Partida doble bien formada |
-| `periodStatus` | No se postea a periodos hard_close/locked, ni un asiento cuya fecha cae fuera de su periodo (#1503) | NIF A-1, cap. 20, devengación + control interno de cierre; RCFF art. 33, apartado B, fr. I: el asiento se efectúa en el mes de la operación |
+| `periodStatus` | No se postea a periodos hard_close/locked, ni un asiento cuya fecha cae fuera de su periodo (#1503); en soft_close, sólo lo que tome la clave `soft_close_posting` (por omisión, pólizas de ajuste o de cierre y las que calcula un motor; MNE-001-868) | NIF A-1, cap. 20, devengación + control interno de cierre; RCFF art. 33, apartado B, fr. I: el asiento se efectúa en el mes de la operación |
 | `accountPermission` | La cuenta existe, está activa, no es de agrupación, acepta pólizas manuales | Integridad del catálogo |
 | `currency` | Moneda extranjera exige tipo de cambio y montos en ambas monedas, conversión aritméticamente correcta | NIF B-15: reconocimiento al tipo de cambio histórico de la fecha de transacción |
 
@@ -39,7 +39,7 @@ algo, y para saber qué NO se valida solo (y por tanto exige tu criterio).
 | `accountType` | Cargo/abono contra-natural (p. ej. gasto abonado) | NIF A-5. Un movimiento contra-natural suele ser cuenta equivocada o una corrección — y las correcciones van por REVERSA, no editando (NIF B-1) |
 | `nifSubstance` | Ingreso abonado en póliza que menciona "anticipo" | NIF D-1: el anticipo de cliente es PASIVO hasta transferir el control; reconocerlo como ingreso adelanta utilidades |
 | `nifSubstance` | Cualquier línea a una cuenta de capital contable (la regla no distingue la póliza manual de la automática) | NIF C-11: los movimientos de capital derivan de actos formales — verifica que exista el acta o acuerdo |
-| `periodStatus` | Posteo a periodo futuro o en soft_close | NIF A-1, cap. 20, devengación |
+| `periodStatus` | Posteo a periodo futuro, o en soft_close con `soft_close_posting` = `anything_with_warning` | NIF A-1, cap. 20, devengación |
 
 ## Validaciones de la capa de IA (antes de crear el borrador)
 
