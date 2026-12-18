@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
+import { keepDailySalaryDivisor365 } from './helpers/daily-salary-divisor.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { runMonthlyProvisions } from '../../src/services/accruals/provisions-run.js';
 
@@ -125,6 +126,7 @@ beforeAll(async () => {
   ANIO = await crearEntidadHermana(A, 'D1 ataque · el ejercicio entero');
   for (const f of [A, ENTRA, HERMANA, SECA, ANIO]) {
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
+    await keepDailySalaryDivisor365(f);
   }
 }, 300_000);
 
