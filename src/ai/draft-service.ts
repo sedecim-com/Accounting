@@ -6,7 +6,7 @@ import { query, withTransaction } from '../database/connection.js';
 import { createJournalEntry, attestEntryAsync } from '../services/accounting/posting.js';
 import { resolveLineOrigins, type OriginLine } from '../services/accounting/journal-entry-service.js';
 import { JournalEntryType } from '../types/index.js';
-import { matchApproval, type MatchApprovalOpts } from './approval-policy.js';
+import { matchApproval, onlyAPersonApproves, type MatchApprovalOpts } from './approval-policy.js';
 import { registrarFacturaDeBorradorAprobado } from '../services/xml-ingestion/pre-registration-service.js';
 import { registerInvoiceFromApprovedDraft } from '../services/xml-ingestion/issued-invoice-approval.js';
 import { linkPayRunEntry, payRunOfDraft } from '../services/payroll/common/pay-run-entry-link.js';
@@ -1020,6 +1020,10 @@ export class NoMatchingApprovalPolicyError extends Error {
  *   the policy, resolved as a real user of the tenant.
  * A 'once' policy consumed by a match whose approval then fails stays
  * consumed: spending it on a failure is the fail-closed direction.
+ * - MNE-001-1018: a draft one of the repository's engines produced (a
+ *   year-end close, a correction, a pay run...) is refused before any
+ *   policy is read, whatever its pattern or cap; only a person approves
+ *   it in `mnemosine review` (onlyAPersonApproves).
  */
 export async function autoApproveDraftByPolicy(
   ctx: AgentContext,
@@ -1030,6 +1034,12 @@ export async function autoApproveDraftByPolicy(
   if (!draft) throw new Error(`Draft ${draftId} does not exist in this entity`);
   if (draft.status !== 'pending_review') {
     throw new Error(`Draft ${draftId} is not pending review (status: ${draft.status})`);
+  }
+  if (onlyAPersonApproves(draft.ai_model)) {
+    throw new NoMatchingApprovalPolicyError(
+      `Draft ${draftId} was produced by ${draft.ai_model}: no approval policy covers an engine's draft; ` +
+        'only a person approves it in mnemosine review'
+    );
   }
 
   // Candidate amount = total debits AS THEY WILL POST (2 decimals),
@@ -1048,7 +1058,7 @@ export async function autoApproveDraftByPolicy(
   const policy = await matchApproval(
     ctx,
     'draft',
-    { kind: deriveDraftKind(draft.payload), amount: total },
+    { kind: deriveDraftKind(draft.payload), amount: total, producer: draft.ai_model },
     opts
   );
   if (!policy) {

@@ -7800,6 +7800,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.approvals.pattern': 'patrón: {pattern}',
   'platform.approvals.always_warning': "Aviso: una política 'always' sigue activa hasta que se revoca. Lo que puede autorizar tiene un tope de {cap} que fija el piso (FLOOR_MAX_AUTO_POST = {floor}); nada puede subir ese límite.",
   'platform.approvals.revoked': 'Política de aprobación {id} revocada.',
+  'platform.approvals.engine_drafts_excluded': 'Ninguna política cubre un borrador que producen los motores de Mnemosine (cierre del ejercicio, correcciones, corridas de nómina, saldos iniciales...): sólo una persona lo aprueba en mnemosine review.',
   // ==== end of I8b · platform, part 2 ====
   // ==== I8b · run-time strings by key, family platform, status and prompt-size (MNE-001-855, issue #150) ====
   // Same keys, same order as en.ts; the plurals are ICU. Flags, variables, providers, models and counts are parameters.
