@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 300 of 472 subcommands
+  spelling is `-T` at the root and `-t` on the 301 of 474 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -8242,11 +8242,13 @@ The inventory cost engine: items of merchandise, their cost and the cost of
 sales
 
 Options:
-  -h, --help      display help for command
+  -h, --help        display help for command
 
 Commands:
-  item|articulo   The item master: the merchandise an entity buys and sells
-  help [command]  display help for command
+  item|articulo     The item master: the merchandise an entity buys and sells
+  opening|apertura  The opening of an item: the units it holds when the entity
+                    adopts the engine, at their cost
+  help [command]    display help for command
 ```
 
 ### `mnemosine inventory item` (alias: articulo)
@@ -8353,6 +8355,56 @@ Options:
 Examples:
   mnemosine inventory item show SODA-600 --entity "Acme SA"
   mnemosine inventory item show SODA-600 --json
+```
+
+### `mnemosine inventory opening` (alias: apertura)
+
+```
+Usage: mnemosine inventory opening|apertura [options] [command]
+
+The opening of an item: the units it holds when the entity adopts the engine, at
+their cost
+
+Options:
+  -h, --help                         display help for command
+
+Commands:
+  record|registrar [options] <code>  Load the units an item holds when the
+                                     entity adopts the engine, at their cost;
+                                     nothing is posted
+  help [command]                     display help for command
+```
+
+#### `mnemosine inventory opening record` (alias: registrar)
+
+```
+Usage: mnemosine inventory opening record|registrar [options] <code>
+
+Load the units an item holds when the entity adopts the engine, at their cost;
+nothing is posted
+
+Arguments:
+  code                     the item code
+
+Options:
+  --quantity <n>           the units on hand, above zero, up to four decimals
+  --value <amount>         their cost, at the cent
+  --as-of <date>           the date of the figure (YYYY-MM-DD)
+  --source <text>          where the figure comes from: the count, the opening
+                           balance
+  --json                   JSON output
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Once per item, before its first movement. The value is already in the inventory account from the opening balance, so no entry is posted; the opening is the first movement every later cost replays from.
+
+Examples:
+  mnemosine inventory opening record SODA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "count of 28 Feb" --entity "Acme SA"
+  mnemosine inventory opening record SODA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "opening balance" --json
 ```
 
 ## `mnemosine depreciation` (alias: depreciacion)

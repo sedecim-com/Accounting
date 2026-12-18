@@ -1383,6 +1383,31 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.inventory.item.show.footer':
     'Ejemplos:\n  mnemosine inventory item show REF-COLA-600 --entity "Distribuidora del Norte"\n  mnemosine inventory item show REF-COLA-600 --json',
   // ---- end of MNE-001-1204 ----
+  // ---- MNE-001-1205 (#1464, part 4 of 14) · the movement writer, the re-costing poster and inventory opening; see en.ts ----
+  'inventory.opening.quantity_invalid': '"{quantity}" no es una cantidad de apertura: es un número mayor que cero con hasta cuatro decimales. No se escribió nada.',
+  'inventory.opening.value_invalid': '"{value}" no es un valor de apertura: es un importe de cero o más, al centavo. No se escribió nada.',
+  'inventory.opening.date_invalid': '"{date}" no es una fecha; --as-of se escribe AAAA-MM-DD. No se escribió nada.',
+  'inventory.opening.source_required': 'Una apertura dice de dónde sale su cifra (--source): el conteo o el saldo inicial. No se escribió nada.',
+  'inventory.opening.after_movements':
+    'El artículo {code} ya tiene movimientos, el primero un {kind} del {date}: la apertura carga las existencias una vez, antes del primer movimiento, para que todo costo posterior se recalcule desde ella. No se escribió nada.',
+  'inventory.opening.recorded': 'Apertura de {code}: {quantity} unidades por {value}',
+  'inventory.opening.recorded_detail': '(no se posteó nada: el valor ya está en la cuenta de inventario desde el saldo inicial)',
+  'inventory.movement.item_moved': 'El artículo {code} se movió mientras se escribía este movimiento. No se escribió nada; escríbelo de nuevo.',
+  'inventory.recost.draft_stale':
+    'El borrador de recosteo del artículo {code} propuso {proposed} y el recálculo de sus movimientos da ahora {now} para sus periodos cerrados (se reabrió un periodo, o se escribió un movimiento en medio), o la corrección movió su día o el importe de la cuenta de inventario. No se posteó nada: rechaza el borrador; el siguiente movimiento del artículo vuelve a proponer la diferencia.',
+  'inventory.recost.no_open_period':
+    'Un movimiento del artículo {code} con fecha {date} cambia lo que debieron costar movimientos anteriores en periodos cerrados, y no hay un periodo abierto el {date} o después donde reconocer la diferencia. Abre el periodo y escribe el movimiento de nuevo. No se escribió nada.',
+  'help.inventory.opening.description': 'La apertura de un artículo: las existencias que tiene cuando la entidad adopta el motor, a su costo',
+  'help.inventory.opening.record.description': 'Carga las existencias de un artículo al adoptar el motor, a su costo; no se postea nada',
+  'help.inventory.opening.record.argument.code': 'el código del artículo',
+  'help.inventory.opening.record.option.quantity': 'las unidades en existencia, mayores que cero, hasta cuatro decimales',
+  'help.inventory.opening.record.option.value': 'su costo, al centavo',
+  'help.inventory.opening.record.option.as_of': 'la fecha de la cifra (AAAA-MM-DD)',
+  'help.inventory.opening.record.option.source': 'de dónde sale la cifra: el conteo, el saldo inicial',
+  'help.inventory.opening.record.option.json': 'salida en JSON',
+  'help.inventory.opening.record.footer':
+    'Una vez por artículo, antes de su primer movimiento. El valor ya está en la cuenta de inventario desde el saldo inicial, así que no se postea póliza; la apertura es el primer movimiento desde el que se recalcula todo costo posterior.\n\nEjemplos:\n  mnemosine inventory opening record REF-COLA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "conteo del 28 de febrero" --entity "Distribuidora del Norte"\n  mnemosine inventory opening record REF-COLA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "saldo inicial" --json',
+  // ---- end of MNE-001-1205 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together; see en.ts ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':
     '{asset} está en estado {status}: no hay una baja aprobada que siga en pie, así que no hay nada que deshacer. No se escribió nada.',

@@ -18,6 +18,7 @@ import {
 import { yearEndPeriodOfDraft } from '../services/accruals/income-tax-provision-link.js';
 import { assetOfDisposalDraft, closeDisposedAsset, type DisposalSale } from '../services/assets/asset-disposal-link.js';
 import { closeCancelledSchedule, scheduleOfCancellationDraft } from '../services/accruals/schedule-cancellation-link.js';
+import { itemOfRecostDraft, settleApprovedRecost, type RecostLine } from '../services/inventory/movement-ledger.js';
 import {
   sujetoAutenticado,
   decidirSujeto,
@@ -76,6 +77,8 @@ export interface DraftPayload {
   lines: DraftLine[];
   /** A sale's proceeds and their account; written only by `asset dispose` (MNE-001-879 part 3). */
   sale?: DisposalSale;
+  /** The movements a re-costing draft corrects; written only by the inventory movement writer (MNE-001-1205). */
+  recost?: RecostLine[];
 }
 
 export interface DraftRow {
@@ -941,6 +944,17 @@ async function approveDraftInternal(
       await closeCancelledSchedule(client, {
         scheduleId: cancelledScheduleId, tenantId: ctx.tenantId, entityId: ctx.entityId, userId: reviewer.userId,
         entryNumber: entry.entry_number, proposedDate: draft.payload.entry_date, reason: draft.user_request,
+        approved: approvedPayload,
+      });
+    }
+    // MNE-001-1205: a re-costing draft (read from the STORED payload, as the
+    // disposal's) writes its item's recost rows in this same transaction, or
+    // rolls back if the replay no longer gives what it proposed.
+    const recostItemId = itemOfRecostDraft(draft);
+    if (recostItemId) {
+      await settleApprovedRecost(client, {
+        itemId: recostItemId, scope: { tenantId: ctx.tenantId, entityId: ctx.entityId }, userId: reviewer.userId,
+        entryId: entry.id, proposedDate: draft.payload.entry_date, stored: draft.payload.recost ?? [],
         approved: approvedPayload,
       });
     }
