@@ -176,6 +176,13 @@ provides:
     # entity's always, and USD before that), and states its lines at that currency's minor
     # unit: the rule `invoice create` follows, in one place. A stated currency is kept, a
     # blank one no longer answers 500, and no stored invoice changes.
+    # CONTRACT (MNE-001-1180, compatible): POST /v1/bills, POST /v1/customers and
+    # POST /v1/vendors without `currency_code` (absent or blank) create the bill, the
+    # customer or the vendor in the entity's functional currency; it used to be USD
+    # whatever the entity kept its books in (and a blank one was stored as three spaces).
+    # So an invoice POST /v1/invoices drafts with no currency for such a customer is in
+    # that currency too. An entity kept in USD answers as before, a stated currency is
+    # kept, and no stored document changes.
     # CONTRACT (MNE-001-643, breaking): POST /v1/journal-entries takes `entry_type` only
     # among the manual types `standard`, `adjusting` and `correction`, as `entry create
     # --type` does. An automatic type (auto_invoice, auto_bill, auto_payment,
