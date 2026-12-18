@@ -49,7 +49,7 @@ deja de escribirse es el RECUENTO. La pregunta distinta
 
 ### Cuánto de este catálogo existe ya
 
-El binario ejecuta hoy **339 comandos** repartidos en **86 familias** de primer nivel. De las **1671** filas del catálogo, **322** (19.3 %) ya se pueden invocar.
+El binario ejecuta hoy **340 comandos** repartidos en **86 familias** de primer nivel. De las **1671** filas del catálogo, **323** (19.3 %) ya se pueden invocar.
 
 Del motor que cada comando necesita, **351** filas lo declaran completo, **373** a medias y **947** inexistente.
 
@@ -71,9 +71,9 @@ Contadas por COMANDO, las 1671 filas son **1649 rutas únicas**: **17 rutas** es
 | `customer` | 26 | 9 |
 | `invoice` | 19 | 9 |
 | `entity` | 13 | 9 |
+| `asset` | 67 | 8 |
 | `cfdi` | 46 | 8 |
 | `report` | 32 | 8 |
-| `asset` | 67 | 7 |
 | `closing` | 37 | 7 |
 | `period` | 15 | 7 |
 | `e-accounting` | 12 | 7 |
@@ -1393,7 +1393,7 @@ Cuatro hallazgos de la verificación cambian el diseño y hay que decirlos antes
 
 | Comando | Qué hace | Flags clave | Backend | Riesgo | IA | Fase |
 |---|---|---|---|---|---|---|
-| `mnemosine asset category create <name>` · `activo categoria crear` | Crea una categoría con vida útil, método, cuentas GL por defecto y destino del gasto (costo de producción vs gasto); falla si el código ya existe | `--life-years`, `--method`, `--agrupador`, `--expense-destination`, `--asset-account`, `--accum-account`, `--dry-run` | 🟡 src/database/migrations/003_banking_assets_inventory.sql:126 (`asset_categories` con `default_useful_life_years`, `default_depreciation_method` y tres FKs de cuenta; **sin servicio, sin ruta y sin columna de agrupador**) | escritura | ✓ | 2 |
+| `mnemosine asset category create <name>` · `activo categoria crear` | Crea una categoría con vida útil, método, cuentas GL por defecto y destino del gasto (costo de producción vs gasto); falla si el código ya existe | `--life-years`, `--method`, `--agrupador`, `--expense-destination`, `--asset-account`, `--accum-account`, `--dry-run` | 🟡 **hecha en MNE-001-887 (#1069)** sin agrupador ni destino del gasto: `createAssetClass` (src/services/assets/asset-class-create.ts) da de alta la clase con su vida (`--life-years`/`--life-months`), su método contable y sus tres cuentas por código o id (`--asset-account`, `--accum-account`, `--expense-account`); niega un nombre que la entidad ya tiene. En libros mexicanos `--lisr-rate` le da la tasa máxima del art. 33 de la LISR leída de `legal_parameters` (migración 392); en Estados Unidos `--macrs-class` su clase MACRS. Sin `--non-depreciable` (terrenos): el esquema exige vida mayor que cero | escritura | ✗ | 2 |
 | `mnemosine asset category list` · `activo categoria listar` | Lista las categorías con su vida, método, agrupador SAT y número de activos asignados | `--all`, `--json` | 🟡 src/database/migrations/003_banking_assets_inventory.sql:126 · el conteo de activos sale de `fixed_assets.category_id` (003:145) | lectura | ✓ | 2 |
 | `mnemosine asset category show <id>` · `activo categoria ver` | Muestra una categoría con sus defaults resueltos y las tasas máximas LISR art. 34/35 aplicables | `--book`, `--json` | 🟡 003:126 para los defaults; ❌ la tabla de tasas art. 34/35 no existe | lectura | ✓ | 2 |
 | `mnemosine asset category seed` · `activo categoria sembrar` | Siembra el juego mexicano de categorías con código agrupador Anexo 24 (151–170) y tasas art. 34 por defecto | `--country`, `--dry-run` | 🟡 **hecha en ACT-1 (#322)** sin agrupador: `sembrarCategoriasDeActivo` (src/services/assets/asset-service.ts) siembra seis clases con la tasa máxima arts. 34/35 leída de `legal_parameters` (088), su fundamento, la vida contable en meses y sus tres cuentas; idempotente, sólo crea las que faltan. `entity create` la corre al alta de toda entidad mexicana. Sin `--country` ni `--dry-run`; el agrupador Anexo 24 sigue sin columna | escritura | ✗ | 2 |
