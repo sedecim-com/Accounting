@@ -10,6 +10,7 @@ import {
   type IvaWorkpaper,
 } from './iva-workpaper.js';
 import type { WithheldVatRemittance } from './withheld-vat-credit.js';
+import { IVA_TOOL_BASIS, IVA_TOOL_FIRST_YEAR, toolCaptureOf, type ToolCapture } from './iva-tool-form.js';
 import {
   buildProvisionalIncomeTaxWorkpaper,
   type ProvisionalIncomeTaxWorkpaper,
@@ -54,6 +55,12 @@ import {
 // override of it says `captured`, and its reason is in the input. The ISR's
 // provisional payments already made do the same with the earlier provisional
 // ISR returns of the year and the payment each determined (MNE-001-912).
+//
+// FROM 2024 THE IVA TOOL CAPTURES THE VALUE OF THE ACTS (MNE-001-631,
+// `iva-tool-form.ts`): the lines a person types into it carry `capture`, apart
+// from their source; the IVA lines by rate stay the ledger's, and each taxed
+// rate gains a `<side>.<box>.check` line right after its IVA line, which never
+// enters the result.
 //
 // Nothing is filed: a person reviews this paper and declares.
 // ============================================================
@@ -105,6 +112,13 @@ export interface TracedLine {
   cents: string;
   whole: string;
   source: LineSource;
+  /**
+   * MNE-001-631 · From 2024, what a person captures in the SAT's IVA tool for this line: its own figure
+   * (`value`), or the proportion that derives it (`proportion`, in `inputs.proration.factor`). Absent otherwise.
+   */
+  capture?: ToolCapture;
+  /** MNE-001-631 · A check line: the ledger's line it is compared with, and the check minus that line, in whole MXN. */
+  check?: { against: string; difference: string };
 }
 
 /** What a settlement rests on besides the ledger: a captured datum, a rate, a method. */
@@ -312,7 +326,15 @@ async function ivaSection(client: pg.PoolClient, o: FilingWorkpaperOptions, wp: 
     } else {
       source = { kind: 'derived', accounts: [], entries: [] };
     }
-    lines.push({ key: l.key, cents: l.cents, whole: l.whole, source });
+    const capture = wp.toolForm.capturesValues ? toolCaptureOf(l.key) : null;
+    lines.push({ key: l.key, cents: l.cents, whole: l.whole, source, ...(capture ? { capture } : {}) });
+    for (const c of wp.toolForm.checks.filter((x) => x.against === l.key)) {
+      lines.push({
+        key: c.key, cents: c.cents, whole: c.whole,
+        source: { kind: 'derived', accounts: [], entries: [], ref: 'tool_form' },
+        check: { against: c.against, difference: c.difference },
+      });
+    }
   }
 
   const ledgerTieOut: FormSection['ledgerTieOut'] = [];
@@ -346,6 +368,15 @@ async function ivaSection(client: pg.PoolClient, o: FilingWorkpaperOptions, wp: 
       factor: pr?.factor ?? null,
       ivaPaid: pr?.paid ?? null,
       creditable: pr?.creditable ?? null,
+      // MNE-001-631 · the factor overwrites the tool's suggested proportion (FAQ, Q12).
+      capturedInTool: pr !== null && wp.toolForm.capturesValues,
+    },
+    tool_form: {
+      capturesValues: wp.toolForm.capturesValues,
+      firstPeriod: `${IVA_TOOL_FIRST_YEAR}-01`,
+      basis: IVA_TOOL_BASIS,
+      checkRule: 'the base in whole pesos times the rate, adjusted 1–50 cents down and 51–99 up: an assumption ' +
+        'about the tool, which CFF art. 20 sets only for the amount paid; the settlement keeps the ledger\'s figures',
     },
     // MNE-001-909 · Only under after_remittance: under payment_month the paper is the one before the key.
     ...(wp.withheldVat.value === 'after_remittance' ? { withheld_vat: {
