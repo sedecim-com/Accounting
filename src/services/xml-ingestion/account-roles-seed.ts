@@ -307,9 +307,12 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
  * accumulable income (LISR art. 16) is the administrator's call, account by
  * account: no default account can say it, and a default mapping would take an
  * account out of the provisional ISR's nominal income without anybody
- * deciding it. `account role set` accepts them; seeding skips them.
+ * deciding it. MNE-001-1003: what a third party owes for a CFDI billed on its
+ * behalf has no account in the seeded chart but the customers' control, which
+ * must stay with the invoices. `account role set` accepts them;
+ * seeding skips them.
  */
-export const UNSEEDED_ROLES = ['ingreso_no_acumulable_isr'] as const satisfies readonly AccountRole[];
+export const UNSEEDED_ROLES = ['ingreso_no_acumulable_isr', 'cxc_terceros'] as const satisfies readonly AccountRole[];
 
 /**
  * Role → account code. Where the chart already had a suitable account it is

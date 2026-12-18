@@ -29,6 +29,13 @@ export type AccountRole =
   // administrator points it at each such revenue account with `account role
   // set`, one qualifier per account. Its reader is provisional-income-tax.ts.
   | 'ingreso_no_acumulable_isr'
+  // What a third party owes for a received CFDI billed on its behalf, when a person
+  // answers that it is owed by that third party (MNE-001-1003). Never the
+  // customers' control account: its balance must match the open invoices, and a
+  // line there with no invoice opens the close's ar-subledger-delta. No seed maps it: which account
+  // carries it is the administrator's, with `account role set`, and until then
+  // the inbox holds the CFDI naming the role.
+  | 'cxc_terceros'
   // VAT owed to the SAT. Under PPD, VAT is TRIGGERED on collection, not on invoicing.
   | 'iva_trasladado' | 'iva_trasladado_no_cobrado'
   // Purchases, expenses and assets
