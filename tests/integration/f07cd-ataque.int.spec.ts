@@ -1089,8 +1089,8 @@ describe('las tablas globales: lectura compartida, escritura sin gobierno', () =
     // El COMMENT de la 065 dice «lo que se acota es la escritura», y R4 lo
     // consigue con `created_by NOT NULL` en el esquema más el riesgo
     // declarado del comando. Aquí `inpc_serie.capturado_por` es NULLABLE y la
-    // cota vive SÓLO en `importarSerie`; no hay comando que declare riesgo
-    // porque `inpc` no está registrado en la CLI.
+    // cota vive en `importarSerie` y, desde MNE-001-306, en el riesgo que
+    // declara `inpc import` (escritura, cerrada al agente); el esquema no la tiene.
     const nullable = await query<{ is_nullable: string }>(
       `SELECT is_nullable FROM information_schema.columns
         WHERE table_name = 'inpc_serie' AND column_name = 'capturado_por'`
