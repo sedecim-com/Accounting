@@ -83,7 +83,10 @@ const REVERSAL_POLICY: ReadonlySet<string> = new Set(['reverse_on_day_one']);
 const UNMARKED_POLICY = 'fx_revaluation_unmarked_account';
 const UNMARKED_VALUES: ReadonlySet<string> = new Set(['warn', 'block']);
 
-/** A soft close still accepts adjusting postings until the seal: that is where the run belongs. */
+/**
+ * A soft close still accepts adjusting postings until the seal: that is where the run belongs. Its entry
+ * is an engine's, which `soft_close_posting` takes unless the firm answered `nothing` (MNE-001-868).
+ */
 const REVALUABLE_STATUSES: ReadonlySet<string> = new Set(['open', 'soft_close']);
 
 export interface RevaluationLine {
