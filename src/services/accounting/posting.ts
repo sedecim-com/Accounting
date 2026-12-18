@@ -197,9 +197,10 @@ export async function drainAttestations(timeoutMs = 10_000): Promise<void> {
  *     produciría falsos positivos.
  * Las dos marcas las pone el motor, NUNCA el cuerpo de una petición: ni la
  * ruta REST ni el resolver GraphQL pueden fijar `sourceType` ni `isReversal`,
- * así que la exención no se puede falsificar desde fuera. `entry_type` sí
- * viaja en el cuerpo (el enum del esquema admite 'closing'), y por eso NO se
- * usa para eximir: sería la misma bandera JSON otra vez.
+ * así que la exención no se puede falsificar desde fuera. `entry_type` viaja
+ * en el cuerpo, y por eso NO se usa para eximir: sería la misma bandera JSON
+ * otra vez. MNE-001-643: the REST body takes only the manual types now, and
+ * `allow_manual_entries` exempts by these same two marks (engine-origin.ts).
  *
  * Cerrado al declarar, abierto al escribir: sólo el literal 'exigir' bloquea
  * y sólo 'alertar' anota; un valor desconocido cae al lado que no congela la

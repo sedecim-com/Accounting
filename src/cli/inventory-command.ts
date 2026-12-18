@@ -1,0 +1,158 @@
+import type { Command } from 'commander';
+import { bootstrapTenant } from '../ai/context.js';
+import { resolveReviewer } from '../ai/draft-service.js';
+import { t } from '../i18n/index.js';
+import {
+  ITEM_TYPES,
+  MERCHANDISE,
+  createInventoryItem,
+  listInventoryItems,
+  showInventoryItem,
+} from '../services/inventory/item-service.js';
+import {
+  argumentByKey,
+  declareRisk,
+  describeCommand,
+  exitCodeFor,
+  optionByKey,
+  render,
+  requireExplicitEntity,
+  resolveActiveEntity,
+  usageError,
+  withContext,
+  withOutput,
+  withSelection,
+} from './kernel/index.js';
+import type { Palette } from './palette.js';
+
+// ============================================================
+// mnemosine inventory — the inventory cost engine (#1464)
+//
+// Part 3 of 14 (MNE-001-1204): the item master. `item create` gives an entity
+// an item of merchandise, with the formula of the panel key
+// `inventory_cost_formula` and its accounts from the roles; `item list` and
+// `item show` read them. Nothing here posts: the movements, the cost of a sale
+// and the reports are the later parts of the plan.
+// ============================================================
+
+export interface InventoryCommandDeps {
+  palette: Palette;
+  shutdown: (code: number) => Promise<void> | void;
+  reportError: (err: unknown) => void;
+  home?: string;
+}
+
+interface ContextOpts {
+  entity?: string;
+  tenant?: string;
+  user?: string;
+  json?: boolean;
+  format?: string;
+  output?: string;
+  fields?: string | boolean;
+  quiet?: boolean;
+}
+
+const NUMERIC = ['quantity', 'value', 'unit_cost'];
+
+export function registerInventoryCommand(program: Command, deps: InventoryCommandDeps): void {
+  const run = async (fn: () => Promise<void>): Promise<void> => {
+    try {
+      await fn();
+      await deps.shutdown(0);
+    } catch (err) {
+      deps.reportError(err);
+      await deps.shutdown(exitCodeFor(err));
+    }
+  };
+  const activeEntity = (opts: ContextOpts) => {
+    bootstrapTenant(opts.tenant);
+    return resolveActiveEntity(
+      { entity: opts.entity },
+      { home: deps.home, warn: (m) => process.stderr.write(deps.palette.yellow(`${m}\n`)) }
+    );
+  };
+
+  const family = describeCommand(program.command('inventory').alias('inventario'), 'help.inventory.description');
+  const item = describeCommand(family.command('item').alias('articulo'), 'help.inventory.item.description');
+
+  // ---- inventory item create ------------------------------------------
+  const create = describeCommand(item.command('create').alias('crear'), 'help.inventory.item.create.description');
+  argumentByKey(create, '<code>', 'help.inventory.item.create.argument.code');
+  optionByKey(create, '--name <text>', 'help.inventory.item.create.option.name', { mandatory: true });
+  optionByKey(create, '--description <text>', 'help.inventory.item.create.option.description');
+  optionByKey(create, '--type <type>', 'help.inventory.item.create.option.type', {
+    params: { types: ITEM_TYPES.join(', ') },
+    defaultValue: MERCHANDISE,
+  });
+  optionByKey(create, '--json', 'help.inventory.item.create.option.json');
+  withContext(create);
+  // A master-data write: nothing posts, so the agent proposes and a person creates.
+  declareRisk(create, { risk: 'escritura', agent: false, writes: 'inventory_items, audit_log', remote: 'server' });
+  create.addHelpText('after', () => `\n${t('help.inventory.item.create.footer')}\n`);
+  create.action((code: string, opts: ContextOpts & { name: string; description?: string; type: string }) =>
+    run(async () => {
+      bootstrapTenant(opts.tenant);
+      const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const created = await createInventoryItem(
+        { tenantId: ctx.tenantId, entityId: ctx.entityId },
+        { code, name: opts.name, description: opts.description, type: opts.type, userId: reviewer.userId }
+      );
+      if (opts.json) {
+        render([created], { json: true });
+        return;
+      }
+      const p = deps.palette;
+      process.stdout.write(
+        `${p.green('✔')} ${t('inventory.item.created', { code: p.bold(created.code), name: created.name })} ` +
+          p.dim(t('inventory.item.created_detail', {
+            formula: created.formula,
+            inventory: created.inventory_account,
+            cogs: created.cogs_account,
+          })) + '\n'
+      );
+    })
+  );
+
+  // ---- inventory item list --------------------------------------------
+  const list = describeCommand(item.command('list').alias('listar'), 'help.inventory.item.list.description');
+  withOutput(withSelection(withContext(list)));
+  declareRisk(list, { risk: 'lectura', agent: true, remote: 'server', fileOutputs: ['output'] });
+  list.addHelpText('after', () => `\n${t('help.inventory.item.list.footer')}\n`);
+  list.action((opts: ContextOpts & { limit?: number; offset?: number; all?: boolean; status?: string[] }) =>
+    run(async () => {
+      const { ctx } = await activeEntity(opts);
+      // An item is active or inactive: it has no other state.
+      const status = [...new Set(opts.status ?? [])];
+      if (status.some((s) => s !== 'active' && s !== 'inactive')) {
+        throw usageError({ key: 'inventory.item.status_unknown', params: { value: status.join(',') } });
+      }
+      const { rows, total } = await listInventoryItems(
+        { tenantId: ctx.tenantId, entityId: ctx.entityId },
+        {
+          active: status.length === 1 ? status[0] === 'active' : undefined,
+          limit: opts.all ? undefined : (opts.limit ?? 50),
+          offset: opts.offset,
+        }
+      );
+      render(rows.map(({ id: _id, description: _d, revenue_account: _r, created_at: _c, ...row }) => row), {
+        ...opts, total, numeric: NUMERIC,
+      });
+    })
+  );
+
+  // ---- inventory item show --------------------------------------------
+  const show = describeCommand(item.command('show').alias('ver'), 'help.inventory.item.show.description');
+  argumentByKey(show, '<code>', 'help.inventory.item.show.argument.code');
+  withOutput(withContext(show));
+  declareRisk(show, { risk: 'lectura', agent: true, remote: 'server', fileOutputs: ['output'] });
+  show.addHelpText('after', () => `\n${t('help.inventory.item.show.footer')}\n`);
+  show.action((code: string, opts: ContextOpts) =>
+    run(async () => {
+      const { ctx } = await activeEntity(opts);
+      const found = await showInventoryItem({ tenantId: ctx.tenantId, entityId: ctx.entityId }, code);
+      render([found], { ...opts, idField: 'id', numeric: NUMERIC });
+    })
+  );
+}
