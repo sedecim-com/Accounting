@@ -2913,6 +2913,22 @@ export const ES: Record<keyof typeof EN, string> = {
     'Rechazarlo: el dinero pasa por una cuenta en su propia moneda',
   'policy.fx_payment_through_other_currency_account.option.bank_amount':
     'Registrar lo que tomó o abonó el banco, indicado con --bank-amount; la diferencia es diferencia cambiaria realizada',
+  'policy.fx_bank_amount_vat_rate.question':
+    'Un pago o un cobro en moneda extranjera pasó por una cuenta bancaria en pesos y se registró por lo que movió el banco (--bank-amount): ¿a qué tipo de cambio se convierte el IVA de un PPD que se vuelve acreditable o causado?',
+  'policy.fx_bank_amount_vat_rate.impact':
+    'Gobierna el renglón del IVA de `payment create` de un gasto PPD y de `receipt record` de una factura PPD de cliente en moneda extranjera, cuando fx_payment_through_other_currency_account es "bank_amount" y se dio un importe del banco; ar-ap-posting.ts la lee sólo entonces. El IVA pendiente sale siempre al tipo del documento. Con "bank_rate" el IVA que se vuelve acreditable (1130) o causado (2120) se convierte al tipo al que convirtió el banco, el importe del banco entre el importe en moneda extranjera: USD 116.00 a 18.00 pagados con 2,140.00 un día en que el DOF publicó 18.30 acreditan 295.17 (tipo 18.4482758621). Con "published_rate" se convierte al tipo publicado del día, como antes de esta clave: 292.80. La diferencia cambiaria realizada toma la diferencia, así que la póliza cuadra (44.83 y 47.20 de pérdida). El pago conserva el tipo publicado de su día; un pago o un cobro sin importe del banco no cambia.',
+  'policy.fx_bank_amount_vat_rate.rationale':
+    'El CFF art. 20, párrafo tercero, como lo cita el corpus, toma el tipo de cambio al que se adquirió la moneda extranjera, y el publicado sólo cuando no hubo adquisición; el cuarto manda el acreditamiento de un impuesto pagado en moneda extranjera a esa regla. Un pago por una cuenta en pesos compró sus dólares al tipo del banco, que el importe del banco declara. El dueño la eligió como la opción por omisión del ADR-0006 para los dos lados (decisión MNE-001-1152). El texto no dice que los dólares cobrados a un cliente se hayan adquirido, y por eso el tipo publicado sigue siendo una respuesta que el despacho puede dar.',
+  'policy.fx_bank_amount_vat_rate.why':
+    'Cuando el banco convirtió el dinero, hay dos tipos de cambio para el IVA: el que aplicó el banco, que declara el importe del banco, y el que publicó el DOF para el día. Los despachos pueden diferir, sobre todo en un cobro. Mientras no elijas, uso el del banco, como decidió el dueño.',
+  'policy.fx_bank_amount_vat_rate.what':
+    'Con "bank_rate" convierto el IVA que se vuelve acreditable o causado al importe del banco entre el importe en moneda extranjera. Con "published_rate" lo convierto al tipo publicado del día. En los dos casos la diferencia cambiaria realizada toma la diferencia.',
+  'policy.fx_bank_amount_vat_rate.if_skipped':
+    'Convierto ese IVA al tipo al que convirtió el banco.',
+  'policy.fx_bank_amount_vat_rate.option.bank_rate':
+    'Al tipo al que convirtió el banco: el importe del banco entre el importe en moneda extranjera',
+  'policy.fx_bank_amount_vat_rate.option.published_rate':
+    'Al tipo publicado del día, como antes de esta clave',
 
   'policy.role_repoint_with_history.question':
     'Se reapunta un rol con `account role set` desde una cuenta que todavía tiene saldo o documentos abiertos posteados por ella: ¿se hace el reapunte?',
