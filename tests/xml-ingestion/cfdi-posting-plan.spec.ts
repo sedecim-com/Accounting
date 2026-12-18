@@ -463,3 +463,81 @@ describe('MNE-001-1001 · an answer that moves the expense to an asset takes its
     expect(consultaFalsa.mock.calls.some(([sql]) => /account_type/.test(sql as string))).toBe(false);
   });
 });
+
+describe('MNE-001-494 · under costo each concept carries its own IEPS, so the expense opens by line', () => {
+  /** Two concepts: 1,000.00 with IEPS 80.00 (8 %), 500.00 with none; VAT 16 % of 1,580.00. */
+  const XML_IEPS = XML_PUE
+    .replace('SubTotal="1000.00" Total="1160.00"', 'SubTotal="1500.00" Total="1832.80"')
+    .replace(
+      /<cfdi:Conceptos>[\s\S]*<\/cfdi:Conceptos>/,
+      '<cfdi:Conceptos>' +
+        '<cfdi:Concepto ClaveProdServ="50202306" ClaveUnidad="H87" Descripcion="Refrescos" Cantidad="1" ValorUnitario="1000.00" Importe="1000.00" ObjetoImp="02">' +
+        '<cfdi:Impuestos><cfdi:Traslados>' +
+        '<cfdi:Traslado Base="1000.00" Impuesto="003" TipoFactor="Tasa" TasaOCuota="0.080000" Importe="80.00"/>' +
+        '<cfdi:Traslado Base="1080.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="172.80"/>' +
+        '</cfdi:Traslados></cfdi:Impuestos></cfdi:Concepto>' +
+        '<cfdi:Concepto ClaveProdServ="76111500" ClaveUnidad="E48" Descripcion="Limpieza" Cantidad="1" ValorUnitario="500.00" Importe="500.00" ObjetoImp="02">' +
+        '<cfdi:Impuestos><cfdi:Traslados>' +
+        '<cfdi:Traslado Base="500.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="80.00"/>' +
+        '</cfdi:Traslados></cfdi:Impuestos></cfdi:Concepto>' +
+        '</cfdi:Conceptos>'
+    )
+    .replace(
+      /<cfdi:Impuestos TotalImpuestosTrasladados="160.00">[\s\S]*?<\/cfdi:Impuestos>/,
+      '<cfdi:Impuestos TotalImpuestosTrasladados="332.80"><cfdi:Traslados>' +
+        '<cfdi:Traslado Base="1000.00" Impuesto="003" TipoFactor="Tasa" TasaOCuota="0.080000" Importe="80.00"/>' +
+        '<cfdi:Traslado Base="1580.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="252.80"/>' +
+        '</cfdi:Traslados></cfdi:Impuestos>'
+    );
+  const LINES = [
+    { line_number: 1, descripcion: 'Refrescos', importe: 1000, ieps: 80, account_id: 'cuenta-5010' },
+    { line_number: 2, descripcion: 'Limpieza', importe: 500, ieps: 0, account_id: 'cuenta-6120' },
+  ];
+  const planOf = (lines: typeof LINES | Array<Omit<(typeof LINES)[number], 'ieps'>>, answers: Record<string, string> = {}) =>
+    planearAsiento({
+      entityId: ENTIDAD, entityRfc: RFC_RECEPTOR, xml: XML_IEPS, renglones: lines, referencia: 'BILL-IEPS',
+      vendorExists: true, periodOpen: true, satStatus: 'vigente', answers,
+    });
+  const expenseLines = (plan: Awaited<ReturnType<typeof planOf>>) =>
+    plan.lineas.filter((l) => l.expense).map((l) => `${l.account_id} ${l.debit_amount}`);
+
+  beforeEach(() => {
+    consultaFalsa.mockImplementation((sql: string, params: unknown[]) => {
+      if (/FROM account_roles/.test(sql)) {
+        return Promise.resolve({
+          rows: [...ROLES, ['ieps_acreditable', '1165', 'IEPS Acreditable']].map(([role, code, name]) => ({ role, code, name })),
+        });
+      }
+      if (/FROM accounts WHERE entity_id/.test(sql)) {
+        return Promise.resolve({ rows: (params[1] as string[]).map((code) => ({ id: idDe(code), code })) });
+      }
+      throw new Error(`Consulta no esperada: ${sql}`);
+    });
+  });
+
+  for (const [label, answers] of [['no answer', {}], ['costo', { ieps_acreditable: 'costo' }]] as const) {
+    it(`${label}: the concept with IEPS carries its 80.00, the other none; the split stays open and no line hits 1165`, async () => {
+      const plan = await planOf(LINES, answers);
+      expect(plan.desglose).toBe('abierta');
+      expect(expenseLines(plan)).toEqual(['cuenta-5010 1080.0000', 'cuenta-6120 500.0000']);
+      expect(lineaDe(plan, idDe('1165'))).toBeUndefined();
+      expect(lineaDe(plan, idDe('1135'))?.debit_amount).toBe('252.8000');
+      expect(planContabilizable(plan).ok).toBe(true);
+    });
+  }
+
+  it('lines that state no IEPS share it by their amount', async () => {
+    const plan = await planOf(LINES.map(({ ieps: _ieps, ...line }) => line));
+    expect(plan.desglose).toBe('abierta');
+    expect(expenseLines(plan)).toEqual(['cuenta-5010 1053.3300', 'cuenta-6120 526.6700']);
+    expect(planContabilizable(plan).ok).toBe(true);
+  });
+
+  it('acreditable: each concept keeps its amount and the 80.00 goes to the IEPS role alone', async () => {
+    const plan = await planOf(LINES, { ieps_acreditable: 'acreditable' });
+    expect(plan.desglose).toBe('abierta');
+    expect(expenseLines(plan)).toEqual(['cuenta-5010 1000.0000', 'cuenta-6120 500.0000']);
+    expect(lineaDe(plan, idDe('1165'))?.debit_amount).toBe('80.0000');
+    expect(planContabilizable(plan).ok).toBe(true);
+  });
+});
