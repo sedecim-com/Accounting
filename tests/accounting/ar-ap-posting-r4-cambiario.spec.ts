@@ -71,6 +71,8 @@ function fakeClient(
     centPolicy?: string;
     /** MNE-001-955 · the firm's answer to fx_payment_through_other_currency_account (none: the catalogue default). */
     bankPolicy?: string;
+    /** MNE-001-1164 · the firm's answer to fx_bank_amount_vat_rate (none: the catalogue default). */
+    vatPolicy?: string;
   } = {}
 ): pg.PoolClient {
   const query = async (
@@ -96,7 +98,9 @@ function fakeClient(
           ? [{ key: p[1], status: 'resolved', resolved_value: opts.centPolicy, question: '', resolution_notes: null, jurisdiction: null }]
           : opts.bankPolicy && p[1] === 'fx_payment_through_other_currency_account'
             ? [{ key: p[1], status: 'resolved', resolved_value: opts.bankPolicy, question: '', resolution_notes: null, jurisdiction: null }]
-            : [],
+            : opts.vatPolicy && p[1] === 'fx_bank_amount_vat_rate'
+              ? [{ key: p[1], status: 'resolved', resolved_value: opts.vatPolicy, question: '', resolution_notes: null, jurisdiction: null }]
+              : [],
       };
     }
     if (sql.includes('FROM exchange_rates')) {
@@ -393,6 +397,29 @@ describe('postVendorPaymentEntry · the bank account currency (review of #500)',
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
+  it('MNE-001-1164 · a value of fx_bank_amount_vat_rate this reader does not know fails closed, and nothing posts', async () => {
+    await expect(postVendorPaymentEntry(
+      fakeClient({ bankCurrency: 'MXN', bankPolicy: 'bank_amount', vatPolicy: 'somewhere' }), pago({ bank_amount: '18400.00' }), USER, bornAt18()
+    )).rejects.toThrow(/fx_bank_amount_vat_rate.*somewhere/);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('MNE-001-1164 · under published_rate the payment posts as before the key: the bank line is the bank amount, the gap is realised', async () => {
+    await postVendorPaymentEntry(
+      fakeClient({ bankCurrency: 'MXN', bankPolicy: 'bank_amount', vatPolicy: 'published_rate' }), pago({ bank_amount: '18400.00' }), USER, bornAt18()
+    );
+    expect(sqlLog.some((q) => q.sql.includes('FROM policy_decisions') && q.params[1] === 'fx_bank_amount_vat_rate')).toBe(true);
+    expect(Number(de('acct:banco-gl')?.credit_amount)).toBe(18400);
+    expect(Number(de('acct:perdida_cambiaria')?.debit_amount)).toBe(400);
+    cuadre();
+  });
+
+  it('MNE-001-1164 · without a bank amount fx_bank_amount_vat_rate is not read, whatever it holds', async () => {
+    await postVendorPaymentEntry(fakeClient({ vatPolicy: 'somewhere' }), pago(), USER, bornAt18());
+    expect(sqlLog.some((q) => q.sql.includes('FROM policy_decisions') && q.params[1] === 'fx_bank_amount_vat_rate')).toBe(false);
+    cuadre();
+  });
+
   it('an account kept in a third currency is refused under bank_amount: the amount is taken in the books\' currency only', async () => {
     await expect(postVendorPaymentEntry(
       fakeClient({ bankCurrency: 'EUR', bankPolicy: 'bank_amount' }), pago({ bank_amount: '18400.00' }), USER, bornAt18()
@@ -640,6 +667,13 @@ describe('postCustomerPaymentEntry · MNE-001-082: the realised difference of a 
     await expect(postCustomerPaymentEntry(
       fakeClient({ bankCurrency: 'MXN', bankPolicy: 'somewhere' }), pago({ bank_amount: '18400.00' }), USER, at18()
     )).rejects.toThrow(/fx_payment_through_other_currency_account.*somewhere/);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('MNE-001-1164 · a value of fx_bank_amount_vat_rate this reader does not know fails closed on a receipt too', async () => {
+    await expect(postCustomerPaymentEntry(
+      fakeClient({ bankCurrency: 'MXN', bankPolicy: 'bank_amount', vatPolicy: 'somewhere' }), pago({ bank_amount: '18400.00' }), USER, at18()
+    )).rejects.toThrow(/fx_bank_amount_vat_rate.*somewhere/);
     expect(mockCreate).not.toHaveBeenCalled();
   });
 

@@ -985,7 +985,8 @@ export async function recordCustomerPayment(
     // MNE-001-955 part 3: cash left on account in another currency stays in it,
     // at the rate of this day (`foreignReceiptLines`), and `applyCustomerPayment`
     // converts it. Through a peso account the bank's own rate would compete with
-    // that one; the panel key MNE-001-1164 adds decides it. Until then, refused.
+    // that one, and nothing decides which; fx_bank_amount_vat_rate (MNE-001-1164)
+    // governs only the VAT of a collection applied whole. Until then, refused.
     const onAccount = new Decimal(entrada.paymentAmount).minus(fxApps.reduce((s, a) => s.plus(a.aplicado), new Decimal(0)));
     if (fx && entrada.bankAmount !== undefined && onAccount.greaterThan(0)) {
       throw new AccountingError(FX_ON_ACCOUNT, {
