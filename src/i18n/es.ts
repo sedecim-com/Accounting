@@ -774,6 +774,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'La política isn_estado_que_causa vale "{value}" y este motor sólo entiende {known}. No se elige uno por ti: de esa respuesta depende a qué estado se le declara el ISN, y aplicar la omisión como si fuera tu criterio es cómo se le acaba debiendo a un estado durante años. Corrígela con `mnemosine pending define isn_estado_que_causa <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.policy.us_federal_deposit_schedule':
     'La política us_federal_deposit_schedule vale "{value}" y este motor sólo entiende {known}. No se elige uno por ti: de esa respuesta depende si los impuestos de la forma 941 de un día de pago vencen en la semana o el 15 del mes siguiente, y un depósito fechado por el calendario equivocado llega tarde. Corrígela con `mnemosine pending define us_federal_deposit_schedule <{choices}>`.',
+  'error.VALIDATION_ERROR.payroll.policy.payroll_wages_recognition':
+    'La política payroll_wages_recognition vale "{value}" y este motor sólo entiende {known}. No se elige uno por ti: de esa respuesta depende en qué fecha se lleva a gasto la nómina de una corrida y si su neto se debe en sueldos por pagar. Corrígela con `mnemosine pending define payroll_wages_recognition <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.policy.us_supplemental_wage_method':
     'La política us_supplemental_wage_method vale "{value}" y este motor sólo entiende {known}. No se elige uno por ti: de esa respuesta depende cuánto impuesto federal retiene un bono o una comisión, y una cifra por el método equivocado es una que ven el trabajador y el IRS. Corrígela con `mnemosine pending define us_supplemental_wage_method <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.date_unreadable':
@@ -851,6 +853,10 @@ export const ES: Record<keyof typeof EN, string> = {
     '{concept}: el archivo declara {file} y el pasivo apuntado dice {ledger} (diferencia {difference}). Si un periodo cruza el cambio de mes y su pasivo se apuntó antes del reparto por días cotizados, ese renglón lo lleva entero en un solo mes: `npm run backfill:straddling-liabilities -- --tenant <id>` lo reparte',
   'error.PAYROLL_ACCOUNT_MAPPING_MISSING.subsidy_in_cash':
     'Missing payroll_account_mapping for bucket: {bucket}. La corrida entregó {amount} de subsidio al empleo en efectivo y la política subsidio_al_empleo_entregado_registro dice registrarlo como {value}.',
+  'error.PAYROLL_ACCOUNT_MAPPING_MISSING.wages_payable':
+    'Missing payroll_account_mapping for bucket: {bucket}. La política {policy} dice {value}, así que el neto se debe en sueldos por pagar hasta su pago. Mapea la cubeta a tu cuenta de sueldos por pagar, o contesta `mnemosine pending define {policy} on_payment_date`.',
+  'error.PAYROLL_ACCOUNT_MAPPING_MISSING.isn':
+    'Missing payroll_account_mapping for bucket: {bucket}. La corrida devengó {amount} de ISN de {state}, y su póliza lleva el gasto de ISN y su pasivo por estado. Mapea isn_expense e isn_payable.',
   'error.EMPLOYMENT_SUBSIDY_PERIOD_UNSUPPORTED':
     'No hay regla del subsidio al empleo para el periodo «{frequency}»: el decreto prorratea por días entre 30.4, y sólo la semana (7), la quincena (15) y el mes tienen tarifa del art. 96 con la que acreditarlo. Configura la nómina como semanal, quincenal o mensual.',
   'error.ISR_TARIFF_PERIOD_UNSUPPORTED':
@@ -1413,6 +1419,40 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.entity.create.assets_macrs':
     '{count, plural, one {# clase de activo} other {# clases de activo}} con su clase MACRS (IRS Pub. 946, tabla B-1)',
   // ---- end of MNE-001-990 ----
+  // ---- MNE-001-887 · asset category create: a class outside LISR art. 34; see en.ts ----
+  'error.VALIDATION_ERROR.asset.class_name_empty': 'La clase necesita un nombre: llegó vacío. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.class_name_taken':
+    'Esta entidad ya tiene una clase llamada "{name}" (los nombres se comparan sin mayúsculas ni espacios en los extremos): `asset create` encuentra la clase por su nombre, y dos con el mismo la volverían ambigua. Elige otro nombre. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.class_life_missing':
+    'La clase necesita su vida útil: da --life-months o --life-years. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.class_account_unknown':
+    '{field} "{value}" no es una cuenta activa del catálogo de esta entidad que acepte movimientos (un código o un id; las cuentas de encabezado no los aceptan). No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.class_lisr_rate_not_mx':
+    '--lisr-rate es una tasa máxima del art. 33 de la LISR, y esta entidad no lleva libros mexicanos. Quítala: una clase sin tasa corre sobre su vida útil. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.class_lisr_rate_unknown':
+    '--lisr-rate "{value}" no es una fracción del art. 33 de la LISR que el sistema tenga: {known} (fr. I, II y III). No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.class_macrs_not_us':
+    '--macrs-class es una clase MACRS de la IRS Pub. 946, y esta entidad no es de Estados Unidos. Quítala. No se escribió nada.',
+  'help.asset.category.create.description':
+    'Crea una clase de activo que la siembra no trae (un intangible, una mejora): su vida útil y sus tres cuentas; la corrida mensual deprecia o amortiza sus activos',
+  'help.asset.category.create.argument.name': 'el nombre de la clase, único en la entidad; asset create --category la encuentra por él',
+  'help.asset.category.create.option.asset_account': 'cuenta donde está el costo de sus activos: un código o un id de esta entidad',
+  'help.asset.category.create.option.accum_account': 'cuenta de depreciación o amortización acumulada: un código o un id',
+  'help.asset.category.create.option.expense_account': 'cuenta del gasto por depreciación o amortización: un código o un id',
+  'help.asset.category.create.option.lisr_rate':
+    'libros mexicanos: la tasa máxima del art. 33 de la LISR que lleva la clase, leída de la ley vigente: {fractions}. Sin ella la clase corre sobre su vida útil en cualquier base',
+  'help.asset.category.create.option.macrs_class':
+    'Estados Unidos: la clase MACRS ({classes}) que toma de la clase un activo en MACRS que no escribe ninguna',
+  'assets.asset.category_create.without_lisr_rate':
+    '"{name}" no lleva tasa máxima de la LISR: con base_depreciacion = tasa_lisr sus activos se deducen sobre su vida útil, que puede ser más rápido de lo que la ley permite. Si es un gasto o cargo diferido del art. 33 de la LISR, créala con --lisr-rate.',
+  'help.asset.category.create.footer':
+    'La clase no escribe póliza. Sus activos se dan de alta con asset create --category y la corrida mensual los deprecia o amortiza; una clase sin --lisr-rate corre sobre su vida útil en cualquier base. Un terreno, que no se deprecia, todavía no se puede registrar.\n' +
+    '\nEjemplos:\n' +
+    '  Una licencia de software amortizada en 36 meses:\n' +
+    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150\n' +
+    '  La misma clase a la tasa máxima del art. 33 fr. III de la LISR (15 %), ensayada:\n' +
+    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run',
+  // ---- end of MNE-001-887 ----
   // ---- MNE-001-1028, part 1 · asset dispose --cfdi-uuid: the sale of an asset takes its price and VAT from its CFDI, once; see en.ts ----
   'error.VALIDATION_ERROR.asset.dispose_cfdi_with_proceeds':
     'La venta de {asset} toma su precio del CFDI {cfdi}: da --cfdi-uuid o --proceeds, no los dos. No se escribió nada.',
@@ -3330,6 +3370,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.received_credit_note_spread.option.hold': 'Dejarla en espera: la nota espera y nombra sus gastos hasta que alguien decida',
   'policy.received_credit_note_spread.option.pro_rata_by_total': 'En proporción al total de cada gasto; el último toma el centavo que sobre',
   'policy.received_credit_note_spread.option.oldest_first': 'El gasto más antiguo primero: cada uno toma todo lo que debe antes que el siguiente',
+  'policy.payroll_wages_recognition.question': '¿El neto de una corrida de nómina se debe desde el fin de su periodo, o se registra sólo cuando se paga?',
+  'policy.payroll_wages_recognition.impact': 'Gobierna la póliza de `pay-run post`. Con «accrue_at_period_end» la póliza se fecha el fin del periodo y abona el neto a sueldos por pagar, y una segunda póliza en la fecha de pago lo paga desde el banco. Con «on_payment_date» una sola póliza en la fecha de pago abona el neto al banco. El bruto, las retenciones, las cuotas patronales y el ISN son los mismos con cualquiera; lo que se mueve es la fecha del gasto.',
+  'policy.payroll_wages_recognition.rationale': 'La NIF D-3 registra la nómina al devengarse: sueldos y carga social, impuesto sobre nómina incluido, contra sueldos por pagar («Nómina devengada: Cargo Sueldos y salarios (+ carga social: IMSS patronal, Infonavit, SAR, impuesto sobre nómina) · Abono Sueldos por pagar»). El trabajo de un periodo queda prestado su último día, así que su gasto y su deuda son de esa fecha aunque el dinero salga después. Es la respuesta conservadora: reconoce el pasivo antes.',
+  'policy.payroll_wages_recognition.why': 'Una quincena pagada dos días después de terminar, o un mes pagado el primer día del siguiente, es una sola nómina con dos fechas posibles en el mayor.',
+  'policy.payroll_wages_recognition.what': 'Cuando contabilizas una corrida fecho su póliza y abono su neto como elijas aquí; al fin del periodo, agrego la póliza de su pago en la fecha de pago.',
+  'policy.payroll_wages_recognition.if_skipped': 'La póliza de la corrida se fecha el fin del periodo y su neto se debe en sueldos por pagar hasta la póliza del pago en la fecha de pago.',
+  'policy.payroll_wages_recognition.option.accrue_at_period_end': 'Al fin del periodo: el neto se debe en sueldos por pagar hasta que su pago lo cancela',
+  'policy.payroll_wages_recognition.option.on_payment_date': 'En la fecha de pago: una sola póliza, el neto directo al banco',
 
   'policy.employment_subsidy_paid_treatment.question':
     'El subsidio para el empleo sobre el ISR que se le entregó en efectivo al trabajador (la regla anterior al 1 de mayo de 2024): ¿es una cuenta por cobrar al fisco o un gasto del despacho?',
@@ -11531,6 +11579,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'sin pasar por la revisión. Una póliza contabilizada sólo se deshace con una reversa. ¿Continuar?',
   'payrun.post.aborted': 'Sin cambios: la póliza no se contabilizó.',
   'payrun.post.dry_run': 'Ensayo: la póliza de la corrida {id} cuadra (cargos {debits} = abonos {credits}); no se escribió nada.',
+  'payrun.post.payment': 'El neto de {net} se debe desde {owed} y se paga el {paid}: su pago es una segunda póliza, abajo.',
   'payrun.post.drafted': 'La póliza de la corrida {id} quedó como borrador {draft}: apruébala con `mnemosine review`.',
   'payrun.post.posted': 'Póliza de la corrida {id} contabilizada como {number}.',
   'payrun.post.repeated': 'La póliza de la corrida {id} ya se escribió con esta llave: se muestra el resultado grabado.',
