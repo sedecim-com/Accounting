@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
-import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
+import {
+  crearInquilino, crearEntidadHermana, closeOverEarlierOpenPeriods, closeWithoutBankReconciliation, type Fixture,
+} from './helpers/tenant-fixture.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import {
   getPeriodCloseStatus,
@@ -74,6 +76,12 @@ async function postearEn(fx: Fixture, mes: number, monto: string) {
 beforeAll(async () => {
   A = await crearInquilino('F06b ataque');
   B = await crearEntidadHermana(A, 'F06b hermana');
+  // MNE-001-950: this file attacks what each box SAYS, and its firm answers
+  // both new keys `warn`, the behaviour these boxes had before them. The
+  // sequence box under `block` is tested in mne-001-950's own spec; here
+  // the reopen tests close January with a bank account and no session.
+  await closeOverEarlierOpenPeriods(A);
+  await closeWithoutBankReconciliation(A);
   // Un posteo real en agosto de A: varias casillas sólo pueden mentir si hay
   // datos de verdad que leer mal.
   await postearEn(A, 8, '5000.0000');
@@ -315,7 +323,8 @@ describe('la casilla de secuencia', () => {
     // no se describe enseñando sólo el último.
     expect(casilla.details).toMatch(/Periodo 1\/2026/);
     expect(status.warnings.some((w) => /Periodo 1\/2026/.test(w))).toBe(true);
-    // Es bifurcación de criterio sin política en el panel: avisa, no bloquea.
+    // Under previous_period_open_at_close = warn, stated in this file's
+    // setup, it warns and does not block (MNE-001-950).
     expect(status.blocking_issues.every((b) => !/Periodo 1/.test(b))).toBe(true);
   });
 });
