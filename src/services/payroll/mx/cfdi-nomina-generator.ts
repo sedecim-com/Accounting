@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import Decimal from 'decimal.js';
 import type { PoolClient } from 'pg';
 import { withTransaction } from '../../../database/connection.js';
@@ -332,7 +333,7 @@ async function stampHoldingThePaycheck(
   // optional. MetodoPago stays PUE.
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:nomina12="http://www.sat.gob.mx/nomina12"
-  Version="4.0" TipoDeComprobante="N" Folio="NOM-${r.emp_number}-${payDate}"
+  Version="4.0" TipoDeComprobante="N" Folio="${escapeXml(payrollVoucherNumber(r.emp_number, payDate))}"
   Fecha="${payDate}T10:00:00" SubTotal="${subTotal}"
   ${discount === null ? '' : `Descuento="${discount}" `}Total="${parseFloat(r.net_pay).toFixed(2)}"
   Moneda="MXN" LugarExpedicion="${parties.placeOfIssue}" Exportacion="01" MetodoPago="PUE">
@@ -989,6 +990,39 @@ export function seniorityWeeks(hireDate: string | Date, periodEnd: string | Date
   }
   const weeks = Math.floor((elapsed + 1) / 7);
   return weeks < 1 ? `P${elapsed}D` : `P${weeks}W`;
+}
+
+/** cfdv40.xsd, the attribute of the voucher number: maxLength 40, pattern [^|]{1,40}. */
+const VOUCHER_NUMBER_MAX_LENGTH = 40;
+const VOUCHER_NUMBER_DIGEST_LENGTH = 8;
+
+/**
+ * CONTRACT: the voucher number of the payroll CFDI fits the schema, whatever
+ * the employee number (#1340, MNE-001-770). cfdv40.xsd takes 1 to 40
+ * characters that are not `|`, measured after collapsing whitespace, and
+ * employees.employee_number holds up to 30 (008_payroll.sql): a number of 26
+ * or more, or one with a `|`, gave a voucher number the schema rejects.
+ *
+ * It is `NOM-<employee number>-<pay date>` whenever that fits, so the
+ * receipts of every number of up to 25 characters keep the one they always
+ * had. Otherwise the number is shortened, the same way every time: its first
+ * 16 characters, each `|` written `-`, then `.` and the first 8 hexadecimal
+ * digits of the SHA-256 of the number, so two numbers that share their start,
+ * or differ only in a `|`, still give two. The result is 40 characters at
+ * most. The schema calls the attribute the issuer's own internal control, so
+ * it is shortened rather than refused: the employee number cannot be edited,
+ * and a refusal would leave that employee with no receipt. NumEmpleado, which
+ * carries the whole number and takes 15 characters with no `|`, is
+ * MNE-001-1039's.
+ */
+export function payrollVoucherNumber(employeeNumber: string, payDate: string): string {
+  const number = employeeNumber.replace(/[\t\n\r ]+/g, ' ').trim();
+  const room = VOUCHER_NUMBER_MAX_LENGTH - 'NOM--'.length - [...payDate].length;
+  const characters = [...number];
+  if (characters.length <= room && !number.includes('|')) return `NOM-${number}-${payDate}`;
+  const digest = createHash('sha256').update(number, 'utf8').digest('hex').slice(0, VOUCHER_NUMBER_DIGEST_LENGTH);
+  const start = characters.slice(0, room - VOUCHER_NUMBER_DIGEST_LENGTH - 1).join('').replace(/\|/g, '-');
+  return `NOM-${start}.${digest}-${payDate}`;
 }
 
 function escapeXml(s: string): string {
