@@ -3,7 +3,7 @@ import type pg from 'pg';
 import type { EntityScope } from '../../database/scope.js';
 import type { MessageParams, TranslationKey } from '../../i18n/index.js';
 import { AccountingError } from '../../utils/errors.js';
-import { legalParameterAt } from '../jurisdiction/legal-parameters.js';
+import { LegalParameterUnavailableError, legalParameterAt } from '../jurisdiction/legal-parameters.js';
 import { getPolicy, type PolicyContext } from '../policy/policy-service.js';
 import type { Hallazgo } from '../sat/diot/index.js';
 import {
@@ -183,4 +183,18 @@ export async function deductionControlFor(a: DeductionControlArgs): Promise<Dedu
     }
   }
   return control;
+}
+
+/**
+ * MNE-001-850 · The threshold of accumulable income of LISR art. 78-A, in
+ * force on the last day of a fiscal year, for the annual paper; null when the
+ * chapter did not rule yet (before 2027). Any other gap throws, as `law` does.
+ */
+export async function annualIncomeThresholdAt(yearEnd: string, client?: pg.PoolClient): Promise<string | null> {
+  try {
+    return await law(INCOME_THRESHOLD_KEY, yearEnd, client);
+  } catch (e) {
+    if (e instanceof LegalParameterUnavailableError && e.gap === 'not_yet_in_force') return null;
+    throw e;
+  }
 }

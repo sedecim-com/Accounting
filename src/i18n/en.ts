@@ -9882,6 +9882,42 @@ export const EN = {
   'error.VALIDATION_ERROR.income_tax_provision.roles_missing': 'No account is mapped to {roles} in this entity, so the income tax has nowhere to be booked. Add it with: npm run backfill:account-roles -- --aplicar, or map it with `mnemosine account role set`. Nothing was written.',
   'error.VALIDATION_ERROR.income_tax_provision.other_figures_pending': 'The income tax of {year} already awaits review as draft {draft}, with other figures. Reject it in `mnemosine review` and run this again. Nothing was written.',
   // ==== end of MNE-001-300 ====
+  // ==== MNE-001-850 · annual income-tax show (issue #1422) ====
+  'help.annual.income_tax.record.description': 'Record one item that reconciles the accounting result with the taxable income of the year, with its source',
+  'help.annual.income_tax.record.option.year': 'fiscal year whose workpaper the item belongs to (YYYY)',
+  'help.annual.income_tax.record.option.kind': 'the item: {kinds}',
+  'help.annual.income_tax.record.option.amount': 'the amount, zero or more: the kind already says whether it adds or takes off',
+  'help.annual.income_tax.record.option.source': 'where the item was read: the schedule, listing or report it comes from',
+  'help.annual.income_tax.record.footer':
+    'Each kind moves one figure in one direction: income ones add to or take off the accumulable income, deduction ones add to or take off the authorized deductions, and ptu_paid is the PTU paid in the year (LISR art. 9 fr. I).\n' +
+    'Nothing is overwritten: the last capture of a kind is the one in force, and the earlier ones stay. Capture 0 to say an item is zero.\n' +
+    'The pending tax losses are not an item: they are the ones `mnemosine annual figure record --kind pending_tax_losses` keeps for the previous year\'s return.\n' +
+    '\nExamples:\n' +
+    '  The non-deductible expenses of 2026, without writing anything:\n' +
+    '    mnemosine annual income-tax record --year 2026 --kind non_deductible_expenses --amount 60000 --source "non-deductibles listing 2026" --dry-run\n' +
+    '  The tax deduction of investments that replaces the book depreciation:\n' +
+    '    mnemosine annual income-tax record --year 2026 --kind book_depreciation --amount 120000 --source "asset book diff 2026-12-31"\n' +
+    '    mnemosine annual income-tax record --year 2026 --kind tax_depreciation --amount 150000 --source "investment deduction schedule 2026"',
+  'help.annual.income_tax.show.description': 'Show the annual ISR workpaper: from the accounting result to the resultado fiscal, the tax and the PTU base',
+  'help.annual.income_tax.show.option.year': 'fiscal year of the workpaper (YYYY)',
+  'help.annual.income_tax.show.footer':
+    'The accounting result is the year\'s revenue less its expenses as the ledger holds them, closing entries left out. The captured items take it to the accumulable income and the authorized deductions; less the PTU paid it is the utilidad fiscal, and less the pending losses updated to June the resultado fiscal, at the rate in force on 31 December (LISR art. 9).\n' +
+    'The PTU base takes off neither the PTU paid nor the losses, and takes off the non-deductible exempt pay (LISR art. 9, last two paragraphs). An item not captured counts as zero, and the paper says so.\n' +
+    'It writes nothing.\n' +
+    '\nExamples:\n' +
+    '  The workpaper of 2026:\n' +
+    '    mnemosine annual income-tax show --year 2026',
+  'annual.income_tax.item.kind_invalid': '--kind "{value}" is not an item of the workpaper: use one of {kinds}. Nothing was written.',
+  'annual.income_tax.item.dry_run': 'Dry run: this is the item that would be recorded; nothing was written.',
+  'annual.income_tax.item.next': 'Recorded. See it in the workpaper: `mnemosine annual income-tax show --year {year}`.',
+  'annual.income_tax.workpaper.finding.items_not_captured': 'Not captured for {year}, so counted as zero: {kinds}. Capture 0 for each one that is zero.',
+  'annual.income_tax.workpaper.finding.losses_not_captured': 'No pending tax losses were captured from the return of {year}: none are applied. If there are none, capture 0 with `mnemosine annual figure record --kind pending_tax_losses`.',
+  'annual.income_tax.workpaper.finding.losses_stale': 'The pending losses captured are from the return of {source}; this year applies the ones left at the close of {year} (LISR art. 57). Capture them with `mnemosine annual figure record --kind pending_tax_losses --year {year}`. The resultado fiscal and the tax are withheld.',
+  'annual.income_tax.workpaper.finding.losses_not_updated': 'The pending losses are updated to {through} and must reach {target} (LISR art. 57): {reason} The resultado fiscal and the tax are withheld.',
+  'annual.income_tax.workpaper.finding.deduction_control_not_applied': 'The accumulable income passes {threshold}: LISR art. 78-A limits the deductions and losses of the year, and this workpaper does not apply those limits yet. The utilidad fiscal, the resultado fiscal and the tax are withheld; the PTU base stands (art. 78-A, second paragraph).',
+  'annual.income_tax.workpaper.finding.deduction_control_excluded': 'The firm answers {exclusion} to isr_deduction_control_exclusion: the limits of LISR art. 78-A do not apply (art. 78-E).',
+  'error.VALIDATION_ERROR.income_tax_workpaper.regime': 'The entity is in tax regime {regime}: the workpaper of LISR art. 9 is the general regime\'s (601).',
+  // ==== end of MNE-001-850 ====
   // ==== MNE-001-328 · legal-parameter list and import (issue #123) ====
   'help.legal_parameter.description': 'The figures of the law, each with the date it starts to rule and its official source',
   'help.legal_parameter.list.description': 'List the figures of the law with their validity and their source',
