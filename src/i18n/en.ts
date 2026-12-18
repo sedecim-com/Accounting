@@ -9974,6 +9974,57 @@ export const EN = {
   'legal_parameter.import.done':
     '{inserted, plural, one {# row loaded} other {# rows loaded}}, {loaded} already loaded, with the source {source}. See them with `mnemosine legal-parameter list`.',
   // ==== end of MNE-001-328 ====
+  // ==== MNE-001-306 · inpc import, list and check (issue #308) ====
+  'help.inpc.description': 'The INPC series (consumer price index) that updates losses, investments and balances by inflation, with its base and source',
+  'help.inpc.import.description': 'Load INPC months from a CSV file you supply, with their base and source; a month already loaded is skipped',
+  'help.inpc.import.option.file': 'CSV file (comma, semicolon or tab): anio,mes,valor or periodo,valor, with optional columns for the base and the publication date (YYYY-MM-DD); required',
+  'help.inpc.import.option.source': 'where the figures come from: dof (the one that rules for tax purposes), inegi or manual; required',
+  'help.inpc.import.option.base': 'the base of the index for the rows with no base column (for example "2018-Jul2=100")',
+  'help.inpc.import.footer':
+    'The file is never fetched: you supply it. Every row needs its base, in a column or by --base: two indexes of different bases are never divided.\n' +
+    'A month and base already loaded with the same value is skipped. One loaded with another value is a contradiction: the whole file is refused and nothing is written.\n' +
+    '\nExamples:\n' +
+    '  Check a file without writing anything:\n' +
+    '    mnemosine inpc import --file inpc.csv --source dof --base "2018-Jul2=100" --dry-run\n' +
+    '  Load it:\n' +
+    '    mnemosine inpc import --file inpc.csv --source dof --base "2018-Jul2=100"',
+  'help.inpc.list.description': 'List the INPC months loaded, with their base, source and publication date',
+  'help.inpc.list.option.since': 'from this month (YYYY-MM)',
+  'help.inpc.list.option.until': 'up to this month (YYYY-MM)',
+  'help.inpc.list.option.base': 'only the months of this base',
+  'help.inpc.list.footer':
+    'Examples:\n' +
+    '  The months of 2026:\n' +
+    '    mnemosine inpc list --since 2026-01 --until 2026-12\n' +
+    '  The whole series as JSON:\n' +
+    '    mnemosine inpc list --json',
+  'help.inpc.check.description': 'Find the INPC months missing up to a month; a missing month is a blocking finding',
+  'help.inpc.check.option.until': 'the month the series must reach (YYYY-MM); required',
+  'help.inpc.check.option.since': 'from which month the series must be continuous (YYYY-MM); by default its first loaded month',
+  'help.inpc.check.option.base': 'check only the months of this base',
+  'help.inpc.check.option.check': 'only these findings (inpc-series-loaded, inpc-months-missing, inpc-base-ambiguity); with no value, list them',
+  'help.inpc.check.footer':
+    'Exit 4 when a month is missing, or with --strict when a month is loaded in more than one base.\n' +
+    '\nExamples:\n' +
+    '  Is the series complete for the provisional payment of August 2026 (losses updated to June)?\n' +
+    '    mnemosine inpc check --since 2025-12 --until 2026-06\n' +
+    '  Only the missing months, as JSON:\n' +
+    '    mnemosine inpc check --until 2026-12 --check inpc-months-missing --json',
+  'inpc.month_invalid': '{flag} "{value}" is not a month: use YYYY-MM, from {first} on (for example 2026-06).',
+  'inpc.import.file_required': 'Missing --file: give the CSV file with the INPC months. Nothing was written.',
+  'inpc.import.file_unreadable': 'The file {file} cannot be read: check the path. Nothing was written.',
+  'inpc.import.source_required': 'Missing --source: say where the figures come from ({sources}). The series does not enter without its source. Nothing was written.',
+  'inpc.import.source_invalid': '--source "{value}" is not valid: use one of {sources}. Nothing was written.',
+  'inpc.import.dry_run':
+    'Dry run: {inserted, plural, one {# month would be loaded} other {# months would be loaded}} and {loaded, plural, one {# is} other {# are}} already loaded, from {first} to {last}; nothing was written.',
+  'inpc.import.done':
+    '{inserted, plural, one {# month loaded} other {# months loaded}}, {loaded} already loaded, from {first} to {last}. Check the series with `mnemosine inpc check --until <yyyy-mm>`.',
+  'inpc.list.empty': 'No INPC month matches. Load the series with `mnemosine inpc import --file <file.csv> --source <dof|inegi|manual>`.',
+  'inpc.check.until_required': 'Missing --until: say the month the series must reach (YYYY-MM).',
+  'inpc.check.unknown': '--check names {names}, which inpc check does not have: use {known}.',
+  'inpc.check.title': 'INPC series up to {until}',
+  'inpc.check.summary': '{blocking, plural, one {# blocking finding} other {# blocking findings}} · {warning, plural, one {# warning} other {# warnings}}',
+  // ==== end of MNE-001-306 ====
   'income_tax_input.year_out_of_range': 'The fiscal year of the source return goes from {min} to {max}: {year} is outside.',
   'income_tax_input.filed_on_not_a_day': '"{value}" is not a real day (YYYY-MM-DD): it cannot be the filing date of the return.',
   'income_tax_input.value_too_large': '"{value}" does not fit: a figure has at most fifteen digits before the point.',

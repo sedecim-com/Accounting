@@ -1280,6 +1280,7 @@ export class PreRegistrationService {
         importe: l.importe,
         discount: l.descuento,
         vat: sumTax(l.impuestos?.traslados, '002').toNumber(),
+        ieps: sumTax(l.impuestos?.traslados, '003').toNumber(),
         account_id: l.account_id ?? null,
         suggested_account_id: l.suggested_account_id,
         cost_center_id: l.cost_center_id,
