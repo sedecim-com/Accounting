@@ -235,15 +235,17 @@ describe('bank_amount: the bank took 18,400.00 for a bill of USD 1,000.00 at 18.
     expect(r.diferenciaCambiaria).toMatchObject({ tipo: 'utilidad', montoFuncional: '100.0000' });
   }, 60_000);
 
-  it('a PPD bill of USD 116.00 at 18.00 paid with 2,140.00: the VAT is creditable at the published 18.30, and the loss is 47.20', async () => {
+  // MNE-001-1164: by default (fx_bank_amount_vat_rate = bank_rate) the VAT takes the bank's rate, 2,140.00 / 116.00;
+  // the published 18.30 (292.80, a loss of 47.20) is the other answer, pinned in mne-001-1164-fx-bank-amount-vat-rate.
+  it('a PPD bill of USD 116.00 at 18.00 paid with 2,140.00: the VAT is creditable at the bank\'s rate, 295.17, and the loss is 44.83', async () => {
     const bill = await approvedBill('100.00', '16.00');
     const r = await pay(bill.id, '116.00', operativaId, '2140.00');
     expect(await linesOf(r.journalEntry!.id)).toEqual([
       '1111 CR 2140.00',
-      '1130 DR 292.80 USD 16.00 @ 18.3',
+      '1130 DR 295.17 USD 16.00 @ 18.4482758621',
       '1135 CR 288.00 USD 16.00 @ 18',
       '2110 DR 2088.00 USD 116.00 @ 18',
-      '6320 DR 47.20',
+      '6320 DR 44.83',
     ]);
   }, 60_000);
 
