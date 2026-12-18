@@ -16,6 +16,10 @@ import path from 'node:path';
  * (MNE-001-659), was read as an UPDATE of «of», and it also hid the real
  * table as if it were an alias: both lookbehinds go together in the three
  * patterns that read UPDATE.
+ * Nor is the FROM of `EXTRACT(YEAR FROM t.pay_date)`, `SUBSTRING(s FROM 1)` or
+ * `TRIM(' ' FROM s)` a table source, and a name followed by a dot is a
+ * qualifier, never a table (MNE-001-1102): PR #1182 failed the contract on a
+ * table «t» that was a derived table declared in another literal.
  * También se descartan las listas de columnas de INSERT INTO tabla (...).
  * Ese subconjunto es
  * justo el que produjo las divergencias reales del sistema (una tabla
@@ -100,6 +104,18 @@ function lineaDe(texto: string, idx: number): number {
   return texto.slice(0, idx).split('\n').length;
 }
 
+/**
+ * The words that start a table source in the three patterns that read one.
+ * FROM, but not after DISTINCT (`IS DISTINCT FROM x`) nor inside EXTRACT,
+ * SUBSTRING or TRIM (one level of nested parentheses is allowed before the
+ * FROM, as in `TRIM(LEADING '0' FROM COALESCE(a, b))`); UPDATE, but not in a
+ * row lock clause.
+ */
+const SOURCE_START = String.raw`\b(?:(?<!DISTINCT\s)(?<!\b(?:EXTRACT|SUBSTRING|TRIM)\s*\((?:[^()]|\([^()]*\))*)FROM|JOIN|(?<!FOR\s)(?<!FOR\s+NO\s+KEY\s+)UPDATE)`;
+
+/** A table name: the whole word, and not a qualifier (`t` in `t.pay_date`). */
+const TABLE_NAME = String.raw`([a-z_][a-z0-9_]*)\b(?!\s*\.)`;
+
 /** CTEs y alias de tabla: ambos se referencian como si fueran tablas. */
 function nombresLocales(sql: string): Set<string> {
   const locales = new Set<string>();
@@ -108,7 +124,7 @@ function nombresLocales(sql: string): Set<string> {
   }
   // `FROM tabla alias` / `JOIN tabla alias` (con o sin AS)
   for (const n of sql.matchAll(
-    /\b(?:(?<!DISTINCT\s)FROM|JOIN|(?<!FOR\s)(?<!FOR\s+NO\s+KEY\s+)UPDATE)\s+(?:public\.)?[a-z_][a-z0-9_]*\s+(?:AS\s+)?([a-z_][a-z0-9_]*)/gi
+    new RegExp(String.raw`${SOURCE_START}\s+(?:public\.)?[a-z_][a-z0-9_]*\s+(?:AS\s+)?([a-z_][a-z0-9_]*)`, 'gi')
   )) {
     const alias = n[1].toLowerCase();
     if (!PALABRAS_SQL.has(alias)) locales.add(alias);
@@ -179,6 +195,14 @@ function selectsDeUnaTabla(sql: string): Array<{ tabla: string; columnas: string
  * nombre de la tabla. Se descarta `public.` (esquema, no tabla) y todo alias
  * que en realidad sea un CTE, porque su forma la define la consulta y no el
  * esquema.
+ *
+ * An alias that one literal binds to a table and also to a CTE is left
+ * unresolved: without scopes the scanner cannot tell which one `pr.x` means,
+ * and the CTE's columns are not in the schema. PR #1619 used `pr` for
+ * pay_runs inside a CTE and again for the CTE (`LEFT JOIN prior pr`), and the
+ * contract read `pr.prior` as a pay_runs column. An alias bound to two tables
+ * still resolves to the last one, as before: dropping it would stop checking
+ * columns that UNION branches over two payment tables share today.
  */
 export function columnasCalificadas(
   sql: string,
@@ -186,16 +210,24 @@ export function columnasCalificadas(
 ): Array<{ tabla: string; columnas: string[]; idx: number }> {
   // alias → tabla, y también tabla → tabla para las referencias sin alias.
   const porAlias = new Map<string, string>();
-  const reFuente =
-    /\b(?:(?<!DISTINCT\s)FROM|JOIN|(?<!FOR\s)(?<!FOR\s+NO\s+KEY\s+)UPDATE)\s+(?:ONLY\s+)?(?:public\.)?([a-z_][a-z0-9_]*)(?:\s+(?:AS\s+)?([a-z_][a-z0-9_]*))?/gi;
+  const cteAliases = new Set<string>();
+  const reFuente = new RegExp(
+    String.raw`${SOURCE_START}\s+(?:ONLY\s+)?(?:public\.)?${TABLE_NAME}(?:\s+(?:AS\s+)?([a-z_][a-z0-9_]*))?`,
+    'gi'
+  );
   let f: RegExpExecArray | null;
   while ((f = reFuente.exec(sql))) {
     const tabla = f[1].toLowerCase();
-    if (ctes.has(tabla)) continue;
-    porAlias.set(tabla, tabla);
     const alias = f[2]?.toLowerCase();
-    if (alias && !PALABRAS_SQL.has(alias) && !ctes.has(alias)) porAlias.set(alias, tabla);
+    const hasAlias = alias !== undefined && !PALABRAS_SQL.has(alias) && !ctes.has(alias);
+    if (ctes.has(tabla)) {
+      if (hasAlias) cteAliases.add(alias);
+      continue;
+    }
+    porAlias.set(tabla, tabla);
+    if (hasAlias) porAlias.set(alias, tabla);
   }
+  for (const a of cteAliases) porAlias.delete(a);
   if (porAlias.size === 0) return [];
 
   const porTabla = new Map<string, { columnas: Set<string>; idx: number }>();
@@ -243,8 +275,10 @@ export function escanearArchivo(archivo: string): {
       .replace(/'[^']*'/g, (m) => ' '.repeat(m.length));
     const locales = nombresLocales(sql);
 
-    const reTabla =
-      /\b(?:(?<!DISTINCT\s)FROM|JOIN|INSERT\s+INTO|(?<!FOR\s)(?<!FOR\s+NO\s+KEY\s+)UPDATE)\s+(?:ONLY\s+)?(?:public\.)?([a-z_][a-z0-9_]*)/gi;
+    const reTabla = new RegExp(
+      String.raw`(?:${SOURCE_START}|\bINSERT\s+INTO)\s+(?:ONLY\s+)?(?:public\.)?${TABLE_NAME}`,
+      'gi'
+    );
     let m: RegExpExecArray | null;
     while ((m = reTabla.exec(sql))) {
       const t = m[1].toLowerCase();

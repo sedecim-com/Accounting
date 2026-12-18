@@ -1301,6 +1301,57 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.ASSET_DISPOSAL_NOT_REVERSIBLE':
     'La póliza {entry} dio de baja el activo {asset}: reversarla o anularla sola devolvería el costo a los libros con el activo dado de baja y la corrida mensual saltándolo. Deshaz la baja con mnemosine asset restore {asset} --reason "...": reversa esta póliza y le devuelve al activo su estado en un solo paso. No se escribió nada.',
   // ---- end of MNE-001-879, part 1 ----
+  // ---- MNE-001-1204 · inventory cost engine, part 3 of 14; see en.ts ----
+  'policy.inventory_cost_formula.question': '¿Con qué fórmula de costo se valúan los artículos intercambiables de la entidad?',
+  'policy.inventory_cost_formula.impact':
+    'Rige la fórmula con la que nace un artículo; cost-formula.ts la lee una vez por cada `inventory item create`, y el artículo conserva esa fórmula después. Con "weighted_average" una venta se costeará al costo promedio de lo que hay en existencia. Con "fifo" salen primero las unidades que se compraron primero. UEPS se niega por clave: la NIF C-4 y la NIC 2 no la admiten, y en libros US GAAP espera el trabajo de Estados Unidos de la liberación 1.2. Los artículos sólo se dan de alta con lleva_inventarios = perpetuos, y ninguna venta postea todavía su costo.',
+  'policy.inventory_cost_formula.rationale':
+    'La NIF C-4, como la resume el manual de registro de este sistema, acepta costos identificados, promedios y PEPS y no permite UEPS; la NIC 2, como la lleva el manual de NIIF de este sistema, admite PEPS o costo promedio ponderado para las partidas intercambiables, prohíbe UEPS y pide la misma fórmula para inventarios de naturaleza y uso similares. Cuando los precios suben, el promedio ponderado deja el inventario más bajo y el costo de ventas más alto de los dos, la opción conservadora del ADR-0006. PEPS también se admite, y queda para el despacho que la decida.',
+  'policy.inventory_cost_formula.why':
+    'Las dos fórmulas se admiten para bienes que pueden intercambiarse entre sí, y dan un costo de ventas y un inventario distintos cuando los precios se mueven. Cuál llevan los libros lo decide el despacho.',
+  'policy.inventory_cost_formula.what': 'Cada artículo que des de alta toma la fórmula que contestes aquí y la conserva. Una respuesta UEPS la niego, nombrando la norma.',
+  'policy.inventory_cost_formula.if_skipped': 'Cada artículo se da de alta con el promedio ponderado.',
+  'policy.inventory_cost_formula.option.weighted_average': 'Promedio ponderado: una venta al costo promedio de lo que hay en existencia',
+  'policy.inventory_cost_formula.option.fifo': 'Primeras entradas, primeras salidas (PEPS): salen primero las unidades que se compraron primero',
+  'error.INVENTORY_LIFO_NOT_ADMITTED.nif_ias':
+    'UEPS no es una fórmula de costo admitida en libros {books}: la NIF C-4, como la resume el manual de registro de este sistema, dice «UEPS no está permitido», y la NIC 2, como la lleva su manual de NIIF, prohíbe UEPS. Contesta weighted_average o fifo. No se escribió nada.',
+  'error.INVENTORY_LIFO_NOT_ADMITTED.us_gaap':
+    'UEPS (LIFO) todavía no está disponible en libros {books}: espera el trabajo de Estados Unidos de la liberación 1.2. Contesta weighted_average o fifo. No se escribió nada.',
+  'error.INVENTORY_COST_FORMULA_UNKNOWN':
+    '"{value}" no es una fórmula de costo de inventory_cost_formula: el motor costea por {options}. Corrígela con mnemosine pending. No se escribió nada.',
+  'error.INVENTORY_NOT_PERPETUAL':
+    '{entity} contesta lleva_inventarios = {method}: el motor de costo sólo corre con inventarios perpetuos (perpetuos), donde una compra de mercancía va a inventario y su costo sale con la venta. Con {method} la compra ya se postea a costo de ventas, y un artículo registraría dos veces los mismos bienes. Cambia la respuesta con mnemosine pending, o sigue registrando como hoy. No se escribió nada.',
+  'error.INVENTORY_MANUFACTURING_NOT_SUPPORTED':
+    'Un artículo de tipo {type} no se da de alta: el motor sólo costea mercancía comprada para revender. Una materia prima, una producción en proceso o un producto terminado llevan además el costo de transformación, la mano de obra directa y los cargos indirectos de producción, los fijos asignados por capacidad normal (NIC 2, como la lleva el manual de NIIF de este sistema), y nada de eso está construido. No se escribió nada.',
+  'error.MISSING_ROLE_ACCOUNT.inventory_item':
+    '{entity} no tiene cuenta para el rol {role}, del que un artículo toma una de sus cuentas. Asígnala con mnemosine account role set {role} <cuenta>, o siembra los roles que faltan con mnemosine account role seed. No se escribió nada.',
+  'inventory.item.type_unknown': '"{type}" no es un tipo de artículo; los tipos son {types}.',
+  'inventory.item.code_invalid': '"{code}" no es un código de artículo: lleva de 1 a 50 caracteres.',
+  'inventory.item.name_invalid': 'Un artículo necesita un nombre de 1 a 255 caracteres.',
+  'inventory.item.code_taken': '{code} ya es un artículo de esta entidad. No se escribió nada.',
+  'inventory.item.not_found': 'Esta entidad no tiene el artículo {code}.',
+  'inventory.item.status_unknown': '--status acepta active o inactive (llegó "{value}").',
+  'inventory.item.created': 'Artículo {code} dado de alta: {name}',
+  'inventory.item.created_detail': '({formula}; inventario {inventory}, costo de ventas {cogs})',
+  'help.inventory.description': 'El motor de costo de inventarios: artículos de mercancía, su costo y el costo de ventas',
+  'help.inventory.item.description': 'El catálogo de artículos: la mercancía que una entidad compra y vende',
+  'help.inventory.item.create.description':
+    'Da de alta un artículo de mercancía, con la fórmula de inventory_cost_formula y sus cuentas tomadas de los roles',
+  'help.inventory.item.create.argument.code': 'el código del artículo, único en la entidad',
+  'help.inventory.item.create.option.name': 'el nombre del artículo',
+  'help.inventory.item.create.option.description': 'una descripción más larga',
+  'help.inventory.item.create.option.type': 'el tipo de artículo: {types}; sólo la mercancía se costea',
+  'help.inventory.item.create.option.json': 'salida en JSON',
+  'help.inventory.item.create.footer':
+    'La entidad debe contestar lleva_inventarios = perpetuos. El artículo toma la fórmula que da inventory_cost_formula al darse de alta (weighted_average o fifo; UEPS se niega) y la conserva; sus cuentas de inventario, costo de ventas e ingreso son las de los roles inventario, costo_ventas e ingreso. No se postea nada: el artículo nace sin unidades y sin valor.\n\nEjemplos:\n  mnemosine inventory item create REF-COLA-600 --name "Refresco de cola 600 ml" --entity "Distribuidora del Norte"\n  mnemosine inventory item create REF-COLA-600 --name "Refresco de cola 600 ml" --json',
+  'help.inventory.item.list.description': 'Lista los artículos de la entidad con su fórmula, unidades, valor y cuentas',
+  'help.inventory.item.list.footer':
+    'Ejemplos:\n  mnemosine inventory item list --entity "Distribuidora del Norte"\n  mnemosine inventory item list --status inactive --json',
+  'help.inventory.item.show.description': 'Muestra un artículo: su fórmula, unidades, valor, costo unitario promedio y cuentas',
+  'help.inventory.item.show.argument.code': 'el código del artículo',
+  'help.inventory.item.show.footer':
+    'Ejemplos:\n  mnemosine inventory item show REF-COLA-600 --entity "Distribuidora del Norte"\n  mnemosine inventory item show REF-COLA-600 --json',
+  // ---- end of MNE-001-1204 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together; see en.ts ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':
     '{asset} está en estado {status}: no hay una baja aprobada que siga en pie, así que no hay nada que deshacer. No se escribió nada.',
@@ -1694,7 +1745,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.inventory_method.question':
     '¿Qué sistema de inventarios lleva la empresa para su mercancía?',
   'policy.inventory_method.impact':
-    'Gobierna los CFDI recibidos de mercancía. Perpetuos: un CFDI de un proveedor marcado como de mercancía, sea cual sea su importe, y cualquier CFDI que alcance el umbral de capitalización se detienen con inventario (1140) entre las respuestas; nada llega a la 1140 sin una persona, y ninguna venta postea su costo todavía. Periódico o sin control de inventarios: una compra a un proveedor marcado como de mercancía va a costo de ventas (5100) sin pregunta, y no se ofrece inventario; el ajuste de fin de año al inventario contado todavía no se postea. Un proveedor sin marcar conserva su cuenta de gasto en las tres.',
+    'Gobierna los CFDI recibidos de mercancía. Perpetuos: un CFDI de un proveedor marcado como de mercancía, sea cual sea su importe, y cualquier CFDI que alcance el umbral de capitalización se detienen con inventario (1140) entre las respuestas; nada llega a la 1140 sin una persona, y ninguna venta postea su costo todavía. Periódico o sin control de inventarios: una compra a un proveedor marcado como de mercancía va a costo de ventas (5100) sin pregunta, y no se ofrece inventario; el ajuste de fin de año al inventario contado todavía no se postea. Un proveedor sin marcar conserva su cuenta de gasto en las tres. `inventory item create` da de alta un artículo sólo bajo inventarios perpetuos (item-service.ts).',
   'policy.inventory_method.rationale':
     'La LISR art. 76 fr. XIV obliga a la empresa a llevar el control de inventarios conforme al sistema de inventarios perpetuos, y el CFF art. 55 fr. IV permite la determinación presuntiva cuando no se lleva. El valor por omisión no postea nada sin una persona: sólo añade inventario a las respuestas de un CFDI de mercancía detenido.',
   'policy.inventory_method.why':
