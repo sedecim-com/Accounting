@@ -2749,12 +2749,14 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         ['2025-12-02', '-8000.0000'], ['2025-12-05', '-10000.0000'], ['2025-12-22', '-5000.0000'],
         ['2025-12-28', '-2000.0000'], ['2025-12-31', '2000.0000'],
       ]);
-      // The advance of 12-10 still warns and does not block: the warning reads
-      // what 2150 was credited, and LISR art. 17 fr. I accumulates an advance
-      // when collected. Its own text says to add advances «menos los ya
-      // facturados», and this one was invoiced and applied on 12-22, so its
-      // 1,000.00 is already inside the 23,000.00 (MNE-001-421, MNE-001-422).
-      expect(isr.findings.map((h) => [h['codigo'], h['severidad']])).toEqual([['ISR-WP-ADVANCES', 'aviso']]);
+      // MNE-001-914 · The advance of 12-10 was recorded with its treatment,
+      // so `provisional_isr_customer_advances` = add (the default) takes the
+      // net credit of the year of its receipt to 2150: 1,000.00 on 12-10, and
+      // its application to the 12-22 invoice took it back out. Its 1,000.00
+      // is already inside the 23,000.00 (MNE-001-421, MNE-001-422), it is not
+      // added twice, and nothing is left to warn about.
+      expect(isr.findings.map((h) => [h['codigo'], h['severidad']])).toEqual([]);
+      expect(isr.inputs.customer_advances).toMatchObject({ value: 'add', added: '0.0000', accounts: null });
     }, STEP_TIMEOUT_MS);
   });
 

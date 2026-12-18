@@ -569,6 +569,37 @@ describe('asset_sale_restore_iva — the text names its reader and cites LIVA ar
   });
 });
 
+// MNE-001-914 (#308). The customer advances in the provisional ISR. The
+// text names its reader, which the paper calls once, the default is the
+// one that adds, and both languages cite LISR arts. 17 fr. I and 14.
+describe('provisional_isr_customer_advances — the text names its reader and cites LISR art. 17 fr. I', () => {
+  const s = spec('provisional_isr_customer_advances');
+  const source = (base: string): string => {
+    const files = sourcesNamed(base);
+    expect(files, base).toHaveLength(1);
+    return fs.readFileSync(files[0], 'utf8');
+  };
+
+  it('names provisional-isr-customer-advances.ts as its reader, which declares the key and reads it, and the default is add', () => {
+    expect(s.impact).toMatch(/provisional-isr-customer-advances\.ts reads it once for each paper/);
+    const reader = source('provisional-isr-customer-advances.ts');
+    expect(reader).toMatch(/CUSTOMER_ADVANCES_POLICY = 'provisional_isr_customer_advances'/);
+    expect(reader).toMatch(/getPolicy\(ctx, CUSTOMER_ADVANCES_POLICY, client\)/);
+    expect(source('provisional-income-tax.ts').match(/await readCustomerAdvancesTreatment\(ctx, client\)/g)).toHaveLength(1);
+    expect(s.defaultValue).toBe('add');
+    expect(s.options.map((o) => o.value)).toEqual(['add', 'warn_only']);
+  });
+
+  it('cites the same norms in English and in Spanish', () => {
+    expect(s.defaultRationale).toBe(t('policy.provisional_isr_customer_advances.rationale', {}, 'en'));
+    for (const text of [s.defaultRationale, t('policy.provisional_isr_customer_advances.rationale', {}, 'es')]) {
+      expect(text).toMatch(/LISR art\. 17 fr\. I/);
+      expect(text).toMatch(/art\. 14/);
+      expect(text).toMatch(/ADR-0006/);
+    }
+  });
+});
+
 // MNE-001-878 (#111). A benefit paid in a pay run consumes its provision. The
 // text names its reader and the earning types that reader looks for, and
 // cites NIF D-3 as the corpus carries it.

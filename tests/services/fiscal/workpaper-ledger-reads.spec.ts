@@ -149,7 +149,9 @@ describe('the provisional ISR\'s withholding — read per entry through report-s
     (getPolicy as unknown as Mock).mockImplementation(async (_ctx: unknown, key: string) =>
       key === 'provisional_isr_sales_returns'
         ? { value: 'deduction', defined: true }
-        : { value: 'cada_renglon', defined: true });
+        : key === 'provisional_isr_customer_advances'
+          ? { value: 'add', defined: false }
+          : { value: 'cada_renglon', defined: true });
     (incomeTaxInputForPayment as unknown as Mock).mockResolvedValue(null);
     (corporateIncomeTaxRateAt as unknown as Mock).mockResolvedValue({
       value: '0.3000', effectiveFrom: '2014-01-01', sourceUrl: 'https://example.invalid/lisr-9',

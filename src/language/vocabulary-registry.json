@@ -7109,6 +7109,30 @@
     },
     {
       "class": "policy-key",
+      "where": "provisional_isr_customer_advances",
+      "es": "provisional_isr_customer_advances",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-914): whether the provisional ISR adds the customer advances collected in the year to the nominal income or only warns about them (LISR art. 17 fr. I c))."
+    },
+    {
+      "class": "policy-value",
+      "where": "provisional_isr_customer_advances/add",
+      "es": "add",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the base of each advance recorded with its IVA treatment enters the nominal income, net of its applications."
+    },
+    {
+      "class": "policy-value",
+      "where": "provisional_isr_customer_advances/warn_only",
+      "es": "warn_only",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: nothing is added, and the paper warns about every advance collected in the year."
+    },
+    {
+      "class": "policy-key",
       "where": "provisional_isr_sales_returns",
       "es": "provisional_isr_sales_returns",
       "en": null,
