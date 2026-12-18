@@ -4185,6 +4185,10 @@ export const EN = {
   'payslip.minimum_wage_isr.tariff_on_excess':
     'ISR is withheld only on the excess over the minimum wage of the area (zone {zone}): LISR art. 96, first paragraph; panel key minimum_wage_isr_exemption = {policy}. ISR base of the period {taxable}; minimum wage of the period {minimum} ({days} days at {daily}).',
   // ---- end of MNE-001-923 ----
+  // ---- MNE-001-1008 ----
+  'payslip.minimum_wage_isr.not_measured.annual_salary_missing':
+    'ISR is withheld by the tariff: whether the worker earns only the minimum wage of the area (LISR art. 96, first paragraph) was not measured, because the employee has no annual salary recorded. ISR base of the period {taxable}; minimum wage of the period in zone {zone} {minimum} ({days} days at {daily}). Record the annual salary with {command}: the paychecks calculated after it measure the exemption, and this one keeps its figure.',
+  // ---- end of MNE-001-1008 ----
 
   'policy.archived_accounts_in_reports.question':
     'Once an account is archived, does it keep its row in a trial balance where it has nothing to show?',

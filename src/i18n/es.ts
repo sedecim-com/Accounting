@@ -3847,6 +3847,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'payslip.minimum_wage_isr.tariff_on_excess':
     'Se retiene ISR sólo sobre el excedente del salario mínimo del área (zona {zone}): artículo 96, primer párrafo, de la LISR; clave del panel minimum_wage_isr_exemption = {policy}. Base de ISR del periodo {taxable}; salario mínimo del periodo {minimum} ({days} días a {daily}).',
   // ---- end of MNE-001-923 ----
+  // ---- MNE-001-1008 ----
+  'payslip.minimum_wage_isr.not_measured.annual_salary_missing':
+    'Se retiene ISR por tarifa: no se midió si el trabajador sólo gana el salario mínimo del área (artículo 96, primer párrafo, de la LISR), porque el empleado no tiene sueldo anual capturado. Base de ISR del periodo {taxable}; salario mínimo del periodo en la zona {zone} {minimum} ({days} días a {daily}). Captura el sueldo anual con {command}: los recibos que se calculen después miden la exención, y este conserva su cifra.',
+  // ---- end of MNE-001-1008 ----
 
   'policy.archived_accounts_in_reports.question':
     'Una vez archivada una cuenta, ¿conserva su renglón en una balanza donde no tiene nada que mostrar?',

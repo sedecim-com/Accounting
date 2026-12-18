@@ -4,7 +4,7 @@ import { MINIMUM_WAGE_ZONES } from '../../../database/enums.js';
 import { AccountingError } from '../../../utils/errors.js';
 import { getPolicy } from '../../policy/policy-service.js';
 import type { PayFrequency } from '../tax-engine/tax-engine.interface.js';
-import { getTaxParameters } from '../tax-engine/tax-tables.js';
+import { findTaxParameters, getTaxParameters } from '../tax-engine/tax-tables.js';
 import { DAYS_PER_MONTH, subsidyDaysInPeriod } from './employment-subsidy.js';
 import { salarioDiarioDesdeSueldoAnual } from './finiquito-math.js';
 import { dailyMinimumWageFor, minimumWageZoneOf, type MinimumWageZone, type ZoneOf } from './minimum-wage-zone.js';
@@ -237,6 +237,97 @@ export function minimumWageIsrNote(m: MinimumWageIsr, tariffIsr: Decimal.Value):
       ? 'the minimum wage of the worker is not taxed and the tariff applies to the excess'
       : 'the worker earns the minimum wage and another taxed earning, so the tariff applies to the whole base';
   return `LISR art. 96, first paragraph: ${reading} · ${measure} [${m.policy}]`;
+}
+
+// ============================================================
+// WITHOUT THE CONTRACTUAL WAGE, ART. 96 IS NOT MEASURED, AND THE RECEIPT
+// SAYS SO (#1076, MNE-001-1008)
+//
+// `earnsTheMinimumWage` answers no when `annual_salary` is not recorded:
+// unknown is no, which withholds the tariff and never under-withholds. The
+// paycheck said nothing of it, so a worker who only earns the minimum wage
+// and has no annual salary recorded had the tariff withheld with nothing
+// naming why: a fortnight of 4 725.60 in 2026, 337.05 less 264.30 of subsidy.
+//
+// When the ISR base of the period is within the minimum wage of the period of
+// the worker's zone (the measure of `minimumWageIsr`), the paycheck now
+// records that the exemption was not measured, why, and where the wage is
+// recorded. The figure withheld does not change. Over that minimum nothing is
+// recorded: the default answer of `minimum_wage_isr_exemption` applies the
+// tariff to the whole base whatever the wage. The zone is read only when the
+// base is within some zone's minimum of the period.
+// ============================================================
+
+/** The key of `paychecks.calculation_details` that records it. Persisted, like its reason: never rename them. */
+export const MINIMUM_WAGE_ISR_NOT_MEASURED_DETAIL = 'minimum_wage_isr_not_measured';
+export const MINIMUM_WAGE_ISR_NOT_MEASURED_REASONS = ['annual_salary_missing'] as const;
+
+/**
+ * Where an existing employee's annual salary is recorded today: the REST
+ * route of `updateSalary`, with the compensation history. The terminal has no
+ * leaf for it until MNE-001-939 (`compensation apply`).
+ */
+export function annualSalaryWriter(employeeId: string): string {
+  return `POST /v1/payroll/employees/${employeeId}/compensation`;
+}
+
+/** The measure art. 96 would have been read with, had the wage been recorded. */
+export interface MinimumWageIsrNotMeasured extends MinimumWageEarned {
+  days: Decimal;
+  minimum: Decimal;
+  taxableOfPeriod: Decimal;
+}
+
+/**
+ * Null when the annual salary is recorded (`minimumWageIsr` answers), when
+ * there is no taxed base, or when the base is over the minimum wage of the
+ * period of the worker's zone, or that minimum is not loaded. With no
+ * `tax_parameters` row in force on the payment date it is null as well, not
+ * a refusal: this only explains a figure, and the tariff does not read it.
+ */
+export async function minimumWageIsrNotMeasured(args: {
+  who: MinimumWageContext;
+  frequency: PayFrequency;
+  taxableOfPeriod: Decimal;
+}): Promise<MinimumWageIsrNotMeasured | null> {
+  const { who, taxableOfPeriod } = args;
+  if (who.annualSalary || !taxableOfPeriod.greaterThan(0)) return null;
+  const { params } = await findTaxParameters('MX', Number(who.payDate.slice(0, 4)), who.payDate);
+  if (!params) return null;
+  const within = (zone: MinimumWageZone): (ReturnType<typeof minimumWageOfPeriod> & { daily: string }) | null => {
+    const daily = dailyMinimumWageFor(params, zone);
+    if (daily === undefined) return null;
+    const ofPeriod = minimumWageOfPeriod(daily, args.frequency, who.periodDays);
+    return taxableOfPeriod.lte(ofPeriod.amount) ? { ...ofPeriod, daily } : null;
+  };
+  if (!MINIMUM_WAGE_ZONES.some(within)) return null;
+  const { zone, declaredBy } = await minimumWageZoneOf({ tenantId: who.tenantId, entityId: who.entityId }, who.employeeId);
+  const measure = within(zone);
+  return measure && { zone, declaredBy, daily: measure.daily, days: measure.days, minimum: measure.amount, taxableOfPeriod };
+}
+
+/** What the paycheck stores under MINIMUM_WAGE_ISR_NOT_MEASURED_DETAIL. */
+export function minimumWageIsrNotMeasuredDetail(m: MinimumWageIsrNotMeasured): Record<string, string | number | null> {
+  return {
+    reason: MINIMUM_WAGE_ISR_NOT_MEASURED_REASONS[0],
+    zone: m.zone,
+    zone_declared_by: m.declaredBy,
+    daily_minimum: new Decimal(m.daily).toFixed(2),
+    days: m.days.toNumber(),
+    minimum_of_period: m.minimum.toFixed(2),
+    taxable_of_period: m.taxableOfPeriod.toFixed(2),
+  };
+}
+
+/** The note of the ISR row of `paycheck_taxes`: a stored value, in English. */
+export function minimumWageIsrNotMeasuredNote(m: MinimumWageIsrNotMeasured, employeeId: string): string {
+  return (
+    'LISR art. 96, first paragraph, not measured: the employee has no annual_salary recorded, so whether they earn ' +
+    'only the minimum wage of the area cannot be told and the tariff applies · ' +
+    `ISR base of the period ${m.taxableOfPeriod.toFixed(2)}, minimum wage of the period ${m.minimum.toFixed(2)} ` +
+    `(${m.days.toString()} days at ${new Decimal(m.daily).toFixed(2)}, zone ${m.zone}) · ` +
+    `record it with ${annualSalaryWriter(employeeId)}`
+  );
 }
 
 // ============================================================
