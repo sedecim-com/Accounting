@@ -42,12 +42,15 @@ import {
   minimumWageIsr,
   minimumWageIsrDetail,
   minimumWageIsrNote,
+  subsidyOfSparedPaychecksCredited,
+  sparedSubsidyCreditedNote,
 } from '../mx/minimum-wage-worker.js';
 import {
   readEmploymentSubsidyRounding,
   isSeparatePaycheck,
   readEmploymentSubsidySeparateRun,
   otherPaychecksInPeriod,
+  SUBSIDY_CREDITED_FROM_PAYCHECKS_NOT_WITHHELD,
   CONTRIBUTIONS_ELSEWHERE_DETAIL,
   IMSS_WORKER_QUOTA_ABSORBED,
   subsidyOfPaycheckInPeriod,
@@ -870,7 +873,9 @@ export async function calculatePaycheck(
         otherPaychecks: otherRuns.paychecks,
         ownBase: isrOnOwnBase.tax_amount,
         onCombinedBase: ofPeriod?.tax_amount ?? null,
-        alreadyCaused: otherRuns.isr,
+        // A paycheck that credited the subsidy of the paychecks art. 96
+        // spared stored its ISR net of it (MNE-001-1009, below).
+        alreadyCaused: otherRuns.isr.plus(otherRuns.subsidyNotWithheldCredited),
       });
       separatePaymentIsr = {
         treatment: isrPolicy.treatment,
@@ -938,6 +943,9 @@ export async function calculatePaycheck(
     // separate one (whatever was calculated first), hands the amount to the
     // policy.
     let sub = ownSubsidy;
+    // What the period is due of the subsidy on its combined income, when the
+    // policy measures it so; null when the paychecks keep their own (MNE-001-1009).
+    let subsidyDueInPeriod: number | null = null;
     if (subsidyGranted && (otherRuns.paychecks > 0 || separate)) {
       const treatment = await readEmploymentSubsidySeparateRun({
         tenantId: input.tenant_id,
@@ -950,6 +958,7 @@ export async function calculatePaycheck(
               taxable_wages: otherRuns.taxableIsr.plus(taxableIsr).toNumber(),
             })
           : null;
+      subsidyDueInPeriod = combined?.tax_amount ?? null;
       const amount = subsidyOfPaycheckInPeriod({
         treatment,
         separate,
@@ -996,6 +1005,35 @@ export async function calculatePaycheck(
       }
     }
     breakdown.subsidio_empleo = sub.tax_amount;
+
+    // A LATER RUN OF THE PERIOD CREDITS THE SUBSIDY ART. 96 LEFT UNCREDITED
+    // (#1076, MNE-001-1009; see ../mx/minimum-wage-worker.ts): the paychecks
+    // of the period it spared caused a subsidy and credited none, and this
+    // one withholds the tariff of the period. Its ISR is stored net of what
+    // it credits, so the CFDI's ISR retained (ISR less subsidy caused) and the
+    // next run's `alreadyCaused` both see it.
+    if (
+      minimumWage && !notWithheld && subsidyGranted && separatePaymentIsr?.treatment === 'period_accumulated_base' &&
+      otherRuns.subsidyNotWithheld.greaterThan(otherRuns.subsidyNotWithheldCredited)
+    ) {
+      const credited = subsidyOfSparedPaychecksCredited({
+        isr: isr.tax_amount,
+        ownSubsidy: sub.tax_amount,
+        notWithheld: { caused: otherRuns.subsidyNotWithheld, credited: otherRuns.subsidyNotWithheldCredited },
+        causedByOthers: otherRuns.subsidy,
+        dueInPeriod: subsidyDueInPeriod,
+      });
+      if (credited.greaterThan(0)) {
+        isr = {
+          ...isr,
+          tax_amount: new Decimal(isr.tax_amount).minus(credited).toNumber(),
+          notes: `${isr.notes ?? 'ISR of the period'} · ${sparedSubsidyCreditedNote(credited)}`,
+        };
+        breakdown.isr = isr.tax_amount;
+        separatePaymentIsr = { ...separatePaymentIsr, isr_of_period: otherRuns.isr.plus(isr.tax_amount).toFixed(2) };
+        minimumWageIsrRecord = { ...minimumWageIsrRecord, [SUBSIDY_CREDITED_FROM_PAYCHECKS_NOT_WITHHELD]: credited.toFixed(2) };
+      }
+    }
 
     // THE SUBSIDY IN EXCESS OF THE ISR FOLLOWS THE LAW OF THE PAYMENT DATE (#600).
     //
