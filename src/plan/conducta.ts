@@ -275,6 +275,18 @@ async function acceptSealOverUnsealedMonths(app: App, tenant: Inquilino): Promis
   await app.policies.resolvePolicy(ctx, 'year_seal_with_unsealed_months', 'accept_unsealed', tenant.userId);
 }
 
+/**
+ * MNE-001-950 (#1068). The firm of the scenario declares that it closes a
+ * period while an earlier one is still open (`previous_period_open_at_close`
+ * = 'warn'). Same scenarios as above: they close December over the eleven
+ * months they never closed, and under the default that close is refused.
+ */
+async function closeOverEarlierOpenPeriods(app: App, tenant: Inquilino): Promise<void> {
+  const ctx = { tenantId: tenant.tenantId, entityId: tenant.entityId };
+  await app.policies.seedPolicies(ctx);
+  await app.policies.resolvePolicy(ctx, 'previous_period_open_at_close', 'warn', tenant.userId);
+}
+
 /** A second legal entity inside an existing tenant, and what was seeded for it. */
 export interface SiblingEntity {
   entityId: string;
@@ -992,6 +1004,7 @@ export const PRUEBAS_DE_CONDUCTA: PruebaDeConducta[] = [
       const diciembre = inq.periodos[12];
       try {
         await acceptSealOverUnsealedMonths(app, inq);
+        await closeOverEarlierOpenPeriods(app, inq);
         await app.cierre.softClosePeriod(diciembre, inq.entityId, inq.userId);
         await app.cierre.hardClosePeriod(diciembre, inq.entityId, inq.userId, 'cierre del ejercicio');
       } catch (e) {
@@ -1188,6 +1201,7 @@ export const PRUEBAS_DE_CONDUCTA: PruebaDeConducta[] = [
       const RANGO = { startDate: '2026-01-01', endDate: '2026-12-31' };
       try {
         await acceptSealOverUnsealedMonths(app, inq);
+        await closeOverEarlierOpenPeriods(app, inq);
         await app.cierre.softClosePeriod(inq.periodos[12], inq.entityId, inq.userId);
         await app.cierre.hardClosePeriod(inq.periodos[12], inq.entityId, inq.userId, 'cierre del ejercicio');
       } catch (e) {

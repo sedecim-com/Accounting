@@ -135,6 +135,54 @@ export async function acceptSealOverUnsealedMonths(f: Pick<Fixture, 'tenantId' |
 }
 
 /**
+ * MNE-001-868 (#1068). The firm of this fixture declares that a soft-closed
+ * period takes every entry, with a warning (`soft_close_posting` =
+ * 'anything_with_warning'), which is how soft close behaved before the key.
+ *
+ * For a spec that posts a standard entry into a soft-closed period while it
+ * tests something else (a late posting, a reversal, a document's entry): under
+ * the default only adjusting and closing entries and the engines' entries
+ * post there. Same scope rule as above. Safe to call twice.
+ */
+export async function postAnythingIntoSoftClosedPeriods(f: Pick<Fixture, 'tenantId' | 'entityId' | 'userId'>): Promise<void> {
+  const ctx = { tenantId: f.tenantId, entityId: f.entityId };
+  if ((await getPolicy(ctx, 'soft_close_posting')).value === 'anything_with_warning') return;
+  await seedPolicies({ tenantId: f.tenantId });
+  await resolvePolicy(ctx, 'soft_close_posting', 'anything_with_warning', f.userId);
+}
+
+/**
+ * MNE-001-950 (#1068). The firm of this fixture declares that it closes a
+ * period while an earlier one is still open (`previous_period_open_at_close`
+ * = 'warn'): the box warns instead of blocking.
+ *
+ * This fixture creates the twelve months of its year open. For a spec that
+ * closes a later month without closing the ones before it, because it tests
+ * the close itself, the sweep or what follows them and not the order of the
+ * closes. Same scope rule as above. Safe to call twice.
+ */
+export async function closeOverEarlierOpenPeriods(f: Pick<Fixture, 'tenantId' | 'entityId' | 'userId'>): Promise<void> {
+  const ctx = { tenantId: f.tenantId, entityId: f.entityId };
+  if ((await getPolicy(ctx, 'previous_period_open_at_close')).value === 'warn') return;
+  await seedPolicies({ tenantId: f.tenantId });
+  await resolvePolicy(ctx, 'previous_period_open_at_close', 'warn', f.userId);
+}
+
+/**
+ * MNE-001-950 (#1068). The firm of this fixture declares that it closes a
+ * period whose bank accounts have no reconciliation session covering it
+ * (`bank_reconciliation_missing_at_close` = 'warn'). For a spec that registers
+ * a bank account and closes the month while it tests something else. Same
+ * scope rule as above. Safe to call twice.
+ */
+export async function closeWithoutBankReconciliation(f: Pick<Fixture, 'tenantId' | 'entityId' | 'userId'>): Promise<void> {
+  const ctx = { tenantId: f.tenantId, entityId: f.entityId };
+  if ((await getPolicy(ctx, 'bank_reconciliation_missing_at_close')).value === 'warn') return;
+  await seedPolicies({ tenantId: f.tenantId });
+  await resolvePolicy(ctx, 'bank_reconciliation_missing_at_close', 'warn', f.userId);
+}
+
+/**
  * Decision review #1506. A bank account kept in `currency` (USD by default)
  * whose ledger account is the `banco` role's, so a foreign-currency payment
  * can name it and post exactly the lines it posted when it named none. A
