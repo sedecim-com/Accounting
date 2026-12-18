@@ -19,7 +19,7 @@ import {
 import { getPolicy } from '../policy/policy-service.js';
 import { zoneForEntity } from '../policy/today.js';
 import { resolvePeriod } from '../accounting/fiscal-calendar-service.js';
-import { IEPS_DUE_ROLE, IEPS_MOVE_TAG, IEPS_UNCOLLECTED_ROLE } from '../accounting/ieps-roles.js';
+import { IEPS_DUE_ROLE, IEPS_MOVE_TAG, IEPS_UNCOLLECTED_ROLE, RECEIVED_IEPS_PENDING_ROLE } from '../accounting/ieps-roles.js';
 import { NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql, voidedAfterSql } from '../ar/customer-service.js';
 import { NEVER_PAYABLE_STATUSES, billAmountDueAsOfSql } from '../ap/bill-amount-due-as-of.js';
 import { HELD_RESTITUTION_TAG } from '../payments/customer-advance.js';
@@ -2493,6 +2493,34 @@ export async function queryIepsTakenByRows(
   const values = [entityId, IEPS_UNCOLLECTED_ROLE, [IEPS_UNCOLLECTED_ROLE, IEPS_DUE_ROLE], [...allocationIds]];
   const r = client ? await client.query<IepsTakenRow>(text, values) : await query<IepsTakenRow>(text, values);
   return r.rows;
+}
+
+/**
+ * MNE-001-495 · The received IEPS a bill's posted, unreversed entry put on the
+ * pending role, and any posted, unreversed entry sourced from that entry (part
+ * 4's correction): two hops, as `ivaStillParked` reads the VAT. Debit −
+ * credit, in the functional currency (`iepsParkedByBill`); '0' when none.
+ */
+export async function queryReceivedIepsParkedByBill(
+  entityId: string,
+  billId: string,
+  client?: pg.PoolClient
+): Promise<string> {
+  const text = `SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::text AS ieps_parked
+       FROM journal_entry_lines l
+       JOIN journal_entries je ON je.id = l.journal_entry_id
+       JOIN account_roles ar ON ar.account_id = l.account_id
+                            AND ar.entity_id = je.entity_id AND ar.qualifier IS NULL
+      WHERE je.entity_id = $1 AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL
+        AND ar.role = $3
+        AND ((je.source_type = 'bill' AND je.source_id = $2)
+          OR je.source_id IN (SELECT j2.id FROM journal_entries j2
+                               WHERE j2.entity_id = $1 AND j2.source_type = 'bill' AND j2.source_id = $2))`;
+  const values = [entityId, billId, RECEIVED_IEPS_PENDING_ROLE];
+  const r = client
+    ? await client.query<{ ieps_parked: string }>(text, values)
+    : await query<{ ieps_parked: string }>(text, values);
+  return r.rows[0]?.ieps_parked ?? '0';
 }
 
 // ------------------------------------------------------------

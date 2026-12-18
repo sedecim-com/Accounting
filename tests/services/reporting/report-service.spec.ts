@@ -100,7 +100,7 @@ import {
   queryAssetDisposalMovements,
   queryForeignBalancesByAccount,
   queryRevaluationNetByAccount,
-  queryIepsParkedByInvoice, queryIepsMovedForInvoice, queryIepsKeptOnAccount, queryIepsTakenByRows,
+  queryIepsParkedByInvoice, queryIepsMovedForInvoice, queryIepsKeptOnAccount, queryIepsTakenByRows, queryReceivedIepsParkedByBill,
   queryBankBookBalanceAsOf,
   queryFeeVatParked,
   queryBankFeeVatEntriesInRange,
@@ -1699,6 +1699,34 @@ describe('the IEPS cash-basis reads (MNE-001-618)', () => {
     expect(await queryIepsTakenByRows(ENTITY, ['row-1'])).toEqual([]);
     expect(mockQuery).toHaveBeenCalledTimes(1);
     expect(params(0)).toEqual([ENTITY, 'ieps_trasladado_no_cobrado', ['ieps_trasladado_no_cobrado', 'ieps_por_pagar'], ['row-1']]);
+  });
+
+  // MNE-001-495 · the received IEPS a bill parked on the pending role, read in
+  // two hops like ivaStillParked: the bill's own entry, and the entries whose
+  // source is that entry (its corrections).
+  it('received parked: debit − credit on the pending role over the bill entry and the entries it sources, on the caller\'s client', async () => {
+    // By hand: IEPS 8% on a 1 000.00 purchase parks 80.0000 on the pending role.
+    const { clientQuery, client } = onClient([{ ieps_parked: '80.0000' }]);
+    expect(await queryReceivedIepsParkedByBill(ENTITY, 'bill-a', client)).toBe('80.0000');
+    expect(mockQuery).not.toHaveBeenCalled();
+    expect(clientQuery).toHaveBeenCalledTimes(1);
+    const [text, values] = call(clientQuery);
+    expect(values).toEqual([ENTITY, 'bill-a', 'ieps_pendiente_acreditar']);
+    expect(folded(text)).toBe(
+      'SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::text AS ieps_parked ' +
+        FROM_ROLES +
+        "WHERE je.entity_id = $1 AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL AND ar.role = $3 " +
+        "AND ((je.source_type = 'bill' AND je.source_id = $2) OR je.source_id IN (SELECT j2.id FROM journal_entries j2 " +
+        "WHERE j2.entity_id = $1 AND j2.source_type = 'bill' AND j2.source_id = $2))"
+    );
+    expect(String(text)).not.toContain(COUNTED_BY_E1_2);
+  });
+
+  it('received parked reads through the pool without a client, and no row is 0', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [] });
+    expect(await queryReceivedIepsParkedByBill(ENTITY, 'bill-a')).toBe('0');
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+    expect(params(0)).toEqual([ENTITY, 'bill-a', 'ieps_pendiente_acreditar']);
   });
 });
 
