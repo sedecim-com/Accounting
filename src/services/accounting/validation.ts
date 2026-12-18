@@ -2,6 +2,8 @@ import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import { AccountType, FiscalPeriodStatus, NormalBalance } from '../../types/index.js';
+import { AccountingError } from '../../utils/errors.js';
+import { judgeSoftClosedPosting } from './soft-close-posting.js';
 import type {
   JournalEntry,
   JournalEntryLine,
@@ -157,53 +159,89 @@ const accountTypeRule: ValidationRule = {
   },
 };
 
+/** How the caller wants the rules run. */
+export interface ValidateOptions {
+  /**
+   * MNE-001-868 · The posting engine judges a soft-closed period itself, under
+   * the FOR SHARE of `bloquearPeriodoParaPostear`, and throws the refusal by
+   * key (error.PERIOD_CLOSED.soft_close). Folded in here it would reach the
+   * user as one more string of VALIDATION_FAILED, without its key. `entry
+   * check` and the batch check leave it unset and get the refusal as an error.
+   */
+  softCloseJudgedUnderLock?: boolean;
+}
+
 // Rule 4: Period status validation
-const periodStatusRule: ValidationRule = {
-  name: 'periodStatus',
-  async validate(entry, _lines): Promise<ValidationResult> {
-    const errors: string[] = [];
-    const warnings: string[] = [];
+async function periodStatus(entry: JournalEntry, opts: ValidateOptions): Promise<ValidationResult> {
+  const errors: string[] = [];
+  const warnings: string[] = [];
 
-    // #1503 · The same read says whether the entry's date lies inside its
-    // period. Posting locks and accumulates by `fiscal_period_id`, so a date
-    // outside it books the movement into another month than the operation's
-    // (RCFF art. 33 apartado B fr. I) and judges the status of the wrong
-    // period: any door that moves one without the other is refused here.
-    const entryDay = entry.entry_date ? toCalendarDate(entry.entry_date) : null;
-    const result = await query<Pick<FiscalPeriod, 'status' | 'period_name'> & { covers_date: boolean | null }>(
-      `SELECT status, period_name, $2::date BETWEEN start_date AND end_date AS covers_date
-         FROM fiscal_periods WHERE id = $1`,
-      [entry.fiscal_period_id, entryDay]
+  // #1503 · The same read says whether the entry's date lies inside its
+  // period. Posting locks and accumulates by `fiscal_period_id`, so a date
+  // outside it books the movement into another month than the operation's
+  // (RCFF art. 33 apartado B fr. I) and judges the status of the wrong
+  // period: any door that moves one without the other is refused here.
+  const entryDay = entry.entry_date ? toCalendarDate(entry.entry_date) : null;
+  // The tenant rides the same read: a soft-closed period asks the panel
+  // (MNE-001-868), and the panel is read per tenant and entity.
+  const result = await query<Pick<FiscalPeriod, 'status' | 'period_name'> & { covers_date: boolean | null; tenant_id: string }>(
+    `SELECT fp.status, fp.period_name, $2::date BETWEEN fp.start_date AND fp.end_date AS covers_date, le.tenant_id
+       FROM fiscal_periods fp JOIN legal_entities le ON le.id = fp.entity_id
+      WHERE fp.id = $1`,
+    [entry.fiscal_period_id, entryDay]
+  );
+
+  if (result.rows.length === 0) {
+    errors.push('Fiscal period not found');
+    return { isValid: false, errors, warnings };
+  }
+
+  const period = result.rows[0];
+
+  if (period.covers_date === false) {
+    errors.push(
+      `Entry date ${entryDay} lies outside its fiscal period ${period.period_name}: change the date ` +
+      `again so the period follows it [RCFF art. 33, apartado B, fr. I: an entry is made in the ` +
+      `month the operation takes place]`
     );
+  }
 
-    if (result.rows.length === 0) {
-      errors.push('Fiscal period not found');
-      return { isValid: false, errors, warnings };
-    }
-
-    const period = result.rows[0];
-
-    if (period.covers_date === false) {
-      errors.push(
-        `Entry date ${entryDay} lies outside its fiscal period ${period.period_name}: change the date ` +
-        `again so the period follows it [RCFF art. 33, apartado B, fr. I: an entry is made in the ` +
-        `month the operation takes place]`
+  if (period.status === FiscalPeriodStatus.HARD_CLOSE || period.status === FiscalPeriodStatus.LOCKED) {
+    errors.push(`Cannot post to ${period.status} period`);
+  } else if (period.status === FiscalPeriodStatus.SOFT_CLOSE && !opts.softCloseJudgedUnderLock) {
+    // MNE-001-868 · What a soft-closed period takes is the panel's
+    // (`soft_close_posting`). The same judge as the posting engine, so
+    // `entry check` says what `entry post` will do.
+    try {
+      const verdict = await judgeSoftClosedPosting(
+        { tenantId: period.tenant_id, entityId: entry.entity_id }, period, entry
       );
+      if (verdict === 'admit_with_warning') {
+        warnings.push('Period is in soft_close status. Only adjusting entries recommended.');
+      }
+    } catch (e) {
+      if (!(e instanceof AccountingError)) throw e;
+      errors.push(e.message);
     }
+  } else if (period.status === FiscalPeriodStatus.FUTURE) {
+    warnings.push(
+      'Posting to a future period [NIF A-1, cap. 20, devengación contable: los efectos se reconocen ' +
+      'en el periodo en que ocurren, no antes]'
+    );
+  }
 
-    if (period.status === FiscalPeriodStatus.HARD_CLOSE || period.status === FiscalPeriodStatus.LOCKED) {
-      errors.push(`Cannot post to ${period.status} period`);
-    } else if (period.status === FiscalPeriodStatus.SOFT_CLOSE) {
-      warnings.push('Period is in soft_close status. Only adjusting entries recommended.');
-    } else if (period.status === FiscalPeriodStatus.FUTURE) {
-      warnings.push(
-        'Posting to a future period [NIF A-1, cap. 20, devengación contable: los efectos se reconocen ' +
-        'en el periodo en que ocurren, no antes]'
-      );
-    }
+  return { isValid: errors.length === 0, errors, warnings };
+}
 
-    return { isValid: errors.length === 0, errors, warnings };
-  },
+/** A rule that may also read how the caller runs the rules (MNE-001-868). */
+type RuleWithOptions = {
+  name: string;
+  validate(entry: JournalEntry, lines: JournalEntryLine[], opts: ValidateOptions): Promise<ValidationResult>;
+};
+
+const periodStatusRule: RuleWithOptions = {
+  name: 'periodStatus',
+  validate: (entry, _lines, opts) => periodStatus(entry, opts),
 };
 
 // Entry types produced by automated flows (document posting, payroll,
@@ -360,7 +398,7 @@ const nifSubstanceRule: ValidationRule = {
   },
 };
 
-const ALL_RULES: ValidationRule[] = [
+const ALL_RULES: RuleWithOptions[] = [
   balanceRule,
   lineAmountRule,
   accountTypeRule,
@@ -372,7 +410,8 @@ const ALL_RULES: ValidationRule[] = [
 
 export async function validateJournalEntry(
   entry: JournalEntry,
-  lines: JournalEntryLine[]
+  lines: JournalEntryLine[],
+  opts: ValidateOptions = {}
 ): Promise<ValidationResult> {
   if (lines.length < 2) {
     return {
@@ -383,7 +422,7 @@ export async function validateJournalEntry(
   }
 
   const results = await Promise.all(
-    ALL_RULES.map((rule) => rule.validate(entry, lines))
+    ALL_RULES.map((rule) => rule.validate(entry, lines, opts))
   );
 
   const allErrors: string[] = [];

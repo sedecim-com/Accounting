@@ -14,6 +14,7 @@ import { todayForCustomer, todayForEntity, zoneFor, zoneForEntity } from '../pol
 // never while the modules load. The book value has ONE definition, and it
 // lives in the report layer (E4.2).
 import { bookAmountDueSql } from '../reporting/report-service.js';
+import { functionalCurrencyOf } from '../accounting/moneda-origen.js';
 
 // ============================================================
 // CUSTOMERS (AR master data) — domain service
@@ -606,7 +607,10 @@ export async function createCustomer(input: CreateCustomerInput): Promise<Custom
   const customerNumber = generateEntryNumber('C', parseInt(counted.rows[0].count, 10));
 
   try {
-    const result = await query<Customer>(
+    // MNE-001-1180: with no currency (absent or blank) the customer keeps the
+    // entity's functional one, read in the same transaction as the INSERT;
+    // it was USD whatever the entity kept its books in.
+    const result = await withTransaction(async (client) => client.query<Customer>(
       `INSERT INTO customers (
         id, entity_id, customer_number, company_name, first_name, last_name,
         tax_id, tax_id_type, email, phone,
@@ -621,10 +625,11 @@ export async function createCustomer(input: CreateCustomerInput): Promise<Custom
         input.billing_address ? JSON.stringify(input.billing_address) : null,
         input.shipping_address ? JSON.stringify(input.shipping_address) : null,
         input.payment_terms || 'Net 30', input.credit_limit || null,
-        input.currency_code || 'USD', input.default_revenue_account_id || null,
+        input.currency_code?.trim() || (await functionalCurrencyOf(client, input.entity_id)),
+        input.default_revenue_account_id || null,
         input.default_ar_account_id || null, input.created_by,
       ]
-    );
+    ));
     return result.rows[0];
   } catch (err) {
     if ((err as { code?: string }).code === UNIQUE_VIOLATION) {

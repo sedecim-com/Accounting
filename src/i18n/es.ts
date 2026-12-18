@@ -86,6 +86,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.YEAR_RESEAL_NOT_SWEPT':
     '{period} sella el ejercicio, y {count, plural, one {una póliza contabilizada} other {# pólizas contabilizadas}} después de su barrido {count, plural, one {movió} other {movieron}} ingresos o gastos: {entries}. Devolverlo aquí a cierre duro sellaría el ejercicio otra vez sin barrer{count, plural, one {la} other {las}}, así que {period} se queda abierto. Séllalo con el cierre duro, que barre lo que llegó tarde según la política cierre_recierre_de_periodo_reabierto: mnemosine close --period "{period}", y otra vez con --hard.',
   'error.TENANT_NO_RESUELTO.period': 'No se pudo determinar el inquilino de {entity}.',
+  'error.RESOURCE_NOT_FOUND.period.other_tenant':
+    'La entidad {entity} no está en el inquilino {tenant}, con el que trabaja este proceso: el periodo no cambió y no se escribió nada. Nombra el inquilino de la entidad con --tenant o MNEMOSINE_TENANT, o quita los dos.',
   // MNE-001-645 (#594): `year carry-forward run`, the carry for a year that already exists.
   'error.CARRY_SOURCE_NOT_SEALED':
     "{previous} está '{status}': el ejercicio anterior a {year} no está sellado, así que todavía no hay nada que arrastrar. Su cierre duro arrastrará a {period}.",
@@ -182,6 +184,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.ENTRY_VOID.post': 'No se puede aplicar una póliza anulada',
   'error.PERIOD_NOT_FOUND.posting': 'No se encontró el periodo fiscal al aplicar la póliza',
   'error.PERIOD_CLOSED.in_flight': "{period} está '{status}': se cerró mientras esta póliza estaba en curso; no se aplicó nada",
+  'error.PERIOD_CLOSED.soft_close':
+    '{period} está en cierre suave y {policy} vale «{value}»: {value, select, nothing {no entra ninguna póliza hasta reabrirlo} other {sólo entran las pólizas de ajuste y de cierre y las que calcula un motor, y ésta es de tipo {type}}}. Reabre el periodo (mnemosine period reopen "{period}" --reason ...){value, select, nothing { o contesta {policy} de otro modo en el panel} other { o regístrala como póliza de ajuste (--type adjusting)}}; no se aplicó nada.',
   'error.ENTRY_NOT_POSTED':
     "Sólo se revierte una póliza aplicada; {entry} está en '{status}' y nunca tocó el mayor — recházala o anúlala",
   'error.ALREADY_REVERSED': 'La póliza {entry} ya tiene reversión — revertirla otra vez corrompería los saldos',
@@ -781,6 +785,17 @@ export const ES: Record<keyof typeof EN, string> = {
     'termination_reason inválido o ausente: se esperaba {known}. Decide si hay prima de antigüedad, que en un trabajador antiguo es la prestación más grande del finiquito, así que no tiene valor por omisión.',
   'error.VALIDATION_ERROR.payroll.vacation_days_taken':
     'vacation_days_taken_current_year vale {value}: tiene que ser un número de días, cero o más. Una cuenta negativa pagaría días de vacaciones que nadie devengó.',
+  // Decision review #1509: the answer of vacation_days_schedule (LFT art. 76 is a floor).
+  'error.VALIDATION_ERROR.payroll.vacation_days_schedule.unknown':
+    'vacation_days_schedule = "{value}" no es una respuesta que este sistema conozca ({known}). Contesta lft_art_76, lft_art_76_plus_days:<días> o firm_table:<días del año 1>,<días del año 2>,…',
+  'error.VALIDATION_ERROR.payroll.vacation_days_schedule.no_parameter':
+    'vacation_days_schedule = "{value}": lft_art_76 no lleva cifra. Para dar más días que la tabla contesta lft_art_76_plus_days:<días>.',
+  'error.VALIDATION_ERROR.payroll.vacation_days_schedule.extra_days':
+    'vacation_days_schedule = "{value}": lft_art_76_plus_days necesita los días adicionales como un número entero de 1 o más después de dos puntos, p. ej. lft_art_76_plus_days:2.',
+  'error.VALIDATION_ERROR.payroll.vacation_days_schedule.table_format':
+    'vacation_days_schedule = "{value}": firm_table necesita los días de cada año de servicio como números enteros separados por comas después de dos puntos, p. ej. firm_table:14,16,18,20,22.',
+  'error.VALIDATION_ERROR.payroll.vacation_days_schedule.below_art_76':
+    'vacation_days_schedule = "{value}" da {days} días al año de servicio {year}, y el art. 76 LFT concede {floor}. Los días de la ley son un piso («en ningún caso podrá ser inferior»): el despacho puede dar más, nunca menos.',
   'error.VALIDATION_ERROR.payroll.aguinaldo_paid_declared':
     'aguinaldo_paid_declared vale {value}: tiene que ser un importe, cero o más. Es el aguinaldo del año ya pagado, que se descuenta del proporcional.',
   'error.VALIDATION_ERROR.payroll.aguinaldo_paid_declared_source':
@@ -2036,6 +2051,42 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.vacation_premium_pct.option.1_00':
     '100 %',
 
+  'policy.vacation_days_schedule.question':
+    '¿Cuántos días de vacaciones da el despacho por año de servicio?',
+  'policy.vacation_days_schedule.impact':
+    'Lo leen dos cálculos. El finiquito (finiquito-calculator.ts) paga con estos días las vacaciones proporcionales del año de servicio en curso y su prima, y los integra al SBC que des-integra. La provisión mensual de prestaciones (provisions-run.ts, `payroll accrue` y el cierre) devenga sobre ellos las vacaciones y su prima. Contesta "lft_art_76" para la tabla del art. 76 LFT; "lft_art_76_plus_days:2" para esa tabla más 2 días cada año; o "firm_table:14,16,18,20,22" para los días de los años de servicio 1, 2, 3 y siguientes: el último renglón sigue rigiendo después de la tabla, nunca por debajo del art. 76. Con "lft_art_76_plus_days:2", quien está en su tercer año de servicio tiene 18 días en vez de 16. Un renglón de la tabla por debajo del art. 76 para su año se rechaza.',
+  'policy.vacation_days_schedule.rationale':
+    'El art. 76 LFT fija los días de vacaciones como un piso: «en ningún caso podrá ser inferior a doce días laborables», con dos días más por año hasta veinte y después dos por cada cinco. El piso es la única cifra que el sistema puede suponer sin conocer el contrato, igual que con el aguinaldo y la prima. El despacho que da más lo declara. El decreto del DOF 27-12-2022 que fijó esta tabla la aplica a los contratos vigentes «siempre que resulten más favorables a los derechos de las personas trabajadoras» (Transitorio Segundo): el contrato que da más sigue dando más y ninguno da menos, así que una tabla del despacho por debajo de la ley se rechaza.',
+  'policy.vacation_days_schedule.why':
+    'La ley fija el mínimo de días de vacaciones por año de servicio; muchos contratos dan más, y yo no puedo saber cuál es el tuyo.',
+  'policy.vacation_days_schedule.what':
+    'Tomo de tu respuesta los días de vacaciones de cada año de servicio, igual para el finiquito que para la provisión mensual.',
+  'policy.vacation_days_schedule.if_skipped':
+    'Uso la tabla del art. 76 LFT.',
+  'policy.vacation_days_schedule.option.lft_art_76':
+    'La tabla del art. 76 LFT (12 días el primer año, el mínimo legal)',
+  'policy.vacation_days_schedule.option.lft_art_76_plus_days':
+    'La tabla del art. 76 más un número fijo de días cada año, p. ej. lft_art_76_plus_days:2',
+  'policy.vacation_days_schedule.option.firm_table':
+    'Los días propios del despacho por año de servicio, p. ej. firm_table:14,16,18,20,22',
+
+  'policy.daily_salary_divisor.question':
+    'Para obtener el salario diario del sueldo anual, ¿el despacho lo divide entre 360 o entre 365?',
+  'policy.daily_salary_divisor.impact':
+    'Lo leen dos cálculos. El finiquito (finiquito-calculator.ts) paga con el salario diario que resulta el salario pendiente, el aguinaldo, los días de vacaciones y su prima, y arma sobre él el USMO del ISR de la separación. La provisión mensual de prestaciones (provisions-run.ts, `payroll accrue` y el cierre) devenga sobre él aguinaldo, vacaciones y prima. Un sueldo anual de 120,000.00 son 333.3333 al día con "360" y 328.7671 con "365": 15 días de aguinaldo son 5,000.00 o 4,931.51. No mueve la base de la prima de antigüedad, que divide entre treinta, o entre siete para quien cobra por semana, sea cual sea la respuesta (art. 89 LFT), ni la prueba del salario mínimo del ISR y del IMSS (minimum-wage-worker.ts), que sigue dividiendo entre 365 y se revisa aparte.',
+  'policy.daily_salary_divisor.rationale':
+    'Art. 89 LFT, tercer párrafo: «Cuando el salario se fije por semana o por mes, se dividirá entre siete o entre treinta, según el caso, para determinar el salario diario.» Un sueldo anual son doce sueldos mensuales, así que el salario diario de la ley es el sueldo anual ÷ 12 ÷ 30, es decir ÷ 360. Dividir entre 365 da un salario diario 1.37 % menor, y cada prestación que se paga sobre él queda corta en esa misma proporción; el despacho que paga sobre el año de calendario conserva esa respuesta.',
+  'policy.daily_salary_divisor.why':
+    'La ley divide un salario mensual entre treinta; algunas nóminas dividen el sueldo anual entre los 365 días del año. Las dos dan prestaciones distintas.',
+  'policy.daily_salary_divisor.what':
+    'Divido el sueldo anual entre 360 para obtener el salario diario del finiquito y de la provisión mensual.',
+  'policy.daily_salary_divisor.if_skipped':
+    'Divido entre 360, como el art. 89 LFT.',
+  'policy.daily_salary_divisor.option.360':
+    'El sueldo anual ÷ 360: doce meses de treinta días (art. 89 LFT)',
+  'policy.daily_salary_divisor.option.365':
+    'El sueldo anual ÷ 365: el año de calendario',
+
   'policy.usmo_isr_subsidy.question':
     'Para el ISR de la separación, ¿el ISR del último sueldo mensual ordinario (USMO) se toma bruto de tarifa, o neto del subsidio para el empleo?',
   'policy.usmo_isr_subsidy.impact':
@@ -2774,6 +2825,56 @@ export const ES: Record<keyof typeof EN, string> = {
     'Detener: negar el cierre hasta que se corra la revaluación',
   'policy.fx_revaluation_missing_at_close.option.warn':
     'Avisar: cerrarlo y nombrar los saldos sin revaluar',
+  'policy.previous_period_open_at_close.question':
+    'Se cierra un periodo mientras uno anterior sigue abierto, o se reabrió: ¿se puede cerrar?',
+  'policy.previous_period_open_at_close.impact':
+    'Rige la casilla previous-period-closed del checklist del cierre; period-close.ts la lee en todo periodo que revisa, y close, close --hard y el paso verify-checklist de closing run leen el checklist. La casilla está en rojo mientras un periodo de la entidad que empieza antes de éste no está en soft_close, hard_close ni locked (uno abierto, future o reabierto), y nombra el más viejo. Con "block" el cierre suave, el cierre duro y closing run se niegan nombrando ese periodo. Con "warn" pasan y el checklist avisa.',
+  'policy.previous_period_open_at_close.rationale':
+    'El cierre arrastra los saldos de un periodo al siguiente: cerrar un periodo posterior mientras uno anterior todavía recibe pólizas sella cifras que el anterior aún puede cambiar, y el checklist del anterior se juzga después de que el posterior selló el suyo. El invariante 6 de AGENTS.md hace de esta bifurcación una decisión del despacho (hay despachos que cierran estrictamente en orden y despachos que adelantan un mes y ajustan el anterior después), y negar el cierre fuera de orden, salvo que el despacho conteste otra cosa, es la opción conservadora de ADR-0006; avisar es para un despacho que adelanta el cierre y ajusta el periodo anterior después.',
+  'policy.previous_period_open_at_close.why':
+    'Hay despachos que cierran estrictamente en orden y otros que adelantan un mes y ajustan el anterior después. Necesito saber si un periodo se puede cerrar mientras uno anterior sigue abierto.',
+  'policy.previous_period_open_at_close.what':
+    'Con "block" niego el cierre y nombro el periodo anterior abierto más viejo. Con "warn" lo cierro y el checklist nombra ese periodo.',
+  'policy.previous_period_open_at_close.if_skipped':
+    'Niego el cierre de un periodo mientras uno anterior sigue abierto.',
+  'policy.previous_period_open_at_close.option.block':
+    'Detener: negar el cierre hasta que el periodo anterior se cierre',
+  'policy.previous_period_open_at_close.option.warn':
+    'Avisar: cerrarlo fuera de orden y nombrar el periodo anterior',
+  'policy.bank_reconciliation_missing_at_close.question':
+    'Un periodo termina con una cuenta bancaria que ninguna sesión de conciliación cubre: ¿se puede cerrar?',
+  'policy.bank_reconciliation_missing_at_close.impact':
+    'Rige la casilla bank-reconciled del checklist del cierre; period-close.ts la lee en todo periodo que revisa, y close, close --hard y el paso verify-checklist de closing run leen el checklist. La casilla está en rojo mientras una cuenta bancaria activa de la entidad no tiene una sesión de conciliación en balanced, approved o posted que empiece a más tardar el primer día del periodo y termine no antes del último. Con "block" el cierre suave, el cierre duro y closing run se niegan nombrando cada una de esas cuentas. Con "warn" pasan y el checklist avisa. Una entidad sin cuentas bancarias no se bloquea con ninguna de las dos respuestas: la casilla dice que no se pudo comprobar.',
+  'policy.bank_reconciliation_missing_at_close.rationale':
+    'Una sesión de conciliación cerrada como balanced, y luego aprobada o aplicada, es, como la trae el manual bancario de este sistema, la evidencia de que una cuenta bancaria se comprobó contra el banco en el periodo que la sesión cubre. Un periodo sellado con una cuenta que nadie comprobó guarda cifras de efectivo que nadie verificó, y el sello sólo se deshace reabriendo el periodo. El invariante 6 de AGENTS.md hace de esta bifurcación una decisión del despacho, y negar el cierre hasta que cada cuenta esté conciliada, salvo que el despacho conteste otra cosa, es la opción conservadora de ADR-0006; avisar es para un despacho que concilia aparte del cierre y revisa lo que el checklist nombra.',
+  'policy.bank_reconciliation_missing_at_close.why':
+    'Hay despachos que concilian cada cuenta bancaria antes de cerrar un mes y otros que cierran primero y concilian cuando llega el estado de cuenta. Necesito saber si un periodo con una cuenta bancaria sin conciliar se puede cerrar.',
+  'policy.bank_reconciliation_missing_at_close.what':
+    'Con "block" niego el cierre y nombro cada cuenta bancaria sin una sesión que cubra el periodo. Con "warn" lo cierro y el checklist las nombra.',
+  'policy.bank_reconciliation_missing_at_close.if_skipped':
+    'Niego el cierre de un periodo con una cuenta bancaria que ninguna sesión de conciliación cubre.',
+  'policy.bank_reconciliation_missing_at_close.option.block':
+    'Detener: negar el cierre hasta que cada cuenta bancaria esté conciliada en el periodo',
+  'policy.bank_reconciliation_missing_at_close.option.warn':
+    'Avisar: cerrarlo y nombrar las cuentas sin conciliar',
+  'policy.soft_close_posting.question':
+    'Un periodo en cierre suave ya pasó su checklist: ¿qué se puede aplicar todavía en él?',
+  'policy.soft_close_posting.impact':
+    'Rige lo que el posteo toma en un periodo en soft_close; posting.ts la lee en entry post y en cada póliza que un motor crea y aplica, y validation.ts la lee para entry check. Con "adjustments_and_engines" entra una póliza de tipo adjusting o closing, y también la que calcula un motor del sistema (un documento, la revaluación de cierre, los devengos, la depreciación, el espejo de una reversa); cualquier otra póliza que escribió una persona, entre ellas un lote importado o un borrador de IA aprobado, se niega nombrando el periodo, esta clave y el remedio. Con "anything_with_warning" entra toda póliza y el validador avisa, como antes de esta clave. Con "nothing" no entra ninguna hasta reabrir el periodo. Las pólizas de fin de ejercicio que aplica el propio cierre duro nunca se niegan. hard_close y locked lo niegan todo y un periodo future avisa, sea cual sea la respuesta.',
+  'policy.soft_close_posting.rationale':
+    'La NIF A-1, capítulo 20 (devengación), como la trae el manual de validaciones de este sistema para la regla del periodo, registra cada efecto en el periodo al que pertenece, y el cierre es el control interno que dice que un periodo se revisó. El cierre suave es esa revisión: una póliza que una persona escribe después en el mes cambia cifras que el checklist ya aprobó, y el checklist guardado deja de describir el mes. Tomar sólo pólizas de ajuste y de cierre y las que calcula un motor, salvo que el despacho conteste otra cosa, es la opción conservadora de ADR-0006; "anything_with_warning" es para un despacho que deja el mes abierto a toda póliza hasta el cierre duro, y "nothing" para uno que reabre el mes ante cualquier cambio.',
+  'policy.soft_close_posting.why':
+    'El cierre suave dice que el mes pasó su checklist, pero el mes todavía puede recibir pólizas hasta el cierre duro. Los despachos difieren en qué puede entrar: sólo los ajustes, todo o nada. Necesito saber qué toma un mes en cierre suave.',
+  'policy.soft_close_posting.what':
+    'Con "adjustments_and_engines" aplico las pólizas de ajuste y de cierre y las que calcula un motor, y niego las demás nombrando el periodo. Con "anything_with_warning" aplico todo y aviso. Con "nothing" niego toda póliza hasta que se reabra el periodo.',
+  'policy.soft_close_posting.if_skipped':
+    'En un periodo en cierre suave tomo sólo pólizas de ajuste y de cierre y las que calcula un motor.',
+  'policy.soft_close_posting.option.adjustments_and_engines':
+    'Ajustes y motores: entran las pólizas de ajuste y de cierre y las de los motores; lo demás se niega',
+  'policy.soft_close_posting.option.anything_with_warning':
+    'Cualquiera, con aviso: entra toda póliza y el validador avisa',
+  'policy.soft_close_posting.option.nothing':
+    'Nada: no entra ninguna póliza hasta reabrir el periodo',
 
   'policy.fx_conversion_cent_difference.question':
     'Un documento en moneda extranjera se convierte renglón por renglón y sus renglones no suman su total convertido por un centavo: ¿a dónde va ese centavo?',

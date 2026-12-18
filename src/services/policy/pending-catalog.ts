@@ -1260,6 +1260,59 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 40,
   },
   {
+    // Decision review #1509: LFT art. 76 is a floor. Read by `readVacationDaysSchedule`
+    // (payroll/mx/benefit-policies.ts) for the settlement and the monthly provision.
+    key: 'vacation_days_schedule',
+    textKey: 'vacation_days_schedule',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question: 'How many vacation days does the firm grant per year of service?',
+    impact:
+      'Read by two calculations. The settlement (finiquito-calculator.ts) pays the proportional vacation days and their premium of the current service year on these days, and integrates them into the SBC it de-integrates. The monthly benefit provision (provisions-run.ts, `payroll accrue` and the close) accrues vacations and their premium on them. ' +
+      'Answer "lft_art_76" for the table of LFT art. 76; "lft_art_76_plus_days:2" for that table plus 2 days every year; or "firm_table:14,16,18,20,22" for the days of service years 1, 2, 3 and on, the last row carrying on past the table and never below art. 76. ' +
+      'With "lft_art_76_plus_days:2", a worker in the third service year gets 18 days instead of 16. A table row below art. 76 for its year is refused.',
+    options: [
+      { value: 'lft_art_76', label: 'The table of LFT art. 76 (12 days the first year, the legal minimum)' },
+      { value: 'lft_art_76_plus_days', label: 'The art. 76 table plus a fixed number of days every year, e.g. lft_art_76_plus_days:2' },
+      { value: 'firm_table', label: 'The firm\'s own days per service year, e.g. firm_table:14,16,18,20,22' },
+    ],
+    defaultValue: 'lft_art_76',
+    defaultRationale:
+      'LFT art. 76 sets the vacation days as a floor: «en ningún caso podrá ser inferior a doce días laborables», rising two days a year to twenty and then two every five years. The floor is the only figure the system can assume without knowing the contract, as with the aguinaldo and the premium. A firm that grants more declares it. The decree of DOF 27-12-2022 that set this table applies it to the contracts in force «siempre que resulten más favorables a los derechos de las personas trabajadoras» (Transitorio Segundo): a contract that grants more keeps granting more, and none grants less, so a firm table below the law is refused.',
+    whyAsking:
+      'The law sets the minimum vacation days per year of service; many contracts grant more, and I cannot know yours.',
+    whatIDo:
+      'I take the vacation days of each service year from your answer, for the settlement and for the monthly provision alike.',
+    ifSkipped: 'I use the table of LFT art. 76.',
+    priority: 40,
+  },
+  {
+    // Decision review #1509: LFT art. 89 divides a monthly salary by thirty. Read by
+    // `readDailySalaryDivisor` (payroll/mx/benefit-policies.ts) for the settlement and the provision.
+    key: 'daily_salary_divisor',
+    textKey: 'daily_salary_divisor',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question: 'To get the daily wage from the annual salary, does the firm divide it by 360 or by 365?',
+    impact:
+      'Read by two calculations. The settlement (finiquito-calculator.ts) pays the pending salary, the aguinaldo, the vacation days and their premium on the daily wage it gives, and builds the USMO of the separation ISR on it. The monthly benefit provision (provisions-run.ts, `payroll accrue` and the close) accrues aguinaldo, vacations and premium on it. ' +
+      'An annual salary of 120,000.00 is 333.3333 a day with "360" and 328.7671 with "365": 15 days of aguinaldo are 5,000.00 or 4,931.51. ' +
+      'It does not move the seniority premium\'s base, which divides by thirty, or by seven for a worker paid by week, whatever the answer (LFT art. 89), nor the minimum-wage test of the ISR and IMSS (minimum-wage-worker.ts), which still divides by 365 and is reviewed apart.',
+    options: [
+      { value: '360', label: 'The annual salary ÷ 360: twelve months of thirty days (LFT art. 89)' },
+      { value: '365', label: 'The annual salary ÷ 365: the calendar year' },
+    ],
+    defaultValue: '360',
+    defaultRationale:
+      'LFT art. 89, third paragraph: «Cuando el salario se fije por semana o por mes, se dividirá entre siete o entre treinta, según el caso, para determinar el salario diario.» An annual salary is twelve monthly salaries, so the daily wage of the law is the annual salary ÷ 12 ÷ 30, that is ÷ 360. Dividing by 365 gives a daily wage 1.37 % lower, and every benefit paid on it is short by as much; the firm that pays on the calendar year keeps that answer.',
+    whyAsking:
+      'The law divides a monthly salary by thirty; some payrolls divide the annual salary by the 365 days of the year. The two give different benefits.',
+    whatIDo:
+      'I divide the annual salary by 360 to get the daily wage of the settlement and of the monthly provision.',
+    ifSkipped: 'I divide by 360, as LFT art. 89 does.',
+    priority: 40,
+  },
+  {
     // MNE-001-374 · #194: read by `calculateFiniquito` (payroll/mx/finiquito-calculator.ts),
     // decided by the owner in MNE-001-373. The separation ISR withholds with it (MNE-001-579).
     key: 'usmo_isr_subsidy',
@@ -2402,6 +2455,83 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo:
       'With "block" I refuse the close of such a month and name each balance with its closing rate. With "warn" I close it and the checklist names them.',
     ifSkipped: 'I refuse to close a month whose foreign balances were not revalued.',
+    priority: 57,
+  },
+  {
+    // MNE-001-950 (#1068) · A period closed while an earlier one is still
+    // open. Reader: `getPeriodCloseStatus` (period-close.ts), box
+    // previous-period-closed, through `previousPeriodClosedBox`.
+    key: 'previous_period_open_at_close',
+    textKey: 'previous_period_open_at_close',
+    category: 'contable',
+    question:
+      'A period is being closed while an earlier one is still open, or was reopened: can it be closed?',
+    impact:
+      'Governs the box previous-period-closed of the close checklist; period-close.ts reads it for every period it checks, and close, close --hard and the verify-checklist step of closing run all read the checklist. The box is red while a period of the entity that starts before this one is not soft_close, hard_close or locked (an open, future or reopened one), and it names the oldest. With "block" the soft close, the hard close and closing run are refused naming that period. With "warn" they go through and the checklist warns.',
+    options: [
+      { value: 'block', label: 'Block: refuse the close until the earlier period is closed' },
+      { value: 'warn', label: 'Warn: close it out of order and name the earlier period' },
+    ],
+    defaultValue: 'block',
+    defaultRationale:
+      'The close carries a period\'s balances into the next one: closing a later period while an earlier one still takes entries seals figures the earlier one can still change, and the earlier checklist is then judged after the later one sealed its own. Invariant 6 of AGENTS.md makes this fork the firm\'s (some firms close strictly in order, some close a month ahead and adjust the earlier one later), and refusing the out-of-order close, unless the firm answers otherwise, is the conservative option of ADR-0006; warning is for a firm that closes ahead and adjusts the earlier period afterwards.',
+    whyAsking:
+      'Some firms close strictly in order, and others close a month ahead and adjust the earlier one later. I need to know whether a period can be closed while an earlier one is still open.',
+    whatIDo:
+      'With "block" I refuse the close and name the oldest earlier period still open. With "warn" I close it and the checklist names that period.',
+    ifSkipped: 'I refuse to close a period while an earlier one is still open.',
+    priority: 57,
+  },
+  {
+    // MNE-001-950 (#1068) · A period closed with a bank account no
+    // reconciliation session covers. Reader: `getPeriodCloseStatus`
+    // (period-close.ts), box bank-reconciled, through `bankReconciledBox`.
+    key: 'bank_reconciliation_missing_at_close',
+    textKey: 'bank_reconciliation_missing_at_close',
+    category: 'contable',
+    question:
+      'A period ends with a bank account that no reconciliation session covers: can it be closed?',
+    impact:
+      'Governs the box bank-reconciled of the close checklist; period-close.ts reads it for every period it checks, and close, close --hard and the verify-checklist step of closing run all read the checklist. The box is red while an active bank account of the entity has no reconciliation session in balanced, approved or posted that starts on or before the period\'s first day and ends on or after its last. With "block" the soft close, the hard close and closing run are refused naming each such account. With "warn" they go through and the checklist warns. An entity with no bank account is not blocked under either answer: the box says it could not verify.',
+    options: [
+      { value: 'block', label: 'Block: refuse the close until each bank account is reconciled for the period' },
+      { value: 'warn', label: 'Warn: close it and name the accounts not reconciled' },
+    ],
+    defaultValue: 'block',
+    defaultRationale:
+      'A reconciliation session closed as balanced, then approved or posted, is, as the banking manual of this system carries it, the evidence that a bank account was checked against the bank for the period the session covers. A period sealed with an account nobody checked keeps cash figures nobody verified, and the seal is undone only by reopening the period. Invariant 6 of AGENTS.md makes this fork the firm\'s, and refusing the close until each account is reconciled, unless the firm answers otherwise, is the conservative option of ADR-0006; warning is for a firm that reconciles apart from the close and reviews what the checklist names.',
+    whyAsking:
+      'Some firms reconcile every bank account before they close a month, and others close first and reconcile when the statement arrives. I need to know whether a period with a bank account not reconciled can be closed.',
+    whatIDo:
+      'With "block" I refuse the close and name each bank account with no session that covers the period. With "warn" I close it and the checklist names them.',
+    ifSkipped: 'I refuse to close a period with a bank account that no reconciliation session covers.',
+    priority: 57,
+  },
+  {
+    // MNE-001-868 (#1068) · What a soft-closed period still takes. Readers:
+    // `readSoftClosePosting` (soft-close-posting.ts), through
+    // `judgeSoftClosedPosting`, which posting.ts calls on both doors to the
+    // ledger and validation.ts calls for entry check.
+    key: 'soft_close_posting',
+    textKey: 'soft_close_posting',
+    category: 'contable',
+    question:
+      'A soft-closed period has passed its checklist: what can still be posted into it?',
+    impact:
+      'Governs what posting takes into a period in soft_close; posting.ts reads it on entry post, on every entry an engine creates and posts, and validation.ts reads it for entry check. With "adjustments_and_engines" an entry typed adjusting or closing posts, and so does an entry an engine of the system computed (a document, the closing revaluation, the accruals, depreciation, the mirror of a reversal); any other entry a person wrote, an imported batch or an approved AI draft among them, is refused naming the period, this key and the remedy. With "anything_with_warning" every entry posts and the validator warns, as before this key. With "nothing" no entry posts until the period is reopened. The year-end entries the hard close itself posts are never refused. hard_close and locked refuse everything and a future period warns, whatever the answer.',
+    options: [
+      { value: 'adjustments_and_engines', label: 'Adjustments and engines: adjusting and closing entries and the engines\' entries post; the rest is refused' },
+      { value: 'anything_with_warning', label: 'Anything, with a warning: every entry posts and the validator warns' },
+      { value: 'nothing', label: 'Nothing: no entry posts until the period is reopened' },
+    ],
+    defaultValue: 'adjustments_and_engines',
+    defaultRationale:
+      'NIF A-1, chapter 20 (accrual), as the validation manual of this system carries it for the period rule, books each effect in the period where it belongs, and the close is the internal control that says a period was reviewed. A soft close is that review: an entry a person writes into the month afterwards changes figures the checklist already passed, and the stored checklist no longer describes the month. Taking only adjusting and closing entries and the entries an engine computes, unless the firm answers otherwise, is the conservative option of ADR-0006; "anything_with_warning" is for a firm that keeps the month open to every entry until the hard close, and "nothing" for one that reopens the month for any change.',
+    whyAsking:
+      'A soft close says the month passed its checklist, but the month can still take entries until the hard close. Firms differ on what may still enter: only the adjustments, everything, or nothing. I need to know what a soft-closed month takes.',
+    whatIDo:
+      'With "adjustments_and_engines" I post adjusting and closing entries and the entries an engine computes, and refuse the rest naming the period. With "anything_with_warning" I post everything and warn. With "nothing" I refuse every entry until the period is reopened.',
+    ifSkipped: 'I take only adjusting and closing entries and the entries an engine computes into a soft-closed period.',
     priority: 57,
   },
   {

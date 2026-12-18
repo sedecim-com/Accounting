@@ -58,7 +58,10 @@ beforeEach(() => {
 /** The first read: the entity, and no year of that number yet. */
 function entity(month: number, country = 'US', standard = 'us_gaap') {
   mockQuery.mockResolvedValueOnce({
-    rows: [{ id: null, n: '0', fiscal_year_start_month: month, incorporation_country: country, accounting_standard: standard }],
+    rows: [{
+      id: null, n: '0', fiscal_year_start_month: month, incorporation_country: country, accounting_standard: standard,
+      tenant_id: 'tenant-1',
+    }],
   });
 }
 
@@ -92,6 +95,8 @@ describe('ensureFiscalYear reads fiscal_year_start_month', () => {
     expect(mockQuery).toHaveBeenCalledTimes(1);
     const sql = String(mockQuery.mock.calls[0][0]).replace(/\s+/g, ' ');
     expect(sql).toMatch(/le\.fiscal_year_start_month/);
+    // MNE-001-1175: the tenant of the year's audit row comes from this read, with the entity.
+    expect(sql).toMatch(/le\.tenant_id/);
     expect(sql).toMatch(/FROM legal_entities le LEFT JOIN fiscal_years fy ON fy\.entity_id = le\.id AND fy\.year_number = \$2/);
     expect(sql).toMatch(/WHERE le\.id = \$1/);
     expect(mockQuery.mock.calls[0][1]).toEqual([ENTITY, 2027]);

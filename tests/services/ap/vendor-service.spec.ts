@@ -41,7 +41,6 @@ vi.mock('../../../src/database/scope.js', async () => {
   };
 });
 
-
 import {
   listVendors,
   getVendorById,
@@ -389,18 +388,40 @@ describe('resolveVendor — what a person types', () => {
 // ============================================================
 
 describe('createVendor', () => {
-  const base = { entity_id: ENTITY, company_name: 'Proveedor Uno', created_by: USER };
+  // A stated currency, so the sequences below need no read of the entity;
+  // with none, the first test below (MNE-001-1180).
+  const base = { entity_id: ENTITY, company_name: 'Proveedor Uno', created_by: USER, currency_code: 'MXN' };
 
-  it('keeps the route defaults: Net 30, USD, not a 1099 vendor', async () => {
+  it('keeps the route defaults: Net 30, not a 1099 vendor, and the entity\'s currency, never USD', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ value: '1' }] });
+    mockQuery.mockResolvedValueOnce({ rows: [{ functional_currency: 'MXN' }] }); // MNE-001-1180
     mockQuery.mockResolvedValueOnce({ rows: [{ id: 'v1' }] });
     mockQuery.mockResolvedValueOnce({ rows: [] }); // G3: el INSERT del rastro
-    await createVendor(base);
-    const p = params(1);
+    await createVendor({ entity_id: ENTITY, company_name: 'Proveedor Uno', created_by: USER });
+    expect(sql(1)).toMatch(/SELECT functional_currency FROM legal_entities WHERE id = \$1/);
+    expect(params(1)).toEqual([ENTITY]);
+    const p = params(2);
     expect(p[2]).toBe('V-2026-00001'); // vendor_number, drawn from the entity counter
     expect(p[7]).toBe(false); // is_1099_vendor
     expect(p[10]).toBe('Net 30');
-    expect(p[12]).toBe('USD');
+    expect(p[12]).toBe('MXN');
+  });
+
+  it('counts a blank currency as none, and keeps a stated one without reading the entity', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [{ value: '1' }] });
+    mockQuery.mockResolvedValueOnce({ rows: [{ functional_currency: 'MXN' }] });
+    mockQuery.mockResolvedValueOnce({ rows: [{ id: 'v1' }] });
+    mockQuery.mockResolvedValueOnce({ rows: [] });
+    await createVendor({ ...base, currency_code: '   ' });
+    expect(params(2)[12]).toBe('MXN');
+
+    mockQuery.mockReset();
+    mockQuery.mockResolvedValueOnce({ rows: [{ value: '1' }] });
+    mockQuery.mockResolvedValueOnce({ rows: [{ id: 'v1' }] });
+    mockQuery.mockResolvedValueOnce({ rows: [] });
+    await createVendor({ ...base, currency_code: 'USD' });
+    expect(sql(1)).toMatch(/INSERT INTO vendors/);
+    expect(params(1)[12]).toBe('USD');
   });
 
   it('encrypts bank details rather than storing them in the clear', async () => {

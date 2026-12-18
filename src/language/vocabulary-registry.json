@@ -4070,6 +4070,62 @@
       "why": "A number, not vocabulary: the days of the month of the monthly tariff, multiplied by `lastOrdinaryMonthlySalary` and compared as a literal by `readUsmoDaysPerMonth`; normalising it would change the stored answer."
     },
     {
+      "class": "policy-key",
+      "where": "vacation_days_schedule",
+      "es": "vacation_days_schedule",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (decision review #1509): how many vacation days the firm grants per service year, LFT art. 76 being a floor. Read by `readVacationDaysSchedule` (payroll/mx/benefit-policies.ts)."
+    },
+    {
+      "class": "policy-value",
+      "where": "vacation_days_schedule/lft_art_76",
+      "es": "lft_art_76",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the table of LFT art. 76, a name of the law (`lft`) and its article; parsed as a literal by `parseVacationDaysSchedule` (payroll/mx/finiquito-math.ts)."
+    },
+    {
+      "class": "policy-value",
+      "where": "vacation_days_schedule/lft_art_76_plus_days",
+      "es": "lft_art_76_plus_days",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the art. 76 table plus the days written after the colon; parsed as a literal by `parseVacationDaysSchedule`."
+    },
+    {
+      "class": "policy-value",
+      "where": "vacation_days_schedule/firm_table",
+      "es": "firm_table",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the firm's own days per service year, written after the colon; parsed as a literal by `parseVacationDaysSchedule`."
+    },
+    {
+      "class": "policy-key",
+      "where": "daily_salary_divisor",
+      "es": "daily_salary_divisor",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (decision review #1509): what the annual salary is divided by to get the daily wage of the benefits. Read by `readDailySalaryDivisor` (payroll/mx/benefit-policies.ts)."
+    },
+    {
+      "class": "policy-value",
+      "where": "daily_salary_divisor/360",
+      "es": "360",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "A number, not vocabulary: the divisor `dailyWageFromAnnualSalary` (payroll/mx/finiquito-math.ts) applies, compared as a literal by `readDailySalaryDivisor`. LFT art. 89: twelve months of thirty days."
+    },
+    {
+      "class": "policy-value",
+      "where": "daily_salary_divisor/365",
+      "es": "365",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "A number, not vocabulary: the calendar year, divided by `dailyWageFromAnnualSalary` and compared as a literal by `readDailySalaryDivisor`."
+    },
+    {
       "class": "policy-value",
       "where": "separation_isr_usmo_comparison/total_payments",
       "es": "total_payments",
@@ -6954,6 +7010,86 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: the month closes and the checklist names the balances not revalued."
+    },
+    {
+      "class": "policy-key",
+      "where": "previous_period_open_at_close",
+      "es": "previous_period_open_at_close",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-950): whether a period can be closed while an earlier one is still open."
+    },
+    {
+      "class": "policy-value",
+      "where": "previous_period_open_at_close/block",
+      "es": "block",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the close is refused until the earlier period is closed."
+    },
+    {
+      "class": "policy-value",
+      "where": "previous_period_open_at_close/warn",
+      "es": "warn",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the period closes out of order and the checklist names the earlier one."
+    },
+    {
+      "class": "policy-key",
+      "where": "bank_reconciliation_missing_at_close",
+      "es": "bank_reconciliation_missing_at_close",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-950): whether a period with a bank account no reconciliation session covers can be closed."
+    },
+    {
+      "class": "policy-value",
+      "where": "bank_reconciliation_missing_at_close/block",
+      "es": "block",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the close is refused until each bank account is reconciled for the period."
+    },
+    {
+      "class": "policy-value",
+      "where": "bank_reconciliation_missing_at_close/warn",
+      "es": "warn",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the period closes and the checklist names the accounts not reconciled."
+    },
+    {
+      "class": "policy-key",
+      "where": "soft_close_posting",
+      "es": "soft_close_posting",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-868): what a soft-closed period still takes."
+    },
+    {
+      "class": "policy-value",
+      "where": "soft_close_posting/adjustments_and_engines",
+      "es": "adjustments_and_engines",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: adjusting and closing entries and the entries an engine computes post; the rest is refused."
+    },
+    {
+      "class": "policy-value",
+      "where": "soft_close_posting/anything_with_warning",
+      "es": "anything_with_warning",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: every entry posts and the validator warns, as before the key."
+    },
+    {
+      "class": "policy-value",
+      "where": "soft_close_posting/nothing",
+      "es": "nothing",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: no entry posts until the period is reopened."
     },
     {
       "class": "policy-key",
