@@ -1,0 +1,184 @@
+{
+  "account-roles.iva-missing.many": [
+    {
+      "id": "account-roles-seeded",
+      "detail": "2 Mexican entity(ies) missing IVA roles: Acme → iva_pendiente_acreditar, iva_trasladado; Beta → iva_acreditable — cash-basis IVA cannot post without all four",
+      "fix": "mnemosine init --section identity  (re-seeds the roles idempotently)"
+    }
+  ],
+  "account-roles.iva-missing.one": [
+    {
+      "id": "account-roles-seeded",
+      "detail": "1 Mexican entity(ies) missing IVA roles: Acme → iva_trasladado_no_cobrado — cash-basis IVA cannot post without all four",
+      "fix": "mnemosine init --section identity  (re-seeds the roles idempotently)"
+    }
+  ],
+  "account-roles.no-entities": [
+    {
+      "id": "account-roles-seeded",
+      "detail": "no active entities to check"
+    }
+  ],
+  "account-roles.ok.many": [
+    {
+      "id": "account-roles-seeded",
+      "detail": "58 role(s) mapped across 2 entity(ies)"
+    }
+  ],
+  "account-roles.ok.one": [
+    {
+      "id": "account-roles-seeded",
+      "detail": "1 role(s) mapped across 1 entity(ies)"
+    }
+  ],
+  "account-roles.unseeded.many": [
+    {
+      "id": "account-roles-seeded",
+      "detail": "4 entity(ies) without account roles: Acme, Beta, Gama — invoices and bills cannot post",
+      "fix": "mnemosine init --section identity"
+    }
+  ],
+  "account-roles.unseeded.one": [
+    {
+      "id": "account-roles-seeded",
+      "detail": "1 entity(ies) without account roles: Acme — invoices and bills cannot post",
+      "fix": "mnemosine init --section identity"
+    }
+  ],
+  "encryption-key.example": [
+    {
+      "id": "encryption-key-strength",
+      "detail": "ENCRYPTION_KEY is the EXAMPLE key (zeros): \"encrypted\" data is not protected",
+      "fix": "openssl rand -hex 32  → replace ENCRYPTION_KEY in .env"
+    }
+  ],
+  "encryption-key.length.many": [
+    {
+      "id": "encryption-key-strength",
+      "detail": "ENCRYPTION_KEY is 4 characters long; 64 hex expected",
+      "fix": "openssl rand -hex 32"
+    }
+  ],
+  "encryption-key.length.one": [
+    {
+      "id": "encryption-key-strength",
+      "detail": "ENCRYPTION_KEY is 1 characters long; 64 hex expected",
+      "fix": "openssl rand -hex 32"
+    }
+  ],
+  "encryption-key.own": [
+    {
+      "id": "encryption-key-strength",
+      "detail": "own 256-bit key"
+    }
+  ],
+  "encryption-key.unset": [
+    {
+      "id": "encryption-key-strength",
+      "detail": "ENCRYPTION_KEY not set (the code default is used)",
+      "fix": "openssl rand -hex 32  → ENCRYPTION_KEY in .env"
+    }
+  ],
+  "entities.none": [
+    {
+      "id": "active-legal-entities",
+      "detail": "no active entities",
+      "fix": "mnemosine init  (or npm run seed for demo data)"
+    }
+  ],
+  "entities.ok.many": [
+    {
+      "id": "active-legal-entities",
+      "detail": "3 active"
+    }
+  ],
+  "entities.ok.one": [
+    {
+      "id": "active-legal-entities",
+      "detail": "1 active"
+    }
+  ],
+  "lookup-tables.empty.many": [
+    {
+      "id": "payroll-account-mapping",
+      "detail": "4 of 4 entity(ies) have no payroll_account_mapping rows (Acme, Beta, Gama) — a pay run cannot post — postPayRunToGL throws on the first bucket it cannot resolve",
+      "fix": "seedPayrollAccountMapping(entityId, tenantId, country, userId)"
+    },
+    {
+      "id": "sat-code-mappings",
+      "detail": "2 of 2 entity(ies) have no sat_code_mappings rows (Acme, Beta) — every received CFDI falls through to the historical-pattern guess, so account inference is worse than it needs to be (it still works — this is quality, not a blocker)",
+      "fix": "map the ClaveProdServ codes this client actually receives"
+    },
+    {
+      "id": "employer-tax-liabilities",
+      "detail": "1 of 1 entity(ies) have no employer_tax_liabilities rows (Acme) — forms 940 and 941 SUM this table, so with no rows they report ZERO employer tax — a filed return with a false figure, not a missing feature",
+      "fix": "the pay run must write the employer side of each tax as it posts; until it does, do not file 940/941"
+    }
+  ],
+  "lookup-tables.mixed.many": [
+    {
+      "id": "payroll-account-mapping",
+      "detail": "2 entity(ies) missing required bucket(s): Acme → cash_payroll, isr_payable; Beta → imss_payable — a pay run cannot post — postPayRunToGL throws on the first bucket it cannot resolve",
+      "fix": "seedPayrollAccountMapping(entityId, tenantId, country, userId)"
+    },
+    {
+      "id": "sat-code-mappings",
+      "detail": "12 row(s) across 2 entity(ies)"
+    },
+    {
+      "id": "employer-tax-liabilities",
+      "detail": "1 of 1 entity(ies) have no employer_tax_liabilities rows (Acme) — forms 940 and 941 SUM this table, so with no rows they report ZERO employer tax — a filed return with a false figure, not a missing feature",
+      "fix": "the pay run must write the employer side of each tax as it posts; until it does, do not file 940/941"
+    }
+  ],
+  "lookup-tables.mixed.one": [
+    {
+      "id": "payroll-account-mapping",
+      "detail": "1 entity(ies) missing required bucket(s): Acme → cash_payroll — a pay run cannot post — postPayRunToGL throws on the first bucket it cannot resolve",
+      "fix": "seedPayrollAccountMapping(entityId, tenantId, country, userId)"
+    },
+    {
+      "id": "sat-code-mappings",
+      "detail": "1 of 2 entity(ies) have no sat_code_mappings rows (Acme) — every received CFDI falls through to the historical-pattern guess, so account inference is worse than it needs to be (it still works — this is quality, not a blocker)",
+      "fix": "map the ClaveProdServ codes this client actually receives"
+    },
+    {
+      "id": "employer-tax-liabilities",
+      "detail": "1 row(s) across 1 entity(ies)"
+    }
+  ],
+  "lookup-tables.unused": [
+    {
+      "id": "payroll-account-mapping",
+      "detail": "no entity uses this capability yet"
+    },
+    {
+      "id": "sat-code-mappings",
+      "detail": "no entity uses this capability yet"
+    },
+    {
+      "id": "employer-tax-liabilities",
+      "detail": "no entity uses this capability yet"
+    }
+  ],
+  "withholding-accounts.off.many": [
+    {
+      "id": "withholding-roles-follow-layout",
+      "detail": "4 entity(ies) whose withholding roles do not follow withholding_accounts_layout: Acme (isr_retenido[honorarios]: 2140 → 2141) · Beta (isr_retenido[honorarios]: 2140 → 2141) · Gama (isr_retenido[honorarios]: 2140 → 2141)",
+      "fix": "mnemosine account role sync --entity <entity> --dry-run, then without --dry-run"
+    }
+  ],
+  "withholding-accounts.off.one": [
+    {
+      "id": "withholding-roles-follow-layout",
+      "detail": "1 entity(ies) whose withholding roles do not follow withholding_accounts_layout: Acme (isr_retenido[honorarios]: 2140 → 2141)",
+      "fix": "mnemosine account role sync --entity <entity> --dry-run, then without --dry-run"
+    }
+  ],
+  "withholding-accounts.ok": [
+    {
+      "id": "withholding-roles-follow-layout",
+      "detail": "withholding roles follow withholding_accounts_layout"
+    }
+  ]
+}
