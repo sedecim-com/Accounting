@@ -6,6 +6,7 @@ import { getPolicy } from '../policy/policy-service.js';
 import type { DepreciationMethod } from '../../types/index.js';
 import {
   accountsOfThisEntity,
+  assertAtMinorUnit,
   exigirFecha,
   inicioDeDepreciacion,
   macrsClassOf,
@@ -28,7 +29,9 @@ import { LIVE_ROW } from './depreciation.js';
 // touches a row of the schedule.
 //
 // ONE VALIDATOR, TWO DOORS. Every value passes the function registration
-// uses (`asset-service.ts`), on the values the asset would be left with.
+// uses (`asset-service.ts`), on the values the asset would be left with; a
+// cost or a salvage value typed finer than the minor unit is refused by
+// registration's key (MNE-001-1179), the stored ones are left as they are.
 //
 // THE LOCK. The asset is locked in its entity's scope BEFORE the live-row
 // check, and the run takes the same lock before it writes a row
@@ -155,6 +158,10 @@ export async function editAsset(
       c.acquisition_cost ?? String(current.acquisition_cost),
       c.salvage_value ?? String(current.salvage_value)
     );
+    // MNE-001-1179 · What is TYPED is measured against the minor unit, by
+    // registration's key; the stored amounts are not, so an asset registered
+    // at four decimals before MNE-001-1043 is still edited in the rest.
+    await assertAtMinorUnit(client, entityId, { acquisition_cost: c.acquisition_cost, salvage_value: c.salvage_value });
     const life =
       c.useful_life_years === undefined && c.useful_life_months === undefined
         ? { anios: current.useful_life_years, meses: current.useful_life_months }
