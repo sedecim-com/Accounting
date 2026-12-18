@@ -8963,6 +8963,57 @@ export const ES: Record<keyof typeof EN, string> = {
   'legal_parameter.import.done':
     '{inserted, plural, one {# fila cargada} other {# filas cargadas}}, {loaded} ya cargadas, con la fuente {source}. Míralas con `mnemosine legal-parameter list`.',
   // ==== end of MNE-001-328 ====
+  // ==== MNE-001-306 · inpc import, list and check (issue #308) ====
+  'help.inpc.description': 'La serie del INPC (índice nacional de precios al consumidor) que actualiza pérdidas, inversiones y saldos por inflación, con su base y su fuente',
+  'help.inpc.import.description': 'Carga meses del INPC desde un archivo CSV que tú das, con su base y su fuente; un mes ya cargado se salta',
+  'help.inpc.import.option.file': 'archivo CSV (coma, punto y coma o tabulador): anio,mes,valor o periodo,valor, con columnas opcionales para la base y la fecha de publicación (AAAA-MM-DD); obligatorio',
+  'help.inpc.import.option.source': 'de dónde vienen las cifras: dof (el que rige para efectos fiscales), inegi o manual; obligatorio',
+  'help.inpc.import.option.base': 'la base del índice para las filas sin columna base (por ejemplo "2018-Jul2=100")',
+  'help.inpc.import.footer':
+    'El archivo nunca se descarga: lo das tú. Cada fila necesita su base, en una columna o con --base: dos índices de bases distintas nunca se dividen.\n' +
+    'Un mes y base ya cargados con el mismo valor se saltan. Uno cargado con otro valor es una contradicción: se rechaza el archivo entero y no se escribe nada.\n' +
+    '\nEjemplos:\n' +
+    '  Revisar un archivo sin escribir nada:\n' +
+    '    mnemosine inpc import --file inpc.csv --source dof --base "2018-Jul2=100" --dry-run\n' +
+    '  Cargarlo:\n' +
+    '    mnemosine inpc import --file inpc.csv --source dof --base "2018-Jul2=100"',
+  'help.inpc.list.description': 'Lista los meses del INPC cargados, con su base, su fuente y su fecha de publicación',
+  'help.inpc.list.option.since': 'desde este mes (AAAA-MM)',
+  'help.inpc.list.option.until': 'hasta este mes (AAAA-MM)',
+  'help.inpc.list.option.base': 'sólo los meses de esta base',
+  'help.inpc.list.footer':
+    'Ejemplos:\n' +
+    '  Los meses de 2026:\n' +
+    '    mnemosine inpc list --since 2026-01 --until 2026-12\n' +
+    '  La serie entera en JSON:\n' +
+    '    mnemosine inpc list --json',
+  'help.inpc.check.description': 'Busca los meses del INPC que faltan hasta un mes; un mes faltante es hallazgo bloqueante',
+  'help.inpc.check.option.until': 'el mes al que debe llegar la serie (AAAA-MM); obligatorio',
+  'help.inpc.check.option.since': 'desde qué mes la serie debe ser continua (AAAA-MM); por omisión, su primer mes cargado',
+  'help.inpc.check.option.base': 'revisa sólo los meses de esta base',
+  'help.inpc.check.option.check': 'sólo estos hallazgos (inpc-series-loaded, inpc-months-missing, inpc-base-ambiguity); sin valor, los lista',
+  'help.inpc.check.footer':
+    'Sale con 4 cuando falta un mes, o con --strict cuando un mes está cargado en más de una base.\n' +
+    '\nEjemplos:\n' +
+    '  ¿Está completa la serie para el pago provisional de agosto de 2026 (pérdidas actualizadas a junio)?\n' +
+    '    mnemosine inpc check --since 2025-12 --until 2026-06\n' +
+    '  Sólo los meses faltantes, en JSON:\n' +
+    '    mnemosine inpc check --until 2026-12 --check inpc-months-missing --json',
+  'inpc.month_invalid': '{flag} "{value}" no es un mes: usa AAAA-MM, de {first} en adelante (por ejemplo 2026-06).',
+  'inpc.import.file_required': 'Falta --file: da el archivo CSV con los meses del INPC. No se escribió nada.',
+  'inpc.import.file_unreadable': 'No se puede leer el archivo {file}: revisa la ruta. No se escribió nada.',
+  'inpc.import.source_required': 'Falta --source: di de dónde vienen las cifras ({sources}). La serie no entra sin su fuente. No se escribió nada.',
+  'inpc.import.source_invalid': '--source "{value}" no es válido: usa uno de {sources}. No se escribió nada.',
+  'inpc.import.dry_run':
+    'Ensayo: {inserted, plural, one {se cargaría # mes} other {se cargarían # meses}} y {loaded, plural, one {# ya está cargado} other {# ya están cargados}}, de {first} a {last}; no se escribió nada.',
+  'inpc.import.done':
+    '{inserted, plural, one {# mes cargado} other {# meses cargados}}, {loaded} ya cargados, de {first} a {last}. Revisa la serie con `mnemosine inpc check --until <aaaa-mm>`.',
+  'inpc.list.empty': 'Ningún mes del INPC coincide. Carga la serie con `mnemosine inpc import --file <archivo.csv> --source <dof|inegi|manual>`.',
+  'inpc.check.until_required': 'Falta --until: di el mes al que debe llegar la serie (AAAA-MM).',
+  'inpc.check.unknown': '--check nombra {names}, que inpc check no tiene: usa {known}.',
+  'inpc.check.title': 'Serie del INPC hasta {until}',
+  'inpc.check.summary': '{blocking, plural, one {# hallazgo bloqueante} other {# hallazgos bloqueantes}} · {warning, plural, one {# aviso} other {# avisos}}',
+  // ==== end of MNE-001-306 ====
   'income_tax_input.year_out_of_range': 'El ejercicio de la declaración fuente va de {min} a {max}: {year} queda fuera.',
   'income_tax_input.filed_on_not_a_day': '"{value}" no es un día real (AAAA-MM-DD): no puede ser la fecha de presentación de la declaración.',
   'income_tax_input.value_too_large': '"{value}" no cabe: una cifra tiene a lo más quince dígitos antes del punto.',
