@@ -22,6 +22,7 @@ import type {
 import {
   CASH_FLOW_ACTIVITIES, IVA_CREDIT_DESTINATIONS, type Account, type CashFlowActivity, type IvaCreditDestination,
 } from '../../types/index.js';
+import { CASH_FLOW_INTEREST, type CashFlowInterest } from '../../types/index.js';
 
 // ============================================================
 // CHART OF ACCOUNTS — domain service
@@ -592,7 +593,22 @@ export interface GovernanceFlags {
    * art. 5o. fr. V inc. a, b, c); null clears it, read as mixed.
    */
   iva_credit_destination?: IvaCreditDestination | null;
+  /**
+   * MNE-001-1172: interest `received` (an income account) or `paid` (an
+   * expense account); null clears it, back to net income.
+   */
+  cash_flow_interest?: CashFlowInterest | null;
 }
+
+/**
+ * MNE-001-1172: the one account type each interest mark goes on. Received
+ * interest is income and paid interest is expense; the other way round the
+ * statement would present it with the wrong sign in its section.
+ */
+const INTEREST_TYPE: Readonly<Record<CashFlowInterest, ReadonlySet<string>>> = {
+  received: new Set(['revenue']),
+  paid: new Set(['expense']),
+};
 
 /**
  * Decision review #1516: the account types a bill line posts to (an expense,
@@ -646,7 +662,7 @@ export async function setAccountGovernance(
   const keys = Object.keys(flags) as (keyof GovernanceFlags)[];
   if (keys.length === 0) {
     throw new ValidationError(
-      'Ninguna bandera de gobierno dada. Una de: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, iva-credit.'
+      'Ninguna bandera de gobierno dada. Una de: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, iva-credit, cash-flow-interest.'
     );
   }
   if (flags.currency_code != null && !/^[A-Z]{3}$/.test(flags.currency_code)) {
@@ -663,6 +679,13 @@ export async function setAccountGovernance(
     throw new ValidationError({
       key: 'error.VALIDATION_ERROR.account_iva_credit_destination_unknown',
       params: { value: String(destination), known: IVA_CREDIT_DESTINATIONS.join(', ') },
+    });
+  }
+  const interest = flags.cash_flow_interest;
+  if (interest != null && !(CASH_FLOW_INTEREST as readonly string[]).includes(interest)) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.account_cash_flow_interest_unknown',
+      params: { value: String(interest), known: CASH_FLOW_INTEREST.join(', ') },
     });
   }
 
@@ -725,6 +748,13 @@ export async function setAccountGovernance(
           params: { code: cuenta.code, type: cuenta.account_type },
         });
       }
+    }
+
+    if (interest != null && !INTEREST_TYPE[interest].has(cuenta.account_type)) {
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.account_cash_flow_interest_wrong_type',
+        params: { code: cuenta.code, type: cuenta.account_type },
+      });
     }
 
     const sets: string[] = [];

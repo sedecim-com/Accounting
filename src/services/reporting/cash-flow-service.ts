@@ -4,6 +4,7 @@ import { ValidationError } from '../../utils/errors.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { avisoDeCierreEnRango, type AvisoDeCierre } from './criterio-cierre.js';
 import { ASSET_DISPOSAL_PRODUCER } from '../assets/asset-disposal-link.js';
+import { jurisdictionOf } from '../jurisdiction/jurisdiction.js';
 // El punto ÚNICO de crecimiento de «qué rol significa efectivo». Se importa —no
 // se repite el literal— porque la lista se declara con esa promesa por escrito
 // («el conjunto crece aquí y en ningún otro sitio») y este archivo la estaba
@@ -460,7 +461,11 @@ const DECLARED_SECTION: Readonly<Record<string, RenglonDeFlujo>> = {
  * El orden de las reglas importa:
  *
  *  1. Ingreso y gasto COMPONEN la utilidad neta, que es el primer renglón del
- *     método indirecto.
+ *     método indirecto. An income or expense account marked as interest
+ *     (`cash-flow-interest=received|paid`, migration 404, MNE-001-1172) is
+ *     still result here: net income must be the income statement's, and
+ *     `construirIndirecto` moves its movement out of operating when the
+ *     entity keeps NIF books.
  *  2. Un contra-activo (depreciación acumulada, estimación de incobrables) es
  *     una valuación: mueve el balance sin mover un peso. Va como partida no
  *     monetaria ANTES de mirar su categoría, porque la depreciación acumulada
@@ -660,6 +665,13 @@ export interface LineaDeFlujo {
    * Absent on every other line.
    */
   on_disposal?: true;
+  /**
+   * MNE-001-1172 · a line the interest mark of an income or expense account
+   * moved under NIF B-2: in investing (received) or financing (paid), the
+   * account's movement; in `non_cash`, the same amount taken out of net
+   * income. Absent on every other line.
+   */
+  interest?: 'received' | 'paid';
 }
 
 export interface SeccionDeFlujo {
@@ -780,6 +792,28 @@ function seccion(lineas: LineaDeFlujo[], scale: number): SeccionDeFlujo {
   return { total: total.toFixed(scale), lines: lineas };
 }
 
+/** MNE-001-1172 · the interest mark the account carries, read from the CHECK's two words. */
+function interestOf(m: Pick<MovimientoDeCuenta, 'cash_flow_interest'>): 'received' | 'paid' | undefined {
+  return m.cash_flow_interest === 'received' || m.cash_flow_interest === 'paid' ? m.cash_flow_interest : undefined;
+}
+
+/**
+ * MNE-001-1172 · whether the entity keeps NIF books, the only framework whose
+ * interest this statement moves: `jurisdictionOf` (the declared standard, else
+ * the country). Under US GAAP and IFRS the interest stays in operating, as it
+ * did, until the corpus carries a norm that gives the choice (ASC 230) and
+ * the panel keys cash_flow_interest_paid and cash_flow_interest_received
+ * answer it (decision of the owner of 10 Dec 2026, #1067).
+ */
+async function keepsNifBooks(entityId: string): Promise<boolean> {
+  const r = await query<{ incorporation_country: string | null; accounting_standard: string | null }>(
+    'SELECT incorporation_country, accounting_standard FROM legal_entities WHERE id = $1',
+    [entityId]
+  );
+  const row = r.rows[0];
+  return row !== undefined && jurisdictionOf(row).books === 'mx_nif';
+}
+
 /**
  * La aritmética del método indirecto, entera y sin base de datos.
  *
@@ -809,12 +843,23 @@ function seccion(lineas: LineaDeFlujo[], scale: number): SeccionDeFlujo {
  * `disposals` are the lines of the entries that disposed of an asset in the
  * range and moved cash (decision review #1504): `splitDisposals` says where
  * they go.
+ *
+ * INTEREST UNDER NIF B-2 (MNE-001-1172). With `interestByNifB2`, the
+ * movement of an income account marked `received` and of an expense account
+ * marked `paid` leaves operating and enters investing or financing. The corpus
+ * says NIF B-2 classifies it with no choice: interest received in investing,
+ * interest paid in financing, except financial entities (the IAS 7 section
+ * of the presentation manual in the corpus). Net income stays the income
+ * statement's: an adjustment line in `non_cash` takes the interest out of it,
+ * as the gain on a disposal, and the section line puts it back where B-2
+ * says. The statement's net does not change; only its sections do.
  */
 export function construirIndirecto(
   accountMovements: MovimientoDeCuenta[],
   scale: number = LEDGER_SCALE,
   cashRevaluation: MovimientoDeCuenta[] = [],
-  disposals: DisposalLine[] = []
+  disposals: DisposalLine[] = [],
+  interestByNifB2 = false
 ): FlujoIndirecto {
   const { movements, investing: disposalInvesting, adjustments } = splitDisposals(accountMovements, disposals, scale);
   const cubos: Record<RenglonDeFlujo, LineaDeFlujo[]> = {
@@ -840,6 +885,13 @@ export function construirIndirecto(
       neto: neto.toFixed(scale),
       amount: neto.negated().toFixed(scale),
     });
+    const interest = interestByNifB2 && renglon === 'resultado' ? interestOf(m) : undefined;
+    if (interest) {
+      const section = interest === 'received' ? 'inversion' : 'financiamiento';
+      const base = { account_id: m.account_id, code: m.code, name: m.name, interest };
+      cubos.no_monetario.push({ ...base, renglon: 'no_monetario', neto: neto.negated().toFixed(scale), amount: neto.toFixed(scale) });
+      cubos[section].push({ ...base, renglon: section, neto: neto.toFixed(scale), amount: neto.negated().toFixed(scale) });
+    }
   }
   cubos.no_monetario.push(...adjustments);
   cubos.inversion.push(...disposalInvesting);
@@ -1141,7 +1193,10 @@ export async function getCashFlowStatement(
     sourceType: FX_REVALUATION_SOURCE,
   });
 
-  const flujo = construirIndirecto(movimientos, scale, cashRevaluation, disposals);
+  // MNE-001-1172 · the books are read only when an interest account moved.
+  const interestByNifB2 = movimientos.some((m) => interestOf(m) !== undefined) && (await keepsNifBooks(entityId));
+
+  const flujo = construirIndirecto(movimientos, scale, cashRevaluation, disposals, interestByNifB2);
   const autoComprobacion = autoComprobar(flujo, scale);
 
   const closing = await avisoDeCierreEnRango(
