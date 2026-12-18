@@ -1,7 +1,7 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
-import { query, closeDatabase } from '../../src/database/connection.js';
+import { query, closeDatabase, withTenant } from '../../src/database/connection.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { getPeriodCloseStatus, hardClosePeriod, softClosePeriod } from '../../src/services/accounting/period-close.js';
 import { reopenClosedPeriod, restorePeriodStatus } from '../../src/services/accounting/fiscal-calendar-service.js';
@@ -153,7 +153,9 @@ describe('MNE-001-950 · previous-period-closed: March with January reopened', (
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
     await softClosePeriod(f.periodos[1], f.entityId, f.userId);
     await softClosePeriod(f.periodos[2], f.entityId, f.userId);
-    await reopenClosedPeriod(f.entityId, f.periodos[1], f.userId, 'a late supplier bill');
+    // The reopen and the restore below are acts of the period's entity's tenant
+    // (MNE-001-1175): run them under it, not under whichever fixture came last.
+    await withTenant(f.tenantId, () => reopenClosedPeriod(f.entityId, f.periodos[1], f.userId, 'a late supplier bill'));
     expect(await box(f, 3, 'previous-period-closed')).toMatchObject({
       is_complete: false, severity: 'blocking', details: "Periodo 1/2026 sigue 'open': cerrar fuera de orden deja huecos",
     });
@@ -182,7 +184,9 @@ describe('MNE-001-950 · previous-period-closed: March with January reopened', (
     // January goes back to its close: the suite shares one database, and a
     // period left reopened is what `doctor` (checkReopenedPeriods) reports
     // across every tenant.
-    const back = await restorePeriodStatus(f.entityId, f.periodos[1], 'soft_close', f.userId, 'restored after the test');
+    const back = await withTenant(f.tenantId, () =>
+      restorePeriodStatus(f.entityId, f.periodos[1], 'soft_close', f.userId, 'restored after the test')
+    );
     expect(back.status).toBe('soft_close');
   });
 
