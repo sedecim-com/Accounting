@@ -7,6 +7,7 @@ import { resolveReviewer } from '../ai/draft-service.js';
 import { withTransaction } from '../database/connection.js';
 import { DepreciationMethod } from '../types/index.js';
 import { MACRS_CLASSES } from '../services/assets/depreciation-math.js';
+import { createAssetClass, LISR_ART_33_NAMES } from '../services/assets/asset-class-create.js';
 import {
   crearActivo,
   sembrarCategoriasDeActivo,
@@ -60,9 +61,11 @@ import { t } from '../i18n/index.js';
 // any more. `asset dispose` (MNE-001-879) takes one off the books as a
 // draft, and `asset restore` undoes an approved disposal; `asset sale apply`
 // (MNE-001-1061) links the CFDI that came after a sale was approved. `asset book diff`
-// (MNE-001-885) compares the posted book with the one kept unposted. The rest of the
-// family —`list`, `show`, the other `category` verbs— is phase 2 and is not registered here:
-// surface the catalog puts in another phase is worse than none.
+// (MNE-001-885) compares the posted book with the one kept unposted, and
+// `asset category create` (MNE-001-887) gives a class the seed does not have.
+// The rest of the family —`list`, `show`, the other `category` verbs— is phase 2
+// and is not registered here: surface the catalog puts in another phase is
+// worse than none.
 //
 // CUATRO DECISIONES QUE NO SON DE ESTILO.
 //
@@ -187,6 +190,18 @@ interface SaleApplyOpts extends CommonOpts {
   dryRun?: boolean;
   yes?: boolean;
   idempotencyKey?: string;
+}
+
+interface CategoryCreateOpts extends CommonOpts {
+  lifeYears?: number;
+  lifeMonths?: number;
+  method?: string;
+  assetAccount: string;
+  accumAccount: string;
+  expenseAccount: string;
+  lisrRate?: string;
+  macrsClass?: string;
+  dryRun?: boolean;
 }
 
 interface RetireOpts extends CommonOpts {
@@ -903,6 +918,76 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         ...r.cuentasFaltantes.map((c) => t('assets.asset.category_seed.account_missing', { code: c })),
       ];
       for (const w of warnings) process.stderr.write(deps.palette.yellow(`  ⚠ ${w}\n`));
+      return ExitCode.OK;
+    })
+  );
+
+  // ---- asset category create (MNE-001-887) ------------------------------
+  // A class the seed does not have: an intangible, an improvement. Master
+  // data, human-only for the reason `asset create` gives. `--dry-run`
+  // rehearses the real path and undoes it.
+  const categoryCreate = describeCommand(category.command('create').alias('crear'), 'help.asset.category.create.description');
+  argumentByKey(categoryCreate, '<name>', 'help.asset.category.create.argument.name');
+  withContext(categoryCreate);
+  withOutput(categoryCreate);
+  optionByKey(categoryCreate, '--life-years <n>', 'help.asset.create.option.life_years', { parser: enteroPositivo('--life-years') });
+  optionByKey(categoryCreate, '--life-months <n>', 'help.asset.create.option.life_months', { parser: enteroPositivo('--life-months') });
+  optionByKey(categoryCreate, '--method <method>', 'help.asset.create.option.method', { params: methods });
+  optionByKey(categoryCreate, '--asset-account <codeOrId>', 'help.asset.category.create.option.asset_account', { mandatory: true });
+  optionByKey(categoryCreate, '--accum-account <codeOrId>', 'help.asset.category.create.option.accum_account', { mandatory: true });
+  optionByKey(categoryCreate, '--expense-account <codeOrId>', 'help.asset.category.create.option.expense_account', { mandatory: true });
+  optionByKey(categoryCreate, '--lisr-rate <fraction>', 'help.asset.category.create.option.lisr_rate', {
+    params: { fractions: LISR_ART_33_NAMES.join(', ') },
+  });
+  optionByKey(categoryCreate, '--macrs-class <class>', 'help.asset.category.create.option.macrs_class', { params: macrsClasses });
+  optionByKey(categoryCreate, '--dry-run', 'cli.flag.dry_run');
+  declareRisk(categoryCreate, {
+    risk: 'escritura',
+    agent: false,
+    writes: 'asset_categories (one class) + audit_log; no journal entry',
+    remote: 'server',
+    fileOutputs: ['output'],
+  });
+  categoryCreate.addHelpText('after', () => `\n${t('help.asset.category.create.footer')}\n`);
+  categoryCreate.action((name: string, opts: CategoryCreateOpts, cmd: Command) =>
+    run(async () => {
+      const { dryRun } = gateMutation(cmd, opts as unknown as Record<string, unknown>);
+      const method = opts.method === undefined ? undefined : exigirMetodo('--method', opts.method);
+      const ctx = await entityForWrite(opts);
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const input = {
+        name,
+        lifeYears: opts.lifeYears,
+        lifeMonths: opts.lifeMonths,
+        method,
+        assetAccount: opts.assetAccount,
+        accumulatedAccount: opts.accumAccount,
+        expenseAccount: opts.expenseAccount,
+        lisrRate: opts.lisrRate,
+        macrsClass: opts.macrsClass,
+      };
+      const created = dryRun
+        ? await rehearse((client) => createAssetClass(ctx.entityId, input, reviewer.userId, { client }))
+        : await createAssetClass(ctx.entityId, input, reviewer.userId);
+      render(
+        [{
+          id: created.id,
+          name: created.name,
+          life_months: created.life_months,
+          method: created.method,
+          max_tax_rate: created.max_tax_rate,
+          legal_basis: created.legal_basis,
+          macrs_class: created.macrs_class,
+          asset_account: created.accounts.asset,
+          accum_account: created.accounts.accumulated,
+          expense_account: created.accounts.expense,
+        }],
+        { ...opts, idField: 'id', numeric: ['life_months'] }
+      );
+      if (created.without_lisr_rate) {
+        process.stderr.write(deps.palette.yellow(`  ⚠ ${t('assets.asset.category_create.without_lisr_rate', { name: created.name })}\n`));
+      }
+      if (dryRun) process.stderr.write(deps.palette.dim(`${t('dry_run_rolled_back')}\n`));
       return ExitCode.OK;
     })
   );

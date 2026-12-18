@@ -204,6 +204,8 @@ describe('the locality baseline', () => {
       'asset book diff': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-1061: a new leaf declares its locality. It only writes the database, and takes no file.
       'asset sale apply': local({ remote: 'server' }),
+      // MNE-001-887: a new leaf declares its locality. It writes the database only.
+      'asset category create': local({ remote: 'server', file_outputs: ['output'] }),
       chat: local({ interactive: true }),
       completion: local(),
       // Decision review #1515 · they read and write the database only.

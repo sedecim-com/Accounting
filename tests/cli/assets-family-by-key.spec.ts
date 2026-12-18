@@ -60,6 +60,10 @@ vi.mock('../../src/services/assets/asset-restore.js', () => ({ restoreDisposedAs
 vi.mock('../../src/services/assets/asset-dispose.js', () => ({ disposeAsset: vi.fn() }));
 vi.mock('../../src/services/assets/asset-sale-cfdi.js', () => ({ applySaleCfdi: vi.fn() }));
 vi.mock('../../src/services/assets/asset-book-diff.js', () => ({ assetBookDiff: vi.fn() }));
+vi.mock('../../src/services/assets/asset-class-create.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/services/assets/asset-class-create.js')>()),
+  createAssetClass: vi.fn(),
+}));
 vi.mock('node:readline/promises', () => ({
   createInterface: vi.fn(() => ({ question: vi.fn(async () => 'quizá'), close: vi.fn() })),
 }));
@@ -77,6 +81,7 @@ import { restoreDisposedAsset } from '../../src/services/assets/asset-restore.js
 import { disposeAsset } from '../../src/services/assets/asset-dispose.js';
 import { applySaleCfdi } from '../../src/services/assets/asset-sale-cfdi.js';
 import { assetBookDiff, type BookDiff } from '../../src/services/assets/asset-book-diff.js';
+import { createAssetClass } from '../../src/services/assets/asset-class-create.js';
 import { t } from '../../src/i18n/index.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
 import type { PlanDeDepreciacion } from '../../src/services/assets/depreciation-plan.js';
@@ -1132,6 +1137,104 @@ describe('MNE-001-1061 · asset sale apply speaks by key', () => {
     expect(t('error.ISSUED_CFDI_NOT_OPEN.asset_disposal', { uuid: UUID, asset: 'AF-2026-00007' }, 'en')).toBe(
       `CFDI ${UUID} is not open: it is the sale of asset AF-2026-00007, whose disposal booked its price, so it is not revenue ` +
         'a second time. Nothing was posted.'
+    );
+  });
+});
+
+describe('MNE-001-887 · asset category create speaks by key', () => {
+  const CREATE = [
+    'asset', 'category', 'create', 'Licencias de software', '--entity', 'ent-1', '--life-months', '36',
+    '--asset-account', '1320', '--accum-account', '1329', '--expense-account', '6150',
+  ];
+  const created = {
+    id: 'cat-9', name: 'Licencias de software', life_years: 3, life_months: 36, method: 'straight_line' as never,
+    max_tax_rate: null, legal_basis: null, macrs_class: null,
+    accounts: { asset: '1320', accumulated: '1329', expense: '6150' }, without_lisr_rate: false,
+  };
+
+  it('passes the class to the service and prints it with its three account codes', async () => {
+    vi.mocked(createAssetClass).mockResolvedValue(created);
+    const r = await cli([...CREATE, '--lisr-rate', 'deferred_expenses', '--json']);
+    expect(r.errs).toEqual([]);
+    expect(r.code).toBe(ExitCode.OK);
+    expect(vi.mocked(createAssetClass).mock.calls.at(-1)).toEqual([
+      'ent-1',
+      {
+        name: 'Licencias de software', lifeYears: undefined, lifeMonths: 36, method: undefined,
+        assetAccount: '1320', accumulatedAccount: '1329', expenseAccount: '6150',
+        lisrRate: 'deferred_expenses', macrsClass: undefined,
+      },
+      'u-1',
+    ]);
+    expect((JSON.parse(r.out) as { rows: unknown[] }).rows).toEqual([{
+      id: 'cat-9', name: 'Licencias de software', life_months: 36, method: 'straight_line', max_tax_rate: null,
+      legal_basis: null, macrs_class: null, asset_account: '1320', accum_account: '1329', expense_account: '6150',
+    }]);
+  });
+
+  it('warns on Mexican books when the class carries no art. 33 rate, in both languages', async () => {
+    vi.mocked(createAssetClass).mockResolvedValue({ ...created, without_lisr_rate: true });
+    const r = await cli(CREATE);
+    expect(r.err).toBe(
+      '  ⚠ "Licencias de software" carries no LISR maximum rate: under base_depreciacion = tasa_lisr its assets deduct ' +
+        'on their useful life, which can be faster than the law allows. If it is a deferred expense or charge of LISR ' +
+        'art. 33, create it with --lisr-rate.\n'
+    );
+    setLanguage('es');
+    expect((await cli(CREATE)).err).toContain('"Licencias de software" no lleva tasa máxima de la LISR');
+    vi.mocked(createAssetClass).mockResolvedValue(created);
+    expect((await cli(CREATE)).err).toBe('');
+  });
+
+  it('asks for the three accounts before any connection', async () => {
+    vi.mocked(createAssetClass).mockClear();
+    const missing = await cli(['asset', 'category', 'create', 'Licencias', '--entity', 'ent-1', '--life-months', '36'])
+      .catch((e: unknown) => e);
+    expect(String((missing as Error).message)).toContain("required option '--asset-account <codeOrId>' not specified");
+    expect(vi.mocked(createAssetClass)).not.toHaveBeenCalled();
+  });
+
+  it('an unknown --method is a usage error before the service', async () => {
+    vi.mocked(createAssetClass).mockClear();
+    const r = await cli([...CREATE, '--method', 'by_hours']);
+    expect(r.code).toBe(ExitCode.USAGE);
+    expect(vi.mocked(createAssetClass)).not.toHaveBeenCalled();
+  });
+
+  it('the refusals read as written, in both languages', () => {
+    expect(t('error.VALIDATION_ERROR.asset.class_name_taken', { name: 'Licencias de software' }, 'en')).toBe(
+      'This entity already has a class named "Licencias de software" (names are compared without case or outer ' +
+        'spaces): `asset create` finds a class by its name, and two of one name would make it ambiguous. Choose ' +
+        'another name. Nothing was written.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.class_name_taken', { name: 'Licencias de software' }, 'es')).toBe(
+      'Esta entidad ya tiene una clase llamada "Licencias de software" (los nombres se comparan sin mayúsculas ni ' +
+        'espacios en los extremos): `asset create` encuentra la clase por su nombre, y dos con el mismo la volverían ' +
+        'ambigua. Elige otro nombre. No se escribió nada.'
+    );
+    const account = { field: 'asset_account', value: '1300' };
+    expect(t('error.VALIDATION_ERROR.asset.class_account_unknown', account, 'en')).toBe(
+      'asset_account "1300" is not an active account of this entity\'s chart that takes postings (a code or an id; ' +
+        'header accounts take none). Nothing was written.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.class_account_unknown', account, 'es')).toBe(
+      'asset_account "1300" no es una cuenta activa del catálogo de esta entidad que acepte movimientos (un código o ' +
+        'un id; las cuentas de encabezado no los aceptan). No se escribió nada.'
+    );
+    const rate = { value: 'royalties', known: 'deferred_charges, preoperative_expenses, deferred_expenses' };
+    expect(t('error.VALIDATION_ERROR.asset.class_lisr_rate_unknown', rate, 'en')).toBe(
+      '--lisr-rate "royalties" is not a fraction of LISR art. 33 the system has: deferred_charges, ' +
+        'preoperative_expenses, deferred_expenses (fr. I, II and III). Nothing was written.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.class_lisr_rate_not_mx', {}, 'es')).toBe(
+      '--lisr-rate es una tasa máxima del art. 33 de la LISR, y esta entidad no lleva libros mexicanos. Quítala: una ' +
+        'clase sin tasa corre sobre su vida útil. No se escribió nada.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.class_macrs_not_us', {}, 'en')).toBe(
+      '--macrs-class is a MACRS class of IRS Pub. 946, and this entity is not a United States one. Leave it out. Nothing was written.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.class_life_missing', {}, 'es')).toBe(
+      'La clase necesita su vida útil: da --life-months o --life-years. No se escribió nada.'
     );
   });
 });
