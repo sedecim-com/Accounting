@@ -1171,6 +1171,39 @@ export const EN = {
     'which goes with the employer registration of a contract 01 to 08){state, select, invalid {, recorded as "{value}"} other {}}, ' +
     'set with `mnemosine employee edit {employee} --sbc <amount>`',
   // ---- end of MNE-001-1029 ----
+  // ---- MNE-001-931 · each perception's SAT key from its type, and the nodes its key asks for (issue #1340) ----
+  // `refused` is a list of the items below. `type` is the stored earning or deduction type, `stored` the key
+  // stored on the line, `expected` the type's key, `node` the complement's node; keys, nodes, the catalogue
+  // names and the line fields are literals.
+  'error.VALIDATION_ERROR.payroll.cfdi_perceptions_refused':
+    'Paycheck {id} was not stamped: its payroll CFDI would declare a perception or a deduction under a key that ' +
+    'is missing, wrong, or asks for a node this receipt cannot write yet. Refused: {refused}. Nothing was sent ' +
+    'to the PAC and nothing was written.',
+  'payroll.cfdi.perception.no_key':
+    'the line of type {type} has no key of c_TipoPercepcion: its type has none of its own, and the line stored ' +
+    'none; calculate the run again with the key the employer chose in the line\'s `cfdi_clave_sat`',
+  'payroll.cfdi.perception.key_not_in_catalogue':
+    'the line of type {type} carries the key {stored}, which c_TipoPercepcion does not have',
+  'payroll.cfdi.perception.key_contradicts_type':
+    'the line of type {type} carries the key {stored}, and its type is {expected}; calculate the run again ' +
+    'without `cfdi_clave_sat` on that line, or with {expected}',
+  'payroll.cfdi.perception.overtime_days':
+    'the days on which the overtime of the line of type {type} was worked (the Dias of HorasExtra), sent as ' +
+    '`days` on the line when the run is calculated',
+  'payroll.cfdi.perception.overtime_hours':
+    'the whole hours of the overtime of the line of type {type} (the HorasExtra of its node), sent as `hours` ' +
+    'on the line when the run is calculated',
+  'payroll.cfdi.perception.overtime_hours_type':
+    'the line of type {type} carries the key 019, and its type does not say whether its hours are double or ' +
+    'triple (TipoHoras); send it as `overtime` or `overtime_triple`',
+  'payroll.cfdi.line.node_not_written':
+    'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key}, which ' +
+    'needs the node {node}, and this receipt does not write it yet',
+  // The refusal of a run whose earning line sends `days` that are not whole days of the period. `max` is its calendar days.
+  'error.VALIDATION_ERROR.payroll.earning_days_invalid':
+    'The line of type {type} sends days = {value}: the days on which its hours were worked are a whole number from 1 ' +
+    'to {max}, the calendar days of the pay period. No paycheck was written.',
+  // ---- end of MNE-001-931 ----
   // ---- MNE-001-1052 · the run refuses a worker with the registration and no SBC (issue #92) ----
   // `missing` is a list of MNE-001-1029's `payroll.cfdi.party.employee_sbc`, so the run and the payroll CFDI name it alike.
   'error.VALIDATION_ERROR.payroll.imss_base_missing':
@@ -1667,6 +1700,44 @@ export const EN = {
     'This entity\'s country ({country}) has no asset classes here: only Mexican books (LISR arts. 34/35) and the United States (IRS Pub. 946, Table B-1) do, and a class of another country\'s law is not seeded. Nothing was written.',
   'platform.entity.create.assets_macrs': '{count} asset class(es) with their MACRS class (IRS Pub. 946, Table B-1)',
   // ---- end of MNE-001-990 ----
+  // ---- MNE-001-887 · asset category create: a class outside LISR art. 34, with its life and its three accounts (issue #1069) ----
+  'error.VALIDATION_ERROR.asset.class_name_empty': 'The class needs a name: it arrived empty. Nothing was written.',
+  /** `name` is the class already there, as it is spelled. */
+  'error.VALIDATION_ERROR.asset.class_name_taken':
+    'This entity already has a class named "{name}" (names are compared without case or outer spaces): `asset create` finds a class by its name, and two of one name would make it ambiguous. Choose another name. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.class_life_missing':
+    'The class needs its useful life: give --life-months or --life-years. Nothing was written.',
+  /** `field` is asset_account, accum_account or expense_account; `value` what was typed. */
+  'error.VALIDATION_ERROR.asset.class_account_unknown':
+    '{field} "{value}" is not an active account of this entity\'s chart that takes postings (a code or an id; header accounts take none). Nothing was written.',
+  'error.VALIDATION_ERROR.asset.class_lisr_rate_not_mx':
+    '--lisr-rate is a maximum rate of LISR art. 33, and this entity does not keep Mexican books. Leave it out: a class without a rate runs on its useful life. Nothing was written.',
+  /** `known` lists the fractions loaded in legal_parameters. */
+  'error.VALIDATION_ERROR.asset.class_lisr_rate_unknown':
+    '--lisr-rate "{value}" is not a fraction of LISR art. 33 the system has: {known} (fr. I, II and III). Nothing was written.',
+  'error.VALIDATION_ERROR.asset.class_macrs_not_us':
+    '--macrs-class is a MACRS class of IRS Pub. 946, and this entity is not a United States one. Leave it out. Nothing was written.',
+  'help.asset.category.create.description':
+    'Create an asset class the seed does not have (an intangible, an improvement): its useful life and its three accounts; the monthly run depreciates or amortises its assets',
+  'help.asset.category.create.argument.name': 'the class name, unique in the entity; asset create --category finds it by it',
+  'help.asset.category.create.option.asset_account': 'account the cost of its assets sits in: a code or an id of this entity',
+  'help.asset.category.create.option.accum_account': 'accumulated depreciation or amortisation account: a code or an id',
+  'help.asset.category.create.option.expense_account': 'depreciation or amortisation expense account: a code or an id',
+  'help.asset.category.create.option.lisr_rate':
+    'Mexican books: the LISR art. 33 maximum rate the class carries, read from the law in force: {fractions}. Without it the class runs on its useful life under either base',
+  'help.asset.category.create.option.macrs_class':
+    'United States: the MACRS class ({classes}) an asset on MACRS takes from the class when it types none',
+  /** `asset category create` on Mexican books without --lisr-rate. */
+  'assets.asset.category_create.without_lisr_rate':
+    '"{name}" carries no LISR maximum rate: under base_depreciacion = tasa_lisr its assets deduct on their useful life, which can be faster than the law allows. If it is a deferred expense or charge of LISR art. 33, create it with --lisr-rate.',
+  'help.asset.category.create.footer':
+    'The class writes no journal entry. Its assets are registered with asset create --category and depreciated or amortised by the monthly run; a class without --lisr-rate runs on its useful life under either base. Land, which is not depreciated, cannot be registered yet.\n' +
+    '\nExamples:\n' +
+    '  A software licence amortised over 36 months:\n' +
+    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150\n' +
+    '  The same class at the LISR art. 33 fr. III maximum (15 %), rehearsed:\n' +
+    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run',
+  // ---- end of MNE-001-887 ----
   // ---- MNE-001-1028, part 1 · asset dispose --cfdi-uuid: the sale of an asset takes its price and VAT from its CFDI, once (issue #1069) ----
   'error.VALIDATION_ERROR.asset.dispose_cfdi_with_proceeds':
     'The sale of {asset} takes its price from CFDI {cfdi}: give --cfdi-uuid or --proceeds, not both. Nothing was written.',

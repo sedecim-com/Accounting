@@ -972,6 +972,35 @@ export const ES: Record<keyof typeof EN, string> = {
     'que acompaña al registro patronal de un contrato 01 a 08){state, select, invalid {, registrado como «{value}»} other {}}, ' +
     'que se fija con `mnemosine employee edit {employee} --sbc <importe>`',
   // ---- end of MNE-001-1029 ----
+  // ---- MNE-001-931 · each perception's SAT key from its type; see en.ts ----
+  'error.VALIDATION_ERROR.payroll.cfdi_perceptions_refused':
+    'El recibo {id} no se timbró: su CFDI de nómina declararía una percepción o una deducción con una clave que ' +
+    'falta, no corresponde o pide un nodo que este recibo todavía no escribe. Se niega: {refused}. No se envió ' +
+    'nada al PAC ni se escribió nada.',
+  'payroll.cfdi.perception.no_key':
+    'la línea de tipo {type} no tiene clave de c_TipoPercepcion: su tipo no tiene una propia y la línea no ' +
+    'guardó ninguna; la corrida se calcula de nuevo con la clave que eligió el patrón en el `cfdi_clave_sat` de la línea',
+  'payroll.cfdi.perception.key_not_in_catalogue':
+    'la línea de tipo {type} lleva la clave {stored}, que c_TipoPercepcion no tiene',
+  'payroll.cfdi.perception.key_contradicts_type':
+    'la línea de tipo {type} lleva la clave {stored}, y su tipo es {expected}; la corrida se calcula de nuevo ' +
+    'sin `cfdi_clave_sat` en esa línea, o con {expected}',
+  'payroll.cfdi.perception.overtime_days':
+    'los días en que se trabajaron las horas extra de la línea de tipo {type} (los Dias de HorasExtra), que se ' +
+    'mandan como `days` en la línea al calcular la corrida',
+  'payroll.cfdi.perception.overtime_hours':
+    'las horas completas de las horas extra de la línea de tipo {type} (las HorasExtra de su nodo), que se ' +
+    'mandan como `hours` en la línea al calcular la corrida',
+  'payroll.cfdi.perception.overtime_hours_type':
+    'la línea de tipo {type} lleva la clave 019, y su tipo no dice si sus horas son dobles o triples ' +
+    '(TipoHoras); se manda como `overtime` u `overtime_triple`',
+  'payroll.cfdi.line.node_not_written':
+    'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} lleva la clave {key}, que ' +
+    'necesita el nodo {node}, y este recibo todavía no lo escribe',
+  'error.VALIDATION_ERROR.payroll.earning_days_invalid':
+    'La línea de tipo {type} manda days = {value}: los días en que se trabajaron sus horas son un número entero de 1 ' +
+    'a {max}, los días de calendario del periodo de pago. No se escribió ningún recibo.',
+  // ---- end of MNE-001-931 ----
   // ---- MNE-001-1052 · the run refuses a worker with the registration and no SBC; see en.ts ----
   'error.VALIDATION_ERROR.payroll.imss_base_missing':
     'La corrida {run} no se calculó: las cuotas del IMSS de un trabajador con registro patronal (un contrato 01 a 08, ' +
@@ -1417,6 +1446,40 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.entity.create.assets_macrs':
     '{count, plural, one {# clase de activo} other {# clases de activo}} con su clase MACRS (IRS Pub. 946, tabla B-1)',
   // ---- end of MNE-001-990 ----
+  // ---- MNE-001-887 · asset category create: a class outside LISR art. 34; see en.ts ----
+  'error.VALIDATION_ERROR.asset.class_name_empty': 'La clase necesita un nombre: llegó vacío. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.class_name_taken':
+    'Esta entidad ya tiene una clase llamada "{name}" (los nombres se comparan sin mayúsculas ni espacios en los extremos): `asset create` encuentra la clase por su nombre, y dos con el mismo la volverían ambigua. Elige otro nombre. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.class_life_missing':
+    'La clase necesita su vida útil: da --life-months o --life-years. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.class_account_unknown':
+    '{field} "{value}" no es una cuenta activa del catálogo de esta entidad que acepte movimientos (un código o un id; las cuentas de encabezado no los aceptan). No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.class_lisr_rate_not_mx':
+    '--lisr-rate es una tasa máxima del art. 33 de la LISR, y esta entidad no lleva libros mexicanos. Quítala: una clase sin tasa corre sobre su vida útil. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.class_lisr_rate_unknown':
+    '--lisr-rate "{value}" no es una fracción del art. 33 de la LISR que el sistema tenga: {known} (fr. I, II y III). No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.class_macrs_not_us':
+    '--macrs-class es una clase MACRS de la IRS Pub. 946, y esta entidad no es de Estados Unidos. Quítala. No se escribió nada.',
+  'help.asset.category.create.description':
+    'Crea una clase de activo que la siembra no trae (un intangible, una mejora): su vida útil y sus tres cuentas; la corrida mensual deprecia o amortiza sus activos',
+  'help.asset.category.create.argument.name': 'el nombre de la clase, único en la entidad; asset create --category la encuentra por él',
+  'help.asset.category.create.option.asset_account': 'cuenta donde está el costo de sus activos: un código o un id de esta entidad',
+  'help.asset.category.create.option.accum_account': 'cuenta de depreciación o amortización acumulada: un código o un id',
+  'help.asset.category.create.option.expense_account': 'cuenta del gasto por depreciación o amortización: un código o un id',
+  'help.asset.category.create.option.lisr_rate':
+    'libros mexicanos: la tasa máxima del art. 33 de la LISR que lleva la clase, leída de la ley vigente: {fractions}. Sin ella la clase corre sobre su vida útil en cualquier base',
+  'help.asset.category.create.option.macrs_class':
+    'Estados Unidos: la clase MACRS ({classes}) que toma de la clase un activo en MACRS que no escribe ninguna',
+  'assets.asset.category_create.without_lisr_rate':
+    '"{name}" no lleva tasa máxima de la LISR: con base_depreciacion = tasa_lisr sus activos se deducen sobre su vida útil, que puede ser más rápido de lo que la ley permite. Si es un gasto o cargo diferido del art. 33 de la LISR, créala con --lisr-rate.',
+  'help.asset.category.create.footer':
+    'La clase no escribe póliza. Sus activos se dan de alta con asset create --category y la corrida mensual los deprecia o amortiza; una clase sin --lisr-rate corre sobre su vida útil en cualquier base. Un terreno, que no se deprecia, todavía no se puede registrar.\n' +
+    '\nEjemplos:\n' +
+    '  Una licencia de software amortizada en 36 meses:\n' +
+    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150\n' +
+    '  La misma clase a la tasa máxima del art. 33 fr. III de la LISR (15 %), ensayada:\n' +
+    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run',
+  // ---- end of MNE-001-887 ----
   // ---- MNE-001-1028, part 1 · asset dispose --cfdi-uuid: the sale of an asset takes its price and VAT from its CFDI, once; see en.ts ----
   'error.VALIDATION_ERROR.asset.dispose_cfdi_with_proceeds':
     'La venta de {asset} toma su precio del CFDI {cfdi}: da --cfdi-uuid o --proceeds, no los dos. No se escribió nada.',
