@@ -367,6 +367,18 @@ export function evaluarReglas(
 // CANDIDATE COLLECTION
 // ============================================================
 
+/**
+ * A bank amount in the ledger's frame, debit positive: as it moves the
+ * account's GL line. An asset's statement already reads so; a credit card's
+ * is stored debt positive and is negated. The same rule as `enMarcoDelMayor`
+ * (reconciliation-service.ts), which this file cannot import without a cycle
+ * through match-service.
+ */
+function inLedgerFrame(accountType: string | undefined, amount: string): Decimal {
+  const d = new Decimal(amount);
+  return accountType === 'credit-card' ? d.negated() : d;
+}
+
 async function getCandidates(
   bankAccountId: string,
   tx: BankTransaction,
@@ -387,11 +399,11 @@ async function getCandidates(
   //
   // Cero filas significa a la vez «no existe» y «no es tuya», y las dos
   // devuelven la misma lista vacía.
-  const cuenta = await findByIdInScope<{ entity_id: string; gl_account_id: string }>(
+  const cuenta = await findByIdInScope<{ entity_id: string; gl_account_id: string; account_type?: string }>(
     'bank_accounts',
     bankAccountId,
     scope,
-    { columns: 'entity_id, gl_account_id' }
+    { columns: 'entity_id, gl_account_id, account_type' }
   );
   if (!cuenta) return [];
   const entityId = cuenta.entity_id;
@@ -418,8 +430,20 @@ async function getCandidates(
   // receivable and was auto-applied. A deposit can only be a collection (AR) or
   // a debit book line; a charge only a payment (AP) or a credit book line. The
   // other side is not queried. A zero amount is neither direction.
-  const isDeposit = new Decimal(tx.amount).isPositive() && !new Decimal(tx.amount).isZero();
-  const isCharge = new Decimal(tx.amount).isNegative();
+  //
+  // MNE-001-1177: the direction is read in the ledger's frame, not the
+  // statement's. A credit-card account stores its statement as the issuer
+  // prints it, the debt positive (MNE-001-1154), so there a charge is positive
+  // and a payment to the card negative: the reverse of an asset. The account's
+  // type decides, never the file's format: the line is read from
+  // `bank_transactions`, as every reader stored it. `inLedgerFrame` turns it round, as `enMarcoDelMayor`
+  // does for the balance, and a card charge then reads payables and CREDIT
+  // lines on the card's GL account (Dr expense / Cr card), a payment to the
+  // card receivables and DEBIT lines (Dr card / Cr bank).
+  const direction = inLedgerFrame(cuenta.account_type, tx.amount);
+  const isDeposit = direction.isPositive() && !direction.isZero();
+  // `isZero` on both sides: a negated zero is -0, which Decimal calls negative.
+  const isCharge = direction.isNegative() && !direction.isZero();
 
   const invoices = isDeposit ? await query<Matchable>(
     `SELECT id, 'invoice' as type, amount_due as amount, invoice_date as date,
