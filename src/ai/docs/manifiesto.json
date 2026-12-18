@@ -194,7 +194,7 @@
     "src/services/policy/pending-catalog.ts": "de5bb3a8bb2c94c9c9f89c72f6cde48bdf7f6c56",
     "src/services/payroll/usa/garnishments/garnishment-engine.ts": "5b9caac7cee198f743658331c289c6ca116e003d",
     "src/services/payroll/common/pay-run-service.ts": "e4d81ae34f234a3ffc8b43187ea3008b07febab5",
-    "src/services/payroll/common/paycheck-service.ts": "1b2822882db681691af2f348da1cda5fae2e9eeb",
+    "src/services/payroll/common/paycheck-service.ts": "b92b7201b6953d8ef48873ede8fccddfc6c3e03d",
     "src/services/payroll/mx/cfdi-nomina-generator.ts": "4d04fef4e7886cb7eec6ab2db84d26e7759127eb",
     "src/services/fiscal/provisional-isr-asset-sales.ts": "2e63a4ee6668eb908baed19d2335230b18cef382",
     "src/services/fiscal/provisional-income-tax.ts": "57473fa106481de367cb485f506a8e717e6d46e3",

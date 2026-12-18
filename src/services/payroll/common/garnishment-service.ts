@@ -22,9 +22,9 @@ import {
 // precisely the path that withheld zero.
 //
 // THE FILE LIVES IN `common/` AND NOT IN `usa/garnishments/`. The ENGINE is
-// US-only, but the TABLE is not: 075's CHECK admits `pension_alimenticia`, and
-// a Mexican court order is a fact a firm has to be able to hold even while
-// nothing computes it. Importing the engine's vocabulary from here is already
+// US-only, but the TABLE is not: 075's CHECK admits `pension_alimenticia`, the
+// Mexican maintenance order, which the Mexican paycheck withholds
+// (../mx/maintenance-orders.ts, MNE-001-307). Importing the engine's vocabulary from here is already
 // the tree's own shape (paycheck-service.ts:7 does it), and it is deliberate:
 // the seven type names and the three amount names come from the engine's
 // exported unions rather than being retyped. A third copy of that vocabulary
@@ -259,53 +259,34 @@ export function requireGarnishmentType(value: string | undefined): GarnishmentTy
 }
 
 /**
- * THE MEXICAN ORDER IS REFUSED, AND THE REFUSAL SAYS WHY — accurately.
+ * WHICH ORDER A WORKER'S COUNTRY ADMITS, refused with the law that says so.
  *
- * Two facts, and neither is the one an audit comment on #113 guessed. The
- * engine DOES admit `pension_alimenticia`: it is in the `GarnishmentType`
- * union (garnishment-engine.ts:70) and `behaviourOf` maps it to child support
- * (:86). What makes a Mexican order a silent zero is the country gate around
- * the call: `calculateGarnishments` runs only inside
- * `if (emp.country_code === 'US')` (paycheck-service.ts:493, call at :500), so
- * an order filed against a Mexican employee changes no paycheck, with no throw
- * and no warning.
+ * A Mexican wage is garnished for maintenance and for nothing else: LFT
+ * art. 112 (quoted in ../mx/maintenance-orders.ts, which withholds it,
+ * MNE-001-307). So for a Mexican worker `pension_alimenticia` is the one type
+ * filed, and any other is refused naming the article.
  *
- * And lifting that gate would not help, because the arithmetic behind it is
- * not Mexican law: the caps `behaviourOf` routes to are `ccpaChildSupportCap`
- * 50/55/60/65 % and the creditor ceiling of 25 % or the excess over 30 × the
- * federal minimum wage — CCPA Title III, read from the US rows of
- * legal_parameters (MNE-001-327), not LFT art. 110. There is no
- * Mexican garnishment ceiling anywhere in a dated table: legal-parameters-seed
- * carries eight MX keys and none of them is one, and the corpus records the
- * gap in writing. Applying US percentages to a Mexican judge's order would be
- * inventing a cap, in the same file that refuses a levy for lacking its Pub
- * 1494 exemption.
+ * And `pension_alimenticia` is refused for anyone else. The US engine admits
+ * the type — `behaviourOf` maps it to child support (garnishment-engine.ts) —
+ * so filed against a US worker it would withhold under the CCPA Title III
+ * caps, which is not the order a Mexican judge wrote; a US support order is
+ * `child_support`. Nothing is removed from the engine or the CHECK: rows may
+ * already exist, and taking away a behaviour that exists is what 075
+ * explicitly declined to do with `bankruptcy`.
  *
- * So the writer refuses at BOTH doors — the type and the employee's country —
- * and nothing is removed from the engine or the CHECK: rows may already exist,
- * and taking away a behaviour that exists is what 075 explicitly declined to
- * do with `bankruptcy`.
- *
- * AND THE TYPE DOOR IS CHECKED FIRST, ON PURPOSE, so the refusal has to be
- * true of BOTH sides of it. The first draft closed with «a row that withholds
- * nothing», which is false on the path this repository's own integration spec
- * pins: for a US employee the gate at paycheck-service.ts:493 opens,
- * `behaviourOf` returns child support, and the row WOULD withhold — under the
- * CCPA percentages three lines above. Withholding nothing is what happens on
- * the OTHER branch, the country one, which throws its own sentence. Two
- * outcomes, and the refusal now names both instead of borrowing one.
+ * Any other country keeps the refusal it had: the cascade runs only for US
+ * employees, so an order would change no paycheck, silently.
  */
-export function refuseOrderWithoutAnEngine(type: GarnishmentType, countryCode: string): void {
+export function refuseOrderForCountry(type: GarnishmentType, countryCode: string): void {
   if (type === 'pension_alimenticia') {
-    throw new ValidationError(
-      'A Mexican maintenance order (pension_alimenticia) cannot be filed here yet. The engine ' +
-        'would treat it as child support and apply the CCPA Title III caps (50/55/60/65 % of ' +
-        'disposable earnings), which are US statute (the ccpa.* rows of legal_parameters), not ' +
-        'LFT art. 110 — and no Mexican garnishment ceiling exists in legal_parameters. ' +
-        'Recording it would either withhold under a foreign statute\'s caps (a US employee, ' +
-        'whose paycheck does run the cascade) or withhold nothing at all (any other country, ' +
-        'where the cascade never runs), and neither of those is the order the judge wrote.'
-    );
+    if (countryCode === 'MX') return;
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.garnishment.maintenance_order_not_mx',
+      params: { country: countryCode },
+    });
+  }
+  if (countryCode === 'MX') {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.garnishment.mx_wage_not_garnishable', params: { type } });
   }
   if (countryCode !== 'US') {
     throw new ValidationError(
@@ -402,6 +383,23 @@ export function resolveCcpaMetadata(
   type: GarnishmentType,
   input: GarnishmentOrderInput
 ): Record<string, string | boolean> {
+  // A Mexican order has no CCPA input: the LFT sets no ceiling on it (MNE-001-307).
+  if (type === 'pension_alimenticia') {
+    // Written as `!==` so the levy branch's `=== undefined` stays the one E4.1's mutant reads.
+    const flags = [
+      input.exempt_amount !== undefined ? '--exempt-amount' : null,
+      input.supports_second_family !== undefined ? '--supports-second-family' : null,
+      input.arrears_over_12_weeks !== undefined ? '--arrears-12wk' : null,
+    ].filter((f): f is string => f !== null);
+    if (flags.length > 0) {
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.garnishment.maintenance_takes_no_ccpa',
+        params: { flags: flags.join(', ') },
+      });
+    }
+    return {};
+  }
+
   if (LEVY_TYPES.includes(type)) {
     if (input.exempt_amount === undefined) {
       throw new ValidationError(
@@ -786,12 +784,15 @@ export async function recordGarnishment(
       client,
       forUpdate: true,
     });
-    refuseOrderWithoutAnEngine(order.garnishment_type, employee.country_code);
-    await refuseWhatTheCascadeCannotCompute(
-      order,
-      await liveCapAnswersOf(employee.id, scope, client),
-      client
-    );
+    refuseOrderForCountry(order.garnishment_type, employee.country_code);
+    // The CCPA's checks judge the US cascade; a Mexican order joins none.
+    if (employee.country_code === 'US') {
+      await refuseWhatTheCascadeCannotCompute(
+        order,
+        await liveCapAnswersOf(employee.id, scope, client),
+        client
+      );
+    }
 
     const inserted = await client
       .query<{ id: string }>(
