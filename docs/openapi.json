@@ -5497,15 +5497,7 @@
                     "enum": [
                       "standard",
                       "adjusting",
-                      "closing",
-                      "reversing",
-                      "correction",
-                      "auto_invoice",
-                      "auto_bill",
-                      "auto_payment",
-                      "auto_depreciation",
-                      "auto_reconciliation",
-                      "payroll"
+                      "correction"
                     ]
                   },
                   "description": {
