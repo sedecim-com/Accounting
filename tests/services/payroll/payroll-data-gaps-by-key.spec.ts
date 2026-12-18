@@ -155,7 +155,11 @@ function cashSubsidyWithoutAccount(): Promise<unknown> {
     return ['wages_expense', 'payroll_tax_expense', 'cash_payroll'].map((bucket, i) => ({ bucket, account_id: `a-${i}`, code: `60${i}` }));
   };
   mockTransaction.mockImplementation(async (fn: (c: unknown) => unknown) => fn({ query: async (sql: string) => ({ rows: rows(sql) }) }));
-  mockPolicy.mockResolvedValue({ key: 'subsidio_al_empleo_entregado_registro', value: 'cuenta_por_cobrar_fisco', defined: true });
+  mockPolicy.mockImplementation(async (_ctx: unknown, key: string) =>
+    key === 'payroll_wages_recognition'
+      ? { key, value: 'on_payment_date', defined: true }
+      : { key: 'subsidio_al_empleo_entregado_registro', value: 'cuenta_por_cobrar_fisco', defined: true }
+  );
   return previewPayRunEntry('run-1', 't-1', 'n-1');
 }
 
