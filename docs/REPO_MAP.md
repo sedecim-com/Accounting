@@ -127,6 +127,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `src/services/payments/payment-service.ts`
 - `src/services/payroll/common/garnishment-service.ts`
 - `src/services/payroll/common/paycheck-service.ts`
+- `src/services/payroll/mx/cfdi-nomina-generator.ts`
 - `src/services/policy/pending-catalog.ts`
 - `src/services/policy/policy-service.ts`
 - `src/services/reporting/cash-flow-service.ts`

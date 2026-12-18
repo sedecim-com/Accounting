@@ -92,12 +92,14 @@ interface CommonOpts {
 
 // `hours` is checked here like `amount`: an overtime line's hours are held
 // against the LFT limit (LISR art. 93 fr. I), and a `null` there used to reach
-// the Decimal arithmetic as a crash instead of a usage error.
+// the Decimal arithmetic as a crash instead of a usage error. `days`, the days
+// those hours were worked, goes to the payroll CFDI's HorasExtra (MNE-001-931).
 const earningSchema = z
   .object({
     earning_type: z.string().min(1),
     amount: z.number().finite(),
     hours: z.number().finite().nonnegative().optional(),
+    days: z.number().int().positive().optional(),
   })
   .passthrough();
 const deductionSchema = z
