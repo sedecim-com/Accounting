@@ -1148,6 +1148,39 @@ export const EN = {
     'which goes with the employer registration of a contract 01 to 08){state, select, invalid {, recorded as "{value}"} other {}}, ' +
     'set with `mnemosine employee edit {employee} --sbc <amount>`',
   // ---- end of MNE-001-1029 ----
+  // ---- MNE-001-931 · each perception's SAT key from its type, and the nodes its key asks for (issue #1340) ----
+  // `refused` is a list of the items below. `type` is the stored earning or deduction type, `stored` the key
+  // stored on the line, `expected` the type's key, `node` the complement's node; keys, nodes, the catalogue
+  // names and the line fields are literals.
+  'error.VALIDATION_ERROR.payroll.cfdi_perceptions_refused':
+    'Paycheck {id} was not stamped: its payroll CFDI would declare a perception or a deduction under a key that ' +
+    'is missing, wrong, or asks for a node this receipt cannot write yet. Refused: {refused}. Nothing was sent ' +
+    'to the PAC and nothing was written.',
+  'payroll.cfdi.perception.no_key':
+    'the line of type {type} has no key of c_TipoPercepcion: its type has none of its own, and the line stored ' +
+    'none; calculate the run again with the key the employer chose in the line\'s `cfdi_clave_sat`',
+  'payroll.cfdi.perception.key_not_in_catalogue':
+    'the line of type {type} carries the key {stored}, which c_TipoPercepcion does not have',
+  'payroll.cfdi.perception.key_contradicts_type':
+    'the line of type {type} carries the key {stored}, and its type is {expected}; calculate the run again ' +
+    'without `cfdi_clave_sat` on that line, or with {expected}',
+  'payroll.cfdi.perception.overtime_days':
+    'the days on which the overtime of the line of type {type} was worked (the Dias of HorasExtra), sent as ' +
+    '`days` on the line when the run is calculated',
+  'payroll.cfdi.perception.overtime_hours':
+    'the whole hours of the overtime of the line of type {type} (the HorasExtra of its node), sent as `hours` ' +
+    'on the line when the run is calculated',
+  'payroll.cfdi.perception.overtime_hours_type':
+    'the line of type {type} carries the key 019, and its type does not say whether its hours are double or ' +
+    'triple (TipoHoras); send it as `overtime` or `overtime_triple`',
+  'payroll.cfdi.line.node_not_written':
+    'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key}, which ' +
+    'needs the node {node}, and this receipt does not write it yet',
+  // The refusal of a run whose earning line sends `days` that are not whole days of the period. `max` is its calendar days.
+  'error.VALIDATION_ERROR.payroll.earning_days_invalid':
+    'The line of type {type} sends days = {value}: the days on which its hours were worked are a whole number from 1 ' +
+    'to {max}, the calendar days of the pay period. No paycheck was written.',
+  // ---- end of MNE-001-931 ----
   // ---- MNE-001-1052 · the run refuses a worker with the registration and no SBC (issue #92) ----
   // `missing` is a list of MNE-001-1029's `payroll.cfdi.party.employee_sbc`, so the run and the payroll CFDI name it alike.
   'error.VALIDATION_ERROR.payroll.imss_base_missing':

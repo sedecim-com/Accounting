@@ -93,6 +93,8 @@ import type { TaxInput, TaxOutput, PayFrequency } from '../tax-engine/tax-engine
 export interface EarningLine {
   earning_type: string;
   hours?: number;
+  /** The days on which an overtime line's hours were worked, which the payroll CFDI's overtime node declares (MNE-001-931). */
+  days?: number;
   rate?: number;
   amount: number;
   is_taxable_fit?: boolean;
@@ -392,6 +394,27 @@ export async function checkOvertimeLines(input: PaycheckInput): Promise<void> {
 }
 
 /**
+ * The `days` of an earning line, when sent, are whole days of the pay period
+ * (MNE-001-931): the payroll CFDI's overtime node declares them, the schema of
+ * the complement takes a whole number of 1 or more, and a period cannot hold
+ * more of them than its calendar days. Refused before anything is written.
+ */
+export function checkEarningDays(earnings: readonly EarningLine[], daysInPeriod: number): void {
+  for (const e of earnings) {
+    if (e.days === undefined || e.days === null) continue;
+    if (!Number.isInteger(e.days) || e.days < 1 || e.days > daysInPeriod) {
+      throw new ValidationError(
+        {
+          key: 'error.VALIDATION_ERROR.payroll.earning_days_invalid',
+          params: { type: e.earning_type, value: String(e.days), max: daysInPeriod },
+        },
+        'days'
+      );
+    }
+  }
+}
+
+/**
  * The bracket-table gaps one US employee's paycheck would hit, WITHOUT writing
  * anything (MNE-001-353). Empty for a non-US employee.
  *
@@ -555,6 +578,7 @@ export async function calculatePaycheck(
 ): Promise<CalculatedPaycheck> {
   const scope = await paycheckScope(input);
   const { emp, period, daysInPeriod } = scope;
+  checkEarningDays(input.earnings, daysInPeriod);
 
   // --- Gross + deductions ---
   const grossEarnings = sum(input.earnings.map((e) => e.amount));
@@ -1349,14 +1373,14 @@ export async function calculatePaycheck(
         `INSERT INTO paycheck_earnings (paycheck_id, earning_type, hours, rate, amount,
           is_taxable_fit, is_taxable_state, is_taxable_fica, is_taxable_futa,
           is_taxable_isr, is_taxable_imss, is_supplemental, cfdi_clave_sat, description,
-          isr_exempt_amount, isr_taxable_amount)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+          isr_exempt_amount, isr_taxable_amount, days)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
         [
           paycheckId, e.earning_type, e.hours || null, e.rate || null, e.amount,
           e.is_taxable_fit !== false, e.is_taxable_state !== false, e.is_taxable_fica !== false, e.is_taxable_futa !== false,
           e.is_taxable_isr !== false, e.is_taxable_imss !== false, supplementalLines[i] || e.is_supplemental || false,
           e.cfdi_clave_sat || null, e.description || null,
-          isrParts[i].exempt.toString(), isrParts[i].taxable.toString(),
+          isrParts[i].exempt.toString(), isrParts[i].taxable.toString(), e.days ?? null,
         ]
       );
     }

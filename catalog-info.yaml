@@ -531,6 +531,20 @@ external:
     # TipoContrato 09 and above writes no RegistroPatronal. SubTotal, ValorUnitario and
     # Importe are TotalPercepciones + TotalOtrosPagos; Total = SubTotal - Descuento.
     # The attribute is spelled Antigüedad, as the schema does.
+    # CONTRACT: each payroll CFDI perception's TipoPercepcion comes from its earning type
+    # (#1340, MNE-001-931; table PERCEPTION_KEY_BY_EARNING_TYPE): salary/hourly 001,
+    # aguinaldo 002, ptu 003, overtime 019 (TipoHoras 01), overtime_triple 019 (02),
+    # sunday_premium 020, prima_vacacional 021, commission 028; another type takes the key
+    # stored on its line. A 019 line writes HorasExtra from its `hours` and its new `days`
+    # (paycheck_earnings.days, migration 400; POST .../calculate takes `days` on a line, a
+    # whole number from 1 to the period's days, or 422 payroll.earning_days_invalid).
+    # TotalSueldos, TotalSeparacionIndemnizacion and TotalJubilacionPensionRetiro add up their
+    # keys. POST /v1/payroll/paychecks/:id/cfdi-nomina answers 422
+    # error.VALIDATION_ERROR.payroll.cfdi_perceptions_refused, before the PAC, for a line with
+    # no key, a key outside c_TipoPercepcion or other than its type's, a 019 line without days
+    # or hours, and keys whose node is not written yet (014, 022, 023, 025, 039, 044, 045 and
+    # deduction 006). Compatible for a receipt whose lines carry their keys; no amount changes.
+    # Rollback: revert the commit; the column stays, nullable and unread.
     # CONTRACT: the work-risk premium of the employer quota is the registration's (#1076,
     # MNE-001-927): table imss_risk_premiums (migration 352), written by `entity risk-premium
     # add`. POST /v1/payroll/pay-runs/:id/calculate of a Mexican run answers 422
