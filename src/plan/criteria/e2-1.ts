@@ -3133,8 +3133,8 @@ export const E2_1: Criterio[] = [
       },
       {
         archivo: 'src/i18n/en.ts',
-        de: '} as const;',
-        a: '} as const;\nexport const renderNote = (target: { innerHTML: string }, note: string): void => {\n  target.innerHTML = note;\n};',
+        de: '// (`keyof typeof EN`, es.ts, TranslationKey), and they stay exact.\n};',
+        a: '// (`keyof typeof EN`, es.ts, TranslationKey), and they stay exact.\n};\nexport const renderNote = (target: { innerHTML: string }, note: string): void => {\n  target.innerHTML = note;\n};',
         porque: 'the catalogs ship to the page as modules, so a sink written there is served code too',
       },
       {
