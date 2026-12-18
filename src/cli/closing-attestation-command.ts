@@ -19,7 +19,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine closing attest (MNE-001-869, #1068)
+// mnemosine closing attestation record (MNE-001-869, #1068)
 //
 // A person signs one of the three attestations the seal of a fiscal year
 // waits for (box year-attestations-signed): going concern (NIF A-2),
@@ -43,15 +43,16 @@ interface Opts {
   output?: string;
 }
 
-export function registerClosingAttest(
+export function registerClosingAttestation(
   closing: Command,
   deps: { palette: Palette; home?: string },
   run: (fn: () => Promise<ExitCodeValue | void>) => Promise<void>
 ): void {
-  const attest = describeCommand(closing.command('attest').alias('atestiguar'), 'help.closing.attest.description');
-  argumentByKey(attest, '<kind>', 'help.closing.attest.argument.kind');
-  argumentByKey(attest, '<year>', 'help.closing.attest.argument.year');
-  optionByKey(attest, '--text <statement>', 'help.closing.attest.option.text', { mandatory: true });
+  const group = describeCommand(closing.command('attestation').alias('atestacion'), 'help.closing.attestation.description');
+  const attest = describeCommand(group.command('record').alias('registrar'), 'help.closing.attestation.record.description');
+  argumentByKey(attest, '<kind>', 'help.closing.attestation.record.argument.kind');
+  argumentByKey(attest, '<year>', 'help.closing.attestation.record.argument.year');
+  optionByKey(attest, '--text <statement>', 'help.closing.attestation.record.option.text', { mandatory: true });
   withContext(attest);
   withOutput(attest);
   declareRisk(attest, {
@@ -59,7 +60,7 @@ export function registerClosingAttest(
     agent: false,
     writes: 'year_close_attestations (one append-only row: who signs, when, the statement and its norm)',
   });
-  attest.addHelpText('after', () => `\n${t('help.closing.attest.footer')}\n`);
+  attest.addHelpText('after', () => `\n${t('help.closing.attestation.record.footer')}\n`);
   attest.action((kind: string, year: string, opts: Opts) =>
     run(async () => {
       if (!/^\d{4}$/.test(year)) throw usageError({ key: 'error.FISCAL_YEAR_NOT_FOUND', params: { year } });
@@ -73,7 +74,7 @@ export function registerClosingAttest(
       render([{ ...signed }], { ...opts, idField: 'id' });
       process.stderr.write(
         deps.palette.green(
-          `${t('closing.attest.signed', { kind: signed.kind, source: signed.source, year: signed.year, signedAt: signed.signed_at })}\n`
+          `${t('closing.attestation.signed', { kind: signed.kind, source: signed.source, year: signed.year, signedAt: signed.signed_at })}\n`
         )
       );
       return ExitCode.OK;

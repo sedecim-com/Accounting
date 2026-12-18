@@ -102,7 +102,7 @@ export const REMEDIO_DE: Readonly<Record<CloseCheckCode, string>> = {
     'mnemosine period reopen <period>, then closing fx revalue <period> or payroll accrue --period <YYYY-MM>  ' +
     '(or answer fx_revaluation_missing_at_close or benefit_accrual_missing_at_close with mnemosine pending)',
   'year-attestations-signed':
-    'mnemosine closing attest <kind> <year> --text <statement>  (or answer the policy year_seal_attestations with mnemosine pending)',
+    'mnemosine closing attestation record <kind> <year> --text <statement>  (or answer the policy year_seal_attestations with mnemosine pending)',
 };
 
 export interface OpcionesDeExplicacion {

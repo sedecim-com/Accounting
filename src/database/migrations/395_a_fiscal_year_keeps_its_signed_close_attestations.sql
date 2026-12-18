@@ -11,7 +11,7 @@
 -- One row per signature: who signed, when, the text signed and the norm it
 -- answers. Append-only, enforced by a trigger, as 389: a signature is not
 -- corrected, a newer one is signed beside it and the seal reads that each
--- kind has one. `closing attest` writes it; no agent tool can reach it (the
+-- kind has one. `closing attestation record` writes it; no agent tool can reach it (the
 -- module is on the fence of criterion E5.1).
 --
 -- WHAT IT DOES TO EXISTING DATA: nothing. A new table, empty.

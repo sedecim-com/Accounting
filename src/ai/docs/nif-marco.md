@@ -46,7 +46,7 @@ Según el resultado hay cuatro situaciones:
 4. **No es negocio en marcha:** los estados se preparan en base de liquidación, a valor neto de liquidación, y el efecto neto va al estado de cambios en los activos (pasivos) netos en liquidación.
 
 Este sistema **no** evalúa el negocio en marcha por ti. Una persona firma su
-conclusión (`mnemosine closing attest going_concern <año> --text "…"`) y el
+conclusión (`mnemosine closing attestation record going_concern <año> --text "…"`) y el
 sello del ejercicio la espera en la casilla `year-attestations-signed` (clave
 `year_seal_attestations`, MNE-001-869); tú no puedes firmarla. Si el usuario lo
 pregunta, explica la norma y remite la evaluación a su contador. Fuente: proyecto de auscultación del CINIF

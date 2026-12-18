@@ -2644,8 +2644,8 @@
       "output": {"formats":["json"],"file":false}
     },
     {
-      "path": "closing attest",
-      "aliases": ["atestiguar"],
+      "path": "closing attestation record",
+      "aliases": ["registrar"],
       "risk": "escritura",
       "agent": false,
       "draft_only": false,

@@ -11,7 +11,7 @@ import { NotFoundError, ValidationError } from '../../utils/errors.js';
 // verified (NIF B-10). A person signs each; the seal of the year reads that
 // each kind has a signature (box `year-attestations-signed`).
 //
-// SECURITY: a human act. The only writer is `closing attest` (declared
+// SECURITY: a human act. The only writer is `closing attestation record` (declared
 // `agent: false`), and criterion E5.1 keeps this module and its signer off
 // every agent tool. The rows are append-only (migration 395): a signature is
 // never edited, a newer one is signed beside it.
@@ -51,12 +51,12 @@ export async function signYearCloseAttestation(
 ): Promise<YearCloseAttestation> {
   if (!isYearCloseAttestationKind(input.kind)) {
     throw new ValidationError(
-      { key: 'closing.attest.unknown_kind', params: { kind: input.kind, kinds: YEAR_CLOSE_ATTESTATION_KINDS.join(', ') } },
+      { key: 'closing.attestation.unknown_kind', params: { kind: input.kind, kinds: YEAR_CLOSE_ATTESTATION_KINDS.join(', ') } },
       'kind'
     );
   }
   const statement = input.statement.trim();
-  if (statement === '') throw new ValidationError({ key: 'closing.attest.statement_required' }, 'statement');
+  if (statement === '') throw new ValidationError({ key: 'closing.attestation.statement_required' }, 'statement');
   const r = await query<YearCloseAttestation>(
     `INSERT INTO year_close_attestations (entity_id, fiscal_year_id, kind, statement, source, signed_by)
      SELECT fy.entity_id, fy.id, $3, $4, $5, $6

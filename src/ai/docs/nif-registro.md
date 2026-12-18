@@ -476,7 +476,7 @@ Entorno **inflacionario** = inflación acumulada del trienio ≥ 26% (INPC);
 hoy México está en entorno NO inflacionario: no se registran pólizas de
 reexpresión ni REPOMO, pero las reexpresiones históricas previas se conservan
 como parte del costo. En cada cierre anual se documenta la verificación del
-entorno con el INPC: una persona la firma con `mnemosine closing attest
+entorno con el INPC: una persona la firma con `mnemosine closing attestation record
 inflationary_environment <año> --text "…"` y el sello del ejercicio la espera
 (MNE-001-869). El sistema no calcula la inflación del trienio.
 
@@ -488,7 +488,7 @@ cierra (quiebra de un cliente que confirma incobrabilidad al cierre); hechos de
 condiciones surgidas DESPUÉS solo se **revelan**, jamás modifican saldos. Un
 dividendo decretado después del cierre NO es pasivo del ejercicio cerrado.
 La revisión de hechos posteriores la firma una persona (`mnemosine closing
-attest subsequent_events <año> --text "…"`) y el sello del ejercicio la espera
+attestation record subsequent_events <año> --text "…"`) y el sello del ejercicio la espera
 (MNE-001-869).
 
 ## C-15 — Deterioro de activos de larga duración

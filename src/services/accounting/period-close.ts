@@ -505,7 +505,7 @@ export function yearAttestationsBox(
     details:
       missing.length > 0
         ? `Not signed for the fiscal year: ${missing.map((k) => `${k} (${SOURCE_OF_ATTESTATION[k]})`).join(', ')} ` +
-          '(closing attest <kind> <year> --text <statement>)'
+          '(closing attestation record <kind> <year> --text <statement>)'
         : undefined,
   };
 }

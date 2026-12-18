@@ -2134,7 +2134,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       expect(errorOf(unsigned).message).toMatch(/Not signed for the fiscal year: going_concern \(NIF A-2\), subsequent_events/);
       for (const kind of ['going_concern', 'subsequent_events', 'inflationary_environment']) {
         const [signed] = rowsOf<{ kind: string; year: number; source: string }>(
-          ok(['closing', 'attest', kind, '2025', '--text', `${kind} reviewed by the controller.`, '--json'])
+          ok(['closing', 'attestation', 'record', kind, '2025', '--text', `${kind} reviewed by the controller.`, '--json'])
         );
         expect(signed).toMatchObject({ kind, year: 2025 });
       }

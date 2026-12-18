@@ -2731,7 +2731,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.year_seal_attestations.question':
     '¿Se puede sellar un ejercicio antes de firmar sus atestaciones de negocio en marcha, hechos posteriores y entorno inflacionario?',
   'policy.year_seal_attestations.impact':
-    'Rige la casilla year-attestations-signed del checklist del cierre, en el último periodo de un ejercicio (el periodo 13, o diciembre en un ejercicio que conservó doce periodos). La casilla está en rojo mientras el ejercicio no tenga firma de alguno de los tres tipos que escribe closing attest: going_concern (NIF A-2), subsequent_events (NIF B-13) e inflationary_environment (NIF B-10). Con "require" el cierre duro de ese periodo, el sello que barre el resultado, se niega nombrando cada tipo sin firmar; su cierre suave sólo avisa. Con "warn" el ejercicio se sella y el checklist avisa. El sistema no evalúa ninguna de las tres: una persona firma cada una.',
+    'Rige la casilla year-attestations-signed del checklist del cierre, en el último periodo de un ejercicio (el periodo 13, o diciembre en un ejercicio que conservó doce periodos). La casilla está en rojo mientras el ejercicio no tenga firma de alguno de los tres tipos que escribe closing attestation record: going_concern (NIF A-2), subsequent_events (NIF B-13) e inflationary_environment (NIF B-10). Con "require" el cierre duro de ese periodo, el sello que barre el resultado, se niega nombrando cada tipo sin firmar; su cierre suave sólo avisa. Con "warn" el ejercicio se sella y el checklist avisa. El sistema no evalúa ninguna de las tres: una persona firma cada una.',
   'policy.year_seal_attestations.rationale':
     'La NIF A-2, como la trae el corpus de este sistema, pide a la administración evaluar a la fecha de cierre si la entidad sigue como negocio en marcha; la NIF B-13 separa los hechos posteriores al cierre que ajustan las cifras de los que sólo se revelan; y conforme a la NIF B-10 en cada cierre anual se documenta la verificación del entorno económico. El sello barre el resultado a capital y sólo se deshace reabriendo, así que negarlo hasta que una persona firme las tres, salvo que el despacho conteste otra cosa, es la opción conservadora de ADR-0006; avisar es para un despacho que guarda esas firmas en otra parte.',
   'policy.year_seal_attestations.why':
@@ -8180,17 +8180,18 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.closing.fx.revalue.description':
     'Revalúa las cuentas por cobrar, por pagar, los bancos y las cuentas marcadas monetarias en moneda extranjera al tipo de cierre, y lo revierte el día 1 del periodo siguiente. Va después del cierre suave; una corrida posterior postea sólo lo que se movió desde entonces',
   'help.closing.fx.revalue.argument.period': 'periodo a revaluar: 2026-08, su id o parte de su nombre',
-  // MNE-001-869 (#1068): closing attest
-  'help.closing.attest.description':
+  // MNE-001-869 (#1068): closing attestation record
+  'help.closing.attestation.description': 'Las atestaciones que una persona firma antes de sellar el ejercicio',
+  'help.closing.attestation.record.description':
     'Firmar una atestación que el sello del ejercicio espera: going_concern (NIF A-2), subsequent_events (NIF B-13) o inflationary_environment (NIF B-10). Cada firma se conserva; una más nueva queda a su lado',
-  'help.closing.attest.argument.kind': 'going_concern, subsequent_events o inflationary_environment',
-  'help.closing.attest.argument.year': 'el ejercicio que se atestigua: 2026',
-  'help.closing.attest.option.text': 'el texto que se firma, en tus palabras: el sistema no evalúa ninguna de las tres',
-  'help.closing.attest.footer':
-    'Ejemplos:\n  mnemosine closing attest going_concern 2026 --text "Sin incertidumbre importante sobre el negocio en marcha en los próximos 12 meses."\n  mnemosine closing attest inflationary_environment 2026 --text "Inflación acumulada del INPC 2024-2026 verificada: entorno no inflacionario."',
-  'closing.attest.unknown_kind': '«{kind}» no es una atestación del cierre del ejercicio. Tipos: {kinds}.',
-  'closing.attest.statement_required': 'Una atestación se firma con su texto: pásalo con --text.',
-  'closing.attest.signed': '✔ {kind} ({source}) de {year} firmada el {signedAt}.',
+  'help.closing.attestation.record.argument.kind': 'going_concern, subsequent_events o inflationary_environment',
+  'help.closing.attestation.record.argument.year': 'el ejercicio que se atestigua: 2026',
+  'help.closing.attestation.record.option.text': 'el texto que se firma, en tus palabras: el sistema no evalúa ninguna de las tres',
+  'help.closing.attestation.record.footer':
+    'Ejemplos:\n  mnemosine closing attestation record going_concern 2026 --text "Sin incertidumbre importante sobre el negocio en marcha en los próximos 12 meses."\n  mnemosine closing attestation record inflationary_environment 2026 --text "Inflación acumulada del INPC 2024-2026 verificada: entorno no inflacionario."',
+  'closing.attestation.unknown_kind': '«{kind}» no es una atestación del cierre del ejercicio. Tipos: {kinds}.',
+  'closing.attestation.statement_required': 'Una atestación se firma con su texto: pásalo con --text.',
+  'closing.attestation.signed': '✔ {kind} ({source}) de {year} firmada el {signedAt}.',
 
   'closing.fx.revalue.already_run':
     '{period} ya se revaluó (corrida {sequence}) y nada se ha movido desde entonces; no se posteó nada otra vez.',

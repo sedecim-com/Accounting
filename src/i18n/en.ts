@@ -3061,7 +3061,7 @@ export const EN = {
   'policy.year_seal_attestations.question':
     'Can a fiscal year be sealed before its going concern, subsequent events and inflationary environment attestations are signed?',
   'policy.year_seal_attestations.impact':
-    'Governs the box year-attestations-signed of the close checklist, on the last period of a fiscal year (period 13, or December in a year that kept twelve periods). The box is red while the year has no signature of one of the three kinds that closing attest writes: going_concern (NIF A-2), subsequent_events (NIF B-13) and inflationary_environment (NIF B-10). With "require" the hard close of that period, the seal that sweeps the result, is refused naming each kind not signed; its soft close only warns. With "warn" the year is sealed and the checklist warns. The system evaluates none of the three: a person signs each.',
+    'Governs the box year-attestations-signed of the close checklist, on the last period of a fiscal year (period 13, or December in a year that kept twelve periods). The box is red while the year has no signature of one of the three kinds that closing attestation record writes: going_concern (NIF A-2), subsequent_events (NIF B-13) and inflationary_environment (NIF B-10). With "require" the hard close of that period, the seal that sweeps the result, is refused naming each kind not signed; its soft close only warns. With "warn" the year is sealed and the checklist warns. The system evaluates none of the three: a person signs each.',
   'policy.year_seal_attestations.rationale':
     'NIF A-2, as the corpus of this system carries it, has management evaluate at the closing date whether the entity goes on as a going concern; NIF B-13 separates the events after the close that adjust the figures from those only disclosed; and under NIF B-10 the verification of the economic environment is documented at each annual close. The seal sweeps the result into equity and is undone only by reopening, so refusing it until a person has signed the three, unless the firm answers otherwise, is the conservative option of ADR-0006; warning is for a firm that keeps those signatures elsewhere.',
   'policy.year_seal_attestations.why':
@@ -9220,17 +9220,18 @@ export const EN = {
   'help.closing.fx.revalue.description':
     'Revalue the foreign-currency receivables, payables, banks and accounts marked monetary at the closing rate, and reverse it on day 1 of the next period. It belongs after the soft close; a later run posts only what moved since',
   'help.closing.fx.revalue.argument.period': 'period to revalue: 2026-08, its id, or part of its name',
-  // MNE-001-869 (#1068): closing attest
-  'help.closing.attest.description':
+  // MNE-001-869 (#1068): closing attestation record
+  'help.closing.attestation.description': 'The attestations a person signs before the fiscal year is sealed',
+  'help.closing.attestation.record.description':
     'Sign an attestation the seal of the fiscal year waits for: going_concern (NIF A-2), subsequent_events (NIF B-13) or inflationary_environment (NIF B-10). Each signature is kept; a newer one stands beside it',
-  'help.closing.attest.argument.kind': 'going_concern, subsequent_events or inflationary_environment',
-  'help.closing.attest.argument.year': 'the fiscal year attested: 2026',
-  'help.closing.attest.option.text': 'the statement signed, in your words: the system evaluates none of the three',
-  'help.closing.attest.footer':
-    'Examples:\n  mnemosine closing attest going_concern 2026 --text "No material uncertainty about going concern for the next 12 months."\n  mnemosine closing attest inflationary_environment 2026 --text "Cumulative INPC inflation of 2024-2026 verified: non-inflationary environment."',
-  'closing.attest.unknown_kind': '"{kind}" is not an attestation of the year close. Kinds: {kinds}.',
-  'closing.attest.statement_required': 'An attestation is signed with its statement: pass it with --text.',
-  'closing.attest.signed': '✔ {kind} ({source}) of {year} signed at {signedAt}.',
+  'help.closing.attestation.record.argument.kind': 'going_concern, subsequent_events or inflationary_environment',
+  'help.closing.attestation.record.argument.year': 'the fiscal year attested: 2026',
+  'help.closing.attestation.record.option.text': 'the statement signed, in your words: the system evaluates none of the three',
+  'help.closing.attestation.record.footer':
+    'Examples:\n  mnemosine closing attestation record going_concern 2026 --text "No material uncertainty about going concern for the next 12 months."\n  mnemosine closing attestation record inflationary_environment 2026 --text "Cumulative INPC inflation of 2024-2026 verified: non-inflationary environment."',
+  'closing.attestation.unknown_kind': '"{kind}" is not an attestation of the year close. Kinds: {kinds}.',
+  'closing.attestation.statement_required': 'An attestation is signed with its statement: pass it with --text.',
+  'closing.attestation.signed': '✔ {kind} ({source}) of {year} signed at {signedAt}.',
 
   'closing.fx.revalue.already_run':
     '{period} was already revalued (run {sequence}) and nothing has moved since; nothing was posted again.',

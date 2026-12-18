@@ -27,7 +27,7 @@ describe('MNE-001-869 · the year-attestations-signed box', () => {
     expect(box).toMatchObject({ codigo: 'year-attestations-signed', is_complete: false, severity: 'blocking' });
     expect(box.details).toBe(
       'Not signed for the fiscal year: going_concern (NIF A-2), subsequent_events (NIF B-13), ' +
-        'inflationary_environment (NIF B-10) (closing attest <kind> <year> --text <statement>)'
+        'inflationary_environment (NIF B-10) (closing attestation record <kind> <year> --text <statement>)'
     );
   });
 
@@ -41,7 +41,7 @@ describe('MNE-001-869 · the year-attestations-signed box', () => {
   });
 
   it('closing explain names the command that signs', () => {
-    expect(REMEDIO_DE['year-attestations-signed']).toMatch(/^mnemosine closing attest <kind> <year> --text/);
+    expect(REMEDIO_DE['year-attestations-signed']).toMatch(/^mnemosine closing attestation record <kind> <year> --text/);
   });
 });
 

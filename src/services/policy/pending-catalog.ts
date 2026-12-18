@@ -2313,7 +2313,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     question:
       'Can a fiscal year be sealed before its going concern, subsequent events and inflationary environment attestations are signed?',
     impact:
-      'Governs the box year-attestations-signed of the close checklist, on the last period of a fiscal year (period 13, or December in a year that kept twelve periods). The box is red while the year has no signature of one of the three kinds that closing attest writes: going_concern (NIF A-2), subsequent_events (NIF B-13) and inflationary_environment (NIF B-10). With "require" the hard close of that period, the seal that sweeps the result, is refused naming each kind not signed; its soft close only warns. With "warn" the year is sealed and the checklist warns. The system evaluates none of the three: a person signs each.',
+      'Governs the box year-attestations-signed of the close checklist, on the last period of a fiscal year (period 13, or December in a year that kept twelve periods). The box is red while the year has no signature of one of the three kinds that closing attestation record writes: going_concern (NIF A-2), subsequent_events (NIF B-13) and inflationary_environment (NIF B-10). With "require" the hard close of that period, the seal that sweeps the result, is refused naming each kind not signed; its soft close only warns. With "warn" the year is sealed and the checklist warns. The system evaluates none of the three: a person signs each.',
     options: [
       { value: 'require', label: 'Require: refuse the seal of the year until the three are signed' },
       { value: 'warn', label: 'Warn: seal it and name the attestations not signed' },
