@@ -8,6 +8,7 @@ import { helpLanes } from '../../scripts/language/lanes/help.js';
 import { cliStringsLanes } from '../../scripts/language/lanes/cli-strings.js';
 import { helpExamplesLanes } from '../../scripts/language/lanes/help-examples.js';
 import { serviceStringsLanes } from '../../scripts/language/lanes/service-strings.js';
+import { WHOLE_METER_MS } from '../helpers/whole-meter-budget.js';
 
 // ============================================================
 // EL CONTRATO QUE VALE PARA LOS DIECISÉIS (I2 · issue #144)
@@ -37,9 +38,10 @@ import { serviceStringsLanes } from '../../scripts/language/lanes/service-string
 let LANES: Lane[];
 
 beforeAll(() => {
-  // Los tres metros cuestan unos dos segundos juntos y se corren una vez: la
-  // población de esta prueba es «todo lo que el trinquete va a publicar», y
-  // recortarla a un módulo sería volver al problema.
+  // The whole meter runs once here: this test's population is «everything the
+  // ratchet will publish», and cutting it to one module would bring the
+  // problem back. It costs about 25 s alone and over 85 s with two suites at
+  // once; its ceiling is the measured one of tests/helpers/whole-meter-budget.ts.
   LANES = [
     ...codeLanes(),
     ...docsLanes(),
@@ -50,7 +52,7 @@ beforeAll(() => {
     ...helpExamplesLanes(),
     ...serviceStringsLanes(),
   ];
-}, 120_000);
+}, WHOLE_METER_MS);
 
 describe('lo que el trinquete da por hecho de cualquier carril', () => {
   it('el desglose por archivo suma EXACTAMENTE el total, carril por carril', () => {
