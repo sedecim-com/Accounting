@@ -176,6 +176,7 @@ import { registerAnnualFigureCommand } from './annual-figure-command.js';
 import { registerLegalParameterCommand } from './legal-parameter-command.js';
 import { registerPtuCommand } from './ptu-command.js';
 import { registerIncomeTaxProvisionCommand } from './income-tax-provision-command.js';
+import { registerAnnualIncomeTaxWorkpaperCommand } from './annual-income-tax-workpaper-command.js';
 import { registerPayrollIsnCommands } from './payroll-isn-command.js';
 import { registerGarnishmentCommand } from './garnishment-command.js';
 import { registerEmployeeCommand } from './employee-command.js';
@@ -3673,6 +3674,9 @@ registerPtuCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-300 (#111): the year's current income tax, proposed at close as a
 // draft for review from the fiscal result the accountant captures.
 registerIncomeTaxProvisionCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-850 (#1422): the annual ISR workpaper, from the accounting result to
+// the fiscal result, with the items the accountant captures with their source.
+registerAnnualIncomeTaxWorkpaperCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-328 (#123): the figures of the law with their validity and source, and
 // the import that loads them with their official source and refuses an overlap.
 registerLegalParameterCommand(program, { palette: c, shutdown, reportError });

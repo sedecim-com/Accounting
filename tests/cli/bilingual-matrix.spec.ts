@@ -319,7 +319,8 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   // MNE-001-300: `annual income-tax close`, beside it.
   annual: { figure: 'cifra', 'income-tax': 'isr' },
   'annual figure': { record: 'registrar' },
-  'annual income-tax': { close: 'cerrar' },
+  // MNE-001-850: the annual ISR workpaper (`show`) and its captured items (`record`), beside the close.
+  'annual income-tax': { close: 'cerrar', record: 'registrar', show: 'ver' },
   // MNE-001-298: `ptu close`, the PTU of the year proposed at close.
   ptu: { close: 'cerrar' },
   // MNE-001-328: `legal-parameter list|import`.

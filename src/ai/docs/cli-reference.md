@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 296 of 467 subcommands
+  spelling is `-T` at the root and `-t` on the 298 of 469 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -10617,12 +10617,19 @@ Usage: mnemosine annual income-tax|isr [options] [command]
 The income tax of the year (LISR art. 9, NIF D-4)
 
 Options:
-  -h, --help              display help for command
+  -h, --help                  display help for command
 
 Commands:
-  close|cerrar [options]  Propose the current income tax of the year as a draft
-                          for review, from the fiscal result with its source
-  help [command]          display help for command
+  close|cerrar [options]      Propose the current income tax of the year as a
+                              draft for review, from the fiscal result with its
+                              source
+  record|registrar [options]  Record one item that reconciles the accounting
+                              result with the taxable income of the year, with
+                              its source
+  show|ver [options]          Show the annual ISR workpaper: from the accounting
+                              result to the resultado fiscal, the tax and the
+                              PTU base
+  help [command]              display help for command
 ```
 
 #### `mnemosine annual income-tax close` (alias: cerrar)
@@ -10657,6 +10664,72 @@ The deferred tax of the temporary differences (NIF D-4) is not proposed yet.
 Examples:
   See the income tax of 2026 without writing anything:
     mnemosine annual income-tax close --year 2026 --taxable-result 710000 --provisional-payments 150000 --source "annual computation 2026" --dry-run
+```
+
+#### `mnemosine annual income-tax record` (alias: registrar)
+
+```
+Usage: mnemosine annual income-tax record|registrar [options]
+
+Record one item that reconciles the accounting result with the taxable income of
+the year, with its source
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <yyyy>                            fiscal year whose workpaper the item belongs to (YYYY)
+  --kind <kind>                            the item: inflation_adjustment_accumulable | advances_collected | advances_accumulated_before | non_accumulable_income | non_deductible_expenses | non_deductible_exempt_pay | book_depreciation | tax_depreciation | inflation_adjustment_deductible | book_cost_of_sales | tax_cost_of_sales | credit_loss_allowance | bad_debt_deduction | ptu_paid
+  --amount <amount>                        the amount, zero or more: the kind already says whether it adds or takes off
+  --source <text>                          where the item was read: the schedule, listing or report it comes from
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+Each kind moves one figure in one direction: income ones add to or take off the accumulable income, deduction ones add to or take off the authorized deductions, and ptu_paid is the PTU paid in the year (LISR art. 9 fr. I).
+Nothing is overwritten: the last capture of a kind is the one in force, and the earlier ones stay. Capture 0 to say an item is zero.
+The pending tax losses are not an item: they are the ones `mnemosine annual figure record --kind pending_tax_losses` keeps for the previous year's return.
+
+Examples:
+  The non-deductible expenses of 2026, without writing anything:
+    mnemosine annual income-tax record --year 2026 --kind non_deductible_expenses --amount 60000 --source "non-deductibles listing 2026" --dry-run
+  The tax deduction of investments that replaces the book depreciation:
+    mnemosine annual income-tax record --year 2026 --kind book_depreciation --amount 120000 --source "asset book diff 2026-12-31"
+    mnemosine annual income-tax record --year 2026 --kind tax_depreciation --amount 150000 --source "investment deduction schedule 2026"
+```
+
+#### `mnemosine annual income-tax show` (alias: ver)
+
+```
+Usage: mnemosine annual income-tax show|ver [options]
+
+Show the annual ISR workpaper: from the accounting result to the resultado
+fiscal, the tax and the PTU base
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <yyyy>                            fiscal year of the workpaper (YYYY)
+  -h, --help                               display help for command
+
+The accounting result is the year's revenue less its expenses as the ledger holds them, closing entries left out. The captured items take it to the accumulable income and the authorized deductions; less the PTU paid it is the utilidad fiscal, and less the pending losses updated to June the resultado fiscal, at the rate in force on 31 December (LISR art. 9).
+The PTU base takes off neither the PTU paid nor the losses, and takes off the non-deductible exempt pay (LISR art. 9, last two paragraphs). An item not captured counts as zero, and the paper says so.
+It writes nothing.
+
+Examples:
+  The workpaper of 2026:
+    mnemosine annual income-tax show --year 2026
 ```
 
 ## `mnemosine ptu`
