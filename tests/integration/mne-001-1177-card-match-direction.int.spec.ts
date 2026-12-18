@@ -7,6 +7,11 @@ import { olvidarAlcances, entityScope } from '../../src/database/scope.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import { JournalEntryType } from '../../src/types/index.js';
 import { findBestMatch } from '../../src/services/banking/matching.js';
+import {
+  aplicarCotejos,
+  correrCotejo,
+  crearGrupoDeCotejo,
+} from '../../src/services/banking/match-service.js';
 import bankReconciliationRouter from '../../src/api/rest/routes/bank-reconciliation.js';
 
 // ============================================================
@@ -26,6 +31,13 @@ import bankReconciliationRouter from '../../src/api/rest/routes/bank-reconciliat
 // card is Dr card / Cr bank (a DEBIT line). A customer invoice of 1,160.00 and
 // a vendor bill of 2,230.00, same day, are the decoys the old reading picked.
 // Each case has its own amount because posted book lines outlive `reset`.
+//
+// The CLI's own path (`bank match run|apply|create`, match-service.ts) read
+// the card's statement sign against a document signed in the ledger's frame,
+// so after the matcher was fixed it skipped the right card proposal as
+// `direccion-opuesta` and refused the pairing by hand. It reads the same rule
+// now (`inLedgerFrame`, statement-sign.ts), and an asset account still refuses
+// opposite directions.
 // ============================================================
 
 let f: Fixture;
@@ -221,5 +233,79 @@ describe('MNE-001-1177 · a credit-card line is matched in the liability frame',
     const found = await best(checking, tx);
     expect(found).toBe(inv);
     expect(found).not.toBe(b);
+  });
+});
+
+describe('MNE-001-1177 · the CLI match path reads a credit-card line in the liability frame', () => {
+  const scope = () => entityScope(f.tenantId, f.entityId);
+  const ctx = () => ({ userId: f.userId });
+
+  it('`bank match run` applies a 5,800.00 card purchase to the expense paid with the card, not to a same-day invoice', async () => {
+    await reset();
+    await invoice('5800.00');
+    const expense = await cardEntry('5800.00', 'credit', await expenseAccount(), 'Compra con tarjeta, run');
+    const tx = await bankTx(card, '5800.00');
+
+    const r = await correrCotejo(scope(), { cuentaId: card, txId: tx }, ctx());
+    expect(r.omitidos).toEqual([]);
+    expect(r.aplicados.map((a) => [a.txId, a.tipo, a.entidadId, a.importe])).toEqual([
+      [tx, 'journal_entry_line', expense, '5800.0000'],
+    ]);
+    const sealed = await query<{ is_reconciled: boolean }>(
+      'SELECT is_reconciled FROM journal_entry_lines WHERE id = $1', [expense]
+    );
+    expect(sealed.rows[0].is_reconciled).toBe(true);
+  });
+
+  it('`bank match apply` applies a 6,960.00 card purchase to the vendor bill', async () => {
+    await reset();
+    await invoice('6960.00');
+    const b = await bill('6960.00');
+    const tx = await bankTx(card, '6960.00');
+
+    const r = await aplicarCotejos(scope(), [tx], ctx());
+    expect(r.omitidos).toEqual([]);
+    expect(r.aplicados.map((a) => [a.txId, a.tipo, a.entidadId])).toEqual([[tx, 'bill', b]]);
+  });
+
+  it('`bank match create` accepts a 8,120.00 card purchase against the CREDIT line on the card, totals in the ledger frame', async () => {
+    await reset();
+    const expense = await cardEntry('8120.00', 'credit', await expenseAccount(), 'Compra con tarjeta, create');
+    const tx = await bankTx(card, '8120.00');
+
+    const g = await crearGrupoDeCotejo(scope(), { cuentaId: card, banco: [tx], libros: [{ id: expense }] }, ctx());
+    expect(g.cuadre).toMatchObject({ totalBanco: '-8120.0000', totalLibros: '-8120.0000', diferencia: '0.0000', cuadra: true });
+    expect(g.cotejos.map((c) => [c.txId, c.entidadId, c.importe, c.parcial])).toEqual([[tx, expense, '8120.0000', false]]);
+  });
+
+  it('`bank match create` accepts a 9,280.00 payment to the card (−) against the DEBIT line on the card', async () => {
+    await reset();
+    const payment = await cardEntry('9280.00', 'debit', f.roles.banco ?? Object.values(f.cuentas)[0], 'Pago a la tarjeta, create');
+    const tx = await bankTx(card, '-9280.00');
+
+    const g = await crearGrupoDeCotejo(scope(), { cuentaId: card, banco: [tx], libros: [{ id: payment }] }, ctx());
+    expect(g.cuadre).toMatchObject({ totalBanco: '9280.0000', totalLibros: '9280.0000', cuadra: true });
+  });
+
+  it('on a card, `bank match create` still refuses opposite directions: a purchase against a customer invoice', async () => {
+    await reset();
+    const inv = await invoice('10440.00');
+    const tx = await bankTx(card, '10440.00');
+    await expect(
+      crearGrupoDeCotejo(
+        scope(), { cuentaId: card, banco: [tx], libros: [{ id: inv, tipo: 'invoice' }], residual: 'keep' }, ctx()
+      )
+    ).rejects.toMatchObject({ messageKey: { key: 'error.VALIDATION_ERROR.bank_match.opposite_directions' } });
+  });
+
+  it('an asset account reads as before: `bank match create` refuses a deposit against a vendor bill', async () => {
+    await reset();
+    const b = await bill('11600.00');
+    const tx = await bankTx(checking, '11600.00');
+    await expect(
+      crearGrupoDeCotejo(
+        scope(), { cuentaId: checking, banco: [tx], libros: [{ id: b, tipo: 'bill' }], residual: 'keep' }, ctx()
+      )
+    ).rejects.toMatchObject({ messageKey: { key: 'error.VALIDATION_ERROR.bank_match.opposite_directions' } });
   });
 });

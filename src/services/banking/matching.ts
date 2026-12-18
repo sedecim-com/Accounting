@@ -8,6 +8,7 @@ import { bankLineInAccountCurrencySql } from '../reporting/report-service.js';
 import { thresholdInDocumentCurrency } from '../xml-ingestion/threshold-currency.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import type { BankTransaction } from '../../types/index.js';
+import { inLedgerFrame } from './statement-sign.js';
 
 // ============================================================
 // MATCHING ALGORITHM (4-Tier Rule System from Spec)
@@ -367,18 +368,6 @@ export function evaluarReglas(
 // CANDIDATE COLLECTION
 // ============================================================
 
-/**
- * A bank amount in the ledger's frame, debit positive: as it moves the
- * account's GL line. An asset's statement already reads so; a credit card's
- * is stored debt positive and is negated. The same rule as `enMarcoDelMayor`
- * (reconciliation-service.ts), which this file cannot import without a cycle
- * through match-service.
- */
-function inLedgerFrame(accountType: string | undefined, amount: string): Decimal {
-  const d = new Decimal(amount);
-  return accountType === 'credit-card' ? d.negated() : d;
-}
-
 async function getCandidates(
   bankAccountId: string,
   tx: BankTransaction,
@@ -436,10 +425,11 @@ async function getCandidates(
   // prints it, the debt positive (MNE-001-1154), so there a charge is positive
   // and a payment to the card negative: the reverse of an asset. The account's
   // type decides, never the file's format: the line is read from
-  // `bank_transactions`, as every reader stored it. `inLedgerFrame` turns it round, as `enMarcoDelMayor`
-  // does for the balance, and a card charge then reads payables and CREDIT
-  // lines on the card's GL account (Dr expense / Cr card), a payment to the
-  // card receivables and DEBIT lines (Dr card / Cr bank).
+  // `bank_transactions`, as every reader stored it. `inLedgerFrame`
+  // (statement-sign.ts, the rule `enMarcoDelMayor` and the CLI's match gates
+  // read too) turns it round, and a card charge then reads payables and
+  // CREDIT lines on the card's GL account (Dr expense / Cr card), a payment to
+  // the card receivables and DEBIT lines (Dr card / Cr bank).
   const direction = inLedgerFrame(cuenta.account_type, tx.amount);
   const isDeposit = direction.isPositive() && !direction.isZero();
   // `isZero` on both sides: a negated zero is -0, which Decimal calls negative.
