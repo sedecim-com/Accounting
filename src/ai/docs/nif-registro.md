@@ -32,6 +32,37 @@ cumplir). Consecuencias de registro:
   ISR el ingreso se acumula completo al primero de CFDI, prestación o cobro
   (LISR art. 17 fr. I): el papel del pago provisional suma el abono neto del año
   a la 2158, así que no lo restes a mano.
+- **Anticipo de clientes cobrado (2150, rol `anticipo_clientes`):** en libros
+  es pasivo hasta que se aplica a su factura; para el ISR es ingreso al
+  cobrarse. La LISR, en el texto de la Cámara de Diputados
+  (https://www.diputados.gob.mx/LeyesBiblio/pdf/LISR.pdf, «Última Reforma DOF
+  13-11-2026», leído el 2026-12-17), art. 17: «se considera que los ingresos
+  se obtienen, en aquellos casos no previstos en otros artículos de la misma,
+  en las fechas que se señalan conforme a lo siguiente tratándose de: I.
+  Enajenación de bienes o prestación de servicios, cuando se dé cualquiera de
+  los siguientes supuestos, el que ocurra primero: a) Se expida el
+  comprobante fiscal que ampare el precio o la contraprestación pactada. b)
+  Se envíe o entregue materialmente el bien o cuando se preste el servicio.
+  c) Se cobre o sea exigible total o parcialmente el precio o la
+  contraprestación pactada, aun cuando provenga de anticipos.» Qué hace con
+  eso el papel del pago provisional (`filing workpaper generate --form isr`)
+  lo decide la clave del panel `provisional_isr_customer_advances`
+  (MNE-001-914). Con `add` (por omisión: el pago nunca queda corto) suma a los
+  ingresos nominales el abono neto del año a las cuentas de ese rol de los
+  cobros registrados con su tratamiento de IVA (`receipt record --tax-rate`,
+  o el excedente de un cobro que toma el de sus facturas), por su base y ya
+  sin IVA: el cobro abona la base, su aplicación a
+  la factura la carga mientras la factura abona el ingreso, así que la venta
+  cuenta una sola vez; un traspaso entre clientes no suma nada. Lo nombra el
+  aviso `ISR-WP-ADVANCES-ADDED` con cuenta e importe, y el renglón de ingresos
+  nominales se traza a la 2150 y a las pólizas de esos cobros. El efectivo a
+  cuenta sin tratamiento todavía lleva su IVA y un CFDI de anticipo se abonó
+  por su documento: siguen en el aviso `ISR-WP-ADVANCES` con su importe, para
+  que una persona los sume sin IVA al declarar, menos los ya facturados. Con
+  `warn_only` no se suma nada y el aviso lista todo lo abonado a la 2150 en el
+  año, como antes de la clave. Ejemplo: ventas 800,000.00, coeficiente
+  0.1000, tasa 30 %: 80,000.00 y 24,000.00 sin el anticipo; con un anticipo de
+  116,000.00 al 16 % (base 100,000.00 en la 2150), 90,000.00 y 27,000.00.
 - **Utilidad en venta de activo fijo (4330, rol `utilidad_venta_activo`):** es
   la utilidad CONTABLE que deja `asset dispose --proceeds`, no un ingreso del
   pago provisional (revisión de decisiones #1505). La LISR, en el texto de la
