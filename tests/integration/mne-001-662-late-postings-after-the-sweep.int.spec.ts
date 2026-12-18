@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { crearInquilino, acceptSealOverUnsealedMonths, type Fixture } from './helpers/tenant-fixture.js';
+import {
+  crearInquilino, acceptSealOverUnsealedMonths, postAnythingIntoSoftClosedPeriods, type Fixture,
+} from './helpers/tenant-fixture.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { createJournalEntry, reverseJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import {
@@ -68,7 +70,13 @@ async function sealedYear(name: string, december: 'soft' | 'hard'): Promise<Book
     [f.entityId, YEAR]
   );
   const periods = new Map(r.rows.map((p) => [p.period_number, p.id]));
-  if (december === 'soft') await acceptSealOverUnsealedMonths(f);
+  if (december === 'soft') {
+    await acceptSealOverUnsealedMonths(f);
+    // The late sale is a standard entry into the soft-closed December: this
+    // spec tests what the sweep misses, so the firm states soft close's old
+    // answer (MNE-001-868).
+    await postAnythingIntoSoftClosedPeriods(f);
+  }
   await entry(f, `${YEAR}-03-10`, 'March sale', f.roles.banco, f.cuentas['4100'], '10000.0000');
   await entry(f, `${YEAR}-12-10`, 'December cost', f.cuentas['5100'], f.roles.banco, '6000.0000');
   for (let month = 1; month <= 12; month++) {

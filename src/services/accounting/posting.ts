@@ -7,6 +7,7 @@ import type pg from 'pg';
 import { withTransaction, currentTenant } from '../../database/connection.js';
 import { traeCamposFx, verificarOrigenFx, finerThanMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
 import { validateJournalEntry } from './validation.js';
+import { judgeSoftClosedPosting } from './soft-close-posting.js';
 import { nextEntityNumber } from '../../utils/sequence.js';
 import { AccountingError, ErrorCodes } from '../../utils/errors.js';
 import { blockchainOrchestrator } from '../blockchain/orchestrator.js';
@@ -445,8 +446,9 @@ export async function createJournalEntry(
 
     // Auto-post if configured (inline within same transaction)
     if (options?.autoPost) {
-      // Validate
-      const validation = await validateJournalEntry(entry, entryLines);
+      // Validate. A soft-closed period is judged under the lock below, where
+      // its refusal keeps its key (MNE-001-868).
+      const validation = await validateJournalEntry(entry, entryLines, { softCloseJudgedUnderLock: true });
       if (!validation.isValid) {
         throw new AccountingError(
           'VALIDATION_FAILED',
@@ -464,7 +466,7 @@ export async function createJournalEntry(
       const notaSoD = await autorizarPosteo(entry, tenantId, createdBy);
 
       // Mismo candado que postJournalEntry (R1): el autoPost también postea.
-      await bloquearPeriodoParaPostear(client, entry.fiscal_period_id);
+      await bloquearPeriodoParaPostear(client, entry, tenantId);
 
       const now = new Date();
       await client.query(
@@ -576,8 +578,9 @@ export async function postJournalEntry(
       [entryId]
     );
 
-    // Validate
-    const validation = await validateJournalEntry(entry, linesResult.rows);
+    // Validate. A soft-closed period is judged under the lock below, where
+    // its refusal keeps its key (MNE-001-868).
+    const validation = await validateJournalEntry(entry, linesResult.rows, { softCloseJudgedUnderLock: true });
     if (!validation.isValid) {
       throw new AccountingError(
         'VALIDATION_FAILED',
@@ -588,7 +591,8 @@ export async function postJournalEntry(
     // Se resuelve una sola vez y sirve para tres cosas: la política de
     // segregación, la auditoría y la atestación. Es la variante ESTRICTA
     // —lanza si no resuelve—, así que no hace falta condicionar el titular
-    // como hacen reverse y void, que usan la blanda.
+    // como hacen reverse y void, que usan la blanda. (MNE-001-868: and the
+    // soft-close key, which the period lock below reads with it.)
     const tenantId = await tenantParaAuditoria(client, entry.entity_id);
 
     // F01 · MAKER-CHECKER HUMANO (decisión §5, resuelta como panel).
@@ -605,7 +609,7 @@ export async function postJournalEntry(
     // podía colarse entre la lectura y el UPDATE. El FOR SHARE se cruza con
     // el FOR UPDATE del cierre: o el posteo entra antes de que el cierre
     // tome su foto del checklist, o espera a que el cierre decida.
-    await bloquearPeriodoParaPostear(client, entry.fiscal_period_id);
+    await bloquearPeriodoParaPostear(client, entry, tenantId);
 
     // Post the entry
     const now = new Date();
@@ -683,17 +687,20 @@ export async function postJournalEntry(
  * periodo cuyo checklist ya se había fotografiado sin él. El FOR SHARE se
  * cruza con el FOR UPDATE que el cierre toma sobre su fila: los posteos
  * concurren entre sí (SHARE no bloquea SHARE) y el cierre serializa contra
- * todos. La re-verificación usa la MISMA regla que la validación
- * (hard_close/locked rechazan; future/soft_close son compuerta de política,
- * no barrera) para no cambiar comportamiento, sólo cerrar la carrera.
+ * todos. La re-verificación usa la MISMA regla que la validación.
+ * MNE-001-868: hard_close and locked refuse; soft_close takes what the panel
+ * key `soft_close_posting` says, and its refusal is thrown here, by key;
+ * future only warns. A soft close that commits while the entry is in flight
+ * judges it as if it had come first.
  */
 async function bloquearPeriodoParaPostear(
   client: pg.PoolClient,
-  fiscalPeriodId: string
+  entry: Pick<JournalEntry, 'fiscal_period_id' | 'entity_id' | 'entry_type' | 'source_type' | 'is_reversal'>,
+  tenantId: string
 ): Promise<void> {
   const r = await client.query<{ status: string; period_name: string }>(
     'SELECT status, period_name FROM fiscal_periods WHERE id = $1 FOR SHARE',
-    [fiscalPeriodId]
+    [entry.fiscal_period_id]
   );
   const p = r.rows[0];
   if (!p) {
@@ -705,6 +712,7 @@ async function bloquearPeriodoParaPostear(
       { key: 'error.PERIOD_CLOSED.in_flight', params: { period: p.period_name, status: p.status } }
     );
   }
+  await judgeSoftClosedPosting({ tenantId, entityId: entry.entity_id }, p, entry, client);
 }
 
 async function tenantParaAuditoria(client: pg.PoolClient, entityId: string): Promise<string> {
