@@ -36,6 +36,12 @@ export type AccountRole =
   // Cost of sales (#1508): where a purchase from a vendor that supplies merchandise
   // for resale posts on direct-cost books (LISR art. 39; Anexo 24, 501).
   | 'costo_ventas'
+  // The inventory cost engine (#1464, MNE-001-1204): where a count difference
+  // or a write-down to net realisable value is charged (the adjustment role,
+  // 5100 until a firm points it at a line of its own), and the allowance that
+  // carries the write-down (the contra-asset 1149). Their readers are the
+  // count and NRV drafts of parts 10 and 11.
+  | 'ajuste_inventario' | 'estimacion_inventario'
   | 'devolucion_compras' | 'anticipo_proveedores' | 'cxp'
   // Creditable VAT. Under PPD it is credited when PAYING (with the REP), not on receipt.
   | 'iva_acreditable' | 'iva_pendiente_acreditar'
