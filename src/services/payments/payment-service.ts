@@ -31,6 +31,7 @@ import {
   reclassRoles, DISCOUNT_VAT_CORRECTION_SOURCE,
 } from '../accounting/iva-cash-basis.js';
 import { iepsKeptOnAccount, iepsMovedForInvoice, iepsTakenByRows } from '../accounting/ieps-cash-basis.js';
+import { storeIepsReleased } from '../accounting/received-ieps-release.js';
 import { atMinorUnit, finerThanMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
 import {
   ADVANCE_TREATMENTS, advanceBackOnAccount, advanceSourceNote, backAsAdvance, cancelsUncausedIva, isAdvanceTreatment, capKept, keptIvaOf, iepsBackOf, iepsTakeOf,
@@ -4009,7 +4010,7 @@ export async function applyVendorPayment(
       filas.push({ allocId, billId: bill.id });
     }
 
-    const { entry, ivaPorGasto, ivaNoAcreditablePorGasto, discountVatByBill } = await postVendorApplicationEntry(
+    const { entry, ivaPorGasto, ivaNoAcreditablePorGasto, discountVatByBill, iepsByBill } = await postVendorApplicationEntry(
       client,
       {
         id: pago.id, entity_id: entityId, payment_number: pago.payment_number,
@@ -4037,6 +4038,12 @@ export async function applyVendorPayment(
         `UPDATE payment_applications SET iva_reclass_amount = $1, discount_iva_amount = $2 WHERE id = $3`,
         [ivaPorGasto.get(fila.billId) ?? '0', discountVatByBill.get(fila.billId) ?? '0', fila.allocId]
       );
+      // MNE-001-495 · and the received IEPS it made creditable, 0 included, so an unapply gives it back.
+      await storeIepsReleased(client, entityId, {
+        paymentId, paymentNumber: pago.payment_number, applicationId: fila.allocId,
+        billNumber: documentos.find((d) => d.id === fila.billId)?.numero ?? fila.billId,
+        amount: iepsByBill.get(fila.billId) ?? '0',
+      });
     }
 
     await registrarAuditoria(client, {
@@ -4241,10 +4248,11 @@ export async function unapplyVendorPayment(
 
     const live = await client.query<{
       id: string; amount_applied: string; discount_amount: string; iva_reclass_amount: string | null;
-      discount_iva_amount: string;
+      discount_iva_amount: string; ieps_reclass_amount: string;
     }>(
       `SELECT id, amount_applied::text, COALESCE(discount_amount, 0)::text AS discount_amount,
-              iva_reclass_amount::text, COALESCE(discount_iva_amount, 0)::text AS discount_iva_amount
+              iva_reclass_amount::text, COALESCE(discount_iva_amount, 0)::text AS discount_iva_amount,
+              COALESCE(ieps_reclass_amount, 0)::text AS ieps_reclass_amount
          FROM payment_applications
         WHERE payment_id = $1 AND bill_id = $2 AND unapplied_at IS NULL
         FOR UPDATE`,
@@ -4280,6 +4288,9 @@ export async function unapplyVendorPayment(
     // MNE-001-597: the discount's VAT that left 1135 goes back to it; a row
     // written before 341 stores NULL, read as 0, because its VAT never left.
     const discountIva = live.rows.reduce((s, r) => s.plus(r.discount_iva_amount), new Decimal(0));
+    // MNE-001-495: the received IEPS the rows made creditable goes back to its pending role; a row
+    // written before 409 stores NULL, read as 0, because it released none.
+    const ieps = live.rows.reduce((s, r) => s.plus(r.ieps_reclass_amount), new Decimal(0));
     const ids = live.rows.map((r) => r.id);
     const reopened = amount.plus(discount);
 
@@ -4315,7 +4326,7 @@ export async function unapplyVendorPayment(
       },
       {
         billNumber: bill.bill_number, amount: amount.toFixed(4), discount: discount.toFixed(4),
-        discountIva: discountIva.toFixed(4), iva: iva.toFixed(4), date,
+        discountIva: discountIva.toFixed(4), iva: iva.toFixed(4), ieps: ieps.toFixed(4), date,
       },
       userId
     );
