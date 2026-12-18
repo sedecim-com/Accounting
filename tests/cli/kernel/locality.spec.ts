@@ -223,6 +223,9 @@ describe('the locality baseline', () => {
       // MNE-001-943 · it reads the database only.
       'ptu allocate': local({ remote: 'server', file_outputs: ['output'] }),
       'web start': local({ file_outputs: ['output'], long_running: true }),
+      // MNE-001-888 · they write a draft and its audit row to the database only.
+      'prepaid cancel': local({ remote: 'server', file_outputs: ['output'] }),
+      'deferred-revenue cancel': local({ remote: 'server', file_outputs: ['output'] }),
     });
   });
 });

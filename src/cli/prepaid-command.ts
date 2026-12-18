@@ -73,6 +73,7 @@ import {
 } from './kernel/index.js';
 import { changePolicyHint } from '../services/policy/policy-hint.js';
 import { isRealCalendarDate } from '../utils/calendar-date.js';
+import { registerCancelLeaf } from './schedule-cancel-leaf.js';
 
 // ============================================================
 // mnemosine prepaid · pago-anticipado
@@ -1367,6 +1368,9 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
       return result.errors.length > 0 ? ExitCode.VALIDATION : ExitCode.OK;
     })
   );
+
+  // ---- prepaid cancel (MNE-001-888) --------------------------------------
+  registerCancelLeaf(prepaid, 'prepaid_expense', { palette: deps.palette, home: deps.home, run });
 }
 
 /**
