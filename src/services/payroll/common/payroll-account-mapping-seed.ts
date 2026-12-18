@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import { v4 as uuidv4 } from 'uuid';
 import { withTransaction } from '../../../database/connection.js';
+import { C_CODAGRUP } from '../../accounting/sat-agrupadores-catalogo.js';
 
 // ============================================================
 // SEED OF THE PAYROLL → GL MAPPING
@@ -37,6 +38,17 @@ export interface PayrollAccountSpec {
 
 /** Buckets `gl-posting-service` resolves. The first three are mandatory there. */
 export const REQUIRED_BUCKETS = ['wages_expense', 'payroll_tax_expense', 'cash_payroll'] as const;
+
+/**
+ * MNE-001-941: the SAT's own name for a grouping code (c_CodAgrup), read from
+ * the official catalogue rather than retyped, so the account and the authority
+ * say the same words. A code missing there is a programming error.
+ */
+function officialName(code: string): string {
+  const row = C_CODAGRUP.find((r) => r.codigo === code);
+  if (!row) throw new Error(`c_CodAgrup has no ${code}`);
+  return row.nombre;
+}
 
 /**
  * México. LOS CÓDIGOS NO PUEDEN CHOCAR CON LOS DE OTRA SEMILLA.
@@ -127,6 +139,21 @@ export const MX_PAYROLL_ACCOUNTS: PayrollAccountSpec[] = [
       'Subsidio al empleo entregado en efectivo al trabajador que el patrón decide no ' +
       'acreditar contra el ISR retenido a otros.',
   },
+  {
+    // MNE-001-941: the run's entry carries the ISN by state. Anexo 24 files it
+    // under 601.29 (the state payroll tax, an expense) and 213.04 (that tax
+    // payable): 6119 next to the payroll expenses, 2137 next to the other
+    // taxes payable (2130, 2135). Each takes the SAT's own name for its
+    // grouping code, as published (rule 5 of docs/language.md).
+    code: '6119', name: officialName('601.29'), account_type: 'expense',
+    normal_balance: 'debit', fs_category: 'operating_expenses',
+    description: 'State payroll tax the employer owes, by state.',
+  },
+  {
+    code: '2137', name: officialName('213.04'), account_type: 'liability',
+    normal_balance: 'credit', fs_category: 'current_liabilities',
+    description: 'State payroll tax accrued by the pay runs and not yet paid to the state.',
+  },
 ];
 
 export const MX_BUCKET_MAP: Record<string, string> = {
@@ -139,6 +166,11 @@ export const MX_BUCKET_MAP: Record<string, string> = {
   garnishment_payable: '2165',
   benefits_payable: '2185',
   subsidio_empleo_expense: '6118',
+  // MNE-001-941. 2160, wages payable, is REUSED from account-roles-seed,
+  // which creates it in every chart, as 1111 and 2130 are from the base chart.
+  wages_payable: '2160',
+  isn_expense: '6119',
+  isn_payable: '2137',
 };
 
 /**
@@ -227,6 +259,7 @@ export const US_BUCKET_MAP: Record<string, string> = {
   state_tax_payable: '2154',
   garnishment_payable: '2156',
   benefits_payable: '2157',
+  wages_payable: '2160',       // wages payable, of account-roles-seed in every chart (MNE-001-941)
 };
 
 /** Los dos carriles de nómina que existen. 'USA' es la clave de COUNTRY_PROFILES. */
