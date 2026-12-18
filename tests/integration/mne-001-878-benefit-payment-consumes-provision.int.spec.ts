@@ -5,6 +5,7 @@ import Decimal from 'decimal.js';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
+import { keepDailySalaryDivisor365 } from './helpers/daily-salary-divisor.js';
 import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { getPolicy, reopenPolicy, resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { seedPayrollAccountMapping } from '../../src/services/payroll/common/payroll-account-mapping-seed.js';
@@ -66,6 +67,7 @@ interface Company {
 
 async function company(f: Fixture): Promise<Company> {
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
+  await keepDailySalaryDivisor365(f);
   await seedPayrollAccountMapping(f.entityId, f.tenantId, 'MX', f.userId);
   await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
   const scheduleId = uuidv4();
