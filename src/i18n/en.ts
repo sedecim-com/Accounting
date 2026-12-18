@@ -1553,6 +1553,57 @@ export const EN = {
   'error.ASSET_DISPOSAL_NOT_REVERSIBLE':
     'Entry {entry} disposed of asset {asset}: reversing or voiding it alone would put the cost back on the books while the asset stays disposed and the monthly run skips it. Undo the disposal with mnemosine asset restore {asset} --reason "...": it reverses this entry and gives the asset back its state in one step. Nothing was written.',
   // ---- end of MNE-001-879, part 1 ----
+  // ---- MNE-001-1204 · inventory cost engine, part 3 of 14: the key inventory_cost_formula, the LIFO refusals and the item master (issue #1464) ----
+  'policy.inventory_cost_formula.question': 'Which cost formula do the entity\'s interchangeable inventory items use?',
+  'policy.inventory_cost_formula.impact':
+    'Governs the formula an item is born with; cost-formula.ts reads it once for each `inventory item create`, and the item keeps that formula afterwards. With "weighted_average" a sale will be costed at the average cost of what is on hand. With "fifo" the units bought first leave first. LIFO is refused by key: NIF C-4 and IAS 2 do not admit it, and on US GAAP books it waits for the United States work of release 1.2. Items are created only under lleva_inventarios = perpetuos, and no sale posts its cost yet.',
+  'policy.inventory_cost_formula.rationale':
+    'NIF C-4, as the registry manual of this system summarises it, accepts identified cost, average and FIFO and does not permit UEPS (LIFO); IAS 2, as the IFRS manual of this system carries it, admits FIFO or weighted average for interchangeable items, prohibits LIFO and asks for the same formula for inventories of similar nature and use. When prices rise, the weighted average carries the lower inventory and the higher cost of sales of the two, the conservative option of ADR-0006. FIFO is also admitted, and stays for the firm that decides it.',
+  'policy.inventory_cost_formula.why':
+    'Both formulas are admitted for goods that can be exchanged for one another, and they give a different cost of sales and a different inventory when prices move. Which one the books keep is the firm\'s choice.',
+  'policy.inventory_cost_formula.what': 'Each item you create takes the formula answered here and keeps it. A LIFO answer I refuse, naming the norm.',
+  'policy.inventory_cost_formula.if_skipped': 'Each item is created under the weighted average.',
+  'policy.inventory_cost_formula.option.weighted_average': 'Weighted average: a sale at the average cost of what is on hand',
+  'policy.inventory_cost_formula.option.fifo': 'First in, first out: the units bought first leave first',
+  'error.INVENTORY_LIFO_NOT_ADMITTED.nif_ias':
+    'LIFO is not an admitted cost formula on {books} books: NIF C-4, as the registry manual of this system summarises it, says «UEPS no está permitido», and IAS 2, as its IFRS manual carries it, prohibits LIFO. Answer weighted_average or fifo. Nothing was written.',
+  'error.INVENTORY_LIFO_NOT_ADMITTED.us_gaap':
+    'LIFO is not available on {books} books yet: it waits for the United States work of release 1.2. Answer weighted_average or fifo. Nothing was written.',
+  'error.INVENTORY_COST_FORMULA_UNKNOWN':
+    '"{value}" is not a cost formula of inventory_cost_formula: the engine costs by {options}. Fix it with mnemosine pending. Nothing was written.',
+  'error.INVENTORY_NOT_PERPETUAL':
+    '{entity} answers lleva_inventarios = {method}: the cost engine runs only on perpetual inventories (perpetuos), where a purchase of merchandise goes to inventory and its cost leaves with the sale. Under {method} the purchase already posts to cost of sales, and an item would record the same goods twice. Change the answer with mnemosine pending, or keep posting as today. Nothing was written.',
+  'error.INVENTORY_MANUFACTURING_NOT_SUPPORTED':
+    'An item of type {type} is not created: the engine costs merchandise bought for resale only. A raw material, a work in process or a finished good also carries the cost of conversion, direct labour and production overhead with the fixed part absorbed at normal capacity (IAS 2, as the IFRS manual of this system carries it), and none of that is built. Nothing was written.',
+  'error.MISSING_ROLE_ACCOUNT.inventory_item':
+    '{entity} has no account for the {role} role, which an item takes one of its accounts from. Map it with mnemosine account role set {role} <account>, or seed the missing roles with mnemosine account role seed. Nothing was written.',
+  'inventory.item.type_unknown': '"{type}" is not an item type; the types are {types}.',
+  'inventory.item.code_invalid': '"{code}" is not an item code: it takes 1 to 50 characters.',
+  'inventory.item.name_invalid': 'An item needs a name of 1 to 255 characters.',
+  'inventory.item.code_taken': '{code} is already an item of this entity. Nothing was written.',
+  'inventory.item.not_found': 'This entity has no item {code}.',
+  'inventory.item.status_unknown': '--status takes active or inactive (got "{value}").',
+  'inventory.item.created': 'Item {code} created: {name}',
+  'inventory.item.created_detail': '({formula}; inventory {inventory}, cost of sales {cogs})',
+  'help.inventory.description': 'The inventory cost engine: items of merchandise, their cost and the cost of sales',
+  'help.inventory.item.description': 'The item master: the merchandise an entity buys and sells',
+  'help.inventory.item.create.description':
+    'Create an item of merchandise, with the formula of inventory_cost_formula and its accounts from the roles',
+  'help.inventory.item.create.argument.code': 'the item code, unique in the entity',
+  'help.inventory.item.create.option.name': 'the item name',
+  'help.inventory.item.create.option.description': 'a longer description',
+  'help.inventory.item.create.option.type': 'the item type: {types}; only merchandise is costed',
+  'help.inventory.item.create.option.json': 'JSON output',
+  'help.inventory.item.create.footer':
+    'The entity must answer lleva_inventarios = perpetuos. The item takes the formula inventory_cost_formula gives when it is created (weighted_average or fifo; LIFO is refused) and keeps it; its inventory, cost-of-sales and revenue accounts are those of the roles inventario, costo_ventas and ingreso. Nothing is posted: the item is born with no units and no value.\n\nExamples:\n  mnemosine inventory item create SODA-600 --name "Cola soda 600 ml" --entity "Acme SA"\n  mnemosine inventory item create SODA-600 --name "Cola soda 600 ml" --json',
+  'help.inventory.item.list.description': 'List the items of the entity with their formula, units, value and accounts',
+  'help.inventory.item.list.footer':
+    'Examples:\n  mnemosine inventory item list --entity "Acme SA"\n  mnemosine inventory item list --status inactive --json',
+  'help.inventory.item.show.description': 'Show one item: its formula, units, value, average unit cost and accounts',
+  'help.inventory.item.show.argument.code': 'the item code',
+  'help.inventory.item.show.footer':
+    'Examples:\n  mnemosine inventory item show SODA-600 --entity "Acme SA"\n  mnemosine inventory item show SODA-600 --json',
+  // ---- end of MNE-001-1204 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together (issue #1069) ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':
     '{asset} is {status}: no approved disposal of it stands, so there is nothing to undo. Nothing was written.',
@@ -2030,7 +2081,7 @@ export const EN = {
   'policy.inventory_method.question':
     'Which inventory system does the company keep for its merchandise?',
   'policy.inventory_method.impact':
-    'Governs received CFDIs of merchandise. Perpetual: a CFDI from a vendor marked as a merchandise supplier, whatever its amount, and any CFDI at or above the capitalization threshold are held with inventory (1140) among the answers; nothing reaches 1140 without a person, and no sale posts its cost yet. Periodic or no inventory control: a purchase from a vendor marked as a merchandise supplier posts to cost of sales (5100) with no question, and inventory is not offered; the year-end adjustment to the counted inventory is not posted yet. A vendor not marked keeps its expense account under all three.',
+    'Governs received CFDIs of merchandise. Perpetual: a CFDI from a vendor marked as a merchandise supplier, whatever its amount, and any CFDI at or above the capitalization threshold are held with inventory (1140) among the answers; nothing reaches 1140 without a person, and no sale posts its cost yet. Periodic or no inventory control: a purchase from a vendor marked as a merchandise supplier posts to cost of sales (5100) with no question, and inventory is not offered; the year-end adjustment to the counted inventory is not posted yet. A vendor not marked keeps its expense account under all three. `inventory item create` gives an entity an item only under perpetual inventories (item-service.ts).',
   'policy.inventory_method.rationale':
     'LISR art. 76 fr. XIV requires a company to keep its inventory control under the perpetual system, and CFF art. 55 fr. IV allows a presumptive assessment when the control is not kept. The default posts nothing without a person: it only adds inventory to the answers of a held merchandise CFDI.',
   'policy.inventory_method.why':
