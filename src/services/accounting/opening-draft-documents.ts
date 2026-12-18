@@ -3,6 +3,7 @@ import { ConflictError } from '../../utils/errors.js';
 import { keyed, writeOpeningInvoices, type OpeningInvoicesPlan } from '../ar/opening-invoices.js';
 import { writeOpeningBills, type OpeningBillsPlan } from '../ap/opening-bills.js';
 import type { OpeningFinding } from './opening-balance.js';
+import { sealYearOfOpening } from './opening-prior-year.js';
 
 // ============================================================
 // THE DOCUMENTS OF A DRAFT OPENING WAIT FOR `entry post` (decision review #1510)
@@ -96,7 +97,8 @@ export async function keepDraftOpeningDocuments(
  * when it is an opening that kept documents, writes its invoices and bills,
  * hanging from it, as a load that posts writes them. Any other
  * entry, or an opening with nothing kept, returns 0 having read at most its
- * own row.
+ * own row. An opening dated on its year's last day also seals that year
+ * here, as a load that posts does (MNE-001-1216).
  */
 export async function writeDraftOpeningDocuments(
   client: pg.PoolClient,
@@ -104,6 +106,7 @@ export async function writeDraftOpeningDocuments(
   userId: string
 ): Promise<number> {
   if (entry.source_type !== 'opening_balance') return 0;
+  await sealYearOfOpening(client, entry.entity_id, entry.id, userId);
   const r = await client.query<{ opening_documents: DraftOpeningDocuments | null }>(
     `SELECT opening_documents FROM journal_entries WHERE id = $1 AND entity_id = $2`,
     [entry.id, entry.entity_id]

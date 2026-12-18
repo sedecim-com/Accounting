@@ -7,6 +7,7 @@ import * as path from 'node:path';
 import pg from 'pg';
 import { closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { copyTree, type TreeCopy } from './helpers/tree-copy.js';
 import {
   SQL_POLITICAS_DIRECTAS,
   discrimina,
@@ -40,6 +41,12 @@ import {
 // SE ESCRIBE EN DISCO, igual que plan-conducta-mutacion.int.spec.ts y por la
 // misma razón: lo que corre en el hijo no es lo que ningún regex lee. Se
 // restaura en `finally`, en `afterEach` y se AFIRMA al final.
+//
+// MNE-001-1049 (#1291): the disk is a throwaway copy of the tree, never src/
+// itself. A suite running at the same time in this worktree imported the
+// mutant from src/ and failed, and a killed run left it there. Every child
+// that may see a mutant starts from the copy (script path and cwd); the real
+// files are only read, and section 6 asserts they ended as they began.
 // ============================================================
 
 const RAIZ = path.resolve(__dirname, '..', '..');
@@ -57,23 +64,19 @@ for (const rel of ARCHIVOS_TOCADOS) {
   originales.set(rel, fs.readFileSync(path.join(RAIZ, rel), 'utf-8'));
 }
 
-function restaurarTodo(): void {
-  for (const [rel, texto] of originales) {
-    const abs = path.join(RAIZ, rel);
-    if (!fs.existsSync(abs) || fs.readFileSync(abs, 'utf-8') !== texto) {
-      fs.writeFileSync(abs, texto, 'utf-8');
-    }
-  }
-}
+let treeCopy: TreeCopy;
+beforeAll(() => {
+  treeCopy = copyTree(RAIZ);
+});
+afterEach(() => treeCopy.restore());
+afterAll(() => treeCopy.remove());
 
-afterEach(restaurarTodo);
-
-/** Sustituye `de` por `a` en un archivo real y afirma que la mutación mordió. */
+/** Sustituye `de` por `a` en la COPIA del árbol y afirma que el ancla existe. */
 function mutarEnDisco(rel: string, de: string, a: string): void {
   const original = originales.get(rel);
   if (original === undefined) throw new Error(`${rel} no está en ARCHIVOS_TOCADOS`);
   expect(original.includes(de), `el ancla ya no existe en ${rel}: «${de.slice(0, 90)}»`).toBe(true);
-  fs.writeFileSync(path.join(RAIZ, rel), original.replace(de, a), 'utf-8');
+  treeCopy.write(rel, original.replace(de, a));
 }
 
 interface Veredicto {
@@ -84,8 +87,8 @@ interface Veredicto {
 /** Corre el escenario de conducta en un hijo, como hace `plan:status`. */
 function correrEscenario(): Veredicto {
   const salida = path.join(os.tmpdir(), `s4a-ataque-${crypto.randomBytes(6).toString('hex')}.json`);
-  const r = spawnSync('npx', ['tsx', path.join(RAIZ, 'src', 'plan', 'conducta.ts'), `--salida=${salida}`], {
-    cwd: RAIZ,
+  const r = spawnSync('npx', ['tsx', path.join(treeCopy.root, 'src', 'plan', 'conducta.ts'), `--salida=${salida}`], {
+    cwd: treeCopy.root,
     encoding: 'utf-8',
     timeout: 240_000,
   });
@@ -126,12 +129,20 @@ describe('1 · el criterio que ejecuta, contra roturas que su autor NO declaró'
   it('quitar el barrido de gastos del asiento de cierre lo pone en rojo', () => {
     // El espejo declarado invierte el SIGNO del neto (plus→minus). Éste quita
     // media línea del asiento: los gastos dejan de barrerse.
+    const rel = 'src/services/accounting/period-close.ts';
     mutarEnDisco(
-      'src/services/accounting/period-close.ts',
+      rel,
       'const closingLines = [...barridoIngresos.lineas, ...barridoGastos.lineas];',
       'const closingLines = [...barridoIngresos.lineas];'
     );
+    // MNE-001-1049: the mutant lives in a copy outside the tree. A suite
+    // running at the same time in this worktree reads the real file, so it
+    // must hold the original text once the mutant is applied and after the
+    // child that ran the mutant is gone.
+    const real = (): string => fs.readFileSync(path.join(RAIZ, rel), 'utf-8');
+    expect(real(), `${rel} changed in the real tree while the mutant was applied`).toBe(originales.get(rel));
     const v = correrEscenario();
+    expect(real(), `${rel} changed in the real tree while the child ran`).toBe(originales.get(rel));
     expect(v.motivo, `el escenario no se montó: ${v.motivo ?? ''}`).toBeUndefined();
     expect(
       v.resultados?.['closed-year-nets-exactly-zero']?.estado,
@@ -210,8 +221,8 @@ describe('2 · el escenario que se monta y luego se cae', () => {
     // esta prueba mide es la CLASIFICACIÓN, no la puerta.
     const entorno = { ...process.env };
     delete entorno.VITEST;
-    const r = spawnSync('npx', ['tsx', path.join(RAIZ, 'src', 'plan', 'status.ts'), '--exigir=E0.1'], {
-      cwd: RAIZ,
+    const r = spawnSync('npx', ['tsx', path.join(treeCopy.root, 'src', 'plan', 'status.ts'), '--exigir=E0.1'], {
+      cwd: treeCopy.root,
       encoding: 'utf-8',
       timeout: 300_000,
       env: entorno,
@@ -586,8 +597,8 @@ describe('4 · la sonda de RLS contra tres políticas inofensivas', () => {
 // ============================================================
 
 function correrMutantes(): { status: number | null; salida: string } {
-  const r = spawnSync('npx', ['tsx', path.join(RAIZ, 'scripts', 'mutantes.ts')], {
-    cwd: RAIZ,
+  const r = spawnSync('npx', ['tsx', path.join(treeCopy.root, 'scripts', 'mutantes.ts')], {
+    cwd: treeCopy.root,
     encoding: 'utf-8',
     timeout: 300_000,
     env: { ...process.env, NO_COLOR: '1' },
