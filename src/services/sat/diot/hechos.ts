@@ -161,6 +161,12 @@ import { getPolicy, type PolicyContext } from '../../policy/policy-service.js';
 // parked the IVA in 1135, but the reclassification took it out of 1135 or 1130
 // where it sat, so its payments credit nothing (`vatNotCredited`).
 //
+// MNE-001-1003 · A CFDI billed on behalf of a third party and answered as that
+// third party's debt debits the whole CFDI to the third-party receivable role: it is read as a
+// non-deductible expense is, and listed apart (`thirdPartyBills`). The IVA paper
+// keeps it; whether the DIOT declares it is the firm's answer to
+// diot_third_party_vat (diot-service.ts).
+//
 // MNE-001-908 · A restaurant meal split by LISR art. 28 fr. XX debits both the
 // non-deductible expense and 1135: only the deductible share of its IVA was
 // parked. Its payments credit what the ledger releases, and the rest of the
@@ -665,7 +671,13 @@ export async function hechosDelMes(
   mes: number,
   undoMonth: VendorUndoIvaMonth,
   only?: 'withheld'
-): Promise<{ hechos: HechoPagado[]; hallazgos: Hallazgo[]; apartFromLedger: ApartFromLedger[] }> {
+): Promise<{
+  hechos: HechoPagado[];
+  hallazgos: Hallazgo[];
+  apartFromLedger: ApartFromLedger[];
+  /** MNE-001-1003 · The bills whose entry made them a third party's debt; the DIOT asks diot_third_party_vat about them. */
+  thirdPartyBills: ReadonlySet<string>;
+}> {
   const rango = rangoDelMes(anio, mes);
   const hallazgos: Hallazgo[] = [];
   const hechos: HechoPagado[] = [];
@@ -679,7 +691,7 @@ export async function hechosDelMes(
   const checks = withheldOnly ? [] : await checksToFlag(client, entityId, rango);
   // MNE-001-906: the month's bills whose IVA the ledger did not credit.
   // MNE-001-1189: and those reclassified as non-deductible by the month's end.
-  const { whole: notCreditable, part: partlyCreditable } = await vatNotCredited(
+  const { whole: notCreditable, part: partlyCreditable, thirdParty: thirdPartyBills } = await vatNotCredited(
     client, entityId, [...new Set([...datedInMonth, ...paidInMonth, ...checks].map((g) => g.id))], rango.hasta
   );
 
@@ -877,7 +889,11 @@ export async function hechosDelMes(
         severidad: 'aviso',
         documentId: g.id,
         documentNumber: g.bill_number,
-        mensaje: { key: 'diot.finding.vat_not_creditable', params: { billNumber: g.bill_number, iva: q(sinTope) } },
+        mensaje: {
+          // MNE-001-1003: a third party's bill says so, and that the DIOT asks diot_third_party_vat about it.
+          key: thirdPartyBills.has(g.id) ? 'diot.finding.vat_not_creditable_third_party' : 'diot.finding.vat_not_creditable',
+          params: { billNumber: g.bill_number, iva: q(sinTope) },
+        },
       });
     }
     // MNE-001-908: the part of the month's share a split meal parked nothing for is not creditable either.
@@ -1009,5 +1025,5 @@ export async function hechosDelMes(
     );
   }
 
-  return { hechos, hallazgos, apartFromLedger };
+  return { hechos, hallazgos, apartFromLedger, thirdPartyBills };
 }

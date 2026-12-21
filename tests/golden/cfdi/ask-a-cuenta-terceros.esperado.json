@@ -1,0 +1,8 @@
+{
+  "caso": "ask-a-cuenta-terceros",
+  "resultado": "pregunta",
+  "tratamiento": null,
+  "sospecha": false,
+  "asiento": null,
+  "nota": "El concepto trae el nodo ACuentaTerceros (cfdv40.xsd): la operacion se hizo a cuenta de un tercero. Si es gasto propio o una cuenta por cobrar a ese tercero lo decide una persona (por_cuenta_terceros, MNE-001-1003); registrarlo como gasto propio sin preguntar es el error."
+}

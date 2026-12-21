@@ -55,6 +55,9 @@ import type {
 //     sat-batch.ts). Its default is refused here when the ledger shows exempt
 //     revenue in the fiscal year, or the paper prorates the month
 //     (proportionFindings).
+//   · diot_third_party_vat → whether a bill paid on behalf of a third party
+//     (the third-party receivable role, MNE-001-1003) is left out of the DIOT, the default,
+//     or declared with its IVA as not creditable (thirdPartyVatTreatment).
 //
 // ARMAR NO SE NIEGA; ENTREGAR SÍ. `construirDiot` termina siempre y devuelve
 // todos los hallazgos, porque las dos políticas que se niegan prometen
@@ -297,6 +300,65 @@ export function unstatedRegimeTreatment(value: string, findings: Hallazgo[]): Un
   return 'block';
 }
 
+/** MNE-001-1003 · The panel key that decides whether the DIOT declares a bill paid on behalf of a third party. */
+export const THIRD_PARTY_VAT_POLICY = 'diot_third_party_vat';
+
+/** Its answers, the default first. */
+export const THIRD_PARTY_VAT_TREATMENTS = ['exclude', 'declare_not_creditable'] as const;
+export type ThirdPartyVatTreatment = (typeof THIRD_PARTY_VAT_TREATMENTS)[number];
+
+/**
+ * `diot_third_party_vat` as the DIOT applies it. A value its catalogue does
+ * not hold blocks the month, as for the other keys, and the bills are left out
+ * meanwhile.
+ */
+export function thirdPartyVatTreatment(value: string, findings: Hallazgo[]): ThirdPartyVatTreatment {
+  if ((THIRD_PARTY_VAT_TREATMENTS as readonly string[]).includes(value)) return value as ThirdPartyVatTreatment;
+  findings.push({
+    codigo: 'DIOT-POLITICA-FUERA-DE-CATALOGO',
+    severidad: 'bloqueante',
+    politica: THIRD_PARTY_VAT_POLICY,
+    mensaje: {
+      key: 'diot.finding.policy_out_of_catalogue',
+      params: { policy: THIRD_PARTY_VAT_POLICY, value, allowed: THIRD_PARTY_VAT_TREATMENTS.join(', ') },
+    },
+  });
+  return 'exclude';
+}
+
+/**
+ * MNE-001-1003 · Under `exclude`, the facts of the bills paid on behalf of a
+ * third party leave the DIOT: the IVA is the third party's, not the entity's.
+ * Each is named with `DIOT-THIRD-PARTY-LEFT-OUT`, and the notice that would
+ * have put its IVA in field 37 goes with it. Under `declare_not_creditable`
+ * nothing changes: the IVA is declared as not creditable, as for a
+ * non-deductible expense.
+ */
+export function leaveOutThirdPartyBills(
+  treatment: ThirdPartyVatTreatment,
+  facts: readonly HechoPagado[],
+  factFindings: readonly Hallazgo[],
+  thirdPartyBills: ReadonlySet<string>
+): { facts: HechoPagado[]; findings: Hallazgo[] } {
+  if (treatment !== 'exclude' || thirdPartyBills.size === 0) return { facts: [...facts], findings: [...factFindings] };
+  const leftOut = facts.filter((h) => thirdPartyBills.has(h.billId));
+  const out = new Set(leftOut.map((h) => h.billId));
+  return {
+    facts: facts.filter((h) => !out.has(h.billId)),
+    findings: [
+      ...factFindings.filter((h) => !(h.codigo === 'DIOT-IVA-NOT-CREDITABLE' && h.documentId && out.has(h.documentId))),
+      ...leftOut.map((h): Hallazgo => ({
+        codigo: 'DIOT-THIRD-PARTY-LEFT-OUT',
+        severidad: 'aviso',
+        politica: THIRD_PARTY_VAT_POLICY,
+        documentId: h.billId,
+        documentNumber: h.billNumber,
+        mensaje: { key: 'diot.finding.third_party_left_out', params: { billNumber: h.billNumber, iva: h.nonCreditableVat } },
+      })),
+    ],
+  };
+}
+
 export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstruida> {
   const { tenantId, entityId, anio, mes } = opciones;
   if (!Number.isInteger(mes) || mes < 1 || mes > 12) {
@@ -318,6 +380,8 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
     const pProportion = await getPolicy(ctx, 'diot_creditable_iva_proportion', client);
     // MNE-001-754: the month that takes out an undone vendor payment, read once and handed to the facts.
     const pUndoMonth = await readVendorUndoIvaMonth(ctx, client);
+    // MNE-001-1003: whether a bill paid on behalf of a third party is declared at all.
+    const pThirdPartyVat = await getPolicy(ctx, THIRD_PARTY_VAT_POLICY, client);
 
     const politicas: PoliticaAplicada[] = [
       pTipoOperacion,
@@ -327,6 +391,7 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
       pForeignOperation,
       pProportion,
       pUndoMonth,
+      pThirdPartyVat,
     ].map((p) => ({
       clave: p.key,
       valor: p.value,
@@ -363,6 +428,7 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
       BASES_EXENTAS.includes(pBaseExenta.value) ? pBaseExenta.value : 'exigir_base'
     ) as PoliticaBaseExenta;
     const unstatedRegime = unstatedRegimeTreatment(pUnstatedRegime.value, hallazgos);
+    const thirdPartyVat = thirdPartyVatTreatment(pThirdPartyVat.value, hallazgos);
 
     const politicasTercero: PoliticasDelTercero = {
       tipoOperacionPorOmision: pTipoOperacion.value,
@@ -371,7 +437,10 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
     };
 
     // ── EL HECHO ────────────────────────────────────────────────────────
-    const { hechos, hallazgos: hallazgosDelMayor } = await hechosDelMes(client, entityId, anio, mes, pUndoMonth.value);
+    const ledger = await hechosDelMes(client, entityId, anio, mes, pUndoMonth.value);
+    const { facts: hechos, findings: hallazgosDelMayor } = leaveOutThirdPartyBills(
+      thirdPartyVat, ledger.hechos, ledger.hallazgos, ledger.thirdPartyBills
+    );
     hallazgos.push(...hallazgosDelMayor);
 
     // ── EL DESGLOSE, DOCUMENTO POR DOCUMENTO ────────────────────────────

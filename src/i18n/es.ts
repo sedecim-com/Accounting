@@ -2434,6 +2434,23 @@ export const ES: Record<keyof typeof EN, string> = {
     'Sí: declarar el IVA pagado a la proporción del papel de trabajo del IVA, en las casillas de proporción (§3.3 y §3.4)',
   'policy.diot_creditable_iva_proportion.option.block':
     'Sí, pero negarse a generar el archivo de carga masiva: el IVA se reparte a mano en el portal',
+  // MNE-001-1003 · a bill paid on behalf of a third party, in the DIOT
+  'policy.diot_third_party_vat.question':
+    'Un gasto se pagó a cuenta de un tercero (un CFDI con ACuentaTerceros, contestado cxc_tercero): ¿lo declara la DIOT de la entidad?',
+  'policy.diot_third_party_vat.impact':
+    'Rige `diot generate` y `diot export`; diot-service.ts la lee una vez por cada DIOT y la aplica a los gastos cuya propia póliza carga la cuenta del rol cxc_terceros (MNE-001-1003). Con cualquiera de las dos el gasto no acredita nada de su IVA: su póliza llevó el CFDI entero, IVA incluido, a lo que el tercero debe, y sus pagos no liberan nada. Con "exclude" la DIOT deja fuera el gasto, sus actos y su IVA, y lo nombra con DIOT-THIRD-PARTY-LEFT-OUT. Con "declare_not_creditable" la DIOT declara sus actos sin IVA acreditable, y el archivo del SAT pone su IVA en el campo 37 del formato 2025 (§3.4; el 45 si el proveedor es extranjero), como el de un gasto no deducible. El papel de trabajo del IVA es el mismo con las dos.',
+  'policy.diot_third_party_vat.rationale':
+    'El IVA de un gasto pagado a cuenta de un tercero es del tercero: la entidad lo pagó por ese tercero, que se lo debe completo, así que la erogación no es deducible para la entidad, y la LIVA art. 5o. fr. I, como la cita el manual de cuentas por pagar de este sistema, sólo hace acreditable el IVA de las erogaciones que el propio contribuyente deduce. Dejar fuera el gasto mantiene la DIOT de la entidad en sus propias operaciones, la opción conservadora del ADR-0006 y la decisión del dueño del 21 de diciembre de 2026. El corpus no trae una regla de la RMF ni de sus anexos para este caso, así que no se cita ninguna; un despacho que declara todo pago que hizo contesta "declare_not_creditable".',
+  'policy.diot_third_party_vat.why':
+    'Algunos despachos declaran en su DIOT todo pago que hicieron a un proveedor, incluidos los hechos a cuenta de un tercero, con el IVA como no acreditable; otros se los dejan al tercero. Mientras no elijas, los dejo fuera.',
+  'policy.diot_third_party_vat.what':
+    'Con "exclude" dejo el gasto fuera de la DIOT y lo nombro. Con "declare_not_creditable" declaro sus actos y pongo su IVA en el campo 37 como no acreditable.',
+  'policy.diot_third_party_vat.if_skipped':
+    'Dejo fuera de la DIOT los gastos pagados a cuenta de un tercero, y nombro cada uno.',
+  'policy.diot_third_party_vat.option.exclude':
+    'Dejarlo fuera: su IVA es del tercero, no de la entidad',
+  'policy.diot_third_party_vat.option.declare_not_creditable':
+    'Declararlo, con su IVA como no acreditable (campo 37)',
 
   'policy.efirma_sealing_e_accounting.question':
     '¿El sistema sella los archivos del Anexo 24 con tu e.firma, o los sellas tú?',
@@ -6506,6 +6523,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'Las respuestas {answers} quedan guardadas y el CFDI sigue detenido: {panelKey, select, none {ninguna póliza sigue a todas juntas (dos respuestas sobre el mismo hecho que se contradicen, o dos lugares a la vez para el gasto). Cambia una con `mnemosine bill inbox answer {id} <decision> <value>` y córrelo de nuevo} other {una compra contestada como activo o inventario y como no deducible tiene un IVA que no es acreditable, y a dónde va lo decide el despacho en {panelKey}, que por omisión la deja en espera. Elige con `mnemosine pending define {panelKey} vat_to_non_deductible_expense`, o cambia una respuesta con `mnemosine bill inbox answer {id} <decision> <value>`, y córrelo de nuevo}}. No se contabilizó nada.',
   'diot.finding.vat_not_creditable':
     'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. Su póliza llevó el IVA al gasto no deducible junto con el gasto (LIVA art. 5o. fr. I), así que el mes acredita 0.00 por él, como el mayor. La DIOT declara el valor de sus actos sin IVA acreditable, y el archivo del SAT declara los {iva} como IVA no acreditable por no cumplir con requisitos: campo 37 del formato 2025, §3.4 (el 45 si el proveedor es extranjero).',
+  'diot.finding.vat_not_creditable_third_party':
+    'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. El gasto se pagó a cuenta de un tercero, y su póliza llevó el total, IVA incluido, a lo que ese tercero debe (rol cxc_terceros; LIVA art. 5o. fr. I), así que el mes acredita 0.00 por él, como el mayor. Con diot_third_party_vat = declare_not_creditable el archivo del SAT declara los {iva} como IVA no acreditable por no cumplir con requisitos: campo 37 del formato 2025, §3.4 (el 45 si el proveedor es extranjero). Con exclude, la opción por omisión, la DIOT deja fuera el gasto.',
+  'diot.finding.third_party_left_out':
+    'El gasto {billNumber} queda fuera de la DIOT. Se pagó a cuenta de un tercero, y su póliza hizo del total, IVA incluido, una deuda de ese tercero (rol cxc_terceros): sus actos y los {iva} de IVA pagado este mes son del tercero, no de la entidad (diot_third_party_vat = exclude). Para declarar ese IVA como no acreditable (campo 37 del formato 2025), contesta declare_not_creditable.',
   // ==== end of MNE-001-906 ====
   // ==== MNE-001-908 · a restaurant meal split by LISR art. 28 fr. XX; see en.ts ====
   'diot.finding.vat_partly_not_creditable':
