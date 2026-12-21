@@ -124,6 +124,22 @@ LOGIN que ignora RLS en el `.env` es exactamente lo que `rls-guard.ts` existe
 para impedir, y `SECURITY DEFINER` del dueño no resuelve nada — bajo FORCE el
 dueño sigue sujeto.
 
+### Ensayadas como el dueño
+
+Que un archivo declare el opt-in no prueba que su bucle alcance a cada
+inquilino: la suite migra como superusuario, y ahí un bucle que nunca fija el
+GUC pasa igual. Una migración con el opt-in queda **ensayada** cuando una
+integración la aplica, con datos de inquilinos, como un rol NOBYPASSRLS dueño
+de las tablas de una base endurecida (el banco de
+`tests/integration/migration-340-under-rls.int.spec.ts`).
+`tests/integration/migration-365-367-under-rls.int.spec.ts` lo hace con la 365
+y la 367 sobre dos inquilinos, y muestra que el mismo archivo sin su bucle por
+inquilino falla ahí (MNE-001-1142). Ese archivo lleva también el **censo**: cada
+migración con el opt-in está en la lista de ensayadas, con la prueba que la
+corre, o en la de no ensayadas, con lo que escribe; una nueva con el opt-in
+hace fallar la prueba hasta que alguien la apunte en una de las dos. El
+conteo se pregunta a ese archivo, no a este.
+
 ### Censo del daño y su reparación (2026-08-31)
 
 Auditadas todas las migraciones con DML en tiempo de migración (las 033/035/041
