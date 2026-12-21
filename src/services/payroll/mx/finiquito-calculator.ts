@@ -21,6 +21,7 @@ import { dailyMinimumWageFor, minimumWageZoneOf, type MinimumWageZone } from './
 import { calculateSeparationIsr, type SeparationIsr } from './separation-isr.js';
 import { ACCRUED_BENEFITS } from '../common/benefit-payment.js';
 import { readDailySalaryDivisor, readVacationDaysSchedule } from './benefit-policies.js';
+import { benefitTermsInForce, resolveBenefitTerms, type EmployeeBenefitTerms } from './employee-benefit-terms.js';
 
 // ============================================================
 // MX — Finiquito (termination settlement)
@@ -170,6 +171,20 @@ export interface FiniquitoResult {
     vacation_days_art_76: number;
     /** The answer of `vacation_days_schedule` the days came from. */
     vacation_days_schedule: string;
+    /**
+     * The worker's own terms in force on the termination date (setting
+     * `employee_benefit_terms`, decision review #1502). With
+     * `employee_override`, `aguinaldo_days_per_year`, `prima_vacacional_pct`
+     * and `vacation_days_art_76` below are the worker's, not the entity's.
+     */
+    benefit_terms: {
+      terms: EmployeeBenefitTerms;
+      /** The row in force; null when the worker has none and inherits by default. */
+      id: string | null;
+      effective_from: string | null;
+      source: string | null;
+      extra_vacation_days: number;
+    };
     daily_wage: string;
     /** What the annual salary was divided by (`daily_salary_divisor`, decision review #1509). */
     daily_salary_divisor: DailySalaryDivisor;
@@ -400,14 +415,14 @@ export async function calculateFiniquito(
   // mínimo de hoy da otra cifra, y contestar eso es para lo que la 080 le puso
   // vigencia a la ley. Es el mismo criterio con el que este archivo ya lee la
   // tarifa del ejercicio unas líneas más abajo.
-  const diasAguinaldo = Number(
+  const entityYearEndBonusDays = Number(
     await exigirPisoLegal(
       'dias_aguinaldo',
       String(await getPolicyNumber(panel, 'dias_aguinaldo')),
       input.termination_date
     )
   );
-  const primaPct = await exigirPisoLegal(
+  const entityPremium = await exigirPisoLegal(
     'prima_vacacional_pct',
     (await getPolicy(panel, 'prima_vacacional_pct')).value,
     input.termination_date
@@ -422,13 +437,39 @@ export async function calculateFiniquito(
   // default, LFT art. 89. The provision divides by the same answer.
   const divisor = await readDailySalaryDivisor(panel);
 
+  // THE WORKER'S OWN TERMS, IN FORCE ON THE TERMINATION DATE (decision review
+  // #1502). LFT arts. 87 and 80 set a floor «por lo menos», and art. 25 fr.
+  // IX lets the contract agree more: a worker declared with 30 days of
+  // aguinaldo was settled on the entity's 15. The figure used is the
+  // resolved one, and the legal floor at the termination date is checked on
+  // it (`resolveBenefitTerms`), as on the entity's answers just above.
+  const termsRow =
+    panel.entityId === undefined
+      ? undefined
+      : (
+          await benefitTermsInForce({ tenantId: ctx.tenantId, entityId: panel.entityId }, input.termination_date, [
+            input.employee_id,
+          ])
+        ).get(input.employee_id);
+  const benefits = await resolveBenefitTerms(
+    {
+      aguinaldo_days: entityYearEndBonusDays,
+      vacation_premium_rate: entityPremium,
+      vacation_days_schedule: vacationSchedule.schedule,
+    },
+    termsRow,
+    input.termination_date
+  );
+  const diasAguinaldo = benefits.aguinaldo_days;
+  const primaPct = benefits.vacation_premium_rate;
+
   // La tabla del art. 76 hace falta ANTES del salario: el factor de
   // integración se arma con los días de vacaciones del año en curso.
   const cumplidos = aniosDeServicioCumplidos(
     aFechaUtc(e.hire_date),
     aFechaUtc(input.termination_date)
   );
-  const diasVacaciones = diasDeVacacionesPorAnio(cumplidos + 1, vacationSchedule.schedule);
+  const diasVacaciones = diasDeVacacionesPorAnio(cumplidos + 1, benefits.vacation_days_schedule);
 
   // The legal parameters at the termination date: the SBC ceiling below and
   // the minimum wage of the seniority premium further down read them.
@@ -571,7 +612,7 @@ export async function calculateFiniquito(
     salario_diario: salarioDiario,
     indemnity_daily_wage: indemnityWage,
     dias_vacaciones_pendientes: input.pending_vacation_days ?? 0,
-    vacation_days_schedule: vacationSchedule.schedule,
+    vacation_days_schedule: benefits.vacation_days_schedule,
     pending_vacation_premium_paid: input.pending_vacation_premium_paid === true,
     vacation_days_taken_current_year: daysTaken,
     taken_vacation_premium_paid: input.taken_vacation_premium_paid === true,
@@ -633,6 +674,13 @@ export async function calculateFiniquito(
       service_year: d.anio_de_servicio_en_curso,
       vacation_days_art_76: d.dias_vacaciones_del_anio,
       vacation_days_schedule: vacationSchedule.value,
+      benefit_terms: {
+        terms: benefits.terms,
+        id: benefits.terms_id,
+        effective_from: benefits.effective_from,
+        source: benefits.source,
+        extra_vacation_days: benefits.extra_vacation_days,
+      },
       daily_wage: d.salario_diario,
       daily_salary_divisor: divisor.value,
       indemnity_daily_wage: indemnityWage,

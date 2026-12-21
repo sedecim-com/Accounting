@@ -9,6 +9,7 @@ import { AppError, ConflictError, NotFoundError, ValidationError, NotImplemented
 import { t } from '../../../i18n/index.js';
 import { responseLanguage } from '../middleware/locale.js';
 import { logger } from '../../../utils/logger.js';
+import { safeErrorLog } from '../../../utils/safe-error-log.js';
 import { attestEntryAsync } from '../../../services/accounting/index.js';
 import { recordCustomerPayment } from '../../../services/payments/payment-service.js';
 import {
@@ -292,7 +293,7 @@ function stampNotRecorded(invoiceId: string, cfdi: { uuid: string; provider: str
     invoiceId,
     cfdiUuid: cfdi.uuid,
     provider: cfdi.provider,
-    error: cause instanceof Error ? cause.message : 'the write of the UUID touched no row',
+    error: cause instanceof Error ? safeErrorLog(cause).message : 'the write of the UUID touched no row',
   });
   return new AppError(500, 'INVOICE_CFDI_NOT_RECORDED', {
     key: 'ar.invoice.cfdi.stamped_not_recorded',
