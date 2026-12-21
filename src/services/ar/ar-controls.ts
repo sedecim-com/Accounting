@@ -2,7 +2,13 @@ import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
 import { AccountingError } from '../../utils/errors.js';
 import type { TranslationKey } from '../../i18n/index.js';
-import { queryAccountBalance, queryEntryMovementsOnAccount } from '../reporting/report-service.js';
+import {
+  queryAccountBalance,
+  queryAccumulatedBalances,
+  queryEntryMovementsOnAccount,
+} from '../reporting/report-service.js';
+import { NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql, voidedAfterSql } from './customer-service.js';
+import { zoneForEntity } from '../policy/today.js';
 import { cashOnAccountSql } from '../payments/cash-on-account.js';
 import { minorUnitDecimalsSql } from '../fx/conversion.js';
 import {
@@ -27,9 +33,16 @@ import {
 //
 // `runArChecks` — la batería nombrada que `close --check` consumirá: cada
 // diagnóstico es una sonda SQL con nivel (blocking/warning), conteo y
-// muestra. HOY, no as-of: reconstruir el pasado es la limitación declarada
-// del aged receivables y mentir aquí con la misma limitación sin decirlo
-// sería peor que no ofrecer la fecha.
+// muestra. Lee HOY: una batería de diagnóstico pregunta por el estado vivo.
+//
+// MNE-001-650 (#596): `arReconcile` takes a date and reads BOTH sides at the
+// end of it. The control is the ledger cut at that day; the subledger is what
+// each invoice owed that day (`amountDueAsOfSql`, the aging's definition,
+// MNE-001-648) less the notes issued by then and not yet applied by then.
+// Pairing a ledger cut with today's balances would invent a delta for every
+// document settled after the cut; pairing today's ledger with a past period
+// is what made the close of a month read today. Without a date it is today,
+// as before (`balance_basis: 'current'`).
 // ============================================================
 
 /** Facturas cuyo saldo vive en el auxiliar. Espejo de OPEN_INVOICE_STATUSES. */
@@ -62,9 +75,69 @@ export interface ArReconcileResult {
   delta: string;
   balanced: boolean;
   manual_entries: { entry_number: string; entry_date: Date; description: string | null; amount: string }[];
+  /** The day both sides were read at (YYYY-MM-DD), or null: today, as maintained (MNE-001-650). */
+  as_of: string | null;
+  /** Which balances the subledger carries: those of `as_of`, or the maintained ones of today. */
+  balance_basis: 'as_of_date' | 'current';
 }
 
-export async function arReconcile(entityId: string): Promise<ArReconcileResult> {
+export interface ArReconcileOptions {
+  /** YYYY-MM-DD: read the control and the subledger at the end of this day (MNE-001-650). */
+  asOf?: string;
+}
+
+/**
+ * The open invoices at the end of `$2`, per currency, at book value: the
+ * documents the dated aging lists (`queryAgedReceivableRows` with
+ * `reconstruct`) by the same three expressions, so the two read one set.
+ * A function, not a constant: the report layer imports this module's
+ * neighbours, so its expressions are not there yet when this one loads.
+ */
+const datedOpenInvoicesSql = (): string => `
+  SELECT i.currency_code AS currency,
+         (i.currency_code IS NULL OR i.currency_code = le.functional_currency) AS functional,
+         SUM(d.amount_due)::text AS foreign,
+         SUM(${bookAmountDueSql('i', '$1', 'd.amount_due')})::text AS book
+    FROM invoices i
+    JOIN legal_entities le ON le.id = i.entity_id
+    CROSS JOIN LATERAL (SELECT ${amountDueAsOfSql('$2', '$4')} AS amount_due OFFSET 0) d
+   WHERE i.entity_id = $1 AND i.invoice_date <= $2::date
+     AND (i.status <> ALL($3::text[]) OR (i.status = 'void' AND ${voidedAfterSql('$2')}))
+     AND d.amount_due > 0
+   GROUP BY 1, 2
+   ORDER BY 1`;
+
+/**
+ * The credit notes unapplied at the end of `$2`: issued on or before it (the
+ * note's entry carries its `credit_date`), less what had been applied by then.
+ * An application keeps only its instant (`created_at`), cut to the day on the
+ * entity's calendar (`$3`), the reading `amountDueAsOfSql` gives the invoice
+ * it lowered: the note and its invoice move on the same day. Nothing voids an
+ * issued note, so `issued` and `applied` are every note that was ever issued.
+ */
+const datedUnappliedNotesSql = (): string => `
+  SELECT cn.currency_code AS currency,
+         (cn.currency_code = le.functional_currency) AS functional,
+         SUM(n.unapplied)::text AS foreign,
+         SUM(CASE WHEN cn.currency_code = le.functional_currency OR i.id IS NULL
+                  THEN n.unapplied
+                  ELSE ROUND(n.unapplied * i.exchange_rate,
+                             ${minorUnitDecimalsSql('le.functional_currency')}) END)::text AS book
+    FROM credit_notes cn
+    JOIN legal_entities le ON le.id = cn.entity_id
+    LEFT JOIN invoices i ON i.id = cn.invoice_id AND i.entity_id = cn.entity_id
+    CROSS JOIN LATERAL (
+      SELECT cn.total_amount - COALESCE((
+        SELECT SUM(cna.amount_applied) FROM credit_note_applications cna
+         WHERE cna.credit_note_id = cn.id AND (cna.created_at AT TIME ZONE $3::text)::date <= $2::date
+      ), 0) AS unapplied OFFSET 0) n
+   WHERE cn.entity_id = $1 AND cn.status IN ('issued', 'applied') AND cn.credit_date <= $2::date
+     AND n.unapplied > 0
+   GROUP BY 1, 2
+   ORDER BY 1`;
+
+export async function arReconcile(entityId: string, opts: ArReconcileOptions = {}): Promise<ArReconcileResult> {
+  const asOf = opts.asOf;
   const rol = await query<{ account_id: string; code: string; name: string }>(
     `SELECT ar.account_id, a.code, a.name
        FROM account_roles ar JOIN accounts a ON a.id = ar.account_id
@@ -81,12 +154,26 @@ export async function arReconcile(entityId: string): Promise<ArReconcileResult> 
   const cuenta = rol.rows[0];
 
   // The control balance comes from the report layer (T14 · #101): the same
-  // ledger sum the trial balance publishes, not a private copy of it.
-  const controlBal = await queryAccountBalance(entityId, cuenta.account_id);
+  // ledger sum the trial balance publishes, not a private copy of it. With a
+  // date, cut at the end of it, every posted entry up to it counting.
+  const controlBal =
+    asOf === undefined
+      ? await queryAccountBalance(entityId, cuenta.account_id)
+      : new Decimal(
+          (await queryAccumulatedBalances(
+            entityId,
+            { date: asOf, inclusive: true },
+            { ignoreClosingPolicy: true, accountId: cuenta.account_id }
+          ))[0]?.balance ?? '0'
+        );
+  const zone = asOf === undefined ? null : await zoneForEntity(entityId);
 
   // MNE-001-112: in the functional currency, per currency. A foreign invoice
   // weighs its book value, amount_due at the rate it was posted at.
-  const abiertas = await query<{ currency: string | null; functional: boolean; foreign: string; book: string }>(
+  type PerCurrency = { currency: string | null; functional: boolean; foreign: string; book: string };
+  const abiertas = asOf !== undefined
+    ? await query<PerCurrency>(datedOpenInvoicesSql(), [entityId, asOf, [...NEVER_RECEIVABLE_STATUSES], zone])
+    : await query<PerCurrency>(
     `SELECT i.currency_code AS currency,
             (i.currency_code IS NULL OR i.currency_code = le.functional_currency) AS functional,
             SUM(i.amount_due)::text AS foreign,
@@ -107,7 +194,9 @@ export async function arReconcile(entityId: string): Promise<ArReconcileResult> 
   // issuing one is still refused (FX_CREDIT_NOTE_NOT_WIRED; one on its invoice
   // posts at that rate since MNE-001-955 part 2), so only a note issued before
   // that refusal can be here, and it was posted at face.
-  const notas = await query<{ currency: string; functional: boolean; foreign: string; book: string }>(
+  const notas = asOf !== undefined
+    ? await query<PerCurrency & { currency: string }>(datedUnappliedNotesSql(), [entityId, asOf, zone])
+    : await query<PerCurrency & { currency: string }>(
     `SELECT cn.currency_code AS currency,
             (cn.currency_code = le.functional_currency) AS functional,
             SUM(cn.total_amount - cn.amount_applied)::text AS foreign,
@@ -124,7 +213,7 @@ export async function arReconcile(entityId: string): Promise<ArReconcileResult> 
     [entityId]
   );
 
-  const revaluation = await revaluationOnAccount(entityId, cuenta.account_id);
+  const revaluation = await revaluationOnAccount(entityId, cuenta.account_id, asOf);
 
   const auxiliar = abiertas.rows.reduce((sum, row) => sum.plus(row.book), new Decimal(0));
   const porAplicar = notas.rows.reduce((sum, row) => sum.plus(row.book), new Decimal(0));
@@ -143,6 +232,7 @@ export async function arReconcile(entityId: string): Promise<ArReconcileResult> 
   // manual too.
   const manuales = await queryEntryMovementsOnAccount(entityId, cuenta.account_id, {
     excludeSourceTypes: NOT_MANUAL_SOURCE_TYPES,
+    ...(asOf !== undefined ? { asOf } : {}),
     order: 'newest',
     limit: 50,
   });
@@ -176,6 +266,8 @@ export async function arReconcile(entityId: string): Promise<ArReconcileResult> 
       description: m.description,
       amount: new Decimal(m.amount).toFixed(2),
     })),
+    as_of: asOf ?? null,
+    balance_basis: asOf === undefined ? 'current' : 'as_of_date',
   };
 }
 
