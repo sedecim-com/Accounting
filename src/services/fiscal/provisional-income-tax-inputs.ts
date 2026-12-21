@@ -34,6 +34,14 @@ import { legalParameterAt, type LegalParameterInForce } from '../jurisdiction/le
 // `coefficientReturnsNotCaptured` names the returns between the coefficient
 // and the last one filed or due that say neither: the paper blocks on them.
 //
+// A COEFFICIENT OF ZERO IS NOT A COEFFICIENT (MNE-001-913). The coefficient
+// is the fiscal profit divided by the nominal income (art. 14 fr. I, first
+// paragraph): a year with no profit gives none, and a zero would settle every
+// payment of the year at nothing. The capture refuses it, and a zero stored
+// before that refusal (the rows are not edited) is read as the return saying
+// it gave none: the reader passes over it to the last coefficient within five
+// years, and `zeroCoefficientReturnsPassedOver` lets the paper name it.
+//
 // The calculation itself is MNE-001-059; this module only keeps and reads
 // the inputs, and fails closed on what it cannot vouch for.
 //
@@ -169,7 +177,8 @@ export async function recordIncomeTaxInput(
  * captured by then, so a re-run explains the payment as it was filed.
  *
  * A coefficient captured before a capture of its return as giving none
- * (migration 389) is set aside, and the next older return is read.
+ * (migration 389), or before a zero of its return, is set aside, and the next
+ * older return is read. A zero is never returned (MNE-001-913).
  *
  * Null when nothing applicable was captured. Null is not zero: the caller
  * decides what a missing coefficient means. An entity outside the scope's
@@ -196,6 +205,13 @@ export async function incomeTaxInputForPayment(
                     WHERE n.entity_id = le.id AND n.source_fiscal_year = income_tax_annual_inputs.source_fiscal_year
                       AND n.recorded_at > income_tax_annual_inputs.recorded_at
                       AND ($7::timestamptz IS NULL OR n.recorded_at <= $7::timestamptz)))
+            -- MNE-001-913 · a zero is no coefficient, and a later zero of the same return sets this one aside.
+            AND (kind <> 'profit_coefficient' OR (value > 0 AND NOT EXISTS (
+                   SELECT 1 FROM income_tax_annual_inputs z
+                    WHERE z.entity_id = le.id AND z.kind = 'profit_coefficient' AND z.value = 0
+                      AND z.source_fiscal_year = income_tax_annual_inputs.source_fiscal_year
+                      AND z.seq > income_tax_annual_inputs.seq
+                      AND ($7::timestamptz IS NULL OR z.recorded_at <= $7::timestamptz))))
             AND (kind <> 'profit_coefficient' OR source_fiscal_year >= $4 - $5)
             AND (source_filed_on <= $6::date
                  OR make_date(source_fiscal_year + 1, 3, 31) <= $6::date)
@@ -289,7 +305,8 @@ export async function recordNoProfitCoefficient(
   capture: Omit<IncomeTaxInputCapture, 'kind' | 'value' | 'updatedThrough'>,
   client?: pg.PoolClient
 ): Promise<ReturnWithoutCoefficient> {
-  assertCapture({ ...capture, kind: 'profit_coefficient', value: '0' });
+  // A placeholder figure: this capture states none, only its return is checked.
+  assertCapture({ ...capture, kind: 'profit_coefficient', value: '1' });
   const r = await run(client)<Partial<ReturnWithoutCoefficient> & { entityFound: boolean }>(
     `WITH le AS (
        SELECT id FROM legal_entities WHERE id = $1 AND tenant_id = $2
@@ -321,6 +338,8 @@ export async function recordNoProfitCoefficient(
  * #1507 · The returns art. 14 fr. I would read BEFORE the coefficient's own:
  * every fiscal year after `coefficientYear`, up to the last return filed or
  * due by the payment's due date, that no capture says gave no coefficient.
+ * A zero that is its return's latest coefficient capture says so too
+ * (MNE-001-913).
  * Newest first; empty when the coefficient is the one the law picks. A
  * coefficient of one of those years would already have been read, so a year
  * listed here has none captured either way.
@@ -343,13 +362,54 @@ export async function coefficientReturnsNotCaptured(
         AND n.source_fiscal_year > $3 AND n.source_fiscal_year <= $4
         AND NOT EXISTS (SELECT 1 FROM income_tax_annual_inputs c
                          WHERE c.entity_id = le.id AND c.kind = 'profit_coefficient'
-                           AND c.source_fiscal_year = n.source_fiscal_year AND c.recorded_at > n.recorded_at)`,
+                           AND c.source_fiscal_year = n.source_fiscal_year AND c.recorded_at > n.recorded_at)
+     UNION
+     SELECT z.source_fiscal_year AS year
+       FROM legal_entities le
+       JOIN income_tax_annual_inputs z ON z.entity_id = le.id AND z.kind = 'profit_coefficient' AND z.value = 0
+      WHERE le.id = $1 AND le.tenant_id = $2
+        AND z.source_fiscal_year > $3 AND z.source_fiscal_year <= $4
+        AND NOT EXISTS (SELECT 1 FROM income_tax_annual_inputs c
+                         WHERE c.entity_id = le.id AND c.kind = 'profit_coefficient'
+                           AND c.source_fiscal_year = z.source_fiscal_year AND c.seq > z.seq)`,
     [scope.entityId, scope.tenantId, coefficientYear, last]
   );
   const none = new Set(r.rows.map((x) => x.year));
   const missing: number[] = [];
   for (let y = last; y > coefficientYear; y--) if (!none.has(y)) missing.push(y);
   return missing;
+}
+
+/**
+ * MNE-001-913 · The returns whose coefficient the reader passed over because
+ * it is a zero: every fiscal year after `coefficientYear` and before the
+ * payment's, filed or due by its due date, whose latest coefficient capture
+ * is a zero and that no later capture says gave none. Newest first. The paper
+ * names them, with the coefficient it used instead.
+ */
+export async function zeroCoefficientReturnsPassedOver(
+  scope: EntityScope,
+  payment: ProvisionalPayment,
+  coefficientYear: number,
+  client?: pg.PoolClient
+): Promise<number[]> {
+  const r = await run(client)<{ year: number }>(
+    `SELECT DISTINCT z.source_fiscal_year AS year
+       FROM legal_entities le
+       JOIN income_tax_annual_inputs z ON z.entity_id = le.id AND z.kind = 'profit_coefficient' AND z.value = 0
+      WHERE le.id = $1 AND le.tenant_id = $2
+        AND z.source_fiscal_year > $3 AND z.source_fiscal_year < $4
+        AND (z.source_filed_on <= $5::date OR make_date(z.source_fiscal_year + 1, 3, 31) <= $5::date)
+        AND NOT EXISTS (SELECT 1 FROM income_tax_annual_inputs c
+                         WHERE c.entity_id = le.id AND c.kind = 'profit_coefficient'
+                           AND c.source_fiscal_year = z.source_fiscal_year AND c.seq > z.seq)
+        AND NOT EXISTS (SELECT 1 FROM income_tax_returns_without_coefficient n
+                         WHERE n.entity_id = le.id AND n.source_fiscal_year = z.source_fiscal_year
+                           AND n.recorded_at > z.recorded_at)
+      ORDER BY year DESC`,
+    [scope.entityId, scope.tenantId, coefficientYear, payment.fiscalYear, provisionalPaymentDueOn(payment)]
+  );
+  return r.rows.map((x) => x.year);
 }
 
 /** The 17th of the month after the one the payment covers (LISR art. 14). */
@@ -414,6 +474,10 @@ function assertCapture(c: IncomeTaxInputCapture): void {
   }
   if (c.value.split('.')[0].length > MAX_INTEGER_DIGITS) {
     throw new ValidationError({ key: 'income_tax_input.value_too_large', params: { value: c.value } }, 'value');
+  }
+  // MNE-001-913 · a year with no profit gives no coefficient (LISR art. 14 fr. I): never a zero.
+  if (c.kind === 'profit_coefficient' && /^0*(\.0*)?$/.test(c.value)) {
+    throw new ValidationError({ key: 'income_tax_input.coefficient_zero' }, 'value');
   }
   if (c.sourceDocument.trim() === '') {
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.income_tax_input.source_missing' }, 'sourceDocument');
