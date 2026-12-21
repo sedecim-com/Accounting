@@ -133,16 +133,19 @@ type Refusal =
   | 'dispose_cfdi_unsupported' | 'dispose_no_vat_account'
   | 'dispose_vat_treatment_required' | 'dispose_vat_treatment_invalid' | 'dispose_vat_treatment_unused';
 
+export type { Refusal as DisposalRefusal };
+
 /** The sale a CFDI gives: its price, its VAT and the pre-registration the draft is linked to. */
-interface SaleCfdi { uuid: string; preRegistrationId: string; price: Decimal; vat: Decimal }
+export interface SaleCfdi { uuid: string; preRegistrationId: string; price: Decimal; vat: Decimal }
 
 /**
  * The issued CFDI of a sale, read and locked in its entity by the indexed
  * `lower(cfdi_uuid)`, or a refusal. It must be an income CFDI the entity issued,
  * open, and taken by no pending draft; in the books' currency; not a PPD on
- * Mexican books; and carry no tax but its VAT.
+ * Mexican books; and carry no tax but its VAT. `asset sale apply` reads the
+ * CFDI of a sale already approved by the same rules (MNE-001-1061).
  */
-async function saleCfdi(
+export async function saleCfdi(
   client: pg.PoolClient, entityId: string, uuid: string, refuse: (key: Refusal, params: Record<string, string>, field?: string) => never
 ): Promise<SaleCfdi> {
   const r = (await client.query<{
