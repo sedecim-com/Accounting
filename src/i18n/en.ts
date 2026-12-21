@@ -584,6 +584,8 @@ export const EN = {
     'The OFX file is cut off: it ends with <{tag}> still open. Part of a statement would enter with the whole balance of the bank and only some of its movements, so nothing was read: download it again.',
   'error.VALIDATION_ERROR.bank_ofx.credit_card':
     'The file is a credit card statement (<CCSTMTRS>) and this account is {type}: a card statement is a debt and enters only an account of type credit-card, where its balance reads as what is owed. Nothing was imported.',
+  'error.VALIDATION_ERROR.bank_statement.not_card_statement':
+    'The file is {format, select, ofx {an OFX bank account statement (<STMTRS>)} qfx {a QFX bank account statement (<STMTRS>)} csv {a CSV bank statement} camt053 {a camt.053 bank statement} mt940 {an MT940 bank statement} other {a {format} bank statement}}, not a credit card statement, and "{account}" is a credit-card account: its lines are written as money held, and in a card they would enter with the sign of an asset, a purchase lowering the debt it raises. Only a statement that declares itself a card’s, an OFX or QFX <CCSTMTRS>, enters a credit-card account. Nothing was imported.',
   'error.VALIDATION_ERROR.bank_ofx.no_statement':
     'The file is OFX but carries no bank account statement (<STMTRS>){code, select, none {.} other {: the bank answered status {code}{message, select, none {} other { ({message})}}.}}',
   // MNE-001-1155 · a bank's correction (CORRECTACTION) of a movement already reconciled (#124)
@@ -4206,6 +4208,10 @@ export const EN = {
   'payslip.minimum_wage_isr.tariff_on_excess':
     'ISR is withheld only on the excess over the minimum wage of the area (zone {zone}): LISR art. 96, first paragraph; panel key minimum_wage_isr_exemption = {policy}. ISR base of the period {taxable}; minimum wage of the period {minimum} ({days} days at {daily}).',
   // ---- end of MNE-001-923 ----
+  // ---- MNE-001-1008 ----
+  'payslip.minimum_wage_isr.not_measured.annual_salary_missing':
+    'ISR is withheld by the tariff: whether the worker earns only the minimum wage of the area (LISR art. 96, first paragraph) was not measured, because the employee has no annual salary recorded. ISR base of the period {taxable}; minimum wage of the period in zone {zone} {minimum} ({days} days at {daily}). Record the annual salary with {command}: the paychecks calculated after it measure the exemption, and this one keeps its figure.',
+  // ---- end of MNE-001-1008 ----
 
   'policy.archived_accounts_in_reports.question':
     'Once an account is archived, does it keep its row in a trial balance where it has nothing to show?',
@@ -9749,6 +9755,10 @@ export const EN = {
   'filing.workpaper.isr.finding_coefficient_stale':
     'The captured profit coefficient comes from the {source} return, but the payment of {period}, due on {dueOn}, takes the one of the {year} return, the last filed or due by then (LISR art. 14 fr. I). An older coefficient applies only when the later returns gave none, and no capture says so of {years}: with the {source} coefficient the payment could be wrong. Capture the coefficient of the {year} return with `mnemosine annual figure record --kind profit_coefficient --year {year}` or, if that return gave none (a tax loss), say so with `--kind no_profit_coefficient --year {year}`; the same for each year listed.',
   // ==== end of decision review #1507 ====
+  // ==== MNE-001-913 · a profit coefficient of zero is never used ====
+  'filing.workpaper.isr.finding_coefficient_zero_skipped':
+    'The profit coefficient captured from the return of {years} is zero, and zero is not a coefficient: a year with no profit gives none, and the payment then takes the coefficient of the last year that has one, within five years (LISR art. 14 fr. I). The payment of {period} uses the {value} of the {source} return. If the return of {years} did give a coefficient, capture it with `mnemosine annual figure record --kind profit_coefficient`.',
+  // ==== end of MNE-001-913 ====
   // ==== Decision review #1507 · non-accumulable revenue is out of the nominal income ====
   'filing.workpaper.isr.finding_non_accumulable':
     'Revenue marked as not accumulable (role ingreso_no_acumulable_isr) is out of the nominal income: {accounts}. LISR art. 14 takes the accumulable income as the nominal income, and art. 16 names revenue that does not accumulate under Title II, such as dividends paid by companies resident in Mexico. An administrator marks the accounts with `account role set`: check that each holds only such revenue, since all it moved is left out.',
@@ -9937,14 +9947,14 @@ export const EN = {
   'help.annual.figure.description': 'Figures of a filed annual return that the provisional payments need',
   'help.annual.figure.record.description': 'Record a figure of a filed annual return, with that return as its source and who captured it',
   'help.annual.figure.record.option.kind': 'which figure it is: {kinds}',
-  'help.annual.figure.record.option.value': 'the figure as the return states it: zero or more, up to four decimals (none with no_profit_coefficient)',
+  'help.annual.figure.record.option.value': 'the figure as the return states it: zero or more, up to four decimals; a profit coefficient is more than zero (none with no_profit_coefficient)',
   'help.annual.figure.record.option.year': 'fiscal year of the annual return',
   'help.annual.figure.record.option.filed_on': 'day the return, or its amendment, was filed (YYYY-MM-DD)',
   'help.annual.figure.record.option.source': 'how you identify that return: its operation number',
   'help.annual.figure.record.option.updated_through': 'pending tax losses only: the INPC month they are already updated through (YYYY-MM, LISR art. 57)',
   'help.annual.figure.record.footer':
     'This records what a filed return states. It files nothing, and the latest capture of a return is the one in force.\n' +
-    'A return that gave no coefficient (a tax loss) is captured with --kind no_profit_coefficient and no --value: only then does the paper use an older coefficient, within five years (LISR art. 14 fr. I).\n' +
+    'A return that gave no coefficient (a tax loss) is captured with --kind no_profit_coefficient and no --value, never as a coefficient of zero: only then does the paper use an older coefficient, within five years (LISR art. 14 fr. I).\n' +
     '\nExamples:\n' +
     '  See the row the profit coefficient of the 2025 return would leave, writing nothing:\n' +
     '    mnemosine annual figure record --kind profit_coefficient --value 0.0875 --year 2025 --filed-on 2026-03-20 --source "operation 000111" --dry-run\n' +
@@ -9960,6 +9970,8 @@ export const EN = {
   'annual.figure.kind_invalid': '--kind "{value}" is not a figure this command records: use {kinds}. Nothing was written.',
   'annual.figure.value_invalid': '--value "{value}" is not valid: use zero or more, with up to fifteen digits before the point and four decimals (for example 0.0875). Nothing was written.',
   'annual.figure.value_not_allowed': '--value does not go with --kind {kind}: a return that gave no coefficient states no figure. Nothing was written.',
+  // MNE-001-913 · a profit coefficient of zero is never used
+  'annual.figure.coefficient_zero': '--value {value} is not a profit coefficient: a year with no profit gives none (LISR art. 14 fr. I), and a year without a coefficient is not captured as a zero. Say so with `--kind no_profit_coefficient` and no --value: the payments then use the last coefficient within five years. Nothing was written.',
   'annual.figure.year_invalid': '--year "{value}" is not valid: use the four digits of the return\'s fiscal year, from {min} to {max}. Nothing was written.',
   'annual.figure.filed_on_invalid': '--filed-on "{value}" is not a real day: use YYYY-MM-DD (for example 2026-03-20). Nothing was written.',
   'annual.figure.source_required': 'Missing --source: say which return the figure was read from (its operation number). Nothing was written.',
@@ -10160,6 +10172,7 @@ export const EN = {
   'income_tax_input.year_out_of_range': 'The fiscal year of the source return goes from {min} to {max}: {year} is outside.',
   'income_tax_input.filed_on_not_a_day': '"{value}" is not a real day (YYYY-MM-DD): it cannot be the filing date of the return.',
   'income_tax_input.value_too_large': '"{value}" does not fit: a figure has at most fifteen digits before the point.',
+  'income_tax_input.coefficient_zero': 'A profit coefficient of zero is not captured: a year with no profit gives none (LISR art. 14 fr. I). Record that its return gave none, and the payments use the last coefficient within five years.',
   'filed_return.credits_not_for_obligation': 'A {obligation} return credits no earlier balance in favour: crediting one is the monthly IVA\'s (LIVA art. 6). Nothing was written.',
   'filed_return.obligation_invalid': '"{value}" is not an obligation of the record of filed returns: use {obligations}.',
   'filed_return.period_invalid': '"{value}" is not a month: use YYYY-MM (for example 2026-08).',

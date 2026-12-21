@@ -85,7 +85,9 @@ export interface ExtractoLeido {
   /**
    * The kind of account the file itself says it is, when the format says it
    * (an OFX `CCSTMTRS`, MNE-001-1154). A `credit-card` statement comes in the
-   * card's frame, debt positive, and enters only a credit-card account.
+   * card's frame, debt positive, and enters only a credit-card account. A
+   * statement without it enters no credit-card account (MNE-001-1178): its
+   * signs are the holder's, and nothing in it says otherwise.
    */
   accountType?: 'credit-card';
   lineas: LineaLeida[];
