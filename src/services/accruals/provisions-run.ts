@@ -15,6 +15,11 @@ import {
   readVacationDaysSchedule,
   type VacationDaysScheduleAnswer,
 } from '../payroll/mx/benefit-policies.js';
+import {
+  benefitTermsInForce,
+  resolveBenefitTerms,
+  type ResolvedBenefitTerms,
+} from '../payroll/mx/employee-benefit-terms.js';
 import { RENGLON_VIGENTE, inquilinoDeLaEntidad } from './prepaid-service.js';
 import { queryAccumulatedBalances } from '../reporting/report-service.js';
 import {
@@ -447,6 +452,11 @@ export interface ProvisionPlanRow {
   salary: SalaryOfRecord;
   /** What was taken off each benefit of this row; absent when nothing was. */
   paidOverProvision?: Partial<Record<AccruedBenefit, string>>;
+  /**
+   * The worker's own terms the row was accrued on (`employee_benefit_terms`,
+   * decision review #1502); absent when the worker inherits the entity's.
+   */
+  benefitTerms?: ResolvedBenefitTerms;
 }
 
 /** Un trabajador que no entra, y por cuál de las dos razones legítimas. */
@@ -604,6 +614,17 @@ export async function planMonthlyProvisions(
   // El freno de doble corrida, resuelto de una sola consulta para todo el mes.
   const yaCorridos = await trabajadoresYaProvisionados(entityId, periodo.id);
 
+  // EACH WORKER'S OWN TERMS (decision review #1502), in force on the last day
+  // of the period, as the entity's answers are checked on it: one query for
+  // the roll. A contract that grants more than the entity's answer (LFT art.
+  // 25 fr. IX) accrues on its own figure, floored by the law of that date.
+  const termsInForce = await benefitTermsInForce({ tenantId, entityId }, fechaISO(periodo.fin));
+  const entityFigures = {
+    aguinaldo_days: criterios.dias_aguinaldo,
+    vacation_premium_rate: criterios.prima_vacacional_pct,
+    vacation_days_schedule: criterios.vacation_days_schedule.schedule,
+  };
+
   for (const t of plantilla) {
     const etiqueta = `${t.employee_number} ${t.nombre}`.trim();
     try {
@@ -619,17 +640,18 @@ export async function planMonthlyProvisions(
         );
       }
       const salary = salarioDelTrabajador(t, criterios.daily_salary_divisor);
+      const benefits = await resolveBenefitTerms(entityFigures, termsInForce.get(t.id), fechaISO(periodo.fin));
       const provision = calcularProvisionMensual({
         fecha_alta: t.hire_date,
         fecha_baja: t.termination_date,
         periodo: { inicio: periodo.inicio, fin: periodo.fin },
         salario_diario: salary.diario,
         sbc: salary.sbc,
-        dias_aguinaldo_por_anio: criterios.dias_aguinaldo,
-        prima_vacacional_pct: criterios.prima_vacacional_pct,
+        dias_aguinaldo_por_anio: benefits.aguinaldo_days,
+        prima_vacacional_pct: benefits.vacation_premium_rate,
         base_salarial: criterios.base_salarial,
         convencion_vacaciones: criterios.convencion_vacaciones,
-        vacation_days_schedule: criterios.vacation_days_schedule.schedule,
+        vacation_days_schedule: benefits.vacation_days_schedule,
       });
       // UN MES EN CERO NO ES UNA FILA. Pasa de verdad y por dos motivos
       // legítimos: bajo la convención `aniversario`, once meses de cada doce; y
@@ -641,7 +663,12 @@ export async function planMonthlyProvisions(
         skipped.push({ worker: t, reason: 'zero-month' });
         continue;
       }
-      rows.push({ worker: t, provision, salary });
+      rows.push({
+        worker: t,
+        provision,
+        salary,
+        ...(benefits.terms === 'employee_override' ? { benefitTerms: benefits } : {}),
+      });
       aguinaldo = aguinaldo.plus(provision.aguinaldo);
       vacaciones = vacaciones.plus(provision.vacaciones);
       prima = prima.plus(provision.prima_vacacional);
@@ -903,6 +930,7 @@ export async function runMonthlyProvisions(
               salario: r.salary,
               periodo,
               paidOverProvision: r.paidOverProvision,
+              benefitTerms: r.benefitTerms,
             })
           ),
         ]
@@ -1031,8 +1059,24 @@ export function metadatosDeProvision(a: {
   salario: SalaryOfRecord;
   periodo: PeriodoDeCorrida;
   paidOverProvision?: Partial<Record<AccruedBenefit, string>>;
+  benefitTerms?: ResolvedBenefitTerms;
 }): Record<string, unknown> {
   return {
+    // The worker's own terms this row was accrued on, instead of the entity's
+    // `dias_aguinaldo` and `prima_vacacional_pct` under `politicas` (decision
+    // review #1502). Absent when the worker inherits them.
+    ...(a.benefitTerms
+      ? {
+          employee_benefit_terms: {
+            id: a.benefitTerms.terms_id,
+            effective_from: a.benefitTerms.effective_from,
+            source: a.benefitTerms.source,
+            dias_aguinaldo: a.benefitTerms.aguinaldo_days,
+            prima_vacacional_pct: a.benefitTerms.vacation_premium_rate,
+            dias_vacaciones_adicionales: a.benefitTerms.extra_vacation_days,
+          },
+        }
+      : {}),
     // What was taken off this row because the month's pay runs had already
     // expensed it (MNE-001-878). The segments below explain the accrual
     // before it; a later run of the period reads this key. Never rename it.
