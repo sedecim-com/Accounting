@@ -8595,10 +8595,20 @@ export const EN = {
   'payroll.garnishment.record.missing': 'Missing {flags}. An order with no type cannot be computed, one with no issuing authority cannot be traced back to the court that dictated it, and `start_date` is NOT NULL.',
   'payroll.garnishment.record.rehearsal': 'Rehearsal: the transaction was undone. No order was filed.',
   'payroll.garnishment.record.cascade': 'this worker now has {count} live orders. Payday takes them in this sequence (their combined ceilings were checked against disposable earnings before filing):',
+  'payroll.garnishment.record.maintenance_cascade': 'this worker now has {count} live maintenance orders. Each paycheck withholds them all after the taxes, and is refused if they would take more than it has left:',
   'payroll.garnishment.record.cascade_row': '{type} · rank {rank} · priority {priority} · {amountType} {amountValue}',
   'payroll.garnishment.list.status_unknown': '--status {values}: an order is either active or archived. Use -a/--all for both.',
   'payroll.garnishment.list.none': 'No garnishment orders matched. Nothing is being withheld here.',
   'payroll.garnishment.archive.stays_on_file': 'The order stays on file. What stopped is the withholding: the engine reads is_active and nothing else.',
+  // MNE-001-307 (#1330): the Mexican maintenance order. `flags` and `type` are literals; `orders` lists ids with their case.
+  'error.VALIDATION_ERROR.garnishment.maintenance_order_not_mx':
+    'A pension_alimenticia is the Mexican maintenance order of LFT arts. 110 fr. V and 112, withheld by the Mexican paycheck, and this employee is not paid under Mexican law (country_code "{country}"). For a US employee the cascade would read it as child support under the CCPA Title III caps, which is not the order the judge wrote: file a US support order as child_support. Nothing was written.',
+  'error.VALIDATION_ERROR.garnishment.mx_wage_not_garnishable':
+    'This employee is paid under Mexican law, and a Mexican wage can be garnished only for a maintenance order. LFT art. 112: «Los salarios de los trabajadores no podrán ser embargados, salvo el caso de pensiones alimenticias decretadas por la autoridad competente…» and «Los patrones no están obligados a cumplir ninguna otra orden judicial o administrativa de embargo.» A {type} order is refused, and the cascade of the other types runs only for US employees. If a court decreed maintenance, file it as pension_alimenticia. Nothing was written.',
+  'error.VALIDATION_ERROR.garnishment.maintenance_takes_no_ccpa':
+    '{flags}: a pension_alimenticia takes none of them. They answer the CCPA Title III caps and the Pub 1494 exemption of a US order; the LFT sets no ceiling on a maintenance order, and the figure the judge wrote is the order. Leave them out. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.maintenance_above_net':
+    'The paycheck of {employee} is refused: its maintenance orders take {withheld} and it has {available} left after the taxes and every other deduction. The law sets no ceiling on a maintenance order (LFT arts. 97 fr. I and 110 fr. V), so it is not trimmed, and money that is not there cannot be withheld. Orders: {orders}. Check the amount filed against the order of the court, or archive the order that no longer applies. Nothing was written.',
   'payrun.type_unknown': 'expected one of {types}',
   // ==== end of I8b · payroll ====
   // ==== I8b · run-time strings by key, family report (MNE-001-807, issue #150) ====
@@ -10394,9 +10404,9 @@ export const EN = {
     'File a court order already dictated, with its basis, its authority and its caps',
   'help.garnishment.record.argument.employee': 'employee number or id the order is against',
   'help.garnishment.record.option.type': 'the order type, in the vocabulary the column stores',
-  'help.garnishment.record.option.amount': 'a fixed amount per period',
+  'help.garnishment.record.option.amount': 'a fixed amount per pay period (a Mexican order: withheld in the regular run only)',
   'help.garnishment.record.option.percent_disposable':
-    'a percentage of DISPOSABLE earnings (gross minus employee taxes)',
+    'a percentage of DISPOSABLE earnings: gross minus the taxes withheld (in Mexico the ISR and the IMSS quota)',
   'help.garnishment.record.option.percent_gross':
     'a percentage of GROSS wages — different money from --percent-disposable',
   'help.garnishment.record.option.priority': 'tie-breaker WITHIN a statutory rank; it does not decide the rank',

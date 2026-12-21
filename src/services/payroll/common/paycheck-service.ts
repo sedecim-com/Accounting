@@ -33,6 +33,9 @@ import {
   type RegistroSubsidioLeido,
 } from '../mx/subsidio-entregado.js';
 import { isrPartsOf, type IsrExemptionContext } from '../mx/isr-exemption.js';
+import {
+  LIVE_MAINTENANCE_ORDERS_COLUMN, MAINTENANCE_ORDERS_DETAIL, withholdMaintenance, type MaintenanceOrder, type MaintenanceWithholding,
+} from '../mx/maintenance-orders.js';
 import { readEmployerRiskPremiums, type EmployerRiskPremiums } from '../mx/risk-premium.js';
 import {
   MINIMUM_WAGE_ISR_DETAIL,
@@ -327,10 +330,13 @@ async function paycheckScope(input: Pick<PaycheckInput, 'tenant_id' | 'pay_run_i
     work_state: string | null;
     residence_state: string | null;
     work_city: string | null;
+    /** The live Mexican maintenance orders (MNE-001-307); empty for anyone else's employee. */
+    maintenance_orders: MaintenanceOrder[];
   }>(
     `SELECT id, employee_number, country_code, sbc, annual_salary, tipo_regimen_sat, tipo_contrato_sat, riesgo_puesto,
             infonavit_credit_type, infonavit_credit_value,
-            w4_data, is_exempt_fit, work_state, residence_state, work_city
+            w4_data, is_exempt_fit, work_state, residence_state, work_city,
+            ${LIVE_MAINTENANCE_ORDERS_COLUMN}
      FROM employees WHERE id = $1 AND tenant_id = $2 AND entity_id = $3`,
     [input.employee_id, input.tenant_id, run.entity_id]
   );
@@ -1326,6 +1332,22 @@ export async function calculatePaycheck(
       }
     }
   }
+  // --- Maintenance orders (MX, MNE-001-307): after the taxes, before the net, keyed 007 on the CFDI ---
+  let maintenanceOrders: MaintenanceWithholding[] | null = null;
+  if (emp.country_code === 'MX') {
+    const m = withholdMaintenance(emp.maintenance_orders, {
+      employee: emp.employee_number,
+      runType: scope.run.run_type,
+      gross: grossEarnings,
+      taxesWithheld: employeeTaxes,
+      available: new Decimal(grossEarnings).minus(preTaxDeductions).minus(employeeTaxes)
+        .minus(otrasRetencionesDelTrabajador).minus(postTaxDeductions).plus(subsidioEntregado),
+    });
+    if (m.perOrder.length > 0) maintenanceOrders = m.perOrder;
+    garnishmentTotal = m.total.toNumber();
+    if (garnishmentTotal > 0) breakdown.garnishments = garnishmentTotal;
+    garnishmentDeductions.push(...m.lines);
+  }
   const totalPostTax = new Decimal(postTaxDeductions).plus(garnishmentTotal).toNumber();
 
   // --- Net pay ---
@@ -1372,6 +1394,7 @@ export async function calculatePaycheck(
     ...(supplementalWagesRecord ? { [US_SUPPLEMENTAL_WAGES_DETAIL]: supplementalWagesRecord } : {}),
     ...(employmentSubsidyMonthlyCeiling ? { [EMPLOYMENT_SUBSIDY_MONTHLY_CEILING_DETAIL]: employmentSubsidyMonthlyCeiling } : {}),
     ...(garnishmentOrders ? { garnishment_orders: garnishmentOrders } : {}),
+    ...(maintenanceOrders ? { [MAINTENANCE_ORDERS_DETAIL]: maintenanceOrders } : {}),
     // What came off the Mexican ISR base, the local tax with its rate (#1509).
     ...(emp.country_code === 'MX' && preTaxDeductions > 0
       ? {
