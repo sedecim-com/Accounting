@@ -107,6 +107,34 @@ describe('payslip show', () => {
     expect(minimumWageIsrText(with923('a_later_treatment'), 'en')).toBeNull();
     expect(minimumWageIsrText(paycheck, 'en')).toBeNull();
   });
+
+  it('MNE-001-1008: with no annual salary it says, by key, that art. 96 was not measured and where the wage is recorded', () => {
+    const notMeasured: PaycheckDetail = {
+      ...paycheck,
+      calculation_details: {
+        minimum_wage_isr_not_measured: {
+          reason: 'annual_salary_missing', zone: 'general', zone_declared_by: null, daily_minimum: '315.04', days: 15,
+          minimum_of_period: '4725.60', taxable_of_period: '4725.60',
+        },
+      },
+    };
+    expect(minimumWageIsrText(notMeasured, 'en')).toBe(
+      'ISR is withheld by the tariff: whether the worker earns only the minimum wage of the area (LISR art. 96, first ' +
+        'paragraph) was not measured, because the employee has no annual salary recorded. ISR base of the period ' +
+        '4725.60; minimum wage of the period in zone general 4725.60 (15 days at 315.04). Record the annual salary with ' +
+        'POST /v1/payroll/employees/emp-1/compensation: the paychecks calculated after it measure the exemption, and ' +
+        'this one keeps its figure.'
+    );
+    expect(minimumWageIsrText(notMeasured, 'es')).toBe(
+      'Se retiene ISR por tarifa: no se midió si el trabajador sólo gana el salario mínimo del área (artículo 96, ' +
+        'primer párrafo, de la LISR), porque el empleado no tiene sueldo anual capturado. Base de ISR del periodo ' +
+        '4725.60; salario mínimo del periodo en la zona general 4725.60 (15 días a 315.04). Captura el sueldo anual con ' +
+        'POST /v1/payroll/employees/emp-1/compensation: los recibos que se calculen después miden la exención, y este ' +
+        'conserva su cifra.'
+    );
+    const unknownReason = { ...notMeasured, calculation_details: { minimum_wage_isr_not_measured: { reason: 'a_later_reason' } } };
+    expect(minimumWageIsrText(unknownReason, 'en')).toBeNull();
+  });
 });
 
 describe('risk declarations', () => {
