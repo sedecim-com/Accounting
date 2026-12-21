@@ -136,7 +136,7 @@ const RECONCILED = {
   sinExplicar: '0.00',
   cuadra: true,
   partidas: [] as Array<Record<string, string | null>>,
-  advertenciaAsOf: null,
+  balance_basis: 'current' as const,
   omitidas: 0,
 };
 const ITEM = { tipo: 'asiento_manual', referencia: 'JE-2026-00042', fecha: '2026-07-15', importe: '100.00', detalle: 'synthetic' };
