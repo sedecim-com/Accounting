@@ -30,6 +30,12 @@ import { deductionControlFor, type DeductionControl } from './deduction-control.
 import { LegalParameterUnavailableError } from '../jurisdiction/legal-parameters.js';
 import { provisionalPaymentsBefore } from './filed-returns.js';
 import { priorProvisionalFrom, type PriorProvisionalPayments } from './provisional-isr-prior-payments.js';
+import {
+  CUSTOMER_ADVANCES_POLICY,
+  readCustomerAdvancesTreatment,
+  treatedAdvancesInRange,
+  type CustomerAdvancesTreatment,
+} from './provisional-isr-customer-advances.js';
 
 // ============================================================
 // THE MONTHLY WORKPAPER, PART 2/3: PROVISIONAL ISR OF A LEGAL ENTITY
@@ -65,13 +71,18 @@ import { priorProvisionalFrom, type PriorProvisionalPayments } from './provision
 // has to be taken out of it. The accounts with the sales-returns role are
 // the panel's `provisional_isr_sales_returns`: by default a deduction of the
 // annual return (LISR art. 25 fr. I), out of the nominal income, which is
-// how the coefficient's denominator is built. Two things the ledger cannot
-// say, the paper warns about instead of guessing: customer advances, which
-// LISR art. 17 fr. I accumulates when collected (anticipo_clientes mixes
-// advance CFDIs at their subtotal, and advances and the excess of a
-// collection recorded with their IVA treatment at their base, MNE-001-458 and
-// MNE-001-462, with on-account remainders the service records with no
-// treatment, which carry their IVA).
+// how the coefficient's denominator is built.
+//
+// CUSTOMER ADVANCES, which LISR art. 17 fr. I c) accumulates when collected,
+// are the panel's `provisional_isr_customer_advances` (MNE-001-914,
+// provisional-isr-customer-advances.ts). anticipo_clientes mixes advance
+// CFDIs at their subtotal, advances and the excess of a collection recorded
+// with their IVA treatment at their base (MNE-001-458, MNE-001-462), and
+// on-account remainders recorded with no treatment, which carry their IVA.
+// Under `add` (default) the net credit of the year of the treated ones is in
+// the nominal income, their application to the invoice taking it back out,
+// and the rest is warned about with its amount, which the ledger cannot
+// split from its IVA; under `warn_only` every credit is warned about.
 //
 // NON-ACCUMULABLE REVENUE (decision review #1507): art. 14 takes the
 // accumulable income as the nominal income, and art. 16 names revenue that
@@ -278,8 +289,23 @@ export interface ProvisionalIncomeTaxWorkpaper {
   incomeAccounts: Array<{ code: string; name: string; amount: string }>;
   /** The sales-returns accounts, debit negative; they enter the nominal income only when netted. */
   salesReturns: { treatment: SalesReturnsTreatment; accounts: Array<{ code: string; name: string; amount: string }> };
-  /** Customer advances collected in the year (anticipo_clientes credits), which the paper does not add. */
+  /**
+   * Customer advances collected in the year (anticipo_clientes credits) the paper does not add: under
+   * `add`, those with no IVA treatment; under `warn_only`, all of them.
+   */
   advancesCollected: Array<{ code: string; amount: string }>;
+  /**
+   * MNE-001-914 · the panel's provisional_isr_customer_advances and, under `add`, the net credit of the
+   * year of the advances recorded with their IVA treatment, IN the nominal income, with the entries behind it.
+   */
+  customerAdvances: {
+    key: string;
+    value: CustomerAdvancesTreatment;
+    defined: boolean;
+    accounts: Array<{ code: string; amount: string }>;
+    accountIds: string[];
+    entryIds: string[];
+  };
   /** MNE-001-299 · the contract liability's net credit of the year, IN the nominal income (LISR art. 17 fr. I). */
   deferredRevenue: Array<{ code: string; amount: string }>;
   /** #1505 · the book gain on asset sales (ASSET_SALE_GAIN_ROLE), credit positive: OUT of the nominal income. */
@@ -476,6 +502,7 @@ export async function buildProvisionalIncomeTaxWorkpaper(
     const nonAccumulableIds = withRole(NON_ACCUMULABLE_ROLE);
 
     const treatment = await readSalesReturnsTreatment(ctx, client);
+    const advancesPolicy = await readCustomerAdvancesTreatment(ctx, client);
     const revenueMoved = balance
       .filter((b) => b.account_type === 'revenue' && !gainIds.has(b.account_id) && !nonAccumulableIds.has(b.account_id))
       .map((b) => ({
@@ -507,8 +534,16 @@ export async function buildProvisionalIncomeTaxWorkpaper(
     const assetSaleFiscalGain = assetSaleSchedules
       .filter((x) => x.result !== null && new Decimal(x.result).greaterThan(0))
       .reduce((acc, x) => acc.plus(x.result as string), new Decimal(0));
+    // MNE-001-914 · under `add`, each advance account's net credit of the year from the treated receipts.
+    const treated = advancesPolicy.value === 'add'
+      ? (await treatedAdvancesInRange(client, entityId, [...advanceIds], from, through)).byAccount
+      : new Map<string, { net: Decimal; credit: Decimal; entryIds: string[] }>();
+    const advancesAdded = balance
+      .filter((b) => advanceIds.has(b.account_id) && !(treated.get(b.account_id)?.net ?? new Decimal(0)).isZero())
+      .map((b) => ({ id: b.account_id, code: b.account_code, ...(treated.get(b.account_id) as { net: Decimal; entryIds: string[] }) }));
     const nominalIncome = [...incomeAccounts, ...deferredRevenue]
-      .reduce((acc, b) => acc.plus(b.amount), assetSaleFiscalGain);
+      .reduce((acc, b) => acc.plus(b.amount), assetSaleFiscalGain)
+      .plus(advancesAdded.reduce((acc, b) => acc.plus(b.net), new Decimal(0)));
     incomeTraceAccounts.push(...deferredRevenue.map((b) => ({ id: b.id, code: b.code })));
     if (deferredRevenue.length > 0) {
       findings.push({ codigo: 'ISR-WP-DEFERRED-REVENUE', severidad: 'aviso',
@@ -534,10 +569,22 @@ export async function buildProvisionalIncomeTaxWorkpaper(
     );
     const transferredTo = new Map(transferred.map((r) => [r.account_id, new Decimal(r.credit)]));
     const advancesCollected = balance
-      .map((b) => ({ b, credit: new Decimal(b.credit_total).minus(transferredTo.get(b.account_id) ?? 0) }))
+      .map((b) => ({ b, credit: new Decimal(b.credit_total).minus(transferredTo.get(b.account_id) ?? 0)
+        .minus(treated.get(b.account_id)?.credit ?? 0) }))
       .filter(({ b, credit }) => advanceIds.has(b.account_id) && !credit.isZero())
       .map(({ b, credit }) => ({ code: b.account_code, amount: credit.toFixed(4) }));
-    if (advancesCollected.length > 0) {
+    const listed = (xs: Array<{ code: string; amount: string }>): string => xs.map((a) => `${a.code}: ${a.amount}`).join(', ');
+    if (advancesAdded.length > 0) {
+      findings.push({ codigo: 'ISR-WP-ADVANCES-ADDED', severidad: 'aviso', mensaje: {
+        key: 'filing.workpaper.isr.finding_advances_added',
+        params: { accounts: listed(advancesAdded.map((b) => ({ code: b.code, amount: b.net.toFixed(4) }))) },
+      } });
+    }
+    if (advancesCollected.length > 0 && advancesPolicy.value === 'add') {
+      findings.push({ codigo: 'ISR-WP-ADVANCES', severidad: 'aviso', mensaje: {
+        key: 'filing.workpaper.isr.finding_advances_not_added', params: { accounts: listed(advancesCollected) },
+      } });
+    } else if (advancesCollected.length > 0) {
       findings.push({ codigo: 'ISR-WP-ADVANCES', severidad: 'aviso',
         mensaje: `Anticipos de clientes cobrados en el ejercicio (` +
           `${advancesCollected.map((a) => `${a.code}: ${a.amount}`).join(', ')}) no están en los ingresos ` +
@@ -610,6 +657,14 @@ export async function buildProvisionalIncomeTaxWorkpaper(
         accounts: returns.map((b) => ({ code: b.code, name: b.name, amount: b.amount.toFixed(4) })),
       },
       advancesCollected,
+      customerAdvances: {
+        key: CUSTOMER_ADVANCES_POLICY,
+        value: advancesPolicy.value,
+        defined: advancesPolicy.defined,
+        accounts: advancesAdded.map((b) => ({ code: b.code, amount: b.net.toFixed(4) })),
+        accountIds: advancesAdded.map((b) => b.id),
+        entryIds: [...new Set(advancesAdded.flatMap((b) => b.entryIds))],
+      },
       deferredRevenue: deferredRevenue.map((b) => ({ code: b.code, amount: b.amount.toFixed(4) })),
       assetSaleGainAccounts,
       nonAccumulableAccounts,

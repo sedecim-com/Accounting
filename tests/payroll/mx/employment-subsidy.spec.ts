@@ -304,7 +304,32 @@ describe('the subsidy of a later paycheck of the same period', () => {
     expect(sql).toMatch(/p\.tenant_id = \$1/);
     expect(sql).toMatch(/pr\.id <> \$4/);
     expect(sql).toMatch(/pr\.status IN \('calculated', 'approved', 'paid'\)/);
-    expect(args).toEqual(['t', 'emp', 'per', 'run', 'imss_worker_quota_absorbed', '2026-10-30']);
+    expect(args).toEqual([
+      't', 'emp', 'per', 'run', 'imss_worker_quota_absorbed', '2026-10-30',
+      'minimum_wage_isr_exemption', 'not_withheld', 'subsidy_credited_from_paychecks_not_withheld',
+    ]);
+  });
+
+  // MNE-001-1009 (#1076). The same read tells the subsidy of the paychecks art. 96 spared from
+  // what later paychecks already credited of it, from each paycheck's own details.
+  it('brings the subsidy the paychecks art. 96 spared caused, and what later runs credited of it', async () => {
+    mockQuery.mockResolvedValueOnce({
+      rows: [{ paychecks: 2, subsidy: '264.30', subsidy_not_withheld: '264.30', subsidy_not_withheld_credited: '264.30' }],
+    });
+    const r = await otherPaychecksInPeriod({
+      tenantId: 't', employeeId: 'emp', payRunId: 'run', payPeriodId: 'per', payDate: '2026-11-15',
+    });
+    expect([r.subsidyNotWithheld.toFixed(2), r.subsidyNotWithheldCredited.toFixed(2)]).toEqual(['264.30', '264.30']);
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+    const [sql] = mockQuery.mock.calls.at(-1) as [string, unknown[]];
+    expect(sql).toMatch(/SUM\(p\.subsidio_empleo\) FILTER \(WHERE p\.calculation_details -> \$7 ->> 'treatment' = \$8\)/);
+    expect(sql).toMatch(/SUM\(\(p\.calculation_details -> \$7 ->> \$9\)::numeric\)/);
+    // A period with none of them reads zero.
+    mockQuery.mockResolvedValueOnce({ rows: [{ paychecks: 0 }] });
+    const none = await otherPaychecksInPeriod({
+      tenantId: 't', employeeId: 'emp', payRunId: 'run', payPeriodId: 'per', payDate: '2026-11-15',
+    });
+    expect([none.subsidyNotWithheld.toFixed(2), none.subsidyNotWithheldCredited.toFixed(2)]).toEqual(['0.00', '0.00']);
   });
 
   // MNE-001-924 (LSS art. 36). The worker's quota an earlier paycheck's employer paid is stored on

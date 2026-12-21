@@ -811,6 +811,16 @@ export const E5_1: Criterio[] = [
         a: 'envolverDatosDeTerceros(postIssuedCfdiByHand, ',
         porque: 'the hand door of an issued CFDI posts an invoice and its entry: a tool that names it must turn red (MNE-001-417)',
       },
+      {
+        archivo: 'src/ai/tools/ledger-tools.ts',
+        de: "import { query } from '../../database/connection.js';",
+        a:
+          "import { query } from '../../database/connection.js';\n" +
+          "import { issuedCreditNoteRefusal } from '../../services/xml-ingestion/issued-credit-note.js';",
+        porque:
+          'the issued credit note door creates and issues a customer credit note with its entry: importing its ' +
+          'module must turn red by its MODULE, since the name imported is on no list (MNE-001-1188)',
+      },
     ],
     evaluar: () => {
       // ESTE CRITERIO ESTABA EN ROJO POR UNA AFIRMACIÓN FALSA.
@@ -864,8 +874,10 @@ export const E5_1: Criterio[] = [
       //    herramientas, con ningún nombre.
       //    MNE-001-454: issued-invoice-approval is the receivables core both
       //    doors share; it writes the customer invoice of an issued CFDI.
+      //    MNE-001-1188: issued-credit-note is the door of an issued type E;
+      //    it creates and issues the customer's credit note and its entry.
       const MODULOS_PROHIBIDOS =
-        /from\s+'[^']*(accounting\/posting|payments\/payment-service|xml-ingestion\/rep-linkage|accounting\/period-close|xml-ingestion\/pre-registration-service|xml-ingestion\/issued-invoice-approval)/;
+        /from\s+'[^']*(accounting\/posting|payments\/payment-service|xml-ingestion\/rep-linkage|accounting\/period-close|xml-ingestion\/pre-registration-service|xml-ingestion\/issued-invoice-approval|xml-ingestion\/issued-credit-note)/;
       const culpables: string[] = [];
       for (const f of archivos) {
         const codigo = sinComentarios(leer(f));

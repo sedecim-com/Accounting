@@ -3932,6 +3932,22 @@ export const EN = {
     'A deduction: the nominal income is gross, and the returns wait for the annual return',
   'policy.provisional_isr_sales_returns.option.net_of_income':
     'Net of income: the returns of the year are subtracted from the nominal income',
+  'policy.provisional_isr_customer_advances.question':
+    'In the provisional ISR, are the customer advances collected in the year added to the nominal income, or only warned about for a person to add when declaring?',
+  'policy.provisional_isr_customer_advances.impact':
+    'It moves the nominal income of every monthly ISR payment; provisional-isr-customer-advances.ts reads it once for each paper. With "add" the paper adds the net credit of the year to the customer-advance accounts (role anticipo_clientes) of the receipts recorded with an IVA treatment, at their base: the receipt credits it and its application to the invoice debits it, so a sale counts once, in revenue, once applied; a transfer between customers adds nothing. Cash on account recorded with no treatment still carries its IVA, and an advance CFDI is credited by its document: both stay in the ISR-WP-ADVANCES warning with their amount. With "warn_only" nothing is added and the warning lists every advance collected in the year, as before.',
+  'policy.provisional_isr_customer_advances.rationale':
+    'LISR art. 17 fr. I: income from a sale or a service is obtained at the first of its CFDI, its delivery, or c) the price collected or due, in whole or in part, even when it comes from advances. LISR art. 14 takes the accumulable income as the nominal income of the provisional payment, so an advance collected is income of the month it is collected. Adding it never leaves the payment short, the conservative option of ADR-0006; only what the ledger holds without IVA, the base of a receipt recorded with its treatment, is added, and the rest is left to a person with its amount.',
+  'policy.provisional_isr_customer_advances.why':
+    'The law accumulates an advance when it is collected, but some firms add the advances by hand when they declare, from their own working papers, and want the system to warn rather than add.',
+  'policy.provisional_isr_customer_advances.what':
+    'With "add" I add the base of each advance recorded with its IVA treatment, net of what its applications took back, and name the accounts and amounts (ISR-WP-ADVANCES-ADDED); cash on account with no treatment stays in the warning. With "warn_only" I add nothing and list every advance collected in the year (ISR-WP-ADVANCES), for you to add without IVA when declaring.',
+  'policy.provisional_isr_customer_advances.if_skipped':
+    'I add the advances recorded with their IVA treatment, at their base.',
+  'policy.provisional_isr_customer_advances.option.add':
+    'Add them: the base of each advance recorded with its IVA treatment enters the nominal income',
+  'policy.provisional_isr_customer_advances.option.warn_only':
+    'Only warn: a person adds them, without IVA, when declaring',
   'policy.isr_deduction_control_exclusion.question':
     'Is the company outside the deduction control of LISR Chapter X (art. 78-E), so that its provisional ISR keeps the coefficient of art. 14 and applies its pending losses in full?',
   'policy.isr_deduction_control_exclusion.impact':
@@ -9736,6 +9752,12 @@ export const EN = {
   'filing.workpaper.isr.finding_non_accumulable':
     'Revenue marked as not accumulable (role ingreso_no_acumulable_isr) is out of the nominal income: {accounts}. LISR art. 14 takes the accumulable income as the nominal income, and art. 16 names revenue that does not accumulate under Title II, such as dividends paid by companies resident in Mexico. An administrator marks the accounts with `account role set`: check that each holds only such revenue, since all it moved is left out.',
   // ==== end of decision review #1507 ====
+  // ==== MNE-001-914 · customer advances in the provisional ISR ====
+  'filing.workpaper.isr.finding_advances_added':
+    'Customer advances recorded with their IVA treatment are in the nominal income at their base, net of what their applications to an invoice took back: {accounts}. LISR art. 17 fr. I c) accumulates an advance when it is collected. The panel key provisional_isr_customer_advances = add decides it.',
+  'filing.workpaper.isr.finding_advances_not_added':
+    'Customer advances collected in the year with no IVA treatment ({accounts}) are not in the nominal income, and LISR art. 17 fr. I c) accumulates them when collected. Cash on account recorded with no treatment still carries its IVA, and an advance CFDI was credited by its document. Add them without IVA when declaring, less the ones already invoiced.',
+  // ==== end of MNE-001-914 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
     'Record a monthly IVA or provisional ISR return already filed in the SAT portal: its acuse, what it left payable or in favour, its payment and, for the IVA, the balances it credited',
