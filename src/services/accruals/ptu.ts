@@ -40,8 +40,8 @@ import { queryTrialBalanceRows } from '../reporting/report-service.js';
 // is capped at three months of salary or the average received in the last
 // three years, whichever favours the worker: a cap per worker, so only the
 // distribution computes it, and this file never does. The close takes the
-// capped total as a CAPTURED figure with its source (`cap`): the accountant's
-// today, the sheet of MNE-001-943 tomorrow, through the same input. It can
+// capped total as a CAPTURED figure with its source (`cap`): the distributed
+// total of `ptu allocate` (MNE-001-943) or of the firm's own sheet. It can
 // only lower the PTU, so one above the gross is refused. The draft then books
 // the capped figure less what the year provisioned, keeps the gross `ptu`
 // beside `cap` in `calculation_metadata`, and says it in its description.

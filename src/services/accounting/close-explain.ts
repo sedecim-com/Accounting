@@ -89,8 +89,9 @@ export const REMEDIO_DE: Readonly<Record<CloseCheckCode, string>> = {
   'rep-parked': 'mnemosine rep reconcile',
   'rep-missing': 'mnemosine rep missing list',
   'sat-agrupador-missing': 'mnemosine account map set <code> --scheme sat-agrupador --value <c_CodAgrup>',
-  'ar-subledger-delta': 'mnemosine ar reconcile  (lists the manual entries on the control account)',
-  'ap-subledger-delta': 'mnemosine ap reconcile --explain  (splits the delta into named items)',
+  'ar-subledger-delta':
+    'mnemosine ar reconcile --as-of <period end>  (lists the manual entries on the control account)',
+  'ap-subledger-delta': 'mnemosine ap reconcile --as-of <period end> --explain  (splits the delta into named items)',
   'withholding-accounts-layout': 'mnemosine account role sync --dry-run  (then without --dry-run to apply it)',
   'sat-census-missing': 'mnemosine sat download reconcile --period <YYYY-MM>',
   'year-months-sealed':
@@ -144,8 +145,13 @@ async function engineMonth(entityId: string, periodId: string): Promise<{ tenant
   return r.rows[0] ? { tenantId: r.rows[0].tenant_id, end: r.rows[0].end_date } : null;
 }
 
-async function subledgerRows(entityId: string, code: SubledgerCode): ReturnType<Runner> {
-  const side = await readSubledgerSide(entityId, code);
+/** Both sides at the period's last day, as the checklist reads them (MNE-001-650). */
+async function subledgerRows(entityId: string, periodId: string, code: SubledgerCode): ReturnType<Runner> {
+  const end = await query<{ end_date: string }>(
+    `SELECT to_char(end_date, 'YYYY-MM-DD') AS end_date FROM fiscal_periods WHERE id = $2 AND entity_id = $1`,
+    [entityId, periodId]
+  );
+  const side = await readSubledgerSide(entityId, code, end.rows[0]?.end_date);
   if (side === null || side.balanced) return { total: 0, renglones: [] };
   return {
     total: 1,
@@ -535,8 +541,8 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
     return { total: rows.length, renglones: rows.slice(0, limit) };
   },
 
-  'ar-subledger-delta': (entityId) => subledgerRows(entityId, 'ar-subledger-delta'),
-  'ap-subledger-delta': (entityId) => subledgerRows(entityId, 'ap-subledger-delta'),
+  'ar-subledger-delta': (entityId, periodId) => subledgerRows(entityId, periodId, 'ar-subledger-delta'),
+  'ap-subledger-delta': (entityId, periodId) => subledgerRows(entityId, periodId, 'ap-subledger-delta'),
   // Mirror of check 9 (MNE-001-147): one row per change the plan would make.
   'withholding-accounts-layout': async (entityId) => {
     const [plan] = await censusWithholdingLayout({ entityId });
