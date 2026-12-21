@@ -114,6 +114,11 @@ export function diasDeVacacionesPorAnio(
   schedule: VacationDaysSchedule = LFT_ART_76_SCHEDULE
 ): number {
   const year = Math.max(1, Math.floor(serviceYear));
+  return firmVacationDays(year, schedule) + (schedule.employeeExtraDays ?? 0);
+}
+
+/** The entity's answer alone, before a worker's own extra days. */
+function firmVacationDays(year: number, schedule: VacationDaysSchedule): number {
   const law = lftArt76Days(year);
   if (schedule.kind === 'lft_art_76_plus_days') return law + schedule.extraDays;
   if (schedule.kind === 'firm_table') {
@@ -124,6 +129,16 @@ export function diasDeVacacionesPorAnio(
     return year <= rows.length ? rows[year - 1] : Math.max(rows[rows.length - 1], law);
   }
   return law;
+}
+
+/**
+ * The entity's schedule with a worker's own extra days on top of every
+ * service year (setting `employee_benefit_terms`, decision review #1502):
+ * LFT art. 25 fr. IX lets the contract agree more vacation than the firm's
+ * answer. Zero gives the schedule back untouched.
+ */
+export function withEmployeeExtraVacationDays(schedule: VacationDaysSchedule, extraDays: number): VacationDaysSchedule {
+  return extraDays > 0 ? { ...schedule, employeeExtraDays: extraDays } : schedule;
 }
 
 /** The table of LFT art. 76 itself, for a service year in base 1. */
@@ -147,10 +162,18 @@ function lftArt76Days(anioDeServicio: number): number {
  * days, never a ceiling: a firm that grants more had both its settlement and
  * its vacation provision computed on the legal table. The service resolves the key; this module only applies it.
  */
-export type VacationDaysSchedule =
+export type VacationDaysSchedule = (
   | { kind: 'lft_art_76' }
   | { kind: 'lft_art_76_plus_days'; extraDays: number }
-  | { kind: 'firm_table'; days: readonly number[] };
+  | { kind: 'firm_table'; days: readonly number[] }
+) & {
+  /**
+   * A worker's own days over the entity's answer, every service year
+   * (`withEmployeeExtraVacationDays`). Never stored in the panel: the panel
+   * is the entity's, and this comes from `employee_benefit_terms`.
+   */
+  readonly employeeExtraDays?: number;
+};
 
 export const LFT_ART_76_SCHEDULE: VacationDaysSchedule = { kind: 'lft_art_76' };
 

@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { query } from '../../database/connection.js';
 import { asyncHandler } from './middleware/async-handler.js';
 import { logger } from '../../utils/logger.js';
+import { safeErrorLog } from '../../utils/safe-error-log.js';
 
 /**
  * GET /ready — the readiness probe (k8s readinessProbe, load-balancer gate).
@@ -25,7 +26,7 @@ export const readyHandler = asyncHandler(async (req: Request, res: Response) => 
   } catch (err) {
     logger.error('ready_db_error', {
       request_id: req.headers['x-request-id'],
-      error: err instanceof Error ? err.message : String(err),
+      error: err instanceof Error ? safeErrorLog(err).message : String(err),
       code: (err as { code?: unknown } | null)?.code,
     });
     res.status(503).json({ status: 'not_ready', db: 'error', timestamp: new Date().toISOString() });
