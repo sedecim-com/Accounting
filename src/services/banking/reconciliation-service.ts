@@ -51,6 +51,7 @@ import {
   type TipoDeAjuste,
 } from './reconciliation-adjustments.js';
 import { changePolicyHint } from '../policy/policy-hint.js';
+import { inLedgerFrame } from './statement-sign.js';
 
 // ============================================================
 // LA SESIÓN QUE CUADRA (F05c · 053)
@@ -319,8 +320,8 @@ async function cuentaDeLaEntidad(
  * corrige.
  */
 export function enMarcoDelMayor(tipoDeCuenta: string, saldo: string): string {
-  const d = new Decimal(saldo);
-  return monto(tipoDeCuenta === 'credit-card' ? d.negated() : d);
+  // The rule lives in statement-sign.ts, shared with the matcher (MNE-001-1177).
+  return monto(inLedgerFrame(tipoDeCuenta, saldo));
 }
 
 // ============================================================

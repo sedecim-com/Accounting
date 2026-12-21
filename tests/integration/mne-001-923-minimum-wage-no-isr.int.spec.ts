@@ -224,7 +224,8 @@ describe('who only earns the minimum wage of their area suffers no ISR withholdi
       spy.mockRestore();
       return {
         zone: sent.filter((s) => s.includes('minimum_wage_zone')).length,
-        key: sent.filter((s) => s.includes('"minimum_wage_isr_exemption"')).length,
+        // A read of the panel key; the period read names the detail key too (MNE-001-1009).
+        key: sent.filter((s) => s.includes('policy_decisions') && s.includes('"minimum_wage_isr_exemption"')).length,
       };
     };
     expect(await reads(4725.6)).toEqual({ zone: 2, key: 0 });

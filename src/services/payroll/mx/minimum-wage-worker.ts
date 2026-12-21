@@ -206,6 +206,75 @@ export function baseForTariff(m: MinimumWageIsr | null, base: Decimal.Value, cou
   return Decimal.max(0, new Decimal(base).minus(minimumLeft)).toNumber();
 }
 
+// ============================================================
+// A LATER RUN OF THE PERIOD CREDITS THE SUBSIDY ART. 96 LEFT UNCREDITED
+// (#1076, MNE-001-1009)
+//
+// A paycheck art. 96 spares withholds nothing, so the subsidy it causes is
+// credited against nothing (above, and paycheck-service.ts). When a bonus or
+// an off-cycle payment of the same period follows, the worker no longer earns
+// only the minimum wage in it, and a later paycheck withholds the tariff of
+// the period's base; it used to withhold all of it, without the subsidy the
+// spared paycheck caused. A fortnight of 4 725.60 and a bonus of 500.00 paid
+// apart withheld 391.45 where one paycheck of 5 225.60 withholds 127.15.
+//
+// The decree of the subsidy (DOF 01-05-2024, second article, first
+// paragraph, quoted in src/ai/docs/payroll.md) applies it against the ISR
+// of the calendar month, not of each paycheck. So a later
+// paycheck of the period credits that subsidy against its ISR, within what
+// the period is still due of it under `employment_subsidy_separate_run`
+// (#430): `recompute_on_combined_income` measures it on the period's
+// combined income, so over the cap nothing is credited (5 825.60 still
+// withholds 456.73); `none_on_separate_paycheck` lets the regular paycheck
+// keep its own. It is credited only up to this paycheck's ISR after its own
+// subsidy, and what is credited is recorded, so a third run takes only what
+// is left. The period then withholds what one paycheck would, whichever run
+// is calculated first. Only under `period_accumulated_base`, the treatment
+// of `separate_payment_isr` that measures the period as a whole.
+// ============================================================
+
+/**
+ * The subsidy caused by the period's paychecks that art. 96 spared, which
+ * this paycheck credits against its ISR.
+ *
+ * @param isr this paycheck's ISR before any subsidy.
+ * @param ownSubsidy the subsidy this paycheck causes, credited first.
+ * @param notWithheld what the spared paychecks caused, and what later
+ *   paychecks of the period already credited of it.
+ * @param causedByOthers the subsidy every other paycheck of the period caused.
+ * @param dueInPeriod the subsidy the period is due on its combined income
+ *   (`recompute_on_combined_income`); null when the paychecks keep their own
+ *   (`none_on_separate_paycheck`).
+ */
+export function subsidyOfSparedPaychecksCredited(args: {
+  isr: Decimal.Value;
+  ownSubsidy: Decimal.Value;
+  notWithheld: { caused: Decimal.Value; credited: Decimal.Value };
+  causedByOthers: Decimal.Value;
+  dueInPeriod: Decimal.Value | null;
+}): Decimal {
+  const left = new Decimal(args.notWithheld.caused).minus(args.notWithheld.credited);
+  // Of what the period is due: the other paychecks that withheld already
+  // took theirs, and so did earlier credits and this paycheck's own subsidy.
+  const due =
+    args.dueInPeriod === null
+      ? left
+      : new Decimal(args.dueInPeriod)
+          .minus(new Decimal(args.causedByOthers).minus(args.notWithheld.caused))
+          .minus(args.notWithheld.credited)
+          .minus(args.ownSubsidy);
+  const isrLeft = new Decimal(args.isr).minus(args.ownSubsidy);
+  return Decimal.max(0, Decimal.min(left, due, isrLeft));
+}
+
+/** The note of the ISR row of a paycheck that credited it: a stored value, in English. */
+export function sparedSubsidyCreditedNote(credited: Decimal.Value): string {
+  return (
+    `credited subsidy ${new Decimal(credited).toFixed(2)} caused by paychecks of the period not withheld (LISR art. 96, ` +
+    'first paragraph): the decree applies it against the ISR of the month'
+  );
+}
+
 /** What the paycheck stores under MINIMUM_WAGE_ISR_DETAIL. `tariffIsr`: what the tariff gives on this paycheck. */
 export function minimumWageIsrDetail(m: MinimumWageIsr, tariffIsr: Decimal.Value): Record<string, string | number | null> {
   return {
