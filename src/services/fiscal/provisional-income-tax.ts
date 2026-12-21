@@ -15,6 +15,7 @@ import {
   corporateIncomeTaxRateAt,
   incomeTaxInputForPayment,
   provisionalPaymentDueOn,
+  zeroCoefficientReturnsPassedOver,
   type IncomeTaxInput,
 } from './provisional-income-tax-inputs.js';
 import {
@@ -40,7 +41,9 @@ import { priorProvisionalFrom, type PriorProvisionalPayments } from './provision
 //   × profit coefficient (the annual return the law picks, MNE-001-115:
 //     the last filed or due by the payment's due date, or an older one only
 //     when every return after it was captured as giving none; otherwise
-//     ISR-WP-COEFFICIENT-STALE blocks, decision review #1507),
+//     ISR-WP-COEFFICIENT-STALE blocks, decision review #1507; a zero is
+//     no coefficient and is passed over, which ISR-WP-COEFFICIENT-ZERO-SKIPPED
+//     names, MNE-001-913),
 //     in 2027 times the factor of the decree of DOF 13-11-2026 when it
 //     applies (deduction-control.ts, #1486), not cut to four decimals
 //   = estimated profit
@@ -395,6 +398,15 @@ export async function buildProvisionalIncomeTaxWorkpaper(
           key: 'filing.workpaper.isr.finding_coefficient_stale',
           params: { period: `${year}-${pad(month)}`, dueOn: provisionalPaymentDueOn(payment),
             source: coefficient.sourceFiscalYear, year: skipped[0], years: [...skipped].reverse().join(', ') },
+        } });
+      }
+      // MNE-001-913 · a zero stored before the capture refused it is no coefficient: say what replaced it.
+      const zeros = await zeroCoefficientReturnsPassedOver(scope, payment, coefficient.sourceFiscalYear, client);
+      if (zeros.length > 0) {
+        findings.push({ codigo: 'ISR-WP-COEFFICIENT-ZERO-SKIPPED', severidad: 'aviso', mensaje: {
+          key: 'filing.workpaper.isr.finding_coefficient_zero_skipped',
+          params: { period: `${year}-${pad(month)}`, years: [...zeros].reverse().join(', '),
+            source: coefficient.sourceFiscalYear, value: coefficient.value },
         } });
       }
     }

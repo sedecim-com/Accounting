@@ -286,10 +286,35 @@ marzo y abril (vencen el 17 de abril y el 17 de mayo) se bloquean y nombran
 fiscal y ningún coeficiente, decirlo: `annual figure record --kind
 no_profit_coefficient --year 2026 --filed-on <fecha> --source <operación>`, sin
 `--value` (tabla `income_tax_returns_without_coefficient`, de sólo agregar).
-Entonces el papel usa el de 2025. Un coeficiente de 0.0000 es un coeficiente,
-no la falta de uno. La captura más reciente de un ejercicio manda: un
-coeficiente capturado después del «no dio coeficiente» lo deja sin efecto, y al
-revés. Nunca digas que una declaración dio pérdida: lo dice la persona.
+Entonces el papel usa el de 2025. La captura más reciente de un ejercicio
+manda: un coeficiente capturado después del «no dio coeficiente» lo deja sin
+efecto, y al revés. Nunca digas que una declaración dio pérdida: lo dice la
+persona.
+
+**Un coeficiente de cero no se usa (MNE-001-913).** El texto (Cámara de
+Diputados, «Ley del Impuesto sobre la Renta», «Última Reforma DOF 13-11-2026»,
+https://www.diputados.gob.mx/LeyesBiblio/pdf/LISR.pdf, leído el 2026-12-18),
+art. 14 fr. I, primer párrafo: «Se calculará el coeficiente de utilidad
+correspondiente al último ejercicio de doce meses por el que se hubiera o debió
+haberse presentado declaración. Para este efecto, la utilidad fiscal del
+ejercicio por el que se calcule el coeficiente, se dividirá entre los ingresos
+nominales del mismo ejercicio.» Cuarto párrafo: «Cuando en el último ejercicio
+de doce meses no resulte coeficiente de utilidad conforme a lo dispuesto en
+esta fracción, se aplicará el correspondiente al último ejercicio de doce meses
+por el que se tenga dicho coeficiente, sin que ese ejercicio sea anterior en más
+de cinco años a aquél por el que se deban efectuar los pagos provisionales.» Un
+ejercicio sin utilidad no da coeficiente, y un cero liquidaría en nada todos los
+pagos del año. Por eso `annual figure record --kind profit_coefficient --value
+0` se niega (`annual.figure.coefficient_zero`, salida 4) y remite a `--kind
+no_profit_coefficient`. Un cero ya guardado antes de esa negativa no se edita:
+el lector lo salta como una declaración que no dio coeficiente, usa el último
+coeficiente distinto de cero dentro de cinco años y el papel lo dice con el
+aviso `ISR-WP-COEFFICIENT-ZERO-SKIPPED`. Ejemplo: 2025 capturado en 0 (la
+anual presentada el 10 de febrero de 2026) y 2024 en 0.1250; con 1,000,000.00
+de ingresos nominales en enero de 2026, la utilidad estimada es 125,000.00 y el
+impuesto, a la tasa del 30 %, 37,500.00; antes el papel daba 0. Si el
+coeficiente más reciente distinto de cero tiene más de cinco años, no hay
+coeficiente y el papel se bloquea con `ISR-WP-NO-COEFFICIENT`.
 
 **Los pagos provisionales ya hechos salen de lo declarado (MNE-001-912).** La
 LISR, en el mismo texto de la Cámara de Diputados (leído el 2026-12-17), art.
