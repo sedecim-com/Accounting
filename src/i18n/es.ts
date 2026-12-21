@@ -979,6 +979,35 @@ export const ES: Record<keyof typeof EN, string> = {
     'que acompaña al registro patronal de un contrato 01 a 08){state, select, invalid {, registrado como «{value}»} other {}}, ' +
     'que se fija con `mnemosine employee edit {employee} --sbc <importe>`',
   // ---- end of MNE-001-1029 ----
+  // ---- MNE-001-931 · each perception's SAT key from its type; see en.ts ----
+  'error.VALIDATION_ERROR.payroll.cfdi_perceptions_refused':
+    'El recibo {id} no se timbró: su CFDI de nómina declararía una percepción o una deducción con una clave que ' +
+    'falta, no corresponde o pide un nodo que este recibo todavía no escribe. Se niega: {refused}. No se envió ' +
+    'nada al PAC ni se escribió nada.',
+  'payroll.cfdi.perception.no_key':
+    'la línea de tipo {type} no tiene clave de c_TipoPercepcion: su tipo no tiene una propia y la línea no ' +
+    'guardó ninguna; la corrida se calcula de nuevo con la clave que eligió el patrón en el `cfdi_clave_sat` de la línea',
+  'payroll.cfdi.perception.key_not_in_catalogue':
+    'la línea de tipo {type} lleva la clave {stored}, que c_TipoPercepcion no tiene',
+  'payroll.cfdi.perception.key_contradicts_type':
+    'la línea de tipo {type} lleva la clave {stored}, y su tipo es {expected}; la corrida se calcula de nuevo ' +
+    'sin `cfdi_clave_sat` en esa línea, o con {expected}',
+  'payroll.cfdi.perception.overtime_days':
+    'los días en que se trabajaron las horas extra de la línea de tipo {type} (los Dias de HorasExtra), que se ' +
+    'mandan como `days` en la línea al calcular la corrida',
+  'payroll.cfdi.perception.overtime_hours':
+    'las horas completas de las horas extra de la línea de tipo {type} (las HorasExtra de su nodo), que se ' +
+    'mandan como `hours` en la línea al calcular la corrida',
+  'payroll.cfdi.perception.overtime_hours_type':
+    'la línea de tipo {type} lleva la clave 019, y su tipo no dice si sus horas son dobles o triples ' +
+    '(TipoHoras); se manda como `overtime` u `overtime_triple`',
+  'payroll.cfdi.line.node_not_written':
+    'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} lleva la clave {key}, que ' +
+    'necesita el nodo {node}, y este recibo todavía no lo escribe',
+  'error.VALIDATION_ERROR.payroll.earning_days_invalid':
+    'La línea de tipo {type} manda days = {value}: los días en que se trabajaron sus horas son un número entero de 1 ' +
+    'a {max}, los días de calendario del periodo de pago. No se escribió ningún recibo.',
+  // ---- end of MNE-001-931 ----
   // ---- MNE-001-1052 · the run refuses a worker with the registration and no SBC; see en.ts ----
   'error.VALIDATION_ERROR.payroll.imss_base_missing':
     'La corrida {run} no se calculó: las cuotas del IMSS de un trabajador con registro patronal (un contrato 01 a 08, ' +
@@ -1424,6 +1453,40 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.entity.create.assets_macrs':
     '{count, plural, one {# clase de activo} other {# clases de activo}} con su clase MACRS (IRS Pub. 946, tabla B-1)',
   // ---- end of MNE-001-990 ----
+  // ---- MNE-001-887 · asset category create: a class outside LISR art. 34; see en.ts ----
+  'error.VALIDATION_ERROR.asset.class_name_empty': 'La clase necesita un nombre: llegó vacío. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.class_name_taken':
+    'Esta entidad ya tiene una clase llamada "{name}" (los nombres se comparan sin mayúsculas ni espacios en los extremos): `asset create` encuentra la clase por su nombre, y dos con el mismo la volverían ambigua. Elige otro nombre. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.class_life_missing':
+    'La clase necesita su vida útil: da --life-months o --life-years. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.class_account_unknown':
+    '{field} "{value}" no es una cuenta activa del catálogo de esta entidad que acepte movimientos (un código o un id; las cuentas de encabezado no los aceptan). No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.class_lisr_rate_not_mx':
+    '--lisr-rate es una tasa máxima del art. 33 de la LISR, y esta entidad no lleva libros mexicanos. Quítala: una clase sin tasa corre sobre su vida útil. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.class_lisr_rate_unknown':
+    '--lisr-rate "{value}" no es una fracción del art. 33 de la LISR que el sistema tenga: {known} (fr. I, II y III). No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.class_macrs_not_us':
+    '--macrs-class es una clase MACRS de la IRS Pub. 946, y esta entidad no es de Estados Unidos. Quítala. No se escribió nada.',
+  'help.asset.category.create.description':
+    'Crea una clase de activo que la siembra no trae (un intangible, una mejora): su vida útil y sus tres cuentas; la corrida mensual deprecia o amortiza sus activos',
+  'help.asset.category.create.argument.name': 'el nombre de la clase, único en la entidad; asset create --category la encuentra por él',
+  'help.asset.category.create.option.asset_account': 'cuenta donde está el costo de sus activos: un código o un id de esta entidad',
+  'help.asset.category.create.option.accum_account': 'cuenta de depreciación o amortización acumulada: un código o un id',
+  'help.asset.category.create.option.expense_account': 'cuenta del gasto por depreciación o amortización: un código o un id',
+  'help.asset.category.create.option.lisr_rate':
+    'libros mexicanos: la tasa máxima del art. 33 de la LISR que lleva la clase, leída de la ley vigente: {fractions}. Sin ella la clase corre sobre su vida útil en cualquier base',
+  'help.asset.category.create.option.macrs_class':
+    'Estados Unidos: la clase MACRS ({classes}) que toma de la clase un activo en MACRS que no escribe ninguna',
+  'assets.asset.category_create.without_lisr_rate':
+    '"{name}" no lleva tasa máxima de la LISR: con base_depreciacion = tasa_lisr sus activos se deducen sobre su vida útil, que puede ser más rápido de lo que la ley permite. Si es un gasto o cargo diferido del art. 33 de la LISR, créala con --lisr-rate.',
+  'help.asset.category.create.footer':
+    'La clase no escribe póliza. Sus activos se dan de alta con asset create --category y la corrida mensual los deprecia o amortiza; una clase sin --lisr-rate corre sobre su vida útil en cualquier base. Un terreno, que no se deprecia, todavía no se puede registrar.\n' +
+    '\nEjemplos:\n' +
+    '  Una licencia de software amortizada en 36 meses:\n' +
+    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150\n' +
+    '  La misma clase a la tasa máxima del art. 33 fr. III de la LISR (15 %), ensayada:\n' +
+    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run',
+  // ---- end of MNE-001-887 ----
   // ---- MNE-001-1028, part 1 · asset dispose --cfdi-uuid: the sale of an asset takes its price and VAT from its CFDI, once; see en.ts ----
   'error.VALIDATION_ERROR.asset.dispose_cfdi_with_proceeds':
     'La venta de {asset} toma su precio del CFDI {cfdi}: da --cfdi-uuid o --proceeds, no los dos. No se escribió nada.',
@@ -2067,7 +2130,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.ptu_provision_cap.question':
     '¿Al cierre, puede `ptu close` proponer la PTU bruta, o sólo la cifra con los topes por trabajador de la LFT art. 127 fr. VIII?',
   'policy.ptu_provision_cap.impact':
-    'ptu.ts la lee sólo cuando `ptu close` llega sin --capped-amount. Con "gross" el borrador es la PTU del ejercicio antes de los topes de la LFT art. 127 fr. VIII (tres meses del salario del trabajador o el promedio de lo que recibió en los últimos tres años, lo que más le favorezca), menos lo que el ejercicio ya provisionó, y lleva el hallazgo PTU-CAP-NOT-APPLIED. Con "capped_amount_required" el cierre se niega, y no se escribe nada, hasta que se da la cifra con tope con --capped-amount y su fuente con --cap-source. Una cifra con tope, cuando se da, se usa con cualquiera de las dos respuestas: el borrador la registra menos lo que el ejercicio provisionó, nunca por encima de la PTU bruta, y guarda la PTU bruta, la cifra con tope y su fuente. Los topes son por trabajador y este sistema todavía no reparte la PTU, así que la cifra con tope sale de la cédula de reparto del despacho.',
+    'ptu.ts la lee sólo cuando `ptu close` llega sin --capped-amount. Con "gross" el borrador es la PTU del ejercicio antes de los topes de la LFT art. 127 fr. VIII (tres meses del salario del trabajador o el promedio de lo que recibió en los últimos tres años, lo que más le favorezca), menos lo que el ejercicio ya provisionó, y lleva el hallazgo PTU-CAP-NOT-APPLIED. Con "capped_amount_required" el cierre se niega, y no se escribe nada, hasta que se da la cifra con tope con --capped-amount y su fuente con --cap-source. Una cifra con tope, cuando se da, se usa con cualquiera de las dos respuestas: el borrador la registra menos lo que el ejercicio provisionó, nunca por encima de la PTU bruta, y guarda la PTU bruta, la cifra con tope y su fuente. Los topes son por trabajador, así que la cifra con tope es el total repartido de la hoja de reparto, la de `ptu allocate` o la del despacho.',
   'policy.ptu_provision_cap.rationale':
     'La NIF D-3, como la resume el corpus, provisiona la PTU causada del ejercicio contra los resultados de ese ejercicio. Los topes de la LFT art. 127 fr. VIII sólo pueden bajar esa PTU, así que la cifra bruta es el pasivo mayor: proponerla nunca subestima lo que el ejercicio debe, y es lo que decía todo borrador de PTU antes de esta clave. Cuando el reparto da la cifra con tope, --capped-amount la trae con cualquiera de las dos respuestas. Negar el cierre sin ella deja al ejercicio sin PTU alguna hasta que se hace el reparto, así que la opción conservadora del ADR-0006 es la bruta, dicha en voz alta por su hallazgo.',
   'policy.ptu_provision_cap.why':
@@ -7359,6 +7422,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'ar.invoice.series.check.all_explained': 'Cada hueco tiene su rastro de auditoría (borradores eliminados con motivo).',
   'ar.reconcile.title': 'Conciliación de CxC',
   'ar.reconcile.header': 'cuenta de control {code} {name}',
+  'ar.reconcile.header_as_of': 'cuenta de control {code} {name} · al {date}',
   'ar.reconcile.row.control_balance': 'Saldo de la cuenta de control',
   'ar.reconcile.row.open_invoices': 'Facturas abiertas',
   'ar.reconcile.row.unapplied_credit_notes': 'Notas de crédito sin aplicar',
@@ -7821,6 +7885,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.approvals.pattern': 'patrón: {pattern}',
   'platform.approvals.always_warning': "Aviso: una política 'always' sigue activa hasta que se revoca. Lo que puede autorizar tiene un tope de {cap} que fija el piso (FLOOR_MAX_AUTO_POST = {floor}); nada puede subir ese límite.",
   'platform.approvals.revoked': 'Política de aprobación {id} revocada.',
+  'platform.approvals.engine_drafts_excluded': 'Ninguna política cubre un borrador que producen los motores de Mnemosine (cierre del ejercicio, correcciones, corridas de nómina, saldos iniciales...): sólo una persona lo aprueba en mnemosine review.',
   // ==== end of I8b · platform, part 2 ====
   // ==== I8b · run-time strings by key, family platform, status and prompt-size (MNE-001-855, issue #150) ====
   // Same keys, same order as en.ts; the plurals are ICU. Flags, variables, providers, models and counts are parameters.
@@ -8456,6 +8521,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.ar.reconcile.description':
     'Auxiliar (facturas abiertas − notas de crédito sin aplicar) contra la cuenta de control de cxc, nombrando las pólizas manuales',
   'help.ar.reconcile.option.strict': 'sale con 4 ante cualquier diferencia, por corta que sea la lista de sospechosos',
+  'help.ar.reconcile.option.as_of':
+    'lee los dos lados al cierre de este día (AAAA-MM-DD): el mayor cortado ahí y lo que cada factura debía entonces; por omisión, hoy',
   'ar.check.cross_party_application.found':
     'el dinero de un cliente salda la factura de otro: revísalo; no se bloquea nada',
   'ar.check.cross_party_application.none': 'ninguna',
@@ -8475,7 +8542,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'Controles de cuentas por pagar: concilia el auxiliar de proveedores contra la cuenta de control y corre las verificaciones por nombre',
   'help.ap.reconcile.description':
     'Auxiliar de proveedores (facturas abiertas) contra la cuenta de control de cxp, nombrando las partidas en conciliación',
-  'help.ap.reconcile.option.as_of': 'fecha de corte de los dos lados de la conciliación (AAAA-MM-DD; por omisión, hoy)',
+  'help.ap.reconcile.option.as_of':
+    'lee los dos lados al cierre de este día (AAAA-MM-DD): el mayor cortado ahí y lo que cada gasto debía entonces; por omisión, hoy',
   'help.ap.reconcile.option.explain': 'explica en prosa cada partida en conciliación, no sólo la tabla',
   'help.ap.check.description':
     'Verificaciones de cuentas por pagar por nombre; `--check` sin valor las lista, `--check a,b` elige',
@@ -8890,6 +8958,25 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.ptu.other_figures_posted': 'La PTU de {year} ya está posteada como {entry}, con otras cifras. Revérsala (`mnemosine entry reverse {entry}`) y vuelve a correr esto. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.cap_above_gross': '--capped-amount {capped} está por encima de la PTU del ejercicio, {gross}: los topes de la LFT art. 127 fr. VIII sólo pueden bajarla. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.cap_required': 'El despacho contesta capped_amount_required a ptu_provision_cap: la PTU de {year} sólo se propone con la cifra con el tope de la LFT art. 127 fr. VIII. Dala con --capped-amount y su fuente con --cap-source, o contesta `mnemosine pending define ptu_provision_cap gross`. No se escribió nada.',
+  'help.ptu.allocate.description': 'Reparte la PTU del ejercicio entre los trabajadores por días y salarios, con los topes de la LFT art. 127; no escribe nada',
+  'help.ptu.allocate.option.year': 'ejercicio cuya PTU se reparte (AAAA); la PTU sale de su póliza de `ptu close`',
+  'help.ptu.allocate.option.excluded': 'números de empleado, separados por comas, que no participan: directores, administradores y gerentes generales (LFT art. 127 fr. I) y trabajadores del hogar (fr. VI)',
+  'help.ptu.allocate.option.eventual': 'números de empleado, separados por comas, de trabajadores eventuales: participan sólo con sesenta días en el año (LFT art. 127 fr. VII)',
+  'help.ptu.allocate.option.confidence': 'números de empleado, separados por comas, de trabajadores de confianza: su salario cuenta hasta el del trabajador ordinario mejor pagado más 20 % (LFT art. 127 fr. II)',
+  'help.ptu.allocate.footer':
+    'La mitad de la PTU va por los días en que a cada trabajador se le pagó salario en el año y la otra mitad por el salario devengado (LFT arts. 123 y 124: horas extra, gratificaciones y primas no son salario aquí).\n' +
+    'Cada parte tiene el tope de 90 días del salario diario del trabajador o el promedio de la PTU recibida en los últimos tres años, lo que más le favorezca (art. 127 fr. VIII); lo que quitan los topes se muestra como no repartido, no se vuelve a repartir.\n' +
+    'La última fila es la hoja: la PTU, lo repartido y lo que queda. Da el total repartido a `ptu close --capped-amount`.\n' +
+    '\nEjemplos:\n' +
+    '  El reparto de 2026, sin el gerente general y con dos eventuales:\n' +
+    '    mnemosine ptu allocate --year 2026 --excluded E001 --eventual E014,E015',
+  'ptu.allocate.worker_twice': 'El trabajador {worker} aparece dos veces en --excluded, --eventual o --confidence: nombra a cada trabajador una vez. No se leyó nada.',
+  'ptu.allocate.summary': 'PTU {year}: {ptu} de la póliza {entry} ({status}); repartido {distributed}, lo que dejan los topes {undistributed}; la provisión de PTU tiene {provisioned}.',
+  'ptu.allocate.confidence_reference': 'El salario de confianza cuenta hasta {max} diarios: el del trabajador ordinario mejor pagado, {worker}, más 20 % (LFT art. 127 fr. II).',
+  'ptu.allocate.finding.provision_differs': 'La provisión de PTU tiene {provisioned} al cierre de {year} y la hoja reparte {distributed}. Si la hoja es correcta, da esa cifra a `ptu close --capped-amount` (LFT art. 127 fr. VIII).',
+  'ptu.allocate.finding.history_incomplete': 'El mayor no tiene corridas pagadas desde {from}: el promedio de tres años de la LFT art. 127 fr. VIII sólo lee la PTU pagada con este sistema, así que el tope de un trabajador puede ser mayor que el que se muestra.',
+  'error.VALIDATION_ERROR.ptu.allocate.no_close': 'La PTU de {year} no tiene póliza viva: corre primero `mnemosine ptu close --year {year}` y la hoja reparte la PTU que propone. No se leyó nada.',
+  'error.VALIDATION_ERROR.ptu.allocate.unknown_worker': '{workers}: ningún trabajador con ese número cobró salario en {year} en una corrida aprobada de esta entidad. No se leyó nada.',
   // ==== MNE-001-300 · annual income-tax close (issue #111) ====
   'help.annual.income_tax.description': 'El impuesto sobre la renta del ejercicio (LISR art. 9, NIF D-4)',
   'help.annual.income_tax.close.description': 'Propone el ISR causado del ejercicio como borrador para revisión, desde el resultado fiscal con su fuente',
@@ -11417,6 +11504,47 @@ export const ES: Record<keyof typeof EN, string> = {
   'doctor.migrations.unapplied': '{count} sin aplicar: {list}{truncated, select, yes {…} other {}}',
   'doctor.migrations.ok': '{count, plural, one {# aplicada} other {# aplicadas}}',
   // ==== end of doctor and init by key, part 1 ====
+  // ==== doctor's setup checks speak by key (MNE-001-1168, issue #1367, part 2 of MNE-001-813); see en.ts ====
+  'doctor.entities.none': 'ninguna entidad activa',
+  'doctor.entities.none_fix': '{init}  (o {seed} para datos de demostración)',
+  'doctor.entities.ok': '{count, plural, one {# activa} other {# activas}}',
+  'doctor.account_roles.no_entities': 'ninguna entidad activa que revisar',
+  'doctor.account_roles.unseeded':
+    '{count, plural, one {# entidad} other {# entidades}} sin roles de cuenta: {list} — no se pueden contabilizar sus facturas emitidas ni las recibidas',
+  'doctor.account_roles.iva_missing':
+    '{count, plural, one {a # entidad mexicana le faltan} other {a # entidades mexicanas les faltan}} roles de IVA: {list} — el IVA en flujo de efectivo no se puede contabilizar sin los cuatro',
+  'doctor.account_roles.iva_fix': '{command}  (vuelve a sembrar los roles sin duplicar ninguno)',
+  'doctor.account_roles.ok':
+    '{roles, plural, one {# rol mapeado} other {# roles mapeados}} en {entities, plural, one {# entidad} other {# entidades}}',
+  'doctor.withholding_accounts.ok': 'los roles de retenciones siguen {key}',
+  'doctor.withholding_accounts.off':
+    '{count, plural, one {# entidad} other {# entidades}} cuyos roles de retenciones no siguen {key}: {list}',
+  'doctor.withholding_accounts.fix': '{command} --dry-run, y después sin --dry-run',
+  'doctor.encryption_key.unset': 'ENCRYPTION_KEY no está definida (se usa el valor por omisión del código)',
+  'doctor.encryption_key.unset_fix': '{command}  → ENCRYPTION_KEY en .env',
+  'doctor.encryption_key.example': 'ENCRYPTION_KEY es la llave de EJEMPLO (ceros): los datos «cifrados» no están protegidos',
+  'doctor.encryption_key.example_fix': '{command}  → reemplaza ENCRYPTION_KEY en .env',
+  'doctor.encryption_key.length':
+    'ENCRYPTION_KEY mide {length, plural, one {# carácter} other {# caracteres}}; se esperan 64 hexadecimales',
+  'doctor.encryption_key.ok': 'llave propia de 256 bits',
+  'doctor.lookup.payroll_account_mapping.breaks':
+    'una nómina no se puede contabilizar — postPayRunToGL falla en el primer bucket que no logra resolver',
+  'doctor.lookup.sat_code_mappings.breaks':
+    'cada CFDI recibido cae en la conjetura por el patrón histórico, así que la cuenta se infiere peor de lo necesario ' +
+    '(sigue funcionando: es calidad, no un bloqueo)',
+  'doctor.lookup.sat_code_mappings.fix': 'mapea las ClaveProdServ que este cliente recibe de verdad',
+  'doctor.lookup.employer_tax_liabilities.breaks':
+    'las formas 940 y 941 SUMAN esta tabla, así que sin filas declaran CERO impuesto patronal — ' +
+    'una declaración presentada con una cifra falsa, no una función que falte',
+  'doctor.lookup.employer_tax_liabilities.fix':
+    'la nómina debe escribir la parte patronal de cada impuesto al contabilizarse; mientras no lo haga, no presentes las formas 940 ni 941',
+  'doctor.lookup.unused': 'ninguna entidad usa todavía esta capacidad',
+  'doctor.lookup.missing_keys':
+    '{count, plural, one {a # entidad le faltan} other {a # entidades les faltan}} valores obligatorios de {column}: {list} — {breaks}',
+  'doctor.lookup.empty':
+    '{count} de {total, plural, one {# entidad} other {# entidades}} no {count, plural, one {tiene} other {tienen}} filas en {table} ({list}) — {breaks}',
+  'doctor.lookup.ok': '{rows, plural, one {# fila} other {# filas}} en {entities, plural, one {# entidad} other {# entidades}}',
+  // ==== end of doctor's setup checks by key, part 2 ====
   // ==== el periodo de prueba alojado de NVIDIA (MNE-001-448, #644 P8) ====
   'providers.trial.terms.what':
     '{profile} usa el catálogo de API alojado de NVIDIA ({host}), una prueba para desarrollo y evaluación.',

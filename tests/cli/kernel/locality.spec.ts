@@ -202,6 +202,8 @@ describe('the locality baseline', () => {
       ask: local(),
       // MNE-001-885 part 2: a new leaf declares its locality. It reads the database only.
       'asset book diff': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-887: a new leaf declares its locality. It writes the database only.
+      'asset category create': local({ remote: 'server', file_outputs: ['output'] }),
       chat: local({ interactive: true }),
       completion: local(),
       // Decision review #1515 · they read and write the database only.
@@ -228,6 +230,8 @@ describe('the locality baseline', () => {
       logout: local(),
       // MNE-001-951 · it writes the database only, and --yes answers its confirmation.
       'period lock': local({ remote: 'server' }),
+      // MNE-001-943 · it reads the database only.
+      'ptu allocate': local({ remote: 'server', file_outputs: ['output'] }),
       'web start': local({ file_outputs: ['output'], long_running: true }),
       // MNE-001-888 · they write a draft and its audit row to the database only.
       'prepaid cancel': local({ remote: 'server', file_outputs: ['output'] }),
