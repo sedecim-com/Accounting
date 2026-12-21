@@ -12,13 +12,15 @@ import {
   validateEntityTaxProfile,
 } from '../../../src/services/entity/entity-service.js';
 import { findingsOf } from '../../../src/services/entity/fiscal-identity-census.js';
+import { imssRegistrationCheckDigit, imssRegistrationProblem } from '../../../src/services/entity/fiscal-identity.js';
 import { ValidationError } from '../../../src/utils/errors.js';
 
 // ============================================================
 // MNE-001-1041 (#1340). The payroll CFDI states the entity's RegimenFiscal and
 // RegistroPatronal; a PAC refuses a regime that does not apply to the issuer's
 // type of person (CFDI40141), and the IMSS a registration whose check digit is
-// wrong. The rules and their sources: src/ai/docs/mexico-cfdi.md.
+// wrong. The rules and their sources: src/ai/docs/mexico-cfdi.md and, for the
+// digit's computation, src/ai/docs/payroll.md.
 //
 // SAT test RFCs: EKU9003173C9 (12, moral) and CACX7605101P8 (13, física).
 // ============================================================
@@ -134,6 +136,54 @@ describe('the regime against the type of RFC', () => {
 });
 
 describe('the IMSS registration ends in its check digit', () => {
+  // The rule is IMSS's own SUA validator's (src/ai/docs/payroll.md): the first
+  // character, a letter as two digits (A=10 … Z=35) or a digit as itself, then
+  // positions 2 to 10; Luhn from the right (×2, ×1, …, a product over 9 less 9);
+  // the digit is (10 − sum mod 10) mod 10. Synthetic numbers, worked by hand:
+  //   Y5412345109  S = 34 541234510  → 6+4+1+4+2+2+6+4+1+1+0 = 31 → 9
+  //   A1234567895  S = 10 123456789  → 2+0+2+2+6+4+1+6+5+8+9 = 45 → 5
+  //   12345678903  S = 1 234567890   → 1+4+3+8+5+3+7+7+9+0   = 47 → 3
+  //   B5510768100  S = 11 551076810  → 2+1+1+5+2+0+5+6+7+1+0 = 30 → 0
+  // The last is the SAT filling guide's example B5510768108 with the digit the
+  // rule gives: the guide's own 8 does not check.
+  it.each([
+    ['Y5412345109', 9],
+    ['A1234567895', 5],
+    ['12345678903', 3],
+    ['B5510768100', 0],
+  ])('computes the digit of %s: %i', (registration, digit) => {
+    expect(imssRegistrationCheckDigit(registration)).toBe(digit);
+  });
+
+  it('takes a registration whose 11th character is the digit, a letter or a digit first, and normalizes it', () => {
+    for (const ok of ['Y5412345109', 'A1234567895', '12345678903', 'B5510768100']) {
+      expect(validateEntityTaxProfile({ imssRegistration: ok })).toEqual({ imss_registro_patronal: ok });
+    }
+    expect(validateEntityTaxProfile({ imssRegistration: 'y54-12345-10-9' })).toEqual({ imss_registro_patronal: 'Y5412345109' });
+  });
+
+  it('refuses a digit that does not check, by key, en and es, without naming the digit it should be', () => {
+    for (const bad of ['Y5412345108', 'B5510768108', '12345678904', 'a12-34567-89-0']) {
+      const err = refusal(() => validateEntityTaxProfile({ imssRegistration: bad }));
+      expect(err).toBeInstanceOf(ValidationError);
+      expect(err?.messageKey?.key).toBe('error.VALIDATION_ERROR.entity.imss_registration_check_digit');
+      expect(err?.message).toContain(`"${bad}" does not end in its check digit`);
+      expect(err?.message).toContain('does not match');
+      expect(err?.localized('es')).toContain(`«${bad}» no termina en su dígito verificador`);
+      expect(err?.localized('es')).toContain('no coincide');
+    }
+    // A typo is not "fixed" into another employer's number: the refusal never offers a digit.
+    const err = refusal(() => validateEntityTaxProfile({ imssRegistration: 'B5510768108' }));
+    expect(err?.message).not.toMatch(/B5510768100|should be \d|debe ser \d/);
+  });
+
+  it('exactly one of the ten digits checks after the same ten characters', () => {
+    for (const body of ['Y541234510', 'B551076810', '1234567890', 'Z991000110']) {
+      const taken = [...'0123456789'].filter((d) => imssRegistrationProblem(body + d) === null);
+      expect(taken).toHaveLength(1);
+    }
+  });
+
   it('refuses an 11th character that is not a digit, by key, en and es', () => {
     for (const bad of ['Y541234510A', 'y54-12345-10-x']) {
       const err = refusal(() => validateEntityTaxProfile({ imssRegistration: bad }));
@@ -144,19 +194,18 @@ describe('the IMSS registration ends in its check digit', () => {
     }
   });
 
-  it('keeps the shape refusal for a registration that is not 11 letters and digits', () => {
-    const err = refusal(() => validateEntityTaxProfile({ imssRegistration: 'Y54123451' }));
-    expect(err?.messageKey?.key).toBe('error.VALIDATION_ERROR.entity.imss_registration_invalid');
-  });
-
-  it('takes ten letters or digits and a digit', () => {
-    expect(validateEntityTaxProfile({ imssRegistration: 'Y5412345108' })).toEqual({ imss_registro_patronal: 'Y5412345108' });
-    expect(validateEntityTaxProfile({ imssRegistration: 'ABCDEFGHIJ0' })).toEqual({ imss_registro_patronal: 'ABCDEFGHIJ0' });
+  it('keeps the shape refusal for a registration that is not a letter or digit and ten digits', () => {
+    for (const bad of ['Y54123451', 'ABCDEFGHIJ0', 'Y54123A5109', 'Ñ5412345109']) {
+      const err = refusal(() => validateEntityTaxProfile({ imssRegistration: bad }));
+      expect(err?.messageKey?.key).toBe('error.VALIDATION_ERROR.entity.imss_registration_invalid');
+      expect(err?.message).toContain('is not a letter or a digit followed by ten digits');
+      expect(err?.localized('es')).toContain('no es una letra o un dígito seguidos de diez dígitos');
+    }
   });
 });
 
 describe('the census names what entity edit would refuse', () => {
-  it('a stored mismatch, and a stored registration that is malformed or ends in a letter', () => {
+  it('a stored mismatch, and a stored registration that is malformed, ends in a letter or in a digit that does not check', () => {
     expect(findingsOf({ tax_id: MORAL, tax_regime: '612', imss_registro_patronal: 'Y541234510A' })).toEqual([
       { code: 'regime_person_mismatch', regime: '612', person: 'moral' },
       { code: 'imss_registration_check_digit', registration: 'Y541234510A' },
@@ -164,6 +213,9 @@ describe('the census names what entity edit would refuse', () => {
     expect(findingsOf({ tax_id: FISICA, tax_regime: '601', imss_registro_patronal: 'B0000000000X' })).toEqual([
       { code: 'regime_person_mismatch', regime: '601', person: 'fisica' },
       { code: 'imss_registration_shape', registration: 'B0000000000X' },
+    ]);
+    expect(findingsOf({ tax_id: MORAL, tax_regime: '601', imss_registro_patronal: 'B5510768108' })).toEqual([
+      { code: 'imss_registration_check_digit', registration: 'B5510768108' },
     ]);
   });
 
@@ -176,7 +228,7 @@ describe('the census names what entity edit would refuse', () => {
   });
 
   it('nothing for data the checks take, or for data not captured', () => {
-    expect(findingsOf({ tax_id: MORAL, tax_regime: '601', imss_registro_patronal: 'Y5412345108' })).toEqual([]);
+    expect(findingsOf({ tax_id: MORAL, tax_regime: '601', imss_registro_patronal: 'Y5412345109' })).toEqual([]);
     expect(findingsOf({ tax_id: FISICA, tax_regime: null, imss_registro_patronal: null })).toEqual([]);
     expect(findingsOf({ tax_id: 'XAXX010101000', tax_regime: '601', imss_registro_patronal: null })).toEqual([]);
   });

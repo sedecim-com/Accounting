@@ -1517,8 +1517,8 @@ Options:
   --tax-regime <code>              c_RegimenFiscal code: 601, 612, 626…
   --tax-postal-code <cp>           fiscal address postal code (5 digits)
   --imss-registration <number>     IMSS employer registration (registro
-                                   patronal), 11 characters; the payroll CFDI
-                                   states it
+                                   patronal), 11 characters, the last its check
+                                   digit; the payroll CFDI states it
   --minimum-wage-zone <zone>       general | northern_border: minimum-wage area
                                    of the workplace, which caps the seniority
                                    premium (LFT art. 486)
@@ -1541,7 +1541,7 @@ Examples:
   # Correct the fiscal postal code only.
   mnemosine entity edit GAL150623QK8 --tax-postal-code 64000
   # The IMSS employer registration the payroll CFDI states.
-  mnemosine entity edit GAL150623QK8 --imss-registration Y5412345108
+  mnemosine entity edit GAL150623QK8 --imss-registration Y5412345109
 ```
 
 ### `mnemosine entity risk-premium` (alias: prima-riesgo)

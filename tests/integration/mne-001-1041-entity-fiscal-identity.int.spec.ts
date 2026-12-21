@@ -14,9 +14,9 @@ import { registerEntityCommand } from '../../src/cli/entity-command.js';
  *
  * `entity edit` refuses, by key and without writing, a regime that
  * c_RegimenFiscal does not give to the RFC's type of person and an IMSS
- * registration whose 11th character is not its numeric check digit; the
- * census names, per tenant, the active entities whose STORED data would be
- * refused, and writes nothing. SAT test RFCs only.
+ * registration whose 11th character is not its check digit (the IMSS SUA
+ * rule); the census names, per tenant, the active entities whose STORED data
+ * would be refused, and writes nothing. SAT test RFCs only.
  */
 
 const MORAL = 'EKU9003173C9';
@@ -96,11 +96,15 @@ describe('entity edit', () => {
     expect(audit.rows).toHaveLength(0);
   }, 120_000);
 
-  it('refuses a registration whose 11th character is not a digit, by key, and writes nothing', async () => {
-    const bad = await cli(['entity', 'edit', f.entityId, '--imss-registration', 'Y54-12345-10-X']);
-    expect(bad.exitCode).not.toBe(0);
-    expect(bad.err).toContain('"Y54-12345-10-X" does not end in its check digit');
-    expect(await row(f.entityId)).toEqual({ tax_regime: '601', imss_registro_patronal: null });
+  it('refuses a registration whose 11th character is not its check digit, by key, and writes nothing', async () => {
+    // Y5412345109 checks (the IMSS SUA rule, src/ai/docs/payroll.md); its last character changed does not.
+    for (const value of ['Y54-12345-10-X', 'Y54-12345-10-8']) {
+      const bad = await cli(['entity', 'edit', f.entityId, '--imss-registration', value]);
+      expect(bad.exitCode).not.toBe(0);
+      expect(bad.err).toContain(`"${value}" does not end in its check digit`);
+      expect(bad.err).not.toContain('Y5412345109');
+      expect(await row(f.entityId)).toEqual({ tax_regime: '601', imss_registro_patronal: null });
+    }
   }, 120_000);
 
   it('refuses a regime the c_RegimenFiscal sheet in force does not list, by key, and writes nothing', async () => {
@@ -110,10 +114,10 @@ describe('entity edit', () => {
     expect(await row(f.entityId)).toEqual({ tax_regime: '601', imss_registro_patronal: null });
   }, 120_000);
 
-  it('takes a fitting regime and a registration ending in a digit', async () => {
-    const ok = await cli(['entity', 'edit', f.entityId, '--tax-regime', '626', '--imss-registration', 'Y5412345108']);
+  it('takes a fitting regime and a registration ending in its check digit', async () => {
+    const ok = await cli(['entity', 'edit', f.entityId, '--tax-regime', '626', '--imss-registration', 'Y5412345109']);
     expect(ok.exitCode, ok.err).toBe(0);
-    expect(await row(f.entityId)).toEqual({ tax_regime: '626', imss_registro_patronal: 'Y5412345108' });
+    expect(await row(f.entityId)).toEqual({ tax_regime: '626', imss_registro_patronal: 'Y5412345109' });
   }, 120_000);
 });
 
@@ -122,7 +126,7 @@ describe('the census', () => {
     // A second entity of the same tenant (and a second user: entity edit above ran before it existed).
     sibling = await crearEntidadHermana(f, 'MNE-001-1041 persona fisica');
     await store(f.entityId, MORAL, '612', 'Y541234510A');
-    await store(sibling.entityId, FISICA, '628', 'B5510768108');
+    await store(sibling.entityId, FISICA, '628', 'B5510768100');
     await store(other.entityId, FISICA, '601', null);
     const before = await query('SELECT id, tax_regime, imss_registro_patronal, updated_at FROM legal_entities ORDER BY id');
 

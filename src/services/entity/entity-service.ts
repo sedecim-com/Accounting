@@ -204,9 +204,9 @@ export function validateEntityTaxProfile(
   if (patch.imssRegistration !== undefined) {
     // NOTE: an IMSS registration is 11 characters, the width the IDSE batch
     // writes it in (imss-idse-adapter.ts); its printed form carries hyphens.
-    // Its eleventh is the check digit, numeric (the IMSS batch-file
-    // structure); how it is computed no official text reached says, so it is
-    // not computed (MNE-001-1041).
+    // Its eleventh is the check digit, computed as IMSS's SUA validator does
+    // (fiscal-identity.ts, MNE-001-1041). The refusal never names the digit
+    // it should be: a typo is not to be "fixed" into another number.
     const registration = patch.imssRegistration.toUpperCase().replace(/[\s-]/g, '');
     const problem = imssRegistrationProblem(registration);
     if (problem !== null) {

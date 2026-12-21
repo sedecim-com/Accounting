@@ -1999,7 +1999,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
 
       // The work-risk premium is the registration's (MNE-001-927): without it the run is refused. This
       // firm is new, so it pays the mean of its class, class I (LSS art. 73), until February 2027.
-      ok(['entity', 'edit', entityId, '--imss-registration', 'A1234567890']);
+      ok(['entity', 'edit', entityId, '--imss-registration', 'A1234567895']);
       ok(['entity', 'risk-premium', 'add', entityId, '--kind', 'class_mean', '--class', 'I', '--since', '2026-01-01',
         '--until', '2027-02-28', '--source', 'Employer registration notice (synthetic)']);
 

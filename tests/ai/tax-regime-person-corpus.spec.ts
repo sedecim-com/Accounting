@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { REGIME_PERSON_TYPES } from '../../src/services/entity/fiscal-identity.js';
+import { REGIME_PERSON_TYPES, imssRegistrationCheckDigit } from '../../src/services/entity/fiscal-identity.js';
 import { SAT_CATALOGS } from '../../src/services/xml-ingestion/sat-catalogs.js';
 
 // MNE-001-1041 (#1340) · Which c_RegimenFiscal code applies to a persona física
@@ -55,9 +55,46 @@ describe('c_RegimenFiscal by type of person, in the corpus (MNE-001-1041)', () =
     expect(section()).toContain('The owner decided on 21 Dec 2026 (#1340) that capture follows the sheet in force');
   });
 
-  it('says the check digit is a digit and that no official text reached says how it is computed', () => {
+  it('says the check digit is a digit, that no official text says how it is computed, and where the rule was read', () => {
     const s = section();
     expect(s).toContain('«DÍGITO VERIFICADOR DEL R. P.», type N, position 11');
     expect(s).toMatch(/NOT FOUND in any official text reached on 2026-12-18[^\n]*HOW the check digit is computed/);
+    expect(s).toContain("`payroll.md`, «THE EMPLOYER REGISTRATION'S CHECK DIGIT»");
+  });
+});
+
+describe("the IMSS registration's check digit, in the corpus (MNE-001-1041)", () => {
+  function bullet(): string {
+    const manual = fs.readFileSync(path.join(docs, 'payroll.md'), 'utf8');
+    const line = manual.split('\n').find((l) => l.startsWith("- THE EMPLOYER REGISTRATION'S CHECK DIGIT (#1340, MNE-001-1041)."));
+    expect(line, 'payroll.md has the bullet').toBeDefined();
+    return line!;
+  }
+
+  it('names the SUA installers on www.imss.gob.mx, their hashes, the routines and the day they were read', () => {
+    const b = bullet();
+    expect(b).toContain('read on 2026-12-21');
+    expect(b).toContain('https://www.imss.gob.mx/sites/all/statics/pdf/sua/VersionSUA371.exe');
+    expect(b).toContain('ed4f9fb7dab0226e22ac35e5ca98dcc30e3fdfe4185ed2ad0332d710d331ebeb');
+    expect(b).toContain('https://www.imss.gob.mx/sites/all/statics/pdf/sua/InstaladorSUA353.exe');
+    expect(b).toContain('0e14d0082aee17e6d3e9822213fec8dd49790627683a2b07839ca644e8a8d575');
+    expect(b).toContain('`BasRutinas.Proc_47_0`');
+    expect(b).toContain('`BasRutinas.Proc_48_0`');
+    expect(b).toContain('«El dígito verificador del Registro Patronal no coincide»');
+  });
+
+  it('every worked example the manual gives computes to the digit it states, with the code entity edit judges with', () => {
+    const worked = [...bullet().matchAll(/\b([A-Z0-9]\d{10}) → [\d ]+ → (?:[\d+]+ = )?\d+ → (\d)\b/g)];
+    expect(worked.map((m) => m[1])).toEqual(['Y5412345109', '12345678903']);
+    for (const [, registration, digit] of worked) {
+      expect(imssRegistrationCheckDigit(registration)).toBe(Number(digit));
+      expect(registration[10]).toBe(digit);
+    }
+  });
+
+  it("says the SAT guide's example does not check, and the digit it would have", () => {
+    const b = bullet();
+    expect(b).toContain('B5510768108, does NOT check: its sum is 30, so its digit would be 0 (B5510768100)');
+    expect(imssRegistrationCheckDigit('B5510768108')).toBe(0);
   });
 });

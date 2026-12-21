@@ -1128,7 +1128,7 @@ export const EN = {
     'the postal code of employee {employee} is "{value}", which is not 5 digits (the DomicilioFiscalReceptor), ' +
     'corrected with `mnemosine employee edit {employee} --postal-code <cp>`',
   'error.VALIDATION_ERROR.entity.imss_registration_invalid':
-    'The IMSS employer registration "{value}" is not 11 letters and digits (spaces and hyphens are dropped). Nothing was written.',
+    'The IMSS employer registration "{value}" is not a letter or a digit followed by ten digits (spaces and hyphens are dropped). Nothing was written.',
   'error.VALIDATION_ERROR.employee.postal_code_invalid':
     'The postal code "{value}" is not 5 digits. Nothing was written.',
   // ---- end of MNE-001-278 ----
@@ -1137,7 +1137,8 @@ export const EN = {
     'The tax regime {regime} does not apply to the RFC {rfc}: an RFC of {length} characters is a ' +
     '{person, select, moral {persona moral} other {persona física}}, and c_RegimenFiscal gives it {allowed}. Nothing was written.',
   'error.VALIDATION_ERROR.entity.imss_registration_check_digit':
-    'The IMSS employer registration "{value}" does not end in its check digit: the 11th character is a digit. Nothing was written.',
+    'The IMSS employer registration "{value}" does not end in its check digit: the 11th character does not match the one the ' +
+    'first ten give under the IMSS rule. Copy it again from an IMSS document. Nothing was written.',
   'error.VALIDATION_ERROR.entity.tax_regime_not_in_force':
     'The tax regime {regime} ({name}) is not in the c_RegimenFiscal sheet in force (catCFDI_V_4_20261204.xls): ' +
     'capture a regime it lists. Nothing was written.',
@@ -10440,7 +10441,7 @@ export const EN = {
     '    mnemosine employee edit E-0042 --file ana-ids.json\n' +
     '  A US employee\'s new Form W-4, a JSON object with its fields, such as "form_year" and "filing_status":\n' +
     '    mnemosine employee edit US-0007 --w4 w4-2026.json --reason "New W-4 furnished on 1 August"',
-  'help.entity.edit.option.imss_registration': 'IMSS employer registration (registro patronal), 11 characters; the payroll CFDI states it',
+  'help.entity.edit.option.imss_registration': 'IMSS employer registration (registro patronal), 11 characters, the last its check digit; the payroll CFDI states it',
   'platform.entity.edit.imss_registration_updated': '{name} IMSS employer registration: {registration}',
   // ---- end of MNE-001-278 ----
   // ---- MNE-001-928 · employee edit sets the payroll CFDI's receiver data (issue #92) ----

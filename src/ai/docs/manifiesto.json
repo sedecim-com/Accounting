@@ -45,7 +45,8 @@
     "payroll.md": [
       "src/services/payroll/common/pay-run-service.ts",
       "src/services/payroll/common/paycheck-service.ts",
-      "src/services/payroll/mx/cfdi-nomina-generator.ts"
+      "src/services/payroll/mx/cfdi-nomina-generator.ts",
+      "src/services/entity/fiscal-identity.ts"
     ],
     "reports.md": [
       "src/services/reporting/report-service.ts",
@@ -198,6 +199,7 @@
     "src/services/payroll/mx/cfdi-nomina-generator.ts": "4a6a0e68ef21baf0693ae14fe713aef30ba6e0ed",
     "src/services/fiscal/provisional-isr-asset-sales.ts": "2e63a4ee6668eb908baed19d2335230b18cef382",
     "src/services/fiscal/provisional-income-tax.ts": "b45d9c197bdd7e8ce58fb826403a78cd6e165df7",
-    "src/services/accruals/schedule-cancellation.ts": "946a070a1201aa5c7d628cc3a10249db1b14d2ba"
+    "src/services/accruals/schedule-cancellation.ts": "946a070a1201aa5c7d628cc3a10249db1b14d2ba",
+    "src/services/entity/fiscal-identity.ts": "1411f46e81951b90f0501e9bb6401d6ea3021364"
   }
 }

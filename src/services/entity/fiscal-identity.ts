@@ -18,8 +18,11 @@ import { RFC_GENERICO_EXTRANJERO, RFC_GENERICO_NACIONAL } from '../sat/diot/rfc.
 //
 //   REGISTRATION. The IMSS batch-file structure gives the registration ten
 //   letters or digits and an eleventh, numeric, check digit. How that digit
-//   is computed is in no official text reached on 2026-12-18, so it is NOT
-//   computed here: only that it is a digit.
+//   is computed is in no published text; it is the rule of IMSS's own SUA
+//   validator, read on 2026-12-21 from the installers on www.imss.gob.mx and
+//   quoted in `src/ai/docs/payroll.md` (MNE-001-1041). SUA's other check,
+//   positions 9 and 10 in a list of modalities, is NOT applied: the owner
+//   asked for the digit only.
 // ============================================================
 
 export type PersonType = 'fisica' | 'moral';
@@ -84,12 +87,33 @@ export function regimesFor(person: PersonType): string[] {
 }
 
 /**
+ * The check digit of a normalized registration, from its first ten
+ * characters (a letter or a digit, then nine digits), as SUA computes it:
+ * a first letter becomes its two-digit value (A=10 … Z=35), a first digit
+ * stays; positions 2 to 10 follow; Luhn from the right, the rightmost digit
+ * doubled, a product over 9 less 9; the digit is (10 − sum mod 10) mod 10.
+ * NaN when the first ten are not of that shape.
+ */
+export function imssRegistrationCheckDigit(registration: string): number {
+  if (!/^[A-Z0-9]\d{9}/.test(registration)) return Number.NaN;
+  const first = registration[0];
+  const digits = (/[A-Z]/.test(first) ? String(first.charCodeAt(0) - 55) : first) + registration.slice(1, 10);
+  let sum = 0;
+  for (let i = digits.length - 1, double = true; i >= 0; i--, double = !double) {
+    const product = Number(digits[i]) * (double ? 2 : 1);
+    sum += product > 9 ? product - 9 : product;
+  }
+  return (10 - (sum % 10)) % 10;
+}
+
+/**
  * What is wrong with a registration already normalized (upper case, no
- * spaces or hyphens): `shape` when it is not 11 letters and digits,
- * `check_digit` when its eleventh is not a digit, null when neither.
+ * spaces or hyphens): `shape` when it is not a letter or digit and nine
+ * digits plus an eleventh character, `check_digit` when that eleventh is not
+ * the check digit, null when neither.
  */
 export function imssRegistrationProblem(registration: string): 'shape' | 'check_digit' | null {
-  if (!/^[A-Z0-9]{11}$/.test(registration)) return 'shape';
-  if (!/\d$/.test(registration)) return 'check_digit';
+  if (!/^[A-Z0-9]\d{9}[A-Z0-9]$/.test(registration)) return 'shape';
+  if (registration[10] !== String(imssRegistrationCheckDigit(registration))) return 'check_digit';
   return null;
 }

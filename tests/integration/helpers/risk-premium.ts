@@ -11,7 +11,7 @@ import { query } from '../../../src/database/connection.js';
  */
 export async function loadClassOneRiskPremium(tenantId: string, entityId: string): Promise<void> {
   await query(
-    `UPDATE legal_entities SET imss_registro_patronal = 'A1234567890'
+    `UPDATE legal_entities SET imss_registro_patronal = 'A1234567895'
       WHERE id = $1 AND tenant_id = $2 AND imss_registro_patronal IS NULL`,
     [entityId, tenantId]
   );
