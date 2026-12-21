@@ -422,6 +422,13 @@ provides:
     # ISR-WP-NO-AUTHORIZED-DEDUCTIONS, ISR-WP-NO-DEDUCTION-CONTROL-LAW (blocking) and
     # ISR-WP-DEDUCTION-CONTROL-EXCLUDED (warning); the panel key isr_deduction_control_exclusion
     # is new. A payment before 2027 is unchanged. Rollback: revert; the table stays, unread.
+    # CONTRACT (MNE-001-914, #308): under the new panel key provisional_isr_customer_advances
+    # = add (the default) the ISR section of `filing workpaper generate` adds to nominal_income
+    # the net credit of the year to anticipo_clientes of the receipts recorded with an IVA
+    # treatment, at their base; the line's source names the advance account and those receipts'
+    # entries, `inputs.customer_advances` carries the key, its value and the amount added, the
+    # warning ISR-WP-ADVANCES-ADDED names it, and ISR-WP-ADVANCES keeps only what was not added,
+    # by key. Under warn_only the paper is as before. No migration; the ledger does not change.
   - file: sat-anexo24            # XML de catálogo, balanza, pólizas y auxiliares (a requerimiento, MNE-001-054); DIOT, SUA, CFDI de nómina (los presenta el contribuyente, en el portal).
     # CONTRACT: under efirma_sellado_contabilidad_electronica = sellar_con_custodia,
     # `e-accounting catalog seal` and `balance seal` hand over the archived CtaCatalogo and
