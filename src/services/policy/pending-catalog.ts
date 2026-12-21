@@ -3654,6 +3654,41 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'I leave the returns out of the nominal income, as a deduction of the annual return.',
     priority: 43,
   },
+  // #308 · MNE-001-914. Read by `readCustomerAdvancesTreatment`
+  // (fiscal/provisional-isr-customer-advances.ts), once per provisional ISR
+  // paper. The ledger is the same under both answers; the answer decides
+  // whether the paper adds the advances or warns a person to add them.
+  {
+    key: 'provisional_isr_customer_advances',
+    textKey: 'provisional_isr_customer_advances',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'In the provisional ISR, are the customer advances collected in the year added to the nominal income, or only warned about for a person to add when declaring?',
+    impact:
+      'It moves the nominal income of every monthly ISR payment; provisional-isr-customer-advances.ts reads it once for each paper. ' +
+      'With "add" the paper adds the net credit of the year to the customer-advance accounts (role anticipo_clientes) of the receipts recorded with an IVA treatment, at their base: ' +
+      'the receipt credits it and its application to the invoice debits it, so a sale counts once, in revenue, once applied; a transfer between customers adds nothing. ' +
+      'Cash on account recorded with no treatment still carries its IVA, and an advance CFDI is credited by its document: both stay in the ISR-WP-ADVANCES warning with their amount. ' +
+      'With "warn_only" nothing is added and the warning lists every advance collected in the year, as before.',
+    options: [
+      { value: 'add', label: 'Add them: the base of each advance recorded with its IVA treatment enters the nominal income' },
+      { value: 'warn_only', label: 'Only warn: a person adds them, without IVA, when declaring' },
+    ],
+    defaultValue: 'add',
+    defaultRationale:
+      'LISR art. 17 fr. I: income from a sale or a service is obtained at the first of its CFDI, its delivery, or c) the price ' +
+      'collected or due, in whole or in part, even when it comes from advances. LISR art. 14 takes the accumulable income as ' +
+      'the nominal income of the provisional payment, so an advance collected is income of the month it is collected. Adding ' +
+      'it never leaves the payment short, the conservative option of ADR-0006; only what the ledger holds without IVA, the base ' +
+      'of a receipt recorded with its treatment, is added, and the rest is left to a person with its amount.',
+    whyAsking:
+      'The law accumulates an advance when it is collected, but some firms add the advances by hand when they declare, from their own working papers, and want the system to warn rather than add.',
+    whatIDo:
+      'With "add" I add the base of each advance recorded with its IVA treatment, net of what its applications took back, and name the accounts and amounts (ISR-WP-ADVANCES-ADDED); cash on account with no treatment stays in the warning. With "warn_only" I add nothing and list every advance collected in the year (ISR-WP-ADVANCES), for you to add without IVA when declaring.',
+    ifSkipped: 'I add the advances recorded with their IVA treatment, at their base.',
+    priority: 43,
+  },
   // #1486. Read by `readDeductionControlExclusion` (fiscal/deduction-control.ts),
   // only from the payments the LISR reform of DOF 13-11-2026 reaches (2027 on).
   {

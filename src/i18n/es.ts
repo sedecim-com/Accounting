@@ -3594,6 +3594,22 @@ export const ES: Record<keyof typeof EN, string> = {
     'Deducción: los ingresos nominales son brutos y las devoluciones esperan a la declaración anual',
   'policy.provisional_isr_sales_returns.option.net_of_income':
     'Netas del ingreso: las devoluciones del ejercicio se restan de los ingresos nominales',
+  'policy.provisional_isr_customer_advances.question':
+    'En el ISR provisional, ¿los anticipos de clientes cobrados en el ejercicio se suman a los ingresos nominales, o sólo se avisan para que una persona los sume al declarar?',
+  'policy.provisional_isr_customer_advances.impact':
+    'Mueve los ingresos nominales de cada pago provisional de ISR; provisional-isr-customer-advances.ts la lee una vez por cada papel. Con "add" el papel suma el abono neto del ejercicio a las cuentas de anticipos de clientes (rol anticipo_clientes) de los cobros registrados con un tratamiento de IVA, por su base: el cobro lo abona y su aplicación a la factura lo carga, así que una venta cuenta una sola vez, en ingresos, ya aplicada; un traspaso entre clientes no suma nada. El efectivo a cuenta registrado sin tratamiento todavía lleva su IVA, y un CFDI de anticipo se abona por su documento: los dos siguen en el aviso ISR-WP-ADVANCES con su importe. Con "warn_only" no se suma nada y el aviso lista todos los anticipos cobrados en el ejercicio, como antes.',
+  'policy.provisional_isr_customer_advances.rationale':
+    'LISR art. 17 fr. I: los ingresos por enajenación de bienes o prestación de servicios se obtienen con lo que ocurra primero entre su comprobante, su entrega, o «c) Se cobre o sea exigible total o parcialmente el precio o la contraprestación pactada, aun cuando provenga de anticipos». El art. 14 de la LISR toma como ingresos nominales del pago provisional los ingresos acumulables, así que un anticipo cobrado es ingreso del mes en que se cobra. Sumarlo nunca deja corto el pago, la opción conservadora de ADR-0006; sólo se suma lo que el mayor tiene sin IVA, la base de un cobro registrado con su tratamiento, y lo demás se deja a una persona con su importe.',
+  'policy.provisional_isr_customer_advances.why':
+    'La ley acumula el anticipo al cobrarse, pero algunos despachos suman los anticipos a mano al declarar, desde sus propios papeles de trabajo, y prefieren que el sistema avise en vez de sumar.',
+  'policy.provisional_isr_customer_advances.what':
+    'Con "add" sumo la base de cada anticipo registrado con su tratamiento de IVA, neta de lo que sus aplicaciones sacaron, y nombro las cuentas y los importes (ISR-WP-ADVANCES-ADDED); el efectivo a cuenta sin tratamiento sigue en el aviso. Con "warn_only" no sumo nada y listo todos los anticipos cobrados en el ejercicio (ISR-WP-ADVANCES), para que los sumes sin IVA al declarar.',
+  'policy.provisional_isr_customer_advances.if_skipped':
+    'Sumo los anticipos registrados con su tratamiento de IVA, por su base.',
+  'policy.provisional_isr_customer_advances.option.add':
+    'Sumarlos: la base de cada anticipo registrado con su tratamiento de IVA entra a los ingresos nominales',
+  'policy.provisional_isr_customer_advances.option.warn_only':
+    'Sólo avisar: una persona los suma, sin IVA, al declarar',
   'policy.isr_deduction_control_exclusion.question':
     '¿La sociedad está fuera del control de deducciones del Capítulo X de la LISR (art. 78-E), de modo que su ISR provisional conserva el coeficiente del art. 14 y aplica completas sus pérdidas pendientes?',
   'policy.isr_deduction_control_exclusion.impact':
@@ -8688,6 +8704,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.workpaper.isr.finding_non_accumulable':
     'Los ingresos marcados como no acumulables (rol ingreso_no_acumulable_isr) quedan fuera de los ingresos nominales: {accounts}. El art. 14 de la LISR toma como ingresos nominales los ingresos acumulables, y el art. 16 nombra ingresos que no se acumulan para el Título II, como los dividendos de personas morales residentes en México. Un administrador marca las cuentas con `account role set`: revisa que cada una lleve sólo esos ingresos, porque todo lo que movió queda fuera.',
   // ==== end of decision review #1507 ====
+  // ==== MNE-001-914 · customer advances in the provisional ISR ====
+  'filing.workpaper.isr.finding_advances_added':
+    'Los anticipos de clientes registrados con su tratamiento de IVA están en los ingresos nominales por su base, netos de lo que sus aplicaciones a una factura sacaron: {accounts}. El art. 17 fr. I c) de la LISR acumula el anticipo al cobrarse. Lo decide la clave del panel provisional_isr_customer_advances = add.',
+  'filing.workpaper.isr.finding_advances_not_added':
+    'Los anticipos de clientes cobrados en el ejercicio sin tratamiento de IVA ({accounts}) no están en los ingresos nominales, y el art. 17 fr. I c) de la LISR los acumula al cobrarse. El efectivo a cuenta registrado sin tratamiento todavía lleva su IVA, y un CFDI de anticipo se abonó por su documento. Súmalos sin IVA al declarar, menos los ya facturados.',
+  // ==== end of MNE-001-914 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
     'Registra una declaración mensual de IVA o de ISR provisional ya presentada en el portal del SAT: su acuse, lo que quedó a cargo o a favor, su pago y, en el IVA, los saldos que acreditó',
@@ -9483,6 +9505,57 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.form_940.opening_ytd_not_carried':
     'La forma 940 de {year} no se prepara: {count, plural, one {# trabajador tiene} other {# trabajadores tienen}} salarios pagados antes del sistema registrados para ese año: {workers}{more, plural, =0 {} other { y # más}}. Las líneas 3 y 7 llevan todo salario del año y la parte 5 su trimestre, y la forma todavía no los lleva. No se escribió nada.',
   // ---- end of decision review #1515 (opening year to date) ----
+  // ---- decision review #1502 · per-employee benefit terms (setting employee_benefit_terms) ----
+  'help.employee.benefit_terms.description':
+    'Los días de aguinaldo, la prima vacacional y los días de vacaciones adicionales propios de un trabajador, fechados, sobre las respuestas de la entidad',
+  'help.employee.benefit_terms.argument.employee': 'número de empleado o id',
+  'help.employee.benefit_terms.set.description':
+    'Declara desde una fecha si el trabajador hereda las prestaciones de la entidad o tiene las suyas; sólo el administrador de la entidad',
+  'help.employee.benefit_terms.set.option.terms': 'una de {terms}',
+  'help.employee.benefit_terms.set.option.effective_from': 'el día desde el que rigen, como AAAA-MM-DD',
+  'help.employee.benefit_terms.set.option.year_end_bonus_days':
+    'días de aguinaldo al año, un número entero no menor que el piso de la ley (15, LFT art. 87); sólo con employee_override',
+  'help.employee.benefit_terms.set.option.vacation_premium':
+    'prima vacacional como fracción, 0.30 para 30 %, no menor que el piso de la ley (0.25, LFT art. 80); sólo con employee_override',
+  'help.employee.benefit_terms.set.option.extra_vacation_days':
+    'días de vacaciones al año por encima de la tabla de la entidad, un número entero; sólo con employee_override',
+  'help.employee.benefit_terms.set.option.source':
+    'el documento del que salen: el contrato individual, su adenda, la cláusula del contrato colectivo',
+  'help.employee.benefit_terms.set.footer':
+    'El finiquito y la provisión mensual de prestaciones leen las condiciones vigentes en la fecha de su hecho: la fecha de la baja, o el último día del mes que se devenga. Una cifra que no se da es la de la entidad (dias_aguinaldo, prima_vacacional_pct, vacation_days_schedule). Una cifra bajo el piso de la ley vigente en la fecha se niega, aquí y al leerla. Un cambio es otro fijar desde su fecha; inherit_entity termina unas condiciones propias. Los meses ya devengados conservan sus cifras. No se registra póliza.\n' +
+    '\nEjemplos:\n' +
+    '  Un contrato que da 30 días de aguinaldo desde el 1 de enero de 2026:\n' +
+    '    mnemosine empleado prestaciones fijar E-0042 --terms employee_override --effective-from 2026-01-01 --year-end-bonus-days 30 --source "Contrato individual, cláusula 7"\n' +
+    '  De vuelta a las respuestas de la entidad desde el 1 de enero de 2027:\n' +
+    '    mnemosine empleado prestaciones fijar E-0042 --terms inherit_entity --effective-from 2027-01-01 --source "Adenda del 15 dic 2026"',
+  'help.employee.benefit_terms.list.description':
+    'Lista las condiciones de prestaciones declaradas de un trabajador, la fecha más reciente primero; sólo lee',
+  'help.employee.benefit_terms.list.footer':
+    'Cada renglón es una declaración tal como se registró, con su fuente. La vigente en una fecha es la más reciente en o antes de ella; un trabajador sin ninguna hereda las respuestas de la entidad.\n' +
+    '\nEjemplos:\n' +
+    '  Las condiciones del trabajador número E-0042:\n' +
+    '    mnemosine empleado prestaciones listar E-0042\n' +
+    '  Lo mismo, en JSON:\n' +
+    '    mnemosine empleado prestaciones listar E-0042 --json',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.terms_invalid':
+    'Las condiciones «{value}» no son una de {known}. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.date_invalid':
+    'La fecha «{value}» no es una fecha de calendario AAAA-MM-DD. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.source_missing':
+    'Las condiciones necesitan --source: el documento del que salen, como el contrato individual. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.inherit_takes_no_figure':
+    'inherit_entity toma las respuestas de la entidad y ninguna cifra propia: quita --year-end-bonus-days, --vacation-premium y --extra-vacation-days. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.override_needs_a_figure':
+    'employee_override nombra al menos una cifra: --year-end-bonus-days, --vacation-premium o --extra-vacation-days. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.premium_invalid':
+    'La prima vacacional «{value}» no es una fracción entre 0 y 1 con a lo sumo cuatro decimales: 0.30 es 30 %. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.days_invalid':
+    'El valor {field} «{value}» no es un número entero de días. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.not_mx':
+    'El empleado {employee} está en la nómina de {country}: el aguinaldo y la prima vacacional son prestaciones de la LFT mexicana. No se escribió nada.',
+  'error.FORBIDDEN.employee_benefit_terms_not_admin':
+    'Las condiciones de prestaciones propias de un trabajador ({code}) las declara el administrador de la entidad: hace falta un usuario con settings:manage en esta entidad.',
+  // ---- end of decision review #1502 (benefit terms) ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   'help.bank.description': 'Cuentas bancarias y estados de cuenta: los datos maestros y los estados importados',
   'help.bank.account.description':

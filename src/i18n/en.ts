@@ -3932,6 +3932,22 @@ export const EN = {
     'A deduction: the nominal income is gross, and the returns wait for the annual return',
   'policy.provisional_isr_sales_returns.option.net_of_income':
     'Net of income: the returns of the year are subtracted from the nominal income',
+  'policy.provisional_isr_customer_advances.question':
+    'In the provisional ISR, are the customer advances collected in the year added to the nominal income, or only warned about for a person to add when declaring?',
+  'policy.provisional_isr_customer_advances.impact':
+    'It moves the nominal income of every monthly ISR payment; provisional-isr-customer-advances.ts reads it once for each paper. With "add" the paper adds the net credit of the year to the customer-advance accounts (role anticipo_clientes) of the receipts recorded with an IVA treatment, at their base: the receipt credits it and its application to the invoice debits it, so a sale counts once, in revenue, once applied; a transfer between customers adds nothing. Cash on account recorded with no treatment still carries its IVA, and an advance CFDI is credited by its document: both stay in the ISR-WP-ADVANCES warning with their amount. With "warn_only" nothing is added and the warning lists every advance collected in the year, as before.',
+  'policy.provisional_isr_customer_advances.rationale':
+    'LISR art. 17 fr. I: income from a sale or a service is obtained at the first of its CFDI, its delivery, or c) the price collected or due, in whole or in part, even when it comes from advances. LISR art. 14 takes the accumulable income as the nominal income of the provisional payment, so an advance collected is income of the month it is collected. Adding it never leaves the payment short, the conservative option of ADR-0006; only what the ledger holds without IVA, the base of a receipt recorded with its treatment, is added, and the rest is left to a person with its amount.',
+  'policy.provisional_isr_customer_advances.why':
+    'The law accumulates an advance when it is collected, but some firms add the advances by hand when they declare, from their own working papers, and want the system to warn rather than add.',
+  'policy.provisional_isr_customer_advances.what':
+    'With "add" I add the base of each advance recorded with its IVA treatment, net of what its applications took back, and name the accounts and amounts (ISR-WP-ADVANCES-ADDED); cash on account with no treatment stays in the warning. With "warn_only" I add nothing and list every advance collected in the year (ISR-WP-ADVANCES), for you to add without IVA when declaring.',
+  'policy.provisional_isr_customer_advances.if_skipped':
+    'I add the advances recorded with their IVA treatment, at their base.',
+  'policy.provisional_isr_customer_advances.option.add':
+    'Add them: the base of each advance recorded with its IVA treatment enters the nominal income',
+  'policy.provisional_isr_customer_advances.option.warn_only':
+    'Only warn: a person adds them, without IVA, when declaring',
   'policy.isr_deduction_control_exclusion.question':
     'Is the company outside the deduction control of LISR Chapter X (art. 78-E), so that its provisional ISR keeps the coefficient of art. 14 and applies its pending losses in full?',
   'policy.isr_deduction_control_exclusion.impact':
@@ -9732,6 +9748,12 @@ export const EN = {
   'filing.workpaper.isr.finding_non_accumulable':
     'Revenue marked as not accumulable (role ingreso_no_acumulable_isr) is out of the nominal income: {accounts}. LISR art. 14 takes the accumulable income as the nominal income, and art. 16 names revenue that does not accumulate under Title II, such as dividends paid by companies resident in Mexico. An administrator marks the accounts with `account role set`: check that each holds only such revenue, since all it moved is left out.',
   // ==== end of decision review #1507 ====
+  // ==== MNE-001-914 · customer advances in the provisional ISR ====
+  'filing.workpaper.isr.finding_advances_added':
+    'Customer advances recorded with their IVA treatment are in the nominal income at their base, net of what their applications to an invoice took back: {accounts}. LISR art. 17 fr. I c) accumulates an advance when it is collected. The panel key provisional_isr_customer_advances = add decides it.',
+  'filing.workpaper.isr.finding_advances_not_added':
+    'Customer advances collected in the year with no IVA treatment ({accounts}) are not in the nominal income, and LISR art. 17 fr. I c) accumulates them when collected. Cash on account recorded with no treatment still carries its IVA, and an advance CFDI was credited by its document. Add them without IVA when declaring, less the ones already invoiced.',
+  // ==== end of MNE-001-914 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
     'Record a monthly IVA or provisional ISR return already filed in the SAT portal: its acuse, what it left payable or in favour, its payment and, for the IVA, the balances it credited',
@@ -10530,6 +10552,58 @@ export const EN = {
   'payroll.form_940.opening_ytd_not_carried':
     'The Form 940 of {year} is not prepared: {count, plural, one {# worker has} other {# workers have}} wages paid before the system recorded for that year: {workers}{more, plural, =0 {} other { and # more}}. Lines 3 and 7 take every wage of the year and Part 5 its quarter, and the form does not carry them yet. Nothing was written.',
   // ---- end of decision review #1515 (opening year to date) ----
+  // ---- decision review #1502 · per-employee benefit terms (setting employee_benefit_terms) ----
+  // `employee benefit-terms set | list`. Terms, flags and commands are literals.
+  'help.employee.benefit_terms.description':
+    "A worker's own aguinaldo days, vacation premium and extra vacation days, dated, over the entity's answers",
+  'help.employee.benefit_terms.argument.employee': 'employee number or id',
+  'help.employee.benefit_terms.set.description':
+    "Declare from a date whether the worker inherits the entity's benefits or has their own; only the entity's administrator",
+  'help.employee.benefit_terms.set.option.terms': 'one of {terms}',
+  'help.employee.benefit_terms.set.option.effective_from': 'the day the terms rule from, as YYYY-MM-DD',
+  'help.employee.benefit_terms.set.option.year_end_bonus_days':
+    'days of aguinaldo a year, a whole number not below the legal floor (15, LFT art. 87); only with employee_override',
+  'help.employee.benefit_terms.set.option.vacation_premium':
+    'vacation premium as a fraction, 0.30 for 30 %, not below the legal floor (0.25, LFT art. 80); only with employee_override',
+  'help.employee.benefit_terms.set.option.extra_vacation_days':
+    "vacation days a year over the entity's schedule, a whole number; only with employee_override",
+  'help.employee.benefit_terms.set.option.source':
+    'the document the terms come from: the individual contract, its addendum, the collective agreement clause',
+  'help.employee.benefit_terms.set.footer':
+    "The settlement and the monthly benefit accrual read the terms in force on the date of their fact: the termination date, or the last day of the month accrued. A figure not given is the entity's (dias_aguinaldo, prima_vacacional_pct, vacation_days_schedule). A figure below the legal floor in force on the date is refused, here and when it is read. A change is another set from its date; inherit_entity ends an override. Months already accrued keep their figures. Nothing is posted.\n" +
+    '\nExamples:\n' +
+    '  A contract that grants 30 days of aguinaldo from 1 January 2026:\n' +
+    '    mnemosine employee benefit-terms set E-0042 --terms employee_override --effective-from 2026-01-01 --year-end-bonus-days 30 --source "Individual contract, clause 7"\n' +
+    "  Back to the entity's answers from 1 January 2027:\n" +
+    '    mnemosine employee benefit-terms set E-0042 --terms inherit_entity --effective-from 2027-01-01 --source "Addendum of 15 Dec 2026"',
+  'help.employee.benefit_terms.list.description':
+    "List a worker's declared benefit terms, the latest date first; read only",
+  'help.employee.benefit_terms.list.footer':
+    "Each row is one declaration as recorded, with its source. The one in force on a date is the latest on or before it; a worker with none inherits the entity's answers.\n" +
+    '\nExamples:\n' +
+    '  The terms of the worker numbered E-0042:\n' +
+    '    mnemosine employee benefit-terms list E-0042\n' +
+    '  The same, as JSON:\n' +
+    '    mnemosine employee benefit-terms list E-0042 --json',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.terms_invalid':
+    'The terms "{value}" are not one of {known}. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.date_invalid':
+    'The date "{value}" is not a calendar date YYYY-MM-DD. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.source_missing':
+    'The terms need --source: the document they come from, such as the individual contract. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.inherit_takes_no_figure':
+    "inherit_entity takes the entity's answers and no figure of its own: drop --year-end-bonus-days, --vacation-premium and --extra-vacation-days. Nothing was written.",
+  'error.VALIDATION_ERROR.payroll.benefit_terms.override_needs_a_figure':
+    'employee_override names at least one figure: --year-end-bonus-days, --vacation-premium or --extra-vacation-days. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.premium_invalid':
+    'The vacation premium "{value}" is not a fraction between 0 and 1 with at most four decimals: 0.30 is 30 %. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.days_invalid':
+    'The {field} "{value}" is not a whole number of days. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.not_mx':
+    'Employee {employee} is on the {country} payroll: aguinaldo and vacation premium are benefits of the Mexican LFT. Nothing was written.',
+  'error.FORBIDDEN.employee_benefit_terms_not_admin':
+    "The administrator of the entity declares a worker's own benefit terms ({code}): it takes a user with settings:manage on this entity.",
+  // ---- end of decision review #1502 (benefit terms) ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   //
   // Same format as `period`. The bank family is keyed by subcommand group in

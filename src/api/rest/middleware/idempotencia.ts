@@ -6,6 +6,7 @@ import {
 } from '../../../services/idempotency/idempotency-store.js';
 import { ConflictError, ValidationError } from '../../../utils/errors.js';
 import { logger } from '../../../utils/logger.js';
+import { safeErrorLog } from '../../../utils/safe-error-log.js';
 
 // ============================================================
 // LA CABECERA `Idempotency-Key`, POR FIN LEÍDA.
@@ -346,7 +347,7 @@ export function bajoLlaveDeIdempotencia(): RequestHandler {
             logger.error('The act went out but the idempotency key could not be recorded', {
               alcance,
               clave,
-              error: err instanceof Error ? err.message : String(err),
+              error: err instanceof Error ? safeErrorLog(err).message : String(err),
             });
           }
           aplazada.soltar();
