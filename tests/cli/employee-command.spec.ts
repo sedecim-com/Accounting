@@ -42,6 +42,13 @@ vi.mock('../../src/services/payroll/usa/opening-ytd.js', () => ({
   listOpeningYtd: (...a: unknown[]) => listOpeningYtd(...a) as unknown,
 }));
 
+const setEmployeeBenefitTerms = vi.fn();
+const listEmployeeBenefitTerms = vi.fn();
+vi.mock('../../src/services/payroll/mx/employee-benefit-terms-service.js', () => ({
+  setEmployeeBenefitTerms: (...a: unknown[]) => setEmployeeBenefitTerms(...a) as unknown,
+  listEmployeeBenefitTerms: (...a: unknown[]) => listEmployeeBenefitTerms(...a) as unknown,
+}));
+
 let rolledBack = false;
 vi.mock('../../src/database/connection.js', () => ({
   withTransaction: async (fn: (client: unknown) => Promise<unknown>) => {
@@ -162,6 +169,7 @@ describe('the employee family obeys the rulebook', () => {
       ['list', 'listar'],
       ['edit', 'editar'],
       ['opening-ytd', 'acumulado-inicial'],
+      ['benefit-terms', 'prestaciones'],
     ]);
     expect(auditProgram(program)).toEqual([]);
   });
@@ -216,6 +224,51 @@ describe('employee opening-ytd', () => {
     await run(['employee', 'opening-ytd', 'list', 'US-0007', '--json']);
     expect(errors).toEqual([]);
     expect(listOpeningYtd).toHaveBeenCalledWith('US-0007', SCOPE);
+  });
+});
+
+// Decision review #1502: the setting employee_benefit_terms, a worker's own aguinaldo, premium and vacation days.
+describe('employee benefit-terms', () => {
+  const group = (): Command => leaf('benefit-terms');
+  const sub = (name: string): Command => group().commands.find((c) => c.name() === name)!;
+
+  it('set is a write the agent may not call, with its terms, date and source mandatory; list is a read', () => {
+    expect(group().commands.map((c) => [c.name(), c.aliases()[0]])).toEqual([['set', 'fijar'], ['list', 'listar']]);
+    expect(riskOf(sub('set'))).toMatchObject({ risk: 'escritura', agent: false, remote: 'server' });
+    expect(riskOf(sub('list'))).toMatchObject({ risk: 'lectura', agent: true });
+    const mandatory = sub('set').options.filter((o) => o.mandatory).map((o) => o.long);
+    expect(mandatory).toEqual(['--terms', '--effective-from', '--source']);
+  });
+
+  it('set hands the reference, the terms, the entity scope and the user to the writer', async () => {
+    setEmployeeBenefitTerms.mockResolvedValue({ id: 'bt-1', employee_number: 'E-0042', terms: 'employee_override', aguinaldo_days: 30 });
+    await run([
+      'employee', 'benefit-terms', 'set', 'E-0042', '--terms', 'employee_override', '--effective-from', '2026-01-01',
+      '--year-end-bonus-days', '30', '--source', 'Individual contract, clause 7', '--json',
+    ]);
+    expect(errors).toEqual([]);
+    expect(exitCode).toBe(ExitCode.OK);
+    expect(setEmployeeBenefitTerms).toHaveBeenCalledWith(
+      'E-0042',
+      {
+        terms: 'employee_override',
+        effectiveFrom: '2026-01-01',
+        yearEndBonusDays: '30',
+        vacationPremium: undefined,
+        extraVacationDays: undefined,
+        source: 'Individual contract, clause 7',
+      },
+      SCOPE,
+      { userId: 'U1' }
+    );
+    expect(rowsOf()[0]).toMatchObject({ id: 'bt-1', aguinaldo_days: 30 });
+  });
+
+  it('list reads through the entity scope', async () => {
+    listEmployeeBenefitTerms.mockResolvedValue([]);
+    await run(['employee', 'benefit-terms', 'list', 'E-0042', '--json']);
+    expect(errors).toEqual([]);
+    expect(listEmployeeBenefitTerms).toHaveBeenCalledWith('E-0042', SCOPE);
   });
 });
 
