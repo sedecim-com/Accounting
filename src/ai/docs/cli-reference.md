@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 301 of 474 subcommands
+  spelling is `-T` at the root and `-t` on the 302 of 475 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -6194,6 +6194,7 @@ Options:
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --strict                                 exit 4 on any delta, however small the list of suspects
+  --as-of <date>                           read both sides at the end of this day (YYYY-MM-DD): the ledger cut there, and what each invoice owed then; defaults to today
   -h, --help                               display help for command
 
 Examples:
@@ -6201,6 +6202,8 @@ Examples:
   mnemosine ar reconcile
   # Exit 4 on any delta, however small, so CI can block on it.
   mnemosine ar reconcile --strict
+  # Both sides at the end of March: the ledger cut there, and what each invoice owed then.
+  mnemosine ar reconcile --as-of 2026-03-31
 ```
 
 ### `mnemosine ar check` (alias: verificar)
@@ -6268,7 +6271,7 @@ Options:
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --strict                                 treat warnings as blocking (exit 4)
-  --as-of <date>                           cut-off for both sides of the reconciliation (YYYY-MM-DD; defaults to today)
+  --as-of <date>                           read both sides at the end of this day (YYYY-MM-DD): the ledger cut there, and what each bill owed then; defaults to today
   --explain                                spell out every reconciling item in prose, not just the table
   -h, --help                               display help for command
 
@@ -10766,13 +10769,16 @@ Usage: mnemosine ptu [options] [command]
 The workers' share in profits (PTU, LFT art. 117-131)
 
 Options:
-  -h, --help              display help for command
+  -h, --help                     display help for command
 
 Commands:
-  close|cerrar [options]  Propose the PTU of the year as a draft entry in period
-                          13, from the three figures of LISR art. 9 with their
-                          source
-  help [command]          display help for command
+  close|cerrar [options]         Propose the PTU of the year as a draft entry in
+                                 period 13, from the three figures of LISR art.
+                                 9 with their source
+  allocate|prorratear [options]  Split the PTU of the year among the workers by
+                                 days and wages, with the caps of LFT art. 127;
+                                 writes nothing
+  help [command]                 display help for command
 ```
 
 ### `mnemosine ptu close` (alias: cerrar)
@@ -10812,6 +10818,38 @@ Examples:
     mnemosine ptu close --year 2026 --accumulable-income 5000000 --authorized-deductions 3800000 --non-deductible-exempt-pay 94000 --source "annual computation 2026" --dry-run
   Draft it with the figure capped by the distribution:
     mnemosine ptu close --year 2026 --accumulable-income 5000000 --authorized-deductions 3800000 --non-deductible-exempt-pay 94000 --source "annual computation 2026" --capped-amount 80000.00 --cap-source "PTU distribution sheet 2026"
+```
+
+### `mnemosine ptu allocate` (alias: prorratear)
+
+```
+Usage: mnemosine ptu allocate|prorratear [options]
+
+Split the PTU of the year among the workers by days and wages, with the caps of
+LFT art. 127; writes nothing
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <yyyy>                            fiscal year whose PTU is split (YYYY); its `ptu close` entry gives the PTU
+  --excluded <numbers>                     employee numbers, comma-separated, who take no share: directors, administrators and general managers (LFT art. 127 fr. I) and domestic workers (fr. VI)
+  --eventual <numbers>                     employee numbers, comma-separated, of eventual workers: they take part only with sixty days in the year (LFT art. 127 fr. VII)
+  --confidence <numbers>                   employee numbers, comma-separated, of confidence workers: their wages count up to the best-paid ordinary worker's plus 20 % (LFT art. 127 fr. II)
+  -h, --help                               display help for command
+
+Half of the PTU goes by the days each worker was paid salary in the year, half by the salary earned (LFT arts. 123 and 124: overtime, bonuses and premiums are not salary here).
+Each share is capped at 90 days of the worker's daily wage or the average PTU received in the last three years, whichever favours the worker (art. 127 fr. VIII); what the caps take off is shown as undistributed, not shared out again.
+The last row is the sheet: the PTU, what is distributed and what is left. Give the distributed total to `ptu close --capped-amount`.
+
+Examples:
+  The split of 2026, with the general manager out and two eventual workers:
+    mnemosine ptu allocate --year 2026 --excluded E001 --eventual E014,E015
 ```
 
 ## `mnemosine legal-parameter` (alias: parametro-legal)
