@@ -19,12 +19,16 @@ vi.mock('../../../src/services/policy/policy-service.js', () => ({ getPolicy: vi
 import {
   MINIMUM_WAGE_ISR_POLICY,
   absorbedQuotaNote,
+  annualSalaryWriter,
   baseForTariff,
   earnsTheMinimumWage,
   minimumWageEarnedOn,
   minimumWageIsr,
   minimumWageIsrDetail,
   minimumWageIsrNote,
+  minimumWageIsrNotMeasured,
+  minimumWageIsrNotMeasuredDetail,
+  minimumWageIsrNotMeasuredNote,
   minimumWageOfPeriod,
   sparedSubsidyCreditedNote,
   subsidyOfSparedPaychecksCredited,
@@ -284,5 +288,62 @@ describe('minimumWageEarnedOn: the test on the payment date, for the reader that
       "worker's quota 117.77 paid in full by the employer, LSS art. 36: the worker earns the minimum wage as " +
         'daily quota (zone general, 315.04 a day)'
     );
+  });
+});
+
+// MNE-001-1008 (#1076) · Without `annual_salary` the test of who earns the minimum answers no, and
+// the tariff applies, as before. When the ISR base of the period is within the minimum wage of the
+// period of the worker's zone, the paycheck records that art. 96 was not measured, and why.
+describe('minimumWageIsrNotMeasured: no annual salary, so art. 96 was not measured', () => {
+  const read = (daily: string | null, taxable: string, over: Partial<MinimumWageContext> = {}) =>
+    minimumWageIsrNotMeasured({ who: worker(daily, over), frequency: 'quincenal', taxableOfPeriod: new Decimal(taxable) });
+
+  it('ACCEPTANCE: 4 725.60 with no annual salary is within the general minimum of the period: not measured, with the measure', async () => {
+    const m = await read(null, '4725.60');
+    expect(m).toMatchObject({ zone: 'general', declaredBy: null, daily: '315.04' });
+    expect([m?.days.toNumber(), m?.minimum.toFixed(2), m?.taxableOfPeriod.toFixed(2)]).toEqual([15, '4725.60', '4725.60']);
+    expect(mockPolicy).not.toHaveBeenCalled();
+  });
+
+  it('one cent over the minimum of the zone says nothing: the default answer applies the tariff to the whole base anyway', async () => {
+    expect(await read(null, '4725.61')).toBeNull();
+    // At the border the same 6 613.05 is within it.
+    database({ entity_zone: 'general', entity_declared: false, employee_zone: 'northern_border' });
+    expect(await read(null, '6613.05')).toMatchObject({ zone: 'northern_border', declaredBy: 'employee', daily: '440.87' });
+  });
+
+  it('cost: with an annual salary, no taxed base, or a base over every zone\'s minimum, nothing is read', async () => {
+    expect(await read('315.04', '4725.60')).toBeNull();
+    expect(await read(null, '0')).toBeNull();
+    expect(mockQuery).not.toHaveBeenCalled();
+    expect(await read(null, '6613.06')).toBeNull();
+    expect(zoneReads()).toBe(0);
+  });
+
+  it('no tax parameters in force on the payment date: nothing to say, and no refusal (the tariff does not read them)', async () => {
+    mockQuery.mockImplementation(async (sql: string) => {
+      if (/FROM tax_parameters/.test(sql)) return { rows: [] };
+      throw new Error(`unexpected query: ${sql.slice(0, 60)}`);
+    });
+    expect(await read(null, '4725.60', { payDate: '2023-02-15' })).toBeNull();
+    expect(zoneReads()).toBe(0);
+  });
+
+  it('the record and the note say it was not measured, why, and where the annual salary is recorded', () => {
+    const m = {
+      zone: 'general' as const, declaredBy: null, daily: '315.04',
+      days: new Decimal(15), minimum: new Decimal('4725.60'), taxableOfPeriod: new Decimal('4725.60'),
+    };
+    expect(minimumWageIsrNotMeasuredDetail(m)).toEqual({
+      reason: 'annual_salary_missing', zone: 'general', zone_declared_by: null, daily_minimum: '315.04', days: 15,
+      minimum_of_period: '4725.60', taxable_of_period: '4725.60',
+    });
+    expect(minimumWageIsrNotMeasuredNote(m, 'e-1')).toBe(
+      'LISR art. 96, first paragraph, not measured: the employee has no annual_salary recorded, so whether they earn ' +
+        'only the minimum wage of the area cannot be told and the tariff applies · ISR base of the period 4725.60, ' +
+        'minimum wage of the period 4725.60 (15 days at 315.04, zone general) · record it with ' +
+        'POST /v1/payroll/employees/e-1/compensation'
+    );
+    expect(annualSalaryWriter('e-1')).toBe('POST /v1/payroll/employees/e-1/compensation');
   });
 });
