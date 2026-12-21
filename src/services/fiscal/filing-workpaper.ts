@@ -379,9 +379,14 @@ async function isrSection(
   wp: ProvisionalIncomeTaxWorkpaper
 ): Promise<FormSection> {
   const { from, through } = wp.period;
+  // MNE-001-914 · the advances the nominal income adds trace to their receipts' own entries, not to every 2150 line.
+  const advances = wp.customerAdvances;
+  const revenueEntries = await entriesMoving(client, o.entityId, wp.incomeTraceAccounts.map((a) => a.id), from, through);
   const revenue = {
-    accounts: wp.incomeTraceAccounts.map((a) => a.code),
-    entries: await entriesMoving(client, o.entityId, wp.incomeTraceAccounts.map((a) => a.id), from, through),
+    accounts: [...wp.incomeTraceAccounts.map((a) => a.code), ...advances.accounts.map((a) => a.code)],
+    entries: advances.entryIds.length === 0
+      ? revenueEntries
+      : distinctEntries([revenueEntries, await entriesByIds(client, o.entityId, advances.entryIds, advances.accountIds)]),
   };
   const withheldIds = await accountIdsOf(client, o.tenantId, o.entityId, ['isr_retenido_a_favor']);
   const withheld = {
@@ -430,6 +435,14 @@ async function isrSection(
       factor: loss.factor, applied: wp.figures.pendingLosses,
     } } : {}),
     ...(wp.rate ? { rate: { value: wp.rate.value, effectiveFrom: wp.rate.effectiveFrom, sourceUrl: wp.rate.sourceUrl } } : {}),
+    customer_advances: {
+      policy: advances.key,
+      value: advances.value,
+      policyDefined: advances.defined,
+      added: advances.accounts.reduce((acc, a) => acc.plus(a.amount), new Decimal(0)).toFixed(4),
+      accounts: advances.accounts.map((a) => `${a.code}=${a.amount}`).join(' ') || null,
+      rule: 'LISR art. 17 fr. I c): an advance is income when collected; added at the base of the receipts recorded with their IVA treatment',
+    },
     ...(dc ? { deduction_control: {
       exclusion: dc.exclusion,
       incomeThreshold: dc.incomeThreshold,
