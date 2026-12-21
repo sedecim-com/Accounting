@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 302 of 475 subcommands
+  spelling is `-T` at the root and `-t` on the 304 of 478 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -11447,6 +11447,9 @@ Commands:
   opening-ytd|acumulado-inicial     Wages a US worker was paid in a year before
                                     payroll ran here, which count toward the
                                     yearly caps
+  benefit-terms|prestaciones        A worker's own aguinaldo days, vacation
+                                    premium and extra vacation days, dated, over
+                                    the entity's answers
   help [command]                    display help for command
 ```
 
@@ -11684,6 +11687,95 @@ Examples:
     mnemosine employee opening-ytd list US-0007
   The same, as JSON:
     mnemosine employee opening-ytd list US-0007 --json
+```
+
+### `mnemosine employee benefit-terms` (alias: prestaciones)
+
+```
+Usage: mnemosine employee benefit-terms|prestaciones [options] [command]
+
+A worker's own aguinaldo days, vacation premium and extra vacation days, dated,
+over the entity's answers
+
+Options:
+  -h, --help                        display help for command
+
+Commands:
+  set|fijar [options] <employee>    Declare from a date whether the worker
+                                    inherits the entity's benefits or has their
+                                    own; only the entity's administrator
+  list|listar [options] <employee>  List a worker's declared benefit terms, the
+                                    latest date first; read only
+  help [command]                    display help for command
+```
+
+#### `mnemosine employee benefit-terms set` (alias: fijar)
+
+```
+Usage: mnemosine employee benefit-terms set|fijar [options] <employee>
+
+Declare from a date whether the worker inherits the entity's benefits or has
+their own; only the entity's administrator
+
+Arguments:
+  employee                                 employee number or id
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --terms <terms>                          one of inherit_entity | employee_override
+  --effective-from <date>                  the day the terms rule from, as YYYY-MM-DD
+  --year-end-bonus-days <days>             days of aguinaldo a year, a whole number not below the legal floor (15, LFT art. 87); only with employee_override
+  --vacation-premium <fraction>            vacation premium as a fraction, 0.30 for 30 %, not below the legal floor (0.25, LFT art. 80); only with employee_override
+  --extra-vacation-days <days>             vacation days a year over the entity's schedule, a whole number; only with employee_override
+  --source <text>                          the document the terms come from: the individual contract, its addendum, the collective agreement clause
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+The settlement and the monthly benefit accrual read the terms in force on the date of their fact: the termination date, or the last day of the month accrued. A figure not given is the entity's (dias_aguinaldo, prima_vacacional_pct, vacation_days_schedule). A figure below the legal floor in force on the date is refused, here and when it is read. A change is another set from its date; inherit_entity ends an override. Months already accrued keep their figures. Nothing is posted.
+
+Examples:
+  A contract that grants 30 days of aguinaldo from 1 January 2026:
+    mnemosine employee benefit-terms set E-0042 --terms employee_override --effective-from 2026-01-01 --year-end-bonus-days 30 --source "Individual contract, clause 7"
+  Back to the entity's answers from 1 January 2027:
+    mnemosine employee benefit-terms set E-0042 --terms inherit_entity --effective-from 2027-01-01 --source "Addendum of 15 Dec 2026"
+```
+
+#### `mnemosine employee benefit-terms list` (alias: listar)
+
+```
+Usage: mnemosine employee benefit-terms list|listar [options] <employee>
+
+List a worker's declared benefit terms, the latest date first; read only
+
+Arguments:
+  employee                                 employee number or id
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  -n, --limit <n>                          maximum rows to return
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Each row is one declaration as recorded, with its source. The one in force on a date is the latest on or before it; a worker with none inherits the entity's answers.
+
+Examples:
+  The terms of the worker numbered E-0042:
+    mnemosine employee benefit-terms list E-0042
+  The same, as JSON:
+    mnemosine employee benefit-terms list E-0042 --json
 ```
 
 ## `mnemosine payslip` (alias: recibo)
