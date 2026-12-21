@@ -66,6 +66,38 @@ export interface DisposalSale {
 /** What a pre-registration closed by an approved sale says it became (MNE-001-1028). */
 export const ASSET_DISPOSAL_RESULT = 'asset_disposal';
 
+/**
+ * MNE-001-1061 · The `source_type` of the entry that books the VAT of a sale
+ * approved before its CFDI came (`asset sale apply`, asset-sale-cfdi.ts). Its
+ * `source_id` is the disposal draft: the VAT is part of that sale.
+ */
+export const ASSET_SALE_VAT_SOURCE = 'asset_sale_vat';
+
+/**
+ * Closes the pre-registration of a sale's CFDI as the sale of `assetId`, with
+ * the disposal's entry, and its XML document with it; false when it was not
+ * open. The approval of a linked disposal (MNE-001-1028) and the link of an
+ * approved one (MNE-001-1061) close it the same way, so `asset restore`
+ * reopens either by the same predicate.
+ */
+export async function closeSalePreRegistration(
+  client: pg.PoolClient,
+  c: { preRegistrationId: string; entityId: string; assetId: string; entryId: string; userId: string }
+): Promise<boolean> {
+  const closed = await client.query(
+    `WITH closed AS (
+       UPDATE pre_registrations
+          SET status = 'completed', result_type = $3, result_id = $4, journal_entry_id = $5,
+              processed_at = NOW(), processed_by = $6, error_message = NULL, updated_at = NOW()
+        WHERE id = $1 AND entity_id = $2 AND status IN ('ready', 'draft', 'error') AND result_id IS NULL
+       RETURNING xml_document_id)
+     UPDATE xml_documents x SET processing_status = 'completed'
+       FROM closed WHERE x.id = closed.xml_document_id AND x.entity_id = $2`,
+    [c.preRegistrationId, c.entityId, ASSET_DISPOSAL_RESULT, c.assetId, c.entryId, c.userId]
+  );
+  return closed.rowCount === 1;
+}
+
 interface ApprovedDisposal {
   assetId: string;
   tenantId: string;
@@ -160,18 +192,10 @@ export async function closeDisposedAsset(client: pg.PoolClient, d: ApprovedDispo
   );
   if (updated.rowCount !== 1) throw new NotFoundError('Asset', asset.asset_number);
   if (d.preRegistrationId) {
-    const closed = await client.query(
-      `WITH closed AS (
-         UPDATE pre_registrations
-            SET status = 'completed', result_type = $3, result_id = $4, journal_entry_id = $5,
-                processed_at = NOW(), processed_by = $6, error_message = NULL, updated_at = NOW()
-          WHERE id = $1 AND entity_id = $2 AND status IN ('ready', 'draft', 'error') AND result_id IS NULL
-         RETURNING xml_document_id)
-       UPDATE xml_documents x SET processing_status = 'completed'
-         FROM closed WHERE x.id = closed.xml_document_id AND x.entity_id = $2`,
-      [d.preRegistrationId, d.entityId, ASSET_DISPOSAL_RESULT, d.assetId, d.entryId, d.userId]
-    );
-    if (closed.rowCount !== 1) {
+    const closed = await closeSalePreRegistration(client, {
+      preRegistrationId: d.preRegistrationId, entityId: d.entityId, assetId: d.assetId, entryId: d.entryId, userId: d.userId,
+    });
+    if (!closed) {
       throw new ConflictError({
         key: 'error.RESOURCE_ALREADY_EXISTS.asset.dispose_draft_stale',
         params: { asset: asset.asset_number, accumulated: accumulated.toFixed(2) },
@@ -197,7 +221,9 @@ export async function closeDisposedAsset(client: pg.PoolClient, d: ApprovedDispo
  * The asset an entry disposed of, when it is the entry of an approved
  * disposal draft and that asset is still `disposed`; null for any other
  * entry. Read from the draft the entry's `source_id` names, by its producer
- * and its STORED reference, never from a text of the entry.
+ * and its STORED reference, never from a text of the entry. The entry that
+ * booked the VAT of that sale later (ASSET_SALE_VAT_SOURCE, MNE-001-1061)
+ * names the same draft, and is the same sale's.
  *
  * While it is disposed, reversing or voiding that entry alone is refused
  * (posting.ts): the asset would stay `disposed` while the ledger takes its
@@ -208,14 +234,15 @@ export async function disposedAssetOfEntry(
   client: pg.PoolClient,
   entry: { id: string; entity_id: string; source_type?: string | null; source_id?: string | null }
 ): Promise<string | null> {
-  if (entry.source_type !== 'ai_draft' || !entry.source_id) return null;
+  const vat = entry.source_type === ASSET_SALE_VAT_SOURCE;
+  if ((entry.source_type !== 'ai_draft' && !vat) || !entry.source_id) return null;
   const r = await client.query<{ asset_number: string }>(
     `SELECT fa.asset_number
        FROM ai_drafts d
        JOIN fixed_assets fa ON fa.entity_id = d.entity_id AND d.payload->>'reference' = 'asset-dispose:' || fa.id::text
-      WHERE d.id = $1::uuid AND d.entity_id = $2 AND d.ai_model = $3 AND d.journal_entry_id = $4
+      WHERE d.id = $1::uuid AND d.entity_id = $2 AND d.ai_model = $3 AND (d.journal_entry_id = $4 OR $5)
         AND fa.status = 'disposed'`,
-    [entry.source_id, entry.entity_id, ASSET_DISPOSAL_PRODUCER, entry.id]
+    [entry.source_id, entry.entity_id, ASSET_DISPOSAL_PRODUCER, entry.id, vat]
   );
   return r.rows[0]?.asset_number ?? null;
 }
