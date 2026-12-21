@@ -392,6 +392,20 @@ describe('reverseJournalEntry · NIF B-1', () => {
     expect(cf.coincidencias(/INSERT INTO journal_entries|INSERT INTO account_balances|UPDATE journal_entries SET reversed_by_entry_id/)).toHaveLength(0);
   });
 
+  it('MNE-001-1061 · the VAT entry of a sale whose CFDI came later is refused by its own key', async () => {
+    disposedAssetOfEntry.mockResolvedValue('AF-2026-00007');
+    arnes.actual = reglasReversa(
+      asientoFalso({ status: 'posted', source_type: 'asset_sale_vat', source_id: DRAFT } as Partial<JournalEntry>)
+    );
+    const err = (await reverseJournalEntry(ID.asiento, ID.usuario).catch((e: unknown) => e)) as AccountingError;
+    expect(err).toMatchObject({
+      code: 'ASSET_DISPOSAL_NOT_REVERSIBLE',
+      messageKey: { key: 'error.ASSET_DISPOSAL_NOT_REVERSIBLE.sale_vat', params: { entry: 'JE-2026-00007', asset: 'AF-2026-00007' } },
+    });
+    const [, entry] = disposedAssetOfEntry.mock.calls[0] as [unknown, JournalEntry];
+    expect([entry.source_type, entry.source_id]).toEqual(['asset_sale_vat', DRAFT]);
+  });
+
   it('MNE-001-879 · any other approved draft\'s entry still reverses', async () => {
     disposedAssetOfEntry.mockResolvedValue(null);
     const cf = (arnes.actual = reglasReversa(fromDraft()));
