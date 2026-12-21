@@ -32,6 +32,12 @@ export interface AccountSpec {
    */
   parent?: string;
   description: string;
+  /**
+   * SAT grouping code (c_CodAgrup) the account is born with, only where a
+   * decision names it (MNE-001-1003: 1175, 107.05). The others get theirs
+   * with `account map set`, as the Anexo 24 catalog asks.
+   */
+  groupingCode?: string;
 }
 
 /**
@@ -89,6 +95,19 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
     code: '1165', name: 'IEPS Acreditable', account_type: 'asset',
     normal_balance: 'debit', fs_category: 'current_assets', parent: '1100',
     description: 'Solo para contribuyentes de IEPS; si no lo es, el IEPS es parte del costo.',
+  },
+  {
+    // MNE-001-1003 (#1318) · What a third party owes for a received CFDI billed
+    // on its behalf, when a person answers that the third party owes it: the whole CFDI, its IVA included.
+    // Never 1120, whose balance must match the open invoices at the close. The
+    // owner's decision of 21 Dec 2026 seeds it under the SAT grouping code 107.05
+    // (other sundry debtors); an administrator repoints the role with `account role set`.
+    // 1175 and not 1170: tests/integration/g1b-ataque creates its own 1170.
+    code: '1175', name: 'Otros Deudores Diversos', account_type: 'asset',
+    normal_balance: 'debit', fs_category: 'current_assets', parent: '1100', groupingCode: '107.05',
+    description:
+      'What a third party owes for a received CFDI paid on its behalf (ACuentaTerceros node): ' +
+      'the whole amount, its IVA included, which is neither an expense nor creditable IVA of the entity. SAT grouping code 107.05.',
   },
   // ── Liabilities ──
   {
@@ -307,7 +326,7 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
  * accumulable income (LISR art. 16) is the administrator's call, account by
  * account: no default account can say it, and a default mapping would take an
  * account out of the provisional ISR's nominal income without anybody
- * deciding it. `account role set` accepts them; seeding skips them.
+ * deciding it. `account role set` accepts it; seeding skips it.
  */
 export const UNSEEDED_ROLES = ['ingreso_no_acumulable_isr'] as const satisfies readonly AccountRole[];
 
@@ -323,6 +342,8 @@ export const ROLE_MAP: Record<Exclude<AccountRole, (typeof UNSEEDED_ROLES)[numbe
   anticipo_clientes: '2150',
   ingreso_cobrado_por_anticipado: '2158',
   cxc: '1120',
+  // MNE-001-1003: a third party's debt for a CFDI paid on its behalf, apart from the customers' 1120.
+  cxc_terceros: '1175',
   // BAN-1 (#324): a leaf, never 1110 «Caja y Bancos». 1110 is the PARENT of
   // the bank accounts, and a role that posts to a parent leaves that parent
   // with a balance of its own on top of its children's, which every roll-up
@@ -438,6 +459,7 @@ const CODIGOS_FISCALES_MX = new Set([
   '1145', // ISR Retenido a Favor
   '1146', // IVA Retenido a Favor
   '1165', // IEPS Acreditable
+  '1175', // Other sundry debtors (MNE-001-1003): a CFDI paid on a third party's behalf
   '2120', // IVA Trasladado
   '2125', // IVA Trasladado No Cobrado
   '2141', // ISR Retenido por Enterar
@@ -484,6 +506,8 @@ const ROLES_FISCALES_MX: readonly AccountRole[] = [
   // The year's income tax of LISR art. 9 and its charge (MNE-001-300).
   'isr_por_pagar',
   'isr_causado_gasto',
+  // A CFDI billed on behalf of a third party (MNE-001-1003): its account carries a SAT grouping code.
+  'cxc_terceros',
 ];
 
 /** Where the two generic tax roles and the bank role land in a non-Mexican entity. */
@@ -563,13 +587,13 @@ export async function seedAccountRoles(
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO accounts (
            code, name, account_type, normal_balance, fs_category, description,
-           entity_id, allow_manual_entries, is_header, created_by, parent_id
-         ) VALUES ($1,$2,$3,$4,$5,$6,$7,true,false,$8,$9)
+           entity_id, allow_manual_entries, is_header, created_by, parent_id, codigo_agrupador_sat
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,true,false,$8,$9,$10)
          RETURNING id`,
         [
           spec.code, spec.name, spec.account_type, spec.normal_balance,
           spec.fs_category ?? null, spec.description, entityId, createdBy,
-          (spec.parent && headers.get(spec.parent)) ?? null,
+          (spec.parent && headers.get(spec.parent)) ?? null, spec.groupingCode ?? null,
         ]
       );
       byCode.set(spec.code, inserted.rows[0].id);

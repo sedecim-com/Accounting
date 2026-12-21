@@ -475,6 +475,11 @@ provides:
     # MNE-001-906; the non-deductible share of a meal, MNE-001-908) goes in §3.4 field 37,
     # «no cumple con requisitos» at 16 % (field 45 for a foreign supplier); fields 22 and
     # 37 add to the record's IVA paid in whole pesos (MNE-001-918).
+    # CONTRACT (MNE-001-1003, #1318): a bill paid on behalf of a third party (a received CFDI
+    # with ACuentaTerceros answered cxc_tercero, role cxc_terceros) is left out of the DIOT and
+    # its file under the new panel key diot_third_party_vat = exclude (the default), with the
+    # warning DIOT-THIRD-PARTY-LEFT-OUT; under declare_not_creditable its IVA goes in field 37
+    # as above. The `generate` receipt carries the key with the others. No migration.
     # CONTRACT (decision review #1511, compatible): acts a bill line states not subject to
     # VAT go in §3.5 field 52 (field 53 for a foreign supplier); the DIOT working paper
     # (`diot export`) gains the column `base_no_objeto` after `base_exento`, and the

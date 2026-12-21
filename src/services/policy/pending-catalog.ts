@@ -1701,6 +1701,31 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 35,
   },
   {
+    // MNE-001-1003 (#1318) · The owner's decision of 21 Dec 2026: a bill paid on behalf of a third
+    // party (the third-party receivable role) is left out of the DIOT by default. Reader: `thirdPartyVatTreatment`
+    // and `leaveOutThirdPartyBills` (diot-service.ts), once per DIOT; any value they do not know blocks it.
+    key: 'diot_third_party_vat',
+    textKey: 'diot_third_party_vat',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'A vendor bill was paid on behalf of a third party (a CFDI with ACuentaTerceros, answered cxc_tercero): does the entity\'s DIOT declare it?',
+    impact:
+      'Governs `diot generate` and `diot export`; diot-service.ts reads it once for each DIOT and applies it to the bills whose own entry debits the account of the role cxc_terceros (MNE-001-1003). Either way such a bill credits none of its IVA: its entry took the whole CFDI, IVA included, to what the third party owes, and its payments release nothing. With "exclude" the DIOT leaves the bill out, its acts and its IVA, and names it with DIOT-THIRD-PARTY-LEFT-OUT. With "declare_not_creditable" the DIOT declares its acts with no creditable IVA, and the SAT file puts its IVA in field 37 of the 2025 layout (§3.4; field 45 for a foreign supplier), as for a non-deductible expense. The IVA workpaper is the same under both.',
+    options: [
+      { value: 'exclude', label: 'Leave it out: its IVA is the third party\'s, not the entity\'s' },
+      { value: 'declare_not_creditable', label: 'Declare it, with its IVA as not creditable (field 37)' },
+    ],
+    defaultValue: 'exclude',
+    defaultRationale:
+      'The IVA of a bill paid on behalf of a third party is the third party\'s: the entity paid it for that third party, who owes it back in full, so the outlay is not the entity\'s to deduct, and LIVA art. 5o. fr. I, as the payables manual of this system quotes it, makes IVA creditable only on outlays the taxpayer itself deducts. Leaving the bill out keeps the entity\'s DIOT to its own operations, the conservative option of ADR-0006 and the owner\'s decision of 21 Dec 2026. The corpus carries no rule of the RMF or its annexes for this case, so none is cited; a firm that declares every payment it made answers "declare_not_creditable".',
+    whyAsking:
+      'Some firms declare in their DIOT every payment they made to a supplier, those made on behalf of a third party included, with the IVA as not creditable; others leave them to the third party. Until you choose, I leave them out.',
+    whatIDo: 'With "exclude" I leave the bill out of the DIOT and name it. With "declare_not_creditable" I declare its acts and put its IVA in field 37 as not creditable.',
+    ifSkipped: 'I leave out of the DIOT the bills paid on behalf of a third party, and name each one.',
+    priority: 35,
+  },
+  {
     key: 'efirma_sellado_contabilidad_electronica',
     textKey: 'efirma_sealing_e_accounting',
     jurisdictions: MEXICO_ONLY,
