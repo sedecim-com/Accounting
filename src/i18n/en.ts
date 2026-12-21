@@ -267,6 +267,8 @@ export const EN = {
   // ---- MNE-001-862 part 2g · the engine refuses a line finer than the minor unit of the functional currency, posting.ts (issue #1066) ----
   'error.LINE_FINER_THAN_MINOR_UNIT':
     'Line {line} of "{description}" states {amount}, finer than the minor unit of {currency} ({decimals} decimals). Nothing was posted: the ledger books {currency} at its minor unit, so whatever prepared this entry must state each amount at that unit.',
+  'error.LINE_FINER_THAN_MINOR_UNIT.draft':
+    'Line {line} of draft {entry} ("{description}") states {amount}, finer than the minor unit of {currency} ({decimals} decimals). The draft was written before the ledger refused such a line, and nothing was posted: edit that line to the minor unit (entry edit {entry}) and post it again.',
   // ---- end of MNE-001-862 part 2g ----
   // ---- MNE-001-866 · the revaluation reaches every marked monetary account, fx-revaluation.ts, posting.ts and account-service.ts (issue #1066) ----
   'error.LINE_WITHOUT_ORIGIN_ON_MONETARY_ACCOUNT':

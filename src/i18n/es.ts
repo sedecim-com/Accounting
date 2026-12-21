@@ -207,6 +207,8 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-862 part 2g · the engine refuses a line finer than the minor unit of the functional currency, posting.ts (issue #1066) ----
   'error.LINE_FINER_THAN_MINOR_UNIT':
     'El renglón {line} de «{description}» declara {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales). No se registró nada: el mayor lleva {currency} a su unidad mínima, así que quien preparó esta póliza debe declarar cada importe a esa unidad.',
+  'error.LINE_FINER_THAN_MINOR_UNIT.draft':
+    'El renglón {line} del borrador {entry} («{description}») declara {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales). El borrador se escribió antes de que el mayor negara un renglón así, y no se registró nada: corrige ese renglón a la unidad mínima (entry edit {entry}) y vuelve a postearlo.',
   // ---- end of MNE-001-862 part 2g ----
   // ---- MNE-001-866 · the revaluation reaches every marked monetary account, fx-revaluation.ts, posting.ts and account-service.ts (issue #1066) ----
   'error.LINE_WITHOUT_ORIGIN_ON_MONETARY_ACCOUNT':
