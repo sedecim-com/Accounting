@@ -290,17 +290,16 @@ describe('la frontera es la entidad del empleado, y las dos sociedades comparten
   });
 });
 
-describe('la orden que hoy no retendría nada no se da de alta', () => {
-  it('contra un empleado mexicano se niega nombrando la compuerta de país', async () => {
+describe('la orden que el país del trabajador no admite no se da de alta', () => {
+  it('contra un empleado mexicano, una manutención estadounidense se niega citando la LFT art. 112', async () => {
     await expect(
       recordGarnishment({ ...SUPPORT_ORDER, employee_id: MEXICAN_EMPLOYEE }, SCOPE)
-    ).rejects.toThrow(/runs only for US employees/);
+    ).rejects.toThrow(/LFT art\. 112/);
   });
 
-  it('y `pension_alimenticia` se niega aunque el empleado sea estadounidense', async () => {
-    await expect(
-      recordGarnishment({ ...SUPPORT_ORDER, type: 'pension_alimenticia' }, SCOPE)
-    ).rejects.toThrow(/CCPA Title III caps/);
+  it('y `pension_alimenticia` se niega si el empleado es estadounidense (MNE-001-307)', async () => {
+    const { supports_second_family: _s, arrears_over_12_weeks: _a, ...pension } = { ...SUPPORT_ORDER, type: 'pension_alimenticia' };
+    await expect(recordGarnishment(pension, SCOPE)).rejects.toThrow(/CCPA Title III caps/);
   });
 });
 
