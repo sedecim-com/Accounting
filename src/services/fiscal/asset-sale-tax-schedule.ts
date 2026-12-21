@@ -59,6 +59,14 @@ import type { AssetSaleInRange } from './provisional-isr-asset-sales.js';
 // art. 36 (MNE-001-916), and the non-deductible ones whose whole price is
 // the gain.
 //
+// LAND (MNE-001-887, migration 411) is not deducted, so it follows art. 19
+// instead (same text, first paragraph, quoted in the corpus): the
+// proceeds less the original investment, which may be updated by the factor
+// of the period from the month of acquisition to the month immediately
+// before the sale. Nothing deducted, no period of use; the update only lowers
+// the gain, so it is always taken. Sold in the month it was bought, the
+// factor is 1.
+//
 // Readers: the provisional ISR paper adds each gain, never a loss, to the
 // nominal income (provisional-income-tax.ts); the annual paper
 // (MNE-001-850) reads the same schedules, losses included.
@@ -134,6 +142,31 @@ interface AssetRow {
   acquired: string;
   started: string;
   cost: string;
+  land: boolean;
+}
+
+/** MNE-001-887 · The sale of land: LISR art. 19, on the whole original investment. */
+async function landSale(a: AssetRow, sale: AssetSaleInRange): Promise<AssetSaleTaxSchedule> {
+  const acquired = periodOf(a.acquired);
+  const before = sumarMeses(periodOf(sale.date), -1);
+  const through = compararPeriodos(before, acquired) < 0 ? acquired : before;
+  const record: AssetSaleTaxSchedule = {
+    assetId: a.id, assetNumber: sale.assetNumber, assetName: sale.assetName, date: sale.date,
+    entryNumber: sale.entryNumber, acquired: a.acquired, originalInvestment: toCents(new Decimal(a.cost)),
+    deducted: '0.00', deductedMonths: 0, pending: toCents(new Decimal(a.cost)), useFrom: null, useThrough: null,
+    updateMonth: formatearPeriodo(through), factor: null, updated: null, proceeds: sale.proceeds, result: null,
+    blocked: null, reason: null,
+  };
+  let factor = '1.0000';
+  if (compararPeriodos(through, acquired) > 0) {
+    try {
+      factor = (await factorEntrePeriodos(acquired, through)).factor;
+    } catch (e) {
+      const params = { from: formatearPeriodo(acquired), to: formatearPeriodo(through), detail: (e as Error).message };
+      return { ...record, blocked: 'inpc', reason: { key: 'filing.workpaper.isr.asset_sale_blocked.inpc', params } };
+    }
+  }
+  return { ...record, ...settleAssetSale({ originalInvestment: a.cost, deducted: '0', factor, proceeds: sale.proceeds }), factor };
 }
 
 /** One schedule per sale, read on the caller's client. Writes nothing. */
@@ -147,7 +180,7 @@ export async function assetSaleTaxSchedules(
   const ids = [...new Set(sales.map((s) => s.assetId))];
   const { rows: assets } = await client.query<AssetRow>(
     `SELECT id::text AS id, acquisition_date::text AS acquired, depreciation_start_date::text AS started,
-            acquisition_cost::text AS cost
+            acquisition_cost::text AS cost, non_depreciable AS land
        FROM fixed_assets WHERE entity_id = $1 AND id = ANY($2::uuid[])`,
     [entityId, ids]
   );
@@ -159,6 +192,10 @@ export async function assetSaleTaxSchedules(
   const out: AssetSaleTaxSchedule[] = [];
   for (const sale of sales) {
     const a = asset.get(sale.assetId) as AssetRow;
+    if (a.land) {
+      out.push(await landSale(a, sale));
+      continue;
+    }
     const sold = periodOf(sale.date);
     const monthEnd = new Date(Date.UTC(sold.anio, sold.mes, 0)).toISOString().slice(0, 10);
     const books = booksOf(await scheduleRowsThrough(entityId, monthEnd, { assets: [a.id], client }), governing);

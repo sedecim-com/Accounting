@@ -285,6 +285,8 @@ export const FLAG_DICTIONARY: Record<string, string | null> = {
   // class carries (`asset category create`); the rate itself is read from
   // legal_parameters, never typed.
   '--lisr-rate': null,
+  // MNE-001-887 part 2 · A class of land: no life, no rate, no run (411).
+  '--non-depreciable': null,
   // La clase del activo. El catálogo la escribe así en `asset create`,
   // `asset capitalization create` y `asset category set`.
   '--category': null,

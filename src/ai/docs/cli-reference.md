@@ -8223,17 +8223,20 @@ Options:
   --expense-account <codeOrId>             depreciation or amortisation expense account: a code or an id
   --lisr-rate <fraction>                   Mexican books: the LISR art. 33 maximum rate the class carries, read from the law in force: deferred_charges, preoperative_expenses, deferred_expenses. Without it the class runs on its useful life under either base
   --macrs-class <class>                    United States: the MACRS class (3-year, 5-year, 7-year, 10-year, 15-year, 20-year) an asset on MACRS takes from the class when it types none
+  --non-depreciable                        land, which is not depreciated: the class and its assets carry no life, no tax rate and no MACRS class, and the monthly run leaves them out; it still names its three accounts
   --dry-run                                compute and show the full effect; write nothing and call nothing external
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
-The class writes no journal entry. Its assets are registered with asset create --category and depreciated or amortised by the monthly run; a class without --lisr-rate runs on its useful life under either base. Land, which is not depreciated, cannot be registered yet.
+The class writes no journal entry. Its assets are registered with asset create --category and depreciated or amortised by the monthly run; a class without --lisr-rate runs on its useful life under either base. A class created with --non-depreciable (land) has no life: its assets are registered and the run leaves them out.
 
 Examples:
   A software licence amortised over 36 months:
     mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150
   The same class at the LISR art. 33 fr. III maximum (15 %), rehearsed:
     mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run
+  Land, which is not depreciated:
+    mnemosine asset category create Terrenos --non-depreciable --asset-account 1250 --accum-account 1290 --expense-account 6140
 ```
 
 ## `mnemosine inventory` (alias: inventario)

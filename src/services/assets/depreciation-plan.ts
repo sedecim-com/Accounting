@@ -21,6 +21,7 @@ import {
   basisLock,
   booksOf,
   criteriosDeLaCorrida,
+  depreciableLife,
   fechaDelAsiento,
   postedMonthsOf,
   postedRows,
@@ -254,7 +255,7 @@ export async function planDeDepreciacion(
               ON cg.id = fa.depreciation_expense_account_id AND cg.entity_id = fa.entity_id
        LEFT JOIN accounts ca
               ON ca.id = fa.accumulated_depreciation_account_id AND ca.entity_id = fa.entity_id
-      WHERE fa.entity_id = $1 AND fa.status = 'active'
+      WHERE fa.entity_id = $1 AND fa.status = 'active' AND NOT fa.non_depreciable -- MNE-001-887: land
       ORDER BY fa.asset_number`,
     [entityId]
   );
@@ -334,7 +335,7 @@ export async function planDeDepreciacion(
       asset_id: asset.id,
       acquisition_cost: asset.acquisition_cost,
       salvage_value: asset.salvage_value,
-      useful_life_months: asset.useful_life_months,
+      useful_life_months: depreciableLife(asset),
       depreciation_start_date: inicioServicio,
       method: metodo,
       macrs_class: asset.macrs_class ?? undefined,

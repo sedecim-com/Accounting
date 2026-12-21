@@ -11,6 +11,7 @@ import {
   inicioDeDepreciacion,
   macrsClassOf,
   montosDelAlta,
+  refuseLifeOnLand,
   refuseUnitsOfProduction,
   startNotBeforeAcquisition,
   vidaUtilCoherente,
@@ -69,6 +70,7 @@ type AssetRow = Record<Column, string | number | null> & {
   asset_number: string;
   asset_name: string;
   status: string;
+  non_depreciable: boolean;
 };
 
 export interface AssetEdit {
@@ -108,7 +110,7 @@ export async function editAsset(
     // Zero rows means «does not exist» and «is not yours» at once: the scope
     // is in the WHERE, by the primary key or by UNIQUE(asset_number, entity_id).
     const locked = await client.query<AssetRow>(
-      `SELECT id, asset_number, asset_name, status,
+      `SELECT id, asset_number, asset_name, status, non_depreciable,
               acquisition_cost, salvage_value, useful_life_years, useful_life_months,
               depreciation_method, book_depreciation_method, tax_depreciation_method, macrs_class,
               acquisition_date::text, depreciation_start_date::text,
@@ -126,6 +128,8 @@ export async function editAsset(
         'asset'
       );
     }
+    // MNE-001-887 · Land keeps no life (411): its cost, dates and accounts are edited, nothing that depreciates.
+    if (current.non_depreciable) refuseLifeOnLand(current.asset_number, changes);
 
     const live = await client.query<{ entry_number: string }>(
       `SELECT je.entry_number
