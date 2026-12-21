@@ -1829,7 +1829,7 @@
       "where": "account_roles.role",
       "es": "cxc_terceros",
       "en": "third_party_receivable",
-      "why": "MNE-001-1003: what a third party owes for a received CFDI billed on its behalf (the CFDI 4.0 node ACuentaTerceros), when a person answers por_cuenta_terceros = cxc_tercero. Never the customers' control account (cxc), whose balance must match the open invoices at the close. No seed maps it: an administrator points it at an asset account with `account role set`, and until then the inbox holds the CFDI naming the role. Born with the Spanish of its siblings, since role names are persisted Spanish until the internal renaming (D-05). Read by cfdi-classifier.ts and iva-cash-basis.ts (vatNotCredited)."
+      "why": "MNE-001-1003: what a third party owes for a received CFDI billed on its behalf (the CFDI 4.0 node ACuentaTerceros), when a person answers por_cuenta_terceros = cxc_tercero. Never the customers' control account (cxc), whose balance must match the open invoices at the close. Mexican books are seeded with it on 1175 «Otros Deudores Diversos», SAT grouping code 107.05 (owner's decision of 21 Dec 2026); an entity seeded before gets it from `npm run backfill:account-roles`, and an administrator repoints it with `account role set`. Unmapped, the inbox holds the CFDI naming the role. Born with the Spanish of its siblings, since role names are persisted Spanish until the internal renaming (D-05). Read by cfdi-classifier.ts and iva-cash-basis.ts (vatNotCredited)."
     },
     {
       "class": "account-role",
@@ -2999,6 +2999,30 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: the lines are left out of the DIOT and listed."
+    },
+    {
+      "class": "policy-key",
+      "where": "diot_third_party_vat",
+      "es": "diot_third_party_vat",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-1003): whether the DIOT declares a bill paid on behalf of a third party (role cxc_terceros), whose IVA is the third party's."
+    },
+    {
+      "class": "policy-value",
+      "where": "diot_third_party_vat/exclude",
+      "es": "exclude",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the bill is left out of the DIOT and named."
+    },
+    {
+      "class": "policy-value",
+      "where": "diot_third_party_vat/declare_not_creditable",
+      "es": "declare_not_creditable",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the DIOT declares the bill's acts, and its IVA as not creditable in field 37."
     },
     {
       "class": "policy-value",

@@ -1078,8 +1078,11 @@ export async function receivedReleaseAtSettlement(
   return rows.length > 0 ? receivedVatStillParked(client, entityId, billId) : proRata;
 }
 
+/** The role of what a third party owes for a CFDI paid on its behalf (MNE-001-1003). */
+const THIRD_PARTY_ROLE = 'cxc_terceros';
+
 /** The roles whose debit in a bill's own entry carries IVA the ledger did not credit (`vatNotCredited`). */
-const VAT_NOT_CREDITED_ROLES = ['gasto_no_deducible', 'cxc_terceros'];
+const VAT_NOT_CREDITED_ROLES = ['gasto_no_deducible', THIRD_PARTY_ROLE];
 
 /**
  * MNE-001-906 · The bills, among `billIds`, whose own entry debits the account
@@ -1103,18 +1106,21 @@ const VAT_NOT_CREDITED_ROLES = ['gasto_no_deducible', 'cxc_terceros'];
  * receivable role (a CFDI billed on behalf of a third party, answered as owed by it)
  * is read the same way: its IVA went with the receivable, none of it is the
  * entity's to credit (LIVA art. 5o. fr. I), and its payments release nothing.
+ * Those bills are also `thirdParty`, which only the DIOT reads: whether it
+ * declares them at all is the firm's answer to diot_third_party_vat.
  */
 export async function vatNotCredited(
   client: pg.PoolClient,
   entityId: string,
   billIds: readonly string[],
   asOf?: string
-): Promise<{ whole: Set<string>; part: Map<string, string> }> {
-  if (billIds.length === 0) return { whole: new Set(), part: new Map() };
+): Promise<{ whole: Set<string>; part: Map<string, string>; thirdParty: Set<string> }> {
+  if (billIds.length === 0) return { whole: new Set(), part: new Map(), thirdParty: new Set() };
   const vat = reclassRoles('received');
-  const { rows } = await client.query<{ id: string; part: boolean; parked: string }>(
+  const { rows } = await client.query<{ id: string; part: boolean; parked: string; third_party: boolean }>(
     `SELECT b.id, bool_or(ar.role = ANY($3::text[])) AS part,
-            COALESCE(SUM(jel.debit_amount) FILTER (WHERE ar.role = $4), 0)::text AS parked
+            COALESCE(SUM(jel.debit_amount) FILTER (WHERE ar.role = $4), 0)::text AS parked,
+            bool_or(ar.role = $6) AS third_party
        FROM bills b
        JOIN journal_entries je ON je.id = b.journal_entry_id AND je.entity_id = b.entity_id
                               AND je.source_type = 'bill' AND je.source_id = b.id AND je.status = 'posted'
@@ -1123,7 +1129,7 @@ export async function vatNotCredited(
       WHERE b.entity_id = $1 AND b.id = ANY($2::uuid[]) AND b.tax_amount > 0
       GROUP BY b.id
      HAVING bool_or(ar.role = ANY($5::text[]))`,
-    [entityId, billIds, [vat.from, vat.to], vat.from, VAT_NOT_CREDITED_ROLES]
+    [entityId, billIds, [vat.from, vat.to], vat.from, VAT_NOT_CREDITED_ROLES, THIRD_PARTY_ROLE]
   );
   const reclassified = new Set((await client.query<{ id: string }>(
     `SELECT DISTINCT b.id
@@ -1139,6 +1145,7 @@ export async function vatNotCredited(
   return {
     whole: new Set([...rows.filter((r) => !r.part).map((r) => r.id), ...reclassified]),
     part: new Map(rows.filter((r) => r.part && !reclassified.has(r.id)).map((r) => [r.id, new Decimal(r.parked).toFixed(SCALE)])),
+    thirdParty: new Set(rows.filter((r) => r.third_party).map((r) => r.id)),
   };
 }
 

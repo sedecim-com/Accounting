@@ -8,7 +8,8 @@ import { CFDIParser } from '../../src/services/xml-ingestion/cfdi-parser.js';
 import { extractFacts } from '../../src/services/xml-ingestion/cfdi-facts.js';
 import { classifyXml } from '../../src/services/xml-ingestion/cfdi-classifier.js';
 import { decisionsFor } from '../../src/services/xml-ingestion/cfdi-decisions.js';
-import { ROLE_MAP } from '../../src/services/xml-ingestion/account-roles-seed.js';
+import { ROLE_MAP, UNSEEDED_ROLES, cuentasRequeridasPara, rolesPara } from '../../src/services/xml-ingestion/account-roles-seed.js';
+import { C_CODAGRUP } from '../../src/services/accounting/sat-agrupadores-catalogo.js';
 import { seedLawReader } from '../helpers/seed-law-reader.js';
 
 // ============================================================
@@ -121,17 +122,42 @@ describe('the classifier holds it until a person answers', () => {
     expect(entry(c)).toEqual(['6100 2000/0', '1135 320/0', '2110 0/2320']);
   });
 
-  it('answered «cxc_tercero» where no account carries cxc_terceros: held naming the role, never on the customers\' 1120', async () => {
+  it('answered «cxc_tercero» on the seeded Mexican chart: the third party owes the whole CFDI, its IVA included, on 1175 with no mapping by hand', async () => {
     const c = await classify(XML, { answers: { por_cuenta_terceros: 'cxc_tercero' } });
+    expect(c.verdict).toBe('ready');
+    expect(entry(c)).toEqual(['1175 2320/0', '2110 0/2320']);
+    expect(c.lines.map((l) => l.accountCode)).not.toContain(ROLE_MAP.cxc);
+  });
+
+  it('answered «cxc_tercero» where no account carries cxc_terceros (an entity seeded before it): held naming the role', async () => {
+    const before = new Map(SEEDED);
+    before.delete('cxc_terceros');
+    const c = await classify(XML, { answers: { por_cuenta_terceros: 'cxc_tercero' }, roleMap: before });
     expect(c.verdict).toBe('needs_input');
     expect(c.missingRoles).toEqual(['cxc_terceros']);
     expect(c.lines.map((l) => l.accountCode)).not.toContain(ROLE_MAP.cxc);
   });
 
-  it('answered «cxc_tercero» with cxc_terceros mapped: the third party owes the whole CFDI, its IVA included, which is not the entity\'s to credit', async () => {
-    const mapped = new Map(SEEDED).set('cxc_terceros', { code: '1170', name: 'Deudores diversos' });
+  it('answered «cxc_tercero» with cxc_terceros repointed by an administrator: the entry follows the account it points to', async () => {
+    const mapped = new Map(SEEDED).set('cxc_terceros', { code: '1176', name: 'Deudores por cuenta de terceros' });
     const c = await classify(XML, { answers: { por_cuenta_terceros: 'cxc_tercero' }, roleMap: mapped });
     expect(c.verdict).toBe('ready');
-    expect(entry(c)).toEqual(['1170 2320/0', '2110 0/2320']);
+    expect(entry(c)).toEqual(['1176 2320/0', '2110 0/2320']);
+  });
+});
+
+describe('the seed of cxc_terceros (owner\'s decision of 21 Dec 2026)', () => {
+  it('Mexican books map it to 1175, an asset under 1100 born with the SAT grouping code 107.05, never the customers\' 1120', () => {
+    expect(ROLE_MAP.cxc_terceros).toBe('1175');
+    expect(UNSEEDED_ROLES).not.toContain('cxc_terceros');
+    expect(cuentasRequeridasPara(true).find((a) => a.code === '1175')).toMatchObject({
+      name: 'Otros Deudores Diversos', account_type: 'asset', normal_balance: 'debit', parent: '1100', groupingCode: '107.05',
+    });
+    expect(C_CODAGRUP.find((g) => g.codigo === '107.05')?.nombre).toBe('Otros deudores diversos');
+  });
+
+  it('other books get neither the role nor the account: a CFDI is Mexican', () => {
+    expect(rolesPara(false).cxc_terceros).toBeUndefined();
+    expect(cuentasRequeridasPara(false).map((a) => a.code)).not.toContain('1175');
   });
 });
