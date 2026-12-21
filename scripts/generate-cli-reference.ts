@@ -21,25 +21,17 @@ import { assertEnglishHelp } from './english-locale.js';
 import { program } from '../src/cli/mnemosine.js';
 
 /**
- * Cuántos subcomandos aceptan la grafía CORTA `-t`, y cuántos subcomandos hay.
- *
- * La cifra se CUENTA sobre el árbol en cada corrida en vez de teclearla en la
- * cabecera. Una cifra tecleada a mano dentro de un documento generado envejece
- * en silencio, que es exactamente el defecto que este archivo viene a cerrar
- * un piso más arriba: no tiene sentido cerrarlo introduciendo otro igual.
- */
-function shortFlagReach(root: Command): { declared: number; total: number } {
-  const subcommands = nodos(root).filter((c) => c !== root);
-  return {
-    declared: subcommands.filter((c) => c.options.some((o) => o.short === '-t')).length,
-    total: subcommands.length,
-  };
-}
-
-/**
  * La cabecera del documento: lo que el agente lee ANTES de la primera pantalla
- * de ayuda. Es una FUNCIÓN, y no una constante, porque su bloque de notas se
- * calcula sobre el árbol.
+ * de ayuda.
+ *
+ * NOTE (MNE-001-1013): it names no figure that a new leaf moves. It used to
+ * print how many subcommands accept `-t` and how many there are («the 300 of
+ * 472»), counted on the tree; every PR that added a leaf moved that line, two
+ * such PRs moved it by different amounts, and GitHub's three-way merge
+ * refused the second (the develop merges of #1098 and #1102). The agent
+ * loses nothing: each subcommand that declares `-t` lists it in its own
+ * section, which is what the note now points to
+ * (tests/docs/generador-de-referencia.spec.ts holds that true).
  *
  * POR QUÉ VIVE AQUÍ Y NO EN EL .MD. El párrafo de `--tenant` estuvo ESCRITO A
  * MANO dentro del fichero generado: el commit 317c316 lo amplió editando
@@ -71,8 +63,8 @@ function shortFlagReach(root: Command): { declared: number; total: number } {
  *                                      --tenant carries "x"         (código 2)
  *
  *   La larga la atrapa la raíz en cualquier posición —`entities` no la
- *   declara y aun así llega—; por eso la nota separa las dos y publica el
- *   alcance de la corta con `shortFlagReach`.
+ *   declara y aun así llega—; por eso la nota separa las dos y remite, para
+ *   la corta, a la sección de cada subcomando.
  *
  * · «one that does not exist exits 3 — it never returns an empty report
  *   instead» es falso salvo por la bandera. Mismo uuid inexistente, misma hoja:
@@ -87,8 +79,7 @@ function shortFlagReach(root: Command): { declared: number; total: number } {
  *   mismo. Prometerle al agente que el informe vacío no puede ocurrir es
  *   prometerle justo lo que ocurre por el camino que el README empuja.
  */
-function buildHeader(root: Command): string {
-  const { declared, total } = shortFlagReach(root);
+function buildHeader(): string {
   return `# CLI reference (auto-generated — do not edit by hand)
 
 Regenerate with: \`npx tsx scripts/generate-cli-reference.ts\`.
@@ -104,9 +95,9 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   \`--tenant <uuid>\` is taken before AND after any subcommand. The short
-  spelling is \`-T\` at the root and \`-t\` on the ${declared} of ${total} subcommands
-  that declare it; the rest answer \`-t\` with "unknown option", so prefer the
-  long spelling and you never have to check.
+  spelling is \`-T\` at the root and \`-t\` only on the subcommands whose own
+  section below lists \`-t, --tenant\`; the rest answer \`-t\` with "unknown
+  option", so prefer the long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
   carried it — on every command, including the ones that never query.
 - A well-formed tenant that does NOT exist exits 3 when it came from the
@@ -297,7 +288,7 @@ function section(cmd: Command, chain: string[], depth: number, out: string[]): v
 /** El documento entero, con el ancho ya fijado. */
 export function construirReferencia(raiz: Command): string {
   return conAnchoFijo(nodos(raiz), ANCHO_CANONICO, () => {
-    const out: string[] = [buildHeader(raiz)];
+    const out: string[] = [buildHeader()];
     out.push('## `mnemosine` (root)', '');
     out.push('```', ayudaCompleta(raiz).trimEnd(), '```', '');
     for (const cmd of raiz.commands) {
