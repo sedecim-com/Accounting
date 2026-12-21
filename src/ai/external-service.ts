@@ -3,6 +3,7 @@ import Decimal from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
 import { query } from '../database/connection.js';
 import { ExternalRejectedError, ExternalServiceError } from '../utils/errors.js';
+import { safeErrorLog } from '../utils/safe-error-log.js';
 import { FLOOR_MAX_OP_AGE_DAYS, isOpStale } from './floor.js';
 import { matchApproval, type MatchApprovalOpts } from './approval-policy.js';
 import {
@@ -360,7 +361,7 @@ export async function executeExternalOp(
         break;
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = err instanceof Error ? safeErrorLog(err).message : String(err);
     if (err instanceof ExternalCredentialError) {
       // Pre-flight configuration refusal: nothing reached the external
       // system, so the op is not 'failed'. Our claim returns to 'pending'

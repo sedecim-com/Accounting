@@ -5,6 +5,7 @@ import { breachOfEdge, breachMessage, coherenceCriterion } from './parent-child-
 import { query, withTransaction } from '../../database/connection.js';
 import { NotFoundError, ValidationError, ConflictError, ForbiddenError } from '../../utils/errors.js';
 import { hasPermission } from '../../auth/roles.js';
+import type { TranslationKey } from '../../i18n/index.js';
 import { logger } from '../../utils/logger.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { getPolicy } from '../policy/policy-service.js';
@@ -629,7 +630,9 @@ export async function assertEntityAdministrator(
   client: pg.PoolClient,
   userId: string,
   entityId: string,
-  code: string
+  code: string,
+  /** The refusal, by key: it names what only the administrator answers (`{code}` in it). */
+  refusal: TranslationKey = 'error.FORBIDDEN.account_iva_credit_destination_not_admin'
 ): Promise<void> {
   const { rows } = await client.query<{ permissions: unknown; entities: unknown }>(
     `SELECT permissions, accessible_entities AS entities FROM users
@@ -639,7 +642,7 @@ export async function assertEntityAdministrator(
   const granted = Array.isArray(rows[0]?.permissions) ? (rows[0].permissions as string[]) : [];
   const entities = Array.isArray(rows[0]?.entities) ? (rows[0].entities as string[]) : [];
   if (!hasPermission(granted, 'settings:manage') || !entities.includes(entityId)) {
-    throw new ForbiddenError({ key: 'error.FORBIDDEN.account_iva_credit_destination_not_admin', params: { code } });
+    throw new ForbiddenError({ key: refusal, params: { code } });
   }
 }
 
