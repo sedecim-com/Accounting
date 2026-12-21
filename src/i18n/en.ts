@@ -1171,6 +1171,39 @@ export const EN = {
     'which goes with the employer registration of a contract 01 to 08){state, select, invalid {, recorded as "{value}"} other {}}, ' +
     'set with `mnemosine employee edit {employee} --sbc <amount>`',
   // ---- end of MNE-001-1029 ----
+  // ---- MNE-001-931 · each perception's SAT key from its type, and the nodes its key asks for (issue #1340) ----
+  // `refused` is a list of the items below. `type` is the stored earning or deduction type, `stored` the key
+  // stored on the line, `expected` the type's key, `node` the complement's node; keys, nodes, the catalogue
+  // names and the line fields are literals.
+  'error.VALIDATION_ERROR.payroll.cfdi_perceptions_refused':
+    'Paycheck {id} was not stamped: its payroll CFDI would declare a perception or a deduction under a key that ' +
+    'is missing, wrong, or asks for a node this receipt cannot write yet. Refused: {refused}. Nothing was sent ' +
+    'to the PAC and nothing was written.',
+  'payroll.cfdi.perception.no_key':
+    'the line of type {type} has no key of c_TipoPercepcion: its type has none of its own, and the line stored ' +
+    'none; calculate the run again with the key the employer chose in the line\'s `cfdi_clave_sat`',
+  'payroll.cfdi.perception.key_not_in_catalogue':
+    'the line of type {type} carries the key {stored}, which c_TipoPercepcion does not have',
+  'payroll.cfdi.perception.key_contradicts_type':
+    'the line of type {type} carries the key {stored}, and its type is {expected}; calculate the run again ' +
+    'without `cfdi_clave_sat` on that line, or with {expected}',
+  'payroll.cfdi.perception.overtime_days':
+    'the days on which the overtime of the line of type {type} was worked (the Dias of HorasExtra), sent as ' +
+    '`days` on the line when the run is calculated',
+  'payroll.cfdi.perception.overtime_hours':
+    'the whole hours of the overtime of the line of type {type} (the HorasExtra of its node), sent as `hours` ' +
+    'on the line when the run is calculated',
+  'payroll.cfdi.perception.overtime_hours_type':
+    'the line of type {type} carries the key 019, and its type does not say whether its hours are double or ' +
+    'triple (TipoHoras); send it as `overtime` or `overtime_triple`',
+  'payroll.cfdi.line.node_not_written':
+    'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key}, which ' +
+    'needs the node {node}, and this receipt does not write it yet',
+  // The refusal of a run whose earning line sends `days` that are not whole days of the period. `max` is its calendar days.
+  'error.VALIDATION_ERROR.payroll.earning_days_invalid':
+    'The line of type {type} sends days = {value}: the days on which its hours were worked are a whole number from 1 ' +
+    'to {max}, the calendar days of the pay period. No paycheck was written.',
+  // ---- end of MNE-001-931 ----
   // ---- MNE-001-1052 · the run refuses a worker with the registration and no SBC (issue #92) ----
   // `missing` is a list of MNE-001-1029's `payroll.cfdi.party.employee_sbc`, so the run and the payroll CFDI name it alike.
   'error.VALIDATION_ERROR.payroll.imss_base_missing':
@@ -1667,6 +1700,44 @@ export const EN = {
     'This entity\'s country ({country}) has no asset classes here: only Mexican books (LISR arts. 34/35) and the United States (IRS Pub. 946, Table B-1) do, and a class of another country\'s law is not seeded. Nothing was written.',
   'platform.entity.create.assets_macrs': '{count} asset class(es) with their MACRS class (IRS Pub. 946, Table B-1)',
   // ---- end of MNE-001-990 ----
+  // ---- MNE-001-887 · asset category create: a class outside LISR art. 34, with its life and its three accounts (issue #1069) ----
+  'error.VALIDATION_ERROR.asset.class_name_empty': 'The class needs a name: it arrived empty. Nothing was written.',
+  /** `name` is the class already there, as it is spelled. */
+  'error.VALIDATION_ERROR.asset.class_name_taken':
+    'This entity already has a class named "{name}" (names are compared without case or outer spaces): `asset create` finds a class by its name, and two of one name would make it ambiguous. Choose another name. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.class_life_missing':
+    'The class needs its useful life: give --life-months or --life-years. Nothing was written.',
+  /** `field` is asset_account, accum_account or expense_account; `value` what was typed. */
+  'error.VALIDATION_ERROR.asset.class_account_unknown':
+    '{field} "{value}" is not an active account of this entity\'s chart that takes postings (a code or an id; header accounts take none). Nothing was written.',
+  'error.VALIDATION_ERROR.asset.class_lisr_rate_not_mx':
+    '--lisr-rate is a maximum rate of LISR art. 33, and this entity does not keep Mexican books. Leave it out: a class without a rate runs on its useful life. Nothing was written.',
+  /** `known` lists the fractions loaded in legal_parameters. */
+  'error.VALIDATION_ERROR.asset.class_lisr_rate_unknown':
+    '--lisr-rate "{value}" is not a fraction of LISR art. 33 the system has: {known} (fr. I, II and III). Nothing was written.',
+  'error.VALIDATION_ERROR.asset.class_macrs_not_us':
+    '--macrs-class is a MACRS class of IRS Pub. 946, and this entity is not a United States one. Leave it out. Nothing was written.',
+  'help.asset.category.create.description':
+    'Create an asset class the seed does not have (an intangible, an improvement): its useful life and its three accounts; the monthly run depreciates or amortises its assets',
+  'help.asset.category.create.argument.name': 'the class name, unique in the entity; asset create --category finds it by it',
+  'help.asset.category.create.option.asset_account': 'account the cost of its assets sits in: a code or an id of this entity',
+  'help.asset.category.create.option.accum_account': 'accumulated depreciation or amortisation account: a code or an id',
+  'help.asset.category.create.option.expense_account': 'depreciation or amortisation expense account: a code or an id',
+  'help.asset.category.create.option.lisr_rate':
+    'Mexican books: the LISR art. 33 maximum rate the class carries, read from the law in force: {fractions}. Without it the class runs on its useful life under either base',
+  'help.asset.category.create.option.macrs_class':
+    'United States: the MACRS class ({classes}) an asset on MACRS takes from the class when it types none',
+  /** `asset category create` on Mexican books without --lisr-rate. */
+  'assets.asset.category_create.without_lisr_rate':
+    '"{name}" carries no LISR maximum rate: under base_depreciacion = tasa_lisr its assets deduct on their useful life, which can be faster than the law allows. If it is a deferred expense or charge of LISR art. 33, create it with --lisr-rate.',
+  'help.asset.category.create.footer':
+    'The class writes no journal entry. Its assets are registered with asset create --category and depreciated or amortised by the monthly run; a class without --lisr-rate runs on its useful life under either base. Land, which is not depreciated, cannot be registered yet.\n' +
+    '\nExamples:\n' +
+    '  A software licence amortised over 36 months:\n' +
+    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150\n' +
+    '  The same class at the LISR art. 33 fr. III maximum (15 %), rehearsed:\n' +
+    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run',
+  // ---- end of MNE-001-887 ----
   // ---- MNE-001-1028, part 1 · asset dispose --cfdi-uuid: the sale of an asset takes its price and VAT from its CFDI, once (issue #1069) ----
   'error.VALIDATION_ERROR.asset.dispose_cfdi_with_proceeds':
     'The sale of {asset} takes its price from CFDI {cfdi}: give --cfdi-uuid or --proceeds, not both. Nothing was written.',
@@ -2390,7 +2461,7 @@ export const EN = {
   'policy.ptu_provision_cap.question':
     'At year end, may `ptu close` draft the gross PTU, or only the figure after the per-worker caps of LFT art. 127 fr. VIII?',
   'policy.ptu_provision_cap.impact':
-    'ptu.ts reads it only when `ptu close` comes without --capped-amount. With "gross" the draft is the PTU of the year before the caps of LFT art. 127 fr. VIII (three months of the worker\'s salary or the average of what they received in the last three years, whichever favours the worker), less what the year already provisioned, and it carries the finding PTU-CAP-NOT-APPLIED. With "capped_amount_required" the close is refused, and nothing is written, until the capped figure is given with --capped-amount and its source with --cap-source. A capped figure, when given, is used under either answer: the draft books it less what the year provisioned, never above the gross PTU, and keeps the gross PTU, the capped figure and its source. The caps are per worker and this system does not distribute the PTU yet, so the capped figure comes from the firm\'s distribution sheet.',
+    'ptu.ts reads it only when `ptu close` comes without --capped-amount. With "gross" the draft is the PTU of the year before the caps of LFT art. 127 fr. VIII (three months of the worker\'s salary or the average of what they received in the last three years, whichever favours the worker), less what the year already provisioned, and it carries the finding PTU-CAP-NOT-APPLIED. With "capped_amount_required" the close is refused, and nothing is written, until the capped figure is given with --capped-amount and its source with --cap-source. A capped figure, when given, is used under either answer: the draft books it less what the year provisioned, never above the gross PTU, and keeps the gross PTU, the capped figure and its source. The caps are per worker, so the capped figure is the distributed total of the distribution sheet, `ptu allocate` or the firm\'s own.',
   'policy.ptu_provision_cap.rationale':
     'NIF D-3, as the corpus summarises it, provisions the PTU caused in the year against that year\'s results. The caps of LFT art. 127 fr. VIII can only lower that PTU, so the gross figure is the larger liability: drafting it never understates what the year owes, and it is what every PTU draft said before this key. Once the distribution gives the capped figure, --capped-amount brings it in under either answer. Refusing the close without it leaves the year with no PTU at all until the distribution is made, so the conservative option of ADR-0006 is the gross one, said out loud by its finding.',
   'policy.ptu_provision_cap.why':
@@ -8309,6 +8380,8 @@ export const EN = {
   /** `ar reconcile`: the title, the header and the row labels. The signs (−, +) stay in the code. */
   'ar.reconcile.title': 'AR reconciliation',
   'ar.reconcile.header': 'control {code} {name}',
+  /** MNE-001-650: both sides read at the end of `date`. */
+  'ar.reconcile.header_as_of': 'control {code} {name} · as of {date}',
   'ar.reconcile.row.control_balance': 'Control account balance',
   'ar.reconcile.row.open_invoices': 'Open invoices',
   'ar.reconcile.row.unapplied_credit_notes': 'Credit notes unapplied',
@@ -8831,6 +8904,7 @@ export const EN = {
   /** `cap` and `floor` come formatted; `always` is the mode's value and FLOOR_MAX_AUTO_POST the floor's name. */
   'platform.approvals.always_warning': "Warning: an 'always' policy stays active until revoked. Amounts it can authorize are capped at {cap} by the floor (FLOOR_MAX_AUTO_POST = {floor}); nothing can raise that limit.",
   'platform.approvals.revoked': 'Approval policy {id} revoked.',
+  'platform.approvals.engine_drafts_excluded': "No policy covers a draft that Mnemosine's own engines produce (year-end close, corrections, pay runs, opening balances...): only a person approves it in mnemosine review.",
   // ==== end of I8b · platform, part 2 ====
   // ==== I8b · run-time strings by key, family platform, status and prompt-size (MNE-001-855, issue #150) ====
   // `status` and `prompt-size`: their English byte for byte. The details `status --json` carries and the section
@@ -9485,6 +9559,8 @@ export const EN = {
   'help.ar.reconcile.description':
     'Subledger (open invoices − unapplied credit notes) vs the cxc control account, naming manual entries',
   'help.ar.reconcile.option.strict': 'exit 4 on any delta, however small the list of suspects',
+  'help.ar.reconcile.option.as_of':
+    'read both sides at the end of this day (YYYY-MM-DD): the ledger cut there, and what each invoice owed then; defaults to today',
   /** `ar check`, probe cross-party-application (MNE-001-530). */
   'ar.check.cross_party_application.found':
     "a customer's cash settles another customer's invoice: review it; nothing is blocked",
@@ -9506,7 +9582,8 @@ export const EN = {
     'Payables controls: reconcile the vendor subledger against the control account, and run the named checks',
   'help.ap.reconcile.description':
     'Vendor subledger (open bills) vs the cxp control account, naming the reconciling items',
-  'help.ap.reconcile.option.as_of': 'cut-off for both sides of the reconciliation (YYYY-MM-DD; defaults to today)',
+  'help.ap.reconcile.option.as_of':
+    'read both sides at the end of this day (YYYY-MM-DD): the ledger cut there, and what each bill owed then; defaults to today',
   'help.ap.reconcile.option.explain': 'spell out every reconciling item in prose, not just the table',
   'help.ap.check.description':
     'Named payables checks; `--check` with no value lists them, `--check a,b` selects',
@@ -9924,6 +10001,25 @@ export const EN = {
   'error.VALIDATION_ERROR.ptu.other_figures_posted': 'The PTU of {year} is already posted as {entry}, with other figures. Reverse it (`mnemosine entry reverse {entry}`) and run this again. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.cap_above_gross': '--capped-amount {capped} is above the PTU of the year, {gross}: the caps of LFT art. 127 fr. VIII can only lower it. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.cap_required': 'The firm answers capped_amount_required to ptu_provision_cap: the PTU of {year} is drafted only with the figure capped by LFT art. 127 fr. VIII. Give it with --capped-amount and its source with --cap-source, or answer `mnemosine pending define ptu_provision_cap gross`. Nothing was written.',
+  'help.ptu.allocate.description': 'Split the PTU of the year among the workers by days and wages, with the caps of LFT art. 127; writes nothing',
+  'help.ptu.allocate.option.year': 'fiscal year whose PTU is split (YYYY); its `ptu close` entry gives the PTU',
+  'help.ptu.allocate.option.excluded': 'employee numbers, comma-separated, who take no share: directors, administrators and general managers (LFT art. 127 fr. I) and domestic workers (fr. VI)',
+  'help.ptu.allocate.option.eventual': 'employee numbers, comma-separated, of eventual workers: they take part only with sixty days in the year (LFT art. 127 fr. VII)',
+  'help.ptu.allocate.option.confidence': 'employee numbers, comma-separated, of confidence workers: their wages count up to the best-paid ordinary worker\'s plus 20 % (LFT art. 127 fr. II)',
+  'help.ptu.allocate.footer':
+    'Half of the PTU goes by the days each worker was paid salary in the year, half by the salary earned (LFT arts. 123 and 124: overtime, bonuses and premiums are not salary here).\n' +
+    'Each share is capped at 90 days of the worker\'s daily wage or the average PTU received in the last three years, whichever favours the worker (art. 127 fr. VIII); what the caps take off is shown as undistributed, not shared out again.\n' +
+    'The last row is the sheet: the PTU, what is distributed and what is left. Give the distributed total to `ptu close --capped-amount`.\n' +
+    '\nExamples:\n' +
+    '  The split of 2026, with the general manager out and two eventual workers:\n' +
+    '    mnemosine ptu allocate --year 2026 --excluded E001 --eventual E014,E015',
+  'ptu.allocate.worker_twice': 'Worker {worker} is named twice in --excluded, --eventual or --confidence: name each worker once. Nothing was read.',
+  'ptu.allocate.summary': 'PTU {year}: {ptu} from entry {entry} ({status}); distributed {distributed}, left by the caps {undistributed}; the PTU provision holds {provisioned}.',
+  'ptu.allocate.confidence_reference': 'Confidence wages are counted up to {max} a day: the best-paid ordinary worker, {worker}, plus 20 % (LFT art. 127 fr. II).',
+  'ptu.allocate.finding.provision_differs': 'The PTU provision holds {provisioned} at the end of {year} and the sheet distributes {distributed}. If the sheet is right, give that figure to `ptu close --capped-amount` (LFT art. 127 fr. VIII).',
+  'ptu.allocate.finding.history_incomplete': 'The ledger holds no paid run from {from}: the three-year average of LFT art. 127 fr. VIII reads only the PTU paid through this system, so a worker\'s cap may be higher than shown.',
+  'error.VALIDATION_ERROR.ptu.allocate.no_close': 'The PTU of {year} has no live entry: run `mnemosine ptu close --year {year}` first, and the sheet splits the PTU it proposes. Nothing was read.',
+  'error.VALIDATION_ERROR.ptu.allocate.unknown_worker': '{workers}: no worker with that number was paid salary in {year} by an approved run of this entity. Nothing was read.',
   // ==== MNE-001-300 · annual income-tax close (issue #111) ====
   'help.annual.income_tax.description': 'The income tax of the year (LISR art. 9, NIF D-4)',
   'help.annual.income_tax.close.description': 'Propose the current income tax of the year as a draft for review, from the fiscal result with its source',
@@ -12469,6 +12565,57 @@ export const EN = {
   'doctor.migrations.unapplied': '{count} unapplied: {list}{truncated, select, yes {…} other {}}',
   'doctor.migrations.ok': '{count} applied',
   // ==== end of doctor and init by key, part 1 ====
+  // ==== doctor's setup checks speak by key (MNE-001-1168, issue #1367, part 2 of MNE-001-813) ====
+  //
+  // The details and fixes of legal entities, account roles, withholding
+  // accounts, the encryption key and the three lookup tables. The English is
+  // byte for byte what these checks printed before (tests/fixtures/doctor/
+  // details-en.json). Commands, table names, panel keys and role codes are
+  // parameters or typed as written: a reader matches them, so they never move.
+  'doctor.entities.none': 'no active entities',
+  /** `init` and `seed` are the two commands, as typed. */
+  'doctor.entities.none_fix': '{init}  (or {seed} for demo data)',
+  'doctor.entities.ok': '{count} active',
+  'doctor.account_roles.no_entities': 'no active entities to check',
+  /** `list` is up to three entity names, joined by «, ». */
+  'doctor.account_roles.unseeded': '{count} entity(ies) without account roles: {list} — invoices and bills cannot post',
+  /** `list` is up to three `entity → missing roles`, joined by «; »; the roles are codes. */
+  'doctor.account_roles.iva_missing':
+    '{count} Mexican entity(ies) missing IVA roles: {list} — cash-basis IVA cannot post without all four',
+  'doctor.account_roles.iva_fix': '{command}  (re-seeds the roles idempotently)',
+  'doctor.account_roles.ok': '{roles} role(s) mapped across {entities} entity(ies)',
+  /** `key` is the panel key the roles are compared with. */
+  'doctor.withholding_accounts.ok': 'withholding roles follow {key}',
+  /** `list` is up to three `entity (plan)`, joined by « · »; the plan is the one `account role sync --dry-run` prints. */
+  'doctor.withholding_accounts.off': '{count} entity(ies) whose withholding roles do not follow {key}: {list}',
+  'doctor.withholding_accounts.fix': '{command} --dry-run, then without --dry-run',
+  'doctor.encryption_key.unset': 'ENCRYPTION_KEY not set (the code default is used)',
+  /** `command` generates a key. */
+  'doctor.encryption_key.unset_fix': '{command}  → ENCRYPTION_KEY in .env',
+  'doctor.encryption_key.example': 'ENCRYPTION_KEY is the EXAMPLE key (zeros): "encrypted" data is not protected',
+  'doctor.encryption_key.example_fix': '{command}  → replace ENCRYPTION_KEY in .env',
+  'doctor.encryption_key.length': 'ENCRYPTION_KEY is {length} characters long; 64 hex expected',
+  'doctor.encryption_key.ok': 'own 256-bit key',
+  // The lookup tables: what each one breaks, and its fix, keyed by the table's
+  // id; then the four details every table shares. `breaks` closes them.
+  'doctor.lookup.payroll_account_mapping.breaks':
+    'a pay run cannot post — postPayRunToGL throws on the first bucket it cannot resolve',
+  'doctor.lookup.sat_code_mappings.breaks':
+    'every received CFDI falls through to the historical-pattern guess, so account inference ' +
+    'is worse than it needs to be (it still works — this is quality, not a blocker)',
+  'doctor.lookup.sat_code_mappings.fix': 'map the ClaveProdServ codes this client actually receives',
+  'doctor.lookup.employer_tax_liabilities.breaks':
+    'forms 940 and 941 SUM this table, so with no rows they report ZERO employer tax — ' +
+    'a filed return with a false figure, not a missing feature',
+  'doctor.lookup.employer_tax_liabilities.fix':
+    'the pay run must write the employer side of each tax as it posts; until it does, do not file 940/941',
+  'doctor.lookup.unused': 'no entity uses this capability yet',
+  /** `column` is the key column; `list` is up to three `entity → missing keys`, joined by «; ». */
+  'doctor.lookup.missing_keys': '{count} entity(ies) missing required {column}(s): {list} — {breaks}',
+  /** `list` is up to three entity names, joined by «, ». */
+  'doctor.lookup.empty': '{count} of {total} entity(ies) have no {table} rows ({list}) — {breaks}',
+  'doctor.lookup.ok': '{rows} row(s) across {entities} entity(ies)',
+  // ==== end of doctor's setup checks by key, part 2 ====
   // ==== NVIDIA's hosted trial (MNE-001-448, #644 P8) ====
   // The terms init, chat and ask print before a session on the hosted catalog,
   // and the refusals of src/ai/providers/trial-endpoint.ts.

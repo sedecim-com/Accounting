@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 
 vi.mock('../../src/database/connection.js', () => ({ query: vi.fn() }));
 
@@ -7,6 +9,8 @@ import {
   revokeApproval,
   listApprovals,
   matchApproval,
+  wouldMatchApproval,
+  onlyAPersonApproves,
   effectiveApprovalCap,
   type ApprovalCandidate,
   type ApprovalPolicyRow,
@@ -16,6 +20,8 @@ import { query } from '../../src/database/connection.js';
 import type { AgentContext } from '../../src/ai/context.js';
 
 const mockQuery = query as unknown as Mock;
+/** A draft's producer as the AI ingest writes it into ai_drafts.ai_model. */
+const AI_MODEL = 'claude-test';
 
 const CTX: AgentContext = {
   entityId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
@@ -185,7 +191,7 @@ describe('listApprovals', () => {
 describe('matchApproval — pattern semantics', () => {
   it('selects only live policies of the entity and scope', async () => {
     mockPolicies([policyRow()]);
-    await matchApproval(CTX, 'draft', { kind: 'journal_entry', amount: '10.00' });
+    await matchApproval(CTX, 'draft', { producer: AI_MODEL, kind: 'journal_entry', amount: '10.00' });
     const [sql, params] = mockQuery.mock.calls[0];
     expect(sql).toMatch(/FROM ai_approval_policies/);
     expect(sql).toMatch(/revoked_at IS NULL/);
@@ -207,27 +213,27 @@ describe('matchApproval — pattern semantics', () => {
     mockQuery.mockResolvedValueOnce({
       rows: [policyRow({ pattern: { kind: 'payroll' } })],
     });
-    expect(await matchApproval(CTX, 'draft', { kind: 'journal_entry', amount: '10.00' })).toBeNull();
+    expect(await matchApproval(CTX, 'draft', { producer: AI_MODEL, kind: 'journal_entry', amount: '10.00' })).toBeNull();
 
     mockQuery.mockResolvedValueOnce({
       rows: [policyRow({ pattern: { kind: 'payroll' } })],
     });
     // Candidate lacks the field the pattern specifies: conservative mismatch.
-    expect(await matchApproval(CTX, 'draft', { amount: '10.00' })).toBeNull();
+    expect(await matchApproval(CTX, 'draft', { producer: AI_MODEL, amount: '10.00' })).toBeNull();
   });
 
   it('compares string amounts numerically, not lexicographically', async () => {
     // Lexicographically '9999.99' > '25000'; numerically it is well under.
     mockPolicies([policyRow({ pattern: { max_amount: '25000' } })]);
-    expect((await matchApproval(CTX, 'draft', { amount: '9999.99' }))?.id).toBe('pol-1');
+    expect((await matchApproval(CTX, 'draft', { producer: AI_MODEL, amount: '9999.99' }))?.id).toBe('pol-1');
 
     mockQuery.mockResolvedValueOnce({ rows: [policyRow({ pattern: { max_amount: '25000' } })] });
-    expect(await matchApproval(CTX, 'draft', { amount: '25000.01' })).toBeNull();
+    expect(await matchApproval(CTX, 'draft', { producer: AI_MODEL, amount: '25000.01' })).toBeNull();
   });
 
   it('fails closed on unparseable amounts', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [policyRow({ pattern: { max_amount: '25000' } })] });
-    expect(await matchApproval(CTX, 'draft', { amount: 'a lot' })).toBeNull();
+    expect(await matchApproval(CTX, 'draft', { producer: AI_MODEL, amount: 'a lot' })).toBeNull();
   });
 });
 
@@ -248,7 +254,7 @@ describe('matchApproval — FAIL CLOSED on the candidate amount (both scopes)', 
   for (const scope of ['draft', 'external_op'] as const) {
     for (const [label, amount] of cases) {
       it(`refuses a candidate with ${label} without touching a policy (scope ${scope})`, async () => {
-        const candidate: Record<string, unknown> = { kind: 'journal_entry' };
+        const candidate: Record<string, unknown> = { kind: 'journal_entry', producer: AI_MODEL };
         if (amount !== undefined) candidate.amount = amount;
         expect(await matchApproval(CTX, scope, candidate as ApprovalCandidate)).toBeNull();
         // Fail closed at the door: no SELECT, no touch, no consume.
@@ -262,11 +268,11 @@ describe('matchApproval — strictest wins (config vs policy vs floor)', () => {
   it('config lower than policy: the config cap decides', async () => {
     const policies = [policyRow({ pattern: { max_amount: '40000' } })];
     mockQuery.mockResolvedValueOnce({ rows: policies });
-    expect(await matchApproval(CTX, 'draft', { amount: '500' }, { configuredMaxAmount: 100 })).toBeNull();
+    expect(await matchApproval(CTX, 'draft', { producer: AI_MODEL, amount: '500' }, { configuredMaxAmount: 100 })).toBeNull();
 
     mockPolicies(policies);
     expect(
-      (await matchApproval(CTX, 'draft', { amount: '99' }, { configuredMaxAmount: 100 }))?.id
+      (await matchApproval(CTX, 'draft', { producer: AI_MODEL, amount: '99' }, { configuredMaxAmount: 100 }))?.id
     ).toBe('pol-1');
   });
 
@@ -274,12 +280,12 @@ describe('matchApproval — strictest wins (config vs policy vs floor)', () => {
     const policies = [policyRow({ pattern: { max_amount: '100' } })];
     mockQuery.mockResolvedValueOnce({ rows: policies });
     expect(
-      await matchApproval(CTX, 'draft', { amount: '500' }, { configuredMaxAmount: 40000 })
+      await matchApproval(CTX, 'draft', { producer: AI_MODEL, amount: '500' }, { configuredMaxAmount: 40000 })
     ).toBeNull();
 
     mockPolicies(policies);
     expect(
-      (await matchApproval(CTX, 'draft', { amount: '100' }, { configuredMaxAmount: 40000 }))?.id
+      (await matchApproval(CTX, 'draft', { producer: AI_MODEL, amount: '100' }, { configuredMaxAmount: 40000 }))?.id
     ).toBe('pol-1');
   });
 
@@ -290,7 +296,7 @@ describe('matchApproval — strictest wins (config vs policy vs floor)', () => {
       await matchApproval(
         CTX,
         'draft',
-        { amount: String(FLOOR_MAX_AUTO_POST + 1) },
+        { producer: AI_MODEL, amount: String(FLOOR_MAX_AUTO_POST + 1) },
         { configuredMaxAmount: 1000000 }
       )
     ).toBeNull();
@@ -301,7 +307,7 @@ describe('matchApproval — strictest wins (config vs policy vs floor)', () => {
         await matchApproval(
           CTX,
           'draft',
-          { amount: String(FLOOR_MAX_AUTO_POST) },
+          { producer: AI_MODEL, amount: String(FLOOR_MAX_AUTO_POST) },
           { configuredMaxAmount: 1000000 }
         )
       )?.id
@@ -310,14 +316,14 @@ describe('matchApproval — strictest wins (config vs policy vs floor)', () => {
 
   it('a candidate amount is floor-capped even when the pattern has no max_amount', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [policyRow({ pattern: {} })] });
-    expect(await matchApproval(CTX, 'draft', { amount: String(FLOOR_MAX_AUTO_POST + 1) })).toBeNull();
+    expect(await matchApproval(CTX, 'draft', { producer: AI_MODEL, amount: String(FLOOR_MAX_AUTO_POST + 1) })).toBeNull();
   });
 });
 
 describe('matchApproval — modes and races', () => {
   it("consumes a 'once' policy atomically (guarded UPDATE setting revoked_at)", async () => {
     mockPolicies([policyRow({ mode: 'once' })]);
-    const match = await matchApproval(CTX, 'draft', { amount: '10.00' });
+    const match = await matchApproval(CTX, 'draft', { producer: AI_MODEL, amount: '10.00' });
     expect(match?.id).toBe('pol-1');
     const [sql, params] = mockQuery.mock.calls[1];
     expect(sql).toMatch(/SET revoked_at = NOW\(\), last_used_at = NOW\(\)/);
@@ -328,12 +334,12 @@ describe('matchApproval — modes and races', () => {
   it("a lost 'once' race (rowCount 0) is NOT a match", async () => {
     // Another session consumed the policy between our read and the update.
     mockPolicies([policyRow({ mode: 'once' })], 0);
-    expect(await matchApproval(CTX, 'draft', { amount: '10.00' })).toBeNull();
+    expect(await matchApproval(CTX, 'draft', { producer: AI_MODEL, amount: '10.00' })).toBeNull();
   });
 
   it("touches last_used_at on 'always' matches, still guarded on revoked_at", async () => {
     mockPolicies([policyRow({ mode: 'always' })]);
-    await matchApproval(CTX, 'draft', { amount: '10.00' });
+    await matchApproval(CTX, 'draft', { producer: AI_MODEL, amount: '10.00' });
     const [sql] = mockQuery.mock.calls[1];
     expect(sql).toMatch(/SET last_used_at = NOW\(\)/);
     expect(sql).not.toMatch(/SET revoked_at/);
@@ -342,19 +348,19 @@ describe('matchApproval — modes and races', () => {
 
   it('a concurrently revoked winner (rowCount 0 on the touch) is NOT a match', async () => {
     mockPolicies([policyRow({ mode: 'always' })], 0);
-    expect(await matchApproval(CTX, 'draft', { amount: '10.00' })).toBeNull();
+    expect(await matchApproval(CTX, 'draft', { producer: AI_MODEL, amount: '10.00' })).toBeNull();
   });
 
   it("a 'session' policy matches only its own session", async () => {
     const sessionPolicy = [policyRow({ mode: 'session', session_id: 'sess-1' })];
     mockQuery.mockResolvedValueOnce({ rows: sessionPolicy });
-    expect(await matchApproval(CTX, 'draft', { amount: '10' })).toBeNull(); // no session at all
+    expect(await matchApproval(CTX, 'draft', { producer: AI_MODEL, amount: '10' })).toBeNull(); // no session at all
 
     mockQuery.mockResolvedValueOnce({ rows: sessionPolicy });
-    expect(await matchApproval(CTX, 'draft', { amount: '10' }, { sessionId: 'sess-2' })).toBeNull();
+    expect(await matchApproval(CTX, 'draft', { producer: AI_MODEL, amount: '10' }, { sessionId: 'sess-2' })).toBeNull();
 
     mockPolicies(sessionPolicy);
-    expect((await matchApproval(CTX, 'draft', { amount: '10' }, { sessionId: 'sess-1' }))?.id).toBe('pol-1');
+    expect((await matchApproval(CTX, 'draft', { producer: AI_MODEL, amount: '10' }, { sessionId: 'sess-1' }))?.id).toBe('pol-1');
   });
 
   it("prefers a non-consuming 'always' over an older 'once' (the one-shot is not spent)", async () => {
@@ -367,7 +373,7 @@ describe('matchApproval — modes and races', () => {
       ],
     });
     mockQuery.mockResolvedValueOnce({ rowCount: 1, rows: [] }); // touch of pol-always
-    const match = await matchApproval(CTX, 'draft', { amount: '10.00' });
+    const match = await matchApproval(CTX, 'draft', { producer: AI_MODEL, amount: '10.00' });
     expect(match?.id).toBe('pol-always');
     // The winner is only TOUCHED — the 'once' grant survives for the
     // narrow candidate it was meant for.
@@ -386,7 +392,7 @@ describe('matchApproval — modes and races', () => {
       ],
     });
     mockQuery.mockResolvedValueOnce({ rowCount: 1, rows: [] });
-    const match = await matchApproval(CTX, 'draft', { amount: '10.00' }, { sessionId: 'sess-1' });
+    const match = await matchApproval(CTX, 'draft', { producer: AI_MODEL, amount: '10.00' }, { sessionId: 'sess-1' });
     expect(match?.id).toBe('pol-session');
     expect(mockQuery.mock.calls[1][0]).not.toMatch(/SET revoked_at/);
   });
@@ -401,7 +407,7 @@ describe('matchApproval — modes and races', () => {
       ],
     });
     mockQuery.mockResolvedValueOnce({ rowCount: 1, rows: [] });
-    const match = await matchApproval(CTX, 'draft', { amount: '10.00' }, { sessionId: 'sess-1' });
+    const match = await matchApproval(CTX, 'draft', { producer: AI_MODEL, amount: '10.00' }, { sessionId: 'sess-1' });
     expect(match?.id).toBe('pol-always');
   });
 
@@ -416,7 +422,7 @@ describe('matchApproval — modes and races', () => {
       ],
     });
     mockQuery.mockResolvedValueOnce({ rowCount: 1, rows: [] }); // consume of pol-once
-    const match = await matchApproval(CTX, 'draft', { kind: 'journal_entry', amount: '10.00' });
+    const match = await matchApproval(CTX, 'draft', { producer: AI_MODEL, kind: 'journal_entry', amount: '10.00' });
     expect(match?.id).toBe('pol-once');
     expect(mockQuery.mock.calls[1][0]).toMatch(/SET revoked_at = NOW\(\)/);
   });
@@ -429,7 +435,7 @@ describe('matchApproval — modes and races', () => {
       ],
     });
     mockQuery.mockResolvedValueOnce({ rowCount: 1, rows: [] });
-    const match = await matchApproval(CTX, 'draft', { amount: '10.00' });
+    const match = await matchApproval(CTX, 'draft', { producer: AI_MODEL, amount: '10.00' });
     expect(match?.id).toBe('pol-old');
   });
 
@@ -441,8 +447,72 @@ describe('matchApproval — modes and races', () => {
       ],
     });
     mockQuery.mockResolvedValueOnce({ rowCount: 1, rows: [] }); // touch of pol-open
-    const match = await matchApproval(CTX, 'draft', { amount: '100.00' });
+    const match = await matchApproval(CTX, 'draft', { producer: AI_MODEL, amount: '100.00' });
     expect(match?.id).toBe('pol-open');
     expect(mockQuery.mock.calls[1][1][0]).toBe('pol-open');
+  });
+});
+
+describe("MNE-001-1018 · an engine's draft is approved only by a person", () => {
+  // The two the acceptance names: the year-end income tax (MNE-001-300) and
+  // the payroll benefit correction (MNE-001-878).
+  const CLOSE = 'mnemosine/income-tax-provision';
+  const CORRECTION = 'mnemosine/benefit-correction';
+  // A policy granted well above either draft's amount.
+  const generous = () => [policyRow({ id: 'pol-wide', mode: 'once', pattern: { kind: 'journal_entry', max_amount: '1000000' } })];
+
+  for (const producer of [CLOSE, CORRECTION, 'cash-limit-signal', 'onboarding-wizard']) {
+    it(`${producer}: no policy matches, and none is read, touched or spent`, async () => {
+      mockQuery.mockResolvedValue({ rows: generous(), rowCount: 1 });
+      const candidate = { producer, kind: 'journal_entry', amount: '17000.00' };
+      expect(await matchApproval(CTX, 'draft', candidate)).toBeNull();
+      expect(await wouldMatchApproval(CTX, 'draft', candidate)).toBeNull();
+      expect(mockQuery).not.toHaveBeenCalled();
+    });
+  }
+
+  it('the same policy still authorizes a draft the AI ingest proposed (the control case)', async () => {
+    mockPolicies(generous());
+    expect((await matchApproval(CTX, 'draft', { producer: AI_MODEL, kind: 'journal_entry', amount: '17000.00' }))?.id).toBe('pol-wide');
+  });
+
+  it('a draft candidate without a producer matches nothing (fail closed)', async () => {
+    for (const producer of [undefined, '', '   ', 42]) {
+      const candidate = { kind: 'journal_entry', amount: '10.00', ...(producer === undefined ? {} : { producer }) };
+      expect(await matchApproval(CTX, 'draft', candidate as ApprovalCandidate)).toBeNull();
+    }
+    expect(mockQuery).not.toHaveBeenCalled();
+  });
+
+  it("the external_op scope is untouched: an operation names no producer", async () => {
+    mockPolicies([policyRow({ scope: 'external_op', pattern: { provider: 'pac' } })]);
+    expect((await matchApproval(CTX, 'external_op', { provider: 'pac', amount: '10.00' }))?.id).toBe('pol-1');
+  });
+
+  it("every engine that writes ai_drafts in src/ names a producer only a person approves", () => {
+    // An engine names its producer in a constant (`*_PRODUCER`, `PRODUCTOR`)
+    // or as a literal `model:` passed to createDraft. A new engine outside
+    // the namespace fails here until it is named.
+    const files: string[] = [];
+    const walk = (dir: string): void => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) walk(path);
+        else if (path.endsWith('.ts')) files.push(path);
+      }
+    };
+    walk(join(__dirname, '../../src/services'));
+    walk(join(__dirname, '../../src/ai'));
+    const producers = new Set<string>();
+    for (const file of files) {
+      const code = readFileSync(file, 'utf-8');
+      for (const m of code.matchAll(/const\s+(?:\w+_PRODUCER|PRODUCTOR)\s*=\s*'([^']+)'/g)) producers.add(m[1]);
+      if (code.includes('createDraft(')) {
+        for (const m of code.matchAll(/\bmodel:\s*'([^']+)'/g)) producers.add(m[1]);
+      }
+    }
+    expect(producers.size).toBeGreaterThanOrEqual(12);
+    expect([...producers].filter((p) => !onlyAPersonApproves(p))).toEqual([]);
+    expect(onlyAPersonApproves(AI_MODEL)).toBe(false);
   });
 });

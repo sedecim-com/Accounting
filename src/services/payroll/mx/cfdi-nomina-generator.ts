@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import Decimal from 'decimal.js';
 import type { PoolClient } from 'pg';
 import { withTransaction } from '../../../database/connection.js';
@@ -10,7 +11,7 @@ import { estadoParaPersistir } from '../../integrations/mexico/pac/simulacion.js
 import { cfdiIsFreeToStamp, FREE_TO_STAMP } from '../../integrations/mexico/pac/stamp-once.js';
 import { PAY_RUN_TYPES } from '../../../database/enums.js';
 import type { PayFrequency } from '../tax-engine/tax-engine.interface.js';
-import { storedIsrParts } from './isr-exemption.js';
+import { storedIsrParts, type StoredIsrEarning } from './isr-exemption.js';
 import { runIsReleased, type PayRunStatus } from '../common/pay-run-release.js';
 import { EMPLOYEE_FISCAL_PATTERNS, MX_STATE_KEYS, SUBORDINATE_CONTRACTS, riskClassOf } from '../common/employee-service.js';
 import type { TranslationKey } from '../../../i18n/index.js';
@@ -268,17 +269,9 @@ async function stampHoldingThePaycheck(
   const hireDate = toCalendarDate(r.hire_date);
 
   // Load earnings and deductions
-  const earnings = await tx.query<{
-    cfdi_clave_sat: string | null;
-    amount: string;
-    description: string | null;
-    earning_type: string;
-    is_taxable_isr: boolean;
-    isr_exempt_amount: string | null;
-    isr_taxable_amount: string | null;
-  }>(
+  const earnings = await tx.query<StoredPerception>(
     `SELECT cfdi_clave_sat, amount, description, earning_type,
-            is_taxable_isr, isr_exempt_amount, isr_taxable_amount
+            is_taxable_isr, isr_exempt_amount, isr_taxable_amount, hours, days
        FROM paycheck_earnings WHERE paycheck_id = $1`,
     [paycheckId]
   );
@@ -312,14 +305,9 @@ async function stampHoldingThePaycheck(
   // le timbra al SAT.
   const days = daysBetween(periodStart, periodEnd) + 1;
 
-  // THE EXEMPT PART IS THE ONE THE ISR WAS COMPUTED WITH (#297, MNE-001-063).
-  // It was a literal zero, so an aguinaldo the engine exempted was declared to
-  // the SAT as taxed whole. `storedIsrParts` reads back what the row stored.
-  const isrParts = earnings.rows.map(storedIsrParts);
-  const totalTaxable = Decimal.sum(0, ...isrParts.map((p) => p.taxable));
-  const totalExempt = Decimal.sum(0, ...isrParts.map((p) => p.exempt));
-
-  const percepcionesXml = earnings.rows.map((e, i) => `    <nomina12:Percepcion TipoPercepcion="${e.cfdi_clave_sat || '001'}" Clave="${escapeXml(controlKey(e.earning_type))}" Concepto="${escapeXml(e.description || e.earning_type)}" ImporteGravado="${isrParts[i].taxable.toFixed(2)}" ImporteExento="${isrParts[i].exempt.toFixed(2)}"/>`).join('\n');
+  // THE KEY OF EACH PERCEPTION COMES FROM ITS TYPE (MNE-001-931): see `payrollPerceptionsNode`.
+  // Before anything is sent, and together with the deductions whose key asks for a node not written yet.
+  const perceptionsNode = payrollPerceptionsNode(paycheckId, earnings.rows, deductions.rows);
 
   const payrollType = payrollTypeForRunType(r.run_type);
   const paymentPeriodicity = paymentPeriodicityFor(payrollType, r.pay_frequency);
@@ -345,7 +333,7 @@ async function stampHoldingThePaycheck(
   // optional. MetodoPago stays PUE.
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:nomina12="http://www.sat.gob.mx/nomina12"
-  Version="4.0" TipoDeComprobante="N" Folio="NOM-${r.emp_number}-${payDate}"
+  Version="4.0" TipoDeComprobante="N" Folio="${escapeXml(payrollVoucherNumber(r.emp_number, payDate))}"
   Fecha="${payDate}T10:00:00" SubTotal="${subTotal}"
   ${discount === null ? '' : `Descuento="${discount}" `}Total="${parseFloat(r.net_pay).toFixed(2)}"
   Moneda="MXN" LugarExpedicion="${parties.placeOfIssue}" Exportacion="01" MetodoPago="PUE">
@@ -367,10 +355,7 @@ ${parties.employerRegistration === null ? '' : `      <nomina12:Emisor${optional
         TipoContrato="${parties.contract}" TipoJornada="${r.tipo_jornada_sat || '01'}"
         TipoRegimen="${regime}" NumEmpleado="${escapeXml(r.emp_number)}"${optionalAttribute('Puesto', r.puesto?.trim() || null)}${optionalAttribute('RiesgoPuesto', parties.riskClass)}${optionalAttribute('SalarioDiarioIntegrado', parties.integratedWage)}
         PeriodicidadPago="${paymentPeriodicity}" ClaveEntFed="${parties.workState}"/>
-      <nomina12:Percepciones TotalGravado="${totalTaxable.toFixed(2)}" TotalExento="${totalExempt.toFixed(2)}" TotalSueldos="${totalPercepciones.toFixed(2)}">
-${percepcionesXml}
-      </nomina12:Percepciones>
-${deductionsNode.xml}${subsidyOtherPayment?.xml ?? ''}    </nomina12:Nomina>
+${perceptionsNode}${deductionsNode.xml}${subsidyOtherPayment?.xml ?? ''}    </nomina12:Nomina>
   </cfdi:Complemento>
 </cfdi:Comprobante>`;
 
@@ -477,6 +462,212 @@ export function employmentSubsidyOtherPayment(p: {
       </nomina12:OtrosPagos>
 `;
   return { xml, total };
+}
+
+/**
+ * c_TipoPercepcion as the vendored catNomina.xsd enumerates it (downloaded
+ * 2026-11-19, src/services/sat/cfdi40/xsd/provenance.json). A spec holds it
+ * equal to the file, so a new download that changes the catalogue says so.
+ */
+export const PERCEPTION_TYPE_KEYS = [
+  '001', '002', '003', '004', '005', '006', '009', '010', '011', '012', '013', '014', '015', '019', '020', '021',
+  '022', '023', '024', '025', '026', '027', '028', '029', '030', '031', '032', '033', '034', '035', '036', '037',
+  '038', '039', '044', '045', '046', '047', '048', '049', '050', '051', '052', '053', '054', '055', '056', '057',
+] as const;
+
+/**
+ * CONTRACT: the SAT key of each earning type this system names (#1340,
+ * MNE-001-931). What each key means is the SAT's catalogue catNomina.xls
+ * (omawww.sat.gob.mx, read 2026-12-17; its names are quoted in
+ * src/ai/docs/payroll.md): 001 wages, 002 the year-end bonus, 003 profit
+ * sharing, 019 overtime, 020 the Sunday premium, 021 the vacation premium and
+ * 028 commissions; hours type 01 is double and 02 triple. `overtime` is the
+ * double-paid hours within the LFT limit and `overtime_triple` the hours
+ * beyond it (see isr-exemption.ts).
+ *
+ * A type with no single key in the catalogue (`bonus`, `rest_day_worked`,
+ * `social_welfare`, a vacation payment…) is left out: its line stores the
+ * key the employer chose, or the stamp is refused.
+ */
+export const PERCEPTION_KEY_BY_EARNING_TYPE: Readonly<Record<string, { key: string; hoursType?: '01' | '02' }>> = {
+  salary: { key: '001' },
+  hourly: { key: '001' },
+  aguinaldo: { key: '002' },
+  ptu: { key: '003' },
+  overtime: { key: '019', hoursType: '01' },
+  overtime_triple: { key: '019', hoursType: '02' },
+  sunday_premium: { key: '020' },
+  prima_vacacional: { key: '021' },
+  commission: { key: '028' },
+};
+
+/**
+ * The keys whose node this generator does not write yet, and that node. The
+ * standard of the complement (rev. C, 29 Dec 2021, read 2026-12-17) asks for
+ * the incapacities node with perception 014 and with deduction 006, the
+ * separation node with 022, 023 and 025, the retirement node with 039 and 044,
+ * and the shares node with 045. A receipt without the node is rejected, so
+ * the key is refused until the datum exists: the incapacities of MNE-001-936
+ * and the settlement run of MNE-001-938.
+ */
+const PERCEPTION_NODE_NOT_WRITTEN: Readonly<Record<string, string>> = {
+  '014': 'Incapacidades',
+  '022': 'SeparacionIndemnizacion',
+  '023': 'SeparacionIndemnizacion',
+  '025': 'SeparacionIndemnizacion',
+  '039': 'JubilacionPensionRetiro',
+  '044': 'JubilacionPensionRetiro',
+  '045': 'AccionesOTitulos',
+};
+const DEDUCTION_NODE_NOT_WRITTEN: Readonly<Record<string, string>> = { '006': 'Incapacidades' };
+
+/** One `paycheck_earnings` row as the payroll CFDI reads it. */
+export interface StoredPerception extends StoredIsrEarning {
+  earning_type: string;
+  cfdi_clave_sat: string | null;
+  description: string | null;
+  /** NUMERIC: the hours an overtime line pays. */
+  hours: string | null;
+  /** The days on which those hours were worked (migration 393). */
+  days: number | null;
+}
+
+/**
+ * The three totals of the perceptions node, each the sum of the taxed and
+ * exempt amounts of its keys, or null when no line carries one of them: the
+ * standard (rev. C) says each must exist with its keys and not otherwise.
+ * Separation is 022, 023 and 025; retirement 039 and 044; wages every other key.
+ */
+export function perceptionTotals(
+  lines: readonly { key: string; taxable: Decimal.Value; exempt: Decimal.Value }[]
+): { wages: string | null; separation: string | null; retirement: string | null } {
+  const group = (key: string): 'wages' | 'separation' | 'retirement' =>
+    ['022', '023', '025'].includes(key) ? 'separation' : ['039', '044'].includes(key) ? 'retirement' : 'wages';
+  const sumOf = (name: 'wages' | 'separation' | 'retirement'): string | null => {
+    const mine = lines.filter((l) => group(l.key) === name);
+    return mine.length === 0 ? null : Decimal.sum(0, ...mine.map((l) => new Decimal(l.taxable).plus(l.exempt))).toFixed(2);
+  };
+  return { wages: sumOf('wages'), separation: sumOf('separation'), retirement: sumOf('retirement') };
+}
+
+/**
+ * CONTRACT: the perceptions node of the payroll CFDI (#1340, MNE-001-931).
+ *
+ * The key of a line was the one typed on it or 001, so a year-end bonus with
+ * no key was declared as wages, no line carried the overtime node, and the
+ * wages total was the whole gross. Now the key is the type's in
+ * `PERCEPTION_KEY_BY_EARNING_TYPE`; a type outside the table takes the key its
+ * line stored, if the catalogue has it. Refused, as items of ONE refusal
+ * before anything is sent: a line with no key, a stored key outside the
+ * catalogue or other than its type's, a key whose node is not written yet
+ * (and a deduction 006), and an overtime line whose node cannot be written.
+ *
+ * The overtime node (019): the standard asks for it with the key and not
+ * otherwise. The filling guide (CFDI 4.0, complement 1.2, read 2026-12-17,
+ * quoted in src/ai/docs/payroll.md) asks for the days on which overtime was
+ * worked, the line's `days`; the whole hours, a fraction rounded, here half
+ * up; the hours type, from the earning type; and the amount paid for them,
+ * the line's amount.
+ *
+ * The exempt part is the one the ISR was computed with (#297, MNE-001-063):
+ * `storedIsrParts` reads back what the row stored.
+ */
+export function payrollPerceptionsNode(
+  paycheckId: string,
+  rows: readonly StoredPerception[],
+  deductions: readonly { cfdi_clave_sat: string | null; deduction_type: string }[]
+): string {
+  const refused: KeyedText[] = [];
+  const lines = rows.map((row) => {
+    const parts = storedIsrParts(row);
+    const type = row.earning_type;
+    const stored = (row.cfdi_clave_sat ?? '').trim();
+    const known = Object.hasOwn(PERCEPTION_KEY_BY_EARNING_TYPE, type) ? PERCEPTION_KEY_BY_EARNING_TYPE[type] : undefined;
+    const key = known?.key ?? stored;
+    if (known !== undefined && stored !== '' && stored !== known.key) {
+      refused.push({ key: 'payroll.cfdi.perception.key_contradicts_type', params: { type, stored, expected: known.key } });
+    } else if (key === '') {
+      refused.push({ key: 'payroll.cfdi.perception.no_key', params: { type } });
+    } else if (!(PERCEPTION_TYPE_KEYS as readonly string[]).includes(key)) {
+      refused.push({ key: 'payroll.cfdi.perception.key_not_in_catalogue', params: { type, stored: key } });
+    } else if (Object.hasOwn(PERCEPTION_NODE_NOT_WRITTEN, key)) {
+      refused.push(nodeNotWritten('perception', type, key, PERCEPTION_NODE_NOT_WRITTEN[key]));
+    }
+    let overtime = '';
+    if (key === '019') {
+      const hours = row.hours === null ? null : new Decimal(row.hours).toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
+      if (known?.hoursType === undefined) {
+        refused.push({ key: 'payroll.cfdi.perception.overtime_hours_type', params: { type } });
+      } else {
+        if (row.days === null || !Number.isInteger(Number(row.days)) || Number(row.days) < 1) {
+          refused.push({ key: 'payroll.cfdi.perception.overtime_days', params: { type } });
+        }
+        if (hours === null || hours.lessThan(1)) {
+          refused.push({ key: 'payroll.cfdi.perception.overtime_hours', params: { type } });
+        }
+        overtime = xmlElement('nomina12:HorasExtra', [
+          ['Dias', String(row.days)],
+          ['TipoHoras', known.hoursType],
+          ['HorasExtra', hours?.toFixed(0) ?? null],
+          ['ImportePagado', parts.taxable.plus(parts.exempt).toFixed(2)],
+        ], '', '          ');
+      }
+    }
+    const xml = xmlElement('nomina12:Percepcion', [
+      ['TipoPercepcion', key],
+      ['Clave', controlKey(type)],
+      ['Concepto', row.description || type],
+      ['ImporteGravado', parts.taxable.toFixed(2)],
+      ['ImporteExento', parts.exempt.toFixed(2)],
+    ], overtime, '        ');
+    return { key, parts, xml };
+  });
+  for (const d of deductions) {
+    const key = (d.cfdi_clave_sat ?? '').trim();
+    if (Object.hasOwn(DEDUCTION_NODE_NOT_WRITTEN, key)) {
+      refused.push(nodeNotWritten('deduction', d.deduction_type, key, DEDUCTION_NODE_NOT_WRITTEN[key]));
+    }
+  }
+  if (refused.length > 0) {
+    throw new ValidationError(
+      {
+        key: 'error.VALIDATION_ERROR.payroll.cfdi_perceptions_refused',
+        params: { id: paycheckId },
+        lists: { refused: { join: '; ', items: refused } },
+      },
+      undefined,
+      { refused: refused.map((r) => r.key) }
+    );
+  }
+  const totals = perceptionTotals(lines.map((l) => ({ key: l.key, taxable: l.parts.taxable, exempt: l.parts.exempt })));
+  return xmlElement('nomina12:Percepciones', [
+    ['TotalSueldos', totals.wages],
+    ['TotalSeparacionIndemnizacion', totals.separation],
+    ['TotalJubilacionPensionRetiro', totals.retirement],
+    ['TotalGravado', Decimal.sum(0, ...lines.map((l) => l.parts.taxable)).toFixed(2)],
+    ['TotalExento', Decimal.sum(0, ...lines.map((l) => l.parts.exempt)).toFixed(2)],
+  ], lines.map((l) => l.xml).join(''), '      ');
+}
+
+function nodeNotWritten(kind: 'perception' | 'deduction', type: string, key: string, node: string): KeyedText {
+  return { key: 'payroll.cfdi.line.node_not_written', params: { kind, type, key, node } };
+}
+
+/**
+ * One element of the complement on a line of its own: its attributes in the
+ * order given, each value escaped and a null one left out, and its children,
+ * or none and it closes itself.
+ */
+function xmlElement(
+  name: string,
+  attributes: readonly (readonly [string, string | null])[],
+  children: string,
+  indent: string
+): string {
+  const written = attributes.map(([attribute, value]) => optionalAttribute(attribute, value)).join('');
+  return children === ''
+    ? `${indent}<${name}${written}/>\n`
+    : `${indent}<${name}${written}>\n${children}${indent}</${name}>\n`;
 }
 
 /**
@@ -799,6 +990,39 @@ export function seniorityWeeks(hireDate: string | Date, periodEnd: string | Date
   }
   const weeks = Math.floor((elapsed + 1) / 7);
   return weeks < 1 ? `P${elapsed}D` : `P${weeks}W`;
+}
+
+/** cfdv40.xsd, the attribute of the voucher number: maxLength 40, pattern [^|]{1,40}. */
+const VOUCHER_NUMBER_MAX_LENGTH = 40;
+const VOUCHER_NUMBER_DIGEST_LENGTH = 8;
+
+/**
+ * CONTRACT: the voucher number of the payroll CFDI fits the schema, whatever
+ * the employee number (#1340, MNE-001-770). cfdv40.xsd takes 1 to 40
+ * characters that are not `|`, measured after collapsing whitespace, and
+ * employees.employee_number holds up to 30 (008_payroll.sql): a number of 26
+ * or more, or one with a `|`, gave a voucher number the schema rejects.
+ *
+ * It is `NOM-<employee number>-<pay date>` whenever that fits, so the
+ * receipts of every number of up to 25 characters keep the one they always
+ * had. Otherwise the number is shortened, the same way every time: its first
+ * 16 characters, each `|` written `-`, then `.` and the first 8 hexadecimal
+ * digits of the SHA-256 of the number, so two numbers that share their start,
+ * or differ only in a `|`, still give two. The result is 40 characters at
+ * most. The schema calls the attribute the issuer's own internal control, so
+ * it is shortened rather than refused: the employee number cannot be edited,
+ * and a refusal would leave that employee with no receipt. NumEmpleado, which
+ * carries the whole number and takes 15 characters with no `|`, is
+ * MNE-001-1039's.
+ */
+export function payrollVoucherNumber(employeeNumber: string, payDate: string): string {
+  const number = employeeNumber.replace(/[\t\n\r ]+/g, ' ').trim();
+  const room = VOUCHER_NUMBER_MAX_LENGTH - 'NOM--'.length - [...payDate].length;
+  const characters = [...number];
+  if (characters.length <= room && !number.includes('|')) return `NOM-${number}-${payDate}`;
+  const digest = createHash('sha256').update(number, 'utf8').digest('hex').slice(0, VOUCHER_NUMBER_DIGEST_LENGTH);
+  const start = characters.slice(0, room - VOUCHER_NUMBER_DIGEST_LENGTH - 1).join('').replace(/\|/g, '-');
+  return `NOM-${start}.${digest}-${payDate}`;
 }
 
 function escapeXml(s: string): string {
