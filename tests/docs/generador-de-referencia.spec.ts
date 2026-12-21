@@ -66,6 +66,8 @@ describe('el generador de cli-reference emite la ayuda REAL', () => {
     // its output with the file that is actually committed and shipped to the
     // agent. A generated artifact that drifts from its generator is exactly
     // the stale block the rest of this repository refuses; this closes it.
+    // MNE-001-1013 took that figure out of the header (it made two PRs that
+    // each add a leaf collide); this test still goes red on any stale byte.
     expect(
       fs.readFileSync(DESTINO, 'utf8'),
       'src/ai/docs/cli-reference.md is stale: run `npx tsx scripts/generate-cli-reference.ts` and commit the result'
@@ -238,5 +240,43 @@ describe('el generador de cli-reference emite la ayuda REAL', () => {
     const a80 = conAnchoFijo(ARBOL, 80, () => ARBOL.map((c) => c.helpInformation()).join(''));
     const a200 = conAnchoFijo(ARBOL, 200, () => ARBOL.map((c) => c.helpInformation()).join(''));
     expect(a200).not.toBe(a80);
+  });
+});
+
+// MNE-001-1013: two PRs that each add a leaf used to collide on the header,
+// because it printed how many subcommands accept `-t` and how many there are
+// («the 300 of 472»). Both PRs moved that line, by different amounts, and
+// GitHub's three-way merge refused them. The header now names no figure that
+// a new leaf moves, so two leaves in different families merge clean.
+describe('the reference header does not move when a PR adds a leaf (MNE-001-1013)', () => {
+  const toyTree = (withNewLeaf: boolean): Command => {
+    const root = new Command('mnemosine');
+    const family = root.command('family');
+    family.command('old').option('-t, --tenant <id>', 'tenant');
+    family.command('plain');
+    if (withNewLeaf) family.command('new').option('-t, --tenant <id>', 'tenant');
+    root.command('other').command('leaf');
+    return root;
+  };
+  const header = (doc: string): string => doc.slice(0, doc.indexOf('## `mnemosine` (root)'));
+
+  it('the same header with and without the new leaf', () => {
+    const before = header(construirReferencia(toyTree(false)));
+    expect(before.length).toBeGreaterThan(500);
+    expect(header(construirReferencia(toyTree(true)))).toBe(before);
+  });
+
+  it('and the leaf still reaches the document, under its family', () => {
+    expect(construirReferencia(toyTree(true))).toContain('`mnemosine family new`');
+    expect(construirReferencia(toyTree(false))).not.toContain('`mnemosine family new`');
+  });
+
+  it('every subcommand that declares -t shows it in its own section, which is what the header now points to', () => {
+    const declaring = ARBOL.filter((c) => c !== program && c.options.some((o) => o.short === '-t'));
+    expect(declaring.length).toBeGreaterThan(100);
+    const shown = conAnchoFijo(ARBOL, 80, () =>
+      declaring.filter((c) => /^\s+-t, --tenant\b/m.test(ayudaCompleta(c)))
+    );
+    expect(shown.map((c) => ruta(c).join(' '))).toEqual(declaring.map((c) => ruta(c).join(' ')));
   });
 });
