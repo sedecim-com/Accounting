@@ -189,11 +189,11 @@ describe('MNE-001-1029 · employee edit --sbc takes a plain amount above zero', 
   it('the refusal of the stamp says what the datum is and how it is set, en then es', async () => {
     const err = await refusal({ emp_sbc: null });
     expect(err.message).toContain(
-      'the integrated daily wage of employee E-928 (SalarioDiarioIntegrado, the SBC the IMSS quotas are computed on, ' +
+      'the integrated daily wage of employee E-928 (SalarioBaseCotApor and SalarioDiarioIntegrado, the SBC the IMSS quotas are computed on, ' +
         'which goes with the employer registration of a contract 01 to 08), set with `mnemosine employee edit E-928 --sbc <amount>`'
     );
     expect(err.localized('es')).toContain(
-      'el salario diario integrado del empleado E-928 (SalarioDiarioIntegrado, el SBC con el que se calculan las cuotas ' +
+      'el salario diario integrado del empleado E-928 (SalarioBaseCotApor y SalarioDiarioIntegrado, el SBC con el que se calculan las cuotas ' +
         'del IMSS, que acompaña al registro patronal de un contrato 01 a 08), que se fija con ' +
         '`mnemosine employee edit E-928 --sbc <importe>`'
     );

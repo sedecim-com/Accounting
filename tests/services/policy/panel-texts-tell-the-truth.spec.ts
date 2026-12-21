@@ -1492,3 +1492,35 @@ describe('inventory_cost_formula — the text names its reader, and cites C-4 an
     expect(norms(t('policy.inventory_cost_formula.rationale', {}, 'es'))).toEqual(['ADR-0006', 'NIC 2', 'NIF C-4']);
   });
 });
+
+// MNE-001-1003 (#1318). Whether the DIOT declares a bill paid on behalf of a
+// third party: the owner's decision of 21 Dec 2026 leaves it out by default.
+// The text names its reader and cites LIVA art. 5o. fr. I as the payables
+// manual quotes it, and no rule of the RMF, which the corpus does not carry.
+describe('diot_third_party_vat — the text names its reader, the default leaves the bill out, and it cites only what the corpus carries', () => {
+  const s = spec('diot_third_party_vat');
+
+  it('names diot-service.ts as its reader, which reads it once, and the default is exclude', () => {
+    expect(s.impact).toMatch(/diot-service\.ts reads it once for each DIOT/);
+    const files = sourcesNamed('diot-service.ts');
+    expect(files).toHaveLength(1);
+    const reader = fs.readFileSync(files[0], 'utf8');
+    expect(reader).toMatch(/THIRD_PARTY_VAT_POLICY = 'diot_third_party_vat'/);
+    expect(reader.match(/await getPolicy\(ctx, THIRD_PARTY_VAT_POLICY, client\)/g)).toHaveLength(1);
+    expect(s.defaultValue).toBe('exclude');
+    expect(s.options.map((o) => o.value)).toEqual(['exclude', 'declare_not_creditable']);
+    expect(s.jurisdictions).toEqual({ US: { applies: false } });
+  });
+
+  it('cites LIVA art. 5o. fr. I, which payables.md quotes, the same in English and in Spanish', () => {
+    expect(fs.readFileSync(path.join(ROOT, 'src/ai/docs/payables.md'), 'utf8')).toMatch(/LIVA art\. 5o\., fr\. I \(https:\/\/www\.diputados\.gob\.mx/);
+    const norms = (text: string): string[] =>
+      [...new Set([...text.matchAll(/\b(LIVA art\. \d+o?\.?(?: fr\. [IVX]+)?|LISR|CFF|RMF|Anexo \d+|ADR-\d+)\b/g)].map((m) => m[1]))].sort();
+    expect(s.defaultRationale).toBe(t('policy.diot_third_party_vat.rationale', {}, 'en'));
+    for (const text of [s.defaultRationale, t('policy.diot_third_party_vat.rationale', {}, 'es')]) {
+      expect(norms(text)).toEqual(['ADR-0006', 'LIVA art. 5o. fr. I', 'RMF']);
+    }
+    expect(s.defaultRationale).toMatch(/The corpus carries no rule of the RMF or its annexes for this case, so none is cited/);
+    expect(t('policy.diot_third_party_vat.rationale', {}, 'es')).toMatch(/El corpus no trae una regla de la RMF ni de sus anexos para este caso, así que no se cita ninguna/);
+  });
+});
