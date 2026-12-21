@@ -7,7 +7,7 @@ import { SAT_CATALOGS } from '../xml-ingestion/sat-catalogs.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { parseMinimumWageZone } from '../payroll/mx/minimum-wage-zone.js';
 import { fiscalYearStartMonth, jurisdictionOf } from '../jurisdiction/jurisdiction.js';
-import { imssRegistrationProblem, regimePersonMismatch, regimesFor } from './fiscal-identity.js';
+import { imssRegistrationProblem, regimeInForce, regimePersonMismatch, regimesFor } from './fiscal-identity.js';
 
 // ============================================================
 // ENTITY CREATION — the root of the dependency graph
@@ -180,6 +180,15 @@ export function validateEntityTaxProfile(
     if (!REGIMES[regime]) {
       throw new ValidationError(
         `The tax regime '${patch.taxRegime}' is not in c_RegimenFiscal: use a catalog code (601, 612, 626…).`
+      );
+    }
+    // A code catCFDI.xsd still enumerates but the SAT sheet in force does not
+    // list is refused at capture (#1340, owner's decision of 21 Dec 2026).
+    // SAT_CATALOGS stays whole: it labels stored rows and customers' regimes.
+    if (!regimeInForce(regime)) {
+      throw new ValidationError(
+        { key: 'error.VALIDATION_ERROR.entity.tax_regime_not_in_force', params: { regime, name: REGIMES[regime] } },
+        'tax_regime'
       );
     }
     assertRegimeFitsRfc(regime, taxId);

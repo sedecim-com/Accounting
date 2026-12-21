@@ -1,5 +1,5 @@
 import { query } from '../../database/connection.js';
-import { imssRegistrationProblem, regimePersonMismatch, type PersonType } from './fiscal-identity.js';
+import { imssRegistrationProblem, regimeInForce, regimePersonMismatch, type PersonType } from './fiscal-identity.js';
 
 // ============================================================
 // THE CENSUS OF ENTITIES `entity edit` WOULD REFUSE TODAY (#1340, MNE-001-1041)
@@ -13,6 +13,7 @@ import { imssRegistrationProblem, regimePersonMismatch, type PersonType } from '
 
 export type FiscalIdentityFinding =
   | { code: 'regime_person_mismatch'; regime: string; person: PersonType }
+  | { code: 'regime_not_in_force'; regime: string }
   | { code: 'imss_registration_shape' | 'imss_registration_check_digit'; registration: string };
 
 export interface FiscalIdentityCensusRow {
@@ -29,7 +30,9 @@ export function findingsOf(row: {
   imss_registro_patronal: string | null;
 }): FiscalIdentityFinding[] {
   const findings: FiscalIdentityFinding[] = [];
-  if (row.tax_regime !== null) {
+  if (row.tax_regime !== null && !regimeInForce(row.tax_regime)) {
+    findings.push({ code: 'regime_not_in_force', regime: row.tax_regime });
+  } else if (row.tax_regime !== null) {
     const person = regimePersonMismatch(row.tax_regime, row.tax_id);
     if (person !== null) findings.push({ code: 'regime_person_mismatch', regime: row.tax_regime, person });
   }

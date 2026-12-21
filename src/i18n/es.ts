@@ -945,6 +945,9 @@ export const ES: Record<keyof typeof EN, string> = {
     '{person, select, moral {persona moral} other {persona física}}, y c_RegimenFiscal le da {allowed}. No se escribió nada.',
   'error.VALIDATION_ERROR.entity.imss_registration_check_digit':
     'El registro patronal del IMSS «{value}» no termina en su dígito verificador: el carácter 11 es un dígito. No se escribió nada.',
+  'error.VALIDATION_ERROR.entity.tax_regime_not_in_force':
+    'El régimen fiscal {regime} ({name}) no está en la hoja vigente de c_RegimenFiscal (catCFDI_V_4_20261204.xls): ' +
+    'captura un régimen que ella liste. No se escribió nada.',
   // ---- end of MNE-001-1041 ----
   // ---- MNE-001-928 · the payroll CFDI's receiver from the employee's own record; see en.ts ----
   'payroll.cfdi.party.employee_rfc':

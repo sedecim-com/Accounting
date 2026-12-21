@@ -46,12 +46,13 @@ describe('c_RegimenFiscal by type of person, in the corpus (MNE-001-1041)', () =
     expect(Object.fromEntries(quoted)).toEqual(REGIME_PERSON_TYPES);
   });
 
-  it('every typed code is one the system accepts, and the four it accepts untyped are named as not settled', () => {
+  it('every typed code is one the catalog carries, and the four the sheet omits are named with the owner decision', () => {
     const accepted = Object.keys(SAT_CATALOGS.REGIMEN_FISCAL);
     for (const code of Object.keys(REGIME_PERSON_TYPES)) expect(accepted).toContain(code);
     const untyped = accepted.filter((c) => !(c in REGIME_PERSON_TYPES));
     expect(untyped).toEqual(['609', '628', '629', '630']);
     expect(section()).toContain('also enumerates 609, 628, 629 and 630');
+    expect(section()).toContain('The owner decided on 21 Dec 2026 (#1340) that capture follows the sheet in force');
   });
 
   it('says the check digit is a digit and that no official text reached says how it is computed', () => {

@@ -103,6 +103,13 @@ describe('entity edit', () => {
     expect(await row(f.entityId)).toEqual({ tax_regime: '601', imss_registro_patronal: null });
   }, 120_000);
 
+  it('refuses a regime the c_RegimenFiscal sheet in force does not list, by key, and writes nothing', async () => {
+    const bad = await cli(['entity', 'edit', f.entityId, '--tax-regime', '609']);
+    expect(bad.exitCode).not.toBe(0);
+    expect(bad.err).toContain('The tax regime 609 (Consolidación) is not in the c_RegimenFiscal sheet in force');
+    expect(await row(f.entityId)).toEqual({ tax_regime: '601', imss_registro_patronal: null });
+  }, 120_000);
+
   it('takes a fitting regime and a registration ending in a digit', async () => {
     const ok = await cli(['entity', 'edit', f.entityId, '--tax-regime', '626', '--imss-registration', 'Y5412345108']);
     expect(ok.exitCode, ok.err).toBe(0);
@@ -115,7 +122,7 @@ describe('the census', () => {
     // A second entity of the same tenant (and a second user: entity edit above ran before it existed).
     sibling = await crearEntidadHermana(f, 'MNE-001-1041 persona fisica');
     await store(f.entityId, MORAL, '612', 'Y541234510A');
-    await store(sibling.entityId, FISICA, '612', 'B5510768108');
+    await store(sibling.entityId, FISICA, '628', 'B5510768108');
     await store(other.entityId, FISICA, '601', null);
     const before = await query('SELECT id, tax_regime, imss_registro_patronal, updated_at FROM legal_entities ORDER BY id');
 
@@ -129,6 +136,7 @@ describe('the census', () => {
           { code: 'imss_registration_check_digit', registration: 'Y541234510A' },
         ],
       },
+      { entityId: sibling.entityId, taxId: FISICA, findings: [{ code: 'regime_not_in_force', regime: '628' }] },
     ]);
     expect(await censusEntityFiscalIdentity({ tenantId: other.tenantId })).toEqual([
       expect.objectContaining({ entityId: other.entityId, findings: [{ code: 'regime_person_mismatch', regime: '601', person: 'fisica' }] }),

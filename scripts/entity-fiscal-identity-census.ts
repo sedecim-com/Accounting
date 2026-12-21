@@ -28,6 +28,8 @@ function describe(f: FiscalIdentityFinding): string {
   switch (f.code) {
     case 'regime_person_mismatch':
       return `regime ${f.regime} does not apply to a persona ${f.person === 'moral' ? 'moral' : 'física'}`;
+    case 'regime_not_in_force':
+      return `regime ${f.regime} is not in the c_RegimenFiscal sheet in force`;
     case 'imss_registration_shape':
       return `IMSS registration "${f.registration}" is not 11 letters and digits`;
     case 'imss_registration_check_digit':

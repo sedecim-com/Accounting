@@ -67,12 +67,37 @@ describe('the regime against the type of RFC', () => {
     }
   });
 
-  it('does not judge what the catalog does not type: a generic RFC, no RFC, or a code the sheet omits', () => {
+  it('does not judge what the catalog does not type: a generic RFC or no RFC', () => {
     expect(validateEntityTaxProfile({ taxRegime: '601' }, 'XAXX010101000')).toEqual({ tax_regime: '601' });
     expect(validateEntityTaxProfile({ taxRegime: '612' }, 'XEXX010101000')).toEqual({ tax_regime: '612' });
     expect(validateEntityTaxProfile({ taxRegime: '612' }, '12-3456789')).toEqual({ tax_regime: '612' });
     expect(validateEntityTaxProfile({ taxRegime: '612' })).toEqual({ tax_regime: '612' });
-    expect(validateEntityTaxProfile({ taxRegime: '609' }, FISICA)).toEqual({ tax_regime: '609' });
+  });
+
+  // Owner's decision of 21 Dec 2026 (#1340): capture follows the sheet in force.
+  it.each([
+    ['609', 'Consolidación'],
+    ['628', 'Hidrocarburos'],
+    ['629', 'De los Regímenes Fiscales Preferentes y de las Empresas Multinacionales'],
+    ['630', 'Enajenación de acciones en bolsa de valores'],
+  ])('refuses %s, which catCFDI.xsd enumerates but the sheet in force does not list, by key, en and es', (code, name) => {
+    for (const rfc of [MORAL, FISICA, undefined]) {
+      const err = refusal(() => validateEntityTaxProfile({ taxRegime: code }, rfc));
+      expect(err).toBeInstanceOf(ValidationError);
+      expect(err?.messageKey?.key).toBe('error.VALIDATION_ERROR.entity.tax_regime_not_in_force');
+      expect(err?.message).toContain(`The tax regime ${code} (${name}) is not in the c_RegimenFiscal sheet in force`);
+      expect(err?.localized('es')).toContain(`El régimen fiscal ${code} (${name}) no está en la hoja vigente de c_RegimenFiscal`);
+    }
+  });
+
+  it('entity edit refuses a code outside the sheet before opening a transaction, and entity create before any write', async () => {
+    await expect(updateEntityTaxProfile('entity-1', TENANT, { taxRegime: '628' }, AUDIT)).rejects.toMatchObject({
+      messageKey: { key: 'error.VALIDATION_ERROR.entity.tax_regime_not_in_force' },
+    });
+    await expect(createEntity({ name: 'Acme SA', taxId: MORAL, country: 'MX', taxRegime: '630' })).rejects.toMatchObject({
+      messageKey: { key: 'error.VALIDATION_ERROR.entity.tax_regime_not_in_force' },
+    });
+    expect(mockClient.query).not.toHaveBeenCalled();
   });
 
   it('entity edit reads the stored RFC on the locked row and refuses before any UPDATE', async () => {
@@ -140,6 +165,14 @@ describe('the census names what entity edit would refuse', () => {
       { code: 'regime_person_mismatch', regime: '601', person: 'fisica' },
       { code: 'imss_registration_shape', registration: 'B0000000000X' },
     ]);
+  });
+
+  it('a stored code the sheet in force does not list, whatever the RFC', () => {
+    for (const code of ['609', '628', '629', '630']) {
+      expect(findingsOf({ tax_id: MORAL, tax_regime: code, imss_registro_patronal: null })).toEqual([
+        { code: 'regime_not_in_force', regime: code },
+      ]);
+    }
   });
 
   it('nothing for data the checks take, or for data not captured', () => {

@@ -1138,6 +1138,9 @@ export const EN = {
     '{person, select, moral {persona moral} other {persona física}}, and c_RegimenFiscal gives it {allowed}. Nothing was written.',
   'error.VALIDATION_ERROR.entity.imss_registration_check_digit':
     'The IMSS employer registration "{value}" does not end in its check digit: the 11th character is a digit. Nothing was written.',
+  'error.VALIDATION_ERROR.entity.tax_regime_not_in_force':
+    'The tax regime {regime} ({name}) is not in the c_RegimenFiscal sheet in force (catCFDI_V_4_20261204.xls): ' +
+    'capture a regime it lists. Nothing was written.',
   // ---- end of MNE-001-1041 ----
   // ---- MNE-001-928 · the payroll CFDI's receiver from the employee's own record (issue #92) ----
   // Items of `error.VALIDATION_ERROR.payroll.cfdi_parties_missing`: `state` is `missing` or `invalid`, and

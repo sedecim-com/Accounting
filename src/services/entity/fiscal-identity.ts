@@ -26,8 +26,9 @@ export type PersonType = 'fisica' | 'moral';
 
 /**
  * CONTRACT: the c_RegimenFiscal sheet's two columns of person type, as read.
- * 609, 628, 629 and 630 are enumerated by catCFDI.xsd but absent from the
- * sheet, so they have no type of person and are not judged.
+ * Its keys are also the codes in force: 609, 628, 629 and 630 are enumerated
+ * by catCFDI.xsd but absent from the sheet, and capture refuses them by the
+ * owner's decision of 21 Dec 2026 (#1340). Stored rows are not rewritten.
  */
 export const REGIME_PERSON_TYPES: Readonly<Record<string, Readonly<Record<PersonType, boolean>>>> = {
   '601': { fisica: false, moral: true },
@@ -62,6 +63,11 @@ export function rfcPersonType(taxId: string | null | undefined): PersonType | nu
   const rfc = (taxId ?? '').trim().toUpperCase();
   if (!RFC_SHAPE.test(rfc) || rfc === RFC_GENERICO_NACIONAL || rfc === RFC_GENERICO_EXTRANJERO) return null;
   return rfc.length === 12 ? 'moral' : 'fisica';
+}
+
+/** True when the sheet in force lists the code. */
+export function regimeInForce(regime: string): boolean {
+  return REGIME_PERSON_TYPES[regime] !== undefined;
 }
 
 /** The person the regime does not apply to, or null when it fits or cannot be judged. */
