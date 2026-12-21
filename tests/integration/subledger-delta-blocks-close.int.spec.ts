@@ -24,10 +24,12 @@ import type { AgentContext } from '../../src/ai/context.js';
  * `close --check` shows ✘ and the hard close refuses.
  *
  * The scenario seals the period while the two sides still agree (the soft
- * close already runs the checklist, so it would refuse too), then a hand
- * entry on the control in the NEXT, still open, month opens a 50 000 gap.
- * That is the case only the hard close can catch: its period is already
- * soft-closed, so nothing on its own dates changed.
+ * close already runs the checklist, so it would refuse too). MNE-001-650:
+ * both sides are read at the end of the period being closed, so a hand entry
+ * on the control in the NEXT month opens a 50 000 gap in that month and not
+ * in this one. What only the hard close can catch is a document dated in the
+ * soft-closed month that reaches its subledger afterwards: its entries are
+ * frozen, its subledger is not.
  *
  * Each ledger gets its own tenant: the reconciliation reads the whole entity.
  */
@@ -60,8 +62,8 @@ async function handEntry(fx: Fixture, month: number, amount: string, debit: stri
   );
 }
 
-/** One open invoice worth 1 190 000 in the receivable subledger. */
-async function openInvoice(fx: Fixture): Promise<void> {
+/** One open invoice in the receivable subledger, dated in January. */
+async function openInvoice(fx: Fixture, amount = '1190000', day = 10): Promise<void> {
   const customerId = uuidv4();
   await query(
     `INSERT INTO customers (id, entity_id, customer_number, company_name, currency_code, created_by)
@@ -71,13 +73,13 @@ async function openInvoice(fx: Fixture): Promise<void> {
   await query(
     `INSERT INTO invoices (id, entity_id, invoice_number, customer_id, subtotal, total_amount,
                            amount_due, currency_code, invoice_date, due_date, status, created_by)
-     VALUES ($1, $2, $3, $4, 1190000, 1190000, 1190000, 'MXN', $5, $5, 'pending', $6)`,
-    [uuidv4(), fx.entityId, `INV-${customerId.slice(0, 8)}`, customerId, fechaEnPeriodo(1, 10), fx.userId]
+     VALUES ($1, $2, $3, $4, $7, $7, $7, 'MXN', $5, $5, 'pending', $6)`,
+    [uuidv4(), fx.entityId, `INV-${customerId.slice(0, 8)}`, customerId, fechaEnPeriodo(1, day), fx.userId, amount]
   );
 }
 
-/** One approved bill worth 1 190 000 in the payable subledger. */
-async function openBill(fx: Fixture): Promise<void> {
+/** One approved bill in the payable subledger, dated in January. */
+async function openBill(fx: Fixture, amount = '1190000', day = 10): Promise<void> {
   const vendorId = uuidv4();
   const tag = vendorId.slice(0, 8);
   await query(
@@ -89,8 +91,8 @@ async function openBill(fx: Fixture): Promise<void> {
     `INSERT INTO bills (id, entity_id, bill_number, vendor_id, vendor_invoice_number,
                         subtotal, tax_amount, total_amount, amount_due, amount_paid,
                         currency_code, bill_date, due_date, status, created_by)
-     VALUES ($1, $2, $3, $4, $5, 1190000, 0, 1190000, 1190000, 0, 'MXN', $6, $6, 'approved', $7)`,
-    [uuidv4(), fx.entityId, `BILL-${tag}`, vendorId, `CFDI-${tag}`, fechaEnPeriodo(1, 10), fx.userId]
+     VALUES ($1, $2, $3, $4, $5, $8, 0, $8, $8, 0, 'MXN', $6, $6, 'approved', $7)`,
+    [uuidv4(), fx.entityId, `BILL-${tag}`, vendorId, `CFDI-${tag}`, fechaEnPeriodo(1, day), fx.userId, amount]
   );
 }
 
@@ -125,7 +127,7 @@ const cases = [
 ] as const;
 
 describe.each(cases)('the $ledger subledger delta blocks the close', ({ ledger, code, subledger, onControl }) => {
-  it(`control 1 240 000 against a subledger of 1 190 000: close --check shows ✘ and the hard close refuses`, async () => {
+  it(`a later month's gap blocks that month; a late January document blocks January and the hard close refuses`, async () => {
     const fx = await crearInquilino(`MNE-001-035 ${ledger}`);
     await subledger(fx);
     await onControl(fx, 1, '1190000.00');
@@ -138,26 +140,39 @@ describe.each(cases)('the $ledger subledger delta blocks the close', ({ ledger, 
     expect(green!.severity).toBe('blocking');
     expect((await softClosePeriod(fx.periodos[1], fx.entityId, fx.userId)).status).toBe('soft_close');
 
-    // A hand entry on the control in the next, open, month: 1 240 000 vs 1 190 000.
+    // A hand entry on the control in February: 1 240 000 vs 1 190 000 at the
+    // end of February, and nothing changed at the end of January.
     await onControl(fx, 2, '50000.00');
+    const january = (await closeCheck(fx, fx.periodos[1])).readiness.checklist.find((c) => c.codigo === code)!;
+    expect(january.is_complete, 'January reads 31 January (MNE-001-650)').toBe(true);
+    const february = await closeCheck(fx, fx.periodos[2]);
+    const feb = february.readiness.checklist.find((c) => c.codigo === code)!;
+    expect(feb.is_complete).toBe(false);
+    expect(feb.severity).toBe('blocking');
+    expect(feb.details).toContain('control 1240000.00 vs subledger 1190000.00 · delta 50000.00');
+    expect(february.readiness.canClose).toBe(false);
+    expect(february.screen).toContain(`✘ ${feb.item}`);
+    expect(february.screen).toContain('Cannot close yet');
+    await expect(softClosePeriod(fx.periodos[2], fx.entityId, fx.userId)).rejects.toMatchObject({
+      code: 'CANNOT_CLOSE_PERIOD',
+    });
 
+    // A document dated 20 January reaches the subledger after the soft close.
+    await subledger(fx, '50000', 20);
     const after = await closeCheck(fx, fx.periodos[1]);
     const red = after.readiness.checklist.find((c) => c.codigo === code)!;
     expect(red.is_complete).toBe(false);
     expect(red.severity).toBe('blocking');
-    expect(red.details).toMatch(/1240000\.00/);
-    expect(red.details).toMatch(/1190000\.00/);
+    expect(red.details).toContain('control 1190000.00 vs subledger 1240000.00 · delta -50000.00');
     expect(after.readiness.canClose).toBe(false);
-    expect(after.screen).toContain(`✘ ${red.item}`);
-    expect(after.screen).toContain('Cannot close yet');
 
     // `closing explain <code>` lists the same finding, with the delta.
     const explained = await explainCloseCheck(fx.entityId, fx.periodos[1], code);
     expect(explained.total).toBe(1);
     expect(explained.renglones[0]).toMatchObject({
-      control_balance: '1240000.00',
-      subledger_balance: '1190000.00',
-      delta: '50000.00',
+      control_balance: '1190000.00',
+      subledger_balance: '1240000.00',
+      delta: '-50000.00',
     });
 
     await expect(hardClosePeriod(fx.periodos[1], fx.entityId, fx.userId, 'seal the month')).rejects.toMatchObject({
@@ -168,11 +183,6 @@ describe.each(cases)('the $ledger subledger delta blocks the close', ({ ledger, 
       [fx.periodos[1], fx.entityId]
     );
     expect(still.rows[0].status, 'the refused hard close must leave the period soft-closed').toBe('soft_close');
-
-    // And the soft close of the next month refuses on the same finding.
-    await expect(softClosePeriod(fx.periodos[2], fx.entityId, fx.userId)).rejects.toMatchObject({
-      code: 'CANNOT_CLOSE_PERIOD',
-    });
   }, 180_000);
 });
 

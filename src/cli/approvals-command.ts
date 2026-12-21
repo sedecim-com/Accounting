@@ -138,6 +138,7 @@ export function registerApprovalsCommand(program: Command, deps: ApprovalsDeps):
 
         console.log(t('platform.approvals.granted', { id: c.cyan(id), scope, mode }));
         console.log(c.dim(`  ${t('platform.approvals.pattern', { pattern: JSON.stringify(pattern) })}`));
+        if (scope === 'draft') console.log(c.dim(`  ${t('platform.approvals.engine_drafts_excluded')}`));
         if (mode === 'always') {
           const cap = effectiveApprovalCap(
             pattern.max_amount !== undefined ? Number(pattern.max_amount) : undefined
