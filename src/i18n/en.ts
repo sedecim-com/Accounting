@@ -1167,9 +1167,10 @@ export const EN = {
   // ---- end of MNE-001-928 ----
   // ---- MNE-001-1029 · the payroll CFDI states SalarioDiarioIntegrado (issue #92) ----
   // An item of `error.VALIDATION_ERROR.payroll.cfdi_parties_missing`, as MNE-001-928's: `state` is `missing` or
-  // `invalid`, and `value` is what is recorded. The command, the flag and the XML attribute are literals.
+  // `invalid`, and `value` is what is recorded. The command, the flag and the XML attributes are literals.
+  // MNE-001-1064 (#1340): the same datum fills SalarioBaseCotApor, so the item names both attributes.
   'payroll.cfdi.party.employee_sbc':
-    'the integrated daily wage of employee {employee} (SalarioDiarioIntegrado, the SBC the IMSS quotas are computed on, ' +
+    'the integrated daily wage of employee {employee} (SalarioBaseCotApor and SalarioDiarioIntegrado, the SBC the IMSS quotas are computed on, ' +
     'which goes with the employer registration of a contract 01 to 08){state, select, invalid {, recorded as "{value}"} other {}}, ' +
     'set with `mnemosine employee edit {employee} --sbc <amount>`',
   // ---- end of MNE-001-1029 ----
@@ -2807,6 +2808,23 @@ export const EN = {
     'Yes: declare the IVA paid at the IVA workpaper\'s proportion, in the proportion boxes (§3.3 and §3.4)',
   'policy.diot_creditable_iva_proportion.option.block':
     'Yes, but refuse the SAT batch file: the IVA is allocated by hand in the portal',
+  // MNE-001-1003 · a bill paid on behalf of a third party, in the DIOT
+  'policy.diot_third_party_vat.question':
+    'A vendor bill was paid on behalf of a third party (a CFDI with ACuentaTerceros, answered cxc_tercero): does the entity\'s DIOT declare it?',
+  'policy.diot_third_party_vat.impact':
+    'Governs `diot generate` and `diot export`; diot-service.ts reads it once for each DIOT and applies it to the bills whose own entry debits the account of the role cxc_terceros (MNE-001-1003). Either way such a bill credits none of its IVA: its entry took the whole CFDI, IVA included, to what the third party owes, and its payments release nothing. With "exclude" the DIOT leaves the bill out, its acts and its IVA, and names it with DIOT-THIRD-PARTY-LEFT-OUT. With "declare_not_creditable" the DIOT declares its acts with no creditable IVA, and the SAT file puts its IVA in field 37 of the 2025 layout (§3.4; field 45 for a foreign supplier), as for a non-deductible expense. The IVA workpaper is the same under both.',
+  'policy.diot_third_party_vat.rationale':
+    'The IVA of a bill paid on behalf of a third party is the third party\'s: the entity paid it for that third party, who owes it back in full, so the outlay is not the entity\'s to deduct, and LIVA art. 5o. fr. I, as the payables manual of this system quotes it, makes IVA creditable only on outlays the taxpayer itself deducts. Leaving the bill out keeps the entity\'s DIOT to its own operations, the conservative option of ADR-0006 and the owner\'s decision of 21 Dec 2026. The corpus carries no rule of the RMF or its annexes for this case, so none is cited; a firm that declares every payment it made answers "declare_not_creditable".',
+  'policy.diot_third_party_vat.why':
+    'Some firms declare in their DIOT every payment they made to a supplier, those made on behalf of a third party included, with the IVA as not creditable; others leave them to the third party. Until you choose, I leave them out.',
+  'policy.diot_third_party_vat.what':
+    'With "exclude" I leave the bill out of the DIOT and name it. With "declare_not_creditable" I declare its acts and put its IVA in field 37 as not creditable.',
+  'policy.diot_third_party_vat.if_skipped':
+    'I leave out of the DIOT the bills paid on behalf of a third party, and name each one.',
+  'policy.diot_third_party_vat.option.exclude':
+    'Leave it out: its IVA is the third party\'s, not the entity\'s',
+  'policy.diot_third_party_vat.option.declare_not_creditable':
+    'Declare it, with its IVA as not creditable (field 37)',
 
   'policy.efirma_sealing_e_accounting.question':
     'Does the system seal the Anexo 24 files with your e.firma, or do you seal them yourself?',
@@ -7405,6 +7423,12 @@ export const EN = {
   /** `DIOT-IVA-NOT-CREDITABLE` (MNE-001-906): a notice of the DIOT and of the IVA paper; `iva` is the month's share, four decimals. */
   'diot.finding.vat_not_creditable':
     'Bill {billNumber}: {iva} of IVA paid this month is not creditable. Its entry took the IVA to the non-deductible expense with the expense itself (LIVA art. 5o. fr. I), so the month credits 0.00 for it, as the ledger did. The DIOT declares the value of its acts with no creditable IVA, and the SAT file declares the {iva} as IVA not creditable for not meeting the requisites: field 37 of the 2025 layout, §3.4 (field 45 for a foreign supplier).',
+  /** `DIOT-IVA-NOT-CREDITABLE` on a bill paid on behalf of a third party (MNE-001-1003): `iva` is the month's share, four decimals. */
+  'diot.finding.vat_not_creditable_third_party':
+    'Bill {billNumber}: {iva} of IVA paid this month is not creditable. The bill was paid on behalf of a third party, and its entry took the whole of it, IVA included, to what that third party owes (role cxc_terceros; LIVA art. 5o. fr. I), so the month credits 0.00 for it, as the ledger did. Under diot_third_party_vat = declare_not_creditable the SAT file declares the {iva} as IVA not creditable for not meeting the requisites: field 37 of the 2025 layout, §3.4 (field 45 for a foreign supplier). Under exclude, the default, the DIOT leaves the bill out.',
+  /** `DIOT-THIRD-PARTY-LEFT-OUT` (MNE-001-1003): `iva` is the month's share of the bill's IVA, four decimals. */
+  'diot.finding.third_party_left_out':
+    'Bill {billNumber} is left out of the DIOT. It was paid on behalf of a third party, and its entry made the whole of it, IVA included, a debt of that third party (role cxc_terceros): its acts and the {iva} of IVA paid this month are the third party\'s, not the entity\'s (diot_third_party_vat = exclude). To declare that IVA as not creditable (field 37 of the 2025 layout), answer declare_not_creditable.',
   // ==== end of MNE-001-906 ====
   // ==== MNE-001-908 · a restaurant meal split by LISR art. 28 fr. XX (issue #1075) ====
   /** `DIOT-IVA-NOT-CREDITABLE` on a split meal: `iva` is the month's share the entry did not park, `credited` what the month credits; four decimals. */
