@@ -1861,6 +1861,17 @@ export class PreRegistrationService {
           params: { uuid, note: note.rows[0]?.credit_note_number ?? String(preReg.result_id), status: note.rows[0]?.status ?? 'none' },
         });
       }
+      // MNE-001-1061: the CFDI of an asset's sale is refused naming the asset, whose disposal booked it.
+      if (preReg.result_type === 'asset_disposal') {
+        const asset = await client.query<{ asset_number: string }>(
+          `SELECT asset_number FROM fixed_assets WHERE id = $1 AND entity_id = $2`,
+          [preReg.result_id, entityId]
+        );
+        throw new AccountingError('ISSUED_CFDI_NOT_OPEN', {
+          key: 'error.ISSUED_CFDI_NOT_OPEN.asset_disposal',
+          params: { uuid, asset: asset.rows[0]?.asset_number ?? String(preReg.result_id) },
+        });
+      }
       const invoice = await client.query<{ invoice_number: string }>(
         `SELECT invoice_number FROM invoices WHERE id = $1 AND entity_id = $2`,
         [preReg.result_type === 'invoice' ? preReg.result_id : null, entityId]
