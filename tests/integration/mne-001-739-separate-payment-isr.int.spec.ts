@@ -207,7 +207,10 @@ describe('the ISR of a payment made apart follows the panel key separate_payment
       // every worker with the employer registration has an SBC. MNE-001-1117 adds one
       // more per run: the check that every US worker has a work state.
       // MNE-001-945 adds four per run: the panel key imss_quota_rounding.
-      expect({ ordinary, apart }).toEqual({ ordinary: 93, apart: 110 });
+      // MNE-001-1008 reads the tax parameters of the pay date for a worker with
+      // no annual salary (cached by date): the ordinary paycheck now reads them
+      // first, so the aguinaldo one, which read them before, no longer does.
+      expect({ ordinary, apart }).toEqual({ ordinary: 97, apart: 106 });
     });
   });
 
