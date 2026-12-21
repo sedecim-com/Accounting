@@ -147,6 +147,29 @@ export async function getTaxParameters(
   taxYear: number,
   effectiveDate?: string | Date
 ): Promise<Record<string, unknown>> {
+  const found = await findTaxParameters(jurisdiction, taxYear, effectiveDate);
+  if (!found.params) {
+    throw payrollDataGap('TAX_PARAMETERS_MISSING', {
+      key: 'error.TAX_PARAMETERS_MISSING',
+      params: { jurisdiction, day: found.day, taxYear },
+    });
+  }
+  return found.params;
+}
+
+/**
+ * `getTaxParameters` without the refusal when no row is in force: `params` is
+ * null and nothing is logged. Only for a reader that explains a figure and
+ * changes none (MNE-001-1008: the paycheck that says why art. 96 of the LISR
+ * was not measured), so a missing row costs the explanation and never refuses
+ * a paycheck that does not otherwise read it. A mismatched year and date is
+ * still refused: that is the caller's contradiction, not a missing row.
+ */
+export async function findTaxParameters(
+  jurisdiction: string,
+  taxYear: number,
+  effectiveDate?: string | Date
+): Promise<{ day: string; params: Record<string, unknown> | null }> {
   // THE YEAR IS NOT DECORATION (WIT-03). The window is what selects the row,
   // but `taxYear` is what the CALLER asked for, and dropping it opened two
   // holes: a 2025 recomputation handed a 2026 date got 2026 parameters, and an
@@ -185,7 +208,7 @@ export async function getTaxParameters(
 
   const key = `${jurisdiction}|${taxYear}|${day}`;
   const cached = paramCache.get(key);
-  if (cached) return cached;
+  if (cached) return { day, params: cached };
 
   const result = await query<{ params: Record<string, unknown> }>(
     `SELECT params FROM tax_parameters
@@ -198,11 +221,9 @@ export async function getTaxParameters(
   );
 
   const row = result.rows[0];
-  if (!row) {
-    throw payrollDataGap('TAX_PARAMETERS_MISSING', { key: 'error.TAX_PARAMETERS_MISSING', params: { jurisdiction, day, taxYear } });
-  }
+  if (!row) return { day, params: null };
   paramCache.set(key, row.params);
-  return row.params;
+  return { day, params: row.params };
 }
 
 /** One key of the `tax_parameters` row in force on a date, and since when its value rules. */

@@ -36,6 +36,10 @@ import { isrPartsOf, type IsrExemptionContext } from '../mx/isr-exemption.js';
 import { readEmployerRiskPremiums, type EmployerRiskPremiums } from '../mx/risk-premium.js';
 import {
   MINIMUM_WAGE_ISR_DETAIL,
+  MINIMUM_WAGE_ISR_NOT_MEASURED_DETAIL,
+  minimumWageIsrNotMeasured,
+  minimumWageIsrNotMeasuredDetail,
+  minimumWageIsrNotMeasuredNote,
   absorbedQuotaNote,
   baseForTariff,
   minimumWageEarnedOn,
@@ -709,6 +713,8 @@ export async function calculatePaycheck(
   let separatePaymentIsr: Record<string, string | number | boolean> | null = null;
   // How LISR art. 96, first paragraph, was read for a minimum-wage worker (MNE-001-923).
   let minimumWageIsrRecord: Record<string, string | number | null> | null = null;
+  // Why it was not read, when the annual salary is missing (MNE-001-1008).
+  let minimumWageIsrNotMeasuredRecord: Record<string, string | number | null> | null = null;
   // How the FIT of supplemental wages was withheld, and why (MNE-001-977).
   let supplementalWagesRecord: SupplementalWagesDetail | null = null;
   // The subsidy the monthly ceiling cut, and why (MNE-001-942).
@@ -926,6 +932,22 @@ export async function calculatePaycheck(
     if (minimumWage) {
       minimumWageIsrRecord = minimumWageIsrDetail(minimumWage, isr.tax_amount);
       isr = { ...isr, notes: `${isr.notes ?? 'ISR of the period'} · ${minimumWageIsrNote(minimumWage, isr.tax_amount)}` };
+    } else if (mx) {
+      // WITHOUT annual_salary ART. 96 IS NOT MEASURED (#1076, MNE-001-1008):
+      // the tariff stays, and a base within the minimum of the worker's zone
+      // records why and where the wage is recorded. See ../mx/minimum-wage-worker.ts.
+      const notMeasured = await minimumWageIsrNotMeasured({
+        who: mx,
+        frequency: period.frequency,
+        taxableOfPeriod: otherRuns.taxableIsr.plus(taxableIsr),
+      });
+      if (notMeasured) {
+        minimumWageIsrNotMeasuredRecord = minimumWageIsrNotMeasuredDetail(notMeasured);
+        isr = {
+          ...isr,
+          notes: `${isr.notes ?? 'ISR of the period'} · ${minimumWageIsrNotMeasuredNote(notMeasured, input.employee_id)}`,
+        };
+      }
     }
     breakdown.isr = notWithheld ? 0 : isr.tax_amount;
 
@@ -1346,6 +1368,7 @@ export async function calculatePaycheck(
     ...(contributionsElsewhere ? { [CONTRIBUTIONS_ELSEWHERE_DETAIL]: contributionsElsewhere } : {}),
     ...(separatePaymentIsr ? { [SEPARATE_PAYMENT_ISR_DETAIL]: separatePaymentIsr } : {}),
     ...(minimumWageIsrRecord ? { [MINIMUM_WAGE_ISR_DETAIL]: minimumWageIsrRecord } : {}),
+    ...(minimumWageIsrNotMeasuredRecord ? { [MINIMUM_WAGE_ISR_NOT_MEASURED_DETAIL]: minimumWageIsrNotMeasuredRecord } : {}),
     ...(supplementalWagesRecord ? { [US_SUPPLEMENTAL_WAGES_DETAIL]: supplementalWagesRecord } : {}),
     ...(employmentSubsidyMonthlyCeiling ? { [EMPLOYMENT_SUBSIDY_MONTHLY_CEILING_DETAIL]: employmentSubsidyMonthlyCeiling } : {}),
     ...(garnishmentOrders ? { garnishment_orders: garnishmentOrders } : {}),
