@@ -147,7 +147,7 @@
     "src/services/ap/bill-service.ts": "af4012fc7b1aa298bf46955afaa3d1cdfabc2a0f",
     "src/services/ap/vendor-service.ts": "2c6b4752b792456e292e22a553c71fd98abcf1fe",
     "src/services/payments/payment-service.ts": "d9aa90bd9dc7b21db26afae49513b974daa04161",
-    "src/services/banking/bank-statement-service.ts": "04cdfb8a3c0ed6722b149aef9b835d9b76da8892",
+    "src/services/banking/bank-statement-service.ts": "7f0c97e536d95e24493257135042aa5faf09ab45",
     "src/services/banking/statement-checks.ts": "54a4b54f11f557740ccda5c25f5cef304ba8415e",
     "src/services/banking/match-service.ts": "f10085f7b4f72c41f7495afb599910a3ed8dbf0c",
     "src/services/banking/book-items.ts": "c4d0d7f3c8cb4ca252305762ce17a30e12fb2afa",
@@ -194,10 +194,10 @@
     "src/services/policy/pending-catalog.ts": "41ac96cef4109ad2b68a2b421788534b028a91f6",
     "src/services/payroll/usa/garnishments/garnishment-engine.ts": "5b9caac7cee198f743658331c289c6ca116e003d",
     "src/services/payroll/common/pay-run-service.ts": "e4d81ae34f234a3ffc8b43187ea3008b07febab5",
-    "src/services/payroll/common/paycheck-service.ts": "877d71d3a8d438ba66fd844949ad5b16c908ddce",
+    "src/services/payroll/common/paycheck-service.ts": "e3a0ba1828e394980cb261fbad02975cf4fe7507",
     "src/services/payroll/mx/cfdi-nomina-generator.ts": "4a6a0e68ef21baf0693ae14fe713aef30ba6e0ed",
     "src/services/fiscal/provisional-isr-asset-sales.ts": "2e63a4ee6668eb908baed19d2335230b18cef382",
-    "src/services/fiscal/provisional-income-tax.ts": "b45d9c197bdd7e8ce58fb826403a78cd6e165df7",
+    "src/services/fiscal/provisional-income-tax.ts": "8468dea9cfa98bc0f2c1499bcd433df600e58ec1",
     "src/services/accruals/schedule-cancellation.ts": "946a070a1201aa5c7d628cc3a10249db1b14d2ba"
   }
 }
