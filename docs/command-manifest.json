@@ -616,6 +616,7 @@
       "locality": null,
       "arguments": [],
       "options": [
+        {"name":"asOf","flags":"--as-of <date>","type":"string","required":false},
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
         {"name":"fields","flags":"--fields [names]","type":"boolean|string","required":false},
         {"name":"format","flags":"--format <table|json|ndjson|csv|tsv|md>","type":"string","required":false,"choices":["table","json","ndjson","csv","tsv","md"],"default":"table"},

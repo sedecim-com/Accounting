@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 
 vi.mock('../../../src/database/connection.js', () => ({ query: vi.fn() }));
+// The entity's calendar zone is a policy read of its own; the dated reading only binds it.
+vi.mock('../../../src/services/policy/today.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/services/policy/today.js')>()),
+  zoneForEntity: vi.fn(async () => 'America/Mexico_City'),
+}));
 // Spied, not replaced: the real report-layer queries run against the mocked
 // connection, and the spies prove the reconciliation reads them (T14 · #101).
 vi.mock('../../../src/services/reporting/report-service.js', async (importOriginal) => {
@@ -186,5 +191,50 @@ describe('arReconcile in a foreign currency (MNE-001-112)', () => {
       balanced: true,
       foreign_unapplied: [{ currency: 'USD', foreign: '100.00', book: '1750.00' }],
     });
+  });
+});
+
+describe('arReconcile at a stated date (MNE-001-650)', () => {
+  it('cuts the control at the date and binds the dated balance, the note applications of the day and the cut', async () => {
+    mockQuery
+      .mockResolvedValueOnce({ rows: [{ account_id: 'acc-1', code: '1120', name: 'Clientes' }] })
+      .mockResolvedValueOnce({ rows: [{ account_id: 'acc-1', balance: '41000' }] });
+    // The invoices, the notes, the revaluation, the manual entries: answered by text.
+    mockQuery.mockImplementation(async (raw: string) => {
+      const s = String(raw).replace(/\s+/g, ' ');
+      if (/FROM invoices i/.test(s)) return { rows: [{ currency: 'MXN', functional: true, foreign: '42000', book: '42000' }] };
+      if (/FROM credit_notes cn/.test(s)) return { rows: [{ currency: 'MXN', functional: true, foreign: '1000', book: '1000' }] };
+      return { rows: [] };
+    });
+
+    const r = await arReconcile(ENTITY, { asOf: '2026-08-31' });
+
+    const calls = (mockQuery.mock.calls as Array<[string, unknown[] | undefined]>)
+      .map(([s, params]) => ({ sql: s.replace(/\s+/g, ' '), params }));
+    expect(calls[1].sql).toMatch(/AND je\.entry_date <= \$2/);
+    expect(calls[1].params).toContain('2026-08-31');
+    const invoices = calls.find((c) => /FROM invoices i/.test(c.sql))!;
+    expect(invoices.sql).toMatch(/CROSS JOIN LATERAL \(SELECT \(CASE WHEN i\.status = 'paid'/);
+    expect(invoices.sql).toMatch(/i\.invoice_date <= \$2::date AND \(i\.status <> ALL\(\$3::text\[\]\) OR \(i\.status = 'void' AND/);
+    expect(invoices.params).toEqual([ENTITY, '2026-08-31', ['draft', 'void', 'cancelled'], 'America/Mexico_City']);
+    const notes = calls.find((c) => /FROM credit_notes cn/.test(c.sql))!;
+    expect(notes.sql).toMatch(/\(cna\.created_at AT TIME ZONE \$3::text\)::date <= \$2::date/);
+    expect(notes.sql).toMatch(/cn\.status IN \('issued', 'applied'\) AND cn\.credit_date <= \$2::date/);
+    expect(vi.mocked(queryEntryMovementsOnAccount)).toHaveBeenCalledWith(ENTITY, 'acc-1', expect.objectContaining({ asOf: '2026-08-31' }));
+    expect(r).toMatchObject({
+      as_of: '2026-08-31',
+      balance_basis: 'as_of_date',
+      open_invoices: '42000.00',
+      unapplied_credit_notes: '1000.00',
+      subledger_net: '41000.00',
+    });
+  });
+
+  it('without a date it reads today, and says so', async () => {
+    mockQuery
+      .mockResolvedValueOnce({ rows: [{ account_id: 'acc-1', code: '1120', name: 'Clientes' }] })
+      .mockResolvedValue({ rows: [] });
+    const r = await arReconcile(ENTITY);
+    expect(r).toMatchObject({ as_of: null, balance_basis: 'current' });
   });
 });

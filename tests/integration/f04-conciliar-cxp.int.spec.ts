@@ -199,7 +199,7 @@ describe('el asiento manual sobre la cuenta de control, que es lo que nadie más
 });
 
 describe('la fecha de corte', () => {
-  it('un asiento posterior al corte no entra, y el corte retroactivo se advierte', async () => {
+  it('un asiento posterior al corte no entra, y el corte retroactivo lee los saldos de ese día', async () => {
     // El ajuste vive en agosto; se corta a julio.
     const r = await apReconcile(f.entityId, { asOf: '2026-07-31' });
     expect(r.asOf).toBe('2026-07-31');
@@ -207,15 +207,14 @@ describe('la fecha de corte', () => {
       r.partidas.some((p) => p.tipo === 'asiento-manual'),
       'el ajuste de agosto no puede aparecer en un corte a julio'
     ).toBe(false);
-    expect(
-      r.advertenciaAsOf,
-      'un corte hacia atrás compara saldos de hoy con documentos de entonces: hay que decirlo'
-    ).not.toBeNull();
+    // MNE-001-650: the subledger is what each bill owed on 31 July, not
+    // today's balance under a July cut, so there is no bias left to warn of.
+    expect(r.balance_basis).toBe('as_of_date');
   });
 
-  it('sin corte explícito no hay advertencia que dar', async () => {
+  it('sin corte explícito es hoy, con los saldos mantenidos', async () => {
     const r = await apReconcile(f.entityId);
-    expect(r.advertenciaAsOf).toBeNull();
+    expect(r.balance_basis).toBe('current');
   });
 
   it('rechaza una fecha que no es una fecha', async () => {

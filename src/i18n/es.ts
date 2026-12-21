@@ -7415,6 +7415,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'ar.invoice.series.check.all_explained': 'Cada hueco tiene su rastro de auditoría (borradores eliminados con motivo).',
   'ar.reconcile.title': 'Conciliación de CxC',
   'ar.reconcile.header': 'cuenta de control {code} {name}',
+  'ar.reconcile.header_as_of': 'cuenta de control {code} {name} · al {date}',
   'ar.reconcile.row.control_balance': 'Saldo de la cuenta de control',
   'ar.reconcile.row.open_invoices': 'Facturas abiertas',
   'ar.reconcile.row.unapplied_credit_notes': 'Notas de crédito sin aplicar',
@@ -8512,6 +8513,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.ar.reconcile.description':
     'Auxiliar (facturas abiertas − notas de crédito sin aplicar) contra la cuenta de control de cxc, nombrando las pólizas manuales',
   'help.ar.reconcile.option.strict': 'sale con 4 ante cualquier diferencia, por corta que sea la lista de sospechosos',
+  'help.ar.reconcile.option.as_of':
+    'lee los dos lados al cierre de este día (AAAA-MM-DD): el mayor cortado ahí y lo que cada factura debía entonces; por omisión, hoy',
   'ar.check.cross_party_application.found':
     'el dinero de un cliente salda la factura de otro: revísalo; no se bloquea nada',
   'ar.check.cross_party_application.none': 'ninguna',
@@ -8531,7 +8534,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'Controles de cuentas por pagar: concilia el auxiliar de proveedores contra la cuenta de control y corre las verificaciones por nombre',
   'help.ap.reconcile.description':
     'Auxiliar de proveedores (facturas abiertas) contra la cuenta de control de cxp, nombrando las partidas en conciliación',
-  'help.ap.reconcile.option.as_of': 'fecha de corte de los dos lados de la conciliación (AAAA-MM-DD; por omisión, hoy)',
+  'help.ap.reconcile.option.as_of':
+    'lee los dos lados al cierre de este día (AAAA-MM-DD): el mayor cortado ahí y lo que cada gasto debía entonces; por omisión, hoy',
   'help.ap.reconcile.option.explain': 'explica en prosa cada partida en conciliación, no sólo la tabla',
   'help.ap.check.description':
     'Verificaciones de cuentas por pagar por nombre; `--check` sin valor las lista, `--check a,b` elige',
