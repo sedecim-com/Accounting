@@ -17,7 +17,46 @@ import type { AgentContext } from './context.js';
 // everything — a stored approval can never authorize above
 // FLOOR_MAX_AUTO_POST or an aged op past FLOOR_MAX_OP_AGE_DAYS.
 // Amounts are combined ONLY via Math.min (stricter wins).
+//
+// MNE-001-1018 · WHAT NO POLICY COVERS. A draft that one of
+// Mnemosine's own engines produced (a year-end close, a correction,
+// a pay run, an opening balance...) is never authorized by a
+// policy, whatever its pattern or cap: only a person approves it in
+// `mnemosine review`. Those engines draft instead of posting
+// precisely to get a person's yes; the policy path exists for the
+// AI ingest's discretionary gates (A3), not for them. The producer
+// is the draft's `ai_drafts.ai_model` (NOT NULL), and a draft
+// candidate without one matches nothing.
 // ============================================================
+
+/**
+ * The namespace every engine of this repository writes into
+ * `ai_drafts.ai_model` (`mnemosine/income-tax-provision`,
+ * `mnemosine/benefit-correction`, ...). A new engine named inside it is
+ * covered without touching this file.
+ */
+export const ENGINE_PRODUCER_NAMESPACE = 'mnemosine/';
+
+/** Engines born before the namespace: their ids are persisted, so they are named, never renamed. */
+export const ENGINE_PRODUCERS_OUTSIDE_NAMESPACE: readonly string[] = [
+  'cash-limit-signal', // LISR 27-III cash reclassification (src/services/accounting/iva-cash-basis.ts)
+  'onboarding-wizard', // opening balances (src/ai/onboarding-service.ts)
+];
+
+/**
+ * True when only a person may approve a draft of this producer: every
+ * engine of the repository, and (fail closed) a producer that is not a
+ * non-empty string.
+ */
+export function onlyAPersonApproves(producer: unknown): boolean {
+  if (typeof producer !== 'string' || producer.trim() === '') return true;
+  return producer.startsWith(ENGINE_PRODUCER_NAMESPACE) || ENGINE_PRODUCERS_OUTSIDE_NAMESPACE.includes(producer);
+}
+
+/** A draft candidate a policy may never authorize (see onlyAPersonApproves). */
+function reservedForAPerson(scope: ApprovalScope, candidate: ApprovalCandidate): boolean {
+  return scope === 'draft' && onlyAPersonApproves(candidate.producer);
+}
 
 export type ApprovalScope = 'draft' | 'external_op';
 export type ApprovalMode = 'once' | 'session' | 'always';
@@ -44,9 +83,14 @@ export interface ApprovalPattern {
  * from schema-guaranteed fields (never from a free-form AI payload key).
  * matchApproval fails closed — no amount, no authorization — so the
  * FLOOR_MAX_AUTO_POST gate can never be skipped by omitting the field.
+ *
+ * `producer` is REQUIRED in the 'draft' scope: the draft's `ai_model`.
+ * Without it, or when it names one of the repository's engines, the
+ * candidate matches nothing (MNE-001-1018).
  */
 export interface ApprovalCandidate {
   amount?: string | number;
+  producer?: string;
   [field: string]: unknown;
 }
 
@@ -312,6 +356,7 @@ export async function wouldMatchApproval(
 ): Promise<ApprovalPolicyRow | null> {
   const candidateAmount = toDecimal(candidate.amount);
   if (candidateAmount === null || candidateAmount.isNegative()) return null;
+  if (reservedForAPerson(scope, candidate)) return null;
   const ordered = await candidatasOrdenadas(ctx, scope);
   return ordered.find((p) => autoriza(p, candidate, opts)) ?? null;
 }
@@ -327,6 +372,9 @@ export async function matchApproval(
   // amount cannot open an uncapped auto-approve path.
   const candidateAmount = toDecimal(candidate.amount);
   if (candidateAmount === null || candidateAmount.isNegative()) return null;
+  // MNE-001-1018: before any read, so an engine's draft spends no 'once'
+  // policy and touches no last_used_at.
+  if (reservedForAPerson(scope, candidate)) return null;
 
   const ordered = await candidatasOrdenadas(ctx, scope);
 
