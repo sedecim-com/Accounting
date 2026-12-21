@@ -12558,6 +12558,57 @@ export const EN = {
   'doctor.migrations.unapplied': '{count} unapplied: {list}{truncated, select, yes {…} other {}}',
   'doctor.migrations.ok': '{count} applied',
   // ==== end of doctor and init by key, part 1 ====
+  // ==== doctor's setup checks speak by key (MNE-001-1168, issue #1367, part 2 of MNE-001-813) ====
+  //
+  // The details and fixes of legal entities, account roles, withholding
+  // accounts, the encryption key and the three lookup tables. The English is
+  // byte for byte what these checks printed before (tests/fixtures/doctor/
+  // details-en.json). Commands, table names, panel keys and role codes are
+  // parameters or typed as written: a reader matches them, so they never move.
+  'doctor.entities.none': 'no active entities',
+  /** `init` and `seed` are the two commands, as typed. */
+  'doctor.entities.none_fix': '{init}  (or {seed} for demo data)',
+  'doctor.entities.ok': '{count} active',
+  'doctor.account_roles.no_entities': 'no active entities to check',
+  /** `list` is up to three entity names, joined by «, ». */
+  'doctor.account_roles.unseeded': '{count} entity(ies) without account roles: {list} — invoices and bills cannot post',
+  /** `list` is up to three `entity → missing roles`, joined by «; »; the roles are codes. */
+  'doctor.account_roles.iva_missing':
+    '{count} Mexican entity(ies) missing IVA roles: {list} — cash-basis IVA cannot post without all four',
+  'doctor.account_roles.iva_fix': '{command}  (re-seeds the roles idempotently)',
+  'doctor.account_roles.ok': '{roles} role(s) mapped across {entities} entity(ies)',
+  /** `key` is the panel key the roles are compared with. */
+  'doctor.withholding_accounts.ok': 'withholding roles follow {key}',
+  /** `list` is up to three `entity (plan)`, joined by « · »; the plan is the one `account role sync --dry-run` prints. */
+  'doctor.withholding_accounts.off': '{count} entity(ies) whose withholding roles do not follow {key}: {list}',
+  'doctor.withholding_accounts.fix': '{command} --dry-run, then without --dry-run',
+  'doctor.encryption_key.unset': 'ENCRYPTION_KEY not set (the code default is used)',
+  /** `command` generates a key. */
+  'doctor.encryption_key.unset_fix': '{command}  → ENCRYPTION_KEY in .env',
+  'doctor.encryption_key.example': 'ENCRYPTION_KEY is the EXAMPLE key (zeros): "encrypted" data is not protected',
+  'doctor.encryption_key.example_fix': '{command}  → replace ENCRYPTION_KEY in .env',
+  'doctor.encryption_key.length': 'ENCRYPTION_KEY is {length} characters long; 64 hex expected',
+  'doctor.encryption_key.ok': 'own 256-bit key',
+  // The lookup tables: what each one breaks, and its fix, keyed by the table's
+  // id; then the four details every table shares. `breaks` closes them.
+  'doctor.lookup.payroll_account_mapping.breaks':
+    'a pay run cannot post — postPayRunToGL throws on the first bucket it cannot resolve',
+  'doctor.lookup.sat_code_mappings.breaks':
+    'every received CFDI falls through to the historical-pattern guess, so account inference ' +
+    'is worse than it needs to be (it still works — this is quality, not a blocker)',
+  'doctor.lookup.sat_code_mappings.fix': 'map the ClaveProdServ codes this client actually receives',
+  'doctor.lookup.employer_tax_liabilities.breaks':
+    'forms 940 and 941 SUM this table, so with no rows they report ZERO employer tax — ' +
+    'a filed return with a false figure, not a missing feature',
+  'doctor.lookup.employer_tax_liabilities.fix':
+    'the pay run must write the employer side of each tax as it posts; until it does, do not file 940/941',
+  'doctor.lookup.unused': 'no entity uses this capability yet',
+  /** `column` is the key column; `list` is up to three `entity → missing keys`, joined by «; ». */
+  'doctor.lookup.missing_keys': '{count} entity(ies) missing required {column}(s): {list} — {breaks}',
+  /** `list` is up to three entity names, joined by «, ». */
+  'doctor.lookup.empty': '{count} of {total} entity(ies) have no {table} rows ({list}) — {breaks}',
+  'doctor.lookup.ok': '{rows} row(s) across {entities} entity(ies)',
+  // ==== end of doctor's setup checks by key, part 2 ====
   // ==== NVIDIA's hosted trial (MNE-001-448, #644 P8) ====
   // The terms init, chat and ask print before a session on the hosted catalog,
   // and the refusals of src/ai/providers/trial-endpoint.ts.
