@@ -3598,6 +3598,22 @@ export const ES: Record<keyof typeof EN, string> = {
     'Deducción: los ingresos nominales son brutos y las devoluciones esperan a la declaración anual',
   'policy.provisional_isr_sales_returns.option.net_of_income':
     'Netas del ingreso: las devoluciones del ejercicio se restan de los ingresos nominales',
+  'policy.provisional_isr_customer_advances.question':
+    'En el ISR provisional, ¿los anticipos de clientes cobrados en el ejercicio se suman a los ingresos nominales, o sólo se avisan para que una persona los sume al declarar?',
+  'policy.provisional_isr_customer_advances.impact':
+    'Mueve los ingresos nominales de cada pago provisional de ISR; provisional-isr-customer-advances.ts la lee una vez por cada papel. Con "add" el papel suma el abono neto del ejercicio a las cuentas de anticipos de clientes (rol anticipo_clientes) de los cobros registrados con un tratamiento de IVA, por su base: el cobro lo abona y su aplicación a la factura lo carga, así que una venta cuenta una sola vez, en ingresos, ya aplicada; un traspaso entre clientes no suma nada. El efectivo a cuenta registrado sin tratamiento todavía lleva su IVA, y un CFDI de anticipo se abona por su documento: los dos siguen en el aviso ISR-WP-ADVANCES con su importe. Con "warn_only" no se suma nada y el aviso lista todos los anticipos cobrados en el ejercicio, como antes.',
+  'policy.provisional_isr_customer_advances.rationale':
+    'LISR art. 17 fr. I: los ingresos por enajenación de bienes o prestación de servicios se obtienen con lo que ocurra primero entre su comprobante, su entrega, o «c) Se cobre o sea exigible total o parcialmente el precio o la contraprestación pactada, aun cuando provenga de anticipos». El art. 14 de la LISR toma como ingresos nominales del pago provisional los ingresos acumulables, así que un anticipo cobrado es ingreso del mes en que se cobra. Sumarlo nunca deja corto el pago, la opción conservadora de ADR-0006; sólo se suma lo que el mayor tiene sin IVA, la base de un cobro registrado con su tratamiento, y lo demás se deja a una persona con su importe.',
+  'policy.provisional_isr_customer_advances.why':
+    'La ley acumula el anticipo al cobrarse, pero algunos despachos suman los anticipos a mano al declarar, desde sus propios papeles de trabajo, y prefieren que el sistema avise en vez de sumar.',
+  'policy.provisional_isr_customer_advances.what':
+    'Con "add" sumo la base de cada anticipo registrado con su tratamiento de IVA, neta de lo que sus aplicaciones sacaron, y nombro las cuentas y los importes (ISR-WP-ADVANCES-ADDED); el efectivo a cuenta sin tratamiento sigue en el aviso. Con "warn_only" no sumo nada y listo todos los anticipos cobrados en el ejercicio (ISR-WP-ADVANCES), para que los sumes sin IVA al declarar.',
+  'policy.provisional_isr_customer_advances.if_skipped':
+    'Sumo los anticipos registrados con su tratamiento de IVA, por su base.',
+  'policy.provisional_isr_customer_advances.option.add':
+    'Sumarlos: la base de cada anticipo registrado con su tratamiento de IVA entra a los ingresos nominales',
+  'policy.provisional_isr_customer_advances.option.warn_only':
+    'Sólo avisar: una persona los suma, sin IVA, al declarar',
   'policy.isr_deduction_control_exclusion.question':
     '¿La sociedad está fuera del control de deducciones del Capítulo X de la LISR (art. 78-E), de modo que su ISR provisional conserva el coeficiente del art. 14 y aplica completas sus pérdidas pendientes?',
   'policy.isr_deduction_control_exclusion.impact':
@@ -8692,6 +8708,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.workpaper.isr.finding_non_accumulable':
     'Los ingresos marcados como no acumulables (rol ingreso_no_acumulable_isr) quedan fuera de los ingresos nominales: {accounts}. El art. 14 de la LISR toma como ingresos nominales los ingresos acumulables, y el art. 16 nombra ingresos que no se acumulan para el Título II, como los dividendos de personas morales residentes en México. Un administrador marca las cuentas con `account role set`: revisa que cada una lleve sólo esos ingresos, porque todo lo que movió queda fuera.',
   // ==== end of decision review #1507 ====
+  // ==== MNE-001-914 · customer advances in the provisional ISR ====
+  'filing.workpaper.isr.finding_advances_added':
+    'Los anticipos de clientes registrados con su tratamiento de IVA están en los ingresos nominales por su base, netos de lo que sus aplicaciones a una factura sacaron: {accounts}. El art. 17 fr. I c) de la LISR acumula el anticipo al cobrarse. Lo decide la clave del panel provisional_isr_customer_advances = add.',
+  'filing.workpaper.isr.finding_advances_not_added':
+    'Los anticipos de clientes cobrados en el ejercicio sin tratamiento de IVA ({accounts}) no están en los ingresos nominales, y el art. 17 fr. I c) de la LISR los acumula al cobrarse. El efectivo a cuenta registrado sin tratamiento todavía lleva su IVA, y un CFDI de anticipo se abonó por su documento. Súmalos sin IVA al declarar, menos los ya facturados.',
+  // ==== end of MNE-001-914 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
     'Registra una declaración mensual de IVA o de ISR provisional ya presentada en el portal del SAT: su acuse, lo que quedó a cargo o a favor, su pago y, en el IVA, los saldos que acreditó',
