@@ -8,6 +8,7 @@ import {
   filasDelCatalogo,
   medir,
   render,
+  report,
   rutaDe,
 } from '../../scripts/catalogo-estado.js';
 
@@ -160,6 +161,48 @@ describe('render', () => {
     // Publicarlo como si fuera verificación sería el error que este bloque
     // viene a quitar, no a repetir.
     expect(bloque).toContain('no prueba que siga apuntando a lo mismo');
+  });
+});
+
+// MNE-001-1013: every figure the block printed moved with each new leaf
+// (rows, invocable rows, phase 1, the family table, the citation total), so
+// two PRs that each added one collided on GitHub's three-way merge whenever
+// their figures moved by different amounts. The figures are still measured,
+// and `npm run catalogo:estado` prints them; the committed block keeps only
+// what a new leaf does not move.
+describe('the committed block does not move when a PR adds a leaf (MNE-001-1013)', () => {
+  const base = [
+    '| `mnemosine doctor` · `revisar` | x | y | ✅ src/index.ts:1 | lectura | ✓ | 1 |',
+    '| `mnemosine period list` · `a` | x | y | ✅ src/index.ts:1 | lectura | ✓ | 1 |',
+    '| `mnemosine period list --json` · `b` | x | y | ❌ z | lectura | ✓ | 2 |',
+  ].join('\n');
+  const withLeaf = (row: string): string => `${base}\n${row}`;
+
+  it('a new row, with its own state, phase and citation, renders the same block', () => {
+    const before = render(medir(base));
+    for (const row of [
+      '| `mnemosine doctor probe` · `x` | a | b | ✅ src/index.ts:2 | lectura | ✓ | 1 |',
+      '| `mnemosine bank probe` · `x` | a | b | 🟡 package.json:1 | escritura | ✗ | 2 |',
+      '| `mnemosine zz-new-family run` · `x` | a | b | ❌ no existe | lectura | ✓ | 3 |',
+    ]) {
+      expect(render(medir(withLeaf(row))), row).toBe(before);
+    }
+  });
+
+  it('the figures are still measured, and the report prints them', () => {
+    const e = medir(withLeaf('| `mnemosine doctor probe` · `x` | a | b | 🟡 src/index.ts:2 | lectura | ✓ | 1 |'));
+    expect(e.filas).toBe(4);
+    const text = report(e);
+    expect(text).toContain('**4** filas');
+    expect(text).toContain('| `period` |');
+  });
+
+  it('the block still goes stale when a fact it prints changes', () => {
+    // A citation that stops resolving, and a route catalogued twice more,
+    // are the facts the block keeps; `--check` compares it byte for byte.
+    const before = render(medir(base));
+    expect(render(medir(withLeaf('| `mnemosine x` | a | b | ✅ src/gone/never-here.ts:1 | lectura | ✓ | 2 |')))).not.toBe(before);
+    expect(render(medir(withLeaf('| `mnemosine doctor --json` · `x` | a | b | ✅ z | lectura | ✓ | 2 |')))).not.toBe(before);
   });
 });
 
