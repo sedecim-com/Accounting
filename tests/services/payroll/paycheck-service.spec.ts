@@ -147,6 +147,9 @@ function prepararLecturas(empleado: Record<string, unknown> = EMPLEADO_MX): void
     if (/FROM pay_runs/.test(sql)) return { rows: [{ id: 'run-1', pay_period_id: 'per-1', entity_id: 'ent-1', run_type: 'regular' }] };
     // No other run of the period has paid this employee (#430).
     if (/FROM paychecks/.test(sql)) return { rows: [{ paychecks: 0, taxable: '0', subsidy: '0' }] };
+    // MNE-001-1008: with no annual_salary the paycheck reads the minimum wages of the pay
+    // date to say whether art. 96 went unmeasured. No row in force: it says nothing.
+    if (/FROM tax_parameters/.test(sql)) return { rows: [] };
     throw new Error(`consulta inesperada en la prueba: ${sql.slice(0, 60)}`);
   });
 }

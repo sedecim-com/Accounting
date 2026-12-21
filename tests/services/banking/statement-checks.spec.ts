@@ -562,7 +562,7 @@ describe('tipoDeMovimiento', () => {
 // a una opinión, y por eso es la que más falta hacía poder ejercitar sin base.
 // ============================================================
 
-const CUENTA_MXN = { currency_code: 'MXN', account_type: 'checking' };
+const CUENTA_MXN = { account_name: 'Operativa MXN', currency_code: 'MXN', account_type: 'checking' };
 
 const leido = (over: Partial<ExtractoLeido> = {}): ExtractoLeido => ({
   formato: 'csv',
@@ -665,7 +665,7 @@ describe('normalizarExtracto', () => {
   });
 
   it('avisa que la caja chica se concilia contra arqueo', () => {
-    const n = normalizarExtracto(leido({ saldoInicial: '0' }), { currency_code: 'MXN', account_type: 'petty-cash' }, null, {});
+    const n = normalizarExtracto(leido({ saldoInicial: '0' }), { account_name: 'Caja chica', currency_code: 'MXN', account_type: 'petty-cash' }, null, {});
     expect(n.avisos.join(' ')).toContain('arqueo');
   });
 
@@ -694,7 +694,7 @@ describe('normalizarExtracto', () => {
       for (const type of ['checking', 'savings', 'petty-cash', 'escrow']) {
         let error: unknown;
         try {
-          normalizarExtracto(card(), { currency_code: 'USD', account_type: type }, null, {});
+          normalizarExtracto(card(), { account_name: 'Lakeside', currency_code: 'USD', account_type: type }, null, {});
         } catch (e) {
           error = e;
         }
@@ -707,7 +707,7 @@ describe('normalizarExtracto', () => {
     });
 
     it('enters a credit card account with the debt positive and the chain closing', () => {
-      const n = normalizarExtracto(card(), { currency_code: 'USD', account_type: 'credit-card' }, null, {});
+      const n = normalizarExtracto(card(), { account_name: 'Lakeside Card', currency_code: 'USD', account_type: 'credit-card' }, null, {});
       expect(n.saldoFinal).toBe('492.5000');
       // 492.50 − (100.00 − 250.00 + 42.50) = 600.00 owed at the start.
       expect(n.saldoInicial).toBe('600.0000');
