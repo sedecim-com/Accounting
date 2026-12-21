@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { query } from '../database/connection.js';
+import { safeErrorLog } from '../utils/safe-error-log.js';
 import type { AgentContext } from './context.js';
 import type { IngestStatus } from './ingest-service.js';
 
@@ -278,7 +279,7 @@ export async function conCorridaRegistrada<T>(opts: {
   try {
     resultado = await cuerpo(corridaId);
   } catch (err) {
-    await anotar(null, (err as Error).message ?? String(err));
+    await anotar(null, err instanceof Error ? safeErrorLog(err).message : String(err));
     throw err;
   }
   await anotar(resultado);
