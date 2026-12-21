@@ -2351,8 +2351,8 @@ export const PRUEBAS_DE_CONDUCTA: PruebaDeConducta[] = [
       },
       {
         archivo: 'src/index.ts',
-        de: "stack: err instanceof Error ? err.stack : undefined });\n    process.exit(1);\n",
-        a: "stack: err instanceof Error ? err.stack : undefined });\n",
+        de: "stack: err instanceof Error ? safeErrorLog(err).stack : undefined });\n    process.exit(1);\n",
+        a: "stack: err instanceof Error ? safeErrorLog(err).stack : undefined });\n",
         porque: 'start() logs the refusal and never exits: the process lingers with an open pool and no server',
       },
     ],
