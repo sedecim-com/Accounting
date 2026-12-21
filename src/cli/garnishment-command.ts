@@ -77,11 +77,10 @@ import {
 //   · `remit` (:1673) — phase 3, irreversible and external, which would force
 //     `--dry-run`, `--yes`, `--idempotency-key` and a `llave` declaration
 //     against a remittance rail that does not exist.
-//   · `pension-alimenticia record` (:1677) — not shipped, and the writer
-//     refuses the type as well. The reason is in the service's header and in
-//     the refusal itself: the gate at paycheck-service.ts:493 means such an
-//     order withholds nothing, and the caps the engine would apply are the
-//     CCPA's, not LFT art. 110 in a dated table.
+//   · `pension-alimenticia record` (:1677) — not shipped as a leaf of its own:
+//     `garnishment record --type pension_alimenticia` files it for a Mexican
+//     worker, and the Mexican paycheck withholds it (MNE-001-307,
+//     src/services/payroll/mx/maintenance-orders.ts).
 //
 // THIS FILE IS BORN IN ENGLISH, AND IT HAS NO CHOICE. `scripts/language-status`
 // gives a file with no baseline entry a floor of ZERO in every lane, so a
@@ -187,9 +186,8 @@ function listRow(row: GarnishmentRow): Row {
 // every leaf whose help never invokes the binary, reads or not, and a family
 // that documents one of its mutating leaves has to document them all.
 //
-// English prose (the node's language); the data is a US payroll, because the
-// cascade only runs for US employees today and an example a Mexican employee
-// would be an example of a refusal.
+// English prose (the node's language); the data is a US payroll, except the
+// Mexican maintenance order, the one type a Mexican wage admits (LFT art. 112).
 // ============================================================
 const EXAMPLES = {
   record: `
@@ -205,6 +203,10 @@ Examples:
   # Rehearse the real path and undo it: same refusals, same boundary, and it
   # prints the cascade the order would be joining. Nothing is written.
   mnemosine garnishment record E-1042 --type creditor --percent-disposable 15 --court "JP Precinct 3" --start 2026-08-01 --dry-run
+  # A Mexican maintenance order at 20 % of the perceptions less the ISR and the
+  # IMSS («previas deducciones de ley»); --percent-gross is the total of the
+  # perceptions, --amount a fixed amount per pay period. It takes no CCPA flag.
+  mnemosine garnishment record MX-0007 --type pension_alimenticia --percent-disposable 20 --court "Juzgado Primero de lo Familiar" --case 1234/2026 --start 2026-10-01
 `,
   list: `
 Examples:
@@ -366,7 +368,11 @@ export function registerGarnishmentCommand(program: Command, deps: GarnishmentCo
       // disposable earnings, and this leaf shows the operator the queue they
       // just joined, in the sequence payday will use.
       if (filed.cascade.length > 1) {
-        err.write(deps.palette.yellow(`  ⚠ ${t('payroll.garnishment.record.cascade', { count: filed.cascade.length })}\n`));
+        // A Mexican order joins no CCPA cascade: its paycheck refuses what would go below zero (MNE-001-307).
+        const key = filed.order.garnishment_type === 'pension_alimenticia'
+          ? 'payroll.garnishment.record.maintenance_cascade'
+          : 'payroll.garnishment.record.cascade';
+        err.write(deps.palette.yellow(`  ⚠ ${t(key, { count: filed.cascade.length })}\n`));
         for (const o of filed.cascade) {
           const row = { type: o.garnishment_type, rank: o.rank, priority: o.priority, amountType: o.amount_type, amountValue: o.amount_value };
           err.write(deps.palette.dim(`      ${t('payroll.garnishment.record.cascade_row', row)}\n`));

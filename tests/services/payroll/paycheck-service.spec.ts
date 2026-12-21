@@ -119,7 +119,7 @@ function insercionDelRecibo(): { sql: string; params: unknown[] } {
 const EMPLEADO_MX = {
   id: 'emp-1', country_code: 'MX', sbc: '500', tipo_regimen_sat: '02', riesgo_puesto: '01',
   infonavit_credit_type: 'factor', infonavit_credit_value: '0.2',
-  w4_data: {}, work_state: null, residence_state: null, work_city: null,
+  w4_data: {}, work_state: null, residence_state: null, work_city: null, maintenance_orders: [],
 };
 
 const PERIODO = {

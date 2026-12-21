@@ -7624,10 +7624,20 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.garnishment.record.missing': 'Falta {flags}. Una orden sin tipo no se puede calcular, una sin autoridad emisora no se puede rastrear hasta el juzgado que la dictó, y `start_date` es NOT NULL.',
   'payroll.garnishment.record.rehearsal': 'Ensayo: la transacción se deshizo. No se registró ninguna orden.',
   'payroll.garnishment.record.cascade': 'este trabajador tiene ahora {count} órdenes vivas. El día de pago las toma en esta secuencia (sus topes combinados se cotejaron contra el ingreso disponible antes de registrar):',
+  'payroll.garnishment.record.maintenance_cascade': 'este trabajador tiene ahora {count} órdenes de pensión alimenticia vivas. Cada recibo las retiene todas después de los impuestos, y se rechaza si tomarían más de lo que le queda:',
   'payroll.garnishment.record.cascade_row': '{type} · rango {rank} · prioridad {priority} · {amountType} {amountValue}',
   'payroll.garnishment.list.status_unknown': '--status {values}: una orden está activa o archivada. Usa -a/--all para las dos.',
   'payroll.garnishment.list.none': 'Ninguna orden de embargo coincide. Aquí no se está reteniendo nada.',
   'payroll.garnishment.archive.stays_on_file': 'La orden sigue en el expediente. Lo que se detuvo es la retención: el motor lee is_active y nada más.',
+  // MNE-001-307 (#1330): the Mexican maintenance order. `flags` and `type` are literals; `orders` lists ids with their case.
+  'error.VALIDATION_ERROR.garnishment.maintenance_order_not_mx':
+    'pension_alimenticia es la orden mexicana de pensión alimenticia de los arts. 110 fr. V y 112 de la LFT, que retiene el recibo mexicano, y este empleado no cobra bajo la ley mexicana (country_code "{country}"). Para un empleado de EE. UU. la cascada la leería como manutención con los topes del título III de la CCPA, que no es la orden que dictó el juez: registra una orden de manutención estadounidense como child_support. No se escribió nada.',
+  'error.VALIDATION_ERROR.garnishment.mx_wage_not_garnishable':
+    'Este empleado cobra bajo la ley mexicana, y el salario mexicano sólo se embarga por pensión alimenticia. LFT art. 112: «Los salarios de los trabajadores no podrán ser embargados, salvo el caso de pensiones alimenticias decretadas por la autoridad competente…» y «Los patrones no están obligados a cumplir ninguna otra orden judicial o administrativa de embargo.» Se rechaza una orden {type}, y la cascada de los demás tipos sólo corre para empleados de EE. UU. Si un juez decretó alimentos, regístrala como pension_alimenticia. No se escribió nada.',
+  'error.VALIDATION_ERROR.garnishment.maintenance_takes_no_ccpa':
+    '{flags}: una pension_alimenticia no lleva ninguna. Contestan los topes del título III de la CCPA y la exención de la Pub 1494 de una orden estadounidense; la LFT no pone tope a la pensión alimenticia, y la cifra que escribió el juez es la orden. Quítalas. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.maintenance_above_net':
+    'Se rechaza el recibo de {employee}: sus órdenes de pensión alimenticia retienen {withheld} y le quedan {available} después de los impuestos y de los demás descuentos. La ley no pone tope a la pensión alimenticia (LFT arts. 97 fr. I y 110 fr. V), así que no se recorta, y no se puede retener dinero que no existe. Órdenes: {orders}. Coteja el importe registrado con el oficio del juzgado, o archiva la orden que ya no aplica. No se escribió nada.',
   'payrun.type_unknown': 'se esperaba uno de {types}',
   // ==== end of I8b · payroll ====
   // ==== I8b · run-time strings by key, family report (MNE-001-807, issue #150) ====
@@ -9334,9 +9344,9 @@ export const ES: Record<keyof typeof EN, string> = {
     'Registra una orden judicial ya dictada, con su fundamento, su autoridad y sus topes',
   'help.garnishment.record.argument.employee': 'número de empleado o id contra el que va la orden',
   'help.garnishment.record.option.type': 'el tipo de orden, en el vocabulario que guarda la columna',
-  'help.garnishment.record.option.amount': 'un importe fijo por periodo',
+  'help.garnishment.record.option.amount': 'un importe fijo por periodo de pago (una orden mexicana: se retiene sólo en la corrida ordinaria)',
   'help.garnishment.record.option.percent_disposable':
-    'un porcentaje del ingreso DISPONIBLE (bruto menos los impuestos del empleado)',
+    'un porcentaje del ingreso DISPONIBLE: el bruto menos los impuestos retenidos (en México, el ISR y la cuota del IMSS)',
   'help.garnishment.record.option.percent_gross':
     'un porcentaje del salario BRUTO: dinero distinto del de --percent-disposable',
   'help.garnishment.record.option.priority': 'desempate DENTRO de un rango legal; no decide el rango',
