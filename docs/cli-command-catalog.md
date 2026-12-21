@@ -22,15 +22,16 @@ sin que la superficie se vuelva incoherente en el camino.
 
 ## Qué tan lejos está el sistema
 
-El tamaño del catálogo no se escribe aquí: lo cuenta el bloque generado de abajo sobre las propias filas. No es una lista de deseos: cada renglón fue escrito
+El tamaño del catálogo no se escribe aquí: lo cuenta `npm run catalogo:estado` sobre las propias filas, y lo imprime. No es una lista de deseos: cada renglón fue escrito
 contra la investigación del proceso real y después verificado abriendo el archivo del repo que dice
 implementarlo. Esa verificación es lo que produce el dato más útil del documento:
 
 Aquí había una tabla con ese reparto, escrita a mano. Cuando se contrastó, las filas ya contaban
-otra cosa: un espejo más, desincronizado de lo que reflejaba. El reparto lo publica
-ahora el bloque generado de abajo, contado sobre las filas.
+otra cosa: un espejo más, desincronizado de lo que reflejaba. El reparto lo imprime
+ahora `npm run catalogo:estado`, contado sobre las filas; no se guarda en el documento,
+porque cambia con cada comando nuevo y hacía chocar a dos PR que añadían uno (MNE-001-1013).
 
-La lectura correcta del reparto de arriba —la mayor parte de las filas aún sin motor— no es "el sistema está vacío" sino lo contrario: **más de un
+La lectura correcta de ese reparto —la mayor parte de las filas aún sin motor— no es "el sistema está vacío" sino lo contrario: **más de un
 tercio de una superficie contable completa ya tiene motor**, que es muchísimo para un sistema de este
 tiempo de vida. Lo que falta casi nunca es el álgebra contable —esa está— sino los bordes: filtros,
 modos de previsualización, exportadores y los objetos que nadie ha modelado todavía.
@@ -38,7 +39,7 @@ modos de previsualización, exportadores y los objetos que nadie ha modelado tod
 El símbolo de cada fila sigue siendo un juicio humano sobre el BACKEND y se revisa a mano; lo que
 deja de escribirse es el RECUENTO. La pregunta distinta
 —cuántos de estos comandos se pueden teclear hoy— no se escribe: se deriva del
-árbol de comandos del binario, y el bloque que sigue lo hace en cada corrida.
+árbol de comandos del binario, y `npm run catalogo:estado` lo hace en cada corrida.
 
 <!-- ESTADO-GENERADO:INICIO -->
 
@@ -49,42 +50,17 @@ deja de escribirse es el RECUENTO. La pregunta distinta
 
 ### Cuánto de este catálogo existe ya
 
-El binario ejecuta hoy **339 comandos** repartidos en **86 familias** de primer nivel. De las **1670** filas del catálogo, **322** (19.3 %) ya se pueden invocar.
+Las cifras no se guardan aquí: cuántos comandos ejecuta el binario, cuántas filas ya se pueden invocar, el reparto del motor, la fase 1, el objetivo comprometible y la tabla por familia cambian con cada comando nuevo, y guardarlas hacía chocar a dos PR que añadían uno cada uno (MNE-001-1013). Se preguntan al árbol: `npm run catalogo:estado` las cuenta sobre las filas y el binario de hoy, y las imprime.
 
-Del motor que cada comando necesita, **350** filas lo declaran completo, **373** a medias y **947** inexistente.
+**17 rutas** están catalogadas en más de una sección (**22** filas repetidas — el plan estimaba a mano «5 solapamientos»; contados por el instrumento son estos, S0.7): `close` ×6, `statement show` ×3, `audit list` ×2, `cfdi anomaly list` ×2, `cfdi check` ×2, `cfdi list` ×2, `cfdi reconcile` ×2, `cfdi show` ×2, `close ap` ×2, `entry create` ×2, `ingest` ×2, `init` ×2, `job run-due` ×2, `period list` ×2, `period show` ×2, `report snapshot diff live` ×2, `year carry-forward run` ×2. Ninguna fila se borra: cada sección describe el comando desde su dominio y el REGISTRY §5 reparte la propiedad — pero el total de filas NO es un total de comandos, y presupuestar por fila contaría dos veces estas rutas.
 
-**Fase 1** —«sin esto no se puede llevar una contabilidad completa desde el CLI»— son **403** filas, de las que **233** ya se teclean.
-
-**El objetivo comprometible son 1427 filas** (S0.5): las **243** de fase 3 cuyo motor no existe quedan declaradas fuera — analítica y consolidación sobre motores inexistentes no es deuda sino aspiración, y se conservan como respaldo. El corte es mecánico (fase 3 y ❌), así que una fila que gane motor vuelve a contarse sola.
-
-Contadas por COMANDO, las 1670 filas son **1648 rutas únicas**: **17 rutas** están catalogadas en más de una sección (**22** filas repetidas — el plan estimaba a mano «5 solapamientos»; contados por el instrumento son estos, S0.7): `close` ×6, `statement show` ×3, `audit list` ×2, `cfdi anomaly list` ×2, `cfdi check` ×2, `cfdi list` ×2, `cfdi reconcile` ×2, `cfdi show` ×2, `close ap` ×2, `entry create` ×2, `ingest` ×2, `init` ×2, `job run-due` ×2, `period list` ×2, `period show` ×2, `report snapshot diff live` ×2, `year carry-forward run` ×2. Ninguna fila se borra: cada sección describe el comando desde su dominio y el REGISTRY §5 reparte la propiedad — pero el total de filas NO es un total de comandos, y presupuestar por fila contaría dos veces estas rutas.
-
-| Familia | En el catálogo | Ya invocables |
-|---|---:|---:|
-| `bank` | 123 | 34 |
-| `entry` | 36 | 16 |
-| `account` | 21 | 16 |
-| `bill` | 42 | 12 |
-| `sat` | 23 | 11 |
-| `vendor` | 28 | 10 |
-| `receipt` | 15 | 10 |
-| `customer` | 26 | 9 |
-| `invoice` | 19 | 9 |
-| `entity` | 13 | 9 |
-| `asset` | 67 | 8 |
-| `cfdi` | 46 | 8 |
-| `report` | 32 | 8 |
-| `closing` | 37 | 7 |
-| `period` | 15 | 7 |
-| `e-accounting` | 12 | 7 |
-
-**1 de 604** citas `archivo:línea` ya no resuelven — 1 a archivos que se borraron (src/services/integrations/email/sendgrid-adapter.ts).
+**1** cita `archivo:línea` ya no resuelve — 1 a archivos que se borraron (src/services/integrations/email/sendgrid-adapter.ts).
 
 _Que una cita resuelva no prueba que siga apuntando a lo mismo: sólo que el archivo existe y tiene esa línea. El juicio ✅/🟡/❌ de cada fila es humano y se revisa a mano._
 
 <!-- ESTADO-GENERADO:FIN -->
 
-Por urgencia — el recuento por fase lo publica el bloque generado; aquí sólo el criterio de corte:
+Por urgencia — el recuento por fase lo imprime `npm run catalogo:estado`; aquí sólo el criterio de corte:
 
 | Fase | Criterio |
 |---|---|

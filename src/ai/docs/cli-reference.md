@@ -13,9 +13,9 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 300 of 472 subcommands
-  that declare it; the rest answer `-t` with "unknown option", so prefer the
-  long spelling and you never have to check.
+  spelling is `-T` at the root and `-t` only on the subcommands whose own
+  section below lists `-t, --tenant`; the rest answer `-t` with "unknown
+  option", so prefer the long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
   carried it — on every command, including the ones that never query.
 - A well-formed tenant that does NOT exist exits 3 when it came from the
