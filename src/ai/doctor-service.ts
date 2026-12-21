@@ -235,11 +235,11 @@ export async function checkEntities(): Promise<CheckResult> {
     return {
       ...CHECK_IDENTITIES.entities,
       level: 'fail',
-      detail: 'no active entities',
-      fix: 'mnemosine init  (or npm run seed for demo data)',
+      detail: t('doctor.entities.none'),
+      fix: t('doctor.entities.none_fix', { init: 'mnemosine init', seed: 'npm run seed' }),
     };
   }
-  return { ...CHECK_IDENTITIES.entities, level: 'ok', detail: `${n} active` };
+  return { ...CHECK_IDENTITIES.entities, level: 'ok', detail: t('doctor.entities.ok', { count: n }) };
 }
 
 
@@ -260,17 +260,17 @@ export async function checkAccountRoles(): Promise<CheckResult> {
      GROUP BY e.id, e.name`
   );
   if (r.rows.length === 0) {
-    return { ...CHECK_IDENTITIES.accountRoles, level: 'ok', detail: 'no active entities to check' };
+    return { ...CHECK_IDENTITIES.accountRoles, level: 'ok', detail: t('doctor.account_roles.no_entities') };
   }
   const sinSembrar = r.rows.filter((x) => parseInt(x.mapeados, 10) === 0);
   if (sinSembrar.length > 0) {
     return {
       ...CHECK_IDENTITIES.accountRoles,
       level: 'fail',
-      detail: `${sinSembrar.length} entity(ies) without account roles: ${sinSembrar
-        .map((x) => x.nombre)
-        .slice(0, 3)
-        .join(', ')} — invoices and bills cannot post`,
+      detail: t('doctor.account_roles.unseeded', {
+        count: sinSembrar.length,
+        list: sinSembrar.map((x) => x.nombre).slice(0, 3).join(', '),
+      }),
       fix: 'mnemosine init --section identity',
     };
   }
@@ -314,11 +314,11 @@ export async function checkAccountRoles(): Promise<CheckResult> {
     return {
       ...CHECK_IDENTITIES.accountRoles,
       level: 'fail',
-      detail:
-        `${incompletas.length} Mexican entity(ies) missing IVA roles: ` +
-        incompletas.map((x) => `${x.nombre} → ${x.faltantes}`).slice(0, 3).join('; ') +
-        ' — cash-basis IVA cannot post without all four',
-      fix: 'mnemosine init --section identity  (re-seeds the roles idempotently)',
+      detail: t('doctor.account_roles.iva_missing', {
+        count: incompletas.length,
+        list: incompletas.map((x) => `${x.nombre} → ${x.faltantes}`).slice(0, 3).join('; '),
+      }),
+      fix: t('doctor.account_roles.iva_fix', { command: 'mnemosine init --section identity' }),
     };
   }
 
@@ -326,7 +326,7 @@ export async function checkAccountRoles(): Promise<CheckResult> {
   return {
     ...CHECK_IDENTITIES.accountRoles,
     level: 'ok',
-    detail: `${total} role(s) mapped across ${r.rows.length} entity(ies)`,
+    detail: t('doctor.account_roles.ok', { roles: total, entities: r.rows.length }),
   };
 }
 
@@ -340,15 +340,24 @@ export async function checkAccountRoles(): Promise<CheckResult> {
 export async function checkWithholdingAccounts(scope: { tenantId?: string } = {}): Promise<CheckResult> {
   const off = (await censusWithholdingLayout(scope)).filter(needsSync);
   if (off.length === 0) {
-    return { ...CHECK_IDENTITIES.withholdingAccounts, level: 'ok', detail: 'withholding roles follow withholding_accounts_layout' };
+    return {
+      ...CHECK_IDENTITIES.withholdingAccounts,
+      level: 'ok',
+      detail: t('doctor.withholding_accounts.ok', { key: 'withholding_accounts_layout' }),
+    };
   }
   return {
     ...CHECK_IDENTITIES.withholdingAccounts,
     level: 'warn',
-    detail:
-      `${off.length} entity(ies) whose withholding roles do not follow withholding_accounts_layout: ` +
-      off.slice(0, 3).map((p) => `${p.entityName} (${describeWithholdingPlan(p).join('; ')})`).join(' · '),
-    fix: 'mnemosine account role sync --entity <entity> --dry-run, then without --dry-run',
+    // NOTE: the plan between parentheses is `describeWithholdingPlan`'s, shared
+    // with `account role sync --dry-run` and the close checklist; it is keyed
+    // with them, in src/services/accounting, not here.
+    detail: t('doctor.withholding_accounts.off', {
+      count: off.length,
+      key: 'withholding_accounts_layout',
+      list: off.slice(0, 3).map((p) => `${p.entityName} (${describeWithholdingPlan(p).join('; ')})`).join(' · '),
+    }),
+    fix: t('doctor.withholding_accounts.fix', { command: 'mnemosine account role sync --entity <entity>' }),
   };
 }
 
@@ -399,6 +408,11 @@ interface LookupTableSpec {
    */
   requiredKeys?: { column: string; values: readonly string[] };
   level: CheckLevel;
+  /**
+   * What breaks, and what fixes it: getters over `doctor.lookup.<id with _>`
+   * (MNE-001-1168), read in the language of the run. A fix that is code to
+   * run, not prose, stays a literal.
+   */
   breaks: string;
   fix: string;
 }
@@ -413,7 +427,9 @@ export const LOOKUP_TABLES: LookupTableSpec[] = [
     appliesWhen: { table: 'employees', where: "status = 'active'" },
     requiredKeys: { column: 'bucket', values: REQUIRED_BUCKETS },
     level: 'fail',
-    breaks: 'a pay run cannot post — postPayRunToGL throws on the first bucket it cannot resolve',
+    get breaks(): string {
+      return t('doctor.lookup.payroll_account_mapping.breaks');
+    },
     fix: 'seedPayrollAccountMapping(entityId, tenantId, country, userId)',
   },
   {
@@ -424,10 +440,12 @@ export const LOOKUP_TABLES: LookupTableSpec[] = [
     },
     appliesWhen: { table: 'xml_documents' },
     level: 'warn',
-    breaks:
-      'every received CFDI falls through to the historical-pattern guess, so account inference ' +
-      'is worse than it needs to be (it still works — this is quality, not a blocker)',
-    fix: 'map the ClaveProdServ codes this client actually receives',
+    get breaks(): string {
+      return t('doctor.lookup.sat_code_mappings.breaks');
+    },
+    get fix(): string {
+      return t('doctor.lookup.sat_code_mappings.fix');
+    },
   },
   {
     // GRADUADA DESDE LA COMPROBACIÓN ESTÁTICA.
@@ -448,10 +466,12 @@ export const LOOKUP_TABLES: LookupTableSpec[] = [
     },
     appliesWhen: { table: 'employees', where: "country_code = 'US' AND status = 'active'" },
     level: 'fail',
-    breaks:
-      'forms 940 and 941 SUM this table, so with no rows they report ZERO employer tax — ' +
-      'a filed return with a false figure, not a missing feature',
-    fix: 'the pay run must write the employer side of each tax as it posts; until it does, do not file 940/941',
+    get breaks(): string {
+      return t('doctor.lookup.employer_tax_liabilities.breaks');
+    },
+    get fix(): string {
+      return t('doctor.lookup.employer_tax_liabilities.fix');
+    },
   },
 ];
 
@@ -541,7 +561,7 @@ export async function checkLookupTables(): Promise<CheckResult[]> {
         id: spec.id,
         name: spec.label,
         level: 'ok',
-        detail: 'no entity uses this capability yet',
+        detail: t('doctor.lookup.unused'),
       });
       continue;
     }
@@ -568,10 +588,12 @@ export async function checkLookupTables(): Promise<CheckResult[]> {
           id: spec.id,
           name: spec.label,
           level: spec.level,
-          detail:
-            `${incomplete.length} entity(ies) missing required ${spec.requiredKeys.column}(s): ` +
-            incomplete.map((r) => `${r.nombre} → ${r.faltantes}`).slice(0, 3).join('; ') +
-            ` — ${spec.breaks}`,
+          detail: t('doctor.lookup.missing_keys', {
+            count: incomplete.length,
+            column: spec.requiredKeys.column,
+            list: incomplete.map((r) => `${r.nombre} → ${r.faltantes}`).slice(0, 3).join('; '),
+            breaks: spec.breaks,
+          }),
           fix: spec.fix,
         });
         continue;
@@ -584,9 +606,13 @@ export async function checkLookupTables(): Promise<CheckResult[]> {
         id: spec.id,
         name: spec.label,
         level: spec.level,
-        detail:
-          `${empty.length} of ${rows.rows.length} entity(ies) have no ${spec.table} rows ` +
-          `(${empty.map((r) => r.nombre).slice(0, 3).join(', ')}) — ${spec.breaks}`,
+        detail: t('doctor.lookup.empty', {
+          count: empty.length,
+          total: rows.rows.length,
+          table: spec.table,
+          list: empty.map((r) => r.nombre).slice(0, 3).join(', '),
+          breaks: spec.breaks,
+        }),
         fix: spec.fix,
       });
       continue;
@@ -597,7 +623,7 @@ export async function checkLookupTables(): Promise<CheckResult[]> {
       id: spec.id,
       name: spec.label,
       level: 'ok',
-      detail: `${total} row(s) across ${rows.rows.length} entity(ies)`,
+      detail: t('doctor.lookup.ok', { rows: total, entities: rows.rows.length }),
     });
   }
 
@@ -981,27 +1007,27 @@ export function checkEncryptionKey(): CheckResult {
     return {
       ...CHECK_IDENTITIES.encryptionKey,
       level: 'warn',
-      detail: 'ENCRYPTION_KEY not set (the code default is used)',
-      fix: 'openssl rand -hex 32  → ENCRYPTION_KEY in .env',
+      detail: t('doctor.encryption_key.unset'),
+      fix: t('doctor.encryption_key.unset_fix', { command: 'openssl rand -hex 32' }),
     };
   }
   if (/^0+$/.test(key)) {
     return {
       ...CHECK_IDENTITIES.encryptionKey,
       level: 'fail',
-      detail: 'ENCRYPTION_KEY is the EXAMPLE key (zeros): "encrypted" data is not protected',
-      fix: 'openssl rand -hex 32  → replace ENCRYPTION_KEY in .env',
+      detail: t('doctor.encryption_key.example'),
+      fix: t('doctor.encryption_key.example_fix', { command: 'openssl rand -hex 32' }),
     };
   }
   if (key.length !== 64) {
     return {
       ...CHECK_IDENTITIES.encryptionKey,
       level: 'fail',
-      detail: `ENCRYPTION_KEY is ${key.length} characters long; 64 hex expected`,
+      detail: t('doctor.encryption_key.length', { length: key.length }),
       fix: 'openssl rand -hex 32',
     };
   }
-  return { ...CHECK_IDENTITIES.encryptionKey, level: 'ok', detail: 'own 256-bit key' };
+  return { ...CHECK_IDENTITIES.encryptionKey, level: 'ok', detail: t('doctor.encryption_key.ok') };
 }
 
 
