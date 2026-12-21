@@ -430,6 +430,40 @@ describe('getCandidates · the direction of the movement picks the ledger side (
     await findBestMatch('cta-1', movimientoCompleto({ amount: '0.0000' }), ALCANCE);
     expect(tables()).toEqual([]);
   });
+
+  // MNE-001-1177: a card statement is stored debt positive (MNE-001-1154), so
+  // on a credit-card account the sign reads the other way round.
+  describe('on a credit-card account the liability sign decides (MNE-001-1177)', () => {
+    beforeEach(() => {
+      mockFindByIdInScope.mockResolvedValue({ entity_id: 'ent-1', gl_account_id: 'gl-1', account_type: 'credit-card' });
+    });
+
+    it('a card charge (+) reads payables and CREDIT book lines', async () => {
+      await findBestMatch('cta-1', movimientoCompleto({ amount: '1160.0000' }), ALCANCE);
+      expect(tables()).toEqual(['bills', 'jel']);
+      expect(jelSql()).toContain('jel.credit_amount IS NOT NULL');
+      expect(jelSql()).not.toContain('jel.debit_amount IS NOT NULL');
+    });
+
+    it('a payment to the card (−) reads receivables and DEBIT book lines', async () => {
+      await findBestMatch('cta-1', movimientoCompleto({ amount: '-1160.0000' }), ALCANCE);
+      expect(tables()).toEqual(['invoices', 'jel']);
+      expect(jelSql()).toContain('jel.debit_amount IS NOT NULL');
+      expect(jelSql()).not.toContain('jel.credit_amount IS NOT NULL');
+    });
+
+    it('a zero card movement reads neither', async () => {
+      await findBestMatch('cta-1', movimientoCompleto({ amount: '0.0000' }), ALCANCE);
+      expect(tables()).toEqual([]);
+    });
+  });
+
+  it('reads the account type with the account, in scope', async () => {
+    await findBestMatch('cta-1', movimientoCompleto({ amount: '1160.0000' }), ALCANCE);
+    expect(mockFindByIdInScope).toHaveBeenCalledWith(
+      'bank_accounts', 'cta-1', ALCANCE, { columns: 'entity_id, gl_account_id, account_type' }
+    );
+  });
 });
 
 // ============================================================

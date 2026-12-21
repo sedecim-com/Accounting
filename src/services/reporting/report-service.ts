@@ -3645,6 +3645,53 @@ export async function queryWithholdingNetByEntry(
   return r.rows;
 }
 
+/** MNE-001-914 · What one posted entry of a receipt recorded with an IVA treatment nets on one advance account. */
+export interface TreatedAdvanceNetRow {
+  account_id: string;
+  entry_id: string;
+  /** Credit-positive: an advance account is a liability. */
+  net: string;
+  credit: string;
+}
+
+/**
+ * MNE-001-914 · The posted entries on the advance accounts between two dates,
+ * closing entries aside, whose source (a mirror's, its original's) is one of
+ * `sources` on a customer receipt recorded with an IVA treatment: one row per
+ * entry and account, with its credit-positive net and its credits alone. What
+ * `treatedAdvancesInRange` (provisional-isr-customer-advances.ts) adds to the
+ * provisional ISR. The original and the receipt are bound to the entity.
+ */
+export async function queryTreatedAdvanceNetByEntry(
+  entityId: string,
+  accountIds: readonly string[],
+  sources: readonly string[],
+  from: string,
+  through: string,
+  client?: pg.PoolClient
+): Promise<TreatedAdvanceNetRow[]> {
+  const text = `SELECT l.account_id, je.id AS entry_id,
+            SUM(COALESCE(l.credit_amount, 0) - COALESCE(l.debit_amount, 0))::text AS net,
+            SUM(COALESCE(l.credit_amount, 0))::text AS credit
+       FROM journal_entries je
+       JOIN journal_entry_lines l ON l.journal_entry_id = je.id
+       LEFT JOIN journal_entries o ON o.id = je.reverses_entry_id AND o.entity_id = $1
+       JOIN customer_payments cp ON cp.id = COALESCE(o.source_id, je.source_id) AND cp.entity_id = $1
+                                AND cp.advance_factor_type IS NOT NULL
+      WHERE je.entity_id = $1 AND je.status = 'posted'
+        AND je.entry_date >= $2::date AND je.entry_date <= $3::date
+        AND COALESCE(o.source_type, je.source_type) = ANY($5::text[])
+        AND l.account_id = ANY($4::uuid[])
+        ${predicadoSinCierre()}
+      GROUP BY l.account_id, je.id
+      ORDER BY je.id`;
+  const values = [entityId, from, through, [...accountIds], [...sources]];
+  const r = client
+    ? await client.query<TreatedAdvanceNetRow>(text, values)
+    : await query<TreatedAdvanceNetRow>(text, values);
+  return r.rows;
+}
+
 // ------------------------------------------------------------
 // F01 · AUXILIAR DE CUENTA — saldo inicial → movimientos → final
 //

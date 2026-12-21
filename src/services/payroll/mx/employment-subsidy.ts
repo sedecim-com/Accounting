@@ -6,6 +6,9 @@ import { AccountingError } from '../../../utils/errors.js';
 import { legalParameterAt } from '../../jurisdiction/legal-parameters.js';
 import type { PayFrequency } from '../tax-engine/tax-engine.interface.js';
 import { payrollDataGap } from '../tax-engine/tax-tables.js';
+// Types only: minimum-wage-worker.ts imports this module, and a type import
+// leaves no import cycle at run time.
+import type { MINIMUM_WAGE_ISR_DETAIL, MinimumWageIsr } from './minimum-wage-worker.js';
 
 // ============================================================
 // MX · THE 2026 EMPLOYMENT SUBSIDY: A SHARE OF THE UMA, ROUNDED BY POLICY
@@ -187,7 +190,11 @@ export interface OtherPaychecksInPeriod {
   paychecks: number;
   /** Their ISR base (`paychecks.taxable_wages_isr`). */
   taxableIsr: Decimal;
-  /** The tariff ISR they caused, before the subsidy (`paychecks.isr_withheld`). */
+  /**
+   * The tariff ISR they caused, before the subsidy (`paychecks.isr_withheld`).
+   * A paycheck that credited the subsidy of paychecks art. 96 spared stores
+   * its ISR net of that credit (`subsidyNotWithheldCredited`, MNE-001-1009).
+   */
   isr: Decimal;
   /** The subsidy they caused: credited against their ISR plus delivered in cash. */
   subsidy: Decimal;
@@ -210,6 +217,14 @@ export interface OtherPaychecksInPeriod {
    * monthly ceiling has already spent.
    */
   subsidyInMonth: Decimal;
+  /**
+   * The subsidy caused by those of them that LISR art. 96 spared from
+   * withholding (MNE-001-923): nothing of it was credited there, since
+   * nothing was withheld (MNE-001-1009).
+   */
+  subsidyNotWithheld: Decimal;
+  /** What later paychecks of the period already credited of that subsidy against their ISR (MNE-001-1009). */
+  subsidyNotWithheldCredited: Decimal;
 }
 
 /**
@@ -227,6 +242,20 @@ export const CONTRIBUTIONS_ELSEWHERE_DETAIL = 'contributions_charged_by_other_pa
  * rename it.
  */
 export const IMSS_WORKER_QUOTA_ABSORBED = 'imss_worker_quota_absorbed';
+
+/**
+ * Where a paycheck of a minimum-wage worker records what it credited of the
+ * subsidy caused by the paychecks of its period that LISR art. 96 spared
+ * (MNE-001-1009, minimum-wage-worker.ts): a field of its
+ * `calculation_details.minimum_wage_isr_exemption`. `otherPaychecksInPeriod`
+ * reads it so that a third run does not credit it again. Persisted: never
+ * rename it.
+ */
+export const SUBSIDY_CREDITED_FROM_PAYCHECKS_NOT_WITHHELD = 'subsidy_credited_from_paychecks_not_withheld';
+// The keys minimum-wage-worker.ts writes, spelled here and checked against its
+// types, so that a rename there fails to compile.
+const ART_96_DETAIL: typeof MINIMUM_WAGE_ISR_DETAIL = 'minimum_wage_isr_exemption';
+const ART_96_NOT_WITHHELD: MinimumWageIsr['treatment'] = 'not_withheld';
 
 /**
  * Reads the employee's paychecks of the other runs of the same pay period,
@@ -257,6 +286,8 @@ export async function otherPaychecksInPeriod(ctx: {
     infonavit_credit: string;
     contribution_base: string;
     subsidy_in_month: string;
+    subsidy_not_withheld: string;
+    subsidy_not_withheld_credited: string;
   }>(
     `SELECT COUNT(*)::int AS paychecks,
             COALESCE(SUM(p.taxable_wages_isr), 0) AS taxable,
@@ -268,6 +299,9 @@ export async function otherPaychecksInPeriod(ctx: {
             COALESCE(SUM(p.infonavit_employer), 0) AS infonavit_employer,
             COALESCE(SUM(p.infonavit_withheld), 0) AS infonavit_credit,
             COALESCE(SUM(p.taxable_wages_imss), 0) AS contribution_base,
+            COALESCE(SUM(p.subsidio_empleo) FILTER (WHERE p.calculation_details -> $7 ->> 'treatment' = $8), 0)
+              AS subsidy_not_withheld,
+            COALESCE(SUM((p.calculation_details -> $7 ->> $9)::numeric), 0) AS subsidy_not_withheld_credited,
             COALESCE((SELECT SUM(m.subsidio_empleo)
                         FROM paychecks m
                         JOIN pay_runs mr ON mr.id = m.pay_run_id AND mr.tenant_id = m.tenant_id
@@ -285,7 +319,10 @@ export async function otherPaychecksInPeriod(ctx: {
         AND pr.pay_period_id = $3
         AND pr.id <> $4
         AND pr.status IN ('calculated', 'approved', 'paid')`,
-    [ctx.tenantId, ctx.employeeId, ctx.payPeriodId, ctx.payRunId, IMSS_WORKER_QUOTA_ABSORBED, ctx.payDate]
+    [
+      ctx.tenantId, ctx.employeeId, ctx.payPeriodId, ctx.payRunId, IMSS_WORKER_QUOTA_ABSORBED, ctx.payDate,
+      ART_96_DETAIL, ART_96_NOT_WITHHELD, SUBSIDY_CREDITED_FROM_PAYCHECKS_NOT_WITHHELD,
+    ]
   );
   const row = r.rows[0];
   const absorbed = new Decimal(row?.imss_quota_absorbed ?? 0);
@@ -300,6 +337,8 @@ export async function otherPaychecksInPeriod(ctx: {
     infonavitCredit: new Decimal(row?.infonavit_credit ?? 0),
     contributionBase: new Decimal(row?.contribution_base ?? 0),
     subsidyInMonth: new Decimal(row?.subsidy_in_month ?? 0),
+    subsidyNotWithheld: new Decimal(row?.subsidy_not_withheld ?? 0),
+    subsidyNotWithheldCredited: new Decimal(row?.subsidy_not_withheld_credited ?? 0),
   };
 }
 
