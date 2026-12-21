@@ -261,6 +261,33 @@ describe('medirSenales', () => {
     expect(s.mismaDireccion).toBe(false);
   });
 
+  // MNE-001-1177: a card statement is stored debt positive, so its line is
+  // compared with the liability's sign; an asset account passes no type.
+  it('on a credit card, a purchase (+) meets a bill (−) in the same direction and to the cent', () => {
+    const s = medirSenales(
+      '1160.0000', d('2026-03-10'), 'COMPRA', '-1160.0000', d('2026-03-10'), 'Gasto', 'credit-card'
+    );
+    expect(s.importeBanco).toBe('1160.0000');
+    expect(s.mismaDireccion).toBe(true);
+    expect(s.diferenciaImporte).toBe('0.0000');
+    expect(s.importeExacto).toBe(true);
+  });
+
+  it('on a credit card, a purchase (+) against an invoice (+) is the opposite direction', () => {
+    const s = medirSenales(
+      '1160.0000', d('2026-03-10'), 'COMPRA', '1160.0000', d('2026-03-10'), 'Factura', 'credit-card'
+    );
+    expect(s.mismaDireccion).toBe(false);
+    expect(s.importeExacto).toBe(false);
+  });
+
+  it('a checking account reads as with no type', () => {
+    const typed = medirSenales('1160.0000', d('2026-03-10'), 'DEPOSITO', '-1160.0000', d('2026-03-10'), 'PAGO', 'checking');
+    const untyped = medirSenales('1160.0000', d('2026-03-10'), 'DEPOSITO', '-1160.0000', d('2026-03-10'), 'PAGO');
+    expect(typed).toEqual(untyped);
+    expect(typed.mismaDireccion).toBe(false);
+  });
+
   it('cuenta los días y marca la ventana de tres', () => {
     expect(medirSenales('100.0000', d('2026-03-10'), null, '100.0000', d('2026-03-13'), null)
       .dentroDeVentana).toBe(true);
