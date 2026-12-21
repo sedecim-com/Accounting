@@ -106,8 +106,8 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
     code: '1175', name: 'Otros Deudores Diversos', account_type: 'asset',
     normal_balance: 'debit', fs_category: 'current_assets', parent: '1100', groupingCode: '107.05',
     description:
-      'Lo que un tercero debe por un CFDI recibido que se pagó a su cuenta (nodo ACuentaTerceros): ' +
-      'el total, con su IVA, que no es gasto ni IVA acreditable de la entidad. Código agrupador 107.05.',
+      'What a third party owes for a received CFDI paid on its behalf (ACuentaTerceros node): ' +
+      'the whole amount, its IVA included, which is neither an expense nor creditable IVA of the entity. SAT grouping code 107.05.',
   },
   // ── Liabilities ──
   {
