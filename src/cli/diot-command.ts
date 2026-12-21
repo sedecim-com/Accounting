@@ -237,6 +237,8 @@ export const CODIGOS_POR_CHECK = Object.freeze({
     'DIOT-PAYMENT-UNDONE',
     // MNE-001-906: IVA the month paid that the ledger did not credit (a non-deductible expense).
     'DIOT-IVA-NOT-CREDITABLE',
+    // MNE-001-1003: a bill paid on behalf of a third party, left out by diot_third_party_vat.
+    'DIOT-THIRD-PARTY-LEFT-OUT',
   ]),
   /** El reparto por tasa: la DIOT declara por casilla, no un total. */
   'desglose-por-tasa': Object.freeze([

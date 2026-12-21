@@ -31,6 +31,14 @@ export interface CFDIConcepto {
     traslados: CFDIImpuesto[];
     retenciones: CFDIImpuesto[];
   };
+  /** MNE-001-1003: the third party the concept is billed on behalf of, when the file says one. */
+  onBehalfOf?: ThirdParty;
+}
+
+/** Who an operation is carried out on behalf of: the RFC, and the name when the file gives it. */
+export interface ThirdParty {
+  rfc: string;
+  name?: string;
 }
 
 export interface CFDIParsed {
@@ -138,6 +146,7 @@ export class CFDIParser {
       throw new Error(`Unsupported CFDI version: ${version}`);
     }
 
+    const concepts = this.parseConceptos(comprobante.Conceptos);
     const cfdi: CFDIParsed = {
       version,
       serie: comprobante['@_Serie'],
@@ -173,9 +182,9 @@ export class CFDIParser {
         regimenFiscalReceptor: comprobante.Receptor['@_RegimenFiscalReceptor'],
       },
 
-      conceptos: this.parseConceptos(comprobante.Conceptos),
+      conceptos: concepts,
       impuestos: this.parseImpuestos(comprobante.Impuestos),
-      complementos: this.parseComplementos(comprobante.Complemento),
+      complementos: [...this.parseComplementos(comprobante.Complemento), ...this.thirdParties(concepts)],
       cfdiRelacionados: this.parseCfdiRelacionados(comprobante.CfdiRelacionados),
     };
 
@@ -221,6 +230,7 @@ export class CFDIParser {
       : [conceptosNode.Concepto];
 
     return conceptos.map((c: Record<string, unknown>) => ({
+      ...this.parseThirdParty(c),
       claveProdServ: String(c['@_ClaveProdServ']),
       claveUnidad: String(c['@_ClaveUnidad']),
       unidad: c['@_Unidad'] as string | undefined,
@@ -238,6 +248,24 @@ export class CFDIParser {
           }
         : undefined,
     }));
+  }
+
+  /**
+   * CONTRACT: Anexo 20. CFDI 4.0 says on whose behalf a concept is billed in
+   * its node ACuentaTerceros (cfdv40.xsd:309: RfcACuentaTerceros and
+   * NombreACuentaTerceros, both required). CFDI 3.3 said it with the concept
+   * complement PorCuentadeTerceros inside ComplementoConcepto (its schema,
+   * version 1.1, requires the RFC attribute and leaves the name optional).
+   */
+  private parseThirdParty(c: Record<string, unknown>): { onBehalfOf?: ThirdParty } {
+    const node = c.ACuentaTerceros as Record<string, unknown> | undefined;
+    const legacy = (c.ComplementoConcepto as Record<string, unknown> | undefined)?.PorCuentadeTerceros as
+      | Record<string, unknown>
+      | undefined;
+    const rfc = node ? node['@_RfcACuentaTerceros'] : legacy?.['@_rfc'];
+    if (!isDeclared(rfc)) return {};
+    const name = node ? node['@_NombreACuentaTerceros'] : legacy?.['@_nombre'];
+    return { onBehalfOf: { rfc: String(rfc), ...(isDeclared(name) ? { name: String(name) } : {}) } };
   }
 
   private parseImpuestos(impuestosNode: Record<string, unknown> | undefined): CFDIParsed['impuestos'] {
@@ -272,6 +300,22 @@ export class CFDIParser {
       tasaOCuota: isDeclared(i['@_TasaOCuota']) ? parseFloat(String(i['@_TasaOCuota'])) : undefined,
       importe: isDeclared(i['@_Importe']) ? parseFloat(String(i['@_Importe'])) : undefined,
     }));
+  }
+
+  /**
+   * MNE-001-1003 · The operations on behalf of third parties, named as the
+   * complement the third-party decision of cfdi-decisions.ts looks for,
+   * whether the file said it with the 4.0 node or the 3.3 concept complement
+   * (parseThirdParty). Unnamed, a CFDI billed on behalf of a third party
+   * entered as the entity's own expense and nobody was asked. Each third party
+   * once, in the order of the concepts.
+   */
+  private thirdParties(concepts: CFDIConcepto[]): Array<{ type: string; data: Record<string, unknown> }> {
+    const parties = new Map<string, ThirdParty>();
+    for (const c of concepts) {
+      if (c.onBehalfOf && !parties.has(c.onBehalfOf.rfc)) parties.set(c.onBehalfOf.rfc, c.onBehalfOf);
+    }
+    return parties.size > 0 ? [{ type: 'Terceros', data: { thirdParties: [...parties.values()] } }] : [];
   }
 
   private parseComplementos(complementoNode: Record<string, unknown> | undefined): Array<{ type: string; data: Record<string, unknown> }> {
