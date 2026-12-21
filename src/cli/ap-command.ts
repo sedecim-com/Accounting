@@ -275,10 +275,9 @@ export function registerApCommand(program: Command, deps: ApCommandDeps): void {
         }
       }
 
-      // Las advertencias van a stderr SIEMPRE, también en formato máquina: un
-      // cuadre retroactivo sesgado que se cuela en un guion sin decir nada es
-      // justo el error que la ficha del aged payables lleva documentado.
-      if (r.advertenciaAsOf) err.write(p.yellow(`\n${r.advertenciaAsOf}\n`));
+      // Las advertencias van a stderr SIEMPRE, también en formato máquina.
+      // MNE-001-650: a past cut no longer warns of today's balances; it reads
+      // what each bill owed that day (`balance_basis`).
       if (r.omitidas > 0) {
         err.write(p.yellow(`\n${t('ap.reconcile.capped', { count: r.omitidas })}\n`));
       }

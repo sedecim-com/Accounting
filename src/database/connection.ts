@@ -237,7 +237,8 @@ export async function query<T extends pg.QueryResultRow = Record<string, unknown
 
   // With context a transaction is required: it is the only thing that gives
   // the local set_config its scope and guarantees it reverts at the end.
-  const client = await getPool().connect();
+  const { client, release } = await checkOut();
+  let broken: unknown;
   try {
     await client.query('BEGIN');
     await applyTenant(client, ctx.tenantId);
@@ -246,22 +247,99 @@ export async function query<T extends pg.QueryResultRow = Record<string, unknown
     logSlow(start, text);
     return result;
   } catch (error) {
-    await client.query('ROLLBACK').catch(() => undefined);
+    broken = await rollBack(client);
     throw error;
   } finally {
-    client.release();
+    release(broken);
   }
 }
 
+// ============================================================
+// A HELD CLIENT IS LISTENED TO (MNE-001-764)
+//
+// pg-pool listens for the `error` of an IDLE client and takes that listener
+// off when it lends the client out (pg-pool 3.14.0, `_acquireClient`); pg
+// emits `error` on the client when its backend goes away (pg 8.23.1,
+// `_handleErrorEvent`), and an `error` nobody listens to ends the Node
+// process. So a backend lost under a held client — a restart, a failover, an
+// idle-in-transaction timeout, pg_terminate_backend — took the whole REST
+// server down with the one request that held it.
+//
+// The listener lives HERE, for every client this module lends (query under a
+// tenant, withTransaction, getClient), not in each caller: a caller that
+// forgets it crashes the process, and one place cannot forget. It goes on at
+// checkout and comes off at release, in the same tick in which pg-pool puts
+// its own back, so there is no instant without one. A client whose
+// connection was lost, or whose ROLLBACK failed, goes back WITH the error:
+// the pool then discards it instead of lending a dead connection to the next
+// request.
+// ============================================================
+
+interface Held {
+  client: pg.PoolClient;
+  /** Hands the client back; `broken` (or a lost connection) has it discarded. */
+  release: (broken?: unknown) => void;
+}
+
+async function checkOut(): Promise<Held> {
+  const client = await getPool().connect();
+  // pg-pool assigns `release` on every checkout: this is this checkout's.
+  const giveBack = client.release.bind(client);
+  let lost: Error | undefined;
+  // `on`, not `once`: pg reports one loss twice (the server's FATAL, then the
+  // socket's end), and the second must find a listener too.
+  const onError = (err: Error): void => {
+    lost ??= err;
+  };
+  client.on('error', onError);
+  return {
+    client,
+    release: (broken) => {
+      client.off('error', onError);
+      giveBack(lost ?? asReleaseError(broken));
+    },
+  };
+}
+
+/** What pg-pool's release takes: an Error or `true` discard the client. */
+function asReleaseError(broken: unknown): Error | boolean | undefined {
+  if (broken === undefined || broken === false) return undefined;
+  return broken instanceof Error ? broken : true;
+}
+
+/**
+ * ROLLBACK after a failed statement. A ROLLBACK that fails leaves the
+ * connection in a state nobody knows, so its error is returned for the
+ * release to discard the client; the operation still fails with ITS error,
+ * not with this one (a dead socket fails the ROLLBACK too, and used to hide
+ * the server's reason behind «Connection terminated unexpectedly»).
+ */
+async function rollBack(client: pg.PoolClient): Promise<unknown> {
+  try {
+    await client.query('ROLLBACK');
+    return undefined;
+  } catch (error) {
+    return error ?? true;
+  }
+}
+
+/**
+ * A client of its own, for a caller that runs its own statements. Listened to
+ * like the others while held; the caller's `release()` takes the listener off
+ * and, if the connection was lost meanwhile, has the pool discard it.
+ */
 export async function getClient(): Promise<pg.PoolClient> {
-  return getPool().connect();
+  const { client, release } = await checkOut();
+  client.release = release;
+  return client;
 }
 
 export async function withTransaction<T>(
   fn: (client: pg.PoolClient) => Promise<T>
 ): Promise<T> {
-  const client = await getPool().connect();
+  const { client, release } = await checkOut();
   const ctx = dbContext.getStore();
+  let broken: unknown;
   try {
     await client.query('BEGIN');
     if (ctx) await applyTenant(client, ctx.tenantId);
@@ -269,10 +347,10 @@ export async function withTransaction<T>(
     await client.query('COMMIT');
     return result;
   } catch (error) {
-    await client.query('ROLLBACK');
+    broken = await rollBack(client);
     throw error;
   } finally {
-    client.release();
+    release(broken);
   }
 }
 

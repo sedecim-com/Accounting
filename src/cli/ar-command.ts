@@ -14,7 +14,9 @@ import {
   dateOnly,
   describeCommand,
   optionByKey,
+  usageError,
 } from './kernel/index.js';
+import { isRealCalendarDate } from '../utils/calendar-date.js';
 
 // ============================================================
 // mnemosine ar · cxc
@@ -47,6 +49,7 @@ interface CommonOpts {
   output?: string;
   strict?: boolean;
   check?: string | boolean;
+  asOf?: string;
 }
 
 // ============================================================
@@ -63,6 +66,8 @@ Examples:
   mnemosine ar reconcile
   # Exit 4 on any delta, however small, so CI can block on it.
   mnemosine ar reconcile --strict
+  # Both sides at the end of March: the ledger cut there, and what each invoice owed then.
+  mnemosine ar reconcile --as-of 2026-03-31
 `,
   check: `
 Examples:
@@ -100,12 +105,17 @@ export function registerArCommand(program: Command, deps: ArCommandDeps): void {
   const reconcile = describeCommand(ar.command('reconcile').alias('conciliar'), 'help.ar.reconcile.description');
   withOutput(withContext(reconcile));
   optionByKey(reconcile, '--strict', 'help.ar.reconcile.option.strict');
+  // Loose, as in `ap reconcile`: a reconciliation has a cut, not a range.
+  optionByKey(reconcile, '--as-of <date>', 'help.ar.reconcile.option.as_of');
   declareRisk(reconcile, { risk: 'lectura', agent: true });
   reconcile.addHelpText('after', EJEMPLOS.reconcile);
   reconcile.action((opts: CommonOpts) =>
     run(async () => {
       const ctx = await entityOf(opts);
-      const r = await arReconcile(ctx.entityId);
+      if (opts.asOf !== undefined && !(/^\d{4}-\d{2}-\d{2}$/.test(opts.asOf) && isRealCalendarDate(opts.asOf))) {
+        throw usageError({ key: 'ap.reconcile.date_invalid', params: { flag: '--as-of', value: opts.asOf } });
+      }
+      const r = await arReconcile(ctx.entityId, opts.asOf === undefined ? {} : { asOf: opts.asOf });
       const p = deps.palette;
 
       // NOTE: --format defaults to 'table', so testing its mere presence left the text
@@ -121,7 +131,11 @@ export function registerArCommand(program: Command, deps: ArCommandDeps): void {
         const out = process.stdout;
         out.write(
           `\n${p.bold(t('ar.reconcile.title'))} ` +
-            `${p.dim(`· ${t('ar.reconcile.header', { code: r.control_account?.code ?? '', name: r.control_account?.name ?? '' })}`)}\n\n`
+            `${p.dim(`· ${
+              !r.as_of
+                ? t('ar.reconcile.header', { code: r.control_account?.code ?? '', name: r.control_account?.name ?? '' })
+                : t('ar.reconcile.header_as_of', { code: r.control_account?.code ?? '', name: r.control_account?.name ?? '', date: r.as_of })
+            }`)}\n\n`
         );
         // The fixed labels set the width (28 at least, the English one); a long foreign row overflows as before.
         const control = t('ar.reconcile.row.control_balance');
@@ -139,8 +153,8 @@ export function registerArCommand(program: Command, deps: ArCommandDeps): void {
         for (const f of r.foreign_open) linea(foreign(f), f.book);
         linea(unapplied, r.unapplied_credit_notes);
         for (const f of r.foreign_unapplied) linea(foreign(f), f.book);
-        // MNE-001-112: this control has no cut-off date, so a revaluation and its
-        // day-1 mirror net to zero; the line shows only when a mirror is missing.
+        // MNE-001-112: today a revaluation and its day-1 mirror net to zero; the
+        // line shows when a mirror is missing, or at a cut between the two.
         if (r.fx_revaluation !== '0.00') linea(fx, r.fx_revaluation);
         linea(net, r.subledger_net);
         out.write(
