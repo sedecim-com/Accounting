@@ -26,6 +26,8 @@ import {
   minimumWageIsrDetail,
   minimumWageIsrNote,
   minimumWageOfPeriod,
+  sparedSubsidyCreditedNote,
+  subsidyOfSparedPaychecksCredited,
   type MinimumWageContext,
 } from '../../../src/services/payroll/mx/minimum-wage-worker.js';
 import { query } from '../../../src/database/connection.js';
@@ -210,6 +212,51 @@ describe('what the paycheck does with the answer', () => {
     expect(minimumWageIsrDetail(excess, 51.68)).not.toHaveProperty('tariff_isr_not_withheld');
     expect(minimumWageIsrNote(excess, 51.68)).toContain('the tariff applies to the excess');
     expect(minimumWageIsrNote(excess, 51.68)).toContain('[minimum_wage_part_never_taxed]');
+  });
+});
+
+// MNE-001-1009 (#1076) · A later run of the period credits the subsidy that the paychecks art. 96
+// spared caused, within what the period is still due of it under employment_subsidy_separate_run.
+// Fortnight of 4 725.60 (subsidy 264.30, nothing withheld), then a bonus apart.
+describe('subsidyOfSparedPaychecksCredited: the subsidy art. 96 left uncredited, credited by a later run', () => {
+  const spared = { caused: '264.30', credited: '0' };
+  const credited = (args: Partial<Parameters<typeof subsidyOfSparedPaychecksCredited>[0]>): string =>
+    subsidyOfSparedPaychecksCredited({
+      isr: '391.45', ownSubsidy: '0', notWithheld: spared, causedByOthers: '264.30', dueInPeriod: '264.30', ...args,
+    }).toFixed(2);
+
+  it('ACCEPTANCE: a bonus of 500.00 (base 5 225.60, under the cap) credits the 264.30: 391.45 withholds 127.15', () => {
+    expect(credited({})).toBe('264.30');
+  });
+
+  it('recompute_on_combined_income over the cap (5 825.60) is due nothing: nothing credited', () => {
+    expect(credited({ isr: '456.73', dueInPeriod: '0' })).toBe('0.00');
+  });
+
+  it('none_on_separate_paycheck: the regular paycheck keeps its own, whatever the combined income', () => {
+    expect(credited({ isr: '456.73', dueInPeriod: null })).toBe('264.30');
+  });
+
+  it('never more than the ISR left after its own subsidy: 13.28 of the excess takes 13.28, and the rest stays', () => {
+    expect(credited({ isr: '13.28' })).toBe('13.28');
+    expect(credited({ isr: '300.00', ownSubsidy: '100.00', dueInPeriod: null })).toBe('200.00');
+  });
+
+  it('a third run takes only what earlier credits left, and nothing once it is spent', () => {
+    expect(credited({ isr: '21.76', notWithheld: { caused: '264.30', credited: '264.30' } })).toBe('0.00');
+    expect(credited({ isr: '300.00', notWithheld: { caused: '264.30', credited: '13.28' } })).toBe('251.02');
+  });
+
+  it('what the paychecks that withheld caused is theirs: only the rest of the period is due', () => {
+    // A withheld paycheck caused 100.00 of a period due 264.30: 164.30 left for the spared one's 264.30.
+    expect(credited({ causedByOthers: '364.30' })).toBe('164.30');
+  });
+
+  it('the note names the amount, the article and the decree', () => {
+    expect(sparedSubsidyCreditedNote('264.3')).toBe(
+      'credited subsidy 264.30 caused by paychecks of the period not withheld (LISR art. 96, first paragraph): ' +
+        'the decree applies it against the ISR of the month'
+    );
   });
 });
 
