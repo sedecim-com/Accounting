@@ -417,7 +417,7 @@ Sin terminal (dentro de un `cron`, por ejemplo) el comando no asume tu consentim
 | Timbrar una factura de cliente | ❌ No existe | Timbrar en el portal del PAC con los mismos datos |
 | Cancelar un CFDI ante el SAT | ❌ No existe | Cancelar en el PAC, después `entry reverse --reason` con el acuse |
 | Emitir el REP de un cobro | ❌ No existe | Emitirlo en el PAC; llevar la cuenta con `rep missing list --direction issued` |
-| Contabilizar la nota de crédito que te manda un proveedor | ❌ El CFDI tipo `E` recibido se registra sin asiento | Póliza manual con `entry create` |
+| Contabilizar la nota de crédito que te manda un proveedor sobre un gasto ya pagado | ❌ Sólo contra un gasto que todavía se debe: `bill inbox run <uuid>` contabiliza el CFDI tipo `E` recibido (relación 01 o 03) contra el gasto que nombra, en su propia póliza, y saca su IVA de donde esté el de ese gasto (MNE-001-555; ver «La nota de crédito», arriba). Sobre un gasto ya pagado, o en cualquier caso que no encaje, no escribe nada y la nota espera en la bandeja con su motivo | Póliza manual con `entry create` para la nota que espera |
 | Corregir una factura de proveedor ya aprobada | ❌ No se edita. Se anula con `bill void` mientras se deba entera; si la bajó una nota de crédito recibida, primero se deshace la nota | `vendor-credit unapply <uuid-de-la-nota> --bill <factura> --reason "..."` si hace falta, luego `bill void <factura> --reason "..."` y volver a capturar |
 | Programar un pago | ❌ No existe, y el sistema lo dice: no tiene programador de pagos ni conexión con ningún banco | Pagar en el banco y registrar el hecho con `payment create` |
 | Alta masiva de clientes o proveedores | ❌ No hay `customer import` ni `vendor import` | Capturar uno a uno |
