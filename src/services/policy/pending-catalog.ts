@@ -4592,6 +4592,32 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 63,
   },
   {
+    // MNE-001-915 (#308, #1321 part 1). `filing post --form iva` proposes the
+    // month's IVA determination as a draft; this key dates it. Reader:
+    // `readTaxSettlementEntryDate` (fiscal/iva-settlement.ts), once per draft.
+    key: 'tax_settlement_entry_date',
+    textKey: 'tax_settlement_entry_date',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'The month\'s IVA determination entry settles the IVA charged against the IVA creditable into the IVA payable or the balance in favour: on what day is it dated?',
+    impact:
+      'Governs the date of the draft `filing post --form iva` proposes; iva-settlement.ts reads it once for each draft. With "month_end" the entry is dated the last day of the month the return covers, so the payable or the balance in favour is in that month\'s balance sheet. With "filing_date" it is dated the day the return in force for the month was filed, as `filing record` recorded it, and the draft is refused while no return is recorded. Under either answer a person posts the draft from mnemosine review, and the IVA workpaper leaves the entry out of its tie-outs.',
+    options: [
+      { value: 'month_end', label: 'On the last day of the month the return covers' },
+      { value: 'filing_date', label: 'On the day the month\'s return was filed' },
+    ],
+    defaultValue: 'month_end',
+    defaultRationale:
+      'NIF A-1, cap. 20 (accrual), as the framework manual of this system carries it: the effects of a transaction are recognised when they occur. The IVA is computed per calendar month (LIVA art. 5o.-D, as the registry manual of this system carries it from the official text), so what the month leaves payable or in favour belongs to that month, though its return is filed by the 17th of the next. Dating it at the month\'s end shows the month\'s balance sheet what it owes, the conservative option of ADR-0006. Dating it on the filing day is what a firm that books the tax with its return does, and stays for the firm that decides it.',
+    whyAsking:
+      'Some firms book the month\'s IVA at the month\'s end and others when its return is filed. The figures are the same; the month whose balance sheet shows them is not.',
+    whatIDo:
+      'With "month_end" I date the draft the last day of the month. With "filing_date" I date it the day the return recorded for the month was filed, and refuse it while none is recorded.',
+    ifSkipped: 'I date it the last day of the month.',
+    priority: 62,
+  },
+  {
     // MNE-001-979 (#1084, the norms review of 27 Nov 2026, finding G39). An
     // approved US run books its Form 941 tax with a deposit date, and that date
     // depends on the entity's deposit schedule. The law decides the schedule by

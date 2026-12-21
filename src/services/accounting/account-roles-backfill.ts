@@ -186,6 +186,10 @@ const LATE_ROLE_ORIGIN: Partial<Record<AccountRole, string>> = {
   // Migration 390 seeds them on every entity whose 5100 and 1149 can take them.
   ajuste_inventario: 'MNE-001-1204 (#1464)',
   estimacion_inventario: 'MNE-001-1204 (#1464)',
+  // No migration: their accounts are new to every chart, so this pass creates them as the seed would.
+  iva_por_pagar: 'MNE-001-915 (#308)',
+  iva_a_favor: 'MNE-001-915 (#308)',
+  isr_pagos_provisionales: 'MNE-001-915 (#308)',
 };
 
 export interface MissingRole {

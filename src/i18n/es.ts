@@ -4033,6 +4033,20 @@ export const ES: Record<keyof typeof EN, string> = {
     'Lo acredito sólo en el papel del mes siguiente, cuando ahí se declara su entero.',
   'policy.withheld_vat_credit_month.option.after_remittance': 'Acreditarlo en la declaración siguiente a la que lo enteró',
   'policy.withheld_vat_credit_month.option.payment_month': 'Acreditarlo con el resto del IVA de la factura, en el mes de su pago',
+  'policy.tax_settlement_entry_date.question':
+    'La póliza de determinación del IVA del mes salda el IVA trasladado contra el acreditable y deja el IVA por pagar o el saldo a favor: ¿con qué fecha se registra?',
+  'policy.tax_settlement_entry_date.impact':
+    'Rige la fecha del borrador que propone `filing post --form iva`; iva-settlement.ts la lee una vez por borrador. Con "month_end" la póliza lleva el último día del mes que cubre la declaración, así que el IVA por pagar o el saldo a favor aparece en el balance de ese mes. Con "filing_date" lleva el día en que se presentó la declaración vigente del mes, como la registró `filing record`, y el borrador se niega mientras no haya declaración registrada. Con cualquiera de las dos, una persona contabiliza el borrador desde mnemosine review, y el papel de trabajo del IVA deja la póliza fuera de sus amarres.',
+  'policy.tax_settlement_entry_date.rationale':
+    'NIF A-1, cap. 20 (devengación contable), como la trae el manual del marco de este sistema: los efectos de una operación se reconocen cuando ocurren. El IVA se calcula por mes de calendario (LIVA art. 5o.-D, como lo trae del texto oficial el manual de registro de este sistema), así que lo que el mes deja por pagar o a favor es de ese mes, aunque su declaración se presente a más tardar el día 17 del siguiente. Fecharla al cierre del mes muestra en el balance del mes lo que debe, la opción conservadora del ADR-0006. Fecharla el día de la presentación es lo que hace el despacho que registra el impuesto con su declaración, y queda para quien lo decida.',
+  'policy.tax_settlement_entry_date.why':
+    'Unos despachos registran el IVA del mes al cierre del mes y otros cuando presentan su declaración. Las cifras son las mismas; el mes cuyo balance las muestra, no.',
+  'policy.tax_settlement_entry_date.what':
+    'Con "month_end" fecho el borrador el último día del mes. Con "filing_date" lo fecho el día en que se presentó la declaración registrada del mes, y lo niego mientras no haya ninguna.',
+  'policy.tax_settlement_entry_date.if_skipped':
+    'Lo fecho el último día del mes.',
+  'policy.tax_settlement_entry_date.option.month_end': 'El último día del mes que cubre la declaración',
+  'policy.tax_settlement_entry_date.option.filing_date': 'El día en que se presentó la declaración del mes',
 
   'policy.us_federal_deposit_schedule.question': '¿La entidad deposita este año los impuestos de su forma 941 con calendario mensual o bisemanal?',
   'policy.us_federal_deposit_schedule.impact':
@@ -8783,6 +8797,42 @@ export const ES: Record<keyof typeof EN, string> = {
     '  Corregir agosto: 8,500.00 de IVA menos los mismos 3,000.00 acreditados de julio, 5,500.00 a cargo, y los 500.00 de diferencia pagados ese día:\n' +
     '    mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json',
   'filing.correct.replaces_required': 'Falta --replaces: da el acuse de la declaración vigente que esta complementaria sustituye. La primera declaración de un mes se registra con `mnemosine filing record`. No se escribió nada.',
+  // ==== MNE-001-915 · filing post, the month's IVA determination as a draft; see en.ts ====
+  'help.filing.post.description':
+    'Propone como borrador para revisión la póliza de determinación del IVA del mes: el trasladado saldado contra el acreditable, a IVA por pagar o a favor',
+  'help.filing.post.option.form': 'qué determinación: {forms} (iva el IVA mensual)',
+  'help.filing.post.option.period': 'mes que cubre la determinación',
+  'help.filing.post.footer':
+    'Lee el papel de trabajo del IVA del mes y escribe un borrador para `mnemosine review`; no contabiliza nada, y una persona lo aprueba.\n' +
+    'Cada renglón de la liquidación del papel va a su rol, al centavo: el IVA trasladado sale de iva_trasladado, el acreditado de iva_acreditable, el que retuvieron los clientes de iva_retenido_a_favor, el saldo a favor anterior acreditado de iva_a_favor, y el resultado entra a iva_por_pagar o a iva_a_favor.\n' +
+    'La clave del panel tax_settlement_entry_date lo fecha: el último día del mes (month_end, por omisión) o el día en que se presentó su declaración (filing_date). El papel de trabajo del IVA deja la póliza contabilizada fuera de sus amarres.\n' +
+    'Se niega mientras el papel tenga un hallazgo bloqueante, mientras un borrador del mes espere revisión, y cuando haya uno contabilizado y no revertido.\n' +
+    '\nEjemplos:\n' +
+    '  Ver la póliza que propondría la determinación de marzo, sin escribir nada:\n' +
+    '    mnemosine filing post --form iva --period 2026-03 --dry-run\n' +
+    '  Proponerla para revisión:\n' +
+    '    mnemosine filing post --form iva --period 2026-03 --json',
+  'filing.post.form_invalid': '--form "{value}" no es una determinación que este comando proponga: usa {forms}. No se escribió nada.',
+  'filing.post.period_invalid': '--period "{value}" no es un mes: usa AAAA-MM (por ejemplo 2026-03). No se escribió nada.',
+  'filing.post.dry_run': 'Ensayo: éste es el borrador que propondría una corrida; no se escribió nada.',
+  'filing.post.proposed': 'El borrador {draft} espera revisión en mnemosine review. No se contabilizó nada.',
+  'fiscal.iva_settlement.month_unreadable':
+    'El mes "{value}" no es un mes: dalo como AAAA-MM (--period). No se escribió nada.',
+  'fiscal.iva_settlement.draft_pending':
+    'La determinación del IVA de {month} ya espera revisión: el borrador {draft}. Apruébalo o recházalo en mnemosine review; un segundo saldaría dos veces el mes. No se escribió nada.',
+  'fiscal.iva_settlement.already_posted':
+    'El IVA de {month} ya se determinó con la póliza {entry}. Para proponerlo otra vez, revierte antes esa póliza (entry reverse). No se escribió nada.',
+  'fiscal.iva_settlement.blocked':
+    'El papel de trabajo del IVA de {month} tiene hallazgos bloqueantes ({codes}): no tiene liquidación que contabilizar. Resuélvelos (filing workpaper generate --form iva nombra cada uno) y vuelve a proponerla. No se escribió nada.',
+  'fiscal.iva_settlement.nothing_to_settle':
+    'Nada que saldar en {month}: el papel de trabajo del IVA no tiene IVA trasladado, acreditado, retenido ni saldo a favor anterior. No se escribió nada.',
+  'fiscal.iva_settlement.not_filed':
+    'La clave del panel {key} dice filing_date y no hay declaración de IVA registrada para {month}: regístrala antes con mnemosine filing record --form iva, o contesta month_end. No se escribió nada.',
+  'fiscal.iva_settlement.period_not_open':
+    'La determinación quedaría fechada el {date}, y ese día no está en un periodo abierto (periodo {period}, estado {status}). No se escribió nada: esto nunca escribe en un periodo cerrado ni reabre ninguno.',
+  'fiscal.iva_settlement.entity_unknown':
+    'La entidad no existe en este inquilino. No se escribió nada.',
+  // ==== end of MNE-001-915 ====
   'filing.correct.recorded': 'Registrada: {acuse} sustituye a {replaced} y es la declaración vigente de {period}. Las dos se conservan. No se envió nada al SAT.',
   // MNE-001-749 (issue #1321)
   'filing.correct.credit_left_out':

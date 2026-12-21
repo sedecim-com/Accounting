@@ -16,6 +16,7 @@ import { receivedCreditNotesOfRange } from './received-credit-notes.js';
 import { bankFeesOfRange } from './bank-fee-iva.js';
 import { art5cValuesOfSales, destinationSharesOfBills, prorationClosesOfRange } from './credit-destination.js';
 import { balancesInFavorBefore } from './filed-returns.js';
+import { settlementMovementOnAccounts } from './iva-settlement-link.js';
 import { overrideFindings, proposePriorCredit, type PriorBalance } from './prior-balance.js';
 import {
   awaitingFinding, checkedRemittance, readWithheldVatCreditMonth, splitWithheld, withheldOfMonthBefore,
@@ -2543,7 +2544,12 @@ interface RoleMovement {
   credit: Decimal;
 }
 
-/** The month's debits and credits of each role, read on the caller's client. */
+/**
+ * The month's debits and credits of each role, read on the caller's client,
+ * without the month's own IVA determination (MNE-001-915): that entry empties
+ * 2120, 1130 and 1146 into the payable or the balance in favour, and counted,
+ * it would make the tie-outs warn about the entry the paper itself proposed.
+ */
 async function roleMovements(
   client: pg.PoolClient,
   tenantId: string,
@@ -2560,10 +2566,15 @@ async function roleMovements(
   const out = Object.fromEntries(
     ROLES.map((r) => [r, { debit: new Decimal(0), credit: new Decimal(0) }])
   ) as Record<IvaRole, RoleMovement>;
+  const settled = await settlementMovementOnAccounts(client, entityId, mapped.map((m) => m.account_id), range);
   for (const m of mapped) {
     const b = byAccount.get(m.account_id);
     if (!b) continue;
-    out[m.role] = { debit: out[m.role].debit.plus(b.debit_total), credit: out[m.role].credit.plus(b.credit_total) };
+    const s = settled.get(m.account_id);
+    out[m.role] = {
+      debit: out[m.role].debit.plus(b.debit_total).minus(s?.debit ?? 0),
+      credit: out[m.role].credit.plus(b.credit_total).minus(s?.credit ?? 0),
+    };
   }
   return out;
 }
@@ -2608,7 +2619,7 @@ export interface IvaWorkpaper {
     credited: string;
     balances: PriorBalance[];
   };
-  /** The month's net movement of each IVA role account, debit positive. */
+  /** The month's net movement of each IVA role account, debit positive, without the month's IVA determination (MNE-001-915). */
   ledger: Record<IvaRole, string>;
   /** MNE-001-909 · The answer to `withheld_vat_credit_month` and what the paper did with the IVA withheld to vendors. */
   withheldVat: WithheldVatCredit;

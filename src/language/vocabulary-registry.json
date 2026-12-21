@@ -1925,6 +1925,27 @@
     {
       "class": "account-role",
       "where": "account_roles.role",
+      "es": "iva_por_pagar",
+      "en": "iva_due",
+      "why": "2122 «IVA por Pagar» (account-roles-seed.ts, MNE-001-915, #308): what the month's IVA determination leaves payable once the IVA charged is settled against the IVA creditable (LIVA art. 5o.-D), credited by the draft of `filing post --form iva`. Not `iva_payable`, which the registry already gave to `iva_trasladado` (2120, the IVA caused in the month); `due` is what the return leaves to pay. Spanish-named like its siblings."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
+      "es": "iva_a_favor",
+      "en": "iva_credit_balance",
+      "why": "1131 «IVA a Favor» (account-roles-seed.ts, MNE-001-915, #308): the balance in favour a month's IVA determination leaves, and a later month credits (LIVA art. 6o.). Not `iva_creditable` (1130, the IVA paid in the month) nor `iva_withheld_receivable` (1146): `credit_balance` is the balance the return carries forward. Spanish-named like its siblings."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
+      "es": "isr_pagos_provisionales",
+      "en": "income_tax_provisional_payments",
+      "why": "1147 «Pagos Provisionales de ISR» (account-roles-seed.ts, MNE-001-915, #308): the provisional ISR paid in the year (LISR art. 14), credited against the annual tax. `isr` -> `income_tax` as in `isr_por_pagar` -> `income_tax_payable`. Spanish-named like its siblings."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
       "es": "sueldos_gasto",
       "en": "payroll_wages_expense",
       "why": "CAMBIA desde `wages_expense` por la regla 2, con el árbol verificado en los tres puntos: `payroll_account_mapping.bucket='wages_expense'` apunta a 6110 bajo MX_BUCKET_MAP (payroll-account-mapping-seed.ts:133) pero a 6150 bajo US_BUCKET_MAP (:220); `rolesPara(false)` conserva `sueldos_gasto`→6110 porque el rol no está ni en ROLES_FISCALES_MX ni en ROLES_NEUTROS (account-roles-seed.ts:319-362); y 6110 vive en CATALOGO_UNIVERSAL (chart-seed.ts:76), así que una entidad de Delaware SÍ recibe las dos filas, sembradas en la misma transacción por `ensureEntityAccounting` (entity-accounting.ts:124 y :130). Con el nombre compartido serían dos filas llamadas `wages_expense` señalando cuentas distintas, y nadie que lea el nombre lo sospecharía —el daño irreversible que la regla 2 nombra—. El discriminante `payroll` es el que ESTE registro ya usó para el caso idéntico: `isr_nomina_por_pagar`→`isr_payroll_payable`, descartando `isr_payable` precisamente porque un bucket de nómina había tomado el nombre llano y apuntaba a otra cuenta. La convergencia mexicana no se pierde: queda escrita aquí y en la cabecera del seed (:70-80). Si antes de I23 el árbol arregla `rolesPara(false)` para que una entidad no mexicana no reciba 6110, esta entrada puede volver a `wages_expense` con un solo cambio."
@@ -6696,6 +6717,30 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: credited with the rest of the bill's IVA, in the month of its payment."
+    },
+    {
+      "class": "policy-key",
+      "where": "tax_settlement_entry_date",
+      "es": "tax_settlement_entry_date",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-915): the day the month's IVA determination draft of `filing post --form iva` is dated."
+    },
+    {
+      "class": "policy-value",
+      "where": "tax_settlement_entry_date/month_end",
+      "es": "month_end",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: dated the last day of the month the return covers."
+    },
+    {
+      "class": "policy-value",
+      "where": "tax_settlement_entry_date/filing_date",
+      "es": "filing_date",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: dated the day the month's return in force was filed, as `filing record` recorded it."
     },
     {
       "class": "policy-key",

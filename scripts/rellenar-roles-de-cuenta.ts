@@ -23,7 +23,9 @@ import type { AccountRole } from '../src/services/xml-ingestion/cfdi-taxonomy.js
 // Five passes, all idempotent: entities with no roles at all get the whole
 // seed; seeded entities get each role the seed gained after they were seeded,
 // `efectivo` (BAN-1, #324) and, on Mexican books, `ieps_trasladado_no_cobrado`
-// with its account 2181, created where the chart lacks it (#699); and default
+// with its account 2181, created where the chart lacks it (#699), and
+// `iva_por_pagar`, `iva_a_favor` and `isr_pagos_provisionales` with 2122, 1131
+// and 1147 (MNE-001-915); and default
 // roles seeded onto a parent account (`banco` → 1110) move to the leaf the
 // seed now uses (BAN-1). The order matters: `efectivo` has to anchor cash on
 // 1110 before `banco` leaves it, or the cash-flow statement of an entity would
@@ -54,6 +56,10 @@ async function main(): Promise<void> {
   await seedMissingRoles(tenantId, aplicar);
   await addLateRole('efectivo', tenantId, aplicar);
   await addLateRole('ieps_trasladado_no_cobrado', tenantId, aplicar);
+  // MNE-001-915: the month's determination and the provisional ISR, with 2122, 1131 and 1147 created where missing.
+  await addLateRole('iva_por_pagar', tenantId, aplicar);
+  await addLateRole('iva_a_favor', tenantId, aplicar);
+  await addLateRole('isr_pagos_provisionales', tenantId, aplicar);
   await repointParentRoles(tenantId, aplicar);
   await rehangRootAccounts(tenantId, aplicar);
 }

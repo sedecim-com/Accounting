@@ -4372,6 +4372,20 @@ export const EN = {
     'I credit it only in the paper of the following month, when its remittance is stated there.',
   'policy.withheld_vat_credit_month.option.after_remittance': 'Credit it in the return after the one that remitted it',
   'policy.withheld_vat_credit_month.option.payment_month': 'Credit it with the rest of the bill\'s IVA, in the month of its payment',
+  'policy.tax_settlement_entry_date.question':
+    'The month\'s IVA determination entry settles the IVA charged against the IVA creditable into the IVA payable or the balance in favour: on what day is it dated?',
+  'policy.tax_settlement_entry_date.impact':
+    'Governs the date of the draft `filing post --form iva` proposes; iva-settlement.ts reads it once for each draft. With "month_end" the entry is dated the last day of the month the return covers, so the payable or the balance in favour is in that month\'s balance sheet. With "filing_date" it is dated the day the return in force for the month was filed, as `filing record` recorded it, and the draft is refused while no return is recorded. Under either answer a person posts the draft from mnemosine review, and the IVA workpaper leaves the entry out of its tie-outs.',
+  'policy.tax_settlement_entry_date.rationale':
+    'NIF A-1, cap. 20 (accrual), as the framework manual of this system carries it: the effects of a transaction are recognised when they occur. The IVA is computed per calendar month (LIVA art. 5o.-D, as the registry manual of this system carries it from the official text), so what the month leaves payable or in favour belongs to that month, though its return is filed by the 17th of the next. Dating it at the month\'s end shows the month\'s balance sheet what it owes, the conservative option of ADR-0006. Dating it on the filing day is what a firm that books the tax with its return does, and stays for the firm that decides it.',
+  'policy.tax_settlement_entry_date.why':
+    'Some firms book the month\'s IVA at the month\'s end and others when its return is filed. The figures are the same; the month whose balance sheet shows them is not.',
+  'policy.tax_settlement_entry_date.what':
+    'With "month_end" I date the draft the last day of the month. With "filing_date" I date it the day the return recorded for the month was filed, and refuse it while none is recorded.',
+  'policy.tax_settlement_entry_date.if_skipped':
+    'I date it the last day of the month.',
+  'policy.tax_settlement_entry_date.option.month_end': 'On the last day of the month the return covers',
+  'policy.tax_settlement_entry_date.option.filing_date': 'On the day the month\'s return was filed',
 
   'policy.us_federal_deposit_schedule.question': 'Is the entity a monthly or a semiweekly depositor of its Form 941 taxes this year?',
   'policy.us_federal_deposit_schedule.impact':
@@ -9828,6 +9842,42 @@ export const EN = {
     '  Amend August: 8,500.00 of IVA less the same 3,000.00 credited from July, 5,500.00 payable, and the 500.00 of difference paid that day:\n' +
     '    mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json',
   'filing.correct.replaces_required': 'Missing --replaces: give the acuse of the return in force this amended return replaces. The first return of a month is recorded with `mnemosine filing record`. Nothing was written.',
+  // ==== MNE-001-915 · filing post, the month's IVA determination as a draft (issues #308 and #1321) ====
+  'help.filing.post.description':
+    'Propose the month\'s IVA determination entry as a draft for review: the IVA charged settled against the IVA creditable, into IVA payable or in favour',
+  'help.filing.post.option.form': 'which determination: {forms} (iva the monthly IVA)',
+  'help.filing.post.option.period': 'month the determination covers',
+  'help.filing.post.footer':
+    'This reads the month\'s IVA workpaper and writes one draft for `mnemosine review`; it posts nothing, and a person approves it.\n' +
+    'Each line of the paper\'s settlement goes to its role at the cent: the IVA charged out of iva_trasladado, the IVA credited out of iva_acreditable, the IVA customers withheld out of iva_retenido_a_favor, the earlier balance credited out of iva_a_favor, and the result into iva_por_pagar or iva_a_favor.\n' +
+    'The panel key tax_settlement_entry_date dates it: the last day of the month (month_end, the default) or the day its return was filed (filing_date). The IVA workpaper leaves the posted entry out of its tie-outs.\n' +
+    'It is refused while the paper has a blocking finding, while a draft of the month awaits review, and when one is posted and not reversed.\n' +
+    '\nExamples:\n' +
+    '  See the entry March\'s determination would propose, writing nothing:\n' +
+    '    mnemosine filing post --form iva --period 2026-03 --dry-run\n' +
+    '  Propose it for review:\n' +
+    '    mnemosine filing post --form iva --period 2026-03 --json',
+  'filing.post.form_invalid': '--form "{value}" is not a determination this command proposes: use {forms}. Nothing was written.',
+  'filing.post.period_invalid': '--period "{value}" is not a month: use YYYY-MM (for example 2026-03). Nothing was written.',
+  'filing.post.dry_run': 'Dry run: this is the draft a run would propose; nothing was written.',
+  'filing.post.proposed': 'Draft {draft} awaits review in mnemosine review. Nothing was posted.',
+  'fiscal.iva_settlement.month_unreadable':
+    'The month "{value}" is not a month: give it as YYYY-MM (--period). Nothing was written.',
+  'fiscal.iva_settlement.draft_pending':
+    'The IVA determination of {month} already awaits review: draft {draft}. Approve or reject it in mnemosine review; a second one would settle the month twice. Nothing was written.',
+  'fiscal.iva_settlement.already_posted':
+    'The IVA of {month} was already determined with entry {entry}. To propose it again, reverse that entry first (entry reverse). Nothing was written.',
+  'fiscal.iva_settlement.blocked':
+    'The IVA workpaper of {month} has blocking findings ({codes}): it has no settlement to post. Resolve them (filing workpaper generate --form iva names each) and propose it again. Nothing was written.',
+  'fiscal.iva_settlement.nothing_to_settle':
+    'Nothing to settle in {month}: the IVA workpaper has no IVA charged, credited, withheld or carried over. Nothing was written.',
+  'fiscal.iva_settlement.not_filed':
+    'The panel key {key} says filing_date and no IVA return is recorded for {month}: record it first with mnemosine filing record --form iva, or answer month_end. Nothing was written.',
+  'fiscal.iva_settlement.period_not_open':
+    'The determination would be dated {date}, and that day is not in an open period (period {period}, status {status}). Nothing was written: this never writes into a closed period and reopens none.',
+  'fiscal.iva_settlement.entity_unknown':
+    'The entity does not exist in this tenant. Nothing was written.',
+  // ==== end of MNE-001-915 ====
   'filing.correct.recorded': 'Recorded: {acuse} replaces {replaced} and is the {period} return in force. Both are kept. Nothing was sent to the SAT.',
   // MNE-001-749 (issue #1321)
   'filing.correct.credit_left_out':

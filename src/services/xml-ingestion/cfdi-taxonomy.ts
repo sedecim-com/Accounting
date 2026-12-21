@@ -71,6 +71,12 @@ export type AccountRole =
   | 'provision_ptu' | 'ptu_gasto'
   // The year's current income tax, proposed at close (MNE-001-300).
   | 'isr_por_pagar' | 'isr_causado_gasto'
+  // The month's tax determination (MNE-001-915): what the IVA return leaves
+  // payable or in favour once charged and creditable IVA are settled against
+  // each other (LIVA arts. 5o.-D and 6o.), and the provisional ISR payments of
+  // the year (LISR art. 14). Their reader is `filing post --form iva`
+  // (fiscal/iva-settlement.ts); the payment of either is part 2 of the task.
+  | 'iva_por_pagar' | 'iva_a_favor' | 'isr_pagos_provisionales'
   // Exchange differences
   | 'utilidad_cambiaria' | 'perdida_cambiaria'
   // Tesorería (F05d): lo que cuesta mover el dinero y lo que el dinero produce.

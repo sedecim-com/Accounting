@@ -18,6 +18,7 @@ import {
 import { yearEndPeriodOfDraft } from '../services/accruals/income-tax-provision-link.js';
 import { assetOfDisposalDraft, closeDisposedAsset, type DisposalSale } from '../services/assets/asset-disposal-link.js';
 import { closeCancelledSchedule, scheduleOfCancellationDraft } from '../services/accruals/schedule-cancellation-link.js';
+import { IVA_SETTLEMENT_SOURCE, isIvaSettlementDraft } from '../services/fiscal/iva-settlement-link.js';
 import {
   sujetoAutenticado,
   decidirSujeto,
@@ -897,6 +898,10 @@ async function approveDraftInternal(
     // is a year-end adjustment: December 31 alone would pick December, so its
     // entry names period 13 and is typed adjusting.
     const yearEndPeriodId = await yearEndPeriodOfDraft(client, ctx.entityId, draft);
+    // MNE-001-915: the month's IVA determination (read from the STORED draft, as
+    // the pay run's) posts sourced `iva_settlement`, which the IVA paper's
+    // tie-outs leave out: the entry empties 2120 and 1130 by design.
+    const ivaSettlement = isIvaSettlementDraft(draft);
 
     const entry = await createJournalEntry(
       ctx.entityId,
@@ -907,7 +912,8 @@ async function approveDraftInternal(
       bill?.convert ? await bill.convert(lines) : lines,
       reviewer.userId,
       {
-        sourceType: invoice ? 'invoice' : bill ? 'bill' : payRunId ? 'pay_run' : paidRunId ? PAY_RUN_PAYMENT_SOURCE : 'ai_draft',
+        sourceType: invoice ? 'invoice' : bill ? 'bill' : payRunId ? 'pay_run' : paidRunId ? PAY_RUN_PAYMENT_SOURCE
+          : ivaSettlement ? IVA_SETTLEMENT_SOURCE : 'ai_draft',
         sourceId: invoice ? invoice.invoiceId : bill ? bill.billId : payRunId ?? paidRunId ?? draftId,
         reference: approvedPayload.reference,
         autoPost: true,

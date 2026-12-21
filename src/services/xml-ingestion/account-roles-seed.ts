@@ -76,6 +76,26 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
     description: 'IVA que los clientes retuvieron a la empresa.',
   },
   {
+    // MNE-001-915 (#308). SAT grouping code 113.01. Where the month's IVA
+    // determination leaves a balance in favour, and what a later month's
+    // return credits (LIVA art. 6o.).
+    code: '1131', name: 'IVA a Favor', account_type: 'asset',
+    normal_balance: 'debit', fs_category: 'current_assets', parent: '1100',
+    description:
+      'Saldo a favor de IVA que dejó la determinación de un mes (LIVA art. 6o.). Lo carga el ' +
+      'borrador de `filing post --form iva` cuando el acreditable supera al trasladado, y lo ' +
+      'abona el de un mes posterior que acredita ese saldo.',
+  },
+  {
+    // MNE-001-915 (#308). SAT grouping code 114.01. The provisional ISR paid
+    // in the year (LISR art. 14), apart from 1145, which is ISR others withheld.
+    code: '1147', name: 'Pagos Provisionales de ISR', account_type: 'asset',
+    normal_balance: 'debit', fs_category: 'current_assets', parent: '1100',
+    description:
+      'ISR enterado en los pagos provisionales del ejercicio (LISR art. 14), que se acredita ' +
+      'contra el ISR anual. No es 1145: aquél es ISR que otros retuvieron a la empresa.',
+  },
+  {
     code: '1150', name: 'Anticipo a Proveedores', account_type: 'asset',
     normal_balance: 'debit', fs_category: 'current_assets', parent: '1100',
     description: 'Anticipos pagados: es un derecho a recibir el bien o servicio, no un gasto.',
@@ -100,6 +120,17 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
     description:
       'IVA efectivamente cobrado y por tanto causado en el mes. Es el destino del ' +
       '2125 cuando se cobra la factura.',
+  },
+  {
+    // MNE-001-915 (#308). SAT grouping code 213.01. 2120 holds the IVA caused
+    // in the month; once the month is determined, what the return leaves
+    // payable moves here until it is paid on the 17th (LIVA art. 5o.-D).
+    code: '2122', name: 'IVA por Pagar', account_type: 'liability',
+    normal_balance: 'credit', fs_category: 'current_liabilities', parent: '2100',
+    description:
+      'IVA a cargo que dejó la determinación de un mes: el trasladado cobrado menos el ' +
+      'acreditable pagado, las retenciones y el saldo a favor acreditado (LIVA art. 5o.-D). Lo ' +
+      'abona el borrador de `filing post --form iva`; se salda con el pago de la declaración.',
   },
   {
     code: '2125', name: 'IVA Trasladado No Cobrado', account_type: 'liability',
@@ -335,6 +366,9 @@ export const ROLE_MAP: Record<Exclude<AccountRole, (typeof UNSEEDED_ROLES)[numbe
   efectivo: '1110',
   iva_trasladado: '2120',
   iva_trasladado_no_cobrado: '2125',
+  // The month's determination (MNE-001-915): payable or in favour.
+  iva_por_pagar: '2122',
+  iva_a_favor: '1131',
   // Purchases, expenses and assets
   gasto: '6100',
   gasto_no_deducible: '6900',
@@ -361,6 +395,8 @@ export const ROLE_MAP: Record<Exclude<AccountRole, (typeof UNSEEDED_ROLES)[numbe
   iva_retenido_por_pagar: '2142',
   isr_retenido_a_favor: '1145',
   iva_retenido_a_favor: '1146',
+  // The year's provisional ISR payments (MNE-001-915, LISR art. 14).
+  isr_pagos_provisionales: '1147',
   // Other taxes
   ieps_acreditable: '1165',
   ieps_por_pagar: '2180',
@@ -434,11 +470,14 @@ export const NON_POSTING_ROLES: readonly AccountRole[] = ['efectivo'];
 /** Códigos de REQUIRED_ACCOUNTS que sólo existen en una contabilidad mexicana. */
 const CODIGOS_FISCALES_MX = new Set([
   '1130', // IVA Acreditable
+  '1131', // IVA balance in favour (MNE-001-915)
   '1135', // IVA Pendiente de Acreditar
   '1145', // ISR Retenido a Favor
   '1146', // IVA Retenido a Favor
+  '1147', // provisional ISR payments (MNE-001-915)
   '1165', // IEPS Acreditable
   '2120', // IVA Trasladado
+  '2122', // IVA payable (MNE-001-915)
   '2125', // IVA Trasladado No Cobrado
   '2141', // ISR Retenido por Enterar
   '2142', // IVA Retenido por Enterar
@@ -484,6 +523,10 @@ const ROLES_FISCALES_MX: readonly AccountRole[] = [
   // The year's income tax of LISR art. 9 and its charge (MNE-001-300).
   'isr_por_pagar',
   'isr_causado_gasto',
+  // The month's IVA determination and the provisional ISR (MNE-001-915).
+  'iva_por_pagar',
+  'iva_a_favor',
+  'isr_pagos_provisionales',
 ];
 
 /** Where the two generic tax roles and the bank role land in a non-Mexican entity. */

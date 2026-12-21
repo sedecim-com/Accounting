@@ -10293,23 +10293,26 @@ Tax returns of the entity: the working papers behind them, and the record of
 those filed
 
 Options:
-  -h, --help                  display help for command
+  -h, --help                   display help for command
 
 Commands:
-  workpaper|papel-trabajo     The auditable working paper of the month, line by
-                              line
-  record|registrar [options]  Record a monthly IVA or provisional ISR return
-                              already filed in the SAT portal: its acuse, what
-                              it left payable or in favour, its payment and, for
-                              the IVA, the balances it credited
-  correct|corregir [options]  Record an amended monthly IVA or provisional ISR
-                              return («complementaria») already filed in the SAT
-                              portal, linked to the return it replaces; both are
-                              kept
-  prepare|preparar [options]  Prepare a US employer return line by line from the
-                              approved pay runs, kept as the one filing of its
-                              quarter or year until it is filed
-  help [command]              display help for command
+  workpaper|papel-trabajo      The auditable working paper of the month, line by
+                               line
+  record|registrar [options]   Record a monthly IVA or provisional ISR return
+                               already filed in the SAT portal: its acuse, what
+                               it left payable or in favour, its payment and,
+                               for the IVA, the balances it credited
+  correct|corregir [options]   Record an amended monthly IVA or provisional ISR
+                               return («complementaria») already filed in the
+                               SAT portal, linked to the return it replaces;
+                               both are kept
+  post|contabilizar [options]  Propose the month's IVA determination entry as a
+                               draft for review: the IVA charged settled against
+                               the IVA creditable, into IVA payable or in favour
+  prepare|preparar [options]   Prepare a US employer return line by line from
+                               the approved pay runs, kept as the one filing of
+                               its quarter or year until it is filed
+  help [command]               display help for command
 ```
 
 ### `mnemosine filing workpaper` (alias: papel-trabajo)
@@ -10459,6 +10462,41 @@ Examples:
     mnemosine filing correct --form iva --period 2026-07 --replaces OP-0701 --filed-on 2026-09-10 --acuse OP-0702 --in-favor 4200.00 --dry-run
   Amend August: 8,500.00 of IVA less the same 3,000.00 credited from July, 5,500.00 payable, and the 500.00 of difference paid that day:
     mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json
+```
+
+### `mnemosine filing post` (alias: contabilizar)
+
+```
+Usage: mnemosine filing post|contabilizar [options]
+
+Propose the month's IVA determination entry as a draft for review: the IVA
+charged settled against the IVA creditable, into IVA payable or in favour
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --form <form>                            which determination: iva (iva the monthly IVA)
+  --period <YYYY-MM>                       month the determination covers
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+This reads the month's IVA workpaper and writes one draft for `mnemosine review`; it posts nothing, and a person approves it.
+Each line of the paper's settlement goes to its role at the cent: the IVA charged out of iva_trasladado, the IVA credited out of iva_acreditable, the IVA customers withheld out of iva_retenido_a_favor, the earlier balance credited out of iva_a_favor, and the result into iva_por_pagar or iva_a_favor.
+The panel key tax_settlement_entry_date dates it: the last day of the month (month_end, the default) or the day its return was filed (filing_date). The IVA workpaper leaves the posted entry out of its tie-outs.
+It is refused while the paper has a blocking finding, while a draft of the month awaits review, and when one is posted and not reversed.
+
+Examples:
+  See the entry March's determination would propose, writing nothing:
+    mnemosine filing post --form iva --period 2026-03 --dry-run
+  Propose it for review:
+    mnemosine filing post --form iva --period 2026-03 --json
 ```
 
 ### `mnemosine filing prepare` (alias: preparar)
