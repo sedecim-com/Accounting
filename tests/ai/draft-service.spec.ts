@@ -8,7 +8,9 @@ vi.mock('../../src/services/accounting/posting.js', () => ({
   createJournalEntry: vi.fn(),
   attestEntryAsync: vi.fn(),
 }));
-vi.mock('../../src/ai/approval-policy.js', () => ({
+// The matcher is mocked; the producer rule (MNE-001-1018) runs the real one.
+vi.mock('../../src/ai/approval-policy.js', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   matchApproval: vi.fn(),
 }));
 // Se sustituyen SÓLO las dos preguntas que salen de la máquina —hay sesión
@@ -421,6 +423,7 @@ describe('autoApproveDraftByPolicy', () => {
     entity_id: CTX.entityId,
     status: 'pending_review',
     payload: GOOD_PAYLOAD,
+    ai_model: 'claude-test',
   };
 
   beforeEach(() => {
@@ -448,7 +451,7 @@ describe('autoApproveDraftByPolicy', () => {
 
     // Conservative candidate: kind + total debits as they will post.
     expect(mockMatchApproval).toHaveBeenCalledWith(
-      CTX, 'draft', { kind: 'journal_entry', amount: '10000.00' }, { sessionId: 'sess-1' }
+      CTX, 'draft', { kind: 'journal_entry', amount: '10000.00', producer: 'claude-test' }, { sessionId: 'sess-1' }
     );
 
     // The posted entry is attributed to the grantor's real user id.
@@ -471,7 +474,7 @@ describe('autoApproveDraftByPolicy', () => {
     mockMatchApproval.mockResolvedValueOnce(null); // stop after the match call
     await expect(autoApproveDraftByPolicy(CTX, 'draft-1')).rejects.toThrow(/No approval policy/);
     expect(mockMatchApproval).toHaveBeenCalledWith(
-      CTX, 'draft', { kind: 'payroll', amount: '10000.00' }, undefined
+      CTX, 'draft', { kind: 'payroll', amount: '10000.00', producer: 'claude-test' }, undefined
     );
   });
 
@@ -480,14 +483,14 @@ describe('autoApproveDraftByPolicy', () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ ...DRAFT_ROW, payload: entryTypePayload }] });
     mockMatchApproval.mockResolvedValueOnce(null);
     await expect(autoApproveDraftByPolicy(CTX, 'draft-1')).rejects.toThrow(/No approval policy/);
-    expect(mockMatchApproval.mock.calls[0][2]).toEqual({ kind: 'payroll', amount: '10000.00' });
+    expect(mockMatchApproval.mock.calls[0][2]).toEqual({ kind: 'payroll', amount: '10000.00', producer: 'claude-test' });
 
     // Blank/non-string kinds are ignored, not trusted.
     const blankKindPayload = { ...GOOD_PAYLOAD, kind: '  ', entry_type: 42 } as unknown as DraftPayload;
     mockQuery.mockResolvedValueOnce({ rows: [{ ...DRAFT_ROW, payload: blankKindPayload }] });
     mockMatchApproval.mockResolvedValueOnce(null);
     await expect(autoApproveDraftByPolicy(CTX, 'draft-1')).rejects.toThrow(/No approval policy/);
-    expect(mockMatchApproval.mock.calls[1][2]).toEqual({ kind: 'journal_entry', amount: '10000.00' });
+    expect(mockMatchApproval.mock.calls[1][2]).toEqual({ kind: 'journal_entry', amount: '10000.00', producer: 'claude-test' });
   });
 
   it('FAIL CLOSED: refuses to auto-approve when no trustworthy amount can be derived', async () => {
@@ -535,6 +538,17 @@ describe('autoApproveDraftByPolicy', () => {
     await expect(autoApproveDraftByPolicy(CTX, 'draft-1')).rejects.toThrow(/No approval policy/);
     expect(mockWithTransaction).not.toHaveBeenCalled();
     expect(mockCreateJE).not.toHaveBeenCalled();
+  });
+
+  it("MNE-001-1018: refuses an engine's draft (year-end close, payroll correction) before even matching", async () => {
+    for (const producer of ['mnemosine/income-tax-provision', 'mnemosine/benefit-correction']) {
+      mockQuery.mockResolvedValueOnce({ rows: [{ ...DRAFT_ROW, ai_model: producer }] });
+      await expect(autoApproveDraftByPolicy(CTX, 'draft-1')).rejects.toThrow(
+        new RegExp(`produced by ${producer}: no approval policy covers an engine's draft; only a person approves it`)
+      );
+    }
+    expect(mockMatchApproval).not.toHaveBeenCalled();
+    expect(mockWithTransaction).not.toHaveBeenCalled();
   });
 
   it('refuses a draft that is not pending, before even matching', async () => {
