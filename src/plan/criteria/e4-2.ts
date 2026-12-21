@@ -213,10 +213,11 @@ export const E4_2: Criterio[] = [
     mutantes: [
       {
         archivo: 'src/services/ar/ar-controls.ts',
-        de: "import { queryAccountBalance, queryEntryMovementsOnAccount } from '../reporting/report-service.js';",
+        de: "} from '../reporting/report-service.js';\nimport { NEVER_RECEIVABLE_STATUSES",
         a:
-          "import { queryAccountBalance, queryEntryMovementsOnAccount } from '../reporting/report-service.js';\n" +
-          'const ownBalance = `SELECT SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)) FROM journal_entry_lines l`;',
+          "} from '../reporting/report-service.js';\n" +
+          'const ownBalance = `SELECT SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)) FROM journal_entry_lines l`;\n' +
+          'import { NEVER_RECEIVABLE_STATUSES',
         porque:
           'service-sums-its-own: a service that already reads report-service writes the debit-first sum beside it, the second layer #101 is retiring',
       },

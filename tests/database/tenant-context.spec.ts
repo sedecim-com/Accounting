@@ -4,7 +4,8 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 const poolQuery = vi.fn();
 const clientQuery = vi.fn();
 const release = vi.fn();
-const connect = vi.fn(async () => ({ query: clientQuery, release }));
+// `on`/`off`: the module listens for a held client's `error` (MNE-001-764).
+const connect = vi.fn(async () => ({ query: clientQuery, release, on: vi.fn(), off: vi.fn() }));
 
 vi.mock('pg', () => {
   class Pool {

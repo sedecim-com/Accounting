@@ -34,6 +34,7 @@ const { registrarSombraMock, wouldMatchMock, getDraftMock } = vi.hoisted(() => (
       { account_code: '1110', credit: 500 },
     ] },
     origin: { pre_registration_id: 'prereg-1', cfdi_uuid: 'UUID-1', xml_hash: 'hash-1' },
+    ai_model: 'claude-test',
   }) as unknown),
 }));
 
@@ -676,6 +677,8 @@ describe('A7 · la sombra mide el modo que se va a encender', () => {
     expect(veredicto).toMatchObject({ wouldAutoPost: true });
     expect((veredicto as { motivo: string }).motivo).toMatch(/el umbral no bastaba/);
     expect((veredicto as { thresholds: { viaPolitica: string } }).thresholds.viaPolitica).toBe('pol-7');
+    // MNE-001-1018: the shadow asks with the same producer the real path does.
+    expect(wouldMatchMock.mock.calls[0][2]).toEqual({ kind: 'journal_entry', amount: '500.00', producer: 'claude-test' });
     // Y sigue sin postear NADA: es sombra.
     expect(approve).not.toHaveBeenCalled();
     expect(autoApproveByPolicy).not.toHaveBeenCalled();
