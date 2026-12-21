@@ -19,6 +19,7 @@ import {
 } from './matching.js';
 import type { BankTransaction } from '../../types/index.js';
 import { bankLineInAccountCurrencySql } from '../reporting/report-service.js';
+import { inLedgerFrame } from './statement-sign.js';
 
 // ============================================================
 // EL COTEJO COMO HECHO (F05b · 052)
@@ -153,10 +154,14 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 // centavo son tres llamadas, no tres escenarios de integración.
 // ============================================================
 
-/** Un importe que entra al grupo, FIRMADO como lo estaría en el extracto. */
+/**
+ * An amount that enters the group, SIGNED in the ledger's frame: as it moves
+ * the bank's GL account. On an asset account that is the statement's sign; on
+ * a credit card, the reverse (`inLedgerFrame`, MNE-001-1177).
+ */
 export interface ImporteDeGrupo {
   id: string;
-  /** Money as string. Positivo entra al banco, negativo sale. */
+  /** Money as string. Positive is a DEBIT on the bank's GL account, negative a CREDIT. */
   importe: string;
 }
 
@@ -183,6 +188,11 @@ export interface CuadreDeGrupo {
  * confirma: negativo es cargo, positivo abono—. El lado de libros tiene que
  * hablar el mismo idioma o la igualdad se cumpliría cotejando un depósito
  * contra un pago, dos hechos que se anulan, y nadie lo notaría.
+ *
+ * MNE-001-1177: the common language is the ledger's frame. An asset's
+ * statement already speaks it; a credit card's is stored debt positive, so
+ * its lines enter the comparison through `inLedgerFrame` (statement-sign.ts)
+ * and a card purchase (+) meets the bill or the CREDIT line on the card.
  *
  *   · `invoice` y `customer_payment` son dinero que ENTRA  → +1
  *   · `bill` y `vendor_payment` son dinero que SALE        → −1
@@ -372,8 +382,11 @@ export function asignarGrupo(
 
 /** Las señales observables de una pareja. No es el puntaje del motor: son los hechos. */
 export interface SenalesDeCotejo {
+  /** As the statement stores it. */
   importeBanco: string;
+  /** Signed in the ledger's frame, as `leerCandidato` reads it. */
   importeCandidato: string;
+  /** The bank amount in the ledger's frame minus the candidate's (MNE-001-1177). */
   diferenciaImporte: string;
   importeExacto: boolean;
   mismaDireccion: boolean;
@@ -427,11 +440,17 @@ export function medirSenales(
   descripcionBanco: string | null,
   importeCandidato: string,
   fechaCandidato: Date,
-  descripcionCandidato: string | null
+  descripcionCandidato: string | null,
+  /** The bank account's type: a credit card's line is read with the liability's sign (MNE-001-1177). */
+  accountType?: string | null
 ): SenalesDeCotejo {
   const banco = new Decimal(importeBanco);
+  // The candidate is signed in the ledger's frame, so the bank line is
+  // compared in it too: on a credit card a purchase (+) is a CREDIT on the
+  // card, and it meets a bill (−) in the same direction, to the cent.
+  const inLedger = inLedgerFrame(accountType, importeBanco);
   const candidato = new Decimal(importeCandidato);
-  const diferencia = banco.minus(candidato);
+  const diferencia = inLedger.minus(candidato);
 
   const dias = Math.round(
     Math.abs(fechaBanco.getTime() - fechaCandidato.getTime()) / MS_POR_DIA
@@ -443,7 +462,7 @@ export function medirSenales(
     importeCandidato: candidato.toFixed(4),
     diferenciaImporte: diferencia.toFixed(4),
     importeExacto,
-    mismaDireccion: banco.isNegative() === candidato.isNegative(),
+    mismaDireccion: inLedger.isNegative() === candidato.isNegative(),
     diasDeDiferencia: dias,
     dentroDeVentana: dias <= MATCH_WINDOW_DAYS,
     similitudDescripcion: similitudDeTexto(descripcionBanco, descripcionCandidato),
@@ -458,6 +477,8 @@ export function medirSenales(
 interface FilaMovimiento {
   id: string;
   bank_account_id: string;
+  /** The account's type: it decides the sign the line is compared with (MNE-001-1177). */
+  account_type: string;
   transaction_date: Date;
   amount: string;
   description: string | null;
@@ -1034,7 +1055,7 @@ async function movimientosParaProponer(
           valor: scope.tenantId,
         };
     const r = await query<FilaMovimiento & BankTransaction & { entity_id: string; account_currency: string }>(
-      `SELECT bt.*, ba.entity_id, ba.currency_code AS account_currency
+      `SELECT bt.*, ba.entity_id, ba.currency_code AS account_currency, ba.account_type
          FROM bank_transactions bt
          JOIN bank_accounts ba ON ba.id = bt.bank_account_id
         WHERE bt.id = $1 AND ${alcance.sql}`,
@@ -1050,7 +1071,7 @@ async function movimientosParaProponer(
   }
   const entityId = await entidadDeLaCuenta(scope, opts.cuentaId);
   const r = await query<FilaMovimiento & BankTransaction & { account_currency: string }>(
-    `SELECT bt.*, ba.currency_code AS account_currency
+    `SELECT bt.*, ba.currency_code AS account_currency, ba.account_type
        FROM bank_transactions bt
        JOIN bank_accounts ba ON ba.id = bt.bank_account_id
       WHERE bt.bank_account_id = $1 AND ba.entity_id = $2
@@ -1105,7 +1126,8 @@ async function preverMovimiento(
     tx.description ?? null,
     candidato.importe,
     candidato.fecha,
-    candidato.descripcion
+    candidato.descripcion,
+    tx.account_type
   );
 
   const periodo = await periodoDe(null, entityId, fecha);
@@ -1443,7 +1465,9 @@ async function escribirCotejos(
         continue;
       }
 
-      const banco: ImporteDeGrupo[] = [{ id: movimiento.id, importe: movimiento.amount }];
+      const banco: ImporteDeGrupo[] = [
+        { id: movimiento.id, importe: inLedgerFrame(movimiento.account_type, movimiento.amount).toFixed(4) },
+      ];
       const libros: ImporteDeGrupo[] = [{ id: propuesta.id, importe: propuesta.importe }];
       const cuadre = cuadrarGrupo(banco, libros, []);
       // Sin humano que declare el residual, el único admisible es cero. Un
@@ -1621,7 +1645,9 @@ export async function crearGrupoDeCotejo(
           params: { id: txId, match: cotejado },
         });
       }
-      banco.push({ id: mov.id, importe: new Decimal(mov.amount).toFixed(4) });
+      // In the ledger's frame, as the books side is (MNE-001-1177): on a card
+      // the group's totals and residual read as the card's GL account moves.
+      banco.push({ id: mov.id, importe: inLedgerFrame(mov.account_type, mov.amount).toFixed(4) });
     }
 
     // ── El lado de libros ──
@@ -1979,7 +2005,7 @@ async function movimientoBajoCandado(
     return null;
   }
   const r = await client.query<FilaMovimiento>(
-    `SELECT bt.id, bt.bank_account_id, bt.transaction_date, bt.amount, bt.description,
+    `SELECT bt.id, bt.bank_account_id, ba.account_type, bt.transaction_date, bt.amount, bt.description,
             bt.merchant_name, bt.is_matched
        FROM bank_transactions bt
        JOIN bank_accounts ba ON ba.id = bt.bank_account_id
