@@ -51,6 +51,7 @@
       "src/services/reporting/report-service.ts",
       "src/services/reporting/cash-flow-service.ts",
       "src/services/reporting/cash-flow-reconcile.ts",
+      "src/services/reporting/equity-statement.ts",
       "src/ai/tools/report-tools.ts"
     ],
     "mnemosine.md": [
@@ -198,6 +199,7 @@
     "src/services/payroll/mx/cfdi-nomina-generator.ts": "3d37ec7b7617abec1eaf68fbedb3ad201fbb43c7",
     "src/services/fiscal/provisional-isr-asset-sales.ts": "2e63a4ee6668eb908baed19d2335230b18cef382",
     "src/services/fiscal/provisional-income-tax.ts": "8468dea9cfa98bc0f2c1499bcd433df600e58ec1",
-    "src/services/accruals/schedule-cancellation.ts": "946a070a1201aa5c7d628cc3a10249db1b14d2ba"
+    "src/services/accruals/schedule-cancellation.ts": "946a070a1201aa5c7d628cc3a10249db1b14d2ba",
+    "src/services/reporting/equity-statement.ts": "d7fbc91c063018100dfa33ee16677e49c0de5233"
   }
 }
