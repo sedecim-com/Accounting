@@ -591,11 +591,18 @@ export async function classifyParsed(
   // MNE-001-1056: the same on an entity whose purchase tax is cost, where the
   // VAT is no credit at all: it joins the expense line, whichever role an answer
   // gives that line, and a meal under split_85 splits it with the line.
+  // MNE-001-1003: the same when the third-party question is answered with the
+  // receivable, the only answer that gives the expense line the receivable role.
+  // The expense is the third party's, not the entity's deduction, so its IVA is
+  // not the entity's to credit (LIVA art. 5o. fr. I, quoted in payables.md: only
+  // the outlays the taxpayer may deduct for income tax are strictly indispensable):
+  // the third party owes the whole CFDI.
+  const thirdPartyReceivable = roleOverride === 'cxc_terceros';
   const receivedVat = reclassRoles('received');
   const isReceivedVat = (t: (typeof matched.posting)[number]): boolean =>
     t.side === 'debit' && (t.role === receivedVat.from || t.role === receivedVat.to);
   const vatWithExpense =
-    (roleOverride === 'gasto_no_deducible' || vatIntoCost) && matched.posting.some((t) => t.role === 'gasto')
+    (roleOverride === 'gasto_no_deducible' || thirdPartyReceivable || vatIntoCost) && matched.posting.some((t) => t.role === 'gasto')
       ? matched.posting.filter(isReceivedVat).reduce((sum, t) => sum.plus(t.amount(facts)), new Decimal(0))
       : null;
 
@@ -673,7 +680,9 @@ export async function classifyParsed(
         : withItsVat
           ? vatIntoCost
             ? 'Purchase with its VAT, which this entity does not recover: it is cost of the purchase'
-            : 'Non-deductible expense with its VAT, which is not creditable (LIVA art. 5-I)'
+            : thirdPartyReceivable
+              ? 'Owed by the third party it was billed on behalf of, with its VAT, which is not this entity\'s to credit (LIVA art. 5-I)'
+              : 'Non-deductible expense with its VAT, which is not creditable (LIVA art. 5-I)'
           : directCost && t.role === 'gasto'
             ? `Merchandise purchase to cost of sales (lleva_inventarios = ${effectiveThresholds.inventoryPolicy})`
             : released ? released.description : t.description) +
