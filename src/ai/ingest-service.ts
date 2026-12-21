@@ -488,7 +488,7 @@ export async function ingestCfdiFiles(opts: {
             const p = await wouldMatchApproval(
               ctx,
               'draft',
-              { kind: deriveDraftKind(fila.payload), amount: monto },
+              { kind: deriveDraftKind(fila.payload), amount: monto, producer: fila.ai_model },
               { configuredMaxAmount: floorMaxAutoAmount(thresholds.maxAmount) }
             );
             porPolitica = p?.id ?? null;
