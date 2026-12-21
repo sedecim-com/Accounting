@@ -99,7 +99,7 @@ function fechaDelPago(pago: PagoREP, fechaCfdi: Date): Date {
  * (`ownAccountOf`).
  *
  * Both sides keep form 28 as debit_card: vendor_payments admits it since
- * migration 375 (MNE-001-959), so a debit card is no longer stored as other.
+ * migration 410 (MNE-001-959), so a debit card is no longer stored as other.
  */
 const FORMA_PAGO: Partial<Record<string, { ap: string; ar: string }>> = {
   '01': { ap: 'cash', ar: 'cash' },
