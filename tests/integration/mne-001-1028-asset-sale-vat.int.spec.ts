@@ -180,7 +180,8 @@ describe('asset dispose --cfdi-uuid: the sale, its VAT and its CFDI, once', () =
     expect(await preRegistrationOf(sale)).toMatchObject({ status: 'completed', result_type: 'asset_disposal', result_id: van.id, journal: true, processing: 'completed' });
     expect((await query(`SELECT 1 FROM invoices WHERE entity_id = $1 AND lower(cfdi_uuid) = lower($2)`, [f.entityId, sale])).rowCount).toBe(0);
 
-    expect(await refusal(postByHand(sale))).toEqual({ key: 'error.ISSUED_CFDI_NOT_OPEN', params: { uuid: sale, status: 'completed', invoice: 'none' } });
+    // MNE-001-1061: the refusal names the asset whose sale the CFDI is.
+    expect(await refusal(postByHand(sale))).toEqual({ key: 'error.ISSUED_CFDI_NOT_OPEN.asset_disposal', params: { uuid: sale, asset: van.asset_number } });
     expect(await refusal(sell(spare, sale))).toEqual({
       key: 'error.VALIDATION_ERROR.asset.dispose_cfdi_not_open',
       params: { asset: spare.asset_number, cfdi: sale, status: 'completed', draft: 'none' },
