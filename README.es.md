@@ -1,6 +1,6 @@
 # mnemosine
 
-> Gemela en español de [`README.md`](README.md) · source_sha: c0c324dbf1deb32cdfbbdb674476ed95b8c5b40e
+> Gemela en español de [`README.md`](README.md) · source_sha: d54aa9619ad2ee5dada9201401980fdf85e962d9
 
 > Agente contable de partida doble para despachos en México, desde la terminal · Tier-1 · Dominio: contabilidad · Owner: @vic2099 · Ficha: [`catalog-info.yaml`](catalog-info.yaml)
 
@@ -68,9 +68,10 @@ un falso verde se **reabre** en el mismo commit que lo quita de esa lista, con
 su porqué.
 
 Lo mismo con la superficie del CLI: el número de comandos lo cuenta
-`npm run catalogo:estado` sobre el árbol del binario y lo escribe en
-[`docs/cli-command-catalog.md`](docs/cli-command-catalog.md); la CI verifica que
-el bloque esté al día.
+`npm run catalogo:estado` sobre el árbol del binario y lo imprime, sin
+guardarlo, porque cambia con cada comando nuevo. Su bloque en
+[`docs/cli-command-catalog.md`](docs/cli-command-catalog.md) guarda sólo lo que
+un comando nuevo no mueve, y la CI verifica que esté al día.
 
 Este archivo no trae cifras a propósito: una cifra escrita a mano caduca en
 cuanto alguien empuja. Las dan esos dos comandos, y lo ya entregado, con su PR

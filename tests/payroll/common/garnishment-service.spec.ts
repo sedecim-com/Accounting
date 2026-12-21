@@ -11,13 +11,14 @@ vi.mock('../../../src/database/connection.js', () => ({
 import {
   GARNISHMENT_TYPES,
   prepareGarnishment,
-  refuseOrderWithoutAnEngine,
+  refuseOrderForCountry,
   requireGarnishmentType,
   requireYesNo,
   resolveAmount,
   resolveCcpaMetadata,
   type GarnishmentOrderInput,
 } from '../../../src/services/payroll/common/garnishment-service.js';
+import type { ValidationError } from '../../../src/utils/errors.js';
 
 // ============================================================
 // LO QUE EL ESCRITOR SE NIEGA A GUARDAR, Y CON QUÉ PALABRAS
@@ -196,47 +197,58 @@ describe('los topes de la CCPA se capturan o no hay orden', () => {
   });
 });
 
-describe('la orden que hoy no puede retener no se da de alta', () => {
-  it('la pensión alimenticia mexicana se niega, y la razón es la que el árbol sostiene', () => {
-    // NO se dice que el motor «no la conozca»: la conoce —está en su unión de
-    // tipos y `behaviourOf` la mapea a manutención—. Lo que la deja en cero es
-    // la compuerta de país del orquestador, y lo que haría mal la aritmética
-    // si se levantara es que los topes son de la CCPA y no de la LFT.
-    expect(() => refuseOrderWithoutAnEngine('pension_alimenticia', 'MX')).toThrow(
-      /CCPA Title III caps \(50\/55\/60\/65 % of disposable earnings\), which are US statute/
-    );
-    expect(() => refuseOrderWithoutAnEngine('pension_alimenticia', 'MX')).toThrow(
-      /no Mexican garnishment ceiling exists in legal_parameters/
+describe('el país del trabajador decide qué orden se da de alta (MNE-001-307)', () => {
+  it('la pensión alimenticia se da de alta contra un trabajador mexicano: la retiene el recibo mexicano', () => {
+    expect(() => refuseOrderForCountry('pension_alimenticia', 'MX')).not.toThrow();
+  });
+
+  it('contra un mexicano, cualquier otro tipo se niega citando la LFT art. 112', () => {
+    let err: ValidationError | null = null;
+    try {
+      refuseOrderForCountry('child_support', 'MX');
+    } catch (e) {
+      err = e as ValidationError;
+    }
+    expect(err?.messageKey?.key).toBe('error.VALIDATION_ERROR.garnishment.mx_wage_not_garnishable');
+    expect(err?.message).toContain('LFT art. 112');
+    expect(err?.message).toContain('ninguna otra orden judicial o administrativa de embargo');
+    expect(err?.message).toContain('A child_support order is refused');
+  });
+
+  it('la pensión alimenticia se niega contra un estadounidense: la cascada la leería con los topes de la CCPA', () => {
+    expect(() => refuseOrderForCountry('pension_alimenticia', 'US')).toThrow(
+      /the cascade would read it as child support under the CCPA Title III caps/
     );
   });
 
-  it('y la negativa de la pensión nombra LOS DOS desenlaces, porque también se dispara para un estadounidense', () => {
-    // El tipo se comprueba ANTES que el país, así que esta frase tiene que
-    // ser cierta de los dos lados. La primera redacción cerraba con «una fila
-    // que no retiene nada», que es falso justo en el caso que la prueba de
-    // integración fija: contra un empleado de EE. UU. la compuerta se abre,
-    // `behaviourOf` la trata como manutención y la fila SÍ retiene —con los
-    // porcentajes de la CCPA que la propia frase acaba de citar—.
-    expect(() => refuseOrderWithoutAnEngine('pension_alimenticia', 'US')).toThrow(
-      /either withhold under a foreign statute's caps .* or withhold nothing at all/
-    );
-    expect(() => refuseOrderWithoutAnEngine('pension_alimenticia', 'US')).toThrow(
-      /neither of those is the order the judge wrote/
-    );
+  it('contra un estadounidense no se niega ningún tipo de EE. UU.', () => {
+    expect(() => refuseOrderForCountry('child_support', 'US')).not.toThrow();
+    expect(() => refuseOrderForCountry('tax_levy_federal', 'US')).not.toThrow();
   });
 
-  it('ningún tipo se da de alta contra un empleado que no es de nómina estadounidense', () => {
-    expect(() => refuseOrderWithoutAnEngine('child_support', 'MX')).toThrow(
-      /the garnishment cascade runs only for US employees/
+  it('la pensión no lleva las respuestas de la CCPA ni la exención: la LFT no le pone tope', () => {
+    const pension = { ...BASE, type: 'pension_alimenticia' };
+    expect(() => prepareGarnishment(pension)).toThrow(
+      /--supports-second-family, --arrears-12wk: a pension_alimenticia takes none of them/
     );
-    expect(() => refuseOrderWithoutAnEngine('child_support', 'MX')).toThrow(
-      /would change no paycheck, silently/
-    );
+    const { supports_second_family: _s, arrears_over_12_weeks: _a, ...bare } = pension;
+    expect(() => prepareGarnishment({ ...bare, exempt_amount: '100' })).toThrow(/--exempt-amount: a pension_alimenticia/);
+    expect(prepareGarnishment(bare)).toMatchObject({
+      garnishment_type: 'pension_alimenticia',
+      amount_type: 'percent_disposable',
+      amount_value: '25.0000',
+      metadata: {},
+    });
   });
 
-  it('contra un empleado estadounidense no se niega nada', () => {
-    expect(() => refuseOrderWithoutAnEngine('child_support', 'US')).not.toThrow();
-    expect(() => refuseOrderWithoutAnEngine('tax_levy_federal', 'US')).not.toThrow();
+  it('y su base es la que escribió el juez, una sola y sin valor por omisión', () => {
+    const { supports_second_family: _s, arrears_over_12_weeks: _a, percent_disposable: _p, ...bare } = {
+      ...BASE,
+      type: 'pension_alimenticia',
+    };
+    expect(() => prepareGarnishment(bare)).toThrow(/needs exactly one of --amount, --percent-disposable or --percent-gross/);
+    expect(prepareGarnishment({ ...bare, percent_gross: '20' })).toMatchObject({ amount_type: 'percent_gross', amount_value: '20.0000' });
+    expect(prepareGarnishment({ ...bare, amount: '2500' })).toMatchObject({ amount_type: 'fixed', amount_value: '2500.0000' });
   });
 });
 
