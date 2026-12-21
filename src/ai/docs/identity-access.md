@@ -69,7 +69,9 @@ entity is resolved, its tenant becomes the context automatically.
   cost it posted and a later difference is a `recost` row; #1464, no command
   writes it yet), and `payroll_opening_ytd` (the US wages a worker was paid
   in the year before the system, which the yearly caps count; a correction
-  is a new row and the latest is in force; #1515) —, where UPDATE, DELETE and TRUNCATE are revoked and a trigger
+  is a new row and the latest is in force; #1515), and
+  `employee_benefit_terms` (a worker's own aguinaldo days, vacation premium
+  and extra vacation days, dated; a change is a new row; #1502) —, where UPDATE, DELETE and TRUNCATE are revoked and a trigger
   refuses them anyway, reaching the schema owner too. A correction there is a
   new row, never a rewrite. The two layers live in different places: the
   trigger is created by the table's migration and nothing re-creates it if

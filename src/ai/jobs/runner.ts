@@ -2,6 +2,7 @@ import { claimDueJobs, recordRun, type JobKind, type JobRow } from './job-store.
 import { checkForWork, type GateResult } from './wake-gate.js';
 import type { AgentContext } from '../context.js';
 import type { DraftCapture } from '../ingest-service.js';
+import { safeErrorLog } from '../../utils/safe-error-log.js';
 
 // ============================================================
 // JOB RUNNER — the `mnemosine jobs run-due` tick.
@@ -110,7 +111,7 @@ export async function runDueJobs(ctx: AgentContext, deps: RunnerDeps): Promise<J
       const { autoDisabled } = await record(ctx, jobId, input);
       return { autoDisabled };
     } catch (err) {
-      const message = (err as Error).message;
+      const message = safeErrorLog(err).message;
       deps.onProgress?.(`Failed to record run for job ${jobId}: ${message}`);
       return { autoDisabled: false, recordError: message };
     }
@@ -127,7 +128,7 @@ export async function runDueJobs(ctx: AgentContext, deps: RunnerDeps): Promise<J
     try {
       gateResult = await gate(ctx, job.kind);
     } catch (err) {
-      const message = (err as Error).message;
+      const message = safeErrorLog(err).message;
       const { autoDisabled, recordError } = await safeRecord(job.id, {
         status: 'error', startedAt, finishedAt: new Date(),
         detail: { phase: 'wake_gate', error: message },
@@ -158,7 +159,7 @@ export async function runDueJobs(ctx: AgentContext, deps: RunnerDeps): Promise<J
     try {
       await deps.runAgentTurn({ job, prompt: buildJobPrompt(job, gateResult), capture });
     } catch (err) {
-      const message = (err as Error).message;
+      const message = safeErrorLog(err).message;
       const { autoDisabled, recordError } = await safeRecord(job.id, {
         status: 'error', startedAt, finishedAt: new Date(),
         detail: { phase: 'agent', error: message, gate: gateResult.counts },

@@ -88,4 +88,12 @@ describe('verificarRolSujetoARls', () => {
     await expect(verificarRolSujetoARls()).resolves.toBeUndefined();
     expect(warnMock).toHaveBeenCalledWith('db_role_check_failed', expect.anything());
   });
+
+  it('the warning for that failure leaves out the value a Postgres data exception quotes (MNE-001-1144)', async () => {
+    queryMock.mockRejectedValue(
+      Object.assign(new Error('invalid input syntax for type uuid: "ZZZZ991144ZZ9"'), { code: '22P02', severity: 'ERROR' })
+    );
+    await expect(verificarRolSujetoARls()).resolves.toBeUndefined();
+    expect(warnMock).toHaveBeenCalledWith('db_role_check_failed', { error: 'invalid input syntax for type uuid: "…"' });
+  });
 });
