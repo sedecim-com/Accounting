@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { parsePtuClose } from '../../src/cli/ptu-command.js';
+import { parsePtuClose, parsePtuAllocate } from '../../src/cli/ptu-command.js';
 import { riskOf } from '../../src/cli/kernel/risk.js';
 import { resetLanguage } from '../../src/i18n/index.js';
 import { describedIn, expectEveryKeyInFormat, expectSpanishHelp, node, unkeyedInFamilies } from './helpers/help-by-key.js';
@@ -80,5 +80,29 @@ describe('parsePtuClose, the capped figure', () => {
     [{ capSource: 'sheet' }, '--cap-source needs --capped-amount'],
   ])('refuses %o in words', (change, message) => {
     expect(() => parsePtuClose({ ...OK, ...change })).toThrow(message);
+  });
+});
+
+// MNE-001-943 (#1419) · `mnemosine ptu allocate`: a reading the agent may
+// call, with each worker in one role at most, refused before any query.
+describe('mnemosine ptu allocate', () => {
+  it('shows its description and its options in Spanish, and is a reading the agent can call', () => {
+    expectSpanishHelp('ptu allocate', 'help.ptu.allocate.description');
+    expectSpanishHelp('ptu allocate', 'help.ptu.allocate.option.confidence');
+    expect(riskOf(node('ptu allocate'))).toMatchObject({ risk: 'lectura', agentAllowed: true });
+  });
+
+  it('reads the year and one role per worker named', () => {
+    const { year, roles } = parsePtuAllocate({ year: '2026', excluded: 'E001, ', eventual: 'E014,E015', confidence: ' K1 ' });
+    expect(year).toBe(2026);
+    expect([...roles]).toEqual([['E001', 'excluded'], ['E014', 'eventual'], ['E015', 'eventual'], ['K1', 'confidence']]);
+    expect(parsePtuAllocate({ year: '2026' }).roles.size).toBe(0);
+  });
+
+  it.each([
+    [{ year: '26' }, '--year "26" is not valid'],
+    [{ year: '2026', excluded: 'E001', confidence: 'E001' }, 'Worker E001 is named twice'],
+  ])('refuses %o in words', (opts, message) => {
+    expect(() => parsePtuAllocate(opts)).toThrow(message);
   });
 });
