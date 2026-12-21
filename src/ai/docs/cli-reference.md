@@ -7870,6 +7870,7 @@ Commands:
   retire|retirar [options] <asset>       Retire an asset that must not depreciate any more: the monthly run stops taking it; --undo brings it back — writes no journal entry
   dispose|dar-de-baja [options] <asset>  Take an asset off the books, scrapped, donated, lost or sold: leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the result, a loss with no proceeds, a gain or a loss on a sale
   restore|restaurar [options] <asset>    Undo an approved disposal: reverses its entry and gives the asset back the state it had, cost and accumulated depreciation included, in one step
+  sale|venta                             The sale of a disposed asset and the CFDI issued for it
   book|libro                             The two depreciation books: the one the panel posts and the one kept beside it unposted
   category|categoria                     Asset classes: useful life, LISR rate and the three default accounts
   help [command]                         display help for command
@@ -8050,7 +8051,7 @@ Options:
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
-Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`, a sale included. A sale charges its proceeds, without VAT, to the account given, and books what they exceed or fall short of the book value as a gain (utilidad_venta_activo) or a loss (perdida_baja_activo). With --cfdi-uuid the price and the VAT come from the CFDI the entity issued for the sale: the draft charges the total received, credits the VAT to iva_trasladado and takes the CFDI, so cfdi post will not book it as a second sale. With --proceeds the VAT is not in the entry, and on Mexican books the sale declares its treatment with --vat-treatment: a company's sale of a used asset is taxed (LIVA art. 9o. fr. IV), so only exempt_land (the land, fr. I) and exempt_housing (a building used as a dwelling, fr. II) go without VAT, and cfdi_to_follow leaves the sale named in the IVA workpaper of its month, its VAT pending, until its CFDI is linked. The fiscal gain is in neither.
+Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`, a sale included. A sale charges its proceeds, without VAT, to the account given, and books what they exceed or fall short of the book value as a gain (utilidad_venta_activo) or a loss (perdida_baja_activo). With --cfdi-uuid the price and the VAT come from the CFDI the entity issued for the sale: the draft charges the total received, credits the VAT to iva_trasladado and takes the CFDI, so cfdi post will not book it as a second sale. With --proceeds the VAT is not in the entry, and on Mexican books the sale declares its treatment with --vat-treatment: a company's sale of a used asset is taxed (LIVA art. 9o. fr. IV), so only exempt_land (the land, fr. I) and exempt_housing (a building used as a dwelling, fr. II) go without VAT, and cfdi_to_follow leaves the sale named in the IVA workpaper of its month, its VAT pending, until its CFDI is linked: once the sale is approved, with asset sale apply. The fiscal gain is in neither.
 
 Examples:
   A van written off after an accident; see the draft first, writing nothing:
@@ -8097,6 +8098,60 @@ Examples:
     mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "The insurer paid the repair" --dry-run
   Then undo it:
     mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "The insurer paid the repair"
+```
+
+### `mnemosine asset sale` (alias: venta)
+
+```
+Usage: mnemosine asset sale|venta [options] [command]
+
+The sale of a disposed asset and the CFDI issued for it
+
+Options:
+  -h, --help                       display help for command
+
+Commands:
+  apply|aplicar [options] <asset>  Link the CFDI of a sale approved before it
+                                   came: posts its VAT on the day of the sale
+                                   and closes the CFDI as that sale, so cfdi
+                                   post does not book it twice
+  help [command]                   display help for command
+```
+
+#### `mnemosine asset sale apply` (alias: aplicar)
+
+```
+Usage: mnemosine asset sale apply|aplicar [options] <asset>
+
+Link the CFDI of a sale approved before it came: posts its VAT on the day of the
+sale and closes the CFDI as that sale, so cfdi post does not book it twice
+
+Arguments:
+  asset                                    the asset: its number in the register, or its id
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --cfdi-uuid <uuid>                       the UUID of the sale invoice this entity issued: an open PUE Ingreso in the currency of the books, whose price is the proceeds approved
+  --reason <text>                          justification recorded in the audit trail (required)
+  -y, --yes                                skip the confirmation prompt
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  --idempotency-key <key>                  not needed: this command already deduplicates on the state it writes; accepted and ignored
+  -h, --help                               display help for command
+
+For a sale approved with --proceeds before its CFDI was issued (on Mexican books, --vat-treatment cfdi_to_follow). The CFDI's price (SubTotal less Descuento) must be the proceeds approved; its VAT is posted DR the account the proceeds were charged to · CR iva_trasladado, dated the day of the sale, where the IVA workpaper waited for it (LIVA arts. 1o.-B and 11). The draft of the sale takes the CFDI, which closes as that sale: cfdi post refuses it, naming the asset. A different price, or a CFDI that contradicts the declared treatment, is refused: undo the sale with asset restore and dispose of it again with --cfdi-uuid. asset restore reverses this VAT with the sale and opens the CFDI again.
+
+Examples:
+  See it first, writing nothing:
+    mnemosine asset sale apply AF-2026-00007 --cfdi-uuid 6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D --reason "The invoice of the sale was issued" --dry-run
+  Then link it:
+    mnemosine asset sale apply AF-2026-00007 --cfdi-uuid 6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D --reason "The invoice of the sale was issued"
 ```
 
 ### `mnemosine asset book` (alias: libro)
