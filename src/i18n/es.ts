@@ -490,6 +490,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'El archivo OFX está cortado: termina con <{tag}> todavía abierto. Un pedazo de estado de cuenta entraría con el saldo completo del banco y sólo parte de sus movimientos, así que no se leyó nada: descárgalo otra vez.',
   'error.VALIDATION_ERROR.bank_ofx.credit_card':
     'El archivo es un estado de tarjeta de crédito (<CCSTMTRS>) y esta cuenta es {type}: el estado de una tarjeta es una deuda y sólo entra a una cuenta de tipo credit-card, donde su saldo se lee como lo que se debe. No se importó nada.',
+  'error.VALIDATION_ERROR.bank_statement.not_card_statement':
+    'El archivo es un estado de cuenta bancaria {format, select, ofx {OFX (<STMTRS>)} qfx {QFX (<STMTRS>)} csv {CSV} camt053 {camt.053} mt940 {MT940} other {{format}}}, no un estado de tarjeta de crédito, y «{account}» es una cuenta de tipo credit-card: sus líneas están escritas como dinero que se tiene, y en una tarjeta entrarían con el signo de un activo, una compra bajando la deuda que sube. Sólo entra a una cuenta credit-card un estado que se declara de tarjeta, un <CCSTMTRS> de OFX o QFX. No se importó nada.',
   'error.VALIDATION_ERROR.bank_ofx.no_statement':
     'El archivo es OFX pero no trae estado de cuenta bancaria (<STMTRS>){code, select, none {.} other {: el banco respondió con el estado {code}{message, select, none {} other { ({message})}}.}}',
   // MNE-001-1155 · the bank's correction (CORRECTACTION) of a movement already reconciled; see en.ts
@@ -3880,6 +3882,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'payslip.minimum_wage_isr.tariff_on_excess':
     'Se retiene ISR sólo sobre el excedente del salario mínimo del área (zona {zone}): artículo 96, primer párrafo, de la LISR; clave del panel minimum_wage_isr_exemption = {policy}. Base de ISR del periodo {taxable}; salario mínimo del periodo {minimum} ({days} días a {daily}).',
   // ---- end of MNE-001-923 ----
+  // ---- MNE-001-1008 ----
+  'payslip.minimum_wage_isr.not_measured.annual_salary_missing':
+    'Se retiene ISR por tarifa: no se midió si el trabajador sólo gana el salario mínimo del área (artículo 96, primer párrafo, de la LISR), porque el empleado no tiene sueldo anual capturado. Base de ISR del periodo {taxable}; salario mínimo del periodo en la zona {zone} {minimum} ({days} días a {daily}). Captura el sueldo anual con {command}: los recibos que se calculen después miden la exención, y este conserva su cifra.',
+  // ---- end of MNE-001-1008 ----
 
   'policy.archived_accounts_in_reports.question':
     'Una vez archivada una cuenta, ¿conserva su renglón en una balanza donde no tiene nada que mostrar?',
@@ -8721,6 +8727,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.workpaper.isr.finding_coefficient_stale':
     'El coeficiente de utilidad capturado es de la declaración de {source}, pero el pago de {period}, que vence el {dueOn}, toma el de la declaración de {year}, la última presentada o exigible a esa fecha (LISR art. 14 fr. I). Un coeficiente anterior sólo se aplica cuando las declaraciones posteriores no dieron coeficiente, y ninguna captura lo dice de {years}: con el coeficiente de {source} el pago podría estar mal. Captura el coeficiente de la declaración de {year} con `mnemosine annual figure record --kind profit_coefficient --year {year}` o, si esa declaración no dio coeficiente (una pérdida fiscal), dilo con `--kind no_profit_coefficient --year {year}`; lo mismo con cada año de la lista.',
   // ==== end of decision review #1507 ====
+  // ==== MNE-001-913 · a profit coefficient of zero is never used ====
+  'filing.workpaper.isr.finding_coefficient_zero_skipped':
+    'El coeficiente de utilidad capturado de la declaración de {years} es cero, y cero no es un coeficiente: un ejercicio sin utilidad no da coeficiente, y el pago toma entonces el del último ejercicio que lo tenga, dentro de cinco años (LISR art. 14 fr. I). El pago de {period} usa el {value} de la declaración de {source}. Si la declaración de {years} sí dio coeficiente, captúralo con `mnemosine annual figure record --kind profit_coefficient`.',
+  // ==== end of MNE-001-913 ====
   // ==== Decision review #1507 · non-accumulable revenue is out of the nominal income ====
   'filing.workpaper.isr.finding_non_accumulable':
     'Los ingresos marcados como no acumulables (rol ingreso_no_acumulable_isr) quedan fuera de los ingresos nominales: {accounts}. El art. 14 de la LISR toma como ingresos nominales los ingresos acumulables, y el art. 16 nombra ingresos que no se acumulan para el Título II, como los dividendos de personas morales residentes en México. Un administrador marca las cuentas con `account role set`: revisa que cada una lleve sólo esos ingresos, porque todo lo que movió queda fuera.',
@@ -8909,14 +8919,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.annual.figure.description': 'Cifras de una declaración anual presentada que los pagos provisionales necesitan',
   'help.annual.figure.record.description': 'Registra una cifra de una declaración anual presentada, con esa declaración como fuente y quién la capturó',
   'help.annual.figure.record.option.kind': 'qué cifra es: {kinds}',
-  'help.annual.figure.record.option.value': 'la cifra como la dice la declaración: cero o más, hasta cuatro decimales (ninguna con no_profit_coefficient)',
+  'help.annual.figure.record.option.value': 'la cifra como la dice la declaración: cero o más, hasta cuatro decimales; un coeficiente de utilidad es mayor que cero (ninguna con no_profit_coefficient)',
   'help.annual.figure.record.option.year': 'ejercicio de la declaración anual',
   'help.annual.figure.record.option.filed_on': 'día en que se presentó la declaración, o su complementaria (AAAA-MM-DD)',
   'help.annual.figure.record.option.source': 'cómo identificas esa declaración: su número de operación',
   'help.annual.figure.record.option.updated_through': 'sólo pérdidas fiscales pendientes: el mes del INPC al que ya están actualizadas (AAAA-MM, LISR art. 57)',
   'help.annual.figure.record.footer':
     'Esto registra lo que dice una declaración presentada. No presenta nada, y la última captura de una declaración es la vigente.\n' +
-    'Una declaración que no dio coeficiente (una pérdida fiscal) se captura con --kind no_profit_coefficient y sin --value: sólo así el papel usa un coeficiente anterior, dentro de cinco años (LISR art. 14 fr. I).\n' +
+    'Una declaración que no dio coeficiente (una pérdida fiscal) se captura con --kind no_profit_coefficient y sin --value, nunca como un coeficiente de cero: sólo así el papel usa un coeficiente anterior, dentro de cinco años (LISR art. 14 fr. I).\n' +
     '\nEjemplos:\n' +
     '  Ver el renglón que dejaría el coeficiente de utilidad de la declaración de 2025, sin escribir nada:\n' +
     '    mnemosine annual figure record --kind profit_coefficient --value 0.0875 --year 2025 --filed-on 2026-03-20 --source "operación 000111" --dry-run\n' +
@@ -8932,6 +8942,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'annual.figure.kind_invalid': '--kind "{value}" no es una cifra que este comando registre: usa {kinds}. No se escribió nada.',
   'annual.figure.value_invalid': '--value "{value}" no es válido: usa cero o más, con hasta quince dígitos antes del punto y cuatro decimales (por ejemplo 0.0875). No se escribió nada.',
   'annual.figure.value_not_allowed': '--value no va con --kind {kind}: una declaración que no dio coeficiente no dice ninguna cifra. No se escribió nada.',
+  // MNE-001-913 · a profit coefficient of zero is never used
+  'annual.figure.coefficient_zero': '--value {value} no es un coeficiente de utilidad: un ejercicio sin utilidad no da coeficiente (LISR art. 14 fr. I), y un ejercicio sin coeficiente no se captura como cero. Dilo con `--kind no_profit_coefficient` y sin --value: los pagos usan entonces el último coeficiente dentro de cinco años. No se escribió nada.',
   'annual.figure.year_invalid': '--year "{value}" no es válido: usa los cuatro dígitos del ejercicio de la declaración, de {min} a {max}. No se escribió nada.',
   'annual.figure.filed_on_invalid': '--filed-on "{value}" no es un día real: usa AAAA-MM-DD (por ejemplo 2026-03-20). No se escribió nada.',
   'annual.figure.source_required': 'Falta --source: di de qué declaración se tomó la cifra (su número de operación). No se escribió nada.',
@@ -9132,6 +9144,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'income_tax_input.year_out_of_range': 'El ejercicio de la declaración fuente va de {min} a {max}: {year} queda fuera.',
   'income_tax_input.filed_on_not_a_day': '"{value}" no es un día real (AAAA-MM-DD): no puede ser la fecha de presentación de la declaración.',
   'income_tax_input.value_too_large': '"{value}" no cabe: una cifra tiene a lo más quince dígitos antes del punto.',
+  'income_tax_input.coefficient_zero': 'Un coeficiente de utilidad de cero no se captura: un ejercicio sin utilidad no da coeficiente (LISR art. 14 fr. I). Registra que su declaración no dio coeficiente, y los pagos usan el último coeficiente dentro de cinco años.',
   'filed_return.credits_not_for_obligation': 'Una declaración {obligation} no acredita saldos a favor anteriores: acreditarlos es del IVA mensual (LIVA art. 6). No se escribió nada.',
   'filed_return.obligation_invalid': '"{value}" no es una obligación del registro de declaraciones presentadas: usa {obligations}.',
   'filed_return.period_invalid': '"{value}" no es un mes: usa AAAA-MM (por ejemplo 2026-08).',
