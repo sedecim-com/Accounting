@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
 import type { CFDIParsed } from '../xml-ingestion/cfdi-parser.js';
-import { ASSET_DISPOSAL_PRODUCER } from '../assets/asset-disposal-link.js';
+import { ASSET_DISPOSAL_PRODUCER, ASSET_SALE_VAT_SOURCE } from '../assets/asset-disposal-link.js';
 import { getPolicy, type PolicyContext } from '../policy/policy-service.js';
 import { saleFromCfdi } from './sale-sources.js';
 import { negated, type NoteGapCause } from './issued-credit-notes.js';
@@ -60,6 +60,13 @@ import { LegalParameterUnavailableError, legalParameterAt, notInForce } from '..
 // (`idx_je_entity_status_date`), the primary keys of what they link, and the
 // indexed links from each CFDI they touch to its other disposals
 // (`idx_prereg_xml`, `idx_ai_drafts_pre_registration`).
+//
+// MNE-001-1061 · A SALE WHOSE CFDI CAME AFTER ITS APPROVAL. `asset sale
+// apply` links the CFDI to the approved draft and books its VAT in an entry
+// of its own (`asset_sale_vat`, sourced from the draft), dated the day of the
+// disposal; `asset restore` reverses both on one day. So the sale is the same
+// chain, on the same dates: what it moved on the role is what its two entries
+// credited, and its header VAT is that, as its CFDI had no draft to carry it.
 //
 // DECISION REVIEW #1505 · A SALE WHOSE CFDI IS STILL TO COME. `asset dispose
 // --proceeds --vat-treatment cfdi_to_follow` declares a taxed sale (LIVA art.
@@ -123,7 +130,10 @@ interface SaleRow {
   mirror_id: string | null;
   mirror_number: string | null;
   mirror_date: string | null;
-  /** What the sale's own entry credited to the charged-VAT role, credit positive. */
+  /** MNE-001-1061 · The entry that booked its VAT after the approval, and its mirror; null without one. */
+  vat_entry_id: string | null;
+  vat_mirror_id: string | null;
+  /** What the sale's own entry, and its VAT entry, credited to the charged-VAT role, credit positive. */
   moved: string;
 }
 
@@ -153,8 +163,9 @@ async function salesOfRange(client: pg.PoolClient, entityId: string, range: Rang
             COALESCE(x.descuento, 0)::text AS discount, x.total::text, d.payload -> 'sale' ->> 'vat' AS vat,
             je.id::text AS entry_id, je.entry_number, je.entry_date::text AS entry_date,
             m.id::text AS mirror_id, m.entry_number AS mirror_number, m.entry_date::text AS mirror_date,
+            v.id::text AS vat_entry_id, v.reversed_by_entry_id::text AS vat_mirror_id,
             (SELECT COALESCE(SUM(COALESCE(l.credit_amount, 0) - COALESCE(l.debit_amount, 0)), 0) FROM journal_entry_lines l
-              WHERE l.journal_entry_id = je.id
+              WHERE l.journal_entry_id IN (je.id, v.id)
                 AND l.account_id IN (SELECT account_id FROM account_roles WHERE entity_id = $1 AND role = 'iva_trasladado'))::text AS moved
        FROM touched
        JOIN xml_documents x ON x.id = touched.id AND x.entity_id = $1
@@ -164,8 +175,9 @@ async function salesOfRange(client: pg.PoolClient, entityId: string, range: Rang
         AND je.source_type = 'ai_draft' AND je.source_id = d.id
        JOIN fixed_assets fa ON fa.entity_id = $1 AND d.payload ->> 'reference' = 'asset-dispose:' || fa.id::text
        LEFT JOIN journal_entries m ON m.id = je.reversed_by_entry_id AND m.entity_id = $1 AND m.status = 'posted'
+       LEFT JOIN journal_entries v ON v.entity_id = $1 AND v.source_type = $5 AND v.source_id = d.id AND v.status = 'posted'
       ORDER BY je.entry_date, je.entry_number COLLATE "C"`,
-    [entityId, range.desde, range.hasta, ASSET_DISPOSAL_PRODUCER]
+    [entityId, range.desde, range.hasta, ASSET_DISPOSAL_PRODUCER, ASSET_SALE_VAT_SOURCE]
   );
   return rows;
 }
@@ -236,7 +248,7 @@ export async function assetSalesOfRange(
       documentId: s.asset_id,
       documentNumber,
       renglones: source.lines,
-      ivaCabecera: s.vat ?? '0',
+      ivaCabecera: s.vat ?? q4(s.moved),
       ivaPagado: q4(s.moved),
       porcion: { aplicadoPrevio: '0', aplicadoAhora: s.total, totalDocumento: s.total, tasaCambio: '1' },
       politicaBaseExenta: 'exigir_base',
@@ -251,7 +263,7 @@ export async function assetSalesOfRange(
       documentId: s.asset_id,
       documentNumber,
       documentKind: 'asset_sale',
-      entryIds: [sign > 0 ? s.entry_id : (s.mirror_id as string)],
+      entryIds: (sign > 0 ? [s.entry_id, s.vat_entry_id] : [s.mirror_id, s.vat_mirror_id]).filter((e): e is string => e !== null),
       breakdown: split,
       notSubject: q4(notSubject),
       withheld: { amount: q4(0), entryId: null },
