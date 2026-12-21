@@ -216,6 +216,9 @@ describe('under es-MX, skills and approvals speak Spanish', () => {
     expect(grant).toContain('Política de aprobación concedida: ap-1 (draft, always)');
     expect(grant).toContain('patrón: {"max_amount":"5000"}');
     expect(grant).toContain("Aviso: una política 'always' sigue activa hasta que se revoca. Lo que puede autorizar tiene un tope de 5,000 que fija el piso (FLOOR_MAX_AUTO_POST = 50,000); nada puede subir ese límite.");
+    // MNE-001-1018: a draft-scope grant says what it never covers.
+    expect(grant).toContain('Ninguna política cubre un borrador que producen los motores de Mnemosine (cierre del ejercicio, correcciones, corridas de nómina, saldos iniciales...): sólo una persona lo aprueba en mnemosine review.');
+    expect(await es('approvals', 'grant', '--scope', 'external_op', '--mode', 'once', '--provider', 'pac')).not.toContain('Ninguna política cubre');
     expect(await es('approvals', 'revoke', 'ap-1')).toContain('Política de aprobación ap-1 revocada.');
   });
 });

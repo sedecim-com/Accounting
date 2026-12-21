@@ -4,6 +4,7 @@ import { resolveReviewer } from '../ai/draft-service.js';
 import { entityScope } from '../database/scope.js';
 import { t } from '../i18n/index.js';
 import { proposePtuAtClose, type PtuCap, type PtuFigures } from '../services/accruals/ptu.js';
+import { readPtuDistribution, type PtuRole } from '../services/payroll/mx/ptu-distribution.js';
 import type { Palette } from './palette.js';
 import {
   declareRisk,
@@ -27,7 +28,8 @@ import {
 // draft in period 13 (src/services/accruals/ptu.ts) and posts nothing. With
 // --capped-amount and --cap-source (MNE-001-889) the draft takes the PTU
 // after the per-worker caps of LFT art. 127 fr. VIII instead of the gross.
-// Every flag is refused here, in words, before any query.
+// `ptu allocate` (MNE-001-943) reads the per-worker split of that PTU and
+// writes nothing. Every flag is refused here, in words, before any query.
 // ============================================================
 
 export interface PtuDeps {
@@ -42,6 +44,7 @@ interface Opts {
   format?: string; json?: boolean; fields?: string | boolean; quiet?: boolean; output?: string;
   year?: string; accumulableIncome?: string; authorizedDeductions?: string; nonDeductibleExemptPay?: string;
   source?: string; dryRun?: boolean; cappedAmount?: string; capSource?: string;
+  excluded?: string; eventual?: string; confidence?: string;
 }
 
 /** DECIMAL(19,4): at most fifteen digits before the point and four after. */
@@ -70,12 +73,30 @@ function capOf(opts: Opts): PtuCap | undefined {
   return { amount: `${digits[1].replace(/^0+(?=\d)/, '')}.${(digits[2] ?? '').padEnd(2, '0')}`, source };
 }
 
+function yearOf(value: string | undefined): number {
+  const year = /^\d{4}$/.test(value ?? '') ? Number(value) : NaN;
+  if (!(year >= FIRST_YEAR && year <= LAST_YEAR)) {
+    throw usageError({ key: 'ptu.close.year_invalid', params: { value: value ?? '', min: FIRST_YEAR, max: LAST_YEAR } });
+  }
+  return year;
+}
+
+/** The year and the role of each worker named in --excluded, --eventual and --confidence; a worker named twice is refused. No query. */
+export function parsePtuAllocate(opts: Opts): { year: number; roles: Map<string, Exclude<PtuRole, 'ordinary'>> } {
+  const year = yearOf(opts.year);
+  const roles = new Map<string, Exclude<PtuRole, 'ordinary'>>();
+  for (const role of ['excluded', 'eventual', 'confidence'] as const) {
+    for (const n of (opts[role] ?? '').split(',').map((x) => x.trim()).filter((x) => x !== '')) {
+      if (roles.has(n)) throw usageError({ key: 'ptu.allocate.worker_twice', params: { worker: n } });
+      roles.set(n, role);
+    }
+  }
+  return { year, roles };
+}
+
 /** The flags as the year, its figures and the capped figure if any, or the refusal of the first one that fails. No query. */
 export function parsePtuClose(opts: Opts): { year: number; figures: PtuFigures; cap?: PtuCap } {
-  const year = /^\d{4}$/.test(opts.year ?? '') ? Number(opts.year) : NaN;
-  if (!(year >= FIRST_YEAR && year <= LAST_YEAR)) {
-    throw usageError({ key: 'ptu.close.year_invalid', params: { value: opts.year ?? '', min: FIRST_YEAR, max: LAST_YEAR } });
-  }
+  const year = yearOf(opts.year);
   const accumulableIncome = figure('--accumulable-income', opts.accumulableIncome);
   const authorizedDeductions = figure('--authorized-deductions', opts.authorizedDeductions);
   const nonDeductibleExemptPay = figure('--non-deductible-exempt-pay', opts.nonDeductibleExemptPay);
@@ -130,6 +151,50 @@ export function registerPtuCommand(program: Command, deps: PtuDeps): void {
           : r.outcome === 'exists' ? t('ptu.close.exists', { year, entry: r.entry?.number ?? '', status: r.entry?.status ?? '' })
           : t(r.outcome === 'dry_run' ? 'ptu.close.dry_run' : 'ptu.close.nothing_to_propose');
         process.stderr.write(deps.palette.dim(`  ${next}\n`));
+      }
+      await deps.shutdown(0);
+    } catch (err) {
+      deps.reportError(err);
+      await deps.shutdown(exitCodeFor(err));
+    }
+  });
+
+  const allocate = describeCommand(family.command('allocate').alias('prorratear'), 'help.ptu.allocate.description');
+  withContext(allocate);
+  withOutput(allocate);
+  optionByKey(allocate, '--year <yyyy>', 'help.ptu.allocate.option.year');
+  optionByKey(allocate, '--excluded <numbers>', 'help.ptu.allocate.option.excluded');
+  optionByKey(allocate, '--eventual <numbers>', 'help.ptu.allocate.option.eventual');
+  optionByKey(allocate, '--confidence <numbers>', 'help.ptu.allocate.option.confidence');
+  declareRisk(allocate, { risk: 'lectura', agent: true, remote: 'server', fileOutputs: ['output'] });
+  allocate.addHelpText('after', () => `\n${t('help.ptu.allocate.footer')}\n`);
+  allocate.action(async (opts: Opts) => {
+    try {
+      const { year, roles } = parsePtuAllocate(opts);
+      bootstrapTenant(opts.tenant);
+      const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
+      const s = await readPtuDistribution(entityScope(ctx.tenantId, ctx.entityId), { year, roles });
+      const rows: Array<Record<string, string | number | null>> = s.workers.map((w) => ({
+        employee_number: w.employee_number, name: w.name, role: w.role, status: w.status, days: w.days,
+        wages: w.wages, wages_counted: w.wages_counted, day_share: w.day_share, wage_share: w.wage_share,
+        share: w.share, three_months_salary: w.three_months_salary, prior_average: w.prior_average,
+        cap: w.cap, paid: w.paid, over_cap: w.over_cap,
+      }));
+      // The last row is the sheet: the PTU in `share`, what the caps leave in `paid` and `over_cap`.
+      rows.push({
+        employee_number: null, name: null, role: null, status: 'total', days: s.total_days, wages: null,
+        wages_counted: s.total_wages, day_share: s.half, wage_share: s.half, share: s.amount,
+        three_months_salary: null, prior_average: null, cap: null, paid: s.distributed, over_cap: s.undistributed,
+      });
+      render(rows, { ...opts, idField: 'employee_number' });
+      if (legible(opts)) {
+        const say = (line: string): void => { process.stderr.write(deps.palette.dim(`  ${line}\n`)); };
+        say(t('ptu.allocate.summary', {
+          year, entry: s.close_entry.number, status: s.close_entry.status, ptu: s.amount,
+          distributed: s.distributed, undistributed: s.undistributed, provisioned: s.provisioned,
+        }));
+        if (s.confidence_reference) say(t('ptu.allocate.confidence_reference', { worker: s.confidence_reference.employee_number, max: s.confidence_reference.max_daily_salary }));
+        for (const f of s.findings) process.stderr.write(deps.palette.yellow(`  ${t(f.text.key, f.text.params)}\n`));
       }
       await deps.shutdown(0);
     } catch (err) {
