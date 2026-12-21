@@ -58,6 +58,7 @@ vi.mock('../../src/services/assets/asset-edit.js', () => ({ editAsset: vi.fn() }
 vi.mock('../../src/services/assets/asset-retire.js', () => ({ retireAsset: vi.fn(), undoAssetRetirement: vi.fn() }));
 vi.mock('../../src/services/assets/asset-restore.js', () => ({ restoreDisposedAsset: vi.fn() }));
 vi.mock('../../src/services/assets/asset-dispose.js', () => ({ disposeAsset: vi.fn() }));
+vi.mock('../../src/services/assets/asset-sale-cfdi.js', () => ({ applySaleCfdi: vi.fn() }));
 vi.mock('../../src/services/assets/asset-book-diff.js', () => ({ assetBookDiff: vi.fn() }));
 vi.mock('../../src/services/assets/asset-class-create.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/services/assets/asset-class-create.js')>()),
@@ -78,6 +79,7 @@ import { editAsset } from '../../src/services/assets/asset-edit.js';
 import { retireAsset, undoAssetRetirement } from '../../src/services/assets/asset-retire.js';
 import { restoreDisposedAsset } from '../../src/services/assets/asset-restore.js';
 import { disposeAsset } from '../../src/services/assets/asset-dispose.js';
+import { applySaleCfdi } from '../../src/services/assets/asset-sale-cfdi.js';
 import { assetBookDiff, type BookDiff } from '../../src/services/assets/asset-book-diff.js';
 import { createAssetClass } from '../../src/services/assets/asset-class-create.js';
 import { t } from '../../src/i18n/index.js';
@@ -1056,6 +1058,86 @@ describe('MNE-001-885 part 2 · asset book diff speaks by key', () => {
         book_amount: '15625.00', tax_amount: '18750.00', difference_amount: '3125.00',
       },
     ]);
+  });
+});
+
+describe('MNE-001-1061 · asset sale apply speaks by key', () => {
+  const UUID = '6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D';
+  const APPLY = ['asset', 'sale', 'apply', 'AF-2026-00007', '--entity', 'ent-1', '--cfdi-uuid', UUID, '--reason', 'The invoice was issued'];
+  const linked = (vat: string, entry: string | null) =>
+    ({
+      asset_number: 'AF-2026-00007', asset_name: 'Camioneta', cfdi: UUID, date: '2026-06-15', disposal_entry: 'JE-000052',
+      proceeds: '50000.00', proceeds_account: '1111', vat, vat_account: entry ? '2120' : null, vat_entry: entry,
+      vat_entry_id: entry ? 'je-61' : null,
+    }) as never;
+
+  it('rehearses, asks, then links on the real path, and says the VAT posted, in both languages', async () => {
+    vi.mocked(applySaleCfdi).mockResolvedValue(linked('8000.00', 'JE-000061'));
+    const asked: string[] = [];
+    const r = await cli(APPLY, async (q) => { asked.push(q); return true; });
+    expect(r.errs).toEqual([]);
+    expect(vi.mocked(applySaleCfdi).mock.calls.slice(-2)).toEqual([
+      ['ent-1', 'AF-2026-00007', UUID, 'The invoice was issued', 'u-1', { client: {} }],
+      ['ent-1', 'AF-2026-00007', UUID, 'The invoice was issued', 'u-1', { client: undefined }],
+    ]);
+    expect(asked).toEqual([
+      `Link CFDI ${UUID} to the sale of AF-2026-00007 in Demo Activos SA, posting its 8000.00 of VAT on 2026-06-15 (DR 1111 · CR 2120)?`,
+    ]);
+    expect(r.err).toBe(
+      `CFDI ${UUID} is the sale of AF-2026-00007 (entry JE-000052, 50000.00 charged to 1111): its 8000.00 of VAT is posted ` +
+        'on 2026-06-15 by entry JE-000061, DR 1111 · CR 2120. cfdi post will not book it as a second sale, and the IVA ' +
+        'workpaper counts it in the month of the sale.\n'
+    );
+    setLanguage('es');
+    vi.mocked(applySaleCfdi).mockResolvedValue(linked('0.00', null));
+    expect((await cli([...APPLY, '--yes'])).err).toBe(
+      `El CFDI ${UUID} es la venta de AF-2026-00007 (póliza JE-000052, 50000.00 cargados a 1111): no traslada IVA, y no ` +
+        'se contabiliza nada. cfdi post no la registrará como una segunda venta, y el papel de trabajo del IVA la cuenta ' +
+        'en el mes de la venta.\n'
+    );
+  });
+
+  it('--dry-run is the rehearsal alone; the CFDI and the reason come before any connection', async () => {
+    vi.mocked(applySaleCfdi).mockResolvedValue(linked('8000.00', 'JE-000061'));
+    const before = vi.mocked(applySaleCfdi).mock.calls.length;
+    const dry = await cli([...APPLY, '--dry-run']);
+    expect(dry.errs).toEqual([]);
+    expect(dry.err).toContain('Dry run: it really was written, and then rolled back.');
+    expect(vi.mocked(applySaleCfdi).mock.calls.length - before).toBe(1);
+    await expect(cli(['asset', 'sale', 'apply', 'AF-2026-00007', '--entity', 'ent-1', '--reason', 'x', '--yes'])).rejects.toThrow(/--cfdi-uuid <uuid>/);
+    expect(vi.mocked(applySaleCfdi).mock.calls.length - before).toBe(1);
+  });
+
+  it('posts, so it is irreversible and human-only', async () => {
+    vi.mocked(applySaleCfdi).mockResolvedValue(linked('8000.00', 'JE-000061'));
+    const { program } = await cli([...APPLY, '--dry-run']);
+    const leaf = program.commands.find((c) => c.name() === 'asset')!.commands.find((c) => c.name() === 'sale')!
+      .commands.find((c) => c.name() === 'apply')!;
+    expect(riskOf(leaf)).toMatchObject({ risk: 'irreversible', agent: false });
+    expect(leaf.aliases()).toEqual(['aplicar']);
+  });
+
+  it('the refusals read as written, in both languages', () => {
+    const price = { asset: 'AF-2026-00007', cfdi: UUID, price: '45000.00', proceeds: '50000.00' };
+    expect(t('error.VALIDATION_ERROR.asset.sale_apply_price_differs', price, 'en')).toBe(
+      `CFDI ${UUID} cannot be the sale of AF-2026-00007: its price is 45000.00 and the sale was approved for 50000.00. A ` +
+        'different price is undone with mnemosine asset restore AF-2026-00007 and disposed of again with --cfdi-uuid. Nothing was written.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.sale_apply_price_differs', price, 'es')).toBe(
+      `El CFDI ${UUID} no puede ser la venta de AF-2026-00007: su precio es 45000.00 y la venta se aprobó por 50000.00. Un ` +
+        'precio distinto se deshace con mnemosine asset restore AF-2026-00007 y se da de baja otra vez con --cfdi-uuid. No se escribió nada.'
+    );
+    const exempt = { asset: 'AF-2026-00008', cfdi: UUID, treatment: 'exempt_land', vat: '8000.00' };
+    expect(t('error.VALIDATION_ERROR.asset.sale_apply_treatment_differs', exempt, 'en')).toContain(
+      'the sale was declared exempt_land, exempt, and the CFDI transfers 8000.00 of VAT'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.sale_apply_treatment_differs', { ...exempt, treatment: 'cfdi_to_follow', vat: '0.00' }, 'es')).toContain(
+      'la venta se declaró gravada, y el CFDI no traslada IVA'
+    );
+    expect(t('error.ISSUED_CFDI_NOT_OPEN.asset_disposal', { uuid: UUID, asset: 'AF-2026-00007' }, 'en')).toBe(
+      `CFDI ${UUID} is not open: it is the sale of asset AF-2026-00007, whose disposal booked its price, so it is not revenue ` +
+        'a second time. Nothing was posted.'
+    );
   });
 });
 

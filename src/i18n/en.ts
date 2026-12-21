@@ -1560,7 +1560,7 @@ export const EN = {
     'Take an asset off the books, scrapped, donated, lost or sold: leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the result, a loss with no proceeds, a gain or a loss on a sale',
   'help.asset.dispose.option.date': 'the day the asset left (YYYY-MM-DD): not after today, not before it was acquired; the draft is dated that day',
   'help.asset.dispose.footer':
-    'Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`, a sale included. A sale charges its proceeds, without VAT, to the account given, and books what they exceed or fall short of the book value as a gain (utilidad_venta_activo) or a loss (perdida_baja_activo). With --cfdi-uuid the price and the VAT come from the CFDI the entity issued for the sale: the draft charges the total received, credits the VAT to iva_trasladado and takes the CFDI, so cfdi post will not book it as a second sale. With --proceeds the VAT is not in the entry, and on Mexican books the sale declares its treatment with --vat-treatment: a company\'s sale of a used asset is taxed (LIVA art. 9o. fr. IV), so only exempt_land (the land, fr. I) and exempt_housing (a building used as a dwelling, fr. II) go without VAT, and cfdi_to_follow leaves the sale named in the IVA workpaper of its month, its VAT pending, until its CFDI is linked. The fiscal gain is in neither.\n' +
+    'Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`, a sale included. A sale charges its proceeds, without VAT, to the account given, and books what they exceed or fall short of the book value as a gain (utilidad_venta_activo) or a loss (perdida_baja_activo). With --cfdi-uuid the price and the VAT come from the CFDI the entity issued for the sale: the draft charges the total received, credits the VAT to iva_trasladado and takes the CFDI, so cfdi post will not book it as a second sale. With --proceeds the VAT is not in the entry, and on Mexican books the sale declares its treatment with --vat-treatment: a company\'s sale of a used asset is taxed (LIVA art. 9o. fr. IV), so only exempt_land (the land, fr. I) and exempt_housing (a building used as a dwelling, fr. II) go without VAT, and cfdi_to_follow leaves the sale named in the IVA workpaper of its month, its VAT pending, until its CFDI is linked: once the sale is approved, with asset sale apply. The fiscal gain is in neither.\n' +
     '\nExamples:\n' +
     '  A van written off after an accident; see the draft first, writing nothing:\n' +
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance" --dry-run\n' +
@@ -1795,8 +1795,43 @@ export const EN = {
     'with --proceeds on Mexican books, how the sale stands before the VAT: exempt_land (LIVA art. 9o. fr. I), exempt_housing (fr. II) or cfdi_to_follow (taxed, fr. IV; its CFDI still to come)',
   /** IVA workpaper finding IVA-WP-ASSET-SALE-AWAITS-CFDI: `status` is pending_review or approved; `rate` the percentage of LIVA art. 1o. on `date`. */
   'filing.workpaper.asset_sale.finding_awaiting_cfdi':
-    'The sale of asset {asset} on {date} for {proceeds} was recorded with --proceeds and declared cfdi_to_follow: its VAT, {vat} at {rate} % (LIVA arts. 1o. and 9o. fr. IV), is owed this month and is in neither the ledger nor this paper until a CFDI is linked to its disposal (draft {draft}, {status, select, approved {approved} other {pending review}}). Issue the CFDI of the sale (CFF art. 29); today the disposal takes it by being disposed again with --cfdi-uuid (asset restore first if it is approved, or reject the draft).',
+    'The sale of asset {asset} on {date} for {proceeds} was recorded with --proceeds and declared cfdi_to_follow: its VAT, {vat} at {rate} % (LIVA arts. 1o. and 9o. fr. IV), is owed this month and is in neither the ledger nor this paper until a CFDI is linked to its disposal (draft {draft}, {status, select, approved {approved} other {pending review}}). Issue the CFDI of the sale (CFF art. 29) and link it: once the sale is approved, with mnemosine asset sale apply {asset} --cfdi-uuid <uuid>; while the draft waits, reject it and dispose again with --cfdi-uuid.',
   // ---- end of decision review #1505 ----
+  // ---- MNE-001-1061 · asset sale apply: the CFDI of a sale approved before it came is linked to it, once (issue #1069) ----
+  'error.VALIDATION_ERROR.asset.sale_apply_not_sold':
+    '{asset} is {status}: no approved sale of it stands, so there is no sale to link a CFDI to. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.sale_apply_linked':
+    'The sale of {asset} is already linked to CFDI {cfdi}: a sale has one CFDI. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.sale_apply_price_differs':
+    'CFDI {cfdi} cannot be the sale of {asset}: its price is {price} and the sale was approved for {proceeds}. A different price is undone with mnemosine asset restore {asset} and disposed of again with --cfdi-uuid. Nothing was written.',
+  /** `treatment` is the VAT treatment the sale declared (exempt_land, exempt_housing, cfdi_to_follow); `vat` what the CFDI transfers. */
+  'error.VALIDATION_ERROR.asset.sale_apply_treatment_differs':
+    'CFDI {cfdi} contradicts the sale of {asset}: {treatment, select, cfdi_to_follow {the sale was declared taxed, and the CFDI transfers no VAT} other {the sale was declared {treatment}, exempt, and the CFDI transfers {vat} of VAT}}. Undo it with mnemosine asset restore {asset} and dispose of it again with --cfdi-uuid. Nothing was written.',
+  /** `AccountingError('ISSUED_CFDI_NOT_OPEN')`: the CFDI is the sale of an asset (MNE-001-1028, MNE-001-1061). */
+  'error.ISSUED_CFDI_NOT_OPEN.asset_disposal':
+    'CFDI {uuid} is not open: it is the sale of asset {asset}, whose disposal booked its price, so it is not revenue a second time. Nothing was posted.',
+  'error.ASSET_DISPOSAL_NOT_REVERSIBLE.sale_vat':
+    'Entry {entry} booked the VAT of the sale of asset {asset}: reversing or voiding it alone would leave the sale without its VAT while its CFDI stays linked. Undo the sale with mnemosine asset restore {asset} --reason "...": it reverses this entry with the disposal\'s. Nothing was written.',
+  /** `booked` is yes when the CFDI transfers VAT and an entry posts it, no otherwise. */
+  'assets.asset.sale_apply.question':
+    'Link CFDI {cfdi} to the sale of {asset} in {entity}{booked, select, yes {, posting its {vat} of VAT on {date} (DR {account} · CR {vat_account})} other {, with no VAT to post}}?',
+  'assets.asset.sale_apply.done':
+    'CFDI {cfdi} is the sale of {asset} (entry {entry}, {proceeds} charged to {account}): {booked, select, yes {its {vat} of VAT is posted on {date} by entry {vat_entry}, DR {account} · CR {vat_account}} other {it transfers no VAT, and nothing is posted}}. cfdi post will not book it as a second sale, and the IVA workpaper counts it in the month of the sale.',
+  'assets.asset.sale_apply.key_unneeded':
+    '--idempotency-key was not needed: a sale already linked to its CFDI refuses a second link, so a retry writes nothing.',
+  'help.asset.sale.description': 'The sale of a disposed asset and the CFDI issued for it',
+  'help.asset.sale.apply.description':
+    'Link the CFDI of a sale approved before it came: posts its VAT on the day of the sale and closes the CFDI as that sale, so cfdi post does not book it twice',
+  'help.asset.sale.apply.option.cfdi_uuid':
+    'the UUID of the sale invoice this entity issued: an open PUE Ingreso in the currency of the books, whose price is the proceeds approved',
+  'help.asset.sale.apply.footer':
+    'For a sale approved with --proceeds before its CFDI was issued (on Mexican books, --vat-treatment cfdi_to_follow). The CFDI\'s price (SubTotal less Descuento) must be the proceeds approved; its VAT is posted DR the account the proceeds were charged to · CR iva_trasladado, dated the day of the sale, where the IVA workpaper waited for it (LIVA arts. 1o.-B and 11). The draft of the sale takes the CFDI, which closes as that sale: cfdi post refuses it, naming the asset. A different price, or a CFDI that contradicts the declared treatment, is refused: undo the sale with asset restore and dispose of it again with --cfdi-uuid. asset restore reverses this VAT with the sale and opens the CFDI again.\n' +
+    '\nExamples:\n' +
+    '  See it first, writing nothing:\n' +
+    '    mnemosine asset sale apply AF-2026-00007 --cfdi-uuid 6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D --reason "The invoice of the sale was issued" --dry-run\n' +
+    '  Then link it:\n' +
+    '    mnemosine asset sale apply AF-2026-00007 --cfdi-uuid 6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D --reason "The invoice of the sale was issued"',
+  // ---- end of MNE-001-1061 ----
 
   // ---- MNE-001-417 · the hand door of an issued CFDI, postIssuedCfdiByHand (issue #620) ----
   /** `ValidationError`: a CFDI the hand door does not post to receivables, by `reason`. `applies_advance` is the receivables core's, at both doors (MNE-001-895). */
