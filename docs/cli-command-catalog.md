@@ -49,36 +49,11 @@ deja de escribirse es el RECUENTO. La pregunta distinta
 
 ### Cuánto de este catálogo existe ya
 
-El binario ejecuta hoy **343 comandos** repartidos en **86 familias** de primer nivel. De las **1673** filas del catálogo, **326** (19.5 %) ya se pueden invocar.
+Las cifras no se guardan aquí: cuántos comandos ejecuta el binario, cuántas filas ya se pueden invocar, el reparto del motor, la fase 1, el objetivo comprometible y la tabla por familia cambian con cada comando nuevo, y guardarlas hacía chocar a dos PR que añadían uno cada uno (MNE-001-1013). Se preguntan al árbol: `npm run catalogo:estado` las cuenta sobre las filas y el binario de hoy, y las imprime.
 
-Del motor que cada comando necesita, **354** filas lo declaran completo, **374** a medias y **945** inexistente.
+**17 rutas** están catalogadas en más de una sección (**22** filas repetidas — el plan estimaba a mano «5 solapamientos»; contados por el instrumento son estos, S0.7): `close` ×6, `statement show` ×3, `audit list` ×2, `cfdi anomaly list` ×2, `cfdi check` ×2, `cfdi list` ×2, `cfdi reconcile` ×2, `cfdi show` ×2, `close ap` ×2, `entry create` ×2, `ingest` ×2, `init` ×2, `job run-due` ×2, `period list` ×2, `period show` ×2, `report snapshot diff live` ×2, `year carry-forward run` ×2. Ninguna fila se borra: cada sección describe el comando desde su dominio y el REGISTRY §5 reparte la propiedad — pero el total de filas NO es un total de comandos, y presupuestar por fila contaría dos veces estas rutas.
 
-**Fase 1** —«sin esto no se puede llevar una contabilidad completa desde el CLI»— son **406** filas, de las que **236** ya se teclean.
-
-**El objetivo comprometible son 1430 filas** (S0.5): las **243** de fase 3 cuyo motor no existe quedan declaradas fuera — analítica y consolidación sobre motores inexistentes no es deuda sino aspiración, y se conservan como respaldo. El corte es mecánico (fase 3 y ❌), así que una fila que gane motor vuelve a contarse sola.
-
-Contadas por COMANDO, las 1673 filas son **1651 rutas únicas**: **17 rutas** están catalogadas en más de una sección (**22** filas repetidas — el plan estimaba a mano «5 solapamientos»; contados por el instrumento son estos, S0.7): `close` ×6, `statement show` ×3, `audit list` ×2, `cfdi anomaly list` ×2, `cfdi check` ×2, `cfdi list` ×2, `cfdi reconcile` ×2, `cfdi show` ×2, `close ap` ×2, `entry create` ×2, `ingest` ×2, `init` ×2, `job run-due` ×2, `period list` ×2, `period show` ×2, `report snapshot diff live` ×2, `year carry-forward run` ×2. Ninguna fila se borra: cada sección describe el comando desde su dominio y el REGISTRY §5 reparte la propiedad — pero el total de filas NO es un total de comandos, y presupuestar por fila contaría dos veces estas rutas.
-
-| Familia | En el catálogo | Ya invocables |
-|---|---:|---:|
-| `bank` | 123 | 34 |
-| `entry` | 36 | 16 |
-| `account` | 21 | 16 |
-| `bill` | 42 | 12 |
-| `sat` | 23 | 11 |
-| `vendor` | 28 | 10 |
-| `receipt` | 15 | 10 |
-| `customer` | 26 | 9 |
-| `invoice` | 19 | 9 |
-| `entity` | 13 | 9 |
-| `asset` | 67 | 8 |
-| `cfdi` | 46 | 8 |
-| `report` | 32 | 8 |
-| `employee` | 17 | 8 |
-| `closing` | 37 | 7 |
-| `period` | 15 | 7 |
-
-**1 de 604** citas `archivo:línea` ya no resuelven — 1 a archivos que se borraron (src/services/integrations/email/sendgrid-adapter.ts).
+**1** cita `archivo:línea` ya no resuelve — 1 a archivos que se borraron (src/services/integrations/email/sendgrid-adapter.ts).
 
 _Que una cita resuelva no prueba que siga apuntando a lo mismo: sólo que el archivo existe y tiene esa línea. El juicio ✅/🟡/❌ de cada fila es humano y se revisa a mano._
 
