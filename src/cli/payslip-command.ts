@@ -9,7 +9,13 @@ import {
   type PaycheckCfdiState,
   type PaycheckDetail,
 } from '../services/payroll/common/paycheck-read-service.js';
-import { MINIMUM_WAGE_ISR_DETAIL, MINIMUM_WAGE_ISR_TREATMENTS } from '../services/payroll/mx/minimum-wage-worker.js';
+import {
+  MINIMUM_WAGE_ISR_DETAIL,
+  MINIMUM_WAGE_ISR_NOT_MEASURED_DETAIL,
+  MINIMUM_WAGE_ISR_NOT_MEASURED_REASONS,
+  MINIMUM_WAGE_ISR_TREATMENTS,
+  annualSalaryWriter,
+} from '../services/payroll/mx/minimum-wage-worker.js';
 import { getLanguage, t, type Language } from '../i18n/index.js';
 import type { Palette } from './palette.js';
 import { maskIdentifier } from './employee-show-command.js';
@@ -129,19 +135,39 @@ export function payslipHeader(pc: PaycheckDetail, e: Record<string, unknown>, re
 
 /**
  * Why the ISR of a minimum-wage worker's paycheck is what it is (LISR art. 96,
- * first paragraph · MNE-001-923), from what the calculation stored; null for
- * any other paycheck, and for a treatment this reader does not know.
+ * first paragraph · MNE-001-923), from what the calculation stored, or why
+ * that article was not measured: no annual salary recorded (MNE-001-1008).
+ * Null for any other paycheck, and for a treatment or reason this reader does
+ * not know.
  */
 export function minimumWageIsrText(pc: PaycheckDetail, language: Language): string | null {
   const details = pc.calculation_details as Record<string, unknown> | null | undefined;
   const d = details?.[MINIMUM_WAGE_ISR_DETAIL] as Record<string, string | number | null> | undefined;
   const treatment = MINIMUM_WAGE_ISR_TREATMENTS.find((known) => known === d?.treatment);
-  if (!d || !treatment) return null;
+  if (!d || !treatment) return minimumWageIsrNotMeasuredText(pc, details, language);
   return t(
     `payslip.minimum_wage_isr.${treatment}`,
     {
       zone: String(d.zone), taxable: String(d.taxable_of_period), minimum: String(d.minimum_of_period),
       days: String(d.days), daily: String(d.daily_minimum), policy: String(d.policy),
+    },
+    language
+  );
+}
+
+function minimumWageIsrNotMeasuredText(
+  pc: PaycheckDetail,
+  details: Record<string, unknown> | null | undefined,
+  language: Language
+): string | null {
+  const d = details?.[MINIMUM_WAGE_ISR_NOT_MEASURED_DETAIL] as Record<string, string | number | null> | undefined;
+  const reason = MINIMUM_WAGE_ISR_NOT_MEASURED_REASONS.find((known) => known === d?.reason);
+  if (!d || !reason) return null;
+  return t(
+    `payslip.minimum_wage_isr.not_measured.${reason}`,
+    {
+      zone: String(d.zone), taxable: String(d.taxable_of_period), minimum: String(d.minimum_of_period),
+      days: String(d.days), daily: String(d.daily_minimum), command: annualSalaryWriter(pc.employee_id),
     },
     language
   );

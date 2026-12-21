@@ -411,13 +411,13 @@ export interface EstadoNormalizado {
  * un formato que no los publica obliga a derivarlos, y derivarlos EN SILENCIO
  * es lo que convierte un cero de relleno en un saldo que alguien concilia.
  *
- * Recibe de la cuenta sólo los dos campos que la decisión usa, y no la fila
+ * Recibe de la cuenta sólo los campos que la decisión usa, y no la fila
  * entera, para que se pueda ejercitar sin base detrás: la defensa contra el
  * archivo truncado se decide aquí y merece prueba propia.
  */
 export function normalizarExtracto(
   leido: ExtractoLeido,
-  cuenta: { currency_code: string; account_type: string },
+  cuenta: { account_name: string; currency_code: string; account_type: string },
   saldoFinalPrevio: string | null,
   opts: { perfil?: string; saldoFinalEsperado?: string }
 ): EstadoNormalizado {
@@ -426,6 +426,18 @@ export function normalizarExtracto(
   // (`enMarcoDelMayor`): in a checking account the debt would be money held.
   if (leido.accountType === 'credit-card' && cuenta.account_type !== 'credit-card') {
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_ofx.credit_card', params: { type: cuenta.account_type } });
+  }
+  // MNE-001-1178 · AND A CARD TAKES ONLY A CARD STATEMENT. A file that does not
+  // declare itself a card's (an OFX <STMTRS>, a CSV, a camt.053, an MT940) is
+  // written in the holder's frame, money held positive; stored as it comes in a
+  // card, a purchase would lower the debt the reconciliation reads. No such
+  // format says which frame its signs are in, so the file is refused, not
+  // negated on a guess.
+  if (cuenta.account_type === 'credit-card' && leido.accountType !== 'credit-card') {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_statement.not_card_statement',
+      params: { account: cuenta.account_name, format: leido.formato },
+    });
   }
   const avisos: string[] = [...(leido.avisos ?? [])];
   const formato = leido.formato;
