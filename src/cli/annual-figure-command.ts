@@ -34,7 +34,10 @@ import {
 // control of the LISR reform of DOF 13-11-2026 reads (#1486, migration 379).
 // And that a return gave NO coefficient (`--kind no_profit_coefficient`, no
 // --value; migration 389), so the payments pass over it to the last return
-// that gave one (LISR art. 14 fr. I; decision review #1507).
+// that gave one (LISR art. 14 fr. I; decision review #1507). That is the
+// only way to say it: a coefficient of zero is refused (MNE-001-913), since a
+// year with no profit gives no coefficient and a zero would settle every
+// payment of the year at nothing.
 // The row keeps the return as its source and the user who captured it.
 // Nothing is filed or overwritten: every table is append-only, so an
 // amendment is a new capture and the reader takes the latest.
@@ -108,6 +111,9 @@ export function parseAnnualFigure(opts: Opts): Capture {
   }
   if (updatedThrough !== undefined && !MONTH.test(updatedThrough)) {
     throw usageError({ key: 'annual.figure.updated_through_invalid', params: { value: updatedThrough } });
+  }
+  if (kind === 'profit_coefficient' && value === '0.0000') {
+    throw validationFailed({ key: 'annual.figure.coefficient_zero', params: { value: opts.value ?? '' } });
   }
   if (filedOn <= `${year}-12-31`) {
     throw validationFailed({ key: 'annual.figure.filed_on_not_after_year', params: { value: filedOn, year } });
