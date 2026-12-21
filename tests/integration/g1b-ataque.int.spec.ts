@@ -3,6 +3,7 @@ import Decimal from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
 import {
   acceptSealOverUnsealedMonths,
+  closeOverEarlierOpenPeriods,
   crearInquilino,
   crearEntidadHermana,
   fechaEnPeriodo,
@@ -971,6 +972,9 @@ describe('un ejercicio con cierre duro dentro del rango', () => {
     await asiento(f, 12, 'Venta cobrada de diciembre', f.cuentas['1110'], f.cuentas['4100'], '3000.0000');
 
     await acceptSealOverUnsealedMonths(f);
+    // December closes with the months before it open: the order of the
+    // closes is not what this test measures (MNE-001-950).
+    await closeOverEarlierOpenPeriods(f);
     await softClosePeriod(f.periodos[12], f.entityId, f.userId);
     await hardClosePeriod(f.periodos[12], f.entityId, f.userId, 'cierre del ejercicio');
 

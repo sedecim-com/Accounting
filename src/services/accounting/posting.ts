@@ -1,3 +1,4 @@
+import Decimal from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
@@ -5,11 +6,14 @@ import { getPolicy } from '../policy/policy-service.js';
 import { todayFor } from '../policy/today.js';
 import type pg from 'pg';
 import { withTransaction, currentTenant } from '../../database/connection.js';
-import { traeCamposFx, verificarOrigenFx, finerThanMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
+import { traeCamposFx, verificarOrigenFx, finerThanMinorUnit, minorUnitDecimals, DECIMALES_IMPORTE } from '../fx/conversion.js';
 import { validateJournalEntry } from './validation.js';
+import { judgeSoftClosedPosting } from './soft-close-posting.js';
 import { nextEntityNumber } from '../../utils/sequence.js';
 import { AccountingError, ErrorCodes } from '../../utils/errors.js';
 import { blockchainOrchestrator } from '../blockchain/orchestrator.js';
+import { writeDraftOpeningDocuments } from './opening-draft-documents.js';
+import { documentEntryRefusal } from './document-entry-door.js';
 import { JournalEntryStatus } from '../../types/index.js';
 import type {
   JournalEntry,
@@ -193,9 +197,10 @@ export async function drainAttestations(timeoutMs = 10_000): Promise<void> {
  *     produciría falsos positivos.
  * Las dos marcas las pone el motor, NUNCA el cuerpo de una petición: ni la
  * ruta REST ni el resolver GraphQL pueden fijar `sourceType` ni `isReversal`,
- * así que la exención no se puede falsificar desde fuera. `entry_type` sí
- * viaja en el cuerpo (el enum del esquema admite 'closing'), y por eso NO se
- * usa para eximir: sería la misma bandera JSON otra vez.
+ * así que la exención no se puede falsificar desde fuera. `entry_type` viaja
+ * en el cuerpo, y por eso NO se usa para eximir: sería la misma bandera JSON
+ * otra vez. MNE-001-643: the REST body takes only the manual types now, and
+ * `allow_manual_entries` exempts by these same two marks (engine-origin.ts).
  *
  * Cerrado al declarar, abierto al escribir: sólo el literal 'exigir' bloquea
  * y sólo 'alertar' anota; un valor desconocido cae al lado que no congela la
@@ -443,8 +448,9 @@ export async function createJournalEntry(
 
     // Auto-post if configured (inline within same transaction)
     if (options?.autoPost) {
-      // Validate
-      const validation = await validateJournalEntry(entry, entryLines);
+      // Validate. A soft-closed period is judged under the lock below, where
+      // its refusal keeps its key (MNE-001-868).
+      const validation = await validateJournalEntry(entry, entryLines, { softCloseJudgedUnderLock: true });
       if (!validation.isValid) {
         throw new AccountingError(
           'VALIDATION_FAILED',
@@ -462,7 +468,7 @@ export async function createJournalEntry(
       const notaSoD = await autorizarPosteo(entry, tenantId, createdBy);
 
       // Mismo candado que postJournalEntry (R1): el autoPost también postea.
-      await bloquearPeriodoParaPostear(client, entry.fiscal_period_id);
+      await bloquearPeriodoParaPostear(client, entry, tenantId);
 
       const now = new Date();
       await client.query(
@@ -574,8 +580,9 @@ export async function postJournalEntry(
       [entryId]
     );
 
-    // Validate
-    const validation = await validateJournalEntry(entry, linesResult.rows);
+    // Validate. A soft-closed period is judged under the lock below, where
+    // its refusal keeps its key (MNE-001-868).
+    const validation = await validateJournalEntry(entry, linesResult.rows, { softCloseJudgedUnderLock: true });
     if (!validation.isValid) {
       throw new AccountingError(
         'VALIDATION_FAILED',
@@ -586,7 +593,8 @@ export async function postJournalEntry(
     // Se resuelve una sola vez y sirve para tres cosas: la política de
     // segregación, la auditoría y la atestación. Es la variante ESTRICTA
     // —lanza si no resuelve—, así que no hace falta condicionar el titular
-    // como hacen reverse y void, que usan la blanda.
+    // como hacen reverse y void, que usan la blanda. (MNE-001-868: and the
+    // soft-close key, which the period lock below reads with it.)
     const tenantId = await tenantParaAuditoria(client, entry.entity_id);
 
     // F01 · MAKER-CHECKER HUMANO (decisión §5, resuelta como panel).
@@ -603,7 +611,7 @@ export async function postJournalEntry(
     // podía colarse entre la lectura y el UPDATE. El FOR SHARE se cruza con
     // el FOR UPDATE del cierre: o el posteo entra antes de que el cierre
     // tome su foto del checklist, o espera a que el cierre decida.
-    await bloquearPeriodoParaPostear(client, entry.fiscal_period_id);
+    await bloquearPeriodoParaPostear(client, entry, tenantId);
 
     // Post the entry
     const now = new Date();
@@ -641,6 +649,10 @@ export async function postJournalEntry(
       );
     }
 
+    // #1510: a draft opening writes the invoices and bills its load kept, in
+    // this transaction, so its balance and its documents are born together.
+    await writeDraftOpeningDocuments(client, entry, userId);
+
     const updatedEntry = await client.query<JournalEntry>(
       'SELECT * FROM journal_entries WHERE id = $1',
       [entryId]
@@ -677,17 +689,20 @@ export async function postJournalEntry(
  * periodo cuyo checklist ya se había fotografiado sin él. El FOR SHARE se
  * cruza con el FOR UPDATE que el cierre toma sobre su fila: los posteos
  * concurren entre sí (SHARE no bloquea SHARE) y el cierre serializa contra
- * todos. La re-verificación usa la MISMA regla que la validación
- * (hard_close/locked rechazan; future/soft_close son compuerta de política,
- * no barrera) para no cambiar comportamiento, sólo cerrar la carrera.
+ * todos. La re-verificación usa la MISMA regla que la validación.
+ * MNE-001-868: hard_close and locked refuse; soft_close takes what the panel
+ * key `soft_close_posting` says, and its refusal is thrown here, by key;
+ * future only warns. A soft close that commits while the entry is in flight
+ * judges it as if it had come first.
  */
 async function bloquearPeriodoParaPostear(
   client: pg.PoolClient,
-  fiscalPeriodId: string
+  entry: Pick<JournalEntry, 'fiscal_period_id' | 'entity_id' | 'entry_type' | 'source_type' | 'is_reversal'>,
+  tenantId: string
 ): Promise<void> {
   const r = await client.query<{ status: string; period_name: string }>(
     'SELECT status, period_name FROM fiscal_periods WHERE id = $1 FOR SHARE',
-    [fiscalPeriodId]
+    [entry.fiscal_period_id]
   );
   const p = r.rows[0];
   if (!p) {
@@ -699,6 +714,7 @@ async function bloquearPeriodoParaPostear(
       { key: 'error.PERIOD_CLOSED.in_flight', params: { period: p.period_name, status: p.status } }
     );
   }
+  await judgeSoftClosedPosting({ tenantId, entityId: entry.entity_id }, p, entry, client);
 }
 
 async function tenantParaAuditoria(client: pg.PoolClient, entityId: string): Promise<string> {
@@ -713,13 +729,18 @@ async function tenantParaAuditoria(client: pg.PoolClient, entityId: string): Pro
 }
 
 /** Resumen del asiento para el rastro: un renglón de auditoría es un
- *  extracto, no una copia de la tabla. */
+ *  extracto, no una copia de la tabla.
+ *
+ *  MNE-001-289: the totals foot the lines with Decimal and keep the ledger's
+ *  scale, DECIMAL(19,4). Number and toFixed(2) wrote 1234.57 for an entry
+ *  the ledger holds at 1234.5678, and `audit_log` is append-only: a figure
+ *  rounded here is never corrected later. */
 function resumenAsiento(
   entry: JournalEntry,
   lines: JournalEntryLine[]
 ): Record<string, unknown> {
   const suma = (campo: 'debit_amount' | 'credit_amount'): string =>
-    lines.reduce((acc, l) => acc + Number(l[campo] ?? 0), 0).toFixed(2);
+    lines.reduce((acc, l) => acc.plus(l[campo] ?? 0), new Decimal(0)).toFixed(DECIMALES_IMPORTE);
   return {
     entry_number: entry.entry_number,
     entry_type: entry.entry_type,
@@ -867,6 +888,9 @@ export async function reverseWithinTransaction(
 /**
  * Reverse a posted entry (NIF B-1: corrections by reversal, never by edit).
  * Atomic: mirror + linkage commit together; attestation fires after commit.
+ * The entry of a document (an invoice, a bill, a receipt, a payment) is
+ * refused by key, naming the document's command (MNE-001-952): the engines
+ * reverse their own entries through reverseWithinTransaction instead.
  */
 export async function reverseJournalEntry(
   entryId: string,
@@ -886,6 +910,9 @@ export async function reverseJournalEntry(
       throw new AccountingError('ENTRY_NOT_FOUND', { key: 'error.ENTRY_NOT_FOUND' });
     }
     const entry = entryResult.rows[0];
+    // MNE-001-952: a document's entry is reversed by its document, never alone.
+    const refusal = documentEntryRefusal(entry);
+    if (refusal) throw refusal;
 
     const description = options?.reason
       ? `Reversal of ${entry.entry_number}: ${options.reason}`
@@ -916,8 +943,10 @@ export async function reverseJournalEntry(
  * entity's day by `zona_horaria` (#242), never the process clock. `new Date()`,
  * read by its local fields, booked the mirror of a void typed at 18:30 on
  * January 31st in Mexico City, on a server in UTC, on February 1st.
+ * Exported for `batch reverse` (decision review #1503), so the batch's
+ * mirrors take the same day as a single entry's.
  */
-async function mirrorDay(client: pg.PoolClient, entityId: string): Promise<string> {
+export async function mirrorDay(client: pg.PoolClient, entityId: string): Promise<string> {
   return todayFor({ tenantId: await tenantParaAuditoria(client, entityId), entityId }, { client });
 }
 
@@ -1037,6 +1066,11 @@ export async function voidJournalEntryInTx(
   return { entry: updatedEntry.rows[0], reversal, followUps };
 }
 
+/**
+ * The unitary void, its own transaction and attestation after commit. Like
+ * reverseJournalEntry it refuses a document's entry by key, naming the
+ * document's command (MNE-001-952); the engines call voidJournalEntryInTx.
+ */
 export async function voidJournalEntry(
   entryId: string,
   userId: string,
@@ -1048,6 +1082,11 @@ export async function voidJournalEntry(
   };
 
   const result = await withTransaction(async (client) => {
+    // MNE-001-952: a document's entry is voided by its document, never alone.
+    // Read under the same lock the core takes; the core reports a missing entry.
+    const target = await client.query<JournalEntry>('SELECT * FROM journal_entries WHERE id = $1 FOR UPDATE', [entryId]);
+    const refusal = target.rows[0] ? documentEntryRefusal(target.rows[0]) : null;
+    if (refusal) throw refusal;
     const { entry, reversal, followUps } = await voidJournalEntryInTx(client, entryId, userId, reason, options?.mirrorDate);
     if (reversal) {
       const tenantId = await resolveTenantId(client, entry.entity_id);

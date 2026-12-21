@@ -34,8 +34,18 @@ export interface SectionContext {
   flags: InitFlags;
   /** Wizard output (allows capturing it in tests). */
   print: (line?: string) => void;
-  /** Question with visible echo; null if there is no terminal or on EOF. */
+  /**
+   * Question with visible echo. An empty answer becomes `fallback`, and with
+   * no fallback `null` — the same value as no terminal or end of input, so a
+   * caller that must tell Enter from Ctrl+D uses `askLine`.
+   */
   askText: (prompt: string, fallback?: string) => Promise<string | null>;
+  /**
+   * The trimmed line typed; '' when the person pressed Enter; null at end of
+   * input, without a terminal, or in --yes mode. Optional so a test harness
+   * may provide only `askText`.
+   */
+  askLine?: (prompt: string) => Promise<string | null>;
   /** Question with HIDDEN echo: for secrets. Never logged. */
   askSecret: (prompt: string) => Promise<string | null>;
   /** Yes/no confirmation; in --yes it returns the default without asking. */

@@ -354,7 +354,9 @@ describe('El dinero es cadena de cuatro decimales, nunca float', () => {
       r.salario_pendiente_importe,
       r.aguinaldo_importe,
       r.prima_vacacional_importe,
+      r.vacation_proportional_amount,
       r.vacaciones_pendientes_importe,
+      r.vacation_pending_premium_amount,
       r.total,
       r.salario_diario,
       r.aguinaldo_dias,
@@ -364,7 +366,7 @@ describe('El dinero es cadena de cuatro decimales, nunca float', () => {
     }
   });
 
-  it('el total es la suma EXACTA de los cuatro conceptos que se enseñan', () => {
+  it('el total es la suma EXACTA de los conceptos que se enseñan', () => {
     // Con `float` esto fallaba por céntimos y nadie lo miraba: la prueba
     // anterior comparaba el total con `toBeCloseTo(..., 1)`.
     const r = calcularFiniquito({
@@ -380,7 +382,9 @@ describe('El dinero es cadena de cuatro decimales, nunca float', () => {
       r.salario_pendiente_importe,
       r.aguinaldo_importe,
       r.prima_vacacional_importe,
+      r.vacation_proportional_amount,
       r.vacaciones_pendientes_importe,
+      r.vacation_pending_premium_amount,
     ]
       .map((s) => Math.round(Number(s) * 10000))
       .reduce((a, b) => a + b, 0);
@@ -428,8 +432,19 @@ describe('El caso realista: 12 años de antigüedad y alta a mitad de año', () 
     expect(r.prima_vacacional_importe).toBe('632.8767');
   });
 
-  it('total 13 742.4657 contra los 16 009.33 que pagaba el cálculo anterior', () => {
-    // 7 500.0000 + 5 609.5890 + 632.8767 + 0 = 13 742.4657
+  it('vacaciones proporcionales: los mismos 5.0630 días, pagados → 2 531.5068 (#1509)', () => {
+    // LFT art. 79 par. 2: 24 × 77/365 = 5.0630136… días × 500 = 2 531.5068.
+    // Hasta la revisión de decisiones del 15 dic 2026 se calculaban sólo para
+    // la prima y no se pagaban.
+    expect(r.vacation_proportional_days).toBe('5.0630');
+    expect(r.vacation_proportional_amount).toBe('2531.5068');
+  });
+
+  it('total 16 273.9725: 13 742.4657 de D1a más las vacaciones proporcionales', () => {
+    // 7 500.0000 + 5 609.5890 + 632.8767 + 2 531.5068 + 0 = 16 273.9725
+    //
+    // Lo que sigue es la cuenta de D1a, sin las vacaciones proporcionales
+    // (13 742.4657 contra los 16 009.33 que pagaba el cálculo anterior).
     //
     // El desglose de la diferencia (−2 266.86), concepto por concepto:
     //   salario  7 931.51 → 7 500.00  (−431.51)  base inflada por el SBC
@@ -438,7 +453,7 @@ describe('El caso realista: 12 años de antigüedad y alta a mitad de año', () 
     // De los tres defectos, sólo la tabla del art. 76 pagaba de MENOS
     // (+52.74 en este caso); los otros dos pagaban de más sobre una base que
     // no era la del art. 84.
-    expect(r.total).toBe('13742.4657');
+    expect(r.total).toBe('16273.9725');
   });
 });
 
@@ -495,8 +510,9 @@ describe('Bordes', () => {
       dias_aguinaldo_por_anio: AGUINALDO,
       motivo_baja: 'renuncia' as const, prima_vacacional_pct: PRIMA,
     });
-    // 24 × 500 = 12 000.0000
+    // 24 × 500 = 12 000.0000, and their art. 80 premium 12 000 × 0.25 = 3 000.0000 (#1509)
     expect(r.vacaciones_pendientes_importe).toBe('12000.0000');
+    expect(r.vacation_pending_premium_amount).toBe('3000.0000');
   });
 });
 

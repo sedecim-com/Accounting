@@ -58,7 +58,7 @@ let violations: ReturnType<typeof auditProgram>;
  */
 const risks = new Map<string, ReturnType<typeof riskOf>>();
 
-const LEAVES = ['asset create', 'asset edit', 'asset retire', 'asset dispose', 'asset restore', 'asset category seed', 'depreciation run', 'depreciation post'];
+const LEAVES = ['asset create', 'asset edit', 'asset retire', 'asset dispose', 'asset restore', 'asset book diff', 'asset category seed', 'asset category create', 'depreciation run', 'depreciation post'];
 
 beforeAll(() => {
   program = new Command('mnemosine');
@@ -91,7 +91,7 @@ describe('the rulebook', () => {
     expect(violations).toEqual([]);
   });
 
-  it('ships exactly the declared leaves (three of phase 1, category seed of #322, asset edit and asset retire of MNE-001-880, asset dispose and asset restore of MNE-001-879) and no invented surface', () => {
+  it('ships exactly the declared leaves (three of phase 1, category seed of #322, asset edit and asset retire of MNE-001-880, asset dispose and asset restore of MNE-001-879, asset book diff of MNE-001-885, asset category create of MNE-001-887) and no invented surface', () => {
     const hojas: string[] = [];
     const walk = (cmd: Command, prefix: string[]) => {
       const path = [...prefix, cmd.name()];
@@ -117,8 +117,11 @@ describe('the bilingual surface', () => {
   const ALIASES: Record<string, string> = {
     asset: 'activo',
     'asset create': 'crear',
+    'asset book': 'libro',
+    'asset book diff': 'comparar',
     'asset category': 'categoria',
     'asset category seed': 'sembrar',
+    'asset category create': 'crear',
     depreciation: 'depreciacion',
     'depreciation run': 'ejecutar',
     'depreciation post': 'contabilizar',
@@ -241,7 +244,7 @@ describe('the flags the catalog names', () => {
       '--in-service', '--cost', '--salvage', '--life-years', '--life-months',
       '--asset-account', '--accum-account', '--expense-account', '--capitalized',
       '--source-entry', '--number', '--serial', '--location', '--description',
-      '--effective', '--undo', '--proceeds', '--proceeds-account', '--macrs-class',
+      '--effective', '--undo', '--proceeds', '--proceeds-account', '--macrs-class', '--lisr-rate',
     ]) {
       expect(Object.prototype.hasOwnProperty.call(FLAG_DICTIONARY, flag), flag).toBe(true);
       expect(FLAG_DICTIONARY[flag], flag).toBeNull();
@@ -277,6 +280,26 @@ describe('the flags the catalog names', () => {
     expect(risks.get('asset restore')?.writes).toBe(
       'a reversing journal_entry of the disposal, posted + account_balances; fixed_assets back to the state it had before the disposal; audit_log'
     );
+  });
+
+  it('`asset book diff` compares the two books: a read the agent may call, on the verb `diff` (MNE-001-885 part 2)', () => {
+    expect(VERBS.diff).toBe('comparar');
+    expect(longs('asset book diff')).toEqual(expect.arrayContaining(['--as-of', '--entity', '--format', '--output']));
+    expect(risks.get('asset book diff')).toMatchObject({ risk: 'lectura', agentAllowed: true });
+  });
+
+  it('`asset category create` gives a class its life and three accounts: master data, human-only (MNE-001-887)', () => {
+    expect(longs('asset category create')).toEqual(expect.arrayContaining([
+      '--life-years', '--life-months', '--method', '--asset-account', '--accum-account', '--expense-account',
+      '--lisr-rate', '--macrs-class', '--dry-run',
+    ]));
+    for (const flag of ['--asset-account', '--accum-account', '--expense-account']) {
+      expect(find('asset category create').options.find((o) => o.long === flag)?.mandatory, flag).toBe(true);
+    }
+    expect(find('asset category create').options.find((o) => o.long === '--lisr-rate')?.description)
+      .toContain('deferred_charges, preoperative_expenses, deferred_expenses');
+    expect(risks.get('asset category create')).toMatchObject({ risk: 'escritura', agentAllowed: false });
+    expect(risks.get('asset category create')?.writes).toBe('asset_categories (one class) + audit_log; no journal entry');
   });
 
   it('never claims -m for the asset model: that letter is the AI model', () => {

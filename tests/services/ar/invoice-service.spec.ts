@@ -14,6 +14,8 @@ vi.mock('../../../src/services/policy/today.js', () => ({
   todayFor: vi.fn(async () => '2026-10-31'),
   todayForEntity: vi.fn(async () => '2026-10-31'),
   todayForCustomer: vi.fn(async () => '2026-10-31'),
+  zoneFor: vi.fn(async () => 'America/Hermosillo'),
+  zoneForEntity: vi.fn(async () => 'America/Hermosillo'),
 }));
 
 vi.mock('../../../src/services/accounting/ar-ap-posting.js', () => ({ postInvoiceEntry: vi.fn() }));
@@ -131,9 +133,14 @@ describe('listInvoices', () => {
     expect(sql(1)).toMatch(/p\.status <> 'void'/);
     // The same definition customer show uses (#94): unapplications, NSF
     // reversals and credit notes, each dated.
-    expect(sql(1)).toMatch(/pa\.unapplied_at IS NULL OR pa\.unapplied_at::date >/);
-    expect(sql(1)).toMatch(/p\.status <> 'reversed' OR p\.reversed_at::date >/);
+    // A dated unapply stores its day; a reversal and a note's application are
+    // instants, read on the entity's calendar (#1504).
+    expect(sql(1)).toMatch(/pa\.unapplied_at IS NULL OR pa\.unapplied_at = p\.reversed_at OR pa\.unapplied_at::date >/);
+    expect(sql(1)).toMatch(/p\.status <> 'reversed' OR \(p\.reversed_at AT TIME ZONE \$\d+::text\)::date >/);
     expect(sql(1)).toMatch(/FROM credit_note_applications cna/);
+    expect(sql(1)).toMatch(/\(cna\.created_at AT TIME ZONE \$\d+::text\)::date <=/);
+    expect(params(1)).toContain('America/Hermosillo');
+    expect(params(0)).not.toContain('America/Hermosillo');
     // Never-receivable documents are left out, as customer show does.
     expect(sql(0)).toMatch(/i\.status <> ALL\(\$\d+::text\[\]\)/);
     expect(params(0)).toContainEqual([...NEVER_RECEIVABLE_STATUSES]);
@@ -221,12 +228,18 @@ describe('createInvoice', () => {
     lines: [{ unit_price: '1500', quantity: '2', tax_rate: '16', revenue_account_id: 'acct-1' }],
   };
 
-  /** Every statement answers one row; the entity's says its functional currency, or there is none. */
-  const arrange = (functional: string | null = 'USD') =>
+  /**
+   * Every statement answers one row; the entity's says its functional currency,
+   * or there is none, and the customer's says its currency (absent: a row with
+   * no currency; `false`: no customer of that entity at all).
+   */
+  const arrange = (functional: string | null = 'USD', customer: string | null | false = null) =>
     client.query.mockImplementation(async (text: string) =>
       String(text).includes('FROM legal_entities')
         ? { rows: functional ? [{ functional_currency: functional }] : [] }
-        : { rows: [{ id: 'new' }] }
+        : String(text).includes('FROM customers')
+          ? { rows: customer === false ? [] : [{ currency_code: customer }] }
+          : { rows: [{ id: 'new' }] }
     );
 
   it('refuses an invoice with no lines', async () => {
@@ -369,6 +382,81 @@ describe('createInvoice', () => {
     expect(client.query.mock.calls.some((c) => String(c[0]).includes('FROM legal_entities'))).toBe(false);
   });
 
+  const reads = (table: string) => client.query.mock.calls.filter((c) => String(c[0]).includes(`FROM ${table}`));
+
+  describe('MNE-001-1166: without a currency the invoice takes its customer\'s, and only then its entity\'s', () => {
+    it('a dollar customer of a peso entity gets a draft in dollars, and the entity is not read for it', async () => {
+      arrange('MXN', 'USD');
+      await createInvoice(base);
+      expect(written('INSERT INTO invoices ')[0][8]).toBe('USD');
+      expect(reads('legal_entities')).toHaveLength(0);
+    });
+
+    it('the customer is read inside the entity, in the same statement', async () => {
+      arrange('MXN', 'USD');
+      await createInvoice(base);
+      const [read] = reads('customers');
+      expect(String(read[0]).replace(/\s+/g, ' ')).toMatch(/WHERE id = \$1 AND entity_id = \$2/);
+      expect(read[1]).toEqual([CUSTOMER, ENTITY]);
+    });
+
+    it('and its lines are stated at the minor unit of the customer\'s currency', async () => {
+      arrange('MXN', 'JPY');
+      // 100.5 → 101 yen, and 10 % of 101 = 10.1 → 10; in pesos it would have been 100.50 and 10.05.
+      await createInvoice({ ...base, currency_code: null, lines: [{ unit_price: '100.5', tax_rate: '10', revenue_account_id: 'a' }] });
+      expect(written('INSERT INTO invoices ')[0].slice(4, 9)).toEqual(['101.0000', '10.0000', '111.0000', '111.0000', 'JPY']);
+    });
+
+    it.each([
+      ['null', null],
+      ['empty', ''],
+      ['blank (a CHAR(3) of spaces)', '   '],
+    ])('a customer whose currency is %s leaves the entity\'s', async (_label, currency) => {
+      arrange('MXN', currency);
+      await createInvoice(base);
+      expect(written('INSERT INTO invoices ')[0][8]).toBe('MXN');
+      expect(reads('legal_entities')[0][1]).toEqual([ENTITY]);
+    });
+
+    it('a customer the entity does not have leaves the entity\'s', async () => {
+      arrange('MXN', false);
+      await createInvoice(base);
+      expect(written('INSERT INTO invoices ')[0][8]).toBe('MXN');
+    });
+
+    it.each([
+      ['absent', undefined],
+      ['null', null],
+      ['empty', ''],
+      ['blank', '   '],
+    ])('a stated currency that is %s counts as none', async (_label, currency) => {
+      arrange('MXN', 'USD');
+      await createInvoice({ ...base, currency_code: currency });
+      expect(written('INSERT INTO invoices ')[0][8]).toBe('USD');
+    });
+
+    it('a stated currency reads neither the customer nor the entity', async () => {
+      arrange('MXN', 'USD');
+      await createInvoice({ ...base, currency_code: 'EUR' });
+      expect(written('INSERT INTO invoices ')[0][8]).toBe('EUR');
+      expect(reads('customers')).toHaveLength(0);
+      expect(reads('legal_entities')).toHaveLength(0);
+    });
+
+    it('the currency is settled before the folio is drawn', async () => {
+      arrange('MXN', 'USD');
+      const folios = vi.mocked(nextEntityNumber);
+      folios.mockClear();
+      let customerReadFirst = false;
+      folios.mockImplementationOnce(async () => {
+        customerReadFirst = reads('customers').length === 1;
+        return 'INV-2026-00007';
+      });
+      await createInvoice(base);
+      expect(customerReadFirst).toBe(true);
+    });
+  });
+
   it('MNE-001-1022: with no entity to take the currency from, it refuses by key before drawing a folio', async () => {
     arrange(null);
     const folios = vi.mocked(nextEntityNumber);
@@ -484,48 +572,82 @@ describe('voidInvoice', () => {
     id: INVOICE, entity_id: ENTITY, invoice_number: 'INV-2026-00002',
     status: 'void', journal_entry_id: 'je-1',
   };
+  const guardRow = (o: Partial<{ cfdi_uuid: string | null; cfdi_status: string | null; applied: string }> = {}) => ({
+    rows: [{ invoice_number: 'INV-2026-00002', cfdi_uuid: null, cfdi_status: null, applied: '0', ...o }],
+  });
+  /** The guard finds nothing to refuse: no CFDI, no cash applied. */
+  const clear = () => mockQuery.mockResolvedValueOnce(guardRow());
+  const keyOf = (err: unknown) => (err as ConflictError).messageKey;
 
-  it('refuses a stamped invoice and points at the cancellation that is real', async () => {
-    mockQuery.mockResolvedValueOnce({
-      rows: [{ cfdi_uuid: 'UUID-1', cfdi_status: 'stamped', applied: '0' }],
+  it('refuses a stamped invoice by key, and touches nothing (#1513)', async () => {
+    mockQuery.mockResolvedValueOnce(guardRow({ cfdi_uuid: 'UUID-1', cfdi_status: 'stamped' }));
+    const err: unknown = await voidInvoice(INVOICE, USER, { entityId: ENTITY }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConflictError);
+    expect(keyOf(err)).toEqual({
+      key: 'error.RESOURCE_ALREADY_EXISTS.invoice.void_cfdi_in_force',
+      params: { number: 'INV-2026-00002', uuid: 'UUID-1' },
     });
-    await expect(voidInvoice(INVOICE, USER, { entityId: ENTITY })).rejects.toThrow(
-      expect.objectContaining({ name: 'ConflictError', message: expect.stringContaining('SAT') })
-    );
     expect(client.query).not.toHaveBeenCalled();
   });
 
-  it('refuses an invoice with cash applied to it', async () => {
-    mockQuery.mockResolvedValueOnce({
-      rows: [{ cfdi_uuid: null, cfdi_status: null, applied: '500.0000' }],
-    });
-    await expect(voidInvoice(INVOICE, USER, { entityId: ENTITY })).rejects.toThrow(
-      expect.objectContaining({ name: 'ConflictError', message: expect.stringContaining('500.0000') })
-    );
+  it('refuses an invoice marked stamped with no UUID, and one with a UUID in any state but cancelled', async () => {
+    for (const row of [
+      { cfdi_uuid: null, cfdi_status: 'stamped' },
+      { cfdi_uuid: 'UUID-1', cfdi_status: 'pending' },
+      { cfdi_uuid: 'UUID-1', cfdi_status: 'failed' },
+      { cfdi_uuid: 'UUID-1', cfdi_status: null },
+    ]) {
+      mockQuery.mockResolvedValueOnce(guardRow(row));
+      const err: unknown = await voidInvoice(INVOICE, USER, { entityId: ENTITY }).catch((e: unknown) => e);
+      expect(keyOf(err)?.key, JSON.stringify(row)).toBe('error.RESOURCE_ALREADY_EXISTS.invoice.void_cfdi_in_force');
+    }
+    expect(client.query).not.toHaveBeenCalled();
   });
 
-  it('skips the guard entirely for the HTTP surface, which never had one', async () => {
+  it('voids an invoice whose CFDI is recorded cancelled', async () => {
+    mockQuery.mockResolvedValueOnce(guardRow({ cfdi_uuid: 'UUID-1', cfdi_status: 'cancelled' }));
     client.query.mockResolvedValue({ rows: [voided] });
     mockVoidJe.mockResolvedValue({ entry: {}, reversal: { id: 'rev-1' } });
-    await voidInvoice(INVOICE, USER, { entityId: ENTITY, allowStamped: true, allowApplied: true });
-    expect(mockQuery).not.toHaveBeenCalled(); // no pre-flight read at all
+    const result = await voidInvoice(INVOICE, USER, { entityId: ENTITY });
+    expect(result.reversalEntryId).toBe('rev-1');
+  });
+
+  it('refuses an invoice with cash applied to it, by key and at the cent', async () => {
+    mockQuery.mockResolvedValueOnce(guardRow({ applied: '500.0000' }));
+    const err: unknown = await voidInvoice(INVOICE, USER, { entityId: ENTITY }).catch((e: unknown) => e);
+    expect(keyOf(err)).toEqual({
+      key: 'error.RESOURCE_ALREADY_EXISTS.invoice.void_cash_applied',
+      params: { number: 'INV-2026-00002', applied: '500.00' },
+    });
+    expect(client.query).not.toHaveBeenCalled();
+  });
+
+  it('reads the guard in the caller\'s entity, and counts only allocations still applied', async () => {
+    clear();
+    client.query.mockResolvedValue({ rows: [voided] });
+    mockVoidJe.mockResolvedValue({ entry: {}, reversal: { id: 'rev-1' } });
+    await voidInvoice(INVOICE, USER, { entityId: ENTITY });
+    expect(sql(0)).toMatch(/i\.id = \$1 AND i\.entity_id = \$2/);
+    expect(sql(0)).toMatch(/pa\.unapplied_at IS NULL/);
+    expect(params(0)).toEqual([INVOICE, ENTITY]);
   });
 
   it('annuls the ledger entry with a linked reversal, in the same transaction', async () => {
+    clear();
     client.query.mockResolvedValue({ rows: [voided] });
     mockVoidJe.mockResolvedValue({ entry: {}, reversal: { id: 'rev-1' } });
-    const result = await voidInvoice(INVOICE, USER, { entityId: ENTITY, allowStamped: true, allowApplied: true });
+    const result = await voidInvoice(INVOICE, USER, { entityId: ENTITY });
     expect(mockVoidJe).toHaveBeenCalledWith(client, 'je-1', USER, 'Invoice INV-2026-00002 voided');
     expect(result.reversalEntryId).toBe('rev-1');
     expect(result.attest).toEqual({ entityId: ENTITY, entryId: 'rev-1' });
   });
 
   it('refuses an invoice migrated with the opening: reversing its entry would undo the whole opening', async () => {
+    clear();
     client.query.mockImplementation(async (text: string) =>
       /FROM journal_entries/.test(text) ? { rows: [{ source_type: 'opening_balance' }] } : { rows: [voided] }
     );
-    const err: unknown = await voidInvoice(INVOICE, USER, { entityId: ENTITY, allowStamped: true, allowApplied: true })
-      .catch((e: unknown) => e);
+    const err: unknown = await voidInvoice(INVOICE, USER, { entityId: ENTITY }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ConflictError);
     expect((err as Error).message).toContain('credit note');
     expect(mockVoidJe).not.toHaveBeenCalled();
@@ -533,42 +655,43 @@ describe('voidInvoice', () => {
   });
 
   it('carries the reason into the reversal when one was given', async () => {
+    clear();
     client.query.mockResolvedValue({ rows: [voided] });
     mockVoidJe.mockResolvedValue({ entry: {}, reversal: { id: 'rev-1' } });
-    await voidInvoice(INVOICE, USER, { entityId: ENTITY, allowStamped: true, allowApplied: true, reason: 'billed twice' });
+    await voidInvoice(INVOICE, USER, { entityId: ENTITY, reason: 'billed twice' });
     expect(mockVoidJe).toHaveBeenCalledWith(
       client, 'je-1', USER, 'Invoice INV-2026-00002 voided: billed twice'
     );
   });
 
   it('keeps the historical guard in SQL: a paid or void invoice is not found', async () => {
+    clear();
     client.query.mockResolvedValue({ rows: [] });
-    await expect(
-      voidInvoice(INVOICE, USER, { entityId: ENTITY, allowStamped: true, allowApplied: true })
-    ).rejects.toThrow(NotFoundError);
+    await expect(voidInvoice(INVOICE, USER, { entityId: ENTITY })).rejects.toThrow(NotFoundError);
     expect(txSql(0)).toMatch(/status NOT IN \('paid', 'void'\)/);
   });
 
   it('does nothing to the ledger for an invoice that never reached it', async () => {
+    clear();
     client.query.mockResolvedValue({ rows: [{ ...voided, journal_entry_id: null }] });
-    const result = await voidInvoice(INVOICE, USER, { entityId: ENTITY, allowStamped: true, allowApplied: true });
+    const result = await voidInvoice(INVOICE, USER, { entityId: ENTITY });
     expect(mockVoidJe).not.toHaveBeenCalled();
     expect(result.reversalEntryId).toBeNull();
   });
 
   it('computes the reversal and throws it away, for --dry-run', async () => {
+    clear();
     client.query.mockResolvedValue({ rows: [voided] });
     mockVoidJe.mockResolvedValue({ entry: {}, reversal: { id: 'rev-1' } });
-    const result = await voidInvoice(INVOICE, USER, {
-      entityId: ENTITY, allowStamped: true, allowApplied: true, dryRun: true,
-    });
+    const result = await voidInvoice(INVOICE, USER, { entityId: ENTITY, dryRun: true });
     expect(result.dryRun).toBe(true);
     expect(result.reversalEntryId).toBe('rev-1');
   });
 
-  it('throws NotFound when the guard cannot find the invoice at all', async () => {
+  it('throws NotFound when the guard cannot find the invoice in the entity', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [] });
     await expect(voidInvoice(INVOICE, USER, { entityId: ENTITY })).rejects.toThrow(NotFoundError);
+    expect(client.query).not.toHaveBeenCalled();
   });
 });
 

@@ -36,6 +36,20 @@ import { ASSET_DISPOSAL_PRODUCER, disposalFigures, disposalReference } from './a
 // (art. 1o.-B), and only an invoice's collection releases 2125. So is a CFDI
 // with taxes other than its VAT. The fiscal gain is not in this entry.
 //
+// DECISION REVIEW #1505 · WITH --proceeds ON MEXICAN BOOKS, THE VAT IS DECLARED.
+// `proceeds` books no VAT, and LIVA art. 9o. fr. IV exempts used movables
+// except those sold by companies: a company's sale of a used asset is taxed
+// at the rate of art. 1o. So on Mexican books (`keepsMexicanBooks`) a sale by
+// `proceeds` names its treatment, one of VAT_TREATMENTS: `exempt_land`
+// (art. 9o. fr. I, the land), `exempt_housing` (fr. II, a building used as a
+// dwelling) or `cfdi_to_follow` (taxed, and its CFDI is still to come). Without one it is refused, naming fr. IV. The
+// treatment is stored in the draft's `sale`; a `cfdi_to_follow` sale is named
+// in the IVA workpaper of its month, its VAT pending, until a CFDI is linked
+// to its draft (fiscal/asset-sales.ts). Elsewhere the treatment is refused as
+// unused: with a CFDI its VAT is the CFDI's; on other books it is not the LIVA's.
+// Text read 2026-12-15 at https://www.diputados.gob.mx/LeyesBiblio/pdf/LIVA.pdf
+// (last reform published in the DOF on 12-11-2021).
+//
 // RETIRE AND DISPOSE ARE TWO ACTS. `asset retire` takes an asset out of use:
 // it stays on the books and posts nothing. Disposing derecognises it: the
 // draft cancels its cost and its accumulated depreciation and books what was
@@ -63,6 +77,11 @@ const RECEIVABLES_ROLE = 'cxc';
 const VAT_ROLE = 'iva_trasladado';
 const PROCEEDS_RE = /^\d+(\.\d+)?$/;
 
+/** Decision review #1505 · How a sale by `proceeds` on Mexican books stands before the VAT (LIVA art. 9o.). */
+export const VAT_TREATMENTS = ['exempt_land', 'exempt_housing', 'cfdi_to_follow'] as const;
+export type VatTreatment = (typeof VAT_TREATMENTS)[number];
+const isVatTreatment = (v: string): v is VatTreatment => (VAT_TREATMENTS as readonly string[]).includes(v);
+
 export interface AssetDisposal {
   draft_id: string;
   asset_number: string;
@@ -83,6 +102,8 @@ export interface AssetDisposal {
   vat_account: string | null;
   /** The UUID of the sale's CFDI, as stored; null without one. */
   cfdi: string | null;
+  /** Decision review #1505 · The VAT treatment a sale by proceeds declared; null otherwise. */
+  vat_treatment: VatTreatment | null;
   /** Proceeds less book value: a gain when positive, a loss when negative. */
   gain_loss: string;
   /** Months of its life up to `through` with no live row; the loss carries them. */
@@ -100,6 +121,8 @@ interface Options {
   proceedsAccount?: string;
   /** A sale with its CFDI: the UUID of the sale invoice the entity issued. Instead of `proceeds`. */
   cfdi?: string;
+  /** Decision review #1505 · With `proceeds` on Mexican books: one of VAT_TREATMENTS. */
+  vatTreatment?: string;
 }
 
 type Refusal =
@@ -107,7 +130,8 @@ type Refusal =
   | 'dispose_months_after' | 'dispose_month_unposted' | 'dispose_draft_open' | 'dispose_no_loss_account'
   | 'dispose_proceeds_invalid' | 'dispose_proceeds_account_invalid' | 'dispose_proceeds_account_receivables'
   | 'dispose_no_gain_account' | 'dispose_cfdi_with_proceeds' | 'dispose_cfdi_not_issued' | 'dispose_cfdi_not_open'
-  | 'dispose_cfdi_unsupported' | 'dispose_no_vat_account';
+  | 'dispose_cfdi_unsupported' | 'dispose_no_vat_account'
+  | 'dispose_vat_treatment_required' | 'dispose_vat_treatment_invalid' | 'dispose_vat_treatment_unused';
 
 /** The sale a CFDI gives: its price, its VAT and the pre-registration the draft is linked to. */
 interface SaleCfdi { uuid: string; preRegistrationId: string; price: Decimal; vat: Decimal }
@@ -156,6 +180,25 @@ async function saleCfdi(
   return { uuid: cfdi, preRegistrationId: r.id, price, vat };
 }
 
+/**
+ * Decision review #1505 · The VAT treatment of the sale, or a refusal: required
+ * with `proceeds` on Mexican books, one of VAT_TREATMENTS, and refused where it
+ * applies to nothing (no sale by proceeds, or books that are not Mexican).
+ */
+function vatTreatmentOf(
+  opts: Options, mexican: boolean, refuse: (key: Refusal, params: Record<string, string>, field?: string) => never
+): VatTreatment | null {
+  const given = opts.vatTreatment?.trim();
+  if (given === undefined) {
+    if (opts.proceeds !== undefined && mexican) refuse('dispose_vat_treatment_required', {}, 'vatTreatment');
+    return null;
+  }
+  if (!isVatTreatment(given)) refuse('dispose_vat_treatment_invalid', { treatment: given }, 'vatTreatment');
+  const unused = opts.cfdi !== undefined ? 'cfdi' : opts.proceeds === undefined ? 'no_sale' : mexican ? null : 'not_mexican';
+  if (unused) refuse('dispose_vat_treatment_unused', { treatment: given, reason: unused }, 'vatTreatment');
+  return given;
+}
+
 /** The last day of `day`'s month, or of the month before it. */
 function monthEnd(day: string, before: boolean): string {
   const [y, m] = day.split('-').map(Number);
@@ -180,10 +223,12 @@ export async function disposeAsset(
   const run = async (client: pg.PoolClient): Promise<AssetDisposal> => {
     const locked = await client.query<{
       id: string; asset_number: string; asset_name: string; status: string; acquired: string;
-      cost: string; asset_code: string; accum_code: string;
+      cost: string; asset_code: string; accum_code: string; country: string | null; standard: string | null;
     }>(
       `SELECT id, asset_number, asset_name, status, acquisition_date::text AS acquired,
               acquisition_cost::text AS cost,
+              (SELECT incorporation_country FROM legal_entities WHERE id = $1) AS country,
+              (SELECT accounting_standard FROM legal_entities WHERE id = $1) AS standard,
               (SELECT code FROM accounts WHERE id = asset_account_id AND entity_id = $1) AS asset_code,
               (SELECT code FROM accounts WHERE id = accumulated_depreciation_account_id AND entity_id = $1) AS accum_code
          FROM fixed_assets
@@ -198,6 +243,7 @@ export async function disposeAsset(
     };
     if (fa.status === 'disposed') refuse('dispose_already_disposed', {});
     if (opts.cfdi !== undefined && opts.proceeds !== undefined) refuse('dispose_cfdi_with_proceeds', { cfdi: opts.cfdi.trim() }, 'cfdi');
+    const treatment = vatTreatmentOf(opts, keepsMexicanBooks(fa.country, fa.standard), refuse);
     const cfdi = opts.cfdi === undefined ? null : await saleCfdi(client, entityId, opts.cfdi.trim(), refuse);
     const given = cfdi ? cfdi.price.toFixed(2) : opts.proceeds?.trim();
     const sale = given === undefined ? null : PROCEEDS_RE.test(given) ? new Decimal(given) : null;
@@ -316,7 +362,13 @@ export async function disposeAsset(
           reference,
           lines,
           ...(sale
-            ? { sale: { proceeds: sale.toFixed(2), account_code: proceedsCode!, ...(vatCode ? { vat: vat.toFixed(2), vat_account: vatCode } : {}) } }
+            ? {
+                sale: {
+                  proceeds: sale.toFixed(2), account_code: proceedsCode!,
+                  ...(vatCode ? { vat: vat.toFixed(2), vat_account: vatCode } : {}),
+                  ...(treatment ? { vat_treatment: treatment } : {}),
+                },
+              }
             : {}),
         },
         confidence: 1,
@@ -325,7 +377,8 @@ export async function disposeAsset(
             ? `The asset is sold for ${sale.toFixed(2)} without VAT: its cost and its accumulated depreciation are cancelled, ` +
               `the proceeds are charged to ${proceedsCode} and the difference with the book value is a ` +
               `${result.greaterThanOrEqualTo(0) ? 'gain' : 'loss'}` +
-              (cfdi ? `; the price and its ${vat.toFixed(2)} of VAT come from CFDI ${cfdi.uuid}, linked to this draft` : '')
+              (cfdi ? `; the price and its ${vat.toFixed(2)} of VAT come from CFDI ${cfdi.uuid}, linked to this draft` : '') +
+              (treatment ? `; VAT treatment ${treatment} (LIVA art. 9o.)` : '')
             : 'The asset leaves the books with no proceeds: its cost and its accumulated depreciation are cancelled and the ' +
               'book value is a loss') +
           ` (derecognition, IAS 16 as niif-activos.md carries it). Depreciated through ${through} (${key}).`,
@@ -349,6 +402,7 @@ export async function disposeAsset(
       vat: vat.toFixed(2),
       vat_account: vatCode,
       cfdi: cfdi?.uuid ?? null,
+      vat_treatment: treatment,
       gain_loss: result.toFixed(2),
       unposted: unposted.map((p) => p.period_name),
     };

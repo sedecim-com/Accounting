@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { parsePtuClose } from '../../src/cli/ptu-command.js';
+import { parsePtuClose, parsePtuAllocate } from '../../src/cli/ptu-command.js';
 import { riskOf } from '../../src/cli/kernel/risk.js';
 import { resetLanguage } from '../../src/i18n/index.js';
 import { describedIn, expectEveryKeyInFormat, expectSpanishHelp, node, unkeyedInFamilies } from './helpers/help-by-key.js';
@@ -26,6 +26,11 @@ describe('mnemosine ptu close, help by key', () => {
     expectSpanishHelp('ptu close', 'help.ptu.close.option.source');
   });
 
+  it('the leaf shows --capped-amount and --cap-source in Spanish (MNE-001-889)', () => {
+    expectSpanishHelp('ptu close', 'help.ptu.close.option.capped_amount');
+    expectSpanishHelp('ptu close', 'help.ptu.close.option.cap_source');
+  });
+
   it('the leaf is a write the agent cannot call', () => {
     expect(riskOf(node('ptu close'))).toMatchObject({ risk: 'escritura', agentAllowed: false });
   });
@@ -50,5 +55,54 @@ describe('parsePtuClose', () => {
     [{ source: '  ' }, 'Missing --source'],
   ])('refuses %o in words', (change, message) => {
     expect(() => parsePtuClose({ ...OK, ...change })).toThrow(message);
+  });
+});
+
+// MNE-001-889 (#1419) · the figure capped by LFT art. 127 fr. VIII enters with
+// its source, to the cent, or not at all; every refusal is made before any query.
+describe('parsePtuClose, the capped figure', () => {
+  it('without --capped-amount there is no cap, as before', () => {
+    expect(parsePtuClose(OK).cap).toBeUndefined();
+  });
+
+  it('takes the capped figure to the cent and trims its source', () => {
+    expect(parsePtuClose({ ...OK, cappedAmount: '080000', capSource: ' PTU distribution sheet 2026 ' }).cap).toEqual({
+      amount: '80000.00', source: 'PTU distribution sheet 2026',
+    });
+    expect(parsePtuClose({ ...OK, cappedAmount: '79999.5', capSource: 'sheet' }).cap?.amount).toBe('79999.50');
+  });
+
+  it.each([
+    [{ cappedAmount: '80000.001', capSource: 'sheet' }, '--capped-amount "80000.001" is not valid'],
+    [{ cappedAmount: '-1', capSource: 'sheet' }, '--capped-amount "-1" is not valid'],
+    [{ cappedAmount: '80000' }, 'Missing --cap-source'],
+    [{ cappedAmount: '80000', capSource: '   ' }, 'Missing --cap-source'],
+    [{ capSource: 'sheet' }, '--cap-source needs --capped-amount'],
+  ])('refuses %o in words', (change, message) => {
+    expect(() => parsePtuClose({ ...OK, ...change })).toThrow(message);
+  });
+});
+
+// MNE-001-943 (#1419) · `mnemosine ptu allocate`: a reading the agent may
+// call, with each worker in one role at most, refused before any query.
+describe('mnemosine ptu allocate', () => {
+  it('shows its description and its options in Spanish, and is a reading the agent can call', () => {
+    expectSpanishHelp('ptu allocate', 'help.ptu.allocate.description');
+    expectSpanishHelp('ptu allocate', 'help.ptu.allocate.option.confidence');
+    expect(riskOf(node('ptu allocate'))).toMatchObject({ risk: 'lectura', agentAllowed: true });
+  });
+
+  it('reads the year and one role per worker named', () => {
+    const { year, roles } = parsePtuAllocate({ year: '2026', excluded: 'E001, ', eventual: 'E014,E015', confidence: ' K1 ' });
+    expect(year).toBe(2026);
+    expect([...roles]).toEqual([['E001', 'excluded'], ['E014', 'eventual'], ['E015', 'eventual'], ['K1', 'confidence']]);
+    expect(parsePtuAllocate({ year: '2026' }).roles.size).toBe(0);
+  });
+
+  it.each([
+    [{ year: '26' }, '--year "26" is not valid'],
+    [{ year: '2026', excluded: 'E001', confidence: 'E001' }, 'Worker E001 is named twice'],
+  ])('refuses %o in words', (opts, message) => {
+    expect(() => parsePtuAllocate(opts)).toThrow(message);
   });
 });

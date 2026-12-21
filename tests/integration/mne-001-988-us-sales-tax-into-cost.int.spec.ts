@@ -17,6 +17,12 @@ import { censusPurchaseTaxHeld } from '../../src/services/accounting/purchase-ta
 // was declared of the United States: bills of 82.50 and 10.00 there, a third
 // voided; the census lists 82.50 and 10.00, writes nothing, and drafts
 // DR 6100 92.50 · CR 1136 92.50. Every party is synthetic.
+//
+// MNE-001-1057: the tax is spread by each line's own tax. 1,000.00 taxed
+// 82.50 to 6100 and 500.00 exempt to 6200: DR 6100 1,082.50 · DR 6200 500.00
+// (by amount it was 1,055.00 and 527.50). A legacy bill of 200.00 to 1220
+// taxed 16.50 and 300.00 to 6200 exempt: the census drafts DR 1220 16.50 ·
+// CR 1136 16.50 (by amount it was 6.60 and 9.90).
 // ============================================================
 
 type Row = Record<string, unknown>;
@@ -25,6 +31,7 @@ const rows = async <T extends Row = Row>(sql: string, params: unknown[]) => (awa
 let us: Fixture;
 let mx: Fixture;
 let legacy: Fixture;
+let mixed: Fixture;
 
 async function vendorOf(f: Fixture): Promise<string> {
   const id = uuidv4();
@@ -64,7 +71,8 @@ beforeAll(async () => {
   mx = await crearInquilino('MNE-001-988 Mexico');
   // Born off Mexican books before this task: the neutral chart, 1136 and its role.
   legacy = await crearInquilino('MNE-001-988 declared later', { pais: 'CA', moneda: 'USD', norma: 'us_gaap' });
-}, 240_000);
+  mixed = await crearInquilino('MNE-001-1057 declared later', { pais: 'CA', moneda: 'USD', norma: 'us_gaap' });
+}, 300_000);
 
 afterAll(async () => {
   await drainAttestations(3000);
@@ -86,6 +94,11 @@ describe('a United States entity', () => {
   it('splits the tax over an asset line and an expense line by their amounts', async () => {
     const b = await approved(us, [{ code: '1220', amount: '2000.00', tax: '165.00' }, { code: '6100', amount: '500.00', tax: '41.25' }], 'USD');
     expect(b.entry).toEqual(['1220 2165.0000/0', '2110 0/2706.2500', '6100 541.2500/0']);
+  }, 60_000);
+
+  it('MNE-001-1057 · a taxed line and an exempt one: the 82.50 lands on the taxed line alone', async () => {
+    const b = await approved(us, [{ code: '6100', amount: '1000.00', tax: '82.50' }, { code: '6200', amount: '500.00', tax: '0' }], 'USD');
+    expect(b.entry).toEqual(['2110 0/1582.5000', '6100 1082.5000/0', '6200 500.0000/0']);
   }, 60_000);
 });
 
@@ -121,5 +134,20 @@ describe('the census of what bills left on 1136', () => {
       { account: '1136', name: 'Impuesto Acreditable sobre Compras', debit: null, credit: '92.50' },
     ]);
     expect(await count()).toBe(before);
+  }, 120_000);
+});
+
+describe('MNE-001-1057 · the census draft spreads by the tax of each line', () => {
+  it('a legacy bill with an exempt line drafts its 16.50 on the taxed line alone', async () => {
+    const b = await approved(mixed, [{ code: '1220', amount: '200.00', tax: '16.50' }, { code: '6200', amount: '300.00', tax: '0' }], 'USD');
+    expect(b.entry).toEqual(['1136 16.5000/0', '1220 200.0000/0', '2110 0/516.5000', '6200 300.0000/0']);
+    await query(`UPDATE legal_entities SET incorporation_country = 'US' WHERE id = $1 AND tenant_id = $2`, [mixed.entityId, mixed.tenantId]);
+
+    const census = await censusPurchaseTaxHeld({ tenantId: mixed.tenantId, entityId: mixed.entityId });
+    expect(census.bills).toEqual([{ billNumber: b.number, billDate: '2026-11-10', account: '1136', held: '16.50' }]);
+    expect(census.draft).toEqual([
+      { account: '1220', name: 'Equipo de Cómputo', debit: '16.50', credit: null },
+      { account: '1136', name: 'Impuesto Acreditable sobre Compras', debit: null, credit: '16.50' },
+    ]);
   }, 120_000);
 });

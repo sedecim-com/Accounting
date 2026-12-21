@@ -68,7 +68,9 @@ const record = (change: Record<string, string | undefined> = {}, extra: string[]
   ...Object.entries({ ...RETURN_2025, ...change }).flatMap(([k, v]) => (v === undefined ? [] : [`--${k}=${v}`])),
   ...extra,
 ];
-const paper = (period: string): string[] => ['filing', 'workpaper', 'generate', '--period', period, '--form', 'isr', '--json'];
+// #1507: the PTU paid is captured as none, so only the annual figures decide whether the paper blocks.
+const paper = (period: string): string[] =>
+  ['filing', 'workpaper', 'generate', '--period', period, '--form', 'isr', '--ptu-paid', '0', '--json'];
 
 interface Stored { value: string; year: number; filed: string; source: string; recorded_by: string | null }
 const stored = async (entityId: string): Promise<Stored[]> =>
@@ -150,6 +152,41 @@ describe('annual figure record --kind profit_coefficient', () => {
       expect(rowOf(r).value).toBe(Number(value).toFixed(4));
     }
     expect((await stored(c.entityId)).map((r) => r.value)).toEqual(['0.0000', '1.2000']);
+  }, 120_000);
+
+  it('#1486 · the accumulable income and the authorized deductions go to the totals of the return, with no INPC month', async () => {
+    const d = await crearEntidadHermana(f, '#1486 · totals of the return');
+    for (const kind of ['accumulable_income', 'authorized_deductions']) {
+      const r = await cli(record({ kind, value: '60000000.00' }, ['--json']), me(d));
+      expect(r.exitCode, r.err).toBe(0);
+      expect(rowOf(r)).toMatchObject({ kind, value: '60000000.0000', source_fiscal_year: 2025, updated_through: null });
+      const late = await cli(record({ kind, 'updated-through': '2025-12' }), me(d));
+      expect(late.exitCode).toBe(2);
+      expect(late.err).toMatch(/--updated-through/);
+    }
+    expect(await stored(d.entityId)).toEqual([]);
+    const totals = await query<{ kind: string; value: string }>(
+      `SELECT kind, value::text AS value FROM income_tax_annual_return_totals WHERE entity_id = $1 ORDER BY seq`, [d.entityId]);
+    expect(totals.rows).toEqual([
+      { kind: 'accumulable_income', value: '60000000.0000' }, { kind: 'authorized_deductions', value: '60000000.0000' },
+    ]);
+  }, 120_000);
+
+  it('#1507 · a return that gave no coefficient is captured with no --value, in its own table', async () => {
+    const n = await crearEntidadHermana(f, '#1507 · return without coefficient');
+    const withValue = await cli(record({ kind: 'no_profit_coefficient' }), me(n));
+    expect(withValue.exitCode).toBe(2);
+    expect(withValue.err).toMatch(/--value.*no_profit_coefficient/);
+    const r = await cli(record({ kind: 'no_profit_coefficient', value: undefined }, ['--json']), me(n));
+    expect(r.exitCode, r.err).toBe(0);
+    expect(rowOf(r)).toMatchObject({
+      kind: 'no_profit_coefficient', value: null, source_fiscal_year: 2025, source_filed_on: '2026-03-20', dry_run: false,
+    });
+    expect(await stored(n.entityId)).toEqual([]);
+    const none = await query<{ year: number; recorded_by: string }>(
+      `SELECT source_fiscal_year AS year, recorded_by FROM income_tax_returns_without_coefficient WHERE entity_id = $1`,
+      [n.entityId]);
+    expect(none.rows).toEqual([{ year: 2025, recorded_by: f.userId }]);
   }, 120_000);
 
   it.each<[string, Record<string, string | undefined>, number, RegExp]>([
@@ -246,7 +283,7 @@ describe('annual figure record --kind pending_tax_losses — MNE-001-420', () =>
     const who = await withCoefficient('MNE-001-420 · losses not updated');
     const captured = await cli(record({ ...LOSSES, 'updated-through': '2025-07' }), who);
     expect(captured.exitCode, captured.err).toBe(0);
-    // No migration seeds inpc_serie, and the binary cannot load it (MNE-001-306).
+    // No migration seeds inpc_serie and this spec loads none: `inpc import` (MNE-001-306) is the door.
     expect(isrOf(await cli(paper('2026-05'), who)).blockedBy).toEqual(['ISR-WP-LOSSES-NOT-UPDATED']);
   }, 120_000);
 });

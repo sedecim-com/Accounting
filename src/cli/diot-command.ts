@@ -14,6 +14,9 @@ import {
   type Hallazgo,
   type RenglonDiot,
   type SerializadorDiot,
+  BORDER_FIELDS,
+  borderRegionOfMonth,
+  notCreditableByGroup,
 } from '../services/sat/diot/index.js';
 import { renderHallazgos } from './e-accounting-command.js';
 import { getLanguage, t, type TranslationKey } from '../i18n/index.js';
@@ -241,6 +244,11 @@ export const CODIGOS_POR_CHECK = Object.freeze({
     'DIOT-TASA-MEDIDA',
     'DIOT-TASA-FUERA-DE-CATALOGO',
     'DIOT-IVA-CABECERA',
+    // #1511: a line with no tax and no regime has no box to go to.
+    'DIOT-VAT-REGIME-UNSTATED',
+    'DIOT-VAT-REGIME-UNSTATED-LEFT-OUT',
+    // MNE-001-1200: a third party at 8 % with no border region declared for the month.
+    'DIOT-BORDER-REGION-NOT-DECLARED',
   ]),
   /** El valor de los actos exentos, que no lleva impuesto y sí lleva base. */
   'base-de-lo-exento': Object.freeze([
@@ -267,6 +275,10 @@ export const CODIGOS_POR_CHECK = Object.freeze({
   'creditable-iva-proportion': Object.freeze([
     'DIOT-EXEMPT-REVENUE-WITHOUT-PROPORTION',
     'DIOT-PROPORTION-BY-DEFAULT',
+    // MNE-001-1167 · the IVA workpaper's proportion against the answer.
+    'DIOT-WORKPAPER-PRORATION-UNDER-TAXED-ONLY',
+    'DIOT-IVA-AT-WORKPAPER-PROPORTION',
+    'DIOT-EXEMPT-REVENUE-NOT-PRORATED',
   ]),
   /** Una política del panel con un valor que su propio catálogo no admite. */
   'politica-en-catalogo': Object.freeze(['DIOT-POLITICA-FUERA-DE-CATALOGO']),
@@ -422,6 +434,7 @@ export function filaDeTercero(r: RenglonDiot): Row {
     origen_tipo_operacion: r.tercero.procedencia.tipoOperacion,
     id_fiscal_extranjero: r.tercero.idFiscalExtranjero ?? '',
     pais_residencia: r.tercero.paisResidencia ?? '',
+    foreign_tax_jurisdiction: r.tercero.foreignJurisdiction ?? '',
     nacionalidad: r.tercero.nacionalidad ?? '',
     base_16: r.desglose.tasa16.base,
     iva_16: r.desglose.tasa16.iva,
@@ -429,6 +442,7 @@ export function filaDeTercero(r: RenglonDiot): Row {
     iva_8: r.desglose.tasa8.iva,
     base_0: r.desglose.tasa0.base,
     base_exento: r.desglose.exento.base,
+    base_no_objeto: r.desglose.notSubject.base,
     otras_tasas: r.desglose.otras.map((o) => `${o.etiqueta}=${o.base}/${o.iva}`).join(';'),
     iva_retenido: r.ivaRetenido,
     documentos: r.documentos.length,
@@ -462,6 +476,7 @@ export function reciboDeDiot(d: DiotConstruida, extra: Record<string, unknown> =
     iva_8: d.totales.desglose.tasa8.iva,
     base_0: d.totales.desglose.tasa0.base,
     base_exento: d.totales.desglose.exento.base,
+    base_no_objeto: d.totales.desglose.notSubject.base,
     iva_acreditable_pagado: d.totales.ivaAcreditablePagado,
     iva_retenido: d.totales.ivaRetenido,
     bloqueantes: conteo.bloqueante,
@@ -579,14 +594,53 @@ export function registerDiotCommand(program: Command, deps: DiotCommandDeps): vo
 
   /** MNE-001-918 · The IVA the month paid and may not credit (§3.4 of the SAT file). */
   const notCreditable = (d: DiotConstruida): Decimal => new Decimal(d.totales.nonCreditableVat ?? '0');
-  /** MNE-001-918 · The IVA paid, split in what ties to 1130 and what the file's §3.4 box declares; '' when nothing is not creditable. */
-  const vatPaidTie = (d: DiotConstruida): string => {
+  /** MNE-001-918 · The IVA paid, split in what ties to 1130 and what the file's §3.4 boxes declare; '' when nothing is split. */
+  const vatPaidTie = (d: DiotConstruida): string => prorationTie(d) + requisitesTie(d) + borderTie(d);
+  const requisitesTie = (d: DiotConstruida): string => {
     if (notCreditable(d).isZero()) return '';
     const creditable = new Decimal(d.totales.ivaAcreditablePagado);
+    // MNE-001-1200: the share of a document at 8 % goes to its region's box of §3.4, not to field 37.
+    const region = borderRegionOfMonth(d);
+    const atBorder = region === null ? new Decimal(0) : notCreditableByGroup(d.renglones.flatMap((r) => r.documentos)).border;
     return `  ${t('fiscal_mx.diot.check.vat_paid_tie', {
       paid: formatMoneyMx(creditable.plus(notCreditable(d)).toFixed(4)),
       creditable: formatMoneyMx(creditable.toFixed(4)),
       notCreditable: formatMoneyMx(notCreditable(d).toFixed(4)),
+      atBorder: atBorder.isZero() ? 'none' : formatMoneyMx(atBorder.toFixed(4)),
+      borderField: region === null ? '' : BORDER_FIELDS[region].notMeetingRequisites,
+    })}\n`;
+  };
+  /** MNE-001-1200 · The IVA paid at 8 % and the boxes of the entity's border region that declare it. */
+  const borderTie = (d: DiotConstruida): string => {
+    const region = borderRegionOfMonth(d);
+    const at8 = d.totales.desglose.tasa8;
+    if (region === null || (new Decimal(at8.base).isZero() && new Decimal(at8.iva).isZero())) return '';
+    const boxes = BORDER_FIELDS[region];
+    const prorated = d.proration && d.politicas.find((x) => x.clave === 'diot_creditable_iva_proportion')?.valor === 'workpaper_proration';
+    return `  ${t('fiscal_mx.diot.check.border_tie', {
+      iva: formatMoneyMx(at8.iva),
+      base: formatMoneyMx(at8.base),
+      region,
+      value: boxes.value,
+      creditable: prorated ? boxes.prorated : boxes.creditable,
+      prorated: prorated ? 'yes' : 'no',
+      notCreditable: boxes.notCreditableProrated,
+    })}\n`;
+  };
+  /** MNE-001-1167 · The IVA paid, split at the workpaper's proportion into the file's two proportion boxes. */
+  const prorationTie = (d: DiotConstruida): string => {
+    const p = d.proration;
+    const answer = d.politicas.find((x) => x.clave === 'diot_creditable_iva_proportion')?.valor;
+    if (!p || answer !== 'workpaper_proration') return '';
+    return `  ${t('fiscal_mx.diot.check.proration_tie', {
+      paid: formatMoneyMx(p.paid),
+      factor: p.factor,
+      taxedActs: formatMoneyMx(p.taxedActs),
+      totalActs: formatMoneyMx(p.totalActs),
+      from: p.reference.desde,
+      to: p.reference.hasta,
+      creditable: formatMoneyMx(p.creditable),
+      notCreditable: formatMoneyMx(new Decimal(p.paid).minus(p.creditable).toFixed(4)),
     })}\n`;
   };
 
@@ -602,6 +656,7 @@ export function registerDiotCommand(program: Command, deps: DiotCommandDeps): vo
       linea(t('fiscal_mx.diot.totals.rate_8'), rates.tasa8.base, rates.tasa8.iva),
       linea('0 %', rates.tasa0.base, null),
       linea(t('fiscal_mx.diot.totals.exempt'), rates.exento.base, null),
+      linea(t('fiscal_mx.diot.totals.not_subject'), rates.notSubject.base, null),
       ...rates.otras.map((o) => linea(t('fiscal_mx.diot.totals.other', { label: o.etiqueta }), o.base, o.iva)),
     ];
     // The two amounts line up after their labels, in any language.

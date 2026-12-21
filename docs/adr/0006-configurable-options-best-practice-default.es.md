@@ -1,6 +1,6 @@
 # ADR-0006 · Opciones configurables, con la mejor práctica por omisión
 
-> Gemela en español de [`0006-configurable-options-best-practice-default.md`](0006-configurable-options-best-practice-default.md) · source_sha: 88b95a87a2bb7ac21f761fdac1deae2ed68696fd
+> Gemela en español de [`0006-configurable-options-best-practice-default.md`](0006-configurable-options-best-practice-default.md) · source_sha: e52ce99a0cf01bab920da26c0e3d8b572a71a4ea
 
 - **Fecha:** 2026-09-29
 - **Estado:** aceptada por el owner (@vic2099).
@@ -42,3 +42,14 @@ El 2026-09-29, al revisar el PR de retenciones (#478, MNE-001-056), el owner dec
 - Un PR que vuelve configurable una elección de sistemas se devuelve, salvo que muestre que la elección es en realidad contable.
 - El invariante 6 de `AGENTS.md` apunta aquí.
 - **Se revisa** si el panel acumula claves cuya omisión hay que cambiar a menudo: sería señal de que la regla está eligiendo mal.
+
+## Enmienda — 15 dic 2026: contesta el administrador de la entidad
+
+El owner, al leer las preguntas que la revisión de decisiones del 15 dic 2026 le dirigía (#1485, [`docs/auditorias/2026-12-15-decisiones/`](../auditorias/2026-12-15-decisiones/README.md)):
+
+> «En este caso no es a mi criterio como creador sino al criterio del administrador del sistema que lo configura para la entidad. Establece en el diseño que estas decisiones sean configurables por el usuario administrador.»
+
+1. **Quién contesta.** Donde la norma deja margen para elegir, la elección la contesta, por entidad, su administrador: un usuario cuyo rol en esa entidad lleva `settings:manage`, que hoy son `owner` o `admin` (`src/auth/roles.ts`). La respuesta queda registrada con quién la dio y cuándo.
+2. **Qué decide el producto.** El producto pone las opciones y la omisión. La omisión sigue siendo la opción más conservadora, por la regla 1, y su porqué sigue citando la norma. Un PR ya no le pregunta al owner del producto cómo lleva sus libros una entidad. En «Open points» nombra la clave, sus opciones, la omisión y la cita, y el administrador puede cambiar la respuesta en el panel o en el wizard de su capítulo.
+3. **Qué sigue yendo al owner del producto.** Sólo el alcance, la planeación de versiones y los cambios a archivos resguardados.
+4. **Las omisiones que el owner ya fijó se quedan.** Donde la revisión encontró que la norma apunta a otra opción, el wizard muestra esa recomendación junto a la omisión, para que el administrador decida con la norma a la vista.

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   VENDOR_CREDIT_NOTE_SOURCE,
+  planOf,
   refusalOf,
   splitNoteVat,
   spreadCost,
@@ -77,7 +78,8 @@ describe('refusalOf: each reason waits for a person and says why (U2)', () => {
     ['VAT withheld', note({ ivaRetenido: 10 }), [bill()], 'other_taxes', /other than transferred VAT/],
     ['ISR withheld', note({ isrRetenido: 10 }), [bill()], 'other_taxes', /other than transferred VAT/],
     ['no related bill of the entity', note(), [], 'related_bills', /it names 0/],
-    ['two related bills', note(), [bill(), bill({ billNumber: 'A-2002' })], 'related_bills', /it names 2/],
+    // MNE-001-898: two bills are no longer a refusal of their own; under the default of the spread key they wait by name.
+    ['two related bills, spread on hold', note(), [bill(), bill({ billNumber: 'A-2002' })], 'spread_on_hold', /names 2 bills of this entity \(A-2001, A-2002\).*received_credit_note_spread/],
     ['another vendor', note(), [bill({ vendorRfc: 'OTR010101AAA' })], 'other_vendor', /belongs to vendor OTR010101AAA/],
     ['a paid bill', note(), [bill({ status: 'paid', amountDue: '0.0000' })], 'bill_not_payable', /is "paid"/],
     ['a release never stored', note(), [bill({ hasApplicationWithoutRelease: true })], 'release_not_recorded', /did not record the VAT it released/],
@@ -108,6 +110,89 @@ describe('refusalOf: each reason waits for a person and says why (U2)', () => {
   it('reads the Spanish text from the same key', () => {
     const r = refusalOf(note(), [bill({ status: 'paid' })]);
     expect(t(r!.key, r!.params ?? {}, 'es')).toMatch(/El gasto A-2001 está en "paid"/);
+  });
+});
+
+// MNE-001-898 (#1074, part 1): a note that names several bills. The issue's
+// case: 232.00 (200.00 + 32.00) over two unpaid bills of 1,160.00 (160.00 VAT).
+describe('planOf: a note over several bills, as received_credit_note_spread says (U4)', () => {
+  const small = (over: Partial<RelatedBill> = {}): RelatedBill => bill({
+    amountDue: '1160.0000', taxAmount: '160.0000', totalAmount: '1160.0000',
+    lines: [{ accountId: 'acc-6100', amount: '1000.0000', roles: ['gasto'] }], ...over,
+  });
+  const rebate = note({ subtotal: 200, total: 232, ivaTrasladado16: 32 });
+  const two = [small({ billNumber: 'A-1', billDate: '2026-08-01' }), small({ billNumber: 'A-2', billDate: '2026-08-15' })];
+  const sharesOf = (plan: ReturnType<typeof planOf>) => {
+    if (!('shares' in plan)) throw new Error(`expected shares, got ${plan.refusal.key}`);
+    return plan.shares.map((s) => [s.bill.billNumber, s.total, s.vat]);
+  };
+  const reasonOf = (plan: ReturnType<typeof planOf>): [string, string] => {
+    if (!('refusal' in plan)) throw new Error('expected a refusal');
+    return [plan.refusal.key, t(plan.refusal.key, plan.refusal.params ?? {}, 'en')];
+  };
+
+  it('pro_rata_by_total: 116.00 on each bill, 16.00 of VAT each', () => {
+    expect(sharesOf(planOf(rebate, two, 'pro_rata_by_total'))).toEqual([['A-1', '116.00', '16.00'], ['A-2', '116.00', '16.00']]);
+  });
+
+  it('pro_rata_by_total: by each bill\'s total, to the cent, the remainder on the last bill', () => {
+    const three = [small({ billNumber: 'A-1' }), small({ billNumber: 'A-2' }), small({ billNumber: 'A-3' })];
+    const n = note({ subtotal: 100, total: 116, ivaTrasladado16: 16 });
+    expect(sharesOf(planOf(n, three, 'pro_rata_by_total'))).toEqual([
+      ['A-1', '38.67', '5.33'], ['A-2', '38.67', '5.33'], ['A-3', '38.66', '5.34'],
+    ]);
+    const unequal = [small({ billNumber: 'A-1' }), small({ billNumber: 'A-2', totalAmount: '2320.0000', taxAmount: '320.0000', amountDue: '2320.0000' })];
+    expect(sharesOf(planOf(note({ subtotal: 300, total: 348, ivaTrasladado16: 48 }), unequal, 'pro_rata_by_total')))
+      .toEqual([['A-1', '116.00', '16.00'], ['A-2', '232.00', '32.00']]);
+  });
+
+  it('oldest_first: the oldest bill takes all it owes first, and a bill left with nothing gets no share', () => {
+    const owing = [small({ billNumber: 'A-2', billDate: '2026-08-15' }), small({ billNumber: 'A-1', billDate: '2026-08-01', amountDue: '58.0000' })];
+    expect(sharesOf(planOf(rebate, owing, 'oldest_first'))).toEqual([['A-1', '58.00', '8.00'], ['A-2', '174.00', '24.00']]);
+    expect(sharesOf(planOf(rebate, two, 'oldest_first'))).toEqual([['A-1', '232.00', '32.00']]);
+  });
+
+  it('hold, the default, waits and names both bills and the key, in both languages', () => {
+    const plan = planOf(rebate, two);
+    expect(reasonOf(plan)).toEqual(['credit_note.received.refusal.spread_on_hold',
+      expect.stringMatching(/names 2 bills of this entity \(A-1, A-2\).*pending define received_credit_note_spread/)]);
+    if ('refusal' in plan) expect(t(plan.refusal.key, plan.refusal.params ?? {}, 'es')).toMatch(/nombra 2 gastos de esta entidad \(A-1, A-2\)/);
+  });
+
+  it('every bill is checked before any spread: a paid one, another vendor\'s or one in dollars waits by name', () => {
+    expect(reasonOf(planOf(rebate, [two[0], small({ billNumber: 'A-2', status: 'paid', amountDue: '0.0000' })], 'pro_rata_by_total'))[0])
+      .toBe('credit_note.received.refusal.bill_not_payable');
+    expect(reasonOf(planOf(rebate, [two[0], small({ billNumber: 'A-2', vendorRfc: 'OTR010101AAA' })], 'oldest_first'))[1])
+      .toMatch(/bill A-2 belongs to vendor OTR010101AAA/);
+    expect(reasonOf(planOf(rebate, [small({ currency: 'USD', foreignCurrency: true }), two[1]], 'hold'))[0])
+      .toBe('credit_note.received.refusal.bill_foreign_currency');
+  });
+
+  it('a note above what its bills owe together waits; so does a share above its own bill\'s balance', () => {
+    const owing = [small({ billNumber: 'A-1', amountDue: '100.0000' }), small({ billNumber: 'A-2', amountDue: '100.0000' })];
+    expect(reasonOf(planOf(rebate, owing, 'oldest_first'))).toEqual(['credit_note.received.refusal.exceeds_balances',
+      expect.stringMatching(/is for 232\.00 and bills A-1, A-2 owe 200\.00 together/)]);
+    const short = [small({ billNumber: 'A-1', amountDue: '100.0000' }), small({ billNumber: 'A-2' })];
+    expect(reasonOf(planOf(rebate, short, 'pro_rata_by_total'))).toEqual(['credit_note.received.refusal.share_exceeds_balance',
+      expect.stringMatching(/puts 116\.00 on bill A-1 under received_credit_note_spread = pro_rata_by_total, and that bill owes 100\.00/)]);
+    expect(sharesOf(planOf(rebate, short, 'oldest_first'))).toEqual([['A-1', '100.00', '13.79'], ['A-2', '132.00', '18.21']]);
+  });
+
+  it('a share whose VAT is out of its bill\'s proportion waits: a bill at 8 % among bills at 16 %', () => {
+    const eight = small({ billNumber: 'A-2', taxAmount: '80.0000', totalAmount: '1080.0000', amountDue: '1080.0000' });
+    expect(reasonOf(planOf(rebate, [two[0], eight], 'pro_rata_by_total'))).toEqual(['credit_note.received.refusal.share_vat_out_of_proportion',
+      expect.stringMatching(/puts 111\.86 with 15\.43 of VAT on bill A-2.*would carry 8\.29/)]);
+  });
+
+  it('a capitalised line on any of the bills waits', () => {
+    const stock = small({ billNumber: 'A-2', lines: [{ accountId: 'a', amount: '1000', roles: ['inventario'] }] });
+    expect(reasonOf(planOf(rebate, [two[0], stock], 'pro_rata_by_total'))[1]).toMatch(/Bill A-2 has a line .* role inventario/);
+  });
+
+  it('one bill posts as before, whatever the key says: the whole note on it', () => {
+    for (const spread of ['hold', 'pro_rata_by_total', 'oldest_first'] as const) {
+      expect(sharesOf(planOf(note(), [bill()], spread))).toEqual([['A-2001', '2320.00', '320.00']]);
+    }
   });
 });
 

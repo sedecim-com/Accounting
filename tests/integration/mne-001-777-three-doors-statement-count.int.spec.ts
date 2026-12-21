@@ -89,7 +89,7 @@ describe('MNE-001-777 · the inbox writes the trail with the tenant it already r
     );
   }, 240_000);
 
-  it('a received CFDI posts in 122 statements, the trail carries the entity tenant, and the entry is the same', async () => {
+  it('a received CFDI posts in 124 statements, the trail carries the entity tenant, and the entry is the same', async () => {
     enterTenant(f.tenantId);
     const uuid = uuidv4().toUpperCase();
     const up = await svc.processXMLUpload(
@@ -103,7 +103,10 @@ describe('MNE-001-777 · the inbox writes the trail with the tenant it already r
     const trail = sql.findIndex((s) => s.startsWith('INSERT INTO cfdi_classifications'));
     expect(trail).toBeGreaterThan(0);
     expect(sql.slice(0, trail).filter((s) => s === 'SELECT tenant_id FROM legal_entities WHERE id = $1')).toEqual([]);
-    expect(sql).toHaveLength(122);
+    // 124 since MNE-001-953: the inbox's last door now takes the folio's
+    // advisory lock and looks for a live bill of the same vendor and folio
+    // (two statements inside its transaction).
+    expect(sql).toHaveLength(124);
 
     const [row] = (await query<{ tenant_id: string; status: string; case_id: string }>(
       `SELECT tenant_id, status, case_id FROM cfdi_classifications WHERE entity_id = $1 AND cfdi_uuid = $2`,
@@ -257,10 +260,13 @@ describe('MNE-001-777 · balance generate and check read each value once', () =>
     expect(check.value.conteo.blocking).toBe(0);
   });
 
+  // MNE-001-941 seeds two more payroll accounts (6119 and 2137, the ISN): the
+  // balance carries them at zero. Without those two the bytes are exactly the
+  // ones develop 13f085c8 built (fc6b4d11… and 9153faf8…), measured.
   it.each([
-    [1, 'fc6b4d110cae031b023470d2844dee3babf867610669d54b7b539f596a86c611', null],
-    [2, '9153faf896c7665a9ba4ece2e5f5414b95096131fd4051c3b3c9e331e9ab6216', { period_name: 'Periodo 1/2026', status: 'open' }],
-  ])('month %i: the bytes, the opening balance and the findings are those develop 13f085c8 built', async (month, hash, before) => {
+    [1, 'bd62c4b44c60d1d319dd7d37cdacd642f2dc33c4afe1fabffd4ecfe9db9b99d1', null],
+    [2, 'bf7d6a16baab1bcb6cfbc56afca1fe5a9d3032b5fd8a219df75b3f25bf2df957', { period_name: 'Periodo 1/2026', status: 'open' }],
+  ])('month %i: the bytes, the opening balance and the findings are those develop 13f085c8 built, plus the ISN accounts', async (month, hash, before) => {
     enterTenant(f.tenantId);
     const b = await generarBalanza(f.entityId, { periodo: f.periodos[month], dryRun: true });
     expect(b.hash).toBe(hash);
@@ -269,7 +275,7 @@ describe('MNE-001-777 · balance generate and check read each value once', () =>
     expect(b.hallazgos.map((h) => [h.check, h.severity, h.detalle.includes("(niveles 'jerarquia_completa')")])).toEqual([
       ['cuentas-en-catalogo', 'warning', true],
     ]);
-    expect(b.meta).toMatchObject({ cuentas: 86, criterio_niveles: 'jerarquia_completa', criterio_sellado: 'nunca_sellar_en_el_sistema' });
+    expect(b.meta).toMatchObject({ cuentas: 88, criterio_niveles: 'jerarquia_completa', criterio_sellado: 'nunca_sellar_en_el_sistema' });
   });
 
   it('a statement another task sends while a door runs is not counted', async () => {

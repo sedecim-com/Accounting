@@ -51,10 +51,25 @@ const STATEMENT_ROWS = [
   { id: 'o', code: '3600', name: 'Otros resultados integrales', account_type: 'equity', fs_category: 'ori', balance: '-500.0000' },
 ];
 
-async function balanceSheet(language: Language, ...format: string[]): Promise<{ code: number | undefined; out: string }> {
+/** Revenue 500.00 credit, expense 200.00 debit: a debit-positive net of -300.00, all of this year. */
+const UNCLOSED_THIS_YEAR = { balance: '-300.0000' };
+/** #1504 · the same 300.00, of which 250.00 is fiscal year 2025 with its closing entry not posted. */
+const UNCLOSED_WITH_2025 = { balance: '-300.0000', prior_years: '-250.0000', prior_end: '2025-12-31', years: [2025] };
+
+async function balanceSheet(
+  language: Language,
+  ...format: string[]
+): Promise<{ code: number | undefined; out: string; err: string }> {
+  return balanceSheetWith(UNCLOSED_THIS_YEAR, language, ...format);
+}
+
+async function balanceSheetWith(
+  unclosed: object,
+  language: Language,
+  ...format: string[]
+): Promise<{ code: number | undefined; out: string; err: string }> {
   mockQuery.mockResolvedValueOnce({ rows: STATEMENT_ROWS });
-  // Revenue 500.00 credit, expense 200.00 debit: a debit-positive net of -300.00.
-  mockQuery.mockResolvedValueOnce({ rows: [{ balance: '-300.0000' }] });
+  mockQuery.mockResolvedValueOnce({ rows: [unclosed] });
   setLanguage(language);
 
   resetDeclarations();
@@ -69,7 +84,10 @@ async function balanceSheet(language: Language, ...format: string[]): Promise<{ 
   const outSpy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => {
     out += String(chunk); return true;
   });
-  const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+  let err = '';
+  const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation((chunk: unknown) => {
+    err += String(chunk); return true;
+  });
   try {
     await program.parseAsync([
       'node', 'mnemosine', 'report', 'balance-sheet', 'show', '--entity', 'Demo', '--as-of', '2026-12-31', ...format,
@@ -78,7 +96,7 @@ async function balanceSheet(language: Language, ...format: string[]): Promise<{ 
     outSpy.mockRestore();
     errSpy.mockRestore();
   }
-  return { code, out };
+  return { code, out, err };
 }
 
 beforeEach(() => { mockQuery.mockReset(); });
@@ -172,5 +190,33 @@ describe('report balance-sheet show: contributed capital, then earned capital (M
     expect(payload.rows.filter((r) => r.section === 'equity' && r.line !== 'account').map((r) => r.category)).toEqual([
       'equity', 'earned_capital', 'result_of_the_period', 'ori', 'earned_capital', '',
     ]);
+  });
+});
+
+// #1504 · NIF B-6 / C-11 present the accumulated results apart from the result
+// of the year not yet closed. 250.00 of the 300.00 is fiscal year 2025, whose
+// closing entry was never posted: its own line inside earned capital, and a
+// warning that names the year. Equity and earned capital do not change.
+describe('report balance-sheet show: an earlier year not swept yet (#1504)', () => {
+  it('es: its own line before the result of the period, and the warning names 2025', async () => {
+    const { code, out, err } = await balanceSheetWith(UNCLOSED_WITH_2025, 'es', '--format', 'md');
+    expect(code).toBe(0);
+    const lines = equityLines(out, /^\| Capital contable/);
+    expect(lines).toContain(
+      '| Capital contable | Resultados de ejercicios anteriores sin traspasar |  | Total de Resultados de ejercicios anteriores sin traspasar | 250.0000 | subtotal |'
+    );
+    expect(lines).toContain(
+      '| Capital contable | Utilidad (pérdida) del ejercicio |  | Total de Utilidad (pérdida) del ejercicio | 50.0000 | subtotal |'
+    );
+    expect(lines).toContain('| Capital contable | Capital ganado |  | Total de Capital ganado | 1300.0000 | group |');
+    expect(lines).toContain('| Capital contable |  |  | Total de Capital contable | 3800.0000 | total |');
+    expect(err).toContain('El resultado del ejercicio 2025 (250.0000) no se ha traspasado con su asiento de cierre');
+  });
+
+  it('en: the warning in English, and none when nothing earlier is unswept', async () => {
+    expect((await balanceSheetWith(UNCLOSED_WITH_2025, 'en')).err).toContain(
+      'The result of fiscal year 2025 (250.0000) has not been transferred by a closing entry'
+    );
+    expect((await balanceSheet('en')).err).not.toMatch(/transferred/);
   });
 });

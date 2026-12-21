@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import type { ErrorMessageKey } from '../../../utils/errors.js';
+import { ValidationError, type ErrorMessageKey } from '../../../utils/errors.js';
 
 // ============================================================
 // LA ARITMÉTICA DEL FINIQUITO, SIN POSTGRES (D1a)
@@ -60,27 +60,18 @@ const DIAS_DEL_ANIO_LSS = 365;
 const DIAS_DEL_ANIO_NATURAL = 365;
 
 /**
- * EL DIVISOR DEL SUELDO ANUAL, Y SÓLO ÉSE.
+ * The divisor of the annual salary for the MINIMUM-WAGE TEST alone
+ * (`salarioDiarioDesdeSueldoAnual`, read by minimum-wage-worker.ts), which
+ * decision review #1509 leaves to a review of its own. The settlement and the
+ * monthly provision divide by the panel's `daily_salary_divisor` instead
+ * (`dailyWageFromAnnualSalary`).
  *
- * ── POR QUÉ TIENE CONSTANTE PROPIA, MEDIDO ──────────────────────────────
- *
- * Es el único de los tres números que el despacho puede querer cambiar: la
- * lectura común de la LFT (art. 89) toma el mes de treinta días, así que el
- * sueldo anual entre 360 es lo que muchos usan, y da un salario diario 1.39 %
- * mayor. Mientras el divisor fue la misma constante que el factor de
- * integración y el año natural, obedecer la instrucción de
- * `salarioDiarioDesdeSueldoAnual` —«se cambia AQUÍ»— y poner 360 movía además,
- * sin decirlo, dos cosas que nadie pidió tocar:
- *
- *   · el factor de integración pasaba de 1.0493150684 a 1.05, y con él TODO
- *     salario base de cotización que este sistema integra o des-integra;
- *   · `diasDelEjercicio` devolvía 360 para un año común, así que quien
- *     trabajaba 2025 entero devengaba 15.2083 días de aguinaldo en lugar de
- *     15 — exactamente el defecto contra el que esa función advierte en su
- *     propio comentario, y cinco veces mayor que el que ella describe.
- *
- * Un cambio de convención de nómina no puede tener ese radio. Aquí se cambia
- * el divisor del sueldo, y no se mueve nada más.
+ * WHY IT HAS ITS OWN CONSTANT, measured: while this divisor was the same
+ * constant as the integration factor and the calendar year, setting it to 360
+ * also moved the integration factor from 1.0493150684 to 1.05 (every SBC this
+ * system integrates or de-integrates) and made `diasDelEjercicio` return 360
+ * for a common year (15.2083 days of aguinaldo for a whole year, not 15). A
+ * payroll convention cannot have that reach.
  */
 const DIAS_PARA_SALARIO_DIARIO = 365;
 
@@ -114,8 +105,29 @@ const DIAS_PARA_SALARIO_DIARIO = 365;
  * progresión: «dos días por cada cinco de servicios» sigue corriendo, así que
  * el año 31 son 32 días. Recortar en 30 volvería a pagar de menos, que es
  * justo el defecto que este módulo repara.
+ *
+ * `schedule` is the panel's `vacation_days_schedule`, already resolved
+ * (decision review #1509). Without it, the art. 76 table: the key's default.
  */
-export function diasDeVacacionesPorAnio(anioDeServicio: number): number {
+export function diasDeVacacionesPorAnio(
+  serviceYear: number,
+  schedule: VacationDaysSchedule = LFT_ART_76_SCHEDULE
+): number {
+  const year = Math.max(1, Math.floor(serviceYear));
+  const law = lftArt76Days(year);
+  if (schedule.kind === 'lft_art_76_plus_days') return law + schedule.extraDays;
+  if (schedule.kind === 'firm_table') {
+    // Past its last row the table carries that row on, and the law still
+    // floors it: art. 76 keeps growing two days every five years, and a
+    // finite table can never go below it (decision review #1509).
+    const rows = schedule.days;
+    return year <= rows.length ? rows[year - 1] : Math.max(rows[rows.length - 1], law);
+  }
+  return law;
+}
+
+/** The table of LFT art. 76 itself, for a service year in base 1. */
+function lftArt76Days(anioDeServicio: number): number {
   const anio = Math.max(1, Math.floor(anioDeServicio));
   // Primer quinquenio: 12 el primer año, +2 por cada año, hasta 20 al quinto.
   if (anio <= 5) return 10 + anio * 2;
@@ -123,6 +135,77 @@ export function diasDeVacacionesPorAnio(anioDeServicio: number): number {
   // ceil((año - 5) / 5) da 1 para 6-10, 2 para 11-15, 3 para 16-20…
   const quinquenios = Math.ceil((anio - 5) / 5);
   return 20 + quinquenios * 2;
+}
+
+// ============================================================
+// The firm's vacation days: `vacation_days_schedule` (decision review #1509)
+// ============================================================
+
+/**
+ * How many vacation days the firm grants per service year, as the panel key
+ * `vacation_days_schedule` says. LFT art. 76 is a floor of twelve working
+ * days, never a ceiling: a firm that grants more had both its settlement and
+ * its vacation provision computed on the legal table. The service resolves the key; this module only applies it.
+ */
+export type VacationDaysSchedule =
+  | { kind: 'lft_art_76' }
+  | { kind: 'lft_art_76_plus_days'; extraDays: number }
+  | { kind: 'firm_table'; days: readonly number[] };
+
+export const LFT_ART_76_SCHEDULE: VacationDaysSchedule = { kind: 'lft_art_76' };
+
+/** The three answers of `vacation_days_schedule`, before their parameter. */
+export const VACATION_DAYS_SCHEDULES = ['lft_art_76', 'lft_art_76_plus_days', 'firm_table'] as const;
+
+/**
+ * Reads an answer of `vacation_days_schedule`. The two answers that carry a
+ * figure carry it after a colon, in the one value the panel stores:
+ *
+ *   lft_art_76                    the art. 76 table
+ *   lft_art_76_plus_days:2        the art. 76 table plus 2 days every year
+ *   firm_table:14,16,18,20,22     days of service years 1, 2, 3…; past the
+ *                                 last row that row carries on, floored by art. 76
+ *
+ * NOTE: every day count is a whole number, and a firm table row below art. 76
+ * for its year is refused, whatever the firm meant: art. 76 admits no fewer
+ * days in any case. `pending define` refuses it before it is filed,
+ * and the readers refuse it again for a value filed another way.
+ */
+export function parseVacationDaysSchedule(value: string): VacationDaysSchedule {
+  const raw = value.trim();
+  const colon = raw.indexOf(':');
+  const kind = colon < 0 ? raw : raw.slice(0, colon).trim();
+  const parameter = colon < 0 ? null : raw.slice(colon + 1).trim();
+  const refuse = (
+    key: 'unknown' | 'no_parameter' | 'extra_days' | 'table_format' | 'below_art_76',
+    params: Record<string, string | number> = {}
+  ): never => {
+    throw new ValidationError(
+      { key: `error.VALIDATION_ERROR.payroll.vacation_days_schedule.${key}`, params: { value: raw, ...params } },
+      'value'
+    );
+  };
+  const wholeDays = (text: string): number | null => (/^\d+$/.test(text) ? Number(text) : null);
+
+  if (kind === 'lft_art_76') {
+    if (parameter !== null) refuse('no_parameter');
+    return LFT_ART_76_SCHEDULE;
+  }
+  if (kind === 'lft_art_76_plus_days') {
+    const extra = parameter === null ? null : wholeDays(parameter);
+    if (extra === null || extra < 1) refuse('extra_days');
+    return { kind, extraDays: extra as number };
+  }
+  if (kind === 'firm_table') {
+    const rows = (parameter ?? '').split(',').map((r) => wholeDays(r.trim()));
+    if (parameter === null || parameter === '' || rows.some((r) => r === null)) refuse('table_format');
+    const days = rows as number[];
+    days.forEach((d, i) => {
+      if (d < lftArt76Days(i + 1)) refuse('below_art_76', { year: i + 1, days: d, floor: lftArt76Days(i + 1) });
+    });
+    return { kind, days };
+  }
+  return refuse('unknown', { known: VACATION_DAYS_SCHEDULES.join(', ') });
 }
 
 // ============================================================
@@ -234,42 +317,58 @@ export function factorDeIntegracion(p: PrestacionesAnuales): Decimal {
   return new Decimal(DIAS_DEL_ANIO_LSS).plus(prestaciones).dividedBy(DIAS_DEL_ANIO_LSS);
 }
 
+/** The two answers of `daily_salary_divisor` (decision review #1509). Its values are persisted. */
+export type DailySalaryDivisor = '360' | '365';
+
+export const DAILY_SALARY_DIVISORS: readonly DailySalaryDivisor[] = ['360', '365'];
+
 /**
- * EL SALARIO DIARIO A PARTIR DEL SUELDO ANUAL CAPTURADO.
+ * THE DAILY WAGE OF THE BENEFITS, from the annual salary captured, divided by
+ * the panel's `daily_salary_divisor` (decision review #1509).
  *
- * ── POR QUÉ ES UNA FUNCIÓN Y NO UNA DIVISIÓN EN CADA LLAMADOR ───────────
+ * LFT art. 89 par. 3 turns a salary fixed by month into a daily one by
+ * dividing it by thirty, so twelve months are 360 days, the default: an
+ * annual salary of 120 000.00 is 333.3333 a day, where ÷ 365 gave 328.7671,
+ * and every aguinaldo, vacation day and premium was 1.37 % short. 365 stays
+ * as the firm's other answer.
  *
- * `employees.annual_salary` es la única columna donde este sistema guarda lo
- * que gana una persona, y de ella salen DOS números que tienen que coincidir al
- * centavo: lo que el finiquito paga el día de la baja y lo que la provisión
- * mensual (D1) acumuló durante el año en las 2202 a 2204. Si los dos módulos dividen
- * por su cuenta y uno elige otro divisor, la provisión de doce meses no
- * extingue lo que el finiquito liquida y la cuenta de pasivo queda con un
- * residuo que ningún cierre limpia — el defecto no se ve en ninguna prueba de
- * cada módulo por separado, sólo en el saldo, y meses después.
+ * ONE FUNCTION FOR BOTH ENGINES. `employees.annual_salary` feeds two figures
+ * that must match to the cent: what the settlement pays on the day of the
+ * termination and what the monthly provision accrued all year in 2202 to 2204.
+ * If each divided on its own, the provision of twelve months would not
+ * extinguish what the settlement pays, and the liability would keep a residue
+ * no close clears. Both call this with the answer of the same key.
  *
- * Es la misma lección que la tabla del art. 76: dos copias de la misma cuenta
- * divergen. Por eso vive aquí, en el módulo puro que los dos importan.
+ * In `Decimal`, not `Number(x) / 360`: the daily wage multiplies every concept.
+ */
+export function dailyWageFromAnnualSalary(annualSalary: string | number, divisor: DailySalaryDivisor): string {
+  return new Decimal(annualSalary).dividedBy(divisor).toFixed(DECIMALES);
+}
+
+/**
+ * THE DAILY WAGE OF AN INDEMNITY BASE, whatever `daily_salary_divisor` says
+ * (decision review #1509). LFT art. 89 sets the base of the indemnities, and
+ * its third paragraph divides a salary fixed by week by seven and one fixed by
+ * month by thirty. In this settlement that base is the seniority premium's:
+ * art. 162 fr. II takes its salary from arts. 485 and 486.
  *
- * ── POR QUÉ 365 Y NO 360 ────────────────────────────────────────────────
+ * NOTE: a worker paid by week (or every two weeks) is taken to have an annual
+ * salary of 52 weeks, so the day is ÷ 52 ÷ 7; any other, ÷ 12 ÷ 30.
+ */
+export function indemnityDailyWage(annualSalary: string | number, payFrequency: string | null | undefined): string {
+  const annual = new Decimal(annualSalary);
+  const byWeek = payFrequency === 'weekly' || payFrequency === 'biweekly';
+  return (byWeek ? annual.dividedBy(52).dividedBy(7) : annual.dividedBy(12).dividedBy(30)).toFixed(DECIMALES);
+}
+
+/**
+ * THE DAILY WAGE OF THE MINIMUM-WAGE TEST: the annual salary ÷ 365.
  *
- * El divisor NO es libre, y un auditor lo va a preguntar. La lectura común de
- * la LFT (art. 89) toma el mes de treinta días, así que el sueldo mensual entre
- * 30 —o el anual entre 360— es lo que muchos despachos usan; da un salario
- * diario 1.39 % MAYOR y, con él, una provisión 1.39 % mayor todos los meses.
- *
- * Aquí se divide entre 365 por una razón que no es de doctrina: es el divisor
- * que `calculateFiniquito` lleva usando desde D1a, y el finiquito es el que
- * paga. Un motor de provisiones que eligiera 360 «porque es más correcto»
- * estaría provisionando un pasivo que el pago nunca extingue. Si el despacho
- * quiere la convención de 360, se cambia en `DIAS_PARA_SALARIO_DIARIO` y
- * cambian los dos motores a la vez, que es exactamente lo que esta función
- * existe para garantizar. Se cambia AHÍ y no en la constante de la LSS, aunque
- * las dos valgan 365: el comentario de esa constante dice qué se llevaba por
- * delante cuando eran la misma.
- *
- * Con `Decimal` y no `Number(x) / 365`: el salario diario multiplica TODOS los
- * conceptos, y un float aquí se propaga hasta el importe que se deposita.
+ * Only minimum-wage-worker.ts reads it: the ISR exemption, the overtime
+ * exemption and the IMSS quota of LSS art. 36 ask whether the contractual
+ * daily wage is the minimum. Decision review #1509 moved the settlement and
+ * the provision to `dailyWageFromAnnualSalary` and leaves this test, whose
+ * divisor is reviewed separately, where it was.
  */
 export function salarioDiarioDesdeSueldoAnual(sueldoAnual: string | number): string {
   return new Decimal(sueldoAnual).dividedBy(DIAS_PARA_SALARIO_DIARIO).toFixed(DECIMALES);
@@ -320,10 +419,39 @@ export interface EntradaFiniquito {
   pagado_hasta: string | Date;
   /** Salario diario NO integrado, como cadena. */
   salario_diario: string;
+  /**
+   * The daily wage of the indemnity base (`indemnityDailyWage`): the seniority
+   * premium is computed on it. Default: `salario_diario` (decision review #1509).
+   */
+  indemnity_daily_wage?: string;
   /** Días de vacaciones de años ya cumplidos que quedaron sin disfrutar. */
   dias_vacaciones_pendientes?: number;
+  /** The panel's `vacation_days_schedule`, resolved. Default: the art. 76 table. */
+  vacation_days_schedule?: VacationDaysSchedule;
+  /**
+   * The art. 80 premium of the pending days above was already paid.
+   * Default false: the premium goes with the days unless it is stated paid
+   * (decision review #1509).
+   */
+  pending_vacation_premium_paid?: boolean;
+  /**
+   * Vacation days already taken in the CURRENT service year (default 0).
+   * They come off the proportional days the settlement pays (LFT art. 79).
+   */
+  vacation_days_taken_current_year?: number;
+  /**
+   * The art. 80 premium of those taken days was already paid with them.
+   * Default false: the premium of the year stays on every proportional day.
+   */
+  taken_vacation_premium_paid?: boolean;
   /** Política `dias_aguinaldo` (LFT art. 87 fija 15 como mínimo). */
   dias_aguinaldo_por_anio: number;
+  /**
+   * The year-end bonus of the termination's calendar year already paid
+   * (default 0). LFT art. 87 grants one a year, so what was paid comes off
+   * the proportional one, never below zero (decision review #1502).
+   */
+  aguinaldo_paid_in_year?: string;
   /** Política `prima_vacacional_pct` (LFT art. 80 fija 0.25 como mínimo). */
   prima_vacacional_pct: string;
   /**
@@ -370,10 +498,21 @@ export interface DesgloseFiniquito {
   salario_pendiente_importe: string;
   aguinaldo_dias_trabajados: number;
   aguinaldo_dias: string;
+  /** The proportional year-end bonus of the year, before what was already paid (LFT art. 87). */
+  aguinaldo_proportional_amount: string;
+  /** The year-end bonus of the year already paid, as the caller resolved it. */
+  aguinaldo_paid_amount: string;
+  /** What the settlement pays: the proportional less the paid, never below zero. */
   aguinaldo_importe: string;
+  /** The proportional days of the current service year the premium is computed on. */
   prima_vacacional_dias: string;
   prima_vacacional_importe: string;
+  /** Proportional vacation days of the current service year, less those taken (LFT art. 79). */
+  vacation_proportional_days: string;
+  vacation_proportional_amount: string;
   vacaciones_pendientes_importe: string;
+  /** The art. 80 premium of the pending days of completed years; zero when stated paid. */
+  vacation_pending_premium_amount: string;
   /** Días de prima de antigüedad: 12 por año de servicio (LFT art. 162 fr. I). */
   prima_antiguedad_dias: number;
   /** Base diaria ya topada por el art. 486, o null si no se pudo calcular. */
@@ -432,7 +571,7 @@ export function calcularFiniquito(entrada: EntradaFiniquito): DesgloseFiniquito 
 
   const cumplidos = aniosDeServicioCumplidos(alta, baja);
   const anioEnCurso = cumplidos + 1;
-  const diasVacacionesDelAnio = diasDeVacacionesPorAnio(anioEnCurso);
+  const diasVacacionesDelAnio = diasDeVacacionesPorAnio(anioEnCurso, entrada.vacation_days_schedule);
 
   // ── 1 · Salarios devengados y no pagados ──
   // Diferencia EXCLUSIVA: `pagado_hasta` ya se cobró, así que el primer día
@@ -462,7 +601,15 @@ export function calcularFiniquito(entrada: EntradaFiniquito): DesgloseFiniquito 
   const aguinaldoDias = new Decimal(entrada.dias_aguinaldo_por_anio)
     .times(aguinaldoDiasTrabajados)
     .dividedBy(diasDelEjercicio(baja.getUTCFullYear()));
-  const aguinaldoImporte = aguinaldoDias.times(salarioDiario);
+  const proportionalYearEndBonus = aguinaldoDias.times(salarioDiario);
+  // One year-end bonus a year (art. 87): what the year already paid comes
+  // off. Until decision review #1502 nothing read it, so a worker paid on 15
+  // December and leaving on the 28th got the year's bonus twice. NOTE:
+  // never below zero. A payment above the proportional is an overpayment,
+  // and recovering it is a deduction from wages with its own limits (LFT
+  // art. 110 fr. I), not a negative line here.
+  const yearEndBonusPaid = new Decimal(entrada.aguinaldo_paid_in_year ?? 0);
+  const aguinaldoImporte = Decimal.max(0, proportionalYearEndBonus.minus(yearEndBonusPaid));
 
   // ── 3 · Prima vacacional proporcional (LFT arts. 79 y 80) ──
   //
@@ -482,17 +629,46 @@ export function calcularFiniquito(entrada: EntradaFiniquito): DesgloseFiniquito 
   );
   const diasDelAnioDeServicio = Math.max(1, diasEntre(aniversario, siguienteAniversario));
   const primaDiasTrabajados = baja < alta ? 0 : diasInclusive(aniversario, baja);
-  const primaDias = new Decimal(diasVacacionesDelAnio)
+  const accruedVacationDays = new Decimal(diasVacacionesDelAnio)
     .times(primaDiasTrabajados)
     .dividedBy(diasDelAnioDeServicio);
-  const primaImporte = primaDias
-    .times(salarioDiario)
-    .times(new Decimal(entrada.prima_vacacional_pct));
+
+  // ── 3a · The proportional vacation days themselves (LFT art. 79 par. 2) ──
+  //
+  // When the employment ends before the service year is complete, the worker
+  // is owed pay in proportion to the time served. Until decision review #1509
+  // these days were computed only to price the premium and never paid: the
+  // total left out 4 361.64 in the review's case (third year, 199 days, 500
+  // a day).
+  //
+  // Days already taken in this service year were paid as vacation, so they
+  // come off. NOTE: the result never goes below zero. Days taken beyond what
+  // was accrued are an advance, and recovering it is a deduction from wages
+  // with its own limits (LFT art. 110 fr. I), not a negative line here.
+  const daysTaken = new Decimal(entrada.vacation_days_taken_current_year ?? 0);
+  const proportionalVacationDays = Decimal.max(0, accruedVacationDays.minus(daysTaken));
+  const proportionalVacationPay = proportionalVacationDays.times(salarioDiario);
+
+  // The premium is on the salaries of the vacation period (art. 80): on every
+  // proportional day, the taken ones included, unless the premium of those
+  // was stated paid with them. Unknown means owed: assuming it paid would
+  // take it from the worker on a guess.
+  const primaDias = entrada.taken_vacation_premium_paid
+    ? proportionalVacationDays
+    : accruedVacationDays;
+  const pct = new Decimal(entrada.prima_vacacional_pct);
+  const primaImporte = primaDias.times(salarioDiario).times(pct);
 
   // ── 4 · Vacaciones de años cumplidos que quedaron sin disfrutar ──
+  //
+  // Completed years only: the current one is 3a. Their art. 80 premium goes
+  // with them unless it is stated paid (decision review #1509).
   const vacacionesPendientes = new Decimal(entrada.dias_vacaciones_pendientes ?? 0).times(
     salarioDiario
   );
+  const pendingVacationPremium = entrada.pending_vacation_premium_paid
+    ? new Decimal(0)
+    : vacacionesPendientes.times(pct);
 
   // ── 5 · Prima de antigüedad (LFT art. 162) ──
   //
@@ -518,7 +694,10 @@ export function calcularFiniquito(entrada: EntradaFiniquito): DesgloseFiniquito 
       params: { days: primaAntiguedadDias },
     };
   } else {
-    primaAntiguedadBase = baseDiariaDePrima(salarioDiario, new Decimal(entrada.salario_minimo_diario));
+    primaAntiguedadBase = baseDiariaDePrima(
+      new Decimal(entrada.indemnity_daily_wage ?? entrada.salario_diario),
+      new Decimal(entrada.salario_minimo_diario)
+    );
     primaAntiguedadImporte = primaAntiguedadBase.times(primaAntiguedadDias);
     primaAntiguedadNota = {
       key: 'payroll.finiquito.seniority_premium.calculated',
@@ -532,7 +711,9 @@ export function calcularFiniquito(entrada: EntradaFiniquito): DesgloseFiniquito 
     salarioImporte,
     aguinaldoImporte,
     primaImporte,
+    proportionalVacationPay,
     vacacionesPendientes,
+    pendingVacationPremium,
     primaAntiguedadImporte,
   ].map((d) => new Decimal(d.toFixed(DECIMALES)));
   const total = conceptos.reduce((suma, c) => suma.plus(c), new Decimal(0));
@@ -546,10 +727,15 @@ export function calcularFiniquito(entrada: EntradaFiniquito): DesgloseFiniquito 
     salario_pendiente_importe: salarioImporte.toFixed(DECIMALES),
     aguinaldo_dias_trabajados: aguinaldoDiasTrabajados,
     aguinaldo_dias: aguinaldoDias.toFixed(DECIMALES),
+    aguinaldo_proportional_amount: proportionalYearEndBonus.toFixed(DECIMALES),
+    aguinaldo_paid_amount: yearEndBonusPaid.toFixed(DECIMALES),
     aguinaldo_importe: aguinaldoImporte.toFixed(DECIMALES),
     prima_vacacional_dias: primaDias.toFixed(DECIMALES),
     prima_vacacional_importe: primaImporte.toFixed(DECIMALES),
+    vacation_proportional_days: proportionalVacationDays.toFixed(DECIMALES),
+    vacation_proportional_amount: proportionalVacationPay.toFixed(DECIMALES),
     vacaciones_pendientes_importe: vacacionesPendientes.toFixed(DECIMALES),
+    vacation_pending_premium_amount: pendingVacationPremium.toFixed(DECIMALES),
     prima_antiguedad_dias: primaAntiguedadDias,
     prima_antiguedad_base_diaria: primaAntiguedadBase ? primaAntiguedadBase.toFixed(DECIMALES) : null,
     prima_antiguedad_importe: primaAntiguedadImporte.toFixed(DECIMALES),

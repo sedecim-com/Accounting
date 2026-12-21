@@ -327,7 +327,7 @@ describe('the book balance and the remap guard read through report-service (MNE-
 
   /** The statement a surface sent contains the helper's text once, as the lateral of the projection. */
   function readsTheLateral(text: unknown): void {
-    expect(lateralCalls).toEqual([['b.gl_account_id', 'b.entity_id']]);
+    expect(lateralCalls).toEqual([['b.gl_account_id', 'b.entity_id', 'b']]);
     const fragment = String(lateralText);
     expect(String(text).split(fragment)).toHaveLength(2);
     expect(String(text)).toContain(`LEFT JOIN LATERAL (\n      ${fragment}\n    ) libro ON true`);

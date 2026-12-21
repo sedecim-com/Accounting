@@ -58,13 +58,13 @@ const SPANISH_AS_BEFORE: readonly Case[] = [
   [`${F}.operation_type_by_default`, { name: NAME, operation: '85', allowed: '02, 03, 06, 08, 85' },
     `El proveedor ${NAME} se declara con tipo de operación 85 por omisión: no lo tiene capturado. Afínalo si su ` +
       'operación es otra de las que admite el catálogo (§3.1: 02, 03, 06, 08, 85).'],
-  [`${F}.foreign_incomplete`, { name: NAME, missing: 'país de residencia, nacionalidad' },
-    `El proveedor ${NAME} se declara como tercero extranjero (05) y le falta: país de residencia, nacionalidad. El ` +
-      'formato pide los tres, y una fila de tipo 05 incompleta la rechaza la autoridad al recibir el archivo, ' +
+  // Decision review #1516: nationality is no longer asked for (the 2025 layout has no field for it).
+  [`${F}.foreign_incomplete`, { name: NAME, missing: 'país de residencia' },
+    `El proveedor ${NAME} se declara como tercero extranjero (05) y le falta: país de residencia. El ` +
+      'formato pide los dos, y una fila de tipo 05 incompleta la rechaza la autoridad al recibir el archivo, ' +
       'cuando el plazo ya corrió.'],
   [`${F}.foreign_incomplete.tax_id`, {}, 'número de identificación fiscal'],
   [`${F}.foreign_incomplete.country`, {}, 'país de residencia'],
-  [`${F}.foreign_incomplete.nationality`, {}, 'nacionalidad'],
   [`${F}.global_with_rfc`, { name: NAME, rfc: 'ABC010101AA1', generic: 'XAXX010101000' },
     `El proveedor ${NAME} está marcado como tercero global (15) y tiene el RFC ABC010101AA1 en el expediente. El 15 ` +
       'declara operaciones sin contraparte identificable: se declara con el genérico XAXX010101000 y su RFC real no ' +
@@ -80,7 +80,8 @@ const SPANISH_AS_BEFORE: readonly Case[] = [
     'El mayor registra 1500.00 de ingresos exentos en el ejercicio (cuentas con agrupador 401.07, 401.08, 401.09), y ' +
       'la política diot_creditable_iva_proportion declara todo el IVA como de actividades exclusivamente gravadas. Con ' +
       'actividades exentas el IVA acreditable sigue la proporción del art. 5 frac. V LIVA: contesta la política con ' +
-      '"block" y reparte el IVA en el portal.'],
+      '"workpaper_proration" para declararlo a la proporción del papel de trabajo del IVA, o con "block" para ' +
+      'repartirlo en el portal.'],
   [`${F}.proportion_by_default`, {},
     'Todo el IVA acreditable se declara como de actividades exclusivamente gravadas porque la política ' +
       'diot_creditable_iva_proportion no está contestada. Confírmala si la entidad no tiene actividades exentas.'],
@@ -122,13 +123,12 @@ const ENGLISH: readonly Case[] = [
   [`${F}.operation_type_by_default`, { name: NAME, operation: '85', allowed: '02, 03, 06, 08, 85' },
     `The vendor ${NAME} is declared with operation type 85 by default: it has none on file. Refine it if its ` +
       'operation is another of those the catalogue accepts (§3.1: 02, 03, 06, 08, 85).'],
-  [`${F}.foreign_incomplete`, { name: NAME, missing: 'country of residence, nationality' },
-    `The vendor ${NAME} is declared as a foreign third party (05) and is missing: country of residence, ` +
-      'nationality. The layout asks for all three, and the authority rejects an incomplete type 05 row when it ' +
+  [`${F}.foreign_incomplete`, { name: NAME, missing: 'country of residence' },
+    `The vendor ${NAME} is declared as a foreign third party (05) and is missing: country of residence. ` +
+      'The layout asks for both, and the authority rejects an incomplete type 05 row when it ' +
       'receives the file, once the deadline has run.'],
   [`${F}.foreign_incomplete.tax_id`, {}, 'tax identification number'],
   [`${F}.foreign_incomplete.country`, {}, 'country of residence'],
-  [`${F}.foreign_incomplete.nationality`, {}, 'nationality'],
   [`${F}.global_with_rfc`, { name: NAME, rfc: 'ABC010101AA1', generic: 'XAXX010101000' },
     `The vendor ${NAME} is marked as a global third party (15) and has the RFC ABC010101AA1 on file. Type 15 ` +
       'declares operations with no identifiable counterparty: it is declared with the generic XAXX010101000 and its ' +
@@ -144,7 +144,8 @@ const ENGLISH: readonly Case[] = [
     'The ledger records 1500.00 of exempt revenue in the fiscal year (accounts with grouping code 401.07, 401.08, ' +
       '401.09), and the policy diot_creditable_iva_proportion declares all the IVA as tied to exclusively taxed ' +
       'activities. With exempt activities the creditable IVA follows the proportion of art. 5 frac. V LIVA: answer ' +
-      'the policy with "block" and allocate the IVA in the portal.'],
+      'the policy with "workpaper_proration" to declare it at the IVA workpaper\'s proportion, or with "block" to ' +
+      'allocate it in the portal.'],
   [`${F}.proportion_by_default`, {},
     'All the creditable IVA is declared as tied to exclusively taxed activities because the policy ' +
       'diot_creditable_iva_proportion is not answered. Confirm it if the entity has no exempt activities.'],
@@ -191,6 +192,7 @@ const vendor = (o: Partial<TerceroCrudo> = {}): TerceroCrudo => ({
   idFiscalExtranjero: null,
   paisResidencia: null,
   nacionalidad: null,
+  foreignJurisdiction: null,
   ...o,
 });
 

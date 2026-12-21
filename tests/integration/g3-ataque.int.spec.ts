@@ -134,10 +134,11 @@ describe('ataque 1 · pedir la exención en el JSON', () => {
 
     const s = await levantar([['/v1/journal-entries', journalEntriesRouter]], sesionDe(f));
     try {
-      // 'closing' está en el enum del esquema de la ruta, y los asientos de
-      // cierre SÍ están exentos —por `source_type = 'period_close'`, que pone
-      // el barrido—. Si el candado eximiera por `entry_type`, la exención
-      // entera se pediría desde el cuerpo: una palabra en un JSON.
+      // Los asientos de cierre SÍ están exentos —por `source_type =
+      // 'period_close'`, que pone el barrido—. Si el candado eximiera por
+      // `entry_type`, la exención entera se pediría desde el cuerpo: una
+      // palabra en un JSON. MNE-001-643: the route takes only the manual
+      // types now, so 'closing' is refused at the door, before the lock.
       const r = await pedir(s, 'POST', '/v1/journal-entries', {
         entity_id: f.entityId,
         entry_date: iso(fechaEnPeriodo()),
@@ -150,10 +151,24 @@ describe('ataque 1 · pedir la exención en el JSON', () => {
         ],
       });
       expect(r.status).toBe(422);
-      expect((r.body.errors as Array<{ code: string }>)[0].code).toBe('SOD_QUIEN_CREA_NO_POSTEA');
+      expect((r.body.errors as Array<{ code: string }>)[0].code).toBe('VALIDATION_ERROR');
     } finally {
       await s.cerrar();
     }
+    expect(await contarAsientos(f.entityId)).toBe(antes);
+
+    // The lock itself still ignores the type: a 'closing' entry with no
+    // origin, created and posted by the same person, is refused by it.
+    await expect(
+      createJournalEntry(
+        f.entityId, fechaEnPeriodo(), JournalEntryType.CLOSING, 'ataque: me declaro cierre sin origen',
+        [
+          { account_id: f.roles.banco, debit_amount: '11.00', credit_amount: null, description: 'cargo' },
+          { account_id: f.roles.cxc, debit_amount: null, credit_amount: '11.00', description: 'abono' },
+        ],
+        f.userId, { autoPost: true }
+      )
+    ).rejects.toMatchObject({ code: 'SOD_QUIEN_CREA_NO_POSTEA' });
     expect(await contarAsientos(f.entityId)).toBe(antes);
   });
 

@@ -16,7 +16,8 @@ import { APPLIED_ON } from '../sat/diot/hechos.js';
 import type { AccountRole } from '../xml-ingestion/cfdi-taxonomy.js';
 import { resolverCuentaBancaria } from './bank-statement-service.js';
 import { rangoDelPeriodo } from './reconciliation-service.js';
-import { functionalCurrencyOf } from '../accounting/moneda-origen.js';
+import { functionalCurrencyOf, resolverTipoCambio } from '../accounting/moneda-origen.js';
+import { realisedDifferenceLine, reclassPairLines, type JeLine, type ReleasedVat } from '../accounting/ar-ap-posting.js';
 import { DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion.js';
 import { queryFeeVatParked } from '../reporting/report-service.js';
 import { advanceBackOnAccount, heldIepsLeft, keptOnAccount, shareBy, storedAdvanceTreatment } from '../payments/customer-advance.js';
@@ -297,15 +298,19 @@ export interface DesgloseDeInteres {
 }
 
 /**
- * El interés bruto despejado desde lo que entró a la cuenta y la tasa de
- * retención.
+ * El interés bruto despejado desde lo que entró a la cuenta y la FRACCIÓN DEL
+ * INTERÉS que se quedó por el camino.
  *
- * `--rate` es el flag del catálogo, y lo que nombra es la tasa de RETENCIÓN de
- * ISR, no la tasa de interés: el interés no se calcula aquí —lo calculó el
- * banco y lo dice el extracto—, lo que se despeja es cuánto se quedó por el
- * camino. Bruto = neto / (1 − tasa), y la retención se obtiene RESTANDO por la
- * misma razón que el IVA de arriba: neto + retención tiene que dar el bruto
- * exacto o el asiento no cuadra contra el abono a 4310.
+ * NOTE(#1501): this is NOT the LIF rate and the CLI no longer reaches it. LISR
+ * art. 54 has the bank withhold the LIF rate «sobre el monto del capital que
+ * dé lugar al pago de los intereses» and state the tax withheld on its CFDI,
+ * so a rate applied to the interest gives another figure (the legal 0.009 on
+ * 7,583.33 of net interest gave 68.87 where the CFDI states 750.00).
+ * `bank interest post` takes the declared amount instead
+ * (`desglosarInteresConRetencionDeclarada`). Bruto = neto / (1 − fracción), y
+ * la retención se obtiene RESTANDO por la misma razón que el IVA de arriba:
+ * neto + retención tiene que dar el bruto exacto o el asiento no cuadra contra
+ * el abono a 4310.
  */
 export function desglosarInteres(netoRecibido: string, tasaRetencion: string, decimals = DEFAULT_DECIMALS): DesgloseDeInteres {
   const neto = dec(netoRecibido, 'el interés recibido');
@@ -375,13 +380,34 @@ export type TratamientoDeIva =
   /** El impuesto de cada movimiento, en pesos, por id. Lo que no aparece va sin IVA. */
   | { modo: 'importes'; porMovimiento: Readonly<Record<string, string>> };
 
-/** El espejo del anterior para la retención de ISR sobre intereses. */
+/**
+ * El espejo del anterior para la retención de ISR sobre intereses.
+ *
+ * #1501 · The bank withholds on the CAPITAL (LISR art. 54) and states the
+ * withholding on its CFDI, so the figure is read, never derived from the
+ * interest: `declarada` and `importes` are what `bank interest post` passes.
+ */
 export type TratamientoDeRetencion =
   /** El abono entró íntegro. El asiento sale sin línea de 1145. */
   | { modo: 'sin-retencion' }
-  /** El banco retuvo a esta tasa y depositó el neto. Se despeja el bruto. */
+  /**
+   * A fraction OF THE INTEREST, never the LIF rate (see `desglosarInteres`).
+   * Kept for callers that already hold that fraction; the CLI does not.
+   */
   | { modo: 'tasa'; tasa: string }
-  /** La retención de cada movimiento, en pesos, por id. */
+  /**
+   * The ISR withheld that the bank's CFDI states for the period's only
+   * credit. Zero means no credit of the period carried a withholding. With a
+   * non-zero amount and more than one credit to post, the run refuses and
+   * names them: how the withholding splits among credits is on the CFDI and
+   * cannot be derived from the net amounts.
+   */
+  | { modo: 'declarada'; withheld: string }
+  /**
+   * The withholding of each credit, by transaction id. Every credit to post
+   * must have one (0 when the bank withheld nothing on it) and every id must
+   * be an interest credit of the period: a missing amount is never read as 0.
+   */
   | { modo: 'importes'; porMovimiento: Readonly<Record<string, string>> };
 
 function aplicarTratamientoDeIva(
@@ -415,12 +441,60 @@ function aplicarTratamientoDeRetencion(
       return desglosarInteresConRetencionDeclarada(neto, '0', decimals);
     case 'tasa':
       return desglosarInteres(neto, tratamiento.tasa, decimals);
+    // `requireDeclaredWithholdings` already proved that the amount belongs to
+    // this credit (or is zero for all of them) and that every credit has one.
+    case 'declarada':
+      return desglosarInteresConRetencionDeclarada(neto, tratamiento.withheld, decimals);
     case 'importes':
       return desglosarInteresConRetencionDeclarada(
         neto,
         tratamiento.porMovimiento[transactionId] ?? '0',
         decimals
       );
+  }
+}
+
+/** How a credit is named in a refusal: its date, its amount and its id. */
+function nameCredit(credit: { id: string; date: string; amount: string }): string {
+  return `${credit.date} ${credit.amount} (${credit.id})`;
+}
+
+/**
+ * #1501 · The declared withholdings must answer for exactly the credits the
+ * run is about to post, before any of them is posted. A refusal names the
+ * credits, so the user can read each one's withholding on the bank's CFDI.
+ */
+function requireDeclaredWithholdings(
+  treatment: TratamientoDeRetencion,
+  period: string,
+  toPost: ReadonlyArray<{ id: string; date: string; amount: string }>,
+  periodIds: ReadonlySet<string>
+): void {
+  if (treatment.modo === 'declarada') {
+    if (dec(treatment.withheld, '--withheld').isZero()) return;
+    if (toPost.length > 1) {
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.bank_interest.withheld_per_credit',
+        params: { count: toPost.length, period, credits: toPost.map(nameCredit).join(', ') },
+      }, 'withheld');
+    }
+    return;
+  }
+  if (treatment.modo !== 'importes') return;
+  const declared = treatment.porMovimiento;
+  const unknownIds = Object.keys(declared).filter((id) => !periodIds.has(id));
+  if (unknownIds.length > 0) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_interest.withheld_unknown_credit',
+      params: { count: unknownIds.length, ids: unknownIds.join(', '), period },
+    }, 'withheld');
+  }
+  const missing = toPost.filter((c) => !Object.prototype.hasOwnProperty.call(declared, c.id));
+  if (missing.length > 0) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_interest.withheld_missing',
+      params: { count: missing.length, period, credits: missing.map(nameCredit).join(', ') },
+    }, 'withheld');
   }
 }
 
@@ -1290,6 +1364,11 @@ export async function contabilizarIntereses(
     let sumaRet = new Decimal(0);
     let sumaNeto = new Decimal(0);
 
+    // #1501 · Two passes: first what each credit is (skipped, with its reason,
+    // or to post), then the declared withholdings are checked against exactly
+    // the credits to post, and only then is anything posted. A refusal there
+    // leaves the month untouched instead of half posted.
+    const toPost: Array<{ row: FilaMovimiento; net: string }> = [];
     for (const mov of movs.rows) {
       const firmado = dec(mov.importe, `el movimiento ${mov.id}`);
       // Un interés ENTRA. Uno clasificado 'interest' que saca dinero es un
@@ -1347,11 +1426,21 @@ export async function contabilizarIntereses(
         });
         continue;
       }
+      toPost.push({ row: mov, net: firmado.toFixed(ESCALA) });
+    }
 
+    requireDeclaredWithholdings(
+      opts.retencion,
+      opts.periodo,
+      toPost.map(({ row, net }) => ({ id: row.id, date: row.fecha, amount: net })),
+      new Set(movs.rows.map((m) => m.id))
+    );
+
+    for (const { row: credit, net } of toPost) {
       const desglose = aplicarTratamientoDeRetencion(
         opts.retencion,
-        mov.id,
-        firmado.toFixed(ESCALA),
+        credit.id,
+        net,
         decimals
       );
       const roles = await roleAccounts(
@@ -1362,13 +1451,13 @@ export async function contabilizarIntereses(
           : (['producto_financiero'] as const)
       );
 
-      const etiqueta = mov.descripcion?.trim() || mov.contraparte?.trim() || 'Interest earned';
+      const label = credit.descripcion?.trim() || credit.contraparte?.trim() || 'Interest earned';
       const lineas: LineaDeAsiento[] = [
         {
           account_id: cuenta.gl_de_la_entidad,
           debit_amount: desglose.neto,
           credit_amount: null,
-          description: `Interest credited ${mov.fecha} (net) - ${etiqueta}`,
+          description: `Interest credited ${credit.fecha} (net) - ${label}`,
         },
       ];
       if (new Decimal(desglose.retencion).greaterThan(0)) {
@@ -1377,29 +1466,29 @@ export async function contabilizarIntereses(
           debit_amount: desglose.retencion,
           credit_amount: null,
           // Igual que el IVA de la comisión: la razón viaja en el asiento.
-          description: `ISR withheld by the bank - prepayment in our favour, NOT an expense - ${etiqueta}`,
+          description: `ISR withheld by the bank - prepayment in our favour, NOT an expense - ${label}`,
         });
       }
       lineas.push({
         account_id: requireRole(roles, 'producto_financiero'),
         debit_amount: null,
         credit_amount: desglose.bruto,
-        description: `Interest earned ${mov.fecha} (gross) - ${etiqueta}`,
+        description: `Interest earned ${credit.fecha} (gross) - ${label}`,
       });
 
       const asiento = await createJournalEntry(
         entityId,
-        fechaDelAsiento(mov.fecha),
+        fechaDelAsiento(credit.fecha),
         JournalEntryType.AUTO_RECONCILIATION,
-        `Interest earned ${mov.fecha} - ${cuenta.account_name} - ${etiqueta}`,
+        `Interest earned ${credit.fecha} - ${cuenta.account_name} - ${label}`,
         lineas,
         opts.userId,
         {
           autoPost: true,
           client,
           sourceType: ORIGEN_INTERES,
-          sourceId: mov.id,
-          reference: mov.fecha,
+          sourceId: credit.id,
+          reference: credit.fecha,
         }
       );
       atestar(tenantId, entityId, asiento.id);
@@ -1411,7 +1500,7 @@ export async function contabilizarIntereses(
       // entró al banco—, no el bruto: el bruto incluye una retención que nunca
       // pasó por la cuenta.
       await cotejarMovimientoConSuLinea(client, {
-        transactionId: mov.id,
+        transactionId: credit.id,
         entryId: asiento.id,
         cuentaGl: cuenta.gl_de_la_entidad,
         importe: desglose.neto,
@@ -1420,9 +1509,9 @@ export async function contabilizarIntereses(
       });
 
       contabilizados.push({
-        transactionId: mov.id,
-        fecha: mov.fecha,
-        descripcion: mov.descripcion,
+        transactionId: credit.id,
+        fecha: credit.fecha,
+        descripcion: credit.descripcion,
         bruto: desglose.bruto,
         retencion: desglose.retencion,
         neto: desglose.neto,
@@ -1557,11 +1646,13 @@ const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
  * THE CAP IS NOT WHAT STOPS A SECOND CREDIT (MNE-001-508). `ivaStillParked`
  * does not see what a payment's own entry released, because that entry's
  * `source_id` is the payment and not the bill. What stops it is the amount each
- * application stores: see `vatHeldByVendorCheck`. A cheque in the functional
- * currency holds its IVA in 1135 (`holdsIvaUntilCashed`, `ar-ap-posting.ts`)
- * and this act releases it; a cheque whose own entry credited the IVA on its
- * signing day, as all did before MNE-001-508 and as a foreign-currency one
- * still does, records its cashing here and moves nothing.
+ * application stores: see `vatHeldByVendorCheck`. A check holds its VAT in
+ * 1135 (`holdsIvaUntilCashed`, `ar-ap-posting.ts`) and this act releases it;
+ * in another currency at the cashing day's rate, with the gap to realised FX
+ * (decision review #1501, `foreignCheckRelease`). A check whose own entry
+ * credited the VAT on its signing day, as all did before MNE-001-508 and one
+ * in another currency did before #1501, records its cashing here and moves
+ * nothing.
  *
  * THE RELEASE IS DATED ON THE LATER OF THE CHARGE AND THE APPLICATION
  * (MNE-001-778). Cash on account pays a bill the day it is applied to it, and a
@@ -1657,13 +1748,13 @@ export async function conciliarCheque(
     // aparcado en 1135 que liberar. Preguntar antes evita recorrer la máquina
     // de reclasificación para que devuelva cero por el motivo equivocado.
     const flujoDeEfectivo = await entityUsesCashBasisIva(client, entityId);
-    // A foreign-currency cheque credited on its payment day, at that day's
-    // rate: releasing here with no rate would move its dollars as pesos.
-    const inFunctional =
-      flujoDeEfectivo && pago.currency_code === (await functionalCurrencyOf(client, entityId));
-    const { items, alreadyCredited, releaseDays } = inFunctional
-      ? await vatHeldByVendorCheck(client, entityId, pago.id, fechaDeCobro)
-      : { items: [], alreadyCredited: flujoDeEfectivo, releaseDays: [] };
+    // Decision review #1501: a check in another currency holds its VAT too,
+    // read at each bill's rate, the one 1135 holds it at.
+    const functional = await functionalCurrencyOf(client, entityId);
+    const currency = pago.currency_code.trim();
+    const { items, alreadyCredited, releaseDays } = flujoDeEfectivo
+      ? await vatHeldByVendorCheck(client, entityId, pago.id, fechaDeCobro, currency !== functional)
+      : { items: [], alreadyCredited: false, releaseDays: [] };
     const totalIva = items.reduce((s, i) => s.plus(i.amount), new Decimal(0));
     if (releaseDays.length > 1) {
       throw new ValidationError({
@@ -1711,7 +1802,11 @@ export async function conciliarCheque(
       // ABONO y 1130 se llena con un CARGO. Invertirlo cuadra igual de bien y
       // deja las dos cuentas del revés, que es el error que
       // `ar-ap-posting.ts` documenta en el mismo par.
-      const lineas: LineaDeAsiento[] = items.flatMap((item) => [
+      const lineas: JeLine[] = currency !== functional
+        ? await foreignCheckRelease(client, 'received', entityId, items, {
+          currency, functional, cashedOn: fechaDeCobro, label: pago.check_number ?? pago.payment_number,
+        })
+        : items.flatMap((item) => [
         {
           account_id: acreditable,
           debit_amount: item.amount,
@@ -1852,11 +1947,71 @@ const changedMeanwhile = (payment: FilaPagoConCheque): ValidationError =>
   });
 
 /** One bill's IVA a cheque still holds, and the application that will store its release. */
-interface VatHeldByCheck {
-  documentId: string;
-  documentNumber: string;
-  amount: string;
+// Decision review #1501: in another currency, with the share's amounts in the
+// bill's currency when the whole share is held (`fxOfWhole`).
+interface VatHeldByCheck extends ReleasedVat {
   applicationId: string;
+}
+
+/**
+ * Decision review #1501 · the rate each document a payment applied to was
+ * booked at (bills.exchange_rate, or invoices.exchange_rate written back by
+ * MNE-001-081): the rate its IVA sits at in the pending account, as
+ * `foreignCurrencyContext` reads it for the payment day. Scoped through the
+ * document's entity.
+ */
+export async function documentRates(
+  client: pg.PoolClient, side: 'issued' | 'received', entityId: string, paymentId: string
+): Promise<Map<string, string>> {
+  const { rows } = await client.query<{ id: string; rate: string }>(
+    side === 'received'
+      ? `SELECT DISTINCT b.id::text, b.exchange_rate::text AS rate
+           FROM payment_applications pa JOIN bills b ON b.id = pa.bill_id AND b.entity_id = $1
+          WHERE pa.payment_id = $2`
+      : `SELECT DISTINCT i.id::text, i.exchange_rate::text AS rate
+           FROM payment_allocations pa JOIN invoices i ON i.id = pa.invoice_id AND i.entity_id = $1
+          WHERE pa.payment_id = $2`,
+    [entityId, paymentId]
+  );
+  return new Map(rows.map((r) => [r.id, r.rate]));
+}
+
+/**
+ * The share's amounts in the document's currency, when what is released now is
+ * the whole share: the due side is then that IVA at the cashing day's rate.
+ * Otherwise none honestly reproduces the part, and the pair mirrors the
+ * pending side, as `reclassPairLines` does when the cap trims a release.
+ */
+function fxOfWhole(share: ReleasedVat, released: Decimal.Value): Partial<ReleasedVat> {
+  if (!share.tasa || !new Decimal(released).equals(share.amount)) return {};
+  return { importeOriginal: share.importeOriginal, tasa: share.tasa, documentAmount: share.documentAmount, rounding: share.rounding };
+}
+
+/**
+ * Decision review #1501 · a check in another currency, cashed: the VAT law
+ * (art. 1o.-B, second paragraph) takes the value and its VAT as paid the day
+ * the check is cashed, so the VAT the payment held leaves the pending
+ * account at the rate it was parked at and reaches the due one at the rate of
+ * that day, read from the source the rate-source policy names (art. 20 of the
+ * tax code). The gap is realised FX, measured as the payment day measures it
+ * (`reclassPairLines`, `realisedDifferenceLine`). With no rate published for
+ * that day it refuses, naming the day, before anything is written.
+ */
+async function foreignCheckRelease(
+  client: pg.PoolClient,
+  side: 'issued' | 'received',
+  entityId: string,
+  items: readonly ReleasedVat[],
+  at: { currency: string; functional: string; cashedOn: string; label: string }
+): Promise<JeLine[]> {
+  const rate = await resolverTipoCambio(
+    client, { tenantId: await tenantDe(client, entityId), entityId }, { de: at.currency, a: at.functional, fecha: at.cashedOn }
+  );
+  const lines = await reclassPairLines(client, side, entityId, items, { moneda: at.currency, paymentRate: rate.tasa });
+  const { line } = await realisedDifferenceLine(
+    client, entityId, lines, `cheque ${at.label} cashed ${at.cashedOn}`, { moneda: at.currency, tasaPago: rate.tasa }
+  );
+  return line ? [...lines, line] : lines;
 }
 
 /**
@@ -1878,12 +2033,15 @@ async function vatHeldByVendorCheck(
   client: pg.PoolClient,
   entityId: string,
   paymentId: string,
-  cashedOn: string
+  cashedOn: string,
+  /** Decision review #1501 · in another currency each share is read at its bill's rate. */
+  foreign: boolean
 ): Promise<{ items: VatHeldByCheck[]; alreadyCredited: boolean; releaseDays: string[] }> {
   const items: VatHeldByCheck[] = [];
   const days = new Set<string>();
   let alreadyCredited = false;
-  for (const share of await ivaReclassificationsFor(client, 'received', entityId, paymentId)) {
+  const rates = foreign ? await documentRates(client, 'received', entityId, paymentId) : undefined;
+  for (const share of await ivaReclassificationsFor(client, 'received', entityId, paymentId, rates)) {
     const live = await client.query<{ id: string; stored: string | null; releases_on: string }>(
       `SELECT pa.id, pa.iva_reclass_amount::text AS stored,
               to_char(date_larger(${APPLIED_ON}, $4::date), 'YYYY-MM-DD') AS releases_on
@@ -1904,6 +2062,7 @@ async function vatHeldByVendorCheck(
       continue;
     }
     items.push({
+      ...fxOfWhole(share, held),
       documentId: share.documentId,
       documentNumber: share.documentNumber,
       amount: held.toFixed(ESCALA),
@@ -2378,7 +2537,7 @@ export async function recordCustomerChecksCashing(
 
     const results: CustomerCheckCashing[] = [];
     for (const [i, receipt] of receipts.entries()) {
-      const { functional, shares, releases, ieps, heldIeps, advance, total: released } = pending[i];
+      const { shares, releases, ieps, heldIeps, advance, total: released } = pending[i];
       // MNE-001-608: with the IEPS of the cash back on account, which the cashing causes too.
       const iepsReleased = [...ieps, ...heldIeps].reduce((sum, m) => sum.plus(m.amount), new Decimal(0));
       const entries: CustomerCashingEntry[] = [];
@@ -2449,8 +2608,6 @@ export async function recordCustomerChecksCashing(
         entries,
         note: released.greaterThan(0) || iepsReleased.greaterThan(0)
           ? null
-          : !functional
-          ? 'bank.check.cashing.note.foreign_currency'
           : shares > 0
           ? 'bank.check.cashing.note.already_released'
           : 'bank.check.cashing.note.nothing_to_release',
@@ -2466,7 +2623,7 @@ export async function recordCustomerChecksCashing(
   });
 }
 
-interface PendingRelease {
+interface PendingRelease extends Partial<Pick<ReleasedVat, 'importeOriginal' | 'tasa' | 'documentAmount' | 'rounding'>> {
   invoiceId: string;
   invoiceNumber: string;
   amount: string;
@@ -2567,8 +2724,9 @@ function cashingParts(
 /**
  * What each PPD invoice's share is today, minus what the receipt's live
  * allocations to it already released, and an advance's IVA, which its
- * receipt entry held whole in 2150. A cheque in another currency keeps
- * releasing on its receipt: its cashing would need that day's rate.
+ * receipt entry held whole in 2150. In another currency (decision review
+ * #1501) each share is read at its invoice's rate, the one 2125 holds it at,
+ * and carries its VAT in the invoice's currency for the cashing day's rate.
  *
  * #699 · The IEPS the invoice parked is caused by the same cashing (LIEPS
  * art. 5o.-C takes LIVA's tests of collection): its share today, minus what
@@ -2588,7 +2746,7 @@ async function pendingRelease(
   cashBasis: boolean,
   cashedOn: string
 ): Promise<{
-  functional: boolean; shares: number; releases: PendingRelease[]; ieps: DatedIepsMove[]; heldIeps: IepsMove[];
+  shares: number; releases: PendingRelease[]; ieps: DatedIepsMove[]; heldIeps: IepsMove[];
   advance: Decimal; total: Decimal;
 }> {
   const functional = receipt.currency === receipt.functional_currency;
@@ -2611,8 +2769,9 @@ async function pendingRelease(
   // causes it, so the advance's own leaves 2150 only for the rest.
   const deferred = functional ? await deferredAdvanceIva(client, entityId, receipt.id) : new Decimal(0);
   const advance = functional ? Decimal.max(new Decimal(receipt.advance_iva ?? '0').plus(back).minus(deferred), 0) : new Decimal(0);
-  const shares = functional && cashBasis ? await ivaReclassificationsFor(client, 'issued', entityId, receipt.id) : [];
-  const iepsShares = functional && cashBasis ? await iepsCausedByReceipt(client, entityId, receipt.id) : [];
+  const rates = functional ? undefined : await documentRates(client, 'issued', entityId, receipt.id);
+  const shares = cashBasis ? await ivaReclassificationsFor(client, 'issued', entityId, receipt.id, rates) : [];
+  const iepsShares = cashBasis ? await iepsCausedByReceipt(client, entityId, receipt.id) : [];
   // MNE-001-794 · every live row of the receipt, read and locked in one statement for the invoices of both
   // lists, with the day the cashing causes what it applied: the later of its own and the cashing's.
   const live = shares.length + iepsShares.length === 0
@@ -2636,8 +2795,16 @@ async function pendingRelease(
     const stored = rows.reduce((sum, row) => sum.plus(row.stored as string), new Decimal(0));
     const due = new Decimal(share.amount).minus(stored);
     if (!due.greaterThan(0)) continue;
-    for (const { date, amount, allocationId } of partsByDay(due, rows, cashedOn, true)) {
+    const parts = partsByDay(due, rows, cashedOn, true);
+    // #1501 · split over days, each part's IVA in the invoice's currency is the same split of the whole's.
+    const whole = fxOfWhole(share, due);
+    const inDocument = parts.length > 1 && whole.documentAmount
+      ? new Map(partsByDay(new Decimal(whole.documentAmount), rows, cashedOn, true).map((p) => [p.date, p.amount.toFixed(ESCALA)]))
+      : null;
+    for (const { date, amount, allocationId } of parts) {
+      const documentAmount = inDocument?.get(date);
       releases.push({
+        ...(inDocument ? (documentAmount ? { documentAmount } : {}) : whole),
         invoiceId: share.documentId, invoiceNumber: share.documentNumber, amount: amount.toFixed(ESCALA), allocationId, date,
       });
     }
@@ -2666,7 +2833,7 @@ async function pendingRelease(
       if (new Decimal(left[i]).greaterThan(0)) heldIeps.push({ ...m, amount: left[i] });
     });
   }
-  return { functional, shares: shares.length, releases, ieps, heldIeps, advance, total };
+  return { shares: shares.length, releases, ieps, heldIeps, advance, total };
 }
 
 /**
@@ -2712,7 +2879,17 @@ async function postCashing(
   const pendingAccount = requireRole(roles, from);
   const dueAccount = requireRole(roles, to);
   // Both are liabilities: 2125 empties with a debit and 2120 fills with a credit.
-  const lines: LineaDeAsiento[] = releases.flatMap((r) => [
+  // Decision review #1501: in another currency, 2120 at the cashing day's rate.
+  const lines: JeLine[] = receipt.currency !== receipt.functional_currency && releases.length > 0
+    ? await foreignCheckRelease(
+      client, 'issued', entityId,
+      releases.map((r) => ({
+        documentId: r.invoiceId, documentNumber: r.invoiceNumber, amount: r.amount,
+        importeOriginal: r.importeOriginal, tasa: r.tasa, documentAmount: r.documentAmount, rounding: r.rounding,
+      })),
+      { currency: receipt.currency, functional: receipt.functional_currency, cashedOn: credit.date, label: checkLabel }
+    )
+    : releases.flatMap((r) => [
     {
       account_id: pendingAccount, debit_amount: r.amount, credit_amount: null,
       description: `IVA released on cheque ${checkLabel} cashed ${credit.date} - Invoice ${r.invoiceNumber}`,

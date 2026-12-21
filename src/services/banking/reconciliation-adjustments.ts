@@ -296,6 +296,8 @@ interface FilaSesionParaAjuste {
   closed_at: string | null;
   cuenta_de_banco: string | null;
   nombre_de_cuenta: string;
+  moneda_de_cuenta: string;
+  moneda_funcional: string;
 }
 
 /**
@@ -375,9 +377,12 @@ export async function crearAjuste(
             s.status,
             to_char(s.closed_at,'YYYY-MM-DD') AS closed_at,
             a.code                            AS cuenta_de_banco,
-            ba.account_name                   AS nombre_de_cuenta
+            ba.account_name                   AS nombre_de_cuenta,
+            ba.currency_code                  AS moneda_de_cuenta,
+            le.functional_currency            AS moneda_funcional
        FROM reconciliation_sessions s
        JOIN bank_accounts ba ON ba.id = s.bank_account_id
+       JOIN legal_entities le ON le.id = s.entity_id
        LEFT JOIN accounts a  ON a.id = ba.gl_account_id AND a.entity_id = s.entity_id
       WHERE s.id = $1 AND s.entity_id = $2 AND ba.entity_id = $2`,
     [sessionId, entityId]
@@ -397,6 +402,22 @@ export async function crearAjuste(
     throw new ValidationError({
       key: 'error.VALIDATION_ERROR.bank_adjustment.bank_gl_foreign',
       params: { account: sesion.nombre_de_cuenta },
+    });
+  }
+  // #1501 · An account in another currency than the functional one is
+  // reconciled in its own currency, and the adjustment's amount is in it. The
+  // draft below carries debit and credit only, so its entry would book that
+  // amount in the functional columns with no foreign amount: a foreign figure
+  // read as a functional one, on a line the account's reconciliation skips.
+  // Refused by name until the draft carries the line's origin.
+  if (sesion.moneda_de_cuenta.trim() !== sesion.moneda_funcional.trim()) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_adjustment.foreign_currency_account',
+      params: {
+        account: sesion.nombre_de_cuenta,
+        currency: sesion.moneda_de_cuenta.trim(),
+        functional: sesion.moneda_funcional.trim(),
+      },
     });
   }
 

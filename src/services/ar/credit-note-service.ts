@@ -12,6 +12,9 @@ import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import type { JournalEntry } from '../../types/index.js';
 import { CREDIT_NOTE_TYPES } from '../../database/enums.js';
 import { todayFor } from '../policy/today.js';
+import { queryOpenInvoicedAdvance } from '../reporting/report-service.js';
+import { sqlKeepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
+import { proportionalNoteVat, vatOffProportion } from './credit-note-vat.js';
 
 // ============================================================
 // NOTAS DE CRÉDITO (049 · F03)
@@ -38,6 +41,15 @@ import { todayFor } from '../policy/today.js';
 // normal —devolución sobre su factura— cierra redondo: la nota des-aparca
 // su parte al emitir y los cobros la suya al cobrar, y las dos proporciones
 // son complementarias.
+//
+// THE NOTE'S VAT IS THE VAT OF THE PRICE IT LOWERS (#1513, LIVA art. 7o.).
+// A linked note with no VAT typed takes its invoice's proportion
+// (`credit-note-vat.ts`, the rule `cfdi post` applies to an issued type E);
+// a typed one more than a cent off it is refused (except on an advance
+// note, whose VAT is its advance's); the invoice total less the
+// notes already drafted or issued on it caps the next. A note with no invoice
+// states its VAT, and on Mexican books carries none unless it names the CFDI
+// it lowers (--relates-to): with nothing to point at, no VAT is given back.
 //
 // La entidad va DENTRO de cada SQL (frontera TEN) y el ensayo recorre el
 // camino real y revierte.
@@ -82,6 +94,7 @@ export interface CreateCreditNoteInput {
   type: string;
   credit_date?: string;
   subtotal: string;
+  /** Required with no linked invoice; with one, derived from its proportion when absent and checked against it when given (#1513). */
   tax_amount?: string;
   currency_code?: string;
   reason?: string | null;
@@ -102,26 +115,34 @@ export async function createCreditNote(
     );
   }
   const subtotal = new Decimal(input.subtotal);
-  const tax = new Decimal(input.tax_amount ?? '0');
+  const typedTax = input.tax_amount === undefined ? null : new Decimal(input.tax_amount);
   if (subtotal.lessThanOrEqualTo(0)) {
     throw new ValidationError('El subtotal de la nota tiene que ser mayor que cero.');
   }
-  if (tax.lessThan(0)) {
+  if (typedTax?.lessThan(0)) {
     throw new ValidationError('El IVA de la nota no puede ser negativo.');
   }
-  const total = subtotal.plus(tax);
+  if (!input.invoice_id && typedTax === null) {
+    throw new ValidationError({ key: 'credit_note.create.tax_required' });
+  }
+  const relatesTo = input.relates_to_uuid?.trim() || null;
 
   const write = async (client: pg.PoolClient): Promise<CreditNote> => {
     let customerId = input.customer_id ?? null;
     let currency = input.currency_code ?? null;
+    let tax = typedTax ?? new Decimal(0);
 
     if (input.invoice_id) {
+      // The lock serialises the notes of one invoice: two cannot both fit in what it has left.
       const inv = await client.query<{
-        id: string; invoice_number: string; customer_id: string;
-        currency_code: string; total_amount: string; status: string;
+        id: string; invoice_number: string; customer_id: string; currency_code: string;
+        subtotal: string; tax_amount: string; total_amount: string; status: string; credited: string;
       }>(
-        `SELECT id, invoice_number, customer_id, currency_code, total_amount, status
-           FROM invoices WHERE id = $1 AND entity_id = $2`,
+        `SELECT i.id, i.invoice_number, i.customer_id, i.currency_code, i.subtotal::text, i.tax_amount::text,
+                i.total_amount::text, i.status,
+                (SELECT COALESCE(SUM(cn.total_amount), 0) FROM credit_notes cn
+                  WHERE cn.invoice_id = i.id AND cn.entity_id = i.entity_id AND cn.status <> 'void')::text AS credited
+           FROM invoices i WHERE i.id = $1 AND i.entity_id = $2 FOR UPDATE OF i`,
         [input.invoice_id, input.entity_id]
       );
       if (inv.rows.length === 0) throw new NotFoundError('Invoice', input.invoice_id);
@@ -138,13 +159,49 @@ export async function createCreditNote(
         );
       }
       currency = factura.currency_code;
-      if (total.greaterThan(factura.total_amount)) {
+      const expected = proportionalNoteVat({ subtotal }, { subtotal: factura.subtotal, taxAmount: factura.tax_amount });
+      if (typedTax === null) {
+        tax = expected.toDecimalPlaces(minorUnitDecimals(currency.trim()), Decimal.ROUND_HALF_UP);
+      } else if (input.type !== 'anticipo' && vatOffProportion(typedTax, expected)) {
+        // NOTE: an advance note lowers no price of its invoice: it cancels an advance, whose VAT is the one
+        // its advance invoice charged (an advance at 0 % applied to a sale at 16 %), so a typed VAT stands;
+        // `issueCreditNote` bounds its base by the customer's invoiced advance.
+        throw new ValidationError({
+          key: 'credit_note.create.vat_out_of_proportion',
+          params: {
+            invoice: factura.invoice_number, subtotal: subtotal.toFixed(2), vat: typedTax.toFixed(2),
+            expected: expected.toFixed(2), invoiceVat: new Decimal(factura.tax_amount).toFixed(2),
+            invoiceSubtotal: new Decimal(factura.subtotal).toFixed(2),
+          },
+        });
+      }
+      const noteTotal = subtotal.plus(tax);
+      if (noteTotal.greaterThan(factura.total_amount)) {
         throw new ValidationError(
-          `La nota es de ${total.toFixed(2)} y ${factura.invoice_number} es de ` +
+          `La nota es de ${noteTotal.toFixed(2)} y ${factura.invoice_number} es de ` +
             `${new Decimal(factura.total_amount).toFixed(2)}: no se acredita más de lo facturado.`
         );
       }
+      const left = new Decimal(factura.total_amount).minus(factura.credited);
+      if (noteTotal.greaterThan(left)) {
+        throw new ValidationError({
+          key: 'credit_note.create.exceeds_invoice_left',
+          params: {
+            invoice: factura.invoice_number, total: noteTotal.toFixed(2), invoiced: new Decimal(factura.total_amount).toFixed(2),
+            credited: new Decimal(factura.credited).toFixed(2), left: Decimal.max(left, 0).toFixed(2),
+          },
+        });
+      }
+    } else if (tax.greaterThan(0) && !relatesTo) {
+      const books = await client.query<{ mexican: boolean }>(
+        `SELECT ${sqlKeepsMexicanBooks('le')} AS mexican FROM legal_entities le WHERE le.id = $1`,
+        [input.entity_id]
+      );
+      if (books.rows[0]?.mexican !== false) {
+        throw new ValidationError({ key: 'credit_note.create.vat_without_relation', params: { vat: tax.toFixed(2) } });
+      }
     }
+    const total = subtotal.plus(tax);
 
     if (!customerId) {
       throw new ValidationError(
@@ -371,24 +428,10 @@ export interface ResultadoEmision {
  * NOTE: cash on account is left out on purpose: `receipt apply` cancels it,
  * and counting it would let one advance be cancelled twice. An advance booked
  * by a journal entry or carried in the opening balance names no customer.
+ * MNE-001-624: the sum is the report layer's (T14 · #101), read on the issue's client.
  */
 async function openInvoicedAdvance(client: pg.PoolClient, entityId: string, customerId: string): Promise<Decimal> {
-  const r = await client.query<{ open: string }>(
-    `SELECT COALESCE(SUM(COALESCE(l.credit_amount, 0) - COALESCE(l.debit_amount, 0)), 0)::text AS open
-       FROM (
-         SELECT journal_entry_id, 'invoice' AS source FROM invoices WHERE entity_id = $1 AND customer_id = $2
-         UNION ALL
-         SELECT journal_entry_id, 'credit_note' FROM credit_notes WHERE entity_id = $1 AND customer_id = $2
-       ) doc
-       JOIN journal_entries je ON je.id = doc.journal_entry_id AND je.entity_id = $1
-                              AND je.source_type = doc.source
-                              AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL
-       JOIN journal_entry_lines l ON l.journal_entry_id = je.id
-       JOIN account_roles ar ON ar.account_id = l.account_id AND ar.entity_id = $1
-                            AND ar.qualifier IS NULL AND ar.role = 'anticipo_clientes'`,
-    [entityId, customerId]
-  );
-  return new Decimal(r.rows[0]?.open ?? '0');
+  return new Decimal(await queryOpenInvoicedAdvance(entityId, customerId, client));
 }
 
 /**

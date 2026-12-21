@@ -35,13 +35,25 @@ describe('checkLegalParametersInForce', () => {
     const [sql, params] = mockQuery.mock.calls[0] as [string, unknown[]];
     expect(sql).toMatch(/FROM legal_entities e\s+WHERE e\.is_active/);
     expect(sql).toMatch(/effective_from <= \$3::date\s+ORDER BY p\.effective_from DESC\s+LIMIT 1/);
-    expect(params).toEqual([
-      LEGAL_PARAMETER_READERS.map((r) => r.jurisdiction),
-      LEGAL_PARAMETER_READERS.map((r) => r.key),
-      TODAY,
-    ]);
+    // #1486 · a key read only from a later date (readFrom) is not asked for before it.
+    const asked = LEGAL_PARAMETER_READERS.filter((r) => r.readFrom === undefined || r.readFrom <= TODAY);
+    expect(params).toEqual([asked.map((r) => r.jurisdiction), asked.map((r) => r.key), TODAY]);
+    expect(asked.length).toBeLessThan(LEGAL_PARAMETER_READERS.length);
     expect(c).toMatchObject({ ...CHECK_IDENTITIES.legalParameters, level: 'ok' });
     expect(c.detail).toBe('2 keys with a reader have a figure in force on 2026-12-01 (MX)');
+  });
+
+  it('#1486 · asks for a key with readFrom from that day on, so the threshold of art. 78-D is due on 2027-01-01', async () => {
+    mockQuery.mockResolvedValue({ rows: [] });
+    const keysOn = async (day: string): Promise<string[]> => {
+      mockQuery.mockClear();
+      await checkLegalParametersInForce(day);
+      return (mockQuery.mock.calls[0] as [string, unknown[]])[1][1] as string[];
+    };
+    expect(await keysOn('2026-12-31')).not.toContain('income_tax.deduction_control.income_threshold');
+    expect(await keysOn('2026-12-31')).toContain('income_tax.deduction_control.loss_share_of_profit');
+    expect(await keysOn('2027-01-01')).toContain('income_tax.deduction_control.income_threshold');
+    expect(await keysOn('2027-01-01')).toHaveLength(LEGAL_PARAMETER_READERS.length);
   });
 
   it('is ok and says so when no active entity reads the law', async () => {
@@ -72,6 +84,20 @@ describe('checkLegalParametersInForce', () => {
     expect(c.fix).toBe(
       'mnemosine legal-parameter import <file.json> --source <official URL>  (each row with its date of entry; see what is loaded with mnemosine legal-parameter list)'
     );
+  });
+
+  // MNE-001-922: the border decrees end on 2026-12-31 by their own text (migration 376); the CFDI door refuses by key.
+  it('a border-region rate repealed by the end of its decree is not a gap: on 2027-01-02 doctor stays ok', async () => {
+    mockQuery.mockResolvedValue({
+      rows: [
+        inForce('MX', 'ptu.rate'),
+        { jurisdiction: 'MX', key: 'vat.border_rate.northern', value: null, since: '2027-01-01', first_from: '2019-01-01' },
+        { jurisdiction: 'MX', key: 'vat.border_rate.southern', value: null, since: '2027-01-01', first_from: '2021-01-01' },
+      ],
+    });
+    const c = await checkLegalParametersInForce('2027-01-02');
+    expect(c.level).toBe('ok');
+    expect(c.detail).toBe('1 key with a reader has a figure in force on 2027-01-02 (MX)');
   });
 
   it('a value that is not a figure is a gap, as the reader judges it', async () => {

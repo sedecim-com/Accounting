@@ -10,13 +10,24 @@ import { basisLock, investmentBaseFor, taxRateForBasis } from '../../../src/serv
 import { DECISIONS, DEFAULT_THRESHOLDS, PREPAID_THRESHOLD_MXN } from '../../../src/services/xml-ingestion/cfdi-decisions.js';
 import type { CfdiFacts } from '../../../src/services/xml-ingestion/cfdi-facts.js';
 import type { FixedAsset } from '../../../src/types/index.js';
-import { DepreciationMethod } from '../../../src/types/index.js';
+import { DepreciationMethod, JournalEntryType } from '../../../src/types/index.js';
 import { effectiveInvestmentBase } from '../../../src/services/assets/depreciation-math.js';
 import { REQUIRED_ACCOUNTS, ROLE_MAP } from '../../../src/services/xml-ingestion/account-roles-seed.js';
 import { CATALOGO_UNIVERSAL } from '../../../src/services/accounting/chart-seed.js';
 import { t } from '../../../src/i18n/index.js';
-import { yearMonthsSealedBox, yearSealNeedsSealedMonths } from '../../../src/services/accounting/period-close.js';
+import { EN } from '../../../src/i18n/en.js';
+import { ES } from '../../../src/i18n/es.js';
+import {
+  bankReconciledBox,
+  benefitsAccruedBox,
+  fxRevaluedBox,
+  previousPeriodClosedBox,
+  severityOfMissingCloseStep,
+  yearMonthsSealedBox,
+  yearSealNeedsSealedMonths,
+} from '../../../src/services/accounting/period-close.js';
 import { ACCRUED_BENEFITS } from '../../../src/services/payroll/common/benefit-payment.js';
+import { softCloseVerdict } from '../../../src/services/accounting/soft-close-posting.js';
 
 // ============================================================
 // THE PANEL TEXT SAYS WHAT THE CODE DOES (T21b · #301, MNE-001-073)
@@ -426,6 +437,61 @@ describe('employment_subsidy_eligibility_base — the text says no official rule
   });
 });
 
+// MNE-001-937 (#1466). The social-welfare cap of LISR art. 93: two readings
+// the law leaves open, each defaulting to the one that withholds more. The
+// texts name their reader and cite only the LISR, which the corpus carries.
+describe('social_welfare_annual_uma and social_welfare_year_income — the texts name their reader, and the defaults withhold more', () => {
+  const annual = spec('social_welfare_annual_uma');
+  const income = spec('social_welfare_year_income');
+  const source = (): string => {
+    const file = sourcesNamed('social-welfare-exemption.ts');
+    expect(file).toHaveLength(1);
+    return fs.readFileSync(file[0], 'utf8');
+  };
+
+  it('names social-welfare-exemption.ts as their reader, and that file reads both keys', () => {
+    expect(annual.impact).toMatch(/read by social-welfare-exemption\.ts/);
+    expect(income.impact).toMatch(/read by social-welfare-exemption\.ts/);
+    const src = source();
+    expect(src).toMatch(/SOCIAL_WELFARE_ANNUAL_UMA_POLICY = 'social_welfare_annual_uma'/);
+    expect(src).toMatch(/SOCIAL_WELFARE_YEAR_INCOME_POLICY = 'social_welfare_year_income'/);
+    expect(src).toMatch(/getPolicy\(ctx, SOCIAL_WELFARE_ANNUAL_UMA_POLICY\)/);
+    expect(src).toMatch(/getPolicy\(ctx, SOCIAL_WELFARE_YEAR_INCOME_POLICY\)/);
+  });
+
+  it('the options are the reader\'s, and each default is the reading that withholds more', async () => {
+    const m = await import('../../../src/services/payroll/mx/social-welfare-exemption.js');
+    expect(annual.options.map((o) => o.value)).toEqual([...m.SOCIAL_WELFARE_ANNUAL_UMAS]);
+    expect(income.options.map((o) => o.value)).toEqual([...m.SOCIAL_WELFARE_YEAR_INCOMES]);
+    expect(annual.defaultValue).toBe('smaller_of_both');
+    expect(income.defaultValue).toBe('greater_of_annual_salary_and_year_to_date');
+    expect(annual.defaultRationale).toMatch(/withholds more/);
+    expect(income.defaultRationale).toMatch(/withholds more/);
+    // The figures the impact gives: 7 × 42,794.64 and 117.31 × 365.
+    expect(new Decimal('42794.64').times(7).toFixed(2)).toBe('299562.48');
+    expect(new Decimal('117.31').times(365).toFixed(2)).toBe('42818.15');
+    expect(new Decimal('42818.15').times(7).toFixed(2)).toBe('299727.05');
+    expect(annual.impact).toMatch(/299,562\.48[\s\S]*42,818\.15[\s\S]*299,727\.05/);
+  });
+
+  it('the corpus quotes the LISR paragraph and LDVUMA art. 4 that make the two readings', () => {
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/payroll.md'), 'utf8');
+    expect(manual).toContain('siete veces el salario mínimo general del área geográfica del contribuyente, elevado al año');
+    expect(manual).toContain('III. El valor anual será el producto de multiplicar el valor mensual de la UMA por 12.»');
+    expect(manual).toContain('II. El valor mensual será el producto de multiplicar el valor diario de la UMA por 30.4.');
+  });
+
+  it('cite the same norms in English and in Spanish, and no other', () => {
+    const norms = (text: string): string[] =>
+      [...new Set([...text.matchAll(/\b(LISR|RLISR|CFF|LFT|LSS|RMF|LDVUMA|NIF [A-E]-\d+)\b/g)].map((x) => x[1]))].sort();
+    for (const [s, key, cited] of [[annual, 'social_welfare_annual_uma', ['LDVUMA', 'LISR']], [income, 'social_welfare_year_income', ['LISR']]] as const) {
+      expect(s.defaultRationale).toBe(t(`policy.${key}.rationale`, {}, 'en'));
+      expect(norms(s.defaultRationale)).toEqual(cited);
+      expect(norms(t(`policy.${key}.rationale`, {}, 'es'))).toEqual(cited);
+    }
+  });
+});
+
 // MNE-001-754 (#855). The month an undone vendor payment leaves the papers.
 // The text names its reader, says the two callers read it once a month, and
 // cites LIVA art. 5 fr. III only for what the corpus carries of it.
@@ -466,6 +532,74 @@ describe('vendor_undo_iva_month — the text names its reader and cites only wha
     expect(s.defaultRationale).toBe(t('policy.vendor_undo_iva_month.rationale', {}, 'en'));
     expect(norms(s.defaultRationale)).toEqual(['CFF art. 32', 'LIVA art. 5']);
     expect(norms(t('policy.vendor_undo_iva_month.rationale', {}, 'es'))).toEqual(['CFF art. 32', 'LIVA art. 5']);
+  });
+});
+
+// Decision review #1507. The month an asset sale undone by `asset restore`
+// leaves the IVA paper. The text names its reader, which the paper calls
+// once for each charged side, and cites the same LIVA and CFF articles in
+// both languages.
+describe('asset_sale_restore_iva — the text names its reader and cites LIVA arts. 1o.-B, 11 and 7o.', () => {
+  const s = spec('asset_sale_restore_iva');
+  const source = (base: string): string => {
+    const files = sourcesNamed(base);
+    expect(files, base).toHaveLength(1);
+    return fs.readFileSync(files[0], 'utf8');
+  };
+
+  it('names asset-sales.ts as its reader, which declares the key and reads it, and the default is keep_caused', () => {
+    expect(s.impact).toMatch(/asset-sales\.ts reads it once for each charged side the paper builds/);
+    const reader = source('asset-sales.ts');
+    expect(reader).toMatch(/ASSET_SALE_RESTORE_IVA_KEY = 'asset_sale_restore_iva'/);
+    expect(reader).toMatch(/getPolicy\(ctx, ASSET_SALE_RESTORE_IVA_KEY, client\)/);
+    expect(s.defaultValue).toBe('keep_caused');
+    expect(s.options.map((o) => o.value)).toEqual(['keep_caused', 'restore_month', 'sale_month']);
+  });
+
+  it('the IVA workpaper reads it before its charged side and hands the answer to the asset sales', () => {
+    const paper = source('iva-workpaper.ts');
+    expect(paper.match(/await readAssetSaleRestoreIva\(ctx, client\)/g)).toHaveLength(2);
+    expect(paper).toMatch(/assetSalesOfRange\(client, entityId, range, restoreIva\)/);
+  });
+
+  it('cites the same norms in English and in Spanish', () => {
+    expect(s.defaultRationale).toBe(t('policy.asset_sale_restore_iva.rationale', {}, 'en'));
+    for (const text of [s.defaultRationale, t('policy.asset_sale_restore_iva.rationale', {}, 'es')]) {
+      expect(text).toMatch(/LIVA arts\. 1o\.-B (and|y) 11/);
+      expect(text).toMatch(/LIVA art\. 7o\./);
+      expect(text).toMatch(/CFF art\. 32/);
+    }
+  });
+});
+
+// MNE-001-914 (#308). The customer advances in the provisional ISR. The
+// text names its reader, which the paper calls once, the default is the
+// one that adds, and both languages cite LISR arts. 17 fr. I and 14.
+describe('provisional_isr_customer_advances — the text names its reader and cites LISR art. 17 fr. I', () => {
+  const s = spec('provisional_isr_customer_advances');
+  const source = (base: string): string => {
+    const files = sourcesNamed(base);
+    expect(files, base).toHaveLength(1);
+    return fs.readFileSync(files[0], 'utf8');
+  };
+
+  it('names provisional-isr-customer-advances.ts as its reader, which declares the key and reads it, and the default is add', () => {
+    expect(s.impact).toMatch(/provisional-isr-customer-advances\.ts reads it once for each paper/);
+    const reader = source('provisional-isr-customer-advances.ts');
+    expect(reader).toMatch(/CUSTOMER_ADVANCES_POLICY = 'provisional_isr_customer_advances'/);
+    expect(reader).toMatch(/getPolicy\(ctx, CUSTOMER_ADVANCES_POLICY, client\)/);
+    expect(source('provisional-income-tax.ts').match(/await readCustomerAdvancesTreatment\(ctx, client\)/g)).toHaveLength(1);
+    expect(s.defaultValue).toBe('add');
+    expect(s.options.map((o) => o.value)).toEqual(['add', 'warn_only']);
+  });
+
+  it('cites the same norms in English and in Spanish', () => {
+    expect(s.defaultRationale).toBe(t('policy.provisional_isr_customer_advances.rationale', {}, 'en'));
+    for (const text of [s.defaultRationale, t('policy.provisional_isr_customer_advances.rationale', {}, 'es')]) {
+      expect(text).toMatch(/LISR art\. 17 fr\. I/);
+      expect(text).toMatch(/art\. 14/);
+      expect(text).toMatch(/ADR-0006/);
+    }
   });
 });
 
@@ -549,6 +683,42 @@ describe('bill_void_mirror_date — the text names its reader and cites only wha
     expect(s.impact).toBe(t('policy.bill_void_mirror_date.impact', {}, 'en'));
     expect(norms(s.defaultRationale)).toEqual(['CFF art. 29-A', 'CFF art. 32', 'NIF B-1']);
     expect(norms(t('policy.bill_void_mirror_date.rationale', {}, 'es'))).toEqual(['CFF art. 29-A', 'CFF art. 32', 'NIF B-1']);
+  });
+});
+
+// MNE-001-953 (#1079). A bill that carries the folio of a live bill of the
+// same vendor. The text names its reader, the doors that call it, and cites
+// only what the corpus carries.
+describe('duplicate_vendor_bill — the text names its reader and its doors, and cites only what the corpus carries', () => {
+  const s = spec('duplicate_vendor_bill');
+  const read = (...file: string[]): string => fs.readFileSync(path.join(ROOT, ...file), 'utf8');
+
+  it('names vendor-invoice-guard.ts as its reader, which reads it once, refuses unless the answer is warn, and the default is refuse', () => {
+    expect(s.impact).toMatch(/vendor-invoice-guard\.ts reads it once for each bill that meets another/);
+    const reader = read('src/services/ap/vendor-invoice-guard.ts');
+    expect(reader).toMatch(/DUPLICATE_VENDOR_BILL_KEY = 'duplicate_vendor_bill'/);
+    expect(reader.match(/getPolicy\([^)]*DUPLICATE_VENDOR_BILL_KEY, client\)/g)).toHaveLength(1);
+    expect(reader).toMatch(/if \(answer\.value === 'warn'\) return found;\n {2}throw new ConflictError/);
+    expect(s.defaultValue).toBe('refuse');
+    expect(s.options.map((o) => o.value)).toEqual(['refuse', 'warn']);
+    expect(s.jurisdictions).toBeUndefined();
+  });
+
+  it('the doors it names call the guard: bill create and approve, and the inbox against bills with no UUID', () => {
+    expect(s.impact).toMatch(/`bill create`, `bill approve` and their REST routes, and the inbox/);
+    const bills = read('src/services/ap/bill-service.ts');
+    expect(bills.match(/await guardVendorInvoice\(client, \{/g)).toHaveLength(2);
+    expect(read('src/services/xml-ingestion/pre-registration-service.ts')).toMatch(/await guardVendorInvoice\(db, \{[\s\S]{0,160}withoutUuidOnly: true/);
+  });
+
+  it('cites NIF A-1 cap. 50 where the framework manual carries it, the same norm in both languages, and no RCFF', () => {
+    expect(read('src/ai/docs/nif-marco.md')).toMatch(/## Elementos básicos \(cap\. 50[\s\S]*\*\*Pasivo\*\*: obligación presente[\s\S]*proveniente de eventos pasados/);
+    expect(s.defaultRationale).toBe(t('policy.duplicate_vendor_bill.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.duplicate_vendor_bill.impact', {}, 'en'));
+    for (const text of [s.defaultRationale, t('policy.duplicate_vendor_bill.rationale', {}, 'es')]) {
+      expect(text).toMatch(/NIF A-1, cap\. 50/);
+      expect(text).not.toMatch(/RCFF|LISR|LIVA|CFF/);
+    }
   });
 });
 
@@ -658,6 +828,48 @@ describe('fx_payment_through_other_currency_account — the text names its reade
     expect(s.defaultRationale).toBe(t('policy.fx_payment_through_other_currency_account.rationale', {}, 'en'));
     expect(norms(s.defaultRationale)).toEqual(['ADR-0006', 'NIF B-15']);
     expect(norms(t('policy.fx_payment_through_other_currency_account.rationale', {}, 'es'))).toEqual(['ADR-0006', 'NIF B-15']);
+  });
+});
+
+// MNE-001-1164 (#1295). The VAT of a PPD paid or collected through a peso
+// account at the bank's amount. The text names its reader and when it reads;
+// the default is the bank's rate the owner chose (MNE-001-1152); the norm is
+// the paragraph the corpus now quotes, and the hand figures are the decision's.
+describe('fx_bank_amount_vat_rate — the text names its reader, the default is the bank\'s rate, and it cites the paragraph the corpus quotes', () => {
+  const s = spec('fx_bank_amount_vat_rate');
+
+  it('ar-ap-posting.ts reads it only when a bank amount was taken, on both sides, and knows its two values', () => {
+    expect(s.impact).toMatch(/ar-ap-posting\.ts reads it only then/);
+    expect(s.impact).toMatch(/`payment create` for a PPD vendor bill and of `receipt record` for a PPD customer invoice/);
+    const reader = fs.readFileSync(sourcesNamed('ar-ap-posting.ts')[0], 'utf8');
+    expect(reader).toMatch(/BANK_AMOUNT_VAT_RATE_POLICY = 'fx_bank_amount_vat_rate'/);
+    expect(reader).toMatch(/BANK_AMOUNT_VAT_RATE_VALUES = \['bank_rate', 'published_rate'\]/);
+    expect(reader.match(/BANK_AMOUNT_VAT_RATE_POLICY, client\)/g)).toHaveLength(1);
+    // Once per side, and only after the bank amount is known.
+    expect(reader.match(/await vatFxOf\(client, payment, fx, bankAmount\)/g)).toHaveLength(2);
+    expect(reader).toMatch(/if \(bankAmount === null\) return published;/);
+    expect(s.defaultValue).toBe('bank_rate');
+    expect(s.options.map((o) => o.value)).toEqual(['bank_rate', 'published_rate']);
+    expect(s.jurisdictions?.US?.applies).toBe(false);
+  });
+
+  it('the figures in the text are the decision\'s, and they are what 16.00 at each rate gives', () => {
+    const bankRate = new Decimal('2140.00').dividedBy('116.00').toDecimalPlaces(10, Decimal.ROUND_HALF_UP);
+    expect(bankRate.toFixed(10)).toBe('18.4482758621');
+    expect(new Decimal('16.00').times(bankRate).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2)).toBe('295.17');
+    expect(new Decimal('16.00').times('18.30').toFixed(2)).toBe('292.80');
+    expect(s.impact).toContain('credits 295.17 (rate 18.4482758621)');
+    expect(s.impact).toContain('as before this key: 292.80');
+  });
+
+  it('cites CFF art. 20 as the corpus quotes it, the same in English and in Spanish', () => {
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/mexico-cfdi.md'), 'utf8');
+    expect(manual).toContain('se considerará el tipo de cambio a que se haya adquirido la moneda extranjera de que se trate');
+    expect(manual).toContain('se considerará el tipo de cambio que corresponda conforme a lo señalado en el párrafo anterior');
+    const norms = (text: string): string[] => [...new Set([...text.matchAll(/\b(NIF [A-E]-\d+|ADR-\d+|CFF|LISR|LIVA)\b/g)].map((m) => m[1]))].sort();
+    expect(s.defaultRationale).toBe(t('policy.fx_bank_amount_vat_rate.rationale', {}, 'en'));
+    expect(norms(s.defaultRationale)).toEqual(['ADR-0006', 'CFF']);
+    expect(norms(t('policy.fx_bank_amount_vat_rate.rationale', {}, 'es'))).toEqual(['ADR-0006', 'CFF']);
   });
 });
 
@@ -1035,5 +1247,248 @@ describe('anexo24_debit_card_method — the text names its reader and cites what
       expect(text).toMatch(/LISR art\. 27 fr\. III/);
       expect(text).toMatch(/04 .*(credit card|tarjeta de crédito)/);
     }
+  });
+});
+
+// MNE-001-889 (#1419). Whether `ptu close` may draft the gross PTU when no
+// figure capped by LFT art. 127 fr. VIII is given. The text names its reader
+// and when it reads; the default is gross; it cites LFT art. 127 fr. VIII as
+// nif-registro.md quotes it, and NIF D-3 only as the corpus summarises it.
+describe('ptu_provision_cap — the text names its reader, the default is gross, and it cites what the corpus carries', () => {
+  const s = spec('ptu_provision_cap');
+
+  it('ptu.ts reads it once, only without the capped figure, and knows its two values; the default is gross', () => {
+    expect(s.impact).toMatch(/^ptu\.ts reads it only when `ptu close` comes without --capped-amount/);
+    const files = sourcesNamed('ptu.ts').filter((f) => f.includes(path.join('services', 'accruals')));
+    expect(files).toHaveLength(1);
+    const reader = fs.readFileSync(files[0], 'utf8');
+    expect(reader).toMatch(/PTU_PROVISION_CAP_POLICY = 'ptu_provision_cap'/);
+    expect(reader).toMatch(/PTU_PROVISION_CAPS = \['gross', 'capped_amount_required'\] as const/);
+    expect(reader.match(/getPolicy\(ctx, PTU_PROVISION_CAP_POLICY, client\)/g)).toHaveLength(1);
+    expect(reader).toMatch(/if \(!cap\) \{\n\s+if \(\(await readPtuProvisionCap\(/);
+    expect(s.defaultValue).toBe('gross');
+    expect(s.options.map((o) => o.value)).toEqual(['gross', 'capped_amount_required']);
+    expect(s.ifSkipped).toMatch(/I draft the gross PTU/);
+  });
+
+  it('cites LFT art. 127 fr. VIII, NIF D-3 and ADR-0006, the same in English and in Spanish, as the corpus carries them', () => {
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/nif-registro.md'), 'utf8');
+    expect(manual).toContain('«El monto de la participación de utilidades tendrá como límite máximo tres meses del salario del trabajador o el promedio de la participación recibida en los últimos tres años; se aplicará el monto que resulte más favorable al trabajador, y»');
+    expect(manual).toMatch(/https:\/\/www\.diputados\.gob\.mx\/LeyesBiblio\/pdf\/LFT\.pdf/);
+    expect(manual).toMatch(/la causada del ejercicio se provisiona\s+contra resultados del mismo ejercicio/);
+    const norms = (text: string): string[] =>
+      [...new Set([...text.matchAll(/\b(NIF [A-E]-\d+|ADR-\d+|LFT art\. \d+(?: fr\. [IVX]+)?|LISR|CFF)\b/g)].map((m) => m[1]))].sort();
+    expect(s.defaultRationale).toBe(t('policy.ptu_provision_cap.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.ptu_provision_cap.impact', {}, 'en'));
+    expect(norms(s.defaultRationale)).toEqual(['ADR-0006', 'LFT art. 127 fr. VIII', 'NIF D-3']);
+    expect(norms(t('policy.ptu_provision_cap.rationale', {}, 'es'))).toEqual(['ADR-0006', 'LFT art. 127 fr. VIII', 'NIF D-3']);
+  });
+});
+
+// MNE-001-957 (#1068). The two boxes of the close checklist for the steps
+// `closing run` takes and `close` did not ask for. Each text names the box
+// and its reader, says what each answer does to close and close --hard, and
+// cites only what the corpus carries.
+describe('fx_revaluation_missing_at_close and benefit_accrual_missing_at_close — the text says what the boxes do, and cites what the corpus carries', () => {
+  const fx = spec('fx_revaluation_missing_at_close');
+  const benefits = spec('benefit_accrual_missing_at_close');
+  const closeSource = (): string => fs.readFileSync(path.join(ROOT, 'src/services/accounting/period-close.ts'), 'utf8');
+  const corpus = (file: string): string => fs.readFileSync(path.join(ROOT, 'src/ai/docs', file), 'utf8');
+  const norms = (text: string): string[] =>
+    [...new Set([...text.matchAll(/\b(NIF [A-E]-\d+|ADR-\d+|NIIF|IFRS|CFF|LISR|LIVA|LFT)\b/g)].map((m) => m[1]))].sort();
+  const usd = [{ accountCode: '1111', currency: 'USD', foreignBalance: '10000.0000', bookBalance: '175000.0000', rate: '18.2000' }];
+  const pending = {
+    rows: [{}] as never, errors: [], total: '2972.6100',
+    periodo: { nombre: 'October 2026' } as never,
+  };
+
+  it('the close reads both keys, block is the default and blocks, warn warns', () => {
+    for (const s of [fx, benefits]) {
+      expect(readsKey(path.join(ROOT, 'src/services/accounting/period-close.ts'), s.key)).toBe(true);
+      expect(s.defaultValue).toBe('block');
+      expect(s.options.map((o) => o.value)).toEqual(['block', 'warn']);
+      expect(severityOfMissingCloseStep(s.key, s.defaultValue)).toBe('blocking');
+      expect(severityOfMissingCloseStep(s.key, 'warn')).toBe('warning');
+    }
+    expect(closeSource()).toMatch(/severity: severityOfMissingCloseStep\('fx_revaluation_missing_at_close', policyValue\)/);
+    expect(closeSource()).toMatch(/severityOfMissingCloseStep\('benefit_accrual_missing_at_close', policyValue\)/);
+  });
+
+  it('says what the box is and what each answer does, which is what the boxes do', () => {
+    expect(fx.impact).toMatch(/Governs the box fx-revalued of the close checklist/);
+    expect(fx.impact).toMatch(/a balance already at the closing rate does not count/);
+    expect(fxRevaluedBox(usd, 'block', '2026-10-31')).toMatchObject({ codigo: 'fx-revalued', is_complete: false, severity: 'blocking' });
+    expect(fxRevaluedBox(usd, 'warn', '2026-10-31').severity).toBe('warning');
+    expect(fxRevaluedBox([], 'block', '2026-10-31').is_complete).toBe(true);
+    expect(benefits.impact).toMatch(/Governs the box benefits-accrued of the close checklist/);
+    expect(benefits.impact).toMatch(/a firm that answers expense_on_payment to benefit_payment_against_provision, sees the box green/);
+    expect(benefitsAccruedBox(pending, 'block')).toMatchObject({ codigo: 'benefits-accrued', is_complete: false, severity: 'blocking' });
+    expect(benefitsAccruedBox(pending, 'warn').severity).toBe('warning');
+    expect(benefitsAccruedBox(null, 'block').is_complete).toBe(true);
+    for (const s of [fx, benefits]) {
+      expect(s.impact).toMatch(/With "block" the soft close and the hard close are refused naming/);
+      expect(s.impact).toMatch(/With "warn" they go through and the checklist warns/);
+    }
+  });
+
+  it('the benefits key is Mexican only, the revaluation one universal', () => {
+    expect(benefits.jurisdictions?.US?.applies).toBe(false);
+    expect(fx.jurisdictions).toBeUndefined();
+  });
+
+  it('cites NIF B-15 and NIF D-3 as the accounting manual carries them, the same in English and in Spanish', () => {
+    const manual = corpus('nif-registro.md');
+    expect(manual).toMatch(/## B-15 — Moneda extranjera[\s\S]*partidas monetarias \(bancos, clientes, proveedores en USD\) se\s+revalúan al tipo de cierre/);
+    expect(manual).toMatch(/## D-3 — Beneficios a los empleados[\s\S]*se devengan DURANTE el año\s+\(provisión mensual\), no de golpe en diciembre \(NIF A-1, cap\. 20, devengación\)/);
+    expect(fx.defaultRationale).toBe(t('policy.fx_revaluation_missing_at_close.rationale', {}, 'en'));
+    expect(benefits.defaultRationale).toBe(t('policy.benefit_accrual_missing_at_close.rationale', {}, 'en'));
+    expect(norms(fx.defaultRationale)).toEqual(['ADR-0006', 'NIF B-15']);
+    expect(norms(t('policy.fx_revaluation_missing_at_close.rationale', {}, 'es'))).toEqual(['ADR-0006', 'NIF B-15']);
+    expect(norms(benefits.defaultRationale)).toEqual(['ADR-0006', 'NIF A-1', 'NIF D-3']);
+    expect(norms(t('policy.benefit_accrual_missing_at_close.rationale', {}, 'es'))).toEqual(['ADR-0006', 'NIF A-1', 'NIF D-3']);
+  });
+});
+
+// MNE-001-868 (#1068). What a soft-closed period still takes. The text names
+// its reader, says what each answer does to an entry by type and origin, and
+// cites NIF A-1 as the validation manual carries it for the period rule.
+describe('soft_close_posting — the text says what posting does with each answer, and cites what the corpus carries', () => {
+  const s = spec('soft_close_posting');
+  const norms = (text: string): string[] =>
+    [...new Set([...text.matchAll(/\b(NIF [A-E]-\d+|ADR-\d+|NIIF|IFRS|CFF|LISR|LIVA|LFT)\b/g)].map((m) => m[1]))].sort();
+
+  it('the reader reads it, and adjustments_and_engines is the default', () => {
+    expect(readsKey(path.join(ROOT, 'src/services/accounting/soft-close-posting.ts'), 'soft_close_posting')).toBe(true);
+    expect(s.defaultValue).toBe('adjustments_and_engines');
+    expect(s.options.map((o) => o.value)).toEqual(['adjustments_and_engines', 'anything_with_warning', 'nothing']);
+    expect(s.jurisdictions).toBeUndefined();
+    const posting = fs.readFileSync(path.join(ROOT, 'src/services/accounting/posting.ts'), 'utf8');
+    expect(posting).toMatch(/await judgeSoftClosedPosting\(\{ tenantId, entityId: entry\.entity_id \}, p, entry, client\);/);
+  });
+
+  it('says what each answer does, which is what the rule does', () => {
+    expect(s.impact).toMatch(/With "adjustments_and_engines" an entry typed adjusting or closing posts/);
+    expect(softCloseVerdict('adjustments_and_engines', { entry_type: JournalEntryType.ADJUSTING, source_type: null, is_reversal: false })).toBe('admit');
+    expect(s.impact).toMatch(/an imported batch or an approved AI draft among them, is refused naming the period, this key and the remedy/);
+    expect(softCloseVerdict('adjustments_and_engines', { entry_type: JournalEntryType.STANDARD, source_type: 'import_batch', is_reversal: false })).toBe('refuse');
+    expect(s.impact).toMatch(/With "anything_with_warning" every entry posts and the validator warns, as before this key/);
+    expect(softCloseVerdict('anything_with_warning', { entry_type: JournalEntryType.STANDARD, source_type: null, is_reversal: false })).toBe('admit_with_warning');
+    expect(s.impact).toMatch(/With "nothing" no entry posts until the period is reopened/);
+    expect(softCloseVerdict('nothing', { entry_type: JournalEntryType.ADJUSTING, source_type: 'fx_revaluation', is_reversal: false })).toBe('refuse');
+    expect(s.impact).toMatch(/The year-end entries the hard close itself posts are never refused/);
+    expect(softCloseVerdict('nothing', { entry_type: JournalEntryType.CLOSING, source_type: 'period_close', is_reversal: false })).toBe('admit');
+  });
+
+  it('cites NIF A-1 as the validation manual carries it, the same in English and in Spanish', () => {
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/nif-validaciones.md'), 'utf8');
+    expect(manual).toMatch(/\| `periodStatus` \| No se postea a periodos hard_close\/locked[^|]*soft_close_posting[^|]*\| NIF A-1, cap\. 20, devengación \+ control interno de cierre/);
+    expect(s.defaultRationale).toBe(t('policy.soft_close_posting.rationale', {}, 'en'));
+    expect(norms(s.defaultRationale)).toEqual(['ADR-0006', 'NIF A-1']);
+    expect(norms(t('policy.soft_close_posting.rationale', {}, 'es'))).toEqual(['ADR-0006', 'NIF A-1']);
+  });
+});
+
+// MNE-001-950 (#1068). The two close boxes whose weight was a fixed warning.
+// Each text names its box and its reader, says what each answer does to
+// close, close --hard and closing run, and cites invariant 6 and ADR-0006.
+describe('previous_period_open_at_close and bank_reconciliation_missing_at_close — the text says what the boxes do', () => {
+  const previous = spec('previous_period_open_at_close');
+  const bank = spec('bank_reconciliation_missing_at_close');
+  const closeSource = (): string => fs.readFileSync(path.join(ROOT, 'src/services/accounting/period-close.ts'), 'utf8');
+
+  it('the close reads both keys, block is the default and blocks, warn warns', () => {
+    for (const s of [previous, bank]) {
+      expect(readsKey(path.join(ROOT, 'src/services/accounting/period-close.ts'), s.key)).toBe(true);
+      expect(s.defaultValue).toBe('block');
+      expect(s.options.map((o) => o.value)).toEqual(['block', 'warn']);
+      expect(s.jurisdictions).toBeUndefined();
+    }
+    expect(closeSource()).toMatch(/severity: severityOfMissingCloseStep\('previous_period_open_at_close', policyValue\)/);
+    expect(closeSource()).toMatch(/severityOfMissingCloseStep\('bank_reconciliation_missing_at_close', policyValue\)/);
+  });
+
+  it('says what the box is and what each answer does, which is what the boxes do', () => {
+    expect(previous.impact).toMatch(/Governs the box previous-period-closed of the close checklist/);
+    expect(previousPeriodClosedBox({ period_name: 'January 2026', status: 'open' }, 'block')).toMatchObject({ is_complete: false, severity: 'blocking' });
+    expect(previousPeriodClosedBox({ period_name: 'January 2026', status: 'open' }, 'warn').severity).toBe('warning');
+    expect(bank.impact).toMatch(/Governs the box bank-reconciled of the close checklist/);
+    expect(bankReconciledBox(1, ['BBVA'], 'block')).toMatchObject({ is_complete: false, severity: 'blocking' });
+    expect(bankReconciledBox(1, ['BBVA'], 'warn').severity).toBe('warning');
+    expect(bank.impact).toMatch(/An entity with no bank account is not blocked under either answer: the box says it could not verify/);
+    expect(bankReconciledBox(0, [], 'block')).toMatchObject({ is_complete: false, severity: 'warning' });
+    for (const s of [previous, bank]) {
+      expect(s.impact).toMatch(/With "block" the soft close, the hard close and closing run are refused naming/);
+      expect(s.impact).toMatch(/With "warn" they go through and the checklist warns/);
+    }
+  });
+
+  it('cites invariant 6 of AGENTS.md and ADR-0006, the same in English and in Spanish', () => {
+    const agents = fs.readFileSync(path.join(ROOT, 'AGENTS.md'), 'utf8');
+    expect(agents).toMatch(/\*\*6\. Una bifurcación de criterio contable no se elige: se declara\.\*\*/);
+    const banking = fs.readFileSync(path.join(ROOT, 'src/ai/docs/banking.md'), 'utf8');
+    expect(banking).toMatch(/Once a session is legitimately `balanced`, the period-close checklist item "Bank reconciliations complete" ticks/);
+    for (const s of [previous, bank]) {
+      expect(s.defaultRationale).toBe(t(`policy.${s.key}.rationale` as never, {}, 'en'));
+      expect(s.defaultRationale).toMatch(/Invariant 6 of AGENTS\.md makes this fork the firm's.*ADR-0006/);
+      expect(t(`policy.${s.key}.rationale` as never, {}, 'es')).toMatch(/El invariante 6 de AGENTS\.md hace de esta bifurcación una decisión del despacho.*ADR-0006/);
+    }
+  });
+});
+
+describe('severidad_resultado_sin_barrer — no option promises a closing tolerance that does not exist (MNE-001-1023)', () => {
+  const s = spec('severidad_resultado_sin_barrer');
+
+  it('offers stop (the default) and warn, and nothing else', () => {
+    expect(s.options.map((o) => o.value)).toEqual(['bloquear_cierre', 'avisar']);
+    expect(s.defaultValue).toBe('bloquear_cierre');
+  });
+
+  it('neither language keeps a text for the retired option, and no option of the key speaks of a tolerance', () => {
+    const optionKeys = (dict: Record<string, string>): string[] =>
+      Object.keys(dict).filter((k) => k.startsWith('policy.unswept_pl_accounts_severity.option.'));
+    for (const dict of [EN as Record<string, string>, ES as Record<string, string>]) {
+      expect(optionKeys(dict)).toEqual([
+        'policy.unswept_pl_accounts_severity.option.bloquear_cierre',
+        'policy.unswept_pl_accounts_severity.option.avisar',
+      ]);
+      for (const k of optionKeys(dict)) expect(dict[k]).not.toMatch(/toleran/i);
+    }
+  });
+});
+
+// MNE-001-1204 (#1464). The cost formula an item is born with. NIF C-4 and
+// IAS 2 leave weighted average and FIFO to the entity, so the key defaults to
+// the conservative one; LIFO is refused by key. The text names its reader and
+// cites the two standards only as the corpus carries them.
+describe('inventory_cost_formula — the text names its reader, and cites C-4 and IAS 2 as the corpus carries them', () => {
+  const s = spec('inventory_cost_formula');
+  const corpus = (file: string): string => fs.readFileSync(path.join(ROOT, 'src/ai/docs', file), 'utf8');
+
+  it('names cost-formula.ts as its reader, and that file reads the key', () => {
+    expect(s.impact).toMatch(/cost-formula\.ts reads it once for each `inventory item create`/);
+    const reader = fs.readFileSync(sourcesNamed('cost-formula.ts')[0], 'utf8');
+    expect(reader).toMatch(/INVENTORY_COST_FORMULA_KEY = 'inventory_cost_formula'/);
+    expect(reader).toMatch(/getPolicy\(ctx, INVENTORY_COST_FORMULA_KEY, client\)/);
+  });
+
+  it('the options are the reader\'s, LIFO is none of them, and the default is the weighted average', async () => {
+    const { INVENTORY_COST_FORMULAS } = await import('../../../src/services/inventory/cost-formula.js');
+    expect(s.options.map((o) => o.value)).toEqual([...INVENTORY_COST_FORMULAS]);
+    expect(s.defaultValue).toBe('weighted_average');
+    expect(s.jurisdictions).toBeUndefined();
+  });
+
+  it('the corpus carries what the text cites: C-4 refuses UEPS, IAS 2 prohibits it and asks for one formula per kind', () => {
+    expect(corpus('nif-registro.md')).toMatch(/## C-4 — Inventarios[\s\S]*\*\*UEPS no está permitido\*\*/);
+    expect(corpus('niif-activos.md')).toMatch(/## NIC 2 \/ IAS 2 — Inventarios[\s\S]*PEPS o costo promedio ponderado para el resto; UEPS prohibido\. Misma fórmula para inventarios de naturaleza y uso similares\./);
+  });
+
+  it('the texts are the dictionary\'s, and cite only C-4, IAS 2 and ADR-0006, in English and in Spanish', () => {
+    const norms = (text: string): string[] =>
+      [...new Set([...text.matchAll(/\b(NIF [A-E]-\d+|IAS \d+|NIC \d+|ADR-\d{4}|LISR|ASC \d+)\b/g)].map((m) => m[1]))].sort();
+    expect(s.defaultRationale).toBe(t('policy.inventory_cost_formula.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.inventory_cost_formula.impact', {}, 'en'));
+    expect(norms(s.defaultRationale)).toEqual(['ADR-0006', 'IAS 2', 'NIF C-4']);
+    expect(norms(t('policy.inventory_cost_formula.rationale', {}, 'es'))).toEqual(['ADR-0006', 'NIC 2', 'NIF C-4']);
   });
 });

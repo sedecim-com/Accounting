@@ -146,12 +146,14 @@ import { registerBillCommand } from './bill-command.js';
 import { registerCustomerCommand } from './customer-command.js';
 import { registerInvoiceCommand } from './invoice-command.js';
 import { registerPaymentCommands } from './payment-command.js';
+import { registerVendorCreditCommand } from './vendor-credit-command.js';
 import { registerReceiptCommand } from './receipt-command.js';
 import { registerCreditNoteCommand } from './credit-note-command.js';
 import { registerArCommand } from './ar-command.js';
 import { registerApCommand } from './ap-command.js';
 import { registerBankCommand } from './bank-command.js';
 import { registerAssetCommand } from './asset-command.js';
+import { registerInventoryCommand } from './inventory-command.js';
 import { assetOfDisposalDraft } from '../services/assets/asset-disposal-link.js';
 import { registerDepreciationCommand } from './depreciation-command.js';
 import { registerBatchCommand } from './batch-command.js';
@@ -172,6 +174,7 @@ import { registerW2PrepareCommand } from './w2-prepare-command.js';
 import { registerW2ReconcileCommand } from './w2-reconcile-command.js';
 import { registerAnnualFigureCommand } from './annual-figure-command.js';
 import { registerLegalParameterCommand } from './legal-parameter-command.js';
+import { registerInpcCommand } from './inpc-command.js';
 import { registerPtuCommand } from './ptu-command.js';
 import { registerIncomeTaxProvisionCommand } from './income-tax-provision-command.js';
 import { registerPayrollIsnCommands } from './payroll-isn-command.js';
@@ -2791,7 +2794,7 @@ onboard.action(async (opts: {
         console.log(`✔ ${t('root.onboard.posted', { entry: c.bold(result.entryNumber), reference: plan.reference })}`);
         // ─── Verification: the loop closes with the diff ───
         stderr.write(ce.dim(`${t('root.onboard.verifying')}\n`));
-        const diff = await diffTrialBalance(ctx, opts.provider, startDate, opts.cutoff);
+        const diff = await diffTrialBalance(ctx, opts.provider, startDate, opts.cutoff, plan.entryDate);
         if (diff.differences.length === 0 && diff.only_remote.length === 0) {
           console.log(`✔ ${t('root.onboard.verified', { count: diff.matched_equal, provider: opts.provider })}`);
         } else {
@@ -3613,6 +3616,7 @@ registerTenantCommand(program, { palette: c, shutdown, reportError });
 // The prompt goes to stderr: `user create --json | jq` keeps a clean stdout.
 registerUserCommand(program, { palette: c, shutdown, reportError, readSecret: (p) => readSecretFromTty(p, stderr) });
 registerPaymentCommands(program, { palette: c, shutdown, reportError });
+registerVendorCreditCommand(program, { palette: c, shutdown, reportError });
 registerAccountCommand(program, { palette: c, shutdown, reportError });
 registerAnexo24MigrationCommands(program, { palette: c, shutdown, reportError });
 registerEntryCommand(program, { palette: c, shutdown, reportError });
@@ -3628,6 +3632,8 @@ registerArCommand(program, { palette: c, shutdown, reportError });
 registerApCommand(program, { palette: c, shutdown, reportError });
 registerBankCommand(program, { palette: c, shutdown, reportError });
 registerAssetCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-1204 (#1464, part 3): the item master of the inventory cost engine.
+registerInventoryCommand(program, { palette: c, shutdown, reportError });
 registerDepreciationCommand(program, { palette: c, shutdown, reportError });
 registerBatchCommand(program, { palette: c, shutdown, reportError });
 registerClosingCommand(program, { palette: c, shutdown, reportError });
@@ -3671,6 +3677,9 @@ registerIncomeTaxProvisionCommand(program, { palette: c, shutdown, reportError }
 // MNE-001-328 (#123): the figures of the law with their validity and source, and
 // the import that loads them with their official source and refuses an overlap.
 registerLegalParameterCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-306 (#308): the INPC series of table 065, loaded from a file the user
+// supplies with its base and source, listed, and checked for missing months.
+registerInpcCommand(program, { palette: c, shutdown, reportError });
 // F08a. Registra DOS familias: `isn` (las tasas estatales y su cálculo) y
 // `tax-deposit` (el pasivo patronal, que lleva IMSS e INFONAVIT además del
 // ISN — colgarlo de `isn` habría sido mentira).

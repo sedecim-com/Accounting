@@ -24,6 +24,7 @@ import {
   vatKeptCreditableByReclass,
   notesTakenFromInvoice,
   type MetodoPagoDecision,
+  type ReclassItem,
 } from './iva-cash-basis.js';
 import { iepsCausedBy, iepsCausedByReceipt, iepsMoveLines, type IepsMove } from './ieps-cash-basis.js';
 import { splitNoteVat } from '../xml-ingestion/received-credit-note.js';
@@ -363,8 +364,9 @@ export async function postInvoiceEntry(
  *
  * MNE-001-988: on an entity of the United States the tax is no IVA and is not
  * recovered: it is cost of the lines (IRS Pub. 334, «Sales tax»), split by
- * their amounts with the cent on the largest (`spreadTaxOverLines`), and no
- * tax line is posted.
+ * each line's own tax, or by their amounts when no line states one, with the
+ * cent on the largest (`spreadTaxOverLines`, MNE-001-1057), and no tax line is
+ * posted.
  */
 export async function postBillEntry(
   client: pg.PoolClient,
@@ -435,7 +437,8 @@ export async function postBillEntry(
       );
   const costs = taxIsCost && hasTax
     ? spreadTaxOverLines(
-        documentAmounts, bill.tax_amount, minorUnitDecimals(bill.currency_code || funcional), bill.bill_number
+        documentAmounts, bill.tax_amount, minorUnitDecimals(bill.currency_code || funcional), bill.bill_number,
+        lines.map((line) => line.tax_amount ?? 0)
       ).map((share, i) => new Decimal(documentAmounts[i]).plus(share).toFixed(4))
     : documentAmounts;
   const cargos: JeLine[] = lines.map((line, i) => ({
@@ -834,6 +837,42 @@ export function assertBankCurrency(
   }
 }
 
+/**
+ * Decision review #1506 · A foreign-currency payment or receipt that names no
+ * bank account would post to the bank role's ledger account, carrying its
+ * dollars in the FX columns, and the close revalues every foreign line of
+ * that role (NIF B-15: only monetary items held in a foreign currency are
+ * revalued). When that ledger account is kept in the functional currency, the
+ * close books an exchange result on cash that holds no dollars, and the amount
+ * the bank actually converted (CFF art. 20, third paragraph: the rate the
+ * currency was acquired at) is never recorded. So the payment is refused,
+ * naming the option that picks the account, unless the bank role's ledger
+ * account itself declares the payment's currency (`accounts.currency_code`).
+ * Read only when the payment is foreign and names no account; a named account
+ * is `declaredBankAmount`'s.
+ */
+async function assertForeignPaymentNamesBank(
+  client: pg.PoolClient,
+  payment: PaymentRow,
+  bank: { glAccountId: string },
+  fx: ContextoCambiario | undefined
+): Promise<void> {
+  if (!fx || payment.bank_account_id) return;
+  const role = await client.query<{ code: string; currency: string | null }>(
+    'SELECT code, TRIM(currency_code) AS currency FROM accounts WHERE id = $1 AND entity_id = $2',
+    [bank.glAccountId, payment.entity_id]
+  );
+  const declared = role.rows[0]?.currency || null;
+  if (declared === fx.moneda) return;
+  throw new AccountingError('FX_BANK_CURRENCY_MISMATCH', {
+    key: 'error.FX_BANK_CURRENCY_MISMATCH.no_bank_account',
+    params: {
+      payment: payment.payment_number, currency: fx.moneda,
+      account: role.rows[0]?.code ?? bank.glAccountId, declared: declared ?? 'none',
+    },
+  });
+}
+
 /** fx_payment_through_other_currency_account: a foreign-currency payment or receipt through an account in another currency. */
 const OTHER_CURRENCY_BANK_POLICY = 'fx_payment_through_other_currency_account';
 const OTHER_CURRENCY_BANK_VALUES = ['refuse', 'bank_amount'];
@@ -848,8 +887,8 @@ const OTHER_CURRENCY_BANK_VALUES = ['refuse', 'bank_amount'];
  *
  * Through an account kept in another currency the bank converted the money at
  * the rate it sold it at (CFF art. 20, third paragraph: the rate at which
- * the foreign currency was acquired; read in the official text, last reform
- * DOF 09-04-2026, of which the corpus carries only the first paragraph), and
+ * the foreign currency was acquired; the corpus quotes it in mexico-cfdi.md,
+ * last reform DOF 09-04-2026), and
  * the panel key says what happens, read only then: "refuse" (the default)
  * refuses naming the key; "bank_amount" takes the amount the person declared,
  * in the functional currency the account must be kept in. Any other value
@@ -893,6 +932,44 @@ async function declaredBankAmount(
   return new Decimal(declared).toFixed(4);
 }
 
+/** fx_bank_amount_vat_rate: the rate the PPD VAT of a payment or receipt booked at the bank's amount is converted at. */
+const BANK_AMOUNT_VAT_RATE_POLICY = 'fx_bank_amount_vat_rate';
+const BANK_AMOUNT_VAT_RATE_VALUES = ['bank_rate', 'published_rate'];
+
+/**
+ * MNE-001-1164 · The exchange context the PPD VAT of a payment or receipt is
+ * released at (`ivaReclassLines`). Without a bank amount it is the payment
+ * day's published rate, as always. With one (`declaredBankAmount`) the panel
+ * key decides, read only then: "bank_rate", the default the owner chose in
+ * decision MNE-001-1152 (#1066), converts the VAT that becomes creditable or
+ * due at the rate the bank converted at, the bank amount over the foreign
+ * amount, to the rate column's ten decimals (CFF art. 20, third and fourth
+ * paragraphs: the rate the foreign currency was acquired at, quoted in
+ * mexico-cfdi.md); "published_rate" keeps the published rate of the day, the
+ * figure before the key. Any other value fails closed. The realized difference
+ * absorbs the gap either way, so the entry foots.
+ */
+async function vatFxOf(
+  client: pg.PoolClient,
+  payment: PaymentRow,
+  fx: ContextoCambiario,
+  bankAmount: string | null
+): Promise<IvaFx> {
+  const published = ivaFxOf(fx);
+  if (bankAmount === null) return published;
+  const scope = { tenantId: await tenantDe(client, payment.entity_id), entityId: payment.entity_id };
+  const policy = await getPolicy(scope, BANK_AMOUNT_VAT_RATE_POLICY, client);
+  if (policy.value === 'published_rate') return published;
+  if (policy.value !== 'bank_rate') {
+    throw new AccountingError('FX_POLITICA_DESCONOCIDA', {
+      key: 'error.FX_POLITICA_DESCONOCIDA.policy',
+      params: { policy: BANK_AMOUNT_VAT_RATE_POLICY, value: policy.value, known: BANK_AMOUNT_VAT_RATE_VALUES.join(', ') },
+    });
+  }
+  const bankRate = new Decimal(bankAmount).dividedBy(payment.payment_amount).toDecimalPlaces(10, Decimal.ROUND_HALF_UP);
+  return { ...published, paymentRate: bankRate.toFixed(10) };
+}
+
 /**
  * The realised exchange difference of a foreign-currency payment, as the
  * line that makes its entry foot. Every other line is already at its own
@@ -901,12 +978,12 @@ async function declaredBankAmount(
  * separates debits from credits is the realised result (NIF B-15). It
  * carries no FX columns: in the document's currency it nets to zero.
  */
-async function realisedDifferenceLine(
+export async function realisedDifferenceLine(
   client: pg.PoolClient,
   entityId: string,
   lines: JeLine[],
   paymentNumber: string,
-  fx: ContextoCambiario,
+  fx: Pick<ContextoCambiario, 'moneda' | 'tasaPago'>,
   /** What the rate of the cash was, when it is not `fx.tasaPago`: the amount the bank moved (MNE-001-955). */
   basis = `${fx.moneda} @ ${fx.tasaPago}`
 ): Promise<{ line: JeLine | null; difference: DiferenciaCambiaria }> {
@@ -991,9 +1068,14 @@ async function ivaReclassLines(
    * that becomes due (iva_trasladado / iva_acreditable) is converted, because
    * the tax is caused when the money moves (LIVA arts. 1-B, 5-III and 11) and
    * art. 20 CFF converts it at that day's rate. The gap between the two is
-   * part of the realised exchange difference the caller books.
+   * part of the realised exchange difference the caller books. MNE-001-1164:
+   * when the money went through an account kept in the functional currency
+   * at the bank's amount, that rate is the bank's unless
+   * fx_bank_amount_vat_rate says otherwise (`vatFxOf`).
    */
-  fx?: IvaFx
+  fx?: IvaFx,
+  /** MNE-001-955 part 3 · an application of cash on account: only the rows it wrote release. */
+  allocationIds?: readonly string[]
 ): Promise<{ lines: JeLine[]; documents: string[]; items: { documentId: string; amount: string }[] }> {
   if (!(await entityUsesCashBasisIva(client, payment.entity_id))) {
     return { lines: [], documents: [], items: [] };
@@ -1004,12 +1086,36 @@ async function ivaReclassLines(
     side,
     payment.entity_id,
     payment.id,
-    fx?.tasasPorDocumento
+    fx?.tasasPorDocumento,
+    allocationIds
   );
   if (items.length === 0) return { lines: [], documents: [], items: [] };
+  return {
+    lines: await reclassPairLines(client, side, payment.entity_id, items, fx),
+    documents: items.map((i) => i.documentNumber),
+    items: items.map((i) => ({ documentId: i.documentId, amount: i.amount })),
+  };
+}
 
+/** What `reclassPairLines` reads of a release: a `ReclassItem` without the method that chose it. */
+export type ReleasedVat = Omit<ReclassItem, 'metodo'>;
+
+/**
+ * The pairs that move released VAT from the pending role to the due one, one
+ * per document: the pending side at the rate it was parked at, the due side,
+ * with `fx`, at `fx.paymentRate`. In another currency the pairs do not foot;
+ * the caller closes them with `realisedDifferenceLine`. Decision review #1501:
+ * also used when a check in another currency is cashed, at that day's rate.
+ */
+export async function reclassPairLines(
+  client: pg.PoolClient,
+  side: 'issued' | 'received',
+  entityId: string,
+  items: readonly ReleasedVat[],
+  fx?: Pick<IvaFx, 'moneda' | 'paymentRate'>
+): Promise<JeLine[]> {
   const { from, to } = reclassRoles(side);
-  const roles = await roleAccounts(client, payment.entity_id, [from, to]);
+  const roles = await roleAccounts(client, entityId, [from, to]);
   const label = side === 'issued' ? 'Invoice' : 'Bill';
   const event = side === 'issued' ? 'collection' : 'payment';
 
@@ -1077,11 +1183,7 @@ async function ivaReclassLines(
       });
     }
   }
-  return {
-    lines,
-    documents: items.map((i) => i.documentNumber),
-    items: items.map((i) => ({ documentId: i.documentId, amount: i.amount })),
-  };
+  return lines;
 }
 
 /**
@@ -1111,11 +1213,12 @@ export async function postCustomerPaymentEntry(
 
   const bank = await bankAccountOf(client, payment.entity_id, payment.bank_account_id);
   const bankAmount = await declaredBankAmount(client, payment, bank, fx);
+  await assertForeignPaymentNamesBank(client, payment, bank, fx);
   // A held cheque releases nothing here; its allocations store 0 below, as any
   // allocation that released nothing does.
   const vat = payment.holdsIvaUntilCashed
     ? { lines: [], documents: [], items: [] }
-    : await ivaReclassLines(client, 'issued', payment, fx ? ivaFxOf(fx) : undefined);
+    : await ivaReclassLines(client, 'issued', payment, fx ? await vatFxOf(client, payment, fx, bankAmount) : undefined);
   // #699 · The IEPS a PPD sale parked is caused by the same collection (LIEPS
   // art. 10, with LIVA's tests of collection by art. 5o.-C), so it moves on
   // this entry with the VAT, and a held cheque moves it on its cashing.
@@ -1313,8 +1416,11 @@ async function functionalReceiptLines(
 /**
  * A collection in another currency: DR bank at the collection rate, CR cxc
  * per invoice at its own rate, and the realised difference that separates
- * them. Cash left on account is refused upstream (FX_AR_ON_ACCOUNT_NOT_WIRED)
- * and again here, because the later events that would move it do not convert.
+ * them. MNE-001-955 part 3 · Cash left on account is credited to the
+ * customer-advance role at the collection rate, with its dollars: an advance
+ * keeps the rate it was received at (NIF D-1, paragraph 42.4.42), so the closing
+ * revaluation lists it as unmarked until the firm marks the account (MNE-001-866)
+ * and never revalues it by itself; `postReceiptApplicationEntry` takes it back at that rate.
  * MNE-001-1150 · Into an account kept in the functional currency the bank
  * line is what the bank credited (`bankAmount`, from `declaredBankAmount`),
  * with no FX columns: the account holds no dollars.
@@ -1329,16 +1435,13 @@ async function foreignReceiptLines(
 ): Promise<{ jeLines: JeLine[]; memo: string; difference: DiferenciaCambiaria }> {
   const applied = fx.aplicaciones.reduce((s, a) => s.plus(a.aplicado), new Decimal(0));
   const onAccount = new Decimal(payment.payment_amount).minus(applied);
-  if (onAccount.greaterThan(0)) {
-    throw new AccountingError(
-      'FX_AR_ON_ACCOUNT_NOT_WIRED',
-      {
-        key: 'error.FX_AR_ON_ACCOUNT_NOT_WIRED',
-        params: { payment: payment.payment_number, amount: onAccount.toFixed(4), currency: fx.moneda },
-      }
-    );
+  // The service refuses both before writing; an advance's VAT or a bank amount here would be dropped.
+  if (onAccount.greaterThan(0) && (bankAmount !== null || new Decimal(payment.advance_iva_amount ?? '0').greaterThan(0))) {
+    const key = bankAmount === null ? 'error.FX_AR_ON_ACCOUNT_NOT_WIRED.advance_vat' : 'error.FX_AR_ON_ACCOUNT_NOT_WIRED.bank_amount';
+    const params = { currency: fx.moneda, amount: onAccount.toFixed(2), vat: new Decimal(payment.advance_iva_amount ?? '0').toFixed(2) };
+    throw new AccountingError('FX_AR_ON_ACCOUNT_NOT_WIRED', { key, params });
   }
-  const roles = await roleAccounts(client, payment.entity_id, ['cxc']);
+  const roles = await roleAccounts(client, payment.entity_id, ['cxc', ...(onAccount.greaterThan(0) ? ['anticipo_clientes'] : [])]);
   const arAccount = requireRole(roles, 'cxc');
 
   const jeLines: JeLine[] = [
@@ -1360,34 +1463,18 @@ async function foreignReceiptLines(
           `the bank credited for ${new Decimal(payment.payment_amount).toFixed(2)} ${fx.moneda}`,
       },
   ];
-  // Per invoice, not aggregated: each was born with its own rate.
-  for (const app of fx.aplicaciones) {
-    if (!new Decimal(app.aplicado).greaterThan(0)) continue;
-    const foreign = new Decimal(app.aplicado).toFixed(4);
-    const atBirthRate = convertirAFuncional(foreign, app.tasaHistorica, fx.monedaFuncional);
+  jeLines.push(...(await receivableLines(client, payment.entity_id, arAccount, fx, payment.payment_number)));
+  if (onAccount.greaterThan(0)) {
+    const foreign = onAccount.toFixed(4);
     jeLines.push({
-      account_id: arAccount,
+      account_id: requireRole(roles, 'anticipo_clientes'),
       debit_amount: null,
-      credit_amount: atBirthRate,
-      description: `AR settlement ${payment.payment_number} - Invoice ${app.numero}`,
+      credit_amount: convertirAFuncional(foreign, fx.tasaPago, fx.monedaFuncional),
+      description: `On-account (unapplied) ${payment.payment_number}`,
       currency_code: fx.moneda,
       foreign_credit: foreign,
-      exchange_rate: app.tasaHistorica,
+      exchange_rate: fx.tasaPago,
     });
-    // The truthful line above is q4(applied × rate). What the invoice's
-    // receivable actually still holds can differ by rounding: it was born as
-    // the sum of its rounded lines, and each earlier tranche was rounded on
-    // its own. The remainder is a functional-only line on the same account,
-    // so the receivable of a fully collected invoice ends at exactly zero.
-    const remainder = new Decimal(await receivableCredit(client, payment.entity_id, arAccount, app, fx.monedaFuncional)).minus(atBirthRate);
-    if (!remainder.isZero()) {
-      jeLines.push({
-        account_id: arAccount,
-        debit_amount: remainder.isNegative() ? remainder.abs().toFixed(4) : null,
-        credit_amount: remainder.isNegative() ? null : remainder.toFixed(4),
-        description: `AR rounding at ${app.tasaHistorica} ${payment.payment_number} - Invoice ${app.numero}`,
-      });
-    }
   }
   jeLines.push(...iva.lines);
   const { line, difference } = await realisedDifferenceLine(
@@ -1404,6 +1491,50 @@ async function foreignReceiptLines(
       ? ''
       : ` · realized FX ${difference.tipo === 'utilidad' ? 'gain' : 'loss'} ${difference.montoFuncional} ${fx.monedaFuncional}`;
   return { jeLines, memo, difference };
+}
+
+/**
+ * Credits the receivable per invoice at the rate it was born with, not aggregated, for a
+ * collection in another currency and, since MNE-001-955 part 3, for the later
+ * application of its cash on account.
+ */
+async function receivableLines(
+  client: pg.PoolClient,
+  entityId: string,
+  arAccount: string,
+  fx: ContextoCambiario,
+  paymentNumber: string
+): Promise<JeLine[]> {
+  const lines: JeLine[] = [];
+  for (const app of fx.aplicaciones) {
+    if (!new Decimal(app.aplicado).greaterThan(0)) continue;
+    const foreign = new Decimal(app.aplicado).toFixed(4);
+    const atBirthRate = convertirAFuncional(foreign, app.tasaHistorica, fx.monedaFuncional);
+    lines.push({
+      account_id: arAccount,
+      debit_amount: null,
+      credit_amount: atBirthRate,
+      description: `AR settlement ${paymentNumber} - Invoice ${app.numero}`,
+      currency_code: fx.moneda,
+      foreign_credit: foreign,
+      exchange_rate: app.tasaHistorica,
+    });
+    // The truthful line above is q4(applied × rate). What the invoice's
+    // receivable actually still holds can differ by rounding: it was born as
+    // the sum of its rounded lines, and each earlier tranche was rounded on
+    // its own. The remainder is a functional-only line on the same account,
+    // so the receivable of a fully collected invoice ends at exactly zero.
+    const remainder = new Decimal(await receivableCredit(client, entityId, arAccount, app, fx.monedaFuncional)).minus(atBirthRate);
+    if (!remainder.isZero()) {
+      lines.push({
+        account_id: arAccount,
+        debit_amount: remainder.isNegative() ? remainder.abs().toFixed(4) : null,
+        credit_amount: remainder.isNegative() ? null : remainder.toFixed(4),
+        description: `AR rounding at ${app.tasaHistorica} ${paymentNumber} - Invoice ${app.numero}`,
+      });
+    }
+  }
+  return lines;
 }
 
 /**
@@ -1495,6 +1626,16 @@ export interface AplicacionPosterior {
   memo: string | null;
 }
 
+/** MNE-001-955 part 3 · What applying cash on account in another currency needs besides the functional path. */
+export interface ForeignApplication {
+  /** The receipt's currency and rate (customer_payments.exchange_rate), and each invoice applied at its own rate. */
+  fx: ContextoCambiario;
+  /** The receipt's cash on account before this event, in its currency. */
+  onAccountBefore: string;
+  /** The allocation rows this event wrote: the PPD VAT is released for them alone. */
+  allocationIds: readonly string[];
+}
+
 /**
  * Aplicar saldo a cuenta a facturas, como evento posterior al cobro:
  * DR anticipo_clientes · CR cxc por lo aplicado, más la liberación de IVA
@@ -1525,12 +1666,21 @@ export interface AplicacionPosterior {
 // satisfied when the customer withholds it and remits it for us), so the PPD
 // release is on the cash plus the withholding; the withheld VAT is then
 // credited in the monthly computation (LIVA art. 5-D), from 1146.
+//
+// MNE-001-955 part 3: with `foreign`, the cash on account of a collection in
+// another currency, which 2150 holds at the receipt's rate. 2150 gives it back
+// at that rate, telescoped on what is left on account so the tranches return
+// exactly what the receipt credited; each invoice is settled at its own rate
+// (`receivableLines`); the PPD VAT leaves 2125 at the invoice's rate and is
+// caused at the receipt's, the day the money was collected (LIVA art. 1-B),
+// for these allocation rows only; the gap is realized FX (NIF B-15).
 export async function postReceiptApplicationEntry(
   client: pg.PoolClient,
   payment: PaymentRow,
   aplicaciones: AplicacionPosterior[],
   userId: string,
-  date: string
+  date: string,
+  foreign?: ForeignApplication
 ): Promise<{ entry: JournalEntry; ivaPorFactura: Map<string, string> }> {
   const total = aplicaciones.reduce((s, a) => s.plus(a.amount), new Decimal(0));
   const withheldIsr = aplicaciones.reduce((s, a) => s.plus(a.withholdingIsr ?? '0'), new Decimal(0));
@@ -1544,7 +1694,7 @@ export async function postReceiptApplicationEntry(
 
   // A cheque not cashed yet releases nothing: the caller stores 0 and the cashing releases it.
   if (cashBasis && !payment.holdsIvaUntilCashed) {
-    for (const app of aplicaciones) {
+    for (const app of foreign ? [] : aplicaciones) {
       const metodo = await resolveInvoiceMetodoPago(client, {
         id: app.invoiceId,
         entity_id: payment.entity_id,
@@ -1643,19 +1793,46 @@ export async function postReceiptApplicationEntry(
   }
 
   const roles = await roleAccounts(client, payment.entity_id, ['cxc', 'anticipo_clientes']);
-  const entry = await createJournalEntry(
-    payment.entity_id,
-    date,
-    JournalEntryType.AUTO_PAYMENT,
-    [
-      `Application of ${payment.payment_number}`,
-      ...(documentos.length ? [`IVA caused on collection: ${documentos.join(', ')}`] : []),
-      ...(iepsDocs.length ? [`IEPS caused on collection: ${iepsDocs.join(', ')}`] : []),
-      ...(twice.length ? [`advance IVA caused twice in ${twice.join(', ')}`] : []),
-      ...beforeCashing,
-      ...(deferred.greaterThan(0) ? [`advance IVA ${deferred.toFixed(4)} deferred to the cheque's cashing`] : []),
-    ].join(' · '),
-    [
+  if (foreign) {
+    if (advanceIva.plus(iepsTaken).plus(withheldIsr).plus(withheldIva).greaterThan(0)) {
+      const params = { currency: foreign.fx.moneda, amount: total.toFixed(2), vat: advanceIva.toFixed(2) };
+      throw new AccountingError('FX_AR_ON_ACCOUNT_NOT_WIRED', { key: 'error.FX_AR_ON_ACCOUNT_NOT_WIRED.withholding', params });
+    }
+    // Decision review #1501: a check not cashed yet holds its VAT in another currency too.
+    const vat = payment.holdsIvaUntilCashed
+      ? { lines: [], documents: [], items: [] }
+      : await ivaReclassLines(client, 'issued', payment, ivaFxOf(foreign.fx), foreign.allocationIds);
+    for (const item of vat.items) ivaPorFactura.set(item.documentId, item.amount);
+    documentos.push(...vat.documents);
+    ivaLines.push(...vat.lines);
+  }
+  // 2150 gives back q(left before × rate) − q(left after × rate): the truthful line and the cent it misses.
+  const atReceiptRate = (x: Decimal): Decimal =>
+    new Decimal(convertirAFuncional(x.toFixed(4), foreign?.fx.tasaPago ?? '1', foreign?.fx.monedaFuncional));
+  const left = new Decimal(foreign?.onAccountBefore ?? '0');
+  const rounding = atReceiptRate(left).minus(atReceiptRate(left.minus(total))).minus(atReceiptRate(total));
+  const lines: JeLine[] = foreign
+    ? [
+      {
+        account_id: requireRole(roles, 'anticipo_clientes'),
+        debit_amount: atReceiptRate(total).toFixed(4),
+        credit_amount: null,
+        description: `On-account applied ${payment.payment_number}`,
+        currency_code: foreign.fx.moneda,
+        foreign_debit: total.toFixed(4),
+        exchange_rate: foreign.fx.tasaPago,
+      },
+      ...(rounding.isZero() ? [] : [{
+        account_id: requireRole(roles, 'anticipo_clientes'),
+        debit_amount: rounding.greaterThan(0) ? rounding.toFixed(4) : null,
+        credit_amount: rounding.greaterThan(0) ? null : rounding.abs().toFixed(4),
+        description: `On-account rounding at ${foreign.fx.tasaPago} ${payment.payment_number}`,
+      }]),
+      ...(await receivableLines(client, payment.entity_id, requireRole(roles, 'cxc'), foreign.fx, payment.payment_number)),
+      ...ivaLines,
+      ...iepsLines,
+    ]
+    : [
       {
         account_id: requireRole(roles, 'anticipo_clientes'),
         debit_amount: total.minus(advanceIva).minus(iepsTaken).toFixed(4),
@@ -1671,7 +1848,25 @@ export async function postReceiptApplicationEntry(
       },
       ...ivaLines,
       ...iepsLines,
-    ],
+    ];
+  const realised = foreign ? await realisedDifferenceLine(client, payment.entity_id, lines, payment.payment_number, foreign.fx) : null;
+  if (realised?.line) lines.push(realised.line);
+  const entry = await createJournalEntry(
+    payment.entity_id,
+    date,
+    JournalEntryType.AUTO_PAYMENT,
+    [
+      `Application of ${payment.payment_number}`,
+      ...(documentos.length ? [`IVA caused on collection: ${documentos.join(', ')}`] : []),
+      ...(iepsDocs.length ? [`IEPS caused on collection: ${iepsDocs.join(', ')}`] : []),
+      ...(twice.length ? [`advance IVA caused twice in ${twice.join(', ')}`] : []),
+      ...beforeCashing,
+      ...(deferred.greaterThan(0) ? [`advance IVA ${deferred.toFixed(4)} deferred to the cheque's cashing`] : []),
+      ...(realised && realised.difference.tipo !== 'ninguna'
+        ? [`realized FX ${realised.difference.tipo === 'utilidad' ? 'gain' : 'loss'} ${realised.difference.montoFuncional} ${foreign?.fx.monedaFuncional}`]
+        : []),
+    ].join(' · '),
+    lines,
     userId,
     // Fuera del índice parcial uq_je_document_source a propósito: un cobro
     // puede tener VARIOS eventos de aplicación, cada uno con su asiento.
@@ -1721,6 +1916,10 @@ async function withholdingLines(
  *
  * MNE-001-678: dated `date`, the day of the application, never the process
  * clock: the IVA it credits belongs to that day's month.
+ *
+ * NOTE: every amount is posted as the document states it, unconverted, so
+ * this takes a payment in the functional currency only: `applyVendorPayment`
+ * refuses a foreign one (decision review #1506).
  */
 export async function postVendorApplicationEntry(
   client: pg.PoolClient,
@@ -2141,13 +2340,18 @@ export const RECEIPT_REVERSAL_IVA_SOURCE = 'receipt_reversal_iva';
  * this entry takes it out again (DR iva_trasladado_no_cobrado · CR
  * iva_trasladado), dated with the mirrors, so 2125 ends at the IVA of the
  * balances the reversal reopened (LIVA arts. 1-B and 7).
+ *
+ * MNE-001-1195 · `date` is the reversal's, the one its mirrors carry: the
+ * process clock (`new Date()`, read by its local fields) booked it on the
+ * next day on a server in UTC after 18:00 in Mexico City.
  */
 export async function postReceiptReversalVatEntry(
   client: pg.PoolClient,
   payment: { id: string; entity_id: string; payment_number: string },
   amount: string,
   notes: string,
-  userId: string
+  userId: string,
+  date: string
 ): Promise<JournalEntry> {
   const { from, to } = reclassRoles('issued');
   const roles = await roleAccounts(client, payment.entity_id, [from, to]);
@@ -2155,7 +2359,7 @@ export async function postReceiptReversalVatEntry(
     're-parks only what the reopened balance carries (LIVA arts. 1-B, 7)';
   return createJournalEntry(
     payment.entity_id,
-    new Date(),
+    date,
     JournalEntryType.AUTO_PAYMENT,
     `Reversal of ${payment.payment_number} · IVA kept in ${to}`,
     [
@@ -2175,12 +2379,14 @@ export async function postReceiptReversalVatEntry(
  * reversal. One pair per note takes it out (DR anticipo_clientes · CR
  * iva_trasladado), with the source of the reversal's IVA correction and
  * dated with the mirrors, so the reversal ends as one before the note would.
+ * `date` is the reversal's (MNE-001-1195), as `postReceiptReversalVatEntry`'s.
  */
 export async function postReceiptReversalRestitutionEntry(
   client: pg.PoolClient,
   payment: { id: string; entity_id: string; payment_number: string },
   restitutions: readonly { noteNumber: string; iva: string }[],
-  userId: string
+  userId: string,
+  date: string
 ): Promise<JournalEntry> {
   const { to } = reclassRoles('issued');
   const roles = await roleAccounts(client, payment.entity_id, ['anticipo_clientes', to]);
@@ -2194,7 +2400,7 @@ export async function postReceiptReversalRestitutionEntry(
   });
   return createJournalEntry(
     payment.entity_id,
-    new Date(),
+    date,
     JournalEntryType.AUTO_PAYMENT,
     `Reversal of ${payment.payment_number} · restitution from kept cash out of anticipo_clientes`,
     lines,
@@ -2445,9 +2651,10 @@ export async function postVendorPaymentEntry(
   const bank = await bankAccountOf(client, payment.entity_id, payment.bank_account_id);
   const bankId = bank.glAccountId;
   const bankAmount = await declaredBankAmount(client, payment, bank, fx);
+  await assertForeignPaymentNamesBank(client, payment, bank, fx);
   const iva = payment.holdsIvaUntilCashed
     ? { lines: [], documents: [], items: [] }
-    : await ivaReclassLines(client, 'received', payment, fx ? ivaFxOf(fx) : undefined);
+    : await ivaReclassLines(client, 'received', payment, fx ? await vatFxOf(client, payment, fx, bankAmount) : undefined);
   // The IVA each application born with this payment released, 0 included,
   // stored on its row (105) so `payment unapply` re-parks it exactly instead
   // of re-deriving it under another context.

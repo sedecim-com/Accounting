@@ -121,6 +121,11 @@ beforeAll(async () => {
   f = await crearInquilino('MNE-001-862 pesos to the cent');
   enterTenant(f.tenantId);
   await seedPolicies({ tenantId: f.tenantId });
+  // MNE-001-957: January closes with its dollars unrevalued, which the close
+  // now refuses by default. This file measures the cents of the trial
+  // balance, not the revaluation (which would move February's figures), so
+  // the firm answers that a month with foreign balances closes with a warning.
+  await resolvePolicy({ tenantId: f.tenantId }, 'fx_revaluation_missing_at_close', 'warn', f.userId);
   for (const [day, rate] of [[JAN, '17.1141'], [FEB, '17.0950'], [MAR, '17.1141']]) {
     await fijarTipo({ par: exigirPar('USD/MXN'), fecha: day, tasa: rate, fuente: 'dof', creadoPor: f.userId });
   }
@@ -191,11 +196,12 @@ describe('MNE-001-862 · the cent between the converted lines and the converted 
 describe('MNE-001-862 · what was posted before, at four decimals', () => {
   it('an earlier foreign entry is still reversed, and its mirror is what was posted', async () => {
     // As develop posted USD 33.35 at 17.1141 before this task: 570.7552 on both sides.
+    // A hand entry: an invoice's would be refused by `entry reverse`, which names `invoice void` (MNE-001-952).
     const id = uuidv4();
     await query(
       `INSERT INTO journal_entries (id, entry_number, entry_type, entity_id, fiscal_period_id, entry_date,
-         status, description, created_by, source_type)
-       VALUES ($1, $2, 'auto_invoice', $3, $4, $5::date, 'draft', 'Factura en dolares anterior', $6, 'invoice')`,
+         status, description, created_by)
+       VALUES ($1, $2, 'standard', $3, $4, $5::date, 'draft', 'Venta en dolares anterior, a mano', $6)`,
       [id, `OLD-${id.slice(0, 8)}`, f.entityId, f.periodos[3], MAR, f.userId]
     );
     await query(

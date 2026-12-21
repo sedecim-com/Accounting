@@ -1,6 +1,8 @@
 import Decimal from 'decimal.js';
 import type { CfdiFacts } from './cfdi-facts.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
+import type { TranslationKey } from '../../i18n/index.js';
+import { getPolicySpec } from '../policy/pending-catalog.js';
 
 // ============================================================
 // DECISION POINTS
@@ -21,6 +23,19 @@ export interface DecisionOption {
   label: string;
   /** Account role implied by this option, if applicable. */
   role?: string;
+  /**
+   * The catalog key of `label`, which holds the same English text and its
+   * Spanish twin, for the edge to render in the reader's language. A service
+   * does not resolve the language itself (plan criterion
+   * report-labels-come-from-the-catalog), so `label` stays the English text.
+   */
+  labelKey?: TranslationKey;
+  /**
+   * The answer asserts no deductibility of its own: it keeps the plain expense
+   * only while no other answer of the same CFDI moves it, and never contradicts
+   * one that does (decision-answers.ts, `answeredRole`).
+   */
+  defers?: true;
 }
 
 export interface DecisionPoint {
@@ -98,11 +113,21 @@ export interface PolicyThresholds {
   capitalizedNotDeductible?: string;
 }
 
+/**
+ * #1508: the inventory-method answers that send a purchase from a vendor of merchandise to cost
+ * of sales (5100) instead of asking for inventory: the periodic method (RLISR art. 83) books it as
+ * a purchase of the year, and no inventory control at all does the same; the year-end adjustment
+ * to the count is MNE-001-884's for both. Any other value, the perpetual one included, does not.
+ */
+export const purchasesToCostOfSales = (inventoryPolicy: string): boolean =>
+  inventoryPolicy === 'periodico' || inventoryPolicy === 'directo';
+
 export const DEFAULT_THRESHOLDS: PolicyThresholds = {
   capitalizationThreshold: CAPITALIZATION_THRESHOLD_MXN,
   restaurantPolicy: 'split_85',
   iepsTreatment: 'costo',
-  inventoryPolicy: 'directo',
+  // #1508: the panel's own default (perpetual, LISR art. 76 fr. XIV), never a second copy of it.
+  inventoryPolicy: getPolicySpec('lleva_inventarios')?.defaultValue ?? 'perpetuos',
   prepaidThreshold: PREPAID_THRESHOLD_MXN,
 };
 
@@ -181,16 +206,50 @@ const subtotalText = (f: CfdiFacts): string =>
       `at ${f.subtotalInBooks.rate} (received_cfdi_exchange_rate = ${f.subtotalInBooks.basis})`
     : money(f.subtotal, f.moneda);
 
-/** A received meal: by its product key or its description. */
+const receivedInvoice = (f: CfdiFacts): boolean => f.direction === 'recibido' && f.tipo === 'I';
+
+/**
+ * Decision review #1507 · A received CFDI with a bar concept, c_ClaveProdServ 90101502
+ * (Bares). LISR art. 28 fr. XX: consumption in bars is in no case deductible.
+ * That is the norm and not a choice, so no question and no panel key:
+ * the classifier takes the whole CFDI, with its VAT (LIVA art. 5o. fr. I), to the
+ * non-deductible expense. A bar line beside a restaurant line takes the CFDI with it:
+ * the entry is one expense line, and 8.5 % of a bar is the one figure the law forbids.
+ */
+export const isBarBill = (f: CfdiFacts): boolean => receivedInvoice(f) && f.clavesProdServ.includes(BAR_KEY);
+
+/** A catering or work-site cafeteria key: a canteen of LISR art. 28 fr. XXI or an event, not a restaurant by its key. */
+const hasAskedFoodKey = (f: CfdiFacts): boolean =>
+  f.clavesProdServ.some((c) => ASKED_FOOD_PREFIXES.some((p) => c.startsWith(p)));
+
+/**
+ * A received restaurant meal, by its product key: the class 9010 with no bar, catering
+ * or cafeteria key. Only this one is split under the panel's `split_85` unanswered.
+ */
 const isRestaurantMeal = (f: CfdiFacts): boolean =>
-  f.direction === 'recibido' &&
-  f.tipo === 'I' &&
-  (f.clavesProdServ.some((c) => RESTAURANTE_PREFIXES.some((p) => c.startsWith(p))) ||
+  receivedInvoice(f) &&
+  !isBarBill(f) &&
+  !hasAskedFoodKey(f) &&
+  f.clavesProdServ.some((c) => RESTAURANTE_PREFIXES.some((p) => c.startsWith(p)));
+
+/**
+ * Decision review #1507 · Food that is not a restaurant meal by its key: catering or a
+ * cafeteria, or a meal only its description names. The panel's answer on restaurant
+ * meals does not reach it and nothing is split until a person answers for the CFDI.
+ */
+const isFoodToConfirm = (f: CfdiFacts): boolean =>
+  receivedInvoice(f) &&
+  !isBarBill(f) &&
+  !isRestaurantMeal(f) &&
+  (hasAskedFoodKey(f) ||
     // Matches Spanish wording in real invoice descriptions — do not translate.
     /\b(restaurante|consumo de alimentos|comida)\b/i.test(f.conceptosDescripcion));
 
 /** The answer that splits the meal, of the meal question and of its panel key (MNE-001-908). */
 export const RESTAURANT_SPLIT = 'split_85';
+
+/** Decision review #1507 · The question on food that is not a restaurant meal by its key. */
+export const FOOD_TO_CONFIRM = 'food_service_kind';
 
 /**
  * MNE-001-908 · The deductible share of an amount at the rate of LISR art. 28
@@ -220,8 +279,20 @@ export function lawFiguresNeeded(
   if (decisionIds.includes('consumo_restaurante') && (meal === undefined || meal === RESTAURANT_SPLIT) && isRestaurantMeal(f)) {
     needed.push('restaurantRate');
   }
+  // Decision review #1507: food asked per document reads the rate only once a person answered split_85.
+  if (decisionIds.includes(FOOD_TO_CONFIRM) && answers[FOOD_TO_CONFIRM] === RESTAURANT_SPLIT && isFoodToConfirm(f)) {
+    needed.push('restaurantRate');
+  }
   return needed;
 }
+
+/**
+ * #1508 · A received CFDI of a vendor marked as a supplier of merchandise for resale, on
+ * an entity that keeps perpetual inventories (LISR art. 76 fr. XIV): the purchase may be
+ * inventory at any amount, so the threshold does not decide whether it is asked.
+ */
+const merchandiseOnPerpetual = (f: CfdiFacts, t: PolicyThresholds): boolean =>
+  f.vendorSuppliesMerchandise === true && t.inventoryPolicy === 'perpetuos';
 
 /** c_ClaveProdServ keys that usually indicate a fixed asset (SAT chapters). */
 const ACTIVO_FIJO_PREFIXES = ['4321', '5611', '5612', '2411', '2513', '4610', '3910'];
@@ -230,10 +301,22 @@ const ACTIVO_FIJO_PREFIXES = ['4321', '5611', '5612', '2411', '2513', '4610', '3
  * banquets, cafeterias and take-away (SAT catalogue catCFDI_V_4_20261120.xls, read
  * 2026-12-01). MNE-001-908: the list named 9011 (hotels), 9012 (travel agents) and
  * 5010 (dried fruit), which the split of a meal would have cut to 8.5 %.
+ * Decision review #1507: a bar and catering or cafeteria keys are carved out below.
  */
 const RESTAURANTE_PREFIXES = ['9010'];
-/** Fuel keys. */
-const COMBUSTIBLE_PREFIXES = ['1510'];
+/** 90101502 Bares (c_ClaveProdServ, class 9010): never deductible, LISR art. 28 fr. XX. */
+const BAR_KEY = '90101502';
+/** 90101600-90101604 banquets and catering, 90101700-90101701 cafeterias: asked, not split. */
+const ASKED_FOOD_PREFIXES = ['901016', '901017'];
+/**
+ * Fuel keys: the class 1510 of c_ClaveProdServ, and, decision review #1511, the
+ * three gaseous fuels of the class 1511 a vehicle can burn: 15111510 LP gas,
+ * 15111511 liquefied natural gas and 15111512 natural gas. The rest of 1511
+ * (gaseous additives) is not fuel.
+ */
+const COMBUSTIBLE_PREFIXES = ['1510', '15111510', '15111511', '15111512'];
+/** Decision review #1511 · The answer that sends a fuel back to the general cash limit. */
+export const NOT_VEHICLE_FUEL = 'not_vehicle_fuel';
 
 export const DECISIONS: DecisionPoint[] = [
   // ── Classification of the disbursement ──
@@ -241,10 +324,13 @@ export const DECISIONS: DecisionPoint[] = [
     id: 'gasto_vs_activo',
     severity: 'blocking',
     question: 'Is this disbursement capitalized as a fixed asset or recorded as a period expense?',
-    context: (f) =>
+    context: (f, t = DEFAULT_THRESHOLDS) =>
       `${f.emisorNombre} · ${subtotalText(f)} · "${f.conceptosDescripcion.slice(0, 160)}"\n` +
-      `The amount exceeds the effective capitalization threshold ` +
-      `or the product key suggests a fixed-asset good.\n` +
+      (merchandiseOnPerpetual(f, t)
+        ? `The vendor is marked as a supplier of merchandise for resale and lleva_inventarios is perpetuos: ` +
+          `inventory is offered whatever the amount (LISR art. 76 fr. XIV).\n`
+        : `The amount exceeds the effective capitalization threshold ` +
+          `or the product key suggests a fixed-asset good.\n`) +
       `Note: capitalizing books the amount to the fixed-asset account. To depreciate it, ` +
       `register the asset card afterwards (mnemosine asset create --contabilizacion ya_contabilizado) ` +
       `and the monthly run will pick it up: the deduction does not appear without the card.`,
@@ -266,13 +352,19 @@ export const DECISIONS: DecisionPoint[] = [
       { value: 'inventario', label: 'Inventory (good for resale)', role: 'inventario' },
     ],
     topic: (f) => `clasificacion_desembolso:${f.emisorRfc}`,
+    // #1508: a vendor of merchandise raises it whatever the amount on perpetual inventories, and
+    // on periodic or direct-cost books the amount alone no longer does: its purchase is cost of
+    // sales (cfdi-classifier.ts).
     applies: (f, t = DEFAULT_THRESHOLDS) =>
       f.direction === 'recibido' &&
       f.tipo === 'I' &&
-      (thresholdSubtotal(f) >= t.capitalizationThreshold ||
+      (merchandiseOnPerpetual(f, t) ||
+        (thresholdSubtotal(f) >= t.capitalizationThreshold &&
+          !(f.vendorSuppliesMerchandise === true && purchasesToCostOfSales(t.inventoryPolicy))) ||
         f.clavesProdServ.some((c) => ACTIVO_FIJO_PREFIXES.some((p) => c.startsWith(p)))),
     basis:
-      'LISR arts. 31-38 (investments and depreciation). The threshold is company policy. ' +
+      'LISR arts. 31-38 (investments and depreciation); LISR art. 76 fr. XIV (perpetual inventory control). ' +
+      'The threshold is company policy. ' +
       'The depreciation engine exists (services/assets/depreciation.ts) but has no caller and ' +
       'no way to register an asset, so capitalizing here is a posting, not a schedule.',
   },
@@ -390,6 +482,34 @@ export const DECISIONS: DecisionPoint[] = [
     basis: 'LISR art. 28 sec. XX.',
   },
   {
+    // Decision review #1507: blocking, and every option names its role, so a person
+    // answers it per document (decision-answers.ts) and the panel's answer on
+    // restaurant meals never does.
+    id: FOOD_TO_CONFIRM,
+    severity: 'blocking',
+    question: 'Food that is not a restaurant meal by its product key. How should I record it?',
+    context: (f) =>
+      `${f.emisorNombre} · ${money(f.subtotal, f.moneda)} · product keys ${f.clavesProdServ.join(', ')} · ` +
+      `"${f.conceptosDescripcion.slice(0, 160)}"\n` +
+      (hasAskedFoodKey(f)
+        ? 'Its product key is catering or a cafeteria (c_ClaveProdServ 901016xx, 901017xx). A canteen for the ' +
+          'workers is deductible only within LISR art. 28 fr. XXI; a meal in a restaurant only at the share of fr. XX.'
+        : 'Only its description names a meal: its product key is not of the class 9010.') +
+      '\nNothing is split until this is answered.',
+    options: [
+      { value: RESTAURANT_SPLIT, label: 'A restaurant meal: split into the deductible share and the non-deductible share', role: 'gasto' },
+      {
+        value: 'no_deducible',
+        label: 'Entirely non-deductible (a canteen outside the limits of LISR art. 28 fr. XXI, or not a business expense)',
+        role: 'gasto_no_deducible',
+      },
+      { value: 'gasto', label: 'Entirely deductible (a canteen within LISR art. 28 fr. XXI, or not a meal)', role: 'gasto' },
+    ],
+    topic: (f) => `${FOOD_TO_CONFIRM}:${f.emisorRfc}`,
+    applies: isFoodToConfirm,
+    basis: 'LISR art. 28 secs. XX and XXI.',
+  },
+  {
     id: 'combustible_efectivo',
     severity: 'blocking',
     question: 'Fuel paid in cash: not deductible regardless of the amount. How should I record it?',
@@ -397,13 +517,23 @@ export const DECISIONS: DecisionPoint[] = [
     options: [
       { value: 'no_deducible', label: 'Non-deductible expense', role: 'gasto_no_deducible' },
       { value: 'gasto', label: 'Deductible — the payment method will be corrected', role: 'gasto' },
+      // Decision review #1511: LP gas for a kitchen, heating oil or coal is not the fuel of
+      // LISR art. 27 fr. III second paragraph; its cash payment answers to the general limit,
+      // which the cash question asks on its own when the total passes it.
+      {
+        value: NOT_VEHICLE_FUEL,
+        label: 'Not fuel for vehicles: the general cash limit applies',
+        labelKey: 'inbox.decision.combustible_efectivo.not_vehicle_fuel',
+        role: 'gasto',
+        defers: true,
+      },
     ],
     topic: (f) => `combustible_efectivo:${f.emisorRfc}`,
     applies: (f) =>
       f.direction === 'recibido' &&
       f.pagadoEnEfectivo &&
       f.clavesProdServ.some((c) => COMBUSTIBLE_PREFIXES.some((p) => c.startsWith(p))),
-    basis: 'LISR art. 27 sec. III (fuel: always through banking channels).',
+    basis: 'LISR art. 27 sec. III, second paragraph (fuel for vehicles: always through banking channels); LIVA art. 5 sec. I.',
   },
 
   // ── Account and dimensions ──
@@ -445,6 +575,8 @@ export const DECISIONS: DecisionPoint[] = [
   },
 
   // ── IEPS ──
+  // NOTE(#694): the roles of these options name where the IEPS line goes (MNE-001-494), not the
+  // expense line: the classifier skips this answer when it re-roles the expense line.
   {
     id: 'ieps_acreditable',
     severity: 'advisory',

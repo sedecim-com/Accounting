@@ -11,10 +11,30 @@ import type { Periodo } from './inpc/periodo.js';
 import { rangoDelMes, type Hallazgo } from '../sat/diot/index.js';
 import { FILING_ROUNDING_POLICY, readFilingRounding, roundToWhole, toCents, type FilingRounding } from './iva-workpaper.js';
 import {
+  coefficientReturnsNotCaptured,
   corporateIncomeTaxRateAt,
   incomeTaxInputForPayment,
+  provisionalPaymentDueOn,
   type IncomeTaxInput,
 } from './provisional-income-tax-inputs.js';
+import {
+  ASSET_SALE_GAIN_ROLE,
+  ASSET_SALE_LOSS_ROLE,
+  assetSaleFindings,
+  assetSalesInRange,
+  untracedGainEntries,
+} from './provisional-isr-asset-sales.js';
+import { assetSaleTaxSchedules, type AssetSaleTaxSchedule } from './asset-sale-tax-schedule.js';
+import { deductionControlFor, type DeductionControl } from './deduction-control.js';
+import { LegalParameterUnavailableError } from '../jurisdiction/legal-parameters.js';
+import { provisionalPaymentsBefore } from './filed-returns.js';
+import { priorProvisionalFrom, type PriorProvisionalPayments } from './provisional-isr-prior-payments.js';
+import {
+  CUSTOMER_ADVANCES_POLICY,
+  readCustomerAdvancesTreatment,
+  treatedAdvancesInRange,
+  type CustomerAdvancesTreatment,
+} from './provisional-isr-customer-advances.js';
 
 // ============================================================
 // THE MONTHLY WORKPAPER, PART 2/3: PROVISIONAL ISR OF A LEGAL ENTITY
@@ -23,12 +43,18 @@ import {
 // LISR art. 14, cumulative from January to the month of the payment:
 //
 //   nominal income (the ledger's revenue accounts, year to date)
-//   × profit coefficient (the annual return the law picks, MNE-001-115)
+//   × profit coefficient (the annual return the law picks, MNE-001-115:
+//     the last filed or due by the payment's due date, or an older one only
+//     when every return after it was captured as giving none; otherwise
+//     ISR-WP-COEFFICIENT-STALE blocks, decision review #1507),
+//     in 2027 times the factor of the decree of DOF 13-11-2026 when it
+//     applies (deduction-control.ts, #1486), not cut to four decimals
 //   = estimated profit
 //   − PTU paid in the year, in equal eighths from May to December (fr. II)
 //   − tax losses pending amortization, from the PREVIOUS year's return
 //     only, updated by INPC (art. 57), never more than what is left of the
-//     profit
+//     profit, nor, from 2027, than its share of it under art. 78-D or the
+//     decree's second article, fr. I b) (one cap when both apply)
 //   = taxable base
 //   × corporate rate (legal_parameters, in force at the end of the month)
 //   − provisional payments already made this year
@@ -42,14 +68,35 @@ import {
 // has to be taken out of it. The accounts with the sales-returns role are
 // the panel's `provisional_isr_sales_returns`: by default a deduction of the
 // annual return (LISR art. 25 fr. I), out of the nominal income, which is
-// how the coefficient's denominator is built. Two things the ledger cannot
-// say, the paper warns about instead of guessing: customer advances, which
-// LISR art. 17 fr. I accumulates when collected (anticipo_clientes mixes
-// advance CFDIs at their subtotal, and advances and the excess of a
-// collection recorded with their IVA treatment at their base, MNE-001-458 and
-// MNE-001-462, with on-account remainders the service records with no
-// treatment, which carry their IVA), and non-accumulable revenue such as dividends from Mexican
-// entities (art. 16), which has no role of its own yet.
+// how the coefficient's denominator is built.
+//
+// CUSTOMER ADVANCES, which LISR art. 17 fr. I c) accumulates when collected,
+// are the panel's `provisional_isr_customer_advances` (MNE-001-914,
+// provisional-isr-customer-advances.ts). anticipo_clientes mixes advance
+// CFDIs at their subtotal, advances and the excess of a collection recorded
+// with their IVA treatment at their base (MNE-001-458, MNE-001-462), and
+// on-account remainders recorded with no treatment, which carry their IVA.
+// Under `add` (default) the net credit of the year of the treated ones is in
+// the nominal income, their application to the invoice taking it back out,
+// and the rest is warned about with its amount, which the ledger cannot
+// split from its IVA; under `warn_only` every credit is warned about.
+//
+// NON-ACCUMULABLE REVENUE (decision review #1507): art. 14 takes the
+// accumulable income as the nominal income, and art. 16 names revenue that
+// is not accumulable under this Title, such as dividends from Mexican
+// entities. Which account holds it is the administrator's call: the accounts
+// of `NON_ACCUMULABLE_ROLE` below, set with `account role set` (no seed maps
+// it), stay out of the nominal income, and the paper lists each one with what
+// it moved in the year by a non-blocking finding. Without the role every
+// revenue account is in, as before.
+//
+// THE GAIN ON THE SALE OF A FIXED ASSET (decision review #1505): the
+// accounts of the asset-sale gain role carry a BOOK gain and stay out of
+// the nominal income; LISR art. 18 fr. IV accumulates the fiscal one, which
+// the per-sale schedule of MNE-001-1045 gives (asset-sale-tax-schedule.ts):
+// each gain of the year to date enters the nominal income, a loss waits for
+// the annual return, and a sale whose schedule cannot be computed stops the
+// paper by name (provisional-isr-asset-sales.ts).
 //
 // WITHHELD ISR is read per entry: an entry whose lines on the role accounts
 // net to a debit withheld that amount. The opening balance is last year's
@@ -64,9 +111,16 @@ import {
 // solo_el_pago runs the chain in cents and adjusts only the payment. Every
 // line keeps both columns.
 //
-// Two figures a person captures, as the IVA's prior balance in favor: the
-// PTU paid in the year and the provisional payments already made, because
-// `filing record` keeps no amounts yet.
+// THE PROVISIONAL PAYMENTS ALREADY MADE come from the record of filed
+// returns (MNE-001-912): the payment each earlier return of the year in force
+// determined (provisional-isr-prior-payments.ts). A person's figure wins with
+// its reason, as the IVA's prior balance in favour does (MNE-001-386).
+//
+// The PTU paid in the year is captured by a person: the record does not keep
+// it. From the May payment the PTU paid is
+// in the chain (fr. II a)), so an omitted one blocks the paper by
+// ISR-WP-PTU-NOT-CAPTURED instead of reading as 0.00 (decision review #1507);
+// a person who paid none says 0. Before May it subtracts nothing either way.
 //
 // Nothing is filed: a person reviews this workpaper and declares.
 // ============================================================
@@ -79,6 +133,13 @@ export interface ProvisionalIncomeTaxFigures {
   ptuDeductible: string;
   /** Pending losses already updated to the month of application. */
   pendingLosses: string;
+  /**
+   * #1486 · the factor of the decree of DOF 13-11-2026, second article, fr. I
+   * a), when it applies: the coefficient is multiplied by it, with no cut.
+   */
+  coefficientFactor?: string;
+  /** #1486 · the share of the profit after PTU that losses may reduce (art. 78-D, fr. I b)), when a rule caps them. */
+  lossShare?: string;
   rate: string;
   priorProvisionalPayments: string;
   withheldIncomeTax: string;
@@ -100,10 +161,14 @@ const max0 = (d: Decimal): Decimal => Decimal.max(d, 0);
 
 function chain(f: ProvisionalIncomeTaxFigures, adjust: (d: Decimal.Value) => Decimal): Array<[string, Decimal]> {
   const income = adjust(f.nominalIncome);
-  const profit = adjust(income.times(f.profitCoefficient));
+  // The factored coefficient keeps every decimal of the product (#1486): RLISR
+  // art. 10 cuts to four the coefficient of art. 14 fr. I, the captured one.
+  const coefficient = new Decimal(f.profitCoefficient).times(f.coefficientFactor ?? 1);
+  const profit = adjust(income.times(coefficient));
   const ptu = adjust(f.ptuDeductible);
   const afterPtu = max0(profit.minus(ptu));
-  const losses = Decimal.min(adjust(f.pendingLosses), afterPtu);
+  const cap = f.lossShare === undefined ? afterPtu : adjust(afterPtu.times(f.lossShare));
+  const losses = Decimal.min(adjust(f.pendingLosses), cap);
   const base = afterPtu.minus(losses);
   const tax = adjust(base.times(f.rate));
   const prior = adjust(f.priorProvisionalPayments);
@@ -141,6 +206,9 @@ export function settleProvisionalIncomeTax(
 
 export const SALES_RETURNS_POLICY = 'provisional_isr_sales_returns';
 
+/** #1507 · revenue an administrator marked as not accumulable (LISR art. 16): out of the nominal income. */
+export const NON_ACCUMULABLE_ROLE = 'ingreso_no_acumulable_isr';
+
 export type SalesReturnsTreatment = 'deduction' | 'net_of_income';
 
 const KNOWN_TREATMENTS: readonly SalesReturnsTreatment[] = ['deduction', 'net_of_income'];
@@ -161,9 +229,14 @@ export async function readSalesReturnsTreatment(
   return value;
 }
 
+/** LISR art. 14 fr. II a): the payment of May is the first that subtracts the PTU paid. */
+export const FIRST_PTU_MONTH = 5;
+
 /** LISR art. 14 fr. II: the year's PTU, in equal eighths from May, cumulatively. */
 export function ptuDeductibleIn(month: number, ptuPaidInYear: Decimal.Value): Decimal {
-  return month < 5 ? new Decimal(0) : new Decimal(ptuPaidInYear).times(month - 4).dividedBy(8);
+  return month < FIRST_PTU_MONTH
+    ? new Decimal(0)
+    : new Decimal(ptuPaidInYear).times(month - FIRST_PTU_MONTH + 1).dividedBy(8);
 }
 
 /**
@@ -186,10 +259,17 @@ export interface ProvisionalIncomeTaxOptions {
   entityId: string;
   year: number;
   month: number;
-  /** PTU paid in the year (LFT art. 122). Captured by a person. */
+  /**
+   * PTU paid in the year (LFT art. 122). Captured by a person; from May an
+   * omitted one blocks the paper (ISR-WP-PTU-NOT-CAPTURED), and 0 is a capture.
+   */
   ptuPaidInYear?: string;
-  /** Provisional ISR already paid for earlier months of the year. Captured by a person. */
+  /**
+   * MNE-001-912 · a person's figure for the provisional payments already made
+   * instead of the record's, and why: both or neither.
+   */
   priorProvisionalPayments?: string;
+  priorProvisionalReason?: string;
   client?: pg.PoolClient;
 }
 
@@ -200,14 +280,39 @@ export interface ProvisionalIncomeTaxWorkpaper {
   coefficient: IncomeTaxInput | null;
   losses: (IncomeTaxInput & { updatedTo: string; factor: string }) | null;
   rate: { value: string; effectiveFrom: string; sourceUrl: string } | null;
+  /** #1486 · the LISR reform of DOF 13-11-2026 on this payment; null while art. 14 applies alone. */
+  deductionControl: DeductionControl | null;
   /** Revenue accounts that moved in the year, credit positive: nominal income traces to them. */
   incomeAccounts: Array<{ code: string; name: string; amount: string }>;
   /** The sales-returns accounts, debit negative; they enter the nominal income only when netted. */
   salesReturns: { treatment: SalesReturnsTreatment; accounts: Array<{ code: string; name: string; amount: string }> };
-  /** Customer advances collected in the year (anticipo_clientes credits), which the paper does not add. */
+  /**
+   * Customer advances collected in the year (anticipo_clientes credits) the paper does not add: under
+   * `add`, those with no IVA treatment; under `warn_only`, all of them.
+   */
   advancesCollected: Array<{ code: string; amount: string }>;
+  /**
+   * MNE-001-914 · the panel's provisional_isr_customer_advances and, under `add`, the net credit of the
+   * year of the advances recorded with their IVA treatment, IN the nominal income, with the entries behind it.
+   */
+  customerAdvances: {
+    key: string;
+    value: CustomerAdvancesTreatment;
+    defined: boolean;
+    accounts: Array<{ code: string; amount: string }>;
+    accountIds: string[];
+    entryIds: string[];
+  };
   /** MNE-001-299 · the contract liability's net credit of the year, IN the nominal income (LISR art. 17 fr. I). */
   deferredRevenue: Array<{ code: string; amount: string }>;
+  /** #1505 · the book gain on asset sales (ASSET_SALE_GAIN_ROLE), credit positive: OUT of the nominal income. */
+  assetSaleGainAccounts: Array<{ code: string; amount: string }>;
+  /** #1507 · revenue accounts of NON_ACCUMULABLE_ROLE, credit positive: OUT of the nominal income. */
+  nonAccumulableAccounts: Array<{ code: string; name: string; amount: string }>;
+  /** MNE-001-1045 · one tax schedule per asset sold in the year to date. */
+  assetSaleSchedules: AssetSaleTaxSchedule[];
+  /** MNE-001-1045 · the sum of their gains, never a loss: IN the nominal income. */
+  assetSaleFiscalGain: string;
   withholdingAccounts: Array<{ code: string; amount: string }>;
   /** The entries `withheldInRange` COUNTED in the withheld figure: the line's trace, not every movement. */
   withholdingEntryIds: string[];
@@ -217,6 +322,8 @@ export interface ProvisionalIncomeTaxWorkpaper {
    * entries moved the account, and a trace over `incomeAccounts` would lose them.
    */
   incomeTraceAccounts: Array<{ id: string; code: string }>;
+  /** MNE-001-912 · where `figures.priorProvisionalPayments` comes from: the returns filed, or a person. */
+  priorProvisional: PriorProvisionalPayments;
   figures: ProvisionalIncomeTaxFigures;
   settlement: ProvisionalIncomeTaxSettlement | null;
   blockedBy: string[];
@@ -249,8 +356,14 @@ export async function buildProvisionalIncomeTaxWorkpaper(
   if (!Number.isInteger(month) || month < 1 || month > 12) {
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.isr_workpaper.month', params: { month: String(month) } }, 'month');
   }
-  const ptuPaid = amountOf(opts.ptuPaidInYear, 'ptuPaidInYear');
-  const prior = amountOf(opts.priorProvisionalPayments, 'priorProvisionalPayments');
+  const ptuPaid = opts.ptuPaidInYear === undefined ? null : amountOf(opts.ptuPaidInYear, 'ptuPaidInYear');
+  const priorReason = opts.priorProvisionalReason?.trim() || undefined;
+  if ((opts.priorProvisionalPayments === undefined) !== (priorReason === undefined)) {
+    throw new ValidationError({ key: 'filing.workpaper.prior_provisional_override_incomplete', params: {} }, 'priorProvisionalReason');
+  }
+  const priorOverride = priorReason === undefined
+    ? null
+    : { value: amountOf(opts.priorProvisionalPayments, 'priorProvisionalPayments'), reason: priorReason };
 
   const run = async (client: pg.PoolClient): Promise<ProvisionalIncomeTaxWorkpaper> => {
     const { rows: entity } = await client.query<{ tax_regime: string | null }>(
@@ -281,6 +394,14 @@ export async function buildProvisionalIncomeTaxWorkpaper(
         `La entidad tributa en el régimen ${regime}: el pago provisional del art. 14 LISR es del régimen general (601).`);
     }
 
+    // #1507 · LISR art. 14 fr. II a): from May the payment subtracts the PTU
+    // paid in the year by eighths. The ledger does not say what was paid, and
+    // an omitted figure is not a zero: the paper names it instead.
+    if (ptuPaid === null && month >= FIRST_PTU_MONTH) {
+      findings.push({ codigo: 'ISR-WP-PTU-NOT-CAPTURED', severidad: 'bloqueante',
+        mensaje: { key: 'filing.workpaper.isr.finding_ptu_not_captured', params: { period: `${year}-${pad(month)}`, year } } });
+    }
+
     const roundingPolicy = await getPolicy(ctx, FILING_ROUNDING_POLICY, client);
     const rounding = await readFilingRounding(ctx, client);
     const payment = { fiscalYear: year, month };
@@ -292,6 +413,16 @@ export async function buildProvisionalIncomeTaxWorkpaper(
           `vencer el pago de ${year}-${pad(month)} (LISR art. 14 fr. I). Captúralo con su declaración: ` +
           '`mnemosine annual figure record --kind profit_coefficient`; ' +
           `en el primer ejercicio de operaciones no hay pagos provisionales.`);
+    } else {
+      // #1507 · art. 14 fr. I: an older coefficient only when the later returns gave none.
+      const skipped = await coefficientReturnsNotCaptured(scope, payment, coefficient.sourceFiscalYear, client);
+      if (skipped.length > 0) {
+        findings.push({ codigo: 'ISR-WP-COEFFICIENT-STALE', severidad: 'bloqueante', mensaje: {
+          key: 'filing.workpaper.isr.finding_coefficient_stale',
+          params: { period: `${year}-${pad(month)}`, dueOn: provisionalPaymentDueOn(payment),
+            source: coefficient.sourceFiscalYear, year: skipped[0], years: [...skipped].reverse().join(', ') },
+        } });
+      }
     }
 
     // Pending losses come from the previous year's return, not from the one
@@ -323,6 +454,17 @@ export async function buildProvisionalIncomeTaxWorkpaper(
       }
     }
 
+    let deductionControl: DeductionControl | null = null;
+    try {
+      deductionControl = await deductionControlFor({
+        scope, payment, through, findings, client,
+        losses: losses ? { sourceFiscalYear: losses.sourceFiscalYear, amount: losses.value } : null,
+      });
+    } catch (e) {
+      if (!(e instanceof LegalParameterUnavailableError)) throw e;
+      block('ISR-WP-NO-DEDUCTION-CONTROL-LAW', e.message);
+    }
+
     let rate: ProvisionalIncomeTaxWorkpaper['rate'] = null;
     try {
       const r = await corporateIncomeTaxRateAt(through, client);
@@ -338,16 +480,19 @@ export async function buildProvisionalIncomeTaxWorkpaper(
       `SELECT DISTINCT account_id, role FROM account_roles
         WHERE tenant_id = $1 AND entity_id = $2
           AND role IN ('isr_retenido_a_favor', 'devolucion_ventas', 'anticipo_clientes',
-                       'ingreso_cobrado_por_anticipado')`,
-      [tenantId, entityId]
+                       'ingreso_cobrado_por_anticipado', $3, $4, $5)`,
+      [tenantId, entityId, ASSET_SALE_GAIN_ROLE, ASSET_SALE_LOSS_ROLE, NON_ACCUMULABLE_ROLE]
     );
     const withRole = (role: string) => new Set(roleRows.filter((r) => r.role === role).map((r) => r.account_id));
     const returnIds = withRole('devolucion_ventas');
     const advanceIds = withRole('anticipo_clientes');
+    const gainIds = withRole(ASSET_SALE_GAIN_ROLE);
+    const nonAccumulableIds = withRole(NON_ACCUMULABLE_ROLE);
 
     const treatment = await readSalesReturnsTreatment(ctx, client);
+    const advancesPolicy = await readCustomerAdvancesTreatment(ctx, client);
     const revenueMoved = balance
-      .filter((b) => b.account_type === 'revenue')
+      .filter((b) => b.account_type === 'revenue' && !gainIds.has(b.account_id) && !nonAccumulableIds.has(b.account_id))
       .map((b) => ({
         id: b.account_id, code: b.account_code, name: b.account_name,
         amount: new Decimal(b.credit_total).minus(b.debit_total),
@@ -370,7 +515,23 @@ export async function buildProvisionalIncomeTaxWorkpaper(
       .filter((b) => deferredIds.has(b.account_id))
       .map((b) => ({ id: b.account_id, code: b.account_code, amount: new Decimal(b.credit_total).minus(b.debit_total) }))
       .filter((b) => !b.amount.isZero());
-    const nominalIncome = [...incomeAccounts, ...deferredRevenue].reduce((acc, b) => acc.plus(b.amount), new Decimal(0));
+    // #1505 / MNE-001-1045 · the book gain is out of the revenue above; the
+    // fiscal gain of each sale of the year to date goes in, a loss does not.
+    const sales = await assetSalesInRange(client, entityId, [...gainIds, ...withRole(ASSET_SALE_LOSS_ROLE)], from, through);
+    const assetSaleSchedules = await assetSaleTaxSchedules(client, ctx, sales);
+    const assetSaleFiscalGain = assetSaleSchedules
+      .filter((x) => x.result !== null && new Decimal(x.result).greaterThan(0))
+      .reduce((acc, x) => acc.plus(x.result as string), new Decimal(0));
+    // MNE-001-914 · under `add`, each advance account's net credit of the year from the treated receipts.
+    const treated = advancesPolicy.value === 'add'
+      ? (await treatedAdvancesInRange(client, entityId, [...advanceIds], from, through)).byAccount
+      : new Map<string, { net: Decimal; credit: Decimal; entryIds: string[] }>();
+    const advancesAdded = balance
+      .filter((b) => advanceIds.has(b.account_id) && !(treated.get(b.account_id)?.net ?? new Decimal(0)).isZero())
+      .map((b) => ({ id: b.account_id, code: b.account_code, ...(treated.get(b.account_id) as { net: Decimal; entryIds: string[] }) }));
+    const nominalIncome = [...incomeAccounts, ...deferredRevenue]
+      .reduce((acc, b) => acc.plus(b.amount), assetSaleFiscalGain)
+      .plus(advancesAdded.reduce((acc, b) => acc.plus(b.net), new Decimal(0)));
     incomeTraceAccounts.push(...deferredRevenue.map((b) => ({ id: b.id, code: b.code })));
     if (deferredRevenue.length > 0) {
       findings.push({ codigo: 'ISR-WP-DEFERRED-REVENUE', severidad: 'aviso',
@@ -396,10 +557,22 @@ export async function buildProvisionalIncomeTaxWorkpaper(
     );
     const transferredTo = new Map(transferred.map((r) => [r.account_id, new Decimal(r.credit)]));
     const advancesCollected = balance
-      .map((b) => ({ b, credit: new Decimal(b.credit_total).minus(transferredTo.get(b.account_id) ?? 0) }))
+      .map((b) => ({ b, credit: new Decimal(b.credit_total).minus(transferredTo.get(b.account_id) ?? 0)
+        .minus(treated.get(b.account_id)?.credit ?? 0) }))
       .filter(({ b, credit }) => advanceIds.has(b.account_id) && !credit.isZero())
       .map(({ b, credit }) => ({ code: b.account_code, amount: credit.toFixed(4) }));
-    if (advancesCollected.length > 0) {
+    const listed = (xs: Array<{ code: string; amount: string }>): string => xs.map((a) => `${a.code}: ${a.amount}`).join(', ');
+    if (advancesAdded.length > 0) {
+      findings.push({ codigo: 'ISR-WP-ADVANCES-ADDED', severidad: 'aviso', mensaje: {
+        key: 'filing.workpaper.isr.finding_advances_added',
+        params: { accounts: listed(advancesAdded.map((b) => ({ code: b.code, amount: b.net.toFixed(4) }))) },
+      } });
+    }
+    if (advancesCollected.length > 0 && advancesPolicy.value === 'add') {
+      findings.push({ codigo: 'ISR-WP-ADVANCES', severidad: 'aviso', mensaje: {
+        key: 'filing.workpaper.isr.finding_advances_not_added', params: { accounts: listed(advancesCollected) },
+      } });
+    } else if (advancesCollected.length > 0) {
       findings.push({ codigo: 'ISR-WP-ADVANCES', severidad: 'aviso',
         mensaje: `Anticipos de clientes cobrados en el ejercicio (` +
           `${advancesCollected.map((a) => `${a.code}: ${a.amount}`).join(', ')}) no están en los ingresos ` +
@@ -408,17 +581,54 @@ export async function buildProvisionalIncomeTaxWorkpaper(
           `Súmalos sin IVA al declarar, menos los ya facturados.` });
     }
 
+    // #1505 · each sale whose schedule is blocked, and each other movement of
+    // the gain accounts, stops the paper.
+    const assetSaleGainAccounts = balance
+      .filter((b) => gainIds.has(b.account_id))
+      .map((b) => ({ code: b.account_code, amount: new Decimal(b.credit_total).minus(b.debit_total) }))
+      .filter((b) => !b.amount.isZero())
+      .map((b) => ({ code: b.code, amount: b.amount.toFixed(4) }));
+    const gainCodes = balance
+      .filter((b) => gainIds.has(b.account_id) && !(new Decimal(b.credit_total).isZero() && new Decimal(b.debit_total).isZero()))
+      .map((b) => b.account_code);
+    findings.push(...assetSaleFindings(
+      sales,
+      assetSaleSchedules,
+      await untracedGainEntries(client, entityId, [...gainIds], from, through),
+      gainCodes
+    ));
+
+    // #1507 · what the administrator marked as not accumulable (art. 16) is
+    // out of the revenue above; the paper says which accounts and how much.
+    const nonAccumulableAccounts = balance
+      .filter((b) => b.account_type === 'revenue' && nonAccumulableIds.has(b.account_id) && !gainIds.has(b.account_id))
+      .map((b) => ({ code: b.account_code, name: b.account_name, amount: new Decimal(b.credit_total).minus(b.debit_total) }))
+      .filter((b) => !b.amount.isZero())
+      .map((b) => ({ ...b, amount: b.amount.toFixed(4) }));
+    if (nonAccumulableAccounts.length > 0) {
+      findings.push({ codigo: 'ISR-WP-NON-ACCUMULABLE', severidad: 'aviso', mensaje: {
+        key: 'filing.workpaper.isr.finding_non_accumulable',
+        params: { accounts: nonAccumulableAccounts.map((b) => `${b.code} ${b.name}: ${b.amount}`).join(', ') },
+      } });
+    }
+
     const { accounts: withholdingAccounts, entryIds: withholdingEntryIds } = await withheldInRange(
       client, entityId, [...withRole('isr_retenido_a_favor')], from, through);
     const withheld = withholdingAccounts.reduce((acc, b) => acc.plus(b.amount), new Decimal(0));
 
+    const priorProvisional = priorProvisionalFrom(
+      await provisionalPaymentsBefore(scope, `${year}-${pad(month)}`, client), year, priorOverride);
+    findings.push(...priorProvisional.findings);
+
     const figures: ProvisionalIncomeTaxFigures = {
       nominalIncome: nominalIncome.toFixed(4),
       profitCoefficient: coefficient?.value ?? '0',
-      ptuDeductible: ptuDeductibleIn(month, ptuPaid).toFixed(4),
+      ptuDeductible: ptuDeductibleIn(month, ptuPaid ?? 0).toFixed(4),
       pendingLosses: losses ? applyUpdateFactor(losses.value, losses.factor).toFixed(4) : '0.0000',
       rate: rate?.value ?? '0',
-      priorProvisionalPayments: prior,
+      ...(deductionControl?.decree2027?.coefficientFactor ? { coefficientFactor: deductionControl.decree2027.coefficientFactor } : {}),
+      ...(deductionControl?.lossShare ? { lossShare: deductionControl.lossShare } : {}),
+      priorProvisionalPayments: priorProvisional.value,
       withheldIncomeTax: withheld.toFixed(4),
     };
     const blockedBy = [...new Set(findings.filter((h) => h.severidad === 'bloqueante').map((h) => h.codigo))];
@@ -428,16 +638,30 @@ export async function buildProvisionalIncomeTaxWorkpaper(
       coefficient,
       losses,
       rate,
+      deductionControl,
       incomeAccounts: incomeAccounts.map((b) => ({ code: b.code, name: b.name, amount: b.amount.toFixed(4) })),
       salesReturns: {
         treatment,
         accounts: returns.map((b) => ({ code: b.code, name: b.name, amount: b.amount.toFixed(4) })),
       },
       advancesCollected,
+      customerAdvances: {
+        key: CUSTOMER_ADVANCES_POLICY,
+        value: advancesPolicy.value,
+        defined: advancesPolicy.defined,
+        accounts: advancesAdded.map((b) => ({ code: b.code, amount: b.net.toFixed(4) })),
+        accountIds: advancesAdded.map((b) => b.id),
+        entryIds: [...new Set(advancesAdded.flatMap((b) => b.entryIds))],
+      },
       deferredRevenue: deferredRevenue.map((b) => ({ code: b.code, amount: b.amount.toFixed(4) })),
+      assetSaleGainAccounts,
+      nonAccumulableAccounts,
+      assetSaleSchedules,
+      assetSaleFiscalGain: assetSaleFiscalGain.toFixed(4),
       withholdingAccounts: withholdingAccounts.map((b) => ({ ...b, amount: b.amount.toFixed(4) })),
       withholdingEntryIds,
       incomeTraceAccounts,
+      priorProvisional,
       figures,
       settlement: blockedBy.length > 0 ? null : settleProvisionalIncomeTax(figures, rounding),
       blockedBy,

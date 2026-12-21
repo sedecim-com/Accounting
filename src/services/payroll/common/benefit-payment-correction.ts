@@ -31,8 +31,20 @@ import { censusBenefitPayments, type BenefitPaymentFinding } from './benefit-pay
 // a CLOSED year is left out and named: its correction goes against the
 // results of prior years, with a person's judgement, and is not drafted here.
 //
+// ONE FISCAL YEAR PER DRAFT (decision review #1502). A year is `closed` only
+// once every period, 13 included, is sealed, so from January to March the
+// prior year is still open. Its correction belongs to THAT year, never to the
+// current one: a request corrects the earliest open year that has payments,
+// and names the later ones, which the next request drafts once this draft is
+// settled (one live draft per entity, as above).
+//
 // IN WHICH PERIOD is the policy `benefit_payment_correction_period`
-// (ADR-0006). Either way the date must fall in an open period: this never
+// (ADR-0006). `current_period` dates the year in course today and an earlier
+// year on the last day of its last open REGULAR period. NOTE: not period 13:
+// a draft is placed by its date alone and December 31 is December's; only
+// the income-tax draft names period 13 when it is approved. With no regular
+// period of that year open the request is refused, naming the payments and
+// the year. Either way the date must fall in an open period: this never
 // writes into a closed one, and reopens nothing.
 // ============================================================
 
@@ -53,10 +65,58 @@ export interface BenefitCorrectionPlan {
   period: BenefitCorrectionPeriod;
   payload: DraftPayload;
   total: string;
+  /** The fiscal year whose payments the draft corrects, and in which it is dated. */
+  fiscalYear: number | null;
   /** The payments the draft corrects, as the census names them. */
   corrects: BenefitPaymentFinding[];
+  /** Payments of a later open fiscal year: the next request drafts them, once this draft is settled. */
+  waiting: BenefitPaymentFinding[];
   /** Payments of a closed fiscal year: named, not drafted. */
   leftOut: BenefitPaymentFinding[];
+}
+
+/** A fiscal year as this file reads it. */
+export interface CorrectionFiscalYear {
+  id: string;
+  year_number: number;
+  start_date: string;
+  end_date: string;
+  status: string;
+}
+
+/**
+ * Which fiscal year a request corrects, pure (#1502): the earliest open year
+ * that has payments. `earlier` says that year ended before `today`, so its
+ * correction is dated inside it and never today. `today` and the dates are
+ * YYYY-MM-DD, compared as text.
+ */
+export function yearToCorrect(
+  findings: BenefitPaymentFinding[],
+  years: CorrectionFiscalYear[],
+  today: string
+): {
+  year: CorrectionFiscalYear | undefined;
+  earlier: boolean;
+  corrects: BenefitPaymentFinding[];
+  waiting: BenefitPaymentFinding[];
+  leftOut: BenefitPaymentFinding[];
+} {
+  const yearOf = (day: string) => years.find((y) => y.start_date <= day && day <= y.end_date);
+  const leftOut = findings.filter((x) => yearOf(x.entryDate)?.status === 'closed');
+  const open = findings.filter((x) => yearOf(x.entryDate)?.status !== 'closed');
+  const year = open
+    .map((x) => yearOf(x.entryDate))
+    .reduce<CorrectionFiscalYear | undefined>((first, y) => (y && (!first || y.start_date < first.start_date) ? y : first), undefined);
+  // NOTE: a payment with no fiscal year row cannot be posted, so it does not
+  // occur; were it to, it goes with the request that has no year to choose.
+  const inYear = (x: BenefitPaymentFinding): boolean => yearOf(x.entryDate) === year;
+  return {
+    year,
+    earlier: year !== undefined && year.end_date < today,
+    corrects: open.filter(inYear),
+    waiting: open.filter((x) => !inYear(x)),
+    leftOut,
+  };
 }
 
 /** Closed on declaring, like `readBenefitPayment`. */
@@ -104,14 +164,12 @@ export async function planBenefitCorrection(
   }
 
   const census = await censusBenefitPayments(scope);
-  const years = await run<{ start_date: string; end_date: string; status: string }>(
-    `SELECT start_date::text, end_date::text, status FROM fiscal_years WHERE entity_id = $1`,
+  const years = await run<CorrectionFiscalYear>(
+    `SELECT id, year_number, start_date::text, end_date::text, status FROM fiscal_years WHERE entity_id = $1`,
     [scope.entityId]
   );
-  const yearClosed = (day: string): boolean =>
-    years.rows.some((y) => y.start_date <= day && day <= y.end_date && y.status === 'closed');
-  const corrects = census.findings.filter((x) => !yearClosed(x.entryDate));
-  const leftOut = census.findings.filter((x) => yearClosed(x.entryDate));
+  const today = await todayForEntity(scope.entityId);
+  const { year, earlier, corrects, waiting, leftOut } = yearToCorrect(census.findings, years.rows, today);
   if (corrects.length === 0) {
     const posted = drafts.rows.find((d) => d.status === 'approved' && d.journal_entry_id !== null);
     throw new ConflictError({
@@ -125,9 +183,26 @@ export async function planBenefitCorrection(
   }
 
   const period = await readBenefitCorrectionPeriod(scope, client);
-  const entryDate = period === 'current_period'
-    ? await todayForEntity(scope.entityId)
+  let entryDate = period === 'current_period'
+    ? today
     : corrects.reduce((last, x) => (x.periodEnd > last ? x.periodEnd : last), '');
+  if (earlier && year && period === 'current_period') {
+    // The year ended and is not sealed: the latest day of it still open to a
+    // draft, which is the end of its last open regular period.
+    const last = await run<{ end_date: string }>(
+      `SELECT end_date::text FROM fiscal_periods
+        WHERE entity_id = $1 AND fiscal_year_id = $2 AND period_type = 'regular' AND status = 'open'
+        ORDER BY end_date DESC LIMIT 1`,
+      [scope.entityId, year.id]
+    );
+    if (last.rows.length === 0) {
+      throw new ConflictError({
+        key: 'payroll.benefit_correction.earlier_year_not_open',
+        params: { count: corrects.length, entries: corrects.map((x) => x.entryNumber).join(', '), year: year.year_number },
+      });
+    }
+    entryDate = last.rows[0].end_date;
+  }
   const open = await run<{ period_name: string; status: string }>(
     `SELECT period_name, status FROM fiscal_periods
       WHERE entity_id = $1 AND period_type = 'regular' AND $2::date BETWEEN start_date AND end_date`,
@@ -180,7 +255,9 @@ export async function planBenefitCorrection(
       lines,
     },
     total: total.toFixed(2),
+    fiscalYear: year?.year_number ?? null,
     corrects,
+    waiting,
     leftOut,
   };
 }

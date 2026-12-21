@@ -7,6 +7,7 @@ import { resolveReviewer } from '../ai/draft-service.js';
 import { withTransaction } from '../database/connection.js';
 import { DepreciationMethod } from '../types/index.js';
 import { MACRS_CLASSES } from '../services/assets/depreciation-math.js';
+import { createAssetClass, LISR_ART_33_NAMES } from '../services/assets/asset-class-create.js';
 import {
   crearActivo,
   sembrarCategoriasDeActivo,
@@ -18,6 +19,7 @@ import { editAsset, type AssetChanges } from '../services/assets/asset-edit.js';
 import { retireAsset, undoAssetRetirement } from '../services/assets/asset-retire.js';
 import { disposeAsset } from '../services/assets/asset-dispose.js';
 import { restoreDisposedAsset } from '../services/assets/asset-restore.js';
+import { assetBookDiff } from '../services/assets/asset-book-diff.js';
 import {
   exigirLibroDelPanel,
   libroQueRige,
@@ -35,6 +37,7 @@ import {
   optionByKey,
   render,
   requireExplicitEntity,
+  resolveActiveEntity,
   usageError,
   withContext,
   withNote,
@@ -55,9 +58,12 @@ import { t } from '../i18n/index.js';
 // classes. `asset edit` (MNE-001-880) corrects an asset that has no live
 // depreciation row, and `asset retire` stops one that must not depreciate
 // any more. `asset dispose` (MNE-001-879) takes one off the books as a
-// draft, and `asset restore` undoes an approved disposal. The rest of the
-// family —`list`, `show`, the other `category` verbs— is phase 2 and is not registered here:
-// surface the catalog puts in another phase is worse than none.
+// draft, and `asset restore` undoes an approved disposal. `asset book diff`
+// (MNE-001-885) compares the posted book with the one kept unposted, and
+// `asset category create` (MNE-001-887) gives a class the seed does not have.
+// The rest of the family —`list`, `show`, the other `category` verbs— is phase 2
+// and is not registered here: surface the catalog puts in another phase is
+// worse than none.
 //
 // CUATRO DECISIONES QUE NO SON DE ESTILO.
 //
@@ -164,6 +170,7 @@ interface DisposeOpts extends CommonOpts {
   proceeds?: string;
   proceedsAccount?: string;
   cfdiUuid?: string;
+  vatTreatment?: string;
   dryRun?: boolean;
 }
 
@@ -173,6 +180,18 @@ interface RestoreOpts extends CommonOpts {
   dryRun?: boolean;
   yes?: boolean;
   idempotencyKey?: string;
+}
+
+interface CategoryCreateOpts extends CommonOpts {
+  lifeYears?: number;
+  lifeMonths?: number;
+  method?: string;
+  assetAccount: string;
+  accumAccount: string;
+  expenseAccount: string;
+  lisrRate?: string;
+  macrsClass?: string;
+  dryRun?: boolean;
 }
 
 interface RetireOpts extends CommonOpts {
@@ -632,6 +651,8 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
   // Leaves a draft in `mnemosine review` that takes the asset off the books,
   // with no proceeds or sold (`--proceeds`, or `--cfdi-uuid` with its VAT, with
   // `--proceeds-account`); the approval leaves it `disposed`. Posts nothing.
+  // Decision review #1505: on Mexican books `--proceeds` declares its
+  // `--vat-treatment` (LIVA art. 9o.); the service judges it.
   // Human-only, as the rest of the register.
   const dispose = describeCommand(asset.command('dispose').alias('dar-de-baja'), 'help.asset.dispose.description');
   argumentByKey(dispose, '<asset>', 'help.asset.edit.argument.asset');
@@ -642,6 +663,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
   optionByKey(dispose, '--proceeds <amount>', 'help.asset.dispose.option.proceeds');
   optionByKey(dispose, '--proceeds-account <code>', 'help.asset.dispose.option.proceeds_account');
   optionByKey(dispose, '--cfdi-uuid <uuid>', 'help.asset.dispose.option.cfdi_uuid');
+  optionByKey(dispose, '--vat-treatment <treatment>', 'help.asset.dispose.option.vat_treatment');
   optionByKey(dispose, '--dry-run', 'cli.flag.dry_run');
   declareRisk(dispose, {
     risk: 'escritura',
@@ -666,14 +688,18 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         ...(opts.proceeds === undefined ? {} : { proceeds: exigirImporte('--proceeds', opts.proceeds) }),
         ...(opts.cfdiUuid === undefined ? {} : { cfdi: opts.cfdiUuid }),
         ...(opts.proceedsAccount === undefined ? {} : { proceedsAccount: opts.proceedsAccount }),
+        ...(opts.vatTreatment === undefined ? {} : { vatTreatment: opts.vatTreatment }),
       };
       const ctx = await entityForWrite(opts);
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
       const act = (client?: PoolClient) => disposeAsset(ctx.entityId, reference, date, opts.reason, reviewer.userId, { client, ...sale });
       const r = dryRun ? await rehearse(act) : await act();
 
-      const { unposted, proceeds_account: account, vat_account: vatAccount, cfdi, ...shown } = r;
-      render([{ ...shown, proceeds_account: account ?? '', vat_account: vatAccount ?? '', cfdi: cfdi ?? '', unposted: unposted.join(', ') }], { ...opts });
+      const { unposted, proceeds_account: account, vat_account: vatAccount, cfdi, vat_treatment: treatment, ...shown } = r;
+      render([{
+        ...shown, proceeds_account: account ?? '', vat_account: vatAccount ?? '', cfdi: cfdi ?? '',
+        vat_treatment: treatment ?? '', unposted: unposted.join(', '),
+      }], { ...opts });
       const err = process.stderr;
       const said = { ...shown, asset: r.asset_number, draft: r.draft_id };
       const result = new Decimal(r.gain_loss);
@@ -688,6 +714,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
           : t('assets.asset.dispose.sold_cfdi', {
             ...sold, cfdi, vat_account: vatAccount ?? '', total: new Decimal(r.proceeds).plus(r.vat).toFixed(2),
           })}\n`);
+      if (treatment) err.write(`  ${t('assets.asset.dispose.vat_treatment', { treatment })}\n`);
       if (unposted.length > 0) {
         err.write(deps.palette.yellow(`  ⚠ ${t('assets.asset.dispose.unposted', { count: unposted.length, months: unposted.join(', ') })}\n`));
       }
@@ -752,6 +779,56 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
     })
   );
 
+  // ---- asset book diff (MNE-001-885, part 2) ---------------------------
+  // A read: the book the panel posts beside the one each run writes without
+  // posting, per asset, and the temporary difference (NIF D-4). The agent may
+  // call it. `--vs` and `--by-class` of the catalogue row wait for a third
+  // book and for classes on the row; two books exist today.
+  const book = describeCommand(asset.command('book').alias('libro'), 'help.asset.book.description');
+  const bookDiff = describeCommand(book.command('diff').alias('comparar'), 'help.asset.book.diff.description');
+  withOutput(withContext(bookDiff));
+  optionByKey(bookDiff, '--as-of <date>', 'help.asset.book.diff.option.as_of');
+  declareRisk(bookDiff, { risk: 'lectura', agent: true, remote: 'server', fileOutputs: ['output'] });
+  bookDiff.addHelpText('after', () => `\n${t('help.asset.book.diff.footer')}\n`);
+  bookDiff.action((opts: CommonOpts & { asOf?: string }) =>
+    run(async () => {
+      const asOf = opts.asOf === undefined ? undefined : exigirFecha('--as-of', opts.asOf);
+      bootstrapTenant(opts.tenant);
+      const { ctx } = await resolveActiveEntity(
+        { entity: opts.entity },
+        { home: deps.home, warn: (m) => process.stderr.write(deps.palette.yellow(`${m}\n`)) }
+      );
+      const diff = await assetBookDiff(ctx.tenantId, ctx.entityId, asOf);
+      render(
+        diff.rows.map((r) => ({
+          asset_number: r.asset_number,
+          asset_name: r.asset_name,
+          months: r.months,
+          book_amount: r.book_amount,
+          tax_amount: r.tax_amount,
+          difference_amount: r.difference_amount,
+        })),
+        { ...opts, idField: 'asset_number', numeric: ['months', 'book_amount', 'tax_amount', 'difference_amount'] }
+      );
+      const err = process.stderr;
+      const other = diff.governing_book === 'book' ? 'tax' : 'book';
+      err.write(deps.palette.dim(`${t('assets.book_diff.summary', {
+        date: diff.as_of, book: diff.governing_book, base: diff.base,
+        bookAmount: diff.totals.book_amount, taxAmount: diff.totals.tax_amount, difference: diff.totals.difference_amount,
+      })}\n`));
+      for (const r of diff.rows.filter((x) => x.missing_months.length > 0)) {
+        err.write(deps.palette.yellow(`  ⚠ ${t('assets.book_diff.missing', {
+          asset: r.asset_number, book: other, governing: diff.governing_book,
+          count: r.missing_months.length, months: r.missing_months.join(', '),
+        })}\n`));
+      }
+      for (const number of diff.locked) {
+        err.write(deps.palette.yellow(`  ⚠ ${t('assets.book_diff.locked', { asset: number, book: other, base: diff.base })}\n`));
+      }
+      return ExitCode.OK;
+    })
+  );
+
   // ---- asset category seed --------------------------------------------
   // ACT-1 (#322): `entity create` seeds the classes now; this leaf is for the
   // entities born before that. Same seeder, so both paths give the same rows,
@@ -781,6 +858,76 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         ...r.cuentasFaltantes.map((c) => t('assets.asset.category_seed.account_missing', { code: c })),
       ];
       for (const w of warnings) process.stderr.write(deps.palette.yellow(`  ⚠ ${w}\n`));
+      return ExitCode.OK;
+    })
+  );
+
+  // ---- asset category create (MNE-001-887) ------------------------------
+  // A class the seed does not have: an intangible, an improvement. Master
+  // data, human-only for the reason `asset create` gives. `--dry-run`
+  // rehearses the real path and undoes it.
+  const categoryCreate = describeCommand(category.command('create').alias('crear'), 'help.asset.category.create.description');
+  argumentByKey(categoryCreate, '<name>', 'help.asset.category.create.argument.name');
+  withContext(categoryCreate);
+  withOutput(categoryCreate);
+  optionByKey(categoryCreate, '--life-years <n>', 'help.asset.create.option.life_years', { parser: enteroPositivo('--life-years') });
+  optionByKey(categoryCreate, '--life-months <n>', 'help.asset.create.option.life_months', { parser: enteroPositivo('--life-months') });
+  optionByKey(categoryCreate, '--method <method>', 'help.asset.create.option.method', { params: methods });
+  optionByKey(categoryCreate, '--asset-account <codeOrId>', 'help.asset.category.create.option.asset_account', { mandatory: true });
+  optionByKey(categoryCreate, '--accum-account <codeOrId>', 'help.asset.category.create.option.accum_account', { mandatory: true });
+  optionByKey(categoryCreate, '--expense-account <codeOrId>', 'help.asset.category.create.option.expense_account', { mandatory: true });
+  optionByKey(categoryCreate, '--lisr-rate <fraction>', 'help.asset.category.create.option.lisr_rate', {
+    params: { fractions: LISR_ART_33_NAMES.join(', ') },
+  });
+  optionByKey(categoryCreate, '--macrs-class <class>', 'help.asset.category.create.option.macrs_class', { params: macrsClasses });
+  optionByKey(categoryCreate, '--dry-run', 'cli.flag.dry_run');
+  declareRisk(categoryCreate, {
+    risk: 'escritura',
+    agent: false,
+    writes: 'asset_categories (one class) + audit_log; no journal entry',
+    remote: 'server',
+    fileOutputs: ['output'],
+  });
+  categoryCreate.addHelpText('after', () => `\n${t('help.asset.category.create.footer')}\n`);
+  categoryCreate.action((name: string, opts: CategoryCreateOpts, cmd: Command) =>
+    run(async () => {
+      const { dryRun } = gateMutation(cmd, opts as unknown as Record<string, unknown>);
+      const method = opts.method === undefined ? undefined : exigirMetodo('--method', opts.method);
+      const ctx = await entityForWrite(opts);
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const input = {
+        name,
+        lifeYears: opts.lifeYears,
+        lifeMonths: opts.lifeMonths,
+        method,
+        assetAccount: opts.assetAccount,
+        accumulatedAccount: opts.accumAccount,
+        expenseAccount: opts.expenseAccount,
+        lisrRate: opts.lisrRate,
+        macrsClass: opts.macrsClass,
+      };
+      const created = dryRun
+        ? await rehearse((client) => createAssetClass(ctx.entityId, input, reviewer.userId, { client }))
+        : await createAssetClass(ctx.entityId, input, reviewer.userId);
+      render(
+        [{
+          id: created.id,
+          name: created.name,
+          life_months: created.life_months,
+          method: created.method,
+          max_tax_rate: created.max_tax_rate,
+          legal_basis: created.legal_basis,
+          macrs_class: created.macrs_class,
+          asset_account: created.accounts.asset,
+          accum_account: created.accounts.accumulated,
+          expense_account: created.accounts.expense,
+        }],
+        { ...opts, idField: 'id', numeric: ['life_months'] }
+      );
+      if (created.without_lisr_rate) {
+        process.stderr.write(deps.palette.yellow(`  ⚠ ${t('assets.asset.category_create.without_lisr_rate', { name: created.name })}\n`));
+      }
+      if (dryRun) process.stderr.write(deps.palette.dim(`${t('dry_run_rolled_back')}\n`));
       return ExitCode.OK;
     })
   );

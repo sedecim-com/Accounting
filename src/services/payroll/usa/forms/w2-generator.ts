@@ -4,6 +4,8 @@ import { requireByIdInScope, type Scope } from '../../../../database/scope.js';
 import { socialSecurityWageBase } from '../federal/fica-calculator.js';
 import { hasStateIncomeTax } from '../state/state-tax-calculator.js';
 import { saveOneFiling } from './one-filing.js';
+import { workersWithOpeningYtd } from '../opening-ytd.js';
+import { ValidationError } from '../../../../utils/errors.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -112,6 +114,21 @@ export async function generateW2(
       'id, ssn_encrypted, first_name, last_name, address_line1, city, state_province, postal_code, entity_id, work_state, work_city, is_statutory_employee',
   });
   const employeeId = e.id;
+
+  // Wages paid before the system (decision review #1515): the W-2 reports
+  // every wage of the year, and the opening figures hold the capped bases,
+  // not box 1, the tax withheld or box 12. Refused by key, nothing filed,
+  // until the W-2 carries them.
+  const opening = await workersWithOpeningYtd(scope.tenantId, e.entity_id, taxYear, employeeId);
+  if (opening.length > 0) {
+    throw new ValidationError(
+      {
+        key: 'payroll.w2.opening_ytd_not_carried',
+        params: { year: String(taxYear), worker: `${opening[0].name} (${opening[0].employee_number})` },
+      },
+      'employee'
+    );
+  }
 
   // Box 3 cannot exceed the year's SS wage base: the row FICA read, on the
   // year's last day (MNE-001-275). Read before anything is summed or filed, so

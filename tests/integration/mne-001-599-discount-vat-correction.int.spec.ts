@@ -4,7 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
 import { query, withTransaction, closeDatabase } from '../../src/database/connection.js';
 import { receivedVatStillParked } from '../../src/services/accounting/iva-cash-basis.js';
-import { crearInquilino, fechaEnPeriodo, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, bankAccountIn, fechaEnPeriodo, type Fixture } from './helpers/tenant-fixture.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import { approveBill } from '../../src/services/ap/bill-service.js';
 import { seedPolicies, resolvePolicy, reopenPolicy } from '../../src/services/policy/policy-service.js';
@@ -108,7 +108,7 @@ async function paidBefore341(
   const r = await recordVendorPayment(
     {
       entityId: f.entityId, counterpartyId: vendorId, paymentAmount: amount, paymentDate: date, paymentMethod: 'spei',
-      ...(fx ? { currencyCode: fx.currency, exchangeRate: fx.rate } : {}),
+      ...(fx ? { currencyCode: fx.currency, exchangeRate: fx.rate, bankAccountId: await bankAccountIn(f, fx.currency) } : {}),
       applications: [{ documentId: billId, amountApplied: amount, discountAmount: discount }],
     },
     f.userId

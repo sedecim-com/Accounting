@@ -14,6 +14,7 @@ import { thresholdsInDocumentCurrency, type DocumentThreshold } from './threshol
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import { getPolicySpec } from '../policy/pending-catalog.js';
 import { keepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
+import { purchaseTaxIsCost } from '../accounting/purchase-tax-cost.js';
 import {
   decideMetodoPago,
   entityUsesCashBasisIva,
@@ -38,6 +39,11 @@ import { postIssuedCreditNote } from './issued-credit-note.js';
 import { standingSubstitute, substitutedChain, substitutionLinks } from './substitution-chain.js';
 import { SATValidationService } from './sat-validation.js';
 import { noteBillCfdiAlreadyCancelled } from '../ap/bill-cfdi-cancellation.js';
+import { RFC_GENERICO_EXTRANJERO, RFC_GENERICO_NACIONAL } from '../sat/diot/rfc.js';
+import {
+  claimVoidedBillCfdi, notProcessable, recordVoidedBillCfdiPosted, releaseVoidedBillCfdi,
+} from './voided-bill-cfdi.js';
+import { tenantDe } from '../audit/audit-log.js';
 
 /**
  * Tipo de comprobante del SAT → el vocabulario de `pre_registrations`.
@@ -57,7 +63,9 @@ function tipoDocumentoDe(tipo: string | undefined, direction: CfdiDirection): st
 import { RulesEngine, autoRuleRequiring, Rule, RuleActions, RuleEvaluationResult } from './rules-engine.js';
 import { AccountingError, AppError, NotFoundError, ValidationError, type ErrorMessageKey } from '../../utils/errors.js';
 import { nextEntityNumber, nextVendorNumber, type Queryable } from '../../utils/sequence.js';
+import { guardVendorInvoice } from '../ap/vendor-invoice-guard.js';
 import { safeErrorLog } from '../../utils/safe-error-log.js';
+import type { BorderRegionDeclaration } from '../jurisdiction/border-region.js';
 
 /**
  * Which side of the operation the entity is on (ING-3 · #320). The RFC of the
@@ -120,12 +128,33 @@ export const PROVEEDOR_NUEVO_SIN_AUTORIZAR = 'PROVEEDOR_NUEVO_SIN_AUTORIZAR';
  * Es un `ValidationError` (422 → salida 3 en el CLI) con código propio, para
  * que el manejador pueda distinguirlo de «este documento está mal».
  */
+/**
+ * #1511 · A vendor on file whose name resembles the issuer's but whose RFC is
+ * another (or missing): `matchVendor` offers it in `suggested_vendor_data`,
+ * never books to it.
+ */
+export interface SimilarVendor {
+  vendor_id: string;
+  vendor_number: string;
+  company_name: string;
+  tax_id: string | null;
+  name_similarity: number;
+}
+
 export class ProveedorNuevoSinAutorizar extends ValidationError {
-  constructor(nombre: string, rfc: string) {
+  constructor(nombre: string, rfc: string, similar?: SimilarVendor) {
     super(
-      { key: 'error.PROVEEDOR_NUEVO_SIN_AUTORIZAR', params: { name: nombre, rfc } },
+      similar
+        ? {
+            key: 'error.PROVEEDOR_NUEVO_SIN_AUTORIZAR.similar_vendor',
+            params: {
+              name: nombre, rfc, number: similar.vendor_number, similar: similar.company_name,
+              similarRfc: similar.tax_id ?? 'none',
+            },
+          }
+        : { key: 'error.PROVEEDOR_NUEVO_SIN_AUTORIZAR', params: { name: nombre, rfc } },
       'vendor_id',
-      { suggested_vendor: { company_name: nombre, tax_id: rfc } }
+      { suggested_vendor: { company_name: nombre, tax_id: rfc }, ...(similar ? { similar_vendor: similar } : {}) }
     );
     this.name = 'ProveedorNuevoSinAutorizar';
     this.code = PROVEEDOR_NUEVO_SIN_AUTORIZAR;
@@ -547,27 +576,41 @@ export class PreRegistrationService {
     isNew: boolean;
     suggestedData: Record<string, unknown> | null;
   }> {
-    // Exact RFC
-    const exactMatch = await query<Record<string, unknown>>(
-      `SELECT * FROM vendors WHERE entity_id = $1 AND tax_id = $2 AND is_active = true LIMIT 1`,
-      [entityId, emisor.rfc]
-    );
-    if (exactMatch.rows.length > 0) {
-      return { vendor: exactMatch.rows[0], confidence: 1.0, method: 'exact_rfc', isNew: false, suggestedData: null };
+    // Decision review of 15 Dec 2026 (#1511): the issuer's RFC is a requisite
+    // of the CFDI (CFF art. 29-A fr. I) and the DIOT declares each purchase
+    // under its vendor's `tax_id` (LIVA art. 32 fr. VIII), so the RFC is what
+    // identifies the vendor. A similar name never does: it booked the bill to
+    // another taxpayer. The two SAT generic RFCs identify nobody, and several
+    // vendors legitimately carry them: only there may the name decide, among
+    // the vendors that carry that same generic RFC.
+    const rfc = String(emisor.rfc ?? '').trim().toUpperCase();
+    const generic = rfc === RFC_GENERICO_NACIONAL || rfc === RFC_GENERICO_EXTRANJERO;
+
+    if (!generic) {
+      const exactMatch = await query<Record<string, unknown>>(
+        `SELECT * FROM vendors WHERE entity_id = $1 AND upper(trim(tax_id)) = $2 AND is_active = true LIMIT 1`,
+        [entityId, rfc]
+      );
+      if (exactMatch.rows.length > 0) {
+        return { vendor: exactMatch.rows[0], confidence: 1.0, method: 'exact_rfc', isNew: false, suggestedData: null };
+      }
     }
 
-    // Fuzzy name (using trigram similarity from pg_trgm)
+    // Name similarity (pg_trgm). Under a generic RFC only the vendors that
+    // carry it compete: one with its own RFC is another taxpayer.
     const fuzzyMatch = await query<Record<string, unknown>>(
       `SELECT *, similarity(company_name, $2) as name_similarity
        FROM vendors WHERE entity_id = $1 AND is_active = true
          AND similarity(company_name, $2) > 0.5
+         AND ($3::text IS NULL OR upper(trim(tax_id)) = $3)
        ORDER BY name_similarity DESC LIMIT 1`,
-      [entityId, emisor.nombre]
+      [entityId, emisor.nombre, generic ? rfc : null]
     );
-    if (fuzzyMatch.rows.length > 0 && Number(fuzzyMatch.rows[0].name_similarity) > 0.7) {
+    const byName = fuzzyMatch.rows[0];
+    if (byName && generic && Number(byName.name_similarity) > 0.7) {
       return {
-        vendor: fuzzyMatch.rows[0],
-        confidence: Number(fuzzyMatch.rows[0].name_similarity),
+        vendor: byName,
+        confidence: Number(byName.name_similarity),
         method: 'fuzzy_name',
         isNew: false,
         suggestedData: null,
@@ -584,6 +627,19 @@ export class PreRegistrationService {
         tax_id: emisor.rfc,
         tax_id_type: 'rfc',
         regimen_fiscal: emisor.regimenFiscal,
+        // A vendor whose name resembles the issuer's but whose RFC is another
+        // (or missing) is offered to the person, never booked to.
+        ...(byName
+          ? {
+              similar_vendor: {
+                vendor_id: byName.id,
+                vendor_number: byName.vendor_number,
+                company_name: byName.company_name,
+                tax_id: byName.tax_id ?? null,
+                name_similarity: Number(byName.name_similarity),
+              },
+            }
+          : {}),
       },
     };
   }
@@ -792,8 +848,62 @@ export class PreRegistrationService {
     journalEntry?: Record<string, unknown> | null;
     paymentId?: string;
   }> {
-    await query(`UPDATE pre_registrations SET status = 'processing' WHERE id = $1`, [preReg.id]);
+    // MNE-001-1011: one guarded claim, the same single statement it always was.
+    // A row that already made a bill is not posted again: a completed bill
+    // would be booked twice (REST bulk and a batch end here too), and the CFDI
+    // of a voided bill, which keeps that bill on `bill_id`, is taken only by
+    // `reprocessVoidedBill`, with a person's reason. A credit note or a REP
+    // makes no bill and keeps its own idempotent rerun.
+    const claimed = await query(
+      `UPDATE pre_registrations SET status = 'processing' WHERE id = $1 AND bill_id IS NULL`,
+      [preReg.id]
+    );
+    if (claimed.rowCount !== 1) throw await notProcessable(preReg);
+    return this.postClaimed(preReg, userId, opciones);
+  }
 
+  /**
+   * MNE-001-1011 · A person processes again the CFDI of a bill voided by
+   * mistake, from the inbox, by the pre-registration's id and with a reason.
+   * One guarded claim (`claimVoidedBillCfdi`) takes it once, and refuses a
+   * CFDI the SAT reports cancelled or one a live bill already carries; then
+   * the same posting as any received CFDI, and an audit row that names the
+   * void bill, the new one and the reason. A failed posting puts the row back
+   * where it was, so the next try asks for a reason again.
+   */
+  async reprocessVoidedBill(
+    preReg: Record<string, unknown>,
+    userId: string,
+    reason: string,
+    options: OpcionesDeProceso = {}
+  ): Promise<{ bill?: Record<string, unknown>; journalEntry?: Record<string, unknown> | null; paymentId?: string }> {
+    const entityId = String(preReg.entity_id);
+    const claim = await claimVoidedBillCfdi(entityId, String(preReg.id), reason);
+    let result: Awaited<ReturnType<PreRegistrationService['postClaimed']>>;
+    try {
+      result = await this.postClaimed(claim.preRegistration, userId, options);
+    } catch (err) {
+      await releaseVoidedBillCfdi(entityId, claim);
+      throw err;
+    }
+    const bill = result.bill as { id: string; bill_number: string };
+    await withTransaction(async (client) => recordVoidedBillCfdiPosted(client, {
+      tenantId: await tenantDe(client, entityId), entityId, userId, reason: reason.trim(), claim,
+      bill: bill.bill_number, billId: bill.id,
+    }));
+    return result;
+  }
+
+  /** The posting of a pre-registration its caller already claimed (`processing`). */
+  private async postClaimed(
+    preReg: Record<string, unknown>,
+    userId: string,
+    options: OpcionesDeProceso
+  ): Promise<{
+    bill?: Record<string, unknown>;
+    journalEntry?: Record<string, unknown> | null;
+    paymentId?: string;
+  }> {
     try {
       // Un REP no genera póliza propia: o casa con un pago ya registrado —cuyo
       // asiento ya existe— o crea el pago, y entonces la póliza es la de ese
@@ -806,7 +916,7 @@ export class PreRegistrationService {
 
       switch (preReg.document_type) {
         case 'bill':
-          result = await this.createBillFromPreReg(preReg, userId, opciones);
+          result = await this.createBillFromPreReg(preReg, userId, options);
           break;
         case 'payment':
           result = await this.procesarREP(preReg, userId);
@@ -1055,21 +1165,35 @@ export class PreRegistrationService {
     if (!preReg.xml_document_id) return null;
 
     // MNE-001-906: the answers a person gave for this CFDI ride on the read of its XML, from its trail.
-    const doc = await query<{ xml_content: string; sat_validation_status: string | null; decisions: unknown; moneda: string }>(
-      `SELECT x.xml_content, x.sat_validation_status, cc.decisions, x.moneda
+    // #1508: so does whether its vendor supplies merchandise for resale: the pre-registration's
+    // vendor when it has one, else the one active vendor whose tax id is the issuer's RFC (two
+    // under one RFC, a generic one, say no).
+    const doc = await query<{
+      xml_content: string; sat_validation_status: string | null; decisions: unknown; moneda: string;
+      supplies_merchandise: boolean;
+    }>(
+      `SELECT x.xml_content, x.sat_validation_status, cc.decisions, x.moneda,
+              (SELECT count(*) = 1 AND bool_and(v.supplies_merchandise)
+                 FROM vendors v
+                WHERE v.entity_id = x.entity_id AND v.is_active = true
+                  AND (v.id = $2::uuid OR ($2::uuid IS NULL AND UPPER(TRIM(v.tax_id)) = UPPER(TRIM(x.emisor_rfc))))
+              ) IS TRUE AS supplies_merchandise
          FROM xml_documents x
          LEFT JOIN cfdi_classifications cc ON cc.entity_id = x.entity_id AND cc.cfdi_uuid = x.cfdi_uuid
         WHERE x.id = $1`,
-      [preReg.xml_document_id]
+      [preReg.xml_document_id, preReg.vendor_id ?? null]
     );
     if (doc.rows.length === 0 || !doc.rows[0].xml_content) return null;
 
     // MNE-001-742: the two columns of `keepsMexicanBooks` ride on the read this door already made, so
-    // asking the entity before parking its VAT costs no statement.
+    // asking the entity before parking its VAT costs no statement; MNE-001-1056 asks `purchaseTaxIsCost` of them too.
     const entidad = await query<{
       tax_id: string; tenant_id: string; incorporation_country: string; accounting_standard: string; functional_currency: string;
+      border_region: BorderRegionDeclaration['region'] | null; border_region_from: string | null;
     }>(
-      `SELECT tax_id, tenant_id, incorporation_country, accounting_standard, functional_currency FROM legal_entities WHERE id = $1`,
+      `SELECT tax_id, tenant_id, incorporation_country, accounting_standard, functional_currency,
+              border_region, to_char(border_region_from, 'YYYY-MM-DD') AS border_region_from
+         FROM legal_entities WHERE id = $1`,
       [preReg.entity_id]
     );
     if (entidad.rows.length === 0) {
@@ -1155,6 +1279,8 @@ export class PreRegistrationService {
         descripcion: l.descripcion,
         importe: l.importe,
         discount: l.descuento,
+        vat: sumTax(l.impuestos?.traslados, '002').toNumber(),
+        ieps: sumTax(l.impuestos?.traslados, '003').toNumber(),
         account_id: l.account_id ?? null,
         suggested_account_id: l.suggested_account_id,
         cost_center_id: l.cost_center_id,
@@ -1163,11 +1289,16 @@ export class PreRegistrationService {
       cuentaGastoPorDefecto: (preReg.default_account_id as string) ?? null,
       // El proveedor ya quedó resuelto o creado antes de llegar aquí.
       vendorExists: true,
+      merchandiseVendor: doc.rows[0].supplies_merchandise,
       periodOpen: fechaContableHoy ? true : periodOpen,
       satStatus: mapearEstadoSat(doc.rows[0].sat_validation_status),
       answers,
       cashBasisVat: keepsMexicanBooks(entidad.rows[0].incorporation_country, entidad.rows[0].accounting_standard),
+      // MNE-001-1056: on an entity of the United States the VAT of a received CFDI is cost of its lines.
+      purchaseTaxIsCost: purchaseTaxIsCost(entidad.rows[0]),
       functionalCurrency: entidad.rows[0].functional_currency,
+      borderRegion: entidad.rows[0].border_region && entidad.rows[0].border_region_from
+        ? { region: entidad.rows[0].border_region, from: entidad.rows[0].border_region_from } : null,
       ...(fx ? { foreignRate: { rate: fx.rate, basis: fx.basis } } : {}),
       ...related,
       thresholds: {
@@ -2188,7 +2319,7 @@ export async function convertedEntry<L extends DocumentCurrencyLine>(
 }
 
 async function insertarFacturaDePreRegistro(
-  db: Queryable,
+  db: pg.PoolClient,
   preReg: Record<string, unknown>,
   userId: string,
   opciones: OpcionesDeProceso,
@@ -2232,10 +2363,15 @@ async function insertarFacturaDePreRegistro(
   // hace que «dalo de alta y vuelve a ejecutar» funcione.
   if (!vendorId && preReg.is_new_vendor && preReg.suggested_vendor_data) {
     const data = preReg.suggested_vendor_data as Record<string, unknown>;
-    const vendorResult = await db.query<{ id: string }>(
-      `SELECT id FROM vendors WHERE entity_id = $1 AND tax_id = $2 LIMIT 1`,
-      [preReg.entity_id, data.tax_id]
-    );
+    // #1511: a generic RFC identifies nobody, so it finds no vendor here.
+    const issuerRfc = typeof data.tax_id === 'string' ? data.tax_id.trim().toUpperCase() : '';
+    const vendorResult =
+      !issuerRfc || issuerRfc === RFC_GENERICO_NACIONAL || issuerRfc === RFC_GENERICO_EXTRANJERO
+        ? { rows: [] }
+        : await db.query<{ id: string }>(
+            `SELECT id FROM vendors WHERE entity_id = $1 AND upper(trim(tax_id)) = $2 LIMIT 1`,
+            [preReg.entity_id, issuerRfc]
+          );
     if (vendorResult.rows.length > 0) {
       vendorId = vendorResult.rows[0].id;
     } else if (!opciones.permitirProveedorNuevo) {
@@ -2243,7 +2379,8 @@ async function insertarFacturaDePreRegistro(
         typeof v === 'string' && v.trim() ? v : alterno;
       throw new ProveedorNuevoSinAutorizar(
         texto(data.company_name, 'emisor sin nombre'),
-        texto(data.tax_id, 'sin RFC')
+        texto(data.tax_id, 'sin RFC'),
+        data.similar_vendor as SimilarVendor | undefined
       );
     } else {
       const newId = uuidv4();
@@ -2261,6 +2398,10 @@ async function insertarFacturaDePreRegistro(
   }
 
   if (!vendorId) throw new ValidationError('Vendor is required to create a bill');
+  // MNE-001-953: a bill of this issuer captured by hand with the same number refuses the CFDI; two CFDIs are the UUID guard's.
+  await guardVendorInvoice(db, {
+    entityId: preReg.entity_id as string, vendorId, invoiceNumber: preReg.external_reference as string | null, withoutUuidOnly: true,
+  });
 
   const billId = uuidv4();
   // MNE-001-399: one counter shared with `bill create`, series = the CFDI's

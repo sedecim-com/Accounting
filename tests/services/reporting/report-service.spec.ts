@@ -80,6 +80,7 @@ import {
   queryLedgerNetsWithoutReversalPairs,
   queryInvoiceEntryNetOnAccount,
   queryHeldNoteIvaByCashedReceipt,
+  queryOpenInvoicedAdvance,
   queryIssuedInvoiceVatTaken,
   queryVatOvercreditBills,
   postedBalanceOnAccountSql,
@@ -96,6 +97,7 @@ import {
   queryEntryMovementsTouching,
   queryOpeningAndMovement,
   queryEntryEffectByCounterpart,
+  queryAssetDisposalMovements,
   queryForeignBalancesByAccount,
   queryRevaluationNetByAccount,
   queryIepsParkedByInvoice, queryIepsMovedForInvoice, queryIepsKeptOnAccount, queryIepsTakenByRows,
@@ -1029,12 +1031,42 @@ describe('the result of the period belongs to equity', () => {
     await getBalanceSheet(ENTITY, { asOfDate: '2026-12-31' });
 
     const earningsSql = sql(1);
-    expect(earningsSql).toMatch(/account_type IN \('revenue', 'expense', 'contra_revenue'\)/);
+    // `contra_revenue` is not in accounts' CHECK: it never matched (#1504).
+    expect(earningsSql).toMatch(/account_type IN \('revenue', 'expense'\)/);
     // A closing entry debits revenue and credits expense, so a closed year
-    // nets to zero here on its own. Bounding by a fiscal-year start would
-    // double count it against retained earnings.
-    expect(earningsSql).not.toMatch(/fiscal_year|start_date/);
+    // nets to zero here on its own. The total is NOT bounded by a fiscal-year
+    // start, which would double count it against retained earnings: the
+    // fiscal years only split what is left (#1504).
+    expect(earningsSql).toMatch(/COALESCE\(\(SELECT SUM\(net\) FROM lines\), 0\) AS balance/);
     expect(params(1)).toEqual([ENTITY, '2026-12-31']);
+  });
+
+  // #1504 · NIF B-6 / C-11: the result of the year not yet closed is its own
+  // item. Hand figures: 2026 sold 500 never swept, 2027 sold 80; bank 580.
+  it('presents an earlier unswept year apart from the result of the period, and names it', async () => {
+    mockQuery.mockResolvedValueOnce({
+      rows: [{ id: 'a', code: '1110', name: 'Bancos', account_type: 'asset', fs_category: 'current_assets', balance: '580.0000' }],
+    });
+    mockQuery.mockResolvedValueOnce({
+      rows: [{ balance: '-580.0000', prior_years: '-500.0000', prior_end: '2026-12-31', years: [2026] }],
+    });
+    const bs = await getBalanceSheet(ENTITY, { asOfDate: '2027-02-28' });
+    expect(bs.equity.subsections.map((s) => [s.key, s.total])).toEqual([
+      ['unswept_prior_years', '500.0000'],
+      ['result_of_the_period', '80.0000'],
+    ]);
+    expect(bs.earned_capital.subsections).toEqual(['unswept_prior_years', 'result_of_the_period']);
+    expect(bs.unswept_prior_years).toEqual({ amount: '500.0000', through: '2026-12-31', years: [2026] });
+    expect(bs.equity.total).toBe('580.0000');
+    expect(bs.is_balanced).toBe(true);
+  });
+
+  it('a swept prior year leaves no prior-years line and no warning', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: PERMANENT });
+    mockQuery.mockResolvedValueOnce({ rows: [{ balance: '-30.0000', prior_years: '0', prior_end: '2025-12-31', years: null }] });
+    const bs = await getBalanceSheet(ENTITY, { asOfDate: '2026-06-30' });
+    expect(bs.equity.subsections.map((s) => s.key)).toEqual(['result_of_the_period']);
+    expect(bs.unswept_prior_years).toBeUndefined();
   });
 
   it('omits the line entirely when there is nothing unclosed', async () => {
@@ -1446,6 +1478,35 @@ describe('the residue suspects read (MNE-001-434)', () => {
   });
 });
 
+describe('decision review #1504 · the lines of the asset disposals of a range', () => {
+  it('one statement: the entries of an approved disposal draft and their mirrors, cash left out, bound to the entity', async () => {
+    const ROW = {
+      entry_id: 'je-9', entry_number: 'PD-0009', entry_date: '2026-09-15', description: 'Sale of AF-0001',
+      account_id: 'id-1290', code: '1290', name: 'Depreciación Acumulada', account_type: 'contra_asset',
+      account_subtype: null, fs_category: 'non_current_assets', cash_flow_activity: null,
+      debit_total: '80000.0000', credit_total: '0.0000',
+    };
+    mockQuery.mockResolvedValueOnce({ rows: [ROW] });
+    const r = await queryAssetDisposalMovements(ENTITY, {
+      startDate: '2026-09-01', endDate: '2026-09-30', excludeAccountIds: ['id-1111'], producer: 'mnemosine/asset-disposal',
+    });
+    expect(r).toEqual([ROW]);
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+    const s = sql(0);
+    // The inner (jel JOIN je) pair, posted, in the range, the cash left out.
+    expect(s).toContain(
+      "JOIN (journal_entry_lines jel JOIN journal_entries je ON je.id = jel.journal_entry_id AND je.entity_id = $1 AND je.status = 'posted' AND je.entry_date BETWEEN $2 AND $3) ON jel.account_id = a.id WHERE a.entity_id = $1 AND NOT (a.id = ANY($4::uuid[]))"
+    );
+    // The entry, or the one it reverses, was posted by a draft of the producer
+    // with the stored reference of an asset of the entity.
+    expect(s).toContain(
+      "EXISTS (SELECT 1 FROM journal_entries o JOIN ai_drafts d ON d.id = o.source_id AND d.entity_id = $1 AND d.ai_model = $5 AND d.journal_entry_id = o.id JOIN fixed_assets fa ON fa.entity_id = $1 AND d.payload ->> 'reference' = 'asset-dispose:' || fa.id::text WHERE o.id = COALESCE(je.reverses_entry_id, je.id) AND o.entity_id = $1 AND o.source_type = 'ai_draft')"
+    );
+    expect(s).toMatch(/ORDER BY je\.entry_date, je\.entry_number COLLATE "C", a\.code COLLATE "C"$/);
+    expect(params(0)).toEqual([ENTITY, '2026-09-01', '2026-09-30', ['id-1111'], 'mnemosine/asset-disposal']);
+  });
+});
+
 // MNE-001-617 · the two ledger sums of the closing revaluation, moved here
 // verbatim from fx-revaluation.ts. Each test pins the whole statement, the
 // parameter order and the connection it runs on.
@@ -1654,12 +1715,17 @@ describe('the bank reconciliation and fee VAT reads (MNE-001-621)', () => {
     return { clientQuery, client: { query: clientQuery } as never };
   };
   const call = (clientQuery: Mock) => clientQuery.mock.calls[0] as [string, unknown[]];
+  // #1501: in the account's own currency; a foreign account reads the foreign
+  // columns of the lines in its currency, a functional one as before.
+  const FUNCTIONAL = '(SELECT functional_currency FROM legal_entities WHERE id = $2)';
   const BOOK_BALANCE =
-    'SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::text AS balance ' +
+    `SELECT COALESCE(SUM(CASE WHEN ba.currency_code = ${FUNCTIONAL} ` +
+    'THEN COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0) ' +
+    'ELSE COALESCE(l.foreign_debit, 0) - COALESCE(l.foreign_credit, 0) END), 0)::text AS balance ' +
     'FROM journal_entry_lines l JOIN journal_entries j ON j.id = l.journal_entry_id ' +
     'JOIN bank_accounts ba ON ba.gl_account_id = l.account_id ' +
     "WHERE ba.id = $1 AND ba.entity_id = $2 AND j.entity_id = $2 AND j.status = 'posted' " +
-    'AND j.entry_date <= $3::date';
+    `AND j.entry_date <= $3::date AND (ba.currency_code = ${FUNCTIONAL} OR l.currency_code = ba.currency_code)`;
   const FEE_VAT_PARKED =
     'SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::text AS parked ' +
     'FROM journal_entry_lines l JOIN journal_entries je ON je.id = l.journal_entry_id ' +
@@ -1897,9 +1963,12 @@ describe('ageing', () => {
   // MNE-001-648 (#596): a stated cutoff reads what was owed that day.
   it('receivables as of the cutoff: the balance of that day, its book value and the void after it, in one query', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [] });
+    // #1504: the instants of the day are cut on the entity's calendar, its `zona_horaria`.
+    vi.mocked(getPolicy).mockResolvedValueOnce({ value: 'America/Hermosillo' } as never);
     await queryAgedReceivableRows(ENTITY, { asOfDate: '2026-08-31', reconstruct: true });
+    expect(getPolicy).toHaveBeenLastCalledWith({ tenantId: 'ten-1', entityId: ENTITY }, 'zona_horaria', undefined);
     const flat = (text: string) => text.replace(/\s+/g, ' ');
-    expect(sql(0)).toContain(flat(`CROSS JOIN LATERAL (SELECT ${amountDueAsOfSql('$2')} AS amount_due OFFSET 0) d`));
+    expect(sql(0)).toContain(flat(`CROSS JOIN LATERAL (SELECT ${amountDueAsOfSql('$2', '$4')} AS amount_due OFFSET 0) d`));
     expect(sql(0)).toContain(flat(`${bookAmountDueSql('i', '$1', 'd.amount_due')} as book_amount_due`));
     expect(sql(0)).toMatch(/ROUND\(d\.amount_due \* i\.exchange_rate, CASE \(SELECT functional_currency /);
     expect(sql(0)).toMatch(/\(\$2::date - i\.due_date\) as days_overdue/);
@@ -1907,7 +1976,7 @@ describe('ageing', () => {
     expect(sql(0)).toContain(flat(`(i.status <> ALL($3::text[]) OR (i.status = 'void' AND ${voidedAfterSql('$2')}))`));
     expect(sql(0)).toMatch(/AND d\.amount_due > 0/);
     expect(sql(0)).not.toMatch(/i\.amount_due/);
-    expect(params(0)).toEqual([ENTITY, '2026-08-31', ['draft', 'void', 'cancelled']]);
+    expect(params(0)).toEqual([ENTITY, '2026-08-31', ['draft', 'void', 'cancelled'], 'America/Hermosillo']);
     expect(mockQuery).toHaveBeenCalledTimes(1);
   });
 
@@ -2411,6 +2480,44 @@ describe('queryHeldNoteIvaByCashedReceipt — the held IVA a reversed note gives
   });
 });
 
+describe('queryOpenInvoicedAdvance — what an anticipo note may still apply (MNE-001-624)', () => {
+  // Moved whole from credit-note-service.ts (`openInvoicedAdvance`, MNE-001-515): the customer's invoices and credit
+  // notes, each through its own posted, unreversed entry, summed credit-first on the anticipo_clientes role.
+  const OPEN_ADVANCE =
+    'SELECT COALESCE(SUM(COALESCE(l.credit_amount, 0) - COALESCE(l.debit_amount, 0)), 0)::text AS open ' +
+    'FROM ( ' +
+    "SELECT journal_entry_id, 'invoice' AS source FROM invoices WHERE entity_id = $1 AND customer_id = $2 " +
+    'UNION ALL ' +
+    "SELECT journal_entry_id, 'credit_note' FROM credit_notes WHERE entity_id = $1 AND customer_id = $2 " +
+    ') doc ' +
+    'JOIN journal_entries je ON je.id = doc.journal_entry_id AND je.entity_id = $1 ' +
+    'AND je.source_type = doc.source ' +
+    "AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL " +
+    'JOIN journal_entry_lines l ON l.journal_entry_id = je.id ' +
+    'JOIN account_roles ar ON ar.account_id = l.account_id AND ar.entity_id = $1 ' +
+    "AND ar.qualifier IS NULL AND ar.role = 'anticipo_clientes'";
+
+  it('one statement on the caller\'s transaction client, entity-scoped on both documents, the entry and the role', async () => {
+    // By hand: ADV credited 2150 by 1,000.00 and an earlier anticipo note debited it by 400.00 → 600.0000 open.
+    const clientQuery = vi.fn().mockResolvedValueOnce({ rows: [{ open: '600.0000' }] });
+    expect(await queryOpenInvoicedAdvance(ENTITY, 'cust-1', { query: clientQuery } as never)).toBe('600.0000');
+    expect(mockQuery).not.toHaveBeenCalled();
+    expect(clientQuery).toHaveBeenCalledTimes(1);
+    const [text, values] = clientQuery.mock.calls[0] as [string, unknown[]];
+    expect(String(text).replace(/\s+/g, ' ').trim()).toBe(OPEN_ADVANCE);
+    expect(values).toEqual([ENTITY, 'cust-1']);
+    expect(String(text)).not.toContain(E1_2_COUNTED_SUM);
+  });
+
+  it('reads through the pool without a client, and no row reads as zero', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [] });
+    expect(await queryOpenInvoicedAdvance(ENTITY, 'cust-1')).toBe('0');
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+    expect(sql(0).trim()).toBe(OPEN_ADVANCE);
+    expect(params(0)).toEqual([ENTITY, 'cust-1']);
+  });
+});
+
 // MNE-001-619 · the two ledger sums of the IVA cash basis and of the
 // over-credit census, moved here verbatim with their statements from
 // iva-cash-basis.ts and vat-overcredit.ts. Each test pins the whole statement,
@@ -2534,6 +2641,21 @@ describe('the bank account book balance reads (MNE-001-620)', () => {
     );
     expect(text).not.toContain(E1_2_COUNTED_SUM);
     expect(mockQuery).not.toHaveBeenCalled();
+  });
+
+  it('with the bank account\'s alias, the book balance is read in that account\'s currency (#1501)', () => {
+    const functional = '(SELECT functional_currency FROM legal_entities WHERE id = b.entity_id)';
+    expect(postedBalanceOnAccountSql('b.gl_account_id', 'b.entity_id', 'b')).toBe(
+      `SELECT COALESCE(SUM(CASE WHEN b.currency_code = ${functional} ` +
+        'THEN COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0) ' +
+        'ELSE COALESCE(l.foreign_debit, 0) - COALESCE(l.foreign_credit, 0) END), 0) AS saldo\n' +
+        '        FROM journal_entry_lines l\n' +
+        '        JOIN journal_entries j ON j.id = l.journal_entry_id\n' +
+        '       WHERE l.account_id = b.gl_account_id\n' +
+        '         AND j.entity_id = b.entity_id\n' +
+        "         AND j.status = 'posted'\n" +
+        `         AND (b.currency_code = ${functional} OR l.currency_code = b.currency_code)`
+    );
   });
 
   it('the posted lines on an account: count and debit-positive net of posted entries, on the caller\'s client', async () => {

@@ -70,6 +70,7 @@ import {
   type ResultadoAplicacion,
   type TipoCotejable,
 } from '../services/banking/match-service.js';
+import type { LineCeiling } from '../services/banking/matching.js';
 import {
   ESTADOS_DE_SESION,
   PASOS_DE_CORRIDA,
@@ -100,6 +101,7 @@ import {
   type ResultadoDeCobroDeCheque,
   type ResultadoDeComisiones,
   type ResultadoDeIntereses,
+  type TratamientoDeRetencion,
 } from '../services/banking/treasury-posting.js';
 import { getCustomerPayment } from '../services/payments/payment-service.js';
 import {
@@ -312,15 +314,19 @@ import { AppError, textIn } from '../utils/errors.js';
 // acto. Es lo que el catálogo dice en la nota de §5.13, y por eso `cheque` es
 // el alias de un SUSTANTIVO aunque `check` como verbo se traduzca `verificar`.
 //
-// LA DECIMOQUINTA · `fee post` E `interest post` EXIGEN LA TASA, Y SON DOS
+// LA DECIMOQUINTA · `fee post` E `interest post` EXIGEN EL IMPUESTO, Y SON DOS
 // GRAFÍAS. El servicio no admite un tratamiento fiscal por omisión, y hace
 // bien: un 16% escrito en el código es una política contable disfrazada de
 // número, aplicada a todos los cargos del periodo a la vez y sin que nadie la
-// vea. Así que `--iva-rate` es OBLIGATORIA en la comisión y `--rate` lo es en
-// el interés, y no comparten grafía porque no nombran lo mismo — una es el IVA
-// que el cargo trae dentro y la otra la retención de ISR que el banco ya se
+// vea. Así que `--iva-rate` es OBLIGATORIA en la comisión y `--withheld` lo es
+// en el interés, y no comparten grafía porque no nombran lo mismo — una es el
+// IVA que el cargo trae dentro y la otra la retención de ISR que el banco ya se
 // llevó. `0` es una respuesta legítima en las dos (comisión exenta, abono sin
 // retención) y hay que teclearla: eso es lo que la convierte en una decisión.
+// #1501 · The interest takes an AMOUNT, not a rate: the bank withholds the LIF
+// rate on the capital (LISR art. 54) and states the tax on its CFDI, so a rate
+// applied to the interest gave another figure. `--rate` stays declared only to
+// be refused with that remedy.
 // ============================================================
 
 export interface BankCommandDeps {
@@ -421,6 +427,42 @@ function exigirTasa(flag: string, valor: string): string {
     throw usageError(t('bank.parse.rate_out_of_range', { flag, value: valor }));
   }
   return limpio;
+}
+
+/**
+ * #1501 · `--withheld` as the service's treatment. One bare amount is the
+ * month's only credit (or 0 for all of them); otherwise each value is
+ * `<transaction-id>=<amount>`. Mixing the two forms, or naming a credit twice,
+ * is usage and spends no connection; which credits the month really has is
+ * the service's to check, inside the transaction.
+ */
+function declaredWithholding(values: readonly string[]): TratamientoDeRetencion {
+  const byId = values.filter((v) => v.includes('='));
+  if (byId.length === 0 && values.length === 1) {
+    return { modo: 'declarada', withheld: exigirImporte('--withheld', values[0]) };
+  }
+  const mixed = () => usageError({ key: 'bank.parse.withheld_mixed', params: { values: values.join(' · ') } });
+  if (byId.length !== values.length) throw mixed();
+  const perTransaction: Record<string, string> = {};
+  for (const v of byId) {
+    const eq = v.indexOf('=');
+    const id = v.slice(0, eq).trim();
+    if (id === '') throw mixed();
+    if (Object.prototype.hasOwnProperty.call(perTransaction, id)) {
+      throw usageError({ key: 'bank.parse.withheld_repeated', params: { id } });
+    }
+    perTransaction[id] = exigirImporte('--withheld', v.slice(eq + 1));
+  }
+  return { modo: 'importes', porMovimiento: perTransaction };
+}
+
+/** The declared withholdings as idempotency payload, independent of their order. */
+function withholdingPayload(treatment: TratamientoDeRetencion): string[] {
+  if (treatment.modo === 'declarada') return [treatment.withheld];
+  if (treatment.modo !== 'importes') return [treatment.modo];
+  return Object.entries(treatment.porMovimiento)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([id, amount]) => `${id}=${amount}`);
 }
 
 function exigirTipo(valor: string): TipoDeCuenta {
@@ -1479,8 +1521,27 @@ function previstoComoFila(p: MovimientoPrevisto): Row {
     period: p.periodo ? `${p.periodo.nombre} (${p.periodo.estado})` : '',
     applicable: p.aplicable,
     reason: p.motivo ?? '',
+    // MNE-001-1082: the ceiling the line was weighed against, in its currency.
+    ceiling: p.ceiling ? new Decimal(p.ceiling.amount).toFixed(2) : '',
+    ceiling_currency: p.ceiling?.currency ?? '',
     id: p.txId,
   };
+}
+
+/** The ceiling of a line, naming its currency and, when converted, the panel's figure and rate (MNE-001-1082). */
+function ceilingText(c: LineCeiling): string {
+  if (c.missingRate) return t('bank.match.preview.ceiling_no_rate', c.missingRate);
+  const amount = new Decimal(c.amount).toFixed(2);
+  if (!c.converted) return `${amount} ${c.currency}`;
+  return t('bank.match.preview.ceiling_converted', {
+    amount,
+    currency: c.currency,
+    panel: new Decimal(c.converted.amount).toFixed(2),
+    panelCurrency: c.converted.currency,
+    rate: c.converted.rate,
+    source: c.converted.source,
+    date: c.converted.date,
+  });
 }
 
 function aplicacionComoFilas(r: ResultadoAplicacion): Row[] {
@@ -1862,7 +1923,7 @@ Examples:
 Examples:
   # The automatic classification proposes by SIGN, and a sign cannot tell a
   # bank charge from a bank ERROR. That is what decides who gets billed.
-  mnemosine bank reconciling-item correct 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --type error-del-banco
+  mnemosine bank reconciling-item correct 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --type error-del-banco --reason "El banco cobro una comision que habia condonado"
   # Moving it to the other side needs its new contribution, signed.
   mnemosine bank reconciling-item correct 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --type error-de-libros --amount "-1250.00"
 `,
@@ -1951,11 +2012,14 @@ Examples:
 Examples:
   # July's interest as income at its GROSS amount, and the ISR the bank
   # withheld as a payment in the entity's favour, never as an expense.
-  # --rate is the WITHHOLDING rate, not the interest rate: the interest is
-  # whatever the statement says it was.
-  mnemosine bank interest post "BBVA Operativa MXN" --period 2026-07 --rate 0.0125
+  # --withheld is the ISR withheld that the bank's CFDI states: the bank
+  # withholds on the capital (LISR art. 54), so it is read, never computed
+  # from the interest. 7,583.33 credited + 750.00 withheld = 8,333.33 income.
+  mnemosine bank interest post "BBVA Operativa MXN" --period 2026-07 --withheld 750.00
   # A month in which the bank withheld nothing, rehearsed first.
-  mnemosine bank interest post "BBVA Operativa MXN" --period 2026-07 --rate 0 --dry-run
+  mnemosine bank interest post "BBVA Operativa MXN" --period 2026-07 --withheld 0 --dry-run
+  # Several credits in the month: the CFDI's withholding of each one, by id.
+  mnemosine bank interest post "BBVA Operativa MXN" --period 2026-07 --withheld <id-1>=500.00 --withheld <id-2>=250.00
 `,
   checkReconcile: `
 Examples:
@@ -3409,6 +3473,9 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
                 `${m.periodo.nombre} (${m.periodo.estado})\n`
             );
           }
+          if (m.ceiling) {
+            out.write(`      ${signalLabel('bank.match.preview.label.ceiling')} ${ceilingText(m.ceiling)}\n`);
+          }
           out.write(
             `      ${signalLabel('bank.match.preview.label.verdict')} ${
               m.aplicable
@@ -4570,6 +4637,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
     params: { values: ESCALAMIENTOS.join(', ') },
   });
   optionByKey(itemAssign, '--note <text>', 'help.bank.reconciling_item.assign.option.note');
+  optionByKey(itemAssign, '--reason <text>', 'help.bank.reconciling_item.assign.option.reason');
   optionByKey(itemAssign, '--json', 'help.bank.reconciling_item.assign.option.json');
   // ✗ y no ✓: la fecha esperada es LA PROMESA DE ALGUIEN. Un agente que la
   // invente fabrica justo el patrón contra el que luego se mide si una partida
@@ -4582,7 +4650,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
     // es la frase que las presenta, que es la parte que un lector lee.
     writes:
       'reconciling_items: who chases it, when it is expected, how far it has escalated and ' +
-      'the note (responsable, fecha_esperada, escalamiento, notas)',
+      'the note (responsable, fecha_esperada, escalamiento, notas) + audit_log',
   });
   itemAssign.addHelpText('after', EJEMPLOS.itemAssign);
   itemAssign.action(
@@ -4598,7 +4666,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
       }
     ) =>
       run(async () => {
-        const { dryRun } = gateMutation(itemAssign, opts as unknown as Record<string, unknown>);
+        const { dryRun, reason } = gateMutation(itemAssign, opts as unknown as Record<string, unknown>);
         const ctx = await entityOf(opts);
 
         if (opts.expected && opts.clearExpected) {
@@ -4642,11 +4710,14 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
           return;
         }
 
+        // MNE-001-958: who assigned it goes to the audit row the service writes.
+        const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
         const r = await asignarPartida(
           ctx.entityId,
           uuidDeBandera('<session>', sesion),
           uuidDeBandera('<item>', item),
-          seguimiento
+          seguimiento,
+          { userId: reviewer.userId, reason: reason ?? null }
         );
         render([partidaConciliatoriaComoFila(r)], { ...opts, idField: 'id' });
       })
@@ -4669,19 +4740,20 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
     params: { types: TIPOS_DE_PARTIDA.join(', ') },
   });
   optionByKey(itemCorrect, '--amount <amount>', 'help.bank.reconciling_item.correct.option.amount');
+  optionByKey(itemCorrect, '--reason <text>', 'help.bank.reconciling_item.correct.option.reason');
   optionByKey(itemCorrect, '--json', 'help.bank.reconciling_item.correct.option.json');
   // ✗: decidir que una diferencia fue error DEL BANCO y no DE LOS LIBROS
   // decide a quién se le reclama.
   declareRisk(itemCorrect, {
     risk: 'escritura',
     agent: false,
-    writes: 'reconciling_items: what the item really was, and for how much (tipo, importe)',
+    writes: 'reconciling_items: what the item really was, and for how much (tipo, importe) + audit_log',
   });
   itemCorrect.addHelpText('after', EJEMPLOS.itemCorrect);
   itemCorrect.action(
     (sesion: string, item: string, opts: CommonOpts & { type: string; amount?: string }) =>
       run(async () => {
-        const { dryRun } = gateMutation(itemCorrect, opts as unknown as Record<string, unknown>);
+        const { dryRun, reason } = gateMutation(itemCorrect, opts as unknown as Record<string, unknown>);
         const ctx = await entityOf(opts);
         const tipo = exigirTipoDePartida(opts.type);
 
@@ -4694,11 +4766,14 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
           return;
         }
 
+        // MNE-001-958: who corrected it goes to the audit row the service writes.
+        const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
         const r = await reclasificarPartida(
           ctx.entityId,
           uuidDeBandera('<session>', sesion),
           uuidDeBandera('<item>', item),
-          { tipo, ...(opts.amount !== undefined ? { importe: opts.amount } : {}) }
+          { tipo, ...(opts.amount !== undefined ? { importe: opts.amount } : {}) },
+          { userId: reviewer.userId, reason: reason ?? null }
         );
         render([partidaConciliatoriaComoFila(r)], { ...opts, idField: 'id' });
       })
@@ -5794,10 +5869,17 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
   );
   withContext(interestPost);
   optionByKey(interestPost, '--period <YYYY-MM>', 'help.bank.interest.post.option.period', { mandatory: true });
-  // `--rate` ES LA TASA DE RETENCIÓN, NO LA DEL INTERÉS. El interés no se
-  // calcula aquí: lo calculó el banco y lo dice el extracto. Lo que se
-  // despeja es cuánto se quedó por el camino.
-  optionByKey(interestPost, '--rate <rate>', 'help.bank.interest.post.option.rate', { mandatory: true });
+  // #1501 · THE WITHHOLDING IS READ, NOT COMPUTED. The interest is what the
+  // statement credited and the ISR withheld is what the bank's CFDI states:
+  // the bank applies the LIF rate to the capital, which this command never
+  // sees. Repeatable for a month with several credits, one per credit.
+  optionByKey(interestPost, '--withheld <amount>', 'help.bank.interest.post.option.withheld', {
+    mandatory: true,
+    parser: (value: string, previous: unknown) => [...((previous as string[] | undefined) ?? []), value],
+  });
+  // SIN VALOR POR OMISIÓN, a propósito, como `account map check --level`: la
+  // bandera ya no hace nada y lo único honesto es decírselo a quien la escribe.
+  optionByKey(interestPost, '--rate <rate>', 'help.bank.interest.post.option.rate');
   optionByKey(interestPost, '--json', 'help.bank.interest.post.option.json');
   declareRisk(interestPost, {
     risk: 'irreversible',
@@ -5812,20 +5894,22 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
     (
       cuenta: string,
       opts: CommonOpts & {
-        period: string; rate: string; dryRun?: boolean; yes?: boolean; idempotencyKey?: string;
+        period: string; withheld: string[]; rate?: string;
+        dryRun?: boolean; yes?: boolean; idempotencyKey?: string;
       }
     ) =>
       run(async () => {
+        if (opts.rate !== undefined) throw usageError({ key: 'bank.parse.rate_retired' });
+        const withholding = declaredWithholding(opts.withheld);
         const ctx = await entityForWrite(opts);
         const { dryRun } = gateMutation(interestPost, opts as unknown as Record<string, unknown>);
         const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
         const p = deps.palette;
-        const tasa = exigirTasa('--rate', opts.rate);
 
         const contabilizar = (ensayo: boolean): Promise<ResultadoDeIntereses> =>
           contabilizarIntereses(ctx.entityId, cuenta, {
             periodo: opts.period,
-            retencion: { modo: 'tasa', tasa },
+            retencion: withholding,
             userId: reviewer.userId,
             dryRun: ensayo,
           });
@@ -5835,7 +5919,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
           out.write(
             `\n  ${p.bold(t('bank.interest.post.title'))} ${p.dim(
               `${r.periodo.desde} → ${r.periodo.hasta} · ${r.cuenta.nombre} · ` +
-                t('bank.interest.post.withholding', { rate: tasa })
+                t('bank.interest.post.withholding')
             )}\n`
           );
           if (r.contabilizados.length === 0) {
@@ -5881,7 +5965,9 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
               {
                 scope: 'bank interest post',
                 clave: opts.idempotencyKey,
-                payloadHash: hashDeCarga(cuenta, opts.period, tasa),
+                // The declared withholdings are the act: the same month with
+                // another figure is another act, whatever order they came in.
+                payloadHash: hashDeCarga(cuenta, opts.period, ...withholdingPayload(withholding)),
               },
               () => contabilizar(false)
             ),

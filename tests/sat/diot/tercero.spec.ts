@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
+  diotIdentityProblem,
+  normalizeDiotValue,
   resolverTercero,
   type PoliticasDelTercero,
+  type VendorDiotIdentity,
   type TerceroCrudo,
 } from '../../../src/services/sat/diot/tercero.js';
 import { RFC_GENERICO_NACIONAL } from '../../../src/services/sat/diot/rfc.js';
@@ -26,6 +29,7 @@ const proveedor = (o: Partial<TerceroCrudo> = {}): TerceroCrudo => ({
   idFiscalExtranjero: null,
   paisResidencia: null,
   nacionalidad: null,
+  foreignJurisdiction: null,
   ...o,
 });
 
@@ -80,12 +84,23 @@ describe('el tercero extranjero (05)', () => {
     expect(r.hallazgos.filter((h) => h.severidad === 'bloqueante')).toHaveLength(0);
   });
 
-  it('bloquea y dice cuál de los tres datos falta', () => {
-    const r = resolverTercero(extranjero({ nacionalidad: null }), POR_OMISION);
+  it('bloquea y dice cuál de los dos datos falta', () => {
+    const r = resolverTercero(extranjero({ paisResidencia: null }), POR_OMISION);
     expect(r.tercero).toBeNull();
     const h = r.hallazgos.find((x) => x.codigo === 'DIOT-EXTRANJERO-INCOMPLETO');
     expect(h?.severidad).toBe('bloqueante');
-    expect(textIn(h!.mensaje, 'en')).toContain('missing: nationality.');
+    expect(textIn(h!.mensaje, 'en')).toContain('missing: country of residence.');
+  });
+
+  it('se declara sin nacionalidad: el layout 2025 no tiene ese campo (decision review #1516)', () => {
+    const r = resolverTercero(extranjero({ nacionalidad: null }), POR_OMISION);
+    expect(r.tercero).toMatchObject({ tipoTercero: '05', nacionalidad: '' });
+    expect(r.hallazgos.filter((h) => h.severidad === 'bloqueante')).toHaveLength(0);
+  });
+
+  it('con el país ZZZ lleva el lugar de su jurisdicción', () => {
+    const r = resolverTercero(extranjero({ paisResidencia: 'ZZZ', foreignJurisdiction: ' Isla Sintetica ' }), POR_OMISION);
+    expect(r.tercero).toMatchObject({ paisResidencia: 'ZZZ', foreignJurisdiction: 'Isla Sintetica' });
   });
 });
 
@@ -209,5 +224,50 @@ describe('the 2025 operation-type catalogue (§3.1)', () => {
     expect(resolverTercero(proveedor({ tipoOperacion: '02' }), POR_OMISION).tercero?.tipoOperacion).toBe('02');
     expect(resolverTercero(proveedor(), { ...POR_OMISION, tipoOperacionPorOmision: '02' }).tercero?.tipoOperacion).toBe('02');
     expect(resolverTercero(foreign({ tipoOperacion: '07' }), POR_OMISION).tercero?.tipoOperacion).toBe('07');
+  });
+});
+
+describe('the writer of the DIOT identity checks it against the 2025 layout (decision review #1516)', () => {
+  const NONE: VendorDiotIdentity = {
+    tipo_tercero: null, tipo_operacion: null, id_fiscal_extranjero: null,
+    pais_residencia: null, nacionalidad: null, foreign_tax_jurisdiction: null,
+  };
+  const FOREIGN: VendorDiotIdentity = { ...NONE, tipo_tercero: '05', tipo_operacion: '07', id_fiscal_extranjero: '12-3456789', pais_residencia: 'USA' };
+  const problem = (o: Partial<VendorDiotIdentity>) => diotIdentityProblem({ ...NONE, ...o });
+
+  it('«not declared» and every §3.1 pair pass', () => {
+    expect(problem({})).toBeNull();
+    for (const op of ['02', '03', '06', '08', '85']) expect(problem({ tipo_tercero: '04', tipo_operacion: op })).toBeNull();
+    for (const op of ['02', '03', '07']) expect(diotIdentityProblem({ ...FOREIGN, tipo_operacion: op })).toBeNull();
+    expect(problem({ tipo_tercero: '15' })).toBeNull();
+    expect(diotIdentityProblem({ ...FOREIGN, pais_residencia: 'ZZZ', foreign_tax_jurisdiction: 'Isla Sintetica' })).toBeNull();
+  });
+
+  it('names the column and the reason of each refusal', () => {
+    const cases: Array<[Partial<VendorDiotIdentity>, string, string]> = [
+      [{ tipo_tercero: '06' }, 'tipo_tercero', 'party_type_unknown'],
+      [{ tipo_operacion: '87' }, 'tipo_operacion', 'operation_type_unknown'],
+      [{ tipo_tercero: '15', tipo_operacion: '85' }, 'tipo_operacion', 'global_operation'],
+      [{ ...FOREIGN, tipo_operacion: '85' }, 'tipo_operacion', 'operation_not_allowed'],
+      [{ tipo_tercero: '04', tipo_operacion: '07' }, 'tipo_operacion', 'operation_not_allowed'],
+      [{ ...FOREIGN, id_fiscal_extranjero: 'X'.repeat(41) }, 'id_fiscal_extranjero', 'too_long'],
+      [{ ...FOREIGN, pais_residencia: 'MEX' }, 'pais_residencia', 'country_unknown'],
+      [{ ...FOREIGN, pais_residencia: 'ZZZ' }, 'foreign_tax_jurisdiction', 'jurisdiction_missing'],
+      [{ ...FOREIGN, foreign_tax_jurisdiction: 'Isla Sintetica' }, 'foreign_tax_jurisdiction', 'jurisdiction_without_zzz'],
+      [{ ...FOREIGN, id_fiscal_extranjero: null }, 'id_fiscal_extranjero', 'foreign_incomplete'],
+      [{ ...FOREIGN, pais_residencia: null }, 'pais_residencia', 'foreign_incomplete'],
+    ];
+    for (const [o, field, reason] of cases) {
+      const p = problem(o);
+      expect(p?.field, reason).toBe(field);
+      expect(p?.message.key).toBe(`error.VALIDATION_ERROR.vendor.diot.${reason}`);
+    }
+    expect(textIn(problem({ ...FOREIGN, tipo_operacion: '85' })!.message, 'en')).toContain('accepts 02, 03, 07 for it (§3.1)');
+  });
+
+  it('an empty value is «not declared», and the country is a key in capitals', () => {
+    expect(normalizeDiotValue('tipo_tercero', '  ')).toBeNull();
+    expect(normalizeDiotValue('pais_residencia', ' usa ')).toBe('USA');
+    expect(normalizeDiotValue('foreign_tax_jurisdiction', ' Isla ')).toBe('Isla');
   });
 });

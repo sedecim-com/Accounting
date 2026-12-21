@@ -103,7 +103,8 @@ const drafts = async () =>
 const refusal = async (act: Promise<unknown>) => ((await act.catch((e: unknown) => e)) as AppError).messageKey;
 const runMonth = (m: number) => runMonthlyDepreciation(f.entityId, f.periodos[m], f.userId);
 const sell = (a: Asset, on: string, proceeds: string, proceedsAccount = '1111') =>
-  disposeAsset(f.entityId, a.asset_number, on, SOLD, f.userId, { proceeds, proceedsAccount });
+  // Decision review #1505: on Mexican books a sale by proceeds declares its VAT treatment; a van's CFDI is still to come.
+  disposeAsset(f.entityId, a.asset_number, on, SOLD, f.userId, { proceeds, proceedsAccount, vatTreatment: 'cfdi_to_follow' });
 
 beforeAll(async () => {
   f = await crearInquilino('MNE-001-879 asset sale');
@@ -207,7 +208,7 @@ describe('the refusals of a sale, by key, writing nothing', () => {
     const said = await withTransaction(async (client) => {
       await client.query(`DELETE FROM account_roles WHERE entity_id = $1 AND role = 'utilidad_venta_activo'`, [f.entityId]);
       const key = await refusal(disposeAsset(f.entityId, spare.asset_number, '2026-07-20', SOLD, f.userId, {
-        proceeds: '500000.00', proceedsAccount: '1111', client,
+        proceeds: '500000.00', proceedsAccount: '1111', vatTreatment: 'cfdi_to_follow', client,
       }));
       // Thrown so the transaction rolls back and the role comes back.
       throw Object.assign(new Error('rollback'), { key });

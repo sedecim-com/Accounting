@@ -16,7 +16,15 @@ const SCRIPT_PATH = path.join(ROOT, 'scripts', 'verify.sh');
 const SCRIPT = fs.readFileSync(SCRIPT_PATH, 'utf8');
 
 /** Environment setup, not gates: installing, migrating, seeding, installing Postgres clients. */
-const SETUP = [/^npm ci$/, /^npm run migrate$/, /^npm run seed$/, /^sudo apt-get /];
+// A system-package step may first drop the runner's Microsoft apt source,
+// whose InRelease has answered 403 and stopped `apt-get update` before any
+// test ran; it is still setup, not a check verify.sh has to mirror.
+const SETUP = [
+  /^npm ci$/,
+  /^npm run migrate$/,
+  /^npm run seed$/,
+  /^(\(grep -rl packages\.microsoft\.com \/etc\/apt\/sources\.list\.d\/ \|\| true\) \| xargs -r sudo rm -f && )?sudo apt-get /,
+];
 
 /** The --exigir list is read from ci.yml at run time, so it is compared as a placeholder. */
 const normalize = (cmd: string): string => cmd.replace(/--exigir=\S+/, '--exigir=<read from ci.yml>');

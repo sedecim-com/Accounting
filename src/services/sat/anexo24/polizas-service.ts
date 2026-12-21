@@ -10,6 +10,7 @@ import { formatearImporte, naturDe } from './balanza-invariantes.js';
 import { resolverPeriodoDeBalanza, type PeriodoDeBalanza } from './balanza-service.js';
 import { archivarArtefacto, hashDelXml, type ArtefactoArchivado } from './artefactos.js';
 import { importeAnexo24 } from './xml.js';
+import { MINIMUM_LEVELS, minimumFilingAccounts } from './minimum-levels.js';
 import { EXT_MAX_CHARACTERS, FOREIGN_BANK_CODE, extCharacters } from './official-enumerations.js';
 import {
   construirPolizasXml,
@@ -947,14 +948,27 @@ interface PayrollReceiptRow extends FilaDeDocumento {
   employee_number: string;
 }
 
+/** The fraction digits PolizasPeriodo_1_3.xsd and AuxiliarFolios_1_3.xsd allow TipCamb. */
+const TIPCAMB_DECIMALS = 5;
+
 /**
  * The rate attribute only off the national currency and only when the rate
  * exists (PolizasPeriodo_1_3.xsd:62): a rate of 1.0 on MXN adds a datum that
- * means nothing. Written as the payment nodes always wrote it, and never cut
- * to fit the schema's five decimals: a finer rate is the `xsd` finding's.
+ * means nothing.
+ *
+ * #1506 (decision review): the schema types TipCamb as xs:decimal with
+ * `fractionDigits value="5"` (PolizasPeriodo_1_3.xsd:62-70, also :127, :180,
+ * :275, :385, :448; AuxiliarFolios_1_3.xsd:61-68, :130, :188), and its
+ * documentation makes it required once the rate is known. A rate is stored as
+ * DECIMAL(19,10): a received CFDI's six-decimal TipoCambio, or a rate stored as
+ * the inverse of a quote, used to go out as it stands and the XSD refused the
+ * whole month. It is rounded half up to five decimals here, only in the
+ * attribute: the document and its entry keep the full rate, and the amounts,
+ * already at the cent, do not move.
  */
 function rateAttribute(currency: string, rate: string | null): string | undefined {
-  return currency === 'MXN' || rate === null ? undefined : new Decimal(rate).toString();
+  if (currency === 'MXN' || rate === null) return undefined;
+  return new Decimal(rate).toDecimalPlaces(TIPCAMB_DECIMALS, Decimal.ROUND_HALF_UP).toString();
 }
 
 /**
@@ -1848,28 +1862,55 @@ async function cuentasDelAuxiliar(entityId: string, L: Lectura): Promise<CuentaA
   // y no de `account_type`: una `contra_asset` —la depreciación acumulada— es
   // de tipo activo y de naturaleza ACREEDORA, y derivarla del tipo la
   // publicaría del revés. Es la nota de `naturDe` en balanza-invariantes.
-  const nb = await query<{ account_id: string; normal_balance: string }>(
-    `SELECT id::text AS account_id, normal_balance FROM accounts WHERE entity_id = $1`,
+  const nb = await query<{
+    account_id: string;
+    code: string;
+    name: string;
+    parent_code: string | null;
+    is_header: boolean;
+    codigo_agrupador_sat: string | null;
+    normal_balance: string;
+  }>(
+    `SELECT a.id::text AS account_id, a.code, a.name, p.code AS parent_code, a.is_header,
+            a.codigo_agrupador_sat, a.normal_balance
+       FROM accounts a
+       LEFT JOIN accounts p ON p.id = a.parent_id AND p.entity_id = $1
+      WHERE a.entity_id = $1`,
     [entityId]
   );
   const naturPorCuenta = new Map(nb.rows.map((r) => [r.account_id, naturDe(r.normal_balance)]));
 
-  const saldos = new Map<string, { ini: string; fin: string; code: string; name: string }>();
+  // THE POPULATION OF THE PANEL (#1514). At the legal minimum an account two
+  // or more levels under its cuenta de mayor is not declared: its movements
+  // and balances go to the first-level subaccount it rolls up into, the
+  // account the catalogue and the trial balance declare for it. Any other
+  // answer keeps every account with movement on its own.
+  const levels = await levelsOf(entityId, L.e.tenant_id);
+  const filedUnder = levels === MINIMUM_LEVELS ? minimumFilingAccounts(nb.rows) : null;
+  const idByCode = new Map(nb.rows.map((r) => [r.code, r.account_id]));
+  const codeById = new Map(nb.rows.map((r) => [r.account_id, r.code]));
+  const filedAccountOf = (accountId: string): string => {
+    const under = filedUnder?.get(codeById.get(accountId) ?? '');
+    return under === undefined ? accountId : (idByCode.get(under) ?? accountId);
+  };
+
+  const saldos = new Map<string, { ini: Decimal; fin: Decimal }>();
   for (const r of tb.rows) {
-    saldos.set(r.account_id, {
-      ini: r.beginning_balance ?? '0',
-      fin: r.final_balance ?? r.ending_balance,
-      code: r.account_code,
-      name: r.account_name,
+    const id = filedAccountOf(r.account_id);
+    const s = saldos.get(id) ?? { ini: new Decimal(0), fin: new Decimal(0) };
+    saldos.set(id, {
+      ini: s.ini.plus(r.beginning_balance ?? '0'),
+      fin: s.fin.plus(r.final_balance ?? r.ending_balance),
     });
   }
 
   // Los movimientos, por cuenta, en el orden en que el mayor los tiene.
   const porCuenta = new Map<string, MovimientoAuxiliar[]>();
-  const nombres = new Map<string, { code: string; name: string }>();
+  const nombres = new Map(nb.rows.map((r) => [r.account_id, { code: r.code, name: r.name }]));
   for (const f of L.filas) {
     for (const l of L.renglones.get(f.id) ?? []) {
-      const lista = porCuenta.get(l.account_id) ?? [];
+      const id = filedAccountOf(l.account_id);
+      const lista = porCuenta.get(id) ?? [];
       lista.push({
         fecha: f.entry_date,
         numUnIdenPol: f.entry_number,
@@ -1877,8 +1918,7 @@ async function cuentasDelAuxiliar(entityId: string, L: Lectura): Promise<CuentaA
         debe: importeAnexo24(l.debit_amount ?? '0').texto,
         haber: importeAnexo24(l.credit_amount ?? '0').texto,
       });
-      porCuenta.set(l.account_id, lista);
-      nombres.set(l.account_id, { code: l.code, name: l.name });
+      porCuenta.set(id, lista);
     }
   }
 
@@ -1891,8 +1931,8 @@ async function cuentasDelAuxiliar(entityId: string, L: Lectura): Promise<CuentaA
     cuentas.push({
       numCta: n.code,
       desCta: limpiar(n.name).texto,
-      saldoIni: formatearImporte(new Decimal(s?.ini ?? '0').times(signo)),
-      saldoFin: formatearImporte(new Decimal(s?.fin ?? '0').times(signo)),
+      saldoIni: formatearImporte((s?.ini ?? new Decimal(0)).times(signo)),
+      saldoFin: formatearImporte((s?.fin ?? new Decimal(0)).times(signo)),
       movimientos,
     });
   }
@@ -1918,6 +1958,16 @@ async function selladoDe(entityId: string, tenantId: string): Promise<string> {
   // el mismo criterio que `contextoDePolitica` en balanza-service.
   const ctx = { tenantId: currentTenant() ?? tenantId, entityId };
   return (await getPolicy(ctx, 'efirma_sellado_contabilidad_electronica')).value;
+}
+
+/**
+ * The firm's answer to `anexo24_niveles_a_presentar` (#1514), read with the
+ * entity in the context like the sealing policy: which accounts the accounts
+ * auxiliary declares, the same ones as the catalogue and the trial balance.
+ */
+async function levelsOf(entityId: string, tenantId: string): Promise<string> {
+  const ctx = { tenantId: currentTenant() ?? tenantId, entityId };
+  return (await getPolicy(ctx, 'anexo24_niveles_a_presentar')).value;
 }
 
 /**

@@ -1108,14 +1108,20 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       });
     }, STEP_TIMEOUT_MS);
 
-    it('the opening, posted on 2025-01-01, is the only entry of the year so far and ties to the peso; January to November are hard-closed in order — MNE-001-018, MNE-001-099', () => {
+    it('the opening, posted on 2024-12-31 as the closing balance of a sealed 2024, is the only entry so far and ties to the peso; January to November are hard-closed in order — MNE-001-018, MNE-001-099, MNE-001-1216', () => {
       // Posted and not left as a draft: apertura_modo_de_carga posts by
       // default (MNE-001-099). No opening is typed in December any more.
+      // MNE-001-1216: it is dated on the cutoff, in 2024, which the load
+      // created sealed, so January 2025 begins with it.
       const entries = rowsOf<Record<string, string>>(ok(['entry', 'list', '--all', '--json']));
       expect(entries).toEqual([expect.objectContaining({
-        entry_number: openingEntry, entry_date: '2025-01-01', status: 'posted', source_type: 'opening_balance',
+        entry_number: openingEntry, entry_date: '2024-12-31', status: 'posted', source_type: 'opening_balance',
       })]);
       expect(money(entries[0].total_debits)).toBe(OPENING_DEBITS);
+      const sealed2024 = rowsOf<{ period_name: string; status: string }>(ok(['period', 'list', '--json']))
+        .filter((p) => p.period_name.endsWith('2024'));
+      expect(sealed2024).toHaveLength(13);
+      expect(new Set(sealed2024.map((p) => p.status))).toEqual(new Set(['hard_close']));
 
       // The fifteen ledger accounts of the source, parents included, against
       // our ledger on 2025-01-01, rolled up the same way. The catalog names
@@ -2684,7 +2690,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
     }, STEP_TIMEOUT_MS);
 
     it('the ISR working paper blocks until the 2024 return is captured, and then has the exact hand figures — MNE-001-420', () => {
-      const paper = ['filing', 'workpaper', 'generate', '--period', '2025-12', '--form', 'isr', '--json'];
+      const paper = ['filing', 'workpaper', 'generate', '--period', '2025-12', '--form', 'isr', '--ptu-paid', '0', '--json'];
       const blocked = mnemosine(paper);
       expect(blocked.status, blocked.err).toBe(4);
       expect(isrPaperOf(blocked).blockedBy).toEqual(['ISR-WP-NO-COEFFICIENT']);
@@ -2749,12 +2755,14 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         ['2025-12-02', '-8000.0000'], ['2025-12-05', '-10000.0000'], ['2025-12-22', '-5000.0000'],
         ['2025-12-28', '-2000.0000'], ['2025-12-31', '2000.0000'],
       ]);
-      // The advance of 12-10 still warns and does not block: the warning reads
-      // what 2150 was credited, and LISR art. 17 fr. I accumulates an advance
-      // when collected. Its own text says to add advances «menos los ya
-      // facturados», and this one was invoiced and applied on 12-22, so its
-      // 1,000.00 is already inside the 23,000.00 (MNE-001-421, MNE-001-422).
-      expect(isr.findings.map((h) => [h['codigo'], h['severidad']])).toEqual([['ISR-WP-ADVANCES', 'aviso']]);
+      // MNE-001-914 · The advance of 12-10 was recorded with its treatment,
+      // so `provisional_isr_customer_advances` = add (the default) takes the
+      // net credit of the year of its receipt to 2150: 1,000.00 on 12-10, and
+      // its application to the 12-22 invoice took it back out. Its 1,000.00
+      // is already inside the 23,000.00 (MNE-001-421, MNE-001-422), it is not
+      // added twice, and nothing is left to warn about.
+      expect(isr.findings.map((h) => [h['codigo'], h['severidad']])).toEqual([]);
+      expect(isr.inputs.customer_advances).toMatchObject({ value: 'add', added: '0.0000', accounts: null });
     }, STEP_TIMEOUT_MS);
   });
 

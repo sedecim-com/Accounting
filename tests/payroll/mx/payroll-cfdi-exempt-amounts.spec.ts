@@ -31,6 +31,8 @@ interface EarningRow {
   is_taxable_isr: boolean;
   isr_exempt_amount: string | null;
   isr_taxable_amount: string | null;
+  /** A type outside the table of keys states the key the employer chose (MNE-001-931). */
+  cfdi_clave_sat?: string;
 }
 
 function paycheckWith(earnings: EarningRow[]): void {
@@ -55,7 +57,7 @@ function paycheckWith(earnings: EarningRow[]): void {
       };
     }
     if (/FROM paycheck_earnings/.test(sql)) {
-      return { rows: earnings.map((e) => ({ ...e, cfdi_clave_sat: null, description: null })) };
+      return { rows: earnings.map((e) => ({ cfdi_clave_sat: null, description: null, hours: null, days: null, ...e })) };
     }
     return { rows: [], rowCount: 1 };
   });
@@ -101,7 +103,7 @@ describe('the payroll CFDI takes the exempt and taxable amounts from the calcula
   it('a row written before migration 094 is declared as it was taxed: by its all-or-nothing flag', async () => {
     paycheckWith([
       { earning_type: 'salary', amount: '8000.00', is_taxable_isr: true, isr_exempt_amount: null, isr_taxable_amount: null },
-      { earning_type: 'other', amount: '500.00', is_taxable_isr: false, isr_exempt_amount: null, isr_taxable_amount: null },
+      { earning_type: 'other', amount: '500.00', is_taxable_isr: false, isr_exempt_amount: null, isr_taxable_amount: null, cfdi_clave_sat: '038' },
     ]);
     const doc = await xml();
     expect(attr(doc, 'Percepcion', 'ImporteGravado')).toEqual(['8000.00', '0.00']);

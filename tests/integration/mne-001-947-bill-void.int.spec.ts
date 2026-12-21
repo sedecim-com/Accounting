@@ -6,6 +6,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { registerBillCommand } from '../../src/cli/bill-command.js';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { reverseAloneAsBefore952 } from './helpers/legacy-entry.js';
 import { VAT_OVERCREDIT_CORRECTION_SOURCE } from '../../src/services/accounting/iva-cash-basis.js';
 import { createJournalEntry, drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
 import { apReconcile } from '../../src/services/ap/ap-controls.js';
@@ -129,7 +130,8 @@ afterAll(async () => {
 describe('the defect and its cure: the entry reversed by hand leaves the bill open', () => {
   it('after `entry reverse` the bill still owes 11,600.00 and the subledger does not tie; `voidBill` closes it against that mirror', async () => {
     const b = await bill();
-    const byHand = await reverseJournalEntry(b.entryId, f.userId, { reason: REASON });
+    // As `entry reverse` did before MNE-001-952 refused a bill's entry: such mirrors exist from then.
+    const byHand = await reverseAloneAsBefore952(b.entryId, f.userId, { reason: REASON });
     expect(await net('2110')).toBe('0.0000');
     expect(await net('1135')).toBe('0.0000');
     expect(await billRow(b.id)).toEqual({ status: 'approved', due: '11600.0000' });
@@ -184,13 +186,14 @@ describe('void_date, the default: the mirror, the bill at void and the audit row
     expect(await billRow(b.id)).toEqual({ status: 'void', due: '0.0000' });
     expect([await net('2110'), await net('1135')]).toEqual(['0.0000', '0.0000']);
 
-    // What the inbox keeps of its CFDI: registered against the void bill, and offered by no door again.
+    // What the inbox keeps of its CFDI: no longer completed, the void bill named, and offered by no door without a
+    // person's reason (MNE-001-1011, whose spec processes it again).
     const [pre] = await rows<{ status: string; bill_id: string; xml_document_id: string; xml_content: string }>(
       `SELECT p.status, p.bill_id, p.xml_document_id, x.xml_content FROM pre_registrations p
          JOIN xml_documents x ON x.id = p.xml_document_id WHERE p.entity_id = $1 AND upper(x.cfdi_uuid) = $2`,
       [f.entityId, b.uuid]
     );
-    expect({ status: pre.status, bill: pre.bill_id }).toEqual({ status: 'completed', bill: b.id });
+    expect({ status: pre.status, bill: pre.bill_id }).toEqual({ status: 'draft', bill: b.id });
     await expect(svc.processXMLUpload(f.entityId, pre.xml_content, 'manual_upload', f.userId)).rejects.toThrow(/CFDI already exists/);
     expect(await svc.reprocessXmlDocument(f.entityId, pre.xml_document_id, f.userId)).toBeNull();
   }, 90_000);
@@ -312,7 +315,7 @@ describe('what is refused, and nothing is written', () => {
     const before = await entries();
     const refusal = await voided(b.id).catch((e: Error) => e);
     expect(refusal).toMatchObject(refusedBy('bill.void.credit_note'));
-    expect((refusal as Error).message).toContain(`a received credit note that still stands (${noteUuid}). Undoing a received credit note is not built yet`);
+    expect((refusal as Error).message).toContain(`a received credit note that still stands (${noteUuid}). Undo its application first with \`vendor-credit unapply <note> --bill `);
     expect(await entries()).toBe(before);
     expect(await billRow(b.id)).toEqual({ status: 'posted', due: '6960.0000' });
   }, 90_000);

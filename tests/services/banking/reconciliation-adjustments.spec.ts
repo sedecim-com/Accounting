@@ -40,6 +40,8 @@ const sesion = {
   closed_at: null,
   cuenta_de_banco: '1110',
   nombre_de_cuenta: 'BBVA 0102',
+  moneda_de_cuenta: 'MXN',
+  moneda_funcional: 'MXN',
 };
 
 /** Despacha por SQL: la sesión, la partida, el rol y el INSERT son consultas distintas. */

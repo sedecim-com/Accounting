@@ -83,7 +83,10 @@ const REVERSAL_POLICY: ReadonlySet<string> = new Set(['reverse_on_day_one']);
 const UNMARKED_POLICY = 'fx_revaluation_unmarked_account';
 const UNMARKED_VALUES: ReadonlySet<string> = new Set(['warn', 'block']);
 
-/** A soft close still accepts adjusting postings until the seal: that is where the run belongs. */
+/**
+ * A soft close still accepts adjusting postings until the seal: that is where the run belongs. Its entry
+ * is an engine's, which `soft_close_posting` takes unless the firm answered `nothing` (MNE-001-868).
+ */
 const REVALUABLE_STATUSES: ReadonlySet<string> = new Set(['open', 'soft_close']);
 
 export interface RevaluationLine {
@@ -633,6 +636,71 @@ export async function revaluationEntriesOf(entityId: string, periodId: string): 
     [entityId, periodId]
   );
   return r.rows.map((x) => x.journal_entry_id);
+}
+
+/** MNE-001-957 · A foreign balance the close checklist finds with no live revaluation run. */
+export interface UnrevaluedBalance {
+  accountCode: string;
+  currency: string;
+  /** Foreign balance, debit positive. */
+  foreignBalance: string;
+  /** Its functional value in the books, debit positive. */
+  bookBalance: string;
+  /** The closing rate it would be measured at; null when none can be read for the period's last day. */
+  rate: string | null;
+}
+
+/**
+ * MNE-001-957 · What the close checklist's `fx-revalued` box reads (NIF B-15):
+ * the balances this engine revalues, at the period's last day, when no live
+ * run of the period measured them. A run is live while its entry is posted:
+ * the marker is trusted only as far as the ledger, as in
+ * `assertMarkerMatchesLedger`. A balance already at the closing rate owes
+ * nothing, since the run would post nothing and leave no marker. A rate that
+ * cannot be read keeps the balance listed, with no rate: the run stops on it
+ * too. With `client` it reads inside the close's transaction.
+ */
+export async function unrevaluedBalancesAtClose(
+  ctx: { tenantId: string; entityId: string },
+  period: { id: string; end: string },
+  client?: pg.PoolClient
+): Promise<UnrevaluedBalance[]> {
+  const read = async (c: pg.PoolClient): Promise<UnrevaluedBalance[]> => {
+    const live = await c.query<{ n: number }>(
+      `SELECT count(*)::int AS n
+         FROM fx_revaluation_runs run
+         JOIN journal_entries je ON je.id = run.journal_entry_id AND je.entity_id = run.entity_id
+        WHERE run.entity_id = $1 AND run.fiscal_period_id = $2 AND je.status = 'posted'`,
+      [ctx.entityId, period.id]
+    );
+    if (live.rows[0].n > 0) return [];
+    const functional = await functionalCurrencyOf(c, ctx.entityId);
+    const balances = (await foreignBalances(c, ctx.entityId, period.end, functional)).filter(
+      (b) => b.scope !== 'unmarked' && !(new Decimal(b.foreign).isZero() && new Decimal(b.book).isZero())
+    );
+    const rates = new Map<string, string | null>();
+    for (const currency of new Set(balances.map((b) => b.currency))) {
+      let rate: string | null = null;
+      if (functional === SUPPORTED_FUNCTIONAL) {
+        try {
+          rate = (await closingRate(c, ctx, currency, SUPPORTED_FUNCTIONAL, period.end)).tasa;
+        } catch (err) {
+          if (!(err instanceof AccountingError)) throw err;
+        }
+      }
+      rates.set(currency, rate);
+    }
+    return balances
+      .map((b) => ({
+        accountCode: b.code,
+        currency: b.currency,
+        foreignBalance: new Decimal(b.foreign).toFixed(4),
+        bookBalance: new Decimal(b.book).toFixed(4),
+        rate: rates.get(b.currency) ?? null,
+      }))
+      .filter((b) => b.rate === null || !new Decimal(revalue(b.foreignBalance, b.bookBalance, b.rate).difference).isZero());
+  };
+  return client ? read(client) : withTransaction(read);
 }
 
 /**

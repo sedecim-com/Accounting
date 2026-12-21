@@ -76,18 +76,21 @@ const oldAge = async (...args: Parameters<typeof quota>): Promise<number | undef
   (await quota(...args)).breakdown?.cesantia_vejez;
 const MARCH = ['2026-03-01', '2026-03-15'] as const;
 
+/** The rows of the dated band table, as `legalParameterAt` reads them. */
+const tableRows = (sql: string, args: unknown[]): { rows: unknown[] } => {
+  if (!sql.includes('FROM legal_parameters')) throw new Error(`unexpected query: ${sql}`);
+  if (sql.includes('MIN(effective_from)')) return { rows: [{ effectiveFrom: '2023-01-01' }] };
+  const [, key, day] = args as [string, string, string];
+  const year = Number(day.slice(0, 4));
+  const band = BANDS.indexOf(key.replace('imss.old_age.employer_rate.', ''));
+  if (year < 2023 || band < 0) return { rows: [] };
+  const value = (Number(PRINTED[year][band]) / 100).toFixed(5);
+  return { rows: [{ key, value, unit: 'rate', effectiveFrom: `${year}-01-01`, sourceUrl: 'dof' }] };
+};
+
 beforeEach(() => {
   row.at = lawful;
-  vi.mocked(query).mockImplementation((async (sql: string, args: unknown[]) => {
-    if (!sql.includes('FROM legal_parameters')) throw new Error(`unexpected query: ${sql}`);
-    if (sql.includes('MIN(effective_from)')) return { rows: [{ effectiveFrom: '2023-01-01' }] };
-    const [, key, day] = args as [string, string, string];
-    const year = Number(day.slice(0, 4));
-    const band = BANDS.indexOf(key.replace('imss.old_age.employer_rate.', ''));
-    if (year < 2023 || band < 0) return { rows: [] };
-    const value = (Number(PRINTED[year][band]) / 100).toFixed(5);
-    return { rows: [{ key, value, unit: 'rate', effectiveFrom: `${year}-01-01`, sourceUrl: 'dof' }] };
-  }) as unknown as typeof query);
+  vi.mocked(query).mockImplementation((async (sql: string, args: unknown[]) => tableRows(sql, args)) as unknown as typeof query);
 });
 
 describe('the band of the day, with the UMA and the table in force that day', () => {
@@ -244,7 +247,8 @@ describe('the minimum wage of the «1.00 SM» band is the area of the employer r
 
   it('T12 · the note names the area and who decided it', async () => {
     expect((await quota(400, ...MARCH, 'above_upper_edge', BORDER)).notes).toContain(
-      "band «1.00 SM» at 3.150 %, UMA 117.31, minimum wage 440.87 (northern_border, the employer registration's area)"
+      // #1509 relabels the option as the entity's single declared zone.
+      "band «1.00 SM» at 3.150 %, UMA 117.31, minimum wage 440.87 (northern_border, the entity's single declared zone)"
     );
     expect((await quota(400, ...MARCH, 'above_upper_edge', GENERAL_ZONE)).notes).toContain(
       'minimum wage 315.04 (general zone for every worker, policy general_zone)'
@@ -284,11 +288,89 @@ describe('readOldAgeMinimumWageArea', () => {
       code: 'IMSS_OLD_AGE_MINIMUM_WAGE_AREA_UNKNOWN',
     });
   });
+});
 
-  it('T14 · the catalog default is the area of the employer registration', async () => {
+// ============================================================
+// Decision review #1509: the «1.00 SM» band is the general minimum «del área
+// geográfica respectiva» (LSS art. 28), and each minimum governs «todos los
+// trabajadores del área» (LFT art. 92); a company holds one registration per
+// municipality where it has a workplace (RLSS afiliación art. 13). So the
+// default `worker_area` measures each worker with their own declared zone, and
+// with the entity's when they declare none. March 2026, 15 days, SBC 400.00:
+// 400.00 × 6.361 % × 15 = 381.66 measured with 315.04 (general), and
+// 400.00 × 3.150 % × 15 = 189.00 measured with 440.87 (northern border).
+// ============================================================
+describe('worker_area: the «1.00 SM» band is measured with the worker\'s own area (#1509)', () => {
+  const answer = (value: string): void => {
+    vi.mocked(getPolicy).mockResolvedValue({ key: 'imss_old_age_minimum_wage_area', value } as never);
+  };
+  /** The zone lookup of `minimumWageZoneOf`, recording the employee it was asked for; the band table stays. */
+  const zoneRow = (r: Record<string, unknown>): unknown[][] => {
+    const asked: unknown[][] = [];
+    vi.mocked(query).mockImplementation((async (sql: string, args: unknown[]) => {
+      if (sql.includes('FROM legal_parameters')) return tableRows(sql, args);
+      asked.push(args);
+      return { rows: [r] };
+    }) as unknown as typeof query);
+    return asked;
+  };
+
+  it('T15 · a border entity measures a worker declared in the general zone with 315.04: 6.361 %, and says whose zone', async () => {
+    answer('worker_area');
+    const asked = zoneRow({ entity_zone: 'northern_border', entity_declared: true, employee_zone: 'general' });
+    const area = await readOldAgeMinimumWageArea({ tenantId: 't', entityId: 'e' }, 'emp-1');
+    expect(asked).toEqual([['e', 't', 'emp-1']]);
+    expect(area).toEqual({ zone: 'general', rule: 'worker_area', declared: true, declaredBy: 'employee' });
+    const out = await quota(400, ...MARCH, 'above_upper_edge', area);
+    expect(out.breakdown?.cesantia_vejez).toBe(381.66); // develop: 189.00 at 3.150 %
+    expect(out.notes).toContain(
+      "band «3.01 a 3.50 UMA» at 6.361 %, UMA 117.31, minimum wage 315.04 (general, the employee's declared zone)"
+    );
+  });
+
+  it('T15 · the reverse: a general-zone entity measures a worker declared at the border with 440.87: 3.150 %', async () => {
+    answer('worker_area');
+    zoneRow({ entity_zone: 'general', entity_declared: true, employee_zone: 'northern_border' });
+    const area = await readOldAgeMinimumWageArea({ tenantId: 't', entityId: 'e' }, 'emp-2');
+    expect(area).toEqual({ zone: 'northern_border', rule: 'worker_area', declared: true, declaredBy: 'employee' });
+    const out = await quota(400, ...MARCH, 'above_upper_edge', area);
+    expect(out.breakdown?.cesantia_vejez).toBe(189); // develop: 381.66 at 6.361 %
+    expect(out.notes).toContain("band «1.00 SM» at 3.150 %, UMA 117.31, minimum wage 440.87 (northern_border, the employee's declared zone)");
+  });
+
+  it('T16 · a worker who declares no zone takes the entity\'s, and with neither declared the general minimum, said so', async () => {
+    answer('worker_area');
+    zoneRow({ entity_zone: 'northern_border', entity_declared: true, employee_zone: null });
+    const inherited = await readOldAgeMinimumWageArea({ tenantId: 't', entityId: 'e' }, 'emp-3');
+    expect(inherited).toEqual({ zone: 'northern_border', rule: 'worker_area', declared: true, declaredBy: 'entity' });
+    zoneRow({ entity_zone: 'general', entity_declared: false, employee_zone: null });
+    const nobody = await readOldAgeMinimumWageArea({ tenantId: 't', entityId: 'e' }, 'emp-3');
+    expect(nobody).toEqual({ zone: 'general', rule: 'worker_area', declared: false });
+    expect((await quota(400, ...MARCH, 'above_upper_edge', inherited)).notes).toContain(
+      "minimum wage 440.87 (northern_border, the entity's declared zone: the employee declares none)"
+    );
+    expect((await quota(400, ...MARCH, 'above_upper_edge', nobody)).notes).toContain(
+      'minimum wage 315.04 (general: neither the employee nor the entity has declared a zone)'
+    );
+  });
+
+  it('T17 · employer_registration_area keeps the entity\'s single declared zone for every worker, whatever the worker declares', async () => {
+    answer('employer_registration_area');
+    const asked = zoneRow({ entity_zone: 'northern_border', entity_declared: true, employee_zone: null });
+    const area = await readOldAgeMinimumWageArea({ tenantId: 't', entityId: 'e' }, 'emp-1');
+    expect(asked).toEqual([['e', 't', null]]);
+    expect(area).toEqual(BORDER);
+    expect((await quota(400, ...MARCH, 'above_upper_edge', area)).notes).toContain(
+      "minimum wage 440.87 (northern_border, the entity's single declared zone)"
+    );
+  });
+
+  it('T18 · the catalog default is the worker\'s area, first among the three options', async () => {
     const { getPolicySpec } = await import('../../../src/services/policy/pending-catalog.js');
     const spec = getPolicySpec('imss_old_age_minimum_wage_area');
-    expect(spec?.defaultValue).toBe('employer_registration_area');
-    expect(spec?.options.map((o) => o.value)).toEqual(['employer_registration_area', 'general_zone']);
+    expect(spec?.defaultValue).toBe('worker_area');
+    expect(spec?.options.map((o) => o.value)).toEqual(['worker_area', 'employer_registration_area', 'general_zone']);
+    expect(spec?.defaultRationale).toMatch(/LSS art\. 28/);
+    expect(spec?.defaultRationale).toMatch(/LFT art\. 92/);
   });
 });

@@ -5,6 +5,7 @@ vi.mock('../../src/database/connection.js', () => ({
 }));
 vi.mock('../../src/services/accounting/period-close.js', () => ({
   getPeriodCloseStatus: vi.fn(),
+  pendingAiDraftsInPeriod: vi.fn(),
 }));
 
 import {
@@ -12,11 +13,12 @@ import {
   type ClosablePeriod,
 } from '../../src/ai/close-service.js';
 import { query } from '../../src/database/connection.js';
-import { getPeriodCloseStatus } from '../../src/services/accounting/period-close.js';
+import { getPeriodCloseStatus, pendingAiDraftsInPeriod } from '../../src/services/accounting/period-close.js';
 import type { AgentContext } from '../../src/ai/context.js';
 
 const mockQuery = query as unknown as Mock;
 const mockStatus = getPeriodCloseStatus as unknown as Mock;
+const mockDrafts = pendingAiDraftsInPeriod as unknown as Mock;
 
 const CTX: AgentContext = {
   entityId: 'entity-1', entityName: 'Acme', tenantId: 'tenant-a',
@@ -34,15 +36,17 @@ const CLEAN_ENGINE = {
   checklist: [{ item: 'Trial balance balanced', is_complete: true }],
 };
 
-function mockBlockers(b: { drafts?: string; questions?: string; ops?: string } = {}) {
+function mockBlockers(b: { drafts?: number; questions?: string; ops?: string } = {}) {
+  mockDrafts.mockResolvedValue({ count: b.drafts ?? 0, ids: [] });
   mockQuery.mockResolvedValue({
-    rows: [{ drafts: b.drafts ?? '0', questions: b.questions ?? '0', ops: b.ops ?? '0' }],
+    rows: [{ questions: b.questions ?? '0', ops: b.ops ?? '0' }],
   });
 }
 
 beforeEach(() => {
   mockQuery.mockReset();
   mockStatus.mockReset();
+  mockDrafts.mockReset();
 });
 
 describe('listClosablePeriods', () => {
@@ -83,13 +87,14 @@ describe('nextPeriodToClose', () => {
 });
 
 describe('getAiBlockers', () => {
-  it('counts drafts ONLY inside the period date range', async () => {
-    mockBlockers({ drafts: '2' });
+  it('counts drafts with the engine reader, ONLY inside the period date range', async () => {
+    mockBlockers({ drafts: 2 });
     const b = await getAiBlockers(CTX, PERIOD);
     expect(b.pendingDrafts).toBe(2);
-    const [sql, params] = mockQuery.mock.calls[0];
-    expect(sql).toMatch(/BETWEEN \$2::date AND \$3::date/);
-    expect(params).toEqual(['entity-1', '2026-07-01', '2026-07-31']);
+    // Decision review #1500: one reader for the CLI and every close door.
+    expect(mockDrafts).toHaveBeenCalledWith('entity-1', '2026-07-01', '2026-07-31');
+    const sql = (mockQuery.mock.calls[0] as [string])[0];
+    expect(sql).not.toMatch(/ai_drafts/);
   });
 });
 
@@ -103,11 +108,19 @@ describe('getCloseReadiness', () => {
     expect(r.blockingIssues).toEqual([]);
   });
 
-  it('pending drafts inside the period BLOCK the close', async () => {
-    mockStatus.mockResolvedValue(CLEAN_ENGINE);
-    mockBlockers({ drafts: '3' });
+  it('pending drafts inside the period BLOCK the close through the engine, named once', async () => {
+    // Decision review #1500: the engine carries the blocker, so every door
+    // (REST included) refuses; readiness must not add it a second time.
+    mockStatus.mockResolvedValue({
+      ...CLEAN_ENGINE,
+      can_close: false,
+      blocking_issues: ['3 AI draft(s) dated inside this period are still pending review — approve or reject them first (mnemosine review): d-1, d-2, d-3'],
+    });
+    mockBlockers({ drafts: 3 });
     const r = await getCloseReadiness(CTX, PERIOD);
     expect(r.canClose).toBe(false);
+    expect(r.ai.pendingDrafts).toBe(3);
+    expect(r.blockingIssues).toHaveLength(1);
     expect(r.blockingIssues[0]).toMatch(/3 AI draft\(s\)/);
     expect(r.blockingIssues[0]).toMatch(/mnemosine review/);
   });
@@ -121,25 +134,24 @@ describe('getCloseReadiness', () => {
     expect(r.warnings.some((w) => w.includes('mnemosine outbox'))).toBe(true);
   });
 
-  it('keeps the engine blocking issues and adds its own', async () => {
+  it('keeps the engine blocking issues and warnings', async () => {
     mockStatus.mockResolvedValue({
       ...CLEAN_ENGINE,
       can_close: false,
       blocking_issues: ['2 unposted journal entries'],
       warnings: ['1 bank account not reconciled'],
     });
-    mockBlockers({ drafts: '1' });
+    mockBlockers({ questions: '1' });
     const r = await getCloseReadiness(CTX, PERIOD);
-    expect(r.blockingIssues).toHaveLength(2);
-    expect(r.blockingIssues[0]).toMatch(/unposted journal entries/);
-    expect(r.blockingIssues[1]).toMatch(/AI draft/);
+    expect(r.blockingIssues).toEqual(['2 unposted journal entries']);
     expect(r.warnings[0]).toMatch(/bank account/);
+    expect(r.warnings[1]).toMatch(/mnemosine questions/);
   });
 
   it('does not mutate the engine arrays (copies them)', async () => {
     const engine = { ...CLEAN_ENGINE, blocking_issues: [] as string[], warnings: [] as string[] };
     mockStatus.mockResolvedValue(engine);
-    mockBlockers({ drafts: '1', questions: '1' });
+    mockBlockers({ drafts: 1, questions: '1' });
     await getCloseReadiness(CTX, PERIOD);
     expect(engine.blocking_issues).toEqual([]);
     expect(engine.warnings).toEqual([]);

@@ -155,6 +155,12 @@ import { getPolicy, type PolicyContext } from '../../policy/policy-service.js';
 // month paid as `nonCreditableVat`. `DIOT-IVA-NOT-CREDITABLE` names it, and the
 // file declares it in its §3.4 box (MNE-001-918, sat-batch.ts).
 //
+// MNE-001-1189 · A bill the AP door reclassified as non-deductible (cash above
+// the LISR art. 27 fr. III limit, its draft approved and standing) is read the
+// same way from the month its reclassification is dated in: its own entry
+// parked the IVA in 1135, but the reclassification took it out of 1135 or 1130
+// where it sat, so its payments credit nothing (`vatNotCredited`).
+//
 // MNE-001-908 · A restaurant meal split by LISR art. 28 fr. XX debits both the
 // non-deductible expense and 1135: only the deductible share of its IVA was
 // parked. Its payments credit what the ledger releases, and the rest of the
@@ -672,8 +678,9 @@ export async function hechosDelMes(
   const paidInMonth = await gastosPagadosEnElMes(client, entityId, rango, amend, withheldOnly);
   const checks = withheldOnly ? [] : await checksToFlag(client, entityId, rango);
   // MNE-001-906: the month's bills whose IVA the ledger did not credit.
+  // MNE-001-1189: and those reclassified as non-deductible by the month's end.
   const { whole: notCreditable, part: partlyCreditable } = await vatNotCredited(
-    client, entityId, [...new Set([...datedInMonth, ...paidInMonth, ...checks].map((g) => g.id))]
+    client, entityId, [...new Set([...datedInMonth, ...paidInMonth, ...checks].map((g) => g.id))], rango.hasta
   );
 
   const byBill: FilaGasto[] = [];
@@ -853,7 +860,8 @@ export async function hechosDelMes(
     // MNE-001-1031: a split meal's are the pro rata of the share it parked, in
     // cents, as its payments released them (`ivaReclassificationsFor`).
     const share = partlyCreditable.get(g.id);
-    const capped = (applied: string): Decimal =>
+    // MNE-001-1189: a bill reclassified as non-deductible may still hold VAT in 1135 for its cap; none is creditable.
+    const capped = (applied: string): Decimal => notCreditable.has(g.id) ? new Decimal(0) :
       Decimal.min(new Decimal(share
         ? ivaToReclassify({ ivaTotal: share, documentTotal: g.total_amount, priorApplied: '0', appliedNow: applied }, RELEASE_DECIMALS)
         : acumuladoDelDocumento(g.tax_amount, applied, g.total_amount, g.exchange_rate)), aparcado);

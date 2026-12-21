@@ -38,7 +38,7 @@ function printCensus(census: NonDeductibleVatCensus): void {
   console.log('Bills reclassified as non-deductible whose VAT a payment left credited in 1130 (LIVA art. 5o. fr. I)');
   for (const x of census.findings) {
     console.log(`\n  ${x.billNumber}  reclassified by ${x.reclassEntries}: moved ${x.moved} out of 1135, payments released ${x.released}`);
-    console.log(`    in 1130 ${x.inCreditable}  corrected ${x.corrected}  open ${x.open}  still to be released by a payment ${x.toBeReleased}`);
+    console.log(`    in 1130 ${x.inCreditable}  corrected ${x.corrected}  open ${x.open}`);
     for (const m of x.byMonth) console.log(`    credited ${m.month}  ${m.amount.padStart(12)}  ${m.filed ? 'its IVA return is filed: a complementary return is the accountant\'s call' : 'no return recorded'}`);
     if (x.pendingDraft) console.log(`    correction awaiting mnemosine review: draft ${x.pendingDraft}`);
     for (const r of x.reasons) console.log(`    not corrected here (${r.code}): ${r.detail}`);

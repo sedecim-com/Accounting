@@ -11,11 +11,10 @@ import {
 import {
   drainAttestations,
   createJournalEntry,
-  reverseJournalEntry,
 } from '../../src/services/accounting/posting.js';
 import { insertLegacyPostedEntry } from './helpers/legacy-entry.js';
 import { JournalEntryType } from '../../src/types/index.js';
-import { approveBill } from '../../src/services/ap/bill-service.js';
+import { approveBill, voidBill } from '../../src/services/ap/bill-service.js';
 import { recordVendorPayment } from '../../src/services/payments/payment-service.js';
 import { apReconcile } from '../../src/services/ap/ap-controls.js';
 
@@ -200,7 +199,7 @@ describe('el asiento manual sobre la cuenta de control, que es lo que nadie más
 });
 
 describe('la fecha de corte', () => {
-  it('un asiento posterior al corte no entra, y el corte retroactivo se advierte', async () => {
+  it('un asiento posterior al corte no entra, y el corte retroactivo lee los saldos de ese día', async () => {
     // El ajuste vive en agosto; se corta a julio.
     const r = await apReconcile(f.entityId, { asOf: '2026-07-31' });
     expect(r.asOf).toBe('2026-07-31');
@@ -208,15 +207,14 @@ describe('la fecha de corte', () => {
       r.partidas.some((p) => p.tipo === 'asiento-manual'),
       'el ajuste de agosto no puede aparecer en un corte a julio'
     ).toBe(false);
-    expect(
-      r.advertenciaAsOf,
-      'un corte hacia atrás compara saldos de hoy con documentos de entonces: hay que decirlo'
-    ).not.toBeNull();
+    // MNE-001-650: the subledger is what each bill owed on 31 July, not
+    // today's balance under a July cut, so there is no bias left to warn of.
+    expect(r.balance_basis).toBe('as_of_date');
   });
 
-  it('sin corte explícito no hay advertencia que dar', async () => {
+  it('sin corte explícito es hoy, con los saldos mantenidos', async () => {
     const r = await apReconcile(f.entityId);
-    expect(r.advertenciaAsOf).toBeNull();
+    expect(r.balance_basis).toBe('current');
   });
 
   it('rechaza una fecha que no es una fecha', async () => {
@@ -388,12 +386,14 @@ describe('la reversión legítima, que se parece a un ajuste a mano y no lo es',
       [g.billId]
     );
 
-    // NIF B-1: se corrige por reversión. El espejo nace sin `source_type`.
-    await reverseJournalEntry(je.rows[0].journal_entry_id, e.f.userId, { reason: 'CFDI cancelado' });
-    await query(
-      `UPDATE bills SET status='cancelled', amount_due=0 WHERE id=$1 AND entity_id=$2`,
-      [g.billId, e.f.entityId]
+    // NIF B-1: se corrige por reversión, y la de un gasto es la de `bill void`
+    // (MNE-001-952). El espejo nace sin `source_type`.
+    await voidBill(g.billId, e.f.userId, { entityId: e.f.entityId, reason: 'CFDI cancelado' });
+    const mirrored = await query<{ reversed_by_entry_id: string | null }>(
+      `SELECT reversed_by_entry_id FROM journal_entries WHERE id = $1 AND entity_id = $2`,
+      [je.rows[0].journal_entry_id, e.f.entityId]
     );
+    expect(mirrored.rows[0].reversed_by_entry_id).not.toBeNull();
     const r = await apReconcile(e.f.entityId);
 
     expect(

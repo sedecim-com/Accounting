@@ -87,8 +87,9 @@ describe('the rest day worked shares the overtime exemption of fr. I, and the CF
       tenant_id: f.tenantId, pay_run_id: runId, employee_id: employeeId,
       earnings: [
         { earning_type: 'salary', amount: 6000, cfdi_clave_sat: '001' },
-        { earning_type: 'overtime', amount: 2000, hours: 8, cfdi_clave_sat: '019' },
-        { earning_type: 'rest_day_worked', amount: 1000 },
+        { earning_type: 'overtime', amount: 2000, hours: 8, days: 3, cfdi_clave_sat: '019' },
+        // The catalogue has no key of its own for a rest day worked: the line states the employer's (MNE-001-931).
+        { earning_type: 'rest_day_worked', amount: 1000, cfdi_clave_sat: '038' },
       ],
     });
     const { rows } = await query<{ base: string }>(
@@ -114,6 +115,8 @@ describe('the rest day worked shares the overtime exemption of fr. I, and the CF
       expect(xml).toMatch(/Clave="overtime" Concepto="overtime"[^>]*ImporteGravado="1000\.00" ImporteExento="1000\.00"/);
       expect(xml).toMatch(/Clave="rest_day_worked" Concepto="rest_day_worked"[^>]*ImporteGravado="743\.11" ImporteExento="256\.89"/);
       expect(xml).toMatch(/TotalGravado="7743\.11" TotalExento="1256\.89"/);
+      // MNE-001-931: the overtime is 019 with its node, from the days and hours the line stored.
+      expect(xml).toContain('<nomina12:HorasExtra Dias="3" TipoHoras="01" HorasExtra="8" ImportePagado="2000.00"/>');
     } finally {
       spy.mockRestore();
     }

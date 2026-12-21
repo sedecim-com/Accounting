@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
 import { query, closeDatabase } from '../../src/database/connection.js';
-import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, bankAccountIn, type Fixture } from './helpers/tenant-fixture.js';
 import { levantar, pedir, sesionDe } from './helpers/servidor.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { createInvoice, issueInvoice, voidInvoice, listInvoices } from '../../src/services/ar/invoice-service.js';
@@ -69,7 +69,7 @@ async function collect(invoice: Invoice, amount: string, date: string, currency 
     {
       entityId: f.entityId, counterpartyId: customerId, paymentAmount: amount, paymentDate: date,
       paymentMethod: 'spei', applications: [{ documentId: invoice.id, amountApplied: amount }],
-      ...(currency === 'MXN' ? {} : { currencyCode: currency, exchangeRate: '17.5000' }),
+      ...(currency === 'MXN' ? {} : { currencyCode: currency, exchangeRate: '17.5000', bankAccountId: await bankAccountIn(f, currency) }),
     },
     f.userId
   );

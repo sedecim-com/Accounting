@@ -239,6 +239,10 @@ export enum AuditAction {
 export const CASH_FLOW_ACTIVITIES = ['operating', 'investing', 'financing'] as const;
 export type CashFlowActivity = (typeof CASH_FLOW_ACTIVITIES)[number];
 
+/** LIVA art. 5o. fr. V inc. a, b and c: which acts an expense serves (decision review #1516, migration 386). */
+export const IVA_CREDIT_DESTINATIONS = ['taxed_only', 'exempt_only', 'mixed'] as const;
+export type IvaCreditDestination = (typeof IVA_CREDIT_DESTINATIONS)[number];
+
 export interface Account {
   id: string;
   code: string;
@@ -266,6 +270,8 @@ export interface Account {
    * movement; null keeps the rule by type and fs_category.
    */
   cash_flow_activity?: CashFlowActivity | null;
+  /** Decision review #1516 · migration 386: where the VAT of a bill line on it is credited; null reads as mixed. */
+  iva_credit_destination?: IvaCreditDestination | null;
   tax_line_id: string | null;
   // Códigos de NORMA CONTABLE: cómo se PRESENTA la cuenta bajo cada juego de
   // normas. Los tres son hermanos desde la 001 y no tienen nada que ver con
@@ -493,6 +499,8 @@ export interface BillLine {
   cost_center_id: string | null;
   project_id: string | null;
   tags: Record<string, unknown> | null;
+  /** Decision review #1516 · migration 387: this line's VAT destination, over its account's; null follows the account. */
+  iva_credit_destination?: IvaCreditDestination | null;
 }
 
 export interface VendorPayment {
@@ -961,7 +969,7 @@ export interface BalanceSheetSection {
   name: string;
   total: string;
   subsections: {
-    /** The `fs_category` as it is stored (`other` when there is none), or `result_of_the_period`. */
+    /** The `fs_category` as it is stored (`other` when there is none), `result_of_the_period` or `unswept_prior_years`. */
     key: string;
     name: string;
     total: string;

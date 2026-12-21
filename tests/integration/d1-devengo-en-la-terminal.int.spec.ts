@@ -4,6 +4,7 @@ import Decimal from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { keepDailySalaryDivisor365 } from './helpers/daily-salary-divisor.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { registerPayrollCommand } from '../../src/cli/payroll-command.js';
@@ -213,6 +214,7 @@ async function correr(argv: string[]): Promise<{
 beforeAll(async () => {
   f = await crearInquilino('D1 devengo en la terminal');
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
+  await keepDailySalaryDivisor365(f);
   enterTenant(f.tenantId);
   await altaEmpleado(ANA);
   await altaEmpleado(BETO);

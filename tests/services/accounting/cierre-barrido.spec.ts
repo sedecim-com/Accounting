@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import Decimal from 'decimal.js';
 import {
   barrerCuentasDeResultados,
@@ -11,6 +11,7 @@ import {
 } from '../../../src/services/accounting/period-close.js';
 import { clienteFalso } from '../../helpers/fake-pg.js';
 import { AccountingError } from '../../../src/utils/errors.js';
+import { logger } from '../../../src/utils/logger.js';
 
 // ============================================================
 // G1a · LA ARITMÉTICA DEL BARRIDO ANUAL, SIN BASE DE DATOS.
@@ -312,7 +313,7 @@ describe('las políticas del cierre, leídas por su literal', () => {
     expect(accionDeRecierre('')).toBe('incremental');
   });
 
-  it('el residuo sin barrer: bloquean el literal y tolerancia (que hoy vale cero)', () => {
+  it('el residuo sin barrer: bloquean el literal y un tolerancia guardado (opción retirada, MNE-001-1023)', () => {
     expect(severidadDeResultadoSinBarrer('bloquear_cierre')).toBe('bloquear');
     expect(severidadDeResultadoSinBarrer('tolerancia')).toBe('bloquear');
     expect(severidadDeResultadoSinBarrer('avisar')).toBe('avisar');
@@ -453,5 +454,69 @@ describe('MNE-001-1024 · a refusal left only by a fraction of a cent says so', 
     const { client } = harness([{ code: '4200', name: 'Otros ingresos', balance: '-0.0001' }]);
     await verificarQueElEjercicioBarrio(client, ENTITY, PERIOD, 'avisar', warnings);
     expect(warnings).toHaveLength(1);
+  });
+});
+
+// ============================================================
+// MNE-001-1023 (#1066). The panel offered «tolerancia», «accept up to the
+// entity's closing tolerance and fail above it», and no such figure exists:
+// closing_tolerance belongs to the bank reconciliation sessions. The option
+// left the panel. A firm that answered it before keeps its answer in its row,
+// so the reader names that answer and blocks, as it always did.
+// ============================================================
+describe('MNE-001-1023 · a stored «tolerancia» is named and still blocks', () => {
+  const ENTITY = '11111111-1111-1111-1111-111111111111';
+  const PERIOD = '22222222-2222-2222-2222-222222222222';
+  const residues = [
+    { code: '4400', name: 'Devoluciones y Descuentos sobre Ventas', balance: '4000.0000' },
+    { code: '5200', name: 'Devoluciones y Descuentos sobre Compras', balance: '-2000.0000' },
+  ];
+  const harness = (rows: unknown[]) =>
+    clienteFalso([{ cuando: /FROM account_balances ab/, responde: { rows } }]);
+
+  afterEach(() => vi.restoreAllMocks());
+
+  /** The warnings that name the retired answer. */
+  const named = (warn: { mock: { calls: unknown[][] } }): string[] =>
+    warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('"tolerancia"'));
+
+  it('the reader blocks and names the answer, the key, what it reads as and how to answer again', () => {
+    const warn = vi.spyOn(logger, 'warn');
+    expect(severidadDeResultadoSinBarrer('tolerancia')).toBe('bloquear');
+    const [message, ...rest] = named(warn);
+    expect(rest).toEqual([]);
+    expect(message).toContain('severidad_resultado_sin_barrer');
+    expect(message).toMatch(/no longer offers/);
+    expect(message).toMatch(/closing tolerance/);
+    expect(message).toContain('"bloquear_cierre"');
+    expect(message).toContain('mnemosine pending reopen severidad_resultado_sin_barrer');
+    expect(message).toContain('mnemosine pending define severidad_resultado_sin_barrer');
+  });
+
+  it('the two options the panel offers warn nothing', () => {
+    const warn = vi.spyOn(logger, 'warn');
+    expect(severidadDeResultadoSinBarrer('bloquear_cierre')).toBe('bloquear');
+    expect(severidadDeResultadoSinBarrer('avisar')).toBe('avisar');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('4400 at 4000.0000 and 5200 at -2000.0000 under «tolerancia»: the close is refused naming both, and the answer is named', async () => {
+    const warn = vi.spyOn(logger, 'warn');
+    const warnings: string[] = [];
+    const { client } = harness(residues);
+    const err = await verificarQueElEjercicioBarrio(client, ENTITY, PERIOD, 'tolerancia', warnings).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AccountingError);
+    expect((err as AccountingError).code).toBe('RESULTADO_SIN_BARRER');
+    expect((err as Error).message).toContain('4400 Devoluciones y Descuentos sobre Ventas: 4000.0000');
+    expect((err as Error).message).toContain('5200 Devoluciones y Descuentos sobre Compras: -2000.0000');
+    expect(warnings).toEqual([]);
+    expect(named(warn)).toHaveLength(1);
+  });
+
+  it('a year that swept to zero does not read the answer: nothing is named', async () => {
+    const warn = vi.spyOn(logger, 'warn');
+    const { client } = harness([]);
+    await verificarQueElEjercicioBarrio(client, ENTITY, PERIOD, 'tolerancia', []);
+    expect(named(warn)).toEqual([]);
   });
 });

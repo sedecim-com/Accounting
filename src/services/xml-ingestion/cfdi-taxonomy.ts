@@ -23,10 +23,25 @@ export type AccountRole =
   // `ingreso` a propósito — meterlo en 4100 inflaría las ventas con algo que
   // nadie compró, y es justo la cifra que el despacho compara contra el CFDI.
   | 'otros_ingresos'
+  // Revenue that is not accumulable income under LISR Title II (art. 16, e.g.
+  // dividends from Mexican entities), so not nominal income (art. 14)
+  // (decision review #1507). No case posts to it and no seed maps it: an
+  // administrator points it at each such revenue account with `account role
+  // set`, one qualifier per account. Its reader is provisional-income-tax.ts.
+  | 'ingreso_no_acumulable_isr'
   // VAT owed to the SAT. Under PPD, VAT is TRIGGERED on collection, not on invoicing.
   | 'iva_trasladado' | 'iva_trasladado_no_cobrado'
   // Purchases, expenses and assets
   | 'gasto' | 'gasto_no_deducible' | 'gasto_anticipado' | 'inventario' | 'activo_fijo'
+  // Cost of sales (#1508): where a purchase from a vendor that supplies merchandise
+  // for resale posts on direct-cost books (LISR art. 39; Anexo 24, 501).
+  | 'costo_ventas'
+  // The inventory cost engine (#1464, MNE-001-1204): where a count difference
+  // or a write-down to net realisable value is charged (the adjustment role,
+  // 5100 until a firm points it at a line of its own), and the allowance that
+  // carries the write-down (the contra-asset 1149). Their readers are the
+  // count and NRV drafts of parts 10 and 11.
+  | 'ajuste_inventario' | 'estimacion_inventario'
   | 'devolucion_compras' | 'anticipo_proveedores' | 'cxp'
   // Creditable VAT. Under PPD it is credited when PAYING (with the REP), not on receipt.
   | 'iva_acreditable' | 'iva_pendiente_acreditar'
@@ -219,7 +234,7 @@ export const CASES: CfdiCase[] = [
     ],
     decisions: [
       'gasto_vs_activo', 'gasto_vs_anticipado', 'cuenta_ambigua', 'efectivo_no_deducible',
-      'consumo_restaurante', 'combustible_efectivo', 'ieps_acreditable', 'por_cuenta_terceros',
+      'consumo_restaurante', 'food_service_kind', 'combustible_efectivo', 'ieps_acreditable', 'por_cuenta_terceros',
     ],
     notes:
       'Credited to vendors and not to banks: the payment shows up when reconciling the bank ' +

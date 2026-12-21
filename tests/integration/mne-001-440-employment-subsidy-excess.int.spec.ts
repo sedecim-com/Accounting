@@ -27,10 +27,12 @@ import { EMPLOYMENT_SUBSIDY_EXCESS_LAW } from '../../src/services/payroll/mx/emp
 // above; the subsidy is 10 % of a monthly UMA of 2 026.70, 100.00 a fortnight,
 // under a monthly income cap of 10 000.00. Before May 2024 the AMOUNT of the
 // subsidy was a bracket table, which this repository does not load: what is
-// pinned here is what happens to the excess, not that amount.
+// pinned here is what happens to the excess, not that amount. The 2024 tax
+// parameters are the 2026 ones with the worker's IMSS rates at zero
+// (MNE-001-1080), so the quota the worker pays does not move net pay.
 // ============================================================
 
-apartarCatalogos('tax_tables', 'legal_parameters');
+apartarCatalogos('tax_tables', 'legal_parameters', 'tax_parameters');
 
 interface StoredPaycheck {
   id: string;
@@ -48,8 +50,9 @@ describe('the employment subsidy in excess of the ISR follows the law of the pay
   let employeeNumber = 0;
   /** The run of T6, and the entry it must have under either value of the panel key. */
   let mayRun: string;
+  // The net is owed in wages payable until its payment (MNE-001-941, the default of payroll_wages_recognition).
   const mayEntry = (): string[] =>
-    [`${account.wages_expense}: 100.00 / -`, `${account.cash_payroll}: - / 100.00`].sort();
+    [`${account.wages_expense}: 100.00 / -`, `${account.wages_payable}: - / 100.00`].sort();
 
   async function newPeriod(start: string, payDate: string): Promise<string> {
     const id = uuidv4();
@@ -63,13 +66,15 @@ describe('the employment subsidy in excess of the ISR follows the law of the pay
   }
 
   /**
-   * A worker with no SBC: no IMSS, so net pay is gross, ISR and subsidy alone.
-   * Since MNE-001-1052 a run refuses a worker with the employer registration
-   * (a contract 01 to 08, or none recorded) and no SBC, so this one is recorded
-   * with contract 09, outside the registration. The engine grants the subsidy
-   * by the income, not by the contract; what this spec pins is its excess.
+   * A wage earner (no contract recorded, taken as 01) with an SBC. Since
+   * MNE-001-1052 a run refuses one without it, and since MNE-001-1080 a
+   * contract 09, which this spec used to dodge the IMSS, causes no subsidy:
+   * the decree grants it only to LISR art. 94, first paragraph and fr. I. The
+   * worker's IMSS rates of the synthetic 2024 parameters are zero, so net pay
+   * is still gross, ISR and subsidy alone; the employer's quotas are left out
+   * of `entryLines`. What this spec pins is the excess.
    */
-  async function newEmployee(sbc: string | null = null): Promise<string> {
+  async function newEmployee(sbc = '100.0000'): Promise<string> {
     const id = uuidv4();
     employeeNumber += 1;
     await query(
@@ -79,7 +84,7 @@ describe('the employment subsidy in excess of the ISR follows the law of the pay
        VALUES ($1, $2, $3, $4, 'Worker', 'Synthetic',
          '2024-01-01', 'active', 'MX', 'XAXX010101000', 'XAXX010101HDFXXX01', '12345678901',
          $5, '01', '02', $6, $7, 'salary', 'MXN')`,
-      [id, f.tenantId, f.entityId, `MX-440-${employeeNumber}`, sbc, sbc === null ? '09' : null, scheduleId]
+      [id, f.tenantId, f.entityId, `MX-440-${employeeNumber}`, sbc, null, scheduleId]
     );
     return id;
   }
@@ -127,7 +132,12 @@ describe('the employment subsidy in excess of the ISR follows the law of the pay
   async function entryLines(runId: string): Promise<string[]> {
     const entry = await previewPayRunEntry(runId, f.tenantId, f.entityId);
     expect(entry.totalDebits).toBe(entry.totalCredits);
-    return entry.lines.map((l) => `${l.account_code}: ${l.debit_amount ?? '-'} / ${l.credit_amount ?? '-'}`).sort();
+    // The employer's IMSS and INFONAVIT quotas are not what this spec pins.
+    const quotas = new Set([account.payroll_tax_expense, account.imss_payable, account.infonavit_payable]);
+    return entry.lines
+      .filter((l) => !quotas.has(l.account_code))
+      .map((l) => `${l.account_code}: ${l.debit_amount ?? '-'} / ${l.credit_amount ?? '-'}`)
+      .sort();
   }
 
   beforeAll(async () => {
@@ -164,6 +174,13 @@ describe('the employment subsidy in excess of the ISR follows the law of the pay
          ('MX', 'employment_subsidy.uma_monthly_rate', '2024-01-01', '0.1000', 'rate', 'https://example.invalid/synthetic', 'synthetic'),
          ('MX', 'employment_subsidy.monthly_income_cap', '2024-01-01', '10000.0000', 'MXN', 'https://example.invalid/synthetic', 'synthetic')`
     );
+    await query(
+      `INSERT INTO tax_parameters (jurisdiction, tax_year, params, effective_from, effective_to)
+       SELECT 'MX', 2024, jsonb_set(params, '{imss_employee}', '{"cesantia_vejez": 0, "invalidez_vida": 0,
+                "prestaciones_dinero": 0, "enfermedades_maternidad": 0, "gastos_medicos_pensionados": 0}'),
+              '2024-01-01', '2024-12-31'
+         FROM tax_parameters WHERE jurisdiction = 'MX' AND effective_from = '2026-01-01'`
+    );
   });
 
   it('T5 · paid on 30 April 2024, the excess is handed over in cash and the entry debits it', async () => {
@@ -182,7 +199,7 @@ describe('the employment subsidy in excess of the ISR follows the law of the pay
       [
         `${account.wages_expense}: 100.00 / -`,
         `${account.isr_payable}: 90.00 / -`,
-        `${account.cash_payroll}: - / 190.00`,
+        `${account.wages_payable}: - / 190.00`,
       ].sort()
     );
   });
@@ -233,7 +250,7 @@ describe('the employment subsidy in excess of the ISR follows the law of the pay
       [
         `${account.wages_expense}: 2100.00 / -`,
         `${account.isr_payable}: - / 100.00`,
-        `${account.cash_payroll}: - / 2000.00`,
+        `${account.wages_payable}: - / 2000.00`,
       ].sort()
     );
   });
