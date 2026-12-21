@@ -10549,6 +10549,58 @@ export const EN = {
   'payroll.form_940.opening_ytd_not_carried':
     'The Form 940 of {year} is not prepared: {count, plural, one {# worker has} other {# workers have}} wages paid before the system recorded for that year: {workers}{more, plural, =0 {} other { and # more}}. Lines 3 and 7 take every wage of the year and Part 5 its quarter, and the form does not carry them yet. Nothing was written.',
   // ---- end of decision review #1515 (opening year to date) ----
+  // ---- decision review #1502 · per-employee benefit terms (setting employee_benefit_terms) ----
+  // `employee benefit-terms set | list`. Terms, flags and commands are literals.
+  'help.employee.benefit_terms.description':
+    "A worker's own aguinaldo days, vacation premium and extra vacation days, dated, over the entity's answers",
+  'help.employee.benefit_terms.argument.employee': 'employee number or id',
+  'help.employee.benefit_terms.set.description':
+    "Declare from a date whether the worker inherits the entity's benefits or has their own; only the entity's administrator",
+  'help.employee.benefit_terms.set.option.terms': 'one of {terms}',
+  'help.employee.benefit_terms.set.option.effective_from': 'the day the terms rule from, as YYYY-MM-DD',
+  'help.employee.benefit_terms.set.option.year_end_bonus_days':
+    'days of aguinaldo a year, a whole number not below the legal floor (15, LFT art. 87); only with employee_override',
+  'help.employee.benefit_terms.set.option.vacation_premium':
+    'vacation premium as a fraction, 0.30 for 30 %, not below the legal floor (0.25, LFT art. 80); only with employee_override',
+  'help.employee.benefit_terms.set.option.extra_vacation_days':
+    "vacation days a year over the entity's schedule, a whole number; only with employee_override",
+  'help.employee.benefit_terms.set.option.source':
+    'the document the terms come from: the individual contract, its addendum, the collective agreement clause',
+  'help.employee.benefit_terms.set.footer':
+    "The settlement and the monthly benefit accrual read the terms in force on the date of their fact: the termination date, or the last day of the month accrued. A figure not given is the entity's (dias_aguinaldo, prima_vacacional_pct, vacation_days_schedule). A figure below the legal floor in force on the date is refused, here and when it is read. A change is another set from its date; inherit_entity ends an override. Months already accrued keep their figures. Nothing is posted.\n" +
+    '\nExamples:\n' +
+    '  A contract that grants 30 days of aguinaldo from 1 January 2026:\n' +
+    '    mnemosine employee benefit-terms set E-0042 --terms employee_override --effective-from 2026-01-01 --year-end-bonus-days 30 --source "Individual contract, clause 7"\n' +
+    "  Back to the entity's answers from 1 January 2027:\n" +
+    '    mnemosine employee benefit-terms set E-0042 --terms inherit_entity --effective-from 2027-01-01 --source "Addendum of 15 Dec 2026"',
+  'help.employee.benefit_terms.list.description':
+    "List a worker's declared benefit terms, the latest date first; read only",
+  'help.employee.benefit_terms.list.footer':
+    "Each row is one declaration as recorded, with its source. The one in force on a date is the latest on or before it; a worker with none inherits the entity's answers.\n" +
+    '\nExamples:\n' +
+    '  The terms of the worker numbered E-0042:\n' +
+    '    mnemosine employee benefit-terms list E-0042\n' +
+    '  The same, as JSON:\n' +
+    '    mnemosine employee benefit-terms list E-0042 --json',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.terms_invalid':
+    'The terms "{value}" are not one of {known}. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.date_invalid':
+    'The date "{value}" is not a calendar date YYYY-MM-DD. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.source_missing':
+    'The terms need --source: the document they come from, such as the individual contract. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.inherit_takes_no_figure':
+    "inherit_entity takes the entity's answers and no figure of its own: drop --year-end-bonus-days, --vacation-premium and --extra-vacation-days. Nothing was written.",
+  'error.VALIDATION_ERROR.payroll.benefit_terms.override_needs_a_figure':
+    'employee_override names at least one figure: --year-end-bonus-days, --vacation-premium or --extra-vacation-days. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.premium_invalid':
+    'The vacation premium "{value}" is not a fraction between 0 and 1 with at most four decimals: 0.30 is 30 %. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.days_invalid':
+    'The {field} "{value}" is not a whole number of days. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.not_mx':
+    'Employee {employee} is on the {country} payroll: aguinaldo and vacation premium are benefits of the Mexican LFT. Nothing was written.',
+  'error.FORBIDDEN.employee_benefit_terms_not_admin':
+    "The administrator of the entity declares a worker's own benefit terms ({code}): it takes a user with settings:manage on this entity.",
+  // ---- end of decision review #1502 (benefit terms) ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   //
   // Same format as `period`. The bank family is keyed by subcommand group in

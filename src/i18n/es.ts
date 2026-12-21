@@ -9502,6 +9502,57 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.form_940.opening_ytd_not_carried':
     'La forma 940 de {year} no se prepara: {count, plural, one {# trabajador tiene} other {# trabajadores tienen}} salarios pagados antes del sistema registrados para ese año: {workers}{more, plural, =0 {} other { y # más}}. Las líneas 3 y 7 llevan todo salario del año y la parte 5 su trimestre, y la forma todavía no los lleva. No se escribió nada.',
   // ---- end of decision review #1515 (opening year to date) ----
+  // ---- decision review #1502 · per-employee benefit terms (setting employee_benefit_terms) ----
+  'help.employee.benefit_terms.description':
+    'Los días de aguinaldo, la prima vacacional y los días de vacaciones adicionales propios de un trabajador, fechados, sobre las respuestas de la entidad',
+  'help.employee.benefit_terms.argument.employee': 'número de empleado o id',
+  'help.employee.benefit_terms.set.description':
+    'Declara desde una fecha si el trabajador hereda las prestaciones de la entidad o tiene las suyas; sólo el administrador de la entidad',
+  'help.employee.benefit_terms.set.option.terms': 'una de {terms}',
+  'help.employee.benefit_terms.set.option.effective_from': 'el día desde el que rigen, como AAAA-MM-DD',
+  'help.employee.benefit_terms.set.option.year_end_bonus_days':
+    'días de aguinaldo al año, un número entero no menor que el piso de la ley (15, LFT art. 87); sólo con employee_override',
+  'help.employee.benefit_terms.set.option.vacation_premium':
+    'prima vacacional como fracción, 0.30 para 30 %, no menor que el piso de la ley (0.25, LFT art. 80); sólo con employee_override',
+  'help.employee.benefit_terms.set.option.extra_vacation_days':
+    'días de vacaciones al año por encima de la tabla de la entidad, un número entero; sólo con employee_override',
+  'help.employee.benefit_terms.set.option.source':
+    'el documento del que salen: el contrato individual, su adenda, la cláusula del contrato colectivo',
+  'help.employee.benefit_terms.set.footer':
+    'El finiquito y la provisión mensual de prestaciones leen las condiciones vigentes en la fecha de su hecho: la fecha de la baja, o el último día del mes que se devenga. Una cifra que no se da es la de la entidad (dias_aguinaldo, prima_vacacional_pct, vacation_days_schedule). Una cifra bajo el piso de la ley vigente en la fecha se niega, aquí y al leerla. Un cambio es otro fijar desde su fecha; inherit_entity termina unas condiciones propias. Los meses ya devengados conservan sus cifras. No se registra póliza.\n' +
+    '\nEjemplos:\n' +
+    '  Un contrato que da 30 días de aguinaldo desde el 1 de enero de 2026:\n' +
+    '    mnemosine empleado prestaciones fijar E-0042 --terms employee_override --effective-from 2026-01-01 --year-end-bonus-days 30 --source "Contrato individual, cláusula 7"\n' +
+    '  De vuelta a las respuestas de la entidad desde el 1 de enero de 2027:\n' +
+    '    mnemosine empleado prestaciones fijar E-0042 --terms inherit_entity --effective-from 2027-01-01 --source "Adenda del 15 dic 2026"',
+  'help.employee.benefit_terms.list.description':
+    'Lista las condiciones de prestaciones declaradas de un trabajador, la fecha más reciente primero; sólo lee',
+  'help.employee.benefit_terms.list.footer':
+    'Cada renglón es una declaración tal como se registró, con su fuente. La vigente en una fecha es la más reciente en o antes de ella; un trabajador sin ninguna hereda las respuestas de la entidad.\n' +
+    '\nEjemplos:\n' +
+    '  Las condiciones del trabajador número E-0042:\n' +
+    '    mnemosine empleado prestaciones listar E-0042\n' +
+    '  Lo mismo, en JSON:\n' +
+    '    mnemosine empleado prestaciones listar E-0042 --json',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.terms_invalid':
+    'Las condiciones «{value}» no son una de {known}. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.date_invalid':
+    'La fecha «{value}» no es una fecha de calendario AAAA-MM-DD. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.source_missing':
+    'Las condiciones necesitan --source: el documento del que salen, como el contrato individual. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.inherit_takes_no_figure':
+    'inherit_entity toma las respuestas de la entidad y ninguna cifra propia: quita --year-end-bonus-days, --vacation-premium y --extra-vacation-days. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.override_needs_a_figure':
+    'employee_override nombra al menos una cifra: --year-end-bonus-days, --vacation-premium o --extra-vacation-days. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.premium_invalid':
+    'La prima vacacional «{value}» no es una fracción entre 0 y 1 con a lo sumo cuatro decimales: 0.30 es 30 %. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.days_invalid':
+    'El valor {field} «{value}» no es un número entero de días. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.not_mx':
+    'El empleado {employee} está en la nómina de {country}: el aguinaldo y la prima vacacional son prestaciones de la LFT mexicana. No se escribió nada.',
+  'error.FORBIDDEN.employee_benefit_terms_not_admin':
+    'Las condiciones de prestaciones propias de un trabajador ({code}) las declara el administrador de la entidad: hace falta un usuario con settings:manage en esta entidad.',
+  // ---- end of decision review #1502 (benefit terms) ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   'help.bank.description': 'Cuentas bancarias y estados de cuenta: los datos maestros y los estados importados',
   'help.bank.account.description':
