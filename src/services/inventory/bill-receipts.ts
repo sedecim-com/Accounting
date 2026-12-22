@@ -30,6 +30,13 @@ import type { InventoryScope } from './movement-ledger.js';
 //     dated and tied to the mirror. The purchase did not happen, so the replay
 //     costs every later movement as if it never arrived (costing.ts).
 //
+// A LATE COST (MNE-001-1213, part 12; §4, «Late cost»): a line that says
+// `landed=<bill>:<line>`, freight or duties billed after the goods, is no
+// receipt of its own. `bill approve` adds what the line posted to the receipt
+// of the line it names; the units already sold bear their share in cost of
+// sales, by the same re-costing. `bill void` of the freight takes it back, and
+// a bill of goods is not voided while a late cost stands on its receipt.
+//
 // Either way the writer replays the item, so a receipt that covers units sold
 // on negative stock (cases N and N0 of plan v2, §4: +400.00 and +200.00), or a
 // reversal that uncovers them again, re-costs what was sold: an entry in an
@@ -61,6 +68,67 @@ interface LineRef {
   line_number: number;
   account_id: string;
   item_id?: string | null;
+  landed_bill_line_id?: string | null;
+}
+
+/** The standing receipt a late cost lands on. */
+interface LandedReceipt {
+  receiptId: string;
+  itemId: string;
+}
+
+/**
+ * The receipts the lines' late costs land on, checked, by the id of the line
+ * each names: a line of a bill of the entity, whose goods stand received, and
+ * the late cost is coded to their inventory account. Read at `bill create`, at
+ * `bill line set` and again at `bill approve`; if the goods are voided at the
+ * same moment, the replay refuses the second of the two under the item's lock.
+ * CONTRACT: POST /v1/bills and its approve answer 422 for such a line (catalog-info.yaml).
+ */
+export async function checkLandedLines(client: pg.PoolClient, entityId: string, lines: readonly LineRef[]): Promise<Map<string, LandedReceipt>> {
+  const landed = lines.filter((l) => l.landed_bill_line_id);
+  const out = new Map<string, LandedReceipt>();
+  if (landed.length === 0) return out;
+  const { rows } = await client.query<{
+    id: string; bill: string; line: number; receipt: string | null; item: string | null; code: string | null; account: string | null; inventory: string | null;
+  }>(
+    `SELECT l.id, b.bill_number AS bill, l.line_number AS line, m.id AS receipt, i.id AS item, i.item_code AS code,
+            i.inventory_account_id AS account, a.code AS inventory
+       FROM bill_lines l
+       JOIN bills b ON b.id = l.bill_id AND b.entity_id = $1
+       LEFT JOIN inventory_movements m ON m.entity_id = b.entity_id AND m.source_type = $3 AND m.source_id = l.id AND m.kind = 'receipt'
+             AND NOT EXISTS (SELECT 1 FROM inventory_movements r WHERE r.reverses_movement_id = m.id AND r.entity_id = m.entity_id)
+       LEFT JOIN inventory_items i ON i.id = m.item_id AND i.entity_id = b.entity_id
+       LEFT JOIN accounts a ON a.id = i.inventory_account_id AND a.entity_id = i.entity_id
+      WHERE l.id::text = ANY($2::text[])`,
+    [entityId, landed.map((l) => l.landed_bill_line_id), BILL_LINE_SOURCE]
+  );
+  const goods = new Map(rows.map((r) => [r.id, r]));
+  for (const l of landed) {
+    if (l.item_id) throw new ValidationError({ key: 'inventory.landed.with_item', params: { line: l.line_number } }, 'landed');
+    const target = goods.get(l.landed_bill_line_id!);
+    if (!target) {
+      throw new ValidationError({ key: 'inventory.landed.line_unknown', params: { line: l.line_number, target: l.landed_bill_line_id! } }, 'landed');
+    }
+    if (!target.receipt || !target.item) {
+      throw new ValidationError({
+        key: 'inventory.landed.not_received', params: { line: l.line_number, bill: target.bill, goods: target.line },
+      }, 'landed');
+    }
+    if (target.account !== l.account_id) {
+      throw new ValidationError({
+        key: 'inventory.landed.account',
+        params: { line: l.line_number, code: target.code!, account: await accountCode(client, entityId, l.account_id), inventory: target.inventory! },
+      }, 'landed');
+    }
+    out.set(target.id, { receiptId: target.receipt, itemId: target.item });
+  }
+  return out;
+}
+
+async function accountCode(client: pg.PoolClient, entityId: string, accountId: string): Promise<string> {
+  const { rows } = await client.query<{ code: string }>('SELECT code FROM accounts WHERE id = $1 AND entity_id = $2', [accountId, entityId]);
+  return rows[0]?.code ?? accountId;
 }
 
 /**
@@ -87,10 +155,9 @@ export async function checkItemLines(client: pg.PoolClient, entityId: string, li
     const item = items.get(l.item_id!);
     if (!item) throw new ValidationError({ key: 'inventory.bill.item_unknown', params: { line: l.line_number, item: l.item_id! } }, 'item');
     if (item.inventoryAccountId !== l.account_id) {
-      const coded = await client.query<{ code: string }>('SELECT code FROM accounts WHERE id = $1 AND entity_id = $2', [l.account_id, entityId]);
       throw new ValidationError({
         key: 'inventory.bill.item_account',
-        params: { line: l.line_number, code: item.code, account: coded.rows[0]?.code ?? l.account_id, inventory: item.inventoryCode },
+        params: { line: l.line_number, code: item.code, account: await accountCode(client, entityId, l.account_id), inventory: item.inventoryCode },
       }, 'item');
     }
   }
@@ -131,7 +198,7 @@ function receiptQuantity(raw: string, line: number): string {
   return q.toString();
 }
 
-/** `bill approve`: one receipt per line that names an item, in the approval's transaction. Null when no line names one. */
+/** `bill approve`: one receipt per line that names an item and one late cost per line that names a receipt, in the approval's transaction. Null when no line names either. */
 export async function receiveApprovedBill(
   client: pg.PoolClient,
   scope: InventoryScope,
@@ -139,20 +206,34 @@ export async function receiveApprovedBill(
   userId: string
 ): Promise<BillInventory | null> {
   const items = await checkItemLines(client, scope.entityId, bill.lines);
-  if (items.size === 0) return null;
+  const landed = await checkLandedLines(client, scope.entityId, bill.lines);
+  if (items.size === 0 && landed.size === 0) return null;
   const costs = await postedCosts(client, scope.entityId, bill.entry.id, bill.lines);
-  const receipts: NewMovement[] = bill.lines.filter((l) => l.item_id && items.has(l.item_id)).map((l) => {
+  const cost = (l: LineRef & { id: string }): string => {
     const value = costs.get(l.id);
     if (value === undefined) throw new AccountingError('INVENTORY_RECEIPT_UNPRICED', { key: 'inventory.receive.value_required', params: { line: l.line_number } });
+    return value;
+  };
+  const receipts: NewMovement[] = bill.lines.filter((l) => l.item_id && items.has(l.item_id)).map((l) => ({
+    itemId: l.item_id!, kind: 'receipt', date: bill.entry.entry_date, quantity: receiptQuantity(l.quantity, l.line_number), value: cost(l),
+    sourceType: BILL_LINE_SOURCE, sourceId: l.id, journalEntryId: bill.entry.id,
+  }));
+  const lateCosts: NewMovement[] = bill.lines.filter((l) => l.landed_bill_line_id).map((l) => {
+    const { receiptId, itemId } = landed.get(l.landed_bill_line_id!)!;
     return {
-      itemId: l.item_id!, kind: 'receipt', date: bill.entry.entry_date, quantity: receiptQuantity(l.quantity, l.line_number), value,
+      itemId, kind: 'cost_adjustment', date: bill.entry.entry_date, quantity: '0', value: cost(l), landsOnMovementId: receiptId,
       sourceType: BILL_LINE_SOURCE, sourceId: l.id, journalEntryId: bill.entry.id,
     };
   });
-  return { scope, ...(await writeInventoryMovements(client, scope, userId, receipts)) };
+  return { scope, ...(await writeInventoryMovements(client, scope, userId, [...receipts, ...lateCosts])) };
 }
 
-/** `bill void`: every receipt of the bill still standing is reversed, dated and tied to the mirror. Null when it had none. */
+/**
+ * `bill void`: every receipt and late cost of the bill still standing is
+ * reversed, dated and tied to the mirror. Null when it had none. Refused while
+ * a late cost of another bill stands on one of its receipts: that cost would
+ * belong to goods that never came in, so its bill is voided first.
+ */
 export async function reverseBillReceipts(
   client: pg.PoolClient,
   scope: InventoryScope,
@@ -163,12 +244,23 @@ export async function reverseBillReceipts(
   const { rows } = await client.query<{ id: string; item: string; quantity: string; value: string }>(
     `SELECT m.id, m.item_id AS item, (-m.quantity)::text AS quantity, (-m.value)::numeric(19,2)::text AS value
        FROM inventory_movements m JOIN bill_lines l ON l.id = m.source_id AND l.bill_id = $3
-      WHERE m.entity_id = $1 AND m.tenant_id = $2 AND m.source_type = $4 AND m.kind = 'receipt'
+      WHERE m.entity_id = $1 AND m.tenant_id = $2 AND m.source_type = $4 AND m.kind IN ('receipt', 'cost_adjustment')
         AND NOT EXISTS (SELECT 1 FROM inventory_movements r WHERE r.reverses_movement_id = m.id AND r.entity_id = $1)
       ORDER BY l.line_number`,
     [scope.entityId, scope.tenantId, billId, BILL_LINE_SOURCE]
   );
   if (rows.length === 0) return null;
+  const { rows: [standing] } = await client.query<{ bill: string; bills: string | null }>(
+    `SELECT (SELECT bill_number FROM bills WHERE id = $3 AND entity_id = $1) AS bill,
+            string_agg(DISTINCT b.bill_number, ', ' ORDER BY b.bill_number) AS bills
+       FROM inventory_movements m
+       JOIN bill_lines l ON l.id = m.source_id
+       JOIN bills b ON b.id = l.bill_id AND b.entity_id = m.entity_id
+      WHERE m.entity_id = $1 AND m.lands_on_movement_id = ANY($2::uuid[])
+        AND NOT EXISTS (SELECT 1 FROM inventory_movements r WHERE r.reverses_movement_id = m.id AND r.entity_id = $1)`,
+    [scope.entityId, rows.map((r) => r.id), billId]
+  );
+  if (standing.bills) throw new ConflictError({ key: 'inventory.landed.void_first', params: { bill: standing.bill, bills: standing.bills } });
   const reversals: NewMovement[] = rows.map((r) => ({
     itemId: r.item, kind: 'reversal', date: mirror.date, quantity: new Decimal(r.quantity).toString(), value: r.value,
     reversesMovementId: r.id, journalEntryId: mirror.id,
@@ -221,7 +313,7 @@ export async function receiveBillLine(scope: InventoryScope, input: ReceiveInput
       throw new ConflictError({ key: 'inventory.receive.bill_not_posted', params: { bill: bill.number, status: bill.status } });
     }
     const lines = (await client.query<LineRef & { id: string; quantity: string }>(
-      'SELECT id, line_number, account_id, item_id, quantity::text AS quantity FROM bill_lines WHERE bill_id = $1 ORDER BY line_number',
+      'SELECT id, line_number, account_id, item_id, landed_bill_line_id, quantity::text AS quantity FROM bill_lines WHERE bill_id = $1 ORDER BY line_number',
       [input.billId]
     )).rows;
     const line = lines.find((l) => l.line_number === input.line);
@@ -234,6 +326,8 @@ export async function receiveBillLine(scope: InventoryScope, input: ReceiveInput
       throw new ConflictError({ key: 'inventory.receive.other_item', params: { bill: bill.number, line: input.line, code: input.itemCode.trim() } });
     }
     await checkItemLines(client, scope.entityId, [{ ...line, item_id: item.id }]);
+    // A late cost is already in the item, on the receipt it names: received as units it would count twice.
+    await checkLandedLines(client, scope.entityId, [{ ...line, item_id: item.id }]);
     const before = await client.query<{ day: string }>(
       `SELECT movement_date::text AS day FROM inventory_movements
         WHERE entity_id = $1 AND source_type = $2 AND source_id = $3 AND kind = 'receipt'`,

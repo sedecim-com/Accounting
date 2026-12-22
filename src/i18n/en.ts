@@ -1707,6 +1707,18 @@ export const EN = {
   'help.inventory.receipt.record.footer':
     "For a bill already posted whose line went to the item's inventory account without naming the item, as a CFDI of the inbox answered as inventory. A bill created with item= on its line is received when it is approved. The receipt is dated on the bill's entry and valued at what the line posted. If it covers units sold on negative stock, the cost of those sales is corrected: an entry in an open period, a draft in mnemosine review for a closed one. bill void takes the receipt back.\n\nExamples:\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 1 --item SODA-600 --entity \"Acme SA\"\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 2 --item SODA-600 --quantity 24 --json",
   // ---- end of MNE-001-1206 ----
+  // ---- MNE-001-1213 (#1464, part 12 of 14) · a cost that arrives after its goods ----
+  'inventory.landed.with_item':
+    'Line {line} names an item and also the receipt a cost lands on: a line is a purchase of units or a cost of units already received, not both. Nothing was written.',
+  'inventory.landed.line_unknown': 'Line {line} lands on the bill line {target}, which is not a line of a bill of this entity. Nothing was written.',
+  'inventory.landed.not_received':
+    'Line {line} lands on line {goods} of {bill}, which has no receipt standing in the inventory: approve that bill with item= on its line, or run inventory receipt record, first. Nothing was written.',
+  'inventory.landed.account':
+    'Line {line} is a cost of {code} and is coded to {account}; it posts to the inventory account of {code}, {inventory}. Code the line to {inventory}. Nothing was written.',
+  'inventory.landed.void_first':
+    'The goods of {bill} carry a later cost billed in {bills}. Void {bills} first (mnemosine bill void), then {bill}. Nothing was written.',
+  'ap.bill.line.landed_unreadable': 'landed takes <bill>:<line>, as in BILL-2026-00007:2, and "{value}" is not that. Nothing was written.',
+  // ---- end of MNE-001-1213 ----
   // ---- MNE-001-1211 (#1464, part 10 of 14) · the drafts of the physical count ----
   'inventory.count.quantity_invalid': '"{quantity}" is not a quantity counted: it is a number of zero or more with up to four decimals. Nothing was written.',
   'inventory.count.date_invalid': '"{date}" is not a date; --as-of takes YYYY-MM-DD. Nothing was written.',
@@ -11512,6 +11524,7 @@ export const EN = {
   'help.bill.line.set.option.cost_center': 'cost center id',
   'help.bill.line.set.option.project': 'project id',
   'help.bill.line.set.option.description': 'line description',
+  'help.bill.line.set.option.landed': 'the bill and line whose goods this cost belongs to (freight, duties), as BILL-2026-00007:2; approving adds it to their receipt. Empty is none',
   'help.bill.line.set.option.iva_credit': 'taxed_only, exempt_only or mixed: the acts this line serves, over its account (LIVA art. 5o. fr. V); empty follows the account. Any live bill; needs settings:manage',
   'help.bill.line.set.option.reason': 'why the VAT destination changes; recorded in the audit trail',
   'help.bill.approve.description':
@@ -11583,7 +11596,7 @@ export const EN = {
   'help.bill.void.option.json': 'JSON output',
   'help.bill.void.footer':
     'A draft never reached the ledger: it only goes to void. An approved bill that is owed whole also gets the mirror of its entry, dated by the panel key bill_void_mirror_date.\n' +
-    'It is refused with a payment applied (undo it first with `payment unapply`), with a received credit note applied (undo it first with `vendor-credit unapply`), and for a bill that came in with the opening balance. It cancels nothing before the SAT.\n' +
+    'It is refused with a payment applied (undo it first with `payment unapply`), with a received credit note applied (undo it first with `vendor-credit unapply`), while a later cost billed elsewhere stands on its goods (void that bill first), and for a bill that came in with the opening balance. It cancels nothing before the SAT.\n' +
     '\nExamples:\n' +
     '  The vendor cancelled the CFDI: show the mirror it would post, writing nothing:\n' +
     '    mnemosine bill void BILL-2026-00007 --reason "CFDI cancelled by the vendor" --dry-run\n' +
@@ -13540,7 +13553,7 @@ export const EN = {
   'inventory.costing.duplicate_seq':
     'The movements {other} and {movement} share the order of entry {seq}; it breaks ties within a date, so each movement of an item has its own.',
   'inventory.costing.kind_not_replayed':
-    'The movement {movement} is a {kind}; the cost replay handles opening, receipt, sale, sale_return, count_adjustment, recost and reversal movements, and a cost_adjustment that is a write-down to net realizable value.',
+    'The movement {movement} is a {kind}; the cost replay handles opening, receipt, sale, sale_return, count_adjustment, recost and reversal movements, and a cost_adjustment that is a write-down to net realizable value or names the receipt it lands on.',
   'inventory.costing.bad_date': 'The movement {movement} is dated "{date}"; a movement date is written YYYY-MM-DD.',
   'inventory.costing.quantity_too_fine':
     'The movement {movement} has the quantity "{quantity}"; a quantity is a number with at most four decimals.',
@@ -13550,7 +13563,8 @@ export const EN = {
   'inventory.costing.recost_target_unknown':
     'The recost {movement} corrects {target}, which is not a movement of this item it can correct.',
   'inventory.costing.reversal_target_unknown':
-    'The reversal {movement} takes back {target}, which is not a receipt of this item it can take back whole (once, with its own quantity and value).',
+    'The reversal {movement} takes back {target}, which is neither a receipt nor a late cost of this item it can take back whole (once, with its own quantity and value).',
+  'inventory.costing.landed_receipt_unknown': 'The late cost {movement} lands on {target}, which is not a standing receipt of this item. A receipt is taken back after its late costs, never before.',
   'inventory.costing.return_sale_unknown': 'The return {movement} reverses {sale}, which is not a sale of this item.',
   'inventory.costing.return_before_sale': 'The return {movement} is dated before the sale {sale} it reverses.',
   'inventory.costing.return_exceeds_sale':

@@ -4380,6 +4380,7 @@ Keys accepted in --line (key=value pairs separated by ";"; "_" and "-" are the s
   vat           VAT regime of the line: 16, 8, 0, exento or no_objeto (LIVA art. 32 fr. VIII; the DIOT declares each apart)
   iva-credit    taxed_only, exempt_only or mixed: the acts this line serves, over its account (LIVA art. 5o. fr. V; settings:manage)
   item          inventory item code: the line is a purchase of that item, coded to its inventory account; approval receives it
+  landed        <bill>:<line>: freight, duties or another cost of the goods that line received, coded to their inventory account; approval adds it to their cost
 
 
 Examples:
@@ -4428,6 +4429,9 @@ Options:
   --cost-center <id>          cost center id
   --project <id>              project id
   --description <text>        line description
+  --landed <bill:line>        the bill and line whose goods this cost belongs to
+                              (freight, duties), as BILL-2026-00007:2; approving
+                              adds it to their receipt. Empty is none
   --iva-credit <destination>  taxed_only, exempt_only or mixed: the acts this
                               line serves, over its account (LIVA art. 5o. fr.
                               V); empty follows the account. Any live bill;
@@ -4442,6 +4446,8 @@ Examples:
   mnemosine bill line set BILL-2026-00007 --line 2 --account 6130
   # Re-code it and fix its text in the same call.
   mnemosine bill line set BILL-2026-00007 --line 2 --account 6130 --description "Energia electrica de la bodega"
+  # The freight of line 1 belongs to the goods line 2 of another bill received.
+  mnemosine bill line set BILL-2026-00009 --line 1 --account 1140 --landed BILL-2026-00007:2
   # This line serves only exempt acts, whatever its account says: its VAT is not credited (any live bill).
   mnemosine bill line set BILL-2026-00007 --line 1 --iva-credit exempt_only --reason "Renta de la casa habitacion"
 ```
@@ -4503,7 +4509,7 @@ Options:
   -h, --help               display help for command
 
 A draft never reached the ledger: it only goes to void. An approved bill that is owed whole also gets the mirror of its entry, dated by the panel key bill_void_mirror_date.
-It is refused with a payment applied (undo it first with `payment unapply`), with a received credit note applied (undo it first with `vendor-credit unapply`), and for a bill that came in with the opening balance. It cancels nothing before the SAT.
+It is refused with a payment applied (undo it first with `payment unapply`), with a received credit note applied (undo it first with `vendor-credit unapply`), while a later cost billed elsewhere stands on its goods (void that bill first), and for a bill that came in with the opening balance. It cancels nothing before the SAT.
 
 Examples:
   The vendor cancelled the CFDI: show the mirror it would post, writing nothing:

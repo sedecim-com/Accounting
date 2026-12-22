@@ -38,9 +38,9 @@ import {
 //   2. a sale is costed by the replay of the item's whole history (costing.ts)
 //      and keeps that cost; an inbound movement is a fact and keeps its own;
 //   3. the replay runs again with the new rows, and whatever an EARLIER
-//      movement should now cost differently (a back-dated document, or a
+//      movement should now cost differently (a back-dated document, a
 //      receipt that covers units sold on negative stock: the owner's Q3 and
-//      Q4 of 12 Dec 2026) is settled without touching what it posted:
+//      Q4 of 12 Dec 2026, or a late cost on goods already sold) is settled without touching what it posted:
 //        · in an `open` period, one entry per period for this write, dated
 //          on the latest corrected movement of that period, Dr/Cr cost of
 //          sales against inventory per item, and one recost row per corrected
@@ -63,7 +63,7 @@ import {
 // any row is inserted, so each sale's movement names the entry that posted it.
 // ============================================================
 
-/** The kinds the writer takes so far; returns and late costs come with their parts. A `cost_adjustment` is a write-down (MNE-001-1212). */
+/** The kinds the writer takes so far; returns come with their part. A `cost_adjustment` is a write-down (MNE-001-1212) or a late cost (MNE-001-1213). */
 export type WrittenKind = 'opening' | 'receipt' | 'sale' | 'reversal' | 'count_adjustment' | 'cost_adjustment';
 
 export interface NewMovement {
@@ -73,10 +73,12 @@ export interface NewMovement {
   date: string;
   /** Signed as the table keeps it: a sale is negative. Up to four decimals. */
   quantity: string;
-  /** Its cost at the cent, signed: an inbound's own, a reversal's the negative of its receipt's, a count's or a write-down's as its draft was approved. A sale is costed by the writer. */
+  /** Its cost at the cent, signed: an inbound's own, a reversal's the negative of its receipt's, a late cost's what its line posted, a count's or a write-down's as its draft was approved. A sale is costed by the writer. */
   value?: string;
-  /** A reversal: the receipt it takes back whole (MNE-001-1206). */
+  /** A reversal: the receipt (MNE-001-1206) or the late cost (MNE-001-1213) it takes back whole. */
   reversesMovementId?: string;
+  /** A late cost: the receipt it belongs to (MNE-001-1213). Without it a `cost_adjustment` is a write-down. */
+  landsOnMovementId?: string;
   sourceType?: string;
   sourceId?: string;
   /** The entry the document posted for this movement, when it posted one. */
@@ -149,7 +151,7 @@ export async function writeInventoryMovements(
       id: uuidv4(),
       seq: seq++,
       movementDate: m.date,
-      writedown: m.kind === 'cost_adjustment',
+      writedown: m.kind === 'cost_adjustment' && !m.landsOnMovementId,
       value: m.kind === 'sale' ? '0' : (m.value ?? ''),
     }));
     const costed = replayItem(item.formula, [...stored, ...fresh]);
@@ -168,10 +170,10 @@ export async function writeInventoryMovements(
       if (costEntry && m.kind === 'sale' && !new Decimal(m.value).isZero()) m.journalEntryId = costEntry;
       await client.query(
         `INSERT INTO inventory_movements (id, tenant_id, entity_id, item_id, seq, movement_date, kind, quantity, value, unit_cost,
-                                          source_type, source_id, journal_entry_id, created_by, reverses_movement_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, round(abs($9::numeric) / NULLIF(abs($8::numeric), 0), 4), $10, $11, $12, $13, $14)`,
+                                          source_type, source_id, journal_entry_id, created_by, reverses_movement_id, lands_on_movement_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, round(abs($9::numeric) / NULLIF(abs($8::numeric), 0), 4), $10, $11, $12, $13, $14, $15)`,
         [m.id, scope.tenantId, scope.entityId, item.id, m.seq, m.date, m.kind, m.quantity, m.value,
-          m.sourceType ?? null, m.sourceId ?? null, m.journalEntryId ?? null, userId, m.reversesMovementId ?? null]
+          m.sourceType ?? null, m.sourceId ?? null, m.journalEntryId ?? null, userId, m.reversesMovementId ?? null, m.landsOnMovementId ?? null]
       );
       result.movements.push({ id: m.id, itemId: item.id, kind: m.kind, value: m.value, uncovered: uncovered.get(m.id)! });
     }

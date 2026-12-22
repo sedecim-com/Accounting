@@ -3777,6 +3777,13 @@
                           ],
                           "format": "uuid"
                         },
+                        "landed_bill_line_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "uuid"
+                        },
                         "description": {
                           "type": [
                             "string",

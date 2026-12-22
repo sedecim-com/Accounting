@@ -37,7 +37,7 @@ class Item {
     kind: Kind,
     quantity: string,
     value = '0.00',
-    links: { returnsMovementId?: string; correctsMovementId?: string; reversesMovementId?: string; writedown?: boolean } = {}
+    links: { returnsMovementId?: string; correctsMovementId?: string; reversesMovementId?: string; writedown?: boolean; landsOnMovementId?: string } = {}
   ): ItemReplay {
     const seq = this.movements.length + 1;
     const draft: InventoryMovementInput = { id, seq, movementDate, kind, quantity, value, ...links };
@@ -545,6 +545,136 @@ describe('F · a write-down to net realizable value credited to the item (MNE-00
   });
 });
 
+describe('G · a cost that arrives after its goods did (MNE-001-1213)', () => {
+  const NRV = { writedown: true };
+  const on = (landsOnMovementId: string) => ({ landsOnMovementId });
+  const held = (replay: ItemReplay): string => `${replay.quantity.toString()} / ${fixed(replay.value)}`;
+  const pending = (replay: ItemReplay): string[] =>
+    replay.movements.filter((m) => !m.pendingDifference.isZero()).map((m) => `${m.id} ${fixed(m.pendingDifference)}`);
+  const tied = (replay: ItemReplay): void => {
+    expect(fixed(replay.movements.reduce((sum, m) => sum.plus(m.shouldValue), new Decimal(0)))).toBe(fixed(replay.value));
+  };
+
+  it('first-in first-out: 80.00 on L1, half of it sold, leaves L1 at 50 / 540.00 and 40.00 to the cost of the sale', () => {
+    const item = caseAPurchases('fifo');
+    item.write('s1', '2026-03-20', 'sale', '-50');
+    expect(item.posted('s1')).toBe('-500.00');
+    const replay = item.write('f1', '2026-04-05', 'cost_adjustment', '0', '80.00', on('p1'));
+    expect(layers(replay)).toEqual(['p1 50.0000 / 540.00', 'p2 100.0000 / 1200.00']);
+    expect(fixed(replay.layers[0].value)).toBe('1080.00');
+    expect(pending(replay)).toEqual(['s1 -40.00']);
+    expect(replay.consumptions.map((c) => fixed(c.value))).toEqual(['540.00']);
+    tied(replay);
+    expect(pending(item.settle('2026-03-20'))).toEqual([]);
+    expect(item.write('s2', '2026-04-10', 'sale', '-50').layers[0].remainingValue.isZero()).toBe(true);
+    expect(item.posted('s2')).toBe('-540.00');
+  });
+
+  it('weighted average: the pool takes it where the goods came in, so 20.00 of 80.00 goes to the 50 sold of 200', () => {
+    const item = caseAPurchases('weighted_average');
+    item.write('s1', '2026-03-20', 'sale', '-50');
+    const replay = item.write('f1', '2026-04-05', 'cost_adjustment', '0', '80.00', on('p1'));
+    expect(pending(replay)).toEqual(['s1 -20.00']);
+    expect(`${held(replay)} @ ${replay.averageUnitCost!.toFixed(4)}`).toBe('150 / 1710.00 @ 11.4000');
+    expect(`${fixed(replay.currentCost!.value)} / ${replay.currentCost!.quantity.toString()}`).toBe('1710.00 / 150');
+    tied(replay);
+  });
+
+  it.each(['weighted_average', 'fifo'] as const)('%s: goods already gone take the whole of it to cost of sales, at the cent', (formula) => {
+    const item = new Item(formula);
+    item.write('p1', '2026-03-01', 'receipt', '3', '10.00');
+    for (const [i, id] of ['s1', 's2', 's3'].entries()) item.write(id, `2026-03-0${i + 2}`, 'sale', '-1');
+    const replay = item.write('f1', '2026-03-09', 'cost_adjustment', '0', '10.01', on('p1'));
+    expect(pending(replay)).toEqual(['s1 -3.34', 's2 -3.34', 's3 -3.33']);
+    expect(held(replay)).toBe('0 / 0.00');
+    tied(replay);
+  });
+
+  it.each(['weighted_average', 'fifo'] as const)('%s: units sold on negative stock bear it once their receipt covers them, and a return brings its part back', (formula) => {
+    const item = new Item(formula);
+    item.write('p0', '2026-03-01', 'opening', '10', '1000.00');
+    item.write('s1', '2026-03-10', 'sale', '-30');
+    item.write('p1', '2026-03-15', 'receipt', '50', '6000.00');
+    item.settle('2026-03-10');
+    const replay = item.write('f1', '2026-03-20', 'cost_adjustment', '0', '100.00', on('p1'));
+    expect(pending(replay)).toEqual(['s1 -40.00']);
+    expect(held(replay)).toBe('30 / 3660.00');
+    item.write('r1', '2026-03-21', 'sale_return', '30', '0.00', { returnsMovementId: 's1' });
+    expect(item.posted('r1')).toBe('3440.00');
+    tied(replayItem(formula, item.movements));
+  });
+
+  it('its reversal takes it back whole, from what is held and from what was sold', () => {
+    const item = caseAPurchases('fifo');
+    item.write('s1', '2026-03-20', 'sale', '-50');
+    item.write('f1', '2026-04-05', 'cost_adjustment', '0', '80.00', on('p1'));
+    item.settle('2026-03-20');
+    const back = item.write('v1', '2026-04-06', 'reversal', '0', '-80.00', { reversesMovementId: 'f1' });
+    expect(pending(back)).toEqual(['s1 40.00']);
+    expect(layers(back)).toEqual(['p1 50.0000 / 500.00', 'p2 100.0000 / 1200.00']);
+    tied(back);
+  });
+
+  describe('beside a write-down credited to the item (MNE-001-1212)', () => {
+    /** Case B with 170.00 written down: 50.00 on L1 and 120.00 on L2. */
+    const written = (): Item => {
+      const item = caseAPurchases('fifo');
+      item.write('s1', '2026-03-20', 'sale', '-50');
+      item.write('w1', '2026-03-31', 'cost_adjustment', '0', '-170.00', NRV);
+      return item;
+    };
+
+    it('raises its own layer only, and leaves what was written down where it was', () => {
+      const replay = written().write('f1', '2026-04-05', 'cost_adjustment', '0', '80.00', on('p1'));
+      expect(layers(replay)).toEqual(['p1 50.0000 / 490.00', 'p2 100.0000 / 1080.00']);
+      expect(pending(replay)).toEqual(['s1 -40.00']);
+      expect(fixed(replay.writtenDown)).toBe('170.00');
+      tied(replay);
+    });
+
+    it('a recovery already posted keeps its figure: the late cost goes to the sales alone', () => {
+      const item = written();
+      item.write('s2', '2026-04-10', 'sale', '-50');
+      item.write('w2', '2026-04-30', 'cost_adjustment', '0', '120.00', NRV);
+      const replay = item.write('f1', '2026-05-05', 'cost_adjustment', '0', '80.00', on('p1'));
+      expect(pending(replay)).toEqual(['s1 -40.00', 's2 -40.00']);
+      expect(`${held(replay)} · ${fixed(replay.writtenDown)}`).toBe('100 / 1200.00 · 0.00');
+    });
+
+    it.each(['weighted_average', 'fifo'] as const)('%s: the late cost is no write-down to recover, whichever came first', (formula) => {
+      for (const lateFirst of [true, false]) {
+        const item = caseAPurchases(formula);
+        const late = () => item.write('f1', '2026-03-10', 'cost_adjustment', '0', '80.00', on('p1'));
+        if (lateFirst) late();
+        item.write('w1', '2026-03-31', 'cost_adjustment', '0', '-170.00', NRV);
+        if (!lateFirst) late();
+        const over = item.write('w2', '2026-04-30', 'cost_adjustment', '0', '200.00', NRV);
+        expect(fixed(row(over, 'w2').shouldValue)).toBe('170.00');
+        expect(`${held(over)} · ${fixed(over.writtenDown)}`).toBe('200 / 2280.00 · 0.00');
+        tied(over);
+      }
+    });
+  });
+
+  it('refuses one that names no standing receipt, takes cost away, or is reversed twice or in part', () => {
+    const base = caseAPurchases('fifo');
+    base.write('s1', '2026-03-20', 'sale', '-50');
+    const next = (...extra: Array<Partial<InventoryMovementInput> & Pick<InventoryMovementInput, 'id' | 'kind' | 'value'>>) => () =>
+      replayItem('fifo', [...base.movements, ...extra.map((m, i) => ({ seq: 10 + i, movementDate: '2026-04-05', quantity: '0', ...m }))]);
+    const late = { id: 'f1', kind: 'cost_adjustment', value: '80.00', landsOnMovementId: 'p1' } as const;
+    expectRefusal(next({ ...late, landsOnMovementId: 's1' }), 'INVENTORY_REFERENCE_UNKNOWN');
+    expectRefusal(next({ ...late, landsOnMovementId: 'nope' }), 'INVENTORY_REFERENCE_UNKNOWN');
+    expectRefusal(next({ ...late, value: '-80.00' }), 'INVENTORY_MOVEMENT_MALFORMED');
+    expect(next(late, { id: 'v1', kind: 'reversal', quantity: '-100', value: '-1000.00', reversesMovementId: 'p1' })).toThrow(/f1 lands on p1, which is not a standing receipt/);
+    const back = { kind: 'reversal', value: '-80.00', reversesMovementId: 'f1' } as const;
+    expectRefusal(next(late, { ...back, id: 'v1', value: '-79.99' }), 'INVENTORY_REFERENCE_UNKNOWN');
+    expectRefusal(next(late, { ...back, id: 'v1' }, { ...back, id: 'v2' }), 'INVENTORY_REFERENCE_UNKNOWN');
+    // Both gone: the goods' bill may be voided once the late cost was.
+    expect(layers(next(late, { ...back, id: 'v1' }, { id: 'v2', kind: 'reversal', quantity: '-100', value: '-1000.00', reversesMovementId: 'p1' })()))
+      .toEqual(['p2 50.0000 / 600.00']);
+  });
+});
+
 describe('what the replay refuses', () => {
   const base = (): InventoryMovementInput[] => [
     { id: 'p1', seq: 1, movementDate: '2026-03-01', kind: 'receipt', quantity: '10', value: '100.00' },
@@ -562,7 +692,7 @@ describe('what the replay refuses', () => {
     expectRefusal(() => replayItem('fifo', [...base(), { ...base()[0], id: 'p2' }]), 'INVENTORY_MOVEMENT_DUPLICATED');
   });
 
-  it('a late cost, which a later part costs, and a link to a movement that is not there', () => {
+  it('a cost adjustment that says neither what it lands on nor that it is a write-down, and a link to a movement that is not there', () => {
     expectRefusal(
       () => replayItem('fifo', [...base(), { id: 'c1', seq: 2, movementDate: '2026-03-02', kind: 'cost_adjustment', quantity: '0', value: '-10.00' }]),
       'INVENTORY_KIND_NOT_REPLAYED'

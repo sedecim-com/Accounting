@@ -146,6 +146,11 @@ provides:
     # otherwise it answers 422 VALIDATION_ERROR naming the line, at create and at
     # POST /v1/bills/:id/approve. An entity with no item keeps today's answer: the field
     # is stored and not read. Approval and void then write the item's movements.
+    # CONTRACT (MNE-001-1213, compatible): a line of POST /v1/bills may carry
+    # `landed_bill_line_id`, the id of a line of another bill of the entity: its cost is added at
+    # approval to the goods that line received. It answers 422 VALIDATION_ERROR naming the line,
+    # at create and at approve, when that line has no receipt standing, when the cost is not
+    # coded to the item's inventory account, or beside `item_id`. The field used to be ignored.
     # CONTRACT (MNE-001-876, compatible): POST /v1/journal-entries/:id/void accepts an
     # optional `reversal_date` (YYYY-MM-DD), the day of the mirror a posted entry gets, as
     # POST /v1/journal-entries/:id/reverse does. Without it the mirror of both routes takes

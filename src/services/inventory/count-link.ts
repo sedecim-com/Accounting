@@ -82,11 +82,14 @@ const movesUnits = (m: StoredMovement): boolean => m.kind !== 'recost';
 
 export const lastUnitSeq = (rows: readonly StoredMovement[]): number => nextSeq(rows.filter(movesUnits)) - 1;
 
-/** The movements the shelf held by `date`: a reversal goes with the movement it takes back. */
+/** The movements the shelf held by `date`: a reversal goes with the movement it takes back, and a late cost with its receipt, as the replay reads both. */
 export function rowsAt(rows: readonly StoredMovement[], date: string): StoredMovement[] {
-  const dates = new Map(rows.map((m) => [m.id, m.movementDate]));
-  return rows.filter((m) =>
-    movesUnits(m) && (m.kind === 'reversal' ? dates.get(m.reversesMovementId ?? '') ?? m.movementDate : m.movementDate) <= date);
+  const byId = new Map(rows.map((m) => [m.id, m]));
+  const placed = (m: StoredMovement): string => {
+    const target = byId.get(m.reversesMovementId ?? m.landsOnMovementId ?? '');
+    return target ? placed(target) : m.movementDate;
+  };
+  return rows.filter((m) => movesUnits(m) && placed(m) <= date);
 }
 
 export interface CountDifference {

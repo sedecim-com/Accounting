@@ -64,6 +64,16 @@ import { AccountingError } from '../../utils/errors.js';
 // carries it). How much is left is read from the same history replayed at
 // cost, with every write-down at zero. Spreading it over the layers by their
 // value is the plan's reading: the corpus does not say.
+//
+// A LATE COST (MNE-001-1213, part 12: freight, duties) is the other
+// `cost_adjustment`: it names the receipt it lands on. Acquisition cost is the
+// price plus the costs of the purchase (NIF C-4 and IAS 2, as the corpus
+// carries them), so the units of that receipt always cost it, whatever the date
+// of its bill: what is left bears its share and what was sold the rest, which is
+// what each sale is costed again by. It is replayed apart, over the same units
+// (`lateCosts`), so no share of it moves a write-down, nor how much of one can
+// be recovered. Its reversal, when its bill is voided, leaves with it. A receipt
+// is not taken back while a late cost stands on it.
 // ============================================================
 
 /** The formulas this replay costs; the values of the panel key `inventory_cost_formula` (part 3). */
@@ -80,7 +90,7 @@ export type InventoryMovementKind =
   | 'recost'
   | 'reversal';
 
-/** The kinds replayed whatever their origin; a `cost_adjustment` is only when it is a `writedown` (the late cost is part 12). */
+/** The kinds replayed whatever their origin; a `cost_adjustment` says what it is: a `writedown`, or the receipt it lands on. */
 const REPLAYED: ReadonlySet<InventoryMovementKind> = new Set(['opening', 'receipt', 'sale', 'sale_return', 'count_adjustment', 'recost', 'reversal']);
 
 /** One movement of the item, signed as the table keeps it. Amounts as decimal strings (pg) or Decimal, never floats. */
@@ -98,10 +108,12 @@ export interface InventoryMovementInput {
   correctsMovementId?: string | null;
   /** sale_return: the sale it reverses. */
   returnsMovementId?: string | null;
-  /** reversal: the receipt it takes back, whole. */
+  /** reversal: the receipt or the late cost it takes back, whole. */
   reversesMovementId?: string | null;
   /** cost_adjustment: a write-down to net realizable value (below zero) or its recovery. */
   writedown?: boolean;
+  /** cost_adjustment: the receipt whose units a late cost belongs to. */
+  landsOnMovementId?: string | null;
 }
 
 export interface CostedMovement {
@@ -122,7 +134,7 @@ export interface CostedMovement {
   uncoveredQuantity: Decimal;
 }
 
-/** A FIFO layer: one per opening or receipt, what is left of it at the cent. */
+/** A FIFO layer: one per opening or receipt, with the late costs that landed on it; what is left of it at the cent. */
 export interface LayerState {
   movementId: string;
   acquiredDate: string;
@@ -228,8 +240,10 @@ function signAdmitted(kind: InventoryMovementKind, q: Decimal, v: Decimal): bool
     case 'sale_return':
       return q.gt(0) && v.gte(0);
     case 'sale':
-    case 'reversal':
       return q.lt(0) && v.lte(0);
+    case 'reversal':
+      // A late cost moved no unit, and neither does its reversal.
+      return q.isZero() ? v.lt(0) : q.lt(0) && v.lte(0);
     case 'count_adjustment':
       return !q.isZero() && v.times(q).gte(0);
     default:
@@ -254,7 +268,7 @@ function check(movements: readonly InventoryMovementInput[]): Checked[] {
     }
     ids.add(m.id);
     seqs.set(m.seq, m.id);
-    if (!REPLAYED.has(m.kind) && !(m.kind === 'cost_adjustment' && m.writedown)) refuse('INVENTORY_KIND_NOT_REPLAYED', 'inventory.costing.kind_not_replayed', { movement: m.id, kind: m.kind });
+    if (!REPLAYED.has(m.kind) && !(m.kind === 'cost_adjustment' && (m.writedown || m.landsOnMovementId))) refuse('INVENTORY_KIND_NOT_REPLAYED', 'inventory.costing.kind_not_replayed', { movement: m.id, kind: m.kind });
     if (!/^\d{4}-\d{2}-\d{2}$/.test(m.movementDate)) {
       refuse('INVENTORY_MOVEMENT_MALFORMED', 'inventory.costing.bad_date', { movement: m.id, date: m.movementDate });
     }
@@ -292,6 +306,93 @@ function spread(whole: Decimal, weights: readonly Decimal[]): Decimal[] {
  * every other movement's pendingDifference is what that write re-costs.
  */
 export function replayItem(formula: InventoryCostFormula, movements: readonly InventoryMovementInput[]): ItemReplay {
+  const late = lateCosts(movements);
+  if (!late) return replayUnits(formula, movements);
+  const own = replayUnits(formula, late.rest);
+  const { replay: added } = run(formula, late.alone, null);
+  // Both passes move the same units, so their movements, layers and consumptions match one to one.
+  const value = own.value.plus(added.value);
+  return {
+    ...own,
+    movements: [
+      ...own.movements.map((m, i) => {
+        if (m.kind === 'receipt') return m; // It keeps its own cost; the late one is its own row's.
+        const shouldValue = m.shouldValue.plus(added.movements[i].shouldValue);
+        return { ...m, shouldValue, pendingDifference: shouldValue.minus(m.effectiveValue) };
+      }),
+      ...late.rows,
+    ].sort(inReplayOrder),
+    value,
+    averageUnitCost: averageOf(value, own.quantity),
+    currentCost: own.currentCost && { ...own.currentCost, value: own.currentCost.value.plus(added.currentCost!.value) },
+    layers: own.layers.map((l, i) => ({
+      ...l, value: l.value.plus(added.layers[i].value), remainingValue: l.remainingValue.plus(added.layers[i].remainingValue),
+    })),
+    consumptions: own.consumptions.map((c, i) => ({ ...c, value: c.value.plus(added.consumptions[i].value) })),
+  };
+}
+
+const averageOf = (value: Decimal, quantity: Decimal): Decimal | null =>
+  quantity.lte(0) ? null : value.div(quantity).toDecimalPlaces(4, D.ROUND_HALF_UP);
+
+const inReplayOrder = (a: { movementDate: string; seq: number }, b: { movementDate: string; seq: number }): number =>
+  a.movementDate === b.movementDate ? a.seq - b.seq : a.movementDate < b.movementDate ? -1 : 1;
+
+/**
+ * The late costs of the item apart from the rest of its history; null when it
+ * has none. `alone` is the same history with every receipt at the late cost
+ * that stands on it and every other movement at zero, so its replay says how
+ * much of it each sale took and how much is left.
+ */
+function lateCosts(movements: readonly InventoryMovementInput[]): { rest: InventoryMovementInput[]; alone: InventoryMovementInput[]; rows: CostedMovement[] } | null {
+  if (!movements.some((m) => m.landsOnMovementId)) return null;
+  const checked = check(movements);
+  const byId = new Map(checked.map((c) => [c.input.id, c]));
+  const late = new Set(checked.filter((c) => c.input.kind === 'cost_adjustment' && c.input.landsOnMovementId).map((c) => c.input.id));
+  const reversed = new Set<string>();
+  const onReceipt = new Map<string, Decimal>();
+  const apart: Checked[] = [];
+  for (const c of checked) {
+    const m = c.input;
+    if (m.kind === 'reversal' && late.has(m.reversesMovementId!)) {
+      const target = byId.get(m.reversesMovementId!)!;
+      if (reversed.has(target.input.id) || !c.quantity.isZero() || !target.value.eq(c.value.neg())) {
+        refuse('INVENTORY_REFERENCE_UNKNOWN', 'inventory.costing.reversal_target_unknown', { movement: m.id, target: target.input.id });
+      }
+      apart.push(c);
+    } else if (late.has(m.id)) {
+      if (c.value.lt(0)) {
+        refuse('INVENTORY_MOVEMENT_MALFORMED', 'inventory.costing.wrong_sign', { movement: m.id, kind: m.kind, quantity: '0', value: c.value.toFixed(2) });
+      }
+      apart.push(c);
+    }
+    if (m.kind === 'reversal') reversed.add(m.reversesMovementId!);
+  }
+  for (const c of apart) {
+    if (!late.has(c.input.id) || reversed.has(c.input.id)) continue;
+    const receipt = c.input.landsOnMovementId!;
+    if (byId.get(receipt)?.input.kind !== 'receipt' || reversed.has(receipt)) {
+      refuse('INVENTORY_REFERENCE_UNKNOWN', 'inventory.costing.landed_receipt_unknown', { movement: c.input.id, target: receipt });
+    }
+    onReceipt.set(receipt, (onReceipt.get(receipt) ?? ZERO).plus(c.value));
+  }
+  const moved = new Set(apart.map((c) => c.input.id));
+  const rest = movements.filter((m) => !moved.has(m.id));
+  return {
+    rest,
+    alone: rest.filter((m) => m.kind !== 'recost').map((m) => ({
+      // A write-down keeps its value and moves none of this: the pass runs at cost.
+      ...m, value: m.kind === 'cost_adjustment' ? m.value : (onReceipt.get(m.id) ?? ZERO),
+    })),
+    rows: apart.map(({ input: m, quantity, value }) => ({
+      id: m.id, kind: m.kind, movementDate: m.movementDate, seq: m.seq, quantity,
+      postedValue: value, effectiveValue: value, shouldValue: value, pendingDifference: ZERO, uncoveredQuantity: ZERO,
+    })),
+  };
+}
+
+/** The replay of the units and what they posted, the late costs apart. */
+function replayUnits(formula: InventoryCostFormula, movements: readonly InventoryMovementInput[]): ItemReplay {
   if (!movements.some((m) => m.kind === 'cost_adjustment')) return run(formula, movements, null).replay;
   const atCost = run(formula, movements, null);
   const { replay, stock } = run(formula, movements, atCost.stock);
@@ -339,13 +440,7 @@ function run(formula: InventoryCostFormula, movements: readonly InventoryMovemen
 
   const ordered = checked
     .filter((c) => c.input.kind !== 'recost')
-    .sort((a, b) =>
-      a.input.movementDate === b.input.movementDate
-        ? a.input.seq - b.input.seq
-        : a.input.movementDate < b.input.movementDate
-          ? -1
-          : 1
-    );
+    .sort((a, b) => inReplayOrder(a.input, b.input));
 
   const fifo = formula === 'fifo';
   // Weighted average: the covered pool. FIFO: the layers, oldest first.
@@ -539,7 +634,7 @@ function run(formula: InventoryCostFormula, movements: readonly InventoryMovemen
     quantity: heldQ,
     value: heldV,
     writtenDown: ZERO,
-    averageUnitCost: heldQ.lte(0) ? null : heldV.div(heldQ).toDecimalPlaces(4, D.ROUND_HALF_UP),
+    averageUnitCost: averageOf(heldV, heldQ),
     currentCost: current && { value: current[0], quantity: current[1] },
     layers: layers.map((l) => ({
       movementId: l.movementId,

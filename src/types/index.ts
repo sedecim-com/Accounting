@@ -501,6 +501,8 @@ export interface BillLine {
   tags: Record<string, unknown> | null;
   /** Decision review #1516 · migration 387: this line's VAT destination, over its account's; null follows the account. */
   iva_credit_destination?: IvaCreditDestination | null;
+  /** MNE-001-1213 · migration 405: the line of another bill whose goods this cost belongs to. */
+  landed_bill_line_id?: string | null;
 }
 
 export interface VendorPayment {

@@ -1456,6 +1456,18 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.inventory.receipt.record.footer':
     'Para un gasto ya posteado cuya línea fue a la cuenta de inventario del artículo sin nombrarlo, como un CFDI de la bandeja contestado como inventario. Un gasto creado con item= en su línea entra al aprobarse. La entrada se fecha en la póliza del gasto y vale lo que la línea posteó. Si cubre unidades vendidas en negativo, el costo de esas ventas se corrige: una póliza en un periodo abierto, un borrador en mnemosine review para uno cerrado. bill void reversa la entrada.\n\nEjemplos:\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 1 --item REF-COLA-600 --entity "Distribuidora del Norte"\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 2 --item REF-COLA-600 --quantity 24 --json',
   // ---- end of MNE-001-1206 ----
+  // ---- MNE-001-1213 (#1464, part 12 of 14) · a cost that arrives after its goods; see en.ts ----
+  'inventory.landed.with_item':
+    'La línea {line} nombra un artículo y también la entrada a la que se suma un costo: una línea es una compra de unidades o un costo de unidades ya recibidas, no las dos. No se escribió nada.',
+  'inventory.landed.line_unknown': 'La línea {line} se suma a la línea de gasto {target}, que no es de un gasto de esta entidad. No se escribió nada.',
+  'inventory.landed.not_received':
+    'La línea {line} se suma a la línea {goods} de {bill}, que no tiene una entrada vigente en el inventario: primero aprueba ese gasto con item= en su línea, o corre inventory receipt record. No se escribió nada.',
+  'inventory.landed.account':
+    'La línea {line} es un costo de {code} y está codificada a {account}; se postea a la cuenta de inventario de {code}, {inventory}. Codifica la línea a {inventory}. No se escribió nada.',
+  'inventory.landed.void_first':
+    'La mercancía de {bill} lleva un costo posterior facturado en {bills}. Anula primero {bills} (mnemosine bill void) y después {bill}. No se escribió nada.',
+  'ap.bill.line.landed_unreadable': 'landed recibe <gasto>:<línea>, como en BILL-2026-00007:2, y "{value}" no lo es. No se escribió nada.',
+  // ---- end of MNE-001-1213 ----
   // ---- MNE-001-1211 (#1464, part 10 of 14) · the drafts of the physical count ----
   'inventory.count.quantity_invalid': '"{quantity}" no es una cantidad contada: es un número de cero o más con hasta cuatro decimales. No se escribió nada.',
   'inventory.count.date_invalid': '"{date}" no es una fecha; --as-of lleva AAAA-MM-DD. No se escribió nada.',
@@ -10472,6 +10484,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.bill.line.set.option.cost_center': 'id del centro de costo',
   'help.bill.line.set.option.project': 'id del proyecto',
   'help.bill.line.set.option.description': 'descripción de la línea',
+  'help.bill.line.set.option.landed': 'la factura y línea cuya mercancía lleva este costo (flete, aranceles), como BILL-2026-00007:2; al aprobar se suma a su entrada. Vacío es ninguna',
   'help.bill.line.set.option.iva_credit': 'taxed_only, exempt_only o mixed: los actos a los que sirve este renglón, sobre su cuenta (LIVA art. 5o. fr. V); vacío sigue a la cuenta. Cualquier factura viva; requiere settings:manage',
   'help.bill.line.set.option.reason': 'por qué cambia el destino del IVA; queda en la bitácora',
   'help.bill.approve.description':
@@ -10547,7 +10560,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.bill.void.option.json': 'salida en JSON',
   'help.bill.void.footer':
     'Un borrador nunca llegó al mayor: sólo pasa a anulado. Un gasto aprobado que se debe entero recibe además el espejo de su póliza, con la fecha que decide la clave del panel bill_void_mirror_date.\n' +
-    'Se niega con un pago aplicado (deshazlo primero con `payment unapply`), con una nota de crédito recibida aplicada (deshazla primero con `vendor-credit unapply`) y con un gasto que entró con el saldo de apertura. No cancela nada ante el SAT.\n' +
+    'Se niega con un pago aplicado (deshazlo primero con `payment unapply`), con una nota de crédito recibida aplicada (deshazla primero con `vendor-credit unapply`), mientras su mercancía lleve un costo posterior de otro gasto (anula primero ese gasto) y con un gasto que entró con el saldo de apertura. No cancela nada ante el SAT.\n' +
     '\nEjemplos:\n' +
     '  El proveedor canceló el CFDI: ver el espejo que se postearía, sin escribir nada:\n' +
     '    mnemosine bill void BILL-2026-00007 --reason "CFDI cancelado por el proveedor" --dry-run\n' +
@@ -12444,7 +12457,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'inventory.costing.duplicate_seq':
     'Los movimientos {other} y {movement} comparten el orden de captura {seq}; desempata dentro de una fecha, así que cada movimiento de un artículo lleva el suyo.',
   'inventory.costing.kind_not_replayed':
-    'El movimiento {movement} es un {kind}; la repetición del costo sólo maneja movimientos opening, receipt, sale, sale_return, count_adjustment, recost y reversal, y el cost_adjustment que es una baja a valor neto de realización.',
+    'El movimiento {movement} es un {kind}; la repetición del costo sólo maneja movimientos opening, receipt, sale, sale_return, count_adjustment, recost y reversal, y el cost_adjustment que es una baja a valor neto de realización o que nombra la entrada a la que se suma.',
   'inventory.costing.bad_date': 'El movimiento {movement} tiene la fecha «{date}»; la fecha de un movimiento se escribe AAAA-MM-DD.',
   'inventory.costing.quantity_too_fine':
     'El movimiento {movement} tiene la cantidad «{quantity}»; una cantidad es un número con cuatro decimales a lo más.',
@@ -12454,7 +12467,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'inventory.costing.recost_target_unknown':
     'El recosteo {movement} corrige {target}, que no es un movimiento de este artículo que pueda corregir.',
   'inventory.costing.reversal_target_unknown':
-    'La reversa {movement} devuelve {target}, que no es una entrada de este artículo que pueda devolver entera (una vez, con su propia cantidad y valor).',
+    'La reversa {movement} devuelve {target}, que no es una entrada ni un costo tardío de este artículo que pueda devolver entero (una vez, con su propia cantidad y valor).',
+  'inventory.costing.landed_receipt_unknown': 'El costo tardío {movement} se suma a {target}, que no es una entrada vigente de este artículo. Una entrada se devuelve después de sus costos tardíos, nunca antes.',
   'inventory.costing.return_sale_unknown': 'La devolución {movement} revierte {sale}, que no es una venta de este artículo.',
   'inventory.costing.return_before_sale': 'La devolución {movement} tiene fecha anterior a la venta {sale} que revierte.',
   'inventory.costing.return_exceeds_sale':
