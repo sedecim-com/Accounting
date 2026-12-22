@@ -165,6 +165,7 @@ export const EN = {
     'The close did not leave the fiscal year at zero, but all that is left is a fraction of a cent: {count} income-statement account(s) keep less than the minor unit of the currency ({detail}), left by entries posted at four decimals, and the sweep posts whole cents. The whole close was rolled back and the period is still open (policy severidad_resultado_sin_barrer). mnemosine ledger subcent list names every balance with a fraction, and mnemosine ledger subcent correct leaves one adjusting draft: post it with entry post and close again.',
   'error.YEAR_MONTHS_NOT_SEALED':
     '{period} seals the fiscal year and {count, plural, one {another of its periods is} other {# of its other periods are}} not hard-closed: {periods}. A period that is not hard-closed still takes entries, and none posted after the seal would be swept. Hard-close {count, plural, one {it} other {them, oldest first}} with mnemosine close --period <period> --hard, or declare that the firm seals over them: mnemosine pending define year_seal_with_unsealed_months accept_unsealed.',
+  'error.FISCAL_YEAR_NOT_FOUND': 'The entity has no fiscal year {year}.',
   // posting.ts
   'error.SOD_QUIEN_CREA_NO_POSTEA.apply':
     '{reference}: the segregation-of-duties policy requires that whoever applies it is not whoever prepared it. Have another user apply it, or adjust the policy segregacion_de_funciones with mnemosine pending.',
@@ -3244,6 +3245,19 @@ export const EN = {
     'Refuse the annual seal until every other period of the year is hard-closed',
   'policy.year_seal_with_unsealed_months.option.accept_unsealed':
     'Seal the year over them: the checklist warns and names them',
+  'policy.year_seal_attestations.question':
+    'Can a fiscal year be sealed before its going concern, subsequent events and inflationary environment attestations are signed?',
+  'policy.year_seal_attestations.impact':
+    'Governs the box year-attestations-signed of the close checklist, on the last period of a fiscal year (period 13, or December in a year that kept twelve periods). The box is red while the year has no signature of one of the three kinds that closing attestation record writes: going_concern (NIF A-2, going concern uncertainties), subsequent_events (NIF B-13) and inflationary_environment (NIF B-10). With "require" the hard close of that period, the seal that sweeps the result, is refused naming each kind not signed; its soft close only warns. With "warn" the year is sealed and the checklist warns. The system evaluates none of the three: a person signs each.',
+  'policy.year_seal_attestations.rationale':
+    'NIF A-2 (going concern uncertainties), as the corpus of this system carries it, has management evaluate at the closing date whether the entity goes on as a going concern; NIF B-13 separates the events after the close that adjust the figures from those only disclosed; and under NIF B-10 the verification of the economic environment is documented at each annual close. The seal sweeps the result into equity and is undone only by reopening, so refusing it until a person has signed the three, unless the firm answers otherwise, is the conservative option of ADR-0006; warning is for a firm that keeps those signatures elsewhere.',
+  'policy.year_seal_attestations.why':
+    'Some firms keep the going concern, subsequent events and inflation memos in their own working papers; others want the books not to be sealed until they are signed here. I need to know whether the seal of the year waits for them.',
+  'policy.year_seal_attestations.what':
+    'With "require" I refuse to seal the fiscal year and name each attestation not signed. With "warn" I seal it and the checklist names them.',
+  'policy.year_seal_attestations.if_skipped': 'I refuse to seal a fiscal year until its three attestations are signed.',
+  'policy.year_seal_attestations.option.require': 'Require: refuse the seal of the year until the three are signed',
+  'policy.year_seal_attestations.option.warn': 'Warn: seal it and name the attestations not signed',
 
   'policy.exchange_rate_source.question':
     'When I need an exchange rate for a date, which published source do I use?',
@@ -9470,6 +9484,18 @@ export const EN = {
   'help.closing.fx.revalue.description':
     'Revalue the foreign-currency receivables, payables, banks and accounts marked monetary at the closing rate, and reverse it on day 1 of the next period. It belongs after the soft close; a later run posts only what moved since',
   'help.closing.fx.revalue.argument.period': 'period to revalue: 2026-08, its id, or part of its name',
+  // MNE-001-869 (#1068): closing attestation record
+  'help.closing.attestation.description': 'The attestations a person signs before the fiscal year is sealed',
+  'help.closing.attestation.record.description':
+    'Sign an attestation the seal of the fiscal year waits for: going_concern (NIF A-2, going concern uncertainties), subsequent_events (NIF B-13) or inflationary_environment (NIF B-10). Each signature is kept; a newer one stands beside it',
+  'help.closing.attestation.record.argument.kind': 'going_concern, subsequent_events or inflationary_environment',
+  'help.closing.attestation.record.argument.year': 'the fiscal year attested: 2026',
+  'help.closing.attestation.record.option.text': 'the statement signed, in your words: the system evaluates none of the three',
+  'help.closing.attestation.record.footer':
+    'Examples:\n  mnemosine closing attestation record going_concern 2026 --text "No material uncertainty about going concern for the next 12 months."\n  mnemosine closing attestation record inflationary_environment 2026 --text "Cumulative INPC inflation of 2024-2026 verified: non-inflationary environment."',
+  'closing.attestation.unknown_kind': '"{kind}" is not an attestation of the year close. Kinds: {kinds}.',
+  'closing.attestation.statement_required': 'An attestation is signed with its statement: pass it with --text.',
+  'closing.attestation.signed': '✔ {kind} ({source}) of {year} signed at {signedAt}.',
 
   'closing.fx.revalue.already_run':
     '{period} was already revalued (run {sequence}) and nothing has moved since; nothing was posted again.',

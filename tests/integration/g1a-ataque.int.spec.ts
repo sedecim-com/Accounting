@@ -1,7 +1,7 @@
 import { describe, it, expect, afterAll, vi } from 'vitest';
 import Decimal from 'decimal.js';
 import {
-  acceptSealOverUnsealedMonths,
+  acceptSealOverUnsealedMonths, sealYearWithoutAttestations,
   closeOverEarlierOpenPeriods,
   crearInquilino,
   crearEntidadHermana,
@@ -104,6 +104,7 @@ async function poblarEjercicio(f: Fixture) {
 
 async function cerrarEjercicio(f: Fixture, motivo?: string) {
   await acceptSealOverUnsealedMonths(f);
+  await sealYearWithoutAttestations(f);
   await softClosePeriod(f.periodos[12], f.entityId, f.userId);
   await hardClosePeriod(f.periodos[12], f.entityId, f.userId, motivo);
 }
@@ -259,6 +260,8 @@ describe('el cierre sin cuentas de sistema', () => {
     await query(`DELETE FROM account_roles WHERE entity_id = $1 AND role = 'resumen_de_resultados'`, [f.entityId]);
 
     await acceptSealOverUnsealedMonths(f);
+
+    await sealYearWithoutAttestations(f);
     await softClosePeriod(f.periodos[12], f.entityId, f.userId);
     await expect(
       hardClosePeriod(f.periodos[12], f.entityId, f.userId, 'cierre sin resumen')
@@ -394,6 +397,7 @@ describe('el residuo más pequeño que se puede firmar', () => {
       userId: f.userId,
     });
     await acceptSealOverUnsealedMonths(f);
+    await sealYearWithoutAttestations(f);
     await softClosePeriod(f.periodos[12], f.entityId, f.userId);
     await expect(hardClosePeriod(f.periodos[12], f.entityId, f.userId)).rejects.toThrow(/4200 [^;]*: -0\.0001/);
     expect(await saldoDelEjercicio(f, f.cuentas['4200'])).toBe('-100.0001');
@@ -429,6 +433,7 @@ describe('el residuo más pequeño que se puede firmar', () => {
       userId: f.userId,
     });
     await acceptSealOverUnsealedMonths(f);
+    await sealYearWithoutAttestations(f);
     // The answer the panel offered until MNE-001-1023, kept in the firm's row.
     await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'severidad_resultado_sin_barrer', 'tolerancia', f.userId);
     await softClosePeriod(f.periodos[12], f.entityId, f.userId);
@@ -553,6 +558,8 @@ describe('un cierre de la entidad A no ve ni toca a la B', () => {
     await poblarEjercicio(b);
 
     await acceptSealOverUnsealedMonths(a);
+
+    await sealYearWithoutAttestations(a);
     await softClosePeriod(a.periodos[12], a.entityId, a.userId);
     await hardClosePeriod(a.periodos[12], a.entityId, a.userId, 'sólo A cierra');
 
@@ -591,6 +598,7 @@ describe('un cierre de la entidad A no ve ni toca a la B', () => {
     await poblarEjercicio(a);
     await poblarEjercicio(b);
     await acceptSealOverUnsealedMonths(a);
+    await sealYearWithoutAttestations(a);
     await softClosePeriod(a.periodos[12], a.entityId, a.userId);
     await hardClosePeriod(a.periodos[12], a.entityId, a.userId);
 
@@ -641,7 +649,9 @@ describe('un cierre de la entidad A no ve ni toca a la B', () => {
     await poblarEjercicio(a);
     await poblarEjercicio(b);
     await acceptSealOverUnsealedMonths(a);
+    await sealYearWithoutAttestations(a);
     await acceptSealOverUnsealedMonths(b);
+    await sealYearWithoutAttestations(b);
     await softClosePeriod(a.periodos[12], a.entityId, a.userId);
     await hardClosePeriod(a.periodos[12], a.entityId, a.userId);
     await softClosePeriod(b.periodos[12], b.entityId, b.userId);
