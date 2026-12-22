@@ -7873,6 +7873,7 @@ Commands:
   sale|venta                             The sale of a disposed asset and the CFDI issued for it
   list|listar [options]                  The asset register: cost, accumulated depreciation (opening and posted) and book value, per asset
   show|ver [options] <asset>             One asset: its cost, its accumulated depreciation (the opening one and what this system posted) and its book value
+  reconcile|conciliar [options]          The asset register against its control accounts at a date: per asset account and accumulated depreciation account, the register, the ledger and the difference
   book|libro                             The two depreciation books: the one the panel posts and the one kept beside it unposted
   category|categoria                     Asset classes: useful life, LISR rate and the three default accounts
   help [command]                         display help for command
@@ -8216,6 +8217,35 @@ The accumulated depreciation is the opening one the asset entered with plus its 
 Examples:
   mnemosine asset show AF-2026-00007
   mnemosine asset show AF-2026-00007 --json
+```
+
+### `mnemosine asset reconcile` (alias: conciliar)
+
+```
+Usage: mnemosine asset reconcile|conciliar [options]
+
+The asset register against its control accounts at a date: per asset account and
+accumulated depreciation account, the register, the ledger and the difference
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --as-of <date>                           the date to tie at (YYYY-MM-DD); today when omitted
+  -h, --help                               display help for command
+
+The register at the date holds the assets acquired by then and not disposed of by then: their cost on each asset account, and on each accumulated depreciation account the opening accumulated depreciation they entered with plus the months whose entry the ledger held at the date. The ledger is every posted entry dated by then. Each account reads in its natural balance; difference = ledger − register. It exits 4 when any account differs. The close checks the same at each period end and only warns. Nothing is written.
+
+Examples:
+  At the end of the year:
+    mnemosine asset reconcile --as-of 2026-12-31
+  As a file for the working papers:
+    mnemosine asset reconcile --as-of 2026-12-31 --format csv -o activos-conciliacion.csv
 ```
 
 ### `mnemosine asset book` (alias: libro)
@@ -8872,7 +8902,7 @@ Print the offending rows of one check (ids, amounts, dates) and the exact
 command that fixes it
 
 Arguments:
-  code                                     check code, one of: previous-period-closed, entries-posted, bank-reconciled, bank-variance-frozen, bank-items-overdue, bank-lines-unexplained, invoices-reviewed, fees-without-withholding, depreciation-posted, prepaid-amortized, deferred-revenue-recognized, benefits-accrued, fx-revalued, trial-balance, ledger-integrity, rep-parked, rep-missing, sat-agrupador-missing, ar-subledger-delta, ap-subledger-delta, withholding-accounts-layout, sat-census-missing, year-months-sealed, year-months-revalued-accrued, year-attestations-signed
+  code                                     check code, one of: previous-period-closed, entries-posted, bank-reconciled, bank-variance-frozen, bank-items-overdue, bank-lines-unexplained, invoices-reviewed, fees-without-withholding, depreciation-posted, prepaid-amortized, deferred-revenue-recognized, benefits-accrued, fx-revalued, trial-balance, ledger-integrity, rep-parked, rep-missing, sat-agrupador-missing, ar-subledger-delta, ap-subledger-delta, asset-register-delta, withholding-accounts-layout, sat-census-missing, year-months-sealed, year-months-revalued-accrued, year-attestations-signed
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)

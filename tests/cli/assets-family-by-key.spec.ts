@@ -65,6 +65,7 @@ vi.mock('../../src/services/assets/asset-register.js', () => ({
   listAssets: vi.fn(),
   showAsset: vi.fn(),
 }));
+vi.mock('../../src/services/assets/asset-reconcile.js', () => ({ reconcileAssetRegister: vi.fn() }));
 vi.mock('../../src/services/assets/asset-class-create.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/services/assets/asset-class-create.js')>()),
   createAssetClass: vi.fn(),
@@ -89,6 +90,7 @@ import { assetBookDiff, type BookDiff } from '../../src/services/assets/asset-bo
 import { createAssetClass } from '../../src/services/assets/asset-class-create.js';
 import { crearActivo } from '../../src/services/assets/asset-service.js';
 import { listAssets, showAsset, type AssetCard } from '../../src/services/assets/asset-register.js';
+import { reconcileAssetRegister, type RegisterTie } from '../../src/services/assets/asset-reconcile.js';
 import { t } from '../../src/i18n/index.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
 import type { PlanDeDepreciacion } from '../../src/services/assets/depreciation-plan.js';
@@ -1312,5 +1314,74 @@ describe('MNE-001-886 part 1 · the opening accumulated depreciation, asset list
     expect(vi.mocked(listAssets).mock.calls.length).toBe(before);
     expect((r.errs[0] as CliError).localized('es'))
       .toBe('El estatus "sold" no es ninguno de active, inactive, disposed, fully_depreciated.');
+  });
+});
+
+// MNE-001-886 (#1069), part 2. Texts written by hand, before the code.
+describe('MNE-001-886 part 2 · asset reconcile speaks by key and exits 4 when an account differs', () => {
+  const RECONCILE = ['asset', 'reconcile', '--entity', 'ent-1', '--as-of', '2027-01-31'];
+  const tie = (difference: string): RegisterTie => ({
+    as_of: '2027-01-31',
+    rows: [
+      { account_id: 'a1', code: '1260', name: 'Maquinaria y Equipo', role: 'cost', assets: 1,
+        register: '240000.00', ledger: '240000.00', difference: '0.00' },
+      { account_id: 'a2', code: '1290', name: 'Depreciación Acumulada', role: 'accumulated', assets: 1,
+        register: difference === '0.00' ? '74000.00' : '2000.00', ledger: '74000.00', difference },
+    ],
+    balanced: difference === '0.00',
+  });
+
+  it('ties: both accounts, the line that says so, exit 0, in both languages', async () => {
+    vi.mocked(reconcileAssetRegister).mockResolvedValue(tie('0.00'));
+    const r = await cli(RECONCILE);
+    expect(r.errs).toEqual([]);
+    expect(r.code).toBe(ExitCode.OK);
+    expect(vi.mocked(reconcileAssetRegister).mock.calls.at(-1)).toEqual(['ten-1', 'ent-1', '2027-01-31']);
+    expect(r.out).toMatch(/1260\s+Maquinaria y Equipo\s+cost\s+1\s+240,000\.00\s+240,000\.00\s+0\.00/);
+    expect(r.out).toMatch(/1290\s+Depreciación Acumulada\s+accumulated\s+1\s+74,000\.00\s+74,000\.00\s+0\.00/);
+    expect(r.err).toBe('As of 2027-01-31 the register agrees with its 2 control accounts.\n');
+    setLanguage('es');
+    expect((await cli(RECONCILE)).err).toBe('Al 2027-01-31 el registro casa con sus 2 cuentas de control.\n');
+  });
+
+  it('differs: names the account with the three figures and exits 4, in both languages', async () => {
+    vi.mocked(reconcileAssetRegister).mockResolvedValue(tie('72000.00'));
+    const r = await cli(RECONCILE);
+    expect(r.errs).toEqual([]);
+    expect(r.code).toBe(ExitCode.VALIDATION);
+    expect(r.err).toBe(
+      '  ✘ 1290 (accumulated depreciation): register 2000.00, ledger 74000.00, difference 72000.00.\n' +
+        'As of 2027-01-31, 1 of 2 control accounts differ from the register (difference = ledger − register). ' +
+        'An asset the register lacks is registered with asset create; a ledger figure the register explains is corrected with an entry.\n'
+    );
+    setLanguage('es');
+    const es = await cli(RECONCILE);
+    expect(es.code).toBe(ExitCode.VALIDATION);
+    expect(es.err).toContain('  ✘ 1290 (depreciación acumulada): registro 2000.00, mayor 74000.00, diferencia 72000.00.\n');
+    expect(es.err).toContain('Al 2027-01-31, 1 de 2 cuentas de control difieren del registro (diferencia = mayor − registro).');
+  });
+
+  it('nothing to tie is said, and exits 0', async () => {
+    vi.mocked(reconcileAssetRegister).mockResolvedValue({ as_of: '2027-01-31', rows: [], balanced: true });
+    const r = await cli(RECONCILE);
+    expect(r.code).toBe(ExitCode.OK);
+    expect(r.err).toContain('  ⚠ As of 2027-01-31 there is nothing to tie: no asset is registered and no asset class has accounts.\n');
+  });
+
+  it('without --as-of the service picks today; a date that is not one is refused before any read', async () => {
+    vi.mocked(reconcileAssetRegister).mockResolvedValue(tie('0.00'));
+    await cli(['asset', 'reconcile', '--entity', 'ent-1']);
+    expect(vi.mocked(reconcileAssetRegister).mock.calls.at(-1)).toEqual(['ten-1', 'ent-1', undefined]);
+    const before = vi.mocked(reconcileAssetRegister).mock.calls.length;
+    const r = await cli(['asset', 'reconcile', '--entity', 'ent-1', '--as-of', '2027-02-30']);
+    expect(r.code).toBe(ExitCode.USAGE);
+    expect(vi.mocked(reconcileAssetRegister).mock.calls.length).toBe(before);
+  });
+
+  it('is a read the agent may call', async () => {
+    vi.mocked(reconcileAssetRegister).mockResolvedValue(tie('0.00'));
+    const reconcile = (await cli(RECONCILE)).program.commands.find((c) => c.name() === 'asset')!
+      .commands.find((c) => c.name() === 'reconcile')!;
+    expect(riskOf(reconcile)).toMatchObject({ risk: 'lectura', agentAllowed: true });
   });
 });

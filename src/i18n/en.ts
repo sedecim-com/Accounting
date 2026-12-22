@@ -1506,6 +1506,28 @@ export const EN = {
   'assets.asset.show.summary':
     '{asset}: cost {cost} − accumulated {accumulated} (opening {opening}, posted by this system {posted}) = book value {book}.',
   // ---- end of MNE-001-886, part 1 ----
+  // ---- MNE-001-886, part 2 · asset reconcile ties the register to its control accounts (issue #1069) ----
+  'help.asset.reconcile.description':
+    'The asset register against its control accounts at a date: per asset account and accumulated depreciation account, the register, the ledger and the difference',
+  'help.asset.reconcile.option.as_of': 'the date to tie at (YYYY-MM-DD); today when omitted',
+  'help.asset.reconcile.footer':
+    'The register at the date holds the assets acquired by then and not disposed of by then: their cost on each asset account, and on each accumulated depreciation account the opening accumulated depreciation they entered with plus the months whose entry the ledger held at the date. The ledger is every posted entry dated by then. Each account reads in its natural balance; difference = ledger − register. It exits 4 when any account differs. The close checks the same at each period end and only warns. Nothing is written.\n' +
+    '\nExamples:\n' +
+    '  At the end of the year:\n' +
+    '    mnemosine asset reconcile --as-of 2026-12-31\n' +
+    '  As a file for the working papers:\n' +
+    '    mnemosine asset reconcile --as-of 2026-12-31 --format csv -o activos-conciliacion.csv',
+  /** `asset reconcile`: every control account agrees. `count` is the number of accounts compared. */
+  'assets.asset.reconcile.balanced':
+    'As of {date} the register agrees with its {count, plural, one {# control account} other {# control accounts}}.',
+  /** One account apart. `role` is `cost` or `accumulated`; amounts at the cent, in the account's natural balance. */
+  'assets.asset.reconcile.differs':
+    '{account} ({role, select, cost {cost} other {accumulated depreciation}}): register {register}, ledger {ledger}, difference {difference}.',
+  'assets.asset.reconcile.summary':
+    'As of {date}, {count} of {total} control accounts differ from the register (difference = ledger − register). An asset the register lacks is registered with asset create; a ledger figure the register explains is corrected with an entry.',
+  'assets.asset.reconcile.no_accounts':
+    'As of {date} there is nothing to tie: no asset is registered and no asset class has accounts.',
+  // ---- end of MNE-001-886, part 2 ----
   // ---- MNE-001-880 · asset edit: an asset with no live depreciation row is corrected (issue #1069) ----
   /** `asset edit`: a live row exists. `entries` names up to six of its entries, `more` counts the rest. */
   'error.VALIDATION_ERROR.asset.edit_has_posted_months':

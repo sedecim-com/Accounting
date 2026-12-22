@@ -19,6 +19,7 @@ import {
 } from '../accruals/prepaid-service.js';
 import { LIVE_ROW, assetsOutOfUseNote, metodoDeLaBase, unitsOfProductionNote, type BaseDepreciacion } from '../assets/depreciation.js';
 import { queryAccumulatedBalances } from '../reporting/report-service.js';
+import { reconcileAssetRegister, type RegisterTie } from '../assets/asset-reconcile.js';
 import { DEFAULT_FUNCTIONAL_CURRENCY, atMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
 import { functionalCurrencyOf } from './moneda-origen.js';
 import { unrevaluedBalancesAtClose, type UnrevaluedBalance } from './fx-revaluation.js';
@@ -89,6 +90,7 @@ export const CLOSE_CHECK_CODES = [
   'sat-agrupador-missing',
   'ar-subledger-delta',
   'ap-subledger-delta',
+  'asset-register-delta',
   'withholding-accounts-layout',
   'sat-census-missing',
   'year-months-sealed',
@@ -122,6 +124,7 @@ export const CLOSE_CHECK_ITEMS: Readonly<Record<CloseCheckCode, string>> = {
   'sat-agrupador-missing': 'Accounts with movement have their SAT grouping code',
   'ar-subledger-delta': 'Receivables subledger agrees with its control account',
   'ap-subledger-delta': 'Payables subledger agrees with its control account',
+  'asset-register-delta': 'Fixed-asset register agrees with its control accounts',
   'withholding-accounts-layout': 'Withholding roles follow the withholding accounts layout',
   'sat-census-missing': 'Every CFDI the SAT lists for the period is in the books',
   'year-months-sealed': 'Every other period of the fiscal year is hard-closed',
@@ -864,6 +867,39 @@ export function subledgerDeltaCheck(code: SubledgerCode, side: SubledgerSide | n
     details: side.balanced
       ? undefined
       : `control ${side.control} vs subledger ${side.subledger} · delta ${side.delta} (${command} lists the causes)`,
+  };
+}
+
+/**
+ * MNE-001-886 part 2 (#1069). The fixed-asset register against its control
+ * accounts, read by the SAME service `asset reconcile` uses, at the period's
+ * last day, so the box and the command never disagree about a figure.
+ *
+ * IT WARNS, IT DOES NOT BLOCK: the plan of the task says so («su casilla del
+ * cierre, que avisa»). The difference has many honest causes the register
+ * cannot settle by itself (an opening balance entered later, an asset still
+ * to register, a cost entry still to post), and the accountant who
+ * reads the figures decides. With no control account at all there is
+ * nothing to tie: the box says so in words, and an empty register is the
+ * depreciation box's finding, not this one's.
+ */
+export function assetRegisterTieBox(tie: RegisterTie): PeriodCloseChecklistItem {
+  const apart = tie.rows.filter((r) => !new Decimal(r.difference).isZero());
+  const named = apart
+    .slice(0, NAMED_IN_A_BOX)
+    .map((r) => `${r.code} (${r.role}): register ${r.register}, ledger ${r.ledger}, difference ${r.difference}`);
+  const more = apart.length > NAMED_IN_A_BOX ? ` (+${apart.length - NAMED_IN_A_BOX})` : '';
+  return {
+    codigo: 'asset-register-delta',
+    item: CLOSE_CHECK_ITEMS['asset-register-delta'],
+    is_complete: apart.length === 0,
+    severity: 'warning',
+    details:
+      tie.rows.length === 0
+        ? 'no fixed-asset control account (no asset and no class with accounts): nothing to tie'
+        : apart.length > 0
+          ? `${named.join('; ')}${more} (asset reconcile --as-of ${tie.as_of} prints every account)`
+          : undefined,
   };
 }
 
@@ -1691,6 +1727,14 @@ export async function getPeriodCloseStatus(
       (check.severity === 'blocking' ? blocking_issues : warnings).push(`${check.item}: ${check.details}`);
     }
   }
+
+  // 8b. MNE-001-886 part 2 (#1069) · THE FIXED-ASSET REGISTER AGREES WITH ITS
+  // CONTROL ACCOUNTS (NIF C-6: the register explains the cost and the
+  // accumulated depreciation the ledger carries). A warning, never a block.
+  // Through the pool, like check 8, at the period's last day.
+  const assetTie = assetRegisterTieBox(await reconcileAssetRegister(ctxPanel.tenantId, entityId, finDelPeriodo));
+  checklist.push(assetTie);
+  if (!assetTie.is_complete) warnings.push(`${assetTie.item}: ${assetTie.details}`);
 
   // 9. MNE-001-147 (#309) · THE WITHHOLDING ROLES FOLLOW THE PANEL'S LAYOUT.
   // A warning and never a block, by the owner's decision: the month posts

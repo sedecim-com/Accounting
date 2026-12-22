@@ -19,6 +19,7 @@ import { MAPPING_SCHEMES } from './account-service.js';
 import { censusWithholdingLayout, describeWithholdingPlan, needsSync } from './withholding-accounts.js';
 import { deferredRevenueBacking, revisionDeAmortizacionAlCierre } from '../accruals/prepaid-service.js';
 import { LIVE_ROW } from '../assets/depreciation.js';
+import { reconcileAssetRegister } from '../assets/asset-reconcile.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { reconcileCensus } from '../sat-census/reconcile.js';
 import { entityScope } from '../../database/scope.js';
@@ -94,6 +95,9 @@ export const REMEDIO_DE: Readonly<Record<CloseCheckCode, string>> = {
   'ar-subledger-delta':
     'mnemosine ar reconcile --as-of <period end>  (lists the manual entries on the control account)',
   'ap-subledger-delta': 'mnemosine ap reconcile --as-of <period end> --explain  (splits the delta into named items)',
+  'asset-register-delta':
+    'mnemosine asset reconcile --as-of <period end>  (then asset create for an asset the register lacks, ' +
+    'or the entry that brings the ledger to the register)',
   'withholding-accounts-layout': 'mnemosine account role sync --dry-run  (then without --dry-run to apply it)',
   'sat-census-missing': 'mnemosine sat download reconcile --period <YYYY-MM>',
   'year-months-sealed':
@@ -163,6 +167,29 @@ async function subledgerRows(entityId: string, periodId: string, code: Subledger
   return {
     total: 1,
     renglones: [{ control_balance: side.control, subledger_balance: side.subledger, delta: side.delta }],
+  };
+}
+
+/**
+ * MNE-001-886 part 2 · The control accounts that differ from the register at
+ * the period's last day, read by the service the box and `asset reconcile` use.
+ */
+async function assetRegisterRows(entityId: string, periodId: string, limit: number): ReturnType<Runner> {
+  const month = await query<{ tenant_id: string; end_date: string }>(
+    `SELECT le.tenant_id, to_char(fp.end_date, 'YYYY-MM-DD') AS end_date
+       FROM fiscal_periods fp JOIN legal_entities le ON le.id = fp.entity_id
+      WHERE fp.id = $2 AND fp.entity_id = $1`,
+    [entityId, periodId]
+  );
+  if (!month.rows[0]) return { total: 0, renglones: [] };
+  const tie = await reconcileAssetRegister(month.rows[0].tenant_id, entityId, month.rows[0].end_date);
+  const apart = tie.rows.filter((r) => !new Decimal(r.difference).isZero());
+  return {
+    total: apart.length,
+    renglones: apart.slice(0, limit).map((r) => ({
+      account: r.code, name: r.name, role: r.role, assets: r.assets,
+      register: r.register, ledger: r.ledger, difference: r.difference,
+    })),
   };
 }
 
@@ -564,6 +591,7 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
 
   'ar-subledger-delta': (entityId, periodId) => subledgerRows(entityId, periodId, 'ar-subledger-delta'),
   'ap-subledger-delta': (entityId, periodId) => subledgerRows(entityId, periodId, 'ap-subledger-delta'),
+  'asset-register-delta': assetRegisterRows,
   // Mirror of check 9 (MNE-001-147): one row per change the plan would make.
   'withholding-accounts-layout': async (entityId) => {
     const [plan] = await censusWithholdingLayout({ entityId });

@@ -1257,6 +1257,26 @@ export const ES: Record<keyof typeof EN, string> = {
   'assets.asset.show.summary':
     '{asset}: costo {cost} − acumulada {accumulated} (de apertura {opening}, contabilizada por este sistema {posted}) = valor en libros {book}.',
   // ---- end of MNE-001-886, part 1 ----
+  // ---- MNE-001-886, part 2 · asset reconcile; see en.ts ----
+  'help.asset.reconcile.description':
+    'El registro de activos contra sus cuentas de control a una fecha: por cuenta de activo y de depreciación acumulada, el registro, el mayor y la diferencia',
+  'help.asset.reconcile.option.as_of': 'la fecha a la que se concilia (AAAA-MM-DD); hoy si se omite',
+  'help.asset.reconcile.footer':
+    'El registro a la fecha tiene los activos adquiridos a esa fecha y no dados de baja a esa fecha: su costo en cada cuenta de activo y, en cada cuenta de depreciación acumulada, la depreciación acumulada de apertura con la que entraron más los meses cuya póliza tenía el mayor a la fecha. El mayor es toda póliza contabilizada con fecha hasta ese día. Cada cuenta se lee en su saldo natural; diferencia = mayor − registro. Sale con 4 si alguna cuenta difiere. El cierre comprueba lo mismo al fin de cada periodo y sólo avisa. No se escribe nada.\n' +
+    '\nEjemplos:\n' +
+    '  Al cierre del ejercicio:\n' +
+    '    mnemosine asset reconcile --as-of 2026-12-31\n' +
+    '  Como archivo para los papeles de trabajo:\n' +
+    '    mnemosine asset reconcile --as-of 2026-12-31 --format csv -o activos-conciliacion.csv',
+  'assets.asset.reconcile.balanced':
+    'Al {date} el registro casa con {count, plural, one {su cuenta de control} other {sus # cuentas de control}}.',
+  'assets.asset.reconcile.differs':
+    '{account} ({role, select, cost {costo} other {depreciación acumulada}}): registro {register}, mayor {ledger}, diferencia {difference}.',
+  'assets.asset.reconcile.summary':
+    'Al {date}, {count} de {total} cuentas de control difieren del registro (diferencia = mayor − registro). Un activo que falta en el registro se da de alta con asset create; una cifra del mayor que el registro explica se corrige con una póliza.',
+  'assets.asset.reconcile.no_accounts':
+    'Al {date} no hay nada que conciliar: no hay activos registrados y ninguna clase de activo tiene cuentas.',
+  // ---- end of MNE-001-886, part 2 ----
   // ---- MNE-001-880 · asset edit; see en.ts ----
   'error.VALIDATION_ERROR.asset.edit_has_posted_months':
     '{asset} no se puede editar: tiene depreciación contabilizada en {months, plural, one {# mes} other {# meses}} ({entries}{more, plural, =0 {} other { y # más}}), calculada con los valores que quieres cambiar. Reversa primero esas pólizas (mnemosine entry reverse <numero> --reason "..."): un mes reversado vuelve a deberse, y la siguiente corrida lo contabiliza con los valores corregidos. Para sacar el activo de los libros: mnemosine asset dispose. No se cambió nada.',
