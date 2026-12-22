@@ -6816,6 +6816,48 @@ export const ES: Record<keyof typeof EN, string> = {
     'El CFDI {uuid} fue sustituido (TipoRelacion 04) por el CFDI {substitute}{through, select, none {} other {, a través del CFDI {through}, que una persona rechazó}}, emitido también por esta entidad: la venta es la del CFDI que lo sustituye, y contabilizar éste la registraría dos veces. No se contabilizó nada. Un CFDI sustituido queda cancelado ante el SAT; recházalo con `mnemosine bill inbox run {id} --action reject --reason <texto>`. Si el que no debe quedarse es el que lo sustituye, recházalo a él y vuelve a contabilizar este CFDI.',
   // ---- end of MNE-001-1032 ----
 
+  // ---- #1373, part 1; see en.ts ----
+  'error.VALIDATION_ERROR.batch.amount_not_decimal':
+    'línea {line}: el {side} debe ser una cadena decimal (o número JSON finito), no {type}',
+  'error.VALIDATION_ERROR.batch.field_not_text':
+    '{line, select, none {} other {línea {line}: }}el campo {field} debe ser texto, no {type}',
+  'error.VALIDATION_ERROR.batch.payload_not_entry': 'el payload de la fila no es un objeto de póliza',
+  'error.VALIDATION_ERROR.batch.date_not_text': 'la fecha de la póliza debe ser texto YYYY-MM-DD',
+  'error.VALIDATION_ERROR.batch.lines_not_list': 'el campo lines debe ser una lista de líneas',
+  'error.VALIDATION_ERROR.batch.line_not_object': 'línea {line}: no es un objeto de línea',
+  'error.VALIDATION_ERROR.batch.account_not_text': 'línea {line}: el código de cuenta debe ser texto',
+  'error.VALIDATION_ERROR.batch.kind_unknown':
+    'Clase de lote desconocida "{value}". Hoy sólo existe: {known} (las corridas recurrentes, revaluaciones y cierres llegarán con su propio productor).',
+  'error.VALIDATION_ERROR.batch.status_unknown': 'Estado de lote desconocido "{value}". El flujo de la 045: {known}.',
+  'error.VALIDATION_ERROR.batch.date_unreadable': '"{value}" no es una fecha YYYY-MM-DD.',
+  'error.VALIDATION_ERROR.batch.rows_no_longer_valid':
+    'El lote estaba verificado pero {count} fila(s) ya no pasan (filas {rows}): nada se aplicó. Corre `batch check` para el detalle o `batch post --partial` para aplicar sólo lo válido.',
+  'error.VALIDATION_ERROR.batch.reverse_reason_required':
+    'batch reverse exige --reason: una reversa sin motivo no deja rastro utilizable.',
+  'error.RESOURCE_ALREADY_EXISTS.batch.status':
+    "El lote {batch} está '{status}' y este acto exige {required, select, staged_or_checked {'staged' o 'checked'} other {'{required}'}}: {why, select, check_twice {verificar dos veces no aporta y verificar lo aplicado engaña.} moved_in_check {otro acto movió el lote mientras se verificaba.} nothing_to_apply {un lote aplicado o descartado ya no tiene nada que aplicar.} unchecked {postear sin verificar es exactamente lo que este flujo existe para impedir — corre `batch check` primero, o usa --partial.} moved_in_post {otro acto movió el lote mientras se validaba.} other {sólo lo que tocó el mayor tiene algo que reversar.}} El flujo del lote es staged → checked → posted.",
+  'error.RESOURCE_ALREADY_EXISTS.batch.no_entries':
+    "El lote {batch} está 'posted' pero no se encontró ninguna póliza suya en el mayor: nada que reversar. Revisa el vínculo source_type/source_id antes de tocar nada.",
+  'error.RESOURCE_ALREADY_EXISTS.batch.already_reversed':
+    'El lote {batch} ya fue reversado entero: máximo una reversa por póliza (041).',
+  'error.RESOURCE_ALREADY_EXISTS.batch.entries_reversed_outside':
+    'No se reversa el lote: {entries} ya {count, plural, one {fue reversada} other {fueron reversadas}} fuera del lote (entry reverse o entry void). El lote se reversa como unidad o no se reversa: resuelve esas pólizas a mano y reversa las demás una por una.',
+  'entry_batch.reference.post': 'El lote {batch}',
+  'entry_batch.reference.reverse': 'La reversa del lote {batch}',
+  'entry_batch.strict_reason': 'estricto: {warning}',
+  'error.VALIDATION_ERROR.entry_import.layout_pending':
+    'El layout "{layout}" aún no está soportado (falta el parser con fixtures reales). Hoy: {supported}.',
+  'error.VALIDATION_ERROR.entry_import.layout_unknown': 'Layout desconocido "{layout}". Soportados: {supported}.',
+  'error.VALIDATION_ERROR.entry_import.nothing_readable':
+    'El archivo no trae una sola póliza legible: nada que preparar.',
+  'entry_import.row.date_unreadable': 'fecha ilegible "{value}"',
+  'entry_import.row.two_lines': 'una póliza necesita al menos dos líneas',
+  'entry_import.row.no_account': 'línea {line}: sin código de cuenta',
+  'entry_import.row.one_side': 'línea {line}: exactamente un lado (debit o credit)',
+  'entry_import.row.json_unreadable': 'JSON ilegible: {reason}',
+  'entry_import.row.mixed_dates': 'fechas mezcladas en la clave {entry} ({first} vs {other})',
+  // ---- end of #1373, part 1 ----
+
   // ==== I8.9 · CLI leaves by key, family ledger (issue #271) ====
   // MNE-001-229: batch.
   'ledger.batch.title': 'LOTE {id}',

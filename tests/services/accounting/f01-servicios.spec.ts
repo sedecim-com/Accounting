@@ -179,8 +179,8 @@ describe('roles contables — el vocabulario es ROLE_MAP', () => {
 
 describe('entry import — parsers del lote (045)', () => {
   it('los layouts propietarios se rechazan con mensaje, no se fingen', () => {
-    expect(() => assertLayoutSoportado('contpaqi')).toThrow(/aún no está soportado/);
-    expect(() => assertLayoutSoportado('xml-magico')).toThrow(/Layout desconocido/);
+    expect(() => assertLayoutSoportado('contpaqi')).toThrow(/is not supported yet/);
+    expect(() => assertLayoutSoportado('xml-magico')).toThrow(/Unknown layout/);
     expect(() => assertLayoutSoportado('csv')).not.toThrow();
   });
 
@@ -211,7 +211,7 @@ describe('entry import — parsers del lote (045)', () => {
   });
 
   it('parseImportFile enruta por layout y valida el layout ANTES de leer nada', () => {
-    expect(() => parseImportFile('aspel', 'lo que sea')).toThrow(/aún no está soportado/);
+    expect(() => parseImportFile('aspel', 'lo que sea')).toThrow(/is not supported yet/);
     expect(parseImportFile('ndjson', '').filas).toEqual([]);
   });
 });

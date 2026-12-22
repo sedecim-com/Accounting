@@ -87,7 +87,7 @@ describe('MNE-001-771 · stageEntryImport writes the rows in one statement', () 
   it('an empty file is refused before any statement, as before', async () => {
     await expect(
       stageEntryImport({ tenantId: 't-1', entityId: 'e-1' }, { layout: 'ndjson', fileName: 'e', fileHash: 'h', lote: parseNdjson('') }, 'u')
-    ).rejects.toThrow(/nada que preparar/);
+    ).rejects.toThrow(/nothing to stage/);
     expect(mockTx).not.toHaveBeenCalled();
   });
 });
