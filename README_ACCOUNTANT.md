@@ -279,7 +279,7 @@ Activo → Totalmente Depreciado
 
 ## Control de Inventarios
 
-> **Qué hace hoy (MNE-001-884).** Ninguna venta postea su costo de ventas y nadie escribe capas: los métodos y las capas de esta sección todavía no operan, y UEPS no lo admite la NIF C-4. Al cierre del ejercicio, `mnemosine annual inventory close --year <año> --counted <importe> --source "<hoja de conteo>"` deja un borrador que lleva inventarios (1140) al inventario contado contra costo de ventas (5100), y una persona lo aprueba en `mnemosine review`.
+> **Qué hace hoy (MNE-001-884).** Ninguna venta postea su costo de ventas todavía. Un artículo nace con costo promedio ponderado o PEPS; UEPS no lo admite la NIF C-4 y se niega, y la identificación específica no existe. Para una entidad que no lleva su inventario por artículo, al cierre del ejercicio `mnemosine annual inventory close --year <año> --counted <importe> --source "<hoja de conteo>"` deja un borrador que lleva inventarios (1140) al inventario contado contra costo de ventas (5100), y una persona lo aprueba en `mnemosine review`.
 
 ### Registro de artículos
 

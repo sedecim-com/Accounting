@@ -226,6 +226,10 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-873 · an account states its cash-flow activity, account-service.ts (issue #1067) ----
   'error.VALIDATION_ERROR.account_cash_flow_activity_unknown':
     'Actividad de flujo de efectivo desconocida "{value}": una de {known}, o vacía para volver a la regla por categoría.',
+  'error.VALIDATION_ERROR.account_income_statement_category_unknown':
+    'Categoría del estado de resultados desconocida "{value}": una de {known}, o vacía para volver al lugar que le da su categoría.',
+  'error.VALIDATION_ERROR.account_income_statement_category_not_income':
+    '{code} es {type}: sólo una cuenta de ingresos o de gastos tiene lugar en los niveles del estado de resultados.',
   'error.VALIDATION_ERROR.account_cash_flow_activity_not_balance_sheet':
     '{code} es {type}: sólo un activo o un pasivo declara su actividad en el flujo de efectivo. Ingresos y gastos forman la utilidad neta, el primer renglón del estado, y el capital ya es financiamiento.',
   // ---- end of MNE-001-873 ----
@@ -1399,6 +1403,31 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.inventory.item.show.footer':
     'Ejemplos:\n  mnemosine inventory item show REF-COLA-600 --entity "Distribuidora del Norte"\n  mnemosine inventory item show REF-COLA-600 --json',
   // ---- end of MNE-001-1204 ----
+  // ---- MNE-001-1205 (#1464, part 4 of 14) · the movement writer, the re-costing poster and inventory opening; see en.ts ----
+  'inventory.opening.quantity_invalid': '"{quantity}" no es una cantidad de apertura: es un número mayor que cero con hasta cuatro decimales. No se escribió nada.',
+  'inventory.opening.value_invalid': '"{value}" no es un valor de apertura: es un importe de cero o más, al centavo. No se escribió nada.',
+  'inventory.opening.date_invalid': '"{date}" no es una fecha; --as-of se escribe AAAA-MM-DD. No se escribió nada.',
+  'inventory.opening.source_required': 'Una apertura dice de dónde sale su cifra (--source): el conteo o el saldo inicial. No se escribió nada.',
+  'inventory.opening.after_movements':
+    'El artículo {code} ya tiene movimientos, el primero un {kind} del {date}: la apertura carga las existencias una vez, antes del primer movimiento, para que todo costo posterior se recalcule desde ella. No se escribió nada.',
+  'inventory.opening.recorded': 'Apertura de {code}: {quantity} unidades por {value}',
+  'inventory.opening.recorded_detail': '(no se posteó nada: el valor ya está en la cuenta de inventario desde el saldo inicial)',
+  'inventory.movement.item_moved': 'El artículo {code} se movió mientras se escribía este movimiento. No se escribió nada; escríbelo de nuevo.',
+  'inventory.recost.draft_stale':
+    'El borrador de recosteo del artículo {code} propuso {proposed} y el recálculo de sus movimientos da ahora {now} para sus periodos cerrados (se reabrió un periodo, o se escribió un movimiento en medio), o la corrección movió su día o el importe de la cuenta de inventario. No se posteó nada: rechaza el borrador; el siguiente movimiento del artículo vuelve a proponer la diferencia.',
+  'inventory.recost.no_open_period':
+    'Un movimiento del artículo {code} con fecha {date} cambia lo que debieron costar movimientos anteriores en periodos cerrados, y no hay un periodo abierto el {date} o después donde reconocer la diferencia. Abre el periodo y escribe el movimiento de nuevo. No se escribió nada.',
+  'help.inventory.opening.description': 'La apertura de un artículo: las existencias que tiene cuando la entidad adopta el motor, a su costo',
+  'help.inventory.opening.record.description': 'Carga las existencias de un artículo al adoptar el motor, a su costo; no se postea nada',
+  'help.inventory.opening.record.argument.code': 'el código del artículo',
+  'help.inventory.opening.record.option.quantity': 'las unidades en existencia, mayores que cero, hasta cuatro decimales',
+  'help.inventory.opening.record.option.value': 'su costo, al centavo',
+  'help.inventory.opening.record.option.as_of': 'la fecha de la cifra (AAAA-MM-DD)',
+  'help.inventory.opening.record.option.source': 'de dónde sale la cifra: el conteo, el saldo inicial',
+  'help.inventory.opening.record.option.json': 'salida en JSON',
+  'help.inventory.opening.record.footer':
+    'Una vez por artículo, antes de su primer movimiento. El valor ya está en la cuenta de inventario desde el saldo inicial, así que no se postea póliza; la apertura es el primer movimiento desde el que se recalcula todo costo posterior.\n\nEjemplos:\n  mnemosine inventory opening record REF-COLA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "conteo del 28 de febrero" --entity "Distribuidora del Norte"\n  mnemosine inventory opening record REF-COLA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "saldo inicial" --json',
+  // ---- end of MNE-001-1205 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together; see en.ts ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':
     '{asset} está en estado {status}: no hay una baja aprobada que siga en pie, así que no hay nada que deshacer. No se escribió nada.',
@@ -2846,6 +2875,23 @@ export const ES: Record<keyof typeof EN, string> = {
     'Ningún informe las cuenta nunca',
   'policy.closing_entries_in_reports.option.incluir_siempre_y_advertir':
     'Todos los informes las cuentan y avisan que el rango contiene un cierre',
+
+  'policy.income_statement_classification.question':
+    '¿El estado de resultados presenta sus costos y gastos por función o por naturaleza?',
+  'policy.income_statement_classification.impact':
+    'Lo lee el estado de resultados (`report income-statement show`, GET /v1/reports/income-statement). Con "by_function" el costo de ventas sale aparte de los gastos de operación y la utilidad bruta lo cierra; con "by_nature" el costo de ventas es un costo más entre los costos y gastos, y no hay utilidad bruta. Ventas de 10,000.00, costo de ventas de 6,000.00 y gastos de operación de 1,500.00 dan una utilidad bruta de 4,000.00 y una de operación de 2,500.00 por función, y los mismos 2,500.00 por naturaleza, sin utilidad bruta. La utilidad de operación, el resultado de financiamiento, la utilidad antes de impuestos a la utilidad y la neta no cambian con la respuesta.',
+  'policy.income_statement_classification.rationale':
+    'La NIF B-3 deja a la entidad presentar sus costos y gastos por función o por naturaleza, como política contable que conserva (proyecto de la nueva NIF B-3, párr. 52.2.8 y 52.2.11; corpus nif-registro.md, «B-3»). Por función presenta el costo de ventas aparte de los demás costos y gastos (52.2.15), con la utilidad bruta como su subtotal (52.2.16). Es la de omisión porque no reclasifica ninguna cuenta: el catálogo ya separa el costo de ventas (categoría cogs) de los gastos de operación, así que cada cuenta sale donde su categoría la pone. Por naturaleza lista el costo de ventas entre los costos y gastos (52.2.12-52.2.13, 52.2.16).',
+  'policy.income_statement_classification.why':
+    'La norma deja a cada entidad presentar sus costos por función o por naturaleza, y la elección es suya y se conserva de un año al otro.',
+  'policy.income_statement_classification.what':
+    'Presento el costo de ventas aparte de los gastos de operación y lo cierro con la utilidad bruta.',
+  'policy.income_statement_classification.if_skipped':
+    'Presento por función, con la utilidad bruta.',
+  'policy.income_statement_classification.option.by_function':
+    'Por función: el costo de ventas aparte de los gastos de operación, con la utilidad bruta',
+  'policy.income_statement_classification.option.by_nature':
+    'Por naturaleza: cada costo y gasto según lo que se consumió, sin renglón de costo de ventas',
 
   'policy.year_result_destination.question':
     'En el cierre del ejercicio, ¿a dónde va el resultado: directo a «Resultado de Ejercicios Anteriores», o antes a «Resultado del Ejercicio»?',
@@ -6750,6 +6796,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'ledger.account.set.value_unreadable': 'Valor ilegible "{value}" para {key}: usa true o false.',
   'ledger.account.set.activity_unreadable': 'Valor ilegible "{value}" para {key}: usa operating, investing o financing, o déjalo vacío para limpiarla.',
   'ledger.account.set.iva_credit_unreadable': 'Valor ilegible "{value}" para {key}: usa taxed_only, exempt_only o mixed, o déjalo vacío para limpiarlo.',
+  'ledger.account.set.income_statement_category_unreadable': 'Valor ilegible "{value}" para {key}: usa financing u operating, o déjalo vacío para limpiarla.',
   'ledger.account.balance.open_period_note':
     'Nota: beginning_balance solo se siembra en el cierre duro; en periodos abiertos lee la actividad, no el acumulado.',
   'ledger.account.role.set.would_point': 'El rol {role}{qualifier} apuntaría a {code} {name}',
@@ -9424,7 +9471,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.account.set.description':
     'Fija las banderas de gobierno de una cuenta (quién puede contabilizar en ella, y cómo)',
   'help.account.set.argument.code': 'código o id de la cuenta',
-  'help.account.set.argument.pairs': 'clave=valor: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, iva-credit',
+  'help.account.set.argument.pairs': 'clave=valor: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, income-statement-category, iva-credit',
   'help.account.set.option.dry_run': 'valida e informa, sin escribir nada',
   'help.account.set.option.reason': 'por qué cambian estas banderas; queda en el rastro de auditoría',
   'help.account.balance.description': 'Saldos de una cuenta, descompuestos por periodo fiscal',
@@ -11609,6 +11656,19 @@ export const ES: Record<keyof typeof EN, string> = {
   // Both words, always. The label does not depend on the sign.
   'report.section.result_of_the_period': 'Utilidad (pérdida) del ejercicio',
   'report.section.unswept_prior_years': 'Resultados de ejercicios anteriores sin traspasar',
+  // MNE-001-870 · the NIF B-3 levels of the income statement.
+  'report.section.cost_of_sales': 'Costo de ventas',
+  'report.section.gross_profit': 'Utilidad (pérdida) bruta',
+  'report.section.operating_expenses': 'Gastos de operación',
+  'report.section.costs_and_expenses': 'Costos y gastos por naturaleza',
+  'report.section.other_income': 'Otros ingresos',
+  'report.section.other_expenses': 'Otros gastos',
+  'report.section.operating_profit': 'Utilidad (pérdida) de operación',
+  'report.section.financing': 'Resultado de financiamiento',
+  'report.section.profit_before_tax': 'Utilidad (pérdida) antes de impuestos a la utilidad',
+  'report.section.income_tax': 'Impuestos a la utilidad',
+  'report.income_statement.by_function': 'Costos y gastos por función (income_statement_classification = by_function).',
+  'report.income_statement.by_nature': 'Costos y gastos por naturaleza (income_statement_classification = by_nature).',
   'report.category.current_assets': 'Activo circulante',
   'report.category.non_current_assets': 'Activo no circulante',
   'report.category.current_liabilities': 'Pasivo a corto plazo',
