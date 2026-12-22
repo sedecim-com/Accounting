@@ -560,6 +560,33 @@ describe('the audited correction', () => {
     expect((await correct(billId)).amount).toBe('40.0000');
     expect(await moved('1135', billId)).toBe('86.4000');
   }, 180_000);
+
+  it('A6 · MNE-001-1006: releases stored at four decimals before the cent rule correct at the cent, the months adding up to the open excess', async () => {
+    await answer('payment_month');
+    try {
+      const billId = await oldBill(a, cfdi(3));
+      await pay(a, billId, '626.40', 3);
+      await pay(a, billId, '626.40', 4);
+      // As a release computed before MNE-001-862 part 1 stored it: 126.4030 each.
+      await query(
+        `UPDATE payment_applications pa SET iva_reclass_amount = 126.4030
+           FROM vendor_payments vp WHERE vp.id = pa.payment_id AND vp.entity_id = $2 AND pa.bill_id = $1`,
+        [billId, a.f.entityId]
+      );
+      expect((await findingOf(a, billId))?.open).toBe('80.0060');
+
+      const r = await correct(billId);
+      expect([r.failures, r.amount]).toEqual([[], '80.0100']);
+      expect((await correctionsOf(billId)).map((e) => [e.entry_date, e.dr1135, e.cr1130])).toEqual([
+        ['2026-03-20', '40.0000', '40.0000'],
+        ['2026-04-20', '40.0100', '40.0100'],
+      ]);
+      // −0.0040 is under the census's noise, left to `ledger subcent correct`.
+      expect(await findingOf(a, billId)).toBeUndefined();
+    } finally {
+      await answer('current_period');
+    }
+  }, 180_000);
 });
 
 // MNE-001-1158 · #602: 31 December is December's last day and the whole of

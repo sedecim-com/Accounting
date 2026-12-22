@@ -129,7 +129,7 @@
     "niif-pymes-convergencia.md": "describe NORMAS EXTERNAS (IFRS / NIF mexicanas), no este código: su fuente de verdad es el registro normativo y no src/, así que un hash de código no diría nada sobre él"
   },
   "hashes": {
-    "src/services/accounting/posting.ts": "dbf5a34ef0e7bd01f3e29baeb846d48e5adf300b",
+    "src/services/accounting/posting.ts": "276c46cbee46d91bd0cd5cbf2e3d6cb80af95422",
     "src/services/accounting/validation.ts": "bc7c69393d825ffdf959a38d494a96174950dcd7",
     "src/services/accounting/fiscal-calendar-service.ts": "aec3abe6d102aafbddff3c4cabbdfa63a9c07eac",
     "src/cli/entry-command.ts": "00ab0d91bb917937b8e8ea82f9f73a1d89e84046",
@@ -164,7 +164,7 @@
     "src/services/ar/customer-service.ts": "aa7e0e5dfaef5a22306095cb22a605331e8bccca",
     "src/services/ar/credit-note-service.ts": "69fec8e515a7606e310dc0351bbffddf3c7f9154",
     "src/services/ar/ar-controls.ts": "407e98f39426964b037d1c08b0e6f84984339c24",
-    "src/services/accounting/ar-ap-posting.ts": "f9d7cf4e5cffa18213d9345fa10ada8fbdad30e9",
+    "src/services/accounting/ar-ap-posting.ts": "108ee0b339c000bf2cc29cec7be8fbf7c86bb62e",
     "src/ai/providers/index.ts": "a1eb62c57a08de42feb868c7ede22a3ca60e9503",
     "src/ai/providers/config.ts": "9a33e2eb753f789e71a1d0052a52ad7f6a96b416",
     "src/ai/draft-service.ts": "4f3c522834546ed4316ea2ff775467dccf4db339",
