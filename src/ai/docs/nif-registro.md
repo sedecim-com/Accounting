@@ -276,7 +276,7 @@ definida) — la NIF define QUÉ es PPyE, no el monto mínimo.
   inmediato anterior». Cómo lo usa el sistema: `asset category seed` da a la
   maquinaria la fr. XIV, porque no conoce la actividad. El administrador crea
   la clase de la suya con `asset category create --lisr-rate <fracción>` (la
-  ayuda lista los nombres), que lee la tasa de `legal_parameters` (088 y 416)
+  ayuda lista los nombres), que lee la tasa de `legal_parameters` (088 y 412)
   y nunca la recibe tecleada. Una máquina de 1,000,000.00 deduce 50,000.00 al
   año en una generadora de electricidad y 120,000.00 en una minera; en la
   clase sembrada, 100,000.00. Crear una clase no cambia las que ya hay ni sus

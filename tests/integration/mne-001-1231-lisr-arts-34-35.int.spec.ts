@@ -12,7 +12,7 @@ import { runMonthlyDepreciation } from '../../src/services/assets/depreciation.j
  * actividad en que sean utilizados, los por cientos siguientes: I. 5% en la
  * generación, conducción, transformación y distribución de electricidad [...]
  * VIII. 12% en la industria minera [...] XIV. 10% en otras actividades no
- * especificadas en este artículo.» (texts and dates in migration 416).
+ * especificadas en este artículo.» (texts and dates in migration 412).
  *
  * THE ACCEPTANCE CASE, BY HAND. A machine of 1,000,000.00 in service on
  * 1 January 2026, whole months, a book life of 120 months:
