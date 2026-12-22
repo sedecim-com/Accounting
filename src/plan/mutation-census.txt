@@ -834,6 +834,9 @@ mirror	disk	E3.2 sat-bulk-cfdi-download	src/services/sat-download/descarga-masiv
 mirror	disk	E3.2 sat-bulk-cfdi-download	src/services/sat-download/sat-codes.ts	received XML asks for Todos, cancelled included: the SAT answers 5012 and nothing received ever arrives
 mirror	disk	E3.2 sat-bulk-cfdi-download	src/services/sat-download/sat-codes.ts	a period with no CFDI reads as a failed download
 mirror	disk	E3.2 sat-bulk-cfdi-download	src/database/migrations/167_the_sat_counts_identical_xml_requests.sql	the counter no longer stops the third identical XML request
+mirror	disk	E4.2 statements-tie-to-each-other	src/services/reporting/statement-ties.ts	every tie holds whatever its difference: the command prints 100.00 of difference and exits 0
+mirror	disk	E4.2 statements-tie-to-each-other	src/services/reporting/report-service.ts	the balance sheet stops printing the result of the period: the income statement still says 1,700.00, and only a tie between the two sees it
+mirror	disk	E4.2 statements-tie-to-each-other	src/services/reporting/statement-ties.ts	a month with nothing posted reads as five ties that hold: an empty check passed as a good one
 anchor	src/plan/criteria/e0-0.ts	de: "'conducta.ts necesita --salida=<archivo.json>\\n'",
 anchor	src/plan/criteria/e0-0.ts	de: 'Los comentarios y la documentación **nacen en inglés**',
 anchor	src/plan/criteria/e0-0.ts	de: 'Lo que identifica no se traduce nunca',
