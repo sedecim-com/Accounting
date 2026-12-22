@@ -564,6 +564,11 @@ export const FLAG_DICTIONARY: Record<string, string | null> = {
   // the next rung decides again. Frozen here with its leaf in the same commit:
   // a row without its leaf moves the surface census off 11 (see above).
   '--unset': null,
+  // MNE-001-467 (#651): the language an ENTITY gives its users, set by `entity
+  // create` and `entity edit`. Not `--locale`: that is this run's language, the
+  // root declares it, and the root's parser takes every long form of its own
+  // options wherever it is typed, so a leaf's `--locale` would never arrive.
+  '--language': null,
 
   // ── F08 · the court order and its cascade ─────────────────────────────
   //

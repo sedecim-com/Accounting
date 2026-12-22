@@ -2,11 +2,12 @@ import type pg from 'pg';
 import * as crypto from 'node:crypto';
 import { withTransaction, query } from '../../database/connection.js';
 import { ensureEntityAccounting, type ResultadoContabilidad } from '../accounting/entity-accounting.js';
-import { ValidationError, ConflictError, NotFoundError } from '../../utils/errors.js';
+import { ValidationError, ConflictError, NotFoundError, type KeyedText } from '../../utils/errors.js';
 import { SAT_CATALOGS } from '../xml-ingestion/sat-catalogs.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { parseMinimumWageZone } from '../payroll/mx/minimum-wage-zone.js';
-import { fiscalYearStartMonth, jurisdictionOf } from '../jurisdiction/jurisdiction.js';
+import { entityLocaleOf, fiscalYearStartMonth, jurisdictionOf, type EntityLanguage } from '../jurisdiction/jurisdiction.js';
+import { LOCALES, normalizeLocale, type Locale } from '../../utils/locale-tags.js';
 import { imssRegistrationProblem, regimeInForce, regimePersonMismatch, regimesFor } from './fiscal-identity.js';
 
 // ============================================================
@@ -104,6 +105,8 @@ export interface CreateEntityInput {
   minimumWageZone?: string;
   /** 1..12, judged by the country's law (MNE-001-330). Omitted: January. */
   fiscalYearStartMonth?: number;
+  /** es-MX | en-US (or es, en), or `auto`. Omitted or `auto`: its jurisdiction's (#651). */
+  language?: string;
 }
 
 export interface CreateEntityResult {
@@ -123,6 +126,9 @@ export interface CreateEntityResult {
   taxPostalCode: string | null;
   /** The first month of its fiscal year, as written in `legal_entities.fiscal_year_start_month`. */
   fiscalYearStartMonth: number;
+  /** The language in effect and who decided it (`entityLocaleOf`). */
+  language: Locale;
+  languageSource: EntityLanguage['source'];
   /** What the entity was created without and will be asked for later. */
   warnings: string[];
 }
@@ -293,6 +299,90 @@ export async function updateEntityTaxProfile(
   });
 }
 
+// ============================================================
+// THE ENTITY'S LANGUAGE (#651 · MNE-001-467)
+//
+// The one writer of `legal_entities.language`. Who reads it asks
+// `entityLocaleOf` (jurisdiction.ts), never the column.
+// ============================================================
+
+/** The word that gives the choice back to the jurisdiction: the column goes to NULL. */
+export const ENTITY_LANGUAGE_AUTO = 'auto';
+
+/** What to store for a typed language: the canonical tag, null for `auto`, undefined when it is not one of ours. */
+export function readEntityLanguage(raw: string): Locale | null | undefined {
+  if (raw.trim().toLowerCase() === ENTITY_LANGUAGE_AUTO) return null;
+  return normalizeLocale(raw) ?? undefined;
+}
+
+/** The refusal of an unsupported language, shared by the service and the terminal, which exits with the usage code. */
+export function entityLanguageRefusal(raw: string): KeyedText {
+  return {
+    key: 'error.VALIDATION_ERROR.entity.language_unsupported',
+    params: { value: raw, supported: [...LOCALES, ENTITY_LANGUAGE_AUTO].join(', ') },
+  };
+}
+
+function parseEntityLanguage(raw: string): Locale | null {
+  const language = readEntityLanguage(raw);
+  if (language === undefined) throw new ValidationError(entityLanguageRefusal(raw), 'language');
+  return language;
+}
+
+export interface EntityLanguageUpdate {
+  language: Locale;
+  language_source: EntityLanguage['source'];
+  /** False when the column already held the value: nothing was written or audited. */
+  changed: boolean;
+}
+
+/**
+ * Sets the language of an active entity, or gives it back to its jurisdiction
+ * with `auto`: judged before the transaction opens, scoped to the tenant and
+ * audited with the stored values, NULL included.
+ */
+export async function setEntityLanguage(
+  entityId: string,
+  tenantId: string,
+  value: string,
+  audit: { userId: string; tenantId: string; reason?: string }
+): Promise<EntityLanguageUpdate> {
+  const language = parseEntityLanguage(value);
+  return withTransaction(async (client) => {
+    const before = await client.query<{ language: string | null; incorporation_country: string }>(
+      `SELECT language, incorporation_country FROM legal_entities
+        WHERE id = $1 AND tenant_id = $2 AND is_active = true FOR UPDATE`,
+      [entityId, tenantId]
+    );
+    if (before.rows.length === 0) throw new NotFoundError('Active legal entity', entityId);
+    const old = before.rows[0];
+    const effective = entityLocaleOf({ ...old, language });
+    const result = { language: effective.tag, language_source: effective.source };
+    if (old.language === language) return { ...result, changed: false };
+
+    const updated = await client.query(
+      `UPDATE legal_entities SET language = $3, updated_at = NOW()
+        WHERE id = $1 AND tenant_id = $2 AND is_active = true`,
+      [entityId, tenantId, language]
+    );
+    if (updated.rowCount !== 1) {
+      throw new ConflictError(`Legal entity ${entityId} changed while its language was being set.`);
+    }
+    await registrarAuditoria(client, {
+      tenantId: audit.tenantId,
+      legalEntityId: entityId,
+      userId: audit.userId,
+      action: 'update',
+      entityType: 'legal_entities',
+      entityId,
+      oldValues: { language: old.language },
+      newValues: { language },
+      reason: audit.reason,
+    });
+    return { ...result, changed: true };
+  });
+}
+
 export function normalizeTaxId(taxId: string, country: Country): string {
   const profile = COUNTRY_PROFILES[country];
   const normalized = taxId.trim().toUpperCase().replace(/[\s-]/g, '');
@@ -399,6 +489,8 @@ export async function createEntity(
   const taxRegime = fiscal.tax_regime ?? null;
   const taxPostalCode = fiscal.tax_postal_code ?? null;
   const minimumWageZone = input.minimumWageZone === undefined ? null : parseMinimumWageZone(input.minimumWageZone);
+  const language = input.language === undefined ? null : parseEntityLanguage(input.language);
+  const effectiveLanguage = entityLocaleOf({ incorporation_country: profile.iso2, language });
   // The calendar asks the same rule (ensureFiscalYear): a Mexican entity in July is refused here, before any write.
   const fiscalYearStart = fiscalYearStartMonth(
     jurisdictionOf({ incorporation_country: profile.iso2, accounting_standard: profile.standard }).fiscal,
@@ -452,14 +544,14 @@ export async function createEntity(
          organization_id, tenant_id, name, entity_type, tax_id, tax_id_type,
          incorporation_country, functional_currency, accounting_standard,
          minimum_wage_zone, minimum_wage_zone_declared_at,
-         fiscal_year_start_month, tax_regime, tax_postal_code
+         fiscal_year_start_month, tax_regime, tax_postal_code, language
        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,
          COALESCE($10::text, 'general'), CASE WHEN $10::text IS NULL THEN NULL ELSE NOW() END,
-         $11,$12,$13) RETURNING id`,
+         $11,$12,$13,$14) RETURNING id`,
       [
         org.rows[0].id, tenantId, name, profile.entityType, taxId,
         profile.taxIdType, profile.iso2, currency, profile.standard,
-        minimumWageZone, fiscalYearStart, taxRegime, taxPostalCode,
+        minimumWageZone, fiscalYearStart, taxRegime, taxPostalCode, language,
       ]
     );
     const entityId = entity.rows[0].id;
@@ -484,6 +576,8 @@ export async function createEntity(
       taxRegime,
       taxPostalCode,
       fiscalYearStartMonth: fiscalYearStart,
+      language: effectiveLanguage.tag,
+      languageSource: effectiveLanguage.source,
       warnings,
     };
   };

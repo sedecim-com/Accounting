@@ -1488,6 +1488,8 @@ Options:
   --fiscal-year-start <month>  first month of the fiscal year, 1 to 12 (default
                                1); a Mexican entity starts in January (CFF art.
                                11)
+  --language <tag>             language the entity gives its users: es-MX or
+                               en-US; omit it (or auto) for its jurisdiction's
   --json                       JSON output
   -y, --yes                    skip the confirmation prompt
   -h, --help                   display help for command
@@ -1499,6 +1501,8 @@ Examples:
   mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA
   # A US company whose fiscal year runs July to June (year create 2027: July 2026 to June 2027).
   mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA --fiscal-year-start 7
+  # A US company whose firm reads Spanish; without --language it is its jurisdiction's, English.
+  mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA --language es-MX
 ```
 
 ### `mnemosine entity edit` (alias: editar)
@@ -1533,6 +1537,8 @@ Options:
                                    (YYYY-MM-DD)
   --border-region-evidence <text>  evidence of a northern or southern region:
                                    the folio or date of the decree's aviso
+  --language <tag>                 language the entity gives its users: es-MX or
+                                   en-US; auto goes back to its jurisdiction's
   --reason <text>                  justification recorded in the audit trail
   --json                           JSON output
   -y, --yes                        skip the confirmation prompt
@@ -1545,6 +1551,8 @@ Examples:
   mnemosine entity edit GAL150623QK8 --tax-postal-code 64000
   # The IMSS employer registration the payroll CFDI states.
   mnemosine entity edit GAL150623QK8 --imss-registration Y5412345109
+  # The language the company gives its users; auto goes back to its jurisdiction's.
+  mnemosine entity edit GAL150623QK8 --language en-US --reason "Foreign parent company"
 ```
 
 ### `mnemosine entity risk-premium` (alias: prima-riesgo)
