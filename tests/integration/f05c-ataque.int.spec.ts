@@ -166,7 +166,7 @@ describe('ATAQUE · balanced sin merecerlo', () => {
     expect(e.listaParaCerrar).toBe(false);
     await expect(
       cerrarSesion(scope, s.sesionId, {}, { userId: A.userId })
-    ).rejects.toThrow(/no cierra/);
+    ).rejects.toThrow(/does not close/);
     const bd = await query<{ status: string; arithmetic_computed_at: string | null }>(
       `SELECT status, arithmetic_computed_at FROM reconciliation_sessions WHERE id = $1`,
       [s.sesionId]
@@ -497,7 +497,7 @@ describe('ATAQUE · run se detiene antes de approve y post', () => {
     await extracto(A, c, '2026-09-01', '2026-09-30', '0', '0');
     const r = await correrConciliacion(scope, { cuenta: c, periodo: '2026-09' }, { userId: A.userId });
     expect(r.detenidaAntesDeAprobar).toBe(true);
-    expect(r.loQueFalta.join(' ')).toMatch(/approve/);
+    expect(r.loQueFalta.map((m) => m.key)).toContain('bank.reconciliation.run.missing.approve_and_post');
     const bd = await query<{ status: string }>(
       `SELECT status FROM reconciliation_sessions WHERE id = $1`, [r.sesionId!]
     );
@@ -676,7 +676,7 @@ describe('ATAQUE · la sesión cerrada', () => {
 
   it('8c · no se cierra dos veces', async () => {
     const scope = entityScope(A.tenantId, A.entityId);
-    await expect(cerrarSesion(scope, cerrada, {}, { userId: A.userId })).rejects.toThrow(/ya está en/);
+    await expect(cerrarSesion(scope, cerrada, {}, { userId: A.userId })).rejects.toThrow(/is already in/);
   });
 
   it('8d · tampoco se le puede tocar el seguimiento de una partida', async () => {
