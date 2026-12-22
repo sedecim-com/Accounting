@@ -119,6 +119,7 @@ Commands:
   payslip|recibo                         Paychecks of a pay run: list them, show one with its lines
   imss                                   IMSS obligations of the employer: the monthly quota reconciliation sheet
   cashflow|flujo                         Statement of cash flows (NIF B-2 / ASC 230): build it, and tie it to real cash
+  statement|estado-financiero            The financial statements that are not a report of their own yet: the statement of changes in equity
   audit|auditoria                        Read the audit trail: who changed what, when, and from which value
   subscription|suscripcion               Outbound event subscriptions: who we notify, and what we could not deliver
   backup|respaldo                        Logical backups of the whole installation (create, list, verify by rehearsing the restore, restore) and per-tenant logical exports (export)
@@ -12215,6 +12216,74 @@ Examples:
   # When there IS a residue: the journal lines that most likely explain it —
   # suspects, not a verdict — and --strict to make CI stop on it (exit 4).
   mnemosine cashflow reconcile --period 2026-07 --show-candidates --strict
+```
+
+## `mnemosine statement` (alias: estado-financiero)
+
+```
+Usage: mnemosine statement|estado-financiero [options] [command]
+
+The financial statements that are not a report of their own yet: the statement
+of changes in equity
+
+Options:
+  -h, --help      display help for command
+
+Commands:
+  equity|capital  Statement of changes in equity, by component, tied to the
+                  balance sheet
+  help [command]  display help for command
+```
+
+### `mnemosine statement equity` (alias: capital)
+
+```
+Usage: mnemosine statement equity|capital [options] [command]
+
+Statement of changes in equity, by component, tied to the balance sheet
+
+Options:
+  -h, --help          display help for command
+
+Commands:
+  show|ver [options]  Print the changes in equity of a period: contributed
+                      capital, reserves, accumulated results, result of the year
+                      and ORI, from the opening to the closing balance, and exit
+                      4 when the closing balance is not the balance sheet's
+                      equity
+  help [command]      display help for command
+```
+
+#### `mnemosine statement equity show` (alias: ver)
+
+```
+Usage: mnemosine statement equity show|ver [options]
+
+Print the changes in equity of a period: contributed capital, reserves,
+accumulated results, result of the year and ORI, from the opening to the closing
+balance, and exit 4 when the closing balance is not the balance sheet's equity
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --since <date>                           inclusive lower bound (YYYY-MM-DD)
+  --until <date>                           inclusive upper bound (YYYY-MM-DD)
+  --as-of <date>                           valuation/balance date (YYYY-MM-DD)
+  --date-basis <document|posting|value>    which date the filters apply to (default: "posting")
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Examples:
+  The changes in equity of the fiscal year, tied to the balance sheet:
+    mnemosine statement equity show --period FY2026
+  One half of the year, as CSV for the working paper:
+    mnemosine statement equity show --since 2026-07-01 --until 2026-12-31 --format csv
 ```
 
 ## `mnemosine audit` (alias: auditoria)
