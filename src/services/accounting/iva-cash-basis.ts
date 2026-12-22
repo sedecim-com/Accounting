@@ -1149,6 +1149,53 @@ export async function vatNotCredited(
   };
 }
 
+/** MNE-001-1219 · One account a bill was booked to, outside its VAT; `notCredited` when it is where its uncredited IVA went. */
+export interface BillPlacement { accountId: string; amount: string; notCredited: boolean }
+
+/**
+ * MNE-001-1219 · Where a bill of `vatNotCredited` sits: the IVA its own entry
+ * put on the received-IVA accounts (`creditable`, zero for a `whole` one), and
+ * the accounts that took the rest. A standing reclassification to the
+ * non-deductible expense counts, since it moved both, so a reclassified bill
+ * reads as booked there. The bill's lines do not answer it: a non-deductible
+ * bill, a third party's and a split meal keep the expense account on theirs.
+ * Tax and withholding accounts are left out; a received credit note, which
+ * lowers what this returns, carries none of them.
+ */
+export async function placementOfUncreditedBill(
+  client: pg.PoolClient, entityId: string, billId: string
+): Promise<{ creditable: string; accounts: BillPlacement[] }> {
+  const { rows } = await client.query<{ account_id: string; amount: string; vat: boolean; not_credited: boolean }>(
+    `SELECT l.account_id, SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0))::text AS amount, r.vat,
+            r.not_credited OR bool_or(je.source_type = 'ai_draft' AND l.debit_amount > 0) AS not_credited
+       FROM bills b
+       JOIN journal_entries je ON je.entity_id = b.entity_id AND je.status = 'posted'
+        AND ((je.id = b.journal_entry_id AND je.source_type = 'bill' AND je.source_id = b.id)
+          OR (je.source_type = 'ai_draft' AND je.reversed_by_entry_id IS NULL AND je.id IN (
+                SELECT d.journal_entry_id FROM ai_drafts d
+                 WHERE d.entity_id = $1 AND d.status = 'approved' AND d.ai_model = $4
+                   AND d.payload->>'reference' = $3 || b.id::text)))
+       JOIN journal_entry_lines l ON l.journal_entry_id = je.id
+       JOIN accounts a ON a.id = l.account_id
+      CROSS JOIN LATERAL (
+        SELECT COALESCE(bool_or(ar.role = ANY($5::text[])), false) AS vat, COALESCE(bool_or(ar.role = ANY($6::text[])), false) AS not_credited
+          FROM account_roles ar WHERE ar.entity_id = $1 AND ar.account_id = l.account_id AND ar.qualifier IS NULL) r
+      WHERE b.entity_id = $1 AND b.id = $2
+        AND (r.vat OR r.not_credited OR je.source_type = 'ai_draft'
+          OR EXISTS (SELECT 1 FROM bill_lines bl WHERE bl.bill_id = b.id AND bl.account_id = l.account_id))
+      GROUP BY l.account_id, a.code, r.vat, r.not_credited
+      ORDER BY a.code COLLATE "C"`,
+    [entityId, billId, CASH_RECLASS_REFERENCE_PREFIX, CASH_RECLASS_PRODUCER, RECEIVED_IVA_ROLES, VAT_NOT_CREDITED_ROLES]
+  );
+  // NOTE: the VAT accounts are netted together: a reclassification credits the IVA in 1130 or 1135, whichever held it.
+  const creditable = rows.filter((r) => r.vat).reduce((sum, r) => sum.plus(r.amount), new Decimal(0));
+  return {
+    creditable: Decimal.max(creditable, 0).toFixed(SCALE),
+    accounts: rows.filter((r) => !r.vat && new Decimal(r.amount).greaterThan(0))
+      .map((r) => ({ accountId: r.account_id, amount: r.amount, notCredited: r.not_credited })),
+  };
+}
+
 /**
  * What a payment releases from the pending-IVA account, per document.
  *

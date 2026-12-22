@@ -3274,7 +3274,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     category: 'contable',
     question: 'When a vendor sends a credit note for a bill, which account takes the cost it lowers?',
     impact:
-      'Governs the entry of a received credit note posted from the inbox (`bill inbox run`). With "bill_accounts" the cost goes back to the expense accounts the bill debited, in proportion to its lines. With "purchase_returns" it goes to purchase returns and discounts (5200), whatever the bill debited. The payable and the VAT move the same either way.',
+      'Governs the entry of a received credit note posted from the inbox (`bill inbox run`). With "bill_accounts" the cost goes back to the expense accounts the bill debited, in proportion to its lines. With "purchase_returns" it goes to purchase returns and discounts (5200), whatever the bill debited. The payable and the VAT move the same either way: VAT that was not creditable leaves the account the bill put it in. A bill owed by a third party has no cost, so its note lowers what the third party owes under either answer.',
     options: [
       { value: 'bill_accounts', label: 'The accounts the bill debited: the note reverses what was booked' },
       { value: 'purchase_returns', label: 'Purchase returns and discounts (5200): what vendors give back is shown apart' },

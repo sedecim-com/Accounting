@@ -502,6 +502,8 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
         });
         continue;
       }
+      // MNE-001-1219: its VAT left the account that took its bill's, and no month declared the balance it lowered.
+      if (n.breakdown === null && n.reversedOn === null && n.billNotCredited) continue;
       if (n.breakdown === null && n.reversedOn === null) {
         hallazgos.push({
           codigo: 'DIOT-CREDIT-NOTE-WITHOUT-VAT', severidad: 'aviso', ...ref,

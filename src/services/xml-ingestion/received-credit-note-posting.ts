@@ -1,17 +1,20 @@
 import Decimal from 'decimal.js';
+import type pg from 'pg';
 import { query, withTransaction } from '../../database/connection.js';
 import { JournalEntryType, type JournalEntry } from '../../types/index.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import { AccountingError, NotFoundError } from '../../utils/errors.js';
 import { attestEntryAsync, createJournalEntry } from '../accounting/posting.js';
-import { entityUsesCashBasisIva, receivedVatStillParked, reclassRoles } from '../accounting/iva-cash-basis.js';
+import {
+  RELEASE_DECIMALS, entityUsesCashBasisIva, ivaToReclassify, placementOfUncreditedBill, receivedVatStillParked, reclassRoles, vatNotCredited,
+} from '../accounting/iva-cash-basis.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { purchaseTaxIsCost } from '../accounting/purchase-tax-cost.js';
 import { CFDIParser } from './cfdi-parser.js';
 import { extractFacts, relatedUuids } from './cfdi-facts.js';
 import {
   PAYABLE, SPREAD_KEY, VENDOR_CREDIT_NOTE_SOURCE, planOf, splitNoteVat, spreadCost,
-  type ReceivedCreditNoteCost, type ReceivedCreditNoteSpread, type RelatedBill,
+  type CostCredit, type NoteShare, type ReceivedCreditNoteCost, type ReceivedCreditNoteSpread, type RelatedBill,
 } from './received-credit-note.js';
 
 // NOTE: its own file, not received-credit-note.ts: the lists of AP and of parked
@@ -108,15 +111,22 @@ export async function postReceivedCreditNote(
       if (!account) throw new AccountingError('MISSING_ROLE_ACCOUNT', `The entity has no account with the role ${role}.`);
       return account.account_id;
     };
+    const notCredited = await vatNotCredited(client, entityId, plan.shares.map(({ bill }) => bill.id));
     const entries: JournalEntry[] = [];
     for (const { bill, total: share, vat } of plan.shares) {
       // MNE-001-1056: the note's VAT leaves where its bill's entry put it. On an entity whose purchase tax
       // is cost, a bill whose VAT went into the cost of its lines gets it back out of them, with the rest
       // of the note; a bill of such an entity that holds its VAT on an account (posted before) keeps the rule below.
       const vatInCost = purchaseTaxIsCost(source) && bill.vatInCost;
+      // MNE-001-1219: and a bill whose VAT was not credited, or only its deductible share, gets it back out of the
+      // accounts that took it: 1130 never held it, so nothing of it lowers the creditable VAT (LIVA arts. 5o. fr. I and 7o.).
+      const uncredited = !vatInCost && (notCredited.whole.has(bill.id) || notCredited.part.has(bill.id))
+        ? await uncreditedSplit(client, entityId, { bill, total: share, vat }, notCredited.thirdParty.has(bill.id) ? 'bill_accounts' : policy)
+        : null;
+      const creditedVat = uncredited?.creditable ?? vat;
       const split = vatInCost
         ? splitNoteVat(0, 0)
-        : splitNoteVat(vat, cashBasis ? await receivedVatStillParked(client, entityId, bill.id) : 0);
+        : splitNoteVat(creditedVat, cashBasis ? await receivedVatStillParked(client, entityId, bill.id) : 0);
       const description = `Credit note ${note.uuid} on bill ${bill.billNumber}` +
         (bills.length > 1 ? ` (${share} of ${new Decimal(note.total).toFixed(2)}, ${SPREAD_KEY}=${spread})` : '') +
         (today ? ` (note of ${noteDay}, posted today under cfdi_periodo_cerrado=periodo_actual)` : '');
@@ -125,7 +135,7 @@ export async function postReceivedCreditNote(
         { role: creditable, amount: split.fromCreditable },
         ...(vatInCost
           ? spreadCost(share, bill.lines.map((l) => ({ ...l, amount: new Decimal(l.amount).plus(l.tax ?? 0).toFixed(4) })), policy)
-          : spreadCost(new Decimal(share).minus(vat), bill.lines, policy)),
+          : uncredited?.cost ?? spreadCost(new Decimal(share).minus(vat), bill.lines, policy)),
       ].filter((credit) => new Decimal(credit.amount).greaterThan(0));
       const total = new Decimal(share).toFixed(4);
       entries.push(await createJournalEntry(
@@ -154,4 +164,33 @@ export async function postReceivedCreditNote(
   // The transaction is this function's, so the attestation is too: only after the commit is the entry there.
   for (const written of posted) attestEntryAsync(source.tenant_id, entityId, written.id);
   return entry;
+}
+
+/**
+ * MNE-001-1219 · A note's share on a bill whose VAT the ledger did not credit, or only in part (`vatNotCredited`).
+ *
+ * `creditable` is the part of the note's VAT that lowers the creditable VAT: the share the bill put on a VAT account,
+ * by the cumulative target its payments release by (MNE-001-1031), so notes and payments add up to it. The rest leaves
+ * the accounts the bill was booked to, with the cost under `bill_accounts`; under `purchase_returns` the cost goes
+ * where the key says and the VAT still leaves the account that took it. What a third party owes is no cost of the
+ * entity, so its caller passes `bill_accounts` whatever the key says. Null when the bill credited all its VAT.
+ */
+async function uncreditedSplit(
+  client: pg.PoolClient, entityId: string, { bill, total, vat }: NoteShare<RelatedBill & { id: string }>, policy: ReceivedCreditNoteCost
+): Promise<{ creditable: string; cost: CostCredit[] } | null> {
+  const placed = await placementOfUncreditedBill(client, entityId, bill.id);
+  if (new Decimal(placed.creditable).greaterThanOrEqualTo(bill.taxAmount)) return null;
+  const target = ivaToReclassify({
+    ivaTotal: placed.creditable, documentTotal: bill.totalAmount,
+    priorApplied: new Decimal(bill.totalAmount).minus(bill.amountDue).toFixed(4), appliedNow: total,
+  }, RELEASE_DECIMALS);
+  const creditable = Decimal.min(target, vat);
+  const accounts = placed.accounts.map((account) => ({ ...account, roles: [] }));
+  const cost = policy === 'bill_accounts'
+    ? spreadCost(new Decimal(total).minus(creditable), accounts, policy)
+    : [
+        ...spreadCost(new Decimal(total).minus(vat), accounts, policy),
+        ...spreadCost(new Decimal(vat).minus(creditable), accounts.filter((account) => account.notCredited), 'bill_accounts'),
+      ];
+  return { creditable: creditable.toFixed(4), cost };
 }
