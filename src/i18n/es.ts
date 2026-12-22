@@ -937,6 +937,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.sua.sheet.first_line':
     'Cédula de cotejo de las cuotas del IMSS y del INFONAVIT de {period}: las cuotas de los recibos aprobados del mes, cotejadas contra el pasivo patronal. NO es el archivo de importación del SUA: el SUA no lo importa.',
   // ---- end of MNE-001-929 ----
+  // ---- MNE-001-1222 (#1330): the IDSE batch says it is a draft; see en.ts ----
+  'payroll.idse.draft.first_line':
+    '{count, plural, one {BORRADOR de # movimiento afiliatorio} other {BORRADOR de # movimientos afiliatorios}} ante el IMSS, para que una persona lo revise. NO es el archivo de carga del IDSE: sus registros no siguen el formato oficial del IMSS, así que no lo subas.',
+  // ---- end of MNE-001-1222 ----
   // ---- MNE-001-278 · the payroll CFDI's issuer and receiver from their own records; see en.ts ----
   'error.VALIDATION_ERROR.payroll.cfdi_parties_missing':
     'El recibo {id} no se timbró: su CFDI de nómina necesita datos que no están registrados, y en su lugar no se ' +
@@ -7855,6 +7859,11 @@ export const ES: Record<keyof typeof EN, string> = {
     '{flags}: una pension_alimenticia no lleva ninguna. Contestan los topes del título III de la CCPA y la exención de la Pub 1494 de una orden estadounidense; la LFT no pone tope a la pensión alimenticia, y la cifra que escribió el juez es la orden. Quítalas. No se escribió nada.',
   'error.VALIDATION_ERROR.payroll.maintenance_above_net':
     'Se rechaza el recibo de {employee}: sus órdenes de pensión alimenticia retienen {withheld} y le quedan {available} después de los impuestos y de los demás descuentos. La ley no pone tope a la pensión alimenticia (LFT arts. 97 fr. I y 110 fr. V), así que no se recorta, y no se puede retener dinero que no existe. Órdenes: {orders}. Coteja el importe registrado con el oficio del juzgado, o archiva la orden que ya no aplica. No se escribió nada.',
+  // MNE-001-1221 (#1330): a Mexican net below zero; see en.ts.
+  'error.VALIDATION_ERROR.payroll.negative_net':
+    'Se rechaza el recibo de {employee}: paga {income} y {count, plural, =0 {no lleva ningún descuento} other {sus descuentos suman {withheld}}}, así que su neto sería {net}. {count, plural, =0 {} other {Descuentos, del mayor al menor: {deductions}. }}Un recibo no puede pagar menos de cero, y ningún descuento se recorta solo. Baja o quita el descuento que no cabe, o corrige las percepciones, y vuelve a calcular la corrida. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.negative_net.item':
+    '{type, select, isr {ISR} imss_employee {cuota obrera del IMSS} infonavit_credit {crédito INFONAVIT} other {{type}}} {amount}',
   'payrun.type_unknown': 'se esperaba uno de {types}',
   // ==== end of I8b · payroll ====
   // ==== I8b · run-time strings by key, family report (MNE-001-807, issue #150) ====

@@ -185,6 +185,13 @@ describe('MNE-001-813 · the details init prints in its infrastructure step', ()
       expect(four.es.detail).toBe('4 sin aplicar: 001_a.sql, 002_b.sql, 003_c.sql…');
       expect(four.es.fix).toBe('npm run migrate');
 
+      // MNE-001-1223: a database that was never migrated has no such table.
+      answer(['FROM public.migrations', Object.assign(new Error('no such table'), { code: '42P01' })]);
+      const never = await both(() => checkMigrations({ migrationsDir: dir }));
+      expect(never.en).toMatchObject({ level: 'fail', detail: four.en.detail });
+      answer(['FROM public.migrations', Object.assign(new Error('no permission'), { code: '42501' })]);
+      await expect(checkMigrations({ migrationsDir: dir })).rejects.toThrow('no permission');
+
       answer(['FROM public.migrations', ['001_a.sql', '002_b.sql', '003_c.sql'].map((filename) => ({ filename }))]);
       const one = await both(() => checkMigrations({ migrationsDir: dir }));
       expect(one.en.detail).toBe('1 unapplied: 004_d.sql');
