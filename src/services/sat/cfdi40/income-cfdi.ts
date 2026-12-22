@@ -2,6 +2,7 @@ import { XMLBuilder } from 'fast-xml-parser';
 import Decimal from 'decimal.js';
 import { ValidationError } from '../../../utils/errors.js';
 import { validateAgainstCfdi40Xsd, type Cfdi40Verdict } from './official-xsd.js';
+import { cfdiTimestampAt } from './place-of-issue-clock.js';
 
 // ============================================================
 // CFDI 4.0 TIPO I (ingreso) FROM AN INVOICE (#105 · MNE-001-295)
@@ -76,8 +77,8 @@ export interface CfdiInvoice {
 }
 
 export interface IncomeCfdiInput {
-  /** Emission moment in the issuer's local time, `YYYY-MM-DDThh:mm:ss`. */
-  issuedAt: string;
+  /** The moment of issue; Fecha writes it on the wall clock of the issuer's postal code (MNE-001-768). */
+  issuedAt: Date;
   invoice: CfdiInvoice;
   issuer: CfdiIssuer;
   receiver: CfdiReceiver;
@@ -239,7 +240,7 @@ export function buildIncomeCfdiXml(input: IncomeCfdiInput): string {
     '@_xsi:schemaLocation': SCHEMA_LOCATION,
     '@_Version': '4.0',
     '@_Folio': input.invoice.invoiceNumber,
-    '@_Fecha': input.issuedAt,
+    '@_Fecha': cfdiTimestampAt((input.issuer.postalCode ?? '').trim(), input.issuedAt),
     '@_FormaPago': PAYMENT_FORM,
     '@_SubTotal': money(subtotal),
     '@_Moneda': input.invoice.currencyCode,

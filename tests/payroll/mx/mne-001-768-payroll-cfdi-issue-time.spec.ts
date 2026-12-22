@@ -130,9 +130,9 @@ describe('MNE-001-768 · Fecha is the local time of the place of issue', () => {
     ['80000', 'the Pacific, -7', '2026-11-30T21:15:30'],
     ['22000', 'the northwest in winter, -8', '2026-11-30T20:15:30'],
     ['88000', 'the northern border in winter, -6', '2026-11-30T22:15:30'],
-  ])('issued from %s (%s)', async (code, _zone, fecha) => {
+  ])('issued from %s (%s)', async (code, _zone, issued) => {
     const xml = await stamp({ entity_postal_code: code }, AT);
-    expect(attrs(xml, 'cfdi:Comprobante')).toMatchObject({ Fecha: fecha, LugarExpedicion: code, Folio: 'NOM-E-768-2026-11-30' });
+    expect(attrs(xml, 'cfdi:Comprobante')).toMatchObject({ Fecha: issued, LugarExpedicion: code, Folio: 'NOM-E-768-2026-11-30' });
     expect(attrs(xml, 'nomina12:Nomina').FechaPago).toBe('2026-11-30');
     expect(bothSchemas(xml)).toEqual({ voucher: [], complement: [] });
   });
