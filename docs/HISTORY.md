@@ -18,7 +18,7 @@ Este documento reconstruye, **verificado contra `git log` y contra `gh pr view` 
 - El más alto registrado es el **#1662**.
 - **13** commits directos a `main`, de antes del flujo por PR (la fila «—» del Sprint 1).
 
-CI lo verifica con `--check`, que falla cuando un PR lleva más de **7 días** fusionado sin aparecer aquí. La gracia existe para que una fusión no ponga en rojo los demás PRs abiertos; el techo, para que el documento no pueda pudrirse.
+CI lo verifica con `--check`, que falla cuando un PR lleva más de **7 días** fusionado a `develop` sin aparecer aquí, también cuando mira `release` o `main`, donde el PR llega dentro de una fusión de promoción (ADR-0008). La gracia existe para que una fusión no ponga en rojo los demás PRs abiertos; el techo, para que el documento no pueda pudrirse.
 
 <!-- HISTORIAL-GENERADO:FIN -->
 
