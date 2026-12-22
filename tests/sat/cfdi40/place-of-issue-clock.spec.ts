@@ -72,9 +72,9 @@ describe('Ciudad Juárez, where the catalogue and IANA contradict each other', (
     const catalogue = placeOfIssueZone('32000')!;
     expect([catalogue.winter, catalogue.summer]).toEqual([-6, -7]);
     for (const [at, hours] of [[WINTER, catalogue.winter], [SUMMER, catalogue.summer]] as const) {
-      const fecha = Date.parse(`${cfdiTimestampAt('32000', at)}Z`);
+      const stamp = Date.parse(`${cfdiTimestampAt('32000', at)}Z`);
       for (const now of [at.getTime() + hours * 3_600_000, Date.parse(`${f.format(at).replace(' ', 'T')}Z`)]) {
-        expect([0, 3_600_000]).toContain(now - fecha);
+        expect([0, 3_600_000]).toContain(now - stamp);
       }
     }
   });
