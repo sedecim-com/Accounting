@@ -16,7 +16,7 @@ import { t } from '../../../src/i18n/index.js';
 const PREFIX = 'income_tax.depreciation_max_rate.';
 const seeded = LEGAL_PARAMETERS_SEED.filter((p) => p.key.startsWith(PREFIX));
 const MIGRATION = readFileSync(
-  join(process.cwd(), 'src/database/migrations/416_an_asset_class_carries_its_art_34_or_35_rate.sql'),
+  join(process.cwd(), 'src/database/migrations/412_an_asset_class_carries_its_art_34_or_35_rate.sql'),
   'utf8'
 ).replace(/\s+/g, ' ');
 
