@@ -187,7 +187,13 @@ describe('registro del comando closing', () => {
     expect(hojas.pack).toContain('paquete');
     // MNE-001-083 (#305) adds the fx group and its one leaf, the closing revaluation.
     expect(hojas.fx).toContain('cambio');
-    expect(Object.keys(hojas).sort()).toEqual(['check', 'explain', 'fx', 'pack', 'preview', 'run']);
+    // MNE-001-869 (#1068) adds the attestation group and its one leaf, the signature a person records.
+    expect(hojas.attestation).toContain('atestacion');
+    expect(Object.keys(hojas).sort()).toEqual(['attestation', 'check', 'explain', 'fx', 'pack', 'preview', 'run']);
+    const attestationLeaves = (closing?.commands.find((c) => c.name() === 'attestation')?.commands ?? []).map(
+      (c) => [c.name(), c.aliases()]
+    );
+    expect(attestationLeaves).toEqual([['record', ['registrar']]]);
     const fxLeaves = (closing?.commands.find((c) => c.name() === 'fx')?.commands ?? []).map((c) => [c.name(), c.aliases()]);
     expect(fxLeaves).toEqual([['revalue', ['revaluar']]]);
 
