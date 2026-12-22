@@ -7,7 +7,10 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
-import { drainAttestations } from '../../src/services/accounting/posting.js';
+import {
+  createJournalEntry, drainAttestations, postJournalEntry, reverseJournalEntry, voidJournalEntry,
+} from '../../src/services/accounting/posting.js';
+import { JournalEntryType } from '../../src/types/index.js';
 import { seedPolicies, resolvePolicy, reopenPolicy } from '../../src/services/policy/policy-service.js';
 import { registerEntryCommand } from '../../src/cli/entry-command.js';
 import { registerBatchCommand } from '../../src/cli/batch-command.js';
@@ -27,6 +30,11 @@ import { logger } from '../../src/utils/logger.js';
 // No ids are picked by hand: the spec types `--user <email>` into
 // `entry import`, `batch check`, `batch post` and `batch reverse`, and reads
 // what the ledger and the audit log hold afterwards. Synthetic data only.
+//
+// MNE-001-1186 · THE SAME UNDO, ENTRY BY ENTRY. `entry reverse` and
+// `entry void` of an entry the batch posted asked nothing either, so the
+// importer refused at `batch reverse` undid the batch one entry at a time.
+// They follow the same rule now; a manual entry is reversed as before.
 // ============================================================
 
 let f: Fixture;
@@ -51,8 +59,9 @@ async function cli(family: 'entry' | 'batch', ...argv: string[]): Promise<Run> {
     palette: { dim: id, bold: id, cyan: id, red: id, green: id, yellow: id } as never,
     shutdown: (c: number) => { r.exitCode = c; },
     reportError: (e: unknown) => {
-      const err = e as { code?: string; message?: string };
-      r.errors.push({ code: err.code, message: String(err.message ?? e) });
+      // `entry` translates the domain error to the exit contract and keeps its code in `detail`.
+      const err = e as { code?: string; message?: string; detail?: { code?: string } };
+      r.errors.push({ code: err.code ?? err.detail?.code, message: String(err.message ?? e) });
     },
     confirm: () => Promise.resolve(true),
     home: dir,
@@ -233,5 +242,109 @@ describe('G3 · the importer cannot reverse their own batch from the terminal', 
       mirroredBy: [ana.id],
       audit: [{ user_id: ana.id, reason: 'duplicated file', sod: null }],
     });
+  });
+});
+
+/** The number of the batch's one entry. */
+async function entryOf(batchId: string): Promise<{ id: string; number: string }> {
+  const r = await query<{ id: string; number: string }>(
+    `SELECT je.id, je.entry_number AS number
+       FROM journal_entries je
+       JOIN journal_entry_import_rows r ON r.id = je.source_id AND r.tenant_id = $2 AND r.batch_id = $1
+      WHERE je.entity_id = $3 AND je.source_type = 'import_batch'`,
+    [batchId, f.tenantId, f.entityId]
+  );
+  expect(r.rows).toHaveLength(1);
+  return r.rows[0];
+}
+
+/** The segregation notes the audit log keeps about one entry. */
+async function notesOf(entryId: string): Promise<Array<{ user_id: string; sod: string }>> {
+  const r = await query<{ user_id: string; sod: string }>(
+    `SELECT user_id::text AS user_id, new_values->>'sod' AS sod
+       FROM audit_log
+      WHERE tenant_id = $1 AND entity_type = 'journal_entries' AND entity_id = $2 AND new_values ? 'sod'`,
+    [f.tenantId, entryId]
+  );
+  return r.rows;
+}
+
+describe.each(['reverse', 'void'] as const)('MNE-001-1186 · nor undo it with `entry %s`', (verb) => {
+  it('refuses the importer naming `batch reverse`, the preview too, writes nothing, and lets the poster through', async () => {
+    await policy('exigir');
+    const batchId = await postedBatch(ana, beto, `entry-${verb}-own-batch`);
+    const entry = await entryOf(batchId);
+
+    const own = await cli('entry', verb, entry.number, '--yes', '--reason', 'wrong month', '--user', ana.email);
+    expect(own.errors.map((e) => e.code)).toEqual(['SOD_QUIEN_CREA_NO_POSTEA']);
+    expect(own.errors[0].message).toContain(entry.number);
+    expect(own.errors[0].message).toContain(`mnemosine batch reverse ${batchId}`);
+    expect(own.exitCode).toBe(5);
+
+    const preview = await cli('entry', verb, entry.number, '--dry-run', '--user', ana.email);
+    expect(preview.errors.map((e) => e.code)).toEqual(['SOD_QUIEN_CREA_NO_POSTEA']);
+
+    // The door of the REST route is the service itself.
+    const byService = verb === 'reverse'
+      ? reverseJournalEntry(entry.id, ana.id, { reason: 'wrong month' })
+      : voidJournalEntry(entry.id, ana.id, 'wrong month');
+    await expect(byService).rejects.toMatchObject({ code: 'SOD_QUIEN_CREA_NO_POSTEA', statusCode: 422 });
+    expect((await reversalOf(batchId)).mirroredBy).toEqual([null]);
+
+    const second = await cli('entry', verb, entry.number, '--yes', '--reason', 'wrong month', '--user', beto.email);
+    expect(second.errors).toEqual([]);
+    expect((await reversalOf(batchId)).mirroredBy).toEqual([beto.id]);
+    expect(await notesOf(entry.id)).toEqual([]);
+  });
+
+  it('recognises the importer of a batch staged before MNE-001-642 by their e-mail', async () => {
+    await policy('exigir');
+    const batchId = await postedBatch(ana, beto, `entry-${verb}-staged-before`);
+    const old = await query(
+      `UPDATE journal_entry_import_batches SET created_by = $3
+        WHERE id = $1 AND tenant_id = $2 AND status = 'posted'`,
+      [batchId, f.tenantId, ana.email]
+    );
+    expect(old.rowCount).toBe(1);
+    const { number } = await entryOf(batchId);
+    const own = await cli('entry', verb, number, '--yes', '--reason', 'wrong month', '--user', ana.email);
+    expect(own.errors.map((e) => e.code)).toEqual(['SOD_QUIEN_CREA_NO_POSTEA']);
+    expect((await reversalOf(batchId)).mirroredBy).toEqual([null]);
+  });
+
+  it('with the policy on `alertar` it goes through and the audit row of the act keeps the note, once', async () => {
+    await policy('alertar');
+    const batchId = await postedBatch(ana, ana, `entry-${verb}-alert-only`);
+    const entry = await entryOf(batchId);
+    const own = await cli('entry', verb, entry.number, '--yes', '--reason', 'duplicated file', '--user', ana.email);
+    expect(own.errors).toEqual([]);
+    expect((await reversalOf(batchId)).mirroredBy).toEqual([ana.id]);
+    expect(await notesOf(entry.id)).toEqual([{ user_id: ana.id, sod: expect.stringMatching(/^SoD: /) as string }]);
+  });
+
+  it('with the policy off nothing changes', async () => {
+    await policy('off');
+    const batchId = await postedBatch(ana, ana, `entry-${verb}-policy-off`);
+    const entry = await entryOf(batchId);
+    const own = await cli('entry', verb, entry.number, '--yes', '--reason', 'duplicated file', '--user', ana.email);
+    expect(own.errors).toEqual([]);
+    expect((await reversalOf(batchId)).mirroredBy).toEqual([ana.id]);
+    expect(await notesOf(entry.id)).toEqual([]);
+  });
+
+  it('a manual entry is undone by whoever wrote it, also under `exigir`', async () => {
+    await policy('exigir');
+    const manual = await createJournalEntry(
+      f.entityId, '2026-08-15', JournalEntryType.STANDARD, `manual for ${verb}`,
+      [
+        { account_id: f.roles.banco, debit_amount: '1250.00', credit_amount: null, description: 'debit' },
+        { account_id: f.roles.cxc, debit_amount: null, credit_amount: '1250.00', description: 'credit' },
+      ],
+      ana.id
+    );
+    await postJournalEntry(manual.id, beto.id);
+    const own = await cli('entry', verb, manual.entry_number, '--yes', '--reason', 'wrong month', '--user', ana.email);
+    expect(own.errors).toEqual([]);
+    expect(await notesOf(manual.id)).toEqual([]);
   });
 });

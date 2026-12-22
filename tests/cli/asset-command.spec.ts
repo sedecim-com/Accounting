@@ -58,7 +58,7 @@ let violations: ReturnType<typeof auditProgram>;
  */
 const risks = new Map<string, ReturnType<typeof riskOf>>();
 
-const LEAVES = ['asset create', 'asset edit', 'asset retire', 'asset dispose', 'asset restore', 'asset sale apply', 'asset book diff', 'asset tax-schedule export', 'asset category seed', 'asset category create', 'depreciation run', 'depreciation post'];
+const LEAVES = ['asset create', 'asset edit', 'asset retire', 'asset dispose', 'asset restore', 'asset sale apply', 'asset book diff', 'asset list', 'asset show', 'asset tax-schedule export', 'asset category seed', 'asset category create', 'depreciation run', 'depreciation post'];
 
 beforeAll(() => {
   program = new Command('mnemosine');
@@ -91,7 +91,7 @@ describe('the rulebook', () => {
     expect(violations).toEqual([]);
   });
 
-  it('ships exactly the declared leaves (three of phase 1, category seed of #322, asset edit and asset retire of MNE-001-880, asset dispose and asset restore of MNE-001-879, asset sale apply of MNE-001-1061, asset book diff of MNE-001-885, asset tax-schedule export of MNE-001-917, asset category create of MNE-001-887) and no invented surface', () => {
+  it('ships exactly the declared leaves (three of phase 1, category seed of #322, asset edit and asset retire of MNE-001-880, asset dispose and asset restore of MNE-001-879, asset sale apply of MNE-001-1061, asset book diff of MNE-001-885, asset tax-schedule export of MNE-001-917, asset category create of MNE-001-887, asset list and asset show of MNE-001-886) and no invented surface', () => {
     const hojas: string[] = [];
     const walk = (cmd: Command, prefix: string[]) => {
       const path = [...prefix, cmd.name()];
@@ -123,6 +123,8 @@ describe('the bilingual surface', () => {
     'asset book diff': 'comparar',
     'asset tax-schedule': 'cedula-fiscal',
     'asset tax-schedule export': 'exportar',
+    'asset list': 'listar',
+    'asset show': 'ver',
     'asset category': 'categoria',
     'asset category seed': 'sembrar',
     'asset category create': 'crear',
@@ -248,7 +250,7 @@ describe('the flags the catalog names', () => {
       '--in-service', '--cost', '--salvage', '--life-years', '--life-months',
       '--asset-account', '--accum-account', '--expense-account', '--capitalized',
       '--source-entry', '--number', '--serial', '--location', '--description',
-      '--effective', '--undo', '--proceeds', '--proceeds-account', '--macrs-class', '--lisr-rate',
+      '--effective', '--undo', '--proceeds', '--proceeds-account', '--macrs-class', '--lisr-rate', '--opening-accumulated',
     ]) {
       expect(Object.prototype.hasOwnProperty.call(FLAG_DICTIONARY, flag), flag).toBe(true);
       expect(FLAG_DICTIONARY[flag], flag).toBeNull();
@@ -293,6 +295,16 @@ describe('the flags the catalog names', () => {
     );
     expect(risks.get('asset sale apply')).toMatchObject({ risk: 'irreversible', agentAllowed: false });
     expect(risks.get('asset sale apply')?.llave).toHaveProperty('innecesaria');
+  });
+
+  it('`asset list` and `asset show` read the register, the agent may call them; `asset create` takes the opening accumulated depreciation (MNE-001-886)', () => {
+    expect(longs('asset list')).toEqual(expect.arrayContaining(['--status', '--limit', '--entity', '--format', '--output']));
+    expect(find('asset list').options.find((o) => o.long === '--status')?.short).toBe('-s');
+    expect(longs('asset show')).toEqual(expect.arrayContaining(['--entity', '--format', '--fields']));
+    expect(risks.get('asset list')).toMatchObject({ risk: 'lectura', agentAllowed: true });
+    expect(risks.get('asset show')).toMatchObject({ risk: 'lectura', agentAllowed: true });
+    expect(longs('asset create')).toContain('--opening-accumulated');
+    expect(risks.get('asset create')?.writes).toBe('fixed_assets (record) + entity_sequences (number) + audit_log; no journal entry');
   });
 
   it('`asset book diff` compares the two books: a read the agent may call, on the verb `diff` (MNE-001-885 part 2)', () => {

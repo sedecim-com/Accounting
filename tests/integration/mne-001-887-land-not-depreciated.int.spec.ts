@@ -104,6 +104,9 @@ describe('a class of land and its asset', () => {
   it('asset create registers the land with no life and no tax rate; a typed life is refused', async () => {
     expect(await refusal(plot(f, classId, { useful_life_months: 120 }), 'useful_life_months'))
       .toBe('error.VALIDATION_ERROR.asset.non_depreciable_with_life');
+    // MNE-001-886: land never had depreciation elsewhere either.
+    expect(await refusal(plot(f, classId, { opening_accumulated_depreciation: '100.00' }), 'opening_accumulated_depreciation'))
+      .toBe('error.VALIDATION_ERROR.asset.non_depreciable_with_life');
     const a = await plot(f, classId);
     land = a;
     expect(a).toMatchObject({ useful_life_years: null, useful_life_months: null, tax_rate: null, non_depreciable: true, avisos: [] });
