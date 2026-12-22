@@ -244,6 +244,34 @@ definida) — la NIF define QUÉ es PPyE, no el monto mínimo.
   la ficha. Un camión de la misma clase (art. 34 fr. VI) y el automóvil de una
   arrendadora que lo destina sólo a arrendar se dan de alta sin la bandera.
 
+- **La deducción del año se actualiza por el INPC (LISR art. 31;
+  MNE-001-917).** Texto vigente (Cámara de Diputados, «Última Reforma DOF
+  13-11-2026», https://www.diputados.gob.mx/LeyesBiblio/pdf/LISR.pdf, leído
+  el 2026-12-22): «Los contribuyentes ajustarán la deducción determinada en
+  los términos de los párrafos primero y sexto de este artículo,
+  multiplicándola por el factor de actualización correspondiente al periodo
+  comprendido desde el mes en el que se adquirió el bien y hasta el último
+  mes de la primera mitad del periodo en el que el bien haya sido utilizado
+  durante el ejercicio por el que se efectúe la deducción.» Con meses
+  impares, el último mes de la primera mitad es «el mes inmediato anterior
+  al que corresponda la mitad del periodo». `asset tax-schedule export --year
+  <año>` da la cédula por activo: la deducción del calendario fiscal en el
+  año, los meses de uso, el INPC del mes de adquisición y el del último mes
+  de la primera mitad con su base, el factor a cuatro decimales (art. 6 fr.
+  II) y la deducción actualizada. Ejemplo: 43,750.00 con índices 130.0000 y
+  136.5000 da factor 1.0500 y 45,937.50. Un factor menor que 1 se muestra y
+  se aplica 1 (CFF art. 17-A, citado arriba en la venta de activo fijo). Los
+  meses de uso son los que dedujo el calendario fiscal en el año: en el año
+  en que termina la deducción, el periodo acaba con ella, porque el primer
+  párrafo la mide por meses «con las mismas reglas que se aplican para los
+  ejercicios irregulares». Falla cerrado por activo, nombra el motivo, lo
+  deja fuera del total y sale con 4: un mes sin correr, un solo mes de uso,
+  un INPC que falta o en otra base, o renglones vivos en el libro que el
+  panel no contabiliza. De un activo vendido en el año trae sólo los meses
+  anteriores a la venta; lo pendiente está en la cédula de la venta
+  (MNE-001-1045). Lo pendiente de un activo que se desechó o se retiró no lo
+  calcula. No postea nada ni cambia ninguno de los dos calendarios.
+
 ## C-8 — Intangibles
 
 Se capitalizan si son identificables, controlados y con beneficios futuros

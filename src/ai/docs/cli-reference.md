@@ -7880,6 +7880,7 @@ Commands:
   list|listar [options]                  The asset register: cost, accumulated depreciation (opening and posted) and book value, per asset
   show|ver [options] <asset>             One asset: its cost, its accumulated depreciation (the opening one and what this system posted) and its book value
   book|libro                             The two depreciation books: the one the panel posts and the one kept beside it unposted
+  tax-schedule|cedula-fiscal             The tax schedule of the investments: what the year deducts, updated by the INPC (LISR art. 31)
   category|categoria                     Asset classes: useful life, LISR rate and the three default accounts
   help [command]                         display help for command
 ```
@@ -8270,6 +8271,54 @@ Examples:
     mnemosine asset book diff --as-of 2026-12-31
   As a file for the deferred-tax working paper:
     mnemosine asset book diff --as-of 2026-12-31 --format csv -o diferencias-2026.csv
+```
+
+### `mnemosine asset tax-schedule` (alias: cedula-fiscal)
+
+```
+Usage: mnemosine asset tax-schedule|cedula-fiscal [options] [command]
+
+The tax schedule of the investments: what the year deducts, updated by the INPC
+(LISR art. 31)
+
+Options:
+  -h, --help                 display help for command
+
+Commands:
+  export|exportar [options]  Per asset, the tax calendar's deduction of the
+                             year, the INPC factor and the updated deduction
+                             (LISR art. 31)
+  help [command]             display help for command
+```
+
+#### `mnemosine asset tax-schedule export` (alias: exportar)
+
+```
+Usage: mnemosine asset tax-schedule export|exportar [options]
+
+Per asset, the tax calendar's deduction of the year, the INPC factor and the
+updated deduction (LISR art. 31)
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <yyyy>                            the calendar year of the deduction (YYYY)
+  --base <base>                            the INPC base to read (as mnemosine inpc list prints it), when a month is loaded on more than one
+  -h, --help                               display help for command
+
+The deduction is what the tax calendar holds for the months of the year, posted or not. The factor divides the INPC of the last month of the first half of the period of use in the year by the INPC of the month of acquisition, at four decimals; one below 1 is shown and 1 is applied (CFF art. 17-A). An asset with a month not run, a single month of use, or an INPC that is missing or on another base is named, left out of the total, and makes the command exit with 4. What a sold or retired asset still had to deduct is not here. Nothing is posted or written.
+
+Examples:
+  The year, per asset:
+    mnemosine asset tax-schedule export --year 2026
+  As a file for the annual return:
+    mnemosine asset tax-schedule export --year 2026 --format csv -o deduccion-2026.csv
 ```
 
 ### `mnemosine asset category` (alias: categoria)

@@ -2075,6 +2075,38 @@ export const EN = {
   'assets.book_diff.locked':
     '{asset} is not compared: it posted rows on the {book} book, which the panel does not post now (base_depreciacion = {base}). The monthly run refuses it for the same reason.',
   // ---- end of MNE-001-885, part 2 ----
+  // ---- MNE-001-917 · asset tax-schedule export: the year's deduction updated by the INPC (issue #1069) ----
+  'help.asset.tax_schedule.description': 'The tax schedule of the investments: what the year deducts, updated by the INPC (LISR art. 31)',
+  'help.asset.tax_schedule.export.description':
+    "Per asset, the tax calendar's deduction of the year, the INPC factor and the updated deduction (LISR art. 31)",
+  'help.asset.tax_schedule.export.option.year': 'the calendar year of the deduction (YYYY)',
+  'help.asset.tax_schedule.export.option.base':
+    'the INPC base to read (as mnemosine inpc list prints it), when a month is loaded on more than one',
+  'help.asset.tax_schedule.export.footer':
+    'The deduction is what the tax calendar holds for the months of the year, posted or not. The factor divides the INPC of the last month of the first half of the period of use in the year by the INPC of the month of acquisition, at four decimals; one below 1 is shown and 1 is applied (CFF art. 17-A). An asset with a month not run, a single month of use, or an INPC that is missing or on another base is named, left out of the total, and makes the command exit with 4. What a sold or retired asset still had to deduct is not here. Nothing is posted or written.\n' +
+    '\nExamples:\n' +
+    '  The year, per asset:\n' +
+    '    mnemosine asset tax-schedule export --year 2026\n' +
+    '  As a file for the annual return:\n' +
+    '    mnemosine asset tax-schedule export --year 2026 --format csv -o deduccion-2026.csv',
+  'assets.tax_schedule.year_invalid': '--year must be a four-digit year; got "{value}".',
+  /** The line after the table: the totals of the assets computed, at the cent. */
+  'assets.tax_schedule.summary':
+    'Deduction of investments of {year}, {count, plural, one {# asset} other {# assets}}: {deduction}, updated {updated}. Nothing was posted.',
+  /** `reason` is one of assets.tax_schedule.blocked.*. */
+  'assets.tax_schedule.not_updated': '{asset} is not updated and is not in the total: {reason}.',
+  'assets.tax_schedule.factor_below_one':
+    '{asset}: the factor comes out at {factor}, below 1, so 1 is applied (CFF art. 17-A).',
+  'assets.tax_schedule.blocked.tax_book_locked':
+    'it has live rows on the book the panel does not post ({book} is posted), so its tax column would mix the two books',
+  'assets.tax_schedule.blocked.months_missing':
+    'its tax calendar has no row for {months}, so the deduction of the year is not complete. Run {count, plural, one {that month} other {those months}} (mnemosine depreciation post); what was deducted before this system started to depreciate it is not here',
+  'assets.tax_schedule.blocked.one_month_of_use':
+    'it was used a single month in the year ({month}), and with one month the last month of the first half that LISR art. 31 names falls outside the period',
+  'assets.tax_schedule.blocked.inpc': 'the INPC factor from {from} to {to} cannot be read ({detail})',
+  'error.VALIDATION_ERROR.asset.tax_schedule_not_mexican':
+    'The INPC update of the deduction of investments is Mexican law (LISR art. 31), and this entity does not keep Mexican books.',
+  // ---- end of MNE-001-917 ----
   // ---- MNE-001-886, part 1 · the opening accumulated depreciation, asset list and asset show (issue #1069) ----
   'error.VALIDATION_ERROR.asset.opening_accumulated_negative':
     'The opening accumulated depreciation cannot be negative; got {opening}. Nothing was registered.',

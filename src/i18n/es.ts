@@ -1789,6 +1789,36 @@ export const ES: Record<keyof typeof EN, string> = {
   'assets.book_diff.locked':
     '{asset} no se compara: contabilizó renglones en el libro {book}, que el panel ya no contabiliza (base_depreciacion = {base}). La corrida mensual lo rechaza por la misma razón.',
   // ---- end of MNE-001-885, part 2 ----
+  // ---- MNE-001-917 · asset tax-schedule export; see en.ts ----
+  'help.asset.tax_schedule.description': 'La cédula fiscal de las inversiones: lo que se deduce en el año, actualizado por el INPC (LISR art. 31)',
+  'help.asset.tax_schedule.export.description':
+    'Por activo, la deducción del año según el calendario fiscal, el factor del INPC y la deducción actualizada (LISR art. 31)',
+  'help.asset.tax_schedule.export.option.year': 'el año calendario de la deducción (AAAA)',
+  'help.asset.tax_schedule.export.option.base':
+    'la base del INPC que se lee (como la imprime mnemosine inpc list), cuando un mes está cargado en más de una',
+  'help.asset.tax_schedule.export.footer':
+    'La deducción es lo que tiene el calendario fiscal en los meses del año, contabilizado o no. El factor divide el INPC del último mes de la primera mitad del periodo de uso en el año entre el INPC del mes de adquisición, a cuatro decimales; uno menor que 1 se muestra y se aplica 1 (CFF art. 17-A). Un activo con un mes sin correr, con un solo mes de uso, o con un INPC que falta o está en otra base se nombra, queda fuera del total y hace que el comando salga con 4. Lo que a un activo vendido o retirado le faltaba por deducir no está aquí. No se contabiliza ni se escribe nada.\n' +
+    '\nEjemplos:\n' +
+    '  El año, por activo:\n' +
+    '    mnemosine asset tax-schedule export --year 2026\n' +
+    '  Como archivo para la declaración anual:\n' +
+    '    mnemosine asset tax-schedule export --year 2026 --format csv -o deduccion-2026.csv',
+  'assets.tax_schedule.year_invalid': '--year debe ser un año de cuatro dígitos; llegó "{value}".',
+  'assets.tax_schedule.summary':
+    'Deducción de inversiones de {year}, {count, plural, one {# activo} other {# activos}}: {deduction}, actualizada {updated}. No se contabilizó nada.',
+  'assets.tax_schedule.not_updated': '{asset} no se actualiza y no está en el total: {reason}.',
+  'assets.tax_schedule.factor_below_one':
+    '{asset}: el factor sale en {factor}, menor que 1, así que se aplica 1 (CFF art. 17-A).',
+  'assets.tax_schedule.blocked.tax_book_locked':
+    'tiene renglones vivos en el libro que el panel no contabiliza (se contabiliza {book}), así que su columna fiscal mezclaría los dos libros',
+  'assets.tax_schedule.blocked.months_missing':
+    'su calendario fiscal no tiene renglón de {months}, así que la deducción del año no está completa. Corre {count, plural, one {ese mes} other {esos meses}} (mnemosine depreciation post); lo deducido antes de que este sistema empezara a depreciarlo no está aquí',
+  'assets.tax_schedule.blocked.one_month_of_use':
+    'se usó un solo mes en el año ({month}), y con un mes el último mes de la primera mitad que nombra el art. 31 de la LISR cae fuera del periodo',
+  'assets.tax_schedule.blocked.inpc': 'no se puede leer el factor del INPC de {from} a {to} ({detail})',
+  'error.VALIDATION_ERROR.asset.tax_schedule_not_mexican':
+    'La actualización por INPC de la deducción de inversiones es ley mexicana (LISR art. 31), y esta entidad no lleva libros mexicanos.',
+  // ---- end of MNE-001-917 ----
   // ---- MNE-001-886, part 1 · the opening accumulated depreciation, asset list and asset show; see en.ts ----
   'error.VALIDATION_ERROR.asset.opening_accumulated_negative':
     'La depreciación acumulada de apertura no puede ser negativa; llegó {opening}. No se registró nada.',

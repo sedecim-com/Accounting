@@ -61,6 +61,7 @@ vi.mock('../../src/services/assets/asset-restore.js', () => ({ restoreDisposedAs
 vi.mock('../../src/services/assets/asset-dispose.js', () => ({ disposeAsset: vi.fn() }));
 vi.mock('../../src/services/assets/asset-sale-cfdi.js', () => ({ applySaleCfdi: vi.fn() }));
 vi.mock('../../src/services/assets/asset-book-diff.js', () => ({ assetBookDiff: vi.fn() }));
+vi.mock('../../src/services/fiscal/investment-deduction-schedule.js', () => ({ investmentDeductionSchedule: vi.fn() }));
 vi.mock('../../src/services/assets/asset-register.js', () => ({
   ASSET_STATUSES: ['active', 'inactive', 'disposed', 'fully_depreciated'],
   listAssets: vi.fn(),
@@ -87,6 +88,7 @@ import { restoreDisposedAsset } from '../../src/services/assets/asset-restore.js
 import { disposeAsset } from '../../src/services/assets/asset-dispose.js';
 import { applySaleCfdi } from '../../src/services/assets/asset-sale-cfdi.js';
 import { assetBookDiff, type BookDiff } from '../../src/services/assets/asset-book-diff.js';
+import { investmentDeductionSchedule, type InvestmentDeduction } from '../../src/services/fiscal/investment-deduction-schedule.js';
 import { createAssetClass } from '../../src/services/assets/asset-class-create.js';
 import { crearActivo } from '../../src/services/assets/asset-service.js';
 import { listAssets, showAsset, type AssetCard } from '../../src/services/assets/asset-register.js';
@@ -986,6 +988,66 @@ describe('Decision review #1505 · asset dispose --proceeds --vat-treatment spea
       "--vat-treatment exempt_land does not apply to AF-2026-00007: with --cfdi-uuid the VAT of the sale is its CFDI's. " +
         'Leave it out. Nothing was written.'
     );
+  });
+});
+
+describe('MNE-001-917 · asset tax-schedule export speaks by key', () => {
+  const EXPORT = ['asset', 'tax-schedule', 'export', '--entity', 'ent-1', '--year', '2026'];
+  const row = (partial: Partial<InvestmentDeduction> = {}): InvestmentDeduction => ({
+    asset_id: 'fa-1', asset_number: 'AF-2026-00001', asset_name: 'Automóvil', acquired: '2025-12-10',
+    deductible_investment: '175000.00', months: 12, use_from: '2026-01', use_through: '2026-12', deduction: '43750.00',
+    oldest_month: '2025-12', oldest_index: '130.000000', latest_month: '2026-06', latest_index: '136.500000',
+    index_base: '2018-Jul2=100', factor: '1.0500', factor_applied: '1.0500', updated_deduction: '45937.50',
+    blocked: null, reason: null, ...partial,
+  });
+  const schedule = (rows: InvestmentDeduction[]) => ({
+    year: 2026, rows, totals: { deduction: '43750.00', updated_deduction: '45937.50' },
+    blocked: rows.filter((r) => r.blocked !== null).length,
+  });
+
+  it('prints the total in both languages, and the json keeps the figures as strings', async () => {
+    vi.mocked(investmentDeductionSchedule).mockResolvedValue(schedule([row()]));
+    const r = await cli(EXPORT);
+    expect(r.errs).toEqual([]);
+    expect(r.code).toBe(ExitCode.OK);
+    expect(vi.mocked(investmentDeductionSchedule).mock.calls.at(-1)).toEqual(['ten-1', 'ent-1', 2026, { base: undefined }]);
+    expect(r.err).toBe('Deduction of investments of 2026, 1 asset: 43750.00, updated 45937.50. Nothing was posted.\n');
+    setLanguage('es');
+    expect((await cli(EXPORT)).err).toBe(
+      'Deducción de inversiones de 2026, 1 activo: 43750.00, actualizada 45937.50. No se contabilizó nada.\n'
+    );
+    const { asset_id: _id, reason: _reason, ...figures } = row();
+    expect((JSON.parse((await cli([...EXPORT, '--json'])).out) as { rows: unknown[] }).rows).toEqual([figures]);
+  });
+
+  it('names what is not updated and exits 4; a factor below 1 is said and exits 0', async () => {
+    const none = { factor: null, factor_applied: null, updated_deduction: null };
+    vi.mocked(investmentDeductionSchedule).mockResolvedValue(schedule([
+      row(),
+      row({
+        asset_number: 'AF-2026-00002', ...none, blocked: 'months_missing',
+        reason: { key: 'assets.tax_schedule.blocked.months_missing', params: { count: 2, months: '2026-11, 2026-12' } },
+      }),
+    ]));
+    const r = await cli(EXPORT);
+    expect(r.code).toBe(ExitCode.VALIDATION);
+    expect(r.err).toContain(
+      '  ⚠ AF-2026-00002 is not updated and is not in the total: its tax calendar has no row for 2026-11, 2026-12, so the ' +
+        'deduction of the year is not complete. Run those months (mnemosine depreciation post)'
+    );
+    setLanguage('es');
+    expect((await cli(EXPORT)).err).toContain('  ⚠ AF-2026-00002 no se actualiza y no está en el total: su calendario fiscal no tiene renglón de');
+
+    vi.mocked(investmentDeductionSchedule).mockResolvedValue(schedule([row({ factor: '0.9933', factor_applied: '1.0000' })]));
+    const below = await cli(EXPORT);
+    expect(below.code).toBe(ExitCode.OK);
+    expect(below.err).toContain('AF-2026-00001: el factor sale en 0.9933, menor que 1, así que se aplica 1 (CFF art. 17-A).');
+  });
+
+  it('a year that is not one is a usage error, before any read', async () => {
+    const before = vi.mocked(investmentDeductionSchedule).mock.calls.length;
+    expect((await cli([...EXPORT.slice(0, -1), '26'])).code).toBe(ExitCode.USAGE);
+    expect(vi.mocked(investmentDeductionSchedule).mock.calls.length).toBe(before);
   });
 });
 
