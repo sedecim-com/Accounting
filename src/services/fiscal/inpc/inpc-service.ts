@@ -48,11 +48,10 @@ import {
 // en el catálogo c_CodAgrup de F07a, NO hay entidad dentro del SQL, y es la
 // excepción que la migración sostiene, no un descuido.
 //
-// LO QUE ESTE MÓDULO NO HACE, Y HAY QUE DECIRLO: no toca la depreciación. El
-// art. 31 de la LISR actualiza el MOI con este factor, pero cablearlo es otro
-// tramo —hay que leer `book_depreciation_method`/`tax_depreciation_method`,
-// sustituir MACRS por la tabla del art. 34 y escribir `schedule_type='tax'`—
-// y ninguno de esos tres pasos ocurre aquí.
+// WHAT THIS MODULE DOES NOT DO: it does not touch depreciation. The year's
+// deduction of investments times this factor (LISR art. 31) is a schedule of
+// its own that posts nothing (MNE-001-917,
+// src/services/fiscal/investment-deduction-schedule.ts).
 // ============================================================
 
 /** Las tres fuentes del CHECK de `inpc_serie.fuente` (065). */

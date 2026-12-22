@@ -58,7 +58,7 @@ let violations: ReturnType<typeof auditProgram>;
  */
 const risks = new Map<string, ReturnType<typeof riskOf>>();
 
-const LEAVES = ['asset create', 'asset edit', 'asset retire', 'asset dispose', 'asset restore', 'asset sale apply', 'asset book diff', 'asset category seed', 'asset category create', 'depreciation run', 'depreciation post'];
+const LEAVES = ['asset create', 'asset edit', 'asset retire', 'asset dispose', 'asset restore', 'asset sale apply', 'asset book diff', 'asset tax-schedule export', 'asset category seed', 'asset category create', 'depreciation run', 'depreciation post'];
 
 beforeAll(() => {
   program = new Command('mnemosine');
@@ -91,7 +91,7 @@ describe('the rulebook', () => {
     expect(violations).toEqual([]);
   });
 
-  it('ships exactly the declared leaves (three of phase 1, category seed of #322, asset edit and asset retire of MNE-001-880, asset dispose and asset restore of MNE-001-879, asset sale apply of MNE-001-1061, asset book diff of MNE-001-885, asset category create of MNE-001-887) and no invented surface', () => {
+  it('ships exactly the declared leaves (three of phase 1, category seed of #322, asset edit and asset retire of MNE-001-880, asset dispose and asset restore of MNE-001-879, asset sale apply of MNE-001-1061, asset book diff of MNE-001-885, asset tax-schedule export of MNE-001-917, asset category create of MNE-001-887) and no invented surface', () => {
     const hojas: string[] = [];
     const walk = (cmd: Command, prefix: string[]) => {
       const path = [...prefix, cmd.name()];
@@ -121,6 +121,8 @@ describe('the bilingual surface', () => {
     'asset sale apply': 'aplicar',
     'asset book': 'libro',
     'asset book diff': 'comparar',
+    'asset tax-schedule': 'cedula-fiscal',
+    'asset tax-schedule export': 'exportar',
     'asset category': 'categoria',
     'asset category seed': 'sembrar',
     'asset category create': 'crear',
@@ -297,6 +299,11 @@ describe('the flags the catalog names', () => {
     expect(VERBS.diff).toBe('comparar');
     expect(longs('asset book diff')).toEqual(expect.arrayContaining(['--as-of', '--entity', '--format', '--output']));
     expect(risks.get('asset book diff')).toMatchObject({ risk: 'lectura', agentAllowed: true });
+  });
+
+  it('`asset tax-schedule export` updates the deduction of the year: a read the agent may call (MNE-001-917)', () => {
+    expect(longs('asset tax-schedule export')).toEqual(expect.arrayContaining(['--year', '--base', '--entity', '--format', '--output']));
+    expect(risks.get('asset tax-schedule export')).toMatchObject({ risk: 'lectura', agentAllowed: true });
   });
 
   it('`asset category create` gives a class its life and three accounts: master data, human-only (MNE-001-887)', () => {

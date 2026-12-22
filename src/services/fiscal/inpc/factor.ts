@@ -211,9 +211,9 @@ export interface MitadDelPeriodo {
  * y aun así el ajuste se calcula y se REPORTA aparte (`impar`) porque el papel
  * de trabajo tiene que poder enseñarlo.
  *
- * ESTA FUNCIÓN NO ACTUALIZA NADA. Sólo dice CUÁL mes es el tope; el factor lo
- * calcula `factorDeActualizacion` y el cableado con la depreciación fiscal NO
- * existe todavía (ver la cabecera del servicio).
+ * This function updates nothing: it only says WHICH month is the last one.
+ * `factorDeActualizacion` computes the factor, and the schedules of
+ * MNE-001-917 (the year's deduction) and MNE-001-1045 (a sale) apply it.
  */
 export function ultimoMesDeLaPrimeraMitad(inicio: Periodo, fin: Periodo): MitadDelPeriodo {
   const meses = mesesDelPeriodo(inicio, fin);
