@@ -31,9 +31,12 @@ const readPage = (page: string): string => readRepo(`docs/wiki/${page}`);
 const blocks = (markdown: string): string[] => markdown.match(/^```[\s\S]*?^```$/gm) ?? [];
 const unique = (found: Iterable<string>): string[] => [...new Set(found)].sort();
 
-/** The commands of the built binary the page types, as `mnemosine …`. */
+/** The commands of the built binary the page names, in a block or in a sentence, as `mnemosine …`. */
 function invocations(markdown: string): { at: number; line: string }[] {
-  return fencedLines(markdown).flatMap(({ at, line }) => {
+  const sentences = markdown.split('\n').flatMap((text, n) =>
+    [...text.matchAll(/`(node dist[^`]+)`/g)].map((m) => ({ at: n + 1, line: m[1] }))
+  );
+  return [...fencedLines(markdown), ...sentences].flatMap(({ at, line }) => {
     const typed = BINARY.exec(line)?.[1];
     // The `)` that closes a $(command substitution) is the shell's, not an argument.
     return typed ? [{ at, line: `mnemosine ${typed.replace(/\)"?\s*$/, '')}` }] : [];
@@ -148,11 +151,12 @@ describe('the production install page as a pair', () => {
     const wrong = [
       '```bash', 'ID=$(node dist/cli/mnemosine.js tenant list --quiet)', 'node dist/cli/mnemosine.js strongbox open',
       'node dist/cli/mnemosine.js doctor --strict', 'cat > .env <<EOF', 'JWT_SECRETS=x', 'EOF', '```',
-      'Set `VAULT_KEYS`, not `ID`.',
+      'Set `VAULT_KEYS`, not `ID`. Then `node dist/cli/mnemosine.js doctor --again`.',
     ].join('\n');
     expect(brokenCommands(wrong)).toEqual([
       expect.stringContaining('"strongbox" is not a subcommand'),
       expect.stringContaining('unknown option --strict'),
+      expect.stringContaining('unknown option --again'),
     ]);
     expect(unknownVariables(wrong)).toEqual(['JWT_SECRETS', 'VAULT_KEYS']);
   });

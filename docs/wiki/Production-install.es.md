@@ -1,6 +1,6 @@
 # Instalar una versión en producción
 
-> Gemela en español de [[Production-install]] · source_sha: b978177f69d5433383efd52e266479d9b6f89175
+> Gemela en español de [[Production-install]] · source_sha: 3b8c11eea50072ddacc595bff12cc979e26f311b
 
 Esta página instala una versión etiquetada de mnemosine en el equipo de un despacho, con `NODE_ENV=production`. Síguela de arriba abajo en **una sola terminal**: los pasos de adelante usan las variables que fijan los de atrás. Para un checkout de desarrollo, usa [[Puesta-en-marcha]].
 
@@ -154,7 +154,7 @@ El último comando restaura el respaldo en una base de usar y tirar y revisa ah�
 
 ## 9. Lo que corre solo
 
-Nada queda programado hasta que lo hagas. Corre esto una sola vez: agrega dos líneas al `cron` de tu cuenta, un respaldo cada noche a las 02:30 y, cada 15 minutos, los trabajos que crees después con `jobs create`.
+Nada queda programado hasta que lo hagas. Corre esto una sola vez: agrega dos líneas al `cron` de tu cuenta, un respaldo cada noche a las 02:30 y, cada 15 minutos, los trabajos que crees después con `node dist/cli/mnemosine.js jobs create`.
 
 ```bash
 { crontab -l 2>/dev/null; cat <<EOF
@@ -168,7 +168,7 @@ crontab -l
 Tres cosas quedan de tu lado:
 
 - **Copia `~/respaldos` fuera de este equipo**, cifrado, y decide cuánto tiempo lo conservas. Nada borra los respaldos viejos.
-- **Ensaya una restauración cada cierto tiempo**, con `backup verify --restore` sobre el archivo más reciente.
+- **Ensaya una restauración cada cierto tiempo**, con `node dist/cli/mnemosine.js backup verify --restore` sobre el archivo más reciente.
 - **Decide si los trabajos leen sistemas externos.** No lo hacen, salvo que agregues `--live` a la segunda línea. Los trabajos corren con tu credencial del proveedor: ve «Trabajos programados» en [`docs/RUNBOOK.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/RUNBOOK.md).
 
 ## Lo que sigue

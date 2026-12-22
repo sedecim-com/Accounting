@@ -154,7 +154,7 @@ The last command restores the backup in a throwaway database and checks the ledg
 
 ## 9. What runs by itself
 
-Nothing is scheduled until you do it. Run this once: it adds two lines to your account's `cron`: a backup every night at 02:30, and every 15 minutes the jobs you create later with `jobs create`.
+Nothing is scheduled until you do it. Run this once: it adds two lines to your account's `cron`: a backup every night at 02:30, and every 15 minutes the jobs you create later with `node dist/cli/mnemosine.js jobs create`.
 
 ```bash
 { crontab -l 2>/dev/null; cat <<EOF
@@ -168,7 +168,7 @@ crontab -l
 Three things stay with you:
 
 - **Copy `~/respaldos` off this machine**, encrypted, and decide how long to keep it. Nothing deletes old backups.
-- **Rehearse a restore every so often**, with `backup verify --restore` on the latest file.
+- **Rehearse a restore every so often**, with `node dist/cli/mnemosine.js backup verify --restore` on the latest file.
 - **Decide whether the jobs read external systems.** They do not unless you add `--live` to the second line. The jobs run on your provider credential: see «Trabajos programados» in [`docs/RUNBOOK.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/RUNBOOK.md).
 
 ## Next
