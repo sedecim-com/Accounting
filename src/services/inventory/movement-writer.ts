@@ -36,7 +36,8 @@ import {
 //
 //   1. the items are locked in id order and each gets the next `seq`;
 //   2. a sale is costed by the replay of the item's whole history (costing.ts)
-//      and keeps that cost; an inbound movement is a fact and keeps its own;
+//      and keeps that cost, and so is a return, at what its sale should have
+//      cost; any other inbound movement is a fact and keeps its own;
 //   3. the replay runs again with the new rows, and whatever an EARLIER
 //      movement should now cost differently (a back-dated document, a
 //      receipt that covers units sold on negative stock: the owner's Q3 and
@@ -61,10 +62,11 @@ import {
 // A sale's OWN cost entry is the document's (MNE-001-1207, invoice-cost.ts):
 // `postSaleCost` is called once every sale of the write is costed and before
 // any row is inserted, so each sale's movement names the entry that posted it.
+// A return's is its credit note's, through the same call (MNE-001-1208).
 // ============================================================
 
-/** The kinds the writer takes so far; returns come with their part. A `cost_adjustment` is a write-down (MNE-001-1212) or a late cost (MNE-001-1213). */
-export type WrittenKind = 'opening' | 'receipt' | 'sale' | 'reversal' | 'count_adjustment' | 'cost_adjustment';
+/** The kinds the writer takes. A `cost_adjustment` is a write-down (MNE-001-1212) or a late cost (MNE-001-1213). */
+export type WrittenKind = 'opening' | 'receipt' | 'sale' | 'sale_return' | 'reversal' | 'count_adjustment' | 'cost_adjustment';
 
 export interface NewMovement {
   itemId: string;
@@ -73,10 +75,14 @@ export interface NewMovement {
   date: string;
   /** Signed as the table keeps it: a sale is negative. Up to four decimals. */
   quantity: string;
-  /** Its cost at the cent, signed: an inbound's own, a reversal's the negative of its receipt's, a late cost's what its line posted, a count's or a write-down's as its draft was approved. A sale is costed by the writer. */
+  /** Its cost at the cent, signed: an inbound's own, a reversal's the negative of what it takes back, a late cost's what its line posted, a count's or a write-down's as its draft was approved. A sale or a return is costed by the writer. */
   value?: string;
-  /** A reversal: the receipt (MNE-001-1206) or the late cost (MNE-001-1213) it takes back whole. */
+  /** A reversal: the receipt (MNE-001-1206), the sale or the return (MNE-001-1208), or the late cost (MNE-001-1213) it takes back whole. */
   reversesMovementId?: string;
+  /** A return: the sale its units left with (MNE-001-1208). */
+  returnsMovementId?: string;
+  /** A sale under specific identification: the movement that opened the lot it sells (MNE-001-1210). */
+  lotMovementId?: string;
   /** A late cost: the receipt it belongs to (MNE-001-1213). Without it a `cost_adjustment` is a write-down. */
   landsOnMovementId?: string;
   sourceType?: string;
@@ -111,18 +117,21 @@ function firstOpenOnOrAfter(periods: readonly Period[], date: string): string | 
   return p ? (p.start > date ? p.start : date) : null;
 }
 
-/** A sale of this write, costed by the replay, before its row is inserted. */
+/** The kinds whose cost is the replay's, not the document's. */
+const costedByReplay = (kind: WrittenKind): boolean => kind === 'sale' || kind === 'sale_return';
+
+/** A sale or a return of this write, costed by the replay, before its row is inserted. */
 export interface CostedSale {
   item: LockedItem;
   movement: NewMovement;
-  /** Signed at the cent: what the sale posts. */
+  /** Signed at the cent: what the sale posts, negative; a return's is positive. */
   value: string;
   /** Units no inbound movement covers yet (negative stock). */
   uncovered: string;
 }
 
 export interface WriteOptions {
-  /** The document posts its sales' cost and answers with that entry, which the costed sales' movements name. */
+  /** The document posts the cost of its sales or returns and answers with that entry, which the costed sales' movements name. */
   postSaleCost?: (sales: readonly CostedSale[]) => Promise<string | null>;
 }
 
@@ -152,12 +161,12 @@ export async function writeInventoryMovements(
       seq: seq++,
       movementDate: m.date,
       writedown: m.kind === 'cost_adjustment' && !m.landsOnMovementId,
-      value: m.kind === 'sale' ? '0' : (m.value ?? ''),
+      value: costedByReplay(m.kind) ? '0' : (m.value ?? ''),
     }));
-    const costed = replayItem(item.formula, [...stored, ...fresh]);
+    const costed = replayItem(item.formula, [...stored, ...fresh], item.code);
     const uncovered = new Map(costed.movements.map((c) => [c.id, c.uncoveredQuantity.toFixed(4)]));
     for (const m of fresh) {
-      if (m.kind !== 'sale') continue;
+      if (!costedByReplay(m.kind)) continue;
       m.value = costed.movements.find((x) => x.id === m.id)!.shouldValue.toFixed(2);
       sales.push({ item, movement: m, value: m.value, uncovered: uncovered.get(m.id)! });
     }
@@ -167,21 +176,31 @@ export async function writeInventoryMovements(
 
   for (const { item, stored, fresh, seq, uncovered } of planned) {
     for (const m of fresh) {
-      if (costEntry && m.kind === 'sale' && !new Decimal(m.value).isZero()) m.journalEntryId = costEntry;
+      if (costEntry && costedByReplay(m.kind) && !new Decimal(m.value).isZero()) m.journalEntryId = costEntry;
       await client.query(
         `INSERT INTO inventory_movements (id, tenant_id, entity_id, item_id, seq, movement_date, kind, quantity, value, unit_cost,
-                                          source_type, source_id, journal_entry_id, created_by, reverses_movement_id, lands_on_movement_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, round(abs($9::numeric) / NULLIF(abs($8::numeric), 0), 4), $10, $11, $12, $13, $14, $15)`,
+                                          source_type, source_id, journal_entry_id, created_by, reverses_movement_id, returns_movement_id,
+                                          lot_movement_id, lands_on_movement_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, round(abs($9::numeric) / NULLIF(abs($8::numeric), 0), 4), $10, $11, $12, $13, $14, $15, $16, $17)`,
         [m.id, scope.tenantId, scope.entityId, item.id, m.seq, m.date, m.kind, m.quantity, m.value,
-          m.sourceType ?? null, m.sourceId ?? null, m.journalEntryId ?? null, userId, m.reversesMovementId ?? null, m.landsOnMovementId ?? null]
+          m.sourceType ?? null, m.sourceId ?? null, m.journalEntryId ?? null, userId, m.reversesMovementId ?? null, m.returnsMovementId ?? null,
+          m.lotMovementId ?? null, m.landsOnMovementId ?? null]
       );
       result.movements.push({ id: m.id, itemId: item.id, kind: m.kind, value: m.value, uncovered: uncovered.get(m.id)! });
     }
 
     const replay = replayItem(item.formula, [...stored, ...fresh]);
     replays.set(item.id, replay);
-    seqs.set(item.id, seq);
-    const { open, closed } = pendingDifferences(replay, periods);
+    const pending = pendingDifferences(replay, periods);
+    // MNE-001-1208: a voided sale and its reversal differ by one amount, crossed. When the sale's month is
+    // closed and the void's is not, nothing is left to recognise: both rows settle it, with no entry and no draft.
+    const saleOf = new Map([...stored, ...fresh].filter((m) => m.kind === 'reversal').map((m) => [m.id, m.reversesMovementId]));
+    const crossed = pending.open.flatMap((o) => {
+      const sale = pending.closed.find((c) => c.id === saleOf.get(o.id) && c.pendingDifference.eq(o.pendingDifference.neg()));
+      return sale ? [sale, o] : [];
+    });
+    const open = pending.open.filter((m) => !crossed.includes(m));
+    const closed = pending.closed.filter((m) => !crossed.includes(m));
     for (const m of open) openDiffs.push({ item, movementId: m.id, date: m.movementDate, period: m.period, value: m.pendingDifference });
 
     // At most one pending re-costing draft per item: a later write withdraws it.
@@ -192,13 +211,15 @@ export async function writeInventoryMovements(
         RETURNING id`,
       [scope.entityId, recostReference(item.id), INVENTORY_RECOST_PRODUCER]
     )).rows[0]?.id ?? null;
+    const trigger = fresh.reduce((max, m) => (m.date > max ? m.date : max), fresh[0].date);
+    const settled = crossed.map((m) => ({ movementId: m.id, value: m.pendingDifference }));
+    seqs.set(item.id, await insertRecostRows(client, scope, { id: item.id, seq }, settled, trigger, null, userId));
     if (closed.length === 0) continue;
     const difference = sum(closed.map((m) => m.pendingDifference));
-    const trigger = fresh.reduce((max, m) => (m.date > max ? m.date : max), fresh[0].date);
     if (difference.isZero()) {
       // Differences that cancel move no account: their rows settle them at once.
       const rows = closed.map((m) => ({ movementId: m.id, value: m.pendingDifference }));
-      seqs.set(item.id, await insertRecostRows(client, scope, { id: item.id, seq }, rows, trigger, null, userId));
+      seqs.set(item.id, await insertRecostRows(client, scope, { id: item.id, seq: seqs.get(item.id)! }, rows, trigger, null, userId));
       continue;
     }
     const date = firstOpenOnOrAfter(periods, trigger);

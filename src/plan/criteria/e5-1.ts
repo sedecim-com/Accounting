@@ -837,6 +837,26 @@ export const E5_1: Criterio[] = [
           'the module that posts an invoice\'s cost of sales at issue: importing it must turn red by its MODULE, ' +
           'since the name imported is on no list (MNE-001-1207)',
       },
+      {
+        archivo: 'src/ai/tools/ledger-tools.ts',
+        de: "import { query } from '../../database/connection.js';",
+        a:
+          "import { query } from '../../database/connection.js';\n" +
+          "import { NOTE_COST_SOURCE } from '../../services/inventory/sale-returns.js';",
+        porque:
+          'the module that takes the cost of a sale back, by a credit note or a void: importing it must turn red by its ' +
+          'MODULE, since the name imported is on no list (MNE-001-1208)',
+      },
+      {
+        archivo: 'src/ai/tools/ledger-tools.ts',
+        de: "import { query } from '../../database/connection.js';",
+        a:
+          "import { query } from '../../database/connection.js';\n" +
+          "import { conceptsOfLines } from '../../services/inventory/sale-assign.js';",
+        porque:
+          'the module that posts the cost of a sale whose CFDI was issued outside the system: importing it must turn red ' +
+          'by its MODULE, since the name imported is on no list (MNE-001-1209)',
+      },
     ],
     evaluar: () => {
       // ESTE CRITERIO ESTABA EN ROJO POR UNA AFIRMACIÓN FALSA.
@@ -888,6 +908,10 @@ export const E5_1: Criterio[] = [
         'signYearCloseAttestation',
         // MNE-001-1207: the cost of sales an invoice posts at issue.
         'costIssuedInvoice',
+        // MNE-001-1208: the cost a credit note's returned units or an invoice's void takes back.
+        'returnNoteUnits', 'reverseInvoiceCost', 'reverseNoteReturns',
+        // MNE-001-1209: the cost of a sale whose CFDI was issued outside the system.
+        'assignSaleLine',
       ];
       // 2. MÓDULOS prohibidos: llamar a un servicio que a su vez postea es la
       //    evasión transitiva. Los módulos de dinero no se importan desde las
@@ -897,8 +921,10 @@ export const E5_1: Criterio[] = [
       //    MNE-001-1188: issued-credit-note is the door of an issued type E;
       //    it creates and issues the customer's credit note and its entry.
       //    MNE-001-1207: inventory/invoice-cost posts an invoice's cost of sales.
+      //    MNE-001-1208: inventory/sale-returns takes that cost back.
+      //    MNE-001-1209: inventory/sale-assign posts it for a sale from an issued CFDI.
       const MODULOS_PROHIBIDOS =
-        /from\s+'[^']*(accounting\/posting|payments\/payment-service|xml-ingestion\/rep-linkage|accounting\/period-close|xml-ingestion\/pre-registration-service|xml-ingestion\/issued-invoice-approval|xml-ingestion\/issued-credit-note|accounting\/year-close-attestations|inventory\/invoice-cost)/;
+        /from\s+'[^']*(accounting\/posting|payments\/payment-service|xml-ingestion\/rep-linkage|accounting\/period-close|xml-ingestion\/pre-registration-service|xml-ingestion\/issued-invoice-approval|xml-ingestion\/issued-credit-note|accounting\/year-close-attestations|inventory\/invoice-cost|inventory\/sale-returns|inventory\/sale-assign)/;
       const culpables: string[] = [];
       for (const f of archivos) {
         const codigo = sinComentarios(leer(f));

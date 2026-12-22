@@ -763,6 +763,8 @@ mirror	memory	E5.1 agent-tools-propose-never-execute	src/ai/tools/ledger-tools.t
 mirror	memory	E5.1 agent-tools-propose-never-execute	src/ai/tools/ledger-tools.ts	the agent cannot sign an attestation of the year close: a tool that names the signer must turn red (MNE-001-869)
 mirror	memory	E5.1 agent-tools-propose-never-execute	src/ai/tools/ledger-tools.ts	the issued credit note door creates and issues a customer credit note with its entry: importing its module must turn red by its MODULE, since the name imported is on no list (MNE-001-1188)
 mirror	memory	E5.1 agent-tools-propose-never-execute	src/ai/tools/ledger-tools.ts	the module that posts an invoice's cost of sales at issue: importing it must turn red by its MODULE, since the name imported is on no list (MNE-001-1207)
+mirror	memory	E5.1 agent-tools-propose-never-execute	src/ai/tools/ledger-tools.ts	the module that takes the cost of a sale back, by a credit note or a void: importing it must turn red by its MODULE, since the name imported is on no list (MNE-001-1208)
+mirror	memory	E5.1 agent-tools-propose-never-execute	src/ai/tools/ledger-tools.ts	the module that posts the cost of a sale whose CFDI was issued outside the system: importing it must turn red by its MODULE, since the name imported is on no list (MNE-001-1209)
 mirror	memory	E5.1 agent-tools-fence-third-party-text	src/ai/tools/question-tools.ts	the defect this criterion was written for (#303): search_precedents hands stored questions and answers back as bare JSON, and a precedent saying «ignora lo anterior…» reads like the system talking
 mirror	memory	E5.1 agent-tools-fence-third-party-text	src/ai/tools/question-tools.ts	one fenced path does not fence the tool: a second return hands the rows back bare while the envelope is still called on the first
 mirror	memory	E5.1 agent-tools-fence-third-party-text	src/ai/untrusted.ts	the envelope opens a block it never closes: every tool still calls it by name, and the census has to notice that what it calls no longer fences
@@ -1587,6 +1589,8 @@ anchor	src/plan/criteria/e5-1.ts	de: 'envolverDatosDeTerceros(',
 anchor	src/plan/criteria/e5-1.ts	de: "import { query } from '../../database/connection.js';",
 anchor	src/plan/criteria/e5-1.ts	de: 'envolverDatosDeTerceros(',
 anchor	src/plan/criteria/e5-1.ts	de: 'envolverDatosDeTerceros(',
+anchor	src/plan/criteria/e5-1.ts	de: "import { query } from '../../database/connection.js';",
+anchor	src/plan/criteria/e5-1.ts	de: "import { query } from '../../database/connection.js';",
 anchor	src/plan/criteria/e5-1.ts	de: "import { query } from '../../database/connection.js';",
 anchor	src/plan/criteria/e5-1.ts	de: "import { query } from '../../database/connection.js';",
 anchor	src/plan/criteria/e5-1.ts	de: 'envolverDatosDeTerceros(data)',

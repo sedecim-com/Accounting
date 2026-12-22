@@ -231,6 +231,8 @@ describe('the locality baseline', () => {
       'inventory opening record': local({ remote: 'server' }),
       // MNE-001-1206 (#1464): it writes the database only.
       'inventory receipt record': local({ remote: 'server' }),
+      // MNE-001-1209 (#1464): it writes the database only, and --yes answers its confirmation.
+      'inventory sale assign': local({ remote: 'server' }),
       // MNE-001-1211 (#1464): it writes one draft in the database only.
       'inventory count record': local({ remote: 'server' }),
       // MNE-001-1212 (#1464): so does this one.

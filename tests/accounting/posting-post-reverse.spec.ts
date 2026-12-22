@@ -48,6 +48,9 @@ vi.mock('../../src/services/accounting/ar-ap-posting.js', () => ({
   followNoteReversal: (...a: unknown[]) => followNoteReversal(...a),
 }));
 
+// MNE-001-1208: the units a credit note returned, taken back with its entry; this note returned none.
+vi.mock('../../src/services/inventory/sale-returns.js', () => ({ reverseNoteReturns: vi.fn(async () => []) }));
+
 // MNE-001-646: the asset card a depreciation entry's reversal refreshes, loaded on demand by posting.ts.
 vi.mock('../../src/services/assets/depreciation.js', () => ({
   refreshAssetCard: (...a: unknown[]) => refreshAssetCard(...a),
@@ -519,7 +522,7 @@ describe('reverseJournalEntry · NIF B-1', () => {
   });
 
   it('MNE-001-1211 · an entry that did not come from a draft never asks the count link, nor the write-down link (MNE-001-1212)', async () => {
-    arnes.actual = reglasReversa(asientoFalso({ status: 'posted', source_type: 'invoice_cost' } as Partial<JournalEntry>));
+    arnes.actual = reglasReversa(asientoFalso({ status: 'posted', source_type: 'inventory_recost' } as Partial<JournalEntry>));
     await reverseJournalEntry(ID.asiento, ID.usuario);
     expect(countedItemOfEntry).not.toHaveBeenCalled();
     expect(writtenDownItemOfEntry).not.toHaveBeenCalled();

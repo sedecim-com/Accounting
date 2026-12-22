@@ -25,11 +25,18 @@ import { AccountingError } from '../../utils/errors.js';
 // mirror it posts the correction of a check whose cashing netted the note
 // (`followNoteReversal`). Refusing it would leave a cancelled note with no
 // correction at all.
+//
+// MNE-001-1208: `invoice_cost` is the invoice's second entry, and its void
+// reverses both. `credit_note_cost` is the cost of the units a note returned:
+// the note's entry reverses it, so its refusal names that entry, not a
+// document's command. Either one reversed alone would leave the inventory
+// account and the item subledger apart.
 // ============================================================
 
 /** The command that corrects each document's entry, by `source_type`. */
 export const DOCUMENT_ENTRY_COMMANDS: Readonly<Record<string, string>> = {
   invoice: 'invoice void',
+  invoice_cost: 'invoice void',
   customer_payment: 'receipt reverse',
   receipt_application: 'receipt unapply',
   receipt_unapplication: 'receipt apply',
@@ -39,6 +46,7 @@ export const DOCUMENT_ENTRY_COMMANDS: Readonly<Record<string, string>> = {
   vendor_application: 'payment unapply',
   vendor_unapplication: 'payment apply',
   vendor_credit_note: 'vendor-credit unapply',
+  credit_note_cost: 'entry reverse',
 };
 
 /** The document command that owns an entry of this source, or null when the entry may be reversed alone. */
@@ -52,7 +60,9 @@ export function documentEntryRefusal(entry: { entry_number: string; source_type:
   const command = documentCommandOf(entry.source_type);
   if (!command) return null;
   return new AccountingError('DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR', {
-    key: 'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR',
+    key: entry.source_type === 'credit_note_cost'
+      ? 'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR.credit_note_cost'
+      : 'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR',
     params: { entry: entry.entry_number, source: String(entry.source_type), command },
   });
 }

@@ -82,12 +82,17 @@ const movesUnits = (m: StoredMovement): boolean => m.kind !== 'recost';
 
 export const lastUnitSeq = (rows: readonly StoredMovement[]): number => nextSeq(rows.filter(movesUnits)) - 1;
 
-/** The movements the shelf held by `date`: a reversal goes with the movement it takes back, and a late cost with its receipt, as the replay reads both. */
+/**
+ * The movements the shelf held by `date`, placed as the replay places them: a
+ * late cost goes with its receipt, and a reversal with the movement it takes
+ * back. Only a sale's reversal keeps its own day: its units left with the sale
+ * and came back when the invoice was voided (MNE-001-1208).
+ */
 export function rowsAt(rows: readonly StoredMovement[], date: string): StoredMovement[] {
   const byId = new Map(rows.map((m) => [m.id, m]));
   const placed = (m: StoredMovement): string => {
     const target = byId.get(m.reversesMovementId ?? m.landsOnMovementId ?? '');
-    return target ? placed(target) : m.movementDate;
+    return target && target.kind !== 'sale' ? placed(target) : m.movementDate;
   };
   return rows.filter((m) => movesUnits(m) && placed(m) <= date);
 }

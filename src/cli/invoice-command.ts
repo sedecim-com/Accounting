@@ -57,7 +57,7 @@ import {
 } from './kernel/line-spec.js';
 import { t, type MessageParams, type TranslationKey } from '../i18n/index.js';
 import { showInventoryItem } from '../services/inventory/item-service.js';
-import { invoiceCostNotices } from './inventory-command.js';
+import { invoiceCostNotices, returnNotices } from './inventory-command.js';
 
 // ============================================================
 // mnemosine invoice · factura
@@ -152,7 +152,7 @@ function isHumanTable(opts: CommonOpts): boolean {
 const INVOICE_LINE_GRAMMAR: LineGrammar = {
   known: [
     'account', 'qty', 'quantity', 'price', 'unit-price', 'tax-rate', 'tax', 'tax-code',
-    'description', 'cost-center', 'project', 'item',
+    'description', 'cost-center', 'project', 'item', 'lot',
   ],
   sameField: [['qty', 'quantity'], ['price', 'unit-price']],
 };
@@ -171,6 +171,7 @@ const invoiceLineKeysHelp = (): string => lineKeysHelp([
   ['cost-center', 'cost center id'],
   ['project', 'project id'],
   ['item', 'inventory item code: the line is a sale of that item, and issuing the invoice posts its cost of sales'],
+  ['lot', 'the lot sold, by its number in inventory item show; required when the item was created with --specific'],
 ]);
 
 /** One stderr line, once per invocation, when a line used the bare `tax=`; read when printed. */
@@ -233,6 +234,7 @@ async function invoiceLinesFrom(
     lines.push({
       revenue_account_id: account.id,
       item_id: item?.id ?? null,
+      lot: fields.lot ?? null,
       description: fields.description ?? account.name,
       quantity: fields.qty ?? fields.quantity ?? '1',
       unit_price: fields.price ?? fields['unit-price'],
@@ -578,7 +580,7 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
   optionByKey(create, '--memo <text>', 'help.invoice.create.option.memo');
   optionByKey(create, '--po-number <text>', 'help.invoice.create.option.po_number');
   optionByKey(create, '--json', 'help.invoice.create.option.json');
-  declareRisk(create, { risk: 'escritura', agent: false, writes: 'invoices + invoice_lines (draft)' });
+  declareRisk(create, { risk: 'escritura', agent: false, writes: 'invoices + invoice_lines + invoice_line_lots (draft)' });
   create.addHelpText('after', invoiceLineKeysHelp);
   create.addHelpText('after', EJEMPLOS.create);
   create.action(
@@ -759,7 +761,7 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
   declareRisk(voidCmd, {
     risk: 'irreversible',
     llave: { sinLlave: { key: 'ar.invoice.retry_void_mirror' } },
-    writes: 'invoices.status + a reversing journal_entry',
+    writes: 'invoices.status + a reversing journal_entry, and its cost of sales reversed with inventory_movements (the lines that sold an item)',
   });
   voidCmd.addHelpText('after', EJEMPLOS.void);
   voidCmd.action((ref: string, opts: CommonOpts) =>
@@ -799,6 +801,10 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
               status: result.invoice.status,
               reversal_entry_id: result.reversalEntryId,
               dry_run: result.dryRun,
+              ...(result.inventory ? {
+                cost_reversals: result.inventory.costReversals,
+                inventory_recost: { entries: result.inventory.entries, drafts: result.inventory.drafts },
+              } : {}),
             },
           ],
           { json: true }
@@ -815,6 +821,7 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
           (dryRun ? p.dim(` ${t('ar.invoice.dry_run')}`) : '') +
           '\n'
       );
+      for (const n of returnNotices(result.inventory)) process.stdout.write(`  ${n}\n`);
     })
   );
 
@@ -829,7 +836,7 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
   optionByKey(edit, '--memo <text>', 'help.invoice.edit.option.memo');
   optionByKey(edit, '--po-number <text>', 'help.invoice.edit.option.po_number');
   optionByKey(edit, '--json', 'help.invoice.edit.option.json');
-  declareRisk(edit, { risk: 'escritura', agent: false, writes: 'invoices + invoice_lines (draft only)' });
+  declareRisk(edit, { risk: 'escritura', agent: false, writes: 'invoices + invoice_lines + invoice_line_lots (draft only)' });
   edit.addHelpText('after', EJEMPLOS.edit);
   edit.action(
     (

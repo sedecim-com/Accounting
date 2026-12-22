@@ -1017,10 +1017,11 @@ export async function mirrorDay(client: pg.PoolClient, entityId: string): Promis
 
 /**
  * MNE-001-612 · What the reversal of one entry posts besides its mirror, in
- * the same transaction: today only a credit note's, whose held restitution
- * the cheque's cashing already netted (`followNoteReversal`). Loaded on
- * demand, since ar-ap-posting.ts imports this module. The caller attests
- * what it returns after commit.
+ * the same transaction: a credit note's, whose held restitution the cheque's
+ * cashing already netted (`followNoteReversal`), and whose returned units leave
+ * inventory again (MNE-001-1208, `reverseNoteReturns`). Loaded on demand,
+ * since both modules import this one. The caller attests what it returns
+ * after commit.
  *
  * MNE-001-646 · A depreciation entry posts nothing more, but its asset card
  * is a stored sum of the rows the ledger backs, so it is refreshed here:
@@ -1046,7 +1047,8 @@ async function reversalFollowUps(
   }
   if (entry.source_type !== 'credit_note') return [];
   const { followNoteReversal } = await import('./ar-ap-posting.js');
-  return followNoteReversal(client, entry, mirror, userId);
+  const { reverseNoteReturns } = await import('../inventory/sale-returns.js');
+  return [...await followNoteReversal(client, entry, mirror, userId), ...await reverseNoteReturns(client, entry, mirror, userId)];
 }
 
 /**

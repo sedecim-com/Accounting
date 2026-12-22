@@ -6,6 +6,7 @@ import { registrarAuditoria } from '../audit/audit-log.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { jurisdictionOf } from '../jurisdiction/jurisdiction.js';
 import { readInventoryCostFormula } from './cost-formula.js';
+import { listLots, type LotView } from './lots.js';
 
 // ============================================================
 // MNE-001-1204 (#1464, part 3 of 14) · THE ITEM MASTER
@@ -24,7 +25,10 @@ import { readInventoryCostFormula } from './cost-formula.js';
 //     as the IFRS manual carries it); none of that is built, so the item is
 //     refused by key, naming what is missing.
 //   · ITS FORMULA is the panel's `inventory_cost_formula` when it is born, and
-//     it keeps it (cost-formula.ts): LIFO never gets in.
+//     it keeps it (cost-formula.ts): LIFO never gets in. An item that is not
+//     interchangeable (`--specific`) is costed by specific identification, which
+//     IAS 2 makes mandatory for it: a fact about the item, not a choice of the
+//     panel, so the key is not read (plan of #1464, §2; MNE-001-1210).
 //   · ITS ACCOUNTS come from the roles, because the three account columns of
 //     migration 003 are NOT NULL (ITEM_ACCOUNT_ROLES): the inventory role, the
 //     cost-of-sales role of migration 382 (reused) and the revenue role. The
@@ -71,6 +75,8 @@ export interface CreateItemInput {
   description?: string;
   /** `merchandise` when absent. */
   type?: string;
+  /** Not interchangeable: costed by the lot each sale names. */
+  specific?: boolean;
   userId: string;
 }
 
@@ -90,6 +96,8 @@ export type InventoryItemView = {
   revenue_account: string;
   active: boolean;
   created_at: string;
+  /** Only `show`, and only for an item sold by its lots: the number a sale names each by, and what is left of it. */
+  lots?: LotView[];
 };
 
 const ITEM_SELECT = `
@@ -126,7 +134,7 @@ export async function createInventoryItem(scope: InventoryScope, input: CreateIt
         params: { entity: entity.name, method },
       });
     }
-    const formula = await readInventoryCostFormula(scope, jurisdictionOf(entity).books, client);
+    const formula = input.specific ? 'specific_identification' : await readInventoryCostFormula(scope, jurisdictionOf(entity).books, client);
     const accounts = await itemAccounts(client, scope, entity.name);
 
     const id = uuidv4();
@@ -193,8 +201,9 @@ async function readItem(client: pg.PoolClient | null, scope: InventoryScope, cod
 }
 
 /** `inventory item show <code>`. */
-export function showInventoryItem(scope: InventoryScope, code: string): Promise<InventoryItemView> {
-  return readItem(null, scope, code.trim());
+export async function showInventoryItem(scope: InventoryScope, code: string): Promise<InventoryItemView> {
+  const item = await readItem(null, scope, code.trim());
+  return item.formula === 'specific_identification' ? { ...item, lots: await listLots(scope, item.id) } : item;
 }
 
 /** `inventory item list`, by code; `active` narrows to the active or the inactive ones. */

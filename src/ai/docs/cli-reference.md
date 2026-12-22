@@ -5097,8 +5097,9 @@ Commands:
   issue|emitir [options] <ref>     Issue an invoice: post DR receivable / CR
                                    revenue / CR VAT. Does not stamp or send
   void|anular [options] <ref>      Void a local invoice and reverse its ledger
-                                   entry; refuses one whose CFDI is not recorded
-                                   cancelled or with cash applied
+                                   entry and that of its cost of sales; refuses
+                                   one whose CFDI is not recorded cancelled or
+                                   with cash applied
   edit|editar [options] <ref>      Edit a DRAFT invoice: dates, memo or its
                                    lines (issued ones are voided or credited,
                                    never edited)
@@ -5219,6 +5220,7 @@ Keys accepted in --line (key=value pairs separated by ";"; "_" and "-" are the s
   cost-center   cost center id
   project       project id
   item          inventory item code: the line is a sale of that item, and issuing the invoice posts its cost of sales
+  lot           the lot sold, by its number in inventory item show; required when the item was created with --specific
 
 
 Examples:
@@ -5265,8 +5267,8 @@ Examples:
 ```
 Usage: mnemosine invoice void|anular [options] <ref>
 
-Void a local invoice and reverse its ledger entry; refuses one whose CFDI is not
-recorded cancelled or with cash applied
+Void a local invoice and reverse its ledger entry and that of its cost of sales;
+refuses one whose CFDI is not recorded cancelled or with cash applied
 
 Arguments:
   ref                      invoice number or id
@@ -5994,7 +5996,8 @@ Commands:
   list|listar [options]          List credit notes by customer, type, state or
                                  unapplied balance
   issue|emitir [options] <ref>   Issue the note: post DR returns + DR VAT / CR
-                                 receivable. Does not stamp
+                                 receivable, and bring back the units it returns
+                                 at their cost. Does not stamp
   apply|aplicar [options] <ref>  Apply an issued note to invoices; what is not
                                  applied stays as customer credit
   help [command]                 display help for command
@@ -6009,31 +6012,38 @@ Create a DRAFT credit note, linked to its invoice (fiscal tie) or standalone
 with an explicit customer
 
 Options:
-  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
-                           one)
-  -t, --tenant <id>        tenant (firm) whose data to scope to
-  -u, --user <email>       acting user, for attribution and permissions
-  --type <type>            one of: devolucion, descuento, correccion, anticipo
-  --amount <amount>        subtotal of the credit, before tax
-  --tax <amount>           tax (IVA) of the credit; with --invoice it defaults
-                           to the invoice's proportion and may differ from it by
-                           0.01 at most; without, it is required (on Mexican
-                           books, 0 unless --relates-to names the CFDI)
-  --invoice <ref>          the invoice this note credits (recommended: it drives
-                           the IVA side)
-  --customer <ref>         customer, when there is no linked invoice
-  --relates-to <uuid>      UUID of the original CFDI, when the invoice is not in
-                           the system
-  --date <date>            credit date (YYYY-MM-DD); defaults to today in the
-                           zona_horaria policy zone
-  --memo <text>            memo
-  --json                   JSON output
-  -y, --yes                skip the confirmation prompt
-  -h, --help               display help for command
+  -e, --entity <idOrName>      legal entity to operate on (defaults to the
+                               active one)
+  -t, --tenant <id>            tenant (firm) whose data to scope to
+  -u, --user <email>           acting user, for attribution and permissions
+  --type <type>                one of: devolucion, descuento, correccion,
+                               anticipo
+  --amount <amount>            subtotal of the credit, before tax
+  --tax <amount>               tax (IVA) of the credit; with --invoice it
+                               defaults to the invoice's proportion and may
+                               differ from it by 0.01 at most; without, it is
+                               required (on Mexican books, 0 unless --relates-to
+                               names the CFDI)
+  --invoice <ref>              the invoice this note credits (recommended: it
+                               drives the IVA side)
+  --customer <ref>             customer, when there is no linked invoice
+  --return <line=quantity...>  units that come back to inventory when the note
+                               is issued, as <invoice line>=<quantity>;
+                               repeatable
+  --relates-to <uuid>          UUID of the original CFDI, when the invoice is
+                               not in the system
+  --date <date>                credit date (YYYY-MM-DD); defaults to today in
+                               the zona_horaria policy zone
+  --memo <text>                memo
+  --json                       JSON output
+  -y, --yes                    skip the confirmation prompt
+  -h, --help                   display help for command
 
 Examples:
   # A return tied to its invoice: with no --tax it takes the invoice's IVA proportion (5000.00 at 16 % -> 800.00).
   mnemosine credit-note create --type devolucion --invoice INV-2026-00042 --amount 5000.00 --memo "Devolucion de 4 piezas"
+  # The same return of merchandise: 4 units of line 1 go back to inventory when the note is issued.
+  mnemosine credit-note create --type devolucion --invoice INV-2026-00042 --amount 5000.00 --return 1=4
   # A discount when the original invoice is not in the system, only its CFDI.
   mnemosine credit-note create --type descuento --customer "Grupo Alameda" --amount 2500.00 --tax 400.00 --relates-to 3F2504E0-4F89-11D3-9A0C-0305E82C3301
 ```
@@ -6108,7 +6118,8 @@ Examples:
 ```
 Usage: mnemosine credit-note issue|emitir [options] <ref>
 
-Issue the note: post DR returns + DR VAT / CR receivable. Does not stamp
+Issue the note: post DR returns + DR VAT / CR receivable, and bring back the
+units it returns at their cost. Does not stamp
 
 Arguments:
   ref                      credit note number or id
@@ -8317,6 +8328,7 @@ Commands:
                      adopts the engine, at their cost
   receipt|recepcion  Receipts into inventory: the purchases of an item, from the
                      bills that recognised them
+  sale|venta         Sales of items whose CFDI was issued outside the system
   count|conteo       The physical count of an item against its books
   nrv|vnr            The net realizable value of an item against its cost
   help [command]     display help for command
@@ -8339,7 +8351,8 @@ Commands:
   list|listar [options]          List the items of the entity with their
                                  formula, units, value and accounts
   show|ver [options] <code>      Show one item: its formula, units, value,
-                                 average unit cost and accounts
+                                 average unit cost and accounts, and its lots
+                                 when it is sold by them
   help [command]                 display help for command
 ```
 
@@ -8360,6 +8373,10 @@ Options:
   --type <type>            the item type: merchandise, raw-material,
                            work-in-process, finished-good; only merchandise is
                            costed (default: "merchandise")
+  --specific               the item is not interchangeable (a vehicle, a machine
+                           with its serial number): it is costed by specific
+                           identification, whatever inventory_cost_formula
+                           answers, and each sale names the lot it sells
   --json                   JSON output
   -e, --entity <idOrName>  legal entity to operate on (defaults to the active
                            one)
@@ -8368,11 +8385,12 @@ Options:
   -y, --yes                skip the confirmation prompt
   -h, --help               display help for command
 
-The entity must answer lleva_inventarios = perpetuos. The item takes the formula inventory_cost_formula gives when it is created (weighted_average or fifo; LIFO is refused) and keeps it; its inventory, cost-of-sales and revenue accounts are those of the roles inventario, costo_ventas and ingreso. Nothing is posted: the item is born with no units and no value.
+The entity must answer lleva_inventarios = perpetuos. The item takes the formula inventory_cost_formula gives when it is created (weighted_average or fifo; LIFO is refused) and keeps it; with --specific, for goods that are not interchangeable, it takes specific identification instead, each receipt opens a lot and each sale names the lot it sells; its inventory, cost-of-sales and revenue accounts are those of the roles inventario, costo_ventas and ingreso. Nothing is posted: the item is born with no units and no value.
 
 Examples:
   mnemosine inventory item create SODA-600 --name "Cola soda 600 ml" --entity "Acme SA"
   mnemosine inventory item create SODA-600 --name "Cola soda 600 ml" --json
+  mnemosine inventory item create SEDAN-26 --name "Sedan 2026" --specific --entity "Acme SA"
 ```
 
 #### `mnemosine inventory item list` (alias: listar)
@@ -8407,7 +8425,8 @@ Examples:
 ```
 Usage: mnemosine inventory item show|ver [options] <code>
 
-Show one item: its formula, units, value, average unit cost and accounts
+Show one item: its formula, units, value, average unit cost and accounts, and
+its lots when it is sold by them
 
 Arguments:
   code                                     the item code
@@ -8422,6 +8441,8 @@ Options:
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   -h, --help                               display help for command
+
+An item created with --specific also lists its lots: the number a sale names each by, the bill and the text of the line it came from, and what is left of it.
 
 Examples:
   mnemosine inventory item show SODA-600 --entity "Acme SA"
@@ -8524,6 +8545,63 @@ For a bill already posted whose line went to the item's inventory account withou
 Examples:
   mnemosine inventory receipt record --bill BILL-2026-00012 --line 1 --item SODA-600 --entity "Acme SA"
   mnemosine inventory receipt record --bill BILL-2026-00012 --line 2 --item SODA-600 --quantity 24 --json
+```
+
+### `mnemosine inventory sale` (alias: venta)
+
+```
+Usage: mnemosine inventory sale|venta [options] [command]
+
+Sales of items whose CFDI was issued outside the system
+
+Options:
+  -h, --help                display help for command
+
+Commands:
+  assign|asignar [options]  Say which item a line of an issued CFDI sold, and
+                            post its cost of sales on the date of the sale
+  help [command]            display help for command
+```
+
+#### `mnemosine inventory sale assign` (alias: asignar)
+
+```
+Usage: mnemosine inventory sale assign|asignar [options]
+
+Say which item a line of an issued CFDI sold, and post its cost of sales on the
+date of the sale
+
+Options:
+  --invoice <ref>          the invoice `cfdi post` made from the CFDI: its
+                           number or id
+  --line <n>               the line number, in the order of the concepts of the
+                           CFDI
+  --item <code>            the item code
+  --unit <key>             the unit the item is counted in, as a SAT unit key
+                           (ClaveUnidad), such as H87; it must be the one on the
+                           CFDI
+  --quantity <n>           the units sold; by default the quantity on the CFDI,
+                           and never more than it
+  --lot <n>                the lot sold, by its number in inventory item show;
+                           required when the item was created with --specific
+  --json                   JSON output
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  -y, --yes                skip the confirmation prompt
+  --dry-run                compute and show the full effect; write nothing and
+                           call nothing external
+  --idempotency-key <key>  not needed: this command already deduplicates on the
+                           state it writes; accepted and ignored
+  -h, --help               display help for command
+
+For a sale issued outside this system and registered with cfdi post; one invoiced here is costed by invoice issue. The sale is dated on the invoice, whose period must be open, and costed by the formula of the item; a second entry debits cost of sales and credits inventory. If the item has later sales, their cost is corrected: an entry in an open period, a draft in mnemosine review for a closed one. A line is assigned once. invoice void, once the CFDI is cancelled, takes the cost back, and credit-note create --return brings units back.
+
+Examples:
+  mnemosine inventory sale assign --invoice INV-2026-00031 --line 1 --item SODA-600 --unit H87 --dry-run --entity "Acme SA"
+  mnemosine inventory sale assign --invoice INV-2026-00031 --line 2 --item SODA-600 --unit H87 --quantity 24 --yes --json
+  mnemosine inventory sale assign --invoice INV-2026-00032 --line 1 --item SEDAN-26 --unit H87 --lot 2 --dry-run
 ```
 
 ### `mnemosine inventory count` (alias: conteo)

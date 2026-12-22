@@ -249,6 +249,8 @@ export const EN = {
   // MNE-001-952: a document's entry is corrected by its document. {source} is the entry's source_type.
   'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR':
     'Entry {entry} belongs to a document ({source}): reversing or voiding it alone would move the ledger back while the document stays as it was, still counted by the DIOT and the IVA paper. Correct it through the document with mnemosine {command}, which reverses this entry with it. Nothing was written.',
+  'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR.credit_note_cost':
+    'Entry {entry} is the cost of the units a credit note brought back: reversing it alone would leave the units in the item and their cost out of the inventory account. Reverse the entry of the credit note itself; that takes the units back out and reverses this entry with it. Nothing was written.',
   'error.ASSET_CARD_NOT_REFRESHED':
     'Entry {entry} is a depreciation entry and its asset is not in this entity: the reversal was not posted',
   'error.ALREADY_VOID': 'Journal entry is already voided',
@@ -1602,12 +1604,12 @@ export const EN = {
   // ---- MNE-001-1204 · inventory cost engine, part 3 of 14: the key inventory_cost_formula, the LIFO refusals and the item master (issue #1464) ----
   'policy.inventory_cost_formula.question': 'Which cost formula do the entity\'s interchangeable inventory items use?',
   'policy.inventory_cost_formula.impact':
-    'Governs the formula an item is born with; cost-formula.ts reads it once for each `inventory item create`, and the item keeps that formula afterwards. With "weighted_average" a sale will be costed at the average cost of what is on hand. With "fifo" the units bought first leave first. LIFO is refused by key: NIF C-4 and IAS 2 do not admit it, and on US GAAP books it waits for the United States work of release 1.2. Items are created only under lleva_inventarios = perpetuos, and an invoice line that names an item posts its cost of sales by that formula when the invoice is issued.',
+    'Governs the formula an interchangeable item is born with; cost-formula.ts reads it once for each `inventory item create` without --specific, and the item keeps that formula afterwards. With "weighted_average" a sale will be costed at the average cost of what is on hand. With "fifo" the units bought first leave first. LIFO is refused by key: NIF C-4 and IAS 2 do not admit it, and on US GAAP books it waits for the United States work of release 1.2. Items are created only under lleva_inventarios = perpetuos, and an invoice line that names an item posts its cost of sales by that formula when the invoice is issued.',
   'policy.inventory_cost_formula.rationale':
     'NIF C-4, as the registry manual of this system summarises it, accepts identified cost, average and FIFO and does not permit UEPS (LIFO); IAS 2, as the IFRS manual of this system carries it, admits FIFO or weighted average for interchangeable items, prohibits LIFO and asks for the same formula for inventories of similar nature and use. When prices rise, the weighted average carries the lower inventory and the higher cost of sales of the two, the conservative option of ADR-0006. FIFO is also admitted, and stays for the firm that decides it.',
   'policy.inventory_cost_formula.why':
     'Both formulas are admitted for goods that can be exchanged for one another, and they give a different cost of sales and a different inventory when prices move. Which one the books keep is the firm\'s choice.',
-  'policy.inventory_cost_formula.what': 'Each item you create takes the formula answered here and keeps it. A LIFO answer I refuse, naming the norm.',
+  'policy.inventory_cost_formula.what': 'Each item you create takes the formula answered here and keeps it, unless you create it with --specific, for goods that are not interchangeable: that one is costed by the lot each sale names. A LIFO answer I refuse, naming the norm.',
   'policy.inventory_cost_formula.if_skipped': 'Each item is created under the weighted average.',
   'policy.inventory_cost_formula.option.weighted_average': 'Weighted average: a sale at the average cost of what is on hand',
   'policy.inventory_cost_formula.option.fifo': 'First in, first out: the units bought first leave first',
@@ -1641,14 +1643,14 @@ export const EN = {
   'help.inventory.item.create.option.type': 'the item type: {types}; only merchandise is costed',
   'help.inventory.item.create.option.json': 'JSON output',
   'help.inventory.item.create.footer':
-    'The entity must answer lleva_inventarios = perpetuos. The item takes the formula inventory_cost_formula gives when it is created (weighted_average or fifo; LIFO is refused) and keeps it; its inventory, cost-of-sales and revenue accounts are those of the roles inventario, costo_ventas and ingreso. Nothing is posted: the item is born with no units and no value.\n\nExamples:\n  mnemosine inventory item create SODA-600 --name "Cola soda 600 ml" --entity "Acme SA"\n  mnemosine inventory item create SODA-600 --name "Cola soda 600 ml" --json',
+    'The entity must answer lleva_inventarios = perpetuos. The item takes the formula inventory_cost_formula gives when it is created (weighted_average or fifo; LIFO is refused) and keeps it; with --specific, for goods that are not interchangeable, it takes specific identification instead, each receipt opens a lot and each sale names the lot it sells; its inventory, cost-of-sales and revenue accounts are those of the roles inventario, costo_ventas and ingreso. Nothing is posted: the item is born with no units and no value.\n\nExamples:\n  mnemosine inventory item create SODA-600 --name "Cola soda 600 ml" --entity "Acme SA"\n  mnemosine inventory item create SODA-600 --name "Cola soda 600 ml" --json\n  mnemosine inventory item create SEDAN-26 --name "Sedan 2026" --specific --entity "Acme SA"',
   'help.inventory.item.list.description': 'List the items of the entity with their formula, units, value and accounts',
   'help.inventory.item.list.footer':
     'Examples:\n  mnemosine inventory item list --entity "Acme SA"\n  mnemosine inventory item list --status inactive --json',
-  'help.inventory.item.show.description': 'Show one item: its formula, units, value, average unit cost and accounts',
+  'help.inventory.item.show.description': 'Show one item: its formula, units, value, average unit cost and accounts, and its lots when it is sold by them',
   'help.inventory.item.show.argument.code': 'the item code',
   'help.inventory.item.show.footer':
-    'Examples:\n  mnemosine inventory item show SODA-600 --entity "Acme SA"\n  mnemosine inventory item show SODA-600 --json',
+    'An item created with --specific also lists its lots: the number a sale names each by, the bill and the text of the line it came from, and what is left of it.\n\nExamples:\n  mnemosine inventory item show SODA-600 --entity "Acme SA"\n  mnemosine inventory item show SODA-600 --json',
   // ---- end of MNE-001-1204 ----
   // ---- MNE-001-1205 (#1464, part 4 of 14) · the movement writer, the re-costing poster and inventory opening ----
   'inventory.opening.quantity_invalid': '"{quantity}" is not an opening quantity: it is a number above zero with up to four decimals. Nothing was written.',
@@ -1696,6 +1698,18 @@ export const EN = {
   'inventory.invoice.cost_posted': 'Cost of sales: entry {entry} of {date}, {amount}',
   'inventory.invoice.uncosted': 'Line {line} ({item}): sold before the item ever had a cost, so it posted no cost; the purchase that covers its {quantity} units costs it',
   'inventory.invoice.uncovered': 'Line {line} ({item}): {quantity} units sold beyond what the item holds, at its current cost; the purchase that covers them re-costs the sale',
+  'inventory.return.spec_invalid': '--return "{spec}" is not <line>=<quantity>: the number of the invoice line and the units that come back, as in --return 1=4',
+  'inventory.return.needs_devolucion': 'Only a note of type devolucion tied to its invoice (--invoice) brings units back; this one is of type {type}. Nothing was written.',
+  'inventory.return.line_twice': 'Line {line} appears twice among the units returned: add its units up. Nothing was written.',
+  'inventory.return.quantity_invalid': 'Line {line}: "{quantity}" is not a quantity returned; it is a number above zero with up to four decimals. Nothing was written.',
+  'inventory.return.no_sale': 'Line {line} of {invoice} has no recorded sale of an item (the invoice has no such line, is not issued, was issued before items were costed, or the line names none), so there are no units to bring back. Leave that line out. Nothing was written.',
+  'inventory.return.sale_undone': 'Line {line} of {invoice}: its sale was already taken back when the invoice was voided, and its units came back then. Nothing was written.',
+  'inventory.return.before_sale': 'Line {line} of {invoice} was sold on {sold} and the credit note is dated {date}: units do not come back before they leave. Nothing was written.',
+  'inventory.return.exceeds': 'Line {line} of {invoice} ({item}) sold {sold} units and {left} are left to return, counting the notes still in draft: {quantity} is too many. Nothing was written.',
+  'inventory.return.line': 'Line {line} ({item}): {quantity} units back in inventory at {cost}',
+  'inventory.return.cost_posted': 'Cost of the units returned: entry {entry} of {date}, {amount}',
+  'inventory.void.units_returned': '{invoice} is not voided: {notes} already brought back units of its line {line} ({item}), and the void would bring them back again. Reverse the entry of that credit note first (mnemosine entry reverse), or return the rest with another credit note. Nothing was written.',
+  'inventory.void.cost_reversed': 'Cost of sales reversed: entry {entry} of {date}, {amount}',
   'help.inventory.receipt.description': 'Receipts into inventory: the purchases of an item, from the bills that recognised them',
   'help.inventory.receipt.record.description': 'Receive into inventory a line of a posted bill that went to the item\'s inventory account; nothing is posted for it',
   'help.inventory.receipt.record.option.bill': 'the bill: its number or its vendor folio',
@@ -1707,6 +1721,57 @@ export const EN = {
   'help.inventory.receipt.record.footer':
     "For a bill already posted whose line went to the item's inventory account without naming the item, as a CFDI of the inbox answered as inventory. A bill created with item= on its line is received when it is approved. The receipt is dated on the bill's entry and valued at what the line posted. If it covers units sold on negative stock, the cost of those sales is corrected: an entry in an open period, a draft in mnemosine review for a closed one. bill void takes the receipt back.\n\nExamples:\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 1 --item SODA-600 --entity \"Acme SA\"\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 2 --item SODA-600 --quantity 24 --json",
   // ---- end of MNE-001-1206 ----
+
+  // ---- MNE-001-1209 (#1464, part 8 of 14) · inventory sale assign, the cost of a sale whose CFDI was issued outside the system ----
+  'inventory.assign.line_invalid': '"{line}" is not a line number of the invoice; it is a whole number from 1.',
+  'inventory.assign.not_from_cfdi':
+    '{invoice} did not come from an issued CFDI registered with `cfdi post` or from the approval of its draft, and only such a sale is assigned here. A sale invoiced in this system posts its cost with `invoice issue`, on the lines that name an item. Nothing was written.',
+  'inventory.assign.not_standing': '{invoice} is {status} and its CFDI is {cfdi}: only a posted sale whose CFDI is in force is given an item. Nothing was written.',
+  'inventory.assign.already':
+    'Line {line} of {invoice} was already assigned: {quantity} units of {item} on {date}, cost entry {entry}. A line is assigned once. Nothing was posted a second time.',
+  'inventory.assign.lines_not_concepts':
+    'The lines of {invoice} are not the concepts of its CFDI one by one ({lines} lines, {concepts} concepts), as when a draft posted several concepts on one line, so no line says how many units it sold. Nothing was written.',
+  'inventory.assign.other_unit':
+    'Line {line} of {invoice} sold {sold} {soldUnit} on its CFDI and --unit says {unit}. Units are not converted here: the item must be counted in the unit the CFDI sells. Nothing was written.',
+  'inventory.assign.quantity_invalid': 'Line {line} of {invoice}: "{quantity}" is not a quantity sold of an item; it is a number above zero with up to four decimals. Nothing was written.',
+  'inventory.assign.exceeds': 'Line {line} of {invoice} sold {sold} {unit} on its CFDI: {quantity} is too many. Nothing was written.',
+  'inventory.assign.period_not_open':
+    'Line {line} of {invoice} was sold on {date}, in a period that is not open ({period}, {status}): its cost belongs to that period and does not post in another. Nothing was written.',
+  'inventory.assign.question': 'Assign {quantity} {unit} of {code} to line {line} of {invoice}, sold on {date}, and post its cost of sales of {cost}?',
+  'inventory.assign.would_assign': 'Would assign {quantity} {unit} of {code} to line {line} of {invoice}, sold on {date}, at a cost of {cost}',
+  'inventory.assign.assigned': 'Assigned {quantity} {unit} of {code} to line {line} of {invoice}, sold on {date}, at a cost of {cost}',
+  'inventory.assign.unassigned': 'Line {line}: {unassigned} {unit} of its CFDI stay with no item and no cost; a line is assigned once',
+  'inventory.assign.key_unneeded': 'a line is assigned once: a repeat finds its sale and is refused, naming it',
+  'help.inventory.sale.description': 'Sales of items whose CFDI was issued outside the system',
+  'help.inventory.sale.assign.description': 'Say which item a line of an issued CFDI sold, and post its cost of sales on the date of the sale',
+  'help.inventory.sale.assign.option.invoice': 'the invoice `cfdi post` made from the CFDI: its number or id',
+  'help.inventory.sale.assign.option.line': 'the line number, in the order of the concepts of the CFDI',
+  'help.inventory.sale.assign.option.item': 'the item code',
+  'help.inventory.sale.assign.option.unit': 'the unit the item is counted in, as a SAT unit key (ClaveUnidad), such as H87; it must be the one on the CFDI',
+  'help.inventory.sale.assign.option.quantity': 'the units sold; by default the quantity on the CFDI, and never more than it',
+  'help.inventory.sale.assign.option.json': 'JSON output',
+  'help.inventory.sale.assign.footer':
+    'For a sale issued outside this system and registered with cfdi post; one invoiced here is costed by invoice issue. The sale is dated on the invoice, whose period must be open, and costed by the formula of the item; a second entry debits cost of sales and credits inventory. If the item has later sales, their cost is corrected: an entry in an open period, a draft in mnemosine review for a closed one. A line is assigned once. invoice void, once the CFDI is cancelled, takes the cost back, and credit-note create --return brings units back.\n\nExamples:\n  mnemosine inventory sale assign --invoice INV-2026-00031 --line 1 --item SODA-600 --unit H87 --dry-run --entity "Acme SA"\n  mnemosine inventory sale assign --invoice INV-2026-00031 --line 2 --item SODA-600 --unit H87 --quantity 24 --yes --json\n  mnemosine inventory sale assign --invoice INV-2026-00032 --line 1 --item SEDAN-26 --unit H87 --lot 2 --dry-run',
+  // ---- end of MNE-001-1209 ----
+  // ---- MNE-001-1210 (#1464, part 9 of 14) · specific identification: a sale names the lot it sells, and a lot never goes negative ----
+  'inventory.lot.required':
+    'Item {item} is costed by specific identification: each sale names the lot it sells (lot= on the line of the invoice, --lot on inventory sale assign), and this one names none. mnemosine inventory item show {item} lists its lots. Nothing was written.',
+  'inventory.lot.unknown':
+    'Item {item} has no lot {lot}: a lot is born when its purchase is received, and only a received one is sold. mnemosine inventory item show {item} lists its lots by number. Nothing was written.',
+  'inventory.lot.received_later': 'Lot {lot} of {item} was received on {received}, and a sale of it is dated {date}: a lot is not sold before it is received. Nothing was written.',
+  'inventory.lot.receipt_voided':
+    'The sale of {date} takes lot {lot} of {item}, whose purchase is voided: a sold lot keeps its purchase. Take the sale back first, or name another lot. Nothing was written.',
+  'inventory.lot.exhausted':
+    'The sale of {date} takes {quantity} units of lot {lot} of {item}, which holds {left} at that point: a lot never goes below zero. mnemosine inventory item show {item} lists what each lot has left. Nothing was written.',
+  'inventory.lot.not_by_lot':
+    'Line {line} names lot {lot}, and it is not a sale of an item created with --specific: only such an item is sold by its lots. Leave the lot out. Nothing was written.',
+  'inventory.lot.quantity_invalid': 'Line {line}: "{quantity}" is not a quantity sold of a lot; it is a number above zero. Nothing was written.',
+  'inventory.lot.named': '{code}, lot {lot}',
+  'inventory.lot.none': 'No lots yet: each receipt of {code}, or its opening, opens one.',
+  'help.inventory.item.create.option.specific':
+    'the item is not interchangeable (a vehicle, a machine with its serial number): it is costed by specific identification, whatever inventory_cost_formula answers, and each sale names the lot it sells',
+  'help.inventory.sale.assign.option.lot': 'the lot sold, by its number in inventory item show; required when the item was created with --specific',
+  // ---- end of MNE-001-1210 ----
   // ---- MNE-001-1213 (#1464, part 12 of 14) · a cost that arrives after its goods ----
   'inventory.landed.with_item':
     'Line {line} names an item and also the receipt a cost lands on: a line is a purchase of units or a cost of units already received, not both. Nothing was written.',
@@ -2378,13 +2443,13 @@ export const EN = {
   'policy.inventory_method.question':
     'Which inventory system does the company keep for its merchandise?',
   'policy.inventory_method.impact':
-    'Governs received CFDIs of merchandise. Perpetual: a CFDI from a vendor marked as a merchandise supplier, whatever its amount, and any CFDI at or above the capitalization threshold are held with inventory (1140) among the answers; nothing reaches 1140 without a person; an invoice line that names an item posts its cost of sales when the invoice is issued, and a sale that arrives as an issued CFDI does not post its cost yet. Periodic or no inventory control: a purchase from a vendor marked as a merchandise supplier posts to cost of sales (5100) with no question, and inventory is not offered; the year-end adjustment to the counted inventory is not posted yet. A vendor not marked keeps its expense account under all three. `inventory item create` gives an entity an item only under perpetual inventories (item-service.ts).',
+    'Governs received CFDIs of merchandise. Perpetual: a CFDI from a vendor marked as a merchandise supplier, whatever its amount, and any CFDI at or above the capitalization threshold are held with inventory (1140) among the answers; nothing reaches 1140 without a person; an invoice line that names an item posts its cost of sales when the invoice is issued, and a sale that arrives as an issued CFDI posts it once `inventory sale assign` names its item. Periodic or no inventory control: a purchase from a vendor marked as a merchandise supplier posts to cost of sales (5100) with no question, and inventory is not offered; the year-end adjustment to the counted inventory is not posted yet. A vendor not marked keeps its expense account under all three. `inventory item create` gives an entity an item only under perpetual inventories (item-service.ts).',
   'policy.inventory_method.rationale':
     'LISR art. 76 fr. XIV requires a company to keep its inventory control under the perpetual system, and CFF art. 55 fr. IV allows a presumptive assessment when the control is not kept. The default posts nothing without a person: it only adds inventory to the answers of a held merchandise CFDI.',
   'policy.inventory_method.why':
     'The law asks for perpetual inventories (LISR art. 76 fr. XIV). The periodic variation of RLISR art. 83 is open only to the activities RMF rule 3.3.3.2 lists: lodging, beauty salons and barbershops that provide goods, and bread, cakes and canapés. The invoice looks identical either way: only you know which one the company keeps.',
   'policy.inventory_method.what':
-    'On perpetual inventories I hold each invoice from a vendor marked as a merchandise supplier, and each one at or above the capitalization threshold, with inventory among its answers. On periodic inventories or none, a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100). When an invoice whose line names an item is issued, I post its cost of sales; a count of an item that differs from its books waits as a draft for a person to approve. I do not post the cost of a sale that arrives as an issued CFDI, or the year-end adjustment to the count of periodic inventories, yet.',
+    'On perpetual inventories I hold each invoice from a vendor marked as a merchandise supplier, and each one at or above the capitalization threshold, with inventory among its answers. On periodic inventories or none, a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100). When an invoice whose line names an item is issued, I post its cost of sales; a sale that arrives as an issued CFDI posts it once `inventory sale assign` names its item. A count of an item that differs from its books waits as a draft for a person to approve. I do not post the year-end adjustment to the count of periodic inventories yet.',
   'policy.inventory_method.if_skipped':
     'I run on perpetual inventories: an invoice from a vendor marked as a merchandise supplier, or one at or above the capitalization threshold, is held with inventory among its answers, and nothing reaches inventory until someone answers it.',
   'policy.inventory_method.option.perpetuos':
@@ -11326,7 +11391,7 @@ export const EN = {
   'help.invoice.issue.argument.ref': 'invoice number or id',
   'help.invoice.issue.option.json': 'JSON output',
   'help.invoice.void.description':
-    'Void a local invoice and reverse its ledger entry; refuses one whose CFDI is not recorded cancelled or with cash applied',
+    'Void a local invoice and reverse its ledger entry and that of its cost of sales; refuses one whose CFDI is not recorded cancelled or with cash applied',
   'help.invoice.void.argument.ref': 'invoice number or id',
   'help.invoice.void.option.json': 'JSON output',
   'help.invoice.edit.description':
@@ -11450,6 +11515,7 @@ export const EN = {
     'tax (IVA) of the credit; with --invoice it defaults to the invoice\'s proportion and may differ from it by 0.01 at most; without, it is required (on Mexican books, 0 unless --relates-to names the CFDI)',
   'help.credit_note.create.option.invoice': 'the invoice this note credits (recommended: it drives the IVA side)',
   'help.credit_note.create.option.customer': 'customer, when there is no linked invoice',
+  'help.credit_note.create.option.return': 'units that come back to inventory when the note is issued, as <invoice line>=<quantity>; repeatable',
   'help.credit_note.create.option.relates_to': 'UUID of the original CFDI, when the invoice is not in the system',
   'help.credit_note.create.option.date':
     'credit date (YYYY-MM-DD); defaults to today in the zona_horaria policy zone',
@@ -11462,7 +11528,7 @@ export const EN = {
   'help.credit_note.list.option.customer': 'only this customer (number, name or id)',
   'help.credit_note.list.option.type': 'only this type: {types}',
   'help.credit_note.list.option.open': 'only issued notes with balance left to apply (the live customer credit)',
-  'help.credit_note.issue.description': 'Issue the note: post DR returns + DR VAT / CR receivable. Does not stamp',
+  'help.credit_note.issue.description': 'Issue the note: post DR returns + DR VAT / CR receivable, and bring back the units it returns at their cost. Does not stamp',
   'help.credit_note.issue.argument.ref': 'credit note number or id',
   'help.credit_note.issue.option.json': 'JSON output',
   'help.credit_note.apply.description':
@@ -13563,7 +13629,7 @@ export const EN = {
   'inventory.costing.recost_target_unknown':
     'The recost {movement} corrects {target}, which is not a movement of this item it can correct.',
   'inventory.costing.reversal_target_unknown':
-    'The reversal {movement} takes back {target}, which is neither a receipt nor a late cost of this item it can take back whole (once, with its own quantity and value).',
+    'The reversal {movement} takes back {target}, which is not a receipt, sale, return or late cost of this item it can take back whole (once, with its own quantity and value).',
   'inventory.costing.landed_receipt_unknown': 'The late cost {movement} lands on {target}, which is not a standing receipt of this item. A receipt is taken back after its late costs, never before.',
   'inventory.costing.return_sale_unknown': 'The return {movement} reverses {sale}, which is not a sale of this item.',
   'inventory.costing.return_before_sale': 'The return {movement} is dated before the sale {sale} it reverses.',

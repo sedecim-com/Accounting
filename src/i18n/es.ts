@@ -192,6 +192,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.ALREADY_REVERSED': 'La póliza {entry} ya tiene reversión — revertirla otra vez corrompería los saldos',
   'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR':
     'La póliza {entry} es de un documento ({source}): reversarla o anularla sola regresaría el mayor con el documento intacto, y la DIOT y el papel del IVA lo seguirían contando. Corrígela desde el documento con mnemosine {command}, que reversa esta póliza junto con él. No se escribió nada.',
+  'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR.credit_note_cost':
+    'La póliza {entry} es el costo de las unidades que regresó una nota de crédito: reversarla sola dejaría las unidades en el artículo y su costo fuera de la cuenta de inventario. Reversa la póliza de la propia nota de crédito; eso vuelve a sacar las unidades y reversa esta póliza con ella. No se escribió nada.',
   'error.ASSET_CARD_NOT_REFRESHED':
     'La póliza {entry} es de depreciación y su activo no está en esta entidad: la reversión no se aplicó',
   'error.ALREADY_VOID': 'La póliza ya está anulada',
@@ -1351,12 +1353,12 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-1204 · inventory cost engine, part 3 of 14; see en.ts ----
   'policy.inventory_cost_formula.question': '¿Con qué fórmula de costo se valúan los artículos intercambiables de la entidad?',
   'policy.inventory_cost_formula.impact':
-    'Rige la fórmula con la que nace un artículo; cost-formula.ts la lee una vez por cada `inventory item create`, y el artículo conserva esa fórmula después. Con "weighted_average" una venta se costeará al costo promedio de lo que hay en existencia. Con "fifo" salen primero las unidades que se compraron primero. UEPS se niega por clave: la NIF C-4 y la NIC 2 no la admiten, y en libros US GAAP espera el trabajo de Estados Unidos de la liberación 1.2. Los artículos sólo se dan de alta con lleva_inventarios = perpetuos, y la línea de una factura que nombra un artículo postea su costo de ventas por esa fórmula al emitirse la factura.',
+    'Rige la fórmula con la que nace un artículo intercambiable; cost-formula.ts la lee una vez por cada `inventory item create` sin --specific, y el artículo conserva esa fórmula después. Con "weighted_average" una venta se costeará al costo promedio de lo que hay en existencia. Con "fifo" salen primero las unidades que se compraron primero. UEPS se niega por clave: la NIF C-4 y la NIC 2 no la admiten, y en libros US GAAP espera el trabajo de Estados Unidos de la liberación 1.2. Los artículos sólo se dan de alta con lleva_inventarios = perpetuos, y la línea de una factura que nombra un artículo postea su costo de ventas por esa fórmula al emitirse la factura.',
   'policy.inventory_cost_formula.rationale':
     'La NIF C-4, como la resume el manual de registro de este sistema, acepta costos identificados, promedios y PEPS y no permite UEPS; la NIC 2, como la lleva el manual de NIIF de este sistema, admite PEPS o costo promedio ponderado para las partidas intercambiables, prohíbe UEPS y pide la misma fórmula para inventarios de naturaleza y uso similares. Cuando los precios suben, el promedio ponderado deja el inventario más bajo y el costo de ventas más alto de los dos, la opción conservadora del ADR-0006. PEPS también se admite, y queda para el despacho que la decida.',
   'policy.inventory_cost_formula.why':
     'Las dos fórmulas se admiten para bienes que pueden intercambiarse entre sí, y dan un costo de ventas y un inventario distintos cuando los precios se mueven. Cuál llevan los libros lo decide el despacho.',
-  'policy.inventory_cost_formula.what': 'Cada artículo que des de alta toma la fórmula que contestes aquí y la conserva. Una respuesta UEPS la niego, nombrando la norma.',
+  'policy.inventory_cost_formula.what': 'Cada artículo que des de alta toma la fórmula que contestes aquí y la conserva, salvo que lo des de alta con --specific, para bienes que no son intercambiables: ése se costea por el lote que nombra cada venta. Una respuesta UEPS la niego, nombrando la norma.',
   'policy.inventory_cost_formula.if_skipped': 'Cada artículo se da de alta con el promedio ponderado.',
   'policy.inventory_cost_formula.option.weighted_average': 'Promedio ponderado: una venta al costo promedio de lo que hay en existencia',
   'policy.inventory_cost_formula.option.fifo': 'Primeras entradas, primeras salidas (PEPS): salen primero las unidades que se compraron primero',
@@ -1390,14 +1392,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.inventory.item.create.option.type': 'el tipo de artículo: {types}; sólo la mercancía se costea',
   'help.inventory.item.create.option.json': 'salida en JSON',
   'help.inventory.item.create.footer':
-    'La entidad debe contestar lleva_inventarios = perpetuos. El artículo toma la fórmula que da inventory_cost_formula al darse de alta (weighted_average o fifo; UEPS se niega) y la conserva; sus cuentas de inventario, costo de ventas e ingreso son las de los roles inventario, costo_ventas e ingreso. No se postea nada: el artículo nace sin unidades y sin valor.\n\nEjemplos:\n  mnemosine inventory item create REF-COLA-600 --name "Refresco de cola 600 ml" --entity "Distribuidora del Norte"\n  mnemosine inventory item create REF-COLA-600 --name "Refresco de cola 600 ml" --json',
+    'La entidad debe contestar lleva_inventarios = perpetuos. El artículo toma la fórmula que da inventory_cost_formula al darse de alta (weighted_average o fifo; UEPS se niega) y la conserva; con --specific, para bienes que no son intercambiables, toma en su lugar la identificación específica, cada entrada abre un lote y cada venta nombra el lote que vende; sus cuentas de inventario, costo de ventas e ingreso son las de los roles inventario, costo_ventas e ingreso. No se postea nada: el artículo nace sin unidades y sin valor.\n\nEjemplos:\n  mnemosine inventory item create REF-COLA-600 --name "Refresco de cola 600 ml" --entity "Distribuidora del Norte"\n  mnemosine inventory item create REF-COLA-600 --name "Refresco de cola 600 ml" --json\n  mnemosine inventory item create SEDAN-26 --name "Sedán 2026" --specific --entity "Distribuidora del Norte"',
   'help.inventory.item.list.description': 'Lista los artículos de la entidad con su fórmula, unidades, valor y cuentas',
   'help.inventory.item.list.footer':
     'Ejemplos:\n  mnemosine inventory item list --entity "Distribuidora del Norte"\n  mnemosine inventory item list --status inactive --json',
-  'help.inventory.item.show.description': 'Muestra un artículo: su fórmula, unidades, valor, costo unitario promedio y cuentas',
+  'help.inventory.item.show.description': 'Muestra un artículo: su fórmula, unidades, valor, costo unitario promedio y cuentas, y sus lotes cuando se vende por ellos',
   'help.inventory.item.show.argument.code': 'el código del artículo',
   'help.inventory.item.show.footer':
-    'Ejemplos:\n  mnemosine inventory item show REF-COLA-600 --entity "Distribuidora del Norte"\n  mnemosine inventory item show REF-COLA-600 --json',
+    'Un artículo dado de alta con --specific lista también sus lotes: el número con que una venta nombra cada uno, el gasto y el texto de la línea de donde salió, y lo que le queda.\n\nEjemplos:\n  mnemosine inventory item show REF-COLA-600 --entity "Distribuidora del Norte"\n  mnemosine inventory item show REF-COLA-600 --json',
   // ---- end of MNE-001-1204 ----
   // ---- MNE-001-1205 (#1464, part 4 of 14) · the movement writer, the re-costing poster and inventory opening; see en.ts ----
   'inventory.opening.quantity_invalid': '"{quantity}" no es una cantidad de apertura: es un número mayor que cero con hasta cuatro decimales. No se escribió nada.',
@@ -1445,6 +1447,18 @@ export const ES: Record<keyof typeof EN, string> = {
   'inventory.invoice.cost_posted': 'Costo de ventas: póliza {entry} del {date}, {amount}',
   'inventory.invoice.uncosted': 'Línea {line} ({item}): se vendió antes de que el artículo tuviera costo, así que no posteó costo; la compra que cubra sus {quantity} unidades la costea',
   'inventory.invoice.uncovered': 'Línea {line} ({item}): {quantity} unidades vendidas más allá de lo que hay en existencia, al costo actual; la compra que las cubra recostea la venta',
+  'inventory.return.spec_invalid': '--return "{spec}" no es <línea>=<cantidad>: el número de la línea de la factura y las unidades que regresan, como en --return 1=4',
+  'inventory.return.needs_devolucion': 'Sólo una nota de tipo devolucion ligada a su factura (--invoice) regresa unidades; ésta es de tipo {type}. No se escribió nada.',
+  'inventory.return.line_twice': 'La línea {line} aparece dos veces entre las unidades que regresan: suma sus unidades. No se escribió nada.',
+  'inventory.return.quantity_invalid': 'Línea {line}: "{quantity}" no es una cantidad devuelta; es un número mayor que cero con hasta cuatro decimales. No se escribió nada.',
+  'inventory.return.no_sale': 'La línea {line} de {invoice} no tiene registrada la venta de un artículo (la factura no tiene esa línea, no está emitida, se emitió antes de que se costearan los artículos, o la línea no nombra ninguno), así que no hay unidades que regresar. Quita esa línea. No se escribió nada.',
+  'inventory.return.sale_undone': 'Línea {line} de {invoice}: su venta ya se deshizo al anular la factura, y sus unidades regresaron entonces. No se escribió nada.',
+  'inventory.return.before_sale': 'La línea {line} de {invoice} se vendió el {sold} y la nota de crédito tiene fecha {date}: las unidades no regresan antes de salir. No se escribió nada.',
+  'inventory.return.exceeds': 'La línea {line} de {invoice} ({item}) vendió {sold} unidades y quedan {left} por devolver, contando las notas en borrador: {quantity} son demasiadas. No se escribió nada.',
+  'inventory.return.line': 'Línea {line} ({item}): {quantity} unidades de regreso al inventario en {cost}',
+  'inventory.return.cost_posted': 'Costo de las unidades devueltas: póliza {entry} del {date}, {amount}',
+  'inventory.void.units_returned': '{invoice} no se anula: {notes} ya regresó unidades de su línea {line} ({item}), y la anulación las regresaría otra vez. Reversa primero la póliza de esa nota de crédito (mnemosine entry reverse), o devuelve el resto con otra nota. No se escribió nada.',
+  'inventory.void.cost_reversed': 'Costo de ventas reversado: póliza {entry} del {date}, {amount}',
   'help.inventory.receipt.description': 'Entradas al inventario: las compras de un artículo, desde los gastos que las reconocieron',
   'help.inventory.receipt.record.description': 'Da entrada al inventario a una línea de un gasto posteado que fue a la cuenta de inventario del artículo; no se postea nada por ella',
   'help.inventory.receipt.record.option.bill': 'el gasto: su número o el folio del proveedor',
@@ -1456,6 +1470,57 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.inventory.receipt.record.footer':
     'Para un gasto ya posteado cuya línea fue a la cuenta de inventario del artículo sin nombrarlo, como un CFDI de la bandeja contestado como inventario. Un gasto creado con item= en su línea entra al aprobarse. La entrada se fecha en la póliza del gasto y vale lo que la línea posteó. Si cubre unidades vendidas en negativo, el costo de esas ventas se corrige: una póliza en un periodo abierto, un borrador en mnemosine review para uno cerrado. bill void reversa la entrada.\n\nEjemplos:\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 1 --item REF-COLA-600 --entity "Distribuidora del Norte"\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 2 --item REF-COLA-600 --quantity 24 --json',
   // ---- end of MNE-001-1206 ----
+
+  // ---- MNE-001-1209 (#1464, part 8 of 14) · inventory sale assign, the cost of a sale whose CFDI was issued outside the system ----
+  'inventory.assign.line_invalid': '"{line}" no es un número de línea de la factura; es un entero desde 1.',
+  'inventory.assign.not_from_cfdi':
+    '{invoice} no viene de un CFDI emitido que se registró con `cfdi post` ni de la aprobación de su borrador, y aquí sólo se asigna una venta así. Una venta facturada en este sistema postea su costo con `invoice issue`, en las líneas que nombran un artículo. No se escribió nada.',
+  'inventory.assign.not_standing': '{invoice} está en {status} y su CFDI en {cfdi}: sólo se asigna un artículo a una venta posteada cuyo CFDI sigue vigente. No se escribió nada.',
+  'inventory.assign.already':
+    'La línea {line} de {invoice} ya se asignó: {quantity} unidades de {item} el {date}, póliza de costo {entry}. Una línea se asigna una vez. No se posteó nada por segunda vez.',
+  'inventory.assign.lines_not_concepts':
+    'Las líneas de {invoice} no son los conceptos de su CFDI uno a uno ({lines} líneas, {concepts} conceptos), como cuando un borrador posteó varios conceptos en una sola línea, así que ninguna línea dice cuántas unidades vendió. No se escribió nada.',
+  'inventory.assign.other_unit':
+    'La línea {line} de {invoice} vendió {sold} {soldUnit} en su CFDI y --unit dice {unit}. Aquí no se convierten unidades: el artículo debe contarse en la unidad que vende el CFDI. No se escribió nada.',
+  'inventory.assign.quantity_invalid': 'Línea {line} de {invoice}: "{quantity}" no es una cantidad vendida de un artículo; es un número mayor que cero con hasta cuatro decimales. No se escribió nada.',
+  'inventory.assign.exceeds': 'La línea {line} de {invoice} vendió {sold} {unit} en su CFDI: {quantity} es demasiado. No se escribió nada.',
+  'inventory.assign.period_not_open':
+    'La línea {line} de {invoice} se vendió el {date}, en un periodo que no está abierto ({period}, {status}): su costo es de ese periodo y no se postea en otro. No se escribió nada.',
+  'inventory.assign.question': '¿Asignar {quantity} {unit} de {code} a la línea {line} de {invoice}, vendida el {date}, y postear su costo de ventas de {cost}?',
+  'inventory.assign.would_assign': 'Se asignarían {quantity} {unit} de {code} a la línea {line} de {invoice}, vendida el {date}, a un costo de {cost}',
+  'inventory.assign.assigned': 'Se asignaron {quantity} {unit} de {code} a la línea {line} de {invoice}, vendida el {date}, a un costo de {cost}',
+  'inventory.assign.unassigned': 'Línea {line}: {unassigned} {unit} de su CFDI se quedan sin artículo y sin costo; una línea se asigna una vez',
+  'inventory.assign.key_unneeded': 'una línea se asigna una vez: una repetición encuentra su venta y se rechaza, nombrándola',
+  'help.inventory.sale.description': 'Ventas de artículos cuyo CFDI se emitió fuera del sistema',
+  'help.inventory.sale.assign.description': 'Dice qué artículo vendió una línea de un CFDI emitido y postea su costo de ventas en la fecha de la venta',
+  'help.inventory.sale.assign.option.invoice': 'la factura que `cfdi post` hizo del CFDI: su número o su id',
+  'help.inventory.sale.assign.option.line': 'el número de línea, en el orden de los conceptos del CFDI',
+  'help.inventory.sale.assign.option.item': 'la clave del artículo',
+  'help.inventory.sale.assign.option.unit': 'la unidad en que se cuenta el artículo, como clave de unidad del SAT (ClaveUnidad), por ejemplo H87; debe ser la del CFDI',
+  'help.inventory.sale.assign.option.quantity': 'las unidades vendidas; por omisión la cantidad del CFDI, y nunca más que ella',
+  'help.inventory.sale.assign.option.json': 'salida JSON',
+  'help.inventory.sale.assign.footer':
+    'Para una venta emitida fuera de este sistema y registrada con cfdi post; una facturada aquí la costea invoice issue. La venta se fecha en la factura, cuyo periodo debe estar abierto, y se costea por la fórmula del artículo; una segunda póliza carga costo de ventas y abona inventarios. Si el artículo tiene ventas posteriores, su costo se corrige: una póliza en un periodo abierto, un borrador en mnemosine review para uno cerrado. Una línea se asigna una vez. invoice void, ya cancelado el CFDI, devuelve el costo, y credit-note create --return regresa unidades.\n\nEjemplos:\n  mnemosine inventory sale assign --invoice INV-2026-00031 --line 1 --item REF-COLA-600 --unit H87 --dry-run --entity "Distribuidora del Norte"\n  mnemosine inventory sale assign --invoice INV-2026-00031 --line 2 --item REF-COLA-600 --unit H87 --quantity 24 --yes --json\n  mnemosine inventory sale assign --invoice INV-2026-00032 --line 1 --item SEDAN-26 --unit H87 --lot 2 --dry-run',
+  // ---- end of MNE-001-1209 ----
+  // ---- MNE-001-1210 (#1464, part 9 of 14) · specific identification; see en.ts ----
+  'inventory.lot.required':
+    'El artículo {item} se costea por identificación específica: cada venta nombra el lote que vende (lot= en la línea de la factura, --lot en inventory sale assign), y ésta no nombra ninguno. mnemosine inventory item show {item} lista sus lotes. No se escribió nada.',
+  'inventory.lot.unknown':
+    'El artículo {item} no tiene el lote {lot}: un lote nace cuando se recibe su compra, y sólo se vende uno recibido. mnemosine inventory item show {item} lista sus lotes por número. No se escribió nada.',
+  'inventory.lot.received_later': 'El lote {lot} de {item} se recibió el {received}, y una venta de él tiene fecha {date}: un lote no se vende antes de recibirse. No se escribió nada.',
+  'inventory.lot.receipt_voided':
+    'La venta del {date} toma el lote {lot} de {item}, cuya compra está anulada: un lote vendido conserva su compra. Deshaz antes la venta, o nombra otro lote. No se escribió nada.',
+  'inventory.lot.exhausted':
+    'La venta del {date} toma {quantity} unidades del lote {lot} de {item}, que en ese punto tiene {left}: un lote nunca baja de cero. mnemosine inventory item show {item} lista lo que le queda a cada lote. No se escribió nada.',
+  'inventory.lot.not_by_lot':
+    'La línea {line} nombra el lote {lot}, y no es la venta de un artículo dado de alta con --specific: sólo un artículo así se vende por lotes. Quita el lote. No se escribió nada.',
+  'inventory.lot.quantity_invalid': 'Línea {line}: «{quantity}» no es una cantidad vendida de un lote; es un número mayor que cero. No se escribió nada.',
+  'inventory.lot.named': '{code}, lote {lot}',
+  'inventory.lot.none': 'Todavía sin lotes: cada entrada de {code}, o su apertura, abre uno.',
+  'help.inventory.item.create.option.specific':
+    'el artículo no es intercambiable (un vehículo, una máquina con número de serie): se costea por identificación específica, conteste lo que conteste inventory_cost_formula, y cada venta nombra el lote que vende',
+  'help.inventory.sale.assign.option.lot': 'el lote vendido, por su número en inventory item show; obligatorio cuando el artículo se dio de alta con --specific',
+  // ---- end of MNE-001-1210 ----
   // ---- MNE-001-1213 (#1464, part 12 of 14) · a cost that arrives after its goods; see en.ts ----
   'inventory.landed.with_item':
     'La línea {line} nombra un artículo y también la entrada a la que se suma un costo: una línea es una compra de unidades o un costo de unidades ya recibidas, no las dos. No se escribió nada.',
@@ -2034,13 +2099,13 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.inventory_method.question':
     '¿Qué sistema de inventarios lleva la empresa para su mercancía?',
   'policy.inventory_method.impact':
-    'Gobierna los CFDI recibidos de mercancía. Perpetuos: un CFDI de un proveedor marcado como de mercancía, sea cual sea su importe, y cualquier CFDI que alcance el umbral de capitalización se detienen con inventario (1140) entre las respuestas; nada llega a la 1140 sin una persona; la línea de una factura que nombra un artículo postea su costo de ventas al emitirse la factura, y una venta que llega como CFDI emitido todavía no postea su costo. Periódico o sin control de inventarios: una compra a un proveedor marcado como de mercancía va a costo de ventas (5100) sin pregunta, y no se ofrece inventario; el ajuste de fin de año al inventario contado todavía no se postea. Un proveedor sin marcar conserva su cuenta de gasto en las tres. `inventory item create` da de alta un artículo sólo bajo inventarios perpetuos (item-service.ts).',
+    'Gobierna los CFDI recibidos de mercancía. Perpetuos: un CFDI de un proveedor marcado como de mercancía, sea cual sea su importe, y cualquier CFDI que alcance el umbral de capitalización se detienen con inventario (1140) entre las respuestas; nada llega a la 1140 sin una persona; la línea de una factura que nombra un artículo postea su costo de ventas al emitirse la factura, y una venta que llega como CFDI emitido lo postea cuando `inventory sale assign` nombra su artículo. Periódico o sin control de inventarios: una compra a un proveedor marcado como de mercancía va a costo de ventas (5100) sin pregunta, y no se ofrece inventario; el ajuste de fin de año al inventario contado todavía no se postea. Un proveedor sin marcar conserva su cuenta de gasto en las tres. `inventory item create` da de alta un artículo sólo bajo inventarios perpetuos (item-service.ts).',
   'policy.inventory_method.rationale':
     'La LISR art. 76 fr. XIV obliga a la empresa a llevar el control de inventarios conforme al sistema de inventarios perpetuos, y el CFF art. 55 fr. IV permite la determinación presuntiva cuando no se lleva. El valor por omisión no postea nada sin una persona: sólo añade inventario a las respuestas de un CFDI de mercancía detenido.',
   'policy.inventory_method.why':
     'La ley pide inventarios perpetuos (LISR art. 76 fr. XIV). La variación periódica del RLISR art. 83 sólo la pueden usar las actividades que lista la regla 3.3.3.2 de la RMF: hospedaje, salones de belleza y peluquerías que proporcionan bienes, y elaboración y venta de pan, pasteles y canapés. La factura se ve idéntica en los dos casos: sólo tú sabes cuál lleva la empresa.',
   'policy.inventory_method.what':
-    'Con inventarios perpetuos detengo cada factura de un proveedor marcado como de mercancía, y cada una que alcance el umbral de capitalización, con inventario entre sus respuestas. Con inventarios periódicos o sin ellos, una compra a un proveedor marcado como de mercancía va a costo de ventas (5100). Al emitirse una factura cuya línea nombra un artículo, posteo su costo de ventas; el conteo de un artículo que difiere de sus libros espera como borrador a que una persona lo apruebe. Todavía no posteo el costo de una venta que llega como CFDI emitido ni el ajuste de fin de año al conteo de los inventarios periódicos.',
+    'Con inventarios perpetuos detengo cada factura de un proveedor marcado como de mercancía, y cada una que alcance el umbral de capitalización, con inventario entre sus respuestas. Con inventarios periódicos o sin ellos, una compra a un proveedor marcado como de mercancía va a costo de ventas (5100). Al emitirse una factura cuya línea nombra un artículo, posteo su costo de ventas; el de una venta que llega como CFDI emitido lo posteo cuando `inventory sale assign` nombra su artículo. El conteo de un artículo que difiere de sus libros espera como borrador a que una persona lo apruebe. Todavía no posteo el ajuste de fin de año al conteo de los inventarios periódicos.',
   'policy.inventory_method.if_skipped':
     'Trabajo con inventarios perpetuos: una factura de un proveedor marcado como de mercancía, o una que alcance el umbral de capitalización, se detiene con inventario entre sus respuestas, y nada llega a inventario hasta que alguien la contesta.',
   'policy.inventory_method.option.perpetuos':
@@ -10279,7 +10344,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.invoice.issue.argument.ref': 'folio de la factura o id',
   'help.invoice.issue.option.json': 'salida en JSON',
   'help.invoice.void.description':
-    'Anula una factura local y revierte su póliza; se niega si su CFDI no consta cancelado o tiene cobro aplicado',
+    'Anula una factura local y revierte su póliza y la de su costo de ventas; se niega si su CFDI no consta cancelado o tiene cobro aplicado',
   'help.invoice.void.argument.ref': 'folio de la factura o id',
   'help.invoice.void.option.json': 'salida en JSON',
   'help.invoice.edit.description':
@@ -10409,6 +10474,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.credit_note.create.option.invoice':
     'la factura que acredita esta nota (recomendado: de ella depende el lado del IVA)',
   'help.credit_note.create.option.customer': 'el cliente, cuando no hay factura ligada',
+  'help.credit_note.create.option.return': 'unidades que regresan al inventario al emitir la nota, como <línea de la factura>=<cantidad>; repetible',
   'help.credit_note.create.option.relates_to': 'UUID del CFDI original, cuando la factura no está en el sistema',
   'help.credit_note.create.option.date':
     'fecha del crédito (AAAA-MM-DD); por omisión, hoy en la zona de la política zona_horaria',
@@ -10423,7 +10489,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.credit_note.list.option.open':
     'sólo las notas emitidas con saldo por aplicar (el crédito vigente del cliente)',
   'help.credit_note.issue.description':
-    'Emite la nota: postea cargo a devoluciones + cargo al IVA / abono a clientes. No timbra',
+    'Emite la nota: postea cargo a devoluciones + cargo al IVA / abono a clientes, y regresa a su costo las unidades que devuelve. No timbra',
   'help.credit_note.issue.argument.ref': 'número o id de la nota de crédito',
   'help.credit_note.issue.option.json': 'salida en JSON',
   'help.credit_note.apply.description':
@@ -12467,7 +12533,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'inventory.costing.recost_target_unknown':
     'El recosteo {movement} corrige {target}, que no es un movimiento de este artículo que pueda corregir.',
   'inventory.costing.reversal_target_unknown':
-    'La reversa {movement} devuelve {target}, que no es una entrada ni un costo tardío de este artículo que pueda devolver entero (una vez, con su propia cantidad y valor).',
+    'La reversa {movement} devuelve {target}, que no es una entrada, venta, devolución ni costo tardío de este artículo que pueda devolver entero (una vez, con su propia cantidad y valor).',
   'inventory.costing.landed_receipt_unknown': 'El costo tardío {movement} se suma a {target}, que no es una entrada vigente de este artículo. Una entrada se devuelve después de sus costos tardíos, nunca antes.',
   'inventory.costing.return_sale_unknown': 'La devolución {movement} revierte {sale}, que no es una venta de este artículo.',
   'inventory.costing.return_before_sale': 'La devolución {movement} tiene fecha anterior a la venta {sale} que revierte.',

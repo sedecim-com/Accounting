@@ -560,7 +560,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     impact:
       'Governs received CFDIs of merchandise. Perpetual: a CFDI from a vendor marked as a merchandise supplier, ' +
       'whatever its amount, and any CFDI at or above the capitalization threshold are held with inventory (1140) ' +
-      'among the answers; nothing reaches 1140 without a person; an invoice line that names an item posts its cost of sales when the invoice is issued, and a sale that arrives as an issued CFDI does not post its cost yet. ' +
+      'among the answers; nothing reaches 1140 without a person; an invoice line that names an item posts its cost of sales when the invoice is issued, and a sale that arrives as an issued CFDI posts it once `inventory sale assign` names its item. ' +
       'Periodic or no inventory control: a purchase from a vendor marked as a merchandise supplier posts to ' +
       'cost of sales (5100) with no question, and inventory is not offered; the year-end adjustment to the ' +
       'counted inventory is not posted yet. A vendor not marked keeps its expense account under all three. ' +
@@ -596,9 +596,9 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'On perpetual inventories I hold each invoice from a vendor marked as a merchandise supplier, and each one at ' +
       'or above the capitalization threshold, with inventory among its answers. On periodic inventories or none, a ' +
       'purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100). When an invoice whose line ' +
-      'names an item is issued, I post its cost of sales; a count of an item that differs from its books waits as a ' +
-      'draft for a person to approve. I do not post the cost of a sale that arrives as an issued CFDI, or the ' +
-      'year-end adjustment to the count of periodic inventories, yet.',
+      'names an item is issued, I post its cost of sales; a sale that arrives as an issued CFDI posts it once ' +
+      '`inventory sale assign` names its item. A count of an item that differs from its books waits as a draft for a ' +
+      'person to approve. I do not post the year-end adjustment to the count of periodic inventories yet.',
     ifSkipped:
       'I run on perpetual inventories: an invoice from a vendor marked as a merchandise supplier, or one at or above ' +
       'the capitalization threshold, is held with inventory among its answers, and nothing reaches inventory until ' +
@@ -616,7 +616,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     category: 'contable',
     question: 'Which cost formula do the entity\'s interchangeable inventory items use?',
     impact:
-      'Governs the formula an item is born with; cost-formula.ts reads it once for each `inventory item create`, and the item keeps that formula afterwards. ' +
+      'Governs the formula an interchangeable item is born with; cost-formula.ts reads it once for each `inventory item create` without --specific, and the item keeps that formula afterwards. ' +
       'With "weighted_average" a sale will be costed at the average cost of what is on hand. With "fifo" the units bought first leave first. ' +
       'LIFO is refused by key: NIF C-4 and IAS 2 do not admit it, and on US GAAP books it waits for the United States work of release 1.2. ' +
       'Items are created only under lleva_inventarios = perpetuos, and an invoice line that names an item posts its cost of sales by that formula when the invoice is issued.',
@@ -632,7 +632,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whyAsking:
       'Both formulas are admitted for goods that can be exchanged for one another, and they give a different cost of sales and a different inventory when prices move. Which one the books keep is the firm\'s choice.',
     whatIDo:
-      'Each item you create takes the formula answered here and keeps it. A LIFO answer I refuse, naming the norm.',
+      'Each item you create takes the formula answered here and keeps it, unless you create it with --specific, for goods that are not interchangeable: that one is costed by the lot each sale names. A LIFO answer I refuse, naming the norm.',
     ifSkipped: 'Each item is created under the weighted average.',
     priority: 26,
   },
