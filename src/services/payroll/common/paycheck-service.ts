@@ -75,6 +75,7 @@ import {
 import { readOldAgeBandEdge, readOldAgeMinimumWageArea } from '../mx/old-age-band.js';
 import { readImssQuotaRounding, type ImssQuotaRounding } from '../mx/imss-quota-rounding.js';
 import { mexicanIsrBaseDeductions } from '../mx/isr-base-deductions.js';
+import { refuseNegativeNet } from '../mx/negative-net.js';
 import {
   readSeparatePaymentIsr,
   isrOfPaycheckInPeriod,
@@ -1341,6 +1342,17 @@ export async function calculatePaycheck(
   // --- Maintenance orders (MX, MNE-001-307): after the taxes, before the net, keyed 007 on the CFDI ---
   let maintenanceOrders: MaintenanceWithholding[] | null = null;
   if (emp.country_code === 'MX') {
+    // Below zero before any order: refused naming what took it there (MNE-001-1221).
+    refuseNegativeNet({
+      employee: emp.employee_number,
+      income: new Decimal(grossEarnings).plus(subsidioEntregado),
+      taken: [
+        { type: 'isr', amount: employeeTaxes.minus(breakdown.imss_employee) },
+        { type: 'imss_employee', amount: breakdown.imss_employee },
+        { type: 'infonavit_credit', amount: otrasRetencionesDelTrabajador },
+        ...deductions.filter((d) => !d.is_employer_contribution).map((d) => ({ type: d.deduction_type, amount: d.amount })),
+      ],
+    });
     const m = withholdMaintenance(emp.maintenance_orders, {
       employee: emp.employee_number,
       runType: scope.run.run_type,
