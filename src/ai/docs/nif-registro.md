@@ -81,7 +81,8 @@ cumplir). Consecuencias de registro:
   `src/services/fiscal/asset-sale-tax-schedule.ts`; no postea nada y la lee
   también el papel anual). La cédula sigue el art. 31 en el mismo texto (copia
   del sitio de la Cámara de Diputados descargada el 2026-12-15): el monto
-  original de la inversión (el costo de adquisición), menos lo que dedujo el
+  original de la inversión (el costo de adquisición, o la base topada de un
+  automóvil), menos lo que dedujo el
   libro fiscal (su columna de `asset book diff`), da «la parte aún no
   deducida», y «Los contribuyentes ajustarán la deducción determinada en los
   términos de los párrafos primero y sexto de este artículo, multiplicándola
@@ -115,12 +116,20 @@ cumplir). Consecuencias de registro:
   en el libro que el panel no contabiliza, meses que el libro contabilizado
   corrió sin renglón fiscal, o un activo que se depreciaba antes del año de
   la venta sin renglón fiscal de su primer mes (lo deducido en declaraciones
-  anteriores no está en el sistema). Todavía no lee la base fiscal topada de
-  un automóvil (`fixed_assets.tax_base`, MNE-001-916, ver C-6) ni las otras
-  inversiones parcialmente deducibles del art. 36: el último párrafo del art.
-  31 mide su ganancia sobre «el monto original de la inversión deducible
-  disminuido por las deducciones efectuadas sobre dicho monto». Un movimiento de esas cuentas que no
-  es una venta de `asset dispose` (ni su reversa por `asset restore`)
+  anteriores no está en el sistema). La venta de un automóvil dado de alta con
+  `--automobile` se mide sobre su base topada (`fixed_assets.tax_base`,
+  MNE-001-1232, ver C-6) y no sobre su costo, porque el art. 31 dice que «Para
+  determinar la ganancia por la enajenación de bienes cuya inversión es
+  parcialmente deducible en los términos de las fracciones II y III del
+  artículo 36 de esta Ley, se considerará la diferencia entre el monto original
+  de la inversión deducible disminuido por las deducciones efectuadas sobre
+  dicho monto y el precio en que se enajenen los bienes». Ejemplo: un automóvil
+  de 400,000.00 con base de 175,000.00 y 43,750.00 deducidos, vendido en
+  300,000.00 con factor 1.0000, deja 131,250.00 pendientes y una ganancia de
+  168,750.00. Ese párrafo no nombra el factor; la cédula lo aplica a lo
+  pendiente, como en cualquier otro activo, porque el párrafo del ajuste cubre
+  «la parte aún no deducida» de toda enajenación. Las inversiones de la fr. III
+  del art. 36 no se modelan. Un movimiento de esas cuentas que no es una venta de `asset dispose` (ni su reversa por `asset restore`)
   bloquea el papel con `ISR-WP-ASSET-GAIN-UNTRACED`. Una venta deshecha con
   `asset restore` dentro del mismo rango no cuenta. Una pérdida fiscal es
   deducción de la declaración anual, nunca una resta a los ingresos
