@@ -62,8 +62,8 @@ import {
 // it posted; here a sale is written with the cost the replay gives it.
 // ============================================================
 
-/** The kinds the writer takes in this part; returns, counts and late costs come with their parts. */
-export type WrittenKind = 'opening' | 'receipt' | 'sale';
+/** The kinds the writer takes so far; returns, counts and late costs come with their parts. */
+export type WrittenKind = 'opening' | 'receipt' | 'sale' | 'reversal';
 
 export interface NewMovement {
   itemId: string;
@@ -72,8 +72,10 @@ export interface NewMovement {
   date: string;
   /** Signed as the table keeps it: a sale is negative. Up to four decimals. */
   quantity: string;
-  /** Inbound only: its cost at the cent. A sale is costed by the writer. */
+  /** Its cost at the cent, signed: an inbound's own, a reversal's the negative of its receipt's. A sale is costed by the writer. */
   value?: string;
+  /** A reversal: the receipt it takes back whole (MNE-001-1206). */
+  reversesMovementId?: string;
   sourceType?: string;
   sourceId?: string;
   /** The entry the document posted for this movement, when it posted one. */
@@ -136,10 +138,10 @@ export async function writeInventoryMovements(
       if (m.kind === 'sale') m.value = c.shouldValue.toFixed(2);
       await client.query(
         `INSERT INTO inventory_movements (id, tenant_id, entity_id, item_id, seq, movement_date, kind, quantity, value, unit_cost,
-                                          source_type, source_id, journal_entry_id, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, round(abs($9::numeric) / abs($8::numeric), 4), $10, $11, $12, $13)`,
+                                          source_type, source_id, journal_entry_id, created_by, reverses_movement_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, round(abs($9::numeric) / abs($8::numeric), 4), $10, $11, $12, $13, $14)`,
         [m.id, scope.tenantId, scope.entityId, item.id, m.seq, m.date, m.kind, m.quantity, m.value,
-          m.sourceType ?? null, m.sourceId ?? null, m.journalEntryId ?? null, userId]
+          m.sourceType ?? null, m.sourceId ?? null, m.journalEntryId ?? null, userId, m.reversesMovementId ?? null]
       );
       result.movements.push({ id: m.id, itemId: item.id, kind: m.kind, value: m.value, uncovered: c.uncoveredQuantity.toFixed(4) });
     }
