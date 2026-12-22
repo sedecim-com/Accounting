@@ -33,9 +33,21 @@ describe('the Anexo 24 file names in the corpus (MNE-001-905)', () => {
     expect(s).toContain('se deberá aplicar a cada archivo la compresión en formato .zip');
   });
 
-  it('says what the text leaves open and what the system does', () => {
+  it('names the SAT technical document, its hash and the day it was read, and quotes its section 4 (MNE-001-1190)', () => {
     const s = section();
-    expect(s).toMatch(/NOT SETTLED[^\n]*inside the ZIP/);
+    expect(s).toContain('blobwhere=1461173762094');
+    expect(s).toContain('0cc4bfd4dae769de1ce25fd0846f59e650d5d7959b5dd7c2f53c7221b1652b8a');
+    expect(s).toMatch(/read on 2026-12-22/);
+    expect(s).toContain(
+      'El archivo XML con la información del catálogo de cuentas deberá enviarse comprimido en formato ZIP con la nomenclatura siguiente'
+    );
+    // The day it was not read is over: the section must not say so any more.
+    expect(s).not.toContain('that technical document was not read');
+  });
+
+  it('says the technical document does not name the XML either, and what the system does', () => {
+    const s = section();
+    expect(s).toMatch(/NOT SETTLED[^\n]*inside the ZIP[^\n]*technical document[^\n]*does not say it/);
     expect(s).toMatch(/-o[^\n]*\.zip/);
     expect(s).toMatch(/sat_zip_name/);
   });
