@@ -188,7 +188,7 @@ export async function storeCredential(input: StoreCredentialInput): Promise<Cred
          consent_at, consent_by, consent_version, unattended_access, max_daily_access
        ) VALUES ($1,$2,'efirma',$3,$4,$5,$6,$7,$8,$9,$10,NOW(),$11,$12,$13,$14)
        ON CONFLICT (entity_id, credential_type, cert_serial) DO UPDATE SET
-         status = 'active', vault_ref = EXCLUDED.vault_ref,
+         status = 'active', vault_backend = EXCLUDED.vault_backend, vault_ref = EXCLUDED.vault_ref,
          vault_version = EXCLUDED.vault_version, updated_at = NOW()
        RETURNING ${CREDENTIAL_COLUMNS}`,
       [
