@@ -12927,7 +12927,8 @@ Options:
   -h, --help          display help for command
 
 Commands:
-  show|ver [options]  Revenue, expenses and net income for a period
+  show|ver [options]  Revenue, expenses and net income for a period; with NIF
+                      books, also the comprehensive income
   help [command]      display help for command
 ```
 
@@ -12936,7 +12937,8 @@ Commands:
 ```
 Usage: mnemosine report income-statement show|ver [options]
 
-Revenue, expenses and net income for a period
+Revenue, expenses and net income for a period; with NIF books, also the
+comprehensive income
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -12960,7 +12962,7 @@ Options:
   -h, --help                               display help for command
 
 Examples:
-  # Revenue, expenses and net income for one month.
+  # Revenue, expenses and net income for one month (with NIF books, the comprehensive income too).
   mnemosine report income-statement show --period 2026-07
   # The first half of the year, as markdown for the board pack.
   mnemosine report income-statement show --since 2026-01-01 --until 2026-06-30 --format md

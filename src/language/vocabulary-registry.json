@@ -4223,6 +4223,30 @@
       "why": "Born in English: the costs and expenses by what was consumed, with no cost of sales line; compared as a literal by `readIncomeStatementClassification` and keys `INCOME_STATEMENT_LAYOUT`."
     },
     {
+      "class": "policy-key",
+      "where": "comprehensive_income_presentation",
+      "es": "comprehensive_income_presentation",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-870): whether the comprehensive income goes in one statement or in two (NIF B-3). Read by `readComprehensiveIncomePresentation` (reporting/comprehensive-income.ts)."
+    },
+    {
+      "class": "policy-value",
+      "where": "comprehensive_income_presentation/single_statement",
+      "es": "single_statement",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the ORI and the comprehensive income below the net, in the same statement; compared as a literal by `readComprehensiveIncomePresentation`."
+    },
+    {
+      "class": "policy-value",
+      "where": "comprehensive_income_presentation/two_statements",
+      "es": "two_statements",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the income statement ends at the net and a second statement starts from it; compared as a literal by `readComprehensiveIncomePresentation`."
+    },
+    {
       "class": "policy-value",
       "where": "separation_isr_usmo_comparison/total_payments",
       "es": "total_payments",
