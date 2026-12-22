@@ -2891,25 +2891,25 @@ export const EN = {
   'error.VALIDATION_ERROR.asset.class_account_unknown':
     '{field} "{value}" is not an active account of this entity\'s chart that takes postings (a code or an id; header accounts take none). Nothing was written.',
   'error.VALIDATION_ERROR.asset.class_lisr_rate_not_mx':
-    '--lisr-rate is a maximum rate of LISR art. 33, and this entity does not keep Mexican books. Leave it out: a class without a rate runs on its useful life. Nothing was written.',
+    '--lisr-rate is a maximum rate of LISR arts. 33 to 35, and this entity does not keep Mexican books. Leave it out: a class without a rate runs on its useful life. Nothing was written.',
   /** `known` lists the fractions loaded in legal_parameters. */
   'error.VALIDATION_ERROR.asset.class_lisr_rate_unknown':
-    '--lisr-rate "{value}" is not a fraction of LISR art. 33 the system has: {known} (fr. I, II and III). Nothing was written.',
+    '--lisr-rate "{value}" is not a fraction of LISR arts. 33, 34 and 35 the system has: {known}. `asset category create --help` says what each one covers. Nothing was written.',
   'error.VALIDATION_ERROR.asset.class_macrs_not_us':
     '--macrs-class is a MACRS class of IRS Pub. 946, and this entity is not a United States one. Leave it out. Nothing was written.',
   'help.asset.category.create.description':
-    'Create an asset class the seed does not have (an intangible, an improvement): its useful life and its three accounts; the monthly run depreciates or amortises its assets',
+    'Create an asset class the seed does not have (an intangible, an improvement, the machinery of your activity): its useful life and its three accounts; the monthly run depreciates or amortises its assets',
   'help.asset.category.create.argument.name': 'the class name, unique in the entity; asset create --category finds it by it',
   'help.asset.category.create.option.asset_account': 'account the cost of its assets sits in: a code or an id of this entity',
   'help.asset.category.create.option.accum_account': 'accumulated depreciation or amortisation account: a code or an id',
   'help.asset.category.create.option.expense_account': 'depreciation or amortisation expense account: a code or an id',
   'help.asset.category.create.option.lisr_rate':
-    'Mexican books: the LISR art. 33 maximum rate the class carries, read from the law in force: {fractions}. Without it the class runs on its useful life under either base',
+    'Mexican books: the LISR fraction (art. 33, 34 or 35) whose maximum rate the class carries, by one of the names listed below. Without it the class runs on its useful life under either base',
   'help.asset.category.create.option.macrs_class':
     'United States: the MACRS class ({classes}) an asset on MACRS takes from the class when it types none',
   /** `asset category create` on Mexican books without --lisr-rate. */
   'assets.asset.category_create.without_lisr_rate':
-    '"{name}" carries no LISR maximum rate: under base_depreciacion = tasa_lisr its assets deduct on their useful life, which can be faster than the law allows. If it is a deferred expense or charge of LISR art. 33, create it with --lisr-rate.',
+    '"{name}" carries no LISR maximum rate: under base_depreciacion = tasa_lisr its assets deduct on their useful life, which can be faster than the law allows. If its assets fall under a fraction of LISR arts. 33, 34 or 35, create it with --lisr-rate.',
   'help.asset.category.create.footer':
     'The class writes no journal entry. Its assets are registered with asset create --category and depreciated or amortised by the monthly run; a class without --lisr-rate runs on its useful life under either base. A class created with --non-depreciable (land) has no life: its assets are registered and the run leaves them out.\n' +
     '\nExamples:\n' +
@@ -2917,9 +2917,60 @@ export const EN = {
     '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150\n' +
     '  The same class at the LISR art. 33 fr. III maximum (15 %), rehearsed:\n' +
     '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run\n' +
+    '  The machinery of a mine, at the maximum rate of its activity (LISR art. 35 fr. VIII):\n' +
+    '    mnemosine asset category create "Maquinaria de mina" --life-months 120 --asset-account 1260 --accum-account 1290 --expense-account 6140 --lisr-rate machinery_mining_and_road_transport\n' +
     '  Land, which is not depreciated:\n' +
     '    mnemosine asset category create Terrenos --non-depreciable --asset-account 1250 --accum-account 1290 --expense-account 6140',
   // Part 2 · land (migration 401).
+  /** One line per name of LISR_MAX_RATES, printed after the footer of `asset category create`. */
+  'help.asset.category.create.lisr_fractions':
+    'Fractions --lisr-rate takes. Each maximum rate is read from the law in force:\n' +
+    '  Art. 33, deferred expenses and charges:\n' +
+    '    deferred_charges                          fr. I: deferred charges\n' +
+    '    preoperative_expenses                     fr. II: outlays of preoperative periods\n' +
+    '    deferred_expenses                         fr. III: royalties, technical assistance and other deferred expenses\n' +
+    '  Art. 34, by kind of good:\n' +
+    '    historic_buildings                        fr. I, a): buildings declared monuments, with the restoration certificate of the INAH or the INBA\n' +
+    '    buildings                                 fr. I, b): other constructions, with their installations and improvements, those on a mining lot too\n' +
+    '    train_fuel_pumps                          fr. II, a): pumps that supply fuel to trains\n' +
+    '    railway_tracks                            fr. II, b): railway tracks\n' +
+    '    rolling_stock                             fr. II, c): railway cars, locomotives and motor cars\n' +
+    '    track_machinery                           fr. II, d): machinery that levels, lifts or repairs railway tracks\n' +
+    '    railway_signalling                        fr. II, e): railway communication, signalling and remote control\n' +
+    '    office_furniture                          fr. III: office furniture and equipment\n' +
+    '    vessels                                   fr. IV: vessels\n' +
+    '    crop_dusting_aircraft                     fr. V, a): aircraft for crop dusting\n' +
+    '    aircraft                                  fr. V, b): other aircraft\n' +
+    '    vehicles                                  fr. VI: cars, buses, trucks, tractor units, forklifts and trailers\n' +
+    '    computers                                 fr. VII: computers, servers, printers and network hubs\n' +
+    '    dies_and_tools                            fr. VIII: dies, punches, moulds and tooling\n' +
+    '    livestock_and_plants                      fr. IX: livestock and plants\n' +
+    '    telephone_towers_and_cables               fr. X, a): telephone towers and cables, except fibre optic\n' +
+    '    telephone_radio_systems                   fr. X, b): telephone radio systems, microwave towers and waveguides\n' +
+    '    telephone_transmission                    fr. X, c): transmission equipment: multiplexers, concentrators and routers\n' +
+    '    telephone_switching                       fr. X, d): switching equipment of the telephone exchange, not electromechanical\n' +
+    '    telephone_other                           fr. X, e): other telephone equipment\n' +
+    '    satellite_space_segment                   fr. XI, a): the satellite and its equipment in space\n' +
+    '    satellite_ground_equipment                fr. XI, b): satellite equipment on the ground\n' +
+    '    accessibility_adaptations                 fr. XII: adaptations that give people with a disability access to the premises\n' +
+    '    renewable_energy                          fr. XIII: generation from renewable sources or efficient cogeneration, kept in operation at least 5 years after the year it is deducted\n' +
+    '    bicycles_and_electric_motorcycles         fr. XIV: bicycles, and motorcycles run on rechargeable batteries\n' +
+    '    real_estate_usufruct                      fr. XV: the right of usufruct over real estate\n' +
+    '  Art. 35, other machinery and equipment, by the activity it is used in; with two or more activities, the one with more income in the year before:\n' +
+    '    machinery_electricity_and_milling         fr. I: electricity; grain milling; sugar; edible oils; sea, river and lake transport\n' +
+    '    machinery_primary_metal_and_tobacco       fr. II: metal from a first process; tobacco products; products of natural coal\n' +
+    '    machinery_paper                           fr. III: pulp, paper and similar products\n' +
+    '    machinery_metal_products_and_food         fr. IV: motor vehicles and their parts; railways and ships; metal products, machinery and instruments; food and drink other than fr. I\n' +
+    '    machinery_leather_and_chemicals           fr. V: leather; chemicals, petrochemicals and pharmaceuticals; rubber and plastic; printing\n' +
+    '    machinery_electric_transport_and_oil      fr. VI: electric transport; fixed infrastructure, platforms and vessels for hydrocarbons\n' +
+    '    machinery_textiles                        fr. VII: textiles and clothing\n' +
+    '    machinery_mining_and_road_transport       fr. VIII: mining, except what fr. II covers; aircraft building; road transport of freight and passengers\n' +
+    '    machinery_air_transport_and_broadcasting  fr. IX: air transport; telegraph, radio and television transmission\n' +
+    '    machinery_restaurants                     fr. X: restaurants\n' +
+    '    machinery_construction_and_farming        fr. XI: construction; farming, livestock, forestry and fishing\n' +
+    '    machinery_research                        fr. XII: used directly in the research of new products or the development of technology in Mexico\n' +
+    '    machinery_computer_components             fr. XIII: magnetic components for hard disks and electronic cards for computers\n' +
+    '    machinery_other                           fr. XIV: any other activity; the class the seed gives machinery',
   'help.asset.category.create.option.non_depreciable':
     'land, which is not depreciated: the class and its assets carry no life, no tax rate and no MACRS class, and the monthly run leaves them out; it still names its three accounts',
   /** `fields` lists what was typed: --life-months, --lisr-rate, … */

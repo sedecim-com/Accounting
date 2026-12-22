@@ -1264,13 +1264,13 @@ describe('MNE-001-887 · asset category create speaks by key', () => {
     );
   });
 
-  it('warns on Mexican books when the class carries no art. 33 rate, in both languages', async () => {
+  it('warns on Mexican books when the class carries no LISR rate, in both languages', async () => {
     vi.mocked(createAssetClass).mockResolvedValue({ ...created, without_lisr_rate: true });
     const r = await cli(CREATE);
     expect(r.err).toBe(
       '  ⚠ "Licencias de software" carries no LISR maximum rate: under base_depreciacion = tasa_lisr its assets deduct ' +
-        'on their useful life, which can be faster than the law allows. If it is a deferred expense or charge of LISR ' +
-        'art. 33, create it with --lisr-rate.\n'
+        'on their useful life, which can be faster than the law allows. If its assets fall under a fraction of LISR ' +
+        'arts. 33, 34 or 35, create it with --lisr-rate.\n'
     );
     setLanguage('es');
     expect((await cli(CREATE)).err).toContain('"Licencias de software" no lleva tasa máxima de la LISR');
@@ -1315,11 +1315,11 @@ describe('MNE-001-887 · asset category create speaks by key', () => {
     );
     const rate = { value: 'royalties', known: 'deferred_charges, preoperative_expenses, deferred_expenses' };
     expect(t('error.VALIDATION_ERROR.asset.class_lisr_rate_unknown', rate, 'en')).toBe(
-      '--lisr-rate "royalties" is not a fraction of LISR art. 33 the system has: deferred_charges, ' +
-        'preoperative_expenses, deferred_expenses (fr. I, II and III). Nothing was written.'
+      '--lisr-rate "royalties" is not a fraction of LISR arts. 33, 34 and 35 the system has: deferred_charges, ' +
+        'preoperative_expenses, deferred_expenses. `asset category create --help` says what each one covers. Nothing was written.'
     );
     expect(t('error.VALIDATION_ERROR.asset.class_lisr_rate_not_mx', {}, 'es')).toBe(
-      '--lisr-rate es una tasa máxima del art. 33 de la LISR, y esta entidad no lleva libros mexicanos. Quítala: una ' +
+      '--lisr-rate es una tasa máxima de los arts. 33 a 35 de la LISR, y esta entidad no lleva libros mexicanos. Quítala: una ' +
         'clase sin tasa corre sobre su vida útil. No se escribió nada.'
     );
     expect(t('error.VALIDATION_ERROR.asset.class_macrs_not_us', {}, 'en')).toBe(

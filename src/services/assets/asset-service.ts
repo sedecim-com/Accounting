@@ -80,9 +80,9 @@ import { functionalCurrencyOf } from '../accounting/moneda-origen.js';
 // POR ACTIVIDAD del contribuyente —hay fracciones para minería, restaurantes,
 // construcción, transporte aéreo y una docena más— y esta siembra no puede
 // saber a cuál pertenece la entidad. Se siembra la fracción residual, que es
-// la única aplicable sin conocer el giro, y el despacho ajusta. Las tasas de
-// las otras fracciones NO se transcriben aquí: media tasa recordada de memoria
-// es peor que ninguna.
+// la única aplicable sin conocer el giro. The administrator gives a class the
+// fraction of its own activity, or of any other good of art. 34, with
+// `asset category create --lisr-rate` (MNE-001-1231, lisr-max-rates.ts).
 
 interface EspecieDeActivo {
   /** Nombre de la categoría. Es la clave de idempotencia de la siembra. */

@@ -23,7 +23,7 @@ const CALL_SITES: Record<string, readonly string[]> = {
   'src/services/accruals/ptu.ts': ['src/services/accruals/ptu.ts'],
   'src/services/ap/cash-deductibility.ts': ['src/services/xml-ingestion/cfdi-decisions.ts'],
   'src/services/ap/form-1099-nec.ts': ['src/services/ap/form-1099-nec.ts'],
-  'src/services/assets/asset-class-create.ts': ['src/services/assets/asset-class-create.ts'],
+  'src/services/assets/asset-class-create.ts': ['src/services/assets/lisr-max-rates.ts'],
   'src/services/assets/asset-service.ts': ['src/services/assets/asset-service.ts'],
   'src/services/fiscal/asset-sales.ts': ['src/services/fiscal/asset-sales.ts'],
   'src/services/fiscal/deduction-control.ts': ['src/services/fiscal/deduction-control.ts'],
@@ -86,8 +86,9 @@ describe('LEGAL_PARAMETER_READERS', () => {
     // and the five of the LISR reform of DOF 13-11-2026 in the provisional ISR (#1486): two coefficient factors,
     // the share of the profit losses may reduce, the 0.9667 test and the 50 million threshold;
     // the two automobile caps of LISR art. 36 fr. II (MNE-001-916);
-    // the three amortization rates of LISR art. 33 fr. I-III (MNE-001-887).
-    expect(ids.length).toBe(88);
+    // the three amortization rates of LISR art. 33 fr. I-III (MNE-001-887);
+    // the 34 rates of LISR arts. 34 (21) and 35 (13) the seeded classes do not use (MNE-001-1231).
+    expect(ids.length).toBe(122);
   });
 
   it('every key is spelled in the file that reads it (whole, or as a quoted prefix and its last segment)', () => {

@@ -2586,23 +2586,23 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.asset.class_account_unknown':
     '{field} "{value}" no es una cuenta activa del catálogo de esta entidad que acepte movimientos (un código o un id; las cuentas de encabezado no los aceptan). No se escribió nada.',
   'error.VALIDATION_ERROR.asset.class_lisr_rate_not_mx':
-    '--lisr-rate es una tasa máxima del art. 33 de la LISR, y esta entidad no lleva libros mexicanos. Quítala: una clase sin tasa corre sobre su vida útil. No se escribió nada.',
+    '--lisr-rate es una tasa máxima de los arts. 33 a 35 de la LISR, y esta entidad no lleva libros mexicanos. Quítala: una clase sin tasa corre sobre su vida útil. No se escribió nada.',
   'error.VALIDATION_ERROR.asset.class_lisr_rate_unknown':
-    '--lisr-rate "{value}" no es una fracción del art. 33 de la LISR que el sistema tenga: {known} (fr. I, II y III). No se escribió nada.',
+    '--lisr-rate "{value}" no es una fracción de los arts. 33, 34 y 35 de la LISR que el sistema tenga: {known}. Qué abarca cada una lo dice `asset category create --help`. No se escribió nada.',
   'error.VALIDATION_ERROR.asset.class_macrs_not_us':
     '--macrs-class es una clase MACRS de la IRS Pub. 946, y esta entidad no es de Estados Unidos. Quítala. No se escribió nada.',
   'help.asset.category.create.description':
-    'Crea una clase de activo que la siembra no trae (un intangible, una mejora): su vida útil y sus tres cuentas; la corrida mensual deprecia o amortiza sus activos',
+    'Crea una clase de activo que la siembra no trae (un intangible, una mejora, la maquinaria de tu actividad): su vida útil y sus tres cuentas; la corrida mensual deprecia o amortiza sus activos',
   'help.asset.category.create.argument.name': 'el nombre de la clase, único en la entidad; asset create --category la encuentra por él',
   'help.asset.category.create.option.asset_account': 'cuenta donde está el costo de sus activos: un código o un id de esta entidad',
   'help.asset.category.create.option.accum_account': 'cuenta de depreciación o amortización acumulada: un código o un id',
   'help.asset.category.create.option.expense_account': 'cuenta del gasto por depreciación o amortización: un código o un id',
   'help.asset.category.create.option.lisr_rate':
-    'libros mexicanos: la tasa máxima del art. 33 de la LISR que lleva la clase, leída de la ley vigente: {fractions}. Sin ella la clase corre sobre su vida útil en cualquier base',
+    'libros mexicanos: la fracción de la LISR (art. 33, 34 o 35) cuya tasa máxima lleva la clase, con uno de los nombres que se listan abajo. Sin ella la clase corre sobre su vida útil en cualquier base',
   'help.asset.category.create.option.macrs_class':
     'Estados Unidos: la clase MACRS ({classes}) que toma de la clase un activo en MACRS que no escribe ninguna',
   'assets.asset.category_create.without_lisr_rate':
-    '"{name}" no lleva tasa máxima de la LISR: con base_depreciacion = tasa_lisr sus activos se deducen sobre su vida útil, que puede ser más rápido de lo que la ley permite. Si es un gasto o cargo diferido del art. 33 de la LISR, créala con --lisr-rate.',
+    '"{name}" no lleva tasa máxima de la LISR: con base_depreciacion = tasa_lisr sus activos se deducen sobre su vida útil, que puede ser más rápido de lo que la ley permite. Si sus activos caen en una fracción de los arts. 33, 34 o 35 de la LISR, créala con --lisr-rate.',
   'help.asset.category.create.footer':
     'La clase no escribe póliza. Sus activos se dan de alta con asset create --category y la corrida mensual los deprecia o amortiza; una clase sin --lisr-rate corre sobre su vida útil en cualquier base. Una clase creada con --non-depreciable (terrenos) no tiene vida: sus activos se registran y la corrida los deja fuera.\n' +
     '\nEjemplos:\n' +
@@ -2610,8 +2610,58 @@ export const ES: Record<keyof typeof EN, string> = {
     '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150\n' +
     '  La misma clase a la tasa máxima del art. 33 fr. III de la LISR (15 %), ensayada:\n' +
     '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run\n' +
+    '  La maquinaria de una mina, a la tasa máxima de su actividad (art. 35 fr. VIII de la LISR):\n' +
+    '    mnemosine asset category create "Maquinaria de mina" --life-months 120 --asset-account 1260 --accum-account 1290 --expense-account 6140 --lisr-rate machinery_mining_and_road_transport\n' +
     '  Terrenos, que no se deprecian:\n' +
     '    mnemosine asset category create Terrenos --non-depreciable --asset-account 1250 --accum-account 1290 --expense-account 6140',
+  'help.asset.category.create.lisr_fractions':
+    'Fracciones que acepta --lisr-rate. Cada tasa máxima se lee de la ley vigente:\n' +
+    '  Art. 33, gastos y cargos diferidos:\n' +
+    '    deferred_charges                          fr. I: cargos diferidos\n' +
+    '    preoperative_expenses                     fr. II: erogaciones de periodos preoperativos\n' +
+    '    deferred_expenses                         fr. III: regalías, asistencia técnica y otros gastos diferidos\n' +
+    '  Art. 34, por tipo de bien:\n' +
+    '    historic_buildings                        fr. I, a): inmuebles declarados monumentos, con certificado de restauración del INAH o del INBA\n' +
+    '    buildings                                 fr. I, b): las demás construcciones, con sus instalaciones y mejoras, también las de un lote minero\n' +
+    '    train_fuel_pumps                          fr. II, a): bombas de suministro de combustible a trenes\n' +
+    '    railway_tracks                            fr. II, b): vías férreas\n' +
+    '    rolling_stock                             fr. II, c): carros de ferrocarril, locomotoras, armones y autoarmones\n' +
+    '    track_machinery                           fr. II, d): maquinaria para nivelar, levantar o reparar vías\n' +
+    '    railway_signalling                        fr. II, e): comunicación, señalización y telemando de ferrocarriles\n' +
+    '    office_furniture                          fr. III: mobiliario y equipo de oficina\n' +
+    '    vessels                                   fr. IV: embarcaciones\n' +
+    '    crop_dusting_aircraft                     fr. V, a): aviones de aerofumigación agrícola\n' +
+    '    aircraft                                  fr. V, b): los demás aviones\n' +
+    '    vehicles                                  fr. VI: automóviles, autobuses, camiones de carga, tractocamiones, montacargas y remolques\n' +
+    '    computers                                 fr. VII: computadoras, servidores, impresoras y concentradores de red\n' +
+    '    dies_and_tools                            fr. VIII: dados, troqueles, moldes, matrices y herramental\n' +
+    '    livestock_and_plants                      fr. IX: semovientes y vegetales\n' +
+    '    telephone_towers_and_cables               fr. X, a): torres de transmisión y cables telefónicos, excepto fibra óptica\n' +
+    '    telephone_radio_systems                   fr. X, b): sistemas de radio de telefonía, torres de microondas y guías de onda\n' +
+    '    telephone_transmission                    fr. X, c): equipo de transmisión: multiplexores, concentradores y ruteadores\n' +
+    '    telephone_switching                       fr. X, d): equipo de conmutación de la central telefónica, no electromecánico\n' +
+    '    telephone_other                           fr. X, e): los demás equipos de comunicación telefónica\n' +
+    '    satellite_space_segment                   fr. XI, a): el satélite y su equipo en el espacio\n' +
+    '    satellite_ground_equipment                fr. XI, b): equipo satelital en tierra\n' +
+    '    accessibility_adaptations                 fr. XII: adaptaciones que facilitan el acceso a personas con discapacidad\n' +
+    '    renewable_energy                          fr. XIII: generación con fuentes renovables o cogeneración eficiente, en operación al menos los 5 años siguientes al ejercicio en que se deduce\n' +
+    '    bicycles_and_electric_motorcycles         fr. XIV: bicicletas, y motocicletas de baterías recargables\n' +
+    '    real_estate_usufruct                      fr. XV: derecho de usufructo sobre un inmueble\n' +
+    '  Art. 35, la demás maquinaria y equipo, por la actividad en que se usa; con dos o más actividades, la de más ingresos en el ejercicio anterior:\n' +
+    '    machinery_electricity_and_milling         fr. I: electricidad; molienda de granos; azúcar; aceites comestibles; transporte marítimo, fluvial y lacustre\n' +
+    '    machinery_primary_metal_and_tobacco       fr. II: metal de primer proceso; productos de tabaco; derivados del carbón natural\n' +
+    '    machinery_paper                           fr. III: pulpa, papel y productos similares\n' +
+    '    machinery_metal_products_and_food         fr. IV: vehículos de motor y sus partes; ferrocarriles y navíos; productos de metal, maquinaria e instrumentos; alimentos y bebidas distintos de los de la fr. I\n' +
+    '    machinery_leather_and_chemicals           fr. V: piel; químicos, petroquímicos y farmacobiológicos; caucho y plástico; impresión y publicación gráfica\n' +
+    '    machinery_electric_transport_and_oil      fr. VI: transporte eléctrico; infraestructura fija, plataformas y embarcaciones para hidrocarburos\n' +
+    '    machinery_textiles                        fr. VII: productos textiles y prendas de vestir\n' +
+    '    machinery_mining_and_road_transport       fr. VIII: minería, salvo lo de la fr. II; construcción de aeronaves; transporte terrestre de carga y pasajeros\n' +
+    '    machinery_air_transport_and_broadcasting  fr. IX: transporte aéreo; transmisión por telégrafo, radio y televisión\n' +
+    '    machinery_restaurants                     fr. X: restaurantes\n' +
+    '    machinery_construction_and_farming        fr. XI: construcción; agricultura, ganadería, silvicultura y pesca\n' +
+    '    machinery_research                        fr. XII: investigación de nuevos productos o desarrollo de tecnología en el país\n' +
+    '    machinery_computer_components             fr. XIII: componentes magnéticos para discos duros y tarjetas electrónicas de cómputo\n' +
+    '    machinery_other                           fr. XIV: las demás actividades; es la clase que la siembra da a la maquinaria',
   'help.asset.category.create.option.non_depreciable':
     'terrenos, que no se deprecian: la clase y sus activos no llevan vida, tasa fiscal ni clase MACRS, y la corrida mensual los deja fuera; sigue nombrando sus tres cuentas',
   'error.VALIDATION_ERROR.asset.class_non_depreciable_with_life':

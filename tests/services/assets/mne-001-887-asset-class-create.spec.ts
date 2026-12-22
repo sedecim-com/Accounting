@@ -105,7 +105,7 @@ describe('what it refuses, before writing', () => {
     ['units of production', { ...LICENCES, method: DepreciationMethod.UNITS_OF_PRODUCTION }, 'MX',
       'error.VALIDATION_ERROR.asset.units_of_production_unsupported', 'book_depreciation_method'],
     ['a LISR rate on a US entity', { ...LICENCES, lisrRate: 'deferred_expenses' }, 'US', 'error.VALIDATION_ERROR.asset.class_lisr_rate_not_mx', 'lisr_rate'],
-    ['a fraction art. 33 does not have here', { ...LICENCES, lisrRate: 'concession' }, 'MX', 'error.VALIDATION_ERROR.asset.class_lisr_rate_unknown', 'lisr_rate'],
+    ['a fraction the system does not have', { ...LICENCES, lisrRate: 'concession' }, 'MX', 'error.VALIDATION_ERROR.asset.class_lisr_rate_unknown', 'lisr_rate'],
     ['a MACRS class on a Mexican entity', { ...LICENCES, macrsClass: '15-year' }, 'MX', 'error.VALIDATION_ERROR.asset.class_macrs_not_us', 'macrs_class'],
     ['a MACRS class Table A-1 does not have', { ...LICENCES, macrsClass: '12-year' }, 'US', 'error.VALIDATION_ERROR.asset.macrs_class_unknown', 'macrs_class'],
     ['land with a life', { ...LICENCES, nonDepreciable: true }, 'MX', 'error.VALIDATION_ERROR.asset.class_non_depreciable_with_life', 'non_depreciable'],
