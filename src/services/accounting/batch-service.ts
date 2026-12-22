@@ -6,6 +6,7 @@ import { logger } from '../../utils/logger.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import {
   exigirSegregacion, createJournalEntry, mirrorDay, reverseWithinTransaction } from './posting.js';
+import { IMPORTER_OF_B } from './batch-entry-door.js';
 import {
   checkDraftDocument,
   resolveDraftLines,
@@ -268,25 +269,7 @@ async function juzgarFila(
 
 // ── Lecturas acotadas ──
 
-// WHO IMPORTED BATCH `b`, AS A USER OF ITS TENANT (#592).
-//
-// `created_by` is VARCHAR(255) (migration 045). `entry import` writes the
-// importer's user id there; a batch staged from the terminal before
-// MNE-001-642 holds their e-mail instead, and the four-eyes lock compared
-// that e-mail with the poster's user id, so it never bit. Both forms resolve
-// here to the same user row, inside the batch's own tenant and in the
-// statement that already reads the header. The id match wins, so an e-mail
-// that spells somebody's id cannot stand in for them. `is_active` is not
-// asked: whoever imported is still that person after they are deactivated.
-const IMPORTER_OF_B = `LEFT JOIN LATERAL (
-         SELECT u.id, u.email
-           FROM users u
-          WHERE u.tenant_id = b.tenant_id
-            AND (u.id::text = b.created_by OR u.email = b.created_by)
-          ORDER BY (u.id::text = b.created_by) DESC
-          LIMIT 1
-       ) importer ON true`;
-
+/** The batch header, with its importer resolved to a user of the tenant (`IMPORTER_OF_B`, #592). */
 async function loteAcotado(
   ctx: ContextoLote,
   batchId: string,

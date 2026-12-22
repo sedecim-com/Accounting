@@ -177,7 +177,7 @@ describe('serializacionCanonica', () => {
 
   it('falla cerrado ante un número no finito', () => {
     expect(() => serializacionCanonica({ x: Number.NaN })).toThrow(ValidationError);
-    expect(() => serializacionCanonica({ x: Number.POSITIVE_INFINITY })).toThrow(/no admite el número/);
+    expect(() => serializacionCanonica({ x: Number.POSITIVE_INFINITY })).toThrow(/does not take the number/);
   });
 
   it('falla cerrado ante lo que no sabe volver a serializar igual', () => {
