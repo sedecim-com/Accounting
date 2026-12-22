@@ -77,10 +77,21 @@ export const subcentAdjustmentReference = (entityId: string): string => `subcent
  * 2e), and since part 1 no door stores a fraction. Persisted source types:
  * never rename them. Every other engine that re-posts a stored figure is
  * refused by `refuseFinerThanMinorUnit`.
+ *
+ * Part 2 adds the two pairs that take a posted restitution back out when what
+ * caused it is undone: a credit note's restitution from a receipt's kept cash,
+ * once the receipt is reversed, and a note's restitution from a held cheque,
+ * once the note is reversed after the cashing. Each posts the sum of the
+ * note's own tagged lines, so a note posted at 13.7931 is taken out at
+ * 13.7931, or the fraction would stay in 2150 for no reason. The receipt's
+ * source also carries `postReceiptReversalVatEntry`, a figure it computes
+ * itself: that engine cuts it to the cent before it posts.
  */
 export const UNDOES_STORED_FIGURES: ReadonlySet<string> = new Set([
   'receipt_unapplication', // postReceiptUnapplicationEntry (ar-ap-posting.ts)
   'vendor_unapplication', // postVendorUnapplicationEntry (ar-ap-posting.ts)
+  'receipt_reversal_iva', // postReceiptReversalRestitutionEntry (ar-ap-posting.ts)
+  'held_restitution_reversal', // followNoteReversal (ar-ap-posting.ts)
 ]);
 
 /**
@@ -93,13 +104,14 @@ export const UNDOES_STORED_FIGURES: ReadonlySet<string> = new Set([
  *   - the mirror of a posted entry (`isReversal`, set by
  *     `reverseWithinTransaction` alone): it cancels what was posted before at
  *     four decimals exactly as it was posted;
- *   - the unapply of a receipt or of a vendor payment (MNE-001-1006, its
- *     source type in `UNDOES_STORED_FIGURES`): it takes back what its rows
- *     stored, and the document reopens by exactly that;
+ *   - the unapply of a receipt or of a vendor payment, and the pair that
+ *     takes a note's restitution back out (MNE-001-1006, its source type in
+ *     `UNDOES_STORED_FIGURES`): it takes back what was stored or posted, and
+ *     the document reopens by exactly that;
  *   - a line of the subcent adjustment: its job is to take those fractions
  *     out. A line, not the entry: each finer line carries the producer.
  */
-function refuseFinerThanMinorUnit(
+export function refuseFinerThanMinorUnit(
   entityId: string,
   description: string,
   lines: readonly Pick<JournalEntryLineInput, 'debit_amount' | 'credit_amount' | 'tags'>[],
