@@ -28,6 +28,11 @@ import type pg from 'pg';
 // without saying its collation. Plain `en-x-icu` is not a stand-in: it does
 // not ignore punctuation, and puts «infonavit ER» before «infonavit_credit EE».
 //
+// Two callers: the global setup of the integration suite, and the plan's ▶
+// criteria for their disposable database (MNE-001-785). The file is in src/
+// for the second: the build compiles src/ alone, so src/plan cannot import
+// from tests/ (TS6059).
+//
 // scripts/setup.sh creates the development database by the same rule, in
 // bash; tests/scripts/setup-script.spec.ts keeps the two names equal.
 // ============================================================
@@ -99,7 +104,7 @@ export async function createDatabaseSortingAsCi(
   return collationOf(admin, name);
 }
 
-/** One line for whoever runs the suite on a database that is not CI's own; null when it is. */
+/** One line for whoever runs the suite or the ▶ criteria on a database that is not CI's own; null when it is. */
 export function collationNotice(collation: DatabaseCollation): string | null {
   if (collation.order === 'ci') return null;
   if (collation.order === 'stand-in') {
