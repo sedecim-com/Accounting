@@ -99,7 +99,7 @@ export function registerVendorCreditCommand(program: Command, deps: VendorCredit
     risk: 'irreversible',
     agent: false,
     llave: { innecesaria: t('ap.vendor_credit.unapply.key_not_needed') },
-    writes: 'bills.amount_due and status, a reversing journal_entry, audit_log',
+    writes: 'bills.amount_due and status, vendor_payments.status of the balance the note left, a reversing journal_entry, audit_log',
     remote: 'server',
   });
   unapply.addHelpText('after', () => `\n${t('help.vendor_credit.unapply.footer')}\n`);
@@ -128,6 +128,7 @@ export function registerVendorCreditCommand(program: Command, deps: VendorCredit
         await ask(t('ap.vendor_credit.unapply.confirm', {
           note: preview.note, bill: preview.billNumber, date: preview.mirror.date,
           amount: preview.amount, before: preview.dueBefore, after: preview.dueAfter,
+          credit: preview.credit?.number ?? 'none', creditAmount: preview.credit?.amount ?? '0.00',
         }));
       }
 
@@ -136,6 +137,7 @@ export function registerVendorCreditCommand(program: Command, deps: VendorCredit
       if (opts.json) {
         render([{
           note: result.note, bill: result.billNumber, unapplied: result.amount,
+          credit_reversed: result.credit?.number ?? null, credit_amount: result.credit?.amount ?? null,
           due_before: result.dueBefore, due_after: result.dueAfter, status: result.status,
           mirror_entry: dryRun ? null : result.mirror.entryNumber, mirror_date: result.mirror.date,
           mirror_lines: result.mirrorLines, dry_run: dryRun,
@@ -144,6 +146,7 @@ export function registerVendorCreditCommand(program: Command, deps: VendorCredit
         const line = t('ap.vendor_credit.unapply.result', {
           mode: dryRun ? 'dry_run' : 'done', note: result.note, bill: p.bold(result.billNumber),
           before: result.dueBefore, after: result.dueAfter, entry: result.mirror.entryNumber, date: result.mirror.date,
+          credit: result.credit?.number ?? 'none', creditAmount: result.credit?.amount ?? '0.00',
         });
         process.stdout.write(`${dryRun ? '' : `${p.green('✔')} `}${line}\n`);
       }

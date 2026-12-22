@@ -617,7 +617,8 @@ async function leerCandidato(
          FROM bills WHERE id = $1 AND entity_id = $2`,
     // MNE-001-498 · a transfer of customer credit moved no money: no bank movement can be it.
     customer_payment: paymentOnAccountSql('customer_payments', `AND p.payment_method <> 'balance_transfer'`),
-    vendor_payment: paymentOnAccountSql('vendor_payments', ''),
+    // MNE-001-898 · nor did the balance a vendor's credit note left.
+    vendor_payment: paymentOnAccountSql('vendor_payments', `AND p.payment_method <> 'vendor_credit'`),
   };
 
   const isPayment = tipo === 'customer_payment' || tipo === 'vendor_payment';

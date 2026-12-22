@@ -5183,7 +5183,7 @@ export const EN = {
   'policy.received_credit_note_cost.impact': 'Governs the entry of a received credit note posted from the inbox (`bill inbox run`). With "bill_accounts" the cost goes back to the expense accounts the bill debited, in proportion to its lines. With "purchase_returns" it goes to purchase returns and discounts (5200), whatever the bill debited. The payable and the VAT move the same either way: VAT that was not creditable leaves the account the bill put it in. A bill owed by a third party has no cost, so its note lowers what the third party owes under either answer.',
   'policy.received_credit_note_cost.rationale': 'It reverses what the bill booked, so nothing moves between cost of sales and operating expenses, two categories the chart keeps apart. In the seeded chart 5200 belongs to cost of sales, and the account an expense goes to by default (6100) to operating expenses: an operating expense lowered through 5200 would understate a cost of sales it never was part of. The reason is the chart; no paragraph of an accounting standard is cited for it.',
   'policy.received_credit_note_cost.why': 'A credit note lowers what a purchase cost. Some firms want that in the same account as the expense; others keep returns and discounts in their own account to see how much vendors give back.',
-  'policy.received_credit_note_cost.what': 'When you run a vendor credit note from the inbox, I debit accounts payable for its total, take its VAT out of where the VAT of its bill is, and credit the cost to the account you choose here.',
+  'policy.received_credit_note_cost.what': 'When you run a vendor credit note from the inbox, I debit accounts payable for its total (on a bill already paid, the balance in your favour with the vendor), take its VAT out of where the VAT of its bill is, and credit the cost to the account you choose here.',
   'policy.received_credit_note_cost.if_skipped': 'The cost goes back to the expense accounts of the bill.',
   'policy.received_credit_note_cost.option.bill_accounts': 'The accounts the bill debited: the note reverses what was booked',
   'policy.received_credit_note_cost.option.purchase_returns': 'Purchase returns and discounts (5200): what vendors give back is shown apart',
@@ -6737,6 +6737,8 @@ export const EN = {
   'credit_note.received.refusal.bill_not_payable': 'Bill {bill} is "{status}". Credit note {note} is posted only against a bill that is {payable}.',
   'credit_note.received.refusal.release_not_recorded': 'A payment applied to bill {bill} did not record the VAT it released, so what the bill still has in pending VAT cannot be known. Credit note {note} waits for a person.',
   'credit_note.received.refusal.exceeds_balance': 'Credit note {note} is for {total} and bill {bill} owes {due}. A credit note larger than the balance of its bill is not posted.',
+  'credit_note.received.refusal.exceeds_paid': 'Credit note {note} is for {total}. Bill {bill} owes {due}, and {paid} was paid of it, of which earlier notes gave back {credited}: a note cannot give back more than what is left of the two. It waits for a person.',
+  'credit_note.received.refusal.cheque_not_cashed': 'Credit note {note} gives back part of what payment {payment} paid of bill {bill}, and that cheque is not recorded as cashed yet, so the VAT of the bill is not creditable yet (LIVA art. 1o.-B). Record the cashing first: mnemosine bank check reconcile {payment}',
   'credit_note.received.refusal.vat_out_of_proportion': 'Credit note {note} carries {vat} of VAT, and in the proportion of bill {bill} it would carry {expected}. A bill with more than one VAT rate does not say which part the note lowers; it waits for a person.',
   'credit_note.received.refusal.spread_on_hold': 'Credit note {note} names {count} bills of this entity ({bills}) and does not say how much of it goes to each. It waits until the firm chooses how a note over several bills is spread: mnemosine pending define {key} pro_rata_by_total (or oldest_first).',
   'credit_note.received.refusal.exceeds_balances': 'Credit note {note} is for {total} and bills {bills} owe {due} together. A credit note larger than what its bills owe is not posted.',
@@ -6770,6 +6772,11 @@ export const EN = {
   // Decision review #1506: the application entry does not convert a foreign advance yet.
   'payment.apply.foreign_currency':
     '{payment} is in {currency} and this entity keeps its books in {functional}. Its balance on account was booked at the payment\'s rate and each bill at its own, so applying it takes a conversion and a realised exchange difference that `payment apply` does not post yet: it would move {currency} to the payable as if they were {functional}. Nothing was applied. Apply a {currency} payment to its bills when you record it.',
+  // MNE-001-898, part 2 (#1074): a balance in the entity's favour is not a payment that left a bank.
+  'payment.reverse.vendor_credit':
+    '{payment} is not a payment: it is the balance the credit note {note} left when it was posted on the paid bill {bill}. Undo the note instead, with: mnemosine vendor-credit unapply {note} --bill {bill} --reason "<why>". Nothing was written.',
+  'payment.trace.vendor_credit':
+    '{number} is the balance a credit note left with the vendor: no cheque, transfer or bank account moved it, so it has no trace to complete. Nothing was written.',
   // MNE-001-458 (#623): a customer advance recorded with its IVA treatment.
   'receipt.advance.treatment_unknown':
     'The IVA treatment "{value}" of an advance is not known: state one of {allowed}.',
@@ -8813,6 +8820,8 @@ export const EN = {
   'ap.bill.inbox.run.detail.bill': 'bill {bill}',
   'ap.bill.inbox.run.detail.entry': 'entry {entry}',
   'ap.bill.inbox.run.detail.payment': 'payment {payment}',
+  /** MNE-001-898: the note was on a bill already paid, so what it gave back waits for another bill. */
+  'ap.bill.inbox.run.detail.vendor_credit': '{amount} in your favour as {credit} (apply it with: mnemosine payment apply {credit} --bill <bill>)',
   'ap.bill.inbox.run.detail.posted': 'posted',
   'ap.bill.inbox.run.detail.approved': 'approved',
   'ap.bill.inbox.run.detail.rejected': 'rejected',
@@ -8916,6 +8925,9 @@ export const EN = {
   /** `DIOT-CREDIT-NOTE-WITHOUT-VAT`: `total` is the note's, two decimals. */
   'diot.finding.credit_note_without_vat':
     'The credit note received {uuid}, of {total}, carries no IVA, and the DIOT does not take it off: the 2025 layout has no returns field for acts at 0 %, exempt or not subject. If its bill was declared whole in its month (PUE), review the value of its acts in fields 50 to 53; if it is declared by its payments, they are already net of the note.',
+  /** `DIOT-CREDIT-NOTE-ON-PAID-BILL` (MNE-001-898): `amount` is what the note gave back of the paid bill, two decimals. */
+  'diot.finding.credit_note_on_paid_bill':
+    'The credit note received {uuid} gives back {amount} of a bill already paid whose IVA was not credited, or only in part. The payments of that bill were declared whole in their month, and this DIOT takes off only the IVA the note took out of the creditable account. Review the acts and the IVA not creditable of that bill in the DIOT of the month it was paid.',
   /** `DIOT-THIRD-PARTY-LEFT-OUT` on a note of a bill paid on behalf of a third party (MNE-001-1003). */
   'diot.finding.third_party_credit_note_left_out':
     'The credit note received {uuid} is left out of the DIOT with its bill, which was paid on behalf of a third party (role cxc_terceros; diot_third_party_vat = exclude).',
@@ -13608,14 +13620,18 @@ export const EN = {
     '{bill} is {status}: a note is undone only on a bill that is approved, posted, partially paid or paid. Nothing was written.',
   'vendor_credit.unapply.closed_short':
     '{bill} was closed short after the note ({amount} written off): no row stores that write-off, so giving the note back would leave it unexplained. Nothing was written.',
+  'vendor_credit.unapply.credit_applied':
+    'The note {note} left the balance {credit} with the vendor, and it settles {bills}. Take it off first with: mnemosine payment unapply {credit} --bill <bill>. Nothing was written.',
+  'vendor_credit.unapply.before_credit_undo':
+    'The balance {credit} was taken off a bill on {since}: undoing its note on {date} would take the balance back before that. Nothing was written.',
   'vendor_credit.unapply.race': '{bill} changed while the note {note} was being undone; nothing was written.',
   /** `vendor-credit unapply`: the question, the receipt and the notices. Amounts are at the cent. */
   'ap.vendor_credit.unapply.confirm':
-    'Undo the received credit note {note} on {bill}? The mirror of its entry is posted on {date} and the bill owes {amount} more: {before} → {after}. This cannot be undone.',
+    'Undo the received credit note {note} on {bill}? The mirror of its entry is posted on {date} and the bill owes {amount} more: {before} → {after}.{credit, select, none {} other { The balance {credit} of {creditAmount} with the vendor is reversed.}} This cannot be undone.',
   'ap.vendor_credit.unapply.no_terminal':
     'This undoes a credit note and there is no terminal to confirm at. Re-run with --yes when you mean it, or with --dry-run to see the mirror.',
   'ap.vendor_credit.unapply.result':
-    '{mode, select, dry_run {Would undo the note {note} on {bill}} other {Note {note} undone on {bill}}} · owed {before} → {after} · mirror {entry} dated {date}',
+    '{mode, select, dry_run {Would undo the note {note} on {bill}} other {Note {note} undone on {bill}}} · owed {before} → {after}{credit, select, none {} other { · vendor balance {credit} of {creditAmount} reversed}} · mirror {entry} dated {date}',
   'ap.vendor_credit.unapply.key_not_needed':
     '--idempotency-key was not needed: a note already undone is not undone again.',
   'ap.vendor_credit.unapply.dry_run': 'Dry run: nothing was written.',
@@ -14804,6 +14820,9 @@ export const EN = {
     'Book value of {count, plural, one {the open invoice} other {the # open invoices}}: {book} {functional}',
   'report.aging.book_value.payable':
     'Book value of {count, plural, one {the open bill} other {the # open bills}}: {book} {functional}',
+  /** MNE-001-898 · a balance in the entity's favour, beside the bills and never off their total. */
+  'report.aging.vendor_credit':
+    'In the entity\'s favour: {left} {currency} with {vendor} ({credit}, credit note of {date} on paid bill {bill}); apply it with: mnemosine payment apply {credit} --bill <bill>',
 
   // ==== I11 · doctor by key (MNE-001-475, issue #153) ====
   //

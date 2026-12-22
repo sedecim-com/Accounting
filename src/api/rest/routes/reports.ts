@@ -392,6 +392,7 @@ router.get('/aged-payables', requirePermission('reports:read'), requireEntityAcc
   res.json({
     data: {
       entity_id: entityId, as_of_date: asOf, balance_basis: report.balance_basis, bills: report.rows.map(publishedBill),
+      vendor_credits: report.vendor_credits, total_vendor_credits: report.total_vendor_credits,
       totals_by_currency: report.totals_by_currency, total_book_amount_due: report.total_book_amount_due,
     },
     meta: meta(req),

@@ -387,7 +387,7 @@ async function vendorActivity(vendorId: string, entityId: string): Promise<Recor
             SUM(${bookAmountDueSql('p', '$2', 'p.payment_amount')})::text AS book_paid,
             MAX(p.payment_date)::text AS last_payment_date
        FROM vendor_payments p
-      WHERE p.vendor_id = $1 AND p.entity_id = $2
+      WHERE p.vendor_id = $1 AND p.entity_id = $2 AND p.payment_method <> 'vendor_credit'
       GROUP BY p.currency_code
       ORDER BY p.currency_code COLLATE "C"`,
     [vendorId, entityId]

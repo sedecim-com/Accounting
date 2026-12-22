@@ -318,12 +318,12 @@ describe('what the note reads besides its bill', () => {
     }
   }, 120_000);
 
+  // A paid bill is no refusal any more: MNE-001-898 leaves what the note gives back in the entity's favour, in its own spec.
   it('T6 · a refusal through the door posts nothing and leaves its reason on the pre-registration', async () => {
     const b = await bill();
     const refused: Array<[{ uuid: string; pre: Row }, RegExp]> = [
       [await note(b.uuid, (x) => x.replace(VENDOR_RFC, 'CON850101AB3')), /issued by CON850101AB3, and bill \S+ belongs to vendor SIN060101AB1/],
       [await note(uuidv4().toUpperCase()), /at least one bill of this entity among its related CFDI, and it names 0/],
-      [await note(first.uuid), /Bill \S+ is "paid"/],
     ];
     for (const [n, reason] of refused) {
       await expect(post(n)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });

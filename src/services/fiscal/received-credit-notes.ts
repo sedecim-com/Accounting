@@ -47,7 +47,9 @@ import type { DocumentContribution } from './iva-workpaper.js';
 //   · A note on a bill whose VAT was not credited, or only in part, credits a
 //     VAT account for less than its CFDI's VAT, or for none (MNE-001-1219).
 //     Its lines are then read against the CFDI's own VAT. It lowers a balance
-//     never paid, so the payments of its bill are already net of it.
+//     never paid, so the payments of its bill are already net of it. The part
+//     it gave back of a bill already paid is not (MNE-001-898, part 2,
+//     `gaveBack`): the DIOT names it.
 // ============================================================
 
 /** MNE-001-791 · One note on one bill, as the DIOT declares it. */
@@ -67,6 +69,8 @@ export interface ReceivedNote {
   datedHere: boolean;
   /** MNE-001-1219 · The ledger did not credit its bill's VAT, or only a part of it, so a null `breakdown` is not a note with no VAT. */
   billNotCredited: boolean;
+  /** MNE-001-898, part 2 · What it gave back of a bill already paid, two decimals: its entry's debit to the vendor's balance. */
+  gaveBack: string;
 }
 
 export interface ReceivedCreditNotesOfRange {
@@ -92,8 +96,9 @@ interface NoteRow {
   moved: string;
   /** The note's VAT: what the entry credited to the creditable and the pending roles. */
   vat: string;
-  /** The note's total: the entry's debit to accounts payable. */
+  /** The note's total: the entry's debits, to accounts payable and to the vendor's balance. */
   total: string;
+  gave_back: string;
   tax_breakdown: CfdiTaxSummary;
 }
 
@@ -115,6 +120,7 @@ async function notesOfRange(client: pg.PoolClient, entityId: string, range: Rang
             ${net('$5::text[]')}::text AS moved,
             (-${net('$6::text[]')})::text AS vat,
             (SELECT COALESCE(SUM(l.debit_amount), 0) FROM journal_entry_lines l WHERE l.journal_entry_id = je.id)::text AS total,
+            ${net("ARRAY['anticipo_proveedores']")}::text AS gave_back,
             p.tax_breakdown
        FROM journal_entries je
        LEFT JOIN journal_entries m ON m.id = je.reversed_by_entry_id AND m.entity_id = $1 AND m.status = 'posted'
@@ -172,6 +178,7 @@ export async function receivedCreditNotesOfRange(
     out.notes.push({
       uuid: n.uuid, documentNumber: nameOf(n), billId: n.bill_id, vendorId: n.vendor_id, breakdown, total: new Decimal(n.total).toFixed(2),
       reversedOn: n.mirror_date, datedHere: inRange(n.entry_date, range), billNotCredited: billNotCredited(n),
+      gaveBack: new Decimal(n.gave_back).toFixed(2),
     });
   };
   for (const n of rows) {
