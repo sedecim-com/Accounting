@@ -57,6 +57,7 @@ import {
   type IncomeStatementQueryRow,
   type IncomeStatementReport,
 } from '../../src/services/reporting/report-service.js';
+import { buildIncomeStatementPresentation } from '../../src/services/reporting/income-statement-levels.js';
 
 // ------------------------------------------------------------
 // The statement the endpoint renders
@@ -115,6 +116,7 @@ function incomeStatementFixture(): IncomeStatementReport {
     revenue: buildIncomeStatementSection(INCOME_ROWS, 'revenue'),
     expenses: buildIncomeStatementSection(INCOME_ROWS, 'expense'),
     net_income: '500.0000',
+    presentation: buildIncomeStatementPresentation(INCOME_ROWS, 'by_function'),
   };
 }
 
@@ -442,6 +444,21 @@ describe('the income statement, asked for in two languages', () => {
     expect(es.body.data.net_income).toEqual(en.body.data.net_income);
     expect(es.body.data.revenue!.total).toBe(en.body.data.revenue!.total);
     expect(es.body.data.revenue!.total).toMatch(/^900\.0+$/);
+  });
+
+  it('carries the NIF B-3 levels (MNE-001-870): the sections by key, labelled in the request\'s language', async () => {
+    const es = await call(INCOME_STATEMENT, 'es');
+    const en = await call(INCOME_STATEMENT, 'en');
+    const p = (r: typeof es) => (r.body.data as unknown as { presentation: { classification: string; sections: Array<{ key: string; name: string; total: string }>; levels: Record<string, string | null> } }).presentation;
+    expect(p(es).classification).toBe('by_function');
+    expect(p(es).sections.map((x) => x.key)).toEqual(['revenue', 'operating_expenses', 'financing']);
+    expect(p(es).sections.map((x) => x.name)).toEqual(['Ingresos', 'Gastos de operación', 'Resultado de financiamiento']);
+    expect(p(en).sections.map((x) => x.name)).toEqual(['Revenue', 'Operating expenses', 'Financing result']);
+    expect(p(es).levels).toEqual(p(en).levels);
+    expect(p(es).levels).toEqual({
+      gross_profit: '900.0000', operating_profit: '500.0000', financing_result: '0.0000',
+      profit_before_tax: '500.0000', net_income: '500.0000',
+    });
   });
 });
 
