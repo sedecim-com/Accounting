@@ -372,6 +372,6 @@ describe('an entity that did not adopt the engine', () => {
     expect((await check(w, 1)).box).toBeUndefined();
     const said = await cli(w, '--as-of', '2026-01-31');
     expect(said).toMatchObject({ exitCode: 0, errors: [] });
-    expect(said.out).toContain('MNE-001-884');
+    expect(said.out).toContain('mnemosine annual inventory close');
   }, 240_000);
 });
