@@ -1,0 +1,168 @@
+# Actualizar una instalación a una versión nueva
+
+> Gemela en español de [[Production-upgrade]] · source_sha: 54476a23a064bcd1b2349ef567713afbe41427e0
+
+Esta página lleva una instalación hecha con [[Production-install.es]] de su tag al siguiente, en el mismo equipo y con libros de verdad adentro. Síguela de arriba abajo en **una sola terminal**, con la cuenta que es dueña de la instalación: los pasos de adelante usan las variables que fijan los de atrás.
+
+**El respaldo no es opcional.** Desde la migración 041 el mayor no se puede editar, así que un error de datos no se repara a mano, y [no hay camino de regreso hacia abajo](#no-hay-camino-de-regreso-hacia-abajo). Un respaldo hecho antes de actualizar es la única forma de volver.
+
+**Lo que no promete:**
+
+- **Actualizar sin pausa.** Nadie puede usar mnemosine desde el paso 3 hasta el final del paso 6, y cuánto dura depende de tus datos.
+- **Saltar versiones.** Ve de un tag en un tag. Si hay otros entre el tuyo y el que quieres, sigue la página completa una vez por cada uno.
+
+Nada de esto toca `.env`: tus llaves siguen siendo las mismas. Una `ENCRYPTION_KEY` nueva dejaría ilegibles las cuentas bancarias que se guardaron con la anterior.
+
+No había una versión liberada con la que probar esto. Se siguió comando por comando en Ubuntu 24.04 con Node 22 y PostgreSQL 16, entre dos commits recientes de la rama de desarrollo con tags de usar y tirar, sobre unos libros pequeños. También se siguió el regreso, con una migración escrita para fallar.
+
+## 1. Qué versión
+
+Las versiones que hay, en orden, y después la que tienes:
+
+```bash
+cd ~/mnemosine
+git fetch --tags
+git tag --list 'v*' --sort=version:refname
+OLD_TAG=$(git describe --tags --exact-match)
+echo "$OLD_TAG"
+```
+
+**Anota la última línea**: es la versión a la que vuelves si algo falla. Después pon en `TAG` la que sigue de ella en la lista. Si no hay ninguna, no hay nada que actualizar.
+
+```bash
+TAG=v1.1.0
+```
+
+## 2. Comprobar que un respaldo se restaura
+
+Durante este paso todavía se puede trabajar.
+
+```bash
+node dist/cli/mnemosine.js backup create --target ~/respaldos
+BACKUP=$(ls -t ~/respaldos/*.dump | head -n 1)
+node dist/cli/mnemosine.js backup verify --restore "$BACKUP"
+```
+
+El último comando restaura el archivo en una base de usar y tirar y revisa ahí el mayor. Debe decir que restauró, con 0 hallazgos. **Si no lo dice, detente aquí**: todavía no ha cambiado nada, y actualizar sin un respaldo que se restaura es no tener regreso.
+
+## 3. Detener todo, y respaldar otra vez
+
+Pide a todos que terminen y cierren mnemosine. Si usas la API REST, detenla como la arrancaste. Esto guarda tu `cron` y apaga sus líneas de mnemosine, también la del respaldo de cada noche:
+
+```bash
+crontab -l > ~/crontab-before-upgrade
+sed 's/^\([^#].*mnemosine\.js\)/# \1/' ~/crontab-before-upgrade | crontab -
+pgrep -af 'dist/(index|cli/mnemosine)\.js'
+sudo -u postgres psql -c "SELECT usename, state, query_start FROM pg_stat_activity WHERE datname = 'mnemosine'"
+```
+
+`pgrep` no debe imprimir nada y la consulta debe terminar con `(0 rows)`. Si no, algo sigue corriendo: un trabajo que no ha terminado, la API o la sesión de alguien. Espera a que acabe o ciérralo, y repite las dos últimas líneas.
+
+Ahora, el respaldo al que volverías. Lo que se escribió después del paso 2 sólo está en éste.
+
+```bash
+node dist/cli/mnemosine.js backup create --target ~/respaldos
+BACKUP=$(ls -t ~/respaldos/*.dump | head -n 1)
+node dist/cli/mnemosine.js backup verify --restore "$BACKUP"
+echo "$BACKUP"
+```
+
+Debe restaurarse con 0 hallazgos, como el primero. Anota el nombre del archivo.
+
+## 4. La versión nueva
+
+```bash
+git switch --detach "$TAG"
+rm -rf dist
+npm ci --include=dev
+npm run build
+node dist/cli/mnemosine.js --version
+git diff "$OLD_TAG" "$TAG" -- .env.example
+```
+
+`--version` debe imprimir la versión nueva, sin la `v`. `dist` es el programa construido, y se borra antes porque `npm run build` deja ahí lo que tenía la otra versión. La última línea muestra las variables que esta versión agrega o cambia, o nada si no hay: léelas, y agrega a `.env` sólo lo que necesites.
+
+**La base sigue como estaba.** Si algo falla aquí, vuelve con las cuatro primeras líneas, con `"$OLD_TAG"` en lugar de `"$TAG"`, y después enciende otra vez el `cron` como en el paso 6.
+
+## 5. Las tablas
+
+```bash
+npm run migrate
+```
+
+Aplica sólo las migraciones que tu base todavía no tiene, y termina con `All migrations complete.` y `Applying isolation policies...`. Antes toma un candado, así que dos corridas a la vez nunca se mezclan: la segunda dice que está esperando, y sigue cuando termina la primera.
+
+**Si termina de cualquier otra forma, no arranques el programa**: puede decir `Migration failed:` o `Hardening failed:`, o sólo detenerse con un error, como cuando pierde su conexión. Ve a [Si una migración falla a medias](#si-una-migración-falla-a-medias).
+
+## 6. Comprobarlo, y volver a arrancar
+
+```bash
+node dist/cli/mnemosine.js doctor
+```
+
+Debe terminar con `Opera con avisos.` y sin ninguna ✘. Toda ✘ trae su remedio debajo. Cuando no haya ninguna, enciende otra vez el `cron`, arranca la API si la usas, y avisa a todos que ya pueden volver:
+
+```bash
+crontab ~/crontab-before-upgrade
+crontab -l
+```
+
+Conserva el respaldo del paso 3. Es de `$OLD_TAG`: sus tablas son las que esa versión conoce.
+
+## Si una migración falla a medias
+
+**En qué estado queda la base.** Cada archivo de migración es una transacción, junto con la fila que lo registra en `public.migrations`. Por eso:
+
+- **El archivo que falló no dejó nada.** Es el último que tiene una línea `Executing` y no tiene su línea `Completed`. Se deshizo entero y no está registrado.
+- **Los archivos anteriores quedan aplicados y registrados.** No se deshacen.
+- **Los archivos que seguían no corrieron.**
+- **El aislamiento entre despachos se volvió a aplicar** a las tablas que hay, también después de una falla, si la salida llega a `Applying isolation policies...` y no dice después `Hardening failed:`. Si no, como cuando se pierde la conexión, una tabla creada en esta corrida puede no tener aislamiento.
+- El candado se soltó.
+
+La base queda entonces entre dos versiones, y ninguno de los dos programas está hecho para ella: el viejo no conoce las tablas nuevas, y el nuevo espera tablas que faltan. **No arranques ninguno de los dos sobre ella.**
+
+**Si la causa vino de fuera** (un disco lleno, una conexión perdida, el equipo que se apagó), repárala y corre `npm run migrate` otra vez. Salta lo que está registrado y empieza en el archivo que falló. Si termina, sigue con el paso 6.
+
+**En cualquier otro caso, vuelve a la versión que tenías**, como se dice abajo. Nunca edites una migración, ni una aplicada ni la que falló, ni las filas de `public.migrations`: tu base dejaría de ser una que alguna versión conozca. Guarda la salida de `npm run migrate` y repórtala en [una issue](https://github.com/sedecim-com/Accounting/issues), sin los datos de tus clientes.
+
+### Volver
+
+En la misma terminal. Si la cerraste, corre antes `cd ~/mnemosine` y vuelve a fijar `OLD_TAG` y `BACKUP` con lo que anotaste. Primero, el programa que tenías:
+
+```bash
+git switch --detach "$OLD_TAG"
+rm -rf dist
+npm ci --include=dev
+npm run build
+node dist/cli/mnemosine.js --version
+```
+
+Después el respaldo, en **otra** base. La que falló no se toca.
+
+```bash
+APP_PW=$(sed -n 's#^DATABASE_URL=postgresql://mnemosine_app:\([^@]*\)@.*#\1#p' .env)
+OWNER_PW=$(sed -n 's#^MIGRATION_DATABASE_URL=postgresql://mnemosine_owner:\([^@]*\)@.*#\1#p' .env)
+sudo -u postgres psql -c "CREATE DATABASE mnemosine_restored OWNER mnemosine_backup TEMPLATE template0 ENCODING 'UTF8' LOCALE 'en_US.UTF-8'"
+sudo -u postgres pg_restore --exit-on-error --no-owner --role=mnemosine_backup -d mnemosine_restored < "$BACKUP"
+sudo -u postgres psql -X -d mnemosine_restored -v ON_ERROR_STOP=1 -c 'REASSIGN OWNED BY mnemosine_backup TO mnemosine_owner' -c 'ALTER DATABASE mnemosine_restored OWNER TO postgres'
+{ printf '\\set app_pw %s\n\\set owner_pw %s\n' "$APP_PW" "$OWNER_PW"; cat scripts/provision-roles.sql; } | sudo -u postgres psql -X -d mnemosine_restored
+```
+
+La restauración deja las tablas sin su dueño y los roles sin sus permisos. Las dos últimas líneas los reponen, con las contraseñas que ya tienes en `.env`. Aquí no se usa `backup restore` porque se detiene antes de eso, y porque crea la base con el orden de texto por omisión del servidor en vez de `en_US.UTF-8`.
+
+**Si alguna línea imprimió un error, detente.** Tus datos siguen en el respaldo y en la base que falló; para intentarlo otra vez, corre antes `sudo -u postgres dropdb mnemosine_restored`. Si no hubo ninguno, cambia las dos bases por nombre, para que `.env` siga siendo válido:
+
+```bash
+FAILED=mnemosine_failed_$(date +%Y%m%d_%H%M)
+sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER DATABASE mnemosine RENAME TO $FAILED" -c 'ALTER DATABASE mnemosine_restored RENAME TO mnemosine'
+npm run migrate
+node dist/cli/mnemosine.js doctor
+```
+
+Con el programa viejo, `npm run migrate` no tiene nada que aplicar: todos los archivos deben decir `Skipping`. Está ahí por su última línea, que repone las políticas de aislamiento. `doctor` debe terminar como en el paso 6. Después enciende otra vez el `cron`, también como en el paso 6.
+
+Estás donde estabas en el paso 3. La base que falló conserva el nombre que tiene `$FAILED`, y también trae los datos de tus clientes: cuando se entienda la falla, bórrala con `sudo -u postgres dropdb` y ese nombre.
+
+## No hay camino de regreso hacia abajo
+
+Ninguna migración tiene su reversa, y no hay un comando que baje de versión una base. Una reversa tendría que borrar lo que se escribió en las tablas nuevas, o inventar lo que pedían las viejas, sobre un mayor que no se puede editar y una bitácora que sólo crece. Una actualización que terminó y resultó mala se corrige en la versión siguiente, con una migración nueva que va hacia adelante. Volver al respaldo después de que alguien trabajó en la versión nueva pierde todo lo que se capturó desde entonces.
