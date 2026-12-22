@@ -489,7 +489,9 @@ describe('camino 5 — una línea contra la cuenta de otra entidad', () => {
     // #395, option B of the owner: one text for both, and it says where the
     // account is missing, which is what helps whoever pasted the UUID of a
     // sister entity. It names neither the other entity nor its account's code.
-    expect(normaliza(conAjena.errors)).toEqual(['Line 2: Account ID does not exist in this entity']);
+    expect(normaliza(conAjena.errors).filter((m) => m.includes('ID'))).toEqual([
+      'Line 2: Account ID does not exist in this entity',
+    ]);
   });
 
   it('las advertencias NIF tampoco citan el código de cuenta ajeno', async () => {

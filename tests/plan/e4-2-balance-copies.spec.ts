@@ -57,3 +57,43 @@ describe('E4.2 single-report-query-layer sees balance copies under any alias', (
     expect(r.detalle).not.toContain(FILE);
   });
 });
+
+// MNE-001-819: the same ledger sum with a condition inside. customer-advance.ts
+// wrote it that way, and the detector did not list the file.
+describe('E4.2 single-report-query-layer sees a balance copy inside a SUM(CASE …)', () => {
+  it('flags the debit-first form with a condition', async () => {
+    const r = await evaluateWith(
+      'export const copy = `SELECT SUM(CASE WHEN je.entry_date < $2 THEN COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0) ELSE 0 END) FROM x`;'
+    );
+    expect(r.estado).toBe('falla');
+    expect(r.detalle).toContain(FILE);
+  });
+
+  it('flags the credit-first form, split across lines and on the bare column', async () => {
+    const r = await evaluateWith(
+      'export const copy = `SELECT SUM(\n  CASE WHEN held THEN\n COALESCE(credit_amount, 0) - COALESCE(debit_amount, 0) ELSE 0 END) FROM journal_entry_lines`;'
+    );
+    expect(r.estado).toBe('falla');
+    expect(r.detalle).toContain(FILE);
+  });
+
+  it('flags a sum in the second branch of the CASE', async () => {
+    const r = await evaluateWith(
+      'export const copy = `SELECT SUM(CASE WHEN x THEN 0 ELSE COALESCE(l.debit_amount, 0) END) FROM x l`;'
+    );
+    expect(r.estado).toBe('falla');
+    expect(r.detalle).toContain(FILE);
+  });
+
+  it('does not count a conditional sum of another column that has a ledger column after it', async () => {
+    const r = await evaluateWith(
+      'export const other = `SELECT SUM(CASE WHEN i.status = 1 THEN i.amount_due ELSE 0 END), COALESCE(l.debit_amount, 0) FROM x`;'
+    );
+    expect(r.detalle).not.toContain(FILE);
+  });
+
+  it('lists customer-advance.ts, whose sums of the ledger are both conditional', async () => {
+    const r = await criterion!.evaluar();
+    expect(r.detalle).toContain('src/services/payments/customer-advance.ts');
+  });
+});
