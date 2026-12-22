@@ -528,6 +528,15 @@ mirror	memory	E3.2 sat-cancellation-reaches-invoice	src/services/xml-ingestion/s
 mirror	memory	E3.2 sat-cancellation-reaches-invoice	src/services/sat/cfdi-status.ts	the bridge loses its entity scope: another entity carrying the same UUID is marked cancelled
 mirror	memory	E3.2 sat-cancellation-reaches-invoice	src/services/sat/cfdi-status.ts	the bridge loses its state predicate: a draft or failed CFDI could be marked cancelled
 mirror	memory	E3.2 sat-cancellation-reaches-invoice	src/services/ar/ar-controls.ts	the control reads a value the bridge never writes: it never fires
+mirror	memory	E3.2 efirma-unattended-use-needs-approval	src/services/fiscal-credentials/service.ts	the gate stops asking for the approval: any scheduled run opens the e.firma nobody approved
+mirror	memory	E3.2 efirma-unattended-use-needs-approval	src/services/fiscal-credentials/service.ts	an approval of the metadata sync also opens the e.firma to seal or export it
+mirror	memory	E3.2 efirma-unattended-use-needs-approval	src/services/fiscal-credentials/service.ts	with nobody present the alert is read by nobody and the daily cap stops bounding the run
+mirror	memory	E3.2 efirma-unattended-use-needs-approval	src/services/fiscal-credentials/service.ts	storing the same certificate again keeps its row, and the approval given for the earlier e.firma stays live
+mirror	memory	E3.2 efirma-unattended-use-needs-approval	src/services/fiscal-credentials/service.ts	revoking the e.firma leaves its approval standing: storing the same certificate again brings it back to life
+mirror	memory	E3.2 efirma-unattended-use-needs-approval	src/services/fiscal-credentials/unattended-grants.ts	an approval never lapses: a once of last year still opens the e.firma
+mirror	memory	E3.2 efirma-unattended-use-needs-approval	src/services/fiscal-credentials/unattended-grants.ts	the approval of one entity opens the e.firma of another of the same firm
+mirror	memory	E3.2 efirma-unattended-use-needs-approval	src/services/sat-download/authentication.ts	the token cache serves a run whose approval was withdrawn: it signs nothing and still enters the SAT
+mirror	memory	E3.2 efirma-unattended-use-needs-approval	src/database/migrations/416_a_person_approves_unattended_efirma_use.sql	the database lets a withdrawal be undone: a withdrawn approval comes back to life with no trace
 mirror	memory	E3.2 sat-metadata-cancellation-reaches-invoice	src/services/sat-census/cancellations.ts	the mirror learns the cancellation and the invoice never does: the AR control stays quiet over a cancelled CFDI
 mirror	memory	E3.2 sat-metadata-cancellation-reaches-invoice	src/services/sat-census/cancellations.ts	the mirror UPDATE loses its state predicate: a row already cancelled is rewritten on every load
 mirror	memory	E3.2 sat-metadata-cancellation-reaches-invoice	src/cli/ingest-census.ts	runCensus loads the cancellation into the census and never runs the marks: the mirror and the invoice keep saying current
@@ -1365,6 +1374,15 @@ anchor	src/plan/criteria/e3-2.ts	de: 'await markInvoiceCfdiCancelled(d.entity_id
 anchor	src/plan/criteria/e3-2.ts	de: 'WHERE entity_id = $1',
 anchor	src/plan/criteria/e3-2.ts	de: "AND cfdi_status = 'stamped'",
 anchor	src/plan/criteria/e3-2.ts	de: "cfdi_status = 'cancelled' AND amount_due > 0",
+anchor	src/plan/criteria/e3-2.ts	de: 'if (live?.credentialId !== row.id) {',
+anchor	src/plan/criteria/e3-2.ts	de: "const live = opts.purpose === 'sat_auth' && opts.operation",
+anchor	src/plan/criteria/e3-2.ts	de: "if (accion.value === 'alertar' && !opts.unattended) {",
+anchor	src/plan/criteria/e3-2.ts	de: 'await endGrants(client, entityScope(input.tenantId, input.entityId), {',
+anchor	src/plan/criteria/e3-2.ts	de: "await endGrants(client, entityScope(tenantId, entityId), { by: revokedBy, reason: 'the e.firma was revoked' });",
+anchor	src/plan/criteria/e3-2.ts	de: 'AND g.expires_at > NOW()',
+anchor	src/plan/criteria/e3-2.ts	de: 'WHERE g.tenant_id = $2 AND g.entity_id = $3`;',
+anchor	src/plan/criteria/e3-2.ts	de: '?.credentialId === row.id;',
+anchor	src/plan/criteria/e3-2.ts	de: 'AND OLD.revoked_at IS NULL',
 anchor	src/plan/criteria/e3-2.ts	de: 'invoices += await markInvoiceCfdiCancelled(scope.entityId, row.u);',
 anchor	src/plan/criteria/e3-2.ts	de: "AND xd.sat_validation_status IS DISTINCT FROM 'cancelled'",
 anchor	src/plan/criteria/e3-2.ts	de: 'const marked = await markCensusCancellations(opts.scope, ...span);',
@@ -1392,7 +1410,7 @@ anchor	src/plan/criteria/e3-2.ts	de: "AND b.status = 'paid'",
 anchor	src/plan/criteria/e3-2.ts	de: "import { withCredential } from '../fiscal-credentials/service.js';",
 anchor	src/plan/criteria/e3-2.ts	de: 'await withCredential(',
 anchor	src/plan/criteria/e3-2.ts	de: "purpose: 'sat_auth'",
-anchor	src/plan/criteria/e3-2.ts	de: "await logAccess(row, opts, 'success');",
+anchor	src/plan/criteria/e3-2.ts	de: "await logAccess(row, opts, 'success', { grantId });",
 anchor	src/plan/criteria/e3-2.ts	de: "await logAccess(row, opts, 'error',",
 anchor	src/plan/criteria/e3-2.ts	de: "if (policyValue === 'issued_blocks' && direction === 'issued') return 'blocking';",
 anchor	src/plan/criteria/e3-2.ts	de: 'out.surplus = surplus.rows.filter((s) => covered[s.direction]);',

@@ -368,7 +368,9 @@ only function that decrypts: it validates policies, writes to the access log
 the material: it can only be used inside the callback.
 
 **3. Per-credential policies.** `unattended_access` decides whether the
-scheduler can decrypt without an operator present; `max_daily_access` caps how
+scheduler can decrypt without an operator present, and only under a person's
+live approval for that entity, that e.firma and that operation
+(`fiscal_credential_unattended_grants`); `max_daily_access` caps how
 many times per 24 h. When the limit is reached, access is denied **and
 recorded** — an anomalous access pattern is the main compromise signal once
 encryption at rest is already done right.
