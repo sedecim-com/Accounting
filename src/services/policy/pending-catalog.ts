@@ -2385,6 +2385,33 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 21,
   },
   {
+    // MNE-001-869 (#1068). The seal of a fiscal year asked nobody about going
+    // concern, subsequent events or the inflationary environment. Reader:
+    // `yearSealNeedsAttestations`, through `getPeriodCloseStatus`
+    // (period-close.ts), box year-attestations-signed, which the seal re-reads.
+    key: 'year_seal_attestations',
+    textKey: 'year_seal_attestations',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question:
+      'Can a fiscal year be sealed before its going concern, subsequent events and inflationary environment attestations are signed?',
+    impact:
+      'Governs the box year-attestations-signed of the close checklist, on the last period of a fiscal year (period 13, or December in a year that kept twelve periods). The box is red while the year has no signature of one of the three kinds that closing attestation record writes: going_concern (NIF A-2, going concern uncertainties), subsequent_events (NIF B-13) and inflationary_environment (NIF B-10). With "require" the hard close of that period, the seal that sweeps the result, is refused naming each kind not signed; its soft close only warns. With "warn" the year is sealed and the checklist warns. The system evaluates none of the three: a person signs each.',
+    options: [
+      { value: 'require', label: 'Require: refuse the seal of the year until the three are signed' },
+      { value: 'warn', label: 'Warn: seal it and name the attestations not signed' },
+    ],
+    defaultValue: 'require',
+    defaultRationale:
+      'NIF A-2 (going concern uncertainties), as the corpus of this system carries it, has management evaluate at the closing date whether the entity goes on as a going concern; NIF B-13 separates the events after the close that adjust the figures from those only disclosed; and under NIF B-10 the verification of the economic environment is documented at each annual close. The seal sweeps the result into equity and is undone only by reopening, so refusing it until a person has signed the three, unless the firm answers otherwise, is the conservative option of ADR-0006; warning is for a firm that keeps those signatures elsewhere.',
+    whyAsking:
+      'Some firms keep the going concern, subsequent events and inflation memos in their own working papers; others want the books not to be sealed until they are signed here. I need to know whether the seal of the year waits for them.',
+    whatIDo:
+      'With "require" I refuse to seal the fiscal year and name each attestation not signed. With "warn" I seal it and the checklist names them.',
+    ifSkipped: 'I refuse to seal a fiscal year until its three attestations are signed.',
+    priority: 21,
+  },
+  {
     key: 'fuente_tipo_cambio',
     textKey: 'exchange_rate_source',
     category: 'contable',
