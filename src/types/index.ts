@@ -247,6 +247,10 @@ export type IncomeStatementCategory = (typeof INCOME_STATEMENT_CATEGORIES)[numbe
 export const IVA_CREDIT_DESTINATIONS = ['taxed_only', 'exempt_only', 'mixed'] as const;
 export type IvaCreditDestination = (typeof IVA_CREDIT_DESTINATIONS)[number];
 
+/** What an income or expense account holds for the statement of cash flows (MNE-001-1172, migration 398). */
+export const CASH_FLOW_INTEREST = ['received', 'paid'] as const;
+export type CashFlowInterest = (typeof CASH_FLOW_INTEREST)[number];
+
 export interface Account {
   id: string;
   code: string;
@@ -269,6 +273,11 @@ export interface Account {
    * null, nobody said.
    */
   fx_monetary?: boolean | null;
+  /**
+   * MNE-001-1172 · migration 398: interest `received` on an income account or
+   * `paid` on an expense account; null keeps it in net income.
+   */
+  cash_flow_interest?: CashFlowInterest | null;
   /**
    * MNE-001-873 · migration 373: the cash-flow section of the account's
    * movement; null keeps the rule by type and fs_category.
