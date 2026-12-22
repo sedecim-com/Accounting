@@ -10765,6 +10765,9 @@ export const EN = {
   'payroll.w2.already_filed':
     'The W-2 of {employee} for {year} is already {status} (filing {id}) and is not rewritten. Correcting a filed W-2 is a Form W-2c, which this system does not prepare.',
   // ==== end of MNE-001-641 ====
+  // MNE-001-281 · the employee behind /payroll/me
+  'payroll.me.several_employees':
+    'The email of this user is on more than one employee of the firm, so which one is asking cannot be told. Nothing is shown: leave the email on that person\'s record only.',
   // ==== MNE-001-982 · w2 prepare: boxes 12, 13 and 15 to 20 of the W-2 (issue #1084) ====
   'help.w2.description': 'The W-2 of each US worker: the annual wage and tax statement, prepared here and filed by a person',
   'help.w2.prepare.description':

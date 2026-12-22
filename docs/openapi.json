@@ -7169,7 +7169,26 @@
           "payroll"
         ],
         "summary": "Read route (no declared risk class; GET routes default to \"lectura\").",
+        "x-permisos-requeridos": [
+          "payroll:read"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/EntidadActiva"
+          }
+        ],
         "responses": {
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
           "500": {
             "$ref": "#/components/responses/ErrorInterno"
           }
@@ -7183,6 +7202,14 @@
           "payroll"
         ],
         "summary": "Read route (no declared risk class; GET routes default to \"lectura\").",
+        "x-permisos-requeridos": [
+          "payroll:read"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "name": "tax_year",
@@ -7191,9 +7218,18 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/EntidadActiva"
           }
         ],
         "responses": {
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
           "500": {
             "$ref": "#/components/responses/ErrorInterno"
           }
