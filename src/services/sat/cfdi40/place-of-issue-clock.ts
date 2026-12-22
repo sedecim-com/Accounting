@@ -28,8 +28,11 @@ import { CFDI40_XSD_ROOT } from './official-xsd.js';
 // summer. So does the Ley de los Husos Horarios (DOF 28-10-2022, last reform
 // DOF 29-11-2022): Chihuahua is in the central zone, meridian 90 (art. 3 fr. I),
 // and in the seasonal period those five apply meridian 105 (art. 5 fr. III).
-// IANA's America/Ciudad_Juarez has the two the other way round. The rule names
-// the catalogue, so the catalogue is what is written here.
+// IANA's America/Ciudad_Juarez, the clock people there live by, has the two the
+// other way round. The table keeps the catalogue; Fecha takes -7 all year there
+// (`offsetAt`): the lesser of the two readings is never in the future by either,
+// and at most one hour old, while -6 in winter would be one hour in the future
+// for a PAC that reads the clock of the city.
 //
 // NO FALLBACK. A code with no zone is refused by key with the command that
 // corrects it; it never takes Mexico City's clock in silence.
@@ -130,7 +133,8 @@ function nthSunday(year: number, month: number, nth: number): number {
  * the dates the catalogue prints and art. 5 of the law fixes.
  */
 function offsetAt(z: PlaceOfIssueZone, at: number): number {
-  if (z.winter === z.summer) return z.winter;
+  // One hour all year; and the five municipalities whose summer hour is the earlier one, which take it always (above).
+  if (z.summer <= z.winter) return z.summer;
   const year = new Date(at).getUTCFullYear();
   const start = nthSunday(year, 2, 2) + (2 - z.winter) * HOUR;
   const end = nthSunday(year, 10, 1) + (2 - z.summer) * HOUR;

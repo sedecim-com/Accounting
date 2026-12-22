@@ -28,7 +28,7 @@ describe('the wall clock of the place of issue', () => {
     ['83000', 'Hermosillo, the Pacific: -7 all year', '2027-01-15T11:30:05', '2027-07-15T11:30:05'],
     ['22000', 'Tijuana, the northwest: -8, and -7 in summer', '2027-01-15T10:30:05', '2027-07-15T11:30:05'],
     ['88000', 'Nuevo Laredo, the northern border: -6, and -5 in summer', '2027-01-15T12:30:05', '2027-07-15T13:30:05'],
-    ['32000', 'Ciudad Juárez, as the catalogue and the law have it: -6, and -7 in summer', '2027-01-15T12:30:05', '2027-07-15T11:30:05'],
+    ['32000', 'Ciudad Juárez: -7 all year, the lesser of the catalogue and the clock of the city', '2027-01-15T11:30:05', '2027-07-15T11:30:05'],
     ['63732', 'Bahía de Banderas, central inside a Pacific state', '2027-01-15T12:30:05', '2027-07-15T12:30:05'],
   ])('%s · %s', (code, _where, winter, summer) => {
     expect(cfdiTimestampAt(code, WINTER)).toBe(winter);
@@ -61,6 +61,20 @@ describe('the wall clock of the place of issue', () => {
       const at = new Date(t);
       if (cfdiTimestampAt(code, at) !== f.format(at).replace(' ', 'T')) {
         expect.fail(`${at.toISOString()}: ${cfdiTimestampAt(code, at)} against ${f.format(at)}`);
+      }
+    }
+  });
+});
+
+describe('Ciudad Juárez, where the catalogue and IANA contradict each other', () => {
+  it('Fecha is never in the future for a PAC that reads either, and at most one hour old', () => {
+    const f = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Ciudad_Juarez', dateStyle: 'short', timeStyle: 'medium' });
+    const catalogue = placeOfIssueZone('32000')!;
+    expect([catalogue.winter, catalogue.summer]).toEqual([-6, -7]);
+    for (const [at, hours] of [[WINTER, catalogue.winter], [SUMMER, catalogue.summer]] as const) {
+      const fecha = Date.parse(`${cfdiTimestampAt('32000', at)}Z`);
+      for (const now of [at.getTime() + hours * 3_600_000, Date.parse(`${f.format(at).replace(' ', 'T')}Z`)]) {
+        expect([0, 3_600_000]).toContain(now - fecha);
       }
     }
   });
