@@ -1372,6 +1372,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.UNAUTHORIZED.no_tenant': 'El token no identifica un inquilino: la petición no puede acotarse y se rechaza.',
   'error.VALIDATION_ERROR.xml.batch_cap': 'xml_contents debe ser un arreglo de a lo más {max} documentos.',
   'error.FORBIDDEN.detail.issued_payment_receipt': 'Un comprobante de pago emitido registra cobros de clientes.',
+  'error.FORBIDDEN.missing_permission': 'Este acto necesita el permiso {permission}. No se escribió nada.',
+  'inbox.batch.no_longer_running':
+    'El lote dejó de estar en curso antes de que esta corrida lo cerrara, así que su estado quedó como está. Se procesaron {successful} de {total} documentos, y siguen procesados.',
   'api.invoices.send_note': 'La factura queda registrada como enviada; el sistema no transmite correo. El envío es del usuario.',
   'error.NOT_IMPLEMENTED.cfdi_cancellation':
     'mnemosine todavía no cancela CFDI ante el SAT. Cancela en el portal de tu PAC o en el del SAT, y después reversa el asiento con `mnemosine entry reverse <numero> --reason "CFDI cancelado, acuse <folio>"`. Cuando exista, la cancelación irá por pac-router con acuse archivado y reversa encadenada.',

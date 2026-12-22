@@ -43,6 +43,7 @@ import { RFC_GENERICO_EXTRANJERO, RFC_GENERICO_NACIONAL } from '../sat/diot/rfc.
 import {
   claimVoidedBillCfdi, notProcessable, recordVoidedBillCfdiPosted, releaseVoidedBillCfdi,
 } from './voided-bill-cfdi.js';
+import { missingToProcess } from './processing-permission.js';
 import { tenantDe } from '../audit/audit-log.js';
 
 /**
@@ -61,7 +62,9 @@ function tipoDocumentoDe(tipo: string | undefined, direction: CfdiDirection): st
   return 'credit_note';
 }
 import { RulesEngine, autoRuleRequiring, Rule, RuleActions, RuleEvaluationResult } from './rules-engine.js';
-import { AccountingError, AppError, NotFoundError, ValidationError, type ErrorMessageKey } from '../../utils/errors.js';
+import {
+  AccountingError, AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError, type ErrorMessageKey,
+} from '../../utils/errors.js';
 import { nextEntityNumber, nextVendorNumber, type Queryable } from '../../utils/sequence.js';
 import { guardVendorInvoice } from '../ap/vendor-invoice-guard.js';
 import { safeErrorLog } from '../../utils/safe-error-log.js';
@@ -2049,7 +2052,9 @@ export class PreRegistrationService {
      * contabilizaba en los libros de la sociedad hermana —RLS no lo cubre,
      * su predicado es el inquilino y las hermanas lo comparten—.
      */
-    entityId: string
+    entityId: string,
+    /** SECURITY: what the session may do. Each row asks what its single route asks (`missingToProcess`). */
+    permissions: readonly string[]
   ): Promise<{ total: number; successful: number; failed: number; errors: Array<{ id: string; error: string }> }> {
     // El alcance entra en el MISMO UPDATE que arranca el lote, no en un
     // SELECT previo: comprobar por un lado y escribir por otro deja abierta
@@ -2066,9 +2071,9 @@ export class PreRegistrationService {
 
     const preRegs = await query<Record<string, unknown>>(
       `SELECT * FROM pre_registrations
-       WHERE scheduled_batch_id = $1 AND status = 'ready' AND processing_mode = 'batch'
+       WHERE scheduled_batch_id = $1 AND entity_id = $2 AND status = 'ready' AND processing_mode = 'batch'
        ORDER BY batch_priority ASC, created_at ASC`,
-      [batchId]
+      [batchId, entityId]
     );
 
     const results = { total: preRegs.rows.length, successful: 0, failed: 0, errors: [] as Array<{ id: string; error: string }> };
@@ -2080,6 +2085,8 @@ export class PreRegistrationService {
           results.failed++;
           continue;
         }
+        const missing = await missingToProcess(preReg, permissions);
+        if (missing) throw new ForbiddenError({ key: 'error.FORBIDDEN.missing_permission', params: { permission: missing } });
         // NUNCA crea proveedores. Un lote programado corre desatendido sobre
         // N documentos: quien pulsó «ejecutar» aprobó el lote, no el emisor de
         // cada comprobante que hay dentro. El que traiga proveedor nuevo se
@@ -2092,20 +2099,24 @@ export class PreRegistrationService {
       }
     }
 
-    await query(
+    const closed = await query(
       `UPDATE processing_batches SET
         status = $2, completed_at = NOW(),
         total_items = $3, processed_items = $3,
         successful_items = $4, failed_items = $5,
         results_summary = $6::jsonb, error_log = $7::jsonb
-       WHERE id = $1`,
+       WHERE id = $1 AND entity_id = $8 AND status = 'running'`,
       [
         batchId,
         results.failed > 0 ? 'completed_with_errors' : 'completed',
         results.total, results.successful, results.failed,
-        JSON.stringify(results), JSON.stringify(results.errors),
+        JSON.stringify(results), JSON.stringify(results.errors), entityId,
       ]
     );
+    // Cancelled, or closed by another run, while this one worked: its state stays, and the answer says what was done.
+    if (closed.rowCount !== 1) {
+      throw new ConflictError({ key: 'inbox.batch.no_longer_running', params: { successful: results.successful, total: results.total } });
+    }
 
     return results;
   }
