@@ -36,7 +36,9 @@ describe('el sello de las garantías', () => {
   // costo se corrige con un renglón de recosteo, nunca reescribiéndolo.
   // Contar es la mitad de la prueba; la otra mitad es que cada una esté en
   // ALWAYS, y eso vale igual para las que acaban de llegar.
-  it('las doce garantías del esquema están marcadas y en ALWAYS', async () => {
+  // The thirteenth and fourteenth come with 416 (MNE-001-429): the approval of
+  // unattended use of the e.firma is neither rewritten nor deleted.
+  it('las catorce garantías del esquema están marcadas y en ALWAYS', async () => {
     const r = await query<{ relname: string; tgname: string; tgenabled: string }>(
       `SELECT c.relname, t.tgname, t.tgenabled
          FROM pg_trigger t
@@ -46,9 +48,9 @@ describe('el sello de las garantías', () => {
     );
     // El mayor (4), la bitácora (2), las credenciales fiscales (2), el hash
     // del extracto (1), las vigencias del ISN (1) y el subledger de
-    // inventario (2). Si alguien añade una garantía y la sella, este número
+    // inventario (2), y la aprobación del uso desatendido (2). Si alguien añade una garantía y la sella, este número
     // sube y esta prueba se actualiza a conciencia: es un censo, no un tope.
-    expect(r.rows).toHaveLength(12);
+    expect(r.rows).toHaveLength(14);
     expect(r.rows.every((t) => t.tgenabled === 'A')).toBe(true);
   });
 
