@@ -593,7 +593,7 @@ external:
     # entity's current RFC at every use. Nothing reads back from Contalink which company the
     # key opens. There is no process-wide CONTALINK_API_KEY.
   - sat-consulta-cfdi            # estado de CFDI ante el SAT
-  - sat-descarga-masiva          # servicio web del SAT autenticado con la e.firma; en el MVP desde el 2026-09-28 (#312). La autenticación (#439) y el motor de solicitud, verificación y descarga (#440 1/2) existen; los comandos y la ingesta de paquetes no (#440 2/2, #441)
+  - sat-descarga-masiva          # servicio web del SAT autenticado con la e.firma; en el MVP desde el 2026-09-28 (#312). La autenticación (#439), el motor y sus comandos (#440) y la sincronización de metadatos para cron, `sat download sync` (#441), existen; ninguna llamada real al SAT se ha probado todavía
     # CONTRACT: src/services/sat-download/ws-security.ts builds the Autentica request of the
     # SAT Descarga Masiva service v1.5 (SOAPAction
     # http://DescargaMasivaTerceros.gob.mx/IAutenticacion/Autentica, endpoint in config
@@ -607,6 +607,10 @@ external:
     # XML-DSig by the e.firma (purpose sat_auth) and the token as WRAP access_token. The SAT
     # codes and their sources live in sat-codes.ts; the lifetime limit on identical XML
     # requests (5002) is refused before the call by sat_download_quota (migration 167, #440).
+    # CONTRACT: src/services/sat-download/sync.ts is what `sat download sync` runs for each
+    # entity: requests of metadata only (TipoSolicitud Metadata), at most one per direction
+    # and window, and the packages of the earlier ones. With nobody present it needs a live
+    # row of fiscal_credential_unattended_grants (migration 416, #441).
   - pac                          # timbrado; adaptadores sin contrato firmado, fuera del MVP
     # CONTRACT: the payroll CFDI's employment subsidy node follows the law of the payment
     # date (src/services/payroll/mx/cfdi-nomina-generator.ts, #600). When the subsidy caused

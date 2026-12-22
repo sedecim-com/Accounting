@@ -604,15 +604,17 @@ Usage: mnemosine sat [options] [command]
 SAT services (e.firma credentials and the CFDI bulk download)
 
 Options:
-  -h, --help         display help for command
+  -h, --help              display help for command
 
 Commands:
-  cred               Fiscal credentials (e.firma)
-  download|descarga  Bulk download of CFDI from the SAT, and the census against
-                     the books
-  package|paquete    Packages of a finished download request
-  quota|cuota        The SAT's lifetime limit on identical XML requests
-  help [command]     display help for command
+  cred                    Fiscal credentials (e.firma)
+  download|descarga       Bulk download of CFDI from the SAT, and the census
+                          against the books
+  unattended|desatendido  Approval for a scheduled run to use the e.firma with
+                          nobody present
+  package|paquete         Packages of a finished download request
+  quota|cuota             The SAT's lifetime limit on identical XML requests
+  help [command]          display help for command
 ```
 
 ### `mnemosine sat cred`
@@ -746,6 +748,10 @@ Commands:
                                   local mirror (does not call the SAT)
   list|listar [options]           The entity's download requests with their
                                   state, CFDI count and packages
+  sync|sincronizar [options]      Brings the SAT metadata of the last days,
+                                  marks what the SAT cancelled and counts what
+                                  is missing. Metadata only: it never asks for
+                                  XML. For cron
   help [command]                  display help for command
 ```
 
@@ -891,6 +897,110 @@ Options:
 Examples:
   # Finished requests, as JSON.
   mnemosine sat download list --status finished --format json
+```
+
+#### `mnemosine sat download sync` (alias: sincronizar)
+
+```
+Usage: mnemosine sat download sync|sincronizar [options]
+
+Brings the SAT metadata of the last days, marks what the SAT cancelled and
+counts what is missing. Metadata only: it never asks for XML. For cron
+
+Options:
+  --window <days>          How many whole days of issue date, ending yesterday
+                           (default: 62)
+  --all-entities           Every active entity of the firm with an active
+                           e.firma, each on its own
+  --concurrency <n>        How many entities at a time (default: 1)
+  -e, --entity <idOrName>  Legal entity
+  -y, --yes                skip the confirmation prompt
+  --dry-run                compute and show the full effect; write nothing and
+                           call nothing external
+  --idempotency-key <key>  not needed: this command already deduplicates on the
+                           state it writes; accepted and ignored
+  --live                   perform the real external effect (default is the
+                           sandbox endpoint)
+  -h, --help               display help for command
+
+Examples:
+  See what each entity would collect and ask, with no call to the SAT:
+    mnemosine sat download sync --all-entities
+  In cron, every day. The run of 6:23 asks and the run of 10:23 collects:
+    23 6,10 * * * MNEMOSINE_TENANT=<tenant> mnemosine sat download sync --all-entities --live
+  In cron, every Sunday, a window of 186 days: a CFDI issued before the daily window can be cancelled later:
+    23 3,7 * * 0 MNEMOSINE_TENANT=<tenant> mnemosine sat download sync --all-entities --window 186 --live
+
+With nobody present, each entity needs an approval first: mnemosine sat unattended approve
+--idempotency-key changes nothing: each window is asked for once and each package is loaded once,
+so a repeat only collects what the SAT finished since.
+Exit codes: 0 done, 4 a posted document carries a cancelled CFDI, 5 busy, 7 skipped or denied, 8 the SAT did not answer, 9 the SAT refused.
+With --all-entities a skipped or busy entity is not a failure.
+```
+
+### `mnemosine sat unattended` (alias: desatendido)
+
+```
+Usage: mnemosine sat unattended|desatendido [options] [command]
+
+Approval for a scheduled run to use the e.firma with nobody present
+
+Options:
+  -h, --help                       display help for command
+
+Commands:
+  approve|aprobar [options]        Approves that a scheduled run asks the SAT
+                                   for the list (metadata) of the CFDI with
+                                   nobody present; a person at a terminal types
+                                   the RFC
+  withdraw|desautorizar [options]  Withdraws the approval; the next call of a
+                                   run to the SAT is denied
+  help [command]                   display help for command
+```
+
+#### `mnemosine sat unattended approve` (alias: aprobar)
+
+```
+Usage: mnemosine sat unattended approve|aprobar [options]
+
+Approves that a scheduled run asks the SAT for the list (metadata) of the CFDI
+with nobody present; a person at a terminal types the RFC
+
+Options:
+  --once                   One run asks and later ones collect; it lapses in 72
+                           hours
+  --always                 Every run asks until you withdraw it; it lapses in 12
+                           months
+  -e, --entity <idOrName>  Legal entity
+  -u, --user <email>       Who approves: an owner or an administrator of the
+                           entity
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Examples:
+  Let the next scheduled run ask the SAT once; it lapses in 72 hours:
+    mnemosine sat unattended approve --entity "Demo Corp" --once
+  Let every scheduled run ask, until it is withdrawn or 12 months pass:
+    mnemosine sat unattended approve --entity "Demo Corp" --always
+```
+
+#### `mnemosine sat unattended withdraw` (alias: desautorizar)
+
+```
+Usage: mnemosine sat unattended withdraw|desautorizar [options]
+
+Withdraws the approval; the next call of a run to the SAT is denied
+
+Options:
+  --reason <text>          Why it is withdrawn; it stays in the record
+  -e, --entity <idOrName>  Legal entity
+  -u, --user <email>       Who withdraws it
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Examples:
+  From now on no scheduled run may use the e.firma of this entity:
+    mnemosine sat unattended withdraw --entity "Demo Corp" --reason "we download by hand"
 ```
 
 ### `mnemosine sat package` (alias: paquete)

@@ -368,7 +368,9 @@ only function that decrypts: it validates policies, writes to the access log
 the material: it can only be used inside the callback.
 
 **3. Per-credential policies.** `unattended_access` decides whether the
-scheduler can decrypt without an operator present; `max_daily_access` caps how
+scheduler can decrypt without an operator present, and only under a person's
+live approval for that entity, that e.firma and that operation
+(`fiscal_credential_unattended_grants`); `max_daily_access` caps how
 many times per 24 h. When the limit is reached, access is denied **and
 recorded** — an anomalous access pattern is the main compromise signal once
 encryption at rest is already done right.
@@ -379,7 +381,17 @@ encryption at rest is already done right.
 npm run mnemosine -- sat cred add --cer efirma.cer --key efirma.key
 npm run mnemosine -- sat cred add --cer e.cer --key e.key --no-unattended --max-diario 4
 
-npm run mnemosine -- sat cred status    # validity, policy, last use, vault health
+npm run mnemosine -- sat cred status    # validity, policy, last use, live approval, vault health
+
+# Unattended use: a person at a terminal reads what it covers and types the RFC.
+# Once lapses in 72 h, always in 12 months; --yes approves nothing.
+npm run mnemosine -- sat unattended approve --always
+npm run mnemosine -- sat unattended withdraw --reason "we download by hand"
+
+# For cron: collects what the SAT finished, asks for the window (metadata only) and
+# marks what the SAT cancelled. The first run of the day asks, the second collects.
+npm run mnemosine -- sat download sync --all-entities          # says what it would do
+npm run mnemosine -- sat download sync --all-entities --live
 npm run mnemosine -- sat cred audit     # who decrypted, when, what for, outcome
 npm run mnemosine -- sat cred revoke    # cryptographic deletion from the vault
 ```

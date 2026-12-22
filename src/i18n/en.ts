@@ -370,6 +370,16 @@ export const EN = {
     'Unknown VAT credit destination "{value}": one of {known}, or empty to go back to mixed.',
   'error.VALIDATION_ERROR.account_iva_credit_destination_not_expense':
     '{code} is {type}: only an expense or an asset a bill posts to states where its VAT is credited (LIVA art. 5o. fr. V).',
+  /** There is no active credential to approve anything for. */
+  'sat.unattended.error.no_efirma':
+    'This entity has no active e.firma, so there is nothing to approve. Store it with "mnemosine sat cred add".',
+  /** The credential was stored with --no-unattended: no approval lifts that. */
+  'sat.unattended.error.forbidden_by_efirma':
+    'This e.firma was stored with --no-unattended, which forbids its use with nobody present. An approval does not lift that.',
+  /** The typed RFC is not the one of the credential. */
+  'sat.unattended.error.rfc_mismatch': "What you typed is not the RFC of this entity's e.firma. Nothing was approved.",
+  'error.FORBIDDEN.sat_unattended_not_admin':
+    'Only an owner or an administrator with access to this entity may approve the unattended use of its e.firma.',
   'error.FORBIDDEN.account_iva_credit_destination_not_admin':
     'The administrator of the entity answers where the VAT of {code} is credited: it takes a user with settings:manage on this entity.',
   'filing.workpaper.iva.finding_proration_by_destination':
@@ -5111,7 +5121,7 @@ export const EN = {
   'policy.efirma_anomaly_action.why':
     'When the access pattern looks wrong I can block the credential or just alert. Blocking protects but a false positive takes down your sync; alerting never interrupts but needs someone watching.',
   'policy.efirma_anomaly_action.what':
-    'It decides what happens the moment an anomaly is detected.',
+    'It decides what happens the moment an anomaly is detected. With nobody present, at the daily limit I deny the access whatever you choose here.',
   'policy.efirma_anomaly_action.if_skipped':
     'I only alert. If nobody is watching the alerts, an abnormal access could continue unnoticed.',
   'policy.efirma_anomaly_action.option.bloquear':
@@ -8637,6 +8647,109 @@ export const EN = {
   'fiscal_mx.sat.cred.revoke.cancelled': 'Cancelled.',
   /** The revocation finished. */
   'fiscal_mx.sat.cred.revoke.done': 'Credential revoked and material deleted from the vault.',
+  /**
+   * What a person reads before approving the unattended use of the credential (#441). Its version is
+   * UNATTENDED_CONSENT_VERSION (src/services/fiscal-credentials/unattended-grants.ts): a change here, in either
+   * language, raises it; tests/cli/sat-unattended-command.spec.ts holds the two together.
+   */
+  'fiscal_mx.sat.unattended.consent_text': `You are about to approve that a scheduled run uses this entity's SAT e.firma with nobody present.
+
+WHAT YOU APPROVE
+  · The run signs with the e.firma to ask the SAT for the list (metadata) of the CFDI this entity
+    issued and received, and to collect that list.
+  · Nothing else. It does not download XML, so it does not spend the SAT's limit of requests for
+    life. It does not seal or sign any document, and it does not file anything.
+  · It is for this entity and for the e.firma stored today. No other entity is included.
+
+HOW LONG IT LASTS
+  · Once: one run asks the SAT, and later runs only collect what it asked for. It lapses 72 hours
+    after you approve it.
+  · Always: every run may ask, until you withdraw it. It lapses after 12 months.
+  · Both end if the e.firma expires, is revoked, or is stored again.
+
+WHAT IS RECORDED
+  · Who approved it and when, and each use of the e.firma, with this approval. You can read it with
+    "mnemosine sat cred audit".
+  · You can withdraw it at any time with "mnemosine sat unattended withdraw". The run's next
+    call to the SAT is then denied.`,
+  /** Neither --once nor --always, or both. */
+  'fiscal_mx.sat.unattended.pick_one': 'Say for how long: --once or --always, one of the two.',
+  /** --yes was passed to approve. */
+  'fiscal_mx.sat.unattended.yes_approves_nothing':
+    '--yes does not approve this: a person reads the text and types the RFC of the entity. Run it again without --yes.',
+  /** No terminal: a pipe, a cron job or a script. */
+  'fiscal_mx.sat.unattended.no_terminal':
+    'Only a person at a terminal can approve this, and there is no terminal here. Nothing was approved.',
+  /** Below the text. `mode` is once | always, `by` the email of whoever approves. */
+  'fiscal_mx.sat.unattended.about_to':
+    'You approve {mode, select, once {ONE run} other {EVERY run}} for {entity}, as {by} (text {version}).',
+  /** The typed act. */
+  'fiscal_mx.sat.unattended.prompt': 'Type the RFC of the entity to approve',
+  /** Nothing was typed. */
+  'fiscal_mx.sat.unattended.cancelled': 'Cancelled. Nothing was approved.',
+  /** The receipt's first line. */
+  'fiscal_mx.sat.unattended.approved': 'Unattended use approved for {entity}',
+  /** One approval. `id` is its first eight characters, `at` and `until` are timestamps. */
+  'fiscal_mx.sat.unattended.line':
+    '{id} · {mode, select, once {once} other {always}} · approved by {by} ({verified, select, yes {verified session} other {declared, nobody checked it}}) on {at} · lapses {until} · text {version}',
+  /** States of an approval, after its line. */
+  'fiscal_mx.sat.unattended.live': 'live',
+  'fiscal_mx.sat.unattended.over': 'over',
+  'fiscal_mx.sat.unattended.withdrawn': 'withdrawn on {at} by {by}: {reason}',
+  /** `sat unattended withdraw` with a blank --reason. */
+  'fiscal_mx.sat.unattended.reason_empty': '--reason says why it is withdrawn, and it is empty.',
+  'fiscal_mx.sat.unattended.withdraw_done':
+    'Withdrawn for {entity}. No run may use its e.firma with nobody present; a run in course is denied at its next call.',
+  'fiscal_mx.sat.unattended.withdraw_nothing': 'There is no approval to withdraw for {entity}.',
+  /** `sat cred status`, below a credential that allows unattended use. */
+  'fiscal_mx.sat.cred.status.approval': 'unattended approval: {approval}',
+  'fiscal_mx.sat.cred.status.approval_none':
+    'none. A scheduled run cannot use it until a person approves with: {command}',
+  /** `sat cred audit`, on an access made under an approval: the id of its line. */
+  'fiscal_mx.sat.cred.audit.under': 'approval {id}',
+  /** `sat cred audit`, above the approvals. */
+  'fiscal_mx.sat.cred.audit.approvals': 'Approvals of unattended use',
+  /** `sat download sync` (MNE-001-430, #441). `who` is person | scheduler, `by` the email of the person. */
+  'fiscal_mx.sat.sync.actor':
+    '{who, select, person {Run by {by}, at this terminal.} other {Run by the scheduler, with nobody present: each entity needs a live approval.}}',
+  /** Which requests: `directions` is both | issued | received | none. It goes inside plan and done. */
+  'fiscal_mx.sat.sync.asks':
+    '{directions, select, both {issued and received} issued {issued} received {received} other {nothing}}',
+  /** Without --live: what a run would do for one entity. */
+  'fiscal_mx.sat.sync.plan':
+    '· {entity} ({rfc}) · {from} to {to}: would verify {verify, plural, one {# request} other {# requests}}, load {collect, plural, one {# package} other {# packages}} and ask the SAT for {ask}.',
+  /** One entity after its run. `mark` is ✔ or ✘; mirror, invoices and bills count what was marked cancelled. */
+  'fiscal_mx.sat.sync.done':
+    '{mark} {entity} ({rfc}) · {from} to {to}: verified {verified, plural, one {# request} other {# requests}}, loaded {loaded, plural, one {# package} other {# packages}}, asked for {ask}. Marked cancelled: {mirror} in the mirror, {invoices, plural, one {# invoice} other {# invoices}}, {bills, plural, one {# bill} other {# bills}}. To fetch: {fetch}.',
+  /** The CFDI the SAT lists and the system lacks, with the command that would ask for them. */
+  'fiscal_mx.sat.sync.fetch':
+    '{count, plural, one {# {direction, select, issued {issued} other {received}} CFDI is} other {# {direction, select, issued {issued} other {received}} CFDI are}} not here. Asking for the XML spends one of the two requests the SAT allows for that period: {command}',
+  /** `reason` is a SyncSkip of src/services/sat-download/sync.ts. */
+  'fiscal_mx.sat.sync.skipped':
+    '⊘ {entity} ({rfc}): skipped, nothing was read or called. {reason, select, no_efirma {It has no active e.firma. Store it with: mnemosine sat cred add} efirma_expired {Its e.firma has expired. Store the new one with: mnemosine sat cred add} unattended_disabled {Its e.firma was stored with --no-unattended.} other {No approval of unattended use is live. A person gives it with: mnemosine sat unattended approve}}',
+  'fiscal_mx.sat.sync.busy': '⊘ {entity} ({rfc}): busy. Another run is syncing it now, and this one left it alone.',
+  /** Under a --once approval already used. */
+  'fiscal_mx.sat.sync.ask_spent':
+    'The one ask of its approval is taken, so this window is not asked for. To let another run ask: mnemosine sat unattended approve',
+  'fiscal_mx.sat.sync.lost':
+    '{count, plural, one {# package of this window was} other {# packages of this window were}} not downloaded in the 72 hours the SAT keeps them. A run with another window asks again.',
+  'fiscal_mx.sat.sync.refused':
+    'The SAT refused the request of {direction, select, issued {issued} other {received}} CFDI (code {code}).',
+  'fiscal_mx.sat.sync.failed':
+    '{count, plural, one {# error} other {# errors}}, written to the error output. The next run continues from here.',
+  /** The run of one entity broke on this side, not at the SAT. */
+  'fiscal_mx.sat.sync.broken': '✘ {entity} ({rfc}): the run broke, and the error output says why.',
+  /** `mode` is dry_run | no_live. */
+  'fiscal_mx.sat.sync.nothing_called':
+    '{mode, select, dry_run {Dry run: the e.firma was not used and the SAT was not called.} other {The SAT was not called. Pass --live to run it.}}',
+  /** Only with --all-entities. */
+  'fiscal_mx.sat.sync.summary': '{done} synced, {skipped} skipped, {busy} busy, {failed} failed.',
+  'fiscal_mx.sat.sync.none': 'No active entity of this firm has an active e.firma. Store one with: mnemosine sat cred add',
+  'fiscal_mx.sat.sync.one_scope': 'Say --entity or --all-entities, not both.',
+  'fiscal_mx.sat.sync.no_firm': '--all-entities needs to know the firm: pass --tenant <uuid> or set MNEMOSINE_TENANT.',
+  /** Why `sat download sync` needs no idempotency key. */
+  'fiscal_mx.sat.download.sync.key_unneeded':
+    'each window is asked for once and each package is loaded once, so a repeat only collects what the SAT finished since',
   /** Why `sat download check` needs no idempotency key. */
   'fiscal_mx.sat.download.check.key_unneeded': 'asking the state again is harmless and records the latest state',
   /** Why `sat package download` needs no idempotency key. */
@@ -14462,6 +14575,43 @@ export const EN = {
   'help.sat.cred.audit.description': 'Credential access history (who used it, when and what for)',
   'help.sat.cred.audit.option.entity': 'Legal entity',
   'help.sat.cred.audit.option.limit': 'How many events to show',
+  'help.sat.unattended.description': 'Approval for a scheduled run to use the e.firma with nobody present',
+  'help.sat.unattended.option.entity': 'Legal entity',
+  'help.sat.unattended.approve.description':
+    'Approves that a scheduled run asks the SAT for the list (metadata) of the CFDI with nobody present; a person at a terminal types the RFC',
+  'help.sat.unattended.approve.option.once': 'One run asks and later ones collect; it lapses in 72 hours',
+  'help.sat.unattended.approve.option.always': 'Every run asks until you withdraw it; it lapses in 12 months',
+  'help.sat.unattended.approve.option.user': 'Who approves: an owner or an administrator of the entity',
+  'help.sat.unattended.withdraw.description':
+    'Withdraws the approval; the next call of a run to the SAT is denied',
+  'help.sat.unattended.withdraw.option.reason': 'Why it is withdrawn; it stays in the record',
+  'help.sat.unattended.withdraw.option.user': 'Who withdraws it',
+  'help.sat.download.sync.description':
+    'Brings the SAT metadata of the last days, marks what the SAT cancelled and counts what is missing. Metadata only: it never asks for XML. For cron',
+  'help.sat.download.sync.option.window': 'How many whole days of issue date, ending yesterday',
+  'help.sat.download.sync.option.all_entities': 'Every active entity of the firm with an active e.firma, each on its own',
+  'help.sat.download.sync.option.concurrency': 'How many entities at a time',
+  'help.sat.download.sync.footer': `Examples:
+  See what each entity would collect and ask, with no call to the SAT:
+    mnemosine sat download sync --all-entities
+  In cron, every day. The run of 6:23 asks and the run of 10:23 collects:
+    23 6,10 * * * MNEMOSINE_TENANT=<tenant> mnemosine sat download sync --all-entities --live
+  In cron, every Sunday, a window of 186 days: a CFDI issued before the daily window can be cancelled later:
+    23 3,7 * * 0 MNEMOSINE_TENANT=<tenant> mnemosine sat download sync --all-entities --window 186 --live
+
+With nobody present, each entity needs an approval first: mnemosine sat unattended approve
+--idempotency-key changes nothing: each window is asked for once and each package is loaded once,
+so a repeat only collects what the SAT finished since.
+Exit codes: 0 done, 4 a posted document carries a cancelled CFDI, 5 busy, 7 skipped or denied, 8 the SAT did not answer, 9 the SAT refused.
+With --all-entities a skipped or busy entity is not a failure.`,
+  'help.sat.unattended.approve.footer': `Examples:
+  Let the next scheduled run ask the SAT once; it lapses in 72 hours:
+    mnemosine sat unattended approve --entity "Demo Corp" --once
+  Let every scheduled run ask, until it is withdrawn or 12 months pass:
+    mnemosine sat unattended approve --entity "Demo Corp" --always`,
+  'help.sat.unattended.withdraw.footer': `Examples:
+  From now on no scheduled run may use the e.firma of this entity:
+    mnemosine sat unattended withdraw --entity "Demo Corp" --reason "we download by hand"`,
   'help.sat.cred.revoke.description': 'Revokes the credential and deletes the material from the vault (irreversible)',
   'help.sat.cred.revoke.option.entity': 'Legal entity',
   'help.sat.cred.revoke.option.user': 'Who revokes',
