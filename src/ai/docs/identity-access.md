@@ -184,6 +184,9 @@ cap `efirma_accion_anomalia` decides — only the literal `alertar` lets an
 access through; any other value denies. With nobody present the access is
 always denied at the cap. An unattended run uses the e.firma only if an owner
 or an administrator approved it for that entity, once or always, and only to
-ask the SAT for the list (metadata) of its CFDI; the agent cannot give,
-extend or withdraw that approval. Every use that reached the key counts
+ask the SAT for the list (metadata) of its CFDI. A person at a terminal gives
+it with `sat unattended approve --once|--always` (72 hours or 12 months;
+`--yes` gives nothing) and takes it back with `sat unattended withdraw
+--reason`; the agent cannot give, extend or withdraw it. `sat cred status`
+shows the live one and `sat cred audit` all of them. Every use that reached the key counts
 toward the cap, including one the SAT refused; a denied attempt does not.

@@ -604,15 +604,17 @@ Usage: mnemosine sat [options] [command]
 SAT services (e.firma credentials and the CFDI bulk download)
 
 Options:
-  -h, --help         display help for command
+  -h, --help              display help for command
 
 Commands:
-  cred               Fiscal credentials (e.firma)
-  download|descarga  Bulk download of CFDI from the SAT, and the census against
-                     the books
-  package|paquete    Packages of a finished download request
-  quota|cuota        The SAT's lifetime limit on identical XML requests
-  help [command]     display help for command
+  cred                    Fiscal credentials (e.firma)
+  download|descarga       Bulk download of CFDI from the SAT, and the census
+                          against the books
+  unattended|desatendido  Approval for a scheduled run to use the e.firma with
+                          nobody present
+  package|paquete         Packages of a finished download request
+  quota|cuota             The SAT's lifetime limit on identical XML requests
+  help [command]          display help for command
 ```
 
 ### `mnemosine sat cred`
@@ -891,6 +893,71 @@ Options:
 Examples:
   # Finished requests, as JSON.
   mnemosine sat download list --status finished --format json
+```
+
+### `mnemosine sat unattended` (alias: desatendido)
+
+```
+Usage: mnemosine sat unattended|desatendido [options] [command]
+
+Approval for a scheduled run to use the e.firma with nobody present
+
+Options:
+  -h, --help                       display help for command
+
+Commands:
+  approve|aprobar [options]        Approves that a scheduled run asks the SAT
+                                   for the list (metadata) of the CFDI with
+                                   nobody present; a person at a terminal types
+                                   the RFC
+  withdraw|desautorizar [options]  Withdraws the approval; the next call of a
+                                   run to the SAT is denied
+  help [command]                   display help for command
+```
+
+#### `mnemosine sat unattended approve` (alias: aprobar)
+
+```
+Usage: mnemosine sat unattended approve|aprobar [options]
+
+Approves that a scheduled run asks the SAT for the list (metadata) of the CFDI
+with nobody present; a person at a terminal types the RFC
+
+Options:
+  --once                   One run asks and later ones collect; it lapses in 72
+                           hours
+  --always                 Every run asks until you withdraw it; it lapses in 12
+                           months
+  -e, --entity <idOrName>  Legal entity
+  -u, --user <email>       Who approves: an owner or an administrator of the
+                           entity
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Examples:
+  Let the next scheduled run ask the SAT once; it lapses in 72 hours:
+    mnemosine sat unattended approve --entity "Demo Corp" --once
+  Let every scheduled run ask, until it is withdrawn or 12 months pass:
+    mnemosine sat unattended approve --entity "Demo Corp" --always
+```
+
+#### `mnemosine sat unattended withdraw` (alias: desautorizar)
+
+```
+Usage: mnemosine sat unattended withdraw|desautorizar [options]
+
+Withdraws the approval; the next call of a run to the SAT is denied
+
+Options:
+  --reason <text>          Why it is withdrawn; it stays in the record
+  -e, --entity <idOrName>  Legal entity
+  -u, --user <email>       Who withdraws it
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Examples:
+  From now on no scheduled run may use the e.firma of this entity:
+    mnemosine sat unattended withdraw --entity "Demo Corp" --reason "we download by hand"
 ```
 
 ### `mnemosine sat package` (alias: paquete)

@@ -93,6 +93,12 @@ los 12 meses; las dos terminan al retirarlas y al vencer, revocar o volver a gua
 la e.firma. La base no deja reescribirla ni borrarla. Sin aprobación vigente no se
 lee la bóveda, y el token del SAT que quedó en memoria tampoco se entrega.
 
+Se da con `mnemosine sat unattended approve --once` o `--always`: una persona en
+una terminal lee qué cubre y teclea el RFC. `--yes`, una tubería, el planificador o el
+agente no pueden darla. Se retira con `mnemosine sat unattended withdraw
+--reason …`. `sat cred status` dice cuál está vigente y `sat cred audit` la lista
+completa, con quién la dio y si alguien comprobó su identidad.
+
 Ese techo es el **más estricto** entre el de la credencial y el del panel de
 políticas, combinados con `Math.min`. Es la única dirección en la que se combinan
 topes en esta casa: nunca `Math.max`. Al tocarlo decide la política
