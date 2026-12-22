@@ -695,6 +695,7 @@
         {"name":"lisrRate","flags":"--lisr-rate <fraction>","type":"string","required":false},
         {"name":"macrsClass","flags":"--macrs-class <class>","type":"string","required":false},
         {"name":"method","flags":"--method <method>","type":"string","required":false},
+        {"name":"nonDepreciable","flags":"--non-depreciable","type":"boolean","required":false},
         {"name":"output","flags":"-o, --output <path>","type":"string","required":false},
         {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
