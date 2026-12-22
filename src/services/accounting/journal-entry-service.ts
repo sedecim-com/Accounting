@@ -540,7 +540,7 @@ export async function checkExistingEntry(
 ): Promise<EntryCheckResult> {
   const entry = await resolveJournalEntry(entityId, ref);
   const lines = await listEntryLines(entry.id);
-  const result = await validateJournalEntry(entry, lines);
+  const { reasons: _byKey, ...result } = await validateJournalEntry(entry, lines);
   const period = await query<{ period_name: string; status: string }>(
     'SELECT period_name, status FROM fiscal_periods WHERE id = $1',
     [entry.fiscal_period_id]
@@ -613,7 +613,7 @@ export async function checkDraftDocument(
     exchange_rate: line.exchange_rate,
   })) as unknown as JournalEntryLine[];
 
-  const result = await validateJournalEntry(syntheticEntry, syntheticLines);
+  const { reasons: _byKey, ...result } = await validateJournalEntry(syntheticEntry, syntheticLines);
   return {
     ...result,
     entry_number: null,

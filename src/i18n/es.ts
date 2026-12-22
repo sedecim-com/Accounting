@@ -169,7 +169,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'La política {policy} vale "{value}" y este lector solo entiende {known}. Corrige la política en mnemosine pending.',
   'error.MISSING_ROLE_ACCOUNT.fx_revaluation': 'No hay cuenta mapeada al rol "{role}" en esta entidad.',
   'error.MISSING_ROLE_ACCOUNT.ieps':
-    'No hay cuenta mapeada al rol "{role}" en esta entidad, y una factura aparcó IEPS que se causa con {event, select, collection {este cobro} unapply {esta desaplicación} other {{event}}} (LIEPS art. 10). Mapea la cuenta con: mnemosine account map set (o revisa con: mnemosine doctor)',
+    'No hay cuenta mapeada al rol "{role}" en esta entidad, y una factura aparcó IEPS que se causa con {event, select, collection {este cobro} unapply {esta desaplicación} check {el cobro del cheque {check} el {date}} other {{event}}} (LIEPS art. 10). Mapea la cuenta con: mnemosine account map set (o revisa con: mnemosine doctor)',
   'error.IVA_ROLE_UNRESOLVED.same_role':
     'La taxonomía CFDI manda el IVA de un PPD recibido a {role}: un pago no tendría de dónde liberarlo. Revisa CASES en src/services/xml-ingestion/cfdi-taxonomy.ts.',
   'error.ENTRY_NOT_FOUND.ref': 'No se encontró la póliza {entry}',
@@ -267,6 +267,84 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.entry.line_keys.foreign_amount': 'importe en esa moneda; debit= o credit= sigue siendo el importe en libros',
   'help.entry.line_keys.exchange_rate': 'tipo de cambio de la fecha de la operación; importe de origen por tipo debe dar el importe en libros a la unidad mínima',
   // ---- end of MNE-001-864 ----
+  // ---- MNE-001-796 · the reasons inside a refusal of the books; see en.ts ----
+  'accounting.close.finding.previous_period_open':
+    "{period} sigue en '{status}' y va antes que este periodo: ciérralo primero (previous_period_open_at_close = block)",
+  'accounting.close.finding.entries_unposted': '{count, plural, one {# póliza sin contabilizar} other {# pólizas sin contabilizar}}',
+  'accounting.close.finding.ai_drafts_pending':
+    '{count, plural, one {# borrador de la IA con fecha de este periodo sigue} other {# borradores de la IA con fecha de este periodo siguen}} en revisión: apruébalos o recházalos primero (mnemosine review): {ids}{more, select, 0 {} other { (+{more})}}',
+  'accounting.close.finding.banks_unreconciled':
+    '{count, plural, one {# cuenta bancaria} other {# cuentas bancarias}} sin una sesión de conciliación cuadrada, aprobada o contabilizada que cubra el periodo: {accounts} (bank_reconciliation_missing_at_close = block)',
+  'accounting.close.finding.sessions_without_arithmetic':
+    "{count} sesión(es) de conciliación en 'balanced' sin aritmética calculada: su cuadre es un cero por omisión, no una verificación (054)",
+  'accounting.close.finding.bank_lines_unexplained':
+    '{count} movimiento(s) del extracto sin explicar al cierre: ni cotejo vivo ni partida conciliatoria los reclama',
+  'accounting.close.finding.assets_undepreciated':
+    '{count, plural, one {# activo sin depreciación contabilizada} other {# activos sin depreciación contabilizada}}',
+  'accounting.close.finding.units_of_production':
+    '{count, plural, one {# activo se omitió} other {# activos se omitieron}} por depreciarse por unidades de producción (unidades_de_produccion), sin contabilizar nada por ellos: {assets}{more, select, 0 {} other { (+{more} más)}}. La producción del periodo todavía no se puede capturar: registra a mano el cargo del mes (entry create), o dale otro método al activo (asset edit --method)',
+  'accounting.close.finding.trial_balance_off': 'La balanza de comprobación está descuadrada por {amount}',
+  'accounting.close.finding.stale_openings':
+    '{count, plural, one {# cuenta abre} other {# cuentas abren}} con una cifra que el mayor no da: una corrección a la que el arrastre no llegó (closing explain trial-balance las lista)',
+  'accounting.close.finding.ledger_checks':
+    'el mayor no pasa {count} verificación(es) bloqueante(s): ledger check las lista renglón por renglón',
+  'accounting.close.finding.rep_missing_received':
+    '{count} pago(s) a proveedor sobre gastos PPD sin REP: el REP es el comprobante que respalda el acreditamiento del IVA de ese pago',
+  'accounting.close.finding.rep_missing_issued': '{count} cobro(s) sin REP emitido: obligación fiscal propia con plazo',
+  'accounting.close.finding.accounts_without_agrupador':
+    '{count} cuenta(s) con movimiento no tienen código agrupador del SAT: el catálogo del Anexo 24 de este periodo no se puede armar hasta mapearlas (account map check --check coverage las lista)',
+  'accounting.close.finding.box': '{title}: {parts}',
+  'accounting.close.box.prepaid_amortized': 'Gastos anticipados amortizados en el periodo',
+  'accounting.close.box.deferred_revenue_recognized': 'Ingreso diferido reconocido y respaldado en el periodo',
+  'accounting.close.box.benefits_accrued': 'Prestaciones a los empleados devengadas en el periodo',
+  'accounting.close.box.fx_revalued': 'Saldos en moneda extranjera revaluados al tipo de cambio de cierre',
+  'accounting.close.box.ar_subledger_delta': 'El auxiliar de clientes cuadra con su cuenta de control',
+  'accounting.close.box.ap_subledger_delta': 'El auxiliar de proveedores cuadra con su cuenta de control',
+  'accounting.close.box.sat_census_missing': 'Todos los CFDI que el SAT lista en el periodo están en los libros',
+  'accounting.close.box.year_months_revalued_accrued': 'Cada mes del ejercicio tiene su revaluación y su devengo de prestaciones',
+  'accounting.close.box.year_attestations_signed': 'Negocio en marcha, hechos posteriores y entorno inflacionario atestados',
+  'accounting.close.part.prepaid_pending':
+    '{count, plural, one {# calendario de gasto anticipado} other {# calendarios de gasto anticipado}} sin amortizar en {period} (prepaid run)',
+  'accounting.close.part.deferred_pending':
+    '{count, plural, one {# calendario de ingreso diferido} other {# calendarios de ingreso diferido}} sin reconocer en {period} (deferred-revenue run)',
+  'accounting.close.part.deferred_apart': '{account}: {ledger} en el mayor, {scheduled} en calendarios ({apart} de diferencia)',
+  'accounting.close.part.benefits_to_accrue':
+    '{count, plural, one {# empleado} other {# empleados}} por devengar en {period}, {total} en total (payroll accrue)',
+  'accounting.close.part.benefits_stopped':
+    '{count, plural, one {# empleado cuyo expediente detiene} other {# empleados cuyo expediente detiene}} el devengo: {errors}',
+  'accounting.close.part.fx_not_revalued':
+    '{count, plural, one {# saldo} other {# saldos}} en moneda extranjera al {date} sin corrida de revaluación: {balances}{more, select, 0 {} other { (+{more})}} (closing fx revalue)',
+  'accounting.close.part.fx_balance':
+    '{account} {currency} {amount} (en libros {book}, {rate, select, none {sin tipo de cambio de cierre} other {tipo de cambio {rate}}})',
+  'accounting.close.part.subledger_delta': 'control {control} contra auxiliar {subledger} · diferencia {delta} ({command} lista las causas)',
+  'accounting.close.part.census_gap':
+    '{count} CFDI {direction, select, issued {emitidos} other {recibidos}} que el SAT lista o canceló no están en los libros',
+  'accounting.close.part.census_not_loaded':
+    'no hay censo del SAT cargado para los CFDI {direction, select, issued {emitidos} other {recibidos}} del periodo: no se puede afirmar que estén completos',
+  'accounting.close.part.year_months_without': 'Meses del ejercicio que no los tienen: {months}',
+  'accounting.close.part.year_month_gap':
+    '{period} ({lacks, select, both {revaluación, devengo de prestaciones} revaluation {revaluación} other {devengo de prestaciones}})',
+  'accounting.close.part.attestations_unsigned':
+    'Sin firmar para el ejercicio: {kinds} (closing attestation record <kind> <year> --text <statement>)',
+  'accounting.entry.invalid.too_few_lines': 'La póliza debe tener al menos 2 renglones',
+  'accounting.entry.invalid.unbalanced':
+    'Los cargos ({debits}) deben ser iguales a los abonos ({credits}). Diferencia: {difference}. [{basis}]',
+  'accounting.entry.invalid.line_one_side': 'Renglón {line}: debe llevar exactamente uno de los dos, debit_amount o credit_amount',
+  'accounting.entry.invalid.line_debit_not_positive': 'Renglón {line}: debit_amount debe ser positivo',
+  'accounting.entry.invalid.line_credit_not_positive': 'Renglón {line}: credit_amount debe ser positivo',
+  'accounting.entry.invalid.period_not_found': 'No se encontró el periodo fiscal',
+  'accounting.entry.invalid.date_outside_period':
+    'La fecha de la póliza, {date}, queda fuera de su periodo fiscal {period}: vuelve a cambiar la fecha para que el periodo la siga [RCFF art. 33, apartado B, fr. I: la póliza se hace en el mes en que ocurre la operación]',
+  'accounting.entry.invalid.period_closed': 'No se puede contabilizar en un periodo en {status}',
+  'accounting.entry.invalid.account_not_found': 'Renglón {line}: no se encontró la cuenta {account}',
+  'accounting.entry.invalid.account_inactive': 'Renglón {line}: la cuenta "{account}" está inactiva',
+  'accounting.entry.invalid.account_is_header': 'Renglón {line}: no se puede contabilizar en la cuenta de encabezado "{account}"',
+  'accounting.entry.invalid.account_not_manual': 'Renglón {line}: la cuenta "{account}" no admite pólizas manuales',
+  'accounting.entry.invalid.currency_without_rate':
+    'Renglón {line}: la moneda extranjera necesita exchange_rate [{basis}]',
+  'accounting.entry.invalid.currency_without_amount': 'Renglón {line}: la moneda extranjera necesita foreign_debit o foreign_credit',
+  'accounting.entry.invalid.conversion_mismatch': 'Renglón {line}: la conversión de moneda no coincide. Se esperaba {expected} y llegó {actual}',
+  // ---- end of MNE-001-796 ----
 
   // ---- MNE-001-863 · ledger subcent: the census of balances with a fraction of a cent and its adjusting draft; see en.ts ----
   'help.ledger.subcent.description': 'Saldos registrados con fracción de centavo: el censo y el borrador de ajuste',

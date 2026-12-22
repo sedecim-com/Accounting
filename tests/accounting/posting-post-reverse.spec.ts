@@ -126,11 +126,24 @@ describe('postJournalEntry · candados', () => {
   });
 
   it('valida antes de postear: si falla, ni UPDATE ni saldos', async () => {
-    validateJournalEntry.mockResolvedValue({ isValid: false, errors: ['desbalanceado'], warnings: [] });
+    validateJournalEntry.mockResolvedValue({ isValid: false, errors: ['desbalanceado'], reasons: ['desbalanceado'], warnings: [] });
     const cf = (arnes.actual = reglas(asientoFalso()));
     await expect(postJournalEntry(ID.asiento, ID.usuario)).rejects.toThrow(/Validation failed/);
     expect(cf.coincidencias(/UPDATE journal_entries/)).toHaveLength(0);
     expect(cf.coincidencias(/INSERT INTO account_balances/)).toHaveLength(0);
+  });
+
+  it('the refusal renders each reason of the validation in the language of its reader (MNE-001-796)', async () => {
+    validateJournalEntry.mockResolvedValue({
+      isValid: false, warnings: [],
+      errors: ['Line 1: debit_amount must be positive', 'desbalanceado'],
+      reasons: [{ key: 'accounting.entry.invalid.line_debit_not_positive', params: { line: 1 } }, 'desbalanceado'],
+    });
+    arnes.actual = reglas(asientoFalso());
+    const err = (await postJournalEntry(ID.asiento, ID.usuario).catch((e: unknown) => e)) as AccountingError;
+    expect(err.code).toBe('VALIDATION_FAILED');
+    expect(err.message).toBe('Validation failed: Line 1: debit_amount must be positive; desbalanceado');
+    expect(err.localized('es')).toBe('La póliza no pasó la validación: Renglón 1: debit_amount debe ser positivo; desbalanceado');
   });
 
   it('al postear aplica un upsert de saldos por línea', async () => {
@@ -175,7 +188,7 @@ describe('postJournalEntry · candados', () => {
   });
 
   it('si la validación falla no se atesta nada', async () => {
-    validateJournalEntry.mockResolvedValue({ isValid: false, errors: ['desbalanceado'], warnings: [] });
+    validateJournalEntry.mockResolvedValue({ isValid: false, errors: ['desbalanceado'], reasons: ['desbalanceado'], warnings: [] });
     arnes.actual = reglas(asientoFalso());
     await expect(postJournalEntry(ID.asiento, ID.usuario)).rejects.toThrow(/Validation failed/);
     await drainAttestations(200);

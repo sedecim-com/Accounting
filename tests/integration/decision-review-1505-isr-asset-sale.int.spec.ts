@@ -112,7 +112,7 @@ describe('the provisional ISR and the sale of a fixed asset (LISR arts. 14, 18 f
     expect((found[0].mensaje as KeyedText).params).toMatchObject({
       asset: assetNumber, date: '2026-06-15', proceeds: '90000.00', book_result: '10000.00',
     });
-    expect((found[0].mensaje as KeyedText).lists?.reason.items[0].key).toBe('filing.workpaper.isr.asset_sale_blocked.inpc');
+    expect((found[0].mensaje as KeyedText).lists?.reason.items[0]).toMatchObject({ key: 'filing.workpaper.isr.asset_sale_blocked.inpc' });
   });
 
   it('May, before the sale, settles as before: the sale is named only from its month on', async () => {

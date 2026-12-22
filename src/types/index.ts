@@ -912,11 +912,6 @@ export interface ValidationResult {
   warnings: string[];
 }
 
-export interface ValidationRule {
-  name: string;
-  validate: (entry: JournalEntry, lines: JournalEntryLine[]) => Promise<ValidationResult>;
-}
-
 // ============================================================
 // MULTI-TENANCY
 // ============================================================

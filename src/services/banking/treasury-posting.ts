@@ -2910,8 +2910,9 @@ async function postCashing(
       description: `IVA caused on cheque cashing (LIVA art. 1-B) - Invoice ${r.invoiceNumber}`,
     },
   ]);
-  lines.push(...(await iepsMoveLines(client, entityId, receipt.id, ieps, 'release', `cheque ${checkLabel} cashed ${credit.date}`)));
-  const heldLines = await iepsMoveLines(client, entityId, receipt.id, heldIeps, 'cause', `cheque ${checkLabel} cashed ${credit.date}`);
+  const cashed = { check: checkLabel, date: credit.date };
+  lines.push(...(await iepsMoveLines(client, entityId, receipt.id, ieps, 'release', cashed)));
+  const heldLines = await iepsMoveLines(client, entityId, receipt.id, heldIeps, 'cause', cashed);
   if (heldLines.length > 0) {
     lines.push({
       account_id: requireRole(roles, 'anticipo_clientes'),

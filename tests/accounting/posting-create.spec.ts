@@ -162,7 +162,7 @@ describe('createJournalEntry · rama autoPost', () => {
 
   it('si la validación falla, NO postea ni toca saldos', async () => {
     validateJournalEntry.mockResolvedValue({
-      isValid: false, errors: ['Debits must equal credits'], warnings: [],
+      isValid: false, errors: ['Debits must equal credits'], reasons: ['Debits must equal credits'], warnings: [],
     });
     const cf = (arnes.actual = reglasAlta());
 

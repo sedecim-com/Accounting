@@ -16,6 +16,7 @@ import { desgloseCero, type Desglose } from '../../../src/services/sat/diot/desg
 import type { DiotConstruida, RenglonDiot } from '../../../src/services/sat/diot/modelo.js';
 import type { TerceroDiot } from '../../../src/services/sat/diot/tercero.js';
 import { proportionFindings } from '../../../src/services/sat/diot/diot-service.js';
+import type { KeyedText } from '../../../src/utils/errors.js';
 
 // ============================================================
 // MNE-001-055 · #307 · The SAT batch file against a hand-built example
@@ -207,7 +208,7 @@ describe('the SAT batch file (2025 layout)', () => {
       key: 'error.DIOT_NO_ENTREGABLE.sat_batch.negative_net',
       params: { anyUndone: 'yes', undone: 'BILL-UNDONE' },
     });
-    expect(refusals[0].message.lists?.fields.items.map((i) => i.params)).toEqual([
+    expect(refusals[0].message.lists?.fields.items.map((i) => (i as KeyedText).params)).toEqual([
       { field: 12, amount: '-1000.0000' },
       { field: 22, amount: '-160.0000' },
       { field: 48, amount: '-106.6700' },
@@ -346,7 +347,7 @@ describe('the IVA not creditable (MNE-001-918, §3.4)', () => {
     const d = national([doc('-13.6000', '-146.4000', '-1000.0000')]);
     const { refusals } = serializeSatBatch(d, { proportion: 'taxed_only' });
     expect(refusals).toHaveLength(1);
-    expect(refusals[0].message.lists?.fields.items.map((i) => i.params?.field)).toEqual([12, 22, 37]);
+    expect(refusals[0].message.lists?.fields.items.map((i) => (i as KeyedText).params?.field)).toEqual([12, 22, 37]);
   });
 });
 
