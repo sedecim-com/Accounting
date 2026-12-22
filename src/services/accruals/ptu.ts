@@ -20,7 +20,7 @@ import { queryTrialBalanceRows } from '../reporting/report-service.js';
 // subtracted, and the non-deductible part of exempt pay (art. 28 fr. XXX) is
 // taken off. The share is the National Commission's percentage (LFT art. 117),
 // read from `legal_parameters` at 31 December (the rows of migrations 353 and
-// 420, MNE-001-854 and MNE-001-1050); without a row in force this refuses with
+// 413, MNE-001-854 and MNE-001-1050); without a row in force this refuses with
 // LEGAL_PARAMETER_NOT_IN_FORCE. That art. 9 is in force from 2014: an earlier
 // year is computed the same and carries the finding PTU-BASE-LAW-BEFORE-2014,
 // because LISR 2002 art. 16 set another base (its text is in the corpus).

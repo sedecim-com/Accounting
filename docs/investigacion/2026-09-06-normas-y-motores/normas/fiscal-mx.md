@@ -245,7 +245,7 @@ Formato: clave propuesta (compatible con la tabla `parametros_legales` de `docs/
 | `calendario.inhabiles` | lista CFF 12 | CFF 12 | CFF | Ausente |
 | `lft.aguinaldo_min_dias` / `lft.prima_vacacional_min` / `lft.vacaciones_tabla` / `lft.prima_antiguedad_dias` / `lft.indemnizacion` | 15 / 0.25 / art. 76 / 12 / 3 meses + 20 días/año | LFT 87, 80, 76, 162, 50 | LFT | Mínimos como defaults del panel (`pending-catalog.ts:474-510`); tabla 76 en `finiquito-math.ts:80-88`; resto ausente |
 | `lft.jornada_semanal_max` / `lft.horas_extra_max` | 48 / 9 (2026) → 46/9 (2027) → 44/10 (2028) → 42/11 (2029) → 40/12 (2030) | Cada 1-ene | LFT 59 y transitorios (DOF 01-05-2026) | Ausente |
-| `ptu.pct` / `ptu.tope` / `ptu.fecha_pm` / `ptu.fecha_pf` | 0.10 / 3 meses o promedio 3 años / 30-may / 29-jun | LFT 117-127; STPS; fuente 41 | LFT, STPS, DOF | El 10 % es `ptu.rate`, desde el 1997-01-01 (migración 420, MNE-001-1050, fuente 46) y desde el 2009-02-04 (migración 353, MNE-001-854); el resto, ausente |
+| `ptu.pct` / `ptu.tope` / `ptu.fecha_pm` / `ptu.fecha_pf` | 0.10 / 3 meses o promedio 3 años / 30-may / 29-jun | LFT 117-127; STPS; fuente 41 | LFT, STPS, DOF | El 10 % es `ptu.rate`, desde el 1997-01-01 (migración 413, MNE-001-1050, fuente 46) y desde el 2009-02-04 (migración 353, MNE-001-854); el resto, ausente |
 | `cff.conservacion_anios` | 5 (y «toda la vida» para actas, capital, dividendos, declaraciones) | CFF 30 | CFF | Ausente |
 | `isn.tasa` (**por estado**) | CDMX 4 % (desde 2025); rango nacional 2.4-5 % | Anual, por congreso local | Fuente 45 (secundaria) | Ausente (`Motores-contables.md:27`) |
 

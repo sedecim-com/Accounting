@@ -22,7 +22,7 @@ import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/ten
 // source in `calculation_metadata`; nothing is posted. The entity and the
 // figures are invented. The `ptu.rate` rows are not: migration 353 loads the
 // 10 % since 2009-02-04 (MNE-001-854, the Fifth Comisión Nacional resolution,
-// kept by the Sixth, DOF 18-09-2020) and migration 420 the 10 % since
+// kept by the Sixth, DOF 18-09-2020) and migration 413 the 10 % since
 // 1997-01-01 (MNE-001-1050, the Fourth, DOF 26-12-1996). The last case deletes it to
 // see the refusal, and `apartarCatalogos` gives the table back as it was.
 // ============================================================

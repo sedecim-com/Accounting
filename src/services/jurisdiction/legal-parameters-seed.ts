@@ -390,7 +390,7 @@ export const LEGAL_PARAMETERS_SEED: readonly LegalParameterSeedRow[] = [
   // would say a new figure began then, and the Sixth says the opposite.
   // Migration 353 loads this same row; a unit test holds the two together.
   // The Fourth's (DOF 26-12-1996, MNE-001-1050) is the same 10 % from 1997 to the
-  // Fifth, which abrogates it: migration 420 loads that row, held by the same test.
+  // Fifth, which abrogates it: migration 413 loads that row, held by the same test.
   {
     jurisdiction: 'MX',
     key: 'ptu.rate',

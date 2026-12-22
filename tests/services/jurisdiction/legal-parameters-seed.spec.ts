@@ -121,7 +121,7 @@ describe('la tabla de la semilla: pocas filas, todas fundamentadas', () => {
 
   it.each([
     ['2009-02-04', '353_the_ptu_rate_comes_from_the_commission_resolutions.sql'],
-    ['1997-01-01', '420_the_ptu_rate_of_the_fourth_commission_resolution.sql'],
+    ['1997-01-01', '413_the_ptu_rate_of_the_fourth_commission_resolution.sql'],
   ])('the ptu.rate row of %s is the one %s loads, so a migrated base and a seeded one agree', (from, file) => {
     const row = LEGAL_PARAMETERS_SEED.find((p) => p.key === 'ptu.rate' && p.effectiveFrom === from);
     const sql = readFileSync(join(process.cwd(), 'src/database/migrations', file), 'utf8');

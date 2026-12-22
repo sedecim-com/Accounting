@@ -1,5 +1,5 @@
 -- ============================================================
--- 420 · THE PTU RATE FROM 1997 TO THE FIFTH RESOLUTION (#111, MNE-001-1050)
+-- 413 · THE PTU RATE FROM 1997 TO THE FIFTH RESOLUTION (#111, MNE-001-1050)
 --
 -- Migration 353 loads ptu.rate from 2009-02-04, the Fifth Comisión Nacional resolution, so
 -- `ptu close` refused a year that ended before (error.LEGAL_PARAMETER_NOT_IN_FORCE).
