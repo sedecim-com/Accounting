@@ -14,9 +14,12 @@ import { VENDOR_CREDIT_NOTE_SOURCE } from '../xml-ingestion/received-credit-note
 import { billCfdiPaidInCash, cashLimitFinding, type CashDeductibilityFinding } from './cash-deductibility.js';
 import { parsePaymentTerms } from './vendor-service.js';
 import { guardVendorInvoice, type DuplicateVendorInvoice } from './vendor-invoice-guard.js';
-import type { Bill, BillLine, JournalEntry, JournalEntryLine } from '../../types/index.js';
+import { IVA_CREDIT_DESTINATIONS, type Bill, type BillLine, type IvaCreditDestination, type JournalEntry, type JournalEntryLine } from '../../types/index.js';
+import { assertEntityAdministrator } from '../accounting/account-service.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { freeCfdiOfVoidedBill } from '../xml-ingestion/voided-bill-cfdi.js';
+import { functionalCurrencyOf } from '../accounting/moneda-origen.js';
+import { attestBillInventory, checkItemLines, receiveApprovedBill, reverseBillReceipts, type BillInventory } from '../inventory/bill-receipts.js';
 
 // ============================================================
 // VENDOR BILLS — domain service
@@ -270,7 +273,20 @@ export interface BillLineInput {
   tax_amount?: string | number;
   cost_center_id?: string | null;
   project_id?: string | null;
+  /** The line's VAT regime as its author states it (#1511); absent, the amounts say what they can. */
+  vat_regime?: VatRegime | null;
+  /** Decision review #1516 · migration 387: this line's own VAT destination, over its account's; null follows the account. */
+  iva_credit_destination?: IvaCreditDestination | null;
 }
+
+/**
+ * The VAT regimes a line captured by hand can state (#1511). LIVA art. 32
+ * fr. VIII: the DIOT breaks the value of the acts down by rate and declares
+ * apart the acts that pay none, so a 0 % act, an exempt one and one not
+ * subject to the tax are three facts, not one zero.
+ */
+export const VAT_REGIMES = ['16', '8', '0', 'exento', 'no_objeto'] as const;
+export type VatRegime = (typeof VAT_REGIMES)[number];
 
 export interface CreateBillInput {
   entity_id: string;
@@ -293,12 +309,15 @@ export interface ComputedBillLine extends BillLineInput {
   line_amount: string;
   tax_amount: string;
   total_amount: string;
-  /** Percent, as `bill_lines.tax_rate` (066) stores it; null only when no amount carries it. */
+  /** Percent, as `bill_lines.tax_rate` (066) stores it; null when exempt, not subject or unstated. */
   tax_rate: string | null;
-  factor_type: 'tasa';
+  /** The factor type stored; 'unstated' is a line with no tax and no regime stated (migration 388). */
+  factor_type: 'tasa' | 'exento' | 'no_objeto' | 'unstated';
   /** The DIOT's value of the acts: the line amount, the base by construction. */
   acts_value: string;
 }
+
+const CENT = new Decimal('0.01');
 
 /**
  * The VAT rate a manual line declares through the two amounts its author typed
@@ -307,11 +326,49 @@ export interface ComputedBillLine extends BillLineInput {
  * off-catalog rate lands in the DIOT's own "other rates" box, visible.
  */
 function rateOfLine(lineAmount: Decimal, tax: Decimal): string | null {
-  if (tax.isZero()) return '0.00';
   if (lineAmount.lte(0)) return null;
-  const cent = new Decimal('0.01');
-  const known = [16, 8].find((r) => lineAmount.times(r).dividedBy(100).minus(tax).abs().lte(cent));
+  const known = [16, 8].find((r) => lineAmount.times(r).dividedBy(100).minus(tax).abs().lte(CENT));
   return new Decimal(known ?? tax.dividedBy(lineAmount).times(100)).toFixed(2);
+}
+
+/**
+ * The factor type and rate a line stores (#1511). A stated regime is checked
+ * against the tax typed with it and stored as stated. With none, a line with
+ * tax keeps the rate its amounts declare (#284), and a line with no tax is
+ * 'unstated': zero tax says nothing about whether the act is at 0 %, exempt or
+ * not subject, so the DIOT does not put it in the 0 % box by default.
+ */
+function vatOfLine(
+  line: number, lineAmount: Decimal, tax: Decimal, regime: VatRegime | null | undefined
+): Pick<ComputedBillLine, 'tax_rate' | 'factor_type'> {
+  if (regime === undefined || regime === null) {
+    return tax.isZero()
+      ? { factor_type: 'unstated', tax_rate: null }
+      : { factor_type: 'tasa', tax_rate: rateOfLine(lineAmount, tax) };
+  }
+  if (!(VAT_REGIMES as readonly string[]).includes(regime)) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bill.vat_regime_unknown',
+      params: { line, value: String(regime), allowed: VAT_REGIMES.join(', ') },
+    }, 'vat_regime');
+  }
+  if (regime === '16' || regime === '8') {
+    const expected = lineAmount.times(regime).dividedBy(100);
+    if (expected.minus(tax).abs().gt(CENT)) {
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.bill.vat_regime_tax_mismatch',
+        params: { line, regime, expected: expected.toFixed(2), tax: tax.toFixed(2) },
+      }, 'tax_amount');
+    }
+    return { factor_type: 'tasa', tax_rate: new Decimal(regime).toFixed(2) };
+  }
+  if (!tax.isZero()) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bill.vat_regime_untaxed_with_tax',
+      params: { line, regime, tax: tax.toFixed(2) },
+    }, 'tax_amount');
+  }
+  return regime === '0' ? { factor_type: 'tasa', tax_rate: '0.00' } : { factor_type: regime, tax_rate: null };
 }
 
 export interface ComputedBill {
@@ -355,8 +412,7 @@ export function computeBill(lines: BillLineInput[]): ComputedBill {
       line_amount: lineAmount.toFixed(4),
       tax_amount: lineTax.toFixed(4),
       total_amount: totalAmt.toFixed(4),
-      tax_rate: rateOfLine(lineAmount, lineTax),
-      factor_type: 'tasa' as const,
+      ...vatOfLine(i + 1, lineAmount, lineTax, line.vat_regime),
       acts_value: lineAmount.toFixed(4),
     };
   });
@@ -378,6 +434,12 @@ export async function createBill(input: CreateBillInput, opts: CreateBillOptions
   const computed = computeBill(input.lines);
 
   return withTransaction(async (client) => {
+    // Decision review #1516: a line's own VAT destination is the administrator's answer, as its account's.
+    const stated = computed.lines.filter((l) => l.iva_credit_destination != null);
+    for (const l of stated) knownDestination(l.iva_credit_destination);
+    if (stated[0]) await assertEntityAdministrator(client, input.created_by, input.entity_id, `line ${stated[0].line_number}`);
+    // MNE-001-1206: a line that names an item posts to that item's inventory account, refused here naming both.
+    await checkItemLines(client, input.entity_id, computed.lines);
     // MNE-001-953: a vendor's invoice number enters once; `refuse` throws here, before any write.
     const duplicate = await guardVendorInvoice(client, {
       entityId: input.entity_id, vendorId: input.vendor_id, invoiceNumber: input.vendor_invoice_number,
@@ -395,7 +457,8 @@ export async function createBill(input: CreateBillInput, opts: CreateBillOptions
       [
         billId, input.entity_id, billNumber, input.vendor_id, input.vendor_invoice_number || null,
         computed.subtotal, computed.tax_amount, computed.total_amount, computed.total_amount,
-        input.currency_code || 'USD', input.bill_date, input.due_date,
+        // MNE-001-1180: no currency (absent or blank) is the entity's functional one, never USD.
+        input.currency_code?.trim() || (await functionalCurrencyOf(client, input.entity_id)), input.bill_date, input.due_date,
         input.description || null, input.terms || null,
         JSON.stringify(input.attachments || []), input.created_by,
       ]
@@ -404,13 +467,13 @@ export async function createBill(input: CreateBillInput, opts: CreateBillOptions
     for (const line of computed.lines) {
       await client.query(
         `INSERT INTO bill_lines (id, bill_id, line_number, account_id, item_id, description, quantity, unit_price, line_amount, tax_amount, total_amount, cost_center_id, project_id,
-           tax_rate, tipo_factor, valor_actos)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+           tax_rate, tipo_factor, valor_actos, iva_credit_destination)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
         [
           uuidv4(), billId, line.line_number, line.account_id, line.item_id || null,
           line.description || null, line.quantity, line.unit_price, line.line_amount,
           line.tax_amount, line.total_amount, line.cost_center_id || null, line.project_id || null,
-          line.tax_rate, line.factor_type, line.acts_value,
+          line.tax_rate, line.factor_type, line.acts_value, line.iva_credit_destination ?? null,
         ]
       );
     }
@@ -482,6 +545,65 @@ export async function setBillLine(
   });
 }
 
+function knownDestination(value: unknown): void {
+  if (!(IVA_CREDIT_DESTINATIONS as readonly unknown[]).includes(value)) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.account_iva_credit_destination_unknown',
+      params: { value: String(value), known: IVA_CREDIT_DESTINATIONS.join(', ') },
+    });
+  }
+}
+
+/**
+ * Decision review #1516 · migration 387: which acts one bill line's expense
+ * serves (LIVA art. 5o. fr. V inc. a, b, c), over its account's; null goes
+ * back to the account. Unlike the coding above, it does not touch the entry
+ * (the VAT posts to 1135 either way), so any live bill takes it, also one
+ * born from a CFDI or at the opening; the IVA paper and the close draft read
+ * it. The entity's administrator answers it, audited with its reason.
+ */
+export async function setBillLineIvaCredit(
+  scope: { entityId: string; userId: string },
+  billId: string,
+  lineNumber: number,
+  destination: IvaCreditDestination | null,
+  reason: string | null
+): Promise<BillLine> {
+  if (destination !== null) knownDestination(destination);
+  return withTransaction(async (client) => {
+    const label = `line ${lineNumber}`;
+    await assertEntityAdministrator(client, scope.userId, scope.entityId, label);
+    const before = await client.query<{ id: string; bill_number: string; iva_credit_destination: string | null }>(
+      `SELECT bl.id, b.bill_number, bl.iva_credit_destination FROM bill_lines bl JOIN bills b ON b.id = bl.bill_id
+        WHERE b.id = $1 AND b.entity_id = $2 AND bl.line_number = $3 AND b.status NOT IN ('void', 'cancelled')
+        FOR UPDATE OF bl`,
+      [billId, scope.entityId, lineNumber]
+    );
+    const line = before.rows[0];
+    if (!line) throw new NotFoundError('Bill line', `${billId} ${label}`);
+    const updated = await client.query<BillLine>(
+      `UPDATE bill_lines bl SET iva_credit_destination = $3
+         FROM bills b
+        WHERE bl.id = $1 AND b.id = bl.bill_id AND b.entity_id = $2 AND b.status NOT IN ('void', 'cancelled')
+        RETURNING bl.*`,
+      [line.id, scope.entityId, destination]
+    );
+    if (updated.rowCount !== 1) throw new ConflictError(`Bill ${line.bill_number} ${label} changed while it was being set; nothing was written.`);
+    await registrarAuditoria(client, {
+      tenantId: await tenantDe(client, scope.entityId),
+      legalEntityId: scope.entityId,
+      userId: scope.userId,
+      action: 'update',
+      entityType: 'bill_lines',
+      entityId: line.id,
+      oldValues: { iva_credit_destination: line.iva_credit_destination },
+      newValues: { iva_credit_destination: destination },
+      reason,
+    });
+    return updated.rows[0];
+  });
+}
+
 // ---------------------------------------------------------------
 // APPROVAL — the ledger boundary
 // ---------------------------------------------------------------
@@ -501,6 +623,8 @@ export interface ApproveBillResult {
   deductibilityFindings: CashDeductibilityFinding[];
   /** MNE-001-953 · under `duplicate_vendor_bill = warn`, the live bills of the vendor with the same invoice number. */
   duplicateInvoice: DuplicateVendorInvoice | null;
+  /** MNE-001-1206 · the receipts of the lines that name an item, and what they re-costed; null when none does. */
+  inventory: BillInventory | null;
   /** True when everything above was computed and then rolled back. */
   dryRun: boolean;
 }
@@ -583,6 +707,12 @@ export async function approveBill(
         [id]
       );
       const entry = await postBillEntry(client, approved, linesResult.rows, userId);
+      // MNE-001-1206: the lines that name an item enter the subledger at what they posted, in this transaction.
+      const inventory = entry && linesResult.rows.some((l) => l.item_id)
+        ? await receiveApprovedBill(client, { tenantId: await tenantDe(client, approved.entity_id), entityId: approved.entity_id }, {
+            entry: { id: entry.id, entry_date: toCalendarDate(entry.entry_date) }, lines: linesResult.rows,
+          }, userId)
+        : null;
 
       let entryLines: Array<Record<string, unknown>> = [];
       if (entry) {
@@ -638,12 +768,14 @@ export async function approveBill(
         attestation: entry ? { entityId: approved.entity_id, entryId: entry.id } : null,
         deductibilityFindings,
         duplicateInvoice,
+        inventory,
       };
       // Everything above really happened; throwing is what undoes it. A
       // preview that ran the engine cannot disagree with the engine.
       if (dryRun) throw new DryRunRollback(out);
       return out;
     });
+    attestBillInventory(payload.inventory);
     return { ...payload, dryRun: false };
   } catch (err) {
     if (err instanceof DryRunRollback) return { ...err.payload, dryRun: true };
@@ -684,6 +816,8 @@ export interface VoidBillResult {
   mirrorLines: Array<{ account_code: string; account_name: string; debit_amount: string | null; credit_amount: string | null }>;
   /** Fire attestEntryAsync with this AFTER the transaction commits. */
   attestation: { entityId: string; entryId: string } | null;
+  /** MNE-001-1206 · the reversals of the bill's receipts, and what they re-costed; null when it had none. */
+  inventory: BillInventory | null;
   dryRun: boolean;
 }
 
@@ -796,6 +930,9 @@ export async function voidBill(id: string, userId: string, opts: VoidBillOptions
         }
       }
 
+      // MNE-001-1206: the purchase did not happen; its receipts are reversed on the mirror's day, and that re-costs.
+      const inventory = mirror ? await reverseBillReceipts(client, ctx, id, mirror, userId) : null;
+
       const voided = await client.query<Bill>(
         `UPDATE bills SET status = 'void', amount_due = 0, updated_at = NOW()
           WHERE id = $1 AND entity_id = $2 AND status = $3 AND amount_paid = 0
@@ -829,10 +966,12 @@ export async function voidBill(id: string, userId: string, opts: VoidBillOptions
         mirror,
         mirrorLines: lines?.rows ?? [],
         attestation: mirror?.posted ? { entityId: opts.entityId, entryId: mirror.id } : null,
+        inventory,
       };
       if (opts.dryRun) throw new VoidDryRunRollback(out);
       return out;
     });
+    attestBillInventory(payload.inventory);
     return { ...payload, dryRun: false };
   } catch (err) {
     if (err instanceof VoidDryRunRollback) return { ...err.payload, dryRun: true };

@@ -109,6 +109,17 @@ export const VAT_OVERCREDIT_CORRECTION_SOURCE = 'vat_overcredit_correction';
  */
 export const DISCOUNT_VAT_CORRECTION_SOURCE = 'discount_vat_correction';
 
+/**
+ * MNE-001-345 · Who writes the AP door's reclassification of a bill to the
+ * non-deductible expense (`ai_drafts.ai_model`, ap/cash-deductibility.ts) and
+ * how each names its bill (`payload.reference`): both persisted. Its approved
+ * entry has `ai_draft` as source, so it is found through the draft.
+ * MNE-001-1189: the release cap (`ivaStillParked`) and `vatNotCredited` read
+ * it here; the census of MNE-001-907 reads it too.
+ */
+export const CASH_RECLASS_PRODUCER = 'cash-limit-signal';
+export const CASH_RECLASS_REFERENCE_PREFIX = 'cash27:';
+
 const ISSUED_IVA_ROLES: readonly AccountRole[] = ['iva_trasladado', 'iva_trasladado_no_cobrado'];
 const RECEIVED_IVA_ROLES: readonly AccountRole[] = ['iva_acreditable', 'iva_pendiente_acreditar'];
 
@@ -773,6 +784,12 @@ async function billsAppliedBy(
  * MNE-001-1000: the same for a received credit note. Undone (`vendor-credit
  * unapply`), its mirror gave the note's VAT back to 1135, and counting the
  * note let the next payment leave that VAT there.
+ *
+ * MNE-001-1189: and for the AP door's reclassification of the bill to the
+ * non-deductible expense, approved and standing. Its entry has the draft as
+ * source, not the bill, and without it a payment released from 1135 the VAT
+ * the reclassification had already taken out (LIVA art. 5o. fr. I: none of it
+ * is creditable). `beforeCreditNotes` leaves it out too: what the bill parked.
  */
 export async function ivaStillParked(
   client: pg.PoolClient,
@@ -798,6 +815,8 @@ export async function ivaStillParked(
   // MNE-001-865: a document in another currency parked its IVA in the
   // functional currency at its rate, rounded as the posting is (the same
   // weighing as bookAmountDueSql, joined here instead of a subquery).
+  const reclassified = side === 'received' && !options.beforeCreditNotes
+    ? `${CASH_RECLASS_REFERENCE_PREFIX}${documentId}` : null;
   const migrated = side === 'received' ? 'bills' : 'invoices';
   const fromOpening =
     ` + COALESCE((SELECT SUM(CASE WHEN b.currency_code IS NULL OR b.currency_code = le.functional_currency THEN b.tax_amount
@@ -823,7 +842,7 @@ export async function ivaStillParked(
       WHERE je.entity_id = $1
         AND je.status = 'posted'
         AND ar.role = $2
-        AND je.source_type = ANY($4::text[])
+        AND ((je.source_type = ANY($4::text[])
         AND (je.source_type <> ALL($5::text[]) OR je.reversed_by_entry_id IS NULL)
         -- Dos saltos, y hacen falta los dos. El asiento del documento apunta
         -- al documento; el de RECLASIFICACIÓN que escribe el backfill apunta
@@ -837,8 +856,13 @@ export async function ivaStillParked(
         -- cero y su pago no acreditaba nada: el IVA quedaba varado en 1135.
         AND (je.source_id = $3 OR je.source_id IN (
               SELECT j2.id FROM journal_entries j2
-               WHERE j2.source_id = $3 AND j2.entity_id = $1))`,
-    [entityId, from, documentId, sourceTypes, [VAT_OVERCREDIT_CORRECTION_SOURCE, 'iva_reclass', VENDOR_CREDIT_NOTE_SOURCE]]
+               WHERE j2.source_id = $3 AND j2.entity_id = $1)))
+          OR (je.source_type = 'ai_draft' AND je.reversed_by_entry_id IS NULL AND je.id IN (
+              SELECT d.journal_entry_id FROM ai_drafts d
+               WHERE d.entity_id = $1 AND d.status = 'approved' AND d.ai_model = $7
+                 AND d.payload->>'reference' = $6::text)))`,
+    [entityId, from, documentId, sourceTypes, [VAT_OVERCREDIT_CORRECTION_SOURCE, 'iva_reclass', VENDOR_CREDIT_NOTE_SOURCE],
+     reclassified, CASH_RECLASS_PRODUCER]
   );
   const parked = new Decimal(rows[0]?.parked ?? '0');
 
@@ -1054,6 +1078,12 @@ export async function receivedReleaseAtSettlement(
   return rows.length > 0 ? receivedVatStillParked(client, entityId, billId) : proRata;
 }
 
+/** The role of what a third party owes for a CFDI paid on its behalf (MNE-001-1003). */
+const THIRD_PARTY_ROLE = 'cxc_terceros';
+
+/** The roles whose debit in a bill's own entry carries IVA the ledger did not credit (`vatNotCredited`). */
+const VAT_NOT_CREDITED_ROLES = ['gasto_no_deducible', THIRD_PARTY_ROLE];
+
 /**
  * MNE-001-906 · The bills, among `billIds`, whose own entry debits the account
  * of the non-deductible role and whose header carries IVA: with no account of a
@@ -1064,17 +1094,33 @@ export async function receivedReleaseAtSettlement(
  *
  * MNE-001-1031: that parked share is what a split meal's payments release,
  * each its pro rata (`ivaReclassificationsFor`), and what the DIOT credits.
+ *
+ * MNE-001-1189: a bill the AP door reclassified to the non-deductible expense
+ * (approved, standing, and with IVA in its header) is `whole` too, whatever its
+ * own entry debited: none of its IVA is creditable (LIVA art. 5o. fr. I), so
+ * its payments release nothing and the DIOT credits none of it. With `asOf`
+ * only a reclassification dated on or before it counts, so a month before it
+ * keeps what its ledger credited. A second statement, bounded the same way.
+ *
+ * MNE-001-1003: a bill whose entry debits the account of the third-party
+ * receivable role (a CFDI billed on behalf of a third party, answered as owed by it)
+ * is read the same way: its IVA went with the receivable, none of it is the
+ * entity's to credit (LIVA art. 5o. fr. I), and its payments release nothing.
+ * Those bills are also `thirdParty`, which only the DIOT reads: whether it
+ * declares them at all is the firm's answer to diot_third_party_vat.
  */
 export async function vatNotCredited(
   client: pg.PoolClient,
   entityId: string,
-  billIds: readonly string[]
-): Promise<{ whole: Set<string>; part: Map<string, string> }> {
-  if (billIds.length === 0) return { whole: new Set(), part: new Map() };
+  billIds: readonly string[],
+  asOf?: string
+): Promise<{ whole: Set<string>; part: Map<string, string>; thirdParty: Set<string> }> {
+  if (billIds.length === 0) return { whole: new Set(), part: new Map(), thirdParty: new Set() };
   const vat = reclassRoles('received');
-  const { rows } = await client.query<{ id: string; part: boolean; parked: string }>(
+  const { rows } = await client.query<{ id: string; part: boolean; parked: string; third_party: boolean }>(
     `SELECT b.id, bool_or(ar.role = ANY($3::text[])) AS part,
-            COALESCE(SUM(jel.debit_amount) FILTER (WHERE ar.role = $4), 0)::text AS parked
+            COALESCE(SUM(jel.debit_amount) FILTER (WHERE ar.role = $4), 0)::text AS parked,
+            bool_or(ar.role = $6) AS third_party
        FROM bills b
        JOIN journal_entries je ON je.id = b.journal_entry_id AND je.entity_id = b.entity_id
                               AND je.source_type = 'bill' AND je.source_id = b.id AND je.status = 'posted'
@@ -1082,12 +1128,24 @@ export async function vatNotCredited(
        JOIN account_roles ar ON ar.account_id = jel.account_id AND ar.entity_id = b.entity_id AND ar.qualifier IS NULL
       WHERE b.entity_id = $1 AND b.id = ANY($2::uuid[]) AND b.tax_amount > 0
       GROUP BY b.id
-     HAVING bool_or(ar.role = 'gasto_no_deducible')`,
-    [entityId, billIds, [vat.from, vat.to], vat.from]
+     HAVING bool_or(ar.role = ANY($5::text[]))`,
+    [entityId, billIds, [vat.from, vat.to], vat.from, VAT_NOT_CREDITED_ROLES, THIRD_PARTY_ROLE]
   );
+  const reclassified = new Set((await client.query<{ id: string }>(
+    `SELECT DISTINCT b.id
+       FROM bills b
+       JOIN ai_drafts d ON d.entity_id = b.entity_id AND d.status = 'approved' AND d.ai_model = $4
+                       AND d.payload->>'reference' = $3 || b.id::text
+       JOIN journal_entries je ON je.id = d.journal_entry_id AND je.entity_id = b.entity_id
+                              AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL
+      WHERE b.entity_id = $1 AND b.id = ANY($2::uuid[]) AND b.tax_amount > 0
+        AND ($5::date IS NULL OR je.entry_date <= $5::date)`,
+    [entityId, billIds, CASH_RECLASS_REFERENCE_PREFIX, CASH_RECLASS_PRODUCER, asOf ?? null]
+  )).rows.map((r) => r.id));
   return {
-    whole: new Set(rows.filter((r) => !r.part).map((r) => r.id)),
-    part: new Map(rows.filter((r) => r.part).map((r) => [r.id, new Decimal(r.parked).toFixed(SCALE)])),
+    whole: new Set([...rows.filter((r) => !r.part).map((r) => r.id), ...reclassified]),
+    part: new Map(rows.filter((r) => r.part && !reclassified.has(r.id)).map((r) => [r.id, new Decimal(r.parked).toFixed(SCALE)])),
+    thirdParty: new Set(rows.filter((r) => r.third_party).map((r) => r.id)),
   };
 }
 
@@ -1098,7 +1156,8 @@ export async function vatNotCredited(
  * that parked IVA in the pending account releases it in proportion, capped by
  * `ivaStillParked` less what the earlier payments released (MNE-001-1055);
  * one whose IVA went to the creditable account has a cap of
- * zero and moves nothing, whether it says PUE or PPD. Issued: only PPD
+ * zero and moves nothing, whether it says PUE or PPD; one reclassified as
+ * non-deductible moves nothing either (MNE-001-1189). Issued: only PPD
  * invoices appear. Documents whose share rounds to zero are dropped so the
  * entry stays readable.
  */
@@ -1123,9 +1182,9 @@ export async function ivaReclassificationsFor(
     side === 'issued'
       ? await invoicesAppliedBy(client, entityId, paymentId, allocationIds)
       : await billsAppliedBy(client, entityId, paymentId);
-  const split = side === 'received' && rows.length > 0
-    ? (await vatNotCredited(client, entityId, rows.map((r) => r.document_id))).part
-    : new Map<string, string>();
+  const { whole: notCreditable, part: split } = side === 'received' && rows.length > 0
+    ? await vatNotCredited(client, entityId, rows.map((r) => r.document_id))
+    : { whole: new Set<string>(), part: new Map<string, string>() };
 
   const items: ReclassItem[] = [];
   for (const row of rows) {
@@ -1151,6 +1210,8 @@ export async function ivaReclassificationsFor(
     // PUE with its IVA in 2125 (#668) would start releasing on collection, and
     // the issued PUE is outside MNE-001-491; a bill is decided by the cap below.
     if (side === 'issued' && metodo.metodo !== 'PPD') continue;
+    // MNE-001-1189: a bill reclassified as non-deductible releases nothing, whatever 1135 still holds for it.
+    if (notCreditable.has(row.document_id)) continue;
 
     const appliedNow = new Decimal(row.applied_now || '0');
     const priorApplied = Decimal.max(

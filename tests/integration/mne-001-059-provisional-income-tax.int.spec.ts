@@ -24,7 +24,8 @@ import {
 //   1145 also carries what must NOT count as withheld this year: the
 //        opening balance of 500 (last year's, credited in last year's
 //        return) and a May withholding of 100 reversed in June
-//   2150 a customer advance of 5 000 in Aug: warned about, not added
+//   2150 a customer advance of 5 000 in Aug by journal entry, no receipt with
+//        an IVA treatment: warned about, not added (MNE-001-914)
 //
 //   nominal income   1 000 000 + 234 567.89 + 1 234.56 = 1 235 802.45
 //   coefficient      0.0875, from the 2025 return filed 2026-03-20
@@ -104,7 +105,7 @@ beforeAll(async () => {
 
   august = await buildProvisionalIncomeTaxWorkpaper({
     tenantId: f.tenantId, entityId: f.entityId, year: 2026, month: 8,
-    ptuPaidInYear: '24000', priorProvisionalPayments: '15000.40',
+    ptuPaidInYear: '24000', priorProvisionalPayments: '15000.40', priorProvisionalReason: 'paid before the record of filed returns',
   });
 }, 180_000);
 
@@ -117,12 +118,15 @@ const line = (key: string) => august.settlement?.lines.find((l) => l.key === key
 describe('the provisional ISR of August equals the hand calculation', () => {
   it('reads the inputs from the ledger, the captured return and the law', () => {
     expect(august.blockedBy).toEqual([]);
-    expect(august.findings.map((h) => h.codigo)).toEqual(['ISR-WP-REGIME-UNDECLARED', 'ISR-WP-ADVANCES']);
+    // MNE-001-912: the payments already made are a person's figure here, and the paper says so.
+    expect(august.findings.map((h) => h.codigo)).toEqual(['ISR-WP-REGIME-UNDECLARED', 'ISR-WP-ADVANCES', 'ISR-WP-PRIOR-PROVISIONAL-OVERRIDE']);
     expect(august.advancesCollected).toEqual([{ code: '2150', amount: '5000.0000' }]);
-    // MNE-001-458: an advance recorded with its treatment is credited to 2150 at its base, and the warning says so.
-    expect(august.findings.find((h) => h.codigo === 'ISR-WP-ADVANCES')?.mensaje).toContain(
-      'Un anticipo registrado con su tratamiento de IVA se abonó por su base, ya sin IVA'
-    );
+    // MNE-001-914: a journal entry is no receipt recorded with a treatment, so under the default `add` it is
+    // not added: the warning names it with its amount, which may carry IVA.
+    expect(august.findings.find((h) => h.codigo === 'ISR-WP-ADVANCES')?.mensaje).toEqual({
+      key: 'filing.workpaper.isr.finding_advances_not_added', params: { accounts: '2150: 5000.0000' },
+    });
+    expect(august.customerAdvances).toMatchObject({ value: 'add', accounts: [] });
     expect(august.figures).toEqual({
       nominalIncome: '1235802.4500',
       profitCoefficient: '0.0875',
@@ -164,7 +168,7 @@ describe('the provisional ISR of August equals the hand calculation', () => {
     try {
       const net = await buildProvisionalIncomeTaxWorkpaper({
         tenantId: f.tenantId, entityId: f.entityId, year: 2026, month: 8,
-        ptuPaidInYear: '24000', priorProvisionalPayments: '15000.40',
+        ptuPaidInYear: '24000', priorProvisionalPayments: '15000.40', priorProvisionalReason: 'paid before the record of filed returns',
       });
       expect(net.figures.nominalIncome).toBe('1225802.4500');
       expect(net.incomeAccounts.map((a) => a.code)).toContain('4400');

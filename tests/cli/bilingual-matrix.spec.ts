@@ -128,6 +128,8 @@ const TOP_LEVEL: Record<string, string> = {
   // a `reconciliation` genérica.
   asset: 'activo',
   depreciation: 'depreciacion',
+  // MNE-001-1204 (#1464): the inventory family; `item` qualifies it, as `account` qualifies `bank`.
+  inventory: 'inventario',
   // F06c: el lote que F01 dejaba en un staging sin salida.
   batch: 'lote',
   // F06b: la lectura del cierre. `closing` es el proceso; `close` (que ya
@@ -144,6 +146,10 @@ const TOP_LEVEL: Record<string, string> = {
   // español es `flujo` a secas — «efectivo» no se repite porque en español el
   // flujo contable ya es de efectivo; el catálogo lo fijó así.
   cashflow: 'flujo',
+  // MNE-001-871: the catalogue's own spelling, `statement equity show` · `estado-financiero capital ver`.
+  statement: 'estado-financiero',
+  // MNE-001-874: the catalogue's own spelling, `tie-out check` · `amarre verificar`.
+  'tie-out': 'amarre',
   // F07b: la contabilidad electrónica del Anexo 24. El alias no se abrevia:
   // «contabilidad-electronica» es como la nombra la ley y como la busca quien
   // la necesita.
@@ -203,6 +209,8 @@ const TOP_LEVEL: Record<string, string> = {
   w2: '',
   // MNE-001-328: the figures of the law with their validity and source.
   'legal-parameter': 'parametro-legal',
+  // MNE-001-306: the INPC keeps its abbreviation in both languages (registry R2).
+  inpc: '',
   // F08a: el ISN tampoco — es la sigla del impuesto, igual en los dos idiomas.
   isn: '',
   'tax-deposit': 'entero',
@@ -286,12 +294,15 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   'receipt cause': { record: 'registrar' },
   'credit-note': { create: 'crear', show: 'ver', list: 'listar', issue: 'emitir', apply: 'aplicar' },
   'vendor-credit': { unapply: 'desaplicar' },
+  inventory: { item: 'articulo', opening: 'apertura' },
+  'inventory item': { create: 'crear', list: 'listar', show: 'ver' },
+  'inventory opening': { record: 'registrar' },
   ar: { reconcile: 'conciliar', check: 'verificar' },
   ap: { reconcile: 'conciliar' },
   // R4: `rate` es calificador de `fx`, como `statement` lo es de `bank`.
   fx: { rate: 'tipo' },
-  prepaid: { create: 'crear', list: 'listar', show: 'ver', run: 'ejecutar' },
-  'deferred-revenue': { create: 'crear', run: 'ejecutar' },
+  prepaid: { create: 'crear', list: 'listar', show: 'ver', run: 'ejecutar', cancel: 'cancelar' },
+  'deferred-revenue': { create: 'crear', run: 'ejecutar', cancel: 'cancelar' },
   payroll: { accrue: 'devengar' },
   'pay-run': { create: 'crear', calculate: 'calcular', approve: 'aprobar' },
   'pay-schedule': { create: 'crear', list: 'listar' },
@@ -316,16 +327,22 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   annual: { figure: 'cifra', 'income-tax': 'isr' },
   'annual figure': { record: 'registrar' },
   'annual income-tax': { close: 'cerrar' },
-  // MNE-001-298: `ptu close`, the PTU of the year proposed at close.
-  ptu: { close: 'cerrar' },
+  // MNE-001-298: `ptu close`, the PTU of the year proposed at close; MNE-001-849: `ptu accrue`, its monthly twelfth.
+  ptu: { close: 'cerrar', accrue: 'devengar' },
   // MNE-001-328: `legal-parameter list|import`.
   'legal-parameter': { list: 'listar', import: 'importar' },
+  // MNE-001-306: `inpc import|list|check`.
+  inpc: { import: 'importar', list: 'listar', check: 'verificar' },
   // MNE-001-577: `filing record`, beside the workpaper group of MNE-001-060; MNE-001-629: `filing correct`.
   filing: { workpaper: 'papel-trabajo', record: 'registrar', correct: 'corregir' },
   // MNE-001-982: one worker's W-2, box by box; part 2, the W-3 against the four 941s.
   w2: { prepare: 'preparar', reconcile: 'conciliar' },
   // G1b: las dos hojas de fase 1 del catálogo.
   cashflow: { generate: 'generar', reconcile: 'conciliar' },
+  // MNE-001-871: the statement of changes in equity.
+  statement: { equity: 'capital' },
+  // MNE-001-874: the ties between the statements.
+  'tie-out': { check: 'verificar' },
   subscription: { delivery: 'entrega' },
   // F05b: los tres sustantivos del cotejo. `match` es OBJETO aquí (el cotejo),
   // no acto: el verbo `cotejar` sigue reservado para `bank transaction match`.
@@ -432,7 +449,7 @@ describe('Spanish surface is complete', () => {
 
   // Every accounting family added on the kernel: one assertion, so a new family
   // only has to appear in SUBCOMMANDS to be held to the bilingual policy.
-  it.each(['entry', 'period', 'year', 'vendor', 'bill', 'customer', 'invoice', 'report', 'outbox', 'question', 'receipt', 'receipt cause', 'credit-note', 'vendor-credit', 'ar', 'backup', 'bank', 'prepaid', 'deferred-revenue', 'payroll', 'pay-run', 'pay-schedule', 'pay-period', 'garnishment', 'employee', 'payslip', 'imss sua', 'annual', 'annual figure', 'annual income-tax', 'ptu', 'filing', 'w2', 'web', 'tenant', 'user'])(
+  it.each(['entry', 'period', 'year', 'vendor', 'bill', 'customer', 'invoice', 'report', 'outbox', 'question', 'receipt', 'receipt cause', 'credit-note', 'vendor-credit', 'inventory', 'inventory item', 'inventory opening', 'ar', 'backup', 'bank', 'prepaid', 'deferred-revenue', 'payroll', 'pay-run', 'pay-schedule', 'pay-period', 'garnishment', 'employee', 'payslip', 'imss sua', 'annual', 'annual figure', 'annual income-tax', 'ptu', 'filing', 'w2', 'web', 'tenant', 'user'])(
     '%s subcommands are bilingual',
     (family) => {
       const text = help(...family.split(' '));

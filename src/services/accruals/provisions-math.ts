@@ -8,6 +8,7 @@ import {
   factorDeIntegracion,
   salarioDiarioDesdeSbc,
   type PrestacionesAnuales,
+  type VacationDaysSchedule,
 } from '../payroll/mx/finiquito-math.js';
 import { DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion.js';
 
@@ -55,8 +56,8 @@ import { DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion
 // 10 % de la RENTA GRAVABLE DE LA ENTIDAD (LFT art. 120), no una proporción
 // del salario de una persona: no se reparte por trabajador ni se devenga por
 // días. Meterla en esta función obligaría a inventar un prorrateo que la ley
-// no manda. Cuando el panel la encienda, su base es una estimación de la
-// utilidad fiscal y su cálculo es otro módulo.
+// no manda. Con el panel encendido, su base es la estimación del despacho y
+// su cálculo es otro módulo: `ptu accrue` en accruals/ptu.ts (MNE-001-849).
 // ============================================================
 
 /** Los decimales que guarda `DECIMAL(19,4)`. El dinero es cadena, nunca `number`. */
@@ -207,7 +208,9 @@ export function tramosDeDevengo(
   alta: Date,
   baja: Date | null,
   ventanaInicio: Date,
-  ventanaFin: Date
+  ventanaFin: Date,
+  /** The panel's `vacation_days_schedule`, resolved (decision review #1509). */
+  schedule?: VacationDaysSchedule
 ): SegmentoDeServicio[] {
   const inicio = mayor(alta, ventanaInicio);
   const fin = baja ? menor(baja, ventanaFin) : ventanaFin;
@@ -231,7 +234,7 @@ export function tramosDeDevengo(
       fin: corte,
       dias: diasInclusive(cursor, corte),
       anio_de_servicio: anio,
-      dias_vacaciones_del_anio: diasDeVacacionesPorAnio(anio),
+      dias_vacaciones_del_anio: diasDeVacacionesPorAnio(anio, schedule),
       inicio_del_anio_de_servicio: inicioAnio,
       fin_del_anio_de_servicio: finAnio,
       dias_del_anio_de_servicio: diasInclusive(inicioAnio, finAnio),
@@ -268,6 +271,12 @@ export interface EntradaProvisionMensual {
   base_salarial?: BaseSalarial;
   /** Política `devengo_vacaciones`. Por omisión, la del panel: proporcional. */
   convencion_vacaciones?: ConvencionVacaciones;
+  /**
+   * Policy `vacation_days_schedule`, resolved. Default: the art. 76 table. The
+   * settlement reads the same one, so the provision accrues the days the
+   * settlement pays (decision review #1509).
+   */
+  vacation_days_schedule?: VacationDaysSchedule;
 }
 
 export interface TramoProvisionado {
@@ -458,7 +467,7 @@ export function calcularProvisionMensual(entrada: EntradaProvisionMensual): Prov
       ? 0
       : diasInclusive(inicioEjercicio, menor(d, finEjercicio));
 
-  const segmentos = tramosDeDevengo(alta, baja, ventanaInicio, ventanaFin);
+  const segmentos = tramosDeDevengo(alta, baja, ventanaInicio, ventanaFin, entrada.vacation_days_schedule);
 
   const tramos: TramoProvisionado[] = [];
   let aguinaldoMes = new Decimal(0);

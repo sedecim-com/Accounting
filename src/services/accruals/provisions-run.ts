@@ -9,7 +9,17 @@ import {
 import { getPolicy, getPolicyNumber, exigirPisoLegal } from '../policy/policy-service.js';
 import { ValidationError } from '../../utils/errors.js';
 import { JournalEntryType, FiscalPeriodStatus } from '../../types/index.js';
-import { salarioDiarioDesdeSueldoAnual } from '../payroll/mx/finiquito-math.js';
+import { dailyWageFromAnnualSalary, type DailySalaryDivisor } from '../payroll/mx/finiquito-math.js';
+import {
+  readDailySalaryDivisor,
+  readVacationDaysSchedule,
+  type VacationDaysScheduleAnswer,
+} from '../payroll/mx/benefit-policies.js';
+import {
+  benefitTermsInForce,
+  resolveBenefitTerms,
+  type ResolvedBenefitTerms,
+} from '../payroll/mx/employee-benefit-terms.js';
 import { RENGLON_VIGENTE, inquilinoDeLaEntidad } from './prepaid-service.js';
 import { queryAccumulatedBalances } from '../reporting/report-service.js';
 import {
@@ -70,10 +80,11 @@ import {
 //   · LA PTU. La política `provision_ptu_mensual` existe y por omisión está
 //     APAGADA. La 2205 no se toca, y el resultado lo DICE: un cero silencioso y
 //     una ausencia declarada no son lo mismo. Y si el panel la enciende, esta
-//     corrida sigue sin tocarla y lo dice más fuerte todavía —la PTU es el 10 %
-//     de la renta gravable DE LA ENTIDAD (LFT 120), no una proporción del
-//     salario de una persona: no hay prorrateo por trabajador que la ley mande,
-//     y fabricar uno sería inventar el pasivo—.
+//     corrida sigue sin tocarla —la PTU es el 10 % de la renta gravable DE LA
+//     ENTIDAD (LFT 120), no una proporción del salario de una persona: no hay
+//     prorrateo por trabajador que la ley mande, y fabricar uno sería inventar
+//     el pasivo—, y la nota la manda a `ptu accrue` (MNE-001-849), que propone
+//     1/12 de la estimación del despacho como borrador (accruals/ptu.ts).
 //   · LA PRIMA DE ANTIGÜEDAD (LFT 162). Beneficio por terminación de largo
 //     plazo que la NIF D-3 manda valuar ACTUARIALMENTE. Está declarada fuera de
 //     alcance en `ai/docs/nif-registro.md` y no tiene ni cuenta ni línea aquí.
@@ -187,12 +198,16 @@ export interface CriteriosDeProvision {
   prima_vacacional_pct: string;
   /** Lo que dice hoy `provision_ptu_mensual`: 'no' (omisión) o 'si'. */
   ptu_mensual: string;
+  /** `vacation_days_schedule`, the one the settlement reads too (decision review #1509). */
+  vacation_days_schedule: VacationDaysScheduleAnswer;
+  /** `daily_salary_divisor`: what the annual salary is divided by, as in the settlement. */
+  daily_salary_divisor: DailySalaryDivisor;
   /** Qué claves están contestadas de verdad y cuáles corren por omisión. */
   definidas: Record<string, boolean>;
 }
 
 /**
- * LAS CINCO CLAVES QUE GOBIERNAN EL IMPORTE, LEÍDAS UNA SOLA VEZ.
+ * LAS SIETE CLAVES QUE GOBIERNAN EL IMPORTE, LEÍDAS UNA SOLA VEZ.
  *
  * Por corrida y no por trabajador: son decisiones de la entidad, y releerlas
  * doscientas veces no sólo cuesta doscientas consultas —abre la puerta a que
@@ -240,6 +255,8 @@ export async function criteriosDeLaProvision(
   const dias = Number(
     await exigirPisoLegal('dias_aguinaldo', String(await getPolicyNumber(ctx, 'dias_aguinaldo')), enFecha)
   );
+  const vacationSchedule = await readVacationDaysSchedule(ctx);
+  const divisor = await readDailySalaryDivisor(ctx);
 
   return {
     base_salarial: base.value,
@@ -247,12 +264,16 @@ export async function criteriosDeLaProvision(
     dias_aguinaldo: dias,
     prima_vacacional_pct: prima.value,
     ptu_mensual: ptu.value,
+    vacation_days_schedule: vacationSchedule,
+    daily_salary_divisor: divisor.value,
     definidas: {
       provision_base_salarial: base.defined,
       devengo_vacaciones: convencion.defined,
       dias_aguinaldo: (await getPolicy(ctx, 'dias_aguinaldo')).defined,
       prima_vacacional_pct: prima.defined,
       provision_ptu_mensual: ptu.defined,
+      vacation_days_schedule: vacationSchedule.defined,
+      daily_salary_divisor: divisor.defined,
     },
   };
 }
@@ -405,8 +426,9 @@ export function declararPtu(panel: string): DeclaracionDePtu {
         'PTU: la cuenta de Provisión de PTU queda intacta. No es un olvido — la PTU es el 10 % ' +
         'de la renta gravable DE LA ENTIDAD (LFT art. 120), no una proporción del salario de ' +
         'cada trabajador, así que no se puede prorratear por persona ni por días trabajados. ' +
-        'Necesita una estimación de la utilidad fiscal del ejercicio, que es otro módulo. ' +
-        'Mientras tanto, la PTU del ejercicio se reconoce al cierre.'
+        'El mes de PTU lo propone `mnemosine ptu accrue --period <AAAA-MM> --estimated-ptu ' +
+        '<importe>`: 1/12 de la estimación del despacho, como borrador; el cierre (`ptu close`) ' +
+        'registra la diferencia con la PTU del ejercicio.'
       : 'La política provision_ptu_mensual está en «no» (el valor por omisión): la PTU se ' +
         'reconoce al cierre del ejercicio, cuando la renta gravable existe, y esta corrida no ' +
         'toca la cuenta de Provisión de PTU.',
@@ -432,6 +454,11 @@ export interface ProvisionPlanRow {
   salary: SalaryOfRecord;
   /** What was taken off each benefit of this row; absent when nothing was. */
   paidOverProvision?: Partial<Record<AccruedBenefit, string>>;
+  /**
+   * The worker's own terms the row was accrued on (`employee_benefit_terms`,
+   * decision review #1502); absent when the worker inherits the entity's.
+   */
+  benefitTerms?: ResolvedBenefitTerms;
 }
 
 /** Un trabajador que no entra, y por cuál de las dos razones legítimas. */
@@ -562,6 +589,11 @@ export async function planMonthlyProvisions(
   // error, ni uno más: `soft_close` y `future` sólo levantan advertencia allí y
   // el asiento SÍ se postea, así que negarse aquí sería negar un mes que la
   // corrida habría devengado —la divergencia al revés—.
+  // MNE-001-868: a soft-closed month takes what `soft_close_posting` says.
+  // This run's entry is an engine's, typed adjusting, which every answer but
+  // `nothing` takes; under `nothing` the run is refused at posting, by key,
+  // and the plan is not refused here, because the close checklist reads this
+  // plan on a soft-closed month to weigh its benefits-accrued box.
   if (
     periodo.estado === FiscalPeriodStatus.HARD_CLOSE ||
     periodo.estado === FiscalPeriodStatus.LOCKED
@@ -584,6 +616,17 @@ export async function planMonthlyProvisions(
   // El freno de doble corrida, resuelto de una sola consulta para todo el mes.
   const yaCorridos = await trabajadoresYaProvisionados(entityId, periodo.id);
 
+  // EACH WORKER'S OWN TERMS (decision review #1502), in force on the last day
+  // of the period, as the entity's answers are checked on it: one query for
+  // the roll. A contract that grants more than the entity's answer (LFT art.
+  // 25 fr. IX) accrues on its own figure, floored by the law of that date.
+  const termsInForce = await benefitTermsInForce({ tenantId, entityId }, fechaISO(periodo.fin));
+  const entityFigures = {
+    aguinaldo_days: criterios.dias_aguinaldo,
+    vacation_premium_rate: criterios.prima_vacacional_pct,
+    vacation_days_schedule: criterios.vacation_days_schedule.schedule,
+  };
+
   for (const t of plantilla) {
     const etiqueta = `${t.employee_number} ${t.nombre}`.trim();
     try {
@@ -598,17 +641,19 @@ export async function planMonthlyProvisions(
             'que ya no está.'
         );
       }
-      const salary = salarioDelTrabajador(t);
+      const salary = salarioDelTrabajador(t, criterios.daily_salary_divisor);
+      const benefits = await resolveBenefitTerms(entityFigures, termsInForce.get(t.id), fechaISO(periodo.fin));
       const provision = calcularProvisionMensual({
         fecha_alta: t.hire_date,
         fecha_baja: t.termination_date,
         periodo: { inicio: periodo.inicio, fin: periodo.fin },
         salario_diario: salary.diario,
         sbc: salary.sbc,
-        dias_aguinaldo_por_anio: criterios.dias_aguinaldo,
-        prima_vacacional_pct: criterios.prima_vacacional_pct,
+        dias_aguinaldo_por_anio: benefits.aguinaldo_days,
+        prima_vacacional_pct: benefits.vacation_premium_rate,
         base_salarial: criterios.base_salarial,
         convencion_vacaciones: criterios.convencion_vacaciones,
+        vacation_days_schedule: benefits.vacation_days_schedule,
       });
       // UN MES EN CERO NO ES UNA FILA. Pasa de verdad y por dos motivos
       // legítimos: bajo la convención `aniversario`, once meses de cada doce; y
@@ -620,7 +665,12 @@ export async function planMonthlyProvisions(
         skipped.push({ worker: t, reason: 'zero-month' });
         continue;
       }
-      rows.push({ worker: t, provision, salary });
+      rows.push({
+        worker: t,
+        provision,
+        salary,
+        ...(benefits.terms === 'employee_override' ? { benefitTerms: benefits } : {}),
+      });
       aguinaldo = aguinaldo.plus(provision.aguinaldo);
       vacaciones = vacaciones.plus(provision.vacaciones);
       prima = prima.plus(provision.prima_vacacional);
@@ -882,6 +932,7 @@ export async function runMonthlyProvisions(
               salario: r.salary,
               periodo,
               paidOverProvision: r.paidOverProvision,
+              benefitTerms: r.benefitTerms,
             })
           ),
         ]
@@ -957,18 +1008,20 @@ async function trabajadoresYaProvisionados(
  * que conoce el IMSS. Se pasan LOS DOS a la aritmética cuando existen, porque
  * es ella quien sabe cuál usar según la política `provision_base_salarial`, y
  * quien reconstruye el que falte —des-integrando el SBC o integrando el
- * nominal—. Aquí sólo se convierte el sueldo anual a diario, y esa conversión
- * la hace `salarioDiarioDesdeSueldoAnual`, compartida con el finiquito: dos
- * divisores para la misma columna dejarían la provisión de doce meses sin
- * extinguir lo que el finiquito liquida.
+ * nominal—. Aquí sólo se convierte el sueldo anual a diario.
+ *
+ * That conversion is `dailyWageFromAnnualSalary` with the panel's
+ * `daily_salary_divisor`, as in the settlement (decision review #1509): two
+ * divisors for one column would leave twelve months of provision short of
+ * what the settlement pays.
  *
  * SIN NINGUNO DE LOS DOS, EL TRABAJADOR SE NOMBRA Y SE SALTA. Provisionar cero
  * en silencio por una ficha sin sueldo es exactamente el hueco que nadie
  * encuentra: la cuenta no cuadra al cierre y no hay pista de por qué.
  */
-function salarioDelTrabajador(t: TrabajadorParaProvision): SalaryOfRecord {
+function salarioDelTrabajador(t: TrabajadorParaProvision, divisor: DailySalaryDivisor): SalaryOfRecord {
   const diario =
-    t.annual_salary !== null ? salarioDiarioDesdeSueldoAnual(t.annual_salary) : undefined;
+    t.annual_salary !== null ? dailyWageFromAnnualSalary(t.annual_salary, divisor) : undefined;
   const sbc = t.sbc !== null ? new Decimal(t.sbc).toFixed(4) : undefined;
   if (diario === undefined && sbc === undefined) {
     throw new ValidationError(
@@ -1008,8 +1061,24 @@ export function metadatosDeProvision(a: {
   salario: SalaryOfRecord;
   periodo: PeriodoDeCorrida;
   paidOverProvision?: Partial<Record<AccruedBenefit, string>>;
+  benefitTerms?: ResolvedBenefitTerms;
 }): Record<string, unknown> {
   return {
+    // The worker's own terms this row was accrued on, instead of the entity's
+    // `dias_aguinaldo` and `prima_vacacional_pct` under `politicas` (decision
+    // review #1502). Absent when the worker inherits them.
+    ...(a.benefitTerms
+      ? {
+          employee_benefit_terms: {
+            id: a.benefitTerms.terms_id,
+            effective_from: a.benefitTerms.effective_from,
+            source: a.benefitTerms.source,
+            dias_aguinaldo: a.benefitTerms.aguinaldo_days,
+            prima_vacacional_pct: a.benefitTerms.vacation_premium_rate,
+            dias_vacaciones_adicionales: a.benefitTerms.extra_vacation_days,
+          },
+        }
+      : {}),
     // What was taken off this row because the month's pay runs had already
     // expensed it (MNE-001-878). The segments below explain the accrual
     // before it; a later run of the period reads this key. Never rename it.
@@ -1038,6 +1107,14 @@ export function metadatosDeProvision(a: {
       prima_vacacional_pct: {
         valor: a.criterios.prima_vacacional_pct,
         definida: a.criterios.definidas.prima_vacacional_pct,
+      },
+      vacation_days_schedule: {
+        valor: a.criterios.vacation_days_schedule.value,
+        definida: a.criterios.definidas.vacation_days_schedule,
+      },
+      daily_salary_divisor: {
+        valor: a.criterios.daily_salary_divisor,
+        definida: a.criterios.definidas.daily_salary_divisor,
       },
     },
     // LA PTU Y LA PRIMA DE ANTIGÜEDAD, DECLARADAS EN CADA FILA. Quien lea esta

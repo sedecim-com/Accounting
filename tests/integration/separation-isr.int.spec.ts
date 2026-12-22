@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { keepDailySalaryDivisor365 } from './helpers/daily-salary-divisor.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { seedLegalParameters } from '../../src/services/jurisdiction/legal-parameters-seed.js';
 import { legalParameterAt } from '../../src/services/jurisdiction/legal-parameters.js';
@@ -32,6 +33,7 @@ beforeAll(async () => {
   await seedLegalParameters();
   f = await crearInquilino('MNE-001-375 separation exemption');
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
+  await keepDailySalaryDivisor365(f);
   // Fifteen years on 30-jun-2026, daily wage 365 000 / 365 = 1 000.00.
   await query(
     `INSERT INTO employees (id, tenant_id, entity_id, employee_number, first_name, last_name,
@@ -41,6 +43,7 @@ beforeAll(async () => {
   );
   g = await crearInquilino('MNE-001-579 comparison by taxable part');
   await seedPolicies({ tenantId: g.tenantId, entityId: g.entityId });
+  await keepDailySalaryDivisor365(g);
   await resolvePolicy(
     { tenantId: g.tenantId, entityId: g.entityId },
     SEPARATION_ISR_USMO_COMPARISON_POLICY,

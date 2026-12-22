@@ -49,6 +49,11 @@ vi.mock('../../../src/services/integrations/mexico/pac/pac-router.js', () => ({
   pacRouter: { stamp: vi.fn() },
 }));
 
+// The UMA the stamp reads to cap SalarioBaseCotApor at 25 UMA (MNE-001-1217): 117.31, in force from 1 February 2026.
+vi.mock('../../../src/services/payroll/tax-engine/tax-tables.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/services/payroll/tax-engine/tax-tables.js')>()),
+  getTaxParameters: vi.fn(async () => ({ uma_daily: 117.31 })),
+}));
 import { generateAndStampCfdiNomina } from '../../../src/services/payroll/mx/cfdi-nomina-generator.js';
 import { pacRouter } from '../../../src/services/integrations/mexico/pac/pac-router.js';
 
@@ -65,7 +70,7 @@ const paycheckRow = {
   emp_nss: '12345678901', emp_sbc: '400.0000', emp_work_state: 'QUE', emp_number: 'E1', tipo_regimen_sat: '02', tipo_contrato_sat: '01',
   tipo_jornada_sat: '01', riesgo_puesto: '01', puesto: null, hire_date: '2026-01-05',
   entity_tax_id: 'AAA010101AAA', entity_name: 'Empresa',
-  entity_tax_regime: '601', entity_postal_code: '06600', entity_imss_registration: 'A1234567890', emp_postal_code: '06600',
+  entity_tax_regime: '601', entity_postal_code: '06600', entity_imss_registration: 'A1234567895', emp_postal_code: '06600',
   run_id: 'run-1', run_status: 'approved', run_type: 'regular', pay_frequency: 'weekly',
 };
 

@@ -153,6 +153,7 @@ import { registerArCommand } from './ar-command.js';
 import { registerApCommand } from './ap-command.js';
 import { registerBankCommand } from './bank-command.js';
 import { registerAssetCommand } from './asset-command.js';
+import { registerInventoryCommand } from './inventory-command.js';
 import { assetOfDisposalDraft } from '../services/assets/asset-disposal-link.js';
 import { registerDepreciationCommand } from './depreciation-command.js';
 import { registerBatchCommand } from './batch-command.js';
@@ -173,6 +174,7 @@ import { registerW2PrepareCommand } from './w2-prepare-command.js';
 import { registerW2ReconcileCommand } from './w2-reconcile-command.js';
 import { registerAnnualFigureCommand } from './annual-figure-command.js';
 import { registerLegalParameterCommand } from './legal-parameter-command.js';
+import { registerInpcCommand } from './inpc-command.js';
 import { registerPtuCommand } from './ptu-command.js';
 import { registerIncomeTaxProvisionCommand } from './income-tax-provision-command.js';
 import { registerPayrollIsnCommands } from './payroll-isn-command.js';
@@ -181,6 +183,8 @@ import { registerEmployeeCommand } from './employee-command.js';
 import { registerPayslipCommand } from './payslip-command.js';
 import { registerImssCommand } from './imss-command.js';
 import { registerCashFlowCommand } from './cashflow-command.js';
+import { registerStatementCommand } from './statement-command.js';
+import { registerTieOutCommand } from './tie-out-command.js';
 import { registerAuditCommand } from './audit-command.js';
 import { registerWebhookSweepCommand } from './webhook-sweep-command.js';
 import { registerBackupCommand } from './backup-command.js';
@@ -3630,6 +3634,8 @@ registerArCommand(program, { palette: c, shutdown, reportError });
 registerApCommand(program, { palette: c, shutdown, reportError });
 registerBankCommand(program, { palette: c, shutdown, reportError });
 registerAssetCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-1204 (#1464, part 3): the item master of the inventory cost engine.
+registerInventoryCommand(program, { palette: c, shutdown, reportError });
 registerDepreciationCommand(program, { palette: c, shutdown, reportError });
 registerBatchCommand(program, { palette: c, shutdown, reportError });
 registerClosingCommand(program, { palette: c, shutdown, reportError });
@@ -3673,6 +3679,9 @@ registerIncomeTaxProvisionCommand(program, { palette: c, shutdown, reportError }
 // MNE-001-328 (#123): the figures of the law with their validity and source, and
 // the import that loads them with their official source and refuses an overlap.
 registerLegalParameterCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-306 (#308): the INPC series of table 065, loaded from a file the user
+// supplies with its base and source, listed, and checked for missing months.
+registerInpcCommand(program, { palette: c, shutdown, reportError });
 // F08a. Registra DOS familias: `isn` (las tasas estatales y su cálculo) y
 // `tax-deposit` (el pasivo patronal, que lleva IMSS e INFONAVIT además del
 // ISN — colgarlo de `isn` habría sido mentira).
@@ -3690,6 +3699,8 @@ registerEmployeeCommand(program, { palette: c, shutdown, reportError });
 registerPayslipCommand(program, { palette: c, shutdown, reportError });
 registerImssCommand(program, { palette: c, shutdown, reportError });
 registerCashFlowCommand(program, { palette: c, shutdown, reportError });
+registerStatementCommand(program, { palette: c, shutdown, reportError });
+registerTieOutCommand(program, { palette: c, shutdown, reportError });
 registerAuditCommand(program, { palette: c, shutdown, reportError });
 // G4b · el barrido de entregas SALIENTES. Cuelga de `subscription`·`suscripcion`,
 // que es la familia de SALIDA del catálogo — `webhooks`·`ganchos` es la de

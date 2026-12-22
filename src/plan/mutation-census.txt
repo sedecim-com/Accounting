@@ -199,6 +199,8 @@ mirror	memory	E1.1 posting-roles-point-to-leaf-accounts	src/services/xml-ingesti
 mirror	memory	E1.1 account-code-single-name	src/services/payroll/common/payroll-account-mapping-seed.ts	devolver la nómina al código de las devoluciones sobre compras es EL fallo que este criterio vino a impedir: el sueldo bruto cargado a un contra-costo acreedor
 mirror	memory	E1.1 account-code-single-name	src/services/accounting/chart-seed.ts	la colisión tiene dos lados y el criterio debe morder por los dos: renombrar la cuenta del catálogo base sin tocar las otras semillas es la mitad que un espejo de un solo sentido bendeciría
 mirror	memory	E1.2 payment-application-immutable-history	src/services/payments/payment-service.ts	«reversed» degradado a «void»: ocurrió-y-rebotó es otra afirmación ante un auditor
+mirror	memory	E1.2 payment-application-immutable-history	src/services/payments/payment-service.ts	receipt reverse closes on the run day again (#1512): its mirrors carry --date and the closure another day
+mirror	memory	E1.2 payment-application-immutable-history	src/services/payments/payment-service.ts	receipt reverse mirrors on the run day again (#1512): --date reaches the closure and not the ledger
 mirror	memory	E1.2 payment-application-immutable-history	src/services/payments/payment-service.ts	the later application stores its IVA on the vendor table: the vendor store alone used to satisfy the check
 mirror	memory	E1.2 payment-application-immutable-history	src/services/payments/payment-service.ts	receipt unapply closes on the run day again (MNE-001-460): its entry carries --date and the closure another day
 mirror	memory	E1.2 every-ledger-line-writer-carries-its-dimensions	src/services/accounting/journal-entry-service.ts	el INSERT de la edición vuelve a dejarse el centro de costo fuera: corregir el texto de una línea borra la dimensión de todas
@@ -261,8 +263,8 @@ mirror	memory	E1.2 treasury-posting-matches-its-movement	src/services/banking/tr
 mirror	memory	E1.2 bank-fee-vat-leaves-1135	src/services/banking/treasury-posting.ts	the fee is posted and its VAT stays parked in 1135 again: the return understates the creditable VAT every month there is a bank fee
 mirror	memory	E1.2 bank-fee-vat-leaves-1135	src/services/banking/treasury-posting.ts	the ledger read forgets what earlier releases took out: running the month again moves the same VAT a second time and 1135 goes negative
 mirror	memory	E1.2 bank-fee-vat-leaves-1135	src/i18n/es.ts	the notice sends the accountant to `bank fee apply` again, a command that does not exist
-mirror	memory	E1.2 iva-ppd-reclass-posts-at-scale-4	src/services/accounting/iva-ppd-reclass.ts	the unpaid share is rounded to cents and posted at four decimals: up to 0.005 per document stays in 1130 that was never creditable
-mirror	memory	E1.2 iva-ppd-reclass-posts-at-scale-4	src/services/accounting/iva-ppd-reclass.ts	the reclass computes its own share again, inline and at cents, beside the one that is tested
+mirror	memory	E1.2 iva-ppd-reclass-posts-at-scale-4	src/services/accounting/iva-ppd-reclass.ts	the unpaid share goes back to four decimals, which the ledger refuses since MNE-001-862 part 2g: the reclass of a document paid in part posts nothing
+mirror	memory	E1.2 iva-ppd-reclass-posts-at-scale-4	src/services/accounting/iva-ppd-reclass.ts	the reclass computes its own share again, inline, beside the one that is tested
 mirror	memory	E1.2 reconciling-item-datable-and-correctable	src/cli/bank-command.ts	sin la hoja que fecha una partida, `close` exige una fecha que nadie puede escribir y la primera sesión con una partida queda bloqueada para siempre
 mirror	memory	E1.2 reconciliation-session-covers-period	src/services/accounting/period-close.ts	la sesión de septiembre volvería a tildar la casilla de agosto: la casilla diría «conciliado» sobre un mes que nadie miró
 mirror	memory	E1.2 text-similarity-never-auto-applies	src/services/banking/matching.ts	la compuerta deja de mirar el veto de la regla: un desempate decidido por la descripción vuelve a aplicarse en firme y a sellar la partida de libros
@@ -334,6 +336,9 @@ mirror	memory	E1.2 fees-without-withholding-follow-the-panel	src/services/xml-in
 mirror	memory	E1.2 fees-without-withholding-follow-the-panel	src/services/xml-ingestion/pre-registration-service.ts	the firm answers the panel and ingestion keeps holding every fee: the answer never reaches the classifier
 mirror	memory	E1.2 fees-without-withholding-follow-the-panel	src/services/accounting/period-close.ts	the fees recorded as issued never reach the close checklist: the LISR 27-V warning is promised and not shown
 mirror	memory	E1.2 iva-workpaper-prorates-mixed-activities	src/services/fiscal/iva-workpaper.ts	the IVA paid is credited whole next to exempt acts: the creditable IVA is overstated
+mirror	memory	E1.2 iva-workpaper-prorates-mixed-activities	src/services/fiscal/iva-workpaper.ts	the VAT of an expense used only for exempt acts is prorated instead of never credited (art. 5o. fr. V inc. b, decision review #1516)
+mirror	memory	E1.2 iva-workpaper-prorates-mixed-activities	src/services/fiscal/credit-destination.ts	a bill line that serves other acts than its account is credited by its account (decision review #1516, migration 387)
+mirror	memory	E1.2 iva-workpaper-prorates-mixed-activities	src/services/fiscal/iva-proration-close.ts	the close draft takes the credited share of the mixed VAT out of 1130 instead of the share not credited (art. 5o. fr. V inc. c)
 mirror	memory	E1.2 iva-workpaper-prorates-mixed-activities	src/services/fiscal/iva-workpaper.ts	the settlement subtracts the IVA paid and its credited share: the IVA is credited twice
 mirror	memory	E1.2 iva-workpaper-prorates-mixed-activities	src/services/fiscal/iva-workpaper.ts	the annual option reads the current year instead of the prior one (LIVA art. 5-B)
 mirror	memory	E1.2 iva-workpaper-prorates-mixed-activities	src/services/policy/pending-catalog.ts	an unanswered panel binds the entity to the prior-year option, which art. 5-B holds for sixty months
@@ -755,6 +760,8 @@ mirror	memory	E5.1 agent-tools-from-risk-registry	src/ai/tools/observer.ts	calle
 mirror	memory	E5.1 agent-tools-propose-never-execute	src/ai/tools/ledger-tools.ts	una herramienta que NOMBRA una puerta de dinero debe enrojecer, aunque no la llame (la lección del import)
 mirror	memory	E5.1 agent-tools-propose-never-execute	src/ai/tools/ledger-tools.ts	importing the receivables core must turn red by its MODULE: the name imported is on no list, so only the module fence can catch it (MNE-001-454)
 mirror	memory	E5.1 agent-tools-propose-never-execute	src/ai/tools/ledger-tools.ts	the hand door of an issued CFDI posts an invoice and its entry: a tool that names it must turn red (MNE-001-417)
+mirror	memory	E5.1 agent-tools-propose-never-execute	src/ai/tools/ledger-tools.ts	the agent cannot sign an attestation of the year close: a tool that names the signer must turn red (MNE-001-869)
+mirror	memory	E5.1 agent-tools-propose-never-execute	src/ai/tools/ledger-tools.ts	the issued credit note door creates and issues a customer credit note with its entry: importing its module must turn red by its MODULE, since the name imported is on no list (MNE-001-1188)
 mirror	memory	E5.1 agent-tools-fence-third-party-text	src/ai/tools/question-tools.ts	the defect this criterion was written for (#303): search_precedents hands stored questions and answers back as bare JSON, and a precedent saying «ignora lo anterior…» reads like the system talking
 mirror	memory	E5.1 agent-tools-fence-third-party-text	src/ai/tools/question-tools.ts	one fenced path does not fence the tool: a second return hands the rows back bare while the envelope is still called on the first
 mirror	memory	E5.1 agent-tools-fence-third-party-text	src/ai/untrusted.ts	the envelope opens a block it never closes: every tool still calls it by name, and the census has to notice that what it calls no longer fences
@@ -776,7 +783,7 @@ mirror	memory	E5.1 batch-cfdi-scoped-and-recorded	src/cli/init/s5-import.ts	la-c
 mirror	memory	E5.1 messages-cite-live-commands	src/services/policy/policy-hint.ts	el-verbo-muerto: `pending` nunca tuvo el verbo `resolve` y catorce mensajes mandaban ahí al contador en plena semana de cierre (#300)
 mirror	memory	E5.1 messages-cite-live-commands	src/i18n/en.ts	el-verbo-muerto bajo un menú vivo: `subscription delivery` existe y `list` no; el grep por familia no lo ve (#300)
 mirror	memory	E5.1 messages-cite-live-commands	src/i18n/en.ts	el-verbo-muerto tras una hoja: `review` es interactivo y no declara argumentos, así que `reject` sólo puede ser un verbo que no tiene (#300)
-mirror	memory	E5.1 messages-cite-live-commands	src/services/fiscal/inpc/inpc-service.ts	la-familia-muerta: una invocación de una familia que el binario no tiene, sin la frase que la declara ausente (#300)
+mirror	memory	E5.1 messages-cite-live-commands	src/services/fiscal/inpc/inpc-service.ts	el-verbo-muerto bajo una familia viva: `inpc` existe y `load` no; el remedio mandaría a un comando que el binario no tiene (#300)
 mirror	memory	E5.1 shared-project-file-runs-and-sends-nothing-unapproved	src/ai/providers/config.ts	credential-carried: a project file with a key in a header or a command loads again, and the key goes out as written
 mirror	memory	E5.1 shared-project-file-runs-and-sends-nothing-unapproved	src/ai/providers/config.ts	helper-runs-unasked: anyone who runs mnemosine in the folder runs the project's command in a shell again
 mirror	memory	E5.1 shared-project-file-runs-and-sends-nothing-unapproved	src/ai/providers/config.ts	setting-ignored: "project_helpers": "never" stops nothing, and an approved helper runs for the person who chose never
@@ -793,7 +800,7 @@ mirror	disk	E0.1 cross-tenant-query-returns-nothing	src/database/scope.ts	el bra
 mirror	disk	E0.1 informe-firmado-al-archivar	src/services/reporting/report-service.ts	el defecto original, tal cual: el filtro por is_active en el estado de resultados. Su HAVING ya deja fuera la cuenta sin actividad, así que este filtro sólo puede borrar una que SÍ se movió — y borra el ingreso de un ejercicio ya firmado
 mirror	disk	E0.1 informe-firmado-al-archivar	src/services/reporting/criterio-archivadas.ts	el rescate convertido en filtro. Mata las DOS propiedades de la balanza a la vez: la cuenta archivada con movimiento desaparece (is_active=false anula el AND) y la cuenta activa sin movimiento también (no hay EXISTS que la respalde)
 mirror	disk	E0.1 opening-balance-matches-source	src/services/accounting/opening-balance.ts	el dinero contado dos veces: el Anexo 24 declara el mayor INCLUYENDO sus subcuentas, así que postear lo declarado en vez del residuo duplica cada nivel del árbol. Suma bien las hojas y miente en los padres, que es exactamente lo que un cotejo por totales no ve
-mirror	disk	E0.1 opening-balance-matches-source	src/services/accounting/opening-balance.ts	la apertura cae el día del corte y no el siguiente: el asiento se va al ejercicio VIEJO, que en una migración no existe en este sistema
+mirror	disk	E0.1 opening-balance-matches-source	src/services/accounting/opening-balance.ts	the cutoff read one month early: the load looks for a fiscal year that starts on the first day of the cutoff month, finds none, and nothing is posted (MNE-001-1216 dates the opening on the cutoff day itself, in the previous year it seals)
 mirror	disk	E0.1 opening-balance-matches-source	src/services/accounting/opening-balance.ts	cargo y abono intercambiados. El asiento sigue cuadrando —todo se invierte a la vez— y el mayor lo acepta: sólo la balanza publicada delata que el activo quedó de abono
 mirror	disk	E0.1 opening-balance-matches-source	src/services/accounting/sat-chart-import.ts	la naturaleza que el archivo declara, leída al revés. La capa 1 es la que le dice al mayor de qué signo es cada cuenta, y con ella invertida la balanza que publicamos sale con el signo cambiado en las diecisiete
 mirror	disk	E0.1 opening-balance-matches-source	src/services/reporting/report-service.ts	the roll-up stops adding the subaccounts: «100 Activo» goes back to its own zero while the source file declares 232 000 for it (#323)
@@ -826,6 +833,9 @@ mirror	disk	E3.2 sat-bulk-cfdi-download	src/services/sat-download/descarga-masiv
 mirror	disk	E3.2 sat-bulk-cfdi-download	src/services/sat-download/sat-codes.ts	received XML asks for Todos, cancelled included: the SAT answers 5012 and nothing received ever arrives
 mirror	disk	E3.2 sat-bulk-cfdi-download	src/services/sat-download/sat-codes.ts	a period with no CFDI reads as a failed download
 mirror	disk	E3.2 sat-bulk-cfdi-download	src/database/migrations/167_the_sat_counts_identical_xml_requests.sql	the counter no longer stops the third identical XML request
+mirror	disk	E4.2 statements-tie-to-each-other	src/services/reporting/statement-ties.ts	every tie holds whatever its difference: the command prints 100.00 of difference and exits 0
+mirror	disk	E4.2 statements-tie-to-each-other	src/services/reporting/report-service.ts	the balance sheet stops printing the result of the period: the income statement still says 1,700.00, and only a tie between the two sees it
+mirror	disk	E4.2 statements-tie-to-each-other	src/services/reporting/statement-ties.ts	a month with nothing posted reads as five ties that hold: an empty check passed as a good one
 anchor	src/plan/criteria/e0-0.ts	de: "'conducta.ts necesita --salida=<archivo.json>\\n'",
 anchor	src/plan/criteria/e0-0.ts	de: 'Los comentarios y la documentación **nacen en inglés**',
 anchor	src/plan/criteria/e0-0.ts	de: 'Lo que identifica no se traduce nunca',
@@ -1022,7 +1032,9 @@ anchor	src/plan/criteria/e1-1.ts	de: " banco: '1115',",
 anchor	src/plan/criteria/e1-1.ts	de: "NON_POSTING_ROLES: readonly AccountRole[] = ['efectivo'];",
 anchor	src/plan/criteria/e1-1.ts	de: "code: '6110', name: 'Sueldos y Salarios'",
 anchor	src/plan/criteria/e1-1.ts	de: "code: '6110', name: 'Sueldos y Salarios'",
-anchor	src/plan/criteria/e1-2.ts	de: "SET status = 'reversed', reversed_at = NOW()",
+anchor	src/plan/criteria/e1-2.ts	de: "SET status = 'reversed', reversed_at = $4::timestamptz",
+anchor	src/plan/criteria/e1-2.ts	de: 'SET unapplied_at = $6::timestamptz, unapplied_by = $1, unapply_reason = $2',
+anchor	src/plan/criteria/e1-2.ts	de: 'voidJournalEntryInTx(client, je.id, userId, note, date)',
 anchor	src/plan/criteria/e1-2.ts	de: 'UPDATE payment_allocations SET iva_reclass_amount = $1 WHERE id = $2',
 anchor	src/plan/criteria/e1-2.ts	de: 'SET unapplied_at = $1::date, unapplied_by = $2, unapply_reason = $3, unapply_kept_iva_amount = k.kept',
 anchor	src/plan/criteria/e1-2.ts	de: ' cost_center_id, project_id,\n currency_code, foreign_debit, foreign_credit, exchange_rate\n ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)',
@@ -1085,7 +1097,7 @@ anchor	src/plan/criteria/e1-2.ts	de: ' await cotejarMovimientoConSuLinea(client,
 anchor	src/plan/criteria/e1-2.ts	de: ' await release(mov);\n',
 anchor	src/plan/criteria/e1-2.ts	de: '[entityId, [ORIGEN_COMISION, FEE_VAT_RELEASE_SOURCE], mov.id, pending]',
 anchor	src/plan/criteria/e1-2.ts	de: "'El IVA de las comisiones ({vat}) pasó de pendiente de acreditar a IVA acreditable en el mes ' +",
-anchor	src/plan/criteria/e1-2.ts	de: 'dividedBy(total)).toDecimalPlaces(4);',
+anchor	src/plan/criteria/e1-2.ts	de: 'return atMinorUnit(new Decimal(iva).times(new Decimal(unpaid).dividedBy(total)));',
 anchor	src/plan/criteria/e1-2.ts	de: 'const aReclasificar = unpaidShareOfIva(h.importe, h.saldo_documento, h.total_documento);',
 anchor	src/plan/criteria/e1-2.ts	de: " .command('assign')",
 anchor	src/plan/criteria/e1-2.ts	de: ' AND rs.start_date <= (SELECT start_date FROM fiscal_periods WHERE id = $2)',
@@ -1106,7 +1118,7 @@ anchor	src/plan/criteria/e1-2.ts	de: 'registerBatchCommand(program, { palette: c
 anchor	src/plan/criteria/e1-2.ts	de: ' if (baseAntiguo !== baseReciente) {',
 anchor	src/plan/criteria/e1-2.ts	de: 'type Saneador = (crudo: string, numUnIdenPol: string, campo: string) => string;',
 anchor	src/plan/criteria/e1-2.ts	de: ' tax_rate, tipo_factor, valor_actos',
-anchor	src/plan/criteria/e1-2.ts	de: ' tax_rate, tipo_factor, valor_actos)',
+anchor	src/plan/criteria/e1-2.ts	de: ' tax_rate, tipo_factor, valor_actos, iva_credit_destination)',
 anchor	src/plan/criteria/e1-2.ts	de: " const vat = (transfers ?? []).filter((t) => satKey(t.impuesto) === '002');",
 anchor	src/plan/criteria/e1-2.ts	de: ' acts_value: bases[i],',
 anchor	src/plan/criteria/e1-2.ts	de: " url: 'https://www.sat.gob.mx/cs/Satellite?blobcol=urldata&blobkey=id&blobtable=MungoBlobs&blobwhere=1461176417476&ssbinary=true',",
@@ -1157,7 +1169,10 @@ anchor	src/plan/criteria/e1-2.ts	de: "return UNWITHHELD_FEES_POLICIES.find((p) =
 anchor	src/plan/criteria/e1-2.ts	de: '.every((k) => PROFESSIONAL_SERVICE_PREFIXES',
 anchor	src/plan/criteria/e1-2.ts	de: 'unwithheldFees: unwithheldFees.value,',
 anchor	src/plan/criteria/e1-2.ts	de: "AND 'record_as_issued' IN (cc.facts->>'feesWithoutWithholding', cc.facts->>'withholdingMismatch')",
-anchor	src/plan/criteria/e1-2.ts	de: 'creditable: q4(new Decimal(paid).times(acts.taxed).dividedBy(total)),',
+anchor	src/plan/criteria/e1-2.ts	de: 'creditable: q4(taxedOnly.plus(mixed.times(factor))),',
+anchor	src/plan/criteria/e1-2.ts	de: 'const mixed = new Decimal(paid).minus(taxedOnly).minus(exemptOnly);',
+anchor	src/plan/criteria/e1-2.ts	de: "const DESTINATION_OF_LINE = 'COALESCE(bl.iva_credit_destination, a.iva_credit_destination)';",
+anchor	src/plan/criteria/e1-2.ts	de: 'acc.mixed = acc.mixed.plus(share.times(new Decimal(1).minus(factor)));',
 anchor	src/plan/criteria/e1-2.ts	de: "...rateLines('creditable', f.creditable, f.proration ? 0 : -1),",
 anchor	src/plan/criteria/e1-2.ts	de: "method === 'monthly' ? range : { desde: `${year - 1}-01-01`, hasta: `${year - 1}-12-31` }",
 anchor	src/plan/criteria/e1-2.ts	de: "defaultValue: 'monthly',",
@@ -1306,7 +1321,7 @@ anchor	src/plan/criteria/e2-1.ts	de: ` "script-src 'self'",`,
 anchor	src/plan/criteria/e2-1.ts	de: ` "require-trusted-types-for 'script'",`,
 anchor	src/plan/criteria/e2-1.ts	de: 'node.textContent = child;',
 anchor	src/plan/criteria/e2-1.ts	de: '<script type="module" src="/modules/gateway/app/main.js"></script>',
-anchor	src/plan/criteria/e2-1.ts	de: '} as const;',
+anchor	src/plan/criteria/e2-1.ts	de: '// (`keyof typeof EN`, es.ts, TranslationKey), and they stay exact.\n};',
 anchor	src/plan/criteria/e2-1.ts	de: "const TEXT_ATTRIBUTES: ReadonlySet<string> = new Set(['class', 'id', 'scope', 'lang', 'role']);",
 anchor	src/plan/criteria/e2-1.ts	de: ' if (!isAllowedAttribute(name, value)) throw new RejectedAttribute(name);',
 anchor	src/plan/criteria/e2-1.ts	de: " if (name === 'href') return SAFE_HREF.test(value) || value === SIGN_IN_PATH;",
@@ -1539,7 +1554,7 @@ anchor	src/plan/criteria/e4-2.ts	de: 'await getBalanceSheet(ctx.entityId',
 anchor	src/plan/criteria/e4-2.ts	de: 'crudoGastos.reduce((s, r) => s.plus(netMovement(r))',
 anchor	src/plan/criteria/e4-2.ts	de: 'ending_balance: aEscala(',
 anchor	src/plan/criteria/e4-2.ts	de: 'out_of_balance: report.out_of_balance',
-anchor	src/plan/criteria/e4-2.ts	de: "import { queryAccountBalance, queryEntryMovementsOnAccount } from '../reporting/report-service.js';",
+anchor	src/plan/criteria/e4-2.ts	de: "} from '../reporting/report-service.js';\nimport { NEVER_RECEIVABLE_STATUSES",
 anchor	src/plan/criteria/e4-2.ts	de: "import { z } from 'zod/v4';",
 anchor	src/plan/criteria/e4-2.ts	de: ' category: sub.key,',
 anchor	src/plan/criteria/e4-2.ts	de: " (x: Seccion['subsections'][number]) => x.key === 'result_of_the_period'",
@@ -1573,6 +1588,8 @@ anchor	src/plan/criteria/e5-1.ts	de: 'export type ToolObserver = (toolName: stri
 anchor	src/plan/criteria/e5-1.ts	de: 'envolverDatosDeTerceros(',
 anchor	src/plan/criteria/e5-1.ts	de: "import { query } from '../../database/connection.js';",
 anchor	src/plan/criteria/e5-1.ts	de: 'envolverDatosDeTerceros(',
+anchor	src/plan/criteria/e5-1.ts	de: 'envolverDatosDeTerceros(',
+anchor	src/plan/criteria/e5-1.ts	de: "import { query } from '../../database/connection.js';",
 anchor	src/plan/criteria/e5-1.ts	de: 'envolverDatosDeTerceros(data)',
 anchor	src/plan/criteria/e5-1.ts	de: "return 'No precedents for that search.';",
 anchor	src/plan/criteria/e5-1.ts	de: '${UNTRUSTED_OPEN}${cuerpo}${UNTRUSTED_CLOSE}',
@@ -1594,7 +1611,7 @@ anchor	src/plan/criteria/e5-1.ts	de: ' herramientas: SUPERFICIE_INGESTA,',
 anchor	src/plan/criteria/e5-1.ts	de: 'y luego \\`mnemosine pending define ${key}\\`',
 anchor	src/plan/criteria/e5-1.ts	de: "and `POST /v1/webhooks/deliveries/<deliveryId>/retry`.',",
 anchor	src/plan/criteria/e5-1.ts	de: 'Reject it in `mnemosine review`',
-anchor	src/plan/criteria/e5-1.ts	de: "'Cargar la serie del INEGI/DOF: `mnemosine inpc import`, que todavía no existe, es el comando '",
+anchor	src/plan/criteria/e5-1.ts	de: "'Cargar la serie del INEGI/DOF: `mnemosine inpc import --file <archivo> --source <dof|inegi|manual>` es el comando '",
 anchor	src/plan/criteria/e5-1.ts	de: 'const handWritten = isProject ? projectFileCredentialFields(raw) : [];',
 anchor	src/plan/criteria/e5-1.ts	de: ' if (isProjectOrigin(origin)) assertProjectHelperAllowed(name, origin, profile, own);\n',
 anchor	src/plan/criteria/e5-1.ts	de: " if (readProjectHelperPolicy(home, opts.own) === 'never') return { gate: { never: true } };\n",

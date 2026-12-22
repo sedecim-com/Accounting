@@ -32,8 +32,10 @@ import type { AddressInfo } from 'node:net';
 //    them somewhere that never replies.
 // ============================================================
 
+// A uuid: the adapter answers «not found» for any other id (MNE-001-640).
+const EMPLOYEE_ID = '00000000-0000-4000-8000-0000000000a1';
 const EMPLOYEE = {
-  id: 'emp-1', nss: '12345678901', rfc: 'AAA010101AAA', curp: 'AAAA010101HDFXXX01',
+  id: EMPLOYEE_ID, nss: '12345678901', rfc: 'AAA010101AAA', curp: 'AAAA010101HDFXXX01',
   first_name: 'Ana', last_name: 'Ruiz', second_last_name: 'Lara', sbc: '500.00',
 };
 
@@ -62,7 +64,7 @@ const ENTITY = '00000000-0000-0000-0000-0000000000e1';
 const sbcField = (content: string) => content.split('\r\n')[0].slice(134, 141);
 
 const movement = (new_sbc?: unknown) => ({
-  employee_id: 'emp-1',
+  employee_id: EMPLOYEE_ID,
   movement_type: 'mod_salario' as const,
   effective_date: '2026-09-01',
   ...(new_sbc === undefined ? {} : { new_sbc: new_sbc as string }),

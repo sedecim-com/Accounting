@@ -5,9 +5,8 @@ import { AccountingError, ConflictError } from '../../utils/errors.js';
 import { createDraft, type DraftPayload } from '../../ai/draft-service.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { todayFor } from '../policy/today.js';
-import { reclassRoles } from './iva-cash-basis.js';
+import { CASH_RECLASS_PRODUCER, CASH_RECLASS_REFERENCE_PREFIX, reclassRoles } from './iva-cash-basis.js';
 import { APPLICATION_CREDIT_DATE } from '../sat/diot/hechos.js';
-import { CASH_RECLASS_PRODUCER, CASH_RECLASS_REFERENCE_PREFIX } from '../ap/cash-deductibility.js';
 
 // ============================================================
 // THE VAT OF A BILL RECLASSIFIED AS NON-DEDUCTIBLE, LEFT IN 1130
@@ -26,12 +25,18 @@ import { CASH_RECLASS_PRODUCER, CASH_RECLASS_REFERENCE_PREFIX } from '../ap/cash
 // The CFDI ingestion never posted such a bill (MNE-001-906, part 1: the answer
 // could not reach `bill inbox run`), so the census reads the AP door's drafts.
 //
+// MNE-001-1189 · The door no longer writes this state: its draft credits the
+// VAT a payment released in 1130 and only the rest in 1135, and once approved
+// the bill releases nothing more. The census still names the drafts written
+// before (what was already done): what a reclassification took back from 1130
+// itself is not left there, so a draft of the door today is not named.
+//
 // THE CENSUS reads and writes nothing: four statements per entity, none per
 // bill. Per bill, what its standing reclassification took out of 1135, what
 // its live payments released to 1130 (the release each stored), the lesser of
-// the two (the non-creditable VAT in 1130), what the corrections of this file
-// put back, and what a later payment will still release. By month of the
-// credit day (the DIOT's and the IVA paper's, `APPLICATION_CREDIT_DATE`), with
+// the two (the non-creditable VAT in 1130) and what the corrections of this
+// file put back. By month of the credit day (the DIOT's and the IVA paper's,
+// `APPLICATION_CREDIT_DATE`), with
 // whether that month's IVA return is kept as filed: the complementary return
 // is named, never filed or proposed.
 //
@@ -42,12 +47,13 @@ import { CASH_RECLASS_PRODUCER, CASH_RECLASS_REFERENCE_PREFIX } from '../ap/cash
 // is not open or its month is filed, the closed-period key of the panel
 // decides (`CLOSED_PERIOD_POLICY`): only its current-period answer dates it
 // today. The system never posts it and reopens nothing. Neither the release
-// cap nor the DIOT read its entry.
+// cap nor the DIOT read its entry; since MNE-001-1189 both read the
+// reclassification itself, so the bill's later payments release and credit
+// nothing.
 //
 // NEVER TWICE: the entity's row is locked; a bill with a draft awaiting review
 // is not drafted again; what corrections that stand put back is netted per
-// bill, so a payment after one names exactly that bill again, and a reversed
-// correction names it again too.
+// bill, so a reversed correction names that bill again.
 // ============================================================
 
 /** The panel key (ADR-0006), read for each request by `draftNonDeductibleVatCorrection`. */
@@ -75,14 +81,16 @@ export interface NonDeductibleVatFinding {
   moved: string;
   /** What the bill's live payments released from 1135 to 1130. */
   released: string;
-  /** The lesser of the two: the non-creditable VAT in 1130. */
+  /**
+   * The lesser of the two: the non-creditable VAT in 1130. MNE-001-1189: less
+   * what the reclassification itself credited in 1130 (a draft of the door
+   * since then), taken from the earliest releases.
+   */
   inCreditable: string;
   /** What the corrections that stand put back into 1135. */
   corrected: string;
   /** `inCreditable − corrected`. */
   open: string;
-  /** `moved − inCreditable`: a later payment releases it to 1130 again. */
-  toBeReleased: string;
   byMonth: Array<{ month: string; amount: string; filed: boolean }>;
   /** The correction of this bill awaiting review, if any. */
   pendingDraft: string | null;
@@ -105,19 +113,20 @@ SELECT b.id AS bill_id, b.bill_number,
        (b.currency_code IS NOT NULL AND b.currency_code <> le.functional_currency) AS foreign,
        string_agg(DISTINCT je.entry_number, ', ') AS entries,
        to_char(MAX(je.entry_date), 'YYYY-MM-DD') AS reclass_day,
-       SUM(COALESCE(l.credit_amount, 0) - COALESCE(l.debit_amount, 0))::text AS moved
+       SUM(COALESCE(l.credit_amount, 0) - COALESCE(l.debit_amount, 0)) FILTER (WHERE ar.role = $3)::text AS moved,
+       COALESCE(SUM(COALESCE(l.credit_amount, 0) - COALESCE(l.debit_amount, 0)) FILTER (WHERE ar.role = $6), 0)::text AS taken
   FROM ai_drafts d
   JOIN journal_entries je ON je.id = d.journal_entry_id AND je.entity_id = d.entity_id
   JOIN journal_entry_lines l ON l.journal_entry_id = je.id
   JOIN account_roles ar ON ar.account_id = l.account_id AND ar.entity_id = je.entity_id
-                       AND ar.qualifier IS NULL AND ar.role = $3
+                       AND ar.qualifier IS NULL AND ar.role IN ($3, $6)
   JOIN bills b ON b.entity_id = d.entity_id AND d.payload->>'reference' = $4 || b.id::text
   JOIN legal_entities le ON le.id = b.entity_id
  WHERE d.tenant_id = $1 AND d.entity_id = $2 AND d.ai_model = $5 AND d.status = 'approved'
    AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL
    AND b.status NOT IN ('void', 'cancelled')
  GROUP BY b.id, b.bill_number, b.currency_code, le.functional_currency
-HAVING SUM(COALESCE(l.credit_amount, 0) - COALESCE(l.debit_amount, 0)) > 0
+HAVING SUM(COALESCE(l.credit_amount, 0) - COALESCE(l.debit_amount, 0)) FILTER (WHERE ar.role = $3) > 0
  ORDER BY b.bill_number COLLATE "C", b.id`;
 
 // Their live applications, in the order they were credited.
@@ -153,10 +162,10 @@ const fmt = (d: Decimal): string => d.toFixed(SCALE);
 /** THE CENSUS. Writes nothing. */
 export async function censusNonDeductibleVat(scope: Scope, client?: pg.PoolClient): Promise<NonDeductibleVatCensus> {
   const work = async (c: pg.PoolClient): Promise<NonDeductibleVatCensus> => {
-    const pending = reclassRoles('received').from;
+    const { from: pending, to: creditable } = reclassRoles('received');
     const bills = (await c.query<{
-      bill_id: string; bill_number: string; foreign: boolean; entries: string; reclass_day: string; moved: string;
-    }>(RECLASSIFIED, [scope.tenantId, scope.entityId, pending, CASH_RECLASS_REFERENCE_PREFIX, CASH_RECLASS_PRODUCER])).rows;
+      bill_id: string; bill_number: string; foreign: boolean; entries: string; reclass_day: string; moved: string; taken: string;
+    }>(RECLASSIFIED, [scope.tenantId, scope.entityId, pending, CASH_RECLASS_REFERENCE_PREFIX, CASH_RECLASS_PRODUCER, creditable])).rows;
     const filedMonths = (await c.query<{ month: string }>(FILED, [scope.entityId])).rows.map((r) => r.month);
     if (bills.length === 0) return { findings: [], filedMonths };
 
@@ -171,6 +180,10 @@ export async function censusNonDeductibleVat(scope: Scope, client?: pg.PoolClien
     const findings: NonDeductibleVatFinding[] = [];
     for (const b of bills) {
       const moved = new Decimal(b.moved);
+      // MNE-001-1189: what the reclassification took out of 1130 itself; those releases are not left there.
+      let taken = Decimal.max(new Decimal(b.taken), 0);
+      const reach = moved.plus(taken);
+      let reached = new Decimal(0);
       // A payment that waits for its check to clear has released nothing yet.
       const credited = apps.filter((a) => a.bill_id === b.bill_id && a.credit_date !== null);
       const unstored = credited.filter((a) => a.stored === null).length;
@@ -180,7 +193,11 @@ export async function censusNonDeductibleVat(scope: Scope, client?: pg.PoolClien
       let lastDay = b.reclass_day;
       for (const a of credited.filter((x) => x.stored !== null)) {
         released = released.plus(a.stored!);
-        const share = Decimal.min(new Decimal(a.stored!), Decimal.max(moved.minus(inCreditable), 0));
+        let share = Decimal.min(new Decimal(a.stored!), Decimal.max(reach.minus(reached), 0));
+        reached = reached.plus(share);
+        const back = Decimal.min(share, taken);
+        taken = taken.minus(back);
+        share = share.minus(back);
         if (share.lessThanOrEqualTo(0)) continue;
         inCreditable = inCreditable.plus(share);
         const month = a.credit_date!.slice(0, 7);
@@ -190,7 +207,6 @@ export async function censusNonDeductibleVat(scope: Scope, client?: pg.PoolClien
       const mine = corrections.filter((x) => x.bill_id === b.bill_id);
       const corrected = mine.filter((x) => x.status === 'approved').reduce((s, x) => s.plus(x.back), new Decimal(0));
       const open = inCreditable.minus(corrected);
-      const toBeReleased = moved.minus(inCreditable);
 
       const reasons: NonDeductibleVatFinding['reasons'] = [];
       if (unstored > 0) {
@@ -203,12 +219,12 @@ export async function censusNonDeductibleVat(scope: Scope, client?: pg.PoolClien
         reasons.push({ code: 'over_corrected', detail: `the corrections that stand put back ${fmt(corrected)}, more than the ${fmt(inCreditable)} released: a payment was undone after them; reverse the correction and run this again` });
       }
       const pendingDraft = mine.find((x) => x.status === 'pending_review')?.id ?? null;
-      if (open.abs().lessThanOrEqualTo(NOISE) && toBeReleased.lessThanOrEqualTo(NOISE) && reasons.length === 0 && !pendingDraft) continue;
+      if (open.abs().lessThanOrEqualTo(NOISE) && reasons.length === 0 && !pendingDraft) continue;
 
       findings.push({
         billId: b.bill_id, billNumber: b.bill_number, reclassEntries: b.entries,
         moved: fmt(moved), released: fmt(released), inCreditable: fmt(inCreditable),
-        corrected: fmt(corrected), open: fmt(open), toBeReleased: fmt(toBeReleased),
+        corrected: fmt(corrected), open: fmt(open),
         byMonth: [...months].sort(([x], [y]) => (x < y ? -1 : 1))
           .map(([month, amount]) => ({ month, amount: fmt(amount), filed: filed.has(month) })),
         pendingDraft, lastDay, reasons,

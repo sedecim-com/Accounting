@@ -32,6 +32,37 @@ cumplir). Consecuencias de registro:
   ISR el ingreso se acumula completo al primero de CFDI, prestación o cobro
   (LISR art. 17 fr. I): el papel del pago provisional suma el abono neto del año
   a la 2158, así que no lo restes a mano.
+- **Anticipo de clientes cobrado (2150, rol `anticipo_clientes`):** en libros
+  es pasivo hasta que se aplica a su factura; para el ISR es ingreso al
+  cobrarse. La LISR, en el texto de la Cámara de Diputados
+  (https://www.diputados.gob.mx/LeyesBiblio/pdf/LISR.pdf, «Última Reforma DOF
+  13-11-2026», leído el 2026-12-17), art. 17: «se considera que los ingresos
+  se obtienen, en aquellos casos no previstos en otros artículos de la misma,
+  en las fechas que se señalan conforme a lo siguiente tratándose de: I.
+  Enajenación de bienes o prestación de servicios, cuando se dé cualquiera de
+  los siguientes supuestos, el que ocurra primero: a) Se expida el
+  comprobante fiscal que ampare el precio o la contraprestación pactada. b)
+  Se envíe o entregue materialmente el bien o cuando se preste el servicio.
+  c) Se cobre o sea exigible total o parcialmente el precio o la
+  contraprestación pactada, aun cuando provenga de anticipos.» Qué hace con
+  eso el papel del pago provisional (`filing workpaper generate --form isr`)
+  lo decide la clave del panel `provisional_isr_customer_advances`
+  (MNE-001-914). Con `add` (por omisión: el pago nunca queda corto) suma a los
+  ingresos nominales el abono neto del año a las cuentas de ese rol de los
+  cobros registrados con su tratamiento de IVA (`receipt record --tax-rate`,
+  o el excedente de un cobro que toma el de sus facturas), por su base y ya
+  sin IVA: el cobro abona la base, su aplicación a
+  la factura la carga mientras la factura abona el ingreso, así que la venta
+  cuenta una sola vez; un traspaso entre clientes no suma nada. Lo nombra el
+  aviso `ISR-WP-ADVANCES-ADDED` con cuenta e importe, y el renglón de ingresos
+  nominales se traza a la 2150 y a las pólizas de esos cobros. El efectivo a
+  cuenta sin tratamiento todavía lleva su IVA y un CFDI de anticipo se abonó
+  por su documento: siguen en el aviso `ISR-WP-ADVANCES` con su importe, para
+  que una persona los sume sin IVA al declarar, menos los ya facturados. Con
+  `warn_only` no se suma nada y el aviso lista todo lo abonado a la 2150 en el
+  año, como antes de la clave. Ejemplo: ventas 800,000.00, coeficiente
+  0.1000, tasa 30 %: 80,000.00 y 24,000.00 sin el anticipo; con un anticipo de
+  116,000.00 al 16 % (base 100,000.00 en la 2150), 90,000.00 y 27,000.00.
 - **Utilidad en venta de activo fijo (4330, rol `utilidad_venta_activo`):** es
   la utilidad CONTABLE que deja `asset dispose --proceeds`, no un ingreso del
   pago provisional (revisión de decisiones #1505). La LISR, en el texto de la
@@ -44,17 +75,78 @@ cumplir). Consecuencias de registro:
   bienes … deducirá, en el ejercicio en que esto ocurra, la parte aún no
   deducida», actualizada por el factor del párrafo siguiente. Por eso el papel
   del pago provisional (`filing workpaper generate --form isr`) deja fuera de
-  los ingresos nominales las cuentas de ese rol y las muestra aparte. La
-  ganancia fiscal de cada venta (el precio menos el monto original pendiente de
-  deducir, actualizado por INPC) la dará la cédula por venta de la
-  MNE-001-1045, que todavía no existe: mientras tanto, cada venta del año hasta
-  el mes del pago bloquea el papel con `ISR-WP-ASSET-SALE-FISCAL-GAIN`, que
-  nombra el activo, la fecha, el precio y el resultado contable, y un
-  movimiento de esas cuentas que no es una venta de `asset dispose` (ni su
-  reversa por `asset restore`) lo bloquea con `ISR-WP-ASSET-GAIN-UNTRACED`.
-  Una venta deshecha con `asset restore` dentro del mismo rango no cuenta. Una
-  pérdida fiscal es deducción de la declaración anual, nunca una resta a los
-  ingresos nominales.
+  los ingresos nominales las cuentas de ese rol y las muestra aparte, y en su
+  lugar suma la ganancia fiscal de cada venta del año hasta el mes del pago,
+  que da una cédula por activo vendido (MNE-001-1045,
+  `src/services/fiscal/asset-sale-tax-schedule.ts`; no postea nada y la lee
+  también el papel anual). La cédula sigue el art. 31 en el mismo texto (copia
+  del sitio de la Cámara de Diputados descargada el 2026-12-15): el monto
+  original de la inversión (el costo de adquisición), menos lo que dedujo el
+  libro fiscal (su columna de `asset book diff`), da «la parte aún no
+  deducida», y «Los contribuyentes ajustarán la deducción determinada en los
+  términos de los párrafos primero y sexto de este artículo, multiplicándola
+  por el factor de actualización correspondiente al periodo comprendido desde
+  el mes en el que se adquirió el bien y hasta el último mes de la primera
+  mitad del periodo en el que el bien haya sido utilizado durante el ejercicio
+  por el que se efectúe la deducción»; «Cuando sea impar el número de meses
+  comprendidos en el periodo en el que el bien haya sido utilizado en el
+  ejercicio, se considerará como último mes de la primera mitad de dicho
+  periodo el mes inmediato anterior al que corresponda la mitad del periodo».
+  El factor es el del art. 6 fr. II, «dividiendo el Índice Nacional de Precios
+  al Consumidor del mes más reciente del periodo, entre el citado índice
+  correspondiente al mes más antiguo de dicho periodo», a cuatro decimales, y
+  nunca menor que 1: el CFF art. 17-A (https://www.diputados.gob.mx/LeyesBiblio/pdf/CFF.pdf,
+  «Última Reforma DOF 09-04-2026», misma copia) dice que «Cuando el resultado
+  de la operación a que se refiere el primer párrafo de este artículo sea
+  menor a 1, el factor de actualización que se aplicará … a los valores de
+  bienes u operaciones de que se traten, será 1». La cédula da el monto
+  original, lo deducido, lo pendiente, el periodo de uso, el mes del factor,
+  el factor, lo actualizado, el precio sin IVA y la ganancia (o la pérdida,
+  negativa). El periodo de uso del año de la venta va de enero (o del mes en
+  que el activo empezó a depreciarse) al último mes que deprecia
+  `asset_disposal_month_depreciation`: el mes anterior a la venta por
+  omisión, que es el de meses completos del primer párrafo del art. 31 y da el
+  factor menor y la ganancia mayor; el mes de la venta con
+  `through_disposal_month`, o cuando ese mes ya tiene renglón. Sin poder
+  calcularla, la venta bloquea el papel con `ISR-WP-ASSET-SALE-FISCAL-GAIN`,
+  que nombra el activo, la fecha, el precio, el resultado contable y el
+  motivo: ningún mes de uso en el año, uno solo (su mitad cae fuera del
+  periodo), un INPC que falta o en otra base, el activo con renglones vivos
+  en el libro que el panel no contabiliza, meses que el libro contabilizado
+  corrió sin renglón fiscal, o un activo que se depreciaba antes del año de
+  la venta sin renglón fiscal de su primer mes (lo deducido en declaraciones
+  anteriores no está en el sistema). Todavía no lee la base fiscal topada de
+  un automóvil (`fixed_assets.tax_base`, MNE-001-916, ver C-6) ni las otras
+  inversiones parcialmente deducibles del art. 36: el último párrafo del art.
+  31 mide su ganancia sobre «el monto original de la inversión deducible
+  disminuido por las deducciones efectuadas sobre dicho monto». Un movimiento de esas cuentas que no
+  es una venta de `asset dispose` (ni su reversa por `asset restore`)
+  bloquea el papel con `ISR-WP-ASSET-GAIN-UNTRACED`. Una venta deshecha con
+  `asset restore` dentro del mismo rango no cuenta. Una pérdida fiscal es
+  deducción de la declaración anual, nunca una resta a los ingresos
+  nominales.
+- **Ingresos que no son acumulables para el ISR (rol
+  `ingreso_no_acumulable_isr`):** en libros son ingreso, pero no entran a los
+  ingresos nominales del pago provisional (revisión de decisiones #1507). La
+  LISR (mismo texto de la Cámara de Diputados, «Última Reforma DOF
+  13-11-2026»): art. 14, «Los ingresos nominales a que se refiere este
+  artículo serán los ingresos acumulables, excepto el ajuste anual por
+  inflación acumulable»; art. 16, último párrafo, «No serán acumulables para
+  los contribuyentes de este Título, los ingresos por dividendos o utilidades
+  que perciban de otras personas morales residentes en México». Qué cuenta
+  lleva esos ingresos lo decide el administrador de la entidad, no el sistema:
+  ninguna siembra mapea el rol (`account role seed` no lo toca), y se asigna
+  cuenta por cuenta con `account role set ingreso_no_acumulable_isr <cuenta>
+  --qualifier <nombre>`, un calificador por cuenta, que deja su fila de
+  auditoría. El papel del pago provisional (`filing workpaper generate --form
+  isr`) deja fuera de los ingresos nominales las cuentas de ingresos con ese
+  rol y las lista con el aviso `ISR-WP-NON-ACCUMULABLE`: cuenta, nombre y lo
+  que movió en el año hasta el mes del pago (abonos menos cargos, sin la
+  póliza de cierre). Todo lo que la cuenta movió queda fuera, así que en ella
+  sólo van esos ingresos. Sin el rol, todas las cuentas de ingresos entran,
+  como antes. Una cuenta que no es de ingresos no cambia nada aunque lleve el
+  rol, y una cuenta de mayor no arrastra a sus subcuentas: se marca la cuenta
+  que recibe las pólizas.
 - **Ingreso por avance de obra (D-2):** requiere medir el grado de avance —
   registro solo con confirmación del usuario.
 - **ONIF 7** (30-ago-2024, en el libro NIF 2026): orientación NO obligatoria
@@ -112,6 +204,37 @@ depreciación · Abono Depreciación acumulada (contra-activo). El umbral
 gasto-vs-activo es política de la entidad (pendiente de política si no está
 definida) — la NIF define QUÉ es PPyE, no el monto mínimo.
 
+- **El tope de la inversión en automóviles (LISR art. 36 fr. II;
+  MNE-001-916).** Texto vigente (Cámara de Diputados, «Última Reforma DOF
+  13-11-2026», https://www.diputados.gob.mx/LeyesBiblio/pdf/LISR.pdf, leído
+  el 2026-12-18): «Las inversiones en automóviles sólo serán deducibles hasta
+  por un monto de $175,000.00. Tratándose de inversiones realizadas en
+  automóviles cuya propulsión sea a través de baterías eléctricas
+  recargables, así como los automóviles eléctricos que además cuenten con
+  motor de combustión interna o con motor accionado por hidrógeno, sólo serán
+  deducibles hasta por un monto de $250,000.00.» Segundo párrafo: «Lo
+  dispuesto en esta fracción no será aplicable tratándose de contribuyentes
+  cuya actividad consista en el otorgamiento del uso o goce temporal de
+  automóviles, siempre y cuando los destinen exclusivamente a dicha
+  actividad.» Las fechas salen de los decretos del índice de reformas
+  (https://www.diputados.gob.mx/LeyesBiblio/ref/lisr.htm): 130,000.00 en la
+  ley del DOF 11-12-2013 (vigor 1-ene-2014); 175,000.00 por el decreto del DOF
+  18-11-2015 («entrará en vigor el 1 de enero de 2016»); los 250,000.00 de
+  eléctricos e híbridos por el del DOF 30-11-2016 (vigor 1-ene-2017). La
+  reforma del DOF 13-11-2026 deja la fracción igual. Están en
+  `legal_parameters` (`income_tax.investment_cap.automobile` y
+  `.electric_automobile`, migración 396). Cómo lo usa el sistema: `asset
+  create --automobile combustion|electric|hybrid` guarda la base fiscal (el
+  costo, a lo más el tope vigente en la fecha de adquisición; antes de 2017 un
+  eléctrico toma el tope general) y la fila del tope de la que salió; `asset
+  edit` la vuelve a medir si cambia el costo o la fecha. Sólo el calendario
+  fiscal aplica la tasa sobre esa base: un automóvil de 400,000.00 al 25 %
+  deduce 43,750.00 al año (3,645.83 al mes) y no 100,000.00, y el contable
+  no cambia. Si el panel postea el calendario fiscal (`base_depreciacion =
+  tasa_lisr`), el mayor lleva lo deducible y la parte no deducible se queda en
+  la ficha. Un camión de la misma clase (art. 34 fr. VI) y el automóvil de una
+  arrendadora que lo destina sólo a arrendar se dan de alta sin la bandera.
+
 ## C-8 — Intangibles
 
 Se capitalizan si son identificables, controlados y con beneficios futuros
@@ -134,6 +257,38 @@ Dividendos por pagar al DECRETO, no al pago), reserva legal (5% de la utilidad
 neta anual hasta 20% del capital social — LGSM art. 20). Ante cualquier póliza
 manual al capital, pide el documento que la soporta.
 
+## B-4 — Estado de cambios en el capital contable (lo que el corpus sabe)
+
+**El texto de la NIF B-4 vigente no está en el corpus** y ningún párrafo suyo
+se cita aquí: está en el libro NIF 2026, de pago (como la B-3, decisión del
+dueño del 17-dic-2026, #1308). Lo que sí se leyó, y dónde:
+- La obligación de formularlo: RCFF art. 33, apartado B, fr. VI, «Formular los
+  estados de posición financiera, de resultados, de variaciones en el capital
+  contable, [...]» (accounting.md, con la liga y la huella del texto).
+- Sus componentes, por la C-11 y la B-6: capital contribuido y capital ganado;
+  en el ganado, las reservas, los resultados acumulados y los ORI (esta
+  sección, C-11, y la fila «Capital ganado» de la tabla de abajo).
+- Que las Mejoras 2026 precisan la B-4 sobre el capital ganado y los ORI
+  netos, sin cambio contable, y que la B-4 de 2028 presenta aparte los
+  ajustes retrospectivos por cambios en políticas y por correcciones de
+  errores, como ajuste al saldo inicial de resultados acumulados (proyecto;
+  «Cambios del CINIF 2026-2028», al final).
+- Que los dividendos a los propietarios van en el estado de cambios en el
+  capital o en notas, nunca en resultados (NIC 1, niif-marco-presentacion.md).
+
+**Lo que este sistema presenta** (`statement equity show`, MNE-001-871,
+src/services/reporting/equity-statement.ts): una columna por componente
+(capital contribuido, reservas, resultados acumulados, resultado del
+ejercicio y ORI) y cinco renglones (saldo inicial, movimientos de
+propietarios, traspasos, resultado integral y saldo final), con el saldo
+final amarrado al capital del balance general; si no casa, sale con código 4.
+Las columnas salen de `fs_category` y de los roles del cierre
+(`resultados_acumulados`, `resultado_del_ejercicio`, `resumen_de_resultados`),
+nunca de un código. El barrido del cierre es un traspaso, no resultado. No hay
+todavía renglón de ajustes retrospectivos: una corrección de errores asentada
+contra resultados acumulados se lee como movimiento de propietarios; dilo si la
+ves.
+
 ## B-15 — Moneda extranjera
 
 - Reconocimiento inicial: tipo de cambio de la FECHA de la transacción.
@@ -150,6 +305,13 @@ manual al capital, pide el documento que la soporta.
 - Nómina devengada: Cargo Sueldos y salarios (+ carga social: IMSS patronal,
   Infonavit, SAR, impuesto sobre nómina) · Abono Sueldos por pagar · Abono
   ISR retenido · Abono IMSS retenido.
+  El sistema lo hace en la póliza de `pay-run post` (MNE-001-941): lleva el
+  ISN por estado (cargo 6119, abono 2137, lo mismo que `tax-deposit list`) y,
+  con la clave del panel `payroll_wages_recognition` en
+  `accrue_at_period_end` (la de omisión), se fecha al fin del periodo y abona
+  el neto a 2160 Sueldos por pagar; una segunda póliza en la fecha de pago
+  carga 2160 contra el banco. Con `on_payment_date`, una sola póliza en la
+  fecha de pago, el neto al banco. El entero del ISN al estado no se registra ahí.
 - **Aguinaldo, vacaciones, prima vacacional**: se devengan DURANTE el año
   (provisión mensual), no de golpe en diciembre (NIF A-1, cap. 20, devengación). El sistema
   lo hace: `runMonthlyProvisions` postea un asiento por corrida y deja la
@@ -168,9 +330,11 @@ manual al capital, pide el documento que la soporta.
   en el reparto de utilidades, reconocido en la Constitución Política de los
   Estados Unidos Mexicanos, se ajustará a las normas siguientes:». Fr. VIII
   («Fracción adicionada DOF 23-04-2021. Reformada DOF 24-12-2024»): «El monto de la participación de utilidades tendrá como límite máximo tres meses del salario del trabajador o el promedio de la participación recibida en los últimos tres años; se aplicará el monto que resulte más favorable al trabajador, y».
-  El tope es POR TRABAJADOR: sólo el reparto lo calcula, y este sistema
-  todavía no reparte. Por eso `ptu close` no lo calcula: lo recibe como
-  cifra capturada con su fuente (`--capped-amount` y `--cap-source`).
+  El tope es POR TRABAJADOR: sólo el reparto lo calcula. `ptu close` no lo
+  calcula: lo recibe como cifra capturada con su fuente (`--capped-amount` y
+  `--cap-source`), y esa cifra es el total repartido de la hoja de
+  `ptu allocate` (MNE-001-943; el texto de los arts. 120 a 127 y su
+  lectura están en el manual de nómina, payroll.md).
 - Beneficios post-empleo / prima de antigüedad: cálculo actuarial — fuera del
   registro automático; refiere al actuario.
 
@@ -197,6 +361,73 @@ decirlo, y el pago salía de más. Si en el ejercicio no se pagó PTU, se captur
 Ejemplo: PTU pagada 80,000.00, mayo resta 10,000.00 (un octavo); a la tasa del
 30 % el ISR causado baja 3,000.00. Nunca digas una cifra de PTU pagada que la
 persona no dio.
+
+**El coeficiente de utilidad del pago provisional (revisión de decisiones
+#1507).** La LISR (mismo texto, leído el 2026-12-17), art. 14 fr. I, toma «el
+coeficiente de utilidad correspondiente al último ejercicio de doce meses por
+el que se hubiera o debió haberse presentado declaración», y uno anterior sólo
+«Cuando en el último ejercicio de doce meses no resulte coeficiente de
+utilidad», «sin que ese ejercicio sea anterior en más de cinco años». La anual
+se presenta «dentro de los tres meses siguientes a la fecha en que termine
+dicho ejercicio» (art. 76 fr. V): la de 2026, a más tardar el 31 de marzo de
+2027. El papel (`filing workpaper generate --form isr`) compara el coeficiente
+capturado con la última declaración presentada o exigible al vencer el pago (el
+día 17 del mes siguiente): si el coeficiente es de un ejercicio anterior y
+ninguna captura dice que las declaraciones de en medio no dieron coeficiente, se
+bloquea con `ISR-WP-COEFFICIENT-STALE`, nombra esos ejercicios y no liquida
+nada; antes calculaba con el coeficiente viejo sin decirlo. Ejemplo: con el
+coeficiente de 2025 (0.1000) e ingresos de 1,000,000.00, enero y febrero de
+2027 (vencen el 17 de febrero y el 17 de marzo) liquidan 100,000.00 de utilidad;
+marzo y abril (vencen el 17 de abril y el 17 de mayo) se bloquean y nombran
+2026. La salida es capturar el coeficiente de 2026 (`annual figure record
+--kind profit_coefficient --year 2026`) o, si esa declaración dio pérdida
+fiscal y ningún coeficiente, decirlo: `annual figure record --kind
+no_profit_coefficient --year 2026 --filed-on <fecha> --source <operación>`, sin
+`--value` (tabla `income_tax_returns_without_coefficient`, de sólo agregar).
+Entonces el papel usa el de 2025. La captura más reciente de un ejercicio
+manda: un coeficiente capturado después del «no dio coeficiente» lo deja sin
+efecto, y al revés. Nunca digas que una declaración dio pérdida: lo dice la
+persona.
+
+**Un coeficiente de cero no se usa (MNE-001-913).** El texto (Cámara de
+Diputados, «Ley del Impuesto sobre la Renta», «Última Reforma DOF 13-11-2026»,
+https://www.diputados.gob.mx/LeyesBiblio/pdf/LISR.pdf, leído el 2026-12-18),
+art. 14 fr. I, primer párrafo: «Se calculará el coeficiente de utilidad
+correspondiente al último ejercicio de doce meses por el que se hubiera o debió
+haberse presentado declaración. Para este efecto, la utilidad fiscal del
+ejercicio por el que se calcule el coeficiente, se dividirá entre los ingresos
+nominales del mismo ejercicio.» Cuarto párrafo: «Cuando en el último ejercicio
+de doce meses no resulte coeficiente de utilidad conforme a lo dispuesto en
+esta fracción, se aplicará el correspondiente al último ejercicio de doce meses
+por el que se tenga dicho coeficiente, sin que ese ejercicio sea anterior en más
+de cinco años a aquél por el que se deban efectuar los pagos provisionales.» Un
+ejercicio sin utilidad no da coeficiente, y un cero liquidaría en nada todos los
+pagos del año. Por eso `annual figure record --kind profit_coefficient --value
+0` se niega (`annual.figure.coefficient_zero`, salida 4) y remite a `--kind
+no_profit_coefficient`. Un cero ya guardado antes de esa negativa no se edita:
+el lector lo salta como una declaración que no dio coeficiente, usa el último
+coeficiente distinto de cero dentro de cinco años y el papel lo dice con el
+aviso `ISR-WP-COEFFICIENT-ZERO-SKIPPED`. Ejemplo: 2025 capturado en 0 (la
+anual presentada el 10 de febrero de 2026) y 2024 en 0.1250; con 1,000,000.00
+de ingresos nominales en enero de 2026, la utilidad estimada es 125,000.00 y el
+impuesto, a la tasa del 30 %, 37,500.00; antes el papel daba 0. Si el
+coeficiente más reciente distinto de cero tiene más de cinco años, no hay
+coeficiente y el papel se bloquea con `ISR-WP-NO-COEFFICIENT`.
+
+**Los pagos provisionales ya hechos salen de lo declarado (MNE-001-912).** La
+LISR, en el mismo texto de la Cámara de Diputados (leído el 2026-12-17), art.
+14 fr. III: «Los pagos provisionales serán las cantidades que resulten de
+aplicar la tasa […] pudiendo acreditarse contra el impuesto a pagar los pagos
+provisionales del mismo ejercicio efectuados con anterioridad». El papel del
+ISR provisional resta, sin bandera, el pago que determinó cada declaración de
+ISR provisional vigente de los meses anteriores del mismo ejercicio, registrada
+con `filing record --form isr` (una complementaria, con `filing correct`, la
+sustituye), y nombra sus acuses. Resta lo determinado y no sólo lo pagado,
+porque el pago es acumulativo desde enero: lo que quedó sin pagar se sigue
+debiendo aparte, y el papel lo avisa con `ISR-WP-PRIOR-PROVISIONAL-UNPAID`.
+`--prior-provisional <importe>` con `--prior-provisional-reason <motivo>`
+sobrescribe la cifra, y el papel dice lo que daban las declaraciones. La
+declaración anual y la PTU pagada no se registran ahí.
 
 **El pago provisional desde 2027: el control de deducciones (#1486).** El papel
 del ISR provisional (`filing workpaper generate --form isr`) aplica desde el
@@ -332,18 +563,18 @@ correrlos: `prepaid list`, `prepaid show`, `depreciation run` y
 
 | Concepto | NIF | El sistema |
 |---|---|---|
-| Anticipos y pagos anticipados (1160) | NIF A-1 cap. 20, C-5 | **Devenga**, corrida mensual idempotente por entidad-periodo. `prepaid create` registra el calendario de un cargo que ya está en la 1160 (no postea); `prepaid run --period` o el paso `amortize-prepaids` de `closing run` postean el mes, al centavo: el último mes lleva el resto, y un calendario que empezó a cuatro decimales postea lo que queda recortado al centavo (MNE-001-862; vale igual para la 2158); `prepaid list` y `prepaid show` lo consultan. Ningún comando cancela ni acorta un calendario |
-| Ingreso cobrado por anticipado (2158) | D-1 | **Devenga** por calendario. `deferred-revenue create` adopta un abono que ya está en la 2158 y registra su calendario (no postea); `deferred-revenue run --period` o el paso `recognize-deferred-revenue` de `closing run` postean el mes: Cargo 2158 · Abono Ingresos. El corte del primer mes lo fija `deferred_revenue_recognition_convention`. Ningún comando lista, cancela ni acorta un calendario. Asignar el precio entre obligaciones, la contraprestación variable y el grado de avance: **sin motor** |
-| Depreciación de propiedades, planta y equipo | C-6 | **Devenga.** `asset create` da de alta el activo (no postea) y niega un costo o un valor de rescate más fino que la unidad mínima de la moneda de los libros, nombrando el importe y sin recortarlo (MNE-001-1043); `depreciation run --period` calcula la corrida y la muestra sin escribir; `depreciation post --period` o el paso `depreciate-assets` de `closing run` postean una póliza por activo. Cada mes se postea al centavo: el acumulado se redondea al centavo y el mes es la diferencia, así que 10,000.00 a 36 meses son 277.78, 277.78, 277.77…; el último mes cierra contra lo posteado y la vida suma su base, y un mes que nunca se posteó no se recupera; un activo que empezó a cuatro decimales sigue al centavo y su fracción queda para la póliza de ajuste de `ledger subcent correct` (MNE-001-862). La base (`base_depreciacion`: vida útil o tasa de la LISR) y el primer mes (`convencion_primer_mes`) los fija el panel; se postea UN solo calendario; cada corrida escribe además el renglón del mes de la otra base (contable o fiscal) con `is_posted = false` y sin póliza, que nunca llega al mayor, y los meses ya corridos lo reciben en la siguiente corrida (MNE-001-885); `asset book diff --as-of` imprime por activo lo contable, lo fiscal y su diferencia temporal (fiscal − contable, insumo de la NIF D-4), en los meses que el libro contabilizado tiene vivos o pasado el fin de su calendario. **Sin componentes:** cada activo es una ficha, sin padre ni partes. **Unidades de producción:** `asset create` rechaza ese método, contable o fiscal, porque nada captura la producción del periodo. A un activo que ya estaba registrado así la corrida no le calcula ni le postea nada: lo omite y lo nombra, en `depreciation post` y en el paso `depreciate-assets`, que ya no falla por eso. `asset edit` lo saca de ahí cambiándole el método (hacia unidades de producción se niega, como en el alta). Su cargo del mes se registra a mano, y la casilla de depreciación del cierre lo cuenta según `depreciacion_faltante_al_cierre`. **MACRS** (Estados Unidos, MNE-001-989): un activo con método `macrs` lleva escrita su clase (`asset create --macrs-class 7-year`); sin ella el alta, `asset edit` y la corrida se niegan nombrando las clases, y cada por ciento de la tabla A-1 de la IRS Pub. 946 es de un ejercicio fiscal de la entidad, sea cual sea el mes de puesta en servicio (fuente citada en mnemosine.md). Capturar la producción: **sin motor** |
-| Baja, venta o retiro de un activo | C-6 | **Baja sin importe y venta: borrador.** La familia `asset` tiene `asset create`, `asset edit`, `asset retire`, `asset dispose`, `asset restore` y `asset category seed`. `asset edit` corrige la ficha (costo, valor de rescate, vida, método, clase MACRS, fechas, cuentas) sólo mientras el activo no tenga una fila de depreciación viva: con una fila viva se niega y nombra las pólizas que hay que reversar antes; no postea nada y deja su fila de auditoría con el motivo. `asset retire <activo> --effective <fecha> --reason` SACA DE USO: deja el activo `inactive` con su fecha y su motivo en la auditoría; la corrida, su plan y el paso `depreciate-assets` dejan de depreciarlo, y la casilla de depreciación del cierre lo nombra como retirado; no postea nada, el activo sigue en los libros con su costo y su depreciación acumulada, y los meses ya contabilizados desde esa fecha se quedan y se nombran. `asset retire --undo --reason` lo devuelve al uso y nombra los meses que quedaron sin depreciación, sin correrlos. `asset dispose <activo> --date <fecha> --reason [--dry-run]` DA DE BAJA sin recibir nada (desecho, donación, siniestro): deja en `mnemosine review` UN borrador que abona el costo a la cuenta del activo, carga la depreciación acumulada de sus renglones vivos a su cuenta (costo y acumulada leídos al centavo) y lleva el valor en libros a pérdida (rol `perdida_baja_activo`, 6330; `account role seed` lo agrega a una entidad anterior); el corpus no trae el párrafo de baja de la C-6, y el resultado es el de la IAS 16 que resume niif-activos.md (contraprestación menos valor en libros, en resultados). No postea nada: el activo se sigue depreciando hasta que una persona aprueba el borrador; al aprobarlo queda `disposed` con su fecha, importe 0, método `no_proceeds` y la pérdida, la corrida lo salta y la casilla lo nombra como dado de baja. Qué meses se deprecian antes lo decide `asset_disposal_month_depreciation`: `through_previous_month` (por omisión) hasta el mes anterior a la baja, `through_disposal_month` hasta el mes de la baja, que debe contabilizarse primero; un mes vivo posterior se niega nombrando su póliza, y los meses de su vida sin renglón se nombran y la pérdida los absorbe. Un activo retirado se puede dar de baja; uno dado de baja, ni retirarse ni darse de baja otra vez. La aprobación se niega si la depreciación acumulada, el costo o la fecha cambiaron desde el borrador. La venta (MNE-001-879 parte 3) es la misma orden con `--proceeds <importe> --proceeds-account <cuenta>`: el importe va sin IVA y al centavo, se carga a la cuenta que la persona nombra (un banco, o una cuenta por cobrar que no sea la de control de clientes, que se niega porque un renglón sin factura abriría la diferencia del auxiliar al cierre), y la diferencia contra el valor en libros va a utilidad (rol `utilidad_venta_activo`, 4330, otros ingresos) o a pérdida (6330); al aprobarse el activo queda con el importe, método `sale` y la utilidad o pérdida, y una corrección que cambie el importe o su cuenta se niega. Con `--cfdi-uuid <uuid>` en lugar de `--proceeds` (MNE-001-1028), el precio (SubTotal menos Descuento) y el IVA salen del CFDI de Ingreso que la entidad emitió por la venta (LIVA arts. 1o., 8o., 9o. fr. IV y 12: la venta de un bien usado por una empresa causa IVA): el borrador carga el total a la cuenta nombrada, abona el IVA al rol `iva_trasladado` (2120) y queda ligado al pre-registro del CFDI; mientras espera, `cfdi post` lo niega, y al aprobarse el CFDI se cierra como esa venta, sin factura de cliente, de modo que el precio nunca entra a 4100. Se niegan un PPD en libros mexicanos (el IVA se causa al cobrarse, art. 1o.-B, y la baja no tiene factura cuyo cobro lo libere), otra moneda y otros impuestos. Sin el CFDI, la venta va sin IVA, y en libros mexicanos `--proceeds` declara su tratamiento con `--vat-treatment` (revisión de decisiones #1505; LIVA art. 9o., texto leído el 2026-12-15 en https://www.diputados.gob.mx/LeyesBiblio/pdf/LIVA.pdf, última reforma DOF 12-11-2021): la fr. IV exenta «Bienes muebles usados, a excepción de los enajenados por empresas», así que la venta de un activo usado por una empresa causa IVA a la tasa del art. 1o.; sólo `exempt_land` («El suelo», fr. I) y `exempt_housing` (construcciones «destinadas o utilizadas para casa habitación», fr. II) van sin IVA, y `cfdi_to_follow` es la venta gravada cuyo CFDI está por llegar (CFF art. 29: se expide por el acto). Sin tratamiento se niega nombrando la fr. IV (`dispose_vat_treatment_required`); con `--cfdi-uuid`, sin venta o en libros que no son mexicanos, el tratamiento se niega como sobrante. El tratamiento queda en el `sale` del borrador. Una venta `cfdi_to_follow`, pendiente o aprobada y no reversada, sale en el papel de trabajo del IVA de su mes como hallazgo bloqueante `IVA-WP-ASSET-SALE-AWAITS-CFDI`, con su precio y su IVA pendiente a la tasa de `vat.standard_rate` en la fecha de la venta (50,000.00 → 8,000.00; migración 383), hasta que un CFDI quede ligado a su borrador (`ai_drafts.pre_registration_id`, la liga de la MNE-001-1061); hoy se liga deshaciendo la baja (`asset restore`, o rechazando el borrador) y dándola de baja otra vez con `--cfdi-uuid`. La ganancia fiscal (LISR art. 31, con INPC) no va en esta póliza, y el papel de trabajo del IVA cuenta el IVA de la venta en el mes en que su póliza lo abona a 2120 (LIVA arts. 1o.-B y 11: un PUE se cobra al venderse), lo resta en el mes de `asset restore`, y deja la venta fuera de la proporción del IVA acreditable (art. 5o.-C fr. II). La póliza de una baja aprobada no se reversa ni se anula sola: `entry reverse`, `entry void` y toda otra puerta que reversa una póliza la rechazan mientras el activo siga dado de baja (`ASSET_DISPOSAL_NOT_REVERSIBLE`), nombrando el activo y sin escribir nada. Una persona deshace la baja con `asset restore <activo> --reason [--date]`: en una sola transacción el activo vuelve al estado que tenía antes de la baja, se limpian sus cuatro columnas de baja y la póliza se reversa en un periodo abierto; los meses de su vida desde la baja sin renglón vivo se nombran y la corrida los vuelve a tomar, y si uno de ellos, o el de la reversa, está cerrado (`hard_close` o `locked`) se niega nombrándolo. Un activo que estaba retirado vuelve retirado. Deshacer una venta reversa la póliza entera, con su importe, su IVA y su utilidad o pérdida, y deja abierto otra vez el CFDI que tenía ligado |
-| Inventarios y costo de ventas | C-4 | **Sin motor.** No hay catálogo de artículos, fórmula de costeo, costo de ventas al facturar ni comparación contra el valor neto de realización; las tablas `inventory_*` existen sin lector ni escritor. Sólo existe la política `lleva_inventarios` (por omisión `directo`): con `perpetuos`, el clasificador de CFDI ofrece cargar la compra a Inventarios (1140), a cualquier importe si el proveedor está marcado como de mercancía para reventa (`vendor edit --supplies-merchandise yes`, #1508); con `directo`, la compra a ese proveedor va a Costo de ventas (5100, rol `costo_ventas`). La salida a Costo de ventas al vender no la postea nadie |
-| Intangibles | C-8 | **Sin motor.** `asset category seed` siembra seis clases, todas tangibles (LISR arts. 34 y 35 a una entidad mexicana; tabla B-1 de la IRS Pub. 946 a una de Estados Unidos, MNE-001-990), ningún comando crea otra, y el catálogo base no trae cuenta de intangibles |
+| Anticipos y pagos anticipados (1160) | NIF A-1 cap. 20, C-5 | **Devenga**, corrida mensual idempotente por entidad-periodo. `prepaid create` registra el calendario de un cargo que ya está en la 1160 (no postea); `prepaid run --period` o el paso `amortize-prepaids` de `closing run` postean el mes, al centavo: el último mes lleva el resto, y un calendario que empezó a cuatro decimales postea lo que queda recortado al centavo (MNE-001-862; vale igual para la 2158); `prepaid list` y `prepaid show` lo consultan. `prepaid cancel <id> --date --reason [--refund-account] [--dry-run]` termina un calendario antes de tiempo (MNE-001-888): deja en `mnemosine review` UN borrador por lo que el mayor todavía tiene del calendario (su total menos sus renglones vivos, al centavo), Cargo Gasto (o la cuenta que la persona nombre si el proveedor devuelve la prima: un banco o una cuenta por cobrar que no sea la de control) · Abono 1160, y deja su fila de auditoría con el motivo; un mes corrido después del mes de la cancelación se niega nombrando su póliza. No postea nada: el calendario sigue corriendo hasta que una persona aprueba el borrador; al aprobarlo queda `cancelled` y la corrida y la casilla del cierre lo saltan, y la aprobación se niega si el remanente o la fecha cambiaron desde el borrador. El corpus no trae el párrafo de la C-5 sobre un anticipo que deja de dar beneficio: el borrador sólo mueve lo que el mayor tiene a donde la persona dice. Ningún comando acorta un calendario sin terminarlo |
+| Ingreso cobrado por anticipado (2158) | D-1 | **Devenga** por calendario. `deferred-revenue create` adopta un abono que ya está en la 2158 y registra su calendario (no postea); `deferred-revenue run --period` o el paso `recognize-deferred-revenue` de `closing run` postean el mes: Cargo 2158 · Abono Ingresos. El corte del primer mes lo fija `deferred_revenue_recognition_convention`. `deferred-revenue cancel <id> --date --remainder return|recognize --reason [--refund-account] [--dry-run]` es el espejo de `prepaid cancel` (MNE-001-888): el borrador carga la 2158 por lo que queda y abona Ingresos (`recognize`) o la cuenta que la persona nombre (`return`, obligatoria; ni la de control de clientes ni la de proveedores). Si el remanente se devuelve o se reconoce es un hecho del contrato, no una política: se pregunta cada vez, sin valor por omisión ni clave del panel. No emite la nota de crédito. El corpus no trae el párrafo de la D-1 sobre un contrato terminado antes de tiempo. Ningún comando lista ni acorta un calendario. Asignar el precio entre obligaciones, la contraprestación variable y el grado de avance: **sin motor** |
+| Depreciación de propiedades, planta y equipo | C-6 | **Devenga.** `asset create` da de alta el activo (no postea) y niega un costo o un valor de rescate más fino que la unidad mínima de la moneda de los libros, nombrando el importe y sin recortarlo (MNE-001-1043), y `asset edit` niega por la misma clave el que la persona teclea así, mientras un activo guardado a cuatro decimales antes se sigue editando en lo demás (MNE-001-1179); `depreciation run --period` calcula la corrida y la muestra sin escribir; `depreciation post --period` o el paso `depreciate-assets` de `closing run` postean una póliza por activo. Cada mes se postea al centavo: el acumulado se redondea al centavo y el mes es la diferencia, así que 10,000.00 a 36 meses son 277.78, 277.78, 277.77…; el último mes cierra contra lo posteado y la vida suma su base, y un mes que nunca se posteó no se recupera; un activo que empezó a cuatro decimales sigue al centavo y su fracción queda para la póliza de ajuste de `ledger subcent correct` (MNE-001-862). La base (`base_depreciacion`: vida útil o tasa de la LISR) y el primer mes (`convencion_primer_mes`) los fija el panel; se postea UN solo calendario; cada corrida escribe además el renglón del mes de la otra base (contable o fiscal) con `is_posted = false` y sin póliza, que nunca llega al mayor, y los meses ya corridos lo reciben en la siguiente corrida (MNE-001-885); `asset book diff --as-of` imprime por activo lo contable, lo fiscal y su diferencia temporal (fiscal − contable, insumo de la NIF D-4), en los meses que el libro contabilizado tiene vivos o pasado el fin de su calendario. **Sin componentes:** cada activo es una ficha, sin padre ni partes. **Unidades de producción:** `asset create` rechaza ese método, contable o fiscal, porque nada captura la producción del periodo. A un activo que ya estaba registrado así la corrida no le calcula ni le postea nada: lo omite y lo nombra, en `depreciation post` y en el paso `depreciate-assets`, que ya no falla por eso. `asset edit` lo saca de ahí cambiándole el método (hacia unidades de producción se niega, como en el alta). Su cargo del mes se registra a mano, y la casilla de depreciación del cierre lo cuenta según `depreciacion_faltante_al_cierre`. **MACRS** (Estados Unidos, MNE-001-989): un activo con método `macrs` lleva escrita su clase (`asset create --macrs-class 7-year`); sin ella el alta, `asset edit` y la corrida se niegan nombrando las clases, y cada por ciento de la tabla A-1 de la IRS Pub. 946 es de un ejercicio fiscal de la entidad, sea cual sea el mes de puesta en servicio (fuente citada en mnemosine.md). Capturar la producción: **sin motor** |
+| Baja, venta o retiro de un activo | C-6 | **Baja sin importe y venta: borrador.** La familia `asset` tiene `asset create`, `asset edit`, `asset retire`, `asset dispose`, `asset restore`, `asset category seed` y `asset category create`. `asset edit` corrige la ficha (costo, valor de rescate, vida, método, clase MACRS, fechas, cuentas) sólo mientras el activo no tenga una fila de depreciación viva: con una fila viva se niega y nombra las pólizas que hay que reversar antes; no postea nada y deja su fila de auditoría con el motivo. `asset retire <activo> --effective <fecha> --reason` SACA DE USO: deja el activo `inactive` con su fecha y su motivo en la auditoría; la corrida, su plan y el paso `depreciate-assets` dejan de depreciarlo, y la casilla de depreciación del cierre lo nombra como retirado; no postea nada, el activo sigue en los libros con su costo y su depreciación acumulada, y los meses ya contabilizados desde esa fecha se quedan y se nombran. `asset retire --undo --reason` lo devuelve al uso y nombra los meses que quedaron sin depreciación, sin correrlos. `asset dispose <activo> --date <fecha> --reason [--dry-run]` DA DE BAJA sin recibir nada (desecho, donación, siniestro): deja en `mnemosine review` UN borrador que abona el costo a la cuenta del activo, carga la depreciación acumulada de sus renglones vivos a su cuenta (costo y acumulada leídos al centavo) y lleva el valor en libros a pérdida (rol `perdida_baja_activo`, 6330; `account role seed` lo agrega a una entidad anterior); el corpus no trae el párrafo de baja de la C-6, y el resultado es el de la IAS 16 que resume niif-activos.md (contraprestación menos valor en libros, en resultados). No postea nada: el activo se sigue depreciando hasta que una persona aprueba el borrador; al aprobarlo queda `disposed` con su fecha, importe 0, método `no_proceeds` y la pérdida, la corrida lo salta y la casilla lo nombra como dado de baja. Qué meses se deprecian antes lo decide `asset_disposal_month_depreciation`: `through_previous_month` (por omisión) hasta el mes anterior a la baja, `through_disposal_month` hasta el mes de la baja, que debe contabilizarse primero; un mes vivo posterior se niega nombrando su póliza, y los meses de su vida sin renglón se nombran y la pérdida los absorbe. Un activo retirado se puede dar de baja; uno dado de baja, ni retirarse ni darse de baja otra vez. La aprobación se niega si la depreciación acumulada, el costo o la fecha cambiaron desde el borrador. La venta (MNE-001-879 parte 3) es la misma orden con `--proceeds <importe> --proceeds-account <cuenta>`: el importe va sin IVA y al centavo, se carga a la cuenta que la persona nombra (un banco, o una cuenta por cobrar que no sea la de control de clientes, que se niega porque un renglón sin factura abriría la diferencia del auxiliar al cierre), y la diferencia contra el valor en libros va a utilidad (rol `utilidad_venta_activo`, 4330, otros ingresos) o a pérdida (6330); al aprobarse el activo queda con el importe, método `sale` y la utilidad o pérdida, y una corrección que cambie el importe o su cuenta se niega. Con `--cfdi-uuid <uuid>` en lugar de `--proceeds` (MNE-001-1028), el precio (SubTotal menos Descuento) y el IVA salen del CFDI de Ingreso que la entidad emitió por la venta (LIVA arts. 1o., 8o., 9o. fr. IV y 12: la venta de un bien usado por una empresa causa IVA): el borrador carga el total a la cuenta nombrada, abona el IVA al rol `iva_trasladado` (2120) y queda ligado al pre-registro del CFDI; mientras espera, `cfdi post` lo niega, y al aprobarse el CFDI se cierra como esa venta, sin factura de cliente, de modo que el precio nunca entra a 4100. Se niegan un PPD en libros mexicanos (el IVA se causa al cobrarse, art. 1o.-B, y la baja no tiene factura cuyo cobro lo libere), otra moneda y otros impuestos. Sin el CFDI, la venta va sin IVA, y en libros mexicanos `--proceeds` declara su tratamiento con `--vat-treatment` (revisión de decisiones #1505; LIVA art. 9o., texto leído el 2026-12-15 en https://www.diputados.gob.mx/LeyesBiblio/pdf/LIVA.pdf, última reforma DOF 12-11-2021): la fr. IV exenta «Bienes muebles usados, a excepción de los enajenados por empresas», así que la venta de un activo usado por una empresa causa IVA a la tasa del art. 1o.; sólo `exempt_land` («El suelo», fr. I) y `exempt_housing` (construcciones «destinadas o utilizadas para casa habitación», fr. II) van sin IVA, y `cfdi_to_follow` es la venta gravada cuyo CFDI está por llegar (CFF art. 29: se expide por el acto). Sin tratamiento se niega nombrando la fr. IV (`dispose_vat_treatment_required`); con `--cfdi-uuid`, sin venta o en libros que no son mexicanos, el tratamiento se niega como sobrante. El tratamiento queda en el `sale` del borrador. Una venta `cfdi_to_follow`, pendiente o aprobada y no reversada, sale en el papel de trabajo del IVA de su mes como hallazgo bloqueante `IVA-WP-ASSET-SALE-AWAITS-CFDI`, con su precio y su IVA pendiente a la tasa de `vat.standard_rate` en la fecha de la venta (50,000.00 → 8,000.00; migración 383), hasta que un CFDI quede ligado a su borrador (`ai_drafts.pre_registration_id`, la liga de la MNE-001-1061); aprobada la venta, `asset sale apply <activo> --cfdi-uuid <uuid> --reason` liga el CFDI que llegó después (MNE-001-1061): su precio (SubTotal menos Descuento) debe ser el importe aprobado, su IVA se contabiliza en una póliza propia (`source_type` `asset_sale_vat`, cargo a la cuenta del importe y abono a `iva_trasladado`) con la fecha de la venta, porque un PUE se cobra al venderse (LIVA arts. 1o.-B y 11), el borrador toma el CFDI y su pre-registro se cierra como esa venta; `cfdi post` lo niega nombrando el activo, y un CFDI que contradice el tratamiento declarado (exenta con IVA, `cfdi_to_follow` sin IVA) o de otro precio se niega; mientras el borrador espera, se rechaza y se da de baja otra vez con `--cfdi-uuid`. La ganancia fiscal (LISR art. 31, con INPC) no va en esta póliza, y el papel de trabajo del IVA cuenta el IVA de la venta en el mes en que su póliza lo abona a 2120 (LIVA arts. 1o.-B y 11: un PUE se cobra al venderse) y deja la venta fuera de la proporción del IVA acreditable (art. 5o.-C fr. II). Si la Fecha del CFDI es de otro mes que esa póliza, el papel no mueve el IVA: lo nombra con el aviso `IVA-WP-ASSET-SALE-CFDI-OTHER-MONTH` y las dos fechas, porque el IVA se causa el día en que se cobra el precio y ninguna de las dos lo prueba; una persona revisa ese día y, si fue de otro mes, lo declara en ese mes (MNE-001-1062). En qué mes sale ese IVA cuando `asset restore` deshace la venta lo decide `asset_sale_restore_iva` (revisión de decisiones #1507): con `keep_caused` (por omisión) el IVA de un CFDI cuenta una sola vez, en el mes de su primera baja, y se queda ahí mientras el CFDI siga vigente, porque una restauración no devuelve dinero y sólo una restitución documentada que identifique el CFDI original lo saca (LIVA art. 7o.): ni el mes de la restauración ni el de una baja posterior con el mismo CFDI lo mueven, una nota de crédito lo saca en el mes de su póliza y un CFDI cancelado ante el SAT sale en el mes de la restauración; con `restore_month` el papel sigue al mayor, lo resta en el mes de la restauración y lo vuelve a contar con la siguiente baja; con `sale_month` una venta restaurada no cuenta en ningún mes y el mes de la venta, si ya se declaró, necesita una complementaria (CFF art. 32). El mayor reversa la póliza entera con cualquier respuesta; donde el papel se aparta de la 2120, un aviso nombra el activo (`IVA-WP-ASSET-RESTORE-VAT-KEPT`, `IVA-WP-ASSET-SALE-VAT-ALREADY-CAUSED`, `IVA-WP-ASSET-SALE-UNDONE`) y el cotejo explica la diferencia. La póliza de una baja aprobada no se reversa ni se anula sola: `entry reverse`, `entry void` y toda otra puerta que reversa una póliza la rechazan mientras el activo siga dado de baja (`ASSET_DISPOSAL_NOT_REVERSIBLE`), nombrando el activo y sin escribir nada. Una persona deshace la baja con `asset restore <activo> --reason [--date]`: en una sola transacción el activo vuelve al estado que tenía antes de la baja, se limpian sus cuatro columnas de baja y la póliza se reversa en un periodo abierto; los meses de su vida desde la baja sin renglón vivo se nombran y la corrida los vuelve a tomar, y si uno de ellos, o el de la reversa, está cerrado (`hard_close` o `locked`) se niega nombrándolo. Un activo que estaba retirado vuelve retirado. Deshacer una venta reversa la póliza entera, con su importe, su IVA y su utilidad o pérdida (y la póliza del IVA de `asset sale apply`, el mismo día), y deja abierto otra vez el CFDI que tenía ligado |
+| Inventarios y costo de ventas | C-4 | **Catálogo de artículos, sin costo de ventas.** `inventory item create`, `list` y `show` (MNE-001-1204, #1464) dan a la entidad artículos de mercancía sólo con `lleva_inventarios = perpetuos`; cada artículo nace con la fórmula de la clave `inventory_cost_formula` (promedio ponderado por omisión, o PEPS; UEPS se niega por clave, citando esta sección y la NIC 2 en libros NIF e IFRS, y nombrando la 1.2 en libros US GAAP) y con las cuentas de los roles `inventario` (1140), `costo_ventas` (5100) e `ingreso` (4100); un artículo de manufactura se niega. Nacen también los roles `ajuste_inventario` (5100) y `estimacion_inventario` (1149). **Movimientos y recosteo** (MNE-001-1205): `inventory opening record` carga las existencias de un artículo como su primer movimiento, sin póliza (el valor ya está en 1140 desde el saldo inicial). Todo movimiento pasa por el escritor de `inventory_movements`, que recalcula el historial entero del artículo por su fórmula: si un documento con fecha anterior, o una compra que cubre unidades vendidas sin existencia, cambia lo que debió costar una salida ya registrada, la diferencia se postea como póliza propia (Cargo/Abono Costo de ventas contra Inventarios) en un periodo abierto, o queda como borrador fechado en el primer periodo abierto si el del hecho está cerrado; nunca se reescribe una póliza posteada. **Entradas desde los gastos** (MNE-001-1206): la línea de un gasto que nombra un artículo (`bill create --line "…;item=<código>"`) debe ir a su cuenta de inventario, y `bill approve` escribe su entrada, fechada en la póliza del gasto y valuada en lo que la línea posteó (costo de adquisición, sin el IVA acreditable); `inventory receipt record --bill --line --item` da entrada a la línea de un gasto ya posteado que fue a 1140 sin nombrar el artículo, sin póliza; `bill void` reversa las entradas del gasto y el artículo se recalcula como si la compra no hubiera llegado. No hay todavía costo de ventas al facturar ni comparación contra el valor neto de realización. La política `lleva_inventarios` (por omisión `perpetuos`, LISR art. 76 fr. XIV; #1508): con `perpetuos`, el clasificador de CFDI ofrece cargar la compra a Inventarios (1140), a cualquier importe si el proveedor está marcado como de mercancía para reventa (`vendor edit --supplies-merchandise yes`); con `periodico` (RLISR art. 83, sólo para las actividades de la regla 3.3.3.2 de la RMF) o `directo`, la compra a ese proveedor va a Costo de ventas (5100, rol `costo_ventas`) y no se ofrece inventario. La salida a Costo de ventas al vender no la postea nadie, ni el ajuste de fin de año al inventario contado |
+| Intangibles | C-8 | **Amortiza por clase.** `asset category seed` siembra seis clases, todas tangibles (LISR arts. 34 y 35 a una entidad mexicana; tabla B-1 de la IRS Pub. 946 a una de Estados Unidos, MNE-001-990). `asset category create <nombre> --life-months|--life-years --asset-account --accum-account --expense-account` (MNE-001-887) da de alta otra clase —una licencia, una mejora a un local arrendado, cualquier intangible— con su vida y sus tres cuentas, cada una por código o id de la entidad, activa y que acepte movimientos; el nombre es único en la entidad sin importar mayúsculas, porque `asset create --category` la busca por él. `asset create` la toma y la corrida mensual la amortiza con el mismo motor: una licencia de 180,000.00 a 36 meses postea 5,000.00 al mes. Una clase sin tasa fiscal corre sobre su vida en cualquier base; en libros mexicanos la orden lo avisa al crearla, porque con `tasa_lisr` sus activos se deducirían más rápido de lo que la ley permite si son un gasto o cargo diferido del art. 33. En libros mexicanos `--lisr-rate deferred_charges|preoperative_expenses|deferred_expenses` le da la tasa máxima de la LISR (texto de la Cámara de Diputados, «Última Reforma DOF 13-11-2026»), art. 33: «I. 5% para cargos diferidos. II. 10% para erogaciones realizadas en periodos preoperativos. III. 15% para regalías, para asistencia técnica, así como para otros gastos diferidos, a excepción de los señalados en la fracción IV», leída de `legal_parameters` (migración 392), nunca tecleada; con `tasa_lisr` la licencia de arriba al 15 % postea 2,250.00 al mes. La fr. IV (una concesión: la unidad entre sus años) no se carga. Qué fracción corresponde es lectura del art. 32 que hace el administrador. En una entidad de Estados Unidos la clase lleva su clase MACRS (`--macrs-class`), que toma un activo en MACRS que no escribe ninguna, y nunca una tasa de la LISR. El catálogo base sigue sin cuenta de intangibles: se crean con `account create`. No juzga qué se capitaliza (la C-8 y la IAS 38 de niif-activos.md dicen qué nunca) ni prueba deterioro. **Terrenos e intangibles de vida indefinida: sin motor** (la IAS 16 de niif-activos.md: «el terreno no se deprecia»): el esquema de 003 exige a todo activo una vida mayor que cero |
 | Provisiones, contingencias y compromisos (garantías, litigios) | C-9 | **Sin motor.** No hay registro de provisiones ni revisión al cierre |
 | Deterioro de activos de larga duración | C-15 | **Sin motor.** No hay prueba de deterioro ni cuenta de deterioro acumulado en el catálogo base; y como ningún comando edita un activo, la corrida de depreciación no recalcula después de un deterioro registrado a mano |
 | Estimación para incobrables y cancelación de cuentas incobrables | C-3, C-16 | **Cuenta sembrada** (1129) y **sin motor.** `report aged-receivable show` da la antigüedad de saldos; nada calcula la estimación, y ningún comando cancela una factura por incobrable |
 | Préstamos y otros pasivos financieros | C-19 | **Sin motor.** No hay registro de préstamos, tabla de pagos ni devengo de intereses. Un préstamo en moneda extranjera se revalúa al cierre sólo si el despacho marca su cuenta como monetaria (`account set <código> currency=USD monetary=true`, MNE-001-866); sin la marca, `closing fx revalue` la lista aparte y no la revalúa |
-| Aguinaldo, vacaciones, prima vacacional | D-3 | **Devenga**, corrida mensual idempotente por entidad-periodo (`provisions-run.ts`): un asiento por corrida con cargo a 6116 y abono a 2202/2203/2204, cuentas resueltas por rol. El mes del aniversario se parte en dos tramos del art. 76. La base salarial (`provision_base_salarial`) y el momento del reconocimiento de vacaciones (`devengo_vacaciones`) los fija el panel. Se pide con `payroll accrue --period`, o corre en el paso `accrue-benefits` de `closing run`. **El pago en nómina consume primero la provisión**, según la política `benefit_payment_against_provision`. Con `consume_provision` (por omisión), la póliza de `pay-run post` carga a cada provisión lo que la corrida paga en renglones de tipo `aguinaldo`, `pto` o `vacaciones` (días de vacaciones) y `prima_vacacional`, hasta lo que la provisión tiene; el excedente va al gasto de sueldos en un renglón aparte. **El mes es la unidad:** el devengo del mes descuenta, prestación por prestación y nunca por debajo de cero, lo que las corridas fechadas en ese mes pagaron por encima de la provisión, así que un aguinaldo pagado el día 15 y devengado al cierre de ese mes queda una sola vez en resultados; su resultado dice cuánto descontó y cuánto no. Una corrida cuya póliza sigue como borrador en revisión no se cuenta y se nombra: el mes se devenga completo por ella, así que pide resolver el borrador antes del cierre, o reversar el devengo y correrlo otra vez. Con `expense_on_payment` todo el bruto va a sueldos, y la póliza se rechaza mientras la provisión de una prestación que la corrida paga tenga saldo. Las vacaciones pagadas dentro del renglón `salary` no se distinguen del sueldo y quedan en gasto: pide que se desglosen como `pto` o `vacaciones`. **Las pólizas anteriores a la regla se censan y se corrigen con un borrador:** `npm run census:benefit-payments -- --tenant <uuid> [--entity <uuid>]` nombra, por entidad, cada póliza de nómina que pagó una de estas prestaciones a sueldos cuando su provisión la tenía, con su mes, lo pagado y lo que una corrección movería, calculado de los hechos (`paycheck_earnings` y los cargos de la póliza a la provisión), nunca de una descripción; `npm run correct:benefit-payments -- --tenant <uuid> --entity <uuid>` enseña el borrador (cargo a cada provisión, abono a sueldos) y con `--draft --reason` lo deja para `mnemosine review`, uno por entidad y nunca dos veces; la política `benefit_payment_correction_period` lo fecha. Sólo pagos de un ejercicio abierto: los de un ejercicio cerrado se nombran y los corrige el contador contra resultados de ejercicios anteriores (B-1). El censo además AVISA, sin bloquear, cuando la provisión de vacaciones (2203) o la de su prima (2204) guarda lo devengado hace más del plazo del art. 81 de la LFT (seis meses tras cumplir el año de servicios; dieciocho meses si la empresa devenga día a día) y ninguna corrida lo ha consumido: el importe es de la entidad, no por trabajador. Los dos comandos los corre una persona, no son herramienta tuya, y ninguno postea |
-| PTU causada | D-3, LFT 117, 120 y 127 fr. VIII, LISR 9 | **Motor al cierre.** `ptu close --year` propone la PTU del ejercicio como póliza BORRADOR en el periodo 13 y no postea nada. La base son tres cifras que captura el contador con su fuente (ingresos acumulables, deducciones autorizadas y la parte no deducible de los pagos exentos), sin restar la PTU pagada ni las pérdidas; el porcentaje se lee de `legal_parameters` (`ptu.rate`) al 31 de diciembre; el borrador es la PTU menos lo que el ejercicio ya abonó a la provisión (2205, rol `provision_ptu`), contra el gasto (6117, rol `ptu_gasto`). La fila `ptu.rate` vale 10 % desde el 2009-02-04 (Quinta Resolución de la Comisión Nacional, DOF 03-02-2009, que la Sexta, DOF 18-09-2020, mantuvo) y la carga la migración 353 (MNE-001-854); para un ejercicio que cierra antes de esa fecha, o en una base sin migrar, el comando rechaza por clave (`LEGAL_PARAMETER_NOT_IN_FORCE`), nombrando `npm run migrate`. Sólo para el régimen 601; con otro régimen declarado se niega. **El tope de la LFT art. 127 fr. VIII** (texto arriba, en D-3) entra como cifra capturada: con `--capped-amount <importe al centavo> --cap-source "<cédula del reparto>"` el borrador es esa cifra menos lo provisionado, nunca por encima de la PTU bruta (si la excede, se niega), y el `calculation_metadata` guarda la PTU bruta (`ptu`), la cifra con tope y su fuente (`cap`) y `provision_cap: 'capped'`; la descripción de la póliza dice «capped by LFT art. 127 fr. VIII». Ejemplo: PTU bruta 110,600.00, reparto con tope 80,000.00: el borrador lleva 80,000.00, y no los 30,600.00 de pasivo de más. Sin la bandera el borrador es bruto, como antes (`provision_cap: 'gross'`), con el hallazgo PTU-CAP-NOT-APPLIED; con la clave del panel `ptu_provision_cap` = `capped_amount_required` (la de omisión es `gross`) se niega sin la cifra. Este sistema no calcula el tope: la cifra sale de la cédula de reparto del despacho. La corrida mensual de prestaciones no toca la 2205, tampoco con `provision_ptu_mensual` encendida, y lo declara en su resultado en vez de dejar un cero mudo. PTU diferida y reparto por trabajador: **sin motor** |
+| Aguinaldo, vacaciones, prima vacacional | D-3 | **Devenga**, corrida mensual idempotente por entidad-periodo (`provisions-run.ts`): un asiento por corrida con cargo a 6116 y abono a 2202/2203/2204, cuentas resueltas por rol. El mes del aniversario se parte en dos tramos del art. 76. La base salarial (`provision_base_salarial`), el momento del reconocimiento de vacaciones (`devengo_vacaciones`) y los días de vacaciones por año de servicio (`vacation_days_schedule`: la tabla del art. 76 LFT por omisión, esa tabla más días o la tabla del despacho, nunca por debajo del art. 76; el finiquito lee la misma) y el divisor del salario diario (`daily_salary_divisor`: el sueldo anual ÷ 360 por omisión, art. 89 LFT, o ÷ 365; el finiquito divide igual) los fija el panel. **Un trabajador con condiciones propias** (`employee_benefit_terms`, `employee benefit-terms set`, que declara el administrador de la entidad: días de aguinaldo, prima vacacional y días de vacaciones adicionales, con su fuente y su fecha; revisión de decisiones #1502) devenga con las vigentes al último día del mes, y el finiquito con las vigentes a la baja; una cifra que no declara es la de la entidad, y el piso de la ley (LFT arts. 87 y 80) se comprueba sobre la cifra que se usa: el trabajador cuya fila quede por debajo sale nombrado en los errores de la corrida y no devenga. Se pide con `payroll accrue --period`, o corre en el paso `accrue-benefits` de `closing run`. **El pago en nómina consume primero la provisión**, según la política `benefit_payment_against_provision`. Con `consume_provision` (por omisión), la póliza de `pay-run post` carga a cada provisión lo que la corrida paga en renglones de tipo `aguinaldo`, `pto` o `vacaciones` (días de vacaciones) y `prima_vacacional`, hasta lo que la provisión tiene; el excedente va al gasto de sueldos en un renglón aparte. **El mes es la unidad:** el devengo del mes descuenta, prestación por prestación y nunca por debajo de cero, lo que las corridas fechadas en ese mes pagaron por encima de la provisión, así que un aguinaldo pagado el día 15 y devengado al cierre de ese mes queda una sola vez en resultados; su resultado dice cuánto descontó y cuánto no. Una corrida cuya póliza sigue como borrador en revisión no se cuenta y se nombra: el mes se devenga completo por ella, así que pide resolver el borrador antes del cierre, o reversar el devengo y correrlo otra vez. Con `expense_on_payment` todo el bruto va a sueldos, y la póliza se rechaza mientras la provisión de una prestación que la corrida paga tenga saldo. Las vacaciones pagadas dentro del renglón `salary` no se distinguen del sueldo y quedan en gasto: pide que se desglosen como `pto` o `vacaciones`. **Las pólizas anteriores a la regla se censan y se corrigen con un borrador:** `npm run census:benefit-payments -- --tenant <uuid> [--entity <uuid>]` nombra, por entidad, cada póliza de nómina que pagó una de estas prestaciones a sueldos cuando su provisión la tenía, con su mes, lo pagado y lo que una corrección movería, calculado de los hechos (`paycheck_earnings` y los cargos de la póliza a la provisión), nunca de una descripción; `npm run correct:benefit-payments -- --tenant <uuid> --entity <uuid>` enseña el borrador (cargo a cada provisión, abono a sueldos) y con `--draft --reason` lo deja para `mnemosine review`, uno por entidad y nunca dos veces; la política `benefit_payment_correction_period` lo fecha. Sólo pagos de un ejercicio abierto: los de un ejercicio cerrado se nombran y los corrige el contador contra resultados de ejercicios anteriores (B-1). El censo además AVISA, sin bloquear, cuando la provisión de vacaciones (2203) o la de su prima (2204) guarda lo devengado hace más del plazo del art. 81 de la LFT (seis meses tras cumplir el año de servicios; dieciocho meses si la empresa devenga día a día) y ninguna corrida lo ha consumido: el importe es de la entidad, no por trabajador. Los dos comandos los corre una persona, no son herramienta tuya, y ninguno postea |
+| PTU causada | D-3, LFT 117, 120 y 127 fr. VIII, LISR 9 | **Motor al cierre.** `ptu close --year` propone la PTU del ejercicio como póliza BORRADOR en el periodo 13 y no postea nada. La base son tres cifras que captura el contador con su fuente (ingresos acumulables, deducciones autorizadas y la parte no deducible de los pagos exentos), sin restar la PTU pagada ni las pérdidas; el porcentaje se lee de `legal_parameters` (`ptu.rate`) al 31 de diciembre; el borrador es la PTU menos lo que el ejercicio ya abonó a la provisión (2205, rol `provision_ptu`), contra el gasto (6117, rol `ptu_gasto`). La fila `ptu.rate` vale 10 % desde el 2009-02-04 (Quinta Resolución de la Comisión Nacional, DOF 03-02-2009, que la Sexta, DOF 18-09-2020, mantuvo) y la carga la migración 353 (MNE-001-854); para un ejercicio que cierra antes de esa fecha, o en una base sin migrar, el comando rechaza por clave (`LEGAL_PARAMETER_NOT_IN_FORCE`), nombrando `npm run migrate`. Sólo para el régimen 601; con otro régimen declarado se niega. **El tope de la LFT art. 127 fr. VIII** (texto arriba, en D-3) entra como cifra capturada: con `--capped-amount <importe al centavo> --cap-source "<cédula del reparto>"` el borrador es esa cifra menos lo provisionado, nunca por encima de la PTU bruta (si la excede, se niega), y el `calculation_metadata` guarda la PTU bruta (`ptu`), la cifra con tope y su fuente (`cap`) y `provision_cap: 'capped'`; la descripción de la póliza dice «capped by LFT art. 127 fr. VIII». Ejemplo: PTU bruta 110,600.00, reparto con tope 80,000.00: el borrador lleva 80,000.00, y no los 30,600.00 de pasivo de más. Sin la bandera el borrador es bruto, como antes (`provision_cap: 'gross'`), con el hallazgo PTU-CAP-NOT-APPLIED; con la clave del panel `ptu_provision_cap` = `capped_amount_required` (la de omisión es `gross`) se niega sin la cifra. El tope lo calcula la hoja de lectura `ptu allocate --year` (MNE-001-943), que reparte la PTU bruta de la póliza del cierre por días y salarios (LFT arts. 123 y 124) con los topes del art. 127 y dice lo que queda sin repartir; su total repartido es la cifra de `--capped-amount`. **El devengo mensual** (MNE-001-849): con la clave del panel `provision_ptu_mensual` en `si` (la de omisión es `no`, y con ella el comando se niega), `ptu accrue --period <AAAA-MM> --estimated-ptu <importe>` propone como BORRADOR del mes 1/12 de la estimación anual de la PTU que da el despacho, al centavo, contra los mismos roles (cargo a `ptu_gasto`, abono a `provision_ptu`), fechado el último día del mes; uno por entidad y mes (la misma estimación lo encuentra, otra se niega hasta anularlo o revertirlo). El sistema no estima la PTU: la cifra es del despacho. Ejemplo: estimación 96,000.00, 8,000.00 al mes; con los doce meses posteados, el cierre propone 110,600.00 − 96,000.00 = 14,600.00. Lo provisionado que resta el cierre son los abonos posteados del ejercicio a la provisión, sin los asientos revertidos ni sus reversas: un devengo de 8,000.00 revertido no cuenta, y el ajuste sube en 8,000.00; mientras haya un devengo mensual del ejercicio sin postear, `ptu close` se niega y lo nombra. La corrida mensual de prestaciones no toca la 2205, tampoco con `provision_ptu_mensual` encendida: lo declara en su resultado y, encendida, nombra `ptu accrue`. Reparto por trabajador: **hoja de lectura** (`ptu allocate`), sin escribir nada; su pago en una corrida: **sin motor** (parte 2 de la MNE-001-943). PTU diferida: **sin motor** |
 | Prima de antigüedad | D-3, LFT 162 | **Fuera de alcance, declarado.** Exige valuación actuarial —rotación, mortalidad, descuento—; una cuenta sin motor que la alimente es peor que ninguna, porque parece cobertura |
 | ISR causado del ejercicio | D-4, LISR 9 | **Motor al cierre, como borrador.** `annual income-tax close --year` propone el ISR causado como borrador para `mnemosine review` y no postea nada: el resultado fiscal que captura el contador con su fuente por la tasa de `legal_parameters` (`income_tax.corporate_rate`) al 31 de diciembre, menos lo que el ejercicio ya cargó al gasto (6410, rol `isr_causado_gasto`), contra el ISR por pagar (2130, rol `isr_por_pagar`). También captura los pagos provisionales: dice lo que pedirá la declaración (causado menos pagos) y avisa si la 2130 no quedaría en esa cifra. Aprobado, la póliza queda en el periodo 13 como ajuste. Sólo para el régimen 601. No es herramienta del agente: las cifras son del contador. No calcula el resultado fiscal ni el diferido |
 | Impuestos diferidos | D-4 | **Cuentas sembradas** (1310, 2300); el cálculo es de cierre anual y con juicio, se propone como borrador |
@@ -375,7 +606,9 @@ Entorno **inflacionario** = inflación acumulada del trienio ≥ 26% (INPC);
 hoy México está en entorno NO inflacionario: no se registran pólizas de
 reexpresión ni REPOMO, pero las reexpresiones históricas previas se conservan
 como parte del costo. En cada cierre anual se documenta la verificación del
-entorno con el INPC.
+entorno con el INPC: una persona la firma con `mnemosine closing attestation record
+inflationary_environment <año> --text "…"` y el sello del ejercicio la espera
+(MNE-001-869). El sistema no calcula la inflación del trienio.
 
 ## B-13 — Hechos posteriores al cierre
 
@@ -384,6 +617,9 @@ que YA existían al cierre **ajustan** las cifras con fecha del ejercicio que se
 cierra (quiebra de un cliente que confirma incobrabilidad al cierre); hechos de
 condiciones surgidas DESPUÉS solo se **revelan**, jamás modifican saldos. Un
 dividendo decretado después del cierre NO es pasivo del ejercicio cerrado.
+La revisión de hechos posteriores la firma una persona (`mnemosine closing
+attestation record subsequent_events <año> --text "…"`) y el sello del ejercicio la espera
+(MNE-001-869).
 
 ## C-15 — Deterioro de activos de larga duración
 
@@ -393,6 +629,141 @@ razonable menos costos de disposición y valor de uso): el exceso es pérdida
 por deterioro — Cargo Resultados · Abono Deterioro acumulado (complementaria
 del activo), y la depreciación futura se recalcula. Es estimación con juicio:
 propón solo con confirmación del usuario.
+
+## B-3 — Estado de resultado integral: presentación (resumen propio)
+
+Resumen propio, en nuestras palabras: no copia texto del CINIF. Por decisión
+del dueño del 17-dic-2026 (#1308), la NIF se vende y su texto no entra al
+corpus; se resume lo que pide, con el número de párrafo sólo donde se leyó en
+una fuente abierta del CINIF. Hay dos normas, y no se mezclan.
+
+**La NIF B-3 vigente** (desde el 1-ene-2013; rige hasta que entra la nueva).
+Su texto está sólo en el libro NIF 2026, de pago: la página del libro,
+https://www.cinif.org.mx/info_libro2026.php (leída el 2026-12-17), dice que el
+libro la incluye. **Ningún número de párrafo de la B-3 vigente se verificó en
+fuente abierta**, y aquí no se cita ninguno. Lo que se sabe de ella, y de
+dónde:
+- Desde 2013 los ORI van enseguida de la utilidad o pérdida neta, existe el
+  resultado integral (de ahí el nombre del estado) y ya no se segregan
+  partidas no ordinarias: lo cuenta la introducción del proyecto de la nueva
+  B-3 (párr. IN2, fuente abajo).
+- Tiene el rubro «resultado integral de financiamiento» (RIF), que la nueva
+  elimina (proyecto, IN8). Que el RIF agrupa intereses, fluctuaciones
+  cambiarias y REPOMO es resumen del corpus (niif-marco-presentacion, NIC 1,
+  «vs NIF mexicanas»), no texto leído.
+- Costos y gastos por función o por naturaleza, y uno o dos estados: resumen
+  del corpus (niif-pymes-convergencia, B-3 ↔ NIC 1), no texto leído. La
+  utilidad de operación es opcional y, si se presenta, deja fuera el RIF y la
+  participación en otras entidades: resumen del corpus
+  (niif-ingresos-arrendamientos), no texto leído.
+- Qué renglones pide la B-3 vigente a cada clasificación, sus niveles mínimos
+  y dónde pone la PTU y los otros ingresos y gastos: **no se verificó en
+  fuente abierta**. No lo digas como norma.
+
+**La nueva NIF B-3** (para ejercicios desde el 1-ene-2028; aplicación
+anticipada desde el 1-ene-2027 sólo junto con la nueva NIF B-1, párr. 70.1).
+Leída en el proyecto para auscultación del 31-jul-2025, que el CINIF publica
+en abierto: https://www.cinif.org.mx/uploads/NIF_B-3_proyecto_auscultacion.pdf
+(sha256 2b9c80cc15bdfb529529989437ff2716d026a06085451a5a63c489485eefe2e0,
+leído el 2026-12-17). Es proyecto: el texto promulgado en dic-2025 está en el
+libro NIF 2026 y no se verificó en fuente abierta, así que un número de abajo
+pudo cambiar al promulgarse. Lo que pide, por párrafo del proyecto:
+- **Uno o dos estados (51.6).** Dos: el estado de resultados, hasta la
+  utilidad o pérdida neta, y el estado de otros resultados integrales, que
+  parte de esa cifra, presenta los ORI y la participación en los ORI de otras
+  entidades y cierra con el resultado integral. O uno solo, con las dos partes
+  seguidas. Sin ORI en el periodo basta el estado de resultados, salvo que un
+  comparativo se haya presentado en un solo estado (51.7). Es política
+  contable: se usa con consistencia y cambiarla es retrospectivo por la NIF
+  B-1 (51.8).
+- **Cinco categorías (52.1.1; IN7):** operación, inversión, financiamiento,
+  impuestos a la utilidad y operaciones discontinuadas. Operación es la
+  residual: lo de las actividades principales y lo que no cabe en otra,
+  frecuente o no (52.2.1); lleva las ventas o ingresos netos de descuentos,
+  bonificaciones y devoluciones (52.2.4), los costos y gastos de operación, y
+  los otros ingresos, costos y gastos (52.2.2, 52.2.7). Inversión: lo de las
+  inversiones permanentes, el efectivo y sus equivalentes y los activos que
+  rinden por sí solos (52.3.1). Financiamiento: lo de los pasivos que sólo
+  obtienen financiamiento, y el interés de los demás pasivos cuando una NIF
+  pide determinarlo (52.4.4, 52.4.6). El RIF desaparece: cada partida suya va
+  a la categoría de la partida que la originó (IN8). Quien invierte o financia
+  a clientes como actividad principal lo lleva a operación (52.1.2, 52.8).
+- **Costos y gastos de la categoría de operación**, por naturaleza, por
+  función o combinados (52.2.8, 52.2.18-52.2.19). Cada rubro usa un solo
+  criterio, y rubros distintos pueden usar criterios distintos (52.2.9). Se
+  elige lo más útil: lo que mueve la rentabilidad, cómo gestiona e informa la
+  administración, la práctica del sector; y va por naturaleza lo que por
+  función se repartiría de forma arbitraria (52.2.10). La elección es
+  consistente y cambiarla es cambio de política contable retrospectivo
+  (52.2.11).
+  - Por naturaleza (52.2.12-52.2.13): según el recurso consumido, sin decir
+    en qué actividad, desglosado en sus componentes principales; el proyecto
+    da de ejemplo consumo de inventarios, beneficios a los empleados,
+    depreciación con deterioro y baja de propiedades, comisiones,
+    mantenimiento, rentas de corto plazo o bajo valor, publicidad y otros.
+    **No presenta costo de ventas** (52.2.16).
+  - Por función (52.2.14-52.2.17): según la actividad en que se consumió el
+    recurso. Presenta el **costo de ventas aparte de los demás costos y gastos generales**
+    (52.2.15), y ese costo de ventas lleva todo el costo de los inventarios
+    vendidos según la NIF C-4. La utilidad bruta (ventas netas menos costo de
+    ventas) es subtotal opcional (52.2.16). Los gastos generales van en rubros
+    genéricos, comúnmente venta y distribución, administración e
+    investigación (52.2.17). En notas, una descripción cualitativa de la
+    naturaleza de lo que lleva cada rubro por función (61.1 b).
+- **Subtotales y totales mínimos (52.7.1):** utilidad o pérdida de operación
+  (toda la categoría de operación, 52.7.2); antes de financiamiento
+  (operación más inversión, 52.7.3, salvo el caso del 52.8.14); antes de
+  impuestos a la utilidad (52.7.5); de operaciones continuas, sólo si hay
+  discontinuadas (52.7.6); y neta (52.7.7). Fuera de las categorías, la
+  utilidad neta se reparte entre participación controladora y no
+  controladora (52.7.9). Renglones mínimos del estado de resultados (54.1.1):
+  ingresos ordinarios netos, gastos de operación según su categoría,
+  participación en los resultados de asociadas y negocios conjuntos, impuesto
+  a la utilidad, un solo importe de operaciones discontinuadas, y los que piden
+  las NIF de instrumentos financieros (intereses por el método de interés
+  efectivo y deterioro, entre otros).
+- **ORI (53.1-53.14):** el estado de ORI parte de la utilidad o pérdida neta,
+  presenta los ORI del periodo por naturaleza con su impuesto a la utilidad y
+  su PTU (antes de efectos fiscales con esos efectos en renglones aparte, o
+  netos con el desglose en notas, 53.2), la participación en los ORI de otras
+  entidades (53.11) y el resultado integral, suma de los tres (53.13),
+  repartido entre controladora y no controladora (53.14). Un ORI se recicla a
+  resultados cuando se realiza (53.5, que remite a la NIF A-1 cap. 50); el
+  reciclaje se presenta aparte en el estado o se revela en notas, y entonces
+  el estado muestra los ORI netos de reciclaje (53.9-53.10).
+- **Revelaciones de una entidad de interés público (67.1-67.2):** por qué
+  eligió función, naturaleza o combinada, y, cualquiera que sea el rubro, la
+  depreciación, la amortización, los beneficios a los empleados y los
+  deterioros por naturaleza. Las MDM (sección 68) están en
+  niif-marco-presentacion.
+- **Transición (80.1-80.2):** deja sin efecto la B-3 vigente desde el
+  1-ene-2013, y su aplicación inicial es cambio de política contable por la
+  NIF B-1.
+
+**Qué cambia en 2028**, en corto: de un estado con el bloque del RIF a cinco
+categorías sin RIF (IN7-IN8), con subtotales mínimos (52.7.1); la utilidad de
+operación, opcional hoy según el corpus, pasa a ser obligatoria.
+
+**Lo que este sistema presenta hoy.** `getIncomeStatement`
+(src/services/reporting/report-service.ts) devuelve los dos bloques de
+siempre, ingresos y gastos, con la misma utilidad neta, y además los niveles
+que esta sección sostiene (MNE-001-870, parte 1;
+src/services/reporting/income-statement-levels.ts): por función, la opción de
+omisión de la clave `income_statement_classification`, el costo de ventas
+aparte y la utilidad bruta (52.2.15-52.2.16); por naturaleza, sin costo de
+ventas ni utilidad bruta (52.2.16); en los dos, la utilidad de operación con
+los otros ingresos y gastos dentro (52.2.7, 52.7.2), el resultado de
+financiamiento fuera de ella (el RIF de la vigente; la categoría de
+financiamiento de la nueva, IN8 y 52.4), la utilidad antes de impuestos a la
+utilidad (52.7.5) y la neta (52.7.7). Una cuenta está en el resultado de
+financiamiento cuando lo dice (`account set <código>
+income-statement-category=financing`, migración 398); la 6300 sembrada nace
+marcada. Qué partidas lleva el RIF de la B-3 vigente (intereses,
+fluctuaciones, REPOMO) no se leyó en fuente abierta: ninguna otra cuenta se
+marca sola. El ORI y la presentación en uno o dos estados son la parte 2. El texto por omisión de
+`received_credit_note_cost` sigue sin citar la NIF B-3: el único párrafo leído
+que pone el costo de ventas aparte de los gastos (52.2.15) es del proyecto de
+la nueva B-3, no de la vigente.
 
 ## Cambios del CINIF 2026-2028: Mejoras 2026, Mejoras 2027 y B-4/B-6
 

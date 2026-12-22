@@ -92,16 +92,24 @@ interface CommonOpts {
 
 // `hours` is checked here like `amount`: an overtime line's hours are held
 // against the LFT limit (LISR art. 93 fr. I), and a `null` there used to reach
-// the Decimal arithmetic as a crash instead of a usage error.
+// the Decimal arithmetic as a crash instead of a usage error. `days`, the days
+// those hours were worked, goes to the payroll CFDI's HorasExtra (MNE-001-931).
 const earningSchema = z
   .object({
     earning_type: z.string().min(1),
     amount: z.number().finite(),
     hours: z.number().finite().nonnegative().optional(),
+    days: z.number().int().positive().optional(),
   })
   .passthrough();
 const deductionSchema = z
-  .object({ deduction_type: z.string().min(1), is_pre_tax: z.boolean(), amount: z.number().finite() })
+  .object({
+    deduction_type: z.string().min(1),
+    is_pre_tax: z.boolean(),
+    amount: z.number().finite(),
+    // The rate of a Mexican local_salary_tax, a fraction: LISR art. 96 lets it lower the ISR base up to 0.05 (#1509).
+    rate: z.number().finite().optional(),
+  })
   .passthrough();
 const employeeInputSchema = z
   .object({

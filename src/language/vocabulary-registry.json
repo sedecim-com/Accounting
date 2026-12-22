@@ -1203,6 +1203,14 @@
     },
     {
       "class": "check-value",
+      "where": "bill_lines.tipo_factor (src/database/migrations/382_a_manual_bill_line_states_its_vat_regime.sql)",
+      "es": "no_objeto",
+      "en": null,
+      "keptBecause": "authority-field",
+      "why": "Kept (decision review #1511): the SAT's own words for an act outside the object of VAT (ObjetoImp 01 of CFDI 4.0; the DIOT batch layout of January 2025, §3.5, fields 52 and 53), and the value customer_payments.advance_factor_type already stores (326). Renamed, the not-subject line of a manual bill stops matching its DIOT field."
+    },
+    {
+      "class": "check-value",
       "where": "cfdi_classifications.direction",
       "es": "ajeno",
       "en": "third_party",
@@ -1693,6 +1701,13 @@
     {
       "class": "account-role",
       "where": "account_roles.role",
+      "es": "ieps_pendiente_acreditar",
+      "en": "ieps_pending_credit",
+      "why": "The role where the IEPS of a received bill waits until the bill is paid, and from which each payment moves its share (src/services/accounting/ieps-roles.ts:RECEIVED_IEPS_PENDING_ROLE, MNE-001-495). It mirrors `iva_pending_credit` (1135) and keeps the IEPS acronym as `ieps_creditable` does. No entity maps it until part 3 of #694 seeds its account."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
       "es": "ieps_por_pagar",
       "en": "ieps_payable",
       "why": "2180 (account-roles-seed.ts:268): IEPS trasladado a clientes, pendiente de entero. `payable` es el sufijo uniforme de todo pasivo de impuesto en esta clase (`iva_payable`, `imss_payable`, `local_taxes_payable`) y el que el árbol ya usa en los buckets de nómina (payroll-account-mapping-seed.ts:136-138)."
@@ -1812,6 +1827,20 @@
     {
       "class": "account-role",
       "where": "account_roles.role",
+      "es": "ingreso_no_acumulable_isr",
+      "en": "isr_non_accumulable_income",
+      "why": "Decision review #1507: revenue that is not accumulable income under LISR Title II (art. 16, last paragraph: dividends paid by companies resident in Mexico), so not nominal income for the provisional payment (art. 14). No seed maps it: an administrator points it at each such revenue account with `account role set --qualifier`, and the provisional ISR paper leaves those accounts out and lists them (provisional-income-tax.ts). `isr_` keeps the tax it is about, since the same revenue is still income for the books and for other taxes."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
+      "es": "cxc_terceros",
+      "en": "third_party_receivable",
+      "why": "MNE-001-1003: what a third party owes for a received CFDI billed on its behalf (the CFDI 4.0 node ACuentaTerceros), when a person answers por_cuenta_terceros = cxc_tercero. Never the customers' control account (cxc), whose balance must match the open invoices at the close. Mexican books are seeded with it on 1175 «Otros Deudores Diversos», SAT grouping code 107.05 (owner's decision of 21 Dec 2026); an entity seeded before gets it from `npm run backfill:account-roles`, and an administrator repoints it with `account role set`. Unmapped, the inbox holds the CFDI naming the role. Born with the Spanish of its siblings, since role names are persisted Spanish until the internal renaming (D-05). Read by cfdi-classifier.ts and iva-cash-basis.ts (vatNotCredited)."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
       "es": "perdida_cambiaria",
       "en": "fx_loss",
       "why": "6320 (account-roles-seed.ts:224 y ROLE_MAP :280), separada de 6300 «Gastos Financieros» por el mismo argumento de B-15 (comentario en :217-223). Par exacto de `fx_gain`: que las dos mitades del mismo fenómeno compartan prefijo es lo que permite al reporte netearlas en la presentación, que es donde B-3 pide el neteo."
@@ -1829,6 +1858,20 @@
       "es": "costo_ventas",
       "en": "cost_of_sales",
       "why": "5100 «Costo de Ventas» (account-roles-seed.ts, decision review #1508): where a purchase from a vendor marked `supplies_merchandise` posts under `lleva_inventarios = directo` (LISR art. 39; Anexo 24, código agrupador 501). Not `cost_of_goods`, which this tree already holds as an account subtype (src/types/index.ts) with a wider sense; `cost_of_sales` is the line of the income statement the role posts to, as Anexo 24 names it."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
+      "es": "ajuste_inventario",
+      "en": "inventory_adjustment",
+      "why": "5100 by default (account-roles-seed.ts, MNE-001-1204, #1464): where a count difference or a write-down to net realisable value is charged; a firm repoints it to a line of its own. Spanish-named like its sibling `costo_ventas`; `inventory_adjustment` names the act the line records, not a quantity."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
+      "es": "estimacion_inventario",
+      "en": "inventory_allowance",
+      "why": "1149 «Estimación de Inventarios Obsoletos» (account-roles-seed.ts, MNE-001-1204, #1464): the contra-asset that carries a write-down of inventory to net realisable value (IAS 2, niif-activos.md). Not `inventory_reserve`: a reserve is equity in this tree's vocabulary, and the allowance reduces the asset it corrects."
     },
     {
       "class": "account-role",
@@ -2810,7 +2853,7 @@
       "where": "provision_ptu_mensual",
       "es": "provision_ptu_mensual",
       "en": "monthly_ptu_accrual",
-      "why": "PTU stays: it is the official acronym of the profit sharing of LFT art. 117 and has no English equivalent a Mexican accountant would recognise. `accrual` for the policy, as in `employer_contribution_accrual`. Read by provisions-run.ts:215."
+      "why": "PTU stays: it is the official acronym of the profit sharing of LFT art. 117 and has no English equivalent a Mexican accountant would recognise. `accrual` for the policy, as in `employer_contribution_accrual`. Read by provisions-run.ts (`criteriosDeLaProvision`, to declare it) and by ptu.ts (`readPtuMonthly`, the leaf `ptu accrue`, MNE-001-849)."
     },
     {
       "class": "policy-key",
@@ -2939,6 +2982,54 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English (MNE-001-055): whether the entity credits IVA through the LIVA art. 5 frac. V proportion, which decides the box of the DIOT batch file the IVA paid goes into. IVA stays as the name of the tax the file reports."
+    },
+    {
+      "class": "policy-key",
+      "where": "diot_untaxed_line_without_regime",
+      "es": "diot_untaxed_line_without_regime",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (decision review #1511): what the DIOT does with a bill line captured by hand with no tax and no VAT regime stated."
+    },
+    {
+      "class": "policy-value",
+      "where": "diot_untaxed_line_without_regime/block",
+      "es": "block",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the month stops and names each such line."
+    },
+    {
+      "class": "policy-value",
+      "where": "diot_untaxed_line_without_regime/leave_out",
+      "es": "leave_out",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the lines are left out of the DIOT and listed."
+    },
+    {
+      "class": "policy-key",
+      "where": "diot_third_party_vat",
+      "es": "diot_third_party_vat",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-1003): whether the DIOT declares a bill paid on behalf of a third party (role cxc_terceros), whose IVA is the third party's."
+    },
+    {
+      "class": "policy-value",
+      "where": "diot_third_party_vat/exclude",
+      "es": "exclude",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the bill is left out of the DIOT and named."
+    },
+    {
+      "class": "policy-value",
+      "where": "diot_third_party_vat/declare_not_creditable",
+      "es": "declare_not_creditable",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the DIOT declares the bill's acts, and its IVA as not creditable in field 37."
     },
     {
       "class": "policy-value",
@@ -3926,6 +4017,13 @@
     },
     {
       "class": "policy-value",
+      "where": "lleva_inventarios/periodico",
+      "es": "periodico",
+      "en": "periodic",
+      "why": "«Periodic inventory» es el término estadounidense literal frente a «perpetual inventory», el inglés que este registro ya dio a `perpetuos`. Es la variación del RLISR art. 83 (costo de lo vendido = existencias iniciales + adquisiciones netas - existencias finales), abierta por la regla 3.3.3.2 de la RMF 2026 a hospedaje, salones de belleza y peluquerías que proporcionan bienes, y pan, pasteles y canapés (#1508)."
+    },
+    {
+      "class": "policy-value",
       "where": "lleva_inventarios/perpetuos",
       "es": "perpetuos",
       "en": "perpetual",
@@ -4022,6 +4120,86 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "A number, not vocabulary: the days of the month of the monthly tariff, multiplied by `lastOrdinaryMonthlySalary` and compared as a literal by `readUsmoDaysPerMonth`; normalising it would change the stored answer."
+    },
+    {
+      "class": "policy-key",
+      "where": "vacation_days_schedule",
+      "es": "vacation_days_schedule",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (decision review #1509): how many vacation days the firm grants per service year, LFT art. 76 being a floor. Read by `readVacationDaysSchedule` (payroll/mx/benefit-policies.ts)."
+    },
+    {
+      "class": "policy-value",
+      "where": "vacation_days_schedule/lft_art_76",
+      "es": "lft_art_76",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the table of LFT art. 76, a name of the law (`lft`) and its article; parsed as a literal by `parseVacationDaysSchedule` (payroll/mx/finiquito-math.ts)."
+    },
+    {
+      "class": "policy-value",
+      "where": "vacation_days_schedule/lft_art_76_plus_days",
+      "es": "lft_art_76_plus_days",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the art. 76 table plus the days written after the colon; parsed as a literal by `parseVacationDaysSchedule`."
+    },
+    {
+      "class": "policy-value",
+      "where": "vacation_days_schedule/firm_table",
+      "es": "firm_table",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the firm's own days per service year, written after the colon; parsed as a literal by `parseVacationDaysSchedule`."
+    },
+    {
+      "class": "policy-key",
+      "where": "daily_salary_divisor",
+      "es": "daily_salary_divisor",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (decision review #1509): what the annual salary is divided by to get the daily wage of the benefits. Read by `readDailySalaryDivisor` (payroll/mx/benefit-policies.ts)."
+    },
+    {
+      "class": "policy-value",
+      "where": "daily_salary_divisor/360",
+      "es": "360",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "A number, not vocabulary: the divisor `dailyWageFromAnnualSalary` (payroll/mx/finiquito-math.ts) applies, compared as a literal by `readDailySalaryDivisor`. LFT art. 89: twelve months of thirty days."
+    },
+    {
+      "class": "policy-value",
+      "where": "daily_salary_divisor/365",
+      "es": "365",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "A number, not vocabulary: the calendar year, divided by `dailyWageFromAnnualSalary` and compared as a literal by `readDailySalaryDivisor`."
+    },
+    {
+      "class": "policy-key",
+      "where": "income_statement_classification",
+      "es": "income_statement_classification",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-870): whether the income statement presents its costs and expenses by function or by nature (NIF B-3). Read by `readIncomeStatementClassification` (reporting/income-statement-levels.ts)."
+    },
+    {
+      "class": "policy-value",
+      "where": "income_statement_classification/by_function",
+      "es": "by_function",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the cost of sales apart from the operating expenses, with the gross profit; compared as a literal by `readIncomeStatementClassification` and keys `INCOME_STATEMENT_LAYOUT`."
+    },
+    {
+      "class": "policy-value",
+      "where": "income_statement_classification/by_nature",
+      "es": "by_nature",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the costs and expenses by what was consumed, with no cost of sales line; compared as a literal by `readIncomeStatementClassification` and keys `INCOME_STATEMENT_LAYOUT`."
     },
     {
       "class": "policy-value",
@@ -6255,6 +6433,30 @@
     },
     {
       "class": "policy-key",
+      "where": "payroll_wages_recognition",
+      "es": "payroll_wages_recognition",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-941): when the net pay of a pay run is owed, at the period end or on the pay date."
+    },
+    {
+      "class": "policy-value",
+      "where": "payroll_wages_recognition/accrue_at_period_end",
+      "es": "accrue_at_period_end",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the net is owed in wages payable from the period end until its payment."
+    },
+    {
+      "class": "policy-value",
+      "where": "payroll_wages_recognition/on_payment_date",
+      "es": "on_payment_date",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: one entry on the pay date, the net to the bank."
+    },
+    {
+      "class": "policy-key",
       "where": "received_credit_note_spread",
       "es": "received_credit_note_spread",
       "en": null,
@@ -6407,6 +6609,38 @@
     },
     {
       "class": "policy-key",
+      "where": "asset_sale_restore_iva",
+      "es": "asset_sale_restore_iva",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (decision review #1507): in which month the IVA workpaper takes out the VAT of an asset sale undone by asset restore while its CFDI stays valid."
+    },
+    {
+      "class": "policy-value",
+      "where": "asset_sale_restore_iva/keep_caused",
+      "es": "keep_caused",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the VAT stays caused in the month of the CFDI's first disposal until the CFDI is cancelled or a credit note restitutes it."
+    },
+    {
+      "class": "policy-value",
+      "where": "asset_sale_restore_iva/restore_month",
+      "es": "restore_month",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the paper takes it out in the month of the restore, as the ledger does."
+    },
+    {
+      "class": "policy-value",
+      "where": "asset_sale_restore_iva/sale_month",
+      "es": "sale_month",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: a restored sale counts in no month, and the month of the sale is amended."
+    },
+    {
+      "class": "policy-key",
       "where": "bill_void_mirror_date",
       "es": "bill_void_mirror_date",
       "en": null,
@@ -6452,6 +6686,30 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: the bill enters with a notice, and ap check lists the pair."
+    },
+    {
+      "class": "policy-key",
+      "where": "inventory_cost_formula",
+      "es": "inventory_cost_formula",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-1204, #1464): the cost formula an interchangeable item is born with; LIFO is refused by key."
+    },
+    {
+      "class": "policy-value",
+      "where": "inventory_cost_formula/weighted_average",
+      "es": "weighted_average",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English, and the value inventory_items.costing_method already stores (migration 003): a sale at the average cost of what is on hand."
+    },
+    {
+      "class": "policy-value",
+      "where": "inventory_cost_formula/fifo",
+      "es": "fifo",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English, and the value inventory_items.costing_method already stores (migration 003): the units bought first leave first."
     },
     {
       "class": "policy-key",
@@ -6599,6 +6857,30 @@
     },
     {
       "class": "policy-key",
+      "where": "year_seal_attestations",
+      "es": "year_seal_attestations",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-869): whether a fiscal year is sealed before its going concern, subsequent events and inflationary environment attestations are signed."
+    },
+    {
+      "class": "policy-value",
+      "where": "year_seal_attestations/require",
+      "es": "require",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the seal of the year is refused until the three are signed."
+    },
+    {
+      "class": "policy-value",
+      "where": "year_seal_attestations/warn",
+      "es": "warn",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the year is sealed and the close checklist names the attestations not signed."
+    },
+    {
+      "class": "policy-key",
       "where": "cash_over_limit_outside_ingestion",
       "es": "cash_over_limit_outside_ingestion",
       "en": null,
@@ -6732,6 +7014,38 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: deliver without the payment node and name each voucher."
+    },
+    {
+      "class": "policy-key",
+      "where": "anexo24_debit_card_method",
+      "es": "anexo24_debit_card_method",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-959): the c_MetPagos code a debit-card payment declares in the Anexo 24 vouchers file. «Anexo 24» stays as the RMF annex identifier."
+    },
+    {
+      "class": "policy-value",
+      "where": "anexo24_debit_card_method/99",
+      "es": "99",
+      "en": null,
+      "keptBecause": "authority-field",
+      "why": "The code 99 «Otros» of the Anexo 24 catalogue of payment methods (section H; c_MetPagos in CatalogosParaEsqContE.xsd), not a number of ours: `debitCardMetPago` (polizas-service.ts) writes it as is into MetPagoPol, and the XSD rejects any other spelling."
+    },
+    {
+      "class": "policy-value",
+      "where": "anexo24_debit_card_method/03",
+      "es": "03",
+      "en": null,
+      "keptBecause": "authority-field",
+      "why": "The code 03 «Transferencia» of the Anexo 24 catalogue of payment methods (section H; c_MetPagos in CatalogosParaEsqContE.xsd), not a number of ours: `debitCardMetPago` (polizas-service.ts) writes it as is into MetPagoPol, and the XSD rejects any other spelling."
+    },
+    {
+      "class": "policy-value",
+      "where": "anexo24_debit_card_method/07",
+      "es": "07",
+      "en": null,
+      "keptBecause": "authority-field",
+      "why": "The code 07 «Tarjetas digitales» of the Anexo 24 catalogue of payment methods (section H; c_MetPagos in CatalogosParaEsqContE.xsd), not a number of ours: `debitCardMetPago` (polizas-service.ts) writes it as is into MetPagoPol, and the XSD rejects any other spelling."
     },
     {
       "class": "policy-value",
@@ -6879,6 +7193,86 @@
     },
     {
       "class": "policy-key",
+      "where": "previous_period_open_at_close",
+      "es": "previous_period_open_at_close",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-950): whether a period can be closed while an earlier one is still open."
+    },
+    {
+      "class": "policy-value",
+      "where": "previous_period_open_at_close/block",
+      "es": "block",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the close is refused until the earlier period is closed."
+    },
+    {
+      "class": "policy-value",
+      "where": "previous_period_open_at_close/warn",
+      "es": "warn",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the period closes out of order and the checklist names the earlier one."
+    },
+    {
+      "class": "policy-key",
+      "where": "bank_reconciliation_missing_at_close",
+      "es": "bank_reconciliation_missing_at_close",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-950): whether a period with a bank account no reconciliation session covers can be closed."
+    },
+    {
+      "class": "policy-value",
+      "where": "bank_reconciliation_missing_at_close/block",
+      "es": "block",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the close is refused until each bank account is reconciled for the period."
+    },
+    {
+      "class": "policy-value",
+      "where": "bank_reconciliation_missing_at_close/warn",
+      "es": "warn",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the period closes and the checklist names the accounts not reconciled."
+    },
+    {
+      "class": "policy-key",
+      "where": "soft_close_posting",
+      "es": "soft_close_posting",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-868): what a soft-closed period still takes."
+    },
+    {
+      "class": "policy-value",
+      "where": "soft_close_posting/adjustments_and_engines",
+      "es": "adjustments_and_engines",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: adjusting and closing entries and the entries an engine computes post; the rest is refused."
+    },
+    {
+      "class": "policy-value",
+      "where": "soft_close_posting/anything_with_warning",
+      "es": "anything_with_warning",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: every entry posts and the validator warns, as before the key."
+    },
+    {
+      "class": "policy-value",
+      "where": "soft_close_posting/nothing",
+      "es": "nothing",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: no entry posts until the period is reopened."
+    },
+    {
+      "class": "policy-key",
       "where": "fx_payment_through_other_currency_account",
       "es": "fx_payment_through_other_currency_account",
       "en": null,
@@ -6900,6 +7294,30 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: the bank line is what the bank took or credited, stated with --bank-amount; the gap is realized FX."
+    },
+    {
+      "class": "policy-key",
+      "where": "fx_bank_amount_vat_rate",
+      "es": "fx_bank_amount_vat_rate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-1164): the rate the PPD VAT of a payment or collection booked at the bank's amount is converted at."
+    },
+    {
+      "class": "policy-value",
+      "where": "fx_bank_amount_vat_rate/bank_rate",
+      "es": "bank_rate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the VAT is converted at the bank amount over the foreign amount."
+    },
+    {
+      "class": "policy-value",
+      "where": "fx_bank_amount_vat_rate/published_rate",
+      "es": "published_rate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the VAT is converted at the published rate of the day, as before the key."
     },
     {
       "class": "policy-key",
@@ -7028,6 +7446,30 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: the proportion of the prior calendar year (LIVA art. 5-B)."
+    },
+    {
+      "class": "policy-key",
+      "where": "provisional_isr_customer_advances",
+      "es": "provisional_isr_customer_advances",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-914): whether the provisional ISR adds the customer advances collected in the year to the nominal income or only warns about them (LISR art. 17 fr. I c))."
+    },
+    {
+      "class": "policy-value",
+      "where": "provisional_isr_customer_advances/add",
+      "es": "add",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the base of each advance recorded with its IVA treatment enters the nominal income, net of its applications."
+    },
+    {
+      "class": "policy-value",
+      "where": "provisional_isr_customer_advances/warn_only",
+      "es": "warn_only",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: nothing is added, and the paper warns about every advance collected in the year."
     },
     {
       "class": "policy-key",
@@ -7357,11 +7799,19 @@
     },
     {
       "class": "policy-value",
+      "where": "imss_old_age_minimum_wage_area/worker_area",
+      "es": "worker_area",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (decision review #1509): the general minimum of each worker's area, the employee's declared zone or the entity's when the employee declares none (LSS art. 28, LFT art. 92)."
+    },
+    {
+      "class": "policy-value",
       "where": "imss_old_age_minimum_wage_area/employer_registration_area",
       "es": "employer_registration_area",
       "en": null,
       "keptBecause": "identical-in-both",
-      "why": "Born in English: the general minimum of the area of the employer registration, which is the entity's declared zone."
+      "why": "Born in English: the entity's single declared zone for every worker, whatever area each one works in."
     },
     {
       "class": "policy-value",

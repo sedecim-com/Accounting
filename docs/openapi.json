@@ -3716,7 +3716,7 @@
         "x-exige-marcha-seca": false,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": false,
-        "x-escribe": "bills, bill_lines",
+        "x-escribe": "bills, bill_lines; with no currency_code, in the entity's functional currency",
         "x-permisos-requeridos": [
           "bills:create"
         ],
@@ -3826,6 +3826,19 @@
                             "null"
                           ],
                           "format": "uuid"
+                        },
+                        "vat_regime": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "0",
+                            "8",
+                            "16",
+                            "exento",
+                            "no_objeto"
+                          ]
                         }
                       },
                       "required": [
@@ -4222,7 +4235,7 @@
         "x-exige-marcha-seca": false,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": false,
-        "x-escribe": "customers",
+        "x-escribe": "customers; with no currency_code, in the entity's functional currency",
         "x-permisos-requeridos": [
           "invoices:create"
         ],
@@ -5484,15 +5497,7 @@
                     "enum": [
                       "standard",
                       "adjusting",
-                      "closing",
-                      "reversing",
-                      "correction",
-                      "auto_invoice",
-                      "auto_bill",
-                      "auto_payment",
-                      "auto_depreciation",
-                      "auto_reconciliation",
-                      "payroll"
+                      "correction"
                     ]
                   },
                   "description": {
@@ -6509,6 +6514,149 @@
                 ],
                 "additionalProperties": true,
                 "x-claves-desconocidas": "descartadas"
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "422": {
+            "$ref": "#/components/responses/CuerpoInvalido"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErrorInterno"
+          }
+        }
+      }
+    },
+    "/v1/payroll/employees/{id}/opening-ytd": {
+      "get": {
+        "operationId": "get_v1_payroll_employees_id_opening_ytd",
+        "tags": [
+          "payroll"
+        ],
+        "summary": "Read route (no declared risk class; GET routes default to \"lectura\").",
+        "x-permisos-requeridos": [
+          "payroll:read"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/EntidadActiva"
+          }
+        ],
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErrorInterno"
+          }
+        }
+      },
+      "post": {
+        "operationId": "post_v1_payroll_employees_id_opening_ytd",
+        "tags": [
+          "payroll"
+        ],
+        "summary": "Mutating route declared \"escritura\".",
+        "x-riesgo": "escritura",
+        "x-agente-permitido": false,
+        "x-exige-marcha-seca": false,
+        "x-exige-compuerta-en-vivo": false,
+        "x-exige-llave-de-idempotencia": false,
+        "x-escribe": "payroll_opening_ytd (insert only) and audit_log; no journal entry",
+        "x-permisos-requeridos": [
+          "payroll:update"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/EntidadActiva"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "calendar_year": {
+                    "type": "integer",
+                    "minimum": 2000,
+                    "maximum": 2200
+                  },
+                  "base": {
+                    "type": "string",
+                    "enum": [
+                      "social_security",
+                      "medicare",
+                      "futa",
+                      "suta"
+                    ]
+                  },
+                  "state": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 2
+                  },
+                  "wages": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 15
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "calendar_year",
+                  "base",
+                  "wages",
+                  "source",
+                  "reason"
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -9474,7 +9622,7 @@
         "x-exige-marcha-seca": false,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": false,
-        "x-escribe": "vendors",
+        "x-escribe": "vendors; with no currency_code, in the entity's functional currency",
         "x-permisos-requeridos": [
           "bills:create"
         ],

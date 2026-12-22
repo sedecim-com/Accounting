@@ -260,10 +260,15 @@ describe('MNE-001-777 · balance generate and check read each value once', () =>
     expect(check.value.conteo.blocking).toBe(0);
   });
 
+  // MNE-001-941 seeds two more payroll accounts (6119 and 2137, the ISN): the
+  // balance carries them at zero. Without those two the bytes are exactly the
+  // ones develop 13f085c8 built (fc6b4d11… and 9153faf8…), measured. MNE-001-1003
+  // seeds 1175 (cxc_terceros, 107.05), also at zero: 89 accounts, and these hashes
+  // were measured with it (bd62c4b4… and bf7d6a16… without it).
   it.each([
-    [1, 'fc6b4d110cae031b023470d2844dee3babf867610669d54b7b539f596a86c611', null],
-    [2, '9153faf896c7665a9ba4ece2e5f5414b95096131fd4051c3b3c9e331e9ab6216', { period_name: 'Periodo 1/2026', status: 'open' }],
-  ])('month %i: the bytes, the opening balance and the findings are those develop 13f085c8 built', async (month, hash, before) => {
+    [1, 'ec3295ce63fc6e6ebfc7a7fde70ec9af0ca16e46c986bc94b9b0f1c8759de0be', null],
+    [2, '2206684b524ffd56347e707eaa0b09e2842c7058ee5225ddb6df53192371ac67', { period_name: 'Periodo 1/2026', status: 'open' }],
+  ])('month %i: the bytes, the opening balance and the findings are those develop 13f085c8 built, plus the ISN accounts and 1175', async (month, hash, before) => {
     enterTenant(f.tenantId);
     const b = await generarBalanza(f.entityId, { periodo: f.periodos[month], dryRun: true });
     expect(b.hash).toBe(hash);
@@ -272,7 +277,7 @@ describe('MNE-001-777 · balance generate and check read each value once', () =>
     expect(b.hallazgos.map((h) => [h.check, h.severity, h.detalle.includes("(niveles 'jerarquia_completa')")])).toEqual([
       ['cuentas-en-catalogo', 'warning', true],
     ]);
-    expect(b.meta).toMatchObject({ cuentas: 86, criterio_niveles: 'jerarquia_completa', criterio_sellado: 'nunca_sellar_en_el_sistema' });
+    expect(b.meta).toMatchObject({ cuentas: 89, criterio_niveles: 'jerarquia_completa', criterio_sellado: 'nunca_sellar_en_el_sistema' });
   });
 
   it('a statement another task sends while a door runs is not counted', async () => {

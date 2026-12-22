@@ -9,7 +9,7 @@ import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { levantar, pedir, sesionDe } from './helpers/servidor.js';
 import { satCheckSettled, satAnswersValid } from './helpers/sat-check.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
-import { seedPolicies } from '../../src/services/policy/policy-service.js';
+import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { PreRegistrationService } from '../../src/services/xml-ingestion/pre-registration-service.js';
 import { answerHeldDecision } from '../../src/services/xml-ingestion/decision-answers.js';
 import { codePreRegistration } from '../../src/services/xml-ingestion/pre-registration-coding.js';
@@ -127,6 +127,9 @@ async function vendorOf(fx: Fixture): Promise<void> {
 beforeAll(async () => {
   f = await crearInquilino('MNE-001-906 inbox answer');
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
+  // #1508: the firm keeps no inventory, which the default no longer says (it is perpetuos, LISR
+  // art. 76 fr. XIV): the refusal below names the options the trail offered without inventario.
+  await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'lleva_inventarios', 'directo', 'mne-001-906@test');
   await vendorOf(f);
   other = await crearInquilino('MNE-001-906 another tenant');
   await seedPolicies({ tenantId: other.tenantId, entityId: other.entityId });
@@ -237,20 +240,10 @@ describe('the same verb answers any blocking decision whose options say where th
     expect(await entryOf(doc.id)).toEqual(['2110 0.00/5800.00', '6900 5800.00/0.00']);
   }, 120_000);
 
-  it('an answer the proposed entry does not follow keeps the CFDI held: an advance answered «gasto»', async () => {
+  it('an advance answered «anticipo» posts the advance case\'s entry', async () => {
     const doc = await upload(keyed(cfdi('1000.00', '160.00', '1160.00'), '84111506'));
     await expect(run(doc.id)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
-    // Measured: the advance case has no expense line, so the classifier's entry is the advance's under either answer.
-    await answerHeldDecision(f.entityId, doc.id, { decision: 'anticipo_o_gasto', answer: 'gasto' }, f.userId);
-    await expect(run(doc.id)).rejects.toMatchObject({
-      code: 'CFDI_REQUIERE_DECISION',
-      messageKey: {
-        key: 'error.CFDI_REQUIERE_DECISION.answer_not_followed',
-        params: { decision: 'anticipo_o_gasto', answer: 'gasto', role: 'gasto' },
-      },
-    });
-    expect(await entryOf(doc.id)).toEqual([]);
-
+    // Answered «gasto», it posts as an expense since MNE-001-1002 (mne-001-1002-advance-answered-expense.int.spec.ts).
     await answerHeldDecision(f.entityId, doc.id, { decision: 'anticipo_o_gasto', answer: 'anticipo' }, f.userId);
     expect((await run(doc.id)).bill).toBeDefined();
     // 1,000.00 to advances to vendors (1150) and its 160.00 where the advance case posts it.

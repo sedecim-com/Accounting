@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, sealYearWithoutAttestations, closeOverEarlierOpenPeriods, type Fixture } from './helpers/tenant-fixture.js';
 import { query, withTransaction, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import {
@@ -164,6 +164,10 @@ describe('seal the year, then create the next one', () => {
 
   beforeAll(async () => {
     sealedFirst = await crearInquilino('644 seal then create');
+    // It closes a later month with the ones before it open: the order of the
+    // closes is not what this spec tests (MNE-001-950).
+    await closeOverEarlierOpenPeriods(sealedFirst);
+    await sealYearWithoutAttestations(sealedFirst);
     enterTenant(sealedFirst.tenantId);
     await createFiscalYear(sealedFirst.entityId, SEALED, NOW);
     await bookTheYear(sealedFirst);
@@ -226,6 +230,8 @@ describe('create the next year, then seal: the order that already worked', () =>
 
   beforeAll(async () => {
     createdFirst = await crearInquilino('644 create then seal');
+    await closeOverEarlierOpenPeriods(createdFirst);
+    await sealYearWithoutAttestations(createdFirst);
     enterTenant(createdFirst.tenantId);
     await createFiscalYear(createdFirst.entityId, SEALED, NOW);
     created = await createFiscalYear(createdFirst.entityId, NEXT, NOW);
@@ -259,6 +265,8 @@ describe('year create --dry-run on sealed books (MNE-001-750)', () => {
 
   beforeAll(async () => {
     f = await crearInquilino('750 dry run');
+    await closeOverEarlierOpenPeriods(f);
+    await sealYearWithoutAttestations(f);
     enterTenant(f.tenantId);
     await createFiscalYear(f.entityId, SEALED, NOW);
     await bookTheYear(f);
@@ -318,6 +326,8 @@ describe('both orders', () => {
 describe('a year created while its predecessor is being sealed', () => {
   it('waits for the seal and then carries: neither of the two misses the other', async () => {
     const f = await crearInquilino('644 create during the seal');
+    await closeOverEarlierOpenPeriods(f);
+    await sealYearWithoutAttestations(f);
     enterTenant(f.tenantId);
     await createFiscalYear(f.entityId, SEALED, NOW);
     const periods = await periodsOf(f, SEALED);

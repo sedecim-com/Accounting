@@ -239,6 +239,18 @@ export enum AuditAction {
 export const CASH_FLOW_ACTIVITIES = ['operating', 'investing', 'financing'] as const;
 export type CashFlowActivity = (typeof CASH_FLOW_ACTIVITIES)[number];
 
+/** Where an income-statement account is presented among the NIF B-3 levels (MNE-001-870, migration 397). */
+export const INCOME_STATEMENT_CATEGORIES = ['operating', 'financing'] as const;
+export type IncomeStatementCategory = (typeof INCOME_STATEMENT_CATEGORIES)[number];
+
+/** LIVA art. 5o. fr. V inc. a, b and c: which acts an expense serves (decision review #1516, migration 386). */
+export const IVA_CREDIT_DESTINATIONS = ['taxed_only', 'exempt_only', 'mixed'] as const;
+export type IvaCreditDestination = (typeof IVA_CREDIT_DESTINATIONS)[number];
+
+/** What an income or expense account holds for the statement of cash flows (MNE-001-1172, migration 398). */
+export const CASH_FLOW_INTEREST = ['received', 'paid'] as const;
+export type CashFlowInterest = (typeof CASH_FLOW_INTEREST)[number];
+
 export interface Account {
   id: string;
   code: string;
@@ -262,10 +274,19 @@ export interface Account {
    */
   fx_monetary?: boolean | null;
   /**
+   * MNE-001-1172 · migration 398: interest `received` on an income account or
+   * `paid` on an expense account; null keeps it in net income.
+   */
+  cash_flow_interest?: CashFlowInterest | null;
+  /**
    * MNE-001-873 · migration 373: the cash-flow section of the account's
    * movement; null keeps the rule by type and fs_category.
    */
   cash_flow_activity?: CashFlowActivity | null;
+  /** MNE-001-870 · migration 397: `financing` presents it in the financing result; null places it by fs_category. */
+  income_statement_category?: IncomeStatementCategory | null;
+  /** Decision review #1516 · migration 386: where the VAT of a bill line on it is credited; null reads as mixed. */
+  iva_credit_destination?: IvaCreditDestination | null;
   tax_line_id: string | null;
   // Códigos de NORMA CONTABLE: cómo se PRESENTA la cuenta bajo cada juego de
   // normas. Los tres son hermanos desde la 001 y no tienen nada que ver con
@@ -493,6 +514,8 @@ export interface BillLine {
   cost_center_id: string | null;
   project_id: string | null;
   tags: Record<string, unknown> | null;
+  /** Decision review #1516 · migration 387: this line's VAT destination, over its account's; null follows the account. */
+  iva_credit_destination?: IvaCreditDestination | null;
 }
 
 export interface VendorPayment {
@@ -696,6 +719,8 @@ export interface FixedAsset {
   useful_life_months: number;
   /** Annual tax rate as a fraction, at most the class maximum (088). */
   tax_rate?: string | null;
+  /** MNE-001-916 · The investment the tax schedule deducts when the law caps it (LISR art. 36 fr. II); NULL: the cost (396). */
+  tax_base?: string | null;
   depreciation_method: DepreciationMethod;
   book_depreciation_method: DepreciationMethod | null;
   tax_depreciation_method: DepreciationMethod | null;

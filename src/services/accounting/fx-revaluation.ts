@@ -1,8 +1,9 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { query, withTransaction } from '../../database/connection.js';
-import { createJournalEntry, reverseWithinTransaction, attestEntryAsync } from './posting.js';
+import { createJournalEntry, refuseFinerThanMinorUnit, reverseWithinTransaction, attestEntryAsync } from './posting.js';
 import { convertirAFuncional, functionalCurrencyOf, resolverTipoCambio, type TipoCambioResuelto } from './moneda-origen.js';
+import { atMinorUnit } from '../fx/conversion.js';
 import { FX_REVALUATION_POLICY_KEYS, getPolicy } from '../policy/policy-service.js';
 import { AccountingError, NotFoundError } from '../../utils/errors.js';
 import { JournalEntryType } from '../../types/index.js';
@@ -83,7 +84,10 @@ const REVERSAL_POLICY: ReadonlySet<string> = new Set(['reverse_on_day_one']);
 const UNMARKED_POLICY = 'fx_revaluation_unmarked_account';
 const UNMARKED_VALUES: ReadonlySet<string> = new Set(['warn', 'block']);
 
-/** A soft close still accepts adjusting postings until the seal: that is where the run belongs. */
+/**
+ * A soft close still accepts adjusting postings until the seal: that is where the run belongs. Its entry
+ * is an engine's, which `soft_close_posting` takes unless the firm answered `nothing` (MNE-001-868).
+ */
 const REVALUABLE_STATUSES: ReadonlySet<string> = new Set(['open', 'soft_close']);
 
 export interface RevaluationLine {
@@ -133,8 +137,16 @@ export interface RevaluationRun {
 }
 
 /**
- * The revaluation of one balance: foreign × rate, half-up to 4 places, minus
+ * The revaluation of one balance: foreign × rate, half-up to the cent, minus
  * its book value and minus what earlier runs of the period already posted.
+ *
+ * MNE-001-1006: the difference posts at the cent, half up, as the VAT
+ * over-credit correction does. A book posted at four decimals before the
+ * cent rule (570.7552 for USD 33.35 at 17.1141) is worth 573.62 at 17.20, a
+ * difference of 2.8648 the ledger refuses; 2.86 posts, and the 0.0048 left on
+ * the account is the census's (`ledger subcent correct`, MNE-001-863). The
+ * per-currency book can stay at four decimals: what it is short of the cent
+ * rounds to no difference, so it asks for no supplement either.
  */
 export function revalue(
   foreign: string,
@@ -143,7 +155,7 @@ export function revalue(
   alreadyPosted = '0'
 ): { revalued: string; difference: string } {
   const revalued = convertirAFuncional(foreign, rate);
-  return { revalued, difference: new Decimal(revalued).minus(book).minus(alreadyPosted).toFixed(4) };
+  return { revalued, difference: atMinorUnit(new Decimal(revalued).minus(book).minus(alreadyPosted)).toFixed(4) };
 }
 
 /** Gain and loss totals of the lines: an increase of a debit balance or a decrease of a credit one is a gain. */
@@ -413,8 +425,10 @@ async function assertMarkerMatchesLedger(
 
 /**
  * Revalue the period's open foreign balances. With `dryRun` it computes and
- * checks everything the post needs (the rate, the next open period) and
- * writes nothing. `expect` is the gain and loss the user confirmed on the
+ * checks everything the post needs (the rate, the next open period, the gain
+ * and loss accounts, each line at the cent the ledger asks) and writes
+ * nothing: a plan the dry run shows clean is one the live run posts
+ * (MNE-001-1006). `expect` is the gain and loss the user confirmed on the
  * plan: a live run whose recomputation differs posts nothing.
  */
 export async function revalueForeignBalances(
@@ -527,20 +541,9 @@ export async function revalueForeignBalances(
       };
     }
     const sequence = (last?.sequence ?? 0) + 1;
-    if (opts.dryRun) return { ...run, sequence };
-    if (opts.expect && (opts.expect.gain !== run.gain || opts.expect.loss !== run.loss)) {
-      throw new AccountingError('FX_REVALUATION_PLAN_CHANGED', {
-        key: 'error.FX_REVALUATION_PLAN_CHANGED',
-        params: {
-          period: period.period_name,
-          expectedGain: opts.expect.gain,
-          expectedLoss: opts.expect.loss,
-          gain: run.gain,
-          loss: run.loss,
-        },
-      });
-    }
-
+    // MNE-001-1006: the entry is built before the dry run returns, so the
+    // plan meets the checks the post would: the gain and loss accounts
+    // resolved, and each line at the ledger's cent, by the ledger's own rule.
     const entryLines: EntryLine[] = moving.map((l) => {
       const amount = new Decimal(l.difference).abs().toFixed(4);
       const up = new Decimal(l.difference).greaterThan(0);
@@ -568,12 +571,28 @@ export async function revalueForeignBalances(
       });
     }
 
+    const description = `FX revaluation ${period.period_name} at the ${period.end_date} closing rate` +
+      (sequence > 1 ? ` (supplement ${sequence})` : '');
+    refuseFinerThanMinorUnit(ctx.entityId, description, entryLines, functional, { sourceType: FX_REVALUATION_SOURCE });
+    if (opts.dryRun) return { ...run, sequence };
+    if (opts.expect && (opts.expect.gain !== run.gain || opts.expect.loss !== run.loss)) {
+      throw new AccountingError('FX_REVALUATION_PLAN_CHANGED', {
+        key: 'error.FX_REVALUATION_PLAN_CHANGED',
+        params: {
+          period: period.period_name,
+          expectedGain: opts.expect.gain,
+          expectedLoss: opts.expect.loss,
+          gain: run.gain,
+          loss: run.loss,
+        },
+      });
+    }
+
     const entry: JournalEntry = await createJournalEntry(
       ctx.entityId,
       period.end_date,
       JournalEntryType.ADJUSTING,
-      `FX revaluation ${period.period_name} at the ${period.end_date} closing rate` +
-        (sequence > 1 ? ` (supplement ${sequence})` : ''),
+      description,
       entryLines,
       userId,
       { autoPost: true, client, sourceType: FX_REVALUATION_SOURCE, sourceId: period.id, fiscalPeriodId: period.id }

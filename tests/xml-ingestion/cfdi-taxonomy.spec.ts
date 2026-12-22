@@ -5,6 +5,7 @@ vi.mock('../../src/database/connection.js', () => ({ query: vi.fn() }));
 import { classifyXml } from '../../src/services/xml-ingestion/cfdi-classifier.js';
 import type { AccountRole } from '../../src/services/xml-ingestion/cfdi-taxonomy.js';
 import { seedLawReader } from '../helpers/seed-law-reader.js';
+import { DEFAULT_THRESHOLDS } from '../../src/services/xml-ingestion/cfdi-decisions.js';
 
 const ENTITY = { entityId: 'e1', entityRfc: 'XAXX010101000' };
 const PROVEEDOR = 'SIN060101AB1';
@@ -316,9 +317,76 @@ describe('withholdings: withholder vs withheld', () => {
 
 describe('taxes: IEPS and exempt vs 0% rate', () => {
   it('separates IEPS from VAT', async () => {
-    const c = await classify({ ieps: 80, total: 1240 });
+    const c = await classify({ ieps: 80, total: 1240 }, { answers: { ieps_acreditable: 'acreditable' } });
     expect(c.facts.iepsTrasladado).toBe(80);
     expect(roleOf(c, 'ieps_acreditable')!.debit).toBe(80);
+  });
+
+  // MNE-001-494 (#694): the received CFDI of the issue, SubTotal 1,000.00, IEPS 80.00 (8 %), VAT 172.80, Total 1,252.80.
+  // `tratamiento_ieps` decides where the IEPS goes and nothing else: the expense line stays the expense line.
+  describe('MNE-001-494 · a received IEPS follows tratamiento_ieps, and only the IEPS moves', () => {
+    const IEPS_BILL = { ieps: 80, iva: 172.8, total: 1252.8 };
+    const methods = ['PPD', 'PUE'] as const;
+    const expense = (c: Awaited<ReturnType<typeof classify>>) => c.lines.filter((l) => l.role === 'gasto');
+
+    for (const method of methods) {
+      for (const [label, answers] of [['no answer', {}], ['costo', { ieps_acreditable: 'costo' }]] as const) {
+        it(`${method}, ${label}: no IEPS role is used; the expense line carries 1,080.00 with its IEPS as cost`, async () => {
+          const without = new Map(ROLE_MAP);
+          without.delete('ieps_acreditable');
+          const c = await classify({ ...IEPS_BILL, metodoPago: method }, { answers, roleMap: without });
+          expect(c.verdict).toBe('ready');
+          expect(c.lines.filter((l) => l.role.startsWith('ieps'))).toEqual([]);
+          expect(expense(c)).toHaveLength(1);
+          expect(expense(c)[0]).toMatchObject({ accountCode: '6100', debit: 1080, iepsInCost: '80.00' });
+          expect(roleOf(c, 'iva_pendiente_acreditar')!.debit).toBe(172.8);
+          expect(totals(c.lines)).toEqual({ debits: 1252.8, credits: 1252.8 });
+        });
+      }
+
+      it(`${method}, acreditable: the expense line is gasto 1,000.00 and only the 80.00 is on the IEPS role`, async () => {
+        const c = await classify({ ...IEPS_BILL, metodoPago: method }, { answers: { ieps_acreditable: 'acreditable' } });
+        expect(c.verdict).toBe('ready');
+        expect(expense(c)).toHaveLength(1);
+        expect(expense(c)[0]).toMatchObject({ accountCode: '6100', debit: 1000 });
+        expect(expense(c)[0].iepsInCost).toBeUndefined();
+        expect(c.lines.filter((l) => l.role.startsWith('ieps'))).toEqual([
+          expect.objectContaining({ role: 'ieps_acreditable', accountCode: '1160', debit: 80 }),
+        ]);
+        expect(totals(c.lines)).toEqual({ debits: 1252.8, credits: 1252.8 });
+      });
+    }
+
+    it('under costo, the IEPS takes the role an answer gives the expense line (an asset)', async () => {
+      const c = await classify(
+        { subtotal: 50000, ieps: 4000, iva: 8640, total: 62640 },
+        { answers: { gasto_vs_activo: 'activo_fijo', ieps_acreditable: 'costo' } }
+      );
+      expect(roleOf(c, 'activo_fijo')).toMatchObject({ debit: 54000, iepsInCost: '4000.00' });
+      expect(c.lines.filter((l) => l.role.startsWith('ieps') || l.role === 'gasto')).toEqual([]);
+    });
+
+    it('under acreditable, an answer that moves the expense line still moves only it', async () => {
+      const c = await classify(
+        { subtotal: 50000, ieps: 4000, iva: 8640, total: 62640 },
+        { answers: { gasto_vs_activo: 'activo_fijo', ieps_acreditable: 'acreditable' } }
+      );
+      expect(roleOf(c, 'activo_fijo')!.debit).toBe(50000);
+      expect(roleOf(c, 'ieps_acreditable')!.debit).toBe(4000);
+    });
+
+    it('a non-Mexican entity keeps the IEPS line as before; a CFDI with no IEPS is unchanged', async () => {
+      const foreign = await classify({ ...IEPS_BILL, metodoPago: 'PPD' }, { cashBasisVat: false });
+      expect(expense(foreign)[0]).toMatchObject({ debit: 1000 });
+      expect(expense(foreign)[0].iepsInCost).toBeUndefined();
+      expect(roleOf(foreign, 'ieps_acreditable')!.debit).toBe(80);
+      for (const answers of [{}, { ieps_acreditable: 'acreditable' }]) {
+        const plain = await classify({ metodoPago: 'PPD' }, { answers });
+        expect(expense(plain)[0]).toMatchObject({ debit: 1000 });
+        expect(expense(plain)[0].iepsInCost).toBeUndefined();
+        expect(plain.lines.some((l) => l.role.startsWith('ieps'))).toBe(false);
+      }
+    });
   });
 
   // MNE-001-505 (#699): the CFDI of #669, SubTotal 1,000.00, IEPS 80.00 (8 %), VAT 172.80 (16 % of 1,080.00).
@@ -362,9 +430,23 @@ describe('decisions for the user', () => {
     expect(d).toBeDefined();
     expect(d!.severity).toBe('blocking');
     expect(c.verdict).toBe('needs_input');
-    // F02 · lleva_inventarios: con la política por defecto ('directo') la
-    // opción de inventario NO se ofrece — un despacho a costo directo no
-    // capitaliza compras en 1140 por un click distraído.
+    // #1508: the default of lleva_inventarios is perpetuos (LISR art. 76 fr. XIV),
+    // so with no answer the inventory option is on offer; nothing posts until a
+    // person picks one.
+    expect(d!.options.map((o) => o.value)).toEqual(['activo_fijo', 'gasto', 'inventario']);
+  });
+
+  it("F02: under 'directo' the inventory option is not offered", async () => {
+    const c = await classify(
+      { subtotal: 50000, iva: 8000, total: 58000 },
+      {
+        thresholds: {
+          capitalizationThreshold: 20000, restaurantPolicy: 'split_85',
+          iepsTreatment: 'costo', inventoryPolicy: 'directo',
+        },
+      }
+    );
+    const d = c.decisions.find((x) => x.id === 'gasto_vs_activo');
     expect(d!.options.map((o) => o.value)).toEqual(['activo_fijo', 'gasto']);
   });
 
@@ -428,6 +510,14 @@ describe('decisions for the user', () => {
       { answers: { combustible_efectivo: 'no_deducible' } }
     );
     expect(entryOf(c)).toEqual(['gasto_no_deducible 6900 1160/0', 'cxp 2110 0/1160']);
+  });
+
+  // Decision review #1511 · LP gas and natural gas (class 1511) are fuel for vehicles too; gaseous additives are not.
+  it('LP gas and natural gas in cash under the limit are asked; another key of the class 1511 is not', async () => {
+    const asked = async (productKey: string) =>
+      (await classify({ formaPago: '01', subtotal: 1500, iva: 240, total: 1740, claveProdServ: productKey })).decisions.map((d) => d.id);
+    for (const key of ['15111510', '15111511', '15111512']) expect(await asked(key), key).toContain('combustible_efectivo');
+    expect(await asked('15111501')).not.toContain('combustible_efectivo');
   });
 
   // MNE-001-1004 · Every answer of the CFDI counts, not only the first in the order of DECISIONS.
@@ -688,5 +778,47 @@ describe('integrity', () => {
     expect(c.warnings.filter((w) => /USD/.test(w))).toEqual([
       'CFDI in USD at an exchange rate of 18.5, and the books are kept in MXN: the amounts of this CFDI are in USD and are NOT converted to MXN.',
     ]);
+  });
+});
+
+// MNE-001-1002 (#1318): the advance case has no expense line, so «gasto» had nowhere to land.
+describe('an advance answered «gasto» (the service was already received)', () => {
+  const ADVANCE = { descripcion: 'Anticipo de servicios', claveProdServ: '84111506' };
+  const entry = (c: Awaited<ReturnType<typeof classify>>) => c.lines.map((l) => `${l.accountCode} ${l.debit ?? 0}/${l.credit ?? 0}`);
+
+  it('unanswered, it waits on anticipo_o_gasto with the advance entry proposed', async () => {
+    const c = await classify(ADVANCE);
+    expect(c.case!.id).toBe('ingreso_recibido_anticipo');
+    expect(c.verdict).toBe('needs_input');
+    expect(c.decisions.map((d) => d.id)).toContain('anticipo_o_gasto');
+  });
+
+  it('PUE: the expense case, 1,000.00 to the gasto role and 160.00 parked as any expense\'s IVA; it waits no more', async () => {
+    const c = await classify(ADVANCE, { answers: { anticipo_o_gasto: 'gasto' } });
+    expect(c.case!.id).toBe('ingreso_recibido_pue');
+    expect(entry(c)).toEqual(['6100 1000/0', '1135 160/0', '2110 0/1160']);
+    expect(c.decisions.map((d) => d.id)).not.toContain('anticipo_o_gasto');
+    expect(c.verdict).toBe('ready');
+  });
+
+  it('PPD: the expense case of a PPD', async () => {
+    const c = await classify({ ...ADVANCE, metodoPago: 'PPD' }, { answers: { anticipo_o_gasto: 'gasto' } });
+    expect(c.case!.id).toBe('ingreso_recibido_ppd');
+    expect(entry(c)).toEqual(['6100 1000/0', '1135 160/0', '2110 0/1160']);
+  });
+
+  it('the answer names the role: a merchandise vendor on direct-cost books does not take it to cost of sales', async () => {
+    const c = await classify(ADVANCE, {
+      answers: { anticipo_o_gasto: 'gasto' }, merchandiseVendor: true,
+      thresholds: { ...DEFAULT_THRESHOLDS, inventoryPolicy: 'directo' },
+    });
+    expect(roleOf(c, 'gasto')!.debit).toBe(1000);
+    expect(roleOf(c, 'costo_ventas')).toBeUndefined();
+  });
+
+  it('answered «anticipo», the advance case as before', async () => {
+    const c = await classify(ADVANCE, { answers: { anticipo_o_gasto: 'anticipo' } });
+    expect(c.case!.id).toBe('ingreso_recibido_anticipo');
+    expect(entry(c)).toEqual(['1190 1000/0', '1130 160/0', '2110 0/1160']);
   });
 });

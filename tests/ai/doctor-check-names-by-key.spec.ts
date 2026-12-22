@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // ============================================================
 // MNE-001-813 · doctor and init name each check by a key of its id (#153), part 1
 //
-// Every check label (the 25 of CHECK_IDENTITIES, the three lookup tables and
+// Every check label (the 26 of CHECK_IDENTITIES, the three lookup tables and
 // the seven init checks) is read from `doctor.check.<id with _>`, so the key
 // is derived from the identity and never from the prose. The details that
 // init's infrastructure step prints itself (the database and the migrations,
@@ -47,6 +47,7 @@ import { resetLanguage, setLanguage, t, type TranslationKey } from '../../src/i1
 /** id → [the English label printed before this task, its Spanish]. */
 const NAMES: Record<string, [string, string]> = {
   'database-connection': ['Database', 'Base de datos'],
+  'database-text-collation': ['Text order', 'Orden del texto'],
   'migrations-applied': ['Migrations', 'Migraciones'],
   'active-legal-entities': ['Legal entities', 'Entidades legales'],
   'account-roles-seeded': ['Account roles', 'Roles de cuenta'],

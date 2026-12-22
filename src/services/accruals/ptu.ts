@@ -29,7 +29,13 @@ import { queryTrialBalanceRows } from '../reporting/report-service.js';
 //
 // The result is a DRAFT in period 13 against the PTU's expense and provision
 // roles (below): the PTU less what the year already credited to the
-// provision; a negative one reverses the excess. Nothing posts. The figures,
+// provision; a negative one reverses the excess. Nothing posts.
+// What the year credited is read net of reversals (MNE-001-849): the posted
+// credits to the provision role, leaving out every reversed entry and every
+// reversal, so a monthly accrual undone by reversal does not count. A monthly
+// accrual still unposted is not in the ledger either, so the close refuses
+// while one of the year is open: posting it after the true-up would charge
+// its twelfth twice. The figures,
 // their source, the rate row and the provisioned amount travel as
 // `calculation_metadata` in the `tags` of the draft's lines, because
 // `journal_entries` has no metadata column and option (b) adds no migration.
@@ -40,8 +46,8 @@ import { queryTrialBalanceRows } from '../reporting/report-service.js';
 // is capped at three months of salary or the average received in the last
 // three years, whichever favours the worker: a cap per worker, so only the
 // distribution computes it, and this file never does. The close takes the
-// capped total as a CAPTURED figure with its source (`cap`): the accountant's
-// today, the sheet of MNE-001-943 tomorrow, through the same input. It can
+// capped total as a CAPTURED figure with its source (`cap`): the distributed
+// total of `ptu allocate` (MNE-001-943) or of the firm's own sheet. It can
 // only lower the PTU, so one above the gross is refused. The draft then books
 // the capped figure less what the year provisioned, keeps the gross `ptu`
 // beside `cap` in `calculation_metadata`, and says it in its description.
@@ -53,6 +59,7 @@ import { queryTrialBalanceRows } from '../reporting/report-service.js';
 // ============================================================
 
 export const PTU_SOURCE_TYPE = 'ptu_provision';
+export const PTU_MONTHLY_SOURCE_TYPE = 'ptu_monthly_accrual';
 export const PTU_RATE_KEY = 'ptu.rate';
 const ROLE_EXPENSE = 'ptu_gasto';
 const ROLE_PROVISION = 'provision_ptu';
@@ -148,6 +155,19 @@ function refuse(key: TranslationKey, params?: Record<string, string | number>): 
   return new ValidationError({ key, params });
 }
 
+/** The accounts of the two roles both PTU entries book against, or the refusal that names the one missing. */
+async function ptuRoles(client: pg.PoolClient, { tenantId, entityId }: EntityScope): Promise<{ expenseId: string; provisionId: string }> {
+  const { rows } = await client.query<{ role: string; account_id: string }>(
+    `SELECT role, account_id FROM account_roles
+      WHERE entity_id = $1 AND tenant_id = $2 AND role = ANY($3) AND qualifier IS NULL`,
+    [entityId, tenantId, [ROLE_EXPENSE, ROLE_PROVISION]]
+  );
+  const roles = new Map(rows.map((r) => [r.role, r.account_id]));
+  const missing = [ROLE_EXPENSE, ROLE_PROVISION].filter((r) => !roles.has(r));
+  if (missing.length > 0) throw refuse('error.VALIDATION_ERROR.ptu.roles_missing', { roles: missing.join(', ') });
+  return { expenseId: roles.get(ROLE_EXPENSE) as string, provisionId: roles.get(ROLE_PROVISION) as string };
+}
+
 const sameFigures = (a: PtuCalculation, b: PtuCalculation['figures'], cap: PtuCap | undefined): boolean =>
   a.figures.accumulable_income === b.accumulable_income &&
   a.figures.authorized_deductions === b.authorized_deductions &&
@@ -157,8 +177,9 @@ const sameFigures = (a: PtuCalculation, b: PtuCalculation['figures'], cap: PtuCa
 /**
  * Proposes the year's PTU as a draft. Reads, all bounded by the entity: a
  * lock per entity and year, the entity with its period 13, the two roles, the
- * live entry of the year, then (only when none exists) the rate and the year's
- * trial balance through report-service. None per row.
+ * live entry of the year, then (only when none exists) the open monthly
+ * accruals, the rate and the year's trial balance through report-service.
+ * None per row.
  */
 export async function proposePtuAtClose(
   scope: EntityScope,
@@ -196,16 +217,7 @@ export async function proposePtuAtClose(
     if (entity.tax_regime === null) findings.push({ code: 'PTU-REGIME-UNDECLARED', text: { key: 'ptu.finding.regime_undeclared' } });
     if (!entity.earlier) findings.push({ code: 'PTU-FIRST-YEAR', text: { key: 'ptu.finding.first_year', params: { year } } });
 
-    const { rows: roleRows } = await client.query<{ role: string; account_id: string }>(
-      `SELECT role, account_id FROM account_roles
-        WHERE entity_id = $1 AND tenant_id = $2 AND role = ANY($3) AND qualifier IS NULL`,
-      [entityId, tenantId, [ROLE_EXPENSE, ROLE_PROVISION]]
-    );
-    const roles = new Map(roleRows.map((r) => [r.role, r.account_id]));
-    const missing = [ROLE_EXPENSE, ROLE_PROVISION].filter((r) => !roles.has(r));
-    if (missing.length > 0) throw refuse('error.VALIDATION_ERROR.ptu.roles_missing', { roles: missing.join(', ') });
-    const expenseId = roles.get(ROLE_EXPENSE) as string;
-    const provisionId = roles.get(ROLE_PROVISION) as string;
+    const { expenseId, provisionId } = await ptuRoles(client, scope);
 
     // The panel is read only when the close comes without the capped figure.
     if (!cap) {
@@ -232,6 +244,17 @@ export async function proposePtuAtClose(
       return { outcome: 'exists', calculation: live.metadata, entry: { id: live.id, number: live.entry_number, status: live.status }, findings };
     }
 
+    const { rows: open } = await client.query<{ entry_number: string }>(
+      `SELECT entry_number FROM journal_entries
+        WHERE entity_id = $1 AND source_type = $2 AND status IN ('draft', 'pending_approval', 'approved')
+          AND entry_date BETWEEN $3::date AND $4::date
+        ORDER BY entry_date, entry_number COLLATE "C"`,
+      [entityId, PTU_MONTHLY_SOURCE_TYPE, `${year}-01-01`, yearEnd]
+    );
+    if (open.length > 0) {
+      throw refuse('error.VALIDATION_ERROR.ptu.monthly_drafts_open', { year, entries: open.map((r) => r.entry_number).join(', ') });
+    }
+
     let rate;
     try {
       rate = await legalParameterAt('MX', PTU_RATE_KEY, yearEnd, client);
@@ -241,7 +264,7 @@ export async function proposePtuAtClose(
     }
 
     const balance = await queryTrialBalanceRows(
-      entityId, { sinceDate: `${year}-01-01`, untilDate: yearEnd, excludeClosingEntries: true }, client);
+      entityId, { sinceDate: `${year}-01-01`, untilDate: yearEnd, excludeClosingEntries: true, excludeReversedPairs: true }, client);
     const provisioned = new Decimal(balance.find((b) => b.account_id === provisionId)?.credit_total ?? 0);
     const base = ptuBase(figures);
     const ptu = ptuForYear(base, rate.value);
@@ -267,6 +290,144 @@ export async function proposePtuAtClose(
       ],
       input.userId,
       { sourceType: PTU_SOURCE_TYPE, sourceId: periodId, fiscalPeriodId: periodId, reference: `PTU ${year}`, client }
+    );
+    return { outcome: 'proposed', calculation, entry: { id: je.id, number: je.entry_number, status: je.status }, findings };
+  });
+}
+
+// ============================================================
+// THE MONTHLY PTU — MNE-001-849 (#111, point 5 of the plan)
+//
+// With the panel key of the monthly PTU (PTU_MONTHLY_POLICY) turned on, the
+// firm provisions the PTU month by month over ITS estimate of the year's
+// PTU: the key's own text says the firm owns the estimate, so this takes it
+// as typed and never makes one. `ptu accrue` drafts 1/12 of it, to the cent
+// half up, dated the last day of the month in the month's regular period,
+// against the same roles as the close (DR the expense role, CR the provision
+// role). One live entry per entity and month: the same estimate again finds
+// it, another is refused until it is voided or reversed. Nothing posts. The close then books the year's PTU less
+// what the posted months provisioned, net of reversals: the cents the twelfths
+// round away and any change of estimate land there, and a negative true-up
+// reverses the excess. With the key at `no` (its default) this refuses and
+// names the key: the twelfth of an estimate the firm did not choose to make
+// is the guess that looks like a measurement.
+// ============================================================
+
+export const PTU_MONTHLY_POLICY = 'provision_ptu_mensual';
+export const PTU_MONTHLY_ANSWERS = ['no', 'si'] as const;
+export type PtuMonthlyAnswer = (typeof PTU_MONTHLY_ANSWERS)[number];
+
+/** The twelfth of the year's estimated PTU, to the cent half up. */
+export function ptuMonthlyAccrual(estimate: Decimal.Value): Decimal {
+  return new Decimal(estimate).dividedBy(12).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+}
+
+/** Reads the monthly PTU key (PTU_MONTHLY_POLICY) for the entity. Closed on any value it does not know. */
+export async function readPtuMonthly(
+  ctx: { tenantId: string; entityId?: string },
+  client?: pg.PoolClient
+): Promise<PtuMonthlyAnswer> {
+  const { value } = await getPolicy(ctx, PTU_MONTHLY_POLICY, client);
+  const known = PTU_MONTHLY_ANSWERS.find((v) => v === value);
+  if (!known) {
+    throw new AccountingError('POLICY_VALUE_UNKNOWN', {
+      key: 'error.POLICY_VALUE_UNKNOWN', params: { policy: PTU_MONTHLY_POLICY, value, known: PTU_MONTHLY_ANSWERS.join(' | ') },
+    });
+  }
+  return known;
+}
+
+export interface PtuMonthlyCalculation {
+  /** YYYY-MM. */
+  period: string;
+  estimated_ptu: string;
+  fraction: '1/12';
+  monthly: string;
+  policy: { key: typeof PTU_MONTHLY_POLICY; value: 'si' };
+}
+
+export interface PtuMonthlyProposal {
+  outcome: 'proposed' | 'exists' | 'nothing_to_propose' | 'dry_run';
+  calculation: PtuMonthlyCalculation;
+  entry: { id: string; number: string; status: string } | null;
+  findings: Array<{ code: string; text: KeyedText }>;
+}
+
+/**
+ * Drafts the month's twelfth of the estimated PTU. Reads, all bounded by the
+ * entity: a lock per entity and month, the panel key, the entity with the
+ * month's period, the two roles and the live entry of the month. None per row.
+ */
+export async function accruePtuMonth(
+  scope: EntityScope,
+  input: { year: number; month: number; estimatedPtu: string; userId: string; dryRun?: boolean }
+): Promise<PtuMonthlyProposal> {
+  const { tenantId, entityId } = scope;
+  const mm = String(input.month).padStart(2, '0');
+  const period = `${input.year}-${mm}`;
+  const first = `${period}-01`;
+  const last = `${period}-${String(new Date(Date.UTC(input.year, input.month, 0)).getUTCDate()).padStart(2, '0')}`;
+  const estimate = new Decimal(input.estimatedPtu);
+
+  return withTransaction(async (client: pg.PoolClient) => {
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`${PTU_MONTHLY_SOURCE_TYPE}:${entityId}:${period}`]);
+    if ((await readPtuMonthly({ tenantId, entityId }, client)) !== 'si') throw refuse('error.VALIDATION_ERROR.ptu.monthly_off', { period });
+
+    const { rows: [entity] } = await client.query<{ tax_regime: string | null; period_id: string | null }>(
+      `SELECT le.tax_regime,
+              (SELECT fp.id FROM fiscal_periods fp
+                WHERE fp.entity_id = le.id AND fp.period_type = 'regular'
+                  AND fp.start_date <= $3::date AND fp.end_date >= $4::date
+                  AND fp.status NOT IN ('hard_close', 'locked')
+                ORDER BY fp.start_date LIMIT 1) AS period_id
+         FROM legal_entities le WHERE le.id = $1 AND le.tenant_id = $2`,
+      [entityId, tenantId, first, last]
+    );
+    if (!entity) throw new NotFoundError('Legal entity', entityId);
+    if (entity.tax_regime !== null && entity.tax_regime !== GENERAL_REGIME) throw refuse('error.VALIDATION_ERROR.ptu.regime', { regime: entity.tax_regime });
+    if (!entity.period_id) throw refuse('error.VALIDATION_ERROR.ptu.no_month_period', { period });
+    const periodId = entity.period_id;
+    const findings: PtuMonthlyProposal['findings'] = [];
+    if (entity.tax_regime === null) findings.push({ code: 'PTU-REGIME-UNDECLARED', text: { key: 'ptu.finding.regime_undeclared' } });
+
+    const { expenseId, provisionId } = await ptuRoles(client, scope);
+
+    const { rows: [live] } = await client.query<{ id: string; entry_number: string; status: string; metadata: PtuMonthlyCalculation | null }>(
+      `SELECT je.id, je.entry_number, je.status,
+              (SELECT jel.tags->'calculation_metadata' FROM journal_entry_lines jel
+                WHERE jel.journal_entry_id = je.id ORDER BY jel.line_number LIMIT 1) AS metadata
+         FROM journal_entries je
+        WHERE je.entity_id = $1 AND je.source_type = $2 AND je.source_id = $3
+          AND je.status <> 'void' AND je.reversed_by_entry_id IS NULL AND NOT je.is_reversal
+        ORDER BY je.created_at DESC LIMIT 1`,
+      [entityId, PTU_MONTHLY_SOURCE_TYPE, periodId]
+    );
+    if (live) {
+      if (!live.metadata || !estimate.equals(live.metadata.estimated_ptu)) {
+        throw refuse(live.status === 'posted' ? 'error.VALIDATION_ERROR.ptu.other_estimate_posted' : 'error.VALIDATION_ERROR.ptu.other_estimate_draft', { entry: live.entry_number, period });
+      }
+      return { outcome: 'exists', calculation: live.metadata, entry: { id: live.id, number: live.entry_number, status: live.status }, findings };
+    }
+
+    const monthly = ptuMonthlyAccrual(estimate);
+    const calculation: PtuMonthlyCalculation = {
+      period, estimated_ptu: estimate.toFixed(2), fraction: '1/12', monthly: monthly.toFixed(2),
+      policy: { key: PTU_MONTHLY_POLICY, value: 'si' },
+    };
+    if (monthly.isZero()) return { outcome: 'nothing_to_propose', calculation, entry: null, findings };
+    if (input.dryRun) return { outcome: 'dry_run', calculation, entry: null, findings };
+
+    const amount = monthly.toFixed(4);
+    const tags = { calculation_metadata: calculation };
+    const je = await createJournalEntry(
+      entityId, last, JournalEntryType.ADJUSTING,
+      `PTU accrual ${period}: 1/12 of the estimated PTU of ${input.year} (provision_ptu_mensual)`,
+      [
+        { account_id: expenseId, debit_amount: amount, credit_amount: null, description: `PTU ${period}`, tags },
+        { account_id: provisionId, debit_amount: null, credit_amount: amount, description: `PTU ${period}`, tags },
+      ],
+      input.userId,
+      { sourceType: PTU_MONTHLY_SOURCE_TYPE, sourceId: periodId, fiscalPeriodId: periodId, reference: `PTU ${period}`, client }
     );
     return { outcome: 'proposed', calculation, entry: { id: je.id, number: je.entry_number, status: je.status }, findings };
   });

@@ -32,6 +32,7 @@ import {
   buildProvisionalIncomeTaxWorkpaper,
   readSalesReturnsTreatment,
 } from '../../../src/services/fiscal/provisional-income-tax.js';
+import { readCustomerAdvancesTreatment } from '../../../src/services/fiscal/provisional-isr-customer-advances.js';
 import {
   provisionalPaymentDueOn,
   recordIncomeTaxInput,
@@ -162,6 +163,9 @@ describe('the three closed readers of the panel: one sentence, three codes', () 
       'iva_creditable_proration', 'monthly, annual'],
     ['readSalesReturnsTreatment', () => readSalesReturnsTreatment(ctx), 'SALES_RETURNS_TREATMENT_UNKNOWN',
       'provisional_isr_sales_returns', 'deduction, net_of_income'],
+    // MNE-001-914 · the fourth, on the same sentence.
+    ['readCustomerAdvancesTreatment', () => readCustomerAdvancesTreatment(ctx), 'CUSTOMER_ADVANCES_TREATMENT_UNKNOWN',
+      'provisional_isr_customer_advances', 'add, warn_only'],
   ])('%s', async (_, read, code, policy, known) => {
     mockGetPolicy.mockResolvedValueOnce({ key: policy, value: 'half_up', defined: true });
     const err = await caught(read);
@@ -240,6 +244,18 @@ describe('the ISR workpaper refuses by key', () => {
       key: 'error.VALIDATION_ERROR.isr_workpaper.amount', params: { field: 'ptuPaidInYear', value: 'abc' },
     });
     expect(client.query).not.toHaveBeenCalled();
+  });
+
+  it('MNE-001-912 · provisional payments a person gives without their reason, or a reason with no figure, before any query', async () => {
+    for (const half of [{ priorProvisionalPayments: '12000' }, { priorProvisionalReason: 'filed before the system' }]) {
+      const client = clientAnswering();
+      const err = (await caught(buildProvisionalIncomeTaxWorkpaper({ ...ctx, year: 2026, month: 2, ...half, client }))) as AppError;
+      expect(err).toBeInstanceOf(ValidationError);
+      expect(err).toMatchObject({ field: 'priorProvisionalReason' });
+      expect(err.messageKey?.key).toBe('filing.workpaper.prior_provisional_override_incomplete');
+      expect(err.localized('es')).toContain('--prior-provisional-reason');
+      expect(client.query).not.toHaveBeenCalled();
+    }
   });
 
   it('an entity without Mexican books', async () => {

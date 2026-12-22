@@ -22,6 +22,11 @@ vi.mock('../../../src/services/integrations/mexico/pac/pac-router.js', () => ({
   pacRouter: { stamp: vi.fn() },
 }));
 
+// The UMA the stamp reads to cap SalarioBaseCotApor at 25 UMA (MNE-001-1217): 117.31, in force from 1 February 2026.
+vi.mock('../../../src/services/payroll/tax-engine/tax-tables.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/services/payroll/tax-engine/tax-tables.js')>()),
+  getTaxParameters: vi.fn(async () => ({ uma_daily: 117.31 })),
+}));
 import { generateAndStampCfdiNomina } from '../../../src/services/payroll/mx/cfdi-nomina-generator.js';
 import { validateAgainstPayrollComplementXsd } from '../../../src/services/sat/cfdi40/official-xsd.js';
 import { validateUnsealedCfdi } from '../../../src/services/sat/cfdi40/income-cfdi.js';
@@ -43,7 +48,7 @@ const ROW = {
   tipo_regimen_sat: '02', tipo_contrato_sat: '01', tipo_jornada_sat: '01', riesgo_puesto: '02',
   puesto: 'Auxiliar contable', hire_date: '2025-01-06', emp_postal_code: '76028', emp_work_state: 'QUE',
   entity_tax_id: 'EKU9003173C9', entity_name: 'ESCUELA KEMPER URGATE', entity_tax_regime: '601',
-  entity_postal_code: '42501', entity_imss_registration: 'B5510768108',
+  entity_postal_code: '42501', entity_imss_registration: 'B5510768100',
   run_id: 'run-1', run_status: 'approved', run_type: 'regular', pay_frequency: 'quincenal',
 };
 

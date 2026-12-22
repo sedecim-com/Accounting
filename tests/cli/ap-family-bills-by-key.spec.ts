@@ -37,6 +37,7 @@ vi.mock('../../src/services/ap/bill-service.js', async (original) => ({
   resolveBill: vi.fn(),
   createBill: vi.fn(),
   setBillLine: vi.fn(),
+  setBillLineIvaCredit: vi.fn(),
   approveBill: vi.fn(),
   voidBill: vi.fn(),
 }));
@@ -88,7 +89,7 @@ import { legacyTaxKeyWarning, registerBillCommand } from '../../src/cli/bill-com
 import { resetDeclarations } from '../../src/cli/kernel/risk.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
 import { AccountingError } from '../../src/utils/errors.js';
-import { approveBill, createBill, getBillById, resolveBill, setBillLine, voidBill } from '../../src/services/ap/bill-service.js';
+import { approveBill, createBill, getBillById, resolveBill, setBillLine, setBillLineIvaCredit, voidBill } from '../../src/services/ap/bill-service.js';
 import { uncodedLines } from '../../src/services/xml-ingestion/expense-line-account.js';
 import { codePreRegistration } from '../../src/services/xml-ingestion/pre-registration-coding.js';
 
@@ -240,6 +241,11 @@ const CASES: Case[] = [
       '  Estado draft: nada está en el mayor hasta `bill approve`.\n',
     ][i],
   })),
+  { key: 'ap.bill.create.vat_regime_unstated', argv: ['bill', 'create', 'V1', '--line', 'account=6100;price=1000', '--line', 'account=6100;price=50;vat=exento', '--line', 'account=6100;price=10', '--bill-date', '2026-07-08'],
+    where: 'err',
+    setup: () => { vi.mocked(createBill).mockResolvedValue({ bill_number: 'BILL-2026-00009', currency_code: 'MXN' } as never); },
+    en: '  Line(s) 1, 3 carry no VAT and state no regime: the DIOT will ask whether they are at 0 %, exempt or not subject. Pass vat=0, vat=exento or vat=no_objeto on the line to say it.\n',
+    es: '  Los renglones 1, 3 no traen IVA ni declaran régimen: la DIOT preguntará si son al 0 %, exentos o no objeto. Pon vat=0, vat=exento o vat=no_objeto en el renglón para decirlo.\n' },
   { key: 'ap.bill.create.file_unreadable', argv: ['bill', 'create', 'V1', '--from-file', '@no-such.json'], where: 'error',
     en: 'Cannot read --from-file "no-such.json".', es: 'No se puede leer --from-file "no-such.json".' },
   { key: 'ap.bill.create.file_not_json', argv: ['bill', 'create', 'V1', '--from-file', 'bad.json'], where: 'error',
@@ -252,6 +258,13 @@ const CASES: Case[] = [
   { key: 'ap.bill.line.set.done', argv: ['bill', 'line', 'set', 'BILL-9', '--line', '2', '--account', '6130'], where: 'out',
     setup: () => { withBill()(); vi.mocked(setBillLine).mockResolvedValue({ line: { line_number: 2, total_amount: '116.00' } } as never); },
     en: '✔ BILL-2026-00007 line 2 recoded (116.00)\n', es: '✔ BILL-2026-00007 línea 2 recodificada (116.00)\n' },
+  { key: 'ap.bill.line.iva_credit_unreadable', argv: ['bill', 'line', 'set', 'BILL-9', '--line', '2', '--iva-credit', 'x'], where: 'error',
+    en: 'Unreadable VAT destination "x": use taxed_only, exempt_only or mixed, or leave it empty to follow the account.',
+    es: 'Destino del IVA ilegible "x": usa taxed_only, exempt_only o mixed, o déjalo vacío para seguir a la cuenta.' },
+  { key: 'ap.bill.line.iva_credit_set', argv: ['bill', 'line', 'set', 'BILL-9', '--line', '2', '--iva-credit', 'exempt_only'], where: 'out',
+    setup: () => { withBill()(); vi.mocked(setBillLineIvaCredit).mockResolvedValue({ line_number: 2 } as never); },
+    en: '✔ BILL-2026-00007 line 2: its VAT serves only acts that pay no VAT and is not credited (LIVA art. 5o. fr. V)\n',
+    es: '✔ BILL-2026-00007 línea 2: su IVA sirve sólo a actos por los que no se paga el impuesto y no se acredita (LIVA art. 5o. fr. V)\n' },
 
   // ---- bill approve ----
   { key: 'ap.bill.approve.not_approvable', argv: ['bill', 'approve', 'BILL-9'], where: 'error', setup: withBill({ status: 'posted', journal_entry_id: 'je' }),

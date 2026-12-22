@@ -9,9 +9,17 @@ import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { floorMaxAutoAmount } from '../../ai/floor.js';
 import { MATCHED_ENTITY_TYPES } from '../../database/enums.js';
 import { getPolicy } from '../policy/policy-service.js';
-import { ASK_EVERY_MATCH, ceilingMeasures, descriptionSimilarity, findBestMatch, techoDeMontoAuto } from './matching.js';
+import {
+  ASK_EVERY_MATCH,
+  descriptionSimilarity,
+  findBestMatch,
+  lineCeilingReader,
+  techoDeMontoAuto,
+  type LineCeiling,
+} from './matching.js';
 import type { BankTransaction } from '../../types/index.js';
 import { bankLineInAccountCurrencySql } from '../reporting/report-service.js';
+import { inLedgerFrame } from './statement-sign.js';
 
 // ============================================================
 // EL COTEJO COMO HECHO (F05b · 052)
@@ -106,6 +114,12 @@ export const MOTIVOS_OMISION = [
    * casa, pero casa también con otro—.
    */
   'solo-similitud',
+  /**
+   * MNE-001-1082: the ceiling is in another currency than the line, and the
+   * entity's exchange-rate source has no rate for the line's day. It differs
+   * from the amount reason above: nobody measured the line, a rate is missing.
+   */
+  'no-exchange-rate',
 ] as const;
 export type MotivoOmision = (typeof MOTIVOS_OMISION)[number];
 
@@ -140,10 +154,14 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 // centavo son tres llamadas, no tres escenarios de integración.
 // ============================================================
 
-/** Un importe que entra al grupo, FIRMADO como lo estaría en el extracto. */
+/**
+ * An amount that enters the group, SIGNED in the ledger's frame: as it moves
+ * the bank's GL account. On an asset account that is the statement's sign; on
+ * a credit card, the reverse (`inLedgerFrame`, MNE-001-1177).
+ */
 export interface ImporteDeGrupo {
   id: string;
-  /** Money as string. Positivo entra al banco, negativo sale. */
+  /** Money as string. Positive is a DEBIT on the bank's GL account, negative a CREDIT. */
   importe: string;
 }
 
@@ -170,6 +188,11 @@ export interface CuadreDeGrupo {
  * confirma: negativo es cargo, positivo abono—. El lado de libros tiene que
  * hablar el mismo idioma o la igualdad se cumpliría cotejando un depósito
  * contra un pago, dos hechos que se anulan, y nadie lo notaría.
+ *
+ * MNE-001-1177: the common language is the ledger's frame. An asset's
+ * statement already speaks it; a credit card's is stored debt positive, so
+ * its lines enter the comparison through `inLedgerFrame` (statement-sign.ts)
+ * and a card purchase (+) meets the bill or the CREDIT line on the card.
  *
  *   · `invoice` y `customer_payment` son dinero que ENTRA  → +1
  *   · `bill` y `vendor_payment` son dinero que SALE        → −1
@@ -359,8 +382,11 @@ export function asignarGrupo(
 
 /** Las señales observables de una pareja. No es el puntaje del motor: son los hechos. */
 export interface SenalesDeCotejo {
+  /** As the statement stores it. */
   importeBanco: string;
+  /** Signed in the ledger's frame, as `leerCandidato` reads it. */
   importeCandidato: string;
+  /** The bank amount in the ledger's frame minus the candidate's (MNE-001-1177). */
   diferenciaImporte: string;
   importeExacto: boolean;
   mismaDireccion: boolean;
@@ -414,11 +440,17 @@ export function medirSenales(
   descripcionBanco: string | null,
   importeCandidato: string,
   fechaCandidato: Date,
-  descripcionCandidato: string | null
+  descripcionCandidato: string | null,
+  /** The bank account's type: a credit card's line is read with the liability's sign (MNE-001-1177). */
+  accountType?: string | null
 ): SenalesDeCotejo {
   const banco = new Decimal(importeBanco);
+  // The candidate is signed in the ledger's frame, so the bank line is
+  // compared in it too: on a credit card a purchase (+) is a CREDIT on the
+  // card, and it meets a bill (−) in the same direction, to the cent.
+  const inLedger = inLedgerFrame(accountType, importeBanco);
   const candidato = new Decimal(importeCandidato);
-  const diferencia = banco.minus(candidato);
+  const diferencia = inLedger.minus(candidato);
 
   const dias = Math.round(
     Math.abs(fechaBanco.getTime() - fechaCandidato.getTime()) / MS_POR_DIA
@@ -430,7 +462,7 @@ export function medirSenales(
     importeCandidato: candidato.toFixed(4),
     diferenciaImporte: diferencia.toFixed(4),
     importeExacto,
-    mismaDireccion: banco.isNegative() === candidato.isNegative(),
+    mismaDireccion: inLedger.isNegative() === candidato.isNegative(),
     diasDeDiferencia: dias,
     dentroDeVentana: dias <= MATCH_WINDOW_DAYS,
     similitudDescripcion: similitudDeTexto(descripcionBanco, descripcionCandidato),
@@ -445,6 +477,8 @@ export function medirSenales(
 interface FilaMovimiento {
   id: string;
   bank_account_id: string;
+  /** The account's type: it decides the sign the line is compared with (MNE-001-1177). */
+  account_type: string;
   transaction_date: Date;
   amount: string;
   description: string | null;
@@ -830,6 +864,8 @@ async function sesionEscribible(
 export interface MatchGates {
   minConfidence: number;
   maxAmount: number;
+  /** The panel's ceiling in the line's currency, before a flag tightened it (MNE-001-1082). */
+  ceiling?: LineCeiling;
 }
 
 /** A panel value as a number; blank is unreadable, not zero (`Number('  ')` is 0). */
@@ -852,10 +888,13 @@ function panelNumber(raw: string): number {
  * infinite threshold or a zero ceiling leaves every line for a person.
  */
 export function combineMatchGates(
-  panel: { threshold: string; ceiling: string; ceilingCurrency?: string },
-  flags: { minConfianza?: number; maxMonto?: string },
-  /** The currency of the bank account the line is on (MNE-001-325 part 2b). */
-  accountCurrency?: string
+  /**
+   * `ceiling`: the panel's raw answer, read as a figure in the line's own
+   * currency, or the line's ceiling already read and converted
+   * (`lineCeilingReader`, MNE-001-1082).
+   */
+  panel: { threshold: string; ceiling: string | LineCeiling },
+  flags: { minConfianza?: number; maxMonto?: string }
 ): MatchGates {
   const threshold = panelNumber(panel.threshold);
   const panelConfidence = Number.isFinite(threshold) ? threshold : Number.POSITIVE_INFINITY;
@@ -864,43 +903,49 @@ export function combineMatchGates(
       ? flags.minConfianza
       : panelConfidence;
 
-  // MNE-001-325 part 2b: ASK_EVERY_MATCH and a dollar ceiling over a line in
-  // another currency leave the line for a person (`techoDeMontoAuto`,
-  // `ceilingMeasures`).
-  const panelCeiling = !ceilingMeasures(panel.ceilingCurrency, accountCurrency)
-    ? 0
-    : techoDeMontoAuto(panel.ceiling.trim() === ASK_EVERY_MATCH ? ASK_EVERY_MATCH : panelNumber(panel.ceiling));
+  // MNE-001-325 part 2b: ASK_EVERY_MATCH leaves every line for a person;
+  // MNE-001-1082: a ceiling with no rate for the line's day is 0, and says so.
+  const ceiling = typeof panel.ceiling === 'string' ? undefined : panel.ceiling;
+  const panelCeiling = ceiling ? ceiling.amount : panelCeilingAmount(panel.ceiling as string);
   const maxAmount =
     flags.maxMonto === undefined
       ? panelCeiling
       : Math.min(panelCeiling, floorMaxAutoAmount(new Decimal(flags.maxMonto).toNumber()));
 
-  return { minConfidence, maxAmount };
+  return { minConfidence, maxAmount, ...(ceiling && { ceiling }) };
+}
+
+/** The panel's ceiling in its own currency: clamped by the floor, and 0 for the ask value or an unreadable one. */
+function panelCeilingAmount(raw: string): number {
+  return techoDeMontoAuto(raw.trim() === ASK_EVERY_MATCH ? ASK_EVERY_MATCH : panelNumber(raw));
 }
 
 /**
- * The gates for one entity, read once per call and not once per line.
+ * The gates for one entity, read once per call and not once per line; the
+ * ceiling in each account's currency, once per day (MNE-001-1082).
  * The policy context is the ENTITY's, as in the REST route: an entity answer
  * wins over the tenant's.
  */
 function matchGatesReader(
   scope: Scope,
   flags: { minConfianza?: number; maxMonto?: string }
-): (entityId: string, accountCurrency?: string) => Promise<MatchGates> {
-  const cache = new Map<string, Promise<Array<Awaited<ReturnType<typeof getPolicy>>>>>();
-  return async (entityId, accountCurrency) => {
-    let panel = cache.get(entityId);
+): (entityId: string, accountCurrency: string | undefined, date: Date | string) => Promise<MatchGates> {
+  const panels = new Map<string, Promise<{ threshold: string; ceilingFor: (date: Date | string) => Promise<LineCeiling> }>>();
+  return async (entityId, accountCurrency, date) => {
+    const key = `${entityId}/${accountCurrency ?? ''}`;
+    let panel = panels.get(key);
     if (!panel) {
       const ctx = { tenantId: scope.tenantId, entityId };
-      panel = Promise.all([getPolicy(ctx, 'cotejo_umbral_confianza'), getPolicy(ctx, 'cotejo_monto_maximo_auto')]);
-      cache.set(entityId, panel);
+      panel = Promise.all([getPolicy(ctx, 'cotejo_umbral_confianza'), getPolicy(ctx, 'cotejo_monto_maximo_auto')]).then(
+        ([threshold, ceiling]) => ({
+          threshold: threshold.value,
+          ceilingFor: lineCeilingReader(ctx, { amount: panelCeilingAmount(ceiling.value), currency: ceiling.currency }, accountCurrency),
+        })
+      );
+      panels.set(key, panel);
     }
-    const [threshold, ceiling] = await panel;
-    return combineMatchGates(
-      { threshold: threshold.value, ceiling: ceiling.value, ceilingCurrency: ceiling.currency },
-      flags,
-      accountCurrency
-    );
+    const { threshold, ceilingFor } = await panel;
+    return combineMatchGates({ threshold, ceiling: await ceilingFor(date) }, flags);
   };
 }
 
@@ -940,6 +985,8 @@ export interface MovimientoPrevisto {
   /** Cierto si `run` lo aplicaría con las opciones dadas. */
   aplicable: boolean;
   motivo: MotivoOmision | null;
+  /** The ceiling the line was weighed against, in its currency (MNE-001-1082). */
+  ceiling?: LineCeiling;
 }
 
 export interface OpcionesPrevisualizacion {
@@ -976,7 +1023,7 @@ export async function previsualizarCotejo(
   for (const { entityId, tx } of movimientos) {
     previstos.push(
       await preverMovimiento(scope, entityId, tx, {
-        gates: await gatesFor(entityId, tx.account_currency),
+        gates: await gatesFor(entityId, tx.account_currency, tx.transaction_date),
         soloReglas: opts.soloReglas,
       })
     );
@@ -1008,7 +1055,7 @@ async function movimientosParaProponer(
           valor: scope.tenantId,
         };
     const r = await query<FilaMovimiento & BankTransaction & { entity_id: string; account_currency: string }>(
-      `SELECT bt.*, ba.entity_id, ba.currency_code AS account_currency
+      `SELECT bt.*, ba.entity_id, ba.currency_code AS account_currency, ba.account_type
          FROM bank_transactions bt
          JOIN bank_accounts ba ON ba.id = bt.bank_account_id
         WHERE bt.id = $1 AND ${alcance.sql}`,
@@ -1024,7 +1071,7 @@ async function movimientosParaProponer(
   }
   const entityId = await entidadDeLaCuenta(scope, opts.cuentaId);
   const r = await query<FilaMovimiento & BankTransaction & { account_currency: string }>(
-    `SELECT bt.*, ba.currency_code AS account_currency
+    `SELECT bt.*, ba.currency_code AS account_currency, ba.account_type
        FROM bank_transactions bt
        JOIN bank_accounts ba ON ba.id = bt.bank_account_id
       WHERE bt.bank_account_id = $1 AND ba.entity_id = $2
@@ -1079,7 +1126,8 @@ async function preverMovimiento(
     tx.description ?? null,
     candidato.importe,
     candidato.fecha,
-    candidato.descripcion
+    candidato.descripcion,
+    tx.account_type
   );
 
   const periodo = await periodoDe(null, entityId, fecha);
@@ -1097,6 +1145,7 @@ async function preverMovimiento(
     },
     senales,
     periodo: periodo ? { nombre: periodo.period_name, estado: periodo.status } : null,
+    ...(opts.gates.ceiling && { ceiling: opts.gates.ceiling }),
   };
 
   const motivo = compuertaDeAplicacion(
@@ -1128,7 +1177,9 @@ function compuertaDeAplicacion(
   // una constante de política y el importe es dinero, así que la comparación
   // ocurre en Decimal y no al revés.
   const tope = new Decimal(opts.gates.maxAmount);
-  if (new Decimal(senales.importeBanco).abs().greaterThan(tope)) return 'monto-sobre-piso';
+  if (new Decimal(senales.importeBanco).abs().greaterThan(tope)) {
+    return opts.gates.ceiling?.missingRate ? 'no-exchange-rate' : 'monto-sobre-piso';
+  }
 
   if (!periodoAdmite(periodo, true)) return 'periodo-cerrado';
   if (!senales.mismaDireccion) return 'direccion-opuesta';
@@ -1295,7 +1346,7 @@ export async function aplicarCotejos(
     }
     previstos.push(
       await preverMovimiento(scope, mov.entityId, mov.tx, {
-        gates: await gatesFor(mov.entityId, mov.tx.account_currency),
+        gates: await gatesFor(mov.entityId, mov.tx.account_currency, mov.tx.transaction_date),
         soloReglas: false,
       })
     );
@@ -1414,7 +1465,9 @@ async function escribirCotejos(
         continue;
       }
 
-      const banco: ImporteDeGrupo[] = [{ id: movimiento.id, importe: movimiento.amount }];
+      const banco: ImporteDeGrupo[] = [
+        { id: movimiento.id, importe: inLedgerFrame(movimiento.account_type, movimiento.amount).toFixed(4) },
+      ];
       const libros: ImporteDeGrupo[] = [{ id: propuesta.id, importe: propuesta.importe }];
       const cuadre = cuadrarGrupo(banco, libros, []);
       // Sin humano que declare el residual, el único admisible es cero. Un
@@ -1592,7 +1645,9 @@ export async function crearGrupoDeCotejo(
           params: { id: txId, match: cotejado },
         });
       }
-      banco.push({ id: mov.id, importe: new Decimal(mov.amount).toFixed(4) });
+      // In the ledger's frame, as the books side is (MNE-001-1177): on a card
+      // the group's totals and residual read as the card's GL account moves.
+      banco.push({ id: mov.id, importe: inLedgerFrame(mov.account_type, mov.amount).toFixed(4) });
     }
 
     // ── El lado de libros ──
@@ -1950,7 +2005,7 @@ async function movimientoBajoCandado(
     return null;
   }
   const r = await client.query<FilaMovimiento>(
-    `SELECT bt.id, bt.bank_account_id, bt.transaction_date, bt.amount, bt.description,
+    `SELECT bt.id, bt.bank_account_id, ba.account_type, bt.transaction_date, bt.amount, bt.description,
             bt.merchant_name, bt.is_matched
        FROM bank_transactions bt
        JOIN bank_accounts ba ON ba.id = bt.bank_account_id

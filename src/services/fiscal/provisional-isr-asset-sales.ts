@@ -3,6 +3,8 @@ import type pg from 'pg';
 import { ASSET_DISPOSAL_PRODUCER } from '../assets/asset-disposal-link.js';
 import { predicadoSinCierre } from '../reporting/criterio-cierre.js';
 import type { Hallazgo } from '../sat/diot/index.js';
+import type { KeyedText } from '../../utils/errors.js';
+import type { AssetSaleTaxSchedule } from './asset-sale-tax-schedule.js';
 
 // ============================================================
 // DECISION REVIEW #1505 · THE PROVISIONAL ISR LEAVES OUT THE BOOK GAIN ON AN
@@ -23,13 +25,13 @@ import type { Hallazgo } from '../sat/diot/index.js';
 //     period.
 //
 // So the provisional paper takes the role's accounts OUT of the nominal
-// income, and the FISCAL gain of each sale (the price less the original
-// investment still to be deducted, updated by INPC) would go in. No module
-// computes that gain yet: it is the per-sale schedule of MNE-001-1045. Until
-// it exists, every sale of the year to date stops the paper with a blocking
-// finding that names it, instead of declaring the book gain. A fiscal LOSS is
-// a deduction of the annual return (art. 31), never a reduction of the
-// nominal income: the schedule will add gains only.
+// income and puts the FISCAL gain of each sale in: the price less the original
+// investment still to be deducted, updated by INPC, from the per-sale schedule
+// of MNE-001-1045 (asset-sale-tax-schedule.ts). A sale whose schedule cannot
+// be computed stops the paper with a blocking finding that names it and the
+// reason, instead of declaring the book gain. A fiscal LOSS is a deduction of
+// the annual return (art. 31), never a reduction of the nominal income: the
+// paper adds gains only.
 //
 // A sale is the posted entry of an approved disposal draft that carries a
 // sale, dated in the range, unless `asset restore` reversed it by a mirror
@@ -123,15 +125,18 @@ export async function untracedGainEntries(
   return rows.map((r) => ({ entryNumber: r.entry_number, date: r.entry_date }));
 }
 
-/** The blocking findings: one per sale, and one for the movements no sale explains. */
+/**
+ * The blocking findings: one per sale whose tax schedule (MNE-001-1045) could
+ * not be computed, with its reason, and one for the movements no sale explains.
+ */
 export function assetSaleFindings(
   sales: AssetSaleInRange[],
+  schedules: AssetSaleTaxSchedule[],
   untraced: Array<{ entryNumber: string; date: string }>,
   gainAccountCodes: string[]
 ): Hallazgo[] {
-  // TODO(#1069): with the per-sale schedule of MNE-001-1045, add each sale's
-  // fiscal gain (never a loss) to the nominal income instead of stopping.
-  const findings: Hallazgo[] = sales.map((s) => ({
+  const blocked = new Map(schedules.filter((x) => x.reason !== null).map((x) => [x.entryNumber, x.reason as KeyedText]));
+  const findings: Hallazgo[] = sales.filter((s) => blocked.has(s.entryNumber)).map((s) => ({
     codigo: 'ISR-WP-ASSET-SALE-FISCAL-GAIN',
     severidad: 'bloqueante',
     documentId: s.assetId,
@@ -142,6 +147,7 @@ export function assetSaleFindings(
         asset: s.assetNumber, name: s.assetName, date: s.date, proceeds: s.proceeds,
         book_result: s.bookResult, entry: s.entryNumber,
       },
+      lists: { reason: { join: '', items: [blocked.get(s.entryNumber) as KeyedText] } },
     },
   }));
   if (untraced.length > 0) {

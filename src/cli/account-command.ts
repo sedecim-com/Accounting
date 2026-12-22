@@ -45,7 +45,11 @@ import {
 import { conLlave, hashDeCarga } from '../services/idempotency/idempotency-store.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import type { Palette } from './palette.js';
-import { CASH_FLOW_ACTIVITIES, type CashFlowActivity } from '../types/index.js';
+import {
+  CASH_FLOW_ACTIVITIES, IVA_CREDIT_DESTINATIONS, INCOME_STATEMENT_CATEGORIES, type CashFlowActivity,
+  type IncomeStatementCategory, type IvaCreditDestination,
+} from '../types/index.js';
+import { CASH_FLOW_INTEREST, type CashFlowInterest } from '../types/index.js';
 import {
   declareRisk,
   gateMutation,
@@ -173,6 +177,10 @@ Examples:
   mnemosine account set 1112 currency=USD --dry-run
   # A dollar advance is not a monetary item: it keeps its historical rate at the close.
   mnemosine account set 1150 monetary=false
+  # The VAT paid on this expense serves only exempt acts: never credited (LIVA art. 5o. fr. V inc. b).
+  mnemosine account set 6300 iva-credit=exempt_only --reason "Gasto exclusivo de la renta de casa habitacion"
+  # Interest earned on bank deposits: on NIF books the cash-flow statement presents it in investing (NIF B-2).
+  mnemosine account set 4310 cash-flow-interest=received
 `,
   balanceShow: `
 Examples:
@@ -517,8 +525,10 @@ export function registerAccountCommand(program: Command, deps: AccountCommandDep
         `${deps.palette.green('✔')} ${updated.code}: ` +
           `allow_manual=${updated.allow_manual_entries} header=${updated.is_header} ` +
           `control=${updated.is_control_account} require_subsidiary=${updated.require_subsidiary} ` +
+          `cash_flow_interest=${updated.cash_flow_interest ?? '—'} ` +
           `currency=${updated.currency_code ?? '—'} monetary=${updated.fx_monetary ?? '—'} ` +
-          `cash_flow_activity=${updated.cash_flow_activity ?? '—'}\n`
+          `cash_flow_activity=${updated.cash_flow_activity ?? '—'} ` +
+          `income_statement_category=${updated.income_statement_category ?? '—'} iva_credit=${updated.iva_credit_destination ?? '—'}\n`
       );
     })
   );
@@ -959,6 +969,9 @@ export function parseGovernancePairs(pairs: string[]): GovernanceFlags {
     'currency': 'currency_code',
     'monetary': 'fx_monetary',
     'cash-flow-activity': 'cash_flow_activity',
+    'income-statement-category': 'income_statement_category',
+    'iva-credit': 'iva_credit_destination',
+    'cash-flow-interest': 'cash_flow_interest',
   };
   const flags: GovernanceFlags = {};
   for (const par of pairs) {
@@ -979,6 +992,27 @@ export function parseGovernancePairs(pairs: string[]): GovernanceFlags {
         throw usageError({ key: 'ledger.account.set.activity_unreadable', params: { value: valor, key: clave } });
       }
       flags.cash_flow_activity = activity === '' ? null : (activity as CashFlowActivity);
+    } else if (campo === 'income_statement_category') {
+      // MNE-001-870: financing or operating, or empty to go back to the place its category gives it.
+      const category = valor.toLowerCase();
+      if (category !== '' && !(INCOME_STATEMENT_CATEGORIES as readonly string[]).includes(category)) {
+        throw usageError({ key: 'ledger.account.set.income_statement_category_unreadable', params: { value: valor, key: clave } });
+      }
+      flags.income_statement_category = category === '' ? null : (category as IncomeStatementCategory);
+    } else if (campo === 'iva_credit_destination') {
+      // Decision review #1516: one of the three destinations, or empty to go back to «nobody said» (mixed).
+      const destination = valor.toLowerCase();
+      if (destination !== '' && !(IVA_CREDIT_DESTINATIONS as readonly string[]).includes(destination)) {
+        throw usageError({ key: 'ledger.account.set.iva_credit_unreadable', params: { value: valor, key: clave } });
+      }
+      flags.iva_credit_destination = destination === '' ? null : (destination as IvaCreditDestination);
+    } else if (campo === 'cash_flow_interest') {
+      // MNE-001-1172: received or paid, or empty to keep the account in net income.
+      const interest = valor.toLowerCase();
+      if (interest !== '' && !(CASH_FLOW_INTEREST as readonly string[]).includes(interest)) {
+        throw usageError({ key: 'ledger.account.set.interest_unreadable', params: { value: valor, key: clave } });
+      }
+      flags.cash_flow_interest = interest === '' ? null : (interest as CashFlowInterest);
     } else if (campo === 'fx_monetary' && valor === '') {
       // MNE-001-866: empty clears the mark, back to «nobody said».
       flags.fx_monetary = null;

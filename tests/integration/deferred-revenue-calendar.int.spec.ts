@@ -163,7 +163,7 @@ describe('the run recognizes the month, once', () => {
 
   it('the provisional ISR of March accumulates the whole contract (LISR art. 17 fr. I)', async () => {
     const wp = await buildProvisionalIncomeTaxWorkpaper({
-      tenantId: f.tenantId, entityId: f.entityId, year: 2026, month: 3, ptuPaidInYear: '0', priorProvisionalPayments: '0',
+      tenantId: f.tenantId, entityId: f.entityId, year: 2026, month: 3, ptuPaidInYear: '0',
     });
     expect(wp.figures.nominalIncome).toBe('120000.0000');
     expect(wp.deferredRevenue).toEqual([{ code: '2158', amount: '116054.7900' }]);
@@ -204,7 +204,7 @@ describe('the close sees the balance against the calendar', () => {
 
   it('the provisional ISR of December still accumulates every peso once', async () => {
     const wp = await buildProvisionalIncomeTaxWorkpaper({
-      tenantId: f.tenantId, entityId: f.entityId, year: 2026, month: 12, ptuPaidInYear: '0', priorProvisionalPayments: '0',
+      tenantId: f.tenantId, entityId: f.entityId, year: 2026, month: 12, ptuPaidInYear: '0',
     });
     expect(wp.figures.nominalIncome).toBe('130000.0000');
   });

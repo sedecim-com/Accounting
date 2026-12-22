@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { keepDailySalaryDivisor365 } from './helpers/daily-salary-divisor.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { calculateFiniquito } from '../../src/services/payroll/mx/finiquito-calculator.js';
 import { levantar, pedir, sesionDe, type Servidor } from './helpers/servidor.js';
@@ -36,6 +37,7 @@ const BAJA = {
 beforeAll(async () => {
   f = await crearInquilino('T6 panel');
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
+  await keepDailySalaryDivisor365(f);
   await query(
     `INSERT INTO employees (id, tenant_id, entity_id, employee_number, first_name, last_name,
        hire_date, country_code, rfc, sbc, annual_salary, status)

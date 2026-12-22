@@ -1,5 +1,7 @@
 import { describe, it, expect, afterAll } from 'vitest';
-import { acceptSealOverUnsealedMonths, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import {
+  acceptSealOverUnsealedMonths, sealYearWithoutAttestations, crearInquilino, closeOverEarlierOpenPeriods, type Fixture,
+} from './helpers/tenant-fixture.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import { softClosePeriod, hardClosePeriod } from '../../src/services/accounting/period-close.js';
@@ -57,6 +59,9 @@ async function close(f: Fixture, periodId: string) {
  */
 async function juneCorrectedAfterAugust(name: string): Promise<Fixture> {
   const f = await crearInquilino(name);
+  // It closes a later month with the ones before it open: the order of the
+  // closes is not what this spec tests (MNE-001-950).
+  await closeOverEarlierOpenPeriods(f);
   enterTenant(f.tenantId);
   await entry(f, '2026-06-10', f.cuentas['1111'], f.cuentas['2140'], '100000.0000');
   for (const m of [6, 7, 8]) await close(f, f.periodos[m]);
@@ -129,9 +134,11 @@ describe('a locked period stops the cascade', () => {
 describe('the cascade follows the books order through period 13', () => {
   it('re-closing December reaches period 13 and the next January, and the chain is checked in that order', async () => {
     const f = await crearInquilino('048 cascade through period 13');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     // January to November 2025 are never closed here: the cascade is the subject.
     await acceptSealOverUnsealedMonths(f);
+    await sealYearWithoutAttestations(f);
     await createFiscalYear(f.entityId, 2025, new Date('2026-09-28T12:00:00Z'));
     const r = await query<{ period_number: number; id: string }>(
       `SELECT fp.period_number, fp.id FROM fiscal_periods fp

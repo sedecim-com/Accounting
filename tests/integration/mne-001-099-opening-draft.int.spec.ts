@@ -102,7 +102,7 @@ describe('apertura_modo_de_carga = borrador', () => {
     expect(r.escrito).toBe(true);
     entryId = r.asiento?.id ?? '';
     expect(await openingOf(drafted.entityId)).toEqual([
-      { id: entryId, status: 'draft', entry_date: '2026-01-01' },
+      { id: entryId, status: 'draft', entry_date: '2025-12-31' },
     ]);
     const check = await checkOpeningBalance(ctxOf(drafted), { entityId: drafted.entityId, xml: BALANCE_XML });
     expect(check.comparison.iguales).toBe(false);
@@ -123,7 +123,7 @@ describe('apertura_modo_de_carga = borrador', () => {
     await expect(
       updateDraftEntry(drafted.entityId, entryId, { date: '2026-01-02' }, drafted.userId)
     ).rejects.toMatchObject({ code: 'OPENING_DRAFT_LOCKED' });
-    expect((await openingOf(drafted.entityId))[0].entry_date).toBe('2026-01-01');
+    expect((await openingOf(drafted.entityId))[0].entry_date).toBe('2025-12-31');
     const again = await importOpeningBalance(ctxOf(drafted), {
       entityId: drafted.entityId,
       xml: BALANCE_XML,

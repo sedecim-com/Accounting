@@ -108,7 +108,9 @@ export type AnsweredRole = { role: string | null; vatToNonDeductible?: true } | 
  * - one role, or none: that role; answers that keep the plain expense: that one; no answer: null.
  * - the plain expense, answered to a decision that offered the role another answer chose
  *   (deductible, «the payment form is wrong», against non-deductible): the
- *   answers contradict each other, and the CFDI waits naming them.
+ *   answers contradict each other, and the CFDI waits naming them. An answer
+ *   that defers (decision review #1511: «not fuel for vehicles», which sends
+ *   the cash payment to the general limit) contradicts nothing: it yields.
  * - an asset or an inventory answered non-deductible: its IVA is not creditable
  *   (LIVA art. 5o. fr. I), and where it goes is the firm's answer to
  *   `capitalized_purchase_not_deductible`. Any value but
@@ -122,11 +124,14 @@ export type AnsweredRole = { role: string | null; vatToNonDeductible?: true } | 
 export function answeredRole(answers: Record<string, string>, capitalizedNotDeductible?: string): AnsweredRole {
   const asked = Object.entries(answers).flatMap(([decision, answer]) => {
     const d = getDecision(decision);
-    const role = answeredPerDocument(d) ? d.options.find((o) => o.value === answer)?.role : undefined;
-    return d && role ? [{ decision, answer, role, offered: d.options.map((o) => o.role) }] : [];
+    const option = answeredPerDocument(d) ? d.options.find((o) => o.value === answer) : undefined;
+    const role = option?.role;
+    return d && role ? [{ decision, answer, role, defers: option?.defers === true, offered: d.options.map((o) => o.role) }] : [];
   });
   const moves = [...new Set(asked.map((a) => a.role).filter((r) => r !== 'gasto'))];
-  const refused = asked.some((a) => a.role === 'gasto' && a.offered.some((r) => r !== undefined && moves.includes(r)));
+  const refused = asked.some(
+    (a) => a.role === 'gasto' && !a.defers && a.offered.some((r) => r !== undefined && moves.includes(r))
+  );
   if (!refused && moves.length <= 1) return { role: moves[0] ?? (asked.length > 0 ? 'gasto' : null) };
   const combination = asked.map((a) => `${a.decision} = ${a.answer}`).join(', ');
   const capitalized = moves.length === 2 && moves.includes('gasto_no_deducible') ? moves.find((r) => CAPITALIZED.has(r)) : undefined;

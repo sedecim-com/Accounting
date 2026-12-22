@@ -13,6 +13,7 @@ import {
   getBillById,
   createBill,
   approveBill,
+  VAT_REGIMES,
 } from '../../../services/ap/bill-service.js';
 import type { DuplicateVendorInvoice } from '../../../services/ap/vendor-invoice-guard.js';
 import type { PaginationMeta } from '../../../types/index.js';
@@ -51,6 +52,9 @@ const billLineSchema = z.object({
   tax_amount: numericLike.optional(),
   cost_center_id: uuidString().nullable().optional(),
   project_id: uuidString().nullable().optional(),
+  // CONTRACT (#1511): the line's VAT regime. Absent on a line with no tax, the
+  // line is stored 'unstated' and the DIOT asks diot_untaxed_line_without_regime.
+  vat_regime: z.enum(VAT_REGIMES).nullable().optional(),
 }).passthrough();
 
 const createBillSchema = z.object({
@@ -145,7 +149,10 @@ router.get('/:id', requirePermission('bills:read'), asyncHandler(async (req: Req
 }));
 
 // POST /v1/bills
-router.post('/', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'bills, bill_lines' }), requirePermission('bills:create'), requireEntityAccess, validateBody(createBillSchema), asyncHandler(async (req: Request, res: Response) => {
+// CONTRACT (MNE-001-1180): without `currency_code` (absent or blank) the bill is
+// created in the entity's functional currency; it used to be USD. The rule lives
+// in createBill; `bill create` still passes the vendor's currency.
+router.post('/', declararRiesgoRuta({ riesgo: 'escritura', escribe: "bills, bill_lines; with no currency_code, in the entity's functional currency" }), requirePermission('bills:create'), requireEntityAccess, validateBody(createBillSchema), asyncHandler(async (req: Request, res: Response) => {
   // CONTRACT (MNE-001-953): an invoice number a live bill of the vendor carries answers 409 under
   // `duplicate_vendor_bill = refuse`; under `warn` it is created and meta names those bills.
   let duplicateInvoice: DuplicateVendorInvoice | null = null;

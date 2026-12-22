@@ -16,8 +16,9 @@ import { APPLIED_ON } from '../sat/diot/hechos.js';
 import type { AccountRole } from '../xml-ingestion/cfdi-taxonomy.js';
 import { resolverCuentaBancaria } from './bank-statement-service.js';
 import { rangoDelPeriodo } from './reconciliation-service.js';
-import { functionalCurrencyOf } from '../accounting/moneda-origen.js';
-import { DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion.js';
+import { functionalCurrencyOf, resolverTipoCambio } from '../accounting/moneda-origen.js';
+import { realisedDifferenceLine, reclassPairLines, type JeLine, type ReleasedVat } from '../accounting/ar-ap-posting.js';
+import { atMinorUnit, DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion.js';
 import { queryFeeVatParked } from '../reporting/report-service.js';
 import { advanceBackOnAccount, heldIepsLeft, keptOnAccount, shareBy, storedAdvanceTreatment } from '../payments/customer-advance.js';
 
@@ -1645,11 +1646,13 @@ const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
  * THE CAP IS NOT WHAT STOPS A SECOND CREDIT (MNE-001-508). `ivaStillParked`
  * does not see what a payment's own entry released, because that entry's
  * `source_id` is the payment and not the bill. What stops it is the amount each
- * application stores: see `vatHeldByVendorCheck`. A cheque in the functional
- * currency holds its IVA in 1135 (`holdsIvaUntilCashed`, `ar-ap-posting.ts`)
- * and this act releases it; a cheque whose own entry credited the IVA on its
- * signing day, as all did before MNE-001-508 and as a foreign-currency one
- * still does, records its cashing here and moves nothing.
+ * application stores: see `vatHeldByVendorCheck`. A check holds its VAT in
+ * 1135 (`holdsIvaUntilCashed`, `ar-ap-posting.ts`) and this act releases it;
+ * in another currency at the cashing day's rate, with the gap to realised FX
+ * (decision review #1501, `foreignCheckRelease`). A check whose own entry
+ * credited the VAT on its signing day, as all did before MNE-001-508 and one
+ * in another currency did before #1501, records its cashing here and moves
+ * nothing.
  *
  * THE RELEASE IS DATED ON THE LATER OF THE CHARGE AND THE APPLICATION
  * (MNE-001-778). Cash on account pays a bill the day it is applied to it, and a
@@ -1745,13 +1748,13 @@ export async function conciliarCheque(
     // aparcado en 1135 que liberar. Preguntar antes evita recorrer la máquina
     // de reclasificación para que devuelva cero por el motivo equivocado.
     const flujoDeEfectivo = await entityUsesCashBasisIva(client, entityId);
-    // A foreign-currency cheque credited on its payment day, at that day's
-    // rate: releasing here with no rate would move its dollars as pesos.
-    const inFunctional =
-      flujoDeEfectivo && pago.currency_code === (await functionalCurrencyOf(client, entityId));
-    const { items, alreadyCredited, releaseDays } = inFunctional
-      ? await vatHeldByVendorCheck(client, entityId, pago.id, fechaDeCobro)
-      : { items: [], alreadyCredited: flujoDeEfectivo, releaseDays: [] };
+    // Decision review #1501: a check in another currency holds its VAT too,
+    // read at each bill's rate, the one 1135 holds it at.
+    const functional = await functionalCurrencyOf(client, entityId);
+    const currency = pago.currency_code.trim();
+    const { items, alreadyCredited, releaseDays } = flujoDeEfectivo
+      ? await vatHeldByVendorCheck(client, entityId, pago.id, fechaDeCobro, currency !== functional)
+      : { items: [], alreadyCredited: false, releaseDays: [] };
     const totalIva = items.reduce((s, i) => s.plus(i.amount), new Decimal(0));
     if (releaseDays.length > 1) {
       throw new ValidationError({
@@ -1799,7 +1802,11 @@ export async function conciliarCheque(
       // ABONO y 1130 se llena con un CARGO. Invertirlo cuadra igual de bien y
       // deja las dos cuentas del revés, que es el error que
       // `ar-ap-posting.ts` documenta en el mismo par.
-      const lineas: LineaDeAsiento[] = items.flatMap((item) => [
+      const lineas: JeLine[] = currency !== functional
+        ? await foreignCheckRelease(client, 'received', entityId, items, {
+          currency, functional, cashedOn: fechaDeCobro, label: pago.check_number ?? pago.payment_number,
+        })
+        : items.flatMap((item) => [
         {
           account_id: acreditable,
           debit_amount: item.amount,
@@ -1940,11 +1947,71 @@ const changedMeanwhile = (payment: FilaPagoConCheque): ValidationError =>
   });
 
 /** One bill's IVA a cheque still holds, and the application that will store its release. */
-interface VatHeldByCheck {
-  documentId: string;
-  documentNumber: string;
-  amount: string;
+// Decision review #1501: in another currency, with the share's amounts in the
+// bill's currency when the whole share is held (`fxOfWhole`).
+interface VatHeldByCheck extends ReleasedVat {
   applicationId: string;
+}
+
+/**
+ * Decision review #1501 · the rate each document a payment applied to was
+ * booked at (bills.exchange_rate, or invoices.exchange_rate written back by
+ * MNE-001-081): the rate its IVA sits at in the pending account, as
+ * `foreignCurrencyContext` reads it for the payment day. Scoped through the
+ * document's entity.
+ */
+export async function documentRates(
+  client: pg.PoolClient, side: 'issued' | 'received', entityId: string, paymentId: string
+): Promise<Map<string, string>> {
+  const { rows } = await client.query<{ id: string; rate: string }>(
+    side === 'received'
+      ? `SELECT DISTINCT b.id::text, b.exchange_rate::text AS rate
+           FROM payment_applications pa JOIN bills b ON b.id = pa.bill_id AND b.entity_id = $1
+          WHERE pa.payment_id = $2`
+      : `SELECT DISTINCT i.id::text, i.exchange_rate::text AS rate
+           FROM payment_allocations pa JOIN invoices i ON i.id = pa.invoice_id AND i.entity_id = $1
+          WHERE pa.payment_id = $2`,
+    [entityId, paymentId]
+  );
+  return new Map(rows.map((r) => [r.id, r.rate]));
+}
+
+/**
+ * The share's amounts in the document's currency, when what is released now is
+ * the whole share: the due side is then that IVA at the cashing day's rate.
+ * Otherwise none honestly reproduces the part, and the pair mirrors the
+ * pending side, as `reclassPairLines` does when the cap trims a release.
+ */
+function fxOfWhole(share: ReleasedVat, released: Decimal.Value): Partial<ReleasedVat> {
+  if (!share.tasa || !new Decimal(released).equals(share.amount)) return {};
+  return { importeOriginal: share.importeOriginal, tasa: share.tasa, documentAmount: share.documentAmount, rounding: share.rounding };
+}
+
+/**
+ * Decision review #1501 · a check in another currency, cashed: the VAT law
+ * (art. 1o.-B, second paragraph) takes the value and its VAT as paid the day
+ * the check is cashed, so the VAT the payment held leaves the pending
+ * account at the rate it was parked at and reaches the due one at the rate of
+ * that day, read from the source the rate-source policy names (art. 20 of the
+ * tax code). The gap is realised FX, measured as the payment day measures it
+ * (`reclassPairLines`, `realisedDifferenceLine`). With no rate published for
+ * that day it refuses, naming the day, before anything is written.
+ */
+async function foreignCheckRelease(
+  client: pg.PoolClient,
+  side: 'issued' | 'received',
+  entityId: string,
+  items: readonly ReleasedVat[],
+  at: { currency: string; functional: string; cashedOn: string; label: string }
+): Promise<JeLine[]> {
+  const rate = await resolverTipoCambio(
+    client, { tenantId: await tenantDe(client, entityId), entityId }, { de: at.currency, a: at.functional, fecha: at.cashedOn }
+  );
+  const lines = await reclassPairLines(client, side, entityId, items, { moneda: at.currency, paymentRate: rate.tasa });
+  const { line } = await realisedDifferenceLine(
+    client, entityId, lines, `cheque ${at.label} cashed ${at.cashedOn}`, { moneda: at.currency, tasaPago: rate.tasa }
+  );
+  return line ? [...lines, line] : lines;
 }
 
 /**
@@ -1966,12 +2033,15 @@ async function vatHeldByVendorCheck(
   client: pg.PoolClient,
   entityId: string,
   paymentId: string,
-  cashedOn: string
+  cashedOn: string,
+  /** Decision review #1501 · in another currency each share is read at its bill's rate. */
+  foreign: boolean
 ): Promise<{ items: VatHeldByCheck[]; alreadyCredited: boolean; releaseDays: string[] }> {
   const items: VatHeldByCheck[] = [];
   const days = new Set<string>();
   let alreadyCredited = false;
-  for (const share of await ivaReclassificationsFor(client, 'received', entityId, paymentId)) {
+  const rates = foreign ? await documentRates(client, 'received', entityId, paymentId) : undefined;
+  for (const share of await ivaReclassificationsFor(client, 'received', entityId, paymentId, rates)) {
     const live = await client.query<{ id: string; stored: string | null; releases_on: string }>(
       `SELECT pa.id, pa.iva_reclass_amount::text AS stored,
               to_char(date_larger(${APPLIED_ON}, $4::date), 'YYYY-MM-DD') AS releases_on
@@ -1984,14 +2054,19 @@ async function vatHeldByVendorCheck(
       [paymentId, share.documentId, entityId, cashedOn]
     );
     const stored = live.rows.reduce((s, r) => s.plus(r.stored ?? '0'), new Decimal(0));
+    // MNE-001-1006 · The share is in cents (MNE-001-862 part 2d), and a row
+    // that released before part 1 stored four decimals (68.9655 against 68.97):
+    // what is held is cut down to the cent, never released past what 1135
+    // holds, and the fraction stays there for `ledger subcent correct`.
     const held = live.rows.some((r) => r.stored === null)
       ? new Decimal(0)
-      : new Decimal(share.amount).minus(stored);
+      : atMinorUnit(new Decimal(share.amount).minus(stored), 'down');
     if (live.rows.length === 0 || held.lessThanOrEqualTo(0)) {
       alreadyCredited = true;
       continue;
     }
     items.push({
+      ...fxOfWhole(share, held),
       documentId: share.documentId,
       documentNumber: share.documentNumber,
       amount: held.toFixed(ESCALA),
@@ -2466,7 +2541,7 @@ export async function recordCustomerChecksCashing(
 
     const results: CustomerCheckCashing[] = [];
     for (const [i, receipt] of receipts.entries()) {
-      const { functional, shares, releases, ieps, heldIeps, advance, total: released } = pending[i];
+      const { shares, releases, ieps, heldIeps, advance, total: released } = pending[i];
       // MNE-001-608: with the IEPS of the cash back on account, which the cashing causes too.
       const iepsReleased = [...ieps, ...heldIeps].reduce((sum, m) => sum.plus(m.amount), new Decimal(0));
       const entries: CustomerCashingEntry[] = [];
@@ -2537,8 +2612,6 @@ export async function recordCustomerChecksCashing(
         entries,
         note: released.greaterThan(0) || iepsReleased.greaterThan(0)
           ? null
-          : !functional
-          ? 'bank.check.cashing.note.foreign_currency'
           : shares > 0
           ? 'bank.check.cashing.note.already_released'
           : 'bank.check.cashing.note.nothing_to_release',
@@ -2554,7 +2627,7 @@ export async function recordCustomerChecksCashing(
   });
 }
 
-interface PendingRelease {
+interface PendingRelease extends Partial<Pick<ReleasedVat, 'importeOriginal' | 'tasa' | 'documentAmount' | 'rounding'>> {
   invoiceId: string;
   invoiceNumber: string;
   amount: string;
@@ -2655,8 +2728,9 @@ function cashingParts(
 /**
  * What each PPD invoice's share is today, minus what the receipt's live
  * allocations to it already released, and an advance's IVA, which its
- * receipt entry held whole in 2150. A cheque in another currency keeps
- * releasing on its receipt: its cashing would need that day's rate.
+ * receipt entry held whole in 2150. In another currency (decision review
+ * #1501) each share is read at its invoice's rate, the one 2125 holds it at,
+ * and carries its VAT in the invoice's currency for the cashing day's rate.
  *
  * #699 · The IEPS the invoice parked is caused by the same cashing (LIEPS
  * art. 5o.-C takes LIVA's tests of collection): its share today, minus what
@@ -2676,7 +2750,7 @@ async function pendingRelease(
   cashBasis: boolean,
   cashedOn: string
 ): Promise<{
-  functional: boolean; shares: number; releases: PendingRelease[]; ieps: DatedIepsMove[]; heldIeps: IepsMove[];
+  shares: number; releases: PendingRelease[]; ieps: DatedIepsMove[]; heldIeps: IepsMove[];
   advance: Decimal; total: Decimal;
 }> {
   const functional = receipt.currency === receipt.functional_currency;
@@ -2698,9 +2772,17 @@ async function pendingRelease(
   // nothing for (`defer_to_cashing`): the share each one releases below
   // causes it, so the advance's own leaves 2150 only for the rest.
   const deferred = functional ? await deferredAdvanceIva(client, entityId, receipt.id) : new Decimal(0);
-  const advance = functional ? Decimal.max(new Decimal(receipt.advance_iva ?? '0').plus(back).minus(deferred), 0) : new Decimal(0);
-  const shares = functional && cashBasis ? await ivaReclassificationsFor(client, 'issued', entityId, receipt.id) : [];
-  const iepsShares = functional && cashBasis ? await iepsCausedByReceipt(client, entityId, receipt.id) : [];
+  // MNE-001-1006 · Each figure this cashing moves is cut down to the cent: the
+  // shares are cents (MNE-001-862 part 2e), but a row or a receipt written
+  // before part 1 stored four decimals (53.3379 against a share of 53.34), and
+  // the ledger refuses the fraction. What is cut stays in 2125 or 2150 for
+  // `ledger subcent correct` (MNE-001-863); nothing is caused past what is held.
+  const advance = functional
+    ? atMinorUnit(Decimal.max(new Decimal(receipt.advance_iva ?? '0').plus(back).minus(deferred), 0), 'down')
+    : new Decimal(0);
+  const rates = functional ? undefined : await documentRates(client, 'issued', entityId, receipt.id);
+  const shares = cashBasis ? await ivaReclassificationsFor(client, 'issued', entityId, receipt.id, rates) : [];
+  const iepsShares = cashBasis ? await iepsCausedByReceipt(client, entityId, receipt.id) : [];
   // MNE-001-794 · every live row of the receipt, read and locked in one statement for the invoices of both
   // lists, with the day the cashing causes what it applied: the later of its own and the cashing's.
   const live = shares.length + iepsShares.length === 0
@@ -2722,10 +2804,18 @@ async function pendingRelease(
     const rows = rowsOf(share.documentId);
     if (rows.length === 0 || rows.some((row) => row.stored === null)) continue;
     const stored = rows.reduce((sum, row) => sum.plus(row.stored as string), new Decimal(0));
-    const due = new Decimal(share.amount).minus(stored);
+    const due = atMinorUnit(new Decimal(share.amount).minus(stored), 'down');
     if (!due.greaterThan(0)) continue;
-    for (const { date, amount, allocationId } of partsByDay(due, rows, cashedOn, true)) {
+    const parts = partsByDay(due, rows, cashedOn, true);
+    // #1501 · split over days, each part's IVA in the invoice's currency is the same split of the whole's.
+    const whole = fxOfWhole(share, due);
+    const inDocument = parts.length > 1 && whole.documentAmount
+      ? new Map(partsByDay(new Decimal(whole.documentAmount), rows, cashedOn, true).map((p) => [p.date, p.amount.toFixed(ESCALA)]))
+      : null;
+    for (const { date, amount, allocationId } of parts) {
+      const documentAmount = inDocument?.get(date);
       releases.push({
+        ...(inDocument ? (documentAmount ? { documentAmount } : {}) : whole),
         invoiceId: share.documentId, invoiceNumber: share.documentNumber, amount: amount.toFixed(ESCALA), allocationId, date,
       });
     }
@@ -2733,7 +2823,7 @@ async function pendingRelease(
   const total = releases.reduce((sum, r) => sum.plus(r.amount), advance);
   const ieps: DatedIepsMove[] = [];
   for (const share of iepsShares) {
-    const due = new Decimal(share.amount).minus(await iepsMovedForInvoice(client, entityId, share.invoiceId, receipt.id));
+    const due = atMinorUnit(new Decimal(share.amount).minus(await iepsMovedForInvoice(client, entityId, share.invoiceId, receipt.id)), 'down');
     if (!due.greaterThan(0)) continue;
     for (const { date, amount } of partsByDay(due, rowsOf(share.invoiceId), cashedOn, false)) {
       ieps.push({ ...share, amount: amount.toFixed(ESCALA), date });
@@ -2754,7 +2844,7 @@ async function pendingRelease(
       if (new Decimal(left[i]).greaterThan(0)) heldIeps.push({ ...m, amount: left[i] });
     });
   }
-  return { functional, shares: shares.length, releases, ieps, heldIeps, advance, total };
+  return { shares: shares.length, releases, ieps, heldIeps, advance, total };
 }
 
 /**
@@ -2800,7 +2890,17 @@ async function postCashing(
   const pendingAccount = requireRole(roles, from);
   const dueAccount = requireRole(roles, to);
   // Both are liabilities: 2125 empties with a debit and 2120 fills with a credit.
-  const lines: LineaDeAsiento[] = releases.flatMap((r) => [
+  // Decision review #1501: in another currency, 2120 at the cashing day's rate.
+  const lines: JeLine[] = receipt.currency !== receipt.functional_currency && releases.length > 0
+    ? await foreignCheckRelease(
+      client, 'issued', entityId,
+      releases.map((r) => ({
+        documentId: r.invoiceId, documentNumber: r.invoiceNumber, amount: r.amount,
+        importeOriginal: r.importeOriginal, tasa: r.tasa, documentAmount: r.documentAmount, rounding: r.rounding,
+      })),
+      { currency: receipt.currency, functional: receipt.functional_currency, cashedOn: credit.date, label: checkLabel }
+    )
+    : releases.flatMap((r) => [
     {
       account_id: pendingAccount, debit_amount: r.amount, credit_amount: null,
       description: `IVA released on cheque ${checkLabel} cashed ${credit.date} - Invoice ${r.invoiceNumber}`,

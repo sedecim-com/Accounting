@@ -632,6 +632,10 @@ export const SUELO_COBERTURA_UNITARIA: Record<string, Umbrales> = {
   // padre; la cifra sale de la corrida completa, no del redondeo cómodo.
   'src/services/accounting/opening-balance.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
   'src/services/accounting/opening-balance-check.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
+  // MNE-001-1216: the opening's previous year, born sealed, decides which year
+  // a migrated opening lands in. Its threshold in vitest.config.ts is 100 and
+  // ataque 3e of s4a asks that every `thresholds` entry be here too.
+  'src/services/accounting/opening-prior-year.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
   'src/services/accounting/sat-chart-import.ts': { statements: 99, branches: 94, functions: 100, lines: 99 },
   'src/services/accounting/sat-agrupador-account-type.ts': { statements: 97, branches: 97, functions: 100, lines: 97 },
   'src/services/sat/anexo24/balance-reader.ts': { statements: 98, branches: 88, functions: 100, lines: 100 },

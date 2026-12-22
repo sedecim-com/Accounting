@@ -36,6 +36,8 @@ function mockRuleQueries(opts: {
   accounts?: Array<Record<string, unknown>>;
   periodStatus?: string;
   coversDate?: boolean;
+  /** MNE-001-868 · The answer to `soft_close_posting`; unanswered by default. */
+  softClosePosting?: string;
 } = {}) {
   const accounts = opts.accounts ?? [
     { id: 'acc-1', code: '6100', account_type: 'expense', normal_balance: 'debit', is_active: true, is_header: false, allow_manual_entries: true },
@@ -45,7 +47,14 @@ function mockRuleQueries(opts: {
     const q = typeof sql === 'string' ? sql : '';
     if (q.includes('FROM fiscal_periods')) {
       return Promise.resolve({
-        rows: [{ status: opts.periodStatus ?? 'open', period_name: 'Periodo 1/2026', covers_date: opts.coversDate ?? true }],
+        rows: [{ status: opts.periodStatus ?? 'open', period_name: 'Periodo 1/2026', covers_date: opts.coversDate ?? true, tenant_id: 't1' }],
+      });
+    }
+    if (q.includes('FROM policy_decisions')) {
+      return Promise.resolve({
+        rows: [opts.softClosePosting
+          ? { asked_jurisdiction: 'MX', key: 'soft_close_posting', status: 'resolved', resolved_value: opts.softClosePosting, entity_id: null, jurisdiction: null }
+          : { asked_jurisdiction: 'MX' }],
       });
     }
     return Promise.resolve({ rows: accounts });
@@ -153,16 +162,40 @@ describe('accountPermissionRule — origen manual vs automatizado', () => {
     expect(result.errors.some((e) => e.includes('does not allow manual entries'))).toBe(true);
   });
 
-  it('lets automated postings (auto_invoice) use control accounts', async () => {
+  // MNE-001-643 · The exemption is the origin the engine sets, never the type.
+  const closedTo = async (entry: Partial<JournalEntry>): Promise<boolean> => {
     mockRuleQueries({ accounts: noManualAccounts });
     const result = await validateJournalEntry(
-      { ...ENTRY, entry_type: 'auto_invoice' } as JournalEntry,
+      { ...ENTRY, source_type: null, is_reversal: false, ...entry } as JournalEntry,
       [
         line({ line_number: 1, account_id: 'acc-1', debit_amount: '100.00' }),
         line({ line_number: 2, account_id: 'acc-2', credit_amount: '100.00' }),
       ]
     );
-    expect(result.errors.some((e) => e.includes('does not allow manual entries'))).toBe(false);
+    return result.errors.some((e) => e.includes('does not allow manual entries'));
+  };
+
+  it('lets the invoice engine (auto_invoice with source invoice) use control accounts', async () => {
+    expect(await closedTo({ entry_type: 'auto_invoice', source_type: 'invoice' } as Partial<JournalEntry>)).toBe(false);
+  });
+
+  it.each(['auto_invoice', 'auto_payment', 'payroll', 'closing', 'reversing'])(
+    'blocks %s with no origin: the declared type exempts nothing',
+    async (type) => {
+      expect(await closedTo({ entry_type: type } as Partial<JournalEntry>)).toBe(true);
+    }
+  );
+
+  it('lets an engine origin through whatever its type (fx_revaluation, adjusting)', async () => {
+    expect(await closedTo({ entry_type: 'adjusting', source_type: 'fx_revaluation' } as Partial<JournalEntry>)).toBe(false);
+  });
+
+  it('lets the mirror of a reversal through: is_reversal is set by the engine', async () => {
+    expect(await closedTo({ entry_type: 'reversing', is_reversal: true } as Partial<JournalEntry>)).toBe(false);
+  });
+
+  it.each(['import_batch', 'ai_draft'])('keeps %s manual: its lines are a person\'s', async (source) => {
+    expect(await closedTo({ entry_type: 'auto_invoice', source_type: source } as Partial<JournalEntry>)).toBe(true);
   });
 
   it('still blocks inactive accounts even for automated postings', async () => {
@@ -243,11 +276,37 @@ describe('periodStatusRule — estado del periodo fiscal', () => {
     expect(result.isValid).toBe(false);
   });
 
-  it('solo ADVIERTE en cierre suave — hoy no bloquea, aunque la CLI lo anuncie', async () => {
+  // MNE-001-868 · What a soft-closed period takes is `soft_close_posting`'s.
+  it('en cierre suave, por omisión, BLOQUEA la póliza standard de una persona y nombra periodo, clave y remedio', async () => {
     mockRuleQueries({ periodStatus: 'soft_close' });
-    const result = await validateJournalEntry(ENTRY, balanceado);
+    const result = await validateJournalEntry({ ...ENTRY, entry_type: 'standard', source_type: null } as unknown as JournalEntry, balanceado);
+    expect(result.isValid).toBe(false);
+    expect(result.errors).toEqual([
+      expect.stringMatching(/^Periodo 1\/2026 is in soft close and soft_close_posting is "adjustments_and_engines".*--type adjusting/),
+    ]);
+  });
+
+  it('en cierre suave, por omisión, toma la póliza de ajuste sin aviso', async () => {
+    mockRuleQueries({ periodStatus: 'soft_close' });
+    const result = await validateJournalEntry({ ...ENTRY, entry_type: 'adjusting' } as unknown as JournalEntry, balanceado);
+    expect(result.isValid).toBe(true);
+    expect(result.warnings.filter((w) => /soft/i.test(w))).toHaveLength(0);
+  });
+
+  it('con anything_with_warning sólo ADVIERTE en cierre suave, como antes de la clave', async () => {
+    mockRuleQueries({ periodStatus: 'soft_close', softClosePosting: 'anything_with_warning' });
+    const result = await validateJournalEntry({ ...ENTRY, entry_type: 'standard' } as unknown as JournalEntry, balanceado);
     expect(result.isValid).toBe(true);
     expect(result.warnings.some((w) => /soft/i.test(w))).toBe(true);
+  });
+
+  it('el motor de posteo juzga el cierre suave bajo su candado: la regla no lo repite ni lee el panel', async () => {
+    mockRuleQueries({ periodStatus: 'soft_close' });
+    const result = await validateJournalEntry(
+      { ...ENTRY, entry_type: 'standard' } as unknown as JournalEntry, balanceado, { softCloseJudgedUnderLock: true }
+    );
+    expect(result.isValid).toBe(true);
+    expect(mockQuery.mock.calls.some(([sql]) => String(sql).includes('policy_decisions'))).toBe(false);
   });
 
   it('advierte al postear a un periodo futuro, citando devengación', async () => {

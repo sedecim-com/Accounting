@@ -5,9 +5,13 @@ vi.mock('../../../src/database/connection.js', () => ({
 }));
 
 import {
+  annualReturnDueOn,
+  coefficientReturnsNotCaptured,
   incomeTaxInputForPayment,
   provisionalPaymentDueOn,
   recordIncomeTaxInput,
+  recordNoProfitCoefficient,
+  zeroCoefficientReturnsPassedOver,
   type IncomeTaxInputCapture,
 } from '../../../src/services/fiscal/provisional-income-tax-inputs.js';
 import { query } from '../../../src/database/connection.js';
@@ -122,5 +126,69 @@ describe('provisionalPaymentDueOn', () => {
 
   it.each([0, 13, 1.5])('refuses month %s', (month) => {
     expect(() => provisionalPaymentDueOn({ fiscalYear: 2026, month })).toThrow(ValidationError);
+  });
+});
+
+describe('#1507 · the returns between the coefficient and the last one filed or due', () => {
+  const lastFiled = (year: number | null) => ({ rows: [{ year }] });
+
+  it('the annual return is due on 31 March of the next year (LISR art. 76 fr. V)', () => {
+    expect(annualReturnDueOn(2026)).toBe('2027-03-31');
+  });
+
+  it('April 2027 (due 17 May) reads 2026: a 2025 coefficient names 2026', async () => {
+    mockQuery.mockResolvedValueOnce(lastFiled(2025)).mockResolvedValueOnce({ rows: [] });
+    await expect(coefficientReturnsNotCaptured(scope, { fiscalYear: 2027, month: 4 }, 2025)).resolves.toEqual([2026]);
+    expect(mockQuery.mock.calls[1][1]).toEqual(['entity-1', 'tenant-1', 2025, 2026]);
+  });
+
+  it('February 2027 (due 17 March) still reads 2025, unless 2026 was already filed', async () => {
+    mockQuery.mockResolvedValueOnce(lastFiled(2025));
+    await expect(coefficientReturnsNotCaptured(scope, { fiscalYear: 2027, month: 2 }, 2025)).resolves.toEqual([]);
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+    mockQuery.mockResolvedValueOnce(lastFiled(2026)).mockResolvedValueOnce({ rows: [] });
+    await expect(coefficientReturnsNotCaptured(scope, { fiscalYear: 2027, month: 2 }, 2025)).resolves.toEqual([2026]);
+  });
+
+  it('a year captured as giving none is passed over; every other year in between is named, newest first', async () => {
+    mockQuery.mockResolvedValueOnce(lastFiled(null)).mockResolvedValueOnce({ rows: [{ year: 2026 }] });
+    await expect(coefficientReturnsNotCaptured(scope, { fiscalYear: 2027, month: 6 }, 2023)).resolves.toEqual([2025, 2024]);
+    mockQuery.mockResolvedValueOnce(lastFiled(null)).mockResolvedValueOnce({ rows: [{ year: 2026 }] });
+    await expect(coefficientReturnsNotCaptured(scope, { fiscalYear: 2027, month: 6 }, 2025)).resolves.toEqual([]);
+  });
+
+  it('a return captured as giving none is refused as a coefficient would be, before any query', async () => {
+    const { kind: _k, value: _v, ...source } = good;
+    const err = await recordNoProfitCoefficient(scope, { ...source, sourceFiledOn: '2025-12-31' }).catch((e: unknown) => e);
+    expect((err as ValidationError).field).toBe('sourceFiledOn');
+    expect(mockQuery).not.toHaveBeenCalled();
+    mockQuery.mockResolvedValue({ rows: [{ entityFound: false, id: null }] });
+    await expect(recordNoProfitCoefficient(scope, source)).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe('MNE-001-913 · a profit coefficient of zero is not captured (LISR art. 14 fr. I)', () => {
+  it.each(['0', '0.0000', '00.00'])('refuses a coefficient of %s by key, before any query', async (value) => {
+    const err = await recordIncomeTaxInput(scope, { ...good, value }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ValidationError);
+    expect((err as ValidationError).field).toBe('value');
+    expect((err as ValidationError).messageKey?.key).toBe('income_tax_input.coefficient_zero');
+    expect(mockQuery).not.toHaveBeenCalled();
+  });
+
+  it('zero pending losses, the smallest coefficient and a return that gave none are still captured', async () => {
+    mockQuery.mockResolvedValue({ rows: [{ entityFound: true, id: 'x' }] });
+    await expect(recordIncomeTaxInput(scope, { ...losses, value: '0' })).resolves.toEqual({ id: 'x' });
+    await expect(recordIncomeTaxInput(scope, { ...good, value: '0.0001' })).resolves.toEqual({ id: 'x' });
+    const { kind: _k, value: _v, ...source } = good;
+    await expect(recordNoProfitCoefficient(scope, source)).resolves.toEqual({ id: 'x' });
+  });
+
+  it('the paper asks which zeros were passed over, after the coefficient used and by the payment\'s due date', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [{ year: 2025 }] });
+    await expect(zeroCoefficientReturnsPassedOver(scope, { fiscalYear: 2026, month: 1 }, 2024)).resolves.toEqual([2025]);
+    const [sql, params] = mockQuery.mock.calls[0] as [string, unknown[]];
+    expect(sql).toMatch(/z\.value = 0/);
+    expect(params).toEqual(['entity-1', 'tenant-1', 2024, 2026, '2026-02-17']);
   });
 });

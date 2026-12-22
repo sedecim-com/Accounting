@@ -19,9 +19,18 @@ algo, y para saber qué NO se valida solo (y por tanto exige tu criterio).
 |---|---|---|
 | `balance` | Cargos = abonos, igualdad EXACTA (sin tolerancia) | NIF A-1, cap. 20, dualidad económica. El CHECK de la BD también lo exige al postear |
 | `lineAmount` | Cada línea tiene exactamente uno de cargo/abono, y positivo | Partida doble bien formada |
-| `periodStatus` | No se postea a periodos hard_close/locked, ni un asiento cuya fecha cae fuera de su periodo (#1503) | NIF A-1, cap. 20, devengación + control interno de cierre; RCFF art. 33, apartado B, fr. I: el asiento se efectúa en el mes de la operación |
+| `periodStatus` | No se postea a periodos hard_close/locked, ni un asiento cuya fecha cae fuera de su periodo (#1503); en soft_close, sólo lo que tome la clave `soft_close_posting` (por omisión, pólizas de ajuste o de cierre y las que calcula un motor; MNE-001-868) | NIF A-1, cap. 20, devengación + control interno de cierre; RCFF art. 33, apartado B, fr. I: el asiento se efectúa en el mes de la operación |
 | `accountPermission` | La cuenta existe, está activa, no es de agrupación, acepta pólizas manuales | Integridad del catálogo |
 | `currency` | Moneda extranjera exige tipo de cambio y montos en ambas monedas, conversión aritméticamente correcta | NIF B-15: reconocimiento al tipo de cambio histórico de la fecha de transacción |
+
+> **La cuenta cerrada a pólizas manuales** (`allow_manual_entries = false`,
+> MNE-001-643): `accountPermission` sólo la abre al ORIGEN que fija un motor
+> —el `source_type` de una factura, un pago, la nómina, la depreciación, el
+> cierre…, o el espejo de una reversa—, nunca al `entry_type` que la póliza
+> declara. Un lote importado (`import_batch`) y un borrador de la IA aprobado
+> sin documento (`ai_draft`) cuentan como manuales. `entry create --type` y
+> `POST /v1/journal-entries` sólo aceptan los tipos manuales (standard,
+> adjusting, correction).
 
 ## Validaciones que ADVIERTEN (no bloquean — tu criterio decide)
 
@@ -30,7 +39,7 @@ algo, y para saber qué NO se valida solo (y por tanto exige tu criterio).
 | `accountType` | Cargo/abono contra-natural (p. ej. gasto abonado) | NIF A-5. Un movimiento contra-natural suele ser cuenta equivocada o una corrección — y las correcciones van por REVERSA, no editando (NIF B-1) |
 | `nifSubstance` | Ingreso abonado en póliza que menciona "anticipo" | NIF D-1: el anticipo de cliente es PASIVO hasta transferir el control; reconocerlo como ingreso adelanta utilidades |
 | `nifSubstance` | Cualquier línea a una cuenta de capital contable (la regla no distingue la póliza manual de la automática) | NIF C-11: los movimientos de capital derivan de actos formales — verifica que exista el acta o acuerdo |
-| `periodStatus` | Posteo a periodo futuro o en soft_close | NIF A-1, cap. 20, devengación |
+| `periodStatus` | Posteo a periodo futuro, o en soft_close con `soft_close_posting` = `anything_with_warning` | NIF A-1, cap. 20, devengación |
 
 ## Validaciones de la capa de IA (antes de crear el borrador)
 
@@ -64,7 +73,11 @@ vacaciones y prima vacacional** se devengan cada mes (`payroll accrue`, o
 parte de tres cifras que captura el contador y del 10 % de `legal_parameters`
 (`ptu.rate`, migración 353), y deja un borrador: bruto, o con el tope por
 trabajador de la LFT art. 127 fr. VIII cuando el contador captura la cifra
-del reparto con su fuente (`--capped-amount`). Qué hace cada motor, y qué
+del reparto con su fuente (`--capped-amount`; la hoja `ptu allocate`, de
+la MNE-001-943, da esa cifra). Con la clave del panel
+`provision_ptu_mensual` en `si`, `ptu accrue` propone además cada mes, como
+borrador, 1/12 de la estimación anual que da el despacho, y el cierre registra
+la diferencia con la PTU del ejercicio. Qué hace cada motor, y qué
 normas no tienen ninguno, está en la tabla «Lo que este sistema devenga, y lo
 que declara no devengar» de `nif-registro`: léela antes de decirle al usuario
 que el sistema calcula algo.

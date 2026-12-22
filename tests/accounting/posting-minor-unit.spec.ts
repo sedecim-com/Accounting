@@ -9,9 +9,10 @@ import type { AccountingError } from '../../src/utils/errors.js';
 // Parts 1 and 2a-2f taught every producer to post the functional currency at
 // its minor unit; this is the door they all cross. A line of 100.005 on peso
 // books is refused by key, naming the line, before a folio is drawn or a row
-// written. Two writers are exempt, both by marks only the engine sets: the
-// mirror of a posted entry, and the adjusting entry of `ledger subcent
-// correct` (MNE-001-863), named by its producer AND its reference.
+// written. Three writers are exempt, all by marks only the engine sets: the
+// mirror of a posted entry, the unapply of a receipt or a vendor payment
+// (MNE-001-1006), and the adjusting entry of `ledger subcent correct`
+// (MNE-001-863), named by its producer AND its reference.
 // ============================================================
 
 const { harness } = vi.hoisted(() => ({ harness: { current: null as ClienteFalso | null } }));
@@ -25,7 +26,7 @@ vi.mock('../../src/services/blockchain/orchestrator.js', () => ({
   blockchainOrchestrator: { attestJournalEntry: vi.fn(async () => undefined) },
 }));
 
-import { createJournalEntry } from '../../src/services/accounting/posting.js';
+import { createJournalEntry, UNDOES_STORED_FIGURES } from '../../src/services/accounting/posting.js';
 import {
   SUBCENT_ADJUSTMENT_PRODUCER,
   subcentAdjustmentReference,
@@ -109,6 +110,32 @@ describe('createJournalEntry · a line finer than the minor unit of the function
     const cf = (harness.current = rules());
     await create(pair('333.3333'), { isReversal: true, reversesEntryId: ID.asiento, reference: 'JE-2026-00001' });
     expect(cf.coincidencias(/INSERT INTO journal_entry_lines/).map((c) => c.params[4] ?? c.params[5])).toEqual(['333.3333', '333.3333']);
+  });
+});
+
+describe('createJournalEntry · an unapply takes back the figures its rows stored (MNE-001-1006)', () => {
+  it('posts the 386.6650 a receipt of 386.665 stored before the rule, from either unapply', async () => {
+    for (const sourceType of ['receipt_unapplication', 'vendor_unapplication']) {
+      const cf = (harness.current = rules());
+      await create(pair('386.6650'), { sourceType, sourceId: ID.asiento, reference: 'PMT-2026-00001' });
+      expect(cf.coincidencias(/INSERT INTO journal_entry_lines/)).toHaveLength(2);
+    }
+  });
+
+  it('names exactly the two unapplies and the two pairs that undo a note\'s restitution (part 2)', () => {
+    expect([...UNDOES_STORED_FIGURES]).toEqual([
+      'receipt_unapplication', 'vendor_unapplication', 'receipt_reversal_iva', 'held_restitution_reversal',
+    ]);
+  });
+
+  it('refuses the same lines from any other engine, the application that posts them included', async () => {
+    for (const sourceType of [
+      'customer_payment', 'receipt_application', 'ai_draft', 'receipt_unapplication ', 'customer_cheque_cashing',
+      'vat_overcredit_correction', 'iva_reclass', 'fx_revaluation',
+    ]) {
+      harness.current = rules();
+      expect((await refusal(create(pair('386.6650'), { sourceType })))?.code).toBe('LINE_FINER_THAN_MINOR_UNIT');
+    }
   });
 });
 

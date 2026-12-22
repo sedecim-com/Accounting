@@ -51,7 +51,9 @@ import {
 // section's `inputs` that explain it (coefficient, losses, rate, proration…).
 // The prior balance in favour says `filed_returns` and lists, by acknowledgement,
 // the earlier returns whose balances it credits (MNE-001-386); a person's
-// override of it says `captured`, and its reason is in the input.
+// override of it says `captured`, and its reason is in the input. The ISR's
+// provisional payments already made do the same with the earlier provisional
+// ISR returns of the year and the payment each determined (MNE-001-912).
 //
 // Nothing is filed: a person reviews this paper and declares.
 // ============================================================
@@ -83,7 +85,8 @@ export interface LineSource {
    * documents: the documents (and their entries) that make the line up.
    * accounts: the entries that move the listed accounts.
    * captured: a person gave it. derived: arithmetic on other lines or inputs.
-   * filed_returns: the earlier returns whose balances it credits (MNE-001-386).
+   * filed_returns: the earlier returns whose balances it credits (MNE-001-386), or
+   * whose provisional payments it subtracts (MNE-001-912).
    */
   kind: 'documents' | 'accounts' | 'captured' | 'derived' | 'filed_returns';
   /** Role or account codes whose movement `net` is measured on. */
@@ -91,7 +94,7 @@ export interface LineSource {
   /** Every entry behind the line, each once. */
   entries: TraceEntry[];
   documents?: TraceDocument[];
-  /** filed_returns: each earlier return credited here, by its acknowledgement, and how much. */
+  /** filed_returns: each earlier return credited or subtracted here, by its acknowledgement, and how much. */
   returns?: Array<{ acknowledgementNumber: string; period: string; amount: string }>;
   /** The key of the section `inputs` that explains a captured or derived line. */
   ref?: string;
@@ -137,7 +140,9 @@ export interface FilingWorkpaperOptions {
   forms: readonly FilingForm[];
   /** Captured by a person: see the ISR workpaper. */
   ptuPaidInYear?: string;
+  /** A person's provisional payments already made instead of the filed returns', with its reason: see the ISR workpaper. */
   priorProvisionalPayments?: string;
+  priorProvisionalReason?: string;
   /** A person's prior balance in favour instead of the filed returns', with its reason: see the IVA workpaper. */
   priorBalanceInFavor?: string;
   priorBalanceReason?: string;
@@ -183,7 +188,7 @@ const ISR_RULES: Record<string, SourceRule> = {
   ptu_deducted: { kind: 'derived', ref: 'ptu_paid' },
   pending_losses_applied: { kind: 'derived', ref: 'losses' },
   tax_caused: { kind: 'derived', ref: 'rate' },
-  prior_provisional_payments: { kind: 'captured', ref: 'prior_provisional' },
+  prior_provisional_payments: { filedReturns: true },
   withheld_income_tax: { withheldIsr: true },
 };
 
@@ -374,20 +379,30 @@ async function isrSection(
   wp: ProvisionalIncomeTaxWorkpaper
 ): Promise<FormSection> {
   const { from, through } = wp.period;
+  // MNE-001-914 · the advances the nominal income adds trace to their receipts' own entries, not to every 2150 line.
+  const advances = wp.customerAdvances;
+  const revenueEntries = await entriesMoving(client, o.entityId, wp.incomeTraceAccounts.map((a) => a.id), from, through);
   const revenue = {
-    accounts: wp.incomeTraceAccounts.map((a) => a.code),
-    entries: await entriesMoving(client, o.entityId, wp.incomeTraceAccounts.map((a) => a.id), from, through),
+    accounts: [...wp.incomeTraceAccounts.map((a) => a.code), ...advances.accounts.map((a) => a.code)],
+    entries: advances.entryIds.length === 0
+      ? revenueEntries
+      : distinctEntries([revenueEntries, await entriesByIds(client, o.entityId, advances.entryIds, advances.accountIds)]),
   };
   const withheldIds = await accountIdsOf(client, o.tenantId, o.entityId, ['isr_retenido_a_favor']);
   const withheld = {
     accounts: ['isr_retenido_a_favor'],
     entries: await entriesByIds(client, o.entityId, wp.withholdingEntryIds, withheldIds),
   };
+  const pp = wp.priorProvisional;
   const lines: TracedLine[] = (wp.settlement?.lines ?? []).map((l) => {
     const rule = isrSourceRule(l.key);
     const source: LineSource =
       'revenue' in rule ? { kind: 'accounts', ...revenue }
       : 'withheldIsr' in rule ? { kind: 'accounts', ...withheld }
+      : 'filedReturns' in rule
+        ? pp.origin === 'override'
+          ? { kind: 'captured', accounts: [], entries: [], ref: 'prior_provisional' }
+          : { kind: 'filed_returns', accounts: [], entries: [], ref: 'prior_provisional', returns: pp.returns }
       : 'kind' in rule ? { kind: rule.kind, accounts: [], entries: [], ...(rule.ref ? { ref: rule.ref } : {}) }
       : { kind: 'derived', accounts: [], entries: [] };
     return { key: l.key, cents: l.cents, whole: l.whole, source };
@@ -404,7 +419,13 @@ async function isrSection(
       deductible: wp.figures.ptuDeductible,
       rule: 'LISR art. 14 fr. II: the PTU paid, in equal eighths from May',
     },
-    prior_provisional: { value: wp.figures.priorProvisionalPayments, capturedBy: 'a person (--prior-provisional)' },
+    prior_provisional: {
+      value: wp.figures.priorProvisionalPayments,
+      origin: pp.origin,
+      reason: pp.reason,
+      proposed: pp.proposed,
+      rule: 'LISR art. 14 fr. III: the provisional payments of the same year made before, as each return determined them',
+    },
     ...(c ? { coefficient: {
       value: c.value, sourceFiscalYear: c.sourceFiscalYear, sourceFiledOn: c.sourceFiledOn, sourceDocument: c.sourceDocument,
     } } : {}),
@@ -414,6 +435,14 @@ async function isrSection(
       factor: loss.factor, applied: wp.figures.pendingLosses,
     } } : {}),
     ...(wp.rate ? { rate: { value: wp.rate.value, effectiveFrom: wp.rate.effectiveFrom, sourceUrl: wp.rate.sourceUrl } } : {}),
+    customer_advances: {
+      policy: advances.key,
+      value: advances.value,
+      policyDefined: advances.defined,
+      added: advances.accounts.reduce((acc, a) => acc.plus(a.amount), new Decimal(0)).toFixed(4),
+      accounts: advances.accounts.map((a) => `${a.code}=${a.amount}`).join(' ') || null,
+      rule: 'LISR art. 17 fr. I c): an advance is income when collected; added at the base of the receipts recorded with their IVA treatment',
+    },
     ...(dc ? { deduction_control: {
       exclusion: dc.exclusion,
       incomeThreshold: dc.incomeThreshold,
@@ -426,6 +455,15 @@ async function isrSection(
       art78DAccumulableIncome: dc.art78D?.accumulableIncome ?? null,
       lossShare: dc.lossShare,
       rule: 'LISR art. 78-D; decree of DOF 13-11-2026, Artículo Segundo fr. I; art. 78-E by isr_deduction_control_exclusion',
+    } } : {}),
+    // MNE-001-1045 · the nominal income line carries this beside its accounts.
+    ...(wp.assetSaleSchedules.length > 0 ? { asset_sale_fiscal_gain: {
+      value: wp.assetSaleFiscalGain,
+      schedules: wp.assetSaleSchedules
+        .map((x) => `${x.assetNumber}:${x.originalInvestment}-${x.deducted}=${x.pending}` +
+          `x${x.factor ?? '?'}=${x.updated ?? '?'};${x.proceeds}-${x.updated ?? '?'}=${x.result ?? x.blocked}`)
+        .join(' '),
+      rule: 'LISR arts. 18 fr. IV and 31: price less the pending deduction updated by INPC; gains only, a loss waits for the annual return',
     } } : {}),
   };
   return {
@@ -460,7 +498,7 @@ export async function generateFilingWorkpaper(opts: FilingWorkpaperOptions): Pro
               await buildProvisionalIncomeTaxWorkpaper({
                 tenantId, entityId, year, month, client,
                 ptuPaidInYear: opts.ptuPaidInYear,
-                priorProvisionalPayments: opts.priorProvisionalPayments,
+                priorProvisionalPayments: opts.priorProvisionalPayments, priorProvisionalReason: opts.priorProvisionalReason,
               })
             )
       );

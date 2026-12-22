@@ -1,7 +1,8 @@
 import { describe, it, expect, afterAll, vi } from 'vitest';
 import Decimal from 'decimal.js';
 import {
-  acceptSealOverUnsealedMonths,
+  acceptSealOverUnsealedMonths, sealYearWithoutAttestations,
+  closeOverEarlierOpenPeriods,
   crearInquilino,
   crearEntidadHermana,
   fechaEnPeriodo,
@@ -103,6 +104,7 @@ async function poblarEjercicio(f: Fixture) {
 
 async function cerrarEjercicio(f: Fixture, motivo?: string) {
   await acceptSealOverUnsealedMonths(f);
+  await sealYearWithoutAttestations(f);
   await softClosePeriod(f.periodos[12], f.entityId, f.userId);
   await hardClosePeriod(f.periodos[12], f.entityId, f.userId, motivo);
 }
@@ -120,6 +122,9 @@ async function cerrarEjercicio(f: Fixture, motivo?: string) {
 describe('el estado de resultados de un ejercicio que se reabrió y se recerró', () => {
   it('sigue diciendo 3 000: el espejo del cierre reversado no es actividad del negocio', async () => {
     const f = await crearInquilino('Ataque recierre informe');
+    // It closes a later month with the ones before it open: the order of the
+    // closes is not what this spec tests (MNE-001-950).
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     await poblarEjercicio(f);
     await cerrarEjercicio(f, 'primer cierre');
@@ -149,6 +154,7 @@ describe('el estado de resultados de un ejercicio que se reabrió y se recerró'
     // instrumentada como reversa de la venta es actividad real y tiene que
     // bajar el ingreso.
     const f = await crearInquilino('Ataque reversa normal');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     const venta = await asiento(f, 6, 'Venta', f.cuentas['1111'], f.cuentas['4100'], '1000.0000');
 
@@ -180,6 +186,7 @@ describe('el estado de resultados de un ejercicio que se reabrió y se recerró'
 describe('rehacer el arrastre cuando la corrección deja la cuenta en CERO', () => {
   it('el inicial del mes siguiente baja a cero en vez de conservar el acumulado viejo', async () => {
     const f = await crearInquilino('Ataque arrastre a cero');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
 
     // June: an asset of 3 000 against a liability. Not 1120 or 2110: those are
@@ -214,6 +221,7 @@ describe('rehacer el arrastre cuando la corrección deja la cuenta en CERO', () 
     // La red de seguridad de la red: aunque el arrastre falle, el mayor no
     // puede declararse íntegro.
     const f = await crearInquilino('Ataque arrastre a cero, visto por el chequeo');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     await asiento(f, 6, 'Alta', f.cuentas['1111'], f.cuentas['2140'], '3000.0000');
     await softClosePeriod(f.periodos[6], f.entityId, f.userId);
@@ -244,6 +252,7 @@ describe('rehacer el arrastre cuando la corrección deja la cuenta en CERO', () 
 describe('el cierre sin cuentas de sistema', () => {
   it('se niega (o al menos avisa) en vez de declarar cerrado un ejercicio intacto', async () => {
     const f = await crearInquilino('Ataque sin cuentas de sistema');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     await poblarEjercicio(f);
 
@@ -251,6 +260,8 @@ describe('el cierre sin cuentas de sistema', () => {
     await query(`DELETE FROM account_roles WHERE entity_id = $1 AND role = 'resumen_de_resultados'`, [f.entityId]);
 
     await acceptSealOverUnsealedMonths(f);
+
+    await sealYearWithoutAttestations(f);
     await softClosePeriod(f.periodos[12], f.entityId, f.userId);
     await expect(
       hardClosePeriod(f.periodos[12], f.entityId, f.userId, 'cierre sin resumen')
@@ -272,6 +283,7 @@ describe('el cierre sin cuentas de sistema', () => {
 describe('un ejercicio con PÉRDIDA', () => {
   it('cuadra el asiento y lleva la pérdida al capital por el lado deudor', async () => {
     const f = await crearInquilino('Ataque pérdida');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     await asiento(f, 12, 'Ventas', f.cuentas['1111'], f.cuentas['4100'], '4000.0000');
     await asiento(f, 12, 'Sueldos', f.cuentas['6110'], f.cuentas['1111'], '9000.0000');
@@ -295,6 +307,7 @@ describe('un ejercicio con PÉRDIDA', () => {
     // total de ingresos sale DEUDOR (sólo devoluciones) y el de gastos sale
     // ACREEDOR (sólo devoluciones sobre compras).
     const f = await crearInquilino('Ataque puras contra-naturales');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     await asiento(f, 12, 'Devolución sobre ventas', f.cuentas['4400'], f.cuentas['1111'], '2000.0000');
     await asiento(f, 12, 'Devolución sobre compras', f.cuentas['1111'], f.cuentas['5200'], '500.0000');
@@ -319,6 +332,7 @@ describe('un ejercicio con PÉRDIDA', () => {
 
   it('un ejercicio cuyo resultado es CERO exacto no emite puente y deja todo en cero', async () => {
     const f = await crearInquilino('Ataque resultado cero');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     await asiento(f, 12, 'Ventas', f.cuentas['1111'], f.cuentas['4100'], '7000.0000');
     await asiento(f, 12, 'Costo', f.cuentas['5100'], f.cuentas['1111'], '7000.0000');
@@ -339,6 +353,7 @@ describe('un ejercicio con PÉRDIDA', () => {
 describe('el residuo más pequeño que se puede firmar', () => {
   it('un centavo barre igual que diez mil pesos', async () => {
     const f = await crearInquilino('Ataque centavo');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     // 4100 netea a CERO con movimiento en los dos lados: no debe generar
     // línea de cierre, pero tampoco puede quedar fuera del barrido si queda
@@ -367,6 +382,7 @@ describe('el residuo más pequeño que se puede firmar', () => {
 
   it('MNE-001-862: una fracción de centavo ya posteada no se barre: el cierre se detiene nombrándola, o avisa si el despacho lo eligió', async () => {
     const f = await crearInquilino('Ataque fracción');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     // 4200 guarda 100.0001 de antes: el barrido postea 100.00, cortado hacia
     // cero, y la diezmilésima se queda en la cuenta para el ajuste de MNE-001-863.
@@ -381,6 +397,7 @@ describe('el residuo más pequeño que se puede firmar', () => {
       userId: f.userId,
     });
     await acceptSealOverUnsealedMonths(f);
+    await sealYearWithoutAttestations(f);
     await softClosePeriod(f.periodos[12], f.entityId, f.userId);
     await expect(hardClosePeriod(f.periodos[12], f.entityId, f.userId)).rejects.toThrow(/4200 [^;]*: -0\.0001/);
     expect(await saldoDelEjercicio(f, f.cuentas['4200'])).toBe('-100.0001');
@@ -403,6 +420,7 @@ describe('el residuo más pequeño que se puede firmar', () => {
 
   it('MNE-001-1023: a firm that answered «tolerancia» before the option left the panel still stops, and the answer is named', async () => {
     const f = await crearInquilino('Ataque tolerancia retirada');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     // 4200 holds 100.0001 from before: the sweep posts 100.00 and leaves 0.0001.
     await asiento(f, 12, 'Servicio', f.cuentas['1111'], f.cuentas['4200'], '100.0000');
@@ -415,6 +433,7 @@ describe('el residuo más pequeño que se puede firmar', () => {
       userId: f.userId,
     });
     await acceptSealOverUnsealedMonths(f);
+    await sealYearWithoutAttestations(f);
     // The answer the panel offered until MNE-001-1023, kept in the firm's row.
     await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'severidad_resultado_sin_barrer', 'tolerancia', f.userId);
     await softClosePeriod(f.periodos[12], f.entityId, f.userId);
@@ -439,6 +458,7 @@ describe('el residuo más pequeño que se puede firmar', () => {
     // Tres importes cuya suma en punto flotante depende del orden. El total
     // del barrido tiene que ser exacto a cuatro decimales, en decimal.
     const f = await crearInquilino('Ataque redondeo');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     await asiento(f, 12, 'Venta A', f.cuentas['1111'], f.cuentas['4100'], '0.1000');
     await asiento(f, 12, 'Venta B', f.cuentas['1111'], f.cuentas['4200'], '0.2000');
@@ -461,6 +481,7 @@ describe('el residuo más pequeño que se puede firmar', () => {
 describe('checkBalance ve las tres mentiras, cada una con su cuenta y su periodo', () => {
   it('99 999 en beginning_balance da hallazgo, no silencio', async () => {
     const f = await crearInquilino('Ataque beginning');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     await asiento(f, 6, 'Alta', f.cuentas['1111'], f.cuentas['2140'], '1000.0000');
     expect(await runLedgerChecks(f.entityId, ['balance'])).toHaveLength(0);
@@ -480,6 +501,7 @@ describe('checkBalance ve las tres mentiras, cada una con su cuenta y su periodo
 
   it('99 999 en ending_balance da hallazgo, y nombra el invariante', async () => {
     const f = await crearInquilino('Ataque ending');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     await asiento(f, 6, 'Alta', f.cuentas['1111'], f.cuentas['2140'], '1000.0000');
     await query(
@@ -493,6 +515,7 @@ describe('checkBalance ve las tres mentiras, cada una con su cuenta y su periodo
 
   it('romper el encadenamiento entre dos periodos sale nombrado por los dos', async () => {
     const f = await crearInquilino('Ataque cadena');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     await asiento(f, 6, 'Alta', f.cuentas['1111'], f.cuentas['2140'], '1000.0000');
     await softClosePeriod(f.periodos[6], f.entityId, f.userId);
@@ -527,6 +550,7 @@ describe('checkBalance ve las tres mentiras, cada una con su cuenta y su periodo
 describe('un cierre de la entidad A no ve ni toca a la B', () => {
   it('barre A, deja B intacta y no cruza ni una línea', async () => {
     const a = await crearInquilino('Ataque frontera A');
+    await closeOverEarlierOpenPeriods(a);
     enterTenant(a.tenantId);
     const b = await crearEntidadHermana(a, 'Ataque frontera B');
 
@@ -534,6 +558,8 @@ describe('un cierre de la entidad A no ve ni toca a la B', () => {
     await poblarEjercicio(b);
 
     await acceptSealOverUnsealedMonths(a);
+
+    await sealYearWithoutAttestations(a);
     await softClosePeriod(a.periodos[12], a.entityId, a.userId);
     await hardClosePeriod(a.periodos[12], a.entityId, a.userId, 'sólo A cierra');
 
@@ -565,12 +591,14 @@ describe('un cierre de la entidad A no ve ni toca a la B', () => {
 
   it('los informes de B no cuentan el cierre de A, ni el chequeo de B ve la corrupción de A', async () => {
     const a = await crearInquilino('Ataque frontera informes A');
+    await closeOverEarlierOpenPeriods(a);
     enterTenant(a.tenantId);
     const b = await crearEntidadHermana(a, 'Ataque frontera informes B');
 
     await poblarEjercicio(a);
     await poblarEjercicio(b);
     await acceptSealOverUnsealedMonths(a);
+    await sealYearWithoutAttestations(a);
     await softClosePeriod(a.periodos[12], a.entityId, a.userId);
     await hardClosePeriod(a.periodos[12], a.entityId, a.userId);
 
@@ -605,8 +633,10 @@ describe('un cierre de la entidad A no ve ni toca a la B', () => {
 
   it('la política de la entidad A no gobierna los informes de la B', async () => {
     const a = await crearInquilino('Ataque frontera política A');
+    await closeOverEarlierOpenPeriods(a);
     enterTenant(a.tenantId);
     const b = await crearEntidadHermana(a, 'Ataque frontera política B');
+    await closeOverEarlierOpenPeriods(b);
     await seedPolicies({ tenantId: a.tenantId, entityId: a.entityId });
     await resolvePolicy(
       { tenantId: a.tenantId, entityId: a.entityId },
@@ -619,7 +649,9 @@ describe('un cierre de la entidad A no ve ni toca a la B', () => {
     await poblarEjercicio(a);
     await poblarEjercicio(b);
     await acceptSealOverUnsealedMonths(a);
+    await sealYearWithoutAttestations(a);
     await acceptSealOverUnsealedMonths(b);
+    await sealYearWithoutAttestations(b);
     await softClosePeriod(a.periodos[12], a.entityId, a.userId);
     await hardClosePeriod(a.periodos[12], a.entityId, a.userId);
     await softClosePeriod(b.periodos[12], b.entityId, b.userId);
@@ -639,6 +671,7 @@ describe('un cierre de la entidad A no ve ni toca a la B', () => {
 describe('el capital después del cierre', () => {
   it('recibe el resultado UNA vez aunque el periodo se reabra dos veces', async () => {
     const f = await crearInquilino('Ataque capital una vez');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     await poblarEjercicio(f);
     await cerrarEjercicio(f, 'primero');

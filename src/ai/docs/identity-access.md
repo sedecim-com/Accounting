@@ -55,8 +55,9 @@ entity is resolved, its tenant becomes the context automatically.
   only, no DDL, no ownership, NOBYPASSRLS. All CLI/API traffic. With one
   exception, on the APPEND-ONLY tables — `audit_log`,
   `fiscal_credential_access_log`, `closing_packs` (the sealed close
-  dossier), `income_tax_annual_inputs` and `income_tax_annual_return_totals`
-  (the annual-return figures of the provisional ISR), `sat_download_packages` (the SAT packages exactly as
+  dossier), `income_tax_annual_inputs`, `income_tax_annual_return_totals` and
+  `income_tax_returns_without_coefficient` (the annual-return figures of the
+  provisional ISR, and the returns that gave no profit coefficient), `sat_download_packages` (the SAT packages exactly as
   delivered, the only copy once they expire) and the record of filed returns
   — `filed_tax_returns`, `filed_tax_return_credits` and `tax_balance_uses`,
   where an amended return is a new row linked to the one it replaces —,
@@ -66,7 +67,14 @@ entity is resolved, its tenant becomes the context automatically.
   of `chart import` and `opening-balance import`, exactly as read), and
   `inventory_movements` (the item subledger, where each movement keeps the
   cost it posted and a later difference is a `recost` row; #1464, no command
-  writes it yet) —, where UPDATE, DELETE and TRUNCATE are revoked and a trigger
+  writes it yet), and `payroll_opening_ytd` (the US wages a worker was paid
+  in the year before the system, which the yearly caps count; a correction
+  is a new row and the latest is in force; #1515),
+  `employee_benefit_terms` (a worker's own aguinaldo days, vacation premium
+  and extra vacation days, dated; a change is a new row; #1502), and
+  `year_close_attestations` (the going concern, subsequent events and
+  inflationary environment attestations a person signs before the year is
+  sealed; signing again adds a row; MNE-001-869) —, where UPDATE, DELETE and TRUNCATE are revoked and a trigger
   refuses them anyway, reaching the schema owner too. A correction there is a
   new row, never a rewrite. The two layers live in different places: the
   trigger is created by the table's migration and nothing re-creates it if

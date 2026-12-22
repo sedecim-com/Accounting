@@ -14,6 +14,7 @@ import {
 } from '../../../src/services/accounting/account-service.js';
 import { parseGovernancePairs, parseMappingCsv } from '../../../src/cli/account-command.js';
 import { assertRolConocido, rolesValidos } from '../../../src/services/accounting/account-roles-service.js';
+import { rolesPara } from '../../../src/services/xml-ingestion/account-roles-seed.js';
 import {
   parseImportFile,
   parseNdjson,
@@ -62,6 +63,20 @@ describe('parseGovernancePairs — vocabulario cerrado, valores estrictos', () =
     expect(parseGovernancePairs(['cash-flow-activity=Investing'])).toEqual({ cash_flow_activity: 'investing' });
     expect(parseGovernancePairs(['cash-flow-activity='])).toEqual({ cash_flow_activity: null });
     expect(() => parseGovernancePairs(['cash-flow-activity=lending'])).toThrow(/operating, investing or financing/);
+  });
+
+  it('#1516 · iva-credit takes taxed_only, exempt_only or mixed, and empty clears it', () => {
+    expect(parseGovernancePairs(['iva-credit=exempt_only'])).toEqual({ iva_credit_destination: 'exempt_only' });
+    expect(parseGovernancePairs(['iva-credit=Taxed_Only'])).toEqual({ iva_credit_destination: 'taxed_only' });
+    expect(parseGovernancePairs(['iva-credit='])).toEqual({ iva_credit_destination: null });
+    expect(() => parseGovernancePairs(['iva-credit=exempt'])).toThrow(/taxed_only, exempt_only or mixed/);
+  });
+
+  it('MNE-001-1172 · cash-flow-interest takes received or paid, and empty clears it', () => {
+    expect(parseGovernancePairs(['cash-flow-interest=paid'])).toEqual({ cash_flow_interest: 'paid' });
+    expect(parseGovernancePairs(['cash-flow-interest=Received'])).toEqual({ cash_flow_interest: 'received' });
+    expect(parseGovernancePairs(['cash-flow-interest='])).toEqual({ cash_flow_interest: null });
+    expect(() => parseGovernancePairs(['cash-flow-interest=charged'])).toThrow(/use received or paid/);
   });
 });
 
@@ -152,6 +167,13 @@ describe('roles contables — el vocabulario es ROLE_MAP', () => {
     expect(() => assertRolConocido('banco')).not.toThrow();
     expect(() => assertRolConocido('rol_inventado')).toThrow(/Válidos:/);
     expect(rolesValidos()).toContain('iva_pendiente_acreditar');
+  });
+
+  it('accepts a role only an administrator maps, which the seed leaves out (#1507)', () => {
+    expect(() => assertRolConocido('ingreso_no_acumulable_isr')).not.toThrow();
+    expect(rolesValidos()).toContain('ingreso_no_acumulable_isr');
+    expect(Object.keys(rolesPara(true))).not.toContain('ingreso_no_acumulable_isr');
+    expect(Object.keys(rolesPara(false))).not.toContain('ingreso_no_acumulable_isr');
   });
 });
 

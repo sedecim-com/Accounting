@@ -1,6 +1,8 @@
 import Decimal from 'decimal.js';
 import type { CfdiFacts } from './cfdi-facts.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
+import type { TranslationKey } from '../../i18n/index.js';
+import { getPolicySpec } from '../policy/pending-catalog.js';
 
 // ============================================================
 // DECISION POINTS
@@ -21,6 +23,19 @@ export interface DecisionOption {
   label: string;
   /** Account role implied by this option, if applicable. */
   role?: string;
+  /**
+   * The catalog key of `label`, which holds the same English text and its
+   * Spanish twin, for the edge to render in the reader's language. A service
+   * does not resolve the language itself (plan criterion
+   * report-labels-come-from-the-catalog), so `label` stays the English text.
+   */
+  labelKey?: TranslationKey;
+  /**
+   * The answer asserts no deductibility of its own: it keeps the plain expense
+   * only while no other answer of the same CFDI moves it, and never contradicts
+   * one that does (decision-answers.ts, `answeredRole`).
+   */
+  defers?: true;
 }
 
 export interface DecisionPoint {
@@ -98,11 +113,21 @@ export interface PolicyThresholds {
   capitalizedNotDeductible?: string;
 }
 
+/**
+ * #1508: the inventory-method answers that send a purchase from a vendor of merchandise to cost
+ * of sales (5100) instead of asking for inventory: the periodic method (RLISR art. 83) books it as
+ * a purchase of the year, and no inventory control at all does the same; the year-end adjustment
+ * to the count is MNE-001-884's for both. Any other value, the perpetual one included, does not.
+ */
+export const purchasesToCostOfSales = (inventoryPolicy: string): boolean =>
+  inventoryPolicy === 'periodico' || inventoryPolicy === 'directo';
+
 export const DEFAULT_THRESHOLDS: PolicyThresholds = {
   capitalizationThreshold: CAPITALIZATION_THRESHOLD_MXN,
   restaurantPolicy: 'split_85',
   iepsTreatment: 'costo',
-  inventoryPolicy: 'directo',
+  // #1508: the panel's own default (perpetual, LISR art. 76 fr. XIV), never a second copy of it.
+  inventoryPolicy: getPolicySpec('lleva_inventarios')?.defaultValue ?? 'perpetuos',
   prepaidThreshold: PREPAID_THRESHOLD_MXN,
 };
 
@@ -283,8 +308,15 @@ const RESTAURANTE_PREFIXES = ['9010'];
 const BAR_KEY = '90101502';
 /** 90101600-90101604 banquets and catering, 90101700-90101701 cafeterias: asked, not split. */
 const ASKED_FOOD_PREFIXES = ['901016', '901017'];
-/** Fuel keys. */
-const COMBUSTIBLE_PREFIXES = ['1510'];
+/**
+ * Fuel keys: the class 1510 of c_ClaveProdServ, and, decision review #1511, the
+ * three gaseous fuels of the class 1511 a vehicle can burn: 15111510 LP gas,
+ * 15111511 liquefied natural gas and 15111512 natural gas. The rest of 1511
+ * (gaseous additives) is not fuel.
+ */
+const COMBUSTIBLE_PREFIXES = ['1510', '15111510', '15111511', '15111512'];
+/** Decision review #1511 · The answer that sends a fuel back to the general cash limit. */
+export const NOT_VEHICLE_FUEL = 'not_vehicle_fuel';
 
 export const DECISIONS: DecisionPoint[] = [
   // ── Classification of the disbursement ──
@@ -321,13 +353,14 @@ export const DECISIONS: DecisionPoint[] = [
     ],
     topic: (f) => `clasificacion_desembolso:${f.emisorRfc}`,
     // #1508: a vendor of merchandise raises it whatever the amount on perpetual inventories, and
-    // on direct-cost books the amount alone no longer does: its purchase is cost of sales (cfdi-classifier.ts).
+    // on periodic or direct-cost books the amount alone no longer does: its purchase is cost of
+    // sales (cfdi-classifier.ts).
     applies: (f, t = DEFAULT_THRESHOLDS) =>
       f.direction === 'recibido' &&
       f.tipo === 'I' &&
       (merchandiseOnPerpetual(f, t) ||
         (thresholdSubtotal(f) >= t.capitalizationThreshold &&
-          !(f.vendorSuppliesMerchandise === true && t.inventoryPolicy === 'directo')) ||
+          !(f.vendorSuppliesMerchandise === true && purchasesToCostOfSales(t.inventoryPolicy))) ||
         f.clavesProdServ.some((c) => ACTIVO_FIJO_PREFIXES.some((p) => c.startsWith(p)))),
     basis:
       'LISR arts. 31-38 (investments and depreciation); LISR art. 76 fr. XIV (perpetual inventory control). ' +
@@ -484,13 +517,23 @@ export const DECISIONS: DecisionPoint[] = [
     options: [
       { value: 'no_deducible', label: 'Non-deductible expense', role: 'gasto_no_deducible' },
       { value: 'gasto', label: 'Deductible — the payment method will be corrected', role: 'gasto' },
+      // Decision review #1511: LP gas for a kitchen, heating oil or coal is not the fuel of
+      // LISR art. 27 fr. III second paragraph; its cash payment answers to the general limit,
+      // which the cash question asks on its own when the total passes it.
+      {
+        value: NOT_VEHICLE_FUEL,
+        label: 'Not fuel for vehicles: the general cash limit applies',
+        labelKey: 'inbox.decision.combustible_efectivo.not_vehicle_fuel',
+        role: 'gasto',
+        defers: true,
+      },
     ],
     topic: (f) => `combustible_efectivo:${f.emisorRfc}`,
     applies: (f) =>
       f.direction === 'recibido' &&
       f.pagadoEnEfectivo &&
       f.clavesProdServ.some((c) => COMBUSTIBLE_PREFIXES.some((p) => c.startsWith(p))),
-    basis: 'LISR art. 27 sec. III (fuel: always through banking channels).',
+    basis: 'LISR art. 27 sec. III, second paragraph (fuel for vehicles: always through banking channels); LIVA art. 5 sec. I.',
   },
 
   // ── Account and dimensions ──
@@ -532,6 +575,8 @@ export const DECISIONS: DecisionPoint[] = [
   },
 
   // ── IEPS ──
+  // NOTE(#694): the roles of these options name where the IEPS line goes (MNE-001-494), not the
+  // expense line: the classifier skips this answer when it re-roles the expense line.
   {
     id: 'ieps_acreditable',
     severity: 'advisory',
@@ -557,9 +602,11 @@ export const DECISIONS: DecisionPoint[] = [
     question: 'The CFDI has the "On behalf of third parties" complement. Whose expense is it?',
     context: (f) =>
       `${f.emisorNombre} · ${money(f.total, f.moneda)}\n` +
+      // MNE-001-1003: the third party the file names, so the person answering knows whose it would be.
+      (f.thirdParties?.length ? `On behalf of: ${f.thirdParties.map((t) => `${t.rfc} ${t.name ?? ''}`.trim()).join(', ')}\n` : '') +
       `An expense on behalf of a third party is NOT the company's own expense: it is a receivable from that third party.`,
     options: [
-      { value: 'cxc_tercero', label: 'Receivable from the third party (not our own expense)', role: 'cxc' },
+      { value: 'cxc_tercero', label: 'Receivable from the third party (not our own expense)', role: 'cxc_terceros' },
       { value: 'gasto', label: 'Own expense (the complement does not apply here)', role: 'gasto' },
     ],
     topic: () => 'por_cuenta_terceros',

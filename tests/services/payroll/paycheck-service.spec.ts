@@ -119,7 +119,7 @@ function insercionDelRecibo(): { sql: string; params: unknown[] } {
 const EMPLEADO_MX = {
   id: 'emp-1', country_code: 'MX', sbc: '500', tipo_regimen_sat: '02', riesgo_puesto: '01',
   infonavit_credit_type: 'factor', infonavit_credit_value: '0.2',
-  w4_data: {}, work_state: null, residence_state: null, work_city: null,
+  w4_data: {}, work_state: null, residence_state: null, work_city: null, maintenance_orders: [],
 };
 
 const PERIODO = {
@@ -128,7 +128,7 @@ const PERIODO = {
 };
 
 const REGISTRATION_PREMIUM = {
-  tax_id: 'EKU9003173C9', registration: 'A1234567890', seq: '1', kind: 'annual_determination', risk_class: null,
+  tax_id: 'EKU9003173C9', registration: 'A1234567895', seq: '1', kind: 'annual_determination', risk_class: null,
   premium_percent: '1.50000', effective_from: '2025-03-01', effective_to: '2026-02-28', source: 'synthetic',
 };
 
@@ -147,6 +147,9 @@ function prepararLecturas(empleado: Record<string, unknown> = EMPLEADO_MX): void
     if (/FROM pay_runs/.test(sql)) return { rows: [{ id: 'run-1', pay_period_id: 'per-1', entity_id: 'ent-1', run_type: 'regular' }] };
     // No other run of the period has paid this employee (#430).
     if (/FROM paychecks/.test(sql)) return { rows: [{ paychecks: 0, taxable: '0', subsidy: '0' }] };
+    // MNE-001-1008: with no annual_salary the paycheck reads the minimum wages of the pay
+    // date to say whether art. 96 went unmeasured. No row in force: it says nothing.
+    if (/FROM tax_parameters/.test(sql)) return { rows: [] };
     throw new Error(`consulta inesperada en la prueba: ${sql.slice(0, 60)}`);
   });
 }
@@ -589,6 +592,28 @@ describe('the minimum wage of the old-age band is the area of the employer regis
     );
     expect(seen).toEqual([{ zone: 'northern_border', rule: 'employer_registration_area', declared: true }]);
   });
+
+  it('under worker_area, the zone is asked for the paycheck\'s employee (#1509)', async () => {
+    const others = mockGetPolicy.getMockImplementation()!;
+    mockGetPolicy.mockImplementation(async (ctx: unknown, key: string, ...rest: unknown[]): Promise<unknown> =>
+      key === 'imss_old_age_minimum_wage_area'
+        ? { key, value: 'worker_area', defined: false, question: 'q', rationale: null }
+        : others(ctx, key, ...rest)
+    );
+    const seen: unknown[] = [];
+    calculadoras.set('MX:imss_employer', {
+      jurisdiction: 'MX',
+      taxType: 'imss_employer',
+      calculate: async (input): Promise<TaxOutput> => {
+        seen.push(input.imss_minimum_wage_area);
+        return { jurisdiction: 'MX', tax_type: 'imss_employer', tax_amount: 300, taxable_wages_used: 7500 };
+      },
+    });
+    await calculatePaycheck(ENTRADA);
+    const zoneReads = mockQuery.mock.calls.filter(([sql]) => /employee_zone/.test(String(sql)));
+    expect(zoneReads.map(([, args]) => (args as unknown[])[2])).toContain('emp-1');
+    expect(seen).toEqual([{ zone: 'northern_border', rule: 'worker_area', declared: true, declaredBy: 'entity' }]);
+  });
 });
 
 describe('how the IMSS quotas reach the cent is the entity policy (MNE-001-945)', () => {
@@ -945,8 +970,8 @@ describe('the work-risk premium of the registration is read once per run (MNE-00
     expect(reads).toHaveLength(1);
     expect(reads[0][1]).toEqual(['ent-1', 'tenant-1', '2026-01-01', '2026-01-15']);
     expect(seen).toEqual([
-      { registration: 'A1234567890', windows: [expect.objectContaining({ premiumPercent: '1.50000', from: '2025-03-01' })] },
-      { registration: 'A1234567890', windows: [expect.objectContaining({ premiumPercent: '1.50000', from: '2025-03-01' })] },
+      { registration: 'A1234567895', windows: [expect.objectContaining({ premiumPercent: '1.50000', from: '2025-03-01' })] },
+      { registration: 'A1234567895', windows: [expect.objectContaining({ premiumPercent: '1.50000', from: '2025-03-01' })] },
     ]);
   });
 });

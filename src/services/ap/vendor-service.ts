@@ -9,6 +9,7 @@ import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import type { Vendor } from '../../types/index.js';
 import { bookAmountDueSql, LEDGER_SCALE, PAYABLE_OPEN_STATUSES } from '../reporting/report-service.js';
 import { RFC_GENERICO_EXTRANJERO, RFC_GENERICO_NACIONAL } from '../sat/diot/rfc.js';
+import { functionalCurrencyOf } from '../accounting/moneda-origen.js';
 import {
   VENDOR_DIOT_FIELDS,
   diotIdentityProblem,
@@ -517,7 +518,7 @@ export interface CreateVendorInput extends Partial<VendorDiotIdentity> {
   /**
    * #1508: the vendor supplies merchandise for resale. Its received CFDI is then
    * asked for inventory at any amount on an entity that keeps perpetual inventories,
-   * and posts to cost of sales on one that charges purchases straight to cost. Default false.
+   * and posts to cost of sales on one whose inventory method is periodic or none. Default false.
    */
   supplies_merchandise?: boolean;
 }
@@ -578,6 +579,8 @@ export async function createVendor(
   const diot = checkedDiotIdentity({}, input as unknown as Record<string, unknown>);
   const row = await withTransaction(async (client) => {
     const vendorNumber = await nextVendorNumber(client, input.entity_id);
+    // MNE-001-1180: no currency (absent or blank) is the entity's functional one, never USD.
+    const currency = input.currency_code?.trim() || (await functionalCurrencyOf(client, input.entity_id));
 
     let result;
     try {
@@ -593,7 +596,7 @@ export async function createVendor(
           uuidv4(), input.entity_id, vendorNumber, input.company_name, input.contact_name || null,
           input.tax_id || null, input.tax_id_type || null, input.is_1099_vendor || false,
           input.email || null, input.phone || null, input.payment_terms || 'Net 30',
-          input.default_expense_account_id || null, input.currency_code || 'USD',
+          input.default_expense_account_id || null, currency,
           input.bank_account_number ? encrypt(input.bank_account_number) : null,
           input.bank_routing_number ? encrypt(input.bank_routing_number) : null,
           input.clabe ? encrypt(input.clabe) : null, input.bank_name || null,

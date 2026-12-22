@@ -1,0 +1,207 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { v4 as uuidv4 } from 'uuid';
+import { query, closeDatabase } from '../../src/database/connection.js';
+import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { drainAttestations } from '../../src/services/accounting/posting.js';
+import { createInvoice, issueInvoice } from '../../src/services/ar/invoice-service.js';
+import { approveBill, createBill, setBillLineIvaCredit } from '../../src/services/ap/bill-service.js';
+import { recordVendorPayment } from '../../src/services/payments/payment-service.js';
+import { seedPolicies } from '../../src/services/policy/policy-service.js';
+import { setAccountGovernance } from '../../src/services/accounting/account-service.js';
+import { buildIvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
+import { draftIvaProrationClose, planIvaProrationClose } from '../../src/services/fiscal/iva-proration-close.js';
+import { approveDraft, resolveReviewer } from '../../src/ai/draft-service.js';
+import { resolveEntity } from '../../src/ai/context.js';
+import { textIn } from '../../src/utils/errors.js';
+
+// ============================================================
+// DECISION REVIEW #1516, PART 2 · A BILL LINE STATES ITS OWN DESTINATION, AND
+// A CLOSE DRAFT TAKES THE NON-CREDITABLE VAT OUT OF 1130
+//
+// LIVA art. 5o. fr. V: VAT on what serves only taxed acts is credited whole
+// (inc. a), on what serves only non-taxed acts never (inc. b), and only the
+// rest by the proportion (inc. c).
+//
+//   2026-05  sale PUE 800 000.00 at 16 % · sale PUE 200 000.00 exempt: factor 0.80
+//            bill 6100 100 000.00 + 16 000.00   account taxed_only
+//            bill 6200  50 000.00 +  8 000.00   nobody said: mixed
+//            bill 6300  50 000.00 +  8 000.00   account taxed_only, its LINE exempt_only
+//
+// The line wins over its account: the paper credits 16 000 + 0.80 × 8 000
+// = 22 400.00 (with the account's answer alone it would be 30 400.00).
+// The close draft, dated 2026-05-31: DR 6200 1 600.00 (0.20 × 8 000),
+// DR 6300 8 000.00, CR 1130 9 600.00. Posted: 1130 moved 22 400.00 in May.
+// ============================================================
+
+let f: Fixture;
+let customerId: string;
+let vendorId: string;
+let email: string;
+const bills: Record<string, string> = {};
+const scope = () => ({ tenantId: f.tenantId, entityId: f.entityId });
+
+type Refusal = { messageKey?: { key: string; params?: Record<string, unknown> }; statusCode?: number };
+const refused = (work: Promise<unknown>): Promise<Refusal> =>
+  work.then(() => { throw new Error('it was not refused'); }, (e: unknown) => e as Refusal);
+
+async function sale(date: string, price: string, rate: string | null): Promise<void> {
+  const draft = await createInvoice({
+    entity_id: f.entityId, customer_id: customerId, invoice_date: date, due_date: date, currency_code: 'MXN', terms: 'PUE',
+    lines: [{
+      revenue_account_id: f.cuentas['4100'], description: 'Servicio', quantity: '1', unit_price: price,
+      tax_rate: rate, tax_code: rate === null ? 'exento' : null,
+    }],
+    created_by: f.userId,
+  });
+  await issueInvoice(draft.id, f.userId, { entityId: f.entityId });
+}
+
+async function paidBill(date: string, account: string, amount: string, iva: string): Promise<string> {
+  const bill = await createBill({
+    entity_id: f.entityId, vendor_id: vendorId, created_by: f.userId, bill_date: date, due_date: date,
+    currency_code: 'MXN', terms: 'PUE', lines: [{ account_id: f.cuentas[account], unit_price: amount, tax_amount: iva }],
+  });
+  await approveBill(bill.id, f.userId, { entityId: f.entityId });
+  await recordVendorPayment(
+    {
+      entityId: f.entityId, counterpartyId: vendorId, paymentAmount: bill.total_amount, paymentDate: date,
+      paymentMethod: 'spei', applications: [{ documentId: bill.id, amountApplied: bill.total_amount }],
+    },
+    f.userId
+  );
+  return bill.id;
+}
+
+const may = () => buildIvaWorkpaper({ tenantId: f.tenantId, entityId: f.entityId, year: 2026, month: 5 });
+
+async function accountant(): Promise<string> {
+  const id = uuidv4();
+  await query(
+    `INSERT INTO users (id, tenant_id, email, password_hash, first_name, last_name, roles, permissions, accessible_entities, is_active)
+     VALUES ($1, $2, $3, 'x', 'Contador', 'Sintético', '["contador"]'::jsonb, '["bills:create","bills:update"]'::jsonb, $4::jsonb, true)`,
+    [id, f.tenantId, `c-${id.slice(0, 8)}@example.test`, JSON.stringify([f.entityId])]
+  );
+  return id;
+}
+
+async function movedInMay(code: string): Promise<string> {
+  const { rows } = await query<{ moved: string }>(
+    `SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::numeric(19,2)::text AS moved
+       FROM journal_entry_lines l JOIN journal_entries je ON je.id = l.journal_entry_id JOIN accounts a ON a.id = l.account_id
+      WHERE je.entity_id = $1 AND je.status = 'posted' AND a.code = $2 AND je.entry_date BETWEEN '2026-05-01' AND '2026-05-31'`,
+    [f.entityId, code]
+  );
+  return rows[0].moved;
+}
+
+beforeAll(async () => {
+  f = await crearInquilino('Decision review 1516 borrador de cierre');
+  await seedPolicies({ tenantId: f.tenantId });
+  email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId])).rows[0].email;
+  customerId = uuidv4();
+  await query(
+    `INSERT INTO customers (id, entity_id, customer_number, company_name, currency_code, created_by)
+     VALUES ($1, $2, 'C-1516b', 'Cliente Sintético SA', 'MXN', $3)`,
+    [customerId, f.entityId, f.userId]
+  );
+  vendorId = uuidv4();
+  await query(
+    `INSERT INTO vendors (id, entity_id, vendor_number, company_name, tax_id, tax_id_type, currency_code, created_by)
+     VALUES ($1, $2, 'V-1516b', 'Proveedor Sintético SA', 'PSI010101AA1', 'rfc', 'MXN', $3)`,
+    [vendorId, f.entityId, f.userId]
+  );
+  await sale('2026-05-04', '800000', '16');
+  await sale('2026-05-05', '200000', null);
+  bills['6100'] = await paidBill('2026-05-10', '6100', '100000', '16000');
+  bills['6200'] = await paidBill('2026-05-11', '6200', '50000', '8000');
+  bills['6300'] = await paidBill('2026-05-12', '6300', '50000', '8000');
+  await setAccountGovernance(f.cuentas['6100'], { iva_credit_destination: 'taxed_only' }, f.userId, 'Gasto exclusivo de actos gravados');
+  await setAccountGovernance(f.cuentas['6300'], { iva_credit_destination: 'taxed_only' }, f.userId, 'Gasto de actos gravados');
+}, 300_000);
+
+afterAll(async () => {
+  await drainAttestations(2000);
+  await closeDatabase();
+});
+
+describe('a bill line states its own destination, over its account (LIVA art. 5o. fr. V)', () => {
+  it('a user without settings:manage cannot answer it, and the line keeps following its account', async () => {
+    const e = await refused(setBillLineIvaCredit({ entityId: f.entityId, userId: await accountant() }, bills['6300'], 1, 'exempt_only', 'x'));
+    expect(e.statusCode).toBe(403);
+    expect((await may()).figures.proration?.creditable).toBe('30400.0000');
+  });
+
+  it('the administrator answers it on the posted and paid bill, audited with its reason', async () => {
+    const line = await setBillLineIvaCredit({ entityId: f.entityId, userId: f.userId }, bills['6300'], 1, 'exempt_only', 'Renta de la casa habitacion');
+    expect(line.iva_credit_destination).toBe('exempt_only');
+    const { rows } = await query<{ old_values: unknown; new_values: unknown; reason: string }>(
+      `SELECT old_values, new_values, reason FROM audit_log WHERE entity_type = 'bill_lines' AND entity_id = $1`, [line.id]
+    );
+    expect(rows).toEqual([{
+      old_values: { iva_credit_destination: null }, new_values: { iva_credit_destination: 'exempt_only' }, reason: 'Renta de la casa habitacion',
+    }]);
+  });
+
+  it('the paper credits 16 000.00 + 0.80 × 8 000.00 = 22 400.00: the line wins over its account', async () => {
+    expect((await may()).figures.proration).toMatchObject({
+      factor: '0.800000', paid: '32000.0000', creditable: '22400.0000',
+      destinations: { taxedOnly: '16000.0000', exemptOnly: '8000.0000', mixed: '8000.0000' },
+    });
+  });
+
+  it('bill create writes a line destination for the administrator only, and refuses an unknown one', async () => {
+    const input = (createdBy: string, destination: string) => ({
+      entity_id: f.entityId, vendor_id: vendorId, created_by: createdBy, bill_date: '2026-06-01', due_date: '2026-06-01',
+      currency_code: 'MXN', lines: [{ account_id: f.cuentas['6200'], unit_price: '100', tax_amount: '16', iva_credit_destination: destination as 'mixed' }],
+    });
+    expect((await refused(createBill(input(await accountant(), 'exempt_only')))).statusCode).toBe(403);
+    expect((await refused(createBill(input(f.userId, 'exempt')))).messageKey?.key).toBe('error.VALIDATION_ERROR.account_iva_credit_destination_unknown');
+    const bill = await createBill(input(f.userId, 'exempt_only'));
+    const { rows } = await query<{ d: string }>('SELECT iva_credit_destination AS d FROM bill_lines WHERE bill_id = $1', [bill.id]);
+    expect(rows).toEqual([{ d: 'exempt_only' }]);
+  });
+});
+
+describe('the close draft takes the non-creditable VAT out of 1130, to the expense it belongs to', () => {
+  it('plans DR 6200 1 600.00 · DR 6300 8 000.00 · CR 1130 9 600.00, dated 2026-05-31, and writes nothing', async () => {
+    const plan = await planIvaProrationClose(scope(), '2026-05');
+    expect(plan).toMatchObject({
+      notCreditable: '9600.0000', notAllocated: '0.0000', total: '9600.00',
+      accounts: [
+        { accountCode: '6200', exemptOnly: '0.0000', mixed: '1600.0000', amount: '1600.00' },
+        { accountCode: '6300', exemptOnly: '8000.0000', mixed: '0.0000', amount: '8000.00' },
+      ],
+    });
+    expect(plan.payload.entry_date).toBe('2026-05-31');
+    expect(plan.payload.lines.map((l) => [l.account_code, l.debit ?? 0, l.credit ?? 0]))
+      .toEqual([['6200', 1600, 0], ['6300', 8000, 0], ['1130', 0, 9600]]);
+    const { rows } = await query('SELECT id FROM ai_drafts WHERE entity_id = $1', [f.entityId]);
+    expect(rows).toEqual([]);
+  });
+
+  it('writes one draft for review, refuses a second, and a person posts it: 1130 moved 22 400.00 in May', async () => {
+    const { draftId } = await draftIvaProrationClose(scope(), { month: '2026-05', reason: 'Cierre de mayo' });
+    expect((await refused(draftIvaProrationClose(scope(), { month: '2026-05', reason: 'otra vez' }))).messageKey?.key)
+      .toBe('fiscal.iva_proration_close.draft_pending');
+    expect(await movedInMay('1130')).toBe('32000.00');
+
+    const { entryNumber } = await approveDraft(await resolveEntity(f.entityId), draftId, await resolveReviewer(f.tenantId, email), 'spec');
+    expect(await movedInMay('1130')).toBe('22400.00');
+    expect(await movedInMay('6200')).toBe('51600.00');
+    expect(await movedInMay('6300')).toBe('58000.00');
+
+    const after = await may();
+    expect(after.figures.proration?.creditable).toBe('22400.0000');
+    expect(after.ledger.iva_acreditable).toBe('22400.0000');
+    const tie = after.findings.find((h) => h.codigo === 'IVA-WP-CREDITABLE-VS-LEDGER');
+    expect(textIn(tie!.mensaje, 'en')).toContain(`moved to its expenses by ${entryNumber} (decision review #1516) (9600.0000)`);
+    expect((await refused(planIvaProrationClose(scope(), '2026-05'))).messageKey).toMatchObject({
+      key: 'fiscal.iva_proration_close.already_posted', params: { entry: entryNumber },
+    });
+  });
+
+  it('a month the paper credits whole has nothing to move', async () => {
+    expect((await refused(planIvaProrationClose(scope(), '2026-04'))).messageKey?.key).toBe('fiscal.iva_proration_close.nothing_to_move');
+    expect((await refused(planIvaProrationClose(scope(), '2026-5'))).messageKey?.key).toBe('fiscal.iva_proration_close.month_unreadable');
+  });
+});

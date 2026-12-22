@@ -24,6 +24,8 @@ import { functionalCurrencyOf } from './moneda-origen.js';
 import { unrevaluedBalancesAtClose, type UnrevaluedBalance } from './fx-revaluation.js';
 import { planMonthlyProvisions, type ProvisionPlan } from '../accruals/provisions-run.js';
 import { BENEFIT_PAYMENT_POLICY } from '../payroll/common/benefit-payment.js';
+import { missingYearCloseAttestations, SOURCE_OF_ATTESTATION, type YearCloseAttestationKind } from './year-close-attestations.js';
+import { sqlFiscalJurisdiction } from '../jurisdiction/jurisdiction.js';
 import { AccountingError, NotFoundError } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
 import { DepreciationMethod, FiscalPeriodStatus } from '../../types/index.js';
@@ -46,9 +48,11 @@ type UnitsCandidate = Pick<
  * despacho pusiera `segregacion_de_funciones` en 'exigir'.
  *
  * Se marca el origen en vez de eximirlos por `entry_type`, porque
- * `entry_type` viaja en el cuerpo de `POST /v1/journal-entries` (el enum
- * admite 'closing') y eximir por él devolvería la misma bandera JSON que este
- * tramo cierra. `source_type` sólo lo pone el motor.
+ * `entry_type` viajaba en el cuerpo de `POST /v1/journal-entries` (el enum
+ * admitía 'closing') y eximir por él devolvería la misma bandera JSON que este
+ * tramo cierra. `source_type` sólo lo pone el motor. MNE-001-643: the REST
+ * body takes only the manual types now, and `allow_manual_entries` exempts by
+ * this origin too (engine-origin.ts).
  */
 const ORIGEN_CIERRE = 'period_close';
 
@@ -88,6 +92,8 @@ export const CLOSE_CHECK_CODES = [
   'withholding-accounts-layout',
   'sat-census-missing',
   'year-months-sealed',
+  'year-months-revalued-accrued',
+  'year-attestations-signed',
 ] as const;
 export type CloseCheckCode = (typeof CLOSE_CHECK_CODES)[number];
 
@@ -119,6 +125,8 @@ export const CLOSE_CHECK_ITEMS: Readonly<Record<CloseCheckCode, string>> = {
   'withholding-accounts-layout': 'Withholding roles follow the withholding accounts layout',
   'sat-census-missing': 'Every CFDI the SAT lists for the period is in the books',
   'year-months-sealed': 'Every other period of the fiscal year is hard-closed',
+  'year-months-revalued-accrued': 'Every month of the fiscal year has its revaluation and its benefit accrual',
+  'year-attestations-signed': 'Going concern, subsequent events and inflationary environment attested',
 };
 
 export type CloseCheckSeverity = 'blocking' | 'warning';
@@ -175,6 +183,59 @@ export function severityOfMissingCloseStep(policyKey: string, policyValue: strin
 
 /** How many balances or workers a box names before summing up the rest with «+N». */
 const NAMED_IN_A_BOX = 5;
+
+/**
+ * MNE-001-950 (#1068). The `previous-period-closed` box, apart and without a
+ * database: red while a period that starts before this one is not
+ * soft_close, hard_close or locked, naming the oldest. Its weight is
+ * `previous_period_open_at_close`'s; `block` by default.
+ */
+export function previousPeriodClosedBox(
+  oldestOpen: { period_name: string; status: string } | undefined,
+  policyValue: string
+): PeriodCloseChecklistItem {
+  return {
+    codigo: 'previous-period-closed',
+    item: CLOSE_CHECK_ITEMS['previous-period-closed'],
+    is_complete: !oldestOpen,
+    severity: severityOfMissingCloseStep('previous_period_open_at_close', policyValue),
+    details: oldestOpen
+      ? `${oldestOpen.period_name} sigue '${oldestOpen.status}': cerrar fuera de orden deja huecos`
+      : undefined,
+  };
+}
+
+/**
+ * MNE-001-950 (#1068). The `bank-reconciled` box, apart and without a
+ * database: red while an active bank account has no balanced, approved or
+ * posted session covering the period, naming each. Its weight is
+ * `bank_reconciliation_missing_at_close`'s; `block` by default. An entity with
+ * no bank account is never blocked: the box stays unticked and says it could
+ * not verify, as a warning under either answer.
+ */
+export function bankReconciledBox(
+  bankAccounts: number,
+  unreconciled: readonly string[],
+  policyValue: string
+): PeriodCloseChecklistItem {
+  const named = unreconciled.slice(0, NAMED_IN_A_BOX).join('; ');
+  const more = unreconciled.length > NAMED_IN_A_BOX ? ` (+${unreconciled.length - NAMED_IN_A_BOX})` : '';
+  return {
+    codigo: 'bank-reconciled',
+    item: CLOSE_CHECK_ITEMS['bank-reconciled'],
+    // `bankAccounts > 0` is not decoration: zero bank accounts used to tick
+    // «complete» by vacuity. Checked-and-fine and nothing-to-check differ.
+    is_complete: bankAccounts > 0 && unreconciled.length === 0,
+    severity:
+      bankAccounts === 0 ? 'warning' : severityOfMissingCloseStep('bank_reconciliation_missing_at_close', policyValue),
+    details:
+      bankAccounts === 0
+        ? '0 cuentas bancarias registradas: no se pudo comprobar'
+        : unreconciled.length > 0
+          ? `${unreconciled.length} accounts not reconciled: ${named}${more}`
+          : undefined,
+  };
+}
 
 /**
  * MNE-001-957. The `fx-revalued` box, apart and without a database: red
@@ -415,6 +476,114 @@ export function yearMonthsSealedBox(
   };
 }
 
+/**
+ * MNE-001-869 (#1068). What `year_seal_attestations` answers. Only the
+ * literal 'warn' lets the year be sealed without the three signatures; any
+ * other value falls on the default, which requires them, and says so.
+ */
+export function yearSealNeedsAttestations(policyValue: string): boolean {
+  if (policyValue === 'warn') return false;
+  if (policyValue !== 'require') avisarValorDesconocido('year_seal_attestations', policyValue, 'require');
+  return true;
+}
+
+/**
+ * MNE-001-869. The box of a fiscal year's last period: red while a kind of
+ * attestation has no signature for the year. It blocks only at the seal (the
+ * period in soft_close), as `yearMonthsSealedBox`: the soft close sweeps
+ * nothing, and the signatures come after the statements are drawn up.
+ */
+export function yearAttestationsBox(
+  missing: readonly YearCloseAttestationKind[],
+  policyValue: string,
+  periodStatus: string
+): PeriodCloseChecklistItem {
+  const required = yearSealNeedsAttestations(policyValue);
+  return {
+    codigo: 'year-attestations-signed',
+    item: CLOSE_CHECK_ITEMS['year-attestations-signed'],
+    is_complete: missing.length === 0,
+    severity: required && periodStatus === 'soft_close' ? 'blocking' : 'warning',
+    details:
+      missing.length > 0
+        ? `Not signed for the fiscal year: ${missing.map((k) => `${k} (${SOURCE_OF_ATTESTATION[k]})`).join(', ')} ` +
+          '(closing attestation record <kind> <year> --text <statement>)'
+        : undefined,
+  };
+}
+
+/** MNE-001-869. A month of the year and what of its close it lacks. */
+export interface MonthGap {
+  period_name: string;
+  revaluation: boolean;
+  accrual: boolean;
+}
+
+/**
+ * MNE-001-869. The box of a fiscal year's last period: red while another
+ * regular month of the year lacks its revaluation (NIF B-15) or its benefit
+ * accrual (NIF D-3). Each half weighs as the month's own key says
+ * (`fx_revaluation_missing_at_close`, `benefit_accrual_missing_at_close`), and
+ * only at the seal, as `yearAttestationsBox`.
+ */
+export function yearMonthsRevaluedAccruedBox(
+  gaps: readonly MonthGap[],
+  policies: { fx: string; benefits: string },
+  periodStatus: string
+): PeriodCloseChecklistItem {
+  const blocks =
+    (gaps.some((g) => g.revaluation) && severityOfMissingCloseStep('fx_revaluation_missing_at_close', policies.fx) === 'blocking') ||
+    (gaps.some((g) => g.accrual) && severityOfMissingCloseStep('benefit_accrual_missing_at_close', policies.benefits) === 'blocking');
+  const named = gaps.map((g) => `${g.period_name} (${[g.revaluation && 'revaluation', g.accrual && 'benefit accrual'].filter(Boolean).join(', ')})`);
+  return {
+    codigo: 'year-months-revalued-accrued',
+    item: CLOSE_CHECK_ITEMS['year-months-revalued-accrued'],
+    is_complete: gaps.length === 0,
+    severity: blocks && periodStatus === 'soft_close' ? 'blocking' : 'warning',
+    details: gaps.length > 0 ? `Months of the fiscal year without them: ${named.join('; ')}` : undefined,
+  };
+}
+
+/**
+ * MNE-001-869. The other regular months of the fiscal year that `periodId`
+ * closes, each with what it lacks. The revaluation is read live for every
+ * month (a run of the month is live, or no foreign balance stands off its
+ * closing rate). The accrual is read live for a month that can still take
+ * it; for a sealed one, from the checklist its seal kept (a month sealed
+ * before that box existed is not named: nothing says what it lacked).
+ */
+export async function yearMonthGaps(
+  ctx: { tenantId: string; entityId: string },
+  periodId: string,
+  accrues: boolean,
+  client?: pg.PoolClient
+): Promise<MonthGap[]> {
+  const sql = `
+    SELECT p.id, p.period_name, to_char(p.end_date, 'YYYY-MM-DD') AS end_date, p.status,
+           (SELECT (b->>'is_complete')::boolean FROM jsonb_array_elements(
+              CASE WHEN jsonb_typeof(p.close_checklist) = 'array' THEN p.close_checklist ELSE '[]'::jsonb END) b
+             WHERE b->>'codigo' = 'benefits-accrued' LIMIT 1) AS accrued_at_seal
+      FROM fiscal_periods last
+      JOIN fiscal_periods p
+        ON p.entity_id = last.entity_id AND p.fiscal_year_id = last.fiscal_year_id AND p.id <> last.id
+     WHERE last.id = $2 AND last.entity_id = $1 AND p.period_type = 'regular'
+     ORDER BY p.period_number`;
+  type Month = { id: string; period_name: string; end_date: string; status: string; accrued_at_seal: boolean | null };
+  const months = (client ? await client.query<Month>(sql, [ctx.entityId, periodId]) : await query<Month>(sql, [ctx.entityId, periodId])).rows;
+  const gaps: MonthGap[] = [];
+  for (const m of months) {
+    const revaluation = (await unrevaluedBalancesAtClose(ctx, { id: m.id, end: m.end_date }, client)).length > 0;
+    let accrual = false;
+    if (accrues && ['hard_close', 'locked'].includes(m.status)) accrual = m.accrued_at_seal === false;
+    else if (accrues) {
+      const plan = await planMonthlyProvisions(ctx.entityId, m.id);
+      accrual = plan.rows.length > 0 || plan.errors.length > 0;
+    }
+    if (revaluation || accrual) gaps.push({ period_name: m.period_name, revaluation, accrual });
+  }
+  return gaps;
+}
+
 type ChecklistQuery = <T extends Record<string, unknown>>(
   sql: string,
   params: unknown[]
@@ -586,24 +755,25 @@ export interface SubledgerSide {
  * command uses (`ar reconcile`, `ap reconcile`), so the close and the
  * command can never disagree about the figure.
  *
- * NOTE: both sides are read as of TODAY, not as of the period end. The
- * subledger cannot be rebuilt at a past date (`amount_due` is today's
- * balance; see `arReconcile` and `apReconcile`), and pairing today's
- * subledger with a ledger cut at the period end would invent a delta for
- * every document settled after the cut. A delta today means the subledger
- * is out of step with its control right now, and sealing any month on top
- * of that is what #98 forbids.
+ * MNE-001-650 (#596): the close passes its period's last day, and both sides
+ * are read at the end of it: the ledger cut at that day, and what each
+ * document owed that day (the dated aging's definitions). A document settled
+ * after the period end was still owed at it and leaves no delta, and a hand
+ * entry on the control in a later month is that month's finding, not this
+ * one's. A check that blocks the close of a month reads the end of that month.
+ * Without `asOf`, both sides are today's, as `ar reconcile` reads undated.
  */
 export async function readSubledgerSide(
   entityId: string,
-  code: SubledgerCode
+  code: SubledgerCode,
+  asOf?: string
 ): Promise<SubledgerSide | null> {
   try {
     if (code === 'ar-subledger-delta') {
-      const r = await arReconcile(entityId);
+      const r = await arReconcile(entityId, asOf === undefined ? {} : { asOf });
       return { control: r.control_balance, subledger: r.subledger_net, delta: r.delta, balanced: r.balanced };
     }
-    const r = await apReconcile(entityId);
+    const r = await apReconcile(entityId, asOf === undefined ? {} : { asOf });
     // `apReconcile` reports `subledger − ledger`; the close speaks `control − subledger`.
     return { control: r.mayor, subledger: r.subdiario, delta: new Decimal(r.diferencia).negated().toFixed(2), balanced: r.cuadra };
   } catch (err) {
@@ -779,10 +949,10 @@ export async function getPeriodCloseStatus(
   // por pertenencia, como toda la serie TEN. La misma consulta resuelve el
   // inquilino, que varias casillas leen del panel de políticas (línea de
   // banco sin explicar, REP) y todas comparten.
-  const dueno = await q<{ tenant_id: string; start_date: string; end_date: string; status: string; period_type: string; closes_year: boolean }>(
+  const dueno = await q<{ tenant_id: string; start_date: string; end_date: string; status: string; period_type: string; closes_year: boolean; jurisdiction: string }>(
     // `closes_year`: the definition the seal uses to decide that it sweeps,
     // the highest period_number of the fiscal year (MNE-001-661).
-    `SELECT le.tenant_id, to_char(fp.start_date, 'YYYY-MM-DD') AS start_date,
+    `SELECT le.tenant_id, ${sqlFiscalJurisdiction('le')} AS jurisdiction, to_char(fp.start_date, 'YYYY-MM-DD') AS start_date,
             to_char(fp.end_date, 'YYYY-MM-DD') AS end_date, fp.status, fp.period_type,
             NOT EXISTS (SELECT 1 FROM fiscal_periods later
                          WHERE later.entity_id = fp.entity_id AND later.fiscal_year_id = fp.fiscal_year_id
@@ -818,10 +988,8 @@ export async function getPeriodCloseStatus(
   //
   // ¿BLOQUEA O AVISA? Es una bifurcación de criterio contable (hay despachos
   // que cierran estrictamente en orden y despachos que adelantan un mes con
-  // ajuste posterior) y NINGUNA política del panel la gobierna hoy: este
-  // código no la decide. Avisa —lo único que no congela a nadie— y la
-  // bifurcación queda reportada para añadirse al panel, que es donde un
-  // criterio contable se elige (no aquí, no con una bandera).
+  // ajuste posterior), and since MNE-001-950 the panel answers it:
+  // `previous_period_open_at_close`, `block` by default (ADR-0006).
   const periodoAnterior = await q<{ period_name: string; status: string }>(
     `SELECT period_name, status FROM fiscal_periods
       WHERE entity_id = $1
@@ -831,17 +999,15 @@ export async function getPeriodCloseStatus(
     [entityId, periodId]
   );
   const anterior = periodoAnterior.rows[0];
-  const anteriorCerrado = !anterior;
-  checklist.push({
-    codigo: 'previous-period-closed',
-    item: CLOSE_CHECK_ITEMS['previous-period-closed'],
-    is_complete: anteriorCerrado,
-    severity: 'warning',
-    details: anteriorCerrado
-      ? undefined
-      : `${anterior.period_name} sigue '${anterior.status}': cerrar fuera de orden deja huecos`,
-  });
-  if (!anteriorCerrado) {
+  const previousPolicy = await getPolicy(ctxPanel, 'previous_period_open_at_close', client);
+  const previousBox = previousPeriodClosedBox(anterior, previousPolicy.value);
+  checklist.push(previousBox);
+  if (anterior && previousBox.severity === 'blocking') {
+    blocking_issues.push(
+      `${anterior.period_name} is still '${anterior.status}' and comes before this period: close it first ` +
+        `(previous_period_open_at_close = block)`
+    );
+  } else if (anterior) {
     warnings.push(
       `hay un periodo anterior sin cerrar (${anterior.period_name}, '${anterior.status}'): ` +
         `cerrarlo primero evita huecos en el arrastre de saldos`
@@ -894,37 +1060,37 @@ export async function getPeriodCloseStatus(
   // Importa más desde F05c: hasta este tramo `balanced` se ponía sin aritmética
   // y la casilla mentía por su origen; ahora `balanced` se gana, así que lo
   // único que puede hacerla mentir es leerlo mal.
-  const unreconciledAccounts = await q<{ total: string; sin_conciliar: string }>(
+  // MNE-001-950: the accounts are named, and the panel weighs the box
+  // (`bank_reconciliation_missing_at_close`, `block` by default). The cover
+  // predicate is still written once, here: E1.2's mutation mirror anchors on it.
+  const unreconciledAccounts = await q<{ total: string; sin_conciliar: string; sin_sesion: string[] }>(
     `SELECT COUNT(*) as total,
-            COUNT(*) FILTER (WHERE NOT EXISTS (
+            COUNT(*) FILTER (WHERE NOT x.cubierta) as sin_conciliar,
+            COALESCE(array_agg(x.account_name ORDER BY x.account_name COLLATE "C") FILTER (WHERE NOT x.cubierta), '{}') AS sin_sesion
+       FROM (SELECT ba.account_name, EXISTS (
               SELECT 1 FROM reconciliation_sessions rs
               WHERE rs.bank_account_id = ba.id
               AND rs.status IN ('balanced', 'approved', 'posted')
               AND rs.start_date <= (SELECT start_date FROM fiscal_periods WHERE id = $2)
               AND rs.end_date   >= (SELECT end_date   FROM fiscal_periods WHERE id = $2)
-            )) as sin_conciliar
-     FROM bank_accounts ba
-     WHERE ba.entity_id = $1 AND ba.is_active = true`,
+            ) AS cubierta
+              FROM bank_accounts ba
+             WHERE ba.entity_id = $1 AND ba.is_active = true) x`,
     [entityId, periodId]
   );
   const totalBancos = parseInt(unreconciledAccounts.rows[0].total, 10);
   const unreconCount = parseInt(unreconciledAccounts.rows[0].sin_conciliar, 10);
-  checklist.push({
-    codigo: 'bank-reconciled',
-    item: CLOSE_CHECK_ITEMS['bank-reconciled'],
-    // `totalBancos > 0` no es adorno: sin él, cero cuentas bancarias firmaba
-    // «completo» por vacuidad. Revisado-y-bien y nada-que-revisar no son
-    // lo mismo, y en un checklist de cierre esa diferencia es el punto.
-    is_complete: totalBancos > 0 && unreconCount === 0,
-    severity: 'warning',
-    details:
-      totalBancos === 0
-        ? '0 cuentas bancarias registradas: no se pudo comprobar'
-        : unreconCount > 0
-          ? `${unreconCount} accounts not reconciled`
-          : undefined,
-  });
-  if (unreconCount > 0) warnings.push(`${unreconCount} bank accounts not reconciled`);
+  const bankPolicy = await getPolicy(ctxPanel, 'bank_reconciliation_missing_at_close', client);
+  const bankBox = bankReconciledBox(totalBancos, unreconciledAccounts.rows[0].sin_sesion ?? [], bankPolicy.value);
+  checklist.push(bankBox);
+  if (unreconCount > 0 && bankBox.severity === 'blocking') {
+    blocking_issues.push(
+      `${unreconCount} bank account(s) with no balanced, approved or posted reconciliation session covering the period: ` +
+        `${(unreconciledAccounts.rows[0].sin_sesion ?? []).join('; ')} (bank_reconciliation_missing_at_close = block)`
+    );
+  } else if (unreconCount > 0) {
+    warnings.push(`${unreconCount} bank accounts not reconciled`);
+  }
 
   // 2b. LA VARIACIÓN CONGELADA (054). La casilla anterior mira el ESTADO de
   // la sesión; ésta mira el DATO que ese estado afirma: `variance` con su
@@ -1516,9 +1682,10 @@ export async function getPeriodCloseStatus(
   // could be hard-closed with 1 240 000 on the control and 1 190 000 in the
   // subledger, and correcting it afterwards takes a reopen. Through the POOL,
   // like runLedgerChecks and for the same reason: reads of committed data,
-  // with the period row already under FOR UPDATE inside a close.
+  // with the period row already under FOR UPDATE inside a close. Both sides
+  // at the period's last day (MNE-001-650).
   for (const code of ['ar-subledger-delta', 'ap-subledger-delta'] as const) {
-    const check = subledgerDeltaCheck(code, await readSubledgerSide(entityId, code));
+    const check = subledgerDeltaCheck(code, await readSubledgerSide(entityId, code, finDelPeriodo));
     checklist.push(check);
     if (!check.is_complete) {
       (check.severity === 'blocking' ? blocking_issues : warnings).push(`${check.item}: ${check.details}`);
@@ -1572,6 +1739,34 @@ export async function getPeriodCloseStatus(
     checklist.push(box);
     // The finding alone: it opens with the periods, which is what is acted on.
     if (box.details) (box.severity === 'blocking' ? blocking_issues : warnings).push(box.details);
+
+    // 11b. MNE-001-869 (#1068) · THE YEAR'S MONTHS HAVE THEIR REVALUATION AND
+    // ACCRUAL, AND THE THREE JUDGEMENTS ARE SIGNED. The attestations name
+    // NIF A-2 (going concern uncertainties), B-13 and B-10: a Mexican entity's, as the key that weighs them.
+    const accrues = (await getPolicy(ctxPanel, BENEFIT_PAYMENT_POLICY, client)).value !== 'expense_on_payment';
+    const yearBoxes = [
+      yearMonthsRevaluedAccruedBox(
+        await yearMonthGaps(ctxPanel, periodId, accrues, client),
+        {
+          fx: (await getPolicy(ctxPanel, 'fx_revaluation_missing_at_close', client)).value,
+          benefits: (await getPolicy(ctxPanel, 'benefit_accrual_missing_at_close', client)).value,
+        },
+        dueno.rows[0].status
+      ),
+    ];
+    if (dueno.rows[0].jurisdiction === 'MX') {
+      yearBoxes.push(
+        yearAttestationsBox(
+          await missingYearCloseAttestations(entityId, periodId, client),
+          (await getPolicy(ctxPanel, 'year_seal_attestations', client)).value,
+          dueno.rows[0].status
+        )
+      );
+    }
+    for (const yearBox of yearBoxes) {
+      checklist.push(yearBox);
+      if (yearBox.details) (yearBox.severity === 'blocking' ? blocking_issues : warnings).push(`${yearBox.item}: ${yearBox.details}`);
+    }
   }
 
   return {
@@ -1702,10 +1897,11 @@ export async function hardClosePeriod(
     }
 
     // The seal re-reads the checklist, like the soft close does. Passing it
-    // at soft close is not enough: the period's own dates are frozen, but a
-    // hand entry on a control account in a later open month still leaves the
-    // subledger out of step (#98), and only the CLI used to ask again before
-    // the irreversible step — REST and any other caller sealed it anyway.
+    // at soft close is not enough: the period's entries are frozen, but a
+    // document dated in it can still reach a subledger afterwards, and the
+    // subledger check reads the period's end (#98, MNE-001-650); only the CLI
+    // used to ask again before the irreversible step — REST and any other
+    // caller sealed it anyway.
     const status = await getPeriodCloseStatus(periodId, entityId, client);
     // MNE-001-661 (#602). The annual seal over a period that still takes
     // entries is refused by key, naming each one, before the generic refusal.
@@ -1762,12 +1958,15 @@ export async function hardClosePeriod(
     const carry = await carryForwardBalances(client, entityId, periodId);
 
     // Hard close
-    await client.query(
+    // MNE-001-869: the checklist the seal passed is the one kept, so the
+    // year's seal reads what the month lacked when it was sealed.
+    const sealed = await client.query(
       `UPDATE fiscal_periods
-       SET status = 'hard_close', hard_close_date = NOW()
-       WHERE id = $1`,
-      [periodId]
+       SET status = 'hard_close', hard_close_date = NOW(), close_checklist = $3
+       WHERE id = $1 AND entity_id = $2 AND status = 'soft_close'`,
+      [periodId, entityId, JSON.stringify(status.checklist)]
     );
+    if (sealed.rowCount !== 1) throw new AccountingError('PERIOD_NOT_SOFT_CLOSED', { key: 'error.PERIOD_NOT_SOFT_CLOSED' });
     const yearClosed = await closeFiscalYearIfSealed(client, entityId, periodId);
 
     // El sello duro deja rastro en la misma transacción, igual que el suave.
@@ -2287,11 +2486,11 @@ async function generateClosingEntries(
   // con entry_type='reversing', así que una reversa nunca se toma por cierre.
   // FOR UPDATE porque reverseWithinTransaction lo exige del llamador.
   //
-  // El discriminante es el que hay: la ruta REST de pólizas acepta
+  // El discriminante es el que hay: la ruta REST de pólizas aceptaba
   // entry_type='closing' a mano, así que una póliza tecleada como «de cierre»
   // en el periodo de cierre entra en esta reversa. Se declaró de cierre; se
-  // trata como de cierre. Distinguirlas exigiría marcar el origen del asiento,
-  // que es esquema nuevo y no entra aquí.
+  // trata como de cierre. MNE-001-643 closed that door (the REST body takes
+  // only the manual types), but an entry typed so before it is still read here.
   const cierresPrevios = await client.query<JournalEntry>(
     `SELECT * FROM journal_entries
       WHERE entity_id = $1 AND fiscal_period_id = $2

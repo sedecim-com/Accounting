@@ -18,6 +18,11 @@ vi.mock('../../../src/services/integrations/mexico/pac/pac-router.js', () => ({
   pacRouter: { stamp: vi.fn() },
 }));
 
+// The UMA the stamp reads to cap SalarioBaseCotApor at 25 UMA (MNE-001-1217): 117.31, in force from 1 February 2026.
+vi.mock('../../../src/services/payroll/tax-engine/tax-tables.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/services/payroll/tax-engine/tax-tables.js')>()),
+  getTaxParameters: vi.fn(async () => ({ uma_daily: 117.31 })),
+}));
 import { generateAndStampCfdiNomina } from '../../../src/services/payroll/mx/cfdi-nomina-generator.js';
 import { query } from '../../../src/database/connection.js';
 import { pacRouter } from '../../../src/services/integrations/mexico/pac/pac-router.js';
@@ -31,6 +36,8 @@ interface EarningRow {
   is_taxable_isr: boolean;
   isr_exempt_amount: string | null;
   isr_taxable_amount: string | null;
+  /** A type outside the table of keys states the key the employer chose (MNE-001-931). */
+  cfdi_clave_sat?: string;
 }
 
 function paycheckWith(earnings: EarningRow[]): void {
@@ -49,13 +56,13 @@ function paycheckWith(earnings: EarningRow[]): void {
           tipo_jornada_sat: '01', riesgo_puesto: '01', puesto: null, hire_date: '2024-01-01',
           entity_tax_id: 'AAA010101AAA', entity_name: 'Empresa',
           // The parties' own data (MNE-001-278): without them the stamp is refused.
-          entity_tax_regime: '601', entity_postal_code: '06600', entity_imss_registration: 'A1234567890', emp_postal_code: '06600',
+          entity_tax_regime: '601', entity_postal_code: '06600', entity_imss_registration: 'A1234567895', emp_postal_code: '06600',
           run_id: 'run-1', run_status: 'approved', run_type: 'regular', pay_frequency: 'quincenal',
         }],
       };
     }
     if (/FROM paycheck_earnings/.test(sql)) {
-      return { rows: earnings.map((e) => ({ ...e, cfdi_clave_sat: null, description: null })) };
+      return { rows: earnings.map((e) => ({ cfdi_clave_sat: null, description: null, hours: null, days: null, ...e })) };
     }
     return { rows: [], rowCount: 1 };
   });
@@ -101,7 +108,7 @@ describe('the payroll CFDI takes the exempt and taxable amounts from the calcula
   it('a row written before migration 094 is declared as it was taxed: by its all-or-nothing flag', async () => {
     paycheckWith([
       { earning_type: 'salary', amount: '8000.00', is_taxable_isr: true, isr_exempt_amount: null, isr_taxable_amount: null },
-      { earning_type: 'other', amount: '500.00', is_taxable_isr: false, isr_exempt_amount: null, isr_taxable_amount: null },
+      { earning_type: 'other', amount: '500.00', is_taxable_isr: false, isr_exempt_amount: null, isr_taxable_amount: null, cfdi_clave_sat: '038' },
     ]);
     const doc = await xml();
     expect(attr(doc, 'Percepcion', 'ImporteGravado')).toEqual(['8000.00', '0.00']);

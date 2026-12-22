@@ -12,7 +12,9 @@ import {
   getPeriodCloseStatus,
   readSubledgerSide,
   staleOpenings,
+  yearMonthGaps,
 } from './period-close.js';
+import { missingYearCloseAttestations, SOURCE_OF_ATTESTATION } from './year-close-attestations.js';
 import { MAPPING_SCHEMES } from './account-service.js';
 import { censusWithholdingLayout, describeWithholdingPlan, needsSync } from './withholding-accounts.js';
 import { deferredRevenueBacking, revisionDeAmortizacionAlCierre } from '../accruals/prepaid-service.js';
@@ -89,13 +91,19 @@ export const REMEDIO_DE: Readonly<Record<CloseCheckCode, string>> = {
   'rep-parked': 'mnemosine rep reconcile',
   'rep-missing': 'mnemosine rep missing list',
   'sat-agrupador-missing': 'mnemosine account map set <code> --scheme sat-agrupador --value <c_CodAgrup>',
-  'ar-subledger-delta': 'mnemosine ar reconcile  (lists the manual entries on the control account)',
-  'ap-subledger-delta': 'mnemosine ap reconcile --explain  (splits the delta into named items)',
+  'ar-subledger-delta':
+    'mnemosine ar reconcile --as-of <period end>  (lists the manual entries on the control account)',
+  'ap-subledger-delta': 'mnemosine ap reconcile --as-of <period end> --explain  (splits the delta into named items)',
   'withholding-accounts-layout': 'mnemosine account role sync --dry-run  (then without --dry-run to apply it)',
   'sat-census-missing': 'mnemosine sat download reconcile --period <YYYY-MM>',
   'year-months-sealed':
     'mnemosine close --period <period> --hard  (each period listed, oldest first; or answer the policy ' +
     'year_seal_with_unsealed_months with mnemosine pending)',
+  'year-months-revalued-accrued':
+    'mnemosine period reopen <period>, then closing fx revalue <period> or payroll accrue --period <YYYY-MM>  ' +
+    '(or answer fx_revaluation_missing_at_close or benefit_accrual_missing_at_close with mnemosine pending)',
+  'year-attestations-signed':
+    'mnemosine closing attestation record <kind> <year> --text <statement>  (or answer the policy year_seal_attestations with mnemosine pending)',
 };
 
 export interface OpcionesDeExplicacion {
@@ -144,8 +152,13 @@ async function engineMonth(entityId: string, periodId: string): Promise<{ tenant
   return r.rows[0] ? { tenantId: r.rows[0].tenant_id, end: r.rows[0].end_date } : null;
 }
 
-async function subledgerRows(entityId: string, code: SubledgerCode): ReturnType<Runner> {
-  const side = await readSubledgerSide(entityId, code);
+/** Both sides at the period's last day, as the checklist reads them (MNE-001-650). */
+async function subledgerRows(entityId: string, periodId: string, code: SubledgerCode): ReturnType<Runner> {
+  const end = await query<{ end_date: string }>(
+    `SELECT to_char(end_date, 'YYYY-MM-DD') AS end_date FROM fiscal_periods WHERE id = $2 AND entity_id = $1`,
+    [entityId, periodId]
+  );
+  const side = await readSubledgerSide(entityId, code, end.rows[0]?.end_date);
   if (side === null || side.balanced) return { total: 0, renglones: [] };
   return {
     total: 1,
@@ -535,8 +548,22 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
     return { total: rows.length, renglones: rows.slice(0, limit) };
   },
 
-  'ar-subledger-delta': (entityId) => subledgerRows(entityId, 'ar-subledger-delta'),
-  'ap-subledger-delta': (entityId) => subledgerRows(entityId, 'ap-subledger-delta'),
+  // Mirrors of check 11b (MNE-001-869): each month with what it lacks, and
+  // each kind of attestation the year has no signature for.
+  'year-months-revalued-accrued': async (entityId, periodId, limit) => {
+    const t = await query<{ tenant_id: string }>('SELECT tenant_id FROM legal_entities WHERE id = $1', [entityId]);
+    const ctx = { tenantId: t.rows[0].tenant_id, entityId };
+    const accrues = (await getPolicy(ctx, BENEFIT_PAYMENT_POLICY)).value !== 'expense_on_payment';
+    const gaps = await yearMonthGaps(ctx, periodId, accrues);
+    return { total: gaps.length, renglones: gaps.slice(0, limit).map((g) => ({ ...g })) };
+  },
+  'year-attestations-signed': async (entityId, periodId) => {
+    const missing = await missingYearCloseAttestations(entityId, periodId);
+    return { total: missing.length, renglones: missing.map((kind) => ({ kind, source: SOURCE_OF_ATTESTATION[kind] })) };
+  },
+
+  'ar-subledger-delta': (entityId, periodId) => subledgerRows(entityId, periodId, 'ar-subledger-delta'),
+  'ap-subledger-delta': (entityId, periodId) => subledgerRows(entityId, periodId, 'ap-subledger-delta'),
   // Mirror of check 9 (MNE-001-147): one row per change the plan would make.
   'withholding-accounts-layout': async (entityId) => {
     const [plan] = await censusWithholdingLayout({ entityId });

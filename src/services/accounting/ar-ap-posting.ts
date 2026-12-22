@@ -24,8 +24,10 @@ import {
   vatKeptCreditableByReclass,
   notesTakenFromInvoice,
   type MetodoPagoDecision,
+  type ReclassItem,
 } from './iva-cash-basis.js';
 import { iepsCausedBy, iepsCausedByReceipt, iepsMoveLines, type IepsMove } from './ieps-cash-basis.js';
+import { iepsReleaseLines, iepsReparkLines, receivedIepsRelease, vendorPaymentIeps, type IepsRelease } from './received-ieps-release.js';
 import { splitNoteVat } from '../xml-ingestion/received-credit-note.js';
 import { capKept, HELD_RESTITUTION_TAG, issuedVatKeptOnAccount, KEPT_RESTITUTION_TAG } from '../payments/customer-advance.js';
 import { atMinorUnit } from '../fx/conversion.js';
@@ -886,8 +888,8 @@ const OTHER_CURRENCY_BANK_VALUES = ['refuse', 'bank_amount'];
  *
  * Through an account kept in another currency the bank converted the money at
  * the rate it sold it at (CFF art. 20, third paragraph: the rate at which
- * the foreign currency was acquired; read in the official text, last reform
- * DOF 09-04-2026, of which the corpus carries only the first paragraph), and
+ * the foreign currency was acquired; the corpus quotes it in mexico-cfdi.md,
+ * last reform DOF 09-04-2026), and
  * the panel key says what happens, read only then: "refuse" (the default)
  * refuses naming the key; "bank_amount" takes the amount the person declared,
  * in the functional currency the account must be kept in. Any other value
@@ -931,6 +933,44 @@ async function declaredBankAmount(
   return new Decimal(declared).toFixed(4);
 }
 
+/** fx_bank_amount_vat_rate: the rate the PPD VAT of a payment or receipt booked at the bank's amount is converted at. */
+const BANK_AMOUNT_VAT_RATE_POLICY = 'fx_bank_amount_vat_rate';
+const BANK_AMOUNT_VAT_RATE_VALUES = ['bank_rate', 'published_rate'];
+
+/**
+ * MNE-001-1164 · The exchange context the PPD VAT of a payment or receipt is
+ * released at (`ivaReclassLines`). Without a bank amount it is the payment
+ * day's published rate, as always. With one (`declaredBankAmount`) the panel
+ * key decides, read only then: "bank_rate", the default the owner chose in
+ * decision MNE-001-1152 (#1066), converts the VAT that becomes creditable or
+ * due at the rate the bank converted at, the bank amount over the foreign
+ * amount, to the rate column's ten decimals (CFF art. 20, third and fourth
+ * paragraphs: the rate the foreign currency was acquired at, quoted in
+ * mexico-cfdi.md); "published_rate" keeps the published rate of the day, the
+ * figure before the key. Any other value fails closed. The realized difference
+ * absorbs the gap either way, so the entry foots.
+ */
+async function vatFxOf(
+  client: pg.PoolClient,
+  payment: PaymentRow,
+  fx: ContextoCambiario,
+  bankAmount: string | null
+): Promise<IvaFx> {
+  const published = ivaFxOf(fx);
+  if (bankAmount === null) return published;
+  const scope = { tenantId: await tenantDe(client, payment.entity_id), entityId: payment.entity_id };
+  const policy = await getPolicy(scope, BANK_AMOUNT_VAT_RATE_POLICY, client);
+  if (policy.value === 'published_rate') return published;
+  if (policy.value !== 'bank_rate') {
+    throw new AccountingError('FX_POLITICA_DESCONOCIDA', {
+      key: 'error.FX_POLITICA_DESCONOCIDA.policy',
+      params: { policy: BANK_AMOUNT_VAT_RATE_POLICY, value: policy.value, known: BANK_AMOUNT_VAT_RATE_VALUES.join(', ') },
+    });
+  }
+  const bankRate = new Decimal(bankAmount).dividedBy(payment.payment_amount).toDecimalPlaces(10, Decimal.ROUND_HALF_UP);
+  return { ...published, paymentRate: bankRate.toFixed(10) };
+}
+
 /**
  * The realised exchange difference of a foreign-currency payment, as the
  * line that makes its entry foot. Every other line is already at its own
@@ -939,12 +979,12 @@ async function declaredBankAmount(
  * separates debits from credits is the realised result (NIF B-15). It
  * carries no FX columns: in the document's currency it nets to zero.
  */
-async function realisedDifferenceLine(
+export async function realisedDifferenceLine(
   client: pg.PoolClient,
   entityId: string,
   lines: JeLine[],
   paymentNumber: string,
-  fx: ContextoCambiario,
+  fx: Pick<ContextoCambiario, 'moneda' | 'tasaPago'>,
   /** What the rate of the cash was, when it is not `fx.tasaPago`: the amount the bank moved (MNE-001-955). */
   basis = `${fx.moneda} @ ${fx.tasaPago}`
 ): Promise<{ line: JeLine | null; difference: DiferenciaCambiaria }> {
@@ -1029,7 +1069,10 @@ async function ivaReclassLines(
    * that becomes due (iva_trasladado / iva_acreditable) is converted, because
    * the tax is caused when the money moves (LIVA arts. 1-B, 5-III and 11) and
    * art. 20 CFF converts it at that day's rate. The gap between the two is
-   * part of the realised exchange difference the caller books.
+   * part of the realised exchange difference the caller books. MNE-001-1164:
+   * when the money went through an account kept in the functional currency
+   * at the bank's amount, that rate is the bank's unless
+   * fx_bank_amount_vat_rate says otherwise (`vatFxOf`).
    */
   fx?: IvaFx,
   /** MNE-001-955 part 3 · an application of cash on account: only the rows it wrote release. */
@@ -1048,9 +1091,32 @@ async function ivaReclassLines(
     allocationIds
   );
   if (items.length === 0) return { lines: [], documents: [], items: [] };
+  return {
+    lines: await reclassPairLines(client, side, payment.entity_id, items, fx),
+    documents: items.map((i) => i.documentNumber),
+    items: items.map((i) => ({ documentId: i.documentId, amount: i.amount })),
+  };
+}
 
+/** What `reclassPairLines` reads of a release: a `ReclassItem` without the method that chose it. */
+export type ReleasedVat = Omit<ReclassItem, 'metodo'>;
+
+/**
+ * The pairs that move released VAT from the pending role to the due one, one
+ * per document: the pending side at the rate it was parked at, the due side,
+ * with `fx`, at `fx.paymentRate`. In another currency the pairs do not foot;
+ * the caller closes them with `realisedDifferenceLine`. Decision review #1501:
+ * also used when a check in another currency is cashed, at that day's rate.
+ */
+export async function reclassPairLines(
+  client: pg.PoolClient,
+  side: 'issued' | 'received',
+  entityId: string,
+  items: readonly ReleasedVat[],
+  fx?: Pick<IvaFx, 'moneda' | 'paymentRate'>
+): Promise<JeLine[]> {
   const { from, to } = reclassRoles(side);
-  const roles = await roleAccounts(client, payment.entity_id, [from, to]);
+  const roles = await roleAccounts(client, entityId, [from, to]);
   const label = side === 'issued' ? 'Invoice' : 'Bill';
   const event = side === 'issued' ? 'collection' : 'payment';
 
@@ -1118,11 +1184,7 @@ async function ivaReclassLines(
       });
     }
   }
-  return {
-    lines,
-    documents: items.map((i) => i.documentNumber),
-    items: items.map((i) => ({ documentId: i.documentId, amount: i.amount })),
-  };
+  return lines;
 }
 
 /**
@@ -1157,7 +1219,7 @@ export async function postCustomerPaymentEntry(
   // allocation that released nothing does.
   const vat = payment.holdsIvaUntilCashed
     ? { lines: [], documents: [], items: [] }
-    : await ivaReclassLines(client, 'issued', payment, fx ? ivaFxOf(fx) : undefined);
+    : await ivaReclassLines(client, 'issued', payment, fx ? await vatFxOf(client, payment, fx, bankAmount) : undefined);
   // #699 · The IEPS a PPD sale parked is caused by the same collection (LIEPS
   // art. 10, with LIVA's tests of collection by art. 5o.-C), so it moves on
   // this entry with the VAT, and a held cheque moves it on its cashing.
@@ -1737,7 +1799,10 @@ export async function postReceiptApplicationEntry(
       const params = { currency: foreign.fx.moneda, amount: total.toFixed(2), vat: advanceIva.toFixed(2) };
       throw new AccountingError('FX_AR_ON_ACCOUNT_NOT_WIRED', { key: 'error.FX_AR_ON_ACCOUNT_NOT_WIRED.withholding', params });
     }
-    const vat = await ivaReclassLines(client, 'issued', payment, ivaFxOf(foreign.fx), foreign.allocationIds);
+    // Decision review #1501: a check not cashed yet holds its VAT in another currency too.
+    const vat = payment.holdsIvaUntilCashed
+      ? { lines: [], documents: [], items: [] }
+      : await ivaReclassLines(client, 'issued', payment, ivaFxOf(foreign.fx), foreign.allocationIds);
     for (const item of vat.items) ivaPorFactura.set(item.documentId, item.amount);
     documentos.push(...vat.documents);
     ivaLines.push(...vat.lines);
@@ -1877,6 +1942,8 @@ export async function postVendorApplicationEntry(
   ivaNoAcreditablePorGasto: Map<string, string>;
   /** MNE-001-597 · the VAT of each bill's early-payment discount that left 1135, 0 included. */
   discountVatByBill: Map<string, string>;
+  /** MNE-001-495 · the received IEPS each bill's application made creditable; absent is 0. */
+  iepsByBill: Map<string, string>;
 }> {
   const total = aplicaciones.reduce((s, a) => s.plus(a.amount), new Decimal(0));
   const descuento = aplicaciones.reduce((s, a) => s.plus(a.discount ?? '0'), new Decimal(0));
@@ -1894,6 +1961,7 @@ export async function postVendorApplicationEntry(
   const discountVatByBill = new Map<string, string>();
   const ivaLines: JeLine[] = [];
   const documentos: string[] = [];
+  const iepsReleases: IepsRelease[] = [];
 
   if (cashBasis) {
     const { from, to } = reclassRoles('received');
@@ -1986,6 +2054,14 @@ export async function postVendorApplicationEntry(
         if (new Decimal(vatOfDiscount).greaterThan(0)) ivaLines.push(discountVatLine(requireRole(ivaRoles, from), from, vatOfDiscount, app.invoiceNumber));
       }
 
+      // MNE-001-495 · the received IEPS this event pays, and its written-off
+      // balance's share, which leaves the pending role uncredited, as the VAT's.
+      iepsReleases.push(await receivedIepsRelease(client, payment.entity_id, {
+        billId: app.invoiceId, billNumber: app.invoiceNumber, totalAmount: app.totalAmount,
+        priorApplied: app.priorApplied, appliedNow: app.amount, writeOff: app.writeOff,
+        hold: payment.holdsIvaUntilCashed === true,
+      }));
+
       if (liberable.lessThanOrEqualTo(0)) continue;
       const monto = liberable.toFixed(4);
       ivaPorGasto.set(app.invoiceId, monto);
@@ -2060,16 +2136,18 @@ export async function postVendorApplicationEntry(
       new Decimal(0)
     );
     const costoCondonado = condonado.minus(ivaYaSalido);
-    if (costoCondonado.greaterThan(0)) {
+    // MNE-001-495: and so did its IEPS share, against the IEPS pending role.
+    const writtenOffCost = costoCondonado.minus(iepsReleases.reduce((s2, r) => s2.plus(r.writtenOff), new Decimal(0)));
+    if (writtenOffCost.greaterThan(0)) {
       jeLines.push({
         account_id: requireRole(roles, writeOffRole),
         debit_amount: null,
-        credit_amount: costoCondonado.toFixed(4),
+        credit_amount: writtenOffCost.toFixed(4),
         description: `Short-pay write-off ${payment.payment_number}`,
       });
     }
   }
-  jeLines.push(...ivaLines);
+  jeLines.push(...ivaLines, ...(await iepsReleaseLines(client, payment.entity_id, iepsReleases, 'payment')));
 
   const entry = await createJournalEntry(
     payment.entity_id,
@@ -2082,7 +2160,8 @@ export async function postVendorApplicationEntry(
     userId,
     { autoPost: true, client, sourceType: 'vendor_application', sourceId: payment.id, reference: payment.payment_number }
   );
-  return { entry, ivaPorGasto, ivaNoAcreditablePorGasto, discountVatByBill };
+  const iepsByBill = new Map(iepsReleases.map((r) => [r.billId, r.amount]));
+  return { entry, ivaPorGasto, ivaNoAcreditablePorGasto, discountVatByBill, iepsByBill };
 }
 
 /** The sum of a per-bill map of amounts. */
@@ -2276,21 +2355,32 @@ export const RECEIPT_REVERSAL_IVA_SOURCE = 'receipt_reversal_iva';
  * this entry takes it out again (DR iva_trasladado_no_cobrado · CR
  * iva_trasladado), dated with the mirrors, so 2125 ends at the IVA of the
  * balances the reversal reopened (LIVA arts. 1-B and 7).
+ *
+ * MNE-001-1195 · `date` is the reversal's, the one its mirrors carry: the
+ * process clock (`new Date()`, read by its local fields) booked it on the
+ * next day on a server in UTC after 18:00 in Mexico City.
+ *
+ * MNE-001-1006 · The amount is cut to the cent here, not only by the caller:
+ * this entry shares its source type with the restitution pair below, which
+ * the ledger lets post a stored fraction (`UNDOES_STORED_FIGURES`), and this
+ * figure is computed, not stored.
  */
 export async function postReceiptReversalVatEntry(
   client: pg.PoolClient,
   payment: { id: string; entity_id: string; payment_number: string },
-  amount: string,
+  computed: string,
   notes: string,
-  userId: string
+  userId: string,
+  date: string
 ): Promise<JournalEntry> {
+  const amount = atMinorUnit(computed).toFixed(4);
   const { from, to } = reclassRoles('issued');
   const roles = await roleAccounts(client, payment.entity_id, [from, to]);
   const text = `IVA restituted by credit note ${notes} stays out of ${from}: the reversal of ${payment.payment_number} ` +
     're-parks only what the reopened balance carries (LIVA arts. 1-B, 7)';
   return createJournalEntry(
     payment.entity_id,
-    new Date(),
+    date,
     JournalEntryType.AUTO_PAYMENT,
     `Reversal of ${payment.payment_number} · IVA kept in ${to}`,
     [
@@ -2310,12 +2400,18 @@ export async function postReceiptReversalVatEntry(
  * reversal. One pair per note takes it out (DR anticipo_clientes · CR
  * iva_trasladado), with the source of the reversal's IVA correction and
  * dated with the mirrors, so the reversal ends as one before the note would.
+ * `date` is the reversal's (MNE-001-1195), as `postReceiptReversalVatEntry`'s.
+ *
+ * MNE-001-1006 · Each pair is the note's own posted lines, summed: a note
+ * posted at four decimals before MNE-001-862 part 1 is taken out as posted,
+ * which its source type lets through (`UNDOES_STORED_FIGURES`, posting.ts).
  */
 export async function postReceiptReversalRestitutionEntry(
   client: pg.PoolClient,
   payment: { id: string; entity_id: string; payment_number: string },
   restitutions: readonly { noteNumber: string; iva: string }[],
-  userId: string
+  userId: string,
+  date: string
 ): Promise<JournalEntry> {
   const { to } = reclassRoles('issued');
   const roles = await roleAccounts(client, payment.entity_id, ['anticipo_clientes', to]);
@@ -2329,7 +2425,7 @@ export async function postReceiptReversalRestitutionEntry(
   });
   return createJournalEntry(
     payment.entity_id,
-    new Date(),
+    date,
     JournalEntryType.AUTO_PAYMENT,
     `Reversal of ${payment.payment_number} · restitution from kept cash out of anticipo_clientes`,
     lines,
@@ -2360,6 +2456,10 @@ export const HELD_RESTITUTION_UNDONE_TAG = 'held_restitution_undone';
  * mirror took out what it caused. Entity-scoped in the SQL.
  * CONTRACT: the ledger: `entry reverse` and `entry void` of such a note also
  * post this entry (`source_type` held_restitution_reversal).
+ *
+ * MNE-001-1006 · The pair is what the note posted, summed: a note posted at
+ * four decimals before MNE-001-862 part 1 (13.7931) is undone at 13.7931,
+ * which its source type lets through (`UNDOES_STORED_FIGURES`, posting.ts).
  */
 export async function followNoteReversal(
   client: pg.PoolClient,
@@ -2466,7 +2566,11 @@ export async function postCustomerCreditTransferEntry(
 export async function postVendorUnapplicationEntry(
   client: pg.PoolClient,
   payment: PaymentRow,
-  app: { billNumber: string; amount: string; discount: string; discountIva?: string; iva: string; date: string },
+  app: {
+    billNumber: string; amount: string; discount: string; discountIva?: string; iva: string; date: string;
+    /** MNE-001-495 · the received IEPS the applications stored, which goes back to its pending role. */
+    ieps?: string;
+  },
   userId: string
 ): Promise<JournalEntry> {
   const discountIva = new Decimal(app.discountIva ?? '0');
@@ -2499,6 +2603,7 @@ export async function postVendorUnapplicationEntry(
     lines.push({ account_id: requireRole(roles, to), debit_amount: null, credit_amount: iva.toFixed(4),
       description: `IVA re-parked out of ${to} - Bill ${tail}` });
   }
+  lines.push(...(await iepsReparkLines(client, payment.entity_id, app.ieps ?? '0', tail)));
   return createJournalEntry(
     payment.entity_id,
     app.date,
@@ -2583,7 +2688,7 @@ export async function postVendorPaymentEntry(
   await assertForeignPaymentNamesBank(client, payment, bank, fx);
   const iva = payment.holdsIvaUntilCashed
     ? { lines: [], documents: [], items: [] }
-    : await ivaReclassLines(client, 'received', payment, fx ? ivaFxOf(fx) : undefined);
+    : await ivaReclassLines(client, 'received', payment, fx ? await vatFxOf(client, payment, fx, bankAmount) : undefined);
   // The IVA each application born with this payment released, 0 included,
   // stored on its row (105) so `payment unapply` re-parks it exactly instead
   // of re-deriving it under another context.
@@ -2603,6 +2708,10 @@ export async function postVendorPaymentEntry(
   // bill still has parked already nets this payment's.
   const discountVat = await discountVatOfPayment(client, payment, fx !== undefined);
   const pendingRole = reclassRoles('received').from;
+  // MNE-001-495 · the received IEPS this payment makes creditable (LIEPS art. 4
+  // fr. V), stored on each row born with it; a balanced pair at the rate the
+  // bill parked it, so it moves no realised difference.
+  const iepsLines = await vendorPaymentIeps(client, payment);
 
   if (fx) {
     const desglose = desgloseCambiarioDelPago(payment.payment_amount, fx);
@@ -2702,7 +2811,7 @@ export async function postVendorPaymentEntry(
     // creditable amount is the one actually paid, LIVA art. 5-III, converted
     // at the payment day's rate, art. 20 CFF). The two FX roles are asked
     // for only when a difference exists.
-    jeLines.push(...iva.lines);
+    jeLines.push(...iva.lines, ...iepsLines);
     const { line: difLine, difference: dif } = await realisedDifferenceLine(
       client,
       payment.entity_id,
@@ -2807,7 +2916,7 @@ export async function postVendorPaymentEntry(
   for (const d of discountVat) {
     jeLines.push(discountVatLine(requireRole(roles, pendingRole), pendingRole, d.amount, d.billNumber));
   }
-  jeLines.push(...iva.lines);
+  jeLines.push(...iva.lines, ...iepsLines);
 
   const entry = await createJournalEntry(
     payment.entity_id,

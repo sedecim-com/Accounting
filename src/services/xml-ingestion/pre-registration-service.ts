@@ -1280,6 +1280,7 @@ export class PreRegistrationService {
         importe: l.importe,
         discount: l.descuento,
         vat: sumTax(l.impuestos?.traslados, '002').toNumber(),
+        ieps: sumTax(l.impuestos?.traslados, '003').toNumber(),
         account_id: l.account_id ?? null,
         suggested_account_id: l.suggested_account_id,
         cost_center_id: l.cost_center_id,
@@ -1858,6 +1859,17 @@ export class PreRegistrationService {
         throw new AccountingError('ISSUED_CFDI_NOT_OPEN', {
           key: 'error.ISSUED_CFDI_NOT_OPEN.credit_note',
           params: { uuid, note: note.rows[0]?.credit_note_number ?? String(preReg.result_id), status: note.rows[0]?.status ?? 'none' },
+        });
+      }
+      // MNE-001-1061: the CFDI of an asset's sale is refused naming the asset, whose disposal booked it.
+      if (preReg.result_type === 'asset_disposal') {
+        const asset = await client.query<{ asset_number: string }>(
+          `SELECT asset_number FROM fixed_assets WHERE id = $1 AND entity_id = $2`,
+          [preReg.result_id, entityId]
+        );
+        throw new AccountingError('ISSUED_CFDI_NOT_OPEN', {
+          key: 'error.ISSUED_CFDI_NOT_OPEN.asset_disposal',
+          params: { uuid, asset: asset.rows[0]?.asset_number ?? String(preReg.result_id) },
         });
       }
       const invoice = await client.query<{ invoice_number: string }>(

@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
+import { keepDailySalaryDivisor365 } from './helpers/daily-salary-divisor.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { reverseJournalEntry } from '../../src/services/accounting/posting.js';
 import { runMonthlyProvisions } from '../../src/services/accruals/provisions-run.js';
@@ -175,6 +176,7 @@ beforeAll(async () => {
   BAJA = await crearEntidadHermana(A, 'D1 provisiones · baja sin fecha');
   for (const f of [A, B, VACIA, PTU, AJUSTE, SINROL, VOCAB, BAJA]) {
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
+    await keepDailySalaryDivisor365(f);
   }
 }, 300_000);
 
@@ -432,6 +434,8 @@ describe('la PTU no se provisiona, y la corrida lo dice', () => {
     expect(r.ptu.cuenta_tocada).toBe(false);
     expect(r.ptu.nota).toMatch(/ENCENDIDA/);
     expect(r.ptu.nota).toMatch(/LFT art\. 120/);
+    // MNE-001-849: and it names the leaf that does provision it, over the firm's estimate.
+    expect(r.ptu.nota).toMatch(/mnemosine ptu accrue --period <AAAA-MM> --estimated-ptu <importe>/);
 
     expect(await saldoAcreedor(PTU.entityId, PTU.cuentas['2205'])).toBe('0.0000');
     // Y el asiento que sí se posteó tiene las tres provisiones de siempre y

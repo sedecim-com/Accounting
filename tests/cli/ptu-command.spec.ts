@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { parsePtuClose } from '../../src/cli/ptu-command.js';
+import { parsePtuAccrue, parsePtuAllocate, parsePtuClose } from '../../src/cli/ptu-command.js';
 import { riskOf } from '../../src/cli/kernel/risk.js';
 import { resetLanguage } from '../../src/i18n/index.js';
 import { describedIn, expectEveryKeyInFormat, expectSpanishHelp, node, unkeyedInFamilies } from './helpers/help-by-key.js';
@@ -80,5 +80,65 @@ describe('parsePtuClose, the capped figure', () => {
     [{ capSource: 'sheet' }, '--cap-source needs --capped-amount'],
   ])('refuses %o in words', (change, message) => {
     expect(() => parsePtuClose({ ...OK, ...change })).toThrow(message);
+  });
+});
+
+// MNE-001-943 (#1419) · `mnemosine ptu allocate`: a reading the agent may
+// call, with each worker in one role at most, refused before any query.
+describe('mnemosine ptu allocate', () => {
+  it('shows its description and its options in Spanish, and is a reading the agent can call', () => {
+    expectSpanishHelp('ptu allocate', 'help.ptu.allocate.description');
+    expectSpanishHelp('ptu allocate', 'help.ptu.allocate.option.confidence');
+    expect(riskOf(node('ptu allocate'))).toMatchObject({ risk: 'lectura', agentAllowed: true });
+  });
+
+  it('reads the year and one role per worker named', () => {
+    const { year, roles } = parsePtuAllocate({ year: '2026', excluded: 'E001, ', eventual: 'E014,E015', confidence: ' K1 ' });
+    expect(year).toBe(2026);
+    expect([...roles]).toEqual([['E001', 'excluded'], ['E014', 'eventual'], ['E015', 'eventual'], ['K1', 'confidence']]);
+    expect(parsePtuAllocate({ year: '2026' }).roles.size).toBe(0);
+  });
+
+  it.each([
+    [{ year: '26' }, '--year "26" is not valid'],
+    [{ year: '2026', excluded: 'E001', confidence: 'E001' }, 'Worker E001 is named twice'],
+  ])('refuses %o in words', (opts, message) => {
+    expect(() => parsePtuAllocate(opts)).toThrow(message);
+  });
+});
+
+// MNE-001-849 (#111) · `mnemosine ptu accrue`: the month and the firm's
+// estimate of the year's PTU, refused in words before any query; the leaf is
+// a write the agent cannot call, because the estimate is the firm's.
+describe('mnemosine ptu accrue, help by key', () => {
+  it('the leaf shows its description, --period and --estimated-ptu in Spanish', () => {
+    expectSpanishHelp('ptu accrue', 'help.ptu.accrue.description');
+    expectSpanishHelp('ptu accrue', 'help.ptu.accrue.option.period');
+    expectSpanishHelp('ptu accrue', 'help.ptu.accrue.option.estimated_ptu');
+  });
+
+  it('the leaf is a write the agent cannot call', () => {
+    expect(riskOf(node('ptu accrue'))).toMatchObject({ risk: 'escritura', agentAllowed: false });
+  });
+});
+
+describe('parsePtuAccrue', () => {
+  it('takes the month and the estimate to the cent', () => {
+    expect(parsePtuAccrue({ period: '2026-03', estimatedPtu: '096000' })).toEqual({ year: 2026, month: 3, estimatedPtu: '96000.00' });
+    expect(parsePtuAccrue({ period: '2026-12', estimatedPtu: '95999.5' })).toEqual({ year: 2026, month: 12, estimatedPtu: '95999.50' });
+  });
+
+  it.each([
+    [{ period: undefined }, '--period "" is not valid'],
+    [{ period: '2026-13' }, '--period "2026-13" is not valid'],
+    [{ period: '2026-00' }, '--period "2026-00" is not valid'],
+    [{ period: '2026-3' }, '--period "2026-3" is not valid'],
+    [{ period: '1999-12' }, '--period "1999-12" is not valid'],
+    [{ estimatedPtu: undefined }, '--estimated-ptu "" is not valid'],
+    [{ estimatedPtu: '-1' }, '--estimated-ptu "-1" is not valid'],
+    [{ estimatedPtu: '96,000' }, '--estimated-ptu "96,000" is not valid'],
+    [{ estimatedPtu: '96000.001' }, '--estimated-ptu "96000.001" is not valid'],
+  ])('refuses %o in words', (change, message) => {
+    expect(() => parsePtuAccrue({ period: '2026-03', estimatedPtu: '96000', ...change })).toThrow(message);
   });
 });

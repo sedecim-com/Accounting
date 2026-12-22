@@ -430,6 +430,40 @@ describe('getCandidates · the direction of the movement picks the ledger side (
     await findBestMatch('cta-1', movimientoCompleto({ amount: '0.0000' }), ALCANCE);
     expect(tables()).toEqual([]);
   });
+
+  // MNE-001-1177: a card statement is stored debt positive (MNE-001-1154), so
+  // on a credit-card account the sign reads the other way round.
+  describe('on a credit-card account the liability sign decides (MNE-001-1177)', () => {
+    beforeEach(() => {
+      mockFindByIdInScope.mockResolvedValue({ entity_id: 'ent-1', gl_account_id: 'gl-1', account_type: 'credit-card' });
+    });
+
+    it('a card charge (+) reads payables and CREDIT book lines', async () => {
+      await findBestMatch('cta-1', movimientoCompleto({ amount: '1160.0000' }), ALCANCE);
+      expect(tables()).toEqual(['bills', 'jel']);
+      expect(jelSql()).toContain('jel.credit_amount IS NOT NULL');
+      expect(jelSql()).not.toContain('jel.debit_amount IS NOT NULL');
+    });
+
+    it('a payment to the card (−) reads receivables and DEBIT book lines', async () => {
+      await findBestMatch('cta-1', movimientoCompleto({ amount: '-1160.0000' }), ALCANCE);
+      expect(tables()).toEqual(['invoices', 'jel']);
+      expect(jelSql()).toContain('jel.debit_amount IS NOT NULL');
+      expect(jelSql()).not.toContain('jel.credit_amount IS NOT NULL');
+    });
+
+    it('a zero card movement reads neither', async () => {
+      await findBestMatch('cta-1', movimientoCompleto({ amount: '0.0000' }), ALCANCE);
+      expect(tables()).toEqual([]);
+    });
+  });
+
+  it('reads the account type with the account, in scope', async () => {
+    await findBestMatch('cta-1', movimientoCompleto({ amount: '1160.0000' }), ALCANCE);
+    expect(mockFindByIdInScope).toHaveBeenCalledWith(
+      'bank_accounts', 'cta-1', ALCANCE, { columns: 'entity_id, gl_account_id, account_type' }
+    );
+  });
 });
 
 // ============================================================
@@ -552,6 +586,64 @@ describe('autoMatchUnreconciled', () => {
     const r = await autoMatchUnreconciled('cta-1', { scope: ALCANCE });
 
     expect(r.matched).toBe(0);
+  });
+
+  // MNE-001-1082 (#1575): the issue's own figures. A USD account, the panel's
+  // 50,000 MXN, a 4,000 dollar line with an exact invoice (confidence 1.0).
+  describe('a line of a dollar account against the peso ceiling (MNE-001-1082)', () => {
+    const dollarDay = (inverseRate: string | null) => {
+      mockRequireByIdInScope.mockResolvedValue({ id: 'cta-1', entity_id: 'ent-1', currency_code: 'USD' });
+      mockGetPolicy.mockImplementation((_ctx: unknown, key: string) =>
+        Promise.resolve({
+          key,
+          value: { cotejo_umbral_confianza: '0.85', cotejo_monto_maximo_auto: '50000', fuente_tipo_cambio: 'dof' }[key],
+          ...(key === 'cotejo_monto_maximo_auto' && { currency: 'MXN' }),
+          defined: false,
+          question: key,
+          rationale: null,
+        })
+      );
+      const tx = movimientoCompleto({ amount: '4000.0000' });
+      mockQuery.mockImplementation((sql: string, params: unknown[]) => {
+        if (sql.includes('FROM bank_transactions')) return Promise.resolve(filas([tx]));
+        if (sql.includes('FROM invoices')) return Promise.resolve(filas([facturaGemela('4000.0000')]));
+        // The DOF publishes USD/MXN 20.00 for the day: read from MXN to USD, its inverse.
+        if (sql.includes('SELECT inverse_rate::text') && inverseRate) {
+          expect(params.slice(0, 4)).toEqual(['MXN', 'USD', '2026-03-10', 'dof']);
+          return Promise.resolve(filas([{ inverse_rate: inverseRate }]));
+        }
+        return Promise.resolve(filas([]));
+      });
+    };
+
+    it('the 50,000 MXN become 2,500.00 USD at the day’s rate: the 4,000 USD line is left for a person', async () => {
+      dollarDay('0.0500000000');
+
+      const r = await autoMatchUnreconciled('cta-1', { scope: ALCANCE });
+
+      expect(r.results[0].match!.confidence).toBe(1.0);
+      expect(r.matched).toBe(0);
+      expect(mockWithTransaction).not.toHaveBeenCalled();
+      // The result names the currency it compared in, and where the figure came from.
+      expect(r.results[0].ceiling).toEqual({
+        amount: 2500,
+        currency: 'USD',
+        converted: { amount: 50000, currency: 'MXN', rate: '0.0500000000', source: 'dof', date: '2026-03-10' },
+      });
+    });
+
+    it('with no rate for the day the line is left for a person, and the missing rate is named', async () => {
+      dollarDay(null);
+
+      const r = await autoMatchUnreconciled('cta-1', { scope: ALCANCE });
+
+      expect(r.matched).toBe(0);
+      expect(r.results[0].ceiling).toEqual({
+        amount: 0,
+        currency: 'USD',
+        missingRate: { from: 'MXN', to: 'USD', date: '2026-03-10' },
+      });
+    });
   });
 
   it('el umbral del panel manda sobre el 0.85 que estaba escrito a mano', async () => {

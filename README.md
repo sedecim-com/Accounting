@@ -68,9 +68,10 @@ false green is **reopened** in the same commit that removes it from that list,
 with its reason.
 
 The same goes for the CLI surface: the number of commands is counted by
-`npm run catalogo:estado` over the binary's tree and written into
-[`docs/cli-command-catalog.md`](docs/cli-command-catalog.md); CI checks that
-the block is up to date.
+`npm run catalogo:estado` over the binary's tree and printed, not stored: it
+moves with every new command. Its block in
+[`docs/cli-command-catalog.md`](docs/cli-command-catalog.md) keeps only what a
+new command does not move, and CI checks that the block is up to date.
 
 This file carries no figures on purpose: a figure written by hand expires as
 soon as someone pushes. Those two commands give them, and what has already been
@@ -127,6 +128,10 @@ It is said here because finding it out by reading the code would be worse:
 ---
 
 ## Quick start
+
+This section sets up a **development** checkout. To install a tagged version on a
+firm's machine, in production mode, follow
+[`docs/wiki/Production-install.md`](docs/wiki/Production-install.md).
 
 **Requirements:** Node ≥ 22.12 (`engines` demands it), PostgreSQL 15. Redis is
 optional (cache and rate limiter; the CLI does not need it).

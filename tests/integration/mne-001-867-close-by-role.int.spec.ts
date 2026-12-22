@@ -1,7 +1,9 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { acceptSealOverUnsealedMonths, crearInquilino, fechaEnPeriodo, type Fixture } from './helpers/tenant-fixture.js';
+import {
+  acceptSealOverUnsealedMonths, sealYearWithoutAttestations, crearInquilino, fechaEnPeriodo, closeOverEarlierOpenPeriods, type Fixture,
+} from './helpers/tenant-fixture.js';
 import { query, closeDatabase, enterTenant, getClient } from '../../src/database/connection.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import { softClosePeriod, hardClosePeriod } from '../../src/services/accounting/period-close.js';
@@ -70,6 +72,7 @@ async function postYear(f: Fixture): Promise<void> {
 
 async function seal(f: Fixture): Promise<void> {
   await acceptSealOverUnsealedMonths(f);
+  await sealYearWithoutAttestations(f);
   await softClosePeriod(f.periodos[12], f.entityId, f.userId);
   await hardClosePeriod(f.periodos[12], f.entityId, f.userId, 'year-end close');
 }
@@ -77,6 +80,9 @@ async function seal(f: Fixture): Promise<void> {
 describe('a seeded entity', () => {
   it('is born with the three roles of the close on 3900, 3300 and 3200', async () => {
     const f = await crearInquilino('MNE-001-867 seeded');
+    // It closes a later month with the ones before it open: the order of the
+    // closes is not what this spec tests (MNE-001-950).
+    await closeOverEarlierOpenPeriods(f);
     expect(f.roles.resumen_de_resultados).toBe(f.cuentas['3900']);
     expect(f.roles.resultado_del_ejercicio).toBe(f.cuentas['3300']);
     expect(f.roles.resultados_acumulados).toBe(f.cuentas['3200']);
@@ -86,6 +92,7 @@ describe('a seeded entity', () => {
 describe('the sweep lands on the account the role points to', () => {
   it('a client whose result of the year lives in 304.01: the 1,700.00 lands there, 3300 stays at zero', async () => {
     const f = await crearInquilino('MNE-001-867 304.01');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     const own = await clientAccount(f, '304.01', 'Utilidad del ejercicio');
     await setAccountRole(f.entityId, f.tenantId, 'resultado_del_ejercicio', own, { userId: f.userId });
@@ -101,6 +108,7 @@ describe('the sweep lands on the account the role points to', () => {
 
   it('straight to retained earnings: the panel picks resultados_acumulados and its account takes the year', async () => {
     const f = await crearInquilino('MNE-001-867 straight');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     const ctx = { tenantId: f.tenantId, entityId: f.entityId };
     await seedPolicies({ tenantId: f.tenantId });
@@ -117,6 +125,7 @@ describe('the sweep lands on the account the role points to', () => {
 
   it('an entity seeded today closes to the same figures as before: 3300 under the default', async () => {
     const f = await crearInquilino('MNE-001-867 as before');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     await postYear(f);
 
@@ -130,10 +139,12 @@ describe('the sweep lands on the account the role points to', () => {
 describe('a missing role', () => {
   it('refuses the seal naming the role and its remedy; nothing is posted', async () => {
     const f = await crearInquilino('MNE-001-867 missing');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     await query(`DELETE FROM account_roles WHERE entity_id = $1 AND role = 'resultado_del_ejercicio'`, [f.entityId]);
     await postYear(f);
     await acceptSealOverUnsealedMonths(f);
+    await sealYearWithoutAttestations(f);
     await softClosePeriod(f.periodos[12], f.entityId, f.userId);
 
     const refused = await hardClosePeriod(f.periodos[12], f.entityId, f.userId, 'year-end close').catch((e: unknown) => e);
@@ -149,6 +160,7 @@ describe('a missing role', () => {
 
   it('a year with nothing to sweep still seals without the role', async () => {
     const f = await crearInquilino('MNE-001-867 nothing to sweep');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     await query(`DELETE FROM account_roles WHERE entity_id = $1 AND role = 'resumen_de_resultados'`, [f.entityId]);
 
@@ -162,7 +174,9 @@ describe('a missing role', () => {
 describe('migration 368 seeds the three roles on the accounts the close already read', () => {
   it('3900 and 3200 only as system accounts, 3300 as it is; a second run inserts nothing', async () => {
     const a = await crearInquilino('MNE-001-867 migration A');
+    await closeOverEarlierOpenPeriods(a);
     const b = await crearInquilino('MNE-001-867 migration B');
+    await closeOverEarlierOpenPeriods(b);
     const client = await getClient();
     try {
       await client.query('BEGIN');
