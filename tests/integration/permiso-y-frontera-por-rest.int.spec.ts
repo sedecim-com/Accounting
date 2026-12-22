@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import {
@@ -13,6 +13,9 @@ import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { permissionsOf } from '../../src/auth/roles.js';
 import journalEntriesRouter from '../../src/api/rest/routes/journal-entries.js';
 import fiscalPeriodsRouter from '../../src/api/rest/routes/fiscal-periods.js';
+import xmlIngestionRouter from '../../src/api/rest/routes/xml-ingestion.js';
+import { PreRegistrationService } from '../../src/services/xml-ingestion/pre-registration-service.js';
+import { repXml } from './helpers/rep-xml.js';
 
 /**
  * LOS DOS EJES DEL MAYOR, AFIRMADOS POR LA PUERTA QUE SE QUEDA.
@@ -220,5 +223,210 @@ describe('el eje de la ENTIDAD: el asiento de la hermana, por id', () => {
     } finally {
       await s.cerrar();
     }
+  });
+});
+
+// ============================================================
+// MNE-001-526 · The bulk and batch routes for received documents follow the
+// single routes: the same permission for the same act, and a batch holds the
+// rows of its own entity.
+// ============================================================
+
+type Outcome = { id: string; status: string; error?: string };
+interface PreRow { status: string; approval: string | null; notes: string | null; batch: string | null; mode: string }
+
+const OPERATOR = ['bills:create'];
+const ACCOUNTANT = [...permissionsOf('contador')];
+const ADMIN = [...permissionsOf('admin')];
+
+const preRow = async (id: string): Promise<PreRow> => (await query<PreRow>(
+  `SELECT status, approval_status AS approval, notes, scheduled_batch_id AS batch, processing_mode AS mode
+     FROM pre_registrations WHERE id = $1`, [id])).rows[0];
+
+/** A received bill waiting in the inbox; `held` leaves it pending approval, `batchId` puts it in that batch. */
+async function receivedBill(f: Fixture, o: { held?: boolean; batchId?: string } = {}): Promise<string> {
+  const [id, vendorId] = [uuidv4(), uuidv4()];
+  const ref = id.slice(0, 8);
+  await query(
+    `INSERT INTO vendors (id, entity_id, vendor_number, company_name, tax_id, tax_id_type, currency_code, created_by)
+     VALUES ($1,$2,$3,'Proveedor de prueba','BBB020202BB2','rfc','MXN',$4)`,
+    [vendorId, f.entityId, `V-${ref}`, f.userId]
+  );
+  const lines = [{
+    line_number: 1, clave_prod_serv: '01010101', clave_unidad: 'E48', descripcion: 'Servicio',
+    cantidad: 1, valor_unitario: 1000, importe: 1000, account_id: f.cuentas['6100'],
+  }];
+  await query(
+    `INSERT INTO pre_registrations (id, entity_id, source_type, document_type, vendor_id, external_reference, document_date,
+       due_date, currency_code, subtotal, tax_amount, total_amount, lines, status, requires_approval, approval_status,
+       scheduled_batch_id, processing_mode, created_by)
+     VALUES ($1,$2,'manual','bill',$3,$4,$5,$5,'MXN',1000,160,1160,$6::jsonb,'ready',$7,$8,$9,$10,$11)`,
+    [id, f.entityId, vendorId, `PR-${ref}`, fechaEnPeriodo(), JSON.stringify(lines), o.held === true,
+     o.held ? 'pending' : null, o.batchId ?? null, o.batchId ? 'batch' : 'manual', f.userId]
+  );
+  return id;
+}
+
+/** A payment receipt the entity issued for a sent invoice of 3,480.00, ready in the inbox. */
+async function issuedReceipt(f: Fixture, batchId?: string): Promise<{ id: string; uuid: string }> {
+  const [customerId, invoiceUuid, uuid] = [uuidv4(), uuidv4(), uuidv4()];
+  await query(
+    `INSERT INTO customers (id, entity_id, customer_number, company_name, tax_id, tax_id_type, currency_code, created_by)
+     VALUES ($1,$2,$3,'Cliente de prueba','CPU010101AB1','rfc','MXN',$4)`,
+    [customerId, f.entityId, `C-${customerId.slice(0, 8)}`, f.userId]
+  );
+  await query(
+    `INSERT INTO invoices (id, entity_id, invoice_number, customer_id, subtotal, tax_amount, total_amount, amount_due,
+       amount_paid, currency_code, invoice_date, due_date, status, cfdi_uuid, created_by)
+     VALUES ($1,$2,$3,$4,3000.00,480.00,3480.00,3480.00,0,'MXN',$5,$5,'sent',$6,$7)`,
+    [uuidv4(), f.entityId, `INV-${invoiceUuid.slice(0, 8)}`, customerId, fechaEnPeriodo(), invoiceUuid, f.userId]
+  );
+  const [{ tax_id: rfc }] = (await query<{ tax_id: string }>(`SELECT tax_id FROM legal_entities WHERE id = $1`, [f.entityId])).rows;
+  const xml = repXml({ cfdiUuid: invoiceUuid, total: '3480.00', iva: 480 }, uuid, {
+    issuerRfc: rfc, issuerName: 'Entidad de prueba', receiverRfc: 'CPU010101AB1',
+  });
+  const { preRegistration } = await new PreRegistrationService().processXMLUpload(f.entityId, xml, 'manual_upload', f.userId);
+  const id = String(preRegistration.id);
+  if (batchId) {
+    await query(`UPDATE pre_registrations SET scheduled_batch_id = $1, processing_mode = 'batch' WHERE id = $2`, [batchId, id]);
+  }
+  return { id, uuid };
+}
+
+async function batchOf(f: Fixture): Promise<string> {
+  const id = uuidv4();
+  await query(
+    `INSERT INTO processing_batches (id, entity_id, batch_number, batch_name, status) VALUES ($1,$2,$3,'Lote','scheduled')`,
+    [id, f.entityId, `B-${id.slice(0, 8)}`]
+  );
+  return id;
+}
+
+const collections = async (uuid: string): Promise<number> => Number((await query<{ n: string }>(
+  `SELECT count(*) AS n FROM customer_payments WHERE cfdi_uuid = $1`, [uuid])).rows[0].n);
+
+/** One request to the real router, under a session of `f` with these permissions. */
+async function ask(f: Fixture, permissions: string[], route: string, body: unknown = {}) {
+  const s = await levantar([['/v1', xmlIngestionRouter]], { ...sesionDe(f), permissions });
+  try {
+    return await pedir(s, 'POST', `/v1${route}`, body);
+  } finally {
+    await s.cerrar();
+  }
+}
+
+async function bulk(f: Fixture, permissions: string[], action: string, ids: string[], params: object = {}): Promise<Outcome[]> {
+  const r = await ask(f, permissions, '/pre-registrations/bulk', { action, ids, params });
+  expect(r.status, JSON.stringify(r.body)).toBe(200);
+  return (r.body.data as { results: Outcome[] }).results;
+}
+
+describe('received documents in bulk ask for the permission of the single route', () => {
+  it.each([
+    ['approve', 'an operator', OPERATOR, 'bills:approve'],
+    ['reject', 'an operator', OPERATOR, 'bills:void'],
+    ['approve', 'an accountant', ACCOUNTANT, null],
+    ['reject', 'an accountant', ACCOUNTANT, 'bills:void'],
+    ['approve', 'an admin', ADMIN, null],
+    ['reject', 'an admin', ADMIN, null],
+  ])('%s by %s: the single route and the bulk agree', async (action, _who, permissions, missing) => {
+    const [one, many] = [await receivedBill(a, { held: true }), await receivedBill(a, { held: true })];
+    const single = await ask(a, permissions, `/pre-registrations/${one}/${action}`, { reason: 'Duplicada', notes: 'n' });
+    const [row] = await bulk(a, permissions, action, [many], { reason: 'Duplicada', notes: 'n' });
+    if (missing) {
+      expect(single.status).toBe(403);
+      expect(row).toMatchObject({ id: many, status: 'error' });
+      expect(row.error).toContain(missing);
+      expect(await preRow(many)).toMatchObject({ status: 'ready', approval: 'pending', notes: null });
+    } else {
+      expect(single.status).toBe(200);
+      expect(row).toEqual({ id: many, status: 'success' });
+    }
+    expect(await preRow(many), 'both doors leave the same row').toEqual(await preRow(one));
+  });
+
+  it('approve in bulk takes only a document pending approval', async () => {
+    const id = await receivedBill(a);
+    expect((await bulk(a, ACCOUNTANT, 'approve', [id]))[0]).toMatchObject({ status: 'error' });
+    expect((await preRow(id)).approval).toBeNull();
+  });
+
+  it('an issued payment receipt asks for invoices:create, by its id and in bulk', async () => {
+    const { id, uuid } = await issuedReceipt(a);
+    expect((await ask(a, OPERATOR, `/pre-registrations/${id}/process`)).status).toBe(403);
+    const [refused] = await bulk(a, OPERATOR, 'process', [id]);
+    expect(refused).toMatchObject({ id, status: 'error' });
+    expect(refused.error).toContain('invoices:create');
+    expect(await collections(uuid)).toBe(0);
+    expect((await preRow(id)).status).toBe('ready');
+
+    expect(await bulk(a, [...OPERATOR, 'invoices:create'], 'process', [id])).toEqual([{ id, status: 'success' }]);
+    expect(await collections(uuid)).toBe(1);
+  });
+
+  it('a received bill still asks for bills:create alone', async () => {
+    const id = await receivedBill(a);
+    expect(await bulk(a, OPERATOR, 'process', [id])).toEqual([{ id, status: 'success' }]);
+  });
+});
+
+describe('a batch', () => {
+  it('counts an issued payment receipt as failed without invoices:create, and runs the others', async () => {
+    const batchId = await batchOf(a);
+    const receipt = await issuedReceipt(a, batchId);
+    const bill = await receivedBill(a, { batchId });
+    const r = await ask(a, OPERATOR, `/processing-batches/${batchId}/execute`);
+    expect(r.body.data).toMatchObject({ total: 2, successful: 1, failed: 1, errors: [{ id: receipt.id }] });
+    expect(JSON.stringify(r.body.data)).toContain('invoices:create');
+    expect(await collections(receipt.uuid)).toBe(0);
+    expect([(await preRow(receipt.id)).status, (await preRow(bill)).status]).toEqual(['ready', 'completed']);
+
+    expect((await ask(a, ['*'], `/processing-batches/${batchId}/execute`)).body.data)
+      .toMatchObject({ total: 1, successful: 1, failed: 0 });
+    expect(await collections(receipt.uuid)).toBe(1);
+  });
+
+  it('runs and counts the rows of its own entity', async () => {
+    const batchId = await batchOf(a);
+    const own = await receivedBill(a, { batchId });
+    const sister = await receivedBill(b, { batchId });
+    const r = await ask(a, ['*'], `/processing-batches/${batchId}/execute`);
+    expect(r.body.data).toEqual({ total: 1, successful: 1, failed: 0, errors: [] });
+    expect([(await preRow(own)).status, (await preRow(sister)).status]).toEqual(['completed', 'ready']);
+  });
+
+  it('takes a document only when it is a batch of the entity; any other reads as not found', async () => {
+    const id = await receivedBill(a);
+    const [own, sister, unknown] = [await batchOf(a), await batchOf(b), uuidv4()];
+    const before = await preRow(id);
+    const said: string[] = [];
+    for (const batch of [sister, unknown, 'not-a-uuid']) {
+      const [row] = await bulk(a, ['*'], 'set_batch', [id], { batch_id: batch });
+      expect(row.status).toBe('error');
+      said.push(String(row.error).replace(batch, 'ID'));
+    }
+    expect(new Set(said)).toEqual(new Set(['Processing Batch with id ID not found']));
+    expect(await preRow(id)).toEqual(before);
+
+    expect(await bulk(a, ['*'], 'set_batch', [id], { batch_id: own })).toEqual([{ id, status: 'success' }]);
+    expect(await preRow(id)).toMatchObject({ batch: own, mode: 'batch' });
+  });
+
+  it('cancelled while it runs, stays cancelled and the answer says so', async () => {
+    const batchId = await batchOf(a);
+    await receivedBill(a, { batchId });
+    const spy = vi.spyOn(PreRegistrationService.prototype, 'processToAccounting').mockImplementation(async () => {
+      await query(`UPDATE processing_batches SET status = 'cancelled' WHERE id = $1`, [batchId]);
+      return {};
+    });
+    try {
+      const r = await ask(a, ['*'], `/processing-batches/${batchId}/execute`);
+      expect(r.status).toBe(409);
+      expect(JSON.stringify(r.body)).toMatch(/1 (de|of) 1/);
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await query<{ status: string }>(`SELECT status FROM processing_batches WHERE id = $1`, [batchId])).rows[0].status)
+      .toBe('cancelled');
   });
 });

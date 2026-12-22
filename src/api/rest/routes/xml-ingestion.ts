@@ -11,7 +11,9 @@ import { responseLanguage } from '../middleware/locale.js';
 import { t } from '../../../i18n/index.js';
 import { PreRegistrationService, DuplicateError } from '../../../services/xml-ingestion/pre-registration-service.js';
 import { answerHeldDecision } from '../../../services/xml-ingestion/decision-answers.js';
+import { missingToProcess } from '../../../services/xml-ingestion/processing-permission.js';
 import { requireByIdInScope, entityScope } from '../../../database/scope.js';
+import { hasPermission } from '../../../auth/roles.js';
 import { declararRiesgoRuta } from '../risk.js';
 import { arregloAcotado } from '../topes.js';
 import { createProcessingRuleSchema } from '../../../services/xml-ingestion/processing-rules.js';
@@ -410,28 +412,17 @@ router.post('/pre-registrations/:id/process', declararRiesgoRuta({ riesgo: 'irre
   if (preReg.status === 'completed') throw new ConflictError('Pre-registration already processed');
 
   // Un pre-registro de PAGO registra cobros o pagos, no gastos: el permiso de
-  // la ruta (`bills:create`) cubre el REP recibido —pagar a un proveedor exige
-  // ese mismo permiso en POST /bills/payments— pero un REP EMITIDO registra
-  // cobros de clientes, que en el resto de la superficie exigen
-  // `invoices:create`. Antes del cableado esta rama no existía; al abrirse,
-  // un usuario con permiso sólo de gastos habría podido registrar cobranzas.
-  if (preReg.document_type === 'payment' && !req.user!.permissions.includes('*')) {
-    const d = await query<{ emisor_rfc: string; tax_id: string }>(
-      `SELECT x.emisor_rfc, le.tax_id
-         FROM xml_documents x
-         JOIN legal_entities le ON le.id = $2
-        WHERE x.id = $1`,
-      [preReg.xml_document_id, preReg.entity_id]
-    );
-    const emitido = d.rows[0] && d.rows[0].emisor_rfc === d.rows[0].tax_id;
-    if (emitido && !req.user!.permissions.includes('invoices:create')) {
-      // The detail follows the negotiated language; the message stays the prose of every 403.
-      res.vary('Accept-Language');
-      throw new ForbiddenError('Insufficient permissions', {
-        required: ['invoices:create'],
-        detail: t('error.FORBIDDEN.detail.issued_payment_receipt', {}, responseLanguage(res)),
-      });
-    }
+  // la ruta (`bills:create`) cubre el REP recibido, y un REP EMITIDO, que
+  // registra cobros de clientes, pide además `invoices:create`. La pregunta es
+  // una sola para esta ruta, `/bulk` y el lote (processing-permission.ts).
+  const missing = await missingToProcess(preReg, req.user!.permissions);
+  if (missing) {
+    // The detail follows the negotiated language; the message stays the prose of every 403.
+    res.vary('Accept-Language');
+    throw new ForbiddenError('Insufficient permissions', {
+      required: [missing],
+      detail: t('error.FORBIDDEN.detail.issued_payment_receipt', {}, responseLanguage(res)),
+    });
   }
 
   // El alta del emisor como proveedor es opt-in y por petición. Ésta es una
@@ -483,19 +474,38 @@ router.post('/pre-registrations/:id/answer', declararRiesgoRuta({ riesgo: 'escri
   });
 }));
 
+/** Rejects one pre-registration of the entity: the one statement of the single route and of `/bulk`. */
+async function rejectPreRegistration(req: Request, id: string, reason: string, notes?: string): Promise<Record<string, unknown> | undefined> {
+  const { rows } = await query<Record<string, unknown>>(
+    `UPDATE pre_registrations SET status = 'rejected', notes = COALESCE(notes,'') || $1
+      WHERE id = $2 AND entity_id = $3 RETURNING *`,
+    [`\nRejected: ${reason}${notes ? ' - ' + notes : ''}`, id, req.entityId]
+  );
+  return rows[0];
+}
+
+/** Approves one pre-registration pending approval: the one statement of the single route and of `/bulk`. */
+async function approvePreRegistration(req: Request, id: string, notes?: string): Promise<Record<string, unknown> | undefined> {
+  const { rows } = await query<Record<string, unknown>>(
+    `UPDATE pre_registrations SET
+      approval_status = 'approved', approved_by = $1, approved_at = NOW(),
+      approval_notes = $2
+     WHERE id = $3 AND entity_id = $4 AND requires_approval = true AND approval_status = 'pending'
+     RETURNING *`,
+    [req.user!.user_id, notes || null, id, req.entityId]
+  );
+  return rows[0];
+}
+
 // POST /v1/pre-registrations/:id/reject
 router.post('/pre-registrations/:id/reject', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'pre_registrations.status' }), requirePermission('bills:void'), requireEntityAccess, validateBody(rejectPreRegSchema), asyncHandler(async (req: Request, res: Response) => {
   const { reason, notes } = req.body;
 
-  const result = await query(
-    `UPDATE pre_registrations SET status = 'rejected', notes = COALESCE(notes,'') || $1
-      WHERE id = $2 AND entity_id = $3 RETURNING *`,
-    [`\nRejected: ${reason}${notes ? ' - ' + notes : ''}`, req.params.id, req.entityId]
-  );
-  if (result.rows.length === 0) throw new NotFoundError('Pre-Registration', req.params.id);
+  const rejected = await rejectPreRegistration(req, req.params.id, reason, notes);
+  if (!rejected) throw new NotFoundError('Pre-Registration', req.params.id);
 
   res.json({
-    data: result.rows[0],
+    data: rejected,
     meta: { request_id: req.headers['x-request-id'], timestamp: new Date().toISOString(), version: 'v1' },
   });
 }));
@@ -504,18 +514,11 @@ router.post('/pre-registrations/:id/reject', declararRiesgoRuta({ riesgo: 'escri
 router.post('/pre-registrations/:id/approve', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'pre_registrations.approval_status; el acto contable es /process' }), requirePermission('bills:approve'), requireEntityAccess, validateBody(approvePreRegSchema), asyncHandler(async (req: Request, res: Response) => {
   const { notes } = req.body;
 
-  const result = await query(
-    `UPDATE pre_registrations SET
-      approval_status = 'approved', approved_by = $1, approved_at = NOW(),
-      approval_notes = $2
-     WHERE id = $3 AND entity_id = $4 AND requires_approval = true AND approval_status = 'pending'
-     RETURNING *`,
-    [req.user!.user_id, notes || null, req.params.id, req.entityId]
-  );
-  if (result.rows.length === 0) throw new NotFoundError('Pre-Registration pending approval', req.params.id);
+  const approved = await approvePreRegistration(req, req.params.id, notes);
+  if (!approved) throw new NotFoundError('Pre-Registration pending approval', req.params.id);
 
   res.json({
-    data: result.rows[0],
+    data: approved,
     meta: { request_id: req.headers['x-request-id'], timestamp: new Date().toISOString(), version: 'v1' },
   });
 }));
@@ -529,6 +532,14 @@ function noEncontrado(id: string): { id: string; status: string; error: string }
   return { id, status: 'error', error: `Pre-Registration with id ${id} not found` };
 }
 
+/** The permission of each bulk action whose single route asks for another than `bills:create`, which this route asks for. */
+const BULK_PERMISSION: Partial<Record<string, string>> = { approve: 'bills:approve', reject: 'bills:void' };
+
+const missingPermission = (permission: string): ForbiddenError =>
+  new ForbiddenError({ key: 'error.FORBIDDEN.missing_permission', params: { permission } });
+
+const textOf = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined);
+
 // POST /v1/pre-registrations/bulk
 // LA MISMA FORMA QUE POST /v1/journal-entries, y aqui aun mas descarada: el
 // ACTO viaja en el cuerpo (`action`), asi que una sola ruta es a la vez
@@ -537,15 +548,19 @@ function noEncontrado(id: string): { id: string; status: string; error: string }
 // sabe hasta abrir el JSON. Partirla en cuatro rutas es lo que pide la regla
 // del CLI; cambia el contrato HTTP y no se decide en este tramo.
 router.post('/pre-registrations/bulk', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'lo que haga `action`; con process, todo lo que postea /pre-registrations/:id/process, por cada id' }), requirePermission('bills:create'), requireEntityAccess, validateBody(bulkPreRegSchema), asyncHandler(async (req: Request, res: Response) => {
-  const { action, ids, params = {} } = req.body;
+  const { action, ids, params = {} } = req.body as z.infer<typeof bulkPreRegSchema>;
 
   const results: Array<{ id: string; status: string; error?: string }> = [];
 
-  // `bulkPreRegSchema` ya validó `ids` como arreglo de UUID y `validateBody`
-  // dejó en `req.body` lo que salió del esquema; el tipo se recupera aquí
-  // porque `req.body` es `any` y sin esto cada `id` viaja sin tipo.
-  for (const id of ids as string[]) {
+  // SECURITY: each action asks for the permission of its single route
+  // (MNE-001-526). It is refused per id, so the answer keeps its shape.
+  const needed = BULK_PERMISSION[action];
+  const refusedAction = needed !== undefined && !hasPermission(req.user!.permissions, needed);
+
+  // `bulkPreRegSchema` ya validó el cuerpo: `ids` es un arreglo acotado de UUID.
+  for (const id of ids) {
     try {
+      if (refusedAction) throw missingPermission(needed);
       switch (action) {
         case 'process': {
           // Antes: si la fila no aparecía se reportaba `success` igual. Un id
@@ -558,6 +573,8 @@ router.post('/pre-registrations/bulk', declararRiesgoRuta({ riesgo: 'irreversibl
             id,
             alcance(req)
           );
+          const missing = await missingToProcess(preReg, req.user!.permissions);
+          if (missing) throw missingPermission(missing);
           // Igual que la ruta individual: interactiva, así que el alta de
           // proveedor puede autorizarse, pero hay que escribirla en
           // `params.allow_new_vendor`. Vale para TODO el lote porque el lote
@@ -565,7 +582,7 @@ router.post('/pre-registrations/bulk', declararRiesgoRuta({ riesgo: 'irreversibl
           // crea contrapartes y recibe el motivo por id.
           await service.processToAccounting(preReg, req.user!.user_id, {
             permitirProveedorNuevo:
-              (params as { allow_new_vendor?: unknown }).allow_new_vendor === true,
+              params.allow_new_vendor === true,
           });
           results.push({ id, status: 'success' });
           break;
@@ -584,34 +601,39 @@ router.post('/pre-registrations/bulk', declararRiesgoRuta({ riesgo: 'irreversibl
         // con los demas— asi que se convierte en el error DE ESE ID, con el
         // mismo texto que daria la ruta individual.
         case 'approve': {
-          const r = await query<{ id: string }>(
-            `UPDATE pre_registrations SET approval_status = 'approved', approved_by = $1, approved_at = NOW()
-              WHERE id = $2 AND entity_id = $3 RETURNING id`,
-            [req.user!.user_id, id, req.entityId]
-          );
-          results.push(r.rows.length === 0 ? noEncontrado(id) : { id, status: 'success' });
+          const approved = await approvePreRegistration(req, id, textOf(params.notes));
+          if (!approved) throw new NotFoundError('Pre-Registration pending approval', id);
+          results.push({ id, status: 'success' });
           break;
         }
         case 'reject': {
-          const r = await query<{ id: string }>(
-            `UPDATE pre_registrations SET status = 'rejected', notes = COALESCE(notes,'') || $1
-              WHERE id = $2 AND entity_id = $3 RETURNING id`,
-            [`\nBulk reject: ${params.reason || 'No reason'}`, id, req.entityId]
-          );
-          results.push(r.rows.length === 0 ? noEncontrado(id) : { id, status: 'success' });
+          const rejected = await rejectPreRegistration(req, id, textOf(params.reason) ?? 'No reason', textOf(params.notes));
+          results.push(rejected ? { id, status: 'success' } : noEncontrado(id));
           break;
         }
         case 'set_batch': {
+          // The batch is one of this entity, asked in the same statement. Any other,
+          // a value that is no UUID included, reads as a batch that does not exist.
+          const batchId = uuidString().safeParse(params.batch_id);
           const r = await query<{ id: string }>(
             `UPDATE pre_registrations SET scheduled_batch_id = $1, processing_mode = 'batch'
-              WHERE id = $2 AND entity_id = $3 RETURNING id`,
-            [params.batch_id, id, req.entityId]
+              WHERE id = $2 AND entity_id = $3
+                AND EXISTS (SELECT 1 FROM processing_batches b WHERE b.id = $1 AND b.entity_id = $3)
+              RETURNING id`,
+            [batchId.success ? batchId.data : null, id, req.entityId]
           );
-          results.push(r.rows.length === 0 ? noEncontrado(id) : { id, status: 'success' });
+          if (r.rows.length === 0) {
+            // Which of the two is missing: the document or the batch.
+            const own = await query(`SELECT 1 FROM pre_registrations WHERE id = $1 AND entity_id = $2`, [id, req.entityId]);
+            if (own.rows.length > 0) throw new NotFoundError('Processing Batch', String(params.batch_id));
+            results.push(noEncontrado(id));
+            break;
+          }
+          results.push({ id, status: 'success' });
           break;
         }
         default:
-          results.push({ id, status: 'error', error: `Unknown action: ${action}` });
+          results.push({ id, status: 'error', error: `Unknown action: ${String(action)}` });
       }
     } catch (err) {
       // A keyed refusal in the negotiated language, as the single route's error handler gives it.
@@ -809,7 +831,7 @@ router.post('/processing-batches/:id/execute', declararRiesgoRuta({ riesgo: 'irr
   // El alcance viaja al servicio y entra en su UPDATE de arranque, en vez de
   // comprobarse aquí con un SELECT previo: un SELECT y luego un UPDATE por id
   // deja abierta la ventana entre comprobar y escribir.
-  const results = await service.processBatch(req.params.id, req.user!.user_id, req.entityId!);
+  const results = await service.processBatch(req.params.id, req.user!.user_id, req.entityId!, req.user!.permissions);
 
   res.json({
     data: results,

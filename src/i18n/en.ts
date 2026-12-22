@@ -1577,6 +1577,9 @@ export const EN = {
   // routes/xml-ingestion.ts
   'error.VALIDATION_ERROR.xml.batch_cap': 'xml_contents must be an array of at most {max} documents.',
   'error.FORBIDDEN.detail.issued_payment_receipt': 'An issued payment receipt records customer collections.',
+  'error.FORBIDDEN.missing_permission': 'This act needs the permission {permission}. Nothing was written.',
+  'inbox.batch.no_longer_running':
+    'The batch stopped running before this run closed it, so its state was left as it is. {successful} of {total} documents were processed, and they stay processed.',
   // routes/invoices.ts
   'api.invoices.send_note': 'The invoice is recorded as sent; the system does not transmit email. Sending it is up to the user.',
   'error.NOT_IMPLEMENTED.cfdi_cancellation':

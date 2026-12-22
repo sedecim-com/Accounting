@@ -663,7 +663,7 @@ describe('an issued CFDI coded by hand becomes a customer invoice with its entry
         [id, f.entityId, batchId]
       );
       expect(queued.rowCount).toBe(1);
-      expect(await new PreRegistrationService().processBatch(batchId, f.userId, f.entityId))
+      expect(await new PreRegistrationService().processBatch(batchId, f.userId, f.entityId, ['*']))
         .toMatchObject({ total: 1, successful: 0, failed: 1, errors: [{ id }] });
       expect(await ledger()).toEqual(before);
       expect(await row()).toBe('error');
