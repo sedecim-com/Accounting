@@ -87,7 +87,9 @@ export {
   borderRegionOfMonth,
   layoutForYear,
   notCreditableByGroup,
+  returnsAboveActs,
   serializeSatBatch,
+  splitCreditNotes,
   toWholeUnits,
   type LayoutAnswer,
 } from './sat-batch.js';
