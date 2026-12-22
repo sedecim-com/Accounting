@@ -69,6 +69,12 @@ beforeAll(async () => {
     draftRow('0.92', 'pending_review'),
     // Bucket 0.50-0.69: 1 rechazado (el modelo dudó y con razón).
     draftRow('0.60', 'rejected', { review_notes: 'no clasificable' }),
+    // Bucket 0.80-0.89 (MNE-001-293): 10 approved, 6 by a person and 4 by the
+    // threshold, and one the ingest rejected by itself.
+    ...Array.from({ length: 6 }, () => draftRow('0.80', 'approved', { reviewed_by: 'victor@example.test' })),
+    ...Array.from({ length: 4 }, () =>
+      draftRow('0.88', 'approved', { reviewed_by: 'victor@example.test', review_notes: 'auto-post by threshold (confidence 0.88)' })),
+    draftRow('0.82', 'rejected', { reviewed_by: 'system:ingest', review_notes: 'Born without its CFDI link (#318)' }),
   ];
   for (const d of drafts) {
     await query(
@@ -156,17 +162,27 @@ describe('ai stats reconstruye la calibración del rastro real', () => {
     expect(alto!.auto_posteados).toBe(1);
     expect(alto!.rechazados).toBe(1);
     expect(alto!.pendientes).toBe(1);
-    // decididos 5, aprobados 4 → 0.800; confianza media de decididos = 0.92
-    expect(alto!.tasa_aprobacion).toBe('0.800');
-    expect(alto!.delta).toBe('0.120');
+    // A person decided 3 (0.92, 0.91 and 0.90) and approved 2: the threshold's
+    // 0.94 and the policy's 0.93 enter neither the rate nor the mean (MNE-001-293).
+    expect(alto!.tasa_aprobacion).toBe('0.667');
+    expect(alto!.confianza_media).toBe('0.910');
+    expect(alto!.delta).toBe('0.243');
+
+    // Four auto-posted and six approved by a person: the rate counts the six.
+    const mid = est.buckets.find((b) => b.bucket === '0.80-0.89')!;
+    expect(mid).toMatchObject({
+      aprobados_humano: 6, auto_posteados: 4, rechazados: 0, system_rejected: 1,
+      tasa_aprobacion: '1.000', confianza_media: '0.800', delta: '-0.200',
+    });
 
     const bajo = est.buckets.find((b) => b.bucket === '0.50-0.69');
     expect(bajo!.tasa_aprobacion).toBe('0.000');
 
     const r = est.resumen;
-    // decididos 6: 2 humano + 2 rechazados → intervención 4/6
-    expect(r.decididos).toBe(6);
-    expect(r.tasa_intervencion_humana).toBe('0.667');
+    // 17 decided: a person approved 8 and rejected 2 → 10/17.
+    expect(r.decididos).toBe(17);
+    expect(r.system_rejected).toBe(1);
+    expect(r.tasa_intervencion_humana).toBe('0.588');
     expect(r.costo_por_borrador_usd).toBe('0.045000');
     expect(r.duracion_promedio_ms).toBe(1000);
     expect(r.eventos.sospecha).toBe(1);
