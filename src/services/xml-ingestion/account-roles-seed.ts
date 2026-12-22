@@ -104,12 +104,12 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
   {
     code: '1150', name: 'Anticipo a Proveedores', account_type: 'asset',
     normal_balance: 'debit', fs_category: 'current_assets', parent: '1100',
-    description: 'Anticipos pagados: es un derecho a recibir el bien o servicio, no un gasto.',
+    description: 'Advances paid: a right to receive the goods or service, not an expense.',
   },
   {
     code: '1160', name: 'Pagos Anticipados', account_type: 'asset',
     normal_balance: 'debit', fs_category: 'current_assets', parent: '1100',
-    description: 'Seguros, rentas y suscripciones que cubren periodos futuros; se devengan mes a mes.',
+    description: 'Insurance, rent and subscriptions that cover future periods; they are expensed month by month.',
   },
   {
     code: '1165', name: 'IEPS Acreditable', account_type: 'asset',
