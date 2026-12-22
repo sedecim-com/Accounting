@@ -1,5 +1,5 @@
 -- ============================================================
--- 409 · A PAYMENT APPLICATION STORES THE IEPS IT RELEASED (#694 part 2, MNE-001-495)
+-- 399 · A PAYMENT APPLICATION STORES THE IEPS IT RELEASED (#694 part 2, MNE-001-495)
 --
 -- A received IEPS is creditable only once it is paid to whoever transferred it
 -- (LIEPS art. 4o., fr. V). Under the panel key `tratamiento_ieps = acreditable`
@@ -13,7 +13,7 @@
 -- gives back exactly that, and the cap nets the live applications' amounts. It
 -- is in the functional currency, as the pending account holds it.
 --
--- From 409 every application a payment or an apply posts stores it, 0
+-- From 399 every application a payment or an apply posts stores it, 0
 -- included. NULL means a row written before this migration, which released no
 -- IEPS (nothing did), so the readers take it as 0 and there is no backfill.
 -- It stays inert until the pending role exists (#694 part 3): with nothing
@@ -34,4 +34,4 @@ ALTER TABLE payment_applications
         CHECK (ieps_reclass_amount IS NULL OR ieps_reclass_amount >= 0);
 
 COMMENT ON COLUMN payment_applications.ieps_reclass_amount IS
-    'The received IEPS this application moved from its pending role to ieps_acreditable (LIEPS art. 4o. fr. V; MNE-001-495), in the functional currency, stored so an unapply gives back exactly that. 0 when it moved none; NULL on a row written before 409, which moved none either.';
+    'The received IEPS this application moved from its pending role to ieps_acreditable (LIEPS art. 4o. fr. V; MNE-001-495), in the functional currency, stored so an unapply gives back exactly that. 0 when it moved none; NULL on a row written before 399, which moved none either.';

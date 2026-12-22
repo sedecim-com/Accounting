@@ -20,7 +20,7 @@ import { queryReceivedIepsParkedByBill } from '../reporting/report-service.js';
 // treatment makes it creditable, the bill parks its IEPS in the pending role
 // (part 3 seeds it, 1166); each payment moves its pro rata share to the
 // creditable role (1165), in the payment's own entry, so a reversal mirrors
-// it, and stores it on the application (`ieps_reclass_amount`, migration 409).
+// it, and stores it on the application (`ieps_reclass_amount`, migration 399).
 //
 // THE BASE is the bill's whole IEPS: its CFDI's 003 transfers, never the
 // header, which holds the VAT alone (MNE-001-488). The share is the

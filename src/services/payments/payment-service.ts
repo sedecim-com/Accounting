@@ -4289,7 +4289,7 @@ export async function unapplyVendorPayment(
     // written before 341 stores NULL, read as 0, because its VAT never left.
     const discountIva = live.rows.reduce((s, r) => s.plus(r.discount_iva_amount), new Decimal(0));
     // MNE-001-495: the received IEPS the rows made creditable goes back to its pending role; a row
-    // written before 409 stores NULL, read as 0, because it released none.
+    // written before 399 stores NULL, read as 0, because it released none.
     const ieps = live.rows.reduce((s, r) => s.plus(r.ieps_reclass_amount), new Decimal(0));
     const ids = live.rows.map((r) => r.id);
     const reopened = amount.plus(discount);
