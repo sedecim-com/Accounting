@@ -1,17 +1,24 @@
 import Decimal from 'decimal.js';
 import { query } from '../../../database/connection.js';
-import { NotFoundError, ValidationError } from '../../../utils/errors.js';
+import { NotFoundError, ValidationError, textIn } from '../../../utils/errors.js';
 
 // ============================================================
-// IMSS IDSE Adapter — affiliation movements (movimientos afiliatorios)
+// A DRAFT OF THE IMSS AFFILIATION MOVEMENTS, FOR REVIEW
+//
+// It is NOT the file the IDSE takes (MNE-001-1222, #1330, as MNE-001-929 did for
+// the SUA). The record below is this system's own: one layout for every
+// movement, with the fields a person needs to check it. The IMSS's official
+// layout is not versioned in this repository, so nothing here has been
+// compared against it. The file says so in its first line and in its name,
+// and the answer carries `official_layout: false`.
+//
 // Handles: alta (registration), baja (termination), salary modification (MSC).
-// IDSE is IMSS Desktop with SOAP web service via certificate-based auth.
 // Movement types:
 //   08 = Employee registration (alta)
 //   02 = Employee termination (baja)
 //   07 = Salary modification (MSC)
 //   11 = Rehire (reingreso)
-// Format: fixed-width TXT batch file uploaded to IDSE portal.
+// Format: one note line, then one fixed-width record of 270 characters each.
 // ============================================================
 
 export type ImssMovementType = 'alta' | 'baja' | 'mod_salario' | 'reingreso';
@@ -55,15 +62,35 @@ function ddmmyyyy(iso: string): string {
   return `${d}${m}${y}`;
 }
 
+/** What opens the line that is a note and not a record: a record opens with the employer registration. */
+const DRAFT_NOTE_MARK = '# ';
+
+/** The name the draft is offered under: what it is, the entity and the batch. */
+function draftFileName(entityId: string, serial: number): string {
+  return `borrador_idse_${entityId.slice(0, 8)}_${serial}.txt`;
+}
+
 /**
- * Generate IDSE batch file. Each record is 270 chars fixed-width.
- * Real IDSE layouts vary by movement type — this captures the most common fields.
+ * The first line of the draft: what the file is, and that it is not the one to
+ * upload. Spanish whoever asks for it, as every delivered file (MNE-001-830).
+ */
+function draftFirstLine(count: number): string {
+  return DRAFT_NOTE_MARK + textIn({ key: 'payroll.idse.draft.first_line', params: { count } }, 'es');
+}
+
+/**
+ * The draft of the movements: its note, then one record of 270 characters per
+ * movement. `record_count` counts the movements, never the note.
+ *
+ * CONTRACT: `official_layout` is false until the IMSS's own layout is in the
+ * repository with its source; a caller must not offer the content as an
+ * upload while it is.
  */
 export async function generateIdseBatch(
   tenantId: string,
   entityId: string,
   movements: ImssMovement[]
-): Promise<{ content: string; record_count: number; batch_id: string }> {
+): Promise<{ content: string; file_name: string; official_layout: false; record_count: number; batch_id: string }> {
   // SECURITY: the tenant and the entity go inside the SQL of both reads
   // (MNE-001-640, invariant 4 of AGENTS.md). An employee the scope does not
   // reach refuses the whole batch as not found, before anything is written:
@@ -126,7 +153,7 @@ export async function generateIdseBatch(
     }
     const sbcCents = sbcForMov.times(100).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toFixed(0);
 
-    // IDSE fixed-width record (simplified layout)
+    // This system's record of a movement, not the IMSS's layout.
     const line =
       pad(rp, 11) +                                             // 1-11   Employer registration number (registro patronal)
       pad(e.nss, 11) +                                          // 12-22  NSS
@@ -144,8 +171,9 @@ export async function generateIdseBatch(
     records.push(line);
   }
 
-  const batchId = `IDSE-${Date.now()}`;
-  const content = records.join('\r\n') + '\r\n';
+  const serial = Date.now();
+  const batchId = `IDSE-${serial}`;
+  const content = [draftFirstLine(records.length), ...records].join('\r\n') + '\r\n';
 
   await query(
     `INSERT INTO tax_form_filings (tenant_id, entity_id, form_type, tax_year, status, data)
@@ -157,7 +185,13 @@ export async function generateIdseBatch(
     })]
   );
 
-  return { content, record_count: records.length, batch_id: batchId };
+  return {
+    content,
+    file_name: draftFileName(entityId, serial),
+    official_layout: false,
+    record_count: records.length,
+    batch_id: batchId,
+  };
 }
 
 // submitIdseBatch was REMOVED. It fabricated a folio from Date.now() and
@@ -166,6 +200,7 @@ export async function generateIdseBatch(
 // the alta or baja had been filed, and an unfiled baja keeps accruing
 // cuotas on a worker who left.
 //
-// The batch this module generates is a real file. Upload it yourself at
-// idse.imss.gob.mx and keep the acuse IMSS returns — that acuse, not
-// anything mnemosine can produce, is the proof the movement was filed.
+// The draft this module generates is for a person to check the movements
+// against. File them yourself at idse.imss.gob.mx and keep the acuse IMSS
+// returns — that acuse, not anything mnemosine can produce, is the proof
+// the movement was filed.

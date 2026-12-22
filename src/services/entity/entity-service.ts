@@ -418,6 +418,15 @@ export async function createEntity(
 
   const run = async (client: pg.PoolClient): Promise<CreateEntityResult> => {
     const { tenantId } = await resolveTenantForCreation(client, input.tenantId, name);
+    // SECURITY: everything below belongs to that tenant, so under mnemosine_app it
+    // is written in its context, local to this transaction, as createTenant does
+    // (MNE-001-1223). Only when none is set: a caller already scoped to another
+    // tenant keeps its scope, and the policies refuse it.
+    await client.query(
+      `SELECT set_config('app.current_tenant', $1, true)
+        WHERE COALESCE(current_setting('app.current_tenant', true), '') = ''`,
+      [tenantId]
+    );
 
     const duplicate = await client.query<{ id: string; name: string }>(
       'SELECT id, name FROM legal_entities WHERE tenant_id = $1 AND tax_id = $2',
