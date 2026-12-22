@@ -1025,7 +1025,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'employee_number {El número de empleado «{value}» no cabe: el de un empleado de México tiene de 1 a 15 caracteres sin barra vertical, como los admite el CFDI de nómina, y cualquier otro de 1 a 30} ' +
     'other {El estado de trabajo «{value}» no es la clave de un estado de México en el catálogo del SAT (JAL, CMX…)}}. No se escribió nada.',
   // ---- end of MNE-001-928 ----
-  // ---- MNE-001-1039 (#1340) · lo que el SAT rechaza de un recibo de nómina; ver en.ts ----
+  // ---- MNE-001-1039 (#1340) · what the SAT rejects of a payroll receipt; see en.ts ----
   'payroll.cfdi.party.entity_curp':
     'la CURP de {entity}, un patrón persona física (la Curp del Emisor del complemento, que el SAT exige cuando el RFC del emisor ' +
     'tiene 13 caracteres: NOM6), que se fija con `mnemosine entity edit {entity} --file <archivo>`, un objeto JSON con "curp"',
@@ -1054,7 +1054,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.employee.edit.option.sat_regime':
     'régimen del SAT (c_TipoRegimen), 02 a 13 o 99: 02, 03 o 04 con un contrato 01 a 08, del 05 al 99 con los demás',
   'help.employee.edit.option.number': 'un número de empleado nuevo, único en el despacho; el CFDI de nómina admite 15 caracteres sin barra vertical',
-  // ---- fin de MNE-001-1039 ----
+  // ---- end of MNE-001-1039 ----
   // ---- MNE-001-1029 · the payroll CFDI states SalarioDiarioIntegrado; see en.ts ----
   'payroll.cfdi.party.employee_sbc':
     'el salario diario integrado del empleado {employee} (SalarioBaseCotApor y SalarioDiarioIntegrado, el SBC con el que se calculan las cuotas del IMSS, ' +

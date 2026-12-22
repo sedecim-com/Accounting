@@ -77,7 +77,7 @@ export interface CfdiInvoice {
 }
 
 export interface IncomeCfdiInput {
-  /** The moment of issue; Fecha writes it on the wall clock of the issuer's postal code (MNE-001-768). */
+  /** The moment of issue; the CFDI states it on the wall clock of the issuer's postal code (MNE-001-768). */
   issuedAt: Date;
   invoice: CfdiInvoice;
   issuer: CfdiIssuer;

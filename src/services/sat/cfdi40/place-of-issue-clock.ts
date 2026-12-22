@@ -6,30 +6,29 @@ import { CFDI40_XSD_ROOT } from './official-xsd.js';
 // ============================================================
 // THE CLOCK OF A CFDI: THE LOCAL TIME OF ITS PLACE OF ISSUE (MNE-001-768, #1340)
 //
-// CONTRACT: `Fecha` is the moment of issue on the wall clock of the postal
-// code written in LugarExpedicion, with no offset. The Anexo 20 filling guide
-// asks for «la hora local donde se expide el comprobante», and RMF 2026 rule
-// 2.7.2.9 fr. I has the PAC refuse a Fecha older than 72 hours or in the
-// future «haciendo uso del huso horario correspondiente al Código Postal
-// registrado en el campo LugarExpedicion, conforme al catálogo “CodigoPostal”
-// del Anexo 20» (both quoted, with their sources, in src/ai/docs/mexico-cfdi.md).
+// CONTRACT: the date a CFDI states is the moment of issue on the wall clock of
+// the postal code of its place of issue, with no offset. The filling guide of
+// Annex 20 asks for the local time where the CFDI is issued, and RMF 2026 rule
+// 2.7.2.9 fr. I has the PAC refuse one older than 72 hours or in the future by
+// the time zone that the catalogue of postal codes of Annex 20 gives that code
+// (both quoted, with their sources, in src/ai/docs/mexico-cfdi.md).
 // The payroll CFDI wrote 10:00:00 of the pay date.
 //
-// WHERE THE ZONES COME FROM. That catalogue: sheets c_CodigoPostal_Parte_1 and
-// _Parte_2 of catCFDI_V_4_20261204.xls (revision 8, published 2026-01-22,
+// WHERE THE ZONES COME FROM. That catalogue: the two postal-code sheets of the
+// workbook catCFDI_V_4_20261204.xls (revision 8, published 2026-01-22,
 // SHA-256 f3a5a8c2758890414ab71720957f433f5619c3029b3ba6907535916bda02bf76).
 // Its 95,748 codes, sorted, are the 38 ranges below: consecutive codes with the
-// same «Referencias del Huso Horario» are one range. Whether a code exists is
+// same time-zone reference are one range. Whether a code exists is
 // the vendored schema's to say (catCFDI.xsd enumerates the same codes and
 // 00000), so a code between two listed ones is not given its neighbours' zone.
 //
 // OFFSETS, NOT IANA ZONES. The catalogue gives the municipalities of Janos,
 // Ascensión, Juárez, Práxedis G. Guerrero and Guadalupe -6 in winter and -7 in
-// summer. So does the Ley de los Husos Horarios (DOF 28-10-2022, last reform
+// summer. So does the time-zone law (DOF 28-10-2022, last reform
 // DOF 29-11-2022): Chihuahua is in the central zone, meridian 90 (art. 3 fr. I),
 // and in the seasonal period those five apply meridian 105 (art. 5 fr. III).
 // IANA's America/Ciudad_Juarez, the clock people there live by, has the two the
-// other way round. The table keeps the catalogue; Fecha takes -7 all year there
+// other way round. The table keeps the catalogue; a CFDI takes -7 all year there
 // (`offsetAt`): the lesser of the two readings is never in the future by either,
 // and at most one hour old, while -6 in winter would be one hour in the future
 // for a PAC that reads the clock of the city.
@@ -38,7 +37,7 @@ import { CFDI40_XSD_ROOT } from './official-xsd.js';
 // corrects it; it never takes Mexico City's clock in silence.
 // ============================================================
 
-/** One zone of the catalogue: its name there and its UTC difference, in hours, in winter and in summer. */
+/** One zone of the catalogue: its name in English and its UTC difference, in hours, in winter and in summer. */
 export interface PlaceOfIssueZone {
   readonly name: string;
   readonly winter: number;
@@ -47,12 +46,12 @@ export interface PlaceOfIssueZone {
 
 const zone = (name: string, winter: number, summer = winter): PlaceOfIssueZone => Object.freeze({ name, winter, summer });
 
-const CENTRAL = zone('Tiempo del Centro', -6);
-const PACIFIC = zone('Tiempo del Pacífico', -7);
-const SOUTHEAST = zone('Tiempo del Sureste', -5);
-const NORTHWEST = zone('Tiempo del Noroeste', -8, -7);
-const BORDER = zone('Tiempo del Centro en Frontera', -6, -5);
-const CHIHUAHUA_BORDER = zone('Tiempo del Centro en Frontera', -6, -7);
+const CENTRAL = zone('Central', -6);
+const PACIFIC = zone('Pacific', -7);
+const SOUTHEAST = zone('Southeast', -5);
+const NORTHWEST = zone('Northwest', -8, -7);
+const BORDER = zone('Central, border', -6, -5);
+const CHIHUAHUA_BORDER = zone('Central, border', -6, -7);
 
 const RANGES: readonly (readonly [from: string, to: string, zone: PlaceOfIssueZone])[] = [
   ['01000', '20999', CENTRAL],
@@ -141,7 +140,7 @@ function offsetAt(z: PlaceOfIssueZone, at: number): number {
   return at >= start && at < end ? z.summer : z.winter;
 }
 
-/** `YYYY-MM-DDThh:mm:ss`, the Fecha of a CFDI issued at that instant from that postal code. */
+/** `YYYY-MM-DDThh:mm:ss`: the date of a CFDI issued at that instant from that postal code. */
 export function cfdiTimestampAt(postalCode: string, at: Date): string {
   const z = placeOfIssueZone(postalCode);
   if (!z) {
