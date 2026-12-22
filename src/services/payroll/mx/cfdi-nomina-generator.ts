@@ -269,16 +269,22 @@ async function stampHoldingThePaycheck(
   const periodEnd = toCalendarDate(r.period_end);
   const hireDate = toCalendarDate(r.hire_date);
 
-  // Load earnings and deductions
+  // Load earnings and deductions, within the paycheck's tenant and entity
+  // (MNE-001-640, invariant 4): the scope goes inside each statement, not only
+  // inside the one that read the paycheck.
+  const childScope = [paycheckId, scope.tenantId, scope.kind === 'entity' ? scope.entityId : null];
   const earnings = await tx.query<StoredPerception>(
     `SELECT cfdi_clave_sat, amount, description, earning_type,
             is_taxable_isr, isr_exempt_amount, isr_taxable_amount, hours, days
-       FROM paycheck_earnings WHERE paycheck_id = $1`,
-    [paycheckId]
+       FROM paycheck_earnings
+      WHERE paycheck_id = $1 AND ${paycheckChildInScope('paycheck_earnings')}`,
+    childScope
   );
   const deductions = await tx.query<{ cfdi_clave_sat: string | null; amount: string; description: string | null; deduction_type: string }>(
-    `SELECT cfdi_clave_sat, amount, description, deduction_type FROM paycheck_deductions WHERE paycheck_id = $1 AND NOT is_employer_contribution`,
-    [paycheckId]
+    `SELECT cfdi_clave_sat, amount, description, deduction_type
+       FROM paycheck_deductions
+      WHERE paycheck_id = $1 AND NOT is_employer_contribution AND ${paycheckChildInScope('paycheck_deductions')}`,
+    childScope
   );
 
   const totalPercepciones = parseFloat(r.gross_earnings);
@@ -393,6 +399,19 @@ ${perceptionsNode}${deductionsNode.xml}${subsidyOtherPayment?.xml ?? ''}    </no
     fecha_timbrado: stamp.fecha_timbrado,
     no_certificado_sat: stamp.no_certificado_sat,
   };
+}
+
+/**
+ * The tenant and the entity of a paycheck's child row, as a predicate over
+ * `$2` (the tenant) and `$3` (the entity, or null under a tenant scope). A
+ * child table has no entity_id: it reaches its entity through its paycheck's
+ * employee, the road the UPDATE of the stamp takes too.
+ */
+function paycheckChildInScope(table: 'paycheck_earnings' | 'paycheck_deductions'): string {
+  return `${table}.tenant_id = $2
+       AND ($3::uuid IS NULL OR EXISTS (
+             SELECT 1 FROM employees e JOIN paychecks owner ON owner.employee_id = e.id
+              WHERE owner.id = ${table}.paycheck_id AND owner.tenant_id = $2 AND e.entity_id = $3::uuid))`;
 }
 
 /**
