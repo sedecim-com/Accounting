@@ -370,6 +370,16 @@ export const EN = {
     'Unknown VAT credit destination "{value}": one of {known}, or empty to go back to mixed.',
   'error.VALIDATION_ERROR.account_iva_credit_destination_not_expense':
     '{code} is {type}: only an expense or an asset a bill posts to states where its VAT is credited (LIVA art. 5o. fr. V).',
+  /** There is no active credential to approve anything for. */
+  'sat.unattended.error.no_efirma':
+    'This entity has no active e.firma, so there is nothing to approve. Store it with "mnemosine sat cred add".',
+  /** The credential was stored with --no-unattended: no approval lifts that. */
+  'sat.unattended.error.forbidden_by_efirma':
+    'This e.firma was stored with --no-unattended, which forbids its use with nobody present. An approval does not lift that.',
+  /** The typed RFC is not the one of the credential. */
+  'sat.unattended.error.rfc_mismatch': "What you typed is not the RFC of this entity's e.firma. Nothing was approved.",
+  'error.FORBIDDEN.sat_unattended_not_admin':
+    'Only an owner or an administrator with access to this entity may approve the unattended use of its e.firma.',
   'error.FORBIDDEN.account_iva_credit_destination_not_admin':
     'The administrator of the entity answers where the VAT of {code} is credited: it takes a user with settings:manage on this entity.',
   'filing.workpaper.iva.finding_proration_by_destination':
@@ -4946,7 +4956,7 @@ export const EN = {
   'policy.efirma_anomaly_action.why':
     'When the access pattern looks wrong I can block the credential or just alert. Blocking protects but a false positive takes down your sync; alerting never interrupts but needs someone watching.',
   'policy.efirma_anomaly_action.what':
-    'It decides what happens the moment an anomaly is detected.',
+    'It decides what happens the moment an anomaly is detected. With nobody present, at the daily limit I deny the access whatever you choose here.',
   'policy.efirma_anomaly_action.if_skipped':
     'I only alert. If nobody is watching the alerts, an abnormal access could continue unnoticed.',
   'policy.efirma_anomaly_action.option.bloquear':

@@ -22,6 +22,7 @@ import {
 } from '../../src/services/fiscal-credentials/service.js';
 import { serializeMaterial } from '../../src/services/fiscal-credentials/certificate.js';
 import { query } from '../../src/database/connection.js';
+import { getPolicy } from '../../src/services/policy/policy-service.js';
 import { setVaultForTesting, type SecretVault } from '../../src/services/vault/index.js';
 
 const mockQuery = query as unknown as Mock;
@@ -62,14 +63,19 @@ function fakeVault(overrides: Partial<SecretVault> = {}): SecretVault & { get: M
   } as never;
 }
 
-/** Queues: active credential, rate limit count, and the log inserts. */
+const GRANT = { id: 'grant-1', credentialId: 'cred-1', operation: 'sat_metadata_sync', mode: 'always' };
+
+/** Queues: active credential, the live approval, rate limit count, and the log inserts. */
 function queueHappyPath(row = ROW, usedToday = '0') {
   mockQuery.mockResolvedValueOnce({ rows: [row] });        // SELECT credential
+  mockQuery.mockResolvedValueOnce({ rows: [GRANT] });      // SELECT approval (unattended)
   mockQuery.mockResolvedValueOnce({ rows: [{ n: usedToday }] }); // rate limit
   mockQuery.mockResolvedValue({ rows: [], rowCount: 1 });  // logs + last_used_at
 }
 
-const OPTS = { purpose: 'sat_auth' as const, actor: 'scheduler', unattended: true };
+const OPTS = {
+  purpose: 'sat_auth' as const, actor: 'scheduler', unattended: true, operation: 'sat_metadata_sync' as const,
+};
 
 beforeEach(() => {
   mockQuery.mockReset();
@@ -145,6 +151,47 @@ describe('withCredential — denial policies', () => {
     await expect(
       withCredential('entity-1', 'tenant-a', { ...OPTS, unattended: true }, async () => null)
     ).rejects.toThrow(/operator must be present/);
+  });
+
+  // MNE-001-429 (#441): unattended_access is not enough by itself.
+  it.each([
+    ['nobody approved it', OPTS, []],
+    ['the approval is for another credential', OPTS, [{ ...GRANT, credentialId: 'cred-0' }]],
+    ['the run does not say what it is for', { ...OPTS, operation: undefined }, [GRANT]],
+    ['the purpose is another one, sealing included', { ...OPTS, purpose: 'seal_anexo24' as const }, [GRANT]],
+  ])('denies unattended use, before the vault, when %s', async (_why, opts, grants) => {
+    const vault = fakeVault();
+    setVaultForTesting(vault);
+    mockQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes('FROM fiscal_credential_unattended_grants')) return { rows: grants };
+      if (sql.includes('FROM fiscal_credentials')) return { rows: [ROW] };
+      if (sql.includes('count(*)')) return { rows: [{ n: '0' }] };
+      return { rows: [], rowCount: 1 };
+    });
+
+    await expect(withCredential('entity-1', 'tenant-a', opts, async () => null)).rejects.toMatchObject({
+      reason: 'unattended_not_approved',
+    });
+    expect(vault.get).not.toHaveBeenCalled();
+    const log = mockQuery.mock.calls.find((c) => String(c[0]).includes('INSERT INTO fiscal_credential_access_log'));
+    expect(log![1]).toEqual(expect.arrayContaining(['denied', 'unattended_not_approved', true]));
+  });
+
+  it('writes the approval an unattended use ran under', async () => {
+    setVaultForTesting(fakeVault());
+    queueHappyPath();
+    await withCredential('entity-1', 'tenant-a', OPTS, async () => null);
+    const log = mockQuery.mock.calls.find((c) => String(c[0]).includes('INSERT INTO fiscal_credential_access_log'));
+    expect(log![1]).toEqual(expect.arrayContaining(['success', 'grant-1']));
+  });
+
+  it('denies an unattended use at the cap even when the panel says alertar', async () => {
+    const vault = fakeVault();
+    setVaultForTesting(vault);
+    vi.mocked(getPolicy).mockResolvedValueOnce({ key: 'efirma_accion_anomalia', value: 'alertar' } as never);
+    queueHappyPath(ROW, '24');
+    await expect(withCredential('entity-1', 'tenant-a', OPTS, async () => null)).rejects.toMatchObject({ reason: 'rate_limit' });
+    expect(vault.get).not.toHaveBeenCalled();
   });
 
   it('allows ATTENDED use even when unattended use is forbidden', async () => {

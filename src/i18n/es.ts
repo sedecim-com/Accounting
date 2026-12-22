@@ -311,6 +311,13 @@ export const ES: Record<keyof typeof EN, string> = {
     'Destino del IVA acreditable desconocido "{value}": uno de {known}, o vacío para volver a mixto.',
   'error.VALIDATION_ERROR.account_iva_credit_destination_not_expense':
     '{code} es {type}: sólo un gasto o un activo al que va un gasto declara dónde se acredita su IVA (LIVA art. 5o. fr. V).',
+  'sat.unattended.error.no_efirma':
+    'Esta entidad no tiene una e.firma activa, así que no hay nada que aprobar. Guárdala con "mnemosine sat cred add".',
+  'sat.unattended.error.forbidden_by_efirma':
+    'Esta e.firma se guardó con --no-unattended, que prohíbe usarla sin nadie presente. Una aprobación no levanta esa prohibición.',
+  'sat.unattended.error.rfc_mismatch': 'Lo que escribiste no es el RFC de la e.firma de esta entidad. No se aprobó nada.',
+  'error.FORBIDDEN.sat_unattended_not_admin':
+    'Sólo un dueño o un administrador con acceso a esta entidad puede aprobar el uso desatendido de su e.firma.',
   'error.FORBIDDEN.account_iva_credit_destination_not_admin':
     'Dónde se acredita el IVA de {code} lo responde el administrador de la entidad: hace falta un usuario con settings:manage en esta entidad.',
   'filing.workpaper.iva.finding_proration_by_destination':
@@ -4541,7 +4548,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.efirma_anomaly_action.why':
     'Cuando el patrón de acceso se ve mal puedo bloquear la credencial o sólo alertar. Bloquear protege pero un falso positivo tumba tu sincronización; alertar nunca interrumpe pero necesita a alguien vigilando.',
   'policy.efirma_anomaly_action.what':
-    'Decide qué pasa en el momento en que se detecta una anomalía.',
+    'Decide qué pasa en el momento en que se detecta una anomalía. Sin nadie presente, al llegar al límite diario niego el acceso, elijas lo que elijas aquí.',
   'policy.efirma_anomaly_action.if_skipped':
     'Sólo alerto. Si nadie vigila las alertas, un acceso anormal podría seguir sin que nadie lo note.',
   'policy.efirma_anomaly_action.option.bloquear':

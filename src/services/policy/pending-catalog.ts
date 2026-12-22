@@ -3021,7 +3021,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whyAsking:
       'When the access pattern looks wrong I can block the credential or just alert. Blocking protects but a false positive takes down your sync; alerting never interrupts but needs someone watching.',
     whatIDo:
-      'It decides what happens the moment an anomaly is detected.',
+      'It decides what happens the moment an anomaly is detected. With nobody present, at the daily limit I deny the access whatever you choose here.',
     ifSkipped:
       'I only alert. If nobody is watching the alerts, an abnormal access could continue unnoticed.',
     priority: 18,
