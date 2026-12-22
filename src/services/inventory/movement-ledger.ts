@@ -32,6 +32,9 @@ export const INVENTORY_RECOST_PRODUCER = 'mnemosine/inventory-recost';
 /** The source an automatic re-costing entry carries (an engine's, engine-origin.ts). */
 export const INVENTORY_RECOST_SOURCE = 'inventory_recost';
 
+/** The source of a `cost_adjustment` a person approved as a write-down to net realizable value, or its recovery (MNE-001-1212). */
+export const INVENTORY_NRV_SOURCE = 'nrv_draft';
+
 /** The reference that ties a re-costing draft to its item. */
 export function recostReference(itemId: string): string {
   return `inventory-recost:${itemId}`;
@@ -106,9 +109,9 @@ export interface StoredMovement extends InventoryMovementInput {
 
 /** Every movement of the item, recost rows included, in replay order. */
 export async function loadMovements(client: pg.PoolClient, scope: InventoryScope, itemId: string): Promise<StoredMovement[]> {
-  const r = await client.query<{ id: string; seq: string; date: string; kind: StoredMovement['kind']; quantity: string; value: string; corrects: string | null; reverses: string | null }>(
+  const r = await client.query<{ id: string; seq: string; date: string; kind: StoredMovement['kind']; quantity: string; value: string; corrects: string | null; reverses: string | null; source: string | null }>(
     `SELECT id, seq::text AS seq, movement_date::text AS date, kind, quantity::text AS quantity,
-            value::numeric(19,2)::text AS value, corrects_movement_id AS corrects, reverses_movement_id AS reverses
+            value::numeric(19,2)::text AS value, corrects_movement_id AS corrects, reverses_movement_id AS reverses, source_type AS source
        FROM inventory_movements
       WHERE item_id = $1 AND entity_id = $2 AND tenant_id = $3
       ORDER BY movement_date, seq`,
@@ -117,6 +120,7 @@ export async function loadMovements(client: pg.PoolClient, scope: InventoryScope
   return r.rows.map((m) => ({
     id: m.id, seq: Number(m.seq), movementDate: m.date, kind: m.kind,
     quantity: new Decimal(m.quantity).toString(), value: m.value, correctsMovementId: m.corrects, reversesMovementId: m.reverses,
+    writedown: m.kind === 'cost_adjustment' && m.source === INVENTORY_NRV_SOURCE,
   }));
 }
 

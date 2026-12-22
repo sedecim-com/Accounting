@@ -637,6 +637,31 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 26,
   },
   {
+    // MNE-001-1212 (#1464, part 11 of 14) · Where the write-down of an item to
+    // its net realizable value is credited. Reader: `readNrvWritedownCredit`
+    // (inventory/nrv-record.ts), once for each `inventory nrv record`; an
+    // answer outside the options is refused there, never read as the default.
+    key: 'inventory_nrv_writedown_credit',
+    textKey: 'inventory_nrv_writedown_credit',
+    category: 'contable',
+    question: 'When an inventory item is worth less than its cost, is the write-down credited to an allowance or to the inventory itself?',
+    impact:
+      'Governs which account `inventory nrv record` credits when the net realizable value a person captures is below cost; nrv-record.ts reads it once for each capture. With "allowance" the write-down goes to the account of the estimacion_inventario role (1149): the item keeps its cost, a later sale leaves at that cost, and the next capture releases what the units sold no longer need. With "direct" it goes to the inventory account of the item (1140), and a later sale leaves at the written-down cost. Either way it waits as a draft for a person to approve, and a recovery never exceeds what was written down.',
+    options: [
+      { value: 'allowance', label: 'An allowance (1149): the item keeps its cost' },
+      { value: 'direct', label: 'The inventory itself (1140): the item takes the lower cost' },
+    ],
+    defaultValue: 'allowance',
+    defaultRationale:
+      'NIF C-4, as the registry manual of this system summarises it, carries inventory at the lower of cost and net realizable value; IAS 2, as the IFRS manual of this system carries it, admits crediting the write-down to an allowance or directly to the inventory, and makes the recovery mandatory up to the original cost. Between the two, the allowance is the conservative option of ADR-0006 by the reading of this system, not by the norm: it keeps the cost of each item in sight, so the recovery is capped without rebuilding it. Crediting the inventory is also admitted, and stays for the firm that decides it.',
+    whyAsking:
+      'Both credits are admitted and leave the same total on the balance sheet. They differ in where the write-down is seen and in the cost at which the units leave when they are sold.',
+    whatIDo:
+      'When you capture the net realizable value of an item with its source, I compare it with its cost and leave the write-down, or its recovery, as a draft. I never estimate the figure.',
+    ifSkipped: 'Each write-down is proposed against the allowance (1149).',
+    priority: 27,
+  },
+  {
     key: 'cfdi_periodo_cerrado',
     textKey: 'cfdi_from_closed_period',
     category: 'contable',

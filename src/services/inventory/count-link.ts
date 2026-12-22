@@ -83,7 +83,7 @@ const movesUnits = (m: StoredMovement): boolean => m.kind !== 'recost';
 export const lastUnitSeq = (rows: readonly StoredMovement[]): number => nextSeq(rows.filter(movesUnits)) - 1;
 
 /** The movements the shelf held by `date`: a reversal goes with the movement it takes back. */
-function rowsAt(rows: readonly StoredMovement[], date: string): StoredMovement[] {
+export function rowsAt(rows: readonly StoredMovement[], date: string): StoredMovement[] {
   const dates = new Map(rows.map((m) => [m.id, m.movementDate]));
   return rows.filter((m) =>
     movesUnits(m) && (m.kind === 'reversal' ? dates.get(m.reversesMovementId ?? '') ?? m.movementDate : m.movementDate) <= date);

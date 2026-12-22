@@ -1489,6 +1489,72 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.INVENTORY_COUNT_NOT_REVERSIBLE':
     'La póliza {entry} ajustó el artículo {code} a un conteo físico: reversarla o anularla sola devolvería el importe a la cuenta de inventario mientras el artículo conserva las unidades contadas. Corrígelo con otro conteo del artículo a la fecha que quieras, mnemosine inventory count record {code} --counted <n> --as-of <fecha> --source "...": la diferencia espera como su propio borrador. No se escribió nada.',
   // ---- end of MNE-001-1211 ----
+  // ---- MNE-001-1212 (#1464, part 11 of 14) · the net realizable value of an item and its write-down; see en.ts ----
+  'policy.inventory_nrv_writedown_credit.question':
+    'Cuando un artículo de inventario vale menos que su costo, ¿la baja se abona a una estimación o al propio inventario?',
+  'policy.inventory_nrv_writedown_credit.impact':
+    'Rige qué cuenta abona `inventory nrv record` cuando el valor neto de realización que captura una persona queda debajo del costo; nrv-record.ts la lee una vez por cada captura. Con "allowance" la baja va a la cuenta del rol estimacion_inventario (1149): el artículo conserva su costo, una venta posterior sale a ese costo y la siguiente captura libera lo que las unidades vendidas ya no necesitan. Con "direct" va a la cuenta de inventario del artículo (1140), y una venta posterior sale al costo ya rebajado. En los dos casos espera como borrador a que una persona lo apruebe, y una recuperación nunca excede lo que se dio de baja.',
+  'policy.inventory_nrv_writedown_credit.rationale':
+    'La NIF C-4, como la resume el manual de registro de este sistema, lleva el inventario al menor entre costo y valor neto de realización; la NIC 2, como la lleva el manual de NIIF de este sistema, admite abonar la baja a una estimación o directamente al inventario, y hace obligatoria la recuperación hasta el costo original. Entre las dos, la estimación es la opción conservadora del ADR-0006 por lectura de este sistema, no por la norma: deja a la vista el costo de cada artículo, así que la recuperación se topa sin reconstruirlo. Abonar al inventario también se admite, y queda para el despacho que lo decida.',
+  'policy.inventory_nrv_writedown_credit.why':
+    'Los dos abonos se admiten y dejan el mismo total en el balance. Cambian dónde se ve la baja y a qué costo salen las unidades cuando se venden.',
+  'policy.inventory_nrv_writedown_credit.what':
+    'Cuando capturas el valor neto de realización de un artículo con su fuente, lo comparo con su costo y dejo la baja, o su recuperación, como borrador. Nunca estimo la cifra.',
+  'policy.inventory_nrv_writedown_credit.if_skipped':
+    'Cada baja se propone contra la estimación (1149).',
+  'policy.inventory_nrv_writedown_credit.option.allowance':
+    'Una estimación (1149): el artículo conserva su costo',
+  'policy.inventory_nrv_writedown_credit.option.direct':
+    'El propio inventario (1140): el artículo toma el costo rebajado',
+  'error.INVENTORY_NRV_CREDIT_UNKNOWN':
+    '"{value}" no es una respuesta de inventory_nrv_writedown_credit: una baja se abona a una de {options}. Corrígela con mnemosine pending. No se escribió nada.',
+  'error.INVENTORY_NRV_RECOVERY_US_GAAP':
+    'La recuperación de {amount} del artículo {code} no se propone en libros US GAAP: los manuales de este sistema no llevan la regla de US GAAP sobre ella, y espera el trabajo de Estados Unidos de la liberación 1.2. La baja se queda como está. No se escribió nada.',
+  'error.INVENTORY_NRV_NOT_REVERSIBLE':
+    'La póliza {entry} dio de baja el artículo {code} a su valor neto de realización, o lo recuperó: reversarla o anularla sola dejaría al artículo, o a la baja de la que parte su siguiente captura, sin cuadrar con los libros. Corrígela con otra captura, mnemosine inventory nrv record {code} --nrv <importe> --as-of <fecha> --source "...", con su misma fecha o una posterior: la diferencia espera como su propio borrador. No se escribió nada.',
+  'error.MISSING_ROLE_ACCOUNT.inventory_nrv':
+    'La entidad no tiene cuenta para el rol {role}, que necesita la baja de un artículo a su valor neto de realización. Asígnala con mnemosine account role set {role} <cuenta>, o siembra los roles que faltan con mnemosine account role seed. No se escribió nada.',
+  'inventory.nrv.amount_invalid':
+    '"{amount}" no es un valor neto de realización: es un importe de cero o más, al centavo, por todas las unidades en existencia. No se escribió nada.',
+  'inventory.nrv.date_invalid':
+    '"{date}" no es una fecha; --as-of lleva AAAA-MM-DD. No se escribió nada.',
+  'inventory.nrv.source_required':
+    'Un valor neto de realización dice de dónde sale (--source): la lista de precios, la oferta, la venta posterior. No se escribió nada.',
+  'inventory.nrv.draft_open':
+    'Un valor neto de realización de {code} ya espera como borrador {draft}: apruébalo o recházalo en mnemosine review y registra la cifra otra vez. No se escribió nada.',
+  'inventory.nrv.later_recorded':
+    'El artículo {code} ya tiene una baja o recuperación aprobada con fecha {last}, posterior a {date}: la que está en pie se midió a esa fecha. Registra la cifra al {last} o después. No se escribió nada.',
+  'inventory.nrv.period_closed':
+    'El valor neto de realización de {code} al {date} cambia su baja en {amount}, y {date} no está en un periodo abierto, así que su borrador nunca podría contabilizarse. Abre el periodo, o registra la cifra a una fecha de un periodo abierto. No se escribió nada.',
+  'inventory.nrv.draft_stale':
+    'Lo que tenía el artículo {code} al {date} cambió después de registrar su valor neto de realización: entonces {quantity} unidades con costo de {cost} y {written} dados de baja, ahora {now_quantity} unidades con {now_cost} y {now_written}. No se contabilizó nada: rechaza el borrador y registra la cifra otra vez.',
+  'inventory.nrv.correction_moves_writedown':
+    'La corrección cambia la baja de {code}: su borrador lleva fecha {date} y mueve {amount} en {account}. Sólo se puede corregir el lado de resultados de la póliza. No se contabilizó nada: apruébalo así, o recházalo y registra la cifra otra vez.',
+  'inventory.nrv.no_change':
+    'Las {quantity} unidades de {code} al {date} cuestan {cost} y su valor neto de realización es {nrv}: la baja que está en pie, {written}, es la necesaria. No hay nada que proponer y no se escribió nada.',
+  'inventory.nrv.write_down':
+    'Las {quantity} unidades de {code} al {date} cuestan {cost} y su valor neto de realización es {nrv}: una baja de {amount}, con abono a {accounts}',
+  'inventory.nrv.recovery':
+    'Las {quantity} unidades de {code} al {date} cuestan {cost} y su valor neto de realización es {nrv}: de los {written} dados de baja se recuperan {amount} en {accounts}',
+  'inventory.nrv.drafted':
+    'El borrador {draft} espera en mnemosine review; no se contabiliza nada hasta que una persona lo apruebe.',
+  'help.inventory.nrv.description':
+    'El valor neto de realización de un artículo contra su costo',
+  'help.inventory.nrv.record.description':
+    'Registra el valor neto de realización de las unidades en existencia de un artículo a una fecha; una baja o su recuperación espera como borrador a que una persona la apruebe',
+  'help.inventory.nrv.record.argument.code':
+    'el código del artículo',
+  'help.inventory.nrv.record.option.nrv':
+    'el valor neto de realización de todas las unidades en existencia, no de una: cero o más, al centavo',
+  'help.inventory.nrv.record.option.as_of':
+    'la fecha de la cifra (AAAA-MM-DD), por lo común el último día del periodo; se compara con el costo al final de ese día',
+  'help.inventory.nrv.record.option.source':
+    'de dónde sale la cifra: la lista de precios, la oferta, la venta posterior',
+  'help.inventory.nrv.record.option.json':
+    'salida JSON',
+  'help.inventory.nrv.record.footer':
+    'El valor neto de realización es el precio de venta estimado menos los costos de terminar y de vender; lo captura una persona, aquí nunca se estima. Si queda debajo del costo de las unidades en existencia a esa fecha, la diferencia se propone como baja en la cuenta del rol ajuste_inventario, con abono según conteste inventory_nrv_writedown_credit: a la estimación (allowance, por omisión) o al inventario del artículo (direct). Una cifra posterior que necesita menos propone la recuperación, nunca más de lo que se dio de baja. No se contabiliza nada hasta que una persona apruebe el borrador en mnemosine review, y un periodo con ese borrador pendiente no se cierra.\n\nEjemplos:\n  mnemosine inventory nrv record SODA-600 --nrv 1450.00 --as-of 2026-03-31 --source "lista de precios de marzo" --entity "Acme SA"\n  mnemosine inventory nrv record SODA-600 --nrv 1560.00 --as-of 2026-04-30 --source "lista de precios de abril" --json',
+  // ---- end of MNE-001-1212 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together; see en.ts ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':
     '{asset} está en estado {status}: no hay una baja aprobada que siga en pie, así que no hay nada que deshacer. No se escribió nada.',
@@ -12378,7 +12444,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'inventory.costing.duplicate_seq':
     'Los movimientos {other} y {movement} comparten el orden de captura {seq}; desempata dentro de una fecha, así que cada movimiento de un artículo lleva el suyo.',
   'inventory.costing.kind_not_replayed':
-    'El movimiento {movement} es un {kind}; la repetición del costo sólo maneja movimientos opening, receipt, sale, sale_return, count_adjustment, recost y reversal.',
+    'El movimiento {movement} es un {kind}; la repetición del costo sólo maneja movimientos opening, receipt, sale, sale_return, count_adjustment, recost y reversal, y el cost_adjustment que es una baja a valor neto de realización.',
   'inventory.costing.bad_date': 'El movimiento {movement} tiene la fecha «{date}»; la fecha de un movimiento se escribe AAAA-MM-DD.',
   'inventory.costing.quantity_too_fine':
     'El movimiento {movement} tiene la cantidad «{quantity}»; una cantidad es un número con cuatro decimales a lo más.',

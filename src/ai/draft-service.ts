@@ -20,6 +20,7 @@ import { assetOfDisposalDraft, closeDisposedAsset, type DisposalSale } from '../
 import { closeCancelledSchedule, scheduleOfCancellationDraft } from '../services/accruals/schedule-cancellation-link.js';
 import { itemOfRecostDraft, settleApprovedRecost, type RecostLine } from '../services/inventory/movement-ledger.js';
 import { itemOfCountDraft, settleApprovedCount, type CountedUnits } from '../services/inventory/count-link.js';
+import { itemOfNrvDraft, settleApprovedNrv, type CapturedNrv } from '../services/inventory/nrv-link.js';
 import {
   sujetoAutenticado,
   decidirSujeto,
@@ -82,6 +83,8 @@ export interface DraftPayload {
   recost?: RecostLine[];
   /** The units a physical count found; written only by `inventory count record` (MNE-001-1211). */
   count?: CountedUnits;
+  /** The net realizable value a person captured; written only by `inventory nrv record` (MNE-001-1212). */
+  nrv?: CapturedNrv;
 }
 
 export interface DraftRow {
@@ -785,7 +788,7 @@ async function approveDraftInternal(
   correction?: DraftCorrection,
   newVendor?: NewVendorConsent
 ): Promise<{ entryId: string; entryNumber: string }> {
-  // Entries the approval posted besides its own (a count that re-costs later movements).
+  // Entries the approval posted besides its own (a count or a write-down that re-costs later movements).
   let alsoPosted: string[] = [];
   return withTransaction(async (client) => {
     const locked = await client.query<DraftSqlRow>(
@@ -971,6 +974,16 @@ async function approveDraftInternal(
       alsoPosted = await settleApprovedCount(client, {
         itemId: countedItemId, scope: { tenantId: ctx.tenantId, entityId: ctx.entityId }, userId: reviewer.userId,
         draftId, entryId: entry.id, countedOn: draft.payload.entry_date, stored: draft.payload.count!,
+        approved: approvedPayload,
+      });
+    }
+    // MNE-001-1212: so does the draft of a net realizable value; it rolls back if
+    // what the item held at its date changed after the figure was captured.
+    const writtenDownItemId = itemOfNrvDraft(draft);
+    if (writtenDownItemId) {
+      alsoPosted = await settleApprovedNrv(client, {
+        itemId: writtenDownItemId, scope: { tenantId: ctx.tenantId, entityId: ctx.entityId }, userId: reviewer.userId,
+        draftId, entryId: entry.id, asOf: draft.payload.entry_date, stored: draft.payload.nrv!,
         approved: approvedPayload,
       });
     }

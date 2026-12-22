@@ -1460,6 +1460,47 @@ describe('inventory_cost_formula — the text names its reader, and cites C-4 an
   });
 });
 
+// MNE-001-1212 (#1464). Where the write-down of an inventory item to its net
+// realizable value is credited. IAS 2 admits both, as the corpus carries it, so
+// the default is ADR-0006's conservative one, and the text says that is this
+// system's reading and not the norm's.
+describe('inventory_nrv_writedown_credit — the text names its reader, and says what the norm states and what is a reading', () => {
+  const s = spec('inventory_nrv_writedown_credit');
+  const corpus = (file: string): string => fs.readFileSync(path.join(ROOT, 'src/ai/docs', file), 'utf8');
+
+  it('names nrv-record.ts as its reader, and that file reads the key', () => {
+    expect(s.impact).toMatch(/nrv-record\.ts reads it once for each capture/);
+    const reader = fs.readFileSync(sourcesNamed('nrv-record.ts')[0], 'utf8');
+    expect(reader).toMatch(/NRV_WRITEDOWN_CREDIT_KEY = 'inventory_nrv_writedown_credit'/);
+    expect(reader).toMatch(/getPolicy\(scope, NRV_WRITEDOWN_CREDIT_KEY, client\)/);
+  });
+
+  it('the options are the reader\'s, the allowance is the default, and it is asked in every jurisdiction', async () => {
+    const { NRV_WRITEDOWN_CREDITS } = await import('../../../src/services/inventory/nrv-link.js');
+    expect(s.options.map((o) => o.value)).toEqual([...NRV_WRITEDOWN_CREDITS]);
+    expect(s.defaultValue).toBe('allowance');
+    expect(s.jurisdictions).toBeUndefined();
+  });
+
+  it('the corpus carries what the text cites: the lower of cost and NRV, both credits, and a recovery up to the original cost', () => {
+    expect(corpus('nif-registro.md')).toMatch(/## C-4 — Inventarios[\s\S]{0,400}costo o valor neto de\s+realización, el menor/);
+    expect(corpus('niif-activos.md')).toMatch(/abono a estimación o directamente al inventario/);
+    expect(corpus('niif-activos.md')).toMatch(/Reversión obligatoria:[^\n]*sin exceder el costo original/);
+  });
+
+  it('the texts are the dictionary\'s, cite only C-4, IAS 2 and ADR-0006, and call the default a reading, in both languages', () => {
+    const norms = (text: string): string[] =>
+      [...new Set([...text.matchAll(/\b(NIF [A-E]-\d+|IAS \d+|NIC \d+|ADR-\d{4}|LISR|ASC \d+)\b/g)].map((m) => m[1]))].sort();
+    const es = t('policy.inventory_nrv_writedown_credit.rationale', {}, 'es');
+    expect(s.defaultRationale).toBe(t('policy.inventory_nrv_writedown_credit.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.inventory_nrv_writedown_credit.impact', {}, 'en'));
+    expect(norms(s.defaultRationale)).toEqual(['ADR-0006', 'IAS 2', 'NIF C-4']);
+    expect(norms(es)).toEqual(['ADR-0006', 'NIC 2', 'NIF C-4']);
+    expect(s.defaultRationale).toContain('by the reading of this system, not by the norm');
+    expect(es).toContain('por lectura de este sistema, no por la norma');
+  });
+});
+
 // MNE-001-1003 (#1318). Whether the DIOT declares a bill paid on behalf of a
 // third party: the owner's decision of 21 Dec 2026 leaves it out by default.
 // The text names its reader and cites LIVA art. 5o. fr. I as the payables

@@ -11,6 +11,7 @@ import {
 } from '../services/inventory/item-service.js';
 import { openInventoryItem, type WriteResult } from '../services/inventory/movement-writer.js';
 import { recordInventoryCount } from '../services/inventory/count-record.js';
+import { recordNetRealizableValue } from '../services/inventory/nrv-record.js';
 import { receiveBillLine } from '../services/inventory/bill-receipts.js';
 import type { InvoiceCost } from '../services/inventory/invoice-cost.js';
 import { resolveBill } from '../services/ap/bill-service.js';
@@ -47,7 +48,10 @@ import type { Palette } from './palette.js';
 //
 // Part 10 (MNE-001-1211): `count record` compares a physical count with the units
 // the item's movements hold at that date, and leaves the difference as a draft.
-// The cost of a sale and the reports are the later parts of the plan.
+//
+// Part 11 (MNE-001-1212): `nrv record` compares the net realizable value a person
+// captured with the cost of the units held, and leaves the write-down as a draft.
+// The reports are the later parts of the plan.
 // ============================================================
 
 /** One line per re-costing entry or draft a write of movements caused, for the commands that cause them. */
@@ -302,6 +306,43 @@ export function registerInventoryCommand(program: Command, deps: InventoryComman
       process.stdout.write(`${p.green('✔')} ${t(short ? 'inventory.count.shortage' : 'inventory.count.surplus', difference)}\n`);
       process.stdout.write(`  ${t('inventory.count.drafted', { draft: r.draft.id })}\n`);
       if (short) process.stdout.write(`  ${t('inventory.count.vat_not_computed')}\n`);
+    })
+  );
+
+  // ---- inventory nrv record (MNE-001-1212) ----------------------------
+  const nrvGroup = describeCommand(family.command('nrv').alias('vnr'), 'help.inventory.nrv.description');
+  const nrv = describeCommand(nrvGroup.command('record').alias('registrar'), 'help.inventory.nrv.record.description');
+  argumentByKey(nrv, '<code>', 'help.inventory.nrv.record.argument.code');
+  optionByKey(nrv, '--nrv <amount>', 'help.inventory.nrv.record.option.nrv', { mandatory: true });
+  optionByKey(nrv, '--as-of <date>', 'help.inventory.nrv.record.option.as_of', { mandatory: true });
+  optionByKey(nrv, '--source <text>', 'help.inventory.nrv.record.option.source', { mandatory: true });
+  optionByKey(nrv, '--json', 'help.inventory.nrv.record.option.json');
+  withContext(nrv);
+  // As the count: one draft for `mnemosine review`, and the entry is born when a person approves it.
+  declareRisk(nrv, { risk: 'escritura', agent: true, draftOnly: true, writes: 'ai_drafts (one draft for mnemosine review)', remote: 'server' });
+  nrv.addHelpText('after', () => `\n${t('help.inventory.nrv.record.footer')}\n`);
+  nrv.action((code: string, opts: ContextOpts & { nrv: string; asOf: string; source: string }) =>
+    run(async () => {
+      bootstrapTenant(opts.tenant);
+      const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
+      const r = await recordNetRealizableValue(
+        { tenantId: ctx.tenantId, entityId: ctx.entityId },
+        { code, nrv: opts.nrv, asOf: opts.asOf, source: opts.source }
+      );
+      if (opts.json) {
+        render([r], { json: true });
+        return;
+      }
+      const p = deps.palette;
+      const said = { code: p.bold(r.item), date: r.as_of, quantity: r.quantity, cost: r.cost, nrv: r.nrv, written: r.written_down };
+      if (!r.draft) {
+        process.stdout.write(`${p.green('✔')} ${t('inventory.nrv.no_change', said)}\n`);
+        return;
+      }
+      const change = { ...said, amount: r.adjustment.replace('-', ''), accounts: r.draft.accounts.join(', ') };
+      const key = r.adjustment.startsWith('-') ? 'inventory.nrv.write_down' : 'inventory.nrv.recovery';
+      process.stdout.write(`${p.green('✔')} ${t(key, change)}\n`);
+      process.stdout.write(`  ${t('inventory.nrv.drafted', { draft: r.draft.id })}\n`);
     })
   );
 }

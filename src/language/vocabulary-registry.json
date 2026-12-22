@@ -6682,6 +6682,30 @@
     },
     {
       "class": "policy-key",
+      "where": "inventory_nrv_writedown_credit",
+      "es": "inventory_nrv_writedown_credit",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-1212, #1464): where the write-down of an inventory item to its net realizable value is credited."
+    },
+    {
+      "class": "policy-value",
+      "where": "inventory_nrv_writedown_credit/allowance",
+      "es": "allowance",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the write-down goes to the allowance account and the item keeps its cost."
+    },
+    {
+      "class": "policy-value",
+      "where": "inventory_nrv_writedown_credit/direct",
+      "es": "direct",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the write-down goes to the inventory account of the item, which takes the lower cost."
+    },
+    {
+      "class": "policy-key",
       "where": "asset_disposal_month_depreciation",
       "es": "asset_disposal_month_depreciation",
       "en": null,

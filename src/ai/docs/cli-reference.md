@@ -8312,6 +8312,7 @@ Commands:
   receipt|recepcion  Receipts into inventory: the purchases of an item, from the
                      bills that recognised them
   count|conteo       The physical count of an item against its books
+  nrv|vnr            The net realizable value of an item against its cost
   help [command]     display help for command
 ```
 
@@ -8565,6 +8566,58 @@ The count is compared with the units the movements of the item hold at that date
 Examples:
   mnemosine inventory count record SODA-600 --counted 145 --as-of 2026-03-31 --source "count sheet 7" --entity "Acme SA"
   mnemosine inventory count record SODA-600 --counted 145 --as-of 2026-03-31 --source "count sheet 7" --json
+```
+
+### `mnemosine inventory nrv` (alias: vnr)
+
+```
+Usage: mnemosine inventory nrv|vnr [options] [command]
+
+The net realizable value of an item against its cost
+
+Options:
+  -h, --help                         display help for command
+
+Commands:
+  record|registrar [options] <code>  Record the net realizable value of the
+                                     units held of an item at a date; a
+                                     write-down or its recovery waits as a draft
+                                     for a person to approve
+  help [command]                     display help for command
+```
+
+#### `mnemosine inventory nrv record` (alias: registrar)
+
+```
+Usage: mnemosine inventory nrv record|registrar [options] <code>
+
+Record the net realizable value of the units held of an item at a date; a
+write-down or its recovery waits as a draft for a person to approve
+
+Arguments:
+  code                     the item code
+
+Options:
+  --nrv <amount>           the net realizable value of all the units held, not
+                           of one: zero or more, at the cent
+  --as-of <date>           the date of the figure (YYYY-MM-DD), usually the last
+                           day of the period; compared with the cost at the end
+                           of that day
+  --source <text>          where the figure comes from: the price list, the
+                           offer, the later sale
+  --json                   JSON output
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+The net realizable value is the estimated selling price less the costs to finish and sell; a person captures it, it is never estimated here. If it is below the cost of the units held at that date, the difference is proposed as a write-down on the account of the ajuste_inventario role, credited as inventory_nrv_writedown_credit answers: the allowance (allowance, by default) or the inventory of the item (direct). A later figure that needs less proposes the recovery, never more than what was written down. Nothing is posted until a person approves the draft in mnemosine review, and a period with that draft pending does not close.
+
+Examples:
+  mnemosine inventory nrv record SODA-600 --nrv 1450.00 --as-of 2026-03-31 --source "March price list" --entity "Acme SA"
+  mnemosine inventory nrv record SODA-600 --nrv 1560.00 --as-of 2026-04-30 --source "April price list" --json
 ```
 
 ## `mnemosine depreciation` (alias: depreciacion)

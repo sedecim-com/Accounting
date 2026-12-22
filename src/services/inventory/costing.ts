@@ -54,6 +54,16 @@ import { AccountingError } from '../../utils/errors.js';
 // A COUNT ADJUSTMENT (MNE-001-1211, part 10) is a difference a person approved.
 // A shortage leaves like a sale, by the item's formula, and is costed again
 // like one; a surplus is inbound and a fact, at the value it was approved at.
+//
+// A WRITE-DOWN to net realizable value credited to the inventory, and its
+// recovery (MNE-001-1212, part 11), is a `cost_adjustment` with no units: it
+// moves the value of what is held at its place in the history, so later units
+// leave at the written-down cost. A write-down takes no more than there is; a
+// recovery gives back no more than is left of the write-downs, layer by layer
+// under FIFO, so no unit is ever held above its cost (IAS 2, as the corpus
+// carries it). How much is left is read from the same history replayed at
+// cost, with every write-down at zero. Spreading it over the layers by their
+// value is the plan's reading: the corpus does not say.
 // ============================================================
 
 /** The formulas this replay costs; the values of the panel key `inventory_cost_formula` (part 3). */
@@ -70,7 +80,7 @@ export type InventoryMovementKind =
   | 'recost'
   | 'reversal';
 
-/** The kinds this part replays; the late cost comes with its part (12). */
+/** The kinds replayed whatever their origin; a `cost_adjustment` is only when it is a `writedown` (the late cost is part 12). */
 const REPLAYED: ReadonlySet<InventoryMovementKind> = new Set(['opening', 'receipt', 'sale', 'sale_return', 'count_adjustment', 'recost', 'reversal']);
 
 /** One movement of the item, signed as the table keeps it. Amounts as decimal strings (pg) or Decimal, never floats. */
@@ -90,6 +100,8 @@ export interface InventoryMovementInput {
   returnsMovementId?: string | null;
   /** reversal: the receipt it takes back, whole. */
   reversesMovementId?: string | null;
+  /** cost_adjustment: a write-down to net realizable value (below zero) or its recovery. */
+  writedown?: boolean;
 }
 
 export interface CostedMovement {
@@ -135,6 +147,8 @@ export interface ItemReplay {
   /** What the item holds by the should figures; negative while sales wait for cover. */
   quantity: Decimal;
   value: Decimal;
+  /** What is left in `value` of the write-downs credited to the item: its cost less what it is carried at. */
+  writtenDown: Decimal;
   /** value / quantity to four decimals, for display only; null when nothing is held. */
   averageUnitCost: Decimal | null;
   /** The current cost as value over quantity (the pool's average, or the last receipt's under FIFO); null before any cost. */
@@ -240,7 +254,7 @@ function check(movements: readonly InventoryMovementInput[]): Checked[] {
     }
     ids.add(m.id);
     seqs.set(m.seq, m.id);
-    if (!REPLAYED.has(m.kind)) refuse('INVENTORY_KIND_NOT_REPLAYED', 'inventory.costing.kind_not_replayed', { movement: m.id, kind: m.kind });
+    if (!REPLAYED.has(m.kind) && !(m.kind === 'cost_adjustment' && m.writedown)) refuse('INVENTORY_KIND_NOT_REPLAYED', 'inventory.costing.kind_not_replayed', { movement: m.id, kind: m.kind });
     if (!/^\d{4}-\d{2}-\d{2}$/.test(m.movementDate)) {
       refuse('INVENTORY_MOVEMENT_MALFORMED', 'inventory.costing.bad_date', { movement: m.id, date: m.movementDate });
     }
@@ -258,12 +272,40 @@ function check(movements: readonly InventoryMovementInput[]): Checked[] {
   });
 }
 
+const total = (values: readonly Decimal[]): Decimal => values.reduce((s, v) => s.plus(v), ZERO);
+
+/** `whole` split by `weights`, at the cent: the parts add up to it. */
+function spread(whole: Decimal, weights: readonly Decimal[]): Decimal[] {
+  let rest = total(weights);
+  return weights.map((w) => {
+    if (w.isZero()) return ZERO;
+    const part = share(whole, w, rest);
+    rest = rest.minus(w);
+    whole = whole.minus(part);
+    return part;
+  });
+}
+
 /**
  * Replays every movement of one item under `formula`. The writer of a new
  * sale or return passes it in the list (value 0) and posts its shouldValue;
  * every other movement's pendingDifference is what that write re-costs.
  */
 export function replayItem(formula: InventoryCostFormula, movements: readonly InventoryMovementInput[]): ItemReplay {
+  if (!movements.some((m) => m.kind === 'cost_adjustment')) return run(formula, movements, null).replay;
+  const atCost = run(formula, movements, null);
+  const { replay, stock } = run(formula, movements, atCost.stock);
+  return { ...replay, writtenDown: total(above(atCost.stock.get('')!, stock.get('')!)) };
+}
+
+/** What each part of the stock is worth at cost over what it is carried at. */
+const above = (cost: readonly Decimal[], carried: readonly Decimal[]): Decimal[] => cost.map((v, i) => D.max(v.minus(carried[i]), ZERO));
+
+/** The value of the pool, or of each layer, just before each write-down, and at the end under ''. */
+type Stock = Map<string, Decimal[]>;
+
+/** One pass over the history. `atCost` is the stock of the pass with no write-down; null for that pass itself. */
+function run(formula: InventoryCostFormula, movements: readonly InventoryMovementInput[], atCost: Stock | null): { replay: ItemReplay; stock: Stock } {
   const checked = check(movements);
   const byId = new Map(checked.map((c) => [c.input.id, c]));
 
@@ -315,6 +357,8 @@ export function replayItem(formula: InventoryCostFormula, movements: readonly In
   let current: [Decimal, Decimal] | null = null;
   const sales = new Map<string, SaleState>();
   const should = new Map<string, Decimal>();
+  const stock: Stock = new Map();
+  const carried = () => (fifo ? layers.map((l) => l.remV) : [poolV]);
 
   /** Covers waiting units with an inbound of q units worth v; returns what is left of it. */
   const cover = (q: Decimal, v: Decimal, layer: Layer | null): [Decimal, Decimal] => {
@@ -393,6 +437,19 @@ export function replayItem(formula: InventoryCostFormula, movements: readonly In
       continue;
     }
 
+    if (m.kind === 'cost_adjustment') {
+      const now = carried();
+      stock.set(m.id, now);
+      const down = value.lt(0);
+      const room = !atCost ? now.map(() => ZERO) : down ? now : above(atCost.get(m.id)!, now);
+      const moved = spread(D.min(value.abs(), total(room)), room).map((v) => (down ? v.neg() : v));
+      if (fifo) layers.forEach((l, i) => { l.remV = l.remV.plus(moved[i]); });
+      else poolV = poolV.plus(moved[0]);
+      if (!fifo && poolQ.gt(0)) current = [poolV, poolQ];
+      should.set(m.id, total(moved));
+      continue;
+    }
+
     // sale_return
     const named = byId.get(m.returnsMovementId ?? '');
     const sale = named?.input.kind === 'sale' ? sales.get(named.input.id) : undefined;
@@ -456,8 +513,9 @@ export function replayItem(formula: InventoryCostFormula, movements: readonly In
   const heldV = (fifo ? layers.reduce((sum, l) => sum.plus(l.remV), ZERO) : poolV).minus(waitingV);
 
   if (!fifo && poolQ.gt(0)) current = [poolV, poolQ];
+  stock.set('', carried());
 
-  return {
+  const replay: ItemReplay = {
     formula,
     movements: ordered.map(({ input: m, quantity, value }) => {
       const effective = value.plus(recosts.get(m.id) ?? ZERO);
@@ -480,6 +538,7 @@ export function replayItem(formula: InventoryCostFormula, movements: readonly In
     }),
     quantity: heldQ,
     value: heldV,
+    writtenDown: ZERO,
     averageUnitCost: heldQ.lte(0) ? null : heldV.div(heldQ).toDecimalPlaces(4, D.ROUND_HALF_UP),
     currentCost: current && { value: current[0], quantity: current[1] },
     layers: layers.map((l) => ({
@@ -498,4 +557,5 @@ export function replayItem(formula: InventoryCostFormula, movements: readonly In
         )
       : [],
   };
+  return { replay, stock };
 }

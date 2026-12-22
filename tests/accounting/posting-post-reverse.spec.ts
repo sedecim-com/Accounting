@@ -7,7 +7,7 @@ import type { AccountingError } from '../../src/utils/errors.js';
 // vi.hoisted eleva estas referencias junto con los vi.mock que las capturan:
 // sin esto haría falta un import dinámico (await de nivel superior), que bajo
 // CommonJS es un error de compilación aunque el runtime lo soporte.
-const { arnes, validateJournalEntry, attest, followNoteReversal, refreshAssetCard, disposedAssetOfEntry, countedItemOfEntry } = vi.hoisted(() => ({
+const { arnes, validateJournalEntry, attest, followNoteReversal, refreshAssetCard, disposedAssetOfEntry, countedItemOfEntry, writtenDownItemOfEntry } = vi.hoisted(() => ({
   arnes: { actual: null as ClienteFalso | null },
   validateJournalEntry: vi.fn(),
   attest: vi.fn(),
@@ -15,6 +15,7 @@ const { arnes, validateJournalEntry, attest, followNoteReversal, refreshAssetCar
   refreshAssetCard: vi.fn<(...a: unknown[]) => Promise<number>>(),
   disposedAssetOfEntry: vi.fn<(...a: unknown[]) => Promise<string | null>>(),
   countedItemOfEntry: vi.fn<(...a: unknown[]) => Promise<string | null>>(),
+  writtenDownItemOfEntry: vi.fn<(...a: unknown[]) => Promise<string | null>>(),
 }));
 
 vi.mock('../../src/database/connection.js', () => ({
@@ -62,6 +63,11 @@ vi.mock('../../src/services/inventory/count-link.js', () => ({
   countedItemOfEntry: (...a: unknown[]) => countedItemOfEntry(...a),
 }));
 
+// MNE-001-1212: and the item an approved write-down to net realizable value belongs to.
+vi.mock('../../src/services/inventory/nrv-link.js', () => ({
+  writtenDownItemOfEntry: (...a: unknown[]) => writtenDownItemOfEntry(...a),
+}));
+
 import {
   postJournalEntry, reverseJournalEntry, voidJournalEntry, voidJournalEntryInTx, drainAttestations,
   SUBCENT_ADJUSTMENT_PRODUCER, subcentAdjustmentReference,
@@ -105,6 +111,8 @@ beforeEach(() => {
   disposedAssetOfEntry.mockResolvedValue(null);
   countedItemOfEntry.mockReset();
   countedItemOfEntry.mockResolvedValue(null);
+  writtenDownItemOfEntry.mockReset();
+  writtenDownItemOfEntry.mockResolvedValue(null);
 });
 
 describe('postJournalEntry · candados', () => {
@@ -500,10 +508,21 @@ describe('reverseJournalEntry · NIF B-1', () => {
     expect(cf.coincidencias(/INSERT INTO journal_entries|INSERT INTO account_balances|UPDATE journal_entries/)).toHaveLength(0);
   });
 
-  it('MNE-001-1211 · an entry that did not come from a draft never asks the count link', async () => {
+  it('MNE-001-1212 · nor is the entry of an approved write-down of inventory, and nothing is written', async () => {
+    writtenDownItemOfEntry.mockResolvedValue('SODA-600');
+    const cf = (arnes.actual = reglasReversa(fromDraft()));
+    await expect(reverseJournalEntry(ID.asiento, ID.usuario)).rejects.toMatchObject({
+      code: 'INVENTORY_NRV_NOT_REVERSIBLE',
+      messageKey: { key: 'error.INVENTORY_NRV_NOT_REVERSIBLE', params: { entry: 'JE-2026-00007', code: 'SODA-600' } },
+    });
+    expect(cf.coincidencias(/INSERT INTO journal_entries|INSERT INTO account_balances|UPDATE journal_entries/)).toHaveLength(0);
+  });
+
+  it('MNE-001-1211 · an entry that did not come from a draft never asks the count link, nor the write-down link (MNE-001-1212)', async () => {
     arnes.actual = reglasReversa(asientoFalso({ status: 'posted', source_type: 'invoice_cost' } as Partial<JournalEntry>));
     await reverseJournalEntry(ID.asiento, ID.usuario);
     expect(countedItemOfEntry).not.toHaveBeenCalled();
+    expect(writtenDownItemOfEntry).not.toHaveBeenCalled();
   });
 
   // MNE-001-952 · NIF B-1: the reversal of a document's entry is the document's.

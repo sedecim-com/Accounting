@@ -63,8 +63,8 @@ import {
 // any row is inserted, so each sale's movement names the entry that posted it.
 // ============================================================
 
-/** The kinds the writer takes so far; returns and late costs come with their parts. */
-export type WrittenKind = 'opening' | 'receipt' | 'sale' | 'reversal' | 'count_adjustment';
+/** The kinds the writer takes so far; returns and late costs come with their parts. A `cost_adjustment` is a write-down (MNE-001-1212). */
+export type WrittenKind = 'opening' | 'receipt' | 'sale' | 'reversal' | 'count_adjustment' | 'cost_adjustment';
 
 export interface NewMovement {
   itemId: string;
@@ -73,7 +73,7 @@ export interface NewMovement {
   date: string;
   /** Signed as the table keeps it: a sale is negative. Up to four decimals. */
   quantity: string;
-  /** Its cost at the cent, signed: an inbound's own, a reversal's the negative of its receipt's, a count's as its draft was approved. A sale is costed by the writer. */
+  /** Its cost at the cent, signed: an inbound's own, a reversal's the negative of its receipt's, a count's or a write-down's as its draft was approved. A sale is costed by the writer. */
   value?: string;
   /** A reversal: the receipt it takes back whole (MNE-001-1206). */
   reversesMovementId?: string;
@@ -149,6 +149,7 @@ export async function writeInventoryMovements(
       id: uuidv4(),
       seq: seq++,
       movementDate: m.date,
+      writedown: m.kind === 'cost_adjustment',
       value: m.kind === 'sale' ? '0' : (m.value ?? ''),
     }));
     const costed = replayItem(item.formula, [...stored, ...fresh]);
@@ -168,7 +169,7 @@ export async function writeInventoryMovements(
       await client.query(
         `INSERT INTO inventory_movements (id, tenant_id, entity_id, item_id, seq, movement_date, kind, quantity, value, unit_cost,
                                           source_type, source_id, journal_entry_id, created_by, reverses_movement_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, round(abs($9::numeric) / abs($8::numeric), 4), $10, $11, $12, $13, $14)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, round(abs($9::numeric) / NULLIF(abs($8::numeric), 0), 4), $10, $11, $12, $13, $14)`,
         [m.id, scope.tenantId, scope.entityId, item.id, m.seq, m.date, m.kind, m.quantity, m.value,
           m.sourceType ?? null, m.sourceId ?? null, m.journalEntryId ?? null, userId, m.reversesMovementId ?? null]
       );

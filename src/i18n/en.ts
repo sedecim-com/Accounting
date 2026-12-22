@@ -1740,6 +1740,72 @@ export const EN = {
   'error.INVENTORY_COUNT_NOT_REVERSIBLE':
     'Entry {entry} adjusted item {code} to a physical count: reversing or voiding it alone would put the amount back on the inventory account while the item keeps the counted units. Correct it with another count of the item at the date you want, mnemosine inventory count record {code} --counted <n> --as-of <date> --source "...": the difference waits as its own draft. Nothing was written.',
   // ---- end of MNE-001-1211 ----
+  // ---- MNE-001-1212 (#1464, part 11 of 14) · the net realizable value of an item and its write-down ----
+  'policy.inventory_nrv_writedown_credit.question':
+    'When an inventory item is worth less than its cost, is the write-down credited to an allowance or to the inventory itself?',
+  'policy.inventory_nrv_writedown_credit.impact':
+    'Governs which account `inventory nrv record` credits when the net realizable value a person captures is below cost; nrv-record.ts reads it once for each capture. With "allowance" the write-down goes to the account of the estimacion_inventario role (1149): the item keeps its cost, a later sale leaves at that cost, and the next capture releases what the units sold no longer need. With "direct" it goes to the inventory account of the item (1140), and a later sale leaves at the written-down cost. Either way it waits as a draft for a person to approve, and a recovery never exceeds what was written down.',
+  'policy.inventory_nrv_writedown_credit.rationale':
+    'NIF C-4, as the registry manual of this system summarises it, carries inventory at the lower of cost and net realizable value; IAS 2, as the IFRS manual of this system carries it, admits crediting the write-down to an allowance or directly to the inventory, and makes the recovery mandatory up to the original cost. Between the two, the allowance is the conservative option of ADR-0006 by the reading of this system, not by the norm: it keeps the cost of each item in sight, so the recovery is capped without rebuilding it. Crediting the inventory is also admitted, and stays for the firm that decides it.',
+  'policy.inventory_nrv_writedown_credit.why':
+    'Both credits are admitted and leave the same total on the balance sheet. They differ in where the write-down is seen and in the cost at which the units leave when they are sold.',
+  'policy.inventory_nrv_writedown_credit.what':
+    'When you capture the net realizable value of an item with its source, I compare it with its cost and leave the write-down, or its recovery, as a draft. I never estimate the figure.',
+  'policy.inventory_nrv_writedown_credit.if_skipped':
+    'Each write-down is proposed against the allowance (1149).',
+  'policy.inventory_nrv_writedown_credit.option.allowance':
+    'An allowance (1149): the item keeps its cost',
+  'policy.inventory_nrv_writedown_credit.option.direct':
+    'The inventory itself (1140): the item takes the lower cost',
+  'error.INVENTORY_NRV_CREDIT_UNKNOWN':
+    '"{value}" is not an answer of inventory_nrv_writedown_credit: a write-down is credited to one of {options}. Fix it with mnemosine pending. Nothing was written.',
+  'error.INVENTORY_NRV_RECOVERY_US_GAAP':
+    'The recovery of {amount} on item {code} is not proposed on US GAAP books: the manuals of this system do not carry the US GAAP rule on it, and it waits for the United States work of release 1.2. The write-down stays as it is. Nothing was written.',
+  'error.INVENTORY_NRV_NOT_REVERSIBLE':
+    'Entry {entry} wrote item {code} down to its net realizable value, or recovered it: reversing or voiding it alone would leave the item, or the write-down its next capture starts from, out of step with the ledger. Correct it with another capture, mnemosine inventory nrv record {code} --nrv <amount> --as-of <date> --source "...", dated on it or later: the difference waits as its own draft. Nothing was written.',
+  'error.MISSING_ROLE_ACCOUNT.inventory_nrv':
+    'The entity has no account for the {role} role, which the write-down of an item to its net realizable value needs. Map it with mnemosine account role set {role} <account>, or seed the missing roles with mnemosine account role seed. Nothing was written.',
+  'inventory.nrv.amount_invalid':
+    '"{amount}" is not a net realizable value: it is an amount of zero or more, at the cent, for all the units held. Nothing was written.',
+  'inventory.nrv.date_invalid':
+    '"{date}" is not a date; --as-of takes YYYY-MM-DD. Nothing was written.',
+  'inventory.nrv.source_required':
+    'A net realizable value states where it comes from (--source): the price list, the offer, the later sale. Nothing was written.',
+  'inventory.nrv.draft_open':
+    'A net realizable value of {code} already waits as draft {draft}: approve it or reject it in mnemosine review, then record the figure again. Nothing was written.',
+  'inventory.nrv.later_recorded':
+    'Item {code} already has an approved write-down or recovery dated {last}, later than {date}: the one that stands was measured at that date. Record the figure at {last} or later. Nothing was written.',
+  'inventory.nrv.period_closed':
+    'The net realizable value of {code} at {date} changes its write-down by {amount}, and {date} is not in an open period, so its draft could never post. Open the period, or record the figure at a date in an open one. Nothing was written.',
+  'inventory.nrv.draft_stale':
+    'What item {code} held at {date} changed after its net realizable value was recorded: then {quantity} units at a cost of {cost} with {written} written down, now {now_quantity} units at {now_cost} with {now_written}. Nothing was posted: reject the draft and record the figure again.',
+  'inventory.nrv.correction_moves_writedown':
+    'The correction changes the write-down of {code}: its draft is dated {date} and moves {amount} on {account}. Only the results side of the entry can be corrected. Nothing was posted: approve it so, or reject it and record the figure again.',
+  'inventory.nrv.no_change':
+    'The {quantity} units of {code} at {date} cost {cost} and their net realizable value is {nrv}: the write-down that stands, {written}, is the one needed. There is nothing to propose, and nothing was written.',
+  'inventory.nrv.write_down':
+    'The {quantity} units of {code} at {date} cost {cost} and their net realizable value is {nrv}: a write-down of {amount}, credited to {accounts}',
+  'inventory.nrv.recovery':
+    'The {quantity} units of {code} at {date} cost {cost} and their net realizable value is {nrv}: of the {written} written down, {amount} are recovered on {accounts}',
+  'inventory.nrv.drafted':
+    'Draft {draft} waits in mnemosine review; nothing is posted until a person approves it.',
+  'help.inventory.nrv.description':
+    'The net realizable value of an item against its cost',
+  'help.inventory.nrv.record.description':
+    'Record the net realizable value of the units held of an item at a date; a write-down or its recovery waits as a draft for a person to approve',
+  'help.inventory.nrv.record.argument.code':
+    'the item code',
+  'help.inventory.nrv.record.option.nrv':
+    'the net realizable value of all the units held, not of one: zero or more, at the cent',
+  'help.inventory.nrv.record.option.as_of':
+    'the date of the figure (YYYY-MM-DD), usually the last day of the period; compared with the cost at the end of that day',
+  'help.inventory.nrv.record.option.source':
+    'where the figure comes from: the price list, the offer, the later sale',
+  'help.inventory.nrv.record.option.json':
+    'JSON output',
+  'help.inventory.nrv.record.footer':
+    'The net realizable value is the estimated selling price less the costs to finish and sell; a person captures it, it is never estimated here. If it is below the cost of the units held at that date, the difference is proposed as a write-down on the account of the ajuste_inventario role, credited as inventory_nrv_writedown_credit answers: the allowance (allowance, by default) or the inventory of the item (direct). A later figure that needs less proposes the recovery, never more than what was written down. Nothing is posted until a person approves the draft in mnemosine review, and a period with that draft pending does not close.\n\nExamples:\n  mnemosine inventory nrv record SODA-600 --nrv 1450.00 --as-of 2026-03-31 --source "March price list" --entity "Acme SA"\n  mnemosine inventory nrv record SODA-600 --nrv 1560.00 --as-of 2026-04-30 --source "April price list" --json',
+  // ---- end of MNE-001-1212 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together (issue #1069) ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':
     '{asset} is {status}: no approved disposal of it stands, so there is nothing to undo. Nothing was written.',
@@ -13474,7 +13540,7 @@ export const EN = {
   'inventory.costing.duplicate_seq':
     'The movements {other} and {movement} share the order of entry {seq}; it breaks ties within a date, so each movement of an item has its own.',
   'inventory.costing.kind_not_replayed':
-    'The movement {movement} is a {kind}; the cost replay handles opening, receipt, sale, sale_return, count_adjustment, recost and reversal movements only.',
+    'The movement {movement} is a {kind}; the cost replay handles opening, receipt, sale, sale_return, count_adjustment, recost and reversal movements, and a cost_adjustment that is a write-down to net realizable value.',
   'inventory.costing.bad_date': 'The movement {movement} is dated "{date}"; a movement date is written YYYY-MM-DD.',
   'inventory.costing.quantity_too_fine':
     'The movement {movement} has the quantity "{quantity}"; a quantity is a number with at most four decimals.',

@@ -876,6 +876,15 @@ export async function reverseWithinTransaction(
         { key: 'error.INVENTORY_COUNT_NOT_REVERSIBLE', params: { entry: entry.entry_number, code } }
       );
     }
+    // MNE-001-1212: nor that of an approved write-down of inventory; another capture corrects it.
+    const { writtenDownItemOfEntry } = await import('../inventory/nrv-link.js');
+    const writtenDown = await writtenDownItemOfEntry(client, entry);
+    if (writtenDown) {
+      throw new AccountingError(
+        'INVENTORY_NRV_NOT_REVERSIBLE',
+        { key: 'error.INVENTORY_NRV_NOT_REVERSIBLE', params: { entry: entry.entry_number, code: writtenDown } }
+      );
+    }
   }
 
   const linesResult = await client.query<JournalEntryLine>(
