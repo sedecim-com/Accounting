@@ -21,7 +21,7 @@ const TSX = path.join(ROOT, 'node_modules', '.bin', 'tsx');
 const CLI = path.join(ROOT, 'src', 'cli', 'mnemosine.ts');
 
 const MX = 'MXL010101AB1';
-const US = '987654321';
+const US = '987650468';
 
 let f: Fixture;
 let home: string;
