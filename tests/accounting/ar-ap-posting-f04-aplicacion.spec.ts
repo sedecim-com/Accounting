@@ -75,7 +75,7 @@ function fakeClient(): pg.PoolClient {
     const p = params ?? [];
     if (/^UPDATE/.test(sql.trim())) writes.push({ sql, params: p });
     // The collection's two guarded UPDATEs (invariant 3) find their one row.
-    if (/^UPDATE (customer_payments|payment_allocations)/.test(sql.trim())) return { rows: [], rowCount: 1 };
+    if (/^UPDATE (customer_payments|payment_allocations|payment_applications SET ieps_reclass_amount)/.test(sql.trim())) return { rows: [], rowCount: 1 };
 
     if (sql.includes('FROM legal_entities')) {
       return { rows: [{ incorporation_country: state.country, accounting_standard: state.standard }] };
