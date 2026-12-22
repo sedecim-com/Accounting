@@ -9,7 +9,8 @@
 # first executed on a firm's machine, and a data file that build:api forgot to
 # copy would have been found there. This script:
 #
-#   1. removes dist and runs `npm run build`;
+#   1. leaves in dist a migration of another version, runs `npm run build` and
+#      checks that the build started from an empty dist (MNE-001-1218);
 #   2. checks that dist carries every file of src that is not TypeScript: the
 #      XSDs, the corpus, the migrations, the policies, the web program;
 #   3. runs the binary as an installation does, from another folder with an
@@ -153,7 +154,13 @@ installed() { (cd "$SCRATCH/cwd" && env -i PATH="$PATH" HOME="$SCRATCH/home" MNE
 as_admin() { installed DATABASE_URL="$OWN_URL" "$@"; }
 as_app() { installed DATABASE_URL="postgresql://mnemosine_app@$address/$DB_NAME" PGPASSWORD="$APP_PW" "$@"; }
 
-build_clean() { rm -rf dist && npm run --silent build; }
+# A file src no longer has must not outlive the build: doctor compares the
+# migrations of dist with the database, so one left by a newer version fails it.
+build_clean() {
+  local stale=dist/database/migrations/999_left_by_another_version.sql
+  mkdir -p "${stale%/*}" && touch "$stale" && npm run --silent build || return 1
+  [ ! -e "$stale" ] || { echo "npm run build did not start from an empty dist: $stale is still there"; return 1; }
+}
 
 version_matches() {
   local want got
