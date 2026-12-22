@@ -22,6 +22,8 @@ import { calculateSeparationIsr, type SeparationIsr } from './separation-isr.js'
 import { ACCRUED_BENEFITS } from '../common/benefit-payment.js';
 import { readDailySalaryDivisor, readVacationDaysSchedule } from './benefit-policies.js';
 import { benefitTermsInForce, resolveBenefitTerms, type EmployeeBenefitTerms } from './employee-benefit-terms.js';
+// The SBC is capped at 25 UMA (LSS art. 28), as the IMSS engines cap it.
+import { SBC_CEILING_UMA } from './contribution-base.js';
 
 // ============================================================
 // MX — Finiquito (termination settlement)
@@ -356,9 +358,6 @@ interface FilaEmpleado {
   employee_number: string;
   employee_name: string;
 }
-
-/** The SBC is capped at 25 UMA (LSS art. 28), as the IMSS engine caps it (imss-calculator.ts). */
-const SBC_CEILING_UMA = 25;
 
 export async function calculateFiniquito(
   input: FiniquitoInput,
