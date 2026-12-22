@@ -45,9 +45,11 @@ Según el resultado hay cuatro situaciones:
 3. **En reorganización legal** (p. ej. concurso mercantil): los pasivos sujetos a convenio se presentan por separado.
 4. **No es negocio en marcha:** los estados se preparan en base de liquidación, a valor neto de liquidación, y el efecto neto va al estado de cambios en los activos (pasivos) netos en liquidación.
 
-Este sistema **no** evalúa el negocio en marcha por ti: no hay casilla de cierre
-que lo atestigüe. Si el usuario lo pregunta, explica la norma y remite la
-evaluación a su contador. Fuente: proyecto de auscultación del CINIF
+Este sistema **no** evalúa el negocio en marcha por ti. Una persona firma su
+conclusión (`mnemosine closing attestation record going_concern <año> --text "…"`) y el
+sello del ejercicio la espera en la casilla `year-attestations-signed` (clave
+`year_seal_attestations`, MNE-001-869); tú no puedes firmarla. Si el usuario lo
+pregunta, explica la norma y remite la evaluación a su contador. Fuente: proyecto de auscultación del CINIF
 (30-jun-2024) y prensa gremial; el texto promulgado vive en el libro NIF 2026
 (de pago), así que la fecha de promulgación no se verificó en fuente abierta.
 
