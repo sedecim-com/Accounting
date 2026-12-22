@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import * as readline from 'node:readline/promises';
 import { stdin, stdout, stderr } from 'node:process';
+import { Writable } from 'node:stream';
 import type { Command } from 'commander';
 import { resolveEntity } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
@@ -48,18 +49,18 @@ function readSensitiveFile(file: string, label: string, warn: (s: string) => voi
   return fs.readFileSync(file);
 }
 
-/** Asks without echo: the password does not stay on screen or in history. */
-async function askHidden(prompt: string): Promise<string> {
-  const rl = readline.createInterface({ input: stdin, output: stdout, terminal: true });
-  const asHidden = rl as unknown as { _writeToOutput?: (s: string) => void; output?: { write: (s: string) => void } };
-  const originalWrite = asHidden._writeToOutput?.bind(rl);
-  asHidden._writeToOutput = (str: string) => {
-    // Show the prompt but hide what is typed.
-    if (str.includes(prompt)) originalWrite?.(str);
-    else asHidden.output?.write('');
-  };
+/**
+ * Asks without echo: the password does not stay on screen or in history.
+ * SECURITY: readline echoes what is typed to its `output`, so that is a sink
+ * and the prompt goes to stdout from here. `terminal: true` turns the echo of
+ * the terminal itself off.
+ */
+export async function askHidden(prompt: string): Promise<string> {
+  const sink = new Writable({ write: (_chunk, _encoding, done) => done() });
+  const rl = readline.createInterface({ input: stdin, output: sink, terminal: true });
+  stdout.write(prompt);
   try {
-    return (await rl.question(prompt)).trim();
+    return (await rl.question('')).trim();
   } finally {
     rl.close();
     stdout.write('\n');

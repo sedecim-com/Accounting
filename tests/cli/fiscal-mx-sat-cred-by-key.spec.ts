@@ -66,6 +66,8 @@ vi.mock('node:readline/promises', () => ({
   }),
 }));
 
+const PASSWORD_EN = '\nPrivate key password (not shown): \n';
+const PASSWORD_ES = '\nContraseña de la llave privada (no se muestra): \n';
 const PASSPHRASE = vi.hoisted(() => 'invented-passphrase-0000');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mne-600-'));
 const cer = path.join(dir, 'a.cer');
@@ -242,12 +244,14 @@ describe('I8.7 · sat cred add speaks by key (MNE-001-600)', () => {
     s.pairOk = false;
     const r = await run('add', '--cer', cer, '--key', key, '--live');
     expect(r.exitCode).toBe(4);
-    expect(s.prompts).toEqual(['\nPrivate key password (not shown): ']);
+    // The prompt is printed from here, never by readline, which would echo the answer after it.
+    expect(s.prompts).toEqual(['']);
+    expect(out).toBe(SUMMARY_EN + PASSWORD_EN);
     expect(err).toBe('\nThe key does not match the certificate, or the password is incorrect.\n');
     setLanguage('es');
-    err = '';
+    out = err = '';
     await run('add', '--cer', cer, '--key', key, '--live');
-    expect(s.prompts[1]).toBe('\nContraseña de la llave privada (no se muestra): ');
+    expect(out).toBe(SUMMARY_ES + PASSWORD_ES);
     expect(err).toBe('\nLa llave no corresponde al certificado, o la contraseña es incorrecta.\n');
     expect(out + err).not.toContain(PASSPHRASE);
   });
@@ -256,14 +260,14 @@ describe('I8.7 · sat cred add speaks by key (MNE-001-600)', () => {
     s.answers = ['no'];
     await run('add', '--cer', cer, '--key', key, '--live');
     expect(s.prompts[1]).toBe('Do you authorize storing this e.firma? type "accept" to continue (--yes does not skip this): ');
-    expect(out).toBe(SUMMARY_EN + '\nKey pair verified locally.\n\nINVENTED CONSENT TEXT\n\nCancelled. Nothing was saved.\n');
+    expect(out).toBe(SUMMARY_EN + PASSWORD_EN + 'Key pair verified locally.\n\nINVENTED CONSENT TEXT\n\nCancelled. Nothing was saved.\n');
     setLanguage('es');
     out = '';
     s.prompts = [];
     s.answers = ['no'];
     await run('add', '--cer', cer, '--key', key, '--live');
     expect(s.prompts[1]).toBe('¿Autorizas guardar esta e.firma? escribe "accept" para continuar (--yes no se salta esto): ');
-    expect(out).toBe(SUMMARY_ES + '\nPar de llaves verificado localmente.\n\nINVENTED CONSENT TEXT\n\nCancelado. No se guardó nada.\n');
+    expect(out).toBe(SUMMARY_ES + PASSWORD_ES + 'Par de llaves verificado localmente.\n\nINVENTED CONSENT TEXT\n\nCancelado. No se guardó nada.\n');
   });
 
   it('accepted: the receipt says where it is kept and how it may be used', async () => {
@@ -271,7 +275,7 @@ describe('I8.7 · sat cred add speaks by key (MNE-001-600)', () => {
     const r = await run('add', '--cer', cer, '--key', key, '--live');
     expect(r.exitCode).toBe(0);
     expect(out).toBe(
-      SUMMARY_EN + '\nKey pair verified locally.\n\nINVENTED CONSENT TEXT\n\n' +
+      SUMMARY_EN + PASSWORD_EN + 'Key pair verified locally.\n\nINVENTED CONSENT TEXT\n\n' +
         '\n✔ e.firma registered for Demo Corp\n  custody: invented-backend\n' +
         '  unattended use: allowed · limit: 12/24h\n  audit: mnemosine sat cred audit\n'
     );
