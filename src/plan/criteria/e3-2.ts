@@ -240,7 +240,7 @@ export const E3_2: Criterio[] = [
   {
     paquete: 'E3.2',
     id: 'sat-metadata-cancellation-reaches-invoice',
-    enunciado: 'Una cancelación que entra al censo del SAT marca el espejo y, por el puente de #313, la factura, con UPDATE guardados',
+    enunciado: 'Una cancelación que entra al censo del SAT marca el espejo y, por el puente de #313, la factura, con UPDATE guardados; el ciclo de una entidad la trae pidiendo sólo metadatos, y sin nadie presente es del scheduler',
     mutantes: [
       {
         archivo: 'src/services/sat-census/cancellations.ts',
@@ -259,6 +259,24 @@ export const E3_2: Criterio[] = [
         de: 'const marked = await markCensusCancellations(opts.scope, ...span);',
         a: 'const marked = { mirror: 0, invoices: 0 };',
         porque: 'runCensus loads the cancellation into the census and never runs the marks: the mirror and the invoice keep saying current',
+      },
+      {
+        archivo: 'src/services/sat-download/sync.ts',
+        de: 'run.marks = await markCensusCancellations(scope, window.from, window.to);',
+        a: '',
+        porque: 'the sync loads the metadata and never runs the marks: a cancellation the SAT reported stays in the census',
+      },
+      {
+        archivo: 'src/services/sat-download/sync.ts',
+        de: "ctx, { direction, requestType: 'Metadata', ...periodOf(opts.window), askClaim }, opts.sat",
+        a: "ctx, { direction, requestType: 'CFDI', ...periodOf(opts.window), askClaim }, opts.sat",
+        porque: 'the sync asks for XML: a scheduled run spends one of the two requests the SAT allows for life, and no approval names it',
+      },
+      {
+        archivo: 'src/services/sat-download/sync.ts',
+        de: "actor: 'scheduler', unattended: true, operation: SYNC_OPERATION",
+        a: "actor: 'scheduler', unattended: false, operation: SYNC_OPERATION",
+        porque: 'a run with nobody present says a person is there: the gate asks for no approval and the log says it was attended',
       },
     ],
     evaluar: () => {
@@ -298,9 +316,29 @@ export const E3_2: Criterio[] = [
       if (load < 0 || mark < load) {
         return falla('runCensus no corre las marcas tras cada carga: ingest --kind metadata y sat package download --import dejan la cancelación en el censo');
       }
-      return /await cancelledCfdiFindings\(opts\.scope/.test(run)
-        ? ok('cada carga del censo marca el espejo con un UPDATE guardado y la factura por el puente de #313, y nombra cada documento contabilizado que aún lleva un CFDI cancelado')
-        : falla('runCensus marca y no nombra los documentos contabilizados que aún llevan un CFDI cancelado');
+      if (!/await cancelledCfdiFindings\(opts\.scope/.test(run)) {
+        return falla('runCensus marca y no nombra los documentos contabilizados que aún llevan un CFDI cancelado');
+      }
+      // MNE-001-429: the sync brings the metadata on its own, with nobody present.
+      const cycleFile = 'src/services/sat-download/sync.ts';
+      if (!existe(cycleFile)) return falla('no existe el ciclo que trae los metadatos del SAT');
+      const cycle = codigoDe(cycleFile);
+      const s = cycle.indexOf('export async function syncEntity');
+      const entity = s >= 0 ? cycle.slice(s, cycle.indexOf('\n}\n', s)) : '';
+      const steps = ['await skipReason(', 'await underSyncLock(', 'await collect(', 'await ask(', 'run.marks = await markCensusCancellations(', 'run.findings = await cancelledCfdiFindings(']
+        .map((step) => entity.indexOf(step));
+      if (steps.some((at, n) => at < 0 || (n > 0 && at < steps[n - 1]))) {
+        return falla('el ciclo no hace, en orden, lo que promete: saltar sin aprobación, candado, recoger, pedir, marcar y nombrar los hallazgos');
+      }
+      if (/'CFDI'/.test(cycle) || !/requestDownload\(\s*ctx, \{ direction, requestType: 'Metadata',/.test(cycle)) {
+        return falla('el ciclo pide XML: gasta una de las dos solicitudes de por vida del SAT sin que nadie lo apruebe');
+      }
+      if (!/actor: 'scheduler', unattended: true, operation: SYNC_OPERATION/.test(cycle) || /actor: 'scheduler', unattended: false/.test(cycle)) {
+        return falla('una corrida sin persona no se declara desatendida: la compuerta de la e.firma no pide aprobación');
+      }
+      return /pg_try_advisory_xact_lock/.test(cycle)
+        ? ok('cada carga del censo marca el espejo con un UPDATE guardado y la factura por el puente de #313, y nombra cada documento contabilizado que aún lleva un CFDI cancelado; el ciclo de una entidad pide sólo metadatos, bajo candado y como scheduler cuando no hay nadie')
+        : falla('dos corridas de la misma entidad pueden pedir la misma ventana');
     },
   },
 
