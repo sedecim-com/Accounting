@@ -341,6 +341,14 @@
     },
     {
       "class": "column",
+      "where": "legal_entities.curp",
+      "es": "curp",
+      "en": null,
+      "keptBecause": "official-acronym",
+      "why": "The CURP of an entity that is a natural person (411), the `Curp` attribute of the payroll complement's Emisor. The same official identifier as employees.curp, kept for the same reason: it has no translation."
+    },
+    {
+      "class": "column",
       "where": "legal_entities.imss_registro_patronal",
       "es": "imss_registro_patronal",
       "en": null,

@@ -1813,6 +1813,21 @@ export const EN = {
   'error.VALIDATION_ERROR.entity.language_unsupported':
     '"{value}" is not a language an entity can have. Use one of: {supported}. Nothing was written.',
   // ---- end of MNE-001-467 ----
+  // ---- #1340 · the CURP of an entity that is a natural person. No text repeats the value: it is personal data ----
+  'error.VALIDATION_ERROR.entity.curp_invalid':
+    'The CURP given is not a CURP: 18 characters, as RENAPO issues it and the SAT\'s schema writes it. Nothing was written.',
+  'error.VALIDATION_ERROR.entity.curp_not_natural_person':
+    'Only an entity that is a natural person has a CURP, and its RFC has 13 characters; {taxId} is not one. Nothing was written.',
+  'platform.entity.file_not_curp': '--file must hold a JSON object with "curp", its value as text, and nothing else.',
+  'platform.entity.create.curp_missing':
+    'Created without its CURP: the payroll CFDI of an employer that is a natural person states it. ' +
+    'If it will pay wages, set it with: mnemosine entity edit {taxId} --file <file>',
+  'platform.entity.edit.curp_updated': '{name} CURP: {curp}',
+  'platform.entity.edit.nothing_to_set':
+    'Nothing to set: pass --tax-regime, --tax-postal-code, --imss-registration or --file (the CURP of a natural person).',
+  'help.entity.option.file':
+    'JSON object with "curp", the CURP of an entity that is a natural person: it never goes on the command line; the payroll CFDI states it',
+  // ---- end of #1340, the CURP ----
   // ---- MNE-001-928 · the payroll CFDI's receiver from the employee's own record (issue #92) ----
   // Items of `error.VALIDATION_ERROR.payroll.cfdi_parties_missing`: `state` is `missing` or `invalid`, and
   // `value` is what is recorded when it is invalid. Commands, flags, file fields and the XML attributes are literals.
@@ -1851,8 +1866,7 @@ export const EN = {
   // Items of `error.VALIDATION_ERROR.payroll.cfdi_parties_missing`. The rule numbers, commands, flags and XML attributes are literals.
   'payroll.cfdi.party.entity_curp':
     'the CURP of {entity}, an employer that is a natural person (the Curp of the complement\'s Emisor, which the SAT requires when the ' +
-    'issuer\'s RFC has 13 characters: NOM6). The system does not record an entity\'s CURP yet, so no command sets it and the payroll ' +
-    'receipts of this employer cannot be stamped here',
+    'issuer\'s RFC has 13 characters: NOM6), set with `mnemosine entity edit {entity} --file <file>`, a JSON object with "curp"',
   'payroll.cfdi.party.employee_sat_contract':
     'the contract type of employee {employee} (TipoContrato), recorded as "{value}", which is not a key of the SAT\'s catalogue, ' +
     'corrected with `mnemosine employee edit {employee} --sat-contract <key>`',
@@ -14341,7 +14355,7 @@ export const EN = {
   'help.entity.create.option.language': "language the entity gives its users: es-MX or en-US; omit it (or auto) for its jurisdiction's",
   'help.entity.create.option.json': 'JSON output',
   'help.entity.edit.description':
-    'Set the tax regime, fiscal postal code, IMSS employer registration or minimum-wage zone of an entity',
+    'Set the tax regime, fiscal postal code, IMSS employer registration, CURP or minimum-wage zone of an entity',
   'help.entity.edit.argument.id_or_name': 'entity id, tax id, or a fragment of the name',
   'help.entity.edit.option.tax_regime': 'c_RegimenFiscal code: 601, 612, 626…',
   'help.entity.edit.option.tax_postal_code': 'fiscal address postal code (5 digits)',

@@ -352,8 +352,9 @@ const FISCAL_COLUMNS = [
 
 /** An identifier keeps its last three characters in the audit trail and on the screen, as `employee show` does. */
 const MASKED: ReadonlySet<string> = new Set(['rfc', 'curp', 'nss']);
+export const maskedIdentifier = (value: string): string => `••••${value.slice(-3)}`;
 const shown = (field: string, value: unknown): unknown =>
-  typeof value !== 'string' || !MASKED.has(field) ? value : `••••${value.slice(-3)}`;
+  typeof value !== 'string' || !MASKED.has(field) ? value : maskedIdentifier(value);
 
 /**
  * The data of an employee's payroll CFDI (#92, MNE-001-278, MNE-001-928 and

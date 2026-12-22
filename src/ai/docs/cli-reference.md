@@ -46,7 +46,7 @@ AI accounting assistant — converse with your accounting from the terminal
 Options:
   -V, --version                          output the version number
   -T, --tenant <uuid>                    Tenant to operate on. Precedence: this flag > MNEMOSINE_TENANT > mnemosine.config.json. Scopes EVERY query via RLS
-  --locale <tag>                         Language and formatting of what is PRINTED (es-MX|en-US). Precedence: this flag > MNEMOSINE_LOCALE (MNEMOSINE_LANG is a permanent alias) > ~/.mnemosine/config.json > ./mnemosine.config.json > the language of the entity in context > es-MX. Never changes what is filed with an authority
+  --locale <tag>                         Language and formatting of what is PRINTED (es-MX|en-US). Precedence: this flag > MNEMOSINE_LOCALE (MNEMOSINE_LANG is a permanent alias) > ~/.mnemosine/config.json > ./mnemosine.config.json > the tenant setting > es-MX. Never changes what is filed with an authority
   -h, --help                             display help for command
 
 Commands:
@@ -107,7 +107,6 @@ Commands:
   e-accounting|contabilidad-electronica  Mexican e-accounting (Anexo 24): build the XML the SAT expects, and check it
   diot                                   Mexican DIOT: build the month from paid transactions, check it, and export the working paper
   filing|declaracion                     Tax returns of the entity: the working papers behind them, and the record of those filed
-  obligation|obligacion                  The entity's obligations with the tax authority: what is due, and what was filed
   w2                                     The W-2 of each US worker: the annual wage and tax statement, prepared here and filed by a person
   annual|anual                           The year of the entity for tax: the figures read off its filed annual return, and its income tax proposed at close
   ptu                                    The workers' share in profits (PTU, LFT art. 117-131)
@@ -1375,7 +1374,7 @@ Commands:
   show|ver [options] [idOrName]          Show one entity — with no argument, the one commands would use, and why
   use|usar [options] <idOrName>          Pin the entity that later commands operate on
   create|crear [options] <name>          Create a legal entity with its chart of accounts, roles and payroll mapping
-  edit|editar [options] <idOrName>       Set the tax regime, fiscal postal code, IMSS employer registration or minimum-wage zone of an entity
+  edit|editar [options] <idOrName>       Set the tax regime, fiscal postal code, IMSS employer registration, CURP or minimum-wage zone of an entity
   risk-premium|prima-riesgo              The work-risk premium of the entity's IMSS employer registration, with its window
   archive|archivar [options] <idOrName>  Archive an entity (never deletes: its ledger has to survive)
   unset|limpiar [options]                Clear the pinned entity; commands go back to requiring --entity
@@ -1482,14 +1481,15 @@ Options:
                                chart (default: "auto")
   --tax-regime <code>          c_RegimenFiscal code: 601, 612, 626…
   --tax-postal-code <cp>       fiscal address postal code (5 digits)
+  --file <path>                JSON object with "curp", the CURP of an entity
+                               that is a natural person: it never goes on the
+                               command line; the payroll CFDI states it
   --minimum-wage-zone <zone>   general | northern_border: minimum-wage area of
                                the workplace, which caps the seniority premium
                                (LFT art. 486)
   --fiscal-year-start <month>  first month of the fiscal year, 1 to 12 (default
                                1); a Mexican entity starts in January (CFF art.
                                11)
-  --language <tag>             language the entity gives its users: es-MX or
-                               en-US; omit it (or auto) for its jurisdiction's
   --json                       JSON output
   -y, --yes                    skip the confirmation prompt
   -h, --help                   display help for command
@@ -1501,8 +1501,8 @@ Examples:
   mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA
   # A US company whose fiscal year runs July to June (year create 2027: July 2026 to June 2027).
   mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA --fiscal-year-start 7
-  # A US company whose firm reads Spanish; without --language it is its jurisdiction's, English.
-  mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA --language es-MX
+  # A natural person: the CURP from a file, {"curp": "…"}, so it never reaches shell history.
+  mnemosine entity create "Xochilt Casas Chávez" --tax-id CACX7605101P8 --tax-regime 612 --tax-postal-code 36257 --file curp.json
 ```
 
 ### `mnemosine entity edit` (alias: editar)
@@ -1510,7 +1510,7 @@ Examples:
 ```
 Usage: mnemosine entity edit|editar [options] <idOrName>
 
-Set the tax regime, fiscal postal code, IMSS employer registration or
+Set the tax regime, fiscal postal code, IMSS employer registration, CURP or
 minimum-wage zone of an entity
 
 Arguments:
@@ -1526,6 +1526,10 @@ Options:
   --imss-registration <number>     IMSS employer registration (registro
                                    patronal), 11 characters, the last its check
                                    digit; the payroll CFDI states it
+  --file <path>                    JSON object with "curp", the CURP of an
+                                   entity that is a natural person: it never
+                                   goes on the command line; the payroll CFDI
+                                   states it
   --minimum-wage-zone <zone>       general | northern_border: minimum-wage area
                                    of the workplace, which caps the seniority
                                    premium (LFT art. 486)
@@ -1537,8 +1541,6 @@ Options:
                                    (YYYY-MM-DD)
   --border-region-evidence <text>  evidence of a northern or southern region:
                                    the folio or date of the decree's aviso
-  --language <tag>                 language the entity gives its users: es-MX or
-                                   en-US; auto goes back to its jurisdiction's
   --reason <text>                  justification recorded in the audit trail
   --json                           JSON output
   -y, --yes                        skip the confirmation prompt
@@ -1551,8 +1553,8 @@ Examples:
   mnemosine entity edit GAL150623QK8 --tax-postal-code 64000
   # The IMSS employer registration the payroll CFDI states.
   mnemosine entity edit GAL150623QK8 --imss-registration Y5412345109
-  # The language the company gives its users; auto goes back to its jurisdiction's.
-  mnemosine entity edit GAL150623QK8 --language en-US --reason "Foreign parent company"
+  # The CURP of an employer that is a natural person, from a file: {"curp": "…"}.
+  mnemosine entity edit CACX7605101P8 --file curp.json
 ```
 
 ### `mnemosine entity risk-premium` (alias: prima-riesgo)
@@ -7886,6 +7888,8 @@ Commands:
   dispose|dar-de-baja [options] <asset>  Take an asset off the books, scrapped, donated, lost or sold: leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the result, a loss with no proceeds, a gain or a loss on a sale
   restore|restaurar [options] <asset>    Undo an approved disposal: reverses its entry and gives the asset back the state it had, cost and accumulated depreciation included, in one step
   sale|venta                             The sale of a disposed asset and the CFDI issued for it
+  list|listar [options]                  The asset register: cost, accumulated depreciation (opening and posted) and book value, per asset
+  show|ver [options] <asset>             One asset: its cost, its accumulated depreciation (the opening one and what this system posted) and its book value
   book|libro                             The two depreciation books: the one the panel posts and the one kept beside it unposted
   category|categoria                     Asset classes: useful life, LISR rate and the three default accounts
   help [command]                         display help for command
@@ -7920,6 +7924,7 @@ Options:
   --capitalized <yes|no>                   whether the cost is ALREADY charged to the asset account in the ledger — no default
   --source-entry <id>                      the journal entry the cost already sits in, when it is known
   --salvage <amount>                       residual value at the end of its life (default 0)
+  --opening-accumulated <amount>           accumulated depreciation the asset already carries in the opening balance, when it was depreciated in another system: recorded, not posted; the run depreciates what is left
   --life-years <n>                         useful life in years
   --life-months <n>                        useful life in months; years are the ceiling of months over twelve
   --method <method>                        BOOK depreciation method: straight_line, declining_balance_150, declining_balance_200, sum_of_years_digits, macrs
@@ -7951,6 +7956,9 @@ Examples:
   # exact amount still to be posted, because the credit side (bank, payables or
   # capital) is not something the register can guess.
   mnemosine asset create "Servidor Dell PowerEdge T360" --category "Equipo de Cómputo" --cost 62500.00 --acquired 2026-07-15 --capitalized no --life-years 4 --salvage 6250.00
+  # Bought before this system: its opening balance already carries 72,000.00 of
+  # accumulated depreciation. Recorded, not posted; the run depreciates the rest.
+  mnemosine asset create "Torno CNC" --category "Maquinaria y Equipo" --cost 240000.00 --acquired 2024-01-15 --capitalized yes --opening-accumulated 72000.00
 ```
 
 ### `mnemosine asset edit` (alias: editar)
@@ -8169,6 +8177,65 @@ Examples:
     mnemosine asset sale apply AF-2026-00007 --cfdi-uuid 6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D --reason "The invoice of the sale was issued"
 ```
 
+### `mnemosine asset list` (alias: listar)
+
+```
+Usage: mnemosine asset list|listar [options]
+
+The asset register: cost, accumulated depreciation (opening and posted) and book
+value, per asset
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  -n, --limit <n>                          maximum rows to return
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -s, --status <status>                    only the assets in this status: active, inactive, disposed, fully_depreciated
+  -h, --help                               display help for command
+
+The accumulated depreciation is the opening one the asset entered with plus its live rows, what the ledger holds; the book value is the cost less both. Nothing is written.
+
+Examples:
+  The assets in use:
+    mnemosine asset list --status active
+  As a file:
+    mnemosine asset list --format csv -o activos.csv
+```
+
+### `mnemosine asset show` (alias: ver)
+
+```
+Usage: mnemosine asset show|ver [options] <asset>
+
+One asset: its cost, its accumulated depreciation (the opening one and what this
+system posted) and its book value
+
+Arguments:
+  asset                                    the asset: its number in the register or its id
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+The accumulated depreciation is the opening one the asset entered with plus its live rows, what the ledger holds; the book value is the cost less both. Nothing is written.
+
+Examples:
+  mnemosine asset show AF-2026-00007
+  mnemosine asset show AF-2026-00007 --json
+```
+
 ### `mnemosine asset book` (alias: libro)
 
 ```
@@ -8294,17 +8361,20 @@ Options:
   --expense-account <codeOrId>             depreciation or amortisation expense account: a code or an id
   --lisr-rate <fraction>                   Mexican books: the LISR art. 33 maximum rate the class carries, read from the law in force: deferred_charges, preoperative_expenses, deferred_expenses. Without it the class runs on its useful life under either base
   --macrs-class <class>                    United States: the MACRS class (3-year, 5-year, 7-year, 10-year, 15-year, 20-year) an asset on MACRS takes from the class when it types none
+  --non-depreciable                        land, which is not depreciated: the class and its assets carry no life, no tax rate and no MACRS class, and the monthly run leaves them out; it still names its three accounts
   --dry-run                                compute and show the full effect; write nothing and call nothing external
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
-The class writes no journal entry. Its assets are registered with asset create --category and depreciated or amortised by the monthly run; a class without --lisr-rate runs on its useful life under either base. Land, which is not depreciated, cannot be registered yet.
+The class writes no journal entry. Its assets are registered with asset create --category and depreciated or amortised by the monthly run; a class without --lisr-rate runs on its useful life under either base. A class created with --non-depreciable (land) has no life: its assets are registered and the run leaves them out.
 
 Examples:
   A software licence amortised over 36 months:
     mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150
   The same class at the LISR art. 33 fr. III maximum (15 %), rehearsed:
     mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run
+  Land, which is not depreciated:
+    mnemosine asset category create Terrenos --non-depreciable --asset-account 1250 --accum-account 1290 --expense-account 6140
 ```
 
 ## `mnemosine inventory` (alias: inventario)
@@ -10519,13 +10589,12 @@ Options:
 Commands:
   workpaper|papel-trabajo     The auditable working paper of the month, line by
                               line
-  record|registrar [options]  Record a monthly return already filed in the SAT
-                              portal (IVA, provisional ISR, withholdings, IEPS,
-                              DIOT or electronic accounting): its acuse, what it
-                              left payable or in favour, its payment and, for
+  record|registrar [options]  Record a monthly IVA or provisional ISR return
+                              already filed in the SAT portal: its acuse, what
+                              it left payable or in favour, its payment and, for
                               the IVA, the balances it credited
-  correct|corregir [options]  Record an amended monthly return
-                              («complementaria») already filed in the SAT
+  correct|corregir [options]  Record an amended monthly IVA or provisional ISR
+                              return («complementaria») already filed in the SAT
                               portal, linked to the return it replaces; both are
                               kept
   prepare|preparar [options]  Prepare a US employer return line by line from the
@@ -10575,7 +10644,7 @@ Options:
   --prior-provisional-reason <text>        why the provisional payments already made are overridden, shown on their line
   --prior-balance <amount>                 prior balance in favour (IVA) instead of the one the returns recorded with `filing record` give; needs --prior-balance-reason
   --prior-balance-reason <text>            why the prior balance is overridden, shown on its line
-  --withheld-vat-remitted <YYYY-MM:acuse>  IVA withheld to vendors in the month before, which this return credits (IVA), when filing record holds no withholdings return for it: that month and the acuse of the return that remitted it
+  --withheld-vat-remitted <YYYY-MM:acuse>  IVA withheld to vendors in the month before, which this return credits (IVA): that month and the acuse of the return that remitted it
   -h, --help                               display help for command
 
 This computes the paper. It does NOT file anything: a person reviews it and declares in the SAT portal.
@@ -10600,9 +10669,9 @@ Examples:
 ```
 Usage: mnemosine filing record|registrar [options]
 
-Record a monthly return already filed in the SAT portal (IVA, provisional ISR,
-withholdings, IEPS, DIOT or electronic accounting): its acuse, what it left
-payable or in favour, its payment and, for the IVA, the balances it credited
+Record a monthly IVA or provisional ISR return already filed in the SAT portal:
+its acuse, what it left payable or in favour, its payment and, for the IVA, the
+balances it credited
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -10613,15 +10682,13 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --form <form>                            which return it is: iva | isr | withholdings | ieps | diot | e-accounting (iva the monthly IVA, isr the provisional ISR, withholdings the ISR and IVA withheld and remitted, ieps the monthly IEPS, diot the information on suppliers, e-accounting the trial balance sent)
+  --form <form>                            which return it is: iva | isr (iva the monthly IVA, isr the provisional ISR)
   --period <YYYY-MM>                       month the return covers
   --filed-on <date>                        day the return was filed (YYYY-MM-DD), after its month ends
   --acuse <number>                         operation number of the acknowledgement («acuse»): how the record names this return
-  --same-submission                        this return was declared in the same submission as another one already recorded, under the same operation number; without it, a number another return holds is refused
   --capture-line <line>                    payment reference the SAT gave with the filing (the capture line), when the return has something to pay
   --payable <amount>                       amount payable the return left, up to two decimals (use 0 for a return at zero)
   --in-favor <amount>                      balance in favour the return left, up to two decimals; never together with --payable
-  --withheld-vat <amount>                  withholdings only, and required there: how much of --payable is IVA withheld to vendors (LIVA art. 1o.-A), 0 when none; the rest is ISR
   --paid <amount>                          what was paid with the capture line; goes with --paid-on
   --paid-on <date>                         day it was paid (YYYY-MM-DD), the day of the filing or later; goes with --paid
   --credit <acuse:amount>                  an earlier balance in favour this IVA return credited (LIVA art. 6), as the acuse of the return that left it and the amount; repeat it for each
@@ -10639,8 +10706,6 @@ Examples:
     mnemosine filing record --form iva --period 2026-08 --filed-on 2026-09-15 --acuse OP-0801 --capture-line LC-0801 --payable 5000.00 --paid 5000.00 --paid-on 2026-09-16 --credit OP-0701:3000.00 --json
   January's provisional ISR, 12,000.00 payable and paid that day; the workpaper of February takes it as a payment already made (LISR art. 14 fr. III):
     mnemosine filing record --form isr --period 2026-01 --filed-on 2026-02-17 --acuse OP-ISR-0101 --capture-line LC-ISR-0101 --payable 12000.00 --paid 12000.00 --paid-on 2026-02-17
-  March's withholdings, 2,067.00 remitted that day: 1,067.00 of IVA withheld to vendors and 1,000.00 of ISR:
-    mnemosine filing record --form withholdings --period 2026-03 --filed-on 2026-04-17 --acuse OP-RET-0301 --capture-line LC-RET-0301 --payable 2067.00 --withheld-vat 1067.00 --paid 2067.00 --paid-on 2026-04-17
 ```
 
 ### `mnemosine filing correct` (alias: corregir)
@@ -10648,8 +10713,8 @@ Examples:
 ```
 Usage: mnemosine filing correct|corregir [options]
 
-Record an amended monthly return («complementaria») already filed in the SAT
-portal, linked to the return it replaces; both are kept
+Record an amended monthly IVA or provisional ISR return («complementaria»)
+already filed in the SAT portal, linked to the return it replaces; both are kept
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -10660,16 +10725,14 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --form <form>                            which return it is: iva | isr | withholdings | ieps | diot | e-accounting (iva the monthly IVA, isr the provisional ISR, withholdings the ISR and IVA withheld and remitted, ieps the monthly IEPS, diot the information on suppliers, e-accounting the trial balance sent)
+  --form <form>                            which return it is: iva | isr (iva the monthly IVA, isr the provisional ISR)
   --period <YYYY-MM>                       month the return covers
   --replaces <acuse>                       acuse of the return in force this one replaces: the last one filed for that month
   --filed-on <date>                        day the return was filed (YYYY-MM-DD), after its month ends
   --acuse <number>                         operation number of the acknowledgement («acuse»): how the record names this return
-  --same-submission                        this return was declared in the same submission as another one already recorded, under the same operation number; without it, a number another return holds is refused
   --capture-line <line>                    payment reference the SAT gave with the filing (the capture line), when the return has something to pay
   --payable <amount>                       amount payable the return left, up to two decimals (use 0 for a return at zero)
   --in-favor <amount>                      balance in favour the return left, up to two decimals; never together with --payable
-  --withheld-vat <amount>                  withholdings only, and required there: how much of --payable is IVA withheld to vendors (LIVA art. 1o.-A), 0 when none; the rest is ISR
   --paid <amount>                          what was paid with the capture line; goes with --paid-on
   --paid-on <date>                         day it was paid (YYYY-MM-DD), the day of the filing or later; goes with --paid
   --credit <acuse:amount>                  an earlier balance in favour this IVA return credited (LIVA art. 6), as the acuse of the return that left it and the amount; repeat it for each
@@ -10725,60 +10788,6 @@ Examples:
     mnemosine filing prepare --form 941 --quarter 2026-Q3 --json
   Prepare the 940 of 2026:
     mnemosine filing prepare --form 940 --year 2026
-```
-
-## `mnemosine obligation` (alias: obligacion)
-
-```
-Usage: mnemosine obligation|obligacion [options] [command]
-
-The entity's obligations with the tax authority: what is due, and what was filed
-
-Options:
-  -h, --help             display help for command
-
-Commands:
-  list|listar [options]  List the monthly returns to the SAT for one month:
-                         which apply, when each is due, the acknowledgement that
-                         satisfies it, and whether it was filed in time, paid,
-                         and for what the books say
-  help [command]         display help for command
-```
-
-### `mnemosine obligation list` (alias: listar)
-
-```
-Usage: mnemosine obligation list|listar [options]
-
-List the monthly returns to the SAT for one month: which apply, when each is
-due, the acknowledgement that satisfies it, and whether it was filed in time,
-paid, and for what the books say
-
-Options:
-  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
-  -t, --tenant <id>                        tenant (firm) whose data to scope to
-  -u, --user <email>                       acting user, for attribution and permissions
-  -n, --limit <n>                          maximum rows to return
-  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
-  --json                                   shorthand for --format json
-  -o, --output <path>                      write to a file instead of stdout
-  --fields [names]                         comma-separated columns; with no value, lists the available ones
-  -q, --quiet                              identifiers only, one per line, for piping
-  --period <YYYY-MM>                       month of the returns, for example 2026-03
-  -s, --status <status>                    show only the returns in this state: pending | due | filed | waived
-  --ptu-paid <amount>                      PTU paid in the year (ISR), captured by a person; required from the May payment, 0 if none was paid
-  --check                                  exit with 4 when a return is missing past its due day or does not match
-  -h, --help                               display help for command
-
-Examples:
-  What March asks for, and how it was filed:
-    mnemosine obligation list --period 2026-03
-  In a script, fail when something is missing or does not match:
-    mnemosine obligation list --period 2026-03 --check --json
-  From May the ISR paper asks for the PTU paid in the year (0 if none):
-    mnemosine obligation list --period 2026-06 --ptu-paid 0
-
-It reads the returns a person recorded with `filing record`. It files nothing and asks the SAT nothing.
 ```
 
 ## `mnemosine w2`
@@ -11712,7 +11721,8 @@ Commands:
                                     default, with no tax identifiers
   edit|editar [options] <employee>  Correct what the payroll CFDI states of one
                                     employee: fiscal postal code, risk class,
-                                    work state, integrated daily wage, RFC,
+                                    work state, integrated daily wage, SAT
+                                    contract and regime, employee number, RFC,
                                     CURP, NSS; declare a Mexican employee's
                                     minimum-wage zone; or record a US employee's
                                     new Form W-4
@@ -11831,8 +11841,9 @@ Examples:
 Usage: mnemosine employee edit|editar [options] <employee>
 
 Correct what the payroll CFDI states of one employee: fiscal postal code, risk
-class, work state, integrated daily wage, RFC, CURP, NSS; declare a Mexican
-employee's minimum-wage zone; or record a US employee's new Form W-4
+class, work state, integrated daily wage, SAT contract and regime, employee
+number, RFC, CURP, NSS; declare a Mexican employee's minimum-wage zone; or
+record a US employee's new Form W-4
 
 Arguments:
   employee                                 employee number or id
@@ -11851,6 +11862,9 @@ Options:
   --work-state <key>                       the state where the employee works: the SAT's key for a Mexican employee (JAL, CMX, NLE…), the two-letter code for a US one (TX, CA, NY…)
   --sbc <amount>                           integrated daily wage (SBC), such as 524.66: the base of the IMSS quotas and the SalarioDiarioIntegrado of the payroll CFDI
   --minimum-wage-zone <zone>               general | northern_border: the minimum-wage area where a Mexican employee works, when it is not the entity's; it measures their IMSS old-age band (LSS art. 28, LFT art. 92)
+  --sat-contract <key>                     SAT contract type (c_TipoContrato), 01 to 10 or 99; from the next run it also decides the IMSS quotas and the employment subsidy (01 to 08 have them)
+  --sat-regime <key>                       SAT regime (c_TipoRegimen), 02 to 13 or 99: 02, 03 or 04 with a contract 01 to 08, 05 to 99 with the others
+  --number <number>                        a new employee number, unique in the firm; the payroll CFDI takes 15 characters with no vertical bar
   --file <path>                            JSON object with "rfc", "curp" and/or "nss": identifiers never go on the command line
   --w4 <path>                              JSON file with the Form W-4 the employee furnished; it replaces the one on file from its effective_from (default: today), and the audit trail keeps the old one
   --reason <text>                          justification recorded in the audit trail
@@ -11864,6 +11878,8 @@ Examples:
     mnemosine employee edit E-0042 --risk-class 2 --work-state QUE
   A worker of a border entity who works in the general zone:
     mnemosine employee edit E-0042 --minimum-wage-zone general --reason "Works at the Querétaro plant"
+  An asimilado recorded with the regime of a wage earner:
+    mnemosine employee edit E-0042 --sat-contract 09 --sat-regime 09
   RFC, CURP and NSS from a file, a JSON object with "rfc", "curp" and "nss", so they never reach shell history:
     mnemosine employee edit E-0042 --file ana-ids.json
   A US employee's new Form W-4, a JSON object with its fields, such as "form_year" and "filing_status":
