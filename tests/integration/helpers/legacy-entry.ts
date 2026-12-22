@@ -16,6 +16,8 @@ export interface LegacyLine {
   foreign_debit?: string | null;
   foreign_credit?: string | null;
   exchange_rate?: string;
+  /** MNE-001-1006: a line's tags, as the engine that posted it left them (a note's restitution, for one). */
+  tags?: Record<string, unknown>;
 }
 
 export interface LegacyEntry {
@@ -64,10 +66,11 @@ export async function insertLegacyPostedEntry(e: LegacyEntry): Promise<JournalEn
     for (const [i, l] of e.lines.entries()) {
       await client.query(
         `INSERT INTO journal_entry_lines (id, journal_entry_id, line_number, account_id, debit_amount, credit_amount, description,
-                                          currency_code, foreign_debit, foreign_credit, exchange_rate)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+                                          currency_code, foreign_debit, foreign_credit, exchange_rate, tags)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, COALESCE($12::jsonb, '{}'::jsonb))`,
         [uuidv4(), id, i + 1, l.account_id, l.debit_amount, l.credit_amount, l.description,
-          l.currency_code ?? null, l.foreign_debit ?? null, l.foreign_credit ?? null, l.exchange_rate ?? null]
+          l.currency_code ?? null, l.foreign_debit ?? null, l.foreign_credit ?? null, l.exchange_rate ?? null,
+          l.tags ? JSON.stringify(l.tags) : null]
       );
     }
     const tenant = await client.query<{ tenant_id: string }>('SELECT tenant_id FROM legal_entities WHERE id = $1', [e.entityId]);

@@ -26,6 +26,11 @@ import { HELD_RESTITUTION_TAG } from '../payments/customer-advance.js';
 import { sqlKeepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { minorUnitDecimalsSql } from '../fx/conversion.js';
 import { comparedRange, dayBefore, priorPeriodCutoff, yearEarlier, type CompareBasis } from './comparative.js';
+import {
+  buildIncomeStatementPresentation,
+  readIncomeStatementClassification,
+  type IncomeStatementPresentation,
+} from './income-statement-levels.js';
 
 // ============================================================
 // REPORTING — domain service
@@ -1623,6 +1628,8 @@ export interface IncomeStatementQueryRow {
   name: string;
   account_type: string;
   fs_category: string | null;
+  /** Migration 397 (MNE-001-870): `financing` presents the account in the financing result. */
+  income_statement_category?: string | null;
   debit_total: string;
   credit_total: string;
 }
@@ -1664,7 +1671,7 @@ export async function queryIncomeStatementRows(
 
   const result = await query<IncomeStatementQueryRow>(
     `SELECT
-      a.account_type, a.fs_category, a.code, a.name, a.id,
+      a.account_type, a.fs_category, a.income_statement_category, a.code, a.name, a.id,
       COALESCE(SUM(COALESCE(jel.debit_amount, 0)), 0) AS debit_total,
       COALESCE(SUM(COALESCE(jel.credit_amount, 0)), 0) AS credit_total
     FROM accounts a
@@ -1680,7 +1687,7 @@ export async function queryIncomeStatementRows(
     -- porque alguien archivó la 4100 después. Ver criterio-archivadas.ts.
     WHERE a.entity_id = $1
       AND a.account_type IN ('revenue', 'expense')
-    GROUP BY a.id, a.account_type, a.fs_category, a.code, a.name
+    GROUP BY a.id, a.account_type, a.fs_category, a.income_statement_category, a.code, a.name
     ${having}
     ORDER BY a.code`,
     [entityId, opts.startDate, opts.endDate]
@@ -1803,6 +1810,8 @@ export interface IncomeStatementReport {
   revenue: IncomeStatementSection;
   expenses: IncomeStatementSection;
   net_income: string;
+  /** The same rows in the NIF B-3 levels, by function or by nature as the panel says (MNE-001-870). */
+  presentation: IncomeStatementPresentation;
   /** Presente sólo cuando el rango contiene el cierre del ejercicio. */
   closing?: AvisoDeCierre;
 }
@@ -1815,6 +1824,7 @@ export async function getIncomeStatement(
   const rows = await queryIncomeStatementRows(entityId, opts);
   const revenue = buildIncomeStatementSection(rows, 'revenue', scale);
   const expenses = buildIncomeStatementSection(rows, 'expense', scale);
+  const presentation = buildIncomeStatementPresentation(rows, await readIncomeStatementClassification(entityId), scale);
   const closing = await avisoDeCierreEnRango(
     entityId,
     { sinceDate: opts.startDate, untilDate: opts.endDate },
@@ -1827,6 +1837,7 @@ export async function getIncomeStatement(
     revenue,
     expenses,
     net_income: new Decimal(revenue.total).minus(new Decimal(expenses.total)).toFixed(scale),
+    presentation,
     ...(closing ? { closing } : {}),
   };
 }

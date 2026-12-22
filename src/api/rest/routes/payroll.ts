@@ -539,8 +539,10 @@ router.post(
   })
 );
 
-router.get('/employees/:id/benefit-elections', requirePermission('payroll:read'), asyncHandler(async (req: Request, res: Response) => {
-  const rows = await listEmployeeElections(req.params.id);
+router.get('/employees/:id/benefit-elections', requirePermission('payroll:read'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
+  // MNE-001-640: the guard validates the declared entity; handing it to the
+  // service is what scopes the read, as the POST below does.
+  const rows = await listEmployeeElections(entityScope(req.tenantId!, req.entityId!), req.params.id);
   res.json({ data: rows, meta: meta(req) });
 }));
 
