@@ -53,7 +53,7 @@ node dist/cli/mnemosine.js --version
 
 `--include=dev` is needed: the compiler and the migration runner are development dependencies, and npm leaves them out when `NODE_ENV=production` is set in your shell. The last line prints the version you installed, without the `v`.
 
-**From here on, stay in `~/mnemosine`.** That is where the program reads `.env` and where `init` looks for the migrations; from another folder it reports the infrastructure as incomplete.
+**From here on, stay in `~/mnemosine`.** That is where the program reads `.env`; from another folder `init` does not see it and starts a new one in `~/.mnemosine`.
 
 ## 3. The database
 
@@ -120,7 +120,7 @@ TENANT=$(node dist/cli/mnemosine.js tenant list --quiet)
 node dist/cli/mnemosine.js init --yes --tenant "$TENANT" --entity "$ENTITY" --rfc "$RFC" --country MX --currency MXN
 ```
 
-`npm run migrate` ends with `All migrations complete.` and `Applying isolation policies...`. Create the firm **before** `init`: without it, `init` tries to create both and the isolation between firms stops it.
+`npm run migrate` ends with `All migrations complete.` and `Applying isolation policies...`. The firm is created before `init` so that it has its own name: without it, `init` creates both and the firm takes the company's name.
 
 `init` creates the company with its chart of accounts and its fiscal year, and writes `MNEMOSINE_TENANT` to `.env`. It ends with the same checks as step 7.
 

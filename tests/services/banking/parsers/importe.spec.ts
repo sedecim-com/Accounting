@@ -3,6 +3,7 @@ import {
   analizarImporte,
   combinarCargoAbono,
 } from '../../../../src/services/banking/parsers/importe.js';
+import { textIn } from '../../../../src/utils/errors.js';
 
 // ============================================================
 // EL DINERO DE TEXTO A STRING
@@ -16,12 +17,12 @@ import {
 describe('analizarImporte', () => {
   it('lee el separador de miles con punto decimal', () => {
     const r = analizarImporte('1,234.56', { separadorDecimal: '.' });
-    expect(r).toEqual({ ok: true, valor: '1234.56', aviso: undefined });
+    expect(r).toEqual({ ok: true, valor: '1234.56' });
   });
 
   it('lee el separador de miles con coma decimal', () => {
     const r = analizarImporte('1.234,56', { separadorDecimal: ',' });
-    expect(r).toEqual({ ok: true, valor: '1234.56', aviso: undefined });
+    expect(r).toEqual({ ok: true, valor: '1234.56' });
   });
 
   it('con los dos separadores presentes, el de la derecha es el decimal', () => {
@@ -32,24 +33,24 @@ describe('analizarImporte', () => {
   it('confiesa la ambigüedad de un separador solo con tres dígitos detrás', () => {
     const r = analizarImporte('1.234');
     expect(r).toMatchObject({ ok: true, valor: '1234.00' });
-    expect(r.ok && r.aviso).toMatch(/ambiguo/);
+    expect(r.ok && r.avisos?.map((w) => textIn(w, 'en')).join()).toMatch(/ambiguous/);
   });
 
   it('no la confiesa cuando el perfil ya fijó el separador', () => {
     const r = analizarImporte('1.234', { separadorDecimal: ',' });
-    expect(r).toEqual({ ok: true, valor: '1234.00', aviso: undefined });
+    expect(r).toEqual({ ok: true, valor: '1234.00' });
   });
 
   it('rechaza el importe que contradice el separador declarado por el perfil', () => {
     const r = analizarImporte('1.234,56', { separadorDecimal: '.' });
     expect(r).toMatchObject({ ok: false });
-    expect(!r.ok && r.motivo).toMatch(/contradice/);
+    expect(!r.ok && textIn(r.motivo, 'en')).toMatch(/contradicts/);
   });
 
   it('rechaza una agrupación de miles imposible en vez de leerla a medias', () => {
     const r = analizarImporte('1,2345.67', { separadorDecimal: '.' });
     expect(r).toMatchObject({ ok: false });
-    expect(!r.ok && r.motivo).toMatch(/agrupación/);
+    expect(!r.ok && textIn(r.motivo, 'en')).toMatch(/grouping/);
   });
 
   it('lee el negativo con signo delante, detrás y entre paréntesis', () => {
@@ -92,13 +93,13 @@ describe('analizarImporte', () => {
     expect(analizarImporte('1.2345')).toMatchObject({ ok: true, valor: '1.2345' });
     const r = analizarImporte('1.23456');
     expect(r).toMatchObject({ ok: true, valor: '1.2346' });
-    expect(r.ok && r.aviso).toMatch(/se redondeó/);
+    expect(r.ok && r.avisos?.map((w) => textIn(w, 'en')).join()).toMatch(/it was rounded/);
   });
 
   it('rechaza lo que no cabe en DECIMAL(19,4)', () => {
     const r = analizarImporte('1000000000000000.00', { separadorDecimal: '.' });
     expect(r).toMatchObject({ ok: false });
-    expect(!r.ok && r.motivo).toMatch(/DECIMAL\(19,4\)/);
+    expect(!r.ok && textIn(r.motivo, 'en')).toMatch(/DECIMAL\(19,4\)/);
   });
 
   it('invierte el signo cuando el perfil lo pide', () => {
@@ -138,7 +139,7 @@ describe('combinarCargoAbono', () => {
   it('se niega cuando las dos columnas traen importe: la fila no dice el sentido', () => {
     const r = combinarCargoAbono('100.00', '200.00', { separadorDecimal: '.' });
     expect(r).toMatchObject({ ok: false });
-    expect(!r.ok && r.motivo).toMatch(/en qué sentido/);
+    expect(!r.ok && textIn(r.motivo, 'en')).toMatch(/which way/);
   });
 
   it('se niega cuando ninguna de las dos trae importe', () => {
@@ -148,12 +149,12 @@ describe('combinarCargoAbono', () => {
   it('deja pasar el movimiento de cero, pero avisando', () => {
     const r = combinarCargoAbono('0.00', '0.00', { separadorDecimal: '.' });
     expect(r).toMatchObject({ ok: true, valor: '0.00' });
-    expect(r.ok && r.aviso).toMatch(/cero/);
+    expect(r.ok && r.avisos?.map((w) => textIn(w, 'en')).join()).toMatch(/at zero/);
   });
 
   it('propaga el motivo del lado que falló, diciendo cuál era', () => {
     const r = combinarCargoAbono('x', '', { separadorDecimal: '.' });
     expect(r).toMatchObject({ ok: false });
-    expect(!r.ok && r.motivo).toMatch(/^cargo: /);
+    expect(!r.ok && textIn(r.motivo, 'en')).toMatch(/^charge: /);
   });
 });

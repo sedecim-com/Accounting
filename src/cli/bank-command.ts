@@ -1048,7 +1048,7 @@ function corridaComoDocumento(r: ResultadoCorridaGuiada): Row {
     account: r.cuenta.nombre,
     account_id: r.cuenta.id,
     period: `${r.desde}..${r.hasta}`,
-    steps: r.pasos.map((p) => ({ step: p.paso, done: p.hecho, detail: p.detalle })),
+    steps: r.pasos.map((p) => ({ step: p.paso, done: p.hecho, detail: textIn(p.detalle, getLanguage()) })),
     statement: r.importacion
       ? {
           statement_id: r.importacion.statementId,
@@ -1075,7 +1075,7 @@ function corridaComoDocumento(r: ResultadoCorridaGuiada): Row {
         }
       : null,
     status: r.estado ? estadoComoDocumento(r.estado) : null,
-    missing: r.loQueFalta,
+    missing: r.loQueFalta.map((m) => textIn(m, getLanguage())),
     // Viaja como DATO y no sólo como texto para que ninguna superficie —ni un
     // agente— pueda leer esta corrida como si hubiera aprobado o contabilizado
     // algo.
@@ -1122,7 +1122,7 @@ function aprobacionComoDocumento(r: ResultadoAprobacion): Row {
       policy_defined: r.segregacion.politicaDefinida,
       preparer: r.segregacion.preparador,
       approver_is_preparer: r.segregacion.coincide,
-      note: r.segregacion.nota,
+      note: r.segregacion.nota && textIn(r.segregacion.nota, getLanguage()),
     },
     // LO QUE SE FIRMÓ, entero. Es lo que el `approval_hash` de la 055 resume.
     snapshot: s,
@@ -1170,7 +1170,7 @@ function omitidaComoFila(o: MovimientoOmitido): Row {
     date: o.fecha,
     amount: o.total,
     reason: o.motivo,
-    detail: o.detalle,
+    detail: textIn(o.detalle, getLanguage()),
     id: o.transactionId,
   };
 }
@@ -1272,7 +1272,7 @@ function receiptCashingAsClearing(r: CustomerCheckCashing): CheckCashingView {
     porGasto: r.byInvoice.map((i) => ({ billId: i.invoiceId, billNumber: i.invoiceNumber, importe: i.amount })),
     entryId: r.entryId,
     entryNumber: r.entryNumber,
-    nota: r.note ? t(r.note) : null,
+    nota: r.note && { key: r.note },
     ensayo: r.dryRun,
   };
   if (r.entries.length < 2) return whole;
@@ -1311,7 +1311,7 @@ function cobroDeChequeComoDocumento(r: ResultadoDeCobroDeCheque): Row {
     by_bill: r.porGasto.map((g) => ({ bill: g.billNumber, bill_id: g.billId, amount: g.importe })),
     journal_entry: r.entryId,
     entry_number: r.entryNumber,
-    note: r.nota,
+    note: r.nota && textIn(r.nota, getLanguage()),
     dry_run: r.ensayo,
     id: r.paymentId,
   };
@@ -1359,7 +1359,7 @@ function renglonComoFila(r: RenglonCuentaBancaria): Row {
 const OCULTO = '(redacted)';
 
 /** MNE-001-615 · a warning keyed by the service is rendered in the reader's language. */
-const warningText = (a: BankAccountWarning): string => (typeof a === 'string' ? a : t(a.key, a.params ?? {}));
+const warningText = (a: BankAccountWarning): string => textIn(a, getLanguage());
 
 function fichaComoFila(f: FichaCuentaBancaria, redactado: boolean): Row {
   const identificador = (valor: string | null): string =>
@@ -1421,7 +1421,7 @@ function hallazgoComoFila(h: HallazgoEstado, estado: string, cuenta: string): Ro
     check: h.check,
     severity: h.severity,
     reference: h.referencia,
-    detail: h.detalle,
+    detail: textIn(h.detalle, getLanguage()),
   };
 }
 
@@ -2840,7 +2840,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
               )
             );
             for (const h of r.hallazgos) {
-              process.stderr.write(`    ${h.severity === 'blocking' ? p.red('✘') : p.yellow('!')} ${h.check}: ${h.detalle}\n`);
+              process.stderr.write(`    ${h.severity === 'blocking' ? p.red('✘') : p.yellow('!')} ${h.check}: ${textIn(h.detalle, getLanguage())}\n`);
             }
           }
         }
@@ -3062,7 +3062,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
             for (const h of e.hallazgos) {
               out.write(
                 `      ${h.severity === 'blocking' ? p.red('blocking') : p.yellow('warning ')} ` +
-                  `${p.bold(h.check)} — ${h.detalle}\n`
+                  `${p.bold(h.check)} — ${textIn(h.detalle, getLanguage())}\n`
               );
             }
           }
@@ -4224,7 +4224,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
           for (const paso of r.pasos) {
             out.write(
               `  ${paso.hecho ? p.green('✔') : p.yellow('◑')} ${p.bold(paso.paso.padEnd(9))} ` +
-                `${paso.detalle}\n`
+                `${textIn(paso.detalle, getLanguage())}\n`
             );
           }
           if (r.estado) {
@@ -4236,7 +4236,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
           // termina en verde y calla lo que queda se lee como una conciliación
           // terminada.
           out.write(`\n  ${p.bold(t('bank.reconciliation.whats_missing'))}\n`);
-          for (const falta of r.loQueFalta) out.write(`    · ${falta}\n`);
+          for (const falta of r.loQueFalta) out.write(`    · ${textIn(falta, getLanguage())}\n`);
         }
         if (r.ensayo) {
           process.stderr.write(p.yellow(`  ${t('bank.reconciliation.run.dry_run')}\n`));
@@ -4351,7 +4351,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
                 previous_closing: r.sesionAnterior?.saldoFinal ?? '',
                 baseline_date: r.baseline?.date ?? '',
                 baseline_balance: r.baseline?.balance ?? '',
-                warnings: r.avisos,
+                warnings: r.avisos.map((w) => textIn(w, getLanguage())),
                 dry_run: r.ensayo,
                 id: r.sesionId,
               },
@@ -5182,7 +5182,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
                 ? ''
                 : ` ${t('bank.reconciliation.approve.policy_default')}`)
           );
-          if (r.segregacion.nota) out.write(`    ${p.yellow(r.segregacion.nota)}\n`);
+          if (r.segregacion.nota) out.write(`    ${p.yellow(textIn(r.segregacion.nota, getLanguage()))}\n`);
         };
 
         const { repetido, resultado: r } = await actoIrreversible({
@@ -5690,7 +5690,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
     for (const o of omitidas) {
       const marca = o.motivo === 'ya-contabilizada' ? p.dim('·') : p.yellow('!');
       process.stdout.write(
-        `    ${marca} ${o.fecha}  ${o.total.padStart(16)}  ${p.dim(`[${o.motivo}]`)} ${o.detalle}\n`
+        `    ${marca} ${o.fecha}  ${o.total.padStart(16)}  ${p.dim(`[${o.motivo}]`)} ${textIn(o.detalle, getLanguage())}\n`
       );
     }
   };
@@ -6158,7 +6158,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
           out.write(
             `      ${p.dim(t('bank.check.reconcile.total', { amount: r.reclasificado }))}\n`
           );
-          if (r.nota) out.write(`    ${p.yellow(r.nota)}\n`);
+          if (r.nota) out.write(`    ${p.yellow(textIn(r.nota, getLanguage()))}\n`);
         };
 
         const { repetido, resultado: recorded } = await actoIrreversible({
@@ -6241,7 +6241,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
           // CERO ES UN RESULTADO LEGÍTIMO y se dice en voz alta con su porqué:
           // casi siempre significa que el asiento del pago ya liberó el IVA en la
           // fecha del cheque en vez de esperar al cobro.
-          if (r.nota) process.stderr.write(p.yellow(`  ${r.nota}\n`));
+          if (r.nota) process.stderr.write(p.yellow(`  ${textIn(r.nota, getLanguage())}\n`));
         }
         if (dryRun) {
           process.stderr.write(p.yellow(`  ${t('bank.check.reconcile.dry_run')}\n`));
