@@ -16,7 +16,7 @@ import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 // ============================================================
 // MNE-001-637 (#953) · THE MEXICAN PAYROLL PAID IN JANUARY 2027
 //
-// On the MIGRATED catalogue, nothing loaded here: before migration 414 a run
+// On the MIGRATED catalogue, nothing loaded here: before migration 407 a run
 // paid on 15 January 2027 is refused (no `tax_parameters` window and no 2027
 // tariff).
 //
@@ -219,7 +219,7 @@ describe('a paycheck paid on 15 January 2027, one per area, to the cent', () => 
   });
 });
 
-describe('the rows migration 414 loads', () => {
+describe('the rows migration 407 loads', () => {
   it('one window, 1 to 31 January 2027: the February 2026 one with both minimum wages of 2027 and nothing else changed', async () => {
     const { rows } = await query<{ tax_year: number; from: string; to: string; params: Record<string, unknown> }>(
       `SELECT tax_year, effective_from::text AS from, effective_to::text AS to, params

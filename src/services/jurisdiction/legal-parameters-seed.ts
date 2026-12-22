@@ -431,7 +431,7 @@ export const LEGAL_PARAMETERS_SEED: readonly LegalParameterSeedRow[] = [
       'Minimum wage of the Zona Libre de la Frontera Norte 2026: $440.87 a day (a 5 % increase), ' +
       'same CONASAMI resolution published in the DOF on 09-12-2025, in force since 1 January 2026.',
   },
-  // 2027: migration 414 loads these two rows word for word (MNE-001-637).
+  // 2027: migration 407 loads these two rows word for word (MNE-001-637).
   {
     jurisdiction: 'MX',
     key: 'minimum_wage.daily_general',

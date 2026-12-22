@@ -1,5 +1,5 @@
 -- ============================================================
--- 414 · THE MEXICAN PAYROLL OF JANUARY 2027 HAS ITS PARAMETERS (MNE-001-637, #953)
+-- 407 · THE MEXICAN PAYROLL OF JANUARY 2027 HAS ITS PARAMETERS (MNE-001-637, #953)
 --
 -- No `tax_parameters` window of Mexico was in force after 2026-12-31 (080) and `tax_tables`
 -- held no 2027 ISR tariff, so every Mexican pay run paid in January 2027 was refused. This
@@ -73,7 +73,7 @@ BEGIN
                     AND t.bracket_order = 11 AND t.bracket_low = published.last_low
                     AND t.base_tax = published.last_quota);
   IF matching <> 5 THEN
-    RAISE EXCEPTION '414: only % of the 5 ISR tables of 2026 match Anexo 8 of the RMF 2026; the 2027 copy is not made', matching;
+    RAISE EXCEPTION '407: only % of the 5 ISR tables of 2026 match Anexo 8 of the RMF 2026; the 2027 copy is not made', matching;
   END IF;
 
   IF NOT EXISTS (SELECT 1 FROM tax_parameters
@@ -81,7 +81,7 @@ BEGIN
                     AND (params ->> 'uma_daily')::numeric = 117.31
                     AND (params ->> 'uma_monthly')::numeric = 3566.22
                     AND (params ->> 'uma_annual')::numeric = 42794.64) THEN
-    RAISE EXCEPTION '414: the February 2026 window of tax_parameters (MX, UMA 117.31) is missing; the January 2027 copy is not made';
+    RAISE EXCEPTION '407: the February 2026 window of tax_parameters (MX, UMA 117.31) is missing; the January 2027 copy is not made';
   END IF;
 END
 $source$;

@@ -20,7 +20,7 @@ import { EMPLOYMENT_SUBSIDY_LAW } from './isr-calculator.js';
 //     and the Mexican payroll study of 6 September 2026 says so in its M17.
 //     The corpus does not hold the LFT article that fixes the day (art. 570);
 //     the 2027 resolution cites it (DOF 21-12-2026, note 5808309, loaded by
-//     migration 414). A mid-year extraordinary decree, as in 2016, has no due
+//     migration 407). A mid-year extraordinary decree, as in 2016, has no due
 //     day and is not caught here.
 //   · The UMA, 1 February: art. 5 of the law that sets the value of the UMA
 //     (LDVUMA), cited with its URL in the 2026 UMA row of
