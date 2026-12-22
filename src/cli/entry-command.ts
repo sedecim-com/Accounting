@@ -842,7 +842,7 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
         })}\n`
       ));
       render(p.deltas as unknown as Record<string, unknown>[], { ...opts, idField: 'account_code' });
-      for (const a of p.advertencias) process.stderr.write(deps.palette.yellow(`  ⚠ ${a}\n`));
+      for (const a of p.advertencias) process.stderr.write(deps.palette.yellow(`  ⚠ ${t(a.key, a.params)}\n`));
     })
   );
 

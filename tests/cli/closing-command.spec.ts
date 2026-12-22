@@ -429,6 +429,13 @@ describe('closing explain · la lente, no el veredicto', () => {
     expect(r.exitCode, 'el código del hallazgo lo da `closing check`; mirar sale 0').toBe(ExitCode.OK);
   });
 
+  it('a remedy that travels with its key is rendered from the catalogue (#1373)', async () => {
+    mundo.periodos = [PERIODO];
+    mundo.explicacion = { ...EXPLICACION, remedio: 'not this text', remedy_key: 'accounting.close.remedy.entries_posted' };
+    const r = await correr(['closing', 'explain', 'entries-posted']);
+    expect(r.out).toContain('fix with: mnemosine entry post <entry_number>  (or mnemosine review for the ones pending approval)');
+  });
+
   it('limpio, lo dice en prosa en vez de una tabla vacía', async () => {
     mundo.periodos = [PERIODO];
     mundo.explicacion = { ...EXPLICACION, total: 0, renglones: [] };

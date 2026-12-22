@@ -98,9 +98,6 @@ import {
 // foráneas compuestas de la 079: el esquema es la segunda línea, no la primera.
 // ============================================================
 
-/** El nombre de esta corrida en los mensajes de error del periodo. */
-const MOTOR = 'provisiones de prestaciones';
-
 /**
  * 'YYYY-MM-DD' desde los componentes LOCALES del `Date`.
  *
@@ -535,7 +532,7 @@ export async function planMonthlyProvisions(
   let vacaciones = new Decimal(0);
   let prima = new Decimal(0);
 
-  const periodo = await periodoDeLaCorrida(entityId, fiscalPeriodId, MOTOR);
+  const periodo = await periodoDeLaCorrida(entityId, fiscalPeriodId, 'benefit_accruals');
   const tenantId = await inquilinoDeLaEntidad(entityId);
   const criterios = await criteriosDeLaProvision(tenantId, entityId, fechaISO(periodo.fin));
 

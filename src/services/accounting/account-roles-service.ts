@@ -50,9 +50,10 @@ export function rolesValidos(): string[] {
 
 export function assertRolConocido(role: string): asserts role is AccountRole {
   if (!rolesValidos().includes(role)) {
-    throw new ValidationError(
-      `Rol contable desconocido "${role}". Válidos: ${rolesValidos().join(', ')}.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.account_role.unknown',
+      params: { role, known: rolesValidos().join(', ') },
+    });
   }
 }
 
@@ -143,9 +144,10 @@ export async function setAccountRole(
   );
   if (cuenta.rows.length === 0) throw new NotFoundError('Account', accountId);
   if (!cuenta.rows[0].is_active) {
-    throw new ValidationError(
-      `La cuenta ${cuenta.rows[0].code} está archivada: un rol que apunta a una cuenta retirada rompe el posteo automático.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.account_role.account_archived',
+      params: { code: cuenta.rows[0].code },
+    });
   }
 
   return withTransaction(async (client) => {

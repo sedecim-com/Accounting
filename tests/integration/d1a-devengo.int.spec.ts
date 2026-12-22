@@ -274,7 +274,7 @@ describe('la corrida no cruza entidades', () => {
   it('rechaza el periodo fiscal de la entidad hermana', async () => {
     enterTenant(A.tenantId);
     await expect(runMonthlyAmortization(A.entityId, B.periodos[4], A.userId)).rejects.toThrow(
-      /no existe o no es de esta entidad/
+      /does not exist or is not of this entity/
     );
   });
 

@@ -1,3 +1,4 @@
+import type { KeyedText } from '../../utils/errors.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { ACCOUNT_FS_CATEGORIES, ACCOUNT_TYPES } from '../../database/enums.js';
 
@@ -166,11 +167,13 @@ export function breachOfEdge(
   };
 }
 
-export function breachMessage(b: CoherenceBreach): string {
-  return (
-    `La cuenta ${b.childCode} (${b.childCategory}) quedaría en la sección «${b.childSection}» ` +
-    `colgando de ${b.parentCode} (${b.parentCategory}), que está en «${b.parentSection}»: ` +
-    'el importe saldría en una sección distinta de la de su padre en un estado que alguien firma. ' +
-    `Corrige la categoría, o cambia el criterio ${COHERENCE_POLICY_KEY} en el panel de políticas.`
-  );
+export function breachMessage(b: CoherenceBreach): KeyedText {
+  return {
+    key: 'error.VALIDATION_ERROR.account_section_apart_from_parent',
+    params: {
+      child: b.childCode, childCategory: b.childCategory, childSection: b.childSection,
+      parent: b.parentCode, parentCategory: b.parentCategory, parentSection: b.parentSection,
+      policy: COHERENCE_POLICY_KEY,
+    },
+  };
 }

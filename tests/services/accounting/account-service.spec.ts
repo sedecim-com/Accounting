@@ -387,7 +387,7 @@ describe('deactivateAccount — retiring is not deleting', () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ balance: '150.0000' }] });
     await expect(
       deactivateAccount(ENTITY, 'a1', USER, { allowWithHistory: true, enforceZeroBalance: true })
-    ).rejects.toThrow(/saldo vivo/);
+    ).rejects.toThrow(/still has a balance \(150\.0000\)/);
     expect(mockQuery.mock.calls).toHaveLength(3); // nada se escribió
 
     mockQuery.mockClear();

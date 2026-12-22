@@ -208,7 +208,9 @@ describe('periodos cerrados', () => {
     const r = await reclasificarIvaPpd(hallazgos, f.userId);
     expect(r.reclasificados).toBe(0);
     expect(r.omitidos).toHaveLength(hallazgos.length);
-    expect([...r.motivosOmision.values()][0]).toMatch(/soft_close.*no se pidió reabrir/);
+    expect([...r.motivosOmision.values()][0]).toMatchObject({
+      key: 'accounting.vat_reclass.period_not_reopened', params: { status: 'soft_close' },
+    });
   });
 
   it('con reabrir se corrige y el periodo vuelve a quedar cerrado', async () => {
@@ -243,7 +245,7 @@ describe('periodos cerrados', () => {
     const r = await reclasificarIvaPpd(hallazgos, f.userId, { reabrirCerrados: true });
 
     expect(r.reclasificados).toBe(0);
-    expect([...r.motivosOmision.values()][0]).toMatch(/locked/);
+    expect([...r.motivosOmision.values()][0].key).toBe('accounting.vat_reclass.period_locked');
 
     const estado = await query<{ status: string }>(
       `SELECT status FROM fiscal_periods WHERE id = $1`, [periodo]
@@ -412,7 +414,7 @@ describe('lo ya pagado no se reclasifica', () => {
     const r = await reclasificarIvaPpd(hallazgos, f.userId);
 
     expect(r.reclasificados).toBe(0);
-    expect([...r.motivosOmision.values()][0]).toMatch(/ya está pagado/);
+    expect([...r.motivosOmision.values()][0].key).toBe('accounting.vat_reclass.already_paid');
     expect(
       await saldoDe(cuentaAcreditable, periodo),
       'el IVA acreditable no puede perderse: ya se pagó'
