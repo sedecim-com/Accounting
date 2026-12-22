@@ -1,7 +1,13 @@
 {
   "name": "accounting-core",
   "version": "1.0.0",
+  "private": true,
   "description": "Multi-country accounting core system (USA/Mexico) with multi-GAAP support",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sedecim-com/Accounting.git"
+  },
   "main": "dist/index.js",
   "bin": {
     "mnemosine": "dist/cli/mnemosine.js"
@@ -48,6 +54,7 @@
     "backfill:straddling-liabilities": "tsx scripts/resplit-straddling-liabilities.ts",
     "corpus:estado": "tsx scripts/corpus-manifiesto.ts",
     "historial:estado": "tsx scripts/historial-estado.ts",
+    "release:evidence": "tsx scripts/release-evidence.ts",
     "mutation:census": "tsx scripts/mutation-census.ts",
     "openapi": "tsx scripts/openapi.ts",
     "eval": "tsx scripts/eval-clasificador.ts"
