@@ -123,7 +123,7 @@ describe('desglosarComision · el IVA que el banco no desglosa', () => {
 
   it('rechaza una tasa de 1 o más: el despeje dividiría entre cero', () => {
     expect(() => desglosarComision('116.00', '1')).toThrow(ValidationError);
-    expect(() => desglosarComision('116.00', '16')).toThrow(/entre 0 y 1/);
+    expect(() => desglosarComision('116.00', '16')).toThrow(/between 0 and 1/);
   });
 
   it('rechaza una tasa negativa', () => {
@@ -131,8 +131,8 @@ describe('desglosarComision · el IVA que el banco no desglosa', () => {
   });
 
   it('rechaza un cargo no positivo: el signo del extracto se quita antes', () => {
-    expect(() => desglosarComision('-116.00', '0.16')).toThrow(/positivo/);
-    expect(() => desglosarComision('0', '0.16')).toThrow(/positivo/);
+    expect(() => desglosarComision('-116.00', '0.16')).toThrow(/has to be a positive amount/);
+    expect(() => desglosarComision('0', '0.16')).toThrow(/has to be a positive amount/);
   });
 
   it('rechaza un importe ilegible en vez de tratarlo como cero', () => {
@@ -152,11 +152,11 @@ describe('desglosarComisionConIvaDeclarado · cuando el impuesto lo dice el extr
   it('un IVA mayor que el cargo entero se RECHAZA, no se ajusta en silencio', () => {
     // Casi siempre es la base capturada donde iba el impuesto; ajustarlo solo
     // postearía una base negativa que journal_entry_lines rechaza lejos de aquí.
-    expect(() => desglosarComisionConIvaDeclarado('48.00', '348.00')).toThrow(/mayor que el cargo/);
+    expect(() => desglosarComisionConIvaDeclarado('48.00', '348.00')).toThrow(/greater than the whole charge/);
   });
 
   it('rechaza un IVA negativo', () => {
-    expect(() => desglosarComisionConIvaDeclarado('348.00', '-48.00')).toThrow(/no puede ser negativo/);
+    expect(() => desglosarComisionConIvaDeclarado('348.00', '-48.00')).toThrow(/cannot be negative/);
   });
 
   it('admite el IVA igual al cargo sin inventar una base negativa', () => {
@@ -201,8 +201,8 @@ describe('desglosarInteres · el bruto que el catálogo promete', () => {
   });
 
   it('rechaza un abono no positivo: lo que no entra a la cuenta no es un interés', () => {
-    expect(() => desglosarInteres('-850.00', '0.15')).toThrow(/positivo/);
-    expect(() => desglosarInteres('0', '0.15')).toThrow(/positivo/);
+    expect(() => desglosarInteres('-850.00', '0.15')).toThrow(/has to be a positive amount/);
+    expect(() => desglosarInteres('0', '0.15')).toThrow(/has to be a positive amount/);
   });
 });
 
@@ -222,7 +222,7 @@ describe('desglosarInteresConRetencionDeclarada · cuando el extracto la publica
 
   it('rechaza una retención negativa: el banco retiene, no devuelve', () => {
     expect(() => desglosarInteresConRetencionDeclarada('850.00', '-150.00')).toThrow(
-      /no puede ser negativa/
+      /cannot be negative/
     );
   });
 });
