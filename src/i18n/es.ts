@@ -7910,6 +7910,13 @@ export const ES: Record<keyof typeof EN, string> = {
     'Su gasto {bill} se anuló ({reason}), y el SAT reporta el CFDI cancelado: no se vuelve a ofrecer.',
   'inbox.process.completed':
     'El pre-registro {id} ya está procesado: contabilizar otra vez su CFDI lo registraría dos veces. No se escribió nada.',
+  'inbox.process.not_open': 'El pre-registro {id} está en {status}: sólo se contabiliza uno que esté abierto. No se escribió nada.',
+  'inbox.process.needs_approval':
+    'El pre-registro {id} pide aprobación y la suya está en {state}: apruébalo primero, con `mnemosine bill inbox run {id} --action approve`. No se escribió nada.',
+  'inbox.process.in_progress':
+    'Otra corrida está procesando el pre-registro {id}. Si esa corrida se detuvo, inténtalo de nuevo 15 minutos después de que empezó. No se escribió nada.',
+  'inbox.process.taken_over':
+    'El pre-registro {id} cambió mientras se contabilizaba su CFDI, así que esta corrida no lo cerró. Un gasto de esta corrida se deshizo; un pago o una nota de crédito ya contabilizados se conservan, y al procesar otra vez el CFDI se encuentran en lugar de contabilizar otro.',
   'inbox.process.voided_bill':
     'Su gasto {bill} se anuló. Volver a procesar el CFDI lo registra de nuevo, así que una persona lo nombra por su id, con un motivo: `mnemosine bill inbox run {id} --reason "<por qué>"`. No se escribió nada.',
   'inbox.reprocess.reason_required': 'Volver a procesar el CFDI de un gasto anulado pide un motivo. No se escribió nada.',

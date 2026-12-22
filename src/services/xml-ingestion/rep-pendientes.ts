@@ -1,6 +1,7 @@
 import { query } from '../../database/connection.js';
 import { ValidationError } from '../../utils/errors.js';
 import { PreRegistrationService, reasonText } from './pre-registration-service.js';
+import { rowNotHeld } from './posting-claim.js';
 import { listPaymentsAwaitingRep } from '../accounting/rep-expected.js';
 
 // ============================================================
@@ -112,7 +113,7 @@ export async function reprocesarREPsAparcados(
   };
   for (const rep of aparcados) {
     resultado.reprocesados += 1;
-    const fila = await query(`SELECT * FROM pre_registrations WHERE id = $1`, [rep.id]);
+    const fila = await query(`SELECT * FROM pre_registrations WHERE id = $1 AND entity_id = $2`, [rep.id, entityId]);
     try {
       // NUNCA crea proveedores: esto es un reproceso desatendido de una cola.
       // `listRepAparcados` sólo devuelve document_type='payment', que no llega
@@ -123,7 +124,8 @@ export async function reprocesarREPsAparcados(
       resultado.detalles.push({ id: rep.id, resultado: 'ligado' });
     } catch (err) {
       const code = (err as { code?: string }).code;
-      if (code === 'CFDI_REQUIERE_DECISION') {
+      // A row the posting did not take (waiting for approval, in progress) stays waiting: nothing failed.
+      if (code === 'CFDI_REQUIERE_DECISION' || rowNotHeld(err)) {
         resultado.siguen_aparcados += 1;
         resultado.detalles.push({ id: rep.id, resultado: 'aparcado', motivo: reasonText(err) });
       } else {

@@ -145,9 +145,17 @@ describe('the note of a PPD bill whose VAT is parked', () => {
     expect(await apReconcile(f.entityId)).toMatchObject({ cuadra: true, partidas: [] });
   }, 90_000);
 
-  it('T10 · run again, the same note returns its entry: one entry, and the balance dropped once', async () => {
+  it('T10 · run again, the note is refused as processed; left in processing, it finds its entry: one entry, and the balance dropped once', async () => {
     const [entry] = await entriesOf(firstNote.uuid);
+    await expect(post(firstNote)).rejects.toMatchObject({ messageKey: { key: 'inbox.process.completed' } });
+    // A run that stopped after the note's entry and before closing the row.
+    await query(
+      `UPDATE pre_registrations SET status = 'processing', journal_entry_id = NULL, updated_at = NOW() - interval '1 hour' WHERE id = $1`,
+      [firstNote.pre.id]
+    );
     expect((await post(firstNote)).journalEntry).toMatchObject({ id: entry.id });
+    expect((await rows(`SELECT status, journal_entry_id FROM pre_registrations WHERE id = $1`, [firstNote.pre.id]))[0])
+      .toEqual({ status: 'completed', journal_entry_id: entry.id });
     expect(await entriesOf(firstNote.uuid)).toHaveLength(1);
     expect(await balanceOf(first.id)).toMatchObject({ due: '6960.0000' });
   });

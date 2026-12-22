@@ -44,6 +44,12 @@ const service = new PreRegistrationService();
 // ============================================================
 const alcance = (req: Request) => entityScope(req.tenantId!, req.entityId!);
 
+/** A pre-registration as the API answers it: `error_details` carries the reason, and `stack` stays out. */
+function asAnswered(row: Record<string, unknown>): Record<string, unknown> {
+  const { stack, ...details } = (row.error_details ?? {}) as Record<string, unknown>;
+  return stack === undefined ? row : { ...row, error_details: details };
+}
+
 /** Cuántos XML admite un solo POST. Ver el porqué en xml_contents. */
 const MAX_XML_POR_LOTE = 100;
 
@@ -279,7 +285,7 @@ router.get('/pre-registrations', requirePermission('bills:read'), requireEntityA
   );
 
   res.json({
-    data: result.rows,
+    data: result.rows.map(asAnswered),
     pagination: {
       page: pageNum, per_page: perPage,
       total_pages: Math.ceil(parseInt(countResult.rows[0].count, 10) / perPage),
@@ -361,7 +367,7 @@ router.get('/pre-registrations/:id', requirePermission('bills:read'), requireEnt
   if (result.rows.length === 0) throw new NotFoundError('Pre-Registration', req.params.id);
 
   res.json({
-    data: result.rows[0],
+    data: asAnswered(result.rows[0]),
     meta: { request_id: req.headers['x-request-id'], timestamp: new Date().toISOString(), version: 'v1' },
   });
 }));
@@ -394,7 +400,7 @@ router.patch('/pre-registrations/:id', declararRiesgoRuta({ riesgo: 'escritura',
   if (result.rows.length === 0) throw new NotFoundError('Pre-Registration', req.params.id);
 
   res.json({
-    data: result.rows[0],
+    data: asAnswered(result.rows[0]),
     meta: { request_id: req.headers['x-request-id'], timestamp: new Date().toISOString(), version: 'v1' },
   });
 }));
@@ -505,7 +511,7 @@ router.post('/pre-registrations/:id/reject', declararRiesgoRuta({ riesgo: 'escri
   if (!rejected) throw new NotFoundError('Pre-Registration', req.params.id);
 
   res.json({
-    data: rejected,
+    data: asAnswered(rejected),
     meta: { request_id: req.headers['x-request-id'], timestamp: new Date().toISOString(), version: 'v1' },
   });
 }));
@@ -518,7 +524,7 @@ router.post('/pre-registrations/:id/approve', declararRiesgoRuta({ riesgo: 'escr
   if (!approved) throw new NotFoundError('Pre-Registration pending approval', req.params.id);
 
   res.json({
-    data: approved,
+    data: asAnswered(approved),
     meta: { request_id: req.headers['x-request-id'], timestamp: new Date().toISOString(), version: 'v1' },
   });
 }));
