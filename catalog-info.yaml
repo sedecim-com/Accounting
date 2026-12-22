@@ -578,7 +578,8 @@ external:
     # MNE-001-770). Compatible: a number of up to 25 characters with no | keeps its Folio.
     # CONTRACT: the payroll CFDI's parties carry their own data (#92, MNE-001-278):
     # LugarExpedicion and the issuer's RegimenFiscal are legal_entities.tax_postal_code and
-    # tax_regime, RegistroPatronal is legal_entities.imss_registro_patronal, and
+    # tax_regime, RegistroPatronal is legal_entities.imss_registro_patronal, the Curp of the
+    # complement's Emisor is legal_entities.curp for a natural-person employer only (#1340), and
     # DomicilioFiscalReceptor is employees.postal_code (five digits). A missing one answers
     # 422 error.VALIDATION_ERROR.payroll.cfdi_parties_missing naming every missing datum and
     # its command, before the PAC is called; no zero or placeholder is written.

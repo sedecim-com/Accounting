@@ -1374,7 +1374,7 @@ Commands:
   show|ver [options] [idOrName]          Show one entity — with no argument, the one commands would use, and why
   use|usar [options] <idOrName>          Pin the entity that later commands operate on
   create|crear [options] <name>          Create a legal entity with its chart of accounts, roles and payroll mapping
-  edit|editar [options] <idOrName>       Set the tax regime, fiscal postal code, IMSS employer registration or minimum-wage zone of an entity
+  edit|editar [options] <idOrName>       Set the tax regime, fiscal postal code, IMSS employer registration, CURP or minimum-wage zone of an entity
   risk-premium|prima-riesgo              The work-risk premium of the entity's IMSS employer registration, with its window
   archive|archivar [options] <idOrName>  Archive an entity (never deletes: its ledger has to survive)
   unset|limpiar [options]                Clear the pinned entity; commands go back to requiring --entity
@@ -1481,6 +1481,9 @@ Options:
                                chart (default: "auto")
   --tax-regime <code>          c_RegimenFiscal code: 601, 612, 626…
   --tax-postal-code <cp>       fiscal address postal code (5 digits)
+  --file <path>                JSON object with "curp", the CURP of an entity
+                               that is a natural person: it never goes on the
+                               command line; the payroll CFDI states it
   --minimum-wage-zone <zone>   general | northern_border: minimum-wage area of
                                the workplace, which caps the seniority premium
                                (LFT art. 486)
@@ -1498,6 +1501,8 @@ Examples:
   mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA
   # A US company whose fiscal year runs July to June (year create 2027: July 2026 to June 2027).
   mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA --fiscal-year-start 7
+  # A natural person: the CURP from a file, {"curp": "…"}, so it never reaches shell history.
+  mnemosine entity create "Xochilt Casas Chávez" --tax-id CACX7605101P8 --tax-regime 612 --tax-postal-code 36257 --file curp.json
 ```
 
 ### `mnemosine entity edit` (alias: editar)
@@ -1505,7 +1510,7 @@ Examples:
 ```
 Usage: mnemosine entity edit|editar [options] <idOrName>
 
-Set the tax regime, fiscal postal code, IMSS employer registration or
+Set the tax regime, fiscal postal code, IMSS employer registration, CURP or
 minimum-wage zone of an entity
 
 Arguments:
@@ -1521,6 +1526,10 @@ Options:
   --imss-registration <number>     IMSS employer registration (registro
                                    patronal), 11 characters, the last its check
                                    digit; the payroll CFDI states it
+  --file <path>                    JSON object with "curp", the CURP of an
+                                   entity that is a natural person: it never
+                                   goes on the command line; the payroll CFDI
+                                   states it
   --minimum-wage-zone <zone>       general | northern_border: minimum-wage area
                                    of the workplace, which caps the seniority
                                    premium (LFT art. 486)
@@ -1544,6 +1553,8 @@ Examples:
   mnemosine entity edit GAL150623QK8 --tax-postal-code 64000
   # The IMSS employer registration the payroll CFDI states.
   mnemosine entity edit GAL150623QK8 --imss-registration Y5412345109
+  # The CURP of an employer that is a natural person, from a file: {"curp": "…"}.
+  mnemosine entity edit CACX7605101P8 --file curp.json
 ```
 
 ### `mnemosine entity risk-premium` (alias: prima-riesgo)

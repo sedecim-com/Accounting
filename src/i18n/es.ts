@@ -980,6 +980,21 @@ export const ES: Record<keyof typeof EN, string> = {
     'El régimen fiscal {regime} ({name}) no está en la hoja vigente de c_RegimenFiscal (catCFDI_V_4_20261204.xls): ' +
     'captura un régimen que ella liste. No se escribió nada.',
   // ---- end of MNE-001-1041 ----
+  // ---- #1340 · the CURP of an entity that is a natural person; see en.ts ----
+  'error.VALIDATION_ERROR.entity.curp_invalid':
+    'La CURP dada no es una CURP: 18 caracteres, como la expide el RENAPO y la escribe el esquema del SAT. No se escribió nada.',
+  'error.VALIDATION_ERROR.entity.curp_not_natural_person':
+    'Sólo una entidad que es persona física tiene CURP, y su RFC lleva 13 caracteres; {taxId} no lo es. No se escribió nada.',
+  'platform.entity.file_not_curp': '--file debe traer un objeto JSON con "curp", su valor como texto, y nada más.',
+  'platform.entity.create.curp_missing':
+    'Creada sin su CURP: el CFDI de nómina de un patrón persona física la declara. ' +
+    'Si va a pagar sueldos, fíjala con: mnemosine entity edit {taxId} --file <archivo>',
+  'platform.entity.edit.curp_updated': 'CURP de {name}: {curp}',
+  'platform.entity.edit.nothing_to_set':
+    'Nada que fijar: pasa --tax-regime, --tax-postal-code, --imss-registration o --file (la CURP de una persona física).',
+  'help.entity.option.file':
+    'objeto JSON con "curp", la CURP de una entidad persona física: nunca va en la línea de comandos; la declara el CFDI de nómina',
+  // ---- end of #1340, the CURP ----
   // ---- MNE-001-928 · the payroll CFDI's receiver from the employee's own record; see en.ts ----
   'payroll.cfdi.party.employee_rfc':
     'el RFC del empleado {employee} (el Rfc del receptor, los 13 caracteres de una persona física)' +
@@ -1013,8 +1028,7 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-1039 (#1340) · lo que el SAT rechaza de un recibo de nómina; ver en.ts ----
   'payroll.cfdi.party.entity_curp':
     'la CURP de {entity}, un patrón persona física (la Curp del Emisor del complemento, que el SAT exige cuando el RFC del emisor ' +
-    'tiene 13 caracteres: NOM6). El sistema todavía no registra la CURP de una entidad, así que ningún comando la fija y los recibos ' +
-    'de nómina de este patrón no se pueden timbrar aquí',
+    'tiene 13 caracteres: NOM6), que se fija con `mnemosine entity edit {entity} --file <archivo>`, un objeto JSON con "curp"',
   'payroll.cfdi.party.employee_sat_contract':
     'el tipo de contrato del empleado {employee} (TipoContrato), registrado como «{value}», que no es una clave del catálogo del SAT, ' +
     'que se corrige con `mnemosine employee edit {employee} --sat-contract <clave>`',
@@ -11592,7 +11606,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.entity.create.option.tax_postal_code': 'código postal del domicilio fiscal (5 dígitos)',
   'help.entity.create.option.json': 'salida en JSON',
   'help.entity.edit.description':
-    'Fija el régimen fiscal, el código postal fiscal, el registro patronal del IMSS o la zona de salario mínimo de una entidad',
+    'Fija el régimen fiscal, el código postal fiscal, el registro patronal del IMSS, la CURP o la zona de salario mínimo de una entidad',
   'help.entity.edit.argument.id_or_name': 'id de la entidad, su RFC o una parte del nombre',
   'help.entity.edit.option.tax_regime': 'clave de c_RegimenFiscal: 601, 612, 626…',
   'help.entity.edit.option.tax_postal_code': 'código postal del domicilio fiscal (5 dígitos)',

@@ -290,7 +290,7 @@ describe('createEntity — regime and fiscal postal code', () => {
       name: 'Acme SA', taxId: 'AAA010101AAA', country: 'MX', tenantId: TENANT, createdBy: USER,
       taxRegime: '601', taxPostalCode: '01000',
     });
-    expect(insertParams().slice(-2)).toEqual(['601', '01000']);
+    expect(insertParams().slice(11, 14)).toEqual(['601', '01000', null]);
     expect(r.taxRegime).toBe('601');
     expect(r.taxPostalCode).toBe('01000');
     expect(r.warnings).toEqual([]);
@@ -300,7 +300,7 @@ describe('createEntity — regime and fiscal postal code', () => {
     db();
     const r = await createEntity({ name: 'Acme SA', taxId: 'AAA010101AAA', country: 'MX', tenantId: TENANT, createdBy: USER });
     expect(r.entityId).toBe('entity-1');
-    expect(insertParams().slice(-2)).toEqual([null, null]);
+    expect(insertParams().slice(11, 14)).toEqual([null, null, null]);
     expect(r.warnings).toHaveLength(1);
     expect(r.warnings[0]).toMatch(/tax regime/);
     expect(r.warnings[0]).toMatch(/postal code/);
@@ -398,12 +398,13 @@ describe('createEntity — the first month of the fiscal year (MNE-001-330)', ()
 
 describe('getEntityTaxProfile', () => {
   it('reads both columns inside the tenant and names the regime', async () => {
-    (query as unknown as Mock).mockResolvedValue({ rows: [{ tax_regime: '626', tax_postal_code: '64000' }] });
+    (query as unknown as Mock).mockResolvedValue({ rows: [{ tax_regime: '626', tax_postal_code: '64000', curp: null }] });
     const p = await getEntityTaxProfile('entity-1', TENANT);
     expect(p).toEqual({
       tax_regime: '626',
       tax_regime_name: 'Régimen Simplificado de Confianza',
       tax_postal_code: '64000',
+      curp: null,
     });
     const [sql, params] = (query as unknown as Mock).mock.calls[0] as [string, unknown[]];
     expect(String(sql)).toMatch(/tenant_id = \$2/);
@@ -411,9 +412,9 @@ describe('getEntityTaxProfile', () => {
   });
 
   it('shows an unset profile as nulls', async () => {
-    (query as unknown as Mock).mockResolvedValue({ rows: [{ tax_regime: null, tax_postal_code: null }] });
+    (query as unknown as Mock).mockResolvedValue({ rows: [{ tax_regime: null, tax_postal_code: null, curp: null }] });
     expect(await getEntityTaxProfile('entity-1', TENANT)).toEqual({
-      tax_regime: null, tax_regime_name: null, tax_postal_code: null,
+      tax_regime: null, tax_regime_name: null, tax_postal_code: null, curp: null,
     });
   });
 
