@@ -125,6 +125,12 @@ const IDENTICAL_BY_DESIGN = new Set<TranslationKey>([
   'error.DIOT_NO_ENTREGABLE.blocking_findings.item',
   // One reason of a refused close: the title of its box and what it found, both keys, no words (MNE-001-796).
   'accounting.close.finding.box',
+  // One finding of a bank reconciliation in a list: a code and the finding, no words (MNE-001-826).
+  'bank.reconciliation.finding.line',
+  // One finding of a statement check in a list: its name and its text, no words (MNE-001-828).
+  'bank.statement.check.line',
+  // The amount cell of a bank file and why it was not read, no words (MNE-001-829).
+  'bank.reader.amount.value_because',
 ]);
 
 // ---- §1 · Las claves -------------------------------------------------

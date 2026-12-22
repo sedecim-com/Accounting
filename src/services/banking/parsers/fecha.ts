@@ -41,7 +41,7 @@ const BISAGRA_SIGLO = 69;
 
 export function analizarFecha(bruto: string, formato = 'auto'): ResultadoValor {
   const original = (bruto ?? '').trim();
-  if (original === '') return { ok: false, motivo: 'la fecha viene vacía' };
+  if (original === '') return { ok: false, motivo: { key: 'bank.reader.date.empty' } };
 
   // Un ISO con hora («2026-01-05T00:00:00-06:00») es lo que devuelve camt.053 y
   // lo que sueltan las hojas de cálculo. La hora no aporta nada a un extracto
@@ -51,21 +51,21 @@ export function analizarFecha(bruto: string, formato = 'auto'): ResultadoValor {
   if (formato === 'auto') return automatica(texto, original);
 
   const patron = compilar(formato);
-  if (!patron) return { ok: false, motivo: `el perfil declara un formato de fecha que no se entiende: «${formato}»` };
+  if (!patron) return { ok: false, motivo: { key: 'bank.reader.date.format_unknown', params: { format: formato } } };
 
   const m = patron.regex.exec(texto);
   if (!m) {
-    return { ok: false, motivo: `«${original}» no tiene la forma «${formato}»` };
+    return { ok: false, motivo: { key: 'bank.reader.date.other_shape', params: { value: original, format: formato } } };
   }
 
   const partes = new Map<string, string>();
   patron.orden.forEach((clave, i) => partes.set(clave, m[i + 1]));
 
   const mes = leerMes(partes.get('M') ?? '');
-  if (mes === null) return { ok: false, motivo: `«${original}»: mes no reconocido` };
+  if (mes === null) return { ok: false, motivo: { key: 'bank.reader.date.month_unknown', params: { value: original } } };
 
   const armado = armar(leerAnio(partes.get('Y') ?? ''), mes, Number(partes.get('D') ?? ''));
-  if (!armado) return { ok: false, motivo: `«${original}» no es una fecha del calendario` };
+  if (!armado) return { ok: false, motivo: { key: 'bank.reader.date.not_in_calendar', params: { value: original } } };
   return { ok: true, valor: armado };
 }
 
@@ -79,7 +79,7 @@ export function analizarFecha(bruto: string, formato = 'auto'): ResultadoValor {
  */
 export function fechaDeOperacionMt940(fechaValor: string, mmdd: string): ResultadoValor {
   const m = /^(\d{2})(\d{2})$/.exec(mmdd);
-  if (!m) return { ok: false, motivo: `«${mmdd}» no es un MMDD` };
+  if (!m) return { ok: false, motivo: { key: 'bank.reader.date.not_mmdd', params: { value: mmdd } } };
 
   const anioValor = Number(fechaValor.slice(0, 4));
   const mesValor = Number(fechaValor.slice(5, 7));
@@ -91,7 +91,7 @@ export function fechaDeOperacionMt940(fechaValor: string, mmdd: string): Resulta
   else if (mes === 1 && mesValor === 12) anio = anioValor + 1;
 
   const armado = armar(anio, mes, dia);
-  if (!armado) return { ok: false, motivo: `«${mmdd}» no es una fecha del calendario` };
+  if (!armado) return { ok: false, motivo: { key: 'bank.reader.date.not_in_calendar', params: { value: mmdd } } };
   return { ok: true, valor: armado };
 }
 
@@ -101,7 +101,7 @@ function automatica(texto: string, original: string): ResultadoValor {
     const armado = armar(Number(iso[1]), Number(iso[2]), Number(iso[3]));
     return armado
       ? { ok: true, valor: armado }
-      : { ok: false, motivo: `«${original}» no es una fecha del calendario` };
+      : { ok: false, motivo: { key: 'bank.reader.date.not_in_calendar', params: { value: original } } };
   }
 
   const compacta = /^(\d{4})(\d{2})(\d{2})$/.exec(texto);
@@ -109,17 +109,17 @@ function automatica(texto: string, original: string): ResultadoValor {
     const armado = armar(Number(compacta[1]), Number(compacta[2]), Number(compacta[3]));
     return armado
       ? { ok: true, valor: armado }
-      : { ok: false, motivo: `«${original}» no es una fecha del calendario` };
+      : { ok: false, motivo: { key: 'bank.reader.date.not_in_calendar', params: { value: original } } };
   }
 
   const conNombre = /^(\d{1,2})[/.-]([A-Za-zÁÉÍÓÚÑáéíóúñ]{3,})[/.-](\d{2,4})$/.exec(texto);
   if (conNombre) {
     const mes = leerMes(conNombre[2]);
-    if (mes === null) return { ok: false, motivo: `«${original}»: mes no reconocido` };
+    if (mes === null) return { ok: false, motivo: { key: 'bank.reader.date.month_unknown', params: { value: original } } };
     const armado = armar(leerAnio(conNombre[3]), mes, Number(conNombre[1]));
     return armado
       ? { ok: true, valor: armado }
-      : { ok: false, motivo: `«${original}» no es una fecha del calendario` };
+      : { ok: false, motivo: { key: 'bank.reader.date.not_in_calendar', params: { value: original } } };
   }
 
   const numerica = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/.exec(texto);
@@ -133,32 +133,30 @@ function automatica(texto: string, original: string): ResultadoValor {
       const armado = armar(anio, b, a);
       return armado
         ? { ok: true, valor: armado }
-        : { ok: false, motivo: `«${original}» no es una fecha del calendario` };
+        : { ok: false, motivo: { key: 'bank.reader.date.not_in_calendar', params: { value: original } } };
     }
     if (b > 12 && a <= 12) {
       const armado = armar(anio, a, b);
       return armado
         ? { ok: true, valor: armado }
-        : { ok: false, motivo: `«${original}» no es una fecha del calendario` };
+        : { ok: false, motivo: { key: 'bank.reader.date.not_in_calendar', params: { value: original } } };
     }
     if (a > 12 && b > 12) {
-      return { ok: false, motivo: `«${original}» no es una fecha del calendario` };
+      return { ok: false, motivo: { key: 'bank.reader.date.not_in_calendar', params: { value: original } } };
     }
 
     // Los dos caben como día y como mes. Se toma DD/MM —la convención de
     // México, que es de donde vienen estos archivos— y se confiesa.
     const armado = armar(anio, b, a);
-    if (!armado) return { ok: false, motivo: `«${original}» no es una fecha del calendario` };
+    if (!armado) return { ok: false, motivo: { key: 'bank.reader.date.not_in_calendar', params: { value: original } } };
     return {
       ok: true,
       valor: armado,
-      aviso:
-        `«${original}» es ambigua: día y mes caben los dos. Se leyó como DD/MM (${armado}). ` +
-        'Declara `formatoFecha` en el perfil para que no se adivine.',
+      avisos: [{ key: 'bank.reader.date.ambiguous', params: { value: original, date: armado } }],
     };
   }
 
-  return { ok: false, motivo: `«${original}» no se reconoce como fecha` };
+  return { ok: false, motivo: { key: 'bank.reader.date.not_a_date', params: { value: original } } };
 }
 
 interface Patron {
