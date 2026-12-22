@@ -1,7 +1,13 @@
 {
   "name": "accounting-core",
   "version": "1.0.0",
+  "private": true,
   "description": "Multi-country accounting core system (USA/Mexico) with multi-GAAP support",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sedecim-com/Accounting.git"
+  },
   "main": "dist/index.js",
   "bin": {
     "mnemosine": "dist/cli/mnemosine.js"
