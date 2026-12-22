@@ -35,6 +35,7 @@
 
 - **Quién cambia el número, y en qué PR:** el coordinador, en un PR propio contra `develop`, antes de la promoción que lo lleva; `release` y `main` sólo reciben promociones (ADR-0008). Ese PR no trae nada más: `npm version 1.0.0-rc.1 --no-git-tag-version` cambia `package.json` y `package-lock.json`, y `npm run openapi` regenera `docs/openapi.json`, que también lleva el número.
 - **Quién pone la etiqueta:** el owner, después de fusionar la promoción (#1080). Antes de empujarla, sobre el commit etiquetado: `npx vitest run tests/supply/package-version.spec.ts`, que falla si la etiqueta y `package.json` no dicen lo mismo. La CI no lo ve: sus clones no traen etiquetas.
+- **La evidencia del candidato:** `npm run release:evidence -- <commit> --build`, con ese commit en el árbol de trabajo y sin cambios, imprime lo que se comprobó sobre él (MNE-001-973). Va al cuerpo del PR de `release` a `main` y a las notas de la versión. Lo que falta o falla se lee así, y lo que sólo puede comprobar el owner queda en su lista, sin marcar. `--build` borra y reconstruye `dist/`.
 - **No se publica en npm:** `private: true` en `package.json` lo impide. Si el owner quiere publicarlo, lo dice en #1080.
 
 ## Rollback
