@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { leerCsv, detectarPerfilCsv } from '../../../../src/services/banking/parsers/csv.js';
 import { PERFILES_CSV } from '../../../../src/services/banking/parsers/perfiles-csv.js';
 import type { PerfilCsv } from '../../../../src/services/banking/parsers/tipos.js';
-import { ValidationError } from '../../../../src/utils/errors.js';
+import { textIn, ValidationError } from '../../../../src/utils/errors.js';
 
 // ============================================================
 // Los ficheros de ejemplo van EN LÍNEA. Un extracto de banco en un archivo
@@ -195,7 +195,7 @@ describe('leerCsv · perfil generico', () => {
     );
 
     expect(extracto.lineas).toHaveLength(2);
-    const aviso = extracto.avisos.find((a) => a.startsWith('Línea 3'));
+    const aviso = extracto.avisos.find((a) => textIn(a, 'en').startsWith('Línea 3'));
     expect(aviso).toBeDefined();
     expect(aviso).toMatch(/no se reconoce como fecha/);
     expect(aviso).toMatch(/no-es-fecha,BASURA,-50.00,850.00/);
@@ -233,7 +233,7 @@ describe('leerCsv · perfil generico', () => {
       generico(['2026-01-05,PAGO,-100.00,900.00', 'TOTAL DE MOVIMIENTOS: 1'])
     );
     expect(extracto.lineas).toHaveLength(1);
-    expect(extracto.avisos.filter((a) => a.startsWith('Línea'))).toHaveLength(0);
+    expect(extracto.avisos.filter((a) => textIn(a, 'en').startsWith('Línea'))).toHaveLength(0);
   });
 
   it('lee un archivo con encabezado y sin movimientos, y lo dice', () => {

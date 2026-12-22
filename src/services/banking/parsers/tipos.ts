@@ -1,3 +1,5 @@
+import type { KeyedText } from '../../../utils/errors.js';
+
 // ============================================================
 // LO QUE UN EXTRACTO ES, ANTES DE QUE TOQUE LA BASE (F05a)
 //
@@ -97,7 +99,7 @@ export interface ExtractoLeido {
    * fila corrupta NO se salta en silencio, aparece aquí y el llamador decide si
    * aborta o importa el resto.
    */
-  avisos: string[];
+  avisos: (string | KeyedText)[];
 }
 
 // ============================================================

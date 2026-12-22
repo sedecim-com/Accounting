@@ -1359,7 +1359,7 @@ function renglonComoFila(r: RenglonCuentaBancaria): Row {
 const OCULTO = '(redacted)';
 
 /** MNE-001-615 · a warning keyed by the service is rendered in the reader's language. */
-const warningText = (a: BankAccountWarning): string => (typeof a === 'string' ? a : t(a.key, a.params ?? {}));
+const warningText = (a: BankAccountWarning): string => textIn(a, getLanguage());
 
 function fichaComoFila(f: FichaCuentaBancaria, redactado: boolean): Row {
   const identificador = (valor: string | null): string =>
@@ -1421,7 +1421,7 @@ function hallazgoComoFila(h: HallazgoEstado, estado: string, cuenta: string): Ro
     check: h.check,
     severity: h.severity,
     reference: h.referencia,
-    detail: h.detalle,
+    detail: textIn(h.detalle, getLanguage()),
   };
 }
 
@@ -2840,7 +2840,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
               )
             );
             for (const h of r.hallazgos) {
-              process.stderr.write(`    ${h.severity === 'blocking' ? p.red('✘') : p.yellow('!')} ${h.check}: ${h.detalle}\n`);
+              process.stderr.write(`    ${h.severity === 'blocking' ? p.red('✘') : p.yellow('!')} ${h.check}: ${textIn(h.detalle, getLanguage())}\n`);
             }
           }
         }
@@ -3062,7 +3062,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
             for (const h of e.hallazgos) {
               out.write(
                 `      ${h.severity === 'blocking' ? p.red('blocking') : p.yellow('warning ')} ` +
-                  `${p.bold(h.check)} — ${h.detalle}\n`
+                  `${p.bold(h.check)} — ${textIn(h.detalle, getLanguage())}\n`
               );
             }
           }

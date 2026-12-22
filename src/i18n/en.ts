@@ -1057,6 +1057,92 @@ export const EN = {
   'error.VALIDATION_ERROR.bank_treasury.charge_other_amount':
     'Transaction {transaction} is worth {amount} and the cheque of payment {payment} is for {expected} leaving the account. They do not match, and no difference is allowed here: a cheque cashed for another amount is an incident, not a reconciliation.',
   // ---- end of MNE-001-827 ----
+  // ---- MNE-001-828 · I9 by folder, part 2f: the statement import and its seven checks, bank-statement-service.ts and statement-checks.ts (issue #1368) ----
+  // `error.<CODE>.bank_statement.<case>` for a refusal, codes unchanged; `bank.import.warning.<case>` for what the
+  // importer deduced, and `bank.statement.check.<check>.<case>` for a finding of the seven checks. The service hands
+  // them over by key and whoever prints them renders them (`textIn`); a list keeps its items keyed (`lists`). Nothing
+  // here is stored: the statement row keeps none of it. Check names, policy values and format names are not translated.
+  'error.VALIDATION_ERROR.bank_statement.account_ambiguous':
+    '"{name}" names more than one bank account. Use the identifier that \'bank account list\' prints.',
+  'error.VALIDATION_ERROR.bank_statement.date_unreadable':
+    'Unreadable date in {field, select, line {line {at}} value_date {value date of line {at}} fitid {FITID {at}} period_start {start of the period} period_end {end of the period} period_start_of {start of the period of {at}} period_end_of {end of the period of {at}} file_opening {opening balance of the file} file_closing {closing balance of the file} previous_closing {closing balance of the previous statement} prior_closing {closing balance of the previous one} opening {opening balance} closing {closing balance} amount {amount} other {{field}}}: "{value}". YYYY-MM-DD is expected.',
+  'error.VALIDATION_ERROR.bank_statement.amount_unreadable':
+    'Unreadable amount in {field, select, line {line {at}} value_date {value date of line {at}} fitid {FITID {at}} period_start {start of the period} period_end {end of the period} period_start_of {start of the period of {at}} period_end_of {end of the period of {at}} file_opening {opening balance of the file} file_closing {closing balance of the file} previous_closing {closing balance of the previous statement} prior_closing {closing balance of the previous one} opening {opening balance} closing {closing balance} amount {amount} other {{field}}}: "{value}".',
+  'error.VALIDATION_ERROR.bank_statement.format_not_admitted':
+    'The reader returned the format "{format}", which bank_statements.source_format does not admit. Admitted: {admitted}.',
+  'error.VALIDATION_ERROR.bank_statement.no_period':
+    'The file states no period and brings no line to deduce it from: there is no statement to store.',
+  'bank.import.warning.period_deduced':
+    'the file does not state its period; it was deduced from the dates of its lines: {start} to {end}',
+  'error.VALIDATION_ERROR.bank_statement.period_ends_before_start': 'The period ends on {end}, before it starts on {start}.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_statement.closing_balance_differs':
+    'The file closes at {declared} and --closing-balance asserts {asserted}: nothing is imported. If the file is right, drop the flag; if you are, the file is incomplete.',
+  'bank.import.warning.opening_from_previous':
+    'the file states no opening balance; the closing balance of the account\'s previous statement was taken ({opening})',
+  'bank.import.warning.opening_deduced':
+    'the file states no opening balance and there is no previous statement; it was deduced as the closing balance less the lines ({opening})',
+  'error.VALIDATION_ERROR.bank_statement.no_balances':
+    'The file brings neither an opening nor a closing balance, and the account has no previous statement to carry the balance from. State the closing balance with --closing-balance: without one of the two, the statement is no use for reconciling.',
+  'bank.import.warning.closing_deduced':
+    'the file states no closing balance; it was deduced as opening + lines ({closing}), so the balance chain will add up by construction and proves nothing',
+  'bank.import.warning.closing_asserted':
+    'the closing balance ({closing}) is asserted by --closing-balance and not by the file: if the balance chain does not close, the file is incomplete',
+  'bank.import.warning.currency_assumed': 'the file states no currency; that of the account was assumed ({currency})',
+  'bank.import.warning.petty_cash':
+    'it is a petty cash account: it is reconciled against a cash count and not against a statement, so this document does not close it by itself',
+  'error.VALIDATION_ERROR.bank_statement.account_archived': 'Account {account} is archived: it takes no new statements.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_statement.already_imported':
+    'This file was already imported to {account}: it entered on {importedAt} as {file, select, none {an unnamed file} other {{file}}} with {lines} line(s) (statement {statement}). The same document does not enter twice.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_statement.not_this_account':
+    'The file does not belong to {account} and was not imported: {findings}',
+  /** One finding in a list: a check name and the finding, no words. */
+  'bank.statement.check.line': '{check} — {finding}',
+  'bank.import.warning.lines_skipped':
+    '{count} line(s) did not enter because their native bank id is already in the account: {lines}',
+  'bank.import.warning.line_skipped':
+    'line {line} ({reference}, already in {statement, select, none {a transaction with no statement} other {{statement}}})',
+  'error.RESOURCE_ALREADY_EXISTS.bank_statement.overlap_blocked':
+    '{found}. The policy `bank_statement_overlap` is set to "block": the file was not imported. Cut the file down to what is missing, or change the policy if this firm imports the overlap and settles it afterwards.',
+  'bank.import.warning.overlap_imported':
+    '{found}. They entered the account TWICE (policy `bank_statement_overlap` = "{policy}"){policy, select, mark {; each one carries the mark of the statement it overlaps} other {}}',
+  'error.RESOURCE_ALREADY_EXISTS.bank_statement.already_imported_race':
+    'This file was already imported to that account (sha256 {sha}…). The same document does not enter twice.',
+  'bank.import.overlap.found': '{count} line(s) of this file are already in another statement of the account ({files}): {lines}',
+  'bank.import.overlap.line': 'line {line} · {date} · {amount} · {description} (in {statement})',
+  'bank.statement.check.cadena-de-saldos.too_many_lines':
+    'the statement has {lines} lines and the check loads {limit}: cadena-de-saldos and reversos were not run. The arithmetic of the document is still available in \'bank statement list\', which computes it over the whole inside the SQL',
+  // the seven checks (`bank statement check`, and the import before it writes)
+  'bank.statement.check.cadena-de-saldos.lines_missing':
+    'the document states {declared} lines and the database holds {stored}: {missing} were deduplicated against another statement by content hash (overlapping periods) or did not enter',
+  'bank.statement.check.cadena-de-saldos.does_not_close':
+    'opening balance {opening} + {count} lines for {sum} gives {expected}, and the document states {closing}: a difference of {difference}',
+  'bank.statement.check.continuidad.broken':
+    'it opens at {opening} and the previous statement ({previous}, closed on {closedOn}) closed at {previousClosing}: {difference} is missing with no document to explain it',
+  'bank.statement.check.huecos-y-traslapes.gap':
+    'it opens on {start} and the account was only covered up to {covered} ({previous}): {days} day(s) with no statement',
+  'bank.statement.check.huecos-y-traslapes.overlap':
+    'it opens on {start}, inside the period of {previous}, which reaches {covered}: {days} day(s) counted twice',
+  'bank.statement.check.identidad.not_declared':
+    'it is not on record which account the file declared, so it cannot be said to be that of {account}{last4, select, none {} other { (…{last4})}}: identity is checked on import and bank_statements does not keep that fact',
+  'bank.statement.check.identidad.other_account':
+    'the file declares account {declared} and that of {account} is being used{last4, select, none {} other { (…{last4})}}: it is the statement of another account',
+  'bank.statement.check.identidad.not_comparable':
+    'the file declares "{declared}" and account {account} {registered, select, last4 {only has its last 4 on record} other {has no identifier on record}}: there is nothing to compare',
+  'bank.statement.check.identidad.other_ending':
+    'the file ends in …{fileEnding} and account {account} ends in …{ending}: it is the statement of another account',
+  'bank.statement.check.moneda.other_currency':
+    'the statement comes in {currency} and account {account} works in {accountCurrency}: adding the two would give a balance that exists in neither currency',
+  'bank.statement.check.secuencia.not_advancing':
+    'it carries number {number} and the previous statement already carried {previous}: the numbering does not advance, so one of the two documents is misidentified',
+  'bank.statement.check.secuencia.missing':
+    'between {previous} and {number}, {missing} statement(s) are missing —{first}{last, select, none {} other {…{last}}}— even if the dates leave no gap',
+  'bank.statement.check.reversos.pair':
+    '{date} "{text}" for {amount} and {otherDate} "{otherText}" for {otherAmount} ({absolute} in opposite directions, {days} day(s) apart): a legitimate refund or the same transaction charged twice',
+  'bank.statement.check.reversos.more': 'and {count} more pair(s) not listed: the limit of the check is {limit}',
+  'error.VALIDATION_ERROR.bank_statement.check_unknown': 'Unknown check: {unknown}. Available: {available}.',
+  'error.VALIDATION_ERROR.bank_statement.period_of_ends_before_start':
+    'The period of {statement} ends on {end}, before it starts on {start}.',
+  // ---- end of MNE-001-828 ----
 
   // ---- MNE-001-727 · I9 by folder, part 4: the refusals of src/services/fiscal that were Spanish prose (issue #151) ----
   // `error.<CODE>.<area>.<case>`, codes, statuses and fields unchanged. The

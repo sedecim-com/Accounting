@@ -1,3 +1,5 @@
+import type { KeyedText } from '../../../utils/errors.js';
+
 /**
  * El colector de avisos, con tope.
  *
@@ -9,33 +11,33 @@
  * hubo.
  */
 export interface ColectorAvisos {
-  agregar(mensaje: string): void;
+  agregar(mensaje: string | KeyedText): void;
   /**
    * Agrega el mensaje UNA sola vez por clave. Para lo que se repite por
    * naturaleza: una etiqueta MT940 desconocida aparece en cada línea del
    * archivo y decirlo trescientas veces no añade nada a decirlo una.
    */
-  agregarUnaVez(clave: string, mensaje: string): void;
-  listar(): string[];
+  agregarUnaVez(clave: string, mensaje: string | KeyedText): void;
+  listar(): (string | KeyedText)[];
   total(): number;
 }
 
 export function crearAvisos(max = 200): ColectorAvisos {
-  const mensajes: string[] = [];
+  const mensajes: (string | KeyedText)[] = [];
   const vistas = new Set<string>();
   let total = 0;
 
   return {
-    agregar(mensaje: string): void {
+    agregar(mensaje: string | KeyedText): void {
       total++;
       if (mensajes.length < max) mensajes.push(mensaje);
     },
-    agregarUnaVez(clave: string, mensaje: string): void {
+    agregarUnaVez(clave: string, mensaje: string | KeyedText): void {
       if (vistas.has(clave)) return;
       vistas.add(clave);
       this.agregar(mensaje);
     },
-    listar(): string[] {
+    listar(): (string | KeyedText)[] {
       if (total <= mensajes.length) return [...mensajes];
       return [
         ...mensajes,

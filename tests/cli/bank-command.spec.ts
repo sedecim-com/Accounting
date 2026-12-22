@@ -887,7 +887,7 @@ describe('bank statement check sale 4 cuando ENCUENTRA algo', () => {
   it('un nombre de prueba inventado se rechaza nombrando las siete', async () => {
     const r = await run(['bank', 'statement', 'check', ST, '--check', 'inventada'], lector());
     expect(r.exitCode).toBe(4);
-    expect((r.errs[0] as Error).message).toMatch(/Disponibles: cadena-de-saldos/);
+    expect((r.errs[0] as Error).message).toMatch(/Available: cadena-de-saldos/);
   });
 });
 
@@ -1295,6 +1295,41 @@ describe('bank statement import', () => {
       respImport
     );
     expect(r.exitCode, 'ENOENT del lector de archivo, no un 0 silencioso').not.toBe(0);
+  });
+
+  // MNE-001-828: the warnings of an import follow the reader, the OFX ones included (they were English for everyone).
+  it.each([
+    ['en-US', /The file carries no readable ledger balance \(<LEDGERBAL>\)/, /that of the account was assumed|states no opening balance/],
+    ['es-MX', /El archivo no trae un saldo contable legible \(<LEDGERBAL>\)/, /el archivo no declara saldo inicial/],
+  ])('an OFX with no ledger balance warns in the language of %s', async (locale, reader, importer) => {
+    const ofx = join(dir, `${locale}.ofx`);
+    writeFileSync(
+      ofx,
+      [
+        'OFXHEADER:100', 'DATA:OFXSGML', 'VERSION:102', '',
+        '<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>MXN',
+        '<BANKTRANLIST><DTSTART>20260701<DTEND>20260731',
+        '<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20260701<TRNAMT>100.00<FITID>F-1<NAME>DEPOSITO</STMTTRN>',
+        '</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>',
+      ].join('\n'),
+      'utf8'
+    );
+    const previous = process.env.MNEMOSINE_LOCALE;
+    process.env.MNEMOSINE_LOCALE = locale;
+    const chunks: string[] = [];
+    const original = process.stderr.write.bind(process.stderr);
+    process.stderr.write = ((c: string | Uint8Array) => chunks.push(String(c)) > 0) as typeof process.stderr.write;
+    try {
+      const r = await run(['bank', 'statement', 'import', ofx, '--account', ACC, '--closing-balance', '100.00'], respImport);
+      expect(r.errs).toEqual([]);
+      expect(r.exitCode).toBe(0);
+    } finally {
+      process.stderr.write = original;
+      if (previous === undefined) delete process.env.MNEMOSINE_LOCALE;
+      else process.env.MNEMOSINE_LOCALE = previous;
+    }
+    expect(chunks.join('')).toMatch(reader);
+    expect(chunks.join('')).toMatch(importer);
   });
 
   // MNE-001-671 (#770): every line conflicts on its native bank id, so none
@@ -3845,6 +3880,19 @@ describe('I7 · el piloto bilingüe: la misma hoja en los dos locales', () => {
       )).blockers;
       expect(parked.detail).toMatch(/^2 movimiento\(s\) del extracto .*`\. La política de este despacho es "suspenso"/);
     });
+  });
+
+  // MNE-001-828: a finding of the seven checks, on the sheet and in the JSON.
+  it('`statement check` words its findings in the reader\'s language', async () => {
+    const world = lector({ estado: { closing_balance: '999.0000', suma_lineas: '750.0000' } });
+    const check = (locale: string, ...flags: string[]) =>
+      withLocale(locale, () => run(['bank', 'statement', 'check', ST, '--check', 'cadena-de-saldos', ...flags], world));
+    const spanish = /saldo inicial .* y el documento declara 999\.00: 249\.00 de diferencia/;
+    expect((await check('en-US')).out).toMatch(/opening balance .* and the document states 999\.00: a difference of 249\.00/);
+    expect((await check('es-MX')).out).toMatch(spanish);
+    const { rows } = JSON.parse((await check('es-MX', '--json')).out) as { rows: { check: string; detail: string }[] };
+    expect(rows.map((x) => x.check)).toEqual(['cadena-de-saldos']);
+    expect(rows[0].detail).toMatch(spanish);
   });
 
   // MNE-001-827: why a run of fees left a movement out, and why a cashing moved no VAT.

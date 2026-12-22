@@ -902,6 +902,88 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.bank_treasury.charge_other_amount':
     'El movimiento {transaction} vale {amount} y el cheque del pago {payment} es de {expected} saliendo de la cuenta. No casan, y aquí no se admite diferencia: un cheque cobrado por otro importe es un incidente, no una conciliación.',
   // ---- end of MNE-001-827 ----
+  // ---- MNE-001-828 · I9 by folder, part 2f: the statement import and its seven checks, bank-statement-service.ts and statement-checks.ts; see en.ts ----
+  'error.VALIDATION_ERROR.bank_statement.account_ambiguous':
+    '"{name}" nombra más de una cuenta bancaria. Usa el identificador que imprime \'bank account list\'.',
+  'error.VALIDATION_ERROR.bank_statement.date_unreadable':
+    'Fecha ilegible en {field, select, line {línea {at}} value_date {fecha valor de la línea {at}} fitid {FITID {at}} period_start {periodo de inicio} period_end {periodo de fin} period_start_of {periodo de inicio de {at}} period_end_of {periodo de fin de {at}} file_opening {saldo inicial del archivo} file_closing {saldo final del archivo} previous_closing {saldo final del estado anterior} prior_closing {saldo final del anterior} opening {saldo inicial} closing {saldo final} amount {importe} other {{field}}}: "{value}". Se espera YYYY-MM-DD.',
+  'error.VALIDATION_ERROR.bank_statement.amount_unreadable':
+    'Importe ilegible en {field, select, line {línea {at}} value_date {fecha valor de la línea {at}} fitid {FITID {at}} period_start {periodo de inicio} period_end {periodo de fin} period_start_of {periodo de inicio de {at}} period_end_of {periodo de fin de {at}} file_opening {saldo inicial del archivo} file_closing {saldo final del archivo} previous_closing {saldo final del estado anterior} prior_closing {saldo final del anterior} opening {saldo inicial} closing {saldo final} amount {importe} other {{field}}}: "{value}".',
+  'error.VALIDATION_ERROR.bank_statement.format_not_admitted':
+    'El lector devolvió el formato "{format}", que bank_statements.source_format no admite. Admitidos: {admitted}.',
+  'error.VALIDATION_ERROR.bank_statement.no_period':
+    'El archivo no declara periodo y no trae ninguna línea de la que deducirlo: no hay estado de cuenta que guardar.',
+  'bank.import.warning.period_deduced':
+    'el archivo no declara el periodo; se dedujo de las fechas de sus líneas: {start} a {end}',
+  'error.VALIDATION_ERROR.bank_statement.period_ends_before_start': 'El periodo termina el {end}, antes de empezar el {start}.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_statement.closing_balance_differs':
+    'El archivo cierra en {declared} y --closing-balance afirma {asserted}: no se importa nada. Si el archivo tiene razón, quita la bandera; si la tienes tú, el archivo está incompleto.',
+  'bank.import.warning.opening_from_previous':
+    'el archivo no declara saldo inicial; se tomó el final del estado anterior de la cuenta ({opening})',
+  'bank.import.warning.opening_deduced':
+    'el archivo no declara saldo inicial y no hay estado anterior; se dedujo del final menos las líneas ({opening})',
+  'error.VALIDATION_ERROR.bank_statement.no_balances':
+    'El archivo no trae saldo inicial ni final, y la cuenta no tiene un estado anterior del que arrastrar el saldo. Afirma el saldo final con --closing-balance: sin uno de los dos saldos, el estado no sirve para conciliar.',
+  'bank.import.warning.closing_deduced':
+    'el archivo no declara saldo final; se dedujo como inicial + líneas ({closing}), así que la cadena de saldos cuadrará por construcción y no prueba nada',
+  'bank.import.warning.closing_asserted':
+    'el saldo final ({closing}) lo afirma --closing-balance y no el archivo: si la cadena de saldos no cierra, el archivo está incompleto',
+  'bank.import.warning.currency_assumed': 'el archivo no declara moneda; se asumió la de la cuenta ({currency})',
+  'bank.import.warning.petty_cash':
+    'la cuenta es de caja chica: se concilia contra arqueo y no contra extracto, así que este documento no cierra por sí solo',
+  'error.VALIDATION_ERROR.bank_statement.account_archived':
+    'La cuenta {account} está archivada: no admite estados de cuenta nuevos.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_statement.already_imported':
+    'Este archivo ya se importó a {account}: entró el {importedAt} como {file, select, none {archivo sin nombre} other {{file}}} con {lines} línea(s) (estado {statement}). El mismo documento no entra dos veces.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_statement.not_this_account':
+    'El archivo no corresponde a {account} y no se importó: {findings}',
+  'bank.statement.check.line': '{check} — {finding}',
+  'bank.import.warning.lines_skipped':
+    '{count} línea(s) no entraron porque su id nativo del banco ya está en la cuenta: {lines}',
+  'bank.import.warning.line_skipped':
+    'línea {line} ({reference}, ya en {statement, select, none {un movimiento sin estado de cuenta} other {{statement}}})',
+  'error.RESOURCE_ALREADY_EXISTS.bank_statement.overlap_blocked':
+    '{found}. La política `bank_statement_overlap` está en "block": el archivo no se importó. Recorta el archivo a lo que falta, o cambia la política si este despacho importa el traslape y lo resuelve después.',
+  'bank.import.warning.overlap_imported':
+    '{found}. Entraron DOS veces en la cuenta (política `bank_statement_overlap` = "{policy}"){policy, select, mark {; cada una lleva la marca del estado con el que se traslapa} other {}}',
+  'error.RESOURCE_ALREADY_EXISTS.bank_statement.already_imported_race':
+    'Este archivo ya se importó a esa cuenta (sha256 {sha}…). El mismo documento no entra dos veces.',
+  'bank.import.overlap.found':
+    '{count} línea(s) de este archivo ya están en otro estado de cuenta de la cuenta ({files}): {lines}',
+  'bank.import.overlap.line': 'línea {line} · {date} · {amount} · {description} (en {statement})',
+  'bank.statement.check.cadena-de-saldos.too_many_lines':
+    'el estado tiene {lines} líneas y la verificación carga {limit}: cadena-de-saldos y reversos no se corrieron. La aritmética del documento sigue disponible en \'bank statement list\', que la calcula sobre el total dentro del SQL',
+  'bank.statement.check.cadena-de-saldos.lines_missing':
+    'el documento declara {declared} líneas y en la base hay {stored}: {missing} se dedujeron contra otro estado por hash de contenido (periodos traslapados) o no entraron',
+  'bank.statement.check.cadena-de-saldos.does_not_close':
+    'saldo inicial {opening} + {count} líneas por {sum} da {expected}, y el documento declara {closing}: {difference} de diferencia',
+  'bank.statement.check.continuidad.broken':
+    'abre en {opening} y el estado anterior ({previous}, cerrado el {closedOn}) cerró en {previousClosing}: faltan {difference} sin documento que los explique',
+  'bank.statement.check.huecos-y-traslapes.gap':
+    'abre el {start} y la cuenta estaba cubierta sólo hasta el {covered} ({previous}): {days} día(s) sin estado de cuenta',
+  'bank.statement.check.huecos-y-traslapes.overlap':
+    'abre el {start}, dentro del periodo de {previous} que llega al {covered}: {days} día(s) contados dos veces',
+  'bank.statement.check.identidad.not_declared':
+    'no consta qué cuenta declaró el archivo, así que no se puede afirmar que sea la de {account}{last4, select, none {} other { (…{last4})}}: la identidad se comprueba en el import y bank_statements no conserva ese dato',
+  'bank.statement.check.identidad.other_account':
+    'el archivo declara la cuenta {declared} y se está usando la de {account}{last4, select, none {} other { (…{last4})}}: es el extracto de otra cuenta',
+  'bank.statement.check.identidad.not_comparable':
+    'el archivo declara "{declared}" y la cuenta {account} {registered, select, last4 {sólo tiene registrados sus últimos 4} other {no tiene identificador registrado}}: no hay con qué comparar',
+  'bank.statement.check.identidad.other_ending':
+    'el archivo termina en …{fileEnding} y la cuenta {account} termina en …{ending}: es el extracto de otra cuenta',
+  'bank.statement.check.moneda.other_currency':
+    'el estado viene en {currency} y la cuenta {account} opera en {accountCurrency}: sumar los dos daría un saldo que no existe en ninguna de las dos monedas',
+  'bank.statement.check.secuencia.not_advancing':
+    'lleva el número {number} y el estado anterior ya llevaba el {previous}: la numeración no avanza, así que uno de los dos documentos está mal identificado',
+  'bank.statement.check.secuencia.missing':
+    'entre el {previous} y el {number} falta(n) {missing} estado(s) —{first}{last, select, none {} other {…{last}}}— aunque las fechas no dejen hueco',
+  'bank.statement.check.reversos.pair':
+    '{date} «{text}» por {amount} y {otherDate} «{otherText}» por {otherAmount} ({absolute} en sentidos opuestos, {days} día(s) aparte): devolución legítima o el mismo movimiento cargado dos veces',
+  'bank.statement.check.reversos.more': 'y {count} par(es) más no enumerado(s): el tope de la prueba es {limit}',
+  'error.VALIDATION_ERROR.bank_statement.check_unknown': 'Verificación desconocida: {unknown}. Disponibles: {available}.',
+  'error.VALIDATION_ERROR.bank_statement.period_of_ends_before_start':
+    'El periodo de {statement} termina el {end}, antes de empezar el {start}.',
+  // ---- end of MNE-001-828 ----
   // ---- MNE-001-727 · I9 by folder, part 4: the refusals of src/services/fiscal; see en.ts ----
   'error.POLICY_VALUE_UNKNOWN.fiscal_reader':
     'La política {policy} vale "{value}" y este lector sólo entiende {known}. Corrígela en mnemosine pending.',

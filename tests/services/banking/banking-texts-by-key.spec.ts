@@ -38,7 +38,10 @@ import {
   desglosarInteres,
   desglosarInteresConRetencionDeclarada,
 } from '../../../src/services/banking/treasury-posting.js';
-import type { AppError } from '../../../src/utils/errors.js';
+import { normalizarExtracto } from '../../../src/services/banking/bank-statement-service.js';
+import { runStatementChecks } from '../../../src/services/banking/statement-checks.js';
+import type { ExtractoLeido } from '../../../src/services/banking/parsers/tipos.js';
+import { textIn, type AppError } from '../../../src/utils/errors.js';
 
 interface Before { key: TranslationKey; params: MessageParams; es: string }
 const BEFORE = JSON.parse(
@@ -61,6 +64,7 @@ const NEW_TWIN = new Map<string, string>([
   ['error.RESOURCE_ALREADY_EXISTS.bank_session.adjustment_reverse_race', 'it was half English, half Spanish'],
   ['error.VALIDATION_ERROR.bank_treasury.finer_than_minor_unit', 'it was English for every reader'],
   ['bank.treasury.skipped.finer_than_minor_unit', 'it was English for every reader'],
+  ['bank.statement.check.line', 'a check name and a finding, no words'],
 ]);
 
 describe.each(Object.keys(BEFORE))('%s: the Spanish of before, and an English that says as much', (task) => {
@@ -192,4 +196,54 @@ describe('MNE-001-827 · treasury-posting.ts, the split of a fee and of an inter
   it('a fraction below the cent is refused in Spanish to a Spanish reader too', () =>
     refuses(() => desglosarComision('19.7520', '0.16'), key('finer_than_minor_unit'), { amount: '19.7520', decimals: 2 },
       '19.7520 is finer than the minor unit of the currency (2 decimals)', /^19\.7520 .*\(2 decimales\)/));
+});
+
+describe('MNE-001-828 · the import and the seven checks, by key', () => {
+  const key = (name: string) => `error.VALIDATION_ERROR.bank_statement.${name}` as TranslationKey;
+  const account = { account_name: 'Operativa', currency_code: 'MXN', account_type: 'checking' };
+  const read = (over: Partial<ExtractoLeido> = {}): ExtractoLeido => ({
+    formato: 'csv', lineas: [{ fecha: '2026-02-03', importe: '10.00', descripcion: 'x', crudo: {} }], avisos: [], ...over,
+  } as ExtractoLeido);
+  const normalize = (over: Partial<ExtractoLeido>, opts = {}) => () => normalizarExtracto(read(over), account, null, opts);
+
+  it('what the import refuses names the piece of the file in the reader\'s language', async () => {
+    await refuses(normalize({ periodoInicio: '01/02/2026' }), key('date_unreadable'),
+      { field: 'period_start', at: '', value: '01/02/2026' },
+      'Unreadable date in start of the period: "01/02/2026"', 'Fecha ilegible en periodo de inicio: "01/02/2026"');
+    await refuses(normalize({ lineas: [{ fecha: '2026-02-03', importe: 'x', descripcion: '', crudo: {} }] as never }), key('amount_unreadable'),
+      { field: 'line', at: 1, value: 'x' }, 'Unreadable amount in line 1: "x".', 'Importe ilegible en línea 1: "x".');
+    await refuses(normalize({ lineas: [] }), key('no_period'), {}, 'there is no statement to store', 'no hay estado de cuenta que guardar');
+    const clash = await caught(normalize({ saldoFinal: '1150.50' }, { saldoFinalEsperado: '9000.00' }));
+    expect([clash.code, clash.statusCode]).toEqual(['RESOURCE_ALREADY_EXISTS', 409]);
+    expect(clash.messageKey?.key).toBe('error.RESOURCE_ALREADY_EXISTS.bank_statement.closing_balance_differs');
+    expect(clash.localized('es')).toContain('y --closing-balance afirma 9000.00');
+  });
+
+  it('what the import deduces leaves by key, after the reader\'s own warnings', () => {
+    const warnings = normalize({ avisos: ['row 7'] }, { saldoFinalEsperado: '110.00' })().avisos;
+    expect(warnings.map((a) => (typeof a === 'string' ? a : a.key))).toEqual([
+      'row 7', 'bank.import.warning.period_deduced', 'bank.import.warning.opening_deduced',
+      'bank.import.warning.closing_asserted', 'bank.import.warning.currency_assumed',
+    ]);
+    expect(textIn(warnings[4], 'en')).toBe('the file states no currency; that of the account was assumed (MXN)');
+    expect(textIn(warnings[4], 'es')).toBe('el archivo no declara moneda; se asumió la de la cuenta (MXN)');
+  });
+
+  it('a finding is a key: an unknown check and a statement of another currency', async () => {
+    const context = {
+      cuenta: { id: 'c', nombre: 'Operativa', moneda: 'MXN', tipo: 'checking', ultimos4: null, huella: null },
+      estado: {
+        id: 's', numeroDeEstado: null, periodoInicio: '2026-02-01', periodoFin: '2026-02-28', saldoInicial: '0', saldoFinal: '0',
+        moneda: 'USD', cuentaDeclarada: null, lineas: [], lineasDeclaradas: 0,
+      },
+      vecinos: [],
+    } as unknown as Parameters<typeof runStatementChecks>[0];
+    await refuses(() => runStatementChecks(context, ['cadena']), key('check_unknown'),
+      { unknown: 'cadena', available: expect.stringContaining('cadena-de-saldos') as unknown as string },
+      'Unknown check: cadena', 'Verificación desconocida: cadena');
+    const [finding] = runStatementChecks(context, ['moneda']);
+    expect(finding.detalle).toEqual({
+      key: 'bank.statement.check.moneda.other_currency', params: { currency: 'USD', account: 'Operativa', accountCurrency: 'MXN' },
+    });
+  });
 });

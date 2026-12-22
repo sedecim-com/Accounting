@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { leerMt940 } from '../../../../src/services/banking/parsers/mt940.js';
-import { ValidationError } from '../../../../src/utils/errors.js';
+import { textIn, ValidationError } from '../../../../src/utils/errors.js';
 
 const EXTRACTO = [
   ':20:STMT260131',
@@ -112,7 +112,7 @@ describe('leerMt940', () => {
       ].join('\n')
     );
     expect(extracto.lineas).toHaveLength(1);
-    const aviso = extracto.avisos.find((a) => a.startsWith('Línea 3'));
+    const aviso = extracto.avisos.find((a) => textIn(a, 'en').startsWith('Línea 3'));
     expect(aviso).toMatch(/no tiene la forma esperada/);
     expect(aviso).toMatch(/BASURA-SIN-FORMA/);
   });
@@ -130,7 +130,7 @@ describe('leerMt940', () => {
         ':62F:C260131MXN10,00',
       ].join('\n')
     );
-    const desconocidas = extracto.avisos.filter((a) => a.includes('no interpreta'));
+    const desconocidas = extracto.avisos.filter((a) => textIn(a, 'en').includes('no interpreta'));
     expect(desconocidas).toHaveLength(2);
     expect(desconocidas.join(' ')).toMatch(/:64:/);
     expect(desconocidas.join(' ')).toMatch(/:65:/);

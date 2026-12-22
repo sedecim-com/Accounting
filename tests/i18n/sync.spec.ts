@@ -125,6 +125,8 @@ const IDENTICAL_BY_DESIGN = new Set<TranslationKey>([
   'error.DIOT_NO_ENTREGABLE.blocking_findings.item',
   // One finding of a bank reconciliation in a list: a code and the finding, no words (MNE-001-826).
   'bank.reconciliation.finding.line',
+  // One finding of a statement check in a list: its name and its text, no words (MNE-001-828).
+  'bank.statement.check.line',
 ]);
 
 // ---- §1 · Las claves -------------------------------------------------

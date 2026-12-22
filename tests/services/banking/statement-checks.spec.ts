@@ -17,7 +17,10 @@ import {
 } from '../../../src/services/banking/bank-statement-service.js';
 import type { ExtractoLeido } from '../../../src/services/banking/parsers/tipos.js';
 import Decimal from 'decimal.js';
-import { ValidationError } from '../../../src/utils/errors.js';
+import { textIn, ValidationError, type KeyedText } from '../../../src/utils/errors.js';
+
+/** A finding or a warning travels by key; what is asserted here is the English a reader gets. */
+const english = (text: string | KeyedText): string => textIn(text, 'en');
 
 /**
  * LAS SIETE PRUEBAS, SIN POSTGRES DETRÁS.
@@ -110,9 +113,9 @@ describe('cadena-de-saldos', () => {
     const [h, ...resto] = solo(c, 'cadena-de-saldos');
     expect(resto).toEqual([]);
     expect(h.severity).toBe('blocking');
-    expect(h.detalle).toContain('1150.00');
-    expect(h.detalle).toContain('1200.00');
-    expect(h.detalle).toContain('50.00');
+    expect(english(h.detalle)).toContain('1150.00');
+    expect(english(h.detalle)).toContain('1200.00');
+    expect(english(h.detalle)).toContain('50.00');
   });
 
   /**
@@ -144,8 +147,8 @@ describe('cadena-de-saldos', () => {
     const h = solo(c, 'cadena-de-saldos');
     expect(h).toHaveLength(1);
     expect(h[0].severity).toBe('warning');
-    expect(h[0].detalle).toContain('5');
-    expect(h[0].detalle).toContain('2');
+    expect(english(h[0].detalle)).toContain('5');
+    expect(english(h[0].detalle)).toContain('2');
   });
 });
 
@@ -182,9 +185,9 @@ describe('continuidad', () => {
     });
     const [h] = solo(c, 'continuidad');
     expect(h.severity).toBe('blocking');
-    expect(h.detalle).toContain('1250.00');
-    expect(h.detalle).toContain('1000.00');
-    expect(h.detalle).toContain('250.00');
+    expect(english(h.detalle)).toContain('1250.00');
+    expect(english(h.detalle)).toContain('1000.00');
+    expect(english(h.detalle)).toContain('250.00');
   });
 });
 
@@ -214,7 +217,7 @@ describe('huecos-y-traslapes', () => {
     ]);
     const [h] = solo(c, 'huecos-y-traslapes');
     expect(h.severity).toBe('blocking');
-    expect(h.detalle).toContain('2 día(s) sin estado');
+    expect(english(h.detalle)).toContain('2 day(s) with no statement');
   });
 
   it('cuenta los días que dos estados cubren dos veces', () => {
@@ -223,7 +226,7 @@ describe('huecos-y-traslapes', () => {
     ]);
     const [h] = solo(c, 'huecos-y-traslapes');
     expect(h.severity).toBe('blocking');
-    expect(h.detalle).toContain('4 día(s) contados dos veces');
+    expect(english(h.detalle)).toContain('4 day(s) counted twice');
   });
 
   /**
@@ -305,20 +308,20 @@ describe('identidad', () => {
     const c = ctx({ estado: estado({ cuentaDeclarada: '012180009999999999' }) });
     const [h] = solo(c, 'identidad');
     expect(h.severity).toBe('blocking');
-    expect(h.detalle).toContain('otra cuenta');
+    expect(english(h.detalle)).toContain('another account');
   });
 
   it('nunca repite entero el identificador ajeno en el mensaje', () => {
     const ajena = '012180009999999999';
     const c = ctx({ estado: estado({ cuentaDeclarada: ajena }) });
-    expect(solo(c, 'identidad')[0].detalle).not.toContain(ajena);
+    expect(english(solo(c, 'identidad')[0].detalle)).not.toContain(ajena);
   });
 
   it('compara por la cola cuando el archivo viene enmascarado', () => {
     expect(solo(ctx({ estado: estado({ cuentaDeclarada: '**** **** 4321' }) }), 'identidad')).toEqual([]);
     const [h] = solo(ctx({ estado: estado({ cuentaDeclarada: '**** **** 9999' }) }), 'identidad');
     expect(h.severity).toBe('blocking');
-    expect(h.detalle).toContain('…9999');
+    expect(english(h.detalle)).toContain('…9999');
   });
 
   it('avisa —sin bloquear— cuando no consta qué cuenta declaró el archivo', () => {
@@ -334,7 +337,7 @@ describe('identidad', () => {
     });
     const [h] = solo(c, 'identidad');
     expect(h.severity).toBe('warning');
-    expect(h.detalle).toContain('no tiene identificador registrado');
+    expect(english(h.detalle)).toContain('has no identifier on record');
   });
 });
 
@@ -346,8 +349,8 @@ describe('moneda', () => {
   it('bloquea el extracto en otra divisa', () => {
     const [h] = solo(ctx({ estado: estado({ moneda: 'USD' }) }), 'moneda');
     expect(h.severity).toBe('blocking');
-    expect(h.detalle).toContain('USD');
-    expect(h.detalle).toContain('MXN');
+    expect(english(h.detalle)).toContain('USD');
+    expect(english(h.detalle)).toContain('MXN');
   });
 
   it('no distingue mayúsculas de minúsculas: el código es el mismo', () => {
@@ -379,8 +382,8 @@ describe('secuencia', () => {
   it('delata el estado faltante aunque las fechas no dejen hueco', () => {
     const [h] = solo(conNumeros('7', '9'), 'secuencia');
     expect(h.severity).toBe('blocking');
-    expect(h.detalle).toContain('falta(n) 1');
-    expect(h.detalle).toContain('aunque las fechas no dejen hueco');
+    expect(english(h.detalle)).toContain('1 statement(s) are missing');
+    expect(english(h.detalle)).toContain('even if the dates leave no gap');
     // Y las fechas, en efecto, encadenan.
     expect(solo(conNumeros('7', '9'), 'huecos-y-traslapes')).toEqual([]);
   });
@@ -402,7 +405,7 @@ describe('secuencia', () => {
   it('señala la numeración que no avanza', () => {
     const [h] = solo(conNumeros('9', '9'), 'secuencia');
     expect(h.severity).toBe('blocking');
-    expect(h.detalle).toContain('no avanza');
+    expect(english(h.detalle)).toContain('does not advance');
   });
 });
 
@@ -424,8 +427,8 @@ describe('reversos', () => {
     expect(h).toHaveLength(1);
     expect(h[0].severity).toBe('warning');
     expect(hayBloqueantes(h)).toBe(false);
-    expect(h[0].detalle).toContain('1500.0000');
-    expect(h[0].detalle).toContain('2 día(s) aparte');
+    expect(english(h[0].detalle)).toContain('1500.0000');
+    expect(english(h[0].detalle)).toContain('2 day(s) apart');
   });
 
   it('no empareja dos movimientos del mismo signo', () => {
@@ -508,12 +511,12 @@ describe('el registro de las siete', () => {
   });
 
   it('un nombre desconocido se rechaza nombrando los disponibles', () => {
-    expect(() => runStatementChecks(ctx(), ['cadena'])).toThrowError(/Verificación desconocida: cadena/);
+    expect(() => runStatementChecks(ctx(), ['cadena'])).toThrowError(/Unknown check: cadena/);
   });
 
   it('una fecha ilegible se rechaza en vez de comparar cadenas al azar', () => {
     expect(() => runStatementChecks(ctx({ estado: estado({ periodoInicio: '01/02/2026' }) }))).toThrowError(
-      /Fecha ilegible/
+      /Unreadable date in start of the period/
     );
   });
 });
@@ -596,7 +599,7 @@ describe('normalizarExtracto', () => {
       normalizarExtracto(leido({ saldoInicial: '1000', saldoFinal: '1150.50' }), CUENTA_MXN, null, {
         saldoFinalEsperado: '9000',
       })
-    ).toThrowError(/1150.50 y --closing-balance afirma 9000.00/);
+    ).toThrowError(/1150.50 and --closing-balance asserts 9000.00/);
   });
 
   /**
@@ -619,19 +622,19 @@ describe('normalizarExtracto', () => {
     });
     const [h] = solo(c, 'cadena-de-saldos');
     expect(h.severity).toBe('blocking');
-    expect(h.detalle).toContain('3849.50');
+    expect(english(h.detalle)).toContain('3849.50');
   });
 
   it('arrastra el saldo inicial del estado anterior y lo dice', () => {
     const n = normalizarExtracto(leido({ saldoFinal: '1150.50' }), CUENTA_MXN, '1000.0000', {});
     expect(n.saldoInicial).toBe('1000.0000');
-    expect(n.avisos.join(' ')).toContain('estado anterior');
+    expect(n.avisos.map(english).join(' ')).toContain('previous statement');
   });
 
   it('deriva el inicial del final afirmado cuando no hay estado anterior', () => {
     const n = normalizarExtracto(leido(), CUENTA_MXN, null, { saldoFinalEsperado: '1150.50' });
     expect(n.saldoInicial).toBe('1000.0000');
-    expect(n.avisos.join(' ')).toContain('se dedujo del final menos las líneas');
+    expect(n.avisos.map(english).join(' ')).toContain('deduced as the closing balance less the lines');
   });
 
   it('se niega cuando no hay ningún saldo del que agarrarse', () => {
@@ -642,31 +645,31 @@ describe('normalizarExtracto', () => {
   it('avisa que la cadena cuadrará por construcción si dedujo el final', () => {
     const n = normalizarExtracto(leido({ saldoInicial: '1000' }), CUENTA_MXN, null, {});
     expect(n.saldoFinal).toBe('1150.5000');
-    expect(n.avisos.join(' ')).toContain('no prueba nada');
+    expect(n.avisos.map(english).join(' ')).toContain('proves nothing');
   });
 
   it('deduce el periodo de las fechas de las líneas y lo dice', () => {
     const n = normalizarExtracto(leido({ saldoInicial: '0' }), CUENTA_MXN, null, {});
     expect(n.periodoInicio).toBe('2026-02-03');
     expect(n.periodoFin).toBe('2026-02-10');
-    expect(n.avisos.join(' ')).toContain('no declara el periodo');
+    expect(n.avisos.map(english).join(' ')).toContain('does not state its period');
   });
 
   it('sin periodo y sin líneas no hay documento que guardar', () => {
     expect(() =>
       normalizarExtracto(leido({ lineas: [], saldoInicial: '0', saldoFinal: '0' }), CUENTA_MXN, null, {})
-    ).toThrowError(/no hay estado de cuenta que guardar/);
+    ).toThrowError(/there is no statement to store/);
   });
 
   it('asume la moneda de la cuenta y lo dice', () => {
     const n = normalizarExtracto(leido({ saldoInicial: '0' }), CUENTA_MXN, null, {});
     expect(n.moneda).toBe('MXN');
-    expect(n.avisos.join(' ')).toContain('no declara moneda');
+    expect(n.avisos.map(english).join(' ')).toContain('states no currency');
   });
 
   it('avisa que la caja chica se concilia contra arqueo', () => {
     const n = normalizarExtracto(leido({ saldoInicial: '0' }), { account_name: 'Caja chica', currency_code: 'MXN', account_type: 'petty-cash' }, null, {});
-    expect(n.avisos.join(' ')).toContain('arqueo');
+    expect(n.avisos.map(english).join(' ')).toContain('cash count');
   });
 
   /**
@@ -721,7 +724,7 @@ describe('normalizarExtracto', () => {
    */
   it('rechaza un formato que source_format no admite', () => {
     const raro = { ...leido({ saldoInicial: '0' }), formato: 'pdf' } as unknown as ExtractoLeido;
-    expect(() => normalizarExtracto(raro, CUENTA_MXN, null, {})).toThrowError(/source_format no admite/);
+    expect(() => normalizarExtracto(raro, CUENTA_MXN, null, {})).toThrowError(/source_format does not admit/);
   });
 
   it('conserva los avisos del lector y añade los suyos', () => {

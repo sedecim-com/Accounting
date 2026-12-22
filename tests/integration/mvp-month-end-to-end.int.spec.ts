@@ -1741,8 +1741,8 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       );
       expect(refused.status, refused.out + refused.err).toBe(6);
       const overlap = errorOf(refused);
-      expect(overlap.message).toContain('6 línea(s) de este archivo ya están en otro estado de cuenta de la cuenta (bbva-2025-12.csv)');
-      expect(overlap.message).toContain('`bank_statement_overlap` está en "block"');
+      expect(overlap.message).toContain('6 line(s) of this file are already in another statement of the account (bbva-2025-12.csv)');
+      expect(overlap.message).toContain('`bank_statement_overlap` is set to "block"');
 
       expect(bankMovements()).toEqual(movements);
       expect(rowsOf<{ id: string }>(ok(['bank', 'statement', 'list', '--account', BANK_ACCOUNT, '--fields', 'id', '--json'])).map((s) => s.id))
