@@ -181,9 +181,10 @@ realización, el menor. Registro:
 - Venta: además del ingreso, Cargo Costo de ventas · Abono Inventarios
   (postulado de asociación de costos con ingresos, NIF A-1, cap. 20).
 
-**Este sistema no postea ese costo de ventas** ni lleva existencias: lo de
-arriba es la norma. Qué hace y qué no, en la tabla «Lo que este sistema
-devenga».
+Lo de arriba es la norma. Este sistema postea ese costo de ventas al emitir
+una factura cuya línea nombra un artículo (`invoice issue`, MNE-001-1207) y
+lleva las existencias de cada artículo; qué hace y qué no, en la tabla «Lo que
+este sistema devenga».
 
 ## C-5 — Pagos anticipados
 
