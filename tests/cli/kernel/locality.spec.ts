@@ -224,6 +224,7 @@ describe('the locality baseline', () => {
       // MNE-001-1000: it only writes the database, and --yes answers its confirmation.
       'vendor-credit unapply': local({ remote: 'server' }),
       // MNE-001-1220: it only writes the database, and --yes answers its confirmation.
+      'credit-note unapply': local({ remote: 'server' }),
       'credit-note void': local({ remote: 'server' }),
       // MNE-001-1204 (#1464): they read and write the database only.
       'inventory item create': local({ remote: 'server' }),

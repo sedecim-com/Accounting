@@ -5707,11 +5707,23 @@ export const EN = {
   'credit_note.void.already_void': '{note} is already void. Nothing was written.',
   /** `invoices`: each invoice with the amount the note took from it. */
   'credit_note.void.applied':
-    '{note} is applied to {invoices}: that application is undone before the note is voided, and mnemosine has no command that undoes it yet. Nothing was written.',
+    '{note} is applied to {invoices}: undo that application first (mnemosine credit-note unapply {note} --invoice <ref> --reason "..."), one invoice at a time, and then void the note. Nothing was written.',
   'credit_note.void.cfdi_in_force':
     '{note} carries CFDI {uuid}, which is not recorded as cancelled: it still supports the VAT it gives back (LIVA art. 7). Voiding the note here does not cancel it: cancel the CFDI before the SAT with its reason (CFF art. 29-A), record the cancellation with `cfdi status sync`, and then void the note. Nothing was written.',
-  'credit_note.void.date': 'The mirror of {note} is dated from {from}, the day of its entry, to {to}: {date} is outside. Nothing was written.',
+  'credit_note.void.date': 'The mirror of {note} is dated from {from}, the day of its entry or of the last application undone on it, to {to}: {date} is outside. Nothing was written.',
   'credit_note.void.race': '{note} changed while it was being voided; nothing was written.',
+  // MNE-001-1233 (#1695): `credit-note unapply`, the undo of one application.
+  'credit_note.unapply.no_reason': 'Say why the application is undone: the reason goes to the audit trail. Nothing was written.',
+  'credit_note.unapply.nothing_to_unapply':
+    '{note} has nothing applied to {invoice}: it never was, or the application was already undone. Nothing was written.',
+  'credit_note.unapply.date_future': 'Undoing an application cannot be dated in the future: {date} is after today, {today}. Nothing was written.',
+  'credit_note.unapply.date_before_application':
+    '{note} was applied to {invoice} on {appliedOn}: undoing it on {date} would take it off before it was there. Nothing was written.',
+  'credit_note.unapply.invoice_status':
+    '{invoice} is {status}: an application is undone only on an invoice that is issued, partly paid or paid. Nothing was written.',
+  'credit_note.unapply.period_closed':
+    'No open fiscal period takes {date}: undoing the application that day would change the balance of a closed month. Give it a date in an open period (--date), or reopen the period. Nothing was written.',
+  'credit_note.unapply.race': '{note} or {invoice} changed while the application was being undone; nothing was written.',
   'credit_note.create.vat_without_relation':
     'A credit note that gives back {vat} of VAT has to say which operation it lowers: link it to its invoice with --invoice <ref>, or name the original CFDI with --relates-to <uuid>. Without either, its VAT is 0. Nothing was written.',
   // MNE-001-489 (#692): why a received credit note waits for a person.
@@ -8970,6 +8982,13 @@ export const EN = {
   'ar.credit_note.apply.confirm': 'Apply {number} to {documents} in {entity}?',
   'ar.credit_note.apply.applied': '{number} applied',
   'ar.credit_note.apply.applied_detail': 'available {available} · note {status}',
+  /** The state column of a note's applications in `credit-note show`; `date` is the day the row was undone. */
+  'ar.credit_note.show.application_state': '{live, select, yes {live} other {undone on {date}}}',
+  'ar.credit_note.unapply.confirm':
+    'Undo the application of {note} to {invoice} ({amount}) on {date}? The invoice owes {dueBefore} → {dueAfter} and the note has {availableBefore} → {availableAfter} available. No entry is posted.',
+  'ar.credit_note.unapply.result':
+    '{mode, select, dry_run {Would undo {note} on {invoice}} other {{note} undone on {invoice}}} · {amount} on {date} · invoice {dueBefore} → {dueAfter} ({invoiceStatus}) · note {availableBefore} → {availableAfter} available ({noteStatus})',
+  'ar.credit_note.unapply.key_not_needed': '--idempotency-key was not needed: an application already undone is not undone again.',
   /** `credit-note void`: the question and the receipt. `mirror` says what the ledger gets. */
   'ar.credit_note.void.confirm':
     'Void {number} ({amount} {currency})? {mirror, select, posted {The mirror of its entry is posted on {date}, and any units it returned leave inventory again.} standing {Its entry already has the mirror {entry}: none is posted.} other {It never reached the ledger: nothing is posted.}} This cannot be undone.',
@@ -11729,13 +11748,27 @@ export const EN = {
   'help.credit_note.apply.option.amount': 'amount for a single --invoice without an inline amount',
   'help.credit_note.apply.option.dry_run': 'run the real path and roll back',
   'help.credit_note.apply.option.json': 'JSON output',
+  'help.credit_note.unapply.description':
+    'Undo the application of a note to an invoice: the invoice owes it again and the note has it available. Posts no entry, because applying it posted none',
+  'help.credit_note.unapply.argument.ref': 'credit note number or id',
+  'help.credit_note.unapply.option.invoice': 'the invoice the note was applied to: number or id',
+  'help.credit_note.unapply.option.reason': 'why it is undone; it stays on the application and in the audit trail',
+  'help.credit_note.unapply.option.date': 'day of the undo (YYYY-MM-DD, default today); never before the application, and only in an open period',
+  'help.credit_note.unapply.option.json': 'JSON output',
+  'help.credit_note.unapply.footer':
+    'The whole of what the note has on that invoice is undone; apply it again for another amount. The application is kept, closed, with who undid it and why. With nothing left applied, the note can be voided with `credit-note void`.\n' +
+    '\nExamples:\n' +
+    '  See both balances it would leave, writing nothing:\n' +
+    '    mnemosine credit-note unapply CN-2026-00007 --invoice INV-2026-00042 --reason "Applied to the wrong invoice" --dry-run\n' +
+    '  Undo it on the last day of July, still open:\n' +
+    '    mnemosine credit-note unapply CN-2026-00007 --invoice INV-2026-00042 --reason "Applied to the wrong invoice" --date 2026-07-31',
   'help.credit_note.void.description':
     'Void a note with nothing applied: reverse its entry and its VAT, take back out the units it returned, and leave it void. Refuses one whose CFDI is not recorded cancelled',
   'help.credit_note.void.argument.ref': 'credit note number or id',
-  'help.credit_note.void.option.date': 'date of the mirror (YYYY-MM-DD, default today); never before the note. An entry already reversed keeps the mirror it has',
+  'help.credit_note.void.option.date': 'date of the mirror (YYYY-MM-DD, default today); never before the note or its last undone application. An entry already reversed keeps the mirror it has',
   'help.credit_note.void.option.json': 'JSON output',
   'help.credit_note.void.footer':
-    'A note applied to an invoice is refused, and so is one whose CFDI is not recorded as cancelled: this cancels nothing before the SAT.\n' +
+    'A note applied to an invoice is refused until `credit-note unapply` undoes it, and so is one whose CFDI is not recorded as cancelled: this cancels nothing before the SAT.\n' +
     '\nExamples:\n' +
     '  See the mirror it would post, writing nothing:\n' +
     '    mnemosine credit-note void CN-2026-00007 --reason "Issued to the wrong customer" --dry-run\n' +

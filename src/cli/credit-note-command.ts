@@ -15,6 +15,7 @@ import {
   voidCreditNote,
   resolveCreditNote,
 } from '../services/ar/credit-note-service.js';
+import { unapplyCreditNote } from '../services/ar/credit-note-unapply.js';
 import { CREDIT_NOTE_TYPES, CREDIT_NOTE_STATUSES } from '../database/enums.js';
 import type { Palette } from './palette.js';
 import {
@@ -59,6 +60,9 @@ import { returnNotices } from './inventory-command.js';
 //
 // MNE-001-1220: `void` undoes a note with nothing applied, whole: its entry,
 // its IVA, its units and its status.
+//
+// MNE-001-1233: `unapply` undoes one application, so an applied note can be
+// applied elsewhere or voided. It posts nothing, as `apply`.
 // ============================================================
 
 export interface CreditNoteCommandDeps {
@@ -315,6 +319,7 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
             invoice: a.invoice_number,
             applied: a.amount_applied,
             date: day(a.created_at),
+            state: t('ar.credit_note.show.application_state', { live: a.unapplied_on === null ? 'yes' : 'no', date: a.unapplied_on ?? '' }),
           })),
           { format: 'table', numeric: ['applied'] }
         );
@@ -527,6 +532,61 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
             p.dim(` · ${t('ar.credit_note.apply.applied_detail', { available: result.disponibleNuevo, status: result.notaStatus })}\n`)
         );
       })
+  );
+
+  // ---- credit-note unapply (MNE-001-1233) --------------------------
+  const unapply = describeCommand(creditNote.command('unapply').alias('desaplicar'), 'help.credit_note.unapply.description');
+  argumentByKey(unapply, '<ref>', 'help.credit_note.unapply.argument.ref');
+  withContext(unapply);
+  optionByKey(unapply, '--invoice <ref>', 'help.credit_note.unapply.option.invoice', { mandatory: true });
+  optionByKey(unapply, '--reason <text>', 'help.credit_note.unapply.option.reason', { mandatory: true });
+  optionByKey(unapply, '--date <date>', 'help.credit_note.unapply.option.date');
+  optionByKey(unapply, '--json', 'help.credit_note.unapply.option.json');
+  // As `receipt unapply`. It only writes the database and --yes answers its question, so a gateway may serve it.
+  declareRisk(unapply, {
+    risk: 'irreversible',
+    agent: false,
+    llave: { innecesaria: t('ar.credit_note.unapply.key_not_needed') },
+    writes: 'credit_note_applications (closure), invoices.amount_due and status, credit_notes.amount_applied and status, audit_log',
+    remote: 'server',
+  });
+  unapply.addHelpText('after', () => `\n${t('help.credit_note.unapply.footer')}\n`);
+  unapply.action((ref: string, opts: CommonOpts & { invoice: string; reason: string; date?: string }) =>
+    run(async () => {
+      const { dryRun } = gateMutation(unapply, opts as unknown as Record<string, unknown>);
+      const ctx = await writeEntityOf(opts);
+      const note = await resolveCreditNote(ctx.entityId, ref);
+      const invoice = await resolveInvoice(ctx.entityId, opts.invoice);
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const act = (rehearse: boolean, date?: string) => unapplyCreditNote(
+        ctx.entityId, note.id, { invoiceId: invoice.id, reason: opts.reason, date }, reviewer.userId, { dryRun: rehearse }
+      );
+      const said = (r: Awaited<ReturnType<typeof act>>) => ({
+        note: r.creditNoteNumber, invoice: r.invoiceNumber, amount: r.amount, date: r.date, dueBefore: r.dueBefore, dueAfter: r.dueAfter,
+        availableBefore: r.availableBefore, availableAfter: r.availableAfter, invoiceStatus: r.invoiceStatus, noteStatus: r.noteStatus,
+      });
+
+      // The rehearsal is the real act, rolled back; the write takes its day, so the two agree at midnight.
+      const preview = await act(true, opts.date);
+      if (!dryRun) await confirmOrAbort(opts, t('ar.credit_note.unapply.confirm', said(preview)));
+      const result = dryRun ? preview : await act(false, preview.date);
+
+      const p = deps.palette;
+      if (opts.json) {
+        render([{
+          credit_note_number: result.creditNoteNumber, invoice: result.invoiceNumber, unapplied: result.amount, date: result.date,
+          due_before: result.dueBefore, due_after: result.dueAfter, invoice_status: result.invoiceStatus,
+          available_before: result.availableBefore, available_after: result.availableAfter, note_status: result.noteStatus,
+          dry_run: dryRun,
+        }], { json: true });
+      } else {
+        process.stdout.write(
+          `${dryRun ? '' : `${p.green('✔')} `}${t('ar.credit_note.unapply.result', { mode: dryRun ? 'dry_run' : 'done', ...said(result) })}\n`
+        );
+      }
+      if (dryRun) process.stderr.write(p.dim(`${t('ap.payment.dry_run')}\n`));
+      if (opts.idempotencyKey) process.stderr.write(p.dim(`  ${t('ar.credit_note.unapply.key_not_needed')}\n`));
+    })
   );
 
   // ---- credit-note void (MNE-001-1220) -----------------------------

@@ -5989,26 +5989,32 @@ Credit notes: returns, discounts and corrections against the receivable (never
 stamped here)
 
 Options:
-  -h, --help                     display help for command
+  -h, --help                          display help for command
 
 Commands:
-  create|crear [options]         Create a DRAFT credit note, linked to its
-                                 invoice (fiscal tie) or standalone with an
-                                 explicit customer
-  show|ver [options] <ref>       Show one credit note with its applications,
-                                 available balance and ledger entry
-  list|listar [options]          List credit notes by customer, type, state or
-                                 unapplied balance
-  issue|emitir [options] <ref>   Issue the note: post DR returns + DR VAT / CR
-                                 receivable, and bring back the units it returns
-                                 at their cost. Does not stamp
-  apply|aplicar [options] <ref>  Apply an issued note to invoices; what is not
-                                 applied stays as customer credit
-  void|anular [options] <ref>    Void a note with nothing applied: reverse its
-                                 entry and its VAT, take back out the units it
-                                 returned, and leave it void. Refuses one whose
-                                 CFDI is not recorded cancelled
-  help [command]                 display help for command
+  create|crear [options]              Create a DRAFT credit note, linked to its
+                                      invoice (fiscal tie) or standalone with an
+                                      explicit customer
+  show|ver [options] <ref>            Show one credit note with its
+                                      applications, available balance and ledger
+                                      entry
+  list|listar [options]               List credit notes by customer, type, state
+                                      or unapplied balance
+  issue|emitir [options] <ref>        Issue the note: post DR returns + DR VAT /
+                                      CR receivable, and bring back the units it
+                                      returns at their cost. Does not stamp
+  apply|aplicar [options] <ref>       Apply an issued note to invoices; what is
+                                      not applied stays as customer credit
+  unapply|desaplicar [options] <ref>  Undo the application of a note to an
+                                      invoice: the invoice owes it again and the
+                                      note has it available. Posts no entry,
+                                      because applying it posted none
+  void|anular [options] <ref>         Void a note with nothing applied: reverse
+                                      its entry and its VAT, take back out the
+                                      units it returned, and leave it void.
+                                      Refuses one whose CFDI is not recorded
+                                      cancelled
+  help [command]                      display help for command
 ```
 
 ### `mnemosine credit-note create` (alias: crear)
@@ -6183,6 +6189,44 @@ Examples:
   mnemosine credit-note apply CN-2026-00007 --invoice "INV-2026-00042:3000.00" --invoice "INV-2026-00051:2800.00" --dry-run
 ```
 
+### `mnemosine credit-note unapply` (alias: desaplicar)
+
+```
+Usage: mnemosine credit-note unapply|desaplicar [options] <ref>
+
+Undo the application of a note to an invoice: the invoice owes it again and the
+note has it available. Posts no entry, because applying it posted none
+
+Arguments:
+  ref                      credit note number or id
+
+Options:
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  --invoice <ref>          the invoice the note was applied to: number or id
+  --reason <text>          why it is undone; it stays on the application and in
+                           the audit trail
+  --date <date>            day of the undo (YYYY-MM-DD, default today); never
+                           before the application, and only in an open period
+  --json                   JSON output
+  -y, --yes                skip the confirmation prompt
+  --dry-run                compute and show the full effect; write nothing and
+                           call nothing external
+  --idempotency-key <key>  not needed: this command already deduplicates on the
+                           state it writes; accepted and ignored
+  -h, --help               display help for command
+
+The whole of what the note has on that invoice is undone; apply it again for another amount. The application is kept, closed, with who undid it and why. With nothing left applied, the note can be voided with `credit-note void`.
+
+Examples:
+  See both balances it would leave, writing nothing:
+    mnemosine credit-note unapply CN-2026-00007 --invoice INV-2026-00042 --reason "Applied to the wrong invoice" --dry-run
+  Undo it on the last day of July, still open:
+    mnemosine credit-note unapply CN-2026-00007 --invoice INV-2026-00042 --reason "Applied to the wrong invoice" --date 2026-07-31
+```
+
 ### `mnemosine credit-note void` (alias: anular)
 
 ```
@@ -6201,8 +6245,8 @@ Options:
   -t, --tenant <id>        tenant (firm) whose data to scope to
   -u, --user <email>       acting user, for attribution and permissions
   --date <date>            date of the mirror (YYYY-MM-DD, default today); never
-                           before the note. An entry already reversed keeps the
-                           mirror it has
+                           before the note or its last undone application. An
+                           entry already reversed keeps the mirror it has
   --json                   JSON output
   -y, --yes                skip the confirmation prompt
   --dry-run                compute and show the full effect; write nothing and
@@ -6212,7 +6256,7 @@ Options:
   --reason <text>          justification recorded in the audit trail (required)
   -h, --help               display help for command
 
-A note applied to an invoice is refused, and so is one whose CFDI is not recorded as cancelled: this cancels nothing before the SAT.
+A note applied to an invoice is refused until `credit-note unapply` undoes it, and so is one whose CFDI is not recorded as cancelled: this cancels nothing before the SAT.
 
 Examples:
   See the mirror it would post, writing nothing:

@@ -20,6 +20,7 @@
       "src/services/ar/invoice-service.ts",
       "src/services/ar/customer-service.ts",
       "src/services/ar/credit-note-service.ts",
+      "src/services/ar/credit-note-unapply.ts",
       "src/services/ar/ar-controls.ts",
       "src/services/accounting/ar-ap-posting.ts",
       "src/services/payments/payment-service.ts"
@@ -163,9 +164,9 @@
     "src/services/fiscal-credentials/service.ts": "fcdc2c3a961ef32b006b6a3de89bf9409ff029a9",
     "src/services/reporting/report-service.ts": "c1b3cca63e8198e524c11fe5ac583be22b1726d7",
     "src/services/ar/invoice-service.ts": "5eb119fb6eed8dba3663d3d1ff22723227fb8dd1",
-    "src/services/ar/customer-service.ts": "5a21547203a9d076e1a86843f8e3f5081eca9a12",
-    "src/services/ar/credit-note-service.ts": "443c7182cab5bbb0d9eca04201ce07a7d8fc61e0",
-    "src/services/ar/ar-controls.ts": "794b042b3f238dfeb0050057bfab6c8630bfa480",
+    "src/services/ar/customer-service.ts": "f26cfb06c89d8a28b74dab7ecf3ca14ff7d8e94e",
+    "src/services/ar/credit-note-service.ts": "be20dc888a4e39b89adef6cb56202eb16ddd45ac",
+    "src/services/ar/ar-controls.ts": "c48581d475f8a96236fe1a93917dd460f7d25405",
     "src/services/accounting/ar-ap-posting.ts": "26a9346d74bc89563d29ed50e0976fa7e869929c",
     "src/ai/providers/index.ts": "a1eb62c57a08de42feb868c7ede22a3ca60e9503",
     "src/ai/providers/config.ts": "9a33e2eb753f789e71a1d0052a52ad7f6a96b416",
@@ -202,6 +203,7 @@
     "src/services/fiscal/provisional-income-tax.ts": "8468dea9cfa98bc0f2c1499bcd433df600e58ec1",
     "src/services/accruals/schedule-cancellation.ts": "946a070a1201aa5c7d628cc3a10249db1b14d2ba",
     "src/services/entity/fiscal-identity.ts": "1411f46e81951b90f0501e9bb6401d6ea3021364",
-    "src/services/inventory/movement-reports.ts": "feaae6cca2638cbee4626325b5367a5143d11d4e"
+    "src/services/inventory/movement-reports.ts": "feaae6cca2638cbee4626325b5367a5143d11d4e",
+    "src/services/ar/credit-note-unapply.ts": "3403420502d4deef917584604e7044e8cf711b6b"
   }
 }

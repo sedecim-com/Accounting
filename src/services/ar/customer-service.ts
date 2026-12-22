@@ -189,7 +189,8 @@ export interface CustomerListPage {
  *     credited invoice reappears as owed.
  *
  * NOTE: `credit_note_applications` has only `created_at` (migration 049), no
- * application date and no unapply. Dating a credit note "as of" therefore uses
+ * application date; its undo has one, `unapplied_on` (414), a day already on
+ * the entity's calendar. Dating a credit note "as of" therefore uses
  * the moment it was applied, not the note's issue date: a note issued in
  * January and applied in March still leaves the invoice owed at 31 January,
  * which is what the auxiliary showed that day.
@@ -234,6 +235,7 @@ export function amountDueAsOfSql(asOfParam: string, zoneParam: string): string {
           SELECT SUM(cna.amount_applied)
           FROM credit_note_applications cna
           WHERE cna.invoice_id = i.id AND ${dayOf('cna.created_at')} <= ${asOf}
+            AND (cna.unapplied_on IS NULL OR cna.unapplied_on > ${asOf})
         ), 0) END)`;
 }
 
