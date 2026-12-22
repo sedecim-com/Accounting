@@ -13854,6 +13854,123 @@ export const EN = {
     '  Undo it on the last day of September:\n' +
     '    mnemosine vendor-credit unapply 9F2C61B8-4E0A-4C5B-9D1E-2B7A3C4D5E6F --bill BILL-2026-00007 --reason "Note cancelled by the vendor" --date 2026-09-30',
   // ---- end of MNE-001-1000 ----
+  // ---- MNE-001-733 part b (#1369): fx, integrations, policy, reporting, webhooks, idempotency and blockchain ----
+  // src/services/fx
+  'error.FX_ORIGEN_INCOMPLETO.no_currency':
+    'Line {line}: it carries {fields} without currency_code. A source amount without its currency is not a source: say which currency the line is in.',
+  'error.FX_ORIGEN_INCOMPLETO.currency_malformed':
+    'Line {line}: currency_code "{currency}" is not an ISO 4217 code of three capital letters (e.g. USD, EUR).',
+  'error.FX_ORIGEN_INCOMPLETO.functional_currency':
+    'Line {line}: currency_code {currency} IS the functional currency of the entity: a line in the functional currency carries no source columns. Remove currency_code, foreign_debit/foreign_credit and exchange_rate, or use the real foreign currency of the transaction.',
+  'error.FX_ORIGEN_INCOMPLETO.incomplete':
+    'Line {line}: it declares currency {currency} but carries no {missing, select, rate {exchange_rate} amount {foreign_debit or foreign_credit} other {exchange_rate and no foreign_debit or foreign_credit}}. Without the source amount and its exchange rate the line would lose its source at birth, which is exactly what NIF B-15 forbids: give the four fields together.',
+  'error.FX_ORIGEN_INCOMPLETO.debit_side':
+    'Line {line}: it is a DEBIT (debit_amount) but its source comes as foreign_credit: the source amount goes on the same side as the functional one (foreign_debit).',
+  'error.FX_ORIGEN_INCOMPLETO.credit_side':
+    'Line {line}: it is a CREDIT (credit_amount) but its source comes as foreign_debit: the source amount goes on the same side as the functional one (foreign_credit).',
+  'error.FX_ORIGEN_INCOMPLETO.both_sides':
+    'Line {line}: it carries foreign_debit AND foreign_credit at once: a line has one side only, in its source too.',
+  'error.FX_ORIGEN_INCOMPLETO.amount_not_positive':
+    'Line {line}: the source amount "{amount}" is not a positive number.',
+  'error.FX_ORIGEN_INCOMPLETO.amount_too_fine':
+    'Line {line}: the source amount "{amount}" has more than {decimals} decimals: the column is DECIMAL(19,4) and Postgres would round it silently when saving.',
+  'error.FX_ORIGEN_INCOMPLETO.rate_not_positive': 'Line {line}: the exchange rate "{rate}" is not a positive number.',
+  'error.FX_ORIGEN_INCOMPLETO.rate_too_fine':
+    'Line {line}: the exchange rate "{rate}" has more than {decimals} decimals: the column is DECIMAL(19,10) and Postgres would round it silently, so the amount already checked would no longer follow from the stored rate.',
+  'error.FX_ORIGEN_INCOMPLETO.no_functional_amount':
+    'Line {line}: it carries no functional amount (debit_amount/credit_amount) to check.',
+  'error.FX_CONVERSION_NO_CASA':
+    'Line {line}: the conversion does not foot. {amount} {currency} × {rate} = {expected} (rounded half-up to {decimals} decimals, the minor unit of {functional}), but the line says {stated}. The functional amount is computed from the source, not stated.',
+  'error.VALIDATION_ERROR.fx_rate.pair_malformed':
+    'The pair "{pair}" cannot be read: use two ISO 4217 codes separated by "/", e.g. USD/MXN.',
+  'error.VALIDATION_ERROR.fx_rate.pair_same_currency':
+    'The pair "{pair}" converts a currency to itself; the rate would be 1 by definition.',
+  'error.VALIDATION_ERROR.fx_rate.source_unknown': 'Unknown source "{source}". The valid sources are: {known}.',
+  'error.VALIDATION_ERROR.fx_rate.type_unknown': 'Unknown rate type "{type}". The valid types are: {known}.',
+  'error.VALIDATION_ERROR.fx_rate.not_a_number': 'The exchange rate "{rate}" is not a number.',
+  'error.VALIDATION_ERROR.fx_rate.not_positive': 'The exchange rate "{rate}" must be a positive number.',
+  'error.VALIDATION_ERROR.fx_rate.too_fine':
+    'The exchange rate "{rate}" has more than 10 decimals; the column is DECIMAL(19,10).',
+  'error.RESOURCE_ALREADY_EXISTS.fx_rate':
+    'There is already a {from}/{to} rate from the source {source} ({type}) for {date}. A published rate is not overwritten; if it is a mistake, the way that leaves a trace is fx rate correct (phase 3).',
+  'error.FX_AMBIGUOUS_SOURCE':
+    'There is more than one {from}/{to} rate published for {date}: {sources}. Which one applies is not chosen for you, because that is a tax criterion, and the one the database happens to read first is no answer either: it changes on its own. Ask for one with --source <{options}>, or set the policy fuente_tipo_cambio with mnemosine pending.',
+  'error.FX_SIN_TIPO_DE_LA_FUENTE':
+    'There is no {from}/{to} rate from the source {source} for {date}, and the policy fuente_tipo_cambio of this firm says {policy}. No rate of another source or date is used: that would be choosing a tax criterion for you. Enter it with fx rate set {from}/{to} {date} <rate> --source {source}, or change the policy.',
+  // src/services/integrations/mexico/pac
+  'error.PAC_SIMULADO':
+    'The stamping provider "{provider}" is a simulation: it makes up the UUID and the seal, the SAT does not issue them. Saving that UUID as real would leave invoices that the system takes for stamped and the authority does not know. {environment, select, production {It cannot be enabled in production: configure a real PAC (see docs/pac-proveedores.md).} other {For local tests: CFDI_PERMITIR_SIMULACION=true, and the UUID will be marked as simulated, never as stamped.}}',
+  'error.INVALID_CONFIG.sovos_api_key_missing':
+    'Sovos needs apiKey, or apiKeyEnv with the name of the environment variable that holds it.',
+  'error.INVALID_CONFIG.sovos_environment_unknown':
+    'Unknown environment "{environment}": use \'uat\' (oat.reachcore.com) or \'production\' (go.reachcore.com).',
+  'error.INVALID_CONFIG.sovos_variable_empty':
+    'The environment variable {variable} is empty. The API keys of Sovos can NOT be recovered from its portal: if one is lost, another has to be generated.',
+  'error.PAC_ERROR.sovos_rejected_text': 'Sovos rejected the document: {message}',
+  'error.PAC_ERROR.sovos_rejected':
+    'Sovos rejected the document ({code}): {told, select, no {error with no message} other {{message}}}',
+  'error.PAC_ERROR.sovos_cancel_rejected': 'Sovos rejected the cancellation: {message}',
+  'error.PAC_ERROR.sovos_balance': 'Sovos answered {status} when asked for the balance.',
+  'error.PAC_AUTH.sovos':
+    'Sovos refused the ApiKey ({code}): {told, select, no {error with no message} other {{message}}}',
+  'error.PAC_AUTH.sovos_health': 'Invalid ApiKey (401)',
+  'error.PAC_YA_TIMBRADO.sovos':
+    'Sovos already stamped this document (311): {told, select, no {error with no message} other {{message}}}. Do NOT stamp it again: recover the UUID with GET {path}?rfcEmisor=…&serie=…&folio=… or by folioOperacion.',
+  'error.PAC_RESPUESTA_ILEGIBLE.sovos':
+    'Sovos answered {status} with no UUID or no stamped XML. No UUID is made up: check the contract of the service (the targetNamespace of the WSDL) before trying again.',
+  'error.VALIDATION_FAILED.sovos_replacement_missing': 'Reason 01 requires the UUID of the document that replaces it.',
+  'error.PAC_NOT_CONFIGURED.sovos':
+    'Sovos is not configured for this tenant. Configure it with the credentials of the Sovos Reachcore portal.',
+  'error.PAC_NOT_CONFIGURED.sovos_variable_empty':
+    'The environment variable {variable} is empty: without an ApiKey nothing can be stamped.',
+  'error.PAC_NOT_CONFIGURED.sovos_api_key_missing': 'The ApiKey of Sovos is missing.',
+  'error.PAC_PETICION_GRANDE.sovos':
+    'The SOAP envelope is {size} MB and Sovos refuses more than 10 MB (the limit is on the whole envelope, not only on the XML).',
+  // src/services/policy
+  'error.VALIDATION_ERROR.policy.not_a_number':
+    '"{policy}" is a number ({unit, select, dias {days} fraccion {a fraction} conteo {a count} other {{unit}}}) and "{value}" is not one.',
+  'error.VALIDATION_ERROR.policy.too_many_decimals': '"{policy}" takes {allowed} decimal(s) and "{value}" has {given}.',
+  'error.VALIDATION_ERROR.policy.below_min': '"{policy}" cannot be less than {min}; got "{value}".',
+  'error.VALIDATION_ERROR.policy.above_max': '"{policy}" cannot be more than {max}; got "{value}".{why}',
+  'error.VALIDATION_ERROR.policy.below_legal_floor':
+    '"{policy}" is {value} and the law sets a minimum of {floor} on {date}. {note} That minimum is not up to the firm and the panel cannot offer to lower it: paying above it is a benefit, paying below it is a labor claim with the calculation of this system as evidence.',
+  'error.VALIDATION_ERROR.policy.blank':
+    'A policy is not answered with a blank: "{policy}" would be marked as decided by the firm with an empty value, and the engine would read it as zero. Give a value, or leave it pending.',
+  'error.VALIDATION_ERROR.policy.shadow_evidence':
+    "Switching auto-posting on requires shadow evidence: {days} day(s) with verdicts (there are {daysSeen}), {verdicts} verdict(s) decided by a person (there are {verdictsSeen}) and agreement ≥ {agreement} (it is {agreementSeen}). Answer 'shadow', let the shadow give its opinion for some days, and come back: switching it on will be a decision with a history.",
+  // src/services/reporting, the cash flow statement and its tie-out
+  'error.VALIDATION_ERROR.cash_flow.list_not_supported':
+    'The policy `flujo_efectivo_cuentas_de_efectivo` says "lista", and this version has nowhere to store that list: declaring cash accounts one by one needs `mnemosine cashflow category set`, which does not exist yet. Answer the policy with "rol" (the map of roles) or "subtipo" with `mnemosine pending define flujo_efectivo_cuentas_de_efectivo` in the meantime: a statement by role is not issued under the name of a list.',
+  'error.VALIDATION_ERROR.cash_flow.no_cash_subtype':
+    'No account of this entity declares a cash subtype ({subtypes}), so there is nothing to tie the cash flow statement to. Change `flujo_efectivo_cuentas_de_efectivo` to "rol" or set the subtype in the chart of accounts.',
+  'error.VALIDATION_ERROR.cash_flow.no_cash_role':
+    'This entity has no identifiable cash: neither the role `efectivo` nor the role `banco` is mapped, and no bank account points to a ledger account. Map the role with `mnemosine account role set efectivo <code>` (or tie the bank account to its ledger account): without it, the cash flow statement cannot be compared with the bank.',
+  'error.VALIDATION_ERROR.cash_flow.direct_method':
+    'The direct method cannot be built from these data, and the indirect one is not returned under the name of direct, which is the very defect this engine came to correct. The direct method needs gross receipts and payments BY ITEM (customers, vendors, employees, taxes), and the item belongs to the transaction, not to the account: when an invoice with IVA is paid, all the cash went to the vendor, and splitting the payment among its counterparts would report the IVA as tax paid to the authority. What is missing is a classification by item of each cash movement when it is recorded. Until there is one, answer `flujo_efectivo_metodo` with "indirecto".',
+  'error.VALIDATION_ERROR.cash_flow.unclassified_blocked':
+    'The cash flow statement is not issued: {count} account(s) moved without falling in any section ({offset, select, yes {their amounts offset, so the net ties to cash and the statement can read as sound when at least one section is not} other {the statement cannot tie to cash, by {difference}}}), and the policy `flujo_efectivo_sin_clasificar` says "bloquear". The accounts: {accounts}. Give them an fs_category in the chart of accounts, or change the policy to "avisar" to issue it with the difference declared.',
+  'error.VALIDATION_ERROR.cash_flow.no_cash_accounts':
+    'No account of this entity counts as cash under the criterion "{criterion}". {criterion, select, rol {Point the role with `mnemosine account role set efectivo <account>` or seed the semantic layer with `mnemosine init --section identity`.} other {Mark the cash accounts with an account_subtype among ({subtypes}).}}',
+  'error.VALIDATION_ERROR.cash_flow.period_reversed': 'The period ends ({end}) before it starts ({start}).',
+  'report.cashflow_reconcile.notice.residue':
+    'The cash flow statement does not tie to cash: it declares a net of {derived} and cash and banks moved {ledger} in the ledger. Residue of {residue}, not absorbed in any line.',
+  'report.cashflow_reconcile.notice.blocked':
+    'The policy `flujo_efectivo_descuadre` is "bloquear": the statement is not issued until it ties.',
+  'report.cashflow_reconcile.notice.silenced':
+    'The policy `flujo_efectivo_descuadre` is "silencio": the statement will be published WITHOUT mentioning this residue.',
+  'report.cashflow_reconcile.notice.unclassified':
+    '{count} account(s) moved without falling in any section: the net ties to cash, so this check does not see it, but at least one section of the statement does not hold. Run `mnemosine cashflow generate` to see them by name.',
+  // src/services/webhooks, idempotency and blockchain
+  'platform.sweep.trace.rehearsed':
+    '[dry run] {id} {event} attempt {attempt}/{max}{last, select, yes { → it would die on this attempt} other {}}',
+  'platform.sweep.trace.not_processed': 'could not be processed: {id} {event} — {cause}',
+  'platform.sweep.trace.outcome':
+    '{outcome, select, dead {DEAD DELIVERY: {id} {event} after {attempts} attempt(s)} delivered {delivered: {id} {event} (attempt {attempts})} other {retryable: {id} {event} (attempt {attempts})}}',
+  'error.RESOURCE_ALREADY_EXISTS.idempotency_key':
+    'The idempotency key "{key}" was already used in "{scope}" with a DIFFERENT payload. An identical retry would have returned the recorded result; this is a key used twice. Choose another key, or check what the first one ran.',
+  'error.VALIDATION_ERROR.disclosure_rounding_zero':
+    'The stored publication rounding is {value}: the column holds two decimals, so a value under 0.01 became zero. Correct round_to_nearest in the disclosure configuration before publishing.',
+  // ---- end of MNE-001-733 part b ----
   // ---- MNE-001-953 (#1079): one vendor invoice, one bill ----
   /** `bills`: the live bills of the vendor that already carry the invoice number, comma-separated. */
   'bill.duplicate_vendor_invoice.refused':

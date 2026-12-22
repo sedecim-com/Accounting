@@ -705,30 +705,41 @@ export function validarDominio(spec: PolicySpec | undefined, valor: string): voi
   if (!d || !spec) return;
   const k = spec.key;
   const crudo = valor.trim();
+  const notANumber = (): ValidationError =>
+    new ValidationError(
+      { key: 'error.VALIDATION_ERROR.policy.not_a_number', params: { policy: k, unit: d.unidad, value: valor } },
+      'value'
+    );
   let n: Decimal;
   try {
     n = new Decimal(crudo);
   } catch {
-    throw new ValidationError(
-      `"${k}" es un número (${d.unidad}) y "${valor}" no lo es.`,
-      'value'
-    );
+    throw notANumber();
   }
   if (!n.isFinite()) {
-    throw new ValidationError(`"${k}" es un número (${d.unidad}) y "${valor}" no lo es.`, 'value');
+    throw notANumber();
   }
   if (d.decimales !== undefined && n.decimalPlaces() > d.decimales) {
     throw new ValidationError(
-      `"${k}" admite ${d.decimales} decimal(es) y "${valor}" trae ${n.decimalPlaces()}.`,
+      {
+        key: 'error.VALIDATION_ERROR.policy.too_many_decimals',
+        params: { policy: k, allowed: String(d.decimales), value: valor, given: String(n.decimalPlaces()) },
+      },
       'value'
     );
   }
   if (d.min !== undefined && n.lessThan(d.min)) {
-    throw new ValidationError(`"${k}" no puede ser menor que ${d.min}; llegó "${valor}".`, 'value');
+    throw new ValidationError(
+      { key: 'error.VALIDATION_ERROR.policy.below_min', params: { policy: k, min: d.min, value: valor } },
+      'value'
+    );
   }
   if (d.max !== undefined && n.greaterThan(d.max)) {
     throw new ValidationError(
-      `"${k}" no puede pasar de ${d.max}; llegó "${valor}". ${d.porQueElTope ?? ''}`.trim(),
+      {
+        key: 'error.VALIDATION_ERROR.policy.above_max',
+        params: { policy: k, max: d.max, value: valor, why: d.porQueElTope ? ` ${d.porQueElTope}` : '' },
+      },
       'value'
     );
   }
@@ -759,11 +770,10 @@ export async function exigirPisoLegal(key: string, valor: string, enFecha: strin
   const minimo = new Decimal(enLey.value);
   if (declarado.lessThan(minimo)) {
     throw new ValidationError(
-      `"${key}" vale ${valor} y la ley fija un mínimo de ${enLey.value} a la fecha ${enFecha}. ` +
-        `${enLey.sourceNote ?? ''} `.trim() +
-        ' Ese mínimo no es criterio del despacho y el panel no puede ofrecer bajarlo: ' +
-        'pagar por encima es una prestación, pagar por debajo es una demanda laboral con el ' +
-        'cálculo de este sistema como prueba.',
+      {
+        key: 'error.VALIDATION_ERROR.policy.below_legal_floor',
+        params: { policy: key, value: valor, floor: enLey.value, date: enFecha, note: (enLey.sourceNote ?? '').trim() },
+      },
       'value'
     );
   }
@@ -845,11 +855,7 @@ export async function resolvePolicy(
   // Se corta en el sitio donde entra, que es el único que cubre a los dos
   // llamadores (pending define y el asistente del alta).
   if (value.trim() === '') {
-    throw new ValidationError(
-      `Una política no se contesta en blanco: "${key}" quedaría marcada como decidida por el despacho ` +
-        'con un valor vacío, y el motor lo leería como cero. Da un valor, o déjala pendiente.',
-      'value'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.policy.blank', params: { policy: key } }, 'value');
   }
 
   // Y una respuesta fuera de dominio tampoco es una respuesta. Va AQUÍ,
@@ -901,12 +907,17 @@ export async function resolvePolicy(
       c.decididos < FLOOR_SOMBRA_VEREDICTOS ||
       acuerdo < FLOOR_SOMBRA_ACUERDO
     ) {
-      throw new ValidationError(
-        `Encender el auto-posteo exige evidencia de sombra: ${FLOOR_SOMBRA_DIAS} día(s) con veredictos ` +
-          `(hay ${c.dias_con_veredictos}), ${FLOOR_SOMBRA_VEREDICTOS} veredicto(s) decididos por un humano ` +
-          `(hay ${c.decididos}) y acuerdo ≥ ${FLOOR_SOMBRA_ACUERDO} (va ${c.tasa_acuerdo ?? '—'}). ` +
-          `Contesta 'shadow', deja que la sombra opine unos días, y vuelve: el encendido será una decisión con historial.`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.policy.shadow_evidence',
+        params: {
+          days: String(FLOOR_SOMBRA_DIAS),
+          daysSeen: String(c.dias_con_veredictos),
+          verdicts: String(FLOOR_SOMBRA_VEREDICTOS),
+          verdictsSeen: String(c.decididos),
+          agreement: String(FLOOR_SOMBRA_ACUERDO),
+          agreementSeen: c.tasa_acuerdo ?? '—',
+        },
+      });
     }
   }
 

@@ -12669,6 +12669,122 @@ export const ES: Record<keyof typeof EN, string> = {
     '  Deshacerla el último día de septiembre:\n' +
     '    mnemosine vendor-credit unapply 9F2C61B8-4E0A-4C5B-9D1E-2B7A3C4D5E6F --bill BILL-2026-00007 --reason "Nota cancelada por el proveedor" --date 2026-09-30',
   // ---- end of MNE-001-1000 ----
+  // ---- MNE-001-733 part b (#1369): fx, integrations, policy, reporting, webhooks, idempotency and blockchain ----
+  // src/services/fx
+  'error.FX_ORIGEN_INCOMPLETO.no_currency':
+    'Línea {line}: trae {fields} sin currency_code. Un importe de origen sin su moneda no es un origen: di en qué moneda está la línea.',
+  'error.FX_ORIGEN_INCOMPLETO.currency_malformed':
+    'Línea {line}: currency_code "{currency}" no es un código ISO 4217 de tres letras mayúsculas (p. ej. USD, EUR).',
+  'error.FX_ORIGEN_INCOMPLETO.functional_currency':
+    'Línea {line}: currency_code {currency} ES la moneda funcional de la entidad: una línea en la moneda funcional no lleva columnas de origen. Quita currency_code, foreign_debit/foreign_credit y exchange_rate, o usa la moneda extranjera real de la operación.',
+  'error.FX_ORIGEN_INCOMPLETO.incomplete':
+    'Línea {line}: declara moneda {currency} pero no trae {missing, select, rate {exchange_rate} amount {foreign_debit o foreign_credit} other {exchange_rate ni foreign_debit o foreign_credit}}. Sin el importe de origen y su tipo de cambio la línea perdería su origen al nacer, que es exactamente lo que NIF B-15 prohíbe: da los cuatro campos juntos.',
+  'error.FX_ORIGEN_INCOMPLETO.debit_side':
+    'Línea {line}: es un CARGO (debit_amount) pero su origen viene como foreign_credit: el importe de origen va del mismo lado que el funcional (foreign_debit).',
+  'error.FX_ORIGEN_INCOMPLETO.credit_side':
+    'Línea {line}: es un ABONO (credit_amount) pero su origen viene como foreign_debit: el importe de origen va del mismo lado que el funcional (foreign_credit).',
+  'error.FX_ORIGEN_INCOMPLETO.both_sides':
+    'Línea {line}: trae foreign_debit Y foreign_credit a la vez: una línea tiene un solo lado, también en su origen.',
+  'error.FX_ORIGEN_INCOMPLETO.amount_not_positive':
+    'Línea {line}: el importe de origen "{amount}" no es un número positivo.',
+  'error.FX_ORIGEN_INCOMPLETO.amount_too_fine':
+    'Línea {line}: el importe de origen "{amount}" trae más de {decimals} decimales: la columna es DECIMAL(19,4) y Postgres lo redondearía en silencio al guardar.',
+  'error.FX_ORIGEN_INCOMPLETO.rate_not_positive': 'Línea {line}: el tipo de cambio "{rate}" no es un número positivo.',
+  'error.FX_ORIGEN_INCOMPLETO.rate_too_fine':
+    'Línea {line}: el tipo de cambio "{rate}" trae más de {decimals} decimales: la columna es DECIMAL(19,10) y Postgres lo redondearía en silencio, con lo que el importe ya verificado dejaría de salir de la tasa guardada.',
+  'error.FX_ORIGEN_INCOMPLETO.no_functional_amount':
+    'Línea {line}: no trae importe funcional (debit_amount/credit_amount) que verificar.',
+  'error.FX_CONVERSION_NO_CASA':
+    'Línea {line}: la conversión no casa. {amount} {currency} × {rate} = {expected} (redondeo half-up a {decimals} decimales, la unidad mínima de {functional}), pero la línea dice {stated}. El importe funcional se calcula del origen, no se afirma.',
+  'error.VALIDATION_ERROR.fx_rate.pair_malformed':
+    'El par "{pair}" no se entiende: usa dos códigos ISO 4217 separados por "/", p. ej. USD/MXN.',
+  'error.VALIDATION_ERROR.fx_rate.pair_same_currency':
+    'El par "{pair}" convierte una moneda a sí misma; el tipo sería 1 por definición.',
+  'error.VALIDATION_ERROR.fx_rate.source_unknown': 'Fuente "{source}" desconocida. Las fuentes válidas son: {known}.',
+  'error.VALIDATION_ERROR.fx_rate.type_unknown': 'Tipo de tasa "{type}" desconocido. Los tipos válidos son: {known}.',
+  'error.VALIDATION_ERROR.fx_rate.not_a_number': 'El tipo de cambio "{rate}" no es un número.',
+  'error.VALIDATION_ERROR.fx_rate.not_positive': 'El tipo de cambio "{rate}" debe ser un número positivo.',
+  'error.VALIDATION_ERROR.fx_rate.too_fine':
+    'El tipo de cambio "{rate}" trae más de 10 decimales; la columna es DECIMAL(19,10).',
+  'error.RESOURCE_ALREADY_EXISTS.fx_rate':
+    'Ya hay un tipo {from}/{to} de la fuente {source} ({type}) para {date}. Un tipo publicado no se pisa; si es un error, el camino con rastro es fx rate correct (fase 3).',
+  'error.FX_AMBIGUOUS_SOURCE':
+    'Hay más de un tipo {from}/{to} publicado para {date}: {sources}. No elijo por ti cuál vale —eso es criterio fiscal— y tampoco quiero contestarte el que la base lea primero, que cambia solo. Pide uno con --source <{options}>, o fija la política fuente_tipo_cambio con mnemosine pending.',
+  'error.FX_SIN_TIPO_DE_LA_FUENTE':
+    'No hay tipo {from}/{to} de la fuente {source} para {date}, y la política fuente_tipo_cambio de este despacho dice {policy}. No uso el de otra fuente ni el de otra fecha: sería elegir criterio fiscal por ti. Captúralo con fx rate set {from}/{to} {date} <tasa> --source {source}, o cambia la política.',
+  // src/services/integrations/mexico/pac
+  'error.PAC_SIMULADO':
+    'El proveedor de timbrado "{provider}" es una simulación: fabrica el UUID y el sello, no los emite el SAT. Guardar ese folio como real dejaría facturas que el sistema da por timbradas y la autoridad desconoce. {environment, select, production {En producción no se puede habilitar: configura un PAC real (ver docs/pac-proveedores.md).} other {Para pruebas locales: CFDI_PERMITIR_SIMULACION=true, y el folio quedará marcado como simulado, nunca como timbrado.}}',
+  'error.INVALID_CONFIG.sovos_api_key_missing':
+    'Sovos necesita apiKey, o apiKeyEnv con el nombre de la variable de entorno que la contiene.',
+  'error.INVALID_CONFIG.sovos_environment_unknown':
+    'Ambiente "{environment}" desconocido: usa \'uat\' (oat.reachcore.com) o \'production\' (go.reachcore.com).',
+  'error.INVALID_CONFIG.sovos_variable_empty':
+    'La variable de entorno {variable} está vacía. Las API keys de Sovos NO son recuperables desde su portal: si se pierde, hay que generar otra.',
+  'error.PAC_ERROR.sovos_rejected_text': 'Sovos rechazó el comprobante: {message}',
+  'error.PAC_ERROR.sovos_rejected':
+    'Sovos rechazó el comprobante ({code}): {told, select, no {error sin mensaje} other {{message}}}',
+  'error.PAC_ERROR.sovos_cancel_rejected': 'Sovos rechazó la cancelación: {message}',
+  'error.PAC_ERROR.sovos_balance': 'Sovos devolvió {status} al consultar saldos.',
+  'error.PAC_AUTH.sovos': 'Sovos rechazó la ApiKey ({code}): {told, select, no {error sin mensaje} other {{message}}}',
+  'error.PAC_AUTH.sovos_health': 'ApiKey inválida (401)',
+  'error.PAC_YA_TIMBRADO.sovos':
+    'Sovos ya timbró este comprobante (311): {told, select, no {error sin mensaje} other {{message}}}. NO retimbrar: recupera el folio con GET {path}?rfcEmisor=…&serie=…&folio=… o por folioOperacion.',
+  'error.PAC_RESPUESTA_ILEGIBLE.sovos':
+    'Sovos respondió {status} sin UUID o sin XML timbrado. No se fabrica un folio: revisa el contrato del servicio (targetNamespace del WSDL) antes de reintentar.',
+  'error.VALIDATION_FAILED.sovos_replacement_missing': 'El motivo 01 exige el UUID del comprobante que sustituye.',
+  'error.PAC_NOT_CONFIGURED.sovos':
+    'Sovos no está configurado para este inquilino. Configúralo con las credenciales del portal de Sovos Reachcore.',
+  'error.PAC_NOT_CONFIGURED.sovos_variable_empty':
+    'La variable de entorno {variable} está vacía: sin ApiKey no se puede timbrar.',
+  'error.PAC_NOT_CONFIGURED.sovos_api_key_missing': 'Falta la ApiKey de Sovos.',
+  'error.PAC_PETICION_GRANDE.sovos':
+    'El sobre SOAP mide {size} MB y Sovos rechaza más de 10 MB (el límite es del sobre completo, no sólo del XML).',
+  // src/services/policy
+  'error.VALIDATION_ERROR.policy.not_a_number': '"{policy}" es un número ({unit, select, dias {dias} fraccion {fraccion} conteo {conteo} other {{unit}}}) y "{value}" no lo es.',
+  'error.VALIDATION_ERROR.policy.too_many_decimals':
+    '"{policy}" admite {allowed} decimal(es) y "{value}" trae {given}.',
+  'error.VALIDATION_ERROR.policy.below_min': '"{policy}" no puede ser menor que {min}; llegó "{value}".',
+  'error.VALIDATION_ERROR.policy.above_max': '"{policy}" no puede pasar de {max}; llegó "{value}".{why}',
+  'error.VALIDATION_ERROR.policy.below_legal_floor':
+    '"{policy}" vale {value} y la ley fija un mínimo de {floor} a la fecha {date}. {note} Ese mínimo no es criterio del despacho y el panel no puede ofrecer bajarlo: pagar por encima es una prestación, pagar por debajo es una demanda laboral con el cálculo de este sistema como prueba.',
+  'error.VALIDATION_ERROR.policy.blank':
+    'Una política no se contesta en blanco: "{policy}" quedaría marcada como decidida por el despacho con un valor vacío, y el motor lo leería como cero. Da un valor, o déjala pendiente.',
+  'error.VALIDATION_ERROR.policy.shadow_evidence':
+    "Encender el auto-posteo exige evidencia de sombra: {days} día(s) con veredictos (hay {daysSeen}), {verdicts} veredicto(s) decididos por un humano (hay {verdictsSeen}) y acuerdo ≥ {agreement} (va {agreementSeen}). Contesta 'shadow', deja que la sombra opine unos días, y vuelve: el encendido será una decisión con historial.",
+  // src/services/reporting, the cash flow statement and its tie-out
+  'error.VALIDATION_ERROR.cash_flow.list_not_supported':
+    'La política `flujo_efectivo_cuentas_de_efectivo` dice «lista», y esta versión no tiene dónde guardar esa lista: declarar cuentas de efectivo una por una necesita `mnemosine cashflow category set`, que todavía no existe. Resuelve la política como «rol» (el mapa de roles) o «subtipo» con `mnemosine pending define flujo_efectivo_cuentas_de_efectivo` mientras tanto — no se emite un estado por rol llamándolo lista.',
+  'error.VALIDATION_ERROR.cash_flow.no_cash_subtype':
+    'Ninguna cuenta de esta entidad declara un subtipo de efectivo ({subtypes}), así que no hay contra qué cuadrar el estado de flujos. Cambia `flujo_efectivo_cuentas_de_efectivo` a «rol» o marca el subtipo en el catálogo.',
+  'error.VALIDATION_ERROR.cash_flow.no_cash_role':
+    'Esta entidad no tiene efectivo identificable: ni el rol `efectivo` ni el rol `banco` están mapeados y ninguna cuenta bancaria apunta a una cuenta de mayor. Mapea el rol con `mnemosine account role set efectivo <código>` (o ata la cuenta bancaria a su cuenta de mayor) — sin eso, el estado de flujos no se puede contrastar contra el banco.',
+  'error.VALIDATION_ERROR.cash_flow.direct_method':
+    'El método directo no se puede construir con estos datos, y no se devuelve el indirecto rotulado como directo —que es justo el defecto que este motor vino a corregir—. El directo exige cobros y pagos brutos POR CONCEPTO (clientes, proveedores, empleados, impuestos), y el concepto es de la operación, no de la cuenta: al pagar una factura con IVA, todo el efectivo se fue al proveedor, y repartir el pago entre sus contrapartidas reportaría el IVA como impuesto pagado al fisco. Falta una clasificación por concepto de cada movimiento de efectivo en el momento de registrarlo. Mientras no exista, resuelve `flujo_efectivo_metodo` como «indirecto».',
+  'error.VALIDATION_ERROR.cash_flow.unclassified_blocked':
+    'El estado de flujos no se emite: {count} cuenta(s) se movieron sin caer en ninguna sección —{offset, select, yes {sus importes se compensan, así que el neto ata contra el efectivo y el estado se puede leer como sano cuando al menos una sección no lo está} other {el estado no puede cuadrar contra el efectivo por {difference}}}—, y la política `flujo_efectivo_sin_clasificar` dice «bloquear». Las cuentas: {accounts}. Dales una fs_category en el catálogo, o cambia la política a «avisar» para emitirlo con la diferencia declarada.',
+  'error.VALIDATION_ERROR.cash_flow.no_cash_accounts':
+    'Ninguna cuenta de esta entidad califica como efectivo con el criterio «{criterion}». {criterion, select, rol {Apunta el rol con `mnemosine account role set efectivo <cuenta>` o siembra la capa semántica con `mnemosine init --section identity`.} other {Marca las cuentas de efectivo con account_subtype en ({subtypes}).}}',
+  'error.VALIDATION_ERROR.cash_flow.period_reversed': 'El periodo termina ({end}) antes de empezar ({start}).',
+  'report.cashflow_reconcile.notice.residue':
+    'El estado de flujos no amarra con el efectivo: afirma un neto de {derived} y caja y bancos se movió {ledger} en el mayor. Residuo de {residue}, sin absorber en ningún renglón.',
+  'report.cashflow_reconcile.notice.blocked':
+    'La política `flujo_efectivo_descuadre` está en «bloquear»: el estado no se emite hasta que amarre.',
+  'report.cashflow_reconcile.notice.silenced':
+    'La política `flujo_efectivo_descuadre` está en «silencio»: el estado se publicará SIN mencionar este residuo.',
+  'report.cashflow_reconcile.notice.unclassified':
+    '{count} cuenta(s) se movieron sin caer en ninguna sección: el neto ata contra el efectivo, así que este cotejo no lo ve, pero al menos una sección del estado no se sostiene. Corre `mnemosine cashflow generate` para verlas por nombre.',
+  // src/services/webhooks, idempotency and blockchain
+  'platform.sweep.trace.rehearsed':
+    '[marcha seca] {id} {event} intento {attempt}/{max}{last, select, yes { → moriría en este intento} other {}}',
+  'platform.sweep.trace.not_processed': 'no se pudo procesar: {id} {event} — {cause}',
+  'platform.sweep.trace.outcome':
+    '{outcome, select, dead {ENTREGA MUERTA: {id} {event} tras {attempts} intento(s)} delivered {entregada: {id} {event} (intento {attempts})} other {reintentable: {id} {event} (intento {attempts})}}',
+  'error.RESOURCE_ALREADY_EXISTS.idempotency_key':
+    'La llave de idempotencia "{key}" ya se usó en "{scope}" con una carga DISTINTA. Un reintento idéntico habría devuelto el resultado grabado; esto es un reuso de llave. Elige otra llave, o revisa qué ejecutó la primera.',
+  'error.VALIDATION_ERROR.disclosure_rounding_zero':
+    'El redondeo de publicación guardado es {value}: la columna admite dos decimales, así que un valor menor que 0.01 quedó en cero. Corrige round_to_nearest en la configuración de divulgación antes de publicar.',
+  // ---- end of MNE-001-733 part b ----
   // ---- MNE-001-953 (#1079): one vendor invoice, one bill ----
   /** `bills`: the live bills of the vendor that already carry the number, comma-separated. */
   'bill.duplicate_vendor_invoice.refused':

@@ -37,7 +37,7 @@ describe('la escritura: una política no se contesta en blanco', () => {
     async (blanco) => {
       await expect(
         resolvePolicy(CTX, 'umbral_capitalizacion_mxn', blanco, 'victor@test')
-      ).rejects.toThrow(/no se contesta en blanco/);
+      ).rejects.toThrow(/not answered with a blank/);
       // El rechazo es ANTES del UPDATE: una fila a medias sería el defecto.
       expect(mockQuery).not.toHaveBeenCalled();
     }

@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js';
 import { query, currentTenant } from '../../database/connection.js';
-import { ValidationError } from '../../utils/errors.js';
+import { ValidationError, type KeyedText } from '../../utils/errors.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { ASSET_DISPOSAL_PRODUCER } from '../assets/asset-disposal-link.js';
 import {
@@ -218,7 +218,8 @@ export interface Conciliacion {
   politica_descuadre_definida: boolean;
   trato: TratoDelResiduo;
   /** La frase que tiene que viajar con el estado. null cuando cuadra. */
-  aviso: string | null;
+  /** What to say of the residue, in order, for the surface to render; null when there is nothing to say. */
+  aviso: readonly KeyedText[] | null;
   /**
    * Cuenta de hallazgos, en el vocabulario del contrato de códigos de salida
    * (`checkExitCode`). El residuo es SIEMPRE al menos advertencia: la
@@ -338,13 +339,10 @@ export async function movimientoRealDeEfectivo(
 
   const cuentas = await cuentasDeEfectivo(entityId, criterio);
   if (cuentas.length === 0) {
-    throw new ValidationError(
-      `Ninguna cuenta de esta entidad califica como efectivo con el criterio «${criterio}». ` +
-        (criterio === 'rol'
-          ? `Apunta el rol con \`mnemosine account role set efectivo <cuenta>\` o siembra la capa ` +
-            `semántica con \`mnemosine init --section identity\`.`
-          : `Marca las cuentas de efectivo con account_subtype en (${SUBTIPOS_DE_EFECTIVO.join(', ')}).`)
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.cash_flow.no_cash_accounts',
+      params: { criterion: criterio, subtypes: SUBTIPOS_DE_EFECTIVO.join(', ') },
+    });
   }
 
   const r = await queryOpeningAndMovement(entityId, {
@@ -512,9 +510,10 @@ export async function conciliarFlujoDeEfectivo(
   opts: OpcionesDeConciliacion
 ): Promise<Conciliacion> {
   if (opts.startDate > opts.endDate) {
-    throw new ValidationError(
-      `El periodo termina (${opts.endDate}) antes de empezar (${opts.startDate}).`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.cash_flow.period_reversed',
+      params: { start: opts.startDate, end: opts.endDate },
+    });
   }
 
   const efectivo = await movimientoRealDeEfectivo(entityId, {
@@ -534,29 +533,28 @@ export async function conciliarFlujoDeEfectivo(
   const regla = politica.value as PoliticaDeDescuadre;
 
   let trato: TratoDelResiduo = 'sin_residuo';
-  let aviso: string | null = null;
+  const avisos: KeyedText[] = [];
   const hallazgos = { blocking: 0, warning: 0 };
 
   if (!cuadra) {
-    const frase =
-      `El estado de flujos no amarra con el efectivo: afirma un neto de ${money(derivado)} ` +
-      `y caja y bancos se movió ${money(real)} en el mayor. Residuo de ${money(importe)}, ` +
-      `sin absorber en ningún renglón.`;
+    avisos.push({
+      key: 'report.cashflow_reconcile.notice.residue',
+      params: { derived: money(derivado), ledger: money(real), residue: money(importe) },
+    });
     switch (regla) {
       case 'bloquear':
         trato = 'bloqueado';
         hallazgos.blocking = 1;
-        aviso = `${frase} La política \`flujo_efectivo_descuadre\` está en «bloquear»: el estado no se emite hasta que amarre.`;
+        avisos.push({ key: 'report.cashflow_reconcile.notice.blocked' });
         break;
       case 'silencio':
         trato = 'silenciado';
         hallazgos.warning = 1;
-        aviso = `${frase} La política \`flujo_efectivo_descuadre\` está en «silencio»: el estado se publicará SIN mencionar este residuo.`;
+        avisos.push({ key: 'report.cashflow_reconcile.notice.silenced' });
         break;
       default:
         trato = 'nombrado';
         hallazgos.warning = 1;
-        aviso = frase;
         break;
     }
   }
@@ -576,12 +574,10 @@ export async function conciliarFlujoDeEfectivo(
   const sinSeccion = opts.derivado.self_check && !opts.derivado.self_check.all_classified;
   if (sinSeccion) {
     hallazgos.warning = Math.max(hallazgos.warning, 1);
-    const suyo =
-      `${opts.derivado.self_check?.candidates.length ?? 0} cuenta(s) se movieron sin caer en ` +
-      'ninguna sección: el neto ata contra el efectivo, así que este cotejo no lo ve, pero al ' +
-      'menos una sección del estado no se sostiene. Corre `mnemosine cashflow generate` para ' +
-      'verlas por nombre.';
-    aviso = aviso ? `${aviso} ${suyo}` : suyo;
+    avisos.push({
+      key: 'report.cashflow_reconcile.notice.unclassified',
+      params: { count: String(opts.derivado.self_check?.candidates.length ?? 0) },
+    });
   }
 
   const conciliacion: Conciliacion = {
@@ -599,7 +595,7 @@ export async function conciliarFlujoDeEfectivo(
     politica_descuadre: regla,
     politica_descuadre_definida: politica.defined,
     trato,
-    aviso,
+    aviso: avisos.length > 0 ? avisos : null,
     hallazgos,
   };
 

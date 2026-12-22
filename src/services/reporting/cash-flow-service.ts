@@ -291,14 +291,7 @@ export async function resolveCashAccounts(
     // la columna `cash_flow_category` en accounts, que es migración y es la
     // fase 2 del catálogo (`cashflow category set`). Aceptar 'lista' hoy sería
     // silenciosamente el criterio por rol con otro nombre.
-    throw new ValidationError(
-      'La política `flujo_efectivo_cuentas_de_efectivo` dice «lista», y esta versión no tiene ' +
-        'dónde guardar esa lista: declarar cuentas de efectivo una por una necesita ' +
-        '`mnemosine cashflow category set`, que todavía no existe. Resuelve la política como ' +
-        '«rol» (el mapa de roles) o «subtipo» con `mnemosine pending define ' +
-        'flujo_efectivo_cuentas_de_efectivo` mientras tanto — no se emite un estado por rol ' +
-        'llamándolo lista.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.cash_flow.list_not_supported' });
   }
 
   const rows =
@@ -373,13 +366,11 @@ export async function resolverCuentasDeEfectivo(
     // este archivo vino a matar.
     throw new ValidationError(
       criterio === 'subtipo'
-        ? 'Ninguna cuenta de esta entidad declara un subtipo de efectivo ' +
-          `(${SUBTIPOS_DE_EFECTIVO.join(', ')}), así que no hay contra qué cuadrar el estado de ` +
-          'flujos. Cambia `flujo_efectivo_cuentas_de_efectivo` a «rol» o marca el subtipo en el catálogo.'
-        : 'Esta entidad no tiene efectivo identificable: ni el rol `efectivo` ni el rol `banco` están ' +
-          'mapeados y ninguna cuenta bancaria apunta a una cuenta de mayor. Mapea el rol con ' +
-          '`mnemosine account role set efectivo <código>` (o ata la cuenta bancaria a su cuenta de ' +
-          'mayor) — sin eso, el estado de flujos no se puede contrastar contra el banco.'
+        ? {
+            key: 'error.VALIDATION_ERROR.cash_flow.no_cash_subtype',
+            params: { subtypes: SUBTIPOS_DE_EFECTIVO.join(', ') },
+          }
+        : { key: 'error.VALIDATION_ERROR.cash_flow.no_cash_role' }
     );
   }
   return rows.map(({ id, code, name }) => ({ id, code, name }));
@@ -1106,16 +1097,7 @@ export interface CashFlowOptions {
  * se falla, diciendo qué falta.
  */
 function rechazarMetodoDirecto(): never {
-  throw new ValidationError(
-    'El método directo no se puede construir con estos datos, y no se devuelve el indirecto ' +
-      'rotulado como directo —que es justo el defecto que este motor vino a corregir—. ' +
-      'El directo exige cobros y pagos brutos POR CONCEPTO (clientes, proveedores, empleados, ' +
-      'impuestos), y el concepto es de la operación, no de la cuenta: al pagar una factura con ' +
-      'IVA, todo el efectivo se fue al proveedor, y repartir el pago entre sus contrapartidas ' +
-      'reportaría el IVA como impuesto pagado al fisco. Falta una clasificación por concepto de ' +
-      'cada movimiento de efectivo en el momento de registrarlo. Mientras no exista, resuelve ' +
-      '`flujo_efectivo_metodo` como «indirecto».'
-  );
+  throw new ValidationError({ key: 'error.VALIDATION_ERROR.cash_flow.direct_method' });
 }
 
 /**
@@ -1232,17 +1214,15 @@ export async function getCashFlowStatement(
     // el neto SÍ ata, y decir «no puede cuadrar» sería inventar un descuadre
     // que el banco desmentiría en dos minutos; lo que está roto son las tres
     // secciones. Con importes que no se compensan, el hueco llega al neto.
-    const dano = autoComprobacion.ties
-      ? 'sus importes se compensan, así que el neto ata contra el efectivo y el estado se puede ' +
-        'leer como sano cuando al menos una sección no lo está'
-      : `el estado no puede cuadrar contra el efectivo por ${autoComprobacion.unclassified_total}`;
-    throw new ValidationError(
-      `El estado de flujos no se emite: ${autoComprobacion.candidates.length} cuenta(s) se ` +
-        `movieron sin caer en ninguna sección —${dano}—, y la política ` +
-        '`flujo_efectivo_sin_clasificar` dice «bloquear». Las cuentas: ' +
-        `${culpables || '—'}. Dales una fs_category en el catálogo, o cambia la política a ` +
-        '«avisar» para emitirlo con la diferencia declarada.'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.cash_flow.unclassified_blocked',
+      params: {
+        count: String(autoComprobacion.candidates.length),
+        offset: autoComprobacion.ties ? 'yes' : 'no',
+        difference: autoComprobacion.unclassified_total,
+        accounts: culpables || '—',
+      },
+    });
   }
 
   return {

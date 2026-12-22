@@ -130,8 +130,8 @@ describe('verificarOrigenFx — la regla del origen', () => {
     );
     expect(err.code).toBe('FX_ORIGEN_INCOMPLETO');
     expect(err.message).toContain('exchange_rate');
-    expect(err.message).toContain('foreign_debit o foreign_credit');
-    expect(err.message).toContain('Línea 3');
+    expect(err.message).toContain('foreign_debit or foreign_credit');
+    expect(err.message).toContain('Line 3');
   });
 
   it('rechaza el tipo de cambio ausente aunque venga el importe de origen', () => {
@@ -163,7 +163,7 @@ describe('verificarOrigenFx — la regla del origen', () => {
       )
     );
     expect(err.code).toBe('FX_ORIGEN_INCOMPLETO');
-    expect(err.message).toContain('moneda funcional');
+    expect(err.message).toContain('functional currency');
   });
 
   it('rechaza el código que no es ISO 4217', () => {
@@ -189,7 +189,7 @@ describe('verificarOrigenFx — la regla del origen', () => {
       verificarOrigenFx(cargoUsd({ foreign_credit: '100.55' }), MONEDA_FUNCIONAL, 1)
     );
     expect(err.code).toBe('FX_ORIGEN_INCOMPLETO');
-    expect(err.message).toContain('un solo lado');
+    expect(err.message).toContain('one side only');
   });
 });
 
@@ -254,7 +254,7 @@ describe('verificarOrigenFx — la aritmética', () => {
       )
     );
     expect(err.code).toBe('FX_ORIGEN_INCOMPLETO');
-    expect(err.message).toContain('10 decimales');
+    expect(err.message).toContain('10 decimals');
   });
 
   it('rechaza el importe de origen con más de cuatro decimales', () => {
@@ -262,7 +262,7 @@ describe('verificarOrigenFx — la aritmética', () => {
       verificarOrigenFx(cargoUsd({ foreign_debit: '100.55001' }), MONEDA_FUNCIONAL, 1)
     );
     expect(err.code).toBe('FX_ORIGEN_INCOMPLETO');
-    expect(err.message).toContain('4 decimales');
+    expect(err.message).toContain('4 decimals');
   });
 
   it('rechaza el tipo de cambio cero o negativo', () => {

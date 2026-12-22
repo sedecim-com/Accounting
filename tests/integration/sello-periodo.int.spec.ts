@@ -166,7 +166,7 @@ describe('commitPeriod se niega a sellar un periodo incompleto', () => {
           entityId: f.entityId,
           periodId: periodo.rows[0].id,
         })
-      ).rejects.toThrow(/sin atestar/);
+      ).rejects.toThrow(/not attested/);
 
       // Y no dejó rastro: negarse significa no sellar, no sellar a medias.
       const c = await query<{ n: string }>(
@@ -193,10 +193,10 @@ describe('commitPeriod se niega a sellar un periodo incompleto', () => {
         })
       );
       const m = e.message;
-      expect(m, 'sin las dos cifras no se sabe si falta uno o noventa').toMatch(/\d+ asientos posteados/);
-      expect(m).toMatch(/1 sin atestar/);
+      expect(m, 'sin las dos cifras no se sabe si falta uno o noventa').toMatch(/\d+ posted entries/);
+      expect(m).toMatch(/1 not attested/);
       // Y nombra la causa más común, que no es un fallo de los asientos.
-      expect(m).toMatch(/configuración de anclaje/);
+      expect(m).toMatch(/anchoring configuration/);
     } finally {
       await devolverHash(id, previo);
     }
