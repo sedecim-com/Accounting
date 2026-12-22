@@ -65,7 +65,6 @@ export async function seedBill(f: Fixture, bill: SeededBill): Promise<{ id: stri
     [
       { account_id: f.cuentas['6100'], debit_amount: subtotal, credit_amount: null, description: 'Expense' },
       { account_id: f.cuentas[bill.vatCode], debit_amount: vat, credit_amount: null, description: 'VAT' },
-      ...(bill.ieps ? [{ account_id: bill.ieps.accountId, debit_amount: bill.ieps.amount, credit_amount: null, description: 'IEPS' }] : []),
       ...(bill.withheld
         ? [
             { account_id: f.cuentas['2141'], debit_amount: null, credit_amount: isr, description: 'ISR withheld' },
@@ -73,6 +72,7 @@ export async function seedBill(f: Fixture, bill: SeededBill): Promise<{ id: stri
           ]
         : []),
       { account_id: f.cuentas['2110'], debit_amount: null, credit_amount: total, description: 'Vendors' },
+      ...(bill.ieps ? [{ account_id: bill.ieps.accountId, debit_amount: bill.ieps.amount, credit_amount: null, description: 'IEPS' }] : []),
     ],
     f.userId,
     { autoPost: true, sourceType: 'bill', sourceId: id }
