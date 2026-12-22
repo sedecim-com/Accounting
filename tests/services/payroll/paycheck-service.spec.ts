@@ -128,7 +128,7 @@ const PERIODO = {
 };
 
 const REGISTRATION_PREMIUM = {
-  tax_id: 'EKU9003173C9', registration: 'A1234567890', seq: '1', kind: 'annual_determination', risk_class: null,
+  tax_id: 'EKU9003173C9', registration: 'A1234567895', seq: '1', kind: 'annual_determination', risk_class: null,
   premium_percent: '1.50000', effective_from: '2025-03-01', effective_to: '2026-02-28', source: 'synthetic',
 };
 
@@ -970,8 +970,8 @@ describe('the work-risk premium of the registration is read once per run (MNE-00
     expect(reads).toHaveLength(1);
     expect(reads[0][1]).toEqual(['ent-1', 'tenant-1', '2026-01-01', '2026-01-15']);
     expect(seen).toEqual([
-      { registration: 'A1234567890', windows: [expect.objectContaining({ premiumPercent: '1.50000', from: '2025-03-01' })] },
-      { registration: 'A1234567890', windows: [expect.objectContaining({ premiumPercent: '1.50000', from: '2025-03-01' })] },
+      { registration: 'A1234567895', windows: [expect.objectContaining({ premiumPercent: '1.50000', from: '2025-03-01' })] },
+      { registration: 'A1234567895', windows: [expect.objectContaining({ premiumPercent: '1.50000', from: '2025-03-01' })] },
     ]);
   });
 });
