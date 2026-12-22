@@ -8320,18 +8320,24 @@ The inventory cost engine: items of merchandise, their cost and the cost of
 sales
 
 Options:
-  -h, --help         display help for command
+  -h, --help                     display help for command
 
 Commands:
-  item|articulo      The item master: the merchandise an entity buys and sells
-  opening|apertura   The opening of an item: the units it holds when the entity
-                     adopts the engine, at their cost
-  receipt|recepcion  Receipts into inventory: the purchases of an item, from the
-                     bills that recognised them
-  sale|venta         Sales of items whose CFDI was issued outside the system
-  count|conteo       The physical count of an item against its books
-  nrv|vnr            The net realizable value of an item against its cost
-  help [command]     display help for command
+  item|articulo                  The item master: the merchandise an entity buys
+                                 and sells
+  opening|apertura               The opening of an item: the units it holds when
+                                 the entity adopts the engine, at their cost
+  receipt|recepcion              Receipts into inventory: the purchases of an
+                                 item, from the bills that recognised them
+  sale|venta                     Sales of items whose CFDI was issued outside
+                                 the system
+  count|conteo                   The physical count of an item against its books
+  nrv|vnr                        The net realizable value of an item against its
+                                 cost
+  reconcile|conciliar [options]  Compare the inventory accounts with the value
+                                 of the movements of the items at a date, and
+                                 name what explains the difference
+  help [command]                 display help for command
 ```
 
 ### `mnemosine inventory item` (alias: articulo)
@@ -8706,6 +8712,36 @@ The net realizable value is the estimated selling price less the costs to finish
 Examples:
   mnemosine inventory nrv record SODA-600 --nrv 1450.00 --as-of 2026-03-31 --source "March price list" --entity "Acme SA"
   mnemosine inventory nrv record SODA-600 --nrv 1560.00 --as-of 2026-04-30 --source "April price list" --json
+```
+
+### `mnemosine inventory reconcile` (alias: conciliar)
+
+```
+Usage: mnemosine inventory reconcile|conciliar [options]
+
+Compare the inventory accounts with the value of the movements of the items at a
+date, and name what explains the difference
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --strict                                 treat warnings as blocking (exit 4)
+  --as-of <date>                           the day both sides are read at the end of (YYYY-MM-DD); today when absent
+  -h, --help                               display help for command
+
+Control: what the ledger holds on the inventory accounts of the items (1140). Subledger: the value of every movement of those items dated by then. A difference exits 4 and is split to the cent: an entry that moved the account by more or less than the movements that name it, the opening, or a movement with no entry. It also names the drafts of the engine nobody reviewed, each sale that still has no cost and each item whose kept totals are not those of its movements; they exit 4 only with --strict. The allowance of a write-down (1149) has its own account and is not compared. The close checklist reads the same comparison at the last day of the period (inventory-subledger-delta), and the panel key inventory_subledger_difference_at_close says whether a difference blocks the close or warns.
+
+Who it is for: an entity with lleva_inventarios = perpetuos and at least one item, whose cost leaves with each sale and whose units are counted item by item (inventory count record). The yearly adjustment of 1140 to one counted total is MNE-001-884 and is for the others: under perpetuos with no item, the purchases stay on 1140 with no cost until that adjustment; under periodico or directo, they are cost from the start and the adjustment takes what is left back to 1140.
+
+Examples:
+  mnemosine inventory reconcile --as-of 2026-03-31 --entity "Acme SA"
+  mnemosine inventory reconcile --as-of 2026-03-31 --strict --json
 ```
 
 ## `mnemosine depreciation` (alias: depreciacion)
@@ -9102,7 +9138,7 @@ Print the offending rows of one check (ids, amounts, dates) and the exact
 command that fixes it
 
 Arguments:
-  code                                     check code, one of: previous-period-closed, entries-posted, bank-reconciled, bank-variance-frozen, bank-items-overdue, bank-lines-unexplained, invoices-reviewed, fees-without-withholding, depreciation-posted, prepaid-amortized, deferred-revenue-recognized, benefits-accrued, fx-revalued, trial-balance, ledger-integrity, rep-parked, rep-missing, sat-agrupador-missing, ar-subledger-delta, ap-subledger-delta, withholding-accounts-layout, sat-census-missing, year-months-sealed, year-months-revalued-accrued, year-attestations-signed
+  code                                     check code, one of: previous-period-closed, entries-posted, bank-reconciled, bank-variance-frozen, bank-items-overdue, bank-lines-unexplained, invoices-reviewed, fees-without-withholding, depreciation-posted, prepaid-amortized, deferred-revenue-recognized, benefits-accrued, fx-revalued, trial-balance, ledger-integrity, rep-parked, rep-missing, sat-agrupador-missing, ar-subledger-delta, ap-subledger-delta, inventory-subledger-delta, withholding-accounts-layout, sat-census-missing, year-months-sealed, year-months-revalued-accrued, year-attestations-signed
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)

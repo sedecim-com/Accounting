@@ -1893,6 +1893,58 @@ export const EN = {
   'help.inventory.nrv.record.footer':
     'The net realizable value is the estimated selling price less the costs to finish and sell; a person captures it, it is never estimated here. If it is below the cost of the units held at that date, the difference is proposed as a write-down on the account of the ajuste_inventario role, credited as inventory_nrv_writedown_credit answers: the allowance (allowance, by default) or the inventory of the item (direct). A later figure that needs less proposes the recovery, never more than what was written down. An item created with --specific takes one figure for all the lots it holds: add up, lot by lot, the lower of its cost and its net realizable value, so that a lot worth more than its cost does not hide the loss of another. Nothing is posted until a person approves the draft in mnemosine review, and a period with that draft pending does not close.\n\nExamples:\n  mnemosine inventory nrv record SODA-600 --nrv 1450.00 --as-of 2026-03-31 --source "March price list" --entity "Acme SA"\n  mnemosine inventory nrv record SODA-600 --nrv 1560.00 --as-of 2026-04-30 --source "April price list" --json',
   // ---- end of MNE-001-1212 ----
+  // ---- MNE-001-1214 (#1464, part 13 of 14) · the inventory subledger against its control account, and the close box ----
+  'policy.inventory_subledger_difference_at_close.question':
+    'When the inventory account and the items disagree at the end of a period, does the close stop or only warn?',
+  'policy.inventory_subledger_difference_at_close.impact':
+    'Governs the close box `inventory-subledger-delta`; period-close.ts reads it once for each close check of an entity that keeps items under perpetual inventories. The box compares what the inventory accounts of the items (1140) hold on the last day of the period with the value of the movements of those items, as `inventory reconcile --as-of` prints it. With "block" a difference stops the close; with "warn" the checklist says it and the close goes on. An entity with no items never sees the box.',
+  'policy.inventory_subledger_difference_at_close.rationale':
+    'NIF C-4, as the registry manual of this system summarises it, and IAS 2, as the IFRS manual of this system carries it, carry inventory at the lower of cost and net realizable value; neither says what a close does when the account and the items disagree. Blocking is the conservative option of ADR-0006 by the reading of this system, not by the norm: a month sealed over the difference leaves on the balance sheet an inventory that no item explains, and correcting it afterwards takes a reopening. The receivables and payables boxes of the same checklist always block.',
+  'policy.inventory_subledger_difference_at_close.why':
+    'The difference is usually an entry posted by hand to the inventory account, or a purchase sent to it that no item received. Only your firm knows whether it seals a month with that pending.',
+  'policy.inventory_subledger_difference_at_close.what':
+    'At each close check I compare both sides and name the entries that explain the difference, the re-costing drafts nobody reviewed and the sales that still have no cost. I correct nothing by myself.',
+  'policy.inventory_subledger_difference_at_close.if_skipped':
+    'A difference between the inventory account and the items blocks the close.',
+  'policy.inventory_subledger_difference_at_close.option.block':
+    'Block the close until both sides agree',
+  'policy.inventory_subledger_difference_at_close.option.warn':
+    'Warn in the checklist, and let the close go on',
+  'inventory.reconcile.date_invalid':
+    '"{date}" is not a date: write it as YYYY-MM-DD. Nothing was read.',
+  'inventory.reconcile.title':
+    'Inventory against its control account',
+  'inventory.reconcile.not_adopted':
+    '{entity} has no item subledger to compare at {date}: the cost engine runs under lleva_inventarios = perpetuos once the entity has an item and has loaded its opening. Until then the inventory is adjusted once a year to a counted total, which is another task of the plan (MNE-001-884) and not this command.',
+  'inventory.reconcile.row.control':
+    'Ledger, account {account} {name}',
+  'inventory.reconcile.row.subledger':
+    'Movements of its items',
+  'inventory.reconcile.row.difference':
+    'Difference',
+  'inventory.reconcile.balanced':
+    'The ledger holds what the items are worth.',
+  'inventory.reconcile.unbalanced':
+    'The ledger and the items differ by {difference}. The close box inventory-subledger-delta reads this same difference.',
+  'inventory.reconcile.causes_title':
+    'What the difference is made of',
+  'inventory.reconcile.causes_note':
+    'entry: an entry that moved the account by that much more than the movements that name it. opening: what the entries up to the opening left on the account, less the units loaded. movement: a movement with a value and no entry. A purchase sent to the account is received with mnemosine inventory receipt record; an entry posted there by mistake is reversed.',
+  'inventory.reconcile.causes_more':
+    '{count, plural, one {# more cause is} other {# more causes are}} not listed.',
+  'inventory.reconcile.waiting_title':
+    'Drafts of the engine that wait for a person (mnemosine review)',
+  'inventory.reconcile.uncosted_title':
+    'Sales that still have no cost: they take it when their units are received or opened',
+  'inventory.reconcile.stale_title':
+    'Items whose kept totals are not those of their movements: only a write outside the engine does this',
+  'help.inventory.reconcile.description':
+    'Compare the inventory accounts with the value of the movements of the items at a date, and name what explains the difference',
+  'help.inventory.reconcile.option.as_of':
+    'the day both sides are read at the end of (YYYY-MM-DD); today when absent',
+  'help.inventory.reconcile.footer':
+    'Control: what the ledger holds on the inventory accounts of the items (1140). Subledger: the value of every movement of those items dated by then. A difference exits 4 and is split to the cent: an entry that moved the account by more or less than the movements that name it, the opening, or a movement with no entry. It also names the drafts of the engine nobody reviewed, each sale that still has no cost and each item whose kept totals are not those of its movements; they exit 4 only with --strict. The allowance of a write-down (1149) has its own account and is not compared. The close checklist reads the same comparison at the last day of the period (inventory-subledger-delta), and the panel key inventory_subledger_difference_at_close says whether a difference blocks the close or warns.\n\nWho it is for: an entity with lleva_inventarios = perpetuos and at least one item, whose cost leaves with each sale and whose units are counted item by item (inventory count record). The yearly adjustment of 1140 to one counted total is MNE-001-884 and is for the others: under perpetuos with no item, the purchases stay on 1140 with no cost until that adjustment; under periodico or directo, they are cost from the start and the adjustment takes what is left back to 1140.\n\nExamples:\n  mnemosine inventory reconcile --as-of 2026-03-31 --entity "Acme SA"\n  mnemosine inventory reconcile --as-of 2026-03-31 --strict --json',
+  // ---- end of MNE-001-1214 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together (issue #1069) ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':
     '{asset} is {status}: no approved disposal of it stands, so there is nothing to undo. Nothing was written.',

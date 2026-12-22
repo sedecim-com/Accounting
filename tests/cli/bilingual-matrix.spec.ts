@@ -290,7 +290,7 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   'receipt cause': { record: 'registrar' },
   'credit-note': { create: 'crear', show: 'ver', list: 'listar', issue: 'emitir', apply: 'aplicar' },
   'vendor-credit': { unapply: 'desaplicar' },
-  inventory: { item: 'articulo', opening: 'apertura', count: 'conteo', nrv: 'vnr' },
+  inventory: { item: 'articulo', opening: 'apertura', count: 'conteo', nrv: 'vnr', reconcile: 'conciliar' },
   'inventory item': { create: 'crear', list: 'listar', show: 'ver' },
   'inventory opening': { record: 'registrar' },
   'inventory count': { record: 'registrar' },

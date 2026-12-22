@@ -8,6 +8,7 @@ import { listPaymentsAwaitingRep, watchedAtClose } from './rep-expected.js';
 import { checkMappingCoverageDetallada } from './account-service.js';
 import { arReconcile } from '../ar/ar-controls.js';
 import { apReconcile } from '../ap/ap-controls.js';
+import { reconcileInventory, type InventoryReconciliation } from '../inventory/reconcile.js';
 import { censusGapPolicy, gapsOf, reconcileCensus, severityOfCensusGap, type CensusReconciliation, type Direction } from '../sat-census/reconcile.js';
 import { entityScope } from '../../database/scope.js';
 import { censusWithholdingLayout, describeWithholdingPlan, needsSync } from './withholding-accounts.js';
@@ -89,6 +90,7 @@ export const CLOSE_CHECK_CODES = [
   'sat-agrupador-missing',
   'ar-subledger-delta',
   'ap-subledger-delta',
+  'inventory-subledger-delta',
   'withholding-accounts-layout',
   'sat-census-missing',
   'year-months-sealed',
@@ -122,6 +124,7 @@ export const CLOSE_CHECK_ITEMS: Readonly<Record<CloseCheckCode, string>> = {
   'sat-agrupador-missing': 'Accounts with movement have their SAT grouping code',
   'ar-subledger-delta': 'Receivables subledger agrees with its control account',
   'ap-subledger-delta': 'Payables subledger agrees with its control account',
+  'inventory-subledger-delta': 'Inventory subledger agrees with its control account',
   'withholding-accounts-layout': 'Withholding roles follow the withholding accounts layout',
   'sat-census-missing': 'Every CFDI the SAT lists for the period is in the books',
   'year-months-sealed': 'Every other period of the fiscal year is hard-closed',
@@ -864,6 +867,45 @@ export function subledgerDeltaCheck(code: SubledgerCode, side: SubledgerSide | n
     details: side.balanced
       ? undefined
       : `control ${side.control} vs subledger ${side.subledger} · delta ${side.delta} (${command} lists the causes)`,
+  };
+}
+
+/**
+ * MNE-001-1214 (#1464). The `inventory-subledger-delta` box, apart and without
+ * a database: red while an inventory account does not hold what the movements
+ * of its items are worth at the period's end, naming each side and the first
+ * causes. Its weight is `inventory_subledger_difference_at_close`'s; `block`
+ * by default. Green or red, it names what makes the figure not final though
+ * both sides agree: a re-costing draft nobody reviewed, a sale with no cost
+ * yet, and an item whose kept totals are not those of its movements.
+ */
+export function inventorySubledgerBox(r: InventoryReconciliation, policyValue: string): PeriodCloseChecklistItem {
+  const named = <T>(rows: readonly T[], say: (row: T) => string): string =>
+    rows.slice(0, NAMED_IN_A_BOX).map(say).join('; ') + (rows.length > NAMED_IN_A_BOX ? ` (+${rows.length - NAMED_IN_A_BOX})` : '');
+  const apart = r.accounts.filter((a) => !new Decimal(a.difference).isZero());
+  const recosts = r.waiting.filter((d) => d.proposes === 'recost');
+  const details = [
+    apart.length > 0
+      ? `${named(apart, (a) => `${a.account}: control ${a.control} vs subledger ${a.subledger} · delta ${a.difference}`)} ` +
+        `(inventory reconcile --as-of ${r.as_of} lists the causes)`
+      : null,
+    r.causes.length > 0 ? `from ${named(r.causes, (c) => `${c.cause}${c.reference ? ` ${c.reference}` : ''} ${c.date} ${c.amount}`)}` : null,
+    recosts.length > 0
+      ? `${recosts.length} re-costing draft(s) not reviewed: ${named(recosts, (d) => `${d.item} ${d.amount} dated ${d.date}`)} (mnemosine review)`
+      : null,
+    r.uncosted.length > 0
+      ? `${r.uncosted.length} sale(s) with no cost yet: ${named(r.uncosted, (s) => `${s.invoice ?? s.date} ${s.item} x ${s.quantity}`)}`
+      : null,
+    r.stale_items.length > 0
+      ? `${r.stale_items.length} item(s) whose totals are not those of their movements: ${named(r.stale_items, (i) => i.item)}`
+      : null,
+  ].filter((d): d is string => d !== null);
+  return {
+    codigo: 'inventory-subledger-delta',
+    item: CLOSE_CHECK_ITEMS['inventory-subledger-delta'],
+    is_complete: r.balanced,
+    severity: severityOfMissingCloseStep('inventory_subledger_difference_at_close', policyValue),
+    details: details.length > 0 ? details.join('; ') : undefined,
   };
 }
 
@@ -1689,6 +1731,19 @@ export async function getPeriodCloseStatus(
     checklist.push(check);
     if (!check.is_complete) {
       (check.severity === 'blocking' ? blocking_issues : warnings).push(`${check.item}: ${check.details}`);
+    }
+  }
+
+  // 8b. MNE-001-1214 (#1464) · SO DOES THE INVENTORY OF AN ENTITY THAT KEEPS
+  // ITEMS, by the service of `inventory reconcile`. An entity that did not
+  // adopt the engine has no item subledger, so it has no box and its panel is
+  // not asked. What does not move the balance is said as a warning.
+  const inventory = await reconcileInventory({ tenantId: ctxPanel.tenantId, entityId }, finDelPeriodo);
+  if (inventory.applies) {
+    const box = inventorySubledgerBox(inventory, (await getPolicy(ctxPanel, 'inventory_subledger_difference_at_close')).value);
+    checklist.push(box);
+    if (box.details) {
+      (!box.is_complete && box.severity === 'blocking' ? blocking_issues : warnings).push(`${box.item}: ${box.details}`);
     }
   }
 

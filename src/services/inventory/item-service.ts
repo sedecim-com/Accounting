@@ -49,8 +49,8 @@ const ITEM_ACCOUNT_ROLES = {
   revenue_account_id: 'ingreso',
 } as const;
 
-const INVENTORY_POLICY_KEY = 'lleva_inventarios';
-const PERPETUAL = 'perpetuos';
+export const INVENTORY_POLICY_KEY = 'lleva_inventarios';
+export const PERPETUAL = 'perpetuos';
 
 /** Merchandise passes; a manufacturing type is refused by key; anything else is not a type. */
 export function assertMerchandise(type: string): void {

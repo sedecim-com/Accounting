@@ -1642,6 +1642,58 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.inventory.nrv.record.footer':
     'El valor neto de realización es el precio de venta estimado menos los costos de terminar y de vender; lo captura una persona, aquí nunca se estima. Si queda debajo del costo de las unidades en existencia a esa fecha, la diferencia se propone como baja en la cuenta del rol ajuste_inventario, con abono según conteste inventory_nrv_writedown_credit: a la estimación (allowance, por omisión) o al inventario del artículo (direct). Una cifra posterior que necesita menos propone la recuperación, nunca más de lo que se dio de baja. Un artículo dado de alta con --specific lleva una sola cifra por todos los lotes que tiene: suma, lote por lote, el menor entre su costo y su valor neto de realización, para que un lote que vale más que su costo no esconda la pérdida de otro. No se contabiliza nada hasta que una persona apruebe el borrador en mnemosine review, y un periodo con ese borrador pendiente no se cierra.\n\nEjemplos:\n  mnemosine inventory nrv record SODA-600 --nrv 1450.00 --as-of 2026-03-31 --source "lista de precios de marzo" --entity "Acme SA"\n  mnemosine inventory nrv record SODA-600 --nrv 1560.00 --as-of 2026-04-30 --source "lista de precios de abril" --json',
   // ---- end of MNE-001-1212 ----
+  // ---- MNE-001-1214 (#1464, part 13 of 14) · the inventory subledger against its control account, and the close box; see en.ts ----
+  'policy.inventory_subledger_difference_at_close.question':
+    'Cuando la cuenta de inventario y los artículos no coinciden al final de un periodo, ¿el cierre se detiene o sólo avisa?',
+  'policy.inventory_subledger_difference_at_close.impact':
+    'Rige la casilla del cierre `inventory-subledger-delta`; period-close.ts la lee una vez por cada revisión de cierre de una entidad que lleva artículos con inventarios perpetuos. La casilla compara lo que tienen las cuentas de inventario de los artículos (1140) el último día del periodo con el valor de los movimientos de esos artículos, como lo imprime `inventory reconcile --as-of`. Con "block" una diferencia detiene el cierre; con "warn" la lista lo dice y el cierre sigue. Una entidad sin artículos nunca ve la casilla.',
+  'policy.inventory_subledger_difference_at_close.rationale':
+    'La NIF C-4, como la resume el manual de registro de este sistema, y la NIC 2, como la lleva el manual de NIIF de este sistema, llevan el inventario al menor entre costo y valor neto de realización; ninguna dice qué hace un cierre cuando la cuenta y los artículos no coinciden. Bloquear es la opción conservadora del ADR-0006 por lectura de este sistema, no por la norma: un mes sellado con la diferencia deja en el balance un inventario que ningún artículo explica, y corregirlo después exige reabrir. Las casillas de clientes y de proveedores de la misma lista siempre bloquean.',
+  'policy.inventory_subledger_difference_at_close.why':
+    'La diferencia suele ser una póliza registrada a mano en la cuenta de inventario, o una compra enviada a ella que ningún artículo recibió. Sólo tu despacho sabe si sella un mes con eso pendiente.',
+  'policy.inventory_subledger_difference_at_close.what':
+    'En cada revisión de cierre comparo los dos lados y nombro las pólizas que explican la diferencia, los borradores de recosteo que nadie revisó y las ventas que todavía no tienen costo. No corrijo nada por mi cuenta.',
+  'policy.inventory_subledger_difference_at_close.if_skipped':
+    'Una diferencia entre la cuenta de inventario y los artículos bloquea el cierre.',
+  'policy.inventory_subledger_difference_at_close.option.block':
+    'Bloquear el cierre hasta que los dos lados coincidan',
+  'policy.inventory_subledger_difference_at_close.option.warn':
+    'Avisar en la lista y dejar que el cierre siga',
+  'inventory.reconcile.date_invalid':
+    '"{date}" no es una fecha: escríbela como AAAA-MM-DD. No se leyó nada.',
+  'inventory.reconcile.title':
+    'El inventario contra su cuenta de control',
+  'inventory.reconcile.not_adopted':
+    '{entity} no tiene un auxiliar de artículos que comparar al {date}: el motor de costos corre con lleva_inventarios = perpetuos cuando la entidad ya tiene un artículo y cargó su apertura. Hasta entonces el inventario se ajusta una vez al año a un total contado, que es otra tarea del plan (MNE-001-884) y no este comando.',
+  'inventory.reconcile.row.control':
+    'Mayor, cuenta {account} {name}',
+  'inventory.reconcile.row.subledger':
+    'Movimientos de sus artículos',
+  'inventory.reconcile.row.difference':
+    'Diferencia',
+  'inventory.reconcile.balanced':
+    'El mayor tiene lo que valen los artículos.',
+  'inventory.reconcile.unbalanced':
+    'El mayor y los artículos difieren en {difference}. La casilla del cierre inventory-subledger-delta lee esta misma diferencia.',
+  'inventory.reconcile.causes_title':
+    'De qué se compone la diferencia',
+  'inventory.reconcile.causes_note':
+    'entry: una póliza que movió la cuenta en ese tanto más que los movimientos que la nombran. opening: lo que dejaron en la cuenta las pólizas hasta la apertura, menos las unidades cargadas. movement: un movimiento con valor y sin póliza. Una compra enviada a la cuenta se recibe con mnemosine inventory receipt record; una póliza registrada ahí por error se reversa.',
+  'inventory.reconcile.causes_more':
+    '{count, plural, one {# causa más no se lista} other {# causas más no se listan}}.',
+  'inventory.reconcile.waiting_title':
+    'Borradores del motor que esperan a una persona (mnemosine review)',
+  'inventory.reconcile.uncosted_title':
+    'Ventas que todavía no tienen costo: lo toman cuando sus unidades se reciben o se cargan en la apertura',
+  'inventory.reconcile.stale_title':
+    'Artículos cuyos totales guardados no son los de sus movimientos: sólo lo causa una escritura fuera del motor',
+  'help.inventory.reconcile.description':
+    'Compara las cuentas de inventario con el valor de los movimientos de los artículos a una fecha, y nombra lo que explica la diferencia',
+  'help.inventory.reconcile.option.as_of':
+    'el día a cuyo final se leen los dos lados (AAAA-MM-DD); hoy si falta',
+  'help.inventory.reconcile.footer':
+    'Control: lo que el mayor tiene en las cuentas de inventario de los artículos (1140). Auxiliar: el valor de todos los movimientos de esos artículos con fecha hasta ese día. Una diferencia sale con 4 y se reparte al centavo: una póliza que movió la cuenta en más o en menos que los movimientos que la nombran, la apertura, o un movimiento sin póliza. También nombra los borradores del motor que nadie revisó, cada venta que todavía no tiene costo y cada artículo cuyos totales guardados no son los de sus movimientos; éstos salen con 4 sólo con --strict. La estimación de una baja (1149) tiene su propia cuenta y no se compara. La lista de cierre lee la misma comparación al último día del periodo (inventory-subledger-delta), y la clave del panel inventory_subledger_difference_at_close dice si una diferencia bloquea el cierre o avisa.\n\nPara quién es: una entidad con lleva_inventarios = perpetuos y al menos un artículo, cuyo costo sale con cada venta y cuyas unidades se cuentan artículo por artículo (inventory count record). El ajuste anual de la 1140 a un solo total contado es la MNE-001-884 y es para las demás: con perpetuos y sin artículos, las compras se quedan en la 1140 sin costo hasta ese ajuste; con periodico o directo, son costo desde el principio y el ajuste regresa a la 1140 lo que quedó.\n\nEjemplos:\n  mnemosine inventory reconcile --as-of 2026-03-31 --entity "Acme SA"\n  mnemosine inventory reconcile --as-of 2026-03-31 --strict --json',
+  // ---- end of MNE-001-1214 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together; see en.ts ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':
     '{asset} está en estado {status}: no hay una baja aprobada que siga en pie, así que no hay nada que deshacer. No se escribió nada.',

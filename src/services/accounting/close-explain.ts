@@ -19,6 +19,7 @@ import { MAPPING_SCHEMES } from './account-service.js';
 import { censusWithholdingLayout, describeWithholdingPlan, needsSync } from './withholding-accounts.js';
 import { deferredRevenueBacking, revisionDeAmortizacionAlCierre } from '../accruals/prepaid-service.js';
 import { LIVE_ROW } from '../assets/depreciation.js';
+import { reconcileInventory } from '../inventory/reconcile.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { reconcileCensus } from '../sat-census/reconcile.js';
 import { entityScope } from '../../database/scope.js';
@@ -94,6 +95,9 @@ export const REMEDIO_DE: Readonly<Record<CloseCheckCode, string>> = {
   'ar-subledger-delta':
     'mnemosine ar reconcile --as-of <period end>  (lists the manual entries on the control account)',
   'ap-subledger-delta': 'mnemosine ap reconcile --as-of <period end> --explain  (splits the delta into named items)',
+  'inventory-subledger-delta':
+    'mnemosine inventory reconcile --as-of <period end>  (names each entry that explains the difference; or answer the policy ' +
+    'inventory_subledger_difference_at_close with mnemosine pending)',
   'withholding-accounts-layout': 'mnemosine account role sync --dry-run  (then without --dry-run to apply it)',
   'sat-census-missing': 'mnemosine sat download reconcile --period <YYYY-MM>',
   'year-months-sealed':
@@ -564,6 +568,24 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
 
   'ar-subledger-delta': (entityId, periodId) => subledgerRows(entityId, periodId, 'ar-subledger-delta'),
   'ap-subledger-delta': (entityId, periodId) => subledgerRows(entityId, periodId, 'ap-subledger-delta'),
+  // Mirror of check 8b (MNE-001-1214): everything the box names, by the service it reads.
+  'inventory-subledger-delta': async (entityId, periodId, limit) => {
+    const { rows: [p] } = await query<{ tenant_id: string; end_date: string }>(
+      `SELECT le.tenant_id, to_char(fp.end_date, 'YYYY-MM-DD') AS end_date
+         FROM fiscal_periods fp JOIN legal_entities le ON le.id = fp.entity_id
+        WHERE fp.id = $2 AND fp.entity_id = $1`,
+      [entityId, periodId]
+    );
+    if (!p) return { total: 0, renglones: [] };
+    const r = await reconcileInventory({ tenantId: p.tenant_id, entityId }, p.end_date);
+    const all = [
+      ...r.causes.map((c) => ({ kind: 'cause', ...c })),
+      ...r.waiting.map((w) => ({ kind: 'waiting-draft', ...w })),
+      ...r.uncosted.map((u) => ({ kind: 'uncosted-sale', ...u })),
+      ...r.stale_items.map((i) => ({ kind: 'stale-item', ...i })),
+    ];
+    return { total: all.length + r.causes_omitted, renglones: all.slice(0, limit) };
+  },
   // Mirror of check 9 (MNE-001-147): one row per change the plan would make.
   'withholding-accounts-layout': async (entityId) => {
     const [plan] = await censusWithholdingLayout({ entityId });

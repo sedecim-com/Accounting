@@ -159,6 +159,13 @@ provides:
     # approval to the goods that line received. It answers 422 VALIDATION_ERROR naming the line,
     # at create and at approve, when that line has no receipt standing, when the cost is not
     # coded to the item's inventory account, or beside `item_id`. The field used to be ignored.
+    # CONTRACT (MNE-001-1214, compatible for an entity with no inventory item): on an entity that
+    # answers `lleva_inventarios` = `perpetuos` and has an item, GET /v1/fiscal-periods/:id/close-status
+    # gains the box `inventory-subledger-delta`, and soft-close and hard-close answer 422
+    # CANNOT_CLOSE_PERIOD while an inventory account differs from the movements of its items on the
+    # period's last day; they used to close. The panel key `inventory_subledger_difference_at_close`
+    # = `warn` keeps the close going. No box is renamed. Rollback: revert the commit; the panel row
+    # stays and nothing reads it.
     # CONTRACT (MNE-001-876, compatible): POST /v1/journal-entries/:id/void accepts an
     # optional `reversal_date` (YYYY-MM-DD), the day of the mirror a posted entry gets, as
     # POST /v1/journal-entries/:id/reverse does. Without it the mirror of both routes takes

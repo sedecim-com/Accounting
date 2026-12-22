@@ -13,6 +13,8 @@ import {
 import { openInventoryItem, type WriteResult } from '../services/inventory/movement-writer.js';
 import { recordInventoryCount } from '../services/inventory/count-record.js';
 import { recordNetRealizableValue } from '../services/inventory/nrv-record.js';
+import { reconcileInventory } from '../services/inventory/reconcile.js';
+import { dayOrToday } from '../services/policy/today.js';
 import { receiveBillLine } from '../services/inventory/bill-receipts.js';
 import type { InvoiceCost } from '../services/inventory/invoice-cost.js';
 import { assignSaleLine } from '../services/inventory/sale-assign.js';
@@ -22,6 +24,7 @@ import { resolveInvoice } from '../services/ar/invoice-service.js';
 import {
   abortedByUser,
   argumentByKey,
+  checkExitCode,
   declareRisk,
   describeCommand,
   exitCodeFor,
@@ -35,6 +38,7 @@ import {
   withContext,
   withOutput,
   withSelection,
+  withStrict,
 } from './kernel/index.js';
 import { confirmarConReintento, yesNoPrompt } from './kernel/confirmacion.js';
 import type { Palette } from './palette.js';
@@ -68,7 +72,10 @@ import type { Palette } from './palette.js';
 //
 // Part 11 (MNE-001-1212): `nrv record` compares the net realizable value a person
 // captured with the cost of the units held, and leaves the write-down as a draft.
-// The reports are the later parts of the plan.
+//
+// Part 13 (MNE-001-1214): `reconcile` compares the inventory accounts with the
+// movements of the items at a date, as the close checklist does (reconcile.ts).
+// The reports are the last part of the plan.
 // ============================================================
 
 /** One line per re-costing entry or draft a write of movements caused, for the commands that cause them. */
@@ -124,10 +131,10 @@ interface ContextOpts {
 const NUMERIC = ['quantity', 'value', 'unit_cost'];
 
 export function registerInventoryCommand(program: Command, deps: InventoryCommandDeps): void {
-  const run = async (fn: () => Promise<void>): Promise<void> => {
+  /** `fn` gives the exit code of a leaf that judges what it read; the others give none, which is 0. */
+  const run = async (fn: () => Promise<number | void>): Promise<void> => {
     try {
-      await fn();
-      await deps.shutdown(0);
+      await deps.shutdown((await fn()) ?? 0);
     } catch (err) {
       deps.reportError(err);
       await deps.shutdown(exitCodeFor(err));
@@ -456,6 +463,59 @@ export function registerInventoryCommand(program: Command, deps: InventoryComman
       const key = r.adjustment.startsWith('-') ? 'inventory.nrv.write_down' : 'inventory.nrv.recovery';
       process.stdout.write(`${p.green('✔')} ${t(key, change)}\n`);
       process.stdout.write(`  ${t('inventory.nrv.drafted', { draft: r.draft.id })}\n`);
+    })
+  );
+
+  // ---- inventory reconcile (MNE-001-1214) -----------------------------
+  const reconcile = describeCommand(family.command('reconcile').alias('conciliar'), 'help.inventory.reconcile.description');
+  withStrict(withOutput(withContext(reconcile)));
+  optionByKey(reconcile, '--as-of <date>', 'help.inventory.reconcile.option.as_of');
+  declareRisk(reconcile, { risk: 'lectura', agent: true, remote: 'server', fileOutputs: ['output'] });
+  reconcile.addHelpText('after', () => `\n${t('help.inventory.reconcile.footer')}\n`);
+  reconcile.action((opts: ContextOpts & { asOf?: string; strict?: boolean }) =>
+    run(async () => {
+      const { ctx } = await activeEntity(opts);
+      const scope = { tenantId: ctx.tenantId, entityId: ctx.entityId };
+      const r = await reconcileInventory(scope, await dayOrToday(scope, opts.asOf));
+      const exit = checkExitCode(
+        { blocking: r.balanced ? 0 : 1, warning: r.waiting.length + r.uncosted.length + r.stale_items.length },
+        { strict: opts.strict === true }
+      );
+      if (!legible(opts)) {
+        render([r], { ...opts, idField: 'as_of', numeric: ['control', 'subledger', 'difference'] });
+        return exit;
+      }
+      const p = deps.palette;
+      const out = process.stdout;
+      if (!r.applies) {
+        out.write(`${t('inventory.reconcile.not_adopted', { entity: ctx.entityName, date: r.as_of })}\n`);
+        return exit;
+      }
+      out.write(`\n${p.bold(t('inventory.reconcile.title'))} ${p.dim(`· ${ctx.entityName} · ${r.as_of}`)}\n\n`);
+      const rows = r.accounts.flatMap((a): Array<[string, string]> => [
+        [t('inventory.reconcile.row.control', { account: a.account, name: a.name }), a.control],
+        [t('inventory.reconcile.row.subledger'), a.subledger],
+        [t('inventory.reconcile.row.difference'), a.difference],
+      ]);
+      const width = Math.max(...rows.map(([label]) => label.length)) + 1;
+      for (const [label, value] of rows) out.write(`  ${p.dim(label.padEnd(width))}${value.padStart(16)}\n`);
+      out.write(
+        r.balanced
+          ? `\n${p.green('✔')} ${t('inventory.reconcile.balanced')}\n`
+          : `\n${p.red('✘')} ${t('inventory.reconcile.unbalanced', { difference: p.bold(r.difference) })}\n`
+      );
+      const section = (title: string, list: ReadonlyArray<Record<string, unknown>>, idField: string, numeric: string[]): void => {
+        if (list.length === 0) return;
+        out.write(`\n${p.bold(title)} ${p.dim(`(${list.length})`)}\n`);
+        render([...list], { format: 'table', idField, numeric });
+      };
+      section(t('inventory.reconcile.causes_title'), r.causes, 'reference', ['amount']);
+      if (r.causes_omitted > 0) out.write(`  ${p.yellow(t('inventory.reconcile.causes_more', { count: r.causes_omitted }))}\n`);
+      if (r.causes.length > 0) out.write(`  ${p.dim(t('inventory.reconcile.causes_note'))}\n`);
+      section(t('inventory.reconcile.waiting_title'), r.waiting, 'draft', ['amount']);
+      section(t('inventory.reconcile.uncosted_title'), r.uncosted, 'item', ['quantity']);
+      section(t('inventory.reconcile.stale_title'), r.stale_items, 'item', ['quantity', 'value', 'movements_quantity', 'movements_value']);
+      return exit;
     })
   );
 }

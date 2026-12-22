@@ -1532,3 +1532,36 @@ describe('diot_third_party_vat — the text names its reader, the default leaves
     expect(t('policy.diot_third_party_vat.rationale', {}, 'es')).toMatch(/El corpus no trae una regla de la RMF ni de sus anexos para este caso, así que no se cita ninguna/);
   });
 });
+
+// MNE-001-1214 (#1464). What a close does when the inventory account and the
+// items disagree. Neither norm says it, so the text calls the default a reading.
+describe('inventory_subledger_difference_at_close — the text names its reader and its box, and says no norm rules it', () => {
+  const s = spec('inventory_subledger_difference_at_close');
+  const src = (file: string): string => fs.readFileSync(path.join(ROOT, file), 'utf8');
+
+  it('names period-close.ts and the box, and that file reads the key only for an entity that keeps items', () => {
+    expect(s.impact).toMatch(/`inventory-subledger-delta`; period-close\.ts reads it once for each close check/);
+    expect(src('src/services/accounting/period-close.ts')).toMatch(
+      /if \(inventory\.applies\) \{\s+const box = inventorySubledgerBox\(inventory, \(await getPolicy\(ctxPanel, 'inventory_subledger_difference_at_close'\)\)\.value\)/
+    );
+  });
+
+  it('blocks by default, offers warn, and is asked in every jurisdiction', () => {
+    expect(s.options.map((o) => o.value)).toEqual(['block', 'warn']);
+    expect(s.defaultValue).toBe('block');
+    expect(s.jurisdictions).toBeUndefined();
+  });
+
+  it('the corpus carries the measure both norms are cited for', () => {
+    expect(src('src/ai/docs/nif-registro.md')).toMatch(/## C-4 — Inventarios[\s\S]{0,400}costo o valor neto de\s+realización, el menor/);
+    expect(src('src/ai/docs/niif-activos.md')).toMatch(/IAS 2|NIC 2/);
+  });
+
+  it('the texts are the dictionary\'s, and call the default a reading and not the norm, in both languages', () => {
+    expect(s.defaultRationale).toBe(t('policy.inventory_subledger_difference_at_close.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.inventory_subledger_difference_at_close.impact', {}, 'en'));
+    expect(s.defaultRationale).toContain('neither says what a close does');
+    expect(s.defaultRationale).toContain('by the reading of this system, not by the norm');
+    expect(t('policy.inventory_subledger_difference_at_close.rationale', {}, 'es')).toContain('por lectura de este sistema, no por la norma');
+  });
+});

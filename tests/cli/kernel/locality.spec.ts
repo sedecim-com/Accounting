@@ -237,6 +237,8 @@ describe('the locality baseline', () => {
       'inventory count record': local({ remote: 'server' }),
       // MNE-001-1212 (#1464): so does this one.
       'inventory nrv record': local({ remote: 'server' }),
+      // MNE-001-1214 (#1464): it reads the database only.
+      'inventory reconcile': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-849: a new leaf declares its locality. It only writes the database, and takes no file.
       'ptu accrue': local({ remote: 'server' }),
       init: local({ interactive: true }),

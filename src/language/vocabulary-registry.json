@@ -6706,6 +6706,30 @@
     },
     {
       "class": "policy-key",
+      "where": "inventory_subledger_difference_at_close",
+      "es": "inventory_subledger_difference_at_close",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-1214, #1464): what a close does when the inventory account and the items disagree."
+    },
+    {
+      "class": "policy-value",
+      "where": "inventory_subledger_difference_at_close/block",
+      "es": "block",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the difference blocks the close."
+    },
+    {
+      "class": "policy-value",
+      "where": "inventory_subledger_difference_at_close/warn",
+      "es": "warn",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the difference is a warning of the checklist."
+    },
+    {
+      "class": "policy-key",
       "where": "asset_disposal_month_depreciation",
       "es": "asset_disposal_month_depreciation",
       "en": null,

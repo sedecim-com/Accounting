@@ -662,6 +662,31 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 27,
   },
   {
+    // MNE-001-1214 (#1464, part 13 of 14) · What a close does when the inventory
+    // account and the items disagree. Reader: `getPeriodCloseStatus`'s
+    // box 8b (accounting/period-close.ts), only for an entity that keeps items;
+    // any answer but `warn` blocks, as `severityOfMissingCloseStep` says.
+    key: 'inventory_subledger_difference_at_close',
+    textKey: 'inventory_subledger_difference_at_close',
+    category: 'contable',
+    question: 'When the inventory account and the items disagree at the end of a period, does the close stop or only warn?',
+    impact:
+      'Governs the close box `inventory-subledger-delta`; period-close.ts reads it once for each close check of an entity that keeps items under perpetual inventories. The box compares what the inventory accounts of the items (1140) hold on the last day of the period with the value of the movements of those items, as `inventory reconcile --as-of` prints it. With "block" a difference stops the close; with "warn" the checklist says it and the close goes on. An entity with no items never sees the box.',
+    options: [
+      { value: 'block', label: 'Block the close until both sides agree' },
+      { value: 'warn', label: 'Warn in the checklist, and let the close go on' },
+    ],
+    defaultValue: 'block',
+    defaultRationale:
+      'NIF C-4, as the registry manual of this system summarises it, and IAS 2, as the IFRS manual of this system carries it, carry inventory at the lower of cost and net realizable value; neither says what a close does when the account and the items disagree. Blocking is the conservative option of ADR-0006 by the reading of this system, not by the norm: a month sealed over the difference leaves on the balance sheet an inventory that no item explains, and correcting it afterwards takes a reopening. The receivables and payables boxes of the same checklist always block.',
+    whyAsking:
+      'The difference is usually an entry posted by hand to the inventory account, or a purchase sent to it that no item received. Only your firm knows whether it seals a month with that pending.',
+    whatIDo:
+      'At each close check I compare both sides and name the entries that explain the difference, the re-costing drafts nobody reviewed and the sales that still have no cost. I correct nothing by myself.',
+    ifSkipped: 'A difference between the inventory account and the items blocks the close.',
+    priority: 28,
+  },
+  {
     key: 'cfdi_periodo_cerrado',
     textKey: 'cfdi_from_closed_period',
     category: 'contable',
