@@ -8818,6 +8818,17 @@ export const EN = {
   'report.title.aged_receivables': 'Aged receivables',
   'report.title.aged_payables': 'Aged payables',
   'report.title.views': 'Reporting views',
+  // ---- MNE-001-871 · the statement of changes in equity, statement-command.ts (issue #1067) ----
+  'report.title.equity_statement': 'Statement of changes in equity',
+  'report.equity.line.opening': 'Opening balance',
+  'report.equity.line.owners': 'Movements of the owners',
+  'report.equity.line.transfers': 'Transfers between components',
+  'report.equity.line.comprehensive_income': 'Comprehensive income',
+  'report.equity.line.closing': 'Closing balance',
+  'report.equity.period_required': 'A statement of changes in equity covers a period. Pass --period <expr>, or both --since and --until.',
+  'report.equity.ties': 'Closing equity {closing} is the equity of the balance sheet at {date}.',
+  'report.equity.untied': 'The statement does not tie: closing equity {closing} against the balance sheet\'s equity {equity} at {date}, a difference of {difference}. Run `mnemosine report balance-sheet show --as-of {date}` and `mnemosine entry check` before relying on either.',
+  // ---- end of MNE-001-871 ----
   'report.trial_balance.level_invalid': '--level must be a whole number of at least 1; got "{value}".',
   /** The four columns are named as the SAT's trial balance names them, the same in both catalogues. */
   'report.trial_balance.sat_mismatch': 'SaldoIni + Debe - Haber does not give SaldoFin in {count} account(s): {accounts}',
@@ -9851,6 +9862,16 @@ export const EN = {
     'Reconcile the derived statement of cash flows against the real movement of cash and equivalents, and print the residue instead of absorbing it',
   'help.cashflow.reconcile.option.show_candidates':
     'list the journal lines that most likely explain the residue (suspects, not a verdict)',
+  'help.statement.description': 'The financial statements that are not a report of their own yet: the statement of changes in equity',
+  'help.statement.equity.description': 'Statement of changes in equity, by component, tied to the balance sheet',
+  'help.statement.equity.show.footer':
+    'Examples:\n' +
+    '  The changes in equity of the fiscal year, tied to the balance sheet:\n' +
+    '    mnemosine statement equity show --period FY2026\n' +
+    '  One half of the year, as CSV for the working paper:\n' +
+    '    mnemosine statement equity show --since 2026-07-01 --until 2026-12-31 --format csv',
+  'help.statement.equity.show.description':
+    'Print the changes in equity of a period: contributed capital, reserves, accumulated results, result of the year and ORI, from the opening to the closing balance, and exit 4 when the closing balance is not the balance sheet\'s equity',
   'help.depreciation.description': 'The monthly depreciation run: compute it, look at it, then post it',
   'help.depreciation.run.description':
     'Compute the period run and show it asset by asset — writes nothing, posts nothing',

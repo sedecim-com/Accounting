@@ -258,6 +258,38 @@ Dividendos por pagar al DECRETO, no al pago), reserva legal (5% de la utilidad
 neta anual hasta 20% del capital social — LGSM art. 20). Ante cualquier póliza
 manual al capital, pide el documento que la soporta.
 
+## B-4 — Estado de cambios en el capital contable (lo que el corpus sabe)
+
+**El texto de la NIF B-4 vigente no está en el corpus** y ningún párrafo suyo
+se cita aquí: está en el libro NIF 2026, de pago (como la B-3, decisión del
+dueño del 17-dic-2026, #1308). Lo que sí se leyó, y dónde:
+- La obligación de formularlo: RCFF art. 33, apartado B, fr. VI, «Formular los
+  estados de posición financiera, de resultados, de variaciones en el capital
+  contable, [...]» (accounting.md, con la liga y la huella del texto).
+- Sus componentes, por la C-11 y la B-6: capital contribuido y capital ganado;
+  en el ganado, las reservas, los resultados acumulados y los ORI (esta
+  sección, C-11, y la fila «Capital ganado» de la tabla de abajo).
+- Que las Mejoras 2026 precisan la B-4 sobre el capital ganado y los ORI
+  netos, sin cambio contable, y que la B-4 de 2028 presenta aparte los
+  ajustes retrospectivos por cambios en políticas y por correcciones de
+  errores, como ajuste al saldo inicial de resultados acumulados (proyecto;
+  «Cambios del CINIF 2026-2028», al final).
+- Que los dividendos a los propietarios van en el estado de cambios en el
+  capital o en notas, nunca en resultados (NIC 1, niif-marco-presentacion.md).
+
+**Lo que este sistema presenta** (`statement equity show`, MNE-001-871,
+src/services/reporting/equity-statement.ts): una columna por componente
+(capital contribuido, reservas, resultados acumulados, resultado del
+ejercicio y ORI) y cinco renglones (saldo inicial, movimientos de
+propietarios, traspasos, resultado integral y saldo final), con el saldo
+final amarrado al capital del balance general; si no casa, sale con código 4.
+Las columnas salen de `fs_category` y de los roles del cierre
+(`resultados_acumulados`, `resultado_del_ejercicio`, `resumen_de_resultados`),
+nunca de un código. El barrido del cierre es un traspaso, no resultado. No hay
+todavía renglón de ajustes retrospectivos: una corrección de errores asentada
+contra resultados acumulados se lee como movimiento de propietarios; dilo si la
+ves.
+
 ## B-15 — Moneda extranjera
 
 - Reconocimiento inicial: tipo de cambio de la FECHA de la transacción.

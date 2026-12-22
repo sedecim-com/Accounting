@@ -146,6 +146,8 @@ const TOP_LEVEL: Record<string, string> = {
   // español es `flujo` a secas — «efectivo» no se repite porque en español el
   // flujo contable ya es de efectivo; el catálogo lo fijó así.
   cashflow: 'flujo',
+  // MNE-001-871: the catalogue's own spelling, `statement equity show` · `estado-financiero capital ver`.
+  statement: 'estado-financiero',
   // F07b: la contabilidad electrónica del Anexo 24. El alias no se abrevia:
   // «contabilidad-electronica» es como la nombra la ley y como la busca quien
   // la necesita.
@@ -336,6 +338,8 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   w2: { prepare: 'preparar', reconcile: 'conciliar' },
   // G1b: las dos hojas de fase 1 del catálogo.
   cashflow: { generate: 'generar', reconcile: 'conciliar' },
+  // MNE-001-871: the statement of changes in equity.
+  statement: { equity: 'capital' },
   subscription: { delivery: 'entrega' },
   // F05b: los tres sustantivos del cotejo. `match` es OBJETO aquí (el cotejo),
   // no acto: el verbo `cotejar` sigue reservado para `bank transaction match`.
