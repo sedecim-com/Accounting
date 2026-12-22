@@ -21,10 +21,14 @@ import { refuseUnitsOfProduction, stratumOfEntity, vidaUtilCoherente } from './a
 //
 // WHAT IS NOT DECIDED HERE. Whether an outlay is capitalised (NIF C-8 names
 // what never is) and whether an asset is impaired are the firm's judgement and
-// NIF C-15's; the class only says how long and to which accounts. A class
-// that is not depreciated at all, such as land under IAS 16 in the corpus,
-// needs an asset with no life, which the schema of 003 forbids: that is the
-// owner's migration, not this one.
+// NIF C-15's; the class only says how long and to which accounts.
+//
+// LAND (part 2, migration 401). `nonDepreciable` is a class with no life:
+// land is not depreciated (IAS 16, in the IFRS manual of the corpus). It
+// takes no life, method, art. 33 rate or MACRS class, and refuses any typed,
+// naming them; it still names its three accounts, because 003 requires them
+// on every asset (the run never posts to the last two). Its assets are
+// registered with no life and the monthly run leaves them out.
 //
 // THE LAW OF THE CLASS FOLLOWS THE ENTITY'S, as the seed does. A Mexican class
 // may carry a maximum rate of LISR art. 33 fr. I-III, read from
@@ -72,13 +76,16 @@ export interface NewAssetClass {
   macrsClass?: string;
   /** 'YYYY-MM-DD' the art. 33 rate is read on; today (UTC) when omitted. */
   asOf?: string;
+  /** Land: no life, no rate, no run (401). */
+  nonDepreciable?: boolean;
 }
 
 export interface CreatedAssetClass {
   id: string;
   name: string;
-  life_years: number;
-  life_months: number;
+  /** Null on a class of land. */
+  life_years: number | null;
+  life_months: number | null;
   method: DepreciationMethod;
   max_tax_rate: string | null;
   legal_basis: string | null;
@@ -87,6 +94,7 @@ export interface CreatedAssetClass {
   accounts: { asset: string; accumulated: string; expense: string };
   /** True on Mexican books when no art. 33 rate was given, so the tax base runs on the useful life. */
   without_lisr_rate: boolean;
+  non_depreciable: boolean;
 }
 
 /** One account of the class: by code or id, of this entity, postable and active, in the SQL. */
@@ -122,10 +130,22 @@ export async function createAssetClass(
   const run = async (client: pg.PoolClient): Promise<CreatedAssetClass> => {
     const name = input.name.trim();
     if (name.length === 0) throw new ValidationError({ key: 'error.VALIDATION_ERROR.asset.class_name_empty' }, 'name');
-    if (input.lifeYears === undefined && input.lifeMonths === undefined) {
+    const land = input.nonDepreciable === true;
+    if (land) {
+      const typed = ([
+        ['--life-years', input.lifeYears], ['--life-months', input.lifeMonths], ['--method', input.method],
+        ['--lisr-rate', input.lisrRate], ['--macrs-class', input.macrsClass],
+      ] as const).filter(([, v]) => v !== undefined).map(([flag]) => flag);
+      if (typed.length > 0) {
+        throw new ValidationError(
+          { key: 'error.VALIDATION_ERROR.asset.class_non_depreciable_with_life', params: { fields: typed.join(', ') } },
+          'non_depreciable'
+        );
+      }
+    } else if (input.lifeYears === undefined && input.lifeMonths === undefined) {
       throw new ValidationError({ key: 'error.VALIDATION_ERROR.asset.class_life_missing' }, 'life_months');
     }
-    const life = vidaUtilCoherente(input.lifeYears, input.lifeMonths, null);
+    const life = land ? { anios: null, meses: null } : vidaUtilCoherente(input.lifeYears, input.lifeMonths, null);
     const method = input.method ?? DepreciationMethod.STRAIGHT_LINE;
     refuseUnitsOfProduction(method);
 
@@ -178,10 +198,10 @@ export async function createAssetClass(
       `INSERT INTO asset_categories (
          entity_id, name, default_useful_life_years, default_useful_life_months,
          default_depreciation_method, max_tax_rate, legal_basis, default_macrs_class,
-         default_asset_account_id, default_depreciation_account_id, default_expense_account_id
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         default_asset_account_id, default_depreciation_account_id, default_expense_account_id, non_depreciable
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        RETURNING id`,
-      [entityId, name, life.anios, life.meses, method, maxRate, basis, macrsClass, asset.id, accumulated.id, expense.id]
+      [entityId, name, life.anios, life.meses, method, maxRate, basis, macrsClass, asset.id, accumulated.id, expense.id, land]
     );
     const created: CreatedAssetClass = {
       id: ins.rows[0].id,
@@ -193,7 +213,8 @@ export async function createAssetClass(
       legal_basis: basis,
       macrs_class: macrsClass,
       accounts: { asset: asset.code, accumulated: accumulated.code, expense: expense.code },
-      without_lisr_rate: stratum === 'MX' && maxRate === null,
+      without_lisr_rate: !land && stratum === 'MX' && maxRate === null,
+      non_depreciable: land,
     };
     await registrarAuditoria(client, {
       tenantId: await tenantDe(client, entityId),

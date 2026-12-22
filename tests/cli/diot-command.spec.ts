@@ -566,6 +566,26 @@ describe('diot check · las invariantes por nombre, con el contrato §4', () => 
     expect((await correr(['diot', 'check', '--period', '2026-02', ...E])).out).not.toContain('IVA paid at 8 %');
   });
 
+  it('MNE-001-791 · check and generate say what the received credit notes took off the totals, and nothing without one', async () => {
+    const note = desglose({ tasa16: { base: '-100.0000', iva: '-16.0000' } });
+    const net = desglose({ tasa16: { base: '900.0000', iva: '144.0000' } });
+    const bill = tercero().documentos[0];
+    const row = tercero({
+      desglose: net,
+      documentos: [bill, { billId: 'B1', billNumber: 'F-001 (note)', creditNote: 'NOTE-1', ivaPagado: '-16.0000', ivaRetenido: '0.0000', desglose: note }],
+    });
+    const line = 'Credit notes received: 100.00 of acts and 16.00 of IVA, already taken off these totals';
+    for (const sub of ['check', 'generate']) {
+      mundo.diot = diot({
+        renglones: [row],
+        totales: { desglose: net, ivaRetenido: '0.0000', ivaAcreditablePagado: '144.0000', terceros: 1, documentos: 2 },
+      });
+      expect((await correr(['diot', sub, '--period', '2026-02', ...E])).out).toContain(line);
+      mundo.diot = diot();
+      expect((await correr(['diot', sub, '--period', '2026-02', ...E])).out).not.toContain('Credit notes received');
+    }
+  });
+
   it('MNE-001-1200 · under the paper\'s proportion the 8 % ties to fields 19 and 28', async () => {
     const at8 = desglose({ tasa8: { base: '10000.0000', iva: '800.0000' } });
     mundo.diot = diot({

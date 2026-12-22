@@ -64,7 +64,7 @@ export async function seedBill(f: Fixture, bill: SeededBill): Promise<{ id: stri
     f.entityId, bill.date, JournalEntryType.AUTO_BILL, `Bill ${number} (seeded)`,
     [
       { account_id: f.cuentas['6100'], debit_amount: subtotal, credit_amount: null, description: 'Expense' },
-      { account_id: f.cuentas[bill.vatCode], debit_amount: vat, credit_amount: null, description: 'VAT' },
+      ...(Number(vat) === 0 ? [] : [{ account_id: f.cuentas[bill.vatCode], debit_amount: vat, credit_amount: null, description: 'VAT' }]),
       ...(bill.withheld
         ? [
             { account_id: f.cuentas['2141'], debit_amount: null, credit_amount: isr, description: 'ISR withheld' },
