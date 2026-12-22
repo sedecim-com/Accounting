@@ -12,7 +12,9 @@ import {
   getPeriodCloseStatus,
   readSubledgerSide,
   staleOpenings,
+  yearMonthGaps,
 } from './period-close.js';
+import { missingYearCloseAttestations, SOURCE_OF_ATTESTATION } from './year-close-attestations.js';
 import { MAPPING_SCHEMES } from './account-service.js';
 import { censusWithholdingLayout, describeWithholdingPlan, needsSync } from './withholding-accounts.js';
 import { deferredRevenueBacking, revisionDeAmortizacionAlCierre } from '../accruals/prepaid-service.js';
@@ -97,6 +99,11 @@ export const REMEDIO_DE: Readonly<Record<CloseCheckCode, string>> = {
   'year-months-sealed':
     'mnemosine close --period <period> --hard  (each period listed, oldest first; or answer the policy ' +
     'year_seal_with_unsealed_months with mnemosine pending)',
+  'year-months-revalued-accrued':
+    'mnemosine period reopen <period>, then closing fx revalue <period> or payroll accrue --period <YYYY-MM>  ' +
+    '(or answer fx_revaluation_missing_at_close or benefit_accrual_missing_at_close with mnemosine pending)',
+  'year-attestations-signed':
+    'mnemosine closing attestation record <kind> <year> --text <statement>  (or answer the policy year_seal_attestations with mnemosine pending)',
 };
 
 export interface OpcionesDeExplicacion {
@@ -539,6 +546,20 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
   'year-months-sealed': async (entityId, periodId, limit) => {
     const { rows } = await query<{ period_name: string; status: string }>(UNSEALED_PERIODS_OF_YEAR, [entityId, periodId]);
     return { total: rows.length, renglones: rows.slice(0, limit) };
+  },
+
+  // Mirrors of check 11b (MNE-001-869): each month with what it lacks, and
+  // each kind of attestation the year has no signature for.
+  'year-months-revalued-accrued': async (entityId, periodId, limit) => {
+    const t = await query<{ tenant_id: string }>('SELECT tenant_id FROM legal_entities WHERE id = $1', [entityId]);
+    const ctx = { tenantId: t.rows[0].tenant_id, entityId };
+    const accrues = (await getPolicy(ctx, BENEFIT_PAYMENT_POLICY)).value !== 'expense_on_payment';
+    const gaps = await yearMonthGaps(ctx, periodId, accrues);
+    return { total: gaps.length, renglones: gaps.slice(0, limit).map((g) => ({ ...g })) };
+  },
+  'year-attestations-signed': async (entityId, periodId) => {
+    const missing = await missingYearCloseAttestations(entityId, periodId);
+    return { total: missing.length, renglones: missing.map((kind) => ({ kind, source: SOURCE_OF_ATTESTATION[kind] })) };
   },
 
   'ar-subledger-delta': (entityId, periodId) => subledgerRows(entityId, periodId, 'ar-subledger-delta'),
