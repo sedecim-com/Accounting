@@ -123,6 +123,8 @@ const IDENTICAL_BY_DESIGN = new Set<TranslationKey>([
   'provider.credential.helper',
   // One line of the DIOT's blocking findings: a code and the finding, no words (MNE-001-830).
   'error.DIOT_NO_ENTREGABLE.blocking_findings.item',
+  // One reason of a refused close: the title of its box and what it found, both keys, no words (MNE-001-796).
+  'accounting.close.finding.box',
   // One finding of a bank reconciliation in a list: a code and the finding, no words (MNE-001-826).
   'bank.reconciliation.finding.line',
   // One finding of a statement check in a list: its name and its text, no words (MNE-001-828).

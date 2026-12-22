@@ -528,7 +528,7 @@ export async function createJournalEntry(
       if (!validation.isValid) {
         throw new AccountingError(
           'VALIDATION_FAILED',
-          { key: 'error.VALIDATION_FAILED', params: { errors: validation.errors.join('; ') } }
+          { key: 'error.VALIDATION_FAILED', lists: { errors: { join: '; ', items: validation.reasons } } }
         );
       }
 
@@ -660,7 +660,7 @@ export async function postJournalEntry(
     if (!validation.isValid) {
       throw new AccountingError(
         'VALIDATION_FAILED',
-        { key: 'error.VALIDATION_FAILED', params: { errors: validation.errors.join('; ') } }
+        { key: 'error.VALIDATION_FAILED', lists: { errors: { join: '; ', items: validation.reasons } } }
       );
     }
 

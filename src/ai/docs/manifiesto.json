@@ -130,8 +130,8 @@
     "niif-pymes-convergencia.md": "describe NORMAS EXTERNAS (IFRS / NIF mexicanas), no este código: su fuente de verdad es el registro normativo y no src/, así que un hash de código no diría nada sobre él"
   },
   "hashes": {
-    "src/services/accounting/posting.ts": "ccd7145bbcad55d98b89f65bcbdcc58ad5126392",
-    "src/services/accounting/validation.ts": "bc7c69393d825ffdf959a38d494a96174950dcd7",
+    "src/services/accounting/posting.ts": "8a43798b301f724f06a365f49b4fdcd363b41e20",
+    "src/services/accounting/validation.ts": "d76e2801200e91993d4c6893587964fd694764dd",
     "src/services/accounting/fiscal-calendar-service.ts": "aec3abe6d102aafbddff3c4cabbdfa63a9c07eac",
     "src/cli/entry-command.ts": "39f156e4f23b5a5f339c793adca9fd81f1a7fb79",
     "src/services/accounting/iva-cash-basis.ts": "73aa392e410224dbb3389786295558856ebbbc80",
@@ -186,7 +186,7 @@
     "src/services/accruals/provisions-run.ts": "721335a282d2746855e5760c4955a03581332df1",
     "src/services/accruals/amortization-run.ts": "469fb339f91c0c2a6b7890c3931b762837a3c9ad",
     "src/services/accruals/prepaid-service.ts": "a9acd81ca1f1a85dd78fa62641745830dbd74cbd",
-    "src/services/assets/depreciation.ts": "415ba08a503c039e072a3022c3870473f8c775f8",
+    "src/services/assets/depreciation.ts": "adf661d14221443fce1a7fe800f9e66dc1435bb7",
     "src/services/assets/asset-service.ts": "db00d7afccd71a6c8724574ab96cba2cb8da8b12",
     "src/services/accounting/closing-conductor.ts": "40bb821e55d1212b70a349977e42a5c55a6a15f9",
     "src/services/payroll/common/gl-posting-service.ts": "a1aab719d42def75b4dab77721f0429c0272b65c",

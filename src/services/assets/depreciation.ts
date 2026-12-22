@@ -517,7 +517,7 @@ export interface SkippedAsset {
 }
 
 /** How many skipped assets a note names before it says «+N more». */
-const NAMED_IN_NOTE = 5;
+export const NAMED_IN_NOTE = 5;
 
 /**
  * What the close says about assets by units of production, in one place: the

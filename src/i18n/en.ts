@@ -224,9 +224,9 @@ export const EN = {
   // received-ieps-release.ts (MNE-001-495): a bill parked IEPS that a payment credits (LIEPS art. 4 fr. V)
   'error.MISSING_ROLE_ACCOUNT.received_ieps':
     'No account is mapped to the role "{role}" on this entity, and a bill parked IEPS that this payment makes creditable (LIEPS art. 4 fr. V). Map it with: mnemosine account map set (or check with: mnemosine doctor)',
-  // ieps-cash-basis.ts: `event` is the caller's word for what causes the IEPS
+  // ieps-cash-basis.ts: `event` is the caller's word for what causes the IEPS; under `check`, `check` and `date` name it (MNE-001-796)
   'error.MISSING_ROLE_ACCOUNT.ieps':
-    'No account is mapped to the role "{role}" on this entity, and an invoice parked IEPS that this {event, select, collection {collection} unapply {unapply} other {{event}}} causes (LIEPS art. 10). Map it with: mnemosine account map set (or check with: mnemosine doctor)',
+    'No account is mapped to the role "{role}" on this entity, and an invoice parked IEPS that this {event, select, collection {collection} unapply {unapply} check {cheque {check} cashed {date}} other {{event}}} causes (LIEPS art. 10). Map it with: mnemosine account map set (or check with: mnemosine doctor)',
   // iva-cash-basis.ts
   'error.IVA_ROLE_UNRESOLVED.same_role':
     'The CFDI taxonomy sends the VAT of a received PPD to {role}: a payment would have nowhere to release it from. Check CASES in src/services/xml-ingestion/cfdi-taxonomy.ts.',
@@ -334,6 +334,82 @@ export const EN = {
   'help.entry.line_keys.foreign_amount': 'amount in that currency; debit= or credit= stays the amount in the books',
   'help.entry.line_keys.exchange_rate': 'rate of the date of the operation; foreign amount times rate must give the amount in the books to the minor unit',
   // ---- end of MNE-001-864 ----
+  // ---- MNE-001-796 · the reasons inside a refusal of the books: the close and an entry (issue #1371) ----
+  // period-close.ts · what blocks a close, listed in `error.CANNOT_CLOSE_PERIOD`. `more` is how many are left unnamed, 0 for none.
+  'accounting.close.finding.previous_period_open':
+    "{period} is still '{status}' and comes before this period: close it first (previous_period_open_at_close = block)",
+  'accounting.close.finding.entries_unposted': '{count} unposted journal entries',
+  'accounting.close.finding.ai_drafts_pending':
+    '{count} AI draft(s) dated inside this period are still pending review — approve or reject them first (mnemosine review): {ids}{more, select, 0 {} other { (+{more})}}',
+  'accounting.close.finding.banks_unreconciled':
+    '{count} bank account(s) with no balanced, approved or posted reconciliation session covering the period: {accounts} (bank_reconciliation_missing_at_close = block)',
+  'accounting.close.finding.sessions_without_arithmetic':
+    "{count} reconciliation session(s) in 'balanced' with no arithmetic computed: their match is a zero by default, not a verification (054)",
+  'accounting.close.finding.bank_lines_unexplained':
+    '{count} statement line(s) unexplained at the close: no live match and no reconciling item claims them',
+  'accounting.close.finding.assets_undepreciated': '{count} assets without depreciation posted',
+  /** The same sentence as `unitsOfProductionNote`, which the close stores in English. */
+  'accounting.close.finding.units_of_production':
+    "{count} asset(s) skipped by units of production (unidades_de_produccion), nothing posted for them: {assets}{more, select, 0 {} other { (+{more} more)}}. The period's production cannot be captured yet: book the month's charge by hand (entry create), or give the asset another method (asset edit --method)",
+  'accounting.close.finding.trial_balance_off': 'Trial balance out of balance by {amount}',
+  'accounting.close.finding.stale_openings':
+    '{count} account(s) open at a figure the ledger does not give: a correction the carry did not reach (closing explain trial-balance lists them)',
+  'accounting.close.finding.ledger_checks':
+    'the ledger fails {count} blocking check(s): ledger check lists them row by row',
+  'accounting.close.finding.rep_missing_received':
+    '{count} vendor payment(s) on PPD bills with no REP: the REP is the receipt that supports crediting the VAT of that payment',
+  'accounting.close.finding.rep_missing_issued': '{count} collection(s) with no REP issued: a tax obligation of the entity, with a deadline',
+  'accounting.close.finding.accounts_without_agrupador':
+    '{count} account(s) with movement have no SAT grouping code: the Anexo 24 catalogue of this period cannot be built until they are mapped (account map check --check coverage lists them)',
+  /** A box that opens with its title; `title` and `parts` are the keys below. */
+  'accounting.close.finding.box': '{title}: {parts}',
+  'accounting.close.box.prepaid_amortized': 'Prepaid expenses amortized for the period',
+  'accounting.close.box.deferred_revenue_recognized': 'Deferred revenue recognized and backed for the period',
+  'accounting.close.box.benefits_accrued': 'Employee benefits accrued for the period',
+  'accounting.close.box.fx_revalued': 'Foreign-currency balances revalued at the closing rate',
+  'accounting.close.box.ar_subledger_delta': 'Receivables subledger agrees with its control account',
+  'accounting.close.box.ap_subledger_delta': 'Payables subledger agrees with its control account',
+  'accounting.close.box.sat_census_missing': 'Every CFDI the SAT lists for the period is in the books',
+  'accounting.close.box.year_months_revalued_accrued': 'Every month of the fiscal year has its revaluation and its benefit accrual',
+  'accounting.close.box.year_attestations_signed': 'Going concern, subsequent events and inflationary environment attested',
+  'accounting.close.part.prepaid_pending': '{count} prepaid schedule(s) not amortized in {period} (prepaid run)',
+  'accounting.close.part.deferred_pending': '{count} deferred-revenue schedule(s) not recognized in {period} (deferred-revenue run)',
+  'accounting.close.part.deferred_apart': '{account}: {ledger} in the ledger, {scheduled} scheduled ({apart} apart)',
+  'accounting.close.part.benefits_to_accrue': '{count} employee(s) still to accrue in {period}, {total} in all (payroll accrue)',
+  'accounting.close.part.benefits_stopped': '{count} employee(s) whose record stops the accrual: {errors}',
+  'accounting.close.part.fx_not_revalued':
+    '{count} foreign-currency balance(s) at {date} with no revaluation run: {balances}{more, select, 0 {} other { (+{more})}} (closing fx revalue)',
+  'accounting.close.part.fx_balance': '{account} {currency} {amount} (book {book}, {rate, select, none {no closing rate} other {rate {rate}}})',
+  /** `command` is `ar reconcile` or `ap reconcile`. */
+  'accounting.close.part.subledger_delta': 'control {control} vs subledger {subledger} · delta {delta} ({command} lists the causes)',
+  'accounting.close.part.census_gap': '{count} {direction} CFDI the SAT lists or cancelled are not in the books',
+  'accounting.close.part.census_not_loaded': 'no SAT census loaded for {direction} CFDI in the period: completeness cannot be claimed',
+  'accounting.close.part.year_months_without': 'Months of the fiscal year without them: {months}',
+  /** `lacks` is `revaluation`, `accrual` or `both`. */
+  'accounting.close.part.year_month_gap':
+    '{period} ({lacks, select, both {revaluation, benefit accrual} revaluation {revaluation} other {benefit accrual}})',
+  'accounting.close.part.attestations_unsigned':
+    'Not signed for the fiscal year: {kinds} (closing attestation record <kind> <year> --text <statement>)',
+  // validation.ts · why an entry is not posted, listed in `error.VALIDATION_FAILED`. `basis` cites the NIF in its own words, in either language.
+  'accounting.entry.invalid.too_few_lines': 'Journal entry must have at least 2 lines',
+  'accounting.entry.invalid.unbalanced':
+    'Debits ({debits}) must equal credits ({credits}). Difference: {difference}. [{basis}]',
+  'accounting.entry.invalid.line_one_side': 'Line {line}: Must have exactly one of debit_amount or credit_amount',
+  'accounting.entry.invalid.line_debit_not_positive': 'Line {line}: debit_amount must be positive',
+  'accounting.entry.invalid.line_credit_not_positive': 'Line {line}: credit_amount must be positive',
+  'accounting.entry.invalid.period_not_found': 'Fiscal period not found',
+  'accounting.entry.invalid.date_outside_period':
+    'Entry date {date} lies outside its fiscal period {period}: change the date again so the period follows it [RCFF art. 33, apartado B, fr. I: an entry is made in the month the operation takes place]',
+  'accounting.entry.invalid.period_closed': 'Cannot post to {status} period',
+  'accounting.entry.invalid.account_not_found': 'Line {line}: Account {account} not found',
+  'accounting.entry.invalid.account_inactive': 'Line {line}: Account "{account}" is inactive',
+  'accounting.entry.invalid.account_is_header': 'Line {line}: Cannot post to header account "{account}"',
+  'accounting.entry.invalid.account_not_manual': 'Line {line}: Account "{account}" does not allow manual entries',
+  'accounting.entry.invalid.currency_without_rate':
+    'Line {line}: Foreign currency requires exchange_rate [{basis}]',
+  'accounting.entry.invalid.currency_without_amount': 'Line {line}: Foreign currency requires foreign_debit or foreign_credit',
+  'accounting.entry.invalid.conversion_mismatch': 'Line {line}: Currency conversion mismatch. Expected {expected}, got {actual}',
+  // ---- end of MNE-001-796 ----
 
   // ---- MNE-001-863 · ledger subcent: the census of balances with a fraction of a cent and its adjusting draft (issue #1066) ----
   'help.ledger.subcent.description': 'Balances posted with a fraction of a cent: the census, and the adjusting draft',
