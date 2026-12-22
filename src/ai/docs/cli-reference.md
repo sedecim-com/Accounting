@@ -1518,8 +1518,8 @@ Options:
   --tax-regime <code>              c_RegimenFiscal code: 601, 612, 626…
   --tax-postal-code <cp>           fiscal address postal code (5 digits)
   --imss-registration <number>     IMSS employer registration (registro
-                                   patronal), 11 characters; the payroll CFDI
-                                   states it
+                                   patronal), 11 characters, the last its check
+                                   digit; the payroll CFDI states it
   --minimum-wage-zone <zone>       general | northern_border: minimum-wage area
                                    of the workplace, which caps the seniority
                                    premium (LFT art. 486)
@@ -1542,7 +1542,7 @@ Examples:
   # Correct the fiscal postal code only.
   mnemosine entity edit GAL150623QK8 --tax-postal-code 64000
   # The IMSS employer registration the payroll CFDI states.
-  mnemosine entity edit GAL150623QK8 --imss-registration Y5412345108
+  mnemosine entity edit GAL150623QK8 --imss-registration Y5412345109
 ```
 
 ### `mnemosine entity risk-premium` (alias: prima-riesgo)
@@ -7871,6 +7871,7 @@ Commands:
   retire|retirar [options] <asset>       Retire an asset that must not depreciate any more: the monthly run stops taking it; --undo brings it back — writes no journal entry
   dispose|dar-de-baja [options] <asset>  Take an asset off the books, scrapped, donated, lost or sold: leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the result, a loss with no proceeds, a gain or a loss on a sale
   restore|restaurar [options] <asset>    Undo an approved disposal: reverses its entry and gives the asset back the state it had, cost and accumulated depreciation included, in one step
+  sale|venta                             The sale of a disposed asset and the CFDI issued for it
   book|libro                             The two depreciation books: the one the panel posts and the one kept beside it unposted
   category|categoria                     Asset classes: useful life, LISR rate and the three default accounts
   help [command]                         display help for command
@@ -7910,6 +7911,7 @@ Options:
   --method <method>                        BOOK depreciation method: straight_line, declining_balance_150, declining_balance_200, sum_of_years_digits, macrs
   --tax-method <method>                    TAX depreciation method: straight_line, declining_balance_150, declining_balance_200, sum_of_years_digits, macrs
   --macrs-class <class>                    MACRS recovery class, required when either method is macrs: 3-year, 5-year, 7-year, 10-year, 15-year, 20-year (IRS Pub. 946, Table A-1)
+  --automobile <kind>                      the asset is an automobile, by propulsion (combustion, electric, hybrid): its tax depreciation applies the rate to its cost up to the cap of LISR art. 36 fr. II in force on the acquisition date (175,000.00; 250,000.00 electric or hybrid since 2017). Leave it out for a truck, and for a car of a car-rental business used only for renting
   --asset-account <id>                     GL account the cost sits in (defaults from the class)
   --accum-account <id>                     accumulated depreciation account (defaults from the class)
   --expense-account <id>                   depreciation expense account (defaults from the class)
@@ -8050,7 +8052,7 @@ Options:
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
-Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`, a sale included. A sale charges its proceeds, without VAT, to the account given, and books what they exceed or fall short of the book value as a gain (utilidad_venta_activo) or a loss (perdida_baja_activo). With --cfdi-uuid the price and the VAT come from the CFDI the entity issued for the sale: the draft charges the total received, credits the VAT to iva_trasladado and takes the CFDI, so cfdi post will not book it as a second sale. With --proceeds the VAT is not in the entry, and on Mexican books the sale declares its treatment with --vat-treatment: a company's sale of a used asset is taxed (LIVA art. 9o. fr. IV), so only exempt_land (the land, fr. I) and exempt_housing (a building used as a dwelling, fr. II) go without VAT, and cfdi_to_follow leaves the sale named in the IVA workpaper of its month, its VAT pending, until its CFDI is linked. The fiscal gain is in neither.
+Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`, a sale included. A sale charges its proceeds, without VAT, to the account given, and books what they exceed or fall short of the book value as a gain (utilidad_venta_activo) or a loss (perdida_baja_activo). With --cfdi-uuid the price and the VAT come from the CFDI the entity issued for the sale: the draft charges the total received, credits the VAT to iva_trasladado and takes the CFDI, so cfdi post will not book it as a second sale. With --proceeds the VAT is not in the entry, and on Mexican books the sale declares its treatment with --vat-treatment: a company's sale of a used asset is taxed (LIVA art. 9o. fr. IV), so only exempt_land (the land, fr. I) and exempt_housing (a building used as a dwelling, fr. II) go without VAT, and cfdi_to_follow leaves the sale named in the IVA workpaper of its month, its VAT pending, until its CFDI is linked: once the sale is approved, with asset sale apply. The fiscal gain is in neither.
 
 Examples:
   A van written off after an accident; see the draft first, writing nothing:
@@ -8097,6 +8099,60 @@ Examples:
     mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "The insurer paid the repair" --dry-run
   Then undo it:
     mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "The insurer paid the repair"
+```
+
+### `mnemosine asset sale` (alias: venta)
+
+```
+Usage: mnemosine asset sale|venta [options] [command]
+
+The sale of a disposed asset and the CFDI issued for it
+
+Options:
+  -h, --help                       display help for command
+
+Commands:
+  apply|aplicar [options] <asset>  Link the CFDI of a sale approved before it
+                                   came: posts its VAT on the day of the sale
+                                   and closes the CFDI as that sale, so cfdi
+                                   post does not book it twice
+  help [command]                   display help for command
+```
+
+#### `mnemosine asset sale apply` (alias: aplicar)
+
+```
+Usage: mnemosine asset sale apply|aplicar [options] <asset>
+
+Link the CFDI of a sale approved before it came: posts its VAT on the day of the
+sale and closes the CFDI as that sale, so cfdi post does not book it twice
+
+Arguments:
+  asset                                    the asset: its number in the register, or its id
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --cfdi-uuid <uuid>                       the UUID of the sale invoice this entity issued: an open PUE Ingreso in the currency of the books, whose price is the proceeds approved
+  --reason <text>                          justification recorded in the audit trail (required)
+  -y, --yes                                skip the confirmation prompt
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  --idempotency-key <key>                  not needed: this command already deduplicates on the state it writes; accepted and ignored
+  -h, --help                               display help for command
+
+For a sale approved with --proceeds before its CFDI was issued (on Mexican books, --vat-treatment cfdi_to_follow). The CFDI's price (SubTotal less Descuento) must be the proceeds approved; its VAT is posted DR the account the proceeds were charged to · CR iva_trasladado, dated the day of the sale, where the IVA workpaper waited for it (LIVA arts. 1o.-B and 11). The draft of the sale takes the CFDI, which closes as that sale: cfdi post refuses it, naming the asset. A different price, or a CFDI that contradicts the declared treatment, is refused: undo the sale with asset restore and dispose of it again with --cfdi-uuid. asset restore reverses this VAT with the sale and opens the CFDI again.
+
+Examples:
+  See it first, writing nothing:
+    mnemosine asset sale apply AF-2026-00007 --cfdi-uuid 6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D --reason "The invoice of the sale was issued" --dry-run
+  Then link it:
+    mnemosine asset sale apply AF-2026-00007 --cfdi-uuid 6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D --reason "The invoice of the sale was issued"
 ```
 
 ### `mnemosine asset book` (alias: libro)
@@ -8674,6 +8730,7 @@ Commands:
   explain|explicar [options] <code>         Print the offending rows of one check (ids, amounts, dates) and the exact command that fixes it
   run|ejecutar [options] [period]           Conduct the close: accrue, amortize, depreciate, revalue foreign balances, verify the checklist, soft-close and hard-close, in that order
   fx|cambio                                 Foreign currency at the close
+  attestation|atestacion                    The attestations a person signs before the fiscal year is sealed
   pack|paquete                              The dossier of a close: generate it, and verify that its figures still reproduce
   help [command]                            display help for command
 ```
@@ -8752,7 +8809,7 @@ Print the offending rows of one check (ids, amounts, dates) and the exact
 command that fixes it
 
 Arguments:
-  code                                     check code, one of: previous-period-closed, entries-posted, bank-reconciled, bank-variance-frozen, bank-items-overdue, bank-lines-unexplained, invoices-reviewed, fees-without-withholding, depreciation-posted, prepaid-amortized, deferred-revenue-recognized, benefits-accrued, fx-revalued, trial-balance, ledger-integrity, rep-parked, rep-missing, sat-agrupador-missing, ar-subledger-delta, ap-subledger-delta, withholding-accounts-layout, sat-census-missing, year-months-sealed
+  code                                     check code, one of: previous-period-closed, entries-posted, bank-reconciled, bank-variance-frozen, bank-items-overdue, bank-lines-unexplained, invoices-reviewed, fees-without-withholding, depreciation-posted, prepaid-amortized, deferred-revenue-recognized, benefits-accrued, fx-revalued, trial-balance, ledger-integrity, rep-parked, rep-missing, sat-agrupador-missing, ar-subledger-delta, ap-subledger-delta, withholding-accounts-layout, sat-census-missing, year-months-sealed, year-months-revalued-accrued, year-attestations-signed
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -8872,6 +8929,53 @@ Examples:
   mnemosine closing fx revalue 2026-08 --dry-run
   # Post it: one adjusting entry on August 31st and its mirror on September 1st.
   mnemosine closing fx revalue 2026-08 --yes
+```
+
+### `mnemosine closing attestation` (alias: atestacion)
+
+```
+Usage: mnemosine closing attestation|atestacion [options] [command]
+
+The attestations a person signs before the fiscal year is sealed
+
+Options:
+  -h, --help                                display help for command
+
+Commands:
+  record|registrar [options] <kind> <year>  Sign an attestation the seal of the fiscal year waits for: going_concern (NIF A-2, going concern uncertainties), subsequent_events (NIF B-13) or inflationary_environment (NIF B-10). Each signature is kept; a newer one stands beside it
+  help [command]                            display help for command
+```
+
+#### `mnemosine closing attestation record` (alias: registrar)
+
+```
+Usage: mnemosine closing attestation record|registrar [options] <kind> <year>
+
+Sign an attestation the seal of the fiscal year waits for: going_concern (NIF
+A-2, going concern uncertainties), subsequent_events (NIF B-13) or
+inflationary_environment (NIF B-10). Each signature is kept; a newer one stands
+beside it
+
+Arguments:
+  kind                                     going_concern, subsequent_events or inflationary_environment
+  year                                     the fiscal year attested: 2026
+
+Options:
+  --text <statement>                       the statement signed, in your words: the system evaluates none of the three
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+Examples:
+  mnemosine closing attestation record going_concern 2026 --text "No material uncertainty about going concern for the next 12 months."
+  mnemosine closing attestation record inflationary_environment 2026 --text "Cumulative INPC inflation of 2024-2026 verified: non-inflationary environment."
 ```
 
 ### `mnemosine closing pack` (alias: paquete)

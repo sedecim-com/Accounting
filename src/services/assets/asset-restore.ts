@@ -9,7 +9,7 @@ import { todayFor } from '../policy/today.js';
 import { assetKey } from './asset-edit.js';
 import { exigirFecha } from './asset-service.js';
 import { LIVE_ROW } from './depreciation.js';
-import { ASSET_DISPOSAL_PRODUCER, ASSET_DISPOSAL_RESULT, disposalReference } from './asset-disposal-link.js';
+import { ASSET_DISPOSAL_PRODUCER, ASSET_DISPOSAL_RESULT, ASSET_SALE_VAT_SOURCE, disposalReference } from './asset-disposal-link.js';
 
 // ============================================================
 // MNE-001-879 (#1069), part 2 · `asset restore`: AN APPROVED DISPOSAL IS
@@ -36,6 +36,9 @@ import { ASSET_DISPOSAL_PRODUCER, ASSET_DISPOSAL_RESULT, disposalReference } fro
 // takes its VAT out with the rest, and the CFDI's pre-registration is open
 // again, for the next disposal to take. `cfdi post` still refuses it: the
 // approved draft names it, and it is the sale of an asset, not revenue.
+// MNE-001-1061: a sale whose CFDI came after its approval has the VAT in an
+// entry of its own (`asset sale apply`); it is reversed with the disposal's,
+// on the same day, and the CFDI is open again the same way.
 //
 // Locks in the order every reversal takes: the entry first, the asset after.
 // ============================================================
@@ -81,7 +84,7 @@ export async function restoreDisposedAsset(
 ): Promise<AssetRestoration> {
   if (reason.trim() === '') throw new ValidationError('A disposal is not undone without a reason.', 'reason');
   const ref = asset.trim();
-  let attest: { tenantId: string; entryId: string } | null = null;
+  let attest: { tenantId: string; entryIds: string[] } | null = null;
 
   const run = async (client: pg.PoolClient): Promise<AssetRestoration> => {
     const found = await client.query<{ id: string }>(
@@ -100,6 +103,15 @@ export async function restoreDisposedAsset(
           FOR UPDATE OF je`,
       [entityId, ASSET_DISPOSAL_PRODUCER, disposalReference(id)]
     )).rows[0];
+    // MNE-001-1061 · the entry that booked its VAT later, if any, locked with it.
+    const vatEntries = entry
+      ? (await client.query<JournalEntry>(
+          `SELECT * FROM journal_entries
+            WHERE entity_id = $1 AND source_type = $2 AND source_id = $3 AND status = 'posted' AND reversed_by_entry_id IS NULL
+              FOR UPDATE`,
+          [entityId, ASSET_SALE_VAT_SOURCE, entry.source_id]
+        )).rows
+      : [];
     // The asset, and the state its approval's audit row says it had.
     const fa = (await client.query<{
       asset_number: string; asset_name: string; status: string; before: string | null;
@@ -167,6 +179,16 @@ export async function restoreDisposedAsset(
       `Reversal of ${entry.entry_number}: the disposal of ${fa.asset_number} is undone: ${reason.trim()}`,
       day
     );
+    const vatMirrors = [];
+    for (const vatEntry of vatEntries) {
+      vatMirrors.push(await reverseWithinTransaction(
+        client,
+        vatEntry,
+        userId,
+        `Reversal of ${vatEntry.entry_number}: the sale of ${fa.asset_number} is undone: ${reason.trim()}`,
+        day
+      ));
+    }
     const reopened = await client.query<{ cfdi_uuid: string }>(
       `WITH reopened AS (
          UPDATE pre_registrations
@@ -194,7 +216,7 @@ export async function restoreDisposedAsset(
       reason: `asset restore: entry ${entry.entry_number} reversed by ${mirror.entry_number}: ${reason.trim()}`,
     });
 
-    attest = { tenantId, entryId: mirror.id };
+    attest = { tenantId, entryIds: [mirror.id, ...vatMirrors.map((m) => m.id)] };
     return {
       asset_number: fa.asset_number,
       asset_name: fa.asset_name,
@@ -212,7 +234,7 @@ export async function restoreDisposedAsset(
   if (opts.client) return run(opts.client);
   const result = await withTransaction(run);
   // Its own transaction, so its own attestation, after the commit.
-  const done = attest as { tenantId: string; entryId: string } | null;
-  if (done) attestEntryAsync(done.tenantId, entityId, done.entryId);
+  const done = attest as { tenantId: string; entryIds: string[] } | null;
+  for (const entryId of done?.entryIds ?? []) attestEntryAsync(done!.tenantId, entityId, entryId);
   return result;
 }

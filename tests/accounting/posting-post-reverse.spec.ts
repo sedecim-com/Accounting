@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { clienteFalso, type ClienteFalso, type ReglaConsulta } from '../helpers/fake-pg.js';
 import { asientoFalso, lineaFalsa, ID } from '../helpers/entidades.js';
-import type { JournalEntry } from '../../src/types/index.js';
+import type { JournalEntry, JournalEntryLine } from '../../src/types/index.js';
 import type { AccountingError } from '../../src/utils/errors.js';
 
 // vi.hoisted eleva estas referencias junto con los vi.mock que las capturan:
@@ -56,7 +56,10 @@ vi.mock('../../src/services/assets/asset-disposal-link.js', () => ({
   disposedAssetOfEntry: (...a: unknown[]) => disposedAssetOfEntry(...a),
 }));
 
-import { postJournalEntry, reverseJournalEntry, voidJournalEntry, voidJournalEntryInTx, drainAttestations } from '../../src/services/accounting/posting.js';
+import {
+  postJournalEntry, reverseJournalEntry, voidJournalEntry, voidJournalEntryInTx, drainAttestations,
+  SUBCENT_ADJUSTMENT_PRODUCER, subcentAdjustmentReference,
+} from '../../src/services/accounting/posting.js';
 
 /** El motor escribe el rastro de auditoría en TODA ruta de escritura del
  *  libro; el arnés es estricto y lo desconocería. Ver src/services/audit. */
@@ -184,6 +187,61 @@ describe('postJournalEntry · candados', () => {
     await expect(postJournalEntry(ID.asiento, ID.usuario)).rejects.toThrow(/already posted/i);
     await drainAttestations(200);
     expect(attest).not.toHaveBeenCalled();
+  });
+});
+
+// MNE-001-1006 · A draft is a stored figure posted later: one written before
+// MNE-001-862 part 2g can hold a line finer than the cent.
+describe('postJournalEntry · a draft written before the cent rule', () => {
+  const draft = (lines: JournalEntryLine[], entry: Partial<JournalEntry> = {}) => clienteFalso([
+    AUDITORIA,
+    { cuando: /SELECT status, period_name FROM fiscal_periods WHERE id = \$1 FOR SHARE/, responde: { rows: [{ status: 'open', period_name: 'Periodo de prueba' }] } },
+    { cuando: /SELECT \* FROM journal_entries WHERE id = \$1 FOR UPDATE/, responde: { rows: [asientoFalso(entry)] } },
+    { cuando: /SELECT \* FROM journal_entry_lines WHERE journal_entry_id/, responde: { rows: lines } },
+    { cuando: /SELECT functional_currency FROM legal_entities/, responde: { rows: [{ functional_currency: 'MXN' }] } },
+    { cuando: /UPDATE journal_entries\s+SET status = 'posted'/, responde: {} },
+    { cuando: /INSERT INTO account_balances/, responde: {} },
+    { cuando: /SELECT \* FROM journal_entries WHERE id = \$1$/, responde: { rows: [asientoFalso(entry)] } },
+  ]);
+  const pair = (amount: string, tags: Record<string, unknown> | null = null) => [
+    lineaFalsa({ line_number: 1, account_id: ID.cuentaA, debit_amount: amount, tags }),
+    lineaFalsa({ line_number: 2, account_id: ID.cuentaB, credit_amount: amount, tags }),
+  ];
+
+  it('refuses its finer line by key, naming the draft and entry edit, and touches no balance', async () => {
+    const cf = (arnes.actual = draft(pair('100.0058')));
+    const e = (await postJournalEntry(ID.asiento, ID.usuario).catch((x: unknown) => x)) as AccountingError;
+    expect(e.messageKey).toEqual({
+      key: 'error.LINE_FINER_THAN_MINOR_UNIT.draft',
+      params: { line: 1, amount: '100.0058', currency: 'MXN', decimals: 2, description: 'Asiento de prueba', entry: 'JE-2026-00007' },
+    });
+    expect(e.message).toContain('edit that line to the minor unit (entry edit JE-2026-00007) and post it again');
+    expect(e.localized('es')).toContain('corrige ese renglón a la unidad mínima (entry edit JE-2026-00007)');
+    expect(cf.coincidencias(/UPDATE journal_entries/)).toHaveLength(0);
+    expect(cf.coincidencias(/INSERT INTO account_balances/)).toHaveLength(0);
+  });
+
+  it('names a draft with no description by an empty one', async () => {
+    arnes.actual = draft(pair('0.505'), { description: null } as Partial<JournalEntry>);
+    const e = (await postJournalEntry(ID.asiento, ID.usuario).catch((x: unknown) => x)) as AccountingError;
+    expect(e.messageKey).toMatchObject({ params: { amount: '0.505', description: '' } });
+  });
+
+  it('asks for the currency only when a line has decimals: a whole amount is finer than no unit', async () => {
+    const cf = (arnes.actual = draft(pair('1000.0000')));
+    await postJournalEntry(ID.asiento, ID.usuario);
+    expect(cf.coincidencias(/functional_currency/)).toHaveLength(0);
+    expect(cf.coincidencias(/INSERT INTO account_balances/)).toHaveLength(2);
+  });
+
+  it("posts the draft of `ledger subcent correct`, whose fractions are its job (MNE-001-863)", async () => {
+    const cf = (arnes.actual = draft(
+      pair('0.0010', { producer: SUBCENT_ADJUSTMENT_PRODUCER }),
+      { reference: subcentAdjustmentReference(ID.entidad) } as Partial<JournalEntry>
+    ));
+    await postJournalEntry(ID.asiento, ID.usuario);
+    expect(cf.coincidencias(/functional_currency/)).toHaveLength(1);
+    expect(cf.coincidencias(/INSERT INTO account_balances/)).toHaveLength(2);
   });
 });
 
@@ -390,6 +448,20 @@ describe('reverseJournalEntry · NIF B-1', () => {
     expect([client, entry.id, entry.source_id]).toEqual([cf.client, ID.asiento, DRAFT]);
     expect(cf.coincidencias(/SELECT \* FROM journal_entry_lines/)).toHaveLength(0);
     expect(cf.coincidencias(/INSERT INTO journal_entries|INSERT INTO account_balances|UPDATE journal_entries SET reversed_by_entry_id/)).toHaveLength(0);
+  });
+
+  it('MNE-001-1061 · the VAT entry of a sale whose CFDI came later is refused by its own key', async () => {
+    disposedAssetOfEntry.mockResolvedValue('AF-2026-00007');
+    arnes.actual = reglasReversa(
+      asientoFalso({ status: 'posted', source_type: 'asset_sale_vat', source_id: DRAFT } as Partial<JournalEntry>)
+    );
+    const err = (await reverseJournalEntry(ID.asiento, ID.usuario).catch((e: unknown) => e)) as AccountingError;
+    expect(err).toMatchObject({
+      code: 'ASSET_DISPOSAL_NOT_REVERSIBLE',
+      messageKey: { key: 'error.ASSET_DISPOSAL_NOT_REVERSIBLE.sale_vat', params: { entry: 'JE-2026-00007', asset: 'AF-2026-00007' } },
+    });
+    const [, entry] = disposedAssetOfEntry.mock.calls[0] as [unknown, JournalEntry];
+    expect([entry.source_type, entry.source_id]).toEqual(['asset_sale_vat', DRAFT]);
   });
 
   it('MNE-001-879 · any other approved draft\'s entry still reverses', async () => {

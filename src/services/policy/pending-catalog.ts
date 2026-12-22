@@ -1696,6 +1696,31 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 35,
   },
   {
+    // MNE-001-1003 (#1318) · The owner's decision of 21 Dec 2026: a bill paid on behalf of a third
+    // party (the third-party receivable role) is left out of the DIOT by default. Reader: `thirdPartyVatTreatment`
+    // and `leaveOutThirdPartyBills` (diot-service.ts), once per DIOT; any value they do not know blocks it.
+    key: 'diot_third_party_vat',
+    textKey: 'diot_third_party_vat',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'A vendor bill was paid on behalf of a third party (a CFDI with ACuentaTerceros, answered cxc_tercero): does the entity\'s DIOT declare it?',
+    impact:
+      'Governs `diot generate` and `diot export`; diot-service.ts reads it once for each DIOT and applies it to the bills whose own entry debits the account of the role cxc_terceros (MNE-001-1003). Either way such a bill credits none of its IVA: its entry took the whole CFDI, IVA included, to what the third party owes, and its payments release nothing. With "exclude" the DIOT leaves the bill out, its acts and its IVA, and names it with DIOT-THIRD-PARTY-LEFT-OUT. With "declare_not_creditable" the DIOT declares its acts with no creditable IVA, and the SAT file puts its IVA in field 37 of the 2025 layout (§3.4; field 45 for a foreign supplier), as for a non-deductible expense. The IVA workpaper is the same under both.',
+    options: [
+      { value: 'exclude', label: 'Leave it out: its IVA is the third party\'s, not the entity\'s' },
+      { value: 'declare_not_creditable', label: 'Declare it, with its IVA as not creditable (field 37)' },
+    ],
+    defaultValue: 'exclude',
+    defaultRationale:
+      'The IVA of a bill paid on behalf of a third party is the third party\'s: the entity paid it for that third party, who owes it back in full, so the outlay is not the entity\'s to deduct, and LIVA art. 5o. fr. I, as the payables manual of this system quotes it, makes IVA creditable only on outlays the taxpayer itself deducts. Leaving the bill out keeps the entity\'s DIOT to its own operations, the conservative option of ADR-0006 and the owner\'s decision of 21 Dec 2026. The corpus carries no rule of the RMF or its annexes for this case, so none is cited; a firm that declares every payment it made answers "declare_not_creditable".',
+    whyAsking:
+      'Some firms declare in their DIOT every payment they made to a supplier, those made on behalf of a third party included, with the IVA as not creditable; others leave them to the third party. Until you choose, I leave them out.',
+    whatIDo: 'With "exclude" I leave the bill out of the DIOT and name it. With "declare_not_creditable" I declare its acts and put its IVA in field 37 as not creditable.',
+    ifSkipped: 'I leave out of the DIOT the bills paid on behalf of a third party, and name each one.',
+    priority: 35,
+  },
+  {
     key: 'efirma_sellado_contabilidad_electronica',
     textKey: 'efirma_sealing_e_accounting',
     jurisdictions: MEXICO_ONLY,
@@ -2331,6 +2356,33 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo:
       'By default I refuse to seal the last period of the year while another period of that year is not hard-closed, and I name each one. With "accept_unsealed" I seal it, and the checklist warns which ones stayed unsealed.',
     ifSkipped: 'I refuse the annual seal until every other period of the year is hard-closed.',
+    priority: 21,
+  },
+  {
+    // MNE-001-869 (#1068). The seal of a fiscal year asked nobody about going
+    // concern, subsequent events or the inflationary environment. Reader:
+    // `yearSealNeedsAttestations`, through `getPeriodCloseStatus`
+    // (period-close.ts), box year-attestations-signed, which the seal re-reads.
+    key: 'year_seal_attestations',
+    textKey: 'year_seal_attestations',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question:
+      'Can a fiscal year be sealed before its going concern, subsequent events and inflationary environment attestations are signed?',
+    impact:
+      'Governs the box year-attestations-signed of the close checklist, on the last period of a fiscal year (period 13, or December in a year that kept twelve periods). The box is red while the year has no signature of one of the three kinds that closing attestation record writes: going_concern (NIF A-2, going concern uncertainties), subsequent_events (NIF B-13) and inflationary_environment (NIF B-10). With "require" the hard close of that period, the seal that sweeps the result, is refused naming each kind not signed; its soft close only warns. With "warn" the year is sealed and the checklist warns. The system evaluates none of the three: a person signs each.',
+    options: [
+      { value: 'require', label: 'Require: refuse the seal of the year until the three are signed' },
+      { value: 'warn', label: 'Warn: seal it and name the attestations not signed' },
+    ],
+    defaultValue: 'require',
+    defaultRationale:
+      'NIF A-2 (going concern uncertainties), as the corpus of this system carries it, has management evaluate at the closing date whether the entity goes on as a going concern; NIF B-13 separates the events after the close that adjust the figures from those only disclosed; and under NIF B-10 the verification of the economic environment is documented at each annual close. The seal sweeps the result into equity and is undone only by reopening, so refusing it until a person has signed the three, unless the firm answers otherwise, is the conservative option of ADR-0006; warning is for a firm that keeps those signatures elsewhere.',
+    whyAsking:
+      'Some firms keep the going concern, subsequent events and inflation memos in their own working papers; others want the books not to be sealed until they are signed here. I need to know whether the seal of the year waits for them.',
+    whatIDo:
+      'With "require" I refuse to seal the fiscal year and name each attestation not signed. With "warn" I seal it and the checklist names them.',
+    ifSkipped: 'I refuse to seal a fiscal year until its three attestations are signed.',
     priority: 21,
   },
   {

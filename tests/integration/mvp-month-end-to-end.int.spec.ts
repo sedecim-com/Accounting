@@ -1999,7 +1999,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
 
       // The work-risk premium is the registration's (MNE-001-927): without it the run is refused. This
       // firm is new, so it pays the mean of its class, class I (LSS art. 73), until February 2027.
-      ok(['entity', 'edit', entityId, '--imss-registration', 'A1234567890']);
+      ok(['entity', 'edit', entityId, '--imss-registration', 'A1234567895']);
       ok(['entity', 'risk-premium', 'add', entityId, '--kind', 'class_mean', '--class', 'I', '--since', '2026-01-01',
         '--until', '2027-02-28', '--source', 'Employer registration notice (synthetic)']);
 
@@ -2134,6 +2134,21 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         JSON.stringify(rowsOf(ok(['report', 'trial-balance', 'show', '--period', '2025-12', '--json'])));
       const decemberBefore = december();
       expect(ok(['close', '--period', yearEnd, '--yes']).out).toContain(`✔ ${yearEnd} is now soft_close`);
+      // MNE-001-869: the seal waits for the three attestations a person signs.
+      const unsigned = mnemosine(['close', '--period', yearEnd, '--hard', '--yes', '--json']);
+      // With --json, close prints its readiness on stdout and exits 1 when the period cannot close.
+      expect(unsigned.status).toBe(1);
+      const readiness = JSON.parse(unsigned.out) as { canClose: boolean; blockingIssues: string[] };
+      expect(readiness.canClose).toBe(false);
+      expect(readiness.blockingIssues.join('\n')).toMatch(
+        /Not signed for the fiscal year: going_concern \(NIF A-2, going concern uncertainties\), subsequent_events/
+      );
+      for (const kind of ['going_concern', 'subsequent_events', 'inflationary_environment']) {
+        const [signed] = rowsOf<{ kind: string; year: number; source: string }>(
+          ok(['closing', 'attestation', 'record', kind, '2025', '--text', `${kind} reviewed by the controller.`, '--json'])
+        );
+        expect(signed).toMatchObject({ kind, year: 2025 });
+      }
       const sealed = ok(['close', '--period', yearEnd, '--hard', '--yes']).out;
       expect(sealed).toContain(`✔ ${yearEnd} is now hard_close`);
       expect(sealed).toMatch(/Beginning balances carried into: January 2026$/m);

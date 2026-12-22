@@ -178,14 +178,15 @@ describe('from the terminal', () => {
   }, 120_000);
 
   it('entity edit persists the regime, and refuses an invalid one without writing', async () => {
-    const ok = await cli(['entity', 'edit', 'TSR010101AB1', '--tax-regime', '612', '--reason', 'alta en el RFC']);
+    // A regime of a persona moral: TSR010101AB1 is 12 characters, and 612 is refused on it (MNE-001-1041).
+    const ok = await cli(['entity', 'edit', 'TSR010101AB1', '--tax-regime', '601', '--reason', 'alta en el RFC']);
     expect(ok.exitCode, ok.err).toBe(0);
     const id = await query<{ id: string }>('SELECT id FROM legal_entities WHERE tax_id = $1', ['TSR010101AB1']);
-    expect(await row(id.rows[0].id)).toEqual({ tax_regime: '612', tax_postal_code: null });
+    expect(await row(id.rows[0].id)).toEqual({ tax_regime: '601', tax_postal_code: null });
 
     const bad = await cli(['entity', 'edit', 'TSR010101AB1', '--tax-regime', '999']);
     expect(bad.exitCode).not.toBe(0);
     expect(bad.err).toMatch(/c_RegimenFiscal/);
-    expect(await row(id.rows[0].id)).toEqual({ tax_regime: '612', tax_postal_code: null });
+    expect(await row(id.rows[0].id)).toEqual({ tax_regime: '601', tax_postal_code: null });
   }, 120_000);
 });

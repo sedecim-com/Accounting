@@ -9,8 +9,10 @@ import { DepreciationMethod } from '../types/index.js';
 import { MACRS_CLASSES } from '../services/assets/depreciation-math.js';
 import { createAssetClass, LISR_ART_33_NAMES } from '../services/assets/asset-class-create.js';
 import {
+  AUTOMOBILE_KINDS,
   crearActivo,
   sembrarCategoriasDeActivo,
+  type AutomobileKind,
   type ContabilizacionDelAlta,
   type DatosDeAlta,
   type ResultadoDeAlta,
@@ -19,6 +21,7 @@ import { editAsset, type AssetChanges } from '../services/assets/asset-edit.js';
 import { retireAsset, undoAssetRetirement } from '../services/assets/asset-retire.js';
 import { disposeAsset } from '../services/assets/asset-dispose.js';
 import { restoreDisposedAsset } from '../services/assets/asset-restore.js';
+import { applySaleCfdi } from '../services/assets/asset-sale-cfdi.js';
 import { assetBookDiff } from '../services/assets/asset-book-diff.js';
 import {
   exigirLibroDelPanel,
@@ -58,7 +61,8 @@ import { t } from '../i18n/index.js';
 // classes. `asset edit` (MNE-001-880) corrects an asset that has no live
 // depreciation row, and `asset retire` stops one that must not depreciate
 // any more. `asset dispose` (MNE-001-879) takes one off the books as a
-// draft, and `asset restore` undoes an approved disposal. `asset book diff`
+// draft, and `asset restore` undoes an approved disposal; `asset sale apply`
+// (MNE-001-1061) links the CFDI that came after a sale was approved. `asset book diff`
 // (MNE-001-885) compares the posted book with the one kept unposted, and
 // `asset category create` (MNE-001-887) gives a class the seed does not have.
 // The rest of the family —`list`, `show`, the other `category` verbs— is phase 2
@@ -135,6 +139,7 @@ interface CreateOpts extends CommonOpts {
   method?: string;
   taxMethod?: string;
   macrsClass?: string;
+  automobile?: string;
   assetAccount?: string;
   accumAccount?: string;
   expenseAccount?: string;
@@ -176,6 +181,14 @@ interface DisposeOpts extends CommonOpts {
 
 interface RestoreOpts extends CommonOpts {
   date?: string;
+  reason: string;
+  dryRun?: boolean;
+  yes?: boolean;
+  idempotencyKey?: string;
+}
+
+interface SaleApplyOpts extends CommonOpts {
+  cfdiUuid: string;
   reason: string;
   dryRun?: boolean;
   yes?: boolean;
@@ -403,6 +416,10 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
   optionByKey(create, '--method <method>', 'help.asset.create.option.method', { params: methods });
   optionByKey(create, '--tax-method <method>', 'help.asset.create.option.tax_method', { params: methods });
   optionByKey(create, '--macrs-class <class>', 'help.asset.create.option.macrs_class', { params: macrsClasses });
+  // MNE-001-916: LISR art. 36 fr. II; the service refuses an unknown kind by key.
+  optionByKey(create, '--automobile <kind>', 'help.asset.create.option.automobile', {
+    params: { kinds: AUTOMOBILE_KINDS.join(', ') },
+  });
   optionByKey(create, '--asset-account <id>', 'help.asset.create.option.asset_account');
   optionByKey(create, '--accum-account <id>', 'help.asset.create.option.accum_account');
   optionByKey(create, '--expense-account <id>', 'help.asset.create.option.expense_account');
@@ -476,6 +493,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         book_depreciation_method: metodoContable,
         tax_depreciation_method: metodoFiscal,
         macrs_class: opts.macrsClass,
+        automobile: opts.automobile as AutomobileKind | undefined,
         asset_account_id: opts.assetAccount,
         accumulated_depreciation_account_id: opts.accumAccount,
         depreciation_expense_account_id: opts.expenseAccount,
@@ -500,6 +518,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         useful_life_months: alta.useful_life_months,
         metodo: alta.depreciation_method,
         ...(alta.macrs_class === null ? {} : { macrs_class: alta.macrs_class }),
+        ...(alta.tax_base ? { tax_base: alta.tax_base } : {}),
         libro,
         depreciation_start_date: alta.depreciation_start_date,
         base_depreciacion: alta.politicas.base_depreciacion,
@@ -509,7 +528,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
       // `--fields` se honra en la salida por omisión y no sólo en --json: es
       // `render` quien lo aplica, y por eso la ficha va por aquí en vez de
       // imprimirse a mano.
-      render([fila], { ...opts, idField: 'id', numeric: ['acquisition_cost', 'current_book_value'] });
+      render([fila], { ...opts, idField: 'id', numeric: ['acquisition_cost', 'current_book_value', 'tax_base'] });
 
       const err = process.stderr;
       if (dryRun) {
@@ -775,6 +794,56 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
       if (r.cfdi) err.write(`  ${t('assets.asset.restore.cfdi', { cfdi: r.cfdi })}\n`);
       if (dryRun) err.write(deps.palette.dim(`${t('dry_run_rolled_back')}\n`));
       if (opts.idempotencyKey) err.write(deps.palette.dim(`  ${t('assets.asset.restore.key_unneeded')}\n`));
+      return ExitCode.OK;
+    })
+  );
+
+  // ---- asset sale apply (MNE-001-1061) ----------------------------------
+  // Links the CFDI of a sale approved before it came: books its VAT on the
+  // day of the sale and closes the CFDI as that sale. It posts, so it is
+  // irreversible and human-only, rehearsed before the question, as restore.
+  // A retry finds the sale already linked: the key adds nothing.
+  const sale = describeCommand(asset.command('sale').alias('venta'), 'help.asset.sale.description');
+  const saleApply = describeCommand(sale.command('apply').alias('aplicar'), 'help.asset.sale.apply.description');
+  argumentByKey(saleApply, '<asset>', 'help.asset.edit.argument.asset');
+  withContext(saleApply);
+  withOutput(saleApply);
+  optionByKey(saleApply, '--cfdi-uuid <uuid>', 'help.asset.sale.apply.option.cfdi_uuid', { mandatory: true });
+  optionByKey(saleApply, '--reason <text>', 'cli.flag.reason', { mandatory: true });
+  declareRisk(saleApply, {
+    risk: 'irreversible',
+    agent: false,
+    llave: { innecesaria: t('assets.asset.sale_apply.key_unneeded') },
+    remote: 'server',
+    writes: 'a journal_entry with the VAT of the sale, posted + account_balances; ai_drafts.pre_registration_id; pre_registrations and xml_documents closed as the sale; audit_log',
+  });
+  saleApply.addHelpText('after', () => `\n${t('help.asset.sale.apply.footer')}\n`);
+  saleApply.action((reference: string, opts: SaleApplyOpts, cmd: Command) =>
+    run(async () => {
+      const { dryRun } = gateMutation(cmd, opts as unknown as Record<string, unknown>);
+      if (opts.reason.trim() === '') {
+        throw usageError({ key: 'cli.error.missing_mandatory_option', params: { flags: '--reason <text>' } });
+      }
+      const ctx = await entityForWrite(opts);
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const act = (client?: PoolClient) => applySaleCfdi(ctx.entityId, reference, opts.cfdiUuid, opts.reason, reviewer.userId, { client });
+      const preview = dryRun || !opts.yes ? await rehearse(act) : undefined;
+      const said = (r: Awaited<ReturnType<typeof act>>) => ({
+        asset: r.asset_number, cfdi: r.cfdi, entry: r.disposal_entry, proceeds: r.proceeds, account: r.proceeds_account,
+        vat: r.vat, vat_account: r.vat_account ?? '', vat_entry: r.vat_entry ?? '', date: r.date, booked: r.vat_entry ? 'yes' : 'no',
+      });
+      if (!dryRun && preview) await confirmOrAbort(t('assets.asset.sale_apply.question', { ...said(preview), entity: ctx.entityName }));
+      const r = dryRun && preview ? preview : await act();
+
+      render(
+        [{ asset_number: r.asset_number, asset_name: r.asset_name, cfdi: r.cfdi, disposal_entry: r.disposal_entry, date: r.date,
+          proceeds: r.proceeds, vat: r.vat, vat_entry: r.vat_entry ?? '' }],
+        { ...opts }
+      );
+      const err = process.stderr;
+      err.write(`${t('assets.asset.sale_apply.done', said(r))}\n`);
+      if (dryRun) err.write(deps.palette.dim(`${t('dry_run_rolled_back')}\n`));
+      if (opts.idempotencyKey) err.write(deps.palette.dim(`  ${t('assets.asset.sale_apply.key_unneeded')}\n`));
       return ExitCode.OK;
     })
   );

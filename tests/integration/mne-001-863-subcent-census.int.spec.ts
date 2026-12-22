@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase, enterTenant, withTransaction } from '../../src/database/connection.js';
 import {
-  acceptSealOverUnsealedMonths, crearInquilino, closeOverEarlierOpenPeriods, type Fixture,
+  acceptSealOverUnsealedMonths, sealYearWithoutAttestations, crearInquilino, closeOverEarlierOpenPeriods, type Fixture,
 } from './helpers/tenant-fixture.js';
 import { hardClosePeriod, softClosePeriod } from '../../src/services/accounting/period-close.js';
 import { createJournalEntry, drainAttestations, postJournalEntry, reverseJournalEntry, voidJournalEntry } from '../../src/services/accounting/posting.js';
 import { JournalEntryType } from '../../src/types/index.js';
+import { insertLegacyPostedEntry } from './helpers/legacy-entry.js';
 import { AccountingError } from '../../src/utils/errors.js';
 import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { generarBalanza, verificarBalanza } from '../../src/services/sat/anexo24/balanza-service.js';
@@ -41,25 +41,17 @@ let g: Fixture;
 
 type SeedLine = [account: string, debit: string | null, credit: string | null, usd?: string, rate?: string];
 
-/** An entry as develop posted it before MNE-001-862: inserted as it was stored, then posted. */
+/** An entry as develop posted it before MNE-001-862, written as it was stored (`insertLegacyPostedEntry`). */
 async function legacy(x: Fixture, day: string, lines: SeedLine[]): Promise<string> {
-  const id = uuidv4();
-  await query(
-    `INSERT INTO journal_entries (id, entry_number, entry_type, entity_id, fiscal_period_id, entry_date,
-       status, description, created_by, source_type)
-     VALUES ($1, $2, 'auto_invoice', $3, $4, $5::date, 'draft', 'Posted before MNE-001-862', $6, 'invoice')`,
-    [id, `OLD-${id.slice(0, 8)}`, x.entityId, x.periodos[Number(day.slice(5, 7))], day, x.userId]
-  );
-  for (const [i, [account, debit, credit, usd, rate]] of lines.entries()) {
-    await query(
-      `INSERT INTO journal_entry_lines (journal_entry_id, line_number, account_id, debit_amount, credit_amount,
-         currency_code, foreign_debit, foreign_credit, exchange_rate)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [id, i + 1, account, debit, credit, usd ? 'USD' : null, usd && debit ? usd : null, usd && credit ? usd : null, rate ?? null]
-    );
-  }
-  await postJournalEntry(id, x.userId);
-  return id;
+  const entry = await insertLegacyPostedEntry({
+    entityId: x.entityId, date: day, entryType: JournalEntryType.AUTO_INVOICE, sourceType: 'invoice', userId: x.userId,
+    description: 'Posted before MNE-001-862',
+    lines: lines.map(([account, debit, credit, usd, rate]) => ({
+      account_id: account, debit_amount: debit, credit_amount: credit, description: 'Posted before MNE-001-862',
+      ...(usd ? { currency_code: 'USD', foreign_debit: debit ? usd : null, foreign_credit: credit ? usd : null, exchange_rate: rate } : {}),
+    })),
+  });
+  return entry.id;
 }
 
 const codeOf = async (x: Fixture, accountId: string): Promise<string> =>
@@ -318,6 +310,7 @@ describe('MNE-001-863 · the year-end close a fraction stopped (MNE-001-862 part
       )).rows[0].s;
     await legacy(h, '2026-12-10', [[h.cuentas['1111'], '100.0001', null], [h.cuentas['4200'], null, '100.0001']]);
     await acceptSealOverUnsealedMonths(h);
+    await sealYearWithoutAttestations(h);
     await softClosePeriod(h.periodos[12], h.entityId, h.userId);
     const refusal = await hardClosePeriod(h.periodos[12], h.entityId, h.userId).catch((e: unknown) => e);
     expect((refusal as Error).message).toMatch(/4200 [^;]*: -0\.0001/);
