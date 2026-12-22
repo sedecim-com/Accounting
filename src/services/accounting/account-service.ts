@@ -21,8 +21,10 @@ import type {
   ResultadoValidacionAgrupador,
 } from './sat-agrupadores.js';
 import {
-  CASH_FLOW_ACTIVITIES, IVA_CREDIT_DESTINATIONS, type Account, type CashFlowActivity, type IvaCreditDestination,
+  CASH_FLOW_ACTIVITIES, IVA_CREDIT_DESTINATIONS, INCOME_STATEMENT_CATEGORIES, type Account, type CashFlowActivity,
+  type IncomeStatementCategory, type IvaCreditDestination,
 } from '../../types/index.js';
+import { CASH_FLOW_INTEREST, type CashFlowInterest } from '../../types/index.js';
 
 // ============================================================
 // CHART OF ACCOUNTS — domain service
@@ -589,11 +591,31 @@ export interface GovernanceFlags {
    */
   cash_flow_activity?: CashFlowActivity | null;
   /**
+   * MNE-001-870: `financing` presents the account in the financing result of
+   * the income statement; null clears it, back to its fs_category.
+   */
+  income_statement_category?: IncomeStatementCategory | null;
+  /**
    * Decision review #1516: which acts the expense on this account serves (LIVA
    * art. 5o. fr. V inc. a, b, c); null clears it, read as mixed.
    */
   iva_credit_destination?: IvaCreditDestination | null;
+  /**
+   * MNE-001-1172: interest `received` (an income account) or `paid` (an
+   * expense account); null clears it, back to net income.
+   */
+  cash_flow_interest?: CashFlowInterest | null;
 }
+
+/**
+ * MNE-001-1172: the one account type each interest mark goes on. Received
+ * interest is income and paid interest is expense; the other way round the
+ * statement would present it with the wrong sign in its section.
+ */
+const INTEREST_TYPE: Readonly<Record<CashFlowInterest, ReadonlySet<string>>> = {
+  received: new Set(['revenue']),
+  paid: new Set(['expense']),
+};
 
 /**
  * Decision review #1516: the account types a bill line posts to (an expense,
@@ -637,6 +659,9 @@ export async function assertEntityAdministrator(
  */
 const ACTIVITY_TYPES: ReadonlySet<string> = new Set(['asset', 'liability', 'contra_liability']);
 
+/** MNE-001-870: the account types the income statement reads. */
+const INCOME_STATEMENT_TYPES: ReadonlySet<string> = new Set(['revenue', 'expense']);
+
 /** The account types a monetary item can be: the balance sheet's, assets and liabilities with their contras. */
 const MONETARY_TYPES: ReadonlySet<string> = new Set(['asset', 'liability', 'contra_asset', 'contra_liability']);
 
@@ -649,7 +674,7 @@ export async function setAccountGovernance(
   const keys = Object.keys(flags) as (keyof GovernanceFlags)[];
   if (keys.length === 0) {
     throw new ValidationError(
-      'Ninguna bandera de gobierno dada. Una de: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, iva-credit.'
+      'Ninguna bandera de gobierno dada. Una de: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, income-statement-category, iva-credit, cash-flow-interest.'
     );
   }
   if (flags.currency_code != null && !/^[A-Z]{3}$/.test(flags.currency_code)) {
@@ -661,11 +686,25 @@ export async function setAccountGovernance(
       params: { value: String(flags.cash_flow_activity), known: CASH_FLOW_ACTIVITIES.join(', ') },
     });
   }
+  const category = flags.income_statement_category;
+  if (category != null && !(INCOME_STATEMENT_CATEGORIES as readonly string[]).includes(category)) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.account_income_statement_category_unknown',
+      params: { value: String(category), known: INCOME_STATEMENT_CATEGORIES.join(', ') },
+    });
+  }
   const destination = flags.iva_credit_destination;
   if (destination != null && !(IVA_CREDIT_DESTINATIONS as readonly string[]).includes(destination)) {
     throw new ValidationError({
       key: 'error.VALIDATION_ERROR.account_iva_credit_destination_unknown',
       params: { value: String(destination), known: IVA_CREDIT_DESTINATIONS.join(', ') },
+    });
+  }
+  const interest = flags.cash_flow_interest;
+  if (interest != null && !(CASH_FLOW_INTEREST as readonly string[]).includes(interest)) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.account_cash_flow_interest_unknown',
+      params: { value: String(interest), known: CASH_FLOW_INTEREST.join(', ') },
     });
   }
 
@@ -720,6 +759,14 @@ export async function setAccountGovernance(
       });
     }
 
+    // MNE-001-870: only an account of the income statement has a place in its levels.
+    if (category != null && !INCOME_STATEMENT_TYPES.has(cuenta.account_type)) {
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.account_income_statement_category_not_income',
+        params: { code: cuenta.code, type: cuenta.account_type },
+      });
+    }
+
     if (destination !== undefined) {
       await assertEntityAdministrator(client, userId, cuenta.entity_id, cuenta.code);
       if (destination !== null && !IVA_DESTINATION_TYPES.has(cuenta.account_type)) {
@@ -728,6 +775,13 @@ export async function setAccountGovernance(
           params: { code: cuenta.code, type: cuenta.account_type },
         });
       }
+    }
+
+    if (interest != null && !INTEREST_TYPE[interest].has(cuenta.account_type)) {
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.account_cash_flow_interest_wrong_type',
+        params: { code: cuenta.code, type: cuenta.account_type },
+      });
     }
 
     const sets: string[] = [];

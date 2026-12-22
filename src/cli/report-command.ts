@@ -18,6 +18,7 @@ import {
   type TrialBalanceOptions,
 } from '../services/reporting/report-service.js';
 import { compareBasisOf, withComparative, type CompareBasis } from '../services/reporting/comparative.js';
+import { INCOME_STATEMENT_LAYOUT, isIncomeStatementLevel } from '../services/reporting/income-statement-levels.js';
 import {
   refreshReportingViews,
   getReportingViewStatus,
@@ -68,8 +69,9 @@ function balanceSheetName(value: string, row: Row): string {
   return value;
 }
 
-/** The income statement's `name`: the section total, or the bottom line. */
+/** The income statement's `name`: a level (MNE-001-870), the section total, or the bottom line. */
 function incomeStatementName(value: string, row: Row): string {
+  if (row.line === 'level') return reportSectionLabel(keyOf(row.section));
   if (row.line !== 'total') return value;
   return row.section === ''
     ? t('report.net_income')
@@ -207,10 +209,27 @@ function balanceSheetRows(bs: BalanceSheetReport): Row[] {
   return rows;
 }
 
-/** The income statement as rows: each section's accounts, its total, and the net (MNE-001-872 reuses it for the prior report). */
+/**
+ * The income statement as rows, in the NIF B-3 levels the panel chose
+ * (MNE-001-870): each section's accounts and its total, each level after what
+ * it closes, the financing result as a level of its own, and the net last.
+ * MNE-001-872 reuses it for the prior report.
+ */
 function incomeStatementRows(is: IncomeStatementReport): Row[] {
   const rows: Row[] = [];
-  for (const section of [is.revenue, is.expenses]) {
+  const { sections, levels } = is.presentation;
+  const levelOf: Record<string, string | null> = {
+    gross_profit: levels.gross_profit,
+    operating_profit: levels.operating_profit,
+    profit_before_tax: levels.profit_before_tax,
+  };
+  for (const key of INCOME_STATEMENT_LAYOUT[is.presentation.classification]) {
+    if (isIncomeStatementLevel(key)) {
+      rows.push({ section: key, code: '', name: '', amount: levelOf[key] ?? '', line: 'level' });
+      continue;
+    }
+    const section = sections.find((s) => s.key === key);
+    if (!section) continue;
     for (const account of section.accounts) {
       rows.push({
         section: section.key, code: account.code, name: account.name,
@@ -219,7 +238,7 @@ function incomeStatementRows(is: IncomeStatementReport): Row[] {
     }
     rows.push({
       section: section.key, code: '', name: '',
-      amount: section.total, line: 'total',
+      amount: section.total, line: section.key === 'financing' ? 'level' : 'total',
     });
   }
   rows.push({ section: '', code: '', name: '', amount: is.net_income, line: 'total' });
@@ -633,6 +652,9 @@ export function registerReportCommand(program: Command, deps: ReportCommandDeps)
         labelled: { section: sectionOf, name: incomeStatementName },
       });
       if (is.closing) note(is.closing.note);
+      note(
+        t(is.presentation.classification === 'by_nature' ? 'report.income_statement.by_nature' : 'report.income_statement.by_function')
+      );
       note(
         t('report.income_summary', {
           revenue: is.revenue.total,

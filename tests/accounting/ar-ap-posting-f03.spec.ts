@@ -605,6 +605,12 @@ describe('MNE-001-581 · la corrección de una reversa saca de 2125 lo que ning�
     // MNE-001-1195: the reversal's day, never the process clock.
     expect(mockCreate.mock.calls[0][1]).toBe(EVENT_DAY);
   });
+
+  it('MNE-001-1006: cuts a computed fraction to the cent itself, since its source type may post a stored one', async () => {
+    await postReceiptReversalVatEntry(fakeClient(), payment(), '32.0049', 'CN-001', USER, EVENT_DAY);
+
+    expect(lines().map((l) => [l.debit_amount, l.credit_amount])).toEqual([['32.0000', null], [null, '32.0000']]);
+  });
 });
 
 describe('MNE-001-593 · la reversa saca de 2150 lo que una nota restituyó del efectivo que el cobro guardaba a cuenta', () => {
