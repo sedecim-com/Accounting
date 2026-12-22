@@ -3,6 +3,7 @@ import {
   analizarFecha,
   fechaDeOperacionMt940,
 } from '../../../../src/services/banking/parsers/fecha.js';
+import { textIn } from '../../../../src/utils/errors.js';
 
 describe('analizarFecha con formato declarado', () => {
   it('lee DD/MM/YYYY', () => {
@@ -35,7 +36,7 @@ describe('analizarFecha con formato declarado', () => {
   it('rechaza la fecha que tiene forma pero no existe en el calendario', () => {
     const r = analizarFecha('31/02/2026', 'DD/MM/YYYY');
     expect(r).toMatchObject({ ok: false });
-    expect(!r.ok && r.motivo).toMatch(/calendario/);
+    expect(!r.ok && textIn(r.motivo, 'en')).toMatch(/calendar/);
   });
 
   it('acepta el 29 de febrero sólo en año bisiesto', () => {
@@ -63,8 +64,8 @@ describe('analizarFecha en automático', () => {
   it('CONFIESA la fecha ambigua en vez de elegir en silencio', () => {
     const r = analizarFecha('03/04/2026');
     expect(r).toMatchObject({ ok: true, valor: '2026-04-03' });
-    expect(r.ok && r.aviso).toMatch(/ambigua/);
-    expect(r.ok && r.aviso).toMatch(/formatoFecha/);
+    expect(r.ok && r.avisos?.map((w) => textIn(w, 'en')).join()).toMatch(/ambiguous/);
+    expect(r.ok && r.avisos?.map((w) => textIn(w, 'en')).join()).toMatch(/formatoFecha/);
   });
 
   it('lee YYYYMMDD y el mes en letras', () => {

@@ -7888,6 +7888,8 @@ Commands:
   dispose|dar-de-baja [options] <asset>  Take an asset off the books, scrapped, donated, lost or sold: leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the result, a loss with no proceeds, a gain or a loss on a sale
   restore|restaurar [options] <asset>    Undo an approved disposal: reverses its entry and gives the asset back the state it had, cost and accumulated depreciation included, in one step
   sale|venta                             The sale of a disposed asset and the CFDI issued for it
+  list|listar [options]                  The asset register: cost, accumulated depreciation (opening and posted) and book value, per asset
+  show|ver [options] <asset>             One asset: its cost, its accumulated depreciation (the opening one and what this system posted) and its book value
   book|libro                             The two depreciation books: the one the panel posts and the one kept beside it unposted
   category|categoria                     Asset classes: useful life, LISR rate and the three default accounts
   help [command]                         display help for command
@@ -7922,6 +7924,7 @@ Options:
   --capitalized <yes|no>                   whether the cost is ALREADY charged to the asset account in the ledger — no default
   --source-entry <id>                      the journal entry the cost already sits in, when it is known
   --salvage <amount>                       residual value at the end of its life (default 0)
+  --opening-accumulated <amount>           accumulated depreciation the asset already carries in the opening balance, when it was depreciated in another system: recorded, not posted; the run depreciates what is left
   --life-years <n>                         useful life in years
   --life-months <n>                        useful life in months; years are the ceiling of months over twelve
   --method <method>                        BOOK depreciation method: straight_line, declining_balance_150, declining_balance_200, sum_of_years_digits, macrs
@@ -7953,6 +7956,9 @@ Examples:
   # exact amount still to be posted, because the credit side (bank, payables or
   # capital) is not something the register can guess.
   mnemosine asset create "Servidor Dell PowerEdge T360" --category "Equipo de Cómputo" --cost 62500.00 --acquired 2026-07-15 --capitalized no --life-years 4 --salvage 6250.00
+  # Bought before this system: its opening balance already carries 72,000.00 of
+  # accumulated depreciation. Recorded, not posted; the run depreciates the rest.
+  mnemosine asset create "Torno CNC" --category "Maquinaria y Equipo" --cost 240000.00 --acquired 2024-01-15 --capitalized yes --opening-accumulated 72000.00
 ```
 
 ### `mnemosine asset edit` (alias: editar)
@@ -8169,6 +8175,65 @@ Examples:
     mnemosine asset sale apply AF-2026-00007 --cfdi-uuid 6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D --reason "The invoice of the sale was issued" --dry-run
   Then link it:
     mnemosine asset sale apply AF-2026-00007 --cfdi-uuid 6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D --reason "The invoice of the sale was issued"
+```
+
+### `mnemosine asset list` (alias: listar)
+
+```
+Usage: mnemosine asset list|listar [options]
+
+The asset register: cost, accumulated depreciation (opening and posted) and book
+value, per asset
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  -n, --limit <n>                          maximum rows to return
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -s, --status <status>                    only the assets in this status: active, inactive, disposed, fully_depreciated
+  -h, --help                               display help for command
+
+The accumulated depreciation is the opening one the asset entered with plus its live rows, what the ledger holds; the book value is the cost less both. Nothing is written.
+
+Examples:
+  The assets in use:
+    mnemosine asset list --status active
+  As a file:
+    mnemosine asset list --format csv -o activos.csv
+```
+
+### `mnemosine asset show` (alias: ver)
+
+```
+Usage: mnemosine asset show|ver [options] <asset>
+
+One asset: its cost, its accumulated depreciation (the opening one and what this
+system posted) and its book value
+
+Arguments:
+  asset                                    the asset: its number in the register or its id
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+The accumulated depreciation is the opening one the asset entered with plus its live rows, what the ledger holds; the book value is the cost less both. Nothing is written.
+
+Examples:
+  mnemosine asset show AF-2026-00007
+  mnemosine asset show AF-2026-00007 --json
 ```
 
 ### `mnemosine asset book` (alias: libro)

@@ -157,6 +157,12 @@ provides:
     # nothing; `command` names the document's own door (`invoice void`, `bill void`,
     # `receipt reverse`, `payment reverse`, ...). A manual entry, an issued credit note's
     # and any other source are reversed and voided as before.
+    # CONTRACT (MNE-001-1186, breaking by refusal, only while the entity's panel key
+    # `segregacion_de_funciones` is on `exigir`): POST /v1/journal-entries/:id/reverse and
+    # /:id/void answer 422 SOD_QUIEN_CREA_NO_POSTEA, key
+    # `error.SOD_QUIEN_CREA_NO_POSTEA.imported_entry` {entry, batch}, to whoever imported the
+    # batch the entry came from (source_type import_batch), and write nothing; another user
+    # undoes it. With the key off (its default) or on `alertar` both answer as before.
     # CONTRACT (MNE-001-953): POST /v1/bills and POST /v1/bills/:id/approve answer 409
     # RESOURCE_ALREADY_EXISTS, key `bill.duplicate_vendor_invoice.refused`, when a live bill
     # (not void or cancelled) of the same vendor carries the same vendor_invoice_number,
