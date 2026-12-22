@@ -26,6 +26,11 @@ import { HELD_RESTITUTION_TAG } from '../payments/customer-advance.js';
 import { sqlKeepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { minorUnitDecimalsSql } from '../fx/conversion.js';
 import { comparedRange, dayBefore, priorPeriodCutoff, yearEarlier, type CompareBasis } from './comparative.js';
+import {
+  buildIncomeStatementPresentation,
+  readIncomeStatementClassification,
+  type IncomeStatementPresentation,
+} from './income-statement-levels.js';
 
 // ============================================================
 // REPORTING — domain service
@@ -309,6 +314,14 @@ export interface TrialBalanceFilters extends RangoConsultado {
    * read zero income (MNE-001-059).
    */
   excludeClosingEntries?: boolean;
+  /**
+   * Leaves out every entry that was reversed and every reversal, wherever its
+   * mirror falls. What a figure counts as standing, not a presentation
+   * choice: the PTU the year provisioned is the provision's credits net of
+   * the accruals undone by reversal (MNE-001-849). The totals then no longer
+   * tie to the ledger of the range, so no report surface asks for it.
+   */
+  excludeReversedPairs?: boolean;
 }
 
 /** Builds the `AND …` fragment that lives INSIDE the (jel JOIN je) pair. */
@@ -379,7 +392,8 @@ export async function queryTrialBalanceRows(
     filters.excludeClosingEntries || (criterio && !criterio.enBalanza) ? predicadoSinCierre() : '';
   // Unidos sin dejar un hueco cuando uno de los dos falta: los predicados del
   // par (jel JOIN je) se leen —y se prueban— como una sola cadena.
-  const jeFilters = [periodFilter, closingFilter].filter((p) => p !== '').join(' ');
+  const reversedFilter = filters.excludeReversedPairs ? 'AND je.reversed_by_entry_id IS NULL AND NOT je.is_reversal' : '';
+  const jeFilters = [periodFilter, closingFilter, reversedFilter].filter((p) => p !== '').join(' ');
 
   // QUÉ CUENTAS ENTRAN. Va detrás de `entryFilter` porque éste ya empujó sus
   // parámetros y la numeración sigue donde él la dejó. `ignoreClosingPolicy`
@@ -1614,6 +1628,8 @@ export interface IncomeStatementQueryRow {
   name: string;
   account_type: string;
   fs_category: string | null;
+  /** Migration 397 (MNE-001-870): `financing` presents the account in the financing result. */
+  income_statement_category?: string | null;
   debit_total: string;
   credit_total: string;
 }
@@ -1655,7 +1671,7 @@ export async function queryIncomeStatementRows(
 
   const result = await query<IncomeStatementQueryRow>(
     `SELECT
-      a.account_type, a.fs_category, a.code, a.name, a.id,
+      a.account_type, a.fs_category, a.income_statement_category, a.code, a.name, a.id,
       COALESCE(SUM(COALESCE(jel.debit_amount, 0)), 0) AS debit_total,
       COALESCE(SUM(COALESCE(jel.credit_amount, 0)), 0) AS credit_total
     FROM accounts a
@@ -1671,7 +1687,7 @@ export async function queryIncomeStatementRows(
     -- porque alguien archivó la 4100 después. Ver criterio-archivadas.ts.
     WHERE a.entity_id = $1
       AND a.account_type IN ('revenue', 'expense')
-    GROUP BY a.id, a.account_type, a.fs_category, a.code, a.name
+    GROUP BY a.id, a.account_type, a.fs_category, a.income_statement_category, a.code, a.name
     ${having}
     ORDER BY a.code`,
     [entityId, opts.startDate, opts.endDate]
@@ -1794,6 +1810,8 @@ export interface IncomeStatementReport {
   revenue: IncomeStatementSection;
   expenses: IncomeStatementSection;
   net_income: string;
+  /** The same rows in the NIF B-3 levels, by function or by nature as the panel says (MNE-001-870). */
+  presentation: IncomeStatementPresentation;
   /** Presente sólo cuando el rango contiene el cierre del ejercicio. */
   closing?: AvisoDeCierre;
 }
@@ -1806,6 +1824,7 @@ export async function getIncomeStatement(
   const rows = await queryIncomeStatementRows(entityId, opts);
   const revenue = buildIncomeStatementSection(rows, 'revenue', scale);
   const expenses = buildIncomeStatementSection(rows, 'expense', scale);
+  const presentation = buildIncomeStatementPresentation(rows, await readIncomeStatementClassification(entityId), scale);
   const closing = await avisoDeCierreEnRango(
     entityId,
     { sinceDate: opts.startDate, untilDate: opts.endDate },
@@ -1818,6 +1837,7 @@ export async function getIncomeStatement(
     revenue,
     expenses,
     net_income: new Decimal(revenue.total).minus(new Decimal(expenses.total)).toFixed(scale),
+    presentation,
     ...(closing ? { closing } : {}),
   };
 }
@@ -1897,6 +1917,8 @@ export interface PeriodAccountMovementRow {
   fs_category: string | null;
   /** The section the account declares (migration 373, MNE-001-873); null keeps the rule by category. */
   cash_flow_activity?: string | null;
+  /** Interest the account holds, received or paid (migration 398, MNE-001-1172); null, none. */
+  cash_flow_interest?: string | null;
   debit_total: string;
   credit_total: string;
 }
@@ -1917,7 +1939,7 @@ export async function queryPeriodMovementByAccount(
 
   const r = await query<PeriodAccountMovementRow>(
     `SELECT a.id AS account_id, a.code, a.name,
-            a.account_type, a.account_subtype, a.fs_category, a.cash_flow_activity,
+            a.account_type, a.account_subtype, a.fs_category, a.cash_flow_activity, a.cash_flow_interest,
             COALESCE(SUM(COALESCE(jel.debit_amount, 0)), 0)::text AS debit_total,
             COALESCE(SUM(COALESCE(jel.credit_amount, 0)), 0)::text AS credit_total
        FROM accounts a
@@ -1931,7 +1953,8 @@ export async function queryPeriodMovementByAccount(
          ON jel.account_id = a.id
       WHERE a.entity_id = $1
         AND NOT (a.id = ANY($4::uuid[]))
-      GROUP BY a.id, a.code, a.name, a.account_type, a.account_subtype, a.fs_category, a.cash_flow_activity
+      GROUP BY a.id, a.code, a.name, a.account_type, a.account_subtype, a.fs_category, a.cash_flow_activity,
+               a.cash_flow_interest
      HAVING COALESCE(SUM(COALESCE(jel.debit_amount, 0)), 0) <> 0
          OR COALESCE(SUM(COALESCE(jel.credit_amount, 0)), 0) <> 0
       ORDER BY a.code`,

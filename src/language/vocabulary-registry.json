@@ -2846,7 +2846,7 @@
       "where": "provision_ptu_mensual",
       "es": "provision_ptu_mensual",
       "en": "monthly_ptu_accrual",
-      "why": "PTU stays: it is the official acronym of the profit sharing of LFT art. 117 and has no English equivalent a Mexican accountant would recognise. `accrual` for the policy, as in `employer_contribution_accrual`. Read by provisions-run.ts:215."
+      "why": "PTU stays: it is the official acronym of the profit sharing of LFT art. 117 and has no English equivalent a Mexican accountant would recognise. `accrual` for the policy, as in `employer_contribution_accrual`. Read by provisions-run.ts (`criteriosDeLaProvision`, to declare it) and by ptu.ts (`readPtuMonthly`, the leaf `ptu accrue`, MNE-001-849)."
     },
     {
       "class": "policy-key",
@@ -4169,6 +4169,30 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "A number, not vocabulary: the calendar year, divided by `dailyWageFromAnnualSalary` and compared as a literal by `readDailySalaryDivisor`."
+    },
+    {
+      "class": "policy-key",
+      "where": "income_statement_classification",
+      "es": "income_statement_classification",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-870): whether the income statement presents its costs and expenses by function or by nature (NIF B-3). Read by `readIncomeStatementClassification` (reporting/income-statement-levels.ts)."
+    },
+    {
+      "class": "policy-value",
+      "where": "income_statement_classification/by_function",
+      "es": "by_function",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the cost of sales apart from the operating expenses, with the gross profit; compared as a literal by `readIncomeStatementClassification` and keys `INCOME_STATEMENT_LAYOUT`."
+    },
+    {
+      "class": "policy-value",
+      "where": "income_statement_classification/by_nature",
+      "es": "by_nature",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the costs and expenses by what was consumed, with no cost of sales line; compared as a literal by `readIncomeStatementClassification` and keys `INCOME_STATEMENT_LAYOUT`."
     },
     {
       "class": "policy-value",

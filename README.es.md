@@ -1,6 +1,6 @@
 # mnemosine
 
-> Gemela en español de [`README.md`](README.md) · source_sha: d54aa9619ad2ee5dada9201401980fdf85e962d9
+> Gemela en español de [`README.md`](README.md) · source_sha: 00dc481aa89d76777255fc06fc6a6650e59199aa
 
 > Agente contable de partida doble para despachos en México, desde la terminal · Tier-1 · Dominio: contabilidad · Owner: @vic2099 · Ficha: [`catalog-info.yaml`](catalog-info.yaml)
 
@@ -127,6 +127,10 @@ Se dice aquí porque descubrirlo leyendo el código sería peor:
 ---
 
 ## Arranque rápido
+
+Esta sección prepara un checkout de **desarrollo**. Para instalar una versión
+etiquetada en el equipo de un despacho, en modo de producción, sigue
+[`docs/wiki/Production-install.es.md`](docs/wiki/Production-install.es.md).
 
 **Requisitos:** Node ≥ 22.12 (`engines` lo exige), PostgreSQL 15. Redis es opcional
 (caché y limitador; el CLI no lo necesita).
