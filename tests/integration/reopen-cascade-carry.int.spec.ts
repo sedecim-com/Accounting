@@ -1,6 +1,6 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import {
-  acceptSealOverUnsealedMonths, crearInquilino, closeOverEarlierOpenPeriods, type Fixture,
+  acceptSealOverUnsealedMonths, sealYearWithoutAttestations, crearInquilino, closeOverEarlierOpenPeriods, type Fixture,
 } from './helpers/tenant-fixture.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
@@ -138,6 +138,7 @@ describe('the cascade follows the books order through period 13', () => {
     enterTenant(f.tenantId);
     // January to November 2025 are never closed here: the cascade is the subject.
     await acceptSealOverUnsealedMonths(f);
+    await sealYearWithoutAttestations(f);
     await createFiscalYear(f.entityId, 2025, new Date('2026-09-28T12:00:00Z'));
     const r = await query<{ period_number: number; id: string }>(
       `SELECT fp.period_number, fp.id FROM fiscal_periods fp

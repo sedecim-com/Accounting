@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { Command } from 'commander';
-import { crearInquilino, closeOverEarlierOpenPeriods, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, sealYearWithoutAttestations, closeOverEarlierOpenPeriods, type Fixture } from './helpers/tenant-fixture.js';
 import { query, withTransaction, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import {
@@ -238,6 +238,7 @@ describe('a year created without opening balances, with a movement already poste
     // It closes a later month with the ones before it open: the order of the
     // closes is not what this spec tests (MNE-001-950).
     await closeOverEarlierOpenPeriods(f);
+    await sealYearWithoutAttestations(f);
     enterTenant(f.tenantId);
     await bookAndSeal(f);
     await createYearWithoutCarry(f, NEXT);
@@ -356,6 +357,7 @@ describe('a year created without opening balances, with a movement already poste
   it('January is what a year created after the seal has, account by account and column by column', async () => {
     const reference = await crearInquilino('645 created after the seal');
     await closeOverEarlierOpenPeriods(reference);
+    await sealYearWithoutAttestations(reference);
     enterTenant(reference.tenantId);
     await bookAndSeal(reference);
     await createFiscalYear(reference.entityId, NEXT, NOW);
@@ -395,6 +397,7 @@ describe('refusals that need nothing sealed', () => {
   beforeAll(async () => {
     f = await crearInquilino('645 nothing sealed');
     await closeOverEarlierOpenPeriods(f);
+    await sealYearWithoutAttestations(f);
     enterTenant(f.tenantId);
     await createFiscalYear(f.entityId, SEALED, NOW);
     await createFiscalYear(f.entityId, NEXT, NOW);
