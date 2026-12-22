@@ -191,7 +191,8 @@ describe('asset_sale_restore_iva', () => {
     expect(lineOf(mar, vanA)).toMatchObject([{ breakdown: { tasa16: { iva: '-16000.0000' } } }]);
     for (const p of [feb, mar, apr]) {
       expect(tieOut(p)).toBeUndefined();
-      expect(codes(p).filter((c) => c.startsWith('IVA-WP-ASSET-'))).toEqual([]);
+      // April counts the second disposal of February's CFDI, and names its date (MNE-001-1062).
+      expect(codes(p).filter((c) => c.startsWith('IVA-WP-ASSET-'))).toEqual(p === apr ? ['IVA-WP-ASSET-SALE-CFDI-OTHER-MONTH'] : []);
     }
   }, 120_000);
 
