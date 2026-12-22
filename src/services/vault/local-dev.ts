@@ -24,8 +24,6 @@ const KEY_BYTES = 32;
 export interface LocalDevVaultOptions {
   /** Vault directory. Default: .mnemosine-vault (gitignored). */
   dir?: string;
-  /** Escape hatch for tests only; never in a real deployment. */
-  allowInProduction?: boolean;
 }
 
 export class LocalDevVault implements SecretVault {
@@ -33,7 +31,7 @@ export class LocalDevVault implements SecretVault {
   private readonly dir: string;
 
   constructor(opts: LocalDevVaultOptions = {}) {
-    if (process.env.NODE_ENV === 'production' && !opts.allowInProduction) {
+    if (process.env.NODE_ENV === 'production') {
       throw new SecretVaultError(
         'LocalDevVault must NOT be used in production: the key lives on disk next to the data. ' +
           'Configure VAULT_BACKEND=aws-secrets-manager.'
