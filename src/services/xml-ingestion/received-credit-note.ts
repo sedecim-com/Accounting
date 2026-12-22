@@ -13,6 +13,11 @@ import { TIPO_RELACION, relationsOf } from './cfdi-facts.js';
 // credit of the note's month, the unpaid share was never creditable (LIVA
 // arts. 5 fr. III and 7; decided in #692 on 2026-11-17).
 //
+// MNE-001-1219 (#1075): a bill whose VAT was never credited (a non-deductible
+// one, a third party's debt, one reclassified as non-deductible) or only in
+// part (a split meal) gets that VAT, and the cost, back out of the accounts
+// that took them: nothing of it comes off 1130 (LIVA art. 5o. fr. I).
+//
 // MNE-001-898 (#1074): a note that names several bills of the entity is
 // spread over them as the panel key `received_credit_note_spread` says, and
 // each share is the note of one bill under the same rule. The CFDI does not
