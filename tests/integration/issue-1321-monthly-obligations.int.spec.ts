@@ -251,7 +251,9 @@ describe('a month filed well', () => {
 
     const m = await month('2026-04');
     expect(m.iva_monthly).toMatchObject({ declared: '1387.00', books: '1387.00', findings: [] });
-    expect(m.withholdings).toMatchObject({ applies: 'no', status: 'waived' });
+    // Nothing withheld: the law asks for no return, the compliance opinion may. It is named, and it does not fail the check.
+    expect(m.withholdings).toMatchObject({ applies: 'unknown', status: 'due', why: { key: 'obligation.why.withholdings_nothing' } });
+    expect(notes(m.withholdings)).toEqual(['not_filed_applies_unknown']);
     // Filed on the 20th: in time by the sixth digit alone, and the list says so.
     expect(notes(m.isr_provisional)).toEqual(['extension_used']);
     expect(notes(m.e_accounting)).toEqual(['no_file_generated']);

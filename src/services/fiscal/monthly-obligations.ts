@@ -214,7 +214,8 @@ async function ivaByTheBooks(r: Reading): Promise<BooksView> {
     return { applies: moved && !otherTerm ? 'yes' : 'unknown', why, notCompared: paper.refused };
   }
   if (!moved && !r.booked) return { applies: 'unknown', why: says('obligation.why.month_not_booked'), figure: figureOf(paper.section) };
-  if (!moved) return { applies: 'no', why: says('obligation.why.iva_nothing'), figure: figureOf(paper.section) };
+  // CFF art. 31 asks for no return without tax or credit, but the compliance opinion checks that it was filed (RMF 2.1.36): never a plain «no».
+  if (!moved) return { applies: 'unknown', why: says('obligation.why.iva_nothing'), figure: figureOf(paper.section) };
   return { applies: otherTerm ? 'unknown' : 'yes', why: otherTerm ?? says('obligation.why.iva'), figure: figureOf(paper.section) };
 }
 
@@ -308,7 +309,7 @@ async function withholdingsByTheBooks(r: Reading): Promise<BooksView> {
   const withheldVat = vat.length > 0 && vat.every((id) => !isr.includes(id)) ? await total(vat) : undefined;
   if (figure.cents.greaterThan(0)) return { applies: 'yes', why: says('obligation.why.withholdings'), figure, withheldVat };
   return r.booked
-    ? { applies: 'no', why: says('obligation.why.withholdings_nothing'), figure, withheldVat }
+    ? { applies: 'unknown', why: says('obligation.why.withholdings_nothing'), figure, withheldVat }
     : { applies: 'unknown', why: says('obligation.why.month_not_booked'), figure, withheldVat };
 }
 
