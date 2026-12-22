@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import { ValidationError } from '../../../utils/errors.js';
+import { type KeyedText, ValidationError } from '../../../utils/errors.js';
 import { crearAvisos, recortar, type ColectorAvisos } from './avisos.js';
 import { analizarFecha } from './fecha.js';
 import { analizarImporte, combinarCargoAbono } from './importe.js';
@@ -74,7 +74,7 @@ export function leerCsv(entrada: string | Buffer, opciones: OpcionesCsv = {}): E
   // codificación definitiva la manda el perfil, que aún no se conoce.
   const exploratoria = decodificar(entrada, opciones.codificacion ?? 'auto');
   if (exploratoria.texto.trim() === '') {
-    throw new ValidationError('El archivo está vacío: no tiene ni una línea que leer.');
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_file.empty' });
   }
 
   const perfil = resolverPerfil(exploratoria.texto, opciones.perfil, registro);
@@ -94,20 +94,23 @@ export function leerCsv(entrada: string | Buffer, opciones: OpcionesCsv = {}): E
 
   const encabezado = ubicarEncabezado(filas, perfil);
   if (!encabezado) {
-    throw new ValidationError(
-      `El perfil «${perfil.nombre}» no reconoce este archivo: no encontró sus columnas ` +
-        `requeridas (${describirRequeridas(perfil)}) en las primeras ` +
-        `${perfil.filaEncabezado + perfil.maxDesplazamientoEncabezado} filas.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_file.profile_does_not_match',
+      params: {
+        profile: perfil.nombre,
+        columns: describirRequeridas(perfil),
+        rows: perfil.filaEncabezado + perfil.maxDesplazamientoEncabezado,
+      },
+    });
   }
   if (encabezado.linea !== perfil.filaEncabezado) {
-    avisos.agregar(
-      `El perfil «${perfil.nombre}» espera el encabezado en la fila ${perfil.filaEncabezado} y se ` +
-        `encontró en la ${encabezado.linea}.`
-    );
+    avisos.agregar({
+      key: 'bank.reader.csv.header_moved',
+      params: { profile: perfil.nombre, expected: perfil.filaEncabezado, found: encabezado.linea },
+    });
   }
   duplicadosDeEncabezado(encabezado).forEach((d) =>
-    avisos.agregar(`La columna «${d}» aparece más de una vez en el encabezado; se usó la primera.`)
+    avisos.agregar({ key: 'bank.reader.csv.column_repeated', params: { column: d } })
   );
 
   const columnas = resolverColumnas(perfil.columnas, encabezado);
@@ -146,14 +149,11 @@ export function leerCsv(entrada: string | Buffer, opciones: OpcionesCsv = {}): E
 
   if (!extracto.moneda && perfil.monedaAsumida) {
     extracto.moneda = perfil.monedaAsumida;
-    avisos.agregar(
-      `El archivo no declara moneda; se asumió ${perfil.monedaAsumida} porque lo dice el perfil ` +
-        `«${perfil.nombre}». Verifícalo si la cuenta opera en otra divisa.`
-    );
+    avisos.agregar({ key: 'bank.reader.csv.currency_assumed', params: { currency: perfil.monedaAsumida, profile: perfil.nombre } });
   }
 
   if (lineas.length === 0) {
-    avisos.agregar('El archivo tiene encabezado pero ninguna fila de movimiento legible.');
+    avisos.agregar({ key: 'bank.reader.csv.no_rows' });
   } else {
     const fechas = lineas.map((l) => l.fecha);
     extracto.periodoInicio = fechas.reduce((a, b) => (a < b ? a : b));
@@ -202,22 +202,22 @@ export function detectarPerfilCsv(
 
   if (elegibles.length === 0) {
     const primera = tokenizar(texto, ',').filas.find((f) => f.texto.trim() !== '');
-    throw new ValidationError(
-      'Ningún perfil reconoce este archivo. ' +
-        `Encabezado visto: «${recortar(primera?.texto ?? '(archivo vacío)')}». ` +
-        `Perfiles disponibles: ${perfiles.map((p) => p.nombre).join(', ')}. ` +
-        'Fija uno con --profile o crea el que falta con `bank format create --file <muestra>`.'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_file.no_profile',
+      params: {
+        header: primera ? recortar(primera.texto) : 'none',
+        profiles: perfiles.map((p) => p.nombre).join(', '),
+      },
+    });
   }
 
   const maximo = Math.max(...elegibles.map((c) => c.columnasReconocidas));
   const mejores = elegibles.filter((c) => c.columnasReconocidas === maximo);
   if (mejores.length > 1) {
-    throw new ValidationError(
-      `El archivo casa con ${mejores.length} perfiles a la vez ` +
-        `(${mejores.map((c) => c.perfil.nombre).join(', ')}) y ninguno es más específico. ` +
-        'Elige uno con --profile: importar con el perfil equivocado no falla, entra torcido.'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_file.several_profiles',
+      params: { count: mejores.length, profiles: mejores.map((c) => c.perfil.nombre).join(', ') },
+    });
   }
   return mejores[0];
 }
@@ -232,9 +232,10 @@ function resolverPerfil(
 
   const encontrado = perfilPorNombre(pedido, registro);
   if (!encontrado) {
-    throw new ValidationError(
-      `No existe el perfil «${pedido}». Disponibles: ${registro.map((p) => p.nombre).join(', ')}.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_file.profile_unknown',
+      params: { profile: pedido, profiles: registro.map((p) => p.nombre).join(', ') },
+    });
   }
   return encontrado;
 }
@@ -373,26 +374,42 @@ function leerFila(
   const celda = (indice: number | undefined): string =>
     indice === undefined ? '' : (fila.celdas[indice] ?? '').trim();
 
-  const rechazar = (motivo: string): null => {
+  const rechazar = (motivo: KeyedText): null => {
     // La fila se cita entera: un aviso que dice «fila 34 inválida» obliga a
     // abrir el archivo, y uno que dice qué había no.
-    avisos.agregar(`Línea ${fila.linea}: ${motivo}. Se omitió: «${recortar(fila.texto)}».`);
+    avisos.agregar({
+      key: 'bank.reader.csv.row_left_out',
+      params: { line: fila.linea, row: recortar(fila.texto) },
+      lists: { reason: { join: '', items: [motivo] } },
+    });
     return null;
   };
 
   const fecha = analizarFecha(celda(columnas.fecha), perfil.formatoFecha);
   if (!fecha.ok) return rechazar(fecha.motivo);
-  if (fecha.aviso) avisos.agregar(`Línea ${fila.linea}: ${fecha.aviso}`);
+  if (fecha.avisos) avisos.agregar({
+    key: 'bank.reader.line',
+    params: { line: fila.linea },
+    lists: { warning: { join: ' ', items: fecha.avisos } },
+  });
 
   const importe = leerImporte(celda, perfil, columnas);
   if (!importe.ok) return rechazar(importe.motivo);
-  if (importe.aviso) avisos.agregar(`Línea ${fila.linea}: ${importe.aviso}`);
+  if (importe.avisos) avisos.agregar({
+    key: 'bank.reader.line',
+    params: { line: fila.linea },
+    lists: { warning: { join: ' ', items: importe.avisos } },
+  });
 
   let fechaValor: string | undefined;
   if (columnas.fechaValor !== undefined && celda(columnas.fechaValor) !== '') {
     const fv = analizarFecha(celda(columnas.fechaValor), perfil.formatoFecha);
     if (fv.ok) fechaValor = fv.valor;
-    else avisos.agregar(`Línea ${fila.linea}: fecha valor ilegible (${fv.motivo}); se ignoró.`);
+    else avisos.agregar({
+      key: 'bank.reader.csv.value_date_unreadable',
+      params: { line: fila.linea },
+      lists: { reason: { join: '', items: [fv.motivo] } },
+    });
   }
 
   const referencia = celda(columnas.referencia) || undefined;
@@ -450,7 +467,7 @@ function leerImporte(
     const esCargo = (perfil.importe.valoresCargo ?? []).some((v) => normalizarEncabezado(v) === marca);
     const esAbono = (perfil.importe.valoresAbono ?? []).some((v) => normalizarEncabezado(v) === marca);
     if (!esCargo && !esAbono) {
-      return { ok: false, motivo: `la columna de signo dice «${celda(columnas.signo)}», que el perfil no reconoce` };
+      return { ok: false, motivo: { key: 'bank.reader.csv.sign_unknown', params: { value: celda(columnas.signo) } } };
     }
     const leido = analizarImporte(celda(columnas.importe), { ...opciones, invertirSigno: false });
     if (!leido.ok) return leido;
@@ -460,7 +477,7 @@ function leerImporte(
     // Los decimales son los que traía la celda, no dos fijos: la columna guarda
     // cuatro, y recortar aquí descuadra después la cadena de saldos por la
     // fracción de centavo que se tiró (ver `derivarSaldos`).
-    return { ok: true, valor: enMoneda(final.isZero() ? new Decimal(0) : final), aviso: leido.aviso };
+    return { ok: true, valor: enMoneda(final.isZero() ? new Decimal(0) : final), avisos: leido.avisos };
   }
 
   return analizarImporte(celda(columnas.importe), opciones);
@@ -492,10 +509,7 @@ function leerPreambulo(
     // Sin cuenta declarada la prueba de identidad no se puede correr, y esa
     // prueba es lo único que impide importar el extracto de una cuenta contra
     // otra. Vale un aviso aunque el archivo se lea perfecto.
-    avisos.agregar(
-      'No se encontró el número de cuenta en el membrete: la prueba de identidad de cuenta ' +
-        'no podrá correrse con este archivo.'
-    );
+    avisos.agregar({ key: 'bank.reader.csv.no_account_number' });
   }
 }
 
@@ -522,10 +536,7 @@ function derivarSaldos(
 
   const descendente = lineas.length > 1 && lineas[0].fecha > lineas[lineas.length - 1].fecha;
   if (descendente) {
-    avisos.agregar(
-      'El archivo viene del movimiento más reciente al más antiguo; los saldos se derivaron de ' +
-        'los extremos por fecha, no por posición.'
-    );
+    avisos.agregar({ key: 'bank.reader.csv.newest_first' });
   }
 
   // Con varias líneas en la MISMA fecha extrema, la que lleva el saldo bueno es
@@ -542,10 +553,7 @@ function derivarSaldos(
   const saldoFinal = saldos[iUltima];
   const saldoPrimera = saldos[iPrimera];
   if (saldoFinal === null || saldoPrimera === null) {
-    avisos.agregar(
-      'Hay columna de saldo pero falta el valor en algún extremo del periodo: no se derivaron ' +
-        'los saldos de apertura y cierre.'
-    );
+    avisos.agregar({ key: 'bank.reader.csv.balance_missing' });
     return;
   }
 
@@ -557,11 +565,10 @@ function derivarSaldos(
   extracto.saldoInicial = enMoneda(
     new Decimal(saldoPrimera).minus(lineas[iPrimera].importe)
   );
-  avisos.agregar(
-    `El archivo no publica saldos de estado: se DERIVARON del saldo corrido (inicial ` +
-      `${extracto.saldoInicial}, final ${extracto.saldoFinal}). Confírmalos contra el estado en ` +
-      'papel antes de cerrar la conciliación.'
-  );
+  avisos.agregar({
+    key: 'bank.reader.csv.balances_derived',
+    params: { opening: extracto.saldoInicial, closing: extracto.saldoFinal },
+  });
 }
 
 // ============================================================
@@ -579,7 +586,7 @@ function derivarSaldos(
 // que un aviso se pueda comprobar abriendo el archivo.
 // ============================================================
 
-function tokenizar(texto: string, delimitador: string): { filas: FilaCruda[]; aviso?: string } {
+function tokenizar(texto: string, delimitador: string): { filas: FilaCruda[]; aviso?: KeyedText } {
   const filas: FilaCruda[] = [];
   let celdas: string[] = [];
   let celda = '';
@@ -650,7 +657,7 @@ function tokenizar(texto: string, delimitador: string): { filas: FilaCruda[]; av
   return {
     filas,
     aviso: enComillas
-      ? `El archivo termina con una comilla sin cerrar (desde la línea ${lineaInicio}); la última fila puede haber quedado mal cortada.`
+      ? { key: 'bank.reader.csv.open_quote', params: { line: lineaInicio } }
       : undefined,
   };
 }
