@@ -704,13 +704,15 @@ export interface FixedAsset {
   useful_life_months: number;
   /** Annual tax rate as a fraction, at most the class maximum (088). */
   tax_rate?: string | null;
+  /** MNE-001-916 · The investment the tax schedule deducts when the law caps it (LISR art. 36 fr. II); NULL: the cost (396). */
+  tax_base?: string | null;
   depreciation_method: DepreciationMethod;
   book_depreciation_method: DepreciationMethod | null;
   tax_depreciation_method: DepreciationMethod | null;
   macrs_class: string | null;
   depreciation_start_date: Date;
   current_book_value: string;
-  /** MNE-001-886 · Depreciation it entered this system with (396); counted in the card, never posted here. */
+  /** MNE-001-886 · Depreciation it entered this system with (402); counted in the card, never posted here. */
   opening_accumulated_depreciation: string;
   accumulated_depreciation: string;
   last_depreciation_date: Date | null;

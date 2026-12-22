@@ -314,6 +314,8 @@ export function inputOnBase(
     convencion: criteria.convencion,
     annual_rate: taxRateForBasis(asset, base),
     investment_base: investmentBaseFor(base, started),
+    // MNE-001-916 · LISR art. 36 fr. II caps what the TAX schedule deducts; the book never sees it.
+    ...(base === 'tasa_lisr' && asset.tax_base ? { deductible_investment: asset.tax_base } : {}),
   };
 }
 

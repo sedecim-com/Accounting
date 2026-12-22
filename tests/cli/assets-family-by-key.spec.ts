@@ -53,6 +53,7 @@ vi.mock('../../src/services/assets/asset-service.js', () => ({
     politicas: { base_depreciacion: 'vida_util_nif', convencion_primer_mes: 'mes_completo' }, avisos: [],
   })),
   sembrarCategoriasDeActivo: vi.fn(),
+  AUTOMOBILE_KINDS: ['combustion', 'electric', 'hybrid'],
 }));
 vi.mock('../../src/services/assets/asset-edit.js', () => ({ editAsset: vi.fn() }));
 vi.mock('../../src/services/assets/asset-retire.js', () => ({ retireAsset: vi.fn(), undoAssetRetirement: vi.fn() }));
