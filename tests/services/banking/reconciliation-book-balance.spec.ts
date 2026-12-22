@@ -105,7 +105,7 @@ describe('the reconciliation reads its book balance through report-service (MNE-
     const { c, q, done } = open('264500.00');
     const e = await done.catch((x: unknown) => x);
     expect(e).toBeInstanceOf(ValidationError);
-    expect((e as Error).message).toContain('La línea base afirma 264500.00 al 2026-07-31 y los libros dicen 265000.00: difieren en 500.00');
+    expect((e as Error).message).toContain('The baseline states 264500.00 on 2026-07-31 and the books say 265000.00: they differ by 500.00');
     expect(booksRead.mock.calls).toEqual([[ENTITY, BANK, '2026-07-31', c]]);
     expect(q.mock.calls.filter(([s]) => String(s).includes('AS balance'))).toHaveLength(1);
     expect(pool).not.toHaveBeenCalled();
@@ -124,7 +124,7 @@ describe('the reconciliation reads its book balance through report-service (MNE-
     const { done } = open('265000.00', null);
     const e = await done.catch((x: unknown) => x);
     expect(e).toBeInstanceOf(ValidationError);
-    expect((e as Error).message).toContain('no pertenece al catálogo de esta entidad');
+    expect((e as Error).message).toContain('does not belong to the chart of this entity');
     expect(booksRead).not.toHaveBeenCalled();
   });
 

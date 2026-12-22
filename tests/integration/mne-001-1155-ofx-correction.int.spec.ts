@@ -12,7 +12,7 @@ import {
   type ResultadoImportacion,
 } from '../../src/services/banking/bank-statement-service.js';
 import { leerExtracto } from '../../src/services/banking/parsers/index.js';
-import { ConflictError } from '../../src/utils/errors.js';
+import { ConflictError, textIn } from '../../src/utils/errors.js';
 
 // ============================================================
 // MNE-001-1155 (#124, J1·13) · a bank's correction in OFX (CORRECTACTION
@@ -143,7 +143,7 @@ describe('MNE-001-1155 · an OFX bank correction replaces or deletes the movemen
       { fitid: CHECK, amount: '-200.0000', statement: first.statementId },
       { fitid: PARKING, amount: '-30.0000', statement: first.statementId },
     ].sort((a, b) => (a.fitid < b.fitid ? -1 : 1)));
-    expect(first.avisos.join('\n')).toMatch(new RegExp(`replaced FITID ${ORIGINAL}`));
+    expect(first.avisos.map((w) => textIn(w, 'en')).join('\n')).toMatch(new RegExp(`replaced FITID ${ORIGINAL}`));
   });
 
   it('a later download applies a REPLACE and a DELETE to movements of the first statement, with an audit row each', async () => {
@@ -179,7 +179,7 @@ describe('MNE-001-1155 · an OFX bank correction replaces or deletes the movemen
     expect(replaced.rows).toEqual([
       { fitid: ID('202'), amount: '1100.0000', statement: first.statementId, corrects: DEPOSIT },
     ]);
-    expect(second.avisos.join('\n')).toMatch(new RegExp(first.statementId));
+    expect(second.avisos.map((w) => textIn(w, 'en')).join('\n')).toMatch(new RegExp(first.statementId));
 
     const audit = await query<{ action: string; entity: string; old_amount: string }>(
       `SELECT action, entity_id::text AS entity, old_values->>'amount' AS old_amount FROM audit_log
@@ -246,7 +246,7 @@ describe('MNE-001-1155 · an OFX bank correction replaces or deletes the movemen
     const after = await rows();
     expect(after.map((r) => r.fitid).sort()).toEqual([...before.map((r) => r.fitid), ID('401')].sort());
     expect(after.map((r) => r.fitid)).not.toContain(ORIGINAL);
-    const warned = fourth.avisos.join('\n');
+    const warned = fourth.avisos.map((w) => textIn(w, 'en')).join('\n');
     expect(warned).toMatch(new RegExp(`${ID('999')}.*not in this file nor in the account`));
     expect(warned).toMatch(new RegExp(`${ID('998')}.*not in this file nor in the account`));
   });
