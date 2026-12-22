@@ -7,6 +7,7 @@ import {
 import {
   LAYOUT_ANSWERS,
   SAT_SOURCE,
+  returnsAboveActs,
   borderRegionOfMonth,
   layoutForYear,
   serializeSatBatch,
@@ -213,6 +214,98 @@ describe('the SAT batch file (2025 layout)', () => {
       { field: 22, amount: '-160.0000' },
       { field: 48, amount: '-106.6700' },
     ]);
+  });
+
+  // MNE-001-791 · §3.2 fields 9, 11, 13 and 17, «igual o menor que el valor del campo anterior».
+  describe('a received credit note', () => {
+    /** A row with one bill's amounts and one note's (written positive, held negative), its totals net of both. */
+    const withNote = (r: RenglonDiot, box: 'tasa16' | 'tasa8' | 'tasa0', bill: [string, string], note: [string, string]): RenglonDiot => {
+      const part = (base: number, iva: number): Desglose => ({ ...desgloseCero(), [box]: { base: base.toFixed(4), iva: iva.toFixed(4) } });
+      const [paid, back] = [part(Number(bill[0]), Number(bill[1])), part(-Number(note[0]), -Number(note[1]))];
+      return {
+        ...r,
+        desglose: part(Number(bill[0]) - Number(note[0]), Number(bill[1]) - Number(note[1])),
+        ivaRetenido: '0.0000',
+        documentos: [
+          { billId: 'b1', billNumber: 'BILL-1', metodo: 'PUE', origenDelMetodo: 'cfdi', ivaPagado: paid[box].iva, ivaRetenido: '0.0000', desglose: paid },
+          { billId: 'b1', billNumber: 'BILL-1 (note)', creditNote: 'NOTE-1', ivaPagado: back[box].iva, ivaRetenido: '0.0000', desglose: back },
+        ],
+      };
+    };
+    const fields = (d: DiotConstruida, ...at: number[]): string[] => {
+      const record = SERIALIZADOR_SAT.serializar(d).split('\r\n')[0].split('|');
+      return at.map((i) => record[i - 1]);
+    };
+
+    it('at 16 %: the acts in field 12, the note unsigned in 13, the net IVA in 22', () => {
+      const d = diot();
+      d.renglones = [withNote(d.renglones[0], 'tasa16', ['1000', '160'], ['100', '16'])];
+      expect(fields(d, 12, 13, 22)).toEqual(['1000', '100', '144']);
+      expect(returnsAboveActs(d.renglones)).toEqual([]);
+    });
+
+    it('at 8 %: fields 8, 9 and 18 of the northern region, 10, 11 and 20 of the southern', () => {
+      const d = diot();
+      d.renglones = [withNote(d.renglones[0], 'tasa8', ['1000', '80'], ['100', '8'])];
+      d.borderRegion = { region: 'northern', from: '2026-01-01' };
+      expect(fields(d, 8, 9, 18, 13)).toEqual(['1000', '100', '72', '']);
+      d.borderRegion = { region: 'southern', from: '2026-01-01' };
+      expect(fields(d, 10, 11, 20, 9)).toEqual(['1000', '100', '72', '']);
+    });
+
+    it('of a foreign supplier: fields 16, 17 and 26', () => {
+      const d = diot();
+      d.renglones = [withNote(d.renglones[1], 'tasa16', ['1000', '160'], ['100', '16'])];
+      expect(fields(d, 16, 17, 26, 13)).toEqual(['1000', '100', '144', '']);
+    });
+
+    it('under the workpaper proportion: the net IVA is what is split between fields 23 and 36', () => {
+      const d = diot();
+      d.renglones = [withNote(d.renglones[0], 'tasa16', ['1000', '160'], ['100', '16'])];
+      d.politicas = [{ clave: 'diot_creditable_iva_proportion', valor: 'workpaper_proration', definida: true }];
+      d.proration = { taxedActs: '1.0000', totalActs: '2.0000' } as DiotConstruida['proration'];
+      expect(fields(d, 12, 13, 22, 23, 36)).toEqual(['1000', '100', '', '72', '72']);
+    });
+
+    it('above the acts: 13 stops at 12 and 22 at zero, and what no field holds is returned by name', () => {
+      const d = diot();
+      d.renglones = [withNote(d.renglones[0], 'tasa16', ['50', '8'], ['100', '16'])];
+      expect(fields(d, 12, 13, 22)).toEqual(['50', '50', '0']);
+      expect(returnsAboveActs(d.renglones)).toMatchObject([{ base: '50.00', iva: '8.00', notes: [{ creditNote: 'NOTE-1' }] }]);
+    });
+
+    it('is measured against the record, not the vendor: another vendor of the same RFC has room for it', () => {
+      const d = diot();
+      const second = withNote(d.renglones[0], 'tasa16', ['1000', '160'], ['0', '0']);
+      second.documentos.pop();
+      d.renglones = [withNote(d.renglones[0], 'tasa16', ['50', '8'], ['100', '16']), second];
+      expect(fields(d, 12, 13, 22)).toEqual(['1050', '100', '152']);
+      expect(returnsAboveActs(d.renglones)).toEqual([]);
+    });
+
+    it('at 0 %: the layout has no returns field, so field 51 is net of it, never below zero', () => {
+      const d = diot();
+      d.renglones = [withNote(d.renglones[0], 'tasa0', ['300', '0'], ['100', '0'])];
+      expect(fields(d, 13, 51)).toEqual(['', '200']);
+      d.renglones = [withNote(d.renglones[0], 'tasa0', ['300', '0'], ['400', '0'])];
+      expect(fields(d, 51)).toEqual(['']);
+      expect(returnsAboveActs(d.renglones)).toMatchObject([{ base: '100.00', iva: '0.00' }]);
+    });
+
+    it('does not hide an undone payment: the negative acts are still refused, naming the bill and not the note', () => {
+      const d = diot();
+      d.renglones = [withNote(d.renglones[0], 'tasa16', ['-1000', '-160'], ['100', '16'])];
+      const { refusals } = serializeSatBatch(d, { proportion: 'taxed_only' });
+      expect(refusals).toHaveLength(1);
+      expect(refusals[0].message.params).toMatchObject({ undone: 'BILL-1' });
+    });
+
+    it('with no acts of any vendor in the month there is no file', () => {
+      const d = diot();
+      d.renglones = [withNote(d.renglones[0], 'tasa16', ['0', '0'], ['100', '16'])];
+      d.renglones[0].documentos.shift();
+      expect(refusal(d)).toContain('no third parties');
+    });
   });
 
   it('answers the seven layout questions, each from the cited SAT source', () => {
