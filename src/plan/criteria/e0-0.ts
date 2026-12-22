@@ -41,6 +41,46 @@ import { LOCALES, languageOfLocale } from '../../i18n/locale.js';
 // The index concatenates the packages back into `CRITERIOS`.
 // ============================================================
 /**
+ * A lane of the language meter is CLOSED at 0 (MNE-001-405, MNE-001-810): its
+ * file, which declares one lane, declares it `closed`; `compare` judges a closed
+ * lane against its target; and the baseline has no entry for it.
+ */
+function laneClosedAtZero(LANE: string, LANE_FILE: string, what: string): Resultado {
+  const METER = 'scripts/language-status.ts';
+  const BASELINE = 'docs/language-baseline.json';
+  for (const rel of [LANE_FILE, METER, BASELINE]) {
+    if (!existe(rel)) return noEvaluable(`${rel} is not in this tree`);
+  }
+  const lane = crudoDe(LANE_FILE);
+  if (!lane.includes(`'${LANE}'`) || lane.split('} satisfies Lane').length !== 2) {
+    return noEvaluable(`${LANE_FILE} no longer declares «${LANE}» and only it`);
+  }
+  if (!/\n\s*target: 0,\n/.test(lane) || !/\n\s*closed: true,\n\s*\} satisfies Lane/.test(lane)) {
+    return falla(`«${LANE}» is not declared closed: its 0 is a baseline number again, which a hand edit can raise`);
+  }
+  const meter = crudoDe(METER);
+  if (
+    !/^\s*if \(c\.closed\) \{\n\s*findings\.push\(\.\.\.closedLaneFindings\(c, base\)\);\n\s*continue;/m.test(meter) ||
+    !/^\s*if \(c\.value > c\.target\) \{/m.test(meter)
+  ) {
+    return falla(`\`compare\` does not judge a closed lane against its target: \`--check\` would let ${what} back in`);
+  }
+  let baseline: { lanes?: Record<string, number>; perFile?: Record<string, Record<string, number>> };
+  try {
+    baseline = JSON.parse(crudoDe(BASELINE)) as typeof baseline;
+  } catch {
+    return falla(`${BASELINE} is not valid JSON`);
+  }
+  if (Object.keys(baseline.lanes ?? {}).length === 0) {
+    return falla(`${BASELINE} has no lanes: the absence of «${LANE}» proves nothing`);
+  }
+  if (baseline.lanes?.[LANE] !== undefined || baseline.perFile?.[LANE] !== undefined) {
+    return falla(`${BASELINE} has an entry for «${LANE}» again: a ceiling a hand edit can raise`);
+  }
+  return ok(`«${LANE}» is closed at 0, judged by its target, with no entry in ${BASELINE}`);
+}
+
+/**
  * THE GROUND OF ONE I8 FAMILY (MNE-001-219, generalized in MNE-001-220): its
  * leaves have no entry in the lane's breakdown, every key of its catalogue
  * block is named by one of them, and none of the block's Spanish is written in
@@ -1374,38 +1414,8 @@ export const E0_0: Criterio[] = [
     // the sources through the seam, so each mutant below turns it red.
     enunciado:
       'Every CLI help description renders from a catalogue key: the lane that counts the ones without a key is closed at 0, with no baseline that a hand edit could raise (#314, MNE-001-405)',
-    evaluar: () => {
-      const LANE = 'help-descriptions-without-key';
-      const LANE_FILE = 'scripts/language/lanes/help.ts';
-      const METER = 'scripts/language-status.ts';
-      const BASELINE = 'docs/language-baseline.json';
-      for (const rel of [LANE_FILE, METER, BASELINE]) {
-        if (!existe(rel)) return noEvaluable(`${rel} is not in this tree`);
-      }
-      if (!new RegExp(`id: '${LANE}',[^}]*\\n\\s*closed: true,\\n\\s*\\} satisfies Lane`).test(crudoDe(LANE_FILE))) {
-        return falla(`«${LANE}» is not declared closed: its 0 is a baseline number again, which a hand edit can raise`);
-      }
-      const meter = crudoDe(METER);
-      if (
-        !/^\s*if \(c\.closed\) \{\n\s*findings\.push\(\.\.\.closedLaneFindings\(c, base\)\);\n\s*continue;/m.test(meter) ||
-        !/^\s*if \(c\.value > c\.target\) \{/m.test(meter)
-      ) {
-        return falla('`compare` does not judge a closed lane against its target: `--check` would let unkeyed help back in');
-      }
-      let baseline: { lanes?: Record<string, number>; perFile?: Record<string, Record<string, number>> };
-      try {
-        baseline = JSON.parse(crudoDe(BASELINE)) as typeof baseline;
-      } catch {
-        return falla(`${BASELINE} is not valid JSON`);
-      }
-      if (Object.keys(baseline.lanes ?? {}).length === 0) {
-        return falla(`${BASELINE} has no lanes: the absence of «${LANE}» proves nothing`);
-      }
-      if (baseline.lanes?.[LANE] !== undefined || baseline.perFile?.[LANE] !== undefined) {
-        return falla(`${BASELINE} has an entry for «${LANE}» again: a ceiling a hand edit can raise`);
-      }
-      return ok(`«${LANE}» is closed at 0, judged by its target, with no entry in ${BASELINE}`);
-    },
+    evaluar: () =>
+      laneClosedAtZero('help-descriptions-without-key', 'scripts/language/lanes/help.ts', 'unkeyed help'),
     mutantes: [
       {
         archivo: 'scripts/language/lanes/help.ts',
@@ -1436,6 +1446,72 @@ export const E0_0: Criterio[] = [
         de: '"perFile": {',
         a: '"perFile": {\n    "help-descriptions-without-key": { "status": 1 },',
         porque: 'family-back: the breakdown lets the status family carry one unkeyed description again',
+      },
+    ],
+  },
+  {
+    paquete: 'E0.0',
+    id: 'cli-user-strings-lane-closed',
+    // MNE-001-810 (issue #1360). I8b keyed the English the CLI printed from the
+    // code, family by family; its last slice closes the lane that measured it,
+    // as MNE-001-405 closed the help lane. What the lane leaves out because no
+    // user reads it is in `cli-strings.ts`, and one more claim holds it: every
+    // entry of `NOT_USER_TEXT` says how its text starts, or a whole function
+    // could print English unseen. The locality list is the exception: it is one
+    // constant, and no function.
+    enunciado:
+      'The CLI prints no English without a catalogue key: the lane that counts it is closed at 0, and each text it leaves out is named with its reason (#1360, MNE-001-810)',
+    evaluar: () => {
+      const LANE_FILE = 'scripts/language/lanes/cli-strings.ts';
+      const verdict = laneClosedAtZero('cli-user-strings-without-key', LANE_FILE, 'English without a key');
+      if (verdict.estado !== 'ok') return verdict;
+      const sf = ts.createSourceFile(LANE_FILE, crudoDe(LANE_FILE), ts.ScriptTarget.Latest, true);
+      const entries: ts.ObjectLiteralExpression[] = [];
+      const visit = (n: ts.Node): void => {
+        if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === 'NOT_USER_TEXT') {
+          if (n.initializer && ts.isArrayLiteralExpression(n.initializer)) {
+            entries.push(...n.initializer.elements.filter(ts.isObjectLiteralExpression));
+          }
+        }
+        n.forEachChild(visit);
+      };
+      visit(sf);
+      if (entries.length === 0) return noEvaluable(`${LANE_FILE} no longer lists NOT_USER_TEXT`);
+      const field = (o: ts.ObjectLiteralExpression, name: string): ts.Expression | undefined =>
+        o.properties.filter(ts.isPropertyAssignment).find((p) => p.name.getText(sf) === name)?.initializer;
+      const open = entries
+        .filter((o) => {
+          const starts = field(o, 'starts');
+          const bounded =
+            starts !== undefined && ts.isArrayLiteralExpression(starts) && starts.elements.length > 0 &&
+            starts.elements.every((e) => ts.isStringLiteral(e) && e.text.length >= 8);
+          return !bounded || field(o, 'reason') === undefined;
+        })
+        .map((o) => field(o, 'holder')?.getText(sf) ?? '?')
+        .filter((holder) => holder !== "'LOCALITY_BASELINE'");
+      if (open.length) {
+        return falla(`NOT_USER_TEXT excuses all of ${open.join(', ')}: the English it prints would go uncounted`);
+      }
+      return ok(`${verdict.detalle}; its ${entries.length} exclusions are named`);
+    },
+    mutantes: [
+      {
+        archivo: 'scripts/language/lanes/cli-strings.ts',
+        de: '      closed: true,\n    } satisfies Lane,',
+        a: '    } satisfies Lane,',
+        porque: 'lane-reopened: the lane is a ratchet again, so a hand-raised baseline lets English without a key back in',
+      },
+      {
+        archivo: 'docs/language-baseline.json',
+        de: '"perFile": {',
+        a: '"perFile": {\n    "cli-user-strings-without-key": { "src/cli/mnemosine.ts": 1 },',
+        porque: 'file-back: the breakdown lets the root carry one English string without a key again',
+      },
+      {
+        archivo: 'scripts/language/lanes/cli-strings.ts',
+        de: "    starts: ['Defined during setup'],\n",
+        a: '',
+        porque: 'exclusion-widened: everything the policy step of init prints stops being counted',
       },
     ],
   },
@@ -1931,13 +2007,8 @@ export const E0_0: Criterio[] = [
     // console.log, and none has an entry in `cli-user-strings-without-key`.
     // MNE-001-628 (part 2) adds webhook-sweep to check 4: its prose is by key
     // since MNE-001-809 (#1051), and it now writes through process.stdout.write.
-    // Its one lane entry is the reason declareRisk gives for needing no key,
-    // which the lane counts and no screen prints (the help of
-    // --idempotency-key shows only cli.flag.idempotency_key_unneeded);
-    // MNE-001-810 excludes those reasons from the lane. Until it does, check 4
-    // forgives in a leaf's entry exactly as many strings as the leaf declares
-    // `innecesaria:` string reasons, and no more; afterwards the entry is gone
-    // and the forgiveness goes unused.
+    // MNE-001-810 closed the lane at 0, with no baseline, so an entry for any
+    // of these leaves is ground given back and check 4 forgives none.
     enunciado:
       'The platform family (backup, audit, ai, jobs, webhook-sweep) prints no Spanish string from the code: its texts come from the I8.6 block of the catalogue, and its leaves print no English without a key and nothing through console.log (#268, MNE-001-223/224/587/628)',
     evaluar: () => {
@@ -1960,17 +2031,7 @@ export const E0_0: Criterio[] = [
       const unkeyed: string[] = [];
       for (const rel of leaves) {
         const sf = ts.createSourceFile(rel, crudoDe(rel), ts.ScriptTarget.Latest, true);
-        // Reasons for needing no key, which the lane counts and no screen prints (MNE-001-810 excludes them).
-        let reasons = 0;
         const visit = (n: ts.Node): void => {
-          if (
-            ts.isPropertyAssignment(n) &&
-            ts.isIdentifier(n.name) &&
-            n.name.text === 'innecesaria' &&
-            ts.isStringLiteralLike(n.initializer)
-          ) {
-            reasons++;
-          }
           if (
             ts.isCallExpression(n) &&
             ts.isPropertyAccessExpression(n.expression) &&
@@ -1982,7 +2043,7 @@ export const E0_0: Criterio[] = [
           n.forEachChild(visit);
         };
         visit(sf);
-        if ((perFile[rel] ?? 0) > reasons) unkeyed.push(rel);
+        if (perFile[rel] !== undefined) unkeyed.push(rel);
       }
       if (unkeyed.length) {
         return falla(`${unkeyed.join(', ')} print English without a key again («${LANE}»)`);
@@ -2040,8 +2101,8 @@ export const E0_0: Criterio[] = [
       },
       {
         archivo: 'docs/language-baseline.json',
-        de: '"cli-user-strings-without-key": {',
-        a: '"cli-user-strings-without-key": {\n      "src/cli/jobs-command.ts": 1,',
+        de: '"perFile": {',
+        a: '"perFile": {\n    "cli-user-strings-without-key": { "src/cli/jobs-command.ts": 1 },',
         porque: 'ground-given-back: the breakdown records English without a key in jobs again, which only check 4 sees',
       },
       {
@@ -2052,15 +2113,9 @@ export const E0_0: Criterio[] = [
       },
       {
         archivo: 'docs/language-baseline.json',
-        de: '"src/cli/webhook-sweep-command.ts": 1\n    },\n    "help-examples-without-key"',
-        a: '"src/cli/webhook-sweep-command.ts": 2\n    },\n    "help-examples-without-key"',
-        porque: 'ground-given-back: the sweep owes one keyless string more than its innecesaria reason, which only check 4 sees',
-      },
-      {
-        archivo: 'src/cli/webhook-sweep-command.ts',
-        de: '      innecesaria:\n',
-        a: '      reason:\n',
-        porque: 'excuse-without-reason: the sweep keeps its lane entry with no innecesaria reason to excuse it, which only check 4 sees',
+        de: '"perFile": {',
+        a: '"perFile": {\n    "cli-user-strings-without-key": { "src/cli/webhook-sweep-command.ts": 1 },',
+        porque: 'ground-given-back: the breakdown records English without a key in the sweep again, which only check 4 sees',
       },
     ],
   },
@@ -2378,8 +2433,8 @@ export const E0_0: Criterio[] = [
       },
       {
         archivo: 'docs/language-baseline.json',
-        de: '"cli-user-strings-without-key": {',
-        a: '"cli-user-strings-without-key": {\n      "src/cli/entry-command.ts": 1,',
+        de: '"perFile": {',
+        a: '"perFile": {\n    "cli-user-strings-without-key": { "src/cli/entry-command.ts": 1 },',
         porque: 'ground-given-back: the breakdown records English without a key in entry again, which only check 4 sees',
       },
     ],

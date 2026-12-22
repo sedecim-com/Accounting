@@ -7,13 +7,14 @@ import path from 'node:path';
 // lines, the tenant of the invocation, `entities`, `chat`, `sessions`, `drafts`, the review helpers above `review`
 // (part 2), `review`, `ingest`, `onboard` and the outbox code (slice 5), the banner, `web start` and the trace's dry-run note are Spanish from the catalogue, written here
 // by hand before the code. Commands, flags, variables, ids and counts pass through untranslated. The English was
-// compared by a dump, before and after.
+// compared by a dump, before and after. The last slice (MNE-001-810, #1360) adds `question`, `login`, `logout`, `whoami`,
+// the two old one-leaf names and the notes of `render()`; its English is in root-family-texts-before-keys.spec.ts.
 
 const world = vi.hoisted(() => ({ answers: [] as Array<string | null>, currentTenant: undefined as string | undefined, estado: 'activo',
   sessionFails: 0, setup: { state: 'fresh', reasons: [] as string[] }, resumed: null as unknown, messages: [] as unknown[], compact: [] as unknown[], drafts: [] as unknown[],
   verdicts: [] as string[], sigint: undefined as undefined | (() => void), thresholds: { autoPost: false, minConfidence: 0.9, maxAmount: 5000 } as Record<string, unknown>,
   noProvider: false, report: null as unknown, plan: null as unknown, onboarded: null as unknown, hit: null as unknown, diff: null as unknown,
-  ops: {} as Record<string, unknown[]>, stale: [] as string[] }));
+  ops: {} as Record<string, unknown[]>, stale: [] as string[], questions: [] as unknown[], saved: 'file' as 'file' | 'keychain', token: null as unknown }));
 vi.mock('../../src/database/connection.js', async (o) => ({ ...(await o<Record<string, unknown>>()), initDatabase: vi.fn(async () => ({ tunneled: true })),
   closeDatabase: vi.fn(async () => undefined), currentTenant: () => world.currentTenant, query: vi.fn(async () => ({ rows: world.stale.map((id) => ({ id })) })) }));
 vi.mock('../../src/ai/context.js', async (o) => ({ ...(await o<Record<string, unknown>>()), listEntities: vi.fn(async () => []), estadoDelInquilino: vi.fn(async () => world.estado),
@@ -50,6 +51,17 @@ vi.mock('../../src/ai/external-service.js', async (o) => {
   return { ...(await o<Record<string, unknown>>()), listExternalOps: vi.fn(async (_c: unknown, s: string) => world.ops[s] ?? []), diffTrialBalance: vi.fn(async () => world.diff),
     executeExternalOp: vi.fn(async () => { next(); return { result: { ok: true } }; }), rejectExternalOp: vi.fn(async () => next()), recoverExecutingOp: vi.fn(async () => next()) };
 });
+vi.mock('../../src/ai/question-service.js', async (o) => ({ ...(await o<Record<string, unknown>>()), listQuestions: vi.fn(async () => world.questions),
+  answerQuestion: vi.fn(async () => undefined), dismissQuestion: vi.fn(async () => undefined) }));
+vi.mock('../../src/auth/token-store.js', async (o) => ({ ...(await o<Record<string, unknown>>()), credentialsPath: '/home/u/credentials.json', saveToken: vi.fn(async () => world.saved),
+  loadToken: vi.fn(async () => world.token), clearToken: vi.fn(async () => undefined) }));
+vi.mock('../../src/auth/login-flows.js', async (o) => {
+  type Presenter = { showUrl: (url: string, note?: string) => void; showCode: (code: string, url: string) => void };
+  const token = () => ({ issuer: 'https://id.example.test', expiresAt: Date.now() + 42 * 60_000 });
+  return { ...(await o<Record<string, unknown>>()),
+    loginWithPkce: vi.fn(async (_c: unknown, p: Presenter) => { p.showUrl('https://id.example.test/a', 'Authorize in the browser; this terminal is waiting.'); return token(); }),
+    loginWithDeviceCode: vi.fn(async (_c: unknown, p: Presenter) => { p.showCode('AB-12', 'https://id.example.test/d'); return token(); }) };
+});
 vi.mock('../../src/ai/memory-service.js', () => ({ teachMemory: vi.fn(async () => 'q-1') }));
 vi.mock('../../src/services/policy/today.js', async (o) => ({ ...(await o<Record<string, unknown>>()), zoneFor: vi.fn(async () => 'America/Mexico_City') }));
 vi.mock('../../src/cli/first-run.js', async (o) => ({ ...(await o<Record<string, unknown>>()), detectSetupState: vi.fn(async () => world.setup) }));
@@ -65,7 +77,8 @@ import { fijarInquilinoDeLaOrden, freshRescueIntro, inquilinoPedido, makeAskUser
 import { renderBanner } from '../../src/cli/banner.js';
 import { listeningMismatch, registerWebCommand } from '../../src/cli/web-command.js';
 import { writeTraceCompletion } from '../../src/cli/trace-completion-output.js';
-import { CliError, ExitCode } from '../../src/cli/kernel/index.js';
+import { CliError, ExitCode, render } from '../../src/cli/kernel/index.js';
+import { config } from '../../src/config/index.js';
 import { resetDeclarations } from '../../src/cli/kernel/risk.js';
 import { olvidarInquilinoDeLaSesion } from '../../src/ai/context.js';
 import { palette } from '../../src/cli/palette.js';
@@ -395,6 +408,75 @@ describe('under es-MX, onboard and the outbox speak Spanish (MNE-001-1149)', () 
   });
 });
 
+describe('under es-MX, question, login and the notes of the kernel speak Spanish (MNE-001-810)', () => {
+  const q = (id: string, options: string[] | null = null) => ({ id, status: 'pending', question: `¿Qué cuenta lleva ${id}?`, context: null, options, topic: null, created_at: '2026-11-01' });
+  const BARE = 'Lo que escribas aquí SE GUARDA COMO PRECEDENTE FIRME y entra en las instrucciones de cada sesión posterior, así que «sí» sería todo el criterio que el agente llegaría a leer. Responde con ';
+  const MENU = '\n[respuesta / número de opción / ENTER=saltar / d=descartar / q=salir] > ';
+
+  it('the two old one-leaf names say what replaced them', async () => {
+    world.ops = {};
+    world.questions = [];
+    expect(await es(run('outbox', '--list'))).toContain('  ⚠ obsoleto: `mnemosine outbox` se partió en `outbox list` y `outbox run`; este atajo va a desaparecer.\n');
+    expect(await es(run('questions'))).toContain('  ⚠ obsoleto: `mnemosine questions` se partió en `question list` y `question answer`; este atajo va a desaparecer.\nNo hay preguntas pendientes.\n[exit 0]');
+  });
+
+  it('question list: an unknown status, no rows and a cut page', async () => {
+    expect(await es(run('question', 'list', '--status', 'bogus'))).toContain('--status desconocido: «bogus». Usa uno de: pending, answered, dismissed.');
+    world.questions = [];
+    expect(await es(run('question', 'list'))).toContain('Sin filas.\n');
+    world.questions = [q('q1'), q('q2'), q('q3')];
+    expect(await es(run('question', 'list', '--limit', '1'))).toContain('Se muestra 1 fila de 3. Sube --limit, pagina con --offset, o usa --all para ver el resto.\n');
+    expect(await es(() => render([{ id: '1' }, { id: '2' }], { total: 1234, quiet: true }))).toContain('Se muestran 2 filas de 1234.');
+  });
+
+  it('the queue: the card, the menu, a bare yes, a number out of range, and the closing count', async () => {
+    world.questions = [q('q1'), q('q2', ['6130', '5201']), q('q3'), q('q4'), q('q5')];
+    world.answers = ['sí', 'va a 6130', '5', '2', 'no', 'no', '', 'd'];
+    const out = await es(run('question', 'answer'));
+    expect(out).toContain('\nmnemosine question answer · Entidad Sintetica SA · 5 pendientes · responde: revisor@example.test\n');
+    expect(out).toContain('\n─── Pregunta 1/5 ───  (2026-11-01)\n¿Qué cuenta lleva q1?\nid: q1\n' + MENU);
+    expect(out).toContain(`«sí» es un sí o un no a secas, y aquí también hay un menú: no puedo distinguirlo de una tecla. ${BARE}el criterio en palabras (p. ej. «sí, se deduce al 100%»); ENTER deja la pregunta pendiente.\n${MENU}`);
+    expect(out).toContain('✔ Respondida y guardada como precedente: va a 6130\n');
+    expect(out).toContain('No existe la opción «5»: esta pregunta ofrece 1-2. Escribe una de ésas, o repite «5» para registrarlo tal cual como la respuesta.\n');
+    expect(out).toContain('✔ Respondida y guardada como precedente: 5201\n');
+    expect(out).toContain('No se registró nada: la pregunta sigue pendiente y no se sembró ningún precedente.\n');
+    expect(out).toContain('Se saltó: la pregunta sigue pendiente.\n');
+    expect(out).toContain('Pregunta descartada.\n\nListo: 2 respondidas, 1 descartada.\n[exit 0]');
+    expect(await es(async () => { world.sigint?.(); await new Promise((r) => setTimeout(r, 5)); })).toContain('\nInterrumpido.\n');
+  });
+
+  it('question answer <id>: no answer, no such question, a bare yes and a saved one', async () => {
+    world.questions = [q('q1', ['6130', '5201'])];
+    expect(await es(run('question', 'answer', 'q1'))).toContain('question answer <id> necesita la respuesta: mnemosine question answer <id> "<texto o número de opción>"');
+    expect(await es(run('question', 'answer', 'q9', 'x'))).toContain('No hay ninguna pregunta pendiente con id q9. Míralas con: mnemosine question list');
+    expect(await es(run('question', 'answer', 'q1', 'sí'))).toContain(`«sí» es un sí o un no a secas. ${BARE}el número de una opción (1-2), o el criterio en palabras (p. ej.`);
+    expect(await es(run('question', 'answer', 'q1', '2'))).toContain('✔ Respondida y guardada como precedente: 5201\n[exit 0]');
+  });
+
+  it('login, logout and whoami', async () => {
+    const enabled = vi.spyOn(config.auth, 'enabled', 'get');
+    try {
+      enabled.mockReturnValue(false);
+      expect(await es(run('login'))).toContain('OIDC no está configurado.\nDefine AUTH_OIDC_ISSUER, AUTH_OIDC_CLIENT_ID y AUTH_OIDC_AUDIENCE en tu .env.\n[exit 1]');
+      enabled.mockReturnValue(true);
+      world.saved = 'file';
+      expect(await es(run('login'))).toContain('Autoriza en el navegador; esta terminal está esperando.\n\nhttps://id.example.test/a\n\n✔ Sesión iniciada. La credencial se guardó en /home/u/credentials.json.\nVence en 42 min; se renueva sola.\n[exit 0]');
+      world.saved = 'keychain';
+      const device = await es(run('login', '--device'));
+      expect(device).toContain('\nAbre esta dirección:\n  https://id.example.test/d\ny escribe el código:  AB-12\n\n');
+      expect(device).toContain('La credencial se guardó en el llavero del sistema.\n');
+    } finally { enabled.mockRestore(); }
+    expect(await es(run('logout'))).toContain('Sesión cerrada.\n');
+    const whoami = async (token: unknown) => { world.token = token; return es(run('whoami')); };
+    const min = (n: number) => Date.now() + n * 60_000;
+    expect(await whoami(null)).toContain('No hay sesión. Usa `mnemosine login`.\n');
+    expect(await whoami({ issuer: 'https://id.example.test', expiresAt: min(42) })).toContain('Proveedor: https://id.example.test\nSirve 42 min más.\n');
+    expect(await whoami({ issuer: 'i', expiresAt: min(42), refreshToken: 'r' })).toContain('Sirve 42 min más (renovable).\n');
+    expect(await whoami({ issuer: 'i', expiresAt: min(-1), refreshToken: 'r' })).toContain('Vencida. Se renovará en el próximo uso.\n');
+    expect(await whoami({ issuer: 'i', expiresAt: min(-1) })).toContain('Vencida. Vuelve a iniciar sesión.\n');
+  });
+});
+
 describe('under es-MX, the banner, web start and the trace speak Spanish', () => {
   it('the banner: tagline, hint, labels padded to the longest plus one, plural counts', () => {
     setLanguage('es');
@@ -432,16 +514,7 @@ describe('under es-MX, the banner, web start and the trace speak Spanish', () =>
 
 describe('the lane', () => {
   const lane = (rel: string) => englishUserStrings(fs.readFileSync(path.resolve(rel), 'utf8'), rel);
-  it('counts nothing in banner, web and trace, and above `outbox` only what no screen prints', () => {
-    for (const f of ['banner', 'web-command', 'trace-completion-output']) expect(lane(`src/cli/${f}.ts`), f).toEqual([]);
-    const code = fs.readFileSync(path.resolve('src/cli/mnemosine.ts'), 'utf8');
-    const outbox = code.slice(0, code.indexOf("program.command('outbox')")).split('\n').length;
-    // `rejectionReasonFrom` stores 'No reason' in ai_drafts.review_notes: data, not a message. The two others are the
-    // `llave: { innecesaria }` reasons of review and ingest, which no screen prints. Part 14 (MNE-001-810) rules on them.
-    expect(lane('src/cli/mnemosine.ts').filter((s) => s.line < outbox).map((s) => s.text)).toEqual([
-      'No reason',
-      'each approval is bound to the reviewed content (its hash), and the state of the draft refuses a repeat',
-      'each CFDI deduplicates by its own UUID and hash',
-    ]);
+  it('counts nothing in the root and in what it hands its texts to', () => {
+    for (const f of ['mnemosine', 'banner', 'web-command', 'trace-completion-output', 'kernel/output']) expect(lane(`src/cli/${f}.ts`), f).toEqual([]);
   });
 });

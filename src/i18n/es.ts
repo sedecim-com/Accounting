@@ -8244,6 +8244,53 @@ export const ES: Record<keyof typeof EN, string> = {
   'assets.asset.category_seed.no_asset_account': '"{category}" no tiene cuenta de activo en este catálogo',
   'assets.asset.category_seed.account_missing': 'falta la cuenta {code}, así que la depreciación no tiene dónde contabilizarse',
   // ==== end of I8b · ap, bank and assets ====
+  // ==== I8b · run-time strings by key, family root, part 5 (MNE-001-810, issue #1360) ====
+  'cli.output.truncated': 'Se {shown, plural, one {muestra # fila} other {muestran # filas}} de {total}. Sube --limit, pagina con --offset, o usa --all para ver el resto.',
+  'cli.output.no_rows': 'Sin filas.',
+  'root.deprecated_split': 'obsoleto: `{old}` se partió en `{first}` y `{second}`; este atajo va a desaparecer.',
+  'root.question.card.title': 'Pregunta {index}/{total}',
+  'root.question.header': '{entity} · {count, plural, one {# pendiente} other {# pendientes}} · responde: {email}',
+  'root.question.none_pending': 'No hay preguntas pendientes.',
+  'root.question.menu': '[respuesta / número de opción / ENTER=saltar / d=descartar / q=salir]',
+  'root.question.bare':
+    '«{said}» es un sí o un no a secas. Lo que escribas aquí SE GUARDA COMO PRECEDENTE FIRME y entra en las ' +
+    'instrucciones de cada sesión posterior, así que «{said}» sería todo el criterio que el agente llegaría a leer. ' +
+    'Responde con {exits} (p. ej. «sí, se deduce al 100%»); ENTER deja la pregunta pendiente.',
+  'root.question.bare_in_menu':
+    '«{said}» es un sí o un no a secas, y aquí también hay un menú: no puedo distinguirlo de una tecla. ' +
+    'Lo que escribas aquí SE GUARDA COMO PRECEDENTE FIRME y entra en las ' +
+    'instrucciones de cada sesión posterior, así que «{said}» sería todo el criterio que el agente llegaría a leer. ' +
+    'Responde con {exits} (p. ej. «sí, se deduce al 100%»); ENTER deja la pregunta pendiente.',
+  'root.question.exits.options': 'el número de una opción (1-{count}), o el criterio en palabras',
+  'root.question.exits.words': 'el criterio en palabras',
+  'root.question.no_such_option':
+    'No existe la opción «{said}»: esta pregunta ofrece 1-{count}. ' +
+    'Escribe una de ésas, o repite «{said}» para registrarlo tal cual como la respuesta.',
+  'root.question.skipped': 'Se saltó: la pregunta sigue pendiente.',
+  'root.question.nothing_recorded': 'No se registró nada: la pregunta sigue pendiente y no se sembró ningún precedente.',
+  'root.question.recorded': 'Respondida y guardada como precedente: {answer}',
+  'root.question.dismissed': 'Pregunta descartada.',
+  'root.question.done':
+    'Listo: {answered, plural, one {# respondida} other {# respondidas}}, {dismissed, plural, one {# descartada} other {# descartadas}}.',
+  'root.question.answer_missing': 'question answer <id> necesita la respuesta: mnemosine question answer <id> "<texto o número de opción>"',
+  'root.question.not_found': 'No hay ninguna pregunta pendiente con id {id}. Míralas con: mnemosine question list',
+  'root.login.not_configured': 'OIDC no está configurado.',
+  'root.login.set_variables': 'Define AUTH_OIDC_ISSUER, AUTH_OIDC_CLIENT_ID y AUTH_OIDC_AUDIENCE en tu .env.',
+  'root.login.authorize_in_browser': 'Autoriza en el navegador; esta terminal está esperando.',
+  'root.login.open_address': 'Abre esta dirección:',
+  'root.login.type_code': 'y escribe el código:',
+  'root.login.done': 'Sesión iniciada. La credencial se guardó en {where}.',
+  'root.login.keychain': 'el llavero del sistema',
+  'root.login.expires': 'Vence en {minutes} min; se renueva sola.',
+  'root.logout.done': 'Sesión cerrada.',
+  'root.whoami.none': 'No hay sesión. Usa `mnemosine login`.',
+  'root.whoami.provider': 'Proveedor: {issuer}',
+  'root.whoami.valid': 'Sirve {minutes} min más.',
+  'root.whoami.valid_renewable': 'Sirve {minutes} min más (renovable).',
+  'root.whoami.expired': 'Vencida.',
+  'root.whoami.will_renew': 'Se renovará en el próximo uso.',
+  'root.whoami.sign_in_again': 'Vuelve a iniciar sesión.',
+  // ==== end of I8b · root, part 5 ====
   // ==== W1 · the browser board (issue #117) ========================
   // Same keys, same order as en.ts. The Spanish is what the board shows by
   // default (src/gateway/app/messages.ts falls back to es).

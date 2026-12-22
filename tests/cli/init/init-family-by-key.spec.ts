@@ -145,7 +145,7 @@ describe('the lane: these four files print no English literal', () => {
     }
   });
 
-  it('the policies step keeps only the note it persists with the answer, which is data', () => {
-    expect(lane('src/cli/init/s4-policies.ts')).toEqual(['Defined during setup']);
+  it('nor the policies step: the note it stores with the answer is data, named in NOT_USER_TEXT (MNE-001-810)', () => {
+    expect(lane('src/cli/init/s4-policies.ts')).toEqual([]);
   });
 });

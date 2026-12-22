@@ -9298,6 +9298,62 @@ export const EN = {
   'assets.asset.category_seed.no_asset_account': '"{category}" has no asset account in this chart',
   'assets.asset.category_seed.account_missing': 'account {code} is missing, so depreciation has nowhere to post',
   // ==== end of I8b · ap, bank and assets ====
+  // ==== I8b · run-time strings by key, family root, part 5 (MNE-001-810, issue #1360) ====
+  // The notes of `question`, `login`, `logout` and `whoami`, the two old one-leaf names, and the two notes of the
+  // output kernel: their English byte for byte. The code adds the line breaks, the indents, the marks ("✔", "⚠", "───")
+  // and the colours. Commands, environment variables, ids and accounts pass through; the letters of the menu are what
+  // the user types. `question` reuses the unknown --status of `outbox` and the interruption of `chat`.
+  /** On stderr, when the page is shorter than the result. */
+  'cli.output.truncated': 'Showing {shown} of {total} rows. Raise --limit, page with --offset, or use --all to see the rest.',
+  'cli.output.no_rows': 'No rows.',
+  /** `mnemosine outbox` and `mnemosine questions`: an old name of one leaf, kept as a shortcut to the two that replaced it. */
+  'root.deprecated_split': 'deprecated: `{old}` is split into `{first}` and `{second}` — this shortcut will go away.',
+  'root.question.card.title': 'Question {index}/{total}',
+  /** After `mnemosine question answer · `. */
+  'root.question.header': '{entity} · {count} pending · answers: {email}',
+  'root.question.none_pending': 'No pending questions.',
+  'root.question.menu': '[answer / option number / ENTER=skip / d=dismiss / q=quit]',
+  /** A bare yes or no, which would be stored as a firm precedent. {exits} is one of the two below. */
+  'root.question.bare':
+    '«{said}» is a bare yes/no. What you type here is SAVED AS A FIRM PRECEDENT and enters the prompt of every later ' +
+    'session, so «{said}» would be the whole criterion the agent gets to read. ' +
+    'Answer with {exits} (e.g. «sí, se deduce al 100%»); ENTER leaves the question pending.',
+  /** The same, at the prompt that is also a menu. */
+  'root.question.bare_in_menu':
+    '«{said}» is a bare yes/no, and this prompt is also a menu — I cannot tell it from a keystroke. ' +
+    'What you type here is SAVED AS A FIRM PRECEDENT and enters the prompt of every later ' +
+    'session, so «{said}» would be the whole criterion the agent gets to read. ' +
+    'Answer with {exits} (e.g. «sí, se deduce al 100%»); ENTER leaves the question pending.',
+  'root.question.exits.options': 'an option number (1-{count}), or the criterion in words',
+  'root.question.exits.words': 'the criterion in words',
+  'root.question.no_such_option':
+    'There is no option «{said}»: this question offers 1-{count}. ' +
+    'Type one of those, or repeat «{said}» to record it verbatim as the answer.',
+  'root.question.skipped': 'Skipped: the question stays pending.',
+  'root.question.nothing_recorded': 'Nothing recorded: the question stays pending, and no precedent was seeded.',
+  'root.question.recorded': 'Answered and saved as a precedent: {answer}',
+  'root.question.dismissed': 'Question dismissed.',
+  'root.question.done': 'Done: {answered} answered, {dismissed} dismissed.',
+  'root.question.answer_missing': 'question answer <id> needs the answer: mnemosine question answer <id> "<text or option number>"',
+  'root.question.not_found': 'No pending question with id {id}. See them with: mnemosine question list',
+  'root.login.not_configured': 'OIDC is not configured.',
+  'root.login.set_variables': 'Set AUTH_OIDC_ISSUER, AUTH_OIDC_CLIENT_ID and AUTH_OIDC_AUDIENCE in your .env.',
+  'root.login.authorize_in_browser': 'Authorize in the browser; this terminal is waiting.',
+  'root.login.open_address': 'Open this address:',
+  'root.login.type_code': 'and type in the code:',
+  /** {where} is a file path, or the line below. */
+  'root.login.done': 'Signed in. Credential stored in {where}.',
+  'root.login.keychain': 'the system keychain',
+  'root.login.expires': 'Expires in {minutes} min; renews itself.',
+  'root.logout.done': 'Signed out.',
+  'root.whoami.none': 'No session. Use `mnemosine login`.',
+  'root.whoami.provider': 'Provider: {issuer}',
+  'root.whoami.valid': 'Valid for {minutes} more min.',
+  'root.whoami.valid_renewable': 'Valid for {minutes} more min (renewable).',
+  'root.whoami.expired': 'Expired.',
+  'root.whoami.will_renew': 'It will renew on next use.',
+  'root.whoami.sign_in_again': 'Sign in again.',
+  // ==== end of I8b · root, part 5 ====
   // ==== W1 · the browser board (issue #117) ========================
   // The keys of the web gateway's browser program, src/gateway/app. That
   // program imports this file and es.ts as modules, so what is written here is

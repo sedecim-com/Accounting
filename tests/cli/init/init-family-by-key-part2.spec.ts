@@ -199,9 +199,7 @@ describe('the lane: these three files print no English literal but the probe tex
     for (const file of ['src/cli/init/s1-identity.ts', 'src/cli/init/s2-users.ts']) expect(lane(file), file).toEqual([]);
   });
 
-  it('the provider step keeps only the machine text it sends to the model in the probe', () => {
-    expect(lane('src/cli/init/s3-ai.ts')).toEqual([
-      'Returns pong. Use it to confirm you can call tools.', 'Call the ping tool.', 'Call the ping tool.',
-    ]);
+  it('nor the provider step: what its probe sends to the model is named in NOT_USER_TEXT (MNE-001-810)', () => {
+    expect(lane('src/cli/init/s3-ai.ts')).toEqual([]);
   });
 });
