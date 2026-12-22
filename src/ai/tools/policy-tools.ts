@@ -319,10 +319,11 @@ export const TOPE_DEL_PANEL = 30000;
 
 /**
  * A free-text value cannot make a compact row unpredictable in size. Catalog
- * values average 10 characters; only a typed answer reaches this. At 120 the
- * worst case (every key a long typed answer) stopped fitting the panel budget at
- * 123 keys (MNE-001-1004); at 80 it fits again, with room for the keys still
- * to come (tests/ai/tools/policy-tools.spec.ts checks it on the whole catalog).
+ * values average 10 characters and the longest has 41; only a typed answer passes
+ * this. A value up to this length is never cut. A longer one shows this much, or
+ * less when a key would otherwise be left out (`serializeCompact`). A fixed cut
+ * ran out twice, at 123 keys with 120 characters (MNE-001-1004) and at 147 with
+ * 80 (MNE-001-1234).
  */
 const COMPACT_VALUE_CHARS = 80;
 
@@ -330,7 +331,7 @@ const COMPACT_SUFFIX =
   ' This list is compact: every key with status and value. Before you rely on a key or ask ' +
   "about one, call again with `keys` to read its question, its options and the firm's full " +
   'note. `has_notes` marks a key whose note you have not read yet; `value_trimmed` marks a ' +
-  `value cut to ${COMPACT_VALUE_CHARS} characters here.`;
+  'value cut short here.';
 
 const KEYED_SUFFIX =
   ' This is the full detail of the keys you asked for; the account role map comes only from a ' +
@@ -346,7 +347,7 @@ export interface CompactPolicy {
   scope: 'entity' | 'tenant';
   /** The firm wrote a note for this key; the keyed call carries it whole. */
   has_notes?: true;
-  /** `value` is cut to COMPACT_VALUE_CHARS here; the keyed call carries it whole. */
+  /** `value` is cut to COMPACT_VALUE_CHARS here, or to less; the keyed call carries it whole. */
   value_trimmed?: true;
   /** A short code for a non-null `answer_defect`; the keyed call explains it. */
   answer_defect?: 'resolved_but_blank';
@@ -381,12 +382,13 @@ export interface PolicyDetail {
   unknown_keys?: string[];
 }
 
-function compactRow(p: PoliticaDelPanel): CompactPolicy {
+/** `chars` is what a long value shows, COMPACT_VALUE_CHARS at most. */
+function compactRow(p: PoliticaDelPanel, chars: number): CompactPolicy {
   const long = p.value.length > COMPACT_VALUE_CHARS;
   return {
     key: p.key,
     status: p.status,
-    value: long ? p.value.slice(0, COMPACT_VALUE_CHARS) : p.value,
+    value: long ? p.value.slice(0, chars) : p.value,
     scope: p.scope,
     ...(p.notes !== null ? { has_notes: true as const } : {}),
     ...(long ? { value_trimmed: true as const } : {}),
@@ -408,14 +410,17 @@ function largestThatFits(max: number, budget: number, sizeOf: (n: number) => num
 }
 
 /**
- * The compact list. Past the design limit it keeps whole rows and names the
+ * The compact list. A key says more than the tail of a long answer, so when the
+ * whole list does not fit, the long values are cut shorter, all alike, before
+ * any key is left out. Past the design limit it keeps whole rows and names the
  * remaining keys bare; the notice sits right after the instructions, where a
  * cut by the result cap cannot reach it.
  */
 function serializeCompact(panel: PanelDelDespacho, budget = TOPE_DEL_PANEL): string {
-  const rows = panel.policies.map(compactRow);
-  const build = (n: number): string =>
-    JSON.stringify({
+  const total = panel.policies.length;
+  const build = (n: number, chars: number): string => {
+    const rows = panel.policies.map((p) => compactRow(p, chars));
+    return JSON.stringify({
       how_to_use: COMO_USARLO + COMPACT_SUFFIX,
       ...(n < rows.length
         ? {
@@ -433,7 +438,10 @@ function serializeCompact(panel: PanelDelDespacho, budget = TOPE_DEL_PANEL): str
       account_roles: panel.account_roles,
       unmapped_roles: panel.unmapped_roles,
     } satisfies CompactPanel);
-  return build(largestThatFits(rows.length, budget, (n) => build(n).length));
+  };
+  // Never below 1: a value that is there does not read as an empty one.
+  const chars = Math.max(1, largestThatFits(COMPACT_VALUE_CHARS, budget, (c) => build(total, c).length));
+  return build(largestThatFits(total, budget, (n) => build(n, chars).length), chars);
 }
 
 /**

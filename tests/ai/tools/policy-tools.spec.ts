@@ -139,7 +139,7 @@ const COMPACT_MANDATE =
   ' This list is compact: every key with status and value. Before you rely on a key or ask ' +
   "about one, call again with `keys` to read its question, its options and the firm's full " +
   'note. `has_notes` marks a key whose note you have not read yet; `value_trimmed` marks a ' +
-  'value cut to 80 characters here.';
+  'value cut short here.';
 
 const KEYED_MANDATE =
   MANDATO +
@@ -876,15 +876,32 @@ describe('the panel fits its size budget and says what it leaves out (#747)', ()
     expect(whole.answered_value).toBe(long);
   });
 
-  it('5,000-character values on every key: the list still arrives whole', async () => {
+  it('5,000-character values on every key, 40 synthetic keys included: the list still arrives whole', async () => {
     // This panel used to be cut by the result cap. The value is the criterion,
-    // so the list keeps its first 80 characters and flags the rest.
-    mockPanel(catalogRows(0, { status: 'resolved', resolved_value: 'v'.repeat(5000) }));
+    // so the list keeps its first characters, as many as leave every key in,
+    // and flags the rest (MNE-001-1234).
+    mockPanel(catalogRows(40, { status: 'resolved', resolved_value: 'v'.repeat(5000) }));
     const output = (await embarcada().run({})) as string;
     expect(output).not.toContain('result truncated at');
     const panel = JSON.parse(output) as CompactPanel;
-    expect(panel.policies).toHaveLength(POLICY_CATALOG.length);
+    expect(panel.policies).toHaveLength(POLICY_CATALOG.length + 40);
+    expect(panel.not_listed).toBeUndefined();
+    const previews = new Set(panel.policies.map((p) => p.value.length));
+    expect(previews.size, 'every preview is cut alike').toBe(1);
+    process.stdout.write(`[MNE-001-1234] ${[...previews][0]} characters each\n`);
+    expect([...previews][0]).toBeGreaterThanOrEqual(20);
     for (const p of panel.policies) expect(p.value_trimmed, p.key).toBe(true);
+  });
+
+  it('a value of up to 80 characters is never cut, however many long ones share the list', async () => {
+    const whole = 'w'.repeat(80);
+    const rows = catalogRows(40, { status: 'resolved', resolved_value: 'v'.repeat(5000) });
+    mockPanel(rows.map((r, i) => (i === 0 ? { ...r, resolved_value: whole } : r)), fullRoleMap());
+    const panel = JSON.parse((await embarcada().run({})) as string) as CompactPanel;
+    expect(panel.policies[0].value).toBe(whole);
+    expect(panel.policies[0].value_trimmed).toBeUndefined();
+    expect(panel.policies[1].value.length).toBeLessThan(80);
+    expect(Math.max(...POLICY_CATALOG.flatMap((p) => p.options.map((o) => o.value.length)))).toBeLessThanOrEqual(80);
   });
 
   it('past the design limit the tail is named, not cut', async () => {
