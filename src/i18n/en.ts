@@ -1685,6 +1685,33 @@ export const EN = {
   'help.inventory.opening.record.footer':
     'Once per item, before its first movement. The value is already in the inventory account from the opening balance, so no entry is posted; the opening is the first movement every later cost replays from.\n\nExamples:\n  mnemosine inventory opening record SODA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "count of 28 Feb" --entity "Acme SA"\n  mnemosine inventory opening record SODA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "opening balance" --json',
   // ---- end of MNE-001-1205 ----
+  // ---- MNE-001-1206 (#1464, part 5 of 14) · receipts from bills, inventory receipt record, and the void that reverses them ----
+  'inventory.bill.item_unknown': 'Line {line} names the item {item}, which is not an item of this entity. Nothing was written.',
+  'inventory.bill.item_account':
+    'Line {line} names the item {code} and is coded to {account}; a purchase of {code} posts to its inventory account, {inventory}. Code the line to {inventory}, or leave the item out. Nothing was written.',
+  'inventory.receive.quantity_invalid': 'Line {line}: "{quantity}" is not a quantity received; it is a number above zero with up to four decimals. Nothing was written.',
+  'inventory.receive.value_required':
+    "Line {line}: the bill's entry does not tell what this line posted to the inventory account (more than one line posts there). Pass --value with the amount it posted. Nothing was written.",
+  'inventory.receive.bill_not_posted': '{bill} is {status} and has no entry standing: only a posted bill is received into inventory. Nothing was written.',
+  'inventory.receive.other_item': 'Line {line} of {bill} already names another item than {code}. Nothing was written.',
+  'inventory.receive.already': 'Line {line} of {bill} was already received into inventory on {date}; a line enters once. Nothing was written.',
+  'inventory.receive.value_differs':
+    'Line {line} of {bill} posted {posted} to the inventory account, and --value says {value}: the receipt takes what the line posted. Leave --value out. Nothing was written.',
+  'inventory.receive.recorded': 'Received {quantity} units of {code} at {value} from {bill} line {line}, on {date}',
+  'inventory.receive.recorded_detail': '(nothing posted for the receipt: the line already posted it to the inventory account)',
+  'inventory.recost.entry_posted': 'Re-costing of what was already sold: entry {entry} of {date}, {amount}',
+  'inventory.recost.draft_proposed': 'Re-costing of a closed period: draft {draft} of {date}, {amount}, waits in mnemosine review',
+  'help.inventory.receipt.description': 'Receipts into inventory: the purchases of an item, from the bills that recognised them',
+  'help.inventory.receipt.record.description': 'Receive into inventory a line of a posted bill that went to the item\'s inventory account; nothing is posted for it',
+  'help.inventory.receipt.record.option.bill': 'the bill: its number or its vendor folio',
+  'help.inventory.receipt.record.option.line': 'the line number',
+  'help.inventory.receipt.record.option.item': 'the item code',
+  'help.inventory.receipt.record.option.quantity': "the units received; by default the line's quantity",
+  'help.inventory.receipt.record.option.value': "only when more than one line of the bill posts to the inventory account: what this line posted",
+  'help.inventory.receipt.record.option.json': 'JSON output',
+  'help.inventory.receipt.record.footer':
+    "For a bill already posted whose line went to the item's inventory account without naming the item, as a CFDI of the inbox answered as inventory. A bill created with item= on its line is received when it is approved. The receipt is dated on the bill's entry and valued at what the line posted. If it covers units sold on negative stock, the cost of those sales is corrected: an entry in an open period, a draft in mnemosine review for a closed one. bill void takes the receipt back.\n\nExamples:\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 1 --item SODA-600 --entity \"Acme SA\"\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 2 --item SODA-600 --quantity 24 --json",
+  // ---- end of MNE-001-1206 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together (issue #1069) ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':
     '{asset} is {status}: no approved disposal of it stands, so there is nothing to undo. Nothing was written.',
@@ -13523,7 +13550,7 @@ export const EN = {
   'inventory.costing.duplicate_seq':
     'The movements {other} and {movement} share the order of entry {seq}; it breaks ties within a date, so each movement of an item has its own.',
   'inventory.costing.kind_not_replayed':
-    'The movement {movement} is a {kind}; the cost replay handles opening, receipt, sale, sale_return and recost movements only.',
+    'The movement {movement} is a {kind}; the cost replay handles opening, receipt, sale, sale_return, recost and reversal movements only.',
   'inventory.costing.bad_date': 'The movement {movement} is dated "{date}"; a movement date is written YYYY-MM-DD.',
   'inventory.costing.quantity_too_fine':
     'The movement {movement} has the quantity "{quantity}"; a quantity is a number with at most four decimals.',
@@ -13532,6 +13559,8 @@ export const EN = {
   'inventory.costing.wrong_sign': 'The movement {movement} is a {kind} with quantity {quantity} and value {value}, a sign that kind cannot have.',
   'inventory.costing.recost_target_unknown':
     'The recost {movement} corrects {target}, which is not a movement of this item it can correct.',
+  'inventory.costing.reversal_target_unknown':
+    'The reversal {movement} takes back {target}, which is not a receipt of this item it can take back whole (once, with its own quantity and value).',
   'inventory.costing.return_sale_unknown': 'The return {movement} reverses {sale}, which is not a sale of this item.',
   'inventory.costing.return_before_sale': 'The return {movement} is dated before the sale {sale} it reverses.',
   'inventory.costing.return_exceeds_sale':
