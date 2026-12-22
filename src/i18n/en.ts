@@ -1273,7 +1273,7 @@ export const EN = {
   'bank.reader.mt940.value_date_used': 'Line {line}: {reason}; the value date was used.',
   // the formats, and what a format of the catalogue lacks
   'bank.reader.format.csv':
-    'With profiles per bank. It brings no balances: they are derived from the running balance when the profile maps that column.',
+    'Profiles per bank. It brings no balances: they are derived from the running balance when the profile maps that column.',
   'bank.reader.format.camt053': 'ISO 20022. It brings OPBD/CLBD balances, the period and the electronic sequence.',
   'bank.reader.format.mt940': 'SWIFT. It brings :60F:/:62F: balances with date and currency.',
   'bank.reader.format.ofx':
