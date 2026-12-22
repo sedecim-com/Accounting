@@ -13,6 +13,7 @@ import { cfdiIsFreeToStamp, FREE_TO_STAMP } from '../../integrations/mexico/pac/
 import { PAY_RUN_TYPES } from '../../../database/enums.js';
 import type { PayFrequency } from '../tax-engine/tax-engine.interface.js';
 import { storedIsrParts, type StoredIsrEarning } from './isr-exemption.js';
+import { closingContributionBase } from './contribution-base.js';
 import { runIsReleased, type PayRunStatus } from '../common/pay-run-release.js';
 import { EMPLOYEE_FISCAL_PATTERNS, MX_STATE_KEYS, SUBORDINATE_CONTRACTS, riskClassOf } from '../common/employee-service.js';
 import type { TranslationKey } from '../../../i18n/index.js';
@@ -269,16 +270,32 @@ async function stampHoldingThePaycheck(
   const periodEnd = toCalendarDate(r.period_end);
   const hireDate = toCalendarDate(r.hire_date);
 
-  // Load earnings and deductions
+  // SalarioBaseCotApor IS THE BASE THE QUOTAS PAY ON (MNE-001-1217, #1340):
+  // the SBC capped at 25 UMA (LSS art. 28), by the function the IMSS and
+  // INFONAVIT engines use, with the UMA of the period's last contribution day.
+  // The integrated wage stays the column: the filling guide makes it the wage
+  // of LFT art. 84, the one severance pay is computed on (payroll.md).
+  // A UMA that cannot be read stops the stamp before anything is sent.
+  // CONTRACT: the attribute of the payroll complement the SAT receives.
+  const contributionBase =
+    parties.integratedWage === null ? null : await closingContributionBase((r.emp_sbc ?? '').trim(), periodStart, periodEnd);
+
+  // Load earnings and deductions, within the paycheck's tenant and entity
+  // (MNE-001-640, invariant 4): the scope goes inside each statement, not only
+  // inside the one that read the paycheck.
+  const childScope = [paycheckId, scope.tenantId, scope.kind === 'entity' ? scope.entityId : null];
   const earnings = await tx.query<StoredPerception>(
     `SELECT cfdi_clave_sat, amount, description, earning_type,
             is_taxable_isr, isr_exempt_amount, isr_taxable_amount, hours, days
-       FROM paycheck_earnings WHERE paycheck_id = $1`,
-    [paycheckId]
+       FROM paycheck_earnings
+      WHERE paycheck_id = $1 AND ${paycheckChildInScope('paycheck_earnings')}`,
+    childScope
   );
   const deductions = await tx.query<{ cfdi_clave_sat: string | null; amount: string; description: string | null; deduction_type: string }>(
-    `SELECT cfdi_clave_sat, amount, description, deduction_type FROM paycheck_deductions WHERE paycheck_id = $1 AND NOT is_employer_contribution`,
-    [paycheckId]
+    `SELECT cfdi_clave_sat, amount, description, deduction_type
+       FROM paycheck_deductions
+      WHERE paycheck_id = $1 AND NOT is_employer_contribution AND ${paycheckChildInScope('paycheck_deductions')}`,
+    childScope
   );
 
   const totalPercepciones = parseFloat(r.gross_earnings);
@@ -354,7 +371,7 @@ async function stampHoldingThePaycheck(
 ${parties.employerRegistration === null ? '' : `      <nomina12:Emisor${optionalAttribute('RegistroPatronal', parties.employerRegistration)}/>\n`}      <nomina12:Receptor Curp="${parties.receiverCurp}"${optionalAttribute('NumSeguridadSocial', parties.socialSecurityNumber)}
         FechaInicioRelLaboral="${hireDate}" Antigüedad="${seniority}"
         TipoContrato="${parties.contract}" TipoJornada="${r.tipo_jornada_sat || '01'}"
-        TipoRegimen="${regime}" NumEmpleado="${escapeXml(r.emp_number)}"${optionalAttribute('Puesto', r.puesto?.trim() || null)}${optionalAttribute('RiesgoPuesto', parties.riskClass)}${optionalAttribute('SalarioBaseCotApor', parties.contributionBase)}${optionalAttribute('SalarioDiarioIntegrado', parties.integratedWage)}
+        TipoRegimen="${regime}" NumEmpleado="${escapeXml(r.emp_number)}"${optionalAttribute('Puesto', r.puesto?.trim() || null)}${optionalAttribute('RiesgoPuesto', parties.riskClass)}${optionalAttribute('SalarioBaseCotApor', contributionBase)}${optionalAttribute('SalarioDiarioIntegrado', parties.integratedWage)}
         PeriodicidadPago="${paymentPeriodicity}" ClaveEntFed="${parties.workState}"/>
 ${perceptionsNode}${deductionsNode.xml}${subsidyOtherPayment?.xml ?? ''}    </nomina12:Nomina>
   </cfdi:Complemento>
@@ -393,6 +410,19 @@ ${perceptionsNode}${deductionsNode.xml}${subsidyOtherPayment?.xml ?? ''}    </no
     fecha_timbrado: stamp.fecha_timbrado,
     no_certificado_sat: stamp.no_certificado_sat,
   };
+}
+
+/**
+ * The tenant and the entity of a paycheck's child row, as a predicate over
+ * `$2` (the tenant) and `$3` (the entity, or null under a tenant scope). A
+ * child table has no entity_id: it reaches its entity through its paycheck's
+ * employee, the road the UPDATE of the stamp takes too.
+ */
+function paycheckChildInScope(table: 'paycheck_earnings' | 'paycheck_deductions'): string {
+  return `${table}.tenant_id = $2
+       AND ($3::uuid IS NULL OR EXISTS (
+             SELECT 1 FROM employees e JOIN paychecks owner ON owner.employee_id = e.id
+              WHERE owner.id = ${table}.paycheck_id AND owner.tenant_id = $2 AND e.entity_id = $3::uuid))`;
 }
 
 /**
@@ -792,12 +822,14 @@ type PayRunType = (typeof PAY_RUN_TYPES)[number];
  * for the IMSS quotas, to two decimals rounded half up, or an item of the
  * refusal naming `employee edit --sbc`. A contract 09 or above states none.
  *
- * CONTRACT: the same figure is SalarioBaseCotApor (#1340, MNE-001-1064), the
- * base the IMSS engines read (`sbc_daily`). The standard (rev. C) declares it
- * optional and leaves it out of its RegistroPatronal rule; the SAT's filling
- * guide asks for it when the employer is obliged and excepts asimilados and
- * whoever is outside LSS arts. 12 and 13 (quoted in payroll.md). So it goes
- * exactly where the integrated wage goes, and is refused by the same item.
+ * CONTRACT: where the integrated wage goes, SalarioBaseCotApor goes too
+ * (#1340, MNE-001-1064), refused by the same item. The standard (rev. C)
+ * declares it optional and leaves it out of its RegistroPatronal rule; the
+ * SAT's filling guide asks for it when the employer is obliged and excepts
+ * asimilados and whoever is outside LSS arts. 12 and 13 (quoted in
+ * payroll.md). Its figure is not this function's: it is the SBC capped at
+ * 25 UMA (LSS art. 28, MNE-001-1217), which needs the UMA of the period, so
+ * the generator reads it after this refusal (`closingContributionBase`).
  */
 export function payrollCfdiParties(r: {
   entity_tax_id: string;
@@ -823,10 +855,8 @@ export function payrollCfdiParties(r: {
   receiverCurp: string;
   socialSecurityNumber: string | null;
   riskClass: string | null;
-  /** SalarioDiarioIntegrado to two decimals; only with the employer registration. */
+  /** SalarioDiarioIntegrado to two decimals; only with the employer registration, and then SalarioBaseCotApor too. */
   integratedWage: string | null;
-  /** SalarioBaseCotApor: the same SBC, to two decimals; only with the employer registration. */
-  contributionBase: string | null;
   workState: string;
   contract: string;
 } {
@@ -884,7 +914,7 @@ export function payrollCfdiParties(r: {
   // the class. It is `employees.sbc`, the integrated daily wage the run takes for the IMSS quotas (LSS
   // art. 27 builds it from the payments of LFT art. 84 and excludes nine items; the 25-UMA cap of art. 28
   // is the calculators', not the column's). A contract 09 or above, with no registration, states none.
-  // The same item covers SalarioBaseCotApor (MNE-001-1064), which states the same column.
+  // The same item covers SalarioBaseCotApor (MNE-001-1064), the same column capped (MNE-001-1217).
   const wage = subordinate ? present(r.emp_sbc) : '';
   if (subordinate) receiver('payroll.cfdi.party.employee_sbc', wage, positiveAmount(wage));
   receiver('payroll.cfdi.party.employee_work_state', parties.workState, MX_STATE_KEYS.includes(parties.workState));
@@ -905,7 +935,6 @@ export function payrollCfdiParties(r: {
     ...parties,
     riskClass: riskClass === null || riskClass === '99' ? riskClass : riskClass.slice(1),
     integratedWage: base,
-    contributionBase: base,
   };
 }
 

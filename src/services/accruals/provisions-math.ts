@@ -56,8 +56,8 @@ import { DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion
 // 10 % de la RENTA GRAVABLE DE LA ENTIDAD (LFT art. 120), no una proporción
 // del salario de una persona: no se reparte por trabajador ni se devenga por
 // días. Meterla en esta función obligaría a inventar un prorrateo que la ley
-// no manda. Cuando el panel la encienda, su base es una estimación de la
-// utilidad fiscal y su cálculo es otro módulo.
+// no manda. Con el panel encendido, su base es la estimación del despacho y
+// su cálculo es otro módulo: `ptu accrue` en accruals/ptu.ts (MNE-001-849).
 // ============================================================
 
 /** Los decimales que guarda `DECIMAL(19,4)`. El dinero es cadena, nunca `number`. */

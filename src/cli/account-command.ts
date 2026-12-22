@@ -46,7 +46,8 @@ import { conLlave, hashDeCarga } from '../services/idempotency/idempotency-store
 import { resolveReviewer } from '../ai/draft-service.js';
 import type { Palette } from './palette.js';
 import {
-  CASH_FLOW_ACTIVITIES, IVA_CREDIT_DESTINATIONS, type CashFlowActivity, type IvaCreditDestination,
+  CASH_FLOW_ACTIVITIES, IVA_CREDIT_DESTINATIONS, INCOME_STATEMENT_CATEGORIES, type CashFlowActivity,
+  type IncomeStatementCategory, type IvaCreditDestination,
 } from '../types/index.js';
 import { CASH_FLOW_INTEREST, type CashFlowInterest } from '../types/index.js';
 import {
@@ -526,7 +527,8 @@ export function registerAccountCommand(program: Command, deps: AccountCommandDep
           `control=${updated.is_control_account} require_subsidiary=${updated.require_subsidiary} ` +
           `cash_flow_interest=${updated.cash_flow_interest ?? '—'} ` +
           `currency=${updated.currency_code ?? '—'} monetary=${updated.fx_monetary ?? '—'} ` +
-          `cash_flow_activity=${updated.cash_flow_activity ?? '—'} iva_credit=${updated.iva_credit_destination ?? '—'}\n`
+          `cash_flow_activity=${updated.cash_flow_activity ?? '—'} ` +
+          `income_statement_category=${updated.income_statement_category ?? '—'} iva_credit=${updated.iva_credit_destination ?? '—'}\n`
       );
     })
   );
@@ -967,6 +969,7 @@ export function parseGovernancePairs(pairs: string[]): GovernanceFlags {
     'currency': 'currency_code',
     'monetary': 'fx_monetary',
     'cash-flow-activity': 'cash_flow_activity',
+    'income-statement-category': 'income_statement_category',
     'iva-credit': 'iva_credit_destination',
     'cash-flow-interest': 'cash_flow_interest',
   };
@@ -989,6 +992,13 @@ export function parseGovernancePairs(pairs: string[]): GovernanceFlags {
         throw usageError({ key: 'ledger.account.set.activity_unreadable', params: { value: valor, key: clave } });
       }
       flags.cash_flow_activity = activity === '' ? null : (activity as CashFlowActivity);
+    } else if (campo === 'income_statement_category') {
+      // MNE-001-870: financing or operating, or empty to go back to the place its category gives it.
+      const category = valor.toLowerCase();
+      if (category !== '' && !(INCOME_STATEMENT_CATEGORIES as readonly string[]).includes(category)) {
+        throw usageError({ key: 'ledger.account.set.income_statement_category_unreadable', params: { value: valor, key: clave } });
+      }
+      flags.income_statement_category = category === '' ? null : (category as IncomeStatementCategory);
     } else if (campo === 'iva_credit_destination') {
       // Decision review #1516: one of the three destinations, or empty to go back to «nobody said» (mixed).
       const destination = valor.toLowerCase();

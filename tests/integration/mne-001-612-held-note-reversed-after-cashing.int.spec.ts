@@ -12,6 +12,8 @@ import {
 import { recordCustomerCheckCashing } from '../../src/services/banking/treasury-posting.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { buildIvaWorkpaper, type IvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
+import { insertLegacyPostedEntry } from './helpers/legacy-entry.js';
+import { JournalEntryType } from '../../src/types/index.js';
 
 /**
  * MNE-001-612 (#792, risk 1 of #905) · A CREDIT NOTE ON A HELD CHEQUE,
@@ -262,5 +264,30 @@ describe('when no pair, or another date', () => {
       vi.useRealTimers();
     }
     expect(await vat(b)).toEqual(['0.00', '160.00', '0.00']);
+  }, 240_000);
+});
+
+describe('MNE-001-1006 · a note posted at four decimals before the cent rule', () => {
+  it('L1 · reversed after the cashing, its pair mirrors the 13.7931 the note took from 2125, as posted', async () => {
+    const b = await book('legacy note');
+    await cash(b);
+    // A note of 100.00 issued while the cheque was held, posted before MNE-001-862 part 1:
+    // 86.2069 + 13.7931, its IVA taken from 2125 alone and tagged for the cheque.
+    const old = await insertLegacyPostedEntry({
+      entityId: b.f.entityId, date: '2026-05-25', entryType: JournalEntryType.AUTO_INVOICE, userId: b.f.userId,
+      description: 'Synthetic credit note posted at four decimals', sourceType: 'credit_note', sourceId: uuidv4(),
+      lines: [
+        { account_id: b.f.cuentas['4100'], debit_amount: '86.2069', credit_amount: null, description: 'return' },
+        {
+          account_id: b.f.cuentas['2125'], debit_amount: '13.7931', credit_amount: null, description: 'IVA restituted',
+          tags: { held_restitution: { payment_id: b.paymentId, invoice_id: b.invoiceId } },
+        },
+        { account_id: b.f.cuentas['1120'], debit_amount: null, credit_amount: '100.0000', description: 'receivable' },
+      ],
+    });
+    await reverseJournalEntry(old.id, b.f.userId, { reason: 'CFDI cancelled', reversalDate: '2026-07-10' });
+    expect(await pairs(b)).toEqual([
+      { date: '2026-07-10', source: b.paymentId, lines: { '2120': cr('13.7931'), '2150': dr('13.7931') } },
+    ]);
   }, 240_000);
 });
