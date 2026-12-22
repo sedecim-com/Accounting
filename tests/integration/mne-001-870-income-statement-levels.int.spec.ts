@@ -15,7 +15,7 @@ import { JournalEntryType } from '../../src/types/index.js';
  * MNE-001-870 (#1067), part 1 · the income statement in the NIF B-3 levels.
  *
  * By hand, on the seeded chart of a new Mexican entity (6300 «Gastos
- * Financieros» is born marked `financing`, migration 398):
+ * Financieros» is born marked `financing`, migration 397):
  *   sales 10,000.00 (4100), cost of sales 6,000.00 (5100), operating expenses
  *   1,500.00 (6120), financial expenses 200.00 (6300), income tax 600.00 (6410).
  * Today's two blocks: revenue 10,000.00, expenses 8,300.00, net 1,700.00.

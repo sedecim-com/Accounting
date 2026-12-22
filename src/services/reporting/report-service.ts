@@ -1619,7 +1619,7 @@ export interface IncomeStatementQueryRow {
   name: string;
   account_type: string;
   fs_category: string | null;
-  /** Migration 398 (MNE-001-870): `financing` presents the account in the financing result. */
+  /** Migration 397 (MNE-001-870): `financing` presents the account in the financing result. */
   income_statement_category?: string | null;
   debit_total: string;
   credit_total: string;

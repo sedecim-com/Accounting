@@ -138,7 +138,7 @@ export const CATALOGO_UNIVERSAL: ChartAccountSpec[] = [
     { code: '6140', name: 'Depreciación', type: 'expense', sub: 'operating_expense', fs: 'operating_expenses', balance: 'debit', parent: '6100' },
     { code: '6200', name: 'Gastos de Venta', type: 'expense', sub: 'operating_expense', fs: 'operating_expenses', balance: 'debit', parent: '6000' },
     // MNE-001-870: the cost of borrowing is the financing result of the income
-    // statement, outside the operating profit (NIF B-3; migration 398).
+    // statement, outside the operating profit (NIF B-3; migration 397).
     { code: '6300', name: 'Gastos Financieros', type: 'expense', sub: 'other_expense', fs: 'other_expenses', balance: 'debit', parent: '6000', incomeStatement: 'financing' },
 ];
 

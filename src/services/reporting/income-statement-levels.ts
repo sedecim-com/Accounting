@@ -25,7 +25,7 @@ import type { IncomeStatementSection } from '../../types/index.js';
 //
 // The panel decides function or nature (`income_statement_classification`,
 // ADR-0006); the account decides whether it is financing
-// (`accounts.income_statement_category`, migration 398). Every figure is the
+// (`accounts.income_statement_category`, migration 397). Every figure is the
 // one the two blocks gave: only where it is presented changes.
 // ============================================================
 
@@ -66,7 +66,7 @@ export interface IncomeStatementLevelRow {
   name: string;
   account_type: string;
   fs_category: string | null;
-  /** Migration 398: `financing` places the account in the financing result; null or `operating` keeps it by category. */
+  /** Migration 397: `financing` places the account in the financing result; null or `operating` keeps it by category. */
   income_statement_category?: string | null;
   debit_total: string;
   credit_total: string;
