@@ -9193,7 +9193,7 @@ export const EN = {
   'platform.webhooks.suspicious': '[suspicious content]',
   /** #1316 · `createWebhook` refuses an outgoing event no code sends. The names are machine values. */
   'webhooks.subscription.event_never_sent':
-    'No code sends {events} yet, so a subscription would never receive anything. The events that are sent: {sent}. Subscribe only to those.',
+    'The system does not send {events} yet, so a subscription would never receive anything. The events that are sent: {sent}. Subscribe only to those.',
   'platform.sweep.scope_required': 'The sweep needs a scope: pass --tenant <uuid> (or set MNEMOSINE_TENANT) to sweep one tenant, or --all-tenants to sweep every active tenant. It does not default to everything: crossing every tenant is a decision, not a fallback.',
   'platform.sweep.sandbox': "sandbox: nothing was sent. A webhook has no test endpoint — the URL is the customer's. Add --live to actually retry.",
   'platform.sweep.key_ignored': '--idempotency-key does not apply to the sweep: each delivery already carries its own stable key (X-Webhook-ID), and deduplicating whole passes would skip due deliveries.',
