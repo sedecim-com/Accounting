@@ -1,5 +1,5 @@
 -- ============================================================
--- 397 · A CREDIT NOTE STATES THE UNITS IT RETURNS (MNE-001-1208,
+-- 403 · A CREDIT NOTE STATES THE UNITS IT RETURNS (MNE-001-1208,
 --       #1464, part 7 of 14; «M2» of the approved plan)
 --
 -- A note of type `devolucion` had an amount and no units, so nothing recorded
