@@ -14,8 +14,18 @@ import { PAY_RUN_TYPES } from '../../../database/enums.js';
 import type { PayFrequency } from '../tax-engine/tax-engine.interface.js';
 import { storedIsrParts, type StoredIsrEarning } from './isr-exemption.js';
 import { closingContributionBase } from './contribution-base.js';
+import { cfdiTimestampAt, placeOfIssueZone } from '../../sat/cfdi40/place-of-issue-clock.js';
 import { runIsReleased, type PayRunStatus } from '../common/pay-run-release.js';
-import { EMPLOYEE_FISCAL_PATTERNS, MX_STATE_KEYS, SUBORDINATE_CONTRACTS, riskClassOf } from '../common/employee-service.js';
+import {
+  CFDI_EMPLOYEE_NUMBER,
+  CONTRACT_TYPE_KEYS,
+  EMPLOYEE_FISCAL_PATTERNS,
+  MX_STATE_KEYS,
+  REGIME_TYPE_KEYS,
+  SUBORDINATE_CONTRACTS,
+  riskClassOf,
+} from '../common/employee-service.js';
+import { rfcPersonType } from '../../entity/fiscal-identity.js';
 import type { TranslationKey } from '../../../i18n/index.js';
 
 // ============================================================
@@ -64,7 +74,9 @@ interface Issued {
 export async function generateAndStampCfdiNomina(
   paycheckId: string,
   context: { tenantId: string; userId: string },
-  scope: Scope
+  scope: Scope,
+  /** The moment of issue; without it, the clock when the voucher is written. */
+  at?: Date
 ): Promise<CfdiStampResult> {
   // ONE TRANSACTION, AND THE PAYCHECK'S ROW HELD FROM THE READ TO THE WRITE
   // (MNE-001-736, #601). Two stamps of one paycheck at once both read it
@@ -95,7 +107,7 @@ export async function generateAndStampCfdiNomina(
     return await withTransaction((tx) => {
       held.tx = tx;
       tx.on('error', connectionLost);
-      return stampHoldingThePaycheck(tx, paycheckId, context, scope, issued);
+      return stampHoldingThePaycheck(tx, paycheckId, context, scope, issued, at);
     });
   } catch (error) {
     // Nothing reached the PAC, or the refusal is already the one below.
@@ -133,7 +145,8 @@ async function stampHoldingThePaycheck(
   paycheckId: string,
   context: { tenantId: string; userId: string },
   scope: Scope,
-  issued: Issued
+  issued: Issued,
+  at?: Date
 ): Promise<CfdiStampResult> {
   // El eje de entidad va sobre `employees`, que el JOIN ya trae. Un alcance de
   // inquilino no añade nada: `p.tenant_id` ya lo acota.
@@ -261,8 +274,7 @@ async function stampHoldingThePaycheck(
   // dates of the complement, and the unit specs, which hand over strings, never
   // saw it. `toCalendarDate` reads the stored day in any zone and refuses what
   // is not a day, here, before anything is sent: a stamp is not taken back.
-  // CONTRACT: the issue date is tdCFDI:t_FechaH, AAAA-MM-DDThh:mm:ss
-  // (cfdv40.xsd:729); FechaPago, FechaInicialPago, FechaFinalPago and
+  // CONTRACT: FechaPago, FechaInicialPago, FechaFinalPago and
   // FechaInicioRelLaboral are AAAA-MM-DD (the complement's schema, lines 657,
   // 662, 667 and 111).
   const payDate = toCalendarDate(r.pay_date);
@@ -309,13 +321,13 @@ async function stampHoldingThePaycheck(
   // A receipt with no deduction states none of the three (MNE-001-924): see `payrollDeductionsNode`.
   const discount = deductionsNode.xml === '' ? null : totalDeducciones.toFixed(2);
 
-  // The worker's regime as the complement states it below: it decides the subsidy node.
-  const regime = r.tipo_regimen_sat || '02';
   const subsidyOtherPayment = employmentSubsidyOtherPayment({
     isr: r.isr_withheld,
     subsidyCaused: r.subsidio_empleo,
     cashHandedOver: r.subsidio_entregado_efectivo ?? '0',
-    regime,
+    // The worker's regime as the complement states it below: it decides the subsidy node.
+    regime: parties.regime,
+    employee: r.emp_number,
   });
 
   // Days worked in period (inclusive)
@@ -342,9 +354,14 @@ async function stampHoldingThePaycheck(
     .filter((part) => part !== '')
     .join(' ');
 
+  // CONTRACT: the date of the CFDI is the moment of issue, YYYY-MM-DDThh:mm:ss on
+  // the wall clock of the postal code of its place of issue (cfdv40.xsd:729-731;
+  // MNE-001-768, #1340), by the clock the income CFDI uses too. It was 10:00:00
+  // of the pay date, which has its own attribute: a PAC refuses a CFDI dated in
+  // the future or older than 72 hours (RMF 2.7.2.9 fr. I). Read here, once the paycheck's lock is held.
+  const issuedAt = cfdiTimestampAt(parties.placeOfIssue, at ?? new Date());
+
   // Build minimal CFDI 4.0 payroll (Nomina) XML
-  // NOTE: the hour of the issue date is a literal, not a clock. cfdv40.xsd:731
-  // asks for the local time of the place of issue; MNE-001-735 left it as is.
   // CONTRACT: the receipt carries no FormaPago (decision review #1509). The
   // SAT's payroll guide for CFDI 3.3 asked for 99; the guide for CFDI 4.0, as
   // #1509 quotes it, says the field must not exist, and cfdv40.xsd declares it
@@ -352,7 +369,7 @@ async function stampHoldingThePaycheck(
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:nomina12="http://www.sat.gob.mx/nomina12"
   Version="4.0" TipoDeComprobante="N" Folio="${escapeXml(payrollVoucherNumber(r.emp_number, payDate))}"
-  Fecha="${payDate}T10:00:00" SubTotal="${subTotal}"
+  Fecha="${issuedAt}" SubTotal="${subTotal}"
   ${discount === null ? '' : `Descuento="${discount}" `}Total="${parseFloat(r.net_pay).toFixed(2)}"
   Moneda="MXN" LugarExpedicion="${parties.placeOfIssue}" Exportacion="01" MetodoPago="PUE">
   <cfdi:Emisor Rfc="${escapeXml(r.entity_tax_id)}" Nombre="${escapeXml(r.entity_name)}" RegimenFiscal="${parties.issuerRegime}"/>
@@ -371,7 +388,7 @@ async function stampHoldingThePaycheck(
 ${parties.employerRegistration === null ? '' : `      <nomina12:Emisor${optionalAttribute('RegistroPatronal', parties.employerRegistration)}/>\n`}      <nomina12:Receptor Curp="${parties.receiverCurp}"${optionalAttribute('NumSeguridadSocial', parties.socialSecurityNumber)}
         FechaInicioRelLaboral="${hireDate}" Antigüedad="${seniority}"
         TipoContrato="${parties.contract}" TipoJornada="${r.tipo_jornada_sat || '01'}"
-        TipoRegimen="${regime}" NumEmpleado="${escapeXml(r.emp_number)}"${optionalAttribute('Puesto', r.puesto?.trim() || null)}${optionalAttribute('RiesgoPuesto', parties.riskClass)}${optionalAttribute('SalarioBaseCotApor', contributionBase)}${optionalAttribute('SalarioDiarioIntegrado', parties.integratedWage)}
+        TipoRegimen="${parties.regime}" NumEmpleado="${escapeXml(r.emp_number)}"${optionalAttribute('Puesto', r.puesto?.trim() || null)}${optionalAttribute('RiesgoPuesto', parties.riskClass)}${optionalAttribute('SalarioBaseCotApor', contributionBase)}${optionalAttribute('SalarioDiarioIntegrado', parties.integratedWage)}
         PeriodicidadPago="${paymentPeriodicity}" ClaveEntFed="${parties.workState}"/>
 ${perceptionsNode}${deductionsNode.xml}${subsidyOtherPayment?.xml ?? ''}    </nomina12:Nomina>
   </cfdi:Complemento>
@@ -458,15 +475,15 @@ function paycheckChildInScope(table: 'paycheck_earnings' | 'paycheck_deductions'
  * in both.
  *
  * Any other regime must not carry the key 002 (NOM106): with nothing caused
- * and nothing handed over no node is written. Since MNE-001-1080 the
+ * above the ISR and nothing handed over no node is written, and otherwise the
+ * stamp is refused by key (#1340, MNE-001-1039), because the receipt can
+ * neither declare that subsidy nor leave it out. Since MNE-001-1080 the
  * calculation causes none for a contract 09 or above (the decree grants it
- * only to LISR art. 94, first paragraph and fr. I), so such a node is left
- * only on a paycheck calculated before, or on a regime 05 to 99 recorded with
- * a contract 01 to 08, a pair the standard rejects anyway; either is declared
- * as it was before. A cash amount with no excess (a stored paycheck
- * that does not add up) is still declared, so Total keeps its identity; one
- * above the subsidy caused is refused, because a stamped CFDI cannot be taken
- * back.
+ * only to LISR art. 94, first paragraph and fr. I), so it is left only on a
+ * paycheck calculated before, or on a regime 03 or 04. A cash amount with no
+ * excess (a stored paycheck that does not add up) is still declared, so Total
+ * keeps its identity; one above the subsidy caused is refused, because a
+ * stamped CFDI cannot be taken back.
  */
 export function employmentSubsidyOtherPayment(p: {
   isr: string;
@@ -474,10 +491,21 @@ export function employmentSubsidyOtherPayment(p: {
   cashHandedOver: string;
   /** The worker's regime key, as the complement states it. */
   regime: string;
+  /** The employee's number, for the refusal to name. */
+  employee: string;
 }): { xml: string; total: string } | null {
   const caused = new Decimal(p.subsidyCaused);
   const cash = new Decimal(p.cashHandedOver);
-  if (p.regime !== '02' && !caused.greaterThan(p.isr) && !cash.greaterThan(0)) return null;
+  if (p.regime !== '02') {
+    if (!caused.greaterThan(p.isr) && !cash.greaterThan(0)) return null;
+    throw new ValidationError(
+      {
+        key: 'error.VALIDATION_ERROR.payroll.cfdi_subsidy_outside_regime',
+        params: { employee: p.employee, regime: p.regime, caused: caused.toFixed(2), cash: cash.toFixed(2) },
+      },
+      'tipo_regimen_sat'
+    );
+  }
   if (cash.greaterThan(caused)) {
     throw new ValidationError(
       `The employment subsidy handed over in cash (${cash.toFixed(2)}) is above the subsidy caused ` +
@@ -830,6 +858,17 @@ type PayRunType = (typeof PAY_RUN_TYPES)[number];
  * payroll.md). Its figure is not this function's: it is the SBC capped at
  * 25 UMA (LSS art. 28, MNE-001-1217), which needs the UMA of the period, so
  * the generator reads it after this refusal (`closingContributionBase`).
+ *
+ * CONTRACT: what the SAT would reject of these data is an item of the same
+ * refusal (#1340, MNE-001-1039), by the rules of its error matrix of the
+ * complement, revision C (29 Dec 2021, quoted in payroll.md): the contract
+ * and the regime are keys of their catalogues (NOM51, NOM56); a contract 01
+ * to 08 goes with a regime 02, 03 or 04 (NOM57) and one of 09 or above with
+ * 05 to 99 (NOM58); and an issuer whose RFC has 13 characters states its own
+ * CURP (NOM6). The entity keeps no CURP, so a natural-person employer is
+ * refused and told so. The employee's number is 1 to 15 characters with no
+ * pipe among them (nomina12.xsd), and is refused rather than cut: it is the
+ * employer's own.
  */
 export function payrollCfdiParties(r: {
   entity_tax_id: string;
@@ -845,6 +884,7 @@ export function payrollCfdiParties(r: {
   riesgo_puesto: string | null;
   emp_work_state: string | null;
   tipo_contrato_sat: string | null;
+  tipo_regimen_sat: string | null;
   paycheck_id: string;
 }): {
   issuerRegime: string;
@@ -859,11 +899,13 @@ export function payrollCfdiParties(r: {
   integratedWage: string | null;
   workState: string;
   contract: string;
+  regime: string;
 } {
   const present = (v: string | null): string => (v ?? '').trim();
   // The contract the complement states; an employee with none is a wage earner
   // with an indefinite contract, the case the payroll engine computes.
   const contract = present(r.tipo_contrato_sat) || '01';
+  const regime = present(r.tipo_regimen_sat) || '02';
   const subordinate = SUBORDINATE_CONTRACTS.test(contract);
   const registration = present(r.entity_imss_registration);
   const parties = {
@@ -877,12 +919,19 @@ export function payrollCfdiParties(r: {
     riskClass: present(r.riesgo_puesto) || null,
     workState: present(r.emp_work_state).toUpperCase(),
     contract,
+    regime,
   };
   const entity = { entity: r.entity_tax_id };
   const employee = { employee: r.emp_number };
   const missing: KeyedText[] = [];
   if (parties.issuerRegime === '') missing.push({ key: 'payroll.cfdi.party.entity_tax_regime', params: entity });
-  if (parties.placeOfIssue === '') missing.push({ key: 'payroll.cfdi.party.entity_postal_code', params: entity });
+  if (parties.placeOfIssue === '') {
+    missing.push({ key: 'payroll.cfdi.party.entity_postal_code', params: entity });
+  } else if (placeOfIssueZone(parties.placeOfIssue) === null) {
+    // No zone in the SAT's catalogue, so no local time to date the CFDI with (MNE-001-768).
+    missing.push({ key: 'payroll.cfdi.party.entity_postal_code_unknown', params: { ...entity, value: parties.placeOfIssue } });
+  }
+  if (rfcPersonType(r.entity_tax_id) === 'fisica') missing.push({ key: 'payroll.cfdi.party.entity_curp', params: entity });
   if (subordinate && registration === '') missing.push({ key: 'payroll.entity.imss_registration_missing', params: entity });
   if (parties.receiverPostalCode === '') {
     missing.push({ key: 'payroll.cfdi.party.employee_postal_code', params: employee });
@@ -918,6 +967,15 @@ export function payrollCfdiParties(r: {
   const wage = subordinate ? present(r.emp_sbc) : '';
   if (subordinate) receiver('payroll.cfdi.party.employee_sbc', wage, positiveAmount(wage));
   receiver('payroll.cfdi.party.employee_work_state', parties.workState, MX_STATE_KEYS.includes(parties.workState));
+  // What the SAT rejects of the contract, the regime and the number (MNE-001-1039).
+  if (!CONTRACT_TYPE_KEYS.includes(contract)) {
+    missing.push({ key: 'payroll.cfdi.party.employee_sat_contract', params: { ...employee, value: contract } });
+  } else if (!REGIME_TYPE_KEYS.includes(regime)) {
+    missing.push({ key: 'payroll.cfdi.party.employee_sat_regime', params: { ...employee, value: regime } });
+  } else if (subordinate !== ['02', '03', '04'].includes(regime)) {
+    missing.push({ key: 'payroll.cfdi.party.employee_contract_regime', params: { ...employee, contract, regime } });
+  }
+  if (!CFDI_EMPLOYEE_NUMBER.test(r.emp_number.replace(/\s+/g, ' ').trim())) missing.push({ key: 'payroll.cfdi.party.employee_number', params: employee });
   if (missing.length > 0) {
     throw new ValidationError(
       {
@@ -1052,10 +1110,9 @@ const VOUCHER_NUMBER_DIGEST_LENGTH = 8;
  * digits of the SHA-256 of the number, so two numbers that share their start,
  * or differ only in a `|`, still give two. The result is 40 characters at
  * most. The schema calls the attribute the issuer's own internal control, so
- * it is shortened rather than refused: the employee number cannot be edited,
- * and a refusal would leave that employee with no receipt. NumEmpleado, which
- * carries the whole number and takes 15 characters with no `|`, is
- * MNE-001-1039's.
+ * it is shortened rather than refused. Since MNE-001-1039 the stamp refuses a
+ * number NumEmpleado cannot carry (15 characters, no `|`) before this is
+ * reached, so the receipts stamped from then on keep the plain form.
  */
 export function payrollVoucherNumber(employeeNumber: string, payDate: string): string {
   const number = employeeNumber.replace(/[\t\n\r ]+/g, ' ').trim();

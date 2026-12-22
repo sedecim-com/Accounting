@@ -1474,12 +1474,19 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- end of MNE-001-1222 ----
   // ---- MNE-001-278 · the payroll CFDI's issuer and receiver from their own records; see en.ts ----
   'error.VALIDATION_ERROR.payroll.cfdi_parties_missing':
-    'El recibo {id} no se timbró: su CFDI de nómina necesita datos que no están registrados, y en su lugar no se ' +
-    'escriben ceros ni datos de relleno. Falta: {missing}. No se envió nada al PAC ni se escribió nada.',
+    'El recibo {id} no se timbró: su CFDI de nómina necesita datos que no están registrados o que el SAT rechaza, y en su ' +
+    'lugar no se escriben ceros ni datos de relleno. Falta o hay que corregir: {missing}. No se envió nada al PAC ni se escribió nada.',
   'payroll.cfdi.party.entity_tax_regime':
     'el régimen fiscal de {entity} (el RegimenFiscal del emisor), que se fija con `mnemosine entity edit {entity} --tax-regime <clave>`',
   'payroll.cfdi.party.entity_postal_code':
     'el código postal fiscal de {entity} (el LugarExpedicion), que se fija con `mnemosine entity edit {entity} --tax-postal-code <cp>`',
+  // MNE-001-768 (#1340); ver en.ts.
+  'payroll.cfdi.party.entity_postal_code_unknown':
+    'el código postal fiscal de {entity} es «{value}» (el LugarExpedicion), que el catálogo del SAT no lista con un huso ' +
+    'horario, así que no se sabe la hora local de la Fecha, que se corrige con `mnemosine entity edit {entity} --tax-postal-code <cp>`',
+  'error.VALIDATION_ERROR.cfdi.place_of_issue_zone_unknown':
+    'El CFDI no se puede fechar: su lugar de expedición es el código postal «{value}», que el catálogo del SAT no lista con un ' +
+    'huso horario, y la hora de la Fecha es la local. Corrígelo con `mnemosine entity edit <entidad> --tax-postal-code <cp>`.',
   'payroll.entity.imss_registration_missing':
     'el registro patronal del IMSS de {entity}, que se fija con `mnemosine entity edit {entity} --imss-registration <número>`',
   'payroll.cfdi.party.employee_postal_code':
@@ -1529,8 +1536,42 @@ export const ES: Record<keyof typeof EN, string> = {
     'riesgo_puesto {La clase de riesgo de trabajo «{value}» no es de 1 a 5 ni 99} ' +
     'sbc {El salario diario integrado «{value}» no es un importe mayor que cero con hasta cuatro decimales (sin separador de miles ni signo de moneda)} ' +
     'minimum_wage_zone {La zona de salario mínimo «{value}» no es general ni northern_border, o el empleado no es de México} ' +
+    'tipo_contrato_sat {El tipo de contrato «{value}» no es una clave de c_TipoContrato (01 a 10, 99), o el empleado no es de México} ' +
+    'tipo_regimen_sat {El régimen «{value}» no es una clave de c_TipoRegimen (02 a 13, 99), o el empleado no es de México} ' +
+    'employee_number {El número de empleado «{value}» no cabe: el de un empleado de México tiene de 1 a 15 caracteres sin barra vertical, como los admite el CFDI de nómina, y cualquier otro de 1 a 30} ' +
     'other {El estado de trabajo «{value}» no es la clave de un estado de México en el catálogo del SAT (JAL, CMX…)}}. No se escribió nada.',
   // ---- end of MNE-001-928 ----
+  // ---- MNE-001-1039 (#1340) · what the SAT rejects of a payroll receipt; see en.ts ----
+  'payroll.cfdi.party.entity_curp':
+    'la CURP de {entity}, un patrón persona física (la Curp del Emisor del complemento, que el SAT exige cuando el RFC del emisor ' +
+    'tiene 13 caracteres: NOM6). El sistema todavía no registra la CURP de una entidad, así que ningún comando la fija y los recibos ' +
+    'de nómina de este patrón no se pueden timbrar aquí',
+  'payroll.cfdi.party.employee_sat_contract':
+    'el tipo de contrato del empleado {employee} (TipoContrato), registrado como «{value}», que no es una clave del catálogo del SAT, ' +
+    'que se corrige con `mnemosine employee edit {employee} --sat-contract <clave>`',
+  'payroll.cfdi.party.employee_sat_regime':
+    'el régimen del empleado {employee} (TipoRegimen), registrado como «{value}», que no es una clave del catálogo del SAT, ' +
+    'que se corrige con `mnemosine employee edit {employee} --sat-regime <clave>`',
+  'payroll.cfdi.party.employee_contract_regime':
+    'un tipo de contrato y un régimen que vayan juntos para el empleado {employee}, que tiene TipoContrato {contract} con TipoRegimen {regime}: ' +
+    'un contrato 01 a 08 lleva el régimen 02, 03 o 04 (NOM57) y uno de 09 en adelante lleva del 05 al 99 (NOM58); sin registrar se lee como ' +
+    'contrato 01 y régimen 02. Se corrige con `mnemosine employee edit {employee} --sat-contract <clave> --sat-regime <clave>`',
+  'payroll.cfdi.party.employee_number':
+    'un número de empleado que el recibo pueda llevar (NumEmpleado, de 1 a 15 caracteres sin barra vertical): «{employee}» no lo es, ' +
+    'que se cambia con `mnemosine employee edit <empleado> --number <número>`',
+  'error.VALIDATION_ERROR.payroll.cfdi_subsidy_outside_regime':
+    'El recibo del empleado {employee} no se timbró: causa un subsidio para el empleo de {caused}, {cash} de él entregado en efectivo, y ' +
+    'su TipoRegimen {regime} no puede declararlo (NOM106: sólo el régimen 02 lleva el TipoOtroPago 002). Si es asalariado, corrige su ' +
+    'registro con `mnemosine employee edit {employee} --sat-contract <clave> --sat-regime 02`. Si no lo es, el subsidio no le tocaba: ' +
+    'corrige su contrato y vuelve a calcular la corrida con `mnemosine pay-run calculate`, lo que una corrida ya aprobada no permite. ' +
+    'No se envió nada al PAC ni se escribió nada.',
+  'payroll.employee.edit.number_taken': 'El número de empleado «{number}» ya es de otro empleado de este despacho. No se escribió nada.',
+  'help.employee.edit.option.sat_contract':
+    'tipo de contrato del SAT (c_TipoContrato), 01 a 10 o 99; desde la siguiente corrida decide también las cuotas del IMSS y el subsidio para el empleo (01 a 08 los llevan)',
+  'help.employee.edit.option.sat_regime':
+    'régimen del SAT (c_TipoRegimen), 02 a 13 o 99: 02, 03 o 04 con un contrato 01 a 08, del 05 al 99 con los demás',
+  'help.employee.edit.option.number': 'un número de empleado nuevo, único en el despacho; el CFDI de nómina admite 15 caracteres sin barra vertical',
+  // ---- end of MNE-001-1039 ----
   // ---- MNE-001-1029 · the payroll CFDI states SalarioDiarioIntegrado; see en.ts ----
   'payroll.cfdi.party.employee_sbc':
     'el salario diario integrado del empleado {employee} (SalarioBaseCotApor y SalarioDiarioIntegrado, el SBC con el que se calculan las cuotas del IMSS, ' +
@@ -10846,7 +10887,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.payroll.accrue.option.period': 'periodo a devengar: 2026-03, o cualquier parte inequívoca de su nombre',
   // ---- MNE-001-278 · the writers of the payroll CFDI's party data; see en.ts ----
   'help.employee.edit.description':
-    'Corrige lo que el CFDI de nómina declara de un empleado: código postal fiscal, clase de riesgo, estado, salario diario integrado, RFC, CURP, NSS; declara la zona de salario mínimo de un empleado de México; o registra el nuevo Form W-4 de un empleado de EE. UU.',
+    'Corrige lo que el CFDI de nómina declara de un empleado: código postal fiscal, clase de riesgo, estado, salario diario integrado, contrato y régimen del SAT, número de empleado, RFC, CURP, NSS; declara la zona de salario mínimo de un empleado de México; o registra el nuevo Form W-4 de un empleado de EE. UU.',
   'help.employee.edit.argument.employee': 'número de empleado o id',
   'help.employee.edit.option.postal_code': 'código postal del domicilio fiscal, el de la constancia de situación fiscal (5 dígitos)',
   'help.employee.edit.option.reason': 'justificación que queda en el rastro de auditoría',
@@ -10858,6 +10899,8 @@ export const ES: Record<keyof typeof EN, string> = {
     '    mnemosine employee edit E-0042 --risk-class 2 --work-state QUE\n' +
     '  Un trabajador de una entidad fronteriza que trabaja en la zona general:\n' +
     '    mnemosine employee edit E-0042 --minimum-wage-zone general --reason "Trabaja en la planta de Querétaro"\n' +
+    '  Un asimilado registrado con el régimen de un asalariado:\n' +
+    '    mnemosine employee edit E-0042 --sat-contract 09 --sat-regime 09\n' +
     '  RFC, CURP y NSS desde un archivo, un objeto JSON con "rfc", "curp" y "nss", para que nunca queden en el historial:\n' +
     '    mnemosine employee edit E-0042 --file ana-ids.json\n' +
     '  El nuevo Form W-4 de un empleado de EE. UU., un objeto JSON con sus campos, como "form_year" y "filing_status":\n' +
@@ -10870,7 +10913,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.employee.edit.option.risk_class': 'clase de riesgo de trabajo, de 1 a 5 (99 si no aplica)',
   'help.employee.edit.option.work_state': 'estado donde trabaja el empleado: la clave del SAT si es de México (JAL, CMX, NLE…), la de dos letras si es de Estados Unidos (TX, CA, NY…)',
   'payroll.employee.edit.nothing_to_set':
-    'Nada que fijar: pasa --postal-code, --risk-class, --work-state, --sbc, --minimum-wage-zone o --file (RFC, CURP, NSS), o --w4 (el Form W-4).',
+    'Nada que fijar: pasa --postal-code, --risk-class, --work-state, --sbc, --minimum-wage-zone, --sat-contract, --sat-regime, --number o --file (RFC, CURP, NSS), o --w4 (el Form W-4).',
   // ---- end of MNE-001-928 ----
   // ---- MNE-001-1029 · employee edit --sbc; see en.ts ----
   'help.employee.edit.option.sbc':

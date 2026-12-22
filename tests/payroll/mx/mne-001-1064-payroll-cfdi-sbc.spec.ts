@@ -162,7 +162,7 @@ describe('MNE-001-1064 · the payroll CFDI states SalarioBaseCotApor', () => {
         emp_sbc: sbc, tipo_contrato_sat: '09', tipo_regimen_sat: '09', emp_nss: null, riesgo_puesto: null,
       });
       expect(xml).not.toContain('SalarioBaseCotApor');
-      expect(payrollCfdiParties({ ...ROW, emp_sbc: sbc, tipo_contrato_sat: '09' }).integratedWage).toBeNull();
+      expect(payrollCfdiParties({ ...ROW, emp_sbc: sbc, tipo_contrato_sat: '09', tipo_regimen_sat: '09' }).integratedWage).toBeNull();
       expect(bothSchemas(xml)).toEqual({ voucher: [], complement: [] });
     }
   }, 60_000);

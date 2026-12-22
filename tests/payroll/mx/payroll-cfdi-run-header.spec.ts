@@ -244,7 +244,7 @@ describe('the dates of a row as the driver reads it', () => {
 
     const doc = await xmlFor({ emp_number: 'N-735', pay_frequency: 'quincenal', ...row });
     expect(doc).toContain(' Folio="NOM-N-735-2026-08-14"');
-    expect(doc).toContain(' Fecha="2026-08-14T10:00:00"');
+    expect(doc).toMatch(/ Fecha="\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d"/);
     expect(doc).toContain(' FechaPago="2026-08-14" FechaInicialPago="2026-08-01" FechaFinalPago="2026-08-15"');
     expect(doc).toContain(' FechaInicioRelLaboral="2025-03-09"');
     expect(doc).toContain(' NumDiasPagados="15"');
