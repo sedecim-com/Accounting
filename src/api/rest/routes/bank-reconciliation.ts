@@ -156,7 +156,8 @@ const DOCUMENT_ENTITY_SQL: Record<(typeof MATCHED_ENTITY_TYPES)[number], string>
   bill: 'SELECT 1 FROM bills WHERE id = $1 AND entity_id = $2',
   // MNE-001-498 · a transfer of customer credit moved no money, so it is no bank match.
   customer_payment: "SELECT 1 FROM customer_payments WHERE id = $1 AND entity_id = $2 AND payment_method <> 'balance_transfer'",
-  vendor_payment: 'SELECT 1 FROM vendor_payments WHERE id = $1 AND entity_id = $2',
+  // MNE-001-898 · nor did the balance a vendor's credit note left.
+  vendor_payment: "SELECT 1 FROM vendor_payments WHERE id = $1 AND entity_id = $2 AND payment_method <> 'vendor_credit'",
   journal_entry_line:
     'SELECT 1 FROM journal_entry_lines l JOIN journal_entries je ON je.id = l.journal_entry_id WHERE l.id = $1 AND je.entity_id = $2',
 };

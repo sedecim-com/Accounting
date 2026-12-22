@@ -885,6 +885,13 @@ export function registerReportCommand(program: Command, deps: ReportCommandDeps)
             })
           );
         }
+        // MNE-001-898: what a vendor owes the entity, beside the bills and never off their total.
+        for (const credit of 'vendor_credits' in aging ? aging.vendor_credits : []) {
+          note(t('report.aging.vendor_credit', {
+            credit: credit.credit_number, vendor: credit.vendor_name, left: money(credit.amount_left), currency: credit.currency_code,
+            bill: credit.bill_number, date: credit.credit_date,
+          }));
+        }
         if (totals.some((total) => total.currency_code !== ctx.currency)) {
           note(
             t(`report.aging.book_value.${party}`, {

@@ -43,6 +43,7 @@ import { treatmentOfSales } from '../fiscal/sale-sources.js';
 import { NotFoundError, ValidationError, AccountingError, ErrorCodes } from '../../utils/errors.js';
 import type { JournalEntry } from '../../types/index.js';
 import type { TranslationKey } from '../../i18n/index.js';
+import { VENDOR_CREDIT_METHOD } from '../ap/vendor-credit-balance.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { billsDecidedByIngestion, cashLimitFinding, type CashDeductibilityFinding } from '../ap/cash-deductibility.js';
 import { getPolicy } from '../policy/policy-service.js';
@@ -3657,6 +3658,9 @@ interface PagoProveedorVivo {
   check_cleared_tx_id: string | null;
   /** The day the bank cashed it (`check_cleared_date`); NULL with no cashing recorded. */
   check_cleared_on: string | null;
+  /** The note and the paid bill a balance in the entity's favour came from (415); NULL on a payment. */
+  credit_note_uuid: string | null;
+  credit_note_bill: string | null;
 }
 
 /** El pago, acotado por entidad y con candado. */
@@ -3669,7 +3673,8 @@ async function pagoProveedorParaEscribir(
     `SELECT id, payment_number, vendor_id, payment_amount, currency_code,
             payment_date, bank_account_id, journal_entry_id, status,
             payment_method, check_cleared_tx_id,
-            to_char(check_cleared_date, 'YYYY-MM-DD') AS check_cleared_on
+            to_char(check_cleared_date, 'YYYY-MM-DD') AS check_cleared_on, credit_note_uuid,
+            (SELECT b.bill_number FROM bills b WHERE b.id = credit_note_bill_id AND b.entity_id = $2) AS credit_note_bill
        FROM vendor_payments WHERE id = $1 AND entity_id = $2 FOR UPDATE`,
     [paymentId, entityId]
   );
@@ -4420,6 +4425,13 @@ export async function reverseVendorPayment(
     const { date, today } = await vendorEventDay(client, { tenantId, entityId }, args.date);
     if (date > today) throw new ValidationError(`A reversal cannot be dated in the future (${date}).`, 'date');
     const vp = await pagoProveedorParaEscribir(client, entityId, paymentId);
+    // NOTE: a credit's entry is its note's, and the mirror takes back the bill's share too (MNE-001-898, part 2).
+    if (vp.payment_method === VENDOR_CREDIT_METHOD) {
+      throw new ValidationError({
+        key: 'payment.reverse.vendor_credit',
+        params: { payment: vp.payment_number, note: vp.credit_note_uuid ?? '?', bill: vp.credit_note_bill ?? '?' },
+      });
+    }
     await assertAfterLastEvent(client, entityId, vp, date, 'a reversal');
 
     const live = await client.query<{

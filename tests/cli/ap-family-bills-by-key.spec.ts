@@ -517,6 +517,15 @@ const CASES: Case[] = [
     en: ['  bill BILL-2026-00009 ·', '· entry JE-2026-00043 ·', '· payment p1  ', '\n✔ process: 1 of 1\n'][i],
     es: ['  factura BILL-2026-00009 ·', '· póliza JE-2026-00043 ·', '· pago p1  ', '\n✔ process: 1 de 1\n'][i],
   })),
+  // MNE-001-898: a credit note on a paid bill leaves a balance, and the receipt says its number and what applies it.
+  { key: 'ap.bill.inbox.run.detail.vendor_credit', argv: [...RUN, ID, '--yes'], where: 'out',
+    setup: () => {
+      const listed = inbox([row({ document_type: 'credit_note' })], { raw: { id: ID, status: 'ready', document_type: 'credit_note' } });
+      responder = (text) => /FROM vendor_payments/.test(text) ? { rows: [{ number: 'VCR-2026-00001', amount: '116.00' }], rowCount: 1 } : listed(text);
+      processSpy.mockResolvedValue({ journalEntry: { id: 'je', entry_number: 'JE-2026-00043' } });
+    },
+    en: '· 116.00 in your favour as VCR-2026-00001 (apply it with: mnemosine payment apply VCR-2026-00001 --bill <bill>)',
+    es: '· 116.00 a tu favor como VCR-2026-00001 (aplícalo con: mnemosine payment apply VCR-2026-00001 --bill <gasto>)' },
   { key: 'ap.bill.inbox.run.detail.posted', argv: [...RUN, ID, '--yes'], where: 'out',
     setup: () => { responder = inbox([row()]); processSpy.mockResolvedValue({}); },
     en: '  ok      posted  ', es: '  ok      contabilizado  ' },

@@ -2054,7 +2054,10 @@ describe('ageing', () => {
     expect((await getAgedPayables(ENTITY, { asOfDate: '2026-08-31', reconstruct: true })).balance_basis).toBe('as_of_date');
     expect((await getAgedPayables(ENTITY, { asOfDate: '2026-08-31' })).balance_basis).toBe('current');
     expect(sql(1)).toMatch(/i\.status IN \('sent', 'viewed', 'partially_paid', 'overdue'\) AND i\.amount_due > 0/);
-    expect(sql(3)).toMatch(/b\.status IN \('approved', 'posted', 'partially_paid'\)\s+AND b\.amount_due > 0/);
+    // Each payables report reads its bills, then the balances in the entity's favour of the same day (MNE-001-898).
+    expect(sql(3)).toMatch(/vp\.payment_date <= \$3::date/);
+    expect(sql(4)).toMatch(/b\.status IN \('approved', 'posted', 'partially_paid'\)\s+AND b\.amount_due > 0/);
+    expect(sql(5)).toMatch(/AND vp\.status = 'completed' AND/);
   });
 
   // MNE-001-647 (#596). MXN 1 000 + 2 000 and USD 3 000 at 17.50 (book
@@ -2119,12 +2122,14 @@ describe('ageing', () => {
         { currency_code: 'MXN', amount_due: '1160.0000', book_amount_due: '1160.0000' },
         { currency_code: 'MXN', amount_due: '2900.0000', book_amount_due: '2900.0000' },
       ],
-    });
+    }).mockResolvedValueOnce({ rows: [{ credit_number: 'VCR-1', amount_left: '116.0000' }, { credit_number: 'VCR-2', amount_left: '0.4000' }] });
     const aging = await getAgedPayables(ENTITY, { asOfDate: '2026-08-25' });
     expect(aging.totals_by_currency).toEqual([
       { currency_code: 'MXN', documents: 2, amount_due: '4060.0000', book_amount_due: '4060.0000' },
     ]);
+    // MNE-001-898: what a vendor owes the entity is a figure of its own, never off what is due.
     expect(aging.total_book_amount_due).toBe('4060.0000');
+    expect(aging.total_vendor_credits).toBe('116.4000');
   });
 });
 

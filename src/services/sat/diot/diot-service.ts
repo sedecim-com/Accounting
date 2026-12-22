@@ -518,6 +518,13 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
         });
         continue;
       }
+      // MNE-001-898, part 2: a bill already paid was declared whole by its payments, with its VAT as not creditable.
+      if (n.reversedOn === null && n.billNotCredited && new Decimal(n.gaveBack).greaterThan(0)) {
+        hallazgos.push({
+          codigo: 'DIOT-CREDIT-NOTE-ON-PAID-BILL', severidad: 'aviso', ...ref,
+          mensaje: { key: 'diot.finding.credit_note_on_paid_bill', params: { uuid: n.uuid, amount: n.gaveBack } },
+        });
+      }
       // MNE-001-1219: its VAT left the account that took its bill's, and no month declared the balance it lowered.
       if (n.breakdown === null && n.reversedOn === null && n.billNotCredited) continue;
       if (n.breakdown === null && n.reversedOn === null) {

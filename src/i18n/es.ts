@@ -4778,7 +4778,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.received_credit_note_cost.impact': 'Gobierna la póliza de una nota de crédito recibida que se contabiliza desde la bandeja (`bill inbox run`). Con «bill_accounts» el costo regresa a las cuentas de gasto que el gasto cargó, en proporción a sus renglones. Con «purchase_returns» va a devoluciones y descuentos sobre compras (5200), haya cargado lo que haya cargado el gasto. El pasivo y el IVA se mueven igual en los dos casos: el IVA que no era acreditable sale de la cuenta donde lo puso el gasto. Un gasto que debe un tercero no tiene costo, así que su nota baja lo que debe el tercero con cualquier respuesta.',
   'policy.received_credit_note_cost.rationale': 'Reversa lo que el gasto registró, así que nada se mueve entre el costo de ventas y los gastos de operación, dos categorías que el catálogo lleva por separado. En el catálogo sembrado la 5200 pertenece al costo de ventas, y la cuenta a la que va un gasto por omisión (6100), a los gastos de operación: un gasto de operación bajado por la 5200 subestimaría un costo de ventas del que nunca fue parte. La razón es el catálogo; no se cita ningún párrafo de una norma contable para sostenerla.',
   'policy.received_credit_note_cost.why': 'Una nota de crédito baja lo que costó una compra. Unos despachos lo quieren en la misma cuenta del gasto; otros llevan las devoluciones y descuentos en su propia cuenta para ver cuánto regresan los proveedores.',
-  'policy.received_credit_note_cost.what': 'Cuando contabilizas desde la bandeja la nota de crédito de un proveedor, cargo proveedores por su total, saco su IVA de donde está el IVA de su gasto y abono el costo a la cuenta que elijas aquí.',
+  'policy.received_credit_note_cost.what': 'Cuando contabilizas desde la bandeja la nota de crédito de un proveedor, cargo proveedores por su total (sobre un gasto ya pagado, el saldo a tu favor con el proveedor), saco su IVA de donde está el IVA de su gasto y abono el costo a la cuenta que elijas aquí.',
   'policy.received_credit_note_cost.if_skipped': 'El costo regresa a las cuentas de gasto del gasto.',
   'policy.received_credit_note_cost.option.bill_accounts': 'Las cuentas que el gasto cargó: la nota reversa lo que se registró',
   'policy.received_credit_note_cost.option.purchase_returns': 'Devoluciones y descuentos sobre compras (5200): lo que regresan los proveedores se ve aparte',
@@ -6239,6 +6239,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'credit_note.received.refusal.bill_not_payable': 'El gasto {bill} está en "{status}". La nota de crédito {note} se contabiliza sólo contra un gasto en {payable}.',
   'credit_note.received.refusal.release_not_recorded': 'Un pago aplicado al gasto {bill} no guardó el IVA que liberó, así que no se puede saber cuánto IVA pendiente le queda al gasto. La nota de crédito {note} espera a una persona.',
   'credit_note.received.refusal.exceeds_balance': 'La nota de crédito {note} es por {total} y el gasto {bill} debe {due}. Una nota de crédito mayor que el saldo de su gasto no se contabiliza.',
+  'credit_note.received.refusal.exceeds_paid': 'La nota de crédito {note} es por {total}. El gasto {bill} debe {due}, y de él se pagaron {paid}, de los que notas anteriores ya devolvieron {credited}: una nota no puede devolver más de lo que queda entre los dos. Espera a una persona.',
+  'credit_note.received.refusal.cheque_not_cashed': 'La nota de crédito {note} devuelve parte de lo que el pago {payment} pagó del gasto {bill}, y ese cheque aún no está registrado como cobrado, así que el IVA del gasto todavía no es acreditable (LIVA art. 1o.-B). Registra primero su cobro: mnemosine bank check reconcile {payment}',
   'credit_note.received.refusal.vat_out_of_proportion': 'La nota de crédito {note} trae {vat} de IVA, y en la proporción del gasto {bill} traería {expected}. Un gasto con más de una tasa de IVA no dice qué parte baja la nota; espera a una persona.',
   'credit_note.received.refusal.spread_on_hold': 'La nota de crédito {note} nombra {count} gastos de esta entidad ({bills}) y no dice cuánto le toca a cada uno. Espera a que el despacho elija cómo se reparte una nota sobre varios gastos: mnemosine pending define {key} pro_rata_by_total (u oldest_first).',
   'credit_note.received.refusal.exceeds_balances': 'La nota de crédito {note} es por {total} y los gastos {bills} deben {due} entre todos. Una nota de crédito mayor que lo que deben sus gastos no se contabiliza.',
@@ -6271,6 +6273,11 @@ export const ES: Record<keyof typeof EN, string> = {
   // Decision review #1506: the application entry does not convert a foreign advance yet.
   'payment.apply.foreign_currency':
     'El pago {payment} está en {currency} y esta entidad lleva sus libros en {functional}. Su saldo a cuenta se registró al tipo de cambio del pago y cada gasto al suyo, así que aplicarlo exige convertir y asentar una diferencia cambiaria realizada que `payment apply` todavía no asienta: movería {currency} al pasivo como si fueran {functional}. No se aplicó nada. Aplica un pago en {currency} a sus gastos al registrarlo.',
+  // MNE-001-898, part 2; see en.ts.
+  'payment.reverse.vendor_credit':
+    '{payment} no es un pago: es el saldo que dejó la nota de crédito {note} al contabilizarse sobre el gasto pagado {bill}. Deshaz la nota, con: mnemosine vendor-credit unapply {note} --bill {bill} --reason "<por qué>". No se escribió nada.',
+  'payment.trace.vendor_credit':
+    '{number} es el saldo que una nota de crédito dejó con el proveedor: no lo movió ningún cheque, transferencia ni cuenta de banco, así que no tiene rastro que completar. No se escribió nada.',
   // MNE-001-458 (#623): a customer advance recorded with its IVA treatment.
   'receipt.advance.treatment_unknown':
     'No conozco el tratamiento de IVA "{value}" para un anticipo: declara uno de {allowed}.',
@@ -7883,6 +7890,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'ap.bill.inbox.run.detail.bill': 'factura {bill}',
   'ap.bill.inbox.run.detail.entry': 'póliza {entry}',
   'ap.bill.inbox.run.detail.payment': 'pago {payment}',
+  'ap.bill.inbox.run.detail.vendor_credit': '{amount} a tu favor como {credit} (aplícalo con: mnemosine payment apply {credit} --bill <gasto>)',
   'ap.bill.inbox.run.detail.posted': 'contabilizado',
   'ap.bill.inbox.run.detail.approved': 'aprobado',
   'ap.bill.inbox.run.detail.rejected': 'rechazado',
@@ -7972,6 +7980,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'La nota de crédito recibida {uuid} se deshizo el {reversedOn}, así que no cuenta en ningún mes de la DIOT, igual que en el papel de trabajo del IVA.{declaredHere, select, yes { Si la DIOT de este mes ya se presentó con ella, necesita una complementaria (CFF art. 32).} other {}}',
   'diot.finding.credit_note_without_vat':
     'La nota de crédito recibida {uuid}, de {total}, no trae IVA, y la DIOT no la resta: el formato 2025 no tiene campo de devoluciones para los actos a tasa 0 %, exentos o no objeto. Si su gasto se declaró completo en su mes (PUE), revisa el valor de sus actos en los campos 50 a 53; si se declara por sus pagos, ya vienen netos de la nota.',
+  'diot.finding.credit_note_on_paid_bill':
+    'La nota de crédito recibida {uuid} devuelve {amount} de un gasto ya pagado cuyo IVA no se acreditó, o sólo en parte. Los pagos de ese gasto se declararon completos en su mes, y esta DIOT sólo resta el IVA que la nota sacó de la cuenta de acreditable. Revisa los actos y el IVA no acreditable de ese gasto en la DIOT del mes en que se pagó.',
   'diot.finding.third_party_credit_note_left_out':
     'La nota de crédito recibida {uuid} queda fuera de la DIOT junto con su gasto, que se pagó a cuenta de un tercero (rol cxc_terceros; diot_third_party_vat = exclude).',
   // ==== end of MNE-001-791 ====
@@ -12441,13 +12451,17 @@ export const ES: Record<keyof typeof EN, string> = {
     '{bill} está en {status}: una nota sólo se deshace sobre un gasto aprobado, contabilizado, pagado en parte o pagado. No se escribió nada.',
   'vendor_credit.unapply.closed_short':
     '{bill} se cerró con un pago corto después de la nota ({amount} condonado): ninguna fila guarda esa condonación, así que devolver la nota la dejaría sin explicar. No se escribió nada.',
+  'vendor_credit.unapply.credit_applied':
+    'La nota {note} dejó el saldo {credit} con el proveedor, y con él se pagó {bills}. Quítalo primero con: mnemosine payment unapply {credit} --bill <gasto>. No se escribió nada.',
+  'vendor_credit.unapply.before_credit_undo':
+    'El saldo {credit} se quitó de un gasto el {since}: deshacer su nota con fecha {date} se llevaría el saldo antes de eso. No se escribió nada.',
   'vendor_credit.unapply.race': '{bill} cambió mientras se deshacía la nota {note}; no se escribió nada.',
   'ap.vendor_credit.unapply.confirm':
-    '¿Deshacer la nota de crédito recibida {note} sobre {bill}? Se contabiliza el espejo de su póliza con fecha {date} y el gasto vuelve a deber {amount}: {before} → {after}. Esto no se puede deshacer.',
+    '¿Deshacer la nota de crédito recibida {note} sobre {bill}? Se contabiliza el espejo de su póliza con fecha {date} y el gasto vuelve a deber {amount}: {before} → {after}.{credit, select, none {} other { Se reversa el saldo {credit} de {creditAmount} con el proveedor.}} Esto no se puede deshacer.',
   'ap.vendor_credit.unapply.no_terminal':
     'Esto deshace una nota de crédito y no hay terminal donde confirmarlo. Vuelve a correrlo con --yes cuando lo quieras, o con --dry-run para ver el espejo.',
   'ap.vendor_credit.unapply.result':
-    '{mode, select, dry_run {Se desharía la nota {note} sobre {bill}} other {Nota {note} deshecha sobre {bill}}} · saldo {before} → {after} · espejo {entry} con fecha {date}',
+    '{mode, select, dry_run {Se desharía la nota {note} sobre {bill}} other {Nota {note} deshecha sobre {bill}}} · saldo {before} → {after}{credit, select, none {} other { · saldo con el proveedor {credit} de {creditAmount} reversado}} · espejo {entry} con fecha {date}',
   'ap.vendor_credit.unapply.key_not_needed':
     'No hacía falta --idempotency-key: una nota ya deshecha no se deshace otra vez.',
   'ap.vendor_credit.unapply.dry_run': 'Ensayo: no se escribió nada.',
@@ -13629,6 +13643,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'Valor en libros de {count, plural, one {la factura abierta} other {las # facturas abiertas}}: {book} {functional}',
   'report.aging.book_value.payable':
     'Valor en libros de {count, plural, one {la factura de proveedor abierta} other {las # facturas de proveedor abiertas}}: {book} {functional}',
+  'report.aging.vendor_credit':
+    'A favor de la entidad: {left} {currency} con {vendor} ({credit}, nota de crédito del {date} sobre el gasto pagado {bill}); aplícalo con: mnemosine payment apply {credit} --bill <gasto>',
 
   // ==== I11 · doctor by key (MNE-001-475, issue #153) ====
   'doctor.summary.title': 'Revisión de salud de Mnemosine',

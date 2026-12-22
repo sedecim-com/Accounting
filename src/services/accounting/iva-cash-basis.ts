@@ -1062,6 +1062,8 @@ export async function issuedVatOfOpenBalance(
  * leaves 1135 in its own entry without becoming creditable, the write-off's in
  * `postVendorApplicationEntry` and the discount's by `discountVatShare`
  * (MNE-001-597), so the pro rata of the cash is all the payment credits.
+ * Only a note's debit to accounts payable lowered the bill: what it gave back
+ * of a paid one is a balance with the vendor (MNE-001-898, part 2).
  */
 export async function receivedReleaseAtSettlement(
   client: pg.PoolClient, entityId: string, billId: string, proRata: string
@@ -1072,6 +1074,8 @@ export async function receivedReleaseAtSettlement(
         AND b.total_amount - b.amount_paid = (
               SELECT SUM(jel.debit_amount)
                 FROM journal_entry_lines jel JOIN journal_entries je ON je.id = jel.journal_entry_id
+                JOIN account_roles ar ON ar.account_id = jel.account_id AND ar.entity_id = $1
+                                     AND ar.role = 'cxp' AND ar.qualifier IS NULL
                WHERE je.entity_id = $1 AND je.source_type = $3 AND je.source_id = b.id AND je.status = 'posted')`,
     [entityId, billId, VENDOR_CREDIT_NOTE_SOURCE]
   );
