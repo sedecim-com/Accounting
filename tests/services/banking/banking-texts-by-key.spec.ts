@@ -32,6 +32,12 @@ import {
   rangoDelPeriodo,
   reopenSession,
 } from '../../../src/services/banking/reconciliation-service.js';
+import {
+  desglosarComision,
+  desglosarComisionConIvaDeclarado,
+  desglosarInteres,
+  desglosarInteresConRetencionDeclarada,
+} from '../../../src/services/banking/treasury-posting.js';
 import type { AppError } from '../../../src/utils/errors.js';
 
 interface Before { key: TranslationKey; params: MessageParams; es: string }
@@ -53,6 +59,8 @@ const NEW_TWIN = new Map<string, string>([
   ['bank.reconciliation.finding.line', 'a code and a finding, no words'],
   ['error.RESOURCE_ALREADY_EXISTS.bank_session.draft_reissue_race', 'it was half English, half Spanish'],
   ['error.RESOURCE_ALREADY_EXISTS.bank_session.adjustment_reverse_race', 'it was half English, half Spanish'],
+  ['error.VALIDATION_ERROR.bank_treasury.finer_than_minor_unit', 'it was English for every reader'],
+  ['bank.treasury.skipped.finer_than_minor_unit', 'it was English for every reader'],
 ]);
 
 describe.each(Object.keys(BEFORE))('%s: the Spanish of before, and an English that says as much', (task) => {
@@ -153,4 +161,35 @@ describe('MNE-001-826 · reconciliation-service.ts, the refusals that need no se
     expect(over.message).toContain('(50000.0000)');
     expect(over.localized('es')).toContain('La tolerancia que pides (50000.0000) pasa del techo irrompible');
   });
+});
+
+describe('MNE-001-827 · treasury-posting.ts, the split of a fee and of an interest', () => {
+  const key = (name: string) => `error.VALIDATION_ERROR.bank_treasury.${name}` as TranslationKey;
+
+  it('names the amount it could not read, in the reader\'s language', async () => {
+    await refuses(() => desglosarComision('abc', '0.16'), key('amount_unreadable'), { field: 'fee', id: '', value: 'abc' },
+      'Unreadable amount in the amount of the fee: "abc".', 'Importe ilegible en el importe de la comisión: "abc".');
+    await refuses(() => desglosarInteres('850', 'x'), key('amount_unreadable'), { field: 'isr_rate', id: '', value: 'x' },
+      'Unreadable amount in ISR withholding: "x".', 'Importe ilegible en retención de ISR: "x".');
+    await refuses(() => desglosarComisionConIvaDeclarado('348', 'Infinity'), key('amount_not_finite'),
+      { field: 'fee_vat', id: '', value: 'Infinity' }, 'Non-finite amount in the VAT of the fee', 'Importe no finito en el IVA de la comisión');
+  });
+
+  it('a rate, a sign and a tax greater than the charge', async () => {
+    await refuses(() => desglosarComision('116', '16'), key('rate_out_of_range'), { rate: 'vat_rate', value: '16' },
+      'The VAT rate has to be between 0 and 1', 'La tasa de IVA tiene que ir entre 0 y 1');
+    await refuses(() => desglosarInteres('850', '15'), key('rate_out_of_range'), { rate: 'isr_rate', value: '15' },
+      'The ISR withholding rate', 'La tasa de retención de ISR');
+    await refuses(() => desglosarComision('-116', '0.16'), key('fee_not_positive_magnitude'), { amount: '-116.0000' },
+      '-116.0000 was given', 'llegó -116.0000');
+    await refuses(() => desglosarComisionConIvaDeclarado('48', '348'), key('fee_vat_over_total'),
+      { vat: '348.0000', total: '48.0000' }, 'The VAT stated (348.0000) is greater than the whole charge (48.0000).',
+      'El IVA declarado (348.0000) es mayor que el cargo entero (48.0000).');
+    await refuses(() => desglosarInteresConRetencionDeclarada('850', '-150'), key('withholding_negative'), { amount: '-150.0000' },
+      'not one it gives back', 'no uno que devuelve');
+  });
+
+  it('a fraction below the cent is refused in Spanish to a Spanish reader too', () =>
+    refuses(() => desglosarComision('19.7520', '0.16'), key('finer_than_minor_unit'), { amount: '19.7520', decimals: 2 },
+      '19.7520 is finer than the minor unit of the currency (2 decimals)', /^19\.7520 .*\(2 decimales\)/));
 });

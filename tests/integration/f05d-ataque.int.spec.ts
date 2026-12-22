@@ -447,7 +447,7 @@ describe('ataque: el cheque de enero cobrado en marzo', () => {
 
   it('un cheque ya cobrado NO se reclasifica dos veces', async () => {
     await expect(conciliarCheque(A.entityId, pagoId, { userId: A.userId })).rejects.toThrow(
-      /ya consta cobrado/
+      /is already recorded as cashed/
     );
     const n = await query<{ n: string }>(
       `SELECT COUNT(*)::text AS n FROM journal_entries
@@ -472,7 +472,7 @@ describe('ataque: el cheque de enero cobrado en marzo', () => {
     );
     await expect(
       conciliarCheque(A.entityId, otro, { transactionId: movDelCobro, userId: A.userId })
-    ).rejects.toThrow(/ya consta como el cobro/);
+    ).rejects.toThrow(/is already recorded as the cashing/);
   });
 });
 
@@ -872,7 +872,7 @@ describe('ataque: el periodo cerrado y la fecha declarada', () => {
     await query(`UPDATE fiscal_periods SET status = 'hard_close' WHERE id = $1`, [A.periodos[4]]);
 
     await expect(conciliarCheque(A.entityId, pagoId, { userId: A.userId })).rejects.toThrow(
-      /PERTENECE al mes del cobro/
+      /BELONGS to the month of the cashing/
     );
 
     // NI EL ASIENTO NI EL COBRO: el acto es uno solo. Escribir el cobro sin
@@ -900,7 +900,7 @@ describe('ataque: el periodo cerrado y la fecha declarada', () => {
         asOf: '2026-02-28',
         userId: A.userId,
       })
-    ).rejects.toThrow(/La fecha del cobro la pone el movimiento/);
+    ).rejects.toThrow(/The date of the cashing comes from the transaction/);
 
     const bd = await query<{ tx: string | null }>(
       `SELECT check_cleared_tx_id AS tx FROM vendor_payments WHERE id = $1`,
@@ -914,7 +914,7 @@ describe('ataque: el periodo cerrado y la fecha declarada', () => {
     const anterior = await mov(cuenta, '2026-02-01', '-1160', 'debit', 'otro cargo igual');
     await expect(
       conciliarCheque(A.entityId, pagoId, { transactionId: anterior, userId: A.userId })
-    ).rejects.toThrow(/no se cobra antes de existir/);
+    ).rejects.toThrow(/is not cashed before it exists/);
   });
 
   it('una comisión en periodo cerrado se OMITE con su motivo, no se postea a la fuerza', async () => {

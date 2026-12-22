@@ -970,6 +970,93 @@ export const EN = {
   'error.RESOURCE_ALREADY_EXISTS.bank_session.adjustment_reverse_race':
     'The adjustment {adjustment} changed while its entry was being reversed: the write touched {rows} rows instead of one. Nothing is confirmed.',
   // ---- end of MNE-001-826 ----
+  // ---- MNE-001-827 · I9 by folder, part 2e: bank fees, interest and check cashing, treasury-posting.ts in src/services/banking (issue #1368) ----
+  // `error.VALIDATION_ERROR.bank_treasury.<case>` for a refusal, the code unchanged; `bank.treasury.skipped.<case>`
+  // for why a run left a movement out, and `bank.check.reconcile.note.<case>` for why a cashing moved no VAT.
+  // The amount a refusal names is the select `field`: a code, or the flag itself. What the ledger stores (entry
+  // descriptions, match notes, the audit reason) is not here: it keeps the language it was written in.
+  'error.VALIDATION_ERROR.bank_treasury.finer_than_minor_unit':
+    '{amount} is finer than the minor unit of the currency ({decimals} decimals). It is not rounded to fit: correct the amount.',
+  'bank.treasury.skipped.finer_than_minor_unit':
+    'the movement holds a fraction of the currency\'s minor unit ({decimals} decimals), which no statement carries and the ledger does not post: correct the imported amount',
+  'error.VALIDATION_ERROR.bank_treasury.amount_unreadable':
+    'Unreadable amount in {field, select, fee {the amount of the fee} fee_vat {the VAT of the fee} interest {the interest received} withholding {the ISR withholding} vat_rate {VAT} isr_rate {ISR withholding} movement {transaction {id}} other {{field}}}: "{value}".',
+  'error.VALIDATION_ERROR.bank_treasury.amount_not_finite':
+    'Non-finite amount in {field, select, fee {the amount of the fee} fee_vat {the VAT of the fee} interest {the interest received} withholding {the ISR withholding} vat_rate {VAT} isr_rate {ISR withholding} movement {transaction {id}} other {{field}}}: "{value}".',
+  'error.VALIDATION_ERROR.bank_treasury.rate_out_of_range':
+    'The {rate, select, vat_rate {VAT} other {ISR withholding}} rate has to be between 0 and 1 (0.16 for 16%); "{value}" was given.',
+  // the split of a fee and of an interest
+  'error.VALIDATION_ERROR.bank_treasury.fee_not_positive_magnitude':
+    'A bank fee has to be a positive amount; {amount} was given. The sign of the statement is dropped before calling here: what is split is the magnitude.',
+  'error.VALIDATION_ERROR.bank_treasury.fee_not_positive': 'A bank fee has to be a positive amount; {amount} was given.',
+  'error.VALIDATION_ERROR.bank_treasury.fee_vat_negative': 'The VAT of a fee cannot be negative; {amount} was given.',
+  'error.VALIDATION_ERROR.bank_treasury.fee_vat_over_total':
+    'The VAT stated ({vat}) is greater than the whole charge ({total}). It is not adjusted on its own: check whether the base was entered where the tax goes.',
+  'error.VALIDATION_ERROR.bank_treasury.interest_not_positive_credit':
+    'Interest earned has to be a positive amount; {amount} was given. A credit that does not enter the account is not interest.',
+  'error.VALIDATION_ERROR.bank_treasury.interest_not_positive':
+    'Interest earned has to be a positive amount; {amount} was given.',
+  'error.VALIDATION_ERROR.bank_treasury.withholding_negative':
+    'The ISR withholding cannot be negative; {amount} was given. It is a tax the bank withholds, not one it gives back.',
+  // the account, its role and its currency
+  'error.VALIDATION_ERROR.bank_treasury.role_unmapped':
+    'No account is mapped to the role "{role}" in this entity, and a similar one is not chosen: point to it with `mnemosine account role set {role} <cuenta>` or seed the semantic layer with `mnemosine init --section identity`.',
+  'error.VALIDATION_ERROR.bank_treasury.gl_outside_entity':
+    'Bank account "{account}" points to a GL account that does not belong to the chart of this entity. Nothing is posted against it: tie it to one of its own accounts with `mnemosine bank account edit`.',
+  'error.VALIDATION_ERROR.bank_treasury.other_currency':
+    'Account "{account}" is in {currency} and the entity keeps its books in {functional}. Nothing is converted here: an amount posted with no exchange rate still balances and leaves the ledger wrong by the whole difference.',
+  'error.VALIDATION_ERROR.bank_treasury.credit_card':
+    '"{account}" is a credit card, and its GL account is a liability: its charges do not leave an asset and its interest is interest PAID, not financial income. These two verbs are for deposit accounts.',
+  'error.VALIDATION_ERROR.bank_treasury.max_amount_not_positive':
+    'The limit --max-amount has to be positive; "{value}" was given.',
+  // why a run left a movement out; `{reason}` is one of the two period texts
+  'bank.treasury.period.none': 'no fiscal period contains {date}',
+  'bank.treasury.period.in_status': 'period {period} is in \'{status}\'',
+  'bank.treasury.skipped.fee_brings_money_in':
+    'the movement is classified as a fee but it brings money INTO the account ({amount}): a refunded fee is not an expense and is not posted here with its sign flipped',
+  'bank.treasury.skipped.fee_already_posted': 'entry {entry} already posted it',
+  'bank.treasury.skipped.over_max_amount': 'it is over the limit of {limit} and wants human eyes',
+  'bank.treasury.skipped.period_closed': '{reason}; it is not forced into the ledger',
+  'bank.treasury.skipped.interest_takes_money_out':
+    'the movement is classified as interest but it takes money OUT of the account ({amount}): interest paid is a financial cost and not income, and it is not credited to 4310',
+  'bank.treasury.skipped.interest_already_posted': 'entry {entry} already posted this interest',
+  // the cashing of a check
+  'error.VALIDATION_ERROR.bank_treasury.as_of_unreadable': 'Unreadable date in --as-of: "{value}". YYYY-MM-DD is expected.',
+  'error.VALIDATION_ERROR.bank_treasury.payment_not_a_cheque':
+    'Payment {payment} was made by "{method}", not by cheque. The cashing of a cheque is a fact that only exists when there is a cheque: a transfer counts as paid the day the money left.',
+  'error.VALIDATION_ERROR.bank_treasury.payment_not_standing':
+    'Payment {payment} is in \'{status}\': a void or failed cheque that the bank cashes is an incident, not a reconciliation. Settle the payment before recording the cashing.',
+  'error.VALIDATION_ERROR.bank_treasury.cheque_already_cashed':
+    'The cheque of payment {payment} is already recorded as cashed on {date} against transaction {transaction}. A cheque is cashed once.',
+  'error.VALIDATION_ERROR.bank_treasury.as_of_differs':
+    '--as-of says {asOf} and the bank dates the cashing on {cashedOn}. The date of the cashing comes from the transaction, not from what is stated: if {asOf} is the right day, the transaction chosen is not the one that paid this cheque.',
+  'error.VALIDATION_ERROR.bank_treasury.cashed_before_issue':
+    'Transaction {transaction} is dated {cashedOn} and the cheque was issued on {issued}: a cheque is not cashed before it exists.',
+  'error.VALIDATION_ERROR.bank_treasury.cashing_period_closed':
+    'The cashing is dated {cashedOn} and {reason}. The VAT reclassification of a cheque BELONGS to the month of the cashing (under the LIVA the payment counts as made when it is cashed), so it is not posted with another date: reopen the period with `mnemosine close --reopen` or record the cashing when it can be posted.',
+  'bank.check.reconcile.note.nothing_period_closed':
+    'There was no VAT to reclassify, so the cashing is recorded with no entry; {reason}, and with VAT to move this would have been refused instead of posted with another date.',
+  'bank.check.reconcile.note.already_credited':
+    'The entry of the payment already credited it on the date of the cheque ({issued}), so the cashing is recorded and does not credit that VAT again. If the cashing falls in another month, the return of the month it was signed in may need an amended one.',
+  'bank.check.reconcile.note.nothing_parked':
+    'No VAT was left parked in 1135 for this payment, so there is nothing to reclassify. It almost always means that the bills it paid were PUE (their VAT was already creditable from the invoice) or that the payment is still on account, applied to no bill.',
+  'bank.check.reconcile.note.not_cash_basis':
+    'The entity does not keep its VAT on a cash basis (it is not Mexican), so the cashing of the cheque is recorded but reclassifies no tax.',
+  'error.VALIDATION_ERROR.bank_treasury.payment_without_account':
+    'Payment {payment} does not say which bank account it left from, so there is nowhere to look for the charge. Name the transaction with `--transaction`.',
+  'error.VALIDATION_ERROR.bank_treasury.no_charge':
+    'There is no unused charge for "{payment}" of {amount} from {since} on in that account. Either the cheque is still outstanding or the bank cashed it for another amount: name the transaction with `--transaction`.',
+  'error.VALIDATION_ERROR.bank_treasury.several_charges':
+    'There are {count} charges of {amount} that could be this cheque: {charges}. None is chosen: two cheques of the same amount are the most normal thing in the world, and tying the payment to the wrong one dates its VAT in the wrong month. Name the right one with `--transaction`.',
+  'error.VALIDATION_ERROR.bank_treasury.charge_already_used':
+    'Transaction {transaction} is already recorded as the cashing of the cheque of payment {payment}. One bank charge pays one cheque, not two.',
+  'error.VALIDATION_ERROR.bank_treasury.charge_other_account':
+    'Transaction {transaction} belongs to another bank account than that of payment {payment}. A cheque is paid by the bank it was drawn on.',
+  'error.VALIDATION_ERROR.bank_treasury.charge_other_currency':
+    'Transaction {transaction} is in {currency} and the cheque of payment {payment} in {paymentCurrency}. Two equal amounts in different currencies are not the same amount, and nothing is converted here.',
+  'error.VALIDATION_ERROR.bank_treasury.charge_other_amount':
+    'Transaction {transaction} is worth {amount} and the cheque of payment {payment} is for {expected} leaving the account. They do not match, and no difference is allowed here: a cheque cashed for another amount is an incident, not a reconciliation.',
+  // ---- end of MNE-001-827 ----
 
   // ---- MNE-001-727 · I9 by folder, part 4: the refusals of src/services/fiscal that were Spanish prose (issue #151) ----
   // `error.<CODE>.<area>.<case>`, codes, statuses and fields unchanged. The

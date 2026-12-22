@@ -1170,7 +1170,7 @@ function omitidaComoFila(o: MovimientoOmitido): Row {
     date: o.fecha,
     amount: o.total,
     reason: o.motivo,
-    detail: o.detalle,
+    detail: textIn(o.detalle, getLanguage()),
     id: o.transactionId,
   };
 }
@@ -1272,7 +1272,7 @@ function receiptCashingAsClearing(r: CustomerCheckCashing): CheckCashingView {
     porGasto: r.byInvoice.map((i) => ({ billId: i.invoiceId, billNumber: i.invoiceNumber, importe: i.amount })),
     entryId: r.entryId,
     entryNumber: r.entryNumber,
-    nota: r.note ? t(r.note) : null,
+    nota: r.note && { key: r.note },
     ensayo: r.dryRun,
   };
   if (r.entries.length < 2) return whole;
@@ -1311,7 +1311,7 @@ function cobroDeChequeComoDocumento(r: ResultadoDeCobroDeCheque): Row {
     by_bill: r.porGasto.map((g) => ({ bill: g.billNumber, bill_id: g.billId, amount: g.importe })),
     journal_entry: r.entryId,
     entry_number: r.entryNumber,
-    note: r.nota,
+    note: r.nota && textIn(r.nota, getLanguage()),
     dry_run: r.ensayo,
     id: r.paymentId,
   };
@@ -5690,7 +5690,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
     for (const o of omitidas) {
       const marca = o.motivo === 'ya-contabilizada' ? p.dim('·') : p.yellow('!');
       process.stdout.write(
-        `    ${marca} ${o.fecha}  ${o.total.padStart(16)}  ${p.dim(`[${o.motivo}]`)} ${o.detalle}\n`
+        `    ${marca} ${o.fecha}  ${o.total.padStart(16)}  ${p.dim(`[${o.motivo}]`)} ${textIn(o.detalle, getLanguage())}\n`
       );
     }
   };
@@ -6158,7 +6158,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
           out.write(
             `      ${p.dim(t('bank.check.reconcile.total', { amount: r.reclasificado }))}\n`
           );
-          if (r.nota) out.write(`    ${p.yellow(r.nota)}\n`);
+          if (r.nota) out.write(`    ${p.yellow(textIn(r.nota, getLanguage()))}\n`);
         };
 
         const { repetido, resultado: recorded } = await actoIrreversible({
@@ -6241,7 +6241,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
           // CERO ES UN RESULTADO LEGÍTIMO y se dice en voz alta con su porqué:
           // casi siempre significa que el asiento del pago ya liberó el IVA en la
           // fecha del cheque en vez de esperar al cobro.
-          if (r.nota) process.stderr.write(p.yellow(`  ${r.nota}\n`));
+          if (r.nota) process.stderr.write(p.yellow(`  ${textIn(r.nota, getLanguage())}\n`));
         }
         if (dryRun) {
           process.stderr.write(p.yellow(`  ${t('bank.check.reconcile.dry_run')}\n`));

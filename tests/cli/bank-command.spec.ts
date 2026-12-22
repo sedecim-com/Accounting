@@ -3706,7 +3706,7 @@ describe('bank check reconcile · el mes en que cae el asiento', () => {
       })
     );
     expect(r.exitCode).toBe(4);
-    expect((r.errs[0] as Error).message).toMatch(/ya consta cobrado el 2026-08-14/);
+    expect((r.errs[0] as Error).message).toMatch(/is already recorded as cashed on 2026-08-14/);
     expect(r.sql.filter((q) => /UPDATE vendor_payments/.test(q.text))).toEqual([]);
   });
 
@@ -3716,7 +3716,7 @@ describe('bank check reconcile · el mes en que cae el asiento', () => {
       mundoDeFirma({ mexicana: false, pago: { payment_method: 'transfer' } })
     );
     expect(r.exitCode).toBe(4);
-    expect((r.errs[0] as Error).message).toMatch(/no con cheque/);
+    expect((r.errs[0] as Error).message).toMatch(/not by cheque/);
   });
 
   it('--dry-run dice el mes y no escribe el cobro dos veces', async () => {
@@ -3844,6 +3844,42 @@ describe('I7 · el piloto bilingüe: la misma hoja en los dos locales', () => {
           : suspense(text)
       )).blockers;
       expect(parked.detail).toMatch(/^2 movimiento\(s\) del extracto .*`\. La política de este despacho es "suspenso"/);
+    });
+  });
+
+  // MNE-001-827: why a run of fees left a movement out, and why a cashing moved no VAT.
+  describe('the treasury postings', () => {
+    const fees = async (locale: string, ...flags: string[]) =>
+      withLocale(locale, () =>
+        run(
+          ['bank', 'fee', 'post', ACC, '--period', '2026-08', '--iva-rate', '0.16', '-y', ...flags],
+          mundoDeFirma({
+            cuenta: { moneda_funcional: 'MXN' },
+            periodo: { id: 'FP1', period_name: '2026-08', status: 'hard_close' },
+            movimientos: [{
+              id: 'BT-FEE', fecha: '2026-08-05', importe: '-35.0000',
+              descripcion: 'COMISION MANEJO DE CUENTA', contraparte: null,
+            }],
+          })
+        )
+      );
+
+    it('say why a movement was left out in the reader\'s language, on the sheet and in the JSON', async () => {
+      expect((await fees('en-US')).out).toContain(`period 2026-08 is in 'hard_close'; it is not forced into the ledger`);
+      const spanish = `el periodo 2026-08 está en 'hard_close'; no se postea a la fuerza`;
+      expect((await fees('es-MX')).out).toContain(spanish);
+      const sheet = JSON.parse((await fees('es-MX', '--json')).out) as { rows: { skipped: { detail: string }[] }[] };
+      expect(sheet.rows[0].skipped.map((s) => s.detail)).toEqual([spanish]);
+    });
+
+    it('say why a cheque\'s cashing moved no VAT', async () => {
+      const note = async (locale: string): Promise<unknown> => {
+        const r = await withLocale(locale, () =>
+          run(['bank', 'check', 'reconcile', PAGO, '--transaction', MOV, '-y', '--json'], mundoDeFirma({ mexicana: false })));
+        return (JSON.parse(r.out) as { rows: { note: unknown }[] }).rows[0].note;
+      };
+      expect(await note('en-US')).toMatch(/^No VAT was left parked in 1135 for this payment/);
+      expect(await note('es-MX')).toMatch(/^No quedaba IVA aparcado en 1135/);
     });
   });
 

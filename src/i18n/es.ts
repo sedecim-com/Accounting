@@ -822,6 +822,86 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.RESOURCE_ALREADY_EXISTS.bank_session.adjustment_reverse_race':
     'El ajuste {adjustment} cambió mientras se revertía su asiento: la escritura tocó {rows} filas en vez de una. Nada se confirma.',
   // ---- end of MNE-001-826 ----
+  // ---- MNE-001-827 · I9 by folder, part 2e: bank fees, interest and check cashing, treasury-posting.ts in src/services/banking; see en.ts ----
+  'error.VALIDATION_ERROR.bank_treasury.finer_than_minor_unit':
+    '{amount} es más fino que la unidad mínima de la moneda ({decimals} decimales). No se redondea para que quepa: corrige el importe.',
+  'bank.treasury.skipped.finer_than_minor_unit':
+    'el movimiento trae una fracción de la unidad mínima de la moneda ({decimals} decimales), que ningún extracto lleva y el mayor no contabiliza: corrige el importe importado',
+  'error.VALIDATION_ERROR.bank_treasury.amount_unreadable':
+    'Importe ilegible en {field, select, fee {el importe de la comisión} fee_vat {el IVA de la comisión} interest {el interés recibido} withholding {la retención de ISR} vat_rate {IVA} isr_rate {retención de ISR} movement {el movimiento {id}} other {{field}}}: "{value}".',
+  'error.VALIDATION_ERROR.bank_treasury.amount_not_finite':
+    'Importe no finito en {field, select, fee {el importe de la comisión} fee_vat {el IVA de la comisión} interest {el interés recibido} withholding {la retención de ISR} vat_rate {IVA} isr_rate {retención de ISR} movement {el movimiento {id}} other {{field}}}: "{value}".',
+  'error.VALIDATION_ERROR.bank_treasury.rate_out_of_range':
+    'La tasa de {rate, select, vat_rate {IVA} other {retención de ISR}} tiene que ir entre 0 y 1 (0.16 para el 16%); llegó "{value}".',
+  'error.VALIDATION_ERROR.bank_treasury.fee_not_positive_magnitude':
+    'Una comisión bancaria tiene que ser un importe positivo; llegó {amount}. El signo del extracto se quita antes de llamar aquí: lo que se desglosa es la magnitud.',
+  'error.VALIDATION_ERROR.bank_treasury.fee_not_positive':
+    'Una comisión bancaria tiene que ser un importe positivo; llegó {amount}.',
+  'error.VALIDATION_ERROR.bank_treasury.fee_vat_negative': 'El IVA de una comisión no puede ser negativo; llegó {amount}.',
+  'error.VALIDATION_ERROR.bank_treasury.fee_vat_over_total':
+    'El IVA declarado ({vat}) es mayor que el cargo entero ({total}). No se ajusta por su cuenta: revisa si se capturó la base donde iba el impuesto.',
+  'error.VALIDATION_ERROR.bank_treasury.interest_not_positive_credit':
+    'Un interés ganado tiene que ser un importe positivo; llegó {amount}. Un abono que no entra a la cuenta no es un interés.',
+  'error.VALIDATION_ERROR.bank_treasury.interest_not_positive':
+    'Un interés ganado tiene que ser un importe positivo; llegó {amount}.',
+  'error.VALIDATION_ERROR.bank_treasury.withholding_negative':
+    'La retención de ISR no puede ser negativa; llegó {amount}. Es un impuesto que el banco retiene, no uno que devuelve.',
+  'error.VALIDATION_ERROR.bank_treasury.role_unmapped':
+    'No hay cuenta mapeada al rol "{role}" en esta entidad, y no se elige una parecida: apúntala con `mnemosine account role set {role} <cuenta>` o siembra la capa semántica con `mnemosine init --section identity`.',
+  'error.VALIDATION_ERROR.bank_treasury.gl_outside_entity':
+    'La cuenta bancaria "{account}" apunta a una cuenta de mayor que no pertenece al catálogo de esta entidad. No se postea contra ella: átala a una cuenta propia con `mnemosine bank account edit`.',
+  'error.VALIDATION_ERROR.bank_treasury.other_currency':
+    'La cuenta "{account}" lleva {currency} y la entidad contabiliza en {functional}. Aquí no se convierte: un importe posteado sin tipo de cambio cuadra igual y deja el mayor equivocado por la diferencia entera.',
+  'error.VALIDATION_ERROR.bank_treasury.credit_card':
+    '"{account}" es una tarjeta de crédito, y su cuenta de mayor es un pasivo: sus cargos no salen de un activo y su interés es interés PAGADO, no un producto financiero. Estos dos verbos son para cuentas de depósito.',
+  'error.VALIDATION_ERROR.bank_treasury.max_amount_not_positive':
+    'El tope --max-amount tiene que ser positivo; llegó "{value}".',
+  'bank.treasury.period.none': 'no hay periodo fiscal que contenga el {date}',
+  'bank.treasury.period.in_status': 'el periodo {period} está en \'{status}\'',
+  'bank.treasury.skipped.fee_brings_money_in':
+    'el movimiento está clasificado como comisión pero METE dinero en la cuenta ({amount}): una devolución de comisión no es un gasto y no se contabiliza aquí con el signo volteado',
+  'bank.treasury.skipped.fee_already_posted': 'ya la contabilizó la póliza {entry}',
+  'bank.treasury.skipped.over_max_amount': 'pasa del tope de {limit} y quiere ojos humanos',
+  'bank.treasury.skipped.period_closed': '{reason}; no se postea a la fuerza',
+  'bank.treasury.skipped.interest_takes_money_out':
+    'el movimiento está clasificado como interés pero SACA dinero de la cuenta ({amount}): un interés pagado es un costo financiero y no un producto, y no se abona a 4310',
+  'bank.treasury.skipped.interest_already_posted': 'ya lo contabilizó la póliza {entry}',
+  'error.VALIDATION_ERROR.bank_treasury.as_of_unreadable': 'Fecha ilegible en --as-of: "{value}". Se espera YYYY-MM-DD.',
+  'error.VALIDATION_ERROR.bank_treasury.payment_not_a_cheque':
+    'El pago {payment} se hizo por "{method}", no con cheque. El cobro del cheque es un hecho que sólo existe cuando hay cheque: en una transferencia el pago se entiende efectuado el día que salió el dinero.',
+  'error.VALIDATION_ERROR.bank_treasury.payment_not_standing':
+    'El pago {payment} está en \'{status}\': un cheque anulado o fallido que el banco cobra es un incidente, no una conciliación. Resuelve el pago antes de registrar el cobro.',
+  'error.VALIDATION_ERROR.bank_treasury.cheque_already_cashed':
+    'El cheque del pago {payment} ya consta cobrado el {date} contra el movimiento {transaction}. Un cheque se cobra una vez.',
+  'error.VALIDATION_ERROR.bank_treasury.as_of_differs':
+    '--as-of dice {asOf} y el banco fecha el cobro el {cashedOn}. La fecha del cobro la pone el movimiento, no la declaración: si el {asOf} es el día correcto, el movimiento elegido no es el que pagó este cheque.',
+  'error.VALIDATION_ERROR.bank_treasury.cashed_before_issue':
+    'El movimiento {transaction} es del {cashedOn} y el cheque se expidió el {issued}: un cheque no se cobra antes de existir.',
+  'error.VALIDATION_ERROR.bank_treasury.cashing_period_closed':
+    'El cobro es del {cashedOn} y {reason}. La reclasificación de IVA de un cheque PERTENECE al mes del cobro —bajo la LIVA el pago se entiende efectuado al cobrarse—, así que no se postea con otra fecha: reabre el periodo con `mnemosine close --reopen` o deja constancia del cobro cuando se pueda contabilizar.',
+  'bank.check.reconcile.note.nothing_period_closed':
+    'No había IVA que reclasificar, así que el cobro se registra sin asiento; {reason}, y con IVA que mover esto se habría rechazado en vez de postearse con otra fecha.',
+  'bank.check.reconcile.note.already_credited':
+    'El asiento del pago ya lo acreditó en la fecha del cheque ({issued}), así que el cobro se registra y no acredita ese IVA otra vez. Si el cobro cae en otro mes, la declaración del mes de la firma puede necesitar complementaria.',
+  'bank.check.reconcile.note.nothing_parked':
+    'No quedaba IVA aparcado en 1135 para este pago, así que no hay nada que reclasificar. Casi siempre significa que los gastos que pagó eran PUE —su IVA ya era acreditable desde la factura— o que el pago sigue a cuenta, sin aplicar a ningún gasto.',
+  'bank.check.reconcile.note.not_cash_basis':
+    'La entidad no contabiliza el IVA por flujo de efectivo (no es mexicana), así que el cobro del cheque se registra pero no reclasifica impuesto ninguno.',
+  'error.VALIDATION_ERROR.bank_treasury.payment_without_account':
+    'El pago {payment} no dice de qué cuenta bancaria salió, así que no hay dónde buscar el cargo. Nombra el movimiento con `--transaction`.',
+  'error.VALIDATION_ERROR.bank_treasury.no_charge':
+    'No hay en "{payment}" ningún cargo sin usar de {amount} a partir del {since} en esa cuenta. O el cheque sigue en circulación, o el banco lo cobró por otro importe: nombra el movimiento con `--transaction`.',
+  'error.VALIDATION_ERROR.bank_treasury.several_charges':
+    'Hay {count} cargos de {amount} que podrían ser este cheque: {charges}. No se elige uno: dos cheques del mismo importe son lo más normal del mundo y atar el pago al equivocado fecha su IVA en el mes equivocado. Nombra el bueno con `--transaction`.',
+  'error.VALIDATION_ERROR.bank_treasury.charge_already_used':
+    'El movimiento {transaction} ya consta como el cobro del cheque del pago {payment}. Un cargo del banco paga un cheque, no dos.',
+  'error.VALIDATION_ERROR.bank_treasury.charge_other_account':
+    'El movimiento {transaction} es de otra cuenta bancaria que la del pago {payment}. Un cheque lo paga el banco contra el que se giró.',
+  'error.VALIDATION_ERROR.bank_treasury.charge_other_currency':
+    'El movimiento {transaction} está en {currency} y el cheque del pago {payment} en {paymentCurrency}. Dos importes iguales en monedas distintas no son el mismo importe, y aquí no se convierte.',
+  'error.VALIDATION_ERROR.bank_treasury.charge_other_amount':
+    'El movimiento {transaction} vale {amount} y el cheque del pago {payment} es de {expected} saliendo de la cuenta. No casan, y aquí no se admite diferencia: un cheque cobrado por otro importe es un incidente, no una conciliación.',
+  // ---- end of MNE-001-827 ----
   // ---- MNE-001-727 · I9 by folder, part 4: the refusals of src/services/fiscal; see en.ts ----
   'error.POLICY_VALUE_UNKNOWN.fiscal_reader':
     'La política {policy} vale "{value}" y este lector sólo entiende {known}. Corrígela en mnemosine pending.',
