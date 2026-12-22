@@ -5075,6 +5075,29 @@
       "output": {"formats":["json"],"file":false}
     },
     {
+      "path": "inventory receipt record",
+      "aliases": ["registrar"],
+      "risk": "escritura",
+      "agent": false,
+      "draft_only": false,
+      "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"server","file_inputs":[],"file_outputs":[],"interactive":false,"long_running":false},
+      "arguments": [],
+      "options": [
+        {"name":"bill","flags":"--bill <ref>","type":"string","required":true},
+        {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"item","flags":"--item <code>","type":"string","required":true},
+        {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"line","flags":"--line <n>","type":"string","required":true},
+        {"name":"quantity","flags":"--quantity <n>","type":"string","required":false},
+        {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
+        {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
+        {"name":"value","flags":"--value <amount>","type":"string","required":false},
+        {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
+      ],
+      "output": {"formats":["json"],"file":false}
+    },
+    {
       "path": "invoice create",
       "aliases": ["crear"],
       "risk": "escritura",
