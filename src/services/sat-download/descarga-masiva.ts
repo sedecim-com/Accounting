@@ -98,7 +98,9 @@ async function callSat(
 ): Promise<{ header: XmlNode; body: XmlNode }> {
   const fetchImpl = deps.fetchImpl ?? fetch;
   const token = await authenticateWithSat(ctx, deps);
-  const access = { purpose: 'sat_auth' as const, actor: ctx.actor, unattended: ctx.unattended, requestId: ctx.requestId };
+  const access = {
+    purpose: 'sat_auth' as const, actor: ctx.actor, unattended: ctx.unattended, operation: ctx.operation, requestId: ctx.requestId,
+  };
   return withCredential(ctx.entityId, ctx.tenantId, access, async (material, cred) => {
     if (cred.rfc !== attrs.RfcSolicitante) {
       throw new SatDownloadError('The active e.firma is not the one this request was made with', 'sat_download.credential_changed', 'ambiguous');
