@@ -8,6 +8,7 @@ vi.mock('../../src/database/connection.js', () => ({
 
 import {
   resolveEntity,
+  resolveArchivedEntity,
   listEntities,
   bootstrapTenant,
   fijarInquilinoDeLaSesion,
@@ -29,6 +30,31 @@ const ENTITY_ROW = {
   accounting_standard: 'mx_nif',
   tax_id: 'AME010101AAA',
 };
+
+describe('resolveArchivedEntity (MNE-001-639)', () => {
+  beforeEach(() => { mockQuery.mockReset(); });
+
+  it.each([
+    ['an id', ENTITY_ROW.id, 'id = $2::uuid', [null, ENTITY_ROW.id]],
+    ['a name fragment', 'acme', '(name ILIKE $2 OR tax_id = $3)', [null, '%acme%', 'ACME']],
+  ])('asks for %s among the archived ones, inside the tenant of the session', async (_what, ref, match, params) => {
+    mockQuery.mockResolvedValueOnce({ rows: [ENTITY_ROW] });
+    expect((await resolveArchivedEntity(ref)).entityId).toBe(ENTITY_ROW.id);
+    const [sql, sent] = mockQuery.mock.calls[0] as [string, unknown[]];
+    expect(sql).toContain('is_active = false AND ($1::uuid IS NULL OR tenant_id = $1::uuid)');
+    expect(sql).toContain(match);
+    expect(sent).toEqual(params);
+  });
+
+  it('refuses none and more than one by key, naming each match', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [] });
+    await expect(resolveArchivedEntity('nope')).rejects.toMatchObject({ statusCode: 404, messageKey: { key: 'entity.restore.not_found' } });
+    mockQuery.mockResolvedValueOnce({ rows: [ENTITY_ROW, { ...ENTITY_ROW, id: 'second' }] });
+    const twice = resolveArchivedEntity('acme');
+    await expect(twice).rejects.toMatchObject({ statusCode: 409, messageKey: { key: 'entity.restore.ambiguous' } });
+    await expect(twice).rejects.toThrow(/→ second/);
+  });
+});
 
 describe('resolveEntity', () => {
   beforeEach(() => { mockQuery.mockReset(); mockEnterTenant.mockReset(); });

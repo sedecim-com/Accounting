@@ -1,8 +1,9 @@
 import type { Command } from 'commander';
-import { bootstrapTenant, listEntities } from '../ai/context.js';
+import { bootstrapTenant, listEntities, resolveArchivedEntity } from '../ai/context.js';
 import {
   createEntity,
   archiveEntity,
+  restoreEntity,
   getEntityTaxProfile,
   updateEntityTaxProfile,
   COUNTRY_PROFILES,
@@ -433,13 +434,32 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
     run(async () => {
       bootstrapTenant(opts.tenant);
       const { ctx } = await resolveActiveEntity({ entity: idOrName }, { home: deps.home });
-      gateMutation(archive, opts as Record<string, unknown>);
-      const { name } = await archiveEntity(ctx.entityId);
+      const { reason } = gateMutation(archive, opts as Record<string, unknown>);
+      const { userId } = await resolveReviewer(ctx.tenantId, opts.user);
+      const { name } = await archiveEntity(ctx.entityId, ctx.tenantId, { userId, tenantId: ctx.tenantId, reason });
       if (readState(deps.home).entityId === ctx.entityId) {
         clearActiveEntity(deps.home);
         process.stderr.write(deps.palette.dim(`  ${t('platform.entity.archive.pin_cleared')}\n`));
       }
       process.stdout.write(`${deps.palette.green('✔')} ${t('platform.archived', { name })}\n`);
+    })
+  );
+
+  // ---- entity restore ----------------------------------------------
+  const restore = describeCommand(entity.command('restore').alias('restaurar'), 'help.entity.restore.description');
+  argumentByKey(restore, '<idOrName>', 'help.entity.restore.argument.id_or_name');
+  withContext(restore);
+  optionByKey(restore, '--reason <text>', 'help.entity.restore.option.reason');
+  declareRisk(restore, { risk: 'escritura', agent: false, writes: 'legal_entities.is_active', remote: 'server' });
+  restore.addHelpText('after', () => `\n${t('help.entity.restore.footer')}\n`);
+  restore.action((idOrName: string, opts: ListOpts & { reason?: string }) =>
+    run(async () => {
+      bootstrapTenant(opts.tenant);
+      const ctx = await resolveArchivedEntity(idOrName);
+      const { reason } = gateMutation(restore, opts as Record<string, unknown>);
+      const { userId } = await resolveReviewer(ctx.tenantId, opts.user);
+      const { name } = await restoreEntity(ctx.entityId, ctx.tenantId, { userId, tenantId: ctx.tenantId, reason });
+      process.stdout.write(`${deps.palette.green('✔')} ${t('platform.entity.restore.done', { name })}\n`);
     })
   );
 
