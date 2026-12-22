@@ -1888,6 +1888,55 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.depreciation.policy_convention_unknown':
     'La política `convencion_primer_mes` vale "{value}", que no es ninguna de las dos convenciones posibles ({known}). Corrígela con `mnemosine pending reopen convencion_primer_mes` (si ya estaba definida) y luego `mnemosine pending define convencion_primer_mes` antes de correr la depreciación.',
   'error.VALIDATION_ERROR.depreciation.tenant_unknown': 'No se pudo determinar el inquilino de la entidad {entityId}.',
+  // ---- MNE-001-845 · I9 by folder, part 8b: the approved plan's file and the run stopped by its accounts; see en.ts ----
+  'error.VALIDATION_ERROR.depreciation.plan_file_empty': '{file} está vacío: no hay plan que verificar.',
+  'error.VALIDATION_ERROR.depreciation.plan_file_shape':
+    '{file} no tiene forma de plan: se esperaba el sobre `{envelope}` que escribe `mnemosine depreciation run --format json`, o un arreglo de renglones.',
+  'error.VALIDATION_ERROR.depreciation.plan_file_line_not_json':
+    '{file}: la línea {line} no es JSON. Si el archivo es csv o tsv, vuelve a generarlo con `--format json`: reconstruir importes desde un csv es decidir a ojo qué es separador y qué es decimal.',
+  'error.VALIDATION_ERROR.depreciation.plan_file_no_rows':
+    '{file} no trae un solo renglón con activo e importe. Un plan sin renglones no aprueba nada: si la corrida de ese periodo no tenía nada que postear, no hace falta contabilizarla.',
+  'error.VALIDATION_ERROR.depreciation.accounts_unresolved':
+    '{count} activo(s) de esta corrida no resuelven sus cuentas contra el catálogo de esta entidad, así que la corrida entera se detiene: postear los demás enterraría el hallazgo en un renglón de avisos. {assets}.',
+  'error.VALIDATION_ERROR.depreciation.account_not_in_chart':
+    '{asset}: la cuenta de {role, select, expense {gasto por depreciación} other {depreciación acumulada}} no está en el catálogo de esta entidad',
+  'error.VALIDATION_ERROR.depreciation.account_is_header':
+    '{asset}: la cuenta de {role, select, expense {gasto por depreciación} other {depreciación acumulada}} ({code}) es de encabezado y no admite movimientos',
+  // ---- end of MNE-001-845 ----
+  // ---- MNE-001-846 · I9 by folder, part 8c: the registration's warnings, the plan's reasons for skipping and its differences; see en.ts ----
+  'assets.asset.create.cost_not_posted':
+    'El costo de este activo NO está en el mayor: el alta registra el bien y no postea. Falta el cargo de {cost} a la cuenta de activo; el abono depende de cómo se pagó (banco, cuentas por pagar o capital si fue aportación) y esa es una decisión que el alta no puede tomar por ti.',
+  'assets.asset.create.base_undecided':
+    'Rige la depreciación {base} porque nadie ha contestado `base_depreciacion`: es el defecto declarado, no una elección del despacho.',
+  'assets.asset.create.convention_undecided':
+    'El arranque se fijó en {start} por la convención {convention}, que es el defecto de `convencion_primer_mes` y no una elección del despacho.',
+  'assets.depreciation.skip.posted_on_other_book': 'su gasto de {period} ya está en el mayor por el libro {book}',
+  'assets.depreciation.skip.already_run': 'ya tiene renglón {book} de {period}',
+  'assets.depreciation.skip.units_of_production':
+    'se deprecia por unidades y la corrida mensual no tiene de dónde leer la producción del periodo',
+  'assets.depreciation.skip.not_in_service': 'entra en servicio el {date}, después de {period}',
+  'assets.depreciation.skip.life_ended': 'mes {month} de una vida de {life} mes(es)',
+  'assets.depreciation.skip.zero_amount': 'el renglón del calendario vale cero: no hay asiento que hacer',
+  'assets.depreciation.plan_diff.gone': '{asset} estaba en el plan aprobado y ya no entra en la corrida',
+  'assets.depreciation.plan_diff.amount': '{asset}: el plan decía {approved} y ahora sale {now}',
+  'assets.depreciation.plan_diff.new': '{asset} ({amount}) no estaba en el plan aprobado',
+  // ---- end of MNE-001-846 ----
+  // ---- MNE-001-847 · I9 by folder, part 8d: the errors per asset of the run, and units of production; see en.ts ----
+  'assets.depreciation.asset_failed': 'Activo {asset}: {reason}',
+  'assets.depreciation.asset_locked': 'Activo {asset}: {reason}.',
+  'assets.depreciation.skip.basis_locked':
+    'ya posteó renglones en el libro {posted}, y `base_depreciacion` ahora dice {book}: la base de un activo con renglones posteados no puede cambiar, o podría depreciar más que su costo',
+  'error.VALIDATION_ERROR.depreciation.asset_changed':
+    'cambió en el registro mientras esta corrida posteaba: no se posteó nada por él. Vuelve a correr el mes.',
+  'error.VALIDATION_ERROR.depreciation.row_replaced':
+    'otra corrida sustituyó entretanto su renglón reversado o sin postear de {period}: no se posteó nada',
+  'error.VALIDATION_ERROR.depreciation.row_not_written': 'El activo {asset} no es de esta entidad: no se escribió su renglón.',
+  'error.VALIDATION_ERROR.depreciation.card_not_updated': 'El activo {asset} no es de esta entidad: no se actualizó su valor en libros.',
+  'error.VALIDATION_ERROR.depreciation.capacity_not_positive':
+    'La capacidad total de un activo por unidades de producción tiene que ser mayor que cero.',
+  'error.VALIDATION_ERROR.depreciation.production_missing':
+    'La depreciación por unidades de producción necesita la capacidad total y la producción del periodo: sin producción no hay importe que calcular.',
+  // ---- end of MNE-001-847 ----
   // ---- MNE-001-881 · units of production: refused at registration, skipped by the run; see en.ts ----
   'error.VALIDATION_ERROR.asset.units_of_production_unsupported':
     'El método de depreciación {book, select, tax {fiscal} other {contable}} todavía no puede ser units_of_production: nada captura la producción del periodo, así que la corrida mensual no podría calcular un solo renglón de este activo. Elige otro método (straight_line cuando no se indica ninguno). No se registró nada.',

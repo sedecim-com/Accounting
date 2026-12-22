@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
 import { getPolicy } from '../policy/policy-service.js';
-import { ValidationError } from '../../utils/errors.js';
+import { ValidationError, reasonOf, type ErrorMessageKey, type KeyedText } from '../../utils/errors.js';
 import { DepreciationMethod } from '../../types/index.js';
 import type { FixedAsset } from '../../types/index.js';
 import {
@@ -124,7 +124,8 @@ export interface OmisionDelPlan {
   asset_name: string;
   categoria: string;
   motivo: MotivoDeOmision;
-  detalle: string;
+  /** Why, for a person: a key each surface renders with `textIn`, or the prose of an error that has none. */
+  detalle: string | KeyedText;
   /** true cuando el periodo se queda debiendo el renglón de este activo. */
   pendiente: boolean;
 }
@@ -205,6 +206,13 @@ function huellaDelPlan(a: {
   return createHash('sha256').update(partes.join('|')).digest('hex');
 }
 
+/** One line of the stopped run: the account the asset does not resolve. `code` is null when the chart lacks it. */
+function unresolvedAccount(asset: string, role: 'expense' | 'accumulated', code: string | null): KeyedText {
+  return code === null
+    ? { key: 'error.VALIDATION_ERROR.depreciation.account_not_in_chart', params: { asset, role } }
+    : { key: 'error.VALIDATION_ERROR.depreciation.account_is_header', params: { asset, role, code } };
+}
+
 /**
  * Lo que la corrida haría en este periodo, sin tocar una sola fila.
  *
@@ -279,20 +287,20 @@ export async function planDeDepreciacion(
         AND ${LIVE_ROW}`,
     [periodo.id, entityId]
   );
-  const yaCorridos = new Map(
+  const yaCorridos = new Map<string, KeyedText>(
     corridos.rows.map((r) => [
       r.asset_id,
       r.is_posted && r.schedule_type !== tipoDeCalendario
-        ? `su gasto de ${periodo.nombre} ya está en el mayor por el libro ${r.schedule_type}`
-        : `ya tiene renglón ${tipoDeCalendario} de ${periodo.nombre}`,
+        ? { key: 'assets.depreciation.skip.posted_on_other_book', params: { period: periodo.nombre, book: r.schedule_type } }
+        : { key: 'assets.depreciation.skip.already_run', params: { period: periodo.nombre, book: tipoDeCalendario } },
     ])
   );
 
   const renglones: RenglonDelPlan[] = [];
   const omitidos: OmisionDelPlan[] = [];
-  const sinCuenta: string[] = [];
+  const sinCuenta: KeyedText[] = [];
 
-  const omitir = (a: FilaDeActivo, motivo: MotivoDeOmision, detalle: string): void => {
+  const omitir = (a: FilaDeActivo, motivo: MotivoDeOmision, detalle: string | KeyedText): void => {
     omitidos.push({
       asset_id: a.id,
       asset_number: a.asset_number,
@@ -318,11 +326,7 @@ export async function planDeDepreciacion(
 
     const metodo = metodoDeLaBase(asset, criterios.base);
     if (metodo === DepreciationMethod.UNITS_OF_PRODUCTION) {
-      omitir(
-        asset,
-        'unidades_de_produccion',
-        'se deprecia por unidades y la corrida mensual no tiene de dónde leer la producción del periodo'
-      );
+      omitir(asset, 'unidades_de_produccion', { key: 'assets.depreciation.skip.units_of_production' });
       continue;
     }
 
@@ -335,17 +339,16 @@ export async function planDeDepreciacion(
     try {
       calendario = calculateDepreciation(entrada);
     } catch (err) {
-      omitir(asset, 'sin_calendario', (err as Error).message);
+      omitir(asset, 'sin_calendario', reasonOf(err));
       continue;
     }
 
     const indice = indiceDeCalendario(inicioServicio, periodo.inicio);
     if (indice < 0) {
-      omitir(
-        asset,
-        'aun_no_en_servicio',
-        `entra en servicio el ${iso(inicioServicio)}, después de ${periodo.nombre}`
-      );
+      omitir(asset, 'aun_no_en_servicio', {
+        key: 'assets.depreciation.skip.not_in_service',
+        params: { date: iso(inicioServicio), period: periodo.nombre },
+      });
       continue;
     }
     // MNE-001-862 part 2c · the same reading of the ledger as the run.
@@ -358,15 +361,14 @@ export async function planDeDepreciacion(
       opening: asset.opening_accumulated_depreciation,
     });
     if (!fila) {
-      omitir(
-        asset,
-        'vida_terminada',
-        `mes ${indice + 1} de una vida de ${calendario.length} mes(es)`
-      );
+      omitir(asset, 'vida_terminada', {
+        key: 'assets.depreciation.skip.life_ended',
+        params: { month: indice + 1, life: calendario.length },
+      });
       continue;
     }
     if (esImporteCero(fila.depreciation_expense)) {
-      omitir(asset, 'importe_cero', 'el renglón del calendario vale cero: no hay asiento que hacer');
+      omitir(asset, 'importe_cero', { key: 'assets.depreciation.skip.zero_amount' });
       continue;
     }
 
@@ -375,23 +377,11 @@ export async function planDeDepreciacion(
     // Lo que sí bloquea es una cuenta irresoluble en un activo QUE SE VA A
     // POSTEAR.
     if (asset.cuenta_gasto === null || asset.gasto_es_encabezado === true) {
-      sinCuenta.push(
-        `${asset.asset_number}: la cuenta de gasto por depreciación ${
-          asset.cuenta_gasto === null
-            ? 'no está en el catálogo de esta entidad'
-            : `(${asset.cuenta_gasto}) es de encabezado y no admite movimientos`
-        }`
-      );
+      sinCuenta.push(unresolvedAccount(asset.asset_number, 'expense', asset.cuenta_gasto));
       continue;
     }
     if (asset.cuenta_acumulada === null || asset.acumulada_es_encabezado === true) {
-      sinCuenta.push(
-        `${asset.asset_number}: la cuenta de depreciación acumulada ${
-          asset.cuenta_acumulada === null
-            ? 'no está en el catálogo de esta entidad'
-            : `(${asset.cuenta_acumulada}) es de encabezado y no admite movimientos`
-        }`
-      );
+      sinCuenta.push(unresolvedAccount(asset.asset_number, 'accumulated', asset.cuenta_acumulada));
       continue;
     }
 
@@ -415,11 +405,11 @@ export async function planDeDepreciacion(
   }
 
   if (sinCuenta.length > 0) {
-    throw new ValidationError(
-      `${sinCuenta.length} activo(s) de esta corrida no resuelven sus cuentas contra el catálogo ` +
-        `de esta entidad, así que la corrida entera se detiene: postear los demás enterraría el ` +
-        `hallazgo en un renglón de avisos. ${sinCuenta.join('; ')}.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.depreciation.accounts_unresolved',
+      params: { count: sinCuenta.length },
+      lists: { assets: { join: '; ', items: sinCuenta } },
+    });
   }
 
   const total = renglones
@@ -497,7 +487,7 @@ interface RenglonCrudo {
 export function leerPlanAprobado(contenido: string, origen: string): RenglonAprobado[] {
   const texto = contenido.trim();
   if (texto.length === 0) {
-    throw new ValidationError(`${origen} está vacío: no hay plan que verificar.`);
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.depreciation.plan_file_empty', params: { file: origen } });
   }
 
   let crudas: unknown[];
@@ -517,10 +507,11 @@ export function leerPlanAprobado(contenido: string, origen: string): RenglonApro
         ? ((documento as { rows: unknown[] }).rows)
         : [];
     if (crudas.length === 0 && !Array.isArray(documento)) {
-      throw new ValidationError(
-        `${origen} no tiene forma de plan: se esperaba el sobre \`{ "rows": [...] }\` que ` +
-          'escribe `mnemosine depreciation run --format json`, o un arreglo de renglones.'
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.depreciation.plan_file_shape',
+        // A parameter, because the catalogue reads a literal brace as a placeholder.
+        params: { file: origen, envelope: '{ "rows": [...] }' },
+      });
     }
   } else {
     crudas = lineasNdjson(texto, origen);
@@ -537,11 +528,10 @@ function lineasNdjson(texto: string, origen: string): unknown[] {
       try {
         return JSON.parse(linea) as unknown;
       } catch {
-        throw new ValidationError(
-          `${origen}: la línea ${i + 1} no es JSON. Si el archivo es csv o tsv, vuelve a ` +
-            'generarlo con `--format json`: reconstruir importes desde un csv es decidir a ojo ' +
-            'qué es separador y qué es decimal.'
-        );
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.depreciation.plan_file_line_not_json',
+          params: { file: origen, line: i + 1 },
+        });
       }
     });
 }
@@ -566,10 +556,7 @@ function normalizar(crudas: unknown[], origen: string): RenglonAprobado[] {
     });
   }
   if (renglones.length === 0) {
-    throw new ValidationError(
-      `${origen} no trae un solo renglón con activo e importe. Un plan sin renglones no aprueba ` +
-        'nada: si la corrida de ese periodo no tenía nada que postear, no hace falta contabilizarla.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.depreciation.plan_file_no_rows', params: { file: origen } });
   }
   return renglones;
 }
@@ -577,7 +564,7 @@ function normalizar(crudas: unknown[], origen: string): RenglonAprobado[] {
 /**
  * En qué se movieron los datos entre el plan aprobado y la realidad de ahora.
  *
- * Devuelve prosa y no un booleano a propósito: «el plan ya no corresponde» sin
+ * Devuelve frases por clave y no un booleano a propósito: «el plan ya no corresponde» sin
  * decir en qué obliga a comparar dos archivos a ojo, y quien contabiliza tiene
  * derecho a saber si lo que cambió fue un centavo de redondeo o un activo
  * entero que alguien dio de alta después de la revisión.
@@ -585,29 +572,33 @@ function normalizar(crudas: unknown[], origen: string): RenglonAprobado[] {
 export function diferenciasContraPlan(
   aprobado: RenglonAprobado[],
   actual: PlanDeDepreciacion
-): string[] {
-  const diferencias: string[] = [];
+): ErrorMessageKey[] {
+  const diferencias: ErrorMessageKey[] = [];
   const antes = new Map(aprobado.map((r) => [r.asset_id, r]));
   const ahora = new Map(actual.renglones.map((r) => [r.asset_id, r]));
 
   for (const [id, r] of antes) {
     const hoy = ahora.get(id);
     if (!hoy) {
-      diferencias.push(`${r.asset_number} estaba en el plan aprobado y ya no entra en la corrida`);
+      diferencias.push({ key: 'assets.depreciation.plan_diff.gone', params: { asset: r.asset_number } });
       continue;
     }
     // Con Decimal y no con `===`: '100.5000' y '100.50' son el mismo dinero
     // escrito de dos maneras, y un archivo releído no tiene por qué conservar
     // la grafía. Comparar cadenas rechazaría planes idénticos.
     if (!new Decimal(hoy.depreciacion).equals(r.depreciacion)) {
-      diferencias.push(
-        `${hoy.asset_number}: el plan decía ${r.depreciacion} y ahora sale ${hoy.depreciacion}`
-      );
+      diferencias.push({
+        key: 'assets.depreciation.plan_diff.amount',
+        params: { asset: hoy.asset_number, approved: r.depreciacion, now: hoy.depreciacion },
+      });
     }
   }
   for (const [id, r] of ahora) {
     if (!antes.has(id)) {
-      diferencias.push(`${r.asset_number} (${r.depreciacion}) no estaba en el plan aprobado`);
+      diferencias.push({
+        key: 'assets.depreciation.plan_diff.new',
+        params: { asset: r.asset_number, amount: r.depreciacion },
+      });
     }
   }
   return diferencias;

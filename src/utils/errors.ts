@@ -84,6 +84,18 @@ export class AppError extends Error {
   }
 }
 
+/**
+ * MNE-001-846 · What went wrong, to travel inside another text: the key of an
+ * error written by key, or the message of one that is not. Render it with
+ * `textIn`, or put it in a frame's `lists`, so the reason and its frame read
+ * in one language. Not for a `RequestValidationError`, whose issues render
+ * only through `localized()`.
+ */
+export function reasonOf(err: unknown): string | KeyedText {
+  if (err instanceof AppError && err.messageKey !== undefined) return err.messageKey;
+  return err instanceof Error ? err.message : String(err);
+}
+
 export class ValidationError extends AppError {
   constructor(message: string | KeyedText, field?: string, details?: Record<string, unknown>) {
     super(422, 'VALIDATION_ERROR', message, field, details);

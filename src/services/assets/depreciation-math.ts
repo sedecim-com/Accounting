@@ -443,7 +443,7 @@ export function serieUnidadesDeProduccion(
   const base = baseDepreciable(input);
   const capacidad = new Decimal(totalCapacity);
   if (capacidad.lessThanOrEqualTo(0)) {
-    throw new Error('La capacidad total de un activo por unidades de producción tiene que ser mayor que cero.');
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.depreciation.capacity_not_positive' });
   }
 
   // La serie es DENSA aunque la producción venga salteada: el índice de una
@@ -625,9 +625,7 @@ export function calculateDepreciation(
       return calculateMACRS(input);
     case DepreciationMethod.UNITS_OF_PRODUCTION:
       if (!unitsOfProductionData) {
-        throw new Error(
-          'La depreciación por unidades de producción necesita la capacidad total y la producción del periodo: sin producción no hay importe que calcular.'
-        );
+        throw new ValidationError({ key: 'error.VALIDATION_ERROR.depreciation.production_missing' });
       }
       return calculateUnitsOfProduction(
         input,

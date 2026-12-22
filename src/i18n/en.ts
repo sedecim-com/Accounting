@@ -2168,6 +2168,69 @@ export const EN = {
   'error.VALIDATION_ERROR.depreciation.policy_convention_unknown':
     'The policy `convencion_primer_mes` is set to "{value}", which is neither of the two possible conventions ({known}). Correct it with `mnemosine pending reopen convencion_primer_mes` (if it was already defined) and then `mnemosine pending define convencion_primer_mes` before running the depreciation.',
   'error.VALIDATION_ERROR.depreciation.tenant_unknown': 'The tenant of entity {entityId} could not be determined.',
+  // ---- MNE-001-845 · I9 by folder, part 8b: the approved plan's file and the run stopped by its accounts (issue #1370) ----
+  // depreciation-plan.ts: `depreciation post --file`. `file` is the path the operator typed.
+  'error.VALIDATION_ERROR.depreciation.plan_file_empty': '{file} is empty: there is no plan to check.',
+  /** `envelope` is `{ "rows": [...] }`: a literal brace in the catalogue would open a placeholder. */
+  'error.VALIDATION_ERROR.depreciation.plan_file_shape':
+    '{file} does not have the shape of a plan: expected the envelope `{envelope}` that `mnemosine depreciation run --format json` writes, or an array of rows.',
+  'error.VALIDATION_ERROR.depreciation.plan_file_line_not_json':
+    '{file}: line {line} is not JSON. If the file is csv or tsv, generate it again with `--format json`: rebuilding amounts from a csv means guessing which mark is the separator and which is the decimal.',
+  'error.VALIDATION_ERROR.depreciation.plan_file_no_rows':
+    '{file} does not carry a single row with an asset and an amount. A plan with no rows approves nothing: if the run of that period had nothing to post, there is no need to post it.',
+  /** The frame of the stopped run: `assets`, one of the two lines below per asset. */
+  'error.VALIDATION_ERROR.depreciation.accounts_unresolved':
+    '{count, plural, one {# asset of this run does not resolve its accounts} other {# assets of this run do not resolve their accounts}} against this entity\'s chart, so the whole run stops: posting the others would bury the finding in a line of warnings. {assets}.',
+  /** `role` is `expense` or `accumulated`, the account the asset is missing. */
+  'error.VALIDATION_ERROR.depreciation.account_not_in_chart':
+    '{asset}: the {role, select, expense {depreciation expense} other {accumulated depreciation}} account is not in this entity\'s chart',
+  'error.VALIDATION_ERROR.depreciation.account_is_header':
+    '{asset}: the {role, select, expense {depreciation expense} other {accumulated depreciation}} account ({code}) is a header account and takes no postings',
+  // ---- end of MNE-001-845 ----
+  // ---- MNE-001-846 · I9 by folder, part 8c: the registration's warnings, the plan's reasons for skipping and its differences (issue #1370) ----
+  // asset-service.ts: what `asset create` warns after the card. Amounts as stored.
+  'assets.asset.create.cost_not_posted':
+    'The cost of this asset is NOT in the ledger: the registration records the asset and posts nothing. The debit of {cost} to the asset account is missing; its credit depends on how it was paid (bank, accounts payable, or equity if it was contributed), and the registration cannot make that decision for you.',
+  /** `base` is the value of the policy; `convention`, of the other one. Never translated. */
+  'assets.asset.create.base_undecided':
+    'Depreciation runs on {base} because nobody has answered `base_depreciacion`: it is the declared default, not a choice of the firm.',
+  'assets.asset.create.convention_undecided':
+    'The start was set on {start} by the convention {convention}, which is the default of `convencion_primer_mes` and not a choice of the firm.',
+  // depreciation-plan.ts: after «<asset>: <reason code> — », one per asset with no row this month
+  /** `book` is `book` or `tax`, as the schedule stores it. */
+  'assets.depreciation.skip.posted_on_other_book': 'its expense of {period} is already in the ledger through the {book} book',
+  'assets.depreciation.skip.already_run': 'it already has a {book} row for {period}',
+  'assets.depreciation.skip.units_of_production':
+    'it depreciates by units, and the monthly run has nowhere to read the production of the period from',
+  'assets.depreciation.skip.not_in_service': 'it enters service on {date}, after {period}',
+  'assets.depreciation.skip.life_ended': 'month {month} of a life of {life, plural, one {# month} other {# months}}',
+  'assets.depreciation.skip.zero_amount': 'its row of the schedule is worth zero: there is no entry to make',
+  // depreciation-plan.ts: the list inside assets.depreciation.plan_changed
+  'assets.depreciation.plan_diff.gone': '{asset} was in the approved plan and is no longer in the run',
+  'assets.depreciation.plan_diff.amount': '{asset}: the plan said {approved} and it is now {now}',
+  'assets.depreciation.plan_diff.new': '{asset} ({amount}) was not in the approved plan',
+  // ---- end of MNE-001-846 ----
+  // ---- MNE-001-847 · I9 by folder, part 8d: the errors per asset of the run, and units of production (issue #1370) ----
+  /** One error of the run. `reason` is a key rendered in this frame's language, or the text of an error that has none. */
+  'assets.depreciation.asset_failed': 'Asset {asset}: {reason}',
+  /** The same, for the lock below, which the plan prints with no full stop. */
+  'assets.depreciation.asset_locked': 'Asset {asset}: {reason}.',
+  /** `posted` and `book` are `book` or `tax`: the book of its live rows and the one the panel asks for. */
+  'assets.depreciation.skip.basis_locked':
+    'it already posted rows on the {posted} book, and `base_depreciacion` now says {book}: the basis of an asset with posted rows cannot change, or it could depreciate more than its cost',
+  'error.VALIDATION_ERROR.depreciation.asset_changed':
+    'it changed in the register while this run was posting: nothing was posted for it. Run the month again.',
+  'error.VALIDATION_ERROR.depreciation.row_replaced':
+    'its reversed or unposted row of {period} was replaced by another run meanwhile: nothing was posted',
+  'error.VALIDATION_ERROR.depreciation.row_not_written': 'The asset {asset} does not belong to this entity: its row was not written.',
+  'error.VALIDATION_ERROR.depreciation.card_not_updated':
+    'The asset {asset} does not belong to this entity: its book value was not updated.',
+  // depreciation-math.ts
+  'error.VALIDATION_ERROR.depreciation.capacity_not_positive':
+    'The total capacity of an asset by units of production must be greater than zero.',
+  'error.VALIDATION_ERROR.depreciation.production_missing':
+    'Depreciation by units of production needs the total capacity and the production of the period: with no production there is no amount to compute.',
+  // ---- end of MNE-001-847 ----
   // ---- MNE-001-881 · units of production: refused at registration, skipped by the run (issue #1069) ----
   /** `asset create`: `book` says which of the two methods asked for it, `book` or `tax`. */
   'error.VALIDATION_ERROR.asset.units_of_production_unsupported':
