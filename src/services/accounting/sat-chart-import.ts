@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { query, withTransaction } from '../../database/connection.js';
 import { ValidationError } from '../../utils/errors.js';
+import type { MessageParams } from '../../i18n/index.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { archiveSourceFile, sourceFileOf, sourceText } from './source-file-archive.js';
 import type { PolicyContext } from '../policy/policy-service.js';
@@ -9,7 +10,6 @@ import {
   readCtaCatalogo,
   type CatalogFileRead,
   type CatalogFileRow,
-  type CatalogReadFinding,
 } from '../sat/anexo24/catalog-reader.js';
 import {
   readAgrupador,
@@ -22,6 +22,16 @@ import {
   type BaseAccountType,
 } from './sat-agrupador-account-type.js';
 import type { AccountType, NormalBalance } from './account-service.js';
+import {
+  findingLines,
+  keyedFinding,
+  localizeFindings,
+  rendered,
+  unrendered,
+  type FindingText,
+  type MigrationFinding,
+  type Translate,
+} from './migration-findings.js';
 
 // ============================================================
 // O1 · EL ALTA DE CUENTAS DESDE EL CtaCatalogo — LA PRIMERA CAPA
@@ -155,6 +165,8 @@ export interface SkippedRow {
   code: string;
   motivo: SkipReason;
   detalle: string;
+  /** The detail by key, when it is a sentence and not an attribute of the file (#1373). */
+  detailKey?: FindingText;
 }
 
 /** Una diferencia entre lo que el archivo dice y lo que la entidad tiene. */
@@ -176,7 +188,7 @@ export interface ChartImportPlan {
   aCrear: readonly PlannedAccount[];
   yaExistian: readonly ExistingMatch[];
   omitidas: readonly SkippedRow[];
-  findings: readonly CatalogReadFinding[];
+  findings: readonly MigrationFinding[];
   /** false si el archivo trae un defecto que impide importar nada. */
   puedeImportarse: boolean;
   /**
@@ -191,22 +203,6 @@ export interface ChartImportPlan {
 /** The rows left out by a defect, as opposed to the memorandum accounts left out by doctrine. */
 function defectiveOmissions(skipped: readonly SkippedRow[]): SkippedRow[] {
   return skipped.filter((o) => o.motivo !== 'cuentas_de_orden');
-}
-
-function finding(
-  regla: string,
-  severidad: 'bloquea' | 'aviso',
-  fila: number | undefined,
-  numCta: string | undefined,
-  mensaje: string
-): CatalogReadFinding {
-  return {
-    regla,
-    severidad,
-    ...(fila === undefined ? {} : { fila }),
-    ...(numCta === undefined ? {} : { numCta }),
-    mensaje,
-  };
 }
 
 /**
@@ -322,7 +318,7 @@ export function planSatChartImport(
   lectura: CatalogFileRead,
   existentes: readonly ExistingAccountRow[]
 ): ChartImportPlan {
-  const findings: CatalogReadFinding[] = [...lectura.findings];
+  const findings: MigrationFinding[] = [...lectura.findings];
 
   if (!lectura.puedeImportarse) {
     // No se planea sobre un archivo que ya se sabe que no se puede importar:
@@ -347,16 +343,12 @@ export function planSatChartImport(
     // de creación junto a un veredicto de «no se puede importar» invita a que
     // alguien ejecute la mitad de arriba.
     findings.push(
-      finding(
-        'IMP-CICLO',
-        'bloquea',
-        undefined,
-        undefined,
-        `La jerarquía del archivo se muerde la cola: ${ciclo
-          .map((r) => `"${r.numCta}" (fila ${r.fila}) cuelga de "${r.subCtaDe ?? ''}"`)
-          .join('; ')}. Ninguna de esas cuentas puede insertarse antes que su padre porque cada una ` +
-          `es antepasada de sí misma. No se importa nada: arregla el SubCtaDe en el origen.`
-      )
+      keyedFinding('IMP-CICLO', 'bloquea', undefined, 'migration.chart.cycle', {}, undefined, {
+        rows: ciclo.map((r) => ({
+          key: 'migration.chart.cycle_row',
+          params: { account: r.numCta, row: r.fila, parent: r.subCtaDe ?? '' },
+        })),
+      })
     );
     return {
       aCrear: [],
@@ -382,21 +374,17 @@ export function planSatChartImport(
   const nivelResuelto = new Map<string, number>();
   const descartadas = new Set<string>();
   const isMemorandum = memorandumClassifier(orden, existentes);
-  const leaveOutAsMemorandum = (r: CatalogFileRow, detail: string, why: string): void => {
+  const leaveOutAsMemorandum = (r: CatalogFileRow, detail: string, why: MessageParams): void => {
     descartadas.add(r.numCta);
     omitidas.push({ fila: r.fila, code: r.numCta, motivo: 'cuentas_de_orden', detalle: detail });
     findings.push(
-      finding(
+      keyedFinding(
         'IMP-CUENTAS-DE-ORDEN',
         'aviso',
-        r.fila,
         r.numCta,
-        `${why} Una cuenta de ORDEN es de memoria, fuera del balance y en pareja con su ` +
-          `contracuenta. Este esquema sólo tiene activo, pasivo, capital, ingreso y gasto, así que ` +
-          `no hay casilla honesta donde ponerla; meterla en cualquiera sumaría al balance dinero ` +
-          `que no existe. Las cuentas de orden NO se migran en esta versión: se quedan fuera, no ` +
-          `bloquean la importación, y la doctrina —qué hacer con la CUFIN, la CUCA o la UFIN— ` +
-          `está en ${MEMORANDUM_DOCTRINE}.`
+        'migration.chart.memorandum',
+        { account: r.numCta, parent: '', existing: 'no', group: '', groupName: '', ...why, doctrine: MEMORANDUM_DOCTRINE },
+        r.fila
       )
     );
   };
@@ -437,32 +425,32 @@ export function planSatChartImport(
       // the doctrine is declared, and its new subaccounts stay out.
       if (isMemorandum(r.numCta)) {
         findings.push(
-          finding(
-            'IMP-ORDEN-YA-EN-EL-MAYOR',
-            'aviso',
-            r.fila,
-            r.numCta,
-            `"${r.numCta}" es cuenta de orden —por su agrupador o porque cuelga de una— y ya existe ` +
-              `en la entidad como ${yaEsta.account_type}. ` +
-              `NO se toca —una importación no borra ni retipa lo que ya está—, pero según la doctrina ` +
-              `(${MEMORANDUM_DOCTRINE}) no debería estar en el mayor: revísala a mano. Sus subcuentas ` +
-              `nuevas no se crean.`
-          )
+          keyedFinding(
+          'IMP-ORDEN-YA-EN-EL-MAYOR',
+          'aviso',
+          r.numCta,
+          'migration.chart.memorandum_in_ledger',
+          { account: r.numCta, type: yaEsta.account_type, doctrine: MEMORANDUM_DOCTRINE },
+          r.fila
+        )
         );
       }
 
       if (divergencias.length > 0) {
         findings.push(
-          finding(
+          keyedFinding(
             'IMP-YA-EXISTIA-DISTINTA',
             'aviso',
-            r.fila,
             r.numCta,
-            `"${r.numCta}" ya existe en la entidad y NO se toca, pero el archivo la describe de otra ` +
-              `manera: ${divergencias
-                .map((d) => `${d.campo} archivo="${d.enElArchivo}" sistema="${d.enElSistema}"`)
-                .join('; ')}. Gana lo que ya está: una reimportación no puede borrar la corrección ` +
-              `que alguien hizo a mano. Si la buena es la del archivo, cámbiala a propósito.`
+            'migration.chart.already_different',
+            { account: r.numCta },
+            r.fila,
+            {
+              differences: divergencias.map((d) => ({
+                key: 'migration.chart.difference',
+                params: { field: d.campo, file: d.enElArchivo, system: d.enElSistema },
+              })),
+            }
           )
         );
       }
@@ -475,12 +463,8 @@ export function planSatChartImport(
     let nivelDelPadre = 0;
     if (r.subCtaDe !== null) {
       if (isMemorandum(r.subCtaDe)) {
-        const existing = porCodigoExistente.has(r.subCtaDe) ? ' (ya existe en la entidad y no se toca)' : '';
-        leaveOutAsMemorandum(
-          r,
-          `SubCtaDe="${r.subCtaDe}"`,
-          `"${r.numCta}" cuelga de "${r.subCtaDe}"${existing}, que es cuenta de orden, así que también lo es.`
-        );
+        const existing = porCodigoExistente.has(r.subCtaDe) ? 'yes' : 'no';
+        leaveOutAsMemorandum(r, `SubCtaDe="${r.subCtaDe}"`, { why: 'parent', parent: r.subCtaDe, existing });
         continue;
       }
       if (descartadas.has(r.subCtaDe)) {
@@ -492,14 +476,14 @@ export function planSatChartImport(
           detalle: `SubCtaDe="${r.subCtaDe}"`,
         });
         findings.push(
-          finding(
-            'IMP-PADRE-OMITIDO',
-            'aviso',
-            r.fila,
-            r.numCta,
-            `"${r.numCta}" cuelga de "${r.subCtaDe}", que tampoco se pudo crear, así que se queda ` +
-              `fuera con él. Arreglar el padre arregla a toda su descendencia de una vez.`
-          )
+          keyedFinding(
+          'IMP-PADRE-OMITIDO',
+          'aviso',
+          r.numCta,
+          'migration.chart.parent_left_out',
+          { account: r.numCta, parent: r.subCtaDe },
+          r.fila
+        )
         );
         continue;
       }
@@ -518,15 +502,14 @@ export function planSatChartImport(
           detalle: `SubCtaDe="${r.subCtaDe}"`,
         });
         findings.push(
-          finding(
-            'IMP-PADRE-AUSENTE',
-            'aviso',
-            r.fila,
-            r.numCta,
-            `"${r.numCta}" declara SubCtaDe="${r.subCtaDe}", que no está en el archivo ni entre las ` +
-              `cuentas de la entidad. La referencia no resuelve contra nada, así que la cuenta no se ` +
-              `crea: colgarla de la raíz cambiaría la jerarquía que el SAT lee.`
-          )
+          keyedFinding(
+          'IMP-PADRE-AUSENTE',
+          'aviso',
+          r.numCta,
+          'migration.chart.parent_missing',
+          { account: r.numCta, parent: r.subCtaDe },
+          r.fila
+        )
         );
         continue;
       }
@@ -543,11 +526,8 @@ export function planSatChartImport(
     if (agrupador.verdict === 'cuentas_de_orden') {
       // NO hereda del padre a propósito: heredar metería una cuenta de orden
       // en el balance, que es justo lo que se está evitando.
-      leaveOutAsMemorandum(
-        r,
-        `CodAgrup="${r.codAgrup}" (${agrupador.rubroNombre ?? ''})`,
-        `"${r.numCta}" tiene agrupador ${r.codAgrup} (${agrupador.rubroNombre ?? 'cuentas de orden'}).`
-      );
+      const groupName = agrupador.rubroNombre ?? '';
+      leaveOutAsMemorandum(r, `CodAgrup="${r.codAgrup}" (${groupName})`, { why: 'group', group: r.codAgrup, groupName });
       continue;
     }
 
@@ -557,15 +537,13 @@ export function planSatChartImport(
       base = baseDesdeNaturaleza(r.natur);
       origenDelTipo = 'agrupador_y_naturaleza';
       findings.push(
-        finding(
+        keyedFinding(
           'IMP-RUBRO-AMBIGUO',
           'aviso',
-          r.fila,
           r.numCta,
-          `El agrupador ${r.codAgrup} (${agrupador.rubroNombre ?? ''}) cubre gasto e ingreso a la vez, ` +
-            `así que el tipo se toma de la naturaleza declarada (${r.natur}) y la cuenta nace como ` +
-            `${base === 'expense' ? 'gasto' : 'ingreso'}. Mapéala a 701/702/703/704 para que no ` +
-            `dependa de eso.`
+          'migration.chart.group_ambiguous',
+          { account: r.numCta, group: r.codAgrup, groupName: agrupador.rubroNombre ?? '', nature: r.natur, type: base },
+          r.fila
         )
       );
     } else {
@@ -573,48 +551,39 @@ export function planSatChartImport(
       // único que puede decir de qué es esta cuenta es su sitio en la
       // jerarquía, que lo declara el propio archivo.
       const heredado = parentCode === null ? undefined : baseResuelta.get(parentCode);
+      const groupRead = { state: agrupador.verdict === 'ausente' ? 'absent' : 'unknown', group: r.codAgrup };
       if (heredado === undefined) {
+        const detailKey: FindingText = { key: 'migration.chart.no_type_detail', params: groupRead };
         descartadas.add(r.numCta);
         omitidas.push({
           fila: r.fila,
           code: r.numCta,
           motivo: 'sin_tipo_deducible',
-          detalle:
-            agrupador.verdict === 'ausente'
-              ? 'sin CodAgrup y sin padre del que heredar'
-              : `CodAgrup="${r.codAgrup}" fuera del c_CodAgrup y sin padre del que heredar`,
+          detalle: rendered(detailKey, unrendered),
+          detailKey,
         });
         findings.push(
-          finding(
-            'IMP-SIN-TIPO',
-            'aviso',
-            r.fila,
-            r.numCta,
-            `"${r.numCta}" no se crea: el XML no dice si es activo, pasivo, capital, ingreso o gasto, ` +
-              `y aquí no hay de dónde deducirlo. ${
-                agrupador.verdict === 'ausente'
-                  ? 'No trae CodAgrup'
-                  : `Su agrupador "${r.codAgrup}" no está en el c_CodAgrup del árbol`
-              } y no cuelga de ninguna cuenta cuyo tipo se conozca. Mapéale un agrupador o dale un ` +
-              `padre y vuelve a importar.`
-          )
+          keyedFinding(
+          'IMP-SIN-TIPO',
+          'aviso',
+          r.numCta,
+          'migration.chart.no_type',
+          { account: r.numCta, ...groupRead },
+          r.fila
+        )
         );
         continue;
       }
       base = heredado;
       origenDelTipo = 'padre';
       findings.push(
-        finding(
+        keyedFinding(
           'IMP-TIPO-HEREDADO',
           'aviso',
-          r.fila,
           r.numCta,
-          `"${r.numCta}" nace como ${heredado} porque lo hereda de su padre "${parentCode ?? ''}": ` +
-            `${
-              agrupador.verdict === 'ausente'
-                ? 'la fila no trae CodAgrup'
-                : `su agrupador "${r.codAgrup}" no está en el c_CodAgrup del árbol`
-            }. La cuenta entra, pero NO se podrá declarar al SAT hasta que se le mapee un agrupador.`
+          'migration.chart.type_inherited',
+          { account: r.numCta, type: heredado, parent: parentCode ?? '', ...groupRead },
+          r.fila
         )
       );
     }
@@ -652,31 +621,32 @@ export function planSatChartImport(
 
     if (nivelEfectivo !== r.nivel) {
       findings.push(
-        finding(
+        keyedFinding(
           'IMP-NIVEL-DISCREPA',
           'aviso',
-          r.fila,
           r.numCta,
-          `"${r.numCta}" declara Nivel ${r.nivel} y la jerarquía del archivo la deja en el ` +
-            `${nivelEfectivo}${parentCode === null ? ' (no cuelga de nadie)' : ` (bajo "${parentCode}")`}. ` +
-            `Manda la jerarquía: account_level lo calcula el disparador de la base desde el padre, no ` +
-            `se inserta. Si el Nivel del archivo es el bueno, falta un SubCtaDe.`
+          'migration.chart.level_differs',
+          {
+            account: r.numCta,
+            declared: r.nivel,
+            actual: nivelEfectivo,
+            place: parentCode === null ? 'root' : 'under',
+            parent: parentCode ?? '',
+          },
+          r.fila
         )
       );
     }
 
     if (naturalezaDelTipo(accountType) !== r.natur) {
       findings.push(
-        finding(
+        keyedFinding(
           'IMP-NATUR-CONTRA-TIPO',
           'aviso',
-          r.fila,
           r.numCta,
-          `"${r.numCta}" entra como ${accountType} con saldo normal ${normalBalance}, y ese tipo ` +
-            `implica naturaleza ${naturalezaDelTipo(accountType)}. Se respeta la del archivo porque es ` +
-            `la que hace que la balanza cuadre —es el caso de las devoluciones sobre ingresos y sobre ` +
-            `compras, que este esquema no tiene cómo tipar aparte—, y se dice para que nadie lo ` +
-            `descubra en el primer estado financiero.`
+          'migration.chart.nature_against_type',
+          { account: r.numCta, type: accountType, balance: normalBalance, nature: naturalezaDelTipo(accountType) },
+          r.fila
         )
       );
     }
@@ -768,7 +738,7 @@ export async function importSatChart(
   );
   const fila = entidad.rows[0];
   if (fila === undefined) {
-    throw new ValidationError(`La entidad ${opts.entityId} no existe en este inquilino.`);
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.migration.entity_not_found', params: { entity: opts.entityId } });
   }
   assertSatTaxpayer(fila, 'catalogo');
   const rfc = fila.tax_id.trim().toUpperCase();
@@ -777,11 +747,10 @@ export async function importSatChart(
   const lectura = readCtaCatalogo(sourceText(opts.xml));
 
   if (lectura.header.rfc !== rfc) {
-    throw new ValidationError(
-      `El archivo es del RFC ${lectura.header.rfc} y "${fila.name}" es ${rfc}. No se importa: cargar ` +
-        `el catálogo de otro contribuyente mezcla dos contabilidades en una entidad, y separarlas ` +
-        `después exige saber cuál era cuál cuenta por cuenta.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.migration.chart_other_rfc',
+      params: { fileRfc: lectura.header.rfc, name: fila.name, entityRfc: rfc },
+    });
   }
 
   const existentes = await query<ExistingAccountRow>(
@@ -827,17 +796,11 @@ export async function importSatChart(
       ...base,
       findings: [
         ...plan.findings,
-        finding(
-          'IMP-INCOMPLETO',
-          'bloquea',
-          undefined,
-          undefined,
-          `No se escribe nada: ${defective.length} de ${lectura.rows.length} cuentas del archivo ` +
-            `no se pueden crear (${[...new Set(defective.map((o) => o.motivo))].join(', ')}). Un ` +
-            `catálogo a medias hace que la balanza de apertura cuadre o descuadre por razones que ` +
-            `nadie puede rastrear, y el criterio de esta migración es que cuadre AL PESO. Arregla lo ` +
-            `nombrado, o vuelve a correr con --parcial a sabiendas.`
-        ),
+        keyedFinding('IMP-INCOMPLETO', 'bloquea', undefined, 'migration.chart.incomplete', {
+          count: defective.length,
+          total: lectura.rows.length,
+          reasons: [...new Set(defective.map((o) => o.motivo))].join(', '),
+        }),
       ],
       puedeImportarse: false,
     };
@@ -867,10 +830,10 @@ export async function importSatChart(
       if (c.parentCode !== null) {
         const idPadre = porCodigo.get(c.parentCode);
         if (idPadre === undefined) {
-          throw new ValidationError(
-            `No se pudo resolver el padre "${c.parentCode}" de la cuenta "${c.code}" al escribir. ` +
-              `Se deshace la importación: media jerarquía es peor que ninguna.`
-          );
+          throw new ValidationError({
+            key: 'error.VALIDATION_ERROR.migration.chart_parent_unresolved',
+            params: { parent: c.parentCode, account: c.code },
+          });
         }
         parentId = idPadre;
       }
@@ -917,10 +880,7 @@ export async function importSatChart(
         // ésta escribía. Sus hijos se quedarían sin padre y acabarían en la
         // raíz, así que se deshace todo en vez de dejar un catálogo con la
         // jerarquía cambiada y nadie enterado.
-        throw new ValidationError(
-          `La cuenta "${c.code}" ni se insertó ni se pudo releer: otra escritura la creó y la ` +
-            `retiró mientras ésta corría. Se deshace la importación entera; vuelve a correrla.`
-        );
+        throw new ValidationError({ key: 'error.VALIDATION_ERROR.migration.chart_account_lost', params: { account: c.code } });
       }
       porCodigo.set(c.code, idReal);
       if (res.rows[0]?.id === undefined) continue;
@@ -957,42 +917,47 @@ export async function importSatChart(
   return { ...base, creadas, escrito: true };
 }
 
+/** The findings and the omissions of a plan or a report, in the language of the surface. */
+export function localizeChartImportReport<R extends Pick<ChartImportPlan, 'findings' | 'omitidas'>>(report: R, translate: Translate): R {
+  const omitidas = report.omitidas.map((o) =>
+    o.detailKey === undefined ? o : { ...o, detalle: rendered(o.detailKey, translate) }
+  );
+  return { ...report, omitidas, findings: localizeFindings(report.findings, translate) };
+}
+
 /**
  * El informe en texto. Quien migra necesita saber qué entró y qué no ANTES de
  * confiar en el sistema, y el que lo lee está mirando una terminal.
+ *
+ * `translate` is the surface's `t()` (#1373). The findings come already
+ * rendered, by `localizeChartImportReport`.
  */
-export function renderSatChartImportReport(r: SatChartImportReport): string {
+export function renderSatChartImportReport(r: SatChartImportReport, translate: Translate): string {
   const l: string[] = [];
-  l.push(`Catálogo del SAT · RFC ${r.rfc} · ejercicio ${r.anio}-${r.mes}`);
+  l.push(translate('migration.chart.report.title', { rfc: r.rfc, year: r.anio, month: r.mes }));
+  const counts = { rows: r.filasLeidas, created: r.creadas.length, existing: r.yaExistian.length, leftOut: r.omitidas.length };
+  l.push(`  ${translate('migration.chart.report.counts', counts)}`);
   l.push(
-    `  ${r.filasLeidas} filas en el archivo · ${r.creadas.length} cuentas creadas · ` +
-      `${r.yaExistian.length} ya existían · ${r.omitidas.length} fuera`
-  );
-  l.push(
-    `  Agrupador: ${r.conAgrupadorValido} con código del c_CodAgrup · ` +
-      `${r.sinAgrupadorValido.length} sin él`
+    `  ${translate('migration.chart.report.groups', { valid: r.conAgrupadorValido, invalid: r.sinAgrupadorValido.length })}`
   );
   if (!r.escrito) {
-    l.push(r.dryRun ? '  NADA ESCRITO: es un ensayo (--dry-run).' : '  NADA ESCRITO: ver los hallazgos.');
+    l.push(`  ${translate('migration.report.nothing_written', { why: r.dryRun ? 'dry_run' : 'findings' })}`);
   }
   if (r.sinAgrupadorValido.length > 0) {
-    l.push('  Sin agrupador válido:');
+    l.push(`  ${translate('migration.chart.report.invalid_header', {})}`);
     for (const s of r.sinAgrupadorValido) {
-      l.push(`    fila ${s.fila} · ${s.code} · ${s.codAgrup === '' ? '(vacío)' : s.codAgrup} · ${s.motivo}`);
+      const state = s.codAgrup === '' ? 'empty' : 'stated';
+      const params = { row: s.fila, account: s.code, state, group: s.codAgrup, verdict: s.motivo };
+      l.push(`    ${translate('migration.chart.report.invalid_row', params)}`);
     }
   }
   if (r.omitidas.length > 0) {
-    l.push('  No entraron:');
+    l.push(`  ${translate('migration.chart.report.left_out_header', {})}`);
     for (const o of r.omitidas) {
-      l.push(`    fila ${o.fila} · ${o.code} · ${o.motivo} · ${o.detalle}`);
+      const params = { row: o.fila, account: o.code, reason: o.motivo, detail: o.detalle };
+      l.push(`    ${translate('migration.chart.report.left_out_row', params)}`);
     }
   }
-  if (r.findings.length > 0) {
-    l.push('  Hallazgos:');
-    for (const f of r.findings) {
-      const donde = f.fila === undefined ? '' : ` fila ${f.fila}`;
-      l.push(`    [${f.severidad}] ${f.regla}${donde}: ${f.mensaje}`);
-    }
-  }
+  l.push(...findingLines(r.findings, translate, false));
   return l.join('\n');
 }

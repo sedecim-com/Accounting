@@ -10675,6 +10675,230 @@ export const EN = {
   'migration.opening.prior_year_not_sealed':
     'Fiscal year {year} could not be sealed under its opening: none of its periods was still open. Nothing was written.',
   // ---- end of MNE-001-1216 ----
+  // ---- #1373, part 2 · the opening load and the chart import, by key ----
+  // The findings (APE-* and IMP-*), the refusals and the reports of opening-balance.ts,
+  // opening-balance-check.ts and sat-chart-import.ts. The Spanish twin is the text each
+  // site printed. Rule codes, policy keys, attributes of the SAT files, account types and
+  // commands are typed as they are. A `row` or an ancestor that is not there is `none`.
+  'error.VALIDATION_ERROR.migration.entity_not_found': 'Entity {entity} does not exist in this tenant.',
+  'error.VALIDATION_ERROR.migration.balance_other_rfc':
+    'The trial balance belongs to RFC {fileRfc} and "{name}" is {entityRfc}. It is not loaded: posting the balances of ' +
+    'another taxpayer mixes two sets of books in one entity, and separating them later takes knowing which was which ' +
+    'account by account.',
+  'error.VALIDATION_ERROR.migration.check_other_rfc':
+    'The trial balance belongs to RFC {fileRfc} and the entity is {entityRfc}: there is nothing to compare.',
+  'error.VALIDATION_ERROR.migration.fiscal_year_not_found':
+    'Fiscal year {id} does not exist or is not of this entity. The opening does not cross entities.',
+  'error.VALIDATION_ERROR.migration.no_fiscal_year':
+    'The trial balance closes the cutoff {year}-{month}, so the opening goes on {start}, and this entity has no fiscal ' +
+    'year that starts that day (it has none). Create the fiscal year and its periods before loading the opening: ' +
+    'without an open period there is nowhere to post.',
+  'error.VALIDATION_ERROR.migration.no_fiscal_year_that_day':
+    'The trial balance closes the cutoff {year}-{month}, so the opening goes on {start}, and this entity has no fiscal ' +
+    'year that starts that day (it has: {years}). Create the fiscal year that starts that day, or bring the trial ' +
+    'balance of the close of the year before the one you want to open.',
+  /** One of the `years` of the refusal above. */
+  'migration.opening.year_start': '{year} from {start}',
+  'error.VALIDATION_ERROR.migration.chart_other_rfc':
+    'The file belongs to RFC {fileRfc} and "{name}" is {entityRfc}. It is not imported: loading the chart of accounts of ' +
+    'another taxpayer mixes two sets of books in one entity, and separating them later takes knowing which was which ' +
+    'account by account.',
+  'error.VALIDATION_ERROR.migration.chart_parent_unresolved':
+    'The parent "{parent}" of the account "{account}" could not be resolved while writing. The import is undone: half a ' +
+    'hierarchy is worse than none.',
+  'error.VALIDATION_ERROR.migration.chart_account_lost':
+    'The account "{account}" was neither inserted nor could be read again: another write created it and removed it while ' +
+    'this one was running. The whole import is undone; run it again.',
+  // opening-balance.ts: the findings
+  'migration.opening.cutoff_not_year_end':
+    'The file declares the cutoff {year}-{month} and the fiscal year being opened starts on {start}, not on {due}. The ' +
+    'opening is loaded on the FIRST day of the fiscal year: between the cutoff of the file and that date there are ' +
+    'movements this entry does not represent, and the closing trial balance will not match the one of the old system, by ' +
+    'a difference nobody can trace. Bring the trial balance of the close of the previous fiscal year (Mes 12 or Mes 13).',
+  'migration.opening.account_unknown':
+    'The trial balance declares a balance for "{account}" and that account does not exist in this entity. The balance ' +
+    'has nowhere to land: import the chart of accounts first (the previous step of this migration), which is where the ' +
+    'code, the name and the normal balance come from.',
+  'migration.opening.document_orphan':
+    'The document "{document}" says it hangs from the account "{account}", which this trial balance does not declare. ' +
+    'Either the subledger and the trial balance have different cutoffs, or the code is misspelled: in both cases, loading ' +
+    'it would post money where the file does not declare it.',
+  'migration.opening.document_twice':
+    'The document "{document}" of the account "{account}" comes twice. Two lines with the same number are collected twice ' +
+    'and reconciled once: none is chosen, the subledger is corrected.',
+  'migration.opening.document_not_decimal':
+    'The document "{document}" carries the amount "{amount}", which is not a decimal figure.',
+  'migration.opening.document_scale':
+    'The document "{document}" of "{account}" carries the amount "{amount}", with {decimals} decimals, and the ledger ' +
+    'keeps {scale} (DECIMAL(19,4)). It is not rounded in silence: the subledger would stop matching its control account ' +
+    'by a difference nobody named.',
+  'migration.opening.document_out_of_range':
+    'The document "{document}" of "{account}" carries "{amount}", which does not fit in DECIMAL(19,4): the ledger takes ' +
+    '{digits} integer digits. Review the subledger: it is almost always a thousands separator read as part of the number.',
+  'migration.opening.document_zero':
+    'The document "{document}" of "{account}" comes with a zero balance. A settled document is not a line of the opening ' +
+    'subledger: loaded, it shows as open in the aging report and somebody will try to collect it.',
+  'migration.opening.document_contrary':
+    'The document "{document}" of "{account}" carries {amount}, contrary to the normal balance of the account. It is ' +
+    'legitimate —a credit note or a receipt not yet applied—, and it is said because the aging report will show it as a ' +
+    'credit balance.',
+  'migration.opening.document_no_due_date':
+    'The document "{document}" of "{account}" has no due date. It is loaded just the same, and the aging report will not ' +
+    'be able to place it by days: that takes the date on which it falls due.',
+  'migration.opening.residual_contrary':
+    '"{account}" ({name}) declares {declared} and its subaccounts in this same file declare {children}: more than it does. ' +
+    'What is posted to it is the difference, {residual}, contrary to its normal balance. Summed up the tree, it matches ' +
+    'the file, but a ledger account that declares less than its subaccounts is usually an exporter that mixed two ' +
+    'cutoffs or repeated a subaccount under two parents: check it at the source before accepting the migration.',
+  'migration.opening.account_not_postable':
+    '"{account}" ({name}) carries an opening balance and takes no entries: {reason, select, archived {it is archived} ' +
+    'header {it is a header account} other {it is closed to manual entries}}. The balance exists and has to land somewhere: ' +
+    'open the account, or move the balance to the subaccount that carries it at the source.',
+  'migration.opening.control_aggregated':
+    '"{account}" ({name}) is the {kind, select, cxc {CUSTOMERS} other {VENDORS}} account and the trial balance only brings ' +
+    'its TOTAL: {amount}. A total is neither collected nor paid —what is collected is invoice A-123, not «12,000 of ' +
+    "customers»— and loaded as a single line it leaves the reconciliation of the subledger off by that amount for good: 'ar " +
+    "reconcile' shows it as a manual entry on the control account, the number one cause of a difference nobody finds. " +
+    'Bring the subledger of this account document by document and run the load again. No flag skips it: loading the ' +
+    'total is writing the defect.{ancestor, select, none {} other { (It is one because it hangs from "{ancestor}", which ' +
+    'the grouping code identifies as a control account: this one has no CodAgrup of the c_CodAgrup to say it by itself.)}}',
+  'migration.opening.control_detail_differs':
+    '{count, plural, one {The # document of "{account}" adds} other {The # documents of "{account}" add}} up to {total} and ' +
+    'the trial balance declares {declared} for that account: {gap} {direction, select, short {is missing} other {is left ' +
+    'over}}. The subledger and the trial balance of the same cutoff have to say the same TO THE CENT; when they do not, ' +
+    'the difference is of the source, and loading it would bring it here turned into a mystery.',
+  'migration.opening.result_accounts_open':
+    'The trial balance brings {count, plural, one {# income statement account} other {# income statement accounts}} with a ' +
+    'balance ({accounts}; net {net}, debit positive). A new fiscal year does not open with revenue or expenses: the ' +
+    'result of the previous one is already in equity, and loading it again counts it twice and starts the income ' +
+    'statement of the year with the figures of the last one. Close the fiscal year in the source system and bring its ' +
+    'CLOSING trial balance (Mes 13), the one that already carries the result into equity.',
+  'migration.opening.nothing_to_open':
+    'The trial balance does not declare a single balance other than zero, so there is no opening to load. An entry with ' +
+    'no lines cannot be posted, and saying the load succeeded would report an effect that does not exist.',
+  'migration.opening.entry_unbalanced':
+    'The opening entry does not balance: debits {debit} against credits {credit}, a difference of {difference}. No ' +
+    'suspense account is added: this difference IS the one of the source books —their assets do not equal their ' +
+    'liabilities plus equity— and a plug would hide it inside these books instead of showing it. Balance it there and ' +
+    'export again.',
+  'migration.opening.already_loaded':
+    'This entity already has an opening {state, select, draft {in draft} other {posted}} on {date}: entry {entry}. Loading ' +
+    'it again would DOUBLE every balance at once. {state, select, draft {Apply it with `mnemosine entry post {entry}`, or ' +
+    'void it with `entry void` and run this again.} other {If that one was wrong, void it first —the trail of who and why ' +
+    'stays— and run this again.}}',
+  'migration.opening.loaded_meanwhile':
+    'Another load posted the opening of this entity on {date} while this one was computing, so this one wrote nothing. ' +
+    'Look it up again: if that one was wrong, void it —the trail of who and why stays— and run this one again.',
+  // opening-balance.ts: the report
+  'migration.opening.report.title': 'Opening of fiscal year {year} · RFC {rfc} · from the trial balance {sourceYear}-{sourceMonth}',
+  'migration.opening.report.entry':
+    'Entry on {date} · {rows, plural, one {# row} other {# rows}} read · {lines, plural, one {# line} other {# lines}}',
+  'migration.opening.report.totals': 'Debit {debit} · Credit {credit}',
+  'migration.opening.report.from_subledger':
+    '{count, plural, one {# line comes} other {# lines come}} from the subledger, document by document.',
+  'migration.opening.report.receivables':
+    '{count, plural, one {# customer invoice enters} other {# customer invoices enter}} the AR subledger, linked to the opening.',
+  'migration.opening.report.payables':
+    '{count, plural, one {# vendor bill enters} other {# vendor bills enter}} the AP subledger, linked to the opening.',
+  'migration.opening.report.control_header': 'Control accounts:',
+  'migration.opening.report.control_account':
+    '{account} ({kind}) · trial balance {balance} · subledger {detail} · {count, plural, one {# document} other {# ' +
+    'documents}} · {state, select, matches {matches} other {DOES NOT MATCH}}',
+  'migration.opening.report.will_be_draft':
+    'The opening load mode of this firm (apertura_modo_de_carga = borrador) leaves a DRAFT: the load will not post the entry.',
+  'migration.opening.report.draft':
+    'DRAFT: entry {entry}. Apply it with `mnemosine entry post {entry}`; its lines and its date are not edited.',
+  'migration.opening.report.posted': 'POSTED: entry {entry}.',
+  // The lines both reports share
+  'migration.report.nothing_written':
+    'NOTHING WRITTEN: {why, select, dry_run {this is a dry run (--dry-run)} other {see the findings}}.',
+  'migration.report.findings_header': 'Findings:',
+  /** `account` is empty, or the code after a space. */
+  'migration.report.finding':
+    '[{severity, select, bloquea {blocks} other {warning}}] {rule}{row, select, none {} other { row {row}}}{account}: {text}',
+  // opening-balance-check.ts: the comparison
+  'migration.check.equal':
+    '{column}: {count, plural, one {# account} other {# accounts}} compared · EQUAL TO THE CENT.',
+  'migration.check.unequal':
+    '{column}: {count, plural, one {# account} other {# accounts}} compared · {differences} with a difference · {missing} with ' +
+    'no account in the chart · {surplus} with a balance the source does not declare',
+  'migration.check.difference': '{account}: the source says {expected} and here there is {actual} ({difference})',
+  'migration.check.missing': '{account}: the source declares it and it does not exist in the chart of accounts',
+  'migration.check.surplus': '{account}: here it carries {amount} and the source declares neither it nor a parent of it',
+  'migration.check.surplus_memorandum':
+    '{account}: here it carries {amount} on a memorandum account, which does not migrate: that balance should not be in ' +
+    'the ledger (see {doctrine})',
+  'migration.check.excluded':
+    '{account}: memorandum account, left out of the comparison (the source declares {amount}); it does not migrate, see {doctrine}',
+  // sat-chart-import.ts: the findings
+  'migration.chart.cycle':
+    'The hierarchy of the file bites its own tail: {rows}. None of those accounts can be inserted before its parent, ' +
+    'because each one is an ancestor of itself. Nothing is imported: fix the SubCtaDe at the source.',
+  'migration.chart.cycle_row': '"{account}" (row {row}) hangs from "{parent}"',
+  'migration.chart.memorandum':
+    '{why, select, parent {"{account}" hangs from "{parent}"{existing, select, yes { (it already exists in the entity and is ' +
+    'left as it is)} other {}}, which is a memorandum account, so this one is too.} other {"{account}" has the grouping code ' +
+    '{group} ({groupName}).}} A memorandum account records a memo, off the balance sheet and paired with its contra ' +
+    'account. This chart only has assets, liabilities, equity, revenue and expenses, so there is no honest place for it; ' +
+    'in any of them it would add money that does not exist to the balance sheet. Memorandum accounts do NOT migrate in this ' +
+    'version: they are left out, they do not block the import, and the doctrine —what to do with the CUFIN, the CUCA or ' +
+    'the UFIN— is in {doctrine}.',
+  'migration.chart.memorandum_in_ledger':
+    '"{account}" is a memorandum account —by its grouping code or because it hangs from one— and it already exists in the ' +
+    'entity as {type}. It is NOT touched —an import neither deletes nor retypes what is already there—, but by the ' +
+    'doctrine ({doctrine}) it should not be in the ledger: review it by hand. Its new subaccounts are not created.',
+  'migration.chart.already_different':
+    '"{account}" already exists in the entity and is NOT touched, but the file describes it differently: {differences}. What ' +
+    'is already there wins: importing again cannot erase a correction somebody made by hand. If the one in the file is the ' +
+    'right one, change it on purpose.',
+  'migration.chart.difference': '{field} file="{file}" system="{system}"',
+  'migration.chart.parent_left_out':
+    '"{account}" hangs from "{parent}", which could not be created either, so it is left out with it. Fixing the parent ' +
+    'fixes all its descendants at once.',
+  'migration.chart.parent_missing':
+    '"{account}" declares SubCtaDe="{parent}", which is neither in the file nor among the accounts of the entity. The ' +
+    'reference resolves to nothing, so the account is not created: hanging it from the root would change the hierarchy ' +
+    'the SAT reads.',
+  'migration.chart.group_ambiguous':
+    'The grouping code {group} ({groupName}) covers expense and revenue at once, so the type is taken from the declared Natur ' +
+    '({nature}) and the account is born as {type, select, expense {an expense} other {revenue}}. Map it to 701/702/703/704 so ' +
+    'that it does not depend on that.',
+  'migration.chart.no_type':
+    '"{account}" is not created: the XML does not say whether it is an asset, a liability, equity, revenue or an expense, and ' +
+    'here there is nothing to deduce it from. {state, select, absent {It has no CodAgrup} other {Its grouping code "{group}" ' +
+    'is not in the c_CodAgrup of the tree}} and it hangs from no account whose type is known. Map a grouping code to it or ' +
+    'give it a parent, and import again.',
+  /** The same reason, short, for the list of what was left out. */
+  'migration.chart.no_type_detail':
+    '{state, select, absent {no CodAgrup} other {CodAgrup="{group}" outside the c_CodAgrup}} and no parent to inherit from',
+  'migration.chart.type_inherited':
+    '"{account}" is born as {type} because it inherits it from its parent "{parent}": {state, select, absent {the row has no ' +
+    'CodAgrup} other {its grouping code "{group}" is not in the c_CodAgrup of the tree}}. The account is created, but it can ' +
+    'NOT be filed with the SAT until a grouping code is mapped to it.',
+  'migration.chart.level_differs':
+    '"{account}" declares Nivel {declared} and the hierarchy of the file puts it at {actual}{place, select, root { (it hangs ' +
+    'from nothing)} other { (under "{parent}")}}. The hierarchy rules: account_level is computed by the trigger of the ' +
+    'database from the parent, it is not inserted. If the Nivel of the file is the right one, a SubCtaDe is missing.',
+  'migration.chart.nature_against_type':
+    '"{account}" is created as {type} with normal balance {balance}, and that type implies Natur {nature}. The one of the file is ' +
+    'kept because it is the one that makes the trial balance match —it is the case of returns on sales and on purchases, ' +
+    'which this chart has no separate type for—, and it is said so that nobody finds it out in the first financial statement.',
+  'migration.chart.incomplete':
+    'Nothing is written: {count} of {total} accounts of the file cannot be created ({reasons}). Half a chart makes the opening ' +
+    'trial balance match or not for reasons nobody can trace, and the criterion of this migration is that it matches TO THE ' +
+    'CENT. Fix what is named, or run it again with --partial knowing what it means.',
+  // sat-chart-import.ts: the report
+  'migration.chart.report.title': 'SAT chart of accounts · RFC {rfc} · fiscal year {year}-{month}',
+  'migration.chart.report.counts':
+    '{rows, plural, one {# row} other {# rows}} in the file · {created, plural, one {# account} other {# accounts}} created · ' +
+    '{existing} already there · {leftOut} left out',
+  'migration.chart.report.groups': 'Grouping code: {valid} with a code of the c_CodAgrup · {invalid} without one',
+  'migration.chart.report.invalid_header': 'Without a valid grouping code:',
+  'migration.chart.report.invalid_row':
+    'row {row} · {account} · {state, select, empty {(empty)} other {{group}}} · {verdict}',
+  'migration.chart.report.left_out_header': 'Left out:',
+  'migration.chart.report.left_out_row': 'row {row} · {account} · {reason} · {detail}',
+  // ---- end of #1373, part 2 ----
   // ---- MNE-001-865 (#1078): the origin of a balance in another currency, --foreign-balances ----
   'migration.foreign_balances_not_array':
     '--foreign-balances expects a JSON array: one object per account, with account, currency and foreignAmount.',

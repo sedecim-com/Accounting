@@ -6,6 +6,7 @@ import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import {
   importSatChart,
+  localizeChartImportReport,
   renderSatChartImportReport,
 } from '../services/accounting/sat-chart-import.js';
 import {
@@ -226,11 +227,11 @@ export function registerAnexo24MigrationCommands(program: Command, deps: Anexo24
         reason: opts.reason ?? null,
       };
       return twoSteps(opts, dryRun, 'chart import', {
-        preview: () => importSatChart(ctx, { ...base, dryRun: true }),
-        apply: () => importSatChart(ctx, base),
+        preview: async () => localizeChartImportReport(await importSatChart(ctx, { ...base, dryRun: true }), t),
+        apply: async () => localizeChartImportReport(await importSatChart(ctx, base), t),
         writable: (r) => r.puedeImportarse && (r.completa || opts.partial === true),
         written: (r) => r.escrito,
-        text: renderSatChartImportReport,
+        text: (r) => renderSatChartImportReport(r, t),
         question: (r) => t('migration.chart.confirm', { count: r.aCrear.length, entity: ctx.entityName }),
       });
     })
@@ -345,7 +346,7 @@ export function registerAnexo24MigrationCommands(program: Command, deps: Anexo24
         report,
         t('migration.check.as_of', {
           date: report.asOf,
-          comparison: renderBalanceComparison(report.comparison),
+          comparison: renderBalanceComparison(report.comparison, t),
         })
       );
       return report.comparison.iguales ? ExitCode.OK : ExitCode.VALIDATION;

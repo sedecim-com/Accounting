@@ -9,6 +9,8 @@ import { createJournalEntry, drainAttestations } from '../../src/services/accoun
 import { JournalEntryType } from '../../src/types/index.js';
 import { checkOpeningBalance, importOpeningBalance } from '../../src/services/accounting/opening-balance.js';
 import { renderBalanceComparison } from '../../src/services/accounting/opening-balance-check.js';
+import type { Translate } from '../../src/services/accounting/migration-findings.js';
+import { t } from '../../src/i18n/index.js';
 import { registerAnexo24MigrationCommands } from '../../src/cli/anexo24-migration-command.js';
 import { palette } from '../../src/cli/palette.js';
 
@@ -23,6 +25,8 @@ import { palette } from '../../src/cli/palette.js';
 // the one the month's opening step uses, must tie exactly as before.
 // ============================================================
 
+/** The comparison is written by key (#1373); it is read here in Spanish. */
+const es: Translate = (key, params) => t(key, params, 'es');
 const RFC = 'XAXX010101000';
 const NS_BAL = 'http://www.sat.gob.mx/esquemas/ContabilidadE/1_3/BalanzaComprobacion';
 
@@ -94,7 +98,7 @@ describe('a trial balance that declares only the accounts with a balance of thei
     expect(load.escrito).toBe(true);
 
     const c = await compare(LEAVES_ONLY);
-    expect(renderBalanceComparison(c)).toContain('IGUALES AL PESO');
+    expect(renderBalanceComparison(c, es)).toContain('IGUALES AL PESO');
     expect(c.sobrantes).toEqual([]);
     expect(c.comparadas).toBe(2);
     expect(c.iguales).toBe(true);
@@ -106,7 +110,7 @@ describe('a trial balance that declares only the accounts with a balance of thei
 
   it('T2 · the same books tie against the whole tree, the shape the month uses', async () => {
     const c = await compare(WHOLE_TREE);
-    expect(renderBalanceComparison(c)).toContain('IGUALES AL PESO');
+    expect(renderBalanceComparison(c, es)).toContain('IGUALES AL PESO');
     expect(c.iguales).toBe(true);
     expect(c.comparadas).toBe(6);
   });
@@ -140,7 +144,7 @@ describe('money of ours that no declared account carries', () => {
         { numCta: '3200', importe: '50.0000' },
       ])
     );
-    const report = renderBalanceComparison(c);
+    const report = renderBalanceComparison(c, es);
     expect(report).toContain('1140: aquí lleva 50.0000');
     expect(report).toContain('3200: aquí lleva 50.0000');
   });

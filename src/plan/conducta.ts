@@ -1594,8 +1594,8 @@ export const PRUEBAS_DE_CONDUCTA: PruebaDeConducta[] = [
       },
       {
         archivo: 'src/services/accounting/opening-balance.ts',
-        de: "${diferencia.isNegative() ? 'faltan' : 'sobran'} ${diferencia.abs().toFixed(2)}",
-        a: 'sobran ${diferencia.toFixed(2)}',
+        de: "direction: diferencia.isNegative() ? 'short' : 'over',\n            gap: diferencia.abs().toFixed(2),",
+        a: "direction: 'over',\n            gap: diferencia.toFixed(2),",
         porque: 'the stop names a short payable subledger as «sobran -1000.00»: a surplus of a negative amount',
       },
     ],
@@ -1668,10 +1668,12 @@ export const PRUEBAS_DE_CONDUCTA: PruebaDeConducta[] = [
         documentos: AUXILIAR_DE_APERTURA.map((d) => (d.documento === 'F-88' ? { ...d, importe: '4000.00' } : d)),
       });
       const stop = short.findings.find((h) => h.regla === 'APE-DETALLE-NO-CUADRA' && h.numCta === '201-001');
-      if (short.escrito || stop === undefined || !stop.mensaje.includes('faltan 1000.00')) {
+      // By key (#1373): the direction and the gap are parameters of the finding.
+      const said = stop?.messageKey?.params;
+      if (short.escrito || said?.direction !== 'short' || said.gap !== '1000.00') {
         return falla(
           `a payable subledger 1 000 short ${short.escrito ? 'WAS LOADED' : 'stopped'} and said: ` +
-            `${stop?.mensaje ?? 'nothing about 201-001'}; expected a stop naming 201-001 and «faltan 1000.00»`
+            `${stop?.mensaje ?? 'nothing about 201-001'}; expected a stop naming 201-001, short by 1000.00`
         );
       }
       const written = [

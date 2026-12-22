@@ -4,7 +4,9 @@ import {
   renderBalanceComparison,
   shapesFromRows,
   type AccountShape,
+  type BalanceComparison,
 } from '../../src/services/accounting/opening-balance-check.js';
+import { t } from '../../src/i18n/index.js';
 import type { BalanceFileRow } from '../../src/services/sat/anexo24/balance-reader.js';
 import { MEMORANDUM_DOCTRINE } from '../../src/services/accounting/sat-agrupador-account-type.js';
 
@@ -15,6 +17,9 @@ import { MEMORANDUM_DOCTRINE } from '../../src/services/accounting/sat-agrupador
 // listas de filas de balanza y la forma del árbol. Lo que aquí se fija es
 // exactamente lo que la prueba de integración vuelve a exigir contra Postgres.
 // ============================================================
+
+/** The comparison as a surface under es-MX prints it (#1373: by key). */
+const inSpanish = (c: BalanceComparison): string => renderBalanceComparison(c, (key, params) => t(key, params, 'es'));
 
 let siguiente = 1;
 const fila = (numCta: string, saldoFin: string, extra: Partial<BalanceFileRow> = {}): BalanceFileRow => ({
@@ -55,7 +60,7 @@ describe('compareToSource · iguales al peso', () => {
     const c = compareToSource(origen, nuestra, shapes);
     expect(c.iguales).toBe(true);
     expect(c.comparadas).toBe(3);
-    expect(renderBalanceComparison(c)).toContain('IGUALES AL PESO');
+    expect(inSpanish(c)).toContain('IGUALES AL PESO');
   });
 
   it('a ledger account of ours declared at zero is a real difference, not re-summed here', () => {
@@ -86,7 +91,7 @@ describe('compareToSource · iguales al peso', () => {
     expect(c.diferencias).toEqual([
       { numCta: '1110', esperado: '100.0000', obtenido: '99.0000', diferencia: '-1.0000' },
     ]);
-    expect(renderBalanceComparison(c)).toContain('el origen dice 100.0000 y aquí hay 99.0000');
+    expect(inSpanish(c)).toContain('el origen dice 100.0000 y aquí hay 99.0000');
   });
 
   it('la diferencia se imprime EN LA NATURALEZA de la cuenta, que es donde se busca', () => {
@@ -111,14 +116,14 @@ describe('compareToSource · iguales al peso', () => {
     expect(c.diferencias).toEqual([]);
     expect(c.comparadas).toBe(0);
     expect(c.iguales).toBe(false);
-    expect(renderBalanceComparison(c)).toContain('no existe en el plan de cuentas');
+    expect(inSpanish(c)).toContain('no existe en el plan de cuentas');
   });
 
   it('dinero nuestro que el origen no declara NI BAJO UN PADRE SUYO sale como sobrante', () => {
     const shapes = [forma('1110', null), forma('7777', null)];
     const c = compareToSource([fila('1110', '10.00')], [fila('1110', '10.00'), fila('7777', '5.00')], shapes);
     expect(c.sobrantes).toEqual([{ numCta: '7777', importe: '5.0000' }]);
-    expect(renderBalanceComparison(c)).toContain('7777');
+    expect(inSpanish(c)).toContain('7777');
   });
 
   it('una subcuenta nuestra que el origen no enumera NO es sobrante: cuenta dentro de su padre', () => {
@@ -248,7 +253,7 @@ describe('compareToSource · memorandum accounts are excluded from the footing',
       { code: '800', amount: '250000.0000' },
       { code: '810', amount: '250000.0000' },
     ]);
-    const text = renderBalanceComparison(c);
+    const text = inSpanish(c);
     expect(text).toContain('IGUALES AL PESO');
     expect(text).toContain('800: cuenta de orden, fuera del cuadre');
     expect(text).toContain(MEMORANDUM_DOCTRINE);
@@ -271,7 +276,7 @@ describe('compareToSource · memorandum accounts are excluded from the footing',
     );
     expect(c.iguales).toBe(false);
     expect(c.diferencias.map((d) => d.numCta)).toEqual(['1110']);
-    expect(renderBalanceComparison(c)).toContain('810: cuenta de orden, fuera del cuadre');
+    expect(inSpanish(c)).toContain('810: cuenta de orden, fuera del cuadre');
   });
 
   it('money OUR ledger carries on an excluded code is a surplus: the source keeps it off the balance', () => {
@@ -299,7 +304,7 @@ describe('compareToSource · memorandum accounts are excluded from the footing',
     expect(c.iguales).toBe(false);
     expect(c.sobrantes).toEqual([{ numCta: 'M', importe: '5.0000' }]);
     expect(c.excluded).toEqual([{ code: 'M', amount: '5.0000' }]);
-    expect(renderBalanceComparison(c)).toContain(
+    expect(inSpanish(c)).toContain(
       'M: aquí lleva 5.0000 en una cuenta de orden, que no se migra'
     );
   });

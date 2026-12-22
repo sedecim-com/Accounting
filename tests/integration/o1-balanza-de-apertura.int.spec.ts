@@ -27,6 +27,7 @@ import {
   renderBalanceComparison,
   shapesFromRows,
 } from '../../src/services/accounting/opening-balance-check.js';
+import { t } from '../../src/i18n/index.js';
 import { readBalanzaComprobacion } from '../../src/services/sat/anexo24/balance-reader.js';
 import { generarBalanza } from '../../src/services/sat/anexo24/balanza-service.js';
 import { construirDiot } from '../../src/services/sat/diot/diot-service.js';
@@ -35,6 +36,9 @@ import {
   censusRootRoleAccounts,
   rehangRootRoleAccounts,
 } from '../../src/services/accounting/account-roles-backfill.js';
+
+/** The comparison is written by key (#1373); it is read here in Spanish. */
+const es: Parameters<typeof renderBalanceComparison>[1] = (key, params) => t(key, params, 'es');
 
 // ============================================================
 // O1 · LA BALANZA DE APERTURA, MEDIDA CONTRA POSTGRES
@@ -428,7 +432,7 @@ describe('la apertura se carga al primer día del ejercicio', () => {
         { tenantId: 'ffffffff-ffff-4fff-8fff-ffffffffffff', entityId: f.entityId },
         { entityId: f.entityId, xml: balanzaDeOrigen(), userId: f.userId }
       )
-    ).rejects.toThrow(/no existe en este inquilino/);
+    ).rejects.toThrow(/does not exist in this tenant/);
   });
 });
 
@@ -573,7 +577,7 @@ describe('a reversed opening can be loaded again', () => {
     expect(invoices.rows[0]).toEqual({ n: '2', je: second.asiento?.id });
 
     const c = (await check()).comparison;
-    expect(renderBalanceComparison(c)).toContain('IGUALES AL PESO');
+    expect(renderBalanceComparison(c, es)).toContain('IGUALES AL PESO');
     expect(c.comparadas).toBe(CATALOGO.length);
 
     // And a THIRD live one is still refused: the guard narrowed, it did not go.
@@ -640,7 +644,7 @@ describe('opening-balance check with the migration catalog (chartXml)', () => {
       { code: '802-02', amount: '75000.0000' },
     ]);
     expect(c.iguales).toBe(true);
-    expect(renderBalanceComparison(c)).toContain('802-01: cuenta de orden, fuera del cuadre (el origen declara 75000.0000)');
+    expect(renderBalanceComparison(c, es)).toContain('802-01: cuenta de orden, fuera del cuadre (el origen declara 75000.0000)');
   });
 
   // MNE-001-456 · #621: the load itself takes the catalog, so the full
@@ -705,7 +709,7 @@ describe('la balanza del sistema viejo y la nuestra', () => {
     const c = compareToSource(origen.rows, leida.rows, await formaDelPlan(f.entityId), 'SaldoFin');
     // El mensaje del `expect` es el informe entero: si algún día falla, la
     // primera línea de la salida ya dice qué cuenta y en cuánto.
-    expect(renderBalanceComparison(c)).toContain('IGUALES AL PESO');
+    expect(renderBalanceComparison(c, es)).toContain('IGUALES AL PESO');
     expect(c.iguales).toBe(true);
     expect(c.comparadas).toBe(CATALOGO.length);
   });
@@ -827,7 +831,7 @@ describe('la balanza del sistema viejo y la nuestra', () => {
       obtenido: '50001.0000',
       diferencia: '1.0000',
     });
-    expect(renderBalanceComparison(c)).toContain('el origen dice 50000.0000 y aquí hay 50001.0000');
+    expect(renderBalanceComparison(c, es)).toContain('el origen dice 50000.0000 y aquí hay 50001.0000');
   });
 });
 
@@ -864,7 +868,7 @@ describe('MNE-001-022: open receivables come in as invoices with the opening', (
     expect(r.escrito).toBe(false);
     const finding = r.findings.find((x) => x.regla === 'APE-DETALLE-NO-CUADRA');
     expect(finding?.numCta).toBe('105-001');
-    expect(finding?.mensaje).toContain('sobran 1.00');
+    expect(finding?.messageKey?.params).toMatchObject({ direction: 'over', gap: '1.00' });
     expect(r.control.find((c) => c.code === '105-001')).toMatchObject({
       residual: '12000.0000',
       detalle: '12001.0000',
@@ -1059,7 +1063,7 @@ describe('MNE-001-023: open payables come in as bills with the opening', () => {
     expect(r.escrito).toBe(false);
     const finding = r.findings.find((x) => x.regla === 'APE-DETALLE-NO-CUADRA');
     expect(finding?.numCta).toBe('201-001');
-    expect(finding?.mensaje).toContain('suman 13000.00 y la balanza declara 14000.00 para esa cuenta: faltan 1000.00');
+    expect(finding?.messageKey?.params).toMatchObject({ total: '13000.00', declared: '14000.00', direction: 'short', gap: '1000.00' });
     expect(r.control.find((c) => c.code === '201-001')).toMatchObject({ residual: '14000.0000', detalle: '13000.0000', cubierto: false });
     for (const table of ['journal_entries', 'bills', 'vendors', 'invoices']) {
       expect(await count(table, own.entityId)).toBe('0');

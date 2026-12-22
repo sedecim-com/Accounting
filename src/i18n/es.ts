@@ -9538,6 +9538,203 @@ export const ES: Record<keyof typeof EN, string> = {
   'migration.opening.prior_year_not_sealed':
     'El ejercicio {year} no se pudo sellar con su apertura: ninguno de sus periodos seguía abierto. No se escribió nada.',
   // ---- end of MNE-001-1216 ----
+  // ---- #1373, part 2 · the opening load and the chart import, by key ----
+  'error.VALIDATION_ERROR.migration.entity_not_found': 'La entidad {entity} no existe en este inquilino.',
+  'error.VALIDATION_ERROR.migration.balance_other_rfc':
+    'La balanza es del RFC {fileRfc} y "{name}" es {entityRfc}. No se carga: posar los saldos de otro contribuyente mezcla ' +
+    'dos contabilidades en una entidad, y separarlas después exige saber cuál era cuál cuenta por cuenta.',
+  'error.VALIDATION_ERROR.migration.check_other_rfc':
+    'La balanza es del RFC {fileRfc} y la entidad es {entityRfc}: no hay nada que cotejar.',
+  'error.VALIDATION_ERROR.migration.fiscal_year_not_found':
+    'El ejercicio {id} no existe o no es de esta entidad. La apertura no cruza entidades.',
+  'error.VALIDATION_ERROR.migration.no_fiscal_year':
+    'La balanza cierra el corte {year}-{month}, así que la apertura va al {start}, y esta entidad no tiene ningún ejercicio ' +
+    'que empiece ese día (no tiene ninguno). Crea el ejercicio y sus periodos antes de cargar la apertura: sin periodo ' +
+    'abierto no hay dónde postear.',
+  'error.VALIDATION_ERROR.migration.no_fiscal_year_that_day':
+    'La balanza cierra el corte {year}-{month}, así que la apertura va al {start}, y esta entidad no tiene ningún ejercicio ' +
+    'que empiece ese día (tiene: {years}). Crea el ejercicio que arranca ese día, o trae la balanza del cierre del ' +
+    'ejercicio anterior al que quieres abrir.',
+  'migration.opening.year_start': '{year} desde {start}',
+  'error.VALIDATION_ERROR.migration.chart_other_rfc':
+    'El archivo es del RFC {fileRfc} y "{name}" es {entityRfc}. No se importa: cargar el catálogo de otro contribuyente ' +
+    'mezcla dos contabilidades en una entidad, y separarlas después exige saber cuál era cuál cuenta por cuenta.',
+  'error.VALIDATION_ERROR.migration.chart_parent_unresolved':
+    'No se pudo resolver el padre "{parent}" de la cuenta "{account}" al escribir. Se deshace la importación: media ' +
+    'jerarquía es peor que ninguna.',
+  'error.VALIDATION_ERROR.migration.chart_account_lost':
+    'La cuenta "{account}" ni se insertó ni se pudo releer: otra escritura la creó y la retiró mientras ésta corría. Se ' +
+    'deshace la importación entera; vuelve a correrla.',
+  'migration.opening.cutoff_not_year_end':
+    'El archivo declara el corte {year}-{month} y el ejercicio que se abre empieza el {start}, no el {due}. La apertura se ' +
+    'carga al PRIMER día del ejercicio: entre el corte del archivo y esa fecha hay movimientos que este asiento no ' +
+    'representa, y la balanza de cierre no cuadrará contra la del sistema viejo por una diferencia imposible de rastrear. ' +
+    'Trae la balanza del cierre del ejercicio anterior (Mes 12 o Mes 13).',
+  'migration.opening.account_unknown':
+    'La balanza declara un saldo para "{account}" y esa cuenta no existe en esta entidad. El saldo no tiene dónde posarse: ' +
+    'importa primero el catálogo de cuentas (la capa anterior de esta migración), que es de donde salen el código, el ' +
+    'nombre y la naturaleza.',
+  'migration.opening.document_orphan':
+    'El documento "{document}" dice colgar de la cuenta "{account}", que esta balanza no declara. O el auxiliar y la balanza ' +
+    'son de cortes distintos, o el código está mal escrito: en cualquiera de los dos casos, cargarlo posaría dinero donde ' +
+    'el archivo no lo declara.',
+  'migration.opening.document_twice':
+    'El documento "{document}" de la cuenta "{account}" viene dos veces. Dos renglones con el mismo folio se cobran dos ' +
+    'veces y se concilian una: no se elige uno, se corrige el auxiliar.',
+  'migration.opening.document_not_decimal':
+    'El documento "{document}" trae el importe "{amount}", que no es una cifra decimal.',
+  'migration.opening.document_scale':
+    'El documento "{document}" de "{account}" trae el importe "{amount}", con {decimals} decimales, y el mayor guarda ' +
+    '{scale} (DECIMAL(19,4)). No se redondea en silencio: el auxiliar dejaría de cuadrar con su cuenta de control por una ' +
+    'diferencia que nadie nombró.',
+  'migration.opening.document_out_of_range':
+    'El documento "{document}" de "{account}" trae "{amount}", que no cabe en DECIMAL(19,4): el mayor admite {digits} ' +
+    'dígitos enteros. Revisa el auxiliar: casi siempre es un separador de miles leído como parte del número.',
+  'migration.opening.document_zero':
+    'El documento "{document}" de "{account}" viene con saldo cero. Un documento saldado no es un renglón del auxiliar de ' +
+    'apertura: si se carga, aparece abierto en la antigüedad de saldos y alguien lo va a intentar cobrar.',
+  'migration.opening.document_contrary':
+    'El documento "{document}" de "{account}" trae {amount}, contrario a la naturaleza de la cuenta. Es legítimo —una nota ' +
+    'de crédito o un cobro sin aplicar—, y se dice porque en la antigüedad de saldos va a salir como un saldo a favor.',
+  'migration.opening.document_no_due_date':
+    'El documento "{document}" de "{account}" no trae vencimiento. Entra igual, y la antigüedad de saldos no lo podrá ' +
+    'clasificar por días: para eso hace falta la fecha en la que se hace exigible.',
+  'migration.opening.residual_contrary':
+    '"{account}" ({name}) declara {declared} y sus subcuentas de este mismo archivo declaran {children}: más que ella. Lo ' +
+    'que se le postea es la diferencia, {residual}, contraria a su naturaleza. Sumado el árbol cuadra con el archivo, pero ' +
+    'un mayor que declara menos que sus hijas suele ser un exportador que mezcló dos cortes o que repitió una subcuenta ' +
+    'bajo dos padres: compruébalo en el origen antes de dar la migración por buena.',
+  'migration.opening.account_not_postable':
+    '"{account}" ({name}) lleva saldo de apertura y no admite asientos: {reason, select, archived {está archivada} header ' +
+    '{es una cuenta cabecera} other {tiene los asientos manuales cerrados}}. El saldo existe y hay que posarlo en algún ' +
+    'sitio: abre la cuenta, o mueve el saldo a la subcuenta que lo lleve en el origen.',
+  'migration.opening.control_aggregated':
+    '"{account}" ({name}) es la cuenta de {kind, select, cxc {CLIENTES} other {PROVEEDORES}} y la balanza sólo trae su ' +
+    'TOTAL: {amount}. Un total no se cobra ni se paga —se cobra la factura A-123, no «12 000 de clientes»— y cargado como un ' +
+    "renglón único deja la conciliación del auxiliar descuadrada por ese importe para siempre: sale en 'ar reconcile' como " +
+    'un asiento manual sobre la cuenta de control, que es la causa número uno de un descuadre que nadie encuentra. Trae el ' +
+    'auxiliar documento a documento de esta cuenta y vuelve a correr la carga. No hay bandera que se lo salte: cargar el ' +
+    'agregado es escribir el defecto.{ancestor, select, none {} other { (Lo es porque cuelga de "{ancestor}", que es la que ' +
+    'el agrupador identifica como cuenta de control: ésta no trae un CodAgrup del c_CodAgrup con el que decirlo por sí misma.)}}',
+  'migration.opening.control_detail_differs':
+    'Los {count} documento(s) de "{account}" suman {total} y la balanza declara {declared} para esa cuenta: {direction, ' +
+    'select, short {faltan} other {sobran}} {gap}. El auxiliar y la balanza del mismo corte tienen que decir lo mismo AL ' +
+    'PESO; que no lo digan es un descuadre del origen, y cargarlo lo traería aquí convertido en un misterio.',
+  'migration.opening.result_accounts_open':
+    'La balanza trae {count} cuenta(s) de resultado con saldo ({accounts}; neto {net} en el eje deudor). Un ejercicio nuevo ' +
+    'no abre con ingresos ni con gastos: el resultado del anterior ya está en el capital, y volver a cargarlo lo cuenta dos ' +
+    'veces y estrena el estado de resultados del año con las cifras del año pasado. Cierra el ejercicio en el sistema de ' +
+    'origen y trae su balanza de CIERRE (Mes 13), que es la que ya lleva el resultado llevado a capital.',
+  'migration.opening.nothing_to_open':
+    'La balanza no declara ni un saldo distinto de cero, así que no hay apertura que cargar. Un asiento sin renglones no se ' +
+    'puede postear, y decir que la carga tuvo éxito sería informar de un efecto que no existe.',
+  'migration.opening.entry_unbalanced':
+    'El asiento de apertura no cuadra: {debit} al debe contra {credit} al haber, {difference} de diferencia. No se pone una ' +
+    'cuenta puente: esta diferencia ES la del libro de origen —su activo no iguala a su pasivo más capital— y un plug la ' +
+    'escondería dentro de esta contabilidad en vez de enseñarla. Cuádrala allá y vuelve a exportar.',
+  'migration.opening.already_loaded':
+    'Esta entidad ya tiene una apertura {state, select, draft {en borrador} other {posteada}} el {date}: el asiento {entry}. ' +
+    'Cargarla otra vez DUPLICARÍA todos los saldos de una sola vez. {state, select, draft {Aplícala con `mnemosine entry post ' +
+    '{entry}`, o anúlala con `entry void` y vuelve a correr ésta.} other {Si aquélla estaba mal, anúlala primero —queda el ' +
+    'rastro de quién y por qué— y vuelve a correr ésta.}}',
+  'migration.opening.loaded_meanwhile':
+    'Otra carga posteó la apertura de esta entidad el {date} mientras ésta calculaba, así que ésta no escribió nada. Vuelve ' +
+    'a consultarla: si aquélla estaba mal, anúlala —queda el rastro de quién y por qué— y corre ésta otra vez.',
+  'migration.opening.report.title': 'Apertura del ejercicio {year} · RFC {rfc} · desde la balanza {sourceYear}-{sourceMonth}',
+  'migration.opening.report.entry': 'Asiento al {date} · {rows} filas leídas · {lines} renglones',
+  'migration.opening.report.totals': 'Debe {debit} · Haber {credit}',
+  'migration.opening.report.from_subledger': '{count} renglón(es) vienen del auxiliar, documento a documento.',
+  'migration.opening.report.receivables':
+    '{count} factura(s) de clientes entran al auxiliar de CxC, ligadas a la apertura.',
+  'migration.opening.report.payables':
+    '{count} factura(s) de proveedores entran al auxiliar de CxP, ligadas a la apertura.',
+  'migration.opening.report.control_header': 'Cuentas de control:',
+  'migration.opening.report.control_account':
+    '{account} ({kind}) · balanza {balance} · auxiliar {detail} · {count} documento(s) · {state, select, matches {cuadra} ' +
+    'other {NO CUADRA}}',
+  'migration.opening.report.will_be_draft':
+    'Con apertura_modo_de_carga = borrador, la carga dejará un BORRADOR sin postear.',
+  'migration.opening.report.draft':
+    'BORRADOR: asiento {entry}. Aplícalo con `mnemosine entry post {entry}`; sus renglones y su fecha no se editan.',
+  'migration.opening.report.posted': 'POSTEADO: asiento {entry}.',
+  'migration.report.nothing_written':
+    'NADA ESCRITO: {why, select, dry_run {es un ensayo (--dry-run)} other {ver los hallazgos}}.',
+  'migration.report.findings_header': 'Hallazgos:',
+  'migration.report.finding':
+    '[{severity, select, bloquea {bloquea} other {aviso}}] {rule}{row, select, none {} other { fila {row}}}{account}: {text}',
+  'migration.check.equal': '{column}: {count} cuentas cotejadas · IGUALES AL PESO.',
+  'migration.check.unequal':
+    '{column}: {count} cuentas cotejadas · {differences} con diferencia · {missing} sin cuenta en el plan · {surplus} con ' +
+    'saldo que el origen no declara',
+  'migration.check.difference': '{account}: el origen dice {expected} y aquí hay {actual} ({difference})',
+  'migration.check.missing': '{account}: el origen la declara y no existe en el plan de cuentas',
+  'migration.check.surplus': '{account}: aquí lleva {amount} y el origen no la declara ni a ella ni a un padre suyo',
+  'migration.check.surplus_memorandum':
+    '{account}: aquí lleva {amount} en una cuenta de orden, que no se migra: ese saldo no debería estar en el mayor (ver {doctrine})',
+  'migration.check.excluded':
+    '{account}: cuenta de orden, fuera del cuadre (el origen declara {amount}); no se migra, ver {doctrine}',
+  'migration.chart.cycle':
+    'La jerarquía del archivo se muerde la cola: {rows}. Ninguna de esas cuentas puede insertarse antes que su padre porque ' +
+    'cada una es antepasada de sí misma. No se importa nada: arregla el SubCtaDe en el origen.',
+  'migration.chart.cycle_row': '"{account}" (fila {row}) cuelga de "{parent}"',
+  'migration.chart.memorandum':
+    '{why, select, parent {"{account}" cuelga de "{parent}"{existing, select, yes { (ya existe en la entidad y no se toca)} ' +
+    'other {}}, que es cuenta de orden, así que también lo es.} other {"{account}" tiene agrupador {group} ({groupName}).}} ' +
+    'Una cuenta de ORDEN es de memoria, fuera del balance y en pareja con su contracuenta. Este esquema sólo tiene activo, ' +
+    'pasivo, capital, ingreso y gasto, así que no hay casilla honesta donde ponerla; meterla en cualquiera sumaría al balance ' +
+    'dinero que no existe. Las cuentas de orden NO se migran en esta versión: se quedan fuera, no bloquean la importación, y ' +
+    'la doctrina —qué hacer con la CUFIN, la CUCA o la UFIN— está en {doctrine}.',
+  'migration.chart.memorandum_in_ledger':
+    '"{account}" es cuenta de orden —por su agrupador o porque cuelga de una— y ya existe en la entidad como {type}. NO se ' +
+    'toca —una importación no borra ni retipa lo que ya está—, pero según la doctrina ({doctrine}) no debería estar en el ' +
+    'mayor: revísala a mano. Sus subcuentas nuevas no se crean.',
+  'migration.chart.already_different':
+    '"{account}" ya existe en la entidad y NO se toca, pero el archivo la describe de otra manera: {differences}. Gana lo que ' +
+    'ya está: una reimportación no puede borrar la corrección que alguien hizo a mano. Si la buena es la del archivo, ' +
+    'cámbiala a propósito.',
+  'migration.chart.difference': '{field} archivo="{file}" sistema="{system}"',
+  'migration.chart.parent_left_out':
+    '"{account}" cuelga de "{parent}", que tampoco se pudo crear, así que se queda fuera con él. Arreglar el padre arregla a ' +
+    'toda su descendencia de una vez.',
+  'migration.chart.parent_missing':
+    '"{account}" declara SubCtaDe="{parent}", que no está en el archivo ni entre las cuentas de la entidad. La referencia no ' +
+    'resuelve contra nada, así que la cuenta no se crea: colgarla de la raíz cambiaría la jerarquía que el SAT lee.',
+  'migration.chart.group_ambiguous':
+    'El agrupador {group} ({groupName}) cubre gasto e ingreso a la vez, así que el tipo se toma de la naturaleza declarada ' +
+    '({nature}) y la cuenta nace como {type, select, expense {gasto} other {ingreso}}. Mapéala a 701/702/703/704 para que no ' +
+    'dependa de eso.',
+  'migration.chart.no_type':
+    '"{account}" no se crea: el XML no dice si es activo, pasivo, capital, ingreso o gasto, y aquí no hay de dónde ' +
+    'deducirlo. {state, select, absent {No trae CodAgrup} other {Su agrupador "{group}" no está en el c_CodAgrup del árbol}} ' +
+    'y no cuelga de ninguna cuenta cuyo tipo se conozca. Mapéale un agrupador o dale un padre y vuelve a importar.',
+  'migration.chart.no_type_detail':
+    '{state, select, absent {sin CodAgrup} other {CodAgrup="{group}" fuera del c_CodAgrup}} y sin padre del que heredar',
+  'migration.chart.type_inherited':
+    '"{account}" nace como {type} porque lo hereda de su padre "{parent}": {state, select, absent {la fila no trae CodAgrup} ' +
+    'other {su agrupador "{group}" no está en el c_CodAgrup del árbol}}. La cuenta entra, pero NO se podrá declarar al SAT ' +
+    'hasta que se le mapee un agrupador.',
+  'migration.chart.level_differs':
+    '"{account}" declara Nivel {declared} y la jerarquía del archivo la deja en el {actual}{place, select, root { (no cuelga ' +
+    'de nadie)} other { (bajo "{parent}")}}. Manda la jerarquía: account_level lo calcula el disparador de la base desde el ' +
+    'padre, no se inserta. Si el Nivel del archivo es el bueno, falta un SubCtaDe.',
+  'migration.chart.nature_against_type':
+    '"{account}" entra como {type} con saldo normal {balance}, y ese tipo implica naturaleza {nature}. Se respeta la del ' +
+    'archivo porque es la que hace que la balanza cuadre —es el caso de las devoluciones sobre ingresos y sobre compras, que ' +
+    'este esquema no tiene cómo tipar aparte—, y se dice para que nadie lo descubra en el primer estado financiero.',
+  'migration.chart.incomplete':
+    'No se escribe nada: {count} de {total} cuentas del archivo no se pueden crear ({reasons}). Un catálogo a medias hace que ' +
+    'la balanza de apertura cuadre o descuadre por razones que nadie puede rastrear, y el criterio de esta migración es que ' +
+    'cuadre AL PESO. Arregla lo nombrado, o vuelve a correr con --partial a sabiendas.',
+  'migration.chart.report.title': 'Catálogo del SAT · RFC {rfc} · ejercicio {year}-{month}',
+  'migration.chart.report.counts':
+    '{rows} filas en el archivo · {created} cuentas creadas · {existing} ya existían · {leftOut} fuera',
+  'migration.chart.report.groups': 'Agrupador: {valid} con código del c_CodAgrup · {invalid} sin él',
+  'migration.chart.report.invalid_header': 'Sin agrupador válido:',
+  'migration.chart.report.invalid_row':
+    'fila {row} · {account} · {state, select, empty {(vacío)} other {{group}}} · {verdict}',
+  'migration.chart.report.left_out_header': 'No entraron:',
+  'migration.chart.report.left_out_row': 'fila {row} · {account} · {reason} · {detail}',
+  // ---- end of #1373, part 2 ----
   // ---- MNE-001-865 (#1078): the origin of a balance in another currency, --foreign-balances ----
   'migration.foreign_balances_not_array':
     '--foreign-balances espera un arreglo JSON: un objeto por cuenta, con account, currency y foreignAmount.',

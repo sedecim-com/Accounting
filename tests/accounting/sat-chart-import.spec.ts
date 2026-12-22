@@ -12,11 +12,13 @@ vi.mock('../../src/services/audit/audit-log.js', () => ({
 }));
 
 import {
-  planSatChartImport,
+  planSatChartImport as planByKey,
   memorandumClassifier,
   rowsInAHierarchyCycle,
-  importSatChart,
-  renderSatChartImportReport,
+  importSatChart as importByKey,
+  localizeChartImportReport,
+  renderSatChartImportReport as renderByKey,
+  type SatChartImportReport,
   type ExistingAccountRow,
 } from '../../src/services/accounting/sat-chart-import.js';
 import { readCtaCatalogo } from '../../src/services/sat/anexo24/catalog-reader.js';
@@ -25,6 +27,15 @@ import { query, withTransaction } from '../../src/database/connection.js';
 import { registrarAuditoria } from '../../src/services/audit/audit-log.js';
 import { ValidationError } from '../../src/utils/errors.js';
 import { createHash } from 'node:crypto';
+import type { Translate } from '../../src/services/accounting/migration-findings.js';
+import { t } from '../../src/i18n/index.js';
+
+// #1373: the findings and the report are written by key. These cases read them
+// in Spanish, as a surface under es-MX prints them, with the words they always had.
+const es: Translate = (key, params) => t(key, params, 'es');
+const planSatChartImport = (...args: Parameters<typeof planByKey>) => localizeChartImportReport(planByKey(...args), es);
+const importSatChart = async (...args: Parameters<typeof importByKey>) => localizeChartImportReport(await importByKey(...args), es);
+const renderSatChartImportReport = (r: SatChartImportReport) => renderByKey(r, es);
 
 const mockQuery = query as unknown as Mock;
 const mockTx = withTransaction as unknown as Mock;
@@ -592,7 +603,7 @@ describe('importSatChart · la frontera de entidad y de inquilino', () => {
     conBase([], null);
     await expect(
       importSatChart({ tenantId: 't1' }, { entityId: 'e1', xml: archivo([{ numCta: '100' }]), userId: 'u1' })
-    ).rejects.toThrowError(/no existe en este inquilino/);
+    ).rejects.toThrowError(/does not exist in this tenant/);
     // El inquilino va DENTRO del SQL, no en un filtro posterior.
     const sql = String(mockQuery.mock.calls[0][0]);
     expect(sql).toContain('tenant_id = $2');
@@ -868,7 +879,7 @@ describe('importSatChart · escribir, o no escribir', () => {
           ]),
         }
       )
-    ).rejects.toThrowError(/ni se insertó ni se pudo releer/);
+    ).rejects.toThrowError(/neither inserted nor could be read again/);
   });
 
   it('un archivo ilegible no llega a abrir transacción', async () => {
