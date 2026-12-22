@@ -226,10 +226,10 @@ export async function disposeAsset(
   const run = async (client: pg.PoolClient): Promise<AssetDisposal> => {
     const locked = await client.query<{
       id: string; asset_number: string; asset_name: string; status: string; acquired: string;
-      cost: string; asset_code: string; accum_code: string; country: string | null; standard: string | null;
+      cost: string; opening: string; asset_code: string; accum_code: string; country: string | null; standard: string | null;
     }>(
       `SELECT id, asset_number, asset_name, status, acquisition_date::text AS acquired,
-              acquisition_cost::text AS cost,
+              acquisition_cost::text AS cost, opening_accumulated_depreciation::text AS opening,
               (SELECT incorporation_country FROM legal_entities WHERE id = $1) AS country,
               (SELECT accounting_standard FROM legal_entities WHERE id = $1) AS standard,
               (SELECT code FROM accounts WHERE id = asset_account_id AND entity_id = $1) AS asset_code,
@@ -278,7 +278,10 @@ export async function disposeAsset(
     if (after.length > 0) refuse('dispose_months_after', { through, months: after.join(', ') });
 
     // The months of its life up to `through` with no live row. Only an asset in
-    // use owes them: a retired one stopped on purpose.
+    // use owes them: a retired one stopped on purpose. MNE-001-886 · With an
+    // opening accumulated depreciation, the months before its first live row
+    // (or before the month of `through`, with none) are the opening's, as the
+    // run reads them (`rowToPost`).
     const unposted = fa.status !== 'active' ? [] : (await client.query<{ end_date: string; period_name: string }>(
       `SELECT fp.end_date::text AS end_date, fp.period_name
          FROM fiscal_periods fp
@@ -286,6 +289,11 @@ export async function disposeAsset(
         WHERE fp.entity_id = $2 AND fp.period_type = 'regular'
           AND fp.end_date >= fa.depreciation_start_date AND fp.end_date <= $3::date
           AND fp.start_date < fa.depreciation_start_date + make_interval(months => fa.useful_life_months)
+          AND (fa.opening_accumulated_depreciation = 0 OR fp.start_date >= COALESCE(
+                (SELECT MIN(fp2.start_date) FROM depreciation_schedules ds
+                   JOIN fiscal_periods fp2 ON fp2.id = ds.fiscal_period_id AND fp2.entity_id = fa.entity_id
+                  WHERE ds.asset_id = fa.id AND ${LIVE_ROW}),
+                date_trunc('month', $3::date)::date))
           AND NOT EXISTS (SELECT 1 FROM depreciation_schedules ds
                            WHERE ds.asset_id = fa.id AND ds.fiscal_period_id = fp.id AND ${LIVE_ROW})
         ORDER BY fp.start_date`,
@@ -303,9 +311,10 @@ export async function disposeAsset(
     );
     if (open.rows[0]) refuse('dispose_draft_open', { draft: open.rows[0].id });
 
+    // MNE-001-886 · The opening accumulated depreciation leaves with the rest.
     const { cost, accumulated, bookValue } = disposalFigures(
       fa.cost,
-      live.rows.reduce((s, r) => s.plus(r.expense), new Decimal(0))
+      live.rows.reduce((s, r) => s.plus(r.expense), new Decimal(fa.opening))
     );
     // The result: what was received less the book value (IAS 16, as the IFRS
     // manual of the corpus carries it); with no proceeds, the whole book value.

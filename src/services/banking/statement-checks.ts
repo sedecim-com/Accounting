@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import Decimal from 'decimal.js';
-import { ValidationError } from '../../utils/errors.js';
+import { ValidationError, type KeyedText } from '../../utils/errors.js';
 
 // ============================================================
 // F05a · LAS SIETE PRUEBAS DEL ESTADO DE CUENTA
@@ -44,7 +44,8 @@ export interface HallazgoEstado {
   /** Con qué se busca el estado señalado: su número si lo hay, o su id. */
   referencia: string;
   /** El porqué, en español y CON EL NÚMERO que falla dentro. */
-  detalle: string;
+  /** By key: whoever prints it renders it in the reader's language. */
+  detalle: KeyedText;
 }
 
 export const STATEMENT_CHECK_NAMES = [
@@ -143,18 +144,28 @@ const MAX_REVERSOS = 50;
 
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-function assertFecha(valor: string, campo: string): string {
+/** What a refused date or amount is: a code the catalogue's select words, or the flag it came in; `at` says which one. */
+type StatementField =
+  | 'line' | 'period_start' | 'period_end' | 'period_start_of' | 'period_end_of' | 'opening' | 'closing' | 'prior_closing' | 'amount';
+
+function assertFecha(valor: string, campo: StatementField, at: number | string = ''): string {
   if (!FECHA_RE.test(valor)) {
-    throw new ValidationError(`Fecha ilegible en ${campo}: "${valor}". Se espera YYYY-MM-DD.`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_statement.date_unreadable',
+      params: { field: campo, at, value: valor },
+    });
   }
   return valor;
 }
 
-function dec(valor: string, campo: string): Decimal {
+function dec(valor: string, campo: StatementField, at: number | string = ''): Decimal {
   try {
     return new Decimal(valor);
   } catch {
-    throw new ValidationError(`Importe ilegible en ${campo}: "${valor}".`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_statement.amount_unreadable',
+      params: { field: campo, at, value: valor },
+    });
   }
 }
 
@@ -212,10 +223,10 @@ function ref(e: { numeroDeEstado: string | null; id: string }): string {
 function cadenaDeSaldos(ctx: ContextoVerificacion): HallazgoEstado[] {
   const { estado } = ctx;
   const hallazgos: HallazgoEstado[] = [];
-  const inicial = dec(estado.saldoInicial, 'saldo inicial');
-  const final = dec(estado.saldoFinal, 'saldo final');
+  const inicial = dec(estado.saldoInicial, 'opening');
+  const final = dec(estado.saldoFinal, 'closing');
   const suma = estado.lineas.reduce(
-    (acc, l, i) => acc.plus(dec(l.importe, `línea ${i + 1}`)),
+    (acc, l, i) => acc.plus(dec(l.importe, 'line', i + 1)),
     new Decimal(0)
   );
   const esperado = inicial.plus(suma);
@@ -229,9 +240,10 @@ function cadenaDeSaldos(ctx: ContextoVerificacion): HallazgoEstado[] {
       check: 'cadena-de-saldos',
       severity: 'warning',
       referencia: ref(estado),
-      detalle:
-        `el documento declara ${estado.lineasDeclaradas} líneas y en la base hay ${estado.lineas.length}: ` +
-        `${faltantes} se dedujeron contra otro estado por hash de contenido (periodos traslapados) o no entraron`,
+      detalle: {
+        key: 'bank.statement.check.cadena-de-saldos.lines_missing',
+        params: { declared: estado.lineasDeclaradas, stored: estado.lineas.length, missing: faltantes },
+      },
     });
   }
 
@@ -240,9 +252,17 @@ function cadenaDeSaldos(ctx: ContextoVerificacion): HallazgoEstado[] {
       check: 'cadena-de-saldos',
       severity: 'blocking',
       referencia: ref(estado),
-      detalle:
-        `saldo inicial ${money(inicial)} + ${estado.lineas.length} líneas por ${money(suma)} da ${money(esperado)}, ` +
-        `y el documento declara ${money(final)}: ${money(final.minus(esperado))} de diferencia`,
+      detalle: {
+        key: 'bank.statement.check.cadena-de-saldos.does_not_close',
+        params: {
+          opening: money(inicial),
+          count: estado.lineas.length,
+          sum: money(suma),
+          expected: money(esperado),
+          closing: money(final),
+          difference: money(final.minus(esperado)),
+        },
+      },
     });
   }
   return hallazgos;
@@ -288,8 +308,8 @@ function continuidad(ctx: ContextoVerificacion): HallazgoEstado[] {
   // es correcto; inventarle un cero de arranque sería un falso hallazgo.
   if (!anterior) return [];
 
-  const inicial = dec(ctx.estado.saldoInicial, 'saldo inicial');
-  const finalPrevio = dec(anterior.saldoFinal, 'saldo final del anterior');
+  const inicial = dec(ctx.estado.saldoInicial, 'opening');
+  const finalPrevio = dec(anterior.saldoFinal, 'prior_closing');
   if (inicial.eq(finalPrevio)) return [];
 
   return [
@@ -297,9 +317,16 @@ function continuidad(ctx: ContextoVerificacion): HallazgoEstado[] {
       check: 'continuidad',
       severity: 'blocking',
       referencia: ref(ctx.estado),
-      detalle:
-        `abre en ${money(inicial)} y el estado anterior (${ref(anterior)}, cerrado el ${anterior.periodoFin}) ` +
-        `cerró en ${money(finalPrevio)}: faltan ${money(inicial.minus(finalPrevio))} sin documento que los explique`,
+      detalle: {
+        key: 'bank.statement.check.continuidad.broken',
+        params: {
+          opening: money(inicial),
+          previous: ref(anterior),
+          closedOn: anterior.periodoFin,
+          previousClosing: money(finalPrevio),
+          difference: money(inicial.minus(finalPrevio)),
+        },
+      },
     },
   ];
 }
@@ -320,7 +347,7 @@ function huecosYTraslapes(ctx: ContextoVerificacion): HallazgoEstado[] {
     }
   }
 
-  const inicio = assertFecha(ctx.estado.periodoInicio, 'periodo de inicio');
+  const inicio = assertFecha(ctx.estado.periodoInicio, 'period_start');
   const dias = diasEntre(cubiertoHasta, inicio);
   if (dias > 1) {
     return [
@@ -328,9 +355,10 @@ function huecosYTraslapes(ctx: ContextoVerificacion): HallazgoEstado[] {
         check: 'huecos-y-traslapes',
         severity: 'blocking',
         referencia: ref(ctx.estado),
-        detalle:
-          `abre el ${inicio} y la cuenta estaba cubierta sólo hasta el ${cubiertoHasta} (${ref(quienCubre)}): ` +
-          `${dias - 1} día(s) sin estado de cuenta`,
+        detalle: {
+          key: 'bank.statement.check.huecos-y-traslapes.gap',
+          params: { start: inicio, covered: cubiertoHasta, previous: ref(quienCubre), days: dias - 1 },
+        },
       },
     ];
   }
@@ -340,9 +368,10 @@ function huecosYTraslapes(ctx: ContextoVerificacion): HallazgoEstado[] {
         check: 'huecos-y-traslapes',
         severity: 'blocking',
         referencia: ref(ctx.estado),
-        detalle:
-          `abre el ${inicio}, dentro del periodo de ${ref(quienCubre)} que llega al ${cubiertoHasta}: ` +
-          `${1 - dias} día(s) contados dos veces`,
+        detalle: {
+          key: 'bank.statement.check.huecos-y-traslapes.overlap',
+          params: { start: inicio, previous: ref(quienCubre), covered: cubiertoHasta, days: 1 - dias },
+        },
       },
     ];
   }
@@ -358,10 +387,10 @@ function identidad(ctx: ContextoVerificacion): HallazgoEstado[] {
         check: 'identidad',
         severity: 'warning',
         referencia: ref(estado),
-        detalle:
-          `no consta qué cuenta declaró el archivo, así que no se puede afirmar que sea la de ` +
-          `${cuenta.nombre}${cuenta.ultimos4 ? ` (…${cuenta.ultimos4})` : ''}: la identidad se comprueba en el ` +
-          `import y bank_statements no conserva ese dato`,
+        detalle: {
+          key: 'bank.statement.check.identidad.not_declared',
+          params: { account: cuenta.nombre, last4: cuenta.ultimos4 || 'none' },
+        },
       },
     ];
   }
@@ -374,9 +403,10 @@ function identidad(ctx: ContextoVerificacion): HallazgoEstado[] {
         check: 'identidad',
         severity: 'blocking',
         referencia: ref(estado),
-        detalle:
-          `el archivo declara la cuenta ${enmascarar(declarada)} y se está usando la de ${cuenta.nombre}` +
-          `${cuenta.ultimos4 ? ` (…${cuenta.ultimos4})` : ''}: es el extracto de otra cuenta`,
+        detalle: {
+          key: 'bank.statement.check.identidad.other_account',
+          params: { declared: enmascarar(declarada), account: cuenta.nombre, last4: cuenta.ultimos4 || 'none' },
+        },
       },
     ];
   }
@@ -392,10 +422,14 @@ function identidad(ctx: ContextoVerificacion): HallazgoEstado[] {
         check: 'identidad',
         severity: 'warning',
         referencia: ref(estado),
-        detalle:
-          `el archivo declara "${enmascarar(declarada)}" y la cuenta ${cuenta.nombre} ` +
-          `${cuenta.ultimos4 ? 'sólo tiene registrados sus últimos 4' : 'no tiene identificador registrado'}: ` +
-          `no hay con qué comparar`,
+        detalle: {
+          key: 'bank.statement.check.identidad.not_comparable',
+          params: {
+            declared: enmascarar(declarada),
+            account: cuenta.nombre,
+            registered: cuenta.ultimos4 ? 'last4' : 'none',
+          },
+        },
       },
     ];
   }
@@ -405,9 +439,10 @@ function identidad(ctx: ContextoVerificacion): HallazgoEstado[] {
       check: 'identidad',
       severity: 'blocking',
       referencia: ref(estado),
-      detalle:
-        `el archivo termina en …${colaArchivo} y la cuenta ${cuenta.nombre} termina en …${cuenta.ultimos4}: ` +
-        `es el extracto de otra cuenta`,
+      detalle: {
+        key: 'bank.statement.check.identidad.other_ending',
+        params: { fileEnding: colaArchivo, account: cuenta.nombre, ending: cuenta.ultimos4 },
+      },
     },
   ];
 }
@@ -427,9 +462,10 @@ function moneda(ctx: ContextoVerificacion): HallazgoEstado[] {
       check: 'moneda',
       severity: 'blocking',
       referencia: ref(ctx.estado),
-      detalle:
-        `el estado viene en ${delEstado} y la cuenta ${ctx.cuenta.nombre} opera en ${deLaCuenta}: ` +
-        `sumar los dos daría un saldo que no existe en ninguna de las dos monedas`,
+      detalle: {
+        key: 'bank.statement.check.moneda.other_currency',
+        params: { currency: delEstado, account: ctx.cuenta.nombre, accountCurrency: deLaCuenta },
+      },
     },
   ];
 }
@@ -470,9 +506,7 @@ function secuencia(ctx: ContextoVerificacion): HallazgoEstado[] {
         check: 'secuencia',
         severity: 'blocking',
         referencia: ref(ctx.estado),
-        detalle:
-          `lleva el número ${actual.n} y el estado anterior ya llevaba el ${anterior.p.n}: ` +
-          `la numeración no avanza, así que uno de los dos documentos está mal identificado`,
+        detalle: { key: 'bank.statement.check.secuencia.not_advancing', params: { number: actual.n, previous: anterior.p.n } },
       },
     ];
   }
@@ -482,10 +516,16 @@ function secuencia(ctx: ContextoVerificacion): HallazgoEstado[] {
       check: 'secuencia',
       severity: 'blocking',
       referencia: ref(ctx.estado),
-      detalle:
-        `entre el ${anterior.p.n} y el ${actual.n} falta(n) ${faltan} estado(s) —` +
-        `${anterior.p.prefijo}${anterior.p.n + 1}${faltan > 1 ? `…${anterior.p.prefijo}${actual.n - 1}` : ''}— ` +
-        `aunque las fechas no dejen hueco`,
+      detalle: {
+        key: 'bank.statement.check.secuencia.missing',
+        params: {
+          previous: anterior.p.n,
+          number: actual.n,
+          missing: faltan,
+          first: `${anterior.p.prefijo}${anterior.p.n + 1}`,
+          last: faltan > 1 ? `${anterior.p.prefijo}${actual.n - 1}` : 'none',
+        },
+      },
     },
   ];
 }
@@ -501,7 +541,7 @@ function reversos(ctx: ContextoVerificacion, opts: OpcionesVerificacion): Hallaz
   // opuesto, y agrupar primero evita comparar cada línea contra todas.
   const cubos = new Map<string, typeof lineas>();
   for (const l of lineas) {
-    const clave = dec(l.importe, `línea ${l.i + 1}`).abs().toFixed(4);
+    const clave = dec(l.importe, 'line', l.i + 1).abs().toFixed(4);
     if (clave === '0.0000') continue; // Un cero no tiene contrario.
     const cubo = cubos.get(clave);
     if (cubo) cubo.push(l);
@@ -515,11 +555,11 @@ function reversos(ctx: ContextoVerificacion, opts: OpcionesVerificacion): Hallaz
     const usada = new Set<number>();
     for (let i = 0; i < cubo.length; i++) {
       if (usada.has(cubo[i].i)) continue;
-      const signoI = dec(cubo[i].importe, 'importe').isNegative();
+      const signoI = dec(cubo[i].importe, 'amount').isNegative();
       for (let j = i + 1; j < cubo.length; j++) {
         if (usada.has(cubo[j].i)) continue;
         if (diasEntre(cubo[i].fecha, cubo[j].fecha) > ventana) break; // Ordenado: lo demás está más lejos.
-        if (dec(cubo[j].importe, 'importe').isNegative() === signoI) continue;
+        if (dec(cubo[j].importe, 'amount').isNegative() === signoI) continue;
         usada.add(cubo[i].i);
         usada.add(cubo[j].i);
         total++;
@@ -528,11 +568,19 @@ function reversos(ctx: ContextoVerificacion, opts: OpcionesVerificacion): Hallaz
             check: 'reversos',
             severity: 'warning',
             referencia: ref(ctx.estado),
-            detalle:
-              `${cubo[i].fecha} «${recortar(cubo[i].descripcion)}» por ${cubo[i].importe} y ` +
-              `${cubo[j].fecha} «${recortar(cubo[j].descripcion)}» por ${cubo[j].importe} ` +
-              `(${clave} en sentidos opuestos, ${diasEntre(cubo[i].fecha, cubo[j].fecha)} día(s) aparte): ` +
-              `devolución legítima o el mismo movimiento cargado dos veces`,
+            detalle: {
+              key: 'bank.statement.check.reversos.pair',
+              params: {
+                date: cubo[i].fecha,
+                text: recortar(cubo[i].descripcion),
+                amount: cubo[i].importe,
+                otherDate: cubo[j].fecha,
+                otherText: recortar(cubo[j].descripcion),
+                otherAmount: cubo[j].importe,
+                absolute: clave,
+                days: diasEntre(cubo[i].fecha, cubo[j].fecha),
+              },
+            },
           });
         }
         break;
@@ -545,7 +593,10 @@ function reversos(ctx: ContextoVerificacion, opts: OpcionesVerificacion): Hallaz
       check: 'reversos',
       severity: 'warning',
       referencia: ref(ctx.estado),
-      detalle: `y ${total - pares.length} par(es) más no enumerado(s): el tope de la prueba es ${MAX_REVERSOS}`,
+      detalle: {
+        key: 'bank.statement.check.reversos.more',
+        params: { count: total - pares.length, limit: MAX_REVERSOS },
+      },
     });
   }
   return pares;
@@ -582,9 +633,10 @@ export function resolverChecks(nombres: string[] | undefined): StatementCheckNam
     (n) => !(STATEMENT_CHECK_NAMES as readonly string[]).includes(n)
   );
   if (desconocidos.length > 0) {
-    throw new ValidationError(
-      `Verificación desconocida: ${desconocidos.join(', ')}. Disponibles: ${STATEMENT_CHECK_NAMES.join(', ')}.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_statement.check_unknown',
+      params: { unknown: desconocidos.join(', '), available: STATEMENT_CHECK_NAMES.join(', ') },
+    });
   }
   return pedidos as StatementCheckName[];
 }
@@ -595,16 +647,17 @@ export function runStatementChecks(
   nombres?: string[],
   opts: OpcionesVerificacion = {}
 ): HallazgoEstado[] {
-  assertFecha(ctx.estado.periodoInicio, `periodo de inicio de ${ref(ctx.estado)}`);
-  assertFecha(ctx.estado.periodoFin, `periodo de fin de ${ref(ctx.estado)}`);
+  assertFecha(ctx.estado.periodoInicio, 'period_start_of', ref(ctx.estado));
+  assertFecha(ctx.estado.periodoFin, 'period_end_of', ref(ctx.estado));
   for (const v of ctx.vecinos) {
-    assertFecha(v.periodoInicio, `periodo de inicio de ${ref(v)}`);
-    assertFecha(v.periodoFin, `periodo de fin de ${ref(v)}`);
+    assertFecha(v.periodoInicio, 'period_start_of', ref(v));
+    assertFecha(v.periodoFin, 'period_end_of', ref(v));
   }
   if (diasEntre(ctx.estado.periodoInicio, ctx.estado.periodoFin) < 0) {
-    throw new ValidationError(
-      `El periodo de ${ref(ctx.estado)} termina el ${ctx.estado.periodoFin}, antes de empezar el ${ctx.estado.periodoInicio}.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_statement.period_of_ends_before_start',
+      params: { statement: ref(ctx.estado), end: ctx.estado.periodoFin, start: ctx.estado.periodoInicio },
+    });
   }
 
   const hallazgos: HallazgoEstado[] = [];
