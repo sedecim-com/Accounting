@@ -99,7 +99,7 @@ downloaded CFDIs. Never promise a download; today CFDIs reach the system through
 `mnemosine init` entity/fiscal-year/chart/users/AI setup · `onboard` import from
 external system · `opening-balance import` the Anexo 24 opening, with its open documents · `ingest` CFDI batch · `review` approve drafts · `questions`
 answer you · `outbox` external writes · `close` month end · `pending` to-do board ·
-`account create` one more account · `account role seed` map unmapped roles ·
+`account create` one more account · `account role seed` map unmapped roles (doctor names the ones a creditable IEPS lacks) ·
 `account role sync` withholding roles to the panel's layout (doctor names it) ·
 `year create` another fiscal year · `sat cred add|status|audit|revoke` e.firma ·
 `legal-parameter list|import` the law's figures with their validity and source

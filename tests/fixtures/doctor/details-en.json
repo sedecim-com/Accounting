@@ -161,6 +161,26 @@
       "detail": "no entity uses this capability yet"
     }
   ],
+  "received-ieps-roles.missing.many": [
+    {
+      "id": "creditable-ieps-can-post",
+      "detail": "4 entity(ies) with tratamiento_ieps = acreditable missing IEPS roles: Acme → ieps_pendiente_acreditar; Beta → ieps_pendiente_acreditar; Gama → ieps_pendiente_acreditar. Their purchases with IEPS wait without posting",
+      "fix": "mnemosine account role seed --entity <entity>; if the chart uses 1166 for something else, point the role at an asset account with a debit balance: mnemosine account role set ieps_pendiente_acreditar <account> --entity <entity>"
+    }
+  ],
+  "received-ieps-roles.missing.one": [
+    {
+      "id": "creditable-ieps-can-post",
+      "detail": "1 entity(ies) with tratamiento_ieps = acreditable missing IEPS roles: Acme → ieps_pendiente_acreditar. Their purchases with IEPS wait without posting",
+      "fix": "mnemosine account role seed --entity <entity>; if the chart uses 1166 for something else, point the role at an asset account with a debit balance: mnemosine account role set ieps_pendiente_acreditar <account> --entity <entity>"
+    }
+  ],
+  "received-ieps-roles.ok": [
+    {
+      "id": "creditable-ieps-can-post",
+      "detail": "every entity whose IEPS is creditable (tratamiento_ieps) has the accounts it needs"
+    }
+  ],
   "withholding-accounts.off.many": [
     {
       "id": "withholding-roles-follow-layout",

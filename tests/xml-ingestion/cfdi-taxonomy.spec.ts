@@ -22,7 +22,7 @@ const ROLE_MAP = new Map<string, { code: string; name: string }>(
     ['iva_acreditable', '1130'], ['iva_pendiente_acreditar', '1135'],
     ['isr_retenido_por_pagar', '2150'], ['iva_retenido_por_pagar', '2155'],
     ['isr_retenido_a_favor', '1140'], ['iva_retenido_a_favor', '1145'],
-    ['ieps_acreditable', '1160'], ['ieps_por_pagar', '2160'], ['ieps_trasladado_no_cobrado', '2161'],
+    ['ieps_acreditable', '1160'], ['ieps_pendiente_acreditar', '1161'], ['ieps_por_pagar', '2160'], ['ieps_trasladado_no_cobrado', '2161'],
     ['impuestos_locales_gasto', '6200'], ['impuestos_locales_por_pagar', '2170'],
     ['sueldos_gasto', '6110'], ['sueldos_por_pagar', '2120'],
     ['isr_nomina_por_pagar', '2125'], ['imss_por_pagar', '2127'],
@@ -319,7 +319,7 @@ describe('taxes: IEPS and exempt vs 0% rate', () => {
   it('separates IEPS from VAT', async () => {
     const c = await classify({ ieps: 80, total: 1240 }, { answers: { ieps_acreditable: 'acreditable' } });
     expect(c.facts.iepsTrasladado).toBe(80);
-    expect(roleOf(c, 'ieps_acreditable')!.debit).toBe(80);
+    expect(roleOf(c, 'ieps_pendiente_acreditar')!.debit).toBe(80);
   });
 
   // MNE-001-494 (#694): the received CFDI of the issue, SubTotal 1,000.00, IEPS 80.00 (8 %), VAT 172.80, Total 1,252.80.
@@ -334,6 +334,7 @@ describe('taxes: IEPS and exempt vs 0% rate', () => {
         it(`${method}, ${label}: no IEPS role is used; the expense line carries 1,080.00 with its IEPS as cost`, async () => {
           const without = new Map(ROLE_MAP);
           without.delete('ieps_acreditable');
+          without.delete('ieps_pendiente_acreditar');
           const c = await classify({ ...IEPS_BILL, metodoPago: method }, { answers, roleMap: without });
           expect(c.verdict).toBe('ready');
           expect(c.lines.filter((l) => l.role.startsWith('ieps'))).toEqual([]);
@@ -344,14 +345,14 @@ describe('taxes: IEPS and exempt vs 0% rate', () => {
         });
       }
 
-      it(`${method}, acreditable: the expense line is gasto 1,000.00 and only the 80.00 is on the IEPS role`, async () => {
+      it(`${method}, acreditable: the expense line is gasto 1,000.00 and only the 80.00 waits on the pending IEPS role (MNE-001-496)`, async () => {
         const c = await classify({ ...IEPS_BILL, metodoPago: method }, { answers: { ieps_acreditable: 'acreditable' } });
         expect(c.verdict).toBe('ready');
         expect(expense(c)).toHaveLength(1);
         expect(expense(c)[0]).toMatchObject({ accountCode: '6100', debit: 1000 });
         expect(expense(c)[0].iepsInCost).toBeUndefined();
         expect(c.lines.filter((l) => l.role.startsWith('ieps'))).toEqual([
-          expect.objectContaining({ role: 'ieps_acreditable', accountCode: '1160', debit: 80 }),
+          expect.objectContaining({ role: 'ieps_pendiente_acreditar', accountCode: '1161', debit: 80 }),
         ]);
         expect(totals(c.lines)).toEqual({ debits: 1252.8, credits: 1252.8 });
       });
@@ -372,7 +373,20 @@ describe('taxes: IEPS and exempt vs 0% rate', () => {
         { answers: { gasto_vs_activo: 'activo_fijo', ieps_acreditable: 'acreditable' } }
       );
       expect(roleOf(c, 'activo_fijo')!.debit).toBe(50000);
-      expect(roleOf(c, 'ieps_acreditable')!.debit).toBe(4000);
+      expect(roleOf(c, 'ieps_pendiente_acreditar')!.debit).toBe(4000);
+    });
+
+    // MNE-001-496: an entity seeded before the pending role existed waits, and is told which role is missing.
+    it('acreditable with no account for the pending role: needs_input naming it, never 1165', async () => {
+      const without = new Map(ROLE_MAP);
+      without.delete('ieps_pendiente_acreditar');
+      for (const method of methods) {
+        const c = await classify({ ...IEPS_BILL, metodoPago: method }, { answers: { ieps_acreditable: 'acreditable' }, roleMap: without });
+        expect(c.verdict).toBe('needs_input');
+        expect(c.missingRoles).toEqual(['ieps_pendiente_acreditar']);
+        expect(c.reason).toContain('ieps_pendiente_acreditar');
+        expect(c.lines.some((l) => l.role === 'ieps_acreditable')).toBe(false);
+      }
     });
 
     it('a non-Mexican entity keeps the IEPS line as before; a CFDI with no IEPS is unchanged', async () => {

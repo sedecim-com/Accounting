@@ -505,7 +505,7 @@ describe('MNE-001-494 · under costo each concept carries its own IEPS, so the e
     consultaFalsa.mockImplementation((sql: string, params: unknown[]) => {
       if (/FROM account_roles/.test(sql)) {
         return Promise.resolve({
-          rows: [...ROLES, ['ieps_acreditable', '1165', 'IEPS Acreditable']].map(([role, code, name]) => ({ role, code, name })),
+          rows: [...ROLES, ['ieps_acreditable', '1165', 'IEPS Acreditable'], ['ieps_pendiente_acreditar', '1166', 'IEPS Pendiente de Acreditar']].map(([role, code, name]) => ({ role, code, name })),
         });
       }
       if (/FROM accounts WHERE entity_id/.test(sql)) {
@@ -516,11 +516,12 @@ describe('MNE-001-494 · under costo each concept carries its own IEPS, so the e
   });
 
   for (const [label, answers] of [['no answer', {}], ['costo', { ieps_acreditable: 'costo' }]] as const) {
-    it(`${label}: the concept with IEPS carries its 80.00, the other none; the split stays open and no line hits 1165`, async () => {
+    it(`${label}: the concept with IEPS carries its 80.00, the other none; the split stays open and no line hits 1165 or 1166`, async () => {
       const plan = await planOf(LINES, answers);
       expect(plan.desglose).toBe('abierta');
       expect(expenseLines(plan)).toEqual(['cuenta-5010 1080.0000', 'cuenta-6120 500.0000']);
       expect(lineaDe(plan, idDe('1165'))).toBeUndefined();
+      expect(lineaDe(plan, idDe('1166'))).toBeUndefined();
       expect(lineaDe(plan, idDe('1135'))?.debit_amount).toBe('252.8000');
       expect(planContabilizable(plan).ok).toBe(true);
     });
@@ -533,11 +534,12 @@ describe('MNE-001-494 · under costo each concept carries its own IEPS, so the e
     expect(planContabilizable(plan).ok).toBe(true);
   });
 
-  it('acreditable: each concept keeps its amount and the 80.00 goes to the IEPS role alone', async () => {
+  it('acreditable: each concept keeps its amount and the 80.00 waits on the pending IEPS role alone', async () => {
     const plan = await planOf(LINES, { ieps_acreditable: 'acreditable' });
     expect(plan.desglose).toBe('abierta');
     expect(expenseLines(plan)).toEqual(['cuenta-5010 1000.0000', 'cuenta-6120 500.0000']);
-    expect(lineaDe(plan, idDe('1165'))?.debit_amount).toBe('80.0000');
+    expect(lineaDe(plan, idDe('1166'))?.debit_amount).toBe('80.0000');
+    expect(lineaDe(plan, idDe('1165'))).toBeUndefined();
     expect(planContabilizable(plan).ok).toBe(true);
   });
 });

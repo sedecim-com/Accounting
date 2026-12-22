@@ -1,5 +1,6 @@
 import type pg from 'pg';
 import { withTransaction } from '../../database/connection.js';
+import { getPolicy } from '../policy/policy-service.js';
 import type { AccountRole } from './cfdi-taxonomy.js';
 
 // ============================================================
@@ -95,6 +96,19 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
     code: '1165', name: 'IEPS Acreditable', account_type: 'asset',
     normal_balance: 'debit', fs_category: 'current_assets', parent: '1100',
     description: 'Solo para contribuyentes de IEPS; si no lo es, el IEPS es parte del costo.',
+  },
+  {
+    // MNE-001-496 (#694) · Where the IEPS of a received bill waits until it is
+    // paid (LIEPS art. 4o., fr. V), as 1135 holds its VAT. Created only when the
+    // panel's IEPS treatment makes it creditable (`cuentasRequeridasPara`): for
+    // everybody else the IEPS is cost and the account would be dead weight. It
+    // is born with no SAT grouping code; the firm maps it with `account map set`
+    // (119.03).
+    code: '1166', name: 'IEPS Pendiente de Acreditar', account_type: 'asset',
+    normal_balance: 'debit', fs_category: 'current_assets', parent: '1100',
+    description:
+      'IEPS transferred on received bills not yet paid, PUE or PPD. It is creditable once paid: each ' +
+      'payment moves its share to 1165. Only for a taxpayer of the IEPS.',
   },
   {
     // MNE-001-1003 (#1318) · What a third party owes for a received CFDI billed
@@ -384,6 +398,8 @@ export const ROLE_MAP: Record<Exclude<AccountRole, (typeof UNSEEDED_ROLES)[numbe
   iva_retenido_a_favor: '1146',
   // Other taxes
   ieps_acreditable: '1165',
+  // MNE-001-496: seeded only where the IEPS is creditable (`rolesPara`).
+  ieps_pendiente_acreditar: '1166',
   ieps_por_pagar: '2180',
   ieps_trasladado_no_cobrado: '2181',
   impuestos_locales_gasto: '6100',
@@ -459,6 +475,7 @@ const CODIGOS_FISCALES_MX = new Set([
   '1145', // ISR Retenido a Favor
   '1146', // IVA Retenido a Favor
   '1165', // IEPS Acreditable
+  '1166', // Pending received IEPS (MNE-001-496), and only where it is creditable
   '1175', // Other sundry debtors (MNE-001-1003): a CFDI paid on a third party's behalf
   '2120', // IVA Trasladado
   '2125', // IVA Trasladado No Cobrado
@@ -486,6 +503,7 @@ const ROLES_FISCALES_MX: readonly AccountRole[] = [
   'isr_retenido_a_favor',
   'iva_retenido_a_favor',
   'ieps_acreditable',
+  'ieps_pendiente_acreditar',
   'ieps_por_pagar',
   'ieps_trasladado_no_cobrado',
   'impuestos_locales_gasto',
@@ -519,11 +537,18 @@ const ROLES_NEUTROS: Partial<Record<AccountRole, string>> = {
   iva_acreditable: '1136',  // Impuesto Acreditable sobre Compras
 };
 
-/** Las cuentas que le tocan a la entidad según lleve o no libros mexicanos. */
-export function cuentasRequeridasPara(esMexicana: boolean): AccountSpec[] {
-  return esMexicana
-    ? REQUIRED_ACCOUNTS
-    : REQUIRED_ACCOUNTS.filter((a) => !CODIGOS_FISCALES_MX.has(a.code));
+/** The role only an entity whose received IEPS is creditable needs, and its account (MNE-001-496). */
+const PENDING_IEPS = { role: 'ieps_pendiente_acreditar', code: '1166' } as const satisfies { role: AccountRole; code: string };
+
+/**
+ * Las cuentas que le tocan a la entidad según lleve o no libros mexicanos.
+ * `creditableIeps` (MNE-001-496): whether the panel says its IEPS is
+ * creditable; without it, 1166 is not one of them.
+ */
+export function cuentasRequeridasPara(esMexicana: boolean, creditableIeps = false): AccountSpec[] {
+  return REQUIRED_ACCOUNTS.filter(
+    (a) => (esMexicana || !CODIGOS_FISCALES_MX.has(a.code)) && (creditableIeps || a.code !== PENDING_IEPS.code)
+  );
 }
 
 /**
@@ -534,8 +559,17 @@ export function cuentasRequeridasPara(esMexicana: boolean): AccountSpec[] {
  * nuevo de la taxonomía. Una segunda lista escrita a mano perdería esa
  * garantía y se desincronizaría en el primer rol que alguien añada.
  */
-export function rolesPara(esMexicana: boolean, purchaseTaxIsCost = false): Partial<Record<AccountRole, string>> {
-  if (esMexicana) return ROLE_MAP;
+export function rolesPara(
+  esMexicana: boolean,
+  purchaseTaxIsCost = false,
+  /** MNE-001-496: with the pending role of a received IEPS, which only a creditable one waits in. */
+  creditableIeps = false
+): Partial<Record<AccountRole, string>> {
+  if (esMexicana) {
+    const roles: Partial<Record<AccountRole, string>> = { ...ROLE_MAP };
+    if (!creditableIeps) delete roles[PENDING_IEPS.role];
+    return roles;
+  }
   const salida: Partial<Record<AccountRole, string>> = {};
   for (const [rol, codigo] of Object.entries(ROLE_MAP) as [AccountRole, string][]) {
     if (ROLES_FISCALES_MX.includes(rol)) continue;
@@ -548,7 +582,7 @@ export function rolesPara(esMexicana: boolean, purchaseTaxIsCost = false): Parti
 export interface SeedResult {
   accountsCreated: string[];
   rolesMapped: number;
-  /** Roles whose account is missing from the chart and could not be mapped. */
+  /** Roles whose account is missing from the chart, or is not one the role can post to, and could not be mapped. */
   unmapped: Array<{ role: string; code: string }>;
 }
 
@@ -561,6 +595,12 @@ export interface SeedResult {
  * missing or may be an account that takes entries; the account is then
  * created at the root. An account that already exists keeps its parent, NULL
  * included: a root left by an older seed cannot be told from a chosen one.
+ *
+ * MNE-001-496: 1166 and its role are seeded only when the panel's IEPS
+ * treatment says the entity's IEPS is creditable, read here so every caller
+ * gets the same answer; and the role is mapped only to a debit-balance asset
+ * that takes entries. A chart that uses 1166 for something else keeps it, and
+ * the role is reported unmapped.
  */
 export async function seedAccountRoles(
   entityId: string,
@@ -574,15 +614,20 @@ export async function seedAccountRoles(
 ): Promise<SeedResult> {
   const esMexicana = options?.esMexicana ?? true;
   const run = async (client: pg.PoolClient): Promise<SeedResult> => {
-    const existing = await client.query<{ code: string; id: string; is_header: boolean }>(
-      'SELECT code, id, is_header FROM accounts WHERE entity_id = $1',
+    const creditableIeps =
+      esMexicana && (await getPolicy({ tenantId, entityId }, 'tratamiento_ieps', client)).value === 'acreditable';
+    const existing = await client.query<{ code: string; id: string; is_header: boolean; holds_debit_asset: boolean }>(
+      `SELECT code, id, is_header,
+              (is_active AND NOT is_header AND account_type = 'asset' AND normal_balance = 'debit') AS holds_debit_asset
+         FROM accounts WHERE entity_id = $1`,
       [entityId]
     );
+    const pendingIepsUnfit = existing.rows.some((r) => r.code === PENDING_IEPS.code && !r.holds_debit_asset);
     const byCode = new Map(existing.rows.map((r) => [r.code, r.id]));
     const headers = new Map(existing.rows.filter((r) => r.is_header).map((r) => [r.code, r.id]));
     const accountsCreated: string[] = [];
 
-    for (const spec of cuentasRequeridasPara(esMexicana)) {
+    for (const spec of cuentasRequeridasPara(esMexicana, creditableIeps)) {
       if (byCode.has(spec.code)) continue;
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO accounts (
@@ -602,9 +647,9 @@ export async function seedAccountRoles(
 
     let rolesMapped = 0;
     const unmapped: SeedResult['unmapped'] = [];
-    for (const [role, code] of Object.entries(rolesPara(esMexicana, options?.purchaseTaxIsCost))) {
+    for (const [role, code] of Object.entries(rolesPara(esMexicana, options?.purchaseTaxIsCost, creditableIeps))) {
       const accountId = byCode.get(code);
-      if (!accountId) {
+      if (!accountId || (role === PENDING_IEPS.role && pendingIepsUnfit)) {
         unmapped.push({ role, code });
         continue;
       }

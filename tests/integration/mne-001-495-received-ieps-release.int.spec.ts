@@ -9,15 +9,16 @@ import {
   recordVendorPayment, applyVendorPayment, unapplyVendorPayment, reverseVendorPayment,
 } from '../../src/services/payments/payment-service.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
+import { seedAccountRoles } from '../../src/services/xml-ingestion/account-roles-seed.js';
 import { PreRegistrationService } from '../../src/services/xml-ingestion/pre-registration-service.js';
 
 // ============================================================
 // MNE-001-495 · #694, part 2 — EACH PAYMENT RELEASES ITS SHARE OF THE PARKED IEPS.
 //
 // Under `tratamiento_ieps = acreditable` a received IEPS is creditable once
-// paid (LIEPS art. 4o. fr. V). The pending role does not exist until part 3,
-// so this spec maps it to its own account 1166 and posts each bill with the
-// IEPS line on it, as part 3 will. The CFDI is the issue's: SubTotal 1,000.00,
+// paid (LIEPS art. 4o. fr. V). Since part 3 (MNE-001-496) the seed maps the
+// pending role to 1166 and each bill parks its IEPS there by itself; T7 and T8
+// post one as before that part. The CFDI is the issue's: SubTotal 1,000.00,
 // IEPS 80.00, VAT 172.80, Total 1,252.80. All data is synthetic.
 //
 // The acceptance's four-decimal figures for the short payment (73.6143,
@@ -69,18 +70,21 @@ async function inbox(xml: string): Promise<{ billId: string; paymentId?: string 
   return { billId: billId as string, paymentId: r.paymentId as string | undefined };
 }
 
-/** The bill posted as part 3 will post it: its IEPS line on the pending role's account. */
-async function parkedBill(c: Cfdi): Promise<string> {
+/** The bill as the inbox posts it: its IEPS line on the pending role's account. */
+const parkedBill = async (c: Cfdi): Promise<string> => (await inbox(c.xml)).billId;
+
+/** A bill posted before part 3: its IEPS on 1165 from its arrival, nothing parked. */
+async function billBeforePart3(c: Cfdi): Promise<string> {
   const point = (code: string) => query(
     `UPDATE account_roles SET account_id = (SELECT id FROM accounts WHERE entity_id = $1 AND code = $2)
-      WHERE entity_id = $1 AND role = 'ieps_acreditable' AND qualifier IS NULL`,
-    [f.entityId, code]
+      WHERE entity_id = $1 AND role = $3 AND qualifier IS NULL`,
+    [f.entityId, code, PENDING_ROLE]
   );
-  await point(PENDING);
+  await point('1165');
   try {
     return (await inbox(c.xml)).billId;
   } finally {
-    await point('1165');
+    await point(PENDING);
   }
 }
 
@@ -134,16 +138,7 @@ beforeAll(async () => {
        (SELECT id FROM accounts WHERE entity_id = $2 AND code = '6100'))`,
     [vendorId, f.entityId, VENDOR_RFC, f.userId]
   );
-  const pending = uuidv4();
-  await query(
-    `INSERT INTO accounts (id, code, name, account_type, fs_category, entity_id, normal_balance, created_by)
-     VALUES ($1, $2, 'IEPS Pendiente de Acreditar', 'asset', 'current_assets', $3, 'debit', $4)`,
-    [pending, PENDING, f.entityId, f.userId]
-  );
-  await query(
-    `INSERT INTO account_roles (tenant_id, entity_id, role, account_id) VALUES ($1, $2, $3, $4)`,
-    [f.tenantId, f.entityId, PENDING_ROLE, pending]
-  );
+  await seedAccountRoles(f.entityId, f.tenantId, f.userId);
 }, 180_000);
 
 afterAll(async () => {
@@ -241,8 +236,8 @@ describe('a short payment', () => {
 
 describe('the cap', () => {
   it('T7 · an entry sourced from the bill\'s entry counts (two hops), net of what live applications stored', async () => {
-    // Posted as today: the IEPS on 1165. The first half releases nothing, because nothing is parked.
-    const { billId } = await inbox(cfdi(8).xml);
+    // The IEPS on 1165. The first half releases nothing, because nothing is parked.
+    const billId = await billBeforePart3(cfdi(8));
     const first = await pay(billId, '626.40', 8, 18);
     expect(await storedBy(first)).toBe('0.0000');
     expect(await moved('1165', billId, first)).toBe('0.0000');
@@ -272,8 +267,8 @@ describe('the cap', () => {
     expect(await moved(PENDING, billId)).toBe('0.0000');
   }, 90_000);
 
-  it('T8 · a bill that parked nothing (any bill until part 3) stores 0 and moves no IEPS', async () => {
-    const { billId } = await inbox(cfdi(9).xml);
+  it('T8 · a bill that parked nothing (one posted before part 3) stores 0 and moves no IEPS', async () => {
+    const billId = await billBeforePart3(cfdi(9));
     const paymentId = await pay(billId, '1252.80', 9);
     expect(await storedBy(paymentId)).toBe('0.0000');
     expect(await moved('1165', billId, paymentId)).toBe('0.0000');

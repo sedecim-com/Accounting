@@ -11802,6 +11802,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'doctor.check.active_legal_entities': 'Entidades legales',
   'doctor.check.account_roles_seeded': 'Roles de cuenta',
   'doctor.check.withholding_roles_follow_layout': 'Cuentas de retenciones',
+  'doctor.check.creditable_ieps_can_post': 'Roles del IEPS recibido',
   'doctor.check.cli_surface_baseline': 'Coherencia del CLI',
   'doctor.check.database_transport_security': 'Transporte de la conexión',
   'doctor.check.rls_enforced_on_connection': 'Aislamiento por inquilino',
@@ -11862,6 +11863,11 @@ export const ES: Record<keyof typeof EN, string> = {
   'doctor.withholding_accounts.off':
     '{count, plural, one {# entidad} other {# entidades}} cuyos roles de retenciones no siguen {key}: {list}',
   'doctor.withholding_accounts.fix': '{command} --dry-run, y después sin --dry-run',
+  'doctor.received_ieps_roles.ok': 'toda entidad con el IEPS acreditable ({key}) tiene las cuentas que necesita',
+  'doctor.received_ieps_roles.missing':
+    '{count, plural, one {a # entidad} other {a # entidades}} con {key} = acreditable {count, plural, one {le} other {les}} faltan roles de IEPS: {list}. Sus compras con IEPS esperan sin contabilizarse',
+  'doctor.received_ieps_roles.fix':
+    '{seed}; si el catálogo usa la 1166 para otra cosa, apunta el rol a una cuenta de activo de saldo deudor: {set}',
   'doctor.encryption_key.unset': 'ENCRYPTION_KEY no está definida (se usa el valor por omisión del código)',
   'doctor.encryption_key.unset_fix': '{command}  → ENCRYPTION_KEY en .env',
   'doctor.encryption_key.example': 'ENCRYPTION_KEY es la llave de EJEMPLO (ceros): los datos «cifrados» no están protegidos',

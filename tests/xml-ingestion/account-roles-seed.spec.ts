@@ -4,6 +4,7 @@ import {
   NON_POSTING_ROLES,
   REQUIRED_ACCOUNTS,
   ROLE_MAP,
+  cuentasRequeridasPara,
   rolesPara,
   seedAccountRoles,
 } from '../../src/services/xml-ingestion/account-roles-seed.js';
@@ -154,6 +155,7 @@ describe('where a role account hangs (MNE-001-482)', () => {
     const inserted = new Map<string, unknown>();
     const client = {
       query: async (sql: string, params: unknown[]) => {
+        if (sql.includes('FROM policy_decisions')) return { rows: [] };
         if (sql.startsWith('SELECT')) return { rows: existing };
         if (sql.includes('INSERT INTO accounts')) {
           inserted.set(String(params[0]), params[8]);
@@ -177,7 +179,30 @@ describe('where a role account hangs (MNE-001-482)', () => {
     expect(posting.get('1135')).toBeNull();
 
     const missing = await seedOver([]);
-    expect(missing.size).toBe(REQUIRED_ACCOUNTS.length);
+    expect(missing.size).toBe(cuentasRequeridasPara(true).length);
     expect([...missing.values()].every((parentId) => parentId === null)).toBe(true);
+  });
+});
+
+describe('the pending role of a received IEPS (MNE-001-496, #694 part 3)', () => {
+  const PENDING = 'ieps_pendiente_acreditar';
+
+  it('1166 and its role go only to Mexican books whose IEPS is creditable', () => {
+    const codes = (...args: Parameters<typeof cuentasRequeridasPara>) => cuentasRequeridasPara(...args).map((a) => a.code);
+    expect(codes(true)).not.toContain('1166');
+    expect(rolesPara(true)[PENDING]).toBeUndefined();
+    expect(codes(true, true)).toContain('1166');
+    expect(rolesPara(true, false, true)[PENDING]).toBe('1166');
+    // Not a Mexican entity: no IEPS account, whatever the flag says.
+    expect(codes(false, true)).not.toContain('1166');
+    expect(rolesPara(false, false, true)[PENDING]).toBeUndefined();
+    // Nothing else moves with the flag.
+    expect(codes(true, true).filter((c) => c !== '1166')).toEqual(codes(true));
+  });
+
+  it('is a debit-balance asset under 1100, with no SAT grouping code until one is mapped (119.03)', () => {
+    const spec = REQUIRED_ACCOUNTS.find((a) => a.code === '1166')!;
+    expect(spec).toMatchObject({ account_type: 'asset', normal_balance: 'debit', parent: '1100' });
+    expect(spec.groupingCode).toBeUndefined();
   });
 });
