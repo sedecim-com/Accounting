@@ -2,7 +2,7 @@
 // THE LISR MAXIMUM RATES AN ASSET CLASS CAN CARRY (MNE-001-887, MNE-001-1231, #1069)
 //
 // The fractions of LISR arts. 33, 34 and 35 that are a dated figure in
-// `legal_parameters` (088, 392, 416), each under the name `asset category
+// `legal_parameters` (088, 392, 412), each under the name `asset category
 // create --lisr-rate` takes. Art. 33 fr. IV, a concession, is one over its
 // years and is not loaded. Which fraction fits an outlay, a good or the
 // activity a machine is used in is the administrator's reading of the law, so

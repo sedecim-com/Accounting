@@ -93,7 +93,7 @@ const SUBSIDY_DECREE_2026 = 'https://dof.gob.mx/nota_detalle.php?codigo=5777649&
 /**
  * LISR arts. 34 and 35: the maximum rates the six seeded classes do not use
  * (MNE-001-1231). Last segment of the key, first day the rate was in force,
- * rate, and the fraction as the law in force words it. Migration 416 says where
+ * rate, and the fraction as the law in force words it. Migration 412 says where
  * each was read and loads these same rows; a unit test holds the two together.
  */
 const LISR_INVESTMENT_RATES: ReadonlyArray<readonly [name: string, effectiveFrom: string, value: string, sourceNote: string]> = [
@@ -309,7 +309,7 @@ export const LEGAL_PARAMETERS_SEED: readonly LegalParameterSeedRow[] = [
       'Unchanged in the text in force (last reform DOF 13-11-2026).',
   },
 
-  // ── LISR arts. 34 and 35: the maximum rates `asset category create` gives a class (MNE-001-1231, 416) ──
+  // ── LISR arts. 34 and 35: the maximum rates `asset category create` gives a class (MNE-001-1231, 412) ──
   ...LISR_INVESTMENT_RATES.map(([name, effectiveFrom, value, sourceNote]): LegalParameterSeedRow => ({
     jurisdiction: 'MX',
     key: `income_tax.depreciation_max_rate.${name}`,

@@ -57,7 +57,7 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
     'income_tax.investment_cap.automobile',
     'income_tax.investment_cap.electric_automobile',
   ]),
-  // LISR arts. 33-35, read when `asset category create` gives a class its rate (MNE-001-887 and 1231, migrations 392 and 416).
+  // LISR arts. 33-35, read when `asset category create` gives a class its rate (MNE-001-887 and 1231, migrations 392 and 412).
   ...MX('src/services/assets/lisr-max-rates.ts', [
     'income_tax.amortization_max_rate.deferred_charges',
     'income_tax.amortization_max_rate.preoperative_expenses',

@@ -1,5 +1,5 @@
 -- ============================================================
--- 416 · AN ASSET CLASS CARRIES ITS RATE OF LISR ART. 34 OR 35 (MNE-001-1231, #1069)
+-- 412 · AN ASSET CLASS CARRIES ITS RATE OF LISR ART. 34 OR 35 (MNE-001-1231, #1069)
 --
 -- Migration 088 loaded six maximum rates, the ones of the six classes the seed
 -- creates, and of art. 35 only fr. XIV, the residual one. A power company or a
