@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { collationOf, CI_COLLATION, type DatabaseCollation } from './helpers/ci-collation.js';
+import { collationOf, CI_COLLATION, type DatabaseCollation } from '../../src/database/ci-collation.js';
 
 // ============================================================
 // MNE-001-753 (#311) · THE TEST DATABASE SORTS TEXT AS CI'S DOES
@@ -10,7 +10,7 @@ import { collationOf, CI_COLLATION, type DatabaseCollation } from './helpers/ci-
 // Two pull requests of 24 November were green here and red in CI for one
 // reason: the local database sorted text by byte (C.UTF-8) and CI's with
 // glibc's en_US.utf8. Why, and what a database is born with on each machine,
-// is in helpers/ci-collation.ts.
+// is in src/database/ci-collation.ts.
 //
 // THE ORDERS BELOW ARE WRITTEN BY HAND FROM THE RULES, not copied from a run.
 //
