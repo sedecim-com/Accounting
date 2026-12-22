@@ -8811,6 +8811,9 @@ export const ES: Record<keyof typeof EN, string> = {
     '{asset}: su venta del {sale_date} con el CFDI {cfdi} ({vat} de IVA, póliza {sale_entry}) se deshizo con `asset restore` el {restore_date} (póliza {restore_entry}). Con {key} = sale_month este papel ya no la cuenta: si la declaración de este mes se presentó con ella, necesita una complementaria (CFF art. 32). El mayor la conserva en este mes, y el cotejo lo nombra.',
   'filing.workpaper.asset_sale.finding_undone_restore_month':
     '{asset}: `asset restore` del {restore_date} (póliza {restore_entry}) deshizo su venta del {sale_date} con el CFDI {cfdi} ({vat} de IVA). Con {key} = sale_month este papel no saca nada: el mes de la venta ya no la cuenta. El mayor la sacó de la 2120 con la restauración, y el cotejo lo nombra.',
+  // MNE-001-1062 · IVA-WP-ASSET-SALE-CFDI-OTHER-MONTH; see en.ts
+  'filing.workpaper.asset_sale.finding_cfdi_other_month':
+    '{asset}: este papel cuenta el IVA de su venta, {vat}, en {counted_in}, el mes de su baja ({sale_date}, póliza {sale_entry}), y su CFDI {cfdi} tiene fecha {cfdi_date}. Ese IVA se causa cuando se cobra el precio (LIVA arts. 1o.-B y 11), no en la fecha del CFDI: revisa qué día se cobró. Si fue en {counted_in}, no hay nada que corregir. Si fue en otro mes, el IVA es de la declaración de ese mes y este papel no lo mueve: decláralo allá y no aquí, con una complementaria del mes que ya se haya presentado (CFF art. 32).',
   // ==== end of MNE-001-909 ====
   // ==== Decision review #1505 · the provisional ISR leaves out the book gain on an asset sale ====
   'filing.workpaper.isr.finding_asset_sale_fiscal_gain':
