@@ -85,7 +85,8 @@ function fakeClient(
     // La moneda funcional VA ANTES que la rama genérica de legal_entities:
     // las dos consultan la misma tabla y se distinguen por la columna.
     // MNE-001-865: the parked cap reads the functional currency too, for an opening document's rate.
-    if (sql.includes('functional_currency') && !sql.includes('AS parked')) {
+    // MNE-001-495: the received IEPS each bill releases reads it too, by bill; no bill here parked IEPS.
+    if (sql.includes('functional_currency') && !sql.includes('AS parked') && !sql.includes('AS applied_now')) {
       return { rows: [{ functional_currency: 'MXN' }] };
     }
     if (sql.includes('SELECT tenant_id FROM legal_entities')) {
@@ -108,7 +109,7 @@ function fakeClient(
       // Only the direct pair is published; the inverse lookup finds nothing.
       return { rows: published && sql.includes('rate::text AS rate') ? [{ rate: published }] : [] };
     }
-    if (/^UPDATE (customer_payments|payment_allocations)/.test(sql.trim())) {
+    if (/^UPDATE (customer_payments|payment_allocations|payment_applications SET ieps_reclass_amount)/.test(sql.trim())) {
       return { rows: [], rowCount: opts.paymentUpdateRows ?? 1 };
     }
     if (sql.includes('AS taken')) return { rows: opts.discounts ?? [] };

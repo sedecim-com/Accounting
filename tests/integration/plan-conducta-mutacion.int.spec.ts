@@ -4,6 +4,8 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import pg from 'pg';
+import { collationOf, type DatabaseCollation } from '../../src/database/ci-collation.js';
 import { PRUEBAS_DE_CONDUCTA } from '../../src/plan/conducta.js';
 import { copyTree, type TreeCopy } from './helpers/tree-copy.js';
 
@@ -71,6 +73,7 @@ function expectRealIntact(file: string): void {
 interface Veredicto {
   resultados?: Record<string, { estado: string; detalle: string }>;
   motivo?: string;
+  collation?: DatabaseCollation;
 }
 
 /** Corre el escenario completo en un hijo y devuelve sus veredictos. */
@@ -99,7 +102,7 @@ const refactors = PRUEBAS_DE_CONDUCTA.flatMap((p) =>
 );
 
 describe('los espejos del criterio que EJECUTA', () => {
-  it('el escenario sin mutar deja todos en verde', () => {
+  it('el escenario sin mutar deja todos en verde', async () => {
     // La línea base. Sin ella, un mutante «mata» un criterio que ya estaba
     // rojo por otra cosa —una base que no monta, un catálogo que cambió— y el
     // arnés certificaría una mordida que no existe.
@@ -107,6 +110,19 @@ describe('los espejos del criterio que EJECUTA', () => {
     expect(v.motivo, `el escenario no pudo montarse: ${v.motivo ?? ''}`).toBeUndefined();
     for (const p of PRUEBAS_DE_CONDUCTA) {
       expect(v.resultados?.[p.id]?.estado, `${p.id}: ${v.resultados?.[p.id]?.detalle ?? 'sin veredicto'}`).toBe('ok');
+    }
+
+    // MNE-001-785: the disposable database sorts text as this suite's own does.
+    // Both are born through createDatabaseSortingAsCi, on the same server, and
+    // the child reads its collation from pg_database, never from the request.
+    const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+    await db.connect();
+    try {
+      const suite = await collationOf(db, new URL(process.env.DATABASE_URL!).pathname.slice(1));
+      expect(v.collation, 'the disposable database does not sort as the suite\'s').toEqual(suite);
+      expect(['ci', 'stand-in'], `it sorts as ${suite.name}`).toContain(suite.order);
+    } finally {
+      await db.end();
     }
   }, 240_000);
 
