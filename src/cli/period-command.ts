@@ -112,6 +112,7 @@ const FILED_NAMES: Readonly<Record<string, Readonly<Record<string, TranslationKe
   obligation: {
     iva_monthly: 'ledger.period.reopen.filed.obligation.iva_monthly',
     isr_provisional: 'ledger.period.reopen.filed.obligation.isr_provisional',
+    withholdings: 'ledger.period.reopen.filed.obligation.withholdings',
   },
   return_type: {
     original: 'ledger.period.reopen.filed.return_type.original',

@@ -237,6 +237,7 @@ const FILED = {
   filed_returns: [
     { obligation: 'iva_monthly', period: '2026-07', return_type: 'original', filed_on: '2026-08-17', acknowledgement: 'OP-SYN-0701' },
     { obligation: 'isr_provisional', period: '2026-07', return_type: 'amended', filed_on: '2026-08-20', acknowledgement: 'OP-SYN-0702' },
+    { obligation: 'withholdings', period: '2026-07', return_type: 'original', filed_on: '2026-08-17', acknowledgement: 'OP-SYN-0703' },
   ],
   anexo24_files: [
     { kind: 'catalogo', year: 2026, month: 7, submission: 'N', sealed: false, generated_at: '2026-08-03T10:00:00Z', sha256: 'c'.repeat(64) },
@@ -620,6 +621,9 @@ const CASES: Case[] = [
   { key: 'ledger.period.reopen.filed.obligation.isr_provisional', argv: REOPEN_DRY, where: 'out', setup: filed,
     en: '  · Provisional ISR return (complementary) for 2026-07, filed 2026-08-20, acknowledgement OP-SYN-0702\n',
     es: '  · declaración de pago provisional de ISR (complementaria) de 2026-07, presentada el 2026-08-20, acuse OP-SYN-0702\n' },
+  { key: 'ledger.period.reopen.filed.obligation.withholdings', argv: REOPEN_DRY, where: 'out', setup: filed,
+    en: '  · Withholdings return (original) for 2026-07, filed 2026-08-17, acknowledgement OP-SYN-0703\n',
+    es: '  · declaración de retenciones (normal) de 2026-07, presentada el 2026-08-17, acuse OP-SYN-0703\n' },
   { key: 'ledger.period.reopen.filed.return_type.original', argv: REOPEN_DRY, where: 'out', setup: filed,
     en: 'IVA return (original) for', es: 'IVA mensual (normal) de' },
   { key: 'ledger.period.reopen.filed.return_type.amended', argv: REOPEN_DRY, where: 'out', setup: filed,

@@ -38,7 +38,10 @@ import {
 // its payment and the earlier balances it credited (LIVA art. 6). `--form isr`
 // records a provisional ISR return the same way (MNE-001-912), without
 // `--credit`: the ISR workpaper reads from it the earlier payments of the
-// year (LISR art. 14 fr. III). It writes
+// year (LISR art. 14 fr. III). `--form withholdings` records the month's
+// remittance of the ISR and IVA withheld (part 2, migration 407), with
+// `--withheld-vat`, the part of `--payable` that is IVA, and with neither
+// `--credit` nor `--in-favor` (LIVA art. 1o.-A). It writes
 // through recordFiledReturn (MNE-001-576) into the append-only record of
 // migration 337: one new row per filed return, never an upsert. Nothing is
 // sent to the SAT.
@@ -93,13 +96,13 @@ interface Opts {
   // the acknowledgement), and Commander derives this attribute from it. The
   // quoted key mirrors that contract; it is not a name this code chose.
   'acuse'?: string;
-  payable?: string; inFavor?: string; paid?: string; paidOn?: string; credit?: string[];
+  payable?: string; inFavor?: string; withheldVat?: string; paid?: string; paidOn?: string; credit?: string[];
   replaces?: string;
   dryRun?: boolean;
 }
 
 /** The forms this leaf records, as typed, and the obligation of the record each one is. */
-const OBLIGATION_OF = { iva: 'iva_monthly', isr: 'isr_provisional' } as const;
+const OBLIGATION_OF = { iva: 'iva_monthly', isr: 'isr_provisional', withholdings: 'withholdings' } as const;
 const FORMS = Object.keys(OBLIGATION_OF) as Array<keyof typeof OBLIGATION_OF>;
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 /** DECIMAL(19,2) of migration 337: up to seventeen digits before the point and two after. */
@@ -148,6 +151,9 @@ export function parseFilingRecord(opts: Opts): FilingCapture {
   if (opts.payable === undefined && opts.inFavor === undefined) throw usageError({ key: 'filing.record.result_required' });
   const amountPayable = amount('--payable', opts.payable);
   const balanceInFavor = amount('--in-favor', opts.inFavor);
+  // Asked here so that a remittance never fails halfway: without it the record could not say what IVA was remitted.
+  if (form === 'withholdings' && opts.withheldVat === undefined) throw usageError({ key: 'filing.record.withheld_vat_required' });
+  const withheldVatPayable = amount('--withheld-vat', opts.withheldVat);
   if ((opts.paid === undefined) !== (opts.paidOn === undefined)) {
     throw usageError({
       key: 'filing.record.payment_incomplete',
@@ -162,6 +168,7 @@ export function parseFilingRecord(opts: Opts): FilingCapture {
     ...(opts.captureLine === undefined ? {} : { captureLine: opts.captureLine.trim() }),
     ...(amountPayable === undefined ? {} : { amountPayable }),
     ...(balanceInFavor === undefined ? {} : { balanceInFavor }),
+    ...(withheldVatPayable === undefined ? {} : { withheldVatPayable }),
     ...(amountPaid === undefined ? {} : { amountPaid, paidOn }),
     ...(credits.length === 0 ? {} : { credits }),
   };
@@ -236,6 +243,7 @@ function registerLeaf(family: Command, deps: FilingRecordDeps, name: keyof typeo
   optionByKey(leaf, '--capture-line <line>', 'help.filing.record.option.capture_line');
   optionByKey(leaf, '--payable <amount>', 'help.filing.record.option.payable');
   optionByKey(leaf, '--in-favor <amount>', 'help.filing.record.option.in_favor');
+  optionByKey(leaf, '--withheld-vat <amount>', 'help.filing.record.option.withheld_vat');
   optionByKey(leaf, '--paid <amount>', 'help.filing.record.option.paid');
   optionByKey(leaf, '--paid-on <date>', 'help.filing.record.option.paid_on');
   optionByKey(leaf, '--credit <acuse:amount>', 'help.filing.record.option.credit', {
@@ -275,7 +283,7 @@ function registerLeaf(family: Command, deps: FilingRecordDeps, name: keyof typeo
           period: saved.period, return_type: saved.returnType,
           ...(name === 'correct' ? { replaces: saved.replacesAcknowledgement } : {}),
           filed_on: saved.filedOn, acuse: saved.acknowledgementNumber, capture_line: saved.captureLine,
-          payable: saved.amountPayable, in_favor: saved.balanceInFavor, paid: saved.amountPaid, paid_on: saved.paidOn,
+          payable: saved.amountPayable, in_favor: saved.balanceInFavor, withheld_vat: saved.withheldVatPayable, paid: saved.amountPaid, paid_on: saved.paidOn,
           credits: saved.credits.map((x) => `${x.sourceAcknowledgement}:${x.amount}`).join(' '),
           recorded_by: who.email, recorded_at: dryRun ? '' : saved.recordedAt, dry_run: dryRun,
           ...(name === 'correct' ? { credits_left_out: creditsLeftOutCell(saved.creditsLeftOut) } : {}),

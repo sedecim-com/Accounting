@@ -1,0 +1,122 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { Command } from 'commander';
+import { query, closeDatabase } from '../../src/database/connection.js';
+import { entityScope } from '../../src/database/scope.js';
+import { registerFilingRecordCommand } from '../../src/cli/filing-record-command.js';
+import { drainAttestations } from '../../src/services/accounting/posting.js';
+import { periodFiledRecord } from '../../src/services/accounting/period-filed-record.js';
+import { filedReturnInForce } from '../../src/services/fiscal/filed-returns.js';
+import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+
+// ============================================================
+// MNE-001-912, part 2 (#1321) · THE MONTH'S REMITTANCE OF WITHHOLDINGS IS THE
+// THIRD OBLIGATION OF THE RECORD OF FILED RETURNS (migration 407)
+//
+// March: 1,066.67 of IVA and 1,000.00 of ISR withheld on fees of 10,000.00.
+// A return is filed in whole pesos (CFF art. 20), so it remits 1,067.00 and
+// 1,000.00: 2,067.00. Its amendment remits 200.00 more of ISR, 2,267.00, and
+// pays that difference with its own capture line. Every return is invented.
+// ============================================================
+
+let f: Fixture;
+let email: string;
+const same = (x: string): string => x;
+const plain = { dim: same, bold: same, cyan: same, red: same, green: same, yellow: same };
+
+async function cli(name: 'record' | 'correct', flags: Record<string, string | undefined>, extra: string[] = []) {
+  const r: { exitCode?: number; out: string; err: string } = { out: '', err: '' };
+  const [write, writeErr] = [process.stdout.write.bind(process.stdout), process.stderr.write.bind(process.stderr)];
+  process.stdout.write = ((c: string | Uint8Array) => { r.out += String(c); return true; }) as typeof process.stdout.write;
+  process.stderr.write = ((c: string | Uint8Array) => { r.err += String(c); return true; }) as typeof process.stderr.write;
+  try {
+    const p = new Command('mnemosine');
+    registerFilingRecordCommand(p, {
+      palette: plain, shutdown: (c: number) => { r.exitCode = c; },
+      reportError: (e: unknown) => { r.err += `${(e as Error).message}\n`; },
+    });
+    await p.parseAsync(['node', 'mnemosine', 'filing', name,
+      ...Object.entries(flags).flatMap(([k, v]) => (v === undefined ? [] : [`--${k}=${v}`])),
+      ...extra, '-e', f.entityId, '-t', f.tenantId, '-u', email]);
+  } finally {
+    process.stdout.write = write;
+    process.stderr.write = writeErr;
+  }
+  return { ...r, row: r.exitCode === 0 ? (JSON.parse(r.out) as { rows: Array<Record<string, unknown>> }).rows[0] : null };
+}
+
+const MARCH = {
+  form: 'withholdings', period: '2026-03', 'filed-on': '2026-04-17', acuse: 'OP-SYN-RET0301', 'capture-line': 'LC-SYN-RET0301',
+  payable: '2067.00', 'withheld-vat': '1067.00', paid: '2067.00', 'paid-on': '2026-04-17',
+};
+const kept = async () => (await query<{ n: string }>(
+  `SELECT count(*)::text AS n FROM filed_tax_returns WHERE entity_id = $1 AND obligation = 'withholdings'`, [f.entityId])).rows[0].n;
+
+beforeAll(async () => {
+  f = await crearInquilino('MNE-001-912 · withholdings record');
+  email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId])).rows[0].email;
+}, 240_000);
+
+afterAll(async () => {
+  await drainAttestations(2000);
+  await closeDatabase();
+});
+
+describe('filing record --form withholdings', () => {
+  it('a rehearsal writes nothing; the run keeps March with its date, its amount and the part that is IVA', async () => {
+    const dry = await cli('record', MARCH, ['--json', '--dry-run']);
+    expect(dry.exitCode, dry.err).toBe(0);
+    expect(await kept()).toBe('0');
+
+    // March's IVA return is another obligation of the same month, with its own acuse.
+    const iva = await cli('record', { ...MARCH, form: 'iva', acuse: 'OP-SYN-IVA0301', payable: '900.00', 'withheld-vat': undefined,
+      paid: undefined, 'paid-on': undefined }, ['--json']);
+    expect(iva.exitCode, iva.err).toBe(0);
+    expect(iva.row).toMatchObject({ form: 'iva', withheld_vat: null });
+
+    const r = await cli('record', MARCH, ['--json']);
+    expect(r.exitCode, r.err).toBe(0);
+    expect(r.row).toMatchObject({
+      form: 'withholdings', period: '2026-03', return_type: 'original', filed_on: '2026-04-17', acuse: 'OP-SYN-RET0301',
+      payable: '2067.00', in_favor: '0.00', withheld_vat: '1067.00', paid: '2067.00', paid_on: '2026-04-17', credits: '',
+    });
+    const scope = entityScope(f.tenantId, f.entityId);
+    expect(await filedReturnInForce(scope, 'withholdings', '2026-03')).toMatchObject({
+      acknowledgementNumber: 'OP-SYN-RET0301', amountPayable: '2067.00', withheldVatPayable: '1067.00',
+    });
+    expect((await filedReturnInForce(scope, 'iva_monthly', '2026-03'))?.withheldVatPayable).toBeNull();
+
+    // `period reopen` names it with the month's other returns.
+    const period = (await query<{ id: string }>(
+      `SELECT id FROM fiscal_periods WHERE entity_id = $1 AND start_date = '2026-03-01' LIMIT 1`, [f.entityId])).rows[0];
+    expect((await periodFiledRecord(scope, period.id)).filed_returns.map((x) => x.obligation)).toEqual(['iva_monthly', 'withholdings']);
+  }, 60_000);
+
+  it('filing correct replaces it, and states the whole month again', async () => {
+    const r = await cli('correct', { ...MARCH, 'filed-on': '2026-05-04', acuse: 'OP-SYN-RET0302', 'capture-line': 'LC-SYN-RET0302',
+      replaces: 'OP-SYN-RET0301', payable: '2267.00', paid: '200.00', 'paid-on': '2026-05-04' }, ['--json']);
+    expect(r.exitCode, r.err).toBe(0);
+    expect(r.row).toMatchObject({ return_type: 'amended', replaces: 'OP-SYN-RET0301', payable: '2267.00', withheld_vat: '1067.00', credits_left_out: '' });
+    expect(await kept()).toBe('2');
+  });
+
+  it('refuses a balance in favour and a credit, and the table refuses them too', async () => {
+    const april = { ...MARCH, period: '2026-04', 'filed-on': '2026-05-17', acuse: 'OP-SYN-RET0401', 'paid-on': '2026-05-17' };
+    const inFavor = await cli('record', { ...april, payable: undefined, 'in-favor': '10.00', 'withheld-vat': '0', paid: undefined, 'paid-on': undefined });
+    expect([inFavor.exitCode, inFavor.err]).toEqual([4, expect.stringContaining('LIVA art. 1o.-A')]);
+    const credit = await cli('record', { ...april, credit: 'OP-SYN-RET0301:1.00' });
+    expect(credit.exitCode).toBe(4);
+    expect(await kept()).toBe('2');
+
+    const insert = (obligation: string, payable: string, inFavour: string, withheld: string | null) => query(
+      `INSERT INTO filed_tax_returns (entity_id, obligation, period, return_type, filed_on, acknowledgement_number,
+                                      amount_payable, balance_in_favor, withheld_vat_payable)
+       VALUES ($1, $2, '2026-04-01', 'original', '2026-05-17', 'OP-SYN-RAW', $3, $4, $5)`,
+      [f.entityId, obligation, payable, inFavour, withheld]);
+    const refusal = /filed_tax_return_withheld_vat_is_stated/;
+    await expect(insert('withholdings', '100.00', '0', null), 'the IVA part is always stated').rejects.toThrow(refusal);
+    await expect(insert('withholdings', '100.00', '0', '100.01'), 'and is part of the total').rejects.toThrow(refusal);
+    await expect(insert('withholdings', '0', '5.00', '0'), 'no balance in favour').rejects.toThrow(refusal);
+    await expect(insert('iva_monthly', '100.00', '0', '1.00'), 'only a remittance states it').rejects.toThrow(refusal);
+    await expect(insert('iva_annual', '100.00', '0', null)).rejects.toThrow(/filed_tax_returns_obligation_check/);
+  });
+});

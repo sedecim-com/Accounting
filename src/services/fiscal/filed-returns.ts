@@ -13,11 +13,15 @@ import { ConflictError, NotFoundError, ValidationError } from '../../utils/error
 // SAT, and one per earlier balance in favour that return credited. This
 // module is the only door to them, on the pattern of 166's service:
 //
-//   · recordFiledReturn writes a monthly IVA return and its credits, or a
-//     provisional ISR return (MNE-001-912), in ONE transaction. Its two doors
-//     are `filing record` and, for an amended return, `filing correct`
-//     (MNE-001-629). A provisional ISR return credits no earlier balance:
-//     LIVA art. 6 is the IVA's, so its credits are refused by key.
+//   · recordFiledReturn writes a monthly IVA return and its credits, a
+//     provisional ISR return, or the month's remittance of withholdings
+//     (MNE-001-912), in ONE transaction. Its two doors are `filing record`
+//     and, for an amended return, `filing correct` (MNE-001-629). Only the
+//     IVA credits an earlier balance (LIVA art. 6): on the other two a credit
+//     is refused by key.
+//   · A remittance of withholdings (migration 407) states how much of its
+//     amount payable is IVA withheld, and leaves no balance in favour: LIVA
+//     art. 1o.-A remits it with no credit, offset or reduction against it.
 //   · filedReturnInForce reads the last link of a period's chain: an amended
 //     return («complementaria», CFF art. 32) replaces the one before it, and
 //     the return in force is the one nobody replaces.
@@ -63,7 +67,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../../utils/error
 // tenant, so a foreign entity answers 404, never null and never a row.
 // ============================================================
 
-export type FiledReturnObligation = 'iva_monthly' | 'isr_provisional';
+export type FiledReturnObligation = 'iva_monthly' | 'isr_provisional' | 'withholdings';
 
 /** One earlier balance in favour the return credited, named by its acknowledgement. */
 export interface FiledReturnCreditInput {
@@ -74,7 +78,7 @@ export interface FiledReturnCreditInput {
 }
 
 export interface FiledReturnFiling {
-  /** The monthly IVA return, or the provisional ISR one (MNE-001-912), which credits no balance. */
+  /** The monthly IVA return, or one that credits no balance (MNE-001-912): the provisional ISR, or the withholdings remitted. */
   obligation: FiledReturnObligation;
   /** The month the return covers, YYYY-MM. */
   period: string;
@@ -87,6 +91,8 @@ export interface FiledReturnFiling {
   /** Decimal strings, zero or more, up to two places; never both above zero. Default 0. */
   amountPayable?: string;
   balanceInFavor?: string;
+  /** Withholdings only, and always there: how much of `amountPayable` is IVA withheld (LIVA art. 1o.-A), 0 when none. */
+  withheldVatPayable?: string;
   /** What was paid with this return's capture line, and when: both or neither. */
   amountPaid?: string;
   paidOn?: string;
@@ -116,13 +122,15 @@ export interface FiledReturn {
   captureLine: string | null;
   amountPayable: string;
   balanceInFavor: string;
+  /** How much of `amountPayable` is IVA withheld; null on a return that is not a remittance of withholdings. */
+  withheldVatPayable: string | null;
   amountPaid: string | null;
   paidOn: string | null;
   recordedAt: string;
   credits: FiledReturnCredit[];
 }
 
-const OBLIGATIONS: readonly FiledReturnObligation[] = ['iva_monthly', 'isr_provisional'];
+const OBLIGATIONS: readonly FiledReturnObligation[] = ['iva_monthly', 'isr_provisional', 'withholdings'];
 const ISO_MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
 /** DECIMAL(19,2): seventeen digits before the point and two after (migration 337). */
 const AMOUNT = /^\d{1,17}(\.\d{1,2})?$/;
@@ -434,16 +442,16 @@ async function writeFiling(c: pg.PoolClient, scope: EntityScope, f: FiledReturnF
     const ins = await c.query<{ id: string }>(
       `INSERT INTO filed_tax_returns
          (entity_id, obligation, period, return_type, replaces_return_id, filed_on, acknowledgement_number,
-          capture_line, amount_payable, balance_in_favor, amount_paid, paid_on, recorded_by)
+          capture_line, amount_payable, balance_in_favor, amount_paid, paid_on, recorded_by, withheld_vat_payable)
        SELECT le.id, $3, $4::date, $5, $6::uuid, $7::date, $8, $9, $10::numeric, $11::numeric, $12::numeric,
-              $13::date, $14::uuid
+              $13::date, $14::uuid, $15::numeric
          FROM legal_entities le
         WHERE le.id = $1 AND le.tenant_id = $2
        RETURNING id`,
       [scope.entityId, scope.tenantId, f.obligation, `${f.period}-01`, replaced ? 'amended' : 'original',
        replaced?.id ?? null, f.filedOn, f.acknowledgementNumber.trim(), f.captureLine?.trim() ?? null,
        f.amountPayable ?? '0', f.balanceInFavor ?? '0', f.amountPaid ?? null, f.paidOn ?? null,
-       f.recordedBy ?? null]
+       f.recordedBy ?? null, f.withheldVatPayable ?? null]
     );
     if (ins.rows.length !== 1) throw new NotFoundError('Entity', scope.entityId);
     id = ins.rows[0].id;
@@ -541,7 +549,7 @@ const RETURN_SELECT = `
          p.acknowledgement_number AS "replacesAcknowledgement", to_char(r.filed_on, 'YYYY-MM-DD') AS "filedOn",
          r.acknowledgement_number AS "acknowledgementNumber", r.capture_line AS "captureLine",
          r.amount_payable::text AS "amountPayable", r.balance_in_favor::text AS "balanceInFavor",
-         r.amount_paid::text AS "amountPaid", to_char(r.paid_on, 'YYYY-MM-DD') AS "paidOn",
+         r.withheld_vat_payable::text AS "withheldVatPayable", r.amount_paid::text AS "amountPaid", to_char(r.paid_on, 'YYYY-MM-DD') AS "paidOn",
          to_char(r.recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "recordedAt",
          ${CREDITS_OF_R} AS credits
     FROM filed_tax_returns r
@@ -582,6 +590,23 @@ function assertAmount(field: string, value: string | undefined): void {
   if (value !== undefined && !AMOUNT.test(value)) throw invalid(field, 'filed_return.amount_invalid', { value });
 }
 
+/** What only a remittance of withholdings states, and what it cannot leave (LIVA art. 1o.-A; the CHECK of migration 407). */
+function assertWithheldVat(f: FiledReturnFiling): void {
+  assertAmount('withheldVatPayable', f.withheldVatPayable);
+  if (f.obligation !== 'withholdings') {
+    if (f.withheldVatPayable !== undefined) {
+      throw invalid('withheldVatPayable', 'filed_return.withheld_vat_not_for_obligation', { obligation: f.obligation });
+    }
+    return;
+  }
+  if (Number(f.balanceInFavor ?? 0) > 0) throw invalid('balanceInFavor', 'filed_return.withholdings_in_favor', {});
+  if (f.withheldVatPayable === undefined) throw invalid('withheldVatPayable', 'filed_return.withheld_vat_required', {});
+  if (new Decimal(f.withheldVatPayable).greaterThan(f.amountPayable ?? '0')) {
+    throw invalid('withheldVatPayable', 'filed_return.withheld_vat_above_payable',
+      { withheldVat: f.withheldVatPayable, payable: f.amountPayable ?? '0' });
+  }
+}
+
 /**
  * The rules of one return that need no other row, said before Postgres
  * says them as a CHECK of migration 337.
@@ -590,7 +615,7 @@ function assertFiling(f: FiledReturnFiling): void {
   if (!OBLIGATIONS.includes(f.obligation)) {
     throw invalid('obligation', 'filed_return.obligation_invalid', { value: f.obligation, obligations: OBLIGATIONS.join(', ') });
   }
-  if (f.obligation === 'isr_provisional' && (f.credits ?? []).length > 0) {
+  if (f.obligation !== 'iva_monthly' && (f.credits ?? []).length > 0) {
     throw invalid('credits', 'filed_return.credits_not_for_obligation', { obligation: f.obligation });
   }
   assertPeriod(f.period);
@@ -613,6 +638,7 @@ function assertFiling(f: FiledReturnFiling): void {
   assertAmount('amountPayable', f.amountPayable);
   assertAmount('balanceInFavor', f.balanceInFavor);
   assertAmount('amountPaid', f.amountPaid);
+  assertWithheldVat(f);
   if (Number(f.amountPayable ?? 0) > 0 && Number(f.balanceInFavor ?? 0) > 0) {
     throw invalid('balanceInFavor', 'filed_return.payable_and_in_favor',
       { payable: f.amountPayable!, inFavor: f.balanceInFavor! });

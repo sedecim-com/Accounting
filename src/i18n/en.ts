@@ -7938,6 +7938,7 @@ export const EN = {
     'The closing pack stops matching the books once a figure changes: issue it again after re-closing.',
   'ledger.period.reopen.filed.obligation.iva_monthly': 'Monthly IVA',
   'ledger.period.reopen.filed.obligation.isr_provisional': 'Provisional ISR',
+  'ledger.period.reopen.filed.obligation.withholdings': 'Withholdings',
   'ledger.period.reopen.filed.return_type.original': 'original',
   'ledger.period.reopen.filed.return_type.amended': 'complementary',
   'ledger.period.reopen.filed.kind.catalogo': 'chart of accounts',
@@ -9959,14 +9960,16 @@ export const EN = {
   // ==== end of MNE-001-914 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
-    'Record a monthly IVA or provisional ISR return already filed in the SAT portal: its acuse, what it left payable or in favour, its payment and, for the IVA, the balances it credited',
-  'help.filing.record.option.form': 'which return it is: {forms} (iva the monthly IVA, isr the provisional ISR)',
+    'Record a monthly IVA, provisional ISR or withholdings return already filed in the SAT portal: its acuse, what it left payable or in favour, its payment and, for the IVA, the balances it credited',
+  'help.filing.record.option.form': 'which return it is: {forms} (iva the monthly IVA, isr the provisional ISR, withholdings the ISR and IVA withheld and remitted)',
   'help.filing.record.option.period': 'month the return covers',
   'help.filing.record.option.filed_on': 'day the return was filed (YYYY-MM-DD), after its month ends',
   'help.filing.record.option.acuse': 'operation number of the acknowledgement («acuse»): how the record names this return',
   'help.filing.record.option.capture_line': 'payment reference the SAT gave with the filing (the capture line), when the return has something to pay',
   'help.filing.record.option.payable': 'amount payable the return left, up to two decimals (use 0 for a return at zero)',
   'help.filing.record.option.in_favor': 'balance in favour the return left, up to two decimals; never together with --payable',
+  'help.filing.record.option.withheld_vat':
+    'withholdings only, and required there: how much of --payable is IVA withheld to vendors (LIVA art. 1o.-A), 0 when none; the rest is ISR',
   'help.filing.record.option.paid': 'what was paid with the capture line; goes with --paid-on',
   'help.filing.record.option.paid_on': 'day it was paid (YYYY-MM-DD), the day of the filing or later; goes with --paid',
   'help.filing.record.option.credit':
@@ -9980,7 +9983,9 @@ export const EN = {
     '  August: 8,000.00 of IVA less 3,000.00 credited from July, 5,000.00 payable and paid the next day:\n' +
     '    mnemosine filing record --form iva --period 2026-08 --filed-on 2026-09-15 --acuse OP-0801 --capture-line LC-0801 --payable 5000.00 --paid 5000.00 --paid-on 2026-09-16 --credit OP-0701:3000.00 --json\n' +
     '  January\'s provisional ISR, 12,000.00 payable and paid that day; the workpaper of February takes it as a payment already made (LISR art. 14 fr. III):\n' +
-    '    mnemosine filing record --form isr --period 2026-01 --filed-on 2026-02-17 --acuse OP-ISR-0101 --capture-line LC-ISR-0101 --payable 12000.00 --paid 12000.00 --paid-on 2026-02-17',
+    '    mnemosine filing record --form isr --period 2026-01 --filed-on 2026-02-17 --acuse OP-ISR-0101 --capture-line LC-ISR-0101 --payable 12000.00 --paid 12000.00 --paid-on 2026-02-17\n' +
+    '  March\'s withholdings, 2,067.00 remitted that day: 1,067.00 of IVA withheld to vendors and 1,000.00 of ISR:\n' +
+    '    mnemosine filing record --form withholdings --period 2026-03 --filed-on 2026-04-17 --acuse OP-RET-0301 --capture-line LC-RET-0301 --payable 2067.00 --withheld-vat 1067.00 --paid 2067.00 --paid-on 2026-04-17',
   'filing.record.form_invalid': '--form "{value}" is not a return this command records: use {forms}. Nothing was written.',
   'filing.record.period_invalid': '--period "{value}" is not a month: use YYYY-MM (for example 2026-08). Nothing was written.',
   'filing.record.date_invalid': '{flag} "{value}" is not a real day: use YYYY-MM-DD (for example 2026-09-15). Nothing was written.',
@@ -9989,6 +9994,7 @@ export const EN = {
   'filing.record.result_required': 'Say what the return left: --payable <amount> or --in-favor <amount> (--payable 0 for a return at zero). Nothing was written.',
   'filing.record.result_both': 'A return leaves an amount payable or a balance in favour, never both: give --payable or --in-favor, not the two. Nothing was written.',
   'filing.record.amount_invalid': '{flag} "{value}" is not an amount: use zero or more, with at most two decimals and no thousands separator (for example 5000.00). Nothing was written.',
+  'filing.record.withheld_vat_required': 'Missing --withheld-vat: say how much of --payable is IVA withheld to vendors (--withheld-vat 0 when the return remitted only ISR). Nothing was written.',
   'filing.record.payment_incomplete': 'Missing {missing}: a payment states both what was paid (--paid) and the day (--paid-on). Nothing was written.',
   'filing.record.credit_invalid': '--credit "{value}" is not valid: use <acuse>:<amount>, the acuse of the earlier return and the amount credited (for example OP-0701:3000.00). Nothing was written.',
   'filing.record.filed_on_in_future': '--filed-on {value} is after today ({today}): only a return already filed is recorded. Nothing was written.',
@@ -9997,7 +10003,7 @@ export const EN = {
   'filing.record.recorded': 'Recorded: {acuse} is the {period} return in force. Nothing was sent to the SAT.',
   // ==== MNE-001-629 · filing correct (issue #308) ====
   'help.filing.correct.description':
-    'Record an amended monthly IVA or provisional ISR return («complementaria») already filed in the SAT portal, linked to the return it replaces; both are kept',
+    'Record an amended monthly IVA, provisional ISR or withholdings return («complementaria») already filed in the SAT portal, linked to the return it replaces; both are kept',
   'help.filing.correct.option.replaces': 'acuse of the return in force this one replaces: the last one filed for that month',
   'help.filing.correct.footer':
     'This records an amended return a person already filed (CFF art. 32). It sends nothing to the SAT.\n' +
@@ -10387,6 +10393,10 @@ export const EN = {
   'income_tax_input.value_too_large': '"{value}" does not fit: a figure has at most fifteen digits before the point.',
   'income_tax_input.coefficient_zero': 'A profit coefficient of zero is not captured: a year with no profit gives none (LISR art. 14 fr. I). Record that its return gave none, and the payments use the last coefficient within five years.',
   'filed_return.credits_not_for_obligation': 'A {obligation} return credits no earlier balance in favour: crediting one is the monthly IVA\'s (LIVA art. 6). Nothing was written.',
+  'filed_return.withheld_vat_required': 'A remittance of withholdings states how much of its amount payable is IVA withheld, 0 when none: only that part may be credited in a later IVA return (LIVA art. 5o. fr. IV). Nothing was written.',
+  'filed_return.withheld_vat_not_for_obligation': 'A {obligation} return states no IVA withheld to vendors: that is remitted with the withholdings return of the month. Nothing was written.',
+  'filed_return.withheld_vat_above_payable': 'The IVA withheld, {withheldVat}, is part of the amount payable, {payable}: it cannot be above it. Nothing was written.',
+  'filed_return.withholdings_in_favor': 'A remittance of withholdings leaves no balance in favour: nothing is credited, offset or reduced against it (LIVA art. 1o.-A). Nothing was written.',
   'filed_return.obligation_invalid': '"{value}" is not an obligation of the record of filed returns: use {obligations}.',
   'filed_return.period_invalid': '"{value}" is not a month: use YYYY-MM (for example 2026-08).',
   'filed_return.filed_on_not_a_day': 'The filing date "{value}" is not a real day: use YYYY-MM-DD (for example 2026-09-15). Nothing was written.',

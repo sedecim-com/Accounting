@@ -68,6 +68,17 @@ describe('parseFilingRecord', () => {
     });
   });
 
+  it('MNE-001-912 part 2 · --form withholdings is the remittance of the month, with the part of it that is IVA', () => {
+    const march = { form: 'withholdings', period: '2026-03', filedOn: '2026-04-17', acuse: 'OP-SYN-RET0301', payable: '2067.00', withheldVat: '1067.00' };
+    expect(parseFilingRecord(march)).toEqual({
+      obligation: 'withholdings', period: '2026-03', filedOn: '2026-04-17', acknowledgementNumber: 'OP-SYN-RET0301',
+      amountPayable: '2067.00', withheldVatPayable: '1067.00',
+    });
+    expect(parseFilingRecord({ ...march, withheldVat: '0' })).toMatchObject({ withheldVatPayable: '0' });
+    expect(refusal({ ...march, withheldVat: undefined })).toEqual({ exit: 2, key: 'filing.record.withheld_vat_required' });
+    expect(refusal({ ...march, withheldVat: '-1' })).toEqual({ exit: 2, key: 'filing.record.amount_invalid' });
+  });
+
   it('a return at zero is stated with --payable 0', () => {
     expect(parseFilingRecord({ ...AUGUST, payable: '0', paid: undefined, paidOn: undefined, credit: undefined }))
       .toMatchObject({ amountPayable: '0' });
