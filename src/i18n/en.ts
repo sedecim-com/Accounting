@@ -1143,6 +1143,149 @@ export const EN = {
   'error.VALIDATION_ERROR.bank_statement.period_of_ends_before_start':
     'The period of {statement} ends on {end}, before it starts on {start}.',
   // ---- end of MNE-001-828 ----
+  // ---- MNE-001-829 · I9 by folder, part 2g: the bank file readers, src/services/banking/parsers (issue #1368) ----
+  // `error.VALIDATION_ERROR.bank_file.<case>` for a file that is refused whole, the code unchanged;
+  // `bank.reader.<reader>.<case>` for a warning of the read, and `bank.reader.date|amount.<case>` for why a cell was
+  // not read, which the warning of its line carries as `{reason}`. The tags and codes of camt.053 and MT940, the
+  // column names a profile declares and the values of the file are quoted as they are.
+  'bank.reader.warnings_left_out': '… and {count} more warnings, left out by the limit of {limit}.',
+  'bank.reader.text.utf16_le': 'The file came in UTF-16 LE (by its BOM).',
+  'bank.reader.text.utf16_be': 'The file came in UTF-16 BE (by its BOM); it was converted to LE to read it.',
+  'bank.reader.text.not_utf8_as_profile':
+    'It was read as UTF-8 because the profile requires it, but the file has bytes that UTF-8 does not explain: there are lost characters. Check the encoding of the profile.',
+  'bank.reader.text.read_as_latin1':
+    'The file is not valid UTF-8; it was read as Latin-1 (ISO-8859-1). If the bank exports in another encoding, set it in the profile.',
+  // a cell that holds a date
+  'bank.reader.date.empty': 'the date is empty',
+  'bank.reader.date.format_unknown': 'the profile declares a date format that is not understood: «{format}»',
+  'bank.reader.date.other_shape': '«{value}» does not have the shape «{format}»',
+  'bank.reader.date.month_unknown': '«{value}»: month not recognised',
+  'bank.reader.date.not_in_calendar': '«{value}» is not a date of the calendar',
+  'bank.reader.date.not_mmdd': '«{value}» is not an MMDD',
+  'bank.reader.date.ambiguous':
+    '«{value}» is ambiguous: day and month both fit. It was read as DD/MM ({date}). Declare `formatoFecha` in the profile so that it is not guessed.',
+  'bank.reader.date.not_a_date': '«{value}» is not recognised as a date',
+  // a cell that holds an amount
+  'bank.reader.amount.empty': 'the amount is empty',
+  'bank.reader.amount.no_digits': '«{value}» has no digits',
+  'bank.reader.amount.not_an_amount': '«{value}» does not read as an amount',
+  /** The cell and why it was not read, no words. */
+  'bank.reader.amount.value_because': '«{value}»: {reason}',
+  'bank.reader.amount.not_finite': '«{value}» is not a finite number',
+  'bank.reader.amount.does_not_fit':
+    '«{value}» does not fit in DECIMAL(19,4); it almost always means that something else was read as an amount',
+  'bank.reader.amount.rounded': '«{value}» had {decimals} decimals and the column keeps {kept}: it was rounded.',
+  'bank.reader.amount.charge': 'charge: {reason}',
+  'bank.reader.amount.credit': 'credit: {reason}',
+  'bank.reader.amount.both_sides':
+    'charge «{charge}» and credit «{credit}» both come with an amount; the row does not say which way the money moved',
+  'bank.reader.amount.neither_side': 'neither charge nor credit brings an amount',
+  'bank.reader.amount.zero_both_sides': 'the row brings charge and credit at zero; it was imported as a transaction of 0.00',
+  'bank.reader.amount.separator_contradicted':
+    'the profile declares «{separator}» as the decimal separator and the amount contradicts it',
+  'bank.reader.amount.ambiguous_separator':
+    '«{value}» is ambiguous (a single «{separator}» with three digits after it): it was read as a thousands separator. Set `separadorDecimal` in the profile so that it is not guessed.',
+  'bank.reader.amount.grouping':
+    'the grouping of thousands does not add up («{value}»); the separator chosen was not the right one',
+  // CSV
+  'error.VALIDATION_ERROR.bank_file.empty': 'The file is empty: it has not a single line to read.',
+  'error.VALIDATION_ERROR.bank_file.profile_does_not_match':
+    'Profile «{profile}» does not recognise this file: it did not find its required columns ({columns}) in the first {rows} rows.',
+  'bank.reader.csv.header_moved': 'Profile «{profile}» expects the header on row {expected} and it was found on row {found}.',
+  'bank.reader.csv.column_repeated': 'Column «{column}» appears more than once in the header; the first one was used.',
+  'bank.reader.csv.currency_assumed':
+    'The file states no currency; {currency} was assumed because profile «{profile}» says so. Check it if the account works in another currency.',
+  'bank.reader.csv.no_rows': 'The file has a header but no readable transaction row.',
+  'error.VALIDATION_ERROR.bank_file.no_profile':
+    'No profile recognises this file. Header seen: «{header, select, none {(empty file)} other {{header}}}». Profiles available: {profiles}. Set one with --profile or create the missing one with `bank format create --file <muestra>`.',
+  'error.VALIDATION_ERROR.bank_file.several_profiles':
+    'The file matches {count} profiles at once ({profiles}) and none is more specific. Choose one with --profile: importing with the wrong profile does not fail, it comes in crooked.',
+  'error.VALIDATION_ERROR.bank_file.profile_unknown': 'Profile «{profile}» does not exist. Available: {profiles}.',
+  'bank.reader.csv.row_left_out': 'Line {line}: {reason}. It was left out: «{row}».',
+  'bank.reader.line': 'Line {line}: {warning}',
+  'bank.reader.csv.value_date_unreadable': 'Line {line}: unreadable value date ({reason}); it was ignored.',
+  'bank.reader.csv.sign_unknown': 'the sign column says «{value}», which the profile does not recognise',
+  'bank.reader.csv.no_account_number':
+    'The account number was not found in the letterhead: the account identity check cannot be run with this file.',
+  'bank.reader.csv.newest_first':
+    'The file goes from the newest transaction to the oldest; the balances were derived from the ends by date, not by position.',
+  'bank.reader.csv.balance_missing':
+    'There is a balance column but its value is missing at one end of the period: the opening and closing balances were not derived.',
+  'bank.reader.csv.balances_derived':
+    'The file publishes no statement balances: they were DERIVED from the running balance (opening {opening}, closing {closing}). Confirm them against the paper statement before closing the reconciliation.',
+  'bank.reader.csv.open_quote': 'The file ends with a quote left open (from line {line}); the last row may have been cut wrong.',
+  // camt.053
+  'error.VALIDATION_ERROR.bank_file.other_camt':
+    'This XML declares «{namespace}», which is not camt.053. A camt.052 or a camt.054 brings no opening and closing balances, so it cannot enter as a statement.',
+  'bank.reader.camt053.no_namespace': 'The XML declares no camt namespace; it was read as camt.053 by its structure.',
+  'error.VALIDATION_ERROR.bank_file.xml_malformed':
+    'The file is not well-formed XML: {detail, select, none {invalid structure} other {{detail}}}{line, select, none {} other { (line {line})}}',
+  'error.VALIDATION_ERROR.bank_file.xml_invalid': 'The file is not valid XML: {detail}',
+  'error.VALIDATION_ERROR.bank_file.no_stmt': 'The XML holds no <Stmt> inside <BkToCstmrStmt>: it is not a camt.053.',
+  'bank.reader.camt053.several_statements':
+    'The file brings {count} statements (<Stmt>); the first one was read and {ignored} ignored. Split them into different files to import them all.',
+  'bank.reader.camt053.period_from_entries':
+    'The statement declares no period (<FrToDt>) and no date on its balances; the range of the transaction dates was taken, which may be shorter than the real period.',
+  'bank.reader.camt053.opening_not_opbd':
+    'The statement brings no OPBD opening balance; {code} was used as the opening balance.',
+  'bank.reader.camt053.no_opening':
+    'The statement brings no opening balance (neither OPBD nor PRCD): `bank_statements.opening_balance` will have to come from somewhere else.',
+  'bank.reader.camt053.closing_not_clbd':
+    'The statement brings no CLBD closing balance; {code} was used as the closing balance.',
+  'bank.reader.camt053.no_closing': 'The statement brings no closing balance (CLBD or CLAV).',
+  'bank.reader.camt053.balance_unreadable': 'Balance {code} could not be read: {reason}.',
+  'bank.reader.camt053.period_start_unreadable': 'The start date of the period could not be read: {reason}.',
+  'bank.reader.camt053.period_end_unreadable': 'The end date of the period could not be read: {reason}.',
+  'bank.reader.camt053.entry_not_booked':
+    '{entry} (ref {reference, select, none {no reference} other {{reference}}}) comes with Sts={status} and is not booked: it was left out. A camt.053 should only bring BOOK transactions; check whether what you exported was really a camt.052.',
+  'bank.reader.camt053.entry_no_direction':
+    '{entry}: CdtDbtInd says «{value, select, none {(nothing)} other {{value}}}»; with no direction there is no sign. It was left out.',
+  'bank.reader.camt053.entry_left_out': '{entry}: {reason}. It was left out.',
+  'bank.reader.camt053.entry_no_date': 'it brings no date',
+  'bank.reader.camt053.batch_entry':
+    '{entry} (ref {reference, select, none {no reference} other {{reference}}}) is a batch entry with {count} transactions; it was imported as ONE transaction and the detail was kept in raw_data.',
+  // MT940
+  'error.VALIDATION_ERROR.bank_file.not_mt940':
+    'The file does not look like an MT940: no :61: field (transaction) and no :60F: (opening balance) was found.',
+  'bank.reader.mt940.several_statements':
+    'The file brings {count} statements (:20: repeated); the first one was read and {ignored} ignored. Split them to import them all.',
+  'bank.reader.mt940.tag_unknown':
+    'The file brings :{tag}: fields that this reader does not interpret (first seen on line {line}); they were ignored.',
+  'bank.reader.mt940.period_from_entries':
+    'A balance with its date is missing; the period was taken from the range of the transactions, which may be shorter than the real period of the statement.',
+  'bank.reader.mt940.no_balance':
+    'The file does not bring the {which, select, opening {opening} other {closing}} balance (:{tag}:).',
+  'bank.reader.mt940.balance_unreadable':
+    'Line {line}: the {which, select, opening {opening} other {closing}} balance could not be read: «{value}».',
+  'bank.reader.mt940.balance_intermediate':
+    'The {which, select, opening {opening} other {closing}} balance comes as :{tag}: (intermediate): the file is one page of a longer statement, not the whole statement.',
+  'bank.reader.mt940.two_currencies':
+    'The opening ({opening}) and closing ({closing}) balances come in different currencies; that of the opening one was kept.',
+  'bank.reader.mt940.orphan_86':
+    'Line {line}: there is a :86: before the first transaction; it is information of the statement, not of a line, and it was ignored.',
+  'bank.reader.mt940.bad_61': 'Line {line}: field :61: does not have the expected shape. It was left out: «{value}».',
+  'bank.reader.mt940.line_left_out': 'Line {line}: {reason}. It was left out.',
+  'bank.reader.mt940.value_date_used': 'Line {line}: {reason}; the value date was used.',
+  // the formats, and what a format of the catalogue lacks
+  'bank.reader.format.csv':
+    'With profiles per bank. It brings no balances: they are derived from the running balance when the profile maps that column.',
+  'bank.reader.format.camt053': 'ISO 20022. It brings OPBD/CLBD balances, the period and the electronic sequence.',
+  'bank.reader.format.mt940': 'SWIFT. It brings :60F:/:62F: balances with date and currency.',
+  'bank.reader.format.ofx':
+    'OFX 1.x (SGML) and 2.x (XML). It brings the ledger balance at the close and the FITID of each transaction.',
+  'bank.reader.format.qfx': 'OFX with Intuit\'s INTU.* elements; it is read with the same reader as OFX.',
+  'bank.reader.format.mt942':
+    'Intraday report. No reader, and besides it brings NO closing balance: it cannot write a bank_statements by itself.',
+  'bank.reader.format.camt054': 'Credit/debit notification, not a statement: it brings no balances. No reader.',
+  'bank.reader.format.bai2': 'US treasury format. No reader: it has not been written.',
+  'bank.reader.format.xlsx': 'It would need a dependency that reads spreadsheets, and the project does not have one.',
+  'error.VALIDATION_ERROR.bank_file.format_not_recognised':
+    'The format of the file is not recognised. Say it with --format (today these are read: {formats}).',
+  'error.VALIDATION_ERROR.bank_file.format_without_reader':
+    'Format «{format}» is in the catalogue but has no reader yet: {note} Today these are read: {formats}.',
+  'error.VALIDATION_ERROR.bank_file.format_unknown':
+    '«{format}» is not a statement format. Formats of the catalogue: {formats}.',
+  // ---- end of MNE-001-829 ----
 
   // ---- MNE-001-727 · I9 by folder, part 4: the refusals of src/services/fiscal that were Spanish prose (issue #151) ----
   // `error.<CODE>.<area>.<case>`, codes, statuses and fields unchanged. The

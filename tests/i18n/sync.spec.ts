@@ -127,6 +127,8 @@ const IDENTICAL_BY_DESIGN = new Set<TranslationKey>([
   'bank.reconciliation.finding.line',
   // One finding of a statement check in a list: its name and its text, no words (MNE-001-828).
   'bank.statement.check.line',
+  // The amount cell of a bank file and why it was not read, no words (MNE-001-829).
+  'bank.reader.amount.value_because',
 ]);
 
 // ---- §1 · Las claves -------------------------------------------------

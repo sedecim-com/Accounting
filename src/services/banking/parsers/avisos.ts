@@ -11,37 +11,37 @@ import type { KeyedText } from '../../../utils/errors.js';
  * hubo.
  */
 export interface ColectorAvisos {
-  agregar(mensaje: string | KeyedText): void;
+  agregar(mensaje: KeyedText): void;
   /**
    * Agrega el mensaje UNA sola vez por clave. Para lo que se repite por
    * naturaleza: una etiqueta MT940 desconocida aparece en cada línea del
    * archivo y decirlo trescientas veces no añade nada a decirlo una.
    */
-  agregarUnaVez(clave: string, mensaje: string | KeyedText): void;
-  listar(): (string | KeyedText)[];
+  agregarUnaVez(clave: string, mensaje: KeyedText): void;
+  listar(): KeyedText[];
   total(): number;
 }
 
 export function crearAvisos(max = 200): ColectorAvisos {
-  const mensajes: (string | KeyedText)[] = [];
+  const mensajes: KeyedText[] = [];
   const vistas = new Set<string>();
   let total = 0;
 
   return {
-    agregar(mensaje: string | KeyedText): void {
+    agregar(mensaje: KeyedText): void {
       total++;
       if (mensajes.length < max) mensajes.push(mensaje);
     },
-    agregarUnaVez(clave: string, mensaje: string | KeyedText): void {
+    agregarUnaVez(clave: string, mensaje: KeyedText): void {
       if (vistas.has(clave)) return;
       vistas.add(clave);
       this.agregar(mensaje);
     },
-    listar(): (string | KeyedText)[] {
+    listar(): KeyedText[] {
       if (total <= mensajes.length) return [...mensajes];
       return [
         ...mensajes,
-        `… y ${total - mensajes.length} avisos más, omitidos por el tope de ${max}.`,
+        { key: 'bank.reader.warnings_left_out', params: { count: total - mensajes.length, limit: max } },
       ];
     },
     total(): number {

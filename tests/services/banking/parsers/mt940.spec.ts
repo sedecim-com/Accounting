@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { leerMt940 } from '../../../../src/services/banking/parsers/mt940.js';
-import { textIn, ValidationError } from '../../../../src/utils/errors.js';
+import { textIn, ValidationError, type KeyedText } from '../../../../src/utils/errors.js';
+
+/** The warnings of a read travel by key; what is asserted here is the English a reader gets. */
+const inEnglish = (warnings: KeyedText[]): string => warnings.map((w) => textIn(w, 'en')).join(' ');
 
 const EXTRACTO = [
   ':20:STMT260131',
@@ -112,9 +115,9 @@ describe('leerMt940', () => {
       ].join('\n')
     );
     expect(extracto.lineas).toHaveLength(1);
-    const aviso = extracto.avisos.find((a) => textIn(a, 'en').startsWith('Línea 3'));
-    expect(aviso).toMatch(/no tiene la forma esperada/);
-    expect(aviso).toMatch(/BASURA-SIN-FORMA/);
+    const aviso = extracto.avisos.find((a) => textIn(a, 'en').startsWith('Line 3'));
+    expect(textIn(aviso!, 'en')).toMatch(/does not have the expected shape/);
+    expect(textIn(aviso!, 'en')).toMatch(/BASURA-SIN-FORMA/);
   });
 
   it('avisa una sola vez por etiqueta desconocida, no una vez por línea', () => {
@@ -130,10 +133,10 @@ describe('leerMt940', () => {
         ':62F:C260131MXN10,00',
       ].join('\n')
     );
-    const desconocidas = extracto.avisos.filter((a) => textIn(a, 'en').includes('no interpreta'));
+    const desconocidas = extracto.avisos.filter((a) => textIn(a, 'en').includes('does not interpret'));
     expect(desconocidas).toHaveLength(2);
-    expect(desconocidas.join(' ')).toMatch(/:64:/);
-    expect(desconocidas.join(' ')).toMatch(/:65:/);
+    expect(inEnglish(desconocidas)).toMatch(/:64:/);
+    expect(inEnglish(desconocidas)).toMatch(/:65:/);
   });
 
   it('avisa de que un :60M: es una página, no el estado completo', () => {
@@ -141,7 +144,7 @@ describe('leerMt940', () => {
       [':20:X', ':60M:C260101MXN10,00', ':61:260105C10,00NTRFR1', ':86:X', ':62M:C260115MXN20,00'].join('\n')
     );
     expect(extracto.saldoInicial).toBe('10.00');
-    expect(extracto.avisos.join(' ')).toMatch(/intermedio/);
+    expect(inEnglish(extracto.avisos)).toMatch(/intermediate/);
   });
 
   it('lee el primero de varios extractos y dice cuántos ignoró', () => {
@@ -162,19 +165,19 @@ describe('leerMt940', () => {
     );
     expect(extracto.lineas.map((l) => l.descripcion)).toEqual(['PRIMERO']);
     expect(extracto.numeroDeEstado).toBe('UNO');
-    expect(extracto.avisos.join(' ')).toMatch(/2 extractos .*se ignoraron 1/);
+    expect(inEnglish(extracto.avisos)).toMatch(/2 statements .*1 ignored/);
   });
 
   it('avisa cuando falta un saldo y toma el periodo de los movimientos', () => {
     const extracto = leerMt940([':20:X', ':61:260105C10,00NTRFR1', ':86:UNO'].join('\n'));
     expect(extracto.saldoFinal).toBeUndefined();
     expect(extracto.periodoInicio).toBe('2026-01-05');
-    expect(extracto.avisos.join(' ')).toMatch(/no trae el saldo de cierre/);
+    expect(inEnglish(extracto.avisos)).toMatch(/does not bring the closing balance/);
   });
 
   it('se niega con lo que no es un MT940, y con el archivo vacío', () => {
     expect(() => leerMt940('hola\nmundo')).toThrow(ValidationError);
-    expect(() => leerMt940('hola\nmundo')).toThrow(/no parece un MT940/);
-    expect(() => leerMt940('')).toThrow(/vacío/);
+    expect(() => leerMt940('hola\nmundo')).toThrow(/does not look like an MT940/);
+    expect(() => leerMt940('')).toThrow(/is empty/);
   });
 });

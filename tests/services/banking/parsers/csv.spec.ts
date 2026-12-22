@@ -2,7 +2,10 @@ import { describe, it, expect } from 'vitest';
 import { leerCsv, detectarPerfilCsv } from '../../../../src/services/banking/parsers/csv.js';
 import { PERFILES_CSV } from '../../../../src/services/banking/parsers/perfiles-csv.js';
 import type { PerfilCsv } from '../../../../src/services/banking/parsers/tipos.js';
-import { textIn, ValidationError } from '../../../../src/utils/errors.js';
+import { textIn, ValidationError, type KeyedText } from '../../../../src/utils/errors.js';
+
+/** The warnings of a read travel by key; what is asserted here is the English a reader gets. */
+const inEnglish = (warnings: KeyedText[]): string => warnings.map((w) => textIn(w, 'en')).join(' ');
 
 // ============================================================
 // Los ficheros de ejemplo van EN LÍNEA. Un extracto de banco en un archivo
@@ -122,7 +125,7 @@ describe('leerCsv · perfil bbva-mx', () => {
     // 98 765.44 es el saldo DESPUÉS del primer movimiento (−1 234.56).
     expect(extracto.saldoInicial).toBe('100000.00');
     expect(extracto.saldoFinal).toBe('100615.44');
-    expect(extracto.avisos.join(' ')).toMatch(/se DERIVARON del saldo corrido/);
+    expect(inEnglish(extracto.avisos)).toMatch(/they were DERIVED from the running balance/);
   });
 
   it('acota el periodo con las fechas de las líneas', () => {
@@ -134,7 +137,7 @@ describe('leerCsv · perfil bbva-mx', () => {
   it('avisa de que la moneda es una suposición del perfil, no un dato del archivo', () => {
     const extracto = leerCsv(BBVA);
     expect(extracto.moneda).toBe('MXN');
-    expect(extracto.avisos.join(' ')).toMatch(/se asumió MXN/);
+    expect(inEnglish(extracto.avisos)).toMatch(/MXN was assumed/);
   });
 
   it('guarda la fila original completa en `crudo`, para raw_data', () => {
@@ -177,7 +180,7 @@ describe('leerCsv · perfil santander-mx', () => {
     const sinCuenta = SANTANDER.replace('CUENTA: 014180000123456789', 'SUCURSAL: CENTRO');
     const extracto = leerCsv(sinCuenta);
     expect(extracto.cuentaDeclarada).toBeUndefined();
-    expect(extracto.avisos.join(' ')).toMatch(/prueba de identidad/);
+    expect(inEnglish(extracto.avisos)).toMatch(/account identity check/);
   });
 });
 
@@ -195,28 +198,28 @@ describe('leerCsv · perfil generico', () => {
     );
 
     expect(extracto.lineas).toHaveLength(2);
-    const aviso = extracto.avisos.find((a) => textIn(a, 'en').startsWith('Línea 3'));
+    const aviso = extracto.avisos.find((a) => textIn(a, 'en').startsWith('Line 3'));
     expect(aviso).toBeDefined();
-    expect(aviso).toMatch(/no se reconoce como fecha/);
-    expect(aviso).toMatch(/no-es-fecha,BASURA,-50.00,850.00/);
+    expect(textIn(aviso!, 'en')).toMatch(/is not recognised as a date/);
+    expect(textIn(aviso!, 'en')).toMatch(/no-es-fecha,BASURA,-50.00,850.00/);
   });
 
   it('rechaza la fila cuyo importe no se puede leer, sin ponerla en cero', () => {
     const extracto = leerCsv(generico(['2026-01-05,PAGO,PENDIENTE,900.00']));
     expect(extracto.lineas).toHaveLength(0);
-    expect(extracto.avisos.join(' ')).toMatch(/no se lee como importe/);
+    expect(inEnglish(extracto.avisos)).toMatch(/does not read as an amount/);
   });
 
   it('confiesa la fecha ambigua en el aviso de la línea', () => {
     const extracto = leerCsv(generico(['03/04/2026,PAGO,-100.00,900.00']));
     expect(extracto.lineas[0].fecha).toBe('2026-04-03');
-    expect(extracto.avisos.join(' ')).toMatch(/Línea 2: «03\/04\/2026» es ambigua/);
+    expect(inEnglish(extracto.avisos)).toMatch(/Line 2: «03\/04\/2026» is ambiguous/);
   });
 
   it('confiesa el separador de miles adivinado', () => {
     const extracto = leerCsv(generico(['2026-01-05,PAGO,-1.234,900.00']));
     expect(extracto.lineas[0].importe).toBe('-1234.00');
-    expect(extracto.avisos.join(' ')).toMatch(/ambiguo/);
+    expect(inEnglish(extracto.avisos)).toMatch(/ambiguous/);
   });
 
   it('deriva los saldos por FECHA cuando el archivo viene del más nuevo al más viejo', () => {
@@ -225,7 +228,7 @@ describe('leerCsv · perfil generico', () => {
     );
     expect(extracto.saldoInicial).toBe('950.00');
     expect(extracto.saldoFinal).toBe('1050.00');
-    expect(extracto.avisos.join(' ')).toMatch(/más reciente al más antiguo/);
+    expect(inEnglish(extracto.avisos)).toMatch(/newest transaction to the oldest/);
   });
 
   it('ignora el pie de página del banco sin llamarlo fila corrupta', () => {
@@ -233,13 +236,13 @@ describe('leerCsv · perfil generico', () => {
       generico(['2026-01-05,PAGO,-100.00,900.00', 'TOTAL DE MOVIMIENTOS: 1'])
     );
     expect(extracto.lineas).toHaveLength(1);
-    expect(extracto.avisos.filter((a) => textIn(a, 'en').startsWith('Línea'))).toHaveLength(0);
+    expect(extracto.avisos.filter((a) => textIn(a, 'en').startsWith('Line'))).toHaveLength(0);
   });
 
   it('lee un archivo con encabezado y sin movimientos, y lo dice', () => {
     const extracto = leerCsv('fecha,descripcion,importe');
     expect(extracto.lineas).toHaveLength(0);
-    expect(extracto.avisos.join(' ')).toMatch(/ninguna fila de movimiento legible/);
+    expect(inEnglish(extracto.avisos)).toMatch(/no readable transaction row/);
     expect(extracto.periodoInicio).toBeUndefined();
   });
 
@@ -256,8 +259,8 @@ describe('leerCsv · perfil generico', () => {
 describe('leerCsv · el archivo que no se puede leer', () => {
   it('se niega con el archivo vacío', () => {
     expect(() => leerCsv('')).toThrow(ValidationError);
-    expect(() => leerCsv('   \n\n  ')).toThrow(/vacío/);
-    expect(() => leerCsv(Buffer.alloc(0))).toThrow(/vacío/);
+    expect(() => leerCsv('   \n\n  ')).toThrow(/is empty/);
+    expect(() => leerCsv(Buffer.alloc(0))).toThrow(/is empty/);
   });
 
   it('se niega con un encabezado desconocido en vez de importar cero líneas', () => {
@@ -265,7 +268,7 @@ describe('leerCsv · el archivo que no se puede leer', () => {
   });
 
   it('se niega cuando el perfil pedido no existe, enumerando los que sí', () => {
-    expect(() => leerCsv(BANORTE, { perfil: 'inventado' })).toThrow(/No existe el perfil/);
+    expect(() => leerCsv(BANORTE, { perfil: 'inventado' })).toThrow(/Profile «inventado» does not exist/);
     expect(() => leerCsv(BANORTE, { perfil: 'inventado' })).toThrow(/generico/);
   });
 
@@ -277,7 +280,7 @@ describe('leerCsv · el archivo que no se puede leer', () => {
       error = e;
     }
     expect(error).toBeInstanceOf(ValidationError);
-    expect((error as ValidationError).message).toMatch(/no reconoce este archivo/);
+    expect((error as ValidationError).message).toMatch(/does not recognise this file/);
     expect((error as ValidationError).message).toMatch(/cargo=retiro\|retiros/);
   });
 });

@@ -729,12 +729,12 @@ describe('normalizarExtracto', () => {
 
   it('conserva los avisos del lector y añade los suyos', () => {
     const n = normalizarExtracto(
-      leido({ saldoInicial: '0', avisos: ['fila 7 ilegible, se omitió'] }),
+      leido({ saldoInicial: '0', avisos: [{ key: 'bank.reader.csv.no_rows' }] }),
       CUENTA_MXN,
       null,
       {}
     );
-    expect(n.avisos[0]).toBe('fila 7 ilegible, se omitió');
+    expect(n.avisos[0]).toEqual({ key: 'bank.reader.csv.no_rows' });
     expect(n.avisos.length).toBeGreaterThan(1);
   });
 });

@@ -984,6 +984,135 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.bank_statement.period_of_ends_before_start':
     'El periodo de {statement} termina el {end}, antes de empezar el {start}.',
   // ---- end of MNE-001-828 ----
+  // ---- MNE-001-829 · I9 by folder, part 2g: the bank file readers, src/services/banking/parsers; see en.ts ----
+  'bank.reader.warnings_left_out': '… y {count} avisos más, omitidos por el tope de {limit}.',
+  'bank.reader.text.utf16_le': 'El archivo venía en UTF-16 LE (por su BOM).',
+  'bank.reader.text.utf16_be': 'El archivo venía en UTF-16 BE (por su BOM); se convirtió a LE para leerlo.',
+  'bank.reader.text.not_utf8_as_profile':
+    'Se leyó como UTF-8 porque el perfil lo exige, pero el archivo tiene bytes que UTF-8 no explica: hay caracteres perdidos. Revisa la codificación del perfil.',
+  'bank.reader.text.read_as_latin1':
+    'El archivo no es UTF-8 válido; se leyó como Latin-1 (ISO-8859-1). Si el banco exporta en otra codificación, fíjala en el perfil.',
+  'bank.reader.date.empty': 'la fecha viene vacía',
+  'bank.reader.date.format_unknown': 'el perfil declara un formato de fecha que no se entiende: «{format}»',
+  'bank.reader.date.other_shape': '«{value}» no tiene la forma «{format}»',
+  'bank.reader.date.month_unknown': '«{value}»: mes no reconocido',
+  'bank.reader.date.not_in_calendar': '«{value}» no es una fecha del calendario',
+  'bank.reader.date.not_mmdd': '«{value}» no es un MMDD',
+  'bank.reader.date.ambiguous':
+    '«{value}» es ambigua: día y mes caben los dos. Se leyó como DD/MM ({date}). Declara `formatoFecha` en el perfil para que no se adivine.',
+  'bank.reader.date.not_a_date': '«{value}» no se reconoce como fecha',
+  'bank.reader.amount.empty': 'el importe viene vacío',
+  'bank.reader.amount.no_digits': '«{value}» no tiene dígitos',
+  'bank.reader.amount.not_an_amount': '«{value}» no se lee como importe',
+  'bank.reader.amount.value_because': '«{value}»: {reason}',
+  'bank.reader.amount.not_finite': '«{value}» no es un número finito',
+  'bank.reader.amount.does_not_fit':
+    '«{value}» no cabe en DECIMAL(19,4); casi siempre significa que se leyó como importe algo que no lo era',
+  'bank.reader.amount.rounded': '«{value}» traía {decimals} decimales y la columna guarda {kept}: se redondeó.',
+  'bank.reader.amount.charge': 'cargo: {reason}',
+  'bank.reader.amount.credit': 'abono: {reason}',
+  'bank.reader.amount.both_sides':
+    'cargo «{charge}» y abono «{credit}» vienen los dos con importe; la fila no dice en qué sentido se movió el dinero',
+  'bank.reader.amount.neither_side': 'ni cargo ni abono traen importe',
+  'bank.reader.amount.zero_both_sides': 'la fila trae cargo y abono en cero; se importó como movimiento de 0.00',
+  'bank.reader.amount.separator_contradicted':
+    'el perfil declara «{separator}» como separador decimal y el importe lo contradice',
+  'bank.reader.amount.ambiguous_separator':
+    '«{value}» es ambiguo (un solo «{separator}» con tres dígitos detrás): se leyó como separador de miles. Fija `separadorDecimal` en el perfil para que no se adivine.',
+  'bank.reader.amount.grouping': 'la agrupación de miles no cuadra («{value}»); el separador decidido no era el correcto',
+  'error.VALIDATION_ERROR.bank_file.empty': 'El archivo está vacío: no tiene ni una línea que leer.',
+  'error.VALIDATION_ERROR.bank_file.profile_does_not_match':
+    'El perfil «{profile}» no reconoce este archivo: no encontró sus columnas requeridas ({columns}) en las primeras {rows} filas.',
+  'bank.reader.csv.header_moved':
+    'El perfil «{profile}» espera el encabezado en la fila {expected} y se encontró en la {found}.',
+  'bank.reader.csv.column_repeated': 'La columna «{column}» aparece más de una vez en el encabezado; se usó la primera.',
+  'bank.reader.csv.currency_assumed':
+    'El archivo no declara moneda; se asumió {currency} porque lo dice el perfil «{profile}». Verifícalo si la cuenta opera en otra divisa.',
+  'bank.reader.csv.no_rows': 'El archivo tiene encabezado pero ninguna fila de movimiento legible.',
+  'error.VALIDATION_ERROR.bank_file.no_profile':
+    'Ningún perfil reconoce este archivo. Encabezado visto: «{header, select, none {(archivo vacío)} other {{header}}}». Perfiles disponibles: {profiles}. Fija uno con --profile o crea el que falta con `bank format create --file <muestra>`.',
+  'error.VALIDATION_ERROR.bank_file.several_profiles':
+    'El archivo casa con {count} perfiles a la vez ({profiles}) y ninguno es más específico. Elige uno con --profile: importar con el perfil equivocado no falla, entra torcido.',
+  'error.VALIDATION_ERROR.bank_file.profile_unknown': 'No existe el perfil «{profile}». Disponibles: {profiles}.',
+  'bank.reader.csv.row_left_out': 'Línea {line}: {reason}. Se omitió: «{row}».',
+  'bank.reader.line': 'Línea {line}: {warning}',
+  'bank.reader.csv.value_date_unreadable': 'Línea {line}: fecha valor ilegible ({reason}); se ignoró.',
+  'bank.reader.csv.sign_unknown': 'la columna de signo dice «{value}», que el perfil no reconoce',
+  'bank.reader.csv.no_account_number':
+    'No se encontró el número de cuenta en el membrete: la prueba de identidad de cuenta no podrá correrse con este archivo.',
+  'bank.reader.csv.newest_first':
+    'El archivo viene del movimiento más reciente al más antiguo; los saldos se derivaron de los extremos por fecha, no por posición.',
+  'bank.reader.csv.balance_missing':
+    'Hay columna de saldo pero falta el valor en algún extremo del periodo: no se derivaron los saldos de apertura y cierre.',
+  'bank.reader.csv.balances_derived':
+    'El archivo no publica saldos de estado: se DERIVARON del saldo corrido (inicial {opening}, final {closing}). Confírmalos contra el estado en papel antes de cerrar la conciliación.',
+  'bank.reader.csv.open_quote':
+    'El archivo termina con una comilla sin cerrar (desde la línea {line}); la última fila puede haber quedado mal cortada.',
+  'error.VALIDATION_ERROR.bank_file.other_camt':
+    'Este XML declara «{namespace}», que no es camt.053. Un camt.052 o un camt.054 no traen saldos de apertura y cierre, así que no pueden entrar como estado de cuenta.',
+  'bank.reader.camt053.no_namespace': 'El XML no declara espacio de nombres camt; se leyó como camt.053 por su estructura.',
+  'error.VALIDATION_ERROR.bank_file.xml_malformed':
+    'El archivo no es XML bien formado: {detail, select, none {estructura inválida} other {{detail}}}{line, select, none {} other { (línea {line})}}',
+  'error.VALIDATION_ERROR.bank_file.xml_invalid': 'El archivo no es XML válido: {detail}',
+  'error.VALIDATION_ERROR.bank_file.no_stmt': 'El XML no contiene ningún <Stmt> dentro de <BkToCstmrStmt>: no es un camt.053.',
+  'bank.reader.camt053.several_statements':
+    'El archivo trae {count} estados (<Stmt>); se leyó el primero y se ignoraron {ignored}. Sepáralos en archivos distintos para importarlos todos.',
+  'bank.reader.camt053.period_from_entries':
+    'El estado no declara periodo (<FrToDt>) ni fecha en sus saldos; se tomó el rango de las fechas de los movimientos, que puede ser más corto que el periodo real.',
+  'bank.reader.camt053.opening_not_opbd': 'El estado no trae saldo de apertura OPBD; se usó {code} como saldo inicial.',
+  'bank.reader.camt053.no_opening':
+    'El estado no trae saldo de apertura (ni OPBD ni PRCD): `bank_statements.opening_balance` tendrá que venir de otra parte.',
+  'bank.reader.camt053.closing_not_clbd': 'El estado no trae saldo de cierre CLBD; se usó {code} como saldo final.',
+  'bank.reader.camt053.no_closing': 'El estado no trae saldo de cierre (CLBD ni CLAV).',
+  'bank.reader.camt053.balance_unreadable': 'El saldo {code} no se pudo leer: {reason}.',
+  'bank.reader.camt053.period_start_unreadable': 'La fecha de inicio del periodo no se pudo leer: {reason}.',
+  'bank.reader.camt053.period_end_unreadable': 'La fecha de fin del periodo no se pudo leer: {reason}.',
+  'bank.reader.camt053.entry_not_booked':
+    '{entry} (ref {reference, select, none {sin referencia} other {{reference}}}) viene con Sts={status} y no contabilizado: se excluyó. Un camt.053 sólo debería traer movimientos BOOK; revisa si lo que exportaste era en realidad un camt.052.',
+  'bank.reader.camt053.entry_no_direction':
+    '{entry}: CdtDbtInd dice «{value, select, none {(nada)} other {{value}}}»; sin sentido no hay signo. Se omitió.',
+  'bank.reader.camt053.entry_left_out': '{entry}: {reason}. Se omitió.',
+  'bank.reader.camt053.entry_no_date': 'no trae fecha',
+  'bank.reader.camt053.batch_entry':
+    '{entry} (ref {reference, select, none {sin referencia} other {{reference}}}) es un asiento por lote con {count} transacciones; se importó como UN movimiento y el detalle quedó en raw_data.',
+  'error.VALIDATION_ERROR.bank_file.not_mt940':
+    'El archivo no parece un MT940: no se encontró ningún campo :61: (movimiento) ni :60F: (saldo de apertura).',
+  'bank.reader.mt940.several_statements':
+    'El archivo trae {count} extractos (:20: repetido); se leyó el primero y se ignoraron {ignored}. Sepáralos para importarlos todos.',
+  'bank.reader.mt940.tag_unknown':
+    'El archivo trae campos :{tag}: que este lector no interpreta (visto por primera vez en la línea {line}); se ignoraron.',
+  'bank.reader.mt940.period_from_entries':
+    'Falta algún saldo con su fecha; el periodo se tomó del rango de los movimientos, que puede ser más corto que el periodo real del estado.',
+  'bank.reader.mt940.no_balance': 'El archivo no trae el saldo de {which, select, opening {apertura} other {cierre}} (:{tag}:).',
+  'bank.reader.mt940.balance_unreadable':
+    'Línea {line}: el saldo de {which, select, opening {apertura} other {cierre}} no se pudo leer: «{value}».',
+  'bank.reader.mt940.balance_intermediate':
+    'El saldo de {which, select, opening {apertura} other {cierre}} viene como :{tag}: (intermedio): el archivo es una página de un extracto más largo, no el estado completo.',
+  'bank.reader.mt940.two_currencies':
+    'Los saldos de apertura ({opening}) y cierre ({closing}) vienen en monedas distintas; se conservó la de apertura.',
+  'bank.reader.mt940.orphan_86':
+    'Línea {line}: hay un :86: antes del primer movimiento; es información del estado, no de una línea, y se ignoró.',
+  'bank.reader.mt940.bad_61': 'Línea {line}: el campo :61: no tiene la forma esperada. Se omitió: «{value}».',
+  'bank.reader.mt940.line_left_out': 'Línea {line}: {reason}. Se omitió.',
+  'bank.reader.mt940.value_date_used': 'Línea {line}: {reason}; se usó la fecha valor.',
+  'bank.reader.format.csv':
+    'Con perfiles por banco. No trae saldos: se derivan del saldo corrido cuando el perfil mapea esa columna.',
+  'bank.reader.format.camt053': 'ISO 20022. Trae saldos OPBD/CLBD, periodo y secuencia electrónica.',
+  'bank.reader.format.mt940': 'SWIFT. Trae saldos :60F:/:62F: con fecha y moneda.',
+  'bank.reader.format.ofx': 'OFX 1.x (SGML) y 2.x (XML). Trae el saldo contable al cierre y el FITID de cada movimiento.',
+  'bank.reader.format.qfx': 'OFX con los elementos INTU.* de Intuit; se lee con el mismo lector que OFX.',
+  'bank.reader.format.mt942':
+    'Informe intradía. Sin lector, y además NO trae saldo de cierre: no puede escribir un bank_statements por sí solo.',
+  'bank.reader.format.camt054': 'Notificación de abono/cargo, no estado de cuenta: no trae saldos. Sin lector.',
+  'bank.reader.format.bai2': 'Formato de tesorería estadounidense. Sin lector: no se ha escrito.',
+  'bank.reader.format.xlsx': 'Necesitaría una dependencia de lectura de hoja de cálculo, y el proyecto no la tiene.',
+  'error.VALIDATION_ERROR.bank_file.format_not_recognised':
+    'No se reconoce el formato del archivo. Dilo con --format (hoy se leen: {formats}).',
+  'error.VALIDATION_ERROR.bank_file.format_without_reader':
+    'El formato «{format}» está en el catálogo pero todavía no tiene lector: {note} Hoy se leen: {formats}.',
+  'error.VALIDATION_ERROR.bank_file.format_unknown':
+    '«{format}» no es un formato de estado de cuenta. Formatos del catálogo: {formats}.',
+  // ---- end of MNE-001-829 ----
   // ---- MNE-001-727 · I9 by folder, part 4: the refusals of src/services/fiscal; see en.ts ----
   'error.POLICY_VALUE_UNKNOWN.fiscal_reader':
     'La política {policy} vale "{value}" y este lector sólo entiende {known}. Corrígela en mnemosine pending.',

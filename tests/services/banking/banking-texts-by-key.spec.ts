@@ -40,6 +40,7 @@ import {
 } from '../../../src/services/banking/treasury-posting.js';
 import { normalizarExtracto } from '../../../src/services/banking/bank-statement-service.js';
 import { runStatementChecks } from '../../../src/services/banking/statement-checks.js';
+import { analizarFecha, analizarImporte, combinarCargoAbono, leerExtracto } from '../../../src/services/banking/parsers/index.js';
 import type { ExtractoLeido } from '../../../src/services/banking/parsers/tipos.js';
 import { textIn, type AppError } from '../../../src/utils/errors.js';
 
@@ -67,6 +68,9 @@ const NEW_TWIN = new Map<string, string>([
   ['bank.statement.check.line', 'a check name and a finding, no words'],
 ]);
 
+/** The one row with no words: the cell of a bank file and, after it, why it was not read. */
+const WORDLESS = 'bank.reader.amount.value_because';
+
 describe.each(Object.keys(BEFORE))('%s: the Spanish of before, and an English that says as much', (task) => {
   it('every row reads in Spanish byte for byte what its site wrote', () => {
     for (const { key, params, es } of BEFORE[task]) expect(t(key, params, 'es'), key).toBe(es);
@@ -75,7 +79,7 @@ describe.each(Object.keys(BEFORE))('%s: the Spanish of before, and an English th
   it('the English is another text and carries every value the Spanish carries', () => {
     for (const { key, params, es } of BEFORE[task]) {
       const english = t(key, params, 'en');
-      expect(english, key).not.toBe(es);
+      if (key !== WORDLESS) expect(english, key).not.toBe(es);
       for (const value of Object.values(params).map(String)) {
         if (es.includes(value) && /^<|\d/.test(value)) expect(english, `${key}: ${value}`).toContain(value);
       }
@@ -220,9 +224,9 @@ describe('MNE-001-828 · the import and the seven checks, by key', () => {
   });
 
   it('what the import deduces leaves by key, after the reader\'s own warnings', () => {
-    const warnings = normalize({ avisos: ['row 7'] }, { saldoFinalEsperado: '110.00' })().avisos;
-    expect(warnings.map((a) => (typeof a === 'string' ? a : a.key))).toEqual([
-      'row 7', 'bank.import.warning.period_deduced', 'bank.import.warning.opening_deduced',
+    const warnings = normalize({ avisos: [{ key: 'bank.reader.csv.no_rows' }] }, { saldoFinalEsperado: '110.00' })().avisos;
+    expect(warnings.map((a) => a.key)).toEqual([
+      'bank.reader.csv.no_rows', 'bank.import.warning.period_deduced', 'bank.import.warning.opening_deduced',
       'bank.import.warning.closing_asserted', 'bank.import.warning.currency_assumed',
     ]);
     expect(textIn(warnings[4], 'en')).toBe('the file states no currency; that of the account was assumed (MXN)');
@@ -245,5 +249,60 @@ describe('MNE-001-828 · the import and the seven checks, by key', () => {
     expect(finding.detalle).toEqual({
       key: 'bank.statement.check.moneda.other_currency', params: { currency: 'USD', account: 'Operativa', accountCurrency: 'MXN' },
     });
+  });
+});
+
+describe('MNE-001-829 · the bank file readers, by key', () => {
+  const key = (name: string) => `error.VALIDATION_ERROR.bank_file.${name}` as TranslationKey;
+  const both = (text: Parameters<typeof textIn>[0]) => [textIn(text, 'en'), textIn(text, 'es')];
+
+  it('a file refused whole: empty in each format, broken XML, no profile and no reader', async () => {
+    for (const format of ['csv', 'camt053', 'mt940']) {
+      await refuses(() => leerExtracto('', { formato: format }), key('empty'), {}, 'The file is empty', 'El archivo está vacío');
+    }
+    await refuses(() => leerExtracto('<Document><BkToCstmrStmt>', { formato: 'camt053' }), key('xml_malformed'),
+      { detail: expect.any(String) as unknown as string, line: '1' }, /^The file is not well-formed XML: .* \(line 1\)$/,
+      /^El archivo no es XML bien formado: .* \(línea 1\)$/);
+    await refuses(() => leerExtracto('COL_A,COL_B,COL_C\n1,2,3', { formato: 'csv' }), key('no_profile'),
+      { header: 'COL_A,COL_B,COL_C', profiles: expect.stringContaining('generico') as unknown as string },
+      'Header seen: «COL_A,COL_B,COL_C»', 'Encabezado visto: «COL_A,COL_B,COL_C»');
+    const pending = await caught(() => leerExtracto('x', { formato: 'bai2' }));
+    expect(pending.messageKey?.key).toBe(key('format_without_reader'));
+    expect(pending.message).toContain('has no reader yet: US treasury format. No reader: it has not been written. Today these are read: csv');
+    expect(pending.localized('es')).toContain(
+      'todavía no tiene lector: Formato de tesorería estadounidense. Sin lector: no se ha escrito. Hoy se leen: csv');
+  });
+
+  it('a cell that was not read says why, and the warning of its line carries the reason', () => {
+    const date = analizarFecha('31/02/2026', 'DD/MM/YYYY');
+    expect(!date.ok && date.motivo).toEqual({ key: 'bank.reader.date.not_in_calendar', params: { value: '31/02/2026' } });
+    const amount = combinarCargoAbono('1,23,456', '', { separadorDecimal: '.' });
+    expect(!amount.ok && both(amount.motivo)).toEqual([
+      'charge: «1,23,456»: the grouping of thousands does not add up («1,23,456»); the separator chosen was not the right one',
+      'cargo: «1,23,456»: la agrupación de miles no cuadra («1,23,456»); el separador decidido no era el correcto',
+    ]);
+    const statement = leerExtracto('fecha,descripcion,importe,saldo\n2026-07-01,A,10.00,10.00\nayer,B,5.00,15.00', { formato: 'csv' });
+    const left = statement.avisos.find((w) => w.key === 'bank.reader.csv.row_left_out');
+    expect(left && both(left)).toEqual([
+      'Line 3: «ayer» is not recognised as a date. It was left out: «ayer,B,5.00,15.00».',
+      'Línea 3: «ayer» no se reconoce como fecha. Se omitió: «ayer,B,5.00,15.00».',
+    ]);
+  });
+
+  it('a warning of an amount that was read is a key too', () => {
+    const read = analizarImporte('1.23456', { separadorDecimal: '.' });
+    expect(read.ok && read.avisos).toEqual([
+      { key: 'bank.reader.amount.rounded', params: { value: '1.23456', decimals: 5, kept: 4 } },
+    ]);
+  });
+
+  it('a list of warnings cut by its limit says how many it left out', () => {
+    const rows = Array.from({ length: 4 }, (_, i) => `x${i},B,5.00,15.00`).join('\n');
+    const warnings = leerExtracto(
+      `fecha,descripcion,importe,saldo\n2026-07-01,A,10.00,10.00\n${rows}`, { formato: 'csv', maxAvisos: 2 }).avisos;
+    const last = warnings[warnings.length - 1];
+    expect(last.key).toBe('bank.reader.warnings_left_out');
+    expect(both(last)[0]).toMatch(/^… and \d+ more warnings, left out by the limit of 2\.$/);
+    expect(both(last)[1]).toMatch(/^… y \d+ avisos más, omitidos por el tope de 2\.$/);
   });
 });

@@ -50,15 +50,12 @@ export function leerMt940(entrada: string | Buffer, opciones: OpcionesMt940 = {}
   decodificado.avisos.forEach((a) => avisos.agregar(a));
 
   if (decodificado.texto.trim() === '') {
-    throw new ValidationError('El archivo está vacío: no tiene ni una línea que leer.');
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_file.empty' });
   }
 
   const campos = trocear(decodificado.texto);
   if (campos.length === 0 || !campos.some((c) => c.etiqueta === '61' || c.etiqueta === '60F')) {
-    throw new ValidationError(
-      'El archivo no parece un MT940: no se encontró ningún campo :61: (movimiento) ni :60F: ' +
-        '(saldo de apertura).'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_file.not_mt940' });
   }
 
   // Un archivo con varios :20: son varios extractos consecutivos —páginas del
@@ -66,10 +63,7 @@ export function leerMt940(entrada: string | Buffer, opciones: OpcionesMt940 = {}
   // saldos de apertura, así que se lee el primero y se dice cuántos hay.
   const inicios = campos.filter((c) => c.etiqueta === '20');
   if (inicios.length > 1) {
-    avisos.agregar(
-      `El archivo trae ${inicios.length} extractos (:20: repetido); se leyó el primero y se ` +
-        `ignoraron ${inicios.length - 1}. Sepáralos para importarlos todos.`
-    );
+    avisos.agregar({ key: 'bank.reader.mt940.several_statements', params: { count: inicios.length, ignored: inicios.length - 1 } });
   }
   const delPrimero = inicios.length > 1 ? campos.slice(0, indiceDe(campos, inicios[1])) : campos;
 
@@ -89,7 +83,7 @@ export function leerMt940(entrada: string | Buffer, opciones: OpcionesMt940 = {}
     if (!CONOCIDAS.has(campo.etiqueta)) {
       avisos.agregarUnaVez(
         `etiqueta:${campo.etiqueta}`,
-        `El archivo trae campos :${campo.etiqueta}: que este lector no interpreta (visto por primera vez en la línea ${campo.linea}); se ignoraron.`
+        { key: 'bank.reader.mt940.tag_unknown', params: { tag: campo.etiqueta, line: campo.linea } }
       );
     }
   }
@@ -99,10 +93,7 @@ export function leerMt940(entrada: string | Buffer, opciones: OpcionesMt940 = {}
     if (fechas.length > 0) {
       extracto.periodoInicio ??= fechas.reduce((a, b) => (a < b ? a : b));
       extracto.periodoFin ??= fechas.reduce((a, b) => (a > b ? a : b));
-      avisos.agregar(
-        'Falta algún saldo con su fecha; el periodo se tomó del rango de los movimientos, que ' +
-          'puede ser más corto que el periodo real del estado.'
-      );
+      avisos.agregar({ key: 'bank.reader.mt940.period_from_entries' });
     }
   }
 
@@ -151,16 +142,20 @@ function leerSaldos(campos: Campo[], extracto: ExtractoLeido, avisos: ColectorAv
   const apertura = campos.find((c) => c.etiqueta === '60F') ?? campos.find((c) => c.etiqueta === '60M');
   const cierre = campos.find((c) => c.etiqueta === '62F') ?? campos.find((c) => c.etiqueta === '62M');
 
-  const leido = (campo: Campo | undefined, cual: string): SaldoMt940 | undefined => {
+  const leido = (campo: Campo | undefined, cual: 'opening' | 'closing'): SaldoMt940 | undefined => {
     if (!campo) {
-      avisos.agregar(`El archivo no trae el saldo de ${cual} (:${cual === 'apertura' ? '60F' : '62F'}:).`);
+      avisos.agregar({
+        key: 'bank.reader.mt940.no_balance',
+        params: { which: cual, tag: cual === 'opening' ? '60F' : '62F' },
+      });
       return undefined;
     }
     const saldo = leerSaldo(campo.valor);
     if (!saldo) {
-      avisos.agregar(
-        `Línea ${campo.linea}: el saldo de ${cual} no se pudo leer: «${recortar(campo.valor)}».`
-      );
+      avisos.agregar({
+        key: 'bank.reader.mt940.balance_unreadable',
+        params: { line: campo.linea, which: cual, value: recortar(campo.valor) },
+      });
       return undefined;
     }
     // :60M: y :62M: son saldos INTERMEDIOS: el extracto viene paginado y este
@@ -168,16 +163,13 @@ function leerSaldos(campos: Campo[], extracto: ExtractoLeido, avisos: ColectorAv
     // la cadena de saldos que lo compare con el estado anterior tiene derecho a
     // saberlo.
     if (campo.etiqueta.endsWith('M')) {
-      avisos.agregar(
-        `El saldo de ${cual} viene como :${campo.etiqueta}: (intermedio): el archivo es una página ` +
-          'de un extracto más largo, no el estado completo.'
-      );
+      avisos.agregar({ key: 'bank.reader.mt940.balance_intermediate', params: { which: cual, tag: campo.etiqueta } });
     }
     return saldo;
   };
 
-  const a = leido(apertura, 'apertura');
-  const c = leido(cierre, 'cierre');
+  const a = leido(apertura, 'opening');
+  const c = leido(cierre, 'closing');
 
   if (a) {
     extracto.saldoInicial = a.valor;
@@ -189,10 +181,7 @@ function leerSaldos(campos: Campo[], extracto: ExtractoLeido, avisos: ColectorAv
     extracto.periodoFin = c.fecha;
     extracto.moneda ??= c.moneda;
     if (a && a.moneda !== c.moneda) {
-      avisos.agregar(
-        `Los saldos de apertura (${a.moneda}) y cierre (${c.moneda}) vienen en monedas distintas; ` +
-          'se conservó la de apertura.'
-      );
+      avisos.agregar({ key: 'bank.reader.mt940.two_currencies', params: { opening: a.moneda, closing: c.moneda } });
     }
   }
 }
@@ -243,8 +232,7 @@ function leerMovimientos(campos: Campo[], avisos: ColectorAvisos): LineaLeida[] 
     if (campo.etiqueta === '86' && lineas.length === 0) {
       avisos.agregarUnaVez(
         'descripcion-huerfana',
-        `Línea ${campo.linea}: hay un :86: antes del primer movimiento; es información del estado, ` +
-          'no de una línea, y se ignoró.'
+        { key: 'bank.reader.mt940.orphan_86', params: { line: campo.linea } }
       );
       return;
     }
@@ -253,9 +241,7 @@ function leerMovimientos(campos: Campo[], avisos: ColectorAvisos): LineaLeida[] 
     const [primera, ...suplementarias] = campo.valor.split('\n');
     const m = LINEA_61.exec(primera.trim());
     if (!m) {
-      avisos.agregar(
-        `Línea ${campo.linea}: el campo :61: no tiene la forma esperada. Se omitió: «${recortar(primera)}».`
-      );
+      avisos.agregar({ key: 'bank.reader.mt940.bad_61', params: { line: campo.linea, value: recortar(primera) } });
       return;
     }
 
@@ -263,7 +249,11 @@ function leerMovimientos(campos: Campo[], avisos: ColectorAvisos): LineaLeida[] 
 
     const fechaValor = analizarFecha(yymmdd, 'YYMMDD');
     if (!fechaValor.ok) {
-      avisos.agregar(`Línea ${campo.linea}: ${fechaValor.motivo}. Se omitió.`);
+      avisos.agregar({
+        key: 'bank.reader.mt940.line_left_out',
+        params: { line: campo.linea },
+        lists: { reason: { join: '', items: [fechaValor.motivo] } },
+      });
       return;
     }
 
@@ -271,12 +261,20 @@ function leerMovimientos(campos: Campo[], avisos: ColectorAvisos): LineaLeida[] 
     if (mmdd) {
       const operacion = fechaDeOperacionMt940(fechaValor.valor, mmdd);
       if (operacion.ok) fecha = operacion.valor;
-      else avisos.agregar(`Línea ${campo.linea}: ${operacion.motivo}; se usó la fecha valor.`);
+      else avisos.agregar({
+        key: 'bank.reader.mt940.value_date_used',
+        params: { line: campo.linea },
+        lists: { reason: { join: '', items: [operacion.motivo] } },
+      });
     }
 
     const importe = analizarImporte(importeCrudo, { separadorDecimal: ',' });
     if (!importe.ok) {
-      avisos.agregar(`Línea ${campo.linea}: ${importe.motivo}. Se omitió.`);
+      avisos.agregar({
+        key: 'bank.reader.mt940.line_left_out',
+        params: { line: campo.linea },
+        lists: { reason: { join: '', items: [importe.motivo] } },
+      });
       return;
     }
 

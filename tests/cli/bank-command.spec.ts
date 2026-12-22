@@ -1278,7 +1278,7 @@ describe('bank statement import', () => {
       respImport
     );
     expect(r.exitCode).toBe(4);
-    expect((r.errs[0] as Error).message).toMatch(/no es un formato de estado de cuenta/);
+    expect((r.errs[0] as Error).message).toMatch(/is not a statement format/);
   });
 
   it('un formato del catálogo sin lector dice «espera», no «corrige»', async () => {
@@ -1286,7 +1286,7 @@ describe('bank statement import', () => {
       ['bank', 'statement', 'import', archivo, '--account', ACC, '--format', 'bai2'],
       respImport
     );
-    expect((r.errs[0] as Error).message).toMatch(/está en el catálogo pero todavía no tiene lector/);
+    expect((r.errs[0] as Error).message).toMatch(/is in the catalogue but has no reader yet/);
   });
 
   it('sin archivos, error de uso', async () => {
@@ -1295,6 +1295,37 @@ describe('bank statement import', () => {
       respImport
     );
     expect(r.exitCode, 'ENOENT del lector de archivo, no un 0 silencioso').not.toBe(0);
+  });
+
+  /** What an import warns on stderr under `locale`. */
+  const warningsOf = async (locale: string, file: string, ...flags: string[]): Promise<string> => {
+    const previous = process.env.MNEMOSINE_LOCALE;
+    process.env.MNEMOSINE_LOCALE = locale;
+    const chunks: string[] = [];
+    const original = process.stderr.write.bind(process.stderr);
+    process.stderr.write = ((c: string | Uint8Array) => chunks.push(String(c)) > 0) as typeof process.stderr.write;
+    try {
+      const r = await run(['bank', 'statement', 'import', file, '--account', ACC, ...flags], respImport);
+      expect(r.errs).toEqual([]);
+      expect(r.exitCode).toBe(0);
+    } finally {
+      process.stderr.write = original;
+      if (previous === undefined) delete process.env.MNEMOSINE_LOCALE;
+      else process.env.MNEMOSINE_LOCALE = previous;
+    }
+    return chunks.join('');
+  };
+
+  // MNE-001-829: the reader's own warnings, a rejected row and its reason included.
+  it('a CSV row that was not read says so in the reader\'s language', async () => {
+    const csv = join(dir, 'agosto.csv');
+    writeFileSync(csv, ['fecha,descripcion,importe,saldo', '2026-08-01,Deposito,10.00,10.00', 'ayer,Cargo,-5.00,5.00'].join('\n'), 'utf8');
+    const english = await warningsOf('en-US', csv);
+    expect(english).toContain('Line 3: «ayer» is not recognised as a date. It was left out: «ayer,Cargo,-5.00,5.00».');
+    expect(english).toContain('they were DERIVED from the running balance');
+    const spanish = await warningsOf('es-MX', csv);
+    expect(spanish).toContain('Línea 3: «ayer» no se reconoce como fecha. Se omitió: «ayer,Cargo,-5.00,5.00».');
+    expect(spanish).toContain('se DERIVARON del saldo corrido');
   });
 
   // MNE-001-828: the warnings of an import follow the reader, the OFX ones included (they were English for everyone).
@@ -1314,22 +1345,9 @@ describe('bank statement import', () => {
       ].join('\n'),
       'utf8'
     );
-    const previous = process.env.MNEMOSINE_LOCALE;
-    process.env.MNEMOSINE_LOCALE = locale;
-    const chunks: string[] = [];
-    const original = process.stderr.write.bind(process.stderr);
-    process.stderr.write = ((c: string | Uint8Array) => chunks.push(String(c)) > 0) as typeof process.stderr.write;
-    try {
-      const r = await run(['bank', 'statement', 'import', ofx, '--account', ACC, '--closing-balance', '100.00'], respImport);
-      expect(r.errs).toEqual([]);
-      expect(r.exitCode).toBe(0);
-    } finally {
-      process.stderr.write = original;
-      if (previous === undefined) delete process.env.MNEMOSINE_LOCALE;
-      else process.env.MNEMOSINE_LOCALE = previous;
-    }
-    expect(chunks.join('')).toMatch(reader);
-    expect(chunks.join('')).toMatch(importer);
+    const warned = await warningsOf(locale, ofx, '--closing-balance', '100.00');
+    expect(warned).toMatch(reader);
+    expect(warned).toMatch(importer);
   });
 
   // MNE-001-671 (#770): every line conflicts on its native bank id, so none

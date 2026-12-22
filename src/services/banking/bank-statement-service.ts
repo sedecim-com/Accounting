@@ -189,7 +189,7 @@ export interface ResultadoImportacion {
   /** What the panel said to do with them. */
   overlapPolicy: OverlapPolicy;
   /** Lo que el lector ignoró, adivinó o derivó, más lo que añade el importador. */
-  avisos: (string | KeyedText)[];
+  avisos: KeyedText[];
   hallazgos: HallazgoEstado[];
   ensayo: boolean;
 }
@@ -411,7 +411,7 @@ export interface EstadoNormalizado {
   saldoInicial: string;
   saldoFinal: string;
   cuentaDeclarada: string | null;
-  avisos: (string | KeyedText)[];
+  avisos: KeyedText[];
 }
 
 /**
@@ -448,7 +448,7 @@ export function normalizarExtracto(
       params: { account: cuenta.account_name, format: leido.formato },
     });
   }
-  const avisos: (string | KeyedText)[] = [...(leido.avisos ?? [])];
+  const avisos: KeyedText[] = [...(leido.avisos ?? [])];
   const formato = leido.formato;
   if (!(FORMATOS_VALIDOS as readonly string[]).includes(formato)) {
     throw new ValidationError({
