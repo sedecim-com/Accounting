@@ -68,7 +68,7 @@ const NOVEMBER_2026 = {
 };
 const OLD_AGE: Record<string, string> = { uma_3_00: '0.06026', uma_above_4_00: '0.07513' };
 const CLASS_I = {
-  registration: 'A1234567890',
+  registration: 'A1234567895',
   windows: [{ seq: 1, kind: 'class_mean' as const, riskClass: 1, premiumPercent: '0.54355', from: '2026-03-01', to: '2027-02-28', source: 'synthetic' }],
 };
 const PERIOD = { pay_frequency: 'quincenal' as const, tax_year: 2026, taxable_wages: 0, period_start: '2026-11-01', period_end: '2026-11-15' };
