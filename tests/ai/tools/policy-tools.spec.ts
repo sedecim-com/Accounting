@@ -918,7 +918,12 @@ describe('the panel fits its size budget and says what it leaves out (#747)', ()
     // The notice comes right after the mandate, where no cut can reach it.
     expect(Object.keys(panel).slice(0, 2)).toEqual(['how_to_use', 'list_incomplete']);
     const listed = panel.policies.map((p) => p.key);
-    expect(listed.length).toBeGreaterThan(POLICY_CATALOG.length);
+    // Past the limit the rows listed are what the budget leaves beside the
+    // named tail: about 144 with 300 extra keys whatever the catalog holds, so
+    // they no longer outnumber a catalog of 145 keys (MNE-001-915). The alarm
+    // for the real catalog is the 40-key headroom test above (#747); this one
+    // holds the measured floor, which a heavier row would break.
+    expect(listed.length).toBeGreaterThanOrEqual(140);
     expect(panel.not_listed!.length).toBeGreaterThan(0);
     expect([...listed, ...panel.not_listed!]).toEqual(rows.map((r) => r.key));
     expect(panel.list_incomplete).toContain(

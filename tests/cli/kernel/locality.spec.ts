@@ -224,6 +224,8 @@ describe('the locality baseline', () => {
       'entry support list': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-595: a new leaf declares its locality. It only writes the database, and --yes answers its confirmation.
       'entry trace record': local({ remote: 'server' }),
+      // MNE-001-915 · it reads the IVA paper and writes one draft to the database only.
+      'filing post': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-1000: it only writes the database, and --yes answers its confirmation.
       'vendor-credit unapply': local({ remote: 'server' }),
       // MNE-001-1220: it only writes the database, and --yes answers its confirmation.
