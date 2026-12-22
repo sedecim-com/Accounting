@@ -1060,7 +1060,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       expect(stopped).toMatchObject({ escrito: false, asiento: null });
       const untied = (stopped['findings'] as Record<string, string>[]).find((f) => f['regla'] === 'APE-DETALLE-NO-CUADRA');
       expect(untied).toMatchObject({ numCta: '2110', severidad: 'bloquea' });
-      expect(untied?.['mensaje']).toContain('faltan 1.00');
+      expect(untied?.['mensaje']).toContain('1.00 is missing');
       // The bill is the one reason: the pair is named, and blocks nothing.
       const blocking = (r: Record<string, unknown>): string[] => (r['findings'] as Record<string, string>[])
         .filter((f) => f['severidad'] === 'bloquea').map((f) => `${f['regla']} ${f['numCta']}`);

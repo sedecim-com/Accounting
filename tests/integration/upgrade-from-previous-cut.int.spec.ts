@@ -52,6 +52,7 @@ const ROOT = path.join(__dirname, '..', '..');
 const RELEASE_POINTS = path.join(ROOT, 'tests', 'fixtures', 'release-points');
 const MIGRATIONS = path.join(ROOT, 'src', 'database', 'migrations');
 const HARDENING = path.join(ROOT, 'src', 'database', 'rls-policies.sql');
+/** NOBYPASSRLS: under RLS, 172 stopped this climb until it opened each tenant. */
 const OWNER = 'mnemosine_owner';
 const DATABASE = `mnem_upgrade_${randomBytes(4).toString('hex')}`;
 

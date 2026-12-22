@@ -321,6 +321,7 @@ const BENCHED: Record<string, string> = {
   '085': 'migration-085-under-rls.int.spec.ts',
   '102': 'migration-102-under-rls.int.spec.ts',
   '104': 'migration-104-under-rls.int.spec.ts',
+  '172': 'upgrade-from-previous-cut.int.spec.ts',
   '325': 'migration-325-under-rls.int.spec.ts',
   '328': 'migration-328-under-rls.int.spec.ts',
   '334': 'migration-334-under-rls.int.spec.ts',

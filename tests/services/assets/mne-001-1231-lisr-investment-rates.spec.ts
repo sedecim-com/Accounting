@@ -78,7 +78,10 @@ describe('the help of asset category create', () => {
     expect(lines.map((l) => l.trim().split(/\s+/)[0])).toEqual([...LISR_RATE_NAMES]);
     for (const line of lines) {
       const [name, fraction] = /^ {4}(\S+)\s+(fr\. [^:]+):/.exec(line)?.slice(1) ?? [];
-      expect(LISR_MAX_RATES.get(name)?.basis, line).toMatch(new RegExp(`^LISR art\\. 3[345], ${fraction.replace(/[.)]/g, '\\$&')}(:|$)`));
+      // The basis is «LISR art. 34, fr. X», alone or followed by «: …».
+      const basis = LISR_MAX_RATES.get(name)?.basis ?? '';
+      expect(basis, line).toMatch(/^LISR art\. 3[345], /);
+      expect(basis.split(', ').slice(1).join(', ').split(':')[0], line).toBe(fraction);
     }
   });
 });
