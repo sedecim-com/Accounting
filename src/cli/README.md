@@ -381,7 +381,12 @@ encryption at rest is already done right.
 npm run mnemosine -- sat cred add --cer efirma.cer --key efirma.key
 npm run mnemosine -- sat cred add --cer e.cer --key e.key --no-unattended --max-diario 4
 
-npm run mnemosine -- sat cred status    # validity, policy, last use, vault health
+npm run mnemosine -- sat cred status    # validity, policy, last use, live approval, vault health
+
+# Unattended use: a person at a terminal reads what it covers and types the RFC.
+# Once lapses in 72 h, always in 12 months; --yes approves nothing.
+npm run mnemosine -- sat unattended approve --always
+npm run mnemosine -- sat unattended withdraw --reason "we download by hand"
 npm run mnemosine -- sat cred audit     # who decrypted, when, what for, outcome
 npm run mnemosine -- sat cred revoke    # cryptographic deletion from the vault
 ```

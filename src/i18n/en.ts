@@ -8475,6 +8475,68 @@ export const EN = {
   'fiscal_mx.sat.cred.revoke.cancelled': 'Cancelled.',
   /** The revocation finished. */
   'fiscal_mx.sat.cred.revoke.done': 'Credential revoked and material deleted from the vault.',
+  /**
+   * What a person reads before approving the unattended use of the credential (#441). Its version is
+   * UNATTENDED_CONSENT_VERSION (src/services/fiscal-credentials/unattended-grants.ts): a change here, in either
+   * language, raises it; tests/cli/sat-unattended-command.spec.ts holds the two together.
+   */
+  'fiscal_mx.sat.unattended.consent_text': `You are about to approve that a scheduled run uses this entity's SAT e.firma with nobody present.
+
+WHAT YOU APPROVE
+  · The run signs with the e.firma to ask the SAT for the list (metadata) of the CFDI this entity
+    issued and received, and to collect that list.
+  · Nothing else. It does not download XML, so it does not spend the SAT's limit of requests for
+    life. It does not seal or sign any document, and it does not file anything.
+  · It is for this entity and for the e.firma stored today. No other entity is included.
+
+HOW LONG IT LASTS
+  · Once: one run asks the SAT, and later runs only collect what it asked for. It lapses 72 hours
+    after you approve it.
+  · Always: every run may ask, until you withdraw it. It lapses after 12 months.
+  · Both end if the e.firma expires, is revoked, or is stored again.
+
+WHAT IS RECORDED
+  · Who approved it and when, and each use of the e.firma, with this approval. You can read it with
+    "mnemosine sat cred audit".
+  · You can withdraw it at any time with "mnemosine sat unattended withdraw". The run's next
+    call to the SAT is then denied.`,
+  /** Neither --once nor --always, or both. */
+  'fiscal_mx.sat.unattended.pick_one': 'Say for how long: --once or --always, one of the two.',
+  /** --yes was passed to approve. */
+  'fiscal_mx.sat.unattended.yes_approves_nothing':
+    '--yes does not approve this: a person reads the text and types the RFC of the entity. Run it again without --yes.',
+  /** No terminal: a pipe, a cron job or a script. */
+  'fiscal_mx.sat.unattended.no_terminal':
+    'Only a person at a terminal can approve this, and there is no terminal here. Nothing was approved.',
+  /** Below the text. `mode` is once | always, `by` the email of whoever approves. */
+  'fiscal_mx.sat.unattended.about_to':
+    'You approve {mode, select, once {ONE run} other {EVERY run}} for {entity}, as {by} (text {version}).',
+  /** The typed act. */
+  'fiscal_mx.sat.unattended.prompt': 'Type the RFC of the entity to approve',
+  /** Nothing was typed. */
+  'fiscal_mx.sat.unattended.cancelled': 'Cancelled. Nothing was approved.',
+  /** The receipt's first line. */
+  'fiscal_mx.sat.unattended.approved': 'Unattended use approved for {entity}',
+  /** One approval. `id` is its first eight characters, `at` and `until` are timestamps. */
+  'fiscal_mx.sat.unattended.line':
+    '{id} · {mode, select, once {once} other {always}} · approved by {by} ({verified, select, yes {verified session} other {declared, nobody checked it}}) on {at} · lapses {until} · text {version}',
+  /** States of an approval, after its line. */
+  'fiscal_mx.sat.unattended.live': 'live',
+  'fiscal_mx.sat.unattended.over': 'over',
+  'fiscal_mx.sat.unattended.withdrawn': 'withdrawn on {at} by {by}: {reason}',
+  /** `sat unattended withdraw` with a blank --reason. */
+  'fiscal_mx.sat.unattended.reason_empty': '--reason says why it is withdrawn, and it is empty.',
+  'fiscal_mx.sat.unattended.withdraw_done':
+    'Withdrawn for {entity}. No run may use its e.firma with nobody present; a run in course is denied at its next call.',
+  'fiscal_mx.sat.unattended.withdraw_nothing': 'There is no approval to withdraw for {entity}.',
+  /** `sat cred status`, below a credential that allows unattended use. */
+  'fiscal_mx.sat.cred.status.approval': 'unattended approval: {approval}',
+  'fiscal_mx.sat.cred.status.approval_none':
+    'none. A scheduled run cannot use it until a person approves with: {command}',
+  /** `sat cred audit`, on an access made under an approval: the id of its line. */
+  'fiscal_mx.sat.cred.audit.under': 'approval {id}',
+  /** `sat cred audit`, above the approvals. */
+  'fiscal_mx.sat.cred.audit.approvals': 'Approvals of unattended use',
   /** Why `sat download check` needs no idempotency key. */
   'fiscal_mx.sat.download.check.key_unneeded': 'asking the state again is harmless and records the latest state',
   /** Why `sat package download` needs no idempotency key. */
@@ -14136,6 +14198,25 @@ export const EN = {
   'help.sat.cred.audit.description': 'Credential access history (who used it, when and what for)',
   'help.sat.cred.audit.option.entity': 'Legal entity',
   'help.sat.cred.audit.option.limit': 'How many events to show',
+  'help.sat.unattended.description': 'Approval for a scheduled run to use the e.firma with nobody present',
+  'help.sat.unattended.option.entity': 'Legal entity',
+  'help.sat.unattended.approve.description':
+    'Approves that a scheduled run asks the SAT for the list (metadata) of the CFDI with nobody present; a person at a terminal types the RFC',
+  'help.sat.unattended.approve.option.once': 'One run asks and later ones collect; it lapses in 72 hours',
+  'help.sat.unattended.approve.option.always': 'Every run asks until you withdraw it; it lapses in 12 months',
+  'help.sat.unattended.approve.option.user': 'Who approves: an owner or an administrator of the entity',
+  'help.sat.unattended.withdraw.description':
+    'Withdraws the approval; the next call of a run to the SAT is denied',
+  'help.sat.unattended.withdraw.option.reason': 'Why it is withdrawn; it stays in the record',
+  'help.sat.unattended.withdraw.option.user': 'Who withdraws it',
+  'help.sat.unattended.approve.footer': `Examples:
+  Let the next scheduled run ask the SAT once; it lapses in 72 hours:
+    mnemosine sat unattended approve --entity "Demo Corp" --once
+  Let every scheduled run ask, until it is withdrawn or 12 months pass:
+    mnemosine sat unattended approve --entity "Demo Corp" --always`,
+  'help.sat.unattended.withdraw.footer': `Examples:
+  From now on no scheduled run may use the e.firma of this entity:
+    mnemosine sat unattended withdraw --entity "Demo Corp" --reason "we download by hand"`,
   'help.sat.cred.revoke.description': 'Revokes the credential and deletes the material from the vault (irreversible)',
   'help.sat.cred.revoke.option.entity': 'Legal entity',
   'help.sat.cred.revoke.option.user': 'Who revokes',

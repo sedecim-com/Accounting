@@ -7622,6 +7622,50 @@ export const ES: Record<keyof typeof EN, string> = {
   'fiscal_mx.sat.cred.revoke.confirm_prompt': 'Escribe el RFC de la entidad para confirmar',
   'fiscal_mx.sat.cred.revoke.cancelled': 'Cancelado.',
   'fiscal_mx.sat.cred.revoke.done': 'Credencial revocada y material borrado de la bóveda.',
+  'fiscal_mx.sat.unattended.consent_text': `Estás por aprobar que una corrida programada use la e.firma del SAT de esta entidad sin nadie presente.
+
+QUÉ APRUEBAS
+  · La corrida firma con la e.firma para pedirle al SAT la lista (los metadatos) de los CFDI que
+    esta entidad emitió y recibió, y para recoger esa lista.
+  · Nada más. No descarga XML, así que no gasta el límite de solicitudes de por vida del SAT. No
+    sella ni firma ningún documento, y no presenta nada.
+  · Vale para esta entidad y para la e.firma guardada hoy. No incluye a ninguna otra entidad.
+
+CUÁNTO DURA
+  · Una vez: una corrida le pide al SAT, y las siguientes sólo recogen lo que esa pidió. Vence 72
+    horas después de que la apruebas.
+  · Siempre: cada corrida puede pedir, hasta que la retires. Vence a los 12 meses.
+  · Las dos terminan si la e.firma vence, se revoca o se vuelve a guardar.
+
+QUÉ QUEDA REGISTRADO
+  · Quién la aprobó y cuándo, y cada uso de la e.firma, con esta aprobación. Lo lees con
+    "mnemosine sat cred audit".
+  · La retiras cuando quieras con "mnemosine sat unattended withdraw". Desde ese momento se
+    niega la siguiente llamada de la corrida al SAT.`,
+  'fiscal_mx.sat.unattended.pick_one': 'Di por cuánto tiempo: --once o --always, una de las dos.',
+  'fiscal_mx.sat.unattended.yes_approves_nothing':
+    '--yes no aprueba esto: una persona lee el texto y escribe el RFC de la entidad. Córrelo otra vez sin --yes.',
+  'fiscal_mx.sat.unattended.no_terminal':
+    'Esto sólo lo aprueba una persona en una terminal, y aquí no hay terminal. No se aprobó nada.',
+  'fiscal_mx.sat.unattended.about_to':
+    'Apruebas {mode, select, once {UNA corrida} other {TODAS las corridas}} para {entity}, como {by} (texto {version}).',
+  'fiscal_mx.sat.unattended.prompt': 'Escribe el RFC de la entidad para aprobar',
+  'fiscal_mx.sat.unattended.cancelled': 'Cancelado. No se aprobó nada.',
+  'fiscal_mx.sat.unattended.approved': 'Uso desatendido aprobado para {entity}',
+  'fiscal_mx.sat.unattended.line':
+    '{id} · {mode, select, once {una vez} other {siempre}} · la aprobó {by} ({verified, select, yes {sesión verificada} other {declarado, nadie lo comprobó}}) el {at} · vence {until} · texto {version}',
+  'fiscal_mx.sat.unattended.live': 'vigente',
+  'fiscal_mx.sat.unattended.over': 'terminada',
+  'fiscal_mx.sat.unattended.withdrawn': 'retirada el {at} por {by}: {reason}',
+  'fiscal_mx.sat.unattended.reason_empty': '--reason dice por qué se retira, y está vacía.',
+  'fiscal_mx.sat.unattended.withdraw_done':
+    'Retirada para {entity}. Ninguna corrida puede usar su e.firma sin nadie presente; a la que esté en curso se le niega su siguiente llamada.',
+  'fiscal_mx.sat.unattended.withdraw_nothing': 'No hay aprobación que retirar para {entity}.',
+  'fiscal_mx.sat.cred.status.approval': 'aprobación desatendida: {approval}',
+  'fiscal_mx.sat.cred.status.approval_none':
+    'ninguna. Una corrida programada no puede usarla hasta que una persona la apruebe con: {command}',
+  'fiscal_mx.sat.cred.audit.under': 'aprobación {id}',
+  'fiscal_mx.sat.cred.audit.approvals': 'Aprobaciones de uso desatendido',
   'fiscal_mx.sat.download.check.key_unneeded':
     'preguntar otra vez el estado no hace daño y registra el estado más reciente',
   'fiscal_mx.sat.download.package.key_unneeded':
@@ -12970,6 +13014,25 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.sat.cred.audit.description': 'Historial de accesos a la credencial (quién la usó, cuándo y para qué)',
   'help.sat.cred.audit.option.entity': 'Entidad legal',
   'help.sat.cred.audit.option.limit': 'Cuántos eventos mostrar',
+  'help.sat.unattended.description': 'Aprobación para que una corrida programada use la e.firma sin nadie presente',
+  'help.sat.unattended.option.entity': 'Entidad legal',
+  'help.sat.unattended.approve.description':
+    'Aprueba que una corrida programada le pida al SAT la lista (los metadatos) de los CFDI sin nadie presente; una persona en una terminal escribe el RFC',
+  'help.sat.unattended.approve.option.once': 'Una corrida pide y las siguientes recogen; vence en 72 horas',
+  'help.sat.unattended.approve.option.always': 'Cada corrida pide hasta que la retires; vence a los 12 meses',
+  'help.sat.unattended.approve.option.user': 'Quién aprueba: un dueño o un administrador de la entidad',
+  'help.sat.unattended.withdraw.description':
+    'Retira la aprobación; se niega la siguiente llamada de una corrida al SAT',
+  'help.sat.unattended.withdraw.option.reason': 'Por qué se retira; queda en el registro',
+  'help.sat.unattended.withdraw.option.user': 'Quién la retira',
+  'help.sat.unattended.approve.footer': `Ejemplos:
+  Deja que la siguiente corrida programada le pida al SAT una vez; vence en 72 horas:
+    mnemosine sat unattended approve --entity "Demo Corp" --once
+  Deja que cada corrida programada pida, hasta retirarla o hasta que pasen 12 meses:
+    mnemosine sat unattended approve --entity "Demo Corp" --always`,
+  'help.sat.unattended.withdraw.footer': `Ejemplos:
+  Desde ahora ninguna corrida programada puede usar la e.firma de esta entidad:
+    mnemosine sat unattended withdraw --entity "Demo Corp" --reason "descargamos a mano"`,
   'help.sat.cred.revoke.description': 'Revoca la credencial y borra el material de la bóveda (irreversible)',
   'help.sat.cred.revoke.option.entity': 'Entidad legal',
   'help.sat.cred.revoke.option.user': 'Quién revoca',

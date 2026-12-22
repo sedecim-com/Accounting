@@ -53,6 +53,10 @@ vi.mock('../../src/services/fiscal-credentials/service.js', () => ({
   getAccessLog: () => Promise.resolve(s.log),
   revokeCredential: () => Promise.resolve(undefined),
 }));
+vi.mock('../../src/services/fiscal-credentials/unattended-grants.js', async (original) => ({
+  ...(await original<typeof import('../../src/services/fiscal-credentials/unattended-grants.js')>()),
+  listGrants: () => Promise.resolve([]),
+}));
 vi.mock('../../src/services/vault/index.js', () => ({
   getVault: () => ({ backend: 'invented-backend', healthCheck: () => Promise.resolve(s.healthy) }),
 }));
@@ -342,6 +346,7 @@ describe('I8.7 · sat cred status and audit speak by key (MNE-001-600)', () => {
     expect(out).toBe(
       '✔ efirma TST010101AB1 · active (expires in 400 days)\n  serial S1 · custody vb\n' +
         '  unattended: yes · limit 10/24h · last use: 2026-10-01T12:00:00.000Z\n' +
+        '  unattended approval: none. A scheduled run cannot use it until a person approves with: mnemosine sat unattended approve\n' +
         '✔ efirma TST010101AB1 · active (expires in 1 day — renew at the SAT)\n  serial S2 · custody vb\n' +
         '  unattended: no · limit 5/24h · last use: never\n' +
         '✘ efirma TST010101AB1 · revoked (expired)\n  serial S3 · custody vb\n' +

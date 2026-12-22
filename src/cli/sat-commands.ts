@@ -16,6 +16,9 @@ import {
 import { declareRisk, gateMutation } from './kernel/risk.js';
 import { exitCodeFor, notFound, ExitCode, describeCommand, optionByKey } from './kernel/index.js';
 import { registerSatDownloadCommands } from './sat-download-commands.js';
+import { listGrants } from '../services/fiscal-credentials/unattended-grants.js';
+import { entityScope } from '../database/scope.js';
+import { grantLine, grantState, registerSatUnattended } from './sat-unattended-command.js';
 import { calendarDateIn } from '../utils/calendar-date.js';
 import { zoneFor } from '../services/policy/today.js';
 import { registerSatCensus } from './sat-census-command.js';
@@ -36,6 +39,8 @@ export interface SatCommandDeps {
   shutdown: (code: number) => Promise<never>;
   reportError: (err: unknown, exitCode?: number) => void;
   ask: (rl: readline.Interface, prompt: string) => Promise<string | null>;
+  /** Who the identity provider says is here, or null; the test's own in its specs. */
+  session?: () => Promise<{ email: string } | null>;
 }
 
 /** Reads a file, warning if its permissions expose it to other users. */
@@ -234,6 +239,7 @@ Examples:
         if (rows.length === 0) {
           stdout.write(t('fiscal_mx.sat.cred.status.none', { command: 'mnemosine sat cred add' }) + '\n');
         } else {
+          const live = (await listGrants(entityScope(ctx.tenantId, ctx.entityId))).find((g) => g.live);
           for (const r of rows) {
             const icon = r.status === 'active' ? '✔' : r.status === 'revoked' ? '✘' : '⚠';
             const days = { days: r.days_to_expiry };
@@ -253,6 +259,13 @@ Examples:
                 })}`) +
                 '\n'
             );
+            // Only where it applies: a credential that forbids unattended use, or is revoked, takes no approval.
+            if (r.status === 'active' && r.credential_type === 'efirma' && r.unattended_access) {
+              const approval = live
+                ? grantLine(live)
+                : t('fiscal_mx.sat.cred.status.approval_none', { command: 'mnemosine sat unattended approve' });
+              stdout.write(c.dim(`  ${t('fiscal_mx.sat.cred.status.approval', { approval })}`) + '\n');
+            }
           }
         }
         const health = await getVault().healthCheck();
@@ -286,12 +299,20 @@ Examples:
             const icon = l.outcome === 'success' ? '·' : l.outcome === 'denied' ? '⊘' : '✘';
             const extra = l.denied_reason ? `/${l.denied_reason}` : l.error ? `: ${l.error}` : '';
             const mode = t('fiscal_mx.sat.cred.audit.mode', { mode: l.unattended ? 'unattended' : 'operator' });
+            const under = l.unattended_grant_id
+              ? ` · ${t('fiscal_mx.sat.cred.audit.under', { id: (l.unattended_grant_id as string).slice(0, 8) })}`
+              : '';
             stdout.write(
               `${icon} ${new Date(l.accessed_at as string).toISOString()} · ${l.purpose} · ${l.actor}` +
-                c.dim(` · ${mode} · ${l.outcome}${extra}`) +
+                c.dim(` · ${mode} · ${l.outcome}${extra}${under}`) +
                 '\n'
             );
           }
+        }
+        const grants = await listGrants(entityScope(ctx.tenantId, ctx.entityId), opts.limit);
+        if (grants.length > 0) {
+          stdout.write(`\n${c.bold(t('fiscal_mx.sat.cred.audit.approvals'))}\n`);
+          for (const g of grants) stdout.write(`${g.live ? '✔' : '·'} ${grantLine(g)}${c.dim(` · ${grantState(g)}`)}\n`);
         }
         await shutdown(0);
       } catch (err) {
@@ -299,6 +320,8 @@ Examples:
         await shutdown(exitCodeFor(err));
       }
     });
+
+  registerSatUnattended(sat, deps);
 
   const revoke = describeCommand(cred.command('revoke').alias('revocar'), 'help.sat.cred.revoke.description');
   optionByKey(revoke, '-e, --entity <idOrName>', 'help.sat.cred.revoke.option.entity');
