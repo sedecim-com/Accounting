@@ -355,11 +355,11 @@ async function stampHoldingThePaycheck(
     .filter((part) => part !== '')
     .join(' ');
 
-  // CONTRACT: Fecha is the moment of issue, AAAA-MM-DDThh:mm:ss on the wall
-  // clock of the postal code in LugarExpedicion (cfdv40.xsd:729-731; MNE-001-768,
-  // #1340), by the clock the income CFDI uses too. It was 10:00:00 of the pay
-  // date, which is FechaPago: a PAC refuses a Fecha in the future or older than
-  // 72 hours (RMF 2.7.2.9 fr. I). Read here, once the paycheck's lock is held.
+  // CONTRACT: the date of the CFDI is the moment of issue, YYYY-MM-DDThh:mm:ss on
+  // the wall clock of the postal code of its place of issue (cfdv40.xsd:729-731;
+  // MNE-001-768, #1340), by the clock the income CFDI uses too. It was 10:00:00
+  // of the pay date, which has its own attribute: a PAC refuses a CFDI dated in
+  // the future or older than 72 hours (RMF 2.7.2.9 fr. I). Read here, once the paycheck's lock is held.
   const issuedAt = cfdiTimestampAt(parties.placeOfIssue, at ?? new Date());
 
   // Build minimal CFDI 4.0 payroll (Nomina) XML
@@ -869,7 +869,7 @@ type PayRunType = (typeof PAY_RUN_TYPES)[number];
  * 05 to 99 (NOM58); and an issuer whose RFC has 13 characters states its own
  * CURP (NOM6). The entity keeps no CURP, so a natural-person employer is
  * refused and told so. The employee's number is 1 to 15 characters with no
- * vertical bar (nomina12.xsd), and is refused rather than cut: it is the
+ * pipe among them (nomina12.xsd), and is refused rather than cut: it is the
  * employer's own.
  */
 export function payrollCfdiParties(r: {
@@ -930,7 +930,7 @@ export function payrollCfdiParties(r: {
   if (parties.placeOfIssue === '') {
     missing.push({ key: 'payroll.cfdi.party.entity_postal_code', params: entity });
   } else if (placeOfIssueZone(parties.placeOfIssue) === null) {
-    // No zone in the SAT's catalogue, so no local time for Fecha (MNE-001-768).
+    // No zone in the SAT's catalogue, so no local time to date the CFDI with (MNE-001-768).
     missing.push({ key: 'payroll.cfdi.party.entity_postal_code_unknown', params: { ...entity, value: parties.placeOfIssue } });
   }
   if (rfcPersonType(r.entity_tax_id) === 'fisica') missing.push({ key: 'payroll.cfdi.party.entity_curp', params: entity });

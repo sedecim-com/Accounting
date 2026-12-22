@@ -196,7 +196,7 @@
     "src/services/payroll/usa/garnishments/garnishment-engine.ts": "5b9caac7cee198f743658331c289c6ca116e003d",
     "src/services/payroll/common/pay-run-service.ts": "e4d81ae34f234a3ffc8b43187ea3008b07febab5",
     "src/services/payroll/common/paycheck-service.ts": "9b3689ef6fad7d94d375c27c31ef7a2d9ea3c21e",
-    "src/services/payroll/mx/cfdi-nomina-generator.ts": "07627ae095a5117d4b08b8383e3ab7e1540c5fd9",
+    "src/services/payroll/mx/cfdi-nomina-generator.ts": "1716cd393c2f803e61d64f3bc9deb7848db716c2",
     "src/services/fiscal/provisional-isr-asset-sales.ts": "2e63a4ee6668eb908baed19d2335230b18cef382",
     "src/services/fiscal/provisional-income-tax.ts": "8468dea9cfa98bc0f2c1499bcd433df600e58ec1",
     "src/services/accruals/schedule-cancellation.ts": "946a070a1201aa5c7d628cc3a10249db1b14d2ba",

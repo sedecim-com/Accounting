@@ -266,7 +266,7 @@ export const REGIME_TYPE_KEYS: readonly string[] = [
   '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13', '99',
 ];
 
-/** NumEmpleado of the payroll complement (nomina12.xsd): 1 to 15 characters, none a vertical bar. */
+/** What the schema of the payroll complement allows as an employee number: from 1 to 15 characters, with no pipe in it. */
 export const CFDI_EMPLOYEE_NUMBER = /^[^|]{1,15}$/u;
 
 /** The work risk class as the payroll columns keep it, 01 to 05 or 99; null if it is none. */
