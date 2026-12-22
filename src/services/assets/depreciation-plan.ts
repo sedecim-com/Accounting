@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
 import { getPolicy } from '../policy/policy-service.js';
-import { ValidationError } from '../../utils/errors.js';
+import { ValidationError, type KeyedText } from '../../utils/errors.js';
 import { DepreciationMethod } from '../../types/index.js';
 import type { FixedAsset } from '../../types/index.js';
 import {
@@ -205,6 +205,13 @@ function huellaDelPlan(a: {
   return createHash('sha256').update(partes.join('|')).digest('hex');
 }
 
+/** One line of the stopped run: the account the asset does not resolve. `code` is null when the chart lacks it. */
+function unresolvedAccount(asset: string, role: 'expense' | 'accumulated', code: string | null): KeyedText {
+  return code === null
+    ? { key: 'error.VALIDATION_ERROR.depreciation.account_not_in_chart', params: { asset, role } }
+    : { key: 'error.VALIDATION_ERROR.depreciation.account_is_header', params: { asset, role, code } };
+}
+
 /**
  * Lo que la corrida haría en este periodo, sin tocar una sola fila.
  *
@@ -290,7 +297,7 @@ export async function planDeDepreciacion(
 
   const renglones: RenglonDelPlan[] = [];
   const omitidos: OmisionDelPlan[] = [];
-  const sinCuenta: string[] = [];
+  const sinCuenta: KeyedText[] = [];
 
   const omitir = (a: FilaDeActivo, motivo: MotivoDeOmision, detalle: string): void => {
     omitidos.push({
@@ -375,23 +382,11 @@ export async function planDeDepreciacion(
     // Lo que sí bloquea es una cuenta irresoluble en un activo QUE SE VA A
     // POSTEAR.
     if (asset.cuenta_gasto === null || asset.gasto_es_encabezado === true) {
-      sinCuenta.push(
-        `${asset.asset_number}: la cuenta de gasto por depreciación ${
-          asset.cuenta_gasto === null
-            ? 'no está en el catálogo de esta entidad'
-            : `(${asset.cuenta_gasto}) es de encabezado y no admite movimientos`
-        }`
-      );
+      sinCuenta.push(unresolvedAccount(asset.asset_number, 'expense', asset.cuenta_gasto));
       continue;
     }
     if (asset.cuenta_acumulada === null || asset.acumulada_es_encabezado === true) {
-      sinCuenta.push(
-        `${asset.asset_number}: la cuenta de depreciación acumulada ${
-          asset.cuenta_acumulada === null
-            ? 'no está en el catálogo de esta entidad'
-            : `(${asset.cuenta_acumulada}) es de encabezado y no admite movimientos`
-        }`
-      );
+      sinCuenta.push(unresolvedAccount(asset.asset_number, 'accumulated', asset.cuenta_acumulada));
       continue;
     }
 
@@ -415,11 +410,11 @@ export async function planDeDepreciacion(
   }
 
   if (sinCuenta.length > 0) {
-    throw new ValidationError(
-      `${sinCuenta.length} activo(s) de esta corrida no resuelven sus cuentas contra el catálogo ` +
-        `de esta entidad, así que la corrida entera se detiene: postear los demás enterraría el ` +
-        `hallazgo en un renglón de avisos. ${sinCuenta.join('; ')}.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.depreciation.accounts_unresolved',
+      params: { count: sinCuenta.length },
+      lists: { assets: { join: '; ', items: sinCuenta } },
+    });
   }
 
   const total = renglones
@@ -497,7 +492,7 @@ interface RenglonCrudo {
 export function leerPlanAprobado(contenido: string, origen: string): RenglonAprobado[] {
   const texto = contenido.trim();
   if (texto.length === 0) {
-    throw new ValidationError(`${origen} está vacío: no hay plan que verificar.`);
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.depreciation.plan_file_empty', params: { file: origen } });
   }
 
   let crudas: unknown[];
@@ -517,10 +512,11 @@ export function leerPlanAprobado(contenido: string, origen: string): RenglonApro
         ? ((documento as { rows: unknown[] }).rows)
         : [];
     if (crudas.length === 0 && !Array.isArray(documento)) {
-      throw new ValidationError(
-        `${origen} no tiene forma de plan: se esperaba el sobre \`{ "rows": [...] }\` que ` +
-          'escribe `mnemosine depreciation run --format json`, o un arreglo de renglones.'
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.depreciation.plan_file_shape',
+        // A parameter, because the catalogue reads a literal brace as a placeholder.
+        params: { file: origen, envelope: '{ "rows": [...] }' },
+      });
     }
   } else {
     crudas = lineasNdjson(texto, origen);
@@ -537,11 +533,10 @@ function lineasNdjson(texto: string, origen: string): unknown[] {
       try {
         return JSON.parse(linea) as unknown;
       } catch {
-        throw new ValidationError(
-          `${origen}: la línea ${i + 1} no es JSON. Si el archivo es csv o tsv, vuelve a ` +
-            'generarlo con `--format json`: reconstruir importes desde un csv es decidir a ojo ' +
-            'qué es separador y qué es decimal.'
-        );
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.depreciation.plan_file_line_not_json',
+          params: { file: origen, line: i + 1 },
+        });
       }
     });
 }
@@ -566,10 +561,7 @@ function normalizar(crudas: unknown[], origen: string): RenglonAprobado[] {
     });
   }
   if (renglones.length === 0) {
-    throw new ValidationError(
-      `${origen} no trae un solo renglón con activo e importe. Un plan sin renglones no aprueba ` +
-        'nada: si la corrida de ese periodo no tenía nada que postear, no hace falta contabilizarla.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.depreciation.plan_file_no_rows', params: { file: origen } });
   }
   return renglones;
 }

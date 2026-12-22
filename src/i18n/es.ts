@@ -1218,6 +1218,21 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.depreciation.policy_convention_unknown':
     'La política `convencion_primer_mes` vale "{value}", que no es ninguna de las dos convenciones posibles ({known}). Corrígela con `mnemosine pending reopen convencion_primer_mes` (si ya estaba definida) y luego `mnemosine pending define convencion_primer_mes` antes de correr la depreciación.',
   'error.VALIDATION_ERROR.depreciation.tenant_unknown': 'No se pudo determinar el inquilino de la entidad {entityId}.',
+  // ---- MNE-001-845 · I9 by folder, part 8b: the approved plan's file and the run stopped by its accounts; see en.ts ----
+  'error.VALIDATION_ERROR.depreciation.plan_file_empty': '{file} está vacío: no hay plan que verificar.',
+  'error.VALIDATION_ERROR.depreciation.plan_file_shape':
+    '{file} no tiene forma de plan: se esperaba el sobre `{envelope}` que escribe `mnemosine depreciation run --format json`, o un arreglo de renglones.',
+  'error.VALIDATION_ERROR.depreciation.plan_file_line_not_json':
+    '{file}: la línea {line} no es JSON. Si el archivo es csv o tsv, vuelve a generarlo con `--format json`: reconstruir importes desde un csv es decidir a ojo qué es separador y qué es decimal.',
+  'error.VALIDATION_ERROR.depreciation.plan_file_no_rows':
+    '{file} no trae un solo renglón con activo e importe. Un plan sin renglones no aprueba nada: si la corrida de ese periodo no tenía nada que postear, no hace falta contabilizarla.',
+  'error.VALIDATION_ERROR.depreciation.accounts_unresolved':
+    '{count} activo(s) de esta corrida no resuelven sus cuentas contra el catálogo de esta entidad, así que la corrida entera se detiene: postear los demás enterraría el hallazgo en un renglón de avisos. {assets}.',
+  'error.VALIDATION_ERROR.depreciation.account_not_in_chart':
+    '{asset}: la cuenta de {role, select, expense {gasto por depreciación} other {depreciación acumulada}} no está en el catálogo de esta entidad',
+  'error.VALIDATION_ERROR.depreciation.account_is_header':
+    '{asset}: la cuenta de {role, select, expense {gasto por depreciación} other {depreciación acumulada}} ({code}) es de encabezado y no admite movimientos',
+  // ---- end of MNE-001-845 ----
   // ---- MNE-001-881 · units of production: refused at registration, skipped by the run; see en.ts ----
   'error.VALIDATION_ERROR.asset.units_of_production_unsupported':
     'El método de depreciación {book, select, tax {fiscal} other {contable}} todavía no puede ser units_of_production: nada captura la producción del periodo, así que la corrida mensual no podría calcular un solo renglón de este activo. Elige otro método (straight_line cuando no se indica ninguno). No se registró nada.',

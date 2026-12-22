@@ -444,18 +444,18 @@ describe('leerPlanAprobado', () => {
   });
 
   it('rechaza un archivo vacío en vez de aprobar la nada', () => {
-    expect(() => leerPlanAprobado('   ', 'plan.json')).toThrow(/está vacío/);
+    expect(() => leerPlanAprobado('   ', 'plan.json')).toThrow(/is empty/);
   });
 
   it('rechaza un csv nombrando por qué, en vez de leer importes a ojo', () => {
     expect(() => leerPlanAprobado('asset_id,depreciacion\na1,2083.3333\n', 'plan.csv')).toThrow(
-      /csv o tsv/
+      /csv or tsv/
     );
   });
 
   it('rechaza un JSON que no trae un solo renglón con activo e importe', () => {
     expect(() => leerPlanAprobado(JSON.stringify({ rows: [{ hola: 1 }] }), 'plan.json')).toThrow(
-      /no trae un solo renglón/
+      /does not carry a single row/
     );
   });
 });

@@ -1458,6 +1458,25 @@ export const EN = {
   'error.VALIDATION_ERROR.depreciation.policy_convention_unknown':
     'The policy `convencion_primer_mes` is set to "{value}", which is neither of the two possible conventions ({known}). Correct it with `mnemosine pending reopen convencion_primer_mes` (if it was already defined) and then `mnemosine pending define convencion_primer_mes` before running the depreciation.',
   'error.VALIDATION_ERROR.depreciation.tenant_unknown': 'The tenant of entity {entityId} could not be determined.',
+  // ---- MNE-001-845 · I9 by folder, part 8b: the approved plan's file and the run stopped by its accounts (issue #1370) ----
+  // depreciation-plan.ts: `depreciation post --file`. `file` is the path the operator typed.
+  'error.VALIDATION_ERROR.depreciation.plan_file_empty': '{file} is empty: there is no plan to check.',
+  /** `envelope` is `{ "rows": [...] }`: a literal brace in the catalogue would open a placeholder. */
+  'error.VALIDATION_ERROR.depreciation.plan_file_shape':
+    '{file} does not have the shape of a plan: expected the envelope `{envelope}` that `mnemosine depreciation run --format json` writes, or an array of rows.',
+  'error.VALIDATION_ERROR.depreciation.plan_file_line_not_json':
+    '{file}: line {line} is not JSON. If the file is csv or tsv, generate it again with `--format json`: rebuilding amounts from a csv means guessing which mark is the separator and which is the decimal.',
+  'error.VALIDATION_ERROR.depreciation.plan_file_no_rows':
+    '{file} does not carry a single row with an asset and an amount. A plan with no rows approves nothing: if the run of that period had nothing to post, there is no need to post it.',
+  /** The frame of the stopped run: `assets`, one of the two lines below per asset. */
+  'error.VALIDATION_ERROR.depreciation.accounts_unresolved':
+    '{count, plural, one {# asset of this run does not resolve its accounts} other {# assets of this run do not resolve their accounts}} against this entity\'s chart, so the whole run stops: posting the others would bury the finding in a line of warnings. {assets}.',
+  /** `role` is `expense` or `accumulated`, the account the asset is missing. */
+  'error.VALIDATION_ERROR.depreciation.account_not_in_chart':
+    '{asset}: the {role, select, expense {depreciation expense} other {accumulated depreciation}} account is not in this entity\'s chart',
+  'error.VALIDATION_ERROR.depreciation.account_is_header':
+    '{asset}: the {role, select, expense {depreciation expense} other {accumulated depreciation}} account ({code}) is a header account and takes no postings',
+  // ---- end of MNE-001-845 ----
   // ---- MNE-001-881 · units of production: refused at registration, skipped by the run (issue #1069) ----
   /** `asset create`: `book` says which of the two methods asked for it, `book` or `tax`. */
   'error.VALIDATION_ERROR.asset.units_of_production_unsupported':

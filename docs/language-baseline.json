@@ -1624,7 +1624,7 @@
       "src/services/ar/opening-invoices.ts": 6,
       "src/services/assets/asset-service.ts": 7,
       "src/services/assets/depreciation-math.ts": 2,
-      "src/services/assets/depreciation-plan.ts": 20,
+      "src/services/assets/depreciation-plan.ts": 9,
       "src/services/assets/depreciation.ts": 2,
       "src/services/audit/audit-log.ts": 1,
       "src/services/backup/backup-service.ts": 22,
