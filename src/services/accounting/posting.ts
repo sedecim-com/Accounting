@@ -65,34 +65,56 @@ export const SUBCENT_ADJUSTMENT_PRODUCER = 'mnemosine/subcent-adjustment';
 export const subcentAdjustmentReference = (entityId: string): string => `subcent-adjust:${entityId}`;
 
 /**
+ * MNE-001-1006 · THE ENGINES THAT UNDO A POSTED EVENT FROM THE FIGURES ITS
+ * ROWS STORED. A row written before MNE-001-862 part 1 can hold four
+ * decimals: a receipt of 386.665 stored 386.6650 on its allocation and moved
+ * the invoice by exactly that. Its unapply reopens the invoice by the stored
+ * figure, so its entry mirrors that figure as stored, as a reversal does:
+ * rounded, the invoice would owe 386.665 against a ledger that reopened
+ * 386.67, and the census of MNE-001-863 corrects an account, never a row, so
+ * a refusal would leave the payment applied for good. Only the figures the
+ * rows stored can be finer: the IVA share is read at the cent (parts 2d,
+ * 2e), and since part 1 no door stores a fraction. Persisted source types:
+ * never rename them. Every other engine that re-posts a stored figure is
+ * refused by `refuseFinerThanMinorUnit`.
+ */
+export const UNDOES_STORED_FIGURES: ReadonlySet<string> = new Set([
+  'receipt_unapplication', // postReceiptUnapplicationEntry (ar-ap-posting.ts)
+  'vendor_unapplication', // postVendorUnapplicationEntry (ar-ap-posting.ts)
+]);
+
+/**
  * MNE-001-862 part 2g · THE LEDGER BOOKS THE FUNCTIONAL CURRENCY AT ITS MINOR
  * UNIT. Half a cent on an account leaves an Anexo 24 trial balance that does
  * not add up once rounded, so a line finer than the unit is refused, naming
  * it; never cut, which would move money its producer did not state.
  *
- * Two writers are exempt, both by marks only the engine sets:
+ * Three writers are exempt, all by marks only the engine sets:
  *   - the mirror of a posted entry (`isReversal`, set by
  *     `reverseWithinTransaction` alone): it cancels what was posted before at
  *     four decimals exactly as it was posted;
+ *   - the unapply of a receipt or of a vendor payment (MNE-001-1006, its
+ *     source type in `UNDOES_STORED_FIGURES`): it takes back what its rows
+ *     stored, and the document reopens by exactly that;
  *   - a line of the subcent adjustment: its job is to take those fractions
  *     out. A line, not the entry: each finer line carries the producer.
  */
 function refuseFinerThanMinorUnit(
   entityId: string,
   description: string,
-  lines: readonly JournalEntryLineInput[],
+  lines: readonly Pick<JournalEntryLineInput, 'debit_amount' | 'credit_amount' | 'tags'>[],
   functionalCurrency: string,
-  options?: { isReversal?: boolean; reference?: string }
+  options?: { isReversal?: boolean; reference?: string | null; sourceType?: string | null; draft?: string }
 ): void {
-  if (options?.isReversal) return;
+  if (options?.isReversal || UNDOES_STORED_FIGURES.has(options?.sourceType ?? '')) return;
   const adjustment = options?.reference === subcentAdjustmentReference(entityId);
   lines.forEach((line, i) => {
     const amount = finerThanMinorUnit(functionalCurrency, [line.debit_amount, line.credit_amount]);
     if (amount === undefined || (adjustment && line.tags?.producer === SUBCENT_ADJUSTMENT_PRODUCER)) return;
-    throw new AccountingError('LINE_FINER_THAN_MINOR_UNIT', {
-      key: 'error.LINE_FINER_THAN_MINOR_UNIT',
-      params: { line: i + 1, amount, currency: functionalCurrency, decimals: minorUnitDecimals(functionalCurrency), description },
-    });
+    const params = { line: i + 1, amount, currency: functionalCurrency, decimals: minorUnitDecimals(functionalCurrency), description };
+    throw new AccountingError('LINE_FINER_THAN_MINOR_UNIT', options?.draft === undefined
+      ? { key: 'error.LINE_FINER_THAN_MINOR_UNIT', params }
+      : { key: 'error.LINE_FINER_THAN_MINOR_UNIT.draft', params: { ...params, entry: options.draft } });
   });
 }
 
@@ -590,6 +612,23 @@ export async function postJournalEntry(
       );
     }
 
+    // MNE-001-1006 · A draft is a stored figure posted later. One written
+    // before part 2g of MNE-001-862 can hold a line finer than the minor
+    // unit, and posting it would put that fraction on the ledger: it is
+    // refused as at its creation, naming the draft, whose way out is to edit
+    // that line (`entry edit`). The same three writers are exempt: the
+    // subcent adjustment's draft is posted here. The currency is asked for
+    // only when a line has decimals at all: no unit is finer than a whole one.
+    if (linesResult.rows.some((l) => [l.debit_amount, l.credit_amount].some((a) => a != null && new Decimal(a).decimalPlaces() > 0))) {
+      const currency = await client.query<{ functional_currency: string }>(
+        'SELECT functional_currency FROM legal_entities WHERE id = $1',
+        [entry.entity_id]
+      );
+      refuseFinerThanMinorUnit(entry.entity_id, entry.description ?? '', linesResult.rows, currency.rows[0].functional_currency, {
+        isReversal: entry.is_reversal, reference: entry.reference, sourceType: entry.source_type, draft: entry.entry_number,
+      });
+    }
+
     // Se resuelve una sola vez y sirve para tres cosas: la política de
     // segregación, la auditoría y la atestación. Es la variante ESTRICTA
     // —lanza si no resuelve—, así que no hace falta condicionar el titular
@@ -810,14 +849,18 @@ export async function reverseWithinTransaction(
   // while its asset is `disposed`. Every door that reverses or voids an entry
   // comes through here; `asset restore` gives the asset back its state first,
   // in the same transaction, and only then reverses it. Loaded on demand:
-  // assets/ imports this module.
-  if (entry.source_type === 'ai_draft') {
+  // assets/ imports this module. MNE-001-1061: so is the entry that booked the
+  // VAT of that sale when its CFDI came later (`asset_sale_vat`).
+  if (entry.source_type === 'ai_draft' || entry.source_type === 'asset_sale_vat') {
     const { disposedAssetOfEntry } = await import('../assets/asset-disposal-link.js');
     const asset = await disposedAssetOfEntry(client, entry);
     if (asset) {
       throw new AccountingError(
         'ASSET_DISPOSAL_NOT_REVERSIBLE',
-        { key: 'error.ASSET_DISPOSAL_NOT_REVERSIBLE', params: { entry: entry.entry_number, asset } }
+        {
+          key: entry.source_type === 'ai_draft' ? 'error.ASSET_DISPOSAL_NOT_REVERSIBLE' : 'error.ASSET_DISPOSAL_NOT_REVERSIBLE.sale_vat',
+          params: { entry: entry.entry_number, asset },
+        }
       );
     }
   }

@@ -126,6 +126,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'El cierre no dejó el ejercicio en cero, pero lo que queda es sólo una fracción de centavo: {count} cuenta(s) de resultados conservan menos que la unidad mínima de la moneda ({detail}), de pólizas registradas antes a cuatro decimales, y el barrido asienta centavos enteros. El cierre se revirtió entero y el periodo sigue abierto (política severidad_resultado_sin_barrer). mnemosine ledger subcent list nombra cada saldo con fracción, y mnemosine ledger subcent correct deja una póliza de ajuste en borrador: aplícala con entry post y vuelve a cerrar.',
   'error.YEAR_MONTHS_NOT_SEALED':
     '{period} sella el ejercicio y {count, plural, one {otro de sus periodos no está} other {# de sus otros periodos no están}} en cierre duro: {periods}. Un periodo que no está en cierre duro todavía recibe pólizas, y ninguna que se contabilice después del sello se barrería. {count, plural, one {Ciérralo} other {Ciérralos, el más antiguo primero,}} en duro con mnemosine close --period <periodo> --hard, o declara que el despacho sella sobre ellos: mnemosine pending define year_seal_with_unsealed_months accept_unsealed.',
+  'error.FISCAL_YEAR_NOT_FOUND': 'La entidad no tiene el ejercicio {year}.',
   'error.SOD_QUIEN_CREA_NO_POSTEA.apply':
     '{reference}: la política de segregación de funciones exige que quien aplica no sea quien lo preparó. Que otro usuario lo aplique, o ajusta la política segregacion_de_funciones en mnemosine pending.',
   'error.SOD_QUIEN_CREA_NO_POSTEA.post':
@@ -207,6 +208,8 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-862 part 2g · the engine refuses a line finer than the minor unit of the functional currency, posting.ts (issue #1066) ----
   'error.LINE_FINER_THAN_MINOR_UNIT':
     'El renglón {line} de «{description}» declara {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales). No se registró nada: el mayor lleva {currency} a su unidad mínima, así que quien preparó esta póliza debe declarar cada importe a esa unidad.',
+  'error.LINE_FINER_THAN_MINOR_UNIT.draft':
+    'El renglón {line} del borrador {entry} («{description}») declara {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales). El borrador se escribió antes de que el mayor negara un renglón así, y no se registró nada: corrige ese renglón a la unidad mínima (entry edit {entry}) y vuelve a postearlo.',
   // ---- end of MNE-001-862 part 2g ----
   // ---- MNE-001-866 · the revaluation reaches every marked monetary account, fx-revaluation.ts, posting.ts and account-service.ts (issue #1066) ----
   'error.LINE_WITHOUT_ORIGIN_ON_MONETARY_ACCOUNT':
@@ -937,10 +940,21 @@ export const ES: Record<keyof typeof EN, string> = {
     'el código postal del empleado {employee} es «{value}», que no son 5 dígitos (el DomicilioFiscalReceptor), ' +
     'que se corrige con `mnemosine employee edit {employee} --postal-code <cp>`',
   'error.VALIDATION_ERROR.entity.imss_registration_invalid':
-    'El registro patronal del IMSS «{value}» no son 11 letras y dígitos (se quitan los espacios y los guiones). No se escribió nada.',
+    'El registro patronal del IMSS «{value}» no es una letra o un dígito seguidos de diez dígitos (se quitan los espacios y los guiones). No se escribió nada.',
   'error.VALIDATION_ERROR.employee.postal_code_invalid':
     'El código postal «{value}» no son 5 dígitos. No se escribió nada.',
   // ---- end of MNE-001-278 ----
+  // ---- MNE-001-1041 · entity edit judges the regime against the RFC and the registration's check digit; see en.ts ----
+  'error.VALIDATION_ERROR.entity.tax_regime_person_mismatch':
+    'El régimen fiscal {regime} no corresponde al RFC {rfc}: un RFC de {length} caracteres es de ' +
+    '{person, select, moral {persona moral} other {persona física}}, y c_RegimenFiscal le da {allowed}. No se escribió nada.',
+  'error.VALIDATION_ERROR.entity.imss_registration_check_digit':
+    'El registro patronal del IMSS «{value}» no termina en su dígito verificador: el carácter 11 no coincide con el que dan ' +
+    'los diez primeros según la regla del IMSS. Cópialo de nuevo de un documento del IMSS. No se escribió nada.',
+  'error.VALIDATION_ERROR.entity.tax_regime_not_in_force':
+    'El régimen fiscal {regime} ({name}) no está en la hoja vigente de c_RegimenFiscal (catCFDI_V_4_20261204.xls): ' +
+    'captura un régimen que ella liste. No se escribió nada.',
+  // ---- end of MNE-001-1041 ----
   // ---- MNE-001-928 · the payroll CFDI's receiver from the employee's own record; see en.ts ----
   'payroll.cfdi.party.employee_rfc':
     'el RFC del empleado {employee} (el Rfc del receptor, los 13 caracteres de una persona física)' +
@@ -1309,7 +1323,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'Da de baja un activo, desechado, donado, perdido o vendido: deja en mnemosine review un borrador que cancela su costo y su depreciación acumulada y registra el resultado, pérdida sin importe, utilidad o pérdida en una venta',
   'help.asset.dispose.option.date': 'el día en que el activo salió (AAAA-MM-DD): no después de hoy, no antes de su adquisición; el borrador lleva esa fecha',
   'help.asset.dispose.footer':
-    'No se contabiliza nada: el borrador espera en mnemosine review, y cuando una persona lo aprueba el activo queda dado de baja y la corrida mensual deja de tomarlo. Qué meses se deprecian antes lo decide la clave del panel asset_disposal_month_depreciation. `asset retire` sólo saca un activo de uso y lo deja en los libros; un activo retirado se puede dar de baja aquí; una baja aprobada se deshace con `asset restore`, también una venta. Una venta carga su importe, sin IVA, a la cuenta indicada, y lleva lo que excede o le falta al valor en libros a utilidad (utilidad_venta_activo) o a pérdida (perdida_baja_activo). Con --cfdi-uuid el precio y el IVA salen del CFDI que la entidad emitió por la venta: el borrador carga el total recibido, abona el IVA a iva_trasladado y toma el CFDI, así que cfdi post no lo registrará como una segunda venta. Con --proceeds el IVA no va en la póliza, y en libros mexicanos la venta declara su tratamiento con --vat-treatment: la venta de un bien usado por una empresa causa IVA (LIVA art. 9o. fr. IV), así que sólo exempt_land (el suelo, fr. I) y exempt_housing (construcciones destinadas a casa habitación, fr. II) van sin IVA, y cfdi_to_follow deja la venta nombrada en el papel de trabajo del IVA de su mes, con su IVA pendiente, hasta que se ligue su CFDI. La ganancia fiscal no va en ninguna.\n' +
+    'No se contabiliza nada: el borrador espera en mnemosine review, y cuando una persona lo aprueba el activo queda dado de baja y la corrida mensual deja de tomarlo. Qué meses se deprecian antes lo decide la clave del panel asset_disposal_month_depreciation. `asset retire` sólo saca un activo de uso y lo deja en los libros; un activo retirado se puede dar de baja aquí; una baja aprobada se deshace con `asset restore`, también una venta. Una venta carga su importe, sin IVA, a la cuenta indicada, y lleva lo que excede o le falta al valor en libros a utilidad (utilidad_venta_activo) o a pérdida (perdida_baja_activo). Con --cfdi-uuid el precio y el IVA salen del CFDI que la entidad emitió por la venta: el borrador carga el total recibido, abona el IVA a iva_trasladado y toma el CFDI, así que cfdi post no lo registrará como una segunda venta. Con --proceeds el IVA no va en la póliza, y en libros mexicanos la venta declara su tratamiento con --vat-treatment: la venta de un bien usado por una empresa causa IVA (LIVA art. 9o. fr. IV), así que sólo exempt_land (el suelo, fr. I) y exempt_housing (construcciones destinadas a casa habitación, fr. II) van sin IVA, y cfdi_to_follow deja la venta nombrada en el papel de trabajo del IVA de su mes, con su IVA pendiente, hasta que se ligue su CFDI: aprobada la venta, con asset sale apply. La ganancia fiscal no va en ninguna.\n' +
     '\nEjemplos:\n' +
     '  Una camioneta perdida en un accidente; ve primero el borrador, sin escribir nada:\n' +
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Pérdida total en un accidente; sin seguro" --dry-run\n' +
@@ -1442,6 +1456,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.asset.create.option.macrs_class':
     'clase de recuperación MACRS, obligatoria cuando algún método es macrs: {classes} (IRS Pub. 946, tabla A-1)',
   // ---- end of MNE-001-989 ----
+  // ---- MNE-001-916 · an automobile deducts up to the cap of LISR art. 36 fr. II; see en.ts ----
+  'help.asset.create.option.automobile':
+    'el activo es un automóvil, por propulsión ({kinds}): su depreciación fiscal aplica la tasa a su costo hasta el tope del art. 36 fr. II de la LISR vigente en la fecha de adquisición (175,000.00; 250,000.00 eléctrico o híbrido desde 2017). Omítela en un camión, y en el automóvil de una arrendadora que lo destina sólo a arrendarlo',
+  'error.VALIDATION_ERROR.asset.automobile_kind_unknown':
+    '--automobile "{value}" no es una propulsión que este registro conozca. Las que hay son {kinds}. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.automobile_not_mexican':
+    '--automobile aplica el tope del art. 36 fr. II de la LISR, que es ley mexicana, y esta entidad no lleva libros mexicanos. No se escribió nada.',
+  // ---- end of MNE-001-916 ----
   // ---- MNE-001-990 · a United States entity is born with its asset classes; the LISR seed refuses; see en.ts ----
   'error.VALIDATION_ERROR.asset.category_seed_no_law':
     'El país de esta entidad ({country}) no tiene clases de activo aquí: sólo los libros mexicanos (arts. 34 y 35 de la LISR) y Estados Unidos (IRS Pub. 946, tabla B-1) las tienen, y no se siembra una clase de la ley de otro país. No se escribió nada.',
@@ -1519,8 +1541,40 @@ export const ES: Record<keyof typeof EN, string> = {
     'con --proceeds en libros mexicanos, cómo queda la venta ante el IVA: exempt_land (LIVA art. 9o. fr. I), exempt_housing (fr. II) o cfdi_to_follow (gravada, fr. IV; su CFDI por llegar)',
   /** IVA workpaper finding IVA-WP-ASSET-SALE-AWAITS-CFDI: `status` is pending_review or approved; `rate` the percentage of LIVA art. 1o. on `date`. */
   'filing.workpaper.asset_sale.finding_awaiting_cfdi':
-    'La venta del activo {asset} del {date} por {proceeds} se registró con --proceeds y se declaró cfdi_to_follow: su IVA, {vat} al {rate} % (LIVA arts. 1o. y 9o. fr. IV), se causa este mes y no está ni en los libros ni en este papel hasta que se ligue un CFDI a su baja (borrador {draft}, {status, select, approved {aprobado} other {pendiente de revisión}}). Emite el CFDI de la venta (CFF art. 29); hoy la baja lo toma dándola de baja otra vez con --cfdi-uuid (antes asset restore si está aprobada, o rechaza el borrador).',
+    'La venta del activo {asset} del {date} por {proceeds} se registró con --proceeds y se declaró cfdi_to_follow: su IVA, {vat} al {rate} % (LIVA arts. 1o. y 9o. fr. IV), se causa este mes y no está ni en los libros ni en este papel hasta que se ligue un CFDI a su baja (borrador {draft}, {status, select, approved {aprobado} other {pendiente de revisión}}). Emite el CFDI de la venta (CFF art. 29) y lígalo: aprobada la venta, con mnemosine asset sale apply {asset} --cfdi-uuid <uuid>; mientras el borrador espera, recházalo y da de baja otra vez con --cfdi-uuid.',
   // ---- end of decision review #1505 ----
+  // ---- MNE-001-1061 · asset sale apply: the CFDI of a sale approved before it came is linked to it, once; see en.ts ----
+  'error.VALIDATION_ERROR.asset.sale_apply_not_sold':
+    '{asset} está en estado {status}: no hay una venta aprobada de él que siga en pie, así que no hay venta a la cual ligar un CFDI. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.sale_apply_linked':
+    'La venta de {asset} ya está ligada al CFDI {cfdi}: una venta tiene un solo CFDI. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.sale_apply_price_differs':
+    'El CFDI {cfdi} no puede ser la venta de {asset}: su precio es {price} y la venta se aprobó por {proceeds}. Un precio distinto se deshace con mnemosine asset restore {asset} y se da de baja otra vez con --cfdi-uuid. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.sale_apply_treatment_differs':
+    'El CFDI {cfdi} contradice la venta de {asset}: {treatment, select, cfdi_to_follow {la venta se declaró gravada, y el CFDI no traslada IVA} other {la venta se declaró {treatment}, exenta, y el CFDI traslada {vat} de IVA}}. Deshazla con mnemosine asset restore {asset} y dala de baja otra vez con --cfdi-uuid. No se escribió nada.',
+  'error.ISSUED_CFDI_NOT_OPEN.asset_disposal':
+    'El CFDI {uuid} no está abierto: es la venta del activo {asset}, cuya baja registró su precio, así que no es ingreso por segunda vez. No se posteó nada.',
+  'error.ASSET_DISPOSAL_NOT_REVERSIBLE.sale_vat':
+    'La póliza {entry} registró el IVA de la venta del activo {asset}: reversarla o anularla sola dejaría la venta sin su IVA con su CFDI todavía ligado. Deshaz la venta con mnemosine asset restore {asset} --reason "...": reversa esta póliza junto con la de la baja. No se escribió nada.',
+  'assets.asset.sale_apply.question':
+    '¿Ligar el CFDI {cfdi} a la venta de {asset} en {entity}{booked, select, yes {, contabilizando sus {vat} de IVA el {date} (cargo {account} · abono {vat_account})} other {, sin IVA que contabilizar}}?',
+  'assets.asset.sale_apply.done':
+    'El CFDI {cfdi} es la venta de {asset} (póliza {entry}, {proceeds} cargados a {account}): {booked, select, yes {sus {vat} de IVA quedan contabilizados el {date} con la póliza {vat_entry}, cargo {account} · abono {vat_account}} other {no traslada IVA, y no se contabiliza nada}}. cfdi post no la registrará como una segunda venta, y el papel de trabajo del IVA la cuenta en el mes de la venta.',
+  'assets.asset.sale_apply.key_unneeded':
+    'No hacía falta --idempotency-key: una venta ya ligada a su CFDI niega una segunda liga, así que un reintento no escribe nada.',
+  'help.asset.sale.description': 'La venta de un activo dado de baja y el CFDI que se emitió por ella',
+  'help.asset.sale.apply.description':
+    'Liga el CFDI de una venta aprobada antes de que llegara: contabiliza su IVA el día de la venta y cierra el CFDI como esa venta, para que cfdi post no la registre dos veces',
+  'help.asset.sale.apply.option.cfdi_uuid':
+    'el UUID de la factura de venta que emitió esta entidad: un Ingreso PUE abierto, en la moneda de los libros, cuyo precio es el importe aprobado',
+  'help.asset.sale.apply.footer':
+    'Para una venta aprobada con --proceeds antes de que se emitiera su CFDI (en libros mexicanos, --vat-treatment cfdi_to_follow). El precio del CFDI (SubTotal menos Descuento) debe ser el importe aprobado; su IVA se contabiliza con cargo a la cuenta a la que se cargó el importe y abono a iva_trasladado, con fecha del día de la venta, donde el papel de trabajo del IVA lo esperaba (LIVA arts. 1o.-B y 11). El borrador de la venta toma el CFDI, que se cierra como esa venta: cfdi post lo niega nombrando el activo. Un precio distinto, o un CFDI que contradice el tratamiento declarado, se niega: deshaz la venta con asset restore y dala de baja otra vez con --cfdi-uuid. asset restore reversa este IVA con la venta y vuelve a abrir el CFDI.\n' +
+    '\nEjemplos:\n' +
+    '  Velo primero, sin escribir nada:\n' +
+    '    mnemosine asset sale apply AF-2026-00007 --cfdi-uuid 6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D --reason "Se emitió la factura de la venta" --dry-run\n' +
+    '  Después lígalo:\n' +
+    '    mnemosine asset sale apply AF-2026-00007 --cfdi-uuid 6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D --reason "Se emitió la factura de la venta"',
+  // ---- end of MNE-001-1061 ----
   // ---- MNE-001-417 · la puerta a mano de un CFDI emitido; see en.ts ----
   'error.ISSUED_CFDI_NOT_SUPPORTED':
     'El CFDI {uuid} no se contabiliza en CxC{reason, select, applies_advance {} other { a mano}}: {reason, select, received {la entidad lo recibió; contabilízalo con: mnemosine bill inbox run {detail}} document_type {es un {detail}, no una factura de venta} currency {está en {detail}, y este camino no convierte monedas} advance {es un anticipo de cliente, un pasivo y no una venta} applies_advance {aplica un anticipo (TipoRelacion 07)} other {su caso es {detail}, no una venta PUE o PPD}}. No se posteó nada.',
@@ -2870,6 +2924,19 @@ export const ES: Record<keyof typeof EN, string> = {
     'Negar el sello anual hasta que todos los demás periodos del ejercicio estén en cierre duro',
   'policy.year_seal_with_unsealed_months.option.accept_unsealed':
     'Sellar el ejercicio sobre ellos: el checklist avisa y los nombra',
+  'policy.year_seal_attestations.question':
+    '¿Se puede sellar un ejercicio antes de firmar sus atestaciones de negocio en marcha, hechos posteriores y entorno inflacionario?',
+  'policy.year_seal_attestations.impact':
+    'Rige la casilla year-attestations-signed del checklist del cierre, en el último periodo de un ejercicio (el periodo 13, o diciembre en un ejercicio que conservó doce periodos). La casilla está en rojo mientras el ejercicio no tenga firma de alguno de los tres tipos que escribe closing attestation record: going_concern (NIF A-2, incertidumbres sobre negocio en marcha), subsequent_events (NIF B-13) e inflationary_environment (NIF B-10). Con "require" el cierre duro de ese periodo, el sello que barre el resultado, se niega nombrando cada tipo sin firmar; su cierre suave sólo avisa. Con "warn" el ejercicio se sella y el checklist avisa. El sistema no evalúa ninguna de las tres: una persona firma cada una.',
+  'policy.year_seal_attestations.rationale':
+    'La NIF A-2 (Incertidumbres sobre negocio en marcha), como la trae el corpus de este sistema, pide a la administración evaluar a la fecha de cierre si la entidad sigue como negocio en marcha; la NIF B-13 separa los hechos posteriores al cierre que ajustan las cifras de los que sólo se revelan; y conforme a la NIF B-10 en cada cierre anual se documenta la verificación del entorno económico. El sello barre el resultado a capital y sólo se deshace reabriendo, así que negarlo hasta que una persona firme las tres, salvo que el despacho conteste otra cosa, es la opción conservadora de ADR-0006; avisar es para un despacho que guarda esas firmas en otra parte.',
+  'policy.year_seal_attestations.why':
+    'Algunos despachos guardan sus memorandos de negocio en marcha, hechos posteriores e inflación en sus propios papeles de trabajo; otros no quieren que los libros se sellen hasta firmarlos aquí. Necesito saber si el sello del ejercicio los espera.',
+  'policy.year_seal_attestations.what':
+    'Con "require" niego el sello del ejercicio y nombro cada atestación sin firmar. Con "warn" lo sello y el checklist las nombra.',
+  'policy.year_seal_attestations.if_skipped': 'Niego el sello de un ejercicio hasta que sus tres atestaciones estén firmadas.',
+  'policy.year_seal_attestations.option.require': 'Exigir: negar el sello del ejercicio hasta que las tres estén firmadas',
+  'policy.year_seal_attestations.option.warn': 'Avisar: sellarlo y nombrar las atestaciones sin firmar',
 
   'policy.exchange_rate_source.question':
     'Cuando necesito un tipo de cambio para una fecha, ¿qué fuente publicada uso?',
@@ -8382,6 +8449,18 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.closing.fx.revalue.description':
     'Revalúa las cuentas por cobrar, por pagar, los bancos y las cuentas marcadas monetarias en moneda extranjera al tipo de cierre, y lo revierte el día 1 del periodo siguiente. Va después del cierre suave; una corrida posterior postea sólo lo que se movió desde entonces',
   'help.closing.fx.revalue.argument.period': 'periodo a revaluar: 2026-08, su id o parte de su nombre',
+  // MNE-001-869 (#1068): closing attestation record
+  'help.closing.attestation.description': 'Las atestaciones que una persona firma antes de sellar el ejercicio',
+  'help.closing.attestation.record.description':
+    'Firmar una atestación que el sello del ejercicio espera: going_concern (NIF A-2, incertidumbres sobre negocio en marcha), subsequent_events (NIF B-13) o inflationary_environment (NIF B-10). Cada firma se conserva; una más nueva queda a su lado',
+  'help.closing.attestation.record.argument.kind': 'going_concern, subsequent_events o inflationary_environment',
+  'help.closing.attestation.record.argument.year': 'el ejercicio que se atestigua: 2026',
+  'help.closing.attestation.record.option.text': 'el texto que se firma, en tus palabras: el sistema no evalúa ninguna de las tres',
+  'help.closing.attestation.record.footer':
+    'Ejemplos:\n  mnemosine closing attestation record going_concern 2026 --text "Sin incertidumbre importante sobre el negocio en marcha en los próximos 12 meses."\n  mnemosine closing attestation record inflationary_environment 2026 --text "Inflación acumulada del INPC 2024-2026 verificada: entorno no inflacionario."',
+  'closing.attestation.unknown_kind': '«{kind}» no es una atestación del cierre del ejercicio. Tipos: {kinds}.',
+  'closing.attestation.statement_required': 'Una atestación se firma con su texto: pásalo con --text.',
+  'closing.attestation.signed': '✔ {kind} ({source}) de {year} firmada el {signedAt}.',
 
   'closing.fx.revalue.already_run':
     '{period} ya se revaluó (corrida {sequence}) y nada se ha movido desde entonces; no se posteó nada otra vez.',
@@ -9429,7 +9508,7 @@ export const ES: Record<keyof typeof EN, string> = {
     '    mnemosine employee edit E-0042 --file ana-ids.json\n' +
     '  El nuevo Form W-4 de un empleado de EE. UU., un objeto JSON con sus campos, como "form_year" y "filing_status":\n' +
     '    mnemosine employee edit US-0007 --w4 w4-2026.json --reason "W-4 nuevo entregado el 1 de agosto"',
-  'help.entity.edit.option.imss_registration': 'registro patronal del IMSS, 11 caracteres; lo declara el CFDI de nómina',
+  'help.entity.edit.option.imss_registration': 'registro patronal del IMSS, 11 caracteres, el último su dígito verificador; lo declara el CFDI de nómina',
   'platform.entity.edit.imss_registration_updated': 'Registro patronal del IMSS de {name}: {registration}',
   // ---- end of MNE-001-278 ----
   // ---- MNE-001-928 · employee edit sets the payroll CFDI's receiver data; see en.ts ----

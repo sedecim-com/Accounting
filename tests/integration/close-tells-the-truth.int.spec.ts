@@ -1,5 +1,5 @@
 import { describe, it, expect, afterAll } from 'vitest';
-import { crearInquilino, closeOverEarlierOpenPeriods, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, sealYearWithoutAttestations, closeOverEarlierOpenPeriods, type Fixture } from './helpers/tenant-fixture.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import {
@@ -60,6 +60,7 @@ describe('the trial-balance box reads the beginnings the carry left', () => {
     // It closes a later month with the ones before it open: the order of the
     // closes is not what this spec tests (MNE-001-950).
     await closeOverEarlierOpenPeriods(f);
+    await sealYearWithoutAttestations(f);
     enterTenant(f.tenantId);
     // 1111 against 2140: not control accounts, whose subledger a hand entry would break.
     await entry(f, '2026-05-10', f.cuentas['1111'], f.cuentas['2140'], '100000.0000');
@@ -94,6 +95,7 @@ describe('closing explain never says «nothing to explain» over a ✘', () => {
   it('every red box of an empty entity has at least one row, in the box’s own words', async () => {
     const f = await crearInquilino('049 vacuous boxes');
     await closeOverEarlierOpenPeriods(f);
+    await sealYearWithoutAttestations(f);
     enterTenant(f.tenantId);
     const status = await getPeriodCloseStatus(f.periodos[1], f.entityId);
     const red = status.checklist.filter((c) => !c.is_complete);
@@ -114,6 +116,7 @@ describe('the fiscal year closes with its last period', () => {
   it('twelve locked months and period 13 sealed: the year reads closed, and a reopen opens it again', async () => {
     const f = await crearInquilino('049 fiscal year closed');
     await closeOverEarlierOpenPeriods(f);
+    await sealYearWithoutAttestations(f);
     enterTenant(f.tenantId);
     await createFiscalYear(f.entityId, 2025, new Date('2026-09-29T12:00:00Z'));
     const r = await query<{ period_number: number; id: string }>(
@@ -156,6 +159,7 @@ describe('closing run ends with the hard close', () => {
   async function conductWith(name: string, locked: number[], month: number) {
     const f = await crearInquilino(name);
     await closeOverEarlierOpenPeriods(f);
+    await sealYearWithoutAttestations(f);
     enterTenant(f.tenantId);
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
     await query(`UPDATE fiscal_periods SET status = 'locked' WHERE id = ANY($1::uuid[])`, [locked.map((m) => f.periodos[m])]);
