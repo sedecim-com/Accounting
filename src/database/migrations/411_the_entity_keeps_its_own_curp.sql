@@ -1,5 +1,5 @@
 -- ============================================================
--- 415 · THE ENTITY KEEPS ITS OWN CURP (#1340, MNE-001-1229)
+-- 411 · THE ENTITY KEEPS ITS OWN CURP (#1340, MNE-001-1229)
 --
 -- The payroll CFDI of an employer that is a natural person states the
 -- employer's own CURP: the SAT's error matrix of the payroll complement 1.2,
