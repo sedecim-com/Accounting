@@ -387,6 +387,11 @@ npm run mnemosine -- sat cred status    # validity, policy, last use, live appro
 # Once lapses in 72 h, always in 12 months; --yes approves nothing.
 npm run mnemosine -- sat unattended approve --always
 npm run mnemosine -- sat unattended withdraw --reason "we download by hand"
+
+# For cron: collects what the SAT finished, asks for the window (metadata only) and
+# marks what the SAT cancelled. The first run of the day asks, the second collects.
+npm run mnemosine -- sat download sync --all-entities          # says what it would do
+npm run mnemosine -- sat download sync --all-entities --live
 npm run mnemosine -- sat cred audit     # who decrypted, when, what for, outcome
 npm run mnemosine -- sat cred revoke    # cryptographic deletion from the vault
 ```

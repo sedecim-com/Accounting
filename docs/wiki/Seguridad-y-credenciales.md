@@ -99,6 +99,23 @@ agente no pueden darla. Se retira con `mnemosine sat unattended withdraw
 --reason …`. `sat cred status` dice cuál está vigente y `sat cred audit` la lista
 completa, con quién la dio y si alguien comprobó su identidad.
 
+La usa `mnemosine sat download sync`, el comando para cron. Quién corre se decide
+sin preguntarle a nadie: es de una persona sólo si hay una sesión verificada **y** una
+terminal; toda otra corrida es del `scheduler`, y así queda en la bitácora, marcada
+como desatendida. No tiene `--user`: un correo declarado no sustituye a la aprobación.
+Para esa corrida rigen tres puertas más, en este orden:
+
+- la e.firma guardada con `sat cred add --no-unattended` no corre sin nadie presente,
+  y ninguna aprobación lo cambia: hay que volver a guardarla sin la bandera;
+- la aprobación vigente: sin ella la entidad se salta, sin leer la bóveda ni llamar
+  al SAT, y las demás siguen;
+- el techo de accesos diarios, que sin nadie presente niega siempre. Cada token, solicitud,
+  verificación y descarga firma, y cada una es un acceso; la tercera puerta es la que
+  detiene un cron que da vueltas. Lo que quedó a medias lo sigue la próxima corrida.
+
+El comando pide **sólo metadatos**, y el motor lo repite por su cuenta: sin nadie
+presente rehúsa pedir, verificar o bajar XML.
+
 Ese techo es el **más estricto** entre el de la credencial y el del panel de
 políticas, combinados con `Math.min`. Es la única dirección en la que se combinan
 topes en esta casa: nunca `Math.max`. Al tocarlo decide la política
@@ -128,12 +145,13 @@ MNE-001-140) que, dentro del MVP, el sistema la usa para dos cosas: autenticarse
 con el SAT y descargar los CFDI y sus metadatos (#439, #440, #441), y sellar el
 catálogo y la balanza del Anexo 24 cuando el despacho declara
 `sellar_con_custodia` (#442). Presentar ante el SAT sigue siendo manual, en el
-portal. Hoy nada de eso está construido: `withCredential` no tiene llamador de
-producción. El texto de consentimiento ya lo dice: la versión `2026-09-1` (#313,
+portal. Los dos usos están construidos: la descarga con `mnemosine sat download` y
+su ciclo para cron, `sat download sync`; el sello, con `mnemosine e-accounting seal`.
+Falta probarlos contra el SAT real. El texto de consentimiento ya lo dice: la versión `2026-09-1` (#313,
 MNE-001-076) nombra los dos usos, ata el sellado a `sellar_con_custodia` y dice
 que la presentación queda manual. Quien aceptó la versión `2026-08-1`, que
 prometía «We will not sign», conserva esa versión en su renglón: no se reescribe.
-Cada uso pasará por `withCredential`, con su fila en la bitácora y bajo el tope
+Cada uso pasa por `withCredential`, con su fila en la bitácora y bajo el tope
 diario y la política de anomalías.
 
 ---
