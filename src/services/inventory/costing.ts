@@ -44,6 +44,12 @@ import { AccountingError } from '../../utils/errors.js';
 // Inbound movements (opening, receipt) are facts: they cost what they posted.
 // A recost row (quantity 0) moves no unit; it only adds to the effective cost
 // of the movement it names.
+//
+// A REVERSAL (MNE-001-1206, part 5) takes back a receipt whose document was
+// voided: the purchase did not happen. The receipt and its reversal leave the
+// replay together, so every movement after the receipt's date is costed as if
+// it had never arrived (Q4), and units it had covered wait again (Q3). Both
+// keep the value they posted, so the subledger still ties to what was posted.
 // ============================================================
 
 /** The formulas this replay costs; the values of the panel key `inventory_cost_formula` (part 3). */
@@ -61,7 +67,7 @@ export type InventoryMovementKind =
   | 'reversal';
 
 /** The kinds this part replays; the others come with their parts (5, 7, 10, 12). */
-const REPLAYED: ReadonlySet<InventoryMovementKind> = new Set(['opening', 'receipt', 'sale', 'sale_return', 'recost']);
+const REPLAYED: ReadonlySet<InventoryMovementKind> = new Set(['opening', 'receipt', 'sale', 'sale_return', 'recost', 'reversal']);
 
 /** One movement of the item, signed as the table keeps it. Amounts as decimal strings (pg) or Decimal, never floats. */
 export interface InventoryMovementInput {
@@ -78,6 +84,8 @@ export interface InventoryMovementInput {
   correctsMovementId?: string | null;
   /** sale_return: the sale it reverses. */
   returnsMovementId?: string | null;
+  /** reversal: the receipt it takes back, whole. */
+  reversesMovementId?: string | null;
 }
 
 export interface CostedMovement {
@@ -200,6 +208,7 @@ function signAdmitted(kind: InventoryMovementKind, q: Decimal, v: Decimal): bool
     case 'sale_return':
       return q.gt(0) && v.gte(0);
     case 'sale':
+    case 'reversal':
       return q.lt(0) && v.lte(0);
     default:
       return q.isZero() && !v.isZero();
@@ -263,6 +272,21 @@ export function replayItem(formula: InventoryCostFormula, movements: readonly In
     recosts.set(target.input.id, (recosts.get(target.input.id) ?? ZERO).plus(c.value));
   }
 
+  // A reversal takes its receipt back whole: both leave the replay.
+  const erased = new Set<string>();
+  for (const c of checked) {
+    if (c.input.kind !== 'reversal') continue;
+    const target = byId.get(c.input.reversesMovementId ?? '');
+    if (!target || target.input.kind !== 'receipt' || erased.has(target.input.id) ||
+        !target.quantity.eq(c.quantity.neg()) || !target.value.eq(c.value.neg())) {
+      refuse('INVENTORY_REFERENCE_UNKNOWN', 'inventory.costing.reversal_target_unknown', {
+        movement: c.input.id,
+        target: c.input.reversesMovementId ?? '',
+      });
+    }
+    erased.add(target.input.id).add(c.input.id);
+  }
+
   const ordered = checked
     .filter((c) => c.input.kind !== 'recost')
     .sort((a, b) =>
@@ -306,6 +330,7 @@ export function replayItem(formula: InventoryCostFormula, movements: readonly In
   };
 
   for (const { input: m, quantity, value } of ordered) {
+    if (erased.has(m.id)) continue;
     if (m.kind === 'opening' || m.kind === 'receipt') {
       const layer: Layer | null = fifo
         ? { movementId: m.id, acquiredDate: m.movementDate, quantity, value, remQ: ZERO, remV: ZERO }
