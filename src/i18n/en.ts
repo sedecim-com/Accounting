@@ -10595,6 +10595,9 @@ export const EN = {
   'platform.webhooks.not_found': 'No enabled webhook token named "{name}" in this entity.',
   'platform.webhooks.no_deliveries': 'No webhook deliveries recorded for this entity.',
   'platform.webhooks.suspicious': '[suspicious content]',
+  /** #1316 · `createWebhook` refuses an outgoing event no code sends. The names are machine values. */
+  'webhooks.subscription.event_never_sent':
+    'The system does not send {events} yet, so a subscription would never receive anything. The events that are sent: {sent}. Subscribe only to those.',
   'platform.sweep.scope_required': 'The sweep needs a scope: pass --tenant <uuid> (or set MNEMOSINE_TENANT) to sweep one tenant, or --all-tenants to sweep every active tenant. It does not default to everything: crossing every tenant is a decision, not a fallback.',
   'platform.sweep.sandbox': "sandbox: nothing was sent. A webhook has no test endpoint — the URL is the customer's. Add --live to actually retry.",
   'platform.sweep.key_ignored': '--idempotency-key does not apply to the sweep: each delivery already carries its own stable key (X-Webhook-ID), and deduplicating whole passes would skip due deliveries.',
@@ -14678,7 +14681,8 @@ export const EN = {
   'help.jobs.history.option.tenant': 'Tenant',
   'help.jobs.history.option.job': 'Only this job',
   'help.jobs.history.option.limit': 'Rows to show (default 20)',
-  'help.webhooks.description': 'Inbound webhook tokens: dedicated credentials that wake a restricted reader agent',
+  'help.webhooks.description':
+    'Inbound webhook tokens: a delivery that carries one is recorded and nothing else happens (no agent is woken)',
   'help.webhooks.create.description': 'Create a webhook token (the raw token is shown ONCE and never stored)',
   'help.webhooks.create.option.entity': 'Legal entity (id, RFC or name fragment)',
   'help.webhooks.create.option.tenant': 'Tenant',

@@ -3,6 +3,7 @@ import { query } from '../../database/connection.js';
 import { assertUrlDeWebhook, assertDestinoPublico } from './url-guard.js';
 import { hashWebhookSignature } from '../../utils/encryption.js';
 import { safeErrorLog } from '../../utils/safe-error-log.js';
+import { ValidationError } from '../../utils/errors.js';
 import { politicaDe, veredicto, razonDeMuerte, retryConfigInicial } from './politica-reintento.js';
 import type { WebhookSubscription, WebhookDelivery } from '../../types/index.js';
 
@@ -21,6 +22,34 @@ export const WEBHOOK_EVENTS = [
   'paycheck.issued', 'cfdi_nomina.stamped', 'tax_form.filed',
 ] as const;
 
+/**
+ * The events some code hands to `dispatchEvent` today (#1316). The other names
+ * of WEBHOOK_EVENTS are reserved: they stay in the list because it is the
+ * published enum and what a stored subscription may already hold, but a NEW
+ * subscription to one of them would never receive anything, so it is refused.
+ *
+ * Whoever adds an emitter adds its event here: a test compares this list with
+ * the calls in `src/`, both ways.
+ */
+export const EMITTED_WEBHOOK_EVENTS: readonly (typeof WEBHOOK_EVENTS)[number][] = [
+  'payroll.run.calculated', 'payroll.run.approved', 'payroll.run.paid',
+];
+
+/** 422 by key when a requested event has no emitter, naming the ones that do. */
+function assertEventsAreSent(events: readonly string[]): void {
+  const sent: readonly string[] = EMITTED_WEBHOOK_EVENTS;
+  const neverSent = events.filter((event) => !sent.includes(event));
+  if (neverSent.length === 0) return;
+  throw new ValidationError(
+    {
+      key: 'webhooks.subscription.event_never_sent',
+      params: { events: neverSent.join(', '), sent: sent.join(', ') },
+    },
+    'events',
+    { never_sent: neverSent, sent: [...sent] }
+  );
+}
+
 export async function createWebhook(
   tenantId: string,
   url: string,
@@ -29,6 +58,9 @@ export async function createWebhook(
   // R2: la URL se valida ANTES de guardarla — un webhook que apunte a la red
   // privada o al metadata endpoint es SSRF con credenciales del servidor.
   assertUrlDeWebhook(url);
+  // CONTRACT: checked in the only writer and only on creation. A subscription
+  // stored before this rule keeps its events and is listed, swept and retried.
+  assertEventsAreSent(events);
   // El secreto COMPLETO sale una sola vez: en esta respuesta (201). Los
   // listados lo omiten (listWebhooks) — quien lo pierde, rota el webhook.
   const secret = uuidv4().replace(/-/g, '') + uuidv4().replace(/-/g, '');
