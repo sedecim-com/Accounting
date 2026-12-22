@@ -384,7 +384,7 @@ describe('with no entity in context, the binary reads the system default', () =>
     () => {
       // Relative to DEFAULT_LOCALE on purpose (#652): no language or entity
       // variable, an empty folder and an empty HOME, which also hides a
-      // ~/.mnemosine/state.json pinning an entity, the rung #655 adds.
+      // ~/.mnemosine/state.json pinning an entity (#655).
       const expected = languageOfLocale(DEFAULT_LOCALE);
       const help = run(['--help']);
       expect(help.status, help.stderr).toBe(ExitCode.OK);
@@ -405,7 +405,7 @@ describe('with no entity in context, the binary reads the system default', () =>
 // The CLI reads the same `locale` the agent does, so `lang` sets both, and its
 // first line says so and says which rung decided. `--unset` removes the
 // person's own choice from ~/.mnemosine/config.json and nothing else, so the
-// next rung decides again: today the default, once #655 lands the entity's.
+// next rung decides again: the entity's language, or the default.
 // The expected lines are written by hand.
 // ============================================================
 describe('removing the saved language from the user file', () => {
@@ -544,5 +544,72 @@ describe('`lang --unset`, launched as the binary', () => {
       expect(fs.existsSync(userConfigPath(home))).toBe(false);
     },
     90_000
+  );
+});
+
+// ============================================================
+// THE ENTITY IN CONTEXT, READ FROM THE STATE FILE (MNE-001-468 · #655)
+//
+// No database is reachable here: the language comes from what a previous
+// command left in ~/.mnemosine/state.json, below everything the person chose.
+// ============================================================
+describe('with no language chosen, the binary follows the entity in context', () => {
+  const US = { entityId: 'e-us', entityName: 'Synthetic US LLC', tag: 'en-US' };
+  const MX = { entityId: 'e-mx', entityName: 'Sintetica SA', tag: 'es-MX' };
+  const writeState = (state: Record<string, unknown>): void => {
+    fs.mkdirSync(path.join(home, '.mnemosine'), { recursive: true });
+    fs.writeFileSync(path.join(home, '.mnemosine', 'state.json'), JSON.stringify(state));
+  };
+  const usage = (env: Record<string, string> = {}): string => {
+    const help = run(['--help'], env);
+    expect(help.status, help.stderr).toBe(ExitCode.OK);
+    return help.stdout.trimStart().split(/\s+/)[0];
+  };
+
+  it(
+    'help speaks the pinned entity\'s language, and `lang` names the entity',
+    () => {
+      writeState({ entityId: US.entityId, entityName: US.entityName, entityLanguage: US });
+      expect(usage()).toBe('Usage:');
+      expect(firstLine(run(['lang']).stdout)).toBe(
+        'Language: English (en-US), for the CLI and the agent. Decided by the language of the entity Synthetic US LLC.'
+      );
+      writeState({ entityId: MX.entityId, entityName: MX.entityName, entityLanguage: MX });
+      expect(usage()).toBe('Uso:');
+      const shown = firstLine(run(['lang']).stdout);
+      expect(shown).toContain('es-MX');
+      expect(shown).toContain('Sintetica SA');
+    },
+    180_000
+  );
+
+  it(
+    'the environment, the person\'s file and the folder\'s file each win over it, and --unset gives it back',
+    () => {
+      writeState({ entityLanguage: US });
+      expect(usage({ MNEMOSINE_LOCALE: 'es-MX' })).toBe('Uso:');
+      expect(usage({ MNEMOSINE_LANG: 'es' })).toBe('Uso:');
+      const project = writeProjectConfig({ locale: 'es-MX' });
+      expect(usage()).toBe('Uso:');
+      fs.rmSync(project);
+      setUserLocale('es-MX', home);
+      expect(usage()).toBe('Uso:');
+      expect(run(['lang', '--unset']).status).toBe(ExitCode.OK);
+      expect(usage()).toBe('Usage:');
+    },
+    240_000
+  );
+
+  it(
+    'a language cached for another entity, or a broken state file, leaves the default',
+    () => {
+      const fallback = t('cli.chrome.usage', {}, languageOfLocale(DEFAULT_LOCALE));
+      const other = DEFAULT_LOCALE === US.tag ? MX : US;
+      writeState({ entityId: 'pinned-elsewhere', entityLanguage: other });
+      expect(usage()).toBe(fallback);
+      fs.writeFileSync(path.join(home, '.mnemosine', 'state.json'), '{ not json');
+      expect(usage()).toBe(fallback);
+    },
+    180_000
   );
 });

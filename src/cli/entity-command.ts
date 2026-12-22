@@ -32,6 +32,9 @@ import {
   useEntity,
   resolveActiveEntity,
   clearActiveEntity,
+  cachedEntityLocale,
+  refreshEntityLanguage,
+  followCreatedEntity,
   readState,
   statePath,
   notFound,
@@ -43,6 +46,8 @@ import {
   describeCommand,
 } from './kernel/index.js';
 import { t, type TranslationKey } from '../i18n/index.js';
+import { describeLocale, type Locale } from '../i18n/locale.js';
+import { languageName } from './lang-line.js';
 
 const ZONE_PARAMS = { params: { zones: MINIMUM_WAGE_ZONES.join(' | ') } };
 
@@ -155,6 +160,10 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
     }
   };
 
+  /** The language the NEXT command starts in: this run's --locale dies with it. */
+  const laterLocale = (): Locale =>
+    describeLocale({ argv: [], home: deps.home, entityLocale: cachedEntityLocale(deps.home), onWarning: () => undefined }).locale;
+
   // ---- entity list -------------------------------------------------
   const list = describeCommand(entity.command('list').alias('listar'), 'help.entity.list.description');
   withOutput(withSelection(withContext(list)));
@@ -240,12 +249,18 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
   use.action((idOrName: string, opts: { tenant?: string }) =>
     run(async () => {
       bootstrapTenant(opts.tenant);
+      const before = laterLocale();
       const { ctx, file } = await useEntity(idOrName, deps.home);
+      const after = laterLocale();
       process.stdout.write(
         `${deps.palette.green('✔')} ${t('platform.entity.use.active', { name: deps.palette.bold(ctx.entityName) })} ` +
           `${deps.palette.dim(`(${ctx.taxId}, ${ctx.country}, ${ctx.currency})`)}\n`
       );
       process.stderr.write(deps.palette.dim(`  ${t('platform.entity.use.stored_in', { file })}\n`));
+      if (after !== before) {
+        const said = t('platform.entity.use.language_changes', { language: languageName({ locale: after }), locale: after, keep: before });
+        process.stderr.write(deps.palette.dim(`  ${said}\n`));
+      }
     })
   );
 
@@ -328,6 +343,8 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
           fiscalYearStartMonth,
           language: opts.language,
         });
+
+        await followCreatedEntity(result.entityId, deps.home);
 
         // Warnings go to stderr in both modes: a --json consumer still gets
         // clean stdout, and the operator still sees what is missing.
@@ -422,6 +439,7 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
       const language = opts.language === undefined
         ? undefined
         : await setEntityLanguage(ctx.entityId, ctx.tenantId, opts.language, audit);
+      if (language) refreshEntityLanguage({ ...ctx, language: language.language }, false, deps.home);
       if (opts.json) {
         const spoken = language && { language: language.language, language_source: language.language_source };
         render([{ id: ctx.entityId, ...profile, ...zone, ...region, ...spoken }], { json: true });
@@ -469,7 +487,9 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
       const { ctx } = await resolveActiveEntity({ entity: idOrName }, { home: deps.home });
       gateMutation(archive, opts as Record<string, unknown>);
       const { name } = await archiveEntity(ctx.entityId);
-      if (readState(deps.home).entityId === ctx.entityId) {
+      const state = readState(deps.home);
+      if (state.entityId === undefined && state.entityLanguage?.entityId === ctx.entityId) clearActiveEntity(deps.home);
+      if (state.entityId === ctx.entityId) {
         clearActiveEntity(deps.home);
         process.stderr.write(deps.palette.dim(`  ${t('platform.entity.archive.pin_cleared')}\n`));
       }

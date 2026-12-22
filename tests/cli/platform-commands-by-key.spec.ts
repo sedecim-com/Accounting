@@ -33,6 +33,8 @@ import { registerTenantCommand } from '../../src/cli/tenant-command.js';
 import { resetDeclarations } from '../../src/cli/kernel/risk.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
 import { englishUserStrings } from '../../scripts/language/lanes/cli-strings.js';
+import { DEFAULT_LOCALE } from '../../src/i18n/locale.js';
+import * as ctxModule from '../../src/ai/context.js';
 import * as mem from '../../src/ai/memory-service.js';
 import * as ec from '../../src/cli/kernel/entity-context.js';
 import * as ent from '../../src/services/entity/entity-service.js';
@@ -156,6 +158,41 @@ describe('under es-MX, entity, user and tenant speak Spanish', () => {
     ec.writeState({ entityId: 'e1', entityName: 'Entidad Sintetica SA' }, HOME);
     expect(await es('entity', 'unset')).toContain('✔ Se quitó la fijación de Entidad Sintetica SA.');
     expect(await es('entity', 'unset')).toContain('No había entidad fijada.');
+  });
+
+  it('entity create caches the only entity for the next run, archive forgets it, and use says when the language changes', async () => {
+    const created = { id: 'e9', name: 'X', incorporation_country: 'US', language: null };
+    ec.clearActiveEntity(HOME);
+    ec.followEntityLanguage(() => undefined);
+    try {
+      m(ctxModule.listEntities).mockResolvedValue([created]);
+      m(ent.createEntity).mockResolvedValue({ entityId: 'e9', tenantId: 't9', name: 'X', taxId: '12-3456789', country: 'US', currency: 'USD', attributedToSystem: false, warnings: [],
+        accounting: { cuentasBaseCreadas: [], accountsCreated: [], nomina: { bucketsMapped: [], bucketsUnmappable: [] } } });
+      await es('entity', 'create', 'X', '--tax-id', '12-3456789', '--country', 'USA');
+      expect(ec.cachedEntityLocale(HOME)).toEqual({ tag: 'en-US', label: 'X' });
+
+      m(ec.resolveActiveEntity).mockResolvedValue({ ctx: { ...CTX, entityId: 'e9' }, source: 'flag' });
+      m(ent.archiveEntity).mockResolvedValue({ name: 'X' });
+      expect(await es('entity', 'archive', 'e9', '--reason', 'baja')).not.toContain('fijación');
+      expect(ec.cachedEntityLocale(HOME)).toBeNull();
+
+      vi.stubEnv('MNEMOSINE_LOCALE', '');
+      vi.stubEnv('MNEMOSINE_LANG', '');
+      const other = DEFAULT_LOCALE === 'es-MX' ? 'en-US' : 'es-MX';
+      m(ec.useEntity).mockImplementation(async () => {
+        ec.writeState({ entityId: 'e1', entityName: 'X', entityLanguage: { entityId: 'e1', entityName: 'X', tag: other } }, HOME);
+        return { ctx: CTX, file: '/x/state.json' };
+      });
+      const name = other === 'en-US' ? 'inglés' : 'español';
+      expect(await es('entity', 'use', 'e1')).toContain(
+        `los siguientes comandos saldrán en ${name} (${other}), el idioma de esta entidad; para fijar un solo idioma con todas: mnemosine lang ${DEFAULT_LOCALE}`
+      );
+    } finally {
+      vi.unstubAllEnvs();
+      ec.followEntityLanguage(null);
+      ec.clearActiveEntity(HOME);
+      m(ctxModule.listEntities).mockResolvedValue([]);
+    }
   });
 
   it('user and tenant: the password refusals, the lifecycle refusal, the labels', async () => {

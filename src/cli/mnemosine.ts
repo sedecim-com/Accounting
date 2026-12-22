@@ -28,7 +28,6 @@ import {
   type LlmSession,
 } from '../ai/providers/index.js';
 import {
-  resolveLanguage,
   setUserLocale,
   unsetUserLocale,
   configFilePaths,
@@ -56,6 +55,7 @@ import { zoneFor } from '../services/policy/today.js';
 import { LANGUAGES, setLanguage as pinPrintedLanguage, t } from '../i18n/index.js';
 import { languageInEffectLine, languageName, otherLanguageOffer, rungPhrase, shownPath } from './lang-line.js';
 import { formatMoney } from '../i18n/format.js';
+import { sessionLanguage } from '../ai/session-language.js';
 import { AppError } from '../utils/errors.js';
 import {
   createSession,
@@ -104,6 +104,8 @@ import {
   optionByKey,
   argumentByKey,
   renderKeyed,
+  cachedEntityLocale,
+  followEntityLanguage,
   type ExitCodeValue,
   type KeyedMessage,
 } from './kernel/index.js';
@@ -1067,10 +1069,11 @@ Examples:
 // Es el llamador que el docstring de `getLanguage()` (src/i18n/index.ts) dejó
 // anunciado como I7.
 //
-// WHAT IT DOES NOT REACH: the entity's rung is not walked here (it needs a
-// connection that does not exist yet at this point), so an entity with its
-// own language does NOT change this decision. `getLanguage()` says the same;
-// repeating it here is cheaper than a reader who assumes otherwise.
+// THE ENTITY'S RUNG COMES FROM A FILE HERE (#655). There is no connection yet
+// to ask which entity is active, so this reads the language cached next to the
+// pin in ~/.mnemosine/state.json (`cachedEntityLocale`): help follows the
+// pinned or the only entity. A command that resolves its entity decides once
+// more, with that entity (`followEntityLanguage`, in the entry block below).
 //
 // ── 2. EL CROMO, ANTES DE LA PRIMERA `.command()` ───────────────────────
 //
@@ -1084,7 +1087,7 @@ Examples:
 // puesto después no llegaría a ninguno de esos nodos y sólo la raíz saldría
 // traducida.
 // ============================================================
-pinPrintedLanguage(languageOfLocale(resolveLocale()));
+pinPrintedLanguage(languageOfLocale(resolveLocale({ entityLocale: cachedEntityLocale() })));
 installHelpChrome(program);
 
 program.name('mnemosine').version(CLI_VERSION);
@@ -1557,7 +1560,7 @@ chatCommand
           entityName: ctx.entityName,
           taxId: ctx.taxId,
           providerLabel: session.label,
-          language: resolveLanguage(),
+          language: sessionLanguage(ctx),
           pending: await fetchPendingCounts(ctx.entityId),
         };
         for (const line of renderBanner(info, stdout.columns || 80, c)) console.log(line);
@@ -2597,7 +2600,7 @@ optionByKey(
     try {
       // The language in effect, for the CLI and the agent, and the rung that
       // chose it: the first line of every answer `lang` gives.
-      const inEffect = (): string => languageInEffectLine(describeLocale(), undefined, undefined, (text) => c.bold(text));
+      const inEffect = (): string => languageInEffectLine(describeLocale({ entityLocale: cachedEntityLocale() }), undefined, undefined, (text) => c.bold(text));
       if (options.unset) {
         // An OPTION and not a fifth spelling of the argument: E0.0 refuses a
         // raw argument compared with a string, and `lang unset` would be a
@@ -2611,8 +2614,8 @@ optionByKey(
         } else {
           console.log(`✔ ${t('cli.lang.unset.done', { keys: removed.join(', '), file: shownPath(file) })}`);
         }
-        // Asked AFTER removing: what decides now is the next rung — today the
-        // default, once #655 passes it the entity's.
+        // Asked AFTER removing: what decides now is the next rung, the
+        // folder's file, the entity's language or the default.
         console.log(inEffect());
       } else if (!language) {
         console.log(inEffect());
@@ -2678,7 +2681,7 @@ optionByKey(
         // I11 the answer can only be the flag or the environment — no config
         // file outranks the one just written — so the «I wrote it and nothing
         // happened» case this change exists to kill cannot come back silently.
-        const winner = describeLocale();
+        const winner = describeLocale({ entityLocale: cachedEntityLocale() });
         if (winner.locale !== locale && winner.label !== null) {
           // This invocation's own flag does not «take precedence» over anything
           // in the future: it dies with the process. Warning about it would
@@ -3907,6 +3910,10 @@ export function runChatTurn(
 if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) {
   void (async () => {
     prepareCliProcess();
+    followEntityLanguage((entityLocale) =>
+      // Startup already warned about an unusable value above the entity.
+      pinPrintedLanguage(languageOfLocale(resolveLocale({ entityLocale, onWarning: () => undefined })))
+    );
     const argv = [...process.argv];
     const veredicto = veredictoDeRaiz(argv[2], comandosRegistrados(program));
     if (veredicto.tipo === 'desconocido') {

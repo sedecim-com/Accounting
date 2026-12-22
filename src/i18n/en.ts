@@ -6235,7 +6235,7 @@ export const EN = {
   'cli.flag.locale':
     'Language and formatting of what is PRINTED ({locales}). Precedence: this flag > {envVar} ' +
     '({envAlias} is a permanent alias) > ~/.mnemosine/config.json > ./mnemosine.config.json > ' +
-    'the tenant setting > {fallback}. Never changes what is filed with an authority',
+    'the language of the entity in context > {fallback}. Never changes what is filed with an authority',
 
   // --- Las hojas que `src/cli/mnemosine.ts` registra por su cuenta ------
   'help.entities.description':
@@ -10300,6 +10300,7 @@ export const EN = {
   'platform.entity.zone_undeclared': '{zone} (not declared)',
   'platform.entity.use.active': 'Active entity: {name}',
   'platform.entity.use.stored_in': 'stored in {file}',
+  'platform.entity.use.language_changes': 'the next commands will print in {language} ({locale}), the language of this entity; to keep one language for every entity: mnemosine lang {keep}',
   'platform.entity.none_selected': 'No entity selected. Pin one with `mnemosine entity use <id|name>`, pass --entity, or set MNEMOSINE_ENTITY.',
   'platform.entity.create.country_unknown': 'Unknown --country "{country}". Supported: {supported}.',
   'platform.entity.create.chart_unknown': 'Unknown --chart "{chart}". Use auto, siempre or nunca.',
@@ -15470,6 +15471,10 @@ export const EN = {
   'cli.lang.step.title': 'Language',
   'cli.lang.step.prompt': 'Which language?',
   // ==== end of MNE-001-470 ====
+
+  // The two lines the harness's grounding check asks the agent for (src/ai/grounding.ts).
+  'agent.grounding.no_system_data': '(no system data)',
+  'agent.grounding.checking_docs': 'Checking the documentation:',
   // ==== MNE-001-469 · lang names the rung that decided, and lang --unset (issue #653) ====
   'help.lang.argument.language':
     'the language to set: {choices}; omit it to see the language in effect and what decided it',

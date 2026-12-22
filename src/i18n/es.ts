@@ -5756,7 +5756,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'cli.flag.locale':
     'Idioma y convenciones de lo que se IMPRIME ({locales}). Precedencia: esta bandera > ' +
     '{envVar} ({envAlias} es su alias permanente) > ~/.mnemosine/config.json > ' +
-    './mnemosine.config.json > lo que diga el inquilino > {fallback}. No cambia nada de lo que ' +
+    './mnemosine.config.json > el idioma de la entidad en contexto > {fallback}. No cambia nada de lo que ' +
     'se entrega a una autoridad',
 
   // --- Las hojas que `src/cli/mnemosine.ts` registra por su cuenta ------
@@ -9200,6 +9200,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.entity.zone_undeclared': '{zone} (sin declarar)',
   'platform.entity.use.active': 'Entidad activa: {name}',
   'platform.entity.use.stored_in': 'guardada en {file}',
+  'platform.entity.use.language_changes': 'los siguientes comandos saldrán en {language} ({locale}), el idioma de esta entidad; para fijar un solo idioma con todas: mnemosine lang {keep}',
   'platform.entity.none_selected': 'No hay entidad seleccionada. Fija una con `mnemosine entity use <id|name>`, pasa --entity o define MNEMOSINE_ENTITY.',
   'platform.entity.create.country_unknown': '--country "{country}" desconocido. Se admiten: {supported}.',
   'platform.entity.create.chart_unknown': '--chart "{chart}" desconocido. Usa auto, siempre o nunca.',
@@ -14232,6 +14233,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'cli.lang.step.title': 'Idioma',
   'cli.lang.step.prompt': '¿Qué idioma?',
   // ==== end of MNE-001-470 ====
+
+  // The two lines the harness's grounding check asks the agent for (src/ai/grounding.ts).
+  'agent.grounding.no_system_data': '(sin datos del sistema)',
+  'agent.grounding.checking_docs': 'Verificando la documentación:',
   // ==== MNE-001-469 · lang names the rung that decided, and lang --unset (issue #653) ====
   'help.lang.argument.language':
     'el idioma que se fija: {choices}; sin él, muestra el idioma en efecto y qué lo decidió',

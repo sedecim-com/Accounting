@@ -155,7 +155,8 @@ function warnOnce(message: string): void {
  * configuration files) and NEVER the entity's rung, which needs a value already
  * read from the database, and a function with only a catalog key in front of
  * it has nowhere to get one. Whoever serves an entity with its own language
- * resolves it where there is a connection and pins it with `setLanguage()`:
+ * resolves it where there is a connection and pins it with `setLanguage()`,
+ * as the CLI does at startup and once its command knows its entity (#655):
  * the same boundary that the `EntityLocale` docstring draws in `locale.ts`.
  *
  * LO QUE CUESTA, MEDIDO EN ESTE ÁRBOL (20 000 llamadas, Node 22, macOS): 21 µs
