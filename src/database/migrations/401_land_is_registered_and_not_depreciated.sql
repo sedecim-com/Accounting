@@ -1,5 +1,5 @@
 -- ============================================================
--- 411 · LAND IS REGISTERED AND NOT DEPRECIATED (MNE-001-887 part 2, #1069)
+-- 401 · LAND IS REGISTERED AND NOT DEPRECIATED (MNE-001-887 part 2, #1069)
 --
 -- `asset category create --non-depreciable` gives an entity a class whose
 -- assets have no useful life: land. IAS 16, as the IFRS manual of the corpus

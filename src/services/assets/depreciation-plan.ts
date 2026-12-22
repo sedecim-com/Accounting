@@ -14,7 +14,6 @@ import {
   rowToPost,
   type BaseDepreciacion,
   type ConvencionPrimerMes,
-  type DepreciationInput,
 } from './depreciation-math.js';
 import {
   LIVE_ROW,
@@ -25,11 +24,9 @@ import {
   fechaDelAsiento,
   postedMonthsOf,
   postedRows,
-  investmentBaseFor,
+  inputOnBase,
   taxBasesStarted,
-  taxRateForBasis,
   inquilinoDeLaEntidad,
-  medianocheLocal,
   metodoDeLaBase,
   periodoDeLaEntidad,
   taxYearStartMonth,
@@ -330,20 +327,10 @@ export async function planDeDepreciacion(
       continue;
     }
 
-    const inicioServicio = medianocheLocal(asset.depreciation_start_date);
-    const entrada: DepreciationInput = {
-      asset_id: asset.id,
-      acquisition_cost: asset.acquisition_cost,
-      salvage_value: asset.salvage_value,
-      useful_life_months: depreciableLife(asset),
-      depreciation_start_date: inicioServicio,
-      method: metodo,
-      macrs_class: asset.macrs_class ?? undefined,
-      tax_year_start_month: taxYearStart,
-      convencion: criterios.convencion,
-      annual_rate: taxRateForBasis(asset, criterios.base),
-      investment_base: investmentBaseFor(criterios.base, startedBases.get(asset.id)),
-    };
+    // The run's own input (MNE-001-916: a car's capped tax base among it), so
+    // the plan never promises a figure the run would not post.
+    const entrada = inputOnBase(asset, criterios.base, criterios, taxYearStart, startedBases.get(asset.id));
+    const inicioServicio = entrada.depreciation_start_date;
 
     let calendario;
     try {

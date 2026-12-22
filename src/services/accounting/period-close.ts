@@ -1291,7 +1291,7 @@ export async function getPeriodCloseStatus(
   // MNE-001-646 · A month is depreciated while the ledger backs its row
   // (`LIVE_ROW`): a reversed or voided entry leaves the asset owing it.
   //
-  // MNE-001-887 · Land (411) is never in use for this box: it owes no month,
+  // MNE-001-887 · Land (401) is never in use for this box: it owes no month,
   // and a register of land alone has nothing to depreciate.
   //
   // MNE-001-881 · The same read brings the owing assets that carry units of

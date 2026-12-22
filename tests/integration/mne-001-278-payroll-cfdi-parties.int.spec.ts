@@ -144,25 +144,25 @@ describe('MNE-001-278 · the payroll CFDI reads its parties from the entity and 
   it('entity edit --imss-registration stores it normalized and audited, and refuses a bad one by key', async () => {
     const bad = await cli('entity', ['entity', 'edit', f.entityId, '--imss-registration', 'B551076810']);
     expect(bad.exitCode).not.toBe(0);
-    expect(bad.err).toContain('"B551076810" is not 11 letters and digits');
+    expect(bad.err).toContain('"B551076810" is not a letter or a digit followed by ten digits');
 
     const ok = await cli('entity', [
       // By id: every fixture entity carries the generic RFC, so the RFC is ambiguous here.
       'entity', 'edit', f.entityId, '--tax-regime', '601', '--tax-postal-code', '42501',
-      '--imss-registration', 'b55-10768-10-8', '--reason', 'tarjeta patronal',
+      '--imss-registration', 'b55-10768-10-0', '--reason', 'tarjeta patronal',
     ]);
     expect(ok.exitCode, ok.err).toBe(0);
-    expect(ok.out).toContain('IMSS employer registration: B5510768108');
+    expect(ok.out).toContain('IMSS employer registration: B5510768100');
     const entity = await query(
       'SELECT tax_regime, tax_postal_code, imss_registro_patronal FROM legal_entities WHERE id = $1', [f.entityId]
     );
-    expect(entity.rows[0]).toEqual({ tax_regime: '601', tax_postal_code: '42501', imss_registro_patronal: 'B5510768108' });
+    expect(entity.rows[0]).toEqual({ tax_regime: '601', tax_postal_code: '42501', imss_registro_patronal: 'B5510768100' });
     const audit = await query<{ new_values: Record<string, string> }>(
       `SELECT new_values FROM audit_log WHERE entity_type = 'legal_entities' AND entity_id = $1 AND reason = 'tarjeta patronal'`,
       [f.entityId]
     );
     expect(audit.rows).toEqual([
-      { new_values: { tax_regime: '601', tax_postal_code: '42501', imss_registro_patronal: 'B5510768108' } },
+      { new_values: { tax_regime: '601', tax_postal_code: '42501', imss_registro_patronal: 'B5510768100' } },
     ]);
   }, 120_000);
 
@@ -204,7 +204,7 @@ describe('MNE-001-278 · the payroll CFDI reads its parties from the entity and 
     expect(xml).toMatch(
       /<cfdi:Receptor Rfc="XOJI740919U48" Nombre="INGRID XODAR JIMENEZ"\s+DomicilioFiscalReceptor="76028" RegimenFiscalReceptor="605" UsoCFDI="CN01"\/>/
     );
-    expect(xml).toContain('<nomina12:Emisor RegistroPatronal="B5510768108"/>');
+    expect(xml).toContain('<nomina12:Emisor RegistroPatronal="B5510768100"/>');
     expect(xml).toMatch(/<nomina12:Receptor Curp="XOJI740919MQTDMN01" NumSeguridadSocial="12345678901"/);
   });
 });

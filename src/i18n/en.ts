@@ -268,6 +268,8 @@ export const EN = {
   // ---- MNE-001-862 part 2g · the engine refuses a line finer than the minor unit of the functional currency, posting.ts (issue #1066) ----
   'error.LINE_FINER_THAN_MINOR_UNIT':
     'Line {line} of "{description}" states {amount}, finer than the minor unit of {currency} ({decimals} decimals). Nothing was posted: the ledger books {currency} at its minor unit, so whatever prepared this entry must state each amount at that unit.',
+  'error.LINE_FINER_THAN_MINOR_UNIT.draft':
+    'Line {line} of draft {entry} ("{description}") states {amount}, finer than the minor unit of {currency} ({decimals} decimals). The draft was written before the ledger refused such a line, and nothing was posted: edit that line to the minor unit (entry edit {entry}) and post it again.',
   // ---- end of MNE-001-862 part 2g ----
   // ---- MNE-001-866 · the revaluation reaches every marked monetary account, fx-revaluation.ts, posting.ts and account-service.ts (issue #1066) ----
   'error.LINE_WITHOUT_ORIGIN_ON_MONETARY_ACCOUNT':
@@ -1131,10 +1133,21 @@ export const EN = {
     'the postal code of employee {employee} is "{value}", which is not 5 digits (the DomicilioFiscalReceptor), ' +
     'corrected with `mnemosine employee edit {employee} --postal-code <cp>`',
   'error.VALIDATION_ERROR.entity.imss_registration_invalid':
-    'The IMSS employer registration "{value}" is not 11 letters and digits (spaces and hyphens are dropped). Nothing was written.',
+    'The IMSS employer registration "{value}" is not a letter or a digit followed by ten digits (spaces and hyphens are dropped). Nothing was written.',
   'error.VALIDATION_ERROR.employee.postal_code_invalid':
     'The postal code "{value}" is not 5 digits. Nothing was written.',
   // ---- end of MNE-001-278 ----
+  // ---- MNE-001-1041 · entity edit judges the regime against the RFC and the registration's check digit (issue #1340) ----
+  'error.VALIDATION_ERROR.entity.tax_regime_person_mismatch':
+    'The tax regime {regime} does not apply to the RFC {rfc}: an RFC of {length} characters is a ' +
+    '{person, select, moral {persona moral} other {persona física}}, and c_RegimenFiscal gives it {allowed}. Nothing was written.',
+  'error.VALIDATION_ERROR.entity.imss_registration_check_digit':
+    'The IMSS employer registration "{value}" does not end in its check digit: the 11th character does not match the one the ' +
+    'first ten give under the IMSS rule. Copy it again from an IMSS document. Nothing was written.',
+  'error.VALIDATION_ERROR.entity.tax_regime_not_in_force':
+    'The tax regime {regime} ({name}) is not in the c_RegimenFiscal sheet in force (catCFDI_V_4_20261204.xls): ' +
+    'capture a regime it lists. Nothing was written.',
+  // ---- end of MNE-001-1041 ----
   // ---- MNE-001-928 · the payroll CFDI's receiver from the employee's own record (issue #92) ----
   // Items of `error.VALIDATION_ERROR.payroll.cfdi_parties_missing`: `state` is `missing` or `invalid`, and
   // `value` is what is recorded when it is invalid. Commands, flags, file fields and the XML attributes are literals.
@@ -1698,6 +1711,16 @@ export const EN = {
   'help.asset.create.option.macrs_class':
     'MACRS recovery class, required when either method is macrs: {classes} (IRS Pub. 946, Table A-1)',
   // ---- end of MNE-001-989 ----
+  // ---- MNE-001-916 · an automobile deducts up to the cap of LISR art. 36 fr. II (issue #1069) ----
+  /** `kinds` lists the propulsions `asset create --automobile` takes. */
+  'help.asset.create.option.automobile':
+    'the asset is an automobile, by propulsion ({kinds}): its tax depreciation applies the rate to its cost up to the cap of LISR art. 36 fr. II in force on the acquisition date (175,000.00; 250,000.00 electric or hybrid since 2017). Leave it out for a truck, and for a car of a car-rental business used only for renting',
+  /** `value` is what was typed; `kinds` lists the propulsions. */
+  'error.VALIDATION_ERROR.asset.automobile_kind_unknown':
+    '--automobile "{value}" is not a propulsion this register knows. The kinds are {kinds}. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.automobile_not_mexican':
+    '--automobile applies the cap of LISR art. 36 fr. II, which is Mexican law, and this entity does not keep Mexican books. Nothing was written.',
+  // ---- end of MNE-001-916 ----
   // ---- MNE-001-990 · a United States entity is born with its asset classes; the LISR seed refuses (issue #124) ----
   /** `country` is the entity's declared country. `asset category seed` on an entity of neither Mexican books nor the United States. */
   'error.VALIDATION_ERROR.asset.category_seed_no_law':
@@ -1743,7 +1766,7 @@ export const EN = {
     '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run\n' +
     '  Land, which is not depreciated:\n' +
     '    mnemosine asset category create Terrenos --non-depreciable --asset-account 1250 --accum-account 1290 --expense-account 6140',
-  // Part 2 · land (migration 411).
+  // Part 2 · land (migration 401).
   'help.asset.category.create.option.non_depreciable':
     'land, which is not depreciated: the class and its assets carry no life, no tax rate and no MACRS class, and the monthly run leaves them out; it still names its three accounts',
   /** `fields` lists what was typed: --life-months, --lisr-rate, … */
@@ -10551,7 +10574,7 @@ export const EN = {
     '    mnemosine employee edit E-0042 --file ana-ids.json\n' +
     '  A US employee\'s new Form W-4, a JSON object with its fields, such as "form_year" and "filing_status":\n' +
     '    mnemosine employee edit US-0007 --w4 w4-2026.json --reason "New W-4 furnished on 1 August"',
-  'help.entity.edit.option.imss_registration': 'IMSS employer registration (registro patronal), 11 characters; the payroll CFDI states it',
+  'help.entity.edit.option.imss_registration': 'IMSS employer registration (registro patronal), 11 characters, the last its check digit; the payroll CFDI states it',
   'platform.entity.edit.imss_registration_updated': '{name} IMSS employer registration: {registration}',
   // ---- end of MNE-001-278 ----
   // ---- MNE-001-928 · employee edit sets the payroll CFDI's receiver data (issue #92) ----

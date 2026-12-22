@@ -289,7 +289,7 @@ export const OTHER_BASE: Record<BaseDepreciacion, BaseDepreciacion> = {
 };
 
 /**
- * MNE-001-887 · The life a schedule divides by. Land (411) has none: every
+ * MNE-001-887 · The life a schedule divides by. Land (401) has none: every
  * reader that computes a schedule leaves it out in its SQL, and this refuses
  * it by key instead of dividing by nothing if one ever reaches here.
  */
@@ -326,6 +326,8 @@ export function inputOnBase(
     convencion: criteria.convencion,
     annual_rate: taxRateForBasis(asset, base),
     investment_base: investmentBaseFor(base, started),
+    // MNE-001-916 · LISR art. 36 fr. II caps what the TAX schedule deducts; the book never sees it.
+    ...(base === 'tasa_lisr' && asset.tax_base ? { deductible_investment: asset.tax_base } : {}),
   };
 }
 
@@ -748,7 +750,7 @@ export async function runMonthlyDepreciation(
   const posted = await postedRows(entityId);
   const startedBases = await taxBasesStarted(entityId);
 
-  // MNE-001-887 · Land is not depreciated (IAS 16; 411): not an error, not a
+  // MNE-001-887 · Land is not depreciated (IAS 16; 401): not an error, not a
   // skip to report every month, simply not an asset this run reads.
   const assets = await query<FixedAsset>(
     `SELECT * FROM fixed_assets WHERE entity_id = $1 AND status = 'active' AND NOT non_depreciable`,

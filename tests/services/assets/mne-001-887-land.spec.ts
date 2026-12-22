@@ -4,7 +4,7 @@ import { refuseLifeOnLand } from '../../../src/services/assets/asset-service.js'
 import { ValidationError } from '../../../src/utils/errors.js';
 
 /**
- * MNE-001-887 part 2 (#1069) · land has no life (migration 411). The two
+ * MNE-001-887 part 2 (#1069) · land has no life (migration 401). The two
  * guards the services share; the run, the plan, the close box and the sale
  * are proven against Postgres in
  * tests/integration/mne-001-887-land-not-depreciated.int.spec.ts.
@@ -45,5 +45,9 @@ describe('refuseLifeOnLand', () => {
       field: 'useful_life_months',
       params: { name: 'Terrenos', fields: 'useful_life_months, tax_rate, macrs_class' },
     });
+  });
+
+  it('refuses the automobile cap too: land is no car (MNE-001-916)', () => {
+    expect(refusal(() => refuseLifeOnLand('Terrenos', { automobile: 'combustion' as never })).params).toEqual({ name: 'Terrenos', fields: 'automobile' });
   });
 });

@@ -59,7 +59,7 @@ import type { AssetSaleInRange } from './provisional-isr-asset-sales.js';
 // art. 36 (MNE-001-916), and the non-deductible ones whose whole price is
 // the gain.
 //
-// LAND (MNE-001-887, migration 411) is not deducted, so it follows art. 19
+// LAND (MNE-001-887, migration 401) is not deducted, so it follows art. 19
 // instead (same text, first paragraph, quoted in the corpus): the
 // proceeds less the original investment, which may be updated by the factor
 // of the period from the month of acquisition to the month immediately

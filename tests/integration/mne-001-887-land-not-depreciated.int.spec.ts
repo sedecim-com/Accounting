@@ -18,7 +18,7 @@ import { ValidationError } from '../../src/utils/errors.js';
  *
  * IAS 16 in the corpus (niif-activos.md): «el terreno no se deprecia». 003
  * required a life above zero of every asset, so land could not be registered;
- * 411 relaxes it for an asset flagged non-depreciable and keeps it for the
+ * 401 relaxes it for an asset flagged non-depreciable and keeps it for the
  * rest.
  *
  * BY HAND. Land of 2,000,000.00 bought 2025-06-15 beside a computer of
@@ -109,7 +109,7 @@ describe('a class of land and its asset', () => {
     expect(a).toMatchObject({ useful_life_years: null, useful_life_months: null, tax_rate: null, non_depreciable: true, avisos: [] });
   });
 
-  it('the schema still refuses a depreciable asset without a life (CHECK of 411)', async () => {
+  it('the schema still refuses a depreciable asset without a life (CHECK of 401)', async () => {
     const computers = (await query<{ id: string }>(
       `SELECT id FROM asset_categories WHERE entity_id = $1 AND name = 'Equipo de Cómputo'`, [f.entityId])).rows[0].id;
     const c = await crearActivo(f.entityId, {

@@ -23,7 +23,7 @@ import { refuseUnitsOfProduction, stratumOfEntity, vidaUtilCoherente } from './a
 // what never is) and whether an asset is impaired are the firm's judgement and
 // NIF C-15's; the class only says how long and to which accounts.
 //
-// LAND (part 2, migration 411). `nonDepreciable` is a class with no life:
+// LAND (part 2, migration 401). `nonDepreciable` is a class with no life:
 // land is not depreciated (IAS 16, in the IFRS manual of the corpus). It
 // takes no life, method, art. 33 rate or MACRS class, and refuses any typed,
 // naming them; it still names its three accounts, because 003 requires them
@@ -76,7 +76,7 @@ export interface NewAssetClass {
   macrsClass?: string;
   /** 'YYYY-MM-DD' the art. 33 rate is read on; today (UTC) when omitted. */
   asOf?: string;
-  /** Land: no life, no rate, no run (411). */
+  /** Land: no life, no rate, no run (401). */
   nonDepreciable?: boolean;
 }
 
