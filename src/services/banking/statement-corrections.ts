@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import type { TranslationKey } from '../../i18n/index.js';
-import { ConflictError, textIn } from '../../utils/errors.js';
+import { ConflictError, type KeyedText } from '../../utils/errors.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import type { LineaLeida } from './parsers/tipos.js';
 
@@ -56,7 +56,7 @@ export interface CorrectionPlan {
   lines: LineaLeida[];
   /** What is applied to rows already stored. */
   stored: StoredCorrection[];
-  warnings: string[];
+  warnings: KeyedText[];
 }
 
 /**
@@ -100,7 +100,7 @@ export function planCorrections(lines: LineaLeida[], storedRows: Map<string, Sto
   const stored = new Map(storedRows);
   const dropped = new Set<number>();
   const applied: StoredCorrection[] = [];
-  const warnings: string[] = [];
+  const warnings: KeyedText[] = [];
   const indexOf = new Map<string, number>();
   lines.forEach((l, i) => {
     if (l.referencia && !indexOf.has(l.referencia)) indexOf.set(l.referencia, i);
@@ -241,11 +241,7 @@ function lineOf(l: LineaLeida, index: number): number {
   return typeof l.crudo.__line === 'number' ? l.crudo.__line : index + 1;
 }
 
-/**
- * NOTE: rendered in English, like the reader's warnings (ofx.ts, `warn`): the
- * warnings of an import are prose and no service reads the reader's language.
- * The key and its Spanish twin are in the catalog for the day they travel keyed.
- */
-function say(key: TranslationKey, params: Record<string, string | number>): string {
-  return textIn({ key, params }, 'en');
+/** A warning travels by key, like the reader's (ofx.ts, `warn`): the surface renders it. */
+function say(key: TranslationKey, params: Record<string, string | number>): KeyedText {
+  return { key, params };
 }
