@@ -131,6 +131,8 @@ export const ES: Record<keyof typeof EN, string> = {
     '{reference}: la política de segregación de funciones exige que quien aplica no sea quien lo preparó. Que otro usuario lo aplique, o ajusta la política segregacion_de_funciones en mnemosine pending.',
   'error.SOD_QUIEN_CREA_NO_POSTEA.post':
     '{entry}: la política de segregación de funciones exige que quien postea no sea quien creó el borrador. Que otro usuario corra entry post, o ajusta la política segregacion_de_funciones en mnemosine pending.',
+  'error.SOD_QUIEN_CREA_NO_POSTEA.imported_entry':
+    '{entry} viene de un lote que tú importaste: la política de segregación de funciones exige que quien lo deshace no sea quien lo importó. Que otro usuario deshaga el lote entero con mnemosine batch reverse {batch}, o sólo esta póliza con el mismo comando, o ajusta la política segregacion_de_funciones en mnemosine pending. No se escribió nada.',
   'error.TENANT_NO_RESUELTO.entry':
     'No se pudo determinar el inquilino de la entidad {entity}: el asiento no se escribe sin rastro de auditoría.',
   // part 2 (MNE-001-627); see en.ts

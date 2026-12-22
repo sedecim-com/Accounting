@@ -171,6 +171,8 @@ export const EN = {
     '{reference}: the segregation-of-duties policy requires that whoever applies it is not whoever prepared it. Have another user apply it, or adjust the policy segregacion_de_funciones with mnemosine pending.',
   'error.SOD_QUIEN_CREA_NO_POSTEA.post':
     '{entry}: the segregation-of-duties policy requires that whoever posts is not whoever created the draft. Have another user run entry post, or adjust the policy segregacion_de_funciones with mnemosine pending.',
+  'error.SOD_QUIEN_CREA_NO_POSTEA.imported_entry':
+    '{entry} came from a batch you imported: the segregation-of-duties policy requires that whoever undoes it is not whoever imported it. Have another user undo the whole batch with mnemosine batch reverse {batch}, or this entry alone with the same command, or adjust the policy segregacion_de_funciones with mnemosine pending. Nothing was written.',
   'error.TENANT_NO_RESUELTO.entry':
     'The tenant of entity {entity} could not be determined: the entry is not written without an audit trail.',
 
