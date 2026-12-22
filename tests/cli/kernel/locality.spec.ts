@@ -281,6 +281,8 @@ describe('the locality baseline', () => {
       'statement equity show': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-874 · it reads the database only.
       'tie-out check': local({ remote: 'server', file_outputs: ['output'] }),
+      // #1321 · it reads the database only.
+      'obligation list': local({ remote: 'server', file_outputs: ['output'] }),
     });
   });
 });

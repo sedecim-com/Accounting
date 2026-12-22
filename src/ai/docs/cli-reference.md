@@ -107,6 +107,7 @@ Commands:
   e-accounting|contabilidad-electronica  Mexican e-accounting (Anexo 24): build the XML the SAT expects, and check it
   diot                                   Mexican DIOT: build the month from paid transactions, check it, and export the working paper
   filing|declaracion                     Tax returns of the entity: the working papers behind them, and the record of those filed
+  obligation|obligacion                  The entity's obligations with the tax authority: what is due, and what was filed
   w2                                     The W-2 of each US worker: the annual wage and tax statement, prepared here and filed by a person
   annual|anual                           The year of the entity for tax: the figures read off its filed annual return, and its income tax proposed at close
   ptu                                    The workers' share in profits (PTU, LFT art. 117-131)
@@ -10716,6 +10717,60 @@ Examples:
     mnemosine filing prepare --form 941 --quarter 2026-Q3 --json
   Prepare the 940 of 2026:
     mnemosine filing prepare --form 940 --year 2026
+```
+
+## `mnemosine obligation` (alias: obligacion)
+
+```
+Usage: mnemosine obligation|obligacion [options] [command]
+
+The entity's obligations with the tax authority: what is due, and what was filed
+
+Options:
+  -h, --help             display help for command
+
+Commands:
+  list|listar [options]  List the monthly returns to the SAT for one month:
+                         which apply, when each is due, the acknowledgement that
+                         satisfies it, and whether it was filed in time, paid,
+                         and for what the books say
+  help [command]         display help for command
+```
+
+### `mnemosine obligation list` (alias: listar)
+
+```
+Usage: mnemosine obligation list|listar [options]
+
+List the monthly returns to the SAT for one month: which apply, when each is
+due, the acknowledgement that satisfies it, and whether it was filed in time,
+paid, and for what the books say
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  -n, --limit <n>                          maximum rows to return
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --period <YYYY-MM>                       month of the returns, for example 2026-03
+  -s, --status <status>                    show only the returns in this state: pending | due | filed | waived
+  --ptu-paid <amount>                      PTU paid in the year (ISR), captured by a person; required from the May payment, 0 if none was paid
+  --check                                  exit with 4 when a return is missing past its due day or does not match
+  -h, --help                               display help for command
+
+Examples:
+  What March asks for, and how it was filed:
+    mnemosine obligation list --period 2026-03
+  In a script, fail when something is missing or does not match:
+    mnemosine obligation list --period 2026-03 --check --json
+  From May the ISR paper asks for the PTU paid in the year (0 if none):
+    mnemosine obligation list --period 2026-06 --ptu-paid 0
+
+It reads the returns a person recorded with `filing record`. It files nothing and asks the SAT nothing.
 ```
 
 ## `mnemosine w2`
