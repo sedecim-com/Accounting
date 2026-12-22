@@ -1,13 +1,16 @@
-import { Router, Response } from 'express';
+import { Router, Response, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { boundedString, emailString, uuidString } from '../../../utils/zod-compat.js';
 import { schemaMessage } from '../../../utils/zod-client-errors.js';
 import { query, withTransaction } from '../../../database/connection.js';
 import { requirePermission, requireEntityAccess } from '../middleware/auth.js';
 import { asyncHandler, validateBody, type RouteRequest as Request } from '../middleware/async-handler.js';
-import { AppError, ConflictError, NotFoundError, ValidationError, NotImplementedError } from '../../../utils/errors.js';
+import {
+  AppError, ConflictError, NotFoundError, RequestValidationError, ValidationError, NotImplementedError,
+  type ErrorMessageKey,
+} from '../../../utils/errors.js';
 import { t } from '../../../i18n/index.js';
-import { responseLanguage } from '../middleware/locale.js';
+import { answerUnrequestedIn, responseLanguage } from '../middleware/locale.js';
 import { logger } from '../../../utils/logger.js';
 import { safeErrorLog } from '../../../utils/safe-error-log.js';
 import { attestEntryAsync } from '../../../services/accounting/index.js';
@@ -89,13 +92,44 @@ const sendInvoiceSchema = z.object({
 });
 
 const recordPaymentSchema = z.object({
-  amount: numericLike,
   payment_date: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
-  payment_method: z.string().optional(),
+  payment_method: z.string(),
   bank_account_id: uuidString().optional(),
-  reference: z.string().optional(),
-  notes: z.string().optional(),
-}).passthrough();
+  payment_amount: numericLike,
+  reference_number: z.string().optional(),
+  // CONTRACT (MNE-001-634): the payer's side of the Anexo 24 payment node, the
+  // four options of `receipt record` (#611). No rule here: recordCustomerPayment
+  // refuses them by its own keys, as it does for the CLI.
+  check_number: z.string().optional(),
+  payer_bank: z.string().optional(),
+  payer_account: z.string().optional(),
+  payer_foreign_bank: z.string().optional(),
+  // CONTRACT (MNE-001-634): an unknown key is refused naming it, not dropped:
+  // a misspelled trace field used to answer 201 with the receipt untraced.
+}).strict();
+
+/**
+ * CONTRACT (MNE-001-1187): the three fields this body published and the route
+ * never read, each with the key that says what to send instead. They answered
+ * 201 and were dropped. Refused rather than read as synonyms: `payment_amount`
+ * is required, so `amount` beside it would be a second figure for the same
+ * money, and a receipt stores no note. Asked before the schema, whose own
+ * refusal of an unknown key cannot name the field that is read.
+ */
+const FIELDS_NOT_READ: ReadonlyArray<readonly [string, ErrorMessageKey]> = [
+  ['amount', { key: 'error.VALIDATION_ERROR.invoice_payment.not_read', params: { field: 'amount', read: 'payment_amount' } }],
+  ['reference', { key: 'error.VALIDATION_ERROR.invoice_payment.not_read', params: { field: 'reference', read: 'reference_number' } }],
+  ['notes', { key: 'error.VALIDATION_ERROR.invoice_payment.not_read.notes' }],
+];
+const refuseFieldsNotRead: RequestHandler = (req, res, next) => {
+  const body: unknown = req.body;
+  if (typeof body !== 'object' || body === null) return next();
+  const sent = FIELDS_NOT_READ.filter(([field]) => Object.hasOwn(body, field));
+  if (sent.length === 0) return next();
+  answerUnrequestedIn(res, 'en');
+  next(new RequestValidationError({ kind: 'body' },
+    sent.map(([path, key]) => ({ path, message: t(key.key, key.params ?? {}, 'en'), key }))));
+};
 
 // Required, not optional: a void with no stated reason is the audit-trail gap.
 // Enforcing it is an observable API change -- a body-less POST that used to
@@ -197,23 +231,7 @@ router.post('/:id/send', declararRiesgoRuta({ riesgo: 'irreversible', escribe: '
 }));
 
 // POST /v1/invoices/:id/payments
-router.post('/:id/payments', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'customer_payments + payment_allocations + invoices.amount_due + journal_entries' }), requirePermission('invoices:create'), requireEntityAccess, validateBody(recordPaymentSchema.extend({
-  // payment_amount y payment_method se habían caído del esquema al extraer
-  // el servicio, y el manejador los seguía leyendo: llegaban sin validar.
-  payment_amount: numericLike,
-  payment_method: z.string(),
-  bank_account_id: uuidString().optional(),
-  reference_number: z.string().optional(),
-  // CONTRACT (MNE-001-634): the payer's side of the Anexo 24 payment node, the
-  // four options of `receipt record` (#611). No rule here: recordCustomerPayment
-  // refuses them by its own keys, as it does for the CLI.
-  check_number: z.string().optional(),
-  payer_bank: z.string().optional(),
-  payer_account: z.string().optional(),
-  payer_foreign_bank: z.string().optional(),
-  // CONTRACT (MNE-001-634): an unknown key is refused naming it, not dropped:
-  // a misspelled trace field used to answer 201 with the receipt untraced.
-}).partial({ amount: true, reference: true }).strict()), asyncHandler(async (req: Request, res: Response) => {
+router.post('/:id/payments', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'customer_payments + payment_allocations + invoices.amount_due + journal_entries' }), requirePermission('invoices:create'), requireEntityAccess, refuseFieldsNotRead, validateBody(recordPaymentSchema), asyncHandler(async (req: Request, res: Response) => {
   const {
     payment_date, payment_amount, payment_method, reference_number, bank_account_id,
     check_number, payer_bank, payer_account, payer_foreign_bank,

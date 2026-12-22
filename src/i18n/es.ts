@@ -1709,6 +1709,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.schema.invoice_min_lines': 'Hace falta al menos 1 renglón',
   'error.VALIDATION_ERROR.schema.entry_min_lines': 'Hacen falta al menos 2 renglones',
   'error.VALIDATION_ERROR.schema.void_reason_required': 'Para anular hace falta un motivo',
+  'error.VALIDATION_ERROR.invoice_payment.not_read':
+    'esta ruta no lee {field}, mándalo como {read}',
+  'error.VALIDATION_ERROR.invoice_payment.not_read.notes':
+    'esta ruta no lee notes y un cobro no guarda notas, quítalo del cuerpo',
   'error.VALIDATION_ERROR.bill.vat_regime_unknown': 'Renglón {line}: "{value}" no es un régimen de IVA. Usa uno de {allowed}.',
   'error.VALIDATION_ERROR.bill.vat_regime_tax_mismatch':
     'El renglón {line} declara IVA al {regime} %, que son {expected} sobre su importe, y trae {tax} de impuesto.',
