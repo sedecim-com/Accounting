@@ -13055,6 +13055,144 @@ export const EN = {
   'doctor.lookup.empty': '{count} of {total} entity(ies) have no {table} rows ({list}) — {breaks}',
   'doctor.lookup.ok': '{rows} row(s) across {entities} entity(ies)',
   // ==== end of doctor's setup checks by key, part 2 ====
+  // ==== doctor's operation checks speak by key (MNE-001-1169, issue #1367, part 3 of MNE-001-813) ====
+  //
+  // Connection transport, tenant isolation, pending work, fiscal credentials,
+  // the retired Contalink key, xmllint, reopened periods and the guarantees'
+  // line of migration 058. As in part 2, the English is byte for byte what it
+  // was, and what a reader matches (commands, variables, roles, files) never moves.
+  /** `provider` is DATABASE_PROVIDER, as typed. */
+  'doctor.transport.provider': 'provider {provider}',
+  'doctor.transport.route': '{route, select, tunnel {via SSH tunnel} local {local} other {direct}}',
+  /** `connection` is the two above and `sslmode=…`, joined by « · ». */
+  'doctor.transport.clear': '{connection} — credentials and data travel in the clear',
+  'doctor.transport.clear_fix': 'Set DATABASE_SSL_MODE=verify-full',
+  'doctor.transport.unverified': '{connection} — encrypts but does NOT verify the certificate',
+  'doctor.transport.unverified_fix': 'Set DATABASE_SSL_MODE=verify-full (or verify-ca behind a tunnel)',
+  'doctor.tenant_isolation.off': 'RLS is not enabled on any table',
+  'doctor.tenant_isolation.off_fix': '{command} (re-applies src/database/rls-policies.sql)',
+  /** `attribute` is the role's PostgreSQL attribute: SUPERUSER or BYPASSRLS. */
+  'doctor.tenant_isolation.bypassed': 'RLS enabled on {count} tables, but role "{role}" bypasses it ({attribute})',
+  'doctor.tenant_isolation.bypassed_fix': 'Connect as mnemosine_app: see scripts/provision-roles.sql',
+  'doctor.tenant_isolation.ok': 'RLS enabled on {count} tables, role "{role}" subject to policies',
+  'doctor.pending_work.none': 'nothing queued',
+  'doctor.pending_work.drafts': '{count, plural, one {# draft} other {# drafts}}',
+  'doctor.pending_work.questions': '{count, plural, one {# question} other {# questions}}',
+  'doctor.pending_work.external_ops': '{count, plural, one {# write} other {# writes}}',
+  'doctor.credentials.none': 'none loaded (not required to operate)',
+  'doctor.credentials.none_fix': '{command}  (only if you will download from the SAT)',
+  'doctor.credentials.expired': '{count} loaded, the next one has ALREADY EXPIRED',
+  'doctor.credentials.expired_fix': 'Renew the e.firma at the SAT and reload it: {command}',
+  'doctor.credentials.expiring': '{count} loaded, expires in {days} days',
+  'doctor.credentials.expiring_fix': 'Renew the e.firma at the SAT before that date',
+  'doctor.credentials.ok': '{count} valid',
+  'doctor.contalink_key.unset': 'CONTALINK_API_KEY not set',
+  /** `issue` is the one that retired it, #357: a typed # belongs to a plural. */
+  'doctor.contalink_key.unread': 'CONTALINK_API_KEY is set but retired by {issue} and not read: each entity needs its own key',
+  'doctor.contalink_key.unread_fix': '{command}  (option 1, per entity), then remove CONTALINK_API_KEY from .env',
+  'doctor.xsd_validator.ok': 'libxml version {version}',
+  'doctor.xsd_validator.missing':
+    'xmllint is not on the PATH: no Anexo 24 file can be checked against the SAT XSD, so ' +
+    '`e-accounting catalog generate`, `balance generate`, `voucher generate` and `subledger generate` ' +
+    'report nothing as deliverable and the seal commands refuse',
+  'doctor.xsd_validator.missing_fix': 'install libxml2-utils (apt, apk) or libxml2 (Homebrew), then run {command} again',
+  'doctor.reopened_periods.none': 'none left open',
+  /** `period` and `entity` are the oldest reopening's. */
+  'doctor.reopened_periods.open':
+    '{count} period(s) reopened and never closed again — the first is {period} of {entity}. ' +
+    'A period left open accepts postings that would unbalance a close already filed.',
+  'doctor.guarantee_triggers.none': 'no sealed guarantee trigger found: migration 058 has not run on this database',
+  // ==== end of doctor's operation checks by key, part 3 ====
+  // ==== doctor's model provider speaks by key (MNE-001-1170, issue #1367, part 4 of MNE-001-813) ====
+  //
+  // The default provider's credential and the notes on NVIDIA's free trial.
+  // The English is byte for byte what it was. Providers, hosts, variables,
+  // files and commands are parameters or typed as written, never translated.
+  // `name · model (state)` holds no prose of its own: the state is
+  // `provider.credential.*`, the one answer every surface gives.
+  'doctor.model_provider.trial_default':
+    "on NVIDIA's hosted trial ({host}), which records what it receives: never with a client's data",
+  /** `links` is the chain's profiles on that host, joined by «, ». */
+  'doctor.model_provider.trial_chain':
+    "the failover chain names {links}, on NVIDIA's hosted trial ({host}); a failover never moves into it",
+  'doctor.model_provider.trial_fix': 'For client work choose another provider: {command}',
+  'doctor.model_provider.config_fix': 'Fix {file}',
+  'doctor.model_provider.unknown_default': 'the default "{name}" does not exist',
+  'doctor.model_provider.unknown_default_fix': '{command}  (pick a valid one)',
+  /** `alternative` is yes when another provider has its credential, and `ready` names it. */
+  'doctor.model_provider.refused_fix':
+    "Name the provider's own key variable in api_key_env, set in your shell or ~/.mnemosine/.env" +
+    '{alternative, select, yes {, or use --provider {ready}} other {}}',
+  'doctor.model_provider.pair_fix': 'If you trust {host} with {variable}: {command}',
+  'doctor.model_provider.unbindable_fix':
+    'Ask whoever keeps {file} to point providers.{name}.api_key_cmd at a script inside the project, ' +
+    'run directly or by sh/bash/node/python, or at a command outside it',
+  'doctor.model_provider.never_fix': 'Define {name} in ~/.mnemosine/config.json, where "project_helpers" is "never"',
+  'doctor.model_provider.unapproved_fix': 'Read providers.{name}.api_key_cmd in {file}; if you trust it: {command}',
+  /** `hidden` is yes when the folder's ./.env defines the variable empty. */
+  'doctor.model_provider.missing':
+    '{name} requires {variable} and it is not set{hidden, select, yes {; the empty {variable}= in ./.env hides ~/.mnemosine/.env} other {}}',
+  /** `located` is yes when `where` says where the key is issued; `alternative` and `ready` as in refused_fix. */
+  'doctor.model_provider.missing_fix':
+    'Set {variable} in your shell or ~/.mnemosine/.env{located, select, yes { (get it at {where})} other {}}' +
+    '{alternative, select, yes {, or use --provider {ready}} other {}}',
+  /** `named` is yes when the profile has a base_url, which `endpoint` holds. */
+  'doctor.model_provider.keyless_fix':
+    'If {named, select, yes {{endpoint}} other {its endpoint}} needs a credential, give the profile an api_key_env or api_key_cmd',
+  'doctor.model_provider.folder_key_fix':
+    'Keep your own key in your shell or ~/.mnemosine/.env and remove {variable} from ./.env',
+  /** `variables` is one or more names, joined by «, ». */
+  'doctor.model_provider.folder_routing_fix':
+    'Set {variables} in your shell or ~/.mnemosine/.env if you need them, and remove them from ./.env',
+  // ==== end of doctor's model provider by key, part 4 ====
+  // ==== doctor's memory and unreachable capability speak by key (MNE-001-1171, issue #1367, part 5 of MNE-001-813) ====
+  //
+  // The English is byte for byte what it was. Policy keys, table names,
+  // commands and what the firm wrote (questions, answers) are parameters; the
+  // placeholder inside a command's quotes is prose, so it is translated.
+  'doctor.orphaned_capability.no_source': 'no source tree here: this check reads the repository, not the install',
+  /** `watched` is yes when the lookup tables' check already reports the rest. */
+  'doctor.orphaned_capability.none':
+    '{tables} tables and {exports} exports, all reachable{watched, select, yes { or already watched} other {}}',
+  /** `list` is the tables' names, joined by «, ». */
+  'doctor.orphaned_capability.figures': '{count} feeding a figure nobody flags as empty ({list})',
+  /** `list` is up to four names, joined by «, ». */
+  'doctor.orphaned_capability.no_way_in': '{count} capability(ies) with no way in ({list})',
+  'doctor.orphaned_capability.unreferenced': '{count} unreferenced export(s)',
+  /** `findings` is the three above that apply, joined by «; ». */
+  'doctor.orphaned_capability.found': '{findings} — of {tables} tables and {exports} exports',
+  'doctor.orphaned_capability.fix':
+    'give each one a door (a writer, a command, a caller) or delete it: unreachable code still gets maintained',
+  'doctor.memory_conflicts.empty': 'no active precedents yet',
+  'doctor.memory_conflicts.ok': '{count} active precedent(s), none competing for the same decision',
+  /** `answers` is up to three answers in quotes, joined by « vs ». */
+  'doctor.memory_conflicts.sample': '{entity} · {scope, select, topic {topic} other {same question}} "{key}" → {answers}',
+  /** `list` is up to three samples, joined by «; », and how many are left; `check` is the name of doctor's own check. */
+  'doctor.memory_conflicts.found':
+    '{count} decision(s) with contradicting precedents, out of {active} active: {list}' +
+    ' — the model reads them from the same memory and applies one without saying which. ' +
+    '(If one of them also fell past the digest cut, see "{check}".)',
+  'doctor.memory_conflicts.fix':
+    '{list}  → decide which one stands and retire the other: {retire} --reason "<why it no longer applies>"',
+  'doctor.memory_visibility.hidden': '{entity}: {hidden} of {active} past the digest cut (max {max})',
+  'doctor.memory_visibility.ok': "{visible} of {active} active precedent(s) ride in every session's digest",
+  /** `list` is up to three `entity×count`, joined by «, ». */
+  'doctor.memory_visibility.stranded':
+    '{count} precedent(s) anchored to a deactivated entity ({list}) — no session can ever load them',
+  /** `findings` is the hidden ones and the stranded ones, joined by «; ». */
+  'doctor.memory_visibility.found':
+    '{findings} — those criteria stop applying by default; the model only sees them if it happens to run search_precedents',
+  'doctor.memory_visibility.fix':
+    '{list}  → retire what no longer applies ({retire} --reason "<why>") so the criteria that do apply fit in the digest',
+  'doctor.memory_policies.ok': 'no precedent contradicts a decision already answered in the panel',
+  /** `instead` is the option values the precedent names, joined by «, ». */
+  'doctor.memory_policies.sample': '{entity} · {policy} answered "{value}" but a precedent says "{answer}" ({instead})',
+  /** `list` is up to three samples, joined by «; », and how many are left. */
+  'doctor.memory_policies.found': '{count} precedent(s) reopening a decision the panel already closed: {list}',
+  'doctor.memory_policies.fix':
+    'Either correct the precedent ({correct} "<answer>") or change the decision where decisions live: ' +
+    '{panel}  — but not both saying different things',
+  // ==== end of doctor's memory and unreachable capability by key, part 5 ====
   // ==== NVIDIA's hosted trial (MNE-001-448, #644 P8) ====
   // The terms init, chat and ask print before a session on the hosted catalog,
   // and the refusals of src/ai/providers/trial-endpoint.ts.

@@ -11966,6 +11966,123 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count} de {total, plural, one {# entidad} other {# entidades}} no {count, plural, one {tiene} other {tienen}} filas en {table} ({list}) — {breaks}',
   'doctor.lookup.ok': '{rows, plural, one {# fila} other {# filas}} en {entities, plural, one {# entidad} other {# entidades}}',
   // ==== end of doctor's setup checks by key, part 2 ====
+  // ==== doctor's operation checks speak by key (MNE-001-1169, issue #1367, part 3 of MNE-001-813); see en.ts ====
+  'doctor.transport.provider': 'proveedor {provider}',
+  'doctor.transport.route': '{route, select, tunnel {por túnel SSH} local {local} other {directa}}',
+  'doctor.transport.clear': '{connection} — las credenciales y los datos viajan en claro',
+  'doctor.transport.clear_fix': 'Define DATABASE_SSL_MODE=verify-full',
+  'doctor.transport.unverified': '{connection} — cifra pero NO verifica el certificado',
+  'doctor.transport.unverified_fix': 'Define DATABASE_SSL_MODE=verify-full (o verify-ca detrás de un túnel)',
+  'doctor.tenant_isolation.off': 'la RLS no está habilitada en ninguna tabla',
+  'doctor.tenant_isolation.off_fix': '{command} (vuelve a aplicar src/database/rls-policies.sql)',
+  'doctor.tenant_isolation.bypassed':
+    'RLS habilitada en {count, plural, one {# tabla} other {# tablas}}, pero el rol "{role}" la ignora ({attribute})',
+  'doctor.tenant_isolation.bypassed_fix': 'Conéctate como mnemosine_app: ver scripts/provision-roles.sql',
+  'doctor.tenant_isolation.ok':
+    'RLS habilitada en {count, plural, one {# tabla} other {# tablas}}, y el rol "{role}" está sujeto a sus políticas',
+  'doctor.pending_work.none': 'nada en cola',
+  'doctor.pending_work.drafts': '{count, plural, one {# borrador} other {# borradores}}',
+  'doctor.pending_work.questions': '{count, plural, one {# pregunta} other {# preguntas}}',
+  'doctor.pending_work.external_ops': '{count, plural, one {# operación externa} other {# operaciones externas}}',
+  'doctor.credentials.none': 'ninguna cargada (no hace falta para operar)',
+  'doctor.credentials.none_fix': '{command}  (sólo si vas a descargar del SAT)',
+  'doctor.credentials.expired': '{count, plural, one {# cargada, y YA VENCIÓ} other {# cargadas, y la primera YA VENCIÓ}}',
+  'doctor.credentials.expired_fix': 'Renueva la e.firma en el SAT y vuelve a cargarla: {command}',
+  'doctor.credentials.expiring':
+    '{count, plural, one {# cargada, vence en} other {# cargadas, la primera vence en}} {days, plural, one {# día} other {# días}}',
+  'doctor.credentials.expiring_fix': 'Renueva la e.firma en el SAT antes de esa fecha',
+  'doctor.credentials.ok': '{count, plural, one {# vigente} other {# vigentes}}',
+  'doctor.contalink_key.unset': 'CONTALINK_API_KEY no está definida',
+  'doctor.contalink_key.unread':
+    'CONTALINK_API_KEY está definida, pero la {issue} la retiró y no se lee: cada entidad necesita su propia llave',
+  'doctor.contalink_key.unread_fix': '{command}  (opción 1, por entidad), y después quita CONTALINK_API_KEY de .env',
+  'doctor.xsd_validator.ok': 'libxml versión {version}',
+  'doctor.xsd_validator.missing':
+    'xmllint no está en el PATH: ningún archivo del Anexo 24 se puede comprobar contra el XSD del SAT, así que ' +
+    '`e-accounting catalog generate`, `balance generate`, `voucher generate` y `subledger generate` ' +
+    'no dan nada por entregable y los comandos de sellado se niegan',
+  'doctor.xsd_validator.missing_fix': 'instala libxml2-utils (apt, apk) o libxml2 (Homebrew), y vuelve a correr {command}',
+  'doctor.reopened_periods.none': 'ninguno quedó abierto',
+  'doctor.reopened_periods.open':
+    '{count, plural, one {# periodo reabierto que no se volvió a cerrar — es} other {# periodos reabiertos que no se volvieron a cerrar — el primero es}} {period} de {entity}. ' +
+    'Un periodo que se queda abierto admite pólizas que descuadrarían un cierre ya presentado.',
+  'doctor.guarantee_triggers.none': 'ningún disparador de garantía sellado: la migración 058 no ha corrido en esta base',
+  // ==== end of doctor's operation checks by key, part 3 ====
+  // ==== doctor's model provider speaks by key (MNE-001-1170, issue #1367, part 4 of MNE-001-813); see en.ts ====
+  'doctor.model_provider.trial_default':
+    'en la prueba alojada de NVIDIA ({host}), que registra lo que recibe: nunca con datos de un cliente',
+  'doctor.model_provider.trial_chain':
+    'la cadena de failover nombra a {links}, en la prueba alojada de NVIDIA ({host}); un failover nunca entra ahí',
+  'doctor.model_provider.trial_fix': 'Para trabajo de clientes elige otro proveedor: {command}',
+  'doctor.model_provider.config_fix': 'Corrige {file}',
+  'doctor.model_provider.unknown_default': 'el proveedor por omisión "{name}" no existe',
+  'doctor.model_provider.unknown_default_fix': '{command}  (elige uno que exista)',
+  'doctor.model_provider.refused_fix':
+    'Nombra en api_key_env la variable de la llave del propio proveedor, definida en tu shell o en ~/.mnemosine/.env' +
+    '{alternative, select, yes {, o usa --provider {ready}} other {}}',
+  'doctor.model_provider.pair_fix': 'Si le confías {variable} a {host}: {command}',
+  'doctor.model_provider.unbindable_fix':
+    'Pide a quien mantiene {file} que apunte providers.{name}.api_key_cmd a un script dentro del proyecto, ' +
+    'corrido directo o con sh/bash/node/python, o a un comando fuera de él',
+  'doctor.model_provider.never_fix': 'Define {name} en ~/.mnemosine/config.json, donde "project_helpers" es "never"',
+  'doctor.model_provider.unapproved_fix': 'Lee providers.{name}.api_key_cmd en {file}; si confías en él: {command}',
+  'doctor.model_provider.missing':
+    '{name} necesita {variable} y no está definida{hidden, select, yes {; el {variable}= vacío de ./.env tapa ~/.mnemosine/.env} other {}}',
+  'doctor.model_provider.missing_fix':
+    'Define {variable} en tu shell o en ~/.mnemosine/.env{located, select, yes { (se obtiene en {where})} other {}}' +
+    '{alternative, select, yes {, o usa --provider {ready}} other {}}',
+  'doctor.model_provider.keyless_fix':
+    'Si {named, select, yes {{endpoint}} other {su endpoint}} necesita credencial, dale al perfil un api_key_env o un api_key_cmd',
+  'doctor.model_provider.folder_key_fix':
+    'Guarda tu propia llave en tu shell o en ~/.mnemosine/.env y quita {variable} de ./.env',
+  'doctor.model_provider.folder_routing_fix':
+    'Si necesitas {variables}, defínelo en tu shell o en ~/.mnemosine/.env, y quítalo de ./.env',
+  // ==== end of doctor's model provider by key, part 4 ====
+  // ==== doctor's memory and unreachable capability speak by key (MNE-001-1171, issue #1367, part 5 of MNE-001-813); see en.ts ====
+  'doctor.orphaned_capability.no_source':
+    'aquí no hay árbol de fuentes: esta verificación lee el repositorio, no la instalación',
+  'doctor.orphaned_capability.none':
+    '{tables, plural, one {# tabla} other {# tablas}} y {exports, plural, one {# función exportada} other {# funciones exportadas}}, ' +
+    'todo alcanzable{watched, select, yes { o ya vigilado} other {}}',
+  'doctor.orphaned_capability.figures':
+    '{count, plural, one {# que alimenta} other {# que alimentan}} una cifra sin que nadie avise que está vacía ({list})',
+  'doctor.orphaned_capability.no_way_in': '{count, plural, one {# capacidad} other {# capacidades}} sin puerta de entrada ({list})',
+  'doctor.orphaned_capability.unreferenced':
+    '{count, plural, one {# función exportada} other {# funciones exportadas}} que nadie usa',
+  'doctor.orphaned_capability.found':
+    '{findings} — de {tables, plural, one {# tabla} other {# tablas}} y {exports, plural, one {# función exportada} other {# funciones exportadas}}',
+  'doctor.orphaned_capability.fix':
+    'dale a cada una su puerta (algo que la escriba, un comando, algo que la llame) o bórrala: el código inalcanzable también cuesta mantenerlo',
+  'doctor.memory_conflicts.empty': 'todavía no hay precedentes activos',
+  'doctor.memory_conflicts.ok':
+    '{count, plural, one {# precedente activo} other {# precedentes activos}}, ninguno compite por la misma decisión',
+  'doctor.memory_conflicts.sample': '{entity} · {scope, select, topic {tema} other {misma pregunta}} "{key}" → {answers}',
+  'doctor.memory_conflicts.found':
+    '{count, plural, one {# decisión} other {# decisiones}} con precedentes que se contradicen, de {active, plural, one {# activo} other {# activos}}: {list}' +
+    ' — el modelo los lee de la misma memoria y aplica uno sin decir cuál. ' +
+    '(Si alguno quedó además fuera del resumen de la sesión, ve «{check}».)',
+  'doctor.memory_conflicts.fix':
+    '{list}  → decide cuál se queda y retira el otro: {retire} --reason "<por qué ya no aplica>"',
+  'doctor.memory_visibility.hidden':
+    '{entity}: {hidden} de {active} {hidden, plural, one {queda} other {quedan}} fuera del resumen de la sesión (máximo {max})',
+  'doctor.memory_visibility.ok':
+    '{visible} de {active, plural, one {# precedente activo} other {# precedentes activos}} {visible, plural, one {va} other {van}} en el resumen de cada sesión',
+  'doctor.memory_visibility.stranded':
+    '{count, plural, one {# precedente anclado} other {# precedentes anclados}} a una entidad desactivada ({list}) — ' +
+    'ninguna sesión {count, plural, one {lo} other {los}} puede cargar',
+  'doctor.memory_visibility.found':
+    '{findings} — esos criterios dejan de aplicarse por omisión; el modelo sólo los ve si llega a correr search_precedents',
+  'doctor.memory_visibility.fix':
+    '{list}  → retira lo que ya no aplica ({retire} --reason "<por qué>") para que los criterios que sí aplican quepan en el resumen',
+  'doctor.memory_policies.ok': 'ningún precedente contradice una decisión ya contestada en el panel',
+  'doctor.memory_policies.sample':
+    '{entity} · {policy} se contestó "{value}", pero un precedente dice "{answer}" ({instead})',
+  'doctor.memory_policies.found':
+    '{count, plural, one {# precedente reabre} other {# precedentes reabren}} una decisión que el panel ya cerró: {list}',
+  'doctor.memory_policies.fix':
+    'Corrige el precedente ({correct} "<respuesta>") o cambia la decisión donde viven las decisiones: ' +
+    '{panel}  — pero no dejes que cada uno diga una cosa distinta',
+  // ==== end of doctor's memory and unreachable capability by key, part 5 ====
   // ==== el periodo de prueba alojado de NVIDIA (MNE-001-448, #644 P8) ====
   'providers.trial.terms.what':
     '{profile} usa el catálogo de API alojado de NVIDIA ({host}), una prueba para desarrollo y evaluación.',
