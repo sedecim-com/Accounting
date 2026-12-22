@@ -431,6 +431,35 @@ export const LEGAL_PARAMETERS_SEED: readonly LegalParameterSeedRow[] = [
       'Minimum wage of the Zona Libre de la Frontera Norte 2026: $440.87 a day (a 5 % increase), ' +
       'same CONASAMI resolution published in the DOF on 09-12-2025, in force since 1 January 2026.',
   },
+  // 2027: migration 407 loads these two rows word for word (MNE-001-637).
+  {
+    jurisdiction: 'MX',
+    key: 'minimum_wage.daily_general',
+    effectiveFrom: '2027-01-01',
+    value: '348.1200',
+    unit: 'MXN',
+    sourceUrl: 'https://dof.gob.mx/nota_detalle.php?codigo=5808309&fecha=21/12/2026',
+    sourceNote:
+      'General minimum wage 2027: $348.12 a day in the Zona del Salario Mínimo General, set by the ' +
+      'resolution of the Consejo de Representantes of CONASAMI dated 07-12-2026, DOF 21-12-2026, in ' +
+      'force from 1 January 2027. Third resolutive: «En 10.5% en la Zona del Salario Mínimo General ' +
+      '(ZSMG), con lo que será de 348.12 pesos por jornada diaria de trabajo; que se compone de ' +
+      '11.83 pesos de MIR más un aumento por fijación de 6.5%.» Read on 2026-12-22.',
+  },
+  {
+    jurisdiction: 'MX',
+    key: 'minimum_wage.daily_border_zone',
+    effectiveFrom: '2027-01-01',
+    value: '462.9100',
+    unit: 'MXN',
+    sourceUrl: 'https://dof.gob.mx/nota_detalle.php?codigo=5808309&fecha=21/12/2026',
+    sourceNote:
+      'Minimum wage of the Zona Libre de la Frontera Norte 2027: $462.91 a day, same CONASAMI ' +
+      'resolution, DOF 21-12-2026, in force from 1 January 2027. Third resolutive: «En 5.0% en la ' +
+      'Zona Libre de la Frontera Norte (ZLFN), con lo que será de 462.91 pesos por jornada diaria ' +
+      'de trabajo. En este caso el MIR es de cero pesos.» Its municipalities are those of the 2026 ' +
+      'resolution. Read on 2026-12-22.',
+  },
 ];
 
 export interface LegalParametersSeedResult {

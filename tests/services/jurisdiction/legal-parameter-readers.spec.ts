@@ -150,7 +150,7 @@ describe('LEGAL_PARAMETER_READERS', () => {
     expect(future).toEqual([]);
   });
 
-  it('every key a migration loads has a reader in the list', () => {
+  it('every key a migration loads has a reader in the list, except the two minimum wages the payroll reads elsewhere', () => {
     const dir = 'src/database/migrations';
     const loaded = new Set<string>();
     for (const f of fs.readdirSync(path.join(ROOT, dir)).filter((n) => n.endsWith('.sql'))) {
@@ -160,6 +160,13 @@ describe('LEGAL_PARAMETER_READERS', () => {
     }
     expect(loaded.size).toBeGreaterThan(25);
     const listed = new Set(LEGAL_PARAMETER_READERS.map((r) => `${r.jurisdiction}|${r.key}`));
-    expect([...loaded].filter((k) => !listed.has(k))).toEqual([]);
+    // MNE-001-637 · Two keys are loaded without a reader, as #953 asks: the payroll reads the minimum
+    // wages from `tax_parameters`, and the legal book keeps them with their source. Listing them would make
+    // `doctor` fail for a figure nothing reads. tests/integration/mne-001-637-january-2027-payroll.int.spec.ts
+    // holds both tables to the same figures. The day one gains a reader, list it and take it out of here.
+    expect([...loaded].filter((k) => !listed.has(k)).sort()).toEqual([
+      'MX|minimum_wage.daily_border_zone',
+      'MX|minimum_wage.daily_general',
+    ]);
   });
 });
