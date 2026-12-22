@@ -8465,6 +8465,8 @@ export const EN = {
     'Done: {approved} approved ({corrected} corrected first), {rejected} rejected, {seeded, plural, one {# criterion} other {# criteria}} seeded.',
   /** After `mnemosine ingest · {entity} · ` and `mnemosine ingest --dry-run · {entity} · `. */
   'root.ingest.files': '{count} file(s)',
+  /** The letter of the CFDI (I, E, P, N, T), in a row of `ingest --dry-run`. */
+  'root.ingest.cfdi_type': 'type {type}',
   'root.ingest.dry_run':
     '(dry-run: nothing was written and nothing external was called. Firm rules, AI classification and the journal-entry plan are decided on the real run.)',
   'root.ingest.idempotency_ignored': '--idempotency-key does not apply to the batch: each CFDI deduplicates on its own UUID/hash.',

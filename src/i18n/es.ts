@@ -7494,6 +7494,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'root.review.done':
     'Listo: {approved, plural, one {# aprobado} other {# aprobados}} ({corrected, plural, one {# corregido} other {# corregidos}} antes), {rejected, plural, one {# rechazado} other {# rechazados}}, {seeded, plural, one {# criterio sembrado} other {# criterios sembrados}}.',
   'root.ingest.files': '{count, plural, one {# archivo} other {# archivos}}',
+  'root.ingest.cfdi_type': 'tipo {type}',
   'root.ingest.dry_run':
     '(ensayo: no se escribió nada ni se llamó a nada externo. Las reglas del despacho, la clasificación de la IA y el plan del asiento se deciden en la corrida real.)',
   'root.ingest.idempotency_ignored': '--idempotency-key no aplica al lote: cada CFDI se deduplica por su propio UUID/hash.',

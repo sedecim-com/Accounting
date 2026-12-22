@@ -2379,7 +2379,7 @@ ingest.action(async (files: string[], opts: {
         for (const r of preview) {
           console.log(
             `${icon[r.verdict] ?? '·'} ${r.file}  ${c.dim(
-              `${r.verdict}${r.direction ? ` · ${r.direction}` : ''}${r.tipo ? ` · tipo ${r.tipo}` : ''}${r.total ? ` · ${r.total}` : ''}` +
+              `${r.verdict}${r.direction ? ` · ${r.direction}` : ''}${r.tipo ? ` · ${t('root.ingest.cfdi_type', { type: r.tipo })}` : ''}${r.total ? ` · ${r.total}` : ''}` +
                 `${r.route ? ` · ${r.route}` : ''}${r.detail ? ` · ${r.detail}` : ''}`
             )}`
           );

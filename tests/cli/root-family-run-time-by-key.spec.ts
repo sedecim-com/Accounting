@@ -37,7 +37,7 @@ vi.mock('../../src/ai/draft-service.js', async (o) => {
 });
 vi.mock('../../src/ai/ingest-thresholds.js', async (o) => ({ ...(await o<Record<string, unknown>>()), resolverUmbralesConPanel: vi.fn(async () => world.thresholds) }));
 vi.mock('../../src/ai/ingest-service.js', async (o) => ({ ...(await o<Record<string, unknown>>()), ingestCfdiFiles: vi.fn(async () => world.report),
-  previewCfdiFiles: vi.fn(async () => [{ file: 'a.xml', verdict: 'would_process' }]),
+  previewCfdiFiles: vi.fn(async () => [{ file: 'a.xml', verdict: 'would_process', direction: 'received', tipo: 'I', total: '116.00' }]),
   resolveIngestProfile: (f: () => unknown) => (world.noProvider ? { profile: null, warning: 'no credential for anthropic' } : { profile: f() }) }));
 vi.mock('../../src/ai/ingest-runs.js', () => ({ conCorridaRegistrada: vi.fn(async (o: Record<string, unknown>) => (o.cuerpo as (id: string) => unknown)('run-1')) }));
 vi.mock('../../src/ai/onboarding-service.js', async (o) => ({ ...(await o<Record<string, unknown>>()), planOnboarding: vi.fn(async () => world.plan),
@@ -90,9 +90,9 @@ const U1 = '11111111-1111-4111-8111-111111111111';
 const U2 = '22222222-2222-4222-8222-222222222222';
 afterEach(() => { resetLanguage(); delete process.env.MNEMOSINE_TENANT; olvidarInquilinoDeLaSesion(); });
 
-/** Everything written while `f` runs, under es. */
-async function es(f: () => unknown): Promise<string> {
-  setLanguage('es');
+/** Everything written while `f` runs, under es unless the test names another language. */
+async function es(f: () => unknown, language: 'es' | 'en' = 'es'): Promise<string> {
+  setLanguage(language);
   let out = '';
   const w = (s: unknown) => { out += String(s); return true; };
   const line = (...a: unknown[]) => { out += `${a.join(' ')}\n`; };
@@ -282,6 +282,7 @@ describe('under es-MX, review and ingest speak Spanish (MNE-001-801)', () => {
 
   it('ingest: the dry run, a run without a provider, and one with auto-post', async () => {
     const dry = await es(run('ingest', '--dry-run', 'a.xml', 'b.xml'));
+    expect(dry).toContain('a.xml  would_process · received · tipo I · 116.00\n');
     expect(dry).toContain('\nmnemosine ingest --dry-run · Entidad Sintetica SA · 2 archivos\n');
     expect(dry).toContain('\n(ensayo: no se escribió nada ni se llamó a nada externo. Las reglas del despacho, la clasificación de la IA y el plan del asiento se deciden en la corrida real.)\n');
     world.noProvider = true;
@@ -295,6 +296,10 @@ describe('under es-MX, review and ingest speak Spanish (MNE-001-801)', () => {
     world.thresholds = { autoPost: true, minConfidence: 0.9, maxAmount: 5000 };
     expect(await es(run('ingest', '--yes', 'a.xml', 'b.xml'))).toContain(' · 2 archivos · anthropic · m1 · auto-posteo ≥0.9 hasta 5000\n');
   });
+});
+
+it('under en-US, ingest --dry-run says the type of the CFDI in English (MNE-001-1153)', async () => {
+  expect(await es(run('ingest', '--dry-run', 'a.xml'), 'en')).toContain('a.xml  would_process · received · type I · 116.00\n');
 });
 
 describe('under es-MX, onboard and the outbox speak Spanish (MNE-001-1149)', () => {

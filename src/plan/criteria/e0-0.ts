@@ -86,6 +86,48 @@ function laneClosedAtZero(LANE: string, LANE_FILE: string, what: string): Result
  * block is named by one of them, and none of the block's Spanish is written in
  * them as a literal. Each family's criterion names its block and its leaves.
  */
+/**
+ * MNE-001-1153 (#264): the words a leaf writes in place inside a call that
+ * prints (`console.*`, `stdout.write`, `stderr.write`), as `file:line «text»`.
+ *
+ * It judges no language: any run of two letters is a word, so «Question
+ * dismissed.» and a one-word label count, which the two language lanes leave
+ * out for lack of a grammar word. What may stay is declared here:
+ *   · what carries no word: an empty line, a symbol, a figure, a separator;
+ *   · the `id:` label, which names a column and is the same in both languages;
+ *   · the path of a command (`mnemosine ingest --dry-run`), which is typed;
+ *   · what goes INTO a text painted by key: the arguments of `t`, `renderKeyed`
+ *     and `splitNotice` (the names of two commands);
+ *   · a value compared with `===` or `!==`, which nobody prints.
+ * A sentence kept in a variable is not seen here: the lanes read it there.
+ */
+function proseInPrintCalls(leaves: readonly string[]): string[] {
+  const PRINTS = /^(?:console\.\w+|(?:process\.)?std(?:out|err)\.write)$/;
+  const PAINTS = /^(?:t|renderKeyed|splitNotice)$/;
+  const DECLARED = /^\s*(?:id:|mnemosine(?: [a-z-]+)*)\s*$/;
+  const found: string[] = [];
+  for (const rel of leaves) {
+    const sf = ts.createSourceFile(rel, crudoDe(rel), ts.ScriptTarget.Latest, true);
+    const words = (n: ts.Node): void => {
+      if (ts.isCallExpression(n) && PAINTS.test(n.expression.getText(sf))) return;
+      if (ts.isBinaryExpression(n) && /^[!=]==$/.test(n.operatorToken.getText(sf))) return;
+      if (ts.isStringLiteralLike(n) || ts.isTemplateLiteralToken(n)) {
+        if (/\p{L}{2}/u.test(n.text) && !DECLARED.test(n.text)) {
+          found.push(`${rel}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1} «${n.text.trim()}»`);
+        }
+        return;
+      }
+      n.forEachChild(words);
+    };
+    const visit = (n: ts.Node): void => {
+      if (ts.isCallExpression(n) && PRINTS.test(n.expression.getText(sf))) n.arguments.forEach(words);
+      n.forEachChild(visit);
+    };
+    visit(sf);
+  }
+  return [...new Set(found)];
+}
+
 function familySpeaksByKey(block: string, family: string, LEAVES: readonly string[]): Resultado {
   const LANE = 'spanish-user-strings-cli';
   const BASELINE = 'docs/language-baseline.json';
@@ -1839,19 +1881,32 @@ export const E0_0: Criterio[] = [
     // MNE-001-219 (issue #264, I8.2). The root family —`mnemosine.ts`, the
     // registrar every family passes through, and `close`— printed its Spanish
     // from the code. The texts a person reads live in the I8.2 block now; the
-    // risk notes no screen prints are English in place. Three checks:
+    // risk notes no screen prints are English in place. Four checks:
     //   1. the lane's breakdown has no entry for either leaf (by absence);
     //   2. every key of the I8.2 block is named by one of the two leaves;
     //   3. no Spanish value of the I8.2 block is written as a literal in them.
     //
-    // CHECK 3 IS NOT #264's «no console.log('<prosa>')». `mnemosine.ts` holds
-    // 53 English prose calls this task does not key, so that check would be
-    // red on a correct tree. What it is for —a text of this family going back
-    // into the code— is what check 3 catches, without guessing a language.
+    //   4. no call that prints carries words written in place, in any language
+    //      (`proseInPrintCalls` names the forms that may stay).
+    //
+    // CHECK 4 IS the clause of #264 about console.log (MNE-001-1153). It had to
+    // wait: `mnemosine.ts` held 53 English prose calls when the first three
+    // were written, and I8b keyed the last of them with MNE-001-810.
     enunciado:
-      'The root family (mnemosine.ts, close) prints no Spanish string from the code: its texts come from the I8.2 block of the catalogue (#264, MNE-001-219)',
-    evaluar: () =>
-      familySpeaksByKey('I8.2', 'root', ['src/cli/mnemosine.ts', 'src/cli/close-command.ts']),
+      'The root family (mnemosine.ts, close) prints no text written in the code, in any language: no Spanish string, no key of its I8.2 block unread, and no words in place inside a console.* or stream write call (#264, MNE-001-219, MNE-001-1153)',
+    evaluar: () => {
+      const LEAVES = ['src/cli/mnemosine.ts', 'src/cli/close-command.ts'];
+      const byKey = familySpeaksByKey('I8.2', 'root', LEAVES);
+      if (byKey.estado !== 'ok') return byKey;
+      const prose = proseInPrintCalls(LEAVES);
+      if (prose.length) {
+        return falla(
+          `${prose.length} call(s) of the root family print words written in place (${prose.slice(0, 3).join(', ')}): ` +
+            'give the text a key and paint it with t()'
+        );
+      }
+      return ok(`${byKey.detalle}; and no call of theirs that prints carries words written in place`);
+    },
     mutantes: [
       {
         archivo: 'src/cli/mnemosine.ts',
@@ -1870,6 +1925,18 @@ export const E0_0: Criterio[] = [
         de: "usageError({ key: 'root.lang.unsupported', params: { language, options: LOCALES.join(', '), languages: LANGUAGES.join(', ') } })",
         a: 'usageError(`Unsupported language "${language}". Options: ${LOCALES.join(\', \')}, or es, en`)',
         porque: 'key-unread: the language refusal goes back to a template in the leaf and stops following the user language',
+      },
+      {
+        archivo: 'src/cli/mnemosine.ts',
+        de: "console.log(c.dim(t('root.question.dismissed')))",
+        a: "console.log(c.dim('Question dismissed.'))",
+        porque: 'console-prose: a leaf prints a sentence with no grammar word from the code, which no language lane counts',
+      },
+      {
+        archivo: 'src/cli/mnemosine.ts',
+        de: "stderr.write(ce.dim(`  ${t('root.tunnel_established')}\\n`))",
+        a: 'stderr.write(ce.dim(`  Tunnel up\\n`))',
+        porque: 'stream-prose: the same sentence through stderr.write, which reaches the same screen as console.error',
       },
     ],
   },
