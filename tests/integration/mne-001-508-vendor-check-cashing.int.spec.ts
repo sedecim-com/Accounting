@@ -325,7 +325,7 @@ describe('a cheque to a vendor credits its IVA the day the bank cashes it', () =
     const r = await cash(paymentId);
     expect(await ivaOf(billId, paymentId), 'never credited twice').toEqual({ '1130': '160.00', '1135': '0.00' });
     expect({ moved: r.reclasificado, entry: r.entryId }).toEqual({ moved: '0.0000', entry: null });
-    expect(r.nota).toMatch(/ya lo acreditó/);
+    expect(r.nota?.key).toBe('bank.check.reconcile.note.already_credited');
     const row = await query<{ d: string }>(
       `SELECT check_cleared_date::text AS d FROM vendor_payments WHERE id = $1`, [paymentId]
     );
@@ -361,7 +361,7 @@ describe('a cheque to a vendor credits its IVA the day the bank cashes it', () =
     const r = await conciliarCheque(f.entityId, paymentId, { transactionId: tx, userId: f.userId });
     // 0.0045 is under the cent: it stays in 1135 for `ledger subcent correct`.
     expect({ moved: r.reclasificado, entry: r.entryId }).toEqual({ moved: '0.0000', entry: null });
-    expect(r.nota).toMatch(/ya lo acreditó/);
+    expect(r.nota?.key).toBe('bank.check.reconcile.note.already_credited');
     const row = await query<{ d: string }>(
       `SELECT check_cleared_date::text AS d FROM vendor_payments WHERE id = $1 AND entity_id = $2`, [paymentId, f.entityId]
     );
