@@ -93,7 +93,7 @@ entity is resolved, its tenant becomes the context automatically.
   SELECT across the schema, no INSERT/UPDATE/DELETE, NOBYPASSRLS. It is then cut
   back to what isolation actually reaches — tables with no tenant/entity column
   (`users`, `sessions`, `tenants`, `identities`…) are revoked except a named
-  global-reference allow-list (`exchange_rates`, `tax_parameters`,
+  global-reference allow-list (`tax_parameters`, `tax_tables`,
   `migrations`…), and so are materialized views, which a BYPASSRLS role
   refreshes and therefore hold every tenant at once. Who signed an entry is
   still readable: `audit_log` is tenant-scoped. NOLOGIN on purpose — it is a

@@ -143,8 +143,10 @@ tenant_id = public.app_current_tenant()
 ```
 
 Si la columna admite nulos, el predicado añade `OR tenant_id IS NULL`: un nulo
-significa fila global compartida (anclajes de bitcoin, eventos de integración) y
-la aplicación ya la consultaba así.
+significa fila global compartida (anclajes de bitcoin, eventos de integración,
+tipos de cambio) y la aplicación ya la consultaba así. En `exchange_rates`, un
+disparador de la 418 impide además que la sesión de un despacho escriba una fila
+compartida.
 
 **Tablas con sólo `entity_id`** — el inquilino se resuelve por `legal_entities`,
 que a su vez está protegida por su propia política:
@@ -179,7 +181,7 @@ excluded text[] := ARRAY['users', 'sessions', 'tenants', 'migrations'];
   contra el cual comparar.
 - **`migrations`**: no tiene alcance; es el registro de qué se aplicó.
 
-El bloque de tablas hijas excluye además `exchange_rates`, `tax_parameters`,
+El bloque de tablas hijas excluye además `tax_parameters`,
 `tax_tables` (datos de referencia, globales por naturaleza: la aplicación agrega
 cifras de ley y no las reescribe, y eso lo fija la lista `law_tables` de permisos
 del mismo archivo) e `identities` (otra

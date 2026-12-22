@@ -112,6 +112,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'No existe la entidad {entity}: sin su moneda funcional no se puede convertir nada.',
   'error.FX_POLITICA_DESCONOCIDA.rate_source':
     'La política fuente_tipo_cambio vale "{value}" y este lector solo entiende {known}. Corrige la política en mnemosine pending.',
+  'error.FX_RATE_RECORDER_UNKNOWN':
+    'No hay un usuario {user} en esta instalación: un tipo de cambio es del despacho de quien lo registra, así que no se registra.',
   'error.FX_RATE_MISSING.policy_source':
     "No hay tipo de cambio {from}→{to} de la fuente '{source}' para {date}. Captúralo con: mnemosine fx rate set {from}/{to} {date} <tasa> --source {source} — o descárgalo con: mnemosine fx rate download. No se toma otra fuente ni otra fecha en silencio: la política fuente_tipo_cambio ({policy}) es un criterio fiscal del despacho, no una preferencia de esta función.",
   'error.TENANT_NO_RESUELTO.close':
@@ -13320,7 +13322,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.batch.reverse.option.json': 'salida en JSON',
   'help.fx.description': 'Tipos de cambio: el origen del que se convierte todo importe en moneda extranjera',
   'help.fx.rate.description': 'Tipos de cambio publicados, por par, fecha, clase y fuente',
-  'help.fx.rate.list.description': 'Lista los tipos de cambio guardados, por par, fecha, clase y fuente',
+  'help.fx.rate.list.description': 'Lista los tipos de cambio que lee tu despacho, por par, fecha, clase y fuente',
   'help.fx.rate.list.option.pair': 'par de monedas, p. ej. USD/MXN',
   'help.fx.rate.list.option.since': 'límite inferior inclusivo (AAAA-MM-DD)',
   'help.fx.rate.list.option.until': 'límite superior inclusivo (AAAA-MM-DD)',
@@ -13332,7 +13334,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.fx.rate.show.argument.date': 'fecha a la que aplica el tipo de cambio (AAAA-MM-DD)',
   'help.fx.rate.show.option.rate_type': 'clase de tipo de cambio a resolver',
   'help.fx.rate.show.option.source': 'resuelve sólo con lo que publicó esta fuente',
-  'help.fx.rate.set.description': 'Registra un tipo de cambio, con la fuente que lo publicó',
+  'help.fx.rate.set.description': 'Registra un tipo de cambio para tu despacho, con la fuente que lo publicó',
   'help.fx.rate.set.argument.pair': 'par de monedas, p. ej. USD/MXN',
   'help.fx.rate.set.argument.date': 'fecha desde la que rige (AAAA-MM-DD)',
   'help.fx.rate.set.argument.rate': 'el tipo de cambio, hasta 10 decimales',

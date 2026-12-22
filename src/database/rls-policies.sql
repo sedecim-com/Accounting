@@ -213,7 +213,8 @@ $grants$;
 -- duplicating the tenant predicate.
 --
 -- Deliberately EXCLUDED (global/shared or pre-tenant):
---   exchange_rates, tax_parameters, tax_tables (reference data),
+--   tax_parameters, tax_tables (reference data; exchange_rates was here until
+--     418 gave it a tenant, and the first loop covers it now),
 --   identities (authentication path, runs before tenant context).
 -- ============================================================
 

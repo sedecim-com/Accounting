@@ -48,7 +48,7 @@ import type { JurisdictionCode } from './jurisdiction.js';
 //
 // Ninguna consulta de este módulo lleva `tenant_id` ni `entity_id`, y no es
 // un descuido: `legal_parameters` no tiene esas columnas. La UMA vale lo
-// mismo para todo despacho mexicano, igual que `exchange_rates`,
+// mismo para todo despacho mexicano, igual que
 // `tax_parameters` o `sat_codigos_agrupadores` (F07a, misma excepción y por
 // la misma razón). La frontera de inquilino sigue yendo DENTRO del SQL en
 // todo lo demás; la excepción la sostiene la migración —que deja la tabla

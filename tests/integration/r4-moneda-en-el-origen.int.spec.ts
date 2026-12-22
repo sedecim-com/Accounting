@@ -40,8 +40,7 @@ const asientoUsd = (lineas: Array<Record<string, unknown>>) =>
     f.userId
   );
 
-// `exchange_rates` es GLOBAL —sin tenant_id ni entity_id—, así que la comparte
-// toda la corrida, y este archivo escribe tipos de cambio.
+// `exchange_rates` la comparte toda la corrida, y este archivo escribe tipos de cambio.
 // Se apunta cómo estaba y se devuelve igual: lo que un archivo deja sembrado en
 // una tabla global hace fallar a OTRO, en OTRA corrida, por un motivo que no es
 // suyo. El porqué entero, en helpers/catalogos-globales.ts.
@@ -189,16 +188,16 @@ describe('las fuentes conviven y la política falla cerrado (057)', () => {
   // VACUUM, una reescritura o una restauración desde respaldo.
 
   it('sin fuente, con dos publicadas ese día, se NIEGA a elegir y las nombra', async () => {
-    await expect(verTipo(par, fecha)).rejects.toThrow(AccountingError);
+    await expect(verTipo(f.tenantId, par, fecha)).rejects.toThrow(AccountingError);
     // El mensaje tiene que servir para teclear la salida, no sólo para saber
     // que algo pasó: nombra las dos fuentes y la bandera.
-    await expect(verTipo(par, fecha)).rejects.toThrow(/banco_mexico.*dof|dof.*banco_mexico/s);
-    await expect(verTipo(par, fecha)).rejects.toThrow(/--source/);
+    await expect(verTipo(f.tenantId, par, fecha)).rejects.toThrow(/banco_mexico.*dof|dof.*banco_mexico/s);
+    await expect(verTipo(f.tenantId, par, fecha)).rejects.toThrow(/--source/);
   });
 
   it('con la fuente pedida, la tasa es la de ESA fuente, no la que la base lea primero', async () => {
-    const enDof = await verTipo(par, fecha, 'spot', 'dof');
-    const enFix = await verTipo(par, fecha, 'spot', 'banco_mexico');
+    const enDof = await verTipo(f.tenantId, par, fecha, 'spot', 'dof');
+    const enFix = await verTipo(f.tenantId, par, fecha, 'spot', 'banco_mexico');
     expect(new Decimal(enDof.rate!).equals('20.2222')).toBe(true);
     expect(new Decimal(enFix.rate!).equals('20.1111')).toBe(true);
     // Y la fila que la EXPLICA es la misma que la produjo. Eran dos consultas
@@ -212,7 +211,7 @@ describe('las fuentes conviven y la política falla cerrado (057)', () => {
   it('con UNA sola fuente publicada no pide nada: el arrastre sigue siendo el de siempre', async () => {
     const singleSource = exigirPar('SEK/MXN');
     await fijarTipo({ par: singleSource, fecha, tasa: '1.9000', fuente: 'dof', creadoPor: f.userId });
-    const t = await verTipo(singleSource, '2026-08-20');
+    const t = await verTipo(f.tenantId, singleSource, '2026-08-20');
     expect(new Decimal(t.rate!).equals('1.9000')).toBe(true);
     expect(t.arrastradoDe).toBe(fecha);
   });

@@ -44,8 +44,8 @@ import {
 //     DOF, del INEGI o de una captura a mano.
 //
 // LA TABLA ES GLOBAL, SIN tenant_id (lo dice el COMMENT de la 065): el índice
-// de un mes es un hecho del país, no del inquilino. Aquí, igual que en R4 y
-// en el catálogo c_CodAgrup de F07a, NO hay entidad dentro del SQL, y es la
+// de un mes es un hecho del país, no del inquilino. Aquí, igual que en
+// el catálogo c_CodAgrup de F07a, NO hay entidad dentro del SQL, y es la
 // excepción que la migración sostiene, no un descuido.
 //
 // WHAT THIS MODULE DOES NOT DO: it does not touch depreciation. The year's

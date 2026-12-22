@@ -277,6 +277,58 @@ export const E0_3: Criterio[] = [
   },
   {
     paquete: 'E0.3',
+    id: 'an-exchange-rate-is-read-by-its-firm',
+    enunciado:
+      'An exchange rate belongs to the firm that recorded it: every reader starts at exchange_rates_of(tenant), and no code reads the table directly',
+    mutantes: [
+      {
+        archivo: 'src/services/fx/rate-service.ts',
+        de: 'AS inverse_rate FROM exchange_rates_of($1)',
+        a: 'AS inverse_rate FROM exchange_rates',
+        porque: 'the inverse pair of a conversion is looked up in the table and not among the rates of the firm',
+      },
+      {
+        archivo: 'src/services/fx/rate-service.ts',
+        de: `SELECT get_exchange_rate($1, $2, $3, $4::date, $5, $6)`,
+        a: `SELECT get_exchange_rate(NULL, $2, $3, $4::date, $5, $6)`,
+        porque: '`fx rate show` stops asking for the firm and answers with the shared rates alone',
+      },
+      {
+        archivo: 'src/database/migrations/418_an_exchange_rate_belongs_to_the_firm_that_recorded_it.sql',
+        de: `    SELECT max(effective_date) INTO v_day
+    FROM exchange_rates_of(p_tenant_id)
+    WHERE from_currency = p_to`,
+        a: `    SELECT max(effective_date) INTO v_day
+    FROM exchange_rates
+    WHERE from_currency = p_to`,
+        porque: 'the inverse branch of get_exchange_rate picks its day among rows that exchange_rates_of leaves out',
+      },
+    ],
+    evaluar: () => {
+      const problems: string[] = [];
+      const direct = dondeAparece(/\b(?:FROM|JOIN|UPDATE)\s+(?:public\.)?exchange_rates\b/i, ['src'], true);
+      if (direct.length > 0) problems.push(`the table is read directly by ${direct.join(', ')}`);
+
+      const readers = dondeAparece(/\bexchange_rates_of\(\$\d+\)/, ['src/services'], true);
+      if (readers.length < 2) problems.push(`only ${readers.length} service reads exchange_rates_of: the two resolvers were not found`);
+
+      const unscoped = dondeAparece(/\b(?:exchange_rates_of|get_exchange_rate)\((?!\$\d)/, ['src/services', 'src/cli', 'src/ai'], true);
+      if (unscoped.length > 0) problems.push(`a call without the tenant as its first parameter in ${unscoped.join(', ')}`);
+
+      // The function in force, with no comments: one more migration that defines it has to be named here.
+      const sql = crudoDe('src/database/migrations/418_an_exchange_rate_belongs_to_the_firm_that_recorded_it.sql').replace(/--[^\n]*/g, '');
+      const body = /CREATE FUNCTION get_exchange_rate\(\s*p_tenant_id UUID,([\s\S]*?)LANGUAGE plpgsql/.exec(sql)?.[1] ?? '';
+      const reads = body.match(/FROM exchange_rates_of\(p_tenant_id\)/g)?.length ?? 0;
+      if (reads !== 6 || /FROM exchange_rates\b/.test(body)) {
+        problems.push(`get_exchange_rate reads ${reads} of its six times from exchange_rates_of`);
+      }
+      return problems.length > 0
+        ? falla(problems.join('; '))
+        : ok('the services, the commands and get_exchange_rate read the rates of the firm through exchange_rates_of');
+    },
+  },
+  {
+    paquete: 'E0.3',
     id: 'audit-log-redacts-encrypted-fields',
     enunciado: 'La bitácora no guarda en claro lo que las tablas cifran',
     mutantes: [

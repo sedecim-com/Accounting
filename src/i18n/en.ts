@@ -148,6 +148,8 @@ export const EN = {
     'Entity {entity} does not exist: without its functional currency nothing can be converted.',
   'error.FX_POLITICA_DESCONOCIDA.rate_source':
     'fuente_tipo_cambio is "{value}" and this reader only understands {known}. Fix it with mnemosine pending.',
+  'error.FX_RATE_RECORDER_UNKNOWN':
+    'No user {user} on this installation: a rate belongs to the firm of whoever records it, so it is not recorded.',
   'error.FX_RATE_MISSING.policy_source':
     "There is no {from}→{to} rate from the source '{source}' for {date}. Enter it with: mnemosine fx rate set {from}/{to} {date} <rate> --source {source}, or download it with: mnemosine fx rate download. No other source or date is taken silently: the policy fuente_tipo_cambio ({policy}) is a tax criterion of the firm, not a preference of this function.",
   // period-close.ts
@@ -14486,7 +14488,7 @@ export const EN = {
   'help.batch.reverse.option.json': 'JSON output',
   'help.fx.description': 'Exchange rates: the origin every foreign-currency amount converts from',
   'help.fx.rate.description': 'Published exchange rates by pair, date, type and source',
-  'help.fx.rate.list.description': 'List stored exchange rates by pair, date, type and source',
+  'help.fx.rate.list.description': 'List the exchange rates your firm reads, by pair, date, type and source',
   'help.fx.rate.list.option.pair': 'currency pair, e.g. USD/MXN',
   'help.fx.rate.list.option.since': 'inclusive lower bound (YYYY-MM-DD)',
   'help.fx.rate.list.option.until': 'inclusive upper bound (YYYY-MM-DD)',
@@ -14497,7 +14499,7 @@ export const EN = {
   'help.fx.rate.show.argument.date': 'date the rate applies to (YYYY-MM-DD)',
   'help.fx.rate.show.option.rate_type': 'rate type to resolve',
   'help.fx.rate.show.option.source': 'resolve using only this publisher',
-  'help.fx.rate.set.description': 'Record an exchange rate, naming its source',
+  'help.fx.rate.set.description': 'Record an exchange rate for your firm, naming its source',
   'help.fx.rate.set.argument.pair': 'currency pair, e.g. USD/MXN',
   'help.fx.rate.set.argument.date': 'effective date (YYYY-MM-DD)',
   'help.fx.rate.set.argument.rate': 'the rate, up to 10 decimals',

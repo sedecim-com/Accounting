@@ -3415,17 +3415,18 @@ export const E1_2: Criterio[] = [
       // Elegir DOF sobre FIX es criterio FISCAL, y esta casa ya decidió dónde
       // se decide eso: la política `fuente_tipo_cambio`. Así que el esquema no
       // elige — levanta FX001 — y quien sabe cuál quiere lo pide.
-      const sql = crudoDe('src/database/migrations/084_the_rate_is_not_chosen_by_physical_order.sql');
+      // The function in force is the one of 418, the 084 body with the tenant.
+      const sql = crudoDe('src/database/migrations/418_an_exchange_rate_belongs_to_the_firm_that_recorded_it.sql');
       if (!/p_source\s+VARCHAR\(100\)\s+DEFAULT\s+NULL/.test(sql)) {
         return falla(
-          'la 084 dejó de admitir `p_source`: sin ella no hay forma de pedir una fuente y la ' +
+          'la 418 dejó de admitir `p_source`: sin ella no hay forma de pedir una fuente y la ' +
             'ambigüedad vuelve a resolverse sola'
         );
       }
       const raises = sql.match(/USING ERRCODE = 'FX001'/g) ?? [];
       if (raises.length < 2) {
         return falla(
-          `la 084 levanta FX001 en ${raises.length} de los dos caminos que leen una fila ` +
+          `la 418 levanta FX001 en ${raises.length} de los dos caminos que leen una fila ` +
             '(directo e inverso): el que no lo haga vuelve a contestar por orden físico'
         );
       }
@@ -3445,7 +3446,7 @@ export const E1_2: Criterio[] = [
     },
     mutantes: [
       {
-        archivo: 'src/database/migrations/084_the_rate_is_not_chosen_by_physical_order.sql',
+        archivo: 'src/database/migrations/418_an_exchange_rate_belongs_to_the_firm_that_recorded_it.sql',
         de: "                USING ERRCODE = 'FX001';",
         a: '                ;',
         porque:
