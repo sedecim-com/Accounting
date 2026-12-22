@@ -89,7 +89,7 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
   {
     code: '1146', name: 'IVA Retenido a Favor', account_type: 'asset',
     normal_balance: 'debit', fs_category: 'current_assets', parent: '1100',
-    description: 'IVA que los clientes retuvieron a la empresa.',
+    description: 'The IVA its customers withheld from the company.',
   },
   {
     code: '1150', name: 'Anticipo a Proveedores', account_type: 'asset',
