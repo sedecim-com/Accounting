@@ -1054,7 +1054,7 @@ export async function reverseJournalEntry(
     const followUps = await reversalFollowUps(client, entry, created, userId);
 
     const tenantId = await resolveTenantId(client, entry.entity_id);
-    if (tenantId) attest.info = { tenantId, entityId: entry.entity_id, entryIds: [created.id, ...followUps.map((f) => f.id)] };
+    if (tenantId) attest.info = { tenantId, entityId: entry.entity_id, entryIds: [created, ...followUps].map((e) => e.id) };
     return created;
   });
 
@@ -1231,7 +1231,7 @@ export async function voidJournalEntry(
       const tenantId = await resolveTenantId(client, entry.entity_id);
       if (tenantId) {
         // MNE-001-612: and what the reversal posted besides its mirror.
-        attest.info = { tenantId, entityId: entry.entity_id, entryIds: [reversal.id, ...followUps.map((f) => f.id)] };
+        attest.info = { tenantId, entityId: entry.entity_id, entryIds: [reversal, ...followUps].map((e) => e.id) };
       }
     }
     return entry;
