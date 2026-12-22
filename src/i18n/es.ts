@@ -409,7 +409,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'accounting.entry.invalid.date_outside_period':
     'La fecha de la póliza, {date}, queda fuera de su periodo fiscal {period}: vuelve a cambiar la fecha para que el periodo la siga [RCFF art. 33, apartado B, fr. I: la póliza se hace en el mes en que ocurre la operación]',
   'accounting.entry.invalid.period_closed': 'No se puede contabilizar en un periodo en {status}',
-  'accounting.entry.invalid.account_not_found': 'Renglón {line}: no se encontró la cuenta {account}',
+  'accounting.entry.invalid.account_not_found': 'Renglón {line}: la cuenta {account} no existe en esta entidad',
   'accounting.entry.invalid.account_inactive': 'Renglón {line}: la cuenta "{account}" está inactiva',
   'accounting.entry.invalid.account_is_header': 'Renglón {line}: no se puede contabilizar en la cuenta de encabezado "{account}"',
   'accounting.entry.invalid.account_not_manual': 'Renglón {line}: la cuenta "{account}" no admite pólizas manuales',

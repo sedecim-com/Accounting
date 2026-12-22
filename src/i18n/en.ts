@@ -466,7 +466,7 @@ export const EN = {
   'accounting.entry.invalid.date_outside_period':
     'Entry date {date} lies outside its fiscal period {period}: change the date again so the period follows it [RCFF art. 33, apartado B, fr. I: an entry is made in the month the operation takes place]',
   'accounting.entry.invalid.period_closed': 'Cannot post to {status} period',
-  'accounting.entry.invalid.account_not_found': 'Line {line}: Account {account} not found',
+  'accounting.entry.invalid.account_not_found': 'Line {line}: Account {account} does not exist in this entity',
   'accounting.entry.invalid.account_inactive': 'Line {line}: Account "{account}" is inactive',
   'accounting.entry.invalid.account_is_header': 'Line {line}: Cannot post to header account "{account}"',
   'accounting.entry.invalid.account_not_manual': 'Line {line}: Account "{account}" does not allow manual entries',

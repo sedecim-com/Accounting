@@ -119,23 +119,11 @@ describe('house/comment-tags, as ESLint loads it', () => {
     });
   });
 
-  it('forgives what the baseline forgives in that file, and not one more', async () => {
-    const { rule } = await houseRule();
-    const [file, quota] = Object.entries(BASELINE.perFile[LANE_ID] ?? {})[0] ?? [];
-    if (file === undefined || quota === undefined) {
-      throw new Error(`the ${LANE_ID} lane has no file with a quota: if it reached zero, drop this test.`);
-    }
-    const markers = (n: number): string => Array.from({ length: n }, (_u, i) => `// TODO: pending ${i}`).join('\n');
-    new RuleTester({ languageOptions: { parser } }).run('house/comment-tags', rule, {
-      valid: [{ filename: path.join(ROOT, file), code: `${markers(quota)}\nexport const x = 1;` }],
-      invalid: [
-        {
-          filename: path.join(ROOT, file),
-          code: `${markers(quota + 1)}\nexport const x = 1;`,
-          errors: [{ messageId: 'overBaseline' }],
-        },
-      ],
-    });
+  // The quota per file went with its last marker (#395, MNE-001-394): the lane
+  // is closed at 0, so no file of the tree has one left to forgive.
+  it('forgives nothing: the lane is closed at 0 and no file has a quota', () => {
+    expect(BASELINE.lanes[LANE_ID]).toBe(0);
+    expect(BASELINE.perFile[LANE_ID]).toBeUndefined();
   });
 });
 
