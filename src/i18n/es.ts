@@ -228,6 +228,10 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-873 · an account states its cash-flow activity, account-service.ts (issue #1067) ----
   'error.VALIDATION_ERROR.account_cash_flow_activity_unknown':
     'Actividad de flujo de efectivo desconocida "{value}": una de {known}, o vacía para volver a la regla por categoría.',
+  'error.VALIDATION_ERROR.account_income_statement_category_unknown':
+    'Categoría del estado de resultados desconocida "{value}": una de {known}, o vacía para volver al lugar que le da su categoría.',
+  'error.VALIDATION_ERROR.account_income_statement_category_not_income':
+    '{code} es {type}: sólo una cuenta de ingresos o de gastos tiene lugar en los niveles del estado de resultados.',
   'error.VALIDATION_ERROR.account_cash_flow_activity_not_balance_sheet':
     '{code} es {type}: sólo un activo o un pasivo declara su actividad en el flujo de efectivo. Ingresos y gastos forman la utilidad neta, el primer renglón del estado, y el capital ya es financiamiento.',
   // ---- end of MNE-001-873 ----
@@ -3141,6 +3145,23 @@ export const ES: Record<keyof typeof EN, string> = {
     'Ningún informe las cuenta nunca',
   'policy.closing_entries_in_reports.option.incluir_siempre_y_advertir':
     'Todos los informes las cuentan y avisan que el rango contiene un cierre',
+
+  'policy.income_statement_classification.question':
+    '¿El estado de resultados presenta sus costos y gastos por función o por naturaleza?',
+  'policy.income_statement_classification.impact':
+    'Lo lee el estado de resultados (`report income-statement show`, GET /v1/reports/income-statement). Con "by_function" el costo de ventas sale aparte de los gastos de operación y la utilidad bruta lo cierra; con "by_nature" el costo de ventas es un costo más entre los costos y gastos, y no hay utilidad bruta. Ventas de 10,000.00, costo de ventas de 6,000.00 y gastos de operación de 1,500.00 dan una utilidad bruta de 4,000.00 y una de operación de 2,500.00 por función, y los mismos 2,500.00 por naturaleza, sin utilidad bruta. La utilidad de operación, el resultado de financiamiento, la utilidad antes de impuestos a la utilidad y la neta no cambian con la respuesta.',
+  'policy.income_statement_classification.rationale':
+    'La NIF B-3 deja a la entidad presentar sus costos y gastos por función o por naturaleza, como política contable que conserva (proyecto de la nueva NIF B-3, párr. 52.2.8 y 52.2.11; corpus nif-registro.md, «B-3»). Por función presenta el costo de ventas aparte de los demás costos y gastos (52.2.15), con la utilidad bruta como su subtotal (52.2.16). Es la de omisión porque no reclasifica ninguna cuenta: el catálogo ya separa el costo de ventas (categoría cogs) de los gastos de operación, así que cada cuenta sale donde su categoría la pone. Por naturaleza lista el costo de ventas entre los costos y gastos (52.2.12-52.2.13, 52.2.16).',
+  'policy.income_statement_classification.why':
+    'La norma deja a cada entidad presentar sus costos por función o por naturaleza, y la elección es suya y se conserva de un año al otro.',
+  'policy.income_statement_classification.what':
+    'Presento el costo de ventas aparte de los gastos de operación y lo cierro con la utilidad bruta.',
+  'policy.income_statement_classification.if_skipped':
+    'Presento por función, con la utilidad bruta.',
+  'policy.income_statement_classification.option.by_function':
+    'Por función: el costo de ventas aparte de los gastos de operación, con la utilidad bruta',
+  'policy.income_statement_classification.option.by_nature':
+    'Por naturaleza: cada costo y gasto según lo que se consumió, sin renglón de costo de ventas',
 
   'policy.year_result_destination.question':
     'En el cierre del ejercicio, ¿a dónde va el resultado: directo a «Resultado de Ejercicios Anteriores», o antes a «Resultado del Ejercicio»?',
@@ -7045,6 +7066,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'ledger.account.set.value_unreadable': 'Valor ilegible "{value}" para {key}: usa true o false.',
   'ledger.account.set.activity_unreadable': 'Valor ilegible "{value}" para {key}: usa operating, investing o financing, o déjalo vacío para limpiarla.',
   'ledger.account.set.iva_credit_unreadable': 'Valor ilegible "{value}" para {key}: usa taxed_only, exempt_only o mixed, o déjalo vacío para limpiarlo.',
+  'ledger.account.set.income_statement_category_unreadable': 'Valor ilegible "{value}" para {key}: usa financing u operating, o déjalo vacío para limpiarla.',
   'ledger.account.balance.open_period_note':
     'Nota: beginning_balance solo se siembra en el cierre duro; en periodos abiertos lee la actividad, no el acumulado.',
   'ledger.account.role.set.would_point': 'El rol {role}{qualifier} apuntaría a {code} {name}',
@@ -8030,6 +8052,17 @@ export const ES: Record<keyof typeof EN, string> = {
   'report.title.aged_receivables': 'Antigüedad de saldos por cobrar',
   'report.title.aged_payables': 'Antigüedad de saldos por pagar',
   'report.title.views': 'Vistas de informes',
+  // ---- MNE-001-871 · the statement of changes in equity, statement-command.ts (issue #1067) ----
+  'report.title.equity_statement': 'Estado de cambios en el capital contable',
+  'report.equity.line.opening': 'Saldo inicial',
+  'report.equity.line.owners': 'Movimientos de propietarios',
+  'report.equity.line.transfers': 'Traspasos entre componentes',
+  'report.equity.line.comprehensive_income': 'Resultado integral',
+  'report.equity.line.closing': 'Saldo final',
+  'report.equity.period_required': 'Un estado de cambios en el capital contable cubre un periodo. Pasa --period <expr>, o --since y --until juntos.',
+  'report.equity.ties': 'El capital final {closing} es el capital del balance general al {date}.',
+  'report.equity.untied': 'El estado no amarra: capital final {closing} contra el capital del balance general {equity} al {date}, una diferencia de {difference}. Corre `mnemosine report balance-sheet show --as-of {date}` y `mnemosine entry check` antes de confiar en cualquiera de los dos.',
+  // ---- end of MNE-001-871 ----
   'report.trial_balance.level_invalid': '--level tiene que ser un número entero de 1 o más; llegó "{value}".',
   'report.trial_balance.sat_mismatch': 'SaldoIni + Debe - Haber no da SaldoFin en {count, plural, one {# cuenta} other {# cuentas}}: {accounts}',
   'report.trial_balance.footing': 'Cargos {debits}   Abonos {credits}   ({count, plural, one {# cuenta} other {# cuentas}})',
@@ -9002,6 +9035,16 @@ export const ES: Record<keyof typeof EN, string> = {
     'Concilia el estado de flujos de efectivo derivado contra el movimiento real de efectivo y equivalentes, e imprime el residuo en vez de absorberlo',
   'help.cashflow.reconcile.option.show_candidates':
     'lista los renglones de póliza que más probablemente explican el residuo (sospechosos, no un veredicto)',
+  'help.statement.description': 'Los estados financieros que todavía no son un informe propio: el estado de cambios en el capital contable',
+  'help.statement.equity.description': 'Estado de cambios en el capital contable, por componente, amarrado al balance general',
+  'help.statement.equity.show.footer':
+    'Ejemplos:\n' +
+    '  Los cambios en el capital contable del ejercicio, amarrados al balance general:\n' +
+    '    mnemosine statement equity show --period FY2026\n' +
+    '  Medio año, en CSV para el papel de trabajo:\n' +
+    '    mnemosine statement equity show --since 2026-07-01 --until 2026-12-31 --format csv',
+  'help.statement.equity.show.description':
+    'Imprime los cambios en el capital contable de un periodo: capital contribuido, reservas, resultados acumulados, resultado del ejercicio y ORI, del saldo inicial al final, y sale con 4 cuando el saldo final no es el capital del balance general',
   'help.depreciation.description': 'La corrida mensual de depreciación: calcularla, revisarla y luego contabilizarla',
   'help.depreciation.run.description':
     'Calcula la corrida del periodo y la muestra activo por activo — no escribe ni contabiliza nada',
@@ -9653,7 +9696,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.account.set.description':
     'Fija las banderas de gobierno de una cuenta (quién puede contabilizar en ella, y cómo)',
   'help.account.set.argument.code': 'código o id de la cuenta',
-  'help.account.set.argument.pairs': 'clave=valor: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, iva-credit',
+  'help.account.set.argument.pairs': 'clave=valor: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, income-statement-category, iva-credit',
   'help.account.set.option.dry_run': 'valida e informa, sin escribir nada',
   'help.account.set.option.reason': 'por qué cambian estas banderas; queda en el rastro de auditoría',
   'help.account.balance.description': 'Saldos de una cuenta, descompuestos por periodo fiscal',
@@ -11840,6 +11883,19 @@ export const ES: Record<keyof typeof EN, string> = {
   // Both words, always. The label does not depend on the sign.
   'report.section.result_of_the_period': 'Utilidad (pérdida) del ejercicio',
   'report.section.unswept_prior_years': 'Resultados de ejercicios anteriores sin traspasar',
+  // MNE-001-870 · the NIF B-3 levels of the income statement.
+  'report.section.cost_of_sales': 'Costo de ventas',
+  'report.section.gross_profit': 'Utilidad (pérdida) bruta',
+  'report.section.operating_expenses': 'Gastos de operación',
+  'report.section.costs_and_expenses': 'Costos y gastos por naturaleza',
+  'report.section.other_income': 'Otros ingresos',
+  'report.section.other_expenses': 'Otros gastos',
+  'report.section.operating_profit': 'Utilidad (pérdida) de operación',
+  'report.section.financing': 'Resultado de financiamiento',
+  'report.section.profit_before_tax': 'Utilidad (pérdida) antes de impuestos a la utilidad',
+  'report.section.income_tax': 'Impuestos a la utilidad',
+  'report.income_statement.by_function': 'Costos y gastos por función (income_statement_classification = by_function).',
+  'report.income_statement.by_nature': 'Costos y gastos por naturaleza (income_statement_classification = by_nature).',
   'report.category.current_assets': 'Activo circulante',
   'report.category.non_current_assets': 'Activo no circulante',
   'report.category.current_liabilities': 'Pasivo a corto plazo',
