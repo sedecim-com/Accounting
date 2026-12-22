@@ -261,6 +261,122 @@
       "detail": "no entity uses this capability yet"
     }
   ],
+  "memory.conflicts.empty": [
+    {
+      "id": "contradicting-precedents",
+      "detail": "no active precedents yet"
+    }
+  ],
+  "memory.conflicts.found.many": [
+    {
+      "id": "contradicting-precedents",
+      "detail": "4 decision(s) with contradicting precedents, out of 14 active: Acme · same question \"¿Telmex?\" → \"a 6130\" vs \"a 6140\"; Acme · topic \"k2\" → \"a 6130\" vs \"a 6140\"; Acme · topic \"k3\" → \"a 6130\" vs \"a 6140\" … (+1) — the model reads them from the same memory and applies one without saying which. (If one of them also fell past the digest cut, see \"Memory in the prompt\".)",
+      "fix": "mnemosine memory --conflicts --entity <entity>  → decide which one stands and retire the other: mnemosine memory retire <id> --reason \"<why it no longer applies>\""
+    }
+  ],
+  "memory.conflicts.found.one": [
+    {
+      "id": "contradicting-precedents",
+      "detail": "1 decision(s) with contradicting precedents, out of 2 active: Acme · topic \"telefonía\" → \"a 6130\" vs \"a 6140\" — the model reads them from the same memory and applies one without saying which. (If one of them also fell past the digest cut, see \"Memory in the prompt\".)",
+      "fix": "mnemosine memory --conflicts --entity <entity>  → decide which one stands and retire the other: mnemosine memory retire <id> --reason \"<why it no longer applies>\""
+    }
+  ],
+  "memory.conflicts.ok.many": [
+    {
+      "id": "contradicting-precedents",
+      "detail": "14 active precedent(s), none competing for the same decision"
+    }
+  ],
+  "memory.conflicts.ok.one": [
+    {
+      "id": "contradicting-precedents",
+      "detail": "1 active precedent(s), none competing for the same decision"
+    }
+  ],
+  "memory.policies.found.many": [
+    {
+      "id": "precedent-contradicts-policy",
+      "detail": "4 precedent(s) reopening a decision the panel already closed: Acme · k1 answered \"neutro\" but a precedent says \"usa el mexicano\" (mexicano); Acme · k2 answered \"neutro\" but a precedent says \"usa el mexicano\" (mexicano); Acme · k3 answered \"neutro\" but a precedent says \"usa el mexicano\" (mexicano) … (+1)",
+      "fix": "Either correct the precedent (mnemosine memory correct <id> \"<answer>\") or change the decision where decisions live: mnemosine pending  — but not both saying different things"
+    }
+  ],
+  "memory.policies.found.one": [
+    {
+      "id": "precedent-contradicts-policy",
+      "detail": "1 precedent(s) reopening a decision the panel already closed: Acme · k1 answered \"neutro\" but a precedent says \"usa el mexicano\" (mexicano)",
+      "fix": "Either correct the precedent (mnemosine memory correct <id> \"<answer>\") or change the decision where decisions live: mnemosine pending  — but not both saying different things"
+    }
+  ],
+  "memory.policies.ok": [
+    {
+      "id": "precedent-contradicts-policy",
+      "detail": "no precedent contradicts a decision already answered in the panel"
+    }
+  ],
+  "memory.visibility.hidden.many": [
+    {
+      "id": "precedents-outside-digest",
+      "detail": "Acme: 10 of 40 past the digest cut (max 30); Beta: 2 of 32 past the digest cut (max 30); Gama: 3 of 33 past the digest cut (max 30) … (+1); 9 precedent(s) anchored to a deactivated entity (Vieja×7, Otra×2) — no session can ever load them — those criteria stop applying by default; the model only sees them if it happens to run search_precedents",
+      "fix": "mnemosine memory --entity <entity> --all  → retire what no longer applies (mnemosine memory retire <id> --reason \"<why>\") so the criteria that do apply fit in the digest"
+    }
+  ],
+  "memory.visibility.hidden.one": [
+    {
+      "id": "precedents-outside-digest",
+      "detail": "Acme: 1 of 31 past the digest cut (max 30); 1 precedent(s) anchored to a deactivated entity (Vieja×1) — no session can ever load them — those criteria stop applying by default; the model only sees them if it happens to run search_precedents",
+      "fix": "mnemosine memory --entity <entity> --all  → retire what no longer applies (mnemosine memory retire <id> --reason \"<why>\") so the criteria that do apply fit in the digest"
+    }
+  ],
+  "memory.visibility.ok.many": [
+    {
+      "id": "precedents-outside-digest",
+      "detail": "14 of 14 active precedent(s) ride in every session's digest"
+    }
+  ],
+  "memory.visibility.ok.one": [
+    {
+      "id": "precedents-outside-digest",
+      "detail": "1 of 1 active precedent(s) ride in every session's digest"
+    }
+  ],
+  "orphans.found.many": [
+    {
+      "id": "unreachable-capability",
+      "detail": "5 capability(ies) with no way in (t1, t2, t3, t4); 2 unreferenced export(s) — of 96 tables and 585 exports",
+      "fix": "give each one a door (a writer, a command, a caller) or delete it: unreachable code still gets maintained"
+    }
+  ],
+  "orphans.found.one": [
+    {
+      "id": "unreachable-capability",
+      "detail": "1 feeding a figure nobody flags as empty (paycheck_taxes); 1 capability(ies) with no way in (t1); 1 unreferenced export(s) — of 96 tables and 585 exports",
+      "fix": "give each one a door (a writer, a command, a caller) or delete it: unreachable code still gets maintained"
+    }
+  ],
+  "orphans.no-source": [
+    {
+      "id": "unreachable-capability",
+      "detail": "no source tree here: this check reads the repository, not the install"
+    }
+  ],
+  "orphans.none.many": [
+    {
+      "id": "unreachable-capability",
+      "detail": "96 tables and 585 exports, all reachable"
+    }
+  ],
+  "orphans.none.one": [
+    {
+      "id": "unreachable-capability",
+      "detail": "1 tables and 1 exports, all reachable"
+    }
+  ],
+  "orphans.watched": [
+    {
+      "id": "unreachable-capability",
+      "detail": "96 tables and 585 exports, all reachable or already watched"
+    }
+  ],
   "pending.many": [
     {
       "id": "work-awaiting-a-human",

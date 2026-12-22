@@ -1087,7 +1087,7 @@ export function checkOrphanedCapability(deps: DoctorDeps = {}): CheckResult {
     return {
       ...CHECK_IDENTITIES.orphanedCapability,
       level: 'ok',
-      detail: 'no source tree here: this check reads the repository, not the install',
+      detail: t('doctor.orphaned_capability.no_source'),
     };
   }
 
@@ -1096,7 +1096,7 @@ export function checkOrphanedCapability(deps: DoctorDeps = {}): CheckResult {
     return {
       ...CHECK_IDENTITIES.orphanedCapability,
       level: 'ok',
-      detail: `${scanned.tables} tables and ${scanned.exports} exports, all reachable`,
+      detail: t('doctor.orphaned_capability.none', { ...scanned, watched: 'no' }),
     };
   }
 
@@ -1109,7 +1109,7 @@ export function checkOrphanedCapability(deps: DoctorDeps = {}): CheckResult {
     return {
       ...CHECK_IDENTITIES.orphanedCapability,
       level: 'ok',
-      detail: `${scanned.tables} tables and ${scanned.exports} exports, all reachable or already watched`,
+      detail: t('doctor.orphaned_capability.none', { ...scanned, watched: 'yes' }),
     };
   }
 
@@ -1121,14 +1121,16 @@ export function checkOrphanedCapability(deps: DoctorDeps = {}): CheckResult {
   const partes: string[] = [];
   // Primero lo que puede falsear una cifra, y por su nombre.
   if (cifras.length) {
-    partes.push(`${cifras.length} feeding a figure nobody flags as empty (${cifras.map((o) => o.name).join(', ')})`);
+    partes.push(t('doctor.orphaned_capability.figures', { count: cifras.length, list: cifras.map((o) => o.name).join(', ') }));
   }
   if (sinPuerta.length) {
-    partes.push(`${sinPuerta.length} capability(ies) with no way in (${sinPuerta.map((o) => o.name).slice(0, 4).join(', ')})`);
+    partes.push(t('doctor.orphaned_capability.no_way_in', {
+      count: sinPuerta.length, list: sinPuerta.map((o) => o.name).slice(0, 4).join(', '),
+    }));
   }
   // El peso muerto se CUENTA, no se enumera: dieciocho nombres detrás de los
   // dos que importan es lo que hace que se deje de leer el renglón.
-  if (muerto.length) partes.push(`${muerto.length} unreferenced export(s)`);
+  if (muerto.length) partes.push(t('doctor.orphaned_capability.unreferenced', { count: muerto.length }));
 
   return {
     ...CHECK_IDENTITIES.orphanedCapability,
@@ -1138,8 +1140,8 @@ export function checkOrphanedCapability(deps: DoctorDeps = {}): CheckResult {
     // LOOKUP_TABLES, donde `appliesWhen` puede preguntarlo — así llegó ahí
     // employer_tax_liabilities.
     level: 'warn',
-    detail: `${partes.join('; ')} — of ${scanned.tables} tables and ${scanned.exports} exports`,
-    fix: 'give each one a door (a writer, a command, a caller) or delete it: unreachable code still gets maintained',
+    detail: t('doctor.orphaned_capability.found', { ...scanned, findings: partes.join('; ') }),
+    fix: t('doctor.orphaned_capability.fix'),
   };
 }
 
@@ -1748,29 +1750,30 @@ export async function checkMemoryConflicts(): Promise<CheckResult> {
       // un certificado de buena salud.
       detail:
         scanned === 0
-          ? 'no active precedents yet'
-          : `${scanned} active precedent(s), none competing for the same decision`,
+          ? t('doctor.memory_conflicts.empty')
+          : t('doctor.memory_conflicts.ok', { count: scanned }),
     };
   }
 
   const muestra = conflicts.slice(0, 3).map((c) => {
-    const via = c.scope === 'topic' ? 'topic' : 'same question';
     const dichos = c.answers.slice(0, 3).map((a) => `"${recorte(a)}"`).join(' vs ');
-    return `${c.entityName} · ${via} "${recorte(c.key, 40)}" → ${dichos}`;
+    return t('doctor.memory_conflicts.sample', {
+      entity: c.entityName, scope: c.scope, key: recorte(c.key, 40), answers: dichos,
+    });
   });
 
   return {
     ...CHECK_IDENTITIES.memoryConflicts,
     level: 'warn',
-    detail:
-      `${conflicts.length} decision(s) with contradicting precedents, out of ${scanned} active: ` +
-      muestra.join('; ') +
-      (conflicts.length > 3 ? ` … (+${conflicts.length - 3})` : '') +
-      ' — the model reads them from the same memory and applies one without saying which. ' +
-      '(If one of them also fell past the digest cut, see "Memory in the prompt".)',
-    fix:
-      'mnemosine memory --conflicts --entity <entity>  → decide which one stands and retire the ' +
-      'other: mnemosine memory retire <id> --reason "<why it no longer applies>"',
+    detail: t('doctor.memory_conflicts.found', {
+      count: conflicts.length,
+      active: scanned,
+      list: muestra.join('; ') + (conflicts.length > 3 ? ` … (+${conflicts.length - 3})` : ''),
+      check: CHECK_IDENTITIES.memoryVisibility.name,
+    }),
+    fix: t('doctor.memory_conflicts.fix', {
+      list: 'mnemosine memory --conflicts --entity <entity>', retire: 'mnemosine memory retire <id>',
+    }),
   };
 }
 
@@ -1796,7 +1799,9 @@ export async function checkMemoryVisibility(): Promise<CheckResult> {
     activos += c.active;
     vistos += c.visible;
     if (c.hidden > 0) {
-      fuera.push(`${e.name}: ${c.hidden} of ${c.active} past the digest cut (max ${c.maxEntries})`);
+      fuera.push(t('doctor.memory_visibility.hidden', {
+        entity: e.name, hidden: c.hidden, active: c.active, max: c.maxEntries,
+      }));
     }
   }
 
@@ -1807,7 +1812,7 @@ export async function checkMemoryVisibility(): Promise<CheckResult> {
     return {
       ...CHECK_IDENTITIES.memoryVisibility,
       level: 'ok',
-      detail: `${vistos} of ${activos} active precedent(s) ride in every session's digest`,
+      detail: t('doctor.memory_visibility.ok', { visible: vistos, active: activos }),
     };
   }
 
@@ -1822,22 +1827,20 @@ export async function checkMemoryVisibility(): Promise<CheckResult> {
   }
   if (varadosTotal > 0) {
     partes.push(
-      `${varadosTotal} precedent(s) anchored to a deactivated entity (${varados
-        .slice(0, 3)
-        .map((v) => `${v.entityName}×${v.count}`)
-        .join(', ')}) — no session can ever load them`
+      t('doctor.memory_visibility.stranded', {
+        count: varadosTotal,
+        list: varados.slice(0, 3).map((v) => `${v.entityName}×${v.count}`).join(', '),
+      })
     );
   }
 
   return {
     ...CHECK_IDENTITIES.memoryVisibility,
     level: 'warn',
-    detail:
-      `${partes.join('; ')} — those criteria stop applying by default; the model only sees them ` +
-      'if it happens to run search_precedents',
-    fix:
-      'mnemosine memory --entity <entity> --all  → retire what no longer applies ' +
-      '(mnemosine memory retire <id> --reason "<why>") so the criteria that do apply fit in the digest',
+    detail: t('doctor.memory_visibility.found', { findings: partes.join('; ') }),
+    fix: t('doctor.memory_visibility.fix', {
+      list: 'mnemosine memory --entity <entity> --all', retire: 'mnemosine memory retire <id>',
+    }),
   };
 }
 
@@ -1847,25 +1850,27 @@ export async function checkMemoryAgainstPolicies(): Promise<CheckResult> {
     return {
       ...CHECK_IDENTITIES.memoryVsPolicies,
       level: 'ok',
-      detail: 'no precedent contradicts a decision already answered in the panel',
+      detail: t('doctor.memory_policies.ok'),
     };
   }
   const muestra = choques
     .slice(0, 3)
-    .map(
-      (c) =>
-        `${c.entityName} · ${c.policyKey} answered "${c.resolvedValue}" but a precedent says ` +
-        `"${recorte(c.precedentAnswer)}" (${c.namedInstead.join(', ')})`
+    .map((c) =>
+      t('doctor.memory_policies.sample', {
+        entity: c.entityName,
+        policy: c.policyKey,
+        value: c.resolvedValue,
+        answer: recorte(c.precedentAnswer),
+        instead: c.namedInstead.join(', '),
+      })
     );
   return {
     ...CHECK_IDENTITIES.memoryVsPolicies,
     level: 'warn',
-    detail:
-      `${choques.length} precedent(s) reopening a decision the panel already closed: ` +
-      muestra.join('; ') +
-      (choques.length > 3 ? ` … (+${choques.length - 3})` : ''),
-    fix:
-      'Either correct the precedent (mnemosine memory correct <id> "<answer>") or change the ' +
-      'decision where decisions live: mnemosine pending  — but not both saying different things',
+    detail: t('doctor.memory_policies.found', {
+      count: choques.length,
+      list: muestra.join('; ') + (choques.length > 3 ? ` … (+${choques.length - 3})` : ''),
+    }),
+    fix: t('doctor.memory_policies.fix', { correct: 'mnemosine memory correct <id>', panel: 'mnemosine pending' }),
   };
 }

@@ -11946,6 +11946,51 @@ export const ES: Record<keyof typeof EN, string> = {
   'doctor.model_provider.folder_routing_fix':
     'Si necesitas {variables}, defínelo en tu shell o en ~/.mnemosine/.env, y quítalo de ./.env',
   // ==== end of doctor's model provider by key, part 4 ====
+  // ==== doctor's memory and unreachable capability speak by key (MNE-001-1171, issue #1367, part 5 of MNE-001-813); see en.ts ====
+  'doctor.orphaned_capability.no_source':
+    'aquí no hay árbol de fuentes: esta verificación lee el repositorio, no la instalación',
+  'doctor.orphaned_capability.none':
+    '{tables, plural, one {# tabla} other {# tablas}} y {exports, plural, one {# función exportada} other {# funciones exportadas}}, ' +
+    'todo alcanzable{watched, select, yes { o ya vigilado} other {}}',
+  'doctor.orphaned_capability.figures':
+    '{count, plural, one {# que alimenta} other {# que alimentan}} una cifra sin que nadie avise que está vacía ({list})',
+  'doctor.orphaned_capability.no_way_in': '{count, plural, one {# capacidad} other {# capacidades}} sin puerta de entrada ({list})',
+  'doctor.orphaned_capability.unreferenced':
+    '{count, plural, one {# función exportada} other {# funciones exportadas}} que nadie usa',
+  'doctor.orphaned_capability.found':
+    '{findings} — de {tables, plural, one {# tabla} other {# tablas}} y {exports, plural, one {# función exportada} other {# funciones exportadas}}',
+  'doctor.orphaned_capability.fix':
+    'dale a cada una su puerta (algo que la escriba, un comando, algo que la llame) o bórrala: el código inalcanzable también cuesta mantenerlo',
+  'doctor.memory_conflicts.empty': 'todavía no hay precedentes activos',
+  'doctor.memory_conflicts.ok':
+    '{count, plural, one {# precedente activo} other {# precedentes activos}}, ninguno compite por la misma decisión',
+  'doctor.memory_conflicts.sample': '{entity} · {scope, select, topic {tema} other {misma pregunta}} "{key}" → {answers}',
+  'doctor.memory_conflicts.found':
+    '{count, plural, one {# decisión} other {# decisiones}} con precedentes que se contradicen, de {active, plural, one {# activo} other {# activos}}: {list}' +
+    ' — el modelo los lee de la misma memoria y aplica uno sin decir cuál. ' +
+    '(Si alguno quedó además fuera del resumen de la sesión, ve «{check}».)',
+  'doctor.memory_conflicts.fix':
+    '{list}  → decide cuál se queda y retira el otro: {retire} --reason "<por qué ya no aplica>"',
+  'doctor.memory_visibility.hidden':
+    '{entity}: {hidden} de {active} {hidden, plural, one {queda} other {quedan}} fuera del resumen de la sesión (máximo {max})',
+  'doctor.memory_visibility.ok':
+    '{visible} de {active, plural, one {# precedente activo} other {# precedentes activos}} {visible, plural, one {va} other {van}} en el resumen de cada sesión',
+  'doctor.memory_visibility.stranded':
+    '{count, plural, one {# precedente anclado} other {# precedentes anclados}} a una entidad desactivada ({list}) — ' +
+    'ninguna sesión {count, plural, one {lo} other {los}} puede cargar',
+  'doctor.memory_visibility.found':
+    '{findings} — esos criterios dejan de aplicarse por omisión; el modelo sólo los ve si llega a correr search_precedents',
+  'doctor.memory_visibility.fix':
+    '{list}  → retira lo que ya no aplica ({retire} --reason "<por qué>") para que los criterios que sí aplican quepan en el resumen',
+  'doctor.memory_policies.ok': 'ningún precedente contradice una decisión ya contestada en el panel',
+  'doctor.memory_policies.sample':
+    '{entity} · {policy} se contestó "{value}", pero un precedente dice "{answer}" ({instead})',
+  'doctor.memory_policies.found':
+    '{count, plural, one {# precedente reabre} other {# precedentes reabren}} una decisión que el panel ya cerró: {list}',
+  'doctor.memory_policies.fix':
+    'Corrige el precedente ({correct} "<respuesta>") o cambia la decisión donde viven las decisiones: ' +
+    '{panel}  — pero no dejes que cada uno diga una cosa distinta',
+  // ==== end of doctor's memory and unreachable capability by key, part 5 ====
   // ==== el periodo de prueba alojado de NVIDIA (MNE-001-448, #644 P8) ====
   'providers.trial.terms.what':
     '{profile} usa el catálogo de API alojado de NVIDIA ({host}), una prueba para desarrollo y evaluación.',

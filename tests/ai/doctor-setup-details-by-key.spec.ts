@@ -17,6 +17,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 // pending work, fiscal credentials, the retired Contalink key, xmllint,
 // reopened periods and the guarantees' line of migration 058. Part 4
 // (MNE-001-1170) adds the model provider and the notes on NVIDIA's free trial.
+// Part 5 (MNE-001-1171) adds the three memory checks and the unreachable
+// capability, the last English this service wrote in place.
 //
 // THE SEAM FOR A LATER PART. It adds its scenarios to a `describe` of its own,
 // runs this file with DOCTOR_DETAILS_DUMP=1 before touching src/ (that records
@@ -26,6 +28,14 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 
 const db = vi.hoisted(() => ({ answers: [] as Array<[string, unknown[]]> }));
 const withholding = vi.hoisted(() => ({ plans: [] as unknown[] }));
+const scan = vi.hoisted(() => ({ report: {} as unknown }));
+/** What the memory's detectors found; `coverage` answers by entity. */
+const memory = vi.hoisted(() => ({
+  conflicts: {} as unknown,
+  coverage: {} as Record<string, unknown>,
+  stranded: [] as unknown[],
+  contradictions: [] as unknown[],
+}));
 
 vi.mock('../../src/database/connection.js', () => ({
   // The first answer whose fragment the SQL contains.
@@ -39,6 +49,17 @@ vi.mock('../../src/services/accounting/withholding-accounts.js', async (original
   ...(await original<typeof import('../../src/services/accounting/withholding-accounts.js')>()),
   censusWithholdingLayout: vi.fn(() => Promise.resolve(withholding.plans)),
 }));
+vi.mock('../../src/ai/orphan-scan.js', async (original) => ({
+  ...(await original<typeof import('../../src/ai/orphan-scan.js')>()),
+  scanOrphans: vi.fn(() => scan.report),
+}));
+vi.mock('../../src/ai/memory-service.js', async (original) => ({
+  ...(await original<typeof import('../../src/ai/memory-service.js')>()),
+  detectMemoryConflicts: vi.fn(() => Promise.resolve(memory.conflicts)),
+  digestCoverage: vi.fn(({ entityId }: { entityId: string }) => Promise.resolve(memory.coverage[entityId])),
+  detectStrandedMemory: vi.fn(() => Promise.resolve(memory.stranded)),
+  detectPolicyContradictions: vi.fn(() => Promise.resolve(memory.contradictions)),
+}));
 
 import {
   checkAccountRoles,
@@ -47,7 +68,11 @@ import {
   checkEncryptionKey,
   checkEntities,
   checkLookupTables,
+  checkMemoryAgainstPolicies,
+  checkMemoryConflicts,
+  checkMemoryVisibility,
   checkModelProvider,
+  checkOrphanedCapability,
   checkPendingWork,
   checkReopenedPeriods,
   checkRetiredContalinkKey,
@@ -109,6 +134,8 @@ const database = { ...config.database };
 beforeEach(() => {
   db.answers = [];
   withholding.plans = [];
+  memory.stranded = [];
+  memory.contradictions = [];
 });
 afterEach(() => {
   resetLanguage();
@@ -646,6 +673,139 @@ describe('MNE-001-1170 · the model provider', () => {
           ` · la cadena de failover nombra a nvidia, ${host}; un failover nunca entra ahí`,
         `${fix}. Guarda tu propia llave en ${OWN} y quita SOME_API_KEY de ./.env`,
       ],
+    ]);
+  });
+});
+
+describe('MNE-001-1171 · the unreachable capability', () => {
+  const orphan = (kind: string, name: string): object => ({ kind, name, where: '', consequence: '' });
+  const scanned = (tables: number, exports: number, orphans: object[] = []): void => {
+    scan.report = { orphans, scanned: { tables, exports } };
+  };
+  const check = (): CheckResult => checkOrphanedCapability();
+
+  it('no source tree, everything reachable, and only what the lookup tables already watch', async () => {
+    await scenario('orphans.no-source', () => checkOrphanedCapability({ cwd: '/nonexistent' }), [
+      ['aquí no hay árbol de fuentes: esta verificación lee el repositorio, no la instalación'],
+    ]);
+    scanned(96, 585);
+    await scenario('orphans.none.many', check, [['96 tablas y 585 funciones exportadas, todo alcanzable']]);
+    scanned(1, 1);
+    await scenario('orphans.none.one', check, [['1 tabla y 1 función exportada, todo alcanzable']]);
+    scanned(96, 585, [orphan('tabla', 'sat_code_mappings')]);
+    await scenario('orphans.watched', check, [['96 tablas y 585 funciones exportadas, todo alcanzable o ya vigilado']]);
+  });
+
+  it('one of each kind, and several of which four are named', async () => {
+    const fix =
+      'dale a cada una su puerta (algo que la escriba, un comando, algo que la llame) o bórrala: el código inalcanzable también cuesta mantenerlo';
+    scanned(96, 585, [orphan('tabla', 'paycheck_taxes'), orphan('tabla', 't1'), orphan('funcion', 'f1')]);
+    await scenario('orphans.found.one', check, [
+      [
+        '1 que alimenta una cifra sin que nadie avise que está vacía (paycheck_taxes); 1 capacidad sin puerta de entrada (t1); ' +
+          '1 función exportada que nadie usa — de 96 tablas y 585 funciones exportadas',
+        fix,
+      ],
+    ]);
+    scanned(96, 585, [...['t1', 't2', 't3', 't4', 't5'].map((n) => orphan('tabla', n)), orphan('funcion', 'f1'), orphan('funcion', 'f2')]);
+    await scenario('orphans.found.many', check, [
+      [
+        '5 capacidades sin puerta de entrada (t1, t2, t3, t4); 2 funciones exportadas que nadie usa — de 96 tablas y 585 funciones exportadas',
+        fix,
+      ],
+    ]);
+  });
+});
+
+describe("MNE-001-1171 · the firm's memory", () => {
+  it('contradicting precedents: none yet, none competing, one decision, and four of which three are shown', async () => {
+    const conflict = (scope: string, key: string) => ({ entityName: 'Acme', scope, key, answers: ['a 6130', 'a 6140'], entries: [] });
+    const found = (scanned: number, ...conflicts: object[]): void => {
+      memory.conflicts = { conflicts, scanned };
+    };
+    found(0);
+    await scenario('memory.conflicts.empty', checkMemoryConflicts, [['todavía no hay precedentes activos']]);
+    found(1);
+    await scenario('memory.conflicts.ok.one', checkMemoryConflicts, [['1 precedente activo, ninguno compite por la misma decisión']]);
+    found(14);
+    await scenario('memory.conflicts.ok.many', checkMemoryConflicts, [['14 precedentes activos, ninguno compite por la misma decisión']]);
+
+    const risk =
+      ' — el modelo los lee de la misma memoria y aplica uno sin decir cuál. ' +
+      '(Si alguno quedó además fuera del resumen de la sesión, ve «Memoria en el prompt».)';
+    const fix =
+      'mnemosine memory --conflicts --entity <entity>  → decide cuál se queda y retira el otro: ' +
+      'mnemosine memory retire <id> --reason "<por qué ya no aplica>"';
+    found(2, conflict('topic', 'telefonía'));
+    await scenario('memory.conflicts.found.one', checkMemoryConflicts, [
+      [`1 decisión con precedentes que se contradicen, de 2 activos: Acme · tema "telefonía" → "a 6130" vs "a 6140"${risk}`, fix],
+    ]);
+    found(14, conflict('question', '¿Telmex?'), conflict('topic', 'k2'), conflict('topic', 'k3'), conflict('topic', 'k4'));
+    await scenario('memory.conflicts.found.many', checkMemoryConflicts, [
+      [
+        '4 decisiones con precedentes que se contradicen, de 14 activos: Acme · misma pregunta "¿Telmex?" → "a 6130" vs "a 6140"; ' +
+          `Acme · tema "k2" → "a 6130" vs "a 6140"; Acme · tema "k3" → "a 6130" vs "a 6140" … (+1)${risk}`,
+        fix,
+      ],
+    ]);
+  });
+
+  it('precedents outside the digest: none, past the cut, and anchored to a deactivated entity', async () => {
+    const entities = (...coverage: Array<[string, number, number]>): void => {
+      memory.coverage = Object.fromEntries(
+        coverage.map(([name, active, visible]) => [name, { active, visible, hidden: active - visible, truncated: false, maxEntries: 30 }])
+      );
+      answer(['SELECT id, name FROM legal_entities', coverage.map(([name]) => ({ id: name, name }))]);
+    };
+    entities(['Acme', 1, 1]);
+    await scenario('memory.visibility.ok.one', checkMemoryVisibility, [['1 de 1 precedente activo va en el resumen de cada sesión']]);
+    entities(['Acme', 9, 9], ['Beta', 5, 5]);
+    await scenario('memory.visibility.ok.many', checkMemoryVisibility, [['14 de 14 precedentes activos van en el resumen de cada sesión']]);
+
+    const risk = ' — esos criterios dejan de aplicarse por omisión; el modelo sólo los ve si llega a correr search_precedents';
+    const fix =
+      'mnemosine memory --entity <entity> --all  → retira lo que ya no aplica (mnemosine memory retire <id> --reason "<por qué>") ' +
+      'para que los criterios que sí aplican quepan en el resumen';
+    entities(['Acme', 31, 30]);
+    memory.stranded = [{ entityName: 'Vieja', count: 1 }];
+    await scenario('memory.visibility.hidden.one', checkMemoryVisibility, [
+      [
+        'Acme: 1 de 31 queda fuera del resumen de la sesión (máximo 30); ' +
+          `1 precedente anclado a una entidad desactivada (Vieja×1) — ninguna sesión lo puede cargar${risk}`,
+        fix,
+      ],
+    ]);
+    entities(['Acme', 40, 30], ['Beta', 32, 30], ['Gama', 33, 30], ['Delta', 34, 30]);
+    memory.stranded = [{ entityName: 'Vieja', count: 7 }, { entityName: 'Otra', count: 2 }];
+    await scenario('memory.visibility.hidden.many', checkMemoryVisibility, [
+      [
+        'Acme: 10 de 40 quedan fuera del resumen de la sesión (máximo 30); Beta: 2 de 32 quedan fuera del resumen de la sesión (máximo 30); ' +
+          'Gama: 3 de 33 quedan fuera del resumen de la sesión (máximo 30) … (+1); ' +
+          `9 precedentes anclados a una entidad desactivada (Vieja×7, Otra×2) — ninguna sesión los puede cargar${risk}`,
+        fix,
+      ],
+    ]);
+  });
+
+  it('precedents against the panel: none, one, and four of which three are shown', async () => {
+    const against = (policyKey: string) => ({
+      entityName: 'Acme', policyKey, resolvedValue: 'neutro', precedentAnswer: 'usa el mexicano', namedInstead: ['mexicano'],
+    });
+    const sample = (policyKey: string): string =>
+      `Acme · ${policyKey} se contestó "neutro", pero un precedente dice "usa el mexicano" (mexicano)`;
+    const fix =
+      'Corrige el precedente (mnemosine memory correct <id> "<respuesta>") o cambia la decisión donde viven las decisiones: ' +
+      'mnemosine pending  — pero no dejes que cada uno diga una cosa distinta';
+    await scenario('memory.policies.ok', checkMemoryAgainstPolicies, [
+      ['ningún precedente contradice una decisión ya contestada en el panel'],
+    ]);
+    memory.contradictions = [against('k1')];
+    await scenario('memory.policies.found.one', checkMemoryAgainstPolicies, [
+      [`1 precedente reabre una decisión que el panel ya cerró: ${sample('k1')}`, fix],
+    ]);
+    memory.contradictions = ['k1', 'k2', 'k3', 'k4'].map(against);
+    await scenario('memory.policies.found.many', checkMemoryAgainstPolicies, [
+      [`4 precedentes reabren una decisión que el panel ya cerró: ${sample('k1')}; ${sample('k2')}; ${sample('k3')} … (+1)`, fix],
     ]);
   });
 });

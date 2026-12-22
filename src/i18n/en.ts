@@ -13045,6 +13045,54 @@ export const EN = {
   'doctor.model_provider.folder_routing_fix':
     'Set {variables} in your shell or ~/.mnemosine/.env if you need them, and remove them from ./.env',
   // ==== end of doctor's model provider by key, part 4 ====
+  // ==== doctor's memory and unreachable capability speak by key (MNE-001-1171, issue #1367, part 5 of MNE-001-813) ====
+  //
+  // The English is byte for byte what it was. Policy keys, table names,
+  // commands and what the firm wrote (questions, answers) are parameters; the
+  // placeholder inside a command's quotes is prose, so it is translated.
+  'doctor.orphaned_capability.no_source': 'no source tree here: this check reads the repository, not the install',
+  /** `watched` is yes when the lookup tables' check already reports the rest. */
+  'doctor.orphaned_capability.none':
+    '{tables} tables and {exports} exports, all reachable{watched, select, yes { or already watched} other {}}',
+  /** `list` is the tables' names, joined by «, ». */
+  'doctor.orphaned_capability.figures': '{count} feeding a figure nobody flags as empty ({list})',
+  /** `list` is up to four names, joined by «, ». */
+  'doctor.orphaned_capability.no_way_in': '{count} capability(ies) with no way in ({list})',
+  'doctor.orphaned_capability.unreferenced': '{count} unreferenced export(s)',
+  /** `findings` is the three above that apply, joined by «; ». */
+  'doctor.orphaned_capability.found': '{findings} — of {tables} tables and {exports} exports',
+  'doctor.orphaned_capability.fix':
+    'give each one a door (a writer, a command, a caller) or delete it: unreachable code still gets maintained',
+  'doctor.memory_conflicts.empty': 'no active precedents yet',
+  'doctor.memory_conflicts.ok': '{count} active precedent(s), none competing for the same decision',
+  /** `answers` is up to three answers in quotes, joined by « vs ». */
+  'doctor.memory_conflicts.sample': '{entity} · {scope, select, topic {topic} other {same question}} "{key}" → {answers}',
+  /** `list` is up to three samples, joined by «; », and how many are left; `check` is the name of doctor's own check. */
+  'doctor.memory_conflicts.found':
+    '{count} decision(s) with contradicting precedents, out of {active} active: {list}' +
+    ' — the model reads them from the same memory and applies one without saying which. ' +
+    '(If one of them also fell past the digest cut, see "{check}".)',
+  'doctor.memory_conflicts.fix':
+    '{list}  → decide which one stands and retire the other: {retire} --reason "<why it no longer applies>"',
+  'doctor.memory_visibility.hidden': '{entity}: {hidden} of {active} past the digest cut (max {max})',
+  'doctor.memory_visibility.ok': "{visible} of {active} active precedent(s) ride in every session's digest",
+  /** `list` is up to three `entity×count`, joined by «, ». */
+  'doctor.memory_visibility.stranded':
+    '{count} precedent(s) anchored to a deactivated entity ({list}) — no session can ever load them',
+  /** `findings` is the hidden ones and the stranded ones, joined by «; ». */
+  'doctor.memory_visibility.found':
+    '{findings} — those criteria stop applying by default; the model only sees them if it happens to run search_precedents',
+  'doctor.memory_visibility.fix':
+    '{list}  → retire what no longer applies ({retire} --reason "<why>") so the criteria that do apply fit in the digest',
+  'doctor.memory_policies.ok': 'no precedent contradicts a decision already answered in the panel',
+  /** `instead` is the option values the precedent names, joined by «, ». */
+  'doctor.memory_policies.sample': '{entity} · {policy} answered "{value}" but a precedent says "{answer}" ({instead})',
+  /** `list` is up to three samples, joined by «; », and how many are left. */
+  'doctor.memory_policies.found': '{count} precedent(s) reopening a decision the panel already closed: {list}',
+  'doctor.memory_policies.fix':
+    'Either correct the precedent ({correct} "<answer>") or change the decision where decisions live: ' +
+    '{panel}  — but not both saying different things',
+  // ==== end of doctor's memory and unreachable capability by key, part 5 ====
   // ==== NVIDIA's hosted trial (MNE-001-448, #644 P8) ====
   // The terms init, chat and ask print before a session on the hosted catalog,
   // and the refusals of src/ai/providers/trial-endpoint.ts.
