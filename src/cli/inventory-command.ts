@@ -9,6 +9,7 @@ import {
   listInventoryItems,
   showInventoryItem,
 } from '../services/inventory/item-service.js';
+import { openInventoryItem } from '../services/inventory/movement-writer.js';
 import {
   argumentByKey,
   declareRisk,
@@ -31,8 +32,11 @@ import type { Palette } from './palette.js';
 // Part 3 of 14 (MNE-001-1204): the item master. `item create` gives an entity
 // an item of merchandise, with the formula of the panel key
 // `inventory_cost_formula` and its accounts from the roles; `item list` and
-// `item show` read them. Nothing here posts: the movements, the cost of a sale
-// and the reports are the later parts of the plan.
+// `item show` read them.
+//
+// Part 4 (MNE-001-1205): `opening record` loads the units an item holds when the
+// entity adopts the engine, through the movement writer, and posts nothing.
+// The cost of a sale and the reports are the later parts of the plan.
 // ============================================================
 
 export interface InventoryCommandDeps {
@@ -153,6 +157,40 @@ export function registerInventoryCommand(program: Command, deps: InventoryComman
       const { ctx } = await activeEntity(opts);
       const found = await showInventoryItem({ tenantId: ctx.tenantId, entityId: ctx.entityId }, code);
       render([found], { ...opts, idField: 'id', numeric: NUMERIC });
+    })
+  );
+
+  // ---- inventory opening record ---------------------------------------
+  const openingGroup = describeCommand(family.command('opening').alias('apertura'), 'help.inventory.opening.description');
+  const opening = describeCommand(openingGroup.command('record').alias('registrar'), 'help.inventory.opening.record.description');
+  argumentByKey(opening, '<code>', 'help.inventory.opening.record.argument.code');
+  optionByKey(opening, '--quantity <n>', 'help.inventory.opening.record.option.quantity', { mandatory: true });
+  optionByKey(opening, '--value <amount>', 'help.inventory.opening.record.option.value', { mandatory: true });
+  optionByKey(opening, '--as-of <date>', 'help.inventory.opening.record.option.as_of', { mandatory: true });
+  optionByKey(opening, '--source <text>', 'help.inventory.opening.record.option.source', { mandatory: true });
+  optionByKey(opening, '--json', 'help.inventory.opening.record.option.json');
+  withContext(opening);
+  // A subledger write a person vouches for with its source: nothing posts, and the agent does not load stock.
+  declareRisk(opening, { risk: 'escritura', agent: false, writes: 'inventory_movements, inventory_items, inventory_layers, audit_log', remote: 'server' });
+  opening.addHelpText('after', () => `\n${t('help.inventory.opening.record.footer')}\n`);
+  opening.action((code: string, opts: ContextOpts & { quantity: string; value: string; asOf: string; source: string }) =>
+    run(async () => {
+      bootstrapTenant(opts.tenant);
+      const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const opened = await openInventoryItem(
+        { tenantId: ctx.tenantId, entityId: ctx.entityId },
+        { code, quantity: opts.quantity, value: opts.value, asOf: opts.asOf, source: opts.source, userId: reviewer.userId }
+      );
+      if (opts.json) {
+        render([opened], { json: true });
+        return;
+      }
+      const p = deps.palette;
+      process.stdout.write(
+        `${p.green('✔')} ${t('inventory.opening.recorded', { code: p.bold(opened.code), quantity: opened.quantity, value: opened.value })} ` +
+          p.dim(t('inventory.opening.recorded_detail')) + '\n'
+      );
     })
   );
 }
