@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { query, withTransaction } from '../../database/connection.js';
-import { ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
+import { ConflictError, NotFoundError, ValidationError, textIn, type KeyedText } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import {
@@ -124,16 +124,19 @@ function importeComoCadena(v: unknown, lado: string, linea: number): string | nu
   // hacer aritmética. El FORMATO (positivo, ≤4 decimales, sin exponente) lo
   // juzga después validateDraftShape con la misma vara que un asiento manual.
   if (typeof v === 'number' && Number.isFinite(v)) return String(v);
-  throw new ValidationError(
-    `línea ${linea}: el ${lado} debe ser una cadena decimal (o número JSON finito), no ${typeof v}`
-  );
+  throw new ValidationError({
+    key: 'error.VALIDATION_ERROR.batch.amount_not_decimal',
+    params: { line: linea, side: lado, type: typeof v },
+  });
 }
 
 function textoOpcional(v: unknown, campo: string, linea?: number): string | undefined {
   if (v === null || v === undefined) return undefined;
   if (typeof v === 'string') return v;
-  const donde = linea === undefined ? '' : `línea ${linea}: `;
-  throw new ValidationError(`${donde}el campo ${campo} debe ser texto, no ${typeof v}`);
+  throw new ValidationError({
+    key: 'error.VALIDATION_ERROR.batch.field_not_text',
+    params: { line: linea ?? 'none', field: campo, type: typeof v },
+  });
 }
 
 /**
@@ -149,22 +152,22 @@ export function normalizarPayload(
   payload: unknown
 ): DraftEntryInput {
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
-    throw new ValidationError('el payload de la fila no es un objeto de póliza');
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.batch.payload_not_entry' });
   }
   const p = payload as Record<string, unknown>;
 
   if (typeof p.date !== 'string') {
-    throw new ValidationError('la fecha de la póliza debe ser texto YYYY-MM-DD');
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.batch.date_not_text' });
   }
   if (!Array.isArray(p.lines)) {
-    throw new ValidationError('el campo lines debe ser una lista de líneas');
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.batch.lines_not_list' });
   }
 
   const crudas = p.lines as unknown[];
   const lines: DraftLineInput[] = crudas.map((cruda, i) => {
     const n = i + 1;
     if (typeof cruda !== 'object' || cruda === null || Array.isArray(cruda)) {
-      throw new ValidationError(`línea ${n}: no es un objeto de línea`);
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.batch.line_not_object', params: { line: n } });
     }
     const l = cruda as Record<string, unknown>;
     let account: string;
@@ -175,7 +178,7 @@ export function normalizarPayload(
       // archivo, no un ataque: se acepta como texto.
       account = String(l.account);
     } else {
-      throw new ValidationError(`línea ${n}: el código de cuenta debe ser texto`);
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.batch.account_not_text', params: { line: n } });
     }
     return {
       account,
@@ -205,7 +208,10 @@ export interface HallazgoDeFila {
   row_number: number;
   ok: boolean;
   categoria: CategoriaDeHallazgo | null;
+  /** Each reason as `--json` prints it: in English when it was written by key, as stored or written otherwise. */
   errores: string[];
+  /** The same reasons, by key where they have one (#1373): the surface renders these in its reader's language. */
+  errorTexts?: ReadonlyArray<string | KeyedText>;
   advertencias: string[];
 }
 
@@ -214,6 +220,11 @@ interface FilaJuzgada {
   /** Sólo cuando ok: lo que postBatch convierte en póliza. */
   borrador: DraftEntryInput | null;
   filaId: string;
+}
+
+/** The reasons of a verdict: as text for a machine, and by key for the surface that renders them. */
+function reasons(errorTexts: ReadonlyArray<string | KeyedText>): Pick<HallazgoDeFila, 'errores' | 'errorTexts'> {
+  return { errores: errorTexts.map((text) => textIn(text, 'en')), errorTexts };
 }
 
 /**
@@ -229,11 +240,11 @@ async function juzgarFila(
   const veredicto = (
     ok: boolean,
     categoria: CategoriaDeHallazgo | null,
-    errores: string[],
+    errorTexts: ReadonlyArray<string | KeyedText>,
     advertencias: string[] = [],
     borrador: DraftEntryInput | null = null
   ): FilaJuzgada => ({
-    hallazgo: { row_number: fila.row_number, ok, categoria, errores, advertencias },
+    hallazgo: { row_number: fila.row_number, ok, categoria, ...reasons(errorTexts), advertencias },
     borrador,
     filaId: fila.id,
   });
@@ -246,7 +257,7 @@ async function juzgarFila(
   try {
     borrador = normalizarPayload(ctx.entityId, userId, fila.payload);
   } catch (e) {
-    if (e instanceof ValidationError) return veredicto(false, 'forma', [e.message]);
+    if (e instanceof ValidationError) return veredicto(false, 'forma', [e.messageKey ?? e.message]);
     throw e;
   }
 
@@ -259,9 +270,9 @@ async function juzgarFila(
     // cuenta que la entidad no tiene; ValidationError es o la forma del
     // borrador o el periodo sin abrir — el mensaje del periodo es el único
     // que nombra "fiscal period".
-    if (e instanceof NotFoundError) return veredicto(false, 'cuenta', [e.message]);
+    if (e instanceof NotFoundError) return veredicto(false, 'cuenta', [e.messageKey ?? e.message]);
     if (e instanceof ValidationError) {
-      return veredicto(false, /fiscal period/i.test(e.message) ? 'periodo' : 'forma', [e.message]);
+      return veredicto(false, /fiscal period/i.test(e.message) ? 'periodo' : 'forma', [e.messageKey ?? e.message]);
     }
     throw e;
   }
@@ -301,13 +312,23 @@ async function filasDelLote(ctx: ContextoLote, batchId: string): Promise<FilaAlm
   return r.rows;
 }
 
-function exigirEstado(lote: EncabezadoLote, permitidos: EstadoLote[], porQue: string): void {
+/** Why an act asks for the status it asks for: a branch of the `why` select of `error.RESOURCE_ALREADY_EXISTS.batch.status`. */
+type StatusReason = 'check_twice' | 'moved_in_check' | 'nothing_to_apply' | 'unchecked' | 'moved_in_post' | 'not_posted';
+
+function exigirEstado(lote: EncabezadoLote, permitidos: EstadoLote[], why: StatusReason): void {
   if (permitidos.includes(lote.status)) return;
-  throw new ConflictError(
-    `El lote ${lote.id} está '${lote.status}' y este acto exige ` +
-      `'${permitidos.join("' o '")}': ${porQue} ` +
-      `El flujo del lote es staged → checked → posted.`
-  );
+  throw new ConflictError({
+    key: 'error.RESOURCE_ALREADY_EXISTS.batch.status',
+    params: { batch: lote.id, status: lote.status, required: permitidos.join('_or_'), why },
+  });
+}
+
+/** The segregation-of-duties refusal of a batch act: the act is a text by key, so it reads in the language of its sentence. */
+function segregationRefusal(act: 'entry_batch.reference.post' | 'entry_batch.reference.reverse', batch: string): KeyedText {
+  return {
+    key: 'error.SOD_QUIEN_CREA_NO_POSTEA.apply',
+    lists: { reference: { join: '', items: [{ key: act, params: { batch } }] } },
+  };
 }
 
 // ── El ensayo (patrón EnsayoEvento de payment-service) ──
@@ -365,18 +386,19 @@ export async function listBatches(
   filtros: FiltrosDeLote = {}
 ): Promise<ResumenDeLote[]> {
   if (filtros.kind && !(CLASES_DE_LOTE as readonly string[]).includes(filtros.kind)) {
-    throw new ValidationError(
-      `Clase de lote desconocida "${filtros.kind}". Hoy sólo existe: ${CLASES_DE_LOTE.join(', ')} ` +
-        '(las corridas recurrentes, revaluaciones y cierres llegarán con su propio productor).'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.batch.kind_unknown',
+      params: { value: filtros.kind, known: CLASES_DE_LOTE.join(', ') },
+    });
   }
   if (filtros.status && !(ESTADOS_LOTE as readonly string[]).includes(filtros.status)) {
-    throw new ValidationError(
-      `Estado de lote desconocido "${filtros.status}". El flujo de la 045: ${ESTADOS_LOTE.join(', ')}.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.batch.status_unknown',
+      params: { value: filtros.status, known: ESTADOS_LOTE.join(', ') },
+    });
   }
   if (filtros.since && !DATE_RE.test(filtros.since)) {
-    throw new ValidationError(`"${filtros.since}" no es una fecha YYYY-MM-DD.`);
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.batch.date_unreadable', params: { value: filtros.since } });
   }
 
   const where: string[] = ['b.tenant_id = $1', 'b.entity_id = $2'];
@@ -561,7 +583,7 @@ export async function checkBatch(
   opts: { strict?: boolean } = {}
 ): Promise<ResultadoVerificacion> {
   const lote = await loteAcotado(ctx, batchId);
-  exigirEstado(lote, ['staged'], 'verificar dos veces no aporta y verificar lo aplicado engaña.');
+  exigirEstado(lote, ['staged'], 'check_twice');
 
   // Proponer fuera: validación por el pool, sin candados abiertos mientras
   // se resuelven cuentas y periodos fila por fila.
@@ -577,7 +599,7 @@ export async function checkBatch(
         ...hallazgo,
         ok: false,
         categoria: 'validacion',
-        errores: hallazgo.advertencias.map((a) => `estricto: ${a}`),
+        ...reasons(hallazgo.advertencias.map((warning) => ({ key: 'entry_batch.strict_reason', params: { warning } }))),
       });
     } else {
       hallazgos.push(hallazgo);
@@ -589,7 +611,7 @@ export async function checkBatch(
   // de arriba y este UPDATE pudo correr un post --partial concurrente.
   const status = await withTransaction(async (client) => {
     const bajoCandado = await loteAcotado(ctx, batchId, client, true);
-    exigirEstado(bajoCandado, ['staged'], 'otro acto movió el lote mientras se verificaba.');
+    exigirEstado(bajoCandado, ['staged'], 'moved_in_check');
     const nuevo: EstadoLote = invalidas === 0 ? 'checked' : 'staged';
     await client.query(
       `UPDATE journal_entry_import_batches
@@ -659,13 +681,7 @@ export async function postBatch(
 ): Promise<ResultadoAplicacion> {
   const lote = await loteAcotado(ctx, batchId);
   const permitidos: EstadoLote[] = opts.partial ? ['staged', 'checked'] : ['checked'];
-  exigirEstado(
-    lote,
-    permitidos,
-    opts.partial
-      ? 'un lote aplicado o descartado ya no tiene nada que aplicar.'
-      : 'postear sin verificar es exactamente lo que este flujo existe para impedir — corre `batch check` primero, o usa --partial.'
-  );
+  exigirEstado(lote, permitidos, opts.partial ? 'nothing_to_apply' : 'unchecked');
 
   // EL SEGUNDO PAR DE OJOS, ANTES DE MOVER NADA (G3).
   //
@@ -687,12 +703,13 @@ export async function postBatch(
     entityId: ctx.entityId,
     creador: lote.importer_id ?? lote.created_by,
     ejecutor: userId,
-    referencia: `El lote ${batchId}`,
+    referencia: `The batch ${batchId}`,
+    refusal: segregationRefusal('entry_batch.reference.post', batchId),
   });
   // Con la política en 'alertar' no se bloquea, se anota. La fila de
   // auditoría del posteo la escribe el motor dentro de su transacción con su
   // propia nota; aquí, fuera de ella, lo que queda es el aviso al operador.
-  if (notaSoD) logger.warn(`${notaSoD} — lote ${batchId}`);
+  if (notaSoD) logger.warn(`${notaSoD} — batch ${batchId}`);
 
   // Proponer fuera (patrón de match-service): la validación fila por fila lee
   // por el pool. Lo que asuma se recomprueba dentro: createJournalEntry con
@@ -707,7 +724,7 @@ export async function postBatch(
 
   return enTransaccion(async (client) => {
     const bajoCandado = await loteAcotado(ctx, batchId, client, true);
-    exigirEstado(bajoCandado, permitidos, 'otro acto movió el lote mientras se validaba.');
+    exigirEstado(bajoCandado, permitidos, 'moved_in_post');
 
     // Idempotencia por el vínculo fila→póliza: una corrida --partial anterior
     // (o un reintento tras un crash post-commit) dejó pólizas; esas filas no
@@ -734,9 +751,7 @@ export async function postBatch(
       // sería decidir por el operador.
       const numeros = pendientesInvalidas.map((h) => h.row_number).join(', ');
       throw new ValidationError(
-        `El lote estaba verificado pero ${pendientesInvalidas.length} fila(s) ya no pasan ` +
-          `(filas ${numeros}): nada se aplicó. Corre \`batch check\` para el detalle o ` +
-          '`batch post --partial` para aplicar sólo lo válido.',
+        { key: 'error.VALIDATION_ERROR.batch.rows_no_longer_valid', params: { count: pendientesInvalidas.length, rows: numeros } },
         undefined,
         { filas: pendientesInvalidas.map((h) => ({ fila: h.row_number, errores: h.errores })) }
       );
@@ -866,15 +881,15 @@ export async function reverseBatch(
 ): Promise<ResultadoReversa> {
   const motivo = opts.reason?.trim();
   if (!motivo) {
-    throw new ValidationError('batch reverse exige --reason: una reversa sin motivo no deja rastro utilizable.');
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.batch.reverse_reason_required' });
   }
   if (opts.asOf !== undefined && !DATE_RE.test(opts.asOf)) {
-    throw new ValidationError(`"${opts.asOf}" no es una fecha YYYY-MM-DD.`);
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.batch.date_unreadable', params: { value: opts.asOf } });
   }
 
   return enTransaccion(async (client) => {
     const lote = await loteAcotado(ctx, batchId, client, true);
-    exigirEstado(lote, ['posted'], 'sólo lo que tocó el mayor tiene algo que reversar.');
+    exigirEstado(lote, ['posted'], 'not_posted');
 
     // Decision review #1503 (RCFF art. 33-B fr. I): the day of every mirror
     // is the calendar date --as-of names, or else the entity's day by its
@@ -898,6 +913,7 @@ export async function reverseBatch(
       creador: lote.importer_id ?? lote.created_by,
       ejecutor: userId,
       referencia: `The reversal of batch ${batchId}`,
+      refusal: segregationRefusal('entry_batch.reference.reverse', batchId),
     });
     if (sodNote) logger.warn(`${sodNote} — batch ${batchId}`);
 
@@ -914,25 +930,19 @@ export async function reverseBatch(
       [ctx.tenantId, batchId, ctx.entityId, ORIGEN_LOTE_IMPORTADO]
     );
     if (entradas.rows.length === 0) {
-      throw new ConflictError(
-        `El lote ${batchId} está 'posted' pero no se encontró ninguna póliza suya en el mayor: ` +
-          'nada que reversar. Revisa el vínculo source_type/source_id antes de tocar nada.'
-      );
+      throw new ConflictError({ key: 'error.RESOURCE_ALREADY_EXISTS.batch.no_entries', params: { batch: batchId } });
     }
 
     const yaReversadas = entradas.rows.filter((e) => e.reversed_by_entry_id !== null);
     if (yaReversadas.length === entradas.rows.length) {
-      throw new ConflictError(
-        `El lote ${batchId} ya fue reversado entero: máximo una reversa por póliza (041).`
-      );
+      throw new ConflictError({ key: 'error.RESOURCE_ALREADY_EXISTS.batch.already_reversed', params: { batch: batchId } });
     }
     if (yaReversadas.length > 0) {
       const numeros = yaReversadas.map((e) => e.entry_number).join(', ');
-      throw new ConflictError(
-        `No se reversa el lote: ${numeros} ya ${yaReversadas.length === 1 ? 'fue reversada' : 'fueron reversadas'} ` +
-          'fuera del lote (entry reverse o entry void). El lote se reversa como unidad o no se ' +
-          'reversa: resuelve esas pólizas a mano y reversa las demás una por una.'
-      );
+      throw new ConflictError({
+        key: 'error.RESOURCE_ALREADY_EXISTS.batch.entries_reversed_outside',
+        params: { entries: numeros, count: yaReversadas.length },
+      });
     }
 
     const espejos: EspejoDeLote[] = [];

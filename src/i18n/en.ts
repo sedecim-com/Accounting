@@ -8737,6 +8737,59 @@ export const EN = {
     'CFDI {uuid} was substituted (TipoRelacion 04) by CFDI {substitute}{through, select, none {} other {, through CFDI {through}, which a person rejected}}, issued by this entity too: the substitute is the sale, and posting this one would record it twice. Nothing was posted. A substituted CFDI is cancelled at the SAT; reject this one with `mnemosine bill inbox run {id} --action reject --reason <text>`. If it is the substitute that should not stand, reject the substitute instead and post this CFDI again.',
   // ---- end of MNE-001-1032 ----
 
+  // ---- #1373, part 1 · the refusals of an imported batch and of the file it comes from, batch-service.ts and entry-import-service.ts ----
+  // `error.<CODE>.<area>.<case>`, codes unchanged. The Spanish twin is the text
+  // each site printed. Statuses, field names, commands and flags are typed as
+  // the user types them, never translated.
+  // batch-service.ts: a stored row that is not the JSON of an entry (`line` is `none` for a field of the entry)
+  'error.VALIDATION_ERROR.batch.amount_not_decimal':
+    'line {line}: the {side} must be a decimal string (or a finite JSON number), not {type}',
+  'error.VALIDATION_ERROR.batch.field_not_text':
+    '{line, select, none {} other {line {line}: }}the field {field} must be text, not {type}',
+  'error.VALIDATION_ERROR.batch.payload_not_entry': 'the payload of the row is not an entry object',
+  'error.VALIDATION_ERROR.batch.date_not_text': 'the entry date must be text, YYYY-MM-DD',
+  'error.VALIDATION_ERROR.batch.lines_not_list': 'the field lines must be a list of lines',
+  'error.VALIDATION_ERROR.batch.line_not_object': 'line {line}: it is not a line object',
+  'error.VALIDATION_ERROR.batch.account_not_text': 'line {line}: the account code must be text',
+  // batch-service.ts: the filters, the dates and the acts
+  'error.VALIDATION_ERROR.batch.kind_unknown':
+    'Unknown batch kind "{value}". Today there is only: {known} (recurring runs, revaluations and closings will arrive with their own producer).',
+  'error.VALIDATION_ERROR.batch.status_unknown': 'Unknown batch status "{value}". The statuses of a batch are: {known}.',
+  'error.VALIDATION_ERROR.batch.date_unreadable': '"{value}" is not a YYYY-MM-DD date.',
+  'error.VALIDATION_ERROR.batch.rows_no_longer_valid':
+    'The batch was checked, but {count, plural, one {# row no longer passes (row {rows})} other {# rows no longer pass (rows {rows})}}: nothing was posted. Run `batch check` for the detail, or `batch post --partial` to post only what is valid.',
+  'error.VALIDATION_ERROR.batch.reverse_reason_required':
+    'batch reverse requires --reason: a reversal with no reason leaves no usable trail.',
+  /** `required` is the statuses the act takes joined by `_or_`; `why` is the act that asked. */
+  'error.RESOURCE_ALREADY_EXISTS.batch.status':
+    "Batch {batch} is '{status}' and this act requires {required, select, staged_or_checked {'staged' or 'checked'} other {'{required}'}}: {why, select, check_twice {checking twice adds nothing, and checking what is already posted misleads.} moved_in_check {another act moved the batch while it was being checked.} nothing_to_apply {a posted or discarded batch has nothing left to post.} unchecked {posting without checking is exactly what this flow exists to prevent. Run `batch check` first, or use --partial.} moved_in_post {another act moved the batch while it was being validated.} other {only what reached the ledger has something to reverse.}} The flow of a batch is staged → checked → posted.",
+  'error.RESOURCE_ALREADY_EXISTS.batch.no_entries':
+    "Batch {batch} is 'posted' but none of its entries was found in the ledger: there is nothing to reverse. Review the source_type/source_id link before touching anything.",
+  'error.RESOURCE_ALREADY_EXISTS.batch.already_reversed':
+    'Batch {batch} was already reversed whole: an entry takes one reversal at most.',
+  'error.RESOURCE_ALREADY_EXISTS.batch.entries_reversed_outside':
+    'The batch is not reversed: {entries} {count, plural, one {was} other {were}} already reversed outside the batch (entry reverse or entry void). A batch is reversed as a unit or not at all: settle those entries by hand and reverse the rest one by one.',
+  /** The `reference` of the four-eyes refusal when the act is on a batch. */
+  'entry_batch.reference.post': 'The batch {batch}',
+  'entry_batch.reference.reverse': 'The reversal of batch {batch}',
+  /** `batch check --strict`: a warning that blocks. */
+  'entry_batch.strict_reason': 'strict: {warning}',
+  // entry-import-service.ts: the layout and the file
+  'error.VALIDATION_ERROR.entry_import.layout_pending':
+    'The layout "{layout}" is not supported yet (its parser needs real sample files). Today: {supported}.',
+  'error.VALIDATION_ERROR.entry_import.layout_unknown': 'Unknown layout "{layout}". Supported: {supported}.',
+  'error.VALIDATION_ERROR.entry_import.nothing_readable':
+    'The file has no readable entry: there is nothing to stage.',
+  // entry-import-service.ts: a row that does not read. The staging table stores
+  // the Spanish text, as it always has; `reason` is JSON.parse's own message.
+  'entry_import.row.date_unreadable': 'unreadable date "{value}"',
+  'entry_import.row.two_lines': 'an entry needs at least two lines',
+  'entry_import.row.no_account': 'line {line}: no account code',
+  'entry_import.row.one_side': 'line {line}: exactly one side (debit or credit)',
+  'entry_import.row.json_unreadable': 'unreadable JSON: {reason}',
+  'entry_import.row.mixed_dates': 'mixed dates under the key {entry} ({first} vs {other})',
+  // ---- end of #1373, part 1 ----
+
   // ==== I8.9 · CLI leaves by key, family ledger (issue #271) ====
   // MNE-001-229: batch. The two aborts are the kernel's no_changes_* keys.
   /** The heading of every batch screen, and the bold of its receipts. */
