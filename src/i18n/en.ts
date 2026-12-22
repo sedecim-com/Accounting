@@ -288,6 +288,10 @@ export const EN = {
   // ---- MNE-001-873 · an account states its cash-flow activity, account-service.ts (issue #1067) ----
   'error.VALIDATION_ERROR.account_cash_flow_activity_unknown':
     'Unknown cash-flow activity "{value}": one of {known}, or empty to go back to the rule by category.',
+  'error.VALIDATION_ERROR.account_income_statement_category_unknown':
+    'Unknown income-statement category "{value}": one of {known}, or empty to go back to the place its category gives it.',
+  'error.VALIDATION_ERROR.account_income_statement_category_not_income':
+    '{code} is {type}: only a revenue or an expense account has a place in the income statement\'s levels.',
   'error.VALIDATION_ERROR.account_cash_flow_activity_not_balance_sheet':
     '{code} is {type}: only an asset or a liability states its cash-flow activity. Income and expense make up net income, the first line of the statement, and equity is financing already.',
   // ---- end of MNE-001-873 ----
@@ -3293,6 +3297,23 @@ export const EN = {
     'No report ever counts them',
   'policy.closing_entries_in_reports.option.incluir_siempre_y_advertir':
     'Every report counts them and warns the range contains a close',
+
+  'policy.income_statement_classification.question':
+    'Does the income statement present its costs and expenses by function or by nature?',
+  'policy.income_statement_classification.impact':
+    'Read by the income statement (`report income-statement show`, GET /v1/reports/income-statement). With "by_function" the cost of sales prints apart from the operating expenses and the gross profit closes it; with "by_nature" the cost of sales is one more cost among the costs and expenses, and there is no gross profit. Sales of 10,000.00, cost of sales 6,000.00 and operating expenses 1,500.00 give a gross profit of 4,000.00 and an operating profit of 2,500.00 by function, and the same 2,500.00 by nature with no gross profit. The operating profit, the financing result, the profit before income taxes and the net do not change with the answer.',
+  'policy.income_statement_classification.rationale':
+    'NIF B-3 lets the entity present its costs and expenses by function or by nature, as an accounting policy it keeps (project of the new NIF B-3, par. 52.2.8 and 52.2.11; corpus nif-registro.md, «B-3»). By function presents the cost of sales apart from the other costs and expenses (52.2.15), with the gross profit as its subtotal (52.2.16). It is the default because it needs no account to be reclassified: the chart already keeps the cost of sales (category cogs) apart from the operating expenses, so each account prints where its category puts it. By nature lists the cost of sales among the costs and expenses (52.2.12-52.2.13, 52.2.16).',
+  'policy.income_statement_classification.why':
+    'The standard lets each entity present its costs by function or by nature, and the choice is yours to keep from one year to the next.',
+  'policy.income_statement_classification.what':
+    'I print the cost of sales apart from the operating expenses and close it with the gross profit.',
+  'policy.income_statement_classification.if_skipped':
+    'I present by function, with the gross profit.',
+  'policy.income_statement_classification.option.by_function':
+    'By function: cost of sales apart from the operating expenses, with the gross profit',
+  'policy.income_statement_classification.option.by_nature':
+    'By nature: every cost and expense by what was consumed, with no cost of sales line',
 
   'policy.year_result_destination.question':
     'At year-end close, where does the result go: straight to retained earnings, or through «Result of the Period» first?',
@@ -7755,6 +7776,7 @@ export const EN = {
   'ledger.account.set.value_unreadable': 'Unreadable value "{value}" for {key}: use true or false.',
   'ledger.account.set.activity_unreadable': 'Unreadable value "{value}" for {key}: use operating, investing or financing, or leave it empty to clear it.',
   'ledger.account.set.iva_credit_unreadable': 'Unreadable value "{value}" for {key}: use taxed_only, exempt_only or mixed, or leave it empty to clear it.',
+  'ledger.account.set.income_statement_category_unreadable': 'Unreadable value "{value}" for {key}: use financing or operating, or leave it empty to clear it.',
   /** `account balance show`, when a period is open. */
   'ledger.account.balance.open_period_note':
     'Note: beginning_balance is only seeded at the hard close; in open periods it reads the activity, not the cumulative balance.',
@@ -8831,6 +8853,17 @@ export const EN = {
   'report.title.aged_receivables': 'Aged receivables',
   'report.title.aged_payables': 'Aged payables',
   'report.title.views': 'Reporting views',
+  // ---- MNE-001-871 · the statement of changes in equity, statement-command.ts (issue #1067) ----
+  'report.title.equity_statement': 'Statement of changes in equity',
+  'report.equity.line.opening': 'Opening balance',
+  'report.equity.line.owners': 'Movements of the owners',
+  'report.equity.line.transfers': 'Transfers between components',
+  'report.equity.line.comprehensive_income': 'Comprehensive income',
+  'report.equity.line.closing': 'Closing balance',
+  'report.equity.period_required': 'A statement of changes in equity covers a period. Pass --period <expr>, or both --since and --until.',
+  'report.equity.ties': 'Closing equity {closing} is the equity of the balance sheet at {date}.',
+  'report.equity.untied': 'The statement does not tie: closing equity {closing} against the balance sheet\'s equity {equity} at {date}, a difference of {difference}. Run `mnemosine report balance-sheet show --as-of {date}` and `mnemosine entry check` before relying on either.',
+  // ---- end of MNE-001-871 ----
   'report.trial_balance.level_invalid': '--level must be a whole number of at least 1; got "{value}".',
   /** The four columns are named as the SAT's trial balance names them, the same in both catalogues. */
   'report.trial_balance.sat_mismatch': 'SaldoIni + Debe - Haber does not give SaldoFin in {count} account(s): {accounts}',
@@ -9864,6 +9897,16 @@ export const EN = {
     'Reconcile the derived statement of cash flows against the real movement of cash and equivalents, and print the residue instead of absorbing it',
   'help.cashflow.reconcile.option.show_candidates':
     'list the journal lines that most likely explain the residue (suspects, not a verdict)',
+  'help.statement.description': 'The financial statements that are not a report of their own yet: the statement of changes in equity',
+  'help.statement.equity.description': 'Statement of changes in equity, by component, tied to the balance sheet',
+  'help.statement.equity.show.footer':
+    'Examples:\n' +
+    '  The changes in equity of the fiscal year, tied to the balance sheet:\n' +
+    '    mnemosine statement equity show --period FY2026\n' +
+    '  One half of the year, as CSV for the working paper:\n' +
+    '    mnemosine statement equity show --since 2026-07-01 --until 2026-12-31 --format csv',
+  'help.statement.equity.show.description':
+    'Print the changes in equity of a period: contributed capital, reserves, accumulated results, result of the year and ORI, from the opening to the closing balance, and exit 4 when the closing balance is not the balance sheet\'s equity',
   'help.depreciation.description': 'The monthly depreciation run: compute it, look at it, then post it',
   'help.depreciation.run.description':
     'Compute the period run and show it asset by asset — writes nothing, posts nothing',
@@ -10522,7 +10565,7 @@ export const EN = {
   'help.account.archive.option.dry_run': 'run the checks and report, without writing',
   'help.account.set.description': 'Set the governance flags of an account (who may post to it, and how)',
   'help.account.set.argument.code': 'account code or id',
-  'help.account.set.argument.pairs': 'key=value: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, iva-credit',
+  'help.account.set.argument.pairs': 'key=value: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, income-statement-category, iva-credit',
   'help.account.set.option.dry_run': 'validate and report, without writing',
   'help.account.set.option.reason': 'why these flags change; recorded in the audit trail',
   'help.account.balance.description': 'Balances of one account, decomposed by fiscal period',
@@ -12691,6 +12734,20 @@ export const EN = {
   'report.section.result_of_the_period': 'Profit (loss) for the period',
   // #1504 · earlier fiscal years whose closing entry is not posted yet.
   'report.section.unswept_prior_years': 'Results of prior years not yet transferred',
+  // MNE-001-870 · the NIF B-3 levels of the income statement: its sections and
+  // subtotals, by function or by nature. Both words on every result, as above.
+  'report.section.cost_of_sales': 'Cost of sales',
+  'report.section.gross_profit': 'Gross profit (loss)',
+  'report.section.operating_expenses': 'Operating expenses',
+  'report.section.costs_and_expenses': 'Costs and expenses by nature',
+  'report.section.other_income': 'Other income',
+  'report.section.other_expenses': 'Other expenses',
+  'report.section.operating_profit': 'Operating profit (loss)',
+  'report.section.financing': 'Financing result',
+  'report.section.profit_before_tax': 'Profit (loss) before income taxes',
+  'report.section.income_tax': 'Income taxes',
+  'report.income_statement.by_function': 'Costs and expenses by function (income_statement_classification = by_function).',
+  'report.income_statement.by_nature': 'Costs and expenses by nature (income_statement_classification = by_nature).',
   'report.category.current_assets': 'Current assets',
   'report.category.non_current_assets': 'Non-current assets',
   'report.category.current_liabilities': 'Current liabilities',
