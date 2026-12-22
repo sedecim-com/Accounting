@@ -119,6 +119,7 @@ Commands:
   payslip|recibo                         Paychecks of a pay run: list them, show one with its lines
   imss                                   IMSS obligations of the employer: the monthly quota reconciliation sheet
   cashflow|flujo                         Statement of cash flows (NIF B-2 / ASC 230): build it, and tie it to real cash
+  statement|estado-financiero            The financial statements that are not a report of their own yet: the statement of changes in equity
   audit|auditoria                        Read the audit trail: who changed what, when, and from which value
   subscription|suscripcion               Outbound event subscriptions: who we notify, and what we could not deliver
   backup|respaldo                        Logical backups of the whole installation (create, list, verify by rehearsing the restore, restore) and per-tenant logical exports (export)
@@ -2335,7 +2336,8 @@ Arguments:
   code                     account code or id
   pairs                    key=value: allow-manual, header, control-account,
                            require-subsidiary, currency, monetary,
-                           cash-flow-activity, iva-credit
+                           cash-flow-activity, income-statement-category,
+                           iva-credit, cash-flow-interest
 
 Options:
   -e, --entity <idOrName>  legal entity to operate on (defaults to the active
@@ -2356,6 +2358,8 @@ Examples:
   mnemosine account set 1150 monetary=false
   # The VAT paid on this expense serves only exempt acts: never credited (LIVA art. 5o. fr. V inc. b).
   mnemosine account set 6300 iva-credit=exempt_only --reason "Gasto exclusivo de la renta de casa habitacion"
+  # Interest earned on bank deposits: on NIF books the cash-flow statement presents it in investing (NIF B-2).
+  mnemosine account set 4310 cash-flow-interest=received
 ```
 
 ### `mnemosine account balance` (alias: saldo)
@@ -8366,11 +8370,13 @@ The inventory cost engine: items of merchandise, their cost and the cost of
 sales
 
 Options:
-  -h, --help      display help for command
+  -h, --help        display help for command
 
 Commands:
-  item|articulo   The item master: the merchandise an entity buys and sells
-  help [command]  display help for command
+  item|articulo     The item master: the merchandise an entity buys and sells
+  opening|apertura  The opening of an item: the units it holds when the entity
+                    adopts the engine, at their cost
+  help [command]    display help for command
 ```
 
 ### `mnemosine inventory item` (alias: articulo)
@@ -8477,6 +8483,56 @@ Options:
 Examples:
   mnemosine inventory item show SODA-600 --entity "Acme SA"
   mnemosine inventory item show SODA-600 --json
+```
+
+### `mnemosine inventory opening` (alias: apertura)
+
+```
+Usage: mnemosine inventory opening|apertura [options] [command]
+
+The opening of an item: the units it holds when the entity adopts the engine, at
+their cost
+
+Options:
+  -h, --help                         display help for command
+
+Commands:
+  record|registrar [options] <code>  Load the units an item holds when the
+                                     entity adopts the engine, at their cost;
+                                     nothing is posted
+  help [command]                     display help for command
+```
+
+#### `mnemosine inventory opening record` (alias: registrar)
+
+```
+Usage: mnemosine inventory opening record|registrar [options] <code>
+
+Load the units an item holds when the entity adopts the engine, at their cost;
+nothing is posted
+
+Arguments:
+  code                     the item code
+
+Options:
+  --quantity <n>           the units on hand, above zero, up to four decimals
+  --value <amount>         their cost, at the cent
+  --as-of <date>           the date of the figure (YYYY-MM-DD)
+  --source <text>          where the figure comes from: the count, the opening
+                           balance
+  --json                   JSON output
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Once per item, before its first movement. The value is already in the inventory account from the opening balance, so no entry is posted; the opening is the first movement every later cost replays from.
+
+Examples:
+  mnemosine inventory opening record SODA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "count of 28 Feb" --entity "Acme SA"
+  mnemosine inventory opening record SODA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "opening balance" --json
 ```
 
 ## `mnemosine depreciation` (alias: depreciacion)
@@ -10895,6 +10951,9 @@ Commands:
   allocate|prorratear [options]  Split the PTU of the year among the workers by
                                  days and wages, with the caps of LFT art. 127;
                                  writes nothing
+  accrue|devengar [options]      Draft one month of the PTU: 1/12 of the firm's
+                                 estimate of the year's PTU, when the panel key
+                                 provision_ptu_mensual is si
   help [command]                 display help for command
 ```
 
@@ -10928,6 +10987,7 @@ Options:
 
 The base is accumulable income less authorized deductions less the non-deductible exempt pay; neither the PTU paid nor the pending losses are subtracted (LISR art. 9).
 The draft books the PTU less what the year already credited to the PTU provision, and posts nothing: review it and run `mnemosine entry post`.
+A monthly accrual of `mnemosine ptu accrue` counts once posted, a reversed one does not, and the close refuses while one of the year is still unposted.
 The PTU is gross of the per-worker caps of LFT art. 127 fr. VIII unless --capped-amount gives the figure after them, with its source in --cap-source; the panel key ptu_provision_cap can require it.
 
 Examples:
@@ -10967,6 +11027,40 @@ The last row is the sheet: the PTU, what is distributed and what is left. Give t
 Examples:
   The split of 2026, with the general manager out and two eventual workers:
     mnemosine ptu allocate --year 2026 --excluded E001 --eventual E014,E015
+```
+
+### `mnemosine ptu accrue` (alias: devengar)
+
+```
+Usage: mnemosine ptu accrue|devengar [options]
+
+Draft one month of the PTU: 1/12 of the firm's estimate of the year's PTU, when
+the panel key provision_ptu_mensual is si
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --period <yyyy-mm>                       month to accrue (YYYY-MM)
+  --estimated-ptu <amount>                 the firm's estimate of the PTU of the whole year, to the cent; the draft books 1/12 of it
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+The estimate is the firm's, as the panel key provision_ptu_mensual says: nothing here computes it. With the key at no (its default) the command refuses.
+The draft charges the PTU expense (role ptu_gasto) and credits the PTU provision (role provision_ptu), dated the last day of the month, and posts nothing: review it and run `mnemosine entry post`.
+One draft per month: the same estimate again finds it, another is refused until it is voided or reversed. At close, `mnemosine ptu close` books the PTU of the year less what the posted months provisioned.
+
+Examples:
+  See the twelfth of an estimate of 96,000.00 without writing anything:
+    mnemosine ptu accrue --period 2026-03 --estimated-ptu 96000 --dry-run
+  Draft it:
+    mnemosine ptu accrue --period 2026-03 --estimated-ptu 96000
 ```
 
 ## `mnemosine legal-parameter` (alias: parametro-legal)
@@ -12138,6 +12232,74 @@ Examples:
   # When there IS a residue: the journal lines that most likely explain it —
   # suspects, not a verdict — and --strict to make CI stop on it (exit 4).
   mnemosine cashflow reconcile --period 2026-07 --show-candidates --strict
+```
+
+## `mnemosine statement` (alias: estado-financiero)
+
+```
+Usage: mnemosine statement|estado-financiero [options] [command]
+
+The financial statements that are not a report of their own yet: the statement
+of changes in equity
+
+Options:
+  -h, --help      display help for command
+
+Commands:
+  equity|capital  Statement of changes in equity, by component, tied to the
+                  balance sheet
+  help [command]  display help for command
+```
+
+### `mnemosine statement equity` (alias: capital)
+
+```
+Usage: mnemosine statement equity|capital [options] [command]
+
+Statement of changes in equity, by component, tied to the balance sheet
+
+Options:
+  -h, --help          display help for command
+
+Commands:
+  show|ver [options]  Print the changes in equity of a period: contributed
+                      capital, reserves, accumulated results, result of the year
+                      and ORI, from the opening to the closing balance, and exit
+                      4 when the closing balance is not the balance sheet's
+                      equity
+  help [command]      display help for command
+```
+
+#### `mnemosine statement equity show` (alias: ver)
+
+```
+Usage: mnemosine statement equity show|ver [options]
+
+Print the changes in equity of a period: contributed capital, reserves,
+accumulated results, result of the year and ORI, from the opening to the closing
+balance, and exit 4 when the closing balance is not the balance sheet's equity
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --since <date>                           inclusive lower bound (YYYY-MM-DD)
+  --until <date>                           inclusive upper bound (YYYY-MM-DD)
+  --as-of <date>                           valuation/balance date (YYYY-MM-DD)
+  --date-basis <document|posting|value>    which date the filters apply to (default: "posting")
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Examples:
+  The changes in equity of the fiscal year, tied to the balance sheet:
+    mnemosine statement equity show --period FY2026
+  One half of the year, as CSV for the working paper:
+    mnemosine statement equity show --since 2026-07-01 --until 2026-12-31 --format csv
 ```
 
 ## `mnemosine audit` (alias: auditoria)

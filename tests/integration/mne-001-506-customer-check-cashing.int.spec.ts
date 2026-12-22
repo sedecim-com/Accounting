@@ -248,6 +248,22 @@ describe('a customer cheque keeps the day the bank cashed it', () => {
     await refused((await receipt()).id, credit, 'credit_used');
   });
 
+  it('T1l · MNE-001-1006: such a cheque whose row stored its release at four decimals causes nothing for the fraction', async () => {
+    const { id } = await pay(await invoice(), 'spei', '386.70');
+    // As a cheque released before MNE-001-862 part 1 stored it: 160 × 386.70 / 1,160 = 53.3379. Today's share is 53.34.
+    await query(`UPDATE customer_payments SET payment_method = 'check' WHERE id = $1 AND entity_id = $2`, [id, mx.entityId]);
+    await query(
+      `UPDATE payment_allocations pa SET iva_reclass_amount = 53.3379
+         FROM customer_payments cp WHERE cp.id = pa.payment_id AND cp.entity_id = $2 AND pa.payment_id = $1`,
+      [id, mx.entityId]
+    );
+    const r = await record(id, await bankLine(account, '2026-06-01', '386.70'));
+    // 0.0021 is under the cent: it stays in 2125 for `ledger subcent correct`.
+    expect(r).toMatchObject({ released: '0.0000', entryId: null, note: 'bank.check.cashing.note.already_released' });
+    expect(await cashingEntries(id)).toEqual([]);
+    expect(await stored(id)).toEqual(['53.3379']);
+  });
+
   it('T2 · refused, nothing written: an earlier credit, another amount, a charge, another account', async () => {
     const { id } = await receipt();
     await refused(id, await bankLine(account, '2026-05-29', '1160.00'), 'credit_before_receipt');

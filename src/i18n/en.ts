@@ -286,6 +286,10 @@ export const EN = {
   // ---- MNE-001-873 · an account states its cash-flow activity, account-service.ts (issue #1067) ----
   'error.VALIDATION_ERROR.account_cash_flow_activity_unknown':
     'Unknown cash-flow activity "{value}": one of {known}, or empty to go back to the rule by category.',
+  'error.VALIDATION_ERROR.account_income_statement_category_unknown':
+    'Unknown income-statement category "{value}": one of {known}, or empty to go back to the place its category gives it.',
+  'error.VALIDATION_ERROR.account_income_statement_category_not_income':
+    '{code} is {type}: only a revenue or an expense account has a place in the income statement\'s levels.',
   'error.VALIDATION_ERROR.account_cash_flow_activity_not_balance_sheet':
     '{code} is {type}: only an asset or a liability states its cash-flow activity. Income and expense make up net income, the first line of the statement, and equity is financing already.',
   // ---- end of MNE-001-873 ----
@@ -299,6 +303,12 @@ export const EN = {
   'filing.workpaper.iva.finding_proration_by_destination':
     'Of the VAT paid in the month ({paid}), {taxedOnly} is on expenses used only for taxed or 0 % acts and is credited whole (LIVA art. 5o. fr. V inc. a), {exemptOnly} on expenses used only for acts that pay no VAT and is not credited (inc. b), and {mixed} on mixed expenses, credited in the proportion {factor} ({taxedActs} of taxed acts out of {totalActs}, from {from} to {to}; inc. c): {creditable} credited. Bank fees, received credit notes and the bill lines nobody classified go by the proportion. The non-creditable share ({notCreditable}) stays in iva_acreditable until a person posts the close draft that moves the share of each bill to its expense (npm run close:iva-proration).',
   // ---- end of decision review #1516 ----
+  // ---- MNE-001-1172 · an income or expense account states it holds interest, account-service.ts and cash-flow-service.ts (issue #1067) ----
+  'error.VALIDATION_ERROR.account_cash_flow_interest_unknown':
+    'Unknown cash-flow interest "{value}": one of {known}, or empty to keep the account in net income.',
+  'error.VALIDATION_ERROR.account_cash_flow_interest_wrong_type':
+    '{code} is {type}: interest received is marked on an income account and interest paid on an expense account.',
+  // ---- end of MNE-001-1172 ----
   // ---- MNE-001-864 · a hand entry keeps its foreign origin, journal-entry-service.ts and entry-command.ts (issue #1066) ----
   'error.VALIDATION_ERROR.entry_line_origin_incomplete':
     'Line {line}: a line in another currency states its currency, its amount in that currency and its exchange rate together; {missing} is missing. Give the three, or none for a line in the currency of the books.',
@@ -1683,6 +1693,31 @@ export const EN = {
   'help.inventory.item.show.footer':
     'Examples:\n  mnemosine inventory item show SODA-600 --entity "Acme SA"\n  mnemosine inventory item show SODA-600 --json',
   // ---- end of MNE-001-1204 ----
+  // ---- MNE-001-1205 (#1464, part 4 of 14) · the movement writer, the re-costing poster and inventory opening ----
+  'inventory.opening.quantity_invalid': '"{quantity}" is not an opening quantity: it is a number above zero with up to four decimals. Nothing was written.',
+  'inventory.opening.value_invalid': '"{value}" is not an opening value: it is an amount of zero or more, at the cent. Nothing was written.',
+  'inventory.opening.date_invalid': '"{date}" is not a date; --as-of takes YYYY-MM-DD. Nothing was written.',
+  'inventory.opening.source_required': 'An opening states where its figure comes from (--source): the count or the opening balance. Nothing was written.',
+  'inventory.opening.after_movements':
+    'Item {code} already has movements, the first a {kind} of {date}: an opening loads the units on hand once, before the first movement, so that every later cost replays from it. Nothing was written.',
+  'inventory.opening.recorded': 'Opening of {code}: {quantity} units at {value}',
+  'inventory.opening.recorded_detail': '(nothing posted: the value is already in the inventory account from the opening balance)',
+  'inventory.movement.item_moved': 'Item {code} moved while this movement was being written. Nothing was written; write it again.',
+  'inventory.recost.draft_stale':
+    'The re-costing draft of item {code} proposed {proposed} and the replay of its movements now gives {now} for its closed periods (a period was reopened, or a movement was written in between), or the correction moved its day or the amount on the inventory account. Nothing was posted: reject the draft; the next movement of the item proposes the difference again.',
+  'inventory.recost.no_open_period':
+    'A movement of item {code} dated {date} changes what earlier movements in closed periods should have cost, and there is no open period on or after {date} to recognise the difference in. Open the period, then write the movement again. Nothing was written.',
+  'help.inventory.opening.description': 'The opening of an item: the units it holds when the entity adopts the engine, at their cost',
+  'help.inventory.opening.record.description': 'Load the units an item holds when the entity adopts the engine, at their cost; nothing is posted',
+  'help.inventory.opening.record.argument.code': 'the item code',
+  'help.inventory.opening.record.option.quantity': 'the units on hand, above zero, up to four decimals',
+  'help.inventory.opening.record.option.value': 'their cost, at the cent',
+  'help.inventory.opening.record.option.as_of': 'the date of the figure (YYYY-MM-DD)',
+  'help.inventory.opening.record.option.source': 'where the figure comes from: the count, the opening balance',
+  'help.inventory.opening.record.option.json': 'JSON output',
+  'help.inventory.opening.record.footer':
+    'Once per item, before its first movement. The value is already in the inventory account from the opening balance, so no entry is posted; the opening is the first movement every later cost replays from.\n\nExamples:\n  mnemosine inventory opening record SODA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "count of 28 Feb" --entity "Acme SA"\n  mnemosine inventory opening record SODA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "opening balance" --json',
+  // ---- end of MNE-001-1205 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together (issue #1069) ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':
     '{asset} is {status}: no approved disposal of it stands, so there is nothing to undo. Nothing was written.',
@@ -2539,7 +2574,7 @@ export const EN = {
   'policy.monthly_ptu_accrual.question':
     'Does the firm provision PTU monthly, or only at year end?',
   'policy.monthly_ptu_accrual.impact':
-    'A monthly PTU provision needs an ESTIMATE of the year\'s taxable profit, which is a judgement. Provisioning only at close leaves eleven months without the charge, and a twelfth carrying all of it.',
+    'A monthly PTU provision needs an ESTIMATE of the year\'s taxable profit, and so of its PTU, which is a judgement: with si, `ptu accrue` drafts each month 1/12 of the firm\'s estimate and `ptu close` books the difference at year end. Provisioning only at close leaves eleven months without the charge, and a twelfth carrying all of it.',
   'policy.monthly_ptu_accrual.rationale':
     'A monthly PTU accrual rests on an estimate of a figure that will not exist until the annual return, and a provision built on a guess is worse than a disclosed absence: it looks like a measurement. The firm that has a reliable forecast turns it on and owns the estimate.',
   'policy.monthly_ptu_accrual.why':
@@ -3223,6 +3258,23 @@ export const EN = {
     'No report ever counts them',
   'policy.closing_entries_in_reports.option.incluir_siempre_y_advertir':
     'Every report counts them and warns the range contains a close',
+
+  'policy.income_statement_classification.question':
+    'Does the income statement present its costs and expenses by function or by nature?',
+  'policy.income_statement_classification.impact':
+    'Read by the income statement (`report income-statement show`, GET /v1/reports/income-statement). With "by_function" the cost of sales prints apart from the operating expenses and the gross profit closes it; with "by_nature" the cost of sales is one more cost among the costs and expenses, and there is no gross profit. Sales of 10,000.00, cost of sales 6,000.00 and operating expenses 1,500.00 give a gross profit of 4,000.00 and an operating profit of 2,500.00 by function, and the same 2,500.00 by nature with no gross profit. The operating profit, the financing result, the profit before income taxes and the net do not change with the answer.',
+  'policy.income_statement_classification.rationale':
+    'NIF B-3 lets the entity present its costs and expenses by function or by nature, as an accounting policy it keeps (project of the new NIF B-3, par. 52.2.8 and 52.2.11; corpus nif-registro.md, «B-3»). By function presents the cost of sales apart from the other costs and expenses (52.2.15), with the gross profit as its subtotal (52.2.16). It is the default because it needs no account to be reclassified: the chart already keeps the cost of sales (category cogs) apart from the operating expenses, so each account prints where its category puts it. By nature lists the cost of sales among the costs and expenses (52.2.12-52.2.13, 52.2.16).',
+  'policy.income_statement_classification.why':
+    'The standard lets each entity present its costs by function or by nature, and the choice is yours to keep from one year to the next.',
+  'policy.income_statement_classification.what':
+    'I print the cost of sales apart from the operating expenses and close it with the gross profit.',
+  'policy.income_statement_classification.if_skipped':
+    'I present by function, with the gross profit.',
+  'policy.income_statement_classification.option.by_function':
+    'By function: cost of sales apart from the operating expenses, with the gross profit',
+  'policy.income_statement_classification.option.by_nature':
+    'By nature: every cost and expense by what was consumed, with no cost of sales line',
 
   'policy.year_result_destination.question':
     'At year-end close, where does the result go: straight to retained earnings, or through «Result of the Period» first?',
@@ -7683,8 +7735,10 @@ export const EN = {
   'ledger.account.set.pair_unreadable': 'Unreadable pair "{pair}": key=value is expected.',
   'ledger.account.set.key_unknown': 'Unknown key "{key}". Valid: {keys}.',
   'ledger.account.set.value_unreadable': 'Unreadable value "{value}" for {key}: use true or false.',
+  'ledger.account.set.interest_unreadable': 'Unreadable value "{value}" for {key}: use received or paid, or leave it empty to clear it.',
   'ledger.account.set.activity_unreadable': 'Unreadable value "{value}" for {key}: use operating, investing or financing, or leave it empty to clear it.',
   'ledger.account.set.iva_credit_unreadable': 'Unreadable value "{value}" for {key}: use taxed_only, exempt_only or mixed, or leave it empty to clear it.',
+  'ledger.account.set.income_statement_category_unreadable': 'Unreadable value "{value}" for {key}: use financing or operating, or leave it empty to clear it.',
   /** `account balance show`, when a period is open. */
   'ledger.account.balance.open_period_note':
     'Note: beginning_balance is only seeded at the hard close; in open periods it reads the activity, not the cumulative balance.',
@@ -8761,6 +8815,17 @@ export const EN = {
   'report.title.aged_receivables': 'Aged receivables',
   'report.title.aged_payables': 'Aged payables',
   'report.title.views': 'Reporting views',
+  // ---- MNE-001-871 · the statement of changes in equity, statement-command.ts (issue #1067) ----
+  'report.title.equity_statement': 'Statement of changes in equity',
+  'report.equity.line.opening': 'Opening balance',
+  'report.equity.line.owners': 'Movements of the owners',
+  'report.equity.line.transfers': 'Transfers between components',
+  'report.equity.line.comprehensive_income': 'Comprehensive income',
+  'report.equity.line.closing': 'Closing balance',
+  'report.equity.period_required': 'A statement of changes in equity covers a period. Pass --period <expr>, or both --since and --until.',
+  'report.equity.ties': 'Closing equity {closing} is the equity of the balance sheet at {date}.',
+  'report.equity.untied': 'The statement does not tie: closing equity {closing} against the balance sheet\'s equity {equity} at {date}, a difference of {difference}. Run `mnemosine report balance-sheet show --as-of {date}` and `mnemosine entry check` before relying on either.',
+  // ---- end of MNE-001-871 ----
   'report.trial_balance.level_invalid': '--level must be a whole number of at least 1; got "{value}".',
   /** The four columns are named as the SAT's trial balance names them, the same in both catalogues. */
   'report.trial_balance.sat_mismatch': 'SaldoIni + Debe - Haber does not give SaldoFin in {count} account(s): {accounts}',
@@ -9794,6 +9859,16 @@ export const EN = {
     'Reconcile the derived statement of cash flows against the real movement of cash and equivalents, and print the residue instead of absorbing it',
   'help.cashflow.reconcile.option.show_candidates':
     'list the journal lines that most likely explain the residue (suspects, not a verdict)',
+  'help.statement.description': 'The financial statements that are not a report of their own yet: the statement of changes in equity',
+  'help.statement.equity.description': 'Statement of changes in equity, by component, tied to the balance sheet',
+  'help.statement.equity.show.footer':
+    'Examples:\n' +
+    '  The changes in equity of the fiscal year, tied to the balance sheet:\n' +
+    '    mnemosine statement equity show --period FY2026\n' +
+    '  One half of the year, as CSV for the working paper:\n' +
+    '    mnemosine statement equity show --since 2026-07-01 --until 2026-12-31 --format csv',
+  'help.statement.equity.show.description':
+    'Print the changes in equity of a period: contributed capital, reserves, accumulated results, result of the year and ORI, from the opening to the closing balance, and exit 4 when the closing balance is not the balance sheet\'s equity',
   'help.depreciation.description': 'The monthly depreciation run: compute it, look at it, then post it',
   'help.depreciation.run.description':
     'Compute the period run and show it asset by asset — writes nothing, posts nothing',
@@ -10154,6 +10229,7 @@ export const EN = {
   'help.ptu.close.footer':
     'The base is accumulable income less authorized deductions less the non-deductible exempt pay; neither the PTU paid nor the pending losses are subtracted (LISR art. 9).\n' +
     'The draft books the PTU less what the year already credited to the PTU provision, and posts nothing: review it and run `mnemosine entry post`.\n' +
+    'A monthly accrual of `mnemosine ptu accrue` counts once posted, a reversed one does not, and the close refuses while one of the year is still unposted.\n' +
     'The PTU is gross of the per-worker caps of LFT art. 127 fr. VIII unless --capped-amount gives the figure after them, with its source in --cap-source; the panel key ptu_provision_cap can require it.\n' +
     '\nExamples:\n' +
     '  See the PTU of 2026 without writing anything:\n' +
@@ -10199,6 +10275,30 @@ export const EN = {
   'ptu.allocate.finding.history_incomplete': 'The ledger holds no paid run from {from}: the three-year average of LFT art. 127 fr. VIII reads only the PTU paid through this system, so a worker\'s cap may be higher than shown.',
   'error.VALIDATION_ERROR.ptu.allocate.no_close': 'The PTU of {year} has no live entry: run `mnemosine ptu close --year {year}` first, and the sheet splits the PTU it proposes. Nothing was read.',
   'error.VALIDATION_ERROR.ptu.allocate.unknown_worker': '{workers}: no worker with that number was paid salary in {year} by an approved run of this entity. Nothing was read.',
+  // ==== MNE-001-849 · the monthly PTU (issue #111) ====
+  'help.ptu.accrue.description': 'Draft one month of the PTU: 1/12 of the firm\'s estimate of the year\'s PTU, when the panel key provision_ptu_mensual is si',
+  'help.ptu.accrue.option.period': 'month to accrue (YYYY-MM)',
+  'help.ptu.accrue.option.estimated_ptu': 'the firm\'s estimate of the PTU of the whole year, to the cent; the draft books 1/12 of it',
+  'help.ptu.accrue.footer':
+    'The estimate is the firm\'s, as the panel key provision_ptu_mensual says: nothing here computes it. With the key at no (its default) the command refuses.\n' +
+    'The draft charges the PTU expense (role ptu_gasto) and credits the PTU provision (role provision_ptu), dated the last day of the month, and posts nothing: review it and run `mnemosine entry post`.\n' +
+    'One draft per month: the same estimate again finds it, another is refused until it is voided or reversed. At close, `mnemosine ptu close` books the PTU of the year less what the posted months provisioned.\n' +
+    '\nExamples:\n' +
+    '  See the twelfth of an estimate of 96,000.00 without writing anything:\n' +
+    '    mnemosine ptu accrue --period 2026-03 --estimated-ptu 96000 --dry-run\n' +
+    '  Draft it:\n' +
+    '    mnemosine ptu accrue --period 2026-03 --estimated-ptu 96000',
+  'ptu.accrue.period_invalid': '--period "{value}" is not valid: use the year and the month as YYYY-MM, from {min} to {max}. Nothing was written.',
+  'ptu.accrue.estimate_invalid': '--estimated-ptu "{value}" is not valid: use the PTU of the year to the cent, zero or more, with up to fifteen digits before the point and two decimals. Nothing was written.',
+  'ptu.accrue.dry_run': 'Dry run: this is the draft the month would leave; nothing was written.',
+  'ptu.accrue.proposed': 'Draft {entry} left in {period}. Nothing was posted: review it, then `mnemosine entry post {entry}`.',
+  'ptu.accrue.exists': 'The PTU of {period} with this estimate is already entry {entry} ({status}). Nothing was written.',
+  'ptu.accrue.nothing_to_propose': 'An estimate of zero accrues nothing this month. Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.monthly_off': 'The firm records the PTU only at year end: provision_ptu_mensual is no, so {period} accrues none. To provision it monthly over your estimate, answer `mnemosine pending define provision_ptu_mensual si`. Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.no_month_period': '{period} has no open monthly period of this entity to hold the draft. Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.other_estimate_draft': 'The PTU of {period} is already draft {entry}, with another estimate. Void it (`mnemosine entry void {entry}`) and run this again. Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.other_estimate_posted': 'The PTU of {period} is already posted as {entry}, with another estimate. Reverse it (`mnemosine entry reverse {entry}`) and run this again. Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.monthly_drafts_open': 'Monthly PTU accruals of {year} are still unposted: {entries}. The close counts only what the year posted to the provision, so post or void them first. Nothing was written.',
   // ==== MNE-001-300 · annual income-tax close (issue #111) ====
   'help.annual.income_tax.description': 'The income tax of the year (LISR art. 9, NIF D-4)',
   'help.annual.income_tax.close.description': 'Propose the current income tax of the year as a draft for review, from the fiscal result with its source',
@@ -10427,7 +10527,7 @@ export const EN = {
   'help.account.archive.option.dry_run': 'run the checks and report, without writing',
   'help.account.set.description': 'Set the governance flags of an account (who may post to it, and how)',
   'help.account.set.argument.code': 'account code or id',
-  'help.account.set.argument.pairs': 'key=value: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, iva-credit',
+  'help.account.set.argument.pairs': 'key=value: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, income-statement-category, iva-credit, cash-flow-interest',
   'help.account.set.option.dry_run': 'validate and report, without writing',
   'help.account.set.option.reason': 'why these flags change; recorded in the audit trail',
   'help.account.balance.description': 'Balances of one account, decomposed by fiscal period',
@@ -12595,6 +12695,20 @@ export const EN = {
   'report.section.result_of_the_period': 'Profit (loss) for the period',
   // #1504 · earlier fiscal years whose closing entry is not posted yet.
   'report.section.unswept_prior_years': 'Results of prior years not yet transferred',
+  // MNE-001-870 · the NIF B-3 levels of the income statement: its sections and
+  // subtotals, by function or by nature. Both words on every result, as above.
+  'report.section.cost_of_sales': 'Cost of sales',
+  'report.section.gross_profit': 'Gross profit (loss)',
+  'report.section.operating_expenses': 'Operating expenses',
+  'report.section.costs_and_expenses': 'Costs and expenses by nature',
+  'report.section.other_income': 'Other income',
+  'report.section.other_expenses': 'Other expenses',
+  'report.section.operating_profit': 'Operating profit (loss)',
+  'report.section.financing': 'Financing result',
+  'report.section.profit_before_tax': 'Profit (loss) before income taxes',
+  'report.section.income_tax': 'Income taxes',
+  'report.income_statement.by_function': 'Costs and expenses by function (income_statement_classification = by_function).',
+  'report.income_statement.by_nature': 'Costs and expenses by nature (income_statement_classification = by_nature).',
   'report.category.current_assets': 'Current assets',
   'report.category.non_current_assets': 'Non-current assets',
   'report.category.current_liabilities': 'Current liabilities',
