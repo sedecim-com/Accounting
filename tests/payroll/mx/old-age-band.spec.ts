@@ -41,7 +41,7 @@ const PRINTED: Record<number, string[]> = {
 
 // Every other employer rate is zero, so the total is the old-age line; so is the work-risk
 // premium of the registration (MNE-001-927), a synthetic zero that only the shape needs.
-const NO_RISK = { registration: 'A1234567890', windows: [{ seq: 1, kind: 'class_mean' as const, riskClass: 1, premiumPercent: '0.00000', from: '2020-01-01', to: '2030-02-28', source: 'synthetic' }] };
+const NO_RISK = { registration: 'A1234567895', windows: [{ seq: 1, kind: 'class_mean' as const, riskClass: 1, premiumPercent: '0.00000', from: '2020-01-01', to: '2030-02-28', source: 'synthetic' }] };
 const EMPLOYER = {
   enfermedades_maternidad_fija: 0, enfermedades_maternidad_excedente: 0, prestaciones_dinero: 0,
   gastos_medicos_pensionados: 0, invalidez_vida: 0, guarderias: 0, riesgo_trabajo_clase_1: 0,
@@ -188,7 +188,7 @@ describe('what is missing is named, never 3.150 %, zero or 315.04', () => {
 describe('the notes say how the rate was reached', () => {
   it('T9 · band, rate, UMA, minimum wage with its area, edge rule and days of each stretch', async () => {
     const { notes } = await quota(400, '2026-12-29', '2027-01-04');
-    expect(notes).toMatch(/^Work risk premium 0\.00000 % of registration A1234567890 \(class_mean in force 2020-01-01 to 2030-02-28\), 3 days; /);
+    expect(notes).toMatch(/^Work risk premium 0\.00000 % of registration A1234567895 \(class_mean in force 2020-01-01 to 2030-02-28\), 3 days; /);
     expect(notes).toContain(
       'from 2026-12-29, 3 days: band «3.01 a 3.50 UMA» at 6.361 %, UMA 117.31, ' +
         'minimum wage 315.04 (general: the entity has not declared its zone), edge rule above_upper_edge'

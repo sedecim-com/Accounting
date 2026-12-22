@@ -212,6 +212,8 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-862 part 2g · the engine refuses a line finer than the minor unit of the functional currency, posting.ts (issue #1066) ----
   'error.LINE_FINER_THAN_MINOR_UNIT':
     'El renglón {line} de «{description}» declara {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales). No se registró nada: el mayor lleva {currency} a su unidad mínima, así que quien preparó esta póliza debe declarar cada importe a esa unidad.',
+  'error.LINE_FINER_THAN_MINOR_UNIT.draft':
+    'El renglón {line} del borrador {entry} («{description}») declara {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales). El borrador se escribió antes de que el mayor negara un renglón así, y no se registró nada: corrige ese renglón a la unidad mínima (entry edit {entry}) y vuelve a postearlo.',
   // ---- end of MNE-001-862 part 2g ----
   // ---- MNE-001-866 · the revaluation reaches every marked monetary account, fx-revaluation.ts, posting.ts and account-service.ts (issue #1066) ----
   'error.LINE_WITHOUT_ORIGIN_ON_MONETARY_ACCOUNT':
@@ -942,10 +944,21 @@ export const ES: Record<keyof typeof EN, string> = {
     'el código postal del empleado {employee} es «{value}», que no son 5 dígitos (el DomicilioFiscalReceptor), ' +
     'que se corrige con `mnemosine employee edit {employee} --postal-code <cp>`',
   'error.VALIDATION_ERROR.entity.imss_registration_invalid':
-    'El registro patronal del IMSS «{value}» no son 11 letras y dígitos (se quitan los espacios y los guiones). No se escribió nada.',
+    'El registro patronal del IMSS «{value}» no es una letra o un dígito seguidos de diez dígitos (se quitan los espacios y los guiones). No se escribió nada.',
   'error.VALIDATION_ERROR.employee.postal_code_invalid':
     'El código postal «{value}» no son 5 dígitos. No se escribió nada.',
   // ---- end of MNE-001-278 ----
+  // ---- MNE-001-1041 · entity edit judges the regime against the RFC and the registration's check digit; see en.ts ----
+  'error.VALIDATION_ERROR.entity.tax_regime_person_mismatch':
+    'El régimen fiscal {regime} no corresponde al RFC {rfc}: un RFC de {length} caracteres es de ' +
+    '{person, select, moral {persona moral} other {persona física}}, y c_RegimenFiscal le da {allowed}. No se escribió nada.',
+  'error.VALIDATION_ERROR.entity.imss_registration_check_digit':
+    'El registro patronal del IMSS «{value}» no termina en su dígito verificador: el carácter 11 no coincide con el que dan ' +
+    'los diez primeros según la regla del IMSS. Cópialo de nuevo de un documento del IMSS. No se escribió nada.',
+  'error.VALIDATION_ERROR.entity.tax_regime_not_in_force':
+    'El régimen fiscal {regime} ({name}) no está en la hoja vigente de c_RegimenFiscal (catCFDI_V_4_20261204.xls): ' +
+    'captura un régimen que ella liste. No se escribió nada.',
+  // ---- end of MNE-001-1041 ----
   // ---- MNE-001-928 · the payroll CFDI's receiver from the employee's own record; see en.ts ----
   'payroll.cfdi.party.employee_rfc':
     'el RFC del empleado {employee} (el Rfc del receptor, los 13 caracteres de una persona física)' +
@@ -1447,6 +1460,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.asset.create.option.macrs_class':
     'clase de recuperación MACRS, obligatoria cuando algún método es macrs: {classes} (IRS Pub. 946, tabla A-1)',
   // ---- end of MNE-001-989 ----
+  // ---- MNE-001-916 · an automobile deducts up to the cap of LISR art. 36 fr. II; see en.ts ----
+  'help.asset.create.option.automobile':
+    'el activo es un automóvil, por propulsión ({kinds}): su depreciación fiscal aplica la tasa a su costo hasta el tope del art. 36 fr. II de la LISR vigente en la fecha de adquisición (175,000.00; 250,000.00 eléctrico o híbrido desde 2017). Omítela en un camión, y en el automóvil de una arrendadora que lo destina sólo a arrendarlo',
+  'error.VALIDATION_ERROR.asset.automobile_kind_unknown':
+    '--automobile "{value}" no es una propulsión que este registro conozca. Las que hay son {kinds}. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.automobile_not_mexican':
+    '--automobile aplica el tope del art. 36 fr. II de la LISR, que es ley mexicana, y esta entidad no lleva libros mexicanos. No se escribió nada.',
+  // ---- end of MNE-001-916 ----
   // ---- MNE-001-990 · a United States entity is born with its asset classes; the LISR seed refuses; see en.ts ----
   'error.VALIDATION_ERROR.asset.category_seed_no_law':
     'El país de esta entidad ({country}) no tiene clases de activo aquí: sólo los libros mexicanos (arts. 34 y 35 de la LISR) y Estados Unidos (IRS Pub. 946, tabla B-1) las tienen, y no se siembra una clase de la ley de otro país. No se escribió nada.',
@@ -9491,7 +9512,7 @@ export const ES: Record<keyof typeof EN, string> = {
     '    mnemosine employee edit E-0042 --file ana-ids.json\n' +
     '  El nuevo Form W-4 de un empleado de EE. UU., un objeto JSON con sus campos, como "form_year" y "filing_status":\n' +
     '    mnemosine employee edit US-0007 --w4 w4-2026.json --reason "W-4 nuevo entregado el 1 de agosto"',
-  'help.entity.edit.option.imss_registration': 'registro patronal del IMSS, 11 caracteres; lo declara el CFDI de nómina',
+  'help.entity.edit.option.imss_registration': 'registro patronal del IMSS, 11 caracteres, el último su dígito verificador; lo declara el CFDI de nómina',
   'platform.entity.edit.imss_registration_updated': 'Registro patronal del IMSS de {name}: {registration}',
   // ---- end of MNE-001-278 ----
   // ---- MNE-001-928 · employee edit sets the payroll CFDI's receiver data; see en.ts ----
