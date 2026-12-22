@@ -1,12 +1,12 @@
 # Instalar una versión en producción
 
-> Gemela en español de [[Production-install]] · source_sha: 3b8c11eea50072ddacc595bff12cc979e26f311b
+> Gemela en español de [[Production-install]] · source_sha: 7efce717171a4b523ea9f9d562bff0febc6213c4
 
 Esta página instala una versión etiquetada de mnemosine en el equipo de un despacho, con `NODE_ENV=production`. Síguela de arriba abajo en **una sola terminal**: los pasos de adelante usan las variables que fijan los de atrás. Para un checkout de desarrollo, usa [[Puesta-en-marcha]].
 
 Se siguió comando por comando en Ubuntu 24.04 con Node 22 y PostgreSQL 16. Las pruebas del proyecto corren sobre PostgreSQL 15. No se ha seguido en otro sistema, donde cambian al menos los dos primeros comandos del paso 3.
 
-**No cubre** actualizar una instalación, la API REST como servicio, Docker, ni el despliegue en la plataforma ([#372](https://github.com/sedecim-com/Accounting/issues/372)).
+**No cubre** actualizar una instalación, que es [[Production-upgrade.es]], la API REST como servicio, Docker, ni el despliegue en la plataforma ([#372](https://github.com/sedecim-com/Accounting/issues/372)).
 
 ## Antes de empezar: lo que sólo tú puedes decidir
 
