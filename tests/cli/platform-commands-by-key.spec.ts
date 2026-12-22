@@ -156,7 +156,7 @@ describe('under es-MX, entity, user and tenant speak Spanish', () => {
     expect(archive).toContain('era la entidad fijada; se quitó la fijación');
     expect(archive).toContain('✔ Se archivó Entidad Sintetica SA.');
     expect(m(ent.archiveEntity)).toHaveBeenLastCalledWith('e1', 't1', { userId: 'u1', tenantId: 't1', reason: 'baja' });
-    m(context.resolveArchivedEntity).mockResolvedValue(CTX);
+    m(ctxModule.resolveArchivedEntity).mockResolvedValue(CTX);
     m(ent.restoreEntity).mockResolvedValue({ name: 'Entidad Sintetica SA' });
     expect(await es('entity', 'restaurar', 'e1', '--reason', 'alta')).toContain('✔ Entidad Sintetica SA está activa de nuevo.');
     expect(m(ent.restoreEntity)).toHaveBeenLastCalledWith('e1', 't1', { userId: 'u1', tenantId: 't1', reason: 'alta' });
