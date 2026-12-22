@@ -180,7 +180,9 @@ excluded text[] := ARRAY['users', 'sessions', 'tenants', 'migrations'];
 - **`migrations`**: no tiene alcance; es el registro de qué se aplicó.
 
 El bloque de tablas hijas excluye además `exchange_rates`, `tax_parameters`,
-`tax_tables` (datos de referencia, globales por naturaleza) e `identities` (otra
+`tax_tables` (datos de referencia, globales por naturaleza: la aplicación agrega
+cifras de ley y no las reescribe, y eso lo fija la lista `law_tables` de permisos
+del mismo archivo) e `identities` (otra
 vez el camino de autenticación, que corre antes del contexto).
 
 Que una tabla esté excluida no es un descuido tolerado: es una decisión escrita

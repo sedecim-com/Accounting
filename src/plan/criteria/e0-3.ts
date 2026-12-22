@@ -4,6 +4,7 @@ import {
   consumidoresDe,
   type Criterio,
   crudoDe,
+  dondeAparece,
   falla,
   ok,
   rutaDe,
@@ -199,6 +200,79 @@ export const E0_3: Criterio[] = [
         `${protegidas.size} bitácoras con disparador que rechaza y las dos listas de ` +
           `privilegios al día: ${[...protegidas].sort().join(', ')}`
       );
+    },
+  },
+  {
+    paquete: 'E0.3',
+    id: 'law-tables-are-added-to-not-rewritten',
+    enunciado:
+      'The application adds law rows and does not rewrite them: the two grant scripts name the same law tables, and no code changes one',
+    mutantes: [
+      {
+        archivo: 'src/database/rls-policies.sql',
+        de: "law_tables           text[] := ARRAY['legal_parameters', ",
+        a: 'law_tables           text[] := ARRAY[',
+        porque: 'legal_parameters leaves one of the two lists, and only the general grant, with UPDATE and DELETE, covers it',
+      },
+      {
+        archivo: 'scripts/provision-roles.sql',
+        de: "law_tables_read_only text[] := ARRAY['tax_tables', 'tax_parameters'];",
+        a: "law_tables_read_only text[] := ARRAY['tax_tables'];",
+        porque: 'a database that is provisioned again keeps the general grant on tax_parameters until its next migration',
+      },
+      {
+        archivo: 'src/database/rls-policies.sql',
+        de: "      EXECUTE format('GRANT SELECT ON public.%I TO mnemosine_app', r.relname);",
+        a: "      EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.%I TO mnemosine_app', r.relname);",
+        porque: 'the list still names the table and the grant under it is the general one',
+      },
+      {
+        archivo: 'src/services/fiscal/inpc/inpc-service.ts',
+        de: 'ON CONFLICT (anio, mes, base) DO NOTHING',
+        a: 'ON CONFLICT (anio, mes, base) DO UPDATE SET valor = EXCLUDED.valor',
+        porque: 'the import overwrites a month every firm reads, and as mnemosine_app it stops with a permission error',
+      },
+    ],
+    evaluar: () => {
+      const withoutComments = (t: string): string => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '');
+      const LISTS = ['law_tables', 'law_tables_read_only'] as const;
+      const SCRIPTS = ['src/database/rls-policies.sql', 'scripts/provision-roles.sql'] as const;
+      const read = (rel: string, list: string): string[] => {
+        const m = new RegExp(`\\b${list}\\s+text\\[\\]\\s*:=\\s*ARRAY\\[([^\\]]*)\\]`).exec(withoutComments(crudoDe(rel)));
+        return m ? [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]).sort() : [];
+      };
+      const problems: string[] = [];
+      const tables: string[] = [];
+      for (const list of LISTS) {
+        const [here, there] = SCRIPTS.map((rel) => read(rel, list));
+        if (here.length === 0) problems.push(`${SCRIPTS[0]}: no ${list} array`);
+        if (here.join() !== there.join()) {
+          problems.push(`${list} differs: ${SCRIPTS[0]} has [${here.join(', ')}] and ${SCRIPTS[1]} has [${there.join(', ')}]`);
+        }
+        tables.push(...here);
+      }
+
+      // The grant each list leads to, read from the branch that names it.
+      const policies = withoutComments(crudoDe(SCRIPTS[0]));
+      for (const [list, grant] of [['law_tables', 'SELECT, INSERT'], ['law_tables_read_only', 'SELECT']] as const) {
+        const branch = new RegExp(`= ANY \\(${list}\\) THEN([\\s\\S]*?)(?:ELSIF|ELSE)\\b`).exec(policies)?.[1] ?? '';
+        if (!/REVOKE ALL ON public\.%I FROM mnemosine_app/.test(branch) || !branch.includes(`GRANT ${grant} ON public.%I`)) {
+          problems.push(`${SCRIPTS[0]}: ${list} does not end in REVOKE ALL and GRANT ${grant}`);
+        }
+      }
+
+      // And no statement of the program would need what it is not granted.
+      const names = tables.join('|');
+      const rewrites = new RegExp(
+        `\\b(?:UPDATE|DELETE\\s+FROM)\\s+(?:public\\.)?(?:${names})\\b|\\bINTO\\s+(?:public\\.)?(?:${names})\\b[^;\`]*\\bDO\\s+UPDATE\\b`,
+        'i'
+      );
+      const writers = names === '' ? [] : dondeAparece(rewrites, ['src'], true);
+      if (writers.length > 0) problems.push(`rewritten by ${writers.join(', ')}`);
+
+      return problems.length > 0
+        ? falla(problems.join('; '))
+        : ok(`the application adds to or reads ${tables.sort().join(', ')}, and rewrites none`);
     },
   },
   {

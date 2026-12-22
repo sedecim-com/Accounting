@@ -81,7 +81,12 @@ entity is resolved, its tenant becomes the context automatically.
   someone drops it; the privileges are re-applied by
   `src/database/rls-policies.sql` after every `npm run migrate` and by
   `scripts/provision-roles.sql` when roles are re-provisioned, and a criterion
-  fails if those two lists and the triggers stop agreeing.
+  fails if those two lists and the triggers stop agreeing. A second list, the LAW
+  tables: the application adds dated rows to `legal_parameters`, `inpc_serie`
+  and `mx_isn_tasas_estatales` and does not rewrite them, and it only reads
+  `tax_tables` and `tax_parameters`. A wrong figure there is corrected by
+  whoever administers the installation, or by a migration, with the procedure
+  of docs/RUNBOOK.md («Corregir una cifra de ley»), never by a command.
 - `mnemosine_owner` — schema owner, used ONLY by migrations via
   `MIGRATION_DATABASE_URL` (falls back to `DATABASE_URL` if unset).
 - `mnemosine_auditor` — the read-only third principal, for an external auditor:
@@ -104,7 +109,7 @@ entity is resolved, its tenant becomes the context automatically.
   auditor only looks at their own client is a term of the engagement today, not
   a guarantee of the schema.
 - Provisioning is idempotent: `scripts/provision-roles.sql`; isolation can be
-  proven any time with `scripts/verify-isolation.sh` (7 assertions, includes
+  proven any time with `scripts/verify-isolation.sh` (8 assertions, includes
   real cross-tenant read/write attempts).
 
 ## OIDC sign-in (CLI)

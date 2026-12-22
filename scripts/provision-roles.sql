@@ -101,6 +101,29 @@ BEGIN
 END
 $append_only$;
 
+-- And minus the law tables (MNE-001-655): the application adds law with its
+-- date and does not rewrite it, and it only reads the two that no command
+-- writes. The same two lists, in the same shape, as in
+-- src/database/rls-policies.sql, where the reason is written; the criterion
+-- law-tables-are-added-to-not-rewritten compares them. Guarded by existence for
+-- the same reason as above.
+DO $law_tables$
+DECLARE
+  law_tables           text[] := ARRAY['legal_parameters', 'inpc_serie', 'mx_isn_tasas_estatales'];
+  law_tables_read_only text[] := ARRAY['tax_tables', 'tax_parameters'];
+  t text;
+BEGIN
+  FOREACH t IN ARRAY law_tables || law_tables_read_only LOOP
+    IF to_regclass('public.' || t) IS NOT NULL THEN
+      EXECUTE format('REVOKE UPDATE, DELETE, TRUNCATE ON public.%I FROM mnemosine_app', t);
+      IF t = ANY (law_tables_read_only) THEN
+        EXECUTE format('REVOKE INSERT ON public.%I FROM mnemosine_app', t);
+      END IF;
+    END IF;
+  END LOOP;
+END
+$law_tables$;
+
 -- ── 3. Privilegios por defecto ──
 -- Sin esto, cada tabla que cree una migración futura sería invisible
 -- para la app hasta que alguien recordara concederla a mano.

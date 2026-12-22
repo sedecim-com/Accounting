@@ -308,7 +308,8 @@ export async function importarSerie(entrada: EntradaImportacion): Promise<Result
     throw new ConflictError(
       `El archivo contradice ${discrepantes.length} mes(es) ya cargados y no los piso: ` +
         `${muestra.join('; ')}${discrepantes.length > muestra.length ? '; …' : ''}. ` +
-        'Un índice publicado no cambia; corrige el archivo o el dato guardado antes de reintentar.'
+        'Un índice publicado no cambia: corrige el archivo antes de reintentar. Si el equivocado es el dato guardado, ' +
+        'lo corrige quien administra la instalación (docs/RUNBOOK.md, «Corregir una cifra de ley»).'
     );
   }
 

@@ -163,6 +163,20 @@ describe('a database the administrator migrated and provision-roles.sql provisio
     expect(rows.map((r) => r.owner)).not.toContain(OWNER);
   });
 
+  it('the script leaves the application reading the tax tables and writing its own (MNE-001-655)', async () => {
+    // Only the script has run here, not rls-policies.sql: this is what it grants on its own.
+    const { rows } = await admin.query<{ tbl: string; verbs: string }>(
+      `SELECT t AS tbl, (SELECT string_agg(v, ',' ORDER BY v COLLATE "C")
+                           FROM unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE']) v
+                          WHERE has_table_privilege($1, t, v)) AS verbs
+         FROM unnest(ARRAY['tax_tables','tax_parameters','accounts']) t`,
+      [APP]
+    );
+    expect(Object.fromEntries(rows.map((r) => [r.tbl, r.verbs]))).toEqual({
+      tax_tables: 'SELECT', tax_parameters: 'SELECT', accounts: 'DELETE,INSERT,SELECT,UPDATE',
+    });
+  });
+
   it('with a function in other hands, each DROP and a CREATE OR REPLACE fail with 42501 and leave nothing', async () => {
     for (const fn of Object.keys(await functionOwners())) {
       await admin.query(`ALTER ROUTINE public.${fn} OWNER TO ${STRANGER}`);

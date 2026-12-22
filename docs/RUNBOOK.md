@@ -94,6 +94,35 @@ pg_restore --exit-on-error --dbname=mnemosine_nueva mnemosine.dump
 
 Después apunta a `mnemosine_nueva` cada URL de base del `.env` y corre `mnemosine doctor`. La base anterior queda intacta: bórrala cuando la nueva esté comprobada, y con ella el volcado, que trae los datos de todos los inquilinos.
 
+## Corregir una cifra de ley
+
+Las cifras de ley son de toda la instalación: `legal_parameters`, `inpc_serie` y `mx_isn_tasas_estatales`, que un despacho agrega con `legal-parameter import`, `inpc import` e `isn rate set`, y las tarifas y parámetros de nómina, `tax_tables` y `tax_parameters`, que sólo cargan las migraciones. El programa agrega cifras con su fecha y no cambia ni borra ninguna (MNE-001-655). Una cifra mal capturada la corrige a mano **quien administra la instalación**, así:
+
+1. **Comprueba la cifra en su fuente oficial** (DOF, INEGI, el periódico oficial del estado) y guarda la liga. Sin fuente no se corrige.
+2. **Respalda:** `mnemosine backup create`.
+3. **Entra como `mnemosine_owner`:** `psql "$MIGRATION_DATABASE_URL"`. El rol del programa, `mnemosine_app`, no tiene ese permiso.
+4. **Cambia una sola fila, en una transacción**, nombrando su llave completa y la cifra equivocada. Si `UPDATE` no contesta `UPDATE 1`, escribe `ROLLBACK;` y revisa la llave. Por ejemplo, un INPC:
+
+   ```sql
+   BEGIN;
+   SELECT * FROM inpc_serie WHERE anio = 2026 AND mes = 3 AND base = '2018-Jul2=100';
+   UPDATE inpc_serie SET valor = 143.201 WHERE anio = 2026 AND mes = 3 AND base = '2018-Jul2=100' AND valor = 134.201;
+   COMMIT;
+   ```
+
+   | Tabla | Llave de la fila | Lo que se corrige |
+   |---|---|---|
+   | `inpc_serie` | `anio`, `mes`, `base` | `valor`, `publicado_el` |
+   | `legal_parameters` | `jurisdiction`, `key`, `effective_from` | `value`, y con ella `source_url` y `source_note` |
+   | `mx_isn_tasas_estatales` | `estado`, `vigencia_desde` | `tasa`, `vigencia_hasta`, y con ella `fundamento` |
+
+5. **Anota** quién corrigió, qué día, la cifra anterior, la nueva y la liga de la fuente, junto con lo que imprimió `psql`: estas tablas no llevan bitácora.
+6. **Avisa a cada despacho de la instalación.** Lo ya calculado con la cifra anterior no cambia solo: el papel de trabajo o la corrida en borrador se vuelve a calcular, y lo que ya está en el mayor se corrige con otro asiento.
+
+- **Una tasa del ISN que se capturó sin fecha de término** se cierra con el mismo procedimiento antes de capturar la siguiente: `UPDATE mx_isn_tasas_estatales SET vigencia_hasta = '2027-01-01' WHERE estado = 'JAL' AND vigencia_desde = '2026-01-01' AND vigencia_hasta IS NULL;`. La fecha es el primer día de la tasa nueva.
+- **`tax_tables` y `tax_parameters`** no se corrigen a mano: la corrección es una migración de una versión nueva. Abre una issue con la fuente.
+- **Si `npm run migrate` se detiene en la 417** porque `tax_tables` tiene un tramo más de una vez, el mensaje dice cuáles. Lee esas filas, comprueba cuál es la de la ley, borra las demás por su `id` (`DELETE FROM tax_tables WHERE id = '…';`, una por una, en una transacción) y vuelve a correr `npm run migrate`.
+
 ## Trabajos programados
 
 `mnemosine jobs run-due`, el tic que corre cron o launchd, gasta la credencial de modelo de **quien lo corre** (#646). Qué trabajos vencidos de la entidad corre lo elige cada operador en su propio `~/.mnemosine/config.json`, con `"jobs": { "run_due": "adopted" }` o `"all"`:
