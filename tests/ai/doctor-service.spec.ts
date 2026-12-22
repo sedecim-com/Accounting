@@ -64,6 +64,8 @@ function mockDb(over: Partial<Record<string, unknown[]>> = {}) {
     }
     if (q.includes('pg_roles')) return Promise.resolve({ rows: over.roles ?? [{ current_user: 'app', is_super: false, bypass: false, rls_tables: '57' }] });
     if (q.includes('ai_drafts')) return Promise.resolve({ rows: over.pending ?? [{ drafts: '0', questions: '0', ops: '0' }] });
+    // checkVaultBackend: the active references of both tables, per tenant. Before the generic one.
+    if (q.includes('vault_ref')) return Promise.resolve({ rows: over.vaultReferences ?? [] });
     if (q.includes('fiscal_credentials')) return Promise.resolve({ rows: over.creds ?? [{ n: '0', soonest: null }] });
     // checkExtractosCompletos: la forma del catálogo, los inquilinos y el hueco.
     if (q.includes('uq_bank_tx_contenido')) return Promise.resolve({ rows: over.formaBanco ?? [{ unico: false, ciego: false }] });

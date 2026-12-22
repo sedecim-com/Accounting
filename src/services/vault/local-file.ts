@@ -22,6 +22,10 @@ import {
 // version the database names, all three authenticated: a renamed
 // file or an older one put back does not open. The errors made here
 // carry no `cause` and nothing read from a file but its key id.
+//
+// The functions below the class are shared with rotate-key.ts, which
+// works from this folder alone: the name of a file carries its context
+// and its header carries the key id and the version.
 // ============================================================
 
 const ALGO = 'aes-256-gcm';
@@ -37,6 +41,9 @@ const VERSION_AT = MAGIC.byteLength + KEY_ID_BYTES;
 const IV_AT = VERSION_AT + VERSION_BYTES;
 const TAG_AT = IV_AT + IV_BYTES;
 const DATA_AT = TAG_AT + TAG_BYTES;
+
+const EXTENSION = '.enc';
+const NAME_PART = /^[A-Za-z0-9_-]+$/;
 
 export interface LocalFileVaultOptions {
   /** Absolute folder of the encrypted files (VAULT_DIR); created on first write. */
@@ -56,7 +63,7 @@ export class LocalFileVault implements SecretVault {
   /** Logical name of a secret. Its parts hold no dot, so two contexts never share one. */
   secretName(ctx: SecretContext): string {
     const parts = [ctx.tenantId, ctx.entityId, ctx.kind];
-    if (!parts.every((p) => /^[A-Za-z0-9_-]+$/.test(p))) {
+    if (!parts.every((p) => NAME_PART.test(p))) {
       throw new SecretVaultError('The secret context cannot name a file: only letters, digits, "_" and "-"');
     }
     return parts.join('.');
@@ -69,15 +76,11 @@ export class LocalFileVault implements SecretVault {
     const key = this.readKey();
     let content: Buffer;
     try {
-      const iv = crypto.randomBytes(IV_BYTES);
-      const cipher = crypto.createCipheriv(ALGO, key.material, iv, { authTagLength: TAG_BYTES });
-      cipher.setAAD(aad(ctx, key.keyId, version));
-      const enc = Buffer.concat([cipher.update(material), cipher.final()]);
-      content = Buffer.concat([MAGIC, Buffer.from(key.keyId + version, 'ascii'), iv, cipher.getAuthTag(), enc]);
+      content = sealSecret(ctx, key, version, material);
     } finally {
       key.wipe();
     }
-    this.replaceFile(name, content);
+    replaceSecretFile(this.opts.dir, name, content);
     return { ref: name, backend: this.backend, version };
   }
 
@@ -86,25 +89,18 @@ export class LocalFileVault implements SecretVault {
     if (!ref.version) throw new SecretVaultError(`The reference to the secret ${name} has no version`);
     const key = this.readKey();
     try {
-      const file = this.readSecretFile(name);
-      const keyId = file.toString('ascii', MAGIC.byteLength, VERSION_AT);
-      if (
-        file.byteLength <= DATA_AT ||
-        !file.subarray(0, MAGIC.byteLength).equals(MAGIC) ||
-        !/^[0-9a-f]{16}$/.test(keyId)
-      ) {
-        throw new SecretVaultError(`The file of the secret ${name} is not a Mnemosine vault file, or it is truncated`);
-      }
+      const file = readSecretFile(this.opts.dir, name);
+      const { keyId, version } = readHeader(name, file);
       if (keyId !== key.keyId) {
         throw new SecretVaultError(`The secret ${name} needs key ${keyId}; the configured key is ${key.keyId}`);
       }
-      if (file.toString('ascii', VERSION_AT, IV_AT) !== ref.version) {
+      if (version !== ref.version) {
         throw new SecretVaultError(
           `The file of the secret ${name} is not the version the database names: ` +
             'an older copy was put back, or a replacement was not registered'
         );
       }
-      return decrypt(name, file, key, aad(ctx, key.keyId, ref.version));
+      return openSecret(ctx, key, name, file);
     } finally {
       key.wipe();
     }
@@ -115,9 +111,8 @@ export class LocalFileVault implements SecretVault {
     const name = this.assertRefMatchesContext(ctx, ref);
     try {
       // A write interrupted by a crash leaves a temporary that also opens: it goes too.
-      const leftover = (f: string) => f.startsWith(`.${name}.enc.`) && f.endsWith('.tmp');
       for (const f of fs.readdirSync(this.opts.dir)) {
-        if (f === `${name}.enc` || leftover(f)) fs.rmSync(path.join(this.opts.dir, f), { force: true });
+        if (f === `${name}${EXTENSION}` || leftoverOf(f) === name) fs.rmSync(path.join(this.opts.dir, f), { force: true });
       }
     } catch (err) {
       if (code(err) === 'ENOENT') return; // no folder yet: nothing to delete
@@ -141,47 +136,6 @@ export class LocalFileVault implements SecretVault {
     return readKeyFile({ keyFile: this.opts.keyFile, dataDir: this.opts.dir });
   }
 
-  /** Temporary in the same folder, fsync, rename: the old file or the new one, never half of one. */
-  private replaceFile(name: string, content: Buffer): void {
-    const target = path.join(this.opts.dir, `${name}.enc`);
-    const tmp = path.join(this.opts.dir, `.${name}.enc.${crypto.randomUUID()}.tmp`);
-    try {
-      fs.mkdirSync(this.opts.dir, { recursive: true, mode: 0o700 });
-      try {
-        const fd = fs.openSync(tmp, 'wx', 0o600);
-        try {
-          fs.writeFileSync(fd, content);
-          fs.fsyncSync(fd);
-        } finally {
-          fs.closeSync(fd);
-        }
-        fs.renameSync(tmp, target);
-      } finally {
-        fs.rmSync(tmp, { force: true });
-      }
-    } catch (err) {
-      throw new SecretVaultError(`The secret ${name} could not be written (${code(err)})`);
-    }
-    syncDir(this.opts.dir);
-  }
-
-  private readSecretFile(name: string): Buffer {
-    let fd: number | undefined;
-    try {
-      // NOTE: O_NONBLOCK so a FIFO in the file's place is refused, not waited on.
-      const flags = fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK;
-      fd = fs.openSync(path.join(this.opts.dir, `${name}.enc`), flags);
-      if (!fs.fstatSync(fd).isFile()) throw new SecretVaultError(`The secret ${name} is not a regular file`);
-      return fs.readFileSync(fd);
-    } catch (err) {
-      if (err instanceof SecretVaultError) throw err;
-      if (code(err) === 'ENOENT') throw new SecretVaultError(`The secret ${name} does not exist in the local vault`);
-      throw new SecretVaultError(`The secret ${name} could not be read (${code(err)})`);
-    } finally {
-      if (fd !== undefined) fs.closeSync(fd);
-    }
-  }
-
   /** The reference must BE the logical name, so one with a path in it never matches. */
   private assertRefMatchesContext(ctx: SecretContext, ref: StoredSecretRef): string {
     if (ref.backend !== this.backend) throw new SecretContextMismatchError(this.backend, ref.backend);
@@ -191,17 +145,56 @@ export class LocalFileVault implements SecretVault {
   }
 }
 
-/** What the tag authenticates besides the ciphertext: format, key, version and owner. */
-function aad(ctx: SecretContext, keyId: string, version: string): Buffer {
-  return Buffer.from(JSON.stringify([MAGIC.toString('ascii'), keyId, version, ctx.tenantId, ctx.entityId, ctx.kind]));
+/** The context a logical name carries, or null when it is not one. The inverse of `secretName`. */
+export function contextOf(name: string): SecretContext | null {
+  const parts = name.split('.');
+  if (parts.length !== 3 || !parts.every((p) => NAME_PART.test(p))) return null;
+  return { tenantId: parts[0], entityId: parts[1], kind: parts[2] };
 }
 
-function decrypt(name: string, file: Buffer, key: VaultKey, authenticated: Buffer): Buffer {
+/** The logical name in the file name of a secret, valid or not; null for any other file. */
+export function secretNameIn(file: string): string | null {
+  return file.endsWith(EXTENSION) && !file.startsWith('.') ? file.slice(0, -EXTENSION.length) : null;
+}
+
+/** The logical name in the temporary an interrupted write left behind, or null for any other file. */
+export function leftoverOf(file: string): string | null {
+  const name = /^\.(.+)\.enc\.[0-9a-f-]{36}\.tmp$/.exec(file)?.[1];
+  return name !== undefined && contextOf(name) ? name : null;
+}
+
+/** Key id and version of a secret file, which are in clear. Decrypts nothing. */
+export function readHeader(name: string, file: Buffer): { keyId: string; version: string } {
+  const keyId = file.toString('ascii', MAGIC.byteLength, VERSION_AT);
+  if (
+    file.byteLength <= DATA_AT ||
+    !file.subarray(0, MAGIC.byteLength).equals(MAGIC) ||
+    !/^[0-9a-f]{16}$/.test(keyId)
+  ) {
+    throw new SecretVaultError(`The file of the secret ${name} is not a Mnemosine vault file, or it is truncated`);
+  }
+  return { keyId, version: file.toString('ascii', VERSION_AT, IV_AT) };
+}
+
+/** The bytes of a secret file: header and ciphertext, under a fresh iv. */
+export function sealSecret(ctx: SecretContext, key: VaultKey, version: string, material: Buffer): Buffer {
+  const iv = crypto.randomBytes(IV_BYTES);
+  const cipher = crypto.createCipheriv(ALGO, key.material, iv, { authTagLength: TAG_BYTES });
+  cipher.setAAD(aad(ctx, key.keyId, version));
+  const enc = Buffer.concat([cipher.update(material), cipher.final()]);
+  return Buffer.concat([MAGIC, Buffer.from(key.keyId + version, 'ascii'), iv, cipher.getAuthTag(), enc]);
+}
+
+/**
+ * Decrypts a secret file with the version its own header names; whoever holds
+ * a database reference compares that version first. The caller zeroizes.
+ */
+export function openSecret(ctx: SecretContext, key: VaultKey, name: string, file: Buffer): Buffer {
   let plain: Buffer | undefined;
   try {
     const iv = file.subarray(IV_AT, TAG_AT);
     const decipher = crypto.createDecipheriv(ALGO, key.material, iv, { authTagLength: TAG_BYTES });
-    decipher.setAAD(authenticated);
+    decipher.setAAD(aad(ctx, key.keyId, readHeader(name, file).version));
     decipher.setAuthTag(file.subarray(TAG_AT, DATA_AT));
     plain = decipher.update(file.subarray(DATA_AT));
     decipher.final(); // GCM adds no bytes here; it throws when the tag does not match
@@ -210,6 +203,72 @@ function decrypt(name: string, file: Buffer, key: VaultKey, authenticated: Buffe
     zeroize(plain); // unauthenticated plaintext never leaves
     throw new SecretVaultError(`The secret ${name} did not open: its file was altered, renamed or replaced`);
   }
+}
+
+export function readSecretFile(dir: string, name: string): Buffer {
+  let fd: number | undefined;
+  try {
+    // NOTE: O_NONBLOCK so a FIFO in the file's place is refused, not waited on.
+    const flags = fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK;
+    fd = fs.openSync(path.join(dir, `${name}${EXTENSION}`), flags);
+    if (!fs.fstatSync(fd).isFile()) throw new SecretVaultError(`The secret ${name} is not a regular file`);
+    return fs.readFileSync(fd);
+  } catch (err) {
+    if (err instanceof SecretVaultError) throw err;
+    if (code(err) === 'ENOENT') throw new SecretVaultError(`The secret ${name} does not exist in the local vault`);
+    throw new SecretVaultError(`The secret ${name} could not be read (${code(err)})`);
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
+/**
+ * Temporary in the same folder, fsync, rename: the old file or the new one,
+ * never half of one. `check` sees the temporary as it was read back from the
+ * disk and refuses it by throwing, with the old file still in place.
+ */
+export function replaceSecretFile(dir: string, name: string, content: Buffer, check?: (written: Buffer) => void): void {
+  const target = path.join(dir, `${name}${EXTENSION}`);
+  const tmp = path.join(dir, `.${name}${EXTENSION}.${crypto.randomUUID()}.tmp`);
+  try {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    try {
+      const fd = fs.openSync(tmp, 'wx', 0o600);
+      try {
+        fs.writeFileSync(fd, content);
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+      check?.(fs.readFileSync(tmp));
+      fs.renameSync(tmp, target);
+    } finally {
+      fs.rmSync(tmp, { force: true });
+    }
+  } catch (err) {
+    if (err instanceof SecretVaultError) throw err;
+    throw new SecretVaultError(`The secret ${name} could not be written (${code(err)})`);
+  }
+  syncDir(dir);
+}
+
+export type SecretLocation = 'found' | 'missing' | 'unreadable' | 'other-key' | 'other-version';
+
+/** Whether the file a database reference names is there and is the one it names. Decrypts nothing. */
+export function locateSecret(dir: string, ref: StoredSecretRef, keyId: string): SecretLocation {
+  if (!contextOf(ref.ref) || !fs.existsSync(path.join(dir, `${ref.ref}${EXTENSION}`))) return 'missing';
+  try {
+    const header = readHeader(ref.ref, readSecretFile(dir, ref.ref));
+    if (header.keyId !== keyId) return 'other-key';
+    return header.version === ref.version ? 'found' : 'other-version';
+  } catch {
+    return 'unreadable';
+  }
+}
+
+/** What the tag authenticates besides the ciphertext: format, key, version and owner. */
+function aad(ctx: SecretContext, keyId: string, version: string): Buffer {
+  return Buffer.from(JSON.stringify([MAGIC.toString('ascii'), keyId, version, ctx.tenantId, ctx.entityId, ctx.kind]));
 }
 
 function code(err: unknown): string {

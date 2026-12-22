@@ -1599,6 +1599,96 @@ export const EN = {
   'error.ASSET_DISPOSAL_NOT_REVERSIBLE':
     'Entry {entry} disposed of asset {asset}: reversing or voiding it alone would put the cost back on the books while the asset stays disposed and the monthly run skips it. Undo the disposal with mnemosine asset restore {asset} --reason "...": it reverses this entry and gives the asset back its state in one step. Nothing was written.',
   // ---- end of MNE-001-879, part 1 ----
+  // ---- MNE-001-969 · the vault key at the terminal and in doctor, part 3 of 4 (issue #1292) ----
+  'help.vault.description': 'The vault of secrets on this machine: the e.firma and the API keys, encrypted',
+  'help.vault.key.description': 'The key file that opens the local-file vault',
+  'help.vault.key.create.description': 'Create a new random key file for the local-file vault; it never overwrites a file and prints only the key id',
+  'help.vault.key.create.option.output': 'the key file to create, an absolute path outside VAULT_DIR; its folder must exist',
+  'help.vault.key.create.footer':
+    'Examples:\n' +
+    '  mnemosine vault key create --output /etc/mnemosine/vault.key\n\n' +
+    'Keep two offline copies of the key file, never beside the backups. A lost key cannot be recovered.',
+  'help.vault.key.rotate.description':
+    'Encrypt every secret of the local-file vault again under a new key; run it with the API and the jobs stopped',
+  'help.vault.key.rotate.option.new_key_file': 'the new key file, an absolute path; create it first with `mnemosine vault key create`',
+  'help.vault.key.rotate.footer':
+    'Examples:\n' +
+    '  mnemosine vault key rotate --new-key-file /etc/mnemosine/vault-2.key --dry-run\n' +
+    '  mnemosine vault key rotate --new-key-file /etc/mnemosine/vault-2.key\n\n' +
+    'VAULT_KEY_FILE names the current key until the rotation ends; then point it to the new one.\n' +
+    'If it is interrupted, run the same command again: it goes on where it stopped.',
+  // The refusals of a key file (src/services/vault/key-file.ts), shared by `vault key` and doctor.
+  'vault.key.refused.unsupported_platform':
+    'The local vault does not run on Windows, where the permissions of the key file {file} cannot be checked.',
+  'vault.key.refused.not_absolute': 'The key file and VAULT_DIR must be absolute paths (key file: {file}).',
+  'vault.key.refused.missing': 'The key file {file}, or the folder it goes in, does not exist.',
+  'vault.key.refused.unreadable': 'The key file {file} cannot be read or written by the user running Mnemosine.',
+  'vault.key.refused.not_a_file': 'The key file {file} is not a regular file, or it changed while it was being opened.',
+  'vault.key.refused.permissions': 'Other users can read or write the key file {file}. Correct it with: chmod 600 {file}',
+  'vault.key.refused.owner': 'The key file {file} belongs to another user, not to the one running Mnemosine.',
+  'vault.key.refused.malformed': '{file} is not a Mnemosine vault key: its header or its length is wrong.',
+  'vault.key.refused.shares_data_dir':
+    'The key file {file} must live outside VAULT_DIR: its folder may not be that folder, contain it or be inside it.',
+  'vault.key.refused.exists': '{file} already exists. A vault key is never overwritten: choose another name.',
+  'vault.key.create.done': 'Vault key created in {file} · key id {id}',
+  'vault.key.create.two_copies': 'Keep two offline copies of this file, and never beside the backups: together they open every secret.',
+  'vault.key.create.no_recovery': 'There is no recovery key: if it is lost, each credential has to be loaded again.',
+  'vault.key.create.next': 'For a new vault: VAULT_BACKEND=local-file, VAULT_DIR=<folder> and VAULT_KEY_FILE={file}. For a vault in use: mnemosine vault key rotate --new-key-file {file}',
+  /** `backend` is the value of VAULT_BACKEND, or a dash. */
+  'vault.key.rotate.other_backend': 'Only the local-file vault has a key file to rotate, and VAULT_BACKEND is {backend}.',
+  'vault.key.rotate.unset': '{variable} is not set: a rotation needs VAULT_DIR and VAULT_KEY_FILE as the vault uses them today.',
+  'vault.key.rotate.key_unneeded': 'a repeat skips the files already under the new key',
+  /** `old` and `new` are key ids. */
+  'vault.key.rotate.confirm':
+    'Are the API and the jobs stopped? {pending, plural, one {# secret} other {# secrets}} of {files} will go from key {old} to key {new}. Continue?',
+  'vault.key.rotate.no_terminal': 'There is no terminal to confirm on. Stop the API and the jobs, then repeat with --yes. Nothing was written.',
+  'vault.key.rotate.would': '{pending, plural, one {# secret} other {# secrets}} of {files} would go from key {old} to key {new}; every file opens.',
+  'vault.key.rotate.nothing_written': 'Dry run: nothing was written.',
+  'vault.key.rotate.done': 'Rotation finished: the vault holds {files, plural, one {# secret} other {# secrets}}, all under key {new} ({pending} rotated now).',
+  'vault.key.rotate.point_to': 'Before starting the API and the jobs, set VAULT_KEY_FILE={file}',
+  'vault.key.rotate.old_key':
+    'The old key {file} opens no file of the vault any more, but it still opens older copies of the folder. Keep it only while you keep those copies.',
+  /** `detail` is the English message of the vault, with the system error code when there is one. */
+  'vault.key.rotate.refused.same_key':
+    'The new key is the current one, so there is nothing to rotate. If a rotation was interrupted, VAULT_KEY_FILE must name the OLD key until it ends.',
+  'vault.key.rotate.refused.no_folder': 'The vault folder {subject} cannot be read. Check VAULT_DIR; if no secret was ever stored, point VAULT_KEY_FILE to the new key.',
+  'vault.key.rotate.refused.not_a_vault_file': 'The file {subject}.enc is not a file of this vault, or it is truncated. Restore it from a copy, or take it out of the folder.',
+  'vault.key.rotate.refused.other_key': 'The secret {subject} is under a key that is neither the current one nor the new one: {detail}.',
+  'vault.key.rotate.refused.altered':
+    'The secret {subject} does not open: its file was altered, renamed or replaced. Restore the file from a copy, or revoke that credential and load it again.',
+  'vault.key.rotate.refused.io': 'The rotation stopped at the secret {subject}: {detail}.',
+  'vault.key.rotate.refused.changed': 'Another process wrote the secret {subject} during the rotation. Stop the API and the jobs before going on.',
+  'vault.key.rotate.untouched': 'This run changed no file.',
+  'vault.key.rotate.half_way':
+    '{rotated} of {total} secrets are already under the new key and the rest under the old one; none is lost. Do not start the API: leave VAULT_KEY_FILE as it is, solve the cause and run the same command again.',
+  'doctor.vault.none': 'no vault: VAULT_BACKEND is not set under NODE_ENV=production, so no e.firma or API key can be stored',
+  'doctor.vault.dev_in_production': 'VAULT_BACKEND=local-dev under NODE_ENV=production: the development vault keeps its key beside the data and refuses to start',
+  /** `file` is a path shown as an example; the two commands are as typed. */
+  'doctor.vault.choose_fix': '{command}, then VAULT_BACKEND=local-file, VAULT_DIR and VAULT_KEY_FILE in the environment (or VAULT_BACKEND=aws-secrets-manager)',
+  'doctor.vault.unknown': 'VAULT_BACKEND={backend} is not a backend: use local-file, aws-secrets-manager or, in development, local-dev',
+  'doctor.vault.unset': 'VAULT_BACKEND={backend} needs {variable}, which is not set',
+  /** `detail` is the reason the backend gives. */
+  'doctor.vault.unusable': 'the backend {backend} does not answer: {detail}',
+  'doctor.vault.refused': 'the backend local-file refuses its key: {reason}',
+  'doctor.vault.refused_fix': 'put the right key file in VAULT_KEY_FILE (one of its offline copies if it was lost), then run mnemosine doctor again',
+  'doctor.vault.ok_key': '{backend}, key id {id}',
+  'doctor.vault.ok_dev': 'local-dev, for development only',
+  'doctor.vault.refs_ok': '{summary} · {count, plural, one {# active credential, found} other {# active credentials, all found}}',
+  /** Another backend: only the backend each row names was compared. */
+  'doctor.vault.refs_not_looked_up': '{summary} · {count, plural, one {# active credential, not looked up} other {# active credentials, not looked up}} in this backend',
+  'doctor.vault.refs_blind': '{summary} · the credentials of {count, plural, one {# tenant} other {# tenants}} could not be read, so nothing is said about them',
+  'doctor.vault.refs_blind_fix': 'check the database connection and the migrations, then run mnemosine doctor again',
+  /** `list` is up to three groups, each `count reason (names)`, joined by «; ». */
+  'doctor.vault.refs_lost': '{summary} · {count} of {total} active credential(s) cannot be used: {list}',
+  'doctor.vault.refs_lost_fix':
+    'restore the VAULT_DIR folder of the same date as the database, finish a rotation that was interrupted, or load each credential again (mnemosine sat cred add)',
+  'doctor.vault.ref.missing': '{count} not in the vault ({names})',
+  'doctor.vault.ref.unreadable': '{count} with a damaged file ({names})',
+  'doctor.vault.ref.other_key': '{count} under another key ({names})',
+  'doctor.vault.ref.other_version': '{count} with a file of another date ({names})',
+  'doctor.vault.ref.other_backend': '{count} stored in another backend ({names})',
+  'doctor.check.vault_backend_usable': 'Vault of secrets',
+  // ---- end of MNE-001-969 ----
   // ---- MNE-001-1204 · inventory cost engine, part 3 of 14: the key inventory_cost_formula, the LIFO refusals and the item master (issue #1464) ----
   'policy.inventory_cost_formula.question': 'Which cost formula do the entity\'s interchangeable inventory items use?',
   'policy.inventory_cost_formula.impact':
