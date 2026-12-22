@@ -1737,6 +1737,8 @@ export const EN = {
   'help.inventory.count.record.option.json': 'JSON output',
   'help.inventory.count.record.footer':
     'The count is compared with the units the movements of the item hold at that date. If they match, nothing is written. A shortage is proposed as shrinkage, at what the sale of those units would cost by the formula of the item; a surplus at its current unit cost. Both go against the account of the ajuste_inventario role. The VAT (IVA) of a shortage is not computed in release 1.0, and the draft says so. Approving the draft in mnemosine review posts the entry and moves the units together; it is refused if the item moved after the count was recorded.\n\nExamples:\n  mnemosine inventory count record SODA-600 --counted 145 --as-of 2026-03-31 --source "count sheet 7" --entity "Acme SA"\n  mnemosine inventory count record SODA-600 --counted 145 --as-of 2026-03-31 --source "count sheet 7" --json',
+  'error.INVENTORY_COUNT_NOT_REVERSIBLE':
+    'Entry {entry} adjusted item {code} to a physical count: reversing or voiding it alone would put the amount back on the inventory account while the item keeps the counted units. Correct it with another count of the item at the date you want, mnemosine inventory count record {code} --counted <n> --as-of <date> --source "...": the difference waits as its own draft. Nothing was written.',
   // ---- end of MNE-001-1211 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together (issue #1069) ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':

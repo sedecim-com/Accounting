@@ -8,8 +8,9 @@ import { createInventoryItem } from '../../src/services/inventory/item-service.j
 import { recordInventoryMovements } from '../../src/services/inventory/movement-writer.js';
 import { recordInventoryCount, type CountOutcome } from '../../src/services/inventory/count-record.js';
 import {
-  approveDraft, autoApproveDraftByPolicy, canonicalDraftHash, getDraft, rejectDraft, type DraftPayload, type Reviewer,
+  approveDraft, autoApproveDraftByPolicy, canonicalDraftHash, createDraft, getDraft, rejectDraft, type DraftPayload, type Reviewer,
 } from '../../src/ai/draft-service.js';
+import { reverseJournalEntry, voidJournalEntry } from '../../src/services/accounting/posting.js';
 import { registerInventoryCommand } from '../../src/cli/inventory-command.js';
 import type { AgentContext } from '../../src/ai/context.js';
 
@@ -300,6 +301,66 @@ describe('a correction of the draft', () => {
     const posted = await corrected(draftId, (p) => p.lines.forEach((l) => { if (l.debit) l.account_code = '6100'; }));
     expect(await entryLines(posted.entryId)).toEqual(['1140 0.00/55.00', '6100 55.00/0.00']);
     expect(await cache(id)).toBe('145.0000 / 1595.00');
+  });
+});
+
+describe('the entry of an approved count', () => {
+  /** What the ledger holds on inventory (1140) less what the item holds: it stays the same while both move together. */
+  const gap = async (id: string) =>
+    (await query<{ gap: string }>(
+      `SELECT ((SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)
+                  FROM journal_entry_lines l JOIN journal_entries je ON je.id = l.journal_entry_id JOIN accounts a ON a.id = l.account_id
+                 WHERE je.entity_id = $2 AND je.status = 'posted' AND a.code = '1140')
+               - (SELECT current_value FROM inventory_items WHERE id = $1 AND entity_id = $2))::numeric(19,2)::text AS gap`,
+      [id, f.entityId]
+    )).rows[0].gap;
+
+  it('is neither reversed nor voided alone, naming the item: nothing is written, and another count corrects it', async () => {
+    const id = await caseA('UNDO-1');
+    const tied = await gap(id);
+    const { entryId, entryNumber } = await approveDraft(ctx, drafted(await count('UNDO-1', '145')).id, reviewer);
+    expect(await gap(id)).toBe(tied);
+
+    const before = await written();
+    for (const door of [
+      () => reverseJournalEntry(entryId, f.userId, { reason: 'Miscounted' }),
+      () => voidJournalEntry(entryId, f.userId, 'Miscounted'),
+    ]) {
+      const r = await refusal(door());
+      expect(r).toMatchObject({ code: 'INVENTORY_COUNT_NOT_REVERSIBLE', key: 'error.INVENTORY_COUNT_NOT_REVERSIBLE' });
+      for (const said of [r.en, r.es]) {
+        expect(said).toContain(entryNumber);
+        expect(said).toContain('mnemosine inventory count record UNDO-1');
+      }
+      expect(await written()).toBe(before);
+      expect(await cache(id)).toBe('145.0000 / 1595.00');
+      expect(await gap(id)).toBe(tied);
+    }
+
+    // The shelf did hold 150 on that day: a second count says so, and its own draft brings the five units back.
+    const again = await count('UNDO-1', '150');
+    expect(again).toMatchObject({ difference: '5.0000', value: '55.00' });
+    await approveDraft(ctx, drafted(again).id, reviewer);
+    expect(await cache(id)).toBe('150.0000 / 1650.00');
+    expect(await gap(id)).toBe(tied);
+  });
+
+  it('an approved draft that moved no item still reverses, and so does the entry a sale names', async () => {
+    const lines = [{ account_code: '6100', debit: 100 }, { account_code: '1140', credit: 100 }];
+    const post = async () => {
+      const d = await createDraft(ctx, {
+        payload: { entry_date: '2026-03-25', description: 'An ordinary draft', lines }, confidence: 1, reasoning: 'test', model: 'test-model',
+      });
+      return (await approveDraft(ctx, d.id, reviewer)).entryId;
+    };
+    const plain = await post();
+    await expect(reverseJournalEntry(plain, f.userId, { reason: 'Test' })).resolves.toMatchObject({ reverses_entry_id: plain });
+
+    const named = await post();
+    const id = await caseA('UNDO-2');
+    await recordInventoryMovements(scope(), f.userId, [{ itemId: id, kind: 'sale', date: '2026-03-25', quantity: '-1', journalEntryId: named }]);
+    expect((await movements(id)).map((m) => m.entry)).toContain(named);
+    await expect(reverseJournalEntry(named, f.userId, { reason: 'Test' })).resolves.toMatchObject({ reverses_entry_id: named });
   });
 });
 

@@ -50,6 +50,24 @@ export function itemOfCountDraft(draft: { ai_model: string; payload: { reference
   return REFERENCE_RE.exec(draft.payload.reference ?? '')?.[1] ?? null;
 }
 
+/**
+ * The code of the item an entry adjusted, when a `count_adjustment` movement
+ * names it; null for any other entry. Only that kind: a purchase, a sale, a
+ * return and a re-costing keep their own ways back. posting.ts refuses to
+ * reverse or void the entry alone, since no movement would follow it.
+ */
+export async function countedItemOfEntry(
+  client: pg.PoolClient,
+  entry: { id: string; entity_id: string }
+): Promise<string | null> {
+  const r = await client.query<{ code: string }>(
+    `SELECT i.item_code AS code FROM inventory_movements m JOIN inventory_items i ON i.id = m.item_id AND i.entity_id = m.entity_id
+      WHERE m.entity_id = $1 AND m.journal_entry_id = $2 AND m.kind = 'count_adjustment'`,
+    [entry.entity_id, entry.id]
+  );
+  return r.rows[0]?.code ?? null;
+}
+
 /** What a count draft stores beside its lines; its date is the draft's entry date. */
 export interface CountedUnits {
   counted: string;

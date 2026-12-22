@@ -1486,6 +1486,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.inventory.count.record.option.json': 'salida JSON',
   'help.inventory.count.record.footer':
     'El conteo se compara con las unidades que los movimientos del artículo tienen a esa fecha. Si cuadran, no se escribe nada. Un faltante se propone como merma, a lo que costaría vender esas unidades por la fórmula del artículo; un sobrante, a su costo unitario actual. Los dos van contra la cuenta del rol ajuste_inventario. El IVA de un faltante no se calcula en la versión 1.0, y el borrador lo dice. Aprobar el borrador en mnemosine review contabiliza la póliza y mueve las unidades juntas; se niega si el artículo se movió después de registrar el conteo.\n\nEjemplos:\n  mnemosine inventory count record SODA-600 --counted 145 --as-of 2026-03-31 --source "hoja de conteo 7" --entity "Acme SA"\n  mnemosine inventory count record SODA-600 --counted 145 --as-of 2026-03-31 --source "hoja de conteo 7" --json',
+  'error.INVENTORY_COUNT_NOT_REVERSIBLE':
+    'La póliza {entry} ajustó el artículo {code} a un conteo físico: reversarla o anularla sola devolvería el importe a la cuenta de inventario mientras el artículo conserva las unidades contadas. Corrígelo con otro conteo del artículo a la fecha que quieras, mnemosine inventory count record {code} --counted <n> --as-of <fecha> --source "...": la diferencia espera como su propio borrador. No se escribió nada.',
   // ---- end of MNE-001-1211 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together; see en.ts ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':

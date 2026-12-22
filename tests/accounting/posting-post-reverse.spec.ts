@@ -7,13 +7,14 @@ import type { AccountingError } from '../../src/utils/errors.js';
 // vi.hoisted eleva estas referencias junto con los vi.mock que las capturan:
 // sin esto haría falta un import dinámico (await de nivel superior), que bajo
 // CommonJS es un error de compilación aunque el runtime lo soporte.
-const { arnes, validateJournalEntry, attest, followNoteReversal, refreshAssetCard, disposedAssetOfEntry } = vi.hoisted(() => ({
+const { arnes, validateJournalEntry, attest, followNoteReversal, refreshAssetCard, disposedAssetOfEntry, countedItemOfEntry } = vi.hoisted(() => ({
   arnes: { actual: null as ClienteFalso | null },
   validateJournalEntry: vi.fn(),
   attest: vi.fn(),
   followNoteReversal: vi.fn<(...a: unknown[]) => Promise<JournalEntry[]>>(),
   refreshAssetCard: vi.fn<(...a: unknown[]) => Promise<number>>(),
   disposedAssetOfEntry: vi.fn<(...a: unknown[]) => Promise<string | null>>(),
+  countedItemOfEntry: vi.fn<(...a: unknown[]) => Promise<string | null>>(),
 }));
 
 vi.mock('../../src/database/connection.js', () => ({
@@ -54,6 +55,11 @@ vi.mock('../../src/services/assets/depreciation.js', () => ({
 // MNE-001-879: the asset an entry disposed of, loaded on demand by posting.ts.
 vi.mock('../../src/services/assets/asset-disposal-link.js', () => ({
   disposedAssetOfEntry: (...a: unknown[]) => disposedAssetOfEntry(...a),
+}));
+
+// MNE-001-1211: the item an approved count adjusted, loaded on demand by posting.ts.
+vi.mock('../../src/services/inventory/count-link.js', () => ({
+  countedItemOfEntry: (...a: unknown[]) => countedItemOfEntry(...a),
 }));
 
 import {
@@ -97,6 +103,8 @@ beforeEach(() => {
   refreshAssetCard.mockResolvedValue(1);
   disposedAssetOfEntry.mockReset();
   disposedAssetOfEntry.mockResolvedValue(null);
+  countedItemOfEntry.mockReset();
+  countedItemOfEntry.mockResolvedValue(null);
 });
 
 describe('postJournalEntry · candados', () => {
@@ -476,6 +484,26 @@ describe('reverseJournalEntry · NIF B-1', () => {
     arnes.actual = reglasReversa(asientoFalso({ status: 'posted', source_type: 'bank_fee' } as Partial<JournalEntry>));
     await reverseJournalEntry(ID.asiento, ID.usuario);
     expect(disposedAssetOfEntry).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['reversed', () => reverseJournalEntry(ID.asiento, ID.usuario)],
+    ['voided', () => voidJournalEntry(ID.asiento, ID.usuario, 'Miscounted')],
+  ])('MNE-001-1211 · the entry of an approved count is not %s: refused by key, naming the item, and nothing is written', async (_how, door) => {
+    countedItemOfEntry.mockResolvedValue('SODA-600');
+    const cf = (arnes.actual = reglasReversa(fromDraft()));
+    const err = (await door().catch((e: unknown) => e)) as AccountingError;
+    expect(err).toMatchObject({
+      code: 'INVENTORY_COUNT_NOT_REVERSIBLE',
+      messageKey: { key: 'error.INVENTORY_COUNT_NOT_REVERSIBLE', params: { entry: 'JE-2026-00007', code: 'SODA-600' } },
+    });
+    expect(cf.coincidencias(/INSERT INTO journal_entries|INSERT INTO account_balances|UPDATE journal_entries/)).toHaveLength(0);
+  });
+
+  it('MNE-001-1211 · an entry that did not come from a draft never asks the count link', async () => {
+    arnes.actual = reglasReversa(asientoFalso({ status: 'posted', source_type: 'invoice_cost' } as Partial<JournalEntry>));
+    await reverseJournalEntry(ID.asiento, ID.usuario);
+    expect(countedItemOfEntry).not.toHaveBeenCalled();
   });
 
   // MNE-001-952 · NIF B-1: the reversal of a document's entry is the document's.

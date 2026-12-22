@@ -864,6 +864,19 @@ export async function reverseWithinTransaction(
       );
     }
   }
+  // MNE-001-1211: nor is the entry of an approved physical count. No part of
+  // #1464 reverses its movement, so the ledger would take the units back while
+  // the item stays adjusted. Another count of the item corrects it.
+  if (entry.source_type === 'ai_draft') {
+    const { countedItemOfEntry } = await import('../inventory/count-link.js');
+    const code = await countedItemOfEntry(client, entry);
+    if (code) {
+      throw new AccountingError(
+        'INVENTORY_COUNT_NOT_REVERSIBLE',
+        { key: 'error.INVENTORY_COUNT_NOT_REVERSIBLE', params: { entry: entry.entry_number, code } }
+      );
+    }
+  }
 
   const linesResult = await client.query<JournalEntryLine>(
     'SELECT * FROM journal_entry_lines WHERE journal_entry_id = $1 ORDER BY line_number',
