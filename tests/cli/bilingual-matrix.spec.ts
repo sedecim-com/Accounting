@@ -201,6 +201,8 @@ const TOP_LEVEL: Record<string, string> = {
   diot: '',
   // MNE-001-060: the filing family (catalog §5.21); its Spanish alias is the registry's.
   filing: 'declaracion',
+  // #1321: the obligations of a month (catalog §5.21, REGISTRY).
+  obligation: 'obligacion',
   // MNE-001-457: the annual return's family (catalog §5.21, registry :262).
   annual: 'anual',
   // MNE-001-298: PTU is the abbreviation in both languages (registry R2), as isn.
@@ -343,6 +345,7 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   statement: { equity: 'capital' },
   // MNE-001-874: the ties between the statements.
   'tie-out': { check: 'verificar' },
+  obligation: { list: 'listar' },
   subscription: { delivery: 'entrega' },
   // F05b: los tres sustantivos del cotejo. `match` es OBJETO aquí (el cotejo),
   // no acto: el verbo `cotejar` sigue reservado para `bank transaction match`.

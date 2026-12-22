@@ -28,6 +28,9 @@ import { ConflictError, NotFoundError, ValidationError } from '../../utils/error
 //   · filedReturnInForce reads the last link of a period's chain: an amended
 //     return («complementaria», CFF art. 32) replaces the one before it, and
 //     the return in force is the one nobody replaces.
+//   · filedChainOf (#1321) reads, for the obligations of a month, what the
+//     chain says as a whole: when its first return was filed and what all of
+//     them paid.
 //   · balancesInFavorBefore (MNE-001-386) reads, for the IVA workpaper, each
 //     earlier balance and what was already credited, compensated or asked
 //     back from it.
@@ -252,6 +255,50 @@ export async function filedReturnInForce(
   if (r.rows.length === 0) throw new NotFoundError('Entity', scope.entityId);
   const row = r.rows[0];
   return row.id ? (row as FiledReturn) : null;
+}
+
+/** What the whole chain of a month says that its return in force alone does not. */
+export interface FiledChain {
+  /** The first return of the month: the day it was filed says whether the month was filed in time. */
+  firstFiledOn: string;
+  firstAcknowledgement: string;
+  firstAmountPayable: string;
+  /** Each payment a return of the chain records with its own capture line, oldest first. */
+  payments: Array<{ on: string; amount: string }>;
+  /** Their sum, two decimals. */
+  amountPaid: string;
+}
+
+/**
+ * The chain of a month, original and amendments: an amendment is filed after
+ * the due day by nature and pays only the difference, so neither lateness nor
+ * the payment is read from the return in force alone. Null when the entity
+ * recorded nothing for the month, or is not of the scope's tenant.
+ */
+export async function filedChainOf(
+  scope: EntityScope,
+  obligation: FiledReturnObligation,
+  period: string,
+  client?: pg.PoolClient
+): Promise<FiledChain | null> {
+  assertPeriod(period);
+  const r = await run(client)<Pick<FiledReturn, 'filedOn' | 'acknowledgementNumber' | 'amountPayable' | 'amountPaid' | 'paidOn'>>(
+    `${RETURN_SELECT}
+       JOIN legal_entities le ON le.id = r.entity_id AND le.tenant_id = $2
+      WHERE r.entity_id = $1 AND r.obligation = $3 AND r.period = $4::date
+      ORDER BY r.seq`,
+    [scope.entityId, scope.tenantId, obligation, `${period}-01`]
+  );
+  const first = r.rows[0];
+  if (!first) return null;
+  const payments = r.rows
+    .flatMap((x) => (x.paidOn !== null && x.amountPaid !== null ? [{ on: x.paidOn, amount: x.amountPaid }] : []))
+    .sort((a, b) => a.on.localeCompare(b.on));
+  return {
+    firstFiledOn: first.filedOn, firstAcknowledgement: first.acknowledgementNumber,
+    firstAmountPayable: first.amountPayable, payments,
+    amountPaid: payments.reduce((sum, x) => sum.plus(x.amount), new Decimal(0)).toFixed(2),
+  };
 }
 
 /** An earlier period's balance in favour, with what the record says was already done with it. */

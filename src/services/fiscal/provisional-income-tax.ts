@@ -690,16 +690,22 @@ export async function buildProvisionalIncomeTaxWorkpaper(
  * unapplied collection, and is ignored when it is the opening balance or
  * applies the withholding against a tax. The sum per entry is the report
  * layer's (MNE-001-622), read on the builder's client.
+ *
+ * `side` is where the accounts live. On `payable` (#1321) they are what the
+ * entity withheld to others and owes: a withholding credits them, and the
+ * entry that remits it to the SAT is what is ignored.
  */
-async function withheldInRange(
+export async function withheldInRange(
   client: pg.PoolClient,
   entityId: string,
   accountIds: string[],
   from: string,
-  through: string
+  through: string,
+  side: 'favor' | 'payable' = 'favor'
 ): Promise<{ accounts: Array<{ code: string; amount: Decimal }>; entryIds: string[] }> {
   if (accountIds.length === 0) return { accounts: [], entryIds: [] };
-  const rows = await queryWithholdingNetByEntry(entityId, accountIds, from, through, client);
+  const rows = (await queryWithholdingNetByEntry(entityId, accountIds, from, through, client))
+    .map((r) => (side === 'favor' ? r : { ...r, net: new Decimal(r.net).negated().toString() }));
   const entryNet = new Map<string, Decimal>();
   const entry = new Map<string, (typeof rows)[number]>();
   for (const r of rows) {
