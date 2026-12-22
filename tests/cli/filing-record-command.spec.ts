@@ -68,6 +68,15 @@ describe('parseFilingRecord', () => {
     });
   });
 
+  it('MNE-001-912 part 2 · the DIOT and the electronic accounting state no amount; a shared submission is said', () => {
+    const filed = { period: '2026-06', filedOn: '2026-07-17', acuse: 'OP-SYN-X' };
+    const base = { period: '2026-06', filedOn: '2026-07-17', acknowledgementNumber: 'OP-SYN-X' };
+    expect(parseFilingRecord({ ...filed, form: 'diot' })).toEqual({ ...base, obligation: 'diot' });
+    expect(parseFilingRecord({ ...filed, form: 'e-accounting' })).toEqual({ ...base, obligation: 'e_accounting' });
+    expect(parseFilingRecord({ ...filed, form: 'ieps', payable: '80.00', sameSubmission: true }))
+      .toEqual({ ...base, obligation: 'ieps_monthly', amountPayable: '80.00', sameSubmission: true });
+  });
+
   it('MNE-001-912 part 2 · --form withholdings is the remittance of the month, with the part of it that is IVA', () => {
     const march = { form: 'withholdings', period: '2026-03', filedOn: '2026-04-17', acuse: 'OP-SYN-RET0301', payable: '2067.00', withheldVat: '1067.00' };
     expect(parseFilingRecord(march)).toEqual({
@@ -86,7 +95,8 @@ describe('parseFilingRecord', () => {
 
   it.each<[string, Record<string, unknown>, string]>([
     ['no --form', { form: undefined }, 'filing.record.form_invalid'],
-    ['a return this leaf does not record', { form: 'diot' }, 'filing.record.form_invalid'],
+    ['a return this leaf does not record', { form: 'annual' }, 'filing.record.form_invalid'],
+    ['an amount on a return that only informs', { form: 'diot' }, 'filing.record.informative_amount'],
     ['no --period', { period: undefined }, 'filing.record.period_invalid'],
     ['a period that is not a month', { period: '2026-13' }, 'filing.record.period_invalid'],
     ['no --filed-on', { filedOn: undefined }, 'filing.record.date_invalid'],

@@ -6,6 +6,7 @@ import { withTransaction } from '../database/connection.js';
 import { entityScope } from '../database/scope.js';
 import { t } from '../i18n/index.js';
 import {
+  INFORMATIVE_OBLIGATIONS,
   recordFiledReturn,
   type CreditLeftOut,
   type FiledReturnFiling,
@@ -39,9 +40,14 @@ import {
 // records a provisional ISR return the same way (MNE-001-912), without
 // `--credit`: the ISR workpaper reads from it the earlier payments of the
 // year (LISR art. 14 fr. III). `--form withholdings` records the month's
-// remittance of the ISR and IVA withheld (part 2, migration 407), with
+// remittance of the ISR and IVA withheld (part 2, migration 408), with
 // `--withheld-vat`, the part of `--payable` that is IVA, and with neither
-// `--credit` nor `--in-favor` (LIVA art. 1o.-A). It writes
+// `--credit` nor `--in-favor` (LIVA art. 1o.-A). `--form ieps` records the
+// monthly IEPS, and `--form diot` and `--form e-accounting` two returns that
+// only inform: neither takes an amount. Returns declared in one submission
+// share its operation number, and every one after the first says so with
+// `--same-submission`: without it a number another return holds is refused,
+// because it is usually the wrong one. It writes
 // through recordFiledReturn (MNE-001-576) into the append-only record of
 // migration 337: one new row per filed return, never an upsert. Nothing is
 // sent to the SAT.
@@ -97,12 +103,15 @@ interface Opts {
   // quoted key mirrors that contract; it is not a name this code chose.
   'acuse'?: string;
   payable?: string; inFavor?: string; withheldVat?: string; paid?: string; paidOn?: string; credit?: string[];
-  replaces?: string;
+  replaces?: string; sameSubmission?: boolean;
   dryRun?: boolean;
 }
 
 /** The forms this leaf records, as typed, and the obligation of the record each one is. */
-const OBLIGATION_OF = { iva: 'iva_monthly', isr: 'isr_provisional', withholdings: 'withholdings' } as const;
+const OBLIGATION_OF = {
+  iva: 'iva_monthly', isr: 'isr_provisional', withholdings: 'withholdings', ieps: 'ieps_monthly',
+  diot: 'diot', 'e-accounting': 'e_accounting',
+} as const;
 const FORMS = Object.keys(OBLIGATION_OF) as Array<keyof typeof OBLIGATION_OF>;
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 /** DECIMAL(19,2) of migration 337: up to seventeen digits before the point and two after. */
@@ -147,6 +156,14 @@ export function parseFilingRecord(opts: Opts): FilingCapture {
   if (opts.captureLine !== undefined && opts.captureLine.trim() === '') {
     throw usageError({ key: 'filing.record.capture_line_blank' });
   }
+  const sameSubmission = opts.sameSubmission ? { sameSubmission: true } : {};
+  if (INFORMATIVE_OBLIGATIONS.includes(OBLIGATION_OF[form])) {
+    const stated = ([['--payable', opts.payable], ['--in-favor', opts.inFavor], ['--withheld-vat', opts.withheldVat],
+      ['--capture-line', opts.captureLine], ['--paid', opts.paid], ['--paid-on', opts.paidOn], ['--credit', opts.credit],
+    ] as const).find(([, value]) => value !== undefined);
+    if (stated) throw usageError({ key: 'filing.record.informative_amount', params: { flag: stated[0], form } });
+    return { obligation: OBLIGATION_OF[form], period, filedOn, acknowledgementNumber, ...sameSubmission };
+  }
   if (opts.payable !== undefined && opts.inFavor !== undefined) throw usageError({ key: 'filing.record.result_both' });
   if (opts.payable === undefined && opts.inFavor === undefined) throw usageError({ key: 'filing.record.result_required' });
   const amountPayable = amount('--payable', opts.payable);
@@ -171,6 +188,7 @@ export function parseFilingRecord(opts: Opts): FilingCapture {
     ...(withheldVatPayable === undefined ? {} : { withheldVatPayable }),
     ...(amountPaid === undefined ? {} : { amountPaid, paidOn }),
     ...(credits.length === 0 ? {} : { credits }),
+    ...sameSubmission,
   };
 }
 
@@ -240,6 +258,7 @@ function registerLeaf(family: Command, deps: FilingRecordDeps, name: keyof typeo
   if (name === 'correct') optionByKey(leaf, '--replaces <acuse>', 'help.filing.correct.option.replaces');
   optionByKey(leaf, '--filed-on <date>', 'help.filing.record.option.filed_on');
   optionByKey(leaf, '--acuse <number>', 'help.filing.record.option.acuse');
+  optionByKey(leaf, '--same-submission', 'help.filing.record.option.same_submission');
   optionByKey(leaf, '--capture-line <line>', 'help.filing.record.option.capture_line');
   optionByKey(leaf, '--payable <amount>', 'help.filing.record.option.payable');
   optionByKey(leaf, '--in-favor <amount>', 'help.filing.record.option.in_favor');

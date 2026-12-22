@@ -7065,6 +7065,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'ledger.period.reopen.filed.obligation.iva_monthly': 'IVA mensual',
   'ledger.period.reopen.filed.obligation.isr_provisional': 'pago provisional de ISR',
   'ledger.period.reopen.filed.obligation.withholdings': 'retenciones',
+  'ledger.period.reopen.filed.obligation.ieps_monthly': 'IEPS mensual',
+  'ledger.period.reopen.filed.obligation.diot': 'operaciones con terceros (DIOT)',
+  'ledger.period.reopen.filed.obligation.e_accounting': 'contabilidad electrónica',
   'ledger.period.reopen.filed.return_type.original': 'normal',
   'ledger.period.reopen.filed.return_type.amended': 'complementaria',
   'ledger.period.reopen.filed.kind.catalogo': 'catálogo de cuentas',
@@ -9018,11 +9021,13 @@ export const ES: Record<keyof typeof EN, string> = {
   // ==== end of MNE-001-914 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
-    'Registra una declaración mensual de IVA, de ISR provisional o de retenciones ya presentada en el portal del SAT: su acuse, lo que quedó a cargo o a favor, su pago y, en el IVA, los saldos que acreditó',
-  'help.filing.record.option.form': 'qué declaración es: {forms} (iva el IVA mensual, isr el ISR provisional, withholdings el ISR y el IVA retenidos que se enteraron)',
+    'Registra una declaración mensual ya presentada en el portal del SAT (IVA, ISR provisional, retenciones, IEPS, DIOT o contabilidad electrónica): su acuse, lo que quedó a cargo o a favor, su pago y, en el IVA, los saldos que acreditó',
+  'help.filing.record.option.form': 'qué declaración es: {forms} (iva el IVA mensual, isr el ISR provisional, withholdings el ISR y el IVA retenidos que se enteraron, ieps el IEPS mensual, diot la información de proveedores, e-accounting la balanza enviada)',
   'help.filing.record.option.period': 'mes que cubre la declaración',
   'help.filing.record.option.filed_on': 'día en que se presentó (AAAA-MM-DD), después de que termina su mes',
   'help.filing.record.option.acuse': 'número de operación del acuse: así nombra el registro a esta declaración',
+  'help.filing.record.option.same_submission':
+    'esta declaración fue en el mismo envío que otra ya registrada, con el mismo número de operación; sin esta bandera se rechaza un número que ya tiene otra declaración',
   'help.filing.record.option.capture_line': 'línea de captura del pago, cuando la declaración tiene algo que pagar',
   'help.filing.record.option.payable': 'importe a cargo que dejó la declaración, hasta dos decimales (0 para una declaración en ceros)',
   'help.filing.record.option.in_favor': 'saldo a favor que dejó la declaración, hasta dos decimales; nunca junto con --payable',
@@ -9052,6 +9057,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.record.result_required': 'Di qué dejó la declaración: --payable <importe> o --in-favor <importe> (--payable 0 para una declaración en ceros). No se escribió nada.',
   'filing.record.result_both': 'Una declaración deja un importe a cargo o un saldo a favor, nunca los dos: da --payable o --in-favor, no ambos. No se escribió nada.',
   'filing.record.amount_invalid': '{flag} "{value}" no es un importe: usa cero o más, con a lo más dos decimales y sin separador de miles (por ejemplo 5000.00). No se escribió nada.',
+  'filing.record.informative_amount': 'Una declaración de --form {form} sólo informa: no tiene nada que pagar ni saldo, así que {flag} no va con ella. No se escribió nada.',
   'filing.record.withheld_vat_required': 'Falta --withheld-vat: di cuánto de --payable es IVA retenido a proveedores (--withheld-vat 0 si la declaración sólo enteró ISR). No se escribió nada.',
   'filing.record.payment_incomplete': 'Falta {missing}: un pago dice lo que se pagó (--paid) y el día (--paid-on). No se escribió nada.',
   'filing.record.credit_invalid': '--credit "{value}" no es válido: usa <acuse>:<importe>, el acuse de la declaración anterior y el importe acreditado (por ejemplo OP-0701:3000.00). No se escribió nada.',
@@ -9061,7 +9067,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.record.recorded': 'Registrada: {acuse} es la declaración vigente de {period}. No se envió nada al SAT.',
   // ==== MNE-001-629 · filing correct (issue #308) ====
   'help.filing.correct.description':
-    'Registra una declaración complementaria mensual de IVA, de ISR provisional o de retenciones ya presentada en el portal del SAT, ligada a la declaración que sustituye; las dos se conservan',
+    'Registra una declaración complementaria mensual ya presentada en el portal del SAT, ligada a la declaración que sustituye; las dos se conservan',
   'help.filing.correct.option.replaces': 'acuse de la declaración vigente que ésta sustituye: la última presentada de ese mes',
   'help.filing.correct.footer':
     'Esto registra una complementaria que una persona ya presentó (CFF art. 32). No envía nada al SAT.\n' +
@@ -9455,6 +9461,11 @@ export const ES: Record<keyof typeof EN, string> = {
   'filed_return.withheld_vat_not_for_obligation': 'Una declaración {obligation} no dice IVA retenido a proveedores: ése se entera con la declaración de retenciones del mes. No se escribió nada.',
   'filed_return.withheld_vat_above_payable': 'El IVA retenido, {withheldVat}, es parte del importe a cargo, {payable}: no puede ser mayor. No se escribió nada.',
   'filed_return.withholdings_in_favor': 'Un entero de retenciones no deja saldo a favor: contra él no se acredita, compensa ni disminuye nada (LIVA art. 1o.-A). No se escribió nada.',
+  'filed_return.informative_states_no_amount': 'Una declaración {obligation} sólo informa: no dice importe a cargo, saldo a favor, línea de captura ni pago. No se escribió nada.',
+  'filed_return.number_held_by_another': 'El número de operación {acknowledgement} ya es el de la declaración {holder} de {period}. Revisa el acuse: si este impuesto se declaró en ese mismo envío, dilo con --same-submission. No se escribió nada.',
+  'filed_return.number_of_another_submission': 'El número de operación {acknowledgement} ya es el de la declaración {holder} de {period}, y una declaración {apart} siempre es un envío aparte, con su propio número. Revisa el acuse. No se escribió nada.',
+  'filed_return.submission_differs': 'El número de operación {acknowledgement} es el de la declaración {holder}, registrada con {recorded}; ésta dice {given}. Un envío tiene un solo mes, una sola fecha de presentación y una sola línea de captura: revisa el acuse. No se escribió nada.',
+  'filed_return.submission_unknown': 'Ninguna otra declaración de esta entidad tiene el número de operación {acknowledgement}, así que no hay envío que compartir. Revisa el número; en la primera declaración de un envío, deja fuera --same-submission. No se escribió nada.',
   'filed_return.obligation_invalid': '"{value}" no es una obligación del registro de declaraciones presentadas: usa {obligations}.',
   'filed_return.period_invalid': '"{value}" no es un mes: usa AAAA-MM (por ejemplo 2026-08).',
   'filed_return.filed_on_not_a_day': 'La fecha de presentación "{value}" no es un día real: usa AAAA-MM-DD (por ejemplo 2026-09-15). No se escribió nada.',

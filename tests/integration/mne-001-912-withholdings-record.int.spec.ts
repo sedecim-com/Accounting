@@ -5,12 +5,12 @@ import { entityScope } from '../../src/database/scope.js';
 import { registerFilingRecordCommand } from '../../src/cli/filing-record-command.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { periodFiledRecord } from '../../src/services/accounting/period-filed-record.js';
-import { filedReturnInForce } from '../../src/services/fiscal/filed-returns.js';
+import { filedReturnInForce, recordFiledReturn } from '../../src/services/fiscal/filed-returns.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 
 // ============================================================
 // MNE-001-912, part 2 (#1321) · THE MONTH'S REMITTANCE OF WITHHOLDINGS IS THE
-// THIRD OBLIGATION OF THE RECORD OF FILED RETURNS (migration 407)
+// THIRD OBLIGATION OF THE RECORD OF FILED RETURNS (migration 408)
 //
 // March: 1,066.67 of IVA and 1,000.00 of ISR withheld on fees of 10,000.00.
 // A return is filed in whole pesos (CFF art. 20), so it remits 1,067.00 and
@@ -18,7 +18,8 @@ import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 // pays that difference with its own capture line. Every return is invented.
 //
 // April is filed in one submission, as the SAT's monthly return allows: IVA,
-// ISR and withholdings under one operation number and one capture line.
+// ISR and withholdings under one operation number and one capture line. June
+// is every monthly return of an IEPS taxpayer, and the numbers mistyped on it.
 // ============================================================
 
 let f: Fixture;
@@ -130,8 +131,9 @@ describe('filing record --form withholdings', () => {
       isr: { ...ALL, form: 'isr', payable: '500.00', paid: '500.00', 'paid-on': '2026-05-17', 'capture-line': 'LC-SYN-ALL0401' },
       withholdings: { ...MARCH, ...ALL, 'paid-on': '2026-05-17', 'capture-line': 'LC-SYN-ALL0401' },
     };
+    const together = ['--json', '--same-submission'];
     for (const [name, flags] of Object.entries(forms)) {
-      const r = await cli('record', flags, ['--json']);
+      const r = await cli('record', flags, name === 'iva' ? ['--json'] : together);
       expect(r.exitCode, `${name}: ${r.err}`).toBe(0);
       expect(r.row).toMatchObject({ acuse: 'OP-SYN-ALL0401', period: '2026-04' });
     }
@@ -154,7 +156,7 @@ describe('filing record --form withholdings', () => {
     const amended = { 'filed-on': '2026-06-01', acuse: 'OP-SYN-ALL0402', replaces: 'OP-SYN-ALL0401' };
     const iva = await cli('correct', { ...forms.iva, ...amended, 'in-favor': '800.00' }, ['--json']);
     expect(iva.exitCode, iva.err).toBe(0);
-    const ret = await cli('correct', { ...forms.withholdings, ...amended, payable: '2267.00', paid: '200.00', 'paid-on': '2026-06-01' }, ['--json']);
+    const ret = await cli('correct', { ...forms.withholdings, ...amended, payable: '2267.00', paid: '200.00', 'paid-on': '2026-06-01' }, together);
     expect(ret.exitCode, ret.err).toBe(0);
     expect(await inForce()).toEqual({
       iva_monthly: 'OP-SYN-ALL0402 0.00 800.00', isr_provisional: 'OP-SYN-ALL0401 500.00 0.00', withholdings: 'OP-SYN-ALL0402 2267.00 0.00',
@@ -169,4 +171,53 @@ describe('filing record --form withholdings', () => {
          FROM filed_tax_return_credits c JOIN filed_tax_returns s ON s.id = c.source_return_id WHERE c.entity_id = $1`, [f.entityId]);
     expect(source.rows).toEqual([{ obligation: 'iva_monthly', ack: 'OP-SYN-ALL0402', balance: '800.00', amount: '800.00' }]);
   }, 60_000);
+
+  it('every monthly return is kept, and a number typed on the wrong one is refused', async () => {
+    const june = { period: '2026-06', 'filed-on': '2026-07-17' };
+    const ALL = { ...june, acuse: 'OP-SYN-ALL0601', 'capture-line': 'LC-SYN-ALL0601' };
+    const ok = async (flags: Record<string, string | undefined>, extra: string[] = []) => {
+      const r = await cli('record', flags, ['--json', ...extra]);
+      expect(r.exitCode, r.err).toBe(0);
+      return r.row;
+    };
+    const refused = async (flags: Record<string, string | undefined>, text: string, extra: string[] = []) => {
+      const r = await cli('record', flags, extra);
+      expect([r.exitCode, r.err]).toEqual([4, expect.stringContaining(text)]);
+    };
+    await ok({ ...ALL, form: 'iva', payable: '900.00' });
+
+    // The IVA's number typed on the ISR: refused until the person says it is one submission, and then only if it is.
+    const isr = { ...ALL, form: 'isr', payable: '500.00' };
+    await refused(isr, 'OP-SYN-ALL0601 is already the iva_monthly return of 2026-06');
+    await refused({ ...isr, 'filed-on': '2026-07-16' }, 'recorded with 2026-07-17; this return says 2026-07-16', ['--same-submission']);
+    await refused({ ...isr, 'capture-line': 'LC-SYN-OTHER' }, 'recorded with LC-SYN-ALL0601; this return says LC-SYN-OTHER', ['--same-submission']);
+    await refused({ ...isr, period: '2026-05' }, 'recorded with 2026-06; this return says 2026-05', ['--same-submission']);
+    await refused({ ...isr, acuse: 'OP-SYN-ALL0610' }, 'No other return of this entity has the operation number OP-SYN-ALL0610', ['--same-submission']);
+    await ok(isr, ['--same-submission']);
+    await ok({ ...ALL, form: 'withholdings', payable: '300.00', 'withheld-vat': '100.00' }, ['--same-submission']);
+    expect(await ok({ ...ALL, form: 'ieps', payable: '80.00' }, ['--same-submission'])).toMatchObject({ form: 'ieps', payable: '80.00' });
+
+    // The DIOT and the electronic accounting are submissions of their own, and state no amount.
+    await refused({ ...june, form: 'diot', acuse: 'OP-SYN-ALL0601' }, 'always a submission of its own', ['--same-submission']);
+    await ok({ ...june, form: 'diot', acuse: 'OP-SYN-DIOT0601' });
+    expect(await ok({ ...june, form: 'e-accounting', acuse: 'OP-SYN-CE0601' })).toMatchObject({ form: 'e-accounting', payable: '0.00', paid: null });
+
+    const period = (await query<{ id: string }>(
+      `SELECT id FROM fiscal_periods WHERE entity_id = $1 AND start_date = '2026-06-01' LIMIT 1`, [f.entityId])).rows[0];
+    expect((await periodFiledRecord(entityScope(f.tenantId, f.entityId), period.id)).filed_returns.map((x) => x.obligation))
+      .toEqual(['diot', 'e_accounting', 'ieps_monthly', 'isr_provisional', 'iva_monthly', 'withholdings']);
+    await expect(query(
+      `INSERT INTO filed_tax_returns (entity_id, obligation, period, return_type, filed_on, acknowledgement_number, amount_payable)
+       VALUES ($1, 'diot', '2026-07-01', 'original', '2026-08-17', 'OP-SYN-RAW-DIOT', 1)`, [f.entityId]))
+      .rejects.toThrow(/filed_tax_return_informative_pays_nothing/);
+  }, 60_000);
+
+  it('two returns written at once under one number do not pass each other', async () => {
+    const july = { period: '2026-07', 'filed-on': '2026-08-17', acuse: 'OP-SYN-RACE', payable: '10.00' };
+    const done = await Promise.allSettled((['iva_monthly', 'isr_provisional'] as const).map((obligation) =>
+      recordFiledReturn(entityScope(f.tenantId, f.entityId), {
+        obligation, period: july.period, filedOn: july['filed-on'], acknowledgementNumber: july.acuse, amountPayable: july.payable,
+      })));
+    expect(done.map((x) => x.status).sort()).toEqual(['fulfilled', 'rejected']);
+  });
 });
