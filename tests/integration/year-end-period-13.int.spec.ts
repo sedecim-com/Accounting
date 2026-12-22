@@ -4,7 +4,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {
-  acceptSealOverUnsealedMonths, crearInquilino, closeOverEarlierOpenPeriods, type Fixture,
+  acceptSealOverUnsealedMonths, sealYearWithoutAttestations, crearInquilino, closeOverEarlierOpenPeriods, type Fixture,
 } from './helpers/tenant-fixture.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
@@ -139,6 +139,7 @@ describe('the annual close posts into period 13 and the closing balance can be g
     // December is only soft closed: posting may still reach it, which is
     // exactly when a closing entry dated December 31 would fall into it.
     await acceptSealOverUnsealedMonths(f);
+    await sealYearWithoutAttestations(f);
     await softClosePeriod(periods.get(12)!, f.entityId, f.userId);
     await softClosePeriod(periods.get(13)!, f.entityId, f.userId);
     await hardClosePeriod(periods.get(13)!, f.entityId, f.userId, 'year-end close');

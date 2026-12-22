@@ -165,6 +165,7 @@ export const EN = {
     'The close did not leave the fiscal year at zero, but all that is left is a fraction of a cent: {count} income-statement account(s) keep less than the minor unit of the currency ({detail}), left by entries posted at four decimals, and the sweep posts whole cents. The whole close was rolled back and the period is still open (policy severidad_resultado_sin_barrer). mnemosine ledger subcent list names every balance with a fraction, and mnemosine ledger subcent correct leaves one adjusting draft: post it with entry post and close again.',
   'error.YEAR_MONTHS_NOT_SEALED':
     '{period} seals the fiscal year and {count, plural, one {another of its periods is} other {# of its other periods are}} not hard-closed: {periods}. A period that is not hard-closed still takes entries, and none posted after the seal would be swept. Hard-close {count, plural, one {it} other {them, oldest first}} with mnemosine close --period <period> --hard, or declare that the firm seals over them: mnemosine pending define year_seal_with_unsealed_months accept_unsealed.',
+  'error.FISCAL_YEAR_NOT_FOUND': 'The entity has no fiscal year {year}.',
   // posting.ts
   'error.SOD_QUIEN_CREA_NO_POSTEA.apply':
     '{reference}: the segregation-of-duties policy requires that whoever applies it is not whoever prepared it. Have another user apply it, or adjust the policy segregacion_de_funciones with mnemosine pending.',
@@ -1169,9 +1170,10 @@ export const EN = {
   // ---- end of MNE-001-928 ----
   // ---- MNE-001-1029 · the payroll CFDI states SalarioDiarioIntegrado (issue #92) ----
   // An item of `error.VALIDATION_ERROR.payroll.cfdi_parties_missing`, as MNE-001-928's: `state` is `missing` or
-  // `invalid`, and `value` is what is recorded. The command, the flag and the XML attribute are literals.
+  // `invalid`, and `value` is what is recorded. The command, the flag and the XML attributes are literals.
+  // MNE-001-1064 (#1340): the same datum fills SalarioBaseCotApor, so the item names both attributes.
   'payroll.cfdi.party.employee_sbc':
-    'the integrated daily wage of employee {employee} (SalarioDiarioIntegrado, the SBC the IMSS quotas are computed on, ' +
+    'the integrated daily wage of employee {employee} (SalarioBaseCotApor and SalarioDiarioIntegrado, the SBC the IMSS quotas are computed on, ' +
     'which goes with the employer registration of a contract 01 to 08){state, select, invalid {, recorded as "{value}"} other {}}, ' +
     'set with `mnemosine employee edit {employee} --sbc <amount>`',
   // ---- end of MNE-001-1029 ----
@@ -1561,7 +1563,7 @@ export const EN = {
     'Take an asset off the books, scrapped, donated, lost or sold: leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the result, a loss with no proceeds, a gain or a loss on a sale',
   'help.asset.dispose.option.date': 'the day the asset left (YYYY-MM-DD): not after today, not before it was acquired; the draft is dated that day',
   'help.asset.dispose.footer':
-    'Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`, a sale included. A sale charges its proceeds, without VAT, to the account given, and books what they exceed or fall short of the book value as a gain (utilidad_venta_activo) or a loss (perdida_baja_activo). With --cfdi-uuid the price and the VAT come from the CFDI the entity issued for the sale: the draft charges the total received, credits the VAT to iva_trasladado and takes the CFDI, so cfdi post will not book it as a second sale. With --proceeds the VAT is not in the entry, and on Mexican books the sale declares its treatment with --vat-treatment: a company\'s sale of a used asset is taxed (LIVA art. 9o. fr. IV), so only exempt_land (the land, fr. I) and exempt_housing (a building used as a dwelling, fr. II) go without VAT, and cfdi_to_follow leaves the sale named in the IVA workpaper of its month, its VAT pending, until its CFDI is linked. The fiscal gain is in neither.\n' +
+    'Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`, a sale included. A sale charges its proceeds, without VAT, to the account given, and books what they exceed or fall short of the book value as a gain (utilidad_venta_activo) or a loss (perdida_baja_activo). With --cfdi-uuid the price and the VAT come from the CFDI the entity issued for the sale: the draft charges the total received, credits the VAT to iva_trasladado and takes the CFDI, so cfdi post will not book it as a second sale. With --proceeds the VAT is not in the entry, and on Mexican books the sale declares its treatment with --vat-treatment: a company\'s sale of a used asset is taxed (LIVA art. 9o. fr. IV), so only exempt_land (the land, fr. I) and exempt_housing (a building used as a dwelling, fr. II) go without VAT, and cfdi_to_follow leaves the sale named in the IVA workpaper of its month, its VAT pending, until its CFDI is linked: once the sale is approved, with asset sale apply. The fiscal gain is in neither.\n' +
     '\nExamples:\n' +
     '  A van written off after an accident; see the draft first, writing nothing:\n' +
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance" --dry-run\n' +
@@ -1783,8 +1785,43 @@ export const EN = {
     'with --proceeds on Mexican books, how the sale stands before the VAT: exempt_land (LIVA art. 9o. fr. I), exempt_housing (fr. II) or cfdi_to_follow (taxed, fr. IV; its CFDI still to come)',
   /** IVA workpaper finding IVA-WP-ASSET-SALE-AWAITS-CFDI: `status` is pending_review or approved; `rate` the percentage of LIVA art. 1o. on `date`. */
   'filing.workpaper.asset_sale.finding_awaiting_cfdi':
-    'The sale of asset {asset} on {date} for {proceeds} was recorded with --proceeds and declared cfdi_to_follow: its VAT, {vat} at {rate} % (LIVA arts. 1o. and 9o. fr. IV), is owed this month and is in neither the ledger nor this paper until a CFDI is linked to its disposal (draft {draft}, {status, select, approved {approved} other {pending review}}). Issue the CFDI of the sale (CFF art. 29); today the disposal takes it by being disposed again with --cfdi-uuid (asset restore first if it is approved, or reject the draft).',
+    'The sale of asset {asset} on {date} for {proceeds} was recorded with --proceeds and declared cfdi_to_follow: its VAT, {vat} at {rate} % (LIVA arts. 1o. and 9o. fr. IV), is owed this month and is in neither the ledger nor this paper until a CFDI is linked to its disposal (draft {draft}, {status, select, approved {approved} other {pending review}}). Issue the CFDI of the sale (CFF art. 29) and link it: once the sale is approved, with mnemosine asset sale apply {asset} --cfdi-uuid <uuid>; while the draft waits, reject it and dispose again with --cfdi-uuid.',
   // ---- end of decision review #1505 ----
+  // ---- MNE-001-1061 · asset sale apply: the CFDI of a sale approved before it came is linked to it, once (issue #1069) ----
+  'error.VALIDATION_ERROR.asset.sale_apply_not_sold':
+    '{asset} is {status}: no approved sale of it stands, so there is no sale to link a CFDI to. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.sale_apply_linked':
+    'The sale of {asset} is already linked to CFDI {cfdi}: a sale has one CFDI. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.sale_apply_price_differs':
+    'CFDI {cfdi} cannot be the sale of {asset}: its price is {price} and the sale was approved for {proceeds}. A different price is undone with mnemosine asset restore {asset} and disposed of again with --cfdi-uuid. Nothing was written.',
+  /** `treatment` is the VAT treatment the sale declared (exempt_land, exempt_housing, cfdi_to_follow); `vat` what the CFDI transfers. */
+  'error.VALIDATION_ERROR.asset.sale_apply_treatment_differs':
+    'CFDI {cfdi} contradicts the sale of {asset}: {treatment, select, cfdi_to_follow {the sale was declared taxed, and the CFDI transfers no VAT} other {the sale was declared {treatment}, exempt, and the CFDI transfers {vat} of VAT}}. Undo it with mnemosine asset restore {asset} and dispose of it again with --cfdi-uuid. Nothing was written.',
+  /** `AccountingError('ISSUED_CFDI_NOT_OPEN')`: the CFDI is the sale of an asset (MNE-001-1028, MNE-001-1061). */
+  'error.ISSUED_CFDI_NOT_OPEN.asset_disposal':
+    'CFDI {uuid} is not open: it is the sale of asset {asset}, whose disposal booked its price, so it is not revenue a second time. Nothing was posted.',
+  'error.ASSET_DISPOSAL_NOT_REVERSIBLE.sale_vat':
+    'Entry {entry} booked the VAT of the sale of asset {asset}: reversing or voiding it alone would leave the sale without its VAT while its CFDI stays linked. Undo the sale with mnemosine asset restore {asset} --reason "...": it reverses this entry with the disposal\'s. Nothing was written.',
+  /** `booked` is yes when the CFDI transfers VAT and an entry posts it, no otherwise. */
+  'assets.asset.sale_apply.question':
+    'Link CFDI {cfdi} to the sale of {asset} in {entity}{booked, select, yes {, posting its {vat} of VAT on {date} (DR {account} · CR {vat_account})} other {, with no VAT to post}}?',
+  'assets.asset.sale_apply.done':
+    'CFDI {cfdi} is the sale of {asset} (entry {entry}, {proceeds} charged to {account}): {booked, select, yes {its {vat} of VAT is posted on {date} by entry {vat_entry}, DR {account} · CR {vat_account}} other {it transfers no VAT, and nothing is posted}}. cfdi post will not book it as a second sale, and the IVA workpaper counts it in the month of the sale.',
+  'assets.asset.sale_apply.key_unneeded':
+    '--idempotency-key was not needed: a sale already linked to its CFDI refuses a second link, so a retry writes nothing.',
+  'help.asset.sale.description': 'The sale of a disposed asset and the CFDI issued for it',
+  'help.asset.sale.apply.description':
+    'Link the CFDI of a sale approved before it came: posts its VAT on the day of the sale and closes the CFDI as that sale, so cfdi post does not book it twice',
+  'help.asset.sale.apply.option.cfdi_uuid':
+    'the UUID of the sale invoice this entity issued: an open PUE Ingreso in the currency of the books, whose price is the proceeds approved',
+  'help.asset.sale.apply.footer':
+    'For a sale approved with --proceeds before its CFDI was issued (on Mexican books, --vat-treatment cfdi_to_follow). The CFDI\'s price (SubTotal less Descuento) must be the proceeds approved; its VAT is posted DR the account the proceeds were charged to · CR iva_trasladado, dated the day of the sale, where the IVA workpaper waited for it (LIVA arts. 1o.-B and 11). The draft of the sale takes the CFDI, which closes as that sale: cfdi post refuses it, naming the asset. A different price, or a CFDI that contradicts the declared treatment, is refused: undo the sale with asset restore and dispose of it again with --cfdi-uuid. asset restore reverses this VAT with the sale and opens the CFDI again.\n' +
+    '\nExamples:\n' +
+    '  See it first, writing nothing:\n' +
+    '    mnemosine asset sale apply AF-2026-00007 --cfdi-uuid 6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D --reason "The invoice of the sale was issued" --dry-run\n' +
+    '  Then link it:\n' +
+    '    mnemosine asset sale apply AF-2026-00007 --cfdi-uuid 6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D --reason "The invoice of the sale was issued"',
+  // ---- end of MNE-001-1061 ----
 
   // ---- MNE-001-417 · the hand door of an issued CFDI, postIssuedCfdiByHand (issue #620) ----
   /** `ValidationError`: a CFDI the hand door does not post to receivables, by `reason`. `applies_advance` is the receivables core's, at both doors (MNE-001-895). */
@@ -2774,6 +2811,23 @@ export const EN = {
     'Yes: declare the IVA paid at the IVA workpaper\'s proportion, in the proportion boxes (§3.3 and §3.4)',
   'policy.diot_creditable_iva_proportion.option.block':
     'Yes, but refuse the SAT batch file: the IVA is allocated by hand in the portal',
+  // MNE-001-1003 · a bill paid on behalf of a third party, in the DIOT
+  'policy.diot_third_party_vat.question':
+    'A vendor bill was paid on behalf of a third party (a CFDI with ACuentaTerceros, answered cxc_tercero): does the entity\'s DIOT declare it?',
+  'policy.diot_third_party_vat.impact':
+    'Governs `diot generate` and `diot export`; diot-service.ts reads it once for each DIOT and applies it to the bills whose own entry debits the account of the role cxc_terceros (MNE-001-1003). Either way such a bill credits none of its IVA: its entry took the whole CFDI, IVA included, to what the third party owes, and its payments release nothing. With "exclude" the DIOT leaves the bill out, its acts and its IVA, and names it with DIOT-THIRD-PARTY-LEFT-OUT. With "declare_not_creditable" the DIOT declares its acts with no creditable IVA, and the SAT file puts its IVA in field 37 of the 2025 layout (§3.4; field 45 for a foreign supplier), as for a non-deductible expense. The IVA workpaper is the same under both.',
+  'policy.diot_third_party_vat.rationale':
+    'The IVA of a bill paid on behalf of a third party is the third party\'s: the entity paid it for that third party, who owes it back in full, so the outlay is not the entity\'s to deduct, and LIVA art. 5o. fr. I, as the payables manual of this system quotes it, makes IVA creditable only on outlays the taxpayer itself deducts. Leaving the bill out keeps the entity\'s DIOT to its own operations, the conservative option of ADR-0006 and the owner\'s decision of 21 Dec 2026. The corpus carries no rule of the RMF or its annexes for this case, so none is cited; a firm that declares every payment it made answers "declare_not_creditable".',
+  'policy.diot_third_party_vat.why':
+    'Some firms declare in their DIOT every payment they made to a supplier, those made on behalf of a third party included, with the IVA as not creditable; others leave them to the third party. Until you choose, I leave them out.',
+  'policy.diot_third_party_vat.what':
+    'With "exclude" I leave the bill out of the DIOT and name it. With "declare_not_creditable" I declare its acts and put its IVA in field 37 as not creditable.',
+  'policy.diot_third_party_vat.if_skipped':
+    'I leave out of the DIOT the bills paid on behalf of a third party, and name each one.',
+  'policy.diot_third_party_vat.option.exclude':
+    'Leave it out: its IVA is the third party\'s, not the entity\'s',
+  'policy.diot_third_party_vat.option.declare_not_creditable':
+    'Declare it, with its IVA as not creditable (field 37)',
 
   'policy.efirma_sealing_e_accounting.question':
     'Does the system seal the Anexo 24 files with your e.firma, or do you seal them yourself?',
@@ -3193,6 +3247,19 @@ export const EN = {
     'Refuse the annual seal until every other period of the year is hard-closed',
   'policy.year_seal_with_unsealed_months.option.accept_unsealed':
     'Seal the year over them: the checklist warns and names them',
+  'policy.year_seal_attestations.question':
+    'Can a fiscal year be sealed before its going concern, subsequent events and inflationary environment attestations are signed?',
+  'policy.year_seal_attestations.impact':
+    'Governs the box year-attestations-signed of the close checklist, on the last period of a fiscal year (period 13, or December in a year that kept twelve periods). The box is red while the year has no signature of one of the three kinds that closing attestation record writes: going_concern (NIF A-2, going concern uncertainties), subsequent_events (NIF B-13) and inflationary_environment (NIF B-10). With "require" the hard close of that period, the seal that sweeps the result, is refused naming each kind not signed; its soft close only warns. With "warn" the year is sealed and the checklist warns. The system evaluates none of the three: a person signs each.',
+  'policy.year_seal_attestations.rationale':
+    'NIF A-2 (going concern uncertainties), as the corpus of this system carries it, has management evaluate at the closing date whether the entity goes on as a going concern; NIF B-13 separates the events after the close that adjust the figures from those only disclosed; and under NIF B-10 the verification of the economic environment is documented at each annual close. The seal sweeps the result into equity and is undone only by reopening, so refusing it until a person has signed the three, unless the firm answers otherwise, is the conservative option of ADR-0006; warning is for a firm that keeps those signatures elsewhere.',
+  'policy.year_seal_attestations.why':
+    'Some firms keep the going concern, subsequent events and inflation memos in their own working papers; others want the books not to be sealed until they are signed here. I need to know whether the seal of the year waits for them.',
+  'policy.year_seal_attestations.what':
+    'With "require" I refuse to seal the fiscal year and name each attestation not signed. With "warn" I seal it and the checklist names them.',
+  'policy.year_seal_attestations.if_skipped': 'I refuse to seal a fiscal year until its three attestations are signed.',
+  'policy.year_seal_attestations.option.require': 'Require: refuse the seal of the year until the three are signed',
+  'policy.year_seal_attestations.option.warn': 'Warn: seal it and name the attestations not signed',
 
   'policy.exchange_rate_source.question':
     'When I need an exchange rate for a date, which published source do I use?',
@@ -7372,6 +7439,12 @@ export const EN = {
   /** `DIOT-IVA-NOT-CREDITABLE` (MNE-001-906): a notice of the DIOT and of the IVA paper; `iva` is the month's share, four decimals. */
   'diot.finding.vat_not_creditable':
     'Bill {billNumber}: {iva} of IVA paid this month is not creditable. Its entry took the IVA to the non-deductible expense with the expense itself (LIVA art. 5o. fr. I), so the month credits 0.00 for it, as the ledger did. The DIOT declares the value of its acts with no creditable IVA, and the SAT file declares the {iva} as IVA not creditable for not meeting the requisites: field 37 of the 2025 layout, §3.4 (field 45 for a foreign supplier).',
+  /** `DIOT-IVA-NOT-CREDITABLE` on a bill paid on behalf of a third party (MNE-001-1003): `iva` is the month's share, four decimals. */
+  'diot.finding.vat_not_creditable_third_party':
+    'Bill {billNumber}: {iva} of IVA paid this month is not creditable. The bill was paid on behalf of a third party, and its entry took the whole of it, IVA included, to what that third party owes (role cxc_terceros; LIVA art. 5o. fr. I), so the month credits 0.00 for it, as the ledger did. Under diot_third_party_vat = declare_not_creditable the SAT file declares the {iva} as IVA not creditable for not meeting the requisites: field 37 of the 2025 layout, §3.4 (field 45 for a foreign supplier). Under exclude, the default, the DIOT leaves the bill out.',
+  /** `DIOT-THIRD-PARTY-LEFT-OUT` (MNE-001-1003): `iva` is the month's share of the bill's IVA, four decimals. */
+  'diot.finding.third_party_left_out':
+    'Bill {billNumber} is left out of the DIOT. It was paid on behalf of a third party, and its entry made the whole of it, IVA included, a debt of that third party (role cxc_terceros): its acts and the {iva} of IVA paid this month are the third party\'s, not the entity\'s (diot_third_party_vat = exclude). To declare that IVA as not creditable (field 37 of the 2025 layout), answer declare_not_creditable.',
   // ==== end of MNE-001-906 ====
   // ==== MNE-001-908 · a restaurant meal split by LISR art. 28 fr. XX (issue #1075) ====
   /** `DIOT-IVA-NOT-CREDITABLE` on a split meal: `iva` is the month's share the entry did not park, `credited` what the month credits; four decimals. */
@@ -9413,6 +9486,18 @@ export const EN = {
   'help.closing.fx.revalue.description':
     'Revalue the foreign-currency receivables, payables, banks and accounts marked monetary at the closing rate, and reverse it on day 1 of the next period. It belongs after the soft close; a later run posts only what moved since',
   'help.closing.fx.revalue.argument.period': 'period to revalue: 2026-08, its id, or part of its name',
+  // MNE-001-869 (#1068): closing attestation record
+  'help.closing.attestation.description': 'The attestations a person signs before the fiscal year is sealed',
+  'help.closing.attestation.record.description':
+    'Sign an attestation the seal of the fiscal year waits for: going_concern (NIF A-2, going concern uncertainties), subsequent_events (NIF B-13) or inflationary_environment (NIF B-10). Each signature is kept; a newer one stands beside it',
+  'help.closing.attestation.record.argument.kind': 'going_concern, subsequent_events or inflationary_environment',
+  'help.closing.attestation.record.argument.year': 'the fiscal year attested: 2026',
+  'help.closing.attestation.record.option.text': 'the statement signed, in your words: the system evaluates none of the three',
+  'help.closing.attestation.record.footer':
+    'Examples:\n  mnemosine closing attestation record going_concern 2026 --text "No material uncertainty about going concern for the next 12 months."\n  mnemosine closing attestation record inflationary_environment 2026 --text "Cumulative INPC inflation of 2024-2026 verified: non-inflationary environment."',
+  'closing.attestation.unknown_kind': '"{kind}" is not an attestation of the year close. Kinds: {kinds}.',
+  'closing.attestation.statement_required': 'An attestation is signed with its statement: pass it with --text.',
+  'closing.attestation.signed': '✔ {kind} ({source}) of {year} signed at {signedAt}.',
 
   'closing.fx.revalue.already_run':
     '{period} was already revalued (run {sequence}) and nothing has moved since; nothing was posted again.',

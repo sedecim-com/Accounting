@@ -126,6 +126,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'El cierre no dejó el ejercicio en cero, pero lo que queda es sólo una fracción de centavo: {count} cuenta(s) de resultados conservan menos que la unidad mínima de la moneda ({detail}), de pólizas registradas antes a cuatro decimales, y el barrido asienta centavos enteros. El cierre se revirtió entero y el periodo sigue abierto (política severidad_resultado_sin_barrer). mnemosine ledger subcent list nombra cada saldo con fracción, y mnemosine ledger subcent correct deja una póliza de ajuste en borrador: aplícala con entry post y vuelve a cerrar.',
   'error.YEAR_MONTHS_NOT_SEALED':
     '{period} sella el ejercicio y {count, plural, one {otro de sus periodos no está} other {# de sus otros periodos no están}} en cierre duro: {periods}. Un periodo que no está en cierre duro todavía recibe pólizas, y ninguna que se contabilice después del sello se barrería. {count, plural, one {Ciérralo} other {Ciérralos, el más antiguo primero,}} en duro con mnemosine close --period <periodo> --hard, o declara que el despacho sella sobre ellos: mnemosine pending define year_seal_with_unsealed_months accept_unsealed.',
+  'error.FISCAL_YEAR_NOT_FOUND': 'La entidad no tiene el ejercicio {year}.',
   'error.SOD_QUIEN_CREA_NO_POSTEA.apply':
     '{reference}: la política de segregación de funciones exige que quien aplica no sea quien lo preparó. Que otro usuario lo aplique, o ajusta la política segregacion_de_funciones en mnemosine pending.',
   'error.SOD_QUIEN_CREA_NO_POSTEA.post':
@@ -972,7 +973,7 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- end of MNE-001-928 ----
   // ---- MNE-001-1029 · the payroll CFDI states SalarioDiarioIntegrado; see en.ts ----
   'payroll.cfdi.party.employee_sbc':
-    'el salario diario integrado del empleado {employee} (SalarioDiarioIntegrado, el SBC con el que se calculan las cuotas del IMSS, ' +
+    'el salario diario integrado del empleado {employee} (SalarioBaseCotApor y SalarioDiarioIntegrado, el SBC con el que se calculan las cuotas del IMSS, ' +
     'que acompaña al registro patronal de un contrato 01 a 08){state, select, invalid {, registrado como «{value}»} other {}}, ' +
     'que se fija con `mnemosine employee edit {employee} --sbc <importe>`',
   // ---- end of MNE-001-1029 ----
@@ -1311,7 +1312,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'Da de baja un activo, desechado, donado, perdido o vendido: deja en mnemosine review un borrador que cancela su costo y su depreciación acumulada y registra el resultado, pérdida sin importe, utilidad o pérdida en una venta',
   'help.asset.dispose.option.date': 'el día en que el activo salió (AAAA-MM-DD): no después de hoy, no antes de su adquisición; el borrador lleva esa fecha',
   'help.asset.dispose.footer':
-    'No se contabiliza nada: el borrador espera en mnemosine review, y cuando una persona lo aprueba el activo queda dado de baja y la corrida mensual deja de tomarlo. Qué meses se deprecian antes lo decide la clave del panel asset_disposal_month_depreciation. `asset retire` sólo saca un activo de uso y lo deja en los libros; un activo retirado se puede dar de baja aquí; una baja aprobada se deshace con `asset restore`, también una venta. Una venta carga su importe, sin IVA, a la cuenta indicada, y lleva lo que excede o le falta al valor en libros a utilidad (utilidad_venta_activo) o a pérdida (perdida_baja_activo). Con --cfdi-uuid el precio y el IVA salen del CFDI que la entidad emitió por la venta: el borrador carga el total recibido, abona el IVA a iva_trasladado y toma el CFDI, así que cfdi post no lo registrará como una segunda venta. Con --proceeds el IVA no va en la póliza, y en libros mexicanos la venta declara su tratamiento con --vat-treatment: la venta de un bien usado por una empresa causa IVA (LIVA art. 9o. fr. IV), así que sólo exempt_land (el suelo, fr. I) y exempt_housing (construcciones destinadas a casa habitación, fr. II) van sin IVA, y cfdi_to_follow deja la venta nombrada en el papel de trabajo del IVA de su mes, con su IVA pendiente, hasta que se ligue su CFDI. La ganancia fiscal no va en ninguna.\n' +
+    'No se contabiliza nada: el borrador espera en mnemosine review, y cuando una persona lo aprueba el activo queda dado de baja y la corrida mensual deja de tomarlo. Qué meses se deprecian antes lo decide la clave del panel asset_disposal_month_depreciation. `asset retire` sólo saca un activo de uso y lo deja en los libros; un activo retirado se puede dar de baja aquí; una baja aprobada se deshace con `asset restore`, también una venta. Una venta carga su importe, sin IVA, a la cuenta indicada, y lleva lo que excede o le falta al valor en libros a utilidad (utilidad_venta_activo) o a pérdida (perdida_baja_activo). Con --cfdi-uuid el precio y el IVA salen del CFDI que la entidad emitió por la venta: el borrador carga el total recibido, abona el IVA a iva_trasladado y toma el CFDI, así que cfdi post no lo registrará como una segunda venta. Con --proceeds el IVA no va en la póliza, y en libros mexicanos la venta declara su tratamiento con --vat-treatment: la venta de un bien usado por una empresa causa IVA (LIVA art. 9o. fr. IV), así que sólo exempt_land (el suelo, fr. I) y exempt_housing (construcciones destinadas a casa habitación, fr. II) van sin IVA, y cfdi_to_follow deja la venta nombrada en el papel de trabajo del IVA de su mes, con su IVA pendiente, hasta que se ligue su CFDI: aprobada la venta, con asset sale apply. La ganancia fiscal no va en ninguna.\n' +
     '\nEjemplos:\n' +
     '  Una camioneta perdida en un accidente; ve primero el borrador, sin escribir nada:\n' +
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Pérdida total en un accidente; sin seguro" --dry-run\n' +
@@ -1521,8 +1522,40 @@ export const ES: Record<keyof typeof EN, string> = {
     'con --proceeds en libros mexicanos, cómo queda la venta ante el IVA: exempt_land (LIVA art. 9o. fr. I), exempt_housing (fr. II) o cfdi_to_follow (gravada, fr. IV; su CFDI por llegar)',
   /** IVA workpaper finding IVA-WP-ASSET-SALE-AWAITS-CFDI: `status` is pending_review or approved; `rate` the percentage of LIVA art. 1o. on `date`. */
   'filing.workpaper.asset_sale.finding_awaiting_cfdi':
-    'La venta del activo {asset} del {date} por {proceeds} se registró con --proceeds y se declaró cfdi_to_follow: su IVA, {vat} al {rate} % (LIVA arts. 1o. y 9o. fr. IV), se causa este mes y no está ni en los libros ni en este papel hasta que se ligue un CFDI a su baja (borrador {draft}, {status, select, approved {aprobado} other {pendiente de revisión}}). Emite el CFDI de la venta (CFF art. 29); hoy la baja lo toma dándola de baja otra vez con --cfdi-uuid (antes asset restore si está aprobada, o rechaza el borrador).',
+    'La venta del activo {asset} del {date} por {proceeds} se registró con --proceeds y se declaró cfdi_to_follow: su IVA, {vat} al {rate} % (LIVA arts. 1o. y 9o. fr. IV), se causa este mes y no está ni en los libros ni en este papel hasta que se ligue un CFDI a su baja (borrador {draft}, {status, select, approved {aprobado} other {pendiente de revisión}}). Emite el CFDI de la venta (CFF art. 29) y lígalo: aprobada la venta, con mnemosine asset sale apply {asset} --cfdi-uuid <uuid>; mientras el borrador espera, recházalo y da de baja otra vez con --cfdi-uuid.',
   // ---- end of decision review #1505 ----
+  // ---- MNE-001-1061 · asset sale apply: the CFDI of a sale approved before it came is linked to it, once; see en.ts ----
+  'error.VALIDATION_ERROR.asset.sale_apply_not_sold':
+    '{asset} está en estado {status}: no hay una venta aprobada de él que siga en pie, así que no hay venta a la cual ligar un CFDI. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.sale_apply_linked':
+    'La venta de {asset} ya está ligada al CFDI {cfdi}: una venta tiene un solo CFDI. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.sale_apply_price_differs':
+    'El CFDI {cfdi} no puede ser la venta de {asset}: su precio es {price} y la venta se aprobó por {proceeds}. Un precio distinto se deshace con mnemosine asset restore {asset} y se da de baja otra vez con --cfdi-uuid. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.sale_apply_treatment_differs':
+    'El CFDI {cfdi} contradice la venta de {asset}: {treatment, select, cfdi_to_follow {la venta se declaró gravada, y el CFDI no traslada IVA} other {la venta se declaró {treatment}, exenta, y el CFDI traslada {vat} de IVA}}. Deshazla con mnemosine asset restore {asset} y dala de baja otra vez con --cfdi-uuid. No se escribió nada.',
+  'error.ISSUED_CFDI_NOT_OPEN.asset_disposal':
+    'El CFDI {uuid} no está abierto: es la venta del activo {asset}, cuya baja registró su precio, así que no es ingreso por segunda vez. No se posteó nada.',
+  'error.ASSET_DISPOSAL_NOT_REVERSIBLE.sale_vat':
+    'La póliza {entry} registró el IVA de la venta del activo {asset}: reversarla o anularla sola dejaría la venta sin su IVA con su CFDI todavía ligado. Deshaz la venta con mnemosine asset restore {asset} --reason "...": reversa esta póliza junto con la de la baja. No se escribió nada.',
+  'assets.asset.sale_apply.question':
+    '¿Ligar el CFDI {cfdi} a la venta de {asset} en {entity}{booked, select, yes {, contabilizando sus {vat} de IVA el {date} (cargo {account} · abono {vat_account})} other {, sin IVA que contabilizar}}?',
+  'assets.asset.sale_apply.done':
+    'El CFDI {cfdi} es la venta de {asset} (póliza {entry}, {proceeds} cargados a {account}): {booked, select, yes {sus {vat} de IVA quedan contabilizados el {date} con la póliza {vat_entry}, cargo {account} · abono {vat_account}} other {no traslada IVA, y no se contabiliza nada}}. cfdi post no la registrará como una segunda venta, y el papel de trabajo del IVA la cuenta en el mes de la venta.',
+  'assets.asset.sale_apply.key_unneeded':
+    'No hacía falta --idempotency-key: una venta ya ligada a su CFDI niega una segunda liga, así que un reintento no escribe nada.',
+  'help.asset.sale.description': 'La venta de un activo dado de baja y el CFDI que se emitió por ella',
+  'help.asset.sale.apply.description':
+    'Liga el CFDI de una venta aprobada antes de que llegara: contabiliza su IVA el día de la venta y cierra el CFDI como esa venta, para que cfdi post no la registre dos veces',
+  'help.asset.sale.apply.option.cfdi_uuid':
+    'el UUID de la factura de venta que emitió esta entidad: un Ingreso PUE abierto, en la moneda de los libros, cuyo precio es el importe aprobado',
+  'help.asset.sale.apply.footer':
+    'Para una venta aprobada con --proceeds antes de que se emitiera su CFDI (en libros mexicanos, --vat-treatment cfdi_to_follow). El precio del CFDI (SubTotal menos Descuento) debe ser el importe aprobado; su IVA se contabiliza con cargo a la cuenta a la que se cargó el importe y abono a iva_trasladado, con fecha del día de la venta, donde el papel de trabajo del IVA lo esperaba (LIVA arts. 1o.-B y 11). El borrador de la venta toma el CFDI, que se cierra como esa venta: cfdi post lo niega nombrando el activo. Un precio distinto, o un CFDI que contradice el tratamiento declarado, se niega: deshaz la venta con asset restore y dala de baja otra vez con --cfdi-uuid. asset restore reversa este IVA con la venta y vuelve a abrir el CFDI.\n' +
+    '\nEjemplos:\n' +
+    '  Velo primero, sin escribir nada:\n' +
+    '    mnemosine asset sale apply AF-2026-00007 --cfdi-uuid 6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D --reason "Se emitió la factura de la venta" --dry-run\n' +
+    '  Después lígalo:\n' +
+    '    mnemosine asset sale apply AF-2026-00007 --cfdi-uuid 6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D --reason "Se emitió la factura de la venta"',
+  // ---- end of MNE-001-1061 ----
   // ---- MNE-001-417 · la puerta a mano de un CFDI emitido; see en.ts ----
   'error.ISSUED_CFDI_NOT_SUPPORTED':
     'El CFDI {uuid} no se contabiliza en CxC{reason, select, applies_advance {} other { a mano}}: {reason, select, received {la entidad lo recibió; contabilízalo con: mnemosine bill inbox run {detail}} document_type {es un {detail}, no una factura de venta} currency {está en {detail}, y este camino no convierte monedas} advance {es un anticipo de cliente, un pasivo y no una venta} applies_advance {aplica un anticipo (TipoRelacion 07)} other {su caso es {detail}, no una venta PUE o PPD}}. No se posteó nada.',
@@ -2436,6 +2469,23 @@ export const ES: Record<keyof typeof EN, string> = {
     'Sí: declarar el IVA pagado a la proporción del papel de trabajo del IVA, en las casillas de proporción (§3.3 y §3.4)',
   'policy.diot_creditable_iva_proportion.option.block':
     'Sí, pero negarse a generar el archivo de carga masiva: el IVA se reparte a mano en el portal',
+  // MNE-001-1003 · a bill paid on behalf of a third party, in the DIOT
+  'policy.diot_third_party_vat.question':
+    'Un gasto se pagó a cuenta de un tercero (un CFDI con ACuentaTerceros, contestado cxc_tercero): ¿lo declara la DIOT de la entidad?',
+  'policy.diot_third_party_vat.impact':
+    'Rige `diot generate` y `diot export`; diot-service.ts la lee una vez por cada DIOT y la aplica a los gastos cuya propia póliza carga la cuenta del rol cxc_terceros (MNE-001-1003). Con cualquiera de las dos el gasto no acredita nada de su IVA: su póliza llevó el CFDI entero, IVA incluido, a lo que el tercero debe, y sus pagos no liberan nada. Con "exclude" la DIOT deja fuera el gasto, sus actos y su IVA, y lo nombra con DIOT-THIRD-PARTY-LEFT-OUT. Con "declare_not_creditable" la DIOT declara sus actos sin IVA acreditable, y el archivo del SAT pone su IVA en el campo 37 del formato 2025 (§3.4; el 45 si el proveedor es extranjero), como el de un gasto no deducible. El papel de trabajo del IVA es el mismo con las dos.',
+  'policy.diot_third_party_vat.rationale':
+    'El IVA de un gasto pagado a cuenta de un tercero es del tercero: la entidad lo pagó por ese tercero, que se lo debe completo, así que la erogación no es deducible para la entidad, y la LIVA art. 5o. fr. I, como la cita el manual de cuentas por pagar de este sistema, sólo hace acreditable el IVA de las erogaciones que el propio contribuyente deduce. Dejar fuera el gasto mantiene la DIOT de la entidad en sus propias operaciones, la opción conservadora del ADR-0006 y la decisión del dueño del 21 de diciembre de 2026. El corpus no trae una regla de la RMF ni de sus anexos para este caso, así que no se cita ninguna; un despacho que declara todo pago que hizo contesta "declare_not_creditable".',
+  'policy.diot_third_party_vat.why':
+    'Algunos despachos declaran en su DIOT todo pago que hicieron a un proveedor, incluidos los hechos a cuenta de un tercero, con el IVA como no acreditable; otros se los dejan al tercero. Mientras no elijas, los dejo fuera.',
+  'policy.diot_third_party_vat.what':
+    'Con "exclude" dejo el gasto fuera de la DIOT y lo nombro. Con "declare_not_creditable" declaro sus actos y pongo su IVA en el campo 37 como no acreditable.',
+  'policy.diot_third_party_vat.if_skipped':
+    'Dejo fuera de la DIOT los gastos pagados a cuenta de un tercero, y nombro cada uno.',
+  'policy.diot_third_party_vat.option.exclude':
+    'Dejarlo fuera: su IVA es del tercero, no de la entidad',
+  'policy.diot_third_party_vat.option.declare_not_creditable':
+    'Declararlo, con su IVA como no acreditable (campo 37)',
 
   'policy.efirma_sealing_e_accounting.question':
     '¿El sistema sella los archivos del Anexo 24 con tu e.firma, o los sellas tú?',
@@ -2855,6 +2905,19 @@ export const ES: Record<keyof typeof EN, string> = {
     'Negar el sello anual hasta que todos los demás periodos del ejercicio estén en cierre duro',
   'policy.year_seal_with_unsealed_months.option.accept_unsealed':
     'Sellar el ejercicio sobre ellos: el checklist avisa y los nombra',
+  'policy.year_seal_attestations.question':
+    '¿Se puede sellar un ejercicio antes de firmar sus atestaciones de negocio en marcha, hechos posteriores y entorno inflacionario?',
+  'policy.year_seal_attestations.impact':
+    'Rige la casilla year-attestations-signed del checklist del cierre, en el último periodo de un ejercicio (el periodo 13, o diciembre en un ejercicio que conservó doce periodos). La casilla está en rojo mientras el ejercicio no tenga firma de alguno de los tres tipos que escribe closing attestation record: going_concern (NIF A-2, incertidumbres sobre negocio en marcha), subsequent_events (NIF B-13) e inflationary_environment (NIF B-10). Con "require" el cierre duro de ese periodo, el sello que barre el resultado, se niega nombrando cada tipo sin firmar; su cierre suave sólo avisa. Con "warn" el ejercicio se sella y el checklist avisa. El sistema no evalúa ninguna de las tres: una persona firma cada una.',
+  'policy.year_seal_attestations.rationale':
+    'La NIF A-2 (Incertidumbres sobre negocio en marcha), como la trae el corpus de este sistema, pide a la administración evaluar a la fecha de cierre si la entidad sigue como negocio en marcha; la NIF B-13 separa los hechos posteriores al cierre que ajustan las cifras de los que sólo se revelan; y conforme a la NIF B-10 en cada cierre anual se documenta la verificación del entorno económico. El sello barre el resultado a capital y sólo se deshace reabriendo, así que negarlo hasta que una persona firme las tres, salvo que el despacho conteste otra cosa, es la opción conservadora de ADR-0006; avisar es para un despacho que guarda esas firmas en otra parte.',
+  'policy.year_seal_attestations.why':
+    'Algunos despachos guardan sus memorandos de negocio en marcha, hechos posteriores e inflación en sus propios papeles de trabajo; otros no quieren que los libros se sellen hasta firmarlos aquí. Necesito saber si el sello del ejercicio los espera.',
+  'policy.year_seal_attestations.what':
+    'Con "require" niego el sello del ejercicio y nombro cada atestación sin firmar. Con "warn" lo sello y el checklist las nombra.',
+  'policy.year_seal_attestations.if_skipped': 'Niego el sello de un ejercicio hasta que sus tres atestaciones estén firmadas.',
+  'policy.year_seal_attestations.option.require': 'Exigir: negar el sello del ejercicio hasta que las tres estén firmadas',
+  'policy.year_seal_attestations.option.warn': 'Avisar: sellarlo y nombrar las atestaciones sin firmar',
 
   'policy.exchange_rate_source.question':
     'Cuando necesito un tipo de cambio para una fecha, ¿qué fuente publicada uso?',
@@ -6508,6 +6571,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'Las respuestas {answers} quedan guardadas y el CFDI sigue detenido: {panelKey, select, none {ninguna póliza sigue a todas juntas (dos respuestas sobre el mismo hecho que se contradicen, o dos lugares a la vez para el gasto). Cambia una con `mnemosine bill inbox answer {id} <decision> <value>` y córrelo de nuevo} other {una compra contestada como activo o inventario y como no deducible tiene un IVA que no es acreditable, y a dónde va lo decide el despacho en {panelKey}, que por omisión la deja en espera. Elige con `mnemosine pending define {panelKey} vat_to_non_deductible_expense`, o cambia una respuesta con `mnemosine bill inbox answer {id} <decision> <value>`, y córrelo de nuevo}}. No se contabilizó nada.',
   'diot.finding.vat_not_creditable':
     'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. Su póliza llevó el IVA al gasto no deducible junto con el gasto (LIVA art. 5o. fr. I), así que el mes acredita 0.00 por él, como el mayor. La DIOT declara el valor de sus actos sin IVA acreditable, y el archivo del SAT declara los {iva} como IVA no acreditable por no cumplir con requisitos: campo 37 del formato 2025, §3.4 (el 45 si el proveedor es extranjero).',
+  'diot.finding.vat_not_creditable_third_party':
+    'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. El gasto se pagó a cuenta de un tercero, y su póliza llevó el total, IVA incluido, a lo que ese tercero debe (rol cxc_terceros; LIVA art. 5o. fr. I), así que el mes acredita 0.00 por él, como el mayor. Con diot_third_party_vat = declare_not_creditable el archivo del SAT declara los {iva} como IVA no acreditable por no cumplir con requisitos: campo 37 del formato 2025, §3.4 (el 45 si el proveedor es extranjero). Con exclude, la opción por omisión, la DIOT deja fuera el gasto.',
+  'diot.finding.third_party_left_out':
+    'El gasto {billNumber} queda fuera de la DIOT. Se pagó a cuenta de un tercero, y su póliza hizo del total, IVA incluido, una deuda de ese tercero (rol cxc_terceros): sus actos y los {iva} de IVA pagado este mes son del tercero, no de la entidad (diot_third_party_vat = exclude). Para declarar ese IVA como no acreditable (campo 37 del formato 2025), contesta declare_not_creditable.',
   // ==== end of MNE-001-906 ====
   // ==== MNE-001-908 · a restaurant meal split by LISR art. 28 fr. XX; see en.ts ====
   'diot.finding.vat_partly_not_creditable':
@@ -8363,6 +8430,18 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.closing.fx.revalue.description':
     'Revalúa las cuentas por cobrar, por pagar, los bancos y las cuentas marcadas monetarias en moneda extranjera al tipo de cierre, y lo revierte el día 1 del periodo siguiente. Va después del cierre suave; una corrida posterior postea sólo lo que se movió desde entonces',
   'help.closing.fx.revalue.argument.period': 'periodo a revaluar: 2026-08, su id o parte de su nombre',
+  // MNE-001-869 (#1068): closing attestation record
+  'help.closing.attestation.description': 'Las atestaciones que una persona firma antes de sellar el ejercicio',
+  'help.closing.attestation.record.description':
+    'Firmar una atestación que el sello del ejercicio espera: going_concern (NIF A-2, incertidumbres sobre negocio en marcha), subsequent_events (NIF B-13) o inflationary_environment (NIF B-10). Cada firma se conserva; una más nueva queda a su lado',
+  'help.closing.attestation.record.argument.kind': 'going_concern, subsequent_events o inflationary_environment',
+  'help.closing.attestation.record.argument.year': 'el ejercicio que se atestigua: 2026',
+  'help.closing.attestation.record.option.text': 'el texto que se firma, en tus palabras: el sistema no evalúa ninguna de las tres',
+  'help.closing.attestation.record.footer':
+    'Ejemplos:\n  mnemosine closing attestation record going_concern 2026 --text "Sin incertidumbre importante sobre el negocio en marcha en los próximos 12 meses."\n  mnemosine closing attestation record inflationary_environment 2026 --text "Inflación acumulada del INPC 2024-2026 verificada: entorno no inflacionario."',
+  'closing.attestation.unknown_kind': '«{kind}» no es una atestación del cierre del ejercicio. Tipos: {kinds}.',
+  'closing.attestation.statement_required': 'Una atestación se firma con su texto: pásalo con --text.',
+  'closing.attestation.signed': '✔ {kind} ({source}) de {year} firmada el {signedAt}.',
 
   'closing.fx.revalue.already_run':
     '{period} ya se revaluó (corrida {sequence}) y nada se ha movido desde entonces; no se posteó nada otra vez.',

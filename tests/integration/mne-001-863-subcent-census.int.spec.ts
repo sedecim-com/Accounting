@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { query, closeDatabase, enterTenant, withTransaction } from '../../src/database/connection.js';
 import {
-  acceptSealOverUnsealedMonths, crearInquilino, closeOverEarlierOpenPeriods, type Fixture,
+  acceptSealOverUnsealedMonths, sealYearWithoutAttestations, crearInquilino, closeOverEarlierOpenPeriods, type Fixture,
 } from './helpers/tenant-fixture.js';
 import { hardClosePeriod, softClosePeriod } from '../../src/services/accounting/period-close.js';
 import { createJournalEntry, drainAttestations, postJournalEntry, reverseJournalEntry, voidJournalEntry } from '../../src/services/accounting/posting.js';
@@ -310,6 +310,7 @@ describe('MNE-001-863 · the year-end close a fraction stopped (MNE-001-862 part
       )).rows[0].s;
     await legacy(h, '2026-12-10', [[h.cuentas['1111'], '100.0001', null], [h.cuentas['4200'], null, '100.0001']]);
     await acceptSealOverUnsealedMonths(h);
+    await sealYearWithoutAttestations(h);
     await softClosePeriod(h.periodos[12], h.entityId, h.userId);
     const refusal = await hardClosePeriod(h.periodos[12], h.entityId, h.userId).catch((e: unknown) => e);
     expect((refusal as Error).message).toMatch(/4200 [^;]*: -0\.0001/);
