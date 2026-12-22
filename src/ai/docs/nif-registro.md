@@ -115,9 +115,11 @@ cumplir). Consecuencias de registro:
   en el libro que el panel no contabiliza, meses que el libro contabilizado
   corrió sin renglón fiscal, o un activo que se depreciaba antes del año de
   la venta sin renglón fiscal de su primer mes (lo deducido en declaraciones
-  anteriores no está en el sistema). No modela el tope de automóviles ni las
-  inversiones parcialmente deducibles del art. 36 (MNE-001-916), cuya
-  ganancia el art. 31 mide de otro modo. Un movimiento de esas cuentas que no
+  anteriores no está en el sistema). Todavía no lee la base fiscal topada de
+  un automóvil (`fixed_assets.tax_base`, MNE-001-916, ver C-6) ni las otras
+  inversiones parcialmente deducibles del art. 36: el último párrafo del art.
+  31 mide su ganancia sobre «el monto original de la inversión deducible
+  disminuido por las deducciones efectuadas sobre dicho monto». Un movimiento de esas cuentas que no
   es una venta de `asset dispose` (ni su reversa por `asset restore`)
   bloquea el papel con `ISR-WP-ASSET-GAIN-UNTRACED`. Una venta deshecha con
   `asset restore` dentro del mismo rango no cuenta. Una pérdida fiscal es
@@ -201,6 +203,37 @@ uso, componente por componente si son significativos. Cargo Gasto por
 depreciación · Abono Depreciación acumulada (contra-activo). El umbral
 gasto-vs-activo es política de la entidad (pendiente de política si no está
 definida) — la NIF define QUÉ es PPyE, no el monto mínimo.
+
+- **El tope de la inversión en automóviles (LISR art. 36 fr. II;
+  MNE-001-916).** Texto vigente (Cámara de Diputados, «Última Reforma DOF
+  13-11-2026», https://www.diputados.gob.mx/LeyesBiblio/pdf/LISR.pdf, leído
+  el 2026-12-18): «Las inversiones en automóviles sólo serán deducibles hasta
+  por un monto de $175,000.00. Tratándose de inversiones realizadas en
+  automóviles cuya propulsión sea a través de baterías eléctricas
+  recargables, así como los automóviles eléctricos que además cuenten con
+  motor de combustión interna o con motor accionado por hidrógeno, sólo serán
+  deducibles hasta por un monto de $250,000.00.» Segundo párrafo: «Lo
+  dispuesto en esta fracción no será aplicable tratándose de contribuyentes
+  cuya actividad consista en el otorgamiento del uso o goce temporal de
+  automóviles, siempre y cuando los destinen exclusivamente a dicha
+  actividad.» Las fechas salen de los decretos del índice de reformas
+  (https://www.diputados.gob.mx/LeyesBiblio/ref/lisr.htm): 130,000.00 en la
+  ley del DOF 11-12-2013 (vigor 1-ene-2014); 175,000.00 por el decreto del DOF
+  18-11-2015 («entrará en vigor el 1 de enero de 2016»); los 250,000.00 de
+  eléctricos e híbridos por el del DOF 30-11-2016 (vigor 1-ene-2017). La
+  reforma del DOF 13-11-2026 deja la fracción igual. Están en
+  `legal_parameters` (`income_tax.investment_cap.automobile` y
+  `.electric_automobile`, migración 396). Cómo lo usa el sistema: `asset
+  create --automobile combustion|electric|hybrid` guarda la base fiscal (el
+  costo, a lo más el tope vigente en la fecha de adquisición; antes de 2017 un
+  eléctrico toma el tope general) y la fila del tope de la que salió; `asset
+  edit` la vuelve a medir si cambia el costo o la fecha. Sólo el calendario
+  fiscal aplica la tasa sobre esa base: un automóvil de 400,000.00 al 25 %
+  deduce 43,750.00 al año (3,645.83 al mes) y no 100,000.00, y el contable
+  no cambia. Si el panel postea el calendario fiscal (`base_depreciacion =
+  tasa_lisr`), el mayor lleva lo deducible y la parte no deducible se queda en
+  la ficha. Un camión de la misma clase (art. 34 fr. VI) y el automóvil de una
+  arrendadora que lo destina sólo a arrendar se dan de alta sin la bandera.
 
 ## C-8 — Intangibles
 
@@ -541,7 +574,9 @@ Entorno **inflacionario** = inflación acumulada del trienio ≥ 26% (INPC);
 hoy México está en entorno NO inflacionario: no se registran pólizas de
 reexpresión ni REPOMO, pero las reexpresiones históricas previas se conservan
 como parte del costo. En cada cierre anual se documenta la verificación del
-entorno con el INPC.
+entorno con el INPC: una persona la firma con `mnemosine closing attestation record
+inflationary_environment <año> --text "…"` y el sello del ejercicio la espera
+(MNE-001-869). El sistema no calcula la inflación del trienio.
 
 ## B-13 — Hechos posteriores al cierre
 
@@ -550,6 +585,9 @@ que YA existían al cierre **ajustan** las cifras con fecha del ejercicio que se
 cierra (quiebra de un cliente que confirma incobrabilidad al cierre); hechos de
 condiciones surgidas DESPUÉS solo se **revelan**, jamás modifican saldos. Un
 dividendo decretado después del cierre NO es pasivo del ejercicio cerrado.
+La revisión de hechos posteriores la firma una persona (`mnemosine closing
+attestation record subsequent_events <año> --text "…"`) y el sello del ejercicio la espera
+(MNE-001-869).
 
 ## C-15 — Deterioro de activos de larga duración
 

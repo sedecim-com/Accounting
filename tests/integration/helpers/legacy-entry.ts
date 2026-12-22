@@ -11,6 +11,11 @@ export interface LegacyLine {
   debit_amount: string | null;
   credit_amount: string | null;
   description: string;
+  /** A line in another currency carries its origin, the four together. */
+  currency_code?: string;
+  foreign_debit?: string | null;
+  foreign_credit?: string | null;
+  exchange_rate?: string;
 }
 
 export interface LegacyEntry {
@@ -25,6 +30,8 @@ export interface LegacyEntry {
   reference?: string;
   /** Write on the caller's transaction; otherwise on one of its own. */
   client?: pg.PoolClient;
+  /** MNE-001-1006: false leaves it a draft, as a draft written before part 2g waits to be posted. */
+  posted?: boolean;
 }
 
 /**
@@ -56,10 +63,21 @@ export async function insertLegacyPostedEntry(e: LegacyEntry): Promise<JournalEn
     );
     for (const [i, l] of e.lines.entries()) {
       await client.query(
-        `INSERT INTO journal_entry_lines (id, journal_entry_id, line_number, account_id, debit_amount, credit_amount, description)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [uuidv4(), id, i + 1, l.account_id, l.debit_amount, l.credit_amount, l.description]
+        `INSERT INTO journal_entry_lines (id, journal_entry_id, line_number, account_id, debit_amount, credit_amount, description,
+                                          currency_code, foreign_debit, foreign_credit, exchange_rate)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [uuidv4(), id, i + 1, l.account_id, l.debit_amount, l.credit_amount, l.description,
+          l.currency_code ?? null, l.foreign_debit ?? null, l.foreign_credit ?? null, l.exchange_rate ?? null]
       );
+    }
+    const tenant = await client.query<{ tenant_id: string }>('SELECT tenant_id FROM legal_entities WHERE id = $1', [e.entityId]);
+    const audit = (action: 'create' | 'post') => registrarAuditoria(client, {
+      tenantId: tenant.rows[0].tenant_id, legalEntityId: e.entityId, userId: e.userId,
+      action, entityType: 'journal_entries', entityId: id, reason: 'written before MNE-001-862 part 2g',
+    });
+    await audit('create');
+    if (e.posted === false) {
+      return (await client.query<JournalEntry>('SELECT * FROM journal_entries WHERE id = $1', [id])).rows[0];
     }
     await client.query(
       `UPDATE journal_entries SET status = 'posted', posted_date = NOW(), posted_by = $2 WHERE id = $1`,
@@ -77,13 +95,7 @@ export async function insertLegacyPostedEntry(e: LegacyEntry): Promise<JournalEn
         [l.account_id, period.rows[0].id, e.entityId, l.debit_amount, l.credit_amount]
       );
     }
-    const tenant = await client.query<{ tenant_id: string }>('SELECT tenant_id FROM legal_entities WHERE id = $1', [e.entityId]);
-    for (const action of ['create', 'post'] as const) {
-      await registrarAuditoria(client, {
-        tenantId: tenant.rows[0].tenant_id, legalEntityId: e.entityId, userId: e.userId,
-        action, entityType: 'journal_entries', entityId: id, reason: 'posted before MNE-001-862 part 2g',
-      });
-    }
+    await audit('post');
     const entry = await client.query<JournalEntry>('SELECT * FROM journal_entries WHERE id = $1', [id]);
     return entry.rows[0];
   };

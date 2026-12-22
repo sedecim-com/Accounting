@@ -94,7 +94,7 @@ Examples:
   # Correct the fiscal postal code only.
   mnemosine entity edit GAL150623QK8 --tax-postal-code 64000
   # The IMSS employer registration the payroll CFDI states.
-  mnemosine entity edit GAL150623QK8 --imss-registration Y5412345108
+  mnemosine entity edit GAL150623QK8 --imss-registration Y5412345109
 `,
   archive: `
 Examples:

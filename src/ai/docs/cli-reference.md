@@ -1517,8 +1517,8 @@ Options:
   --tax-regime <code>              c_RegimenFiscal code: 601, 612, 626…
   --tax-postal-code <cp>           fiscal address postal code (5 digits)
   --imss-registration <number>     IMSS employer registration (registro
-                                   patronal), 11 characters; the payroll CFDI
-                                   states it
+                                   patronal), 11 characters, the last its check
+                                   digit; the payroll CFDI states it
   --minimum-wage-zone <zone>       general | northern_border: minimum-wage area
                                    of the workplace, which caps the seniority
                                    premium (LFT art. 486)
@@ -1541,7 +1541,7 @@ Examples:
   # Correct the fiscal postal code only.
   mnemosine entity edit GAL150623QK8 --tax-postal-code 64000
   # The IMSS employer registration the payroll CFDI states.
-  mnemosine entity edit GAL150623QK8 --imss-registration Y5412345108
+  mnemosine entity edit GAL150623QK8 --imss-registration Y5412345109
 ```
 
 ### `mnemosine entity risk-premium` (alias: prima-riesgo)
@@ -7910,6 +7910,7 @@ Options:
   --method <method>                        BOOK depreciation method: straight_line, declining_balance_150, declining_balance_200, sum_of_years_digits, macrs
   --tax-method <method>                    TAX depreciation method: straight_line, declining_balance_150, declining_balance_200, sum_of_years_digits, macrs
   --macrs-class <class>                    MACRS recovery class, required when either method is macrs: 3-year, 5-year, 7-year, 10-year, 15-year, 20-year (IRS Pub. 946, Table A-1)
+  --automobile <kind>                      the asset is an automobile, by propulsion (combustion, electric, hybrid): its tax depreciation applies the rate to its cost up to the cap of LISR art. 36 fr. II in force on the acquisition date (175,000.00; 250,000.00 electric or hybrid since 2017). Leave it out for a truck, and for a car of a car-rental business used only for renting
   --asset-account <id>                     GL account the cost sits in (defaults from the class)
   --accum-account <id>                     accumulated depreciation account (defaults from the class)
   --expense-account <id>                   depreciation expense account (defaults from the class)
@@ -8728,6 +8729,7 @@ Commands:
   explain|explicar [options] <code>         Print the offending rows of one check (ids, amounts, dates) and the exact command that fixes it
   run|ejecutar [options] [period]           Conduct the close: accrue, amortize, depreciate, revalue foreign balances, verify the checklist, soft-close and hard-close, in that order
   fx|cambio                                 Foreign currency at the close
+  attestation|atestacion                    The attestations a person signs before the fiscal year is sealed
   pack|paquete                              The dossier of a close: generate it, and verify that its figures still reproduce
   help [command]                            display help for command
 ```
@@ -8806,7 +8808,7 @@ Print the offending rows of one check (ids, amounts, dates) and the exact
 command that fixes it
 
 Arguments:
-  code                                     check code, one of: previous-period-closed, entries-posted, bank-reconciled, bank-variance-frozen, bank-items-overdue, bank-lines-unexplained, invoices-reviewed, fees-without-withholding, depreciation-posted, prepaid-amortized, deferred-revenue-recognized, benefits-accrued, fx-revalued, trial-balance, ledger-integrity, rep-parked, rep-missing, sat-agrupador-missing, ar-subledger-delta, ap-subledger-delta, withholding-accounts-layout, sat-census-missing, year-months-sealed
+  code                                     check code, one of: previous-period-closed, entries-posted, bank-reconciled, bank-variance-frozen, bank-items-overdue, bank-lines-unexplained, invoices-reviewed, fees-without-withholding, depreciation-posted, prepaid-amortized, deferred-revenue-recognized, benefits-accrued, fx-revalued, trial-balance, ledger-integrity, rep-parked, rep-missing, sat-agrupador-missing, ar-subledger-delta, ap-subledger-delta, withholding-accounts-layout, sat-census-missing, year-months-sealed, year-months-revalued-accrued, year-attestations-signed
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -8926,6 +8928,53 @@ Examples:
   mnemosine closing fx revalue 2026-08 --dry-run
   # Post it: one adjusting entry on August 31st and its mirror on September 1st.
   mnemosine closing fx revalue 2026-08 --yes
+```
+
+### `mnemosine closing attestation` (alias: atestacion)
+
+```
+Usage: mnemosine closing attestation|atestacion [options] [command]
+
+The attestations a person signs before the fiscal year is sealed
+
+Options:
+  -h, --help                                display help for command
+
+Commands:
+  record|registrar [options] <kind> <year>  Sign an attestation the seal of the fiscal year waits for: going_concern (NIF A-2, going concern uncertainties), subsequent_events (NIF B-13) or inflationary_environment (NIF B-10). Each signature is kept; a newer one stands beside it
+  help [command]                            display help for command
+```
+
+#### `mnemosine closing attestation record` (alias: registrar)
+
+```
+Usage: mnemosine closing attestation record|registrar [options] <kind> <year>
+
+Sign an attestation the seal of the fiscal year waits for: going_concern (NIF
+A-2, going concern uncertainties), subsequent_events (NIF B-13) or
+inflationary_environment (NIF B-10). Each signature is kept; a newer one stands
+beside it
+
+Arguments:
+  kind                                     going_concern, subsequent_events or inflationary_environment
+  year                                     the fiscal year attested: 2026
+
+Options:
+  --text <statement>                       the statement signed, in your words: the system evaluates none of the three
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+Examples:
+  mnemosine closing attestation record going_concern 2026 --text "No material uncertainty about going concern for the next 12 months."
+  mnemosine closing attestation record inflationary_environment 2026 --text "Cumulative INPC inflation of 2024-2026 verified: non-inflationary environment."
 ```
 
 ### `mnemosine closing pack` (alias: paquete)
