@@ -184,6 +184,7 @@ import { registerEmployeeCommand } from './employee-command.js';
 import { registerPayslipCommand } from './payslip-command.js';
 import { registerImssCommand } from './imss-command.js';
 import { registerCashFlowCommand } from './cashflow-command.js';
+import { registerStatementCommand } from './statement-command.js';
 import { registerAuditCommand } from './audit-command.js';
 import { registerWebhookSweepCommand } from './webhook-sweep-command.js';
 import { registerBackupCommand } from './backup-command.js';
@@ -3700,6 +3701,7 @@ registerEmployeeCommand(program, { palette: c, shutdown, reportError });
 registerPayslipCommand(program, { palette: c, shutdown, reportError });
 registerImssCommand(program, { palette: c, shutdown, reportError });
 registerCashFlowCommand(program, { palette: c, shutdown, reportError });
+registerStatementCommand(program, { palette: c, shutdown, reportError });
 registerAuditCommand(program, { palette: c, shutdown, reportError });
 // G4b · el barrido de entregas SALIENTES. Cuelga de `subscription`·`suscripcion`,
 // que es la familia de SALIDA del catálogo — `webhooks`·`ganchos` es la de
