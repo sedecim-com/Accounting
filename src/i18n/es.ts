@@ -2930,6 +2930,23 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.income_statement_classification.option.by_nature':
     'Por naturaleza: cada costo y gasto según lo que se consumió, sin renglón de costo de ventas',
 
+  'policy.comprehensive_income_presentation.question':
+    '¿El resultado integral va en un solo estado o en dos?',
+  'policy.comprehensive_income_presentation.impact':
+    'Lo lee el estado de resultados de una entidad con libros NIF (`report income-statement show`, GET /v1/reports/income-statement). Con "single_statement" los otros resultados integrales del periodo y el resultado integral salen debajo de la utilidad neta, en 0.00 cuando no hay. Con "two_statements" el estado de resultados termina en la utilidad neta, y un segundo estado parte de ella y cierra con el resultado integral; sin otros resultados integrales en los periodos que se muestran, sale sólo el primero y una nota lo dice. Una utilidad neta de 1,700.00 y una revaluación de 900.00 dan un resultado integral de 2,600.00 en los dos casos: ninguna cifra cambia con la respuesta. Una entidad con libros US GAAP o NIIF no lee esta clave.',
+  'policy.comprehensive_income_presentation.rationale':
+    'La entidad presenta su resultado integral en un estado o en dos, como política contable que conserva: el corpus lo lee en el proyecto de la nueva NIF B-3 (párr. 51.6 y 51.8), y de la B-3 vigente sólo tiene un resumen (nif-registro.md, «B-3»). Un solo estado es la opción por omisión porque los otros resultados integrales siempre quedan a la vista, también en cero; con dos, el proyecto deja omitir el segundo cuando el periodo no los tiene (51.7).',
+  'policy.comprehensive_income_presentation.why':
+    'La norma deja a cada entidad presentar su resultado integral en un estado o en dos, y la elección es suya y se conserva de un año al otro.',
+  'policy.comprehensive_income_presentation.what':
+    'Presento los otros resultados integrales y el resultado integral debajo de la utilidad neta, en el mismo estado.',
+  'policy.comprehensive_income_presentation.if_skipped':
+    'Presento un solo estado de resultado integral.',
+  'policy.comprehensive_income_presentation.option.single_statement':
+    'Un solo estado: los otros resultados integrales debajo de la utilidad neta, siempre a la vista',
+  'policy.comprehensive_income_presentation.option.two_statements':
+    'Dos estados: el de resultados, y el de otros resultados integrales que parte de su utilidad neta',
+
   'policy.year_result_destination.question':
     'En el cierre del ejercicio, ¿a dónde va el resultado: directo a «Resultado de Ejercicios Anteriores», o antes a «Resultado del Ejercicio»?',
   'policy.year_result_destination.impact':
@@ -7816,6 +7833,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'report.title.trial_balance': 'Balanza de comprobación',
   'report.title.balance_sheet': 'Balance general',
   'report.title.income_statement': 'Estado de resultados',
+  'report.title.comprehensive_income': 'Estado de resultado integral',
+  'report.title.other_comprehensive_income': 'Estado de otros resultados integrales',
+  'report.title.two_statements': 'Estado de resultados y estado de otros resultados integrales',
   'report.title.general_ledger': 'Libro mayor',
   'report.title.aged_receivables': 'Antigüedad de saldos por cobrar',
   'report.title.aged_payables': 'Antigüedad de saldos por pagar',
@@ -11051,7 +11071,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.report.balance_sheet.show.option.compare':
     'añade la columna comparativa y la variación: prior-year (por omisión, el cierre del ejercicio anterior) o prior-period (el cierre del periodo anterior)',
   'help.report.income_statement.description': 'Estado de resultados',
-  'help.report.income_statement.show.description': 'Ingresos, gastos y utilidad neta de un periodo',
+  'help.report.income_statement.show.description': 'Ingresos, gastos y utilidad neta de un periodo; con libros NIF, también el resultado integral',
   'help.report.income_statement.show.option.compare':
     'añade la columna comparativa y la variación: prior-year (por omisión, el mismo periodo del año anterior) o prior-period (el periodo de igual duración inmediato anterior)',
   'help.report.general_ledger.description': 'Detalle del mayor general',
@@ -11662,6 +11682,11 @@ export const ES: Record<keyof typeof EN, string> = {
   'report.section.income_tax': 'Impuestos a la utilidad',
   'report.income_statement.by_function': 'Costos y gastos por función (income_statement_classification = by_function).',
   'report.income_statement.by_nature': 'Costos y gastos por naturaleza (income_statement_classification = by_nature).',
+  // MNE-001-870, part 2 · what NIF B-3 puts below the net.
+  'report.section.net_income': 'Utilidad neta',
+  'report.section.other_comprehensive_income': 'Otros resultados integrales',
+  'report.section.comprehensive_income': 'Resultado integral',
+  'report.income_statement.no_other_comprehensive_income': 'Sin otros resultados integrales: el estado de resultados sale solo y el resultado integral es su utilidad neta, {total} (comprehensive_income_presentation = two_statements).',
   'report.category.current_assets': 'Activo circulante',
   'report.category.non_current_assets': 'Activo no circulante',
   'report.category.current_liabilities': 'Pasivo a corto plazo',

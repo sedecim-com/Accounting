@@ -29,6 +29,14 @@ vi.mock('../../src/services/reporting/report-service.js', () => ({
   getAgedPayables: vi.fn(),
 }));
 
+// MNE-001-870, part 2: null is an entity whose books are not NIF, which prints
+// the income statement and nothing below its net. The cases that care say otherwise.
+vi.mock('../../src/services/reporting/comprehensive-income.js', () => ({
+  getComprehensiveIncome: vi.fn(async () => null),
+  hasOtherComprehensiveIncome: (c: { other_comprehensive_income: { accounts: unknown[] } } | null) =>
+    c !== null && c.other_comprehensive_income.accounts.length > 0,
+}));
+
 vi.mock('../../src/services/reporting/materialized-view-service.js', () => ({
   REPORTING_VIEWS: ['mv_trial_balance', 'mv_account_balance_summary'],
   refreshReportingViews: vi.fn(async () => []),
@@ -45,6 +53,7 @@ import { reportCategoryLabel, reportSectionLabel } from '../../src/i18n/report-l
 import { crudoDe } from '../../src/plan/criterios.js';
 import * as reportService from '../../src/services/reporting/report-service.js';
 import { buildIncomeStatementPresentation } from '../../src/services/reporting/income-statement-levels.js';
+import { getComprehensiveIncome, type ComprehensiveIncome } from '../../src/services/reporting/comprehensive-income.js';
 
 /** The levels of a statement of sales (4100) and wages (5100, an operating expense), by function (MNE-001-870). */
 const presentedBy = (sales: string, wages: string) =>
@@ -1331,6 +1340,62 @@ describe('report income-statement show: the sections and the result, in both lan
     );
   });
 
+  // MNE-001-870, part 2 · what NIF B-3 puts below the net.
+  const comprehensive = (
+    presentation: ComprehensiveIncome['presentation'],
+    accounts: ComprehensiveIncome['other_comprehensive_income']['accounts'],
+    ori: string,
+    total: string
+  ): ComprehensiveIncome => ({
+    presentation,
+    other_comprehensive_income: { key: 'other_comprehensive_income', name: 'Other comprehensive income', total: ori, accounts },
+    total,
+  });
+  const REVALUATION = [{ id: 'o', code: '3600', name: 'Revaluación', amount: '900.0000' }];
+  const tail = (md: string, rows: number): string[] => md.trim().split('\n').slice(-rows);
+
+  it('one statement: the ORI at zero and the comprehensive income, below the net', async () => {
+    vi.mocked(getComprehensiveIncome).mockResolvedValueOnce(comprehensive('single_statement', [], '0.0000', '2000.0000'));
+    expect(tail(await markdown('es'), 3)).toEqual([
+      '|  |  | Utilidad neta | 2000.0000 | total |',
+      '| Otros resultados integrales |  | Otros resultados integrales | 0.0000 | level |',
+      '| Resultado integral |  | Resultado integral | 2000.0000 | level |',
+    ]);
+  });
+
+  it('two statements: a column names each one, and the second starts from the net', async () => {
+    vi.mocked(getComprehensiveIncome).mockResolvedValueOnce(comprehensive('two_statements', REVALUATION, '900.0000', '2900.0000'));
+    const md = await markdown('en');
+    expect(md.split('\n')[0]).toBe('| statement | section | code | name | amount | line |');
+    expect(tail(md, 5)).toEqual([
+      '| Income statement |  |  | Net income | 2000.0000 | total |',
+      '| Statement of other comprehensive income | Net income |  | Net income | 2000.0000 | level |',
+      '| Statement of other comprehensive income | Other comprehensive income | 3600 | Revaluación | 900.0000 | account |',
+      '| Statement of other comprehensive income | Other comprehensive income |  | Other comprehensive income | 900.0000 | level |',
+      '| Statement of other comprehensive income | Comprehensive income |  | Comprehensive income | 2900.0000 | level |',
+    ]);
+  });
+
+  it('two statements: the second prints for an ORI that only the compared period has', async () => {
+    mockIncomeStatement();
+    vi.mocked(reportService.comparedPeriodRange).mockResolvedValue({
+      basis: 'prior-year', start_date: '2025-08-01', end_date: '2025-08-31', available: true,
+    });
+    vi.mocked(getComprehensiveIncome)
+      .mockResolvedValueOnce(comprehensive('two_statements', [], '0.0000', '2000.0000'))
+      .mockResolvedValueOnce(comprehensive('two_statements', REVALUATION, '900.0000', '2900.0000'));
+    setLanguage('en');
+    const { out, err } = await runCli([...argv, '--compare', '--format', 'csv']);
+    expect(tail(out, 4)).toEqual([
+      'other_comprehensive_income,net_income,,,2000.0000,level,2000.0000,0.0000',
+      'other_comprehensive_income,other_comprehensive_income,3600,Revaluación,0.0000,account,900.0000,-900.0000',
+      'other_comprehensive_income,other_comprehensive_income,,,0.0000,level,900.0000,-900.0000',
+      'other_comprehensive_income,comprehensive_income,,,2000.0000,level,2900.0000,-900.0000',
+    ]);
+    expect(err).toContain('Income statement and statement of other comprehensive income');
+    expect(err).not.toContain('No other comprehensive income');
+  });
+
   it('the bottom line is «Utilidad neta», not «Total de » with nothing after it', async () => {
     // `section: ''` on the last row of an income statement means the result of
     // the period, which has a name of its own. A composer that fell through to
@@ -1407,7 +1472,7 @@ describe('report-command.ts coins no report label of its own', () => {
   it('both statements hand the kernel their labellers, so the table can render them', () => {
     const text = source();
     expect(text).toContain('labelled: { section: sectionOf, category: categoryOrGroupOf, name: balanceSheetName }');
-    expect(text).toContain('labelled: { section: sectionOf, name: incomeStatementName }');
+    expect(text).toContain('labelled: { statement: statementOf, section: sectionOf, name: incomeStatementName }');
   });
 
   it('the service is not the one translating: it never reaches for the catalog', () => {

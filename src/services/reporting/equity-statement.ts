@@ -103,6 +103,11 @@ export interface MovementAmount extends ComponentAmount {
   movement: string;
 }
 
+/** A movement with the account it was posted to: the income statement lists the ORI by account (MNE-001-870). */
+export interface AccountMovement extends MovementAmount {
+  account: { id: string; code: string; name: string };
+}
+
 /** What decides an account's column: its type, its category and the role of the close it holds. */
 export interface EquityAccount {
   account_type: string;
@@ -176,6 +181,8 @@ export async function equityBalances(
 /** One account's movement in the range: what was a transfer, and the rest. */
 interface AccountMovementRow {
   account_id: string;
+  code: string;
+  name: string;
   account_type: string;
   fs_category: string | null;
   transfers: string | null;
@@ -187,17 +194,21 @@ interface AccountMovementRow {
  * the header says: a closing entry or an entry with only equity lines is a
  * transfer; the rest goes to its row by `movementOf`. Not a balance: the
  * split needs every line of each entry, which no balance query keeps.
+ *
+ * It is also where the ORI of the period is decided for both statements: the
+ * comprehensive income one reads it from here (comprehensive-income.ts), so
+ * the two cannot print a different ORI for the same range.
  */
 export async function equityMovements(
   entityId: string,
   range: { startDate: string; endDate: string },
   roles: Map<string, string>
-): Promise<MovementAmount[]> {
+): Promise<AccountMovement[]> {
   const result = await query<AccountMovementRow>(
     `WITH lines AS (
        SELECT je.id AS entry_id,
               ${condicionDeCierre('je')} AS closing,
-              a.id AS account_id, a.account_type, a.fs_category,
+              a.id AS account_id, a.code, a.name, a.account_type, a.fs_category,
               COALESCE(jel.credit_amount, 0) - COALESCE(jel.debit_amount, 0) AS amount
          FROM journal_entries je
          JOIN journal_entry_lines jel ON jel.journal_entry_id = je.id
@@ -210,21 +221,23 @@ export async function equityMovements(
          FROM lines
         GROUP BY entry_id
      )
-     SELECT l.account_id, l.account_type, l.fs_category,
+     SELECT l.account_id, l.code, l.name, l.account_type, l.fs_category,
             (SUM(l.amount) FILTER (WHERE l.closing OR e.within_equity))::text AS transfers,
             (SUM(l.amount) FILTER (WHERE NOT (l.closing OR e.within_equity)))::text AS other
        FROM lines l
        JOIN entries e ON e.entry_id = l.entry_id
       WHERE l.account_type IN ('equity', 'contra_equity', 'revenue', 'expense')
-      GROUP BY l.account_id, l.account_type, l.fs_category`,
+      GROUP BY l.account_id, l.code, l.name, l.account_type, l.fs_category
+      ORDER BY l.code COLLATE "C"`,
     [entityId, range.startDate, range.endDate]
   );
-  const movements: MovementAmount[] = [];
+  const movements: AccountMovement[] = [];
   for (const row of result.rows) {
-    const account = { ...row, role: roles.get(row.account_id) };
-    const component = componentOf(account);
-    if (row.transfers !== null) movements.push({ component, movement: 'transfers', amount: row.transfers });
-    if (row.other !== null) movements.push({ component, movement: movementOf(account), amount: row.other });
+    const placed = { ...row, role: roles.get(row.account_id) };
+    const component = componentOf(placed);
+    const account = { id: row.account_id, code: row.code, name: row.name };
+    if (row.transfers !== null) movements.push({ account, component, movement: 'transfers', amount: row.transfers });
+    if (row.other !== null) movements.push({ account, component, movement: movementOf(placed), amount: row.other });
   }
   return movements;
 }

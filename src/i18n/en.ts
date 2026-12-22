@@ -3275,6 +3275,23 @@ export const EN = {
   'policy.income_statement_classification.option.by_nature':
     'By nature: every cost and expense by what was consumed, with no cost of sales line',
 
+  'policy.comprehensive_income_presentation.question':
+    'Does the comprehensive income go in one statement or in two?',
+  'policy.comprehensive_income_presentation.impact':
+    'Read by the income statement of an entity with NIF books (`report income-statement show`, GET /v1/reports/income-statement). With "single_statement" the other comprehensive income of the period and the comprehensive income print below the net profit, at 0.00 when there is none. With "two_statements" the income statement ends at the net profit, and a second statement starts from it and closes with the comprehensive income; with no other comprehensive income in the periods shown, only the first prints and a note says so. A net profit of 1,700.00 and a revaluation of 900.00 give a comprehensive income of 2,600.00 either way: no figure changes with the answer. An entity with US GAAP or IFRS books does not read this key.',
+  'policy.comprehensive_income_presentation.rationale':
+    'The entity presents its comprehensive income in one statement or in two, as an accounting policy it keeps: the corpus reads it in the project of the new NIF B-3 (par. 51.6 and 51.8), and for the B-3 in force only as a summary (nif-registro.md, «B-3»). One statement is the default because the other comprehensive income is always in view, at zero too; with two, the project lets the second be left out when the period has none (51.7).',
+  'policy.comprehensive_income_presentation.why':
+    'The standard lets each entity present its comprehensive income in one statement or in two, and the choice is yours to keep from one year to the next.',
+  'policy.comprehensive_income_presentation.what':
+    'I print the other comprehensive income and the comprehensive income below the net profit, in the same statement.',
+  'policy.comprehensive_income_presentation.if_skipped':
+    'I present a single statement of comprehensive income.',
+  'policy.comprehensive_income_presentation.option.single_statement':
+    'One statement: the other comprehensive income below the net profit, always shown',
+  'policy.comprehensive_income_presentation.option.two_statements':
+    'Two statements: the income statement, and the statement of other comprehensive income that starts from its net',
+
   'policy.year_result_destination.question':
     'At year-end close, where does the result go: straight to retained earnings, or through «Result of the Period» first?',
   'policy.year_result_destination.impact':
@@ -8810,6 +8827,9 @@ export const EN = {
   'report.title.trial_balance': 'Trial balance',
   'report.title.balance_sheet': 'Balance sheet',
   'report.title.income_statement': 'Income statement',
+  'report.title.comprehensive_income': 'Statement of comprehensive income',
+  'report.title.other_comprehensive_income': 'Statement of other comprehensive income',
+  'report.title.two_statements': 'Income statement and statement of other comprehensive income',
   'report.title.general_ledger': 'General ledger',
   'report.title.aged_receivables': 'Aged receivables',
   'report.title.aged_payables': 'Aged payables',
@@ -12092,7 +12112,7 @@ export const EN = {
   'help.report.balance_sheet.show.option.compare':
     'add the comparative column and the change: prior-year (the default, the close of the prior fiscal year) or prior-period (the close of the period before)',
   'help.report.income_statement.description': 'Income statement',
-  'help.report.income_statement.show.description': 'Revenue, expenses and net income for a period',
+  'help.report.income_statement.show.description': 'Revenue, expenses and net income for a period; with NIF books, also the comprehensive income',
   'help.report.income_statement.show.option.compare':
     'add the comparative column and the change: prior-year (the default, the same period a year earlier) or prior-period (the period of the same length just before)',
   'help.report.general_ledger.description': 'General ledger detail',
@@ -12708,6 +12728,11 @@ export const EN = {
   'report.section.income_tax': 'Income taxes',
   'report.income_statement.by_function': 'Costs and expenses by function (income_statement_classification = by_function).',
   'report.income_statement.by_nature': 'Costs and expenses by nature (income_statement_classification = by_nature).',
+  // MNE-001-870, part 2 · what NIF B-3 puts below the net: the ORI and the comprehensive income.
+  'report.section.net_income': 'Net income',
+  'report.section.other_comprehensive_income': 'Other comprehensive income',
+  'report.section.comprehensive_income': 'Comprehensive income',
+  'report.income_statement.no_other_comprehensive_income': 'No other comprehensive income: the income statement prints alone, and the comprehensive income is its net, {total} (comprehensive_income_presentation = two_statements).',
   'report.category.current_assets': 'Current assets',
   'report.category.non_current_assets': 'Non-current assets',
   'report.category.current_liabilities': 'Current liabilities',

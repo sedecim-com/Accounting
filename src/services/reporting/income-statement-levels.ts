@@ -20,8 +20,8 @@ import type { IncomeStatementSection } from '../../types/index.js';
 //     B-3 in force, the financing category of the new one, IN8 and 52.4);
 //     the profit before income taxes (52.7.5) and the net (52.7.7).
 // The paragraphs of the B-3 in force were not read in an open source; the
-// corpus says so, and nothing here cites one. ORI and the two-statement
-// presentation are part 2.
+// corpus says so, and nothing here cites one. What goes below the net, the ORI
+// and the comprehensive income, is in comprehensive-income.ts (part 2).
 //
 // The panel decides function or nature (`income_statement_classification`,
 // ADR-0006); the account decides whether it is financing

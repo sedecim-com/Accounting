@@ -2262,6 +2262,32 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 45,
   },
   {
+    // MNE-001-870 (#1067): read by `readComprehensiveIncomePresentation`
+    // (reporting/comprehensive-income.ts), which asks it only of an entity with
+    // NIF books. So it is not asked in the United States, where nothing would
+    // read the answer; the US GAAP statement (MNE-001-343) opens it if it uses it.
+    key: 'comprehensive_income_presentation',
+    textKey: 'comprehensive_income_presentation',
+    category: 'contable',
+    question: 'Does the comprehensive income go in one statement or in two?',
+    impact:
+      'Read by the income statement of an entity with NIF books (`report income-statement show`, GET /v1/reports/income-statement). With "single_statement" the other comprehensive income of the period and the comprehensive income print below the net profit, at 0.00 when there is none. With "two_statements" the income statement ends at the net profit, and a second statement starts from it and closes with the comprehensive income; with no other comprehensive income in the periods shown, only the first prints and a note says so. A net profit of 1,700.00 and a revaluation of 900.00 give a comprehensive income of 2,600.00 either way: no figure changes with the answer. An entity with US GAAP or IFRS books does not read this key.',
+    options: [
+      { value: 'single_statement', label: 'One statement: the other comprehensive income below the net profit, always shown' },
+      { value: 'two_statements', label: 'Two statements: the income statement, and the statement of other comprehensive income that starts from its net' },
+    ],
+    defaultValue: 'single_statement',
+    defaultRationale:
+      'The entity presents its comprehensive income in one statement or in two, as an accounting policy it keeps: the corpus reads it in the project of the new NIF B-3 (par. 51.6 and 51.8), and for the B-3 in force only as a summary (nif-registro.md, «B-3»). One statement is the default because the other comprehensive income is always in view, at zero too; with two, the project lets the second be left out when the period has none (51.7).',
+    whyAsking:
+      'The standard lets each entity present its comprehensive income in one statement or in two, and the choice is yours to keep from one year to the next.',
+    whatIDo:
+      'I print the other comprehensive income and the comprehensive income below the net profit, in the same statement.',
+    ifSkipped: 'I present a single statement of comprehensive income.',
+    priority: 45,
+    jurisdictions: MEXICO_ONLY,
+  },
+  {
     key: 'destino_del_resultado_del_ejercicio',
     textKey: 'year_result_destination',
     category: 'contable',
