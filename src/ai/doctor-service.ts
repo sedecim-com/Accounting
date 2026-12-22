@@ -18,6 +18,7 @@ import {
 } from '../services/accounting/withholding-accounts.js';
 import { RECEIVED_IEPS_CREDITABLE_ROLE, RECEIVED_IEPS_PENDING_ROLE } from '../services/accounting/ieps-roles.js';
 import { getPolicy } from '../services/policy/policy-service.js';
+import { censusRiskPremiumOfNextPeriod, riskPremiumCommand } from '../services/payroll/mx/risk-premium-of-next-period.js';
 import { config } from '../config/index.js';
 import { isLocalHost, defaultSslMode } from '../database/ssl.js';
 import { DB_PROVIDERS } from '../database/providers.js';
@@ -101,6 +102,7 @@ export const CHECK_IDENTITIES = {
   accountRoles: { id: 'account-roles-seeded', get name(): string { return t('doctor.check.account_roles_seeded'); } },
   withholdingAccounts: { id: 'withholding-roles-follow-layout', get name(): string { return t('doctor.check.withholding_roles_follow_layout'); } },
   receivedIepsRoles: { id: 'creditable-ieps-can-post', get name(): string { return t('doctor.check.creditable_ieps_can_post'); } },
+  riskPremium: { id: 'risk-premium-of-next-pay-period', get name(): string { return t('doctor.check.risk_premium_of_next_pay_period'); } },
   cliConsistency: { id: 'cli-surface-baseline', get name(): string { return t('doctor.check.cli_surface_baseline'); } },
   connectionTransport: { id: 'database-transport-security', get name(): string { return t('doctor.check.database_transport_security'); } },
   tenantIsolation: { id: 'rls-enforced-on-connection', get name(): string { return t('doctor.check.rls_enforced_on_connection'); } },
@@ -155,6 +157,7 @@ export async function runDoctor(deps: DoctorDeps = {}): Promise<DoctorReport> {
     checks.push(await checkAccountRoles());
     checks.push(await checkWithholdingAccounts());
     checks.push(await checkReceivedIepsRoles());
+    checks.push(await checkRiskPremiumOfNextPeriod(toCalendarDate(deps.now ?? new Date())));
     checks.push(...(await checkLookupTables()));
     checks.push(await checkLegalParametersInForce(toCalendarDate(deps.now ?? new Date())));
     checks.push(checkOrphanedCapability(deps));
@@ -451,6 +454,38 @@ export async function checkReceivedIepsRoles(scope: { tenantId?: string } = {}):
       seed: 'mnemosine account role seed --entity <entity>',
       set: `mnemosine account role set ${RECEIVED_IEPS_PENDING_ROLE} <account> --entity <entity>`,
     }),
+  };
+}
+
+/**
+ * MNE-001-1042 (#1076): the Mexican entities with workers whose next pay run
+ * would be refused because a day of its period has no work-risk premium of
+ * the employer registration. A warning: the books are right, and what stops
+ * is a run nobody has asked for yet. Every entity is named, with its command.
+ *
+ * @param today 'YYYY-MM-DD', the calendar date where doctor runs.
+ */
+export async function checkRiskPremiumOfNextPeriod(today: string, scope: { tenantId?: string } = {}): Promise<CheckResult> {
+  const { entities, missing } = await censusRiskPremiumOfNextPeriod(scope, today);
+  if (missing.length === 0) {
+    return {
+      ...CHECK_IDENTITIES.riskPremium,
+      level: 'ok',
+      detail: entities === 0 ? t('doctor.risk_premium.no_workers') : t('doctor.risk_premium.ok', { count: entities }),
+    };
+  }
+  return {
+    ...CHECK_IDENTITIES.riskPremium,
+    level: 'warn',
+    detail: t('doctor.risk_premium.missing', {
+      count: missing.length,
+      list: missing
+        .map((m) => m.registration === null
+          ? t('doctor.risk_premium.entity_unregistered', { entity: m.entityName, date: m.missingOn })
+          : t('doctor.risk_premium.entity', { entity: m.entityName, registration: m.registration, date: m.missingOn }))
+        .join(' · '),
+    }),
+    fix: missing.map(riskPremiumCommand).join(' · '),
   };
 }
 

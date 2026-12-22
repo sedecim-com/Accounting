@@ -13654,6 +13654,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'doctor.check.account_roles_seeded': 'Roles de cuenta',
   'doctor.check.withholding_roles_follow_layout': 'Cuentas de retenciones',
   'doctor.check.creditable_ieps_can_post': 'Roles del IEPS recibido',
+  'doctor.check.risk_premium_of_next_pay_period': 'Prima de riesgo de trabajo',
   'doctor.check.cli_surface_baseline': 'Coherencia del CLI',
   'doctor.check.database_transport_security': 'Transporte de la conexión',
   'doctor.check.rls_enforced_on_connection': 'Aislamiento por inquilino',
@@ -13719,6 +13720,14 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count, plural, one {a # entidad} other {a # entidades}} con {key} = acreditable {count, plural, one {le} other {les}} faltan roles de IEPS: {list}. Sus compras con IEPS esperan sin contabilizarse',
   'doctor.received_ieps_roles.fix':
     '{seed}; si el catálogo usa la 1166 para otra cosa, apunta el rol a una cuenta de activo de saldo deudor: {set}',
+  'doctor.risk_premium.no_workers': 'ninguna entidad mexicana tiene trabajadores',
+  'doctor.risk_premium.ok':
+    '{count, plural, one {# entidad mexicana tiene} other {# entidades mexicanas tienen}} la prima del siguiente periodo de nómina',
+  'doctor.risk_premium.missing':
+    'la siguiente nómina no se va a calcular en {count, plural, one {# entidad mexicana} other {# entidades mexicanas}} ' +
+    'sin prima de riesgo de trabajo registrada: {list}',
+  'doctor.risk_premium.entity': '{entity} (registro patronal {registration}, desde el {date})',
+  'doctor.risk_premium.entity_unregistered': '{entity} (sin registro patronal del IMSS, desde el {date})',
   'doctor.encryption_key.unset': 'ENCRYPTION_KEY no está definida (se usa el valor por omisión del código)',
   'doctor.encryption_key.unset_fix': '{command}  → ENCRYPTION_KEY en .env',
   'doctor.encryption_key.example': 'ENCRYPTION_KEY es la llave de EJEMPLO (ceros): los datos «cifrados» no están protegidos',

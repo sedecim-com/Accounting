@@ -14843,6 +14843,7 @@ export const EN = {
   'doctor.check.account_roles_seeded': 'Account roles',
   'doctor.check.withholding_roles_follow_layout': 'Withholding accounts',
   'doctor.check.creditable_ieps_can_post': 'Received IEPS roles',
+  'doctor.check.risk_premium_of_next_pay_period': 'Work-risk premium',
   'doctor.check.cli_surface_baseline': 'CLI consistency',
   'doctor.check.database_transport_security': 'Connection transport',
   'doctor.check.rls_enforced_on_connection': 'Tenant isolation',
@@ -14924,6 +14925,13 @@ export const EN = {
     '{count} entity(ies) with {key} = acreditable missing IEPS roles: {list}. Their purchases with IEPS wait without posting',
   'doctor.received_ieps_roles.fix':
     '{seed}; if the chart uses 1166 for something else, point the role at an asset account with a debit balance: {set}',
+  // MNE-001-1042: the entities whose next pay run would be refused. `list` joins the two `entity` texts with « · ».
+  'doctor.risk_premium.no_workers': 'no Mexican entity has workers',
+  'doctor.risk_premium.ok': '{count, plural, one {# Mexican entity has} other {# Mexican entities have}} the premium of the next pay period',
+  'doctor.risk_premium.missing':
+    'the next pay run is refused in {count, plural, one {# Mexican entity} other {# Mexican entities}} with no work-risk premium recorded: {list}',
+  'doctor.risk_premium.entity': '{entity} (registration {registration}, from {date})',
+  'doctor.risk_premium.entity_unregistered': '{entity} (no IMSS employer registration, from {date})',
   'doctor.encryption_key.unset': 'ENCRYPTION_KEY not set (the code default is used)',
   /** `command` generates a key. */
   'doctor.encryption_key.unset_fix': '{command}  → ENCRYPTION_KEY in .env',

@@ -101,6 +101,7 @@ external system · `opening-balance import` the Anexo 24 opening, with its open 
 answer you · `outbox` external writes · `close` month end · `pending` to-do board ·
 `account create` one more account · `account role seed` map unmapped roles (doctor names the ones a creditable IEPS lacks) ·
 `account role sync` withholding roles to the panel's layout (doctor names it) ·
+`entity risk-premium add` the IMSS work-risk premium a Mexican pay run needs (doctor and the close name who lacks it) ·
 `year create` another fiscal year · `sat cred add|status|audit|revoke` e.firma ·
 `legal-parameter list|import` the law's figures with their validity and source
 (import needs `--source <official URL>`; doctor fails when a figure the system
