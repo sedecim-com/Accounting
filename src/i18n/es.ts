@@ -1470,6 +1470,38 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.inventory.receipt.record.footer':
     'Para un gasto ya posteado cuya línea fue a la cuenta de inventario del artículo sin nombrarlo, como un CFDI de la bandeja contestado como inventario. Un gasto creado con item= en su línea entra al aprobarse. La entrada se fecha en la póliza del gasto y vale lo que la línea posteó. Si cubre unidades vendidas en negativo, el costo de esas ventas se corrige: una póliza en un periodo abierto, un borrador en mnemosine review para uno cerrado. bill void reversa la entrada.\n\nEjemplos:\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 1 --item REF-COLA-600 --entity "Distribuidora del Norte"\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 2 --item REF-COLA-600 --quantity 24 --json',
   // ---- end of MNE-001-1206 ----
+
+  // ---- MNE-001-1209 (#1464, part 8 of 14) · inventory sale assign, the cost of a sale whose CFDI was issued outside the system ----
+  'inventory.assign.line_invalid': '"{line}" no es un número de línea de la factura; es un entero desde 1.',
+  'inventory.assign.not_from_cfdi':
+    '{invoice} no viene de un CFDI emitido que se registró con `cfdi post` ni de la aprobación de su borrador, y aquí sólo se asigna una venta así. Una venta facturada en este sistema postea su costo con `invoice issue`, en las líneas que nombran un artículo. No se escribió nada.',
+  'inventory.assign.not_standing': '{invoice} está en {status} y su CFDI en {cfdi}: sólo se asigna un artículo a una venta posteada cuyo CFDI sigue vigente. No se escribió nada.',
+  'inventory.assign.already':
+    'La línea {line} de {invoice} ya se asignó: {quantity} unidades de {item} el {date}, póliza de costo {entry}. Una línea se asigna una vez. No se posteó nada por segunda vez.',
+  'inventory.assign.lines_not_concepts':
+    'Las líneas de {invoice} no son los conceptos de su CFDI uno a uno ({lines} líneas, {concepts} conceptos), como cuando un borrador posteó varios conceptos en una sola línea, así que ninguna línea dice cuántas unidades vendió. No se escribió nada.',
+  'inventory.assign.other_unit':
+    'La línea {line} de {invoice} vendió {sold} {soldUnit} en su CFDI y --unit dice {unit}. Aquí no se convierten unidades: el artículo debe contarse en la unidad que vende el CFDI. No se escribió nada.',
+  'inventory.assign.quantity_invalid': 'Línea {line} de {invoice}: "{quantity}" no es una cantidad vendida de un artículo; es un número mayor que cero con hasta cuatro decimales. No se escribió nada.',
+  'inventory.assign.exceeds': 'La línea {line} de {invoice} vendió {sold} {unit} en su CFDI: {quantity} es demasiado. No se escribió nada.',
+  'inventory.assign.period_not_open':
+    'La línea {line} de {invoice} se vendió el {date}, en un periodo que no está abierto ({period}, {status}): su costo es de ese periodo y no se postea en otro. No se escribió nada.',
+  'inventory.assign.question': '¿Asignar {quantity} {unit} de {code} a la línea {line} de {invoice}, vendida el {date}, y postear su costo de ventas de {cost}?',
+  'inventory.assign.would_assign': 'Se asignarían {quantity} {unit} de {code} a la línea {line} de {invoice}, vendida el {date}, a un costo de {cost}',
+  'inventory.assign.assigned': 'Se asignaron {quantity} {unit} de {code} a la línea {line} de {invoice}, vendida el {date}, a un costo de {cost}',
+  'inventory.assign.unassigned': 'Línea {line}: {unassigned} {unit} de su CFDI se quedan sin artículo y sin costo; una línea se asigna una vez',
+  'inventory.assign.key_unneeded': 'una línea se asigna una vez: una repetición encuentra su venta y se rechaza, nombrándola',
+  'help.inventory.sale.description': 'Ventas de artículos cuyo CFDI se emitió fuera del sistema',
+  'help.inventory.sale.assign.description': 'Dice qué artículo vendió una línea de un CFDI emitido y postea su costo de ventas en la fecha de la venta',
+  'help.inventory.sale.assign.option.invoice': 'la factura que `cfdi post` hizo del CFDI: su número o su id',
+  'help.inventory.sale.assign.option.line': 'el número de línea, en el orden de los conceptos del CFDI',
+  'help.inventory.sale.assign.option.item': 'la clave del artículo',
+  'help.inventory.sale.assign.option.unit': 'la unidad en que se cuenta el artículo, como clave de unidad del SAT (ClaveUnidad), por ejemplo H87; debe ser la del CFDI',
+  'help.inventory.sale.assign.option.quantity': 'las unidades vendidas; por omisión la cantidad del CFDI, y nunca más que ella',
+  'help.inventory.sale.assign.option.json': 'salida JSON',
+  'help.inventory.sale.assign.footer':
+    'Para una venta emitida fuera de este sistema y registrada con cfdi post; una facturada aquí la costea invoice issue. La venta se fecha en la factura, cuyo periodo debe estar abierto, y se costea por la fórmula del artículo; una segunda póliza carga costo de ventas y abona inventarios. Si el artículo tiene ventas posteriores, su costo se corrige: una póliza en un periodo abierto, un borrador en mnemosine review para uno cerrado. Una línea se asigna una vez. invoice void, ya cancelado el CFDI, devuelve el costo, y credit-note create --return regresa unidades.\n\nEjemplos:\n  mnemosine inventory sale assign --invoice INV-2026-00031 --line 1 --item REF-COLA-600 --unit H87 --dry-run --entity "Distribuidora del Norte"\n  mnemosine inventory sale assign --invoice INV-2026-00031 --line 2 --item REF-COLA-600 --unit H87 --quantity 24 --yes --json',
+  // ---- end of MNE-001-1209 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together; see en.ts ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':
     '{asset} está en estado {status}: no hay una baja aprobada que siga en pie, así que no hay nada que deshacer. No se escribió nada.',
@@ -1937,13 +1969,13 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.inventory_method.question':
     '¿Qué sistema de inventarios lleva la empresa para su mercancía?',
   'policy.inventory_method.impact':
-    'Gobierna los CFDI recibidos de mercancía. Perpetuos: un CFDI de un proveedor marcado como de mercancía, sea cual sea su importe, y cualquier CFDI que alcance el umbral de capitalización se detienen con inventario (1140) entre las respuestas; nada llega a la 1140 sin una persona; la línea de una factura que nombra un artículo postea su costo de ventas al emitirse la factura, y una venta que llega como CFDI emitido todavía no postea su costo. Periódico o sin control de inventarios: una compra a un proveedor marcado como de mercancía va a costo de ventas (5100) sin pregunta, y no se ofrece inventario; el ajuste de fin de año al inventario contado todavía no se postea. Un proveedor sin marcar conserva su cuenta de gasto en las tres. `inventory item create` da de alta un artículo sólo bajo inventarios perpetuos (item-service.ts).',
+    'Gobierna los CFDI recibidos de mercancía. Perpetuos: un CFDI de un proveedor marcado como de mercancía, sea cual sea su importe, y cualquier CFDI que alcance el umbral de capitalización se detienen con inventario (1140) entre las respuestas; nada llega a la 1140 sin una persona; la línea de una factura que nombra un artículo postea su costo de ventas al emitirse la factura, y una venta que llega como CFDI emitido lo postea cuando `inventory sale assign` nombra su artículo. Periódico o sin control de inventarios: una compra a un proveedor marcado como de mercancía va a costo de ventas (5100) sin pregunta, y no se ofrece inventario; el ajuste de fin de año al inventario contado todavía no se postea. Un proveedor sin marcar conserva su cuenta de gasto en las tres. `inventory item create` da de alta un artículo sólo bajo inventarios perpetuos (item-service.ts).',
   'policy.inventory_method.rationale':
     'La LISR art. 76 fr. XIV obliga a la empresa a llevar el control de inventarios conforme al sistema de inventarios perpetuos, y el CFF art. 55 fr. IV permite la determinación presuntiva cuando no se lleva. El valor por omisión no postea nada sin una persona: sólo añade inventario a las respuestas de un CFDI de mercancía detenido.',
   'policy.inventory_method.why':
     'La ley pide inventarios perpetuos (LISR art. 76 fr. XIV). La variación periódica del RLISR art. 83 sólo la pueden usar las actividades que lista la regla 3.3.3.2 de la RMF: hospedaje, salones de belleza y peluquerías que proporcionan bienes, y elaboración y venta de pan, pasteles y canapés. La factura se ve idéntica en los dos casos: sólo tú sabes cuál lleva la empresa.',
   'policy.inventory_method.what':
-    'Con inventarios perpetuos detengo cada factura de un proveedor marcado como de mercancía, y cada una que alcance el umbral de capitalización, con inventario entre sus respuestas. Con inventarios periódicos o sin ellos, una compra a un proveedor marcado como de mercancía va a costo de ventas (5100). Al emitirse una factura cuya línea nombra un artículo, posteo su costo de ventas; todavía no posteo el costo de una venta que llega como CFDI emitido ni el ajuste de fin de año al conteo.',
+    'Con inventarios perpetuos detengo cada factura de un proveedor marcado como de mercancía, y cada una que alcance el umbral de capitalización, con inventario entre sus respuestas. Con inventarios periódicos o sin ellos, una compra a un proveedor marcado como de mercancía va a costo de ventas (5100). Al emitirse una factura cuya línea nombra un artículo, posteo su costo de ventas; el de una venta que llega como CFDI emitido lo posteo cuando `inventory sale assign` nombra su artículo. Todavía no posteo el ajuste de fin de año al conteo.',
   'policy.inventory_method.if_skipped':
     'Trabajo con inventarios perpetuos: una factura de un proveedor marcado como de mercancía, o una que alcance el umbral de capitalización, se detiene con inventario entre sus respuestas, y nada llega a inventario hasta que alguien la contesta.',
   'policy.inventory_method.option.perpetuos':

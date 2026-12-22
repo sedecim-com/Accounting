@@ -231,6 +231,8 @@ describe('the locality baseline', () => {
       'inventory opening record': local({ remote: 'server' }),
       // MNE-001-1206 (#1464): it writes the database only.
       'inventory receipt record': local({ remote: 'server' }),
+      // MNE-001-1209 (#1464): it writes the database only, and --yes answers its confirmation.
+      'inventory sale assign': local({ remote: 'server' }),
       // MNE-001-849: a new leaf declares its locality. It only writes the database, and takes no file.
       'ptu accrue': local({ remote: 'server' }),
       init: local({ interactive: true }),

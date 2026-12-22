@@ -560,7 +560,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     impact:
       'Governs received CFDIs of merchandise. Perpetual: a CFDI from a vendor marked as a merchandise supplier, ' +
       'whatever its amount, and any CFDI at or above the capitalization threshold are held with inventory (1140) ' +
-      'among the answers; nothing reaches 1140 without a person; an invoice line that names an item posts its cost of sales when the invoice is issued, and a sale that arrives as an issued CFDI does not post its cost yet. ' +
+      'among the answers; nothing reaches 1140 without a person; an invoice line that names an item posts its cost of sales when the invoice is issued, and a sale that arrives as an issued CFDI posts it once `inventory sale assign` names its item. ' +
       'Periodic or no inventory control: a purchase from a vendor marked as a merchandise supplier posts to ' +
       'cost of sales (5100) with no question, and inventory is not offered; the year-end adjustment to the ' +
       'counted inventory is not posted yet. A vendor not marked keeps its expense account under all three. ' +
@@ -596,8 +596,8 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'On perpetual inventories I hold each invoice from a vendor marked as a merchandise supplier, and each one at ' +
       'or above the capitalization threshold, with inventory among its answers. On periodic inventories or none, a ' +
       'purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100). When an invoice whose line ' +
-      'names an item is issued, I post its cost of sales; I do not post the cost of a sale that arrives as an issued ' +
-      'CFDI, or the year-end adjustment to the count, yet.',
+      'names an item is issued, I post its cost of sales; a sale that arrives as an issued CFDI posts it once ' +
+      '`inventory sale assign` names its item. I do not post the year-end adjustment to the count yet.',
     ifSkipped:
       'I run on perpetual inventories: an invoice from a vendor marked as a merchandise supplier, or one at or above ' +
       'the capitalization threshold, is held with inventory among its answers, and nothing reaches inventory until ' +

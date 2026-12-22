@@ -5126,6 +5126,31 @@
       "output": {"formats":["json"],"file":false}
     },
     {
+      "path": "inventory sale assign",
+      "aliases": ["asignar"],
+      "risk": "irreversible",
+      "agent": false,
+      "draft_only": false,
+      "idempotency_key": {"behaviour":"unneeded"},
+      "locality": {"remote":"server","file_inputs":[],"file_outputs":[],"interactive":false,"long_running":false},
+      "arguments": [],
+      "options": [
+        {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
+        {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"idempotencyKey","flags":"--idempotency-key <key>","type":"string","required":false},
+        {"name":"invoice","flags":"--invoice <ref>","type":"string","required":true},
+        {"name":"item","flags":"--item <code>","type":"string","required":true},
+        {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"line","flags":"--line <n>","type":"string","required":true},
+        {"name":"quantity","flags":"--quantity <n>","type":"string","required":false},
+        {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
+        {"name":"unit","flags":"--unit <key>","type":"string","required":true},
+        {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
+        {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
+      ],
+      "output": {"formats":["json"],"file":false}
+    },
+    {
       "path": "invoice create",
       "aliases": ["crear"],
       "risk": "escritura",

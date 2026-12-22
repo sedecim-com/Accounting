@@ -1721,6 +1721,38 @@ export const EN = {
   'help.inventory.receipt.record.footer':
     "For a bill already posted whose line went to the item's inventory account without naming the item, as a CFDI of the inbox answered as inventory. A bill created with item= on its line is received when it is approved. The receipt is dated on the bill's entry and valued at what the line posted. If it covers units sold on negative stock, the cost of those sales is corrected: an entry in an open period, a draft in mnemosine review for a closed one. bill void takes the receipt back.\n\nExamples:\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 1 --item SODA-600 --entity \"Acme SA\"\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 2 --item SODA-600 --quantity 24 --json",
   // ---- end of MNE-001-1206 ----
+
+  // ---- MNE-001-1209 (#1464, part 8 of 14) · inventory sale assign, the cost of a sale whose CFDI was issued outside the system ----
+  'inventory.assign.line_invalid': '"{line}" is not a line number of the invoice; it is a whole number from 1.',
+  'inventory.assign.not_from_cfdi':
+    '{invoice} did not come from an issued CFDI registered with `cfdi post` or from the approval of its draft, and only such a sale is assigned here. A sale invoiced in this system posts its cost with `invoice issue`, on the lines that name an item. Nothing was written.',
+  'inventory.assign.not_standing': '{invoice} is {status} and its CFDI is {cfdi}: only a posted sale whose CFDI is in force is given an item. Nothing was written.',
+  'inventory.assign.already':
+    'Line {line} of {invoice} was already assigned: {quantity} units of {item} on {date}, cost entry {entry}. A line is assigned once. Nothing was posted a second time.',
+  'inventory.assign.lines_not_concepts':
+    'The lines of {invoice} are not the concepts of its CFDI one by one ({lines} lines, {concepts} concepts), as when a draft posted several concepts on one line, so no line says how many units it sold. Nothing was written.',
+  'inventory.assign.other_unit':
+    'Line {line} of {invoice} sold {sold} {soldUnit} on its CFDI and --unit says {unit}. Units are not converted here: the item must be counted in the unit the CFDI sells. Nothing was written.',
+  'inventory.assign.quantity_invalid': 'Line {line} of {invoice}: "{quantity}" is not a quantity sold of an item; it is a number above zero with up to four decimals. Nothing was written.',
+  'inventory.assign.exceeds': 'Line {line} of {invoice} sold {sold} {unit} on its CFDI: {quantity} is too many. Nothing was written.',
+  'inventory.assign.period_not_open':
+    'Line {line} of {invoice} was sold on {date}, in a period that is not open ({period}, {status}): its cost belongs to that period and does not post in another. Nothing was written.',
+  'inventory.assign.question': 'Assign {quantity} {unit} of {code} to line {line} of {invoice}, sold on {date}, and post its cost of sales of {cost}?',
+  'inventory.assign.would_assign': 'Would assign {quantity} {unit} of {code} to line {line} of {invoice}, sold on {date}, at a cost of {cost}',
+  'inventory.assign.assigned': 'Assigned {quantity} {unit} of {code} to line {line} of {invoice}, sold on {date}, at a cost of {cost}',
+  'inventory.assign.unassigned': 'Line {line}: {unassigned} {unit} of its CFDI stay with no item and no cost; a line is assigned once',
+  'inventory.assign.key_unneeded': 'a line is assigned once: a repeat finds its sale and is refused, naming it',
+  'help.inventory.sale.description': 'Sales of items whose CFDI was issued outside the system',
+  'help.inventory.sale.assign.description': 'Say which item a line of an issued CFDI sold, and post its cost of sales on the date of the sale',
+  'help.inventory.sale.assign.option.invoice': 'the invoice `cfdi post` made from the CFDI: its number or id',
+  'help.inventory.sale.assign.option.line': 'the line number, in the order of the concepts of the CFDI',
+  'help.inventory.sale.assign.option.item': 'the item code',
+  'help.inventory.sale.assign.option.unit': 'the unit the item is counted in, as a SAT unit key (ClaveUnidad), such as H87; it must be the one on the CFDI',
+  'help.inventory.sale.assign.option.quantity': 'the units sold; by default the quantity on the CFDI, and never more than it',
+  'help.inventory.sale.assign.option.json': 'JSON output',
+  'help.inventory.sale.assign.footer':
+    'For a sale issued outside this system and registered with cfdi post; one invoiced here is costed by invoice issue. The sale is dated on the invoice, whose period must be open, and costed by the formula of the item; a second entry debits cost of sales and credits inventory. If the item has later sales, their cost is corrected: an entry in an open period, a draft in mnemosine review for a closed one. A line is assigned once. invoice void, once the CFDI is cancelled, takes the cost back, and credit-note create --return brings units back.\n\nExamples:\n  mnemosine inventory sale assign --invoice INV-2026-00031 --line 1 --item SODA-600 --unit H87 --dry-run --entity "Acme SA"\n  mnemosine inventory sale assign --invoice INV-2026-00031 --line 2 --item SODA-600 --unit H87 --quantity 24 --yes --json',
+  // ---- end of MNE-001-1209 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together (issue #1069) ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':
     '{asset} is {status}: no approved disposal of it stands, so there is nothing to undo. Nothing was written.',
@@ -2281,13 +2313,13 @@ export const EN = {
   'policy.inventory_method.question':
     'Which inventory system does the company keep for its merchandise?',
   'policy.inventory_method.impact':
-    'Governs received CFDIs of merchandise. Perpetual: a CFDI from a vendor marked as a merchandise supplier, whatever its amount, and any CFDI at or above the capitalization threshold are held with inventory (1140) among the answers; nothing reaches 1140 without a person; an invoice line that names an item posts its cost of sales when the invoice is issued, and a sale that arrives as an issued CFDI does not post its cost yet. Periodic or no inventory control: a purchase from a vendor marked as a merchandise supplier posts to cost of sales (5100) with no question, and inventory is not offered; the year-end adjustment to the counted inventory is not posted yet. A vendor not marked keeps its expense account under all three. `inventory item create` gives an entity an item only under perpetual inventories (item-service.ts).',
+    'Governs received CFDIs of merchandise. Perpetual: a CFDI from a vendor marked as a merchandise supplier, whatever its amount, and any CFDI at or above the capitalization threshold are held with inventory (1140) among the answers; nothing reaches 1140 without a person; an invoice line that names an item posts its cost of sales when the invoice is issued, and a sale that arrives as an issued CFDI posts it once `inventory sale assign` names its item. Periodic or no inventory control: a purchase from a vendor marked as a merchandise supplier posts to cost of sales (5100) with no question, and inventory is not offered; the year-end adjustment to the counted inventory is not posted yet. A vendor not marked keeps its expense account under all three. `inventory item create` gives an entity an item only under perpetual inventories (item-service.ts).',
   'policy.inventory_method.rationale':
     'LISR art. 76 fr. XIV requires a company to keep its inventory control under the perpetual system, and CFF art. 55 fr. IV allows a presumptive assessment when the control is not kept. The default posts nothing without a person: it only adds inventory to the answers of a held merchandise CFDI.',
   'policy.inventory_method.why':
     'The law asks for perpetual inventories (LISR art. 76 fr. XIV). The periodic variation of RLISR art. 83 is open only to the activities RMF rule 3.3.3.2 lists: lodging, beauty salons and barbershops that provide goods, and bread, cakes and canapés. The invoice looks identical either way: only you know which one the company keeps.',
   'policy.inventory_method.what':
-    'On perpetual inventories I hold each invoice from a vendor marked as a merchandise supplier, and each one at or above the capitalization threshold, with inventory among its answers. On periodic inventories or none, a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100). When an invoice whose line names an item is issued, I post its cost of sales; I do not post the cost of a sale that arrives as an issued CFDI, or the year-end adjustment to the count, yet.',
+    'On perpetual inventories I hold each invoice from a vendor marked as a merchandise supplier, and each one at or above the capitalization threshold, with inventory among its answers. On periodic inventories or none, a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100). When an invoice whose line names an item is issued, I post its cost of sales; a sale that arrives as an issued CFDI posts it once `inventory sale assign` names its item. I do not post the year-end adjustment to the count yet.',
   'policy.inventory_method.if_skipped':
     'I run on perpetual inventories: an invoice from a vendor marked as a merchandise supplier, or one at or above the capitalization threshold, is held with inventory among its answers, and nothing reaches inventory until someone answers it.',
   'policy.inventory_method.option.perpetuos':

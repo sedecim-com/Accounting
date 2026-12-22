@@ -8321,6 +8321,7 @@ Commands:
                      adopts the engine, at their cost
   receipt|recepcion  Receipts into inventory: the purchases of an item, from the
                      bills that recognised them
+  sale|venta         Sales of items whose CFDI was issued outside the system
   help [command]     display help for command
 ```
 
@@ -8526,6 +8527,60 @@ For a bill already posted whose line went to the item's inventory account withou
 Examples:
   mnemosine inventory receipt record --bill BILL-2026-00012 --line 1 --item SODA-600 --entity "Acme SA"
   mnemosine inventory receipt record --bill BILL-2026-00012 --line 2 --item SODA-600 --quantity 24 --json
+```
+
+### `mnemosine inventory sale` (alias: venta)
+
+```
+Usage: mnemosine inventory sale|venta [options] [command]
+
+Sales of items whose CFDI was issued outside the system
+
+Options:
+  -h, --help                display help for command
+
+Commands:
+  assign|asignar [options]  Say which item a line of an issued CFDI sold, and
+                            post its cost of sales on the date of the sale
+  help [command]            display help for command
+```
+
+#### `mnemosine inventory sale assign` (alias: asignar)
+
+```
+Usage: mnemosine inventory sale assign|asignar [options]
+
+Say which item a line of an issued CFDI sold, and post its cost of sales on the
+date of the sale
+
+Options:
+  --invoice <ref>          the invoice `cfdi post` made from the CFDI: its
+                           number or id
+  --line <n>               the line number, in the order of the concepts of the
+                           CFDI
+  --item <code>            the item code
+  --unit <key>             the unit the item is counted in, as a SAT unit key
+                           (ClaveUnidad), such as H87; it must be the one on the
+                           CFDI
+  --quantity <n>           the units sold; by default the quantity on the CFDI,
+                           and never more than it
+  --json                   JSON output
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  -y, --yes                skip the confirmation prompt
+  --dry-run                compute and show the full effect; write nothing and
+                           call nothing external
+  --idempotency-key <key>  not needed: this command already deduplicates on the
+                           state it writes; accepted and ignored
+  -h, --help               display help for command
+
+For a sale issued outside this system and registered with cfdi post; one invoiced here is costed by invoice issue. The sale is dated on the invoice, whose period must be open, and costed by the formula of the item; a second entry debits cost of sales and credits inventory. If the item has later sales, their cost is corrected: an entry in an open period, a draft in mnemosine review for a closed one. A line is assigned once. invoice void, once the CFDI is cancelled, takes the cost back, and credit-note create --return brings units back.
+
+Examples:
+  mnemosine inventory sale assign --invoice INV-2026-00031 --line 1 --item SODA-600 --unit H87 --dry-run --entity "Acme SA"
+  mnemosine inventory sale assign --invoice INV-2026-00031 --line 2 --item SODA-600 --unit H87 --quantity 24 --yes --json
 ```
 
 ## `mnemosine depreciation` (alias: depreciacion)
