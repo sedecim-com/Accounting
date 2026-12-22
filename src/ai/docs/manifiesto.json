@@ -138,7 +138,7 @@
     "src/services/xml-ingestion/cfdi-taxonomy.ts": "fce3b02872bc4329f0c941a9ad1c84531b537f59",
     "src/services/integrations/mexico/pac/pac-router.ts": "e51f69e09c6cd2906d8174e81291114019f2d27e",
     "src/api/rest/routes/invoices.ts": "5aa296054d1e5f8f7760abdf3fcd3e3eae3a7571",
-    "src/ai/ingest-service.ts": "abce44ed4b29a4c1977a6c8d61b3f0b8a4417d64",
+    "src/ai/ingest-service.ts": "b731d93dc1b280a5e87fd16a92297235cc2de0d2",
     "src/services/banking/matching.ts": "be2f8c72d9c377eb9d69db5d16574b3e21801d8b",
     "src/api/rest/routes/bank-reconciliation.ts": "f03d434b9c499d9992a9bac3e3e778475d015155",
     "src/database/enums.ts": "138acb4f40ddf7487ccae25b12be86c671ee9ed9",

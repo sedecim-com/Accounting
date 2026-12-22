@@ -8852,6 +8852,13 @@ export const EN = {
     'Its bill {bill} was voided ({reason}), and the SAT reports the CFDI cancelled: it is not offered again.',
   'inbox.process.completed':
     'Pre-registration {id} is already processed: posting its CFDI again would book it twice. Nothing was written.',
+  'inbox.process.not_open': 'Pre-registration {id} is {status}: only one that is open is posted. Nothing was written.',
+  'inbox.process.needs_approval':
+    'Pre-registration {id} asks for approval and its approval is {state}: approve it first, with `mnemosine bill inbox run {id} --action approve`. Nothing was written.',
+  'inbox.process.in_progress':
+    'Pre-registration {id} is being processed by another run. If that run stopped, try again 15 minutes after it started. Nothing was written.',
+  'inbox.process.taken_over':
+    'Pre-registration {id} changed while its CFDI was being posted, so this run did not close it. A bill of this run was undone; a payment or a credit note already posted stays, and processing the CFDI again finds it instead of posting another.',
   'inbox.process.voided_bill':
     'Its bill {bill} was voided. Processing the CFDI again books it anew, so a person names it by its id, with a reason: `mnemosine bill inbox run {id} --reason "<why>"`. Nothing was written.',
   'inbox.reprocess.reason_required': 'Processing again the CFDI of a voided bill needs a reason. Nothing was written.',

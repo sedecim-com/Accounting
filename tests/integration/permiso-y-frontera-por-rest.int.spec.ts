@@ -430,3 +430,32 @@ describe('a batch', () => {
       .toBe('cancelled');
   });
 });
+
+describe('a pre-registration over REST', () => {
+  it.each([
+    ['rejected', `status = 'rejected'`],
+    ['waiting for approval', `requires_approval = true, approval_status = 'pending'`],
+  ])('%s: /process and the bulk refuse it, and it stays as it was', async (_state, set) => {
+    const id = await receivedBill(a);
+    await query(`UPDATE pre_registrations SET ${set} WHERE id = $1`, [id]);
+    const before = await preRow(id);
+    expect((await ask(a, ['*'], `/pre-registrations/${id}/process`)).status).toBe(409);
+    expect((await bulk(a, ['*'], 'process', [id]))[0]).toMatchObject({ id, status: 'error' });
+    expect(await preRow(id)).toEqual(before);
+  });
+
+  it('answers the reason of a failure', async () => {
+    const id = await receivedBill(a);
+    await query(`UPDATE pre_registrations SET status = 'error', error_details = '{"stack":"at f (x.ts:1)","motivo":"why"}' WHERE id = $1`, [id]);
+    const s = await levantar([['/v1', xmlIngestionRouter]], sesionDe(a));
+    try {
+      const one = await pedir(s, 'GET', `/v1/pre-registrations/${id}`);
+      const many = await pedir(s, 'GET', '/v1/pre-registrations?status=error');
+      expect((one.body.data as { error_details: unknown }).error_details).toEqual({ motivo: 'why' });
+      expect(JSON.stringify(many.body)).toContain(id);
+      expect(JSON.stringify(many.body)).not.toContain('x.ts:1');
+    } finally {
+      await s.cerrar();
+    }
+  });
+});
