@@ -11,7 +11,7 @@ import { MX_STATE_KEYS } from '../../../src/services/payroll/common/employee-ser
  */
 export async function declarePayrollCfdiParties(tenantId: string, entityId: string): Promise<void> {
   await query(
-    `UPDATE legal_entities SET tax_regime = '601', tax_postal_code = '06600', imss_registro_patronal = 'A1234567890'
+    `UPDATE legal_entities SET tax_regime = '601', tax_postal_code = '06600', imss_registro_patronal = 'A1234567895'
       WHERE id = $1 AND tenant_id = $2`,
     [entityId, tenantId]
   );

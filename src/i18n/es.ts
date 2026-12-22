@@ -938,10 +938,21 @@ export const ES: Record<keyof typeof EN, string> = {
     'el código postal del empleado {employee} es «{value}», que no son 5 dígitos (el DomicilioFiscalReceptor), ' +
     'que se corrige con `mnemosine employee edit {employee} --postal-code <cp>`',
   'error.VALIDATION_ERROR.entity.imss_registration_invalid':
-    'El registro patronal del IMSS «{value}» no son 11 letras y dígitos (se quitan los espacios y los guiones). No se escribió nada.',
+    'El registro patronal del IMSS «{value}» no es una letra o un dígito seguidos de diez dígitos (se quitan los espacios y los guiones). No se escribió nada.',
   'error.VALIDATION_ERROR.employee.postal_code_invalid':
     'El código postal «{value}» no son 5 dígitos. No se escribió nada.',
   // ---- end of MNE-001-278 ----
+  // ---- MNE-001-1041 · entity edit judges the regime against the RFC and the registration's check digit; see en.ts ----
+  'error.VALIDATION_ERROR.entity.tax_regime_person_mismatch':
+    'El régimen fiscal {regime} no corresponde al RFC {rfc}: un RFC de {length} caracteres es de ' +
+    '{person, select, moral {persona moral} other {persona física}}, y c_RegimenFiscal le da {allowed}. No se escribió nada.',
+  'error.VALIDATION_ERROR.entity.imss_registration_check_digit':
+    'El registro patronal del IMSS «{value}» no termina en su dígito verificador: el carácter 11 no coincide con el que dan ' +
+    'los diez primeros según la regla del IMSS. Cópialo de nuevo de un documento del IMSS. No se escribió nada.',
+  'error.VALIDATION_ERROR.entity.tax_regime_not_in_force':
+    'El régimen fiscal {regime} ({name}) no está en la hoja vigente de c_RegimenFiscal (catCFDI_V_4_20261204.xls): ' +
+    'captura un régimen que ella liste. No se escribió nada.',
+  // ---- end of MNE-001-1041 ----
   // ---- MNE-001-928 · the payroll CFDI's receiver from the employee's own record; see en.ts ----
   'payroll.cfdi.party.employee_rfc':
     'el RFC del empleado {employee} (el Rfc del receptor, los 13 caracteres de una persona física)' +
@@ -9495,7 +9506,7 @@ export const ES: Record<keyof typeof EN, string> = {
     '    mnemosine employee edit E-0042 --file ana-ids.json\n' +
     '  El nuevo Form W-4 de un empleado de EE. UU., un objeto JSON con sus campos, como "form_year" y "filing_status":\n' +
     '    mnemosine employee edit US-0007 --w4 w4-2026.json --reason "W-4 nuevo entregado el 1 de agosto"',
-  'help.entity.edit.option.imss_registration': 'registro patronal del IMSS, 11 caracteres; lo declara el CFDI de nómina',
+  'help.entity.edit.option.imss_registration': 'registro patronal del IMSS, 11 caracteres, el último su dígito verificador; lo declara el CFDI de nómina',
   'platform.entity.edit.imss_registration_updated': 'Registro patronal del IMSS de {name}: {registration}',
   // ---- end of MNE-001-278 ----
   // ---- MNE-001-928 · employee edit sets the payroll CFDI's receiver data; see en.ts ----
