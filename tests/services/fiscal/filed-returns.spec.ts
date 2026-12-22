@@ -190,7 +190,7 @@ describe('recordFiledReturn says the three UNIQUE violations in words', () => {
     await expect(recordFiledReturn(scope, august, client as never)).rejects.toThrow('stop');
     expect(mockTransaction).not.toHaveBeenCalled();
     expect(client.query.mock.calls[0][1]).toEqual(
-      ['entity-1', 'tenant-1', null, 'iva_monthly', ['OP-SYN-0701']]);
+      ['entity-1', 'tenant-1', null, 'iva_monthly', ['OP-SYN-0801', 'OP-SYN-0701']]);
 
     mockTransaction.mockImplementation((fn: (c: unknown) => unknown) => fn(clientFailingOnInsert(new Error('tx'))));
     await expect(recordFiledReturn(scope, august)).rejects.toThrow('tx');

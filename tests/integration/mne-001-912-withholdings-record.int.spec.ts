@@ -16,6 +16,9 @@ import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 // A return is filed in whole pesos (CFF art. 20), so it remits 1,067.00 and
 // 1,000.00: 2,067.00. Its amendment remits 200.00 more of ISR, 2,267.00, and
 // pays that difference with its own capture line. Every return is invented.
+//
+// April is filed in one submission, as the SAT's monthly return allows: IVA,
+// ISR and withholdings under one operation number and one capture line.
 // ============================================================
 
 let f: Fixture;
@@ -119,4 +122,51 @@ describe('filing record --form withholdings', () => {
     await expect(insert('iva_monthly', '100.00', '0', '1.00'), 'only a remittance states it').rejects.toThrow(refusal);
     await expect(insert('iva_annual', '100.00', '0', null)).rejects.toThrow(/filed_tax_returns_obligation_check/);
   });
+
+  it('one operation number serves the IVA, the ISR and the withholdings of a submission, and each name finds its own tax', async () => {
+    const ALL = { period: '2026-04', 'filed-on': '2026-05-17', acuse: 'OP-SYN-ALL0401' };
+    const forms = {
+      iva: { ...ALL, form: 'iva', 'in-favor': '900.00' },
+      isr: { ...ALL, form: 'isr', payable: '500.00', paid: '500.00', 'paid-on': '2026-05-17', 'capture-line': 'LC-SYN-ALL0401' },
+      withholdings: { ...MARCH, ...ALL, 'paid-on': '2026-05-17', 'capture-line': 'LC-SYN-ALL0401' },
+    };
+    for (const [name, flags] of Object.entries(forms)) {
+      const r = await cli('record', flags, ['--json']);
+      expect(r.exitCode, `${name}: ${r.err}`).toBe(0);
+      expect(r.row).toMatchObject({ acuse: 'OP-SYN-ALL0401', period: '2026-04' });
+    }
+    const scope = entityScope(f.tenantId, f.entityId);
+    const inForce = async () => Object.fromEntries(await Promise.all((['iva_monthly', 'isr_provisional', 'withholdings'] as const).map(
+      async (o) => { const x = await filedReturnInForce(scope, o, '2026-04'); return [o, `${x?.acknowledgementNumber} ${x?.amountPayable} ${x?.balanceInFavor}`]; })));
+    expect(await inForce()).toEqual({
+      iva_monthly: 'OP-SYN-ALL0401 0.00 900.00', isr_provisional: 'OP-SYN-ALL0401 500.00 0.00', withholdings: 'OP-SYN-ALL0401 2067.00 0.00',
+    });
+
+    // The same tax with the same number is still one return, whatever its month; so is an amendment with its original's number.
+    for (const flags of [forms.isr, forms.withholdings]) {
+      const again = await cli('record', { ...flags, period: '2026-05', 'filed-on': '2026-06-17', 'paid-on': '2026-06-17' });
+      expect([again.exitCode, again.err]).toEqual([6, expect.stringContaining('OP-SYN-ALL0401 is already recorded for this tax of the entity')]);
+    }
+    const itself = await cli('correct', { ...forms.withholdings, replaces: 'OP-SYN-ALL0401' });
+    expect(itself.exitCode).toBe(6);
+
+    // One amended submission of the IVA and the withholdings: each replaces the return of its own tax, and the ISR stays.
+    const amended = { 'filed-on': '2026-06-01', acuse: 'OP-SYN-ALL0402', replaces: 'OP-SYN-ALL0401' };
+    const iva = await cli('correct', { ...forms.iva, ...amended, 'in-favor': '800.00' }, ['--json']);
+    expect(iva.exitCode, iva.err).toBe(0);
+    const ret = await cli('correct', { ...forms.withholdings, ...amended, payable: '2267.00', paid: '200.00', 'paid-on': '2026-06-01' }, ['--json']);
+    expect(ret.exitCode, ret.err).toBe(0);
+    expect(await inForce()).toEqual({
+      iva_monthly: 'OP-SYN-ALL0402 0.00 800.00', isr_provisional: 'OP-SYN-ALL0401 500.00 0.00', withholdings: 'OP-SYN-ALL0402 2267.00 0.00',
+    });
+
+    // May's IVA credits the balance the IVA return of that number left, and no other row of it.
+    const may = await cli('record', { form: 'iva', period: '2026-05', 'filed-on': '2026-06-17', acuse: 'OP-SYN-IVA0501', payable: '100.00',
+      credit: 'OP-SYN-ALL0402:800.00' }, ['--json']);
+    expect(may.exitCode, may.err).toBe(0);
+    const source = await query(
+      `SELECT s.obligation, s.acknowledgement_number AS ack, s.balance_in_favor::text AS balance, c.amount::text AS amount
+         FROM filed_tax_return_credits c JOIN filed_tax_returns s ON s.id = c.source_return_id WHERE c.entity_id = $1`, [f.entityId]);
+    expect(source.rows).toEqual([{ obligation: 'iva_monthly', ack: 'OP-SYN-ALL0402', balance: '800.00', amount: '800.00' }]);
+  }, 60_000);
 });
