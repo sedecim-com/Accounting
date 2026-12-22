@@ -933,6 +933,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.sua.sheet.first_line':
     'Cédula de cotejo de las cuotas del IMSS y del INFONAVIT de {period}: las cuotas de los recibos aprobados del mes, cotejadas contra el pasivo patronal. NO es el archivo de importación del SUA: el SUA no lo importa.',
   // ---- end of MNE-001-929 ----
+  // ---- MNE-001-1222 (#1330): the IDSE batch says it is a draft; see en.ts ----
+  'payroll.idse.draft.first_line':
+    '{count, plural, one {BORRADOR de # movimiento afiliatorio} other {BORRADOR de # movimientos afiliatorios}} ante el IMSS, para que una persona lo revise. NO es el archivo de carga del IDSE: sus registros no siguen el formato oficial del IMSS, así que no lo subas.',
+  // ---- end of MNE-001-1222 ----
   // ---- MNE-001-278 · the payroll CFDI's issuer and receiver from their own records; see en.ts ----
   'error.VALIDATION_ERROR.payroll.cfdi_parties_missing':
     'El recibo {id} no se timbró: su CFDI de nómina necesita datos que no están registrados, y en su lugar no se ' +

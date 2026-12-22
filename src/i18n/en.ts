@@ -1122,6 +1122,11 @@ export const EN = {
   'payroll.sua.sheet.first_line':
     'Reconciliation sheet of the IMSS and INFONAVIT quotas of {period}: the quotas of the approved paychecks of the month, checked against the employer liability. It is NOT the SUA import file: the SUA does not import it.',
   // ---- end of MNE-001-929 ----
+  // ---- MNE-001-1222 (#1330): the IDSE batch says it is a draft ----
+  /** Printed in Spanish only: the first line of a delivered file. */
+  'payroll.idse.draft.first_line':
+    '{count, plural, one {DRAFT of # affiliation movement} other {DRAFT of # affiliation movements}} for the IMSS, for a person to review. It is NOT the upload file of the IDSE: its records do not follow the official layout of the IMSS, so do not upload it.',
+  // ---- end of MNE-001-1222 ----
   // ---- MNE-001-278 · the payroll CFDI's issuer and receiver from their own records (issue #92) ----
   // The refusal of a stamp with a party datum missing, its items, and the refusals of the two writers that
   // fill them. Commands, flags and the XML attributes are literals. `entity` is the entity's tax id, which
