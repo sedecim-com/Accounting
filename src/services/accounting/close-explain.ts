@@ -17,6 +17,8 @@ import {
 import { missingYearCloseAttestations, SOURCE_OF_ATTESTATION } from './year-close-attestations.js';
 import { MAPPING_SCHEMES } from './account-service.js';
 import { censusWithholdingLayout, describeWithholdingPlan, needsSync } from './withholding-accounts.js';
+import { censusRiskPremiumOfNextPeriod } from '../payroll/mx/risk-premium-of-next-period.js';
+import { toCalendarDate } from '../../utils/calendar-date.js';
 import { deferredRevenueBacking, revisionDeAmortizacionAlCierre } from '../accruals/prepaid-service.js';
 import { LIVE_ROW } from '../assets/depreciation.js';
 import { getPolicy } from '../policy/policy-service.js';
@@ -95,6 +97,9 @@ export const REMEDIO_DE: Readonly<Record<CloseCheckCode, string>> = {
     'mnemosine ar reconcile --as-of <period end>  (lists the manual entries on the control account)',
   'ap-subledger-delta': 'mnemosine ap reconcile --as-of <period end> --explain  (splits the delta into named items)',
   'withholding-accounts-layout': 'mnemosine account role sync --dry-run  (then without --dry-run to apply it)',
+  'risk-premium-missing':
+    'mnemosine entity risk-premium add <entity> --kind <kind> --since <date> --premium <percent> --source <document>  ' +
+    '(with no registration, first: mnemosine entity edit <entity> --imss-registration <number>)',
   'sat-census-missing': 'mnemosine sat download reconcile --period <YYYY-MM>',
   'year-months-sealed':
     'mnemosine close --period <period> --hard  (each period listed, oldest first; or answer the policy ' +
@@ -569,6 +574,17 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
     const [plan] = await censusWithholdingLayout({ entityId });
     const rows = plan && needsSync(plan) ? describeWithholdingPlan(plan).map((change) => ({ change })) : [];
     return { total: rows.length, renglones: rows };
+  },
+  // Mirror of check 9b (MNE-001-1042): the entity, the day it lacks and the period that needs it.
+  'risk-premium-missing': async (entityId) => {
+    const { missing } = await censusRiskPremiumOfNextPeriod({ entityId }, toCalendarDate(new Date()));
+    return {
+      total: missing.length,
+      renglones: missing.map((m) => ({
+        entity: m.entityName, tax_id: m.taxId, registration: m.registration,
+        missing_on: m.missingOn, period_start: m.periodStart, period_end: m.periodEnd,
+      })),
+    };
   },
 };
 

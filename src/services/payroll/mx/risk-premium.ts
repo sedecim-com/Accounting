@@ -53,6 +53,18 @@ function inForce(windows: readonly RiskPremiumWindow[], day: string): RiskPremiu
   return found;
 }
 
+/** The first day from `from` to `to` that no window covers, or null: what refuses a run, and what doctor names before it. */
+export function firstDayWithoutPremium(
+  windows: ReadonlyArray<{ from: string; to: string }>,
+  from: string,
+  to: string
+): string | null {
+  for (let day = from; day <= to; day = addCalendarDays(day, 1)) {
+    if (!windows.some((w) => w.from <= day && day <= w.to)) return day;
+  }
+  return null;
+}
+
 /**
  * The contribution days from `start`, `days` of them, cut where the premium in
  * force changes. A day without one throws: the run reads the premiums first
@@ -139,14 +151,13 @@ export async function readEmployerRiskPremiums(args: {
       premiumPercent: r.premium_percent as string, from: r.effective_from as string,
       to: r.effective_to as string, source: r.source as string,
     }));
-  for (let day = args.from; day <= args.to; day = addCalendarDays(day, 1)) {
-    if (!inForce(windows, day)) {
-      throw new ValidationError(
-        { key: 'error.VALIDATION_ERROR.payroll.risk_premium_missing', params: { run: args.payRunId, registration, entity, date: day } },
-        'imss_risk_premiums',
-        { registration, date: day }
-      );
-    }
+  const day = firstDayWithoutPremium(windows, args.from, args.to);
+  if (day !== null) {
+    throw new ValidationError(
+      { key: 'error.VALIDATION_ERROR.payroll.risk_premium_missing', params: { run: args.payRunId, registration, entity, date: day } },
+      'imss_risk_premiums',
+      { registration, date: day }
+    );
   }
   return { registration, windows };
 }

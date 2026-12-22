@@ -11912,6 +11912,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'doctor.check.active_legal_entities': 'Entidades legales',
   'doctor.check.account_roles_seeded': 'Roles de cuenta',
   'doctor.check.withholding_roles_follow_layout': 'Cuentas de retenciones',
+  'doctor.check.risk_premium_of_next_pay_period': 'Prima de riesgo de trabajo',
   'doctor.check.cli_surface_baseline': 'Coherencia del CLI',
   'doctor.check.database_transport_security': 'Transporte de la conexión',
   'doctor.check.rls_enforced_on_connection': 'Aislamiento por inquilino',
@@ -11972,6 +11973,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'doctor.withholding_accounts.off':
     '{count, plural, one {# entidad} other {# entidades}} cuyos roles de retenciones no siguen {key}: {list}',
   'doctor.withholding_accounts.fix': '{command} --dry-run, y después sin --dry-run',
+  'doctor.risk_premium.no_workers': 'ninguna entidad mexicana tiene trabajadores',
+  'doctor.risk_premium.ok':
+    '{count, plural, one {# entidad mexicana tiene} other {# entidades mexicanas tienen}} la prima del siguiente periodo de nómina',
+  'doctor.risk_premium.missing':
+    'la siguiente nómina no se va a calcular en {count, plural, one {# entidad mexicana} other {# entidades mexicanas}} ' +
+    'sin prima de riesgo de trabajo registrada: {list}',
+  'doctor.risk_premium.entity': '{entity} (registro patronal {registration}, desde el {date})',
+  'doctor.risk_premium.entity_unregistered': '{entity} (sin registro patronal del IMSS, desde el {date})',
   'doctor.encryption_key.unset': 'ENCRYPTION_KEY no está definida (se usa el valor por omisión del código)',
   'doctor.encryption_key.unset_fix': '{command}  → ENCRYPTION_KEY en .env',
   'doctor.encryption_key.example': 'ENCRYPTION_KEY es la llave de EJEMPLO (ceros): los datos «cifrados» no están protegidos',
