@@ -25,6 +25,7 @@ import { functionalCurrencyOf } from './moneda-origen.js';
 import { unrevaluedBalancesAtClose, type UnrevaluedBalance } from './fx-revaluation.js';
 import { planMonthlyProvisions, type ProvisionPlan } from '../accruals/provisions-run.js';
 import { BENEFIT_PAYMENT_POLICY } from '../payroll/common/benefit-payment.js';
+import { inventoryWithoutOutflow, type InventoryWithoutOutflow } from '../inventory/year-end-count-link.js';
 import { missingYearCloseAttestations, SOURCE_OF_ATTESTATION, type YearCloseAttestationKind } from './year-close-attestations.js';
 import { sqlFiscalJurisdiction } from '../jurisdiction/jurisdiction.js';
 import { AccountingError, NotFoundError } from '../../utils/errors.js';
@@ -96,6 +97,7 @@ export const CLOSE_CHECK_CODES = [
   'year-months-sealed',
   'year-months-revalued-accrued',
   'year-attestations-signed',
+  'inventory-outflow-recorded',
 ] as const;
 export type CloseCheckCode = (typeof CLOSE_CHECK_CODES)[number];
 
@@ -130,6 +132,7 @@ export const CLOSE_CHECK_ITEMS: Readonly<Record<CloseCheckCode, string>> = {
   'year-months-sealed': 'Every other period of the fiscal year is hard-closed',
   'year-months-revalued-accrued': 'Every month of the fiscal year has its revaluation and its benefit accrual',
   'year-attestations-signed': 'Going concern, subsequent events and inflationary environment attested',
+  'inventory-outflow-recorded': 'Inventory purchased in the fiscal year has a cost of sales',
 };
 
 export type CloseCheckSeverity = 'blocking' | 'warning';
@@ -512,6 +515,25 @@ export function yearAttestationsBox(
         ? `Not signed for the fiscal year: ${missing.map((k) => `${k} (${SOURCE_OF_ATTESTATION[k]})`).join(', ')} ` +
           '(closing attestation record <kind> <year> --text <statement>)'
         : undefined,
+  };
+}
+
+/**
+ * MNE-001-884 (#1464). The box of a fiscal year's last period: red while the
+ * inventory account took purchases in the year and nothing left it, so the
+ * year's cost of sales is short by what was sold. Always a warning: a year
+ * that bought and sold nothing looks the same, and only a person knows.
+ */
+export function inventoryOutflowBox(found: InventoryWithoutOutflow | null): PeriodCloseChecklistItem {
+  return {
+    codigo: 'inventory-outflow-recorded',
+    item: CLOSE_CHECK_ITEMS['inventory-outflow-recorded'],
+    is_complete: found === null,
+    severity: 'warning',
+    details: found
+      ? `${found.account} was charged ${found.debits} in the fiscal year and credited nothing: no cost of sales was posted for it ` +
+        '(annual inventory close --year <year> --counted <amount> --source <text>)'
+      : undefined,
   };
 }
 
@@ -1821,6 +1843,8 @@ export async function getPeriodCloseStatus(
         )
       );
     }
+    // 11c. MNE-001-884 (#1464) · PURCHASES THAT NEVER BECAME COST OF SALES.
+    yearBoxes.push(inventoryOutflowBox(await inventoryWithoutOutflow(ctxPanel, periodId, client)));
     for (const yearBox of yearBoxes) {
       checklist.push(yearBox);
       if (yearBox.details) (yearBox.severity === 'blocking' ? blocking_issues : warnings).push(`${yearBox.item}: ${yearBox.details}`);

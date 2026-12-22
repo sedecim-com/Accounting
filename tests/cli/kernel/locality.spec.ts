@@ -232,6 +232,8 @@ describe('the locality baseline', () => {
       'inventory item create': local({ remote: 'server' }),
       'inventory item list': local({ remote: 'server', file_outputs: ['output'] }),
       'inventory item show': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-884: it writes one draft in the database, and takes no file.
+      'annual inventory close': local({ remote: 'server' }),
       // MNE-001-1205 (#1464): it writes the database only.
       'inventory opening record': local({ remote: 'server' }),
       // MNE-001-1206 (#1464): it writes the database only.

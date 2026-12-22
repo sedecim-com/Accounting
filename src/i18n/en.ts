@@ -2459,7 +2459,7 @@ export const EN = {
   'inventory.reconcile.title':
     'Inventory against its control account',
   'inventory.reconcile.not_adopted':
-    '{entity} has no item subledger to compare at {date}: the cost engine runs under lleva_inventarios = perpetuos once the entity has an item and has loaded its opening. Until then the inventory is adjusted once a year to a counted total, which is another task of the plan (MNE-001-884) and not this command.',
+    '{entity} has no item subledger to compare at {date}: the cost engine runs under lleva_inventarios = perpetuos once the entity has an item and has loaded its opening. Until then the inventory is adjusted once a year to a counted total, with `mnemosine annual inventory close`.',
   'inventory.reconcile.row.control':
     'Ledger, account {account} {name}',
   'inventory.reconcile.row.subledger':
@@ -2487,7 +2487,7 @@ export const EN = {
   'help.inventory.reconcile.option.as_of':
     'the day both sides are read at the end of (YYYY-MM-DD); today when absent',
   'help.inventory.reconcile.footer':
-    'Control: what the ledger holds on the inventory accounts of the items (1140). Subledger: the value of every movement of those items dated by then. A difference exits 4 and is split to the cent: an entry that moved the account by more or less than the movements that name it, the opening, or a movement with no entry. It also names the drafts of the engine nobody reviewed, each sale that still has no cost and each item whose kept totals are not those of its movements; they exit 4 only with --strict. The allowance of a write-down (1149) has its own account and is not compared. The close checklist reads the same comparison at the last day of the period (inventory-subledger-delta), and the panel key inventory_subledger_difference_at_close says whether a difference blocks the close or warns.\n\nWho it is for: an entity with lleva_inventarios = perpetuos and at least one item, whose cost leaves with each sale and whose units are counted item by item (inventory count record). The yearly adjustment of 1140 to one counted total is MNE-001-884 and is for the others: under perpetuos with no item, the purchases stay on 1140 with no cost until that adjustment; under periodico or directo, they are cost from the start and the adjustment takes what is left back to 1140.\n\nExamples:\n  mnemosine inventory reconcile --as-of 2026-03-31 --entity "Acme SA"\n  mnemosine inventory reconcile --as-of 2026-03-31 --strict --json',
+    'Control: what the ledger holds on the inventory accounts of the items (1140). Subledger: the value of every movement of those items dated by then. A difference exits 4 and is split to the cent: an entry that moved the account by more or less than the movements that name it, the opening, or a movement with no entry. It also names the drafts of the engine nobody reviewed, each sale that still has no cost and each item whose kept totals are not those of its movements; they exit 4 only with --strict. The allowance of a write-down (1149) has its own account and is not compared. The close checklist reads the same comparison at the last day of the period (inventory-subledger-delta), and the panel key inventory_subledger_difference_at_close says whether a difference blocks the close or warns.\n\nWho it is for: an entity with lleva_inventarios = perpetuos and at least one item, whose cost leaves with each sale and whose units are counted item by item (inventory count record). The yearly adjustment of 1140 to one counted total is `annual inventory close` and is for the others: under perpetuos with no item, the purchases stay on 1140 with no cost until that adjustment; under periodico or directo, they are cost from the start and the adjustment takes what is left back to 1140.\n\nExamples:\n  mnemosine inventory reconcile --as-of 2026-03-31 --entity "Acme SA"\n  mnemosine inventory reconcile --as-of 2026-03-31 --strict --json',
   // ---- end of MNE-001-1214 ----
   // ---- MNE-001-1215 (#1464, part 14): the card of an item, the valuation and the cost of sales ----
   'inventory.card.kind.opening': 'Opening',
@@ -3121,19 +3121,19 @@ export const EN = {
   'policy.inventory_method.question':
     'Which inventory system does the company keep for its merchandise?',
   'policy.inventory_method.impact':
-    'Governs received CFDIs of merchandise. Perpetual: a CFDI from a vendor marked as a merchandise supplier, whatever its amount, and any CFDI at or above the capitalization threshold are held with inventory (1140) among the answers; nothing reaches 1140 without a person; an invoice line that names an item posts its cost of sales when the invoice is issued, and a sale that arrives as an issued CFDI posts it once `inventory sale assign` names its item. Periodic or no inventory control: a purchase from a vendor marked as a merchandise supplier posts to cost of sales (5100) with no question, and inventory is not offered; the year-end adjustment to the counted inventory is not posted yet. A vendor not marked keeps its expense account under all three. `inventory item create` gives an entity an item only under perpetual inventories (item-service.ts).',
+    'Governs received CFDIs of merchandise. Perpetual: a CFDI from a vendor marked as a merchandise supplier, whatever its amount, and any CFDI at or above the capitalization threshold are held with inventory (1140) among the answers; nothing reaches 1140 without a person; an invoice line that names an item posts its cost of sales when the invoice is issued, and a sale that arrives as an issued CFDI posts it once `inventory sale assign` names its item. Periodic or no inventory control: a purchase from a vendor marked as a merchandise supplier posts to cost of sales (5100) with no question, and inventory is not offered. An entity that keeps no items posts no cost for a sale under any of the three: `annual inventory close` drafts the year-end adjustment to the counted inventory. A vendor not marked keeps its expense account under all three. `inventory item create` gives an entity an item only under perpetual inventories (item-service.ts).',
   'policy.inventory_method.rationale':
     'LISR art. 76 fr. XIV requires a company to keep its inventory control under the perpetual system, and CFF art. 55 fr. IV allows a presumptive assessment when the control is not kept. The default posts nothing without a person: it only adds inventory to the answers of a held merchandise CFDI.',
   'policy.inventory_method.why':
     'The law asks for perpetual inventories (LISR art. 76 fr. XIV). The periodic variation of RLISR art. 83 is open only to the activities RMF rule 3.3.3.2 lists: lodging, beauty salons and barbershops that provide goods, and bread, cakes and canapés. The invoice looks identical either way: only you know which one the company keeps.',
   'policy.inventory_method.what':
-    'On perpetual inventories I hold each invoice from a vendor marked as a merchandise supplier, and each one at or above the capitalization threshold, with inventory among its answers. On periodic inventories or none, a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100). When an invoice whose line names an item is issued, I post its cost of sales; a sale that arrives as an issued CFDI posts it once `inventory sale assign` names its item. A count of an item that differs from its books waits as a draft for a person to approve. I do not post the year-end adjustment to the count of periodic inventories yet.',
+    'On perpetual inventories I hold each invoice from a vendor marked as a merchandise supplier, and each one at or above the capitalization threshold, with inventory among its answers. On periodic inventories or none, a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100). When an invoice whose line names an item is issued, I post its cost of sales; a sale that arrives as an issued CFDI posts it once `inventory sale assign` names its item. A count of an item that differs from its books waits as a draft for a person to approve. For an entity that keeps no items, `annual inventory close` leaves the year-end adjustment to the count as a draft.',
   'policy.inventory_method.if_skipped':
     'I run on perpetual inventories: an invoice from a vendor marked as a merchandise supplier, or one at or above the capitalization threshold, is held with inventory among its answers, and nothing reaches inventory until someone answers it.',
   'policy.inventory_method.option.perpetuos':
     'Perpetual (LISR art. 76 fr. XIV): merchandise purchases are offered to inventory (1140); an invoice line that names an item posts its cost of sales at issue',
   'policy.inventory_method.option.periodico':
-    'Periodic (RLISR art. 83, only for the activities of RMF rule 3.3.3.2): a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100) as a purchase of the year; the year-end adjustment to the count is not posted yet',
+    'Periodic (RLISR art. 83, only for the activities of RMF rule 3.3.3.2): a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100) as a purchase of the year; `annual inventory close` drafts the year-end adjustment to the count',
   'policy.inventory_method.option.directo':
     'No inventory control: a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100); any other, to its expense account',
 
@@ -11130,7 +11130,7 @@ export const EN = {
     'No Form 941 is prepared for {quarters} of {year}: prepare it with `mnemosine filing prepare --form 941 --quarter {year}-QN`.',
   // ==== end of MNE-001-982 part 2 ====
   // ==== MNE-001-457 · annual figure record (issue #622) ====
-  'help.annual.description': 'The year of the entity for tax: the figures read off its filed annual return, and its income tax proposed at close',
+  'help.annual.description': 'The year of the entity: the figures read off its filed annual return, and its income tax and its counted inventory proposed at close',
   'help.annual.figure.description': 'Figures of a filed annual return that the provisional payments need',
   'help.annual.figure.record.description': 'Record a figure of a filed annual return, with that return as its source and who captured it',
   'help.annual.figure.record.option.kind': 'which figure it is: {kinds}',
@@ -11295,6 +11295,51 @@ export const EN = {
   'error.VALIDATION_ERROR.income_tax_provision.other_figures_pending': 'The income tax of {year} already awaits review as draft {draft}, with other figures. Reject it in `mnemosine review` and run this again. Nothing was written.',
   // ==== end of MNE-001-300 ====
   // ==== MNE-001-328 · legal-parameter list and import (issue #123) ====
+  // ==== MNE-001-884 · annual inventory close (issue #1464) ====
+  'policy.inventory_period_end_method.question':
+    'At year end, does the inventory account go to the counted inventory, for an entity that does not keep its inventory by item?',
+  'policy.inventory_period_end_method.impact':
+    'Governs `annual inventory close`, which year-end-count.ts serves; it reads this key once for each run. With "counted_adjustment_draft" the command takes the inventory counted at year end, with its source, and leaves one draft for `mnemosine review` that brings the inventory account (1140) to the count against cost of sales (5100), in either direction, under every answer to lleva_inventarios; approved, it posts into period 13. With "no_adjustment" the command refuses and leaves nothing. Under both, the checklist of the last period of the year warns when 1140 was charged in the year and credited nothing. An entity whose items have movements is refused under both: its count is per item.',
+  'policy.inventory_period_end_method.rationale':
+    'NIF C-4, as the registry manual of this system summarises it, charges cost of sales and credits the inventory for what is sold, and IAS 2, as the IFRS manual of this system carries it, takes the carrying amount of what is sold to cost of sales in the period of its revenue. Without items no sale posts that cost, so the year ends with purchases that are all inventory or all cost; the count at year end gives the cost as a whole. A draft that a person approves states it without posting anything unreviewed, the conservative option of ADR-0006. "no_adjustment" is for a firm that books the count by hand.',
+  'policy.inventory_period_end_method.why':
+    'Without an inventory kept by item I cannot know what was sold at cost: only the count at year end says it. Some firms give me the count and review my draft; others book that adjustment themselves.',
+  'policy.inventory_period_end_method.what':
+    'With "counted_adjustment_draft" I turn the count you give me into one draft and post nothing. With "no_adjustment" I refuse the command and the adjustment is yours.',
+  'policy.inventory_period_end_method.if_skipped':
+    'When you give me the year-end count I leave its adjustment as a draft for review; nothing posts without a person.',
+  'policy.inventory_period_end_method.option.counted_adjustment_draft':
+    'A draft that brings inventory to the count against cost of sales, for a person to approve',
+  'policy.inventory_period_end_method.option.no_adjustment':
+    'No adjustment from this system: the firm books the count by hand',
+  'help.annual.inventory.description': 'The inventory of the year, for an entity that does not keep it by item (NIF C-4)',
+  'help.annual.inventory.close.description': 'Propose the year-end adjustment to the counted inventory as a draft for review, from the count with its source',
+  'help.annual.inventory.close.option.year': 'fiscal year whose closing inventory was counted (YYYY)',
+  'help.annual.inventory.close.option.counted': 'the inventory counted at year end, at cost, in the books\' currency; zero if nothing was left',
+  'help.annual.inventory.close.option.source': 'where the figure was read: the count sheet and its valuation',
+  'help.annual.inventory.close.footer':
+    'The draft takes the inventory account (role inventario, 1140) to the count against cost of sales (role costo_ventas, 5100): below the books it is cost, above them it is inventory, and equal to them there is no draft.\n' +
+    'Nothing is posted: a person approves the draft in `mnemosine review`, and its entry lands in the year-end adjustment period (13). The approval is refused if the inventory account changed after the draft.\n' +
+    'The panel key inventory_period_end_method turns it off (no_adjustment). An entity whose items have movements is refused: it counts each item with `inventory count record`.\n' +
+    '\nExamples:\n' +
+    '  See the adjustment of 2026 without writing anything:\n' +
+    '    mnemosine annual inventory close --year 2026 --counted 120000 --source "count sheet of 31 December 2026" --dry-run',
+  'annual.inventory.year_invalid': '--year "{value}" is not valid: use the four digits of the fiscal year, from {min} to {max}. Nothing was written.',
+  'annual.inventory.counted_invalid': '--counted "{value}" is not valid: use zero or more, with up to fifteen digits before the point and two decimals. Nothing was written.',
+  'annual.inventory.source_required': 'Missing --source: say where the count was read. Nothing was written.',
+  'annual.inventory.dry_run': 'Dry run: this is the draft the count would leave; nothing was written.',
+  'annual.inventory.proposed': 'Draft {draft} awaits `mnemosine review`. Nothing was posted: a person reviews it and approves it there.',
+  'annual.inventory.exists': 'The inventory of {year} with this count is already draft {draft}, awaiting `mnemosine review`. Nothing was written.',
+  'annual.inventory.nothing_to_propose': '{account} already holds the counted inventory: there is nothing to propose. Nothing was written.',
+  'annual.inventory.finding.above_books': 'The count ({counted}) is above what {account} holds ({books}), and purchases go to inventory under lleva_inventarios = perpetuos: look for a purchase that is not recorded, or that was booked to an expense, before approving.',
+  'annual.inventory.finding.negative_cost': 'With this draft posted, the cost of sales of the year ({account}) would be {cost}, below zero: the books do not hold the purchase of all that was counted.',
+  'error.VALIDATION_ERROR.inventory_year_end.no_adjustment': 'inventory_period_end_method = no_adjustment: this entity books the adjustment to the counted inventory of {year} by hand, so this command leaves no draft. A person changes it with `mnemosine pending define inventory_period_end_method counted_adjustment_draft`. Nothing was written.',
+  'error.VALIDATION_ERROR.inventory_year_end.no_adjustment_period': 'The year {year} has no open year-end adjustment period (13) to hold the inventory adjustment. Nothing was written.',
+  'error.VALIDATION_ERROR.inventory_year_end.roles_missing': 'No account is mapped to {roles} in this entity, so the adjustment to the count has nowhere to be booked. Map it with `mnemosine account role set`. Nothing was written.',
+  'error.VALIDATION_ERROR.inventory_year_end.other_figures_pending': 'The inventory of {year} already awaits review as draft {draft}, made for a count of {held_count} over {held_books} in the books; {account} now holds {books}. Reject it in `mnemosine review` and run this again. Nothing was written.',
+  'error.RESOURCE_ALREADY_EXISTS.inventory_year_end.kept_by_item': 'This entity keeps its inventory by item ({item} has movements), and one total cannot be posted against items: count each one with `inventory count record`. Nothing was written.',
+  'error.RESOURCE_ALREADY_EXISTS.inventory_year_end.not_the_count': 'Approving this draft would leave {account} at {after}, not at the {counted} counted: an entry touched {account} after the draft, or the correction changed its amount. Reject it and run `mnemosine annual inventory close --year {year}` again. Nothing was written.',
+  // ==== end of MNE-001-884 ====
   'help.legal_parameter.description': 'The figures of the law, each with the date it starts to rule and its official source',
   'help.legal_parameter.list.description': 'List the figures of the law with their validity and their source',
   'help.legal_parameter.list.option.jurisdiction': 'only this jurisdiction: MX or US',

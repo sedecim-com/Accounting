@@ -2163,7 +2163,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'inventory.reconcile.title':
     'El inventario contra su cuenta de control',
   'inventory.reconcile.not_adopted':
-    '{entity} no tiene un auxiliar de artículos que comparar al {date}: el motor de costos corre con lleva_inventarios = perpetuos cuando la entidad ya tiene un artículo y cargó su apertura. Hasta entonces el inventario se ajusta una vez al año a un total contado, que es otra tarea del plan (MNE-001-884) y no este comando.',
+    '{entity} no tiene un auxiliar de artículos que comparar al {date}: el motor de costos corre con lleva_inventarios = perpetuos cuando la entidad ya tiene un artículo y cargó su apertura. Hasta entonces el inventario se ajusta una vez al año a un total contado, con `mnemosine annual inventory close`.',
   'inventory.reconcile.row.control':
     'Mayor, cuenta {account} {name}',
   'inventory.reconcile.row.subledger':
@@ -2191,7 +2191,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.inventory.reconcile.option.as_of':
     'el día a cuyo final se leen los dos lados (AAAA-MM-DD); hoy si falta',
   'help.inventory.reconcile.footer':
-    'Control: lo que el mayor tiene en las cuentas de inventario de los artículos (1140). Auxiliar: el valor de todos los movimientos de esos artículos con fecha hasta ese día. Una diferencia sale con 4 y se reparte al centavo: una póliza que movió la cuenta en más o en menos que los movimientos que la nombran, la apertura, o un movimiento sin póliza. También nombra los borradores del motor que nadie revisó, cada venta que todavía no tiene costo y cada artículo cuyos totales guardados no son los de sus movimientos; éstos salen con 4 sólo con --strict. La estimación de una baja (1149) tiene su propia cuenta y no se compara. La lista de cierre lee la misma comparación al último día del periodo (inventory-subledger-delta), y la clave del panel inventory_subledger_difference_at_close dice si una diferencia bloquea el cierre o avisa.\n\nPara quién es: una entidad con lleva_inventarios = perpetuos y al menos un artículo, cuyo costo sale con cada venta y cuyas unidades se cuentan artículo por artículo (inventory count record). El ajuste anual de la 1140 a un solo total contado es la MNE-001-884 y es para las demás: con perpetuos y sin artículos, las compras se quedan en la 1140 sin costo hasta ese ajuste; con periodico o directo, son costo desde el principio y el ajuste regresa a la 1140 lo que quedó.\n\nEjemplos:\n  mnemosine inventory reconcile --as-of 2026-03-31 --entity "Acme SA"\n  mnemosine inventory reconcile --as-of 2026-03-31 --strict --json',
+    'Control: lo que el mayor tiene en las cuentas de inventario de los artículos (1140). Auxiliar: el valor de todos los movimientos de esos artículos con fecha hasta ese día. Una diferencia sale con 4 y se reparte al centavo: una póliza que movió la cuenta en más o en menos que los movimientos que la nombran, la apertura, o un movimiento sin póliza. También nombra los borradores del motor que nadie revisó, cada venta que todavía no tiene costo y cada artículo cuyos totales guardados no son los de sus movimientos; éstos salen con 4 sólo con --strict. La estimación de una baja (1149) tiene su propia cuenta y no se compara. La lista de cierre lee la misma comparación al último día del periodo (inventory-subledger-delta), y la clave del panel inventory_subledger_difference_at_close dice si una diferencia bloquea el cierre o avisa.\n\nPara quién es: una entidad con lleva_inventarios = perpetuos y al menos un artículo, cuyo costo sale con cada venta y cuyas unidades se cuentan artículo por artículo (inventory count record). El ajuste anual de la 1140 a un solo total contado es `annual inventory close` y es para las demás: con perpetuos y sin artículos, las compras se quedan en la 1140 sin costo hasta ese ajuste; con periodico o directo, son costo desde el principio y el ajuste regresa a la 1140 lo que quedó.\n\nEjemplos:\n  mnemosine inventory reconcile --as-of 2026-03-31 --entity "Acme SA"\n  mnemosine inventory reconcile --as-of 2026-03-31 --strict --json',
   // ---- end of MNE-001-1214 ----
   // ---- MNE-001-1215 (#1464, part 14): the card of an item, the valuation and the cost of sales ----
   'inventory.card.kind.opening': 'Apertura',
@@ -2729,19 +2729,19 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.inventory_method.question':
     '¿Qué sistema de inventarios lleva la empresa para su mercancía?',
   'policy.inventory_method.impact':
-    'Gobierna los CFDI recibidos de mercancía. Perpetuos: un CFDI de un proveedor marcado como de mercancía, sea cual sea su importe, y cualquier CFDI que alcance el umbral de capitalización se detienen con inventario (1140) entre las respuestas; nada llega a la 1140 sin una persona; la línea de una factura que nombra un artículo postea su costo de ventas al emitirse la factura, y una venta que llega como CFDI emitido lo postea cuando `inventory sale assign` nombra su artículo. Periódico o sin control de inventarios: una compra a un proveedor marcado como de mercancía va a costo de ventas (5100) sin pregunta, y no se ofrece inventario; el ajuste de fin de año al inventario contado todavía no se postea. Un proveedor sin marcar conserva su cuenta de gasto en las tres. `inventory item create` da de alta un artículo sólo bajo inventarios perpetuos (item-service.ts).',
+    'Gobierna los CFDI recibidos de mercancía. Perpetuos: un CFDI de un proveedor marcado como de mercancía, sea cual sea su importe, y cualquier CFDI que alcance el umbral de capitalización se detienen con inventario (1140) entre las respuestas; nada llega a la 1140 sin una persona; la línea de una factura que nombra un artículo postea su costo de ventas al emitirse la factura, y una venta que llega como CFDI emitido lo postea cuando `inventory sale assign` nombra su artículo. Periódico o sin control de inventarios: una compra a un proveedor marcado como de mercancía va a costo de ventas (5100) sin pregunta, y no se ofrece inventario. Una entidad que no lleva artículos no postea el costo de ninguna venta en ninguna de las tres: `annual inventory close` deja como borrador el ajuste de fin de año al inventario contado. Un proveedor sin marcar conserva su cuenta de gasto en las tres. `inventory item create` da de alta un artículo sólo bajo inventarios perpetuos (item-service.ts).',
   'policy.inventory_method.rationale':
     'La LISR art. 76 fr. XIV obliga a la empresa a llevar el control de inventarios conforme al sistema de inventarios perpetuos, y el CFF art. 55 fr. IV permite la determinación presuntiva cuando no se lleva. El valor por omisión no postea nada sin una persona: sólo añade inventario a las respuestas de un CFDI de mercancía detenido.',
   'policy.inventory_method.why':
     'La ley pide inventarios perpetuos (LISR art. 76 fr. XIV). La variación periódica del RLISR art. 83 sólo la pueden usar las actividades que lista la regla 3.3.3.2 de la RMF: hospedaje, salones de belleza y peluquerías que proporcionan bienes, y elaboración y venta de pan, pasteles y canapés. La factura se ve idéntica en los dos casos: sólo tú sabes cuál lleva la empresa.',
   'policy.inventory_method.what':
-    'Con inventarios perpetuos detengo cada factura de un proveedor marcado como de mercancía, y cada una que alcance el umbral de capitalización, con inventario entre sus respuestas. Con inventarios periódicos o sin ellos, una compra a un proveedor marcado como de mercancía va a costo de ventas (5100). Al emitirse una factura cuya línea nombra un artículo, posteo su costo de ventas; el de una venta que llega como CFDI emitido lo posteo cuando `inventory sale assign` nombra su artículo. El conteo de un artículo que difiere de sus libros espera como borrador a que una persona lo apruebe. Todavía no posteo el ajuste de fin de año al conteo de los inventarios periódicos.',
+    'Con inventarios perpetuos detengo cada factura de un proveedor marcado como de mercancía, y cada una que alcance el umbral de capitalización, con inventario entre sus respuestas. Con inventarios periódicos o sin ellos, una compra a un proveedor marcado como de mercancía va a costo de ventas (5100). Al emitirse una factura cuya línea nombra un artículo, posteo su costo de ventas; el de una venta que llega como CFDI emitido lo posteo cuando `inventory sale assign` nombra su artículo. El conteo de un artículo que difiere de sus libros espera como borrador a que una persona lo apruebe. Para una entidad que no lleva artículos, `annual inventory close` deja como borrador el ajuste de fin de año al conteo.',
   'policy.inventory_method.if_skipped':
     'Trabajo con inventarios perpetuos: una factura de un proveedor marcado como de mercancía, o una que alcance el umbral de capitalización, se detiene con inventario entre sus respuestas, y nada llega a inventario hasta que alguien la contesta.',
   'policy.inventory_method.option.perpetuos':
     'Perpetuos (LISR art. 76 fr. XIV): las compras de mercancía se ofrecen a inventario (1140); la línea de una factura que nombra un artículo postea su costo de ventas al emitirse',
   'policy.inventory_method.option.periodico':
-    'Periódico (RLISR art. 83, sólo para las actividades de la regla 3.3.3.2 de la RMF): una compra a un proveedor marcado como de mercancía va a costo de ventas (5100) como compra del año; el ajuste de fin de año al conteo todavía no se postea',
+    'Periódico (RLISR art. 83, sólo para las actividades de la regla 3.3.3.2 de la RMF): una compra a un proveedor marcado como de mercancía va a costo de ventas (5100) como compra del año; `annual inventory close` deja como borrador el ajuste de fin de año al conteo',
   'policy.inventory_method.option.directo':
     'Sin control de inventarios: una compra a un proveedor marcado como de mercancía va a costo de ventas (5100); las demás, a su cuenta de gasto',
 
@@ -10017,7 +10017,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'No hay forma 941 preparada para {quarters} de {year}: prepárala con `mnemosine filing prepare --form 941 --quarter {year}-QN`.',
   // ==== end of MNE-001-982 part 2 ====
   // ==== MNE-001-457 · annual figure record (issue #622) ====
-  'help.annual.description': 'El ejercicio fiscal de la entidad: las cifras que se toman de su declaración anual presentada, y su ISR propuesto al cierre',
+  'help.annual.description': 'El ejercicio de la entidad: las cifras leídas de su declaración anual presentada, y su ISR y su inventario contado propuestos al cierre',
   'help.annual.figure.description': 'Cifras de una declaración anual presentada que los pagos provisionales necesitan',
   'help.annual.figure.record.description': 'Registra una cifra de una declaración anual presentada, con esa declaración como fuente y quién la capturó',
   'help.annual.figure.record.option.kind': 'qué cifra es: {kinds}',
@@ -10182,6 +10182,51 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.income_tax_provision.other_figures_pending': 'El ISR de {year} ya espera revisión como el borrador {draft}, con otras cifras. Recházalo en `mnemosine review` y vuelve a correr esto. No se escribió nada.',
   // ==== end of MNE-001-300 ====
   // ==== MNE-001-328 · legal-parameter list and import (issue #123) ====
+  // ==== MNE-001-884 · annual inventory close (issue #1464) ====
+  'policy.inventory_period_end_method.question':
+    'Al cierre del ejercicio, ¿la cuenta de inventarios se lleva al inventario contado, en una entidad que no lleva su inventario por artículo?',
+  'policy.inventory_period_end_method.impact':
+    'Gobierna `annual inventory close`, que atiende year-end-count.ts; lee esta clave una vez en cada corrida. Con "counted_adjustment_draft" el comando toma el inventario contado al cierre, con su fuente, y deja un borrador para `mnemosine review` que lleva la cuenta de inventarios (1140) al conteo contra costo de ventas (5100), en cualquiera de los dos sentidos y con cualquier respuesta a lleva_inventarios; aprobado, se postea en el periodo 13. Con "no_adjustment" el comando se niega y no deja nada. Con las dos, la lista de verificación del último periodo del ejercicio avisa cuando la 1140 tuvo cargos en el año y ningún abono. Una entidad cuyos artículos tienen movimientos se rechaza con las dos: su conteo es por artículo.',
+  'policy.inventory_period_end_method.rationale':
+    'La NIF C-4, como la resume el manual de registro de este sistema, carga costo de ventas y abona inventarios por lo que se vende, y la NIC 2, como la trae el manual NIIF de este sistema, lleva el valor en libros de lo vendido a costo de ventas en el periodo de su ingreso. Sin artículos ninguna venta postea ese costo, así que el ejercicio termina con compras que son todas inventario o todas costo; el conteo al cierre da el costo en su conjunto. Un borrador que una persona aprueba lo dice sin postear nada sin revisión, la opción conservadora del ADR-0006. "no_adjustment" es para el despacho que registra el conteo a mano.',
+  'policy.inventory_period_end_method.why':
+    'Sin un inventario por artículo no puedo saber cuánto costó lo vendido: sólo lo dice el conteo al cierre. Hay despachos que me dan el conteo y revisan mi borrador; otros registran ese ajuste ellos mismos.',
+  'policy.inventory_period_end_method.what':
+    'Con "counted_adjustment_draft" convierto el conteo que me das en un borrador y no posteo nada. Con "no_adjustment" niego el comando y el ajuste queda en tus manos.',
+  'policy.inventory_period_end_method.if_skipped':
+    'Cuando me das el conteo del cierre dejo su ajuste como borrador para revisión; nada se postea sin una persona.',
+  'policy.inventory_period_end_method.option.counted_adjustment_draft':
+    'Un borrador que lleva inventarios al conteo contra costo de ventas, para que una persona lo apruebe',
+  'policy.inventory_period_end_method.option.no_adjustment':
+    'Sin ajuste de este sistema: el despacho registra el conteo a mano',
+  'help.annual.inventory.description': 'El inventario del ejercicio, para una entidad que no lo lleva por artículo (NIF C-4)',
+  'help.annual.inventory.close.description': 'Propone el ajuste de fin de año al inventario contado como borrador para revisión, a partir del conteo con su fuente',
+  'help.annual.inventory.close.option.year': 'ejercicio cuyo inventario final se contó (AAAA)',
+  'help.annual.inventory.close.option.counted': 'el inventario contado al cierre, al costo, en la moneda de los libros; cero si no quedó nada',
+  'help.annual.inventory.close.option.source': 'de dónde se leyó la cifra: la hoja de conteo y su valuación',
+  'help.annual.inventory.close.footer':
+    'El borrador lleva la cuenta de inventarios (rol inventario, 1140) al conteo contra costo de ventas (rol costo_ventas, 5100): por debajo de los libros es costo, por encima es inventario, e igual a ellos no hay borrador.\n' +
+    'No se postea nada: una persona aprueba el borrador en `mnemosine review`, y su póliza queda en el periodo de ajustes de fin de año (13). La aprobación se rechaza si la cuenta de inventarios cambió después del borrador.\n' +
+    'La clave del panel inventory_period_end_method lo apaga (no_adjustment). Una entidad cuyos artículos tienen movimientos se rechaza: cuenta cada artículo con `inventory count record`.\n' +
+    '\nEjemplos:\n' +
+    '  Ver el ajuste de 2026 sin escribir nada:\n' +
+    '    mnemosine annual inventory close --year 2026 --counted 120000 --source "hoja de conteo del 31 de diciembre de 2026" --dry-run',
+  'annual.inventory.year_invalid': '--year "{value}" no es válido: usa los cuatro dígitos del ejercicio, de {min} a {max}. No se escribió nada.',
+  'annual.inventory.counted_invalid': '--counted "{value}" no es válido: usa cero o más, con hasta quince dígitos antes del punto y dos decimales. No se escribió nada.',
+  'annual.inventory.source_required': 'Falta --source: di de dónde se leyó el conteo. No se escribió nada.',
+  'annual.inventory.dry_run': 'Simulación: éste es el borrador que dejaría el conteo; no se escribió nada.',
+  'annual.inventory.proposed': 'El borrador {draft} espera en `mnemosine review`. No se posteó nada: una persona lo revisa y lo aprueba ahí.',
+  'annual.inventory.exists': 'El inventario de {year} con este conteo ya es el borrador {draft}, que espera en `mnemosine review`. No se escribió nada.',
+  'annual.inventory.nothing_to_propose': '{account} ya tiene el inventario contado: no hay nada que proponer. No se escribió nada.',
+  'annual.inventory.finding.above_books': 'El conteo ({counted}) está por encima de lo que tiene {account} ({books}), y con lleva_inventarios = perpetuos las compras van a inventario: busca una compra sin registrar, o registrada en un gasto, antes de aprobar.',
+  'annual.inventory.finding.negative_cost': 'Con este borrador posteado, el costo de ventas del ejercicio ({account}) quedaría en {cost}, por debajo de cero: los libros no tienen la compra de todo lo contado.',
+  'error.VALIDATION_ERROR.inventory_year_end.no_adjustment': 'inventory_period_end_method = no_adjustment: esta entidad registra a mano el ajuste al inventario contado de {year}, así que este comando no deja borrador. Una persona lo cambia con `mnemosine pending define inventory_period_end_method counted_adjustment_draft`. No se escribió nada.',
+  'error.VALIDATION_ERROR.inventory_year_end.no_adjustment_period': 'El ejercicio {year} no tiene abierto el periodo de ajustes de fin de año (13) donde va el ajuste de inventarios. No se escribió nada.',
+  'error.VALIDATION_ERROR.inventory_year_end.roles_missing': 'Ninguna cuenta tiene el rol {roles} en esta entidad, así que el ajuste al conteo no tiene dónde registrarse. Asígnalo con `mnemosine account role set`. No se escribió nada.',
+  'error.VALIDATION_ERROR.inventory_year_end.other_figures_pending': 'El inventario de {year} ya espera revisión en el borrador {draft}, hecho para un conteo de {held_count} sobre {held_books} en libros; {account} tiene ahora {books}. Recházalo en `mnemosine review` y vuelve a correr esto. No se escribió nada.',
+  'error.RESOURCE_ALREADY_EXISTS.inventory_year_end.kept_by_item': 'Esta entidad lleva su inventario por artículo ({item} tiene movimientos), y un total no se puede registrar contra artículos: cuenta cada uno con `inventory count record`. No se escribió nada.',
+  'error.RESOURCE_ALREADY_EXISTS.inventory_year_end.not_the_count': 'Aprobar este borrador dejaría {account} en {after}, no en los {counted} contados: una póliza tocó {account} después del borrador, o la corrección cambió su importe. Recházalo y corre otra vez `mnemosine annual inventory close --year {year}`. No se escribió nada.',
+  // ==== end of MNE-001-884 ====
   'help.legal_parameter.description': 'Las cifras de la ley, cada una con la fecha en que empieza a regir y su fuente oficial',
   'help.legal_parameter.list.description': 'Lista las cifras de la ley con su vigencia y su fuente',
   'help.legal_parameter.list.option.jurisdiction': 'sólo esta jurisdicción: MX o US',

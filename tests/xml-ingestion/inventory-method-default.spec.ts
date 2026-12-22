@@ -31,7 +31,7 @@ import { seedLawReader } from '../helpers/seed-law-reader.js';
 // inventory could not be answered. Now the default is `perpetuos` and the
 // same CFDI offers `inventario`; `periodico` posts a merchandise vendor's
 // purchase to cost of sales (5100) like `directo`, and the year-end
-// adjustment to the count is MNE-001-884's.
+// adjustment to the count is `annual inventory close`'s (MNE-001-884).
 // ============================================================
 
 const GOLDEN = fs.readFileSync(path.resolve(__dirname, '..', 'golden', 'cfdi', 'pue-recibido.xml'), 'utf-8');

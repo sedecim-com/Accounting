@@ -279,6 +279,8 @@ Activo → Totalmente Depreciado
 
 ## Control de Inventarios
 
+> **Qué hace hoy (MNE-001-884).** Ninguna venta postea su costo de ventas todavía. Un artículo nace con costo promedio ponderado o PEPS; UEPS no lo admite la NIF C-4 y se niega, y la identificación específica no existe. Para una entidad que no lleva su inventario por artículo, al cierre del ejercicio `mnemosine annual inventory close --year <año> --counted <importe> --source "<hoja de conteo>"` deja un borrador que lleva inventarios (1140) al inventario contado contra costo de ventas (5100), y una persona lo aprueba en `mnemosine review`.
+
 ### Registro de artículos
 
 - Cada artículo tiene un código, un nombre, una fórmula de costo y sus tres cuentas (inventario, costo de ventas, ingresos). Sólo para la entidad con `lleva_inventarios = perpetuos`
@@ -624,7 +626,7 @@ El sistema genera automáticamente el código de verificación para cada póliza
 | **Cuentas por Pagar** | Proveedores, facturas de compra, aprobación, programación de pagos, descuentos por pronto pago |
 | **Bancos** | Importación automática, conciliación inteligente con IA, sesiones de conciliación |
 | **Activos Fijos** | 6 métodos de depreciación, depreciación automática mensual, seguimiento físico |
-| **Inventarios** | Costo por artículo (promedio, PEPS, identificación específica), costo de ventas al facturar, recosteo, conteo, tarjeta y valuación |
+| **Inventarios** | Costo por artículo (promedio, PEPS, identificación específica), costo de ventas al facturar, recosteo, conteo, tarjeta y valuación; sin artículos, ajuste de fin de año al inventario contado, como borrador |
 | **Cierre** | Cierre suave y duro, lista de verificación automática, pólizas de cierre del ejercicio |
 | **Reportes** | Balanza, balance general, estado de resultados, flujo de efectivo, mayor general, antigüedad |
 | **Ingesta XML** | Upload de CFDIs de proveedores, validación SAT, reglas de enrutamiento automático, procesamiento por lotes |
