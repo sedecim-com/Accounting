@@ -5,6 +5,7 @@ import { registrarAuditoria } from '../audit/audit-log.js';
 import { createJournalEntry, attestEntryAsync, reverseWithinTransaction } from './posting.js';
 import { runLedgerChecks } from './ledger-checks.js';
 import { listPaymentsAwaitingRep, watchedAtClose } from './rep-expected.js';
+import { FIXED_ASSET_ACCOUNT_SQL } from '../xml-ingestion/expense-line-account.js';
 import { checkMappingCoverageDetallada } from './account-service.js';
 import { arReconcile } from '../ar/ar-controls.js';
 import { apReconcile } from '../ap/ap-controls.js';
@@ -616,10 +617,7 @@ export async function fixedAssetBalanceWithoutRegister(
     `SELECT a.id
        FROM accounts a
       WHERE a.entity_id = $1
-        AND a.account_type = 'asset'
-        AND (a.account_subtype = 'fixed_asset'
-             OR a.id IN (SELECT ac.default_asset_account_id FROM asset_categories ac
-                          WHERE ac.entity_id = $1))`,
+        AND ${FIXED_ASSET_ACCOUNT_SQL}`,
     [entityId]
   );
   if (accounts.rows.length === 0) return null;

@@ -9,6 +9,7 @@ import { getPolicy } from '../policy/policy-service.js';
 import { purchaseTaxIsCost } from '../accounting/purchase-tax-cost.js';
 import { CFDIParser } from './cfdi-parser.js';
 import { extractFacts, relatedUuids } from './cfdi-facts.js';
+import { FIXED_ASSET_ACCOUNT_SQL } from './expense-line-account.js';
 import {
   PAYABLE, SPREAD_KEY, VENDOR_CREDIT_NOTE_SOURCE, planOf, splitNoteVat, spreadCost,
   type ReceivedCreditNoteCost, type ReceivedCreditNoteSpread, type RelatedBill,
@@ -47,6 +48,7 @@ export async function postReceivedCreditNote(
 
   const { entry, posted } = await withTransaction(async (client) => {
     // The lock serialises two runs of the same note: the second finds the entry of the first.
+    // MNE-001-1191: a line on a fixed-asset account that has none (1220) reads as the role of fixed assets.
     // MNE-001-1056: `vatInCost` says the bill's own entry put no line on a VAT account: on an entity
     // whose purchase tax is cost, the inbox and `bill approve` put the VAT in the cost of the lines.
     const { rows: bills } = await client.query<RelatedBill & { id: string; vatInCost: boolean }>(
@@ -60,7 +62,9 @@ export async function postReceivedCreditNote(
                            WHERE l.journal_entry_id = b.journal_entry_id AND ar.role = ANY($4::text[])) AS "vatInCost",
               (SELECT COALESCE(json_agg(json_build_object('accountId', bl.account_id, 'amount', bl.line_amount::text, 'tax', bl.tax_amount::text,
                         'roles', ARRAY(SELECT ar.role FROM account_roles ar
-                                        WHERE ar.entity_id = b.entity_id AND ar.account_id = bl.account_id))), '[]'::json)
+                                        WHERE ar.entity_id = b.entity_id AND ar.account_id = bl.account_id
+                                        UNION SELECT 'activo_fijo' FROM accounts a
+                                        WHERE a.id = bl.account_id AND a.entity_id = b.entity_id AND ${FIXED_ASSET_ACCOUNT_SQL}))), '[]'::json)
                  FROM bill_lines bl WHERE bl.bill_id = b.id) AS lines
          FROM bills b JOIN vendors v ON v.id = b.vendor_id AND v.entity_id = b.entity_id
         WHERE b.entity_id = $1 AND upper(b.cfdi_uuid) = ANY($2::text[])
