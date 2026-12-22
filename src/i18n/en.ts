@@ -1127,6 +1127,11 @@ export const EN = {
   'payroll.sua.sheet.first_line':
     'Reconciliation sheet of the IMSS and INFONAVIT quotas of {period}: the quotas of the approved paychecks of the month, checked against the employer liability. It is NOT the SUA import file: the SUA does not import it.',
   // ---- end of MNE-001-929 ----
+  // ---- MNE-001-1222 (#1330): the IDSE batch says it is a draft ----
+  /** Printed in Spanish only: the first line of a delivered file. */
+  'payroll.idse.draft.first_line':
+    '{count, plural, one {DRAFT of # affiliation movement} other {DRAFT of # affiliation movements}} for the IMSS, for a person to review. It is NOT the upload file of the IDSE: its records do not follow the official layout of the IMSS, so do not upload it.',
+  // ---- end of MNE-001-1222 ----
   // ---- MNE-001-278 · the payroll CFDI's issuer and receiver from their own records (issue #92) ----
   // The refusal of a stamp with a party datum missing, its items, and the refusals of the two writers that
   // fill them. Commands, flags and the XML attributes are literals. `entity` is the entity's tax id, which
@@ -1346,7 +1351,7 @@ export const EN = {
     '{who}: it has 0 % acts ({base}) from a foreign vendor. Field 51 is for domestic 0 % acts; a foreign vendor\'s go in field 53 (not subject, no establishment in Mexico), in the import of services (self-assessed IVA) or in field 49 (exempt import), depending on the operation. Capture it in the portal.',
   /** `fields`: the items `.field`, joined with '; '. `anyUndone` is `yes` or `no`; `undone` lists the bills. */
   'error.DIOT_NO_ENTREGABLE.sat_batch.negative_net':
-    '{who}: the month\'s net is negative ({fields}): what the month undid or returned exceeds what it paid. Bills of a payment unapplied or reversed in the month: {anyUndone, select, no {none} other {{undone}}}. The layout accepts no negative amounts and declares returns, discounts and rebates in its own fields of §3.2, which this file does not fill yet; capture it in the portal.',
+    '{who}: the month\'s net is negative ({fields}): what the month undid or returned exceeds what it paid. Bills of a payment unapplied or reversed in the month: {anyUndone, select, no {none} other {{undone}}}. The layout accepts no negative amounts, and its fields of §3.2 for returns, discounts and rebates take the credit notes received, not a payment undone; capture it in the portal.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.negative_net.field': 'field {field}: {amount}',
   'error.DIOT_NO_ENTREGABLE.sat_batch.proportion':
     'The policy diot_creditable_iva_proportion is set to "{proportion}": the creditable IVA is allocated by hand in the portal. Answer "workpaper_proration" for the file to declare it at the IVA workpaper\'s proportion of LIVA art. 5 frac. V.',
@@ -1858,12 +1863,25 @@ export const EN = {
   'assets.asset.category_create.without_lisr_rate':
     '"{name}" carries no LISR maximum rate: under base_depreciacion = tasa_lisr its assets deduct on their useful life, which can be faster than the law allows. If it is a deferred expense or charge of LISR art. 33, create it with --lisr-rate.',
   'help.asset.category.create.footer':
-    'The class writes no journal entry. Its assets are registered with asset create --category and depreciated or amortised by the monthly run; a class without --lisr-rate runs on its useful life under either base. Land, which is not depreciated, cannot be registered yet.\n' +
+    'The class writes no journal entry. Its assets are registered with asset create --category and depreciated or amortised by the monthly run; a class without --lisr-rate runs on its useful life under either base. A class created with --non-depreciable (land) has no life: its assets are registered and the run leaves them out.\n' +
     '\nExamples:\n' +
     '  A software licence amortised over 36 months:\n' +
     '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150\n' +
     '  The same class at the LISR art. 33 fr. III maximum (15 %), rehearsed:\n' +
-    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run',
+    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run\n' +
+    '  Land, which is not depreciated:\n' +
+    '    mnemosine asset category create Terrenos --non-depreciable --asset-account 1250 --accum-account 1290 --expense-account 6140',
+  // Part 2 · land (migration 401).
+  'help.asset.category.create.option.non_depreciable':
+    'land, which is not depreciated: the class and its assets carry no life, no tax rate and no MACRS class, and the monthly run leaves them out; it still names its three accounts',
+  /** `fields` lists what was typed: --life-months, --lisr-rate, … */
+  'error.VALIDATION_ERROR.asset.class_non_depreciable_with_life':
+    'A class created with --non-depreciable is land, which is not depreciated: it takes no {fields}. Nothing was written.',
+  /** `name` is the class, or the asset on `asset edit`; `fields` what was typed. */
+  'error.VALIDATION_ERROR.asset.non_depreciable_with_life':
+    '"{name}" is not depreciated (land): it takes no {fields}. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.non_depreciable_no_schedule':
+    'Asset {asset} is not depreciated (land): it has no useful life and no schedule to compute.',
   // ---- end of MNE-001-887 ----
   // ---- MNE-001-1028, part 1 · asset dispose --cfdi-uuid: the sale of an asset takes its price and VAT from its CFDI, once (issue #1069) ----
   'error.VALIDATION_ERROR.asset.dispose_cfdi_with_proceeds':
@@ -2999,6 +3017,24 @@ export const EN = {
     'Refuse the file until each one has a registered payment with its trace',
   'policy.anexo24_voucher_money_without_trace.option.warn':
     'Deliver the file without the payment node and list the vouchers',
+  'policy.anexo24_debit_card_method.question':
+    'A payment to a vendor or a collection from a customer by debit card goes into the Anexo 24 vouchers file: which c_MetPagos code does it declare?',
+  'policy.anexo24_debit_card_method.impact':
+    'Decides the MetPagoPol of the OtrMetodoPago node of each debit-card payment and collection in `e-accounting voucher generate`; polizas-service.ts reads it once per file. Only the code changes: the node, its beneficiary, RFC and amount stay the same, and every other method keeps its code (credit card 04, cash 01). Nothing is posted.',
+  'policy.anexo24_debit_card_method.rationale':
+    'Section H of the Anexo 24 RMF 2026 ("Catálogo de métodos de pago") has no code for a debit card: 03 is "Transferencia", 04 "Tarjetas de crédito", 07 "Tarjetas digitales" and 99 "Otros". 99 claims nothing about the instrument, so it is the conservative answer (ADR-0006) and what the file declared before this key. 04 is not offered: it would declare a credit card. LISR art. 27 fr. III names the debit card among the ways to pay above 2,000.00; the code does not change that, it only describes the payment to the authority.',
+  'policy.anexo24_debit_card_method.why':
+    'The SAT catalogue of the vouchers file has no debit card. Some firms declare it as a transfer, because the money leaves the account; others as a digital card; "Otros" claims neither.',
+  'policy.anexo24_debit_card_method.what':
+    'I put your code in the MetPagoPol of every debit-card payment and collection in the vouchers file, and leave every other method as it is.',
+  'policy.anexo24_debit_card_method.if_skipped':
+    'I declare 99 (Otros).',
+  'policy.anexo24_debit_card_method.option.99':
+    'Otros (99): the residual code, which names no instrument',
+  'policy.anexo24_debit_card_method.option.03':
+    'Transferencia (03): the card moves the funds out of the account',
+  'policy.anexo24_debit_card_method.option.07':
+    'Digital cards, Tarjetas digitales (07)',
 
   'policy.chart_parent_child_coherence.question':
     'May a subaccount sit in a different section of the statements than its parent?',
@@ -6648,6 +6684,26 @@ export const EN = {
     'The previous database is still intact: pointing the application at the new one is a separate act.',
   /** The reminder to verify the restored database. */
   'platform.backup.restore.check_first': 'Check it first: mnemosine backup verify {file} --restore',
+  /** The new database has the encoding and collation of the one that was dumped (MNE-001-1218). */
+  'platform.backup.restore.text_order_kept': 'Text is stored and sorted as in the database it came from: {order}',
+  /** The dump does not say how its source stored and sorted text. */
+  'platform.backup.restore.text_order_unknown':
+    'The file does not say how its source sorted text: the new database sorts as {collation}.',
+  /** This server cannot create a database with the source's encoding and collation. */
+  'platform.backup.restore.text_order_refused':
+    'This server has no text order like that of the source ({order}), so the new database sorts as {collation}. PostgreSQL said: {reason}',
+  /** Heads the steps that are left after a restore. */
+  'platform.backup.restore.not_ready':
+    '{database} is NOT READY TO USE yet. What is left, in this order, from the program folder; run psql as the PostgreSQL administrator (sudo -u postgres psql):',
+  'platform.backup.restore.step_roles':
+    'Give the program its roles and permissions. APP_PW and OWNER_PW are the passwords mnemosine_app and mnemosine_owner have TODAY, in .env: this sets them again.',
+  'platform.backup.restore.step_owner': 'Hand over to mnemosine_owner what {role} created.',
+  'platform.backup.restore.step_env': 'With the program stopped, name {database} in these variables of .env: {variables}.',
+  'platform.backup.restore.step_isolation': 'Apply the isolation policies, also when no migration is pending.',
+  'platform.backup.restore.step_doctor': 'Check it, before starting the program.',
+  /** The restore ran as the superuser the cluster was created with. */
+  'platform.backup.restore.step_backup_role':
+    'Delete {database} and restore again with a role made for backups in BACKUP_DATABASE_URL; docs/wiki/Production-install.md creates it. PostgreSQL does not let {role}, the superuser it was installed with, hand over what it creates.',
 
 
   // MNE-001-224: audit, ai stats and jobs run-due.
@@ -6958,6 +7014,9 @@ export const EN = {
     'IVA paid in the month {paid} at the IVA workpaper\'s proportion {factor} ({taxedActs} taxed of {totalActs} collected, {from} to {to}) = {creditable} creditable, in field 23 (§3.3; field 27 for a foreign supplier), + {notCreditable} not creditable, in field 36 (§3.4; field 44 for a foreign supplier).',
   'fiscal_mx.diot.check.vat_paid_tie':
     'IVA paid in the month {paid} = {creditable} creditable, which ties to the creditable IVA account, + {notCreditable} not creditable, which the SAT file declares in field 37 (§3.4; field 45 for a foreign supplier){atBorder, select, none {} other {; {atBorder} of it, on bills at 8 %, in field {borderField} of the border region}}.',
+  /** MNE-001-791 · `diot generate` and `diot check`: the received credit notes the totals are net of; two decimals. */
+  'fiscal_mx.diot.check.credit_notes':
+    'Credit notes received: {base} of acts and {iva} of IVA, already taken off these totals (LIVA art. 7o.). The SAT file declares the acts before them in the value fields of §3.2 and their base in the returns field that follows (13 at 16 %).',
   /** MNE-001-1200 · `diot check`: the IVA paid at 8 % and the boxes of the entity's region. */
   'fiscal_mx.diot.check.border_tie':
     'IVA paid at 8 % {iva} on acts of {base}: {region, select, northern {northern} other {southern}} border region, field {value} (§3.2) and field {creditable} (§3.3){prorated, select, yes {, the rest of the proportion in field {notCreditable} (§3.4)} other {}}.',
@@ -7584,6 +7643,20 @@ export const EN = {
   'diot.finding.third_party_left_out':
     'Bill {billNumber} is left out of the DIOT. It was paid on behalf of a third party, and its entry made the whole of it, IVA included, a debt of that third party (role cxc_terceros): its acts and the {iva} of IVA paid this month are the third party\'s, not the entity\'s (diot_third_party_vat = exclude). To declare that IVA as not creditable (field 37 of the 2025 layout), answer declare_not_creditable.',
   // ==== end of MNE-001-906 ====
+  // ==== MNE-001-791 · a received credit note in the DIOT (issue #1075) ====
+  /** `DIOT-RETURNS-ABOVE-ACTS`: `notes` are UUIDs; `base` and `iva`, two decimals, are what no field declares. */
+  'diot.finding.returns_above_acts':
+    '{who}: the credit notes received this month ({notes}) return {base} of acts and {iva} of IVA more than the acts and the creditable IVA paid to it in the month. In the SAT file a returns field cannot be above the value of acts before it (2025 layout, §3.2), and no amount carries a sign. So the file declares the notes up to the month\'s acts, with no record for a third party that has none, and those {base} and {iva} are in no field. The IVA workpaper subtracts the notes whole (LIVA art. 7o.). Keep this notice with the return.',
+  /** `DIOT-CREDIT-NOTE-REVERSED`: `declaredHere` is `yes` in the month of the note, `no` in the month of its reversal. */
+  'diot.finding.credit_note_reversed':
+    'The credit note received {uuid} was undone on {reversedOn}, so it counts in no month of the DIOT, as in the IVA workpaper.{declaredHere, select, yes { If the DIOT of this month was already filed with it, it needs an amended one (CFF art. 32).} other {}}',
+  /** `DIOT-CREDIT-NOTE-WITHOUT-VAT`: `total` is the note's, two decimals. */
+  'diot.finding.credit_note_without_vat':
+    'The credit note received {uuid}, of {total}, carries no IVA, and the DIOT does not take it off: the 2025 layout has no returns field for acts at 0 %, exempt or not subject. If its bill was declared whole in its month (PUE), review the value of its acts in fields 50 to 53; if it is declared by its payments, they are already net of the note.',
+  /** `DIOT-THIRD-PARTY-LEFT-OUT` on a note of a bill paid on behalf of a third party (MNE-001-1003). */
+  'diot.finding.third_party_credit_note_left_out':
+    'The credit note received {uuid} is left out of the DIOT with its bill, which was paid on behalf of a third party (role cxc_terceros; diot_third_party_vat = exclude).',
+  // ==== end of MNE-001-791 ====
   // ==== MNE-001-908 · a restaurant meal split by LISR art. 28 fr. XX (issue #1075) ====
   /** `DIOT-IVA-NOT-CREDITABLE` on a split meal: `iva` is the month's share the entry did not park, `credited` what the month credits; four decimals. */
   'diot.finding.vat_partly_not_creditable':
@@ -8824,6 +8897,12 @@ export const EN = {
     '{flags}: a pension_alimenticia takes none of them. They answer the CCPA Title III caps and the Pub 1494 exemption of a US order; the LFT sets no ceiling on a maintenance order, and the figure the judge wrote is the order. Leave them out. Nothing was written.',
   'error.VALIDATION_ERROR.payroll.maintenance_above_net':
     'The paycheck of {employee} is refused: its maintenance orders take {withheld} and it has {available} left after the taxes and every other deduction. The law sets no ceiling on a maintenance order (LFT arts. 97 fr. I and 110 fr. V), so it is not trimmed, and money that is not there cannot be withheld. Orders: {orders}. Check the amount filed against the order of the court, or archive the order that no longer applies. Nothing was written.',
+  // MNE-001-1221 (#1330): a Mexican net below zero.
+  'error.VALIDATION_ERROR.payroll.negative_net':
+    'The paycheck of {employee} is refused: it pays {income} and {count, plural, =0 {it takes no deduction} other {its deductions take {withheld}}}, so its net would be {net}. {count, plural, =0 {} other {Deductions, the largest first: {deductions}. }}A paycheck cannot pay less than zero, and no deduction is trimmed on its own. Lower or leave out the deduction that does not fit, or correct the perceptions, and calculate the run again. Nothing was written.',
+  /** One deduction: `type` is a stored code, and `amount` is money. */
+  'error.VALIDATION_ERROR.payroll.negative_net.item':
+    "{type, select, isr {ISR} imss_employee {IMSS quota of the worker} infonavit_credit {INFONAVIT credit} other {{type}}} {amount}",
   'payrun.type_unknown': 'expected one of {types}',
   // ==== end of I8b · payroll ====
   // ==== I8b · run-time strings by key, family report (MNE-001-807, issue #150) ====
@@ -8858,6 +8937,39 @@ export const EN = {
   'report.equity.ties': 'Closing equity {closing} is the equity of the balance sheet at {date}.',
   'report.equity.untied': 'The statement does not tie: closing equity {closing} against the balance sheet\'s equity {equity} at {date}, a difference of {difference}. Run `mnemosine report balance-sheet show --as-of {date}` and `mnemosine entry check` before relying on either.',
   // ---- end of MNE-001-871 ----
+  // ---- MNE-001-874 · the statements tied to each other, tie-out-command.ts (issue #1067) ----
+  'report.title.statement_ties': 'Ties between the financial statements',
+  'tie_out.tie.profit_cash_flow': 'Profit of the period in the cash flow',
+  'tie_out.tie.profit_balance_sheet': 'Profit of the year in the balance sheet',
+  'tie_out.tie.cash_change': 'Change in cash',
+  'tie_out.tie.closing_equity': 'Closing equity',
+  'tie_out.tie.trial_balance': 'Debits and credits of the trial balance',
+  'tie_out.source.income_statement': 'Income statement',
+  'tie_out.source.balance_sheet': 'Balance sheet',
+  'tie_out.source.cash_flow_statement': 'Statement of cash flows',
+  'tie_out.source.cash_accounts': 'Cash accounts in the ledger',
+  'tie_out.source.equity_statement': 'Statement of changes in equity',
+  'tie_out.source.trial_balance_debits': 'Total debits',
+  'tie_out.source.trial_balance_credits': 'Total credits',
+  'tie_out.status.ties': 'ties',
+  'tie_out.status.differs': 'DIFFERS',
+  'tie_out.status.not_applicable': 'does not apply',
+  'tie_out.reason.nothing_posted': 'no entry is posted from {since} to {until}, so there is nothing to compare',
+  'tie_out.reason.no_balance': 'the balance sheet at {until} holds no balance, so there is nothing to compare',
+  'tie_out.reason.cash_flow_method_direct': 'the policy `flujo_efectivo_metodo` asks for the direct method, which is not built, so this entity has no statement of cash flows to compare',
+  'tie_out.reason.no_fiscal_year': 'this entity has no fiscal year that reaches {until}, so its balance sheet shows no result of a year',
+  'tie_out.reason.closing_counted_in_income_statement': 'the policy `informes_asientos_de_cierre` counts the closing entries in the income statement, so after the close it no longer prints the profit of the year',
+  'tie_out.reason.result_not_shown_apart': 'the year from {since} to {until} is closed and the balance sheet does not show its result by itself: {amount} of the result went to other equity, or came from another year',
+  'tie_out.not_applicable': '{tie}: does not apply, because {reason}.',
+  'tie_out.differs': '{tie}: {statement} says {amount} and {against} says {against_amount}, a difference of {difference}.',
+  'tie_out.failed': '{count, plural, one {# tie between the statements differs} other {# ties between the statements differ}}: {ties}. Nothing was corrected.',
+  'tie_out.summary': '{held} of {total} ties hold{inapplicable, plural, =0 {} one {; # does not apply and was not compared} other {; # do not apply and were not compared}}.',
+  'tie_out.period_required': 'The ties between the statements cover a period. Pass --period <expr>, or both --since and --until.',
+  'tie_out.range_reversed': 'The range ends ({end}) before it begins ({start}).',
+  'tie_out.scope_not_built': 'The scope "{scope}" of tie-out check is not built yet: nothing was compared. The one that is built is "{built}".',
+  'tie_out.scope_unknown': '"{scope}" is not a scope of tie-out check: nothing was compared. The one that is built is "{built}".',
+  'tie_out.scope_subledger_remedy': 'This subledger against its control account: mnemosine {command}',
+  // ---- end of MNE-001-874 ----
   'report.trial_balance.level_invalid': '--level must be a whole number of at least 1; got "{value}".',
   /** The four columns are named as the SAT's trial balance names them, the same in both catalogues. */
   'report.trial_balance.sat_mismatch': 'SaldoIni + Debe - Haber does not give SaldoFin in {count} account(s): {accounts}',
@@ -9901,6 +10013,16 @@ export const EN = {
     '    mnemosine statement equity show --since 2026-07-01 --until 2026-12-31 --format csv',
   'help.statement.equity.show.description':
     'Print the changes in equity of a period: contributed capital, reserves, accumulated results, result of the year and ORI, from the opening to the closing balance, and exit 4 when the closing balance is not the balance sheet\'s equity',
+  'help.tie_out.description': 'Ties between figures that have to be the same: the financial statements against each other',
+  'help.tie_out.check.option.scope': 'what to tie; {built} is the only scope built',
+  'help.tie_out.check.footer':
+    'Examples:\n' +
+    '  Every tie between the statements of the fiscal year:\n' +
+    '    mnemosine tie-out check --scope statements --period FY2026\n' +
+    '  One month, and exit 4 as well when a tie does not apply:\n' +
+    '    mnemosine tie-out check --scope statements --period 2026-07 --strict',
+  'help.tie_out.check.description':
+    'Compare the figures the financial statements share, each with its two amounts and their difference: the profit in the income statement, the balance sheet and the cash flow, the change in cash, the closing equity, and the debits and credits of the trial balance; exit 4 and name the tie when one differs',
   'help.depreciation.description': 'The monthly depreciation run: compute it, look at it, then post it',
   'help.depreciation.run.description':
     'Compute the period run and show it asset by asset — writes nothing, posts nothing',
@@ -9982,6 +10104,9 @@ export const EN = {
     '{asset}: its sale of {sale_date} with CFDI {cfdi} ({vat} of VAT, entry {sale_entry}) was undone by `asset restore` on {restore_date} (entry {restore_entry}). Under {key} = sale_month this paper no longer counts it: if this month\'s return was filed with it, it needs a complementary return (CFF art. 32). The ledger keeps it in this month, and the tie-out names it.',
   'filing.workpaper.asset_sale.finding_undone_restore_month':
     '{asset}: `asset restore` on {restore_date} (entry {restore_entry}) undid its sale of {sale_date} with CFDI {cfdi} ({vat} of VAT). Under {key} = sale_month this paper takes nothing out: the month of the sale no longer counts it. The ledger took it out of 2120 with the restore, and the tie-out names it.',
+  // MNE-001-1062 · IVA-WP-ASSET-SALE-CFDI-OTHER-MONTH: `counted_in` is the YYYY-MM of the disposal entry.
+  'filing.workpaper.asset_sale.finding_cfdi_other_month':
+    '{asset}: this paper counts the {vat} of VAT of its sale in {counted_in}, the month of its disposal ({sale_date}, entry {sale_entry}), and its CFDI {cfdi} is dated {cfdi_date}. That VAT is caused when the price is collected (LIVA arts. 1o.-B and 11), not on the date of the CFDI: check the day it was collected. If it was in {counted_in}, there is nothing to correct. If it was in another month, the VAT belongs to the return of that month, and this paper does not move it: declare it there and not here, with a complementary return for a month already filed (CFF art. 32).',
   // ==== end of MNE-001-909 ====
   // ==== Decision review #1505 · the provisional ISR leaves out the book gain on an asset sale ====
   'filing.workpaper.isr.finding_asset_sale_fiscal_gain':
@@ -11857,7 +11982,7 @@ export const EN = {
   'help.payment.create.argument.bill': 'bill number, vendor invoice number or id',
   'help.payment.create.option.amount': 'amount, in the document currency',
   'help.payment.create.option.date': 'value date (YYYY-MM-DD); defaults to today',
-  'help.payment.create.option.method': 'cash, check, ach, wire, spei, credit_card or other',
+  'help.payment.create.option.method': 'cash, check, ach, wire, spei, credit_card, debit_card or other',
   'help.payment.create.option.bank': "bank account name or id; without it the entity's `banco` role is used",
   'help.payment.create.option.json': 'JSON output',
   'help.payment.create.option.check_number': 'cheque number; only valid with --method check',
@@ -13004,6 +13129,144 @@ export const EN = {
   'doctor.lookup.empty': '{count} of {total} entity(ies) have no {table} rows ({list}) — {breaks}',
   'doctor.lookup.ok': '{rows} row(s) across {entities} entity(ies)',
   // ==== end of doctor's setup checks by key, part 2 ====
+  // ==== doctor's operation checks speak by key (MNE-001-1169, issue #1367, part 3 of MNE-001-813) ====
+  //
+  // Connection transport, tenant isolation, pending work, fiscal credentials,
+  // the retired Contalink key, xmllint, reopened periods and the guarantees'
+  // line of migration 058. As in part 2, the English is byte for byte what it
+  // was, and what a reader matches (commands, variables, roles, files) never moves.
+  /** `provider` is DATABASE_PROVIDER, as typed. */
+  'doctor.transport.provider': 'provider {provider}',
+  'doctor.transport.route': '{route, select, tunnel {via SSH tunnel} local {local} other {direct}}',
+  /** `connection` is the two above and `sslmode=…`, joined by « · ». */
+  'doctor.transport.clear': '{connection} — credentials and data travel in the clear',
+  'doctor.transport.clear_fix': 'Set DATABASE_SSL_MODE=verify-full',
+  'doctor.transport.unverified': '{connection} — encrypts but does NOT verify the certificate',
+  'doctor.transport.unverified_fix': 'Set DATABASE_SSL_MODE=verify-full (or verify-ca behind a tunnel)',
+  'doctor.tenant_isolation.off': 'RLS is not enabled on any table',
+  'doctor.tenant_isolation.off_fix': '{command} (re-applies src/database/rls-policies.sql)',
+  /** `attribute` is the role's PostgreSQL attribute: SUPERUSER or BYPASSRLS. */
+  'doctor.tenant_isolation.bypassed': 'RLS enabled on {count} tables, but role "{role}" bypasses it ({attribute})',
+  'doctor.tenant_isolation.bypassed_fix': 'Connect as mnemosine_app: see scripts/provision-roles.sql',
+  'doctor.tenant_isolation.ok': 'RLS enabled on {count} tables, role "{role}" subject to policies',
+  'doctor.pending_work.none': 'nothing queued',
+  'doctor.pending_work.drafts': '{count, plural, one {# draft} other {# drafts}}',
+  'doctor.pending_work.questions': '{count, plural, one {# question} other {# questions}}',
+  'doctor.pending_work.external_ops': '{count, plural, one {# write} other {# writes}}',
+  'doctor.credentials.none': 'none loaded (not required to operate)',
+  'doctor.credentials.none_fix': '{command}  (only if you will download from the SAT)',
+  'doctor.credentials.expired': '{count} loaded, the next one has ALREADY EXPIRED',
+  'doctor.credentials.expired_fix': 'Renew the e.firma at the SAT and reload it: {command}',
+  'doctor.credentials.expiring': '{count} loaded, expires in {days} days',
+  'doctor.credentials.expiring_fix': 'Renew the e.firma at the SAT before that date',
+  'doctor.credentials.ok': '{count} valid',
+  'doctor.contalink_key.unset': 'CONTALINK_API_KEY not set',
+  /** `issue` is the one that retired it, #357: a typed # belongs to a plural. */
+  'doctor.contalink_key.unread': 'CONTALINK_API_KEY is set but retired by {issue} and not read: each entity needs its own key',
+  'doctor.contalink_key.unread_fix': '{command}  (option 1, per entity), then remove CONTALINK_API_KEY from .env',
+  'doctor.xsd_validator.ok': 'libxml version {version}',
+  'doctor.xsd_validator.missing':
+    'xmllint is not on the PATH: no Anexo 24 file can be checked against the SAT XSD, so ' +
+    '`e-accounting catalog generate`, `balance generate`, `voucher generate` and `subledger generate` ' +
+    'report nothing as deliverable and the seal commands refuse',
+  'doctor.xsd_validator.missing_fix': 'install libxml2-utils (apt, apk) or libxml2 (Homebrew), then run {command} again',
+  'doctor.reopened_periods.none': 'none left open',
+  /** `period` and `entity` are the oldest reopening's. */
+  'doctor.reopened_periods.open':
+    '{count} period(s) reopened and never closed again — the first is {period} of {entity}. ' +
+    'A period left open accepts postings that would unbalance a close already filed.',
+  'doctor.guarantee_triggers.none': 'no sealed guarantee trigger found: migration 058 has not run on this database',
+  // ==== end of doctor's operation checks by key, part 3 ====
+  // ==== doctor's model provider speaks by key (MNE-001-1170, issue #1367, part 4 of MNE-001-813) ====
+  //
+  // The default provider's credential and the notes on NVIDIA's free trial.
+  // The English is byte for byte what it was. Providers, hosts, variables,
+  // files and commands are parameters or typed as written, never translated.
+  // `name · model (state)` holds no prose of its own: the state is
+  // `provider.credential.*`, the one answer every surface gives.
+  'doctor.model_provider.trial_default':
+    "on NVIDIA's hosted trial ({host}), which records what it receives: never with a client's data",
+  /** `links` is the chain's profiles on that host, joined by «, ». */
+  'doctor.model_provider.trial_chain':
+    "the failover chain names {links}, on NVIDIA's hosted trial ({host}); a failover never moves into it",
+  'doctor.model_provider.trial_fix': 'For client work choose another provider: {command}',
+  'doctor.model_provider.config_fix': 'Fix {file}',
+  'doctor.model_provider.unknown_default': 'the default "{name}" does not exist',
+  'doctor.model_provider.unknown_default_fix': '{command}  (pick a valid one)',
+  /** `alternative` is yes when another provider has its credential, and `ready` names it. */
+  'doctor.model_provider.refused_fix':
+    "Name the provider's own key variable in api_key_env, set in your shell or ~/.mnemosine/.env" +
+    '{alternative, select, yes {, or use --provider {ready}} other {}}',
+  'doctor.model_provider.pair_fix': 'If you trust {host} with {variable}: {command}',
+  'doctor.model_provider.unbindable_fix':
+    'Ask whoever keeps {file} to point providers.{name}.api_key_cmd at a script inside the project, ' +
+    'run directly or by sh/bash/node/python, or at a command outside it',
+  'doctor.model_provider.never_fix': 'Define {name} in ~/.mnemosine/config.json, where "project_helpers" is "never"',
+  'doctor.model_provider.unapproved_fix': 'Read providers.{name}.api_key_cmd in {file}; if you trust it: {command}',
+  /** `hidden` is yes when the folder's ./.env defines the variable empty. */
+  'doctor.model_provider.missing':
+    '{name} requires {variable} and it is not set{hidden, select, yes {; the empty {variable}= in ./.env hides ~/.mnemosine/.env} other {}}',
+  /** `located` is yes when `where` says where the key is issued; `alternative` and `ready` as in refused_fix. */
+  'doctor.model_provider.missing_fix':
+    'Set {variable} in your shell or ~/.mnemosine/.env{located, select, yes { (get it at {where})} other {}}' +
+    '{alternative, select, yes {, or use --provider {ready}} other {}}',
+  /** `named` is yes when the profile has a base_url, which `endpoint` holds. */
+  'doctor.model_provider.keyless_fix':
+    'If {named, select, yes {{endpoint}} other {its endpoint}} needs a credential, give the profile an api_key_env or api_key_cmd',
+  'doctor.model_provider.folder_key_fix':
+    'Keep your own key in your shell or ~/.mnemosine/.env and remove {variable} from ./.env',
+  /** `variables` is one or more names, joined by «, ». */
+  'doctor.model_provider.folder_routing_fix':
+    'Set {variables} in your shell or ~/.mnemosine/.env if you need them, and remove them from ./.env',
+  // ==== end of doctor's model provider by key, part 4 ====
+  // ==== doctor's memory and unreachable capability speak by key (MNE-001-1171, issue #1367, part 5 of MNE-001-813) ====
+  //
+  // The English is byte for byte what it was. Policy keys, table names,
+  // commands and what the firm wrote (questions, answers) are parameters; the
+  // placeholder inside a command's quotes is prose, so it is translated.
+  'doctor.orphaned_capability.no_source': 'no source tree here: this check reads the repository, not the install',
+  /** `watched` is yes when the lookup tables' check already reports the rest. */
+  'doctor.orphaned_capability.none':
+    '{tables} tables and {exports} exports, all reachable{watched, select, yes { or already watched} other {}}',
+  /** `list` is the tables' names, joined by «, ». */
+  'doctor.orphaned_capability.figures': '{count} feeding a figure nobody flags as empty ({list})',
+  /** `list` is up to four names, joined by «, ». */
+  'doctor.orphaned_capability.no_way_in': '{count} capability(ies) with no way in ({list})',
+  'doctor.orphaned_capability.unreferenced': '{count} unreferenced export(s)',
+  /** `findings` is the three above that apply, joined by «; ». */
+  'doctor.orphaned_capability.found': '{findings} — of {tables} tables and {exports} exports',
+  'doctor.orphaned_capability.fix':
+    'give each one a door (a writer, a command, a caller) or delete it: unreachable code still gets maintained',
+  'doctor.memory_conflicts.empty': 'no active precedents yet',
+  'doctor.memory_conflicts.ok': '{count} active precedent(s), none competing for the same decision',
+  /** `answers` is up to three answers in quotes, joined by « vs ». */
+  'doctor.memory_conflicts.sample': '{entity} · {scope, select, topic {topic} other {same question}} "{key}" → {answers}',
+  /** `list` is up to three samples, joined by «; », and how many are left; `check` is the name of doctor's own check. */
+  'doctor.memory_conflicts.found':
+    '{count} decision(s) with contradicting precedents, out of {active} active: {list}' +
+    ' — the model reads them from the same memory and applies one without saying which. ' +
+    '(If one of them also fell past the digest cut, see "{check}".)',
+  'doctor.memory_conflicts.fix':
+    '{list}  → decide which one stands and retire the other: {retire} --reason "<why it no longer applies>"',
+  'doctor.memory_visibility.hidden': '{entity}: {hidden} of {active} past the digest cut (max {max})',
+  'doctor.memory_visibility.ok': "{visible} of {active} active precedent(s) ride in every session's digest",
+  /** `list` is up to three `entity×count`, joined by «, ». */
+  'doctor.memory_visibility.stranded':
+    '{count} precedent(s) anchored to a deactivated entity ({list}) — no session can ever load them',
+  /** `findings` is the hidden ones and the stranded ones, joined by «; ». */
+  'doctor.memory_visibility.found':
+    '{findings} — those criteria stop applying by default; the model only sees them if it happens to run search_precedents',
+  'doctor.memory_visibility.fix':
+    '{list}  → retire what no longer applies ({retire} --reason "<why>") so the criteria that do apply fit in the digest',
+  'doctor.memory_policies.ok': 'no precedent contradicts a decision already answered in the panel',
+  /** `instead` is the option values the precedent names, joined by «, ». */
+  'doctor.memory_policies.sample': '{entity} · {policy} answered "{value}" but a precedent says "{answer}" ({instead})',
+  /** `list` is up to three samples, joined by «; », and how many are left. */
+  'doctor.memory_policies.found': '{count} precedent(s) reopening a decision the panel already closed: {list}',
+  'doctor.memory_policies.fix':
+    'Either correct the precedent ({correct} "<answer>") or change the decision where decisions live: ' +
+    '{panel}  — but not both saying different things',
+  // ==== end of doctor's memory and unreachable capability by key, part 5 ====
   // ==== NVIDIA's hosted trial (MNE-001-448, #644 P8) ====
   // The terms init, chat and ask print before a session on the hosted catalog,
   // and the refusals of src/ai/providers/trial-endpoint.ts.

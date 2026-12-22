@@ -289,6 +289,18 @@ export const OTHER_BASE: Record<BaseDepreciacion, BaseDepreciacion> = {
 };
 
 /**
+ * MNE-001-887 · The life a schedule divides by. Land (401) has none: every
+ * reader that computes a schedule leaves it out in its SQL, and this refuses
+ * it by key instead of dividing by nothing if one ever reaches here.
+ */
+export function depreciableLife(asset: Pick<FixedAsset, 'asset_number' | 'useful_life_months'>): number {
+  if (asset.useful_life_months === null) {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.asset.non_depreciable_no_schedule', params: { asset: asset.asset_number } });
+  }
+  return asset.useful_life_months;
+}
+
+/**
  * The schedule input of an asset on one base. The run posts the governing
  * base's and writes the other's from this same place, so the unposted row is
  * exactly what the run would post if the panel said the other base.
@@ -306,7 +318,7 @@ export function inputOnBase(
     // four decimals the column keeps.
     acquisition_cost: asset.acquisition_cost,
     salvage_value: asset.salvage_value,
-    useful_life_months: asset.useful_life_months,
+    useful_life_months: depreciableLife(asset),
     depreciation_start_date: medianocheLocal(asset.depreciation_start_date),
     method: metodoDeLaBase(asset, base),
     macrs_class: asset.macrs_class ?? undefined,
@@ -601,7 +613,8 @@ async function writeUnpostedBook(
   const other = OTHER_BASE[criteria.base];
   const errors: string[] = [];
 
-  const assets = await query<FixedAsset>('SELECT * FROM fixed_assets WHERE entity_id = $1', [entityId]);
+  // MNE-001-887 · Land has no schedule on either book.
+  const assets = await query<FixedAsset>('SELECT * FROM fixed_assets WHERE entity_id = $1 AND NOT non_depreciable', [entityId]);
   const months = await query<{ asset_id: string; period_id: string; start: string }>(
     `SELECT ds.asset_id, fp.id AS period_id, fp.start_date::text AS start
        FROM depreciation_schedules ds
@@ -649,7 +662,7 @@ async function writeUnpostedBook(
               convencion: criteria.convencion,
               indice: index,
               periodos: calendar.length,
-              vidaUtilMeses: asset.useful_life_months,
+              vidaUtilMeses: input.useful_life_months,
               baseDepreciable: baseDeLaVida(input),
               investmentBase: effectiveInvestmentBase(input),
               baseDefinida: criteria.baseDefinida,
@@ -739,8 +752,10 @@ export async function runMonthlyDepreciation(
   const posted = await postedRows(entityId);
   const startedBases = await taxBasesStarted(entityId);
 
+  // MNE-001-887 · Land is not depreciated (IAS 16; 401): not an error, not a
+  // skip to report every month, simply not an asset this run reads.
   const assets = await query<FixedAsset>(
-    `SELECT * FROM fixed_assets WHERE entity_id = $1 AND status = 'active'`,
+    `SELECT * FROM fixed_assets WHERE entity_id = $1 AND status = 'active' AND NOT non_depreciable`,
     [entityId]
   );
 
@@ -837,7 +852,7 @@ export async function runMonthlyDepreciation(
         convencion: criterios.convencion,
         indice,
         periodos: calendario.length,
-        vidaUtilMeses: asset.useful_life_months,
+        vidaUtilMeses: entrada.useful_life_months,
         baseDepreciable: baseDeLaVida(entrada),
         investmentBase: effectiveInvestmentBase(entrada),
         baseDefinida: criterios.baseDefinida,
