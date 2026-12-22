@@ -92,7 +92,7 @@ describe('planOpeningBills', () => {
     expect(r.findings).toEqual([
       expect.objectContaining({ regla: 'APE-CXP-SIN-ROL', severidad: 'aviso', numCta: '201-001' }),
     ]);
-    expect(r.findings[0].mensaje).toContain('mnemosine account role set cxp 201-001');
+    expect(r.findings[0].messageKey).toEqual({ key: 'migration.opening.payable_no_role', params: { account: '201-001' } });
     expect(r.drafts).toHaveLength(1);
   });
 
@@ -147,7 +147,7 @@ describe('planOpeningBills', () => {
     expect(short.findings[0].mensaje).toContain('1000.00');
     const noRole = planOpeningBills(withIva(null), CTX);
     expect(noRole.findings).toEqual([expect.objectContaining({ regla: 'APE-CXP-IVA-SIN-SALDO', numCta: '201-001' })]);
-    expect(noRole.findings[0].mensaje).toContain('ninguna cuenta tiene el rol "iva_pendiente_acreditar"');
+    expect(noRole.findings[0].messageKey).toMatchObject({ key: 'migration.opening.payable_iva_not_parked', params: { role: 'none' } });
   });
 
   it('MNE-001-1005: `ivaPending: false` keeps the true rate, asks nothing of the pending account, and a warning names it', () => {
@@ -176,7 +176,7 @@ describe('planOpeningBills', () => {
     const without = withWord(undefined);
     expect(rules(without)).toEqual(['APE-CXP-IVA-SIN-SALDO']);
     expect(without.findings[0].mensaje).toContain('2400.00');
-    expect(without.findings[0].mensaje).toContain('"ivaPending": false');
+    expect(without.findings[0].messageKey?.key).toBe('migration.opening.payable_iva_not_parked');
   });
 
   it('a rate that is not a CFDI TasaOCuota is refused', () => {
@@ -189,7 +189,7 @@ describe('planOpeningBills', () => {
     const missing = plan([doc({ documento: 'F-1', ivaRate: undefined }), doc({ documento: 'F-2', ivaRate: ' ' })]);
     const required = planOpeningBills(missing, CTX);
     expect(rules(required)).toEqual(['APE-CXP-SIN-TASA', 'APE-CXP-SIN-TASA']);
-    expect(required.findings[0].mensaje).toContain('LIVA art. 5 fr. III');
+    expect(required.findings[0].messageKey?.key).toBe('migration.opening.payable_rate_missing');
     expect(required.drafts).toEqual([]);
 
     const assumed = planOpeningBills(missing, { ...CTX, ivaPolicy: 'assume_zero_rate' });

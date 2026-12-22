@@ -122,7 +122,7 @@ describe('apReconcile reads the ledger through report-service (MNE-001-435)', ()
       ['asiento-manual', 'PD-0002', '2026-03-20', '-750.00'],
       ['asiento-manual', 'PD-0001', '2026-03-10', '200.00'],
       ['asiento-sin-gasto', 'B-3', '2026-03-05', '-300.00'],
-      ['residuo', 'sin explicar', null, '1100.00'],
+      ['residuo', 'unexplained', null, '1100.00'],
     ]);
     expect(r.explicado).toBe('-850.00');
     expect(r.sinExplicar).toBe('1100.00');

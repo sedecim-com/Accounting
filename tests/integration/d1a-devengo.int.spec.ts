@@ -213,7 +213,7 @@ describe('el respaldo en la cuenta', () => {
         sourceJournalEntryId: asiento,
         createdBy: A.userId,
       })
-    ).rejects.toThrow(/No hay saldo posteado que respalde/);
+    ).rejects.toThrow(/No posted balance backs this schedule/);
   }, 120_000);
 
   it('el umbral del panel detiene lo inmaterial, y forzarlo deja rastro', async () => {
@@ -231,7 +231,7 @@ describe('el respaldo en la cuenta', () => {
         origen: 'manual',
         createdBy: A.userId,
       })
-    ).rejects.toThrow(/umbral/);
+    ).rejects.toThrow(/below the threshold/);
 
     const forzado = await registrarPagoAnticipado({
       entityId: A.entityId,
@@ -244,7 +244,7 @@ describe('el respaldo en la cuenta', () => {
       createdBy: A.userId,
       forzarBajoUmbral: true,
     });
-    expect(forzado.avisos.join(' ')).toMatch(/umbral/);
+    expect(forzado.avisos.map((a) => a.key)).toEqual(['ap.prepaid.create.forced_below_threshold']);
     expect(forzado.anticipo.notes).toMatch(/umbral/);
   }, 120_000);
 
@@ -339,7 +339,7 @@ describe('la revisión del cierre', () => {
     expect(aviso.pendientes.length).toBeGreaterThan(0);
     expect(aviso.reaccion).toBe('avisar');
     expect(aviso.bloquea).toBe(false);
-    expect(aviso.mensaje).toMatch(/sin amortizar/);
+    expect(aviso.mensaje).toMatchObject({ key: 'ap.prepaid.close.not_amortized' });
 
     await resolvePolicy(
       { tenantId: A.tenantId, entityId: A.entityId },
