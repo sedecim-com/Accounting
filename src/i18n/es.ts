@@ -8146,6 +8146,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.webhooks.not_found': 'No hay en esta entidad un token de webhook activo llamado "{name}".',
   'platform.webhooks.no_deliveries': 'No hay entregas de webhook registradas para esta entidad.',
   'platform.webhooks.suspicious': '[contenido sospechoso]',
+  'webhooks.subscription.event_never_sent':
+    'El sistema todavía no envía {events}: la suscripción no recibiría ningún aviso. Los eventos que sí se envían son: {sent}. Suscríbete sólo a ésos.',
   'platform.sweep.scope_required': 'El barrido necesita un alcance: pasa --tenant <uuid> (o define MNEMOSINE_TENANT) para barrer un despacho, o --all-tenants para barrer todos los despachos activos. No barre todo por omisión: cruzar todos los despachos es una decisión, no un valor de respaldo.',
   'platform.sweep.sandbox': 'sandbox: no se envió nada. Un webhook no tiene destino de pruebas: la URL es la del cliente. Agrega --live para reintentar de verdad.',
   'platform.sweep.key_ignored': '--idempotency-key no aplica al barrido: cada entrega ya lleva su propia llave estable (X-Webhook-ID), y deduplicar pasadas enteras saltaría entregas vencidas.',
@@ -11663,7 +11665,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.jobs.history.option.tenant': 'Inquilino (despacho)',
   'help.jobs.history.option.job': 'Sólo este trabajo',
   'help.jobs.history.option.limit': 'Filas que se muestran (por omisión, 20)',
-  'help.webhooks.description': 'Tokens de webhook entrantes: credenciales dedicadas que despiertan a un agente lector restringido',
+  'help.webhooks.description':
+    'Tokens de webhook entrantes: la entrega que llega con uno se registra y no pasa nada más (no despierta a ningún agente)',
   'help.webhooks.create.description': 'Crea un token de webhook (el token en claro se muestra UNA vez y nunca se guarda)',
   'help.webhooks.create.option.entity': 'Entidad legal (id, RFC o parte del nombre)',
   'help.webhooks.create.option.tenant': 'Inquilino (despacho)',

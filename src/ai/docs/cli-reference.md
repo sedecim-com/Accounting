@@ -133,7 +133,7 @@ Commands:
   status|estado [options]                Health snapshot: config, live provider probes, database and RLS (redacted, shareable)
   jobs|tareas                            Persisted scheduled agent tasks (all output is reviewable drafts, never direct writes)
   skills|habilidades                     Firm skills: list, review staged changes, view content
-  webhooks|ganchos                       Inbound webhook tokens: dedicated credentials that wake a restricted reader agent
+  webhooks|ganchos                       Inbound webhook tokens: a delivery that carries one is recorded and nothing else happens (no agent is woken)
   init|configurar [options]              Guided setup: infrastructure, entity, users, AI provider, and your books
   close|cierre [options]                 Month-end close: checks what is missing and closes the period
   web                                    The browser board: a read-only gateway in front of the API
@@ -13971,8 +13971,8 @@ Options:
 ```
 Usage: mnemosine webhooks|ganchos [options] [command]
 
-Inbound webhook tokens: dedicated credentials that wake a restricted reader
-agent
+Inbound webhook tokens: a delivery that carries one is recorded and nothing else
+happens (no agent is woken)
 
 Options:
   -h, --help                           display help for command
