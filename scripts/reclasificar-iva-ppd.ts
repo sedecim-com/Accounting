@@ -15,6 +15,7 @@ import {
 } from '../src/services/accounting/iva-ppd-reclass.js';
 import { AppError } from '../src/utils/errors.js';
 import { drainAttestations } from '../src/services/accounting/posting.js';
+import { logOperatorError } from '../src/utils/safe-error-log.js';
 
 // ============================================================
 // Envoltorio de línea de comandos sobre services/accounting/iva-ppd-reclass.
@@ -192,7 +193,7 @@ async function primerUsuario(tenantId: string): Promise<string | null> {
 
 main()
   .catch((e) => {
-    console.error(e);
+    logOperatorError(e);
     process.exitCode = 1;
   })
   // Las atestaciones de los asientos de reclasificación son dispara-y-olvida:

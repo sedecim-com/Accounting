@@ -121,6 +121,14 @@ Keep the backup of step 3. It belongs to `$OLD_TAG`: its tables are the ones tha
 
 The database is therefore between two versions, and neither program is made for it: the old one does not know the new tables, and the new one expects tables that are missing. **Do not start either of them on it.**
 
+**What the message leaves out.** It names the code, the constraint, the table and the column, and not the row that broke it, because a row can hold an RFC, a CURP or an NSS and this output often ends in a log. It leaves out the database's hint too. To see all of it, ask for it on a terminal nobody else reads, and do not keep the output:
+
+```bash
+npm run migrate -- --show-row
+```
+
+It runs the migrations again, from the file that failed.
+
 **If the cause was outside** (a full disk, a lost connection, the machine went off), repair the cause and run `npm run migrate` again. It skips what is recorded and starts at the file that failed. If it finishes, go on with step 6.
 
 **In any other case, go back to the version you had**, as below. Never edit a migration, whether it was applied or it failed, nor the rows of `public.migrations`: your database would stop being one that any version knows. Keep the output of `npm run migrate` and report it in [an issue](https://github.com/sedecim-com/Accounting/issues), without your clients' data.

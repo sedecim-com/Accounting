@@ -9,6 +9,7 @@ import {
   censusClassFourRiskPremium,
   type ClassFourPremiumCensus,
 } from '../src/services/payroll/mx/risk-premium-census.js';
+import { logOperatorError } from '../src/utils/safe-error-log.js';
 
 // ============================================================
 // Command-line wrapper over services/payroll/mx/risk-premium-census
@@ -96,7 +97,7 @@ async function main(): Promise<void> {
 
 main()
   .catch((e) => {
-    console.error(e);
+    logOperatorError(e);
     process.exitCode = 1;
   })
   .finally(async () => {
