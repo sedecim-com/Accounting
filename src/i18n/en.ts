@@ -13473,6 +13473,10 @@ export const EN = {
   'cli.lang.step.title': 'Language',
   'cli.lang.step.prompt': 'Which language?',
   // ==== end of MNE-001-470 ====
+
+  // The two lines the harness's grounding check asks the agent for (src/ai/grounding.ts).
+  'agent.grounding.no_system_data': '(no system data)',
+  'agent.grounding.checking_docs': 'Checking the documentation:',
   // ==== MNE-001-469 · lang names the rung that decided, and lang --unset (issue #653) ====
   'help.lang.argument.language':
     'the language to set: {choices}; omit it to see the language in effect and what decided it',

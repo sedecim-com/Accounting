@@ -3,11 +3,11 @@ import { query } from '../database/connection.js';
 import { docsIndex } from './tools/docs-tools.js';
 import { skillsPromptIndex, UNTRUSTED_SKILL_OPEN, UNTRUSTED_SKILL_CLOSE } from './skills/store.js';
 import { UNTRUSTED_OPEN, UNTRUSTED_CLOSE } from './untrusted.js';
-import { resolveLanguage } from './providers/config.js';
+import { sessionLanguage } from './session-language.js';
 import { buildMemoryDigest } from './memory-service.js';
 import type { AgentContext } from './context.js';
 import { todayFor } from '../services/policy/today.js';
-import { entityRungOf, jurisdictionOf, keepsMexicanBooks } from '../services/jurisdiction/jurisdiction.js';
+import { jurisdictionOf, keepsMexicanBooks } from '../services/jurisdiction/jurisdiction.js';
 
 // ============================================================
 // SYSTEM PROMPT
@@ -251,7 +251,7 @@ export async function buildSystemBlocks(
   const stable: Anthropic.Beta.BetaTextBlockParam = {
     type: 'text',
     text:
-      `${ROLE_INSTRUCTIONS.replace('__RESPONSE_LANGUAGE__', LANGUAGE_LINE[resolveLanguage(entityRungOf(ctx))])
+      `${ROLE_INSTRUCTIONS.replace('__RESPONSE_LANGUAGE__', LANGUAGE_LINE[sessionLanguage(ctx)])
         .replace('__DRAFTING_LANGUAGE__', draftingLanguageLine(ctx))
         .replace('__NORMATIVE_GROUNDING__', normativeGroundingLine(ctx))}\n\n` +
       memorySection(memoryDigest) +

@@ -28,7 +28,6 @@ import {
   type LlmSession,
 } from '../ai/providers/index.js';
 import {
-  resolveLanguage,
   setUserLocale,
   unsetUserLocale,
   configFilePaths,
@@ -56,7 +55,7 @@ import { zoneFor } from '../services/policy/today.js';
 import { LANGUAGES, setLanguage as pinPrintedLanguage, t } from '../i18n/index.js';
 import { languageInEffectLine, languageName, otherLanguageOffer, rungPhrase, shownPath } from './lang-line.js';
 import { formatMoney } from '../i18n/format.js';
-import { entityRungOf } from '../services/jurisdiction/jurisdiction.js';
+import { sessionLanguage } from '../ai/session-language.js';
 import { AppError } from '../utils/errors.js';
 import {
   createSession,
@@ -1555,7 +1554,7 @@ chatCommand
           entityName: ctx.entityName,
           taxId: ctx.taxId,
           providerLabel: session.label,
-          language: resolveLanguage(entityRungOf(ctx)),
+          language: sessionLanguage(ctx),
           pending: await fetchPendingCounts(ctx.entityId),
         };
         for (const line of renderBanner(info, stdout.columns || 80, c)) console.log(line);

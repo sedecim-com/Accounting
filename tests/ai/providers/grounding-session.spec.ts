@@ -1,4 +1,7 @@
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 
 vi.mock('../../../src/database/connection.js', () => ({
   query: vi.fn(),
@@ -6,12 +9,15 @@ vi.mock('../../../src/database/connection.js', () => ({
 
 import { OpenAiCompatSession } from '../../../src/ai/providers/openai-compat.js';
 import { MnemosineAgent } from '../../../src/ai/agent.js';
-import { GROUNDING_NUDGE } from '../../../src/ai/grounding.js';
+import { groundingNudge } from '../../../src/ai/grounding.js';
 import { query } from '../../../src/database/connection.js';
 import type { AgentContext } from '../../../src/ai/context.js';
 import type { ResolvedProfile } from '../../../src/ai/providers/types.js';
 import type OpenAI from 'openai';
 import type Anthropic from '@anthropic-ai/sdk';
+
+/** vitest.config.ts pins MNEMOSINE_LOCALE=en-US: the person's choice, above CTX's entity. */
+const NUDGE = groundingNudge('en');
 
 const mockQuery = query as unknown as Mock;
 
@@ -79,10 +85,10 @@ describe('grounding gate — OpenAiCompatSession', () => {
     expect(create).toHaveBeenCalledTimes(2);
     const secondMessages = create.mock.calls[1][0].messages;
     const lastUser = [...secondMessages].reverse().find((m: { role: string }) => m.role === 'user');
-    expect(lastUser.content).toBe(GROUNDING_NUDGE);
+    expect(lastUser.content).toBe(NUDGE);
     // The ungrounded answer STAYS in the history the nudge sees (the model
     // must know what it is correcting; the transcript keeps both).
-    const nudgeIdx = secondMessages.findIndex((m: { content?: unknown }) => m.content === GROUNDING_NUDGE);
+    const nudgeIdx = secondMessages.findIndex((m: { content?: unknown }) => m.content === NUDGE);
     expect(secondMessages[nudgeIdx - 1]).toMatchObject({ role: 'assistant', content: FROM_MEMORY });
     // The corrected answer is the authoritative return value.
     expect(answer).toBe(CORRECTED);
@@ -241,7 +247,7 @@ describe('grounding gate — MnemosineAgent (Anthropic runner)', () => {
     const lastUserText = Array.isArray(lastUser?.content)
       ? (lastUser.content as Array<{ text?: string }>).map((b) => b.text ?? '').join('')
       : String(lastUser?.content);
-    expect(lastUserText).toBe(GROUNDING_NUDGE);
+    expect(lastUserText).toBe(NUDGE);
     expect(answer).toBe(CORRECTED);
   });
 
@@ -372,5 +378,64 @@ describe('grounding gate — MnemosineAgent (Anthropic runner)', () => {
     const answer = await agent.runTurn('¿cómo timbro un CFDI?');
     expect(toolRunnerCalls).toHaveLength(3); // post-reset nudge fired
     expect(answer).toBe(CORRECTED);
+  });
+});
+
+// ============================================================
+// THE SESSION'S LANGUAGE REACHES THE NUDGE (MNE-001-155 · #153)
+//
+// Both runners, with the person's choice above the entity and, with nothing
+// chosen, the entity of the session. HOME and the working directory are empty,
+// so the developer's own configuration decides nothing.
+// ============================================================
+describe("the nudge speaks the session's language, in both runners", () => {
+  let empty: string;
+  beforeEach(() => {
+    mockQuery.mockReset();
+    empty = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-'));
+    vi.stubEnv('HOME', empty);
+    vi.stubEnv('MNEMOSINE_LANG', '');
+    vi.spyOn(process, 'cwd').mockReturnValue(empty);
+  });
+  afterEach(() => {
+    vi.mocked(process.cwd).mockRestore();
+    vi.unstubAllEnvs();
+    fs.rmSync(empty, { recursive: true, force: true });
+  });
+
+  const US: AgentContext = { ...CTX, entityName: 'Synthetic US LLC', country: 'US', accountingStandard: 'us_gaap', currency: 'USD' };
+
+  async function nudgesOf(ctx: AgentContext): Promise<string[]> {
+    const openai = fakeClient([assistantMessage(FROM_MEMORY), assistantMessage(CORRECTED)]);
+    await new OpenAiCompatSession(openai.client, PROFILE, ctx, 'sistema').runTurn('¿cómo timbro un CFDI?');
+    const sent: unknown[] = [];
+    const answers = [FROM_MEMORY, CORRECTED];
+    const toolRunner = (params: { messages: unknown[] }) => {
+      sent.push(params.messages.at(-1));
+      const final = { content: [{ type: 'text', text: answers[sent.length - 1] }], usage: undefined };
+      return {
+        async *[Symbol.asyncIterator]() {
+          yield { on: () => {}, finalMessage: async () => final };
+        },
+        done: async () => final,
+        params: { messages: [...params.messages, { role: 'assistant', content: final.content }] },
+      };
+    };
+    const anthropic = { beta: { messages: { toolRunner } } } as unknown as Anthropic;
+    await new MnemosineAgent(anthropic, ctx, [{ type: 'text', text: 'sistema' }]).runTurn('¿cómo timbro un CFDI?');
+    return [JSON.stringify(openai.create.mock.calls[1]), JSON.stringify(sent[1])];
+  }
+
+  it.each([
+    ['es-MX', US, '(sin datos del sistema)'],
+    ['en-US', CTX, '(no system data)'],
+    ['', CTX, '(sin datos del sistema)'],
+    ['', US, '(no system data)'],
+    ['', { ...CTX, language: 'en-US' }, '(no system data)'],
+  ])('MNEMOSINE_LOCALE «%s», case %#: asks for the right line', async (locale, ctx, line) => {
+    vi.stubEnv('MNEMOSINE_LOCALE', locale);
+    const nudges = await nudgesOf(ctx);
+    expect(nudges).toHaveLength(2);
+    for (const nudge of nudges) expect(nudge).toContain(line);
   });
 });

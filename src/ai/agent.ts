@@ -19,6 +19,7 @@ import {
   type ResolvedCompactionConfig,
 } from './providers/config.js';
 import { GroundingGuard, type GroundingOptions } from './grounding.js';
+import { sessionLanguage } from './session-language.js';
 
 // ============================================================
 // MNEMOSINE AGENT
@@ -116,7 +117,7 @@ export class MnemosineAgent implements LlmSession {
     );
     this.maxDescargasDeMemoria =
       this.compactacion.maxDescargasMemoria ?? MAX_DESCARGAS_MEMORIA_POR_SESION;
-    this.grounding = new GroundingGuard(options.grounding);
+    this.grounding = new GroundingGuard(sessionLanguage(ctx), options.grounding);
     this.tools = buildTools(
       ctx,
       {

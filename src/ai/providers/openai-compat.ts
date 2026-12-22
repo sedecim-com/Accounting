@@ -19,6 +19,7 @@ import {
   type ResolvedCompactionConfig,
 } from './config.js';
 import { GroundingGuard, type GroundingOptions } from '../grounding.js';
+import { sessionLanguage } from '../session-language.js';
 
 // ============================================================
 // OPENAI-COMPATIBLE PROVIDER
@@ -157,6 +158,7 @@ export class OpenAiCompatSession implements LlmSession {
     // A tools:false channel CANNOT ground itself (its note already says so):
     // nudging it would demand the impossible. Force-disable the guard there.
     this.grounding = new GroundingGuard(
+      sessionLanguage(ctx),
       profile.tools === false ? { ...options.grounding, enabled: false } : options.grounding
     );
 
