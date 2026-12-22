@@ -2,6 +2,8 @@ import Decimal from 'decimal.js';
 import { naturDe, saldoDelMayor, type Natur } from '../sat/anexo24/balanza-invariantes.js';
 import type { BalanceFileRow } from '../sat/anexo24/balance-reader.js';
 import { MEMORANDUM_DOCTRINE } from './sat-agrupador-account-type.js';
+import type { MessageParams, TranslationKey } from '../../i18n/index.js';
+import type { Translate } from './migration-findings.js';
 
 // ============================================================
 // O1 · EL COTEJO AL PESO — EL CRITERIO DE ACEPTACIÓN, ESCRITO
@@ -282,33 +284,42 @@ export function compareToSource(
   };
 }
 
-/** El cotejo en texto, para quien lo está mirando en una terminal. */
-export function renderBalanceComparison(c: BalanceComparison): string {
-  const excludedLines = c.excluded.map(
-    (e) =>
-      `  ${e.code}: cuenta de orden, fuera del cuadre (el origen declara ${e.amount}); ` +
-      `no se migra, ver ${MEMORANDUM_DOCTRINE}`
+/** El cotejo en texto, para quien lo está mirando en una terminal. `translate` is the surface's `t()`. */
+export function renderBalanceComparison(c: BalanceComparison, translate: Translate): string {
+  const line = (key: TranslationKey, params: MessageParams): string => `  ${translate(key, params)}`;
+  const excludedLines = c.excluded.map((e) =>
+    line('migration.check.excluded', { account: e.code, amount: e.amount, doctrine: MEMORANDUM_DOCTRINE })
   );
   if (c.iguales) {
-    return [`${c.columna}: ${c.comparadas} cuentas cotejadas · IGUALES AL PESO.`, ...excludedLines].join('\n');
+    return [translate('migration.check.equal', { column: c.columna, count: c.comparadas }), ...excludedLines].join('\n');
   }
   const l: string[] = [
-    `${c.columna}: ${c.comparadas} cuentas cotejadas · ${c.diferencias.length} con diferencia · ` +
-      `${c.faltantes.length} sin cuenta en el plan · ${c.sobrantes.length} con saldo que el origen no declara`,
+    translate('migration.check.unequal', {
+      column: c.columna,
+      count: c.comparadas,
+      differences: c.diferencias.length,
+      missing: c.faltantes.length,
+      surplus: c.sobrantes.length,
+    }),
   ];
   for (const d of c.diferencias) {
-    l.push(`  ${d.numCta}: el origen dice ${d.esperado} y aquí hay ${d.obtenido} (${d.diferencia})`);
+    l.push(
+      line('migration.check.difference', {
+        account: d.numCta,
+        expected: d.esperado,
+        actual: d.obtenido,
+        difference: d.diferencia,
+      })
+    );
   }
-  for (const f of c.faltantes) {
-    l.push(`  ${f}: el origen la declara y no existe en el plan de cuentas`);
-  }
+  for (const f of c.faltantes) l.push(line('migration.check.missing', { account: f }));
   const excludedCodes = new Set(c.excluded.map((e) => e.code));
   for (const s of c.sobrantes) {
+    const surplus = { account: s.numCta, amount: s.importe };
     l.push(
       excludedCodes.has(s.numCta)
-        ? `  ${s.numCta}: aquí lleva ${s.importe} en una cuenta de orden, que no se migra: ese saldo no ` +
-            `debería estar en el mayor (ver ${MEMORANDUM_DOCTRINE})`
-        : `  ${s.numCta}: aquí lleva ${s.importe} y el origen no la declara ni a ella ni a un padre suyo`
+        ? line('migration.check.surplus_memorandum', { ...surplus, doctrine: MEMORANDUM_DOCTRINE })
+        : line('migration.check.surplus', surplus)
     );
   }
   l.push(...excludedLines);
