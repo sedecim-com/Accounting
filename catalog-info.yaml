@@ -182,6 +182,12 @@ provides:
     # nothing; `command` names the document's own door (`invoice void`, `bill void`,
     # `receipt reverse`, `payment reverse`, ...). A manual entry, an issued credit note's
     # and any other source are reversed and voided as before.
+    # CONTRACT (MNE-001-1186, breaking by refusal, only while the entity's panel key
+    # `segregacion_de_funciones` is on `exigir`): POST /v1/journal-entries/:id/reverse and
+    # /:id/void answer 422 SOD_QUIEN_CREA_NO_POSTEA, key
+    # `error.SOD_QUIEN_CREA_NO_POSTEA.imported_entry` {entry, batch}, to whoever imported the
+    # batch the entry came from (source_type import_batch), and write nothing; another user
+    # undoes it. With the key off (its default) or on `alertar` both answer as before.
     # CONTRACT (MNE-001-953): POST /v1/bills and POST /v1/bills/:id/approve answer 409
     # RESOURCE_ALREADY_EXISTS, key `bill.duplicate_vendor_invoice.refused`, when a live bill
     # (not void or cancelled) of the same vendor carries the same vendor_invoice_number,
@@ -491,6 +497,11 @@ provides:
     # and every generate and seal receipt carries `sat_zip_name`. `-o` ending in .zip writes
     # that ZIP, one entry: the XML under its SAT name; the receipt's hash stays the XML's
     # (#608, MNE-001-905).
+    # CONTRACT (MNE-001-959, compatible): the MetPagoPol of the OtrMetodoPago node of a
+    # debit-card payment or collection is the panel key anexo24_debit_card_method (99 by
+    # default, as before; 03 or 07), the only codes section H of the Anexo 24 offers for it.
+    # Every other method keeps its code. Schema: vendor_payments.payment_method admits
+    # debit_card (migration 400), and a received REP of FormaDePagoP 28 creates one.
     # CONTRACT: `diot export --layout sat` writes the DIOT batch .txt the SAT portal
     # uploads: 54 pipe-separated fields per third party, whole pesos, UTF-8, CRLF between
     # records, per the SAT instructivo of January 2025 cited in
@@ -523,6 +534,11 @@ provides:
     # field 8, §3.3 18 (19 and §3.4 28 under workpaper_proration), §3.4 29 for IVA that fails
     # a requisite; southern 10, 20 (21, 32), 33. The file used to refuse it whole; it is still
     # refused by key while no region applies in the month (DIOT-BORDER-REGION-NOT-DECLARED).
+    # CONTRACT (MNE-001-791, compatible): a received credit note goes in §3.2's returns field
+    # of its rate (9, 11, 13; 17 for a foreign supplier), unsigned and up to the value field
+    # before it, in the month of its entry, and lowers the creditable IVA of its record; what
+    # is above the month's acts is named by the warning DIOT-RETURNS-ABOVE-ACTS. The amounts of
+    # the `generate` receipt and of the working paper are net of the notes, as 1130 is.
     # CONTRACT: the agent is told to write the entry and line descriptions of an
     # entity that keeps Mexican books in Spanish, whatever language it answers
     # in, because they become the Concepto of the Anexo 24 Polizas XML (#654,

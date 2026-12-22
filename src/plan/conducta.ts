@@ -5,6 +5,7 @@ import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { Command } from 'commander';
 import Decimal from 'decimal.js';
 import { collationNotice, createDatabaseSortingAsCi, type DatabaseCollation } from '../database/ci-collation.js';
 import type { Mutante, Resultado } from './criterios.js';
@@ -110,6 +111,9 @@ export interface App {
   vault: typeof import('../services/vault/index.js');
   fiscalCredentials: typeof import('../services/fiscal-credentials/service.js');
   satDownload: typeof import('../services/sat-download/descarga-masiva.js');
+  /** E4.2 · the command that ties the statements to each other, as a person runs it. */
+  tieOut: typeof import('../cli/tie-out-command.js');
+  palette: typeof import('../cli/palette.js');
 }
 
 /**
@@ -799,6 +803,41 @@ async function runEntryPoint(
   const code = await new Promise<number | null>((resolve) => child.once('close', (c) => resolve(c)));
   clearTimeout(timer);
   return { code, output, started, timedOut };
+}
+
+/** `tie-out check --scope statements`, in process: its exit code and its rows by tie. */
+async function runStatementTies(
+  app: App,
+  tenant: Inquilino,
+  since: string,
+  until: string
+): Promise<{ code: number; ties: Record<string, Record<string, string>> }> {
+  const program = new Command('mnemosine');
+  let code = -1;
+  let out = '';
+  app.tieOut.registerTieOutCommand(program, {
+    palette: app.palette.palette(process.stderr),
+    shutdown: (c) => {
+      code = c;
+    },
+    reportError: () => undefined,
+  });
+  const write = process.stdout.write.bind(process.stdout);
+  process.stdout.write = (chunk: unknown) => {
+    out += String(chunk);
+    return true;
+  };
+  try {
+    await program.parseAsync(
+      ['tie-out', 'check', '--scope', 'statements', '--since', since, '--until', until,
+        '--tenant', tenant.tenantId, '--entity', tenant.entityId, '--json'],
+      { from: 'user' }
+    );
+  } finally {
+    process.stdout.write = write;
+  }
+  const { rows } = JSON.parse(out || '{"rows":[]}') as { rows: Array<Record<string, string>> };
+  return { code, ties: Object.fromEntries(rows.map((row) => [row.tie, row])) };
 }
 
 export const PRUEBAS_DE_CONDUCTA: PruebaDeConducta[] = [
@@ -2607,6 +2646,116 @@ export const PRUEBAS_DE_CONDUCTA: PruebaDeConducta[] = [
       }
     },
   },
+
+  // ----------------------------------------------------------
+  // MNE-001-874 (#1067) · THE STATEMENTS TIED TO EACH OTHER
+  //
+  // Each statement checked only itself. This runs the command that puts them
+  // side by side, three times on the same books: healthy, over a month with
+  // nothing posted, and with a debit that has no other side. The figures are
+  // the acceptance's, by hand: a profit of 1,700.00 in three statements and a
+  // closing equity of 59,700.00 in two.
+  // ----------------------------------------------------------
+  {
+    id: 'statements-tie-to-each-other',
+    paquete: 'E4.2',
+    enunciado:
+      'The financial statements tie to each other on real books, a tie that breaks exits 4 by name, and one with nothing to compare is never counted as holding',
+    mutantes: [
+      {
+        archivo: 'src/services/reporting/statement-ties.ts',
+        de: "status: difference.isZero() ? 'ties' : 'differs',",
+        a: "status: 'ties',",
+        porque: 'every tie holds whatever its difference: the command prints 100.00 of difference and exits 0',
+      },
+      {
+        archivo: 'src/services/reporting/report-service.ts',
+        de: 'const earnings = new Decimal(unclosed.total).minus(unclosed.prior_years).times(-1);',
+        a: 'const earnings = new Decimal(unclosed.prior_years).times(-1);',
+        porque:
+          'the balance sheet stops printing the result of the period: the income statement still says 1,700.00, and only a tie between the two sees it',
+      },
+      {
+        archivo: 'src/services/reporting/statement-ties.ts',
+        de: "status: 'not_applicable',",
+        a: "status: 'ties',",
+        porque: 'a month with nothing posted reads as five ties that hold: an empty check passed as a good one',
+      },
+    ],
+    correr: async (app) => {
+      const tenant = await crearInquilino(app, 'MNE-001-874 · ties between statements');
+      const bank = tenant.roles.banco;
+      const [capital, accumulated, sales, rent] = ['3100', '3200', '4100', '6120'].map((c) => tenant.cuentas[c]);
+      if (!bank || !capital || !accumulated || !sales || !rent) {
+        return falla('the seeded chart lacks the bank, 3100, 3200, 4100 or 6120: the scenario cannot be posted');
+      }
+      await asiento(app, tenant, 1, 'Capital stock', bank, capital, '50000.0000');
+      await asiento(app, tenant, 1, 'Accumulated results', bank, accumulated, '8000.0000');
+      await asiento(app, tenant, 7, 'Sales', bank, sales, '5000.0000');
+      await asiento(app, tenant, 7, 'Office rent', rent, bank, '3300.0000');
+      await app.posting.drainAttestations(3000);
+
+      // 1. Healthy books: the five figures, each read in its two documents.
+      const expected: Array<[string, string]> = [
+        ['profit_cash_flow', '1700.0000'],
+        ['profit_balance_sheet', '1700.0000'],
+        ['cash_change', '59700.0000'],
+        ['closing_equity', '59700.0000'],
+        ['trial_balance', '66300.0000'],
+      ];
+      const healthy = await runStatementTies(app, tenant, `${ANIO}-01-01`, `${ANIO}-12-31`);
+      const wrong = expected.filter(([name, figure]) => {
+        const row = healthy.ties[name];
+        return row?.amount !== figure || row.against_amount !== figure || row.status !== 'ties';
+      });
+      if (wrong.length > 0 || healthy.code !== 0) {
+        return falla(
+          `on books that tie the command exited ${healthy.code}; ` +
+            wrong
+              .map(([name, figure]) => {
+                const row = healthy.ties[name];
+                return `${name} reads ${row?.amount ?? '(absent)'} against ${row?.against_amount ?? '(absent)'} (${row?.status ?? 'no row'}) and both must be ${figure}`;
+              })
+              .join('; ')
+        );
+      }
+
+      // 2. A month with nothing posted: what has nothing to compare says so.
+      const empty = await runStatementTies(app, tenant, `${ANIO}-02-01`, `${ANIO}-02-28`);
+      const passed = ['profit_cash_flow', 'cash_change', 'trial_balance'].filter(
+        (name) => empty.ties[name]?.status !== 'not_applicable' || empty.ties[name]?.reason !== 'nothing_posted'
+      );
+      if (passed.length > 0) {
+        return falla(`in a month with nothing posted, ${passed.join(', ')} did not say that it does not apply: two zeros were read as a match`);
+      }
+
+      // 3. A debit of 100.00 on the bank with no other side. The ledger's
+      // triggers refuse it, so they are off for this one row, on a database
+      // this process created and drops.
+      await app.conexion.withTransaction(async (client) => {
+        await client.query('ALTER TABLE journal_entry_lines DISABLE TRIGGER USER');
+        const stray = await client.query(
+          `INSERT INTO journal_entry_lines (journal_entry_id, account_id, tenant_id, line_number, debit_amount, description)
+           SELECT id, $2, $3, 99, 100, 'stray' FROM journal_entries WHERE entity_id = $1 AND description = 'Sales'`,
+          [tenant.entityId, bank, tenant.tenantId]
+        );
+        if (stray.rowCount !== 1) throw new Error(`the stray debit went to ${stray.rowCount ?? 0} entries, not to one`);
+        await client.query('ALTER TABLE journal_entry_lines ENABLE TRIGGER USER');
+      });
+      const broken = await runStatementTies(app, tenant, `${ANIO}-01-01`, `${ANIO}-12-31`);
+      const named = Object.values(broken.ties).filter((row) => row.status === 'differs').map((row) => `${row.tie} ${row.difference}`);
+      if (broken.code !== 4 || named.join('; ') !== 'cash_change -100.0000; trial_balance 100.0000') {
+        return falla(
+          `with a debit of 100.00 that has no other side the command exited ${broken.code} and named ` +
+            `«${named.join('; ') || 'nothing'}»; it must exit 4 and name cash_change by -100.0000 and trial_balance by 100.0000`
+        );
+      }
+      return ok(
+        'the profit reads 1700.0000 in the income statement, the balance sheet and the cash flow, and equity 59700.0000 in its two; ' +
+          'a month with nothing posted says it does not apply, and a stray debit of 100.00 exits 4 naming cash_change and trial_balance'
+      );
+    },
+  },
 ];
 
 // ============================================================
@@ -2927,6 +3076,8 @@ async function main(salida: string): Promise<void> {
     vault: await import('../services/vault/index.js'),
     fiscalCredentials: await import('../services/fiscal-credentials/service.js'),
     satDownload: await import('../services/sat-download/descarga-masiva.js'),
+    tieOut: await import('../cli/tie-out-command.js'),
+    palette: await import('../cli/palette.js'),
   };
 
   const { config } = await import('../config/index.js');
