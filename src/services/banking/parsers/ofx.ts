@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js';
 import type { TranslationKey } from '../../../i18n/index.js';
-import { textIn, ValidationError } from '../../../utils/errors.js';
+import { ValidationError } from '../../../utils/errors.js';
 import { crearAvisos, type ColectorAvisos } from './avisos.js';
 import { analizarFecha } from './fecha.js';
 import { analizarImporte } from './importe.js';
@@ -321,13 +321,7 @@ function refusal(reason: OfxRefusal, params: Record<string, string | number> = {
   return new ValidationError({ key: `error.VALIDATION_ERROR.bank_ofx.${reason}`, params });
 }
 
-/**
- * NOTE: a warning is rendered here, in English, as an AppError pins its
- * message in English at construction: the warnings of a read statement are
- * prose, and no service may read the reader's language (E4.2). The key and its Spanish twin
- * are in the catalog for the day the warnings travel keyed to the surface, as
- * `BankAccountWarning` already does for an account.
- */
+/** A warning travels by key: no service reads the reader's language (E4.2), the surface renders it. */
 function warn(warnings: ColectorAvisos, key: TranslationKey, params: Record<string, string | number> = {}): void {
-  warnings.agregar(textIn({ key, params }, 'en'));
+  warnings.agregar({ key, params });
 }
