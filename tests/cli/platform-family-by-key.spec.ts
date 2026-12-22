@@ -317,9 +317,17 @@ describe('I8.6 · backup verify --restore speaks by key', () => {
 
 describe('I8.6 · backup restore speaks by key', () => {
   const RESTORE = ['restore', 'x.dump', '--target', 'restored_db'];
+  const RESTORED: service.ResultadoRestauracion = {
+    archivo: '/backups/x.dump', destino: 'restored_db', creada: true, restoredAs: 'backup_role',
+    textOrder: { fromDump: true, source: "ENCODING = 'UTF8' LOCALE = 'en_US.UTF-8'", refusal: null, collation: 'en_US.UTF-8' },
+    nextSteps: [
+      { step: 'owner', run: 'psql -d restored_db' },
+      { step: 'env', run: null, variables: ['DATABASE_URL', 'MIGRATION_DATABASE_URL'] },
+    ],
+  };
 
   beforeEach(() => {
-    vi.mocked(service.restaurarRespaldo).mockClear().mockResolvedValue({ archivo: 'x.dump', destino: 'restored_db', creada: true });
+    vi.mocked(service.restaurarRespaldo).mockClear().mockResolvedValue(RESTORED);
   });
 
   it('the dry run says what it would do, in both languages', async () => {
@@ -369,13 +377,41 @@ describe('I8.6 · backup restore speaks by key', () => {
     }
   });
 
-  it('a done restore says where, and what is still the operator’s to do', async () => {
+  it('a done restore says where, how it sorts text, and what is left before using it', async () => {
     const r = await cli([...RESTORE, '--yes']);
     expect(r.out).toBe(
       '✔ restored into the database restored_db\n' +
+        "  Text is stored and sorted as in the database it came from: ENCODING = 'UTF8' LOCALE = 'en_US.UTF-8'\n" +
         '  The previous database is still intact: pointing the application at the new one is a separate act.\n' +
-        '  Check it first: mnemosine backup verify x.dump --restore\n'
+        '  Check it first: mnemosine backup verify x.dump --restore\n' +
+        '  restored_db is NOT READY TO USE yet. What is left, in this order, from the program folder; ' +
+        'run psql as the PostgreSQL administrator (sudo -u postgres psql):\n' +
+        '  1. Hand over to mnemosine_owner what backup_role created.\n' +
+        'psql -d restored_db\n' +
+        '  2. With the program stopped, name restored_db in these variables of .env: DATABASE_URL, MIGRATION_DATABASE_URL.\n'
     );
+    setLanguage('es');
+    expect((await cli([...RESTORE, '--yes'])).out).toContain('  restored_db AÚN NO ESTÁ LISTA PARA USARSE. ');
+  });
+
+  it('says when the text order is not the one of the source, and why', async () => {
+    const source = "LOCALE = 'en_US.UTF-8'";
+    vi.mocked(service.restaurarRespaldo).mockResolvedValue({
+      ...RESTORED, textOrder: { fromDump: false, source, refusal: 'invalid locale name', collation: 'C.UTF-8' },
+    });
+    expect((await cli([...RESTORE, '--yes'])).out).toContain(
+      `  This server has no text order like that of the source (${source}), so the new database sorts as C.UTF-8. ` +
+        'PostgreSQL said: invalid locale name\n'
+    );
+    vi.mocked(service.restaurarRespaldo).mockResolvedValue({
+      ...RESTORED, textOrder: { fromDump: false, source: '', refusal: null, collation: 'C.UTF-8' },
+    });
+    expect((await cli([...RESTORE, '--yes'])).out).toContain('  The file does not say how its source sorted text: the new database sorts as C.UTF-8.\n');
+  });
+
+  it('--json carries the same facts as fields', async () => {
+    const r = await cli([...RESTORE, '--yes', '--json']);
+    expect(JSON.parse(r.out)).toMatchObject({ rows: [{ ...RESTORED, readyToUse: false }] });
   });
 
   it('a key it does not honour is refused with its reason', async () => {

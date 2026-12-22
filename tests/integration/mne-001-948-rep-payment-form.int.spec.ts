@@ -254,7 +254,8 @@ describe('a form that moves the bank (02, 03, 28), with one active bank account,
   }, 90_000);
 
   // A received form 04 moves the entity's credit card, not the bank: the #1512 block below.
-  it.each([['02', 'check'], ['28', 'other']])('form %s creates the payment as %s', async (form, method) => {
+  // MNE-001-959: form 28 (tarjeta de débito) is kept as debit_card, no longer as other.
+  it.each([['02', 'check'], ['28', 'debit_card']])('form %s creates the payment as %s', async (form, method) => {
     const bill = await document('bill', '5000.00', '800.00');
     const r = await link(bill, form);
     expect(r.accion, r.motivo).toBe('creado');
