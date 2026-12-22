@@ -67,6 +67,16 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
       '(con el REP), no al recibir la factura: sin esta cuenta el acreditamiento del mes se infla.',
   },
   {
+    // MNE-001-909 (#1075). Paid, and not creditable yet: apart from 1130, so
+    // that 1130 is what the month's return credits, and from 1135, which is
+    // VAT not paid. SAT grouping code 119.01, tax still to be paid to the SAT.
+    code: '1137', name: 'IVA Retenido por Acreditar', account_type: 'asset',
+    normal_balance: 'debit', fs_category: 'current_assets', parent: '1100', groupingCode: '119.01',
+    description:
+      'The IVA withheld to vendors on what was paid to them (LIVA art. 1o.-A), creditable in the monthly return ' +
+      'after the one that remitted it (art. 5o. fr. IV). The payment debits it; the determination of the month that credits it empties it.',
+  },
+  {
     code: '1145', name: 'ISR Retenido a Favor', account_type: 'asset',
     normal_balance: 'debit', fs_category: 'current_assets', parent: '1100',
     description:
@@ -377,6 +387,7 @@ export const ROLE_MAP: Record<Exclude<AccountRole, (typeof UNSEEDED_ROLES)[numbe
   cxp: '2110',
   iva_acreditable: '1130',
   iva_pendiente_acreditar: '1135',
+  iva_retenido_por_acreditar: '1137',
   // Withholdings
   isr_retenido_por_pagar: '2141',
   iva_retenido_por_pagar: '2142',
@@ -456,6 +467,7 @@ export const NON_POSTING_ROLES: readonly AccountRole[] = ['efectivo'];
 const CODIGOS_FISCALES_MX = new Set([
   '1130', // IVA Acreditable
   '1135', // IVA Pendiente de Acreditar
+  '1137', // IVA withheld to vendors, waiting for its remittance (MNE-001-909)
   '1145', // ISR Retenido a Favor
   '1146', // IVA Retenido a Favor
   '1165', // IEPS Acreditable
@@ -481,6 +493,7 @@ const CODIGOS_FISCALES_MX = new Set([
 const ROLES_FISCALES_MX: readonly AccountRole[] = [
   'iva_trasladado_no_cobrado',
   'iva_pendiente_acreditar',
+  'iva_retenido_por_acreditar',
   'isr_retenido_por_pagar',
   'iva_retenido_por_pagar',
   'isr_retenido_a_favor',

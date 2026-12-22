@@ -728,9 +728,10 @@ describe('duplicate_vendor_bill — the text names its reader and its doors, and
 describe('withheld_vat_credit_month — the text names its reader and cites the law the corpus carries', () => {
   const s = spec('withheld_vat_credit_month');
 
-  it('names withheld-vat-credit.ts as its reader, which the IVA workpaper calls once, and the default is the conservative answer', () => {
-    expect(s.impact).toMatch(/withheld-vat-credit\.ts reads it once for each month the paper builds/);
-    const [reader] = sourcesNamed('withheld-vat-credit.ts').map((p) => fs.readFileSync(p, 'utf8'));
+  it('names withheld-vat-parking.ts as its reader, which the IVA workpaper calls once and the ledger on each payment, and the default is the conservative answer', () => {
+    expect(s.impact).toMatch(/its reader is in withheld-vat-parking\.ts, and the paper asks it once for each month it builds/);
+    expect(s.impact).toMatch(/The ledger reads it too, on each payment/);
+    const [reader] = sourcesNamed('withheld-vat-parking.ts').map((p) => fs.readFileSync(p, 'utf8'));
     expect(reader).toMatch(/WITHHELD_VAT_CREDIT_MONTH_KEY = 'withheld_vat_credit_month'/);
     expect(reader).toMatch(/getPolicy\(ctx, WITHHELD_VAT_CREDIT_MONTH_KEY, client\)/);
     const [paper] = sourcesNamed('iva-workpaper.ts').map((p) => fs.readFileSync(p, 'utf8'));

@@ -17,7 +17,8 @@ import type { AccountRole } from '../xml-ingestion/cfdi-taxonomy.js';
 import { resolverCuentaBancaria } from './bank-statement-service.js';
 import { rangoDelPeriodo } from './reconciliation-service.js';
 import { functionalCurrencyOf, resolverTipoCambio } from '../accounting/moneda-origen.js';
-import { realisedDifferenceLine, reclassPairLines, type JeLine, type ReleasedVat } from '../accounting/ar-ap-posting.js';
+import { creditedBy, realisedDifferenceLine, reclassPairLines, type JeLine, type ReleasedVat } from '../accounting/ar-ap-posting.js';
+import { parkedOf, parkWithheldVat, type ParkedVat } from '../accounting/withheld-vat-parking.js';
 import { atMinorUnit, DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion.js';
 import { queryFeeVatParked } from '../reporting/report-service.js';
 import { advanceBackOnAccount, heldIepsLeft, keptOnAccount, shareBy, storedAdvanceTreatment } from '../payments/customer-advance.js';
@@ -1789,6 +1790,8 @@ export async function conciliarCheque(
     let entryId: string | null = null;
     let entryNumber: string | null = null;
     let nota: string | null = null;
+    // MNE-001-909: what the cashing credits of VAT withheld to the vendor is parked in the same entry, as a payment's is.
+    let parked: ParkedVat | undefined;
 
     if (totalIva.greaterThan(0)) {
       const roles = await roleAccounts(client, entityId, [
@@ -1802,11 +1805,14 @@ export async function conciliarCheque(
       // ABONO y 1130 se llena con un CARGO. Invertirlo cuadra igual de bien y
       // deja las dos cuentas del revés, que es el error que
       // `ar-ap-posting.ts` documenta en el mismo par.
-      const lineas: JeLine[] = currency !== functional
+      const release = currency !== functional
         ? await foreignCheckRelease(client, 'received', entityId, items, {
           currency, functional, cashedOn: fechaDeCobro, label: pago.check_number ?? pago.payment_number,
         })
-        : items.flatMap((item) => [
+        : null;
+      parked = await parkWithheldVat(client, entityId, creditedBy(items, release?.rate), release !== null);
+      const lineas: JeLine[] = release ? [...release.lines, ...parked.lines]
+        : [...items.flatMap((item) => [
         {
           account_id: acreditable,
           debit_amount: item.amount,
@@ -1819,7 +1825,7 @@ export async function conciliarCheque(
           credit_amount: item.amount,
           description: `IVA released from 1135 on cheque clearing (LIVA: payment made when the cheque clears) - Bill ${item.documentNumber}`,
         },
-      ]);
+      ]), ...parked.lines];
 
       const asiento = await createJournalEntry(
         entityId,
@@ -1882,12 +1888,13 @@ export async function conciliarCheque(
     for (const item of items) {
       const kept = await client.query(
         `UPDATE payment_applications pa
-            SET iva_reclass_amount = pa.iva_reclass_amount + $1
+            SET iva_reclass_amount = pa.iva_reclass_amount + $1,
+                withheld_vat_parked = COALESCE(pa.withheld_vat_parked, 0) + $5::numeric
            FROM vendor_payments vp
           WHERE pa.id = $2 AND pa.payment_id = $3
             AND vp.id = pa.payment_id AND vp.entity_id = $4
             AND pa.unapplied_at IS NULL AND pa.iva_reclass_amount IS NOT NULL`,
-        [item.amount, item.applicationId, pago.id, entityId]
+        [item.amount, item.applicationId, pago.id, entityId, parkedOf(parked, item.documentId)]
       );
       if (kept.rowCount !== 1) throw changedMeanwhile(pago);
     }
@@ -2003,7 +2010,7 @@ async function foreignCheckRelease(
   entityId: string,
   items: readonly ReleasedVat[],
   at: { currency: string; functional: string; cashedOn: string; label: string }
-): Promise<JeLine[]> {
+): Promise<{ lines: JeLine[]; rate: string }> {
   const rate = await resolverTipoCambio(
     client, { tenantId: await tenantDe(client, entityId), entityId }, { de: at.currency, a: at.functional, fecha: at.cashedOn }
   );
@@ -2011,7 +2018,7 @@ async function foreignCheckRelease(
   const { line } = await realisedDifferenceLine(
     client, entityId, lines, `cheque ${at.label} cashed ${at.cashedOn}`, { moneda: at.currency, tasaPago: rate.tasa }
   );
-  return line ? [...lines, line] : lines;
+  return { lines: line ? [...lines, line] : lines, rate: rate.tasa };
 }
 
 /**
@@ -2892,14 +2899,14 @@ async function postCashing(
   // Both are liabilities: 2125 empties with a debit and 2120 fills with a credit.
   // Decision review #1501: in another currency, 2120 at the cashing day's rate.
   const lines: JeLine[] = receipt.currency !== receipt.functional_currency && releases.length > 0
-    ? await foreignCheckRelease(
+    ? (await foreignCheckRelease(
       client, 'issued', entityId,
       releases.map((r) => ({
         documentId: r.invoiceId, documentNumber: r.invoiceNumber, amount: r.amount,
         importeOriginal: r.importeOriginal, tasa: r.tasa, documentAmount: r.documentAmount, rounding: r.rounding,
       })),
       { currency: receipt.currency, functional: receipt.functional_currency, cashedOn: credit.date, label: checkLabel }
-    )
+    )).lines
     : releases.flatMap((r) => [
     {
       account_id: pendingAccount, debit_amount: r.amount, credit_amount: null,

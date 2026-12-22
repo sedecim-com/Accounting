@@ -1,7 +1,9 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { ValidationError } from '../../utils/errors.js';
-import { getPolicy, type PolicyContext } from '../policy/policy-service.js';
+import {
+  parkedVatMovement, readWithheldVatCreditMonth, WITHHELD_VAT_CREDIT_MONTH_KEY, type WithheldVatCreditMonth,
+} from '../accounting/withheld-vat-parking.js';
 import {
   desglosarDocumento, desgloseCero, hechosDelMes, ivaDelDesglose, sumarDesgloses,
   type Desglose, type Hallazgo, type HechoPagado, type PoliticaBaseExenta, type VendorUndoIvaMonth,
@@ -43,19 +45,8 @@ import {
 // with the rest of the bill's IVA, so the paper never credits more than the ledger.
 // ============================================================
 
-/** The panel key. Its values are persisted: never rename them. */
-export const WITHHELD_VAT_CREDIT_MONTH_KEY = 'withheld_vat_credit_month';
-
-export type WithheldVatCreditMonth = 'after_remittance' | 'payment_month';
-
-/** The reader of `withheld_vat_credit_month`: any value but `payment_month` reads as the default. */
-export async function readWithheldVatCreditMonth(
-  ctx: PolicyContext,
-  client: pg.PoolClient
-): Promise<{ key: string; value: WithheldVatCreditMonth; defined: boolean }> {
-  const p = await getPolicy(ctx, WITHHELD_VAT_CREDIT_MONTH_KEY, client);
-  return { key: p.key, value: p.value === 'payment_month' ? 'payment_month' : 'after_remittance', defined: p.defined };
-}
+// The key and its reader live with the ledger's side, which reads them too.
+export { readWithheldVatCreditMonth, WITHHELD_VAT_CREDIT_MONTH_KEY, type WithheldVatCreditMonth };
 
 /** A remittance a person states: the month the IVA was withheld in (YYYY-MM) and the acknowledgement of the return that remitted it. */
 export interface WithheldVatRemittance {
@@ -241,4 +232,61 @@ export async function withheldOfMonthBefore(
     out.findings.push(finding('NOT-CREDITED', 'finding_not_credited'));
   }
   return out;
+}
+
+/** One reason the creditable IVA and the account that holds it differ, for the tie-out. */
+interface Cause {
+  amount: Decimal;
+  text: string;
+}
+
+/**
+ * Where the ledger holds the withheld IVA the paper left out or credited, for
+ * the creditable tie-out. A payment the ledger parked is held back on both
+ * sides and explains nothing. What the paper credits from the month before is
+ * `waiting` in the parked account: it counts as the ledger's until the month's
+ * determination or a person's transfer takes it out. What is left are the
+ * payments whose IVA went whole to the creditable account (posted before
+ * migration 408, or with no account for the role), and the undoes, which leave
+ * the paper whole and the creditable account by the part that was there.
+ */
+export async function withheldInLedger(
+  client: pg.PoolClient,
+  entityId: string,
+  range: { from: string; to: string },
+  before: { from: string; to: string },
+  credit: Pick<WithheldVatCredit, 'key' | 'value' | 'awaitingRemittance' | 'credited'>
+): Promise<{ waiting: Decimal; causes: Cause[] }> {
+  const zero = new Decimal(0);
+  const now = await parkedVatMovement(client, entityId, range.from, range.to);
+  const causes: Cause[] = [];
+  // An application undone in its own month nets to nothing on both sides.
+  const extra = now.parked.minus(credit.awaitingRemittance);
+  const netted = Decimal.max(0, Decimal.min(extra, now.givenBack.negated()));
+  const apart = extra.minus(netted);
+  if (apart.abs().greaterThan('0.01')) {
+    causes.push({
+      amount: apart,
+      text: apart.isNegative()
+        ? `IVA withheld to vendors on this month's payments (${credit.key} = ${credit.value}: the ledger credited it on payment, and the paper credits it after its remittance)`
+        : `IVA withheld to vendors that this month's payments parked in iva_retenido_por_acreditar and the paper credits in the month (${credit.key} = ${credit.value})`,
+    });
+  }
+  const undone = now.givenBack.plus(netted);
+  if (undone.abs().greaterThan('0.01')) {
+    causes.push({ amount: undone, text: `IVA withheld to vendors of payments undone in the month: the ledger takes it out of iva_retenido_por_acreditar` });
+  }
+  if (credit.credited.length === 0) return { waiting: zero, causes };
+  const earlier = (await parkedVatMovement(client, entityId, before.from, before.to)).parked;
+  let left = earlier;
+  for (const c of credit.credited) {
+    const legacy = Decimal.max(0, new Decimal(c.amount).minus(left));
+    left = Decimal.max(0, left.minus(c.amount));
+    if (legacy.lessThanOrEqualTo('0.01')) continue;
+    causes.push({
+      amount: legacy,
+      text: `IVA withheld to vendors in ${c.period}, remitted with acuse ${c.acknowledgement} (the ledger credited it on payment, and the paper credits it this month)`,
+    });
+  }
+  return { waiting: Decimal.max(0, earlier.minus(left).minus(now.transferred)), causes };
 }

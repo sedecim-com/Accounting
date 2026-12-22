@@ -29,6 +29,7 @@ import {
 import { iepsCausedBy, iepsCausedByReceipt, iepsMoveLines, type IepsMove } from './ieps-cash-basis.js';
 import { splitNoteVat } from '../xml-ingestion/received-credit-note.js';
 import { capKept, HELD_RESTITUTION_TAG, issuedVatKeptOnAccount, KEPT_RESTITUTION_TAG } from '../payments/customer-advance.js';
+import { giveBackWithheldVat, parkedOf, parkWithheldVat, type CreditedVat, type ParkedVat } from './withheld-vat-parking.js';
 import { atMinorUnit } from '../fx/conversion.js';
 import {
   convertirAFuncional,
@@ -1076,10 +1077,9 @@ async function ivaReclassLines(
   fx?: IvaFx,
   /** MNE-001-955 part 3 · an application of cash on account: only the rows it wrote release. */
   allocationIds?: readonly string[]
-): Promise<{ lines: JeLine[]; documents: string[]; items: { documentId: string; amount: string }[] }> {
-  if (!(await entityUsesCashBasisIva(client, payment.entity_id))) {
-    return { lines: [], documents: [], items: [] };
-  }
+): Promise<{ lines: JeLine[]; documents: string[]; items: { documentId: string; amount: string }[]; parked?: ParkedVat }> {
+  const none = { lines: [], documents: [], items: [] };
+  if (!(await entityUsesCashBasisIva(client, payment.entity_id))) return none;
 
   const items = await ivaReclassificationsFor(
     client,
@@ -1089,16 +1089,25 @@ async function ivaReclassLines(
     fx?.tasasPorDocumento,
     allocationIds
   );
-  if (items.length === 0) return { lines: [], documents: [], items: [] };
+  if (items.length === 0) return none;
+  // MNE-001-909, part 2: what of it was withheld to the vendor does not stay in the creditable account.
+  const parked = side === 'issued' ? undefined : await parkWithheldVat(client, payment.entity_id, creditedBy(items, fx?.paymentRate), fx !== undefined);
   return {
-    lines: await reclassPairLines(client, side, payment.entity_id, items, fx),
+    lines: [...(await reclassPairLines(client, side, payment.entity_id, items, fx)), ...(parked?.lines ?? [])],
     documents: items.map((i) => i.documentNumber),
     items: items.map((i) => ({ documentId: i.documentId, amount: i.amount })),
+    parked,
   };
 }
 
 /** What `reclassPairLines` reads of a release: a `ReclassItem` without the method that chose it. */
 export type ReleasedVat = Omit<ReclassItem, 'metodo'>;
+
+/** What each release puts in the due account: its document amount at the day's rate when it has one, as `reclassPairLines` posts it. */
+export const creditedBy = (items: readonly ReleasedVat[], paymentRate?: string): CreditedVat[] => items.map((i) => ({
+  billId: i.documentId, billNumber: i.documentNumber,
+  amount: paymentRate && i.documentAmount ? convertirAFuncional(i.documentAmount, paymentRate) : i.amount,
+}));
 
 /**
  * The pairs that move released VAT from the pending role to the due one, one
@@ -1941,6 +1950,8 @@ export async function postVendorApplicationEntry(
   ivaNoAcreditablePorGasto: Map<string, string>;
   /** MNE-001-597 · the VAT of each bill's early-payment discount that left 1135, 0 included. */
   discountVatByBill: Map<string, string>;
+  /** MNE-001-909 · of each bill's release, the VAT withheld to the vendor that was parked. */
+  parked: ParkedVat;
 }> {
   const total = aplicaciones.reduce((s, a) => s.plus(a.amount), new Decimal(0));
   const descuento = aplicaciones.reduce((s, a) => s.plus(a.discount ?? '0'), new Decimal(0));
@@ -1956,6 +1967,7 @@ export async function postVendorApplicationEntry(
   /** IVA que salió de 1135 SIN acreditarse, por haberse condonado su gasto. */
   const ivaNoAcreditablePorGasto = new Map<string, string>();
   const discountVatByBill = new Map<string, string>();
+  const credited: CreditedVat[] = [];
   const ivaLines: JeLine[] = [];
   const documentos: string[] = [];
 
@@ -2054,6 +2066,7 @@ export async function postVendorApplicationEntry(
       const monto = liberable.toFixed(4);
       ivaPorGasto.set(app.invoiceId, monto);
       documentos.push(app.invoiceNumber);
+      credited.push({ billId: app.invoiceId, billNumber: app.invoiceNumber, amount: monto });
       // Recibido: el IVA sale del PENDIENTE (1135, activo: se vacía con
       // crédito) y entra al ACREDITABLE (1130, activo: se llena con débito).
       ivaLines.push({
@@ -2070,6 +2083,9 @@ export async function postVendorApplicationEntry(
       });
     }
   }
+
+  const parked = await parkWithheldVat(client, payment.entity_id, credited, false);
+  ivaLines.push(...parked.lines);
 
   const rolesPedidos = [
     'cxp',
@@ -2146,7 +2162,7 @@ export async function postVendorApplicationEntry(
     userId,
     { autoPost: true, client, sourceType: 'vendor_application', sourceId: payment.id, reference: payment.payment_number }
   );
-  return { entry, ivaPorGasto, ivaNoAcreditablePorGasto, discountVatByBill };
+  return { entry, ivaPorGasto, ivaNoAcreditablePorGasto, discountVatByBill, parked };
 }
 
 /** The sum of a per-bill map of amounts. */
@@ -2547,11 +2563,14 @@ export async function postCustomerCreditTransferEntry(
  * on the rows) goes back to it, DR iva_pendiente_acreditar, and 5200 takes
  * back only the cost part. A row written before 341 stored none: its VAT never
  * left, and nothing is given back for it.
+ *
+ * MNE-001-909: the withheld VAT the application parked (`withheldVat`) goes
+ * back to the creditable account first, so the re-park empties what is there.
  */
 export async function postVendorUnapplicationEntry(
   client: pg.PoolClient,
   payment: PaymentRow,
-  app: { billNumber: string; amount: string; discount: string; discountIva?: string; iva: string; date: string },
+  app: { billNumber: string; amount: string; discount: string; discountIva?: string; iva: string; withheldVat?: string; date: string },
   userId: string
 ): Promise<JournalEntry> {
   const discountIva = new Decimal(app.discountIva ?? '0');
@@ -2583,6 +2602,7 @@ export async function postVendorUnapplicationEntry(
       description: `IVA back in ${from} - Bill ${tail}` });
     lines.push({ account_id: requireRole(roles, to), debit_amount: null, credit_amount: iva.toFixed(4),
       description: `IVA re-parked out of ${to} - Bill ${tail}` });
+    lines.push(...(await giveBackWithheldVat(client, payment.entity_id, app.withheldVat ?? '0', tail)));
   }
   return createJournalEntry(
     payment.entity_id,
@@ -2667,7 +2687,7 @@ export async function postVendorPaymentEntry(
   const bankAmount = await declaredBankAmount(client, payment, bank, fx);
   await assertForeignPaymentNamesBank(client, payment, bank, fx);
   const iva = payment.holdsIvaUntilCashed
-    ? { lines: [], documents: [], items: [] }
+    ? { lines: [], documents: [], items: [], parked: undefined }
     : await ivaReclassLines(client, 'received', payment, fx ? await vatFxOf(client, payment, fx, bankAmount) : undefined);
   // The IVA each application born with this payment released, 0 included,
   // stored on its row (105) so `payment unapply` re-parks it exactly instead
@@ -2680,8 +2700,8 @@ export async function postVendorPaymentEntry(
   );
   for (const row of born.rows) {
     await client.query(
-      `UPDATE payment_applications SET iva_reclass_amount = $1 WHERE id = $2`,
-      [released.get(row.bill_id) ?? '0', row.id]
+      `UPDATE payment_applications SET iva_reclass_amount = $1, withheld_vat_parked = $3 WHERE id = $2`,
+      [released.get(row.bill_id) ?? '0', row.id, parkedOf(iva.parked, row.bill_id)]
     );
   }
   // MNE-001-597: read after the rows above store their release, so what each

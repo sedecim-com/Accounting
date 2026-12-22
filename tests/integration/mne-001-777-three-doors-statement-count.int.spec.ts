@@ -264,11 +264,13 @@ describe('MNE-001-777 · balance generate and check read each value once', () =>
   // balance carries them at zero. Without those two the bytes are exactly the
   // ones develop 13f085c8 built (fc6b4d11… and 9153faf8…), measured. MNE-001-1003
   // seeds 1175 (cxc_terceros, 107.05), also at zero: 89 accounts, and these hashes
-  // were measured with it (bd62c4b4… and bf7d6a16… without it).
+  // were measured with it (bd62c4b4… and bf7d6a16… without it). MNE-001-909 seeds
+  // 1137 (119.01), at zero too: 90 accounts; without its node the bytes are the
+  // ones before it (ec3295ce… and 2206684b…), measured.
   it.each([
-    [1, 'ec3295ce63fc6e6ebfc7a7fde70ec9af0ca16e46c986bc94b9b0f1c8759de0be', null],
-    [2, '2206684b524ffd56347e707eaa0b09e2842c7058ee5225ddb6df53192371ac67', { period_name: 'Periodo 1/2026', status: 'open' }],
-  ])('month %i: the bytes, the opening balance and the findings are those develop 13f085c8 built, plus the ISN accounts and 1175', async (month, hash, before) => {
+    [1, '546807f21d5f290456b6881561ef0fa7af378c82d75c950fe9d1f5e08663333e', null],
+    [2, '45d77715ef6be1d647dd92dbf2376775caab3d7f5fe9aa14a5a9b563cc71469a', { period_name: 'Periodo 1/2026', status: 'open' }],
+  ])('month %i: the bytes, the opening balance and the findings are those develop 13f085c8 built, plus the ISN accounts, 1175 and 1137', async (month, hash, before) => {
     enterTenant(f.tenantId);
     const b = await generarBalanza(f.entityId, { periodo: f.periodos[month], dryRun: true });
     expect(b.hash).toBe(hash);
@@ -277,7 +279,7 @@ describe('MNE-001-777 · balance generate and check read each value once', () =>
     expect(b.hallazgos.map((h) => [h.check, h.severity, h.detalle.includes("(niveles 'jerarquia_completa')")])).toEqual([
       ['cuentas-en-catalogo', 'warning', true],
     ]);
-    expect(b.meta).toMatchObject({ cuentas: 89, criterio_niveles: 'jerarquia_completa', criterio_sellado: 'nunca_sellar_en_el_sistema' });
+    expect(b.meta).toMatchObject({ cuentas: 90, criterio_niveles: 'jerarquia_completa', criterio_sellado: 'nunca_sellar_en_el_sistema' });
   });
 
   it('a statement another task sends while a door runs is not counted', async () => {
