@@ -12,10 +12,14 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 // a dump taken from develop BEFORE the change, and the Spanish is written here
 // by hand.
 //
-// THE SEAM FOR PARTS 3 TO 5. A later part adds its scenarios to a `describe`
-// of its own, runs this file with DOCTOR_DETAILS_DUMP=1 before touching
-// src/ (that records the English its checks print today into the same dump,
-// and skips every other assertion), and only then moves the prose to keys.
+// Part 3 (MNE-001-1169) adds the operation checks: transport, isolation,
+// pending work, fiscal credentials, the retired Contalink key, xmllint,
+// reopened periods and the guarantees' line of migration 058.
+//
+// THE SEAM FOR A LATER PART. It adds its scenarios to a `describe` of its own,
+// runs this file with DOCTOR_DETAILS_DUMP=1 before touching src/ (that records
+// the English its checks print today into the same dump, and skips every other
+// assertion), and only then moves the prose to keys.
 // ============================================================
 
 const db = vi.hoisted(() => ({ answers: [] as Array<[string, unknown[]]> }));
@@ -36,12 +40,21 @@ vi.mock('../../src/services/accounting/withholding-accounts.js', async (original
 
 import {
   checkAccountRoles,
+  checkConnectionTransport,
+  checkCredentials,
   checkEncryptionKey,
   checkEntities,
   checkLookupTables,
+  checkPendingWork,
+  checkReopenedPeriods,
+  checkRetiredContalinkKey,
+  checkSelloDeGarantias,
+  checkTenantIsolation,
   checkWithholdingAccounts,
+  checkXsdValidator,
   type CheckResult,
 } from '../../src/ai/doctor-service.js';
+import { config } from '../../src/config/index.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
 
 /** What a scenario is compared on: the check's id, detail and fix, in order. */
@@ -81,15 +94,20 @@ const answer = (...pairs: Array<[string, unknown[]]>): void => {
   db.answers = pairs;
 };
 
-const key = process.env.ENCRYPTION_KEY;
+const SAVED_VARIABLES = ['ENCRYPTION_KEY', 'CONTALINK_API_KEY'];
+const saved = Object.fromEntries(SAVED_VARIABLES.map((name) => [name, process.env[name]]));
+const database = { ...config.database };
 beforeEach(() => {
   db.answers = [];
   withholding.plans = [];
 });
 afterEach(() => {
   resetLanguage();
-  if (key === undefined) delete process.env.ENCRYPTION_KEY;
-  else process.env.ENCRYPTION_KEY = key;
+  for (const [name, value] of Object.entries(saved)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+  Object.assign(config.database, database);
 });
 afterAll(() => {
   if (!RECORDING) return;
@@ -297,5 +315,158 @@ describe('MNE-001-1168 · doctor --json', () => {
       detail: 'ninguna entidad activa',
       fix: 'mnemosine init  (o npm run seed para datos de demostración)',
     });
+  });
+});
+
+describe('MNE-001-1169 · connection transport', () => {
+  const REMOTE = 'postgresql://u:p@db.example.test:5432/x';
+  const connect = (over: Partial<typeof config.database>): void => {
+    Object.assign(config.database, { url: REMOTE, sslMode: 'verify-full', provider: undefined, tunnel: undefined }, over);
+  };
+
+  it('a remote host in the clear, and one encrypted but not verified, with their fixes', async () => {
+    connect({ sslMode: 'disable' });
+    await scenario('transport.clear', checkConnectionTransport, [
+      ['directa · sslmode=disable — las credenciales y los datos viajan en claro', 'Define DATABASE_SSL_MODE=verify-full'],
+    ]);
+    connect({ sslMode: 'require' });
+    await scenario('transport.unverified', checkConnectionTransport, [
+      [
+        'directa · sslmode=require — cifra pero NO verifica el certificado',
+        'Define DATABASE_SSL_MODE=verify-full (o verify-ca detrás de un túnel)',
+      ],
+    ]);
+  });
+
+  it('local, direct and through the tunnel, with the provider as it is named', async () => {
+    connect({ url: 'postgresql://u:p@localhost:5432/x', sslMode: 'disable' });
+    await scenario('transport.local', checkConnectionTransport, [['local · sslmode=disable']]);
+    connect({});
+    await scenario('transport.direct', checkConnectionTransport, [['directa · sslmode=verify-full']]);
+    connect({ provider: 'no-preset', tunnel: {} as typeof config.database.tunnel });
+    await scenario('transport.tunnel', checkConnectionTransport, [['proveedor no-preset · por túnel SSH · sslmode=verify-full']]);
+  });
+});
+
+describe('MNE-001-1169 · tenant isolation', () => {
+  const role = (over: object): void =>
+    answer(['rolbypassrls', [{ current_user: 'mnemosine_app', is_super: false, bypass: false, rls_tables: '57', ...over }]]);
+
+  it('no table with RLS, a role that ignores it in both ways, and a role subject to it', async () => {
+    role({ rls_tables: '0' });
+    await scenario('isolation.off', checkTenantIsolation, [
+      ['la RLS no está habilitada en ninguna tabla', 'npm run migrate (vuelve a aplicar src/database/rls-policies.sql)'],
+    ]);
+    const fix = 'Conéctate como mnemosine_app: ver scripts/provision-roles.sql';
+    role({ current_user: 'postgres', is_super: true });
+    await scenario('isolation.superuser', checkTenantIsolation, [
+      ['RLS habilitada en 57 tablas, pero el rol "postgres" la ignora (SUPERUSER)', fix],
+    ]);
+    role({ current_user: 'owner', bypass: true, rls_tables: '1' });
+    await scenario('isolation.bypassrls', checkTenantIsolation, [
+      ['RLS habilitada en 1 tabla, pero el rol "owner" la ignora (BYPASSRLS)', fix],
+    ]);
+    role({});
+    await scenario('isolation.ok.many', checkTenantIsolation, [
+      ['RLS habilitada en 57 tablas, y el rol "mnemosine_app" está sujeto a sus políticas'],
+    ]);
+    role({ rls_tables: '1' });
+    await scenario('isolation.ok.one', checkTenantIsolation, [
+      ['RLS habilitada en 1 tabla, y el rol "mnemosine_app" está sujeto a sus políticas'],
+    ]);
+  });
+});
+
+describe('MNE-001-1169 · pending work', () => {
+  const queued = (drafts: string, questions: string, ops: string): void => answer(['FROM ai_drafts', [{ drafts, questions, ops }]]);
+
+  it('nothing queued, one of each, several of each, and only the kinds that have some', async () => {
+    queued('0', '0', '0');
+    await scenario('pending.none', checkPendingWork, [['nada en cola']]);
+    queued('1', '1', '1');
+    await scenario('pending.one', checkPendingWork, [['1 borrador, 1 pregunta, 1 operación externa', 'mnemosine pending']]);
+    queued('4', '3', '2');
+    await scenario('pending.many', checkPendingWork, [['4 borradores, 3 preguntas, 2 operaciones externas', 'mnemosine pending']]);
+    queued('0', '2', '0');
+    await scenario('pending.questions', checkPendingWork, [['2 preguntas', 'mnemosine pending']]);
+  });
+});
+
+describe('MNE-001-1169 · fiscal credentials', () => {
+  const NOW = new Date('2026-07-15T00:00:00Z');
+  const loaded = (n: string, soonest: string | null): void => answer(['FROM fiscal_credentials', [{ n, soonest }]]);
+  const check = (): Promise<CheckResult> => checkCredentials(NOW);
+
+  it('none loaded, with the command that loads one', async () => {
+    loaded('0', null);
+    await scenario('credentials.none', check, [
+      ['ninguna cargada (no hace falta para operar)', 'mnemosine sat cred add  (sólo si vas a descargar del SAT)'],
+    ]);
+  });
+
+  it('expired, about to expire and in force, with their plurals', async () => {
+    const renew = 'Renueva la e.firma en el SAT y vuelve a cargarla: mnemosine sat cred add';
+    loaded('1', '2026-07-01');
+    await scenario('credentials.expired.one', check, [['1 cargada, y YA VENCIÓ', renew]]);
+    loaded('3', '2026-07-01');
+    await scenario('credentials.expired.many', check, [['3 cargadas, y la primera YA VENCIÓ', renew]]);
+    const before = 'Renueva la e.firma en el SAT antes de esa fecha';
+    loaded('1', '2026-07-16');
+    await scenario('credentials.expiring.one', check, [['1 cargada, vence en 1 día', before]]);
+    loaded('2', '2026-08-01');
+    await scenario('credentials.expiring.many', check, [['2 cargadas, la primera vence en 17 días', before]]);
+    loaded('1', '2028-01-01');
+    await scenario('credentials.ok.one', check, [['1 vigente']]);
+    loaded('2', null);
+    await scenario('credentials.ok.many', check, [['2 vigentes']]);
+  });
+});
+
+describe("MNE-001-1169 · the retired Contalink key and the Anexo 24 validator", () => {
+  it('the variable unset, and set but not read', async () => {
+    delete process.env.CONTALINK_API_KEY;
+    await scenario('contalink.unset', checkRetiredContalinkKey, [['CONTALINK_API_KEY no está definida']]);
+    process.env.CONTALINK_API_KEY = 'left-over';
+    await scenario('contalink.set', checkRetiredContalinkKey, [
+      [
+        'CONTALINK_API_KEY está definida, pero la #357 la retiró y no se lee: cada entidad necesita su propia llave',
+        'mnemosine init --section import  (opción 1, por entidad), y después quita CONTALINK_API_KEY de .env',
+      ],
+    ]);
+  });
+
+  it('xmllint on the PATH, and missing', async () => {
+    await scenario('xmllint.ok', () => checkXsdValidator('20913'), [['libxml versión 20913']]);
+    await scenario('xmllint.missing', () => checkXsdValidator(null), [
+      [
+        'xmllint no está en el PATH: ningún archivo del Anexo 24 se puede comprobar contra el XSD del SAT, así que ' +
+          '`e-accounting catalog generate`, `balance generate`, `voucher generate` y `subledger generate` ' +
+          'no dan nada por entregable y los comandos de sellado se niegan',
+        'instala libxml2-utils (apt, apk) o libxml2 (Homebrew), y vuelve a correr mnemosine doctor',
+      ],
+    ]);
+  });
+});
+
+describe('MNE-001-1169 · reopened periods and sealed guarantees', () => {
+  it('none left open, one, and several', async () => {
+    const period = (period_name: string) => ({ period_name, entity: 'Acme', reason: 'r', cuando: new Date(0) });
+    const fix = 'mnemosine close --period <period> --entity <entity>';
+    const risk = 'Un periodo que se queda abierto admite pólizas que descuadrarían un cierre ya presentado.';
+    await scenario('reopened.none', checkReopenedPeriods, [['ninguno quedó abierto']]);
+    answer(["a.action = 'reopen'", [period('2026-01')]]);
+    await scenario('reopened.one', checkReopenedPeriods, [
+      [`1 periodo reabierto que no se volvió a cerrar — es 2026-01 de Acme. ${risk}`, fix],
+    ]);
+    answer(["a.action = 'reopen'", [period('2026-01'), period('2026-02')]]);
+    await scenario('reopened.many', checkReopenedPeriods, [
+      [`2 periodos reabiertos que no se volvieron a cerrar — el primero es 2026-01 de Acme. ${risk}`, fix],
+    ]);
+  });
+
+  it('no sealed trigger: migration 058 has not run', async () => {
+    await scenario('guarantees.none', checkSelloDeGarantias, [
+      ['ningún disparador de garantía sellado: la migración 058 no ha corrido en esta base', 'npm run migrate'],
+    ]);
   });
 });

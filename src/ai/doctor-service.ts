@@ -694,9 +694,9 @@ export function checkConnectionTransport(): CheckResult {
 
   const parts: string[] = [];
   if (config.database.provider) {
-    parts.push(`provider ${config.database.provider}`);
+    parts.push(t('doctor.transport.provider', { provider: config.database.provider }));
   }
-  parts.push(tunneled ? 'via SSH tunnel' : local ? 'local' : 'direct');
+  parts.push(t('doctor.transport.route', { route: tunneled ? 'tunnel' : local ? 'local' : 'direct' }));
   parts.push(`sslmode=${mode}`);
   const detail = parts.join(' · ');
 
@@ -704,16 +704,16 @@ export function checkConnectionTransport(): CheckResult {
     return {
       ...CHECK_IDENTITIES.connectionTransport,
       level: 'fail',
-      detail: `${detail} — credentials and data travel in the clear`,
-      fix: 'Set DATABASE_SSL_MODE=verify-full',
+      detail: t('doctor.transport.clear', { connection: detail }),
+      fix: t('doctor.transport.clear_fix'),
     };
   }
   if (!local && mode === 'require') {
     return {
       ...CHECK_IDENTITIES.connectionTransport,
       level: 'warn',
-      detail: `${detail} — encrypts but does NOT verify the certificate`,
-      fix: 'Set DATABASE_SSL_MODE=verify-full (or verify-ca behind a tunnel)',
+      detail: t('doctor.transport.unverified', { connection: detail }),
+      fix: t('doctor.transport.unverified_fix'),
     };
   }
 
@@ -748,22 +748,24 @@ export async function checkTenantIsolation(): Promise<CheckResult> {
     return {
       ...CHECK_IDENTITIES.tenantIsolation,
       level: 'warn',
-      detail: 'RLS is not enabled on any table',
-      fix: 'npm run migrate (re-applies src/database/rls-policies.sql)',
+      detail: t('doctor.tenant_isolation.off'),
+      fix: t('doctor.tenant_isolation.off_fix', { command: 'npm run migrate' }),
     };
   }
   if (row.is_super || row.bypass) {
     return {
       ...CHECK_IDENTITIES.tenantIsolation,
       level: 'warn',
-      detail: `RLS enabled on ${tables} tables, but role "${row.current_user}" bypasses it (${row.is_super ? 'SUPERUSER' : 'BYPASSRLS'})`,
-      fix: 'Connect as mnemosine_app: see scripts/provision-roles.sql',
+      detail: t('doctor.tenant_isolation.bypassed', {
+        count: tables, role: row.current_user, attribute: row.is_super ? 'SUPERUSER' : 'BYPASSRLS',
+      }),
+      fix: t('doctor.tenant_isolation.bypassed_fix'),
     };
   }
   return {
     ...CHECK_IDENTITIES.tenantIsolation,
     level: 'ok',
-    detail: `RLS enabled on ${tables} tables, role "${row.current_user}" subject to policies`,
+    detail: t('doctor.tenant_isolation.ok', { count: tables, role: row.current_user }),
   };
 }
 
@@ -780,11 +782,11 @@ export async function checkPendingWork(): Promise<CheckResult> {
     ops: parseInt(r.rows[0].ops, 10),
   };
   const total = n.drafts + n.questions + n.ops;
-  if (total === 0) return { ...CHECK_IDENTITIES.pendingWork, level: 'ok', detail: 'nothing queued' };
+  if (total === 0) return { ...CHECK_IDENTITIES.pendingWork, level: 'ok', detail: t('doctor.pending_work.none') };
   const parts = [
-    n.drafts && `${n.drafts} ${n.drafts === 1 ? 'draft' : 'drafts'}`,
-    n.questions && `${n.questions} ${n.questions === 1 ? 'question' : 'questions'}`,
-    n.ops && `${n.ops} ${n.ops === 1 ? 'write' : 'writes'}`,
+    n.drafts && t('doctor.pending_work.drafts', { count: n.drafts }),
+    n.questions && t('doctor.pending_work.questions', { count: n.questions }),
+    n.ops && t('doctor.pending_work.external_ops', { count: n.ops }),
   ].filter(Boolean);
   return {
     ...CHECK_IDENTITIES.pendingWork,
@@ -804,8 +806,8 @@ export async function checkCredentials(now: Date): Promise<CheckResult> {
     return {
       ...CHECK_IDENTITIES.credentials,
       level: 'ok',
-      detail: 'none loaded (not required to operate)',
-      fix: 'mnemosine sat cred add  (only if you will download from the SAT)',
+      detail: t('doctor.credentials.none'),
+      fix: t('doctor.credentials.none_fix', { command: 'mnemosine sat cred add' }),
     };
   }
   const soonest = r.rows[0].soonest ? new Date(r.rows[0].soonest) : null;
@@ -814,19 +816,19 @@ export async function checkCredentials(now: Date): Promise<CheckResult> {
     return {
       ...CHECK_IDENTITIES.credentials,
       level: 'fail',
-      detail: `${n} loaded, the next one has ALREADY EXPIRED`,
-      fix: 'Renew the e.firma at the SAT and reload it: mnemosine sat cred add',
+      detail: t('doctor.credentials.expired', { count: n }),
+      fix: t('doctor.credentials.expired_fix', { command: 'mnemosine sat cred add' }),
     };
   }
   if (days !== null && days <= 30) {
     return {
       ...CHECK_IDENTITIES.credentials,
       level: 'warn',
-      detail: `${n} loaded, expires in ${days} days`,
-      fix: 'Renew the e.firma at the SAT before that date',
+      detail: t('doctor.credentials.expiring', { count: n, days }),
+      fix: t('doctor.credentials.expiring_fix'),
     };
   }
-  return { ...CHECK_IDENTITIES.credentials, level: 'ok', detail: `${n} valid` };
+  return { ...CHECK_IDENTITIES.credentials, level: 'ok', detail: t('doctor.credentials.ok', { count: n }) };
 }
 
 export function checkModelProvider(cwd?: string): CheckResult {
@@ -971,13 +973,13 @@ function checkProviderCredential(cwd?: string): CheckResult {
  */
 export function checkRetiredContalinkKey(): CheckResult {
   if (!process.env.CONTALINK_API_KEY) {
-    return { ...CHECK_IDENTITIES.retiredContalinkKey, level: 'ok', detail: 'CONTALINK_API_KEY not set' };
+    return { ...CHECK_IDENTITIES.retiredContalinkKey, level: 'ok', detail: t('doctor.contalink_key.unset') };
   }
   return {
     ...CHECK_IDENTITIES.retiredContalinkKey,
     level: 'warn',
-    detail: 'CONTALINK_API_KEY is set but retired by #357 and not read: each entity needs its own key',
-    fix: 'mnemosine init --section import  (option 1, per entity), then remove CONTALINK_API_KEY from .env',
+    detail: t('doctor.contalink_key.unread', { issue: '#357' }),
+    fix: t('doctor.contalink_key.unread_fix', { command: 'mnemosine init --section import' }),
   };
 }
 
@@ -988,16 +990,13 @@ export function checkRetiredContalinkKey(): CheckResult {
  */
 export function checkXsdValidator(version: string | null = xmllintVersion()): CheckResult {
   if (version !== null) {
-    return { ...CHECK_IDENTITIES.xsdValidator, level: 'ok', detail: `libxml version ${version}` };
+    return { ...CHECK_IDENTITIES.xsdValidator, level: 'ok', detail: t('doctor.xsd_validator.ok', { version }) };
   }
   return {
     ...CHECK_IDENTITIES.xsdValidator,
     level: 'warn',
-    detail:
-      'xmllint is not on the PATH: no Anexo 24 file can be checked against the SAT XSD, so ' +
-      '`e-accounting catalog generate`, `balance generate`, `voucher generate` and `subledger generate` ' +
-      'report nothing as deliverable and the seal commands refuse',
-    fix: 'install libxml2-utils (apt, apk) or libxml2 (Homebrew), then run mnemosine doctor again',
+    detail: t('doctor.xsd_validator.missing'),
+    fix: t('doctor.xsd_validator.missing_fix', { command: 'mnemosine doctor' }),
   };
 }
 
@@ -1233,16 +1232,15 @@ export async function checkReopenedPeriods(): Promise<CheckResult> {
   );
 
   if (r.rows.length === 0) {
-    return { ...CHECK_IDENTITIES.reopenedPeriods, level: 'ok', detail: 'none left open' };
+    return { ...CHECK_IDENTITIES.reopenedPeriods, level: 'ok', detail: t('doctor.reopened_periods.none') };
   }
   const primero = r.rows[0];
   return {
     ...CHECK_IDENTITIES.reopenedPeriods,
     level: 'warn',
-    detail:
-      `${r.rows.length} period(s) reopened and never closed again — the first is ` +
-      `${primero.period_name} of ${primero.entity}. A period left open accepts postings that ` +
-      `would unbalance a close already filed.`,
+    detail: t('doctor.reopened_periods.open', {
+      count: r.rows.length, period: primero.period_name, entity: primero.entity,
+    }),
     fix: 'mnemosine close --period <period> --entity <entity>',
   };
 }
@@ -1477,7 +1475,7 @@ export async function checkSelloDeGarantias(): Promise<CheckResult> {
     return {
       ...CHECK_IDENTITIES.guaranteeTriggers,
       level: 'warn',
-      detail: 'no sealed guarantee trigger found: migration 058 has not run on this database',
+      detail: t('doctor.guarantee_triggers.none'),
       fix: 'npm run migrate',
     };
   }

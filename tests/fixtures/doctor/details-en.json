@@ -45,6 +45,66 @@
       "fix": "mnemosine init --section identity"
     }
   ],
+  "contalink.set": [
+    {
+      "id": "global-contalink-key-unread",
+      "detail": "CONTALINK_API_KEY is set but retired by #357 and not read: each entity needs its own key",
+      "fix": "mnemosine init --section import  (option 1, per entity), then remove CONTALINK_API_KEY from .env"
+    }
+  ],
+  "contalink.unset": [
+    {
+      "id": "global-contalink-key-unread",
+      "detail": "CONTALINK_API_KEY not set"
+    }
+  ],
+  "credentials.expired.many": [
+    {
+      "id": "fiscal-credential-expiry",
+      "detail": "3 loaded, the next one has ALREADY EXPIRED",
+      "fix": "Renew the e.firma at the SAT and reload it: mnemosine sat cred add"
+    }
+  ],
+  "credentials.expired.one": [
+    {
+      "id": "fiscal-credential-expiry",
+      "detail": "1 loaded, the next one has ALREADY EXPIRED",
+      "fix": "Renew the e.firma at the SAT and reload it: mnemosine sat cred add"
+    }
+  ],
+  "credentials.expiring.many": [
+    {
+      "id": "fiscal-credential-expiry",
+      "detail": "2 loaded, expires in 17 days",
+      "fix": "Renew the e.firma at the SAT before that date"
+    }
+  ],
+  "credentials.expiring.one": [
+    {
+      "id": "fiscal-credential-expiry",
+      "detail": "1 loaded, expires in 1 days",
+      "fix": "Renew the e.firma at the SAT before that date"
+    }
+  ],
+  "credentials.none": [
+    {
+      "id": "fiscal-credential-expiry",
+      "detail": "none loaded (not required to operate)",
+      "fix": "mnemosine sat cred add  (only if you will download from the SAT)"
+    }
+  ],
+  "credentials.ok.many": [
+    {
+      "id": "fiscal-credential-expiry",
+      "detail": "2 valid"
+    }
+  ],
+  "credentials.ok.one": [
+    {
+      "id": "fiscal-credential-expiry",
+      "detail": "1 valid"
+    }
+  ],
   "encryption-key.example": [
     {
       "id": "encryption-key-strength",
@@ -96,6 +156,46 @@
     {
       "id": "active-legal-entities",
       "detail": "1 active"
+    }
+  ],
+  "guarantees.none": [
+    {
+      "id": "guarantee-triggers-always-on",
+      "detail": "no sealed guarantee trigger found: migration 058 has not run on this database",
+      "fix": "npm run migrate"
+    }
+  ],
+  "isolation.bypassrls": [
+    {
+      "id": "rls-enforced-on-connection",
+      "detail": "RLS enabled on 1 tables, but role \"owner\" bypasses it (BYPASSRLS)",
+      "fix": "Connect as mnemosine_app: see scripts/provision-roles.sql"
+    }
+  ],
+  "isolation.off": [
+    {
+      "id": "rls-enforced-on-connection",
+      "detail": "RLS is not enabled on any table",
+      "fix": "npm run migrate (re-applies src/database/rls-policies.sql)"
+    }
+  ],
+  "isolation.ok.many": [
+    {
+      "id": "rls-enforced-on-connection",
+      "detail": "RLS enabled on 57 tables, role \"mnemosine_app\" subject to policies"
+    }
+  ],
+  "isolation.ok.one": [
+    {
+      "id": "rls-enforced-on-connection",
+      "detail": "RLS enabled on 1 tables, role \"mnemosine_app\" subject to policies"
+    }
+  ],
+  "isolation.superuser": [
+    {
+      "id": "rls-enforced-on-connection",
+      "detail": "RLS enabled on 57 tables, but role \"postgres\" bypasses it (SUPERUSER)",
+      "fix": "Connect as mnemosine_app: see scripts/provision-roles.sql"
     }
   ],
   "lookup-tables.empty.many": [
@@ -161,6 +261,85 @@
       "detail": "no entity uses this capability yet"
     }
   ],
+  "pending.many": [
+    {
+      "id": "work-awaiting-a-human",
+      "detail": "4 drafts, 3 questions, 2 writes",
+      "fix": "mnemosine pending"
+    }
+  ],
+  "pending.none": [
+    {
+      "id": "work-awaiting-a-human",
+      "detail": "nothing queued"
+    }
+  ],
+  "pending.one": [
+    {
+      "id": "work-awaiting-a-human",
+      "detail": "1 draft, 1 question, 1 write",
+      "fix": "mnemosine pending"
+    }
+  ],
+  "pending.questions": [
+    {
+      "id": "work-awaiting-a-human",
+      "detail": "2 questions",
+      "fix": "mnemosine pending"
+    }
+  ],
+  "reopened.many": [
+    {
+      "id": "periods-left-open",
+      "detail": "2 period(s) reopened and never closed again — the first is 2026-01 of Acme. A period left open accepts postings that would unbalance a close already filed.",
+      "fix": "mnemosine close --period <period> --entity <entity>"
+    }
+  ],
+  "reopened.none": [
+    {
+      "id": "periods-left-open",
+      "detail": "none left open"
+    }
+  ],
+  "reopened.one": [
+    {
+      "id": "periods-left-open",
+      "detail": "1 period(s) reopened and never closed again — the first is 2026-01 of Acme. A period left open accepts postings that would unbalance a close already filed.",
+      "fix": "mnemosine close --period <period> --entity <entity>"
+    }
+  ],
+  "transport.clear": [
+    {
+      "id": "database-transport-security",
+      "detail": "direct · sslmode=disable — credentials and data travel in the clear",
+      "fix": "Set DATABASE_SSL_MODE=verify-full"
+    }
+  ],
+  "transport.direct": [
+    {
+      "id": "database-transport-security",
+      "detail": "direct · sslmode=verify-full"
+    }
+  ],
+  "transport.local": [
+    {
+      "id": "database-transport-security",
+      "detail": "local · sslmode=disable"
+    }
+  ],
+  "transport.tunnel": [
+    {
+      "id": "database-transport-security",
+      "detail": "provider no-preset · via SSH tunnel · sslmode=verify-full"
+    }
+  ],
+  "transport.unverified": [
+    {
+      "id": "database-transport-security",
+      "detail": "direct · sslmode=require — encrypts but does NOT verify the certificate",
+      "fix": "Set DATABASE_SSL_MODE=verify-full (or verify-ca behind a tunnel)"
+    }
+  ],
   "withholding-accounts.off.many": [
     {
       "id": "withholding-roles-follow-layout",
@@ -179,6 +358,19 @@
     {
       "id": "withholding-roles-follow-layout",
       "detail": "withholding roles follow withholding_accounts_layout"
+    }
+  ],
+  "xmllint.missing": [
+    {
+      "id": "anexo24-xsd-validator-on-path",
+      "detail": "xmllint is not on the PATH: no Anexo 24 file can be checked against the SAT XSD, so `e-accounting catalog generate`, `balance generate`, `voucher generate` and `subledger generate` report nothing as deliverable and the seal commands refuse",
+      "fix": "install libxml2-utils (apt, apk) or libxml2 (Homebrew), then run mnemosine doctor again"
+    }
+  ],
+  "xmllint.ok": [
+    {
+      "id": "anexo24-xsd-validator-on-path",
+      "detail": "libxml version 20913"
     }
   ]
 }

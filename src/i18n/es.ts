@@ -11874,6 +11874,48 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count} de {total, plural, one {# entidad} other {# entidades}} no {count, plural, one {tiene} other {tienen}} filas en {table} ({list}) — {breaks}',
   'doctor.lookup.ok': '{rows, plural, one {# fila} other {# filas}} en {entities, plural, one {# entidad} other {# entidades}}',
   // ==== end of doctor's setup checks by key, part 2 ====
+  // ==== doctor's operation checks speak by key (MNE-001-1169, issue #1367, part 3 of MNE-001-813); see en.ts ====
+  'doctor.transport.provider': 'proveedor {provider}',
+  'doctor.transport.route': '{route, select, tunnel {por túnel SSH} local {local} other {directa}}',
+  'doctor.transport.clear': '{connection} — las credenciales y los datos viajan en claro',
+  'doctor.transport.clear_fix': 'Define DATABASE_SSL_MODE=verify-full',
+  'doctor.transport.unverified': '{connection} — cifra pero NO verifica el certificado',
+  'doctor.transport.unverified_fix': 'Define DATABASE_SSL_MODE=verify-full (o verify-ca detrás de un túnel)',
+  'doctor.tenant_isolation.off': 'la RLS no está habilitada en ninguna tabla',
+  'doctor.tenant_isolation.off_fix': '{command} (vuelve a aplicar src/database/rls-policies.sql)',
+  'doctor.tenant_isolation.bypassed':
+    'RLS habilitada en {count, plural, one {# tabla} other {# tablas}}, pero el rol "{role}" la ignora ({attribute})',
+  'doctor.tenant_isolation.bypassed_fix': 'Conéctate como mnemosine_app: ver scripts/provision-roles.sql',
+  'doctor.tenant_isolation.ok':
+    'RLS habilitada en {count, plural, one {# tabla} other {# tablas}}, y el rol "{role}" está sujeto a sus políticas',
+  'doctor.pending_work.none': 'nada en cola',
+  'doctor.pending_work.drafts': '{count, plural, one {# borrador} other {# borradores}}',
+  'doctor.pending_work.questions': '{count, plural, one {# pregunta} other {# preguntas}}',
+  'doctor.pending_work.external_ops': '{count, plural, one {# operación externa} other {# operaciones externas}}',
+  'doctor.credentials.none': 'ninguna cargada (no hace falta para operar)',
+  'doctor.credentials.none_fix': '{command}  (sólo si vas a descargar del SAT)',
+  'doctor.credentials.expired': '{count, plural, one {# cargada, y YA VENCIÓ} other {# cargadas, y la primera YA VENCIÓ}}',
+  'doctor.credentials.expired_fix': 'Renueva la e.firma en el SAT y vuelve a cargarla: {command}',
+  'doctor.credentials.expiring':
+    '{count, plural, one {# cargada, vence en} other {# cargadas, la primera vence en}} {days, plural, one {# día} other {# días}}',
+  'doctor.credentials.expiring_fix': 'Renueva la e.firma en el SAT antes de esa fecha',
+  'doctor.credentials.ok': '{count, plural, one {# vigente} other {# vigentes}}',
+  'doctor.contalink_key.unset': 'CONTALINK_API_KEY no está definida',
+  'doctor.contalink_key.unread':
+    'CONTALINK_API_KEY está definida, pero la {issue} la retiró y no se lee: cada entidad necesita su propia llave',
+  'doctor.contalink_key.unread_fix': '{command}  (opción 1, por entidad), y después quita CONTALINK_API_KEY de .env',
+  'doctor.xsd_validator.ok': 'libxml versión {version}',
+  'doctor.xsd_validator.missing':
+    'xmllint no está en el PATH: ningún archivo del Anexo 24 se puede comprobar contra el XSD del SAT, así que ' +
+    '`e-accounting catalog generate`, `balance generate`, `voucher generate` y `subledger generate` ' +
+    'no dan nada por entregable y los comandos de sellado se niegan',
+  'doctor.xsd_validator.missing_fix': 'instala libxml2-utils (apt, apk) o libxml2 (Homebrew), y vuelve a correr {command}',
+  'doctor.reopened_periods.none': 'ninguno quedó abierto',
+  'doctor.reopened_periods.open':
+    '{count, plural, one {# periodo reabierto que no se volvió a cerrar — es} other {# periodos reabiertos que no se volvieron a cerrar — el primero es}} {period} de {entity}. ' +
+    'Un periodo que se queda abierto admite pólizas que descuadrarían un cierre ya presentado.',
+  'doctor.guarantee_triggers.none': 'ningún disparador de garantía sellado: la migración 058 no ha corrido en esta base',
+  // ==== end of doctor's operation checks by key, part 3 ====
   // ==== el periodo de prueba alojado de NVIDIA (MNE-001-448, #644 P8) ====
   'providers.trial.terms.what':
     '{profile} usa el catálogo de API alojado de NVIDIA ({host}), una prueba para desarrollo y evaluación.',
