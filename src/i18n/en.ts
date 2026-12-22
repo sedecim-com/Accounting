@@ -199,6 +199,8 @@ export const EN = {
     "{payment}: --bank-amount {amount} was given, but {reason, select, functional {the payment is in the currency the books are kept in} same_currency {its bank account is kept in the payment's own currency} other {it names no bank account}}, so there is no conversion by the bank to book. Nothing was recorded; leave --bank-amount out.",
   'error.PAYMENT_ALLOCATION_NOT_FOUND.no_live_allocation':
     '{payment}: no live allocation to invoice {invoice} is waiting for its released IVA, so the amount an unapply would re-park cannot be recorded.',
+  'error.PAYMENT_ALLOCATION_NOT_FOUND.ieps_release':
+    '{payment}: no live application to bill {bill} is waiting for its released IEPS, so the amount an unapply would re-park cannot be recorded.',
   'error.PAYMENT_ALLOCATION_NOT_FOUND.release_not_recorded':
     '{payment}: {unreleased} live allocations released no IVA and {recorded} recorded it, so an unapply could not tell them from rows that never stored one.',
   'error.PAYMENT_ALREADY_POSTED.payment': "{payment} already has an entry or is not this entity's: no second one is linked.",
@@ -217,6 +219,9 @@ export const EN = {
   'error.FX_POLITICA_DESCONOCIDA.policy':
     '{policy} is "{value}" and this reader only understands {known}. Fix it with mnemosine pending.',
   'error.MISSING_ROLE_ACCOUNT.fx_revaluation': 'No account is mapped to the role "{role}" in this entity.',
+  // received-ieps-release.ts (MNE-001-495): a bill parked IEPS that a payment credits (LIEPS art. 4 fr. V)
+  'error.MISSING_ROLE_ACCOUNT.received_ieps':
+    'No account is mapped to the role "{role}" on this entity, and a bill parked IEPS that this payment makes creditable (LIEPS art. 4 fr. V). Map it with: mnemosine account map set (or check with: mnemosine doctor)',
   // ieps-cash-basis.ts: `event` is the caller's word for what causes the IEPS
   'error.MISSING_ROLE_ACCOUNT.ieps':
     'No account is mapped to the role "{role}" on this entity, and an invoice parked IEPS that this {event, select, collection {collection} unapply {unapply} other {{event}}} causes (LIEPS art. 10). Map it with: mnemosine account map set (or check with: mnemosine doctor)',
@@ -12880,6 +12885,7 @@ export const EN = {
   // across the three. Then the details that init's infrastructure step prints
   // itself, which are doctor's: the database and the migrations.
   'doctor.check.database_connection': 'Database',
+  'doctor.check.database_text_collation': 'Text order',
   'doctor.check.migrations_applied': 'Migrations',
   'doctor.check.active_legal_entities': 'Legal entities',
   'doctor.check.account_roles_seeded': 'Account roles',
@@ -12919,6 +12925,16 @@ export const EN = {
   /** `message` is the driver's, untranslated; `command` starts the database. */
   'doctor.database.no_connection': 'no connection: {message}',
   'doctor.database.fix': 'Check DATABASE_URL in .env and that PostgreSQL is running ({command})',
+  // MNE-001-786: `name` is the database's collation; `declared` and `standIn`, the two of docs/RUNBOOK.md.
+  'doctor.text_order.declared': 'sorts text as {name}, the declared collation',
+  'doctor.text_order.stand_in':
+    'sorts text with the ICU stand-in of {declared} ({standIn}): the same order, except between strings with the same letters and digits',
+  'doctor.text_order.other':
+    'sorts text as {name}, and a deployment declares {declared}: lists ordered by text can come out in another order',
+  'doctor.text_order.by_byte': 'says {name} but sorts text by byte: the C library of its system has no such order',
+  /** `clause` is SQL, the same in every language. */
+  'doctor.text_order.fix':
+    'The order is fixed when a database is created, and doctor changes nothing. To have it: CREATE DATABASE <new> {clause}, and move the data there. The steps are in docs/RUNBOOK.md, «El orden del texto de la base».',
   'doctor.migrations.unreadable': 'could not read {dir}',
   /** `list` is the first three file names; `truncated` is yes when there are more. */
   'doctor.migrations.unapplied': '{count} unapplied: {list}{truncated, select, yes {…} other {}}',

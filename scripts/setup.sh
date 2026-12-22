@@ -206,7 +206,7 @@ step_postgres() {
 # CI's databases sort text as en_US.utf8, the locale of the postgres image
 # (MNE-001-753). A cluster born with another sorts otherwise, and an ORDER BY on
 # text then passes here and fails there. The rule, the measurements behind the
-# stand-in and the same two names are in tests/integration/helpers/ci-collation.ts;
+# stand-in and the same two names are in src/database/ci-collation.ts;
 # tests/scripts/setup-script.spec.ts keeps the names equal.
 CI_COLLATION='en_US.utf8'
 CI_COLLATION_STAND_IN='en-US-u-ka-shifted-kv-symbol'
