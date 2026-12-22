@@ -888,7 +888,10 @@ describe('the panel fits its size budget and says what it leaves out (#747)', ()
   });
 
   it('past the design limit the tail is named, not cut', async () => {
-    const rows = catalogRows(300);
+    // The whole list holds about 230 keys (MNE-001-1214). Each key named in the
+    // tail takes room from the rows, so 200 more than the catalog is past the
+    // limit and still leaves more rows than the catalog has.
+    const rows = catalogRows(200);
     mockPanel(rows, fullRoleMap());
     const output = (await embarcada().run({})) as string;
 
