@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
+import { textIn, type AppError } from '../../src/utils/errors.js';
 import { query, withTransaction, closeDatabase } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
@@ -181,10 +182,15 @@ describe('sonda: la aritmética de dos lados contra Postgres', () => {
   });
 
   it('close se NIEGA mientras haya partidas sin fechar', async () => {
-    await expect(
-      cerrarSesion(entityScope(f.tenantId, f.entityId), sesionId, {}, { userId: f.userId })
-      // MNE-001-858: the finding goes into the Spanish refusal in Spanish.
-    ).rejects.toThrow(/· \[partida-sin-fechar\] 3 partida\(s\) abierta\(s\) sin fecha esperada\. Una partida sin fecha no se persigue/);
+    const refused = await cerrarSesion(entityScope(f.tenantId, f.entityId), sesionId, {}, { userId: f.userId })
+      .then(() => null, (e: unknown) => e as AppError);
+    // MNE-001-826: the refusal and the finding inside it read in one language.
+    expect(refused?.message).toMatch(
+      /^Session \S+ does not close\. Adjusted bank .*\n {2}· \[partida-sin-fechar\] 3 open item\(s\) with no expected date\..*\nMarking it "balanced"/s
+    );
+    expect(refused?.localized('es')).toMatch(
+      /^La sesión \S+ no cierra\. Banco ajustado .*\n {2}· \[partida-sin-fechar\] 3 partida\(s\) abierta\(s\) sin fecha esperada\..*\nMarcarla "balanced"/s
+    );
     const bd = await query<{ status: string; arithmetic_computed_at: string | null }>(
       `SELECT status, arithmetic_computed_at FROM reconciliation_sessions WHERE id = $1`,
       [sesionId]
@@ -225,7 +231,7 @@ describe('sonda: la aritmética de dos lados contra Postgres', () => {
   it('cerrar dos veces no es idempotente: se rehúsa', async () => {
     await expect(
       cerrarSesion(entityScope(f.tenantId, f.entityId), sesionId, {}, { userId: f.userId })
-    ).rejects.toThrow(/ya está en 'balanced'/);
+    ).rejects.toThrow(/is already in 'balanced'/);
   });
 
   it('list proyecta la variación congelada sólo cuando la aritmética consta', async () => {
@@ -270,7 +276,7 @@ describe('sonda: la aritmética de dos lados contra Postgres', () => {
         { cuenta, periodo: '2026-08' },
         { userId: f.userId }
       )
-    ).rejects.toThrow(/traslapada/);
+    ).rejects.toThrow(/which overlaps/);
   });
 
   it('el hueco de fechas contra la sesión anterior se rechaza', async () => {
@@ -288,7 +294,7 @@ describe('sonda: la aritmética de dos lados contra Postgres', () => {
         { cuenta, periodo: '2026-10' },
         { userId: f.userId }
       )
-    ).rejects.toThrow(/sin conciliar entre dos|termina el/);
+    ).rejects.toThrow(/unreconciled stretch between two|ends on/);
   });
 });
 
@@ -328,10 +334,13 @@ describe('sonda: el pase guiado se detiene antes de aprobar', () => {
     expect(r.pasos.every((p) => p.hecho)).toBe(true);
     expect(r.sesionId).not.toBeNull();
     expect(r.detenidaAntesDeAprobar).toBe(true);
-    expect(r.loQueFalta.at(-1)).toMatch(/approve/);
-    expect(r.loQueFalta.at(-1)).toMatch(/post/);
-    // MNE-001-858: what is missing names the finding in Spanish, as the rest of the list.
-    expect(r.loQueFalta).toContain(
+    expect(r.loQueFalta.at(-1)).toEqual({ key: 'bank.reconciliation.run.missing.approve_and_post' });
+    // MNE-001-826: what is missing names the finding in its reader's language, as the rest of the list.
+    expect(r.loQueFalta.map((m) => textIn(m, 'en'))).toContain(
+      '[partida-sin-fechar] 1 open item(s) with no expected date. An item with no date is not chased: ' +
+        'it ages until someone notices it.'
+    );
+    expect(r.loQueFalta.map((m) => textIn(m, 'es'))).toContain(
       '[partida-sin-fechar] 1 partida(s) abierta(s) sin fecha esperada. Una partida sin fecha no se persigue: ' +
         'envejece hasta que alguien la note.'
     );

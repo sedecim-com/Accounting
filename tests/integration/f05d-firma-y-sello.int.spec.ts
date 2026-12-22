@@ -166,7 +166,7 @@ describe('sonda: la firma', () => {
 
     await expect(
       aprobarSesion(entityScope(f.tenantId, f.entityId), sesionId, {}, { userId: f.userId })
-    ).rejects.toThrow(/segregación de funciones/);
+    ).rejects.toThrow(/segregation of duties/);
 
     // Y la fila no se movió ni a medias: el CHECK `sesion_firma_coherente` no
     // llegó siquiera a tener ocasión de rechazar media firma.
@@ -227,7 +227,7 @@ describe('sonda: la firma', () => {
   it('no se firma dos veces: el segundo hash no se escribe encima del primero', async () => {
     await expect(
       aprobarSesion(entityScope(f.tenantId, f.entityId), sesionId, {}, { userId: f.userId })
-    ).rejects.toThrow(/ya está en 'approved'/);
+    ).rejects.toThrow(/is already in 'approved'/);
   });
 });
 
@@ -388,7 +388,7 @@ describe('sonda: lo que no se contabiliza', () => {
     );
     await expect(
       contabilizarSesion(entityScope(f.tenantId, f.entityId), otra, {}, { userId: segundoUsuario })
-    ).rejects.toThrow(/sólo se contabiliza una sesión aprobada/);
+    ).rejects.toThrow(/only an approved session is posted/);
   });
 
   it('una sesión en curso no se firma: no se firma lo que nadie calculó', async () => {
@@ -401,7 +401,7 @@ describe('sonda: lo que no se contabiliza', () => {
     ).rows[0].id;
     await expect(
       aprobarSesion(entityScope(f.tenantId, f.entityId), enCurso, {}, { userId: segundoUsuario })
-    ).rejects.toThrow(/no se firma lo que todavía no cuadra/);
+    ).rejects.toThrow(/what does not add up yet is not signed/);
   });
 
   it('la sesión de otra entidad no existe para ésta: 404 y no 403', async () => {
@@ -492,14 +492,17 @@ describe('sonda: alertar, y el borrador que alguien ya aprobó', () => {
     );
     expect(r.estado).toBe('approved');
     expect(r.segregacion.coincide).toBe(true);
-    expect(r.segregacion.nota).toMatch(/quien aprueba la conciliación es quien la cerró/);
+    expect(r.segregacion.nota).toEqual({ key: 'bank.reconciliation.approve.same_person' });
 
     const rastro = await query<{ reason: string | null; new_values: { aprobador_es_preparador: boolean } }>(
       `SELECT reason, new_values FROM audit_log
         WHERE entity_id = $1 AND action = 'approve' ORDER BY timestamp DESC LIMIT 1`,
       [sesion2]
     );
-    expect(rastro.rows[0].reason).toMatch(/SoD/);
+    // The audit row keeps the language it was always stored in (MNE-001-826).
+    expect(rastro.rows[0].reason).toBe(
+      'SoD: quien aprueba la conciliación es quien la cerró (política en alertar). La coincidencia queda en la bitácora.'
+    );
     expect(rastro.rows[0].new_values.aprobador_es_preparador).toBe(true);
   });
 
