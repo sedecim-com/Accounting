@@ -9,6 +9,7 @@ import { CUSTOMER_CHECK_CASHING_SOURCE, documentRates, ORIGEN_COBRO_DE_CHEQUE } 
 import {
   entityUsesCashBasisIva, ivaReclassificationsFor, reclassRoles, resolveInvoiceMetodoPago,
 } from '../accounting/iva-cash-basis.js';
+import type { BorderRegion, BorderRegionDeclaration } from '../jurisdiction/border-region.js';
 import { saleSources, type SaleSource } from './sale-sources.js';
 import { issuedCreditNotesOfRange, negated, type NoteGapCause } from './issued-credit-notes.js';
 import { assetSalesOfRange, readAssetSaleRestoreIva, salesAwaitingCfdi, type AssetSaleRestoreIva } from './asset-sales.js';
@@ -25,6 +26,7 @@ import {
 import { PARKED_WITHHELD_VAT_ROLE } from '../accounting/withheld-vat-parking.js';
 import { backAsAdvance, HELD_RESTITUTION_TAG, keptCashOf, KEPT_RESTITUTION_TAG, restitutedCash, storedAdvanceTreatment } from '../payments/customer-advance.js';
 import {
+  borderRegionOfMonth,
   acumuladoDelDocumento,
   APPLIED_ON,
   UNDONE_ON,
@@ -2620,6 +2622,8 @@ export interface IvaWorkpaper {
     credited: string;
     balances: PriorBalance[];
   };
+  /** MNE-001-1201 · What the entity declared of its border region, and the region the month's 8 % is under. */
+  borderRegion: { ofMonth: BorderRegion | null; declared: BorderRegionDeclaration | null };
   /** The month's net movement of each IVA role account, debit positive, without the month's IVA determination (MNE-001-915). */
   ledger: Record<IvaRole, string>;
   /** MNE-001-909 · The answer to `withheld_vat_credit_month` and what the paper did with the IVA withheld to vendors. */
@@ -2647,6 +2651,11 @@ export interface IvaWorkpaperOptions {
    */
   withheldVatRemittances?: readonly WithheldVatRemittance[];
   client?: pg.PoolClient;
+}
+
+/** Whether a box of the breakdown holds anything: a refund larger than the acts is an amount too. */
+export function hasAmount(box: { base: string; iva: string }): boolean {
+  return !new Decimal(box.base).isZero() || !new Decimal(box.iva).isZero();
 }
 
 function q4(d: Decimal.Value): string {
@@ -2774,11 +2783,12 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
   }
   const override = opts.priorBalanceInFavor === undefined ? null : priorBalanceOf(opts.priorBalanceInFavor);
   const run = async (client: pg.PoolClient): Promise<IvaWorkpaper> => {
-    const { rowCount } = await client.query('SELECT 1 FROM legal_entities WHERE id = $1 AND tenant_id = $2', [
-      entityId,
-      tenantId,
-    ]);
-    if (!rowCount) throw new NotFoundError('Entidad legal', entityId);
+    const { rows: [entity] } = await client.query<{ region: BorderRegionDeclaration['region'] | null; since: string | null }>(
+      `SELECT border_region AS region, to_char(border_region_from, 'YYYY-MM-DD') AS since FROM legal_entities WHERE id = $1 AND tenant_id = $2`,
+      [entityId, tenantId]
+    );
+    if (!entity) throw new NotFoundError('Entidad legal', entityId);
+    const declaredRegion = entity.region && entity.since ? { region: entity.region, from: entity.since } : null;
     if (!(await entityUsesCashBasisIva(client, entityId))) {
       throw new ValidationError({ key: 'error.VALIDATION_ERROR.iva_workpaper.entity_without_mexican_iva' }, 'entity_id');
     }
@@ -2862,6 +2872,24 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     creditable = sumarDesgloses(creditable, receivedNotes.breakdown);
     creditableContributions.push(...receivedNotes.contributions);
     findings.push(...receivedNotes.findings);
+
+    // MNE-001-1201 · the 8 % is the border decrees': its lines are under the entity's region, by the rule of the DIOT.
+    const regionOfMonth = borderRegionOfMonth({ borderRegion: declaredRegion, periodo: { anio: year, mes: month, ...range } });
+    if (regionOfMonth === null && (hasAmount(charged.breakdown.tasa8) || hasAmount(creditable.tasa8))) {
+      const cents = (amount: string): string => new Decimal(amount).toFixed(2);
+      findings.push({
+        codigo: 'IVA-WP-BORDER-REGION-NOT-DECLARED',
+        severidad: 'aviso',
+        mensaje: {
+          key: 'filing.workpaper.iva.finding_border_region_not_declared',
+          params: {
+            chargedBase: cents(charged.breakdown.tasa8.base), chargedIva: cents(charged.breakdown.tasa8.iva),
+            creditableBase: cents(creditable.tasa8.base), creditableIva: cents(creditable.tasa8.iva),
+            declared: declaredRegion?.region ?? 'undeclared', from: declaredRegion?.from ?? '', to: range.hasta,
+          },
+        },
+      });
+    }
 
     const ledger = await roleMovements(client, tenantId, entityId, range);
     const net = (r: IvaRole): Decimal => ledger[r].debit.minus(ledger[r].credit);
@@ -2983,6 +3011,7 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
           ? proposal.balances
           : proposal.balances.map((x) => ({ ...x, creditedHere: '0.00', remnant: x.available })),
       },
+      borderRegion: { ofMonth: regionOfMonth, declared: declaredRegion },
       ledger: Object.fromEntries(ROLES.map((r) => [r, q4(net(r))])) as Record<IvaRole, string>,
       withheldVat,
       parkedVatSettled: q4(withheldLedger.settled),

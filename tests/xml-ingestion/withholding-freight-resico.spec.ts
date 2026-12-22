@@ -306,14 +306,33 @@ describe('freight VAT is withheld only on the VAT the carrier transferred', () =
     expect(withheld(c)).toEqual([['2142', 40]]);
   });
 
-  it('freight at the 8 % border rate is not computed: the declared figure stands and the classifier says why', async () => {
+  // MNE-001-1201 (#1465) · 10 000.00 at 8 %: RLIVA 3-II gives 4 % of the consideration, 400.00; RMF 2026 rule 11.9.3
+  // fr. IV, read as half the rate, 200.00. The texts do not say which, so what the carrier declares stands.
+  it.each([400, 200, 0])('freight at the 8 % border rate declaring %s: it stands, and the warning names both rules and amounts', async (declared) => {
     const calls: string[] = [];
-    const xml = cfdiOf(CARRIER, [{ code: '78101802', amount: 10000, vat: 8, vatWithheld: 400 }]);
+    const xml = cfdiOf(CARRIER, [{ code: '78101802', amount: 10000, vat: 8, vatWithheld: declared }]);
     const c = await classify(xml, readerOf(LAW, calls));
-    expect(calls).toEqual([]);
+    expect(calls).toEqual([`${WITHHOLDING_KEYS.freightVat}@2026-08-05`]);
     expect(c.verdict, c.reason).toBe('ready');
-    expect(withheld(c)).toEqual([['2142', 400]]);
-    expect(c.warnings.join('\n')).toMatch(/8 % border VAT rate: no legal_parameters row/);
+    expect(withheld(c)).toEqual(declared ? [['2142', declared]] : []);
+    const notice = c.warnings.join('\n');
+    expect(notice).toContain(`the VAT withheld the carrier declares (${declared.toFixed(2)}) is booked unchecked`);
+    expect(notice).toContain('RLIVA art. 3 fr. II sets 4 % of the consideration, 400.00 on 10000.00');
+    expect(notice).toMatch(/RMF 2026 rule 11\.9\.3 fr\. IV .* halved it would be 200\.00/);
+  });
+
+  it('next to a leg at 16 %, only the one at 8 % takes the halved reading: 5 000.00 at 16 % and 10 000.00 at 8 %', async () => {
+    const c = await classify(cfdiOf(CARRIER, [
+      { code: '78101802', amount: 10000, vat: 8, vatWithheld: 400 },
+      { code: '78101802', amount: 5000, vat: 16, vatWithheld: 200 },
+    ]), readerOf(LAW));
+    // 4 % of 15 000.00 = 600.00; 2 % of 10 000.00 + 4 % of 5 000.00 = 400.00.
+    expect(c.warnings.join('\n')).toMatch(/600\.00 on 15000\.00.*halved it would be 400\.00/);
+  });
+
+  it('freight at 16 % has no such warning', async () => {
+    const c = await classify(cfdiOf(CARRIER, [{ code: '78101802', amount: 10000, vat: 16, vatWithheld: 400 }]), readerOf(LAW));
+    expect(c.warnings.join('\n')).not.toMatch(/border/);
   });
 });
 

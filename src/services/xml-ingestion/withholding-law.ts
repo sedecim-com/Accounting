@@ -32,8 +32,12 @@ import type { CfdiFacts } from './cfdi-facts.js';
 // Freight VAT is withheld only on VAT actually transferred: zero-rated
 // international freight (LIVA 29-V) has none to withhold, and the withholding
 // never exceeds what the carrier charged. Freight at the 8 % border rate is
-// not computed: no rule in legal_parameters sets its withholding, so its
-// declared figures stand and the classifier says so.
+// not computed, because the texts do not settle it (#1465, MNE-001-1201):
+// RLIVA 3-II sets 4 % of the consideration, and RMF 2026 rule 11.9.3 fr. IV
+// sends a CFDI at that rate to the withholding rate left after the 50 %
+// credit, with no figure for freight (both quoted in
+// src/ai/docs/mexico-cfdi.md). Its declared figures stand, and
+// `borderFreightNotice` names both rules and what each would give.
 // ============================================================
 
 export const WITHHOLDING_KEYS = {
@@ -70,9 +74,35 @@ export interface WithholdingByLaw {
   basis: string;
 }
 
-/** Land freight at the 8 % border rate: its withholding is not in legal_parameters (see above). */
+/** Land freight at the 8 % border rate: the texts do not settle its withholding (see above). */
 export function isBorderRateFreight(f: CfdiFacts): boolean {
   return allConceptsIn(f, [LAND_FREIGHT_PREFIX]) && f.ivaTrasladado8 > 0;
+}
+
+/** The consideration that carries VAT: zero-rated and exempt concepts are not in the base of the freight withholding. */
+const taxedConsideration = (f: CfdiFacts): Decimal =>
+  Decimal.max(0, new Decimal(f.subtotal).minus(f.descuento).minus(f.ivaTasaCero).minus(f.importeExento));
+
+/**
+ * MNE-001-1201 · What a legal entity is told of received land freight at the 8 % border rate: what the carrier
+ * declares, the two rules and the amount each reading gives. Null for any other CFDI. The rate is the law's row.
+ */
+export async function borderFreightNotice(f: CfdiFacts, read: LegalParameterReader): Promise<string | null> {
+  if (!isBorderRateFreight(f) || f.direction !== 'recibido' || f.tipo !== 'I' || f.receptorRfc.length !== 12) return null;
+  const law = await read(WITHHOLDING_KEYS.freightVat, toCalendarDate(f.fecha));
+  const taxed = taxedConsideration(f);
+  const full = taxed.times(law.value);
+  // Only the consideration at 8 % takes the halved reading; a leg at 16 % keeps the whole rate.
+  const at8 = Decimal.min(taxed, new Decimal(f.ivaTrasladado8).div('0.08'));
+  const halved = full.minus(at8.times(law.value).div(2));
+  const percent = new Decimal(law.value).times(100).toString();
+  return (
+    `Land freight at the 8 % border VAT rate: the VAT withheld the carrier declares (${f.ivaRetenido.toFixed(2)}) is booked unchecked, ` +
+    `because the texts do not settle it. RLIVA art. 3 fr. II sets ${percent} % of the consideration, ${full.toFixed(2)} on ${taxed.toFixed(2)}; ` +
+    'RMF 2026 rule 11.9.3 fr. IV has a CFDI at this rate state the withholding rate that corresponds once the 50 % credit is applied, ' +
+    `with no figure for freight: halved it would be ${halved.toFixed(2)}. Settle it with the carrier before paying. ` +
+    `${law.key} = ${law.value} (${law.sourceUrl}).`
+  );
 }
 
 /**

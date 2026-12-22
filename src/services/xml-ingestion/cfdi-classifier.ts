@@ -16,7 +16,7 @@ import { reclassRoles } from '../accounting/iva-cash-basis.js';
 import { IEPS_DUE_ROLE, IEPS_UNCOLLECTED_ROLE } from '../accounting/ieps-cash-basis.js';
 import { RECEIVED_IEPS_CREDITABLE_ROLE, RECEIVED_IEPS_PENDING_ROLE } from '../accounting/ieps-roles.js';
 import {
-  isBorderRateFreight, isUnwithheldProfessionalFees, settleWithholding, substituteCfdiFinding,
+  borderFreightNotice, isUnwithheldProfessionalFees, settleWithholding, substituteCfdiFinding,
   unwithheldFeesPolicyOf, withholdingByLaw, withholdingMismatchPolicyOf, withholdingQualifierOf,
   WITHHOLDING_MISMATCH_POLICIES, type LegalParameterReader,
 } from './withholding-law.js';
@@ -410,9 +410,10 @@ export async function classifyParsed(
 
   // ── Withholdings the entity owes by law (MNE-001-056): the rates come from
   // `legal_parameters`, and a missing rate fails closed instead of booking none.
+  const readLaw: LegalParameterReader = opts.readLegalParameter ?? ((key, onDate) => legalParameterAt('MX', key, onDate));
   const law = await withholdingByLaw(
     facts,
-    opts.readLegalParameter ?? ((key, onDate) => legalParameterAt('MX', key, onDate)),
+    readLaw,
     feesPolicy === 'withhold_by_law' ? 'professional_fees' : undefined
   );
   const answers = opts.answers ?? {};
@@ -456,12 +457,8 @@ export async function classifyParsed(
       mismatchQuestion = withholdingMismatchQuestion(facts, settled.mismatch);
     }
   }
-  if (isBorderRateFreight(facts) && facts.direction === 'recibido' && facts.receptorRfc.length === 12) {
-    warnings.push(
-      'Land freight at the 8 % border VAT rate: no legal_parameters row sets its VAT withholding, so the ' +
-        "carrier's declared withholding is booked unchecked. Verify it against RLIVA 3-II before paying."
-    );
-  }
+  const borderFreight = await borderFreightNotice(facts, readLaw);
+  if (borderFreight) warnings.push(borderFreight);
   if (feesPolicy === 'record_as_issued') {
     warnings.push(
       'Professional fees from an individual (regime 612) recorded as issued, with no ISR withheld, by ' +

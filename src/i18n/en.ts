@@ -3025,6 +3025,9 @@ export const EN = {
   'help.asset.dispose.option.vat_treatment':
     'with --proceeds on Mexican books, how the sale stands before the VAT: exempt_land (LIVA art. 9o. fr. I), exempt_housing (fr. II) or cfdi_to_follow (taxed, fr. IV; its CFDI still to come)',
   /** IVA workpaper finding IVA-WP-ASSET-SALE-AWAITS-CFDI: `status` is pending_review or approved; `rate` the percentage of LIVA art. 1o. on `date`. */
+  // MNE-001-1201 · the 8 % of the month with no border region in force; `declared` is the service's, dates and amounts are data
+  'filing.workpaper.iva.finding_border_region_not_declared':
+    'The month has amounts at 8 % (charged {chargedBase}, IVA {chargedIva}; paid {creditableBase}, IVA {creditableIva}), the rate of the border decrees, and the entity {declared, select, undeclared {has not declared its border region} none {declared that it is in no border region} other {declared the {declared} border region only from {from}, after {to}}}. The paper settles them, but shows them under no region, and the DIOT is refused for the ones paid. Declare it with `mnemosine entity edit <entity> --border-region <northern|southern> --border-region-from <date> --border-region-evidence <aviso>`, or correct the rate of the document.',
   'filing.workpaper.asset_sale.finding_awaiting_cfdi':
     'The sale of asset {asset} on {date} for {proceeds} was recorded with --proceeds and declared cfdi_to_follow: its VAT, {vat} at {rate} % (LIVA arts. 1o. and 9o. fr. IV), is owed this month and is in neither the ledger nor this paper until a CFDI is linked to its disposal (draft {draft}, {status, select, approved {approved} other {pending review}}). Issue the CFDI of the sale (CFF art. 29) and link it: once the sale is approved, with mnemosine asset sale apply {asset} --cfdi-uuid <uuid>; while the draft waits, reject it and dispose again with --cfdi-uuid.',
   // ---- end of decision review #1505 ----
