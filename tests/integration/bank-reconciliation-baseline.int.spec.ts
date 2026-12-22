@@ -122,7 +122,7 @@ describe('bank reconciliation open --baseline', () => {
         { cuenta: account, periodo: '2026-08', baseline: { balance: '260000' } },
         { userId: f.userId }
       )
-    ).rejects.toThrow(/265000\.00[\s\S]*difieren en 5000\.00/);
+    ).rejects.toThrow(/265000\.00[\s\S]*they differ by 5000\.00/);
     expect(await sessionCount()).toBe(0);
   });
 
@@ -133,7 +133,7 @@ describe('bank reconciliation open --baseline', () => {
         { cuenta: account, periodo: '2026-08', baseline: { balance: '265000', date: '2026-08-01' } },
         { userId: f.userId }
       )
-    ).rejects.toThrow(/antes del periodo/);
+    ).rejects.toThrow(/has to be before the period/);
     expect(await sessionCount()).toBe(0);
   });
 
@@ -189,7 +189,7 @@ describe('bank reconciliation open --baseline', () => {
         { cuenta: account, periodo: '2026-09', baseline: { balance: '265600' } },
         { userId: f.userId }
       )
-    ).rejects.toThrow(/sólo la primera sesión/);
+    ).rejects.toThrow(/declared only in the first session/);
 
     const september = await abrirSesion(
       scope(),

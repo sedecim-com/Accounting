@@ -355,6 +355,7 @@ export async function planDeDepreciacion(
       calendar: calendario,
       index: indice,
       posted: postedMonthsOf(posted.get(asset.id), tipoDeCalendario, inicioServicio),
+      opening: asset.opening_accumulated_depreciation,
     });
     if (!fila) {
       omitir(
