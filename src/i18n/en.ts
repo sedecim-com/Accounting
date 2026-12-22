@@ -1698,6 +1698,16 @@ export const EN = {
   'help.asset.create.option.macrs_class':
     'MACRS recovery class, required when either method is macrs: {classes} (IRS Pub. 946, Table A-1)',
   // ---- end of MNE-001-989 ----
+  // ---- MNE-001-916 · an automobile deducts up to the cap of LISR art. 36 fr. II (issue #1069) ----
+  /** `kinds` lists the propulsions `asset create --automobile` takes. */
+  'help.asset.create.option.automobile':
+    'the asset is an automobile, by propulsion ({kinds}): its tax depreciation applies the rate to its cost up to the cap of LISR art. 36 fr. II in force on the acquisition date (175,000.00; 250,000.00 electric or hybrid since 2017). Leave it out for a truck, and for a car of a car-rental business used only for renting',
+  /** `value` is what was typed; `kinds` lists the propulsions. */
+  'error.VALIDATION_ERROR.asset.automobile_kind_unknown':
+    '--automobile "{value}" is not a propulsion this register knows. The kinds are {kinds}. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.automobile_not_mexican':
+    '--automobile applies the cap of LISR art. 36 fr. II, which is Mexican law, and this entity does not keep Mexican books. Nothing was written.',
+  // ---- end of MNE-001-916 ----
   // ---- MNE-001-990 · a United States entity is born with its asset classes; the LISR seed refuses (issue #124) ----
   /** `country` is the entity's declared country. `asset category seed` on an entity of neither Mexican books nor the United States. */
   'error.VALIDATION_ERROR.asset.category_seed_no_law':
