@@ -116,12 +116,12 @@ describe('the table', () => {
       if (z) count[`${z.name} ${z.winter}/${z.summer}`] = (count[`${z.name} ${z.winter}/${z.summer}`] ?? 0) + 1;
     }
     expect(count).toEqual({
-      'Tiempo del Centro -6/-6': 81_888,
-      'Tiempo del Pacífico -7/-7': 7_990,
-      'Tiempo del Sureste -5/-5': 1_000,
-      'Tiempo del Noroeste -8/-7': 2_000,
-      'Tiempo del Centro en Frontera -6/-5': 2_040,
-      'Tiempo del Centro en Frontera -6/-7': 830,
+      'Central -6/-6': 81_888,
+      'Pacific -7/-7': 7_990,
+      'Southeast -5/-5': 1_000,
+      'Northwest -8/-7': 2_000,
+      'Central, border -6/-5': 2_040,
+      'Central, border -6/-7': 830,
     });
   });
 });

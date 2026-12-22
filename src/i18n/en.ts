@@ -1143,7 +1143,7 @@ export const EN = {
     'the tax regime of {entity} (the issuer\'s RegimenFiscal), set with `mnemosine entity edit {entity} --tax-regime <code>`',
   'payroll.cfdi.party.entity_postal_code':
     'the fiscal postal code of {entity} (the LugarExpedicion), set with `mnemosine entity edit {entity} --tax-postal-code <cp>`',
-  // MNE-001-768 (#1340): the zone of LugarExpedicion gives the hour of Fecha, so a code without one has no Fecha.
+  // MNE-001-768 (#1340): the zone of the place of issue gives the hour the CFDI states, so a code without one has no date to state.
   'payroll.cfdi.party.entity_postal_code_unknown':
     'the fiscal postal code of {entity} is "{value}" (the LugarExpedicion), which the SAT\'s catalogue does not list with a ' +
     'time zone, so the local time of Fecha is not known, corrected with `mnemosine entity edit {entity} --tax-postal-code <cp>`',
