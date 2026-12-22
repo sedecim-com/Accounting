@@ -27,6 +27,11 @@
 -- inside the entity, at `bill create`, `bill line set` and `bill approve`.
 -- `inventory_movements` stays append-only: a column adds no grant.
 --
+-- THE KEYS OF THE TWO NEW LINKS ARE NOT VALID. The column is born NULL in every row, so there is nothing
+-- to check, and new rows are always checked. Validating it would read a table
+-- under FORCE ROW LEVEL SECURITY, which stops mnemosine_owner with 42501 on a
+-- database already migrated once (docs/migraciones.md, «El piso»).
+--
 -- WHAT IT DOES TO EXISTING DATA: nothing. Both columns are born NULL, and no
 -- `cost_adjustment` has a bill line as its source.
 --
@@ -37,7 +42,7 @@
 
 ALTER TABLE bill_lines
     ADD COLUMN landed_bill_line_id UUID,
-    ADD CONSTRAINT fk_bill_lines_landed FOREIGN KEY (landed_bill_line_id) REFERENCES bill_lines (id),
+    ADD CONSTRAINT fk_bill_lines_landed FOREIGN KEY (landed_bill_line_id) REFERENCES bill_lines (id) NOT VALID,
     ADD CONSTRAINT ck_bill_lines_landed_is_no_receipt
         CHECK (landed_bill_line_id IS NULL OR (item_id IS NULL AND landed_bill_line_id <> id));
 
@@ -53,7 +58,7 @@ ALTER TABLE inventory_movements
     ),
     ADD CONSTRAINT ck_inventory_movements_late_cost_adds CHECK (lands_on_movement_id IS NULL OR value > 0),
     ADD CONSTRAINT fk_inventory_movements_lands_on FOREIGN KEY (lands_on_movement_id, item_id)
-        REFERENCES inventory_movements (id, item_id);
+        REFERENCES inventory_movements (id, item_id) NOT VALID;
 
 CREATE INDEX idx_inventory_movements_lands_on
     ON inventory_movements (lands_on_movement_id) WHERE lands_on_movement_id IS NOT NULL;
