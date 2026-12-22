@@ -1886,14 +1886,14 @@ export const EN = {
   'error.VALIDATION_ERROR.payroll.cfdi_subsidy_outside_regime':
     'The paycheck of employee {employee} was not stamped: it causes an employment subsidy of {caused}, {cash} of it handed over in cash, and ' +
     'their TipoRegimen {regime} cannot declare one (NOM106: only the regime 02 states TipoOtroPago 002). If they are a wage earner, correct ' +
-    'their record with `mnemosine employee edit {employee} --sat-contract <key> --sat-regime 02`. If they are not, the subsidy was not ' +
-    'theirs: correct their contract and calculate the run again with `mnemosine pay-run calculate`, which a run already approved does ' +
-    'not allow. Nothing was sent to the PAC and nothing was written.',
+    'their record with `mnemosine employee edit {employee} --sat-contract <key> --sat-regime 02` and stamp again. If they are not, the ' +
+    'subsidy was not theirs and less ISR was withheld than was due: this run is already approved, no command calculates it again or voids ' +
+    'it, and its receipt cannot be stamped here. The next run causes no subsidy for them. Nothing was sent to the PAC and nothing was written.',
   'payroll.employee.edit.number_taken': 'The employee number "{number}" already belongs to another employee of this firm. Nothing was written.',
   'help.employee.edit.option.sat_contract':
     'SAT contract type (c_TipoContrato), 01 to 10 or 99; from the next run it also decides the IMSS quotas and the employment subsidy (01 to 08 have them)',
   'help.employee.edit.option.sat_regime':
-    'SAT regime (c_TipoRegimen), 02 to 13 or 99: 02, 03 or 04 with a contract 01 to 08, 05 to 99 with the others',
+    'SAT regime (c_TipoRegimen), 02 to 13 or 99: 02, 03 or 04 with a contract 01 to 08, 05 to 99 with the others; from the next run, only 02 has the employment subsidy',
   'help.employee.edit.option.number': 'a new employee number, unique in the firm; the payroll CFDI takes 15 characters with no vertical bar',
   // ---- end of MNE-001-1039 ----
   // ---- MNE-001-1029 · the payroll CFDI states SalarioDiarioIntegrado (issue #92) ----

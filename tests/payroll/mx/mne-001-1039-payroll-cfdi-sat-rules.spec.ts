@@ -169,7 +169,8 @@ describe('MNE-001-1039 · the employment subsidy outside regime 02 (NOM106)', ()
     expect(err.message).toContain('180.00');
     expect(err.message).toContain('TipoRegimen 09');
     expect(err.message).toContain('mnemosine employee edit E-1039 --sat-contract <key> --sat-regime 02');
-    expect(err.message).toContain('mnemosine pay-run calculate');
+    // A stamp only reaches an approved run, which no command calculates again (MNE-001-1230).
+    expect(err.message).toContain('no command calculates it again or voids it');
     expect(mockStamp).not.toHaveBeenCalled();
   });
 

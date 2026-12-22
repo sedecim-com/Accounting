@@ -252,6 +252,14 @@ export const MX_STATE_KEYS: readonly string[] = [
  */
 export const SUBORDINATE_CONTRACTS = /^0[1-8]$/;
 
+/**
+ * c_TipoRegimen 02: wages, LISR art. 94 fr. I included. It is the only regime
+ * whose receipt may declare the employment subsidy (NOM106) and so the only
+ * one whose paycheck causes it (#1340, MNE-001-1230). An employee with no
+ * regime recorded is taken as 02.
+ */
+export const WAGES_REGIME = '02';
+
 /** c_TipoContrato and c_TipoRegimen, as the vendored catNomina.xsd enumerates them; a spec holds them equal to it. */
 export const CONTRACT_TYPE_KEYS: readonly string[] = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '99'];
 export const REGIME_TYPE_KEYS: readonly string[] = [
