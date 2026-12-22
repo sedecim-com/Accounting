@@ -37,7 +37,7 @@ import { PoliciesSection } from '../../../src/cli/init/s4-policies.js';
 import { resolveEntity } from '../../../src/ai/context.js';
 import { seedPolicies, listPending, resolvePolicy } from '../../../src/services/policy/policy-service.js';
 import { previewFor } from '../../../src/services/policy/policy-preview.js';
-import { t } from '../../../src/i18n/index.js';
+import { resetLanguage, setLanguage, t } from '../../../src/i18n/index.js';
 
 const ENTITY = {
   entityId: 'e1', entityName: 'Acme MX', tenantId: 't1',
@@ -93,6 +93,7 @@ beforeEach(() => {
 afterEach(() => {
   rl?.close();
   rl = undefined;
+  resetLanguage();
 });
 
 /** Runs the policy section against a real readline and returns what it printed. */
@@ -156,5 +157,25 @@ describe('askLine tells Enter from end of input', () => {
   it('is null without asking in --yes mode', async () => {
     const ctx = makeSectionContext(null, { yes: true }, {}, () => undefined);
     await expect(ctx.askLine!('Line? ')).resolves.toBeNull();
+  });
+});
+
+describe('confirm asks with the suffix the kernel builds, in the language of the user (MNE-001-811)', () => {
+  /** The prompts `confirm` writes, and what Enter answers to each of its two defaults. */
+  async function ask(language: 'en' | 'es') {
+    setLanguage(language);
+    const asked: string[] = [];
+    const line = { question: (prompt: string) => { asked.push(prompt); return Promise.resolve(''); } };
+    const ctx = makeSectionContext(line as unknown as readline.Interface, {}, {}, () => undefined);
+    const enter = [await ctx.confirm('  Q?'), await ctx.confirm('  Q?', true), await ctx.confirm('  Q?', false)];
+    return { asked, enter };
+  }
+
+  it('under es-MX: [S/n] and [s/N], and Enter takes the default it announces', async () => {
+    expect(await ask('es')).toEqual({ asked: ['  Q? [S/n] ', '  Q? [S/n] ', '  Q? [s/N] '], enter: [true, true, false] });
+  });
+
+  it('under en-US the question is byte for byte the one of before', async () => {
+    expect(await ask('en')).toEqual({ asked: ['  Q? [Y/n] ', '  Q? [Y/n] ', '  Q? [y/N] '], enter: [true, true, false] });
   });
 });

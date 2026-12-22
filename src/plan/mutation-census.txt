@@ -46,6 +46,7 @@ mirror	memory	E0.0 cli-yes-no-prompt-built-by-kernel	src/cli/pay-run-command.ts	
 mirror	memory	E0.0 cli-yes-no-prompt-built-by-kernel	src/cli/kernel/confirmacion.ts	kernel-off-the-catalogue: the kernel hard-codes the suffix and Spanish goes back to [y/N]
 mirror	memory	E0.0 cli-yes-no-prompt-built-by-kernel	src/i18n/es.ts	suffix-twice: a catalogue key carries its own suffix again and prints it twice once wrapped
 mirror	memory	E0.0 cli-yes-no-prompt-built-by-kernel	src/cli/mnemosine.ts	default-yes-back-in-a-leaf: the first-run prompt writes [Y/n] by hand again and a Spanish user reads an English suffix
+mirror	memory	E0.0 cli-yes-no-prompt-built-by-kernel	src/cli/init-command.ts	suffix-split: the confirm of init writes the brackets in one literal and the letters in another, as it did before MNE-001-811
 mirror	memory	E0.0 cli-family-report-speaks-by-key	src/cli/cashflow-reconcile-command.ts	string-back-in-the-code: the tie note is written in Spanish in the leaf again, and its key is left unread
 mirror	memory	E0.0 cli-family-report-speaks-by-key	docs/language-baseline.json	ground-given-back: the breakdown records a Spanish string in the family again
 mirror	memory	E0.0 cli-family-report-speaks-by-key	src/cli/cashflow-command.ts	console-prose: the leaf prints a sentence from the code, outside the catalogue
@@ -882,6 +883,7 @@ anchor	src/plan/criteria/e0-0.ts	de: 'p.cyan(yesNoPrompt(question))',
 anchor	src/plan/criteria/e0-0.ts	de: "t('confirm_yes_no_suffix')",
 anchor	src/plan/criteria/e0-0.ts	de: "'¿Dar de alta al proveedor {name} (RFC {rfc})?'",
 anchor	src/plan/criteria/e0-0.ts	de: "yesNoPrompt(t('root.setup.run_now'), 'yes')",
+anchor	src/plan/criteria/e0-0.ts	de: "yesNoPrompt(prompt, defaultYes ? 'yes' : 'no')",
 anchor	src/plan/criteria/e0-0.ts	de: "t('report.cashflow_reconcile.ties')",
 anchor	src/plan/criteria/e0-0.ts	de: '"perFile": {',
 anchor	src/plan/criteria/e0-0.ts	de: "throw usageError({ key: 'report.cashflow.gross_unavailable' });",

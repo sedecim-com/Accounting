@@ -1529,7 +1529,9 @@ export const E0_0: Criterio[] = [
     // compiler's tree tells a literal from a comment without guessing.
     //
     // FOUR CHECKS, one per way of losing the ground:
-    //   1. no literal in `src/cli/**` (kernel included) carries the suffix;
+    //   1. no literal in `src/cli/**` (kernel included) carries the suffix, nor
+    //      its letters alone: init's `confirm` put `Y/n` in one literal and the
+    //      brackets in the template around it, and nobody saw it (MNE-001-811);
     //   2. the kernel reads it from the catalogue;
     //   3. in each catalogue the suffix lives in its own key and nowhere else,
     //      or a key that carries it prints it twice once wrapped;
@@ -1541,6 +1543,7 @@ export const E0_0: Criterio[] = [
       // MNE-001-219 widened it to the default-yes form, [Y/n] / [S/n], which the
       // first-run prompt of the root family asks with.
       const SUFFIX = /\[(?:[ys]\/N|[YS]\/n)\]/;
+      const LETTERS = /(?<![\p{L}\d])(?:[ys]\/N|[YS]\/n)(?![\p{L}\d])/u;
       const KEY = 'confirm_yes_no_suffix';
       const KEY_DEFAULT_YES = 'confirm_yes_no_suffix_default_yes';
       const KERNEL_KEYS = [KEY, KEY_DEFAULT_YES];
@@ -1590,7 +1593,7 @@ export const E0_0: Criterio[] = [
         const sf = trees.get(rel)!;
         walk(sf, (n) => {
           const text = literalPieces(n);
-          if (text !== undefined && SUFFIX.test(text)) handWritten.push(`${rel}:${lineOf(sf, n)}`);
+          if (text !== undefined && LETTERS.test(text)) handWritten.push(`${rel}:${lineOf(sf, n)}`);
           if (
             rel !== KERNEL &&
             ts.isCallExpression(n) &&
@@ -1703,6 +1706,12 @@ export const E0_0: Criterio[] = [
         de: "yesNoPrompt(t('root.setup.run_now'), 'yes')",
         a: "'Run setup now? [Y/n] '",
         porque: 'default-yes-back-in-a-leaf: the first-run prompt writes [Y/n] by hand again and a Spanish user reads an English suffix',
+      },
+      {
+        archivo: 'src/cli/init-command.ts',
+        de: "yesNoPrompt(prompt, defaultYes ? 'yes' : 'no')",
+        a: "`${prompt} [${defaultYes ? 'Y/n' : 'y/N'}] `",
+        porque: 'suffix-split: the confirm of init writes the brackets in one literal and the letters in another, as it did before MNE-001-811',
       },
     ],
   },
