@@ -8,7 +8,7 @@ import { config } from '../../src/config/index.js';
 import { closeDatabase, withTenant } from '../../src/database/connection.js';
 import { applyMigrations } from '../../src/database/migrate.js';
 import { LEDGER_CHECK_NAMES, runLedgerChecks } from '../../src/services/accounting/ledger-checks.js';
-import { createDatabaseSortingAsCi } from './helpers/ci-collation.js';
+import { createDatabaseSortingAsCi } from '../../src/database/ci-collation.js';
 import { contractBreaches, readLiveSchema } from './helpers/schema-contract.js';
 
 /**
