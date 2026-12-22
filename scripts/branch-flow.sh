@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # The promotion flow of ADR-0008 (docs/adr/0008-develop-release-branches.md):
 # feature -> develop -> release -> main. A pull request to release comes from
-# develop, and one to main comes from release; any other base takes work
+# develop, and one to main comes from release; both also take a hotfix/* branch,
+# the urgent fix born from the last release's tag. Any other base takes work
 # branches and is not judged here.
 #
 # Run by the CI job «Branch flow» on every pull request, with the refs of the
 # event passed through `env:` (never interpolated into the shell line: a branch
 # name is written by whoever opens the pull request). The head repository is
-# compared too, so a fork's branch that is merely named develop or release does
-# not pass.
+# compared too, so a fork's branch that is merely named develop, release or
+# hotfix/* does not pass.
 #
-# NOTE: there is no hotfix path yet. ADR-0008 left it undecided and MNE-001-964
-# asks the owner; if hotfix/* is adopted, it is allowed here, in the same change
-# that amends the ADR.
+# NOTE(MNE-001-964): the script judges the name of a hotfix/* branch, not where
+# it was born nor whether it carries only the fix; that is the review's to see.
 #
 #   BASE_REF  HEAD_REF  BASE_REPO  HEAD_REPO   from github.event.pull_request
 #
@@ -36,14 +36,17 @@ case "$BASE_REF" in
     ;;
 esac
 
-if [ "$HEAD_REF" != "$expected" ]; then
-  echo "branch-flow: refused. By $ADR a pull request to $BASE_REF comes from $expected; this one comes from $HEAD_REF." >&2
-  echo "Work branches go to develop; release is cut from develop and main receives only release." >&2
-  exit 1
-fi
+case "$HEAD_REF" in
+  "$expected" | hotfix/?*) ;;
+  *)
+    echo "branch-flow: refused. By $ADR a pull request to $BASE_REF comes from $expected or from hotfix/*; this one comes from $HEAD_REF." >&2
+    echo "Work branches go to develop; release is cut from develop, and main receives release or an urgent fix born from the last tag." >&2
+    exit 1
+    ;;
+esac
 
 if [ "${HEAD_REPO:-}" != "${BASE_REPO:-}" ]; then
-  echo "branch-flow: refused. By $ADR a pull request to $BASE_REF comes from $expected of this repository (${BASE_REPO:-unknown}); this one comes from $HEAD_REF of ${HEAD_REPO:-unknown}." >&2
+  echo "branch-flow: refused. By $ADR a pull request to $BASE_REF comes from $expected or hotfix/* of this repository (${BASE_REPO:-unknown}); this one comes from $HEAD_REF of ${HEAD_REPO:-unknown}." >&2
   exit 1
 fi
 
