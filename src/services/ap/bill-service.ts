@@ -19,6 +19,7 @@ import { assertEntityAdministrator } from '../accounting/account-service.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { freeCfdiOfVoidedBill } from '../xml-ingestion/voided-bill-cfdi.js';
 import { functionalCurrencyOf } from '../accounting/moneda-origen.js';
+import { attestBillInventory, checkItemLines, receiveApprovedBill, reverseBillReceipts, type BillInventory } from '../inventory/bill-receipts.js';
 
 // ============================================================
 // VENDOR BILLS — domain service
@@ -437,6 +438,8 @@ export async function createBill(input: CreateBillInput, opts: CreateBillOptions
     const stated = computed.lines.filter((l) => l.iva_credit_destination != null);
     for (const l of stated) knownDestination(l.iva_credit_destination);
     if (stated[0]) await assertEntityAdministrator(client, input.created_by, input.entity_id, `line ${stated[0].line_number}`);
+    // MNE-001-1206: a line that names an item posts to that item's inventory account, refused here naming both.
+    await checkItemLines(client, input.entity_id, computed.lines);
     // MNE-001-953: a vendor's invoice number enters once; `refuse` throws here, before any write.
     const duplicate = await guardVendorInvoice(client, {
       entityId: input.entity_id, vendorId: input.vendor_id, invoiceNumber: input.vendor_invoice_number,
@@ -620,6 +623,8 @@ export interface ApproveBillResult {
   deductibilityFindings: CashDeductibilityFinding[];
   /** MNE-001-953 · under `duplicate_vendor_bill = warn`, the live bills of the vendor with the same invoice number. */
   duplicateInvoice: DuplicateVendorInvoice | null;
+  /** MNE-001-1206 · the receipts of the lines that name an item, and what they re-costed; null when none does. */
+  inventory: BillInventory | null;
   /** True when everything above was computed and then rolled back. */
   dryRun: boolean;
 }
@@ -702,6 +707,12 @@ export async function approveBill(
         [id]
       );
       const entry = await postBillEntry(client, approved, linesResult.rows, userId);
+      // MNE-001-1206: the lines that name an item enter the subledger at what they posted, in this transaction.
+      const inventory = entry && linesResult.rows.some((l) => l.item_id)
+        ? await receiveApprovedBill(client, { tenantId: await tenantDe(client, approved.entity_id), entityId: approved.entity_id }, {
+            entry: { id: entry.id, entry_date: toCalendarDate(entry.entry_date) }, lines: linesResult.rows,
+          }, userId)
+        : null;
 
       let entryLines: Array<Record<string, unknown>> = [];
       if (entry) {
@@ -757,12 +768,14 @@ export async function approveBill(
         attestation: entry ? { entityId: approved.entity_id, entryId: entry.id } : null,
         deductibilityFindings,
         duplicateInvoice,
+        inventory,
       };
       // Everything above really happened; throwing is what undoes it. A
       // preview that ran the engine cannot disagree with the engine.
       if (dryRun) throw new DryRunRollback(out);
       return out;
     });
+    attestBillInventory(payload.inventory);
     return { ...payload, dryRun: false };
   } catch (err) {
     if (err instanceof DryRunRollback) return { ...err.payload, dryRun: true };
@@ -803,6 +816,8 @@ export interface VoidBillResult {
   mirrorLines: Array<{ account_code: string; account_name: string; debit_amount: string | null; credit_amount: string | null }>;
   /** Fire attestEntryAsync with this AFTER the transaction commits. */
   attestation: { entityId: string; entryId: string } | null;
+  /** MNE-001-1206 · the reversals of the bill's receipts, and what they re-costed; null when it had none. */
+  inventory: BillInventory | null;
   dryRun: boolean;
 }
 
@@ -915,6 +930,9 @@ export async function voidBill(id: string, userId: string, opts: VoidBillOptions
         }
       }
 
+      // MNE-001-1206: the purchase did not happen; its receipts are reversed on the mirror's day, and that re-costs.
+      const inventory = mirror ? await reverseBillReceipts(client, ctx, id, mirror, userId) : null;
+
       const voided = await client.query<Bill>(
         `UPDATE bills SET status = 'void', amount_due = 0, updated_at = NOW()
           WHERE id = $1 AND entity_id = $2 AND status = $3 AND amount_paid = 0
@@ -948,10 +966,12 @@ export async function voidBill(id: string, userId: string, opts: VoidBillOptions
         mirror,
         mirrorLines: lines?.rows ?? [],
         attestation: mirror?.posted ? { entityId: opts.entityId, entryId: mirror.id } : null,
+        inventory,
       };
       if (opts.dryRun) throw new VoidDryRunRollback(out);
       return out;
     });
+    attestBillInventory(payload.inventory);
     return { ...payload, dryRun: false };
   } catch (err) {
     if (err instanceof VoidDryRunRollback) return { ...err.payload, dryRun: true };
