@@ -280,6 +280,14 @@ describe('queryTrialBalanceRows', () => {
     expect(sql(1)).toMatch(/AND NOT \(je\.entry_type = 'closing'/);
   });
 
+  it('leaves every reversed entry and every reversal out when asked (MNE-001-849)', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [] });
+    await queryTrialBalanceRows(ENTITY, { sinceDate: '2026-01-01', untilDate: '2026-12-31' });
+    expect(sql(0)).not.toMatch(/reversed_by_entry_id/);
+    await queryTrialBalanceRows(ENTITY, { sinceDate: '2026-01-01', untilDate: '2026-12-31', excludeReversedPairs: true });
+    expect(sql(1)).toMatch(/je\.status = 'posted' AND je\.entry_date >= \$2 AND je\.entry_date <= \$3 AND je\.reversed_by_entry_id IS NULL AND NOT je\.is_reversal\)/);
+  });
+
   it('keeps zero-activity accounts: a missing row is not a zero balance', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [] });
     await queryTrialBalanceRows(ENTITY);
