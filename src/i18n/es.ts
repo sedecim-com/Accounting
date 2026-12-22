@@ -192,6 +192,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.ALREADY_REVERSED': 'La póliza {entry} ya tiene reversión — revertirla otra vez corrompería los saldos',
   'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR':
     'La póliza {entry} es de un documento ({source}): reversarla o anularla sola regresaría el mayor con el documento intacto, y la DIOT y el papel del IVA lo seguirían contando. Corrígela desde el documento con mnemosine {command}, que reversa esta póliza junto con él. No se escribió nada.',
+  'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR.credit_note_cost':
+    'La póliza {entry} es el costo de las unidades que regresó una nota de crédito: reversarla sola dejaría las unidades en el artículo y su costo fuera de la cuenta de inventario. Reversa la póliza de la propia nota de crédito; eso vuelve a sacar las unidades y reversa esta póliza con ella. No se escribió nada.',
   'error.ASSET_CARD_NOT_REFRESHED':
     'La póliza {entry} es de depreciación y su activo no está en esta entidad: la reversión no se aplicó',
   'error.ALREADY_VOID': 'La póliza ya está anulada',
@@ -1445,6 +1447,18 @@ export const ES: Record<keyof typeof EN, string> = {
   'inventory.invoice.cost_posted': 'Costo de ventas: póliza {entry} del {date}, {amount}',
   'inventory.invoice.uncosted': 'Línea {line} ({item}): se vendió antes de que el artículo tuviera costo, así que no posteó costo; la compra que cubra sus {quantity} unidades la costea',
   'inventory.invoice.uncovered': 'Línea {line} ({item}): {quantity} unidades vendidas más allá de lo que hay en existencia, al costo actual; la compra que las cubra recostea la venta',
+  'inventory.return.spec_invalid': '--return "{spec}" no es <línea>=<cantidad>: el número de la línea de la factura y las unidades que regresan, como en --return 1=4',
+  'inventory.return.needs_devolucion': 'Sólo una nota de tipo devolucion ligada a su factura (--invoice) regresa unidades; ésta es de tipo {type}. No se escribió nada.',
+  'inventory.return.line_twice': 'La línea {line} aparece dos veces entre las unidades que regresan: suma sus unidades. No se escribió nada.',
+  'inventory.return.quantity_invalid': 'Línea {line}: "{quantity}" no es una cantidad devuelta; es un número mayor que cero con hasta cuatro decimales. No se escribió nada.',
+  'inventory.return.no_sale': 'La línea {line} de {invoice} no tiene registrada la venta de un artículo (la factura no tiene esa línea, no está emitida, se emitió antes de que se costearan los artículos, o la línea no nombra ninguno), así que no hay unidades que regresar. Quita esa línea. No se escribió nada.',
+  'inventory.return.sale_undone': 'Línea {line} de {invoice}: su venta ya se deshizo al anular la factura, y sus unidades regresaron entonces. No se escribió nada.',
+  'inventory.return.before_sale': 'La línea {line} de {invoice} se vendió el {sold} y la nota de crédito tiene fecha {date}: las unidades no regresan antes de salir. No se escribió nada.',
+  'inventory.return.exceeds': 'La línea {line} de {invoice} ({item}) vendió {sold} unidades y quedan {left} por devolver, contando las notas en borrador: {quantity} son demasiadas. No se escribió nada.',
+  'inventory.return.line': 'Línea {line} ({item}): {quantity} unidades de regreso al inventario en {cost}',
+  'inventory.return.cost_posted': 'Costo de las unidades devueltas: póliza {entry} del {date}, {amount}',
+  'inventory.void.units_returned': '{invoice} no se anula: {notes} ya regresó unidades de su línea {line} ({item}), y la anulación las regresaría otra vez. Reversa primero la póliza de esa nota de crédito (mnemosine entry reverse), o devuelve el resto con otra nota. No se escribió nada.',
+  'inventory.void.cost_reversed': 'Costo de ventas reversado: póliza {entry} del {date}, {amount}',
   'help.inventory.receipt.description': 'Entradas al inventario: las compras de un artículo, desde los gastos que las reconocieron',
   'help.inventory.receipt.record.description': 'Da entrada al inventario a una línea de un gasto posteado que fue a la cuenta de inventario del artículo; no se postea nada por ella',
   'help.inventory.receipt.record.option.bill': 'el gasto: su número o el folio del proveedor',
@@ -10143,7 +10157,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.invoice.issue.argument.ref': 'folio de la factura o id',
   'help.invoice.issue.option.json': 'salida en JSON',
   'help.invoice.void.description':
-    'Anula una factura local y revierte su póliza; se niega si su CFDI no consta cancelado o tiene cobro aplicado',
+    'Anula una factura local y revierte su póliza y la de su costo de ventas; se niega si su CFDI no consta cancelado o tiene cobro aplicado',
   'help.invoice.void.argument.ref': 'folio de la factura o id',
   'help.invoice.void.option.json': 'salida en JSON',
   'help.invoice.edit.description':
@@ -10273,6 +10287,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.credit_note.create.option.invoice':
     'la factura que acredita esta nota (recomendado: de ella depende el lado del IVA)',
   'help.credit_note.create.option.customer': 'el cliente, cuando no hay factura ligada',
+  'help.credit_note.create.option.return': 'unidades que regresan al inventario al emitir la nota, como <línea de la factura>=<cantidad>; repetible',
   'help.credit_note.create.option.relates_to': 'UUID del CFDI original, cuando la factura no está en el sistema',
   'help.credit_note.create.option.date':
     'fecha del crédito (AAAA-MM-DD); por omisión, hoy en la zona de la política zona_horaria',
@@ -10287,7 +10302,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.credit_note.list.option.open':
     'sólo las notas emitidas con saldo por aplicar (el crédito vigente del cliente)',
   'help.credit_note.issue.description':
-    'Emite la nota: postea cargo a devoluciones + cargo al IVA / abono a clientes. No timbra',
+    'Emite la nota: postea cargo a devoluciones + cargo al IVA / abono a clientes, y regresa a su costo las unidades que devuelve. No timbra',
   'help.credit_note.issue.argument.ref': 'número o id de la nota de crédito',
   'help.credit_note.issue.option.json': 'salida en JSON',
   'help.credit_note.apply.description':
@@ -12330,7 +12345,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'inventory.costing.recost_target_unknown':
     'El recosteo {movement} corrige {target}, que no es un movimiento de este artículo que pueda corregir.',
   'inventory.costing.reversal_target_unknown':
-    'La reversa {movement} devuelve {target}, que no es una entrada de este artículo que pueda devolver entera (una vez, con su propia cantidad y valor).',
+    'La reversa {movement} devuelve {target}, que no es una entrada, venta o devolución de este artículo que pueda devolver entera (una vez, con su propia cantidad y valor).',
   'inventory.costing.return_sale_unknown': 'La devolución {movement} revierte {sale}, que no es una venta de este artículo.',
   'inventory.costing.return_before_sale': 'La devolución {movement} tiene fecha anterior a la venta {sale} que revierte.',
   'inventory.costing.return_exceeds_sale':

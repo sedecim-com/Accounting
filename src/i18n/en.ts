@@ -249,6 +249,8 @@ export const EN = {
   // MNE-001-952: a document's entry is corrected by its document. {source} is the entry's source_type.
   'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR':
     'Entry {entry} belongs to a document ({source}): reversing or voiding it alone would move the ledger back while the document stays as it was, still counted by the DIOT and the IVA paper. Correct it through the document with mnemosine {command}, which reverses this entry with it. Nothing was written.',
+  'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR.credit_note_cost':
+    'Entry {entry} is the cost of the units a credit note brought back: reversing it alone would leave the units in the item and their cost out of the inventory account. Reverse the entry of the credit note itself; that takes the units back out and reverses this entry with it. Nothing was written.',
   'error.ASSET_CARD_NOT_REFRESHED':
     'Entry {entry} is a depreciation entry and its asset is not in this entity: the reversal was not posted',
   'error.ALREADY_VOID': 'Journal entry is already voided',
@@ -1696,6 +1698,18 @@ export const EN = {
   'inventory.invoice.cost_posted': 'Cost of sales: entry {entry} of {date}, {amount}',
   'inventory.invoice.uncosted': 'Line {line} ({item}): sold before the item ever had a cost, so it posted no cost; the purchase that covers its {quantity} units costs it',
   'inventory.invoice.uncovered': 'Line {line} ({item}): {quantity} units sold beyond what the item holds, at its current cost; the purchase that covers them re-costs the sale',
+  'inventory.return.spec_invalid': '--return "{spec}" is not <line>=<quantity>: the number of the invoice line and the units that come back, as in --return 1=4',
+  'inventory.return.needs_devolucion': 'Only a note of type devolucion tied to its invoice (--invoice) brings units back; this one is of type {type}. Nothing was written.',
+  'inventory.return.line_twice': 'Line {line} appears twice among the units returned: add its units up. Nothing was written.',
+  'inventory.return.quantity_invalid': 'Line {line}: "{quantity}" is not a quantity returned; it is a number above zero with up to four decimals. Nothing was written.',
+  'inventory.return.no_sale': 'Line {line} of {invoice} has no recorded sale of an item (the invoice has no such line, is not issued, was issued before items were costed, or the line names none), so there are no units to bring back. Leave that line out. Nothing was written.',
+  'inventory.return.sale_undone': 'Line {line} of {invoice}: its sale was already taken back when the invoice was voided, and its units came back then. Nothing was written.',
+  'inventory.return.before_sale': 'Line {line} of {invoice} was sold on {sold} and the credit note is dated {date}: units do not come back before they leave. Nothing was written.',
+  'inventory.return.exceeds': 'Line {line} of {invoice} ({item}) sold {sold} units and {left} are left to return, counting the notes still in draft: {quantity} is too many. Nothing was written.',
+  'inventory.return.line': 'Line {line} ({item}): {quantity} units back in inventory at {cost}',
+  'inventory.return.cost_posted': 'Cost of the units returned: entry {entry} of {date}, {amount}',
+  'inventory.void.units_returned': '{invoice} is not voided: {notes} already brought back units of its line {line} ({item}), and the void would bring them back again. Reverse the entry of that credit note first (mnemosine entry reverse), or return the rest with another credit note. Nothing was written.',
+  'inventory.void.cost_reversed': 'Cost of sales reversed: entry {entry} of {date}, {amount}',
   'help.inventory.receipt.description': 'Receipts into inventory: the purchases of an item, from the bills that recognised them',
   'help.inventory.receipt.record.description': 'Receive into inventory a line of a posted bill that went to the item\'s inventory account; nothing is posted for it',
   'help.inventory.receipt.record.option.bill': 'the bill: its number or its vendor folio',
@@ -11190,7 +11204,7 @@ export const EN = {
   'help.invoice.issue.argument.ref': 'invoice number or id',
   'help.invoice.issue.option.json': 'JSON output',
   'help.invoice.void.description':
-    'Void a local invoice and reverse its ledger entry; refuses one whose CFDI is not recorded cancelled or with cash applied',
+    'Void a local invoice and reverse its ledger entry and that of its cost of sales; refuses one whose CFDI is not recorded cancelled or with cash applied',
   'help.invoice.void.argument.ref': 'invoice number or id',
   'help.invoice.void.option.json': 'JSON output',
   'help.invoice.edit.description':
@@ -11314,6 +11328,7 @@ export const EN = {
     'tax (IVA) of the credit; with --invoice it defaults to the invoice\'s proportion and may differ from it by 0.01 at most; without, it is required (on Mexican books, 0 unless --relates-to names the CFDI)',
   'help.credit_note.create.option.invoice': 'the invoice this note credits (recommended: it drives the IVA side)',
   'help.credit_note.create.option.customer': 'customer, when there is no linked invoice',
+  'help.credit_note.create.option.return': 'units that come back to inventory when the note is issued, as <invoice line>=<quantity>; repeatable',
   'help.credit_note.create.option.relates_to': 'UUID of the original CFDI, when the invoice is not in the system',
   'help.credit_note.create.option.date':
     'credit date (YYYY-MM-DD); defaults to today in the zona_horaria policy zone',
@@ -11326,7 +11341,7 @@ export const EN = {
   'help.credit_note.list.option.customer': 'only this customer (number, name or id)',
   'help.credit_note.list.option.type': 'only this type: {types}',
   'help.credit_note.list.option.open': 'only issued notes with balance left to apply (the live customer credit)',
-  'help.credit_note.issue.description': 'Issue the note: post DR returns + DR VAT / CR receivable. Does not stamp',
+  'help.credit_note.issue.description': 'Issue the note: post DR returns + DR VAT / CR receivable, and bring back the units it returns at their cost. Does not stamp',
   'help.credit_note.issue.argument.ref': 'credit note number or id',
   'help.credit_note.issue.option.json': 'JSON output',
   'help.credit_note.apply.description':
@@ -13426,7 +13441,7 @@ export const EN = {
   'inventory.costing.recost_target_unknown':
     'The recost {movement} corrects {target}, which is not a movement of this item it can correct.',
   'inventory.costing.reversal_target_unknown':
-    'The reversal {movement} takes back {target}, which is not a receipt of this item it can take back whole (once, with its own quantity and value).',
+    'The reversal {movement} takes back {target}, which is not a receipt, sale or return of this item it can take back whole (once, with its own quantity and value).',
   'inventory.costing.return_sale_unknown': 'The return {movement} reverses {sale}, which is not a sale of this item.',
   'inventory.costing.return_before_sale': 'The return {movement} is dated before the sale {sale} it reverses.',
   'inventory.costing.return_exceeds_sale':

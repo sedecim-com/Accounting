@@ -106,9 +106,10 @@ export interface StoredMovement extends InventoryMovementInput {
 
 /** Every movement of the item, recost rows included, in replay order. */
 export async function loadMovements(client: pg.PoolClient, scope: InventoryScope, itemId: string): Promise<StoredMovement[]> {
-  const r = await client.query<{ id: string; seq: string; date: string; kind: StoredMovement['kind']; quantity: string; value: string; corrects: string | null; reverses: string | null }>(
+  const r = await client.query<{ id: string; seq: string; date: string; kind: StoredMovement['kind']; quantity: string; value: string; corrects: string | null; reverses: string | null; returns: string | null }>(
     `SELECT id, seq::text AS seq, movement_date::text AS date, kind, quantity::text AS quantity,
-            value::numeric(19,2)::text AS value, corrects_movement_id AS corrects, reverses_movement_id AS reverses
+            value::numeric(19,2)::text AS value, corrects_movement_id AS corrects, reverses_movement_id AS reverses,
+            returns_movement_id AS returns
        FROM inventory_movements
       WHERE item_id = $1 AND entity_id = $2 AND tenant_id = $3
       ORDER BY movement_date, seq`,
@@ -117,6 +118,7 @@ export async function loadMovements(client: pg.PoolClient, scope: InventoryScope
   return r.rows.map((m) => ({
     id: m.id, seq: Number(m.seq), movementDate: m.date, kind: m.kind,
     quantity: new Decimal(m.quantity).toString(), value: m.value, correctsMovementId: m.corrects, reversesMovementId: m.reverses,
+    returnsMovementId: m.returns,
   }));
 }
 

@@ -130,6 +130,14 @@ describe('MNE-001-952 · entry reverse and entry void refuse a document\'s entry
     });
   });
 
+  it("MNE-001-1208 · the cost of the units a note returned is refused naming the note's own entry", async () => {
+    const seen = await run(['entry', 'reverse', 'JE-0042', ...REASON, '--yes'], 'credit_note_cost');
+    expect(seen.code).toBe(5);
+    expect(seen.error).toMatchObject({ key: 'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR.credit_note_cost' });
+    expect(seen.shown).toContain('Reverse the entry of the credit note itself');
+    expect(reverseJournalEntry).not.toHaveBeenCalled();
+  });
+
   it('the refusal reads in Spanish under es-MX', async () => {
     const seen = await run(['entry', 'reverse', 'JE-0042', ...REASON, '--yes'], 'bill', 'es');
     expect(seen.shown).toBe(
@@ -151,8 +159,9 @@ describe('MNE-001-952 · entry reverse and entry void refuse a document\'s entry
 });
 
 describe('MNE-001-952 · the map names a command for every document source', () => {
-  it("covers the AR engine's sources but the credit note's, and every AP subledger source, and no other", () => {
-    const expected = [...ENGINE_SOURCE_TYPES.filter((s) => s !== 'credit_note'), ...ORIGENES_CXP];
+  it("covers the AR engine's sources but the credit note's, every AP subledger source and the two entries of cost of sales, and no other", () => {
+    // MNE-001-1208: a sale's cost and a return's post to inventory, not to receivables, so neither list has them.
+    const expected = [...ENGINE_SOURCE_TYPES.filter((s) => s !== 'credit_note'), ...ORIGENES_CXP, 'invoice_cost', 'credit_note_cost'];
     expect(new Set(Object.keys(DOCUMENT_ENTRY_COMMANDS))).toEqual(new Set(expected));
   });
 

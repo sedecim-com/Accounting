@@ -46,6 +46,9 @@ vi.mock('../../src/services/accounting/ar-ap-posting.js', () => ({
   followNoteReversal: (...a: unknown[]) => followNoteReversal(...a),
 }));
 
+// MNE-001-1208: the units a credit note returned, taken back with its entry; this note returned none.
+vi.mock('../../src/services/inventory/sale-returns.js', () => ({ reverseNoteReturns: vi.fn(async () => []) }));
+
 // MNE-001-646: the asset card a depreciation entry's reversal refreshes, loaded on demand by posting.ts.
 vi.mock('../../src/services/assets/depreciation.js', () => ({
   refreshAssetCard: (...a: unknown[]) => refreshAssetCard(...a),

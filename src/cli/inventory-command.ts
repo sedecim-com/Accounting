@@ -12,6 +12,7 @@ import {
 import { openInventoryItem, type WriteResult } from '../services/inventory/movement-writer.js';
 import { receiveBillLine } from '../services/inventory/bill-receipts.js';
 import type { InvoiceCost } from '../services/inventory/invoice-cost.js';
+import type { CostReversal, NoteReturn } from '../services/inventory/sale-returns.js';
 import { resolveBill } from '../services/ap/bill-service.js';
 import {
   argumentByKey,
@@ -62,6 +63,17 @@ export function invoiceCostNotices(cost: InvoiceCost | null): string[] {
     ...cost.lines.filter((l) => l.uncosted).map((l) => t('inventory.invoice.uncosted', { line: l.line, item: l.item, quantity: l.uncovered })),
     ...cost.lines.filter((l) => !l.uncosted && Number(l.uncovered) > 0).map((l) => t('inventory.invoice.uncovered', { line: l.line, item: l.item, quantity: l.uncovered })),
     ...recostNotices(cost),
+  ];
+}
+
+/** What `credit-note issue` tells about the units it returned, and `invoice void` about the cost it took back. */
+export function returnNotices(done: NoteReturn | CostReversal | null): string[] {
+  if (!done) return [];
+  return [
+    ...('lines' in done ? done.lines.map((l) => t('inventory.return.line', { ...l })) : []),
+    ...('lines' in done && done.costEntry ? [t('inventory.return.cost_posted', { entry: done.costEntry.number, date: done.costEntry.date, amount: done.costEntry.amount })] : []),
+    ...('costReversals' in done ? done.costReversals.map((e) => t('inventory.void.cost_reversed', { entry: e.number, date: e.date, amount: e.amount })) : []),
+    ...recostNotices(done),
   ];
 }
 

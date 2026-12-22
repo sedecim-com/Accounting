@@ -401,8 +401,108 @@ describe('a voided purchase: the reversal takes its receipt back and re-costs (M
     expectRefusal(() => replayItem('fifo', [...base, rev(3, 's1', '-1', '-10.00')]), 'INVENTORY_REFERENCE_UNKNOWN');
     expectRefusal(() => replayItem('fifo', [...base, rev(3, 'p1', '-10', '-90.00')]), 'INVENTORY_REFERENCE_UNKNOWN');
     expectRefusal(() => replayItem('fifo', [...base, rev(3, 'p1', '-10', '-100.00'), rev(4, 'p1', '-10', '-100.00')]), 'INVENTORY_REFERENCE_UNKNOWN');
-    expectRefusal(() => replayItem('fifo', [...base, rev(3, 'p1', '10', '100.00')]), 'INVENTORY_MOVEMENT_MALFORMED');
+    // MNE-001-1208: a reversal may add units (a sale's), so a receipt's with the wrong sign is refused by what it names.
+    expectRefusal(() => replayItem('fifo', [...base, rev(3, 'p1', '10', '100.00')]), 'INVENTORY_REFERENCE_UNKNOWN');
+    expectRefusal(() => replayItem('fifo', [...base, rev(3, 'p1', '10', '-100.00')]), 'INVENTORY_MOVEMENT_MALFORMED');
   });
+});
+
+describe('MNE-001-1208 · the reversal of a sale brings its units back at the cost they left at', () => {
+  const undo = (item: Item, id: string, target: string, date: string): ItemReplay => {
+    const taken = item.movements.find((m) => m.id === target)!;
+    return item.write(id, date, 'reversal', new Decimal(taken.quantity).neg().toString(), new Decimal(taken.value).neg().toFixed(2), { reversesMovementId: target });
+  };
+
+  it('FIFO: each unit to the layer it left; a sale made in between keeps its cost', () => {
+    const item = caseAPurchases('fifo');
+    item.write('s1', '2026-03-05', 'sale', '-120'); // 1,000.00 + 240.00
+    item.write('s2', '2026-03-06', 'sale', '-30');
+    const after = undo(item, 'v1', 's1', '2026-03-07');
+    expect(layers(after)).toEqual(['p1 100.0000 / 1000.00', 'p2 70.0000 / 840.00']);
+    expect(after.movements.every((m) => m.pendingDifference.isZero())).toBe(true);
+  });
+
+  it('units sold on negative stock stop waiting, and what the sale had drawn covers the sales that still wait', () => {
+    const item = new Item('weighted_average');
+    item.write('o', '2026-03-01', 'opening', '10', '1000.00');
+    item.write('s1', '2026-03-02', 'sale', '-15');
+    item.write('s2', '2026-03-03', 'sale', '-4');
+    const after = undo(item, 'v1', 's1', '2026-03-04');
+    expect(row(after, 's1').uncoveredQuantity.toFixed(4)).toBe('0.0000');
+    expect(row(after, 's2').uncoveredQuantity.toFixed(4)).toBe('0.0000');
+    expect(after.quantity.toFixed(4)).toBe('6.0000');
+    expect(fixed(after.value)).toBe('600.00');
+    const later = item.write('p1', '2026-03-05', 'receipt', '10', '9000.00');
+    expect(later.movements.every((m) => m.pendingDifference.isZero())).toBe(true);
+  });
+
+  it('the reversal of a return leaves the sale as if nothing had come back, and it can be returned again', () => {
+    const item = caseAPurchases('fifo');
+    item.write('s1', '2026-03-05', 'sale', '-50');
+    item.write('r1', '2026-03-06', 'sale_return', '10', '0.00', { returnsMovementId: 's1' });
+    expect(layers(undo(item, 'v1', 'r1', '2026-03-07'))).toEqual(['p1 50.0000 / 500.00', 'p2 100.0000 / 1200.00']);
+    item.write('r2', '2026-03-08', 'sale_return', '50', '0.00', { returnsMovementId: 's1' });
+    expect(item.posted('r2')).toBe('500.00');
+  });
+
+  it('a sale is not taken back while units of it stand returned, nor returned once it was taken back, nor twice', () => {
+    const returned = caseAPurchases('fifo');
+    returned.write('s1', '2026-03-05', 'sale', '-50');
+    returned.write('r1', '2026-03-06', 'sale_return', '10', '0.00', { returnsMovementId: 's1' });
+    expectRefusal(() => undo(returned, 'v1', 's1', '2026-03-07'), 'INVENTORY_RETURN_EXCEEDS_SALE');
+    const voided = caseAPurchases('fifo');
+    voided.write('s1', '2026-03-05', 'sale', '-50');
+    undo(voided, 'v1', 's1', '2026-03-07');
+    expectRefusal(() => voided.write('r1', '2026-03-08', 'sale_return', '1', '0.00', { returnsMovementId: 's1' }), 'INVENTORY_RETURN_EXCEEDS_SALE');
+    expectRefusal(() => undo(voided, 'v2', 's1', '2026-03-08'), 'INVENTORY_REFERENCE_UNKNOWN');
+  });
+
+  it.each(['weighted_average', 'fifo'] as const)(
+    '%s: whatever arrives before or after, a voided sale and its reversal cost nothing together and the item ties at the cent',
+    (formula) => {
+      // A fixed linear congruence: the same histories on every run.
+      let n = 1208;
+      const pick = (max: number) => (n = (n * 48271) % 2147483647) % max;
+      const day = (d: number) => `2026-03-${String(d + 1).padStart(2, '0')}`;
+      for (let run = 0; run < 150; run++) {
+        const item = new Item(formula);
+        const sold: Array<{ id: string; day: number; left: number; voided: boolean }> = [];
+        const returns: Array<{ id: string; day: number; undone: boolean }> = [];
+        for (let i = 0; i < 14; i++) {
+          const d = pick(28);
+          const sale = sold[pick(Math.max(1, sold.length))];
+          const act = pick(6);
+          if (act <= 1) item.write(`p${i}`, day(d), 'receipt', String(1 + pick(20)), (pick(30000) / 100).toFixed(2));
+          else if (act <= 3 || !sale || sale.voided) {
+            const q = 1 + pick(15);
+            item.write(`s${i}`, day(d), 'sale', String(-q));
+            sold.push({ id: `s${i}`, day: d, left: q, voided: false });
+          } else if (act === 4 && sale.left > 1) {
+            const q = 1 + pick(sale.left - 1);
+            const on = Math.max(d, sale.day);
+            item.write(`r${i}`, day(on), 'sale_return', String(q), '0.00', { returnsMovementId: sale.id });
+            sale.left -= q;
+            returns.push({ id: `r${i}`, day: on, undone: false });
+          } else if (item.movements.some((m) => m.returnsMovementId === sale.id)) {
+            const back = returns.find((r) => !r.undone);
+            if (back) { undo(item, `v${i}`, back.id, day(Math.max(d, back.day))); back.undone = true; }
+          } else {
+            undo(item, `v${i}`, sale.id, day(Math.max(d, sale.day)));
+            sale.voided = true;
+          }
+        }
+        const replay = replayItem(formula, item.movements);
+        const total = (of: 'shouldValue' | 'quantity') => replay.movements.reduce((sum, m) => sum.plus(m[of]), new Decimal(0));
+        expect(fixed(total('shouldValue'))).toBe(fixed(replay.value));
+        expect(total('quantity').toFixed(4)).toBe(replay.quantity.toFixed(4));
+        for (const s of sold.filter((x) => x.voided)) {
+          const reversal = item.movements.find((m) => m.reversesMovementId === s.id)!;
+          expect(fixed(row(replay, s.id).shouldValue.plus(row(replay, reversal.id).shouldValue).abs())).toBe('0.00');
+        }
+        for (const l of replay.layers) expect(l.remainingQuantity.gte(0) && l.remainingQuantity.lte(l.quantity) && l.remainingValue.gte(0)).toBe(true);
+      }
+    }
+  );
 });
 
 describe('the subledger ties at the cent', () => {

@@ -15,6 +15,7 @@ import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { todayForEntity, zoneForEntity } from '../policy/today.js';
 import { documentLineAtMinorUnit } from '../fx/conversion.js';
 import { attestInvoiceCost, costIssuedInvoice, type InvoiceCost } from '../inventory/invoice-cost.js';
+import { attestReturns, reverseInvoiceCost, type CostReversal } from '../inventory/sale-returns.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 
 // ============================================================
@@ -628,6 +629,8 @@ export interface VoidInvoiceResult {
   reversalEntryId: string | null;
   dryRun: boolean;
   attest: { entityId: string; entryId: string } | null;
+  /** MNE-001-1208 · the cost of sales taken back; null when no line sold an item. Attested here after commit. */
+  inventory: CostReversal | null;
 }
 
 class VoidDryRunRollback extends Error {
@@ -638,8 +641,8 @@ class VoidDryRunRollback extends Error {
 }
 
 /**
- * Voids an invoice and annuls its ledger entry with a linked reversal
- * (NIF B-1), in one transaction. A paid or already void invoice is not
+ * Voids an invoice and annuls its ledger entry, and that of its cost of
+ * sales (MNE-001-1208), with a linked reversal (NIF B-1), in one transaction. A paid or already void invoice is not
  * found — the historical contract, preserved.
  */
 export async function voidInvoice(
@@ -701,6 +704,7 @@ export async function voidInvoice(
 
       let attest: { entityId: string; entryId: string } | null = null;
       let reversalEntryId: string | null = null;
+      let inventory: CostReversal | null = null;
       if (voided.journal_entry_id) {
         // MNE-001-022: an invoice migrated with the opening balance points at
         // the ONE opening entry every account shares. Reversing it here would
@@ -724,6 +728,11 @@ export async function voidInvoice(
         if (reversal) {
           reversalEntryId = reversal.id;
           attest = { entityId: voided.entity_id, entryId: reversal.id };
+          // MNE-001-1208: the cost of what it sold is reversed with the revenue, on the same day, or neither is.
+          inventory = await reverseInvoiceCost(
+            client, { tenantId: await tenantDe(client, voided.entity_id), entityId: voided.entity_id },
+            { id: voided.id, number: voided.invoice_number }, { date: toCalendarDate(reversal.entry_date), memo }, userId
+          );
         }
       }
 
@@ -749,8 +758,12 @@ export async function voidInvoice(
         reversalEntryId,
         dryRun: opts.dryRun === true,
         attest,
+        inventory,
       };
       if (opts.dryRun) throw new VoidDryRunRollback(result);
+      return result;
+    }).then((result) => {
+      attestReturns(result.inventory);
       return result;
     });
   } catch (err) {

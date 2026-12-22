@@ -15,6 +15,8 @@ import { todayFor } from '../policy/today.js';
 import { queryOpenInvoicedAdvance } from '../reporting/report-service.js';
 import { sqlKeepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { proportionalNoteVat, vatOffProportion } from './credit-note-vat.js';
+import { toCalendarDate } from '../../utils/calendar-date.js';
+import { attestReturns, recordNoteReturns, returnNoteUnits, type NoteReturn, type ReturnedUnits } from '../inventory/sale-returns.js';
 
 // ============================================================
 // NOTAS DE CRÉDITO (049 · F03)
@@ -50,6 +52,11 @@ import { proportionalNoteVat, vatOffProportion } from './credit-note-vat.js';
 // notes already drafted or issued on it caps the next. A note with no invoice
 // states its VAT, and on Mexican books carries none unless it names the CFDI
 // it lowers (--relates-to): with nothing to point at, no VAT is given back.
+//
+// THE UNITS IT RETURNS (MNE-001-1208, #1464). A note of returned goods may state how
+// many units of each invoice line come back; issuing it returns them to
+// inventory at the cost they left at, in the same transaction
+// (inventory/sale-returns.ts). A note that states none moves no unit.
 //
 // La entidad va DENTRO de cada SQL (frontera TEN) y el ensayo recorre el
 // camino real y revierte.
@@ -101,6 +108,8 @@ export interface CreateCreditNoteInput {
   memo?: string | null;
   /** The note's own CFDI type E, when it arrived issued already (MNE-001-897); the census and the vouchers read it. */
   cfdi_uuid?: string | null;
+  /** MNE-001-1208: the units of each invoice line that come back to inventory when the note is issued. */
+  returns?: readonly ReturnedUnits[];
 }
 
 /** With `client`, the note is written in the caller's transaction (`cfdi post` of an issued type E, MNE-001-897). */
@@ -131,6 +140,7 @@ export async function createCreditNote(
     let customerId = input.customer_id ?? null;
     let currency = input.currency_code ?? null;
     let tax = typedTax ?? new Decimal(0);
+    let invoice: { id: string; number: string } | null = null;
 
     if (input.invoice_id) {
       // The lock serialises the notes of one invoice: two cannot both fit in what it has left.
@@ -147,6 +157,7 @@ export async function createCreditNote(
       );
       if (inv.rows.length === 0) throw new NotFoundError('Invoice', input.invoice_id);
       const factura = inv.rows[0];
+      invoice = { id: factura.id, number: factura.invoice_number };
       if (customerId && customerId !== factura.customer_id) {
         throw new ValidationError(
           `${factura.invoice_number} es del cliente ${factura.customer_id}: la nota quedaría en el auxiliar equivocado.`
@@ -244,6 +255,7 @@ export async function createCreditNote(
        subtotal.toFixed(4), tax.toFixed(4), total.toFixed(4),
        currency, input.reason ?? null, input.memo ?? null, userId, input.cfdi_uuid ?? null]
     );
+    await recordNoteReturns(client, { tenantId, entityId: input.entity_id }, { id, type: input.type, date: fecha, invoice }, input.returns ?? []);
 
     await registrarAuditoria(client, {
       tenantId,
@@ -418,6 +430,8 @@ export interface ResultadoEmision {
   attestation: { entityId: string; entryId: string } | null;
   alreadyPosted: boolean;
   dryRun: boolean;
+  /** MNE-001-1208 · the units that came back and their cost; null when the note returns none. Attested here after commit. */
+  inventory: NoteReturn | null;
 }
 
 /**
@@ -455,7 +469,7 @@ export async function issueCreditNote(
       if (nota.journal_entry_id) {
         return {
           creditNoteNumber: nota.credit_note_number,
-          journalEntry: null, attestation: null, alreadyPosted: true, dryRun: opts.dryRun === true,
+          journalEntry: null, attestation: null, alreadyPosted: true, dryRun: opts.dryRun === true, inventory: null,
         };
       }
       throw new ValidationError(
@@ -491,6 +505,12 @@ export async function issueCreditNote(
       }
     }
     const entry = await postCreditNoteEntry(client, nota, userId);
+    // MNE-001-1208: the units the note returns, at the cost they left at, in this transaction.
+    const inventory = nota.type === 'devolucion' && nota.invoice_id
+      ? await returnNoteUnits(client, { tenantId: nota.tenant_id, entityId }, {
+          id: nota.id, number: nota.credit_note_number, date: toCalendarDate(nota.credit_date), invoiceId: nota.invoice_id,
+        }, userId)
+      : null;
     const issued = await client.query(
       `UPDATE credit_notes SET status = 'issued', updated_at = NOW()
         WHERE id = $1 AND entity_id = $2 AND status = 'draft'`,
@@ -519,11 +539,14 @@ export async function issueCreditNote(
       attestation: entry ? { entityId, entryId: entry.id } : null,
       alreadyPosted: false,
       dryRun: opts.dryRun === true,
+      inventory,
     };
     if (opts.dryRun) throw new EnsayoNota(salida);
     return salida;
   };
-  return ensayable(correr, opts);
+  const issued = await ensayable(correr, opts);
+  if (!opts.dryRun && !opts.client) attestReturns(issued.inventory);
+  return issued;
 }
 
 export interface AplicacionNota {

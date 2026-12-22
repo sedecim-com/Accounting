@@ -50,6 +50,16 @@ import { AccountingError } from '../../utils/errors.js';
 // replay together, so every movement after the receipt's date is costed as if
 // it had never arrived (Q4), and units it had covered wait again (Q3). Both
 // keep the value they posted, so the subledger still ties to what was posted.
+// The reversal of a return (MNE-001-1208, part 7), whose credit note was
+// annulled, works the same way: its units never came back.
+//
+// THE REVERSAL OF A SALE (MNE-001-1208), whose invoice was voided, is dated
+// and stays: the sale left at its cost and comes back at that same cost, each
+// unit to the layer it left (plan of #1464, comment 7653987993, §4, «Void»),
+// so a sale made in between keeps what it posted. The units it sold on negative
+// stock stop waiting, since nobody will ship them, and what it had drawn covers
+// the sales that still wait. Its should cost is always the sale's, crossed: a
+// voided sale costs 0.00 however either is re-costed afterwards.
 // ============================================================
 
 /** The formulas this replay costs; the values of the panel key `inventory_cost_formula` (part 3). */
@@ -69,6 +79,9 @@ export type InventoryMovementKind =
 /** The kinds this part replays; the others come with their parts (5, 7, 10, 12). */
 const REPLAYED: ReadonlySet<InventoryMovementKind> = new Set(['opening', 'receipt', 'sale', 'sale_return', 'recost', 'reversal']);
 
+/** What a reversal takes back whole: the document behind it was annulled. */
+const REVERSIBLE: ReadonlySet<InventoryMovementKind> = new Set(['receipt', 'sale', 'sale_return']);
+
 /** One movement of the item, signed as the table keeps it. Amounts as decimal strings (pg) or Decimal, never floats. */
 export interface InventoryMovementInput {
   id: string;
@@ -84,7 +97,7 @@ export interface InventoryMovementInput {
   correctsMovementId?: string | null;
   /** sale_return: the sale it reverses. */
   returnsMovementId?: string | null;
-  /** reversal: the receipt it takes back, whole. */
+  /** reversal: the receipt, sale or return it takes back, whole. */
   reversesMovementId?: string | null;
 }
 
@@ -208,8 +221,9 @@ function signAdmitted(kind: InventoryMovementKind, q: Decimal, v: Decimal): bool
     case 'sale_return':
       return q.gt(0) && v.gte(0);
     case 'sale':
-    case 'reversal':
       return q.lt(0) && v.lte(0);
+    case 'reversal':
+      return !q.isZero() && q.times(v).gte(0);
     default:
       return q.isZero() && !v.isZero();
   }
@@ -272,19 +286,22 @@ export function replayItem(formula: InventoryCostFormula, movements: readonly In
     recosts.set(target.input.id, (recosts.get(target.input.id) ?? ZERO).plus(c.value));
   }
 
-  // A reversal takes its receipt back whole: both leave the replay.
+  // A reversal takes its movement back whole, once. A receipt or a return leaves
+  // the replay with it; a sale stays, and its reversal brings its units back.
+  const reversed = new Set<string>();
   const erased = new Set<string>();
   for (const c of checked) {
     if (c.input.kind !== 'reversal') continue;
     const target = byId.get(c.input.reversesMovementId ?? '');
-    if (!target || target.input.kind !== 'receipt' || erased.has(target.input.id) ||
+    if (!target || !REVERSIBLE.has(target.input.kind) || reversed.has(target.input.id) ||
         !target.quantity.eq(c.quantity.neg()) || !target.value.eq(c.value.neg())) {
       refuse('INVENTORY_REFERENCE_UNKNOWN', 'inventory.costing.reversal_target_unknown', {
         movement: c.input.id,
         target: c.input.reversesMovementId ?? '',
       });
     }
-    erased.add(target.input.id).add(c.input.id);
+    reversed.add(target.input.id);
+    if (target.input.kind !== 'sale') erased.add(target.input.id).add(c.input.id);
   }
 
   const ordered = checked
@@ -383,21 +400,22 @@ export function replayItem(formula: InventoryCostFormula, movements: readonly In
       continue;
     }
 
-    // sale_return
-    const sale = sales.get(m.returnsMovementId ?? '');
+    // sale_return, or the reversal of a sale: both name the sale whose units come back.
+    const saleId = (m.kind === 'reversal' ? m.reversesMovementId : m.returnsMovementId) ?? '';
+    const sale = sales.get(saleId);
     if (!sale) {
-      const named = byId.get(m.returnsMovementId ?? '');
+      const named = byId.get(saleId);
       refuse(
         'INVENTORY_REFERENCE_UNKNOWN',
         named?.input.kind === 'sale' ? 'inventory.costing.return_before_sale' : 'inventory.costing.return_sale_unknown',
-        { movement: m.id, sale: m.returnsMovementId ?? '' }
+        { movement: m.id, sale: saleId }
       );
     }
     const unreturned = sale.qty.minus(sale.returnedQ);
     if (quantity.gt(unreturned)) {
       refuse('INVENTORY_RETURN_EXCEEDS_SALE', 'inventory.costing.return_exceeds_sale', {
         movement: m.id,
-        sale: m.returnsMovementId ?? '',
+        sale: saleId,
         quantity: quantity.toString(),
         left: unreturned.toString(),
       });
@@ -407,6 +425,35 @@ export function replayItem(formula: InventoryCostFormula, movements: readonly In
     sale.returnedQ = sale.returnedQ.plus(quantity);
     sale.returnedV = sale.returnedV.plus(back);
     should.set(m.id, back);
+
+    if (m.kind === 'reversal') {
+      // Units still waiting were never drawn: they leave the queue at the cost they waited at.
+      const drawn = sale.portions.filter((p) => !p.waiting);
+      for (const p of sale.portions) {
+        if (!p.waiting) continue;
+        queue.splice(queue.findIndex((w) => w.portion === p), 1);
+        p.waiting = false;
+      }
+      let loose: [Decimal, Decimal] = [ZERO, ZERO];
+      for (const p of drawn) {
+        const [q, v] = cover(p.qty, p.value, p.layer);
+        if (p.layer) {
+          p.layer.remQ = p.layer.remQ.plus(q);
+          p.layer.remV = p.layer.remV.plus(v);
+        } else {
+          loose = [loose[0].plus(q), loose[1].plus(v)];
+        }
+      }
+      if (!fifo) {
+        poolQ = poolQ.plus(loose[0]);
+        poolV = poolV.plus(loose[1]);
+        if (poolQ.gt(0)) current = [poolV, poolQ];
+      } else if (loose[0].gt(0)) {
+        // Units that came from no layer (covered by a return) open one of their own, as a return's do.
+        layers.push({ movementId: m.id, acquiredDate: m.movementDate, quantity: loose[0], value: loose[1], remQ: loose[0], remV: loose[1] });
+      }
+      continue;
+    }
 
     // A return is inbound: it covers waiting units first, like any other.
     let [q, v] = cover(quantity, back, null);

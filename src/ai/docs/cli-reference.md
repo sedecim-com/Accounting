@@ -5091,8 +5091,9 @@ Commands:
   issue|emitir [options] <ref>     Issue an invoice: post DR receivable / CR
                                    revenue / CR VAT. Does not stamp or send
   void|anular [options] <ref>      Void a local invoice and reverse its ledger
-                                   entry; refuses one whose CFDI is not recorded
-                                   cancelled or with cash applied
+                                   entry and that of its cost of sales; refuses
+                                   one whose CFDI is not recorded cancelled or
+                                   with cash applied
   edit|editar [options] <ref>      Edit a DRAFT invoice: dates, memo or its
                                    lines (issued ones are voided or credited,
                                    never edited)
@@ -5259,8 +5260,8 @@ Examples:
 ```
 Usage: mnemosine invoice void|anular [options] <ref>
 
-Void a local invoice and reverse its ledger entry; refuses one whose CFDI is not
-recorded cancelled or with cash applied
+Void a local invoice and reverse its ledger entry and that of its cost of sales;
+refuses one whose CFDI is not recorded cancelled or with cash applied
 
 Arguments:
   ref                      invoice number or id
@@ -5988,7 +5989,8 @@ Commands:
   list|listar [options]          List credit notes by customer, type, state or
                                  unapplied balance
   issue|emitir [options] <ref>   Issue the note: post DR returns + DR VAT / CR
-                                 receivable. Does not stamp
+                                 receivable, and bring back the units it returns
+                                 at their cost. Does not stamp
   apply|aplicar [options] <ref>  Apply an issued note to invoices; what is not
                                  applied stays as customer credit
   help [command]                 display help for command
@@ -6003,31 +6005,38 @@ Create a DRAFT credit note, linked to its invoice (fiscal tie) or standalone
 with an explicit customer
 
 Options:
-  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
-                           one)
-  -t, --tenant <id>        tenant (firm) whose data to scope to
-  -u, --user <email>       acting user, for attribution and permissions
-  --type <type>            one of: devolucion, descuento, correccion, anticipo
-  --amount <amount>        subtotal of the credit, before tax
-  --tax <amount>           tax (IVA) of the credit; with --invoice it defaults
-                           to the invoice's proportion and may differ from it by
-                           0.01 at most; without, it is required (on Mexican
-                           books, 0 unless --relates-to names the CFDI)
-  --invoice <ref>          the invoice this note credits (recommended: it drives
-                           the IVA side)
-  --customer <ref>         customer, when there is no linked invoice
-  --relates-to <uuid>      UUID of the original CFDI, when the invoice is not in
-                           the system
-  --date <date>            credit date (YYYY-MM-DD); defaults to today in the
-                           zona_horaria policy zone
-  --memo <text>            memo
-  --json                   JSON output
-  -y, --yes                skip the confirmation prompt
-  -h, --help               display help for command
+  -e, --entity <idOrName>      legal entity to operate on (defaults to the
+                               active one)
+  -t, --tenant <id>            tenant (firm) whose data to scope to
+  -u, --user <email>           acting user, for attribution and permissions
+  --type <type>                one of: devolucion, descuento, correccion,
+                               anticipo
+  --amount <amount>            subtotal of the credit, before tax
+  --tax <amount>               tax (IVA) of the credit; with --invoice it
+                               defaults to the invoice's proportion and may
+                               differ from it by 0.01 at most; without, it is
+                               required (on Mexican books, 0 unless --relates-to
+                               names the CFDI)
+  --invoice <ref>              the invoice this note credits (recommended: it
+                               drives the IVA side)
+  --customer <ref>             customer, when there is no linked invoice
+  --return <line=quantity...>  units that come back to inventory when the note
+                               is issued, as <invoice line>=<quantity>;
+                               repeatable
+  --relates-to <uuid>          UUID of the original CFDI, when the invoice is
+                               not in the system
+  --date <date>                credit date (YYYY-MM-DD); defaults to today in
+                               the zona_horaria policy zone
+  --memo <text>                memo
+  --json                       JSON output
+  -y, --yes                    skip the confirmation prompt
+  -h, --help                   display help for command
 
 Examples:
   # A return tied to its invoice: with no --tax it takes the invoice's IVA proportion (5000.00 at 16 % -> 800.00).
   mnemosine credit-note create --type devolucion --invoice INV-2026-00042 --amount 5000.00 --memo "Devolucion de 4 piezas"
+  # The same return of merchandise: 4 units of line 1 go back to inventory when the note is issued.
+  mnemosine credit-note create --type devolucion --invoice INV-2026-00042 --amount 5000.00 --return 1=4
   # A discount when the original invoice is not in the system, only its CFDI.
   mnemosine credit-note create --type descuento --customer "Grupo Alameda" --amount 2500.00 --tax 400.00 --relates-to 3F2504E0-4F89-11D3-9A0C-0305E82C3301
 ```
@@ -6102,7 +6111,8 @@ Examples:
 ```
 Usage: mnemosine credit-note issue|emitir [options] <ref>
 
-Issue the note: post DR returns + DR VAT / CR receivable. Does not stamp
+Issue the note: post DR returns + DR VAT / CR receivable, and bring back the
+units it returns at their cost. Does not stamp
 
 Arguments:
   ref                      credit note number or id

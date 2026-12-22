@@ -61,12 +61,67 @@ export interface InvoiceCostLine {
   uncosted: boolean;
 }
 
+/** A posted entry of cost of sales, as a result names it. */
+export interface CostEntry {
+  id: string;
+  number: string;
+  date: string;
+  amount: string;
+}
+
 /** What an invoice's sales did: their cost entry, each line, and the re-costing a back-dated sale caused. */
 export interface InvoiceCost extends WriteResult {
   scope: InventoryScope;
   /** Null when no line had a cost to post. */
-  costEntry: { id: string; number: string; date: string; amount: string } | null;
+  costEntry: CostEntry | null;
   lines: InvoiceCostLine[];
+}
+
+/** The document whose sales or returns post one entry of cost of sales. */
+interface CostDocument {
+  date: string;
+  sourceType: string;
+  sourceId: string;
+  /** The document's number. */
+  reference: string;
+  title: string;
+  /** The line of the entry's pair for one movement, by the movement's source. */
+  lineOf: (sourceId: string) => number;
+}
+
+/**
+ * The writer's `postSaleCost` for one document: a single entry, one pair per
+ * movement with a cost, on its item's accounts. A sale debits cost of sales and
+ * credits inventory; a return (MNE-001-1208) is the opposite. `out` holds what
+ * it posted and what each movement cost.
+ */
+export function costPoster(client: pg.PoolClient, scope: InventoryScope, userId: string, doc: CostDocument) {
+  const out = { entry: null as CostEntry | null, bySource: new Map<string, CostedSale>() };
+  const postSaleCost = async (movements: readonly CostedSale[]): Promise<string | null> => {
+    for (const s of movements) out.bySource.set(s.movement.sourceId!, s);
+    const costed = movements.filter((s) => !new Decimal(s.value).isZero());
+    if (costed.length === 0) return null;
+    const entryLines = costed.flatMap((s) => {
+      const value = new Decimal(s.value);
+      const amount = value.abs().toFixed(2);
+      const description = `${doc.title} - line ${doc.lineOf(s.movement.sourceId!)}: ${s.item.code}`;
+      const [debited, credited] = value.lt(0)
+        ? [s.item.cogsAccountId, s.item.inventoryAccountId]
+        : [s.item.inventoryAccountId, s.item.cogsAccountId];
+      return [
+        { account_id: debited, debit_amount: amount, credit_amount: null, description },
+        { account_id: credited, debit_amount: null, credit_amount: amount, description },
+      ];
+    });
+    const entry = await createJournalEntry(
+      scope.entityId, doc.date, JournalEntryType.AUTO_INVOICE, doc.title, entryLines, userId,
+      { sourceType: doc.sourceType, sourceId: doc.sourceId, reference: doc.reference, autoPost: true, client }
+    );
+    const amount = costed.reduce((s, c) => s.plus(new Decimal(c.value).abs()), new Decimal(0));
+    out.entry = { id: entry.id, number: entry.entry_number, date: doc.date, amount: amount.toFixed(2) };
+    return entry.id;
+  };
+  return { out, postSaleCost };
 }
 
 /**
@@ -103,42 +158,23 @@ export async function costIssuedInvoice(
   }
 
   const date = invoice.invoice_date;
-  let costEntry: InvoiceCost['costEntry'] = null;
-  const sold = new Map<string, CostedSale>();
-  const postSaleCost = async (sales: readonly CostedSale[]): Promise<string | null> => {
-    for (const s of sales) sold.set(s.movement.sourceId!, s);
-    const costed = sales.filter((s) => !new Decimal(s.value).isZero());
-    if (costed.length === 0) return null;
-    const lineOf = (s: CostedSale) => named.find((l) => l.id === s.movement.sourceId)!.line_number;
-    const entryLines = costed.flatMap((s) => {
-      const amount = new Decimal(s.value).abs().toFixed(2);
-      const description = `Cost of sales - Invoice ${invoice.invoice_number} - line ${lineOf(s)}: ${s.item.code}`;
-      return [
-        { account_id: s.item.cogsAccountId, debit_amount: amount, credit_amount: null, description },
-        { account_id: s.item.inventoryAccountId, debit_amount: null, credit_amount: amount, description },
-      ];
-    });
-    const entry = await createJournalEntry(
-      scope.entityId, date, JournalEntryType.AUTO_INVOICE, `Cost of sales - Invoice ${invoice.invoice_number}`, entryLines, userId,
-      { sourceType: INVOICE_COST_SOURCE, sourceId: invoice.id, reference: invoice.invoice_number, autoPost: true, client }
-    );
-    const amount = costed.reduce((s, c) => s.plus(new Decimal(c.value).abs()), new Decimal(0));
-    costEntry = { id: entry.id, number: entry.entry_number, date, amount: amount.toFixed(2) };
-    return entry.id;
-  };
-
+  const { out, postSaleCost } = costPoster(client, scope, userId, {
+    date, sourceType: INVOICE_COST_SOURCE, sourceId: invoice.id, reference: invoice.invoice_number,
+    title: `Cost of sales - Invoice ${invoice.invoice_number}`,
+    lineOf: (id) => named.find((l) => l.id === id)!.line_number,
+  });
   const written = await writeInventoryMovements(client, scope, userId, named.map((l) => ({
     itemId: l.item_id!, kind: 'sale' as const, date, quantity: new Decimal(l.quantity).neg().toString(),
     sourceType: INVOICE_LINE_SOURCE, sourceId: l.id,
   })), { postSaleCost });
   const costLines = named.map((l) => {
-    const { value, uncovered } = sold.get(l.id)!;
+    const { value, uncovered } = out.bySource.get(l.id)!;
     return {
       line: l.line_number, item: codes.get(l.item_id!)!, quantity: new Decimal(l.quantity).toFixed(4),
       cost: new Decimal(value).abs().toFixed(2), uncovered, uncosted: new Decimal(value).isZero() && new Decimal(uncovered).gt(0),
     };
   });
-  return { scope, ...written, costEntry, lines: costLines };
+  return { scope, ...written, costEntry: out.entry, lines: costLines };
 }
 
 /** Attests, after commit, the cost entry and the re-costing entries an issue posted. */

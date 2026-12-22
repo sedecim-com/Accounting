@@ -267,11 +267,15 @@ router.post('/:id/payments', declararRiesgoRuta({ riesgo: 'irreversible', escrib
 // CFDI is not recorded cancelled or cash is applied. This route opted out of
 // them until 15 Dec 2026 and reversed income a CFDI in force still supported.
 //
+// CONTRACT (MNE-001-1208, compatible): an invoice whose lines sold an inventory
+// item also has its cost entry reversed, in the same transaction, and answers 409
+// when a credit note already brought back units of it. The body does not change.
+//
 // The reason IS required, and is not cosmetic: voidInvoice persists it in the
 // reversal's description, in the original entry's notes and in the audit
 // record, so it is the only account of WHY revenue was annulled. Same rule as
 // POST /v1/journal-entries/:id/void.
-router.post('/:id/void', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'invoices.status + una poliza de reversa' }), requirePermission('invoices:void'), requireEntityAccess, validateBody(voidInvoiceSchema), asyncHandler(async (req: Request, res: Response) => {
+router.post('/:id/void', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'invoices.status + una poliza de reversa (y la de su costo de ventas, con inventory_movements)' }), requirePermission('invoices:void'), requireEntityAccess, validateBody(voidInvoiceSchema), asyncHandler(async (req: Request, res: Response) => {
   const { reason } = req.body as { reason: string };
   const { invoice, attest } = await voidInvoice(req.params.id, req.user!.user_id, {
     entityId: req.entityId!,

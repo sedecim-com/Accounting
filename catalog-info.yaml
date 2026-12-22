@@ -136,6 +136,10 @@ provides:
     # (`operation` | `payment`, the panel key `cash_limit_measured_by`); `amount` is what
     # was measured, and under `operation` a cash payment smaller than the bills it
     # settles is measured by their total, with `paid` (that payment in MXN) beside it.
+    # CONTRACT (MNE-001-1208, compatible): POST /v1/invoices/:id/void also reverses the cost of sales
+    # of an invoice whose lines sold an inventory item, in the same transaction, and answers 409
+    # naming the credit note when one already brought back units of it. The response body does not
+    # change. An invoice that sold no item keeps today's answer.
     # CONTRACT (MNE-001-1207, compatible): on an entity with inventory items, issuing an invoice
     # (POST /v1/invoices/:id/send) whose line carries `item_id` also posts that line's cost of
     # sales, a second entry with source `invoice_cost`, in the same transaction; an `item_id`

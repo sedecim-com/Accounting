@@ -57,7 +57,7 @@ import {
 } from './kernel/line-spec.js';
 import { t, type MessageParams, type TranslationKey } from '../i18n/index.js';
 import { showInventoryItem } from '../services/inventory/item-service.js';
-import { invoiceCostNotices } from './inventory-command.js';
+import { invoiceCostNotices, returnNotices } from './inventory-command.js';
 
 // ============================================================
 // mnemosine invoice · factura
@@ -759,7 +759,7 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
   declareRisk(voidCmd, {
     risk: 'irreversible',
     llave: { sinLlave: { key: 'ar.invoice.retry_void_mirror' } },
-    writes: 'invoices.status + a reversing journal_entry',
+    writes: 'invoices.status + a reversing journal_entry, and its cost of sales reversed with inventory_movements (the lines that sold an item)',
   });
   voidCmd.addHelpText('after', EJEMPLOS.void);
   voidCmd.action((ref: string, opts: CommonOpts) =>
@@ -799,6 +799,10 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
               status: result.invoice.status,
               reversal_entry_id: result.reversalEntryId,
               dry_run: result.dryRun,
+              ...(result.inventory ? {
+                cost_reversals: result.inventory.costReversals,
+                inventory_recost: { entries: result.inventory.entries, drafts: result.inventory.drafts },
+              } : {}),
             },
           ],
           { json: true }
@@ -815,6 +819,7 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
           (dryRun ? p.dim(` ${t('ar.invoice.dry_run')}`) : '') +
           '\n'
       );
+      for (const n of returnNotices(result.inventory)) process.stdout.write(`  ${n}\n`);
     })
   );
 

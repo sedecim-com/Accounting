@@ -5350,7 +5350,7 @@
         "x-exige-marcha-seca": true,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": true,
-        "x-escribe": "invoices.status + una poliza de reversa",
+        "x-escribe": "invoices.status + una poliza de reversa (y la de su costo de ventas, con inventory_movements)",
         "x-alcance-idempotencia": "POST /v1/invoices/:id/void",
         "x-permisos-requeridos": [
           "invoices:void"
