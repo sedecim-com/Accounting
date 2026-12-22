@@ -11734,6 +11734,7 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- end of MNE-001-328 ----
   // ==== doctor and init by key, part 1 (MNE-001-813, issue #153); see en.ts ====
   'doctor.check.database_connection': 'Base de datos',
+  'doctor.check.database_text_collation': 'Orden del texto',
   'doctor.check.migrations_applied': 'Migraciones',
   'doctor.check.active_legal_entities': 'Entidades legales',
   'doctor.check.account_roles_seeded': 'Roles de cuenta',
@@ -11770,6 +11771,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'doctor.check.opening_balance_unapproved': 'Borrador de arranque',
   'doctor.database.no_connection': 'sin conexión: {message}',
   'doctor.database.fix': 'Revisa DATABASE_URL en .env y que PostgreSQL esté corriendo ({command})',
+  'doctor.text_order.declared': 'ordena el texto con {name}, la colación declarada',
+  'doctor.text_order.stand_in':
+    'ordena el texto con el sustituto ICU de {declared} ({standIn}): el mismo orden, salvo entre textos con las mismas letras y cifras',
+  'doctor.text_order.other':
+    'ordena el texto con {name}, y un despliegue declara {declared}: las listas ordenadas por texto pueden salir en otro orden',
+  'doctor.text_order.by_byte': 'dice {name} pero ordena el texto por bytes: la biblioteca C de su sistema no trae ese orden',
+  'doctor.text_order.fix':
+    'El orden queda fijo al crear la base, y doctor no cambia nada. Para tenerlo: CREATE DATABASE <nueva> {clause}, y pasar los datos ahí. Los pasos están en docs/RUNBOOK.md, «El orden del texto de la base».',
   'doctor.migrations.unreadable': 'no se pudo leer {dir}',
   'doctor.migrations.unapplied': '{count} sin aplicar: {list}{truncated, select, yes {…} other {}}',
   'doctor.migrations.ok': '{count, plural, one {# aplicada} other {# aplicadas}}',

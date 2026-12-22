@@ -12801,6 +12801,7 @@ export const EN = {
   // across the three. Then the details that init's infrastructure step prints
   // itself, which are doctor's: the database and the migrations.
   'doctor.check.database_connection': 'Database',
+  'doctor.check.database_text_collation': 'Text order',
   'doctor.check.migrations_applied': 'Migrations',
   'doctor.check.active_legal_entities': 'Legal entities',
   'doctor.check.account_roles_seeded': 'Account roles',
@@ -12840,6 +12841,16 @@ export const EN = {
   /** `message` is the driver's, untranslated; `command` starts the database. */
   'doctor.database.no_connection': 'no connection: {message}',
   'doctor.database.fix': 'Check DATABASE_URL in .env and that PostgreSQL is running ({command})',
+  // MNE-001-786: `name` is the database's collation; `declared` and `standIn`, the two of docs/RUNBOOK.md.
+  'doctor.text_order.declared': 'sorts text as {name}, the declared collation',
+  'doctor.text_order.stand_in':
+    'sorts text with the ICU stand-in of {declared} ({standIn}): the same order, except between strings with the same letters and digits',
+  'doctor.text_order.other':
+    'sorts text as {name}, and a deployment declares {declared}: lists ordered by text can come out in another order',
+  'doctor.text_order.by_byte': 'says {name} but sorts text by byte: the C library of its system has no such order',
+  /** `clause` is SQL, the same in every language. */
+  'doctor.text_order.fix':
+    'The order is fixed when a database is created, and doctor changes nothing. To have it: CREATE DATABASE <new> {clause}, and move the data there. The steps are in docs/RUNBOOK.md, «El orden del texto de la base».',
   'doctor.migrations.unreadable': 'could not read {dir}',
   /** `list` is the first three file names; `truncated` is yes when there are more. */
   'doctor.migrations.unapplied': '{count} unapplied: {list}{truncated, select, yes {…} other {}}',

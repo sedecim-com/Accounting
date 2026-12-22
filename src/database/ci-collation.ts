@@ -19,6 +19,10 @@ import type pg from 'pg';
 //      built with ICU carries;
 //   4. none of them: the cluster's default, and whoever asked is told.
 //
+// A DEPLOYMENT DECLARES THE SAME ORDER (MNE-001-786): en_US.utf8, or its
+// stand-in. docs/RUNBOOK.md says it to whoever installs,
+// docker/docker-compose.yml names it, and doctor reads it from the database.
+//
 // THE STAND-IN IS MEASURED, NOT ASSUMED, against a Postgres 16 database whose
 // collation is glibc 2.39's en_US.utf8. Letters, digits, case and accents:
 // 1,200 random strings, none at another place. With punctuation and symbols,
@@ -49,28 +53,37 @@ export interface DatabaseCollation {
   name: string;
 }
 
-interface CollationRow {
+/** One row of `COLLATION_COLUMNS`. */
+export interface CollationRow {
   libc: string;
   provider: string | null;
   locale: string | null;
 }
 
-/** How a database of this cluster sorts text by default. */
-export async function collationOf(client: pg.ClientBase, database: string): Promise<DatabaseCollation> {
-  // NOTE: read through to_jsonb because the columns differ by major: 14 has no
-  // provider, 15 and 16 call the ICU locale `daticulocale`, 17 `datlocale`.
-  const { rows } = await client.query<CollationRow>(
-    `SELECT d.datcollate AS libc, to_jsonb(d)->>'datlocprovider' AS provider,
-            coalesce(to_jsonb(d)->>'daticulocale', to_jsonb(d)->>'datlocale') AS locale
-       FROM pg_database d WHERE d.datname = $1`,
-    [database]
-  );
-  const row = rows[0];
-  if (!row) throw new Error(`no database named ${database}`);
+/**
+ * What says how a database sorts, for a query over `pg_database d`.
+ * NOTE: read through to_jsonb because the columns differ by major: 14 has no
+ * provider, 15 and 16 call the ICU locale `daticulocale`, 17 `datlocale`.
+ */
+export const COLLATION_COLUMNS = `d.datcollate AS libc, to_jsonb(d)->>'datlocprovider' AS provider,
+            coalesce(to_jsonb(d)->>'daticulocale', to_jsonb(d)->>'datlocale') AS locale`;
+
+export function readCollation(row: CollationRow): DatabaseCollation {
   if (row.provider === 'i') {
     return { order: row.locale === CI_COLLATION_STAND_IN ? 'stand-in' : 'other', name: `icu:${row.locale}` };
   }
   return { order: /^en_US\.utf-?8$/i.test(row.libc) && row.provider !== 'b' ? 'ci' : 'other', name: row.libc };
+}
+
+/** How a database of this cluster sorts text by default. */
+export async function collationOf(client: pg.ClientBase, database: string): Promise<DatabaseCollation> {
+  const { rows } = await client.query<CollationRow>(
+    `SELECT ${COLLATION_COLUMNS} FROM pg_database d WHERE d.datname = $1`,
+    [database]
+  );
+  const row = rows[0];
+  if (!row) throw new Error(`no database named ${database}`);
+  return readCollation(row);
 }
 
 /**
