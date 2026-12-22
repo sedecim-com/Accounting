@@ -8931,6 +8931,26 @@ export const ES: Record<keyof typeof EN, string> = {
   'migration.opening.receivable_orphan_changed':
     'Una factura de clientes de la apertura reversada cambió mientras se cargaba la apertura; no se escribió nada.',
   // ---- end of #1510 ----
+  // ---- MNE-001-732 (#1369): the rest of what the opening says of the open customer invoices ----
+  'migration.opening.receivable_no_role':
+    'Las facturas de clientes entran al auxiliar, pero ninguna cuenta tiene el rol "cxc": ' +
+    "'ar reconcile' no tiene contra qué compararlas y un cobro no sabe qué cuenta abonar. " +
+    'Fíjalo con: mnemosine account role set cxc {account}',
+  'migration.opening.receivable_role_elsewhere':
+    'Los documentos de "{account}" entrarían como facturas, pero el rol "cxc" apunta a "{roleAccount}": cada cobro ' +
+    'abonaría "{roleAccount}" mientras el saldo vive en "{account}", y \'ar reconcile\' compararía el auxiliar ' +
+    'contra la cuenta equivocada. Apunta el rol a la cuenta de control migrada ' +
+    '(mnemosine account role set cxc {account}) y vuelve a correr la carga.',
+  'migration.opening.receivable_in_favor':
+    '"{document}" de {counterparty} trae {amount}: un saldo a favor del cliente no es una factura por cobrar, y ' +
+    "dejarlo fuera del auxiliar descuadra 'ar reconcile' por ese importe. Nétalo contra las facturas abiertas del " +
+    'mismo cliente en el origen.',
+  'migration.opening.receivable_number_taken':
+    'El folio "{document}" ya nombra otra factura de esta entidad: dos facturas con el mismo número no se pueden ' +
+    'cobrar por separado. Corrige el folio en el auxiliar.',
+  'migration.opening.receivable_changed':
+    'La factura {invoice} cambió mientras se cargaba la apertura; no se escribió nada.',
+  // ---- end of MNE-001-732 ----
   // ---- MNE-001-1005 (#1078): an open payable whose IVA the previous system already credited ----
   'migration.opening.payable_iva_settled':
     '{count} documento(s) de proveedores dicen "ivaPending": false, {tax} de IVA que el sistema anterior ya había ' +
