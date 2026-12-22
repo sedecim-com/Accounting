@@ -508,6 +508,11 @@ provides:
     # field 8, §3.3 18 (19 and §3.4 28 under workpaper_proration), §3.4 29 for IVA that fails
     # a requisite; southern 10, 20 (21, 32), 33. The file used to refuse it whole; it is still
     # refused by key while no region applies in the month (DIOT-BORDER-REGION-NOT-DECLARED).
+    # CONTRACT (MNE-001-791, compatible): a received credit note goes in §3.2's returns field
+    # of its rate (9, 11, 13; 17 for a foreign supplier), unsigned and up to the value field
+    # before it, in the month of its entry, and lowers the creditable IVA of its record; what
+    # is above the month's acts is named by the warning DIOT-RETURNS-ABOVE-ACTS. The amounts of
+    # the `generate` receipt and of the working paper are net of the notes, as 1130 is.
     # CONTRACT: the agent is told to write the entry and line descriptions of an
     # entity that keeps Mexican books in Spanish, whatever language it answers
     # in, because they become the Concepto of the Anexo 24 Polizas XML (#654,

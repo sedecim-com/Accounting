@@ -307,7 +307,7 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
   'fees-without-withholding': (entityId, periodId, limit) =>
     filas(FEES_WITHOUT_WITHHOLDING_ROWS, [entityId, periodId, limit]),
 
-  // The same predicate the checklist box counts with (`LIVE_ROW`).
+  // The same predicate the checklist box counts with (`LIVE_ROW`); land owes no month (MNE-001-887).
   'depreciation-posted': (entityId, periodId, limit) =>
     filas(
       `SELECT fa.asset_number, fa.asset_name,
@@ -315,7 +315,7 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
               fa.acquisition_cost::text AS acquisition_cost,
               COUNT(*) OVER()::text AS total_ofensores
          FROM fixed_assets fa
-        WHERE fa.entity_id = $1 AND fa.status = 'active'
+        WHERE fa.entity_id = $1 AND fa.status = 'active' AND NOT fa.non_depreciable
           AND NOT EXISTS (
             SELECT 1 FROM depreciation_schedules ds
              WHERE ds.asset_id = fa.id AND ds.fiscal_period_id = $2 AND ${LIVE_ROW})
