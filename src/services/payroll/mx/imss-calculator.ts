@@ -12,11 +12,12 @@ import { MINIMUM_WAGE_PARAMETER_OF } from './minimum-wage-zone.js';
 import { contributionMonths, getTaxParameters, requiredParameter, requiredRates } from '../tax-engine/tax-tables.js';
 import { riskPremiumStretches } from './risk-premium.js';
 import { IMSS_QUOTA_ROUNDING_POLICY, settleBranches, type ImssQuotaRounding } from './imss-quota-rounding.js';
+import { SBC_CEILING_UMA, cappedContributionBase } from './contribution-base.js';
 
 // ============================================================
 // MX — IMSS employer/employee contributions (cuotas obrero-patronales)
 // Based on SBC (Salario Base de Cotizacion — contribution base salary) — daily amount.
-// Cap (tope): 25 daily UMA. Excedente (excess): quota on the amount > 3 UMA.
+// Cap (tope): 25 daily UMA (LSS art. 28, ./contribution-base.ts). Excedente (excess): quota on the amount > 3 UMA.
 // Employee (obrero) pays some ramos; employer (patronal) pays more.
 // Reference: Ley del Seguro Social Arts. 25, 71, 106, 107, 146, 147, 168.
 //
@@ -95,8 +96,8 @@ export class MexicoImssEmployeeCalculator implements ITaxCalculator {
     for (const { tax_year, date, days } of contributionMonths(input, 15)) {
       const params = await getTaxParameters('MX', tax_year, date);
       const uma = new Decimal(requiredParameter(params, 'uma_daily', 'MX', tax_year));
-      const topeSbc = uma.times(25);
-      const sbcCapped = Decimal.min(sbc_daily, topeSbc);
+      const topeSbc = uma.times(SBC_CEILING_UMA);
+      const sbcCapped = cappedContributionBase(sbc_daily, uma);
       const excedente3uma = Decimal.max(0, sbcCapped.minus(uma.times(3)));
 
       // LAS CINCO CUOTAS OBRERAS, TODAS OBLIGATORIAS (T20 punto 1 · #127).
@@ -180,7 +181,7 @@ export class MexicoImssEmployerCalculator implements ITaxCalculator {
     for (const { tax_year, date, days } of contributionMonths(input, 15)) {
       const params = await getTaxParameters('MX', tax_year, date);
       const uma = new Decimal(requiredParameter(params, 'uma_daily', 'MX', tax_year));
-      const sbcCapped = Decimal.min(sbc_daily, uma.times(25));
+      const sbcCapped = cappedContributionBase(sbc_daily, uma);
       const excedente3uma = Decimal.max(0, sbcCapped.minus(uma.times(3)));
       // NOTE(#296): an absent block or rate throws, as the employee side does
       // since #200. `|| {}` plus `|| 0` per rate gave an employer quota of 0.00

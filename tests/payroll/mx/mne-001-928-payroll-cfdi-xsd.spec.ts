@@ -25,6 +25,11 @@ vi.mock('../../../src/services/integrations/mexico/pac/pac-router.js', () => ({
   pacRouter: { stamp: vi.fn() },
 }));
 
+// The UMA the stamp reads to cap SalarioBaseCotApor at 25 UMA (MNE-001-1217): 117.31, in force from 1 February 2026.
+vi.mock('../../../src/services/payroll/tax-engine/tax-tables.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/services/payroll/tax-engine/tax-tables.js')>()),
+  getTaxParameters: vi.fn(async () => ({ uma_daily: 117.31 })),
+}));
 import { generateAndStampCfdiNomina } from '../../../src/services/payroll/mx/cfdi-nomina-generator.js';
 import { validateAgainstPayrollComplementXsd } from '../../../src/services/sat/cfdi40/official-xsd.js';
 import { validateUnsealedCfdi } from '../../../src/services/sat/cfdi40/income-cfdi.js';
