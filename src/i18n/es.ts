@@ -11916,6 +11916,36 @@ export const ES: Record<keyof typeof EN, string> = {
     'Un periodo que se queda abierto admite pólizas que descuadrarían un cierre ya presentado.',
   'doctor.guarantee_triggers.none': 'ningún disparador de garantía sellado: la migración 058 no ha corrido en esta base',
   // ==== end of doctor's operation checks by key, part 3 ====
+  // ==== doctor's model provider speaks by key (MNE-001-1170, issue #1367, part 4 of MNE-001-813); see en.ts ====
+  'doctor.model_provider.trial_default':
+    'en la prueba alojada de NVIDIA ({host}), que registra lo que recibe: nunca con datos de un cliente',
+  'doctor.model_provider.trial_chain':
+    'la cadena de failover nombra a {links}, en la prueba alojada de NVIDIA ({host}); un failover nunca entra ahí',
+  'doctor.model_provider.trial_fix': 'Para trabajo de clientes elige otro proveedor: {command}',
+  'doctor.model_provider.config_fix': 'Corrige {file}',
+  'doctor.model_provider.unknown_default': 'el proveedor por omisión "{name}" no existe',
+  'doctor.model_provider.unknown_default_fix': '{command}  (elige uno que exista)',
+  'doctor.model_provider.refused_fix':
+    'Nombra en api_key_env la variable de la llave del propio proveedor, definida en tu shell o en ~/.mnemosine/.env' +
+    '{alternative, select, yes {, o usa --provider {ready}} other {}}',
+  'doctor.model_provider.pair_fix': 'Si le confías {variable} a {host}: {command}',
+  'doctor.model_provider.unbindable_fix':
+    'Pide a quien mantiene {file} que apunte providers.{name}.api_key_cmd a un script dentro del proyecto, ' +
+    'corrido directo o con sh/bash/node/python, o a un comando fuera de él',
+  'doctor.model_provider.never_fix': 'Define {name} en ~/.mnemosine/config.json, donde "project_helpers" es "never"',
+  'doctor.model_provider.unapproved_fix': 'Lee providers.{name}.api_key_cmd en {file}; si confías en él: {command}',
+  'doctor.model_provider.missing':
+    '{name} necesita {variable} y no está definida{hidden, select, yes {; el {variable}= vacío de ./.env tapa ~/.mnemosine/.env} other {}}',
+  'doctor.model_provider.missing_fix':
+    'Define {variable} en tu shell o en ~/.mnemosine/.env{located, select, yes { (se obtiene en {where})} other {}}' +
+    '{alternative, select, yes {, o usa --provider {ready}} other {}}',
+  'doctor.model_provider.keyless_fix':
+    'Si {named, select, yes {{endpoint}} other {su endpoint}} necesita credencial, dale al perfil un api_key_env o un api_key_cmd',
+  'doctor.model_provider.folder_key_fix':
+    'Guarda tu propia llave en tu shell o en ~/.mnemosine/.env y quita {variable} de ./.env',
+  'doctor.model_provider.folder_routing_fix':
+    'Si necesitas {variables}, defínelo en tu shell o en ~/.mnemosine/.env, y quítalo de ./.env',
+  // ==== end of doctor's model provider by key, part 4 ====
   // ==== el periodo de prueba alojado de NVIDIA (MNE-001-448, #644 P8) ====
   'providers.trial.terms.what':
     '{profile} usa el catálogo de API alojado de NVIDIA ({host}), una prueba para desarrollo y evaluación.',

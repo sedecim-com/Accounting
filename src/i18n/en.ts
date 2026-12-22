@@ -13003,6 +13003,48 @@ export const EN = {
     'A period left open accepts postings that would unbalance a close already filed.',
   'doctor.guarantee_triggers.none': 'no sealed guarantee trigger found: migration 058 has not run on this database',
   // ==== end of doctor's operation checks by key, part 3 ====
+  // ==== doctor's model provider speaks by key (MNE-001-1170, issue #1367, part 4 of MNE-001-813) ====
+  //
+  // The default provider's credential and the notes on NVIDIA's free trial.
+  // The English is byte for byte what it was. Providers, hosts, variables,
+  // files and commands are parameters or typed as written, never translated.
+  // `name · model (state)` holds no prose of its own: the state is
+  // `provider.credential.*`, the one answer every surface gives.
+  'doctor.model_provider.trial_default':
+    "on NVIDIA's hosted trial ({host}), which records what it receives: never with a client's data",
+  /** `links` is the chain's profiles on that host, joined by «, ». */
+  'doctor.model_provider.trial_chain':
+    "the failover chain names {links}, on NVIDIA's hosted trial ({host}); a failover never moves into it",
+  'doctor.model_provider.trial_fix': 'For client work choose another provider: {command}',
+  'doctor.model_provider.config_fix': 'Fix {file}',
+  'doctor.model_provider.unknown_default': 'the default "{name}" does not exist',
+  'doctor.model_provider.unknown_default_fix': '{command}  (pick a valid one)',
+  /** `alternative` is yes when another provider has its credential, and `ready` names it. */
+  'doctor.model_provider.refused_fix':
+    "Name the provider's own key variable in api_key_env, set in your shell or ~/.mnemosine/.env" +
+    '{alternative, select, yes {, or use --provider {ready}} other {}}',
+  'doctor.model_provider.pair_fix': 'If you trust {host} with {variable}: {command}',
+  'doctor.model_provider.unbindable_fix':
+    'Ask whoever keeps {file} to point providers.{name}.api_key_cmd at a script inside the project, ' +
+    'run directly or by sh/bash/node/python, or at a command outside it',
+  'doctor.model_provider.never_fix': 'Define {name} in ~/.mnemosine/config.json, where "project_helpers" is "never"',
+  'doctor.model_provider.unapproved_fix': 'Read providers.{name}.api_key_cmd in {file}; if you trust it: {command}',
+  /** `hidden` is yes when the folder's ./.env defines the variable empty. */
+  'doctor.model_provider.missing':
+    '{name} requires {variable} and it is not set{hidden, select, yes {; the empty {variable}= in ./.env hides ~/.mnemosine/.env} other {}}',
+  /** `located` is yes when `where` says where the key is issued; `alternative` and `ready` as in refused_fix. */
+  'doctor.model_provider.missing_fix':
+    'Set {variable} in your shell or ~/.mnemosine/.env{located, select, yes { (get it at {where})} other {}}' +
+    '{alternative, select, yes {, or use --provider {ready}} other {}}',
+  /** `named` is yes when the profile has a base_url, which `endpoint` holds. */
+  'doctor.model_provider.keyless_fix':
+    'If {named, select, yes {{endpoint}} other {its endpoint}} needs a credential, give the profile an api_key_env or api_key_cmd',
+  'doctor.model_provider.folder_key_fix':
+    'Keep your own key in your shell or ~/.mnemosine/.env and remove {variable} from ./.env',
+  /** `variables` is one or more names, joined by «, ». */
+  'doctor.model_provider.folder_routing_fix':
+    'Set {variables} in your shell or ~/.mnemosine/.env if you need them, and remove them from ./.env',
+  // ==== end of doctor's model provider by key, part 4 ====
   // ==== NVIDIA's hosted trial (MNE-001-448, #644 P8) ====
   // The terms init, chat and ask print before a session on the hosted catalog,
   // and the refusals of src/ai/providers/trial-endpoint.ts.

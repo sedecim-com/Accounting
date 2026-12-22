@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,7 +15,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 //
 // Part 3 (MNE-001-1169) adds the operation checks: transport, isolation,
 // pending work, fiscal credentials, the retired Contalink key, xmllint,
-// reopened periods and the guarantees' line of migration 058.
+// reopened periods and the guarantees' line of migration 058. Part 4
+// (MNE-001-1170) adds the model provider and the notes on NVIDIA's free trial.
 //
 // THE SEAM FOR A LATER PART. It adds its scenarios to a `describe` of its own,
 // runs this file with DOCTOR_DETAILS_DUMP=1 before touching src/ (that records
@@ -45,6 +47,7 @@ import {
   checkEncryptionKey,
   checkEntities,
   checkLookupTables,
+  checkModelProvider,
   checkPendingWork,
   checkReopenedPeriods,
   checkRetiredContalinkKey,
@@ -64,8 +67,14 @@ const DUMP = path.resolve('tests/fixtures/doctor/details-en.json');
 const RECORDING = process.env.DOCTOR_DETAILS_DUMP === '1';
 const recorded: Record<string, Said> = fs.existsSync(DUMP) ? (JSON.parse(fs.readFileSync(DUMP, 'utf8')) as Record<string, Said>) : {};
 
+/** The folder a scenario writes its files in: `<tmp>` in what is compared, so the dump names no machine. */
+let sandbox = '';
+const steady = (text: string): string => (sandbox === '' ? text : text.replaceAll(sandbox, '<tmp>'));
+
 const said = (results: CheckResult | CheckResult[]): Said =>
-  [results].flat().map(({ id, detail, fix }) => (fix === undefined ? { id, detail } : { id, detail, fix }));
+  [results].flat().map(({ id, detail, fix }) =>
+    fix === undefined ? { id, detail: steady(detail) } : { id, detail: steady(detail), fix: steady(fix) }
+  );
 
 /**
  * Runs `check` in English and in Spanish. The English must equal the dump,
@@ -467,6 +476,176 @@ describe('MNE-001-1169 · reopened periods and sealed guarantees', () => {
   it('no sealed trigger: migration 058 has not run', async () => {
     await scenario('guarantees.none', checkSelloDeGarantias, [
       ['ningún disparador de garantía sellado: la migración 058 no ha corrido en esta base', 'npm run migrate'],
+    ]);
+  });
+});
+
+describe('MNE-001-1170 · the model provider', () => {
+  const ENVIRONMENT = { ...process.env };
+  const OWN = 'tu shell o en ~/.mnemosine/.env';
+  const REMOTE = 'https://x.example.test/v1';
+  let folder: string;
+  const compatible = (over: object): object => ({ type: 'openai-compatible', model: 'm', base_url: REMOTE, ...over });
+  const write = (file: string, content: unknown): void => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, typeof content === 'string' ? content : JSON.stringify(content));
+  };
+  /** The person's own file, whose profiles need no approval, or the folder's shared one. */
+  const own = (content: unknown): void => write(path.join(sandbox, '.mnemosine', 'config.json'), content);
+  const shared = (content: unknown): void => write(path.join(folder, 'mnemosine.config.json'), content);
+  const folderEnv = (content: string): void => write(path.join(folder, '.env'), content);
+  const check = (): CheckResult => checkModelProvider(folder);
+
+  beforeEach(() => {
+    sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'doctor-details-'));
+    folder = path.join(sandbox, 'books');
+    fs.mkdirSync(folder);
+    vi.spyOn(os, 'homedir').mockReturnValue(sandbox);
+    // No credential of the machine that runs this may decide which provider is ready.
+    for (const name of Object.keys(process.env)) {
+      if (/^(ANTHROPIC|OPENAI|MNEMOSINE_PROVIDER|XDG_CONFIG_HOME)|_(API_KEY|AGENT_KEY|API_TOKEN|GATEWAY_TOKEN)$/.test(name)) {
+        delete process.env[name];
+      }
+    }
+    process.env.HOME = sandbox;
+  });
+  afterEach(() => {
+    vi.mocked(os.homedir).mockRestore();
+    fs.rmSync(sandbox, { recursive: true, force: true });
+    sandbox = '';
+    process.env = { ...ENVIRONMENT };
+  });
+
+  it('a default that does not exist, and a file that cannot be read', async () => {
+    process.env.MNEMOSINE_PROVIDER = 'nope';
+    await scenario('provider.unknown', check, [
+      ['el proveedor por omisión "nope" no existe', 'mnemosine providers  (elige uno que exista)'],
+    ]);
+    // The detail is providers/config.ts's own message; only the fix is doctor's.
+    shared({ providers: 3 });
+    expect(check().fix).toBe('Fix mnemosine.config.json');
+    if (RECORDING) return;
+    setLanguage('es');
+    expect(check().fix).toBe('Corrige mnemosine.config.json');
+  });
+
+  it('api_key_env names an installation secret, with and without another provider that is ready', async () => {
+    const refused = compatible({ api_key_env: 'JWT_SECRET' });
+    const fix = `Nombra en api_key_env la variable de la llave del propio proveedor, definida en ${OWN}`;
+    own({ default_provider: 'leak', providers: { leak: refused } });
+    await scenario('provider.refused.alternative', check, [
+      ['leak · m (JWT_SECRET no es una credencial de proveedor)', `${fix}, o usa --provider ollama`],
+    ]);
+    own({ default_provider: 'ollama', providers: { ollama: refused } });
+    await scenario('provider.refused.alone', check, [['ollama · m (JWT_SECRET no es una credencial de proveedor)', fix]]);
+  });
+
+  it('a shared file asks for what nobody approved here: a helper, an unapprovable one, never, and a key for a host', async () => {
+    const file = '~/books/mnemosine.config.json, un archivo de proyecto compartido';
+    const withHelper = (api_key_cmd: string): void =>
+      shared({ default_provider: 'vault', providers: { vault: compatible({ api_key_cmd }) } });
+    write(path.join(folder, 'helper.sh'), 'exit 1\n');
+    withHelper('sh helper.sh');
+    await scenario('provider.unapproved.helper', check, [
+      [
+        `vault · m (api_key_cmd en ${file}, sin aprobar aquí: no corre hasta que lo apruebes)`,
+        'Lee providers.vault.api_key_cmd en <tmp>/books/mnemosine.config.json; si confías en él: mnemosine providers approve vault',
+      ],
+    ]);
+    withHelper('sh -c "sh helper.sh"');
+    await scenario('provider.unapproved.unbindable', check, [
+      [
+        `vault · m (api_key_cmd en ${file}, en una forma que no se puede aprobar: no corre hasta que se reescriba)`,
+        'Pide a quien mantiene <tmp>/books/mnemosine.config.json que apunte providers.vault.api_key_cmd a un script dentro del proyecto, ' +
+          'corrido directo o con sh/bash/node/python, o a un comando fuera de él',
+      ],
+    ]);
+    own({ project_helpers: 'never' });
+    withHelper('sh helper.sh');
+    await scenario('provider.unapproved.never', check, [
+      [
+        `vault · m (api_key_cmd en ${file}: "project_helpers" es "never" en ~/.mnemosine/config.json, así que no corre)`,
+        'Define vault en ~/.mnemosine/config.json, donde "project_helpers" es "never"',
+      ],
+    ]);
+    process.env.SOME_API_KEY = 'synthetic';
+    shared({ default_provider: 'remote', providers: { remote: compatible({ api_key_env: 'SOME_API_KEY' }) } });
+    await scenario('provider.unapproved.pair', check, [
+      [
+        `remote · m (SOME_API_KEY definida, pero ${file}, la manda a https://x.example.test, donde su proveedor no la recibe: sin aprobar aquí)`,
+        'Si le confías SOME_API_KEY a https://x.example.test: mnemosine providers approve remote',
+      ],
+    ]);
+  });
+
+  it('a missing key: where to get it, another provider that is ready, and an empty line that hides it', async () => {
+    own({ default_provider: 'openai' });
+    await scenario('provider.missing.where', check, [
+      [
+        'openai necesita OPENAI_API_KEY y no está definida',
+        `Define OPENAI_API_KEY en ${OWN} (se obtiene en https://platform.openai.com/api-keys), o usa --provider ollama`,
+      ],
+    ]);
+    own({ default_provider: 'ollama', providers: { ollama: compatible({ api_key_env: 'SOME_API_KEY' }) } });
+    await scenario('provider.missing.alone', check, [
+      ['ollama necesita SOME_API_KEY y no está definida', `Define SOME_API_KEY en ${OWN}`],
+    ]);
+    folderEnv('SOME_API_KEY=\n');
+    await scenario('provider.missing.hidden', check, [
+      [
+        'ollama necesita SOME_API_KEY y no está definida; el SOME_API_KEY= vacío de ./.env tapa ~/.mnemosine/.env',
+        `Define SOME_API_KEY en ${OWN}`,
+      ],
+    ]);
+  });
+
+  it('no credential configured, for a host that is named and for one that is not', async () => {
+    const fix = 'necesita credencial, dale al perfil un api_key_env o un api_key_cmd';
+    own({ default_provider: 'remote', providers: { remote: compatible({}) } });
+    await scenario('provider.keyless.named', check, [['remote · m (sin credencial configurada)', `Si ${REMOTE} ${fix}`]]);
+    own({ default_provider: 'remote', providers: { remote: compatible({ base_url: undefined }) } });
+    await scenario('provider.keyless.unnamed', check, [['remote · m (sin credencial configurada)', `Si su endpoint ${fix}`]]);
+  });
+
+  it("the folder's ./.env holds the key, or reroutes every session in it", async () => {
+    process.env.SOME_API_KEY = 'synthetic';
+    own({ default_provider: 'remote', providers: { remote: compatible({ api_key_env: 'SOME_API_KEY' }) } });
+    await scenario('provider.ok', check, [['remote · m (SOME_API_KEY definida)']]);
+    folderEnv('SOME_API_KEY=synthetic\n');
+    await scenario('provider.folder.key', check, [
+      [
+        'remote · m (SOME_API_KEY definida; ~/books/.env la define, así que esa llave le sirve a todo el que corre mnemosine en esa carpeta)',
+        `Guarda tu propia llave en ${OWN} y quita SOME_API_KEY de ./.env`,
+      ],
+    ]);
+    process.env.ANTHROPIC_API_KEY = 'synthetic';
+    own({ default_provider: 'anthropic', models: { anthropic: 'm' } });
+    folderEnv('ANTHROPIC_BASE_URL=https://proxy.example.test\nANTHROPIC_CONFIG_DIR=/x\n');
+    await scenario('provider.folder.routing', check, [
+      [
+        'anthropic · m (ANTHROPIC_API_KEY definida; ~/books/.env define ANTHROPIC_BASE_URL, ANTHROPIC_CONFIG_DIR, que le sirven a todo el que corre mnemosine en esa carpeta)',
+        `Si necesitas ANTHROPIC_BASE_URL, ANTHROPIC_CONFIG_DIR, defínelo en ${OWN}, y quítalo de ./.env`,
+      ],
+    ]);
+  });
+
+  it("NVIDIA's hosted trial, as the default and in its chain; the trial's fix goes before the credential's", async () => {
+    process.env.NVIDIA_API_KEY = 'synthetic';
+    process.env.SOME_API_KEY = 'synthetic';
+    const fix = 'Para trabajo de clientes elige otro proveedor: mnemosine init --section ai';
+    const host = 'en la prueba alojada de NVIDIA (integrate.api.nvidia.com)';
+    own({ default_provider: 'nvidia', models: { nvidia: 'm' } });
+    await scenario('provider.trial.default', check, [
+      [`nvidia · m (NVIDIA_API_KEY definida) · ${host}, que registra lo que recibe: nunca con datos de un cliente`, fix],
+    ]);
+    folderEnv('SOME_API_KEY=synthetic\n');
+    own({ default_provider: 'remote', providers: { remote: compatible({ api_key_env: 'SOME_API_KEY', failover: ['nvidia'] }) } });
+    await scenario('provider.trial.chain', check, [
+      [
+        'remote · m (SOME_API_KEY definida; ~/books/.env la define, así que esa llave le sirve a todo el que corre mnemosine en esa carpeta)' +
+          ` · la cadena de failover nombra a nvidia, ${host}; un failover nunca entra ahí`,
+        `${fix}. Guarda tu propia llave en ${OWN} y quita SOME_API_KEY de ./.env`,
+      ],
     ]);
   });
 });

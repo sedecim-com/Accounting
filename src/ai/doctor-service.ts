@@ -850,14 +850,14 @@ function withTrialEndpointWarning(result: CheckResult, cwd?: string): CheckResul
   }
   const notes: string[] = [];
   if (isTrialEndpoint(chain[0]?.base_url)) {
-    notes.push(`on NVIDIA's hosted trial (${NVIDIA_TRIAL_HOST}), which records what it receives: never with a client's data`);
+    notes.push(t('doctor.model_provider.trial_default', { host: NVIDIA_TRIAL_HOST }));
   }
   const links = chain.slice(1).filter((p) => isTrialEndpoint(p.base_url)).map((p) => p.name);
   if (links.length > 0) {
-    notes.push(`the failover chain names ${links.join(', ')}, on NVIDIA's hosted trial (${NVIDIA_TRIAL_HOST}); a failover never moves into it`);
+    notes.push(t('doctor.model_provider.trial_chain', { links: links.join(', '), host: NVIDIA_TRIAL_HOST }));
   }
   if (notes.length === 0) return result;
-  const fix = 'For client work choose another provider: mnemosine init --section ai';
+  const fix = t('doctor.model_provider.trial_fix', { command: 'mnemosine init --section ai' });
   return {
     ...result,
     level: 'warn',
@@ -875,7 +875,7 @@ function checkProviderCredential(cwd?: string): CheckResult {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'fail',
       detail: (err as Error).message,
-      fix: 'Fix mnemosine.config.json',
+      fix: t('doctor.model_provider.config_fix', { file: 'mnemosine.config.json' }),
     };
   }
 
@@ -885,8 +885,8 @@ function checkProviderCredential(cwd?: string): CheckResult {
     return {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'fail',
-      detail: `the default "${defaultName}" does not exist`,
-      fix: 'mnemosine providers  (pick a valid one)',
+      detail: t('doctor.model_provider.unknown_default', { name: defaultName }),
+      fix: t('doctor.model_provider.unknown_default_fix', { command: 'mnemosine providers' }),
     };
   }
   // The readiness answer every surface gives (credential-state.ts): it never
@@ -895,45 +895,48 @@ function checkProviderCredential(cwd?: string): CheckResult {
     Object.entries(all).map(([n, p]) => [n, credentialState(p, { cwd, source: profiles.origins[n] })])
   );
   const state = states[defaultName];
-  const ownFile = 'your shell or ~/.mnemosine/.env';
+  /** Another provider with its credential, as the fixes offer it. */
+  const alternative = (): { alternative: 'yes' | 'no'; ready: string } => {
+    const ready = Object.entries(states).find(([n, st]) => n !== defaultName && st.ready);
+    return ready ? { alternative: 'yes', ready: ready[0] } : { alternative: 'no', ready: '' };
+  };
   // resolveProfile refuses this profile before sending anything (MNE-001-445).
   if (state.source.kind === 'refused') {
-    const ready = Object.entries(states).find(([n, st]) => n !== defaultName && st.ready);
     return {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'fail',
       detail: `${defaultName} · ${active.model} (${state.label})`,
-      fix: `Name the provider's own key variable in api_key_env, set in ${ownFile}` +
-        (ready ? `, or use --provider ${ready[0]}` : ''),
+      fix: t('doctor.model_provider.refused_fix', alternative()),
     };
   }
   // A shared project file's helper that resolveProfile will not run (MNE-001-452).
   if (state.source.kind === 'unapproved') {
+    const { variable, host, file, unbindable, never } = state.source;
+    const command = `mnemosine providers approve ${defaultName}`;
     return {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'fail',
       detail: `${defaultName} · ${active.model} (${state.label})`,
-      fix: state.source.variable
-        ? `If you trust ${state.source.host} with ${state.source.variable}: mnemosine providers approve ${defaultName}`
-        : state.source.unbindable
-          ? `Ask whoever keeps ${state.source.file} to point providers.${defaultName}.api_key_cmd at a script inside the project, run directly or by sh/bash/node/python, or at a command outside it`
-          : state.source.never
-          ? `Define ${defaultName} in ~/.mnemosine/config.json, where "project_helpers" is "never"`
-          : `Read providers.${defaultName}.api_key_cmd in ${state.source.file}; if you trust it: mnemosine providers approve ${defaultName}`,
+      fix: variable
+        ? t('doctor.model_provider.pair_fix', { host: String(host), variable, command })
+        : unbindable
+          ? t('doctor.model_provider.unbindable_fix', { file, name: defaultName })
+          : never
+            ? t('doctor.model_provider.never_fix', { name: defaultName })
+            : t('doctor.model_provider.unapproved_fix', { file, name: defaultName, command }),
     };
   }
   if (state.source.kind === 'missing') {
-    const variable = state.source.variable;
-    const where = state.source.where ? ` (get it at ${state.source.where})` : '';
-    const ready = Object.entries(states).find(([n, st]) => n !== defaultName && st.ready);
+    const { variable, where } = state.source;
     return {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'fail',
-      detail: `${defaultName} requires ${variable} and it is not set` +
-        (state.folderEnv === 'empty' ? `; the empty ${variable}= in ./.env hides ~/.mnemosine/.env` : ''),
-      fix: ready
-        ? `Set ${variable} in ${ownFile}${where}, or use --provider ${ready[0]}`
-        : `Set ${variable} in ${ownFile}${where}`,
+      detail: t('doctor.model_provider.missing', {
+        name: defaultName, variable, hidden: state.folderEnv === 'empty' ? 'yes' : 'no',
+      }),
+      fix: t('doctor.model_provider.missing_fix', {
+        variable, located: where ? 'yes' : 'no', where: where ?? '', ...alternative(),
+      }),
     };
   }
   const detail = `${defaultName} · ${active.model} (${state.label})`;
@@ -942,7 +945,9 @@ function checkProviderCredential(cwd?: string): CheckResult {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'warn',
       detail,
-      fix: `If ${active.base_url ?? 'its endpoint'} needs a credential, give the profile an api_key_env or api_key_cmd`,
+      fix: t('doctor.model_provider.keyless_fix', {
+        named: active.base_url === undefined ? 'no' : 'yes', endpoint: active.base_url ?? '',
+      }),
     };
   }
   if (state.folderEnv === 'key' && state.source.kind === 'env') {
@@ -950,7 +955,7 @@ function checkProviderCredential(cwd?: string): CheckResult {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'warn',
       detail,
-      fix: `Keep your own key in ${ownFile} and remove ${state.source.variable} from ./.env`,
+      fix: t('doctor.model_provider.folder_key_fix', { variable: state.source.variable }),
     };
   }
   // MNE-001-452: a base URL or config root in ./.env reroutes everyone's sessions in this folder.
@@ -959,7 +964,7 @@ function checkProviderCredential(cwd?: string): CheckResult {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'warn',
       detail,
-      fix: `Set ${state.folderRouting.join(', ')} in ${ownFile} if you need them, and remove them from ./.env`,
+      fix: t('doctor.model_provider.folder_routing_fix', { variables: state.folderRouting.join(', ') }),
     };
   }
   return { ...CHECK_IDENTITIES.modelProvider, level: 'ok', detail };

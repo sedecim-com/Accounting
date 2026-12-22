@@ -174,7 +174,7 @@
     "src/ai/floor.ts": "f1a5ebed1e5d3e8f4bdea31b831c812d86e4c6b7",
     "src/services/policy/policy-service.ts": "8165de08dc2dd000c683794cbb02a7f9b9578629",
     "src/ai/tools/policy-tools.ts": "73d5c90beb88f4401ec2077165c0ab90608be6f0",
-    "src/ai/doctor-service.ts": "929548024b6af787c0a1a6e82f5887dee134f378",
+    "src/ai/doctor-service.ts": "fde4ed5e5b730b12b34babf4b2a12af5217f052b",
     "src/ai/onboarding-service.ts": "144d2189992979208588e35dabc868b7182edb67",
     "src/services/reporting/cash-flow-service.ts": "060490d6cc40bec08984ff0f28c6aa5602cc079d",
     "src/services/reporting/cash-flow-reconcile.ts": "a2be03b84188bac8f890e85c88ccfd82d7dfe81a",
