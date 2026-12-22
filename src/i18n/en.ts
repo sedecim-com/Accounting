@@ -1825,12 +1825,25 @@ export const EN = {
   'assets.asset.category_create.without_lisr_rate':
     '"{name}" carries no LISR maximum rate: under base_depreciacion = tasa_lisr its assets deduct on their useful life, which can be faster than the law allows. If it is a deferred expense or charge of LISR art. 33, create it with --lisr-rate.',
   'help.asset.category.create.footer':
-    'The class writes no journal entry. Its assets are registered with asset create --category and depreciated or amortised by the monthly run; a class without --lisr-rate runs on its useful life under either base. Land, which is not depreciated, cannot be registered yet.\n' +
+    'The class writes no journal entry. Its assets are registered with asset create --category and depreciated or amortised by the monthly run; a class without --lisr-rate runs on its useful life under either base. A class created with --non-depreciable (land) has no life: its assets are registered and the run leaves them out.\n' +
     '\nExamples:\n' +
     '  A software licence amortised over 36 months:\n' +
     '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150\n' +
     '  The same class at the LISR art. 33 fr. III maximum (15 %), rehearsed:\n' +
-    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run',
+    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run\n' +
+    '  Land, which is not depreciated:\n' +
+    '    mnemosine asset category create Terrenos --non-depreciable --asset-account 1250 --accum-account 1290 --expense-account 6140',
+  // Part 2 · land (migration 401).
+  'help.asset.category.create.option.non_depreciable':
+    'land, which is not depreciated: the class and its assets carry no life, no tax rate and no MACRS class, and the monthly run leaves them out; it still names its three accounts',
+  /** `fields` lists what was typed: --life-months, --lisr-rate, … */
+  'error.VALIDATION_ERROR.asset.class_non_depreciable_with_life':
+    'A class created with --non-depreciable is land, which is not depreciated: it takes no {fields}. Nothing was written.',
+  /** `name` is the class, or the asset on `asset edit`; `fields` what was typed. */
+  'error.VALIDATION_ERROR.asset.non_depreciable_with_life':
+    '"{name}" is not depreciated (land): it takes no {fields}. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.non_depreciable_no_schedule':
+    'Asset {asset} is not depreciated (land): it has no useful life and no schedule to compute.',
   // ---- end of MNE-001-887 ----
   // ---- MNE-001-1028, part 1 · asset dispose --cfdi-uuid: the sale of an asset takes its price and VAT from its CFDI, once (issue #1069) ----
   'error.VALIDATION_ERROR.asset.dispose_cfdi_with_proceeds':

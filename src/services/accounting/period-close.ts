@@ -1291,6 +1291,9 @@ export async function getPeriodCloseStatus(
   // MNE-001-646 · A month is depreciated while the ledger backs its row
   // (`LIVE_ROW`): a reversed or voided entry leaves the asset owing it.
   //
+  // MNE-001-887 · Land (401) is never in use for this box: it owes no month,
+  // and a register of land alone has nothing to depreciate.
+  //
   // MNE-001-881 · The same read brings the owing assets that carry units of
   // production on either book, so the box can name them. `owes` is computed
   // once per asset; the order is written into the SQL (COLLATE "C").
@@ -1316,9 +1319,9 @@ export async function getPeriodCloseStatus(
      FROM (
        SELECT fa.asset_number, fa.asset_name, fa.depreciation_method,
               fa.book_depreciation_method, fa.tax_depreciation_method,
-              fa.status = 'active' AS active,
+              fa.status = 'active' AND NOT fa.non_depreciable AS active,
               fa.status,
-              fa.status = 'active' AND NOT EXISTS (
+              fa.status = 'active' AND NOT fa.non_depreciable AND NOT EXISTS (
                 SELECT 1 FROM depreciation_schedules ds
                 WHERE ds.asset_id = fa.id AND ds.fiscal_period_id = $2 AND ${LIVE_ROW}
               ) AS owes
