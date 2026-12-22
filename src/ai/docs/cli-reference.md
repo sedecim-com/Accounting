@@ -8339,6 +8339,10 @@ Commands:
   reconcile|conciliar [options]  Compare the inventory accounts with the value
                                  of the movements of the items at a date, and
                                  name what explains the difference
+  card|tarjeta                   The card of an item: every movement with its
+                                 document, its cost and what was held after it
+  valuation|valuacion            What the items held are worth at a date
+  cost-of-sales|costo-de-ventas  The cost of what was sold, by item and period
   help [command]                 display help for command
 ```
 
@@ -8744,6 +8748,138 @@ Who it is for: an entity with lleva_inventarios = perpetuos and at least one ite
 Examples:
   mnemosine inventory reconcile --as-of 2026-03-31 --entity "Acme SA"
   mnemosine inventory reconcile --as-of 2026-03-31 --strict --json
+```
+
+### `mnemosine inventory card` (alias: tarjeta)
+
+```
+Usage: mnemosine inventory card|tarjeta [options] [command]
+
+The card of an item: every movement with its document, its cost and what was
+held after it
+
+Options:
+  -h, --help                 display help for command
+
+Commands:
+  show|ver [options] <code>  Show the movements of an item, each re-costing
+                             under the movement it corrects
+  help [command]             display help for command
+```
+
+#### `mnemosine inventory card show` (alias: ver)
+
+```
+Usage: mnemosine inventory card show|ver [options] <code>
+
+Show the movements of an item, each re-costing under the movement it corrects
+
+Arguments:
+  code                                     the code of the item
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --since <date>                           inclusive lower bound (YYYY-MM-DD)
+  --until <date>                           inclusive upper bound (YYYY-MM-DD)
+  -h, --help                               display help for command
+
+Each row is a movement with its number, date, document, entry, units, cost and what the item held after it, as it was posted. A cost that a later document changed is never rewritten: the difference is a row of its own (recost), printed under the movement it corrects, whose number is in `corrects`. It counts from its own date, which is the first open period when the one of the movement was closed, so what was held after each row is what the books held that day. With --since or --until, a movement outside those dates is printed with no balance when a re-costing inside them corrects it. A re-costing that waits as a draft is not here until a person approves it: inventory reconcile names it.
+
+Examples:
+  mnemosine inventory card show SODA --entity "Acme SA"
+  mnemosine inventory card show SODA --since 2026-03-01 --until 2026-03-31 --format csv -o soda-2026-03.csv
+```
+
+### `mnemosine inventory valuation` (alias: valuacion)
+
+```
+Usage: mnemosine inventory valuation|valuacion [options] [command]
+
+What the items held are worth at a date
+
+Options:
+  -h, --help          display help for command
+
+Commands:
+  show|ver [options]  Value the inventory at the end of a day, item by item:
+                      cost, allowance and net, against the ledger
+  help [command]      display help for command
+```
+
+#### `mnemosine inventory valuation show` (alias: ver)
+
+```
+Usage: mnemosine inventory valuation show|ver [options]
+
+Value the inventory at the end of a day, item by item: cost, allowance and net,
+against the ledger
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --as-of <date>                           the day the units are valued at the end of (YYYY-MM-DD); today when absent
+  -h, --help                               display help for command
+
+Cost: the sum of the movements dated by that day, which is what the inventory account (1140) carries for the item. Allowance: the write-downs to net realizable value a person approved by then, on their own account (1149); one credited to the inventory itself (inventory_nrv_writedown_credit = direct) is already in the cost. Net: what is left. Units sold before their purchase show below zero until it arrives. An item with nothing held and nothing written down is left out. The totals and both accounts are compared below the table; inventory reconcile explains a difference.
+
+Examples:
+  mnemosine inventory valuation show --as-of 2026-03-31 --entity "Acme SA"
+  mnemosine inventory valuation show --as-of 2026-03-31 --format csv -o inventory-2026-03.csv
+```
+
+### `mnemosine inventory cost-of-sales` (alias: costo-de-ventas)
+
+```
+Usage: mnemosine inventory cost-of-sales|costo-de-ventas [options] [command]
+
+The cost of what was sold, by item and period
+
+Options:
+  -h, --help          display help for command
+
+Commands:
+  show|ver [options]  Show the cost of sales of a period by item: sold,
+                      returned, voided and re-costed
+  help [command]      display help for command
+```
+
+#### `mnemosine inventory cost-of-sales show` (alias: ver)
+
+```
+Usage: mnemosine inventory cost-of-sales show|ver [options]
+
+Show the cost of sales of a period by item: sold, returned, voided and re-costed
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  -h, --help                               display help for command
+
+One row per item and fiscal period, over the movements dated in it: what was sold, less what credit notes returned and voided invoices took back, plus what later documents corrected. A correction counts in the period of its entry: that of the sale while it was open, or the first open one after it. The total is what the engine posted to the cost-of-sales account of the items (5100). That account may hold more: a shortage found by a count and a write-down are not a cost of sales here, though they go to 5100 unless the role ajuste_inventario says otherwise, and neither is an entry posted by hand.
+
+Examples:
+  mnemosine inventory cost-of-sales show --period 2026-03 --entity "Acme SA"
+  mnemosine inventory cost-of-sales show --period 2026-01..2026-03 --format csv -o cost-of-sales-q1.csv
 ```
 
 ## `mnemosine depreciation` (alias: depreciacion)

@@ -1,8 +1,9 @@
 import * as readline from 'node:readline/promises';
 import type { Command } from 'commander';
+import Decimal from 'decimal.js';
 import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
-import { t } from '../i18n/index.js';
+import { t, type TranslationKey } from '../i18n/index.js';
 import {
   ITEM_TYPES,
   MERCHANDISE,
@@ -14,6 +15,8 @@ import { openInventoryItem, type WriteResult } from '../services/inventory/movem
 import { recordInventoryCount } from '../services/inventory/count-record.js';
 import { recordNetRealizableValue } from '../services/inventory/nrv-record.js';
 import { reconcileInventory } from '../services/inventory/reconcile.js';
+import { costOfSales, showInventoryCard, valueInventory, type CostOfSalesRow } from '../services/inventory/movement-reports.js';
+import { resolvePeriodRange } from '../services/reporting/report-service.js';
 import { dayOrToday } from '../services/policy/today.js';
 import { receiveBillLine } from '../services/inventory/bill-receipts.js';
 import type { InvoiceCost } from '../services/inventory/invoice-cost.js';
@@ -75,7 +78,9 @@ import type { Palette } from './palette.js';
 //
 // Part 13 (MNE-001-1214): `reconcile` compares the inventory accounts with the
 // movements of the items at a date, as the close checklist does (reconcile.ts).
-// The reports are the last part of the plan.
+//
+// Part 14 (MNE-001-1215): `card show`, `valuation show` and `cost-of-sales show`
+// are the reports of the engine, read from the movements (movement-reports.ts).
 // ============================================================
 
 /** One line per re-costing entry or draft a write of movements caused, for the commands that cause them. */
@@ -516,6 +521,88 @@ export function registerInventoryCommand(program: Command, deps: InventoryComman
       section(t('inventory.reconcile.uncosted_title'), r.uncosted, 'item', ['quantity']);
       section(t('inventory.reconcile.stale_title'), r.stale_items, 'item', ['quantity', 'value', 'movements_quantity', 'movements_value']);
       return exit;
+    })
+  );
+
+  // ---- the reports (MNE-001-1215) -------------------------------------
+  // Data goes to stdout; titles, totals and the comparison with the ledger go to stderr, so a csv stays a csv.
+  const note = (message: string): void => { process.stderr.write(`${deps.palette.dim(message)}\n`); };
+
+  const cardGroup = describeCommand(family.command('card').alias('tarjeta'), 'help.inventory.card.description');
+  const card = describeCommand(cardGroup.command('show').alias('ver'), 'help.inventory.card.show.description');
+  argumentByKey(card, '<code>', 'help.inventory.card.show.argument.code');
+  withOutput(withContext(card));
+  optionByKey(card, '--since <date>', 'cli.flag.since');
+  optionByKey(card, '--until <date>', 'cli.flag.until');
+  declareRisk(card, { risk: 'lectura', agent: true, remote: 'server', fileOutputs: ['output'] });
+  card.addHelpText('after', () => `\n${t('help.inventory.card.show.footer')}\n`);
+  card.action((code: string, opts: ContextOpts & { since?: string; until?: string }) =>
+    run(async () => {
+      const { ctx } = await activeEntity(opts);
+      const r = await showInventoryCard({ tenantId: ctx.tenantId, entityId: ctx.entityId }, code, { since: opts.since, until: opts.until });
+      note(t('inventory.card.title', {
+        item: r.item, name: r.name, entity: ctx.entityName, formula: r.formula,
+        since: r.since ?? t('inventory.card.from_start'), until: r.until ?? t('inventory.card.to_last'),
+      }));
+      const kindOf = (kind: string, row: Record<string, unknown>): string => {
+        if (kind === 'recost') return `↳ ${t('inventory.card.kind.recost', { number: String(row.corrects) })}`;
+        // A late cost names its bill; a write-down comes from a capture and names none.
+        const named = kind === 'cost_adjustment' ? (row.document ? 'late_cost' : 'write_down') : kind;
+        return t(`inventory.card.kind.${named}` as TranslationKey);
+      };
+      render(r.rows, {
+        ...opts, idField: 'number', labelled: { kind: kindOf },
+        numeric: ['number', 'corrects', 'lot', 'units_in', 'units_out', 'unit_cost', 'value', 'units_held', 'value_held'],
+      });
+      note(t('inventory.card.balances', {
+        opening_units: r.opening.units, opening_value: r.opening.value, closing_units: r.closing.units, closing_value: r.closing.value,
+      }));
+      if (r.rows.some((row) => row.corrects !== null)) note(t('inventory.card.corrected_note'));
+    })
+  );
+
+  const valuationGroup = describeCommand(family.command('valuation').alias('valuacion'), 'help.inventory.valuation.description');
+  const valuation = describeCommand(valuationGroup.command('show').alias('ver'), 'help.inventory.valuation.show.description');
+  withOutput(withContext(valuation));
+  optionByKey(valuation, '--as-of <date>', 'help.inventory.valuation.show.option.as_of');
+  declareRisk(valuation, { risk: 'lectura', agent: true, remote: 'server', fileOutputs: ['output'] });
+  valuation.addHelpText('after', () => `\n${t('help.inventory.valuation.show.footer')}\n`);
+  valuation.action((opts: ContextOpts & { asOf?: string }) =>
+    run(async () => {
+      const { ctx } = await activeEntity(opts);
+      const scope = { tenantId: ctx.tenantId, entityId: ctx.entityId };
+      const r = await valueInventory(scope, await dayOrToday(scope, opts.asOf));
+      note(r.applies
+        ? t('inventory.valuation.title', { date: r.as_of, entity: ctx.entityName })
+        : t('inventory.reconcile.not_adopted', { entity: ctx.entityName, date: r.as_of }));
+      render(r.items, { ...opts, idField: 'item', numeric: ['quantity', 'unit_cost', 'value', 'allowance', 'net'] });
+      if (!r.applies) return;
+      note(t('inventory.valuation.totals', { count: r.items.length, value: r.value, allowance: r.allowance, net: r.net }));
+      for (const a of [...r.accounts, ...r.allowance_accounts]) {
+        const line = t('inventory.valuation.control', { ...a });
+        if (new Decimal(a.difference).isZero()) note(line);
+        else process.stderr.write(`${deps.palette.yellow(t('inventory.valuation.differs', { line, date: r.as_of }))}\n`);
+      }
+    })
+  );
+
+  const costGroup = describeCommand(family.command('cost-of-sales').alias('costo-de-ventas'), 'help.inventory.cost_of_sales.description');
+  const cost = describeCommand(costGroup.command('show').alias('ver'), 'help.inventory.cost_of_sales.show.description');
+  withOutput(withContext(cost));
+  optionByKey(cost, '--period <expr>', 'cli.flag.period');
+  declareRisk(cost, { risk: 'lectura', agent: true, remote: 'server', fileOutputs: ['output'] });
+  cost.addHelpText('after', () => `\n${t('help.inventory.cost_of_sales.show.footer')}\n`);
+  cost.action((opts: ContextOpts & { period?: string }) =>
+    run(async () => {
+      if (!opts.period) throw usageError({ key: 'inventory.cost_of_sales.period_required' });
+      const { ctx } = await activeEntity(opts);
+      const range = await resolvePeriodRange(ctx.entityId, opts.period);
+      const rows = await costOfSales({ tenantId: ctx.tenantId, entityId: ctx.entityId }, { since: range.start_date, until: range.end_date });
+      note(t('inventory.cost_of_sales.title', { entity: ctx.entityName, start: range.start_date, end: range.end_date }));
+      const amounts = ['sold', 'returned', 'voided', 'recosted', 'cost_of_sales'] as const satisfies ReadonlyArray<keyof CostOfSalesRow>;
+      render(rows, { ...opts, idField: 'item', numeric: ['units', ...amounts] });
+      const [sold, returned, voided, recosted, total] = amounts.map((c) => rows.reduce((s, r) => s.plus(r[c]), new Decimal(0)).toFixed(2));
+      note(t('inventory.cost_of_sales.totals', { sold, returned, voided, recosted, total }));
     })
   );
 }

@@ -281,30 +281,28 @@ Activo → Totalmente Depreciado
 
 ### Registro de artículos
 
-- Cada artículo de inventario tiene un código, nombre, método de costeo, y cuentas contables asignadas (inventario, costo de ventas, ingresos)
-- El sistema mantiene automáticamente la cantidad actual, valor actual y costo unitario promedio
+- Cada artículo tiene un código, un nombre, una fórmula de costo y sus tres cuentas (inventario, costo de ventas, ingresos). Sólo para la entidad con `lleva_inventarios = perpetuos`
+- El sistema lleva la cantidad y el valor del artículo desde sus movimientos: apertura, entradas, ventas, devoluciones, conteos y correcciones
 
-### 4 métodos de costeo
+### Fórmulas de costo
 
-| Método | Cómo funciona | Efecto en COGS |
-|--------|--------------|----------------|
-| **PEPS (FIFO)** | Se venden primero las unidades más antiguas | En inflación: menor costo de ventas, mayor utilidad |
-| **UEPS (LIFO)** | Se venden primero las unidades más recientes | En inflación: mayor costo de ventas, menor utilidad |
-| **Costo promedio ponderado** | Un solo costo promedio para todas las unidades | Costo de ventas suavizado entre periodos |
-| **Identificación específica** | Se selecciona exactamente qué lote se vende | El más preciso, ideal para artículos de alto valor |
+| Fórmula | Cómo funciona |
+|--------|--------------|
+| **Costo promedio ponderado** (por omisión) | Un solo costo promedio para todas las unidades |
+| **PEPS (FIFO)** | Sale primero lo que entró primero |
+| **Identificación específica** | La venta dice qué lote sale; para artículos que no son intercambiables |
 
-### Capas de inventario
+UEPS (LIFO) se niega: la NIF C-4 no lo admite.
 
-Cada compra crea una "capa" de inventario con su fecha, cantidad y costo unitario. Al vender:
+### Qué hace con cada documento
 
-1. El sistema selecciona las capas según el método de costeo configurado
-2. Calcula el costo de ventas exacto
-3. Genera automáticamente una póliza con 4 líneas:
-   - Cargo a Cuentas por Cobrar (por el precio de venta)
-   - Abono a Ingresos (por el precio de venta)
-   - Cargo a Costo de Ventas (por el costo calculado)
-   - Abono a Inventarios (por el costo calculado)
-4. Registra qué capas fueron consumidas (para auditoría)
+1. **Compra**: la línea del gasto que nombra el artículo le da entrada a su costo, sin el IVA acreditable. Un flete que se factura después se suma a la entrada que nombra
+2. **Venta**: al emitir la factura postea dos pólizas, la del ingreso y la del costo (Cargo a Costo de Ventas, Abono a Inventarios)
+3. **Devolución y anulación**: las unidades regresan con el costo de su venta, y ese costo sale de Costo de Ventas
+4. **Documento con fecha anterior**: recalcula lo que debió costar lo ya vendido y postea la diferencia aparte, o la deja como borrador si ese mes está cerrado. Nunca reescribe una póliza
+5. **Conteo físico y valor neto de realización**: dejan un borrador que una persona aprueba
+
+Los reportes (tarjeta del artículo, valuación a una fecha, costo de ventas por artículo y periodo) y los límites del motor están en el manual «Reportes y entregables» del wiki.
 
 ---
 
@@ -626,7 +624,7 @@ El sistema genera automáticamente el código de verificación para cada póliza
 | **Cuentas por Pagar** | Proveedores, facturas de compra, aprobación, programación de pagos, descuentos por pronto pago |
 | **Bancos** | Importación automática, conciliación inteligente con IA, sesiones de conciliación |
 | **Activos Fijos** | 6 métodos de depreciación, depreciación automática mensual, seguimiento físico |
-| **Inventarios** | 4 métodos de costeo (PEPS, UEPS, promedio, identificación específica), capas de inventario |
+| **Inventarios** | Costo por artículo (promedio, PEPS, identificación específica), costo de ventas al facturar, recosteo, conteo, tarjeta y valuación |
 | **Cierre** | Cierre suave y duro, lista de verificación automática, pólizas de cierre del ejercicio |
 | **Reportes** | Balanza, balance general, estado de resultados, flujo de efectivo, mayor general, antigüedad |
 | **Ingesta XML** | Upload de CFDIs de proveedores, validación SAT, reglas de enrutamiento automático, procesamiento por lotes |

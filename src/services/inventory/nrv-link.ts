@@ -109,18 +109,35 @@ export interface CapturedNrv extends NrvFigures {
   allowance_account: string | null;
 }
 
+/** What stands on the allowance for one item: the approved captures' sum, the last one's date and the account that carries it. */
+export interface StandingAllowance {
+  amount: Decimal;
+  last: string | null;
+  account: string | null;
+}
+
 /**
- * What stands on the allowance for an item, and the date of its last approved
- * capture. The STORED payload of each approved draft says it: the approval
- * refuses a correction that moves it, and its entry is not reversed alone.
+ * What stands on the allowance, by item, at the end of `asOf` (absent: with
+ * every capture). The STORED payload of each approved draft says it: the
+ * approval refuses a correction that moves it, and its entry is not reversed alone.
  */
-export async function standingAllowance(client: pg.PoolClient, scope: InventoryScope, itemId: string): Promise<{ amount: Decimal; last: string | null }> {
-  const r = await client.query<{ amount: string; last: string | null }>(
-    `SELECT COALESCE(-SUM((payload->'nrv'->>'allowance')::numeric), 0)::text AS amount, MAX(payload->>'entry_date') AS last
-       FROM ai_drafts WHERE entity_id = $1 AND ai_model = $2 AND payload->>'reference' = $3 AND status = 'approved'`,
-    [scope.entityId, INVENTORY_NRV_PRODUCER, nrvReference(itemId)]
+export async function standingAllowances(
+  client: pg.PoolClient, scope: InventoryScope, at: { itemId?: string; asOf?: string } = {}
+): Promise<Map<string, StandingAllowance>> {
+  const { rows } = await client.query<{ item: string; amount: string; last: string; account: string | null }>(
+    `SELECT split_part(payload->>'reference', ':', 2) AS item, (-SUM((payload->'nrv'->>'allowance')::numeric))::text AS amount,
+            MAX(payload->>'entry_date') AS last, MAX(payload->'nrv'->>'allowance_account') AS account
+       FROM ai_drafts
+      WHERE entity_id = $1 AND tenant_id = $2 AND ai_model = $3 AND status = 'approved'
+        AND ($4::text IS NULL OR payload->>'reference' = $4) AND ($5::text IS NULL OR payload->>'entry_date' <= $5)
+      GROUP BY 1`,
+    [scope.entityId, scope.tenantId, INVENTORY_NRV_PRODUCER, at.itemId ? nrvReference(at.itemId) : null, at.asOf ?? null]
   );
-  return { amount: new Decimal(r.rows[0].amount), last: r.rows[0].last };
+  return new Map(rows.map((r) => [r.item, { amount: new Decimal(r.amount), last: r.last, account: r.account }]));
+}
+
+export async function standingAllowance(client: pg.PoolClient, scope: InventoryScope, itemId: string): Promise<StandingAllowance> {
+  return (await standingAllowances(client, scope, { itemId })).get(itemId) ?? { amount: new Decimal(0), last: null, account: null };
 }
 
 /** Cost against `nrv` at `date`: the write-down needed, less the one that stands, and where the change goes. */

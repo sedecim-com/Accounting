@@ -9,7 +9,7 @@ import { queryAccumulatedBalances, queryEntryMovementsOnAccount } from '../repor
 import { INVENTORY_COUNT_PRODUCER } from './count-link.js';
 import { replayItem, type InventoryCostFormula } from './costing.js';
 import { INVENTORY_POLICY_KEY, PERPETUAL } from './item-service.js';
-import { INVENTORY_RECOST_PRODUCER, loadMovements, type InventoryScope } from './movement-ledger.js';
+import { INVENTORY_RECOST_PRODUCER, itemBalancesAt, loadMovements, type InventoryScope } from './movement-ledger.js';
 import { INVENTORY_NRV_PRODUCER } from './nrv-link.js';
 
 // ============================================================
@@ -89,6 +89,47 @@ async function keepsInventoryItems(scope: InventoryScope, client: pg.PoolClient)
   return rows.length > 0 && (await getPolicy(scope, INVENTORY_POLICY_KEY, client)).value === PERPETUAL;
 }
 
+interface AccountSide {
+  id: string;
+  code: string;
+  name: string;
+  /** The first opening on the account. */
+  opened: string | null;
+  control: Decimal;
+  subledger: Decimal;
+  difference: Decimal;
+}
+
+export const shownSide = (s: AccountSide): InventoryAccountSide => ({
+  account: s.code, name: s.name, control: s.control.toFixed(2), subledger: s.subledger.toFixed(2), difference: s.difference.toFixed(2),
+});
+
+/**
+ * Each inventory account of the items, the ledger against the movements, at the
+ * end of `asOf`. None for an entity that keeps no items, or before it loaded them.
+ */
+export async function inventoryAccountsAt(client: pg.PoolClient, scope: InventoryScope, asOf: string): Promise<AccountSide[]> {
+  if (!(await keepsInventoryItems(scope, client))) return [];
+  const accounts = new Map<string, { id: string; code: string; name: string; subledger: Decimal; opened: string | null; moved: boolean }>();
+  for (const i of await itemBalancesAt(client, scope, asOf)) {
+    const a = accounts.get(i.account_id) ?? { id: i.account_id, code: i.account, name: i.account_name, subledger: ZERO, opened: null, moved: false };
+    accounts.set(i.account_id, {
+      ...a, subledger: a.subledger.plus(i.value), moved: a.moved || i.moved,
+      opened: a.opened === null || (i.opened !== null && i.opened < a.opened) ? i.opened : a.opened,
+    });
+  }
+  // Before its opening an account's units were not in the subledger yet: that day is not this check's.
+  const read = [...accounts.values()].filter((a) => a.moved || a.opened === null).sort((a, b) => (a.code < b.code ? -1 : 1));
+  if (read.length === 0) return [];
+  const balances = new Map((await queryAccumulatedBalances(
+    scope.entityId, { date: asOf, inclusive: true }, { ignoreClosingPolicy: true, accountIds: read.map((a) => a.id), client }
+  )).map((b) => [b.account_id, b.balance]));
+  return read.map((a) => {
+    const control = new Decimal(balances.get(a.id) ?? 0);
+    return { ...a, control, difference: control.minus(a.subledger).toDecimalPlaces(2) };
+  });
+}
+
 /** Both sides at the end of `asOf`, and what a person looks at when they differ. Reads only. */
 export async function reconcileInventory(scope: InventoryScope, asOf: string): Promise<InventoryReconciliation> {
   if (!isRealCalendarDate(asOf)) throw new ValidationError({ key: 'inventory.reconcile.date_invalid', params: { date: asOf } }, 'asOf');
@@ -97,32 +138,8 @@ export async function reconcileInventory(scope: InventoryScope, asOf: string): P
       as_of: asOf, applies: false, accounts: [], control: '0.00', subledger: '0.00', difference: '0.00', balanced: true,
       causes: [], causes_omitted: 0, waiting: [], uncosted: [], stale_items: [],
     };
-    if (!(await keepsInventoryItems(scope, client))) return nothing;
-
-    const { rows: accounts } = await client.query<{ id: string; code: string; name: string; subledger: string; opened: string | null; moved: boolean }>(
-      `SELECT a.id, a.code, a.name,
-              COALESCE(SUM(m.value) FILTER (WHERE m.movement_date <= $3::date), 0)::text AS subledger,
-              MIN(m.movement_date) FILTER (WHERE m.kind = 'opening')::text AS opened,
-              COALESCE(bool_or(m.movement_date <= $3::date), false) AS moved
-         FROM inventory_items i
-         JOIN accounts a ON a.id = i.inventory_account_id AND a.entity_id = i.entity_id
-         LEFT JOIN inventory_movements m ON m.item_id = i.id AND m.entity_id = i.entity_id AND m.tenant_id = $2
-        WHERE i.entity_id = $1
-        GROUP BY a.id, a.code, a.name
-        ORDER BY a.code COLLATE "C"`,
-      [scope.entityId, scope.tenantId, asOf]
-    );
-    // Before its opening an account's units were not in the subledger yet: that day is not this check's.
-    const read = accounts.filter((a) => a.moved || a.opened === null);
-    if (read.length === 0) return nothing;
-
-    const balances = new Map((await queryAccumulatedBalances(
-      scope.entityId, { date: asOf, inclusive: true }, { ignoreClosingPolicy: true, accountIds: read.map((a) => a.id), client }
-    )).map((b) => [b.account_id, b.balance]));
-    const sides = read.map((a) => {
-      const control = new Decimal(balances.get(a.id) ?? 0);
-      return { ...a, control, subledger: new Decimal(a.subledger), difference: control.minus(a.subledger).toDecimalPlaces(2) };
-    });
+    const sides = await inventoryAccountsAt(client, scope, asOf);
+    if (sides.length === 0) return nothing;
     const causes: InventoryCause[] = [];
     for (const side of sides) {
       if (!side.difference.isZero()) causes.push(...(await causesOn(client, scope, side, asOf)));
@@ -134,9 +151,7 @@ export async function reconcileInventory(scope: InventoryScope, asOf: string): P
     return {
       as_of: asOf,
       applies: true,
-      accounts: sides.map((s) => ({
-        account: s.code, name: s.name, control: s.control.toFixed(2), subledger: s.subledger.toFixed(2), difference: s.difference.toFixed(2),
-      })),
+      accounts: sides.map(shownSide),
       control: control.toFixed(2),
       subledger: subledger.toFixed(2),
       difference: control.minus(subledger).toFixed(2),

@@ -239,6 +239,10 @@ describe('the locality baseline', () => {
       'inventory nrv record': local({ remote: 'server' }),
       // MNE-001-1214 (#1464): it reads the database only.
       'inventory reconcile': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-1215 (#1464): so do the three reports of the engine.
+      'inventory card show': local({ remote: 'server', file_outputs: ['output'] }),
+      'inventory valuation show': local({ remote: 'server', file_outputs: ['output'] }),
+      'inventory cost-of-sales show': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-849: a new leaf declares its locality. It only writes the database, and takes no file.
       'ptu accrue': local({ remote: 'server' }),
       init: local({ interactive: true }),

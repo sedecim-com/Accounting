@@ -1949,6 +1949,65 @@ export const EN = {
   'help.inventory.reconcile.footer':
     'Control: what the ledger holds on the inventory accounts of the items (1140). Subledger: the value of every movement of those items dated by then. A difference exits 4 and is split to the cent: an entry that moved the account by more or less than the movements that name it, the opening, or a movement with no entry. It also names the drafts of the engine nobody reviewed, each sale that still has no cost and each item whose kept totals are not those of its movements; they exit 4 only with --strict. The allowance of a write-down (1149) has its own account and is not compared. The close checklist reads the same comparison at the last day of the period (inventory-subledger-delta), and the panel key inventory_subledger_difference_at_close says whether a difference blocks the close or warns.\n\nWho it is for: an entity with lleva_inventarios = perpetuos and at least one item, whose cost leaves with each sale and whose units are counted item by item (inventory count record). The yearly adjustment of 1140 to one counted total is MNE-001-884 and is for the others: under perpetuos with no item, the purchases stay on 1140 with no cost until that adjustment; under periodico or directo, they are cost from the start and the adjustment takes what is left back to 1140.\n\nExamples:\n  mnemosine inventory reconcile --as-of 2026-03-31 --entity "Acme SA"\n  mnemosine inventory reconcile --as-of 2026-03-31 --strict --json',
   // ---- end of MNE-001-1214 ----
+  // ---- MNE-001-1215 (#1464, part 14): the card of an item, the valuation and the cost of sales ----
+  'inventory.card.kind.opening': 'Opening',
+  'inventory.card.kind.receipt': 'Receipt',
+  'inventory.card.kind.sale': 'Sale',
+  'inventory.card.kind.sale_return': 'Return',
+  'inventory.card.kind.count_adjustment': 'Count difference',
+  'inventory.card.kind.late_cost': 'Late cost of a receipt',
+  'inventory.card.kind.write_down': 'Write-down or its recovery',
+  'inventory.card.kind.recost': 'Re-costing of {number}',
+  'inventory.card.kind.reversal': 'Reversal',
+  'inventory.report.range_inverted':
+    'The range starts on {since}, after its end on {until}. Nothing was read.',
+  'inventory.card.title':
+    '{item} {name} · {entity} · {formula} · {since} to {until}',
+  'inventory.card.from_start':
+    'its first movement',
+  'inventory.card.to_last':
+    'its last one',
+  'inventory.card.balances':
+    'Held before: {opening_units} units, {opening_value}. Held after: {closing_units} units, {closing_value}.',
+  'inventory.card.corrected_note':
+    'A re-costing is printed under the movement it corrects and counts from its own date. A movement with no balance is outside the dates asked, shown for its correction.',
+  'inventory.valuation.title':
+    'Inventory valuation at the end of {date} · {entity}',
+  'inventory.valuation.totals':
+    '{count, plural, one {# item} other {# items}}: cost {value}, allowance {allowance}, net {net}',
+  'inventory.valuation.control':
+    'Account {account} {name}: ledger {control}, items {subledger}, difference {difference}',
+  'inventory.valuation.differs':
+    '{line}. mnemosine inventory reconcile --as-of {date} names what explains the difference of an inventory account.',
+  'inventory.cost_of_sales.period_required':
+    'The cost of sales covers a period: pass --period (2026-07, 2026-Q3, 2026-01..2026-06).',
+  'inventory.cost_of_sales.title':
+    'Cost of sales by item and period · {entity} · {start} to {end}',
+  'inventory.cost_of_sales.totals':
+    'Sold {sold}, returned {returned}, voided {voided}, re-costed {recosted}: cost of sales {total}',
+  'help.inventory.card.description':
+    'The card of an item: every movement with its document, its cost and what was held after it',
+  'help.inventory.card.show.description':
+    'Show the movements of an item, each re-costing under the movement it corrects',
+  'help.inventory.card.show.argument.code':
+    'the code of the item',
+  'help.inventory.card.show.footer':
+    'Each row is a movement with its number, date, document, entry, units, cost and what the item held after it, as it was posted. A cost that a later document changed is never rewritten: the difference is a row of its own (recost), printed under the movement it corrects, whose number is in `corrects`. It counts from its own date, which is the first open period when the one of the movement was closed, so what was held after each row is what the books held that day. With --since or --until, a movement outside those dates is printed with no balance when a re-costing inside them corrects it. A re-costing that waits as a draft is not here until a person approves it: inventory reconcile names it.\n\nExamples:\n  mnemosine inventory card show SODA --entity "Acme SA"\n  mnemosine inventory card show SODA --since 2026-03-01 --until 2026-03-31 --format csv -o soda-2026-03.csv',
+  'help.inventory.valuation.description':
+    'What the items held are worth at a date',
+  'help.inventory.valuation.show.description':
+    'Value the inventory at the end of a day, item by item: cost, allowance and net, against the ledger',
+  'help.inventory.valuation.show.option.as_of':
+    'the day the units are valued at the end of (YYYY-MM-DD); today when absent',
+  'help.inventory.valuation.show.footer':
+    'Cost: the sum of the movements dated by that day, which is what the inventory account (1140) carries for the item. Allowance: the write-downs to net realizable value a person approved by then, on their own account (1149); one credited to the inventory itself (inventory_nrv_writedown_credit = direct) is already in the cost. Net: what is left. Units sold before their purchase show below zero until it arrives. An item with nothing held and nothing written down is left out. The totals and both accounts are compared below the table; inventory reconcile explains a difference.\n\nExamples:\n  mnemosine inventory valuation show --as-of 2026-03-31 --entity "Acme SA"\n  mnemosine inventory valuation show --as-of 2026-03-31 --format csv -o inventory-2026-03.csv',
+  'help.inventory.cost_of_sales.description':
+    'The cost of what was sold, by item and period',
+  'help.inventory.cost_of_sales.show.description':
+    'Show the cost of sales of a period by item: sold, returned, voided and re-costed',
+  'help.inventory.cost_of_sales.show.footer':
+    'One row per item and fiscal period, over the movements dated in it: what was sold, less what credit notes returned and voided invoices took back, plus what later documents corrected. A correction counts in the period of its entry: that of the sale while it was open, or the first open one after it. The total is what the engine posted to the cost-of-sales account of the items (5100). That account may hold more: a shortage found by a count and a write-down are not a cost of sales here, though they go to 5100 unless the role ajuste_inventario says otherwise, and neither is an entry posted by hand.\n\nExamples:\n  mnemosine inventory cost-of-sales show --period 2026-03 --entity "Acme SA"\n  mnemosine inventory cost-of-sales show --period 2026-01..2026-03 --format csv -o cost-of-sales-q1.csv',
+  // ---- end of MNE-001-1215 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together (issue #1069) ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':
     '{asset} is {status}: no approved disposal of it stands, so there is nothing to undo. Nothing was written.',

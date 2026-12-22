@@ -1698,6 +1698,65 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.inventory.reconcile.footer':
     'Control: lo que el mayor tiene en las cuentas de inventario de los artículos (1140). Auxiliar: el valor de todos los movimientos de esos artículos con fecha hasta ese día. Una diferencia sale con 4 y se reparte al centavo: una póliza que movió la cuenta en más o en menos que los movimientos que la nombran, la apertura, o un movimiento sin póliza. También nombra los borradores del motor que nadie revisó, cada venta que todavía no tiene costo y cada artículo cuyos totales guardados no son los de sus movimientos; éstos salen con 4 sólo con --strict. La estimación de una baja (1149) tiene su propia cuenta y no se compara. La lista de cierre lee la misma comparación al último día del periodo (inventory-subledger-delta), y la clave del panel inventory_subledger_difference_at_close dice si una diferencia bloquea el cierre o avisa.\n\nPara quién es: una entidad con lleva_inventarios = perpetuos y al menos un artículo, cuyo costo sale con cada venta y cuyas unidades se cuentan artículo por artículo (inventory count record). El ajuste anual de la 1140 a un solo total contado es la MNE-001-884 y es para las demás: con perpetuos y sin artículos, las compras se quedan en la 1140 sin costo hasta ese ajuste; con periodico o directo, son costo desde el principio y el ajuste regresa a la 1140 lo que quedó.\n\nEjemplos:\n  mnemosine inventory reconcile --as-of 2026-03-31 --entity "Acme SA"\n  mnemosine inventory reconcile --as-of 2026-03-31 --strict --json',
   // ---- end of MNE-001-1214 ----
+  // ---- MNE-001-1215 (#1464, part 14): the card of an item, the valuation and the cost of sales ----
+  'inventory.card.kind.opening': 'Apertura',
+  'inventory.card.kind.receipt': 'Entrada',
+  'inventory.card.kind.sale': 'Venta',
+  'inventory.card.kind.sale_return': 'Devolución',
+  'inventory.card.kind.count_adjustment': 'Diferencia de conteo',
+  'inventory.card.kind.late_cost': 'Costo tardío de una entrada',
+  'inventory.card.kind.write_down': 'Baja a valor neto o su recuperación',
+  'inventory.card.kind.recost': 'Recosteo de la {number}',
+  'inventory.card.kind.reversal': 'Reversa',
+  'inventory.report.range_inverted':
+    'El rango empieza el {since}, después de su final el {until}. No se leyó nada.',
+  'inventory.card.title':
+    '{item} {name} · {entity} · {formula} · de {since} a {until}',
+  'inventory.card.from_start':
+    'su primer movimiento',
+  'inventory.card.to_last':
+    'el último',
+  'inventory.card.balances':
+    'Existencia antes: {opening_units} unidades, {opening_value}. Existencia después: {closing_units} unidades, {closing_value}.',
+  'inventory.card.corrected_note':
+    'Un recosteo se imprime bajo el movimiento que corrige y cuenta desde su propia fecha. Un movimiento sin saldo está fuera de las fechas pedidas y sale por su corrección.',
+  'inventory.valuation.title':
+    'Valuación del inventario al final del {date} · {entity}',
+  'inventory.valuation.totals':
+    '{count, plural, one {# artículo} other {# artículos}}: costo {value}, estimación {allowance}, neto {net}',
+  'inventory.valuation.control':
+    'Cuenta {account} {name}: mayor {control}, artículos {subledger}, diferencia {difference}',
+  'inventory.valuation.differs':
+    '{line}. mnemosine inventory reconcile --as-of {date} nombra lo que explica la diferencia de una cuenta de inventario.',
+  'inventory.cost_of_sales.period_required':
+    'El costo de ventas cubre un periodo: pasa --period (2026-07, 2026-Q3, 2026-01..2026-06).',
+  'inventory.cost_of_sales.title':
+    'Costo de ventas por artículo y periodo · {entity} · del {start} al {end}',
+  'inventory.cost_of_sales.totals':
+    'Vendido {sold}, devuelto {returned}, anulado {voided}, recosteado {recosted}: costo de ventas {total}',
+  'help.inventory.card.description':
+    'La tarjeta de un artículo: cada movimiento con su documento, su costo y la existencia que dejó',
+  'help.inventory.card.show.description':
+    'Muestra los movimientos de un artículo, cada recosteo bajo el movimiento que corrige',
+  'help.inventory.card.show.argument.code':
+    'el código del artículo',
+  'help.inventory.card.show.footer':
+    'Cada renglón es un movimiento con su número, fecha, documento, póliza, unidades, costo y la existencia que dejó, como se posteó. Un costo que un documento posterior cambió nunca se reescribe: la diferencia es un renglón propio (recost), impreso bajo el movimiento que corrige, cuyo número va en `corrects`. Cuenta desde su propia fecha, que es la del primer periodo abierto cuando el del movimiento estaba cerrado, así que la existencia de cada renglón es la que tenían los libros ese día. Con --since o --until, un movimiento fuera de esas fechas se imprime sin saldo cuando lo corrige un recosteo dentro de ellas. Un recosteo que espera como borrador no está aquí hasta que una persona lo aprueba: inventory reconcile lo nombra.\n\nEjemplos:\n  mnemosine inventory card show SODA --entity "Acme SA"\n  mnemosine inventory card show SODA --since 2026-03-01 --until 2026-03-31 --format csv -o soda-2026-03.csv',
+  'help.inventory.valuation.description':
+    'Lo que valen los artículos en existencia a una fecha',
+  'help.inventory.valuation.show.description':
+    'Valúa el inventario al final de un día, artículo por artículo: costo, estimación y neto, contra el mayor',
+  'help.inventory.valuation.show.option.as_of':
+    'el día a cuyo final se valúan las unidades (AAAA-MM-DD); hoy si falta',
+  'help.inventory.valuation.show.footer':
+    'Costo: la suma de los movimientos con fecha hasta ese día, que es lo que la cuenta de inventario (1140) lleva por el artículo. Estimación: las bajas a valor neto de realización que una persona aprobó hasta entonces, en su propia cuenta (1149); la que se abona al inventario mismo (inventory_nrv_writedown_credit = direct) ya está en el costo. Neto: lo que queda. Las unidades vendidas antes de su compra salen bajo cero hasta que llega. Un artículo sin existencia y sin baja no aparece. Los totales y las dos cuentas se comparan bajo la tabla; inventory reconcile explica una diferencia.\n\nEjemplos:\n  mnemosine inventory valuation show --as-of 2026-03-31 --entity "Acme SA"\n  mnemosine inventory valuation show --as-of 2026-03-31 --format csv -o inventario-2026-03.csv',
+  'help.inventory.cost_of_sales.description':
+    'El costo de lo vendido, por artículo y periodo',
+  'help.inventory.cost_of_sales.show.description':
+    'Muestra el costo de ventas de un periodo por artículo: vendido, devuelto, anulado y recosteado',
+  'help.inventory.cost_of_sales.show.footer':
+    'Un renglón por artículo y periodo fiscal, sobre los movimientos con fecha en él: lo vendido, menos lo que devolvieron las notas de crédito y lo que regresaron las facturas anuladas, más lo que corrigieron documentos posteriores. Una corrección cuenta en el periodo de su póliza: el de la venta mientras estaba abierto, o el primero abierto después. El total es lo que el motor posteó a la cuenta de costo de ventas de los artículos (5100). Esa cuenta puede tener más: el faltante de un conteo y una baja no son costo de ventas aquí, aunque van a la 5100 si el rol ajuste_inventario no dice otra cosa, y tampoco lo es una póliza registrada a mano.\n\nEjemplos:\n  mnemosine inventory cost-of-sales show --period 2026-03 --entity "Acme SA"\n  mnemosine inventory cost-of-sales show --period 2026-01..2026-03 --format csv -o costo-de-ventas-t1.csv',
+  // ---- end of MNE-001-1215 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together; see en.ts ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':
     '{asset} está en estado {status}: no hay una baja aprobada que siga en pie, así que no hay nada que deshacer. No se escribió nada.',

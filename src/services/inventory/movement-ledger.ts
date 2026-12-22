@@ -126,6 +126,47 @@ export async function loadMovements(client: pg.PoolClient, scope: InventoryScope
   }));
 }
 
+/** What one item held at the end of a day: the sum of its movements dated by then, as each was posted. */
+export type ItemBalance = {
+  id: string;
+  item: string;
+  name: string;
+  formula: string;
+  account_id: string;
+  account: string;
+  account_name: string;
+  quantity: string;
+  value: string;
+  /** The day of its opening, when it had one. */
+  opened: string | null;
+  /** Whether any movement is dated by that day. */
+  moved: boolean;
+};
+
+/**
+ * Every item of the entity at the end of `asOf`, by code. The one place the
+ * subledger is summed at a date: `inventory reconcile`, the close box and
+ * `inventory valuation show` read it, so they cannot disagree.
+ */
+export async function itemBalancesAt(client: pg.PoolClient, scope: InventoryScope, asOf: string): Promise<ItemBalance[]> {
+  return (await client.query<ItemBalance>(
+    `SELECT i.id, i.item_code AS item, i.item_name AS name, i.costing_method AS formula,
+            a.id AS account_id, a.code AS account, a.name AS account_name,
+            COALESCE(SUM(m.quantity) FILTER (WHERE m.movement_date <= $3::date), 0)::numeric(19,4)::text AS quantity,
+            COALESCE(SUM(m.value) FILTER (WHERE m.movement_date <= $3::date), 0)::numeric(19,2)::text AS value,
+            MIN(m.movement_date) FILTER (WHERE m.kind = 'opening')::text AS opened,
+            COALESCE(bool_or(m.movement_date <= $3::date), false) AS moved
+       FROM inventory_items i
+       JOIN legal_entities le ON le.id = i.entity_id AND le.tenant_id = $2
+       JOIN accounts a ON a.id = i.inventory_account_id AND a.entity_id = i.entity_id
+       LEFT JOIN inventory_movements m ON m.item_id = i.id AND m.entity_id = i.entity_id AND m.tenant_id = $2
+      WHERE i.entity_id = $1
+      GROUP BY i.id, a.id
+      ORDER BY i.item_code COLLATE "C"`,
+    [scope.entityId, scope.tenantId, asOf]
+  )).rows;
+}
+
 export const nextSeq = (rows: readonly StoredMovement[]): number => rows.reduce((max, m) => Math.max(max, m.seq), 0) + 1;
 
 export interface Period {
