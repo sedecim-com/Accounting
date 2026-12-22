@@ -7,7 +7,7 @@ import { SAT_CATALOGS } from '../xml-ingestion/sat-catalogs.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { parseMinimumWageZone } from '../payroll/mx/minimum-wage-zone.js';
 import { entityLocaleOf, fiscalYearStartMonth, jurisdictionOf, type EntityLanguage } from '../jurisdiction/jurisdiction.js';
-import { LOCALES, normalizeLocale, type Locale } from '../../i18n/locale.js';
+import { LOCALES, normalizeLocale, type Locale } from '../../utils/locale-tags.js';
 import { imssRegistrationProblem, regimeInForce, regimePersonMismatch, regimesFor } from './fiscal-identity.js';
 
 // ============================================================
@@ -535,14 +535,14 @@ export async function createEntity(
          organization_id, tenant_id, name, entity_type, tax_id, tax_id_type,
          incorporation_country, functional_currency, accounting_standard,
          minimum_wage_zone, minimum_wage_zone_declared_at,
-         fiscal_year_start_month, language, tax_regime, tax_postal_code
+         fiscal_year_start_month, tax_regime, tax_postal_code, language
        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,
          COALESCE($10::text, 'general'), CASE WHEN $10::text IS NULL THEN NULL ELSE NOW() END,
          $11,$12,$13,$14) RETURNING id`,
       [
         org.rows[0].id, tenantId, name, profile.entityType, taxId,
         profile.taxIdType, profile.iso2, currency, profile.standard,
-        minimumWageZone, fiscalYearStart, language, taxRegime, taxPostalCode,
+        minimumWageZone, fiscalYearStart, taxRegime, taxPostalCode, language,
       ]
     );
     const entityId = entity.rows[0].id;

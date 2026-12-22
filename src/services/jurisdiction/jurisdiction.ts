@@ -31,7 +31,7 @@
 // más a una que no las usa se manifiesta como cuatro renglones en cero.
 // ============================================================
 
-import { LOCALES, normalizeLocale, type Locale } from '../../i18n/locale.js';
+import { LOCALES, normalizeLocale, type Locale } from '../../utils/locale-tags.js';
 import { AccountingError, ValidationError } from '../../utils/errors.js';
 
 /** Autoridad fiscal que gobierna a la entidad. El producto arranca con dos. */

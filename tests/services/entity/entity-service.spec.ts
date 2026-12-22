@@ -290,7 +290,7 @@ describe('createEntity — regime and fiscal postal code', () => {
       name: 'Acme SA', taxId: 'AAA010101AAA', country: 'MX', tenantId: TENANT, createdBy: USER,
       taxRegime: '601', taxPostalCode: '01000',
     });
-    expect(insertParams().slice(-2)).toEqual(['601', '01000']);
+    expect(insertParams().slice(-3, -1)).toEqual(['601', '01000']);
     expect(r.taxRegime).toBe('601');
     expect(r.taxPostalCode).toBe('01000');
     expect(r.warnings).toEqual([]);
@@ -300,7 +300,7 @@ describe('createEntity — regime and fiscal postal code', () => {
     db();
     const r = await createEntity({ name: 'Acme SA', taxId: 'AAA010101AAA', country: 'MX', tenantId: TENANT, createdBy: USER });
     expect(r.entityId).toBe('entity-1');
-    expect(insertParams().slice(-2)).toEqual([null, null]);
+    expect(insertParams().slice(-3, -1)).toEqual([null, null]);
     expect(r.warnings).toHaveLength(1);
     expect(r.warnings[0]).toMatch(/tax regime/);
     expect(r.warnings[0]).toMatch(/postal code/);
