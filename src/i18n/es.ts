@@ -12651,6 +12651,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'payrun.approve.done': 'Corrida {id} aprobada · {status}',
   'payrun.approve.repeated': 'La corrida {id} ya se aprobó con esta llave: se muestra el resultado grabado · {status}',
   'payrun.approve.dry_run': 'Ensayo: la corrida {id} se aprobó y se deshizo; sigue en {status}.',
+  'payrun.mark_paid.not_approved': 'La corrida {id} está en {status}: sólo una corrida aprobada se marca pagada. No se escribió nada.',
   // --- pay-schedule (MNE-001-403, #587) · pay-period (MNE-001-404, #613) --
   'paycalendar.value_invalid': '{flag} {value} no es válido: usa uno de {allowed}. No se escribió nada.',
   'paycalendar.number_invalid': '{flag} {value} no es válido: usa un número entero de {min} a {max}.',

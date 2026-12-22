@@ -140,19 +140,21 @@ describe('listBills', () => {
 describe('getBillById', () => {
   it('returns null instead of throwing', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [] });
-    expect(await getBillById(BILL)).toBeNull();
+    expect(await getBillById(ENTITY, BILL)).toBeNull();
+    expect(sql(0)).toMatch(/WHERE b\.id = \$1 AND b\.entity_id = \$2/);
+    expect(params(0)).toEqual([BILL, ENTITY]);
   });
 
   it('reads the lines exactly as stored unless the account names were asked for', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ id: BILL }] });
     mockQuery.mockResolvedValueOnce({ rows: [] });
-    await getBillById(BILL, { includeLines: true });
+    await getBillById(ENTITY, BILL, { includeLines: true });
     expect(sql(1)).toBe('SELECT * FROM bill_lines WHERE bill_id = $1 ORDER BY line_number');
 
     mockQuery.mockReset();
     mockQuery.mockResolvedValueOnce({ rows: [{ id: BILL }] });
     mockQuery.mockResolvedValueOnce({ rows: [] });
-    await getBillById(BILL, { includeLines: true, includeLineAccounts: true });
+    await getBillById(ENTITY, BILL, { includeLines: true, includeLineAccounts: true });
     expect(sql(1)).toMatch(/a\.code AS account_code/);
   });
 
@@ -160,21 +162,21 @@ describe('getBillById', () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ id: BILL, journal_entry_id: 'je1' }] });
     mockQuery.mockResolvedValueOnce({ rows: [{ id: 'je1', entry_number: 'JE-1' }] });
     mockQuery.mockResolvedValueOnce({ rows: [{ line_number: 1 }] });
-    const bill = await getBillById(BILL, { includeJournal: true });
+    const bill = await getBillById(ENTITY, BILL, { includeJournal: true });
     expect((bill?.journal_entry as { entry_number: string }).entry_number).toBe('JE-1');
     expect(params(1)).toEqual(['je1']);
   });
 
   it('does not look for an entry that is not there', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ id: BILL, journal_entry_id: null }] });
-    await getBillById(BILL, { includeJournal: true });
+    await getBillById(ENTITY, BILL, { includeJournal: true });
     expect(mockQuery.mock.calls).toHaveLength(1);
   });
 
   it('reaches the CFDI through pre_registrations, the only link that exists', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ id: BILL }] });
     mockQuery.mockResolvedValueOnce({ rows: [{ cfdi_uuid: 'u1' }] });
-    const bill = await getBillById(BILL, { includeCfdi: true });
+    const bill = await getBillById(ENTITY, BILL, { includeCfdi: true });
     expect(sql(1)).toMatch(/FROM pre_registrations p JOIN xml_documents x ON x\.id = p\.xml_document_id/);
     expect((bill?.cfdi as unknown[])).toHaveLength(1);
   });

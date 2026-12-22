@@ -13816,6 +13816,7 @@ export const EN = {
   'payrun.approve.done': 'Run {id} approved · {status}',
   'payrun.approve.repeated': 'Run {id} was already approved under this key: the recorded result is shown · {status}',
   'payrun.approve.dry_run': 'Dry run: run {id} was approved and rolled back; it is still {status}.',
+  'payrun.mark_paid.not_approved': 'Run {id} is {status}: only an approved run is marked paid. Nothing was written.',
   // --- pay-schedule (MNE-001-403, #587) · pay-period (MNE-001-404, #613) --
   'paycalendar.value_invalid': '{flag} {value} is not valid: use one of {allowed}. Nothing was written.',
   'paycalendar.number_invalid': '{flag} {value} is not valid: use a whole number from {min} to {max}.',

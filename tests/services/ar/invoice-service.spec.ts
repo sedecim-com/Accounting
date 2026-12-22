@@ -165,13 +165,15 @@ describe('listInvoices', () => {
 describe('getInvoiceById', () => {
   it('returns null instead of throwing, so callers choose the error', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [] });
-    expect(await getInvoiceById(INVOICE)).toBeNull();
+    expect(await getInvoiceById(ENTITY, INVOICE)).toBeNull();
+    expect(sql(0)).toMatch(/WHERE i\.id = \$1 AND i\.entity_id = \$2/);
+    expect(params(0)).toEqual([INVOICE, ENTITY]);
   });
 
   it('reads the lines by default and nothing else', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ id: INVOICE }] });
     mockQuery.mockResolvedValueOnce({ rows: [{ line_number: 1 }] });
-    const invoice = await getInvoiceById(INVOICE);
+    const invoice = await getInvoiceById(ENTITY, INVOICE);
     expect(invoice?.lines).toHaveLength(1);
     expect(mockQuery.mock.calls).toHaveLength(2);
     expect(sql(0)).not.toMatch(/journal_entries/);
@@ -181,7 +183,7 @@ describe('getInvoiceById', () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ id: INVOICE }] });
     mockQuery.mockResolvedValueOnce({ rows: [] });
     mockQuery.mockResolvedValueOnce({ rows: [{ payment_number: 'PMT-1' }] });
-    const invoice = await getInvoiceById(INVOICE, { includeLedger: true, includeAllocations: true });
+    const invoice = await getInvoiceById(ENTITY, INVOICE, { includeLedger: true, includeAllocations: true });
     expect(sql(0)).toMatch(/LEFT JOIN journal_entries je ON je\.id = i\.journal_entry_id/);
     expect(invoice?.payment_allocations).toHaveLength(1);
   });

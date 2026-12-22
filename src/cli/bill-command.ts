@@ -556,7 +556,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
     run(async () => {
       const ctx = await entityOf(opts);
       const found = await resolveBill(ctx.entityId, ref);
-      const full = await getBillById(found.id, {
+      const full = await getBillById(ctx.entityId, found.id, {
         includeLines: opts.lines !== false,
         includeLineAccounts: true,
         includeJournal: opts.journal === true,

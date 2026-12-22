@@ -1,7 +1,7 @@
 # Payroll (Mexico + USA)
 
 ## Pay run lifecycle
-draft → calculating → calculated → approved → paid (also voided). Each transition fires webhooks (payroll.run.calculated/approved/paid). When posting to the GL: debit salaries + employer contributions; credit banks + tax/withholding liabilities.
+draft → calculating → calculated → approved → paid (also voided). Each transition fires webhooks (payroll.run.calculated/approved/paid). POST /v1/payroll/pay-runs/:id/mark-paid writes `paid` on an approved run only; any other status answers 409 with that status, writes nothing and fires no webhook (MNE-001-280). When posting to the GL: debit salaries + employer contributions; credit banks + tax/withholding liabilities.
 
 ## Employees
 - MX data: RFC, CURP, NSS, integrated daily salary. USA: SSN, W-4 (2020+), work_state/residence_state (multi-state supported).

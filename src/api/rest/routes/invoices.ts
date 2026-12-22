@@ -144,8 +144,9 @@ router.get('/', requirePermission('invoices:read'), requireEntityAccess, asyncHa
 }));
 
 // GET /v1/invoices/:id
-router.get('/:id', requirePermission('invoices:read'), asyncHandler(async (req: Request, res: Response) => {
-  const invoice = await getInvoiceById(req.params.id, { includeLines: true });
+// CONTRACT (MNE-001-283): an invoice of the active entity; any other id is a 404.
+router.get('/:id', requirePermission('invoices:read'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
+  const invoice = await getInvoiceById(req.entityId!, req.params.id, { includeLines: true });
   if (!invoice) throw new NotFoundError('Invoice', req.params.id);
   res.json({ data: invoice, meta: meta(req) });
 }));

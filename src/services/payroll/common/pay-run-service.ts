@@ -471,8 +471,11 @@ export async function markPayRunPaid(payRunId: string, scope: Scope): Promise<vo
   );
   if (visible.rows.length === 0) throw new NotFoundError('Pay run', payRunId);
 
-  // Está en el alcance pero no aprobada. Sigue callando —era el
-  // comportamiento de antes y no es lo que este tramo mide—, pero la ruta
-  // contesta `{ ok: true }` sobre una corrida que NO se marcó pagada, que es
-  // una mentira distinta y con dueño propio: ver #96.
+  // CONTRACT: in scope and not approved is a 409 that names the status
+  // (MNE-001-280): `ok` is answered only when `paid` was written. A run
+  // already paid answers the same way, since this call paid nothing.
+  throw new ConflictError({
+    key: 'payrun.mark_paid.not_approved',
+    params: { id: payRunId, status: visible.rows[0].status },
+  });
 }

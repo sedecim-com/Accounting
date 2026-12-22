@@ -480,7 +480,7 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
     run(async () => {
       const ctx = await entityOf(opts);
       const found = await resolveInvoice(ctx.entityId, ref);
-      const full = await getInvoiceById(found.id, {
+      const full = await getInvoiceById(ctx.entityId, found.id, {
         includeLines: true,
         includeAllocations: true,
         includeLedger: true,

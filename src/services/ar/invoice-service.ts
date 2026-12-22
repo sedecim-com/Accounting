@@ -207,7 +207,9 @@ export interface GetInvoiceOptions {
   includeLedger?: boolean;
 }
 
+/** One invoice of the entity, or null: one of another entity and a missing one answer alike. */
 export async function getInvoiceById(
+  entityId: string,
   id: string,
   opts: GetInvoiceOptions = {}
 ): Promise<Record<string, unknown> | null> {
@@ -222,8 +224,8 @@ export async function getInvoiceById(
     `SELECT i.*, c.company_name as customer_name, c.email as customer_email${ledgerColumns}
      FROM invoices i
      LEFT JOIN customers c ON c.id = i.customer_id${ledgerJoin}
-     WHERE i.id = $1`,
-    [id]
+     WHERE i.id = $1 AND i.entity_id = $2`,
+    [id, entityId]
   );
   if (result.rows.length === 0) return null;
   const invoice = result.rows[0] as unknown as Record<string, unknown>;
