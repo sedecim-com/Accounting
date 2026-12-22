@@ -2506,7 +2506,7 @@ export const EN = {
   'policy.monthly_ptu_accrual.question':
     'Does the firm provision PTU monthly, or only at year end?',
   'policy.monthly_ptu_accrual.impact':
-    'A monthly PTU provision needs an ESTIMATE of the year\'s taxable profit, which is a judgement. Provisioning only at close leaves eleven months without the charge, and a twelfth carrying all of it.',
+    'A monthly PTU provision needs an ESTIMATE of the year\'s taxable profit, and so of its PTU, which is a judgement: with si, `ptu accrue` drafts each month 1/12 of the firm\'s estimate and `ptu close` books the difference at year end. Provisioning only at close leaves eleven months without the charge, and a twelfth carrying all of it.',
   'policy.monthly_ptu_accrual.rationale':
     'A monthly PTU accrual rests on an estimate of a figure that will not exist until the annual return, and a provision built on a guess is worse than a disclosed absence: it looks like a measurement. The firm that has a reliable forecast turns it on and owns the estimate.',
   'policy.monthly_ptu_accrual.why':
@@ -10185,6 +10185,7 @@ export const EN = {
   'help.ptu.close.footer':
     'The base is accumulable income less authorized deductions less the non-deductible exempt pay; neither the PTU paid nor the pending losses are subtracted (LISR art. 9).\n' +
     'The draft books the PTU less what the year already credited to the PTU provision, and posts nothing: review it and run `mnemosine entry post`.\n' +
+    'A monthly accrual of `mnemosine ptu accrue` counts once posted, a reversed one does not, and the close refuses while one of the year is still unposted.\n' +
     'The PTU is gross of the per-worker caps of LFT art. 127 fr. VIII unless --capped-amount gives the figure after them, with its source in --cap-source; the panel key ptu_provision_cap can require it.\n' +
     '\nExamples:\n' +
     '  See the PTU of 2026 without writing anything:\n' +
@@ -10230,6 +10231,30 @@ export const EN = {
   'ptu.allocate.finding.history_incomplete': 'The ledger holds no paid run from {from}: the three-year average of LFT art. 127 fr. VIII reads only the PTU paid through this system, so a worker\'s cap may be higher than shown.',
   'error.VALIDATION_ERROR.ptu.allocate.no_close': 'The PTU of {year} has no live entry: run `mnemosine ptu close --year {year}` first, and the sheet splits the PTU it proposes. Nothing was read.',
   'error.VALIDATION_ERROR.ptu.allocate.unknown_worker': '{workers}: no worker with that number was paid salary in {year} by an approved run of this entity. Nothing was read.',
+  // ==== MNE-001-849 · the monthly PTU (issue #111) ====
+  'help.ptu.accrue.description': 'Draft one month of the PTU: 1/12 of the firm\'s estimate of the year\'s PTU, when the panel key provision_ptu_mensual is si',
+  'help.ptu.accrue.option.period': 'month to accrue (YYYY-MM)',
+  'help.ptu.accrue.option.estimated_ptu': 'the firm\'s estimate of the PTU of the whole year, to the cent; the draft books 1/12 of it',
+  'help.ptu.accrue.footer':
+    'The estimate is the firm\'s, as the panel key provision_ptu_mensual says: nothing here computes it. With the key at no (its default) the command refuses.\n' +
+    'The draft charges the PTU expense (role ptu_gasto) and credits the PTU provision (role provision_ptu), dated the last day of the month, and posts nothing: review it and run `mnemosine entry post`.\n' +
+    'One draft per month: the same estimate again finds it, another is refused until it is voided or reversed. At close, `mnemosine ptu close` books the PTU of the year less what the posted months provisioned.\n' +
+    '\nExamples:\n' +
+    '  See the twelfth of an estimate of 96,000.00 without writing anything:\n' +
+    '    mnemosine ptu accrue --period 2026-03 --estimated-ptu 96000 --dry-run\n' +
+    '  Draft it:\n' +
+    '    mnemosine ptu accrue --period 2026-03 --estimated-ptu 96000',
+  'ptu.accrue.period_invalid': '--period "{value}" is not valid: use the year and the month as YYYY-MM, from {min} to {max}. Nothing was written.',
+  'ptu.accrue.estimate_invalid': '--estimated-ptu "{value}" is not valid: use the PTU of the year to the cent, zero or more, with up to fifteen digits before the point and two decimals. Nothing was written.',
+  'ptu.accrue.dry_run': 'Dry run: this is the draft the month would leave; nothing was written.',
+  'ptu.accrue.proposed': 'Draft {entry} left in {period}. Nothing was posted: review it, then `mnemosine entry post {entry}`.',
+  'ptu.accrue.exists': 'The PTU of {period} with this estimate is already entry {entry} ({status}). Nothing was written.',
+  'ptu.accrue.nothing_to_propose': 'An estimate of zero accrues nothing this month. Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.monthly_off': 'The firm records the PTU only at year end: provision_ptu_mensual is no, so {period} accrues none. To provision it monthly over your estimate, answer `mnemosine pending define provision_ptu_mensual si`. Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.no_month_period': '{period} has no open monthly period of this entity to hold the draft. Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.other_estimate_draft': 'The PTU of {period} is already draft {entry}, with another estimate. Void it (`mnemosine entry void {entry}`) and run this again. Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.other_estimate_posted': 'The PTU of {period} is already posted as {entry}, with another estimate. Reverse it (`mnemosine entry reverse {entry}`) and run this again. Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.monthly_drafts_open': 'Monthly PTU accruals of {year} are still unposted: {entries}. The close counts only what the year posted to the provision, so post or void them first. Nothing was written.',
   // ==== MNE-001-300 · annual income-tax close (issue #111) ====
   'help.annual.income_tax.description': 'The income tax of the year (LISR art. 9, NIF D-4)',
   'help.annual.income_tax.close.description': 'Propose the current income tax of the year as a draft for review, from the fiscal result with its source',

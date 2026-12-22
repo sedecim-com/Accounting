@@ -309,6 +309,14 @@ export interface TrialBalanceFilters extends RangoConsultado {
    * read zero income (MNE-001-059).
    */
   excludeClosingEntries?: boolean;
+  /**
+   * Leaves out every entry that was reversed and every reversal, wherever its
+   * mirror falls. What a figure counts as standing, not a presentation
+   * choice: the PTU the year provisioned is the provision's credits net of
+   * the accruals undone by reversal (MNE-001-849). The totals then no longer
+   * tie to the ledger of the range, so no report surface asks for it.
+   */
+  excludeReversedPairs?: boolean;
 }
 
 /** Builds the `AND …` fragment that lives INSIDE the (jel JOIN je) pair. */
@@ -379,7 +387,8 @@ export async function queryTrialBalanceRows(
     filters.excludeClosingEntries || (criterio && !criterio.enBalanza) ? predicadoSinCierre() : '';
   // Unidos sin dejar un hueco cuando uno de los dos falta: los predicados del
   // par (jel JOIN je) se leen —y se prueban— como una sola cadena.
-  const jeFilters = [periodFilter, closingFilter].filter((p) => p !== '').join(' ');
+  const reversedFilter = filters.excludeReversedPairs ? 'AND je.reversed_by_entry_id IS NULL AND NOT je.is_reversal' : '';
+  const jeFilters = [periodFilter, closingFilter, reversedFilter].filter((p) => p !== '').join(' ');
 
   // QUÉ CUENTAS ENTRAN. Va detrás de `entryFilter` porque éste ya empujó sus
   // parámetros y la numeración sigue donde él la dejó. `ignoreClosingPolicy`
