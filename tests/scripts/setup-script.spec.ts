@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { CI_COLLATION, CI_COLLATION_STAND_IN } from '../integration/helpers/ci-collation.js';
+import { CI_COLLATION, CI_COLLATION_STAND_IN } from '../../src/database/ci-collation.js';
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const read = (rel: string): string => fs.readFileSync(path.join(ROOT, rel), 'utf8');
