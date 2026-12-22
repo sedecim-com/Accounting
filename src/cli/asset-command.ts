@@ -211,6 +211,7 @@ interface CategoryCreateOpts extends CommonOpts {
   expenseAccount: string;
   lisrRate?: string;
   macrsClass?: string;
+  nonDepreciable?: boolean;
   dryRun?: boolean;
 }
 
@@ -533,6 +534,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         useful_life_months: alta.useful_life_months,
         metodo: alta.depreciation_method,
         ...(alta.macrs_class === null ? {} : { macrs_class: alta.macrs_class }),
+        ...(alta.non_depreciable ? { non_depreciable: true } : {}),
         ...(alta.tax_base ? { tax_base: alta.tax_base } : {}),
         libro,
         depreciation_start_date: alta.depreciation_start_date,
@@ -1078,6 +1080,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
     params: { fractions: LISR_ART_33_NAMES.join(', ') },
   });
   optionByKey(categoryCreate, '--macrs-class <class>', 'help.asset.category.create.option.macrs_class', { params: macrsClasses });
+  optionByKey(categoryCreate, '--non-depreciable', 'help.asset.category.create.option.non_depreciable');
   optionByKey(categoryCreate, '--dry-run', 'cli.flag.dry_run');
   declareRisk(categoryCreate, {
     risk: 'escritura',
@@ -1103,6 +1106,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         expenseAccount: opts.expenseAccount,
         lisrRate: opts.lisrRate,
         macrsClass: opts.macrsClass,
+        nonDepreciable: opts.nonDepreciable,
       };
       const created = dryRun
         ? await rehearse((client) => createAssetClass(ctx.entityId, input, reviewer.userId, { client }))
@@ -1116,6 +1120,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
           max_tax_rate: created.max_tax_rate,
           legal_basis: created.legal_basis,
           macrs_class: created.macrs_class,
+          non_depreciable: created.non_depreciable,
           asset_account: created.accounts.asset,
           accum_account: created.accounts.accumulated,
           expense_account: created.accounts.expense,

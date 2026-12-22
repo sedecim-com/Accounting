@@ -290,6 +290,8 @@ export const FLAG_DICTIONARY: Record<string, string | null> = {
   // MNE-001-886 · The accumulated depreciation an asset enters the register
   // with, from its opening balance: `asset create`. Recorded, never posted.
   '--opening-accumulated': null,
+  // MNE-001-887 part 2 · A class of land: no life, no rate, no run (401).
+  '--non-depreciable': null,
   // La clase del activo. El catálogo la escribe así en `asset create`,
   // `asset capitalization create` y `asset category set`.
   '--category': null,

@@ -1159,7 +1159,7 @@ describe('MNE-001-887 · asset category create speaks by key', () => {
   const created = {
     id: 'cat-9', name: 'Licencias de software', life_years: 3, life_months: 36, method: 'straight_line' as never,
     max_tax_rate: null, legal_basis: null, macrs_class: null,
-    accounts: { asset: '1320', accumulated: '1329', expense: '6150' }, without_lisr_rate: false,
+    accounts: { asset: '1320', accumulated: '1329', expense: '6150' }, without_lisr_rate: false, non_depreciable: false,
   };
 
   it('passes the class to the service and prints it with its three account codes', async () => {
@@ -1178,8 +1178,28 @@ describe('MNE-001-887 · asset category create speaks by key', () => {
     ]);
     expect((JSON.parse(r.out) as { rows: unknown[] }).rows).toEqual([{
       id: 'cat-9', name: 'Licencias de software', life_months: 36, method: 'straight_line', max_tax_rate: null,
-      legal_basis: null, macrs_class: null, asset_account: '1320', accum_account: '1329', expense_account: '6150',
+      legal_basis: null, macrs_class: null, non_depreciable: false, asset_account: '1320', accum_account: '1329',
+      expense_account: '6150',
     }]);
+  });
+
+  it('--non-depreciable (part 2) passes land to the service and prints it with no life', async () => {
+    const land = ['asset', 'category', 'create', 'Terrenos', '--entity', 'ent-1', '--non-depreciable',
+      '--asset-account', '1250', '--accum-account', '1290', '--expense-account', '6140', '--json'];
+    vi.mocked(createAssetClass).mockResolvedValue({
+      ...created, name: 'Terrenos', life_years: null, life_months: null, non_depreciable: true,
+      accounts: { asset: '1250', accumulated: '1290', expense: '6140' },
+    });
+    const r = await cli(land);
+    expect(r.code).toBe(ExitCode.OK);
+    expect(vi.mocked(createAssetClass).mock.calls.at(-1)?.[1]).toMatchObject({ name: 'Terrenos', nonDepreciable: true, lifeMonths: undefined });
+    expect((JSON.parse(r.out) as { rows: unknown[] }).rows).toMatchObject([{ life_months: null, non_depreciable: true, asset_account: '1250' }]);
+    expect(t('error.VALIDATION_ERROR.asset.class_non_depreciable_with_life', { fields: '--life-months' }, 'en')).toBe(
+      'A class created with --non-depreciable is land, which is not depreciated: it takes no --life-months. Nothing was written.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.non_depreciable_with_life', { name: 'Terrenos', fields: 'tax_rate' }, 'es')).toBe(
+      '"Terrenos" no se deprecia (terrenos): no lleva tax_rate. No se escribió nada.'
+    );
   });
 
   it('warns on Mexican books when the class carries no art. 33 rate, in both languages', async () => {

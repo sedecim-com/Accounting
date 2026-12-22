@@ -15,6 +15,7 @@ import {
   macrsClassOf,
   montosDelAlta,
   openingAccumulated,
+  refuseLifeOnLand,
   refuseUnitsOfProduction,
   startNotBeforeAcquisition,
   vidaUtilCoherente,
@@ -76,6 +77,7 @@ type AssetRow = Record<Column, string | number | null> & {
   /** MNE-001-886 · Read, never edited here: the base left by the edit must still hold it. */
   opening_accumulated_depreciation: string;
   tax_rate: string | null;
+  non_depreciable: boolean;
   /** MNE-001-916 · The car's propulsion when registered under the art. 36 fr. II cap. */
   automobile: string | null;
 };
@@ -117,7 +119,7 @@ export async function editAsset(
     // Zero rows means «does not exist» and «is not yours» at once: the scope
     // is in the WHERE, by the primary key or by UNIQUE(asset_number, entity_id).
     const locked = await client.query<AssetRow>(
-      `SELECT id, asset_number, asset_name, status,
+      `SELECT id, asset_number, asset_name, status, non_depreciable,
               acquisition_cost, salvage_value, useful_life_years, useful_life_months,
               depreciation_method, book_depreciation_method, tax_depreciation_method, macrs_class,
               acquisition_date::text, depreciation_start_date::text,
@@ -137,6 +139,8 @@ export async function editAsset(
         'asset'
       );
     }
+    // MNE-001-887 · Land keeps no life (401): its cost, dates and accounts are edited, nothing that depreciates.
+    if (current.non_depreciable) refuseLifeOnLand(current.asset_number, changes);
 
     const live = await client.query<{ entry_number: string }>(
       `SELECT je.entry_number

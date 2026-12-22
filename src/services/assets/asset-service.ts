@@ -452,8 +452,10 @@ export interface ResultadoDeAlta {
   /** MNE-001-886 · '0.0000' unless the asset entered with months depreciated elsewhere. */
   opening_accumulated_depreciation: string;
   current_book_value: string;
-  useful_life_years: number;
-  useful_life_months: number;
+  /** Null on land (MNE-001-887, 401). */
+  useful_life_years: number | null;
+  useful_life_months: number | null;
+  non_depreciable: boolean;
   depreciation_method: DepreciationMethod;
   /** MNE-001-989 · Null unless a method is MACRS. */
   macrs_class: string | null;
@@ -691,6 +693,8 @@ interface FilaCategoria {
   max_tax_rate: string | null;
   /** MNE-001-887 · A United States class's MACRS class (392), taken by an asset on MACRS that types none. */
   default_macrs_class: string | null;
+  /** MNE-001-887 · Land (401): its assets have no life and no run. */
+  non_depreciable: boolean;
   default_depreciation_method: DepreciationMethod | null;
   default_asset_account_id: string | null;
   default_depreciation_account_id: string | null;
@@ -716,6 +720,25 @@ export function refuseUnitsOfProduction(book?: DepreciationMethod, tax?: Depreci
   throw new ValidationError(
     { key: 'error.VALIDATION_ERROR.asset.units_of_production_unsupported', params: { book: side } },
     `${side}_depreciation_method`
+  );
+}
+
+/**
+ * MNE-001-887 · An asset of land (401) takes no life, rate, method or MACRS
+ * class: each typed one is named in a refusal by key. `asset edit` asks it
+ * too, with the asset's number as the name.
+ */
+export function refuseLifeOnLand(
+  name: string,
+  typed: Pick<DatosDeAlta, 'useful_life_years' | 'useful_life_months' | 'tax_rate' | 'book_depreciation_method' | 'tax_depreciation_method' | 'macrs_class' | 'automobile' | 'opening_accumulated_depreciation'>
+): void {
+  const fields = (
+    ['useful_life_years', 'useful_life_months', 'tax_rate', 'book_depreciation_method', 'tax_depreciation_method', 'macrs_class', 'automobile', 'opening_accumulated_depreciation'] as const
+  ).filter((field) => typed[field] !== undefined);
+  if (fields.length === 0) return;
+  throw new ValidationError(
+    { key: 'error.VALIDATION_ERROR.asset.non_depreciable_with_life', params: { name, fields: fields.join(', ') } },
+    fields[0]
   );
 }
 
@@ -915,7 +938,7 @@ export async function crearActivo(
     // tuya», y no hay ningún punto donde el programa pueda distinguirlas.
     const cat = await client.query<FilaCategoria>(
       `SELECT id, name, is_active, default_useful_life_years, default_useful_life_months,
-              max_tax_rate, default_macrs_class, default_depreciation_method,
+              max_tax_rate, default_macrs_class, non_depreciable, default_depreciation_method,
               default_asset_account_id, default_depreciation_account_id, default_expense_account_id
          FROM asset_categories
         WHERE id = $1 AND entity_id = $2`,
@@ -930,18 +953,24 @@ export async function crearActivo(
       );
     }
 
+    // MNE-001-887 · LAND HAS NO LIFE (401). What a depreciation needs is
+    // refused when typed, naming it, instead of being dropped in silence.
+    const land = categoria.non_depreciable;
+    if (land) refuseLifeOnLand(categoria.name, datos);
+
     // The class life in MONTHS wins when it exists: 40 months of a computer
     // are not the 48 that its ceiling in years would give.
     const noLifeGiven = datos.useful_life_years === undefined && datos.useful_life_months === undefined;
-    const vida =
-      noLifeGiven && categoria.default_useful_life_months
+    const vida = land
+      ? { anios: null, meses: null }
+      : noLifeGiven && categoria.default_useful_life_months
         ? vidaUtilCoherente(undefined, categoria.default_useful_life_months, null)
         : vidaUtilCoherente(
             datos.useful_life_years,
             datos.useful_life_months,
             categoria.default_useful_life_years
           );
-    const taxRate = assetTaxRate(datos.tax_rate, categoria.max_tax_rate, categoria.name);
+    const taxRate = land ? null : assetTaxRate(datos.tax_rate, categoria.max_tax_rate, categoria.name);
     const taxBase =
       datos.automobile === undefined
         ? null
@@ -966,14 +995,17 @@ export async function crearActivo(
     const metodoFiscal = datos.tax_depreciation_method ?? DepreciationMethod.STRAIGHT_LINE;
     refuseUnitsOfProduction(metodoContable, metodoFiscal);
     const onMacrs = metodoContable === DepreciationMethod.MACRS || metodoFiscal === DepreciationMethod.MACRS;
-    const macrsClass = macrsClassOf(
-      metodoContable,
-      metodoFiscal,
-      datos.macrs_class ?? (onMacrs ? (categoria.default_macrs_class ?? undefined) : undefined)
-    );
+    const macrsClass = land
+      ? null
+      : macrsClassOf(
+          metodoContable,
+          metodoFiscal,
+          datos.macrs_class ?? (onMacrs ? (categoria.default_macrs_class ?? undefined) : undefined)
+        );
     const metodoQueRige = base.value === 'tasa_lisr' ? metodoFiscal : metodoContable;
     // MNE-001-886 · Against the base the run will spread, by the same rule.
-    const opening = openingAccumulated(
+    // Land has none: `refuseLifeOnLand` refused one typed.
+    const opening = vida.meses === null ? '0.0000' : openingAccumulated(
       datos.opening_accumulated_depreciation,
       depreciableBaseOf({
         cost: costo, salvage: salvamento, lifeMonths: vida.meses, method: metodoQueRige, base: base.value as BaseDepreciacion, taxRate,
@@ -1070,7 +1102,7 @@ export async function crearActivo(
            depreciation_expense_account_id,
            serial_number, manufacturer, model, location, notes, tags,
            status, created_by, macrs_class, opening_accumulated_depreciation,
-           tax_base, tax_base_parameter_id
+           tax_base, tax_base_parameter_id, non_depreciable
          ) VALUES (
            $1, $2, $3, $4, $5,
            $6, $7, $8, $9,
@@ -1080,7 +1112,7 @@ export async function crearActivo(
            $17, $18,
            $19,
            $20, $21, $22, $23, $24, $25,
-           'active', $26, $28, $29, $30, $31
+           'active', $26, $28, $29, $30, $31, $32
          )
          RETURNING id, asset_number`,
         [
@@ -1118,6 +1150,7 @@ export async function crearActivo(
           opening,
           taxBase?.base ?? null,
           taxBase?.parameterId ?? null,
+          land,
         ]
       );
       creado = ins.rows[0];
@@ -1147,6 +1180,7 @@ export async function crearActivo(
         depreciation_method: metodoQueRige,
         macrs_class: macrsClass,
         useful_life_months: vida.meses,
+        non_depreciable: land,
         contabilizacion: datos.contabilizacion,
         opening_accumulated_depreciation: opening,
         ...(taxBase === null ? {} : { tax_base: taxBase.base, tax_base_parameter_id: taxBase.parameterId }),
@@ -1162,13 +1196,13 @@ export async function crearActivo(
           `es una decisión que el alta no puede tomar por ti.`
       );
     }
-    if (!base.defined) {
+    if (!base.defined && !land) {
       avisos.push(
         `Rige la depreciación ${base.value} porque nadie ha contestado ` +
           '`base_depreciacion`: es el defecto declarado, no una elección del despacho.'
       );
     }
-    if (!convencion.defined) {
+    if (!convencion.defined && !land) {
       avisos.push(
         `El arranque se fijó en ${inicio} por la convención ${convencion.value}, que es ` +
           'el defecto de `convencion_primer_mes` y no una elección del despacho.'
@@ -1184,6 +1218,7 @@ export async function crearActivo(
       current_book_value: bookValue,
       useful_life_years: vida.anios,
       useful_life_months: vida.meses,
+      non_depreciable: land,
       depreciation_method: metodoQueRige,
       macrs_class: macrsClass,
       tax_rate: taxRate,
