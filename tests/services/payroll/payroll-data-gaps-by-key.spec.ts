@@ -150,6 +150,7 @@ function cashSubsidyWithoutAccount(): Promise<unknown> {
     if (/FROM pay_runs pr/.test(sql)) {
       return [{ status: 'approved', journal_entry_id: null, entity_id: 'n-1', pay_date: '2026-01-15', totals_gross: '0.00' }];
     }
+    if (/calculation_details \?/.test(sql)) return []; // not a PTU run (MNE-001-943)
     if (/FROM paychecks/.test(sql)) return [{ isr: '-100.00' }];
     if (!/FROM payroll_account_mapping/.test(sql)) return [];
     return ['wages_expense', 'payroll_tax_expense', 'cash_payroll'].map((bucket, i) => ({ bucket, account_id: `a-${i}`, code: `60${i}` }));
