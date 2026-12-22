@@ -8636,6 +8636,9 @@ Options:
   --counted <n>            the units found, zero or more, up to four decimals
   --as-of <date>           the date of the count (YYYY-MM-DD), compared with the
                            books at the end of that day
+  --lot <n>                the lot counted, by its number in inventory item
+                           show; required when the item was created with
+                           --specific
   --source <text>          where the figure comes from: the count sheet
   --json                   JSON output
   -e, --entity <idOrName>  legal entity to operate on (defaults to the active
@@ -8645,11 +8648,12 @@ Options:
   -y, --yes                skip the confirmation prompt
   -h, --help               display help for command
 
-The count is compared with the units the movements of the item hold at that date. If they match, nothing is written. A shortage is proposed as shrinkage, at what the sale of those units would cost by the formula of the item; a surplus at its current unit cost. Both go against the account of the ajuste_inventario role. The VAT (IVA) of a shortage is not computed in release 1.0, and the draft says so. Approving the draft in mnemosine review posts the entry and moves the units together; it is refused if the item moved after the count was recorded.
+The count is compared with the units the movements of the item hold at that date. If they match, nothing is written. A shortage is proposed as shrinkage, at what the sale of those units would cost by the formula of the item; a surplus at its current unit cost. Both go against the account of the ajuste_inventario role. An item created with --specific is counted lot by lot: --lot names the lot, a shortage leaves that lot at its own cost, and a surplus of a lot is refused, because no other unit gives it a cost. The VAT (IVA) of a shortage is not computed in release 1.0, and the draft says so. Approving the draft in mnemosine review posts the entry and moves the units together; it is refused if the item moved after the count was recorded.
 
 Examples:
   mnemosine inventory count record SODA-600 --counted 145 --as-of 2026-03-31 --source "count sheet 7" --entity "Acme SA"
   mnemosine inventory count record SODA-600 --counted 145 --as-of 2026-03-31 --source "count sheet 7" --json
+  mnemosine inventory count record SEDAN-26 --lot 2 --counted 0 --as-of 2026-03-31 --source "yard sheet 3"
 ```
 
 ### `mnemosine inventory nrv` (alias: vnr)
@@ -8697,7 +8701,7 @@ Options:
   -y, --yes                skip the confirmation prompt
   -h, --help               display help for command
 
-The net realizable value is the estimated selling price less the costs to finish and sell; a person captures it, it is never estimated here. If it is below the cost of the units held at that date, the difference is proposed as a write-down on the account of the ajuste_inventario role, credited as inventory_nrv_writedown_credit answers: the allowance (allowance, by default) or the inventory of the item (direct). A later figure that needs less proposes the recovery, never more than what was written down. Nothing is posted until a person approves the draft in mnemosine review, and a period with that draft pending does not close.
+The net realizable value is the estimated selling price less the costs to finish and sell; a person captures it, it is never estimated here. If it is below the cost of the units held at that date, the difference is proposed as a write-down on the account of the ajuste_inventario role, credited as inventory_nrv_writedown_credit answers: the allowance (allowance, by default) or the inventory of the item (direct). A later figure that needs less proposes the recovery, never more than what was written down. An item created with --specific takes one figure for all the lots it holds: add up, lot by lot, the lower of its cost and its net realizable value, so that a lot worth more than its cost does not hide the loss of another. Nothing is posted until a person approves the draft in mnemosine review, and a period with that draft pending does not close.
 
 Examples:
   mnemosine inventory nrv record SODA-600 --nrv 1450.00 --as-of 2026-03-31 --source "March price list" --entity "Acme SA"

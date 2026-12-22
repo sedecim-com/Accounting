@@ -63,7 +63,8 @@ import type { Palette } from './palette.js';
 // `lot=` and `sale assign --lot` name each by (lots.ts).
 //
 // Part 10 (MNE-001-1211): `count record` compares a physical count with the units
-// the item's movements hold at that date, and leaves the difference as a draft.
+// the item's movements hold at that date, and leaves the difference as a draft;
+// an item sold by its lots is counted lot by lot, `--lot` (MNE-001-1214).
 //
 // Part 11 (MNE-001-1212): `nrv record` compares the net realizable value a person
 // captured with the cost of the units held, and leaves the write-down as a draft.
@@ -386,26 +387,29 @@ export function registerInventoryCommand(program: Command, deps: InventoryComman
   argumentByKey(counted, '<code>', 'help.inventory.count.record.argument.code');
   optionByKey(counted, '--counted <n>', 'help.inventory.count.record.option.counted', { mandatory: true });
   optionByKey(counted, '--as-of <date>', 'help.inventory.count.record.option.as_of', { mandatory: true });
+  optionByKey(counted, '--lot <n>', 'help.inventory.count.record.option.lot');
   optionByKey(counted, '--source <text>', 'help.inventory.count.record.option.source', { mandatory: true });
   optionByKey(counted, '--json', 'help.inventory.count.record.option.json');
   withContext(counted);
   // The only thing it writes is one draft for `mnemosine review`; the movement and the entry are born when a person approves it.
   declareRisk(counted, { risk: 'escritura', agent: true, draftOnly: true, writes: 'ai_drafts (one draft for mnemosine review)', remote: 'server' });
   counted.addHelpText('after', () => `\n${t('help.inventory.count.record.footer')}\n`);
-  counted.action((code: string, opts: ContextOpts & { counted: string; asOf: string; source: string }) =>
+  counted.action((code: string, opts: ContextOpts & { counted: string; asOf: string; lot?: string; source: string }) =>
     run(async () => {
       bootstrapTenant(opts.tenant);
       const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
       const r = await recordInventoryCount(
         { tenantId: ctx.tenantId, entityId: ctx.entityId },
-        { code, counted: opts.counted, asOf: opts.asOf, source: opts.source }
+        { code, counted: opts.counted, asOf: opts.asOf, lot: opts.lot, source: opts.source }
       );
       if (opts.json) {
         render([r], { json: true });
         return;
       }
       const p = deps.palette;
-      const said = { code: p.bold(r.item), date: r.as_of, counted: r.counted, booked: r.booked };
+      const said = {
+        code: p.bold(r.lot === null ? r.item : t('inventory.lot.named', { code: r.item, lot: r.lot })), date: r.as_of, counted: r.counted, booked: r.booked,
+      };
       if (!r.draft) {
         process.stdout.write(`${p.green('✔')} ${t('inventory.count.matches', said)}\n`);
         return;

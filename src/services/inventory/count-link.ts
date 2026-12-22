@@ -25,6 +25,13 @@ import { loadMovements, lockItems, nextSeq, type InventoryScope, type StoredMove
 // comes in at the item's current unit cost (plan v2, comment 7654736663, §2:
 // the pool's average, or the last receipt's under FIFO).
 //
+// AN ITEM SOLD BY ITS LOTS (MNE-001-1210) is counted lot by lot: the count names
+// one, is compared with what is left of that lot at the date, and its shortage
+// leaves that lot at the lot's own cost. A surplus is refused (count-record.ts):
+// the current unit cost is the average of units that can be exchanged for one
+// another, and a lot's cannot. The plan gives no other cost for units nobody
+// recorded, so they come in by the document that explains them.
+//
 // THE NORM, as the corpus states it (the owner's answer 9 of 12 Dec 2026):
 // NIF C-4, its summary in the registry manual under src/ai/docs, admits
 // identified cost, average and FIFO; IAS 2, in the corpus manual on
@@ -71,6 +78,8 @@ export async function countedItemOfEntry(
 /** What a count draft stores beside its lines; its date is the draft's entry date. */
 export interface CountedUnits {
   counted: string;
+  /** The number of the lot counted, for an item sold by its lots. */
+  lot?: string;
   /** Where the figure comes from: the count sheet. */
   source: string;
   /** The item's last movement when the draft was made: a later one makes the draft stale. */
@@ -97,6 +106,13 @@ export function rowsAt(rows: readonly StoredMovement[], date: string): StoredMov
   return rows.filter((m) => movesUnits(m) && placed(m) <= date);
 }
 
+/** The movement that opened lot `lot`, when the item had received it by `date` and its purchase stands. */
+export function lotAt(rows: readonly StoredMovement[], date: string, lot: string): string | null {
+  const until = rowsAt(rows, date);
+  const opened = until.find((m) => String(m.seq) === lot && (m.kind === 'opening' || m.kind === 'receipt'));
+  return opened && !until.some((m) => m.reversesMovementId === opened.id) ? opened.id : null;
+}
+
 export interface CountDifference {
   booked: Decimal;
   /** counted − booked: below zero, a shortage. */
@@ -105,29 +121,33 @@ export interface CountDifference {
   value: Decimal;
 }
 
-/** What `counted` units at `date` differ by from the units the movements hold then, and what that is worth. */
+/** What `counted` units at `date` differ by from the units the movements hold then, or lot `opened` alone, and what that is worth. */
 export function countDifference(
   formula: InventoryCostFormula,
   rows: readonly StoredMovement[],
   date: string,
-  counted: string
+  counted: string,
+  opened: string | null = null
 ): CountDifference {
   const until = rowsAt(rows, date);
   const books = replayItem(formula, until);
-  const difference = new Decimal(counted).minus(books.quantity);
-  if (difference.isZero()) return { booked: books.quantity, difference, value: new Decimal(0) };
+  const booked = opened === null ? books.quantity : books.layers.find((l) => l.movementId === opened)!.remainingQuantity;
+  const difference = new Decimal(counted).minus(booked);
+  if (difference.isZero()) return { booked, difference, value: new Decimal(0) };
   if (difference.gt(0)) {
     const cost = books.currentCost;
-    return { booked: books.quantity, difference, value: cost ? share(cost.value, difference, cost.quantity) : new Decimal(0) };
+    return { booked, difference, value: cost ? share(cost.value, difference, cost.quantity) : new Decimal(0) };
   }
-  const shortage = countMovement(rows, date, difference, '0');
+  const shortage = countMovement(rows, date, difference, '0', opened);
   const costed = replayItem(formula, [...until, shortage]);
-  return { booked: books.quantity, difference, value: costed.movements.find((m) => m.id === shortage.id)!.shouldValue };
+  return { booked, difference, value: costed.movements.find((m) => m.id === shortage.id)!.shouldValue };
 }
 
 /** The adjustment as the replay reads it, before it has a row. */
-export function countMovement(rows: readonly StoredMovement[], date: string, quantity: Decimal, value: string): StoredMovement {
-  return { id: 'count', seq: nextSeq(rows), movementDate: date, kind: 'count_adjustment', quantity: quantity.toString(), value };
+export function countMovement(
+  rows: readonly StoredMovement[], date: string, quantity: Decimal, value: string, lotMovementId: string | null = null
+): StoredMovement {
+  return { id: 'count', seq: nextSeq(rows), movementDate: date, kind: 'count_adjustment', quantity: quantity.toString(), value, lotMovementId };
 }
 
 interface ApprovedCount {
@@ -164,7 +184,8 @@ export async function settleApprovedCount(client: pg.PoolClient, a: ApprovedCoun
       params: { code: item.code, date: a.countedOn, kind: moved.kind, quantity: moved.quantity, moved: moved.movementDate },
     });
   }
-  const { difference, value } = countDifference(item.formula, rows, a.countedOn, a.stored.counted);
+  const opened = a.stored.lot === undefined ? null : lotAt(rows, a.countedOn, a.stored.lot);
+  const { difference, value } = countDifference(item.formula, rows, a.countedOn, a.stored.counted, opened);
   const onInventory = a.approved.lines
     .filter((l) => l.account_code === item.inventoryCode)
     .reduce((s, l) => s.plus(l.debit ?? 0).minus(l.credit ?? 0), new Decimal(0));
@@ -179,7 +200,7 @@ export async function settleApprovedCount(client: pg.PoolClient, a: ApprovedCoun
   const { writeInventoryMovements } = await import('./movement-writer.js');
   const written = await writeInventoryMovements(client, a.scope, a.userId, [{
     itemId: item.id, kind: 'count_adjustment', date: a.countedOn, quantity: difference.toString(), value: value.toFixed(2),
-    sourceType: DRAFT_SOURCE, sourceId: a.draftId, journalEntryId: a.entryId,
+    sourceType: DRAFT_SOURCE, sourceId: a.draftId, journalEntryId: a.entryId, lotMovementId: opened ?? undefined,
   }]);
   await registrarAuditoria(client, {
     tenantId: a.scope.tenantId,
@@ -189,7 +210,7 @@ export async function settleApprovedCount(client: pg.PoolClient, a: ApprovedCoun
     entityType: 'inventory_movement',
     entityId: written.movements[0].id,
     newValues: {
-      item: item.code, kind: 'count_adjustment', date: a.countedOn, counted: a.stored.counted,
+      item: item.code, kind: 'count_adjustment', date: a.countedOn, lot: a.stored.lot, counted: a.stored.counted,
       quantity: difference.toFixed(4), value: value.toFixed(2),
     },
     reason: `inventory count: ${a.stored.source}`,

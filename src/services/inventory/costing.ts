@@ -69,8 +69,8 @@ import { AccountingError } from '../../utils/errors.js';
 // that point of the history, is refused, whichever document was written last.
 //
 // A COUNT ADJUSTMENT (MNE-001-1211, part 10) is a difference a person approved.
-// A shortage leaves like a sale, by the item's formula, and is costed again
-// like one; a surplus is inbound and a fact, at the value it was approved at.
+// A shortage leaves like a sale, by the item's formula or from the lot it
+// names, and is costed again like one; a surplus is inbound and a fact, at the value it was approved at.
 //
 // A WRITE-DOWN to net realizable value credited to the inventory, and its
 // recovery (MNE-001-1212, part 11), is a `cost_adjustment` with no units: it
@@ -134,7 +134,7 @@ export interface InventoryMovementInput {
   writedown?: boolean;
   /** cost_adjustment: the receipt whose units a late cost belongs to. */
   landsOnMovementId?: string | null;
-  /** sale under specific identification: the opening or receipt that opened the lot it sells. */
+  /** sale, or a count's shortage, under specific identification: the opening or receipt that opened the lot it takes from. */
   lotMovementId?: string | null;
 }
 
@@ -503,7 +503,7 @@ function run(formula: InventoryCostFormula, movements: readonly InventoryMovemen
     return [q, v];
   };
 
-  /** The one lot a sale of `units` takes from, which must be received by then and hold them. */
+  /** The one lot a sale, or a count's shortage, of `units` takes from, which must be received by then and hold them. */
   const namedLot = (m: InventoryMovementInput, units: Decimal): Layer => {
     const lot = byId.get(m.lotMovementId ?? '')?.input;
     if (!lot) refuse('INVENTORY_LOT_REQUIRED', 'inventory.lot.required', { item });

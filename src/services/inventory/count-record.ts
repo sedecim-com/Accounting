@@ -9,6 +9,7 @@ import {
   countMovement,
   countReference,
   lastUnitSeq,
+  lotAt,
 } from './count-link.js';
 import { showInventoryItem } from './item-service.js';
 import { loadMovements, loadPeriods, lockItems, periodOf, type InventoryScope } from './movement-ledger.js';
@@ -23,6 +24,8 @@ import { loadMovements, loadPeriods, lockItems, periodOf, type InventoryScope } 
 //   · different: ONE draft in `mnemosine review`, dated on the count. Shortage:
 //     Dr the inventory-adjustment role · Cr the item's inventory account;
 //     surplus, the reverse. No movement and no entry until a person approves.
+//   · an item sold by its lots (`item create --specific`) names the lot counted;
+//     a shortage takes from it, and a surplus of a lot is refused.
 //   · one draft per item waits at a time, so counting twice proposes once; and
 //     once approved, the same count matches the books.
 // ============================================================
@@ -40,15 +43,19 @@ export interface CountInput {
   counted: string;
   /** YYYY-MM-DD: the count is compared with the books at the end of that day. */
   asOf: string;
+  /** The lot counted, by its number in `inventory item show`: only for an item sold by its lots, which needs it. */
+  lot?: string;
   /** Where the figure comes from: the count sheet. Kept on the draft and in the audit row. */
   source: string;
 }
 
 export type CountOutcome = {
   item: string;
+  /** Null for an item that is not sold by its lots. */
+  lot: string | null;
   as_of: string;
   counted: string;
-  /** Units the movements hold at the date. */
+  /** Units the movements hold at the date, or the lot counted. */
   booked: string;
   /** counted − booked: below zero, a shortage. */
   difference: string;
@@ -90,14 +97,29 @@ export async function recordInventoryCount(scope: InventoryScope, input: CountIn
     }
 
     const rows = await loadMovements(client, scope, id);
-    const { booked, difference, value } = countDifference(item.formula, rows, input.asOf, counted.toString());
+    const lot = input.lot?.trim() || null;
+    const byLot = item.formula === 'specific_identification';
+    if (byLot !== (lot !== null)) {
+      throw new ValidationError({ key: byLot ? 'inventory.count.lot_required' : 'inventory.count.lot_not_by_lot', params: { code: item.code, lot: lot ?? '' } }, 'lot');
+    }
+    const opened = lot === null ? null : lotAt(rows, input.asOf, lot);
+    if (lot !== null && opened === null) {
+      throw new AccountingError('INVENTORY_LOT_NOT_RECEIVED', { key: 'inventory.count.lot_unknown', params: { code: item.code, lot, date: input.asOf } });
+    }
+    const { booked, difference, value } = countDifference(item.formula, rows, input.asOf, counted.toString(), opened);
     const outcome = {
-      item: item.code, as_of: input.asOf, counted: counted.toFixed(4), booked: booked.toFixed(4),
+      item: item.code, lot, as_of: input.asOf, counted: counted.toFixed(4), booked: booked.toFixed(4),
       difference: difference.toFixed(4), value: value.toFixed(2),
     };
     if (difference.isZero()) return { ...outcome, draft: null };
 
     const units = difference.abs().toFixed(4);
+    if (lot !== null && difference.gt(0)) {
+      throw new AccountingError('INVENTORY_COUNT_LOT_SURPLUS', {
+        key: 'inventory.count.lot_surplus',
+        params: { code: item.code, lot, date: input.asOf, counted: outcome.counted, booked: outcome.booked, units },
+      });
+    }
     if (value.isZero()) {
       throw new AccountingError('INVENTORY_COUNT_NO_COST', {
         key: 'inventory.count.no_cost', params: { code: item.code, date: input.asOf, units },
@@ -123,13 +145,14 @@ export async function recordInventoryCount(scope: InventoryScope, input: CountIn
 
     const short = difference.lt(0);
     const amount = value.abs().toNumber();
+    const counts = lot === null ? item.code : `${item.code}, lot ${lot},`;
     const description =
-      `Inventory count of ${item.code} at ${input.asOf}: ${short ? 'shortage' : 'surplus'} of ${units} units ` +
+      `Inventory count of ${counts} at ${input.asOf}: ${short ? 'shortage' : 'surplus'} of ${units} units ` +
       `(counted ${outcome.counted}, books ${outcome.booked})`;
 
     // What approving it would change on the movements dated after the count.
     const before = new Map(replayItem(item.formula, rows).movements.map((m) => [m.id, m.shouldValue]));
-    const later = replayItem(item.formula, [...rows, countMovement(rows, input.asOf, difference, value.toFixed(2))]).movements
+    const later = replayItem(item.formula, [...rows, countMovement(rows, input.asOf, difference, value.toFixed(2), opened)], item.code).movements
       .filter((m) => before.has(m.id) && !m.shouldValue.eq(before.get(m.id)!));
     const recost = later.reduce((s, m) => s.plus(m.shouldValue).minus(before.get(m.id)!), new Decimal(0));
 
@@ -142,11 +165,11 @@ export async function recordInventoryCount(scope: InventoryScope, input: CountIn
           { account_code: short ? account : item.inventoryCode, debit: amount, description },
           { account_code: short ? item.inventoryCode : account, credit: amount, description },
         ],
-        count: { counted: counted.toString(), source, last_seq: lastUnitSeq(rows) },
+        count: { counted: counted.toString(), ...(lot === null ? {} : { lot }), source, last_seq: lastUnitSeq(rows) },
       },
       confidence: 1,
       reasoning: [
-        `The count of ${item.code} at ${input.asOf} found ${outcome.counted} units and its movements hold ${outcome.booked}.`,
+        `The count of ${counts} at ${input.asOf} found ${outcome.counted} units and its movements hold ${outcome.booked}.`,
         short
           ? `The ${units} units that are missing leave the inventory at ${value.abs().toFixed(2)}, what their sale would cost by the ` +
             `item's formula (${item.formula}; NIF C-4 as nif-registro.md summarises it), and go to results on ${account}, never to the cost ` +

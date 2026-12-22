@@ -30,6 +30,14 @@ import { INVENTORY_NRV_SOURCE, loadMovements, lockItems, type InventoryScope, ty
 // at each capture, and what is proposed is its change; units that left with a
 // write-down no longer need it; a recovery is taken from the allowance first.
 //
+// AN ITEM SOLD BY ITS LOTS (MNE-001-1210) takes one figure for all the lots it
+// holds, as any other item: they are one group of similar items (MNE-001-1214,
+// this system's reading). A lot worth more than its cost must not hide the loss
+// of another, so the figure to capture is the sum, lot by lot, of the lower of
+// its cost and its net realizable value; the write-down is then the loss of the
+// lots that have one. With `direct` it is spread over the lots by their value,
+// as over FIFO layers: which lot lost it is on the source, not on the item.
+//
 // WHERE THE WRITE-DOWN STANDS:
 //   · `allowance`: on the allowance account. No movement: the item keeps its
 //     cost, a later sale leaves at it, and the allowance of the units sold is

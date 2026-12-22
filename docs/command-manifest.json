@@ -5024,6 +5024,7 @@
         {"name":"counted","flags":"--counted <n>","type":"string","required":true},
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
         {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"lot","flags":"--lot <n>","type":"string","required":false},
         {"name":"source","flags":"--source <text>","type":"string","required":true},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
         {"name":"user","flags":"-u, --user <email>","type":"string","required":false},

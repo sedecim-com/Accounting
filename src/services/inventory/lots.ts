@@ -24,7 +24,8 @@ import { AccountingError, ValidationError } from '../../utils/errors.js';
 // written with the draft invoice (`lot=`) or by `inventory sale assign --lot`. The
 // sale movement keeps the same lot, and that is what the replay reads
 // (costing.ts), which refuses a lot not received by the sale's date and one with
-// fewer units than the sale takes: a lot never goes negative.
+// fewer units than the sale takes: a lot never goes negative. A count's shortage
+// names its lot by the same number and on the same column (MNE-001-1214).
 // ============================================================
 
 /** One lot as `inventory item show` prints it: amounts as strings. */

@@ -81,7 +81,7 @@ export interface NewMovement {
   reversesMovementId?: string;
   /** A return: the sale its units left with (MNE-001-1208). */
   returnsMovementId?: string;
-  /** A sale under specific identification: the movement that opened the lot it sells (MNE-001-1210). */
+  /** A sale (MNE-001-1210), or a count's shortage (MNE-001-1214), under specific identification: the movement that opened the lot it takes from. */
   lotMovementId?: string;
   /** A late cost: the receipt it belongs to (MNE-001-1213). Without it a `cost_adjustment` is a write-down. */
   landsOnMovementId?: string;

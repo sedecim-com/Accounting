@@ -189,6 +189,11 @@ export async function recordNetRealizableValue(scope: InventoryScope, input: Nrv
                 'write-down is credited to an allowance or to the inventory (IAS 2 as niif-activos.md carries it).')
           : `The ${amount} no longer needed go back to results on ${results}, from ${accounts.join(' and ')}, where they stand: a recovery is ` +
             'mandatory and never exceeds what was written down (IAS 2 as niif-activos.md carries it).',
+        ...(item.formula === 'specific_identification'
+          ? ['The item is sold by its lots and the figure is one for all it holds: the sum, lot by lot, of the lower of its cost and its net ' +
+             'realizable value, so that a lot worth more than its cost does not hide the loss of another. The person who captured it confirms that' +
+             (new Decimal(figures.inventory).isZero() ? '.' : '; what goes to the inventory is spread over the lots by their value.')]
+          : []),
         ...(after.length > 0
           ? [`Approving it also costs again ${after.length} later movement(s) of the item, ${recost.abs().toFixed(2)} ${recost.lt(0) ? 'more' : 'less'} ` +
             'in total: an entry of its own in an open period, a draft for a closed one.']

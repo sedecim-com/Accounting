@@ -309,7 +309,7 @@ describe('what goes back, goes back to its lot', () => {
 });
 
 describe('the database', () => {
-  it('a lot belongs to its item, only a sale names one, and a line names one', async () => {
+  it('a lot belongs to its item, only what leaves it names one, and a line names one', async () => {
     const a = await twoCars('CAR-F');
     const b = await twoCars('CAR-G');
     const opened = async (id: string) =>
@@ -321,7 +321,7 @@ describe('the database', () => {
       [f.tenantId, f.entityId, a.id, kind, quantity, lot, f.userId]
     );
     await expect(movement('sale', '-1', lotB)).rejects.toThrow(/fk_inventory_movements_lot/);
-    await expect(movement('receipt', '1', lotA)).rejects.toThrow(/ck_inventory_movements_lot_of_sale/);
+    await expect(movement('receipt', '1', lotA)).rejects.toThrow(/ck_inventory_movements_lot_of_outflow/);
 
     const draft = await draftOf([line(a.id, '1')]);
     const lineId = (await query<{ id: string }>('SELECT id FROM invoice_lines WHERE invoice_id = $1', [draft.id])).rows[0].id;
