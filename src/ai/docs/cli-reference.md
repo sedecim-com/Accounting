@@ -120,6 +120,7 @@ Commands:
   imss                                   IMSS obligations of the employer: the monthly quota reconciliation sheet
   cashflow|flujo                         Statement of cash flows (NIF B-2 / ASC 230): build it, and tie it to real cash
   statement|estado-financiero            The financial statements that are not a report of their own yet: the statement of changes in equity
+  tie-out|amarre                         Ties between figures that have to be the same: the financial statements against each other
   audit|auditoria                        Read the audit trail: who changed what, when, and from which value
   subscription|suscripcion               Outbound event subscriptions: who we notify, and what we could not deliver
   backup|respaldo                        Logical backups of the whole installation (create, list, verify by rehearsing the restore, restore) and per-tenant logical exports (export)
@@ -1863,8 +1864,8 @@ Arguments:
 Options:
   --amount <amount>         amount, in the document currency
   --date <date>             value date (YYYY-MM-DD); defaults to today
-  --method <method>         cash, check, ach, wire, spei, credit_card or other
-                            (default: "spei")
+  --method <method>         cash, check, ach, wire, spei, credit_card,
+                            debit_card or other (default: "spei")
   --bank <account>          bank account name or id; without it the entity's
                             `banco` role is used
   --json                    JSON output
@@ -7894,6 +7895,8 @@ Commands:
   dispose|dar-de-baja [options] <asset>  Take an asset off the books, scrapped, donated, lost or sold: leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the result, a loss with no proceeds, a gain or a loss on a sale
   restore|restaurar [options] <asset>    Undo an approved disposal: reverses its entry and gives the asset back the state it had, cost and accumulated depreciation included, in one step
   sale|venta                             The sale of a disposed asset and the CFDI issued for it
+  list|listar [options]                  The asset register: cost, accumulated depreciation (opening and posted) and book value, per asset
+  show|ver [options] <asset>             One asset: its cost, its accumulated depreciation (the opening one and what this system posted) and its book value
   book|libro                             The two depreciation books: the one the panel posts and the one kept beside it unposted
   category|categoria                     Asset classes: useful life, LISR rate and the three default accounts
   help [command]                         display help for command
@@ -7928,6 +7931,7 @@ Options:
   --capitalized <yes|no>                   whether the cost is ALREADY charged to the asset account in the ledger — no default
   --source-entry <id>                      the journal entry the cost already sits in, when it is known
   --salvage <amount>                       residual value at the end of its life (default 0)
+  --opening-accumulated <amount>           accumulated depreciation the asset already carries in the opening balance, when it was depreciated in another system: recorded, not posted; the run depreciates what is left
   --life-years <n>                         useful life in years
   --life-months <n>                        useful life in months; years are the ceiling of months over twelve
   --method <method>                        BOOK depreciation method: straight_line, declining_balance_150, declining_balance_200, sum_of_years_digits, macrs
@@ -7959,6 +7963,9 @@ Examples:
   # exact amount still to be posted, because the credit side (bank, payables or
   # capital) is not something the register can guess.
   mnemosine asset create "Servidor Dell PowerEdge T360" --category "Equipo de Cómputo" --cost 62500.00 --acquired 2026-07-15 --capitalized no --life-years 4 --salvage 6250.00
+  # Bought before this system: its opening balance already carries 72,000.00 of
+  # accumulated depreciation. Recorded, not posted; the run depreciates the rest.
+  mnemosine asset create "Torno CNC" --category "Maquinaria y Equipo" --cost 240000.00 --acquired 2024-01-15 --capitalized yes --opening-accumulated 72000.00
 ```
 
 ### `mnemosine asset edit` (alias: editar)
@@ -8177,6 +8184,65 @@ Examples:
     mnemosine asset sale apply AF-2026-00007 --cfdi-uuid 6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D --reason "The invoice of the sale was issued"
 ```
 
+### `mnemosine asset list` (alias: listar)
+
+```
+Usage: mnemosine asset list|listar [options]
+
+The asset register: cost, accumulated depreciation (opening and posted) and book
+value, per asset
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  -n, --limit <n>                          maximum rows to return
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -s, --status <status>                    only the assets in this status: active, inactive, disposed, fully_depreciated
+  -h, --help                               display help for command
+
+The accumulated depreciation is the opening one the asset entered with plus its live rows, what the ledger holds; the book value is the cost less both. Nothing is written.
+
+Examples:
+  The assets in use:
+    mnemosine asset list --status active
+  As a file:
+    mnemosine asset list --format csv -o activos.csv
+```
+
+### `mnemosine asset show` (alias: ver)
+
+```
+Usage: mnemosine asset show|ver [options] <asset>
+
+One asset: its cost, its accumulated depreciation (the opening one and what this
+system posted) and its book value
+
+Arguments:
+  asset                                    the asset: its number in the register or its id
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+The accumulated depreciation is the opening one the asset entered with plus its live rows, what the ledger holds; the book value is the cost less both. Nothing is written.
+
+Examples:
+  mnemosine asset show AF-2026-00007
+  mnemosine asset show AF-2026-00007 --json
+```
+
 ### `mnemosine asset book` (alias: libro)
 
 ```
@@ -8302,17 +8368,20 @@ Options:
   --expense-account <codeOrId>             depreciation or amortisation expense account: a code or an id
   --lisr-rate <fraction>                   Mexican books: the LISR art. 33 maximum rate the class carries, read from the law in force: deferred_charges, preoperative_expenses, deferred_expenses. Without it the class runs on its useful life under either base
   --macrs-class <class>                    United States: the MACRS class (3-year, 5-year, 7-year, 10-year, 15-year, 20-year) an asset on MACRS takes from the class when it types none
+  --non-depreciable                        land, which is not depreciated: the class and its assets carry no life, no tax rate and no MACRS class, and the monthly run leaves them out; it still names its three accounts
   --dry-run                                compute and show the full effect; write nothing and call nothing external
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
-The class writes no journal entry. Its assets are registered with asset create --category and depreciated or amortised by the monthly run; a class without --lisr-rate runs on its useful life under either base. Land, which is not depreciated, cannot be registered yet.
+The class writes no journal entry. Its assets are registered with asset create --category and depreciated or amortised by the monthly run; a class without --lisr-rate runs on its useful life under either base. A class created with --non-depreciable (land) has no life: its assets are registered and the run leaves them out.
 
 Examples:
   A software licence amortised over 36 months:
     mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150
   The same class at the LISR art. 33 fr. III maximum (15 %), rehearsed:
     mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run
+  Land, which is not depreciated:
+    mnemosine asset category create Terrenos --non-depreciable --asset-account 1250 --accum-account 1290 --expense-account 6140
 ```
 
 ## `mnemosine inventory` (alias: inventario)
@@ -12513,6 +12582,62 @@ Examples:
     mnemosine statement equity show --period FY2026
   One half of the year, as CSV for the working paper:
     mnemosine statement equity show --since 2026-07-01 --until 2026-12-31 --format csv
+```
+
+## `mnemosine tie-out` (alias: amarre)
+
+```
+Usage: mnemosine tie-out|amarre [options] [command]
+
+Ties between figures that have to be the same: the financial statements against
+each other
+
+Options:
+  -h, --help                 display help for command
+
+Commands:
+  check|verificar [options]  Compare the figures the financial statements share,
+                             each with its two amounts and their difference: the
+                             profit in the income statement, the balance sheet
+                             and the cash flow, the change in cash, the closing
+                             equity, and the debits and credits of the trial
+                             balance; exit 4 and name the tie when one differs
+  help [command]             display help for command
+```
+
+### `mnemosine tie-out check` (alias: verificar)
+
+```
+Usage: mnemosine tie-out check|verificar [options]
+
+Compare the figures the financial statements share, each with its two amounts
+and their difference: the profit in the income statement, the balance sheet and
+the cash flow, the change in cash, the closing equity, and the debits and
+credits of the trial balance; exit 4 and name the tie when one differs
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --since <date>                           inclusive lower bound (YYYY-MM-DD)
+  --until <date>                           inclusive upper bound (YYYY-MM-DD)
+  --as-of <date>                           valuation/balance date (YYYY-MM-DD)
+  --date-basis <document|posting|value>    which date the filters apply to (default: "posting")
+  --strict                                 treat warnings as blocking (exit 4)
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --scope <scope>                          what to tie; statements is the only scope built
+  -h, --help                               display help for command
+
+Examples:
+  Every tie between the statements of the fiscal year:
+    mnemosine tie-out check --scope statements --period FY2026
+  One month, and exit 4 as well when a tie does not apply:
+    mnemosine tie-out check --scope statements --period 2026-07 --strict
 ```
 
 ## `mnemosine audit` (alias: auditoria)

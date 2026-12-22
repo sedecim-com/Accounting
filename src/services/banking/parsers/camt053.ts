@@ -5,7 +5,7 @@ import { crearAvisos, type ColectorAvisos } from './avisos.js';
 import { analizarFecha } from './fecha.js';
 import { analizarImporte } from './importe.js';
 import { decodificar, type Codificacion } from './texto.js';
-import type { ExtractoLeido, LineaLeida } from './tipos.js';
+import type { ExtractoLeido, LineaLeida, ResultadoValor } from './tipos.js';
 
 // ============================================================
 // camt.053 — EL ESTADO DE CUENTA DE ISO 20022
@@ -60,7 +60,7 @@ export function leerCamt053(
   decodificado.avisos.forEach((a) => avisos.agregar(a));
 
   if (decodificado.texto.trim() === '') {
-    throw new ValidationError('El archivo está vacío: no tiene ni una línea que leer.');
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_file.empty' });
   }
 
   // El espacio de nombres se busca en el TEXTO y no en el árbol: con
@@ -76,13 +76,10 @@ export function leerCamt053(
     // Un camt.054 es una NOTIFICACIÓN de movimientos y un camt.052 un informe
     // intradía: ninguno trae saldos de apertura y cierre, así que aceptarlos
     // aquí produciría un `bank_statements` con dos ceros.
-    throw new ValidationError(
-      `Este XML declara «${declarado[1]}», que no es camt.053. Un camt.052 o un camt.054 no traen ` +
-        'saldos de apertura y cierre, así que no pueden entrar como estado de cuenta.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_file.other_camt', params: { namespace: declarado[1] } });
   }
   if (!declarado) {
-    avisos.agregar('El XML no declara espacio de nombres camt; se leyó como camt.053 por su estructura.');
+    avisos.agregar({ key: 'bank.reader.camt053.no_namespace' });
   }
 
   // fast-xml-parser NO valida por omisión: se traga un documento con etiquetas
@@ -91,7 +88,10 @@ export function leerCamt053(
   // banco, que entonces no cuadran contra nada.
   const validacion: unknown = XMLValidator.validate(decodificado.texto);
   if (validacion !== true) {
-    throw new ValidationError(`El archivo no es XML bien formado: ${motivoDeValidacion(validacion)}`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_file.xml_malformed',
+      params: validationFault(validacion),
+    });
   }
 
   // Los camt reales llegan con prefijo de espacio de nombres y no siempre el
@@ -109,27 +109,23 @@ export function leerCamt053(
   try {
     crudo = normalizeAttributes(analizador.parse(decodificado.texto) as unknown);
   } catch (error) {
-    throw new ValidationError(
-      `El archivo no es XML válido: ${error instanceof Error ? error.message : String(error)}`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_file.xml_invalid',
+      params: { detail: error instanceof Error ? error.message : String(error) },
+    });
   }
 
   const documento = hijo(crudo, 'Document');
   const estados = comoLista(ruta(documento, 'BkToCstmrStmt', 'Stmt'));
   if (estados.length === 0) {
-    throw new ValidationError(
-      'El XML no contiene ningún <Stmt> dentro de <BkToCstmrStmt>: no es un camt.053.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_file.no_stmt' });
   }
   if (estados.length > 1) {
     // Un archivo con varios <Stmt> suele traer varias CUENTAS. Fundirlas sería
     // mezclar extractos de cuentas distintas en un solo documento; partirlos es
     // trabajo del importador, que es quien sabe a qué `bank_account_id` va cada
     // uno. Aquí se lee el primero y se dice cuántos quedaron.
-    avisos.agregar(
-      `El archivo trae ${estados.length} estados (<Stmt>); se leyó el primero y se ignoraron ` +
-        `${estados.length - 1}. Sepáralos en archivos distintos para importarlos todos.`
-    );
+    avisos.agregar({ key: 'bank.reader.camt053.several_statements', params: { count: estados.length, ignored: estados.length - 1 } });
   }
   const estado = estados[0];
 
@@ -160,10 +156,7 @@ export function leerCamt053(
     if (fechas.length > 0) {
       extracto.periodoInicio ??= fechas.reduce((a, b) => (a < b ? a : b));
       extracto.periodoFin ??= fechas.reduce((a, b) => (a > b ? a : b));
-      avisos.agregar(
-        'El estado no declara periodo (<FrToDt>) ni fecha en sus saldos; se tomó el rango de las ' +
-          'fechas de los movimientos, que puede ser más corto que el periodo real.'
-      );
+      avisos.agregar({ key: 'bank.reader.camt053.period_from_entries' });
     }
   }
 
@@ -180,26 +173,19 @@ function leerSaldos(estado: unknown, extracto: ExtractoLeido, avisos: ColectorAv
   if (apertura) {
     extracto.saldoInicial = apertura.valor;
     if (apertura.codigo !== 'OPBD') {
-      avisos.agregar(
-        `El estado no trae saldo de apertura OPBD; se usó ${apertura.codigo} como saldo inicial.`
-      );
+      avisos.agregar({ key: 'bank.reader.camt053.opening_not_opbd', params: { code: apertura.codigo } });
     }
   } else {
-    avisos.agregar(
-      'El estado no trae saldo de apertura (ni OPBD ni PRCD): `bank_statements.opening_balance` ' +
-        'tendrá que venir de otra parte.'
-    );
+    avisos.agregar({ key: 'bank.reader.camt053.no_opening' });
   }
 
   if (cierre) {
     extracto.saldoFinal = cierre.valor;
     if (cierre.codigo !== 'CLBD') {
-      avisos.agregar(
-        `El estado no trae saldo de cierre CLBD; se usó ${cierre.codigo} como saldo final.`
-      );
+      avisos.agregar({ key: 'bank.reader.camt053.closing_not_clbd', params: { code: cierre.codigo } });
     }
   } else {
-    avisos.agregar('El estado no trae saldo de cierre (CLBD ni CLAV).');
+    avisos.agregar({ key: 'bank.reader.camt053.no_closing' });
   }
 
   // Las fechas de los saldos son el mejor sustituto del periodo cuando el
@@ -229,7 +215,11 @@ function primerSaldo(
 
       const importe = analizarImporte(comoTexto(hijo(bal, 'Amt')) ?? '', { separadorDecimal: '.' });
       if (!importe.ok) {
-        avisos.agregar(`El saldo ${codigo} no se pudo leer: ${importe.motivo}.`);
+        avisos.agregar({
+          key: 'bank.reader.camt053.balance_unreadable',
+          params: { code: codigo },
+          lists: { reason: { join: '', items: [importe.motivo] } },
+        });
         continue;
       }
 
@@ -256,12 +246,18 @@ function leerPeriodo(estado: unknown, extracto: ExtractoLeido, avisos: ColectorA
   if (desde) {
     const f = analizarFecha(desde, 'YYYY-MM-DD');
     if (f.ok) extracto.periodoInicio = f.valor;
-    else avisos.agregar(`La fecha de inicio del periodo no se pudo leer: ${f.motivo}.`);
+    else avisos.agregar({
+      key: 'bank.reader.camt053.period_start_unreadable',
+      lists: { reason: { join: '', items: [f.motivo] } },
+    });
   }
   if (hasta) {
     const f = analizarFecha(hasta, 'YYYY-MM-DD');
     if (f.ok) extracto.periodoFin = f.valor;
-    else avisos.agregar(`La fecha de fin del periodo no se pudo leer: ${f.motivo}.`);
+    else avisos.agregar({
+      key: 'bank.reader.camt053.period_end_unreadable',
+      lists: { reason: { join: '', items: [f.motivo] } },
+    });
   }
 }
 
@@ -278,23 +274,29 @@ function leerMovimientos(estado: unknown, avisos: ColectorAvisos): LineaLeida[] 
 
     const estatus = comoTexto(hijo(entrada, 'Sts')) ?? comoTexto(ruta(entrada, 'Sts', 'Cd'));
     if (estatus && estatus !== 'BOOK') {
-      avisos.agregar(
-        `${posicion} (ref ${referencia ?? 'sin referencia'}) viene con Sts=${estatus} y no ` +
-          'contabilizado: se excluyó. Un camt.053 sólo debería traer movimientos BOOK; revisa si ' +
-          'lo que exportaste era en realidad un camt.052.'
-      );
+      avisos.agregar({
+        key: 'bank.reader.camt053.entry_not_booked',
+        params: { entry: posicion, reference: referencia ?? 'none', status: estatus },
+      });
       return;
     }
 
     const sentido = comoTexto(hijo(entrada, 'CdtDbtInd'));
     if (sentido !== 'DBIT' && sentido !== 'CRDT') {
-      avisos.agregar(`${posicion}: CdtDbtInd dice «${sentido ?? '(nada)'}»; sin sentido no hay signo. Se omitió.`);
+      avisos.agregar({
+        key: 'bank.reader.camt053.entry_no_direction',
+        params: { entry: posicion, value: sentido ?? 'none' },
+      });
       return;
     }
 
     const importe = analizarImporte(comoTexto(hijo(entrada, 'Amt')) ?? '', { separadorDecimal: '.' });
     if (!importe.ok) {
-      avisos.agregar(`${posicion}: ${importe.motivo}. Se omitió.`);
+      avisos.agregar({
+        key: 'bank.reader.camt053.entry_left_out',
+        params: { entry: posicion },
+        lists: { reason: { join: '', items: [importe.motivo] } },
+      });
       return;
     }
 
@@ -303,9 +305,15 @@ function leerMovimientos(estado: unknown, avisos: ColectorAvisos): LineaLeida[] 
       comoTexto(ruta(entrada, 'BookgDt', 'DtTm')) ??
       comoTexto(ruta(entrada, 'ValDt', 'Dt')) ??
       comoTexto(ruta(entrada, 'ValDt', 'DtTm'));
-    const fecha = fechaCruda ? analizarFecha(fechaCruda, 'YYYY-MM-DD') : { ok: false as const, motivo: 'no trae fecha' };
+    const fecha: ResultadoValor = fechaCruda
+      ? analizarFecha(fechaCruda, 'YYYY-MM-DD')
+      : { ok: false, motivo: { key: 'bank.reader.camt053.entry_no_date' } };
     if (!fecha.ok) {
-      avisos.agregar(`${posicion}: ${fecha.motivo}. Se omitió.`);
+      avisos.agregar({
+        key: 'bank.reader.camt053.entry_left_out',
+        params: { entry: posicion },
+        lists: { reason: { join: '', items: [fecha.motivo] } },
+      });
       return;
     }
 
@@ -318,10 +326,10 @@ function leerMovimientos(estado: unknown, avisos: ColectorAvisos): LineaLeida[] 
       // UN solo apunte bancario. La línea correcta es el apunte —es lo que
       // movió el saldo— pero el detalle se pierde para el cotejo, y eso hay que
       // decirlo.
-      avisos.agregar(
-        `${posicion} (ref ${referencia ?? 'sin referencia'}) es un asiento por lote con ` +
-          `${detalles.length} transacciones; se importó como UN movimiento y el detalle quedó en raw_data.`
-      );
+      avisos.agregar({
+        key: 'bank.reader.camt053.batch_entry',
+        params: { entry: posicion, reference: referencia ?? 'none', count: detalles.length },
+      });
     }
 
     lineas.push({
@@ -406,12 +414,10 @@ function negar(valor: string): string {
 // nada sale de aquí sin haber pasado por un `typeof`.
 // ============================================================
 
-/** El mensaje que devuelve XMLValidator, sin dejar que su `any` se propague. */
-function motivoDeValidacion(validacion: unknown): string {
-  const err = hijo(validacion, 'err');
-  const msg = comoTexto(hijo(err, 'msg')) ?? 'estructura inválida';
-  const linea = comoTexto(hijo(err, 'line'));
-  return linea ? `${msg} (línea ${linea})` : msg;
+/** What XMLValidator says is wrong and on which line, its `any` kept from spreading. */
+function validationFault(result: unknown): { detail: string; line: string } {
+  const err = hijo(result, 'err');
+  return { detail: comoTexto(hijo(err, 'msg')) ?? 'none', line: comoTexto(hijo(err, 'line')) ?? 'none' };
 }
 
 function esObjeto(valor: unknown): valor is Record<string, unknown> {
