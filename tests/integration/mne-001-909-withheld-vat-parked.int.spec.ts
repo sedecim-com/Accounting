@@ -70,18 +70,18 @@ async function pay(billId: string | null, amount: string, date: string, method =
 }
 
 /** What each VAT account moved, one string per entry of the payment and of its mirrors, in order: `1130 533.33`. */
-async function moved(paymentId: string): Promise<string[]> {
+async function moved(paymentId: string, codes = ['1130', '1135', '1137']): Promise<string[]> {
   const { rows } = await query<{ net: string }>(
     `SELECT string_agg(code || ' ' || net, ', ' ORDER BY code) AS net FROM (
        SELECT je.id, je.entry_date, je.created_at, a.code, SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0))::numeric(19,2)::text AS net
          FROM journal_entries je
          JOIN journal_entry_lines l ON l.journal_entry_id = je.id
-         JOIN accounts a ON a.id = l.account_id AND a.code IN ('1130', '1135', '1137')
+         JOIN accounts a ON a.id = l.account_id AND a.code = ANY($3::text[])
         WHERE je.entity_id = $1 AND je.status = 'posted'
           AND (je.source_id = $2 OR je.reverses_entry_id IN (SELECT id FROM journal_entries WHERE entity_id = $1 AND source_id = $2))
         GROUP BY je.id, a.code) e
       GROUP BY id, entry_date, created_at ORDER BY entry_date, created_at`,
-    [f.entityId, paymentId]
+    [f.entityId, paymentId, codes]
   );
   return rows.map((r) => r.net);
 }
@@ -207,6 +207,63 @@ describe('after_remittance (the default): the payment parks what it withheld', (
     );
     expect(Object.fromEntries(rows[0].lines.map((l) => [l.account_code, l.debit ?? -(l.credit ?? 0)])))
       .toEqual({ '6100': -10000, '1130': -533.33, '1137': -1066.67, '6900': 11600 });
+  });
+});
+
+// MNE-001-495 releases a received IEPS in the same entries. A synthetic bill of
+// 10,000.00 with 800.00 of IEPS and 1,728.00 of VAT on both, less 1,000.00 of
+// ISR and 1,152.00 of VAT withheld (two thirds): 10,376.00. Each tax waits in
+// its own account and goes back to it.
+describe('with a received IEPS on the same bill', () => {
+  const [PENDING, CODES] = ['1166', ['1130', '1135', '1137', '1165', '1166']];
+  const RELEASED = '1130 576.00, 1135 -1728.00, 1137 1152.00, 1165 800.00, 1166 -800.00';
+  const GIVEN_BACK = '1130 -576.00, 1135 1728.00, 1137 -1152.00, 1165 -800.00, 1166 800.00';
+  const HALF = '1130 288.00, 1135 -864.00, 1137 576.00, 1165 400.00, 1166 -400.00';
+  let pending: string;
+  const both = (date: string) => seedBill(f, {
+    vendorId, method: 'PPD', vatCode: '1135', date, subtotal: '10000.00', vat: '1728.00',
+    withheld: { isr: '1000.00', vat: '1152.00' }, ieps: { amount: '800.00', accountId: pending },
+  });
+  /** `VAT released / VAT parked / IEPS released` of each application, oldest first. */
+  const kept = async (paymentId: string): Promise<string[]> => (await query<{ v: string }>(
+    `SELECT concat_ws(' / ', iva_reclass_amount, withheld_vat_parked, ieps_reclass_amount) AS v
+       FROM payment_applications WHERE payment_id = $1 ORDER BY created_at`, [paymentId])).rows.map((r) => r.v);
+  /** Entries of the payment that do not balance: none. */
+  const unbalanced = async (paymentId: string): Promise<number> => (await query(
+    `SELECT je.id FROM journal_entries je JOIN journal_entry_lines l ON l.journal_entry_id = je.id
+      WHERE je.entity_id = $1 AND (je.source_id = $2 OR je.reverses_entry_id IN (SELECT id FROM journal_entries WHERE entity_id = $1 AND source_id = $2))
+      GROUP BY je.id HAVING SUM(COALESCE(l.debit_amount, 0)) <> SUM(COALESCE(l.credit_amount, 0))`, [f.entityId, paymentId])).rows.length;
+
+  beforeAll(async () => {
+    await tenant('MNE-001-909 with IEPS');
+    pending = uuidv4();
+    await query(
+      `INSERT INTO accounts (id, code, name, account_type, fs_category, entity_id, normal_balance, created_by)
+       VALUES ($1, $2, 'IEPS Pendiente de Acreditar', 'asset', 'current_assets', $3, 'debit', $4)`, [pending, PENDING, f.entityId, f.userId]);
+    await query(`INSERT INTO account_roles (tenant_id, entity_id, role, account_id) VALUES ($1, $2, 'ieps_pendiente_acreditar', $3)`,
+      [f.tenantId, f.entityId, pending]);
+  }, 240_000);
+
+  it('I1 · one application releases the IEPS and parks the withheld VAT, and its unapply gives each back to its own account', async () => {
+    const b = await both('2026-01-08');
+    const p = await pay(null, '10376.00', '2026-01-15');
+    await applyVendorPayment(f.entityId, p, [{ documentId: b.id, amountApplied: '10376.00' }], f.userId, { date: '2026-01-20' });
+    expect([await moved(p, CODES), await kept(p)]).toEqual([[RELEASED], ['1728.0000 / 1152.0000 / 800.0000']]);
+    await unapplyVendorPayment(f.entityId, p, { billId: b.id, reason: 'Synthetic: wrong bill', date: '2026-02-03' }, f.userId);
+    expect(await moved(p, CODES)).toEqual([RELEASED, GIVEN_BACK]);
+    await applyVendorPayment(f.entityId, p, [{ documentId: b.id, amountApplied: '10376.00' }], f.userId, { date: '2026-02-04' });
+    expect([(await moved(p, CODES)).at(-1), (await kept(p)).at(-1), await unbalanced(p)]).toEqual([RELEASED, '1728.0000 / 1152.0000 / 800.0000', 0]);
+  });
+
+  it('I2 · paid in two halves, each payment takes half of both; an unapply gives back one half, and a reversal the other', async () => {
+    const b = await both('2026-03-02');
+    const [first, second] = [await pay(b.id, '5188.00', '2026-03-10'), await pay(b.id, '5188.00', '2026-03-11')];
+    expect([await moved(first, CODES), await moved(second, CODES)]).toEqual([[HALF], [HALF]]);
+    const back = '1130 -288.00, 1135 864.00, 1137 -576.00, 1165 -400.00, 1166 400.00';
+    await unapplyVendorPayment(f.entityId, second, { billId: b.id, reason: 'Synthetic: wrong bill', date: '2026-03-20' }, f.userId);
+    await reverseVendorPayment(f.entityId, first, { reason: 'Synthetic: bounced', date: '2026-03-21' }, f.userId);
+    expect([await moved(second, CODES), await moved(first, CODES)]).toEqual([[HALF, back], [HALF, back]]);
+    expect([await unbalanced(first), await unbalanced(second)]).toEqual([0, 0]);
   });
 });
 

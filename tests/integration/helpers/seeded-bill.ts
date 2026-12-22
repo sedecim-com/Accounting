@@ -14,6 +14,8 @@ export interface SeededBill {
   vat?: string;
   /** MNE-001-909 · What the entity withholds as payer (LISR 106, LIVA 1o.-A): off the total, credited to 2141 and 2142. */
   withheld?: { isr: string; vat: string };
+  /** MNE-001-495 · The IEPS its CFDI transfers and the pending account its entry debits it to: part of the total. */
+  ieps?: { amount: string; accountId: string };
 }
 
 /**
@@ -30,7 +32,7 @@ export async function seedBill(f: Fixture, bill: SeededBill): Promise<{ id: stri
   const subtotal = bill.subtotal ?? '1000.00';
   const vat = bill.vat ?? '160.00';
   const { isr, vat: vatWithheld } = bill.withheld ?? { isr: '0.00', vat: '0.00' };
-  const total = (Number(subtotal) + Number(vat) - Number(isr) - Number(vatWithheld)).toFixed(2);
+  const total = (Number(subtotal) + Number(vat) + Number(bill.ieps?.amount ?? 0) - Number(isr) - Number(vatWithheld)).toFixed(2);
   const number = `BILL-${uuid.slice(0, 8)}`;
   await query(
     `INSERT INTO xml_documents (id, entity_id, document_type, cfdi_uuid, cfdi_version, cfdi_fecha, emisor_rfc, receptor_rfc,
@@ -53,15 +55,17 @@ export async function seedBill(f: Fixture, bill: SeededBill): Promise<{ id: stri
   );
   await query(
     `INSERT INTO pre_registrations (id, entity_id, xml_document_id, source_type, document_type, vendor_id, bill_id,
-                                    external_reference, document_date, subtotal, tax_amount, total_amount, lines, status, created_by)
-     VALUES ($1, $2, $3, 'xml_cfdi', 'bill', $4, $5, $6, $7, $8, $9, $10, '[]'::jsonb, 'completed', $11)`,
-    [uuidv4(), f.entityId, xmlId, bill.vendorId, id, uuid, bill.date, subtotal, vat, total, f.userId]
+                                    external_reference, document_date, subtotal, tax_amount, total_amount, lines, status, created_by, tax_breakdown)
+     VALUES ($1, $2, $3, 'xml_cfdi', 'bill', $4, $5, $6, $7, $8, $9, $10, '[]'::jsonb, 'completed', $11, $12::jsonb)`,
+    [uuidv4(), f.entityId, xmlId, bill.vendorId, id, uuid, bill.date, subtotal, vat, total, f.userId,
+      bill.ieps ? JSON.stringify({ traslados: [{ impuesto: '003', importe: Number(bill.ieps.amount) }, { impuesto: '002', importe: Number(vat) }] }) : null]
   );
   const entry = await createJournalEntry(
     f.entityId, bill.date, JournalEntryType.AUTO_BILL, `Bill ${number} (seeded)`,
     [
       { account_id: f.cuentas['6100'], debit_amount: subtotal, credit_amount: null, description: 'Expense' },
       { account_id: f.cuentas[bill.vatCode], debit_amount: vat, credit_amount: null, description: 'VAT' },
+      ...(bill.ieps ? [{ account_id: bill.ieps.accountId, debit_amount: bill.ieps.amount, credit_amount: null, description: 'IEPS' }] : []),
       ...(bill.withheld
         ? [
             { account_id: f.cuentas['2141'], debit_amount: null, credit_amount: isr, description: 'ISR withheld' },
