@@ -27,19 +27,31 @@ import type {
 //
 // Here every document of a `cxc` control account becomes a collectable
 // invoice, IN THE SAME TRANSACTION as the opening entry, so the ledger and
-// the subledger are born together or not at all. No new money is posted: the
-// invoice points at the opening entry (`journal_entry_id`), which already
-// carries its amount, so the balance is never counted twice.
+// the subledger are born together or not at all (in draft mode, the
+// transaction that posts the draft: `accounting/opening-draft-documents.ts`,
+// #1510). No new money is posted: the invoice points at the opening entry
+// (`journal_entry_id`), which already carries its amount, so the balance is
+// never counted twice.
 //
 // It ties by construction unless something outside the file breaks it, so
 // the load refuses, naming the account, whenever the subledger it would write
 // could not match the account `ar reconcile` and the collections read:
-//   - the default `cxc` role points at ANOTHER account: a collection would
-//     credit that account while the balance sits here;
+//   - the default receivables role points at an account without documents
+//     while another receivable account has them: a collection would credit
+//     the role's account while the balance sits in the other;
 //   - a document runs against the account (a credit balance): it is not an
 //     invoice, and leaving it out is exactly the delta this layer closes;
 //   - a folio that already names an invoice of this entity.
 // No adjusting entry is ever posted to make it tie.
+//
+// ONLY THE ROLE'S ACCOUNT BECOMES INVOICES (decision review #1510). When the
+// account of the receivables role has documents, those of OTHER receivable
+// accounts (107, sundry debtors, next to 105, customers: two grouping codes
+// of Anexo 24) stay lines of the opening, document by document, as the
+// payable side keeps them, and the load names them in a warning:
+// collections credit the role's account and `ar reconcile` reads only that
+// one, so an invoice on another account could never tie. No rate, number or
+// parked IVA is asked of them: they are not invoices.
 //
 // A DOCUMENT IN ANOTHER CURRENCY (MNE-001-865 part 2) comes with its origin
 // on its line (`applyDocumentOrigins`, accounting/opening-fx-origin.ts): the
@@ -68,7 +80,10 @@ import type {
 // Because the invoice shares the opening entry, `voidInvoice` refuses it (a
 // credit note cancels it), and a reload after voiding the opening takes over
 // the untouched invoices of the reversed one instead of colliding on their
-// folios.
+// folios. #1510: the untouched ones it no longer brings are voided in the same
+// transaction, under a warning that names them, as the payable side does:
+// otherwise they would stay collectable, and counted by `ar reconcile` and the
+// aging, against a receivable that was reversed.
 // ============================================================
 
 /**
@@ -158,6 +173,13 @@ export interface ExistingInvoice {
   from_reversed_opening: boolean;
 }
 
+/** An untouched invoice of a reversed opening: taken over, or voided by the reload (#1510). */
+export interface StaleInvoice {
+  id: string;
+  invoice_number: string;
+  customer_name: string;
+}
+
 export interface OpeningInvoicesContext {
   /** Code of the account the default `cxc` role points at, or null. */
   receivableRoleCode: string | null;
@@ -168,11 +190,14 @@ export interface OpeningInvoicesContext {
   ivaPolicy: OpeningReceivableIvaPolicy;
   functionalCurrency: string;
   existing: readonly ExistingInvoice[];
+  stale: readonly StaleInvoice[];
 }
 
 export interface OpeningInvoicesPlan {
   drafts: OpeningInvoiceDraft[];
   findings: OpeningFinding[];
+  /** Untouched invoices of a reversed opening that this reload does not bring again. */
+  voids: string[];
 }
 
 /**
@@ -254,7 +279,7 @@ export function planOpeningInvoices(
   const docs = receivableDocuments(plan);
   const findings: OpeningFinding[] = [];
   const drafts: OpeningInvoiceDraft[] = [];
-  if (docs.length === 0) return { drafts, findings };
+  if (docs.length === 0) return { drafts, findings, voids: [] };
 
   const withDocs = [...new Set(docs.map((l) => l.code))];
   if (ctx.receivableRoleCode === null) {
@@ -268,8 +293,22 @@ export function planOpeningInvoices(
         `Fíjalo con: mnemosine account role set cxc ${withDocs[0]}`,
     });
   }
-  for (const code of withDocs) {
-    if (ctx.receivableRoleCode !== null && ctx.receivableRoleCode !== code) {
+  // #1510: with documents on the role's account, the other accounts' stay opening lines.
+  const outside = (code: string) => ctx.receivableRoleCode !== null && ctx.receivableRoleCode !== code;
+  const roleHasDocs = ctx.receivableRoleCode !== null && withDocs.includes(ctx.receivableRoleCode);
+  const invoiced = roleHasDocs ? docs.filter((l) => !outside(l.code)) : docs;
+  for (const code of withDocs.filter(outside)) {
+    if (roleHasDocs) {
+      const kept = docs.filter((l) => l.code === code).map((l) => l.doc.documento);
+      findings.push(
+        keyed('APE-CXC-FUERA-DEL-ROL', 'aviso', code, 'migration.opening.receivable_outside_role', {
+          account: code,
+          roleAccount: ctx.receivableRoleCode ?? '',
+          count: kept.length,
+          documents: kept.join(', '),
+        })
+      );
+    } else {
       findings.push(
         block(
           'APE-CXC-OTRA-CUENTA',
@@ -287,7 +326,7 @@ export function planOpeningInvoices(
   const byNumber = new Map(ctx.existing.map((e) => [e.invoice_number, e]));
   const seen = new Set<string>();
   const assumedZero: string[] = [];
-  for (const line of docs) {
+  for (const line of invoiced) {
     const d = line.doc;
     const amount = new Decimal(d.importe);
     if (amount.isNegative()) {
@@ -367,7 +406,7 @@ export function planOpeningInvoices(
 
   if (assumedZero.length > 0) {
     findings.push(
-      keyed('APE-CXC-TASA-SUPUESTA', 'aviso', docs[0].code, 'migration.opening.receivable_rate_assumed', {
+      keyed('APE-CXC-TASA-SUPUESTA', 'aviso', invoiced[0].code, 'migration.opening.receivable_rate_assumed', {
         count: assumedZero.length,
         documents: assumedZero.join(', '),
       })
@@ -380,7 +419,7 @@ export function planOpeningInvoices(
   const settled = drafts.filter((x) => !x.ivaPending && x.iva !== null);
   if (settled.length > 0) {
     findings.push(
-      keyed('APE-CXC-IVA-YA-CAUSADO', 'aviso', docs[0].code, 'migration.opening.receivable_iva_settled', {
+      keyed('APE-CXC-IVA-YA-CAUSADO', 'aviso', invoiced[0].code, 'migration.opening.receivable_iva_settled', {
         count: settled.length,
         tax: settled.reduce((acc, x) => acc.plus(taxOf(x)), new Decimal(0)).toFixed(2),
         documents: settled.map((x) => x.number).join(', '),
@@ -398,7 +437,7 @@ export function planOpeningInvoices(
   if (tax.greaterThan(0) && tax.greaterThan(parked)) {
     findings.push(
       ctx.pendingIvaCode === null
-        ? keyed('APE-CXC-IVA-SIN-SALDO', 'bloquea', docs[0].code, 'migration.opening.receivable_iva_no_role', {
+        ? keyed('APE-CXC-IVA-SIN-SALDO', 'bloquea', invoiced[0].code, 'migration.opening.receivable_iva_no_role', {
             tax: tax.toFixed(2),
             role,
           })
@@ -410,34 +449,22 @@ export function planOpeningInvoices(
           })
     );
   }
-  return { drafts, findings };
+
+  const takenOver = new Set(drafts.map((x) => x.replacesId));
+  const orphans = ctx.stale.filter((e) => !takenOver.has(e.id));
+  if (orphans.length > 0) {
+    findings.push(
+      keyed('APE-CXC-ANULA-HUERFANAS', 'aviso', withDocs[0], 'migration.opening.receivable_orphans_voided', {
+        count: orphans.length,
+        documents: orphans.map((e) => `${e.invoice_number} (${e.customer_name})`).join(', '),
+      })
+    );
+  }
+  return { drafts, findings, voids: orphans.map((e) => e.id) };
 }
 
-/**
- * Under `apertura_modo_de_carga = borrador` the opening is a draft, so no
- * invoice is written: it would be collectable before its balance is posted.
- * The load says so instead of leaving the gap silent.
- */
-export function skippedUnderDraftMode(plan: Pick<OpeningPlan, 'lines' | 'control'>): OpeningInvoicesPlan {
-  const docs = receivableDocuments(plan);
-  if (docs.length === 0) return { drafts: [], findings: [] };
-  return {
-    drafts: [],
-    findings: [
-      {
-        regla: 'APE-CXC-BORRADOR',
-        severidad: 'aviso',
-        numCta: docs[0].code,
-        mensaje:
-          `La apertura queda en BORRADOR (apertura_modo_de_carga = borrador), así que sus ${docs.length} ` +
-          `documento(s) de clientes NO entran como facturas: una factura colgada de un asiento sin ` +
-          `postear se podría cobrar antes de que su saldo esté en el mayor. Al postearla, 'ar reconcile' ` +
-          `acusará ese saldo como diferencia. Para traer las facturas, carga la apertura con ` +
-          `apertura_modo_de_carga = contabilizar.`,
-      },
-    ],
-  };
-}
+const REVERSED_OPENING_SQL =
+  `(je.source_type = 'opening_balance' AND je.reversed_by_entry_id IS NOT NULL) IS TRUE`;
 
 /** Reads what the pure plan needs. Queries nothing when there is no AR document. */
 export async function prepareOpeningInvoices(
@@ -446,7 +473,7 @@ export async function prepareOpeningInvoices(
   ivaPolicy: OpeningReceivableIvaPolicy = 'require_rate'
 ): Promise<OpeningInvoicesPlan> {
   const numbers = receivableDocuments(plan).map((l) => l.doc.documento);
-  if (numbers.length === 0) return { drafts: [], findings: [] };
+  if (numbers.length === 0) return { drafts: [], findings: [], voids: [] };
 
   // Both role accounts in one read: the control account and where the uncollected IVA is parked.
   const pendingIvaRole = reclassRoles('issued').from;
@@ -466,12 +493,22 @@ export async function prepareOpeningInvoices(
   );
   const existing = await query<ExistingInvoice>(
     `SELECT i.id, i.invoice_number, i.status, i.amount_paid::text AS amount_paid,
-            (je.source_type = 'opening_balance' AND je.reversed_by_entry_id IS NOT NULL)
-              IS TRUE AS from_reversed_opening
+            ${REVERSED_OPENING_SQL} AS from_reversed_opening
        FROM invoices i
        LEFT JOIN journal_entries je ON je.id = i.journal_entry_id AND je.entity_id = i.entity_id
       WHERE i.entity_id = $1 AND i.invoice_number = ANY($2::text[])`,
     [entityId, numbers]
+  );
+  // #1510: the untouched invoices of reversed openings, which this load takes over or voids.
+  const stale = await query<StaleInvoice>(
+    `SELECT i.id, i.invoice_number, c.company_name AS customer_name
+       FROM invoices i
+       JOIN customers c ON c.id = i.customer_id AND c.entity_id = i.entity_id
+       JOIN journal_entries je ON je.id = i.journal_entry_id AND je.entity_id = i.entity_id
+      WHERE i.entity_id = $1 AND ${REVERSED_OPENING_SQL}
+        AND i.status = 'sent' AND i.amount_paid = 0
+      ORDER BY i.invoice_number COLLATE "C"`,
+    [entityId]
   );
   return planOpeningInvoices(plan, {
     receivableRoleCode: roleCode('cxc'),
@@ -480,6 +517,7 @@ export async function prepareOpeningInvoices(
     ivaPolicy,
     functionalCurrency: entity.rows[0]?.functional_currency ?? 'MXN',
     existing: existing.rows,
+    stale: stale.rows,
   });
 }
 
@@ -487,15 +525,18 @@ export async function prepareOpeningInvoices(
  * Writes the drafts inside the opening's transaction. The customer is found
  * by RFC, else by exact name (always by name for a generic RFC, see
  * `identityRfc`), and created only when neither exists. Each invoice gets one
- * line with its rate, base and IVA; a takeover replaces the line it had.
+ * line with its rate, base and IVA; a takeover replaces the line it had. Then
+ * the untouched invoices of a reversed opening that this load does not bring
+ * again are voided (#1510).
  */
 export async function writeOpeningInvoices(
   client: pg.PoolClient,
   entityId: string,
   userId: string,
   openingEntryId: string,
-  drafts: readonly OpeningInvoiceDraft[]
+  invoices: Pick<OpeningInvoicesPlan, 'drafts' | 'voids'>
 ): Promise<number> {
+  const { drafts } = invoices;
   const customers = new Map<string, string>();
   const lines: { invoiceId: string; draft: OpeningInvoiceDraft; iva: OpenBalanceIva }[] = [];
   for (const d of drafts) {
@@ -594,6 +635,23 @@ export async function writeOpeningInvoices(
         lines.map((l) => l.draft.amount),
       ]
     );
+  }
+
+  if (invoices.voids.length > 0) {
+    // Guarded: still untouched and still hanging from a reversed opening.
+    const r = await client.query(
+      `UPDATE invoices i
+          SET status = 'void', amount_due = 0, updated_at = NOW()
+         FROM journal_entries je
+        WHERE i.id = ANY($2::uuid[]) AND i.entity_id = $1
+          AND je.id = i.journal_entry_id AND je.entity_id = i.entity_id
+          AND ${REVERSED_OPENING_SQL}
+          AND i.status = 'sent' AND i.amount_paid = 0`,
+      [entityId, invoices.voids]
+    );
+    if (r.rowCount !== invoices.voids.length) {
+      throw new ConflictError({ key: 'migration.opening.receivable_orphan_changed' });
+    }
   }
   return drafts.length;
 }

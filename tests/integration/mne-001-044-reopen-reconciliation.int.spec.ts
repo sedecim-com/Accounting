@@ -236,7 +236,7 @@ describe('MNE-001-044 · reopen', () => {
   it('the item is corrected and the SAME range closes and signs again', async () => {
     const corrected = await reclasificarPartida(f.entityId, sessionId, itemId, {
       tipo: 'error-de-libros',
-    });
+    }, { userId: f.userId });
     expect(corrected.tipo).toBe('error-de-libros');
 
     const closed = await cerrarSesion(scope(), sessionId, {}, { userId: f.userId });

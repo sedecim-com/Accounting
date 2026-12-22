@@ -256,14 +256,48 @@ describe('computeBill', () => {
       { account_id: 'a1', unit_price: '250' },
       { account_id: 'a1', unit_price: '100', tax_amount: '10' },
     ]);
-    expect(c.lines.map((l) => l.tax_rate)).toEqual(['16.00', '16.00', '8.00', '0.00', '10.00']);
-    expect(c.lines.every((l) => l.factor_type === 'tasa')).toBe(true);
+    expect(c.lines.map((l) => l.tax_rate)).toEqual(['16.00', '16.00', '8.00', null, '10.00']);
+    // #1511: zero tax states no regime; the fourth line is not taken as 0 %.
+    expect(c.lines.map((l) => l.factor_type)).toEqual(['tasa', 'tasa', 'tasa', 'unstated', 'tasa']);
     expect(c.lines[1].acts_value).toBe('33.3300');
   });
 
   it('a line with tax and no amount has no rate to declare', () => {
     const c = computeBill([{ account_id: 'a1', unit_price: '0', tax_amount: '5' }]);
     expect(c.lines[0].tax_rate).toBeNull();
+  });
+
+  // Decision review #1511 · LIVA art. 32 fr. VIII: 0 %, exempt and not subject are three fields of the DIOT.
+  it('stores the regime a line states: a rate, exempt or not subject, with its amount as the value of the acts', () => {
+    const c = computeBill([
+      { account_id: 'a1', unit_price: '1000', tax_amount: '160', vat_regime: '16' },
+      { account_id: 'a1', unit_price: '500', tax_amount: '40.004', vat_regime: '8' },
+      { account_id: 'a1', unit_price: '1000', vat_regime: '0' },
+      { account_id: 'a1', unit_price: '1000', vat_regime: 'exento' },
+      { account_id: 'a1', unit_price: '1000', tax_amount: '0', vat_regime: 'no_objeto' },
+    ]);
+    expect(c.lines.map((l) => [l.factor_type, l.tax_rate, l.acts_value])).toEqual([
+      ['tasa', '16.00', '1000.0000'],
+      ['tasa', '8.00', '500.0000'],
+      ['tasa', '0.00', '1000.0000'],
+      ['exento', null, '1000.0000'],
+      ['no_objeto', null, '1000.0000'],
+    ]);
+  });
+
+  it('refuses a stated regime its tax contradicts, or one that does not exist, naming the line', () => {
+    const refusal = (line: Parameters<typeof computeBill>[0][number]) => {
+      try {
+        computeBill([{ account_id: 'a1', unit_price: '1', tax_amount: '0.16' }, line]);
+      } catch (e) {
+        return (e as ValidationError & { message: unknown }).message;
+      }
+      return 'accepted';
+    };
+    expect(refusal({ account_id: 'a1', unit_price: '1000', tax_amount: '160', vat_regime: 'exento' })).toMatch(/Line 2 .*exento.*160\.00/);
+    expect(refusal({ account_id: 'a1', unit_price: '1000', vat_regime: '16' })).toMatch(/Line 2 .*16 %.*160\.00.*0\.00/);
+    expect(refusal({ account_id: 'a1', unit_price: '1000', tax_amount: '1', vat_regime: '0' })).toMatch(/Line 2 /);
+    expect(refusal({ account_id: 'a1', unit_price: '1000', vat_regime: 'exempt' as never })).toMatch(/Line 2: "exempt" is not a VAT regime/);
   });
 });
 
@@ -272,8 +306,10 @@ describe('computeBill', () => {
 // ============================================================
 
 describe('createBill', () => {
+  // A stated currency, so the sequences below need no read of the entity;
+  // with none, the two tests at the end (MNE-001-1180).
   const input = {
-    entity_id: ENTITY, vendor_id: 'v1', created_by: USER,
+    entity_id: ENTITY, vendor_id: 'v1', created_by: USER, currency_code: 'MXN',
     bill_date: '2026-08-10', due_date: '2026-09-09',
     lines: [{ account_id: 'a1', unit_price: '3000', tax_amount: '480' }],
   };
@@ -290,8 +326,9 @@ describe('createBill', () => {
   it('writes the rate, the factor type and the value of the acts of each line', async () => {
     mockQuery.mockResolvedValue({ rows: [{ id: 'new' }] });
     await createBill(input);
-    expect(sql(1)).toMatch(/tax_rate, tipo_factor, valor_actos/);
-    expect(params(1).slice(-3)).toEqual(['16.00', 'tasa', '3000.0000']);
+    expect(sql(1)).toMatch(/tax_rate, tipo_factor, valor_actos, iva_credit_destination/);
+    // Decision review #1516: a line that states no destination follows its account (NULL).
+    expect(params(1).slice(-4)).toEqual(['16.00', 'tasa', '3000.0000', null]);
   });
 
   it('opens the bill as a draft, with amount_due equal to the total', async () => {
@@ -307,6 +344,31 @@ describe('createBill', () => {
     mockQuery.mockResolvedValue({ rows: [{ id: 'new' }] });
     await createBill(input);
     expect(params(0)[2]).toBe('BILL-2026-00007');
+  });
+
+  it('with no currency takes the entity\'s functional currency, read in its transaction, never USD (MNE-001-1180)', async () => {
+    mockQuery.mockImplementation((text: string) =>
+      Promise.resolve({ rows: [/functional_currency/.test(text) ? { functional_currency: 'MXN' } : { id: 'new' }] })
+    );
+    await createBill({ ...input, currency_code: undefined });
+    expect(sql(0)).toMatch(/SELECT functional_currency FROM legal_entities WHERE id = \$1/);
+    expect(params(0)).toEqual([ENTITY]);
+    expect(sql(1)).toMatch(/INSERT INTO bills/);
+    expect(params(1)[9]).toBe('MXN');
+    expect(mockTx).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a blank currency as none, and keeps a stated one without reading the entity', async () => {
+    mockQuery.mockImplementation((text: string) =>
+      Promise.resolve({ rows: [/functional_currency/.test(text) ? { functional_currency: 'MXN' } : { id: 'new' }] })
+    );
+    await createBill({ ...input, currency_code: '   ' });
+    expect(params(1)[9]).toBe('MXN');
+
+    mockQuery.mockClear();
+    await createBill({ ...input, currency_code: 'USD' });
+    expect(sql(0)).toMatch(/INSERT INTO bills/);
+    expect(params(0)[9]).toBe('USD');
   });
 
   it('rejects a bill with no lines before opening a transaction', async () => {

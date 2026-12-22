@@ -12,7 +12,7 @@ import { OPEN_INVOICE_STATUSES, NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql } fr
 import { InvoiceStatus } from '../../types/index.js';
 import type { Invoice, InvoiceLine, JournalEntry } from '../../types/index.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
-import { todayForEntity } from '../policy/today.js';
+import { todayForEntity, zoneForEntity } from '../policy/today.js';
 import { documentLineAtMinorUnit } from '../fx/conversion.js';
 
 // ============================================================
@@ -176,7 +176,9 @@ export async function listInvoices(
     if (filters.asOf) {
       // The same definition `customer show --as-of` uses: cash, unapplications,
       // NSF reversals and credit notes, each dated.
-      extra += `, ${amountDueAsOfSql(asOfParam)} AS amount_due_as_of`;
+      const zoneParam = `$${rowParams.length + 1}`;
+      rowParams.push(await zoneForEntity(entityId));
+      extra += `, ${amountDueAsOfSql(asOfParam, zoneParam)} AS amount_due_as_of`;
     }
   }
 
@@ -305,6 +307,19 @@ function lineMoney(line: InvoiceLineInput, quantity: Decimal, currency: string):
   return { lineAmount, lineTax };
 }
 
+/**
+ * The customer's currency, read inside the entity in the same statement, or
+ * null when it keeps none or the entity has no such customer (the insert's own
+ * checks answer for that one, as before).
+ */
+async function customerCurrencyOf(client: pg.PoolClient, entityId: string, customerId: string): Promise<string | null> {
+  const r = await client.query<{ currency_code: string | null }>(
+    `SELECT currency_code FROM customers WHERE id = $1 AND entity_id = $2`,
+    [customerId, entityId]
+  );
+  return r.rows[0]?.currency_code?.trim() || null;
+}
+
 export interface CreateInvoiceInput {
   entity_id: string;
   customer_id: string;
@@ -323,17 +338,23 @@ export interface CreateInvoiceInput {
  * atomic counter. Nothing is posted and nothing is stamped: the document
  * exists only here until someone issues it.
  *
- * MNE-001-1022 (#1066) · With no currency the invoice is in the entity's
- * functional currency, read before the number is drawn. It used to be 'USD',
- * so a draft posted to `POST /v1/invoices` without `currency_code` (the one
- * door that omits it: `invoice create` sends --currency or the customer's) was
- * born in dollars in a Mexican entity.
+ * MNE-001-1166 (#1296) · The currency is the one stated, else the
+ * customer's, else the entity's functional currency (owner's decision of
+ * 9 Dec 2026, #1066), settled before the number is drawn. This is the one rule
+ * for every door: `POST /v1/invoices` passes `currency_code` as sent and
+ * `invoice create` passes --currency or nothing. Before, the route fell to the
+ * entity's currency and the command copied the customer's, so a USD customer
+ * of an entity kept in MXN got MXN by one door and USD by the other.
+ * Absent, null, empty or blank counts as no currency, on the invoice and on
+ * the customer (whose CHAR(3) comes back as three spaces when it was blank).
  */
 export async function createInvoice(input: CreateInvoiceInput): Promise<Invoice> {
   if (!input.lines?.length) throw new ValidationError('At least 1 line required');
 
   return withTransaction(async (client) => {
-    const currency = input.currency_code || (await functionalCurrencyOf(client, input.entity_id));
+    const currency = input.currency_code?.trim()
+      || (await customerCurrencyOf(client, input.entity_id, input.customer_id))
+      || (await functionalCurrencyOf(client, input.entity_id));
     const invoiceNumber = await nextEntityNumber(client, input.entity_id, 'invoice', 'INV', input.invoice_date);
 
     let subtotal = new Decimal(0);
@@ -583,16 +604,7 @@ export interface VoidInvoiceOptions {
    * el tipo, un llamador sin alcance no compila.
    */
   entityId: string;
-  /**
-   * Allow voiding an invoice that carries a CFDI UUID. Locally voiding a
-   * stamped document does not cancel it before the SAT, so the default is
-   * to refuse and point at `cfdi cancel`. The HTTP route passes true to
-   * keep the behaviour it has always had.
-   */
-  allowStamped?: boolean;
-  /** Allow voiding an invoice with cash applied to it. Same reasoning. */
-  allowApplied?: boolean;
-  /** Recorded on the reversal; the HTTP route passes none, as before. */
+  /** Recorded on the reversal, in the original entry's notes and in the audit row. */
   reason?: string;
   dryRun?: boolean;
 }
@@ -621,32 +633,46 @@ export async function voidInvoice(
   userId: string,
   opts: VoidInvoiceOptions
 ): Promise<VoidInvoiceResult> {
+  // ONE DOOR, ONE RULE (decision review #1513, 15 Dec 2026). `invoice void`
+  // and POST /v1/invoices/:id/void both land here, and neither may opt out:
+  // the route used to, and reversed the revenue and output VAT of invoices
+  // whose CFDI was still in force.
+  //
+  // A CFDI in force still supports the income (LISR art. 17 fr. I a: the
+  // income is obtained when the CFDI is issued), and only the SAT cancels it,
+  // with the receiver's acceptance and a stated reason (CFF art. 29-A). So an
+  // invoice with a UUID is voided only once its CFDI is recorded cancelled
+  // (`cfdi status sync` or the census, through markInvoiceCfdiCancelled).
+  // Cash applied is unapplied first; an allocation already unapplied is
+  // history (`unapplied_at`), not cash on the invoice.
+  //
   // The guard reads before the transaction opens, so a payment applied in the
   // same instant could still slip past it. That window is the same one the
   // cash-application path already lives with (it does not lock the invoice
   // either), and closing it belongs with that family, not here.
-  if (!opts.allowStamped || !opts.allowApplied) {
-    const guard = await query<{ cfdi_uuid: string | null; cfdi_status: string | null; applied: string }>(
-      `SELECT i.cfdi_uuid, i.cfdi_status,
-              COALESCE((SELECT SUM(pa.amount_applied) FROM payment_allocations pa
-                        WHERE pa.invoice_id = i.id), 0)::text AS applied
-       FROM invoices i WHERE i.id = $1`,
-      [invoiceId]
-    );
-    if (guard.rows.length === 0) throw new NotFoundError('Invoice', invoiceId);
-    const { cfdi_uuid: uuid, cfdi_status: cfdiStatus, applied } = guard.rows[0];
+  const guard = await query<{
+    invoice_number: string; cfdi_uuid: string | null; cfdi_status: string | null; applied: string;
+  }>(
+    `SELECT i.invoice_number, i.cfdi_uuid, i.cfdi_status,
+            COALESCE((SELECT SUM(pa.amount_applied) FROM payment_allocations pa
+                      WHERE pa.invoice_id = i.id AND pa.unapplied_at IS NULL), 0)::text AS applied
+       FROM invoices i WHERE i.id = $1 AND i.entity_id = $2`,
+    [invoiceId, opts.entityId]
+  );
+  if (guard.rows.length === 0) throw new NotFoundError('Invoice', invoiceId);
+  const { invoice_number: number, cfdi_uuid: uuid, cfdi_status: cfdiStatus, applied } = guard.rows[0];
 
-    if (!opts.allowStamped && (uuid || cfdiStatus === 'stamped')) {
-      throw new ConflictError(
-        `Invoice carries CFDI ${uuid ?? '(stamped)'}. Voiding it here would not cancel it ` +
-          'before the SAT; cancel the CFDI with its SAT reason code first.'
-      );
-    }
-    if (!opts.allowApplied && new Decimal(applied).greaterThan(0)) {
-      throw new ConflictError(
-        `Invoice has ${applied} of cash applied to it. Unapply the payment before voiding.`
-      );
-    }
+  if ((uuid || cfdiStatus === 'stamped') && cfdiStatus !== 'cancelled') {
+    throw new ConflictError({
+      key: 'error.RESOURCE_ALREADY_EXISTS.invoice.void_cfdi_in_force',
+      params: { number, uuid: uuid ?? '-' },
+    });
+  }
+  if (new Decimal(applied).greaterThan(0)) {
+    throw new ConflictError({
+      key: 'error.RESOURCE_ALREADY_EXISTS.invoice.void_cash_applied',
+      params: { number, applied: new Decimal(applied).toFixed(2) },
+    });
   }
 
   try {

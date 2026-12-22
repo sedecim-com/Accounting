@@ -7,8 +7,9 @@ import { entityScope } from '../database/scope.js';
 import { t } from '../i18n/index.js';
 import {
   recordFiledReturn,
-  type FiledReturn,
+  type CreditLeftOut,
   type FiledReturnFiling,
+  type RecordedReturn,
 } from '../services/fiscal/filed-returns.js';
 import { todayFor } from '../services/policy/today.js';
 import { isRealCalendarDate } from '../utils/calendar-date.js';
@@ -34,7 +35,10 @@ import {
 //
 // The accountant records a monthly IVA return ALREADY FILED in the SAT
 // portal: its acknowledgement («acuse»), what it left payable or in favour,
-// its payment and the earlier balances it credited (LIVA art. 6). It writes
+// its payment and the earlier balances it credited (LIVA art. 6). `--form isr`
+// records a provisional ISR return the same way (MNE-001-912), without
+// `--credit`: the ISR workpaper reads from it the earlier payments of the
+// year (LISR art. 14 fr. III). It writes
 // through recordFiledReturn (MNE-001-576) into the append-only record of
 // migration 337: one new row per filed return, never an upsert. Nothing is
 // sent to the SAT.
@@ -58,6 +62,14 @@ import {
 // new one. `filing record` has no `--replaces`: a second return for a month is
 // refused there. A return that leaves the obligation without effect (RMF
 // 2.8.3.3 fr. II) is not recorded yet: migration 337 has no row for it.
+//
+// A CREDIT THE AMENDMENT LEAVES OUT OR LOWERS IS A WARNING (MNE-001-749).
+// The service compares the amendment's credits with those of the return it
+// replaces, by source month; `filing correct` says each one on stderr, by key,
+// in a rehearsal and with the confirmation, and in the row's
+// `credits_left_out` (source acknowledgement, replaced amount, amended
+// amount), which --json carries.
+// It never refuses: the person may be correcting exactly that.
 //
 // `--dry-run` RUNS THE WHOLE WRITE AND ROLLS IT BACK, so a rehearsal also
 // hears the rules between rows (an unknown credit source, a month already
@@ -86,8 +98,9 @@ interface Opts {
   dryRun?: boolean;
 }
 
-/** The forms this leaf records, as typed; `iva` is the monthly IVA return. */
-const FORMS = ['iva'] as const;
+/** The forms this leaf records, as typed, and the obligation of the record each one is. */
+const OBLIGATION_OF = { iva: 'iva_monthly', isr: 'isr_provisional' } as const;
+const FORMS = Object.keys(OBLIGATION_OF) as Array<keyof typeof OBLIGATION_OF>;
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 /** DECIMAL(19,2) of migration 337: up to seventeen digits before the point and two after. */
 const AMOUNT = /^\d{1,17}(\.\d{1,2})?$/;
@@ -145,7 +158,7 @@ export function parseFilingRecord(opts: Opts): FilingCapture {
   const paidOn = opts.paidOn === undefined ? undefined : day('--paid-on', opts.paidOn);
   const credits = (opts.credit ?? []).map(credit);
   return {
-    obligation: 'iva_monthly', period, filedOn, acknowledgementNumber,
+    obligation: OBLIGATION_OF[form], period, filedOn, acknowledgementNumber,
     ...(opts.captureLine === undefined ? {} : { captureLine: opts.captureLine.trim() }),
     ...(amountPayable === undefined ? {} : { amountPayable }),
     ...(balanceInFavor === undefined ? {} : { balanceInFavor }),
@@ -162,15 +175,28 @@ export function parseFilingCorrect(opts: Opts): FilingCapture {
   return { ...filing, replacesAcknowledgement };
 }
 
+/** MNE-001-749 · the row's cell: each source month left out or lowered, as `<ack>:<replaced>-><amended>`. */
+export function creditsLeftOutCell(list: readonly CreditLeftOut[]): string {
+  return list.map((x) => `${x.sourceAcknowledgement}:${x.replaced}->${x.amended}`).join(' ');
+}
+
+/** MNE-001-749 · one warning per source month left out or lowered, in the reader's language. */
+export function creditsLeftOutNotes(list: readonly CreditLeftOut[], replacedAcknowledgement: string): string[] {
+  return list.map((x) => t('filing.correct.credit_left_out', {
+    replacedReturn: replacedAcknowledgement, replaced: x.replaced, sourcePeriod: x.sourcePeriod,
+    acuse: x.sourceAcknowledgement, amended: x.amended,
+  }));
+}
+
 /** Carries a rehearsed row out of the transaction it rolls back. Never reaches the user. */
 class Rehearsal extends Error {
-  constructor(readonly saved: FiledReturn) {
+  constructor(readonly saved: RecordedReturn) {
     super();
   }
 }
 
 /** Runs the write in a transaction that is always rolled back, and returns the row it left. */
-async function rehearse(write: (c: pg.PoolClient) => Promise<FiledReturn>): Promise<FiledReturn> {
+async function rehearse(write: (c: pg.PoolClient) => Promise<RecordedReturn>): Promise<RecordedReturn> {
   return withTransaction(async (c) => { throw new Rehearsal(await write(c)); }).catch((e: unknown) => {
     if (e instanceof Rehearsal) return e.saved;
     throw e;
@@ -245,15 +271,20 @@ function registerLeaf(family: Command, deps: FilingRecordDeps, name: keyof typeo
         : await recordFiledReturn(scope, full);
       render(
         [{
-          id: dryRun ? '' : saved.id, form: 'iva', period: saved.period, return_type: saved.returnType,
+          id: dryRun ? '' : saved.id, form: FORMS.find((x) => OBLIGATION_OF[x] === saved.obligation),
+          period: saved.period, return_type: saved.returnType,
           ...(name === 'correct' ? { replaces: saved.replacesAcknowledgement } : {}),
           filed_on: saved.filedOn, acuse: saved.acknowledgementNumber, capture_line: saved.captureLine,
           payable: saved.amountPayable, in_favor: saved.balanceInFavor, paid: saved.amountPaid, paid_on: saved.paidOn,
           credits: saved.credits.map((x) => `${x.sourceAcknowledgement}:${x.amount}`).join(' '),
           recorded_by: who.email, recorded_at: dryRun ? '' : saved.recordedAt, dry_run: dryRun,
+          ...(name === 'correct' ? { credits_left_out: creditsLeftOutCell(saved.creditsLeftOut) } : {}),
         }],
         { ...opts, idField: 'id' }
       );
+      for (const note of creditsLeftOutNotes(saved.creditsLeftOut, saved.replacesAcknowledgement ?? '')) {
+        process.stderr.write(deps.palette.yellow(`  ${note}\n`));
+      }
       if (legible(opts)) {
         const note = dryRun
           ? t('filing.record.dry_run')

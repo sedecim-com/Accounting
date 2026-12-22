@@ -51,6 +51,7 @@ import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
 import {
   buildBalanceSheetSection,
   buildIncomeStatementSection,
+  getBalanceSheet,
   type BalanceSheetQueryRow,
   type BalanceSheetReport,
   type IncomeStatementQueryRow,
@@ -374,6 +375,20 @@ describe('the balance sheet, asked for in two languages', () => {
     expect(es.body.data.is_balanced).toBe(true);
     expect(es.body.meta.version).toBe('v1');
     expect(Number.isNaN(Date.parse(es.body.meta.timestamp))).toBe(false);
+  });
+
+  it('carries an earlier year not swept yet, with its warning in the negotiated language (#1504)', async () => {
+    const unswept = { amount: '250.0000', through: '2025-12-31', years: [2025] };
+    vi.mocked(getBalanceSheet)
+      .mockResolvedValueOnce({ ...balanceSheetFixture(), unswept_prior_years: unswept })
+      .mockResolvedValueOnce({ ...balanceSheetFixture(), unswept_prior_years: unswept });
+    const es = (await call(BALANCE_SHEET, 'es')).body.data as { unswept_prior_years?: { warning: string } };
+    const en = (await call(BALANCE_SHEET, 'en')).body.data as { unswept_prior_years?: { warning: string } };
+    expect(es.unswept_prior_years).toMatchObject(unswept);
+    expect(es.unswept_prior_years!.warning).toMatch(/^El resultado del ejercicio 2025 \(250\.0000\) no se ha traspasado/);
+    expect(en.unswept_prior_years!.warning).toMatch(/^The result of fiscal year 2025 \(250\.0000\) has not been transferred/);
+    // And it is absent when nothing earlier is unswept.
+    expect((await call(BALANCE_SHEET, 'es')).body.data).not.toHaveProperty('unswept_prior_years');
   });
 });
 

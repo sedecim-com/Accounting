@@ -60,10 +60,12 @@ export const E0_2: Criterio[] = [
       // entrada reclamada cuya tabla gane escritor sobra: se reporta para
       // borrarla, como la línea base del auditor.
       const RECLAMADAS: Record<string, string> = {
-        inventory_items: 'familia inventario: el esquema es el diseñado; el motor es neto nuevo (S0.4)',
-        inventory_layers: 'familia inventario: capas de costeo',
-        inventory_layer_consumption: 'familia inventario: consumo de capas',
+        inventory_layers: 'inventory family (#1464): the FIFO layer cache the replay rebuilds (plan PR 4)',
+        inventory_layer_consumption: 'inventory family (#1464): the consumption cache of the replay (plan PR 4)',
+        inventory_movements: 'inventory family (#1464, migration 377): the item subledger; the movement writer fills it (plan PR 4)',
         scheduled_payments: 'F04: la programación de pagos retirada con 501 escribe aquí cuando exista',
+        // inventory_items left this list with MNE-001-1204 (#1464): inventory item create
+        // writes it and item list and show read it.
         // tax_balance_uses (migration 337) left this list with MNE-001-386 (#308): the IVA
         // workpaper now reads it (balancesInFavorBefore), so it is no longer dead.
       };

@@ -207,6 +207,8 @@ export const ASSET_STATUSES = [
  * zone and an employee may override it (migration 336, MNE-001-377).
  */
 export const MINIMUM_WAGE_ZONES = ['general', 'northern_border'] as const;
+/** MNE-001-922 (#1465, migration 376): the border region an entity declares for the 8 % VAT credit. */
+export const BORDER_REGIONS = ['northern', 'southern', 'none'] as const;
 
 /**
  * El censo que la prueba de contrato recorre. Añadir una fila aquí es lo que
@@ -241,4 +243,5 @@ export const VOCABULARIOS: readonly Vocabulario[] = [
   v('accounts', 'fs_category', ACCOUNT_FS_CATEGORIES),
   v('legal_entities', 'minimum_wage_zone', MINIMUM_WAGE_ZONES),
   v('employees', 'minimum_wage_zone', MINIMUM_WAGE_ZONES),
+  v('legal_entities', 'border_region', BORDER_REGIONS),
 ];

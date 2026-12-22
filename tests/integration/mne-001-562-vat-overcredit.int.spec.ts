@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import pg from 'pg';
 import { query, getClient, closeDatabase, enterTenant, withTenant, withTransaction } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import Decimal from 'decimal.js';
@@ -583,7 +584,55 @@ describe('a correction of a 31 December payment reads December, never period 13 
       )
     );
 
-  it('Y1 · December open and period 13 sealed: --reopen reopens nothing, and the entry is December\'s', async () => {
+  /**
+   * MNE-001-1181: runs `fn` with every statement that reads fiscal_periods
+   * without an ORDER BY handing back the row `lead` ahead of the others.
+   *
+   * NOTE: a statement without ORDER BY owes no order, and nothing makes its
+   * physical order the test's to choose: under a busy suite an update lands
+   * wherever the free-space map points, and a plan over
+   * idx_fiscal_periods_dates (start_date, end_date) reads December before
+   * period 13 whatever the heap holds. So the order is not built in the heap
+   * (MNE-001-1158 tried, and the precondition lost under load): it is
+   * imposed on the rows Postgres returned, in an order Postgres was free to
+   * return them. Statements with an ORDER BY are left alone, and so is any
+   * result `lead` is not in.
+   */
+  async function withPeriodLeading<T>(lead: string, fn: () => Promise<T>): Promise<T> {
+    type Query = (this: unknown, ...args: unknown[]) => unknown;
+    const proto = pg.Client.prototype as unknown as { query: Query };
+    const original = proto.query;
+    const unordered = (q: unknown): boolean => {
+      const text = typeof q === 'string' ? q : (q as { text?: unknown } | null)?.text;
+      return typeof text === 'string' && /\bfiscal_periods\b/.test(text) && !/\border\s+by\b/i.test(text);
+    };
+    const leading = (res: unknown): unknown => {
+      const rows = (res as { rows?: Array<{ id?: unknown }> } | null)?.rows;
+      const at = Array.isArray(rows) ? rows.findIndex((r) => r.id === lead) : -1;
+      if (rows && at > 0) rows.unshift(...rows.splice(at, 1));
+      return res;
+    };
+    proto.query = function (this: unknown, ...args: unknown[]): unknown {
+      if (!unordered(args[0])) return original.apply(this, args);
+      const done = args[args.length - 1];
+      if (typeof done === 'function') {
+        args[args.length - 1] = (err: unknown, res: unknown) => (done as (e: unknown, r: unknown) => void)(err, err ? res : leading(res));
+        return original.apply(this, args);
+      }
+      const out = original.apply(this, args);
+      return out instanceof Promise ? out.then(leading) : out;
+    };
+    try {
+      return await fn();
+    } finally {
+      proto.query = original;
+    }
+  }
+
+  // Both orders Postgres may return the two rows of 31 December in. With
+  // period 13 first the pre-MNE-001-1158 statement reopens the sealed period
+  // 13, so that case is red before the fix by construction, not by luck.
+  it.each(['period 13', 'December'])('Y1 · December open and period 13 sealed, %s read first: --reopen reopens nothing, and the entry is December\'s', async (first) => {
     const c = await setup('MNE-001-1158 31 December correction');
     const ctx = { tenantId: c.f.tenantId, entityId: c.f.entityId };
     await resolvePolicy(ctx, KEY, 'payment_month', c.f.userId, 'MNE-001-1158 test');
@@ -595,16 +644,11 @@ describe('a correction of a 31 December payment reads December, never period 13 
        VALUES ($1, $2, $3, 13, 'Year-end adjustments 2026', '2026-12-31', '2026-12-31', 'adjustment', 'hard_close')`,
       [p13, c.f.fiscalYearId, c.f.entityId]
     );
-    // Every plan Postgres takes for that statement (seq scan, the entity
-    // index, a bitmap) returns rows in heap TID order. December is moved
-    // behind period 13 by updating an indexed column, which is never a HOT
-    // update, until the old statement returns period 13 first: the case is
-    // red before the fix by construction, not by luck.
-    for (let i = 0; i < 20 && (await unfiltered(c.f.entityId)).rows[0]?.id !== p13; i++) {
-      await query(`UPDATE fiscal_periods SET status = 'future' WHERE id = $1 AND entity_id = $2`, [c.f.periodos[12], c.f.entityId]);
-      await query(`UPDATE fiscal_periods SET status = 'open' WHERE id = $1 AND entity_id = $2`, [c.f.periodos[12], c.f.entityId]);
-    }
-    expect((await unfiltered(c.f.entityId)).rows.map((r) => r.id)).toEqual([p13, c.f.periodos[12]]);
+    const december = c.f.periodos[12];
+    const order = first === 'period 13' ? [p13, december] : [december, p13];
+    // The old statement finds both periods for 31 December, so either order is one Postgres may return.
+    expect((await unfiltered(c.f.entityId)).rows.map((r) => r.id).sort()).toEqual([p13, december].sort());
+    expect(await withPeriodLeading(order[0], async () => (await unfiltered(c.f.entityId)).rows.map((r) => r.id))).toEqual(order);
 
     // The issue's bill, paid in two halves on 31 December: 40.0000 over the CFDI in each, 80.0000 in that month.
     const billId = await oldBill(c, cfdi(12));
@@ -626,7 +670,9 @@ describe('a correction of a 31 December payment reads December, never period 13 
 
     const x = (await censusVatOvercredit(c.f.tenantId, c.f.entityId)).find((f) => f.billId === billId);
     expect(x?.payments.map((p) => [p.creditDate, p.excess])).toEqual([['2026-12-31', '40.0000'], ['2026-12-31', '40.0000']]);
-    const r = await withTenant(c.f.tenantId, () => correctVatOvercredit(x ? [x] : [], c.f.userId, { reopen: true }));
+    const r = await withPeriodLeading(order[0], () =>
+      withTenant(c.f.tenantId, () => correctVatOvercredit(x ? [x] : [], c.f.userId, { reopen: true }))
+    );
     expect([r.corrected.length, r.skipped, r.failures, r.amount]).toEqual([1, [], [], '80.0000']);
 
     const entries = await query<{ entry_date: string; fiscal_period_id: string }>(
@@ -634,7 +680,7 @@ describe('a correction of a 31 December payment reads December, never period 13 
         WHERE entity_id = $1 AND source_type = $2 AND source_id = $3 AND status = 'posted'`,
       [c.f.entityId, VAT_OVERCREDIT_CORRECTION_SOURCE, billId]
     );
-    expect(entries.rows).toEqual([{ entry_date: '2026-12-31', fiscal_period_id: c.f.periodos[12] }]);
+    expect(entries.rows).toEqual([{ entry_date: '2026-12-31', fiscal_period_id: december }]);
     const reopened = await query(
       `SELECT entity_id FROM audit_log
         WHERE entity_type = 'fiscal_period' AND action = 'reopen'

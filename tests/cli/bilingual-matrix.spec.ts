@@ -113,6 +113,8 @@ const TOP_LEVEL: Record<string, string> = {
   receipt: 'cobro',
   // F03: la otra mitad del ciclo de cobro y los controles de la cartera.
   'credit-note': 'nota-credito',
+  // MNE-001-1000: the received credit note; CxP qualifies its alias (docs/cli-command-catalog.md).
+  'vendor-credit': 'nota-credito-proveedor',
   ar: 'cxc',
   // F04: el gemelo de `ar` del lado del pasivo — cuadra el subdiario de
   // proveedores contra su cuenta de control y enseña los asientos manuales
@@ -126,6 +128,8 @@ const TOP_LEVEL: Record<string, string> = {
   // a `reconciliation` genérica.
   asset: 'activo',
   depreciation: 'depreciacion',
+  // MNE-001-1204 (#1464): the inventory family; `item` qualifies it, as `account` qualifies `bank`.
+  inventory: 'inventario',
   // F06c: el lote que F01 dejaba en un staging sin salida.
   batch: 'lote',
   // F06b: la lectura del cierre. `closing` es el proceso; `close` (que ya
@@ -201,6 +205,8 @@ const TOP_LEVEL: Record<string, string> = {
   w2: '',
   // MNE-001-328: the figures of the law with their validity and source.
   'legal-parameter': 'parametro-legal',
+  // MNE-001-306: the INPC keeps its abbreviation in both languages (registry R2).
+  inpc: '',
   // F08a: el ISN tampoco — es la sigla del impuesto, igual en los dos idiomas.
   isn: '',
   'tax-deposit': 'entero',
@@ -283,12 +289,15 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   // MNE-001-511: `cause` qualifies `receipt`, as `rate` qualifies `fx`.
   'receipt cause': { record: 'registrar' },
   'credit-note': { create: 'crear', show: 'ver', list: 'listar', issue: 'emitir', apply: 'aplicar' },
+  'vendor-credit': { unapply: 'desaplicar' },
+  inventory: { item: 'articulo' },
+  'inventory item': { create: 'crear', list: 'listar', show: 'ver' },
   ar: { reconcile: 'conciliar', check: 'verificar' },
   ap: { reconcile: 'conciliar' },
   // R4: `rate` es calificador de `fx`, como `statement` lo es de `bank`.
   fx: { rate: 'tipo' },
-  prepaid: { create: 'crear', list: 'listar', show: 'ver', run: 'ejecutar' },
-  'deferred-revenue': { create: 'crear', run: 'ejecutar' },
+  prepaid: { create: 'crear', list: 'listar', show: 'ver', run: 'ejecutar', cancel: 'cancelar' },
+  'deferred-revenue': { create: 'crear', run: 'ejecutar', cancel: 'cancelar' },
   payroll: { accrue: 'devengar' },
   'pay-run': { create: 'crear', calculate: 'calcular', approve: 'aprobar' },
   'pay-schedule': { create: 'crear', list: 'listar' },
@@ -317,6 +326,8 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   ptu: { close: 'cerrar' },
   // MNE-001-328: `legal-parameter list|import`.
   'legal-parameter': { list: 'listar', import: 'importar' },
+  // MNE-001-306: `inpc import|list|check`.
+  inpc: { import: 'importar', list: 'listar', check: 'verificar' },
   // MNE-001-577: `filing record`, beside the workpaper group of MNE-001-060; MNE-001-629: `filing correct`.
   filing: { workpaper: 'papel-trabajo', record: 'registrar', correct: 'corregir' },
   // MNE-001-982: one worker's W-2, box by box; part 2, the W-3 against the four 941s.
@@ -429,7 +440,7 @@ describe('Spanish surface is complete', () => {
 
   // Every accounting family added on the kernel: one assertion, so a new family
   // only has to appear in SUBCOMMANDS to be held to the bilingual policy.
-  it.each(['entry', 'period', 'year', 'vendor', 'bill', 'customer', 'invoice', 'report', 'outbox', 'question', 'receipt', 'receipt cause', 'credit-note', 'ar', 'backup', 'bank', 'prepaid', 'deferred-revenue', 'payroll', 'pay-run', 'pay-schedule', 'pay-period', 'garnishment', 'employee', 'payslip', 'imss sua', 'annual', 'annual figure', 'annual income-tax', 'ptu', 'filing', 'w2', 'web', 'tenant', 'user'])(
+  it.each(['entry', 'period', 'year', 'vendor', 'bill', 'customer', 'invoice', 'report', 'outbox', 'question', 'receipt', 'receipt cause', 'credit-note', 'vendor-credit', 'inventory', 'inventory item', 'ar', 'backup', 'bank', 'prepaid', 'deferred-revenue', 'payroll', 'pay-run', 'pay-schedule', 'pay-period', 'garnishment', 'employee', 'payslip', 'imss sua', 'annual', 'annual figure', 'annual income-tax', 'ptu', 'filing', 'w2', 'web', 'tenant', 'user'])(
     '%s subcommands are bilingual',
     (family) => {
       const text = help(...family.split(' '));

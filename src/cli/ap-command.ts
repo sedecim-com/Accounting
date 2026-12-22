@@ -275,10 +275,9 @@ export function registerApCommand(program: Command, deps: ApCommandDeps): void {
         }
       }
 
-      // Las advertencias van a stderr SIEMPRE, también en formato máquina: un
-      // cuadre retroactivo sesgado que se cuela en un guion sin decir nada es
-      // justo el error que la ficha del aged payables lleva documentado.
-      if (r.advertenciaAsOf) err.write(p.yellow(`\n${r.advertenciaAsOf}\n`));
+      // Las advertencias van a stderr SIEMPRE, también en formato máquina.
+      // MNE-001-650: a past cut no longer warns of today's balances; it reads
+      // what each bill owed that day (`balance_basis`).
       if (r.omitidas > 0) {
         err.write(p.yellow(`\n${t('ap.reconcile.capped', { count: r.omitidas })}\n`));
       }
@@ -327,6 +326,14 @@ export function registerApCommand(program: Command, deps: ApCommandDeps): void {
           const icon = r.level === 'clean' ? p.green('✔') : r.level === 'warning' ? p.yellow('▲') : p.red('✘');
           out.write(`  ${icon} ${r.name.padEnd(24)} ${p.dim(t(r.detailKey))}\n`);
           for (const b of r.bills) {
+            if ('match' in b) {
+              // MNE-001-953: a repeated bill prints its id, what repeats and the bills it repeats.
+              out.write(`      · ${t('ap.check.duplicate_bill_line', {
+                bill: b.bill_number, id: b.bill_id, vendor: b.vendor, match: b.match, key: b.key,
+                total: b.total, currency: b.currency, others: b.others,
+              })}\n`);
+              continue;
+            }
             // MNE-001-610: a paid bill prints what was paid, an open one what it owes.
             const params = {
               bill: b.bill_number, vendor: b.vendor, uuid: b.cfdi_uuid,

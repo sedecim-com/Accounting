@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import type { CFDIParsed, CfdiRelation } from './cfdi-parser.js';
+import type { CFDIParsed, CfdiRelation, ThirdParty } from './cfdi-parser.js';
 import type { UnwithheldFeesPolicy } from './withholding-law.js';
 
 // ============================================================
@@ -136,9 +136,21 @@ export interface CfdiFacts {
    * measured against. Set by the classifier; absent, the subtotal is measured as stated.
    */
   subtotalInBooks?: { amount: string; currency: string; rate: string; basis: string };
+  /**
+   * #1508: the vendor of a received CFDI supplies merchandise for resale
+   * (`vendors.supplies_merchandise`), as the door read it. Set by the classifier;
+   * absent, the vendor is not marked and its line is an expense like any other.
+   */
+  vendorSuppliesMerchandise?: true;
 
   // Complements and relations
   complementos: string[];
+  /**
+   * MNE-001-1003: who the concepts are billed on behalf of (ACuentaTerceros, or the
+   * 3.3 complement PorCuentadeTerceros), each third party once. Present only when
+   * the parser named the third-party complement, and the third-party question names them.
+   */
+  thirdParties?: ThirdParty[];
   docsRelacionados: DoctoRelacionado[];
   /**
    * Every CfdiRelacionados node, in the order of the file: CFDI 4.0 admits
@@ -227,6 +239,7 @@ export function extractFacts(cfdi: CFDIParsed, entityRfc: string): CfdiFacts {
     ...tax,
 
     complementos: cfdi.complementos.map((c) => c.type),
+    ...thirdPartiesOf(cfdi),
     docsRelacionados: pagos,
     relations: cfdi.cfdiRelacionados,
 
@@ -329,6 +342,12 @@ export function extractImpuestosLocales(cfdi: CFDIParsed): { trasladados: number
     trasladados: num(d.TotaldeTraslados ?? d.totaldeTraslados),
     retenidos: num(d.TotaldeRetenciones ?? d.totaldeRetenciones),
   };
+}
+
+/** The third parties the parser named (cfdi-parser.ts, `thirdParties`). */
+function thirdPartiesOf(cfdi: CFDIParsed): { thirdParties?: ThirdParty[] } {
+  const parties = cfdi.complementos.find((x) => x.type === 'Terceros')?.data.thirdParties;
+  return Array.isArray(parties) && parties.length > 0 ? { thirdParties: parties as ThirdParty[] } : {};
 }
 
 /** DoctoRelacionado from the Pagos complement: which invoice and how much was applied. */

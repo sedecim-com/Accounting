@@ -9,6 +9,7 @@ import { AppError, ConflictError, NotFoundError, ValidationError, NotImplemented
 import { t } from '../../../i18n/index.js';
 import { responseLanguage } from '../middleware/locale.js';
 import { logger } from '../../../utils/logger.js';
+import { safeErrorLog } from '../../../utils/safe-error-log.js';
 import { attestEntryAsync } from '../../../services/accounting/index.js';
 import { recordCustomerPayment } from '../../../services/payments/payment-service.js';
 import {
@@ -150,7 +151,11 @@ router.get('/:id', requirePermission('invoices:read'), asyncHandler(async (req: 
 }));
 
 // POST /v1/invoices
-router.post('/', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'invoices + invoice_lines (borrador)' }), requirePermission('invoices:create'), requireEntityAccess, validateBody(createInvoiceSchema), asyncHandler(async (req: Request, res: Response) => {
+// CONTRACT (MNE-001-1166): without `currency_code` (absent, null or blank) the
+// draft takes its customer's currency and, if the customer keeps none, the
+// entity's functional currency. The rule lives in createInvoice, the same one
+// `invoice create` reaches; the route passes the body as sent.
+router.post('/', declararRiesgoRuta({ riesgo: 'escritura', escribe: "invoices + invoice_lines (draft); with no currency_code, in the customer's currency, or the entity's if the customer keeps none" }), requirePermission('invoices:create'), requireEntityAccess, validateBody(createInvoiceSchema), asyncHandler(async (req: Request, res: Response) => {
   const invoice = await createInvoice({ ...req.body, created_by: req.user!.user_id });
   res.status(201).json({ data: invoice, meta: meta(req) });
 }));
@@ -253,9 +258,10 @@ router.post('/:id/payments', declararRiesgoRuta({ riesgo: 'irreversible', escrib
 
 // POST /v1/invoices/:id/void
 // NIF B-1: the invoice's GL entry is annulled by a linked reversal, in the
-// same transaction as the status change. The stamped-CFDI and applied-cash
-// guards the service states are opted out of here on purpose: this endpoint
-// has never enforced them and its contract is unchanged.
+// same transaction as the status change. The guards are voidInvoice's, the
+// same `invoice void` meets (decision review #1513): 409 by key while the
+// CFDI is not recorded cancelled or cash is applied. This route opted out of
+// them until 15 Dec 2026 and reversed income a CFDI in force still supported.
 //
 // The reason IS required, and is not cosmetic: voidInvoice persists it in the
 // reversal's description, in the original entry's notes and in the audit
@@ -265,8 +271,6 @@ router.post('/:id/void', declararRiesgoRuta({ riesgo: 'irreversible', escribe: '
   const { reason } = req.body as { reason: string };
   const { invoice, attest } = await voidInvoice(req.params.id, req.user!.user_id, {
     entityId: req.entityId!,
-    allowStamped: true,
-    allowApplied: true,
     reason,
   });
   if (attest && req.tenantId) attestEntryAsync(req.tenantId, attest.entityId, attest.entryId);
@@ -289,7 +293,7 @@ function stampNotRecorded(invoiceId: string, cfdi: { uuid: string; provider: str
     invoiceId,
     cfdiUuid: cfdi.uuid,
     provider: cfdi.provider,
-    error: cause instanceof Error ? cause.message : 'the write of the UUID touched no row',
+    error: cause instanceof Error ? safeErrorLog(cause).message : 'the write of the UUID touched no row',
   });
   return new AppError(500, 'INVOICE_CFDI_NOT_RECORDED', {
     key: 'ar.invoice.cfdi.stamped_not_recorded',
@@ -379,37 +383,42 @@ router.post('/:id/cfdi/stamp', declararRiesgoRuta({ riesgo: 'externo', escribe: 
     // listening Node ends the process: the listener is what lets the write below
     // fail and say which UUID it could not record. A lost connection keeps it,
     // because the driver reports the loss twice and is then dropped by the pool.
+    //
+    // It stays until the write has settled, not only while the PAC works: a
+    // close the server sent during the PAC call can be read after the call
+    // returned, and the driver then reports it on the write's turn (the
+    // `error` event follows the failed query in the same tick).
     let lost = false;
     const connectionLost = (): void => {
       lost = true;
     };
     tx.on('error', connectionLost);
-    const result = await pacRouter
-      .stamp(xml, { tenantId: req.user!.tenant_id, userId: req.user!.user_id })
-      .finally(() => {
-        if (!lost) tx.off('error', connectionLost);
-      });
-    issued.cfdi = { uuid: result.uuid, provider: result.provider_used };
+    try {
+      const result = await pacRouter.stamp(xml, { tenantId: req.user!.tenant_id, userId: req.user!.user_id });
+      issued.cfdi = { uuid: result.uuid, provider: result.provider_used };
 
-    // Un folio fabricado por un adaptador simulado NUNCA se guarda como
-    // 'stamped': quedaría indistinguible de uno emitido por el SAT.
-    const { cfdi_status, nota } = estadoParaPersistir(result);
+      // Un folio fabricado por un adaptador simulado NUNCA se guarda como
+      // 'stamped': quedaría indistinguible de uno emitido por el SAT.
+      const { cfdi_status, nota } = estadoParaPersistir(result);
 
-    // The write names its invoice by the scope and by the state it was read in.
-    // The lock makes any other count unreachable; it is checked all the same,
-    // because a UUID that is not written down is a CFDI nobody can cancel.
-    const written = await tx.query(
-      `UPDATE invoices SET
-        cfdi_uuid = $1, cfdi_status = $2,
-        pac_provider = $3, stamped_at = NOW(),
-        memo = CASE WHEN $4::text IS NULL THEN memo
-                    ELSE COALESCE(memo, '') || E'\n' || $4::text END
-       WHERE id = $5 AND entity_id = $6
-         AND (cfdi_status IS NULL OR cfdi_status = ANY($7::text[]))`,
-      [result.uuid, cfdi_status, result.provider_used, nota, invoiceId, entityId, FREE_TO_STAMP]
-    );
-    if (written.rowCount !== 1) throw stampNotRecorded(invoiceId, issued.cfdi, undefined);
-    return { result, cfdi_status, nota };
+      // The write names its invoice by the scope and by the state it was read in.
+      // The lock makes any other count unreachable; it is checked all the same,
+      // because a UUID that is not written down is a CFDI nobody can cancel.
+      const written = await tx.query(
+        `UPDATE invoices SET
+          cfdi_uuid = $1, cfdi_status = $2,
+          pac_provider = $3, stamped_at = NOW(),
+          memo = CASE WHEN $4::text IS NULL THEN memo
+                      ELSE COALESCE(memo, '') || E'\n' || $4::text END
+         WHERE id = $5 AND entity_id = $6
+           AND (cfdi_status IS NULL OR cfdi_status = ANY($7::text[]))`,
+        [result.uuid, cfdi_status, result.provider_used, nota, invoiceId, entityId, FREE_TO_STAMP]
+      );
+      if (written.rowCount !== 1) throw stampNotRecorded(invoiceId, issued.cfdi, undefined);
+      return { result, cfdi_status, nota };
+    } finally {
+      if (!lost) tx.off('error', connectionLost);
+    }
   }).catch((error: unknown) => {
     // Nothing reached the PAC, or the refusal is already the one above.
     if (!issued.cfdi || (error instanceof AppError && error.code === 'INVOICE_CFDI_NOT_RECORDED')) throw error;

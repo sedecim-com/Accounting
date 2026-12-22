@@ -22,6 +22,11 @@ import { recordVendorPayment } from '../../src/services/payments/payment-service
 // books, as T11b of mne-001-489 does: it has 1130 and 1135. `born` was
 // seeded off Mexican books, of the United States: since MNE-001-988 its
 // neutral chart has no 1136 and no role for the tax of a purchase.
+//
+// MNE-001-1056: both are of the United States, whose purchase tax is cost, so
+// since that task the inbox puts the VAT into the cost of the line on both
+// (tests/integration/mne-001-1056-us-inbox-vat-into-cost.int.spec.ts); what
+// this file still pins is that no payment strands VAT in 1135 there.
 // ============================================================
 
 // MNE-001-325: an entity off Mexican books reads its capitalization line in
@@ -129,22 +134,23 @@ afterAll(async () => {
 });
 
 describe('an entity that does not keep Mexican books', () => {
-  it.each<Method>(['PPD', 'PUE'])('a received %s posts its 1,280.00 of VAT to the creditable role, and its payment strands nothing in 1135', async (method) => {
+  it.each<Method>(['PPD', 'PUE'])('a received %s puts its 1,280.00 of VAT into the cost (MNE-001-1056), and its payment strands nothing in 1135', async (method) => {
     const bill = await inbox(moved, method);
-    expect(await billEntry(moved, bill.id)).toEqual(['1130 1280.0000/0', '2110 0/9280.0000', '6100 8000.0000/0']);
+    expect(await billEntry(moved, bill.id)).toEqual(['2110 0/9280.0000', '6100 9280.0000/0']);
     // The release asks the entity too, so the payment moves no VAT: whatever the bill parked would stay.
     expect(await payInFull(moved, bill.id)).toEqual(['1111 0/9280.0000', '2110 9280.0000/0']);
     expect(await held(moved, '1135')).toBe('0.00');
   }, 120_000);
 
   // MNE-001-988: born of the United States, it has no creditable-tax role (its purchase tax is cost of the
-  // line), so the inbox's classifier, which still routes a CFDI's VAT to that role, holds the CFDI by key
-  // instead of posting it to an account nothing credits. The document waits for a person.
-  it('born of the United States, with no creditable-tax role, the inbox holds a CFDI with VAT and posts nothing', async () => {
+  // line). Until MNE-001-1056 the inbox held such a CFDI by key («Missing accounts for roles:
+  // iva_acreditable»); now its VAT goes into the cost of the line and no tax account is touched.
+  it('born of the United States, with no creditable-tax role, the inbox posts a CFDI with VAT into the cost', async () => {
     expect(born.f.roles.iva_pendiente_acreditar).toBeUndefined();
     expect(born.f.roles.iva_acreditable).toBeUndefined();
     for (const method of ['PPD', 'PUE'] as const) {
-      await expect(inbox(born, method)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION', message: expect.stringMatching(/iva_acreditable/) as string });
+      const bill = await inbox(born, method);
+      expect(await billEntry(born, bill.id)).toEqual(['2110 0/9280.0000', '6100 9280.0000/0']);
     }
     expect(await held(born, '1136')).toBe('0.00');
   }, 120_000);

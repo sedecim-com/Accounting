@@ -150,6 +150,8 @@ Además, como cualquier borrador, pasa por la huella y el catálogo de cuentas q
 
 **Si el CFDI fue sustituido por otro** (MNE-001-1027), también se detiene mientras siga en la bandeja sin contabilizar: cuando ya llegó del mismo proveedor una factura con relación `04` que lo nombra, la compra es la del sustituto, contabilizado o no, y el original queda cancelado ante el SAT. Con las dos de 1,160.00 en la bandeja, antes quedaban 2,320.00 por pagar; ahora el original espera y el mensaje nombra el UUID que lo sustituye. Se rechaza con `mnemosine bill inbox run <id> --action reject --reason "..."`. Si el que sobra es el sustituto, se rechaza ése y el original se corre de nuevo.
 
+**Si anulas un gasto que entró por la bandeja** (MNE-001-1011), su CFDI deja de verse `completed`: vuelve a la bandeja en `draft` y `needs_review`, con un motivo que nombra el gasto anulado, y queda una fila de auditoría con el motivo de la anulación. Ninguna puerta lo contabiliza otra vez por su cuenta: ni el mismo XML subido de nuevo, ni `--retry`, ni un lote, ni las rutas REST. Si se anuló por error, una persona lo vuelve a procesar por su id y con su motivo, `mnemosine bill inbox run <id> --reason "..."`: nace un gasto nuevo con su póliza, una sola vez, y otra fila de auditoría nombra el gasto anulado, el nuevo y el motivo. `bill inbox run --bulk` lo salta. Si el SAT reporta el CFDI cancelado, no se vuelve a ofrecer: al anular queda `rejected`, y volver a procesarlo se niega.
+
 ### Lo que conviene mirar antes de aprobar
 
 La pantalla de revisión no trae el CFDI al lado —eso está pendiente—, así que para un borrador que no te cuadre, la referencia trae el UUID y con él, en otra terminal:
@@ -336,7 +338,7 @@ Lo que **no** hay hoy: el resumen que imprime `ingest` al terminar no incluye el
 
 Esta lista existe para que no la descubras en un cierre.
 
-- **No conduce el cierre de mes.** Sabe qué periodo toca y qué le falta —incluidos los bloqueadores que el motor no ve: borradores esperando revisión, preguntas sin contestar, operaciones encoladas— y te lo puede decir. Pero `mnemosine close` está declarado irreversible y por construcción no puede ser una herramienta suya. El cierre lo teclea una persona. Ver [[Manual-El-cierre-de-mes]].
+- **No conduce el cierre de mes.** Sabe qué periodo toca y qué le falta —incluidas las colas de la IA: borradores esperando revisión, que bloquean el cierre por cualquier puerta, preguntas sin contestar, operaciones encoladas— y te lo puede decir. Pero `mnemosine close` está declarado irreversible y por construcción no puede ser una herramienta suya. El cierre lo teclea una persona. Ver [[Manual-El-cierre-de-mes]].
 - **No aprende de tus rechazos.** Ya está dicho arriba: el ciclo de aprendizaje pasa por `question answer` y `memory teach`, no por el motivo del rechazo.
 - **`--continue` no le devuelve la memoria**, sólo te devuelve la transcripción a ti.
 - **`review` no filtra ni aprueba en lote.** Es una cola primero-en-entrar, completa y sin cota. Con 200 borradores son 200 decisiones a mano.

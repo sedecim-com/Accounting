@@ -34,6 +34,21 @@ vi.mock('../../src/services/payroll/common/employee-service.js', () => ({
   setEmployeeFiscalData: (...a: unknown[]) => setEmployeeFiscalData(...a) as unknown,
 }));
 
+const addOpeningYtd = vi.fn();
+const listOpeningYtd = vi.fn();
+vi.mock('../../src/services/payroll/usa/opening-ytd.js', () => ({
+  OPENING_YTD_BASES: ['social_security', 'medicare', 'futa', 'suta'],
+  addOpeningYtd: (...a: unknown[]) => addOpeningYtd(...a) as unknown,
+  listOpeningYtd: (...a: unknown[]) => listOpeningYtd(...a) as unknown,
+}));
+
+const setEmployeeBenefitTerms = vi.fn();
+const listEmployeeBenefitTerms = vi.fn();
+vi.mock('../../src/services/payroll/mx/employee-benefit-terms-service.js', () => ({
+  setEmployeeBenefitTerms: (...a: unknown[]) => setEmployeeBenefitTerms(...a) as unknown,
+  listEmployeeBenefitTerms: (...a: unknown[]) => listEmployeeBenefitTerms(...a) as unknown,
+}));
+
 let rolledBack = false;
 vi.mock('../../src/database/connection.js', () => ({
   withTransaction: async (fn: (client: unknown) => Promise<unknown>) => {
@@ -153,6 +168,8 @@ describe('the employee family obeys the rulebook', () => {
       ['show', 'ver'],
       ['list', 'listar'],
       ['edit', 'editar'],
+      ['opening-ytd', 'acumulado-inicial'],
+      ['benefit-terms', 'prestaciones'],
     ]);
     expect(auditProgram(program)).toEqual([]);
   });
@@ -169,6 +186,89 @@ describe('the employee family obeys the rulebook', () => {
       const longs = leaf(name).options.map((o) => o.long);
       for (const pii of ['--rfc', '--curp', '--nss', '--ssn', '--clabe']) expect(longs).not.toContain(pii);
     }
+  });
+});
+
+// Decision review #1515: the wages paid before the system, per base, that the yearly caps count.
+describe('employee opening-ytd', () => {
+  const group = (): Command => leaf('opening-ytd');
+  const sub = (name: string): Command => group().commands.find((c) => c.name() === name)!;
+
+  it('add is a write the agent may not call, with its source and reason mandatory; list is a read', () => {
+    expect(group().commands.map((c) => [c.name(), c.aliases()[0]])).toEqual([['add', 'agregar'], ['list', 'listar']]);
+    expect(riskOf(sub('add'))).toMatchObject({ risk: 'escritura', agent: false, remote: 'server' });
+    expect(riskOf(sub('list'))).toMatchObject({ risk: 'lectura', agent: true });
+    const mandatory = sub('add').options.filter((o) => o.mandatory).map((o) => o.long);
+    expect(mandatory).toEqual(['--year', '--base', '--wages', '--source', '--reason']);
+  });
+
+  it('add hands the reference, the figure, the entity scope and the user to the writer', async () => {
+    addOpeningYtd.mockResolvedValue({ id: 'o-1', employee_number: 'US-0007', calendar_year: 2026, base: 'futa', state: null, wages: '7000.00' });
+    await run([
+      'employee', 'opening-ytd', 'add', 'US-0007', '--year', '2026', '--base', 'futa', '--wages', '7000.00',
+      '--source', 'YTD register', '--reason', 'moved here in July', '--json',
+    ]);
+    expect(errors).toEqual([]);
+    expect(exitCode).toBe(ExitCode.OK);
+    expect(addOpeningYtd).toHaveBeenCalledWith(
+      'US-0007',
+      { year: '2026', base: 'futa', state: undefined, wages: '7000.00', source: 'YTD register', reason: 'moved here in July' },
+      SCOPE,
+      { userId: 'U1' }
+    );
+    expect(rowsOf()[0]).toMatchObject({ id: 'o-1', base: 'futa', wages: '7000.00' });
+  });
+
+  it('list reads through the entity scope', async () => {
+    listOpeningYtd.mockResolvedValue([]);
+    await run(['employee', 'opening-ytd', 'list', 'US-0007', '--json']);
+    expect(errors).toEqual([]);
+    expect(listOpeningYtd).toHaveBeenCalledWith('US-0007', SCOPE);
+  });
+});
+
+// Decision review #1502: the setting employee_benefit_terms, a worker's own aguinaldo, premium and vacation days.
+describe('employee benefit-terms', () => {
+  const group = (): Command => leaf('benefit-terms');
+  const sub = (name: string): Command => group().commands.find((c) => c.name() === name)!;
+
+  it('set is a write the agent may not call, with its terms, date and source mandatory; list is a read', () => {
+    expect(group().commands.map((c) => [c.name(), c.aliases()[0]])).toEqual([['set', 'fijar'], ['list', 'listar']]);
+    expect(riskOf(sub('set'))).toMatchObject({ risk: 'escritura', agent: false, remote: 'server' });
+    expect(riskOf(sub('list'))).toMatchObject({ risk: 'lectura', agent: true });
+    const mandatory = sub('set').options.filter((o) => o.mandatory).map((o) => o.long);
+    expect(mandatory).toEqual(['--terms', '--effective-from', '--source']);
+  });
+
+  it('set hands the reference, the terms, the entity scope and the user to the writer', async () => {
+    setEmployeeBenefitTerms.mockResolvedValue({ id: 'bt-1', employee_number: 'E-0042', terms: 'employee_override', aguinaldo_days: 30 });
+    await run([
+      'employee', 'benefit-terms', 'set', 'E-0042', '--terms', 'employee_override', '--effective-from', '2026-01-01',
+      '--year-end-bonus-days', '30', '--source', 'Individual contract, clause 7', '--json',
+    ]);
+    expect(errors).toEqual([]);
+    expect(exitCode).toBe(ExitCode.OK);
+    expect(setEmployeeBenefitTerms).toHaveBeenCalledWith(
+      'E-0042',
+      {
+        terms: 'employee_override',
+        effectiveFrom: '2026-01-01',
+        yearEndBonusDays: '30',
+        vacationPremium: undefined,
+        extraVacationDays: undefined,
+        source: 'Individual contract, clause 7',
+      },
+      SCOPE,
+      { userId: 'U1' }
+    );
+    expect(rowsOf()[0]).toMatchObject({ id: 'bt-1', aguinaldo_days: 30 });
+  });
+
+  it('list reads through the entity scope', async () => {
+    listEmployeeBenefitTerms.mockResolvedValue([]);
+    await run(['employee', 'benefit-terms', 'list', 'E-0042', '--json']);
+    expect(errors).toEqual([]);
+    expect(listEmployeeBenefitTerms).toHaveBeenCalledWith('E-0042', SCOPE);
   });
 });
 
@@ -297,7 +397,7 @@ describe('employee edit', () => {
   it('with nothing to set it refuses by key before touching the database', async () => {
     await run(['employee', 'edit', 'E-0042']);
     expect((errors[0] as CliError).exitCode).toBe(ExitCode.USAGE);
-    expect((errors[0] as CliError).message).toMatch(/^Nothing to set: pass --postal-code, --risk-class, --work-state, --sbc or --file/);
+    expect((errors[0] as CliError).message).toMatch(/^Nothing to set: pass --postal-code, --risk-class, --work-state, --sbc, --minimum-wage-zone or --file/);
     expect(setEmployeeFiscalData).not.toHaveBeenCalled();
   });
 
@@ -309,6 +409,16 @@ describe('employee edit', () => {
     expect(setEmployeeFiscalData).toHaveBeenCalledWith('E-0042', { sbc: '524.6575' }, SCOPE, { userId: 'U1', reason: undefined });
     expect(rowsOf()).toEqual([{ number: 'E-0042', sbc: '524.6575', id: RECORD.id }]);
     expect(leaf('edit').helpInformation()).toContain('--sbc <amount>');
+  });
+
+  // Decision review #1509: the worker's own zone measures their IMSS old-age band.
+  it('--minimum-wage-zone hands the employee\'s zone to the writer, and the help names the zones', async () => {
+    setEmployeeFiscalData.mockResolvedValue({ id: RECORD.id, employee_number: 'E-0042', values: { minimum_wage_zone: 'general' } });
+    await run(['employee', 'edit', 'E-0042', '--minimum-wage-zone', 'general', '--json']);
+    expect(errors).toEqual([]);
+    expect(setEmployeeFiscalData).toHaveBeenCalledWith('E-0042', { minimum_wage_zone: 'general' }, SCOPE, { userId: 'U1', reason: undefined });
+    expect(rowsOf()).toEqual([{ number: 'E-0042', minimum_wage_zone: 'general', id: RECORD.id }]);
+    expect(leaf('edit').helpInformation()).toContain('general | northern_border');
   });
 
   it('takes RFC, CURP and NSS from --file and the class and the state from flags, and prints what the writer masked', async () => {

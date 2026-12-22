@@ -88,8 +88,6 @@ const SPANISH_AS_BEFORE: readonly Case[] = [
     `El anticipo viene en EUR y esta entidad lleva sus libros en MXN. ${WHY_NOT_CONVERTED} Aplica el cobro a un documento en su moneda, o registra el anticipo en MXN.`],
   ['error.VALIDATION_ERROR.payment.vendor_unresolved', {}, 'No se pudo determinar el proveedor del pago.'],
   ['error.VALIDATION_ERROR.payment.customer_unresolved', {}, 'No se pudo determinar el cliente del cobro.'],
-  ['error.FX_AR_ON_ACCOUNT_NOT_WIRED.receipt', { currency: 'USD', amount: '40.00' },
-    'El cobro en USD deja 40.00 a cuenta del cliente. Un saldo a cuenta en otra moneda todavía no se puede aplicar ni desaplicar convertido, así que no lo registro: aplica el cobro completo a facturas en USD.'],
   // the documents settled
   ['error.VALIDATION_ERROR.payment.bill_not_payable', { bill: 'B-1', status: 'draft', payable: 'approved, posted, partially_paid' },
     'B-1 está en "draft" y sólo se puede pagar un gasto approved, posted, partially_paid: su pasivo tiene que estar en el mayor primero.'],
@@ -137,8 +135,9 @@ describe('MNE-001-480 · the Spanish twin prints what each site printed before',
     expect(t(key, params, 'es')).toBe(spanish);
   });
 
-  it('covers the 45 keys of the part, every select branch included', () => {
-    expect(new Set(SPANISH_AS_BEFORE.map(([key]) => key)).size).toBe(45);
+  // MNE-001-955 part 3 retired error.FX_AR_ON_ACCOUNT_NOT_WIRED.receipt: that cash now records (fx-on-account-by-key).
+  it('covers the 44 keys of the part, every select branch included', () => {
+    expect(new Set(SPANISH_AS_BEFORE.map(([key]) => key)).size).toBe(44);
   });
 });
 

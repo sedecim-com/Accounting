@@ -8,6 +8,7 @@ import { createJournalEntry } from '../../src/services/accounting/posting.js';
 import { INCOME_TAX_DRAFT_PRODUCER } from '../../src/services/accruals/income-tax-provision-link.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { JournalEntryType } from '../../src/types/index.js';
+import { apartarCatalogos } from './helpers/catalogos-globales.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 
 // ============================================================
@@ -21,8 +22,11 @@ import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/ten
 // draft for `mnemosine review`, DR 6410 / CR 2130, with the figures and their
 // source in `calculation_metadata`; the command posts nothing, and the
 // approved draft lands in period 13 as an adjusting entry. The entity and the
-// figures are invented.
+// figures are invented. The last case deletes the rate row to see the refusal
+// (MNE-001-1036), and `apartarCatalogos` gives the table back as it was.
 // ============================================================
+
+apartarCatalogos('legal_parameters');
 
 let f: Fixture;
 const same = (x: string): string => x;
@@ -216,5 +220,21 @@ describe('annual income-tax close', () => {
     expect(r.exitCode).toBe(4);
     expect(r.err).toContain('tax regime 626');
     expect(await drafts(resico)).toEqual([]);
+  }, 120_000);
+
+  // MNE-001-1036 · Last, because it deletes the migrated row; `apartarCatalogos`
+  // restores it. The refusal is the shared one of a legal parameter with no row
+  // in force (MNE-001-326), with the same exit code, not a key of its own.
+  it('without the corporate rate row the close refuses by the shared key, naming the loader, and writes nothing', async () => {
+    const bare = await crearEntidadHermana(f, 'MNE-001-1036 · no rate row');
+    await withPeriod13(bare);
+    await query(`DELETE FROM legal_parameters WHERE jurisdiction = 'MX' AND key = 'income_tax.corporate_rate'`);
+    const r = await cli(close(), bare);
+    expect(r.exitCode).toBe(4);
+    expect(r.err).toContain('The legal parameter income_tax.corporate_rate of MX has no figure in force on 2026-12-31');
+    expect(r.err).toContain('no row of it was ever loaded');
+    expect(r.err).toContain('Load the law with `npm run migrate`');
+    expect(await drafts(bare)).toEqual([]);
+    expect(await entryCount(bare)).toBe(0);
   }, 120_000);
 });

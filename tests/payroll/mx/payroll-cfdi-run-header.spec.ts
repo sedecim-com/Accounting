@@ -45,7 +45,7 @@ async function xmlFor(over: Record<string, string | Date | null>): Promise<strin
           tipo_jornada_sat: '01', riesgo_puesto: '01', puesto: null, hire_date: '2026-01-05',
           entity_tax_id: 'AAA010101AAA', entity_name: 'Empresa',
           // The parties' own data (MNE-001-278): without them the stamp is refused.
-          entity_tax_regime: '601', entity_postal_code: '06600', entity_imss_registration: 'A1234567890', emp_postal_code: '06600',
+          entity_tax_regime: '601', entity_postal_code: '06600', entity_imss_registration: 'A1234567895', emp_postal_code: '06600',
           run_id: 'run-1', run_status: 'approved', run_type: 'regular', pay_frequency: 'weekly', ...over,
         }],
       };
@@ -112,8 +112,8 @@ describe('catalog helpers', () => {
   it('refuses a hire date after the period end and names both dates', () => {
     expect(() => seniorityWeeks('2026-03-09', '2026-03-08')).toThrow(/2026-03-09.*2026-03-08/);
   });
-  it('refuses under one week of seniority instead of declaring a full week', () => {
-    expect(() => seniorityWeeks('2026-03-06', '2026-03-08')).toThrow(/under one week/);
+  it('writes under one week of seniority in days elapsed instead of declaring a full week (#1509)', () => {
+    expect(seniorityWeeks('2026-03-06', '2026-03-08')).toBe('P2D');
   });
 });
 

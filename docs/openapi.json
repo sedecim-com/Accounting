@@ -3716,7 +3716,7 @@
         "x-exige-marcha-seca": false,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": false,
-        "x-escribe": "bills, bill_lines",
+        "x-escribe": "bills, bill_lines; with no currency_code, in the entity's functional currency",
         "x-permisos-requeridos": [
           "bills:create"
         ],
@@ -3826,6 +3826,19 @@
                             "null"
                           ],
                           "format": "uuid"
+                        },
+                        "vat_regime": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "0",
+                            "8",
+                            "16",
+                            "exento",
+                            "no_objeto"
+                          ]
                         }
                       },
                       "required": [
@@ -4222,7 +4235,7 @@
         "x-exige-marcha-seca": false,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": false,
-        "x-escribe": "customers",
+        "x-escribe": "customers; with no currency_code, in the entity's functional currency",
         "x-permisos-requeridos": [
           "invoices:create"
         ],
@@ -4798,7 +4811,7 @@
         "x-exige-marcha-seca": false,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": false,
-        "x-escribe": "invoices + invoice_lines (borrador)",
+        "x-escribe": "invoices + invoice_lines (draft); with no currency_code, in the customer's currency, or the entity's if the customer keeps none",
         "x-permisos-requeridos": [
           "invoices:create"
         ],
@@ -5484,15 +5497,7 @@
                     "enum": [
                       "standard",
                       "adjusting",
-                      "closing",
-                      "reversing",
-                      "correction",
-                      "auto_invoice",
-                      "auto_bill",
-                      "auto_payment",
-                      "auto_depreciation",
-                      "auto_reconciliation",
-                      "payroll"
+                      "correction"
                     ]
                   },
                   "description": {
@@ -6529,6 +6534,149 @@
         }
       }
     },
+    "/v1/payroll/employees/{id}/opening-ytd": {
+      "get": {
+        "operationId": "get_v1_payroll_employees_id_opening_ytd",
+        "tags": [
+          "payroll"
+        ],
+        "summary": "Read route (no declared risk class; GET routes default to \"lectura\").",
+        "x-permisos-requeridos": [
+          "payroll:read"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/EntidadActiva"
+          }
+        ],
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErrorInterno"
+          }
+        }
+      },
+      "post": {
+        "operationId": "post_v1_payroll_employees_id_opening_ytd",
+        "tags": [
+          "payroll"
+        ],
+        "summary": "Mutating route declared \"escritura\".",
+        "x-riesgo": "escritura",
+        "x-agente-permitido": false,
+        "x-exige-marcha-seca": false,
+        "x-exige-compuerta-en-vivo": false,
+        "x-exige-llave-de-idempotencia": false,
+        "x-escribe": "payroll_opening_ytd (insert only) and audit_log; no journal entry",
+        "x-permisos-requeridos": [
+          "payroll:update"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/EntidadActiva"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "calendar_year": {
+                    "type": "integer",
+                    "minimum": 2000,
+                    "maximum": 2200
+                  },
+                  "base": {
+                    "type": "string",
+                    "enum": [
+                      "social_security",
+                      "medicare",
+                      "futa",
+                      "suta"
+                    ]
+                  },
+                  "state": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 2
+                  },
+                  "wages": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 15
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "calendar_year",
+                  "base",
+                  "wages",
+                  "source",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "422": {
+            "$ref": "#/components/responses/CuerpoInvalido"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErrorInterno"
+          }
+        }
+      }
+    },
     "/v1/payroll/employees/{id}/terminate": {
       "post": {
         "operationId": "post_v1_payroll_employees_id_terminate",
@@ -6705,6 +6853,28 @@
                   },
                   "pending_vacation_days": {
                     "type": "number"
+                  },
+                  "pending_vacation_premium_paid": {
+                    "type": "boolean"
+                  },
+                  "vacation_days_taken_current_year": {
+                    "type": "number"
+                  },
+                  "taken_vacation_premium_paid": {
+                    "type": "boolean"
+                  },
+                  "aguinaldo_paid_declared": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "aguinaldo_paid_declared_source": {
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -9452,7 +9622,7 @@
         "x-exige-marcha-seca": false,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": false,
-        "x-escribe": "vendors",
+        "x-escribe": "vendors; with no currency_code, in the entity's functional currency",
         "x-permisos-requeridos": [
           "bills:create"
         ],
@@ -9532,6 +9702,48 @@
                   },
                   "is_1099_vendor": {
                     "type": "boolean"
+                  },
+                  "tipo_tercero": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2
+                  },
+                  "tipo_operacion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2
+                  },
+                  "id_fiscal_extranjero": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 40
+                  },
+                  "pais_residencia": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 3
+                  },
+                  "nacionalidad": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 100
+                  },
+                  "foreign_tax_jurisdiction": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 300
                   }
                 },
                 "required": [
@@ -9666,6 +9878,48 @@
                   },
                   "notes": {
                     "type": "string"
+                  },
+                  "tipo_tercero": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2
+                  },
+                  "tipo_operacion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2
+                  },
+                  "id_fiscal_extranjero": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 40
+                  },
+                  "pais_residencia": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 3
+                  },
+                  "nacionalidad": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 100
+                  },
+                  "foreign_tax_jurisdiction": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 300
                   }
                 },
                 "additionalProperties": true,
@@ -11432,7 +11686,7 @@
         "properties": {
           "key": {
             "type": "string",
-            "description": "THE IDENTITY — GROUP, MATCH, PERSIST AND COMPARE BY THIS. It does not change with Accept-Language: the same section answers the same `key` to a Spanish and to an English request. Top-level sections use one of `assets`, `liabilities`, `equity`, `revenue`, `expenses`; subsections use the stored `fs_category` of the accounts under them (`other` when an account has none), plus `result_of_the_period`, which sits among the subsections of equity."
+            "description": "THE IDENTITY — GROUP, MATCH, PERSIST AND COMPARE BY THIS. It does not change with Accept-Language: the same section answers the same `key` to a Spanish and to an English request. Top-level sections use one of `assets`, `liabilities`, `equity`, `revenue`, `expenses`; subsections use the stored `fs_category` of the accounts under them (`other` when an account has none), plus `result_of_the_period` and `unswept_prior_years`, which sit among the subsections of equity."
           },
           "name": {
             "type": "string",

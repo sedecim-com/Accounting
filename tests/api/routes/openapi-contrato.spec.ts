@@ -235,7 +235,8 @@ describe('el cuerpo publicado es el que la API valida', () => {
     // que es lo que este archivo existe para provocar.
     // 65 since MNE-001-906: `POST /pre-registrations/:id/answer`, at both mounts of the ingestion router.
     // 66 since MNE-001-976: `PUT /payroll/employees/:id/w4`.
-    expect(conCuerpo.length).toBe(66);
+    // 67 since decision review #1515: `POST /payroll/employees/:id/opening-ytd`.
+    expect(conCuerpo.length).toBe(67);
   });
 
   it('el cuerpo es obligatorio cuando el esquema rechaza el objeto vacío', () => {

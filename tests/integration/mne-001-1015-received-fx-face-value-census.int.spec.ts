@@ -6,7 +6,8 @@ import { execFileSync } from 'node:child_process';
 
 import { query, closeDatabase, enterTenant, withTransaction } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
-import { createJournalEntry, drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
+import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
+import { reverseAloneAsBefore952 } from './helpers/legacy-entry.js';
 import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { PreRegistrationService } from '../../src/services/xml-ingestion/pre-registration-service.js';
 import { JournalEntryType } from '../../src/types/index.js';
@@ -138,9 +139,9 @@ beforeAll(async () => {
   old.A = await postedAtFaceValue(f, vendor, cfdi('2026-08-10', '1000.00', '160.00', '1160.00', 'USD', '18.50').xml, '2026-08-10');
   old.B = await postedAtFaceValue(f, vendor, cfdi('2026-09-10', '0.50', '0.08', '0.58', 'USD', '18.45').xml, '2026-09-10');
   old.C = await postedAtFaceValue(f, vendor, cfdi('2026-08-20', '200.00', '32.00', '232.00', 'USD').xml, '2026-08-20');
-  // A face-value bill whose entry a person already reversed: the ledger holds nothing of it.
+  // A face-value bill whose entry a person already reversed (by `entry reverse`, before MNE-001-952 refused it): the ledger holds nothing of it.
   old.reversed = await postedAtFaceValue(f, vendor, cfdi('2026-08-15', '300.00', '48.00', '348.00', 'USD', '18.50').xml, '2026-08-15');
-  await reverseJournalEntry(old.reversed.entryId, f.userId, { reason: 'MNE-001-1015 control' });
+  await reverseAloneAsBefore952(old.reversed.entryId, f.userId, { reason: 'MNE-001-1015 control' });
 
   // The same CFDI posted today: converted at the CFDI's rate, with its FX columns (MNE-001-894 part 2).
   const email = (await query<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [f.userId])).rows[0].email;

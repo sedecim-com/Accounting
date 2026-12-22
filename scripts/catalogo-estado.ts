@@ -2,6 +2,7 @@
  * Genera —y verifica— el bloque de estado del catálogo de comandos.
  *
  *   npx tsx scripts/catalogo-estado.ts            escribe el bloque en el documento
+ *                                                 e imprime las cifras (no se guardan)
  *   npx tsx scripts/catalogo-estado.ts --check    sale con 1 si el bloque está desfasado
  *
  * POR QUÉ EXISTE
@@ -361,15 +362,20 @@ export function medir(md: string): Estado {
 
 const pct = (n: number, d: number): string => (d === 0 ? '0' : ((100 * n) / d).toFixed(1));
 
-export function render(e: Estado): string {
+/**
+ * The figures of the catalogue: what `npm run catalogo:estado` prints.
+ *
+ * NOTE: they used to live in the committed block, and every one of them moves
+ * with each new leaf (rows, invocable rows, the engine split, phase 1, unique
+ * routes, the family table). Two PRs that each added a command moved them by
+ * different amounts, so GitHub's three-way merge, which runs no merge driver,
+ * refused the second one (MNE-001-1013, measured on the develop merges of
+ * #1098 and #1102). They are still measured on every run; they are printed,
+ * not stored, the same way MNE-001-818 took the totals out of the language
+ * block.
+ */
+export function report(e: Estado): string {
   const l: string[] = [];
-  l.push(INICIO);
-  l.push('');
-  l.push('<!--');
-  l.push('  NO EDITAR A MANO. Se regenera con:  npx tsx scripts/catalogo-estado.ts');
-  l.push('  La CI lo verifica con --check, así que un cambio a mano sale en rojo.');
-  l.push('-->');
-  l.push('');
   l.push('### Cuánto de este catálogo existe ya');
   l.push('');
   l.push(
@@ -390,15 +396,53 @@ export function render(e: Estado): string {
   l.push('');
   l.push(
     `**El objetivo comprometible son ${e.recorte.objetivo} filas** (S0.5): las ` +
-      `**${e.recorte.fase3SinMotor}** de fase 3 cuyo motor no existe quedan declaradas fuera ` +
-      '— analítica y consolidación sobre motores inexistentes no es deuda sino aspiración, y se ' +
-      'conservan como respaldo. El corte es mecánico (fase 3 y ❌), así que una fila que gane ' +
-      'motor vuelve a contarse sola.'
+      `**${e.recorte.fase3SinMotor}** de fase 3 cuyo motor no existe quedan declaradas fuera.`
+  );
+  l.push('');
+  l.push(`Contadas por COMANDO, las ${e.filas} filas son **${e.comandosUnicos} rutas únicas**.`);
+  l.push('');
+  l.push('| Familia | En el catálogo | Ya invocables |');
+  l.push('|---|---:|---:|');
+  for (const f of e.porFamilia.slice(0, 16)) {
+    l.push(`| \`${f.familia}\` | ${f.total} | ${f.implementadas === 0 ? '—' : f.implementadas} |`);
+  }
+  l.push('');
+  const broken = e.citas.sinArchivo.length + e.citas.fueraDeRango.length;
+  l.push(`Citas \`archivo:línea\`: ${e.citas.total}, de las que ${broken} ya no resuelven.`);
+  return l.join('\n') + '\n';
+}
+
+/**
+ * The committed block: only what a new leaf does not move.
+ *
+ * NOTE (MNE-001-1013): a fact stays here only if adding a command with its
+ * row leaves it as it was — the routes catalogued in more than one section,
+ * the citations that stopped resolving, the live leaves without a row (which
+ * `--check` holds at zero). Each of them changes only when someone touches
+ * that fact, so `--check` still goes red on a stale or hand-edited block,
+ * while two PRs that each add a leaf in different places merge clean.
+ */
+export function render(e: Estado): string {
+  const l: string[] = [];
+  l.push(INICIO);
+  l.push('');
+  l.push('<!--');
+  l.push('  NO EDITAR A MANO. Se regenera con:  npx tsx scripts/catalogo-estado.ts');
+  l.push('  La CI lo verifica con --check, así que un cambio a mano sale en rojo.');
+  l.push('-->');
+  l.push('');
+  l.push('### Cuánto de este catálogo existe ya');
+  l.push('');
+  l.push(
+    'Las cifras no se guardan aquí: cuántos comandos ejecuta el binario, cuántas filas ya se ' +
+      'pueden invocar, el reparto del motor, la fase 1, el objetivo comprometible y la tabla por ' +
+      'familia cambian con cada comando nuevo, y guardarlas hacía chocar a dos PR que añadían uno ' +
+      'cada uno (MNE-001-1013). Se preguntan al árbol: `npm run catalogo:estado` las cuenta sobre ' +
+      'las filas y el binario de hoy, y las imprime.'
   );
   l.push('');
   l.push(
-    `Contadas por COMANDO, las ${e.filas} filas son **${e.comandosUnicos} rutas únicas**: ` +
-      `**${e.solapamientos.rutas.length} rutas** están catalogadas en más de una sección ` +
+    `**${e.solapamientos.rutas.length} rutas** están catalogadas en más de una sección ` +
       `(**${e.solapamientos.filasRepetidas}** filas repetidas — el plan estimaba a mano «5 solapamientos»; ` +
       'contados por el instrumento son estos, S0.7): ' +
       e.solapamientos.rutas.map((r) => `\`${r.ruta}\` ×${r.veces}`).join(', ') +
@@ -406,12 +450,6 @@ export function render(e: Estado): string {
       'reparte la propiedad — pero el total de filas NO es un total de comandos, y presupuestar ' +
       'por fila contaría dos veces estas rutas.'
   );
-  l.push('');
-  l.push('| Familia | En el catálogo | Ya invocables |');
-  l.push('|---|---:|---:|');
-  for (const f of e.porFamilia.slice(0, 16)) {
-    l.push(`| \`${f.familia}\` | ${f.total} | ${f.implementadas === 0 ? '—' : f.implementadas} |`);
-  }
   l.push('');
 
   if (e.sinFila.length > 0) {
@@ -427,8 +465,9 @@ export function render(e: Estado): string {
   const rotas = e.citas.sinArchivo.length + e.citas.fueraDeRango.length;
   l.push(
     rotas === 0
-      ? `Las ${e.citas.total} citas \`archivo:línea\` del documento resuelven.`
-      : `**${rotas} de ${e.citas.total}** citas \`archivo:línea\` ya no resuelven` +
+      ? 'Todas las citas `archivo:línea` del documento resuelven.'
+      : `**${rotas}** ${rotas === 1 ? 'cita' : 'citas'} \`archivo:línea\` ya no ` +
+        `${rotas === 1 ? 'resuelve' : 'resuelven'}` +
         (e.citas.sinArchivo.length
           ? ` — ${e.citas.sinArchivo.length} a archivos que se borraron (${[
               ...new Set(e.citas.sinArchivo.map((c) => c.archivo)),
@@ -455,7 +494,8 @@ function main(argv: string[]): number {
     return 1;
   }
   const md = fs.readFileSync(DOC, 'utf-8');
-  const bloque = render(medir(md));
+  const measured = medir(md);
+  const bloque = render(measured);
 
   const i = md.indexOf(INICIO);
   const j = md.indexOf(FIN);
@@ -557,7 +597,8 @@ function main(argv: string[]): number {
   }
 
   fs.writeFileSync(DOC, md.slice(0, i) + bloque + md.slice(j + FIN.length));
-  process.stdout.write(`Bloque de estado regenerado en ${path.relative(RAIZ, DOC)}.\n`);
+  process.stdout.write(report(measured));
+  process.stdout.write(`\nBloque de estado regenerado en ${path.relative(RAIZ, DOC)}.\n`);
   return 0;
 }
 

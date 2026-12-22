@@ -5,15 +5,16 @@ import { entityScope } from '../../database/scope.js';
 import { AccountingError, NotFoundError, textIn, ValidationError } from '../../utils/errors.js';
 import { getPolicy, type PolicyContext } from '../policy/policy-service.js';
 import { queryEntryMovementsOnAccount, queryTrialBalanceRows } from '../reporting/report-service.js';
-import { CUSTOMER_CHECK_CASHING_SOURCE, ORIGEN_COBRO_DE_CHEQUE } from '../banking/treasury-posting.js';
+import { CUSTOMER_CHECK_CASHING_SOURCE, documentRates, ORIGEN_COBRO_DE_CHEQUE } from '../banking/treasury-posting.js';
 import {
   entityUsesCashBasisIva, ivaReclassificationsFor, reclassRoles, resolveInvoiceMetodoPago,
 } from '../accounting/iva-cash-basis.js';
 import { saleSources, type SaleSource } from './sale-sources.js';
 import { issuedCreditNotesOfRange, negated, type NoteGapCause } from './issued-credit-notes.js';
-import { assetSalesOfRange } from './asset-sales.js';
+import { assetSalesOfRange, readAssetSaleRestoreIva, salesAwaitingCfdi, type AssetSaleRestoreIva } from './asset-sales.js';
 import { receivedCreditNotesOfRange } from './received-credit-notes.js';
 import { bankFeesOfRange } from './bank-fee-iva.js';
+import { art5cValuesOfSales, destinationSharesOfBills, prorationClosesOfRange } from './credit-destination.js';
 import { balancesInFavorBefore } from './filed-returns.js';
 import { overrideFindings, proposePriorCredit, type PriorBalance } from './prior-balance.js';
 import {
@@ -33,6 +34,7 @@ import {
   rangoDelMes,
   readVendorUndoIvaMonth,
   sumarDesgloses,
+  unstatedRegimeTreatment,
   type Desglose,
   type Hallazgo,
   type HechoPagado,
@@ -60,7 +62,9 @@ import {
 //                  cancels an advance already caused; and the sale of a fixed
 //                  asset linked to its PUE CFDI, in the month its entry moved
 //                  2120 (MNE-001-1028, `asset-sales.ts`), which the proportion
-//                  of art. 5o. fr. V leaves out (art. 5o.-C fr. II).
+//                  of art. 5o. fr. V leaves out (art. 5o.-C fr. II); its
+//                  `asset restore` takes it out where the panel key
+//                  asset_sale_restore_iva says (decision review #1507).
 //
 // A CUSTOMER ADVANCE causes its IVA the day it is collected (LIVA art. 1-B,
 // first paragraph): the month of its receipt counts its base and IVA in the
@@ -301,6 +305,13 @@ export interface Proration {
   paid: string;
   /** paid × taxedActs / totalActs: what is credited. Four decimals. */
   creditable: string;
+  /**
+   * Decision review #1516 · present only when some expense account states its
+   * destination: the VAT paid credited whole (art. 5o. fr. V inc. a), not
+   * credited (inc. b) and prorated (inc. c), which sum to `paid`. Then
+   * `creditable` is taxedOnly + mixed × taxedActs / totalActs.
+   */
+  destinations?: { taxedOnly: string; exemptOnly: string; mixed: string };
 }
 
 /** Appended to the code of a finding raised by the reference year, not the month. */
@@ -334,40 +345,60 @@ export function coversReferenceYear(ledgerStart: string | null, referenceYear: n
 /**
  * The value of the acts collected: taxed at any rate, and exempt or no objeto;
  * less `leftOut`, the sales of fixed assets, which the proportion does not
- * include (LIVA art. 5o.-C fr. II; MNE-001-1028).
+ * include (LIVA art. 5o.-C fr. II; MNE-001-1028), and less `excluded`, the
+ * interest, exchange gain and shares the sales carried (fr. IV and VI;
+ * decision review #1516, `credit-destination.ts`).
  */
 export function actsOf(
-  all: Desglose, allNotSubject: string, leftOut?: { breakdown: Desglose; notSubject: string }
+  all: Desglose, allNotSubject: string, leftOut?: { breakdown: Desglose; notSubject: string },
+  excluded?: { taxed: Decimal; notTaxed: Decimal }
 ): { taxed: Decimal; notTaxed: Decimal } {
   const charged = leftOut ? sumarDesgloses(all, negated(leftOut.breakdown)) : all;
   const notSubject = new Decimal(allNotSubject).minus(leftOut?.notSubject ?? 0);
   const taxed = [charged.tasa16, charged.tasa8, charged.tasa0, ...charged.otras]
     .reduce((acc, box) => acc.plus(box.base), new Decimal(0));
-  return { taxed, notTaxed: new Decimal(charged.exento.base).plus(notSubject) };
+  return {
+    taxed: taxed.minus(excluded?.taxed ?? 0),
+    notTaxed: new Decimal(charged.exento.base).plus(notSubject).minus(excluded?.notTaxed ?? 0),
+  };
 }
 
 /**
  * The proportion of LIVA art. 5 fr. V over the acts collected in `reference`.
- * No exempt or no objeto act there means nothing to prorate: null, and the
- * IVA paid is credited whole. The quotient is not rounded before it
- * multiplies: the law states a proportion, not a number of decimals.
+ * No exempt or no objeto act there, and no VAT on an expense used only for
+ * such acts, means nothing to prorate: null, and the IVA paid is credited
+ * whole. The quotient is not rounded before it multiplies: the law states a
+ * proportion, not a number of decimals.
+ *
+ * Decision review #1516: `classified` is the part of `paid` on expenses used
+ * only for taxed acts (inc. a, credited whole) and only for non-taxed ones
+ * (inc. b, never credited); only the rest goes by the proportion (inc. c).
  */
 export function prorate(
   method: CreditableProration,
   reference: RangoDelMes,
   acts: { taxed: Decimal; notTaxed: Decimal },
-  paid: string
+  paid: string,
+  classified?: { taxedOnly: Decimal.Value; exemptOnly: Decimal.Value }
 ): Proration | null {
-  if (!acts.notTaxed.greaterThan(0)) return null;
+  const taxedOnly = new Decimal(classified?.taxedOnly ?? 0);
+  const exemptOnly = new Decimal(classified?.exemptOnly ?? 0);
+  if (!acts.notTaxed.greaterThan(0) && exemptOnly.isZero()) return null;
   const total = acts.taxed.plus(acts.notTaxed);
+  // With no act at all in the reference, nothing says the mixed VAT serves a non-taxed act: credited whole.
+  const factor = total.greaterThan(0) ? acts.taxed.dividedBy(total) : new Decimal(1);
+  const mixed = new Decimal(paid).minus(taxedOnly).minus(exemptOnly);
   return {
     method,
     reference,
     taxedActs: q4(acts.taxed),
     totalActs: q4(total),
-    factor: acts.taxed.dividedBy(total).toFixed(6),
+    factor: factor.toFixed(6),
     paid: q4(paid),
-    creditable: q4(new Decimal(paid).times(acts.taxed).dividedBy(total)),
+    creditable: q4(taxedOnly.plus(mixed.times(factor))),
+    ...(taxedOnly.isZero() && exemptOnly.isZero()
+      ? {}
+      : { destinations: { taxedOnly: q4(taxedOnly), exemptOnly: q4(exemptOnly), mixed: q4(mixed) } }),
   };
 }
 
@@ -392,6 +423,8 @@ export interface IvaSettlement {
 function rateLines(side: 'charged' | 'creditable', d: Desglose, sign: 1 | -1 | 0): Array<[string, string, 1 | -1 | 0]> {
   const boxes: Array<[string, { base: string; iva: string }]> = [
     ['tasa16', d.tasa16], ['tasa8', d.tasa8], ['tasa0', d.tasa0], ['exento', d.exento],
+    // #1511 · purchases stated not subject: shown only when there are some, so no other paper changes.
+    ...(new Decimal(d.notSubject.base).isZero() ? [] : [['notSubject', d.notSubject] as [string, { base: string; iva: string }]]),
     ...d.otras.map((o): [string, { base: string; iva: string }] => [`otras:${o.etiqueta}`, o]),
   ];
   return boxes.flatMap(([rate, box]): Array<[string, string, 1 | -1 | 0]> => [
@@ -571,8 +604,9 @@ const RECEIPT_COUNTS = `cp.status <> 'void' AND NOT (cp.status = 'reversed' AND 
 
 /**
  * An allocation its receipt's reversal closed: the reversal closes them and
- * marks the receipt in one transaction, so with the same NOW(). It is no undo
- * of its own: the reversal is, and rule 3 takes nothing out for it.
+ * marks the receipt in one transaction, with the same value (its day at the
+ * time of day it was written, #1512, while an unapply writes midnight). It is
+ * no undo of its own: the reversal is, and rule 3 takes nothing out for it.
  */
 const CLOSED_BY_REVERSAL = `(cp.status = 'reversed' AND pa.unapplied_at = cp.reversed_at)`;
 
@@ -581,6 +615,14 @@ const CLOSED_BY_REVERSAL = `(cp.status = 'reversed' AND pa.unapplied_at = cp.rev
  * where the receipt had no entry to mirror. Needs `MIRROR_OF_RECEIPT`.
  */
 const REVERSED_ON = 'COALESCE(m.entry_date, cp.reversed_at::date)';
+/**
+ * Decision review #1512 · The instant the reversal was WRITTEN, which orders
+ * it against what other documents wrote: its mirror's `created_at`, from the
+ * same transaction, so the NOW() `reversed_at` held before `receipt reverse`
+ * took a date; `reversed_at` now carries the reversal's day. Needs
+ * `MIRROR_OF_RECEIPT`.
+ */
+const REVERSAL_WRITTEN = 'COALESCE(m.created_at, cp.reversed_at)';
 const MIRROR_OF_RECEIPT = `
          LEFT JOIN journal_entries o ON o.id = cp.journal_entry_id AND o.entity_id = $1
          LEFT JOIN journal_entries m ON m.id = o.reversed_by_entry_id AND m.entity_id = $1`;
@@ -634,7 +676,7 @@ const SHARE_EVENTS = `
         WHERE cp.entity_id = $1 AND cp.journal_entry_id IS NOT NULL AND ${RECEIPT_COUNTS}
           AND pa.unapplied_at IS NOT NULL AND NOT ${CLOSED_BY_REVERSAL}
        UNION ALL
-       SELECT pa.invoice_id, cp.id, -pa.amount_applied, 0, ${countedOn('cp', REVERSED_ON)}, 'reset', cp.reversed_at
+       SELECT pa.invoice_id, cp.id, -pa.amount_applied, 0, ${countedOn('cp', REVERSED_ON)}, 'reset', ${REVERSAL_WRITTEN}
          FROM payment_allocations pa
          JOIN customer_payments cp ON cp.id = pa.payment_id ${MIRROR_OF_RECEIPT}
         WHERE cp.entity_id = $1 AND cp.journal_entry_id IS NOT NULL AND ${RECEIPT_COUNTS} AND ${CLOSED_BY_REVERSAL}
@@ -658,7 +700,7 @@ const RECEIPT_SOURCES = [
 function scaled(d: Desglose, factor: Decimal.Value): Desglose {
   const box = (c: { base: string; iva: string }) => ({ base: q4(new Decimal(c.base).times(factor)), iva: q4(new Decimal(c.iva).times(factor)) });
   return {
-    tasa16: box(d.tasa16), tasa8: box(d.tasa8), tasa0: box(d.tasa0), exento: box(d.exento),
+    tasa16: box(d.tasa16), tasa8: box(d.tasa8), tasa0: box(d.tasa0), exento: box(d.exento), notSubject: box(d.notSubject),
     otras: d.otras.map((o) => ({ etiqueta: o.etiqueta, ...box(o) })),
   };
 }
@@ -667,7 +709,7 @@ function scaled(d: Desglose, factor: Decimal.Value): Desglose {
 function scaledBase(d: Desglose, factor: Decimal.Value): Desglose {
   const box = (c: { base: string; iva: string }) => ({ base: q4(new Decimal(c.base).times(factor)), iva: c.iva });
   return {
-    tasa16: box(d.tasa16), tasa8: box(d.tasa8), tasa0: box(d.tasa0), exento: box(d.exento),
+    tasa16: box(d.tasa16), tasa8: box(d.tasa8), tasa0: box(d.tasa0), exento: box(d.exento), notSubject: box(d.notSubject),
     otras: d.otras.map((o) => ({ etiqueta: o.etiqueta, ...box(o) })),
   };
 }
@@ -676,7 +718,7 @@ function scaledBase(d: Desglose, factor: Decimal.Value): Desglose {
 function scaledIva(d: Desglose, factor: Decimal.Value): Desglose {
   const box = (c: { base: string; iva: string }) => ({ base: c.base, iva: q4(new Decimal(c.iva).times(factor)) });
   return {
-    tasa16: box(d.tasa16), tasa8: box(d.tasa8), tasa0: box(d.tasa0), exento: box(d.exento),
+    tasa16: box(d.tasa16), tasa8: box(d.tasa8), tasa0: box(d.tasa0), exento: box(d.exento), notSubject: box(d.notSubject),
     otras: d.otras.map((o) => ({ etiqueta: o.etiqueta, ...box(o) })),
   };
 }
@@ -1485,8 +1527,8 @@ async function uncausedRestitutions(client: pg.PoolClient, entityId: string): Pr
        JOIN journal_entries c ON c.entity_id = $1 AND c.source_type = 'receipt_reversal_iva' AND c.source_id = cp.id
                              AND c.status = 'posted' AND c.reversed_by_entry_id IS NULL
       WHERE cp.entity_id = $1 AND cp.status = 'reversed' AND cp.journal_entry_id IS NOT NULL AND ${REVERSAL_CAUSE} = 'not_collected'
-      GROUP BY cp.id, cp.payment_number, cp.reversed_at, m.entry_date
-      ORDER BY cp.reversed_at, cp.payment_number`,
+      GROUP BY cp.id, cp.payment_number, cp.reversed_at, m.entry_date, m.created_at
+      ORDER BY ${REVERSAL_WRITTEN}, cp.payment_number`,
     [entityId]
   );
   if (receipts.rows.length === 0) return out;
@@ -1494,11 +1536,11 @@ async function uncausedRestitutions(client: pg.PoolClient, entityId: string): Pr
     `SELECT DISTINCT cn.id::text, cn.credit_note_number, je.id::text AS entry_id, je.entry_number,
             je.entry_date::text AS entry_date, pa.payment_id::text
        FROM payment_allocations pa
-       JOIN customer_payments cp ON cp.id = pa.payment_id AND cp.entity_id = $1
+       JOIN customer_payments cp ON cp.id = pa.payment_id AND cp.entity_id = $1 ${MIRROR_OF_RECEIPT}
        JOIN credit_notes cn ON cn.invoice_id = pa.invoice_id AND cn.entity_id = $1 AND cn.status NOT IN ('draft', 'void')
        JOIN journal_entries je ON je.id = cn.journal_entry_id AND je.entity_id = $1 AND je.status = 'posted'
                               AND je.source_type = 'credit_note' AND je.reversed_by_entry_id IS NULL
-      WHERE pa.payment_id = ANY($2::uuid[]) AND COALESCE(pa.iva_reclass_amount, 0) > 0 AND je.created_at <= cp.reversed_at
+      WHERE pa.payment_id = ANY($2::uuid[]) AND COALESCE(pa.iva_reclass_amount, 0) > 0 AND je.created_at <= ${REVERSAL_WRITTEN}
       ORDER BY entry_date, cn.credit_note_number`,
     [entityId, receipts.rows.map((r) => r.id)]
   );
@@ -1584,7 +1626,7 @@ async function undoesAfterNotes(client: pg.PoolClient, entityId: string, month: 
        FROM (SELECT pa.invoice_id::text AS invoice_id, cp.id::text AS payment_id, cp.payment_number,
                     ${CLOSED_BY_REVERSAL} AS by_reversal,
                     (CASE WHEN ${CLOSED_BY_REVERSAL} THEN ${REVERSED_ON} ELSE pa.unapplied_at::date END)::text AS day,
-                    ${REVERSAL_CAUSE} AS cause, ${written('cp.reversed_at')} AS reversed_written,
+                    ${REVERSAL_CAUSE} AS cause, ${written(REVERSAL_WRITTEN)} AS reversed_written,
                     COALESCE(pa.iva_reclass_amount, 0) AS released
                FROM payment_allocations pa
                JOIN customer_payments cp ON cp.id = pa.payment_id AND cp.entity_id = $1 ${MIRROR_OF_RECEIPT}
@@ -1744,7 +1786,9 @@ async function reversalFindings(
        FROM customer_payments r
        JOIN payment_allocations ra ON ra.payment_id = r.id AND ra.unapplied_at = r.reversed_at
        JOIN invoices i ON i.id = ra.invoice_id AND i.entity_id = $1
-       JOIN payment_allocations pa ON pa.invoice_id = ra.invoice_id AND pa.created_at > r.reversed_at
+       LEFT JOIN journal_entries ro ON ro.id = r.journal_entry_id AND ro.entity_id = $1
+       LEFT JOIN journal_entries rm ON rm.id = ro.reversed_by_entry_id AND rm.entity_id = $1
+       JOIN payment_allocations pa ON pa.invoice_id = ra.invoice_id AND pa.created_at > COALESCE(rm.created_at, r.reversed_at)
        JOIN customer_payments cp ON cp.id = pa.payment_id AND cp.entity_id = $1
       WHERE r.entity_id = $1 AND r.status = 'reversed' AND r.journal_entry_id IS NOT NULL
         AND ${reversalCause('r')} <> 'not_collected'
@@ -1943,6 +1987,7 @@ interface UncashedCheckRow {
   payment_date: string;
   payment_amount: string;
   currency: string;
+  functional: string;
   bank_account_id: string | null;
   advance_total: string;
   advance_iva: string;
@@ -1962,7 +2007,9 @@ interface CheckAllocationRow extends InvoiceRow {
  * still on account, taxed the day the cash is collected (LIVA art. 1-B).
  */
 async function heldIvaOf(client: pg.PoolClient, entityId: string, c: UncashedCheckRow): Promise<Decimal> {
-  const shares = await ivaReclassificationsFor(client, 'issued', entityId, c.id);
+  // Decision review #1501: a check in another currency holds its VAT at each invoice's rate.
+  const rates = c.currency === c.functional ? undefined : await documentRates(client, 'issued', entityId, c.id);
+  const shares = await ivaReclassificationsFor(client, 'issued', entityId, c.id, rates);
   let iva = shares.reduce((s, x) => s.plus(x.amount), new Decimal(c.advance_iva));
   // Both ends of the bridge are scoped.
   const { rows } = await client.query<CheckAllocationRow>(
@@ -2009,13 +2056,15 @@ async function heldIvaOf(client: pg.PoolClient, entityId: string, c: UncashedChe
  * A credit is open when it is at least the cheque's amount, no receipt holds
  * it as its cashing, and no live match ties it to anything but this receipt
  * or the bank line of its own entry (as `recordCustomerChecksCashing` reads
- * one). A cheque in another currency, or one whose own entries caused its IVA,
- * is counted on its receipt day and is not flagged.
+ * one). A check whose own entries caused its VAT is counted on its receipt
+ * day and is not flagged; since decision review #1501 one in another currency
+ * is held, and flagged, like the rest.
  */
 async function checkFindings(client: pg.PoolClient, entityId: string, range: RangoDelMes): Promise<Hallazgo[]> {
   const { rows } = await client.query<UncashedCheckRow>(
     `SELECT cp.id::text, cp.payment_number, cp.check_number, cp.payment_date::text AS payment_date,
             cp.payment_amount::text AS payment_amount, TRIM(cp.currency_code) AS currency,
+            TRIM(e.functional_currency) AS functional,
             cp.bank_account_id::text AS bank_account_id,
             (COALESCE(cp.advance_base_amount, 0) + COALESCE(cp.advance_iva_amount, 0))::text AS advance_total,
             COALESCE(cp.advance_iva_amount, 0)::text AS advance_iva
@@ -2023,7 +2072,6 @@ async function checkFindings(client: pg.PoolClient, entityId: string, range: Ran
        JOIN legal_entities e ON e.id = cp.entity_id
       WHERE cp.entity_id = $1 AND cp.status = 'completed' AND cp.journal_entry_id IS NOT NULL
         AND cp.check_cashed_tx_id IS NULL AND cp.payment_date <= $2::date
-        AND TRIM(cp.currency_code) = TRIM(e.functional_currency)
         AND ${heldUntilCashed('cp')}
       ORDER BY cp.payment_date, cp.payment_number`,
     [entityId, range.hasta]
@@ -2155,16 +2203,21 @@ interface ChargedOfMonth {
   cashOnAccount: Map<string, { back: Decimal; taken: Decimal; neverReleased: Decimal }>;
   /** MNE-001-565 · the cancelled credit notes whose entries moved 2120 in the month. */
   noteCauses: NoteGapCause[];
+  /** Decision review #1507 · the asset sales the paper counts apart from 2120 under asset_sale_restore_iva. */
+  assetCauses: NoteGapCause[];
   /** MNE-001-583 · what each note restituted from a receipt reversed as never collected, any month. */
   uncaused: Map<string, UncausedRestitution[]>;
   /** MNE-001-1028 · the sales of fixed assets counted above, which the proportion leaves out (art. 5o.-C fr. II). */
   fixedAssetSales: { breakdown: Desglose; notSubject: string };
+  /** Decision review #1516 · the interest, exchange gain and shares counted above (art. 5o.-C fr. IV and VI). */
+  art5c: { taxed: Decimal; notTaxed: Decimal };
 }
 
 async function chargedOfMonth(
   client: pg.PoolClient,
   entityId: string,
-  range: RangoDelMes
+  range: RangoDelMes,
+  restoreIva: AssetSaleRestoreIva
 ): Promise<ChargedOfMonth> {
   const issuedInMonth = await client.query<InvoiceRow>(
     `SELECT ${INVOICE_COLUMNS} FROM invoices i
@@ -2338,8 +2391,9 @@ async function chargedOfMonth(
   manualZeroRate = manualZeroRate.plus(notes.manualZeroRate);
   findings.push(...notes.findings);
   contributions.push(...notes.contributions);
-  // MNE-001-1028 · the sale of a fixed asset with its CFDI, in the month its entry (or its restore's mirror) moved 2120.
-  const assets = await assetSalesOfRange(client, entityId, range);
+  // MNE-001-1028 · the sale of a fixed asset with its CFDI, in the month its entry moved 2120;
+  // decision review #1507: its restore takes it out where asset_sale_restore_iva says.
+  const assets = await assetSalesOfRange(client, entityId, range, restoreIva);
   breakdown = sumarDesgloses(breakdown, assets.breakdown);
   notSubject = notSubject.plus(assets.notSubject);
   findings.push(...assets.findings);
@@ -2359,6 +2413,10 @@ async function chargedOfMonth(
         `proporción del art. 5 fr. V LIVA.`,
     });
   }
+  const art5c = await art5cValuesOfSales(client, entityId, picked.map(({ row, share, sign }) => {
+    const source = sources.get(row.id);
+    return { invoiceId: row.id, share, sign, fromCfdi: source?.fromCfdi ?? false, notSubject: source?.notSubject ?? '0' };
+  }));
   const postedAtIssuance = issuedInMonth.rows.reduce((acc, r) => acc.plus(withheldOf.get(r.id) ?? 0), new Decimal(0));
   return {
     contributions,
@@ -2370,8 +2428,10 @@ async function chargedOfMonth(
     ivaByReceipt,
     cashOnAccount: new Map(cashOnAccount.map((c) => [c.paymentId, { back: c.back, taken: c.taken, neverReleased: c.neverReleased }])),
     noteCauses: notes.causes,
+    assetCauses: assets.causes,
     uncaused,
     fixedAssetSales: { breakdown: assets.breakdown, notSubject: q4(assets.notSubject) },
+    art5c,
   };
 }
 
@@ -2616,6 +2676,79 @@ export function priorBalanceOf(raw: string | undefined): string {
   return q4(value);
 }
 
+/** MNE-001-1167 · What `proportionOfMonth` reads: the method, its reference period, the acts and what blocks them. */
+export interface ProportionOfMonth {
+  method: CreditableProration;
+  /** Whether `iva_creditable_proration` was answered. */
+  defined: boolean;
+  reference: RangoDelMes;
+  acts: { taxed: Decimal; notTaxed: Decimal };
+  /** Blocking findings that leave the proportion unknown (art. 5-B with no whole prior year in the ledger). */
+  findings: Hallazgo[];
+}
+
+/**
+ * MNE-001-1167 · The acts whose proportion credits the IVA paid of a month
+ * (LIVA art. 5 fr. V), read by the same code for the workpaper and the DIOT,
+ * so the file declares in its proportion boxes what the return credits.
+ * `monthCharged` is the month's charged side when the caller already read it.
+ */
+export async function proportionOfMonth(
+  client: pg.PoolClient,
+  ctx: { tenantId: string; entityId: string },
+  year: number,
+  month: number,
+  monthCharged?: ChargedOfMonth
+): Promise<ProportionOfMonth> {
+  const { entityId } = ctx;
+  const range = rangoDelMes(year, month);
+  const findings: Hallazgo[] = [];
+  const policy = await getPolicy(ctx, CREDITABLE_PRORATION_POLICY, client);
+  const method = await readCreditableProration(ctx, client);
+  const reference = method === 'monthly' ? range : { desde: `${year - 1}-01-01`, hasta: `${year - 1}-12-31` };
+  const referenceSales = method === 'monthly' && monthCharged
+    ? monthCharged
+    : await chargedOfMonth(client, entityId, reference, (await readAssetSaleRestoreIva(ctx, client)).value);
+  const acts = actsOf(referenceSales.breakdown, referenceSales.notSubject, referenceSales.fixedAssetSales, referenceSales.art5c);
+  if (method === 'annual') {
+    findings.push(...referenceFindings(referenceSales.findings, year - 1));
+    if (acts.taxed.plus(acts.notTaxed).isZero()) {
+      findings.push({
+        codigo: 'IVA-WP-PRORATION-NO-REFERENCE',
+        severidad: 'bloqueante',
+        politica: CREDITABLE_PRORATION_POLICY,
+        mensaje:
+          `La política ${CREDITABLE_PRORATION_POLICY} pide la proporción del año ${year - 1} (art. 5-B LIVA) ` +
+          `y ese año no cobró ningún acto: no hay proporción con la cual acreditar. Elige la del mes ` +
+          `(art. 5 fr. V inc. c) o captura los cobros de ese año antes de declarar.`,
+      });
+    } else {
+      const { rows } = await client.query<{ first: string | null }>(
+        `SELECT to_char(MIN(entry_date), 'YYYY-MM-DD') AS first FROM journal_entries
+          WHERE entity_id = $1 AND status = 'posted'`,
+        [entityId]
+      );
+      const ledgerStart = rows[0]?.first ?? null;
+      if (!coversReferenceYear(ledgerStart, year - 1)) {
+        // Checked whether or not the partial year has exempt acts: with none,
+        // `prorate` returns null and the IVA would be credited whole in silence.
+        findings.push({
+          codigo: 'IVA-WP-PRORATION-PARTIAL-REFERENCE',
+          severidad: 'bloqueante',
+          politica: CREDITABLE_PRORATION_POLICY,
+          mensaje:
+            `La política ${CREDITABLE_PRORATION_POLICY} pide la proporción del año ${year - 1} (art. 5-B LIVA) ` +
+            `y el mayor sólo tiene ese año del ${ledgerStart ?? '(sin pólizas)'} al ${year - 1}-12-31: unos meses ` +
+            `no son la proporción del año. Captura los cobros que faltan, o elige la del mes (art. 5 fr. V ` +
+            `inc. c). Si la entidad inició actividades ese año, el art. 5-B párrafo segundo pide la proporción ` +
+            `desde el mes de inicio hasta el mes que se calcula, que este papel de trabajo no calcula todavía.`,
+        });
+      }
+    }
+  }
+  return { method, defined: policy.defined, reference, acts, findings };
+}
+
 export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaWorkpaper> {
   const { tenantId, entityId, year, month } = opts;
   if (!Number.isInteger(month) || month < 1 || month > 12) {
@@ -2641,8 +2774,16 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     const rounding = await readFilingRounding(ctx, client);
     const exemptBase = (await getPolicy(ctx, 'diot_iva_exento_y_base', client)).value as PoliticaBaseExenta;
 
-    const charged = await chargedOfMonth(client, entityId, range);
+    // Decision review #1507: read once a month; the month a restored asset sale leaves the charged side.
+    const restoreIva = await readAssetSaleRestoreIva(ctx, client);
+    const charged = await chargedOfMonth(client, entityId, range, restoreIva.value);
     const findings: Hallazgo[] = [...charged.findings];
+    // #1511 · the same reading the DIOT makes of a bill line with no tax and no regime.
+    const unstatedRegime = unstatedRegimeTreatment(
+      (await getPolicy(ctx, 'diot_untaxed_line_without_regime', client)).value, findings
+    );
+    // Decision review #1505 · a sale by --proceeds declared `cfdi_to_follow`, its VAT pending until its CFDI is linked.
+    findings.push(...(await salesAwaitingCfdi(client, entityId, range)));
 
     // MNE-001-754: read once a month; under payment_month the facts name what they count apart from the ledger.
     const undoMonth = await readVendorUndoIvaMonth(ctx, client);
@@ -2664,6 +2805,7 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
         ivaPagado: h.ivaPagado,
         porcion: h.porcion,
         politicaBaseExenta: exemptBase,
+        unstatedRegime,
       });
       const split = withheldPolicy.value === 'after_remittance' ? splitWithheld(h, r.desglose) : null;
       const paid = split?.paid ?? r.desglose;
@@ -2723,59 +2865,48 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     tieOut(
       findings, 'IVA-WP-CHARGED-VS-LEDGER', 'IVA trasladado cobrado por tasa', 'iva_trasladado',
       ivaDelDesglose(charged.breakdown), net('iva_trasladado').negated(),
-      [...gapCauses(charged, receiptLedger, await reversedAfterCashing(client, ctx)), ...charged.noteCauses]
+      [...gapCauses(charged, receiptLedger, await reversedAfterCashing(client, ctx)), ...charged.noteCauses, ...charged.assetCauses]
     );
     tieOut(
       findings, 'IVA-WP-CREDITABLE-VS-LEDGER', 'IVA acreditable pagado por tasa', 'iva_acreditable', ivaDelDesglose(creditable), net('iva_acreditable'),
-      [...fees.causes, ...receivedNotes.causes, ...apartFromLedger.map((a) => ({ amount: new Decimal(a.iva), text: a.text })), ...withheldCauses]
+      [...fees.causes, ...receivedNotes.causes, ...apartFromLedger.map((a) => ({ amount: new Decimal(a.iva), text: a.text })), ...withheldCauses,
+        ...(await prorationClosesOfRange(client, ctx, range))]
     );
     // Debits only: the month's settlement or offset entry credits the account,
     // and a net movement would read as zero once it is posted.
     tieOut(findings, 'IVA-WP-WITHHELD-VS-LEDGER', 'IVA retenido que las ventas del mes registraron al emitirse', 'iva_retenido_a_favor (cargos)', charged.withheldPostedAtIssuance, ledger.iva_retenido_a_favor.debit);
 
-    const prorationPolicy = await getPolicy(ctx, CREDITABLE_PRORATION_POLICY, client);
-    const method = await readCreditableProration(ctx, client);
-    const reference = method === 'monthly' ? range : { desde: `${year - 1}-01-01`, hasta: `${year - 1}-12-31` };
-    const referenceSales = method === 'monthly' ? charged : await chargedOfMonth(client, entityId, reference);
-    const acts = actsOf(referenceSales.breakdown, referenceSales.notSubject, referenceSales.fixedAssetSales);
-    if (method === 'annual') {
-      findings.push(...referenceFindings(referenceSales.findings, year - 1));
-      if (acts.taxed.plus(acts.notTaxed).isZero()) {
-        findings.push({
-          codigo: 'IVA-WP-PRORATION-NO-REFERENCE',
-          severidad: 'bloqueante',
-          politica: CREDITABLE_PRORATION_POLICY,
-          mensaje:
-            `La política ${CREDITABLE_PRORATION_POLICY} pide la proporción del año ${year - 1} (art. 5-B LIVA) ` +
-            `y ese año no cobró ningún acto: no hay proporción con la cual acreditar. Elige la del mes ` +
-            `(art. 5 fr. V inc. c) o captura los cobros de ese año antes de declarar.`,
-        });
-      } else {
-        const { rows } = await client.query<{ first: string | null }>(
-          `SELECT to_char(MIN(entry_date), 'YYYY-MM-DD') AS first FROM journal_entries
-            WHERE entity_id = $1 AND status = 'posted'`,
-          [entityId]
-        );
-        const ledgerStart = rows[0]?.first ?? null;
-        if (!coversReferenceYear(ledgerStart, year - 1)) {
-          // Checked whether or not the partial year has exempt acts: with none,
-          // `prorate` returns null and the IVA would be credited whole in silence.
-          findings.push({
-            codigo: 'IVA-WP-PRORATION-PARTIAL-REFERENCE',
-            severidad: 'bloqueante',
-            politica: CREDITABLE_PRORATION_POLICY,
-            mensaje:
-              `La política ${CREDITABLE_PRORATION_POLICY} pide la proporción del año ${year - 1} (art. 5-B LIVA) ` +
-              `y el mayor sólo tiene ese año del ${ledgerStart ?? '(sin pólizas)'} al ${year - 1}-12-31: unos meses ` +
-              `no son la proporción del año. Captura los cobros que faltan, o elige la del mes (art. 5 fr. V ` +
-              `inc. c). Si la entidad inició actividades ese año, el art. 5-B párrafo segundo pide la proporción ` +
-              `desde el mes de inicio hasta el mes que se calcula, que este papel de trabajo no calcula todavía.`,
-          });
-        }
-      }
+    const reading = await proportionOfMonth(client, ctx, year, month, charged);
+    findings.push(...reading.findings);
+    const { method, reference } = reading;
+    // Decision review #1516: a bill's VAT takes the destinations of its lines' accounts (inc. a and b); the
+    // rest, and every fee or received note, goes by the proportion (inc. c).
+    const billContributions = creditableContributions.filter((c) => c.documentKind === 'bill');
+    const shares = await destinationSharesOfBills(client, entityId, billContributions.map((c) => c.documentId));
+    const classified = { taxedOnly: new Decimal(0), exemptOnly: new Decimal(0) };
+    for (const c of billContributions) {
+      const share = shares.get(c.documentId);
+      if (!share) continue;
+      const iva = new Decimal(ivaDelDesglose(c.breakdown));
+      classified.taxedOnly = classified.taxedOnly.plus(iva.times(share.taxedOnly));
+      classified.exemptOnly = classified.exemptOnly.plus(iva.times(share.exemptOnly));
     }
-    const proration = prorate(method, reference, acts, ivaDelDesglose(creditable));
-    if (proration) {
+    const proration = prorate(method, reference, reading.acts, ivaDelDesglose(creditable), classified);
+    if (proration?.destinations) {
+      findings.push({
+        codigo: 'IVA-WP-PRORATION-BY-DESTINATION',
+        severidad: 'aviso',
+        politica: CREDITABLE_PRORATION_POLICY,
+        mensaje: {
+          key: 'filing.workpaper.iva.finding_proration_by_destination',
+          params: {
+            ...proration.destinations, paid: proration.paid, factor: proration.factor, taxedActs: proration.taxedActs,
+            totalActs: proration.totalActs, from: reference.desde, to: reference.hasta, creditable: proration.creditable,
+            notCreditable: q4(new Decimal(proration.paid).minus(proration.creditable)),
+          },
+        },
+      });
+    } else if (proration) {
       findings.push({
         codigo: 'IVA-WP-PRORATION-OVER-ALL-PAID',
         severidad: 'aviso',
@@ -2783,19 +2914,22 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
         mensaje:
           `El IVA pagado del mes (${proration.paid}) se acredita en la proporción ${proration.factor} ` +
           `(${proration.taxedActs} de actos gravados de ${proration.totalActs}, del ${reference.desde} ` +
-          `al ${reference.hasta}): ${proration.creditable}. Se aplica a todo el IVA pagado porque el ` +
-          `mayor no distingue los gastos exclusivos de actos gravados (acreditables completos, art. 5 ` +
-          `fr. V inc. a) ni de exentos (no acreditables, inc. b): el acreditable queda sobrestimado por ` +
-          `un gasto sólo de actos exentos y subestimado por uno sólo de gravados. Tampoco quita los ` +
-          `valores que excluye el art. 5-C, salvo las ventas de activo fijo (fr. II). Revísalo antes de declarar; la parte no acreditable sigue ` +
+          `al ${reference.hasta}): ${proration.creditable}. Se aplica a todo el IVA pagado porque ninguna ` +
+          `cuenta de gasto dice si es exclusiva de actos gravados (acreditables completos, art. 5 ` +
+          `fr. V inc. a) o de exentos (no acreditables, inc. b): el acreditable queda sobrestimado por ` +
+          `un gasto sólo de actos exentos y subestimado por uno sólo de gravados; el administrador lo ` +
+          `declara con account set <cuenta> iva-credit=taxed_only|exempt_only. Ya quita los valores del ` +
+          `art. 5-C de activo fijo (fr. II), acciones (fr. IV), intereses y ganancia cambiaria (fr. VI) por ` +
+          `el código agrupador de su cuenta de ingresos. Revísalo antes de declarar; la parte no acreditable sigue ` +
           `en iva_acreditable.`,
       });
-      // NOTE: two follow-ups proposed in PR #537 (open points 6 and 7), with no
-      // issue yet: a close entry that moves the non-creditable share out of
-      // iva_acreditable, and the DIOT's `diot_creditable_iva_proportion` reading
-      // this proportion (today it offers only taxed_only/block, and refuses
-      // taxed_only when the ledger shows exempt revenue).
     }
+    // NOTE: the close draft of `iva-proration-close.ts` moves the
+    // non-creditable share out of iva_acreditable (decision review #1516);
+    // the tie-out above names it once posted. The DIOT
+    // reads the proportion through `proportionOfMonth` under
+    // `diot_creditable_iva_proportion = workpaper_proration` (MNE-001-1167),
+    // still over every vendor's VAT paid.
 
     const noPrior: IvaWorkpaperFigures = {
       charged: charged.breakdown,
@@ -2823,7 +2957,7 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     return {
       period: { year, month, ...range },
       rounding: { key: FILING_ROUNDING_POLICY, value: rounding, defined: roundingPolicy.defined },
-      proration: { key: CREDITABLE_PRORATION_POLICY, value: method, defined: prorationPolicy.defined },
+      proration: { key: CREDITABLE_PRORATION_POLICY, value: method, defined: reading.defined },
       figures,
       contributions: { charged: charged.contributions, creditable: creditableContributions },
       settlement: blockedBy.length > 0 ? null : settleIva(figures, rounding),

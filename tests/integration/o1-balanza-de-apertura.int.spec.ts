@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
+import Decimal from 'decimal.js';
+import { crearInquilino, crearEntidadHermana, reopenOpeningMonth, closeReopenedOpeningMonths, type Fixture } from './helpers/tenant-fixture.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import {
   createJournalEntry,
@@ -9,6 +10,7 @@ import {
 import { JournalEntryType } from '../../src/types/index.js';
 import { setAccountRole } from '../../src/services/accounting/account-roles-service.js';
 import { arReconcile } from '../../src/services/ar/ar-controls.js';
+import { getAgedReceivables } from '../../src/services/reporting/report-service.js';
 import { voidInvoice } from '../../src/services/ar/invoice-service.js';
 import { recordCustomerPayment, recordVendorPayment } from '../../src/services/payments/payment-service.js';
 import { apReconcile } from '../../src/services/ap/ap-controls.js';
@@ -189,6 +191,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await closeReopenedOpeningMonths();
   await drainAttestations(3000);
   await closeDatabase();
 });
@@ -305,7 +308,7 @@ describe('CxC y CxP: documento a documento, jamás agregados', () => {
 // ============================================================
 
 describe('la apertura se carga al primer día del ejercicio', () => {
-  it('un asiento de AJUSTE, al 1 de enero, con su source_type y cuadrado', async () => {
+  it('un asiento de AJUSTE, al 31 de diciembre que cierra (MNE-001-1216), con su source_type y cuadrado', async () => {
     await pointControlRolesAtMigratedAccounts(f);
     const r = await importOpeningBalance(ctxDe(f), {
       entityId: f.entityId,
@@ -317,6 +320,7 @@ describe('la apertura se carga al primer día del ejercicio', () => {
     expect(r.findings.filter((x) => x.severidad === 'bloquea')).toEqual([]);
     expect(r.escrito).toBe(true);
     expect(r.fecha).toBe('2026-01-01');
+    expect(r.entryDate).toBe('2025-12-31');
     expect(r.totalDebe).toBe(r.totalHaber);
 
     const asiento = await query<{
@@ -333,7 +337,7 @@ describe('la apertura se carga al primer día del ejercicio', () => {
       entry_type: 'adjusting',
       source_type: 'opening_balance',
       status: 'posted',
-      entry_date: '2026-01-01',
+      entry_date: '2025-12-31',
       reference: `${RFC}202512B`,
     });
     expect(asiento.rows[0].total_debits).toBe(asiento.rows[0].total_credits);
@@ -386,7 +390,7 @@ describe('la apertura se carga al primer día del ejercicio', () => {
     expect(rastro.rows).toHaveLength(1);
     expect(rastro.rows[0].new_values).toMatchObject({
       fiscal_year: 2026,
-      entry_date: '2026-01-01',
+      entry_date: '2025-12-31',
       origen: 'xml-sat:BalanzaComprobacion:2025-12',
       documentos_de_auxiliar: 4,
     });
@@ -556,6 +560,8 @@ describe('a reversed opening can be loaded again', () => {
     // so the index still counted it and the advice «void it and run again»
     // could not be followed.
     await voidJournalEntry(first.asiento?.id ?? '', own.userId, 'wrong source file');
+    // MNE-001-1216: the opening closes a sealed 2025; reloading it reopens its December.
+    await reopenOpeningMonth(own);
     const second = await load();
     expect(second.findings.map((x) => x.regla)).not.toContain('APE-YA-CARGADA');
     expect(second.escrito).toBe(true);
@@ -941,6 +947,51 @@ describe('MNE-001-022: open receivables come in as invoices with the opening', (
     expect(opening.rows[0].reversed_by_entry_id).toBeNull();
     expect((await arReconcile(own.entityId)).delta).toBe('0.00');
   });
+
+  // #1510: invoice A (10,000.00) and B (5,000.00); the reload brings A alone.
+  it('a reload that no longer brings a document voids its untouched invoice: aging at 10,000.00 and ar reconcile ties', async () => {
+    const { own } = await migrated('#1510 reload drops B');
+    const withReceivables = (total: string, docs: OpeningDocument[]) => {
+      const others = AUXILIAR.filter((d) => d.cuenta !== '105-001');
+      const assets = new Decimal(total).plus(220000).toFixed(2);
+      const retained = new Decimal(total).plus(103000).toFixed(2);
+      const equity = new Decimal(total).plus(203000).toFixed(2);
+      return importOpeningBalance(ctxDe(own), {
+        entityId: own.entityId,
+        xml: balanzaDeOrigen({ '105-001': total, '105': total, '100': assets, '304': retained, '300': equity }),
+        userId: own.userId,
+        documentos: [...docs, ...others],
+      });
+    };
+    const a = { ...AUXILIAR[0], importe: '10000.00' };
+    const b = { ...AUXILIAR[1], importe: '5000.00' };
+    const first = await withReceivables('15000.00', [a, b]);
+    expect(first.findings.filter((x) => x.severidad === 'bloquea')).toEqual([]);
+    expect(first.escrito).toBe(true);
+    await voidJournalEntry(first.asiento?.id ?? '', own.userId, 'B was collected before the cutoff');
+    // MNE-001-1216: the opening closes a sealed 2025; reloading it reopens its December.
+    await reopenOpeningMonth(own);
+
+    const second = await withReceivables('10000.00', [a]);
+    expect(second.escrito).toBe(true);
+    const invoices = await query<{ invoice_number: string; status: string; amount_due: string; je: string }>(
+      `SELECT invoice_number, status, amount_due::text AS amount_due, journal_entry_id::text AS je
+         FROM invoices WHERE entity_id = $1 ORDER BY invoice_number COLLATE "C"`,
+      [own.entityId]
+    );
+    expect(invoices.rows).toEqual([
+      { invoice_number: 'A-123', status: 'sent', amount_due: '10000.0000', je: second.asiento?.id },
+      { invoice_number: 'A-456', status: 'void', amount_due: '0.0000', je: first.asiento?.id },
+    ]);
+    const aging = await getAgedReceivables(own.entityId, { asOfDate: '2026-01-31' });
+    expect(new Decimal(aging.total_book_amount_due).toFixed(2)).toBe('10000.00');
+    const ar = await arReconcile(own.entityId);
+    expect([ar.control_balance, ar.delta]).toEqual(['10000.00', '0.00']);
+    expect(second.findings.find((x) => x.regla === 'APE-CXC-ANULA-HUERFANAS')?.messageKey?.params).toEqual({
+      count: 1,
+      documents: 'A-456 (Bravo Servicios SC)',
+    });
+  });
 });
 
 // ============================================================
@@ -1187,6 +1238,8 @@ describe('MNE-001-023: open payables come in as bills with the opening', () => {
     const first = await load(own);
     expect(first.escrito).toBe(true);
     await voidJournalEntry(first.asiento?.id ?? '', own.userId, 'wrong vendor name');
+    // MNE-001-1216: the opening closes a sealed 2025; reloading it reopens its December.
+    await reopenOpeningMonth(own);
     const renamed = AUXILIAR.map((d) =>
       d.documento === 'F-88' ? { ...d, contraparte: 'Tornillos Industriales SA de CV' } : d
     );

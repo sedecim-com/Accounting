@@ -25,6 +25,15 @@ import type { FilingStatus } from '../../tax-engine/tax-engine.interface.js';
 //    for pay periods before the effective date of the new form.» «Caution: A
 //    Form W-4 that makes a change for the next calendar year won’t take effect
 //    in the current calendar year.»
+//  · Nonresident alien status (#1515). Pub 15-T (2027), «Substitute Submissions
+//    of Form W-4», https://www.irs.gov/pub/irs-pdf/p15t.pdf (read 2026-12-16):
+//    «Field required for nonresident alien status. You must provide a field for
+//    nonresident aliens to enter nonresident alien status.» Pub 15 (2026),
+//    section 9, «Nonresident alien employee’s Form W-4»: nonresident aliens are
+//    required to «Not claim exemption from income tax withholding (even if they
+//    meet both of the conditions […])» and to «Request withholding as if they’re
+//    single, regardless of their actual filing status». The FIT refuses a worker
+//    so marked until the adjustment of Pub 15-T is applied (fit-calculator.ts).
 // ============================================================
 
 /** The filing statuses of Step 1(c) (line 3 of a 2019-or-earlier form: single or married_jointly). */
@@ -41,6 +50,7 @@ const W4_FIELDS = {
   extra_withholding: 'amount', // Step 4(c); line 6 of a 2019-or-earlier form
   allowances: 'count', // line 5 of a 2019-or-earlier form
   exempt: 'boolean', // «Exempt from withholding», below Step 4(c); line 7 of a 2019-or-earlier form
+  nonresident_alien: 'boolean', // the field Pub 15-T requires for nonresident alien status («NRA» below Step 4(c))
   effective_from: 'date', // the day the employer puts the form into effect (Pub 15 section 9)
 } as const;
 
@@ -57,6 +67,7 @@ export interface FormW4 {
   extra_withholding?: number;
   allowances?: number;
   exempt?: boolean;
+  nonresident_alien?: boolean;
   effective_from?: string;
 }
 
@@ -104,11 +115,14 @@ export interface W4Reading {
   checked: boolean;
   /** The day the form takes effect: the later of `effective_from` and 1 January of its year; undefined = from hire. */
   inEffectFrom: string | undefined;
+  /** The employee entered nonresident alien status (Pub 15-T): the FIT needs the adjustment of its Table 1 or 2. */
+  nonresidentAlien: boolean;
 }
 
 /**
  * The rules that tie the fields together, for the capture and for the FIT:
- * the fields a worksheet line reads (part 1), the 2019-or-earlier form, and an
+ * the fields a worksheet line reads (part 1), the 2019-or-earlier form, a
+ * nonresident alien's form (no exemption, single; #1515), and an
  * exemption claim (`exempt`, the form's or `employees.is_exempt_fit`), which
  * leaves Steps 2 to 4 blank and says its year. `filingStatus` is the status the
  * worksheet will use. Each refusal is a 422 by key.
@@ -122,7 +136,7 @@ export function readW4(w4: Record<string, unknown>, filingStatus: FilingStatus, 
   };
   const formYear = whole('form_year');
   const allowances = whole('allowances');
-  for (const field of ['multiple_jobs_box', 'exempt'] as const) {
+  for (const field of ['multiple_jobs_box', 'exempt', 'nonresident_alien'] as const) {
     const value = w4[field];
     if (value !== undefined && value !== null && typeof value !== 'boolean') throw invalidW4Field(field, value);
   }
@@ -145,6 +159,13 @@ export function readW4(w4: Record<string, unknown>, filingStatus: FilingStatus, 
     throw invalidW4Field('allowances', allowances);
   }
 
+  // Pub 15 section 9: a nonresident alien may not claim exemption, and withholds as single.
+  const nonresidentAlien = w4.nonresident_alien === true;
+  if (nonresidentAlien && exempt) throw new AppError(422, 'FIT_W4_NRA_EXEMPT', { key: 'error.FIT_W4_NRA_EXEMPT' });
+  if (nonresidentAlien && filingStatus !== 'single') {
+    throw new AppError(422, 'FIT_W4_NRA_FILING_STATUS', { key: 'error.FIT_W4_NRA_FILING_STATUS', params: { status: filingStatus } });
+  }
+
   if (exempt) {
     const filled = STEPS_AN_EXEMPT_FORM_LEAVES_BLANK.find((f) => ![undefined, null, false, 0].includes(w4[f] as never));
     if (filled) throw new AppError(422, 'FIT_W4_EXEMPT_WITH_STEPS', { key: 'error.FIT_W4_EXEMPT_WITH_STEPS', params: { field: filled } });
@@ -156,7 +177,7 @@ export function readW4(w4: Record<string, unknown>, filingStatus: FilingStatus, 
   const yearStart = formYear === undefined ? undefined : `${formYear}-01-01`;
   const from = typeof effective === 'string' ? effective : undefined;
   const inEffectFrom = from && yearStart ? (from > yearStart ? from : yearStart) : (from ?? yearStart);
-  return { formYear, pre2020, allowances, checked: !pre2020 && w4.multiple_jobs_box === true, inEffectFrom };
+  return { formYear, pre2020, allowances, checked: !pre2020 && w4.multiple_jobs_box === true, inEffectFrom, nonresidentAlien };
 }
 
 /**

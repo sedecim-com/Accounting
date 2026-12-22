@@ -2,8 +2,10 @@ import Decimal from 'decimal.js';
 import { query, currentTenant } from '../../database/connection.js';
 import { ValidationError } from '../../utils/errors.js';
 import { getPolicy } from '../policy/policy-service.js';
+import { ASSET_DISPOSAL_PRODUCER } from '../assets/asset-disposal-link.js';
 import {
   LEDGER_SCALE,
+  queryAssetDisposalMovements,
   queryEntryEffectByCounterpart,
   queryOpeningAndMovement,
   type EntryEffectByCounterpartRow,
@@ -370,10 +372,18 @@ export async function movimientoRealDeEfectivo(
  * Es la misma decisión que el estado toma para armarse, hecha aquí desde
  * fuera. Que las dos coincidan no está garantizado, y por eso lo que sale de
  * aquí es una lista de sospechosos y no un veredicto.
+ *
+ * Decision review #1504 · the statement's rule for an asset disposal, here
+ * too: in an entry that disposed of an asset (`disposal`), the accumulated
+ * depreciation released and the gain or loss are investing, with the cost;
+ * outside one, the gain or loss is operating and a contra-asset a non-cash
+ * item of operating, as `clasificarCuenta` says.
  */
-function categoriaDe(f: EntryEffectByCounterpartRow): CategoriaProbable {
+function categoriaDe(f: EntryEffectByCounterpartRow, disposal: boolean): CategoriaProbable {
   const tipo = f.counterpart_type;
-  if (tipo === 'revenue' || tipo === 'expense') return 'operacion';
+  const result = tipo === 'revenue' || tipo === 'expense';
+  if (disposal && (result || tipo === 'contra_asset')) return 'inversion';
+  if (result || tipo === 'contra_asset') return 'operacion';
   if (f.counterpart_role === 'cxc' || f.counterpart_role === 'cxp') return 'operacion';
   if (f.counterpart_role === 'activo_fijo' || f.counterpart_role === 'depreciacion_acumulada') {
     return 'inversion';
@@ -442,7 +452,21 @@ export async function sospechososDelResiduo(
     endDate: opts.endDate,
     limit: opts.limite * 4,
   });
-  const categories = rows.map(categoriaDe);
+  // Which of these entries disposed of an asset: asked only when a result or
+  // a contra-asset counterpart could change section for it.
+  const disposals = rows.some((f) => ['revenue', 'expense', 'contra_asset'].includes(f.counterpart_type))
+    ? new Set(
+        (
+          await queryAssetDisposalMovements(entityId, {
+            startDate: opts.startDate,
+            endDate: opts.endDate,
+            excludeAccountIds: opts.cuentas,
+            producer: ASSET_DISPOSAL_PRODUCER,
+          })
+        ).map((l) => l.entry_number)
+      )
+    : new Set<string>();
+  const categories = rows.map((f) => categoriaDe(f, disposals.has(f.entry_number)));
   // The fixed-asset question only changes an investing row, so without one it
   // is not asked.
   const inFixedAssets = categories.includes('inversion') && (await fixedAssetsMovedInPeriod(entityId, opts));

@@ -2,10 +2,11 @@ import Decimal from 'decimal.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import { v4 as uuidv4 } from 'uuid';
 import { query, withTransaction } from '../../database/connection.js';
-import { NotFoundError, ValidationError, AccountingError } from '../../utils/errors.js';
+import { NotFoundError, ValidationError, AccountingError, ErrorCodes } from '../../utils/errors.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { createJournalEntry } from './posting.js';
 import { validateJournalEntry } from './validation.js';
+import { judgeSoftClosedPosting } from './soft-close-posting.js';
 import { resolveAccount } from './account-service.js';
 import { convertirImporte, minorUnitDecimals, DEFAULT_FUNCTIONAL_CURRENCY } from '../fx/conversion.js';
 import type { TranslationKey } from '../../i18n/index.js';
@@ -595,6 +596,7 @@ export async function checkDraftDocument(
     entry_type: (input.type ?? 'standard') as JournalEntryType,
     entity_id: input.entityId,
     fiscal_period_id: period.rows[0].id,
+    entry_date: input.date,
     description: input.description ?? '',
     status: 'draft',
   } as unknown as JournalEntry;
@@ -808,18 +810,28 @@ export async function previewEntryPosting(entityId: string, ref: string): Promis
   );
   const endingDe = new Map(saldos.rows.map((r) => [r.account_id, r.ending]));
 
-  const periodo = await query<{ period_name: string; status: string }>(
-    `SELECT period_name, status FROM fiscal_periods WHERE id = $1 AND entity_id = $2`,
+  const periodo = await query<{ period_name: string; status: string; tenant_id: string }>(
+    `SELECT fp.period_name, fp.status, le.tenant_id
+       FROM fiscal_periods fp JOIN legal_entities le ON le.id = fp.entity_id
+      WHERE fp.id = $1 AND fp.entity_id = $2`,
     [entry.fiscal_period_id, entityId]
   );
 
   const advertencias: string[] = [];
   const estadoPeriodo = periodo.rows[0]?.status;
-  // La MISMA regla que bloquearPeriodoParaPostear: solo hard_close/locked
-  // rechazan el posteo — avisar «fallará» sobre un periodo future sería
-  // prometer un candado que el motor no tiene.
+  // The same rule as bloquearPeriodoParaPostear: hard_close and locked
+  // refuse, soft_close refuses what `soft_close_posting` does not take
+  // (MNE-001-868), and a future period only warns: saying «will fail» there
+  // would promise a lock the engine does not have.
   if (estadoPeriodo === 'hard_close' || estadoPeriodo === 'locked') {
     advertencias.push(`el periodo está ${estadoPeriodo}: aplicar fallará`);
+  } else if (estadoPeriodo === 'soft_close') {
+    try {
+      await judgeSoftClosedPosting({ tenantId: periodo.rows[0].tenant_id, entityId }, periodo.rows[0], entry);
+    } catch (e) {
+      if (!(e instanceof AccountingError)) throw e;
+      advertencias.push('the period is soft_close and `soft_close_posting` does not take this entry: posting will fail');
+    }
   }
   const totalD = [...porCuenta.values()].reduce((s, a) => s.plus(a.d), new Decimal(0));
   const totalC = [...porCuenta.values()].reduce((s, a) => s.plus(a.c), new Decimal(0));
@@ -931,10 +943,30 @@ export async function updateDraftEntry(
     if (patch.description !== undefined) { sets.push(`description = $${i++}`); params.push(patch.description); }
     if (patch.reference !== undefined) { sets.push(`reference = $${i++}`); params.push(patch.reference); }
     if (patch.notes !== undefined) { sets.push(`notes = $${i++}`); params.push(patch.notes); }
+    let newPeriodId: string | null = null;
     if (patch.date !== undefined) {
       if (!DATE_RE.test(patch.date)) throw new ValidationError(`"${patch.date}" is not a date as YYYY-MM-DD.`);
-      sets.push(`entry_date = $${i++}`);
-      params.push(patch.date);
+      // #1503 · The period follows the date (RCFF art. 33 apartado B fr. I: the
+      // entry belongs to the month of the operation). Posting locks and
+      // accumulates by `fiscal_period_id`, so writing the date alone booked a
+      // draft moved to February into January, and one moved into a closed
+      // month into the old open one. Same rule as createJournalEntry (first
+      // period covering the day that is not hard_close/locked); the entry's own
+      // period wins when it still covers the day, so a draft booked into the
+      // year-end adjustment period on December 31 stays there.
+      const period = await client.query<{ id: string }>(
+        `SELECT id FROM fiscal_periods
+          WHERE entity_id = $1 AND start_date <= $2::date AND end_date >= $2::date
+            AND status NOT IN ('hard_close', 'locked')
+          ORDER BY (id = $3) DESC, period_number ASC LIMIT 1`,
+        [entityId, patch.date, entry.fiscal_period_id]
+      );
+      if (period.rows.length === 0) {
+        throw new AccountingError(ErrorCodes.PERIOD_CLOSED, { key: 'error.PERIOD_CLOSED.no_open_period' });
+      }
+      newPeriodId = period.rows[0].id;
+      sets.push(`entry_date = $${i++}`, `fiscal_period_id = $${i++}`);
+      params.push(patch.date, newPeriodId);
     }
     if (sets.length > 0) {
       // journal_entries no lleva updated_at (001): el rastro temporal de la
@@ -986,12 +1018,18 @@ export async function updateDraftEntry(
       action: 'update',
       entityType: 'journal_entries',
       entityId: entry.id,
-      oldValues: { description: entry.description, reference: entry.reference },
+      oldValues: {
+        description: entry.description,
+        reference: entry.reference,
+        ...(patch.date !== undefined
+          ? { entry_date: toCalendarDate(entry.entry_date), fiscal_period_id: entry.fiscal_period_id }
+          : {}),
+      },
       newValues: {
         ...(patch.description !== undefined ? { description: patch.description } : {}),
         ...(patch.reference !== undefined ? { reference: patch.reference } : {}),
         ...(patch.lines !== undefined ? { lines_replaced: patch.lines.length } : {}),
-        ...(patch.date !== undefined ? { entry_date: patch.date } : {}),
+        ...(patch.date !== undefined ? { entry_date: patch.date, fiscal_period_id: newPeriodId } : {}),
       },
     });
 

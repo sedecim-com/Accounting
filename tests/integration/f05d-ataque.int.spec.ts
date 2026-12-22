@@ -661,6 +661,51 @@ describe('ataque: la comisión y el interés', () => {
     }
   });
 
+  it('#1501: the ISR the bank’s CFDI states books the interest at 8,333.33, not at a rate on the interest', async () => {
+    // July: 7,583.33 credited net; the CFDI states 750.00 withheld, the LIF
+    // 0.90 % on 1,000,000.00 of capital for one month (LISR art. 54). The
+    // retired --rate 0.009 applied to the interest booked 7,652.20 and 68.87.
+    const account = await nuevaCuenta(A, 'Inversion 1501');
+    const credit = await mov(account, '2026-07-31', '7583.33', 'interest', 'rendimiento de julio');
+    const r = await contabilizarIntereses(A.entityId, account, {
+      periodo: '2026-07',
+      retencion: { modo: 'declarada', withheld: '750.00' },
+      userId: A.userId,
+    });
+    expect(r.contabilizados).toHaveLength(1);
+    expect(r.totales).toEqual({ bruto: '8333.3300', retencion: '750.0000', neto: '7583.3300' });
+
+    const lines = (await asientoPorOrigen(A.entityId, 'bank_interest', credit))?.lineas ?? [];
+    expect(descuadre(lines)).toBe('0.0000');
+    const codeOf = async (id: string): Promise<string> =>
+      (await query<{ code: string }>(`SELECT code FROM accounts WHERE id = $1`, [id])).rows[0].code;
+    const glId = (
+      await query<{ gl_account_id: string }>(`SELECT gl_account_id FROM bank_accounts WHERE id = $1`, [account])
+    ).rows[0].gl_account_id;
+    expect(importeEn(lines, await codeOf(glId))?.debit).toBe('7583.3300');
+    expect(importeEn(lines, await codeOf(A.roles.isr_retenido_a_favor))?.debit).toBe('750.0000');
+    expect(importeEn(lines, await codeOf(A.roles.producto_financiero))?.credit).toBe('8333.3300');
+  });
+
+  it('#1501: one declared withholding over two credits is refused, and neither is posted', async () => {
+    const account = await nuevaCuenta(A, 'Inversion 1501 dos abonos');
+    const first = await mov(account, '2026-07-15', '100', 'interest', 'primera quincena');
+    const second = await mov(account, '2026-07-31', '200', 'interest', 'segunda quincena');
+    await expect(
+      contabilizarIntereses(A.entityId, account, {
+        periodo: '2026-07',
+        retencion: { modo: 'declarada', withheld: '30.00' },
+        userId: A.userId,
+      })
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    const n = await query<{ n: string }>(
+      `SELECT COUNT(*)::text AS n FROM journal_entries
+        WHERE entity_id = $1 AND source_type = 'bank_interest' AND source_id::text = ANY($2::text[])`,
+      [A.entityId, [first, second]]
+    );
+    expect(n.rows[0].n).toBe('0');
+  });
+
   it('el mayor es inmutable: los asientos de tesorería no se editan ni se borran', async () => {
     const asiento = await asientoPorOrigen(A.entityId, 'bank_fee', movComision);
     await expect(

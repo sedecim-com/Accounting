@@ -18,8 +18,8 @@ import { ValidationError } from '../../src/utils/errors.js';
 //
 // The vendor side already refuses the equivalent case, and `accounting.md` says
 // the rule out loud for AR: nothing records dollars as pesos (the collection of
-// a foreign-currency invoice converts, and cash it would leave on account
-// refuses with FX_AR_ON_ACCOUNT_NOT_WIRED). The advance is the door where that
+// a foreign-currency invoice converts, and since MNE-001-955 part 3 so does the
+// cash it leaves on account, at its rate). The advance is the door where that
 // promise was not kept.
 //
 // Refusing is the whole fix. Converting would mean choosing a rate and a

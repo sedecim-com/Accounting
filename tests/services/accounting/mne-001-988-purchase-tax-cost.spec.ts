@@ -44,8 +44,8 @@ const bill = (over: Partial<Bill> = {}): Bill =>
     ...over,
   }) as unknown as Bill;
 
-const line = (n: number, amount: string, account: string): BillLine =>
-  ({ line_number: n, description: `Line ${n}`, line_amount: amount, account_id: account }) as unknown as BillLine;
+const line = (n: number, amount: string, account: string, tax?: string): BillLine =>
+  ({ line_number: n, description: `Line ${n}`, line_amount: amount, account_id: account, tax_amount: tax }) as unknown as BillLine;
 
 /** The posted lines as `account debit/credit`. */
 const posted = (): string[] =>
@@ -87,6 +87,21 @@ describe('spreadTaxOverLines', () => {
     expect(spreadTaxOverLines(['1.00', '1.00', '1.00'], '0.05', 2, 'B')).toEqual(['0.0100', '0.0200', '0.0200']);
   });
 
+  // MNE-001-1057: 1,000.00 taxed 82.50 and 500.00 exempt. By amount the exempt line took 27.50 it
+  // never caused (82.50 × 500 / 1,500); by each line's own tax it takes none.
+  it('weighs each line by its own tax when the lines state one: 82.50 and 0.00, not 55.00 and 27.50', () => {
+    expect(spreadTaxOverLines(['1000.00', '500.00'], '82.50', 2, 'B', ['82.50', '0'])).toEqual(['82.5000', '0.0000']);
+    expect(spreadTaxOverLines(['1000.00', '500.00'], '82.50', 2, 'B')).toEqual(['55.0000', '27.5000']);
+  });
+
+  it('by line tax the cent goes to the line with the most tax, and lines that state none fall back to their amounts', () => {
+    // 10.00 over taxes of 1.00, 2.00 and 0.00: 3.33 and 6.67 (6.666… → 6.67, 3.333… → 3.33), exact.
+    expect(spreadTaxOverLines(['100.00', '100.00', '100.00'], '10.00', 2, 'B', ['1.00', '2.00', '0'])).toEqual(['3.3300', '6.6700', '0.0000']);
+    // 10.01 over equal taxes: 5.005 → 5.01 twice is 10.02; the first of the largest gives back the cent.
+    expect(spreadTaxOverLines(['50.00', '300.00'], '10.01', 2, 'B', ['5.00', '5.00'])).toEqual(['5.0000', '5.0100']);
+    expect(spreadTaxOverLines(['100.00', '300.00'], '10.00', 2, 'B', ['0', '0'])).toEqual(['2.5000', '7.5000']);
+  });
+
   it('refuses by key a document whose lines add up to nothing', () => {
     expect(() => spreadTaxOverLines(['0'], '5.00', 2, 'BILL-9')).toThrow(
       expect.objectContaining({ code: 'PURCHASE_TAX_WITHOUT_BASE', message: expect.stringMatching(/^BILL-9 carries 5\.00 of tax/) as string })
@@ -118,6 +133,16 @@ describe('bill approve on a United States entity', () => {
       'u'
     );
     expect(posted()).toEqual(['acct:cxp 0/2706.2500', 'acct:1220 2165.0000/0', 'acct:6100 541.2500/0']);
+  });
+
+  it('MNE-001-1057 · 1,000.00 taxed 82.50 and 500.00 exempt: DR 6100 1,082.50 · DR 6200 500.00, not 1,055.00 and 527.50', async () => {
+    await postBillEntry(
+      client(),
+      bill({ subtotal: '1500.0000', tax_amount: '82.5000', total_amount: '1582.5000' }),
+      [line(1, '1000.0000', 'acct:6100', '82.5000'), line(2, '500.0000', 'acct:6200', '0.0000')],
+      'u'
+    );
+    expect(posted()).toEqual(['acct:cxp 0/1582.5000', 'acct:6100 1082.5000/0', 'acct:6200 500.0000/0']);
   });
 
   it('in another currency the share rides on the line before converting: CAD 1,000.00 + 50.00 at 13.50 is 14,175.00 both sides', async () => {

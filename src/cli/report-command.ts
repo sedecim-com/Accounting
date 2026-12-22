@@ -25,7 +25,7 @@ import {
 } from '../services/reporting/materialized-view-service.js';
 import { resolveAccount } from '../services/accounting/account-service.js';
 import { getLanguage, t } from '../i18n/index.js';
-import { reportGroupLabel, reportSectionLabel, reportSubsectionLabel } from '../i18n/report-labels.js';
+import { reportGroupLabel, reportSectionLabel, reportSubsectionLabel, unsweptPriorYearsWarning } from '../i18n/report-labels.js';
 
 // ============================================================
 // A REPORT LABEL IS COMPOSED WHEN PRINTED, NOT WHEN THE ROW IS BUILT
@@ -183,7 +183,7 @@ function balanceSheetRows(bs: BalanceSheetReport): Row[] {
         section: section.key, category: sub.key, code: '',
         name: '', amount: sub.total, line: 'subtotal',
       });
-      // Earned capital spans three subsections (NIF C-11): its total
+      // Earned capital spans several subsections (NIF C-11): its total
       // follows the last of them. Its own `line`, so a script that sums
       // the subtotals does not count it twice (MNE-001-652).
       if (section === bs.equity && sub.key === bs.earned_capital.subsections.at(-1)) {
@@ -557,6 +557,8 @@ export function registerReportCommand(program: Command, deps: ReportCommandDeps)
         idField: 'code',
         labelled: { section: sectionOf, category: categoryOrGroupOf, name: balanceSheetName },
       });
+      // An earlier year's result still unswept is its own line, and named (#1504).
+      if (bs.unswept_prior_years) warn(unsweptPriorYearsWarning(bs.unswept_prior_years));
 
       // The accounting identity, enforced rather than explained away.
       //

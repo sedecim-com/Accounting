@@ -52,7 +52,8 @@ let program: Command;
 let violations: ReturnType<typeof auditProgram>;
 const risks = new Map<string, ReturnType<typeof riskOf>>();
 
-const LEAVES = ['prepaid create', 'prepaid list', 'prepaid show', 'prepaid run'];
+// MNE-001-888 added `cancel`, which leaves a draft for `mnemosine review`.
+const LEAVES = ['prepaid create', 'prepaid list', 'prepaid show', 'prepaid run', 'prepaid cancel'];
 
 beforeAll(() => {
   program = new Command('mnemosine');
@@ -91,7 +92,7 @@ describe('the rulebook', () => {
     }
   });
 
-  it('ships exactly the four leaves and no invented surface', () => {
+  it('ships exactly the five leaves and no invented surface', () => {
     const hojas: string[] = [];
     const walk = (cmd: Command, prefix: string[]) => {
       const path = [...prefix, cmd.name()];

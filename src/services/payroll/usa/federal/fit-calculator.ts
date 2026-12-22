@@ -138,6 +138,17 @@ export class UsFederalFitCalculator implements ITaxCalculator {
         params: { effective: form.inEffectFrom, payDate: payDay },
       });
     }
+    // A nonresident alien is withheld on the wages plus the amount of Pub 15-T's Table 1 or 2
+    // («Withholding Adjustment for Nonresident Alien Employees», entered on line 1a). Those
+    // amounts are not loaded yet, and Worksheet 1A without them withholds as a resident: too
+    // little, with nothing to tell it apart. So the FIT is refused by key (#1515).
+    // TODO(#1515): load the Table 1 and Table 2 amounts per year and add them to line 1a.
+    if (form.nonresidentAlien) {
+      throw new AppError(422, 'FIT_NRA_ADJUSTMENT_NOT_APPLIED', {
+        key: 'error.FIT_NRA_ADJUSTMENT_NOT_APPLIED',
+        params: { payDate: payDay },
+      });
+    }
     let exemptionNote = '';
     if (exempt) {
       // Pub 15-T: «shall have no federal income tax withheld»; Pub 15 §9: the claim holds for the

@@ -2,6 +2,15 @@ import Decimal from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
 import { query } from '../database/connection.js';
 import { getExternalAdapter } from '../services/integrations/accounting/registry.js';
+import {
+  loadOpeningAccounts,
+  resolveSubledgerKind,
+  subledgerKindOfGroupingCode,
+  type OpeningAccountRow,
+  type SubledgerKind,
+} from '../services/accounting/opening-balance.js';
+import { addCalendarDays } from '../utils/calendar-date.js';
+import { ValidationError } from '../utils/errors.js';
 import { createDraft, approveDraft, type Reviewer, type DraftPayload } from './draft-service.js';
 import type { AgentContext } from './context.js';
 
@@ -12,8 +21,12 @@ import type { AgentContext } from './context.js';
 //      are missing from the local chart of accounts (type/normal
 //      balance inferred from the MX code) and the opening
 //      journal entry lines.
+//      A balance on a receivable or payable control account is
+//      refused (#1510): it needs its open documents, which only
+//      `opening-balance import --subledger` carries.
 //   2. EXECUTE: creates the missing accounts and the opening
-//      journal entry as a DRAFT (same single path to the ledger);
+//      journal entry as a DRAFT (same single path to the ledger),
+//      dated the day after the cutoff;
 //      with postNow it is approved/posted immediately via
 //      approveDraft.
 //   3. VERIFICATION: external_diff_trial_balance must report 0
@@ -57,6 +70,12 @@ export interface OnboardingPlan {
   provider: string;
   startDate: string;
   cutoffDate: string;
+  /**
+   * The date of the opening entry: the day after the cutoff. The cutoff day
+   * closes the previous books; the new ones open the next day, as the Anexo 24
+   * opening opens on the first day after its trial balance (`dayAfterCutoff`).
+   */
+  entryDate: string;
   reference: string;
   remoteAccounts: number;
   existingAccounts: number;
@@ -108,11 +127,9 @@ export async function planOnboarding(
   const adapter = await getExternalAdapter(ctx, provider);
   const remote = await adapter.getTrialBalance(startDate, cutoffDate);
 
-  const local = await query<{ code: string }>(
-    `SELECT code FROM accounts WHERE entity_id = $1`,
-    [ctx.entityId]
-  );
-  const localCodes = new Set(local.rows.map((r) => r.code));
+  const local = new Map((await loadOpeningAccounts(ctx.entityId)).map((a) => [a.code, a]));
+  const localCodes = new Set(local.keys());
+  const controlBalances: string[] = [];
 
   const seen = new Set<string>();
   const accountsToCreate: InferredAccount[] = [];
@@ -134,6 +151,9 @@ export async function planOnboarding(
 
     const balance = new Decimal(row.ending_balance).toDecimalPlaces(2);
     if (balance.isZero()) continue;
+    if (controlKindOf(row.account_code, local) !== null) {
+      controlBalances.push(`${row.account_code} ${balance.abs().toFixed(2)}`);
+    }
     const description = `Opening balance ${row.account_name || row.account_code}`;
     if (balance.greaterThan(0)) {
       openingLines.push({ account_code: row.account_code, debit: balance.toNumber(), description });
@@ -144,11 +164,24 @@ export async function planOnboarding(
     }
   }
 
+  // NOTE (#1510): an aggregate receivable or payable has no invoice or bill
+  // behind it, so collecting or paying it later moves nothing of the IVA the
+  // previous system parked (LIVA arts. 1o.-B and 5o. fr. III), and the
+  // subledger never ties to the control. The documents come only through the
+  // Anexo 24 opening, so the whole import is refused before anything is written.
+  if (controlBalances.length > 0) {
+    throw new ValidationError({
+      key: 'onboarding.control_balance_refused',
+      params: { accounts: controlBalances.join(', ') },
+    });
+  }
+
   const imbalance = debits.minus(credits);
   return {
     provider,
     startDate,
     cutoffDate,
+    entryDate: addCalendarDays(cutoffDate, 1),
     reference,
     remoteAccounts: remote.length,
     existingAccounts: seen.size - accountsToCreate.length,
@@ -157,6 +190,23 @@ export async function planOnboarding(
     totals: { debits: debits.toFixed(2), credits: credits.toFixed(2), imbalance: imbalance.toFixed(2) },
     needsBalancingAccount: imbalance.abs().greaterThan(BALANCE_TOLERANCE),
   };
+}
+
+/**
+ * Is this remote account a receivable or payable control? The test of the
+ * Anexo 24 opening (`resolveSubledgerKind`) on the local account when it
+ * exists and something decides it (a receivable or payable role, or a grouping
+ * code here or on an ancestor). Otherwise the remote code is read as the
+ * grouping code it follows, as `inferAccountType` reads its first digit:
+ * «105-01» is grouping code 105.
+ */
+function controlKindOf(code: string, local: ReadonlyMap<string, OpeningAccountRow>): SubledgerKind | null {
+  const account = local.get(code);
+  if (account !== undefined) {
+    const resolved = resolveSubledgerKind(account, local);
+    if (resolved.decidio !== null) return resolved.kind;
+  }
+  return subledgerKindOfGroupingCode(code.replace(/-/g, '.'));
 }
 
 export interface OnboardingResult {
@@ -218,7 +268,7 @@ export async function executeOnboarding(
 
   // 3. Opening journal entry through the single path: validated draft → (optional) post.
   const payload: DraftPayload = {
-    entry_date: plan.cutoffDate,
+    entry_date: plan.entryDate,
     description: `Opening balance from onboarding via ${plan.provider} as of ${plan.cutoffDate}`,
     reference: plan.reference,
     lines,

@@ -11,12 +11,17 @@ import {
   ivaDelDesglose,
   sumarDesgloses,
   DECIMALES_DIOT,
+  UNSTATED_REGIME_TREATMENTS,
   type PoliticaBaseExenta,
+  type UnstatedRegimeTreatment,
 } from './desglose.js';
 import { hechosDelMes, rangoDelMes, readVendorUndoIvaMonth, type HechoPagado } from './hechos.js';
 import { bloquean, type Hallazgo } from './hallazgos.js';
 import { normalizarRfc } from './rfc.js';
 import { resolverTercero, type PoliticasDelTercero, type TerceroCrudo } from './tercero.js';
+import type { Proration } from '../../fiscal/iva-workpaper.js';
+import type { BorderRegionDeclaration } from '../../jurisdiction/border-region.js';
+import { borderRegionOfMonth, hasBorderRate } from './sat-batch.js';
 import type {
   DiotConstruida,
   DocumentoDelRenglon,
@@ -40,12 +45,19 @@ import type {
 //     bloquea la declaración o viaja como tercero global (15).
 //   · diot_iva_exento_y_base          → si un renglón exento sin base
 //     bloquea, se deriva del subtotal o se omite.
+//   · diot_untaxed_line_without_regime → whether a bill line captured with no
+//     tax and no regime blocks the month or is left out (#1511).
 //   · diot_default_operation_type_foreign → the same, for a foreign supplier
 //     (05), whose catalogue (§3.1: 02, 03, 07) excludes the national 85.
-//   · diot_creditable_iva_proportion → whether the SAT batch file may declare
-//     all IVA paid as tied exclusively to taxed activities (applied in
+//   · diot_creditable_iva_proportion → whether the SAT batch file declares
+//     all IVA paid as tied exclusively to taxed activities, or at the IVA
+//     workpaper's proportion in the proportion boxes (MNE-001-1167; applied in
 //     sat-batch.ts). Its default is refused here when the ledger shows exempt
-//     revenue in the fiscal year (proportionFindings).
+//     revenue in the fiscal year, or the paper prorates the month
+//     (proportionFindings).
+//   · diot_third_party_vat → whether a bill paid on behalf of a third party
+//     (the third-party receivable role, MNE-001-1003) is left out of the DIOT, the default,
+//     or declared with its IVA as not creditable (thirdPartyVatTreatment).
 //
 // ARMAR NO SE NIEGA; ENTREGAR SÍ. `construirDiot` termina siempre y devuelve
 // todos los hallazgos, porque las dos políticas que se niegan prometen
@@ -68,10 +80,48 @@ export const EXEMPT_REVENUE_GROUPING_CODES: readonly string[] = ['401.07', '401.
  */
 export function proportionFindings(
   policy: { value: string; defined: boolean },
-  exemptRevenue: string
+  exemptRevenue: string,
+  proration: Proration | null = null
 ): Hallazgo[] {
+  const policyKey = 'diot_creditable_iva_proportion';
+  // MNE-001-1167 · The file declares the IVA as the paper credits it; what is named is the proportion it used,
+  // or that the ledger's exempt revenue moved none (the paper's acts are the month's collected sales).
+  if (policy.value === 'workpaper_proration') {
+    if (proration) {
+      return [{
+        codigo: 'DIOT-IVA-AT-WORKPAPER-PROPORTION',
+        severidad: 'aviso',
+        politica: policyKey,
+        mensaje: {
+          key: 'diot.finding.iva_at_workpaper_proportion',
+          params: {
+            factor: proration.factor, taxedActs: proration.taxedActs, totalActs: proration.totalActs,
+            from: proration.reference.desde, to: proration.reference.hasta,
+          },
+        },
+      }];
+    }
+    if (!new Decimal(exemptRevenue).greaterThan(0)) return [];
+    return [{
+      codigo: 'DIOT-EXEMPT-REVENUE-NOT-PRORATED',
+      severidad: 'aviso',
+      politica: policyKey,
+      mensaje: { key: 'diot.finding.exempt_revenue_not_prorated', params: { exemptRevenue, groupingCodes: EXEMPT_REVENUE_GROUPING_CODES.join(', ') } },
+    }];
+  }
   if (policy.value !== 'taxed_only') return [];
   const findings: Hallazgo[] = [];
+  if (proration) {
+    findings.push({
+      codigo: 'DIOT-WORKPAPER-PRORATION-UNDER-TAXED-ONLY',
+      severidad: 'bloqueante',
+      politica: policyKey,
+      mensaje: {
+        key: 'diot.finding.workpaper_proration_under_taxed_only',
+        params: { factor: proration.factor, from: proration.reference.desde, to: proration.reference.hasta },
+      },
+    });
+  }
   if (new Decimal(exemptRevenue).greaterThan(0)) {
     findings.push({
       codigo: 'DIOT-EXEMPT-REVENUE-WITHOUT-PROPORTION',
@@ -140,6 +190,8 @@ interface FilaContribuyente {
   tax_id: string | null;
   tax_id_type: string | null;
   incorporation_country: string | null;
+  border_region: BorderRegionDeclaration['region'] | null;
+  border_region_from: string | null;
 }
 
 /**
@@ -156,9 +208,10 @@ async function contribuyente(
   client: pg.PoolClient,
   tenantId: string,
   entityId: string
-): Promise<{ rfc: string; razonSocial: string }> {
+): Promise<{ rfc: string; razonSocial: string; borderRegion: BorderRegionDeclaration | null }> {
   const { rows } = await client.query<FilaContribuyente>(
-    `SELECT tenant_id, name, tax_id, tax_id_type, incorporation_country
+    `SELECT tenant_id, name, tax_id, tax_id_type, incorporation_country,
+            border_region, to_char(border_region_from, 'YYYY-MM-DD') AS border_region_from
        FROM legal_entities
       WHERE id = $1 AND tenant_id = $2`,
     [entityId, tenantId]
@@ -180,7 +233,8 @@ async function contribuyente(
   if (rfc === '') {
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.diot.entity_without_rfc', params: { name: fila.name } }, 'tax_id');
   }
-  return { rfc, razonSocial: fila.name };
+  const borderRegion = fila.border_region && fila.border_region_from ? { region: fila.border_region, from: fila.border_region_from } : null;
+  return { rfc, razonSocial: fila.name, borderRegion };
 }
 
 async function terceros(
@@ -200,9 +254,10 @@ async function terceros(
     id_fiscal_extranjero: string | null;
     pais_residencia: string | null;
     nacionalidad: string | null;
+    foreign_tax_jurisdiction: string | null;
   }>(
     `SELECT id, company_name, tax_id, tax_id_type, tipo_tercero, tipo_operacion,
-            id_fiscal_extranjero, pais_residencia, nacionalidad
+            id_fiscal_extranjero, pais_residencia, nacionalidad, foreign_tax_jurisdiction
        FROM vendors
       WHERE entity_id = $1 AND id = ANY($2::uuid[])`,
     [entityId, [...vendorIds]]
@@ -218,12 +273,91 @@ async function terceros(
       idFiscalExtranjero: r.id_fiscal_extranjero,
       paisResidencia: r.pais_residencia,
       nacionalidad: r.nacionalidad,
+      foreignJurisdiction: r.foreign_tax_jurisdiction,
     });
   }
   return porId;
 }
 
 const BASES_EXENTAS: readonly string[] = ['exigir_base', 'derivar_del_subtotal', 'omitir_y_avisar'];
+
+/**
+ * `diot_untaxed_line_without_regime` as the breakdown applies it (#1511). A
+ * value its catalogue does not hold blocks the month, as for the other keys,
+ * and the lines are treated under the default meanwhile.
+ */
+export function unstatedRegimeTreatment(value: string, findings: Hallazgo[]): UnstatedRegimeTreatment {
+  if ((UNSTATED_REGIME_TREATMENTS as readonly string[]).includes(value)) return value as UnstatedRegimeTreatment;
+  findings.push({
+    codigo: 'DIOT-POLITICA-FUERA-DE-CATALOGO',
+    severidad: 'bloqueante',
+    politica: 'diot_untaxed_line_without_regime',
+    mensaje: {
+      key: 'diot.finding.policy_out_of_catalogue',
+      params: { policy: 'diot_untaxed_line_without_regime', value, allowed: UNSTATED_REGIME_TREATMENTS.join(', ') },
+    },
+  });
+  return 'block';
+}
+
+/** MNE-001-1003 · The panel key that decides whether the DIOT declares a bill paid on behalf of a third party. */
+export const THIRD_PARTY_VAT_POLICY = 'diot_third_party_vat';
+
+/** Its answers, the default first. */
+export const THIRD_PARTY_VAT_TREATMENTS = ['exclude', 'declare_not_creditable'] as const;
+export type ThirdPartyVatTreatment = (typeof THIRD_PARTY_VAT_TREATMENTS)[number];
+
+/**
+ * `diot_third_party_vat` as the DIOT applies it. A value its catalogue does
+ * not hold blocks the month, as for the other keys, and the bills are left out
+ * meanwhile.
+ */
+export function thirdPartyVatTreatment(value: string, findings: Hallazgo[]): ThirdPartyVatTreatment {
+  if ((THIRD_PARTY_VAT_TREATMENTS as readonly string[]).includes(value)) return value as ThirdPartyVatTreatment;
+  findings.push({
+    codigo: 'DIOT-POLITICA-FUERA-DE-CATALOGO',
+    severidad: 'bloqueante',
+    politica: THIRD_PARTY_VAT_POLICY,
+    mensaje: {
+      key: 'diot.finding.policy_out_of_catalogue',
+      params: { policy: THIRD_PARTY_VAT_POLICY, value, allowed: THIRD_PARTY_VAT_TREATMENTS.join(', ') },
+    },
+  });
+  return 'exclude';
+}
+
+/**
+ * MNE-001-1003 · Under `exclude`, the facts of the bills paid on behalf of a
+ * third party leave the DIOT: the IVA is the third party's, not the entity's.
+ * Each is named with `DIOT-THIRD-PARTY-LEFT-OUT`, and the notice that would
+ * have put its IVA in field 37 goes with it. Under `declare_not_creditable`
+ * nothing changes: the IVA is declared as not creditable, as for a
+ * non-deductible expense.
+ */
+export function leaveOutThirdPartyBills(
+  treatment: ThirdPartyVatTreatment,
+  facts: readonly HechoPagado[],
+  factFindings: readonly Hallazgo[],
+  thirdPartyBills: ReadonlySet<string>
+): { facts: HechoPagado[]; findings: Hallazgo[] } {
+  if (treatment !== 'exclude' || thirdPartyBills.size === 0) return { facts: [...facts], findings: [...factFindings] };
+  const leftOut = facts.filter((h) => thirdPartyBills.has(h.billId));
+  const out = new Set(leftOut.map((h) => h.billId));
+  return {
+    facts: facts.filter((h) => !out.has(h.billId)),
+    findings: [
+      ...factFindings.filter((h) => !(h.codigo === 'DIOT-IVA-NOT-CREDITABLE' && h.documentId && out.has(h.documentId))),
+      ...leftOut.map((h): Hallazgo => ({
+        codigo: 'DIOT-THIRD-PARTY-LEFT-OUT',
+        severidad: 'aviso',
+        politica: THIRD_PARTY_VAT_POLICY,
+        documentId: h.billId,
+        documentNumber: h.billNumber,
+        mensaje: { key: 'diot.finding.third_party_left_out', params: { billNumber: h.billNumber, iva: h.nonCreditableVat } },
+      })),
+    ],
+  };
+}
 
 export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstruida> {
   const { tenantId, entityId, anio, mes } = opciones;
@@ -232,37 +366,50 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
   }
 
   const ejecutar = async (client: pg.PoolClient): Promise<DiotConstruida> => {
-    const { rfc, razonSocial } = await contribuyente(client, tenantId, entityId);
+    const { rfc, razonSocial, borderRegion } = await contribuyente(client, tenantId, entityId);
     const ctx = { tenantId, entityId };
 
     // ── LAS TRES POLÍTICAS DEL PANEL ────────────────────────────────────
     const pTipoOperacion = await getPolicy(ctx, 'diot_tipo_operacion_por_omision', client);
     const pSinRfc = await getPolicy(ctx, 'diot_tercero_sin_rfc', client);
     const pBaseExenta = await getPolicy(ctx, 'diot_iva_exento_y_base', client);
+    const pUnstatedRegime = await getPolicy(ctx, 'diot_untaxed_line_without_regime', client);
     const pForeignOperation = await getPolicy(ctx, 'diot_default_operation_type_foreign', client);
     // Applied by the SAT batch serializer (sat-batch.ts): it decides which
     // creditable-IVA box of the 2025 layout carries the IVA paid.
     const pProportion = await getPolicy(ctx, 'diot_creditable_iva_proportion', client);
     // MNE-001-754: the month that takes out an undone vendor payment, read once and handed to the facts.
     const pUndoMonth = await readVendorUndoIvaMonth(ctx, client);
+    // MNE-001-1003: whether a bill paid on behalf of a third party is declared at all.
+    const pThirdPartyVat = await getPolicy(ctx, THIRD_PARTY_VAT_POLICY, client);
 
     const politicas: PoliticaAplicada[] = [
       pTipoOperacion,
       pSinRfc,
       pBaseExenta,
+      pUnstatedRegime,
       pForeignOperation,
       pProportion,
       pUndoMonth,
+      pThirdPartyVat,
     ].map((p) => ({
       clave: p.key,
       valor: p.value,
       definida: p.defined,
     }));
 
+    // MNE-001-1167 · The paper's own reading of the proportion, so the file and the return never disagree.
+    // NOTE: imported when called: iva-workpaper imports this folder's index, which exports this module.
+    const { proportionOfMonth, prorate } = await import('../../fiscal/iva-workpaper.js');
+    const reading = await proportionOfMonth(client, ctx, anio, mes);
+    const prorated = (paid: string): Proration | null => prorate(reading.method, reading.reference, reading.acts, paid);
     const hallazgos: Hallazgo[] = proportionFindings(
       pProportion,
-      await exemptRevenueOfYear(client, entityId, anio, rangoDelMes(anio, mes).hasta)
+      await exemptRevenueOfYear(client, entityId, anio, rangoDelMes(anio, mes).hasta),
+      prorated('0')
     );
+    // Under `workpaper_proration` a proportion the paper cannot read blocks the file as it blocks the return.
+    if (pProportion.value === 'workpaper_proration') hallazgos.push(...reading.findings);
 
     // Un valor fuera del catálogo de la política se detiene aquí: es más
     // barato que descubrirlo repartido por veinte mensajes de proveedor.
@@ -280,6 +427,8 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
     const politicaBaseExenta = (
       BASES_EXENTAS.includes(pBaseExenta.value) ? pBaseExenta.value : 'exigir_base'
     ) as PoliticaBaseExenta;
+    const unstatedRegime = unstatedRegimeTreatment(pUnstatedRegime.value, hallazgos);
+    const thirdPartyVat = thirdPartyVatTreatment(pThirdPartyVat.value, hallazgos);
 
     const politicasTercero: PoliticasDelTercero = {
       tipoOperacionPorOmision: pTipoOperacion.value,
@@ -288,7 +437,10 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
     };
 
     // ── EL HECHO ────────────────────────────────────────────────────────
-    const { hechos, hallazgos: hallazgosDelMayor } = await hechosDelMes(client, entityId, anio, mes, pUndoMonth.value);
+    const ledger = await hechosDelMes(client, entityId, anio, mes, pUndoMonth.value);
+    const { facts: hechos, findings: hallazgosDelMayor } = leaveOutThirdPartyBills(
+      thirdPartyVat, ledger.hechos, ledger.hallazgos, ledger.thirdPartyBills
+    );
     hallazgos.push(...hallazgosDelMayor);
 
     // ── EL DESGLOSE, DOCUMENTO POR DOCUMENTO ────────────────────────────
@@ -302,6 +454,7 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
         ivaPagado: h.ivaPagado,
         porcion: h.porcion,
         politicaBaseExenta,
+        unstatedRegime,
       });
       hallazgos.push(...hallazgosDelDoc);
       if (h.renglones.length === 0) {
@@ -362,6 +515,30 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
       });
     }
 
+    // MNE-001-1200 · A third party at 8 % needs the entity's border region in the month: the SAT file
+    // declares it in that region's boxes (sat-batch.ts, BORDER_FIELDS) and has no other place for it.
+    const period = { anio, mes, ...rangoDelMes(anio, mes) };
+    if (borderRegionOfMonth({ borderRegion, periodo: period }) === null) {
+      for (const r of renglones.filter((x) => hasBorderRate(x.desglose))) {
+        hallazgos.push({
+          codigo: 'DIOT-BORDER-REGION-NOT-DECLARED',
+          severidad: 'bloqueante',
+          vendorId: r.tercero.vendorId,
+          mensaje: {
+            key: 'diot.finding.border_region_not_declared',
+            params: {
+              vendor: `${r.tercero.nombre} (${r.tercero.rfc ?? r.tercero.idFiscalExtranjero ?? r.tercero.vendorId})`,
+              base: new Decimal(r.desglose.tasa8.base).toFixed(2),
+              iva: new Decimal(r.desglose.tasa8.iva).toFixed(2),
+              declared: borderRegion?.region ?? 'undeclared',
+              from: borderRegion?.from ?? '',
+              to: period.hasta,
+            },
+          },
+        });
+      }
+    }
+
     renglones.sort((a, b) =>
       (a.tercero.rfc ?? a.tercero.idFiscalExtranjero ?? a.tercero.nombre).localeCompare(
         b.tercero.rfc ?? b.tercero.idFiscalExtranjero ?? b.tercero.nombre
@@ -386,13 +563,15 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
     };
 
     return {
-      periodo: { anio, mes, ...rangoDelMes(anio, mes) },
+      periodo: period,
       rfc,
       razonSocial,
       renglones,
       totales,
       politicas,
       hallazgos,
+      proration: prorated(totales.ivaAcreditablePagado),
+      borderRegion,
     };
   };
 

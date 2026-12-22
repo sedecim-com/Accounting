@@ -26,10 +26,10 @@ import { t, type Language, type TranslationKey } from './index.js';
 // never a label — two of its outputs are not words («Ori», «Cogs») and a
 // third collides with the label of its own parent section («Equity» inside
 // «Equity»). MNE-001-652 adds a twenty-first, the earned-capital group that
-// spans three subsections of equity (`reportGroupLabel`).
+// spans several subsections of equity (`reportGroupLabel`).
 // ============================================================
 
-/** The sections a statement publishes, plus the result that lives inside equity. */
+/** The sections a statement publishes, plus the two results that live inside equity. */
 export const REPORT_SECTION_KEYS = [
   'assets',
   'liabilities',
@@ -37,13 +37,14 @@ export const REPORT_SECTION_KEYS = [
   'revenue',
   'expenses',
   'result_of_the_period',
+  'unswept_prior_years',
 ] as const;
 
 export type ReportSectionKey = (typeof REPORT_SECTION_KEYS)[number];
 
 /**
- * The label of a section, or of the subsection that does not come from
- * `fs_category` (`result_of_the_period`).
+ * The label of a section, or of a subsection that does not come from
+ * `fs_category` (`result_of_the_period`, `unswept_prior_years`).
  *
  * An unknown key falls back to the key itself rather than throwing. `t()`
  * throws on a missing key, and a report that cannot be printed because a
@@ -76,6 +77,25 @@ export function reportCategoryLabel(key: string, language?: Language): string {
  */
 export function reportGroupLabel(key: string, language?: Language): string {
   return labelOr(`report.group.${key}`, key, language);
+}
+
+/**
+ * The warning of a balance sheet that still carries the result of an earlier
+ * fiscal year whose closing entry is not posted (#1504): the CLI prints it and
+ * the API sends it, in the language each has. The fiscal years are named; when
+ * none matched (lines dated before the first fiscal year), the end of the last
+ * one before the cutoff names them instead.
+ */
+export function unsweptPriorYearsWarning(
+  unswept: { amount: string; through: string; years: readonly number[] },
+  language?: Language
+): string {
+  const years = unswept.years.length > 0 ? unswept.years.join(', ') : unswept.through;
+  return t(
+    'report.balance_sheet.unswept_prior_years',
+    { count: Math.max(unswept.years.length, 1), years, amount: unswept.amount },
+    language
+  );
 }
 
 function labelOr(candidate: string, fallback: string, language?: Language): string {

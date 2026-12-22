@@ -9,13 +9,13 @@ import invoicesRouter from '../../src/api/rest/routes/invoices.js';
 // AN INVOICE WITH NO CURRENCY IS BORN IN THE ENTITY'S OWN
 // (MNE-001-1022 · #1066)
 //
-// POST /v1/invoices is the one door that reaches createInvoice without a
-// currency: `currency_code` is optional in its schema. `invoice create` always
-// sends one (--currency, or the customer's, which is NOT NULL and defaults to
-// the functional currency at `customer create`), and no agent tool creates an
-// invoice. Before this task the service filled the gap with 'USD', so a
-// Mexican entity's draft was born in dollars and could not be issued without a
-// dollar rate. Through the real route, against a migrated Postgres.
+// POST /v1/invoices reaches createInvoice without a currency: `currency_code`
+// is optional in its schema. Before this task the service filled the gap with
+// 'USD', so a Mexican entity's draft was born in dollars and could not be
+// issued without a dollar rate. Since MNE-001-1166 the customer's currency
+// comes first (its spec covers that); these customers keep their entity's
+// currency, so the entity's is what each draft takes. Through the real route,
+// against a migrated Postgres.
 // ============================================================
 
 interface Created { data: { id: string; currency_code: string; subtotal: string; tax_amount: string; total_amount: string } }

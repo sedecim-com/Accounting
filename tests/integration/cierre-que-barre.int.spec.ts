@@ -1,5 +1,7 @@
 import { describe, it, expect, afterAll } from 'vitest';
-import { acceptSealOverUnsealedMonths, crearInquilino, fechaEnPeriodo, saldoDe, type Fixture } from './helpers/tenant-fixture.js';
+import {
+  acceptSealOverUnsealedMonths, sealYearWithoutAttestations, crearInquilino, fechaEnPeriodo, saldoDe, closeOverEarlierOpenPeriods, type Fixture,
+} from './helpers/tenant-fixture.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import { softClosePeriod, hardClosePeriod } from '../../src/services/accounting/period-close.js';
@@ -58,6 +60,9 @@ async function poblarEjercicio(f: Fixture) {
 describe('el barrido anual con cuentas contra-naturales', () => {
   it('deja las cuatro cuentas de resultados en CERO y publica utilidad de 3 000', async () => {
     const f = await crearInquilino('Cierre que barre');
+    // It closes a later month with the ones before it open: the order of the
+    // closes is not what this spec tests (MNE-001-950).
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
 
     // Las dos contra-naturales existen en el catálogo base.
@@ -74,6 +79,8 @@ describe('el barrido anual con cuentas contra-naturales', () => {
     expect(await saldoDelEjercicio(f, f.cuentas['5200'])).toBeCloseTo(-1000, 4);
 
     await acceptSealOverUnsealedMonths(f);
+
+    await sealYearWithoutAttestations(f);
     await softClosePeriod(f.periodos[12], f.entityId, f.userId);
     await hardClosePeriod(f.periodos[12], f.entityId, f.userId, 'cierre del ejercicio');
 
@@ -92,9 +99,11 @@ describe('el barrido anual con cuentas contra-naturales', () => {
 
   it('con el defecto del panel el resultado va a 3300, y 3200 no se toca hasta la asamblea', async () => {
     const f = await crearInquilino('Cierre dos pasos');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     await poblarEjercicio(f);
     await acceptSealOverUnsealedMonths(f);
+    await sealYearWithoutAttestations(f);
     await softClosePeriod(f.periodos[12], f.entityId, f.userId);
     await hardClosePeriod(f.periodos[12], f.entityId, f.userId);
 
@@ -106,6 +115,7 @@ describe('el barrido anual con cuentas contra-naturales', () => {
 
   it('con destino_del_resultado_del_ejercicio = directo_a_acumulados va a 3200', async () => {
     const f = await crearInquilino('Cierre directo');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     await seedPolicies({ tenantId: f.tenantId });
     await resolvePolicy(
@@ -117,6 +127,7 @@ describe('el barrido anual con cuentas contra-naturales', () => {
 
     await poblarEjercicio(f);
     await acceptSealOverUnsealedMonths(f);
+    await sealYearWithoutAttestations(f);
     await softClosePeriod(f.periodos[12], f.entityId, f.userId);
     await hardClosePeriod(f.periodos[12], f.entityId, f.userId);
 
@@ -128,10 +139,13 @@ describe('el barrido anual con cuentas contra-naturales', () => {
 describe('recierre de un periodo reabierto', () => {
   it('reversa el cierre anterior en vez de sumar un segundo: el resultado entra UNA vez', async () => {
     const f = await crearInquilino('Recierre');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     await poblarEjercicio(f);
 
     await acceptSealOverUnsealedMonths(f);
+
+    await sealYearWithoutAttestations(f);
     await softClosePeriod(f.periodos[12], f.entityId, f.userId);
     await hardClosePeriod(f.periodos[12], f.entityId, f.userId);
     expect(await saldoDe(f.cuentas['3300'], f.periodos[12])).toBeCloseTo(-3000, 4);
@@ -172,6 +186,7 @@ describe('recierre de un periodo reabierto', () => {
 
   it('con la política en prohibir, el segundo cierre se niega nombrando el asiento', async () => {
     const f = await crearInquilino('Recierre prohibido');
+    await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
     await seedPolicies({ tenantId: f.tenantId });
     await resolvePolicy(
@@ -183,6 +198,7 @@ describe('recierre de un periodo reabierto', () => {
 
     await poblarEjercicio(f);
     await acceptSealOverUnsealedMonths(f);
+    await sealYearWithoutAttestations(f);
     await softClosePeriod(f.periodos[12], f.entityId, f.userId);
     await hardClosePeriod(f.periodos[12], f.entityId, f.userId);
 

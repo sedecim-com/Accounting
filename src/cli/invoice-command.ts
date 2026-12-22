@@ -626,7 +626,8 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
           customer_id: customer.id,
           invoice_date: invoiceDate,
           due_date: dueDate,
-          currency_code: opts.currency ? opts.currency.toUpperCase() : customer.currency_code,
+          // Typed, or none: createInvoice takes the customer's, then the entity's (MNE-001-1166).
+          currency_code: opts.currency ? opts.currency.toUpperCase() : null,
           lines,
           terms: opts.terms ?? customer.payment_terms,
           memo: opts.memo ?? null,

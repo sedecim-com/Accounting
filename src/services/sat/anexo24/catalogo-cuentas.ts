@@ -19,6 +19,7 @@ import {
   type Hallazgo,
 } from './validador.js';
 import { archivarArtefacto, hashDelXml, type ArtefactoArchivado } from './artefactos.js';
+import { MINIMUM_LEVELS, minimumFiledCodes } from './minimum-levels.js';
 
 // ============================================================
 // F07b · EL CATÁLOGO DE CUENTAS — CtaCatalogo 1.3
@@ -49,7 +50,7 @@ import { archivarArtefacto, hashDelXml, type ArtefactoArchivado } from './artefa
 // distintos y de manos distintas: éste construye, y lo dice en su salida.
 // ============================================================
 
-export type PoliticaNiveles = 'jerarquia_completa' | 'hasta_nivel_2' | 'las_que_se_mueven';
+export type PoliticaNiveles = 'jerarquia_completa' | 'hasta_subcuenta_primer_nivel' | 'las_que_se_mueven';
 export type PoliticaSinAgrupador = 'bloquear' | 'omitir_y_avisar';
 
 /**
@@ -68,6 +69,8 @@ export interface CuentaParaCatalogo {
   account_level: number;
   /** El `code` del padre, no su id: es lo que va en SubCtaDe. */
   parent_code: string | null;
+  /** A header is a statement heading, never a ledger account (minimum-levels.ts). Absent = false. */
+  is_header?: boolean;
   codigo_agrupador_sat: string | null;
   normal_balance: string;
   account_type: string;
@@ -168,10 +171,13 @@ function aplicarAlcanceDeNiveles(
   cuentas: readonly CuentaParaCatalogo[],
   niveles: string
 ): { dentro: CuentaParaCatalogo[]; fuera: CuentaParaCatalogo[] } {
-  if (niveles === 'hasta_nivel_2') {
+  if (niveles === MINIMUM_LEVELS) {
+    // The legal minimum (#1514): each ledger account with its first-level
+    // subaccounts, found branch by branch and not by depth (minimum-levels.ts).
+    const filed = minimumFiledCodes(cuentas.map((c) => ({ ...c, is_header: c.is_header === true })));
     return {
-      dentro: cuentas.filter((c) => c.account_level <= 2),
-      fuera: cuentas.filter((c) => c.account_level > 2),
+      dentro: cuentas.filter((c) => filed.has(c.code)),
+      fuera: cuentas.filter((c) => !filed.has(c.code)),
     };
   }
 
@@ -182,6 +188,9 @@ function aplicarAlcanceDeNiveles(
     // es exactamente lo que la regla CAT-PADRE-AUSENTE caza. Se sube por la
     // cadena entera, no un salto: un nivel 4 movido arrastra a sus tres
     // ascendientes.
+    // NOTE: so this option never files below the legal minimum (#1514): the
+    // chain of a moved account always carries its ledger account and its
+    // first-level subaccount, whatever its depth.
     const porCodigo = new Map(cuentas.map((c) => [c.code, c]));
     const elegidos = new Set<string>();
     for (const c of cuentas) {
@@ -519,6 +528,7 @@ interface FilaCuentaConsultada {
   name: string;
   account_level: number;
   parent_code: string | null;
+  is_header: boolean;
   codigo_agrupador_sat: string | null;
   normal_balance: string;
   account_type: string;
@@ -599,7 +609,7 @@ export async function generarCatalogoCuentas(
         GROUP BY jel.account_id
      )
      SELECT a.code, a.name, a.account_level,
-            p.code AS parent_code,
+            p.code AS parent_code, a.is_header,
             a.codigo_agrupador_sat, a.normal_balance, a.account_type,
             COALESCE(m.lineas, 0)::int AS lineas_posteadas,
             g.naturaleza AS naturaleza_agrupador,
@@ -647,6 +657,7 @@ export async function generarCatalogoCuentas(
       name: r.name,
       account_level: r.account_level,
       parent_code: r.parent_code,
+      is_header: r.is_header,
       codigo_agrupador_sat: r.codigo_agrupador_sat,
       normal_balance: r.normal_balance,
       account_type: r.account_type,

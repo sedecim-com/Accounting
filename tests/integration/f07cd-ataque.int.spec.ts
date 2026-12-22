@@ -363,13 +363,12 @@ describe('el tercero extranjero (05) y sus tres datos', () => {
     ).not.toMatch(/identificación fiscal/i);
   });
 
-  it('el CHECK deja pasar el 05 SIN NACIONALIDAD; quien lo caza es el generador, y lo dice bien', async () => {
-    // El CHECK exige DOS de los tres (id fiscal y país). La nacionalidad
-    // queda fuera de la restricción aunque el formato pida los tres, así que
-    // la fila entra en la tabla y el hueco no aparece hasta que alguien pide
-    // la DIOT — que es exactamente lo que la 063 dice querer evitar.
+  it('el 05 SIN NACIONALIDAD se declara: el layout 2025 no tiene ese campo (decision review #1516)', async () => {
+    // El CHECK exige id fiscal y país, que es lo que pide el §3.1 del
+    // instructivo de enero de 2025; la nacionalidad ya no es un campo del
+    // formato, así que el generador tampoco la exige.
     const v = await sembrarProveedor(f.entityId, f.userId, 'Servicios Transfronterizos LLC', {
-      rfc: null, tipoTercero: '05', tipoOperacion: '85',
+      rfc: null, tipoTercero: '05', tipoOperacion: '03',
       idFiscalExtranjero: '98-7654321', paisResidencia: 'USA', nacionalidad: null,
     });
     const g = await sembrarGasto(f, v, MES, 'PPD', [
@@ -380,11 +379,8 @@ describe('el tercero extranjero (05) y sus tres datos', () => {
     const diot = await construirDiot({
       tenantId: f.tenantId, entityId: f.entityId, anio: 2026, mes: MES,
     });
-    const h = diot.hallazgos.find((x) => x.codigo === 'DIOT-EXTRANJERO-INCOMPLETO');
-    expect(h?.severidad).toBe('bloqueante');
-    expect(textIn(h!.mensaje, 'en')).toContain('Servicios Transfronterizos LLC');
-    expect(textIn(h!.mensaje, 'en')).toContain('nationality');
-    expect(esEntregable(diot)).toBe(false);
+    expect(diot.hallazgos.filter((x) => x.codigo === 'DIOT-EXTRANJERO-INCOMPLETO' && x.vendorId === v)).toHaveLength(0);
+    expect(diot.renglones.find((x) => x.tercero.vendorId === v)?.tercero.tipoTercero).toBe('05');
   }, 60_000);
 
   it('completo, el extranjero se declara por su identificación fiscal y NO por RFC', async () => {
@@ -1093,8 +1089,8 @@ describe('las tablas globales: lectura compartida, escritura sin gobierno', () =
     // El COMMENT de la 065 dice «lo que se acota es la escritura», y R4 lo
     // consigue con `created_by NOT NULL` en el esquema más el riesgo
     // declarado del comando. Aquí `inpc_serie.capturado_por` es NULLABLE y la
-    // cota vive SÓLO en `importarSerie`; no hay comando que declare riesgo
-    // porque `inpc` no está registrado en la CLI.
+    // cota vive en `importarSerie` y, desde MNE-001-306, en el riesgo que
+    // declara `inpc import` (escritura, cerrada al agente); el esquema no la tiene.
     const nullable = await query<{ is_nullable: string }>(
       `SELECT is_nullable FROM information_schema.columns
         WHERE table_name = 'inpc_serie' AND column_name = 'capturado_por'`

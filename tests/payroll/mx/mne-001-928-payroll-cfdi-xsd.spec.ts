@@ -52,7 +52,7 @@ const ROW = {
   tipo_regimen_sat: '02', tipo_contrato_sat: '01', tipo_jornada_sat: '01', riesgo_puesto: '02',
   puesto: 'Auxiliar contable', hire_date: '2025-01-06', emp_postal_code: '76028', emp_work_state: 'QUE',
   entity_tax_id: 'EKU9003173C9', entity_name: 'ESCUELA KEMPER URGATE', entity_tax_regime: '601',
-  entity_postal_code: '42501', entity_imss_registration: 'B5510768108',
+  entity_postal_code: '42501', entity_imss_registration: 'B5510768100',
   run_id: 'run-1', run_status: 'approved', run_type: 'regular', pay_frequency: 'quincenal',
 };
 
@@ -274,6 +274,9 @@ describe('MNE-001-928 · the writer of the receiver data takes what the schemas 
     });
     expect(parseEmployeeFiscalPatch({ riesgo_puesto: '99' }, 'MX')).toEqual({ riesgo_puesto: '99' });
     expect(parseEmployeeFiscalPatch({ work_state: 'ca' }, 'US')).toEqual({ work_state: 'CA' });
+    // Decision review #1509: a Mexican employee's zone, as typed; a US employee has none.
+    expect(parseEmployeeFiscalPatch({ minimum_wage_zone: ' northern_border ' }, 'MX')).toEqual({ minimum_wage_zone: 'northern_border' });
+    expect(() => parseEmployeeFiscalPatch({ minimum_wage_zone: 'general' }, 'US')).toThrow(/minimum-wage zone "general"/);
   });
 
   const BAD: Array<[Record<string, string>, string, string]> = [
@@ -287,6 +290,9 @@ describe('MNE-001-928 · the writer of the receiver data takes what the schemas 
       'La clase de riesgo de trabajo «6» no es de 1 a 5 ni 99. No se escribió nada.'],
     [{ work_state: 'MX' }, 'The work state "MX" is not a key of a Mexican state in the SAT\'s catalogue (JAL, CMX…). Nothing was written.',
       'El estado de trabajo «MX» no es la clave de un estado de México en el catálogo del SAT (JAL, CMX…). No se escribió nada.'],
+    // Decision review #1509: the employee's own minimum-wage zone.
+    [{ minimum_wage_zone: 'frontera' }, 'The minimum-wage zone "frontera" is not general or northern_border, or the employee is not Mexican. Nothing was written.',
+      'La zona de salario mínimo «frontera» no es general ni northern_border, o el empleado no es de México. No se escribió nada.'],
   ];
 
   it.each(BAD)('%o is refused by key, en then es', (patch, en, es) => {

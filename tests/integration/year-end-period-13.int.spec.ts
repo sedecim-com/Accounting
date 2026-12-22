@@ -3,7 +3,9 @@ import { Command } from 'commander';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { acceptSealOverUnsealedMonths, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import {
+  acceptSealOverUnsealedMonths, sealYearWithoutAttestations, crearInquilino, closeOverEarlierOpenPeriods, type Fixture,
+} from './helpers/tenant-fixture.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import { softClosePeriod, hardClosePeriod } from '../../src/services/accounting/period-close.js';
@@ -92,6 +94,9 @@ async function run(argv: string[]) {
 beforeAll(async () => {
   tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'year-end-13-'));
   f = await crearInquilino('D1b period 13');
+  // It closes a later month with the ones before it open: the order of the
+  // closes is not what this spec tests (MNE-001-950).
+  await closeOverEarlierOpenPeriods(f);
   enterTenant(f.tenantId);
   await createFiscalYear(f.entityId, YEAR, new Date('2026-09-28T12:00:00Z'));
   const r = await query<{ period_number: number; id: string }>(
@@ -134,6 +139,7 @@ describe('the annual close posts into period 13 and the closing balance can be g
     // December is only soft closed: posting may still reach it, which is
     // exactly when a closing entry dated December 31 would fall into it.
     await acceptSealOverUnsealedMonths(f);
+    await sealYearWithoutAttestations(f);
     await softClosePeriod(periods.get(12)!, f.entityId, f.userId);
     await softClosePeriod(periods.get(13)!, f.entityId, f.userId);
     await hardClosePeriod(periods.get(13)!, f.entityId, f.userId, 'year-end close');
@@ -174,6 +180,7 @@ describe('the annual close posts into period 13 and the closing balance can be g
 describe('closing December carries its balances into period 13, not past it', () => {
   it('period 13 opens with what December closed with', async () => {
     const g = await crearInquilino('D1b carry into period 13');
+    await closeOverEarlierOpenPeriods(g);
     enterTenant(g.tenantId);
     await createFiscalYear(g.entityId, YEAR, new Date('2026-09-28T12:00:00Z'));
     const r = await query<{ period_number: number; id: string }>(

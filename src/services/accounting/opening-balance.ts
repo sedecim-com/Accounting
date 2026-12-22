@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import { query, withTransaction } from '../../database/connection.js';
+import { query, withTenant, withTransaction } from '../../database/connection.js';
 import { ValidationError } from '../../utils/errors.js';
 import type { MessageParams, TranslationKey } from '../../i18n/index.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
@@ -30,15 +30,18 @@ import {
 import {
   openingReceivableIvaPolicy,
   prepareOpeningInvoices,
-  skippedUnderDraftMode,
   writeOpeningInvoices,
 } from '../ar/opening-invoices.js';
 import {
   openingPayableIvaPolicy,
-  payablesSkippedUnderDraftMode,
   prepareOpeningBills,
   writeOpeningBills,
 } from '../ap/opening-bills.js';
+import {
+  documentsOnPostNotices,
+  keepDraftOpeningDocuments,
+  nothingWrittenAtLoad,
+} from './opening-draft-documents.js';
 import { DEFAULT_FUNCTIONAL_CURRENCY } from '../fx/conversion.js';
 import {
   applyAccountOrigins,
@@ -52,6 +55,7 @@ import {
   type LineOrigin,
   type OpeningAccountOrigin,
 } from './opening-fx-origin.js';
+import { cutoffDayBefore, ensurePriorYear, priorYearFindings, sealYearOfOpening } from './opening-prior-year.js';
 
 // ============================================================
 // O1 · LA BALANZA DE APERTURA — LA SEGUNDA CAPA DEL ONBOARDING
@@ -79,15 +83,15 @@ import {
 // transcurrido, y la balanza de diciembre no cuadra con la del sistema viejo
 // por una diferencia que nadie sabe de dónde sale.
 //
-// LO QUE SÍ HAY QUE DECIR, porque es una diferencia real y no un detalle: el
-// asiento cae DENTRO del primer periodo, así que en la balanza de ese primer
-// mes la apertura sale como MOVIMIENTO (Debe/Haber) y su SaldoIni es cero. El
-// sistema viejo, que venía de antes, la trae como SaldoIni. Las dos declaran
-// el mismo SaldoFin —que es lo que se cuadra al peso— y a partir del segundo
-// periodo las dos coinciden también en SaldoIni. Cargarla el 31 de diciembre
-// anterior habría igualado también la primera columna, y exige que el
-// ejercicio VIEJO exista en este sistema, que es justo lo que no ocurre en una
-// migración. Se elige el candado; se declara la consecuencia.
+// WHERE THE ENTRY GOES (MNE-001-1216, the owner's option B on MNE-001-877):
+// the lock finds the year that opens, and the entry is dated on the cutoff,
+// the day before, as the closing balance of the PREVIOUS year. The load
+// creates that year when the entity does not keep it, and it is born sealed
+// and holds nothing else (opening-prior-year.ts); its carry-forward seeds the
+// first month. So the first month's trial balance declares the opening as
+// SaldoIni, equal to the SaldoFin the old system filed, and only its own
+// movements as Debe and Haber. A load made before that change is dated on the
+// first day of its year, inside it, and stays so.
 //
 // ── 2. «CxC/CxP DOCUMENTO A DOCUMENTO, JAMÁS AGREGADOS» ─────────────────
 //
@@ -328,7 +332,7 @@ export interface OpeningPlan {
 export interface OpeningExercise {
   id: string;
   yearNumber: number;
-  /** `fiscal_years.start_date`, YYYY-MM-DD. Es la fecha del asiento. */
+  /** `fiscal_years.start_date`, YYYY-MM-DD. The entry is dated the day before (MNE-001-1216). */
   startDate: string;
 }
 
@@ -382,12 +386,39 @@ const RUBROS_CXP = new Set([
 export function subledgerKindOf(cuenta: OpeningAccountRow): SubledgerKind | null {
   if (cuenta.role === 'cxc') return 'cxc';
   if (cuenta.role === 'cxp') return 'cxp';
-  const codAgrup = cuenta.codigo_agrupador_sat;
+  return subledgerKindOfGroupingCode(cuenta.codigo_agrupador_sat);
+}
+
+/**
+ * The half of `subledgerKindOf` that reads only a c_CodAgrup code: its first
+ * level against the lists above. `onboard` (#1510) asks it about a remote
+ * account that has no row here yet, whose code follows the grouping code.
+ */
+export function subledgerKindOfGroupingCode(codAgrup: string | null): SubledgerKind | null {
   if (codAgrup === null || codAgrup.trim() === '') return null;
   const rubro = rubroDe(codAgrup.trim()) ?? codAgrup.trim();
   if (RUBROS_CXC.has(rubro)) return 'cxc';
   if (RUBROS_CXP.has(rubro)) return 'cxp';
   return null;
+}
+
+/** The entity's accounts as the opening plans against them, each with its parent code and its receivable or payable role. */
+export async function loadOpeningAccounts(entityId: string): Promise<OpeningAccountRow[]> {
+  const accounts = await query<OpeningAccountRow>(
+    `SELECT a.id, a.code, a.name, p.code AS parent_code, a.account_type, a.normal_balance,
+            a.codigo_agrupador_sat, a.is_header, a.is_active, a.allow_manual_entries,
+            (SELECT r.role
+               FROM account_roles r
+              WHERE r.account_id = a.id AND r.entity_id = a.entity_id
+                AND r.role IN ('cxc', 'cxp')
+              ORDER BY r.role
+              LIMIT 1) AS role
+       FROM accounts a
+       LEFT JOIN accounts p ON p.id = a.parent_id AND p.entity_id = a.entity_id
+      WHERE a.entity_id = $1`,
+    [entityId]
+  );
+  return accounts.rows;
 }
 
 /**
@@ -905,9 +936,11 @@ export function planOpeningBalance(
       continue;
     }
 
-    // LA CUENTA TIENE QUE PODER RECIBIR EL ASIENTO. `validateJournalEntry` lo
-    // rechazaría de todas formas, pero lo haría con el asiento entero y sin
-    // decir qué cuenta: aquí se nombra la cuenta y su bandera.
+    // LA CUENTA TIENE QUE PODER RECIBIR EL ASIENTO, y aquí se nombra la cuenta
+    // y su bandera. `validateJournalEntry` rechaza la cabecera y la archivada
+    // con el asiento entero, pero ya no la cerrada a manuales: since
+    // MNE-001-643 it exempts an engine's origin, and `opening_balance` is one.
+    // This check is what keeps a closed account out of the opening.
     if (!cuenta.is_active || cuenta.is_header || !cuenta.allow_manual_entries) {
       bloqueado = true;
       findings.push(
@@ -1177,6 +1210,8 @@ export interface OpeningBalanceReport extends OpeningPlan {
   origenAnio: string;
   origenMes: string;
   dryRun: boolean;
+  /** The entry's date: the cutoff, last day of the year it closes (MNE-001-1216). */
+  entryDate: string;
   /** Cuántos nodos `Ctas` traía el archivo, defectuosos incluidos. */
   filasLeidas: number;
   /** What `apertura_modo_de_carga` said: posted, or left as a draft. */
@@ -1184,9 +1219,9 @@ export interface OpeningBalanceReport extends OpeningPlan {
   /** The entry written (posted, or a draft under `loadMode: 'draft'`), or `null`. */
   asiento: { id: string; entry_number: string } | null;
   escrito: boolean;
-  /** Customer invoices this load creates (or created) in the AR subledger. */
+  /** Customer invoices this load creates (or created) in the AR subledger; under `draft`, those `entry post` will create (#1510). */
   arInvoices: number;
-  /** Vendor bills this load creates (or created) in the AP subledger (MNE-001-023). */
+  /** Vendor bills this load creates (or created) in the AP subledger (MNE-001-023); under `draft`, at `entry post`. */
   apBills: number;
 }
 
@@ -1239,25 +1274,13 @@ export async function importOpeningBalance(
   const chart = opts.chartXml === undefined ? undefined : readMigrationChart(opts.chartXml, rfc);
 
   const ejercicio = await ejercicioDeApertura(opts.entityId, lectura, opts.fiscalYearId);
+  const closingDay = cutoffDayBefore(ejercicio.startDate);
 
-  const cuentas = await query<OpeningAccountRow>(
-    `SELECT a.id, a.code, a.name, p.code AS parent_code, a.account_type, a.normal_balance,
-            a.codigo_agrupador_sat, a.is_header, a.is_active, a.allow_manual_entries,
-            (SELECT r.role
-               FROM account_roles r
-              WHERE r.account_id = a.id AND r.entity_id = a.entity_id
-                AND r.role IN ('cxc', 'cxp')
-              ORDER BY r.role
-              LIMIT 1) AS role
-       FROM accounts a
-       LEFT JOIN accounts p ON p.id = a.parent_id AND p.entity_id = a.entity_id
-      WHERE a.entity_id = $1`,
-    [opts.entityId]
-  );
+  const cuentas = await loadOpeningAccounts(opts.entityId);
 
   const planned = planOpeningBalance(
     lectura,
-    cuentas.rows,
+    cuentas,
     opts.documentos ?? [],
     ejercicio,
     chart
@@ -1293,15 +1316,7 @@ export async function importOpeningBalance(
   // LA IDEMPOTENCIA VA POR EL ASIENTO QUE YA EXISTE, no por una bandera: dos
   // corridas de la apertura duplicarían todos los saldos de golpe, que es el
   // accidente más caro que esta superficie puede tener.
-  const yaCargada = await query<{ entry_number: string; status: string }>(
-    `SELECT entry_number, status
-       FROM journal_entries
-      WHERE entity_id = $1 AND source_type = 'opening_balance'
-        AND entry_date = $2::date AND status <> 'void'
-        AND reversed_by_entry_id IS NULL
-      LIMIT 1`,
-    [opts.entityId, ejercicio.startDate]
-  );
+  const anterior = await standingOpening(opts.entityId, ejercicio.startDate, closingDay);
   const loadMode: OpeningLoadMode =
     (await getPolicy({ tenantId: ctx.tenantId, entityId: opts.entityId }, OPENING_LOAD_MODE_POLICY_KEY))
       .value === 'borrador'
@@ -1309,36 +1324,38 @@ export async function importOpeningBalance(
       : 'post';
 
   // MNE-001-022: the receivable documents also become invoices, so that
-  // `ar reconcile` sees the subledger behind the control balance. Only with a
-  // POSTED opening: an invoice hanging from a draft entry would be collectable
-  // before its balance is in the ledger.
-  const arInvoicePlan =
-    loadMode === 'post'
-      ? await prepareOpeningInvoices(
-          opts.entityId,
-          plan,
-          openingReceivableIvaPolicy(
-            (await getPolicy({ tenantId: ctx.tenantId, entityId: opts.entityId }, OPENING_RECEIVABLE_IVA_POLICY_KEY))
-              .value
-          )
-        )
-      : skippedUnderDraftMode(plan);
-  // MNE-001-023: the mirror for the payable documents, under the same rule.
-  const apBillPlan =
-    loadMode === 'post'
-      ? await prepareOpeningBills(
-          opts.entityId,
-          plan,
-          openingPayableIvaPolicy(
-            (await getPolicy({ tenantId: ctx.tenantId, entityId: opts.entityId }, OPENING_PAYABLE_IVA_POLICY_KEY))
-              .value
-          )
-        )
-      : payablesSkippedUnderDraftMode(plan);
-  const subledgerFindings = [...fx.findings, ...arInvoicePlan.findings, ...apBillPlan.findings];
-  const findings: OpeningFinding[] = [...plan.findings, ...subledgerFindings];
-  let puedeCargarse = plan.puedeCargarse && subledgerFindings.every((x) => x.severidad !== 'bloquea');
-  const anterior = yaCargada.rows[0];
+  // `ar reconcile` sees the subledger behind the control balance.
+  // MNE-001-023: the mirror for the payable documents. Planned under both
+  // modes, so whatever stops a posted load stops a draft one too (#1510).
+  const arPlanned = await prepareOpeningInvoices(
+    opts.entityId,
+    plan,
+    openingReceivableIvaPolicy(
+      (await getPolicy({ tenantId: ctx.tenantId, entityId: opts.entityId }, OPENING_RECEIVABLE_IVA_POLICY_KEY)).value
+    )
+  );
+  const apPlanned = await prepareOpeningBills(
+    opts.entityId,
+    plan,
+    openingPayableIvaPolicy(
+      (await getPolicy({ tenantId: ctx.tenantId, entityId: opts.entityId }, OPENING_PAYABLE_IVA_POLICY_KEY)).value
+    )
+  );
+  // In draft mode the load writes none of them: an invoice hanging from a
+  // draft would be collectable before its balance is in the ledger. The plan
+  // is kept on the draft, and `entry post` writes it (opening-draft-documents.ts).
+  const arInvoicePlan = loadMode === 'post' ? arPlanned : nothingWrittenAtLoad(arPlanned);
+  const apBillPlan = loadMode === 'post' ? apPlanned : nothingWrittenAtLoad(apPlanned);
+  const subledgerFindings = [
+    ...fx.findings,
+    ...arInvoicePlan.findings,
+    ...apBillPlan.findings,
+    ...(loadMode === 'draft' ? documentsOnPostNotices(arPlanned, apPlanned) : []),
+  ];
+  // MNE-001-1216: what stops the opening from closing the year before.
+  const priorYear = await priorYearFindings(opts.entityId, closingDay);
+  const findings: OpeningFinding[] = [...plan.findings, ...subledgerFindings, ...priorYear];
+  let puedeCargarse = plan.puedeCargarse && [...subledgerFindings, ...priorYear].every((x) => x.severidad !== 'bloquea');
   if (anterior !== undefined) {
     puedeCargarse = false;
     // A draft holds the 081 slot too: two drafts posted one after the other
@@ -1350,7 +1367,7 @@ export async function importOpeningBalance(
         'bloquea',
         undefined,
         `Esta entidad ya tiene una apertura ${draft ? 'en borrador' : 'posteada'} el ` +
-          `${ejercicio.startDate}: el asiento ${anterior.entry_number}. Cargarla otra vez DUPLICARÍA ` +
+          `${anterior.entry_date}: el asiento ${anterior.entry_number}. Cargarla otra vez DUPLICARÍA ` +
           `todos los saldos de una sola vez. ` +
           (draft
             ? `Aplícala con \`mnemosine entry post ${anterior.entry_number}\`, o anúlala con \`entry void\` ` +
@@ -1370,17 +1387,21 @@ export async function importOpeningBalance(
     origenAnio: lectura.header.anio,
     origenMes: lectura.header.mes,
     dryRun: opts.dryRun === true,
+    entryDate: closingDay,
     filasLeidas: lectura.rowsLeidas,
     loadMode,
     asiento: null,
     escrito: false,
-    arInvoices: arInvoicePlan.drafts.length,
-    apBills: apBillPlan.drafts.length,
+    arInvoices: arPlanned.drafts.length,
+    apBills: apPlanned.drafts.length,
   };
 
   if (!puedeCargarse || opts.dryRun === true) return base;
 
-  const fechaDelAsiento = new Date(`${ejercicio.startDate}T00:00:00`);
+  const fechaDelAsiento = new Date(`${closingDay}T00:00:00`);
+  // Under the load's own tenant, checked against the entity above (MNE-001-1175
+  // refuses a year created under another tenant's context).
+  await withTenant(ctx.tenantId, () => ensurePriorYear(opts.entityId, ejercicio.yearNumber - 1, opts.userId));
   // EL `SELECT` DE ARRIBA ES EL DIAGNÓSTICO; LA GARANTÍA ES EL ÍNDICE (WIT-01
   // de #217). Aquella consulta vive FUERA de esta transacción, así que entre
   // ella y el INSERT cabe otra corrida entera: las dos verían cero filas, las
@@ -1429,6 +1450,10 @@ export async function importOpeningBalance(
         client,
       }
     );
+    // #1510: what `entry post` will write into the subledgers, kept on the draft.
+    if (loadMode === 'draft') {
+      await keepDraftOpeningDocuments(client, opts.entityId, entry.id, { ar: arPlanned, ap: apPlanned });
+    }
 
     // El rastro de la CARGA, distinto del rastro del asiento: aquél dice qué
     // se posteó, éste de qué archivo salió y con cuánto detalle de auxiliar.
@@ -1443,15 +1468,15 @@ export async function importOpeningBalance(
       newValues: {
         entity_id: opts.entityId,
         fiscal_year: ejercicio.yearNumber,
-        entry_date: ejercicio.startDate,
+        entry_date: closingDay,
         origen: `xml-sat:BalanzaComprobacion:${lectura.header.anio}-${lectura.header.mes}`,
         // MNE-001-954: the key to the file's bytes in migration_source_files.
         source_sha256: source.sha256,
         rfc,
         cuentas: plan.lines.length,
         documentos_de_auxiliar: plan.lines.filter((l) => l.documento !== undefined).length,
-        ar_invoices: arInvoicePlan.drafts.length,
-        ap_bills: apBillPlan.drafts.length,
+        ar_invoices: arPlanned.drafts.length,
+        ap_bills: apPlanned.drafts.length,
         total_debe: plan.totalDebe,
         total_haber: plan.totalHaber,
         load_mode: loadMode === 'draft' ? 'borrador' : 'contabilizar',
@@ -1470,13 +1495,19 @@ export async function importOpeningBalance(
     // MNE-001-954: the file this opening was built from, kept once per entity,
     // under the tenant the entity query above bound it to.
     await archiveSourceFile(client, { tenantId: ctx.tenantId, entityId: opts.entityId }, 'trial_balance', source, opts.userId);
-    await writeOpeningInvoices(client, opts.entityId, opts.userId, entry.id, arInvoicePlan.drafts);
+    await writeOpeningInvoices(client, opts.entityId, opts.userId, entry.id, arInvoicePlan);
     await writeOpeningBills(client, opts.entityId, opts.userId, entry.id, apBillPlan);
+    // A draft seals its year when `entry post` applies it (opening-draft-documents.ts).
+    if (loadMode === 'post') await sealYearOfOpening(client, opts.entityId, entry.id, opts.userId);
 
     return entry;
     });
   } catch (e) {
-    if (!esAperturaDuplicada(e)) throw e;
+    // MNE-001-1216: the winner may also have sealed the year before this one
+    // reached it, and then its month refuses the entry instead of the index.
+    if (!esAperturaDuplicada(e) && (await standingOpening(opts.entityId, ejercicio.startDate, closingDay)) === undefined) {
+      throw e;
+    }
     // Perdimos la carrera: otra corrida posteó la apertura de esta entidad y
     // esta fecha mientras ésta calculaba. No es un error del operador ni un
     // fallo del sistema —es la defensa funcionando—, así que se contesta con
@@ -1491,7 +1522,7 @@ export async function importOpeningBalance(
           'APE-YA-CARGADA',
           'bloquea',
           undefined,
-          `Otra carga posteó la apertura de esta entidad el ${ejercicio.startDate} mientras ésta ` +
+          `Otra carga posteó la apertura de esta entidad el ${closingDay} mientras ésta ` +
             `calculaba, así que ésta no escribió nada. Vuelve a consultarla: si aquélla estaba mal, ` +
             `anúlala —queda el rastro de quién y por qué— y corre ésta otra vez.`
         ),
@@ -1716,6 +1747,28 @@ export async function checkOpeningBalance(
 }
 
 /**
+ * The entity's standing opening of this year, if any. Both days: one loaded
+ * before MNE-001-1216 is dated on the first day of the year it opens, one
+ * loaded since on the day before.
+ */
+async function standingOpening(
+  entityId: string,
+  startDate: string,
+  closingDay: string
+): Promise<{ entry_number: string; status: string; entry_date: string } | undefined> {
+  const r = await query<{ entry_number: string; status: string; entry_date: string }>(
+    `SELECT entry_number, status, entry_date::text AS entry_date
+       FROM journal_entries
+      WHERE entity_id = $1 AND source_type = 'opening_balance'
+        AND entry_date IN ($2::date, $3::date) AND status <> 'void'
+        AND reversed_by_entry_id IS NULL
+      LIMIT 1`,
+    [entityId, startDate, closingDay]
+  );
+  return r.rows[0];
+}
+
+/**
  * ¿Es este error el índice de apertura diciendo que ya hay una?
  *
  * Se mira el NOMBRE del índice y no sólo el código 23505: en la misma
@@ -1798,7 +1851,7 @@ export function renderOpeningBalanceReport(r: OpeningBalanceReport, translate: T
   l.push(
     `Apertura del ejercicio ${r.ejercicio} · RFC ${r.rfc} · desde la balanza ${r.origenAnio}-${r.origenMes}`
   );
-  l.push(`  Asiento al ${r.fecha} · ${r.filasLeidas} filas leídas · ${r.lines.length} renglones`);
+  l.push(`  Asiento al ${r.entryDate} · ${r.filasLeidas} filas leídas · ${r.lines.length} renglones`);
   l.push(`  Debe ${r.totalDebe} · Haber ${r.totalHaber}`);
   if (r.excluded.length > 0) {
     l.push(`  ${translate('migration.opening.memorandum_excluded_header', { doctrine: MEMORANDUM_DOCTRINE })}`);
@@ -1816,11 +1869,17 @@ export function renderOpeningBalanceReport(r: OpeningBalanceReport, translate: T
   if (conDocumento > 0) {
     l.push(`  ${conDocumento} renglón(es) vienen del auxiliar, documento a documento.`);
   }
-  if (r.arInvoices > 0) {
-    l.push(`  ${r.arInvoices} factura(s) de clientes entran al auxiliar de CxC, ligadas a la apertura.`);
-  }
-  if (r.apBills > 0) {
-    l.push(`  ${r.apBills} factura(s) de proveedores entran al auxiliar de CxP, ligadas a la apertura.`);
+  if (r.loadMode === 'draft') {
+    // #1510: written by `entry post`, not by the load.
+    if (r.arInvoices > 0) l.push(`  ${translate('migration.opening.report.receivables_on_post', { count: r.arInvoices })}`);
+    if (r.apBills > 0) l.push(`  ${translate('migration.opening.report.payables_on_post', { count: r.apBills })}`);
+  } else {
+    if (r.arInvoices > 0) {
+      l.push(`  ${r.arInvoices} factura(s) de clientes entran al auxiliar de CxC, ligadas a la apertura.`);
+    }
+    if (r.apBills > 0) {
+      l.push(`  ${r.apBills} factura(s) de proveedores entran al auxiliar de CxP, ligadas a la apertura.`);
+    }
   }
   if (r.control.length > 0) {
     l.push('  Cuentas de control:');

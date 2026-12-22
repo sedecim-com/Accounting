@@ -10,6 +10,10 @@ import type { JurisdictionCode } from './jurisdiction.js';
 // legal-parameter-readers.spec.ts keeps it true: every key is spelled in the
 // file named here, every file that calls `legalParameterAt` is a known call
 // site, and every key a migration loads is listed.
+//
+// A key of a law that starts in the future has no row in force before it
+// starts, and nothing reads it before then: its `readFrom` says the first day
+// something does, and `doctor` asks for it only from that day (#1486).
 // ============================================================
 
 /** One key of `legal_parameters` that the code reads, and where it is spelled. */
@@ -18,6 +22,17 @@ export interface LegalParameterReaderKey {
   key: string;
   /** The file under src/ that spells the key for its reader. */
   readBy: string;
+  /**
+   * 'YYYY-MM-DD', the first date the reader reads the key, when its first row
+   * starts later than the code that reads it. Before it `doctor` does not ask.
+   */
+  readFrom?: string;
+  /**
+   * MNE-001-922 · The law that grants it has an end date, and its repeal row is
+   * an answer the reader gives (a refusal by key), not a gap: `doctor` does not
+   * fail on it. Absent, a repealed key with a reader is a gap.
+   */
+  endsByLaw?: true;
 }
 
 const MX = (readBy: string, keys: readonly string[]): LegalParameterReaderKey[] =>
@@ -37,6 +52,17 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
       (c) => `income_tax.depreciation_max_rate.${c}`
     )
   ),
+  // LISR art. 36 fr. II, read when an automobile is registered or corrected (migration 396, MNE-001-916).
+  ...MX('src/services/assets/asset-service.ts', [
+    'income_tax.investment_cap.automobile',
+    'income_tax.investment_cap.electric_automobile',
+  ]),
+  // LISR art. 33 fr. I-III, read when `asset category create` gives a class its rate (MNE-001-887, migration 392).
+  ...MX('src/services/assets/asset-class-create.ts', [
+    'income_tax.amortization_max_rate.deferred_charges',
+    'income_tax.amortization_max_rate.preoperative_expenses',
+    'income_tax.amortization_max_rate.deferred_expenses',
+  ]),
   // LISR art. 93: exempt caps and the overtime share; LFT art. 66.
   ...MX('src/services/payroll/mx/isr-exemption.ts', [
     'income_tax.exempt_cap.aguinaldo_uma',
@@ -44,6 +70,13 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
     'income_tax.exempt_share.overtime',
     'income_tax.exempt_cap.overtime_uma_per_week',
     'labor.overtime.double_hours_per_week',
+    'income_tax.exempt_cap.ptu_uma',
+    'income_tax.exempt_cap.sunday_premium_uma_per_sunday',
+  ]),
+  // LISR art. 93, the paragraph after the fractions: the social-welfare cap (migration 375).
+  ...MX('src/services/payroll/mx/social-welfare-exemption.ts', [
+    'income_tax.social_welfare.income_limit_annual_uma',
+    'income_tax.exempt_cap.social_welfare_annual_uma',
   ]),
   ...MX('src/services/payroll/mx/separation-isr.ts', ['income_tax.exempt_cap.separation_uma_per_year_of_service']),
   // The employment subsidy of the 2026 decree and its excess over the ISR.
@@ -54,10 +87,12 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
   ]),
   ...MX('src/services/payroll/mx/employment-subsidy.ts', ['employment_subsidy.excess_over_isr_paid_share']),
   // The INFONAVIT credit discount: the damage insurance a bimester and the 20 % ceiling of
-  // who earns the minimum wage (RIPAED art. 47, LFT art. 97 fr. III; migration 360).
+  // who earns the minimum wage (RIPAED art. 47, LFT art. 97 fr. III; migration 360), and the
+  // UMI a credit in times is converted with (the INFONAVIT value table of the IMSS SUA; migration 380).
   ...MX('src/services/payroll/mx/infonavit-calculator.ts', [
     'infonavit.damage_insurance_per_bimester',
     'infonavit.minimum_wage_discount_ceiling',
+    'infonavit.umi_daily',
   ]),
   // LSS: the employer old-age quota by SBC band (migration 330).
   ...MX(
@@ -79,6 +114,24 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
   ]),
   ...MX('src/services/fiscal/provisional-income-tax-inputs.ts', ['income_tax.corporate_rate']),
   ...MX('src/services/accruals/ptu.ts', ['ptu.rate']),
+  // LIVA art. 1o., read on the day of an asset sale whose CFDI is still to come (decision review #1505, migration 383).
+  ...MX('src/services/fiscal/asset-sales.ts', ['vat.standard_rate']),
+  // The LISR reform of DOF 13-11-2026 in the provisional ISR (#1486): the 2027 coefficient factors of the
+  // decree's second article, fr. I, and the share of the profit that pending losses may reduce (art. 78-D),
+  // each with a row of 1.0000 since 2014; the threshold and the 0.9667 test start on 2027-01-01.
+  ...MX('src/services/fiscal/deduction-control.ts', [
+    'income_tax.provisional_2027.coefficient_factor.within_share',
+    'income_tax.provisional_2027.coefficient_factor.above_share',
+    'income_tax.deduction_control.loss_share_of_profit',
+  ]),
+  ...MX('src/services/fiscal/deduction-control.ts', [
+    'income_tax.provisional_2027.deduction_test_share',
+    'income_tax.deduction_control.income_threshold',
+  ]).map((r) => ({ ...r, readFrom: '2027-01-01' })),
+  // The 8 % of the border-region incentive decrees, read on a CFDI's date; they end on a date (migration 376).
+  ...MX('src/services/jurisdiction/border-region.ts', ['vat.border_rate.northern', 'vat.border_rate.southern']).map(
+    (r): LegalParameterReaderKey => ({ ...r, endsByLaw: true })
+  ),
   ...US('src/services/payroll/usa/federal/fica-calculator.ts', [
     'ss.wage_base',
     'ss.rate_employee',

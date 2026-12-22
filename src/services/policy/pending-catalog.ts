@@ -74,6 +74,13 @@ export interface PolicySpec {
   dominio?: PolicyDomain;
   /** Dónde vive el mínimo que la LEY fija, si lo hay. Ver `PolicyDomain`. */
   pisoLegal?: PolicyLegalFloor;
+  /**
+   * Options the panel no longer offers, each with the option a stored answer
+   * of it is read as (decision review #1514). The row keeps what the firm
+   * wrote; `getPolicy` returns the current option, so no reader meets a
+   * retired value, and `resolvePolicy` files the current one.
+   */
+  retiredOptions?: readonly { retired: string; readAs: string }[];
   /** Value in use while undefined. */
   defaultValue: string;
   defaultRationale: string;
@@ -542,26 +549,90 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 32,
   },
   {
+    // Decision review #1508: three options, each saying what the code does today. The
+    // default is the norm's: LISR art. 76 fr. XIV. Read by the CFDI classifier (the
+    // expense-or-asset question and the cost-of-sales road), through DEFAULT_THRESHOLDS
+    // when there is no panel to read.
     key: 'lleva_inventarios',
     textKey: 'inventory_method',
     category: 'contable',
-    question: 'Does the company keep perpetual inventories?',
+    question: 'Which inventory system does the company keep for its merchandise?',
     impact:
-      'If it does, merchandise purchases go to inventory and cost is recognized on sale. ' +
-      'If not, they go straight to cost. Changes the entry for every purchase of merchandise or raw materials.',
+      'Governs received CFDIs of merchandise. Perpetual: a CFDI from a vendor marked as a merchandise supplier, ' +
+      'whatever its amount, and any CFDI at or above the capitalization threshold are held with inventory (1140) ' +
+      'among the answers; nothing reaches 1140 without a person, and no sale posts its cost yet. ' +
+      'Periodic or no inventory control: a purchase from a vendor marked as a merchandise supplier posts to ' +
+      'cost of sales (5100) with no question, and inventory is not offered; the year-end adjustment to the ' +
+      'counted inventory is not posted yet. A vendor not marked keeps its expense account under all three. ' +
+      '`inventory item create` gives an entity an item only under perpetual inventories (item-service.ts).',
     options: [
-      { value: 'perpetuos', label: 'Yes: purchases to inventory, cost on sale' },
-      { value: 'directo', label: 'No: purchases straight to cost of sales' },
+      // #1508: no option promises what nothing posts. The cost of a sale is #1464's; the
+      // year-end adjustment to the count is MNE-001-884's.
+      {
+        value: 'perpetuos',
+        label: 'Perpetual (LISR art. 76 fr. XIV): merchandise purchases are offered to inventory (1140); the cost of a sale is not posted yet',
+      },
+      {
+        value: 'periodico',
+        label:
+          'Periodic (RLISR art. 83, only for the activities of RMF rule 3.3.3.2): a purchase from a vendor marked as a ' +
+          'merchandise supplier goes to cost of sales (5100) as a purchase of the year; the year-end adjustment to the count is not posted yet',
+      },
+      {
+        value: 'directo',
+        label: 'No inventory control: a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100); any other, to its expense account',
+      },
     ],
-    defaultValue: 'directo',
-    defaultRationale: 'Asked case by case while undefined; the default avoids inventing inventories.',
+    defaultValue: 'perpetuos',
+    defaultRationale:
+      'LISR art. 76 fr. XIV requires a company to keep its inventory control under the perpetual system, and CFF ' +
+      'art. 55 fr. IV allows a presumptive assessment when the control is not kept. The default posts nothing ' +
+      'without a person: it only adds inventory to the answers of a held merchandise CFDI.',
     whyAsking:
-      "If you keep perpetual inventories, a merchandise purchase goes to inventory and the cost is recognized when you sell. If you don't, it goes straight to cost of sales. The invoice looks identical either way.",
+      'The law asks for perpetual inventories (LISR art. 76 fr. XIV). The periodic variation of RLISR art. 83 is open ' +
+      'only to the activities RMF rule 3.3.3.2 lists: lodging, beauty salons and barbershops that provide goods, and ' +
+      'bread, cakes and canapés. The invoice looks identical either way: only you know which one the company keeps.',
     whatIDo:
-      'It changes the entry for every purchase of merchandise or raw materials.',
+      'On perpetual inventories I hold each invoice from a vendor marked as a merchandise supplier, and each one at ' +
+      'or above the capitalization threshold, with inventory among its answers. On periodic inventories or none, a ' +
+      'purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100). I do not post the cost ' +
+      'of a sale or the year-end adjustment to the count yet.',
     ifSkipped:
-      'I ask you case by case on each merchandise purchase, which is safe but repetitive.',
+      'I run on perpetual inventories: an invoice from a vendor marked as a merchandise supplier, or one at or above ' +
+      'the capitalization threshold, is held with inventory among its answers, and nothing reaches inventory until ' +
+      'someone answers it.',
     priority: 25,
+  },
+  {
+    // MNE-001-1204 (#1464, part 3 of 14) · The cost formula of an
+    // interchangeable item. Reader: `readInventoryCostFormula`
+    // (inventory/cost-formula.ts), once for each `inventory item create`; the
+    // item keeps the formula it was born with. LIFO is refused by key in
+    // `resolvePolicy` and in the reader.
+    key: 'inventory_cost_formula',
+    textKey: 'inventory_cost_formula',
+    category: 'contable',
+    question: 'Which cost formula do the entity\'s interchangeable inventory items use?',
+    impact:
+      'Governs the formula an item is born with; cost-formula.ts reads it once for each `inventory item create`, and the item keeps that formula afterwards. ' +
+      'With "weighted_average" a sale will be costed at the average cost of what is on hand. With "fifo" the units bought first leave first. ' +
+      'LIFO is refused by key: NIF C-4 and IAS 2 do not admit it, and on US GAAP books it waits for the United States work of release 1.2. ' +
+      'Items are created only under lleva_inventarios = perpetuos, and no sale posts its cost yet.',
+    options: [
+      { value: 'weighted_average', label: 'Weighted average: a sale at the average cost of what is on hand' },
+      { value: 'fifo', label: 'First in, first out: the units bought first leave first' },
+    ],
+    defaultValue: 'weighted_average',
+    defaultRationale:
+      'NIF C-4, as the registry manual of this system summarises it, accepts identified cost, average and FIFO and does not permit UEPS (LIFO); IAS 2, as the IFRS manual of this system carries it, admits FIFO or weighted average for interchangeable items, prohibits LIFO and asks for the same formula for inventories of similar nature and use. ' +
+      'When prices rise, the weighted average carries the lower inventory and the higher cost of sales of the two, the conservative option of ADR-0006. ' +
+      'FIFO is also admitted, and stays for the firm that decides it.',
+    whyAsking:
+      'Both formulas are admitted for goods that can be exchanged for one another, and they give a different cost of sales and a different inventory when prices move. Which one the books keep is the firm\'s choice.',
+    whatIDo:
+      'Each item you create takes the formula answered here and keeps it. A LIFO answer I refuse, naming the norm.',
+    ifSkipped: 'Each item is created under the weighted average.',
+    priority: 26,
   },
   {
     key: 'cfdi_periodo_cerrado',
@@ -797,7 +868,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whyAsking:
       'When your supplier sends the receipt for an invoice you paid, I can either take it as the record of that payment, or wait until someone confirms it. Firms that capture bank movements daily want to confirm; firms that book straight from CFDIs want me to take it.',
     whatIDo:
-      'With "crear_pago" I record the payment and apply it to the invoices the receipt names, which is what lets me credit the VAT that was waiting, but only when its payment form moved money: 02, 03, 04 or 28 against the bank, 01 against your one cash box. With any other form, or when you have several bank accounts and the receipt does not name which one moved, the receipt waits for a person. With "revision" I file the receipt and ask you.',
+      'With "crear_pago" I record the payment and apply it to the invoices the receipt names, which is what lets me credit the VAT that was waiting, but only when its payment form moved money: 02, 03, 04 or 28 against the bank, except that a supplier receipt paid by credit card moves your credit card, and 01 against your one cash box. With any other form, or when you have several bank accounts or cards (or no card for a receipt paid by card) and the receipt does not name which one moved, the receipt waits for a person. With "revision" I file the receipt and ask you.',
     ifSkipped:
       'I create the payment. If you also capture payments by hand, tell me — otherwise we could end up with the same payment twice.',
     priority: 20,
@@ -1127,6 +1198,32 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 40,
   },
   {
+    // MNE-001-889 (#1419) · Whether the year-end PTU may be drafted gross of the per-worker caps of
+    // LFT art. 127 fr. VIII. Reader: `readPtuProvisionCap` (ptu.ts), once per `ptu close` that comes
+    // without --capped-amount; any value it does not know fails closed.
+    key: 'ptu_provision_cap',
+    textKey: 'ptu_provision_cap',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question:
+      'At year end, may `ptu close` draft the gross PTU, or only the figure after the per-worker caps of LFT art. 127 fr. VIII?',
+    impact:
+      'ptu.ts reads it only when `ptu close` comes without --capped-amount. With "gross" the draft is the PTU of the year before the caps of LFT art. 127 fr. VIII (three months of the worker\'s salary or the average of what they received in the last three years, whichever favours the worker), less what the year already provisioned, and it carries the finding PTU-CAP-NOT-APPLIED. With "capped_amount_required" the close is refused, and nothing is written, until the capped figure is given with --capped-amount and its source with --cap-source. A capped figure, when given, is used under either answer: the draft books it less what the year provisioned, never above the gross PTU, and keeps the gross PTU, the capped figure and its source. The caps are per worker, so the capped figure is the distributed total of the distribution sheet, `ptu allocate` or the firm\'s own.',
+    options: [
+      { value: 'gross', label: 'Draft the gross PTU when no capped figure is given, and say the caps were not applied' },
+      { value: 'capped_amount_required', label: 'Refuse the close until the figure capped by LFT art. 127 fr. VIII is given with its source' },
+    ],
+    defaultValue: 'gross',
+    defaultRationale:
+      'NIF D-3, as the corpus summarises it, provisions the PTU caused in the year against that year\'s results. The caps of LFT art. 127 fr. VIII can only lower that PTU, so the gross figure is the larger liability: drafting it never understates what the year owes, and it is what every PTU draft said before this key. Once the distribution gives the capped figure, --capped-amount brings it in under either answer. Refusing the close without it leaves the year with no PTU at all until the distribution is made, so the conservative option of ADR-0006 is the gross one, said out loud by its finding.',
+    whyAsking:
+      'The caps of LFT art. 127 fr. VIII are per worker, so the capped PTU is known only once the distribution is made, and many firms make it after the close. Some provision the gross PTU and correct it then; others close only with the distribution in hand.',
+    whatIDo:
+      'With "gross" I draft the gross PTU when no capped figure is given, and say the caps were not applied. With "capped_amount_required" I refuse to draft it without the capped figure and its source.',
+    ifSkipped: 'I draft the gross PTU when no capped figure is given, and say so.',
+    priority: 40,
+  },
+  {
     key: 'dias_aguinaldo',
     textKey: 'aguinaldo_days_per_year',
     jurisdictions: MEXICO_ONLY,
@@ -1192,6 +1289,59 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whyAsking: 'The law sets 25 % as the minimum vacation premium; yours may be higher.',
     whatIDo: 'I apply 25 % over the vacation days earned.',
     ifSkipped: 'I use the legal minimum of 25 %.',
+    priority: 40,
+  },
+  {
+    // Decision review #1509: LFT art. 76 is a floor. Read by `readVacationDaysSchedule`
+    // (payroll/mx/benefit-policies.ts) for the settlement and the monthly provision.
+    key: 'vacation_days_schedule',
+    textKey: 'vacation_days_schedule',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question: 'How many vacation days does the firm grant per year of service?',
+    impact:
+      'Read by two calculations. The settlement (finiquito-calculator.ts) pays the proportional vacation days and their premium of the current service year on these days, and integrates them into the SBC it de-integrates. The monthly benefit provision (provisions-run.ts, `payroll accrue` and the close) accrues vacations and their premium on them. ' +
+      'Answer "lft_art_76" for the table of LFT art. 76; "lft_art_76_plus_days:2" for that table plus 2 days every year; or "firm_table:14,16,18,20,22" for the days of service years 1, 2, 3 and on, the last row carrying on past the table and never below art. 76. ' +
+      'With "lft_art_76_plus_days:2", a worker in the third service year gets 18 days instead of 16. A table row below art. 76 for its year is refused.',
+    options: [
+      { value: 'lft_art_76', label: 'The table of LFT art. 76 (12 days the first year, the legal minimum)' },
+      { value: 'lft_art_76_plus_days', label: 'The art. 76 table plus a fixed number of days every year, e.g. lft_art_76_plus_days:2' },
+      { value: 'firm_table', label: 'The firm\'s own days per service year, e.g. firm_table:14,16,18,20,22' },
+    ],
+    defaultValue: 'lft_art_76',
+    defaultRationale:
+      'LFT art. 76 sets the vacation days as a floor: «en ningún caso podrá ser inferior a doce días laborables», rising two days a year to twenty and then two every five years. The floor is the only figure the system can assume without knowing the contract, as with the aguinaldo and the premium. A firm that grants more declares it. The decree of DOF 27-12-2022 that set this table applies it to the contracts in force «siempre que resulten más favorables a los derechos de las personas trabajadoras» (Transitorio Segundo): a contract that grants more keeps granting more, and none grants less, so a firm table below the law is refused.',
+    whyAsking:
+      'The law sets the minimum vacation days per year of service; many contracts grant more, and I cannot know yours.',
+    whatIDo:
+      'I take the vacation days of each service year from your answer, for the settlement and for the monthly provision alike.',
+    ifSkipped: 'I use the table of LFT art. 76.',
+    priority: 40,
+  },
+  {
+    // Decision review #1509: LFT art. 89 divides a monthly salary by thirty. Read by
+    // `readDailySalaryDivisor` (payroll/mx/benefit-policies.ts) for the settlement and the provision.
+    key: 'daily_salary_divisor',
+    textKey: 'daily_salary_divisor',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question: 'To get the daily wage from the annual salary, does the firm divide it by 360 or by 365?',
+    impact:
+      'Read by two calculations. The settlement (finiquito-calculator.ts) pays the pending salary, the aguinaldo, the vacation days and their premium on the daily wage it gives, and builds the USMO of the separation ISR on it. The monthly benefit provision (provisions-run.ts, `payroll accrue` and the close) accrues aguinaldo, vacations and premium on it. ' +
+      'An annual salary of 120,000.00 is 333.3333 a day with "360" and 328.7671 with "365": 15 days of aguinaldo are 5,000.00 or 4,931.51. ' +
+      'It does not move the seniority premium\'s base, which divides by thirty, or by seven for a worker paid by week, whatever the answer (LFT art. 89), nor the minimum-wage test of the ISR and IMSS (minimum-wage-worker.ts), which still divides by 365 and is reviewed apart.',
+    options: [
+      { value: '360', label: 'The annual salary ÷ 360: twelve months of thirty days (LFT art. 89)' },
+      { value: '365', label: 'The annual salary ÷ 365: the calendar year' },
+    ],
+    defaultValue: '360',
+    defaultRationale:
+      'LFT art. 89, third paragraph: «Cuando el salario se fije por semana o por mes, se dividirá entre siete o entre treinta, según el caso, para determinar el salario diario.» An annual salary is twelve monthly salaries, so the daily wage of the law is the annual salary ÷ 12 ÷ 30, that is ÷ 360. Dividing by 365 gives a daily wage 1.37 % lower, and every benefit paid on it is short by as much; the firm that pays on the calendar year keeps that answer.',
+    whyAsking:
+      'The law divides a monthly salary by thirty; some payrolls divide the annual salary by the 365 days of the year. The two give different benefits.',
+    whatIDo:
+      'I divide the annual salary by 360 to get the daily wage of the settlement and of the monthly provision.',
+    ifSkipped: 'I divide by 360, as LFT art. 89 does.',
     priority: 40,
   },
   {
@@ -1477,6 +1627,37 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 35,
   },
   {
+    // Decision review #1511 · A bill line captured by hand with no tax and no
+    // regime stated (factor type 'unstated', migration 388). Read by the DIOT
+    // (diot-service.ts) and by the IVA workpaper, which hand it to the shared
+    // rate breakdown.
+    key: 'diot_untaxed_line_without_regime',
+    textKey: 'diot_untaxed_line_without_regime',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question: 'How does the DIOT report a bill line captured with no VAT and no regime stated?',
+    impact:
+      'A line typed by hand with no tax does not say whether the purchase was at 0 %, exempt or not subject to VAT, ' +
+      'and the DIOT declares each in its own field. The line states its regime at capture (`bill create` vat=, ' +
+      'REST vat_regime); this answer governs the lines that did not.',
+    options: [
+      { value: 'block', label: 'Refuse the DIOT of the month and name each such line' },
+      { value: 'leave_out', label: 'Leave those lines out and list them' },
+    ],
+    defaultValue: 'block',
+    defaultRationale:
+      'LIVA art. 32 fr. VIII asks the DIOT to break the value of the acts down by the rate of the tax, including the ' +
+      'activities for which the taxpayer pays none, and the SAT batch layout (Instructivo DIOT, Enero 2025, §3.5) ' +
+      'gives exempt acts, acts at 0 % and acts not subject to the tax their own fields. Zero tax is common to the three, ' +
+      'so putting the line in any of them states a fact nobody captured. Stopping names the line; leaving it out ' +
+      'understates the total the authority reconciles against the VAT return.',
+    whyAsking:
+      'A purchase captured without tax may be at 0 %, exempt or not subject, and the DIOT asks which; the 0 % box used to take it by default.',
+    whatIDo: 'I stop and name the bill lines with no regime instead of choosing a box for them.',
+    ifSkipped: 'I stop and name each line with no regime.',
+    priority: 35,
+  },
+  {
     key: 'diot_creditable_iva_proportion',
     textKey: 'diot_creditable_iva_proportion',
     jurisdictions: MEXICO_ONLY,
@@ -1485,11 +1666,14 @@ export const POLICY_CATALOG: PolicySpec[] = [
     impact:
       'The 2025 DIOT batch layout splits the creditable IVA of each supplier into two boxes: IVA ' +
       'tied EXCLUSIVELY to taxed activities, and IVA to which a proportion was applied because the ' +
-      'entity also has exempt or non-taxed activities. The ledger credits every peso of IVA paid; ' +
-      'it does not compute that proportion yet.',
+      'entity also has exempt or non-taxed activities. The ledger debits every peso of IVA paid to ' +
+      'iva_acreditable; the IVA workpaper computes that proportion (iva_creditable_proration) and ' +
+      'credits only its share (MNE-001-1167).',
     options: [
       { value: 'taxed_only', label: 'No: every activity is taxed, so all IVA paid goes to the exclusively-taxed box' },
-      { value: 'block', label: 'Yes: refuse the SAT batch file until the proportional treatment exists (capture in the portal)' },
+      // MNE-001-1167 · Read by `serializeSatBatch` (sat-batch.ts) and `proportionFindings` (diot-service.ts).
+      { value: 'workpaper_proration', label: 'Yes: declare the IVA paid at the IVA workpaper\'s proportion, in the proportion boxes (§3.3 and §3.4)' },
+      { value: 'block', label: 'Yes, but refuse the SAT batch file: the IVA is allocated by hand in the portal' },
     ],
     defaultValue: 'taxed_only',
     defaultRationale:
@@ -1498,13 +1682,42 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'is exactly what the ledger already records in iva_acreditable. Declaring it in the ' +
       'exclusively-taxed box (SAT DIOT instructivo, Enero 2025, §3.3) keeps the file equal to the ' +
       'books and to the monthly VAT return. The DIOT refuses this default when the ledger shows ' +
-      'exempt revenue in the fiscal year (accounts mapped to agrupador 401.07–401.09), and an ' +
-      'entity that applies the proportion must answer "block": the proportional boxes are not ' +
-      'computed here yet, and a factor nobody computed is not declared.',
+      'exempt revenue in the fiscal year (accounts mapped to agrupador 401.07–401.09) or the IVA ' +
+      'workpaper prorates the month. An entity with exempt acts answers "workpaper_proration": the ' +
+      'file declares in the proportion boxes (§3.3 and §3.4) what the workpaper credits. It is not ' +
+      'the default because the workpaper applies the proportion to all the IVA paid, which ' +
+      'overstates the credit of an expense tied only to exempt acts and understates that of one ' +
+      'tied only to taxed acts (art. 5 frac. V inc. a and b): a person confirms that before the SAT ' +
+      'receives it. "block" refuses the file and the IVA is allocated in the portal.',
     whyAsking:
       'Only you know whether the entity also has exempt activities, and that decides which box of the DIOT its creditable IVA belongs in.',
-    whatIDo: 'I declare all IVA paid as tied exclusively to taxed activities, and stop if the ledger shows exempt revenue.',
-    ifSkipped: 'I declare it as exclusively taxed and remind you on every DIOT; answer "block" if the entity applies the proportion.',
+    whatIDo: 'I declare all IVA paid as tied exclusively to taxed activities, and stop if the ledger shows exempt revenue or the IVA workpaper prorates the month.',
+    ifSkipped: 'I declare it as exclusively taxed and remind you on every DIOT; answer "workpaper_proration" if the entity applies the proportion.',
+    priority: 35,
+  },
+  {
+    // MNE-001-1003 (#1318) · The owner's decision of 21 Dec 2026: a bill paid on behalf of a third
+    // party (the third-party receivable role) is left out of the DIOT by default. Reader: `thirdPartyVatTreatment`
+    // and `leaveOutThirdPartyBills` (diot-service.ts), once per DIOT; any value they do not know blocks it.
+    key: 'diot_third_party_vat',
+    textKey: 'diot_third_party_vat',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'A vendor bill was paid on behalf of a third party (a CFDI with ACuentaTerceros, answered cxc_tercero): does the entity\'s DIOT declare it?',
+    impact:
+      'Governs `diot generate` and `diot export`; diot-service.ts reads it once for each DIOT and applies it to the bills whose own entry debits the account of the role cxc_terceros (MNE-001-1003). Either way such a bill credits none of its IVA: its entry took the whole CFDI, IVA included, to what the third party owes, and its payments release nothing. With "exclude" the DIOT leaves the bill out, its acts and its IVA, and names it with DIOT-THIRD-PARTY-LEFT-OUT. With "declare_not_creditable" the DIOT declares its acts with no creditable IVA, and the SAT file puts its IVA in field 37 of the 2025 layout (§3.4; field 45 for a foreign supplier), as for a non-deductible expense. The IVA workpaper is the same under both.',
+    options: [
+      { value: 'exclude', label: 'Leave it out: its IVA is the third party\'s, not the entity\'s' },
+      { value: 'declare_not_creditable', label: 'Declare it, with its IVA as not creditable (field 37)' },
+    ],
+    defaultValue: 'exclude',
+    defaultRationale:
+      'The IVA of a bill paid on behalf of a third party is the third party\'s: the entity paid it for that third party, who owes it back in full, so the outlay is not the entity\'s to deduct, and LIVA art. 5o. fr. I, as the payables manual of this system quotes it, makes IVA creditable only on outlays the taxpayer itself deducts. Leaving the bill out keeps the entity\'s DIOT to its own operations, the conservative option of ADR-0006 and the owner\'s decision of 21 Dec 2026. The corpus carries no rule of the RMF or its annexes for this case, so none is cited; a firm that declares every payment it made answers "declare_not_creditable".',
+    whyAsking:
+      'Some firms declare in their DIOT every payment they made to a supplier, those made on behalf of a third party included, with the IVA as not creditable; others leave them to the third party. Until you choose, I leave them out.',
+    whatIDo: 'With "exclude" I leave the bill out of the DIOT and name it. With "declare_not_creditable" I declare its acts and put its IVA in field 37 as not creditable.',
+    ifSkipped: 'I leave out of the DIOT the bills paid on behalf of a third party, and name each one.',
     priority: 35,
   },
   {
@@ -1638,24 +1851,37 @@ export const POLICY_CATALOG: PolicySpec[] = [
     textKey: 'anexo24_levels_to_report',
     jurisdictions: MEXICO_ONLY,
     category: 'contable',
-    question: 'Which levels of the chart go into the Anexo 24 catalogue?',
+    question: 'Which accounts of the chart go into the Anexo 24 catalogue, trial balance and accounts auxiliary?',
     impact:
-      'The file declares the hierarchy through SubCtaDe and Nivel. Filing only the top levels hides ' +
-      'the detail the authority uses to follow an entry; filing everything exposes a chart that may ' +
-      'carry internal analytical accounts.',
+      'The file declares the hierarchy through SubCtaDe and Nivel. The legal minimum is each cuenta de ' +
+      'mayor with its first-level subaccounts, deeper levels rolled up into them; rubros such as Activo ' +
+      'or Activo Circulante are not cuentas de mayor. Filing everything exposes a chart that may carry ' +
+      'internal analytical accounts.',
     options: [
       { value: 'jerarquia_completa', label: 'Every account, with its parent and level' },
-      { value: 'hasta_nivel_2', label: 'Only rubros and first-level accounts' },
+      {
+        value: 'hasta_subcuenta_primer_nivel',
+        label: 'The legal minimum: cuentas de mayor and their first-level subaccounts, deeper levels rolled up',
+      },
       { value: 'las_que_se_mueven', label: 'Only accounts with posted movement, plus their parents' },
     ],
+    // The retired option cut at depth 2, which on the seeded chart is 1000 and
+    // 1100, statement headings: a firm that asked for the minimum filed
+    // headings only. Its answer meant the minimum, and reads as it.
+    retiredOptions: [{ retired: 'hasta_nivel_2', readAs: 'hasta_subcuenta_primer_nivel' }],
     defaultValue: 'jerarquia_completa',
     defaultRationale:
-      'The catalogue is the map the authority reads the balance and the entries against, so an account ' +
-      'that appears in either must appear here. Trimming it creates references the file cannot ' +
-      'resolve, and the hierarchy is precisely what SubCtaDe exists to carry.',
+      'RMF 2026 rule 2.8.1.5 fr. I sends the catalogue at least at the level of cuenta de mayor and ' +
+      'first-level subaccount, and says rubros such as activo or activo a corto plazo are not cuentas de ' +
+      'mayor; fr. II asks the trial balance for every account, and the SAT FAQ on electronic accounting ' +
+      'gives both files that two-level floor (q. 2) and names the accounts with balances or movements in ' +
+      'the period (q. 10). The full hierarchy is always at or above the floor, and the catalogue is the ' +
+      'map the authority reads the balance and the entries against: every account either names is in it, ' +
+      'with the SubCtaDe that carries its hierarchy.',
     whyAsking:
-      'The file has to declare the hierarchy of your chart, and how deep it goes decides whether a later filing can reference an account this catalogue never mentioned.',
-    whatIDo: 'I include the whole chart with its parent-child structure.',
+      'The SAT asks at least for your cuentas de mayor and their first subaccounts, and rubros like Activo or Activo Circulante do not count. Whether you file that minimum or more is your criterion.',
+    whatIDo:
+      'I file the accounts your answer names in the catalogue, the trial balance and the accounts auxiliary, and roll what is left out into the account it hangs from.',
     ifSkipped: 'I include every account with its hierarchy.',
     priority: 30,
   },
@@ -2133,6 +2359,33 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 21,
   },
   {
+    // MNE-001-869 (#1068). The seal of a fiscal year asked nobody about going
+    // concern, subsequent events or the inflationary environment. Reader:
+    // `yearSealNeedsAttestations`, through `getPeriodCloseStatus`
+    // (period-close.ts), box year-attestations-signed, which the seal re-reads.
+    key: 'year_seal_attestations',
+    textKey: 'year_seal_attestations',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question:
+      'Can a fiscal year be sealed before its going concern, subsequent events and inflationary environment attestations are signed?',
+    impact:
+      'Governs the box year-attestations-signed of the close checklist, on the last period of a fiscal year (period 13, or December in a year that kept twelve periods). The box is red while the year has no signature of one of the three kinds that closing attestation record writes: going_concern (NIF A-2, going concern uncertainties), subsequent_events (NIF B-13) and inflationary_environment (NIF B-10). With "require" the hard close of that period, the seal that sweeps the result, is refused naming each kind not signed; its soft close only warns. With "warn" the year is sealed and the checklist warns. The system evaluates none of the three: a person signs each.',
+    options: [
+      { value: 'require', label: 'Require: refuse the seal of the year until the three are signed' },
+      { value: 'warn', label: 'Warn: seal it and name the attestations not signed' },
+    ],
+    defaultValue: 'require',
+    defaultRationale:
+      'NIF A-2 (going concern uncertainties), as the corpus of this system carries it, has management evaluate at the closing date whether the entity goes on as a going concern; NIF B-13 separates the events after the close that adjust the figures from those only disclosed; and under NIF B-10 the verification of the economic environment is documented at each annual close. The seal sweeps the result into equity and is undone only by reopening, so refusing it until a person has signed the three, unless the firm answers otherwise, is the conservative option of ADR-0006; warning is for a firm that keeps those signatures elsewhere.',
+    whyAsking:
+      'Some firms keep the going concern, subsequent events and inflation memos in their own working papers; others want the books not to be sealed until they are signed here. I need to know whether the seal of the year waits for them.',
+    whatIDo:
+      'With "require" I refuse to seal the fiscal year and name each attestation not signed. With "warn" I seal it and the checklist names them.',
+    ifSkipped: 'I refuse to seal a fiscal year until its three attestations are signed.',
+    priority: 21,
+  },
+  {
     key: 'fuente_tipo_cambio',
     textKey: 'exchange_rate_source',
     category: 'contable',
@@ -2264,6 +2517,108 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 57,
   },
   {
+    // MNE-001-957 (#1068) · A month closed with `close` with a foreign balance
+    // nobody revalued. Reader: `getPeriodCloseStatus` (period-close.ts), box
+    // fx-revalued, through `severityOfMissingCloseStep`.
+    key: 'fx_revaluation_missing_at_close',
+    textKey: 'fx_revaluation_missing_at_close',
+    category: 'contable',
+    question:
+      'A month ends with a balance in a foreign currency and no closing revaluation was run for it: can it be closed?',
+    impact:
+      'Governs the box fx-revalued of the close checklist; period-close.ts reads it for every regular month that is not sealed, and close and close --hard both read the checklist. The box is red while a receivable, payable or bank account, or an account marked monetary, holds a balance in a foreign currency at the month\'s last day and no run of closing fx revalue (or of the revalue-fx step of closing run) is live for that month; a balance already at the closing rate does not count. With "block" the soft close and the hard close are refused naming each balance. With "warn" they go through and the checklist warns. An entity with nothing in a foreign currency sees the box green under either answer.',
+    options: [
+      { value: 'block', label: 'Block: refuse the close until the revaluation is run' },
+      { value: 'warn', label: 'Warn: close it and name the balances not revalued' },
+    ],
+    defaultValue: 'block',
+    defaultRationale:
+      'NIF B-15, as the accounting manual of this system carries it, revalues monetary items (banks, customers and suppliers in a foreign currency) at the closing rate, with the difference to results as exchange gain or loss. A month sealed without that run states them at their historical rates, and the seal is undone only by reopening the month. Refusing the close until the revaluation is run, unless the firm answers otherwise, is the conservative option of ADR-0006; warning is for a firm that runs the revaluation apart and reviews what the checklist names.',
+    whyAsking:
+      'closing run revalues every month before it closes it; a firm that closes with close alone may run the revaluation apart, or not at every close. I need to know whether a month with foreign balances and no revaluation can be closed.',
+    whatIDo:
+      'With "block" I refuse the close of such a month and name each balance with its closing rate. With "warn" I close it and the checklist names them.',
+    ifSkipped: 'I refuse to close a month whose foreign balances were not revalued.',
+    priority: 57,
+  },
+  {
+    // MNE-001-950 (#1068) · A period closed while an earlier one is still
+    // open. Reader: `getPeriodCloseStatus` (period-close.ts), box
+    // previous-period-closed, through `previousPeriodClosedBox`.
+    key: 'previous_period_open_at_close',
+    textKey: 'previous_period_open_at_close',
+    category: 'contable',
+    question:
+      'A period is being closed while an earlier one is still open, or was reopened: can it be closed?',
+    impact:
+      'Governs the box previous-period-closed of the close checklist; period-close.ts reads it for every period it checks, and close, close --hard and the verify-checklist step of closing run all read the checklist. The box is red while a period of the entity that starts before this one is not soft_close, hard_close or locked (an open, future or reopened one), and it names the oldest. With "block" the soft close, the hard close and closing run are refused naming that period. With "warn" they go through and the checklist warns.',
+    options: [
+      { value: 'block', label: 'Block: refuse the close until the earlier period is closed' },
+      { value: 'warn', label: 'Warn: close it out of order and name the earlier period' },
+    ],
+    defaultValue: 'block',
+    defaultRationale:
+      'The close carries a period\'s balances into the next one: closing a later period while an earlier one still takes entries seals figures the earlier one can still change, and the earlier checklist is then judged after the later one sealed its own. Invariant 6 of AGENTS.md makes this fork the firm\'s (some firms close strictly in order, some close a month ahead and adjust the earlier one later), and refusing the out-of-order close, unless the firm answers otherwise, is the conservative option of ADR-0006; warning is for a firm that closes ahead and adjusts the earlier period afterwards.',
+    whyAsking:
+      'Some firms close strictly in order, and others close a month ahead and adjust the earlier one later. I need to know whether a period can be closed while an earlier one is still open.',
+    whatIDo:
+      'With "block" I refuse the close and name the oldest earlier period still open. With "warn" I close it and the checklist names that period.',
+    ifSkipped: 'I refuse to close a period while an earlier one is still open.',
+    priority: 57,
+  },
+  {
+    // MNE-001-950 (#1068) · A period closed with a bank account no
+    // reconciliation session covers. Reader: `getPeriodCloseStatus`
+    // (period-close.ts), box bank-reconciled, through `bankReconciledBox`.
+    key: 'bank_reconciliation_missing_at_close',
+    textKey: 'bank_reconciliation_missing_at_close',
+    category: 'contable',
+    question:
+      'A period ends with a bank account that no reconciliation session covers: can it be closed?',
+    impact:
+      'Governs the box bank-reconciled of the close checklist; period-close.ts reads it for every period it checks, and close, close --hard and the verify-checklist step of closing run all read the checklist. The box is red while an active bank account of the entity has no reconciliation session in balanced, approved or posted that starts on or before the period\'s first day and ends on or after its last. With "block" the soft close, the hard close and closing run are refused naming each such account. With "warn" they go through and the checklist warns. An entity with no bank account is not blocked under either answer: the box says it could not verify.',
+    options: [
+      { value: 'block', label: 'Block: refuse the close until each bank account is reconciled for the period' },
+      { value: 'warn', label: 'Warn: close it and name the accounts not reconciled' },
+    ],
+    defaultValue: 'block',
+    defaultRationale:
+      'A reconciliation session closed as balanced, then approved or posted, is, as the banking manual of this system carries it, the evidence that a bank account was checked against the bank for the period the session covers. A period sealed with an account nobody checked keeps cash figures nobody verified, and the seal is undone only by reopening the period. Invariant 6 of AGENTS.md makes this fork the firm\'s, and refusing the close until each account is reconciled, unless the firm answers otherwise, is the conservative option of ADR-0006; warning is for a firm that reconciles apart from the close and reviews what the checklist names.',
+    whyAsking:
+      'Some firms reconcile every bank account before they close a month, and others close first and reconcile when the statement arrives. I need to know whether a period with a bank account not reconciled can be closed.',
+    whatIDo:
+      'With "block" I refuse the close and name each bank account with no session that covers the period. With "warn" I close it and the checklist names them.',
+    ifSkipped: 'I refuse to close a period with a bank account that no reconciliation session covers.',
+    priority: 57,
+  },
+  {
+    // MNE-001-868 (#1068) · What a soft-closed period still takes. Readers:
+    // `readSoftClosePosting` (soft-close-posting.ts), through
+    // `judgeSoftClosedPosting`, which posting.ts calls on both doors to the
+    // ledger and validation.ts calls for entry check.
+    key: 'soft_close_posting',
+    textKey: 'soft_close_posting',
+    category: 'contable',
+    question:
+      'A soft-closed period has passed its checklist: what can still be posted into it?',
+    impact:
+      'Governs what posting takes into a period in soft_close; posting.ts reads it on entry post, on every entry an engine creates and posts, and validation.ts reads it for entry check. With "adjustments_and_engines" an entry typed adjusting or closing posts, and so does an entry an engine of the system computed (a document, the closing revaluation, the accruals, depreciation, the mirror of a reversal); any other entry a person wrote, an imported batch or an approved AI draft among them, is refused naming the period, this key and the remedy. With "anything_with_warning" every entry posts and the validator warns, as before this key. With "nothing" no entry posts until the period is reopened. The year-end entries the hard close itself posts are never refused. hard_close and locked refuse everything and a future period warns, whatever the answer.',
+    options: [
+      { value: 'adjustments_and_engines', label: 'Adjustments and engines: adjusting and closing entries and the engines\' entries post; the rest is refused' },
+      { value: 'anything_with_warning', label: 'Anything, with a warning: every entry posts and the validator warns' },
+      { value: 'nothing', label: 'Nothing: no entry posts until the period is reopened' },
+    ],
+    defaultValue: 'adjustments_and_engines',
+    defaultRationale:
+      'NIF A-1, chapter 20 (accrual), as the validation manual of this system carries it for the period rule, books each effect in the period where it belongs, and the close is the internal control that says a period was reviewed. A soft close is that review: an entry a person writes into the month afterwards changes figures the checklist already passed, and the stored checklist no longer describes the month. Taking only adjusting and closing entries and the entries an engine computes, unless the firm answers otherwise, is the conservative option of ADR-0006; "anything_with_warning" is for a firm that keeps the month open to every entry until the hard close, and "nothing" for one that reopens the month for any change.',
+    whyAsking:
+      'A soft close says the month passed its checklist, but the month can still take entries until the hard close. Firms differ on what may still enter: only the adjustments, everything, or nothing. I need to know what a soft-closed month takes.',
+    whatIDo:
+      'With "adjustments_and_engines" I post adjusting and closing entries and the entries an engine computes, and refuse the rest naming the period. With "anything_with_warning" I post everything and warn. With "nothing" I refuse every entry until the period is reopened.',
+    ifSkipped: 'I take only adjusting and closing entries and the entries an engine computes into a soft-closed period.',
+    priority: 57,
+  },
+  {
     // MNE-001-862 (#1066) · The cent between a foreign document's converted
     // lines and its converted total. Readers: `conversionCentLine`
     // (ar-ap-posting.ts), only when there is a cent; and, for what the fractions of
@@ -2314,6 +2669,33 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo:
       'With "refuse" I refuse the payment or collection and name the account. With "bank_amount" I book the amount the bank took or credited, and the realized difference against each document\'s rate.',
     ifSkipped: 'I refuse a foreign-currency payment or collection through a bank account kept in another currency.',
+    priority: 57,
+  },
+  {
+    // MNE-001-1164 (#1295) · The owner's answer to decision MNE-001-1152 (#1066, comment
+    // 7558447163): option (C), the bank's rate by default. Reader: `vatFxOf` (ar-ap-posting.ts),
+    // once per vendor payment or customer receipt, only when fx_payment_through_other_currency_account
+    // took a bank amount; any value it does not know fails closed.
+    key: 'fx_bank_amount_vat_rate',
+    textKey: 'fx_bank_amount_vat_rate',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'A foreign-currency payment or collection went through a peso bank account and was booked at what the bank moved (--bank-amount): at what rate is the IVA of a PPD that becomes creditable or due converted?',
+    impact:
+      'Governs the IVA line of `payment create` for a PPD vendor bill and of `receipt record` for a PPD customer invoice in a foreign currency, when fx_payment_through_other_currency_account is "bank_amount" and a bank amount was given; ar-ap-posting.ts reads it only then. The pending IVA always leaves at the document\'s rate. With "bank_rate" the IVA that becomes creditable (1130) or due (2120) is converted at the rate the bank converted at, the bank amount over the foreign amount: USD 116.00 at 18.00 paid with 2,140.00 on a day the DOF published 18.30 credits 295.17 (rate 18.4482758621). With "published_rate" it is converted at the published rate of the day, as before this key: 292.80. The realized exchange difference takes the gap, so the entry foots (44.83 and 47.20 of loss). The payment keeps the published rate of its day; a payment or collection without a bank amount is not affected.',
+    options: [
+      { value: 'bank_rate', label: 'At the rate the bank converted at: the bank amount over the foreign amount' },
+      { value: 'published_rate', label: 'At the published rate of the day, as before this key' },
+    ],
+    defaultValue: 'bank_rate',
+    defaultRationale:
+      'CFF art. 20, third paragraph, as the corpus quotes it, takes the rate at which the foreign currency was acquired, and the published rate only when there was no acquisition; the fourth sends the credit of a tax paid in a foreign currency to that rule. A payment through a peso account bought its dollars at the bank\'s rate, which the bank amount states. The owner chose it as the default of ADR-0006 for both sides (decision MNE-001-1152). The text does not say that dollars collected from a customer were acquired, which is why the published rate stays an answer the firm may give.',
+    whyAsking:
+      'When the bank converted the money, two rates are at hand for the IVA: the one the bank applied, which the bank amount states, and the one the DOF published for the day. Firms may differ, above all on a collection. Until you choose, I use the bank\'s, as the owner decided.',
+    whatIDo:
+      'With "bank_rate" I convert the IVA that becomes creditable or due at the bank amount over the foreign amount. With "published_rate" I convert it at the published rate of the day. Either way the realized exchange difference takes the gap.',
+    ifSkipped: 'I convert that IVA at the rate the bank converted at.',
     priority: 57,
   },
   {
@@ -2876,6 +3258,39 @@ export const POLICY_CATALOG: PolicySpec[] = [
     ifSkipped: 'The cost goes back to the expense accounts of the bill.',
     priority: 36,
   },
+  {
+    // MNE-001-898 (#1074, part 1) · A received note that names several bills
+    // does not say how much of it belongs to each (LIVA art. 7 asks it to
+    // identify the original invoices, not to break itself down). Reader:
+    // postReceivedCreditNote, through SPREAD_KEY (received-credit-note.ts).
+    key: 'received_credit_note_spread',
+    textKey: 'received_credit_note_spread',
+    category: 'contable',
+    question: "When a vendor's credit note names several of your bills, how is it spread over them?",
+    impact:
+      'Governs a received credit note posted from the inbox (`bill inbox run`) that names more than one bill of the entity. ' +
+      'With "hold" it waits in the inbox naming its bills. With "pro_rata_by_total" each bill takes a share in proportion ' +
+      'to its total; with "oldest_first" the oldest bill takes all it owes first. Each share lowers its bill and takes its ' +
+      "VAT out of where that bill's VAT is, in one entry per bill. A note on one bill posts the same under any answer.",
+    options: [
+      { value: 'hold', label: 'Hold it: the note waits and names its bills until someone decides' },
+      { value: 'pro_rata_by_total', label: "In proportion to each bill's total, the last bill taking the remainder cent" },
+      { value: 'oldest_first', label: 'Oldest bill first: each takes all it owes before the next' },
+    ],
+    defaultValue: 'hold',
+    defaultRationale:
+      'LIVA art. 7 asks the note to state the consideration and the VAT restituted and to identify the original invoices, ' +
+      'and the receiver takes that VAT off the creditable VAT of the month. A note over several invoices identifies them ' +
+      "but does not say how much of it belongs to each. Spreading it by a rule nobody chose could lower the wrong bill and " +
+      "move VAT out of the wrong month's credit; holding it moves nothing until the firm chooses or asks the vendor for one " +
+      'note per invoice.',
+    whyAsking:
+      'A vendor sometimes grants one rebate over several invoices. The CFDI lists them but does not break the rebate down, so the share of each is a criterion of your firm.',
+    whatIDo:
+      "When you run such a note from the inbox, I spread it over its bills as you choose here, lower each one by its share and take that share's VAT out of where its bill's VAT is. Until you choose, the note waits and names its bills.",
+    ifSkipped: 'A note over several bills waits in the inbox, naming them.',
+    priority: 36,
+  },
   // ---- F08a · Lo que el patrón paga y lo que el trabajador no recibió ----
 
   {
@@ -3107,32 +3522,36 @@ export const POLICY_CATALOG: PolicySpec[] = [
     ifSkipped: 'An SBC above an upper edge pays the next band.',
     priority: 42,
   },
-  // #196 · MNE-001-578. The «1.00 SM» band of the employer old-age quota is
-  // measured with the general minimum of the area of the employer registration
-  // (answer of 17 Nov 2026 on #661: LFT art. 92, LSS arts. 28 and 39); the SUA
-  // FAQ suggests the centre-zone minimum to an employer registered in both
-  // zones. Read by `readOldAgeMinimumWageArea` (payroll/mx/old-age-band.ts).
+  // #196 · MNE-001-578, amended by decision review #1509. The «1.00 SM» band of
+  // the employer old-age quota is the general minimum of the respective
+  // geographic area (LSS art. 28), which governs every worker of its area (LFT
+  // art. 92), and a company holds a registration per municipality (RLSS
+  // afiliación art. 13): so each worker's own area by default. Read by
+  // `readOldAgeMinimumWageArea` (payroll/mx/old-age-band.ts). A tenant seeded
+  // before `worker_area` keeps its seeded default until its administrator
+  // answers (`default_value` is behaviour, policy-service.ts).
   {
     key: 'imss_old_age_minimum_wage_area',
     textKey: 'imss_old_age_minimum_wage_area',
     jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
-      'Which minimum wage measures the «1.00 SM» band of the employer cesantía en edad avanzada y vejez quota: the one of your employer registration\'s area, or the general zone\'s for every worker?',
+      'Which minimum wage measures the «1.00 SM» band of the employer cesantía en edad avanzada y vejez quota: the one of each worker\'s area, your entity\'s single declared zone, or the general zone\'s for every worker?',
     impact:
-      'It decides which SBC pays the lowest rate of the employer quota for cesantía en edad avanzada y vejez (LSS art. 168 fr. II a). In March 2026, for an entity registered at the northern border, an SBC of 400.00 pays 3.150 % with "employer_registration_area" (189.00 a quincena, under its minimum of 440.87) and 6.361 % with "general_zone" (381.66, measured with 315.04).',
+      'It decides which SBC pays the lowest rate of the employer quota for cesantía en edad avanzada y vejez (LSS art. 168 fr. II a). In March 2026, for an entity declared at the northern border, a worker declared in the general zone with an SBC of 400.00 pays 6.361 % with "worker_area" (381.66 a quincena, measured with 315.04) and 3.150 % with "employer_registration_area" (189.00, under the border minimum of 440.87); "general_zone" measures every worker with 315.04. Paychecks already calculated are not changed.',
     options: [
-      { value: 'employer_registration_area', label: 'The general minimum of the area of the employer registration (the entity\'s declared zone)' },
+      { value: 'worker_area', label: 'The general minimum of each worker\'s area: the zone declared for the employee, or the entity\'s when the employee declares none' },
+      { value: 'employer_registration_area', label: 'The entity\'s single declared zone for every worker, whatever area each one works in' },
       { value: 'general_zone', label: 'The general-zone minimum for every worker, whatever the registration\'s area' },
     ],
-    defaultValue: 'employer_registration_area',
+    defaultValue: 'worker_area',
     defaultRationale:
-      'A general minimum wage applies to the workers of its own area (LFT art. 92), and the IMSS determines the quotas of each employer registration (LSS arts. 28 and 39), so the band is measured with the minimum of the registration\'s area. An entity that has not declared its zone is measured with the general minimum, and the calculation note says so.',
+      'LSS art. 28 sets the lower limit at «el salario mínimo general del área geográfica respectiva», and LFT art. 92 makes each general minimum govern «todos los trabajadores del área»; a company holds one employer registration per municipality where it has a workplace (RLSS afiliación art. 13), so one entity can have workers in both zones. Each worker is measured with the minimum of their own area: the zone declared for the employee, or the entity\'s while the employee declares none. With no zone declared, the general minimum is used and the calculation note says so.',
     whyAsking:
-      'The table names its first band in minimum wages, and Mexico has two general minimums: the general zone and the Zona Libre de la Frontera Norte. If the program you determine your quotas with uses the general-zone minimum for every registration, choose that option so both give the same figure.',
+      'The table names its first band in minimum wages, and Mexico has two general minimums: the general zone and the Zona Libre de la Frontera Norte. If every worker of the entity works in its one zone, or the program you determine your quotas with uses one minimum for every worker, choose that option so both give the same figure.',
     whatIDo:
-      'For each contribution day I take the general minimum wage of the area this policy names, in force that day, and place the SBC in the band of the dated table. The calculation note names the minimum, its area and whether the entity declared it.',
-    ifSkipped: 'I use the minimum of the area of the employer registration, which is the entity\'s declared zone, or the general minimum while none is declared.',
+      'For each contribution day I take the general minimum wage of the area this policy names, in force that day, and place the SBC in the band of the dated table. The calculation note names the minimum, its area and who declared it: the employee, the entity, or nobody.',
+    ifSkipped: 'I use each worker\'s declared zone, or the entity\'s while the worker declares none, or the general minimum while neither is declared. An entity whose panel was seeded before this option existed keeps the entity\'s single zone until it answers.',
     priority: 42,
   },
   // #1076 · MNE-001-945. No official text says how the SUA takes each branch of
@@ -3282,6 +3701,86 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'I leave the returns out of the nominal income, as a deduction of the annual return.',
     priority: 43,
   },
+  // #308 · MNE-001-914. Read by `readCustomerAdvancesTreatment`
+  // (fiscal/provisional-isr-customer-advances.ts), once per provisional ISR
+  // paper. The ledger is the same under both answers; the answer decides
+  // whether the paper adds the advances or warns a person to add them.
+  {
+    key: 'provisional_isr_customer_advances',
+    textKey: 'provisional_isr_customer_advances',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'In the provisional ISR, are the customer advances collected in the year added to the nominal income, or only warned about for a person to add when declaring?',
+    impact:
+      'It moves the nominal income of every monthly ISR payment; provisional-isr-customer-advances.ts reads it once for each paper. ' +
+      'With "add" the paper adds the net credit of the year to the customer-advance accounts (role anticipo_clientes) of the receipts recorded with an IVA treatment, at their base: ' +
+      'the receipt credits it and its application to the invoice debits it, so a sale counts once, in revenue, once applied; a transfer between customers adds nothing. ' +
+      'Cash on account recorded with no treatment still carries its IVA, and an advance CFDI is credited by its document: both stay in the ISR-WP-ADVANCES warning with their amount. ' +
+      'With "warn_only" nothing is added and the warning lists every advance collected in the year, as before.',
+    options: [
+      { value: 'add', label: 'Add them: the base of each advance recorded with its IVA treatment enters the nominal income' },
+      { value: 'warn_only', label: 'Only warn: a person adds them, without IVA, when declaring' },
+    ],
+    defaultValue: 'add',
+    defaultRationale:
+      'LISR art. 17 fr. I: income from a sale or a service is obtained at the first of its CFDI, its delivery, or c) the price ' +
+      'collected or due, in whole or in part, even when it comes from advances. LISR art. 14 takes the accumulable income as ' +
+      'the nominal income of the provisional payment, so an advance collected is income of the month it is collected. Adding ' +
+      'it never leaves the payment short, the conservative option of ADR-0006; only what the ledger holds without IVA, the base ' +
+      'of a receipt recorded with its treatment, is added, and the rest is left to a person with its amount.',
+    whyAsking:
+      'The law accumulates an advance when it is collected, but some firms add the advances by hand when they declare, from their own working papers, and want the system to warn rather than add.',
+    whatIDo:
+      'With "add" I add the base of each advance recorded with its IVA treatment, net of what its applications took back, and name the accounts and amounts (ISR-WP-ADVANCES-ADDED); cash on account with no treatment stays in the warning. With "warn_only" I add nothing and list every advance collected in the year (ISR-WP-ADVANCES), for you to add without IVA when declaring.',
+    ifSkipped: 'I add the advances recorded with their IVA treatment, at their base.',
+    priority: 43,
+  },
+  // #1486. Read by `readDeductionControlExclusion` (fiscal/deduction-control.ts),
+  // only from the payments the LISR reform of DOF 13-11-2026 reaches (2027 on).
+  {
+    key: 'isr_deduction_control_exclusion',
+    textKey: 'isr_deduction_control_exclusion',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'Is the company outside the deduction control of LISR Chapter X (art. 78-E), so that its provisional ISR ' +
+      'keeps the coefficient of art. 14 and applies its pending losses in full?',
+    impact:
+      'From the January 2027 payment, a company with accumulable income above 50 million pesos multiplies its ' +
+      '2027 coefficient by 1.0658 or 2.6162 (decree of DOF 13-11-2026, Artículo Segundo fr. I) and applies its ' +
+      'pending losses only up to half of the provisional profit (art. 78-D). An exclusion takes both out, and ' +
+      'the payment is lower.',
+    options: [
+      { value: 'none', label: 'None: the company is subject to the deduction control once it passes the threshold' },
+      { value: 'fr_iv_bankruptcy', label: 'Art. 78-E fr. IV: declared bankrupt under the Ley de Concursos Mercantiles' },
+      { value: 'fr_vi_under_five_years', label: 'Art. 78-E fr. VI: fewer than five fiscal years since its RFC registration, and not the successor of an earlier company with the same owners' },
+      { value: 'fr_vii_merger_or_split', label: 'Art. 78-E fr. VII: subsists or arose from a merger or a split, within the five years of fr. VI' },
+      { value: 'fr_viii_insurer', label: 'Art. 78-E fr. VIII: an insurance institution, in the operations of its object' },
+      { value: 'fr_ix_fuel_retailer', label: 'Art. 78-E fr. IX: sells, distributes or markets gasoline and diesel with the permit of art. 76 fr. II b) of the Ley del Sector Hidrocarburos' },
+    ],
+    defaultValue: 'none',
+    defaultRationale:
+      'LISR art. 78-E (DOF 13-11-2026) lists who is outside Chapter X, and the decree\'s Artículo Segundo fr. I ' +
+      'sends its own rule to the same list. Whether a company is in one of its fractions is a fact the books do ' +
+      'not hold (a bankruptcy ruling, the RFC registration date and who owned the company it succeeds, a merger, ' +
+      'an insurance licence, a fuel permit). None computes the higher payment: an exclusion that does not hold ' +
+      'leaves the payment short, with update and surcharges (CFF arts. 17-A and 21), while a payment that was ' +
+      'too high is on account of the year\'s tax (LISR art. 14, first paragraph; ADR-0006). Fractions I to III (the coordinated and the ' +
+      'agricultural regimes, maquila) are regimes this product does not keep, and fr. V excludes only the ' +
+      'benefit it names, not the company.',
+    whyAsking:
+      'Art. 78-E takes some companies out of the deduction control of Chapter X (the bankrupt, the recently ' +
+      'registered, those born of a merger or a split, insurers, fuel retailers), and each of those facts lives ' +
+      'outside the books: only the firm knows whether its company is one of them.',
+    whatIDo:
+      'From 2027, with none, the provisional ISR workpaper reads the accumulable income and the authorized ' +
+      'deductions captured with annual figure record, and applies the coefficient factor and the loss cap when ' +
+      'the company passes 50 million pesos. With an exclusion it computes with art. 14 alone and says so in a ' +
+      'warning.',
+    ifSkipped: 'I treat the company as subject to the deduction control once it passes the threshold.',
+    priority: 44,
+  },
   // #297 · MNE-001-110. Decided by the owner in MNE-001-109: the exemption of
   // the law, configurable. Reader: `overtimeLaw` in payroll/mx/isr-exemption.ts,
   // only when a paycheck carries an `overtime` earning.
@@ -3344,6 +3843,56 @@ export const POLICY_CATALOG: PolicySpec[] = [
     ifSkipped: 'I count the period\'s days / 7.',
     priority: 42,
   },
+  // #1466 · MNE-001-937. LISR art. 93 caps social welfare by the minimum wage
+  // raised to the year, and since 2016 the UMA has a published annual value
+  // (LDVUMA art. 4: × 30.4 × 12) besides the daily × 365. Reader:
+  // `socialWelfareRoom` in payroll/mx/social-welfare-exemption.ts.
+  {
+    key: 'social_welfare_annual_uma',
+    textKey: 'social_welfare_annual_uma',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question: 'For the social-welfare cap of LISR art. 93 (7 and 1 UMA "elevado al año"), how is the UMA raised to the year?',
+    impact:
+      'It moves the exempt part of every `social_welfare` earning of a worker near or past the cap; read by social-welfare-exemption.ts. With "smaller_of_both" the year is the smaller of the daily UMA × 365 and the annual UMA INEGI publishes: in 2026 that is 42,794.64, so the limit is 299,562.48 and the floor 42,794.64. With "daily_times_365" it is 117.31 × 365 = 42,818.15: a limit of 299,727.05 and a floor of 42,818.15.',
+    options: [
+      { value: 'smaller_of_both', label: 'The smaller of the daily UMA × 365 and the annual UMA INEGI publishes' },
+      { value: 'daily_times_365', label: 'The daily UMA × 365' },
+    ],
+    defaultValue: 'smaller_of_both',
+    defaultRationale:
+      'LISR art. 93 limits the social-welfare exemption by the minimum wage "elevado al año", and since 2016 the minimum wage as a unit is the UMA, whose annual value the LDVUMA (art. 4) sets as the monthly value × 12, the daily × 30.4 × 12. Raising the daily UMA to a year of 365 days is the other honest reading. The default takes the smaller year, which leaves less room and withholds more (ADR-0006).',
+    whyAsking:
+      'The law raises the minimum wage to the year, and the UMA has a published annual value of 364.8 days, so two figures fit the words.',
+    whatIDo:
+      'On the payment date I multiply the 7 and the 1 of the law by the year this answer gives, and with them cap the social welfare exempt in the calendar year.',
+    ifSkipped: 'I take the smaller of the two years, which withholds more.',
+    priority: 42,
+  },
+  // #1466 · MNE-001-937. The cap is on the income of the year, which a paycheck
+  // does not know yet. Reader: `socialWelfareRoom`.
+  {
+    key: 'social_welfare_year_income',
+    textKey: 'social_welfare_year_income',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question: 'For the social-welfare cap of LISR art. 93, which income of the year does a paycheck measure against the 7 UMA?',
+    impact:
+      'It moves the exempt part of every `social_welfare` earning; read by social-welfare-exemption.ts. The year exempts up to the greater of 1 annual UMA and 7 annual UMA less the year\'s income. With "greater_of_annual_salary_and_year_to_date" that income is the greater of the employee\'s contractual annual_salary and the year to date with this paycheck: a worker of 600,000.00 a year has 1 annual UMA exempt in the year (42,794.64 with the UMA of 2026) from the first paycheck on. With "year_to_date" it is the year to date with this paycheck alone: early in the year that worker\'s 50,000.00 of social welfare is all exempt, and the difference is left for the year\'s end.',
+    options: [
+      { value: 'greater_of_annual_salary_and_year_to_date', label: 'The greater of the contractual annual salary and the year to date with this paycheck' },
+      { value: 'year_to_date', label: 'The year to date with this paycheck only' },
+    ],
+    defaultValue: 'greater_of_annual_salary_and_year_to_date',
+    defaultRationale:
+      'LISR art. 93 sets the cap on the income of the year, which no paycheck knows before December. More income leaves less room, so the default counts the greater of what the contract says the year pays and what the year has paid so far: it never exempts more than the year to date alone, and withholds more early in the year (ADR-0006).',
+    whyAsking:
+      'The cap is annual and the payroll is not: a paycheck in January has to estimate the income of the whole year, and the two usual estimates exempt different amounts until December.',
+    whatIDo:
+      'For each social_welfare line I add the employee\'s earnings of the calendar year other than social welfare and this paycheck\'s, take the greater of that and annual_salary under the default, and exempt what is left of the year\'s room.',
+    ifSkipped: 'I measure the greater of the contractual salary and the year to date, which withholds more.',
+    priority: 42,
+  },
   {
     key: 'isn_estado_que_causa',
     textKey: 'isn_taxing_state',
@@ -3400,6 +3949,37 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'I date the ISN liability by the criterion you choose here, and the due date by the state calendar either way.',
     ifSkipped:
       'It accrues with the payroll that caused it.',
+    priority: 44,
+  },
+  {
+    // MNE-001-941 (#1330) · When the net pay of a run is owed. Reader:
+    // buildPayRunEntry, through WAGES_RECOGNITION_KEY (gl-posting-service.ts).
+    key: 'payroll_wages_recognition',
+    textKey: 'payroll_wages_recognition',
+    category: 'contable',
+    question: 'Is the net pay of a pay run owed from the end of its period, or booked only when it is paid?',
+    impact:
+      'Governs the entry of `pay-run post`. With "accrue_at_period_end" the entry is dated on the period end and ' +
+      'credits the net pay to wages payable, and a second entry on the pay date pays it from the bank. With ' +
+      '"on_payment_date" one entry on the pay date credits the net to the bank. The gross, the withholdings, the ' +
+      'employer contributions and the ISN are the same either way; what moves is the date of the expense.',
+    options: [
+      { value: 'accrue_at_period_end', label: 'At the period end: the net is owed in wages payable until its payment cancels it' },
+      { value: 'on_payment_date', label: 'On the pay date: one entry, the net straight to the bank' },
+    ],
+    defaultValue: 'accrue_at_period_end',
+    defaultRationale:
+      'NIF D-3 books the payroll as it is earned: wages and the employer burden, payroll tax included, against ' +
+      'wages payable ("Nómina devengada: Cargo Sueldos y salarios (+ carga social: IMSS patronal, Infonavit, SAR, ' +
+      'impuesto sobre nómina) · Abono Sueldos por pagar"). The work of a period is done on its last day, so its ' +
+      'expense and its debt belong to that date even when the money leaves later. It is the conservative answer: ' +
+      'it recognizes the liability sooner.',
+    whyAsking:
+      'A fortnight paid two days after it ends, or a month paid on the first day of the next, is one payroll with two possible dates in the ledger.',
+    whatIDo:
+      'When you post a pay run I date its entry and credit its net as you choose here; at the period end, I add the entry of its payment on the pay date.',
+    ifSkipped:
+      'The run entry is dated on the period end and its net is owed in wages payable until the payment entry on the pay date.',
     priority: 44,
   },
   {
@@ -3468,9 +4048,9 @@ export const POLICY_CATALOG: PolicySpec[] = [
     question:
       'The correction of benefits a pay run paid to wages while their provision held them: in which period is its entry dated?',
     impact:
-      'It dates the draft `npm run correct:benefit-payments` writes for `mnemosine review`; benefit-payment-correction.ts reads it for each request. The draft debits each provision and credits wages for what the census of those payments names, and only for payments of a fiscal year still open: a payment of a closed year is left out and named. With "current_period" the draft is dated today: the months of the payments keep the figures they reported. With "last_payment_month" it is dated the last day of the month of the latest payment it corrects. Under either answer the date must fall in an open period: if it does not, the request is refused and nothing is written; no period is reopened.',
+      'It dates the draft `npm run correct:benefit-payments` writes for `mnemosine review`; benefit-payment-correction.ts reads it for each request. The draft debits each provision and credits wages for what the census of those payments names, and only for payments of a fiscal year still open: a payment of a closed year is left out and named. One draft per fiscal year: a request corrects the earliest open year with payments and names the later ones. With "current_period" a draft of the year in course is dated today, and one of an earlier year not yet sealed the last day of its last open regular period, never in the current year: the months of the payments keep the figures they reported. With "last_payment_month" it is dated the last day of the month of the latest payment it corrects. Under either answer the date must fall in an open period: if it does not, the request is refused and nothing is written; no period is reopened.',
     options: [
-      { value: 'current_period', label: 'Today, in the open period: no month already reported changes' },
+      { value: 'current_period', label: 'Today, in the open period (an earlier year: its last open period): no month already reported changes' },
       { value: 'last_payment_month', label: 'The last day of the month of the latest payment corrected, if that month is open' },
     ],
     defaultValue: 'current_period',
@@ -3479,8 +4059,34 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whyAsking:
       'The correction moves expense between months of the same year, and I cannot tell which months your firm has already reported.',
     whatIDo:
-      'With "current_period" I date the draft today. With "last_payment_month" I date it the last day of the month of the latest payment it corrects. If that day is not in an open period I refuse and write nothing.',
-    ifSkipped: 'The draft is dated today, in the open period.',
+      'With "current_period" I date the draft today, or, for a payment of an earlier year not yet sealed, the last day of its last open regular period. With "last_payment_month" I date it the last day of the month of the latest payment it corrects. If that day is not in an open period I refuse and write nothing.',
+    ifSkipped: 'The draft is dated today, in the open period; that of an earlier year, in its last open period.',
+    priority: 45,
+  },
+  {
+    // MNE-001-957 (#1068) · A month closed with `close` with benefits still to
+    // accrue. Reader: `getPeriodCloseStatus` (period-close.ts), box
+    // benefits-accrued, through `severityOfMissingCloseStep`.
+    key: 'benefit_accrual_missing_at_close',
+    textKey: 'benefit_accrual_missing_at_close',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question:
+      'A month ends with aguinaldo, vacations or vacation premium still to accrue for its workers: can it be closed?',
+    impact:
+      'Governs the box benefits-accrued of the close checklist; period-close.ts reads it for every regular month that is not sealed, and close and close --hard both read the checklist. The box is red while the month\'s accrual plan, the one payroll accrue and the accrue-benefits step of closing run post, still has a worker to accrue or a worker whose record stops the accrual. With "block" the soft close and the hard close are refused naming them. With "warn" they go through and the checklist warns. An entity without workers in Mexico, or a firm that answers expense_on_payment to benefit_payment_against_provision, sees the box green under either answer.',
+    options: [
+      { value: 'block', label: 'Block: refuse the close until the accrual is posted' },
+      { value: 'warn', label: 'Warn: close it and name the workers still to accrue' },
+    ],
+    defaultValue: 'block',
+    defaultRationale:
+      'NIF D-3, as the accounting manual of this system carries it, accrues aguinaldo, vacations and vacation premium during the year, month by month, not all at once in December (NIF A-1, chapter 20, accrual). A month sealed without its accrual understates its expense and its liability, and the seal is undone only by reopening the month. Refusing the close until the accrual is posted, unless the firm answers otherwise, is the conservative option of ADR-0006; warning is for a firm that runs the accrual apart and reviews what the checklist names.',
+    whyAsking:
+      'closing run accrues these benefits every month before it closes it; a firm that closes with close alone may run payroll accrue apart, or not at every close. I need to know whether a month with benefits still to accrue can be closed.',
+    whatIDo:
+      'With "block" I refuse the close of such a month and name the workers still to accrue. With "warn" I close it and the checklist names them.',
+    ifSkipped: 'I refuse to close a month whose benefits are still to accrue.',
     priority: 45,
   },
   {
@@ -3881,6 +4487,43 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 61,
   },
   {
+    // Decision review #1507 · An asset sale with its CFDI undone by `asset
+    // restore`. The ledger is the same under every answer; the answer decides
+    // the IVA paper's month. Reader: `readAssetSaleRestoreIva`
+    // (fiscal/asset-sales.ts), which the IVA workpaper calls once for each
+    // charged side it builds.
+    key: 'asset_sale_restore_iva',
+    textKey: 'asset_sale_restore_iva',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'An asset sold with its CFDI is restored with `asset restore` and its CFDI stays valid: in which month does the IVA workpaper take out the VAT of the sale?',
+    impact:
+      'Governs the charged side of the IVA workpaper after `asset restore` of a sale disposed of with `--cfdi-uuid`; asset-sales.ts reads it once for each charged side the paper builds. ' +
+      'Under every answer the ledger reverses the whole disposal entry, its VAT in 2120 included, on the day of the restore, and the CFDI is open again for another disposal. ' +
+      'With "keep_caused" the VAT of a CFDI counts once, in the month of its first disposal, and stays there while the CFDI is valid: neither the restore nor a later disposal of the same CFDI moves it. A credit note that restitutes it counts in its own month, and a CFDI cancelled at the SAT leaves in the month of the restore. ' +
+      'With "restore_month" the paper follows the ledger: the restore takes the VAT out in its month and a later disposal counts it again. ' +
+      'With "sale_month" a restored sale counts in no month: the month of the sale no longer counts it, and a return already filed for it needs a complementary one. ' +
+      'Where the paper parts from the ledger, a notice names the asset in that month and the tie-out explains the difference.',
+    options: [
+      { value: 'keep_caused', label: 'Keep it caused while the CFDI is valid: only its cancellation or a credit note takes it out' },
+      { value: 'restore_month', label: 'Take it out in the month of the restore, as the ledger does' },
+      { value: 'sale_month', label: 'Count it in no month, and amend the month of the sale' },
+    ],
+    defaultValue: 'keep_caused',
+    defaultRationale:
+      'LIVA arts. 1o.-B and 11: the sale is made, and its VAT caused, when the price is collected, and a restore in the books returns no money. ' +
+      'LIVA art. 7o.: only a restitution stated in a document that names the original CFDI takes that VAT back, in the return of the month of the restitution. ' +
+      'Keeping it caused while the CFDI stays valid never lowers a month without that document, and a later disposal of the same CFDI does not cause it twice, the conservative option of ADR-0006. ' +
+      'Taking it out of the month of the sale is also accepted when the sale should never have been booked: a month already declared is then amended, not offset (CFF art. 32).',
+    whyAsking:
+      'A restore undoes the disposal in the books, not the CFDI: the buyer still holds an invoice with its VAT. Some firms link the CFDI again to the right asset and keep the VAT where it was caused; others take it out in the month of the restore, as the ledger does; others amend the month of the sale.',
+    whatIDo:
+      'With "keep_caused" I count the VAT of a sale CFDI once, in the month of its first disposal, and take it out only when the CFDI is cancelled or with a credit note. With "restore_month" I take it out in the month of the restore and count it again with the next disposal. With "sale_month" I leave a restored sale out of every month and name, in the month of the sale, the complementary return it needs.',
+    ifSkipped: 'I keep the VAT caused while the CFDI is valid.',
+    priority: 61,
+  },
+  {
     // MNE-001-947 (#1079) · The date of the mirror `bill void` posts. The
     // entry is the same under either answer; the answer decides its month.
     // Reader: `voidBill` (ap/bill-service.ts), once for each void.
@@ -3907,6 +4550,32 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo:
       'With "void_date" I date the mirror the day you void the bill. With "bill_date" I date it the day of the bill\'s entry, and when that period is not open I follow cfdi_periodo_cerrado.',
     ifSkipped: 'I date the mirror the day of the void.',
+    priority: 62,
+  },
+  {
+    // MNE-001-953 (#1079) · A bill that carries the invoice number of a live bill of
+    // the same vendor. Reader: `guardVendorInvoice` (ap/vendor-invoice-guard.ts), for
+    // `bill create`, `bill approve`, their REST routes and the inbox.
+    key: 'duplicate_vendor_bill',
+    textKey: 'duplicate_vendor_bill',
+    category: 'contable',
+    question: 'A bill carries the folio of a live bill of the same vendor: is it refused, or does it enter with a notice?',
+    impact:
+      'Governs `bill create`, `bill approve` and their REST routes, and the inbox when a CFDI\'s Serie+Folio is already on a bill of its issuer captured by hand; vendor-invoice-guard.ts reads it once for each bill that meets another. The same folio is the same vendor and the same letters and digits in upper case (F-881, f 881 and F881 are one); a void bill and a bill with no folio are never compared. ' +
+      'With "refuse" the bill is not written, or not approved, and the refusal names the other bill. With "warn" it enters, `bill create` and `bill approve` say which bill already carries the folio, and `ap check --check duplicate-bill` lists the pair until one is voided.',
+    options: [
+      { value: 'refuse', label: 'Refuse it and name the bill that already carries the folio' },
+      { value: 'warn', label: 'Let it in with a notice; `ap check` lists the pair' },
+    ],
+    defaultValue: 'refuse',
+    defaultRationale:
+      'A liability is a present obligation that comes from a past event (NIF A-1, cap. 50, as the framework manual of this system carries it); a second bill for the same vendor invoice books a payable and an expense that no event is behind, and refusing it before it is written is the conservative option of ADR-0006. ' +
+      'Letting it in with a notice is also accepted for a vendor that really reuses its folios; the review then falls to `ap check`.',
+    whyAsking:
+      'Some vendors number every invoice once, and a repeated folio is a double capture; others restart their numbering or reuse a folio across series, and a firm that buys from them wants the bill to enter and be reviewed.',
+    whatIDo:
+      'With "refuse" I write nothing and name the bill that already carries the folio. With "warn" I write the bill and tell you which one carries the same folio.',
+    ifSkipped: 'I refuse the bill and name the one that already carries its folio.',
     priority: 62,
   },
   {

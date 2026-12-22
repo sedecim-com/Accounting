@@ -31,6 +31,18 @@ import { declararRiesgoRuta } from '../risk.js';
 const router = Router();
 
 // ─── Schemas ───
+// Decision review #1516: the DIOT identity. Null clears a field («not
+// declared»); the pair and the country are checked by the service, against
+// the 2025 layout, so the CLI and this surface refuse the same things.
+const diotIdentitySchema = {
+  tipo_tercero: boundedString({ max: 2 }).nullable().optional(),
+  tipo_operacion: boundedString({ max: 2 }).nullable().optional(),
+  id_fiscal_extranjero: boundedString({ max: 40 }).nullable().optional(),
+  pais_residencia: boundedString({ max: 3 }).nullable().optional(),
+  nacionalidad: boundedString({ max: 100 }).nullable().optional(),
+  foreign_tax_jurisdiction: boundedString({ max: 300 }).nullable().optional(),
+};
+
 const createVendorSchema = z.object({
   entity_id: uuidString(),
   company_name: boundedString({ min: 1, max: 255 }),
@@ -47,6 +59,7 @@ const createVendorSchema = z.object({
   clabe: boundedString({ length: 18 }).optional(),
   bank_name: boundedString({ max: 255 }).optional(),
   is_1099_vendor: z.boolean().optional(),
+  ...diotIdentitySchema,
 });
 
 const updateVendorSchema = z.object({
@@ -57,6 +70,7 @@ const updateVendorSchema = z.object({
   payment_terms: boundedString({ max: 50 }).optional(),
   is_active: z.boolean().optional(),
   notes: z.string().optional(),
+  ...diotIdentitySchema,
 }).refine((o) => Object.keys(o).length > 0, { message: schemaMessage('error.VALIDATION_ERROR.schema.at_least_one_field') });
 
 const meta = (req: Request) => ({
@@ -93,7 +107,9 @@ router.get('/', requirePermission('bills:read'), requireEntityAccess, asyncHandl
 }));
 
 // POST /v1/vendors
-router.post('/', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'vendors' }), requirePermission('bills:create'), requireEntityAccess, validateBody(createVendorSchema), asyncHandler(async (req: Request, res: Response) => {
+// CONTRACT (MNE-001-1180): without `currency_code` (absent or blank) the vendor
+// is created in the entity's functional currency; it used to be USD.
+router.post('/', declararRiesgoRuta({ riesgo: 'escritura', escribe: "vendors; with no currency_code, in the entity's functional currency" }), requirePermission('bills:create'), requireEntityAccess, validateBody(createVendorSchema), asyncHandler(async (req: Request, res: Response) => {
   const vendor = await createVendor(
     { ...req.body, created_by: req.user!.user_id },
     { includeBankSecrets: true }

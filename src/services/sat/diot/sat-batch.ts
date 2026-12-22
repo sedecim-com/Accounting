@@ -1,9 +1,11 @@
 import Decimal from 'decimal.js';
 import type { KeyedText } from '../../../utils/errors.js';
-import { baseDelDesglose, sumarDesgloses, DECIMALES_DIOT } from './desglose.js';
-import type { DiotConstruida, RenglonDiot } from './modelo.js';
+import { baseDelDesglose, sumarDesgloses, DECIMALES_DIOT, type Casilla, type Desglose } from './desglose.js';
+import type { DiotConstruida, DocumentoDelRenglon, RenglonDiot } from './modelo.js';
+import type { BorderRegion } from '../../jurisdiction/border-region.js';
 import { RFC_GENERICO_EXTRANJERO, RFC_GENERICO_NACIONAL } from './rfc.js';
 import { OPERATIONS_BY_PARTY_TYPE } from './tercero.js';
+import { DIOT_COUNTRY_KEYS, OTHER_COUNTRY } from './countries.js';
 
 // ============================================================
 // MNE-001-055 · #307 · THE DIOT BATCH FILE THE SAT RECEIVES
@@ -82,7 +84,8 @@ export const LAYOUT_ANSWERS: readonly LayoutAnswer[] = Object.freeze([
       'Each has its own fields: northern border region, southern border region, 16 %, customs ' +
       'import of tangible goods at 16 %, and import of intangibles and services at 16 % — a value ' +
       'and a returns field in §3.2, two IVA boxes in §3.3 and four in §3.4. Exempt imports have ' +
-      'their own field in §3.5.',
+      'their own field in §3.5. The 8 % goes to the boxes of the region the entity declared ' +
+      '(BORDER_FIELDS, MNE-001-1200); with no region in force in the month it is refused.',
     section: '§3.2–§3.5',
   },
   {
@@ -123,17 +126,65 @@ export function layoutForYear(year: number): SatBatchLayout | null {
   return SAT_BATCH_LAYOUTS.find((l) => year >= l.firstYear) ?? null;
 }
 
+/**
+ * MNE-001-1200 · The boxes of the border regions, 1-based. The instructivo (re-read in its source on
+ * 2026-12-17; its box names are quoted in src/ai/docs/payables.md) does not number its fields; counted
+ * in its order, each section opens with the northern region and then the southern one:
+ *   §3.2 the value of acts paid in the region (8, 10), each followed by its returns field (9, 11);
+ *   §3.3 the IVA of exclusively taxed activities (18, 20) and of activities under a proportion (19, 21),
+ *        entered when the §3.2 value is above zero;
+ *   §3.4 the proportion's non-creditable IVA (28, 32) and the IVA that fails a requisite (29, 33).
+ */
+export const BORDER_FIELDS: Readonly<Record<BorderRegion, {
+  value: number; creditable: number; prorated: number; notCreditableProrated: number; notMeetingRequisites: number;
+}>> = Object.freeze({
+  northern: Object.freeze({ value: 8, creditable: 18, prorated: 19, notCreditableProrated: 28, notMeetingRequisites: 29 }),
+  southern: Object.freeze({ value: 10, creditable: 20, prorated: 21, notCreditableProrated: 32, notMeetingRequisites: 33 }),
+});
+
+/**
+ * MNE-001-1200 · The region whose boxes take the month's 8 %: the one the entity declared with
+ * `entity edit --border-region`, when it applies on some day of the month. null when the entity
+ * declared none, declared `none`, or declared it from a day after the month.
+ *
+ * NOTE: the entity's region and not the vendor's, as MNE-001-1200's acceptance reads: the vendor file
+ * holds no region, and the boxes name acts paid in the region, not the seller's domicile.
+ */
+export function borderRegionOfMonth(diot: Pick<DiotConstruida, 'borderRegion' | 'periodo'>): BorderRegion | null {
+  const b = diot.borderRegion;
+  if (!b || b.region === 'none' || b.from > diot.periodo.hasta) return null;
+  return b.region;
+}
+
+const hasAmounts = (c: Casilla): boolean => !new Decimal(c.base).isZero() || !new Decimal(c.iva).isZero();
+
+/** Whether a breakdown holds acts or IVA at 8 %. */
+export const hasBorderRate = (d: Pick<Desglose, 'tasa8'>): boolean => hasAmounts(d.tasa8);
+
+/**
+ * MNE-001-1200 · The IVA paid and not creditable of each document, by the group of §3.4 it belongs to:
+ * a document at 8 % goes to its region's box (`border`), any other to the 16 % one (`standard`). A
+ * document with amounts at both rates cannot be split from the ledger, so it is named in `mixed`.
+ */
+export function notCreditableByGroup(documents: readonly DocumentoDelRenglon[]): { standard: Decimal; border: Decimal; mixed: string[] } {
+  const split = { standard: new Decimal(0), border: new Decimal(0), mixed: [] as string[] };
+  for (const x of documents) {
+    const vat = new Decimal(x.nonCreditableVat ?? '0');
+    if (vat.isZero()) continue;
+    const at8 = hasBorderRate(x.desglose);
+    if (at8 && hasAmounts(x.desglose.tasa16)) split.mixed.push(x.billNumber);
+    else if (at8) split.border = split.border.plus(vat);
+    else split.standard = split.standard.plus(vat);
+  }
+  return split;
+}
+
 /** Operation types §3.1 accepts for each third-party type (2025 layout). */
 const OPERATIONS: Readonly<Record<string, readonly string[]>> = OPERATIONS_BY_PARTY_TYPE;
 
-/** Country key "ZZZ (Otro)" needs a free-text jurisdiction the vendor record does not hold. */
-const OTHER_COUNTRY = 'ZZZ';
 const SEP = '|';
 const EOL = '\r\n';
 const MAX_DIGITS = 14;
-
-/** Country keys of §5 are three uppercase letters (USA, CAN, … and ZZZ for other). */
-const COUNTRY_KEY = /^[A-Z]{3}$/;
 
 /** A reason one third party cannot be written. Collected, never thrown one by one. */
 export interface SatBatchRefusal {
@@ -144,8 +195,17 @@ export interface SatBatchRefusal {
 }
 
 export interface SatBatchOptions {
-  /** `diot_creditable_iva_proportion`: 'taxed_only' | 'block'. */
+  /** `diot_creditable_iva_proportion`: 'taxed_only' | 'workpaper_proration' | 'block'. */
   proportion: string;
+}
+
+/** The answers the file accepts; 'block' and anything else refuse it whole. */
+const PROPORTIONS_WRITTEN: readonly string[] = ['taxed_only', 'workpaper_proration'];
+
+/** MNE-001-1167 · The paper's acts, taxed over all: what multiplies a record's IVA paid. */
+interface Share {
+  taxed: Decimal;
+  total: Decimal;
 }
 
 /** CFF art. 20 by analogy: 1–50 cents go to the lower peso, 51–99 to the upper one. */
@@ -208,7 +268,14 @@ function groupByKey(rows: readonly RenglonDiot[]): Group[] {
   return [...groups.values()];
 }
 
-function record(r: RenglonDiot, refuse: (m: KeyedText) => void): string[] {
+/** The entity's border region for the month, and what it declared, to name it in a refusal. */
+interface Border {
+  region: BorderRegion | null;
+  declared: string;
+  from: string;
+}
+
+function record(r: RenglonDiot, share: Share | null, border: Border, refuse: (m: KeyedText) => void): string[] {
   const t = r.tercero;
   const d = r.desglose;
   const f: string[] = new Array<string>(54).fill('');
@@ -228,12 +295,15 @@ function record(r: RenglonDiot, refuse: (m: KeyedText) => void): string[] {
     f[3] = clean(t.idFiscalExtranjero ?? '');
     f[4] = clean(t.nombre);
     f[5] = (t.paisResidencia ?? '').trim().toUpperCase();
-    if (!COUNTRY_KEY.test(f[5])) {
+    // §3.1 field 7, the place of the tax jurisdiction: required with key ZZZ
+    // (other) and empty with any other key (decision review #1516).
+    if (!DIOT_COUNTRY_KEYS.has(f[5])) {
       refuse({ key: 'error.DIOT_NO_ENTREGABLE.sat_batch.country', params: { who, country: f[5] } });
     } else if (f[5] === OTHER_COUNTRY) {
-      refuse({ key: 'error.DIOT_NO_ENTREGABLE.sat_batch.country_other', params: { who } });
+      f[6] = clean(t.foreignJurisdiction ?? '');
+      if (f[6] === '') refuse({ key: 'error.DIOT_NO_ENTREGABLE.sat_batch.country_other', params: { who } });
     }
-    if (f[3].length > 40 || f[4].length > 300) {
+    if (f[3].length > 40 || f[4].length > 300 || f[6].length > 300) {
       refuse({ key: 'error.DIOT_NO_ENTREGABLE.sat_batch.too_long', params: { who } });
     }
   } else {
@@ -269,8 +339,31 @@ function record(r: RenglonDiot, refuse: (m: KeyedText) => void): string[] {
     }
   };
 
-  if (!new Decimal(d.tasa8.base).isZero() || !new Decimal(d.tasa8.iva).isZero()) {
-    refuse({ key: 'error.DIOT_NO_ENTREGABLE.sat_batch.border_rate', params: { who } });
+  /**
+   * MNE-001-1167 · §3.3's second box and §3.4's first, the IVA of activities to which a proportion was
+   * applied (re-read 2026-12-15, quoted in payables.md): with a share, the IVA paid at the paper's
+   * proportion goes in the first and the rest in the second, which closes the group to the rounded IVA
+   * paid, so the exclusively-taxed box stays empty. Without one, the IVA goes in the exclusive box.
+   */
+  const creditable = (valueIndex: number, ivaIndex: number, notCreditableIndex: number, base: string, iva: string): void => {
+    if (share === null) {
+      taxed(valueIndex, ivaIndex, base, iva);
+      return;
+    }
+    const credited = new Decimal(iva).times(share.taxed).dividedBy(share.total).toDecimalPlaces(DECIMALES_DIOT).toFixed(DECIMALES_DIOT);
+    taxed(valueIndex, ivaIndex + 1, base, credited);
+    amount(notCreditableIndex, new Decimal(toWholeUnits(iva)).minus(toWholeUnits(credited)).toFixed(0));
+  };
+
+  // MNE-001-1200 · The 8 % goes to the boxes of the entity's region (BORDER_FIELDS), at the same
+  // proportion as the 16 %; with no region in force in the month the record has no box for it.
+  const borderBoxes = border.region === null ? null : BORDER_FIELDS[border.region];
+  if (hasBorderRate(d)) {
+    if (borderBoxes === null) {
+      refuse({ key: 'error.DIOT_NO_ENTREGABLE.sat_batch.border_region', params: { who, declared: border.declared, from: border.from } });
+    } else {
+      creditable(borderBoxes.value - 1, borderBoxes.creditable - 1, borderBoxes.notCreditableProrated - 1, d.tasa8.base, d.tasa8.iva);
+    }
   }
   if (d.otras.length > 0) {
     refuse({ key: 'error.DIOT_NO_ENTREGABLE.sat_batch.unnamed_rates', params: { who, rates: d.otras.map((o) => o.etiqueta).join(', ') } });
@@ -278,26 +371,38 @@ function record(r: RenglonDiot, refuse: (m: KeyedText) => void): string[] {
   // A foreign supplier does not charge Mexican IVA: the IVA paid on its
   // services is the IVA of importing them (§3.2 fields 16–17, §3.3 26–27).
   if (t.tipoTercero === '05') {
-    taxed(15, 25, d.tasa16.base, d.tasa16.iva);
+    creditable(15, 25, 43, d.tasa16.base, d.tasa16.iva);
     amount(48, d.exento.base);
   } else {
-    taxed(11, 21, d.tasa16.base, d.tasa16.iva);
+    creditable(11, 21, 35, d.tasa16.base, d.tasa16.iva);
     amount(49, d.exento.base);
   }
   // MNE-001-918 · The IVA the month paid and may not credit (MNE-001-906, -908)
   // fails a requisite of LIVA art. 5o. fr. I. §3.4 (re-read 2026-12-09, quoted
   // in payables.md) gives each group four boxes: proportion, does not meet the
   // requisites, exempt, not subject. Field 37 is the second box of the 16 %
-  // group; 45, of the import of intangibles and services. Only the 16 % group:
-  // other rates are refused above. The box closes the record to the rounded
-  // IVA paid, so fields 22 and 37 add to it and 22 stays what the month credits.
-  const notCreditable = r.documentos.reduce((s, x) => s.plus(x.nonCreditableVat ?? '0'), new Decimal(0));
-  if (!notCreditable.isZero()) {
-    const box = t.tipoTercero === '05' ? 44 : 36;
-    amount(box, notCreditable.isNegative()
-      ? notCreditable.toFixed(DECIMALES_DIOT)
-      : new Decimal(toWholeUnits(notCreditable.plus(d.tasa16.iva).toFixed(DECIMALES_DIOT))).minus(toWholeUnits(d.tasa16.iva)).toFixed(0));
+  // group; 45, of the import of intangibles and services; 29 and 33, of the
+  // northern and southern border regions (MNE-001-1200). Other rates are
+  // refused above. The box closes its group to the rounded IVA paid, so fields
+  // 22 and 37 add to it and 22 stays what the month credits (23 and 36 instead
+  // of 22 under the paper's proportion, MNE-001-1167).
+  const notCreditable = notCreditableByGroup(r.documentos);
+  const closeGroup = (box: number, vat: Decimal, credited: string): void => {
+    if (vat.isZero()) return;
+    amount(box, vat.isNegative()
+      ? vat.toFixed(DECIMALES_DIOT)
+      : new Decimal(toWholeUnits(vat.plus(credited).toFixed(DECIMALES_DIOT))).minus(toWholeUnits(credited)).toFixed(0));
+  };
+  closeGroup(t.tipoTercero === '05' ? 44 : 36, notCreditable.standard, d.tasa16.iva);
+  if (borderBoxes !== null) closeGroup(borderBoxes.notMeetingRequisites - 1, notCreditable.border, d.tasa8.iva);
+  if (notCreditable.mixed.length > 0) {
+    refuse({ key: 'error.DIOT_NO_ENTREGABLE.sat_batch.border_not_creditable_mixed', params: { who, bills: notCreditable.mixed.join(', ') } });
   }
+  // #1511 · §3.5 (re-read 2026-12-17): field 52 holds the acts not subject to
+  // VAT carried out in Mexico; field 53, those not subject because the supplier
+  // has no establishment in Mexico, which is a non-resident supplier's (05).
+  // They are the acts a bill line states are not subject.
+  amount(t.tipoTercero === '05' ? 52 : 51, d.notSubject.base);
   if (t.tipoTercero === '05') {
     // Field 51 is for DOMESTIC 0 % acts (LIVA art. 2-A). An untaxed bill from a
     // non-resident belongs in field 53 (not subject: no establishment in
@@ -334,14 +439,23 @@ export function serializeSatBatch(
   options: SatBatchOptions
 ): { file: string; refusals: SatBatchRefusal[] } {
   const refusals: SatBatchRefusal[] = [];
-  if (options.proportion !== 'taxed_only') {
+  if (!PROPORTIONS_WRITTEN.includes(options.proportion)) {
     refusals.push({
       vendorIds: [],
       message: { key: 'error.DIOT_NO_ENTREGABLE.sat_batch.proportion', params: { proportion: options.proportion } },
     });
   }
+  // MNE-001-1167 · Only an answered `workpaper_proration` writes the proportion boxes; `taxed_only` is refused
+  // upstream (DIOT-WORKPAPER-PRORATION-UNDER-TAXED-ONLY) when the paper prorates the month.
+  const p = options.proportion === 'workpaper_proration' ? diot.proration : null;
+  const share = p ? { taxed: new Decimal(p.taxedActs), total: new Decimal(p.totalActs) } : null;
+  const border: Border = {
+    region: borderRegionOfMonth(diot),
+    declared: diot.borderRegion?.region ?? 'undeclared',
+    from: diot.borderRegion?.from ?? '',
+  };
   const lines = groupByKey(diot.renglones).map((g) =>
-    record(g.row, (message) => refusals.push({ vendorIds: g.vendorIds, message })).join(SEP)
+    record(g.row, share, border, (message) => refusals.push({ vendorIds: g.vendorIds, message })).join(SEP)
   );
   return { file: lines.join(EOL), refusals };
 }

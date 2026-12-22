@@ -32,7 +32,7 @@ function arg(name: string): string | undefined {
 }
 
 function print(plan: BenefitCorrectionPlan): void {
-  console.log(`Correction of benefits paid to wages while provisioned · dated ${plan.payload.entry_date} (${plan.period})`);
+  console.log(`Correction of benefits paid to wages while provisioned · fiscal year ${plan.fiscalYear ?? '—'} · dated ${plan.payload.entry_date} (${plan.period})`);
   for (const l of plan.payload.lines) {
     const side = l.debit !== undefined ? `DR ${l.debit.toFixed(2).padStart(14)}` : `CR ${(l.credit ?? 0).toFixed(2).padStart(14)}`;
     console.log(`  ${l.account_code.padEnd(8)} ${side}  ${l.description ?? ''}`);
@@ -40,6 +40,12 @@ function print(plan: BenefitCorrectionPlan): void {
   console.log(`\nIt corrects ${plan.corrects.length} payment(s), ${plan.total} in all:`);
   for (const x of plan.corrects) {
     console.log(`  ${x.month}  ${x.entryNumber.padEnd(18)} ${x.benefit.padEnd(17)} ${x.expensedWhileHeld.padStart(12)}`);
+  }
+  if (plan.waiting.length > 0) {
+    console.log(`\nOf a later fiscal year, drafted by the next request once this draft is settled (one draft per year):`);
+    for (const x of plan.waiting) {
+      console.log(`  ${x.month}  ${x.entryNumber.padEnd(18)} ${x.benefit.padEnd(17)} ${x.expensedWhileHeld.padStart(12)}`);
+    }
   }
   if (plan.leftOut.length > 0) {
     console.log(`\nLeft out, of a closed fiscal year (their correction goes against the results of prior years):`);

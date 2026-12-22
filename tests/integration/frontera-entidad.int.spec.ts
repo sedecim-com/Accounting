@@ -139,11 +139,7 @@ describe('anular una factura ajena ya no es posible', () => {
     // crudo, y la anulación llegaba a crear y contabilizar un asiento espejo
     // en el mayor de la otra entidad.
     await expect(
-      voidInvoice(ajena, a.userId, {
-        entityId: a.entityId,
-        allowStamped: true,
-        allowApplied: true,
-      })
+      voidInvoice(ajena, a.userId, { entityId: a.entityId })
     ).rejects.toThrow(NotFoundError);
 
     const bd = await query<{ status: string }>(`SELECT status FROM invoices WHERE id = $1`, [ajena]);
@@ -152,11 +148,7 @@ describe('anular una factura ajena ya no es posible', () => {
 
   it('su dueño sí puede anularla', async () => {
     const propia = await facturaEmitida(b);
-    const r = await voidInvoice(propia, b.userId, {
-      entityId: b.entityId,
-      allowStamped: true,
-      allowApplied: true,
-    });
+    const r = await voidInvoice(propia, b.userId, { entityId: b.entityId });
     expect(r.invoice.status).toBe('void');
   });
 });

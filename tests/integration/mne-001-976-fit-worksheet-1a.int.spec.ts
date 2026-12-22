@@ -107,6 +107,7 @@ describe('migration 362', () => {
       `SELECT tax_year, filing_status, count(*) AS n, array_agg(DISTINCT data->>'source_url') AS urls
          FROM tax_tables
         WHERE jurisdiction = 'US-FEDERAL' AND tax_type = 'fit_w4_step2_checkbox' AND pay_frequency = 'annual'
+          AND tax_year BETWEEN 2024 AND 2026 -- the years this migration loads; 2027 is 380's (#1515)
         GROUP BY tax_year, filing_status ORDER BY tax_year, filing_status`
     );
     expect(r.rows.map((x) => [x.tax_year, x.filing_status, Number(x.n), x.urls])).toEqual(

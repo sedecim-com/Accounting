@@ -32,6 +32,7 @@ import {
   buildProvisionalIncomeTaxWorkpaper,
   readSalesReturnsTreatment,
 } from '../../../src/services/fiscal/provisional-income-tax.js';
+import { readCustomerAdvancesTreatment } from '../../../src/services/fiscal/provisional-isr-customer-advances.js';
 import {
   provisionalPaymentDueOn,
   recordIncomeTaxInput,
@@ -81,9 +82,9 @@ const CASES: readonly Case[] = [
     '2026-13 no es un mes de pago provisional.',
     '2026-13 is not a provisional payment month.'],
   ['error.VALIDATION_ERROR.income_tax_input.kind',
-    { kind: 'ptu_paid', known: 'profit_coefficient, pending_tax_losses' },
-    '"ptu_paid" no es un dato del ISR provisional: profit_coefficient, pending_tax_losses.',
-    '"ptu_paid" is not an input of the provisional ISR: profit_coefficient, pending_tax_losses.'],
+    { kind: 'ptu_paid', known: 'profit_coefficient, pending_tax_losses, accumulable_income, authorized_deductions' },
+    '"ptu_paid" no es un dato del ISR provisional: profit_coefficient, pending_tax_losses, accumulable_income, authorized_deductions.',
+    '"ptu_paid" is not an input of the provisional ISR: profit_coefficient, pending_tax_losses, accumulable_income, authorized_deductions.'],
   ['error.VALIDATION_ERROR.income_tax_input.year_not_integer', {},
     'El ejercicio de la declaración fuente es un año entero.',
     'The fiscal year of the source return must be a whole number.'],
@@ -162,6 +163,9 @@ describe('the three closed readers of the panel: one sentence, three codes', () 
       'iva_creditable_proration', 'monthly, annual'],
     ['readSalesReturnsTreatment', () => readSalesReturnsTreatment(ctx), 'SALES_RETURNS_TREATMENT_UNKNOWN',
       'provisional_isr_sales_returns', 'deduction, net_of_income'],
+    // MNE-001-914 · the fourth, on the same sentence.
+    ['readCustomerAdvancesTreatment', () => readCustomerAdvancesTreatment(ctx), 'CUSTOMER_ADVANCES_TREATMENT_UNKNOWN',
+      'provisional_isr_customer_advances', 'add, warn_only'],
   ])('%s', async (_, read, code, policy, known) => {
     mockGetPolicy.mockResolvedValueOnce({ key: policy, value: 'half_up', defined: true });
     const err = await caught(read);
@@ -242,6 +246,18 @@ describe('the ISR workpaper refuses by key', () => {
     expect(client.query).not.toHaveBeenCalled();
   });
 
+  it('MNE-001-912 · provisional payments a person gives without their reason, or a reason with no figure, before any query', async () => {
+    for (const half of [{ priorProvisionalPayments: '12000' }, { priorProvisionalReason: 'filed before the system' }]) {
+      const client = clientAnswering();
+      const err = (await caught(buildProvisionalIncomeTaxWorkpaper({ ...ctx, year: 2026, month: 2, ...half, client }))) as AppError;
+      expect(err).toBeInstanceOf(ValidationError);
+      expect(err).toMatchObject({ field: 'priorProvisionalReason' });
+      expect(err.messageKey?.key).toBe('filing.workpaper.prior_provisional_override_incomplete');
+      expect(err.localized('es')).toContain('--prior-provisional-reason');
+      expect(client.query).not.toHaveBeenCalled();
+    }
+  });
+
   it('an entity without Mexican books', async () => {
     const client = clientAnswering({ rowCount: 1, rows: [{ tax_regime: '601' }] }, { rowCount: 0, rows: [] });
     expectKeyed(await caught(buildProvisionalIncomeTaxWorkpaper({ ...ctx, year: 2026, month: 6, client })), {
@@ -267,7 +283,7 @@ describe('the annual figures of the provisional ISR refuse by key, before any qu
 
   it.each<[string, Partial<IncomeTaxInputCapture>, string, TranslationKey, MessageParams]>([
     ['an unknown kind', { kind: 'ptu_paid' as never }, 'kind', 'error.VALIDATION_ERROR.income_tax_input.kind',
-      { kind: 'ptu_paid', known: 'profit_coefficient, pending_tax_losses' }],
+      { kind: 'ptu_paid', known: 'profit_coefficient, pending_tax_losses, accumulable_income, authorized_deductions' }],
     ['a fractional fiscal year', { sourceFiscalYear: 2025.5 }, 'sourceFiscalYear',
       'error.VALIDATION_ERROR.income_tax_input.year_not_integer', {}],
     ['a negative value', { value: '-0.1000' }, 'value', 'error.VALIDATION_ERROR.income_tax_input.value_format',

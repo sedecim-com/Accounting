@@ -4,11 +4,13 @@ import { CFDIParser, type CFDIParsed } from './cfdi-parser.js';
 import { TIPO_RELACION, extractFacts, hasRelation, relatedUuids, type CfdiFacts } from './cfdi-facts.js';
 import { matchCase, type AccountRole, type CfdiCase } from './cfdi-taxonomy.js';
 import {
-  decisionsFor, getDecision, lawFigure, lawFiguresNeeded, restaurantShare, DEFAULT_THRESHOLDS, LAW_KEYS, RESTAURANT_SPLIT,
+  decisionsFor, getDecision, isBarBill, lawFigure, lawFiguresNeeded, restaurantShare, DEFAULT_THRESHOLDS, FOOD_TO_CONFIRM, purchasesToCostOfSales, LAW_KEYS,
+  RESTAURANT_SPLIT,
   type DecisionPoint, type LawFigureName, type LawFigures, type PolicyThresholds,
 } from './cfdi-decisions.js';
 import { legalParameterAt, LegalParameterUnavailableError, notInForce } from '../jurisdiction/legal-parameters.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
+import type { TranslationKey } from '../../i18n/index.js';
 import { convertirImporte } from '../fx/conversion.js';
 import { reclassRoles } from '../accounting/iva-cash-basis.js';
 import { IEPS_DUE_ROLE, IEPS_UNCOLLECTED_ROLE } from '../accounting/ieps-cash-basis.js';
@@ -18,6 +20,7 @@ import {
   WITHHOLDING_MISMATCH_POLICIES, type LegalParameterReader,
 } from './withholding-law.js';
 import { answeredRole } from './decision-answers.js';
+import { assertBorderRateInForce, type BorderRateReader, type BorderRegionDeclaration } from '../jurisdiction/border-region.js';
 
 // ============================================================
 // CFDI CLASSIFIER
@@ -40,6 +43,18 @@ export interface ProposedLine {
    * the line by concept at that share. Absent, the line carries them whole.
    */
   shareOfConcepts?: string;
+  /**
+   * MNE-001-1056: the VAT of the CFDI this expense line carries in its debit,
+   * before any share of it, on an entity whose purchase tax is cost. The
+   * posting plan opens the line by concept with each concept's own VAT.
+   */
+  vatInCost?: string;
+  /**
+   * MNE-001-494: the IEPS of the CFDI this expense line carries in its debit,
+   * before any share of it, when the panel's IEPS treatment makes it cost. The
+   * posting plan opens the line by concept with each concept's own IEPS.
+   */
+  iepsInCost?: string;
 }
 
 export interface PendingDecision {
@@ -47,7 +62,7 @@ export interface PendingDecision {
   severity: DecisionPoint['severity'];
   question: string;
   context: string;
-  options: Array<{ value: string; label: string }>;
+  options: Array<{ value: string; label: string; labelKey?: TranslationKey }>;
   default?: string;
   topic: string;
   basis?: string;
@@ -78,6 +93,19 @@ export interface Classification {
 }
 
 const parser = new CFDIParser();
+
+/** The question whose expense answer takes an advance to the expense case (MNE-001-1002). */
+const ADVANCE_OR_EXPENSE = 'anticipo_o_gasto';
+
+/**
+ * MNE-001-494 · The question the panel's IEPS treatment key answers, and the
+ * role the taxonomy debits a received IEPS to. The answer places the IEPS line
+ * alone: answered creditable, it keeps this role; answered cost, or with no
+ * answer, it joins the expense line (LIEPS art. 4: only a taxpayer of the tax
+ * credits it). It never moves the expense line, so `resolveRoleOverride` skips it.
+ */
+const IEPS_TREATMENT = 'ieps_acreditable';
+const RECEIVED_IEPS_ROLE: AccountRole = 'ieps_acreditable';
 
 /** Key of a qualified mapping in the role map: `isr_retenido_por_pagar:lease`. */
 export const qualifiedRole = (role: string, qualifier: string): string => `${role}:${qualifier}`;
@@ -140,6 +168,14 @@ export interface ClassifyOptions {
    * used as written.
    */
   cashBasisVat?: boolean;
+  /**
+   * MNE-001-1056: `true` when the caller has read that the entity's purchase
+   * tax is cost (`purchaseTaxIsCost`: an entity of the United States). The VAT
+   * of a received CFDI is then not recovered: it joins the expense line, as
+   * `bill approve` puts sales tax into the cost of a bill's lines, and no line
+   * asks a creditable-tax role. Absent, the VAT keeps its role.
+   */
+  purchaseTaxIsCost?: boolean;
   /** Policy-resolved thresholds; without them the defaults are used. */
   thresholds?: PolicyThresholds;
   /** Where the withholding rates are read; Postgres' `legal_parameters` by default. */
@@ -155,6 +191,17 @@ export interface ClassifyOptions {
   substitutedBill?: SubstitutedBill;
   /** MNE-001-1027: the UUID of a received invoice that substitutes this one (its node 04 names it), as the door found it. */
   substitutedBy?: string;
+  /** MNE-001-922: the border region the entity declared, as the door read it. Absent or null, none declared. */
+  borderRegion?: BorderRegionDeclaration | null;
+  /** MNE-001-922: where the rows of the 8 % are read; Postgres' `legal_parameters` by default. */
+  readBorderRate?: BorderRateReader;
+  /**
+   * #1508: `true` when the door read that the issuer is a vendor marked as a
+   * supplier of merchandise for resale. On perpetual inventories the inventory
+   * question is asked whatever the amount; on direct-cost books the expense line
+   * posts to cost of sales. Absent, neither.
+   */
+  merchandiseVendor?: boolean;
 }
 
 /** What the door read of a received invoice's substitutions, for the classifier's hold. */
@@ -287,7 +334,13 @@ export async function classifyParsed(
   opts: ClassifyOptions
 ): Promise<Classification> {
   const facts = extractFacts(parsed, opts.entityRfc);
-  const matched = matchCase(facts) ?? null;
+  // MNE-001-1002 · An advance answered as an expense (the service was already received) is
+  // no advance: it is the expense case its payment method names, whose expense line
+  // the answer lands on and whose IVA parks as any expense's. The advance case has
+  // no expense line, so the door held the answer it could not follow. The question
+  // stays among the case's decisions, so the answer counts as a person's (answeredRole).
+  const advanceAnsweredExpense = facts.esAnticipo && opts.answers?.[ADVANCE_OR_EXPENSE] === 'gasto';
+  const matched = (advanceAnsweredExpense ? matchCase({ ...facts, esAnticipo: false }) : matchCase(facts)) ?? null;
   const roleMap = opts.roleMap ?? (await loadRoleMap(opts.entityId));
   const warnings: string[] = [];
 
@@ -432,9 +485,19 @@ export async function classifyParsed(
     facts.subtotalInBooks = { amount: convertirImporte(new Decimal(facts.subtotal).toString(), rate, functional), currency: functional, rate, basis };
   }
 
+  // ── MNE-001-922: VAT at 8 % exists only while the border decrees grant it, on the CFDI's date.
+  if (facts.ivaTrasladado8 > 0 && facts.direction !== 'ajeno') {
+    await assertBorderRateInForce(
+      { direction: facts.direction, date: toCalendarDate(facts.fecha) }, opts.borderRegion, opts.readBorderRate
+    );
+  }
+
+  // ── #1508: the door's read of the vendor rides on the facts, as the questions read them.
+  if (opts.merchandiseVendor === true && facts.direction === 'recibido') facts.vendorSuppliesMerchandise = true;
+
   // ── Decisions applicable given the facts + those from external context
   const effectiveThresholds = opts.thresholds ?? DEFAULT_THRESHOLDS;
-  const caseDecisions = matched.decisions ?? [];
+  const caseDecisions = [...(matched.decisions ?? []), ...(advanceAnsweredExpense ? [ADVANCE_OR_EXPENSE] : [])];
   const lisr = await readLawFigures(
     lawFiguresNeeded(facts, caseDecisions, answers),
     toCalendarDate(facts.fecha),
@@ -475,7 +538,7 @@ export async function classifyParsed(
             !(d.id === 'gasto_vs_activo' && o.value === 'inventario' &&
               effectiveThresholds.inventoryPolicy !== 'perpetuos')
         )
-        .map((o) => ({ value: o.value, label: o.label })),
+        .map((o) => ({ value: o.value, label: o.label, ...(o.labelKey ? { labelKey: o.labelKey } : {}) })),
       default: d.default,
       topic: d.topic(facts),
       basis: d.basis,
@@ -491,24 +554,68 @@ export async function classifyParsed(
     Object.fromEntries(points.filter((d) => d.id in answers).map((d) => [d.id, answers[d.id]])),
     effectiveThresholds.capitalizedNotDeductible
   );
-  const roleOverride =
+  const answeredOverride =
     'combination' in byDocument ? null : ((byDocument.role as AccountRole | null) ?? resolveRoleOverride(points, answers));
+  // Decision review #1507 · A bar is never deductible (LISR art. 28 fr. XX): its expense,
+  // with its VAT, goes to the non-deductible role whatever answer kept it as an expense.
+  // An answer that makes it something else (an asset, an advance, a third party's) keeps
+  // its road, and a combination no entry follows is still held by the door.
+  const barBill = isBarBill(facts) && !('combination' in byDocument) && (answeredOverride === null || answeredOverride === 'gasto');
+  // #1508 · On periodic or direct-cost books (the inventory key) a purchase from a vendor that
+  // supplies merchandise for resale is cost of sales (LISR art. 39; Anexo 24, 501), not 6100. Only
+  // while no answer names a role: what a person answered for this CFDI is what posts. A meal
+  // is never merchandise, and keeps its split; a bar bill goes to the non-deductible role.
+  const directCost =
+    answeredOverride === null && !('combination' in byDocument) && facts.vendorSuppliesMerchandise === true &&
+    purchasesToCostOfSales(effectiveThresholds.inventoryPolicy) && !points.some((d) => d.id === 'consumo_restaurante') && !barBill;
+  const roleOverride: AccountRole | null = barBill ? 'gasto_no_deducible' : directCost ? 'costo_ventas' : answeredOverride;
+  if (barBill) {
+    warnings.push(
+      'Bar consumption (c_ClaveProdServ 90101502) is never deductible (LISR art. 28 fr. XX: «En ningún caso los consumos ' +
+        'en bares serán deducibles»): the CFDI, with its VAT, which is not creditable (LIVA art. 5o. fr. I), posts to the ' +
+        'non-deductible expense. If it also bills a restaurant meal, ask the vendor for a separate CFDI for the meal.'
+    );
+  }
   // An asset or an inventory answered non-deductible, under `vat_to_non_deductible_expense`:
   // the purchase keeps its price and its IVA, not creditable (LIVA art. 5o. fr. I), is one
   // debit to the non-deductible expense, as the split meal's below.
-  const vatApart = 'vatToNonDeductible' in byDocument;
+  // MNE-001-1056: on an entity whose purchase tax is cost the VAT is cost of the purchase, whatever the answer.
+  const vatIntoCost = opts.purchaseTaxIsCost === true && facts.direction === 'recibido';
+  const vatApart = 'vatToNonDeductible' in byDocument && !vatIntoCost;
 
   // MNE-001-906 · The IVA of an expense that is not deductible is not creditable
   // (LIVA art. 5o. fr. I). When an answer sends the expense line to the
   // non-deductible role, the IVA the CFDI transfers joins that line and no line
   // reaches an IVA role: one debit, as the AP door's draft moves both
   // (cash-deductibility.ts). Withholdings, IEPS and local taxes keep their lines.
+  // MNE-001-1056: the same on an entity whose purchase tax is cost, where the
+  // VAT is no credit at all: it joins the expense line, whichever role an answer
+  // gives that line, and a meal under split_85 splits it with the line.
+  // MNE-001-1003: the same when the third-party question is answered with the
+  // receivable, the only answer that gives the expense line the receivable role.
+  // The expense is the third party's, not the entity's deduction, so its IVA is
+  // not the entity's to credit (LIVA art. 5o. fr. I, quoted in payables.md: only
+  // the outlays the taxpayer may deduct for income tax are strictly indispensable):
+  // the third party owes the whole CFDI.
+  const thirdPartyReceivable = roleOverride === 'cxc_terceros';
   const receivedVat = reclassRoles('received');
   const isReceivedVat = (t: (typeof matched.posting)[number]): boolean =>
     t.side === 'debit' && (t.role === receivedVat.from || t.role === receivedVat.to);
   const vatWithExpense =
-    roleOverride === 'gasto_no_deducible' && matched.posting.some((t) => t.role === 'gasto')
+    (roleOverride === 'gasto_no_deducible' || thirdPartyReceivable || vatIntoCost) && matched.posting.some((t) => t.role === 'gasto')
       ? matched.posting.filter(isReceivedVat).reduce((sum, t) => sum.plus(t.amount(facts)), new Decimal(0))
+      : null;
+
+  // MNE-001-494 · A received IEPS is creditable only to a taxpayer of the tax, once paid (LIEPS art. 4,
+  // fr. I and V); whether the entity is one is the panel's IEPS treatment key, cost by default. Answered
+  // cost, or unanswered, the IEPS is cost of the purchase: it joins the expense line, whatever role an
+  // answer gives that line, and the plan opens it by concept with each concept's IEPS. Answered
+  // creditable, its own line keeps the IEPS role. Books off the Mexican ones keep the line as written.
+  const isReceivedIeps = (t: (typeof matched.posting)[number]): boolean => t.side === 'debit' && t.role === RECEIVED_IEPS_ROLE;
+  const iepsWithExpense =
+    facts.direction === 'recibido' && opts.cashBasisVat !== false && answers[IEPS_TREATMENT] !== 'acreditable' &&
+    matched.posting.some((t) => t.role === 'gasto')
+      ? matched.posting.filter(isReceivedIeps).reduce((sum, t) => sum.plus(t.amount(facts)), new Decimal(0))
       : null;
 
   // MNE-001-908 · A restaurant meal under split_85 (the firm's answer, or the
@@ -518,10 +625,13 @@ export async function classifyParsed(
   // non-deductible share is not creditable (LIVA art. 5o. fr. I: IVA is creditable
   // in the proportion in which the expense is deductible). Each share is cut at the
   // cent and the rest is the difference, so the parts add up to the CFDI exactly.
-  // Another answer that moves the expense wins: no split.
+  // Another answer that moves the expense wins: no split. Decision review #1507: food
+  // that is not a restaurant meal by its key is split only on a person's split_85.
+  const mealAnswer = points.some((d) => d.id === 'consumo_restaurante')
+    ? (answers.consumo_restaurante ?? effectiveThresholds.restaurantPolicy)
+    : points.some((d) => d.id === FOOD_TO_CONFIRM) ? answers[FOOD_TO_CONFIRM] : undefined;
   const mealRate =
-    points.some((d) => d.id === 'consumo_restaurante') &&
-    (answers.consumo_restaurante ?? effectiveThresholds.restaurantPolicy) === RESTAURANT_SPLIT &&
+    mealAnswer === RESTAURANT_SPLIT &&
     (roleOverride === null || roleOverride === 'gasto')
       ? lawFigure(lisr, 'restaurantRate').value
       : null;
@@ -533,12 +643,17 @@ export async function classifyParsed(
   const unparked = opts.cashBasisVat === false ? offCashBasis() : null;
   for (const t of matched.posting) {
     if (vatWithExpense && isReceivedVat(t)) continue;
+    if (iepsWithExpense && isReceivedIeps(t)) continue;
     if (vatApart && isReceivedVat(t)) {
       notDeductibleApart = notDeductibleApart.plus(t.amount(facts));
       continue;
     }
     const withItsVat = vatWithExpense !== null && t.role === 'gasto';
-    let amount = withItsVat ? vatWithExpense.plus(t.amount(facts)).toNumber() : t.amount(facts);
+    const withItsIeps = iepsWithExpense !== null && iepsWithExpense.greaterThan(0) && t.role === 'gasto';
+    let amount = new Decimal(t.amount(facts))
+      .plus(withItsVat ? vatWithExpense : 0)
+      .plus(withItsIeps ? iepsWithExpense : 0)
+      .toNumber();
     const split = mealRate !== null && (t.role === 'gasto' || isReceivedVat(t));
     if (split) {
       const share = restaurantShare(amount, mealRate);
@@ -560,12 +675,21 @@ export async function classifyParsed(
       accountName: acct?.name ?? null,
       debit: t.side === 'debit' ? round2(amount) : null,
       credit: t.side === 'credit' ? round2(amount) : null,
-      description: withItsVat
-        ? 'Non-deductible expense with its VAT, which is not creditable (LIVA art. 5-I)'
-        : split && t.role === 'gasto'
-          ? `Deductible share of the meal, ${mealRate} (LISR art. 28 fr. XX)`
-          : released ? released.description : t.description,
+      description: (split && t.role === 'gasto'
+        ? `Deductible share of the meal, ${mealRate} (LISR art. 28 fr. XX)`
+        : withItsVat
+          ? vatIntoCost
+            ? 'Purchase with its VAT, which this entity does not recover: it is cost of the purchase'
+            : thirdPartyReceivable
+              ? 'Owed by the third party it was billed on behalf of, with its VAT, which is not this entity\'s to credit (LIVA art. 5-I)'
+              : 'Non-deductible expense with its VAT, which is not creditable (LIVA art. 5-I)'
+          : directCost && t.role === 'gasto'
+            ? `Merchandise purchase to cost of sales (lleva_inventarios = ${effectiveThresholds.inventoryPolicy})`
+            : released ? released.description : t.description) +
+        (withItsIeps ? '; its IEPS is cost (tratamiento_ieps, LIEPS art. 4)' : ''),
       ...(split && t.role === 'gasto' ? { shareOfConcepts: mealRate } : {}),
+      ...(withItsVat && vatIntoCost ? { vatInCost: vatWithExpense.toFixed(2) } : {}),
+      ...(withItsIeps ? { iepsInCost: iepsWithExpense.toFixed(2) } : {}),
     });
   }
   if ((mealRate !== null || vatApart) && notDeductibleApart.greaterThan(0)) {
@@ -702,6 +826,8 @@ function resolveRoleOverride(
   answers: Record<string, string>
 ): AccountRole | null {
   for (const d of points) {
+    // MNE-001-494: the IEPS answer places the IEPS line, never the expense line.
+    if (d.id === IEPS_TREATMENT) continue;
     const answer = answers[d.id];
     if (!answer) continue;
     const opt = d.options.find((o) => o.value === answer);

@@ -301,6 +301,20 @@ describe('a receipt declares the payer as the origin and our bank account as the
     expect(r.pago).toMatchObject({ clase: 'transferencia', monto: '100.00', moneda: 'USD', tipCamb: '18.5' });
   });
 
+  // #1506 (decision review): PolizasPeriodo_1_3.xsd:62-70 allows TipCamb five
+  // fraction digits; the payment's DECIMAL(19,10) rate is rounded half up to fit.
+  it.each([
+    ['a six-decimal rate', '17.1234560000', '17.12346'],
+    ['a tie, half up and not to even', '17.1234450000', '17.12345'],
+    ['an inverse rate', '0.0584000327', '0.0584'],
+    ['a rate that already fits', '18.5000000000', '18.5'],
+  ])('F1b: %s, %s, is declared as TipCamb %s', (_case, rate, declared) => {
+    const r = rastroDePago(
+      receipt({ payment_amount: '100.0000', currency_code: 'USD', exchange_rate: rate }), 'entra', account(), passThrough, ENTRY
+    );
+    expect(r.pago).toMatchObject({ moneda: 'USD', tipCamb: declared });
+  });
+
   it.each(RECEIPT_GAPS)('%s: no node, and a remedy that is true and is no vendor command', (_case, p, bank, node, remedy) => {
     const f = finding(p, 'entra', bank);
     expect(f.node).toBe(false);

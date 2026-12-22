@@ -17,6 +17,7 @@ import {
   predicadoDeCuentaEnBalanza,
 } from './criterio-archivadas.js';
 import { getPolicy } from '../policy/policy-service.js';
+import { zoneForEntity } from '../policy/today.js';
 import { resolvePeriod } from '../accounting/fiscal-calendar-service.js';
 import { IEPS_DUE_ROLE, IEPS_MOVE_TAG, IEPS_UNCOLLECTED_ROLE } from '../accounting/ieps-roles.js';
 import { NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql, voidedAfterSql } from '../ar/customer-service.js';
@@ -55,7 +56,8 @@ import { comparedRange, dayBefore, priorPeriodCutoff, yearEarlier, type CompareB
 //                   collection credits and the held IVA a reversed note
 //                   gives back, an invoice's IVA taken, the VAT put back,
 //                   a bank account's book balance and posted lines,
-//                   the IVA paper's bank fees and issued credit notes; T14, #101). This is
+//                   the IVA paper's bank fees and issued credit notes,
+//                   the open invoiced advance a credit note applies; T14, #101). This is
 //                   the part
 //                   where a mistake produces a wrong number.
 //   get*()        — assembly: sections, sign conventions, totals. Used
@@ -1401,31 +1403,78 @@ export function buildBalanceSheetSection(
 
 /**
  * The net result of every temporary account, from inception through the
- * cutoff, as a debit-positive figure.
+ * cutoff, as a debit-positive figure, split at the start of the cutoff's
+ * fiscal year (#1504).
  *
  * Summing from inception rather than from the start of the fiscal year is
  * deliberate and is what makes the statement foot unconditionally: a closing
  * entry debits revenue and credits expense, so a year that HAS been closed
  * nets to zero here and its result is already sitting in retained earnings.
  * What survives is exactly the result not yet swept — which is precisely what
- * equity is missing. No fiscal-year lookup, and no double count when a prior
- * year was closed.
+ * equity is missing. No double count when a prior year was closed.
+ *
+ * The split is presentation only. NIF B-6 / C-11 present the accumulated
+ * results apart from the result of the year not yet closed, and many firms
+ * post the prior year's closing entry months after year end: until then the
+ * inception sum carried two years on the line of the result of the period.
+ * The boundary is the one `fiscalYearBounds` gives `comparedCutoff`: the end
+ * of the last fiscal year ended before the cutoff. Lines dated on or before
+ * it are `prior_years`, and `years` names each fiscal year that still nets
+ * to something, for the warning. One query, so the statement still costs two.
  */
-export async function queryUnclosedEarnings(
+export interface UnclosedEarnings {
+  /** Inception through the cutoff, debit-positive. */
+  total: string;
+  /** The part dated on or before `prior_end`: years whose closing entry is not posted. */
+  prior_years: string;
+  /** End of the last fiscal year ended before the cutoff; null when there is none. */
+  prior_end: string | null;
+  /** `year_number` of each fiscal year through `prior_end` whose result is not swept. */
+  years: number[];
+}
+
+export async function queryUnclosedEarningsByYear(
   entityId: string,
   asOfDate: string
-): Promise<string> {
-  const result = await query<{ balance: string }>(
-    `SELECT COALESCE(SUM(COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0)), 0) AS balance
-     FROM accounts a
-     JOIN journal_entry_lines jel ON jel.account_id = a.id
-     JOIN journal_entries je ON je.id = jel.journal_entry_id
-      AND je.status = 'posted' AND je.entry_date <= $2
-     WHERE a.entity_id = $1
-       AND a.account_type IN ('revenue', 'expense', 'contra_revenue')`,
+): Promise<UnclosedEarnings> {
+  // `contra_revenue` is not in accounts' CHECK (001): it never matched.
+  const result = await query<{ balance: string; prior_years?: string; prior_end?: string | null; years?: number[] | null }>(
+    `WITH lines AS (
+       SELECT je.entry_date,
+              COALESCE(SUM(COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0)), 0) AS net
+       FROM accounts a
+       JOIN journal_entry_lines jel ON jel.account_id = a.id
+       JOIN journal_entries je ON je.id = jel.journal_entry_id
+        AND je.status = 'posted' AND je.entry_date <= $2
+       WHERE a.entity_id = $1
+         AND a.account_type IN ('revenue', 'expense')
+       GROUP BY je.entry_date
+     ), bound AS (
+       SELECT MAX(end_date) AS prior_end FROM fiscal_years WHERE entity_id = $1 AND end_date < $2
+     )
+     SELECT COALESCE((SELECT SUM(net) FROM lines), 0) AS balance,
+            COALESCE((SELECT SUM(net) FROM lines WHERE entry_date <= b.prior_end), 0) AS prior_years,
+            b.prior_end::text AS prior_end,
+            (SELECT array_agg(fy.year_number ORDER BY fy.start_date)
+               FROM fiscal_years fy
+              WHERE fy.entity_id = $1 AND fy.end_date <= b.prior_end
+                AND (SELECT COALESCE(SUM(l.net), 0) FROM lines l
+                      WHERE l.entry_date BETWEEN fy.start_date AND fy.end_date) <> 0) AS years
+       FROM bound b`,
     [entityId, asOfDate]
   );
-  return result.rows[0]?.balance ?? '0';
+  const row = result.rows[0];
+  return {
+    total: row?.balance ?? '0',
+    prior_years: row?.prior_years ?? '0',
+    prior_end: row?.prior_end ?? null,
+    years: row?.years ?? [],
+  };
+}
+
+/** The whole unswept result, debit-positive: `queryUnclosedEarningsByYear(...).total`. */
+export async function queryUnclosedEarnings(entityId: string, asOfDate: string): Promise<string> {
+  return (await queryUnclosedEarningsByYear(entityId, asOfDate)).total;
 }
 
 // CONTRIBUTED CAPITAL, THEN EARNED CAPITAL (MNE-001-652 · #597)
@@ -1436,14 +1485,15 @@ export async function queryUnclosedEarnings(
 // is an accumulated result not yet swept, so it is earned capital as well. One
 // rule, not a choice: no panel key (#597, comment of 24 Nov).
 //
-// `equity` is contributed capital (346's COMMENT). Earned capital spans three
+// `equity` is contributed capital (346's COMMENT). Earned capital spans four
 // subsections, so it gets its own total, `BalanceSheetReport.earned_capital`.
 // Inside it the order follows the chart's numbering: reserves and results
-// (3150-3300), the unswept result, ORI (3600). Ordered by key, never by an
+// (3150-3300), the results of prior years not yet swept, the unswept result of
+// the year, ORI (3600). Ordered by key, never by an
 // account code: a chart that numbers ORI first must still print it last.
 
 /** Equity's subsections, in the order the statement presents them. */
-const EQUITY_ORDER = ['equity', 'earned_capital', 'result_of_the_period', 'ori'] as const;
+const EQUITY_ORDER = ['equity', 'earned_capital', 'unswept_prior_years', 'result_of_the_period', 'ori'] as const;
 
 /** The subsections that NIF C-11 counts as earned capital. */
 export const EARNED_CAPITAL_SUBSECTIONS: readonly string[] = EQUITY_ORDER.slice(1);
@@ -1463,6 +1513,13 @@ export interface BalanceSheetReport {
   equity: BalanceSheetSection;
   /** Reserves, accumulated results, the result of the period and ORI (NIF C-11). */
   earned_capital: EarnedCapital;
+  /**
+   * Present only when a fiscal year ended before the cutoff still has a result
+   * not swept by its closing entry (#1504): `amount` in equity's natural sign,
+   * the line `unswept_prior_years` of equity; `through` the end of the last
+   * fiscal year before the cutoff; `years` the fiscal years it comes from.
+   */
+  unswept_prior_years?: { amount: string; through: string; years: number[] };
   total_liabilities_and_equity: string;
   /** assets.total − (liabilities.total + equity.total). Zero when the books are sound. */
   out_of_balance: string;
@@ -1482,17 +1539,29 @@ export async function getBalanceSheet(
 
   // The result of the period belongs to the owners, so it is presented inside
   // equity. Without it the statement is short by exactly the unclosed result
-  // and cannot foot — which is what it did before this line existed.
-  const unclosed = await queryUnclosedEarnings(entityId, opts.asOfDate);
-  const earnings = new Decimal(unclosed).times(-1); // debit-positive → equity's natural sign
-  if (!earnings.isZero()) {
-    equity.subsections.push({
+  // and cannot foot — which is what it did before this line existed. The part
+  // of earlier fiscal years whose closing entry is not posted yet is its own
+  // line: it is not the result of this period (#1504).
+  const unclosed = await queryUnclosedEarningsByYear(entityId, opts.asOfDate);
+  // debit-positive → equity's natural sign
+  const priorYears = new Decimal(unclosed.prior_years).times(-1);
+  const earnings = new Decimal(unclosed.total).minus(unclosed.prior_years).times(-1);
+  const unswept = [
+    {
+      key: 'unswept_prior_years',
+      name: 'Unswept Prior Years',
+      amount: priorYears,
+    },
+    {
       key: 'result_of_the_period',
       name: 'Result Of The Period',
-      total: earnings.toFixed(scale),
-      accounts: [],
-    });
-    equity.total = new Decimal(equity.total).plus(earnings).toFixed(scale);
+      amount: earnings,
+    },
+  ];
+  for (const { amount, ...line } of unswept) {
+    if (amount.isZero()) continue;
+    equity.subsections.push({ ...line, total: amount.toFixed(scale), accounts: [] });
+    equity.total = new Decimal(equity.total).plus(amount).toFixed(scale);
   }
 
   // A stable sort: a category outside both components keeps its code order,
@@ -1520,6 +1589,15 @@ export async function getBalanceSheet(
       total: earned.reduce((sum, s) => sum.plus(s.total), new Decimal(0)).toFixed(scale),
       subsections: earned.map((s) => s.key),
     },
+    ...(priorYears.isZero()
+      ? {}
+      : {
+          unswept_prior_years: {
+            amount: priorYears.toFixed(scale),
+            through: unclosed.prior_end!,
+            years: unclosed.years,
+          },
+        }),
     total_liabilities_and_equity: totalLiabilitiesAndEquity,
     out_of_balance: outOfBalance.toFixed(scale),
     is_balanced: outOfBalance.isZero(),
@@ -1967,6 +2045,66 @@ export async function queryEntryMovementsTouching(
   return r.rows;
 }
 
+/** One line of an asset disposal, with the columns the statement classifies by. */
+export interface DisposalMovementRow extends EntryAccountMovementRow {
+  account_type: string;
+  account_subtype: string | null;
+  fs_category: string | null;
+  cash_flow_activity: string | null;
+}
+
+/**
+ * Decision review #1504 · debits and credits per posted entry and account,
+ * leaving out `excludeAccountIds` (the cash), of the entries in the range that
+ * dispose of an asset and of the entries that reverse one (`asset restore`).
+ *
+ * An entry disposes of an asset when the draft its `source_id` names was
+ * produced by `producer` (ASSET_DISPOSAL_PRODUCER, asset-disposal-link.ts),
+ * posted that very entry and carries the stored reference of an asset of the
+ * entity: the test `disposedAssetOfEntry` makes there, without asking whether
+ * the asset is still disposed, since a statement reads what was posted in its
+ * range. The mirror carries no draft of its own and is found by
+ * `reverses_entry_id`, as in queryMovementFromSourceOnAccounts; every row is
+ * bound to the entity, the original's too.
+ */
+export async function queryAssetDisposalMovements(
+  entityId: string,
+  opts: { startDate: string; endDate: string; excludeAccountIds: readonly string[]; producer: string }
+): Promise<DisposalMovementRow[]> {
+  const r = await query<DisposalMovementRow>(
+    `SELECT jel.journal_entry_id AS entry_id, je.entry_number,
+            je.entry_date::text AS entry_date, je.description,
+            a.id AS account_id, a.code, a.name,
+            a.account_type, a.account_subtype, a.fs_category, a.cash_flow_activity,
+            COALESCE(SUM(COALESCE(jel.debit_amount, 0)), 0)::text AS debit_total,
+            COALESCE(SUM(COALESCE(jel.credit_amount, 0)), 0)::text AS credit_total
+       FROM accounts a
+       JOIN (journal_entry_lines jel
+             JOIN journal_entries je
+               ON je.id = jel.journal_entry_id
+              AND je.entity_id = $1
+              AND je.status = 'posted'
+              AND je.entry_date BETWEEN $2 AND $3)
+         ON jel.account_id = a.id
+      WHERE a.entity_id = $1
+        AND NOT (a.id = ANY($4::uuid[]))
+        AND EXISTS (SELECT 1 FROM journal_entries o
+                      JOIN ai_drafts d
+                        ON d.id = o.source_id AND d.entity_id = $1
+                       AND d.ai_model = $5 AND d.journal_entry_id = o.id
+                      JOIN fixed_assets fa
+                        ON fa.entity_id = $1 AND d.payload ->> 'reference' = 'asset-dispose:' || fa.id::text
+                     WHERE o.id = COALESCE(je.reverses_entry_id, je.id)
+                       AND o.entity_id = $1
+                       AND o.source_type = 'ai_draft')
+      GROUP BY jel.journal_entry_id, je.entry_number, je.entry_date, je.description,
+               a.id, a.code, a.name, a.account_type, a.account_subtype, a.fs_category, a.cash_flow_activity
+      ORDER BY je.entry_date, je.entry_number COLLATE "C", a.code COLLATE "C"`,
+    [entityId, opts.startDate, opts.endDate, [...opts.excludeAccountIds], opts.producer]
+  );
+  return r.rows;
+}
+
 export interface OpeningAndMovementRow {
   /** Accumulated posted balance (debit − credit) before `startDate`. */
   opening: string;
@@ -2374,9 +2512,43 @@ export async function queryIepsTakenByRows(
 // ------------------------------------------------------------
 
 /**
+ * SQL: a bank account's GL line in the account's own currency, debit-positive
+ * (`amount`), and the condition that keeps only the lines that count in that
+ * currency (`counts`). `line` and `bank` are the aliases of
+ * `journal_entry_lines` and `bank_accounts`, `entityParam` the placeholder of
+ * the entity id (the functional currency is read in the SQL, as in
+ * `bookAmountDueSql`).
+ *
+ * Decision review #1501 · RCFF art. 33 apartado A fr. IV and apartado B fr.
+ * XIV: deposits and withdrawals are reconciled against the bank's statement,
+ * and a foreign-currency account's statement is in that currency. Such an
+ * account reads its lines' foreign columns in its own currency; a line with no
+ * foreign amount in it (the closing revaluation, which moves only the
+ * functional book value) is no money the bank moved and is left out. An
+ * account in the functional currency reads the functional columns, as before.
+ * One expression for the book balance and both book-item readers, so the
+ * three never weigh a line differently.
+ */
+export function bankLineInAccountCurrencySql(
+  line: string,
+  bank: string,
+  entityParam: string
+): { amount: string; counts: string } {
+  const functional = `(SELECT functional_currency FROM legal_entities WHERE id = ${entityParam})`;
+  return {
+    amount:
+      `CASE WHEN ${bank}.currency_code = ${functional} ` +
+      `THEN COALESCE(${line}.debit_amount, 0) - COALESCE(${line}.credit_amount, 0) ` +
+      `ELSE COALESCE(${line}.foreign_debit, 0) - COALESCE(${line}.foreign_credit, 0) END`,
+    counts: `(${bank}.currency_code = ${functional} OR ${line}.currency_code = ${bank}.currency_code)`,
+  };
+}
+
+/**
  * The book balance of a bank account up to a date: the posted lines on its
  * GL account, debit-positive and cumulative (not the period's movement, since
- * the bank's balance is cumulative too), closing entries included.
+ * the bank's balance is cumulative too), closing entries included. In the
+ * account's own currency (`bankLineInAccountCurrencySql`, #1501).
  *
  * Both ends are bound to the entity, as in book-items: the link between the
  * bank account and the ledger is `gl_account_id`, and a mis-captured mapping
@@ -2394,13 +2566,15 @@ export async function queryBankBookBalanceAsOf(
   asOf: string,
   client?: pg.PoolClient
 ): Promise<string> {
-  const text = `SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::text AS balance
+  const inAccountCurrency = bankLineInAccountCurrencySql('l', 'ba', '$2');
+  const text = `SELECT COALESCE(SUM(${inAccountCurrency.amount}), 0)::text AS balance
                  FROM journal_entry_lines l
                  JOIN journal_entries j ON j.id = l.journal_entry_id
                  JOIN bank_accounts ba ON ba.gl_account_id = l.account_id
                 WHERE ba.id = $1 AND ba.entity_id = $2 AND j.entity_id = $2
                   AND j.status = 'posted'
-                  AND j.entry_date <= $3::date`;
+                  AND j.entry_date <= $3::date
+                  AND ${inAccountCurrency.counts}`;
   const values = [bankAccountId, entityId, asOf];
   const r = client
     ? await client.query<{ balance: string }>(text, values)
@@ -2785,7 +2959,9 @@ export const PAYABLE_OPEN_STATUSES = ['approved', 'posted', 'partially_paid'] as
  *   issued on or before it still owed at the end of that day, by the one
  *   definition `customer show --as-of` binds (`amountDueAsOfSql`), in one
  *   statement. A document voided after the cutoff was a receivable that day
- *   (`voidedAfterSql`). Payables read the same way (`queryAgedPayableRows`).
+ *   (`voidedAfterSql`). A reversal and a credit-note application are instants,
+ *   dated on the entity's calendar (`zona_horaria`, #1504). Payables read the
+ *   same way (`queryAgedPayableRows`).
  *
  * MNE-001-647: a row is in its document's currency and says which, and
  * `book_amount_due` is that balance in the functional currency, at the rate
@@ -2809,12 +2985,12 @@ export async function queryAgedReceivableRows(
       ($2::date - i.due_date) as days_overdue
     FROM invoices i
     JOIN customers c ON c.id = i.customer_id
-    CROSS JOIN LATERAL (SELECT ${amountDueAsOfSql('$2')} AS amount_due OFFSET 0) d
+    CROSS JOIN LATERAL (SELECT ${amountDueAsOfSql('$2', '$4')} AS amount_due OFFSET 0) d
     WHERE i.entity_id = $1 AND i.invoice_date <= $2::date
       AND (i.status <> ALL($3::text[]) OR (i.status = 'void' AND ${voidedAfterSql('$2')}))
       AND d.amount_due > 0
     ORDER BY ${orderBy}`,
-      [entityId, opts.asOfDate, [...NEVER_RECEIVABLE_STATUSES]]
+      [entityId, opts.asOfDate, [...NEVER_RECEIVABLE_STATUSES], await zoneForEntity(entityId)]
     );
     return dated.rows;
   }
@@ -3060,6 +3236,52 @@ export async function queryHeldNoteIvaByCashedReceipt(
 }
 
 // ------------------------------------------------------------
+// CUSTOMER ADVANCE READS (MNE-001-624, #101)
+//
+// The sum `credit-note issue` reads before it posts a note that applies a
+// customer advance (`openInvoicedAdvance`, credit-note-service.ts), on the
+// issue's own transaction client, after the note and the customer are locked:
+// the lock on the customer is what keeps two notes from passing on the same
+// advance, so the read stays inside that transaction. It reads the role as
+// mapped today, as it always did; a ledger line does not record which role
+// chose its account (repointing the role is MNE-001-956's guard). No policy
+// is read.
+// ------------------------------------------------------------
+
+/**
+ * The customer's invoiced advance still open (MNE-001-515): what the own
+ * entries of the customer's invoices credited to the customer-advance role,
+ * less what the entries of the customer's credit notes debited to it. Each
+ * document counts through its own posted, unreversed entry of its own source
+ * type; both documents, the entry and the role are bound to the entity. Cash
+ * on account and an advance booked by a journal entry name no invoice of the
+ * customer, and are left out. The sum as text, credit positive.
+ */
+export async function queryOpenInvoicedAdvance(
+  entityId: string,
+  customerId: string,
+  client?: pg.PoolClient
+): Promise<string> {
+  const text = `SELECT COALESCE(SUM(COALESCE(l.credit_amount, 0) - COALESCE(l.debit_amount, 0)), 0)::text AS open
+       FROM (
+         SELECT journal_entry_id, 'invoice' AS source FROM invoices WHERE entity_id = $1 AND customer_id = $2
+         UNION ALL
+         SELECT journal_entry_id, 'credit_note' FROM credit_notes WHERE entity_id = $1 AND customer_id = $2
+       ) doc
+       JOIN journal_entries je ON je.id = doc.journal_entry_id AND je.entity_id = $1
+                              AND je.source_type = doc.source
+                              AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL
+       JOIN journal_entry_lines l ON l.journal_entry_id = je.id
+       JOIN account_roles ar ON ar.account_id = l.account_id AND ar.entity_id = $1
+                            AND ar.qualifier IS NULL AND ar.role = 'anticipo_clientes'`;
+  const values = [entityId, customerId];
+  const r = client
+    ? await client.query<{ open: string }>(text, values)
+    : await query<{ open: string }>(text, values);
+  return r.rows[0]?.open ?? '0';
+}
+
+// ------------------------------------------------------------
 // IVA CASH-BASIS AND OVER-CREDIT READS (MNE-001-619, #101)
 //
 // Two sums the IVA cash basis reads from the ledger, on the caller's
@@ -3230,7 +3452,9 @@ SELECT le.tenant_id, b.id AS bill_id, b.entity_id, le.name AS entity_name, b.bil
  * projection reads by the alias it had there. `accountSql` and `entitySql` are
  * the caller's expressions for the account and the entity the entries belong
  * to (for that projection, `b.gl_account_id` and `b.entity_id`). An account
- * without posted lines reads as zero.
+ * without posted lines reads as zero. With `bankAlias`, the alias of the
+ * `bank_accounts` row whose GL account it is, the balance is read in that bank
+ * account's currency (`bankLineInAccountCurrencySql`, #1501).
  *
  * COALESCE per side, not over the difference: migration 001 makes
  * `debit_amount` and `credit_amount` mutually exclusive by CHECK, so a credit
@@ -3238,7 +3462,19 @@ SELECT le.tenant_id, b.id AS bill_id, b.entity_id, le.name AS entity_name, b.bil
  * skips. Subtracting that way read zero for any account with movements, the
  * worst way to be wrong: it looks like a balance.
  */
-export function postedBalanceOnAccountSql(accountSql: string, entitySql: string): string {
+export function postedBalanceOnAccountSql(accountSql: string, entitySql: string, bankAlias?: string): string {
+  if (bankAlias !== undefined) {
+    // #1501: as a bank account's balance, in the account's own currency, the
+    // one its statement and `current_balance` are in.
+    const inAccountCurrency = bankLineInAccountCurrencySql('l', bankAlias, entitySql);
+    return `SELECT COALESCE(SUM(${inAccountCurrency.amount}), 0) AS saldo
+        FROM journal_entry_lines l
+        JOIN journal_entries j ON j.id = l.journal_entry_id
+       WHERE l.account_id = ${accountSql}
+         AND j.entity_id = ${entitySql}
+         AND j.status = 'posted'
+         AND ${inAccountCurrency.counts}`;
+  }
   return `SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0) AS saldo
         FROM journal_entry_lines l
         JOIN journal_entries j ON j.id = l.journal_entry_id
@@ -3395,6 +3631,53 @@ export async function queryWithholdingNetByEntry(
   const r = client
     ? await client.query<WithholdingNetRow>(text, values)
     : await query<WithholdingNetRow>(text, values);
+  return r.rows;
+}
+
+/** MNE-001-914 · What one posted entry of a receipt recorded with an IVA treatment nets on one advance account. */
+export interface TreatedAdvanceNetRow {
+  account_id: string;
+  entry_id: string;
+  /** Credit-positive: an advance account is a liability. */
+  net: string;
+  credit: string;
+}
+
+/**
+ * MNE-001-914 · The posted entries on the advance accounts between two dates,
+ * closing entries aside, whose source (a mirror's, its original's) is one of
+ * `sources` on a customer receipt recorded with an IVA treatment: one row per
+ * entry and account, with its credit-positive net and its credits alone. What
+ * `treatedAdvancesInRange` (provisional-isr-customer-advances.ts) adds to the
+ * provisional ISR. The original and the receipt are bound to the entity.
+ */
+export async function queryTreatedAdvanceNetByEntry(
+  entityId: string,
+  accountIds: readonly string[],
+  sources: readonly string[],
+  from: string,
+  through: string,
+  client?: pg.PoolClient
+): Promise<TreatedAdvanceNetRow[]> {
+  const text = `SELECT l.account_id, je.id AS entry_id,
+            SUM(COALESCE(l.credit_amount, 0) - COALESCE(l.debit_amount, 0))::text AS net,
+            SUM(COALESCE(l.credit_amount, 0))::text AS credit
+       FROM journal_entries je
+       JOIN journal_entry_lines l ON l.journal_entry_id = je.id
+       LEFT JOIN journal_entries o ON o.id = je.reverses_entry_id AND o.entity_id = $1
+       JOIN customer_payments cp ON cp.id = COALESCE(o.source_id, je.source_id) AND cp.entity_id = $1
+                                AND cp.advance_factor_type IS NOT NULL
+      WHERE je.entity_id = $1 AND je.status = 'posted'
+        AND je.entry_date >= $2::date AND je.entry_date <= $3::date
+        AND COALESCE(o.source_type, je.source_type) = ANY($5::text[])
+        AND l.account_id = ANY($4::uuid[])
+        ${predicadoSinCierre()}
+      GROUP BY l.account_id, je.id
+      ORDER BY je.id`;
+  const values = [entityId, from, through, [...accountIds], [...sources]];
+  const r = client
+    ? await client.query<TreatedAdvanceNetRow>(text, values)
+    : await query<TreatedAdvanceNetRow>(text, values);
   return r.rows;
 }
 

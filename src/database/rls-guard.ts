@@ -1,6 +1,7 @@
 import { query } from './connection.js';
 import { config } from '../config/index.js';
 import { logger } from '../utils/logger.js';
+import { safeErrorLog } from '../utils/safe-error-log.js';
 
 // ============================================================
 // EL ARRANQUE FALLA CERRADO ANTE UN ROL QUE IGNORA RLS (S1).
@@ -47,7 +48,7 @@ export async function verificarRolSujetoARls(): Promise<void> {
     );
     fila = r.rows[0];
   } catch (error) {
-    logger.warn('db_role_check_failed', { error: (error as Error).message });
+    logger.warn('db_role_check_failed', { error: safeErrorLog(error).message });
     return;
   }
   if (!fila) return;

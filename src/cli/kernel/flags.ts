@@ -236,8 +236,15 @@ export const FLAG_DICTIONARY: Record<string, string | null> = {
   // vez es una decisión fiscal que nadie tomó—, así que la bandera tiene que
   // existir. Se escribe con el nombre del impuesto, como `--clabe` y
   // `--sat-bank-code` se escriben con el nombre de lo que nombran.
+  //
+  // #1501 · `--rate` is retired on `bank interest post`: the bank withholds
+  // the LIF rate on the CAPITAL (LISR art. 54), so a rate applied to the
+  // interest gave another figure. The leaf declares it only to refuse it, and
+  // takes `--withheld`, the ISR withheld that the bank's CFDI states, as an
+  // amount.
   '--rate': null,
   '--iva-rate': null,
+  '--withheld': null,
 
   // ── F06a · el activo y su corrida ─────────────────────────────────────
   //
@@ -274,6 +281,12 @@ export const FLAG_DICTIONARY: Record<string, string | null> = {
   // MNE-001-989 · The MACRS recovery class of IRS Pub. 946 Table A-1
   // ('7-year'), written on the asset: `asset create` and `asset edit`.
   '--macrs-class': null,
+  // MNE-001-916 · A car's propulsion, for the cap of LISR art. 36 fr. II: `asset create`.
+  '--automobile': null,
+  // MNE-001-887 · The fraction of LISR art. 33 whose maximum rate an asset
+  // class carries (`asset category create`); the rate itself is read from
+  // legal_parameters, never typed.
+  '--lisr-rate': null,
   // La clase del activo. El catálogo la escribe así en `asset create`,
   // `asset capitalization create` y `asset category set`.
   '--category': null,

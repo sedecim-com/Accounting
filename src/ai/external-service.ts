@@ -3,6 +3,7 @@ import Decimal from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
 import { query } from '../database/connection.js';
 import { ExternalRejectedError, ExternalServiceError } from '../utils/errors.js';
+import { safeErrorLog } from '../utils/safe-error-log.js';
 import { FLOOR_MAX_OP_AGE_DAYS, isOpStale } from './floor.js';
 import { matchApproval, type MatchApprovalOpts } from './approval-policy.js';
 import {
@@ -64,12 +65,18 @@ export async function diffTrialBalance(
   ctx: AgentContext,
   provider: string,
   startDate: string,
-  endDate: string
+  endDate: string,
+  /**
+   * The local side's date, when it is not `endDate`: an opening of `onboard`
+   * is dated the day after the cutoff (#1510), so the remote at the cutoff
+   * compares against the local ledger of the next day.
+   */
+  localAsOf: string = endDate
 ): Promise<TrialBalanceDiff> {
   const adapter = await getExternalAdapter(ctx, provider);
   const [remoteRows, localMap] = await Promise.all([
     adapter.getTrialBalance(startDate, endDate),
-    fetchLocalBalances(ctx.entityId, endDate),
+    fetchLocalBalances(ctx.entityId, localAsOf),
   ]);
 
   const diff: TrialBalanceDiff = {
@@ -354,7 +361,7 @@ export async function executeExternalOp(
         break;
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = err instanceof Error ? safeErrorLog(err).message : String(err);
     if (err instanceof ExternalCredentialError) {
       // Pre-flight configuration refusal: nothing reached the external
       // system, so the op is not 'failed'. Our claim returns to 'pending'

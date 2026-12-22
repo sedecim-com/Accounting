@@ -44,6 +44,7 @@ export interface TaxInput {
     deductions?: number;                // Box 4b annual
     extra_withholding?: number;         // Box 4c per-paycheck
     exempt?: boolean;                   // «Exempt from withholding», below Step 4(c) (MNE-001-976 part 2)
+    nonresident_alien?: boolean;        // Nonresident alien status, the field Pub 15-T requires (#1515)
     effective_from?: string;            // The day the employer put the form into effect (Pub 15 §9)
   };
   // US-specific: employees.is_exempt_fit, the exemption claim of the W-4 on file (MNE-001-976 part 2).
@@ -70,8 +71,8 @@ export interface TaxInput {
   // How an SBC meets the edge of a band of the employer old-age quota: a
   // policy of the entity too, read by the caller (`readOldAgeBandEdge`).
   imss_old_age_band_edge?: OldAgeBandEdge;
-  // Which minimum wage measures the «1.00 SM» band: the area of the employer
-  // registration or the general zone, read by the caller (`readOldAgeMinimumWageArea`).
+  // Which minimum wage measures the «1.00 SM» band: the worker's area, the
+  // entity's single zone or the general zone, read by the caller (`readOldAgeMinimumWageArea`).
   imss_minimum_wage_area?: OldAgeMinimumWageArea;
   // How the IMSS quotas reach the cent: the side's total or each branch first
   // (MNE-001-945), a policy read by the caller (`readImssQuotaRounding`).

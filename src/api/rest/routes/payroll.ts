@@ -47,6 +47,7 @@ import {
 } from '../../../services/payroll/usa/benefits/benefits-service.js';
 import { generateIdseBatch } from '../../../services/payroll/integrations/imss-idse-adapter.js';
 import { generateNachaFile } from '../../../services/payroll/usa/nacha-generator.js';
+import { addOpeningYtd, listOpeningYtd, OPENING_YTD_BASES } from '../../../services/payroll/usa/opening-ytd.js';
 import { MINIMUM_WAGE_ZONES, PAY_RUN_TYPES } from '../../../database/enums.js';
 import { declararRiesgoRuta } from '../risk.js';
 
@@ -79,6 +80,18 @@ const finiquitoSchema = z
     last_paid_through: z.string().regex(/^\d{4}-\d{2}-\d{2}/, DATE_FORMAT),
     termination_reason: z.enum(['renuncia', 'despido', 'rescision_por_el_trabajador', 'muerte']),
     pending_vacation_days: z.number().optional(),
+    // Decision review #1509: the settlement pays the proportional vacation of
+    // the current service year less the days already taken, and each premium
+    // unless it is stated paid. The shell refuses a negative count by key.
+    pending_vacation_premium_paid: z.boolean().optional(),
+    vacation_days_taken_current_year: z.number().optional(),
+    taken_vacation_premium_paid: z.boolean().optional(),
+    // Decision review #1502: the aguinaldo of the year already paid comes off
+    // the proportional one. The posted payroll is read; this declares the
+    // year's total as the firm knows it, with its source (the shell refuses
+    // a negative figure or a missing source by key).
+    aguinaldo_paid_declared: z.union([z.number(), z.string()]).optional(),
+    aguinaldo_paid_declared_source: z.string().optional(),
   })
   .strict();
 
@@ -97,6 +110,18 @@ const w4Schema = z.record(z.string(), z.unknown()).superRefine((value, ctx) => {
 });
 
 const setW4Schema = z.object({ w4_data: w4Schema, reason: z.string().optional() }).strict();
+
+// Wages paid before the system, per base (decision review #1515). The writer
+// reads each field as `employee opening-ytd add` does and refuses by key: the
+// state goes with `suta` only, the wages are an amount with two decimals.
+const openingYtdSchema = z.object({
+  calendar_year: integerNumber().min(2000).max(2200),
+  base: z.enum(OPENING_YTD_BASES),
+  state: boundedString({ min: 2, max: 2 }).optional(),
+  wages: boundedString({ min: 1, max: 15 }),
+  source: boundedString({ min: 1, max: 500 }),
+  reason: boundedString({ min: 1, max: 500 }),
+}).strict();
 
 const createEmployeeSchema = z.object({
   entity_id: uuidString().optional(),
@@ -228,6 +253,27 @@ router.put(
       reason,
     });
     res.json({ data: written, meta: meta(req) });
+  })
+);
+
+// `employee opening-ytd add | list` over HTTP, the same writer (decision review #1515).
+router.get('/employees/:id/opening-ytd', requirePermission('payroll:read'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
+  const rows = await listOpeningYtd(req.params.id, entityScope(req.tenantId!, req.entityId!));
+  res.json({ data: rows, meta: meta(req) });
+}));
+
+router.post(
+  '/employees/:id/opening-ytd',
+  declararRiesgoRuta({ riesgo: 'escritura', escribe: 'payroll_opening_ytd (insert only) and audit_log; no journal entry' }),
+  requirePermission('payroll:update'),
+  requireEntityAccess,
+  validateBody(openingYtdSchema),
+  asyncHandler(async (req: Request, res: Response) => {
+    const { calendar_year, ...rest } = req.body as z.infer<typeof openingYtdSchema>;
+    const row = await addOpeningYtd(req.params.id, { year: calendar_year, ...rest }, entityScope(req.tenantId!, req.entityId!), {
+      userId: req.user!.user_id,
+    });
+    res.status(201).json({ data: row, meta: meta(req) });
   })
 );
 

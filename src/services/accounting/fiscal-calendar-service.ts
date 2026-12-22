@@ -261,6 +261,7 @@ export async function reopenClosedPeriod(
   }
 
   return withTransaction(async (client) => {
+    const tenantId = await inquilinoDeEntidad(client, entityId);
     const current = await client.query<FiscalPeriod>(
       'SELECT * FROM fiscal_periods WHERE id = $1 AND entity_id = $2 FOR UPDATE',
       [periodId, entityId]
@@ -297,7 +298,7 @@ export async function reopenClosedPeriod(
     const yearReopened = await reopenFiscalYearOf(client, entityId, periodId);
 
     await registrarAuditoria(client, {
-      tenantId: await inquilinoDeEntidad(client, entityId),
+      tenantId,
       legalEntityId: entityId,
       userId,
       action: 'reopen',
@@ -309,6 +310,77 @@ export async function reopenClosedPeriod(
     });
 
     return { period: updated.rows[0], previousStatus };
+  });
+}
+
+/**
+ * LOCK A FILED PERIOD: hard_close → locked (MNE-001-951, #1068).
+ *
+ * 'locked' had readers (posting refuses it, `reopenClosedPeriod` above never
+ * reopens it, the carry stops before it) and no writer. This is the writer,
+ * and the only transition into it: from 'hard_close', the close that already
+ * sealed the figures, so a locked month is one whose balances were final
+ * before it was locked. Nothing leaves 'locked'; there is no unlock.
+ *
+ * A reason is required, and goes to audit_log with the previous state. The
+ * action is 'close', the one every closing transition of a period writes (the
+ * CHECK of migration 001 admits eight actions, and 'lock' is not one of them);
+ * new_values says which.
+ */
+export async function lockPeriod(
+  entityId: string,
+  periodId: string,
+  userId: string,
+  reason: string
+): Promise<FiscalPeriod> {
+  if (!reason || reason.trim().length === 0) {
+    throw new AccountingError('REASON_REQUIRED', { key: 'error.REASON_REQUIRED.lock' });
+  }
+
+  return withTransaction(async (client) => {
+    const tenantId = await inquilinoDeEntidad(client, entityId);
+    const current = await client.query<FiscalPeriod>(
+      'SELECT * FROM fiscal_periods WHERE id = $1 AND entity_id = $2 FOR UPDATE',
+      [periodId, entityId]
+    );
+    if (current.rows.length === 0) throw new NotFoundError('Fiscal period', periodId);
+    const period = current.rows[0];
+    const status = period.status as string;
+    if (status === 'locked') {
+      throw new AccountingError('PERIOD_LOCKED', { key: 'error.PERIOD_LOCKED.already', params: { period: period.period_name } });
+    }
+    if (status !== 'hard_close') {
+      throw new AccountingError('PERIOD_NOT_CLOSED', {
+        key: 'error.PERIOD_NOT_CLOSED.lock',
+        params: { period: period.period_name, status },
+      });
+    }
+
+    const updated = await client.query<FiscalPeriod>(
+      `UPDATE fiscal_periods SET status = 'locked', updated_at = NOW()
+        WHERE id = $1 AND entity_id = $2 AND status = 'hard_close' RETURNING *`,
+      [periodId, entityId]
+    );
+    if (updated.rowCount !== 1) {
+      throw new AccountingError('PERIOD_NOT_CLOSED', {
+        key: 'error.PERIOD_NOT_CLOSED.lock',
+        params: { period: period.period_name, status },
+      });
+    }
+
+    await registrarAuditoria(client, {
+      tenantId,
+      legalEntityId: entityId,
+      userId,
+      action: 'close',
+      entityType: 'fiscal_period',
+      entityId: periodId,
+      oldValues: { status: 'hard_close' },
+      newValues: { status: 'locked' },
+      reason,
+    });
+
+    return updated.rows[0];
   });
 }
 
@@ -349,6 +421,7 @@ export async function restorePeriodStatus(
     );
   }
   return withTransaction(async (client) => {
+    const tenantId = await inquilinoDeEntidad(client, entityId);
     const r = await client.query<FiscalPeriod>(
       `UPDATE fiscal_periods SET status = $3, updated_at = NOW()
        WHERE id = $1 AND entity_id = $2 AND status = 'open' RETURNING *`,
@@ -396,7 +469,7 @@ export async function restorePeriodStatus(
     const yearClosed = status === 'hard_close' ? await closeFiscalYearIfSealed(client, entityId, periodId) : null;
 
     await registrarAuditoria(client, {
-      tenantId: await inquilinoDeEntidad(client, entityId),
+      tenantId,
       legalEntityId: entityId,
       userId,
       action: 'close',
@@ -431,18 +504,50 @@ async function isLastPeriodOfItsYear(client: pg.PoolClient, entityId: string, pe
   return r.rows[0]?.last === true;
 }
 
+/**
+ * The tenant of a period's audit row: the ENTITY's, always (MNE-001-1175, #1068).
+ *
+ * It used to return `currentTenant()` whenever there was one and read
+ * `legal_entities` only without it. A process that entered another tenant and
+ * kept it (the plan's behaviour harness, which seals with a stale context; a
+ * test file; any long-lived process that serves more than one tenant on an
+ * owner connection, where RLS is inert) then reopened, restored, locked or
+ * opened a period of one tenant's entity and wrote its audit row under the
+ * other tenant. It is read from the entity now, with the entity in the SQL.
+ * Each act calls it first in its transaction, so a refusal comes before any
+ * read of the period or any write; `ensureFiscalYear` holds the tenant of its
+ * first read of the entity the same way, before it creates anything.
+ */
 async function inquilinoDeEntidad(client: pg.PoolClient, entityId: string): Promise<string> {
-  const delContexto = currentTenant();
-  if (delContexto) return delContexto;
   const r = await client.query<{ tenant_id: string }>(
     'SELECT tenant_id FROM legal_entities WHERE id = $1',
     [entityId]
   );
-  const tenantId = r.rows[0]?.tenant_id;
-  if (!tenantId) {
+  return tenantOfTheEntity(entityId, r.rows[0]?.tenant_id);
+}
+
+/**
+ * The entity's tenant, held against the context's.
+ *
+ * SECURITY: a context that names another tenant is refused by key and the act
+ * writes nothing; taking either tenant in silence would put the row of one
+ * firm's books under another firm's trail. It is a 404, like every crossing of
+ * the boundary (AGENTS.md, invariant 4), and it names only the context's own
+ * tenant: under RLS the entity is not even visible from there, which reads as
+ * the same refusal (no row, a context set).
+ */
+function tenantOfTheEntity(entityId: string, ofTheEntity: string | undefined): string {
+  const ofTheContext = currentTenant();
+  if (ofTheContext && ofTheContext !== ofTheEntity) {
+    throw new NotFoundError({
+      key: 'error.RESOURCE_NOT_FOUND.period.other_tenant',
+      params: { entity: entityId, tenant: ofTheContext },
+    });
+  }
+  if (!ofTheEntity) {
     throw new AccountingError('TENANT_NO_RESUELTO', { key: 'error.TENANT_NO_RESUELTO.period', params: { entity: entityId } });
   }
-  return tenantId;
+  return ofTheEntity;
 }
 
 export async function openPeriod(
@@ -452,6 +557,7 @@ export async function openPeriod(
   reason?: string
 ): Promise<FiscalPeriod> {
   return withTransaction(async (client) => {
+    const tenantId = await inquilinoDeEntidad(client, entityId);
     const current = await client.query<FiscalPeriod>(
       'SELECT * FROM fiscal_periods WHERE id = $1 AND entity_id = $2 FOR UPDATE',
       [periodId, entityId]
@@ -481,13 +587,10 @@ export async function openPeriod(
 
     await client.query(
       `INSERT INTO audit_log (id, user_id, tenant_id, legal_entity_id, action, entity_type, entity_id, old_values, new_values, reason)
-       VALUES (uuid_generate_v4(), $1,
-               COALESCE($2::uuid, (SELECT tenant_id FROM legal_entities WHERE id = $3)),
-               $3,
-               'update', 'fiscal_period', $4, $5, $6, $7)`,
+       VALUES (uuid_generate_v4(), $1, $2, $3, 'update', 'fiscal_period', $4, $5, $6, $7)`,
       [
         userId,
-        currentTenant() ?? null,
+        tenantId,
         entityId,
         periodId,
         JSON.stringify({ status: 'future' }),
@@ -663,10 +766,10 @@ export async function ensureFiscalYear(
 ): Promise<EnsureFiscalYearResult> {
   const existing = await query<{
     id: string | null; n: string; fiscal_year_start_month: number;
-    incorporation_country: string | null; accounting_standard: string | null;
+    incorporation_country: string | null; accounting_standard: string | null; tenant_id: string;
   }>(
     `SELECT fy.id, count(fp.id)::text AS n,
-            le.fiscal_year_start_month, le.incorporation_country, le.accounting_standard
+            le.fiscal_year_start_month, le.incorporation_country, le.accounting_standard, le.tenant_id
      FROM legal_entities le
      LEFT JOIN fiscal_years fy ON fy.entity_id = le.id AND fy.year_number = $2
      LEFT JOIN fiscal_periods fp ON fp.fiscal_year_id = fy.id
@@ -685,6 +788,9 @@ export async function ensureFiscalYear(
     };
   }
 
+  // MNE-001-1175: the year and its opening row are the entity's tenant's, read
+  // above with the entity; a context of another tenant writes no year at all.
+  const tenantId = tenantOfTheEntity(entityId, entity.tenant_id);
   const fiscal = jurisdictionOf(entity).fiscal;
   const startMonth = fiscalYearStartMonth(fiscal, entity.fiscal_year_start_month);
   const { adjustmentPeriod } = JURISDICTIONS[fiscal].fiscalYear;
@@ -745,7 +851,6 @@ export async function ensureFiscalYear(
       // its last day), and the cascade stops there: nothing of a new year is
       // sealed. Its beginnings are what the row records.
       const beginnings = await beginningsOf(client, entityId, firstPeriodId);
-      const tenantId = await inquilinoDeEntidad(client, entityId);
       await registrarAuditoria(client, {
         tenantId,
         legalEntityId: entityId,
@@ -873,6 +978,7 @@ export async function carryForwardIntoYear(
 ): Promise<YearCarryForward> {
   try {
     return await withTransaction(async (client) => {
+      const tenantId = await inquilinoDeEntidad(client, entityId);
       const first = await client.query<{
         fiscal_year_id: string; id: string; period_name: string; status: FiscalPeriodStatus;
       }>(
@@ -926,7 +1032,7 @@ export async function carryForwardIntoYear(
       const figures = (side: 'before' | 'after') =>
         Object.fromEntries(corrections.map((c) => [c.code, c[side]]));
       await registrarAuditoria(client, {
-        tenantId: await inquilinoDeEntidad(client, entityId),
+        tenantId,
         legalEntityId: entityId,
         userId,
         action: 'update',

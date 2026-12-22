@@ -147,6 +147,32 @@ describe('the sites throw the key, with the code they always had', () => {
     expect(err.localized('es')).toBe(SPANISH_AS_BEFORE[0][2]);
   });
 
+  it('#1511: a vendor with a similar name and another RFC is named in the refusal and carried in its details', () => {
+    const similar = {
+      vendor_id: '00000000-0000-4000-8000-000000000001', vendor_number: 'V-PAP',
+      company_name: 'Papelería Central SA', tax_id: 'PCE010101AAA', name_similarity: 0.62,
+    };
+    const err = new ProveedorNuevoSinAutorizar('Papeleria Central SA de CV', 'PCE990101BBB', similar);
+    expect(err).toMatchObject({
+      code: PROVEEDOR_NUEVO_SIN_AUTORIZAR,
+      details: { suggested_vendor: { tax_id: 'PCE990101BBB' }, similar_vendor: similar },
+      messageKey: { key: 'error.PROVEEDOR_NUEVO_SIN_AUTORIZAR.similar_vendor' },
+    });
+    expect(err.message).toBe(
+      'The CFDI is issued by "Papeleria Central SA de CV" (RFC PCE990101BBB), who is not in this entity\'s vendor ' +
+        'catalog. Vendor V-PAP «Papelería Central SA» (RFC PCE010101AAA) has a similar name, but the RFC on the CFDI ' +
+        'is what identifies its issuer, so nothing was booked to it. If it is the same company and its RFC on file ' +
+        'is wrong or missing, correct it with `mnemosine vendor tax set V-PAP --tax-id PCE990101BBB --reason <why>` ' +
+        'and run again. Otherwise register the issuer with `mnemosine vendor create --tax-id PCE990101BBB` and run ' +
+        'again, or repeat the command with --allow-new-vendor if you accept creating it as the receipt states it.'
+    );
+    const noRfc = new ProveedorNuevoSinAutorizar('Papeleria Central SA de CV', 'PCE990101BBB', { ...similar, tax_id: null });
+    expect(noRfc.message).toContain('Vendor V-PAP «Papelería Central SA» (no RFC on file) has a similar name');
+    expect(noRfc.localized('es')).toContain(
+      'El proveedor V-PAP «Papelería Central SA» (sin RFC registrado) tiene un nombre parecido'
+    );
+  });
+
   const plan = (over: Partial<PlanDeAsiento>): PlanDeAsiento =>
     ({
       clasificacion: { verdict: 'ready', reason: 'PUE purchase' },
@@ -370,10 +396,12 @@ describe('the review reason of a REP is one language', () => {
   it.each<[string, Record<string, string>, Array<Record<string, string | null>>, TranslationKey, MessageParams, string, string]>([
     ['a form that moved no bank', { formaDePagoP: '17' }, [],
       'error.CFDI_REQUIERE_DECISION.rep_form_moves_no_bank', { stated: 'yes', form: '17 (Compensación)' },
-      'Este nodo de pago trae FormaDePagoP 17 (Compensación). Sólo las formas 02, 03, 04 y 28 crean un pago contra el banco, y la 01 ' +
+      'Este nodo de pago trae FormaDePagoP 17 (Compensación). Sólo las formas 02, 03, 04 y 28 crean un pago contra el banco ' +
+        '(la 04 recibida, contra la tarjeta de crédito), y la 01 ' +
         'contra la caja: con cualquier otra no se movió dinero del banco, y un pago abonaría o cargaría el banco y liberaría un IVA que ' +
         `ningún pago efectivo ampara (LIVA arts. 1-B y 5 fr. III). ${NOTHING}; el comprobante espera a una persona.`,
-      'This payment node states FormaDePagoP 17 (Compensación). Only forms 02, 03, 04 and 28 create a payment against the bank, and 01 ' +
+      'This payment node states FormaDePagoP 17 (Compensación). Only forms 02, 03, 04 and 28 create a payment against the bank ' +
+        '(a received 04, against the credit card), and 01 ' +
         'against the cash box: with any other no bank money moved, and a payment would credit or debit the bank and release VAT that no ' +
         'effective payment supports (LIVA arts. 1-B and 5 fr. III). No payment and no entry were created; the receipt waits for a person.'],
     ['cash with no cash box', { formaDePagoP: '01' }, [{ id: 'a', account_type: 'checking' }],
@@ -394,6 +422,26 @@ describe('the review reason of a REP is one language', () => {
         'one of them: creating the payment would move the default bank account, whichever the money left or entered. No payment and no ' +
         'entry were created. Record it by hand on its account, with the date of the payment, using `mnemosine payment create --bank <account>`, ' +
         'and run `mnemosine rep reconcile`, which links it.'],
+    // Decision review #1512: a received form 04 moves the entity's credit card.
+    ['a card payment and no credit-card account', { formaDePagoP: '04' }, [{ id: 'a', account_type: 'checking' }],
+      'error.CFDI_REQUIERE_DECISION.rep_credit_card', { count: 0, named: 'no', last4: '', command: 'payment create --bank' },
+      'Este nodo de pago se pagó con tarjeta de crédito (FormaDePagoP 04) y la entidad no tiene ninguna cuenta de tarjeta de crédito ' +
+        '(credit-card) activa: el pago abona la tarjeta con la que se hizo, no el banco, así que sólo se crea cuando esa tarjeta se sabe. ' +
+        `${NOTHING}. Da de alta la tarjeta con \`mnemosine bank account create --type credit-card\` y corre \`mnemosine rep reconcile\`.`,
+      'This payment node was paid by credit card (FormaDePagoP 04) and the entity has no active credit-card account: the payment ' +
+        'credits the card it was made with, not the bank, so it is created only when that card is known. No payment and no entry were ' +
+        'created. Register the card with `mnemosine bank account create --type credit-card` and run `mnemosine rep reconcile`.'],
+    ['two cards and a number that is neither', { formaDePagoP: '04', payerAccount: '4000 5555 6666 7777' },
+      [{ id: 'a', account_type: 'credit-card' }, { id: 'b', account_type: 'credit-card' }],
+      'error.CFDI_REQUIERE_DECISION.rep_credit_card', { count: 2, named: 'yes', last4: '7777', command: 'payment create --bank' },
+      'Este nodo de pago se pagó con tarjeta de crédito (FormaDePagoP 04) y la entidad tiene 2 cuentas de tarjeta de crédito ' +
+        '(credit-card) activas y el nodo nombra en CtaOrdenante la tarjeta ••••7777, que no identifica a una sola de ellas: el pago ' +
+        `abona la tarjeta con la que se hizo, no el banco, así que sólo se crea cuando esa tarjeta se sabe. ${NOTHING}. Regístralo a ` +
+        'mano en su tarjeta, con la fecha del pago, con `mnemosine payment create --bank <tarjeta>` y corre `mnemosine rep reconcile`.',
+      'This payment node was paid by credit card (FormaDePagoP 04) and the entity has 2 active credit-card accounts and the node names ' +
+        'in CtaOrdenante the card ••••7777, which does not identify one of them: the payment credits the card it was made with, not the ' +
+        'bank, so it is created only when that card is known. No payment and no entry were created. Record it by hand on its card, with ' +
+        'the date of the payment, using `mnemosine payment create --bank <card>` and run `mnemosine rep reconcile`.'],
   ])('%s: the reason is Spanish under an English session, and its English is the catalogue source', async (_case, node, accounts, key, params, spanish, english) => {
     setLanguage('en');
     mockPolicy.mockImplementation(async (_ctx: unknown, key: string) => ({

@@ -101,7 +101,11 @@ describe('#323 · the ledger account carries its subaccounts', () => {
     expect(r.inicial.descuadres).toEqual([]);
   });
 
-  it('with «hasta_nivel_2» the level cut comes AFTER the sum: 1100 carries the deeper money', async () => {
+  // #1514: «hasta_nivel_2» cut at depth 2 and filed 1000/1100 only; it is
+  // retired and filed as the legal minimum, which keeps the cuenta de mayor
+  // 1110 and its first subaccounts (the third level is rolled up there:
+  // issue-1514-anexo24-minimum-levels.int.spec.ts).
+  it('with the retired «hasta_nivel_2» the cuenta de mayor 1110 is declared, with the sum', async () => {
     await seedPolicies({ tenantId: f.tenantId });
     const key = 'anexo24_niveles_a_presentar';
     const setLevels = async (value: string) => {
@@ -115,7 +119,10 @@ describe('#323 · the ledger account carries its subaccounts', () => {
     await setLevels('hasta_nivel_2');
     const b = await generarBalanza(f.entityId, { periodo: f.periodos[2] });
     await setLevels('jerarquia_completa');
-    expect(node(b.xml, '1110')).toBeUndefined();
+    expect(b.meta.criterio_niveles).toBe('hasta_subcuenta_primer_nivel');
+    expect(node(b.xml, '1110')).toBe(
+      '<BCE:Ctas NumCta="1110" SaldoIni="1250.00" Debe="350.00" Haber="300.00" SaldoFin="1300.00"/>'
+    );
     expect(node(b.xml, '1100')).toBe(
       '<BCE:Ctas NumCta="1100" SaldoIni="1250.00" Debe="350.00" Haber="300.00" SaldoFin="1300.00"/>'
     );

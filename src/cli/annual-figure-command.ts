@@ -3,7 +3,7 @@ import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import { entityScope } from '../database/scope.js';
 import { t } from '../i18n/index.js';
-import { recordIncomeTaxInput } from '../services/fiscal/provisional-income-tax-inputs.js';
+import { recordIncomeTaxInput, recordNoProfitCoefficient } from '../services/fiscal/provisional-income-tax-inputs.js';
 import { todayFor } from '../services/policy/today.js';
 import { isRealCalendarDate } from '../utils/calendar-date.js';
 import type { Palette } from './palette.js';
@@ -29,10 +29,18 @@ import {
 // The accountant attests a figure read off an annual return ALREADY FILED:
 // the profit coefficient, without which the provisional ISR of `filing
 // workpaper generate` blocks (ISR-WP-NO-COEFFICIENT), or the pending tax
-// losses, with the INPC month they are updated through. The row keeps the
-// return as its source and the user who captured it. Nothing is filed or
-// overwritten: the table is append-only (migration 166), so an amendment is a
-// new capture and the reader takes the latest.
+// losses, with the INPC month they are updated through. From 2027 also the
+// return's accumulable income and authorized deductions, which the deduction
+// control of the LISR reform of DOF 13-11-2026 reads (#1486, migration 379).
+// And that a return gave NO coefficient (`--kind no_profit_coefficient`, no
+// --value; migration 389), so the payments pass over it to the last return
+// that gave one (LISR art. 14 fr. I; decision review #1507). That is the
+// only way to say it: a coefficient of zero is refused (MNE-001-913), since a
+// year with no profit gives no coefficient and a zero would settle every
+// payment of the year at nothing.
+// The row keeps the return as its source and the user who captured it.
+// Nothing is filed or overwritten: every table is append-only, so an
+// amendment is a new capture and the reader takes the latest.
 //
 // EVERY REFUSAL IS THE LEAF'S, IN WORDS, BEFORE ANY QUERY: exit 2 for a flag
 // missing or malformed, then exit 4 for a rule of the return itself. Only the
@@ -54,8 +62,10 @@ interface Opts {
   updatedThrough?: string;
 }
 
-/** The persisted kinds (migration 166) this leaf records; an identifier is never respelled. */
-const KINDS = ['profit_coefficient', 'pending_tax_losses'] as const;
+/** The persisted kinds (migrations 166, 379 and 389) this leaf records; an identifier is never respelled. */
+const KINDS = ['profit_coefficient', 'pending_tax_losses', 'accumulable_income', 'authorized_deductions', 'no_profit_coefficient'] as const;
+/** #1507 · a return that gave no coefficient has no figure: it goes to its own table (389). */
+const NO_COEFFICIENT = 'no_profit_coefficient';
 /** DECIMAL(19,4): at most fifteen digits before the point and four after. */
 const VALUE = /^(\d{1,15})(?:\.(\d{1,4}))?$/;
 /** The CHECK of source_fiscal_year in migration 166. */
@@ -64,6 +74,7 @@ const LAST_YEAR = 2200;
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 interface Capture {
+  /** Empty for no_profit_coefficient, which states no figure. */
   kind: (typeof KINDS)[number]; value: string; year: number; filedOn: string; source: string;
   /** Pending tax losses only: the INPC month they are updated through. */
   updatedThrough?: string;
@@ -75,10 +86,12 @@ export function parseAnnualFigure(opts: Opts): Capture {
   if (!kind) {
     throw usageError({ key: 'annual.figure.kind_invalid', params: { value: opts.kind ?? '', kinds: KINDS.join(', ') } });
   }
+  const none = kind === NO_COEFFICIENT;
+  if (none && opts.value !== undefined) throw usageError({ key: 'annual.figure.value_not_allowed', params: { kind } });
   const digits = VALUE.exec(opts.value ?? '');
-  if (!digits) throw usageError({ key: 'annual.figure.value_invalid', params: { value: opts.value ?? '' } });
+  if (!digits && !none) throw usageError({ key: 'annual.figure.value_invalid', params: { value: opts.value ?? '' } });
   // As the column returns it: no leading zeros, four decimals.
-  const value = `${digits[1].replace(/^0+(?=\d)/, '')}.${(digits[2] ?? '').padEnd(4, '0')}`;
+  const value = digits ? `${digits[1].replace(/^0+(?=\d)/, '')}.${(digits[2] ?? '').padEnd(4, '0')}` : '';
   const year = /^\d{4}$/.test(opts.year ?? '') ? Number(opts.year) : NaN;
   if (!(year >= FIRST_YEAR && year <= LAST_YEAR)) {
     throw usageError({ key: 'annual.figure.year_invalid', params: { value: opts.year ?? '', min: FIRST_YEAR, max: LAST_YEAR } });
@@ -98,6 +111,9 @@ export function parseAnnualFigure(opts: Opts): Capture {
   }
   if (updatedThrough !== undefined && !MONTH.test(updatedThrough)) {
     throw usageError({ key: 'annual.figure.updated_through_invalid', params: { value: updatedThrough } });
+  }
+  if (kind === 'profit_coefficient' && value === '0.0000') {
+    throw validationFailed({ key: 'annual.figure.coefficient_zero', params: { value: opts.value ?? '' } });
   }
   if (filedOn <= `${year}-12-31`) {
     throw validationFailed({ key: 'annual.figure.filed_on_not_after_year', params: { value: filedOn, year } });
@@ -131,7 +147,10 @@ export function registerAnnualFigureCommand(program: Command, deps: AnnualFigure
   optionByKey(record, '--updated-through <yyyy-mm>', 'help.annual.figure.record.option.updated_through');
   optionByKey(record, '--dry-run', 'cli.flag.dry_run');
   // Not open to the agent: this table is not a review queue.
-  declareRisk(record, { risk: 'escritura', agent: false, writes: 'income_tax_annual_inputs (one row per capture, append-only)' });
+  declareRisk(record, {
+    risk: 'escritura', agent: false,
+    writes: 'income_tax_annual_inputs, income_tax_annual_return_totals or income_tax_returns_without_coefficient (one row per capture, append-only)',
+  });
   record.addHelpText('after', helpFooter);
   record.action(async (opts: Opts, cmd: Command) => {
     try {
@@ -147,16 +166,21 @@ export function registerAnnualFigureCommand(program: Command, deps: AnnualFigure
       if (capture.filedOn > today) {
         throw validationFailed({ key: 'annual.figure.filed_on_in_future', params: { value: capture.filedOn, today } });
       }
+      const scope = entityScope(ctx.tenantId, ctx.entityId);
+      const source = {
+        sourceFiscalYear: capture.year, sourceFiledOn: capture.filedOn, sourceDocument: capture.source, recordedBy: who.userId,
+      };
       const saved = dryRun
         ? null
-        : await recordIncomeTaxInput(entityScope(ctx.tenantId, ctx.entityId), {
-            kind: capture.kind, value: capture.value, sourceFiscalYear: capture.year,
-            sourceFiledOn: capture.filedOn, sourceDocument: capture.source, recordedBy: who.userId,
-            ...(capture.updatedThrough === undefined ? {} : { updatedThrough: capture.updatedThrough }),
-          });
+        : capture.kind === NO_COEFFICIENT
+          ? { ...(await recordNoProfitCoefficient(scope, source)), value: null, updatedThrough: null }
+          : await recordIncomeTaxInput(scope, {
+              kind: capture.kind, value: capture.value, ...source,
+              ...(capture.updatedThrough === undefined ? {} : { updatedThrough: capture.updatedThrough }),
+            });
       render(
         [{
-          id: saved?.id ?? '', kind: capture.kind, value: saved?.value ?? capture.value,
+          id: saved?.id ?? '', kind: capture.kind, value: saved ? saved.value : capture.value || null,
           source_fiscal_year: capture.year, source_filed_on: capture.filedOn, source_document: capture.source,
           updated_through: saved?.updatedThrough ?? capture.updatedThrough ?? null, recorded_by: who.email,
           recorded_at: saved?.recordedAt ?? '', dry_run: dryRun,

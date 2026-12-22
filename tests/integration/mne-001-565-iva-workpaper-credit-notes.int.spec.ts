@@ -70,11 +70,11 @@ const collect = (invoiceId: string, amount: string, date: string) =>
 
 /** Creates and issues a note; applies it to its invoice when `apply` is set. */
 async function note(
-  key: string, o: { invoice?: string; type?: string; subtotal: string; tax: string; date: string; apply?: boolean }
+  key: string, o: { invoice?: string; type?: string; subtotal: string; tax: string; date: string; apply?: boolean; relatesTo?: string }
 ): Promise<void> {
   const cn = await createCreditNote({
     entity_id: f.entityId, customer_id: customerId, invoice_id: o.invoice ?? null, type: o.type ?? 'devolucion',
-    credit_date: o.date, subtotal: o.subtotal, tax_amount: o.tax,
+    credit_date: o.date, subtotal: o.subtotal, tax_amount: o.tax, relates_to_uuid: o.relatesTo ?? null,
   }, f.userId);
   const issued = await issueCreditNote(f.entityId, cn.id, f.userId);
   if (o.apply && o.invoice) {
@@ -179,7 +179,8 @@ beforeAll(async () => {
 
   await collect(s3, '2088.00', day(6, 10));
   await note('N2', { invoice: s1, type: 'descuento', subtotal: '300.00', tax: '48.00', date: day(6, 5), apply: true });
-  await note('N7', { subtotal: '1000.00', tax: '160.00', date: day(6, 20) });
+  // #1513: a note with VAT and no invoice in the system names the CFDI it lowers.
+  await note('N7', { subtotal: '1000.00', tax: '160.00', date: day(6, 20), relatesTo: '3F2504E0-4F89-11D3-9A0C-0305E82C3301' });
 
   const s5 = await sale('PUE', '1000.00', day(7, 3), { rate: '0' });
   const s6 = await sale('PUE', '500.00', day(7, 3), { code: 'exento' });

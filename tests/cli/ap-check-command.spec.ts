@@ -44,9 +44,19 @@ vi.mock('../../src/services/ap/ap-checks.js', async (importOriginal) => ({
           bill_number: 'P3-432', vendor: 'Proveedor Sintético Uno', cfdi_uuid: 'AAAAAAAA-4320-4000-8000-000000000003',
           amount_paid: '1160.00', currency: 'MXN', noted_on: '2026-11-21',
         }],
+      }, {
+        name: 'duplicate-bill', level: 'warning', count: 2,
+        detailKey: 'ap.check.duplicate_bill.found',
+        bills: [{
+          bill_id: '00000000-0953-4000-8000-000000000001', bill_number: 'BILL-2026-00001', vendor: 'Papelera Sintética',
+          match: 'vendor_invoice', key: 'F881', total: '11600.00', currency: 'MXN', others: 'BILL-2026-00002',
+        }, {
+          bill_id: '00000000-0953-4000-8000-000000000002', bill_number: 'BILL-2026-00002', vendor: 'Papelera Sintética',
+          match: 'vendor_invoice', key: 'F881', total: '11600.00', currency: 'MXN', others: 'BILL-2026-00001',
+        }],
       }],
       blocking: 0,
-      warnings: 2,
+      warnings: 3,
     });
   },
 }));
@@ -83,6 +93,7 @@ describe('ap check', () => {
     expect((JSON.parse(r.out) as { rows: unknown[] }).rows).toEqual(expect.arrayContaining([
       expect.objectContaining({ check: 'cancelled-cfdi-open' }),
       expect.objectContaining({ check: 'cancelled-cfdi-paid' }),
+      expect.objectContaining({ check: 'duplicate-bill' }),
     ]));
     expect(r.code).toBe(ExitCode.OK);
   });
@@ -129,5 +140,22 @@ describe('ap check', () => {
     expect(paid?.bills[0]).toMatchObject({ amount_paid: '1160.00', currency: 'MXN' });
     expect(paid?.bills[0]).not.toHaveProperty('amount_due');
     expect(rows.find((x) => x.check === 'cancelled-cfdi-open')?.bills[0]).toMatchObject({ amount_due: '1160.00' });
+  });
+
+  it('MNE-001-953: prints each repeated bill with its id, what repeats and the bill it repeats, in the reader\'s language', async () => {
+    const r = await run();
+    expect(r.out).toContain('duplicate-bill');
+    expect(r.out).toContain(`· ${t('ap.check.duplicate_bill_line', {
+      bill: 'BILL-2026-00001', id: '00000000-0953-4000-8000-000000000001', vendor: 'Papelera Sintética',
+      match: 'vendor_invoice', key: 'F881', total: '11600.00', currency: 'MXN', others: 'BILL-2026-00002',
+    })}\n`);
+    expect(t('ap.check.duplicate_bill_line', {
+      bill: 'BILL-2026-00001', id: 'X', vendor: 'V', match: 'vendor_invoice', key: 'F881', total: '1.00', currency: 'MXN', others: 'BILL-2026-00002',
+    }, 'en')).toBe('BILL-2026-00001 (X) · V · invoice F881 · 1.00 MXN · as BILL-2026-00002');
+    expect(t('ap.check.duplicate_bill_line', {
+      bill: 'B1', id: 'X', vendor: 'V', match: 'date_amount', key: '2026-09-01', total: '1.00', currency: 'MXN', others: 'B2',
+    }, 'es')).toBe('B1 (X) · V · con fecha 2026-09-01 · 1.00 MXN · como B2');
+    const json = JSON.parse((await run('--json')).out) as { rows: Array<{ check: string; bills: Array<Record<string, string>> }> };
+    expect(json.rows.find((x) => x.check === 'duplicate-bill')?.bills[0]).toMatchObject({ bill_id: '00000000-0953-4000-8000-000000000001', match: 'vendor_invoice' });
   });
 });

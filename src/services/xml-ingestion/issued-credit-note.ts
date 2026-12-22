@@ -6,6 +6,7 @@ import { createCreditNote, issueCreditNote } from '../ar/credit-note-service.js'
 import { CFDIParser } from './cfdi-parser.js';
 import { TIPO_RELACION, extractFacts, relatedUuids, relationsOf, type CfdiFacts } from './cfdi-facts.js';
 import { noteVat } from './received-credit-note.js';
+import { proportionalNoteVat, vatOffProportion } from '../ar/credit-note-vat.js';
 
 // ============================================================
 // THE ISSUED CREDIT NOTE THAT ARRIVES AS A CFDI (MNE-001-897, #1074)
@@ -42,7 +43,6 @@ type RefusalReason =
   | 'not_credit_note' | 'other_taxes' | 'related_invoices' | 'other_currency'
   | 'other_customer' | 'invoice_not_posted' | 'exceeds_invoice' | 'vat_out_of_proportion';
 
-const CENT = new Decimal('0.01');
 const rfc = (value: string | null | undefined): string => (value ?? '').trim().toUpperCase();
 
 /**
@@ -83,11 +83,13 @@ export function issuedCreditNoteRefusal(
   if (new Decimal(note.total).greaterThan(invoice.totalAmount)) {
     return refuse('exceeds_invoice', { ...named, total: money(note.total), invoiced: money(invoice.totalAmount) });
   }
-  // As on the received side: the note's VAT is read off the invoice's own proportion, so a note whose
-  // VAT the invoice never transferred (or a mixed-rate invoice) does not move the VAT accounts.
+  // The note's VAT is read off the invoice's own proportion, the rule `credit-note create` keeps for a
+  // hand note (#1513, `credit-note-vat.ts`), so a note whose VAT the invoice never transferred does not
+  // move the VAT accounts.
   const vat = noteVat(note);
-  const expected = new Decimal(note.total).times(invoice.taxAmount).dividedBy(invoice.totalAmount);
-  if (vat.minus(expected).abs().toDecimalPlaces(4).greaterThan(CENT)) {
+  const invoiceSubtotal = new Decimal(invoice.totalAmount).minus(invoice.taxAmount);
+  const expected = proportionalNoteVat({ total: note.total }, { subtotal: invoiceSubtotal, taxAmount: invoice.taxAmount });
+  if (vatOffProportion(vat, expected)) {
     return refuse('vat_out_of_proportion', { ...named, vat: money(vat), expected: money(expected) });
   }
   return null;

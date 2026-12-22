@@ -6,6 +6,8 @@ import { getPolicy } from '../policy/policy-service.js';
 import type { DepreciationMethod } from '../../types/index.js';
 import {
   accountsOfThisEntity,
+  assertAtMinorUnit,
+  automobileTaxBase,
   exigirFecha,
   inicioDeDepreciacion,
   macrsClassOf,
@@ -28,7 +30,9 @@ import { LIVE_ROW } from './depreciation.js';
 // touches a row of the schedule.
 //
 // ONE VALIDATOR, TWO DOORS. Every value passes the function registration
-// uses (`asset-service.ts`), on the values the asset would be left with.
+// uses (`asset-service.ts`), on the values the asset would be left with; a
+// cost or a salvage value typed finer than the minor unit is refused by
+// registration's key (MNE-001-1179), the stored ones are left as they are.
 //
 // THE LOCK. The asset is locked in its entity's scope BEFORE the live-row
 // check, and the run takes the same lock before it writes a row
@@ -66,6 +70,8 @@ type AssetRow = Record<Column, string | number | null> & {
   asset_number: string;
   asset_name: string;
   status: string;
+  /** MNE-001-916 · The car's propulsion when registered under the art. 36 fr. II cap. */
+  automobile: string | null;
 };
 
 export interface AssetEdit {
@@ -109,7 +115,8 @@ export async function editAsset(
               acquisition_cost, salvage_value, useful_life_years, useful_life_months,
               depreciation_method, book_depreciation_method, tax_depreciation_method, macrs_class,
               acquisition_date::text, depreciation_start_date::text,
-              asset_account_id, accumulated_depreciation_account_id, depreciation_expense_account_id
+              asset_account_id, accumulated_depreciation_account_id, depreciation_expense_account_id,
+              tags->'depreciacion'->>'automovil' AS automobile
          FROM fixed_assets
         WHERE entity_id = $1 AND ${assetKey(ref)} = $2
           FOR UPDATE`,
@@ -155,6 +162,10 @@ export async function editAsset(
       c.acquisition_cost ?? String(current.acquisition_cost),
       c.salvage_value ?? String(current.salvage_value)
     );
+    // MNE-001-1179 · What is TYPED is measured against the minor unit, by
+    // registration's key; the stored amounts are not, so an asset registered
+    // at four decimals before MNE-001-1043 is still edited in the rest.
+    await assertAtMinorUnit(client, entityId, { acquisition_cost: c.acquisition_cost, salvage_value: c.salvage_value });
     const life =
       c.useful_life_years === undefined && c.useful_life_months === undefined
         ? { anios: current.useful_life_years, meses: current.useful_life_months }
@@ -222,16 +233,25 @@ export async function editAsset(
       );
     }
 
+    // MNE-001-916 · A car is measured against the cap again, on the cost and
+    // the acquisition date it is left with: either one moves its tax base.
+    const taxBase =
+      current.automobile === null ? null : await automobileTaxBase(client, entityId, current.automobile, acquired, cost);
+    const taxBaseSet = taxBase === null ? '' : `tax_base = $${changed.length + 5}, tax_base_parameter_id = $${changed.length + 6},`;
+
     // Guarded by entity and by the state read; the column names come from the
     // closed list above. The book value follows the cost: with no live row
     // the accumulated depreciation on the card is zero.
     const updated = await client.query(
       `UPDATE fixed_assets
-          SET ${changed.map((column, i) => `${column} = $${i + 5}`).join(', ')},
+          SET ${changed.map((column, i) => `${column} = $${i + 5}`).join(', ')}, ${taxBaseSet}
               current_book_value = $4::numeric - accumulated_depreciation,
               updated_at = NOW()
         WHERE id = $1 AND entity_id = $2 AND status = $3`,
-      [current.id, entityId, current.status, cost, ...changed.map((column) => next[column])]
+      [
+        current.id, entityId, current.status, cost, ...changed.map((column) => next[column]),
+        ...(taxBase === null ? [] : [taxBase.base, taxBase.parameterId]),
+      ]
     );
     if (updated.rowCount !== 1) throw new NotFoundError('Asset', ref);
 

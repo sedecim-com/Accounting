@@ -119,7 +119,7 @@ describe('MNE-001-928 · the payroll CFDI of a paycheck in Postgres passes the S
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
     await query(
       `UPDATE legal_entities SET tax_id = 'EKU9003173C9', tax_regime = '601', tax_postal_code = '42501',
-              imss_registro_patronal = 'B5510768108'
+              imss_registro_patronal = 'B5510768100'
         WHERE id = $1 AND tenant_id = $2`,
       [f.entityId, f.tenantId]
     );
@@ -206,10 +206,11 @@ describe('MNE-001-928 · the payroll CFDI of a paycheck in Postgres passes the S
     expect(pac).toHaveBeenCalledTimes(1);
     expect(xml).toContain('<nomina12:Deducciones');
     expect(xml).toMatch(/<cfdi:Receptor Rfc="XOJI740919U48" Nombre="INGRID XODAR JIMENEZ"/);
-    expect(xml).toContain('<nomina12:Emisor RegistroPatronal="B5510768108"/>');
+    expect(xml).toContain('<nomina12:Emisor RegistroPatronal="B5510768100"/>');
     expect(xml).toMatch(/NumSeguridadSocial="12345678901"\s+FechaInicioRelLaboral="2025-01-06" Antigüedad="P99W"/);
-    // MNE-001-1029: the integrated daily wage the run took for the IMSS, 400.0000, to two decimals.
-    expect(xml).toMatch(/RiesgoPuesto="2" SalarioDiarioIntegrado="400.00"\s+PeriodicidadPago="04" ClaveEntFed="QUE"\/>/);
+    // MNE-001-1029 and MNE-001-1064: the SBC the run took for the IMSS, 400.0000, to two decimals, as both
+    // SalarioBaseCotApor and SalarioDiarioIntegrado.
+    expect(xml).toMatch(/RiesgoPuesto="2" SalarioBaseCotApor="400.00" SalarioDiarioIntegrado="400.00"\s+PeriodicidadPago="04" ClaveEntFed="QUE"\/>/);
     expect(bothSchemas(xml)).toEqual({ voucher: [], complement: [] });
   }, 120_000);
 
@@ -245,15 +246,15 @@ describe('MNE-001-928 · the payroll CFDI of a paycheck in Postgres passes the S
     expect(audit.rows).toEqual([{ old_values: { sbc: null }, new_values: { sbc: '524.6575' } }]);
 
     const xml = await stamp(noWage.paycheck);
-    expect(xml).toContain('<nomina12:Emisor RegistroPatronal="B5510768108"/>');
-    expect(xml).toMatch(/RiesgoPuesto="2" SalarioDiarioIntegrado="524.66"\s/);
+    expect(xml).toContain('<nomina12:Emisor RegistroPatronal="B5510768100"/>');
+    expect(xml).toMatch(/RiesgoPuesto="2" SalarioBaseCotApor="524.66" SalarioDiarioIntegrado="524.66"\s/);
     expect(bothSchemas(xml)).toEqual({ voucher: [], complement: [] });
   }, 120_000);
 
   it('an asimilado (contract 09, regime 09) states no RegistroPatronal, no NSS and no class, and passes both schemas', async () => {
     const xml = await stamp(asimilado.paycheck);
     expect(xml).not.toContain('RegistroPatronal');
-    expect(xml).not.toMatch(/NumSeguridadSocial|RiesgoPuesto|SalarioDiarioIntegrado|OtrosPagos/);
+    expect(xml).not.toMatch(/NumSeguridadSocial|RiesgoPuesto|SalarioBaseCotApor|SalarioDiarioIntegrado|OtrosPagos/);
     expect(xml).toMatch(/TipoContrato="09"[^>]*TipoRegimen="09"/);
     expect(bothSchemas(xml)).toEqual({ voucher: [], complement: [] });
   }, 120_000);

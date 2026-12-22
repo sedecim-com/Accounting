@@ -1,7 +1,8 @@
 import { v4 as uuidv4 } from 'uuid';
-import { query, withTransaction, enterTenant } from '../../../src/database/connection.js';
+import { query, withTransaction, enterTenant, withTenant } from '../../../src/database/connection.js';
 import { ensureEntityAccounting } from '../../../src/services/accounting/entity-accounting.js';
 import { getPolicy, resolvePolicy, seedPolicies } from '../../../src/services/policy/policy-service.js';
+import { reopenClosedPeriod, restorePeriodStatus } from '../../../src/services/accounting/fiscal-calendar-service.js';
 
 /**
  * Inquilino desechable por archivo de prueba: tenant, organización, entidad,
@@ -134,6 +135,96 @@ export async function acceptSealOverUnsealedMonths(f: Pick<Fixture, 'tenantId' |
 }
 
 /**
+ * MNE-001-869 (#1068). The firm of this fixture declares that it seals a
+ * fiscal year without its going concern, subsequent events and inflationary
+ * environment attestations (`year_seal_attestations` = 'warn').
+ *
+ * For a spec that seals a year while it tests the sweep, the carry or what
+ * follows them: under the default that seal waits for three signatures. Same
+ * scope rule as above. Safe to call twice.
+ */
+export async function sealYearWithoutAttestations(f: Pick<Fixture, 'tenantId' | 'entityId' | 'userId'>): Promise<void> {
+  const ctx = { tenantId: f.tenantId, entityId: f.entityId };
+  if ((await getPolicy(ctx, 'year_seal_attestations')).value === 'warn') return;
+  await seedPolicies({ tenantId: f.tenantId });
+  await resolvePolicy(ctx, 'year_seal_attestations', 'warn', f.userId);
+}
+
+/**
+ * MNE-001-868 (#1068). The firm of this fixture declares that a soft-closed
+ * period takes every entry, with a warning (`soft_close_posting` =
+ * 'anything_with_warning'), which is how soft close behaved before the key.
+ *
+ * For a spec that posts a standard entry into a soft-closed period while it
+ * tests something else (a late posting, a reversal, a document's entry): under
+ * the default only adjusting and closing entries and the engines' entries
+ * post there. Same scope rule as above. Safe to call twice.
+ */
+export async function postAnythingIntoSoftClosedPeriods(f: Pick<Fixture, 'tenantId' | 'entityId' | 'userId'>): Promise<void> {
+  const ctx = { tenantId: f.tenantId, entityId: f.entityId };
+  if ((await getPolicy(ctx, 'soft_close_posting')).value === 'anything_with_warning') return;
+  await seedPolicies({ tenantId: f.tenantId });
+  await resolvePolicy(ctx, 'soft_close_posting', 'anything_with_warning', f.userId);
+}
+
+/**
+ * MNE-001-950 (#1068). The firm of this fixture declares that it closes a
+ * period while an earlier one is still open (`previous_period_open_at_close`
+ * = 'warn'): the box warns instead of blocking.
+ *
+ * This fixture creates the twelve months of its year open. For a spec that
+ * closes a later month without closing the ones before it, because it tests
+ * the close itself, the sweep or what follows them and not the order of the
+ * closes. Same scope rule as above. Safe to call twice.
+ */
+export async function closeOverEarlierOpenPeriods(f: Pick<Fixture, 'tenantId' | 'entityId' | 'userId'>): Promise<void> {
+  const ctx = { tenantId: f.tenantId, entityId: f.entityId };
+  if ((await getPolicy(ctx, 'previous_period_open_at_close')).value === 'warn') return;
+  await seedPolicies({ tenantId: f.tenantId });
+  await resolvePolicy(ctx, 'previous_period_open_at_close', 'warn', f.userId);
+}
+
+/**
+ * MNE-001-950 (#1068). The firm of this fixture declares that it closes a
+ * period whose bank accounts have no reconciliation session covering it
+ * (`bank_reconciliation_missing_at_close` = 'warn'). For a spec that registers
+ * a bank account and closes the month while it tests something else. Same
+ * scope rule as above. Safe to call twice.
+ */
+export async function closeWithoutBankReconciliation(f: Pick<Fixture, 'tenantId' | 'entityId' | 'userId'>): Promise<void> {
+  const ctx = { tenantId: f.tenantId, entityId: f.entityId };
+  if ((await getPolicy(ctx, 'bank_reconciliation_missing_at_close')).value === 'warn') return;
+  await seedPolicies({ tenantId: f.tenantId });
+  await resolvePolicy(ctx, 'bank_reconciliation_missing_at_close', 'warn', f.userId);
+}
+
+/**
+ * Decision review #1506. A bank account kept in `currency` (USD by default)
+ * whose ledger account is the `banco` role's, so a foreign-currency payment
+ * can name it and post exactly the lines it posted when it named none. A
+ * foreign payment that names no bank account is refused unless the `banco`
+ * role account declares its currency. Safe to call twice: one row per
+ * currency.
+ */
+export async function bankAccountIn(
+  f: Pick<Fixture, 'entityId' | 'roles'>,
+  currency = 'USD'
+): Promise<string> {
+  const name = `Cuenta en ${currency} (rol banco)`;
+  const found = await query<{ id: string }>(
+    'SELECT id FROM bank_accounts WHERE entity_id = $1 AND account_name = $2', [f.entityId, name]
+  );
+  if (found.rows[0]) return found.rows[0].id;
+  const id = uuidv4();
+  await query(
+    `INSERT INTO bank_accounts (id, entity_id, account_name, bank_name, gl_account_id, currency_code, is_active)
+     VALUES ($1, $2, $3, 'Banco de pruebas', $4, $5, true)`,
+    [id, f.entityId, name, f.roles['banco'], currency]
+  );
+  return id;
+}
+
+/**
  * UNA SEGUNDA ENTIDAD LEGAL DENTRO DEL MISMO INQUILINO.
  *
  * `crearInquilino` crea un inquilino nuevo cada vez, así que dos fixtures son
@@ -215,6 +306,44 @@ export async function crearEntidadHermana(
   );
 
   return { tenantId: padre.tenantId, entityId, userId, fiscalYearId, periodos, cuentas, roles };
+}
+
+/**
+ * MNE-001-1216: reopens December 2025, the sealed month a migrated opening
+ * dated 2025-12-31 closes, as a reload of that opening asks. Returns its id.
+ */
+export async function reopenOpeningMonth(f: Pick<Fixture, 'entityId' | 'userId'>): Promise<string> {
+  const r = await query<{ id: string }>(
+    `SELECT fp.id FROM fiscal_periods fp JOIN fiscal_years fy ON fy.id = fp.fiscal_year_id
+      WHERE fp.entity_id = $1 AND fy.end_date = '2025-12-31' AND fp.period_number = 12`,
+    [f.entityId]
+  );
+  await reopenClosedPeriod(f.entityId, r.rows[0].id, f.userId, 'MNE-001-1216: load the opening again');
+  reopenedOpeningMonths.push({ entityId: f.entityId, periodId: r.rows[0].id, userId: f.userId });
+  return r.rows[0].id;
+}
+
+const reopenedOpeningMonths: Array<{ entityId: string; periodId: string; userId: string }> = [];
+
+/**
+ * Closes again every month reopenOpeningMonth left open in this file, so the
+ * next spec file in the same database does not inherit it: doctor's
+ * reopened-periods check reads every entity (aud3-silencios asserts it says
+ * «none left open»). Soft close, under the entity's own tenant (MNE-001-1175);
+ * a month a test already closed again is skipped. Call it in afterAll.
+ */
+export async function closeReopenedOpeningMonths(): Promise<void> {
+  for (const m of reopenedOpeningMonths.splice(0)) {
+    const t = await query<{ tenant_id: string; status: string }>(
+      `SELECT le.tenant_id, fp.status FROM fiscal_periods fp JOIN legal_entities le ON le.id = fp.entity_id
+        WHERE fp.id = $1`,
+      [m.periodId]
+    );
+    if (t.rows[0]?.status !== 'open') continue;
+    await withTenant(t.rows[0].tenant_id, () =>
+      restorePeriodStatus(m.entityId, m.periodId, 'soft_close', m.userId, 'MNE-001-1216: spec cleanup')
+    );
+  }
 }
 
 /** Fecha dentro de un periodo abierto del ejercicio del fixture. */

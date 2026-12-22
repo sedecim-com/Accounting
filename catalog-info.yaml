@@ -59,6 +59,43 @@ provides:
     # returns `seniority_premium_minimum_wage` {zone, daily_amount, declared_by, note}: the
     # minimum the LFT art. 486 cap was measured with (MNE-001-377, #196). Compatible: no
     # field is removed or renamed, and an entity with no declared zone computes as before.
+    # CONTRACT: POST /v1/payroll/employees/:id/opening-ytd {calendar_year, base, state?,
+    # wages, source, reason} records a US worker's wages of a year paid before the system
+    # (decision review #1515, table payroll_opening_ytd, migration 385), and GET lists them;
+    # the US year-to-date caps count them. POST /v1/payroll/w2 and /v1/payroll/form-940
+    # answer 422 payroll.w2.opening_ytd_not_carried / payroll.form_940.opening_ytd_not_carried
+    # for a year that has such a figure, and nothing is filed. Additive otherwise.
+    # CONTRACT: POST /v1/payroll/finiquito returns `basis.benefit_terms` {terms, id,
+    # effective_from, source, extra_vacation_days}: the worker's own terms in force on the
+    # termination date (setting employee_benefit_terms, decision review #1502, table
+    # employee_benefit_terms, migration 394). With `employee_override` the aguinaldo days,
+    # premium and vacation days of the settlement are the worker's, checked against the LFT
+    # floor at that date; a worker with no row computes as before. Additive.
+    # CONTRACT: POST /v1/payroll/finiquito pays the proportional vacation days of the current
+    # service year (LFT art. 79) as `vacation_proportional_days`/`_amount`, and the art. 80
+    # premium of `pending_vacation_days` as `vacation_pending_premium_amount`, both in `total`
+    # (decision review #1509). The body takes three optional fields:
+    # `vacation_days_taken_current_year` (default 0; negative is a 422 by key) and the booleans
+    # `taken_vacation_premium_paid` and `pending_vacation_premium_paid` (default false).
+    # Additive: no field is removed or renamed, but `total` grows for every worker with days
+    # in the current service year. Rollback: revert the commit; nothing is migrated.
+    # CONTRACT: POST /v1/payroll/finiquito subtracts the aguinaldo of the termination year
+    # already paid (LFT art. 87, decision review #1502): `aguinaldo_amount` is now
+    # `aguinaldo_proportional_amount` less `aguinaldo_paid.amount`, never below zero, and
+    # `aguinaldo_paid` {amount, posted_amount, posted_paychecks, declared_amount,
+    # declared_source, taken_from} names it. It reads the posted paycheck lines of type
+    # `aguinaldo` with a pay date in that year; the body takes the optional
+    # `aguinaldo_paid_declared` (the year's total, number or string) with its required
+    # `aguinaldo_paid_declared_source`, and the larger of the two comes off. Additive:
+    # no field is removed or renamed, but `aguinaldo_amount` and `total` drop for a worker
+    # whose aguinaldo was paid. Rollback: revert the commit; nothing is migrated.
+    # CONTRACT: POST /v1/payroll/finiquito never answers a settlement on a daily wage of zero
+    # (LFT arts. 89 and 33, decision review #1502): an employee with no `annual_salary` and no
+    # `sbc`, or an `annual_salary` of zero or less, is a 422 VALIDATION_ERROR by key with
+    # `field: annual_salary`, naming the employee and number; so is an employee with no
+    # `annual_salary` whose `sbc` is at the LSS art. 28 ceiling (25 UMA) on the termination date.
+    # `basis.daily_wage_estimate` (boolean) is true when the daily wage was reconstructed from
+    # the SBC. Additive field; a call that answered 0.00 now answers 422. Rollback: revert.
     # CONTRACT: the 422 of validateBody and validateQuery is written by catalog key
     # (MNE-001-152, #151). With no supported Accept-Language (none, `*`, or only
     # unsupported languages) it stays English, and under Accept-Language en, and in
@@ -107,6 +144,28 @@ provides:
     # PERIOD_CLOSED with the key `error.PERIOD_CLOSED.mirror`, naming the day and the
     # entry. The field used to be dropped as an unknown key; a draft gets no mirror, so
     # there it is still ignored.
+    # CONTRACT (MNE-001-952, breaking by refusal): POST /v1/journal-entries/:id/reverse
+    # and /:id/void answer 422 DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR, key
+    # `error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR` {entry, source, command}, for the entry of a
+    # document (source_type invoice, bill, customer_payment, vendor_payment, their
+    # applications and unapplications, receipt_reversal_iva, vendor_credit_note) and write
+    # nothing; `command` names the document's own door (`invoice void`, `bill void`,
+    # `receipt reverse`, `payment reverse`, ...). A manual entry, an issued credit note's
+    # and any other source are reversed and voided as before.
+    # CONTRACT (MNE-001-953): POST /v1/bills and POST /v1/bills/:id/approve answer 409
+    # RESOURCE_ALREADY_EXISTS, key `bill.duplicate_vendor_invoice.refused`, when a live bill
+    # (not void or cancelled) of the same vendor carries the same vendor_invoice_number,
+    # compared by its letters and digits in upper case, under the panel key
+    # duplicate_vendor_bill = refuse (the default). Under `warn` the bill is created or
+    # approved and `meta.duplicate_vendor_invoice` is {invoiceNumber, vendor, bills}.
+    # POST /v1/pre-registrations/{id}/process refuses the same way a CFDI whose Serie+Folio
+    # is on a bill of its issuer that has no UUID. A body that used to create a second bill
+    # for one vendor invoice is now refused.
+    # CONTRACT (decision review #1511): POST /v1/bills accepts on each line an optional
+    # `vat_regime`, one of 16, 8, 0, exento, no_objeto, and answers 422 VALIDATION_ERROR
+    # (keys `error.VALIDATION_ERROR.bill.vat_regime_*`) when the line's tax contradicts it.
+    # A line with no tax and no `vat_regime` is now stored 'unstated' instead of at a 0 %
+    # rate, and the DIOT does not declare it at 0 % (diot_untaxed_line_without_regime).
     # CONTRACT (MNE-001-1151, compatible): POST /v1/bills/payments accepts an optional
     # `bank_amount` (string or number), what the bank moved in the books' currency for a
     # foreign-currency payment through a bank account kept in it, when the firm answers
@@ -117,10 +176,28 @@ provides:
     # in the books' currency, an account in the payment's own currency, no account) and
     # VALIDATION_ERROR (not above zero, finer than the cent). The field used to be dropped
     # as an unknown key, so a peso payment that sends it is now refused instead.
-    # CONTRACT (MNE-001-1022): POST /v1/invoices without `currency_code` creates the draft
-    # in the entity's functional currency, and states its lines at that currency's minor
-    # unit; it used to be USD whatever the entity kept its books in. An entity kept in USD
-    # answers as before, a stated currency is kept, and no stored invoice changes.
+    # CONTRACT (MNE-001-1166, compatible): POST /v1/invoices without `currency_code`
+    # (absent, null or blank) creates the draft in its customer's currency and, if the
+    # customer keeps none, in the entity's functional currency (MNE-001-1022 took the
+    # entity's always, and USD before that), and states its lines at that currency's minor
+    # unit: the rule `invoice create` follows, in one place. A stated currency is kept, a
+    # blank one no longer answers 500, and no stored invoice changes.
+    # CONTRACT (MNE-001-1180, compatible): POST /v1/bills, POST /v1/customers and
+    # POST /v1/vendors without `currency_code` (absent or blank) create the bill, the
+    # customer or the vendor in the entity's functional currency; it used to be USD
+    # whatever the entity kept its books in (and a blank one was stored as three spaces).
+    # So an invoice POST /v1/invoices drafts with no currency for such a customer is in
+    # that currency too. An entity kept in USD answers as before, a stated currency is
+    # kept, and no stored document changes.
+    # CONTRACT (MNE-001-643, breaking): POST /v1/journal-entries takes `entry_type` only
+    # among the manual types `standard`, `adjusting` and `correction`, as `entry create
+    # --type` does. An automatic type (auto_invoice, auto_bill, auto_payment,
+    # auto_depreciation, auto_reconciliation, payroll, closing, reversing) answers 422
+    # VALIDATION_ERROR on entry_type and writes nothing; it used to exempt the entry from
+    # an account's allow_manual_entries = false. That exemption now comes only from the
+    # origin an engine sets (source_type, or a reversal's mirror), so a draft saved with an
+    # automatic type before this change is refused by POST /v1/journal-entries/:id/post on
+    # an account closed to manual entries, with 422 VALIDATION_FAILED.
     # CONTRACT (MNE-001-634): POST /v1/invoices/:id/payments accepts the optional strings
     # `check_number`, `payer_bank` (a c_Banco code), `payer_account` and
     # `payer_foreign_bank`, the payer's side of the Anexo 24 payment node that
@@ -132,6 +209,13 @@ provides:
     # account over 50 or a name over 150 characters. Not compatible for one case: the body
     # used to keep an unknown key and ignore it (`x-claves-desconocidas: conservadas`); it
     # is now refused with 422 naming it (`additionalProperties: false`).
+    # CONTRACT (decision review #1516, compatible): POST /v1/vendors and PATCH
+    # /v1/vendors/:id accept the vendor's DIOT identity: `tipo_tercero`, `tipo_operacion`,
+    # `id_fiscal_extranjero`, `pais_residencia`, `nacionalidad` and the new
+    # `foreign_tax_jurisdiction` (migration 381), strings or null (null clears). The pair is
+    # checked against §3.1 of the SAT DIOT instructions of January 2025 and the country
+    # against its §5 catalogue; a refusal answers 422 VALIDATION_ERROR with a key under
+    # `error.VALIDATION_ERROR.vendor.diot.`. These keys used to be dropped as unknown.
     # CONTRACT: a received CFDI's line is no longer suggested a control account (payables,
     # receivables, a bank, VAT, withholdings, one closed to manual entries), and an issuer
     # with no vendor gets no suggestion at all, where it used to inherit the entity's most
@@ -335,6 +419,22 @@ provides:
     # when a matched firm rule sets processing_mode = auto and requires it with a condition
     # `document_type equals credit_note` in `all` (MNE-001-490). A rule with no conditions
     # leaves it ready for a person, a refused note waits with its reason, and no vendor is created.
+    # CONTRACT (#1486, compatible): `annual figure record --kind` also takes
+    # `accumulable_income` and `authorized_deductions`, written to the new append-only table
+    # income_tax_annual_return_totals (migration 379). From the January 2027 payment the ISR
+    # section of `filing workpaper generate --json` may carry `inputs.deduction_control`
+    # (the LISR reform of DOF 13-11-2026: exclusion, threshold, the return and the test of the
+    # decree, the art. 78-D return, the loss share) and the findings ISR-WP-NO-ACCUMULABLE-INCOME,
+    # ISR-WP-NO-AUTHORIZED-DEDUCTIONS, ISR-WP-NO-DEDUCTION-CONTROL-LAW (blocking) and
+    # ISR-WP-DEDUCTION-CONTROL-EXCLUDED (warning); the panel key isr_deduction_control_exclusion
+    # is new. A payment before 2027 is unchanged. Rollback: revert; the table stays, unread.
+    # CONTRACT (MNE-001-914, #308): under the new panel key provisional_isr_customer_advances
+    # = add (the default) the ISR section of `filing workpaper generate` adds to nominal_income
+    # the net credit of the year to anticipo_clientes of the receipts recorded with an IVA
+    # treatment, at their base; the line's source names the advance account and those receipts'
+    # entries, `inputs.customer_advances` carries the key, its value and the amount added, the
+    # warning ISR-WP-ADVANCES-ADDED names it, and ISR-WP-ADVANCES keeps only what was not added,
+    # by key. Under warn_only the paper is as before. No migration; the ledger does not change.
   - file: sat-anexo24            # XML de catálogo, balanza, pólizas y auxiliares (a requerimiento, MNE-001-054); DIOT, SUA, CFDI de nómina (los presenta el contribuyente, en el portal).
     # CONTRACT: under efirma_sellado_contabilidad_electronica = sellar_con_custodia,
     # `e-accounting catalog seal` and `balance seal` hand over the archived CtaCatalogo and
@@ -351,6 +451,11 @@ provides:
     # note and of each stamped payroll receipt of a pay run, with TipCamb next to Moneda when
     # the document has a rate; a voucher whose origin carries a CFDI the file does not declare
     # gets the warning `origin-cfdi-without-node` (#608, MNE-001-896).
+    # CONTRACT: under anexo24_niveles_a_presentar = hasta_subcuenta_primer_nivel the catalogue,
+    # the trial balance and the accounts auxiliary declare each ledger account with its
+    # first-level subaccounts, deeper levels rolled up into them (RMF 2026 rule 2.8.1.5
+    # fr. I-II); a stored hasta_nivel_2, which filed rubro headers only, reads as it (#1514).
+    # Under the default jerarquia_completa and under las_que_se_mueven nothing changes.
     # CONTRACT: the files are named as the SAT's FAQ on electronic accounting, question 5,
     # says (RFC + year + month + CT|BN|BC|PL|XC|XF; source in src/services/sat/anexo24/delivery.ts),
     # and every generate and seal receipt carries `sat_zip_name`. `-o` ending in .zip writes
@@ -370,6 +475,24 @@ provides:
     # MNE-001-906; the non-deductible share of a meal, MNE-001-908) goes in §3.4 field 37,
     # «no cumple con requisitos» at 16 % (field 45 for a foreign supplier); fields 22 and
     # 37 add to the record's IVA paid in whole pesos (MNE-001-918).
+    # CONTRACT (MNE-001-1003, #1318): a bill paid on behalf of a third party (a received CFDI
+    # with ACuentaTerceros answered cxc_tercero, role cxc_terceros) is left out of the DIOT and
+    # its file under the new panel key diot_third_party_vat = exclude (the default), with the
+    # warning DIOT-THIRD-PARTY-LEFT-OUT; under declare_not_creditable its IVA goes in field 37
+    # as above. The `generate` receipt carries the key with the others. No migration.
+    # CONTRACT (decision review #1511, compatible): acts a bill line states not subject to
+    # VAT go in §3.5 field 52 (field 53 for a foreign supplier); the DIOT working paper
+    # (`diot export`) gains the column `base_no_objeto` after `base_exento`, and the
+    # `generate --json` receipt the field `base_no_objeto`.
+    # CONTRACT (decision review #1516, compatible): a foreign supplier (05) whose country
+    # is ZZZ writes the place of its jurisdiction in §3.1 field 7, where the file used to
+    # refuse it; a country outside the §5 catalogue is refused by name (it used to pass any
+    # three letters). Nationality is no longer required: the 2025 layout has no field for it.
+    # CONTRACT (MNE-001-1200, compatible): a third party at 8 % goes in the boxes of the
+    # border region the entity declared with `entity edit --border-region`: northern §3.2
+    # field 8, §3.3 18 (19 and §3.4 28 under workpaper_proration), §3.4 29 for IVA that fails
+    # a requisite; southern 10, 20 (21, 32), 33. The file used to refuse it whole; it is still
+    # refused by key while no region applies in the month (DIOT-BORDER-REGION-NOT-DECLARED).
     # CONTRACT: the agent is told to write the entry and line descriptions of an
     # entity that keeps Mexican books in Spanish, whatever language it answers
     # in, because they become the Concepto of the Anexo 24 Polizas XML (#654,
@@ -434,6 +557,10 @@ external:
     # (tdCFDI:t_Fecha): the calendar days pay_periods and employees store, whatever the
     # zone of the process (src/services/payroll/mx/cfdi-nomina-generator.ts, MNE-001-735,
     # #601). The hour of Fecha is still the literal 10:00:00, not the local time of issue.
+    # CONTRACT: the payroll CFDI's Folio is NOM-<employee number>-<pay date> when that fits
+    # cfdv40.xsd (1-40 characters, no |), and otherwise NOM-<first 16 characters of the number,
+    # | written ->.<8 hex digits of its SHA-256>-<pay date>, 40 characters at most (#1340,
+    # MNE-001-770). Compatible: a number of up to 25 characters with no | keeps its Folio.
     # CONTRACT: the payroll CFDI's parties carry their own data (#92, MNE-001-278):
     # LugarExpedicion and the issuer's RegimenFiscal are legal_entities.tax_postal_code and
     # tax_regime, RegistroPatronal is legal_entities.imss_registro_patronal, and
@@ -447,6 +574,26 @@ external:
     # TipoContrato 09 and above writes no RegistroPatronal. SubTotal, ValorUnitario and
     # Importe are TotalPercepciones + TotalOtrosPagos; Total = SubTotal - Descuento.
     # The attribute is spelled Antigüedad, as the schema does.
+    # CONTRACT: each payroll CFDI perception's TipoPercepcion comes from its earning type
+    # (#1340, MNE-001-931; table PERCEPTION_KEY_BY_EARNING_TYPE): salary/hourly 001,
+    # aguinaldo 002, ptu 003, overtime 019 (TipoHoras 01), overtime_triple 019 (02),
+    # sunday_premium 020, prima_vacacional 021, commission 028; another type takes the key
+    # stored on its line. A 019 line writes HorasExtra from its `hours` and its new `days`
+    # (paycheck_earnings.days, migration 393; POST .../calculate takes `days` on a line, a
+    # whole number from 1 to the period's days, or 422 payroll.earning_days_invalid).
+    # TotalSueldos, TotalSeparacionIndemnizacion and TotalJubilacionPensionRetiro add up their
+    # keys. POST /v1/payroll/paychecks/:id/cfdi-nomina answers 422
+    # error.VALIDATION_ERROR.payroll.cfdi_perceptions_refused, before the PAC, for a line with
+    # no key, a key outside c_TipoPercepcion or other than its type's, a 019 line without days
+    # or hours, and keys whose node is not written yet (014, 022, 023, 025, 039, 044, 045 and
+    # deduction 006). Compatible for a receipt whose lines carry their keys; no amount changes.
+    # Rollback: revert the commit; the column stays, nullable and unread.
+    # CONTRACT: a Mexican maintenance order (pension_alimenticia, MNE-001-307, #1330) is a
+    # Deduccion TipoDeduccion="007" Concepto="Pensión alimenticia" of the payroll CFDI, inside
+    # TotalOtrasDeducciones. POST /v1/payroll/pay-runs/:id/calculate of a Mexican run withholds the
+    # live orders before the net and answers 422 error.VALIDATION_ERROR.payroll.maintenance_above_net
+    # when they would take more than the paycheck has left; no paycheck is written. Additive for a
+    # worker with no order. Rollback: revert the commit; nothing is migrated.
     # CONTRACT: the work-risk premium of the employer quota is the registration's (#1076,
     # MNE-001-927): table imss_risk_premiums (migration 352), written by `entity risk-premium
     # add`. POST /v1/payroll/pay-runs/:id/calculate of a Mexican run answers 422

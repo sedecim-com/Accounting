@@ -199,7 +199,11 @@ export class PoliciesSection implements SetupSection {
     });
     ctx.print(`     ${t('init.policies.enter_keeps', { value: String(row.default_value) })}`);
 
-    const raw = await ctx.askText('     > ');
+    // `askLine` keeps Enter ('') apart from end of input (null); `askText`
+    // folds an empty line into null, which here would read as «stop asking».
+    // A harness that only provides `askText` feeds '' for Enter itself.
+    const ask = ctx.askLine ?? ctx.askText;
+    const raw = await ask('     > ');
     if (raw === null) return 'quit';
     const answer = raw.trim();
 
@@ -215,7 +219,7 @@ export class PoliciesSection implements SetupSection {
     let interpreted = interpretPolicyAnswer(answer, options);
     while (interpreted.kind === 'ambiguous') {
       ctx.print(`     ${ambiguityQuestion(interpreted)}`);
-      const replyRaw = await ctx.askText('     p/v > ');
+      const replyRaw = await ask('     p/v > ');
       if (replyRaw === null) return 'quit';
       const reply = resolveAmbiguity(replyRaw, interpreted);
       if (reply === null) return 'skipped';

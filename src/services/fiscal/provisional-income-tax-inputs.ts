@@ -25,11 +25,36 @@ import { legalParameterAt, type LegalParameterInForce } from '../jurisdiction/le
 // January and February read the return before last unless the last one was
 // already filed. A re-run passes asOf and reads what had been captured then.
 //
+// AN OLDER COEFFICIENT ONLY WHEN THE LATER RETURNS GAVE NONE (art. 14 fr. I,
+// fourth paragraph; decision review #1507). A year with a tax loss gives no
+// coefficient, and the payment then takes the last return that did, within
+// five years. The reader cannot tell a loss year from a return nobody
+// captured, so a return that gave none is captured as such (migration 389,
+// `annual figure record --kind no_profit_coefficient`), and
+// `coefficientReturnsNotCaptured` names the returns between the coefficient
+// and the last one filed or due that say neither: the paper blocks on them.
+//
+// A COEFFICIENT OF ZERO IS NOT A COEFFICIENT (MNE-001-913). The coefficient
+// is the fiscal profit divided by the nominal income (art. 14 fr. I, first
+// paragraph): a year with no profit gives none, and a zero would settle every
+// payment of the year at nothing. The capture refuses it, and a zero stored
+// before that refusal (the rows are not edited) is read as the return saying
+// it gave none: the reader passes over it to the last coefficient within five
+// years, and `zeroCoefficientReturnsPassedOver` lets the paper name it.
+//
 // The calculation itself is MNE-001-059; this module only keeps and reads
 // the inputs, and fails closed on what it cannot vouch for.
+//
+// TWO TOTALS OF THE RETURN, its accumulable income and its authorized
+// deductions, are captured the same way for the deduction control of the
+// LISR reform of DOF 13-11-2026 (#1486), in a table of their own (migration
+// 379): the 2027 test reads them from the last return actually FILED by the
+// payment's due date, art. 78-D from the previous year's return.
 // ============================================================
 
-export type IncomeTaxInputKind = 'profit_coefficient' | 'pending_tax_losses';
+/** The totals of an annual return the deduction control reads (migration 379). */
+export type AnnualReturnTotalKind = 'accumulable_income' | 'authorized_deductions';
+export type IncomeTaxInputKind = 'profit_coefficient' | 'pending_tax_losses' | AnnualReturnTotalKind;
 
 /** The legal_parameters key of the corporate rate (LISR art. 9). */
 export const CORPORATE_INCOME_TAX_RATE_KEY = 'income_tax.corporate_rate';
@@ -77,7 +102,8 @@ export interface ProvisionalPayment {
   month: number;
 }
 
-const KINDS: readonly IncomeTaxInputKind[] = ['profit_coefficient', 'pending_tax_losses'];
+const RETURN_TOTALS: readonly IncomeTaxInputKind[] = ['accumulable_income', 'authorized_deductions'];
+const KINDS: readonly IncomeTaxInputKind[] = ['profit_coefficient', 'pending_tax_losses', ...RETURN_TOTALS];
 const DECIMAL_4 = /^\d+(\.\d{1,4})?$/;
 /** DECIMAL(19,4): fifteen digits before the point (migration 166). */
 const MAX_INTEGER_DIGITS = 15;
@@ -88,6 +114,16 @@ const ISO_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 export const COEFFICIENT_MAX_AGE_YEARS = 5;
 /** LISR art. 14: the provisional payment is due by the 17th of the next month. */
 const PAYMENT_DUE_DAY = 17;
+
+/**
+ * LISR art. 76 fr. V: the annual return is filed within the three months
+ * after the fiscal year ends, by 31 March for a calendar year. NOTE: incomeTaxInputForPayment says the same in its SQL
+ * (make_date(source_fiscal_year + 1, 3, 31)), which the plan criterion of
+ * MNE-001-115 pins; the two change together.
+ */
+export function annualReturnDueOn(fiscalYear: number): string {
+  return `${fiscalYear + 1}-03-31`;
+}
 
 /**
  * Records one captured figure for the entity. Never overwrites: an earlier
@@ -103,25 +139,28 @@ export async function recordIncomeTaxInput(
   client?: pg.PoolClient
 ): Promise<IncomeTaxInput> {
   assertCapture(capture);
+  // A total of the return has no INPC month: its table (379) has no such column.
+  const total = RETURN_TOTALS.includes(capture.kind);
+  const who = total ? '$8' : '$9';
   const r = await run(client)<Partial<IncomeTaxInput> & { entityFound: boolean }>(
     `WITH le AS (
        SELECT id FROM legal_entities WHERE id = $1 AND tenant_id = $2
      ), who AS (
-       SELECT id FROM users WHERE id = $9::uuid AND tenant_id = $2
+       SELECT id FROM users WHERE id = ${who}::uuid AND tenant_id = $2
      ), ins AS (
-       INSERT INTO income_tax_annual_inputs
+       INSERT INTO ${total ? 'income_tax_annual_return_totals' : 'income_tax_annual_inputs'}
          (entity_id, kind, value, source_fiscal_year, source_filed_on, source_document,
-          updated_through, recorded_by)
-       SELECT le.id, $3, $4::numeric, $5, $6::date, $7, $8::date, (SELECT id FROM who)
+          ${total ? '' : 'updated_through, '}recorded_by)
+       SELECT le.id, $3, $4::numeric, $5, $6::date, $7, ${total ? '' : '$8::date, '}(SELECT id FROM who)
          FROM le
-        WHERE $9::uuid IS NULL OR EXISTS (SELECT 1 FROM who)
-       RETURNING ${COLUMNS}
+        WHERE ${who}::uuid IS NULL OR EXISTS (SELECT 1 FROM who)
+       RETURNING ${total ? TOTAL_COLUMNS : COLUMNS}
      )
      SELECT EXISTS (SELECT 1 FROM le) AS "entityFound", ins.*
        FROM (SELECT 1) AS one LEFT JOIN ins ON true`,
     [scope.entityId, scope.tenantId, capture.kind, capture.value, capture.sourceFiscalYear,
      capture.sourceFiledOn, capture.sourceDocument.trim(),
-     capture.updatedThrough ? `${capture.updatedThrough}-01` : null, capture.recordedBy ?? null]
+     ...(total ? [] : [capture.updatedThrough ? `${capture.updatedThrough}-01` : null]), capture.recordedBy ?? null]
   );
   const row = r.rows[0];
   if (!row?.entityFound) throw new NotFoundError('Entity', scope.entityId);
@@ -136,6 +175,10 @@ export async function recordIncomeTaxInput(
  * no more than five years older than the payment's year; within that return,
  * the latest capture. `asOf` (an ISO timestamp) reads only what had been
  * captured by then, so a re-run explains the payment as it was filed.
+ *
+ * A coefficient captured before a capture of its return as giving none
+ * (migration 389), or before a zero of its return, is set aside, and the next
+ * older return is read. A zero is never returned (MNE-001-913).
  *
  * Null when nothing applicable was captured. Null is not zero: the caller
  * decides what a missing coefficient means. An entity outside the scope's
@@ -156,6 +199,19 @@ export async function incomeTaxInputForPayment(
            FROM income_tax_annual_inputs
           WHERE entity_id = le.id AND kind = $3
             AND source_fiscal_year < $4
+            -- #1507 · a return captured later as giving no coefficient sets this one aside.
+            AND (kind <> 'profit_coefficient' OR NOT EXISTS (
+                   SELECT 1 FROM income_tax_returns_without_coefficient n
+                    WHERE n.entity_id = le.id AND n.source_fiscal_year = income_tax_annual_inputs.source_fiscal_year
+                      AND n.recorded_at > income_tax_annual_inputs.recorded_at
+                      AND ($7::timestamptz IS NULL OR n.recorded_at <= $7::timestamptz)))
+            -- MNE-001-913 · a zero is no coefficient, and a later zero of the same return sets this one aside.
+            AND (kind <> 'profit_coefficient' OR (value > 0 AND NOT EXISTS (
+                   SELECT 1 FROM income_tax_annual_inputs z
+                    WHERE z.entity_id = le.id AND z.kind = 'profit_coefficient' AND z.value = 0
+                      AND z.source_fiscal_year = income_tax_annual_inputs.source_fiscal_year
+                      AND z.seq > income_tax_annual_inputs.seq
+                      AND ($7::timestamptz IS NULL OR z.recorded_at <= $7::timestamptz))))
             AND (kind <> 'profit_coefficient' OR source_fiscal_year >= $4 - $5)
             AND (source_filed_on <= $6::date
                  OR make_date(source_fiscal_year + 1, 3, 31) <= $6::date)
@@ -170,6 +226,190 @@ export async function incomeTaxInputForPayment(
   if (r.rows.length === 0) throw new NotFoundError('Entity', scope.entityId);
   const row = r.rows[0];
   return row.id ? (row as IncomeTaxInput) : null;
+}
+
+/**
+ * A total of the return of `fiscalYear` (the latest capture of it), or null
+ * when none was captured. Art. 78-D reads the previous year's accumulable
+ * income from the same return the pending losses come from.
+ */
+export async function annualReturnTotalOf(
+  scope: EntityScope,
+  kind: AnnualReturnTotalKind,
+  fiscalYear: number,
+  client?: pg.PoolClient
+): Promise<IncomeTaxInput | null> {
+  const r = await run(client)<Partial<IncomeTaxInput>>(
+    `SELECT t.* FROM legal_entities le
+       LEFT JOIN LATERAL (
+         SELECT ${TOTAL_COLUMNS} FROM income_tax_annual_return_totals
+          WHERE entity_id = le.id AND kind = $3 AND source_fiscal_year = $4
+          ORDER BY seq DESC LIMIT 1
+       ) t ON true
+      WHERE le.id = $1 AND le.tenant_id = $2`,
+    [scope.entityId, scope.tenantId, kind, fiscalYear]
+  );
+  if (r.rows.length === 0) throw new NotFoundError('Entity', scope.entityId);
+  const row = r.rows[0];
+  return row.id ? (row as IncomeTaxInput) : null;
+}
+
+/**
+ * The fiscal year of the last annual return the entity had FILED by the
+ * payment's due date, or null when no capture says one was: the last annual
+ * return filed, which the decree of DOF 13-11-2026 (second article, fr. I)
+ * tests. Unlike art. 14 fr. I, a return only due does not count. Every
+ * capture names its return and when it was filed, so any of them, of any of
+ * the three tables, witnesses that the return was filed; the newest fiscal
+ * year wins.
+ */
+export async function lastFiledAnnualReturnYear(
+  scope: EntityScope,
+  payment: ProvisionalPayment,
+  client?: pg.PoolClient
+): Promise<number | null> {
+  const r = await run(client)<{ year: number | null }>(
+    `SELECT (SELECT max(source_fiscal_year) FROM (
+               SELECT source_fiscal_year, source_filed_on FROM income_tax_annual_inputs WHERE entity_id = le.id
+               UNION ALL
+               SELECT source_fiscal_year, source_filed_on FROM income_tax_annual_return_totals WHERE entity_id = le.id
+               UNION ALL
+               SELECT source_fiscal_year, source_filed_on FROM income_tax_returns_without_coefficient WHERE entity_id = le.id
+             ) f
+             WHERE f.source_fiscal_year < $3 AND f.source_filed_on <= $4::date) AS year
+       FROM legal_entities le
+      WHERE le.id = $1 AND le.tenant_id = $2`,
+    [scope.entityId, scope.tenantId, payment.fiscalYear, provisionalPaymentDueOn(payment)]
+  );
+  if (r.rows.length === 0) throw new NotFoundError('Entity', scope.entityId);
+  return r.rows[0].year;
+}
+
+/** A return captured as giving no profit coefficient (migration 389). */
+export interface ReturnWithoutCoefficient {
+  id: string;
+  sourceFiscalYear: number;
+  sourceFiledOn: string;
+  sourceDocument: string;
+  recordedAt: string;
+}
+
+/**
+ * Records that the annual return of a year gave no profit coefficient (LISR
+ * art. 14 fr. I, fourth paragraph: a tax loss), so the payments pass over it
+ * to the last return that gave one. Append-only, bound to the scope's tenant
+ * inside the statement as recordIncomeTaxInput is.
+ */
+export async function recordNoProfitCoefficient(
+  scope: EntityScope,
+  capture: Omit<IncomeTaxInputCapture, 'kind' | 'value' | 'updatedThrough'>,
+  client?: pg.PoolClient
+): Promise<ReturnWithoutCoefficient> {
+  // A placeholder figure: this capture states none, only its return is checked.
+  assertCapture({ ...capture, kind: 'profit_coefficient', value: '1' });
+  const r = await run(client)<Partial<ReturnWithoutCoefficient> & { entityFound: boolean }>(
+    `WITH le AS (
+       SELECT id FROM legal_entities WHERE id = $1 AND tenant_id = $2
+     ), who AS (
+       SELECT id FROM users WHERE id = $6::uuid AND tenant_id = $2
+     ), ins AS (
+       INSERT INTO income_tax_returns_without_coefficient
+         (entity_id, source_fiscal_year, source_filed_on, source_document, recorded_by)
+       SELECT le.id, $3, $4::date, $5, (SELECT id FROM who)
+         FROM le
+        WHERE $6::uuid IS NULL OR EXISTS (SELECT 1 FROM who)
+       RETURNING id, source_fiscal_year AS "sourceFiscalYear",
+         to_char(source_filed_on, 'YYYY-MM-DD') AS "sourceFiledOn", source_document AS "sourceDocument",
+         to_char(recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "recordedAt"
+     )
+     SELECT EXISTS (SELECT 1 FROM le) AS "entityFound", ins.*
+       FROM (SELECT 1) AS one LEFT JOIN ins ON true`,
+    [scope.entityId, scope.tenantId, capture.sourceFiscalYear, capture.sourceFiledOn,
+     capture.sourceDocument.trim(), capture.recordedBy ?? null]
+  );
+  const row = r.rows[0];
+  if (!row?.entityFound) throw new NotFoundError('Entity', scope.entityId);
+  if (!row.id) throw new NotFoundError('User', capture.recordedBy);
+  const { entityFound: _entityFound, ...saved } = row;
+  return saved as ReturnWithoutCoefficient;
+}
+
+/**
+ * #1507 · The returns art. 14 fr. I would read BEFORE the coefficient's own:
+ * every fiscal year after `coefficientYear`, up to the last return filed or
+ * due by the payment's due date, that no capture says gave no coefficient.
+ * A zero that is its return's latest coefficient capture says so too
+ * (MNE-001-913).
+ * Newest first; empty when the coefficient is the one the law picks. A
+ * coefficient of one of those years would already have been read, so a year
+ * listed here has none captured either way.
+ */
+export async function coefficientReturnsNotCaptured(
+  scope: EntityScope,
+  payment: ProvisionalPayment,
+  coefficientYear: number,
+  client?: pg.PoolClient
+): Promise<number[]> {
+  const dueOn = provisionalPaymentDueOn(payment);
+  const lastDue = annualReturnDueOn(payment.fiscalYear - 1) <= dueOn ? payment.fiscalYear - 1 : payment.fiscalYear - 2;
+  const last = Math.max(lastDue, (await lastFiledAnnualReturnYear(scope, payment, client)) ?? lastDue);
+  if (coefficientYear >= last) return [];
+  const r = await run(client)<{ year: number }>(
+    `SELECT DISTINCT n.source_fiscal_year AS year
+       FROM legal_entities le
+       JOIN income_tax_returns_without_coefficient n ON n.entity_id = le.id
+      WHERE le.id = $1 AND le.tenant_id = $2
+        AND n.source_fiscal_year > $3 AND n.source_fiscal_year <= $4
+        AND NOT EXISTS (SELECT 1 FROM income_tax_annual_inputs c
+                         WHERE c.entity_id = le.id AND c.kind = 'profit_coefficient'
+                           AND c.source_fiscal_year = n.source_fiscal_year AND c.recorded_at > n.recorded_at)
+     UNION
+     SELECT z.source_fiscal_year AS year
+       FROM legal_entities le
+       JOIN income_tax_annual_inputs z ON z.entity_id = le.id AND z.kind = 'profit_coefficient' AND z.value = 0
+      WHERE le.id = $1 AND le.tenant_id = $2
+        AND z.source_fiscal_year > $3 AND z.source_fiscal_year <= $4
+        AND NOT EXISTS (SELECT 1 FROM income_tax_annual_inputs c
+                         WHERE c.entity_id = le.id AND c.kind = 'profit_coefficient'
+                           AND c.source_fiscal_year = z.source_fiscal_year AND c.seq > z.seq)`,
+    [scope.entityId, scope.tenantId, coefficientYear, last]
+  );
+  const none = new Set(r.rows.map((x) => x.year));
+  const missing: number[] = [];
+  for (let y = last; y > coefficientYear; y--) if (!none.has(y)) missing.push(y);
+  return missing;
+}
+
+/**
+ * MNE-001-913 · The returns whose coefficient the reader passed over because
+ * it is a zero: every fiscal year after `coefficientYear` and before the
+ * payment's, filed or due by its due date, whose latest coefficient capture
+ * is a zero and that no later capture says gave none. Newest first. The paper
+ * names them, with the coefficient it used instead.
+ */
+export async function zeroCoefficientReturnsPassedOver(
+  scope: EntityScope,
+  payment: ProvisionalPayment,
+  coefficientYear: number,
+  client?: pg.PoolClient
+): Promise<number[]> {
+  const r = await run(client)<{ year: number }>(
+    `SELECT DISTINCT z.source_fiscal_year AS year
+       FROM legal_entities le
+       JOIN income_tax_annual_inputs z ON z.entity_id = le.id AND z.kind = 'profit_coefficient' AND z.value = 0
+      WHERE le.id = $1 AND le.tenant_id = $2
+        AND z.source_fiscal_year > $3 AND z.source_fiscal_year < $4
+        AND (z.source_filed_on <= $5::date OR make_date(z.source_fiscal_year + 1, 3, 31) <= $5::date)
+        AND NOT EXISTS (SELECT 1 FROM income_tax_annual_inputs c
+                         WHERE c.entity_id = le.id AND c.kind = 'profit_coefficient'
+                           AND c.source_fiscal_year = z.source_fiscal_year AND c.seq > z.seq)
+        AND NOT EXISTS (SELECT 1 FROM income_tax_returns_without_coefficient n
+                         WHERE n.entity_id = le.id AND n.source_fiscal_year = z.source_fiscal_year
+                           AND n.recorded_at > z.recorded_at)
+      ORDER BY year DESC`,
+    [scope.entityId, scope.tenantId, coefficientYear, payment.fiscalYear, provisionalPaymentDueOn(payment)]
+  );
+  return r.rows.map((x) => x.year);
 }
 
 /** The 17th of the month after the one the payment covers (LISR art. 14). */
@@ -201,6 +441,11 @@ const COLUMNS = `id, kind, value::text AS value, source_fiscal_year AS "sourceFi
        to_char(updated_through, 'YYYY-MM') AS "updatedThrough",
        to_char(recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "recordedAt"`;
 
+const TOTAL_COLUMNS = `id, kind, value::text AS value, source_fiscal_year AS "sourceFiscalYear",
+       to_char(source_filed_on, 'YYYY-MM-DD') AS "sourceFiledOn", source_document AS "sourceDocument",
+       NULL::text AS "updatedThrough",
+       to_char(recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "recordedAt"`;
+
 function run(client?: pg.PoolClient) {
   return client
     ? <T extends pg.QueryResultRow>(sql: string, params: unknown[]) => client.query<T>(sql, params)
@@ -229,6 +474,10 @@ function assertCapture(c: IncomeTaxInputCapture): void {
   }
   if (c.value.split('.')[0].length > MAX_INTEGER_DIGITS) {
     throw new ValidationError({ key: 'income_tax_input.value_too_large', params: { value: c.value } }, 'value');
+  }
+  // MNE-001-913 · a year with no profit gives no coefficient (LISR art. 14 fr. I): never a zero.
+  if (c.kind === 'profit_coefficient' && /^0*(\.0*)?$/.test(c.value)) {
+    throw new ValidationError({ key: 'income_tax_input.coefficient_zero' }, 'value');
   }
   if (c.sourceDocument.trim() === '') {
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.income_tax_input.source_missing' }, 'sourceDocument');

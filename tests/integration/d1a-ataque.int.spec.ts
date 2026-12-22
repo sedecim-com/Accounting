@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
+import { keepDailySalaryDivisor365 } from './helpers/daily-salary-divisor.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { createJournalEntry, reverseJournalEntry } from '../../src/services/accounting/posting.js';
 import { insertLegacyPostedEntry } from './helpers/legacy-entry.js';
@@ -168,6 +169,7 @@ beforeAll(async () => {
   Z = await crearInquilino('D1a ataque · otro inquilino');
   for (const f of [A, B, C, D, Z]) {
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
+    await keepDailySalaryDivisor365(f);
   }
 }, 300_000);
 
@@ -899,9 +901,9 @@ describe('LFT art. 76 — la tabla que pagaba dos días de menos', () => {
       expect(diasDeVacacionesPorAnio(anio)).toBe(24);
     }
     // Y los escalones de alrededor, para que 24 no sea una constante feliz.
-    expect([6, 7, 8, 9, 10].map(diasDeVacacionesPorAnio)).toEqual([22, 22, 22, 22, 22]);
-    expect([16, 20, 21, 25, 26, 30].map(diasDeVacacionesPorAnio)).toEqual([26, 26, 28, 28, 30, 30]);
-    expect([1, 2, 3, 4, 5].map(diasDeVacacionesPorAnio)).toEqual([12, 14, 16, 18, 20]);
+    expect([6, 7, 8, 9, 10].map((y) => diasDeVacacionesPorAnio(y))).toEqual([22, 22, 22, 22, 22]);
+    expect([16, 20, 21, 25, 26, 30].map((y) => diasDeVacacionesPorAnio(y))).toEqual([26, 26, 28, 28, 30, 30]);
+    expect([1, 2, 3, 4, 5].map((y) => diasDeVacacionesPorAnio(y))).toEqual([12, 14, 16, 18, 20]);
   });
 
   it('el finiquito REAL de cinco antigüedades distintas da 24 en las cinco', async () => {
@@ -965,11 +967,14 @@ describe('LFT art. 87 — el aguinaldo tiene que mirar la fecha de alta', () => 
     //   salario   16 días × 500                     = 8.000,0000
     //   aguinaldo                                    = 3.780,8219
     //   prima     12 × 184/365 × 500 × 0,25          =   756,1644
+    //   vacaciones 12 × 184/365 × 500 (#1509)        = 3.024,6575
+    //   total                                         = 15.561,6438
     expect(f.salary_pending_days).toBe(16);
     expect(f.salary_pending_amount).toBe('8000.0000');
     expect(f.prima_vacacional_days).toBe('6.0493');
     expect(f.prima_vacacional_amount).toBe('756.1644');
-    expect(f.total).toBe('12536.9863');
+    expect(f.vacation_proportional_amount).toBe('3024.6575');
+    expect(f.total).toBe('15561.6438');
   }, 120_000);
 });
 
@@ -1040,14 +1045,16 @@ describe('los céntimos que un float redondea mal', () => {
     //   salario    3 × 275,0275                          =   825,0825
     //   aguinaldo  15 × 90/365 × 275,0275 = 371.287,125/365 = 1.017,2250
     //   prima      12 × 90/365 × 275,0275 × 0,25         =   203,4450
-    //   total                                             = 2.045,7525
+    //   vacaciones 12 × 90/365 × 275,0275 (#1509)         =   813,7800
+    //   total                                             = 2.859,5325
     expect(f.salary_pending_days).toBe(3);
     expect(f.salary_pending_amount).toBe('825.0825');
     expect(f.aguinaldo_days).toBe('3.6986');
     expect(f.aguinaldo_amount).toBe('1017.2250');
     expect(f.prima_vacacional_days).toBe('2.9589');
     expect(f.prima_vacacional_amount).toBe('203.4450');
-    expect(f.total).toBe('2045.7525');
+    expect(f.vacation_proportional_amount).toBe('813.7800');
+    expect(f.total).toBe('2859.5325');
 
     // LO QUE HACÍA EL CÓDIGO ANTERIOR, reproducido aquí con los MISMOS
     // números: coma flotante y `Math.round(x * 100) / 100`. No es un redondeo
@@ -1064,16 +1071,16 @@ describe('los céntimos que un float redondea mal', () => {
     // Y todos los importes salen como CADENA de cuatro decimales, no como number.
     for (const v of [
       f.salary_pending_amount, f.aguinaldo_amount, f.prima_vacacional_amount,
-      f.vacation_pending_amount, f.total, f.basis.daily_wage,
+      f.vacation_proportional_amount, f.vacation_pending_amount, f.total, f.basis.daily_wage,
     ]) {
       expect(typeof v).toBe('string');
       expect(v).toMatch(/^-?\d+\.\d{4}$/);
     }
 
-    // El total es la suma EXACTA de los cuatro conceptos que el recibo enumera.
+    // El total es la suma EXACTA de los conceptos que el recibo enumera.
     const suma = [
-      f.salary_pending_amount, f.aguinaldo_amount,
-      f.prima_vacacional_amount, f.vacation_pending_amount,
+      f.salary_pending_amount, f.aguinaldo_amount, f.prima_vacacional_amount,
+      f.vacation_proportional_amount, f.vacation_pending_amount, f.vacation_pending_premium_amount,
     ].reduce((s, x) => s.plus(x), new Decimal(0));
     expect(suma.toFixed(4)).toBe(f.total);
   }, 120_000);
