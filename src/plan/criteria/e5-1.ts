@@ -827,6 +827,16 @@ export const E5_1: Criterio[] = [
           'the issued credit note door creates and issues a customer credit note with its entry: importing its ' +
           'module must turn red by its MODULE, since the name imported is on no list (MNE-001-1188)',
       },
+      {
+        archivo: 'src/ai/tools/ledger-tools.ts',
+        de: "import { query } from '../../database/connection.js';",
+        a:
+          "import { query } from '../../database/connection.js';\n" +
+          "import { INVOICE_COST_SOURCE } from '../../services/inventory/invoice-cost.js';",
+        porque:
+          'the module that posts an invoice\'s cost of sales at issue: importing it must turn red by its MODULE, ' +
+          'since the name imported is on no list (MNE-001-1207)',
+      },
     ],
     evaluar: () => {
       // ESTE CRITERIO ESTABA EN ROJO POR UNA AFIRMACIÓN FALSA.
@@ -876,6 +886,8 @@ export const E5_1: Criterio[] = [
         'createBankTransaction',
         // MNE-001-869: a signature of the year close is a person's act.
         'signYearCloseAttestation',
+        // MNE-001-1207: the cost of sales an invoice posts at issue.
+        'costIssuedInvoice',
       ];
       // 2. MÓDULOS prohibidos: llamar a un servicio que a su vez postea es la
       //    evasión transitiva. Los módulos de dinero no se importan desde las
@@ -884,8 +896,9 @@ export const E5_1: Criterio[] = [
       //    doors share; it writes the customer invoice of an issued CFDI.
       //    MNE-001-1188: issued-credit-note is the door of an issued type E;
       //    it creates and issues the customer's credit note and its entry.
+      //    MNE-001-1207: inventory/invoice-cost posts an invoice's cost of sales.
       const MODULOS_PROHIBIDOS =
-        /from\s+'[^']*(accounting\/posting|payments\/payment-service|xml-ingestion\/rep-linkage|accounting\/period-close|xml-ingestion\/pre-registration-service|xml-ingestion\/issued-invoice-approval|xml-ingestion\/issued-credit-note|accounting\/year-close-attestations)/;
+        /from\s+'[^']*(accounting\/posting|payments\/payment-service|xml-ingestion\/rep-linkage|accounting\/period-close|xml-ingestion\/pre-registration-service|xml-ingestion\/issued-invoice-approval|xml-ingestion\/issued-credit-note|accounting\/year-close-attestations|inventory\/invoice-cost)/;
       const culpables: string[] = [];
       for (const f of archivos) {
         const codigo = sinComentarios(leer(f));

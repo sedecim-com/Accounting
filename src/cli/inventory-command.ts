@@ -11,6 +11,7 @@ import {
 } from '../services/inventory/item-service.js';
 import { openInventoryItem, type WriteResult } from '../services/inventory/movement-writer.js';
 import { receiveBillLine } from '../services/inventory/bill-receipts.js';
+import type { InvoiceCost } from '../services/inventory/invoice-cost.js';
 import { resolveBill } from '../services/ap/bill-service.js';
 import {
   argumentByKey,
@@ -50,6 +51,17 @@ export function recostNotices(written: Pick<WriteResult, 'entries' | 'drafts'> |
   return [
     ...(written?.entries ?? []).map((e) => t('inventory.recost.entry_posted', { entry: e.number, date: e.date, amount: e.amount })),
     ...(written?.drafts ?? []).map((d) => t('inventory.recost.draft_proposed', { draft: d.id, date: d.date, amount: d.amount })),
+  ];
+}
+
+/** What `invoice issue` tells about its sales of items: the cost entry, uncosted lines, units on negative stock, re-costing. */
+export function invoiceCostNotices(cost: InvoiceCost | null): string[] {
+  if (!cost) return [];
+  return [
+    ...(cost.costEntry ? [t('inventory.invoice.cost_posted', { entry: cost.costEntry.number, date: cost.costEntry.date, amount: cost.costEntry.amount })] : []),
+    ...cost.lines.filter((l) => l.uncosted).map((l) => t('inventory.invoice.uncosted', { line: l.line, item: l.item, quantity: l.uncovered })),
+    ...cost.lines.filter((l) => !l.uncosted && Number(l.uncovered) > 0).map((l) => t('inventory.invoice.uncovered', { line: l.line, item: l.item, quantity: l.uncovered })),
+    ...recostNotices(cost),
   ];
 }
 

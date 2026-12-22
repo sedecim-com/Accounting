@@ -1351,7 +1351,7 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-1204 · inventory cost engine, part 3 of 14; see en.ts ----
   'policy.inventory_cost_formula.question': '¿Con qué fórmula de costo se valúan los artículos intercambiables de la entidad?',
   'policy.inventory_cost_formula.impact':
-    'Rige la fórmula con la que nace un artículo; cost-formula.ts la lee una vez por cada `inventory item create`, y el artículo conserva esa fórmula después. Con "weighted_average" una venta se costeará al costo promedio de lo que hay en existencia. Con "fifo" salen primero las unidades que se compraron primero. UEPS se niega por clave: la NIF C-4 y la NIC 2 no la admiten, y en libros US GAAP espera el trabajo de Estados Unidos de la liberación 1.2. Los artículos sólo se dan de alta con lleva_inventarios = perpetuos, y ninguna venta postea todavía su costo.',
+    'Rige la fórmula con la que nace un artículo; cost-formula.ts la lee una vez por cada `inventory item create`, y el artículo conserva esa fórmula después. Con "weighted_average" una venta se costeará al costo promedio de lo que hay en existencia. Con "fifo" salen primero las unidades que se compraron primero. UEPS se niega por clave: la NIF C-4 y la NIC 2 no la admiten, y en libros US GAAP espera el trabajo de Estados Unidos de la liberación 1.2. Los artículos sólo se dan de alta con lleva_inventarios = perpetuos, y la línea de una factura que nombra un artículo postea su costo de ventas por esa fórmula al emitirse la factura.',
   'policy.inventory_cost_formula.rationale':
     'La NIF C-4, como la resume el manual de registro de este sistema, acepta costos identificados, promedios y PEPS y no permite UEPS; la NIC 2, como la lleva el manual de NIIF de este sistema, admite PEPS o costo promedio ponderado para las partidas intercambiables, prohíbe UEPS y pide la misma fórmula para inventarios de naturaleza y uso similares. Cuando los precios suben, el promedio ponderado deja el inventario más bajo y el costo de ventas más alto de los dos, la opción conservadora del ADR-0006. PEPS también se admite, y queda para el despacho que la decida.',
   'policy.inventory_cost_formula.why':
@@ -1440,6 +1440,11 @@ export const ES: Record<keyof typeof EN, string> = {
   'inventory.receive.recorded_detail': '(no se posteó nada por la entrada: la línea ya la posteó a la cuenta de inventario)',
   'inventory.recost.entry_posted': 'Recosteo de lo ya vendido: póliza {entry} del {date}, {amount}',
   'inventory.recost.draft_proposed': 'Recosteo de un periodo cerrado: borrador {draft} del {date}, {amount}, espera en mnemosine review',
+  'inventory.invoice.item_unknown': 'Factura {invoice}, línea {line}: nombra el artículo {item}, que no es un artículo de esta entidad. No se emitió nada.',
+  'inventory.invoice.quantity_invalid': 'Factura {invoice}, línea {line}: «{quantity}» no es una cantidad vendida de un artículo; es un número mayor que cero con hasta cuatro decimales. No se emitió nada.',
+  'inventory.invoice.cost_posted': 'Costo de ventas: póliza {entry} del {date}, {amount}',
+  'inventory.invoice.uncosted': 'Línea {line} ({item}): se vendió antes de que el artículo tuviera costo, así que no posteó costo; la compra que cubra sus {quantity} unidades la costea',
+  'inventory.invoice.uncovered': 'Línea {line} ({item}): {quantity} unidades vendidas más allá de lo que hay en existencia, al costo actual; la compra que las cubra recostea la venta',
   'help.inventory.receipt.description': 'Entradas al inventario: las compras de un artículo, desde los gastos que las reconocieron',
   'help.inventory.receipt.record.description': 'Da entrada al inventario a una línea de un gasto posteado que fue a la cuenta de inventario del artículo; no se postea nada por ella',
   'help.inventory.receipt.record.option.bill': 'el gasto: su número o el folio del proveedor',
@@ -1918,17 +1923,17 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.inventory_method.question':
     '¿Qué sistema de inventarios lleva la empresa para su mercancía?',
   'policy.inventory_method.impact':
-    'Gobierna los CFDI recibidos de mercancía. Perpetuos: un CFDI de un proveedor marcado como de mercancía, sea cual sea su importe, y cualquier CFDI que alcance el umbral de capitalización se detienen con inventario (1140) entre las respuestas; nada llega a la 1140 sin una persona, y ninguna venta postea su costo todavía. Periódico o sin control de inventarios: una compra a un proveedor marcado como de mercancía va a costo de ventas (5100) sin pregunta, y no se ofrece inventario; el ajuste de fin de año al inventario contado todavía no se postea. Un proveedor sin marcar conserva su cuenta de gasto en las tres. `inventory item create` da de alta un artículo sólo bajo inventarios perpetuos (item-service.ts).',
+    'Gobierna los CFDI recibidos de mercancía. Perpetuos: un CFDI de un proveedor marcado como de mercancía, sea cual sea su importe, y cualquier CFDI que alcance el umbral de capitalización se detienen con inventario (1140) entre las respuestas; nada llega a la 1140 sin una persona; la línea de una factura que nombra un artículo postea su costo de ventas al emitirse la factura, y una venta que llega como CFDI emitido todavía no postea su costo. Periódico o sin control de inventarios: una compra a un proveedor marcado como de mercancía va a costo de ventas (5100) sin pregunta, y no se ofrece inventario; el ajuste de fin de año al inventario contado todavía no se postea. Un proveedor sin marcar conserva su cuenta de gasto en las tres. `inventory item create` da de alta un artículo sólo bajo inventarios perpetuos (item-service.ts).',
   'policy.inventory_method.rationale':
     'La LISR art. 76 fr. XIV obliga a la empresa a llevar el control de inventarios conforme al sistema de inventarios perpetuos, y el CFF art. 55 fr. IV permite la determinación presuntiva cuando no se lleva. El valor por omisión no postea nada sin una persona: sólo añade inventario a las respuestas de un CFDI de mercancía detenido.',
   'policy.inventory_method.why':
     'La ley pide inventarios perpetuos (LISR art. 76 fr. XIV). La variación periódica del RLISR art. 83 sólo la pueden usar las actividades que lista la regla 3.3.3.2 de la RMF: hospedaje, salones de belleza y peluquerías que proporcionan bienes, y elaboración y venta de pan, pasteles y canapés. La factura se ve idéntica en los dos casos: sólo tú sabes cuál lleva la empresa.',
   'policy.inventory_method.what':
-    'Con inventarios perpetuos detengo cada factura de un proveedor marcado como de mercancía, y cada una que alcance el umbral de capitalización, con inventario entre sus respuestas. Con inventarios periódicos o sin ellos, una compra a un proveedor marcado como de mercancía va a costo de ventas (5100). Todavía no posteo el costo de una venta ni el ajuste de fin de año al conteo.',
+    'Con inventarios perpetuos detengo cada factura de un proveedor marcado como de mercancía, y cada una que alcance el umbral de capitalización, con inventario entre sus respuestas. Con inventarios periódicos o sin ellos, una compra a un proveedor marcado como de mercancía va a costo de ventas (5100). Al emitirse una factura cuya línea nombra un artículo, posteo su costo de ventas; todavía no posteo el costo de una venta que llega como CFDI emitido ni el ajuste de fin de año al conteo.',
   'policy.inventory_method.if_skipped':
     'Trabajo con inventarios perpetuos: una factura de un proveedor marcado como de mercancía, o una que alcance el umbral de capitalización, se detiene con inventario entre sus respuestas, y nada llega a inventario hasta que alguien la contesta.',
   'policy.inventory_method.option.perpetuos':
-    'Perpetuos (LISR art. 76 fr. XIV): las compras de mercancía se ofrecen a inventario (1140); el costo de una venta todavía no se postea',
+    'Perpetuos (LISR art. 76 fr. XIV): las compras de mercancía se ofrecen a inventario (1140); la línea de una factura que nombra un artículo postea su costo de ventas al emitirse',
   'policy.inventory_method.option.periodico':
     'Periódico (RLISR art. 83, sólo para las actividades de la regla 3.3.3.2 de la RMF): una compra a un proveedor marcado como de mercancía va a costo de ventas (5100) como compra del año; el ajuste de fin de año al conteo todavía no se postea',
   'policy.inventory_method.option.directo':

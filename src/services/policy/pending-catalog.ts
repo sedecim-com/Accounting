@@ -560,7 +560,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     impact:
       'Governs received CFDIs of merchandise. Perpetual: a CFDI from a vendor marked as a merchandise supplier, ' +
       'whatever its amount, and any CFDI at or above the capitalization threshold are held with inventory (1140) ' +
-      'among the answers; nothing reaches 1140 without a person, and no sale posts its cost yet. ' +
+      'among the answers; nothing reaches 1140 without a person; an invoice line that names an item posts its cost of sales when the invoice is issued, and a sale that arrives as an issued CFDI does not post its cost yet. ' +
       'Periodic or no inventory control: a purchase from a vendor marked as a merchandise supplier posts to ' +
       'cost of sales (5100) with no question, and inventory is not offered; the year-end adjustment to the ' +
       'counted inventory is not posted yet. A vendor not marked keeps its expense account under all three. ' +
@@ -570,7 +570,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       // year-end adjustment to the count is MNE-001-884's.
       {
         value: 'perpetuos',
-        label: 'Perpetual (LISR art. 76 fr. XIV): merchandise purchases are offered to inventory (1140); the cost of a sale is not posted yet',
+        label: 'Perpetual (LISR art. 76 fr. XIV): merchandise purchases are offered to inventory (1140); an invoice line that names an item posts its cost of sales at issue',
       },
       {
         value: 'periodico',
@@ -595,8 +595,9 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo:
       'On perpetual inventories I hold each invoice from a vendor marked as a merchandise supplier, and each one at ' +
       'or above the capitalization threshold, with inventory among its answers. On periodic inventories or none, a ' +
-      'purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100). I do not post the cost ' +
-      'of a sale or the year-end adjustment to the count yet.',
+      'purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100). When an invoice whose line ' +
+      'names an item is issued, I post its cost of sales; I do not post the cost of a sale that arrives as an issued ' +
+      'CFDI, or the year-end adjustment to the count, yet.',
     ifSkipped:
       'I run on perpetual inventories: an invoice from a vendor marked as a merchandise supplier, or one at or above ' +
       'the capitalization threshold, is held with inventory among its answers, and nothing reaches inventory until ' +
@@ -617,7 +618,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'Governs the formula an item is born with; cost-formula.ts reads it once for each `inventory item create`, and the item keeps that formula afterwards. ' +
       'With "weighted_average" a sale will be costed at the average cost of what is on hand. With "fifo" the units bought first leave first. ' +
       'LIFO is refused by key: NIF C-4 and IAS 2 do not admit it, and on US GAAP books it waits for the United States work of release 1.2. ' +
-      'Items are created only under lleva_inventarios = perpetuos, and no sale posts its cost yet.',
+      'Items are created only under lleva_inventarios = perpetuos, and an invoice line that names an item posts its cost of sales by that formula when the invoice is issued.',
     options: [
       { value: 'weighted_average', label: 'Weighted average: a sale at the average cost of what is on hand' },
       { value: 'fifo', label: 'First in, first out: the units bought first leave first' },

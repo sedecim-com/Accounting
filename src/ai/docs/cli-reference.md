@@ -5212,6 +5212,7 @@ Keys accepted in --line (key=value pairs separated by ";"; "_" and "-" are the s
   description   the line's text; defaults to the account name
   cost-center   cost center id
   project       project id
+  item          inventory item code: the line is a sale of that item, and issuing the invoice posts its cost of sales
 
 
 Examples:

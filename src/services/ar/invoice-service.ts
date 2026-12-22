@@ -14,6 +14,8 @@ import type { Invoice, InvoiceLine, JournalEntry } from '../../types/index.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { todayForEntity, zoneForEntity } from '../policy/today.js';
 import { documentLineAtMinorUnit } from '../fx/conversion.js';
+import { attestInvoiceCost, costIssuedInvoice, type InvoiceCost } from '../inventory/invoice-cost.js';
+import { toCalendarDate } from '../../utils/calendar-date.js';
 
 // ============================================================
 // CUSTOMER INVOICES — domain service
@@ -480,6 +482,8 @@ export interface IssueInvoiceResult {
   dryRun: boolean;
   /** For the caller to fire attestEntryAsync AFTER commit. */
   attest: { entityId: string; entryId: string } | null;
+  /** MNE-001-1207 · the cost of the lines that name an item; null when none does. Attested here after commit. */
+  inventory: InvoiceCost | null;
 }
 
 /** Internal sentinel: unwinds the transaction after computing a dry run. */
@@ -503,6 +507,9 @@ export async function issueInvoice(
     return await withTransaction(async (client) => {
       const result = await issueInvoiceInTx(client, invoiceId, userId, opts);
       if (opts.dryRun) throw new DryRunRollback(result);
+      return result;
+    }).then((result) => {
+      attestInvoiceCost(result.inventory);
       return result;
     });
   } catch (err) {
@@ -551,6 +558,12 @@ async function issueInvoiceInTx(
     [invoiceId]
   );
   const entry = await postInvoiceEntry(client, invoice, lines.rows, userId);
+  // MNE-001-1207: the lines that name an item post their cost of sales, in this transaction.
+  const inventory = entry && lines.rows.some((l) => l.item_id)
+    ? await costIssuedInvoice(client, { tenantId: await tenantDe(client, invoice.entity_id), entityId: invoice.entity_id }, {
+        id: invoice.id, invoice_number: invoice.invoice_number, invoice_date: toCalendarDate(invoice.invoice_date),
+      }, lines.rows, userId)
+    : null;
 
   let entryLines: PostedLine[] = [];
   if (entry) {
@@ -591,6 +604,7 @@ async function issueInvoiceInTx(
     alreadyPosted,
     dryRun: opts.dryRun === true,
     attest: entry ? { entityId: invoice.entity_id, entryId: entry.id } : null,
+    inventory,
   };
 }
 

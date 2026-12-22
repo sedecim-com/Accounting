@@ -58,8 +58,9 @@ import {
 // summary) and IAS 2 (the corpus manual on non-financial assets) put a sale's
 // cost in cost of sales against inventory; a posted entry is never rewritten.
 //
-// A sale's OWN cost entry is part 6 (invoice issue), which passes the entry
-// it posted; here a sale is written with the cost the replay gives it.
+// A sale's OWN cost entry is the document's (MNE-001-1207, invoice-cost.ts):
+// `postSaleCost` is called once every sale of the write is costed and before
+// any row is inserted, so each sale's movement names the entry that posted it.
 // ============================================================
 
 /** The kinds the writer takes so far; returns, counts and late costs come with their parts. */
@@ -108,11 +109,27 @@ function firstOpenOnOrAfter(periods: readonly Period[], date: string): string | 
   return p ? (p.start > date ? p.start : date) : null;
 }
 
+/** A sale of this write, costed by the replay, before its row is inserted. */
+export interface CostedSale {
+  item: LockedItem;
+  movement: NewMovement;
+  /** Signed at the cent: what the sale posts. */
+  value: string;
+  /** Units no inbound movement covers yet (negative stock). */
+  uncovered: string;
+}
+
+export interface WriteOptions {
+  /** The document posts its sales' cost and answers with that entry, which the costed sales' movements name. */
+  postSaleCost?: (sales: readonly CostedSale[]) => Promise<string | null>;
+}
+
 export async function writeInventoryMovements(
   client: pg.PoolClient,
   scope: InventoryScope,
   userId: string,
-  input: readonly NewMovement[]
+  input: readonly NewMovement[],
+  opts: WriteOptions = {}
 ): Promise<WriteResult> {
   const items = await lockItems(client, scope, input.map((m) => m.itemId));
   const periods = await loadPeriods(client, scope.entityId);
@@ -121,6 +138,9 @@ export async function writeInventoryMovements(
   const seqs = new Map<string, number>();
   const replays = new Map<string, ReturnType<typeof replayItem>>();
 
+  // The cost of a sale is what the replay says as of its place in the history.
+  const planned = [];
+  const sales: CostedSale[] = [];
   for (const item of [...items.values()]) {
     const stored = await loadMovements(client, scope, item.id);
     let seq = nextSeq(stored);
@@ -131,11 +151,20 @@ export async function writeInventoryMovements(
       movementDate: m.date,
       value: m.kind === 'sale' ? '0' : (m.value ?? ''),
     }));
-    // The cost of a sale is what the replay says as of its place in the history.
     const costed = replayItem(item.formula, [...stored, ...fresh]);
+    const uncovered = new Map(costed.movements.map((c) => [c.id, c.uncoveredQuantity.toFixed(4)]));
     for (const m of fresh) {
-      const c = costed.movements.find((x) => x.id === m.id)!;
-      if (m.kind === 'sale') m.value = c.shouldValue.toFixed(2);
+      if (m.kind !== 'sale') continue;
+      m.value = costed.movements.find((x) => x.id === m.id)!.shouldValue.toFixed(2);
+      sales.push({ item, movement: m, value: m.value, uncovered: uncovered.get(m.id)! });
+    }
+    planned.push({ item, stored, fresh, seq, uncovered });
+  }
+  const costEntry = opts.postSaleCost && sales.length > 0 ? await opts.postSaleCost(sales) : null;
+
+  for (const { item, stored, fresh, seq, uncovered } of planned) {
+    for (const m of fresh) {
+      if (costEntry && m.kind === 'sale' && !new Decimal(m.value).isZero()) m.journalEntryId = costEntry;
       await client.query(
         `INSERT INTO inventory_movements (id, tenant_id, entity_id, item_id, seq, movement_date, kind, quantity, value, unit_cost,
                                           source_type, source_id, journal_entry_id, created_by, reverses_movement_id)
@@ -143,7 +172,7 @@ export async function writeInventoryMovements(
         [m.id, scope.tenantId, scope.entityId, item.id, m.seq, m.date, m.kind, m.quantity, m.value,
           m.sourceType ?? null, m.sourceId ?? null, m.journalEntryId ?? null, userId, m.reversesMovementId ?? null]
       );
-      result.movements.push({ id: m.id, itemId: item.id, kind: m.kind, value: m.value, uncovered: c.uncoveredQuantity.toFixed(4) });
+      result.movements.push({ id: m.id, itemId: item.id, kind: m.kind, value: m.value, uncovered: uncovered.get(m.id)! });
     }
 
     const replay = replayItem(item.formula, [...stored, ...fresh]);

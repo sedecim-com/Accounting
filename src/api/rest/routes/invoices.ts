@@ -165,6 +165,10 @@ router.post('/', declararRiesgoRuta({ riesgo: 'escritura', escribe: "invoices + 
 // here, atomically with the delivery fields. `issueInvoice` owns both halves
 // now — `markSent` is what separates delivering from merely issuing, and the
 // CLI's `invoice issue` passes it as false.
+// CONTRACT (MNE-001-1207): on an entity with inventory items, a line carrying
+// `item_id` also posts its cost of sales (an `invoice_cost` entry) in the same
+// transaction; an `item_id` that is no item of the entity answers 422 and
+// nothing is issued. The response body is unchanged.
 // `irreversible` y no `externo`: el nombre dice enviar, pero lo que hace es
 // EMITIR —la poliza de ingreso postea aqui— y marcar. No sale nada de la casa.
 router.post('/:id/send', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'journal_entries de ingreso y CxC POSTEADOS + invoices.status; NO transmite correo' }), requirePermission('invoices:send'), requireEntityAccess, validateBody(sendInvoiceSchema), asyncHandler(async (req: Request, res: Response) => {
