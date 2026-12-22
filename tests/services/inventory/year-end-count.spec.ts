@@ -79,13 +79,13 @@ describe('the panel key inventory_period_end_method', () => {
   });
 });
 
-describe('lleva_inventarios says that no sale posts its cost, and where the year-end adjustment is', () => {
+describe('lleva_inventarios says which sales post their cost, and where the year-end adjustment is', () => {
   it('in English and in Spanish', () => {
     const s = getPolicySpec('lleva_inventarios')!;
     expect(s.impact).toBe(t('policy.inventory_method.impact', {}, 'en'));
     expect(s.whatIDo).toBe(t('policy.inventory_method.what', {}, 'en'));
-    expect(s.impact).toMatch(/No sale posts its cost under any of the three: `annual inventory close` drafts/);
-    expect(t('policy.inventory_method.impact', {}, 'es')).toMatch(/Ninguna venta postea su costo en ninguna de las tres: `annual inventory close`/);
+    expect(s.impact).toMatch(/An entity that keeps no items posts no cost for a sale under any of the three: `annual inventory close` drafts/);
+    expect(t('policy.inventory_method.impact', {}, 'es')).toMatch(/Una entidad que no lleva artículos no postea el costo de ninguna venta en ninguna de las tres: `annual inventory close`/);
     for (const lang of ['en', 'es'] as const) {
       for (const key of ['impact', 'what', 'option.periodico'] as const) {
         expect(t(`policy.inventory_method.${key}`, {}, lang)).not.toMatch(/adjustment to the (counted inventory|count) is not posted|al (inventario contado|conteo) todavía no se postea/);
