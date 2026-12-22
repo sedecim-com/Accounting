@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js';
 import { query } from '../../../database/connection.js';
-import { ValidationError } from '../../../utils/errors.js';
+import { NotFoundError, ValidationError } from '../../../utils/errors.js';
 
 // ============================================================
 // IMSS IDSE Adapter — affiliation movements (movimientos afiliatorios)
@@ -42,6 +42,9 @@ export interface ImssMovement {
   baja_reason?: BajaReason;        // For baja
 }
 
+/** An id that is not a uuid is «not found», not a 22P02 from Postgres. */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function pad(v: string | number, n: number, left = false, fill = ' '): string {
   const s = String(v);
   if (s.length > n) return s.slice(0, n);
@@ -61,24 +64,33 @@ export async function generateIdseBatch(
   entityId: string,
   movements: ImssMovement[]
 ): Promise<{ content: string; record_count: number; batch_id: string }> {
+  // SECURITY: the tenant and the entity go inside the SQL of both reads
+  // (MNE-001-640, invariant 4 of AGENTS.md). An employee the scope does not
+  // reach refuses the whole batch as not found, before anything is written:
+  // the same answer as an id that does not exist, never a record left out.
+  if (!UUID_RE.test(entityId)) throw new NotFoundError('Legal entity', entityId);
   const entResult = await query<{ imss_registro_patronal: string | null }>(
-    `SELECT imss_registro_patronal FROM legal_entities WHERE id = $1`,
-    [entityId]
+    `SELECT imss_registro_patronal FROM legal_entities WHERE id = $1 AND tenant_id = $2`,
+    [entityId, tenantId]
   );
-  const rp = entResult.rows[0]?.imss_registro_patronal || '';
+  if (entResult.rows.length === 0) throw new NotFoundError('Legal entity', entityId);
+  const rp = entResult.rows[0].imss_registro_patronal || '';
 
   const records: string[] = [];
   for (const mov of movements) {
+    if (typeof mov.employee_id !== 'string' || !UUID_RE.test(mov.employee_id)) {
+      throw new NotFoundError('Employee', String(mov.employee_id));
+    }
     const empResult = await query<{
       nss: string; rfc: string; curp: string;
       first_name: string; last_name: string; second_last_name: string | null;
       sbc: string | null;
     }>(
       `SELECT nss, rfc, curp, first_name, last_name, second_last_name, sbc
-       FROM employees WHERE id = $1`,
-      [mov.employee_id]
+       FROM employees WHERE id = $1 AND tenant_id = $2 AND entity_id = $3`,
+      [mov.employee_id, tenantId, entityId]
     );
-    if (empResult.rows.length === 0) continue;
+    if (empResult.rows.length === 0) throw new NotFoundError('Employee', mov.employee_id);
     const e = empResult.rows[0];
 
     // The SBC is money: it stays a decimal string from the column to the

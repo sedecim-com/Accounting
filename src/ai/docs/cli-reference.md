@@ -2337,7 +2337,8 @@ Arguments:
   code                     account code or id
   pairs                    key=value: allow-manual, header, control-account,
                            require-subsidiary, currency, monetary,
-                           cash-flow-activity, iva-credit
+                           cash-flow-activity, income-statement-category,
+                           iva-credit
 
 Options:
   -e, --entity <idOrName>  legal entity to operate on (defaults to the active

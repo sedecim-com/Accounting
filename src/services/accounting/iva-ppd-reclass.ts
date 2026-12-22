@@ -9,6 +9,7 @@ import { sqlKeepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { filedReturnInForce } from '../fiscal/filed-returns.js';
 import { ValidationError } from '../../utils/errors.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
+import { atMinorUnit } from '../fx/conversion.js';
 
 // ============================================================
 // RECLASIFICACIÓN DEL IVA DE CFDI PPD MAL ACREDITADO.
@@ -215,15 +216,18 @@ export interface ResultadoReclasificacion {
 }
 
 /**
- * The part of a document's IVA that is still unpaid, at the ledger's scale.
+ * The part of a document's IVA that is still unpaid, as the entry posts it.
  *
- * ONE rounding, to the four decimals the entry is posted at (#95). Rounding to
- * cents first and posting at four left up to 0.005 per document in 1130 that
- * was never creditable: a hundred times the residue the four-decimal scale
- * allows, and one no later payment would clear.
+ * ONE rounding, to the figure the entry is posted at (#95): rounding once and
+ * posting another scale left the difference in 1130, never creditable.
+ * MNE-001-1006: since MNE-001-862 part 2g the ledger posts MXN to the cent
+ * and refuses a finer line, so that rounding is to the cent, half up.
+ * At four decimals 160 × 773.33 / 1,160 = 106.6662 was refused, and the
+ * reclass of a document paid in part posted nothing. Its payments release
+ * cents capped by what 1135 holds, so the 106.67 parked here is what they take.
  */
 export function unpaidShareOfIva(iva: string, unpaid: string, total: string): Decimal {
-  return new Decimal(iva).times(new Decimal(unpaid).dividedBy(total)).toDecimalPlaces(4);
+  return atMinorUnit(new Decimal(iva).times(new Decimal(unpaid).dividedBy(total)));
 }
 
 export interface OpcionesReclasificacion {
