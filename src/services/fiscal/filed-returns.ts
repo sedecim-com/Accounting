@@ -138,7 +138,7 @@ const ISO_MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
 /** DECIMAL(19,2): seventeen digits before the point and two after (migration 337). */
 const AMOUNT = /^\d{1,17}(\.\d{1,2})?$/;
 
-/** The UNIQUE constraints of migration 337 a filing can break, and the key that says each. */
+/** The UNIQUE constraints of migrations 337 and 407 a filing can break, and the key that says each. */
 const UNIQUE_KEYS: Readonly<Record<string, TranslationKey>> = {
   filed_tax_return_acknowledgement_once: 'filed_return.acknowledgement_taken',
   filed_tax_return_one_original: 'filed_return.original_exists',
@@ -411,7 +411,8 @@ async function readBalances(
 async function writeFiling(c: pg.PoolClient, scope: EntityScope, f: FiledReturnFiling): Promise<RecordedReturn> {
   const credits = (f.credits ?? []).map((x) => ({ ack: x.sourceAcknowledgement.trim(), amount: x.amount }));
   const replaces = f.replacesAcknowledgement?.trim();
-  const named = [...new Set([...credits.map((x) => x.ack), ...(replaces ? [replaces] : [])])];
+  const own = f.acknowledgementNumber.trim();
+  const named = [...new Set([own, ...credits.map((x) => x.ack), ...(replaces ? [replaces] : [])])];
 
   // Who and what the filing names, read in the same transaction it is written
   // in. Filed rows never change, so what is read here stays true.
@@ -473,6 +474,13 @@ async function writeFiling(c: pg.PoolClient, scope: EntityScope, f: FiledReturnF
   assertCreditsAvailable(f, credits, sources, balances);
   if (replaced) await assertAmendmentCoversUse(c, scope, f, balances);
 
+  // The same return typed twice also breaks the one original per month, and
+  // Postgres names whichever index is older: the number is the answer that
+  // does not send the person to file an amendment. A race still meets the UNIQUE.
+  if (byAck.has(own)) {
+    throw new ConflictError({ key: 'filed_return.acknowledgement_taken', params: { acknowledgement: own, period: f.period } });
+  }
+
   let id: string;
   try {
     const ins = await c.query<{ id: string }>(
@@ -485,7 +493,7 @@ async function writeFiling(c: pg.PoolClient, scope: EntityScope, f: FiledReturnF
         WHERE le.id = $1 AND le.tenant_id = $2
        RETURNING id`,
       [scope.entityId, scope.tenantId, f.obligation, `${f.period}-01`, replaced ? 'amended' : 'original',
-       replaced?.id ?? null, f.filedOn, f.acknowledgementNumber.trim(), f.captureLine?.trim() ?? null,
+       replaced?.id ?? null, f.filedOn, own, f.captureLine?.trim() ?? null,
        f.amountPayable ?? '0', f.balanceInFavor ?? '0', f.amountPaid ?? null, f.paidOn ?? null,
        f.recordedBy ?? null, f.withheldVatPayable ?? null]
     );

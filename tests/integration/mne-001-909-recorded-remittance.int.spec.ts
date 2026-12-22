@@ -103,6 +103,8 @@ describe('the recorded withholdings return', () => {
   }, 240_000);
 
   it('R1 · credits February with no flag, traced to its acuse; the same acuse typed changes nothing, another is refused', async () => {
+    // January's IVA went in the same submission, under the same number: it is not the remittance.
+    await file('2026-01', { obligation: 'iva_monthly', acknowledgementNumber: 'OP-SYN-RET01', amountPayable: '100.00', withheldVatPayable: undefined, amountPaid: '100.00', paidOn: '2026-12-01' });
     expect((await paper(2)).paid16, 'before it is recorded').toBe('0.0000 / 0.0000');
     await file('2026-01', { acknowledgementNumber: 'OP-SYN-RET01', amountPaid: '2067.00', paidOn: '2026-12-01' });
     const february = await paper(2);
