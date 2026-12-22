@@ -4,6 +4,9 @@
  * not resolve their accounts, speak by catalogue key. The Spanish twin prints,
  * byte for byte, what each site printed before; the texts below are written by
  * hand from those sites, with synthetic assets.
+ *
+ * MNE-001-846, part 8c: the reasons the plan skips an asset for, and what
+ * moved between the approved plan and the one of today.
  */
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
@@ -18,8 +21,8 @@ vi.mock('../../../src/services/policy/policy-service.js', async (importOriginal)
 }));
 
 import { query } from '../../../src/database/connection.js';
-import { leerPlanAprobado, planDeDepreciacion } from '../../../src/services/assets/depreciation-plan.js';
-import { ValidationError } from '../../../src/utils/errors.js';
+import { diferenciasContraPlan, leerPlanAprobado, planDeDepreciacion } from '../../../src/services/assets/depreciation-plan.js';
+import { ValidationError, textIn } from '../../../src/utils/errors.js';
 
 const POLICIES: Record<string, string> = {
   base_depreciacion: 'vida_util_nif',
@@ -158,5 +161,75 @@ describe('the run stopped by unresolved accounts', () => {
   it('one asset is singular in English', async () => {
     const e = await stopped([row(1, { cuenta_gasto: null }), row(2)]);
     expect(e.message).toMatch(/^1 asset of this run does not resolve its accounts against this entity's chart, /);
+  });
+});
+
+describe('why the plan skips an asset', () => {
+  const skipped = async (l: Ledger): Promise<Array<readonly [reason: string, en: string, es: string]>> => {
+    ledger(l);
+    const plan = await planDeDepreciacion('ent-1', 'p-3');
+    return plan.omitidos.map((o) => [o.motivo, textIn(o.detalle, 'en'), textIn(o.detalle, 'es')]);
+  };
+
+  it('each reason in the language of the reader, its code unchanged', async () => {
+    expect(
+      await skipped({
+        assets: [
+          row(1),
+          row(2),
+          row(3, { book_depreciation_method: 'units_of_production' }),
+          row(4, { depreciation_start_date: new Date(2026, 3, 1) }),
+          row(5, { depreciation_start_date: new Date(2024, 0, 1) }),
+          row(6, { salvage_value: '12000.0000' }),
+        ],
+        thisMonth: [
+          { asset_id: 'fa-1', schedule_type: 'tax', is_posted: true },
+          { asset_id: 'fa-2', schedule_type: 'book', is_posted: true },
+        ],
+      })
+    ).toEqual([
+      ['ya_corrido', 'its expense of Marzo 2026 is already in the ledger through the tax book',
+        'su gasto de Marzo 2026 ya está en el mayor por el libro tax'],
+      ['ya_corrido', 'it already has a book row for Marzo 2026', 'ya tiene renglón book de Marzo 2026'],
+      ['unidades_de_produccion',
+        'it depreciates by units, and the monthly run has nowhere to read the production of the period from',
+        'se deprecia por unidades y la corrida mensual no tiene de dónde leer la producción del periodo'],
+      ['aun_no_en_servicio', 'it enters service on 2026-04-01, after Marzo 2026',
+        'entra en servicio el 2026-04-01, después de Marzo 2026'],
+      ['vida_terminada', 'month 27 of a life of 12 months', 'mes 27 de una vida de 12 mes(es)'],
+      ['importe_cero', 'its row of the schedule is worth zero: there is no entry to make',
+        'el renglón del calendario vale cero: no hay asiento que hacer'],
+    ]);
+  });
+
+  it('the reason of a refusal written by key travels as that key', async () => {
+    const [[reason, en, es]] = await skipped({ assets: [row(7, { book_depreciation_method: 'macrs' })] });
+    expect(reason).toBe('sin_calendario');
+    expect(en).toMatch(/^MACRS depreciation needs the asset's recovery class/);
+    expect(es).toMatch(/^La depreciación MACRS necesita/);
+  });
+});
+
+describe('what moved between the approved plan and the one of today', () => {
+  it('the asset gone, the amount and the new asset, in both languages', async () => {
+    ledger({ assets: [row(1), row(2)] });
+    const today = await planDeDepreciacion('ent-1', 'p-3');
+    const moved = diferenciasContraPlan(
+      [
+        { asset_id: 'fa-1', asset_number: 'AF-2026-00001', depreciacion: '900.0000' },
+        { asset_id: 'fa-9', asset_number: 'AF-2026-00009', depreciacion: '500.0000' },
+      ],
+      today
+    );
+    expect(moved.map((m) => textIn(m, 'en'))).toEqual([
+      'AF-2026-00001: the plan said 900.0000 and it is now 1000.0000',
+      'AF-2026-00009 was in the approved plan and is no longer in the run',
+      'AF-2026-00002 (1000.0000) was not in the approved plan',
+    ]);
+    expect(moved.map((m) => textIn(m, 'es'))).toEqual([
+      'AF-2026-00001: el plan decía 900.0000 y ahora sale 1000.0000',
+      'AF-2026-00009 estaba en el plan aprobado y ya no entra en la corrida',
+      'AF-2026-00002 (1000.0000) no estaba en el plan aprobado',
+    ]);
   });
 });

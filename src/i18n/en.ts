@@ -1477,6 +1477,29 @@ export const EN = {
   'error.VALIDATION_ERROR.depreciation.account_is_header':
     '{asset}: the {role, select, expense {depreciation expense} other {accumulated depreciation}} account ({code}) is a header account and takes no postings',
   // ---- end of MNE-001-845 ----
+  // ---- MNE-001-846 · I9 by folder, part 8c: the registration's warnings, the plan's reasons for skipping and its differences (issue #1370) ----
+  // asset-service.ts: what `asset create` warns after the card. Amounts as stored.
+  'assets.asset.create.cost_not_posted':
+    'The cost of this asset is NOT in the ledger: the registration records the asset and posts nothing. The debit of {cost} to the asset account is missing; its credit depends on how it was paid (bank, accounts payable, or equity if it was contributed), and the registration cannot make that decision for you.',
+  /** `base` is the value of the policy; `convention`, of the other one. Never translated. */
+  'assets.asset.create.base_undecided':
+    'Depreciation runs on {base} because nobody has answered `base_depreciacion`: it is the declared default, not a choice of the firm.',
+  'assets.asset.create.convention_undecided':
+    'The start was set on {start} by the convention {convention}, which is the default of `convencion_primer_mes` and not a choice of the firm.',
+  // depreciation-plan.ts: after «<asset>: <reason code> — », one per asset with no row this month
+  /** `book` is `book` or `tax`, as the schedule stores it. */
+  'assets.depreciation.skip.posted_on_other_book': 'its expense of {period} is already in the ledger through the {book} book',
+  'assets.depreciation.skip.already_run': 'it already has a {book} row for {period}',
+  'assets.depreciation.skip.units_of_production':
+    'it depreciates by units, and the monthly run has nowhere to read the production of the period from',
+  'assets.depreciation.skip.not_in_service': 'it enters service on {date}, after {period}',
+  'assets.depreciation.skip.life_ended': 'month {month} of a life of {life, plural, one {# month} other {# months}}',
+  'assets.depreciation.skip.zero_amount': 'its row of the schedule is worth zero: there is no entry to make',
+  // depreciation-plan.ts: the list inside assets.depreciation.plan_changed
+  'assets.depreciation.plan_diff.gone': '{asset} was in the approved plan and is no longer in the run',
+  'assets.depreciation.plan_diff.amount': '{asset}: the plan said {approved} and it is now {now}',
+  'assets.depreciation.plan_diff.new': '{asset} ({amount}) was not in the approved plan',
+  // ---- end of MNE-001-846 ----
   // ---- MNE-001-881 · units of production: refused at registration, skipped by the run (issue #1069) ----
   /** `asset create`: `book` says which of the two methods asked for it, `book` or `tax`. */
   'error.VALIDATION_ERROR.asset.units_of_production_unsupported':

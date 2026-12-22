@@ -1233,6 +1233,24 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.depreciation.account_is_header':
     '{asset}: la cuenta de {role, select, expense {gasto por depreciación} other {depreciación acumulada}} ({code}) es de encabezado y no admite movimientos',
   // ---- end of MNE-001-845 ----
+  // ---- MNE-001-846 · I9 by folder, part 8c: the registration's warnings, the plan's reasons for skipping and its differences; see en.ts ----
+  'assets.asset.create.cost_not_posted':
+    'El costo de este activo NO está en el mayor: el alta registra el bien y no postea. Falta el cargo de {cost} a la cuenta de activo; el abono depende de cómo se pagó (banco, cuentas por pagar o capital si fue aportación) y esa es una decisión que el alta no puede tomar por ti.',
+  'assets.asset.create.base_undecided':
+    'Rige la depreciación {base} porque nadie ha contestado `base_depreciacion`: es el defecto declarado, no una elección del despacho.',
+  'assets.asset.create.convention_undecided':
+    'El arranque se fijó en {start} por la convención {convention}, que es el defecto de `convencion_primer_mes` y no una elección del despacho.',
+  'assets.depreciation.skip.posted_on_other_book': 'su gasto de {period} ya está en el mayor por el libro {book}',
+  'assets.depreciation.skip.already_run': 'ya tiene renglón {book} de {period}',
+  'assets.depreciation.skip.units_of_production':
+    'se deprecia por unidades y la corrida mensual no tiene de dónde leer la producción del periodo',
+  'assets.depreciation.skip.not_in_service': 'entra en servicio el {date}, después de {period}',
+  'assets.depreciation.skip.life_ended': 'mes {month} de una vida de {life} mes(es)',
+  'assets.depreciation.skip.zero_amount': 'el renglón del calendario vale cero: no hay asiento que hacer',
+  'assets.depreciation.plan_diff.gone': '{asset} estaba en el plan aprobado y ya no entra en la corrida',
+  'assets.depreciation.plan_diff.amount': '{asset}: el plan decía {approved} y ahora sale {now}',
+  'assets.depreciation.plan_diff.new': '{asset} ({amount}) no estaba en el plan aprobado',
+  // ---- end of MNE-001-846 ----
   // ---- MNE-001-881 · units of production: refused at registration, skipped by the run; see en.ts ----
   'error.VALIDATION_ERROR.asset.units_of_production_unsupported':
     'El método de depreciación {book, select, tax {fiscal} other {contable}} todavía no puede ser units_of_production: nada captura la producción del periodo, así que la corrida mensual no podría calcular un solo renglón de este activo. Elige otro método (straight_line cuando no se indica ninguno). No se registró nada.',

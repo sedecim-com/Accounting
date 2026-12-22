@@ -202,6 +202,21 @@ describe('I8.5 · depreciation run speaks by key', () => {
     );
   });
 
+  // MNE-001-846 (#1370): the reason after the code is a key, or prose when the error had none.
+  it('why an asset is skipped reads in the language of the session', async () => {
+    const [press] = testPlan().omitidos;
+    vi.mocked(planModule.planDeDepreciacion).mockResolvedValue(testPlan({ omitidos: [
+      press,
+      { ...press, asset_number: 'AF-2026-00010', motivo: 'vida_terminada', pendiente: false,
+        detalle: { key: 'assets.depreciation.skip.life_ended', params: { month: 13, life: 12 } } },
+    ] }));
+    const r = await cli(RUN);
+    expect(r.err).toContain('  · AF-2026-00009 Torno: unidades_de_produccion — no production captured\n');
+    expect(r.err).toContain('  · AF-2026-00010 Torno: vida_terminada — month 13 of a life of 12 months\n');
+    setLanguage('es');
+    expect((await cli(RUN)).err).toContain('  · AF-2026-00010 Torno: vida_terminada — mes 13 de una vida de 12 mes(es)\n');
+  });
+
   it('the same run in Spanish, with its plurals and its declared default', async () => {
     vi.mocked(planModule.planDeDepreciacion).mockResolvedValue(
       testPlan({ pendientes: 2, faltante_al_cierre: { politica: 'avisar', definida: false } })
@@ -276,14 +291,26 @@ describe('I8.5 · depreciation post speaks by key', () => {
   it('a plan that moved since its approval is a conflict, in both languages', async () => {
     const file = join(tmpdir(), 'mne-222-approved-plan.json');
     writeFileSync(file, '[]');
-    vi.mocked(planModule.diferenciasContraPlan).mockReturnValue(['A-1: 2000.0000 -> 2083.3333']);
+    vi.mocked(planModule.diferenciasContraPlan).mockReturnValue([
+      { key: 'assets.depreciation.plan_diff.amount', params: { asset: 'A-1', approved: '2000.0000', now: '2083.3333' } },
+      { key: 'assets.depreciation.plan_diff.gone', params: { asset: 'A-2' } },
+    ]);
     const r = await cli([...POST, '--file', file]);
     const e = r.errs[0] as CliError;
     expect(e.message).toBe(
       `The plan approved in ${file} no longer matches what the run would do today, so nothing is posted: ` +
-        'A-1: 2000.0000 -> 2083.3333. Run `depreciation run` again, review the new plan and post against that one.'
+        'A-1: the plan said 2000.0000 and it is now 2083.3333; A-2 was in the approved plan and is no longer in the run. ' +
+        'Run `depreciation run` again, review the new plan and post against that one.'
     );
-    expect(e.localized('es')).toContain('ya no corresponde a lo que la corrida haría hoy');
+    // The --json envelope reads `params`: the list in English there, whoever reads (MNE-001-846).
+    expect(e.params.differences).toBe(
+      'A-1: the plan said 2000.0000 and it is now 2083.3333; A-2 was in the approved plan and is no longer in the run'
+    );
+    const spanish = e.localized('es');
+    expect(spanish).toContain('ya no corresponde a lo que la corrida haría hoy');
+    expect(spanish).toContain(
+      'A-1: el plan decía 2000.0000 y ahora sale 2083.3333; A-2 estaba en el plan aprobado y ya no entra en la corrida.'
+    );
   });
 
   it('the policy refuses to post while an asset owes its row', async () => {
@@ -445,6 +472,22 @@ describe('I8.5 · asset create speaks by key', () => {
     setLanguage('es');
     const spanish = await cli(args);
     expect(spanish.err).toContain('Ensayo: la transacción se deshizo. No se creó ningún activo.');
+  });
+
+  // MNE-001-846 (#1370): the warnings the registration returns are keys.
+  it('a warning of the registration reads in the language of the session', async () => {
+    const card = await vi.mocked(crearActivo)('ent-1', {} as never, 'u-1');
+    const warned = { ...card, avisos: [{ key: 'assets.asset.create.base_undecided', params: { base: 'vida_util_nif' } }] } as const;
+    vi.mocked(crearActivo).mockResolvedValueOnce(warned as never).mockResolvedValueOnce(warned as never);
+    const args = ['asset', 'create', 'Servidor', '--entity', 'ent-1', '--category', 'Equipo de Cómputo',
+      '--cost', '100000', '--acquired', '2026-03-20', '--capitalized', 'yes', '--dry-run'];
+    expect((await cli(args)).err).toContain(
+      '  ⚠ Depreciation runs on vida_util_nif because nobody has answered `base_depreciacion`: it is the declared default, not a choice of the firm.\n'
+    );
+    setLanguage('es');
+    expect((await cli(args)).err).toContain(
+      '  ⚠ Rige la depreciación vida_util_nif porque nadie ha contestado `base_depreciacion`: es el defecto declarado, no una elección del despacho.\n'
+    );
   });
 });
 
