@@ -1,10 +1,12 @@
 import type pg from 'pg';
+import type { BorderRegion } from '../jurisdiction/border-region.js';
 import Decimal from 'decimal.js';
 import { getClient } from '../../database/connection.js';
 import { queryEntriesMovingAccounts, queryEntriesNetOnAccounts, type EntryNetRow } from '../reporting/report-service.js';
 import { rangoDelMes, type Hallazgo } from '../sat/diot/index.js';
 import {
   buildIvaWorkpaper,
+  hasAmount,
   type DocumentContribution,
   type FilingRounding,
   type IvaWorkpaper,
@@ -104,6 +106,8 @@ export interface TracedLine {
   key: string;
   cents: string;
   whole: string;
+  /** Lines at 8 % with an amount: the border region the entity declared, when it applies in the month (MNE-001-1201). */
+  region?: BorderRegion;
   source: LineSource;
 }
 
@@ -312,7 +316,9 @@ async function ivaSection(client: pg.PoolClient, o: FilingWorkpaperOptions, wp: 
     } else {
       source = { kind: 'derived', accounts: [], entries: [] };
     }
-    lines.push({ key: l.key, cents: l.cents, whole: l.whole, source });
+    const at8 = /^(charged|creditable)\.tasa8\./.exec(l.key)?.[1] as 'charged' | 'creditable' | undefined;
+    const region = at8 && hasAmount(wp.figures[at8].tasa8) ? wp.borderRegion.ofMonth : null;
+    lines.push({ key: l.key, cents: l.cents, whole: l.whole, ...(region ? { region } : {}), source });
   }
 
   const ledgerTieOut: FormSection['ledgerTieOut'] = [];
@@ -347,6 +353,13 @@ async function ivaSection(client: pg.PoolClient, o: FilingWorkpaperOptions, wp: 
       ivaPaid: pr?.paid ?? null,
       creditable: pr?.creditable ?? null,
     },
+    // MNE-001-1201 · Only with something at 8 %: the paper of an entity outside the border says nothing of it.
+    ...(hasAmount(wp.figures.charged.tasa8) || hasAmount(wp.figures.creditable.tasa8) ? { border_region: {
+      region: wp.borderRegion.ofMonth,
+      declared: wp.borderRegion.declared?.region ?? null,
+      declaredFrom: wp.borderRegion.declared?.from ?? null,
+      rule: 'Border decrees, DOF 31-12-2018 and 30-12-2020: a credit of 50 % of the LIVA art. 1 rate',
+    } } : {}),
     // MNE-001-909 · Only under after_remittance: under payment_month the paper is the one before the key.
     ...(wp.withheldVat.value === 'after_remittance' ? { withheld_vat: {
       policy: wp.withheldVat.key,
