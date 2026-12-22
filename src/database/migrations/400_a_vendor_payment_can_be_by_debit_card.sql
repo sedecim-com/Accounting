@@ -1,5 +1,5 @@
 -- ============================================================
--- 410 · A VENDOR PAYMENT CAN BE BY DEBIT CARD (#1394, MNE-001-959)
+-- 400 · A VENDOR PAYMENT CAN BE BY DEBIT CARD (#1394, MNE-001-959)
 --
 -- The closed list of vendor_payments.payment_method (002:122-123) had no
 -- 'debit_card', while customer_payments has always admitted it (002:283-285,
