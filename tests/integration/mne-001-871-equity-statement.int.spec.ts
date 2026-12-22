@@ -1,7 +1,7 @@
 import { describe, it, expect, afterAll, vi } from 'vitest';
 import { Command } from 'commander';
 import {
-  acceptSealOverUnsealedMonths, closeOverEarlierOpenPeriods, crearInquilino, type Fixture,
+  sealYearWithoutAttestations, acceptSealOverUnsealedMonths, closeOverEarlierOpenPeriods, crearInquilino, type Fixture,
 } from './helpers/tenant-fixture.js';
 import { closeDatabase, enterTenant, query } from '../../src/database/connection.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
@@ -79,6 +79,7 @@ async function dividendsPayable(f: Fixture): Promise<string> {
 async function closeYear(f: Fixture): Promise<void> {
   await acceptSealOverUnsealedMonths(f);
   await closeOverEarlierOpenPeriods(f);
+  await sealYearWithoutAttestations(f);
   await softClosePeriod(f.periodos[12], f.entityId, f.userId);
   await hardClosePeriod(f.periodos[12], f.entityId, f.userId, 'year-end close');
 }
