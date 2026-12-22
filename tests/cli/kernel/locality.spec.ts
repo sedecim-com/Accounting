@@ -231,6 +231,8 @@ describe('the locality baseline', () => {
       'inventory opening record': local({ remote: 'server' }),
       // MNE-001-1206 (#1464): it writes the database only.
       'inventory receipt record': local({ remote: 'server' }),
+      // MNE-001-849: a new leaf declares its locality. It only writes the database, and takes no file.
+      'ptu accrue': local({ remote: 'server' }),
       init: local({ interactive: true }),
       // MNE-001-306 · they read and write the database only; import reads the CSV the caller supplies.
       'inpc check': local({ remote: 'server', file_outputs: ['output'] }),

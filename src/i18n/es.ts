@@ -2214,7 +2214,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.monthly_ptu_accrual.question':
     '¿El despacho provisiona la PTU cada mes o sólo al cierre del ejercicio?',
   'policy.monthly_ptu_accrual.impact':
-    'Una provisión mensual de PTU necesita una ESTIMACIÓN de la utilidad fiscal del año, que es un juicio. Provisionar sólo al cierre deja once meses sin el cargo y un duodécimo que lo lleva todo.',
+    'Una provisión mensual de PTU necesita una ESTIMACIÓN de la utilidad fiscal del año, y con ella de su PTU, que es un juicio: con si, `ptu accrue` propone cada mes 1/12 de la estimación del despacho y `ptu close` registra la diferencia al cierre. Provisionar sólo al cierre deja once meses sin el cargo y un duodécimo que lo lleva todo.',
   'policy.monthly_ptu_accrual.rationale':
     'Un devengo mensual de PTU descansa en la estimación de una cifra que no existirá hasta la declaración anual, y una provisión construida sobre una suposición es peor que una ausencia revelada: parece una medición. El despacho que tiene un pronóstico confiable la activa y se hace cargo de la estimación.',
   'policy.monthly_ptu_accrual.why':
@@ -9121,6 +9121,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.ptu.close.footer':
     'La base son los ingresos acumulables menos las deducciones autorizadas menos lo no deducible de los pagos exentos; no se restan la PTU pagada ni las pérdidas pendientes (LISR art. 9).\n' +
     'El borrador registra la PTU menos lo que el ejercicio ya abonó a la provisión de PTU, y no postea nada: revísalo y corre `mnemosine entry post`.\n' +
+    'Un devengo mensual de `mnemosine ptu accrue` cuenta una vez posteado, uno revertido no cuenta, y el cierre se niega mientras uno del ejercicio siga sin postear.\n' +
     'La PTU es bruta de los topes por trabajador de la LFT art. 127 fr. VIII salvo que --capped-amount dé la cifra después de ellos, con su fuente en --cap-source; la clave del panel ptu_provision_cap puede exigirla.\n' +
     '\nEjemplos:\n' +
     '  Ver la PTU de 2026 sin escribir nada:\n' +
@@ -9166,6 +9167,30 @@ export const ES: Record<keyof typeof EN, string> = {
   'ptu.allocate.finding.history_incomplete': 'El mayor no tiene corridas pagadas desde {from}: el promedio de tres años de la LFT art. 127 fr. VIII sólo lee la PTU pagada con este sistema, así que el tope de un trabajador puede ser mayor que el que se muestra.',
   'error.VALIDATION_ERROR.ptu.allocate.no_close': 'La PTU de {year} no tiene póliza viva: corre primero `mnemosine ptu close --year {year}` y la hoja reparte la PTU que propone. No se leyó nada.',
   'error.VALIDATION_ERROR.ptu.allocate.unknown_worker': '{workers}: ningún trabajador con ese número cobró salario en {year} en una corrida aprobada de esta entidad. No se leyó nada.',
+  // ==== MNE-001-849 · the monthly PTU (issue #111) ====
+  'help.ptu.accrue.description': 'Propone un mes de la PTU: 1/12 de la estimación del despacho de la PTU del ejercicio, cuando la clave del panel provision_ptu_mensual es si',
+  'help.ptu.accrue.option.period': 'mes a devengar (AAAA-MM)',
+  'help.ptu.accrue.option.estimated_ptu': 'la estimación del despacho de la PTU de todo el ejercicio, al centavo; el borrador registra 1/12 de ella',
+  'help.ptu.accrue.footer':
+    'La estimación es del despacho, como dice la clave del panel provision_ptu_mensual: aquí nada la calcula. Con la clave en no (la de omisión) el comando se niega.\n' +
+    'El borrador carga el gasto de PTU (rol ptu_gasto) y abona la provisión de PTU (rol provision_ptu), con fecha del último día del mes, y no postea nada: revísalo y corre `mnemosine entry post`.\n' +
+    'Un borrador por mes: la misma estimación lo encuentra, otra se niega hasta que se anule o se revierta. Al cierre, `mnemosine ptu close` registra la PTU del ejercicio menos lo que provisionaron los meses posteados.\n' +
+    '\nEjemplos:\n' +
+    '  Ver la doceava parte de una estimación de 96,000.00 sin escribir nada:\n' +
+    '    mnemosine ptu accrue --period 2026-03 --estimated-ptu 96000 --dry-run\n' +
+    '  Proponerla:\n' +
+    '    mnemosine ptu accrue --period 2026-03 --estimated-ptu 96000',
+  'ptu.accrue.period_invalid': '--period "{value}" no es válido: usa el año y el mes como AAAA-MM, de {min} a {max}. No se escribió nada.',
+  'ptu.accrue.estimate_invalid': '--estimated-ptu "{value}" no es válido: usa la PTU del ejercicio al centavo, cero o más, con hasta quince dígitos antes del punto y dos decimales. No se escribió nada.',
+  'ptu.accrue.dry_run': 'Ensayo: éste es el borrador que dejaría el mes; no se escribió nada.',
+  'ptu.accrue.proposed': 'Borrador {entry} en {period}. No se posteó nada: revísalo y luego `mnemosine entry post {entry}`.',
+  'ptu.accrue.exists': 'La PTU de {period} con esta estimación ya es la póliza {entry} ({status}). No se escribió nada.',
+  'ptu.accrue.nothing_to_propose': 'Una estimación de cero no devenga nada este mes. No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.monthly_off': 'El despacho registra la PTU sólo al cierre: provision_ptu_mensual está en no, así que {period} no devenga nada. Para provisionarla cada mes sobre tu estimación, contesta `mnemosine pending define provision_ptu_mensual si`. No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.no_month_period': '{period} no tiene un periodo mensual abierto de esta entidad donde quepa el borrador. No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.other_estimate_draft': 'La PTU de {period} ya es el borrador {entry}, con otra estimación. Anúlalo (`mnemosine entry void {entry}`) y vuelve a correr esto. No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.other_estimate_posted': 'La PTU de {period} ya está posteada como {entry}, con otra estimación. Reviértela (`mnemosine entry reverse {entry}`) y vuelve a correr esto. No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.monthly_drafts_open': 'Hay devengos mensuales de la PTU de {year} sin postear: {entries}. El cierre cuenta sólo lo que el ejercicio posteó a la provisión, así que postéalos o anúlalos primero. No se escribió nada.',
   // ==== MNE-001-300 · annual income-tax close (issue #111) ====
   'help.annual.income_tax.description': 'El impuesto sobre la renta del ejercicio (LISR art. 9, NIF D-4)',
   'help.annual.income_tax.close.description': 'Propone el ISR causado del ejercicio como borrador para revisión, desde el resultado fiscal con su fuente',
