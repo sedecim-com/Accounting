@@ -10010,6 +10010,9 @@ export const EN = {
     '{asset}: its sale of {sale_date} with CFDI {cfdi} ({vat} of VAT, entry {sale_entry}) was undone by `asset restore` on {restore_date} (entry {restore_entry}). Under {key} = sale_month this paper no longer counts it: if this month\'s return was filed with it, it needs a complementary return (CFF art. 32). The ledger keeps it in this month, and the tie-out names it.',
   'filing.workpaper.asset_sale.finding_undone_restore_month':
     '{asset}: `asset restore` on {restore_date} (entry {restore_entry}) undid its sale of {sale_date} with CFDI {cfdi} ({vat} of VAT). Under {key} = sale_month this paper takes nothing out: the month of the sale no longer counts it. The ledger took it out of 2120 with the restore, and the tie-out names it.',
+  // MNE-001-1062 · IVA-WP-ASSET-SALE-CFDI-OTHER-MONTH: `counted_in` is the YYYY-MM of the disposal entry.
+  'filing.workpaper.asset_sale.finding_cfdi_other_month':
+    '{asset}: this paper counts the {vat} of VAT of its sale in {counted_in}, the month of its disposal ({sale_date}, entry {sale_entry}), and its CFDI {cfdi} is dated {cfdi_date}. That VAT is caused when the price is collected (LIVA arts. 1o.-B and 11), not on the date of the CFDI: check the day it was collected. If it was in {counted_in}, there is nothing to correct. If it was in another month, the VAT belongs to the return of that month, and this paper does not move it: declare it there and not here, with a complementary return for a month already filed (CFF art. 32).',
   // ==== end of MNE-001-909 ====
   // ==== Decision review #1505 · the provisional ISR leaves out the book gain on an asset sale ====
   'filing.workpaper.isr.finding_asset_sale_fiscal_gain':
