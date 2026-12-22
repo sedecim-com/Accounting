@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { loadConfig } from '@anthropic-ai/sdk/core/credentials.js';
 import {
   credentialState,
   isLoopbackUrl,
@@ -205,7 +206,8 @@ describe('credentialState — the Anthropic SDK\'s own sources', () => {
   const configDir = () => path.join(home, '.config', 'anthropic');
   const signIn = (root: string, profile = 'default') => {
     fs.mkdirSync(path.join(root, 'configs'), { recursive: true });
-    fs.writeFileSync(path.join(root, 'configs', `${profile}.json`), '{"authentication":{"type":"user_oauth"}}');
+    // Owner-only, as `ant auth login` leaves it, whatever the umask of whoever runs the suite.
+    fs.writeFileSync(path.join(root, 'configs', `${profile}.json`), '{"authentication":{"type":"user_oauth"}}', { mode: 0o600 });
   };
   const federation = { ANTHROPIC_FEDERATION_RULE_ID: 'fdrl_fake', ANTHROPIC_ORGANIZATION_ID: 'org-fake' };
 
@@ -332,7 +334,7 @@ describe('credentialState — the Anthropic SDK\'s own sources', () => {
     const fromEnv = credentialState(anthropic(), { cwd, home, env: { HOME: home, ANTHROPIC_PROFILE: 'work' } });
     expect(fromEnv.source).toMatchObject({ sdk: { via: 'profile', profile: 'work' } });
 
-    fs.writeFileSync(path.join(configDir(), 'active_config'), 'work\n');
+    fs.writeFileSync(path.join(configDir(), 'active_config'), 'work\n', { mode: 0o600 });
     const fromFile = credentialState(anthropic(), { cwd, home, env: { HOME: home } });
     expect(fromFile.source).toMatchObject({ sdk: { via: 'profile', profile: 'work' } });
 
@@ -341,12 +343,149 @@ describe('credentialState — the Anthropic SDK\'s own sources', () => {
     expect(ghost.source.kind).toBe('missing');
   });
 
-  it('a profile name the SDK refuses is no source', () => {
-    signIn(configDir());
-    for (const name of ['..', 'a/b', 'bad name']) {
-      const s = credentialState(anthropic(), { cwd, home, env: { HOME: home, ANTHROPIC_PROFILE: name } });
-      expect(s.source.kind, name).toBe('missing');
-    }
+  // The names and files of a signed-in profile, answered by this module and by
+  // the installed SDK's own loadConfig over the same temporary HOME: the two
+  // must agree, so a case here cannot drift from the SDK unseen.
+  describe('a signed-in profile, side by side with the installed SDK', () => {
+    const state = (over: NodeJS.ProcessEnv = {}, platform?: NodeJS.Platform) =>
+      credentialState(anthropic(), { cwd, home, platform, env: { HOME: home, ...over } });
+    /** The SDK's answer: `signed in` for a config it loaded, `none`, or the error it threw. */
+    const sdkAnswer = async (over: Record<string, string> = {}): Promise<string> => {
+      for (const name of Object.keys(process.env)) if (name.startsWith('ANTHROPIC_')) vi.stubEnv(name, '');
+      vi.stubEnv('XDG_CONFIG_HOME', '');
+      vi.stubEnv('HOME', home);
+      for (const [name, value] of Object.entries(over)) vi.stubEnv(name, value);
+      try {
+        return (await loadConfig()) ? 'signed in' : 'none';
+      } catch (err) {
+        return `${(err as Error).name}: ${(err as Error).message}`;
+      }
+    };
+    const profileFile = (profile = 'default') => path.join(configDir(), 'configs', `${profile}.json`);
+    const activeConfig = () => path.join(configDir(), 'active_config');
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      vi.restoreAllMocks();
+    });
+
+    it('a name with any character a file name may hold is a profile; a path or a hidden character is not', async () => {
+      for (const name of ['work', 'bad name', 'año', 'a:b', 'con', '..']) {
+        signIn(configDir(), name);
+        expect(state({ ANTHROPIC_PROFILE: name }).source, name).toMatchObject({ sdk: { via: 'profile', profile: name } });
+        expect(await sdkAnswer({ ANTHROPIC_PROFILE: name }), name).toBe('signed in');
+      }
+      // Each of these would find a file if the name were taken as it comes.
+      fs.mkdirSync(path.join(configDir(), 'configs', 'a'));
+      fs.writeFileSync(profileFile('a/b'), '{"authentication":{"type":"user_oauth"}}');
+      for (const name of ['a/b', 'a\u202eb', 'a\u0007b', 'a\u2028b']) {
+        if (!name.includes('/')) signIn(configDir(), name);
+        expect(state({ ANTHROPIC_PROFILE: name }).source.kind, JSON.stringify(name)).toBe('missing');
+        expect(await sdkAnswer({ ANTHROPIC_PROFILE: name }), JSON.stringify(name)).toMatch(/not a path this module accepts/);
+      }
+    });
+
+    it('on Windows a name that means a device, a short name or a path is refused too', () => {
+      const root = path.join(home, 'Anthropic');
+      const kind = (name: string) => state({ APPDATA: home, ANTHROPIC_PROFILE: name }, 'win32').source.kind;
+      for (const name of ['work', 'bad name', 'console']) {
+        signIn(root, name);
+        expect(kind(name), name).toBe('anthropic');
+      }
+      for (const name of ['con', 'NUL', 'com1.x', 'a:b', 'LONGNA~1', 'a\\b']) {
+        signIn(root, name);
+        expect(kind(name), name).toBe('missing');
+      }
+    });
+
+    it('a profile file that others can change is no source, and one they can only read is', async () => {
+      signIn(configDir());
+      for (const mode of [0o600, 0o644, 0o444, 0o755]) {
+        fs.chmodSync(profileFile(), mode);
+        expect(state().source, mode.toString(8)).toMatchObject({ sdk: { via: 'profile', profile: 'default' } });
+        expect(await sdkAnswer(), mode.toString(8)).toBe('signed in');
+      }
+      for (const mode of [0o620, 0o602, 0o664, 0o666]) {
+        fs.chmodSync(profileFile(), mode);
+        const s = state();
+        expect(s.source.kind, mode.toString(8)).toBe('missing');
+        expect(s.ready).toBe(false);
+        expect(await sdkAnswer(), mode.toString(8)).toMatch(
+          /^CredentialsError: failed to read config file: owner or permissions are too open/
+        );
+      }
+    });
+
+    it('an active_config that others can change is no source, even with a sound profile file', async () => {
+      signIn(configDir());
+      fs.writeFileSync(activeConfig(), 'default\n');
+      fs.chmodSync(activeConfig(), 0o644);
+      expect(state().source.kind).toBe('anthropic');
+      expect(await sdkAnswer()).toBe('signed in');
+
+      fs.chmodSync(activeConfig(), 0o666);
+      expect(state().source.kind).toBe('missing');
+      expect(await sdkAnswer()).toMatch(/^CredentialsError: .*too open/);
+      // ANTHROPIC_PROFILE names the profile, so active_config is not read.
+      expect(state({ ANTHROPIC_PROFILE: 'default' }).source.kind).toBe('anthropic');
+      expect(await sdkAnswer({ ANTHROPIC_PROFILE: 'default' })).toBe('signed in');
+    });
+
+    it('a link counts by the file it leads to', async () => {
+      const target = path.join(home, 'mounted.json');
+      fs.writeFileSync(target, '{"authentication":{"type":"user_oauth"}}');
+      fs.mkdirSync(path.join(configDir(), 'configs'), { recursive: true });
+      fs.symlinkSync(target, profileFile());
+      fs.chmodSync(target, 0o600);
+      expect(state().source.kind).toBe('anthropic');
+      expect(await sdkAnswer()).toBe('signed in');
+      fs.chmodSync(target, 0o666);
+      expect(state().source.kind).toBe('missing');
+      expect(await sdkAnswer()).toMatch(/too open/);
+    });
+
+    it('a directory or a file over the size cap in its place is no source', async () => {
+      signIn(configDir());
+      fs.truncateSync(profileFile(), 1024 * 1024 + 1);
+      expect(state().source.kind).toBe('missing');
+      expect(await sdkAnswer()).toMatch(/larger than the limit/);
+      fs.rmSync(profileFile());
+      fs.mkdirSync(profileFile());
+      expect(state().source.kind).toBe('missing');
+      expect(await sdkAnswer()).toMatch(/not a regular file/);
+    });
+
+    it("another user's file is no source unless this process is root", async () => {
+      signIn(configDir());
+      // As root the file is root's, which everyone trusts: give it to someone else.
+      if (process.geteuid?.() === 0) fs.chownSync(profileFile(), 12345, 12345);
+      const euid = vi.spyOn(process as Required<Pick<NodeJS.Process, 'geteuid'>>, 'geteuid');
+      euid.mockReturnValue(54321);
+      expect(state().source.kind).toBe('missing');
+      expect(await sdkAnswer()).toMatch(/It belongs to uid \d+/);
+      euid.mockReturnValue(0);
+      expect(state().source.kind).toBe('anthropic');
+      expect(await sdkAnswer()).toBe('signed in');
+    });
+
+    it("a file of root's is trusted, and one this user cannot read is no source", () => {
+      signIn(configDir());
+      const own = fs.statSync(profileFile());
+      vi.spyOn(process as Required<Pick<NodeJS.Process, 'geteuid'>>, 'geteuid').mockReturnValue(54321);
+      vi.spyOn(fs, 'statSync').mockReturnValue(Object.assign(own, { uid: 0 }));
+      expect(state({ ANTHROPIC_PROFILE: 'default' }).source.kind).toBe('anthropic');
+      vi.spyOn(fs, 'accessSync').mockImplementation(() => {
+        throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+      });
+      expect(state({ ANTHROPIC_PROFILE: 'default' }).source.kind).toBe('missing');
+    });
+
+    it('on Windows neither the owner nor the mode counts, as in the SDK', () => {
+      const root = path.join(home, 'Anthropic');
+      signIn(root);
+      fs.chmodSync(path.join(root, 'configs', 'default.json'), 0o666);
+      expect(state({ APPDATA: home }, 'win32').source.kind).toBe('anthropic');
+    });
   });
 
   it('a Windows root: APPDATA/Anthropic, else USERPROFILE/AppData/Roaming/Anthropic, and never HOME', () => {
@@ -397,7 +536,7 @@ describe('credentialState — the Anthropic SDK\'s own sources', () => {
     expect(credentialState(anthropic(), { cwd, home, env: all }).source).toMatchObject({ sdk: { via: 'auth_token' } });
     const { ANTHROPIC_AUTH_TOKEN: _t, ...noToken } = all;
     expect(credentialState(anthropic(), { cwd, home, env: noToken }).source).toMatchObject({ sdk: { via: 'custom_header' } });
-    // SDK 1.x (core/credentials.js:108-137): federation from the environment comes
+    // SDK 1.x (core/credentials.js:96-125): federation from the environment comes
     // before the active profile, unless ANTHROPIC_PROFILE names one.
     expect(credentialState(anthropic(), { cwd, home, env: { HOME: home, ...federation, ANTHROPIC_IDENTITY_TOKEN: 'fake' } }).source)
       .toMatchObject({ sdk: { via: 'federation' } });

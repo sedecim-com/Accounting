@@ -36,7 +36,7 @@ import type { LlmSession } from './providers/types.js';
 import { MissingProviderCredentialError, type IngestThresholds } from './providers/config.js';
 import { CredentialHelperError } from './providers/credential-helper.js';
 import type { DraftCreatedInfo } from './tools/observer.js';
-import { classifyProviderError } from './providers/failover.js';
+import { classifyProviderError, isAnthropicCredentialsError } from './providers/failover.js';
 
 // ============================================================
 // CFDI BATCH INGEST (phase 4)
@@ -161,7 +161,7 @@ export function isProviderUnavailable(err: unknown): boolean {
   }
   const category = classifyProviderError(err);
   if (category === 'auth' || category === 'billing') return true;
-  return /could not resolve authentication method/i.test(String((err as Error)?.message ?? err));
+  return isAnthropicCredentialsError(err);
 }
 
 /**
