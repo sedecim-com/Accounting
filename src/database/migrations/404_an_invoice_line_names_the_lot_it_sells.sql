@@ -28,6 +28,11 @@
 -- `credit_note_returns` is not: what a sale used is the movement's.
 -- `inventory_movements` stays append-only: a column adds no grant.
 --
+-- THE KEY OF THE LOT IS NOT VALID. The column is born NULL in every row, so there is nothing
+-- to check, and new rows are always checked. Validating it would read a table
+-- under FORCE ROW LEVEL SECURITY, which stops mnemosine_owner with 42501 on a
+-- database already migrated once (docs/migraciones.md, «El piso»).
+--
 -- WHAT IT DOES TO EXISTING DATA: nothing. No item could be created under
 -- specific identification, so no line and no sale has a lot to name.
 --
@@ -66,7 +71,7 @@ ALTER TABLE inventory_movements
     ADD COLUMN lot_movement_id UUID,
     ADD CONSTRAINT ck_inventory_movements_lot_of_sale CHECK (lot_movement_id IS NULL OR kind = 'sale'),
     ADD CONSTRAINT fk_inventory_movements_lot FOREIGN KEY (lot_movement_id, item_id)
-        REFERENCES inventory_movements (id, item_id);
+        REFERENCES inventory_movements (id, item_id) NOT VALID;
 
 CREATE INDEX idx_inventory_movements_lot
     ON inventory_movements (lot_movement_id) WHERE lot_movement_id IS NOT NULL;
