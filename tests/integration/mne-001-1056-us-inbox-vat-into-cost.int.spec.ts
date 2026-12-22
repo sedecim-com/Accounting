@@ -4,6 +4,7 @@ import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { exigirPar, fijarTipo } from '../../src/services/fx/rate-service.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { PreRegistrationService } from '../../src/services/xml-ingestion/pre-registration-service.js';
@@ -32,7 +33,7 @@ import { recordVendorPayment } from '../../src/services/payments/payment-service
 // ============================================================
 
 // MNE-001-325: an entity off Mexican books reads its capitalization line in dollars; the peso CFDI
-// is judged at a USD/MXN rate of its day, set by hand here. `exchange_rates` is global: set aside.
+// is judged at a USD/MXN rate of its day, set by hand here. `exchange_rates` is shared by the whole run: set aside.
 apartarCatalogos('exchange_rates');
 
 const cfdi = (...file: string[]) => fs.readFileSync(path.join(__dirname, '..', ...file), 'utf8');
@@ -131,11 +132,9 @@ beforeAll(async () => {
     [moved.f.entityId, moved.f.tenantId]
   );
   mexican = await books('MNE-001-1056 Mexico');
-  await query(
-    `INSERT INTO exchange_rates (id, from_currency, to_currency, rate, effective_date, source, rate_type, created_by)
-     VALUES ($1, 'USD', 'MXN', 17.5, '2026-08-20', 'manual', 'spot', $2) ON CONFLICT DO NOTHING`,
-    [uuidv4(), born.f.userId]
-  );
+  for (const { f } of [moved, born]) {
+    await fijarTipo({ par: exigirPar('USD/MXN'), fecha: '2026-08-20', tasa: '17.5', fuente: 'manual', creadoPor: f.userId });
+  }
 }, 300_000);
 
 afterAll(async () => {

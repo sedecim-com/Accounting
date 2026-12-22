@@ -130,7 +130,7 @@
     "niif-pymes-convergencia.md": "describe NORMAS EXTERNAS (IFRS / NIF mexicanas), no este código: su fuente de verdad es el registro normativo y no src/, así que un hash de código no diría nada sobre él"
   },
   "hashes": {
-    "src/services/accounting/posting.ts": "9cf6023cde09de0ea790061a079b7ad3ed43f9f4",
+    "src/services/accounting/posting.ts": "98659f63f2e1612ba51a79e95af81dcd9e3be6bf",
     "src/services/accounting/validation.ts": "d76e2801200e91993d4c6893587964fd694764dd",
     "src/services/accounting/fiscal-calendar-service.ts": "aec3abe6d102aafbddff3c4cabbdfa63a9c07eac",
     "src/cli/entry-command.ts": "e64cc4d7bd746c479a2644202e95caafba8c5265",
@@ -158,8 +158,8 @@
     "src/cli/bank-command.ts": "2ac9ba11eec0fae024bdbdb566aba59a467c414d",
     "src/services/webhooks/webhook-service.ts": "93fe9a9747ce70793af6fe399862a51ad7a26528",
     "src/services/integrations/index.ts": "dbc0e6ce18781390ac18dfab30d2f70576156225",
-    "src/database/rls-policies.sql": "5257616af930d2f67a2df59dc694dae864d5d525",
-    "src/services/fiscal-credentials/service.ts": "124f42aaea0598e360837f117ba3d023485bcaf8",
+    "src/database/rls-policies.sql": "2d7e279f5e72429d2460fa6ae12969fc286052f2",
+    "src/services/fiscal-credentials/service.ts": "bac9afbedb63ec5934d82079040decb0fc7e0eb4",
     "src/services/reporting/report-service.ts": "2580cb05e46db748b269f5839891fa4a4a475595",
     "src/services/ar/invoice-service.ts": "216eb36fd5e44415e8a564b7e04227339fd27ee6",
     "src/services/ar/customer-service.ts": "b5cfef2df6bddf27b29258a1a8f02fbee74b8cda",
@@ -192,7 +192,7 @@
     "src/services/payroll/common/gl-posting-service.ts": "18160116aa57b95d406940aa6f9b013f754d58e2",
     "src/services/payroll/common/benefit-payment.ts": "655d8e81680ea06d9e8869efdf0741d3ff6781dc",
     "src/services/assets/depreciation-math.ts": "8386e33b4491422e727e95ab52e260d3e40819d4",
-    "src/services/policy/pending-catalog.ts": "f5369f18de5975de09d8a792589f27bff21b1df7",
+    "src/services/policy/pending-catalog.ts": "3ed98e96781d2728db04903c3176d3c0f912383d",
     "src/services/payroll/usa/garnishments/garnishment-engine.ts": "5b9caac7cee198f743658331c289c6ca116e003d",
     "src/services/payroll/common/pay-run-service.ts": "28bc6173dd799b9a9b8eff9213c52971c289eac3",
     "src/services/payroll/common/paycheck-service.ts": "d36bce5e4951051ab0d5cda84055591c38dbf01d",

@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
+import { anotherFirmRecords } from './helpers/another-firms-rates.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { approveBill } from '../../src/services/ap/bill-service.js';
 import { issueInvoice } from '../../src/services/ar/invoice-service.js';
@@ -78,6 +79,8 @@ beforeAll(async () => {
      VALUES ($1, $2, 'C-1501', 'Cliente 1501', 'ACE010101AB1', 'rfc', 'USD', $3)`,
     [customerId, f.entityId, f.userId]
   );
+  // Another firm of the installation recorded its own rate for the same days (MNE-001-656).
+  await anotherFirmRecords([BOOKED, CASHED]);
   await fijarTipo({ par: exigirPar('USD/MXN'), fecha: BOOKED, tasa: '20.0000', fuente: 'dof', creadoPor: f.userId });
   await fijarTipo({ par: exigirPar('USD/MXN'), fecha: CASHED, tasa: '20.5000', fuente: 'dof', creadoPor: f.userId });
 }, 240_000);

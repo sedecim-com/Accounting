@@ -112,6 +112,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'No existe la entidad {entity}: sin su moneda funcional no se puede convertir nada.',
   'error.FX_POLITICA_DESCONOCIDA.rate_source':
     'La política fuente_tipo_cambio vale "{value}" y este lector solo entiende {known}. Corrige la política en mnemosine pending.',
+  'error.FX_RATE_RECORDER_UNKNOWN':
+    'No hay un usuario {user} en esta instalación: un tipo de cambio es del despacho de quien lo registra, así que no se registra.',
   'error.FX_RATE_MISSING.policy_source':
     "No hay tipo de cambio {from}→{to} de la fuente '{source}' para {date}. Captúralo con: mnemosine fx rate set {from}/{to} {date} <tasa> --source {source} — o descárgalo con: mnemosine fx rate download. No se toma otra fuente ni otra fecha en silencio: la política fuente_tipo_cambio ({policy}) es un criterio fiscal del despacho, no una preferencia de esta función.",
   'error.TENANT_NO_RESUELTO.close':
@@ -1458,7 +1460,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.legal_parameter.source_note': 'Fila {row}: source_note debe ser texto: el artículo y el decreto de donde sale la cifra. No se escribió nada.',
   'error.VALIDATION_ERROR.legal_parameter.source': '--source «{value}» no es una URL: da la dirección http(s) del texto oficial de donde salen las cifras (DOF, SAT, IRS, SSA…). No se escribió nada.',
   'error.LEGAL_PARAMETER_OVERLAP':
-    'La fila {row} se traslapa con la ley: {jurisdiction} {key} desde {date} {overlap, select, same_date {ya tiene la cifra {loaded} en esa fecha, y el archivo trae otra} inside {cae dentro de la vigencia que corre desde {from} y que cerró la fila del {until}} other {repite la fecha de la fila {first} del mismo archivo}}. Una cifra de la ley se corrige desde su fuente, no se sobrescribe. No se escribió nada.',
+    'La fila {row} se traslapa con la ley: {jurisdiction} {key} desde {date} {overlap, select, same_date {ya tiene la cifra {loaded} en esa fecha, y el archivo trae otra} inside {cae dentro de la vigencia que corre desde {from} y que cerró la fila del {until}} other {repite la fecha de la fila {first} del mismo archivo}}. Una cifra de la ley se corrige desde su fuente, no se sobrescribe: si la guardada está mal, la corrige quien administra la instalación (docs/RUNBOOK.md, «Corregir una cifra de ley»). No se escribió nada.',
   // ---- end of MNE-001-328 ----
   // ---- MNE-001-729 · I9 by folder, part 6: the messages of src/api/rest; see en.ts ----
   'error.FORBIDDEN.entity_header_repeated': 'x-entity-id viene repetida: la petición actúa sobre una sola entidad',
@@ -9349,14 +9351,14 @@ QUÉ QUEDA REGISTRADO
   'payroll.isn_rate_set.effective_from_missing': '--effective-from es obligatorio: una tasa sin vigencia no es una tasa, es un recuerdo. Los congresos estatales las mueven por decreto, y calcular la nómina de marzo con la tasa de diciembre da un número verosímil y equivocado.',
   'payroll.isn_rate_set.superseded_before': '--superseded-on {to} no es posterior a --effective-from {from}. Una vigencia que termina antes de empezar no es una vigencia (el CHECK isn_vigencia_coherente de la migración 067 también la rechaza).',
   'payroll.isn_rate_set.dry_run': 'Ensayo: no se escribió nada.',
-  'payroll.isn_rate_set.overlap_refused': '{state} ya tiene {count, plural, one {# vigencia que se solapa} other {# vigencias que se solapan}} con {from}{to, select, none { en adelante} other {..{to}}}: {clashes}. Dos vigencias solapadas hacen que el ISN del mes dependa de cuál se lea primero. Cierra la anterior con --superseded-on y vuelve a capturar ésta.',
+  'payroll.isn_rate_set.overlap_refused': '{state} ya tiene {count, plural, one {# vigencia que se solapa} other {# vigencias que se solapan}} con {from}{to, select, none { en adelante} other {..{to}}}: {clashes}. Dos vigencias solapadas hacen que el ISN del mes dependa de cuál se lea primero. Si la anterior tiene su término, captura ésta con fechas que no se solapen (--effective-from, --superseded-on); si se capturó abierta, primero la cierra quien administra la instalación (docs/RUNBOOK.md, «Corregir una cifra de ley»).',
   'payroll.isn_rate_set.clash': '{from}->{to} a {rate}',
   'payroll.isn_rate_set.confirm': '¿Capturar {state} a {rate} desde {from}? Toda corrida de nómina MX de ese estado a partir de esa fecha la multiplicará, para TODOS los despachos de esta instalación: la tabla de tasas de ISN es ley pública, no dato del inquilino, y no lleva tenant_id. Tu id de usuario es el único rastro de quién la capturó.',
   'payroll.isn_rate_set.aborted': 'No se capturó nada.',
   'payroll.isn_rate_set.aborted_no_terminal': 'No se capturó nada: no hay terminal donde confirmar. Agrega -y para capturar sin preguntar, o --dry-run para ver qué se escribiría.',
   'payroll.isn_rate_set.captured': 'Capturada. {state} calcula ahora a {rate} desde {from}{to, select, none { en adelante} other { hasta {to}}}. No se acumuló nada: el pasivo se escribe cuando cierra una corrida de nómina.',
   'payroll.isn_rate_set.duplicate': '{state} ya tiene una tasa capturada con vigencia desde {from}. Una tasa no se edita a ciegas: mírala primero con `{command}` y, si tiene que cambiar, ciérrala con --superseded-on y captura la nueva.',
-  'payroll.isn_rate_set.db_refused': 'La base rechazó la escritura: {message}. Dos vigencias solapadas hacen que el ISN del mes dependa de cuál lea primero el motor, así que el disparador lo impide. Cierra la anterior con --superseded-on y vuelve a capturar ésta.',
+  'payroll.isn_rate_set.db_refused': 'La base rechazó la escritura: {message}. Dos vigencias solapadas hacen que el ISN del mes dependa de cuál lea primero el motor, así que el disparador lo impide. Si la anterior tiene su término, captura ésta con fechas que no se solapen (--effective-from, --superseded-on); si se capturó abierta, primero la cierra quien administra la instalación (docs/RUNBOOK.md, «Corregir una cifra de ley»).',
   'payroll.isn_rate_list.none_captured': 'No hay ninguna tasa de ISN capturada. La tabla nace vacía a propósito (migración 067): treinta y dos estados recordados de memoria son treinta y dos números inventados, así que el motor se niega a calcular en vez de reportar un cero que parece un resultado.',
   'payroll.isn_rate_list.none_in_force': 'Nada rige el {date}{state, select, none {} other { para {state}}}, aunque {count, plural, one {hay # vigencia capturada} other {hay # vigencias capturadas}}. Usa -a para verlas.',
   'payroll.isn_rate_list.capture_hint': 'Captura una con: {command}',
@@ -13756,7 +13758,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.batch.reverse.option.json': 'salida en JSON',
   'help.fx.description': 'Tipos de cambio: el origen del que se convierte todo importe en moneda extranjera',
   'help.fx.rate.description': 'Tipos de cambio publicados, por par, fecha, clase y fuente',
-  'help.fx.rate.list.description': 'Lista los tipos de cambio guardados, por par, fecha, clase y fuente',
+  'help.fx.rate.list.description': 'Lista los tipos de cambio que lee tu despacho, por par, fecha, clase y fuente',
   'help.fx.rate.list.option.pair': 'par de monedas, p. ej. USD/MXN',
   'help.fx.rate.list.option.since': 'límite inferior inclusivo (AAAA-MM-DD)',
   'help.fx.rate.list.option.until': 'límite superior inclusivo (AAAA-MM-DD)',
@@ -13768,7 +13770,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.fx.rate.show.argument.date': 'fecha a la que aplica el tipo de cambio (AAAA-MM-DD)',
   'help.fx.rate.show.option.rate_type': 'clase de tipo de cambio a resolver',
   'help.fx.rate.show.option.source': 'resuelve sólo con lo que publicó esta fuente',
-  'help.fx.rate.set.description': 'Registra un tipo de cambio, con la fuente que lo publicó',
+  'help.fx.rate.set.description': 'Registra un tipo de cambio para tu despacho, con la fuente que lo publicó',
   'help.fx.rate.set.argument.pair': 'par de monedas, p. ej. USD/MXN',
   'help.fx.rate.set.argument.date': 'fecha desde la que rige (AAAA-MM-DD)',
   'help.fx.rate.set.argument.rate': 'el tipo de cambio, hasta 10 decimales',

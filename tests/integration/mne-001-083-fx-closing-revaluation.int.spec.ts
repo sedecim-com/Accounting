@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
+import { anotherFirmRecords } from './helpers/another-firms-rates.js';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
@@ -42,6 +43,8 @@ apartarCatalogos('exchange_rates');
 
 beforeAll(async () => {
   f = await crearInquilino('MNE-001-083 revaluation');
+  // Another firm of the installation recorded its own rate for the same days (MNE-001-656).
+  await anotherFirmRecords([DAY, '2026-08-31']);
   await RATE(DAY, '17.5000');
   await RATE('2026-08-31', '18.2000');
 

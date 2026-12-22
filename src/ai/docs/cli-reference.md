@@ -9996,9 +9996,9 @@ Options:
   -h, --help                                display help for command
 
 Commands:
-  list|listar [options]                     List stored exchange rates by pair, date, type and source
+  list|listar [options]                     List the exchange rates your firm reads, by pair, date, type and source
   show|ver [options] <pair> <date>          Resolve the applicable rate: direct, then inverse, then crossed through USD
-  set|fijar [options] <pair> <date> <rate>  Record an exchange rate, naming its source
+  set|fijar [options] <pair> <date> <rate>  Record an exchange rate for your firm, naming its source
   download|descargar [options]              Download the DOF or Banxico FIX rate, stored per source (they differ on the same day)
   help [command]                            display help for command
 ```
@@ -10008,7 +10008,7 @@ Commands:
 ```
 Usage: mnemosine fx rate list|listar [options]
 
-List stored exchange rates by pair, date, type and source
+List the exchange rates your firm reads, by pair, date, type and source
 
 Options:
   -e, --entity <idOrName>                                          legal entity to operate on (defaults to the active one)
@@ -10076,7 +10076,7 @@ Examples:
 ```
 Usage: mnemosine fx rate set|fijar [options] <pair> <date> <rate>
 
-Record an exchange rate, naming its source
+Record an exchange rate for your firm, naming its source
 
 Arguments:
   pair                                                             currency pair, e.g. USD/MXN

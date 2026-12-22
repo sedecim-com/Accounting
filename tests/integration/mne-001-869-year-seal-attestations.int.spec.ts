@@ -200,7 +200,7 @@ describe('MNE-001-869 · the same November, revalued before December closes', ()
   it('the box is green and the year seals', async () => {
     const f = await newYear('MNE-001-869 November revalued', { year_seal_attestations: 'warn' });
     await withTenant(f.tenantId, async () => {
-      // The 18.0000 of 30 November is the catalogue's, set once by the describe above.
+      await fijarTipo({ par: exigirPar('USD/MXN'), fecha: '2026-11-30', tasa: '18.0000', fuente: 'dof', creadoPor: f.userId });
       await usd(f, '2026-11-10', 'in');
       await usd(f, '2026-12-05', 'out');
       const run = await revalueForeignBalances({ tenantId: f.tenantId, entityId: f.entityId }, f.periodos[NOVEMBER], f.userId);

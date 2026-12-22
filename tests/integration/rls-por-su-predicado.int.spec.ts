@@ -79,7 +79,6 @@ const GLOBALES: Record<string, string> = {
   identities: 'ídem: identidad federada, se resuelve antes del contexto',
   tenants: 'es la raíz de la jerarquía; filtrarla por sí misma no significa nada',
   migrations: 'el registro del esquema no tiene alcance de inquilino',
-  exchange_rates: 'tipos de cambio: dato de mercado, el mismo para todos los inquilinos',
   tax_parameters: 'parámetros fiscales publicados por la autoridad, iguales para todos',
   tax_tables: 'tarifas del ISR publicadas por la autoridad, iguales para todos',
   mx_isn_tasas_estatales:

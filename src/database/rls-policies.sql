@@ -148,6 +148,19 @@ DECLARE
   -- DELETE (migraciones 033 y 035); esta lista es su reflejo, y
   -- src/plan/criterios.ts falla si las dos dejan de coincidir.
   append_only text[] := ARRAY['audit_log', 'fiscal_credential_access_log', 'closing_packs', 'income_tax_annual_inputs', 'sat_download_packages', 'filed_tax_returns', 'filed_tax_return_credits', 'tax_balance_uses', 'journal_entry_payment_traces', 'migration_source_files', 'inventory_movements', 'income_tax_annual_return_totals', 'payroll_opening_ytd', 'income_tax_returns_without_coefficient', 'employee_benefit_terms', 'year_close_attestations'];
+  -- The law tables (MNE-001-655). Every firm of the installation reads the same
+  -- rows, so the application adds law with its date and does not rewrite it.
+  --   law_tables: the ones a command adds to (legal-parameter import, inpc
+  --     import, isn rate set). SELECT and INSERT.
+  --   law_tables_read_only: only migrations write them. SELECT.
+  -- They are not in append_only: that list mirrors a trigger that stops the
+  -- schema's owner too, and a reviewed migration has to be able to correct a
+  -- published figure (070, 073, 349, 359). docs/RUNBOOK.md says how whoever
+  -- administers the installation corrects one by hand.
+  -- scripts/provision-roles.sql carries the same two lists, and the criterion
+  -- law-tables-are-added-to-not-rewritten fails when they stop matching.
+  law_tables           text[] := ARRAY['legal_parameters', 'inpc_serie', 'mx_isn_tasas_estatales'];
+  law_tables_read_only text[] := ARRAY['tax_tables', 'tax_parameters'];
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mnemosine_app') THEN
     RETURN;
@@ -174,6 +187,12 @@ BEGIN
       -- sólo revocó FROM PUBLIC y por tanto nunca tocó a mnemosine_app.
       EXECUTE format('REVOKE ALL ON public.%I FROM mnemosine_app', r.relname);
       EXECUTE format('GRANT SELECT, INSERT ON public.%I TO mnemosine_app', r.relname);
+    ELSIF r.relname = ANY (law_tables) THEN
+      EXECUTE format('REVOKE ALL ON public.%I FROM mnemosine_app', r.relname);
+      EXECUTE format('GRANT SELECT, INSERT ON public.%I TO mnemosine_app', r.relname);
+    ELSIF r.relname = ANY (law_tables_read_only) THEN
+      EXECUTE format('REVOKE ALL ON public.%I FROM mnemosine_app', r.relname);
+      EXECUTE format('GRANT SELECT ON public.%I TO mnemosine_app', r.relname);
     ELSE
       EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.%I TO mnemosine_app', r.relname);
     END IF;
@@ -194,7 +213,8 @@ $grants$;
 -- duplicating the tenant predicate.
 --
 -- Deliberately EXCLUDED (global/shared or pre-tenant):
---   exchange_rates, tax_parameters, tax_tables (reference data),
+--   tax_parameters, tax_tables (reference data; exchange_rates was here until
+--     418 gave it a tenant, and the first loop covers it now),
 --   identities (authentication path, runs before tenant context).
 -- ============================================================
 

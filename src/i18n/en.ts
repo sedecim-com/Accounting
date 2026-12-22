@@ -148,6 +148,8 @@ export const EN = {
     'Entity {entity} does not exist: without its functional currency nothing can be converted.',
   'error.FX_POLITICA_DESCONOCIDA.rate_source':
     'fuente_tipo_cambio is "{value}" and this reader only understands {known}. Fix it with mnemosine pending.',
+  'error.FX_RATE_RECORDER_UNKNOWN':
+    'No user {user} on this installation: a rate belongs to the firm of whoever records it, so it is not recorded.',
   'error.FX_RATE_MISSING.policy_source':
     "There is no {from}→{to} rate from the source '{source}' for {date}. Enter it with: mnemosine fx rate set {from}/{to} {date} <rate> --source {source}, or download it with: mnemosine fx rate download. No other source or date is taken silently: the policy fuente_tipo_cambio ({policy}) is a tax criterion of the firm, not a preference of this function.",
   // period-close.ts
@@ -1656,7 +1658,7 @@ export const EN = {
   'error.VALIDATION_ERROR.legal_parameter.source': '--source "{value}" is not a URL: give the http(s) address of the official text the figures come from (DOF, SAT, IRS, SSA…). Nothing was written.',
   /** `overlap` is the judge's (legal-parameter-book.ts); `loaded` is the value and unit already loaded on that date. */
   'error.LEGAL_PARAMETER_OVERLAP':
-    'Row {row} overlaps the law: {jurisdiction} {key} from {date} {overlap, select, same_date {already has the figure {loaded} on that date, and the file gives another} inside {falls inside the validity that runs from {from} and was closed by the row of {until}} other {repeats the date of row {first} of the same file}}. A figure of the law is corrected from its source, not overwritten. Nothing was written.',
+    'Row {row} overlaps the law: {jurisdiction} {key} from {date} {overlap, select, same_date {already has the figure {loaded} on that date, and the file gives another} inside {falls inside the validity that runs from {from} and was closed by the row of {until}} other {repeats the date of row {first} of the same file}}. A figure of the law is corrected from its source, not overwritten: if the stored one is wrong, whoever administers the installation corrects it (docs/RUNBOOK.md, «Corregir una cifra de ley»). Nothing was written.',
   // ---- end of MNE-001-328 ----
 
   // ---- MNE-001-729 · I9 by folder, part 6: the messages of src/api/rest that reached the caller in Spanish prose (issue #151) ----
@@ -10474,7 +10476,7 @@ WHAT IS RECORDED
   'payroll.isn_rate_set.superseded_before': '--superseded-on {to} is not after --effective-from {from}. A vigencia that ends before it starts is not a vigencia (the CHECK isn_vigencia_coherente of migration 067 refuses it too).',
   'payroll.isn_rate_set.dry_run': 'Dry run: nothing was written.',
   /** `to` is `none` for an open-ended period; `clashes` joins `payroll.isn_rate_set.clash`. */
-  'payroll.isn_rate_set.overlap_refused': "{state} already has {count} vigencia(s) overlapping {from}{to, select, none { onwards} other {..{to}}}: {clashes}. Two overlapping vigencias make the month's ISN depend on which one gets read first. Close the previous one with --superseded-on and capture this one again.",
+  'payroll.isn_rate_set.overlap_refused': "{state} already has {count} vigencia(s) overlapping {from}{to, select, none { onwards} other {..{to}}}: {clashes}. Two overlapping vigencias make the month's ISN depend on which one gets read first. If the previous one has its end, capture this one with dates that do not overlap (--effective-from, --superseded-on); if it was captured open, whoever administers the installation closes it first (docs/RUNBOOK.md, «Corregir una cifra de ley»).",
   'payroll.isn_rate_set.clash': '{from}->{to} at {rate}',
   'payroll.isn_rate_set.confirm': 'Capture {state} at {rate} from {from}? Every MX pay run of that state from that date on will multiply by it — for EVERY firm on this installation: the ISN rate table is public law, not tenant data, and it carries no tenant_id. Your user id is the only trace of who captured it.',
   'payroll.isn_rate_set.aborted': 'Nothing captured.',
@@ -10482,7 +10484,7 @@ WHAT IS RECORDED
   /** `to` is `none` for an open-ended period. */
   'payroll.isn_rate_set.captured': 'Captured. {state} now computes at {rate} from {from}{to, select, none { onwards} other { until {to}}}. Nothing was accrued: the liability is written when a pay run closes.',
   'payroll.isn_rate_set.duplicate': '{state} already has a rate captured effective {from}. A rate is not edited blind: look at it first with `{command}`, and if it has to change, close it with a --superseded-on and capture the new one.',
-  'payroll.isn_rate_set.db_refused': "The database refused the write: {message}. Two overlapping vigencias make the month's ISN depend on which one the engine reads first, so the trigger stops it. Close the previous one with --superseded-on and capture this one again.",
+  'payroll.isn_rate_set.db_refused': "The database refused the write: {message}. Two overlapping vigencias make the month's ISN depend on which one the engine reads first, so the trigger stops it. If the previous one has its end, capture this one with dates that do not overlap (--effective-from, --superseded-on); if it was captured open, whoever administers the installation closes it first (docs/RUNBOOK.md, «Corregir una cifra de ley»).",
   'payroll.isn_rate_list.none_captured': 'No ISN rate is captured at all. The table ships empty on purpose (migration 067): thirty-two states remembered from memory are thirty-two invented numbers, so the engine refuses to compute instead of reporting a zero that looks like a result.',
   /** `state` is `none` without --state. */
   'payroll.isn_rate_list.none_in_force': 'Nothing is in force on {date}{state, select, none {} other { for {state}}}, though {count} vigencia(s) are captured. Use -a to see them.',
@@ -14972,7 +14974,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.batch.reverse.option.json': 'JSON output',
   'help.fx.description': 'Exchange rates: the origin every foreign-currency amount converts from',
   'help.fx.rate.description': 'Published exchange rates by pair, date, type and source',
-  'help.fx.rate.list.description': 'List stored exchange rates by pair, date, type and source',
+  'help.fx.rate.list.description': 'List the exchange rates your firm reads, by pair, date, type and source',
   'help.fx.rate.list.option.pair': 'currency pair, e.g. USD/MXN',
   'help.fx.rate.list.option.since': 'inclusive lower bound (YYYY-MM-DD)',
   'help.fx.rate.list.option.until': 'inclusive upper bound (YYYY-MM-DD)',
@@ -14983,7 +14985,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.fx.rate.show.argument.date': 'date the rate applies to (YYYY-MM-DD)',
   'help.fx.rate.show.option.rate_type': 'rate type to resolve',
   'help.fx.rate.show.option.source': 'resolve using only this publisher',
-  'help.fx.rate.set.description': 'Record an exchange rate, naming its source',
+  'help.fx.rate.set.description': 'Record an exchange rate for your firm, naming its source',
   'help.fx.rate.set.argument.pair': 'currency pair, e.g. USD/MXN',
   'help.fx.rate.set.argument.date': 'effective date (YYYY-MM-DD)',
   'help.fx.rate.set.argument.rate': 'the rate, up to 10 decimals',

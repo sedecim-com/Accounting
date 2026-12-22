@@ -53,6 +53,8 @@ const IGNORAR = new Set([
   'pg_policies', 'pg_constraint', 'pg_proc', 'pg_trigger', 'pg_indexes',
   'pg_stat_activity', 'pg_matviews', 'pg_settings', 'pg_type',
   'information_schema',
+  // A function of the schema, not a table (migration 418).
+  'exchange_rates_of',
 ]);
 
 export function listarFuentes(raiz: string): string[] {

@@ -22,7 +22,7 @@ import { apartarCatalogos } from './helpers/catalogos-globales.js';
 // and is offered, exactly what it was before.
 //
 // The rates are synthetic and on days no other spec uses; `exchange_rates`
-// is a global catalogue, so it is set aside and restored.
+// is a table the whole run shares, so it is set aside and restored.
 // ============================================================
 
 apartarCatalogos('exchange_rates');

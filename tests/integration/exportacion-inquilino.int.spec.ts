@@ -10,6 +10,7 @@ import {
   listarExportaciones,
 } from '../../src/services/backup/exportacion-inquilino.js';
 import { restaurarRespaldo } from '../../src/services/backup/backup-service.js';
+import { exigirPar, fijarTipo } from '../../src/services/fx/rate-service.js';
 
 /**
  * LA EXPORTACIÓN DE A NO PUEDE TRAER NI UN DATO DE B.
@@ -59,6 +60,10 @@ beforeAll(async () => {
   await sembrarCliente(a, MARCADOR_A, 'Testigo del despacho A');
   await sembrarCliente(b, MARCADOR_B, 'Secreto del despacho B');
   await sembrarCliente(hermana, MARCADOR_HERMANA, 'Testigo de la hermana');
+  // The same day, one figure per firm (MNE-001-656).
+  for (const [f, rate] of [[a, '18.4301'], [b, '18.4302']] as const) {
+    await fijarTipo({ par: exigirPar('USD/MXN'), fecha: '2031-03-14', tasa: rate, fuente: 'dof', creadoPor: f.userId });
+  }
 
   admin = new pg.Client({ connectionString: process.env.DATABASE_URL });
   await admin.connect();
@@ -157,6 +162,11 @@ describe('exportación por INQUILINO', () => {
   it('el alcance de inquilino SÍ trae a la sociedad hermana: es del mismo despacho', () => {
     expect(contenido).toContain(MARCADOR_HERMANA);
     expect(contenido).toContain(hermana.entityId);
+  });
+
+  it('carries the exchange rate the firm recorded, and not the one of the other firm', () => {
+    expect(contenido).toContain('18.4301');
+    expect(contenido).not.toContain('18.4302');
   });
 
   it('lleva las tablas HIJAS, que no tienen tenant_id y llegan por su padre', async () => {

@@ -72,8 +72,10 @@ const NO_INCLUYE = [
     'autenticación, corre antes del contexto de inquilino y no atribuye ningún asiento.',
   '`migrations`: describe el ESQUEMA, no al inquilino. Su estado viaja resumido en ' +
     '`esquema.ultimaMigracion`, que es lo que hace falta para saber contra qué código leer esto.',
-  'Los datos de referencia globales (`exchange_rates`, `tax_parameters`, `tax_tables`): no son ' +
-    'de nadie en particular y los repone el esquema, no este archivo.',
+  'Los datos de referencia globales (`tax_parameters`, `tax_tables`): no son ' +
+    'de nadie en particular y los repone el esquema, no este archivo. Los tipos de cambio ' +
+    '(`exchange_rates`) SÍ viajan en el alcance «inquilino»: los que registró el despacho y los ' +
+    'compartidos de la instalación, que llevan `tenant_id` vacío.',
   'Los archivos XML/PDF que vivan fuera de la base (rutas en cfdi_xml_url / pdf_url).',
 ];
 
