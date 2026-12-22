@@ -144,7 +144,38 @@ describe('puntuarCaso', () => {
         { cuenta: '2110', lado: 'abono', monto: '13920.00' },
       ],
     });
-    expect(p.clases.cuentas).toEqual({ aciertos: 2, total: 3 });
+    // Two of three expected lines hit; the credit in the wrong side is also one line too many.
+    expect(p.clases.cuentas).toEqual({ aciertos: 2, total: 4 });
+  });
+
+  // MNE-001-292: only the expected entry was walked, so an invented line cost nothing.
+  it('an invented pair of 5,000 scores the case below 100 %, and each of its lines is a named miss', () => {
+    const p = puntuarCaso(ESPERADO_PPD, {
+      ...OBSERVADO_PERFECTO,
+      lineas: [
+        ...OBSERVADO_PERFECTO.lineas!,
+        { cuenta: '6900', lado: 'cargo', monto: '5000.00' },
+        { cuenta: '1111', lado: 'abono', monto: '5000.00' },
+      ],
+    });
+    expect(p.clases.cuentas).toEqual({ aciertos: 3, total: 5 });
+    expect(p.fallas.filter((f) => f.includes('5000.00'))).toHaveLength(2);
+    const { global } = agregarPuntuaciones([p]);
+    expect(global.aciertos).toBeLessThan(global.total);
+  });
+
+  it('an observed line answers for one expected line: a second pair on the same accounts is left over', () => {
+    const p = puntuarCaso(ESPERADO_PPD, {
+      ...OBSERVADO_PERFECTO,
+      // The invented pair comes first: the line with the expected amount still takes the match.
+      lineas: [
+        { cuenta: '6100', lado: 'cargo', monto: '5000.00' },
+        { cuenta: '2110', lado: 'abono', monto: '5000.00' },
+        ...OBSERVADO_PERFECTO.lineas!,
+      ],
+    });
+    expect(p.clases.montos).toEqual({ aciertos: 3, total: 3 });
+    expect(p.clases.cuentas).toEqual({ aciertos: 3, total: 5 });
   });
 });
 
@@ -161,7 +192,8 @@ describe('agregarPuntuaciones', () => {
       ],
     });
     const agg = agregarPuntuaciones([limpio, roto]);
-    expect(agg.clases.cuentas).toEqual({ aciertos: 5, total: 6 });
+    // Of the broken case: 1 missing line and 1 that nobody expected (6900).
+    expect(agg.clases.cuentas).toEqual({ aciertos: 5, total: 7 });
     expect(agg.global.total).toBe(
       Object.values(agg.clases).reduce((a, m) => a + m.total, 0)
     );

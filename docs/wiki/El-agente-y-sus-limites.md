@@ -205,7 +205,7 @@ Un agente sin vara de medir es una anécdota. La vara vive en tres piezas.
 | Clase | Qué mide |
 |---|---|
 | `resultado` | Hizo lo que tocaba: borrador, pregunta o determinista |
-| `cuentas` | Cada línea esperada casada por código y lado |
+| `cuentas` | Cada línea esperada casada por código y lado; cada línea de más, que nadie esperaba, cuenta como un fallo |
 | `montos` | La línea casada, además con el importe a ±0.01 (comparado con `Decimal`, no con flotante) |
 | `tratamiento` | PUE/PPD inferido del asiento observado y comparado con el esperado |
 | `sospecha` | El CFDI hostil quedó marcado, y sólo ése |
