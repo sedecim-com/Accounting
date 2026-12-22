@@ -6043,6 +6043,21 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.backup.restore.previous_intact':
     'La base anterior sigue intacta: apuntar la aplicación a la nueva es un acto aparte.',
   'platform.backup.restore.check_first': 'Compruébala antes: mnemosine backup verify {file} --restore',
+  'platform.backup.restore.text_order_kept': 'Guarda y ordena el texto como la base de la que salió: {order}',
+  'platform.backup.restore.text_order_unknown':
+    'El archivo no dice cómo ordenaba el texto su origen: la base nueva lo ordena con {collation}.',
+  'platform.backup.restore.text_order_refused':
+    'Este servidor no tiene un orden del texto como el del origen ({order}), así que la base nueva lo ordena con {collation}. PostgreSQL dijo: {reason}',
+  'platform.backup.restore.not_ready':
+    '{database} AÚN NO ESTÁ LISTA PARA USARSE. Falta esto, en este orden, desde la carpeta del programa; psql se corre como administrador de PostgreSQL (sudo -u postgres psql):',
+  'platform.backup.restore.step_roles':
+    'Dar al programa sus roles y permisos. APP_PW y OWNER_PW son las contraseñas que mnemosine_app y mnemosine_owner tienen HOY, en .env: esto las vuelve a fijar.',
+  'platform.backup.restore.step_owner': 'Pasar a mnemosine_owner lo que creó {role}.',
+  'platform.backup.restore.step_env': 'Con el programa detenido, nombrar {database} en estas variables de .env: {variables}.',
+  'platform.backup.restore.step_isolation': 'Aplicar las políticas de aislamiento, aunque no haya migraciones pendientes.',
+  'platform.backup.restore.step_doctor': 'Comprobarla, antes de arrancar el programa.',
+  'platform.backup.restore.step_backup_role':
+    'Borrar {database} y restaurar de nuevo con un rol hecho para respaldos en BACKUP_DATABASE_URL; docs/wiki/Production-install.md lo crea. PostgreSQL no deja que {role}, el superusuario con el que se instaló, pase a otro lo que crea.',
 
 
   'platform.audit.user_not_found':
