@@ -209,7 +209,7 @@ async function stampHoldingThePaycheck(
      JOIN employees e ON e.id = p.employee_id
      JOIN legal_entities ent ON ent.id = e.entity_id
      WHERE p.id = $1 AND p.tenant_id = $2 AND ${predicadoEntidad.sql}
-       FOR NO KEY UPDATE OF p`,
+       FOR NO KEY UPDATE OF p FOR KEY SHARE OF pr`,
     [paycheckId, scope.tenantId, ...predicadoEntidad.valores]
   ).catch((error: unknown) => {
     // 55P03 lock_not_available: `lock_timeout` ran out while another stamp, or

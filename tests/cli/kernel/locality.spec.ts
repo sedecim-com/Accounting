@@ -245,6 +245,9 @@ describe('the locality baseline', () => {
       'period lock': local({ remote: 'server' }),
       // MNE-001-943 · it reads the database only.
       'ptu allocate': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-943 · they write the database only; --yes answers the confirmation of the second.
+      'ptu run': local({ remote: 'server', file_outputs: ['output'] }),
+      'ptu void': local({ remote: 'server', file_outputs: ['output'] }),
       'web start': local({ file_outputs: ['output'], long_running: true }),
       // MNE-001-888 · they write a draft and its audit row to the database only.
       'prepaid cancel': local({ remote: 'server', file_outputs: ['output'] }),

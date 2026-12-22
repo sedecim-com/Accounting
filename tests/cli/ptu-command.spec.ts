@@ -107,6 +107,23 @@ describe('mnemosine ptu allocate', () => {
   });
 });
 
+// MNE-001-943 (#1419) · `ptu run` pays the sheet and `ptu void` undoes it: neither is the agent's.
+describe('mnemosine ptu run and ptu void, help by key', () => {
+  it('the leaves show their description and argument in Spanish, and --unclaimed too', () => {
+    for (const leaf of ['run', 'void'] as const) {
+      expectSpanishHelp(`ptu ${leaf}`, `help.ptu.${leaf}.description`);
+      expectSpanishHelp(`ptu ${leaf}`, `help.ptu.${leaf}.argument.pay_run`);
+    }
+    expectSpanishHelp('ptu run', 'help.ptu.run.option.unclaimed');
+  });
+
+  it('the run is a write, the void is irreversible and asks for a reason, and the agent calls neither', () => {
+    expect(riskOf(node('ptu run'))).toMatchObject({ risk: 'escritura', agentAllowed: false });
+    expect(riskOf(node('ptu void'))).toMatchObject({ risk: 'irreversible', agentAllowed: false });
+    expect(node('ptu void').options.map((o) => o.long)).toEqual(expect.arrayContaining(['--reason', '--dry-run', '--yes']));
+  });
+});
+
 // MNE-001-849 (#111) · `mnemosine ptu accrue`: the month and the firm's
 // estimate of the year's PTU, refused in words before any query; the leaf is
 // a write the agent cannot call, because the estimate is the firm's.

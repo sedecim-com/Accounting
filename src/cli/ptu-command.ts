@@ -6,6 +6,7 @@ import { t } from '../i18n/index.js';
 import { accruePtuMonth, proposePtuAtClose, type PtuCap, type PtuFigures } from '../services/accruals/ptu.js';
 import { readPtuDistribution, type PtuRole } from '../services/payroll/mx/ptu-distribution.js';
 import type { Palette } from './palette.js';
+import { registerPtuRun } from './ptu-run-command.js';
 import {
   declareRisk,
   describeCommand,
@@ -29,7 +30,8 @@ import {
 // --capped-amount and --cap-source (MNE-001-889) the draft takes the PTU
 // after the per-worker caps of LFT art. 127 fr. VIII instead of the gross.
 // `ptu allocate` (MNE-001-943) reads the per-worker split of that PTU and
-// writes nothing. Every flag is refused here, in words, before any query.
+// writes nothing; `ptu run` pays it and `ptu void` undoes that (ptu-run-command.ts).
+// Every flag is refused here, in words, before any query.
 //
 // mnemosine ptu accrue — MNE-001-849 (#111, point 5 of the plan)
 //
@@ -43,6 +45,8 @@ export interface PtuDeps {
   shutdown: (code: number) => Promise<void> | void;
   reportError: (err: unknown) => void;
   home?: string;
+  /** Test seam; the prompt of `ptu void` otherwise. */
+  confirm?: (question: string) => Promise<boolean>;
 }
 
 interface Opts {
@@ -223,6 +227,7 @@ export function registerPtuCommand(program: Command, deps: PtuDeps): void {
     }
   });
 
+  registerPtuRun(family, deps, parsePtuAllocate);
   registerPtuAccrue(family, deps);
 }
 

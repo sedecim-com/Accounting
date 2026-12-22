@@ -10928,19 +10928,24 @@ Usage: mnemosine ptu [options] [command]
 The workers' share in profits (PTU, LFT art. 117-131)
 
 Options:
-  -h, --help                     display help for command
+  -h, --help                        display help for command
 
 Commands:
-  close|cerrar [options]         Propose the PTU of the year as a draft entry in
-                                 period 13, from the three figures of LISR art.
-                                 9 with their source
-  allocate|prorratear [options]  Split the PTU of the year among the workers by
-                                 days and wages, with the caps of LFT art. 127;
-                                 writes nothing
-  accrue|devengar [options]      Draft one month of the PTU: 1/12 of the firm's
-                                 estimate of the year's PTU, when the panel key
-                                 provision_ptu_mensual is si
-  help [command]                 display help for command
+  close|cerrar [options]            Propose the PTU of the year as a draft entry
+                                    in period 13, from the three figures of LISR
+                                    art. 9 with their source
+  allocate|prorratear [options]     Split the PTU of the year among the workers
+                                    by days and wages, with the caps of LFT art.
+                                    127; writes nothing
+  run|ejecutar [options] <pay-run>  Calculate a bonus pay run that pays each
+                                    worker their PTU of the year, as `ptu
+                                    allocate` splits it
+  void|anular [options] <pay-run>   Void an unpaid PTU run: its entries are
+                                    reversed and the PTU provision comes back
+  accrue|devengar [options]         Draft one month of the PTU: 1/12 of the
+                                    firm's estimate of the year's PTU, when the
+                                    panel key provision_ptu_mensual is si
+  help [command]                    display help for command
 ```
 
 ### `mnemosine ptu close` (alias: cerrar)
@@ -11013,6 +11018,78 @@ The last row is the sheet: the PTU, what is distributed and what is left. Give t
 Examples:
   The split of 2026, with the general manager out and two eventual workers:
     mnemosine ptu allocate --year 2026 --excluded E001 --eventual E014,E015
+```
+
+### `mnemosine ptu run` (alias: ejecutar)
+
+```
+Usage: mnemosine ptu run|ejecutar [options] <pay-run>
+
+Calculate a bonus pay run that pays each worker their PTU of the year, as `ptu
+allocate` splits it
+
+Arguments:
+  pay-run                                  id of the unapproved run of type bonus that pays the PTU (`mnemosine pay-run create --type bonus`)
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <yyyy>                            fiscal year whose PTU is paid (YYYY); the run is paid after it ends
+  --excluded <numbers>                     employee numbers, comma-separated, who take no share: directors, administrators and general managers (LFT art. 127 fr. I) and domestic workers (fr. VI)
+  --eventual <numbers>                     employee numbers, comma-separated, of eventual workers: they take part only with sixty days in the year (LFT art. 127 fr. VII)
+  --confidence <numbers>                   employee numbers, comma-separated, of confidence workers: their wages count up to the best-paid ordinary worker's plus 20 % (LFT art. 127 fr. II)
+  --unclaimed <numbers>                    employee numbers, comma-separated, who have not collected: their share stays in the PTU provision and a later run pays it
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+No amount is typed: each paycheck is the worker's share on the distribution sheet, former workers included. Name the same workers in --excluded, --eventual and --confidence as in `ptu allocate`.
+The first 15 UMA of the PTU are exempt from ISR (LISR art. 93 fr. XIV), and the rest is withheld as the panel key separate_payment_isr says, like the year-end bonus. The PTU is no part of the IMSS wage base (LSS art. 27 fr. IV).
+A worker is paid the PTU of a year once. Run it again and it recalculates; approve, post, stamp and pay the run with `pay-run`. Its entry debits the PTU provision, never expense.
+
+Examples:
+  The PTU of 2025, with the general manager out and one former worker who has not collected:
+    mnemosine ptu run 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --year 2025 --excluded E001 --unclaimed E014
+```
+
+### `mnemosine ptu void` (alias: anular)
+
+```
+Usage: mnemosine ptu void|anular [options] <pay-run>
+
+Void an unpaid PTU run: its entries are reversed and the PTU provision comes
+back
+
+Arguments:
+  pay-run                                  id of the run that `ptu run` calculated
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -y, --yes                                skip the confirmation prompt
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  --idempotency-key <key>                  not needed: this command already deduplicates on the state it writes; accepted and ignored
+  --reason <text>                          justification recorded in the audit trail (required)
+  -h, --help                               display help for command
+
+Reverses the run's entry and its payment entry, removes its pending state payroll tax and leaves the run voided with its reason. The workers can then be paid by another `ptu run`.
+Refused when the run is paid, when a paycheck has a live CFDI or is in a deposit file, when its draft waits in `mnemosine review`, or when its state tax was deposited.
+
+Examples:
+  See what it would undo, then do it:
+    mnemosine ptu void 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --dry-run
+    mnemosine ptu void 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --reason "The sheet left a worker out"
 ```
 
 ### `mnemosine ptu accrue` (alias: devengar)

@@ -33,6 +33,7 @@ import {
   type RegistroSubsidioLeido,
 } from '../mx/subsidio-entregado.js';
 import { isrPartsOf, type IsrExemptionContext } from '../mx/isr-exemption.js';
+import { PTU_DETAIL, paysOnlyPtu, type PtuDetail } from '../mx/ptu-run.js';
 import {
   LIVE_MAINTENANCE_ORDERS_COLUMN, MAINTENANCE_ORDERS_DETAIL, withholdMaintenance, type MaintenanceOrder, type MaintenanceWithholding,
 } from '../mx/maintenance-orders.js';
@@ -169,6 +170,8 @@ export interface RunReadings {
   supplemental?: UsSupplementalFigures;
   /** The panel's us_supplemental_wage_method, read for the first paycheck with supplemental wages (MNE-001-977). */
   supplementalMethod?: UsSupplementalWageMethodPolicy;
+  /** The sheet each worker's PTU comes from, by employee id: only in a run `ptu run` calculates (MNE-001-943). */
+  ptu?: ReadonlyMap<string, PtuDetail>;
 }
 
 export interface CalculatedPaycheck {
@@ -637,6 +640,9 @@ export async function calculatePaycheck(
   // leaked into `taxable_wages_imss`. It is set below from the IMSS engine,
   // the only place that knows the cap; zero outside Mexico.
   let taxableImss = 0;
+  // PTU is no part of the SBC (LSS art. 27 fr. IV): a paycheck of PTU alone charges no quota and
+  // no housing discount, so the period's ordinary paycheck carries its days (MNE-001-943).
+  const onlyPtu = emp.country_code === 'MX' && paysOnlyPtu(input.earnings);
 
   // --- YTD ---
   // Everything paid in the pay date's year before this run, the other run of that day included (MNE-001-978).
@@ -694,7 +700,7 @@ export async function calculatePaycheck(
     period_end: toCalendarDate(period.period_end),
     w4_data: emp.w4_data,
     fit_exempt: emp.is_exempt_fit === true,
-    sbc_daily: emp.sbc ? parseFloat(emp.sbc) : undefined,
+    sbc_daily: emp.sbc && !onlyPtu ? parseFloat(emp.sbc) : undefined,
     days_in_period: Math.floor(daysInPeriod),
     riesgo_puesto: emp.riesgo_puesto || undefined,
     state: emp.work_state || undefined,
@@ -1281,7 +1287,7 @@ export async function calculatePaycheck(
     }
 
     const { imssEmployee, imssEmployer, infonavitEmployer, infonavitCredit } = otherRuns;
-    if (imssEmployee.plus(imssEmployer).plus(infonavitEmployer).plus(infonavitCredit).greaterThan(0)) {
+    if (onlyPtu || imssEmployee.plus(imssEmployer).plus(infonavitEmployer).plus(infonavitCredit).greaterThan(0)) {
       contributionsElsewhere = {
         paychecks: otherRuns.paychecks,
         imss_employee: imssEmployee.toFixed(2),
@@ -1385,7 +1391,8 @@ export async function calculatePaycheck(
           source_url: subsidyExcessRule.sourceUrl,
         }
       : null,
-    // Present only when another paycheck of the period charged them: the
+    // Present only when another paycheck of the period charged them, or when
+    // this one pays PTU alone and none is due on it (MNE-001-943): the
     // employer liability reads it to tell this zero from a missing SBC.
     ...(contributionsElsewhere ? { [CONTRIBUTIONS_ELSEWHERE_DETAIL]: contributionsElsewhere } : {}),
     ...(separatePaymentIsr ? { [SEPARATE_PAYMENT_ISR_DETAIL]: separatePaymentIsr } : {}),
@@ -1395,6 +1402,7 @@ export async function calculatePaycheck(
     ...(employmentSubsidyMonthlyCeiling ? { [EMPLOYMENT_SUBSIDY_MONTHLY_CEILING_DETAIL]: employmentSubsidyMonthlyCeiling } : {}),
     ...(garnishmentOrders ? { garnishment_orders: garnishmentOrders } : {}),
     ...(maintenanceOrders ? { [MAINTENANCE_ORDERS_DETAIL]: maintenanceOrders } : {}),
+    ...(run.ptu?.has(input.employee_id) ? { [PTU_DETAIL]: run.ptu.get(input.employee_id) } : {}),
     // What came off the Mexican ISR base, the local tax with its rate (#1509).
     ...(emp.country_code === 'MX' && preTaxDeductions > 0
       ? {
