@@ -462,7 +462,7 @@ const DECLARED_SECTION: Readonly<Record<string, RenglonDeFlujo>> = {
  *
  *  1. Ingreso y gasto COMPONEN la utilidad neta, que es el primer renglón del
  *     método indirecto. An income or expense account marked as interest
- *     (`cash-flow-interest=received|paid`, migration 404, MNE-001-1172) is
+ *     (`cash-flow-interest=received|paid`, migration 398, MNE-001-1172) is
  *     still result here: net income must be the income statement's, and
  *     `construirIndirecto` moves its movement out of operating when the
  *     entity keeps NIF books.

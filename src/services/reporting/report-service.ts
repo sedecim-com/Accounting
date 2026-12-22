@@ -1897,7 +1897,7 @@ export interface PeriodAccountMovementRow {
   fs_category: string | null;
   /** The section the account declares (migration 373, MNE-001-873); null keeps the rule by category. */
   cash_flow_activity?: string | null;
-  /** Interest the account holds, received or paid (migration 404, MNE-001-1172); null, none. */
+  /** Interest the account holds, received or paid (migration 398, MNE-001-1172); null, none. */
   cash_flow_interest?: string | null;
   debit_total: string;
   credit_total: string;

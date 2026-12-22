@@ -243,7 +243,7 @@ export type CashFlowActivity = (typeof CASH_FLOW_ACTIVITIES)[number];
 export const IVA_CREDIT_DESTINATIONS = ['taxed_only', 'exempt_only', 'mixed'] as const;
 export type IvaCreditDestination = (typeof IVA_CREDIT_DESTINATIONS)[number];
 
-/** What an income or expense account holds for the statement of cash flows (MNE-001-1172, migration 404). */
+/** What an income or expense account holds for the statement of cash flows (MNE-001-1172, migration 398). */
 export const CASH_FLOW_INTEREST = ['received', 'paid'] as const;
 export type CashFlowInterest = (typeof CASH_FLOW_INTEREST)[number];
 
@@ -270,7 +270,7 @@ export interface Account {
    */
   fx_monetary?: boolean | null;
   /**
-   * MNE-001-1172 · migration 404: interest `received` on an income account or
+   * MNE-001-1172 · migration 398: interest `received` on an income account or
    * `paid` on an expense account; null keeps it in net income.
    */
   cash_flow_interest?: CashFlowInterest | null;

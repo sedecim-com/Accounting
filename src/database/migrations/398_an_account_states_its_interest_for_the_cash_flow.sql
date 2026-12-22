@@ -1,5 +1,5 @@
 -- ============================================================
--- 404 · AN INCOME OR EXPENSE ACCOUNT STATES IT HOLDS INTEREST (#1067, MNE-001-1172)
+-- 398 · AN INCOME OR EXPENSE ACCOUNT STATES IT HOLDS INTEREST (#1067, MNE-001-1172)
 --
 -- The statement of cash flows starts from net income (indirect method), so
 -- the interest an entity collects or pays stays in operating with the rest of
