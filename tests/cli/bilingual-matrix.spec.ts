@@ -148,6 +148,8 @@ const TOP_LEVEL: Record<string, string> = {
   cashflow: 'flujo',
   // MNE-001-871: the catalogue's own spelling, `statement equity show` · `estado-financiero capital ver`.
   statement: 'estado-financiero',
+  // MNE-001-874: the catalogue's own spelling, `tie-out check` · `amarre verificar`.
+  'tie-out': 'amarre',
   // F07b: la contabilidad electrónica del Anexo 24. El alias no se abrevia:
   // «contabilidad-electronica» es como la nombra la ley y como la busca quien
   // la necesita.
@@ -347,6 +349,8 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   cashflow: { generate: 'generar', reconcile: 'conciliar' },
   // MNE-001-871: the statement of changes in equity.
   statement: { equity: 'capital' },
+  // MNE-001-874: the ties between the statements.
+  'tie-out': { check: 'verificar' },
   subscription: { delivery: 'entrega' },
   // F05b: los tres sustantivos del cotejo. `match` es OBJETO aquí (el cotejo),
   // no acto: el verbo `cotejar` sigue reservado para `bank transaction match`.

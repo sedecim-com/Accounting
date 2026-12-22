@@ -1,6 +1,6 @@
 # Instalar una versión en producción
 
-> Gemela en español de [[Production-install]] · source_sha: 7efce717171a4b523ea9f9d562bff0febc6213c4
+> Gemela en español de [[Production-install]] · source_sha: 3aa7842b6a715c424fc233ffb317ee196bebd338
 
 Esta página instala una versión etiquetada de mnemosine en el equipo de un despacho, con `NODE_ENV=production`. Síguela de arriba abajo en **una sola terminal**: los pasos de adelante usan las variables que fijan los de atrás. Para un checkout de desarrollo, usa [[Puesta-en-marcha]].
 
@@ -53,7 +53,7 @@ node dist/cli/mnemosine.js --version
 
 `--include=dev` hace falta: el compilador y el corredor de migraciones son dependencias de desarrollo, y npm las omite cuando `NODE_ENV=production` está puesta en tu shell. La última línea imprime la versión que instalaste, sin la `v`.
 
-**De aquí en adelante, quédate en `~/mnemosine`.** Ahí lee el programa su `.env` y ahí busca `init` las migraciones; desde otra carpeta dice que la infraestructura está incompleta.
+**De aquí en adelante, quédate en `~/mnemosine`.** Ahí lee el programa su `.env`; desde otra carpeta `init` no lo ve y empieza uno nuevo en `~/.mnemosine`.
 
 ## 3. La base de datos
 
@@ -120,7 +120,7 @@ TENANT=$(node dist/cli/mnemosine.js tenant list --quiet)
 node dist/cli/mnemosine.js init --yes --tenant "$TENANT" --entity "$ENTITY" --rfc "$RFC" --country MX --currency MXN
 ```
 
-`npm run migrate` termina con `All migrations complete.` y `Applying isolation policies...`. Crea el despacho **antes** de `init`: sin él, `init` intenta crear los dos y el aislamiento entre despachos lo detiene.
+`npm run migrate` termina con `All migrations complete.` y `Applying isolation policies...`. El despacho se crea antes de `init` para que tenga su propio nombre: sin él, `init` crea los dos y el despacho toma el nombre de la empresa.
 
 `init` crea la empresa con su catálogo de cuentas y su ejercicio fiscal, y escribe `MNEMOSINE_TENANT` en `.env`. Termina con las mismas comprobaciones del paso 7.
 

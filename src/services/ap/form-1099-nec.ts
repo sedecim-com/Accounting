@@ -16,7 +16,12 @@ import { normalizeTaxId } from './vendor-service.js';
 //   - Only `completed` payments: a draft, failed, void or reversed payment
 //     moved no money in the year.
 //   - Card payments are left out: the processor reports them on Form 1099-K
-//     (IRC 6050W), and the payer must not report them twice.
+//     (IRC 6050W), and the payer must not report them twice. A debit card
+//     counts as one since vendor payments admit it (MNE-001-959): the
+//     1099-MISC/NEC instructions leave out «payments made with a credit card
+//     or payment card», and the 1099-K instructions (Rev. December 2026) call
+//     a payment card any card accepted as payment by a network of persons
+//     unrelated to its issuer.
 //   - Only USD payments count toward box 1: the form is in dollars and the
 //     conversion source belongs to the FX work (MNE-001-081..083). The money
 //     left out is NEVER dropped silently: `excluded` lists, per vendor and
@@ -149,7 +154,7 @@ export async function generate1099Nec(
         AND v.is_1099_vendor = true
         AND p.status = 'completed'
         AND p.currency_code = 'USD'
-        AND p.payment_method <> 'credit_card'
+        AND p.payment_method NOT IN ('credit_card', 'debit_card')
         AND p.payment_date >= make_date($3, 1, 1)
         AND p.payment_date < make_date($3 + 1, 1, 1)
       GROUP BY v.id, v.company_name, v.tax_id, v.tax_id_type, v.tin_last4
@@ -252,7 +257,7 @@ export async function generate1099Nec(
         AND v.is_1099_vendor = true
         AND p.status = 'completed'
         AND p.currency_code <> 'USD'
-        AND p.payment_method <> 'credit_card'
+        AND p.payment_method NOT IN ('credit_card', 'debit_card')
         AND p.payment_date >= make_date($3, 1, 1)
         AND p.payment_date < make_date($3 + 1, 1, 1)
       GROUP BY p.vendor_id, p.currency_code
