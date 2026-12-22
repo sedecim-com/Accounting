@@ -122,6 +122,12 @@ export interface DepreciationInput {
    * actually applied: see `effectiveInvestmentBase`.
    */
   investment_base?: InvestmentBase;
+  /**
+   * MNE-001-916 · The most of the investment the law lets deduct (LISR art. 36
+   * fr. II: an automobile, `fixed_assets.tax_base`). Only the tax base gets it:
+   * the base never exceeds it, and the rest stays on the card.
+   */
+  deductible_investment?: string;
 }
 
 export interface DepreciationResult {
@@ -227,7 +233,8 @@ export function effectiveInvestmentBase(input: DepreciationInput): InvestmentBas
 
 function baseDepreciable(input: DepreciationInput): Decimal {
   const cost = new Decimal(input.acquisition_cost);
-  return effectiveInvestmentBase(input) === 'original_investment' ? cost : cost.minus(input.salvage_value);
+  const base = effectiveInvestmentBase(input) === 'original_investment' ? cost : cost.minus(input.salvage_value);
+  return input.deductible_investment === undefined ? base : Decimal.min(base, input.deductible_investment);
 }
 
 /**

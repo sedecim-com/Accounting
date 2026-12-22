@@ -12,7 +12,7 @@ import { LIVE_ROW } from './depreciation.js';
 // for use, charging expense and crediting accumulated depreciation (see the
 // C-6 row of the NIF manual in src/ai/docs). An asset bought before the entity used
 // this system enters with months already depreciated: its opening balance
-// carries them (`opening_accumulated_depreciation`, 396). So the accumulated
+// carries them (`opening_accumulated_depreciation`, 402). So the accumulated
 // depreciation printed is the opening one plus what this system posted, and
 // the book value is the cost less both.
 //

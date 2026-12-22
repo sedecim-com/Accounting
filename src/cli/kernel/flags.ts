@@ -281,6 +281,8 @@ export const FLAG_DICTIONARY: Record<string, string | null> = {
   // MNE-001-989 · The MACRS recovery class of IRS Pub. 946 Table A-1
   // ('7-year'), written on the asset: `asset create` and `asset edit`.
   '--macrs-class': null,
+  // MNE-001-916 · A car's propulsion, for the cap of LISR art. 36 fr. II: `asset create`.
+  '--automobile': null,
   // MNE-001-887 · The fraction of LISR art. 33 whose maximum rate an asset
   // class carries (`asset category create`); the rate itself is read from
   // legal_parameters, never typed.

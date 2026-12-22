@@ -1,5 +1,5 @@
 -- ============================================================
--- 396 · AN ASSET CARRIES ITS OPENING ACCUMULATED DEPRECIATION (MNE-001-886, #1069)
+-- 402 · AN ASSET CARRIES ITS OPENING ACCUMULATED DEPRECIATION (MNE-001-886, #1069)
 --
 -- An asset bought before the entity used this system enters the register
 -- with months already depreciated: its opening trial balance carries that

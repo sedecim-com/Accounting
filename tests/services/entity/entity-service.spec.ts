@@ -260,9 +260,9 @@ describe('validateEntityTaxProfile', () => {
   });
 
   // MNE-001-278 (#92): the RegistroPatronal of the payroll CFDI.
-  it('takes an IMSS registration of 11 letters and digits, upper case, with its hyphens and spaces dropped', () => {
-    expect(validateEntityTaxProfile({ imssRegistration: 'y54-12345-10-8' })).toEqual({ imss_registro_patronal: 'Y5412345108' });
-    expect(validateEntityTaxProfile({ imssRegistration: ' B5510768108 ' })).toEqual({ imss_registro_patronal: 'B5510768108' });
+  it('takes an IMSS registration of 11 characters ending in its check digit, upper case, with its hyphens and spaces dropped', () => {
+    expect(validateEntityTaxProfile({ imssRegistration: 'y54-12345-10-9' })).toEqual({ imss_registro_patronal: 'Y5412345109' });
+    expect(validateEntityTaxProfile({ imssRegistration: ' B5510768100 ' })).toEqual({ imss_registro_patronal: 'B5510768100' });
   });
 
   it('refuses any other registration by key, naming the value, en and es', () => {
@@ -272,8 +272,8 @@ describe('validateEntityTaxProfile', () => {
       })();
       expect(err).toBeInstanceOf(ValidationError);
       expect(err?.messageKey?.key).toBe('error.VALIDATION_ERROR.entity.imss_registration_invalid');
-      expect(err?.message).toContain(`"${bad}" is not 11 letters and digits`);
-      expect(err?.localized('es')).toContain(`«${bad}» no son 11 letras y dígitos`);
+      expect(err?.message).toContain(`"${bad}" is not a letter or a digit followed by ten digits`);
+      expect(err?.localized('es')).toContain(`«${bad}» no es una letra o un dígito seguidos de diez dígitos`);
     }
   });
 });
@@ -466,12 +466,12 @@ describe('updateEntityTaxProfile', () => {
 
   it('writes the IMSS registration in the same guarded UPDATE and returns it (MNE-001-278)', async () => {
     dbEdit();
-    const p = await updateEntityTaxProfile('entity-1', TENANT, { imssRegistration: 'y54-12345-10-8' }, AUDIT);
-    expect(p).toMatchObject({ tax_postal_code: '01000', imss_registro_patronal: 'Y5412345108' });
+    const p = await updateEntityTaxProfile('entity-1', TENANT, { imssRegistration: 'y54-12345-10-9' }, AUDIT);
+    expect(p).toMatchObject({ tax_postal_code: '01000', imss_registro_patronal: 'Y5412345109' });
     const calls = mockClient.query.mock.calls as Array<[string, unknown[]]>;
     const update = calls.find((c) => /UPDATE legal_entities/.test(c[0]))!;
     expect(update[0]).toMatch(/imss_registro_patronal = \$3/);
-    expect(update[1]).toEqual(['entity-1', TENANT, 'Y5412345108']);
+    expect(update[1]).toEqual(['entity-1', TENANT, 'Y5412345109']);
   });
 
   it('answers 404 for an entity outside the tenant', async () => {

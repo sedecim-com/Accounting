@@ -78,7 +78,7 @@ describe('a registration on the class IV mean pays the premium of LSS art. 73', 
   beforeAll(async () => {
     f = await crearInquilino('MNE-001-926 · class IV risk premium');
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
-    await updateEntityTaxProfile(f.entityId, f.tenantId, { imssRegistration: 'A1234567890' }, { userId: f.userId, tenantId: f.tenantId });
+    await updateEntityTaxProfile(f.entityId, f.tenantId, { imssRegistration: 'A1234567895' }, { userId: f.userId, tenantId: f.tenantId });
   });
 
   const classMean = (riskClass: string) =>

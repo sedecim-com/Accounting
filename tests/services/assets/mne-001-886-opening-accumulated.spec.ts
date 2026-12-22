@@ -105,4 +105,10 @@ describe('the opening at registration', () => {
     expect(depreciableBaseOf({ ...typed, method: DepreciationMethod.STRAIGHT_LINE, base: 'tasa_lisr' })).toBe('240000.0000');
     expect(depreciableBaseOf({ ...typed, taxRate: null, method: DepreciationMethod.STRAIGHT_LINE, base: 'tasa_lisr' })).toBe('230000.0000');
   });
+
+  it('a car under the art. 36 cap opens against its capped base in the tax schedule, never in the books (MNE-001-916)', () => {
+    const car = { cost: '240000.0000', salvage: '10000.0000', lifeMonths: 120, taxRate: '0.2500', taxBase: '175000.0000', method: DepreciationMethod.STRAIGHT_LINE };
+    expect(depreciableBaseOf({ ...car, base: 'tasa_lisr' })).toBe('175000.0000');
+    expect(depreciableBaseOf({ ...car, base: 'vida_util_nif' })).toBe('230000.0000');
+  });
 });

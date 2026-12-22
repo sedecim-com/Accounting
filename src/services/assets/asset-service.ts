@@ -5,7 +5,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../../utils/error
 import { nextEntityNumber } from '../../utils/sequence.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { getPolicy } from '../policy/policy-service.js';
-import { legalParameterAt } from '../jurisdiction/legal-parameters.js';
+import { findLegalParameterAt, legalParameterAt } from '../jurisdiction/legal-parameters.js';
 import { fiscalStratumOf, type FiscalStratum } from '../jurisdiction/jurisdiction.js';
 import { DepreciationMethod } from '../../types/index.js';
 import { MACRS_CLASSES, baseDeLaVida, macrsTableOf, type BaseDepreciacion } from './depreciation-math.js';
@@ -426,6 +426,8 @@ export interface DatosDeAlta {
   tax_depreciation_method?: DepreciationMethod;
   /** MNE-001-989 · The MACRS recovery class ('7-year'); required when either method is MACRS. */
   macrs_class?: string;
+  /** MNE-001-916 · An automobile under LISR art. 36 fr. II, by propulsion; absent: no cap. */
+  automobile?: AutomobileKind;
   asset_account_id?: string;
   accumulated_depreciation_account_id?: string;
   depreciation_expense_account_id?: string;
@@ -456,6 +458,8 @@ export interface ResultadoDeAlta {
   /** MNE-001-989 · Null unless a method is MACRS. */
   macrs_class: string | null;
   tax_rate: string | null;
+  /** MNE-001-916 · The investment the tax schedule deducts, when the law caps it; null: the cost. */
+  tax_base: string | null;
   depreciation_start_date: string;
   /** Qué decidió el panel, para que la respuesta lo pueda decir. */
   politicas: { base_depreciacion: string; convencion_primer_mes: string };
@@ -588,6 +592,8 @@ export function depreciableBaseOf(a: {
   method: DepreciationMethod;
   base: BaseDepreciacion;
   taxRate: string | null;
+  /** MNE-001-916 · A car's capped investment: the tax schedule spreads no more than this. */
+  taxBase?: string | null;
 }): string {
   return baseDeLaVida({
     acquisition_cost: a.cost,
@@ -597,6 +603,7 @@ export function depreciableBaseOf(a: {
     method: a.method,
     annual_rate: a.base === 'tasa_lisr' && a.taxRate ? a.taxRate : undefined,
     investment_base: a.base === 'tasa_lisr' ? 'original_investment' : 'cost_less_salvage',
+    ...(a.base === 'tasa_lisr' && a.taxBase ? { deductible_investment: a.taxBase } : {}),
   });
 }
 
@@ -815,6 +822,65 @@ export async function assertAtMinorUnit(
   }
 }
 
+// ── MNE-001-916 · LISR ART. 36 FR. II: THE CAP ON THE INVESTMENT IN CARS ──
+//
+// The investment in a car is deductible up to 175,000.00, and up to
+// 250,000.00 for a car propelled by rechargeable batteries or an electric one
+// that also has a combustion or hydrogen engine (official texts and their
+// dates in migration 396). The asset stores the investment the tax schedule
+// deducts (the cost, at most the cap in force on the acquisition date) and
+// the `legal_parameters` row it was measured against. The book schedule
+// never reads it.
+//
+// It is a FACT about the asset, typed at registration, not a panel key: a
+// truck of the same class (art. 34 fr. VI) has no cap, and nothing in the
+// register tells a car from a truck. The exception of the second paragraph
+// (a car-rental business, using the car only for it) is not typing the flag.
+
+export const AUTOMOBILE_KINDS = ['combustion', 'electric', 'hybrid'] as const;
+export type AutomobileKind = (typeof AUTOMOBILE_KINDS)[number];
+
+/** The deductible investment of a car, and the cap row it came from. */
+export interface AutomobileTaxBase {
+  base: string;
+  parameterId: string;
+}
+
+/**
+ * The tax base of an automobile acquired on `acquired` for `cost`. Refused by
+ * key for an unknown kind and outside Mexican books (the cap is Mexican law).
+ * Registration and `asset edit` both ask here.
+ */
+export async function automobileTaxBase(
+  client: pg.PoolClient,
+  entityId: string,
+  kind: string,
+  acquired: string,
+  cost: string
+): Promise<AutomobileTaxBase> {
+  if (!(AUTOMOBILE_KINDS as readonly string[]).includes(kind)) {
+    throw new ValidationError(
+      { key: 'error.VALIDATION_ERROR.asset.automobile_kind_unknown', params: { value: kind, kinds: AUTOMOBILE_KINDS.join(', ') } },
+      'automobile'
+    );
+  }
+  if ((await stratumOfEntity(client, entityId)).stratum !== 'MX') {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.asset.automobile_not_mexican' }, 'automobile');
+  }
+  // Before 2017 the law had one cap for every car: an electric one bought then takes it.
+  const electricKey = 'income_tax.investment_cap.electric_automobile';
+  const key =
+    kind !== 'combustion' && (await findLegalParameterAt('MX', electricKey, acquired, client)) !== null
+      ? electricKey
+      : 'income_tax.investment_cap.automobile';
+  const cap = await legalParameterAt('MX', key, acquired, client);
+  const row = await client.query<{ id: string }>(
+    `SELECT id FROM legal_parameters WHERE jurisdiction = 'MX' AND key = $1 AND effective_from = $2::date`,
+    [key, cap.effectiveFrom]
+  );
+  return { base: Decimal.min(cost, cap.value).toFixed(4), parameterId: row.rows[0].id };
+}
+
 /**
  * Da de alta un activo fijo. NO postea: ver el bloque «LA COMPRA YA ESTÁ EN EL
  * MAYOR».
@@ -876,6 +942,10 @@ export async function crearActivo(
             categoria.default_useful_life_years
           );
     const taxRate = assetTaxRate(datos.tax_rate, categoria.max_tax_rate, categoria.name);
+    const taxBase =
+      datos.automobile === undefined
+        ? null
+        : await automobileTaxBase(client, entityId, datos.automobile, adquisicion, costo);
 
     // ── LOS DOS CRITERIOS QUE NO ELIGE ESTE CÓDIGO ─────────────────────
     //
@@ -907,6 +977,7 @@ export async function crearActivo(
       datos.opening_accumulated_depreciation,
       depreciableBaseOf({
         cost: costo, salvage: salvamento, lifeMonths: vida.meses, method: metodoQueRige, base: base.value as BaseDepreciacion, taxRate,
+        taxBase: taxBase?.base,
       })
     );
     const bookValue = new Decimal(costo).minus(opening).toFixed(4);
@@ -981,6 +1052,8 @@ export async function crearActivo(
         convencion_primer_mes: convencion.value,
         metodo_contable: metodoContable,
         metodo_fiscal: metodoFiscal,
+        // MNE-001-916 · read back by `asset edit`, which measures a corrected car again.
+        ...(datos.automobile === undefined ? {} : { automovil: datos.automobile }),
       },
     };
 
@@ -996,7 +1069,8 @@ export async function crearActivo(
            asset_account_id, accumulated_depreciation_account_id,
            depreciation_expense_account_id,
            serial_number, manufacturer, model, location, notes, tags,
-           status, created_by, macrs_class, opening_accumulated_depreciation
+           status, created_by, macrs_class, opening_accumulated_depreciation,
+           tax_base, tax_base_parameter_id
          ) VALUES (
            $1, $2, $3, $4, $5,
            $6, $7, $8, $9,
@@ -1006,7 +1080,7 @@ export async function crearActivo(
            $17, $18,
            $19,
            $20, $21, $22, $23, $24, $25,
-           'active', $26, $28, $29
+           'active', $26, $28, $29, $30, $31
          )
          RETURNING id, asset_number`,
         [
@@ -1042,6 +1116,8 @@ export async function crearActivo(
           taxRate,
           macrsClass,
           opening,
+          taxBase?.base ?? null,
+          taxBase?.parameterId ?? null,
         ]
       );
       creado = ins.rows[0];
@@ -1073,6 +1149,7 @@ export async function crearActivo(
         useful_life_months: vida.meses,
         contabilizacion: datos.contabilizacion,
         opening_accumulated_depreciation: opening,
+        ...(taxBase === null ? {} : { tax_base: taxBase.base, tax_base_parameter_id: taxBase.parameterId }),
       },
       reason: `Alta de activo fijo (${categoria.name})`,
     });
@@ -1110,6 +1187,7 @@ export async function crearActivo(
       depreciation_method: metodoQueRige,
       macrs_class: macrsClass,
       tax_rate: taxRate,
+      tax_base: taxBase?.base ?? null,
       depreciation_start_date: inicio,
       politicas: { base_depreciacion: base.value, convencion_primer_mes: convencion.value },
       avisos,
