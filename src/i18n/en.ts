@@ -9076,7 +9076,7 @@ export const EN = {
   // ==== I8b · run-time strings by key, family init, part 1 (MNE-001-479, issue #150) ====
   // `src/cli/init-command.ts`, `init/section.ts`, `init/s0-infra.ts` and
   // `init/s4-policies.ts`. The English is what those files printed, byte for
-  // byte ("There are 1 decisions" included); the Spanish takes its plural.
+  // byte, but for a count of 1, which reads as one since MNE-001-814.
   // Commands, paths and policy keys are parameters, never translated.
   'init.badge.ok': 'configured',
   'init.badge.partial': 'incomplete',
@@ -9133,18 +9133,20 @@ export const EN = {
   'init.infra.rls.unscoped': 'app.current_tenant is "{applied}" instead of "{tenant}": queries would run unscoped',
   'init.infra.rls.unscoped_fix':
     'Check MNEMOSINE_TENANT in .env; the connection module must apply the tenant on every query',
-  'init.infra.rls.scoped': 'tenant {tenant} scoped · {count} entities visible',
+  'init.infra.rls.scoped': 'tenant {tenant} scoped · {count, plural, one {# entity} other {# entities}} visible',
   'init.infra.rls.select_failed': 'scoped SELECT failed: {message}',
   'init.infra.rls.select_failed_fix': '{command} (the legal_entities table or its RLS policies may be missing)',
   'init.policies.title': 'Accounting policies',
   'init.policies.no_entity': 'No entity resolved yet; policies are configured after the entity exists.',
   'init.policies.all_defined': 'All policies are already defined.',
-  'init.policies.intro_count': 'There are {count} decisions I cannot make on my own.',
+  'init.policies.intro_count':
+    '{count, plural, one {There is # decision} other {There are # decisions}} I cannot make on my own.',
   'init.policies.intro_firm': "They depend on your firm's criteria, not on a rule I can look up.",
   /** Wrapped at 68 columns where it is printed. */
   'init.policies.intro_skip':
     'You can skip any of them: each has a working default, and whatever you leave open stays visible in `{command}`.',
-  'init.policies.non_interactive': 'Non-interactive mode: leaving {count} policies on their defaults.',
+  'init.policies.non_interactive':
+    'Non-interactive mode: leaving {count, plural, one {# policy on its default} other {# policies on their defaults}}.',
   'init.policies.none': '(none)',
   'init.policies.stopping': 'Stopping here. The rest stay on their defaults.',
   'init.policies.defined': 'Defined {answered} of {total}.',
@@ -9158,7 +9160,7 @@ export const EN = {
   'init.policies.left_open': 'Left open: {text}',
   'init.policies.could_not_save': 'Could not save: {message}',
   'init.policies.check.not_seeded': 'Not seeded yet; run `{init}` or `{pending}`',
-  'init.policies.check.summary': '{count} policies, {pending} still on defaults',
+  'init.policies.check.summary': '{count, plural, one {# policy} other {# policies}}, {pending} still on defaults',
   'init.policies.check.high_impact': '{keys} still on defaults — they change how invoices are booked',
   'init.policies.check.could_not_read': 'Could not read: {message}',
   // ==== end of I8b · init, part 1 ====
@@ -9179,7 +9181,7 @@ export const EN = {
   'init.identity.no_tax_id': 'Without {label} I cannot create the entity; section incomplete.',
   'init.identity.created': 'Entity "{name}" created ({taxId}, {country}, {currency})',
   'init.identity.tenant_pinned': 'Tenant pinned in {path} (RLS isolation active)',
-  'init.identity.chart_seeded': 'Chart of accounts seeded ({count} accounts)',
+  'init.identity.chart_seeded': 'Chart of accounts seeded ({count, plural, one {# account} other {# accounts}})',
   'init.identity.chart_kept': 'Chart of accounts already present — kept as is',
   'init.identity.control_accounts': 'Control accounts added ({count})',
   'init.identity.roles_mapped': 'Account roles mapped ({count})',
@@ -9190,7 +9192,7 @@ export const EN = {
     'Fiscal year {year} created with 12 monthly periods and the year-end adjustment period (13)',
   'init.identity.year_empty':
     'Fiscal year {year} exists but has no periods — nothing can be posted. Delete the empty fiscal_years row and re-run, or build another year with `{command}`.',
-  'init.identity.year_has': 'Fiscal year {year} already has {count} periods',
+  'init.identity.year_has': 'Fiscal year {year} already has {count, plural, one {# period} other {# periods}}',
   'init.users.title': 'Users and roles',
   'init.users.check.none': 'no active user: review/outbox/questions cannot attribute',
   'init.users.check.no_owner': '{count} user(s) but none with the owner role',
@@ -9400,7 +9402,8 @@ export const EN = {
   'root.chat.seed': 'Sending your first message: "{message}"',
   'root.chat.restarted': 'Conversation restarted.',
   'root.chat.current_provider': 'Current: {label}. Available: {profiles} (default: {default})',
-  'root.chat.compacted': 'Compacted: summarized {dropped} older messages (~{dropTokens} tokens); kept ~{keepTokens} tokens intact.',
+  'root.chat.compacted':
+    'Compacted: summarized {dropped, plural, one {# older message} other {# older messages}} (~{dropTokens} tokens); kept ~{keepTokens} tokens intact.',
   'root.chat.nothing_to_compact': 'Nothing to compact.',
   'root.chat.help': 'Ask about your accounting in natural language. Examples:\n' +
     '  How is the trial balance doing?\n' +
@@ -9417,7 +9420,7 @@ export const EN = {
   'root.sessions.meta': '({when} · {provider} · {model} · {count, plural, one {# message} other {# messages}})',
   'root.drafts.none': 'No drafts.',
   'root.drafts.none_with_status': 'No drafts with status {status}.',
-  'root.drafts.meta': '({lines} lines · conf {confidence} · {status} · {id})',
+  'root.drafts.meta': '({lines, plural, one {# line} other {# lines}} · conf {confidence} · {status} · {id})',
   'root.review.card.heading': 'Draft {index}/{total}',
   'root.review.card.date': 'date:',
   'root.review.card.confidence': 'AI confidence:',
@@ -9472,9 +9475,12 @@ export const EN = {
   'root.review.reject.reason': 'Rejection reason:',
   'root.review.reject.done': 'Draft rejected.',
   'root.review.reject.failed': 'The draft is left as-is; continuing with the next one.',
-  'root.review.done': 'Done: {approved} approved ({corrected} corrected first), {rejected} rejected, {seeded} criteria seeded.',
+  'root.review.done':
+    'Done: {approved} approved ({corrected} corrected first), {rejected} rejected, {seeded, plural, one {# criterion} other {# criteria}} seeded.',
   /** After `mnemosine ingest · {entity} · ` and `mnemosine ingest --dry-run · {entity} · `. */
   'root.ingest.files': '{count} file(s)',
+  /** The letter of the CFDI (I, E, P, N, T), in a row of `ingest --dry-run`. */
+  'root.ingest.cfdi_type': 'type {type}',
   'root.ingest.dry_run':
     '(dry-run: nothing was written and nothing external was called. Firm rules, AI classification and the journal-entry plan are decided on the real run.)',
   'root.ingest.idempotency_ignored': '--idempotency-key does not apply to the batch: each CFDI deduplicates on its own UUID/hash.',
@@ -9929,7 +9935,7 @@ export const EN = {
   'report.trial_balance.level_invalid': '--level must be a whole number of at least 1; got "{value}".',
   /** The four columns are named as the SAT's trial balance names them, the same in both catalogues. */
   'report.trial_balance.sat_mismatch': 'SaldoIni + Debe - Haber does not give SaldoFin in {count} account(s): {accounts}',
-  'report.trial_balance.footing': 'Debits {debits}   Credits {credits}   ({count} accounts)',
+  'report.trial_balance.footing': 'Debits {debits}   Credits {credits}   ({count, plural, one {# account} other {# accounts}})',
   'report.trial_balance.balanced': '{footing}   balanced',
   'report.trial_balance.out_of_balance': '{footing}   OUT OF BALANCE by {difference}',
   'report.balance_sheet.unbalanced': 'The balance sheet does not balance: assets {assets} vs liabilities plus equity {total} — out by {difference}. The ledger itself is inconsistent at this date; run `mnemosine entry check` and reconcile the subledgers before relying on any statement.',
@@ -9940,7 +9946,8 @@ export const EN = {
   'report.compare.unknown': 'The comparative column compares with prior-year or prior-period; got "{value}".',
   'report.compare.scope': 'Comparative column ({basis}): {dates}',
   'report.compare.unavailable': 'Comparative column ({basis}): no fiscal year of this entity reaches {dates}, so the column is empty.',
-  'report.general_ledger.page_totals': 'Page debits {debits}   page credits {credits}   ({shown} of {total} movements)',
+  'report.general_ledger.page_totals':
+    'Page debits {debits}   page credits {credits}   ({shown} of {total, plural, one {# movement} other {# movements}})',
   'report.view.scope': 'view totals vs the live ledger',
   'report.view.stale': 'At least one view no longer agrees with the ledger. The refresh trigger fires only when an entry becomes posted, so migrations and bulk loads leave the views behind. Rebuild them with `mnemosine report view sync`.',
   'report.view.fresh': 'Every reporting view agrees with the ledger.',
@@ -10191,12 +10198,12 @@ export const EN = {
   'platform.compact.title': 'Compaction dry-run (offline estimate, ~4 chars/token)',
   /** The three lines under the title carry their own alignment, one per language; counts come formatted. */
   'platform.compact.session': 'session   {id}',
-  'platform.compact.transcript': 'transcript {messages} messages, ~{tokens} tokens',
+  'platform.compact.transcript': 'transcript {messages, plural, one {# message} other {# messages}}, ~{tokens} tokens',
   'platform.compact.keep_tail': 'keep tail  ~{tokens} tokens (intact)',
   'platform.compact.nothing': 'Nothing to compact: the transcript fits within the recent-tail budget.',
   'platform.compact.would': 'A live /compact would:',
-  'platform.compact.summarize': 'summarize {count} older messages (~{tokens} tokens)',
-  'platform.compact.keep': 'keep {count} recent messages (~{tokens} tokens)',
+  'platform.compact.summarize': 'summarize {count, plural, one {# older message} other {# older messages}} (~{tokens} tokens)',
+  'platform.compact.keep': 'keep {count, plural, one {# recent message} other {# recent messages}} (~{tokens} tokens)',
   'platform.compact.dry_run_only': "Dry-run only: compaction rewrites the MODEL'S in-flight view, so it runs inside chat (/compact). The Postgres transcript is never modified.",
   'platform.compact.session_not_found': 'Session not found for this entity.',
   'platform.compact.no_sessions': 'No sessions yet for this entity.',
@@ -10271,7 +10278,7 @@ export const EN = {
   'platform.prompt_size.cached': '[cached]',
   'platform.prompt_size.uncached': '[uncached]',
   'platform.prompt_size.tools_title': 'Tool schemas (top {shown} of {count}, largest first)',
-  'platform.prompt_size.more_tools': '… {count} more tools',
+  'platform.prompt_size.more_tools': '… {count, plural, one {# more tool} other {# more tools}}',
   'platform.prompt_size.all_tools': 'all tools ({count})',
   'platform.prompt_size.cached_prefix': 'cached prefix (tools + stable)',
   'platform.prompt_size.uncached_total': 'uncached (volatile)',
@@ -10328,6 +10335,62 @@ export const EN = {
   'assets.asset.category_seed.no_asset_account': '"{category}" has no asset account in this chart',
   'assets.asset.category_seed.account_missing': 'account {code} is missing, so depreciation has nowhere to post',
   // ==== end of I8b · ap, bank and assets ====
+  // ==== I8b · run-time strings by key, family root, part 5 (MNE-001-810, issue #1360) ====
+  // The notes of `question`, `login`, `logout` and `whoami`, the two old one-leaf names, and the two notes of the
+  // output kernel: their English byte for byte. The code adds the line breaks, the indents, the marks ("✔", "⚠", "───")
+  // and the colours. Commands, environment variables, ids and accounts pass through; the letters of the menu are what
+  // the user types. `question` reuses the unknown --status of `outbox` and the interruption of `chat`.
+  /** On stderr, when the page is shorter than the result. */
+  'cli.output.truncated': 'Showing {shown} of {total} rows. Raise --limit, page with --offset, or use --all to see the rest.',
+  'cli.output.no_rows': 'No rows.',
+  /** `mnemosine outbox` and `mnemosine questions`: an old name of one leaf, kept as a shortcut to the two that replaced it. */
+  'root.deprecated_split': 'deprecated: `{old}` is split into `{first}` and `{second}` — this shortcut will go away.',
+  'root.question.card.title': 'Question {index}/{total}',
+  /** After `mnemosine question answer · `. */
+  'root.question.header': '{entity} · {count} pending · answers: {email}',
+  'root.question.none_pending': 'No pending questions.',
+  'root.question.menu': '[answer / option number / ENTER=skip / d=dismiss / q=quit]',
+  /** A bare yes or no, which would be stored as a firm precedent. {exits} is one of the two below. */
+  'root.question.bare':
+    '«{said}» is a bare yes/no. What you type here is SAVED AS A FIRM PRECEDENT and enters the prompt of every later ' +
+    'session, so «{said}» would be the whole criterion the agent gets to read. ' +
+    'Answer with {exits} (e.g. «sí, se deduce al 100%»); ENTER leaves the question pending.',
+  /** The same, at the prompt that is also a menu. */
+  'root.question.bare_in_menu':
+    '«{said}» is a bare yes/no, and this prompt is also a menu — I cannot tell it from a keystroke. ' +
+    'What you type here is SAVED AS A FIRM PRECEDENT and enters the prompt of every later ' +
+    'session, so «{said}» would be the whole criterion the agent gets to read. ' +
+    'Answer with {exits} (e.g. «sí, se deduce al 100%»); ENTER leaves the question pending.',
+  'root.question.exits.options': 'an option number (1-{count}), or the criterion in words',
+  'root.question.exits.words': 'the criterion in words',
+  'root.question.no_such_option':
+    'There is no option «{said}»: this question offers 1-{count}. ' +
+    'Type one of those, or repeat «{said}» to record it verbatim as the answer.',
+  'root.question.skipped': 'Skipped: the question stays pending.',
+  'root.question.nothing_recorded': 'Nothing recorded: the question stays pending, and no precedent was seeded.',
+  'root.question.recorded': 'Answered and saved as a precedent: {answer}',
+  'root.question.dismissed': 'Question dismissed.',
+  'root.question.done': 'Done: {answered} answered, {dismissed} dismissed.',
+  'root.question.answer_missing': 'question answer <id> needs the answer: mnemosine question answer <id> "<text or option number>"',
+  'root.question.not_found': 'No pending question with id {id}. See them with: mnemosine question list',
+  'root.login.not_configured': 'OIDC is not configured.',
+  'root.login.set_variables': 'Set AUTH_OIDC_ISSUER, AUTH_OIDC_CLIENT_ID and AUTH_OIDC_AUDIENCE in your .env.',
+  'root.login.authorize_in_browser': 'Authorize in the browser; this terminal is waiting.',
+  'root.login.open_address': 'Open this address:',
+  'root.login.type_code': 'and type in the code:',
+  /** {where} is a file path, or the line below. */
+  'root.login.done': 'Signed in. Credential stored in {where}.',
+  'root.login.keychain': 'the system keychain',
+  'root.login.expires': 'Expires in {minutes} min; renews itself.',
+  'root.logout.done': 'Signed out.',
+  'root.whoami.none': 'No session. Use `mnemosine login`.',
+  'root.whoami.provider': 'Provider: {issuer}',
+  'root.whoami.valid': 'Valid for {minutes} more min.',
+  'root.whoami.valid_renewable': 'Valid for {minutes} more min (renewable).',
+  'root.whoami.expired': 'Expired.',
+  'root.whoami.will_renew': 'It will renew on next use.',
+  'root.whoami.sign_in_again': 'Sign in again.',
+  // ==== end of I8b · root, part 5 ====
   // ==== W1 · the browser board (issue #117) ========================
   // The keys of the web gateway's browser program, src/gateway/app. That
   // program imports this file and es.ts as modules, so what is written here is

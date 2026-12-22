@@ -1,10 +1,12 @@
 import { describe, expect, it, beforeAll } from 'vitest';
 import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import type { Lane } from '../../scripts/language/lane.js';
 import { compare } from '../../scripts/language-status.js';
 import {
   CLI_STRINGS_PER_ENTRY_RULE,
+  NOT_USER_TEXT,
   cliStringsLanes,
   englishUserStrings,
   isEnglishProse,
@@ -109,28 +111,60 @@ describe('englishUserStrings: what is not counted', () => {
   });
 });
 
+describe('NOT_USER_TEXT: the English that no user reads', () => {
+  const read = (file: string) => readFileSync(path.join(ROOT, file), 'utf8');
+
+  it('every start of every entry excuses a string of its file, and nothing else in that file is English', () => {
+    for (const file of new Set(NOT_USER_TEXT.map((entry) => entry.file))) {
+      // Read under another name, no entry applies: what comes out is what the file would owe.
+      const owed = texts(read(file), 'src/cli/another-file.ts');
+      const starts = NOT_USER_TEXT.filter((entry) => entry.file === file).flatMap((entry) => entry.starts ?? ['\naccount archive\n']);
+      expect(starts.filter((start) => !owed.some((text) => text.startsWith(start))), file).toEqual([]);
+      expect(texts(read(file), file), file).toEqual([]);
+    }
+  });
+
+  it('a new message beside an excused text still counts, and so does the same text in another function', () => {
+    const code = [
+      'export function rejectionReasonFrom(raw: string): string {',
+      "  console.log('This is a message for the person.');",
+      "  return raw || 'No reason';",
+      '}',
+      "function other(): string { return 'No reason'; }",
+    ].join('\n');
+    expect(texts(code, 'src/cli/mnemosine.ts')).toEqual(['This is a message for the person.', 'No reason']);
+  });
+
+  it('leaves out the reason for needing no key, and counts the one for not honoring it, which the user reads', () => {
+    const code = [
+      "declareRisk(a, { risk: 'externo', llave: { innecesaria: 'each operation is claimed atomically' } });",
+      "declareRisk(b, { risk: 'externo', llave: { sinLlave: 'a retry of this would do it again' } });",
+    ].join('\n');
+    expect(texts(code)).toEqual(['a retry of this would do it again']);
+  });
+});
+
 describe('cliStringsLanes', () => {
   let lane: Lane;
   beforeAll(() => {
     [lane] = cliStringsLanes();
   }, 120_000);
 
-  it('publishes one ratcheted lane with a per-file breakdown that sums to its total', () => {
+  it('publishes one lane, closed at 0, that measures 0 (MNE-001-810)', () => {
     expect(lane.id).toBe('cli-user-strings-without-key');
     expect(lane.informational).toBeUndefined();
+    expect(lane.closed).toBe(true);
     expect(lane.target).toBe(0);
-    expect(lane.value).toBeGreaterThan(0);
-    const sum = Object.values(lane.perFile ?? {}).reduce((a, b) => a + b, 0);
-    expect(sum).toBe(lane.value);
-    expect(Object.keys(lane.perFile ?? {}).every((file) => file.startsWith('src/cli/'))).toBe(true);
+    expect(lane.examples).toEqual([]);
+    expect(lane.value).toBe(0);
+    expect(lane.perFile).toEqual({});
     expect(lane.perEntryRule).toBe(CLI_STRINGS_PER_ENTRY_RULE);
   });
 
   it('its command, through a pipe, gives its value, and its exit keeps an output larger than a pipe buffer', () => {
     expect(Number(execSync(lane.command, { cwd: ROOT, encoding: 'utf8' }).trim())).toBe(lane.value);
-    // The listing shrinks as I8b pays the lane (under 64 KiB since MNE-001-802), so
-    // the exit it ends with is checked on its own, with an output larger than a
-    // pipe buffer: `process.exit` there cuts it at 65,536 bytes.
+    // The listing is empty since the lane closed, so the exit it ends with is
+    // checked on its own, with an output larger than a pipe buffer: `process.exit` there cuts it at 65,536 bytes.
     const big = execSync(
       'npx tsx -e "const { exitWhenDrained } = require(\'./scripts/lib/exit-when-drained.ts\'); ' +
         'process.stdout.write(\'x\'.repeat(200000)); exitWhenDrained(0);" | wc -c',
@@ -139,32 +173,14 @@ describe('cliStringsLanes', () => {
     expect(Number(big.trim())).toBe(200_000);
   }, 120_000);
 
-  it('the ratchet reports a file that grew over its floor and a new file born with debt', () => {
-    const perFile = { ...(lane.perFile ?? {}) };
-    const [grown] = Object.keys(perFile);
-    const floors = { ...perFile, [grown]: perFile[grown] - 1 };
-    const findings = compare([lane], {
-      _: '',
-      _por_que: '',
-      seeded: '',
-      lanes: { [lane.id]: lane.value },
-      // A file translated since keeps its floor, so the summed ceiling (MNE-001-818) holds the total.
-      perFile: { [lane.id]: { ...floors, 'translated-since.ts': 1 } },
-    });
-    expect(findings.map((finding) => finding.detail)).toEqual([
-      `${grown}: creció ${perFile[grown] - 1} → ${perFile[grown]}; ${CLI_STRINGS_PER_ENTRY_RULE}`,
+  it('one English string without a key is a finding, and so is an entry in the baseline', () => {
+    const base = { _: '', _por_que: '', seeded: '', lanes: {}, perFile: {} };
+    const grown: Lane = { ...lane, value: 1, examples: ['src/cli/x.ts:1 No rows of the ledger.'], perFile: { 'src/cli/x.ts': 1 } };
+    expect(compare([lane], base)).toEqual([]);
+    expect(compare([grown], base).map((finding) => finding.detail)).toEqual([
+      'closed at 0, measures 1 — src/cli/x.ts:1 No rows of the ledger.',
+      `src/cli/x.ts: 0 → 1 — closed lane; ${CLI_STRINGS_PER_ENTRY_RULE}`,
     ]);
-
-    const { [grown]: _dropped, ...withoutEntry } = perFile;
-    const born = compare([lane], {
-      _: '',
-      _por_que: '',
-      seeded: '',
-      lanes: { [lane.id]: lane.value },
-      perFile: { [lane.id]: { ...withoutEntry, 'translated-since.ts': perFile[grown] } },
-    });
-    expect(born.map((finding) => finding.detail)).toEqual([
-      `${grown}: 0 → ${perFile[grown]} — sin entrada en la línea base; ${CLI_STRINGS_PER_ENTRY_RULE}`,
-    ]);
+    expect(compare([lane], { ...base, perFile: { [lane.id]: { 'src/cli/x.ts': 1 } } })).toHaveLength(1);
   });
 });
