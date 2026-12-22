@@ -24,6 +24,10 @@
 - `mnemosine backup create`, `mnemosine backup verify --restore` y `mnemosine backup restore`.
 - CI ensaya la restauración en cada corrida (job «Ensayo de restauración»). Un respaldo que nunca se restauró no cuenta como respaldo.
 
+## Actualizar a una versión nueva
+
+[`Production-upgrade.es.md`](wiki/Production-upgrade.es.md) ([inglés](wiki/Production-upgrade.md)) dice el orden: respaldo restaurado de prueba, todo detenido, tag, build, `npm run migrate` y `doctor` en verde. Dice también qué queda en la base si una migración falla a medias, y cómo volver a la versión anterior con el respaldo.
+
 ## Liberar una versión
 
 **Una sola regla para el número:** la versión es la SemVer de `package.json`, `mnemosine --version` imprime ese número, y la etiqueta es el mismo número con una `v` delante (MNE-001-966).
