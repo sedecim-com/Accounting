@@ -64,6 +64,7 @@ export const OPEN_INVOICE_STATUSES = [
  * the document never was a receivable at all. A `paid` invoice belongs in an
  * as-of balance — it may well have been open on the reference date — so the
  * question there is not "is it open now?" but "did it exist and survive?".
+ * A `void` one survived until the day of its void (`receivableOnSql`).
  */
 export const NEVER_RECEIVABLE_STATUSES = ['draft', 'void', 'cancelled'] as const;
 
@@ -255,6 +256,16 @@ export function voidedAfterSql(asOfParam: string, alias = 'i'): string {
 }
 
 /**
+ * Whether invoice `i` was a receivable at the end of `asOfParam`, its date
+ * apart: any status but `neverParam` (NEVER_RECEIVABLE_STATUSES), or a void
+ * document whose reversal is dated after that day. It is the set of the dated
+ * aging, bound by the two `--as-of` doors (MNE-001-758, #596).
+ */
+export function receivableOnSql(asOfParam: string, neverParam: string): string {
+  return `(i.status <> ALL(${neverParam}::text[]) OR (i.status = 'void' AND ${voidedAfterSql(asOfParam)}))`;
+}
+
+/**
  * What one invoice still owes, and what makes it count as an open document.
  *
  * Two modes, because "what do they owe?" and "what did they owe on 31 March?"
@@ -265,10 +276,9 @@ export function voidedAfterSql(asOfParam: string, alias = 'i'): string {
  *
  *   AS OF A DATE (`reconstruct: true`) rebuilds it with `amountDueAsOfSql`:
  *   what was billed on documents dated on or before the reference date, minus
- *   what had settled them by then. The known limit, stated rather than hidden:
- *   a document VOIDED after the reference date is treated as never having been
- *   open here. The ledger does date the void (`voidedAfterSql`), and the aged
- *   receivables read it (MNE-001-648); these doors do not yet.
+ *   what had settled them by then. A document VOIDED after the reference date
+ *   was owed that day and is in it (`receivableOnSql`), as in the aged
+ *   receivables since MNE-001-648; one voided on or before it is not.
  */
 function openDocumentExpr(
   asOfParam: string,
@@ -284,7 +294,7 @@ function openDocumentExpr(
   }
   return {
     amount: amountDueAsOfSql(asOfParam, zoneParam),
-    where: `i.status <> ALL(${statusParam}::text[]) AND i.invoice_date <= ${asOfParam}::date`,
+    where: `${receivableOnSql(asOfParam, statusParam)} AND i.invoice_date <= ${asOfParam}::date`,
   };
 }
 

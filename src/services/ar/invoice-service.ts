@@ -8,7 +8,7 @@ import { postInvoiceEntry } from '../accounting/ar-ap-posting.js';
 import { functionalCurrencyOf } from '../accounting/moneda-origen.js';
 import { minorUnitDecimals } from '../fx/conversion.js';
 import { voidJournalEntryInTx } from '../accounting/posting.js';
-import { OPEN_INVOICE_STATUSES, NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql } from './customer-service.js';
+import { OPEN_INVOICE_STATUSES, NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql, receivableOnSql } from './customer-service.js';
 import { InvoiceStatus } from '../../types/index.js';
 import type { Invoice, InvoiceLine, JournalEntry } from '../../types/index.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
@@ -83,9 +83,10 @@ export interface InvoiceFilters {
    */
   overdueDays?: number;
   /**
-   * Reference date. Restricts to receivable invoices (not draft, void or
-   * cancelled) dated on or before it and, with `withAging`, reconstructs the
-   * balance as it stood that day (`amountDueAsOfSql`).
+   * Reference date. Restricts to the invoices that were receivable that day
+   * (not draft, not cancelled, not void by then: `receivableOnSql`) dated on
+   * or before it and, with `withAging`, reconstructs the balance as it stood
+   * that day (`amountDueAsOfSql`).
    */
   asOf?: string;
   /** Attach days_overdue (and amount_due_as_of when asOf is set). */
@@ -141,12 +142,14 @@ export async function listInvoices(
   const asOfValue = filters.asOf ?? (needsToday ? await todayForEntity(entityId) : undefined);
 
   if (filters.asOf) {
-    where.push(`${dateColumn} <= $${i++}::date`);
+    const dateParam = `$${i++}`;
+    where.push(`${dateColumn} <= ${dateParam}::date`);
     params.push(filters.asOf);
-    // A dated question asks what was receivable, and a draft, a void or a
-    // cancelled document never was — the same set `customer show --as-of`
-    // leaves out, so the two doors list the same documents.
-    where.push(`i.status <> ALL($${i++}::text[])`);
+    // A dated question asks what was receivable that day: a draft or a
+    // cancelled document never was, and a void one was until its reversal
+    // (MNE-001-758). It is the set `customer show --as-of` and the dated aging
+    // read, so the doors list the same documents.
+    where.push(receivableOnSql(dateParam, `$${i++}`));
     params.push([...NEVER_RECEIVABLE_STATUSES]);
   }
   if (filters.overdueDays !== undefined) {

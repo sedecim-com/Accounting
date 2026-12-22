@@ -12,6 +12,7 @@ import {
   reverseCustomerPayment,
 } from '../../src/services/payments/payment-service.js';
 import { getCustomerById } from '../../src/services/ar/customer-service.js';
+import { queryAgedReceivableRows } from '../../src/services/reporting/report-service.js';
 import type { Invoice } from '../../src/types/index.js';
 
 /**
@@ -148,7 +149,10 @@ describe('customer show: --as-of today equals the maintained balance', () => {
     // allocations or reversed payments would wrongly reopen these here. The
     // credit note is dated by its application's created_at (today).
     const dated = await show(BEFORE_EVENTS);
-    expect(dated.docs).toEqual({ [credited.invoice_number]: 100000 });
+    // The 9,000 voided today was owed then (MNE-001-758), as the aging has read it since MNE-001-648.
+    expect(dated.docs).toEqual({ [credited.invoice_number]: 100000, [voided.invoice_number]: 9000 });
+    expect(dated.balance).toBeCloseTo(109000);
+    expect(dated.pastDue).toBeCloseTo(109000);
   });
 });
 
@@ -162,7 +166,7 @@ describe('invoice list --as-of: same figure, same documents', () => {
     });
   });
 
-  it('never lists draft, void or cancelled documents, on either date basis', async () => {
+  it('never lists a draft, nor a document already void or cancelled that day, on either date basis', async () => {
     for (const basis of ['posting', 'document'] as const) {
       const dated = await listAsOf(today, basis);
       expect(Object.keys(dated)).not.toContain(draft.invoice_number);
@@ -176,6 +180,42 @@ describe('invoice list --as-of: same figure, same documents', () => {
       [credited.invoice_number]: 100000,
       [bounced.invoice_number]: 0,
       [unapplied.invoice_number]: 0,
+      [voided.invoice_number]: 9000,
     });
+  });
+});
+
+/**
+ * MNE-001-758 (#596): the invoice voided after the date is in the four dated
+ * readings with what it owed that day: the two doors here, the aged
+ * receivables (MNE-001-648) and `ar reconcile` (MNE-001-650).
+ */
+describe('an invoice voided after the date', () => {
+  it('the three listings name the same documents with the same balance on that day', async () => {
+    const aged = await queryAgedReceivableRows(f.entityId, { asOfDate: BEFORE_EVENTS, order: 'overdue', reconstruct: true });
+    const owed = Object.fromEntries(aged.map((r) => [String(r.invoice_number), Number(r.amount_due)]));
+    expect(owed).toEqual({ [credited.invoice_number]: 100000, [voided.invoice_number]: 9000 });
+    expect((await show(BEFORE_EVENTS)).docs).toEqual(owed);
+    for (const basis of ['posting', 'document'] as const) {
+      const listed = Object.entries(await listAsOf(BEFORE_EVENTS, basis)).filter(([, due]) => due > 0);
+      expect(Object.fromEntries(listed)).toEqual(owed);
+    }
+  });
+
+  it('a draft voided before it was issued never was owed, and neither door lists it', async () => {
+    const neverIssued = await draftInvoice('1234.00');
+    await voidInvoice(neverIssued.id, f.userId, { entityId: f.entityId, reason: 'synthetic draft' });
+    expect(Object.keys((await show(BEFORE_EVENTS)).docs)).not.toContain(neverIssued.invoice_number);
+    expect(Object.keys(await listAsOf(BEFORE_EVENTS, 'document'))).not.toContain(neverIssued.invoice_number);
+  });
+
+  it('the total of the listing counts it, so a page of one says there are four', async () => {
+    const page = await listInvoices(f.entityId, { customerId, asOf: BEFORE_EVENTS, withAging: true, limit: 1 });
+    expect(page.rows).toHaveLength(1);
+    expect(page.total).toBe(4);
+  });
+
+  it('with no date nothing changes: today it owes nothing', async () => {
+    expect(Object.keys((await show()).docs)).not.toContain(voided.invoice_number);
   });
 });
