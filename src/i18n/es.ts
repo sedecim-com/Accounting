@@ -6125,11 +6125,23 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-1220 · credit-note void: the refusals of `voidCreditNote` (#1695) ----
   'credit_note.void.already_void': '{note} ya está anulada. No se escribió nada.',
   'credit_note.void.applied':
-    '{note} está aplicada a {invoices}: esa aplicación se deshace antes de anular la nota, y mnemosine todavía no tiene un comando que la deshaga. No se escribió nada.',
+    '{note} está aplicada a {invoices}: deshaz primero esa aplicación (mnemosine credit-note unapply {note} --invoice <ref> --reason "..."), una factura a la vez, y después anula la nota. No se escribió nada.',
   'credit_note.void.cfdi_in_force':
     '{note} lleva el CFDI {uuid}, que no consta como cancelado: todavía ampara el IVA que restituye (LIVA art. 7). Anular aquí la nota no lo cancela: cancela el CFDI ante el SAT con su motivo (CFF art. 29-A), registra la cancelación con `cfdi status sync` y después anula la nota. No se escribió nada.',
-  'credit_note.void.date': 'El espejo de {note} lleva una fecha entre el {from}, el día de su póliza, y el {to}: {date} queda fuera. No se escribió nada.',
+  'credit_note.void.date': 'El espejo de {note} lleva una fecha entre el {from}, el día de su póliza o de la última aplicación que se le deshizo, y el {to}: {date} queda fuera. No se escribió nada.',
   'credit_note.void.race': '{note} cambió mientras se anulaba; no se escribió nada.',
+  // MNE-001-1233 (#1695): `credit-note unapply`, the undo of one application.
+  'credit_note.unapply.no_reason': 'Di por qué se deshace la aplicación: el motivo va al rastro de auditoría. No se escribió nada.',
+  'credit_note.unapply.nothing_to_unapply':
+    '{note} no tiene nada aplicado a {invoice}: nunca se aplicó, o la aplicación ya se deshizo. No se escribió nada.',
+  'credit_note.unapply.date_future': 'Deshacer una aplicación no puede llevar una fecha futura: {date} es posterior a hoy, {today}. No se escribió nada.',
+  'credit_note.unapply.date_before_application':
+    '{note} se aplicó a {invoice} el {appliedOn}: deshacerla con fecha {date} la quitaría antes de que existiera. No se escribió nada.',
+  'credit_note.unapply.invoice_status':
+    '{invoice} está en {status}: una aplicación sólo se deshace sobre una factura emitida, cobrada en parte o cobrada. No se escribió nada.',
+  'credit_note.unapply.period_closed':
+    'Ningún periodo contable abierto admite el {date}: deshacer la aplicación ese día cambiaría el saldo de un mes cerrado. Dale una fecha de un periodo abierto (--date) o reabre el periodo. No se escribió nada.',
+  'credit_note.unapply.race': '{note} o {invoice} cambió mientras se deshacía la aplicación; no se escribió nada.',
   'credit_note.create.vat_without_relation':
     'Una nota de crédito que devuelve {vat} de IVA tiene que decir qué operación baja: lígala a su factura con --invoice <ref>, o nombra el CFDI original con --relates-to <uuid>. Sin ninguna de las dos, su IVA es 0. No se escribió nada.',
   // MNE-001-489 (#692): why a received credit note waits for a person.
@@ -8926,6 +8938,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'ar.credit_note.apply.confirm': '¿Aplicar {number} a {documents} en {entity}?',
   'ar.credit_note.apply.applied': '{number} aplicada',
   'ar.credit_note.apply.applied_detail': 'disponible {available} · nota {status}',
+  'ar.credit_note.show.application_state': '{live, select, yes {vigente} other {deshecha el {date}}}',
+  'ar.credit_note.unapply.confirm':
+    '¿Deshacer la aplicación de {note} a {invoice} ({amount}) con fecha {date}? La factura debe {dueBefore} → {dueAfter} y la nota tiene por aplicar {availableBefore} → {availableAfter}. No se contabiliza ninguna póliza.',
+  'ar.credit_note.unapply.result':
+    '{mode, select, dry_run {Se desharía {note} sobre {invoice}} other {{note} deshecha sobre {invoice}}} · {amount} con fecha {date} · factura {dueBefore} → {dueAfter} ({invoiceStatus}) · nota {availableBefore} → {availableAfter} por aplicar ({noteStatus})',
+  'ar.credit_note.unapply.key_not_needed': '--idempotency-key no hacía falta: una aplicación ya deshecha no se deshace otra vez.',
   'ar.credit_note.void.confirm':
     '¿Anular {number} ({amount} {currency})? {mirror, select, posted {El espejo de su póliza se contabiliza el {date}, y las unidades que haya regresado vuelven a salir del inventario.} standing {Su póliza ya tiene el espejo {entry}: no se contabiliza otro.} other {Nunca llegó al mayor: no se contabiliza nada.}} Esto no se puede deshacer.',
   'ar.credit_note.void.result':
@@ -12169,13 +12187,27 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.credit_note.apply.option.amount': 'importe para una sola --invoice que no trae importe',
   'help.credit_note.apply.option.dry_run': 'recorre el camino real y lo revierte al final',
   'help.credit_note.apply.option.json': 'salida en JSON',
+  'help.credit_note.unapply.description':
+    'Deshace la aplicación de una nota a una factura: la factura vuelve a deberla y la nota vuelve a tenerla por aplicar. No contabiliza póliza, porque aplicarla no contabilizó ninguna',
+  'help.credit_note.unapply.argument.ref': 'número o id de la nota de crédito',
+  'help.credit_note.unapply.option.invoice': 'la factura a la que se aplicó la nota: número o id',
+  'help.credit_note.unapply.option.reason': 'por qué se deshace; queda en la aplicación y en el rastro de auditoría',
+  'help.credit_note.unapply.option.date': 'día en que se deshace (AAAA-MM-DD, por omisión hoy); nunca antes de la aplicación, y sólo en un periodo abierto',
+  'help.credit_note.unapply.option.json': 'salida en JSON',
+  'help.credit_note.unapply.footer':
+    'Se deshace todo lo que la nota tiene en esa factura; aplícala otra vez si el importe era otro. La aplicación se conserva, cerrada, con quién la deshizo y por qué. Cuando ya no queda nada aplicado, la nota se puede anular con `credit-note void`.\n' +
+    '\nEjemplos:\n' +
+    '  Ver los dos saldos que dejaría, sin escribir nada:\n' +
+    '    mnemosine credit-note unapply CN-2026-00007 --invoice INV-2026-00042 --reason "Se aplicó a la factura equivocada" --dry-run\n' +
+    '  Deshacerla el último día de julio, todavía abierto:\n' +
+    '    mnemosine credit-note unapply CN-2026-00007 --invoice INV-2026-00042 --reason "Se aplicó a la factura equivocada" --date 2026-07-31',
   'help.credit_note.void.description':
     'Anula una nota sin aplicar: reversa su póliza y su IVA, vuelve a sacar las unidades que regresó y la deja anulada. Se niega si su CFDI no consta cancelado',
   'help.credit_note.void.argument.ref': 'número o id de la nota de crédito',
-  'help.credit_note.void.option.date': 'fecha del espejo (AAAA-MM-DD, por omisión hoy); nunca antes de la nota. Una póliza ya reversada conserva el espejo que tiene',
+  'help.credit_note.void.option.date': 'fecha del espejo (AAAA-MM-DD, por omisión hoy); nunca antes de la nota ni de su última aplicación deshecha. Una póliza ya reversada conserva el espejo que tiene',
   'help.credit_note.void.option.json': 'salida en JSON',
   'help.credit_note.void.footer':
-    'Se niega con una nota aplicada a una factura y con una cuyo CFDI no consta cancelado: esto no cancela nada ante el SAT.\n' +
+    'Se niega con una nota aplicada a una factura, hasta que `credit-note unapply` la deshace, y con una cuyo CFDI no consta cancelado: esto no cancela nada ante el SAT.\n' +
     '\nEjemplos:\n' +
     '  Ver el espejo que se postearía, sin escribir nada:\n' +
     '    mnemosine credit-note void CN-2026-00007 --reason "La nota era de otro cliente" --dry-run\n' +
