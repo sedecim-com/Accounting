@@ -185,16 +185,36 @@ export async function listBenefitPlans(entityId: string): Promise<Record<string,
   return result.rows;
 }
 
-export async function listEmployeeElections(employeeId: string): Promise<Record<string, unknown>[]> {
+/** An id that is not a uuid is «not found», not a 22P02 from Postgres. */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The active elections of one employee of the scope's entity.
+ *
+ * SECURITY: the tenant and the entity go inside the SQL (MNE-001-640,
+ * invariant 4 of AGENTS.md). The employee is read first, in its scope, so an
+ * employee of another entity answers 404 like one that does not exist, and an
+ * empty list only ever means an own employee with no election. The elections
+ * are then read with the same scope and with the plan of the employee's
+ * entity, the two keys `electBenefit` ties as well.
+ */
+export async function listEmployeeElections(scope: EntityScope, employeeId: string): Promise<Record<string, unknown>[]> {
+  if (!UUID_RE.test(employeeId)) throw new NotFoundError('Employee', employeeId);
+  const employee = await query(
+    `SELECT id FROM employees WHERE id = $1 AND tenant_id = $2 AND entity_id = $3`,
+    [employeeId, scope.tenantId, scope.entityId]
+  );
+  if (employee.rows.length === 0) throw new NotFoundError('Employee', employeeId);
   const result = await query(
     // benefits_plans.name (no plan_name) y employee_benefit_elections.is_active
     // (no status): dos columnas inventadas que el contrato de esquema no veía
     // porque su alcance excluía las consultas con alias y JOIN.
     `SELECT ebe.*, bp.name AS plan_name, bp.plan_type, bp.is_pre_tax
      FROM employee_benefit_elections ebe
-     JOIN benefits_plans bp ON bp.id = ebe.benefit_plan_id
-     WHERE ebe.employee_id = $1 AND ebe.is_active`,
-    [employeeId]
+     JOIN employees e ON e.id = ebe.employee_id AND e.tenant_id = $2 AND e.entity_id = $3
+     JOIN benefits_plans bp ON bp.id = ebe.benefit_plan_id AND bp.tenant_id = $2 AND bp.entity_id = $3
+     WHERE ebe.employee_id = $1 AND ebe.tenant_id = $2 AND ebe.is_active`,
+    [employeeId, scope.tenantId, scope.entityId]
   );
   return result.rows;
 }

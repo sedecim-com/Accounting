@@ -44,6 +44,17 @@ import { resetLanguage, setLanguage, t, type Language } from '../../src/i18n/ind
 import { reportCategoryLabel, reportSectionLabel } from '../../src/i18n/report-labels.js';
 import { crudoDe } from '../../src/plan/criterios.js';
 import * as reportService from '../../src/services/reporting/report-service.js';
+import { buildIncomeStatementPresentation } from '../../src/services/reporting/income-statement-levels.js';
+
+/** The levels of a statement of sales (4100) and wages (5100, an operating expense), by function (MNE-001-870). */
+const presentedBy = (sales: string, wages: string) =>
+  buildIncomeStatementPresentation(
+    [
+      { id: 'r', code: '4100', name: 'Ventas', account_type: 'revenue', fs_category: 'revenue', debit_total: '0', credit_total: sales },
+      { id: 'e', code: '5100', name: 'Sueldos', account_type: 'expense', fs_category: 'operating_expenses', debit_total: wages, credit_total: '0' },
+    ],
+    'by_function'
+  );
 
 const noColor = palette({ isTTY: false } as NodeJS.WriteStream);
 
@@ -1188,6 +1199,7 @@ describe('report income-statement show: the sections and the result, in both lan
         accounts: [{ id: 'e', code: '5100', name: 'Sueldos', amount: '3000.0000' }],
       },
       net_income: '2000.0000',
+      presentation: presentedBy('5000.0000', '3000.0000'),
     });
   }
 
@@ -1202,11 +1214,13 @@ describe('report income-statement show: the sections and the result, in both lan
     const { code, out, err } = await runCli(argv);
     expect(code).toBe(0);
     expect(out).toContain('Ingresos');
-    expect(out).toContain('Gastos');
+    expect(out).toContain('Gastos de operación');
     expect(out).toContain('Total de Ingresos');
-    expect(out).toContain('Total de Gastos');
+    expect(out).toContain('Total de Gastos de operación');
+    expect(out).toContain('Utilidad (pérdida) de operación');
     expect(out).toContain('Utilidad neta');
     expect(out).not.toContain('Net income');
+    expect(err).toContain('Costos y gastos por función (income_statement_classification = by_function).');
     expect(err).toContain('Ingresos 5000.0000   Gastos 3000.0000   Utilidad neta 2000.0000');
   });
 
@@ -1216,7 +1230,8 @@ describe('report income-statement show: the sections and the result, in both lan
     const { code, out, err } = await runCli(argv);
     expect(code).toBe(0);
     expect(out).toContain('Total Revenue');
-    expect(out).toContain('Total Expenses');
+    expect(out).toContain('Total Operating expenses');
+    expect(out).toContain('Gross profit (loss)');
     expect(out).toContain('Net income');
     expect(out).not.toContain('Utilidad neta');
     expect(err).toContain('Revenue 5000.0000   Expenses 3000.0000   Net income 2000.0000');
@@ -1234,11 +1249,12 @@ describe('report income-statement show: the sections and the result, in both lan
       csv.trim().split('\n').map((line) => line.split(',')[0]);
 
     expect(firstColumn(es.out)).toEqual(firstColumn(en.out));
-    // Written out rather than derived: these are the two section keys and the
+    // Written out rather than derived: the section and level keys, and the
     // empty one of the net-income row. A labeller moved onto the row would
     // show up here as «Ingresos» / «Revenue» instead.
     expect(firstColumn(es.out)).toEqual([
-      'section', 'revenue', 'revenue', 'expenses', 'expenses', '',
+      'section', 'revenue', 'revenue', 'gross_profit', 'operating_expenses', 'operating_expenses',
+      'operating_profit', 'financing', 'profit_before_tax', '',
     ]);
   });
 
@@ -1255,8 +1271,12 @@ describe('report income-statement show: the sections and the result, in both lan
         'section,code,name,amount,line',
         'revenue,4100,Ventas,5000.0000,account',
         'revenue,,,5000.0000,total',
-        'expenses,5100,Sueldos,3000.0000,account',
-        'expenses,,,3000.0000,total',
+        'gross_profit,,,5000.0000,level',
+        'operating_expenses,5100,Sueldos,3000.0000,account',
+        'operating_expenses,,,3000.0000,total',
+        'operating_profit,,,2000.0000,level',
+        'financing,,,0.0000,level',
+        'profit_before_tax,,,2000.0000,level',
         ',,,2000.0000,total',
         '',
       ].join('\n')
@@ -1280,8 +1300,12 @@ describe('report income-statement show: the sections and the result, in both lan
         '|---|---|---|---|---|',
         '| Ingresos | 4100 | Ventas | 5000.0000 | account |',
         '| Ingresos |  | Total de Ingresos | 5000.0000 | total |',
-        '| Gastos | 5100 | Sueldos | 3000.0000 | account |',
-        '| Gastos |  | Total de Gastos | 3000.0000 | total |',
+        '| Utilidad (pérdida) bruta |  | Utilidad (pérdida) bruta | 5000.0000 | level |',
+        '| Gastos de operación | 5100 | Sueldos | 3000.0000 | account |',
+        '| Gastos de operación |  | Total de Gastos de operación | 3000.0000 | total |',
+        '| Utilidad (pérdida) de operación |  | Utilidad (pérdida) de operación | 2000.0000 | level |',
+        '| Resultado de financiamiento |  | Resultado de financiamiento | 0.0000 | level |',
+        '| Utilidad (pérdida) antes de impuestos a la utilidad |  | Utilidad (pérdida) antes de impuestos a la utilidad | 2000.0000 | level |',
         '|  |  | Utilidad neta | 2000.0000 | total |',
         '',
       ].join('\n')
@@ -1295,8 +1319,12 @@ describe('report income-statement show: the sections and the result, in both lan
         '|---|---|---|---|---|',
         '| Revenue | 4100 | Ventas | 5000.0000 | account |',
         '| Revenue |  | Total Revenue | 5000.0000 | total |',
-        '| Expenses | 5100 | Sueldos | 3000.0000 | account |',
-        '| Expenses |  | Total Expenses | 3000.0000 | total |',
+        '| Gross profit (loss) |  | Gross profit (loss) | 5000.0000 | level |',
+        '| Operating expenses | 5100 | Sueldos | 3000.0000 | account |',
+        '| Operating expenses |  | Total Operating expenses | 3000.0000 | total |',
+        '| Operating profit (loss) |  | Operating profit (loss) | 2000.0000 | level |',
+        '| Financing result |  | Financing result | 0.0000 | level |',
+        '| Profit (loss) before income taxes |  | Profit (loss) before income taxes | 2000.0000 | level |',
         '|  |  | Net income | 2000.0000 | total |',
         '',
       ].join('\n')
@@ -1418,6 +1446,7 @@ describe('--compare: the prior period beside every row, read by the same service
     revenue: section('revenue', sales, [['4100', 'Ventas', sales]]),
     expenses: section('expenses', wages, [['5100', 'Sueldos', wages]]),
     net_income: net,
+    presentation: presentedBy(sales, wages),
   });
   const argv = ['report', 'income-statement', 'show', '--entity', 'Demo', '--since', '2026-01-01', '--until', '2026-12-31'];
 
@@ -1438,8 +1467,12 @@ describe('--compare: the prior period beside every row, read by the same service
     expect(rows.map((r) => [r.code, r.line, r.amount, r.prior_amount, r.change_amount])).toEqual([
       ['4100', 'account', '10000.0000', '8000.0000', '2000.0000'],
       ['', 'total', '10000.0000', '8000.0000', '2000.0000'],
+      ['', 'level', '10000.0000', '8000.0000', '2000.0000'],
       ['5100', 'account', '3000.0000', '3000.0000', '0.0000'],
       ['', 'total', '3000.0000', '3000.0000', '0.0000'],
+      ['', 'level', '7000.0000', '5000.0000', '2000.0000'],
+      ['', 'level', '0.0000', '0.0000', '0.0000'],
+      ['', 'level', '7000.0000', '5000.0000', '2000.0000'],
       ['', 'total', '7000.0000', '5000.0000', '2000.0000'],
     ]);
     expect(err).toContain('Comparative column (prior-year): 2025-01-01 → 2025-12-31');

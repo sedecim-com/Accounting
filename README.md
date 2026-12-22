@@ -129,6 +129,10 @@ It is said here because finding it out by reading the code would be worse:
 
 ## Quick start
 
+This section sets up a **development** checkout. To install a tagged version on a
+firm's machine, in production mode, follow
+[`docs/wiki/Production-install.md`](docs/wiki/Production-install.md).
+
 **Requirements:** Node ≥ 22.12 (`engines` demands it), PostgreSQL 15. Redis is
 optional (cache and rate limiter; the CLI does not need it).
 

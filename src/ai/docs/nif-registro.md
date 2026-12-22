@@ -258,6 +258,38 @@ Dividendos por pagar al DECRETO, no al pago), reserva legal (5% de la utilidad
 neta anual hasta 20% del capital social — LGSM art. 20). Ante cualquier póliza
 manual al capital, pide el documento que la soporta.
 
+## B-4 — Estado de cambios en el capital contable (lo que el corpus sabe)
+
+**El texto de la NIF B-4 vigente no está en el corpus** y ningún párrafo suyo
+se cita aquí: está en el libro NIF 2026, de pago (como la B-3, decisión del
+dueño del 17-dic-2026, #1308). Lo que sí se leyó, y dónde:
+- La obligación de formularlo: RCFF art. 33, apartado B, fr. VI, «Formular los
+  estados de posición financiera, de resultados, de variaciones en el capital
+  contable, [...]» (accounting.md, con la liga y la huella del texto).
+- Sus componentes, por la C-11 y la B-6: capital contribuido y capital ganado;
+  en el ganado, las reservas, los resultados acumulados y los ORI (esta
+  sección, C-11, y la fila «Capital ganado» de la tabla de abajo).
+- Que las Mejoras 2026 precisan la B-4 sobre el capital ganado y los ORI
+  netos, sin cambio contable, y que la B-4 de 2028 presenta aparte los
+  ajustes retrospectivos por cambios en políticas y por correcciones de
+  errores, como ajuste al saldo inicial de resultados acumulados (proyecto;
+  «Cambios del CINIF 2026-2028», al final).
+- Que los dividendos a los propietarios van en el estado de cambios en el
+  capital o en notas, nunca en resultados (NIC 1, niif-marco-presentacion.md).
+
+**Lo que este sistema presenta** (`statement equity show`, MNE-001-871,
+src/services/reporting/equity-statement.ts): una columna por componente
+(capital contribuido, reservas, resultados acumulados, resultado del
+ejercicio y ORI) y cinco renglones (saldo inicial, movimientos de
+propietarios, traspasos, resultado integral y saldo final), con el saldo
+final amarrado al capital del balance general; si no casa, sale con código 4.
+Las columnas salen de `fs_category` y de los roles del cierre
+(`resultados_acumulados`, `resultado_del_ejercicio`, `resumen_de_resultados`),
+nunca de un código. El barrido del cierre es un traspaso, no resultado. No hay
+todavía renglón de ajustes retrospectivos: una corrección de errores asentada
+contra resultados acumulados se lee como movimiento de propietarios; dilo si la
+ves.
+
 ## B-15 — Moneda extranjera
 
 - Reconocimiento inicial: tipo de cambio de la FECHA de la transacción.
@@ -714,10 +746,22 @@ categorías sin RIF (IN7-IN8), con subtotales mínimos (52.7.1); la utilidad de
 operación, opcional hoy según el corpus, pasa a ser obligatoria.
 
 **Lo que este sistema presenta hoy.** `getIncomeStatement`
-(src/services/reporting/report-service.ts) devuelve dos bloques, ingresos y
-gastos, y la utilidad neta: no clasifica por función ni por naturaleza, no
-tiene categorías, subtotales ni ORI. La estructura de la B-3 es de la
-MNE-001-870, que lee esta sección. El texto por omisión de
+(src/services/reporting/report-service.ts) devuelve los dos bloques de
+siempre, ingresos y gastos, con la misma utilidad neta, y además los niveles
+que esta sección sostiene (MNE-001-870, parte 1;
+src/services/reporting/income-statement-levels.ts): por función, la opción de
+omisión de la clave `income_statement_classification`, el costo de ventas
+aparte y la utilidad bruta (52.2.15-52.2.16); por naturaleza, sin costo de
+ventas ni utilidad bruta (52.2.16); en los dos, la utilidad de operación con
+los otros ingresos y gastos dentro (52.2.7, 52.7.2), el resultado de
+financiamiento fuera de ella (el RIF de la vigente; la categoría de
+financiamiento de la nueva, IN8 y 52.4), la utilidad antes de impuestos a la
+utilidad (52.7.5) y la neta (52.7.7). Una cuenta está en el resultado de
+financiamiento cuando lo dice (`account set <código>
+income-statement-category=financing`, migración 398); la 6300 sembrada nace
+marcada. Qué partidas lleva el RIF de la B-3 vigente (intereses,
+fluctuaciones, REPOMO) no se leyó en fuente abierta: ninguna otra cuenta se
+marca sola. El ORI y la presentación en uno o dos estados son la parte 2. El texto por omisión de
 `received_credit_note_cost` sigue sin citar la NIF B-3: el único párrafo leído
 que pone el costo de ventas aparte de los gastos (52.2.15) es del proyecto de
 la nueva B-3, no de la vigente.

@@ -444,4 +444,26 @@ describe('lo ya pagado no se reclasifica', () => {
     );
     expect(Number(linea.rows[0].debit_amount)).toBeCloseTo(120, 2);
   });
+
+  it('MNE-001-1006 · a share that is no whole cent moves at the cent: 160 × 773.33 / 1,160 is 106.67', async () => {
+    const bill = await facturaPpdMalAcreditada('1000.00', '160.00');
+    await query(
+      `UPDATE bills SET amount_paid = 386.67, amount_due = 773.33, status = 'partially_paid' WHERE id = $1`,
+      [bill.billId]
+    );
+
+    const findings = (await censarIvaPpd(f.tenantId, f.entityId))
+      .filter((h) => h.entry_id === bill.entryId);
+    expect(findings.map((h) => h.unpaid_vat)).toEqual(['106.6700']);
+    const r = await reclasificarIvaPpd(findings, f.userId);
+
+    expect([r.reclasificados, r.fallos]).toEqual([1, []]);
+    const lines = await query<{ debit: string | null; credit: string | null }>(
+      `SELECT jel.debit_amount::text AS debit, jel.credit_amount::text AS credit FROM journal_entry_lines jel
+         JOIN journal_entries je ON je.id = jel.journal_entry_id AND je.entity_id = $2
+        WHERE je.source_type = 'iva_reclass' AND je.source_id = $1 ORDER BY jel.line_number`,
+      [bill.entryId, f.entityId]
+    );
+    expect(lines.rows).toEqual([{ debit: '106.6700', credit: null }, { debit: null, credit: '106.6700' }]);
+  });
 });
