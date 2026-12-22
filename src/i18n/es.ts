@@ -7787,6 +7787,17 @@ export const ES: Record<keyof typeof EN, string> = {
   'report.title.aged_receivables': 'Antigüedad de saldos por cobrar',
   'report.title.aged_payables': 'Antigüedad de saldos por pagar',
   'report.title.views': 'Vistas de informes',
+  // ---- MNE-001-871 · the statement of changes in equity, statement-command.ts (issue #1067) ----
+  'report.title.equity_statement': 'Estado de cambios en el capital contable',
+  'report.equity.line.opening': 'Saldo inicial',
+  'report.equity.line.owners': 'Movimientos de propietarios',
+  'report.equity.line.transfers': 'Traspasos entre componentes',
+  'report.equity.line.comprehensive_income': 'Resultado integral',
+  'report.equity.line.closing': 'Saldo final',
+  'report.equity.period_required': 'Un estado de cambios en el capital contable cubre un periodo. Pasa --period <expr>, o --since y --until juntos.',
+  'report.equity.ties': 'El capital final {closing} es el capital del balance general al {date}.',
+  'report.equity.untied': 'El estado no amarra: capital final {closing} contra el capital del balance general {equity} al {date}, una diferencia de {difference}. Corre `mnemosine report balance-sheet show --as-of {date}` y `mnemosine entry check` antes de confiar en cualquiera de los dos.',
+  // ---- end of MNE-001-871 ----
   'report.trial_balance.level_invalid': '--level tiene que ser un número entero de 1 o más; llegó "{value}".',
   'report.trial_balance.sat_mismatch': 'SaldoIni + Debe - Haber no da SaldoFin en {count, plural, one {# cuenta} other {# cuentas}}: {accounts}',
   'report.trial_balance.footing': 'Cargos {debits}   Abonos {credits}   ({count, plural, one {# cuenta} other {# cuentas}})',
@@ -8759,6 +8770,16 @@ export const ES: Record<keyof typeof EN, string> = {
     'Concilia el estado de flujos de efectivo derivado contra el movimiento real de efectivo y equivalentes, e imprime el residuo en vez de absorberlo',
   'help.cashflow.reconcile.option.show_candidates':
     'lista los renglones de póliza que más probablemente explican el residuo (sospechosos, no un veredicto)',
+  'help.statement.description': 'Los estados financieros que todavía no son un informe propio: el estado de cambios en el capital contable',
+  'help.statement.equity.description': 'Estado de cambios en el capital contable, por componente, amarrado al balance general',
+  'help.statement.equity.show.footer':
+    'Ejemplos:\n' +
+    '  Los cambios en el capital contable del ejercicio, amarrados al balance general:\n' +
+    '    mnemosine statement equity show --period FY2026\n' +
+    '  Medio año, en CSV para el papel de trabajo:\n' +
+    '    mnemosine statement equity show --since 2026-07-01 --until 2026-12-31 --format csv',
+  'help.statement.equity.show.description':
+    'Imprime los cambios en el capital contable de un periodo: capital contribuido, reservas, resultados acumulados, resultado del ejercicio y ORI, del saldo inicial al final, y sale con 4 cuando el saldo final no es el capital del balance general',
   'help.depreciation.description': 'La corrida mensual de depreciación: calcularla, revisarla y luego contabilizarla',
   'help.depreciation.run.description':
     'Calcula la corrida del periodo y la muestra activo por activo — no escribe ni contabiliza nada',
