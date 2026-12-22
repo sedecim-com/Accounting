@@ -1,18 +1,21 @@
 import { AwsSecretsManagerVault } from './aws-secrets-manager.js';
 import { LocalDevVault } from './local-dev.js';
+import { LocalFileVault } from './local-file.js';
 import { SecretVaultError, type SecretVault } from './types.js';
 
 export * from './types.js';
 export { AwsSecretsManagerVault } from './aws-secrets-manager.js';
 export { LocalDevVault } from './local-dev.js';
+export { LocalFileVault } from './local-file.js';
 
 // ============================================================
 // VAULT FACTORY
 // Backend via env var, so the same code runs in dev (without
-// AWS) and in production (Secrets Manager) without conditionals
-// scattered through the code.
-//   VAULT_BACKEND=aws-secrets-manager | local-dev
-//   AWS_REGION, VAULT_PREFIX, VAULT_KMS_KEY_ID
+// AWS) and in production (Secrets Manager, or the firm's own
+// machine) without conditionals scattered through the code.
+//   VAULT_BACKEND=aws-secrets-manager | local-file | local-dev
+//   aws-secrets-manager: AWS_REGION, VAULT_PREFIX, VAULT_KMS_KEY_ID
+//   local-file: VAULT_DIR, VAULT_KEY_FILE (required, absolute)
 // ============================================================
 
 let cached: SecretVault | null = null;
@@ -44,12 +47,18 @@ function buildVault(): SecretVault {
         kmsKeyId: process.env.VAULT_KMS_KEY_ID,
       });
     }
+    case 'local-file': {
+      const { VAULT_DIR: dir, VAULT_KEY_FILE: keyFile } = process.env;
+      if (!dir) throw new SecretVaultError('VAULT_BACKEND=local-file requires VAULT_DIR (an absolute path)');
+      if (!keyFile) throw new SecretVaultError('VAULT_BACKEND=local-file requires VAULT_KEY_FILE (an absolute path)');
+      return new LocalFileVault({ dir, keyFile });
+    }
     case 'local-dev':
       return new LocalDevVault({ dir: process.env.VAULT_DIR });
     case '':
       throw new SecretVaultError(
         'VAULT_BACKEND is not configured and NODE_ENV=production: ' +
-          'set VAULT_BACKEND=aws-secrets-manager (the local vault is not valid in production).'
+          'set VAULT_BACKEND=local-file or aws-secrets-manager (local-dev is not valid in production).'
       );
     default:
       throw new SecretVaultError(`Unknown VAULT_BACKEND: "${backend}"`);
