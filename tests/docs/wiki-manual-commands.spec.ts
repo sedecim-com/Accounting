@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Command, Option } from 'commander';
+import type { Command } from 'commander';
 import { describe, expect, it } from 'vitest';
 import { program } from '../../src/cli/mnemosine.js';
-import { RETIRED_OPTION_PREFIX } from '../../src/cli/kernel/index.js';
 import { CLOSE_CHECK_ITEMS } from '../../src/services/accounting/period-close.js';
+import { fencedLines, problemWith } from '../helpers/cli-invocations.js';
 
 // ============================================================
 // MNE-001-084 (#325) · the wiki manuals only teach commands the binary has.
@@ -32,88 +32,11 @@ const MANUALS = fs
   .filter((f) => /^Manual-.*\.md$/.test(f) || f === 'Puesta-en-marcha.md')
   .sort();
 
-function tokenize(line: string): string[] {
-  return [...line.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]);
-}
-
-function subcommand(node: Command, name: string): Command | undefined {
-  return (node.commands as Command[]).find((c) => c.name() === name || c.aliases().includes(name));
-}
-
-function declared(chain: Command[], flag: string): Option | undefined {
-  for (const node of [...chain].reverse()) {
-    const hit = (node.options as Option[]).find((o) => o.long === flag || o.short === flag);
-    if (hit) return hit;
-  }
-  return undefined;
-}
-
-const SHELL_STOP = new Set(['|', '>', '>>', '<', '&&', '||', ';', '2>&1']);
-const PLACEHOLDER = /^<.*>?$|^algo$/;
-
-/** Why the invocation does not parse against the tree, or null when it does. */
-function problemWith(line: string): string | null {
-  const tokens = tokenize(line);
-  const start = tokens.findIndex((t) => t === 'mnemosine');
-  let rest = tokens.slice(start + 1);
-  if (rest[0] === '--') rest = rest.slice(1);
-  const stop = rest.findIndex((t) => SHELL_STOP.has(t) || t.startsWith('#'));
-  if (stop >= 0) rest = rest.slice(0, stop);
-
-  const chain: Command[] = [program];
-  let positional = false;
-  for (let i = 0; i < rest.length; i++) {
-    const token = rest[i];
-    const node = chain[chain.length - 1];
-    if (token.startsWith('-') && token !== '-') {
-      const flag = token.split('=')[0];
-      const option = declared(chain, flag);
-      if (!option) return `unknown option ${flag} on "${node.name()}"`;
-      if (option.description.startsWith(RETIRED_OPTION_PREFIX)) return `retired option ${flag} on "${node.name()}"`;
-      const takesValue = option.required || (option.optional && rest[i + 1] && !rest[i + 1].startsWith('-'));
-      if (takesValue && !token.includes('=')) i++;
-      continue;
-    }
-    if (positional) continue;
-    const next = subcommand(node, token);
-    if (next) {
-      chain.push(next);
-      continue;
-    }
-    if (PLACEHOLDER.test(token)) {
-      // A placeholder stands for a positional; the flags after it still count.
-      positional = true;
-      continue;
-    }
-    if (node.commands.length > 0) return `"${token}" is not a subcommand of "${node.name()}"`;
-    positional = true;
-  }
-  return null;
-}
-
 /** Every `mnemosine` invocation inside a fenced block, continuation lines joined. */
 function fencedInvocations(file: string): { where: string; line: string }[] {
-  const out: { where: string; line: string }[] = [];
-  const lines = fs.readFileSync(path.join(WIKI, file), 'utf8').split('\n');
-  let fenced = false;
-  let pending = '';
-  let from = 0;
-  lines.forEach((raw, n) => {
-    if (/^\s*```/.test(raw)) {
-      fenced = !fenced;
-      return;
-    }
-    if (!fenced) return;
-    if (!pending) from = n + 1;
-    if (raw.trimEnd().endsWith('\\')) {
-      pending += raw.trimEnd().slice(0, -1) + ' ';
-      return;
-    }
-    const joined = pending + raw;
-    pending = '';
-    if (/(^|\s)mnemosine(\s|$)/.test(joined)) out.push({ where: `${file}:${from}`, line: joined.trim() });
-  });
-  return out;
+  return fencedLines(fs.readFileSync(path.join(WIKI, file), 'utf8'))
+    .filter(({ line }) => /(^|\s)mnemosine(\s|$)/.test(line))
+    .map(({ at, line }) => ({ where: `${file}:${at}`, line: line.trim() }));
 }
 
 function commandPaths(node: Command, prefix: string[] = []): string[] {

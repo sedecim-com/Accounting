@@ -11,6 +11,8 @@ import {
 } from '../../src/services/payments/payment-service.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { buildIvaWorkpaper, type IvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
+import { insertLegacyPostedEntry } from './helpers/legacy-entry.js';
+import { JournalEntryType } from '../../src/types/index.js';
 
 // ============================================================
 // MNE-001-581 (#814) · AFTER A CREDIT NOTE, AN UNAPPLY OR A REVERSAL OF A
@@ -730,6 +732,33 @@ describe('a reversal after a credit note takes back out of 2125 what its mirrors
     const fixes = await corrections(b, receipt.paymentId);
     expect(fixes.map((c) => c[0])).toEqual(['32.00']);
     expect(fixes[0][1]).toContain(`IVA restituted by credit note ${n} from the cash ${receipt.paymentNumber} kept on account`);
+    expect(await ledger(b)).toEqual({ '2120': '0.00', '2125': '128.00', '2150': '0.00' });
+  }, 120_000);
+
+  it('R2l · MNE-001-1006: a restitution the note posted at 32.0050 before the cent rule comes back out of 2150 as posted', async () => {
+    const { b, s, receipt, n } = await unappliedThenNoted('R2l');
+    // A posted line is never edited: the half cent the note's restitution held
+    // before MNE-001-862 part 1 is written as one more entry of the same note.
+    await insertLegacyPostedEntry({
+      entityId: b.f.entityId, date: day(10), entryType: JournalEntryType.AUTO_INVOICE, userId: b.f.userId,
+      description: `Credit note ${n} at four decimals`, sourceType: 'credit_note', sourceId: await noteId(b, n),
+      lines: [
+        { account_id: b.f.cuentas['2120'], debit_amount: '0.0050', credit_amount: null, description: 'IVA restituted' },
+        {
+          account_id: b.f.cuentas['2150'], debit_amount: null, credit_amount: '0.0050', description: 'owed back',
+          tags: { kept_restitution: { payment_id: receipt.paymentId, invoice_id: s } },
+        },
+      ],
+    });
+    await reverse(b, receipt.paymentId);
+    const pair = await query<{ code: string; d: string; c: string }>(
+      `SELECT a.code, COALESCE(SUM(l.debit_amount), 0)::text AS d, COALESCE(SUM(l.credit_amount), 0)::text AS c
+         FROM journal_entries je JOIN journal_entry_lines l ON l.journal_entry_id = je.id JOIN accounts a ON a.id = l.account_id
+        WHERE je.entity_id = $1 AND je.source_type = 'receipt_reversal_iva' AND je.source_id = $2
+          AND l.description LIKE '%kept on account%' GROUP BY a.code ORDER BY a.code`,
+      [b.f.entityId, receipt.paymentId]
+    );
+    expect(pair.rows).toEqual([{ code: '2120', d: '0', c: '32.0050' }, { code: '2150', d: '32.0050', c: '0' }]);
     expect(await ledger(b)).toEqual({ '2120': '0.00', '2125': '128.00', '2150': '0.00' });
   }, 120_000);
 
