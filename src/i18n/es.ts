@@ -572,6 +572,105 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.vendor_amount_minor_unit':
     '{amount} es más fino que la unidad mínima de {currency} ({decimals} decimales). Un pago a proveedor, lo que aplica y el descuento que toma se escriben a la unidad mínima y no se redondean para que quepan: corrige el importe.',
   // ---- end of MNE-001-862 part 2d ----
+
+  // ---- MNE-001-733 (#1369): prepaid expenses, amortization-math.ts and prepaid-service.ts ----
+  'error.VALIDATION_ERROR.prepaid.amount_not_positive':
+    'Un pago anticipado tiene que tener importe positivo (llegó "{amount}"). Una devolución o una nota de crédito se registra por reversa contra el asiento que la causó, no como un anticipo con signo.',
+  'error.VALIDATION_ERROR.prepaid.coverage_reversed':
+    'La cobertura de un pago anticipado no puede terminar antes de empezar: {start} → {end}.',
+  'error.VALIDATION_ERROR.prepaid.tenant_unknown': 'No se pudo determinar el inquilino de la entidad {entityId}.',
+  'error.VALIDATION_ERROR.prepaid.role_prepaid_unmapped':
+    'No hay cuenta mapeada al rol "gasto_anticipado" (1160) en esta entidad. Sin ella no hay de dónde devengar. Siembra los roles con: mnemosine init --section identity (o revisa qué falta con: mnemosine doctor)',
+  'error.VALIDATION_ERROR.prepaid.role_expense_unmapped':
+    'No hay cuenta mapeada al rol "gasto" en esta entidad: el devengo no tiene contra qué cargar. Siembra los roles con: mnemosine init --section identity',
+  'error.VALIDATION_ERROR.prepaid.roles_same_account':
+    'Los roles "gasto_anticipado" y "gasto" apuntan a la MISMA cuenta en esta entidad: el asiento de devengo se cargaría y se abonaría a sí mismo y no movería nada.',
+  'error.VALIDATION_ERROR.prepaid.policy_convention_unknown':
+    'La política `amortizacion_anticipados_convencion` vale "{value}", que no es ninguna de las dos convenciones posibles ({known}). Corrígela con `mnemosine pending reopen amortizacion_anticipados_convencion` (si ya estaba definida) y luego `mnemosine pending define amortizacion_anticipados_convencion` antes de dar de alta el calendario.',
+  'error.VALIDATION_ERROR.prepaid.policy_threshold_not_amount':
+    'La política `umbral_anticipado_mxn` vale "{value}", que no es un importe. Corrígela con `mnemosine pending reopen umbral_anticipado_mxn` (si ya estaba definida) y luego `mnemosine pending define umbral_anticipado_mxn`.',
+  'error.VALIDATION_ERROR.prepaid.policy_threshold_negative':
+    'La política `umbral_anticipado_mxn` vale "{value}", que no es un importe válido para un umbral (tiene que ser cero o positivo).',
+  'error.VALIDATION_ERROR.prepaid.cfdi_needs_entry':
+    'Un anticipo con origen "cfdi" tiene que decir qué asiento cargó la 1160: si el calendario nace con la factura el vínculo se conoce, y no anotarlo es perderlo para siempre.',
+  'error.VALIDATION_ERROR.prepaid.below_threshold':
+    'El importe {amount} queda por debajo del umbral de {threshold} {currency} que fija la política `umbral_anticipado_mxn`{answered, select, yes {} other { (por defecto)}}: por materialidad (NIF A-4) este gasto se reconoce completo en el mes en que se pagó, no se parte. Si aun así quiere devengarse, dese de alta con --forzar y quedará anotado.',
+  'error.VALIDATION_ERROR.prepaid.account_outside_entity':
+    'La cuenta de pagos anticipados {account} no existe o no es de la entidad {entityId}. Un calendario no se devenga contra la cuenta de otra entidad.',
+  'error.VALIDATION_ERROR.prepaid.not_backed':
+    'No hay saldo posteado que respalde este calendario. La cuenta de pagos anticipados tiene {posted} en el mayor, de los cuales {scheduled} ya tienen calendario: quedan {left} y este anticipo pide {asked}. Un calendario sin cargo detrás abonaría la 1160 hasta dejarla en negativo, y el balance seguiría cuadrando. Postea primero el cargo, o revisa si este saldo ya está adoptado por otro calendario.',
+  'error.VALIDATION_ERROR.prepaid.entity_outside_tenant':
+    'La entidad {entityId} no existe o no es de este inquilino: no se dio de alta el anticipo.',
+  'error.VALIDATION_ERROR.prepaid.period_outside_entity':
+    'El periodo fiscal {period} no existe o no es de esta entidad. La revisión de amortizaciones no cruza entidades.',
+  'ap.prepaid.create.forced_below_threshold':
+    'Alta forzada por debajo del umbral de {threshold} {currency} (`umbral_anticipado_mxn`).',
+  'ap.prepaid.close.not_amortized':
+    '{count} pago(s) anticipado(s) sin amortizar en {period}: el gasto de ese mes no está en el resultado y la 1160 lo sigue mostrando como activo. Corre `accruals run` antes de cerrar.',
+  // ---- MNE-001-733 (#1369): what `ap reconcile` refuses and says of each item, ap-controls.ts ----
+  'error.VALIDATION_ERROR.ap_reconcile.cut_date_invalid': 'La fecha de corte no es una fecha válida.',
+  'error.VALIDATION_ERROR.ap_reconcile.cut_date_unreadable':
+    'La fecha de corte debe venir como YYYY-MM-DD y existir en el calendario; llegó "{value}".',
+  'error.MISSING_ROLE_ACCOUNT.ap_control':
+    'No hay cuenta mapeada al rol "cxp" en esta entidad: sin cuenta de control no hay nada contra qué cuadrar el subdiario de proveedores. Siembra la contabilidad con: mnemosine init --section identity',
+  'ap.reconcile.item.manual_entry':
+    'asiento manual sobre el control · {creator}{described, select, yes { · {description}} other {}}',
+  'ap.reconcile.item.manual_entry_why':
+    'Asiento contabilizado directo contra la cuenta de control sin documento de CxP detrás. {side, select, none {Cargó y abonó el control por el mismo importe, así que no mueve la diferencia; aun así alguien tocó el pasivo de proveedores a mano.} credit {Abonó {amount} al control —subió el pasivo del mayor— sin que ningún gasto lo respalde en el subdiario, de modo que resta {amount} a la diferencia.} other {Cargó {amount} al control —bajó el pasivo del mayor— sin que ningún pago lo respalde en el subdiario, de modo que suma {amount} a la diferencia.}} Lo creó {creator}.{described, select, yes { Descripción: «{description}».} other {}}',
+  'ap.reconcile.item.bill_without_entry':
+    '{named, select, no {proveedor sin nombre} other {{vendor}}} · saldo {amount} · asiento «{entry, select, none {sin asiento} other {{status}}}»',
+  'ap.reconcile.item.bill_without_entry_why':
+    'El gasto debe {amount} a {named, select, no {proveedor sin nombre} other {{vendor}}} y el subdiario lo cuenta, pero el mayor no: su asiento está «{entry, select, none {sin asiento} other {{status}}}». Mientras no se contabilice dentro del corte, el subdiario va {amount} por encima del control. El pasivo existe y la contabilidad no lo reconoce: se corrige aprobando el gasto, no ajustando el mayor.',
+  'ap.reconcile.item.entry_without_bill':
+    '{named, select, no {proveedor sin nombre} other {{vendor}}} · gasto en «{status}» · asiento {entry} vivo por {amount}',
+  'ap.reconcile.item.entry_without_bill_why':
+    'El gasto está en «{status}» y ya no pesa en el subdiario, pero su asiento {entry} ({date}) sigue contabilizado y sin reversar, dejando {amount} vivos en la cuenta de control a favor de {named, select, no {proveedor sin nombre} other {{vendor}}}. Ningún pago contabilizado lo liquidó. El mayor sigue reconociendo un pasivo que el subdiario dio por muerto: se corrige reversando el asiento (NIF B-1), nunca borrándolo.',
+  'ap.reconcile.item.residue_reference': 'sin explicar',
+  'ap.reconcile.item.residue': 'diferencia que ninguna sonda sabe atribuir',
+  'ap.reconcile.item.residue_why':
+    'Lo que ninguna de las sondas sabe atribuir: {amount}. Los sospechosos habituales son un pago corto cuya condonación no se guarda por gasto, un asiento de CxP con líneas repartidas entre varias cuentas de control, o un movimiento al 2110 desde un flujo cuyo origen todavía no está en la lista de orígenes de CxP. Es el número que hay que perseguir a mano: el instrumento ya dijo todo lo que sabe.',
+  // ---- MNE-001-733 (#1369): what the opening says of the open vendor bills, opening-bills.ts ----
+  'migration.opening.payable_no_role':
+    'Las facturas de proveedores entran al auxiliar, pero ninguna cuenta tiene el rol "cxp": \'ap reconcile\' no tiene contra qué compararlas y un pago no sabe qué cuenta cargar. Fíjalo con: mnemosine account role set cxp {account}',
+  'migration.opening.payable_outside_role':
+    'Los documentos de "{account}" entran como renglones de la apertura, NO como facturas de proveedor: el rol "cxp" apunta a "{roleAccount}", la única cuenta que los pagos cargan y que \'ap reconcile\' concilia. Si "{account}" es la cuenta de proveedores, apunta el rol ahí (mnemosine account role set cxp {account}) antes de cargar.',
+  'migration.opening.payable_in_favor':
+    '"{document}" de {counterparty} trae {amount}: un saldo a favor frente al proveedor (un anticipo, una nota de crédito) no es una factura por pagar, y dejarlo fuera del auxiliar descuadra \'ap reconcile\' por ese importe. Nétalo contra las facturas abiertas del mismo proveedor en el origen.',
+  'migration.opening.payable_rate_unreadable':
+    '"{document}" trae ivaRate "{rate}". Se espera la TasaOCuota del CFDI (0.16, 0.08, 0) o "exento".',
+  'migration.opening.payable_rate_missing':
+    '"{document}" de {counterparty} no dice su tasa de IVA (ivaRate). El IVA de una compra no pagada se acredita al pagarla (LIVA art. 5 fr. III) y la DIOT lo declara por tasa: sin ella, el pago no libera el IVA pendiente y la DIOT del mes se detiene. Agrega ivaRate (0.16, 0.08, 0 o "exento"), o decide otra cosa en la política opening_payable_iva.',
+  'migration.opening.payable_number_taken':
+    'La factura "{document}" de {vendor}{by, select, uuid { (UUID {uuid})} other {}} ya está registrada en esta entidad: cargarla otra vez contaría dos veces el mismo pasivo. Quítala del auxiliar o corrige el folio.',
+  'migration.opening.payable_rate_assumed':
+    '{count} documento(s) de proveedores sin ivaRate entran a tasa 0 % (opening_payable_iva = assume_zero_rate): su pago no libera IVA pendiente y la DIOT los declara al 0 %: {documents}.',
+  'migration.opening.payable_iva_not_parked':
+    'Las facturas de proveedores traen {tax} de IVA pendiente de acreditar y {role, select, none {ninguna cuenta tiene el rol "iva_pendiente_acreditar"} other {la apertura sólo pone {parked} en "{account}", la cuenta con el rol "iva_pendiente_acreditar"}}. Cada pago liberaría IVA que el mayor nunca aparcó. Apunta el rol a la cuenta de IVA pendiente de la balanza (mnemosine account role set iva_pendiente_acreditar <cuenta>) o corrige la tasa de los documentos. Un documento cuyo IVA ya acreditó el sistema anterior dice "ivaPending": false: conserva su tasa, y no se aparca ni se libera nada por él.',
+  'migration.opening.payable_changed':
+    'La factura {invoice} de {vendor} cambió mientras se cargaba la apertura; no se escribió nada.',
+  'migration.opening.payable_orphan_changed':
+    'Una factura de la apertura reversada cambió mientras se cargaba la apertura; no se escribió nada.',
+  // ---- MNE-001-733 (#1369): the export of one tenant (`backup export`) ----
+  'error.VALIDATION_ERROR.tenant_export.child_policy_unreadable':
+    'No se pudo leer de qué padre cuelga "{table}": su política tenant_isolation_child dice «{policy}» y no encaja con el patrón que rls-policies.sql genera. Antes que exportar esa tabla sin acotarla —o dejarla fuera sin decirlo— se detiene aquí.',
+  'error.VALIDATION_ERROR.tenant_export.table_not_listed':
+    'La base acota {count} tabla(s) que esta exportación no enumera: {tables}. Un archivo al que le faltan tablas acotadas parece completo y no lo está. Revisa src/database/rls-policies.sql contra la enumeración de src/services/backup/exportacion-inquilino.ts antes de volver a exportar.',
+  'error.VALIDATION_ERROR.tenant_export.user_columns_changed':
+    '`users` ya no tiene las columnas que esta exportación sabe redactar{added, select, yes { (nuevas: {new_columns})} other {}}{removed, select, yes { (desaparecidas: {missing_columns})} other {}}. Decide si cada columna nueva es secreto ANTES de que salga en un archivo: actualiza COLUMNAS_DE_USERS y, si toca, la lista de redacción en src/services/backup/exportacion-inquilino.ts.',
+  'error.VALIDATION_ERROR.tenant_export.name_not_exportable': 'Nombre de objeto no exportable: "{name}".',
+  'error.VALIDATION_ERROR.tenant_export.role_unreadable': 'No se pudo leer el rol de conexión.',
+  'error.VALIDATION_ERROR.tenant_export.role_not_assumed':
+    'El rol de conexión "{role}" ignora row level security (superusuario o BYPASSRLS) y no se pudo asumir "{reader}" para bajar de privilegio: {reason}\nEse rol lo crea scripts/provision-roles.sql. Exportar un inquilino con un rol que ve todas las filas produciría un archivo con datos de otros despachos y un manifiesto que dice que no — exactamente el defecto que esta exportación existe para cerrar.',
+  'error.VALIDATION_ERROR.tenant_export.reader_bypasses':
+    'El rol "{role}" también ignora row level security. Quien recorta las filas de esta exportación es la política tenant_isolation, y para un rol con BYPASSRLS esa política no existe. Nombra un rol NOBYPASSRLS (mnemosine_app) o no exportes.',
+  'error.VALIDATION_ERROR.tenant_export.write_failed':
+    'No se pudo escribir la exportación: {reason}. El archivo a medias se borra.',
+  'error.VALIDATION_ERROR.tenant_export.tenant_missing': 'Una exportación por inquilino necesita el id del inquilino.',
+  'error.VALIDATION_ERROR.tenant_export.tenant_unknown':
+    'No existe el inquilino {tenant}. Una exportación de un inquilino que no existe no es un archivo vacío: es un archivo que no se sabe de quién es.',
+  'error.VALIDATION_ERROR.tenant_export.entity_unknown': 'El inquilino {tenant} no tiene ninguna entidad {entity}.',
+  // ---- end of MNE-001-733 (accruals, ap, backup) ----
+
   // ---- MNE-001-988 · sales tax paid on a purchase is cost of the bill's lines; see en.ts ----
   'error.PURCHASE_TAX_WITHOUT_BASE':
     '{document} trae {tax} de impuesto y sus renglones suman cero o menos. No se registró nada: el impuesto sobre ventas de una compra es costo de sus renglones, repartido por su importe, así que dale a la factura los renglones que paga.',

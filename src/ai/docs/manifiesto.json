@@ -185,7 +185,7 @@
     "src/services/accruals/ptu.ts": "38649c2896857899f631eed3627422c08ec19da5",
     "src/services/accruals/provisions-run.ts": "721335a282d2746855e5760c4955a03581332df1",
     "src/services/accruals/amortization-run.ts": "469fb339f91c0c2a6b7890c3931b762837a3c9ad",
-    "src/services/accruals/prepaid-service.ts": "a9acd81ca1f1a85dd78fa62641745830dbd74cbd",
+    "src/services/accruals/prepaid-service.ts": "5dc55efe76d9b9edd7638fa8c2f81b558ac38491",
     "src/services/assets/depreciation.ts": "415ba08a503c039e072a3022c3870473f8c775f8",
     "src/services/assets/asset-service.ts": "db00d7afccd71a6c8724574ab96cba2cb8da8b12",
     "src/services/accounting/closing-conductor.ts": "40bb821e55d1212b70a349977e42a5c55a6a15f9",

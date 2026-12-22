@@ -101,7 +101,7 @@ describe('el rol con el que se lee', () => {
         nombre: 'nunca',
         rolLector: 'postgres',
       })
-    ).rejects.toThrow(/ignora row level security/i);
+    ).rejects.toThrow(/ignores row level security/i);
     expect(
       fs.readdirSync(directorio).filter((n) => n.includes('nunca')),
       'y no deja un archivo a medias con nombre de exportación'
@@ -116,7 +116,7 @@ describe('el rol con el que se lee', () => {
         nombre: 'fantasma',
         rolLector: ROL,
       })
-    ).rejects.toThrow(/No existe el inquilino/);
+    ).rejects.toThrow(/The tenant .* does not exist/);
   }, 60_000);
 });
 

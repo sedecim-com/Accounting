@@ -1,0 +1,20 @@
+{
+  "an amount that is not positive": "Un pago anticipado tiene que tener importe positivo (llegó \"-5\"). Una devolución o una nota de crédito se registra por reversa contra el asiento que la causó, no como un anticipo con signo.",
+  "a coverage that ends before it starts": "La cobertura de un pago anticipado no puede terminar antes de empezar: 2026-01-01 → 2025-12-31.",
+  "an entity without a tenant": "No se pudo determinar el inquilino de la entidad ent-1.",
+  "no account with the prepaid role": "No hay cuenta mapeada al rol \"gasto_anticipado\" (1160) en esta entidad. Sin ella no hay de dónde devengar. Siembra los roles con: mnemosine init --section identity (o revisa qué falta con: mnemosine doctor)",
+  "no account with the expense role": "No hay cuenta mapeada al rol \"gasto\" en esta entidad: el devengo no tiene contra qué cargar. Siembra los roles con: mnemosine init --section identity",
+  "both roles on one account": "Los roles \"gasto_anticipado\" y \"gasto\" apuntan a la MISMA cuenta en esta entidad: el asiento de devengo se cargaría y se abonaría a sí mismo y no movería nada.",
+  "a convention the panel does not offer": "La política `amortizacion_anticipados_convencion` vale \"a_ojo\", que no es ninguna de las dos convenciones posibles (proporcional_dias, meses_completos). Corrígela con `mnemosine pending reopen amortizacion_anticipados_convencion` (si ya estaba definida) y luego `mnemosine pending define amortizacion_anticipados_convencion` antes de dar de alta el calendario.",
+  "a threshold that is not an amount": "La política `umbral_anticipado_mxn` vale \"mil\", que no es un importe. Corrígela con `mnemosine pending reopen umbral_anticipado_mxn` (si ya estaba definida) y luego `mnemosine pending define umbral_anticipado_mxn`.",
+  "a threshold below zero": "La política `umbral_anticipado_mxn` vale \"-1\", que no es un importe válido para un umbral (tiene que ser cero o positivo).",
+  "a prepaid from a CFDI without its entry": "Un anticipo con origen \"cfdi\" tiene que decir qué asiento cargó la 1160: si el calendario nace con la factura el vínculo se conoce, y no anotarlo es perderlo para siempre.",
+  "below the threshold nobody answered": "El importe 999.99 queda por debajo del umbral de 1000.00 MXN que fija la política `umbral_anticipado_mxn` (por defecto): por materialidad (NIF A-4) este gasto se reconoce completo en el mes en que se pagó, no se parte. Si aun así quiere devengarse, dese de alta con --forzar y quedará anotado.",
+  "below the threshold of the firm": "El importe 999.99 queda por debajo del umbral de 1000.00 MXN que fija la política `umbral_anticipado_mxn`: por materialidad (NIF A-4) este gasto se reconoce completo en el mes en que se pagó, no se parte. Si aun así quiere devengarse, dese de alta con --forzar y quedará anotado.",
+  "forced below the threshold": "Alta forzada por debajo del umbral de 1000.00 MXN (`umbral_anticipado_mxn`).",
+  "a prepaid account of another entity": "La cuenta de pagos anticipados a-1160 no existe o no es de la entidad ent-1. Un calendario no se devenga contra la cuenta de otra entidad.",
+  "a schedule no posted balance backs": "No hay saldo posteado que respalde este calendario. La cuenta de pagos anticipados tiene 5000.00 en el mayor, de los cuales 1500.00 ya tienen calendario: quedan 3500.00 y este anticipo pide 12000.00. Un calendario sin cargo detrás abonaría la 1160 hasta dejarla en negativo, y el balance seguiría cuadrando. Postea primero el cargo, o revisa si este saldo ya está adoptado por otro calendario.",
+  "an entity of another tenant": "La entidad ent-1 no existe o no es de este inquilino: no se dio de alta el anticipo.",
+  "the close review of a period of another entity": "El periodo fiscal p-9 no existe o no es de esta entidad. La revisión de amortizaciones no cruza entidades.",
+  "the close review with a schedule not run": "2 pago(s) anticipado(s) sin amortizar en July 2026: el gasto de ese mes no está en el resultado y la 1160 lo sigue mostrando como activo. Corre `accruals run` antes de cerrar."
+}

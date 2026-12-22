@@ -645,6 +645,105 @@ export const EN = {
     '{amount} is finer than the minor unit of {currency} ({decimals} decimals). A payment to a vendor, what it applies and the discount it takes are stated at the minor unit and are not rounded to fit: correct the amount.',
   // ---- end of MNE-001-862 part 2d ----
 
+  // ---- MNE-001-733 (#1369): prepaid expenses, amortization-math.ts and prepaid-service.ts ----
+  'error.VALIDATION_ERROR.prepaid.amount_not_positive':
+    'A prepaid expense needs a positive amount (got "{amount}"). A refund or a credit note is recorded by reversing the entry that caused it, not as a prepaid expense with a sign.',
+  'error.VALIDATION_ERROR.prepaid.coverage_reversed':
+    'The coverage of a prepaid expense cannot end before it starts: {start} → {end}.',
+  'error.VALIDATION_ERROR.prepaid.tenant_unknown': 'The tenant of entity {entityId} could not be determined.',
+  'error.VALIDATION_ERROR.prepaid.role_prepaid_unmapped':
+    'No account is mapped to the role "gasto_anticipado" (1160) in this entity, so there is nothing to accrue from. Seed the roles with: mnemosine init --section identity (or see what is missing with: mnemosine doctor)',
+  'error.VALIDATION_ERROR.prepaid.role_expense_unmapped':
+    'No account is mapped to the role "gasto" in this entity, so the accrual has no account to debit. Seed the roles with: mnemosine init --section identity',
+  'error.VALIDATION_ERROR.prepaid.roles_same_account':
+    'The roles "gasto_anticipado" and "gasto" point to the SAME account in this entity: the accrual entry would debit and credit itself and move nothing.',
+  'error.VALIDATION_ERROR.prepaid.policy_convention_unknown':
+    'The policy `amortizacion_anticipados_convencion` is set to "{value}", which is neither of the two possible conventions ({known}). Correct it with `mnemosine pending reopen amortizacion_anticipados_convencion` (if it was already defined) and then `mnemosine pending define amortizacion_anticipados_convencion` before creating the schedule.',
+  'error.VALIDATION_ERROR.prepaid.policy_threshold_not_amount':
+    'The policy `umbral_anticipado_mxn` is set to "{value}", which is not an amount. Correct it with `mnemosine pending reopen umbral_anticipado_mxn` (if it was already defined) and then `mnemosine pending define umbral_anticipado_mxn`.',
+  'error.VALIDATION_ERROR.prepaid.policy_threshold_negative':
+    'The policy `umbral_anticipado_mxn` is set to "{value}", which is not a valid amount for a threshold (it has to be zero or positive).',
+  'error.VALIDATION_ERROR.prepaid.cfdi_needs_entry':
+    'A prepaid expense with origin "cfdi" has to say which entry debited account 1160: when the schedule is born with the invoice the link is known, and not writing it down loses it for good.',
+  'error.VALIDATION_ERROR.prepaid.below_threshold':
+    'The amount {amount} is below the threshold of {threshold} {currency} set by the policy `umbral_anticipado_mxn`{answered, select, yes {} other { (the default)}}: by materiality (NIF A-4) this expense is recognized whole in the month it was paid, not spread. If it has to be accrued anyway, create it with --force and the reason is kept in its notes.',
+  'error.VALIDATION_ERROR.prepaid.account_outside_entity':
+    'The prepaid expenses account {account} does not exist or does not belong to the entity {entityId}. A schedule is not accrued against the account of another entity.',
+  'error.VALIDATION_ERROR.prepaid.not_backed':
+    'No posted balance backs this schedule. The prepaid expenses account holds {posted} in the ledger, of which {scheduled} already has a schedule: {left} is left and this prepaid expense asks for {asked}. A schedule with no debit behind it would credit account 1160 below zero, and the balance sheet would still balance. Post the debit first, or check whether another schedule already took this balance.',
+  'error.VALIDATION_ERROR.prepaid.entity_outside_tenant':
+    'The entity {entityId} does not exist or does not belong to this tenant: the prepaid expense was not created.',
+  'error.VALIDATION_ERROR.prepaid.period_outside_entity':
+    'The fiscal period {period} does not exist or does not belong to this entity. The amortization review does not cross entities.',
+  'ap.prepaid.create.forced_below_threshold':
+    'Created by force below the threshold of {threshold} {currency} (`umbral_anticipado_mxn`).',
+  'ap.prepaid.close.not_amortized':
+    '{count} prepaid expense(s) not amortized in {period}: the expense of that month is not in the result and account 1160 still shows it as an asset. Run `prepaid run` before closing.',
+  // ---- MNE-001-733 (#1369): what `ap reconcile` refuses and says of each item, ap-controls.ts ----
+  'error.VALIDATION_ERROR.ap_reconcile.cut_date_invalid': 'The cut-off date is not a valid date.',
+  'error.VALIDATION_ERROR.ap_reconcile.cut_date_unreadable':
+    'The cut-off date has to be written YYYY-MM-DD and exist in the calendar; got "{value}".',
+  'error.MISSING_ROLE_ACCOUNT.ap_control':
+    'No account is mapped to the role "cxp" in this entity: without a control account there is nothing to compare the vendor subledger with. Seed the books with: mnemosine init --section identity',
+  'ap.reconcile.item.manual_entry':
+    'manual entry on the control · {creator}{described, select, yes { · {description}} other {}}',
+  'ap.reconcile.item.manual_entry_why':
+    'Entry posted straight to the control account with no payables document behind it. {side, select, none {It debited and credited the control by the same amount, so it does not move the difference; even so, someone touched the vendor liability by hand.} credit {It credited {amount} to the control, which raised the liability of the ledger, with no bill to back it in the subledger, so it takes {amount} from the difference.} other {It debited {amount} to the control, which lowered the liability of the ledger, with no payment to back it in the subledger, so it adds {amount} to the difference.}} Created by {creator}.{described, select, yes { Description: "{description}".} other {}}',
+  'ap.reconcile.item.bill_without_entry':
+    '{named, select, no {a vendor without a name} other {{vendor}}} · balance {amount} · entry "{entry, select, none {no entry} other {{status}}}"',
+  'ap.reconcile.item.bill_without_entry_why':
+    'The bill owes {amount} to {named, select, no {a vendor without a name} other {{vendor}}} and the subledger counts it, but the ledger does not: the status of its entry is "{entry, select, none {no entry} other {{status}}}". Until it is posted within the cut-off, the subledger stands {amount} above the control. The liability exists and the books do not recognize it: approve the bill, do not adjust the ledger.',
+  'ap.reconcile.item.entry_without_bill':
+    '{named, select, no {a vendor without a name} other {{vendor}}} · bill in "{status}" · entry {entry} still live for {amount}',
+  'ap.reconcile.item.entry_without_bill_why':
+    'The bill is in "{status}" and no longer counts in the subledger, but its entry {entry} ({date}) is still posted and not reversed, which leaves {amount} live on the control account in favor of {named, select, no {a vendor without a name} other {{vendor}}}. No posted payment settled it. The ledger still recognizes a liability the subledger gave up: reverse the entry (NIF B-1), never delete it.',
+  'ap.reconcile.item.residue_reference': 'unexplained',
+  'ap.reconcile.item.residue': 'a difference none of the probes can attribute',
+  'ap.reconcile.item.residue_why':
+    'What none of the probes can attribute: {amount}. The usual suspects are a short payment whose write-off is not kept per bill, a payables entry with lines split over several control accounts, or a movement on 2110 from a flow whose origin is not yet in the list of payables origins. This is the number to chase by hand: the instrument has said all it knows.',
+  // ---- MNE-001-733 (#1369): what the opening says of the open vendor bills, opening-bills.ts ----
+  'migration.opening.payable_no_role':
+    'The vendor bills go into the subledger, but no account has the "cxp" role: `ap reconcile` has nothing to compare them with, and a payment does not know which account to debit. Set it with: mnemosine account role set cxp {account}',
+  'migration.opening.payable_outside_role':
+    'The documents of "{account}" come in as lines of the opening, NOT as vendor bills: the "cxp" role points to "{roleAccount}", the only account that payments debit and that `ap reconcile` compares. If "{account}" is the vendors account, point the role there (mnemosine account role set cxp {account}) before loading.',
+  'migration.opening.payable_in_favor':
+    '"{document}" of {counterparty} carries {amount}: a balance in your favor with the vendor (an advance, a credit note) is not a bill to pay, and leaving it out of the subledger leaves `ap reconcile` off by that amount. Net it against the open bills of the same vendor at the source.',
+  'migration.opening.payable_rate_unreadable':
+    '"{document}" carries ivaRate "{rate}". It takes the TasaOCuota of the CFDI (0.16, 0.08, 0) or "exento".',
+  'migration.opening.payable_rate_missing':
+    '"{document}" of {counterparty} does not say its IVA rate (ivaRate). The IVA of an unpaid purchase is credited when it is paid (LIVA art. 5 fr. III) and the DIOT reports it by rate: without it, the payment does not release the pending IVA and the DIOT of the month stops. Add ivaRate (0.16, 0.08, 0 or "exento"), or decide otherwise in the policy opening_payable_iva.',
+  'migration.opening.payable_number_taken':
+    'The bill "{document}" of {vendor}{by, select, uuid { (UUID {uuid})} other {}} is already recorded in this entity: loading it again would count the same liability twice. Take it out of the subledger or correct its number.',
+  'migration.opening.payable_rate_assumed':
+    '{count} vendor document(s) without ivaRate come in at a 0 % rate (opening_payable_iva = assume_zero_rate): their payment releases no pending IVA and the DIOT reports them at 0 %: {documents}.',
+  'migration.opening.payable_iva_not_parked':
+    'The vendor bills carry {tax} of IVA pending to be credited and {role, select, none {no account has the "iva_pendiente_acreditar" role} other {the opening only puts {parked} in "{account}", the account with the "iva_pendiente_acreditar" role}}. Each payment would release IVA that the ledger never parked. Point the role to the pending IVA account of the trial balance (mnemosine account role set iva_pendiente_acreditar <account>) or correct the rate of the documents. A document whose IVA the previous system already credited says "ivaPending": false: it keeps its rate, and nothing is parked or released for it.',
+  'migration.opening.payable_changed':
+    'Bill {invoice} of {vendor} changed while the opening was loading; nothing was written.',
+  'migration.opening.payable_orphan_changed':
+    'A bill of the reversed opening changed while the opening was loading; nothing was written.',
+  // ---- MNE-001-733 (#1369): the export of one tenant (`backup export`) ----
+  'error.VALIDATION_ERROR.tenant_export.child_policy_unreadable':
+    'The parent of the table "{table}" could not be read: its policy tenant_isolation_child says "{policy}", which does not match the pattern that rls-policies.sql generates. The export stops here rather than write that table without its limits, or leave it out without saying so.',
+  'error.VALIDATION_ERROR.tenant_export.table_not_listed':
+    'The database limits {count} table(s) by tenant that this export does not list: {tables}. A file that lacks them looks complete and is not. Check src/database/rls-policies.sql against the list in src/services/backup/exportacion-inquilino.ts before exporting again.',
+  'error.VALIDATION_ERROR.tenant_export.user_columns_changed':
+    '`users` no longer has the columns this export knows how to redact{added, select, yes { (new: {new_columns})} other {}}{removed, select, yes { (gone: {missing_columns})} other {}}. Decide whether each new column is a secret BEFORE it leaves in a file: update COLUMNAS_DE_USERS and, if needed, the redaction list in src/services/backup/exportacion-inquilino.ts.',
+  'error.VALIDATION_ERROR.tenant_export.name_not_exportable': 'Object name that cannot be exported: "{name}".',
+  'error.VALIDATION_ERROR.tenant_export.role_unreadable': 'The connection role could not be read.',
+  'error.VALIDATION_ERROR.tenant_export.role_not_assumed':
+    'The connection role "{role}" ignores row level security (superuser or BYPASSRLS) and "{reader}" could not be assumed to step down: {reason}\nscripts/provision-roles.sql creates that role. Exporting one tenant with a role that sees every row would write a file with the data of other firms and a manifest that says it does not, exactly the defect this export exists to prevent.',
+  'error.VALIDATION_ERROR.tenant_export.reader_bypasses':
+    'The role "{role}" also ignores row level security. The policy tenant_isolation is what limits the rows of this export, and it does not exist for a role with BYPASSRLS. Name a NOBYPASSRLS role (mnemosine_app) or do not export.',
+  'error.VALIDATION_ERROR.tenant_export.write_failed':
+    'The export could not be written: {reason}. The unfinished file is deleted.',
+  'error.VALIDATION_ERROR.tenant_export.tenant_missing': 'The export of one tenant needs the id of the tenant.',
+  'error.VALIDATION_ERROR.tenant_export.tenant_unknown':
+    'The tenant {tenant} does not exist. The export of a tenant that does not exist is not an empty file: it is a file nobody can say whose it is.',
+  'error.VALIDATION_ERROR.tenant_export.entity_unknown': 'The tenant {tenant} has no entity {entity}.',
+  // ---- end of MNE-001-733 (accruals, ap, backup) ----
+
+
   // ---- MNE-001-988 · sales tax paid on a purchase is cost of the bill's lines, purchase-tax-cost.ts (issue #124) ----
   'error.PURCHASE_TAX_WITHOUT_BASE':
     '{document} carries {tax} of tax and its lines add up to zero or less. Nothing was posted: the sales tax of a purchase is part of the cost of its lines, split by their amounts, so give the bill the lines it pays for.',
