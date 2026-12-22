@@ -2236,6 +2236,32 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 20,
   },
   {
+    // MNE-001-870 (#1067): read by `readIncomeStatementClassification`
+    // (reporting/income-statement-levels.ts) for the income statement's levels.
+    key: 'income_statement_classification',
+    textKey: 'income_statement_classification',
+    category: 'contable',
+    question: 'Does the income statement present its costs and expenses by function or by nature?',
+    impact:
+      'Read by the income statement (`report income-statement show`, GET /v1/reports/income-statement). With ' +
+      '"by_function" the cost of sales prints apart from the operating expenses and the gross profit closes it; with "by_nature" the cost of sales is one more cost among the costs and expenses, and there is no gross profit. ' +
+      'Sales of 10,000.00, cost of sales 6,000.00 and operating expenses 1,500.00 give a gross profit of 4,000.00 and an operating profit of 2,500.00 by function, and the same 2,500.00 by nature with no gross profit. ' +
+      'The operating profit, the financing result, the profit before income taxes and the net do not change with the answer.',
+    options: [
+      { value: 'by_function', label: 'By function: cost of sales apart from the operating expenses, with the gross profit' },
+      { value: 'by_nature', label: 'By nature: every cost and expense by what was consumed, with no cost of sales line' },
+    ],
+    defaultValue: 'by_function',
+    defaultRationale:
+      'NIF B-3 lets the entity present its costs and expenses by function or by nature, as an accounting policy it keeps (project of the new NIF B-3, par. 52.2.8 and 52.2.11; corpus nif-registro.md, «B-3»). By function presents the cost of sales apart from the other costs and expenses (52.2.15), with the gross profit as its subtotal (52.2.16). It is the default because it needs no account to be reclassified: the chart already keeps the cost of sales (category cogs) apart from the operating expenses, so each account prints where its category puts it. By nature lists the cost of sales among the costs and expenses (52.2.12-52.2.13, 52.2.16).',
+    whyAsking:
+      'The standard lets each entity present its costs by function or by nature, and the choice is yours to keep from one year to the next.',
+    whatIDo:
+      'I print the cost of sales apart from the operating expenses and close it with the gross profit.',
+    ifSkipped: 'I present by function, with the gross profit.',
+    priority: 45,
+  },
+  {
     key: 'destino_del_resultado_del_ejercicio',
     textKey: 'year_result_destination',
     category: 'contable',

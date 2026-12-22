@@ -122,12 +122,17 @@ describe('createJournalEntry · an unapply takes back the figures its rows store
     }
   });
 
-  it('names exactly the two unapplies', () => {
-    expect([...UNDOES_STORED_FIGURES]).toEqual(['receipt_unapplication', 'vendor_unapplication']);
+  it('names exactly the two unapplies and the two pairs that undo a note\'s restitution (part 2)', () => {
+    expect([...UNDOES_STORED_FIGURES]).toEqual([
+      'receipt_unapplication', 'vendor_unapplication', 'receipt_reversal_iva', 'held_restitution_reversal',
+    ]);
   });
 
   it('refuses the same lines from any other engine, the application that posts them included', async () => {
-    for (const sourceType of ['customer_payment', 'receipt_application', 'ai_draft', 'receipt_unapplication ']) {
+    for (const sourceType of [
+      'customer_payment', 'receipt_application', 'ai_draft', 'receipt_unapplication ', 'customer_cheque_cashing',
+      'vat_overcredit_correction', 'iva_reclass', 'fx_revaluation',
+    ]) {
       harness.current = rules();
       expect((await refusal(create(pair('386.6650'), { sourceType })))?.code).toBe('LINE_FINER_THAN_MINOR_UNIT');
     }

@@ -91,10 +91,18 @@ const priorBalanceSheet = (prior: BalanceSheetReport, language: Language) => ({
   is_balanced: prior.is_balanced,
 });
 
+/** The NIF B-3 levels (MNE-001-870): each section with its label in the request's language, and the subtotals. */
+const localizedPresentation = (p: IncomeStatementReport['presentation'], language: Language) => ({
+  classification: p.classification,
+  sections: p.sections.map((s) => localizedSection(s, language)),
+  levels: p.levels,
+});
+
 const priorIncomeStatement = (prior: IncomeStatementReport, language: Language) => ({
   revenue: localizedSection(prior.revenue, language),
   expenses: localizedSection(prior.expenses, language),
   net_income: prior.net_income,
+  presentation: localizedPresentation(prior.presentation, language),
   ...(prior.closing ? { closing_entries: prior.closing } : {}),
 });
 
@@ -288,6 +296,7 @@ router.get('/income-statement', requirePermission('reports:read'), requireEntity
       revenue: localizedSection(report.revenue, language),
       expenses: localizedSection(report.expenses, language),
       net_income: report.net_income,
+      presentation: localizedPresentation(report.presentation, language),
       ...(report.closing ? { closing_entries: report.closing } : {}),
     },
     meta: { ...meta(req), language },
