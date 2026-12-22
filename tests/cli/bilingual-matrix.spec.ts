@@ -336,8 +336,9 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   'annual figure': { record: 'registrar' },
   'annual income-tax': { close: 'cerrar' },
   'annual inventory': { close: 'cerrar' },
-  // MNE-001-298: `ptu close`, the PTU of the year proposed at close; MNE-001-849: `ptu accrue`, its monthly twelfth.
-  ptu: { close: 'cerrar', accrue: 'devengar' },
+  // MNE-001-298: `ptu close`, the PTU of the year proposed at close; MNE-001-849: `ptu accrue`, its monthly twelfth;
+  // MNE-001-943: `ptu run`, which pays it, and `ptu void`.
+  ptu: { close: 'cerrar', accrue: 'devengar', run: 'ejecutar', void: 'anular' },
   // MNE-001-328: `legal-parameter list|import`.
   'legal-parameter': { list: 'listar', import: 'importar' },
   // MNE-001-306: `inpc import|list|check`.

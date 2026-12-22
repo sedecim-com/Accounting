@@ -12,6 +12,7 @@ import { dispatchEvent } from '../../webhooks/webhook-service.js';
 import { payRunStateTransitions } from '../../../api/rest/middleware/metrics.js';
 import type { Scope } from '../../../database/scope.js';
 import { alcanceDeCorrida, periodoEnEntidad } from './alcance-nomina.js';
+import { checkPtuAtApproval, ptuRunInputs, refuseTypedPtu, type PtuRunRequest } from '../mx/ptu-run.js';
 import { staleAnnualParameters, type StaleAnnualParameter } from '../mx/annual-parameters.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../utils/errors.js';
 
@@ -125,19 +126,24 @@ export async function createPayRun(input: PayRunInput, scope: Scope): Promise<st
  * the day a yearly parameter takes its new value, with no row from that day,
  * names the value it used and since when (`annual-parameters.ts`). A warning
  * changes no amount and stops nothing.
+ *
+ * With `ptu` (MNE-001-943) the run pays the PTU of a year: its inputs are read
+ * from the distribution sheet and `employee_inputs` is not read. It is an
+ * argument of its own, never a field of `input`: the REST body is spread there.
  */
 export async function calculatePayRun(
   payRunId: string,
   input: PayRunInput,
-  scope: Scope
+  scope: Scope,
+  ptu?: PtuRunRequest
 ): Promise<PayRunCalculation> {
-  const totals = await withTransaction((client) => calculateRunOn(client, payRunId, input, scope));
+  const totals = await withTransaction((client) => calculateRunOn(client, payRunId, input, scope, ptu));
   // After the commit: a webhook never announces a calculation that rolled back.
   await dispatchEvent(input.tenant_id, 'payroll.run.calculated', {
     pay_run_id: payRunId,
     total_gross: totals.gross,
     total_net: totals.net,
-    employee_count: input.employee_inputs.length,
+    employee_count: totals.employees,
   });
   payRunStateTransitions.inc({ from: 'draft', to: 'calculated', country: 'unknown' });
   return { warnings: totals.warnings };
@@ -152,9 +158,10 @@ export interface PayRunCalculation {
 async function calculateRunOn(
   client: PoolClient,
   payRunId: string,
-  input: PayRunInput,
-  scope: Scope
-): Promise<{ gross: string; net: string; warnings: StaleAnnualParameter[] }> {
+  request: PayRunInput,
+  scope: Scope,
+  ptu?: PtuRunRequest
+): Promise<{ gross: string; net: string; employees: number; warnings: StaleAnnualParameter[] }> {
   // LA PRIMERA ESCRITURA ES LA PUERTA, y no tenía cerradura: `WHERE id = $1`
   // a secas. Medido contra Postgres, `POST /pay-runs/<corrida de B>/calculate`
   // con una sesión de A contestaba 200 y dejaba la corrida de B con
@@ -188,6 +195,12 @@ async function calculateRunOn(
     );
   }
 
+  // A PTU run takes its amounts from the sheet of the year; any other run may
+  // not type the PTU of a year that has one (MNE-001-943).
+  const sheet = ptu ? await ptuRunInputs(client, payRunId, ptu) : null;
+  if (!sheet) await refuseTypedPtu(client, request.tenant_id, payRunId, request.employee_inputs);
+  const input: PayRunInput = sheet ? { ...request, employee_inputs: sheet.inputs } : request;
+
   let totalGross = new Decimal(0);
   let totalPreTax = new Decimal(0);
   let totalPostTax = new Decimal(0);
@@ -210,7 +223,7 @@ async function calculateRunOn(
   // The same for the US bracket tables (MNE-001-353): every employee and every
   // missing table is named in ONE error, before any paycheck exists. What every
   // paycheck of the run reads alike is read once (MNE-001-927), from here on.
-  const readings: RunReadings = {};
+  const readings: RunReadings = sheet ? { ptu: sheet.details } : {};
   const missingTables: string[] = [];
   for (const emp of input.employee_inputs) {
     missingTables.push(...await checkUsTaxTables({
@@ -229,7 +242,8 @@ async function calculateRunOn(
 
   // And a Mexican worker with the employer registration and no SBC (MNE-001-1052): the IMSS
   // calculators would charge 0.00 in silence. One query for the run, before anything is replaced.
-  await checkContributionBases(client, input.tenant_id, payRunId, input.employee_inputs.map((e) => e.employee_id));
+  // A PTU run charges no quota, and a former worker may have no SBC on record.
+  if (!sheet) await checkContributionBases(client, input.tenant_id, payRunId, input.employee_inputs.map((e) => e.employee_id));
 
   // And a US worker with no work state (MNE-001-1117): the paycheck would carry no state
   // income tax, SDI or SUTA, with no word. Here, where the CLI and REST meet.
@@ -329,7 +343,7 @@ async function calculateRunOn(
   if (closing.rowCount !== 1) {
     throw new ConflictError({ key: 'payrun.calculate.changed_meanwhile', params: { id: payRunId } });
   }
-  return { gross: totalGross.toFixed(2), net: totalNet.toFixed(2), warnings };
+  return { gross: totalGross.toFixed(2), net: totalNet.toFixed(2), employees: input.employee_inputs.length, warnings };
 }
 
 export interface PayRunSummary {
@@ -415,6 +429,8 @@ export async function approvePayRun(
         throw new ConflictError(`Cannot approve pay run in status ${res.rows[0].status}`);
       }
       tenantId = res.rows[0].tenant_id;
+      // A PTU run is sealed only while it still ties to its sheet (MNE-001-943).
+      await checkPtuAtApproval(client, tenantId, payRunId);
       await client.query(
         `UPDATE pay_runs SET status = 'approved', approved_by = $1, approved_at = NOW() WHERE id = $2`,
         [approvedBy, payRunId]

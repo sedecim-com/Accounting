@@ -15,6 +15,7 @@ import {
   payRunOfDraft,
   payRunPaymentOfDraft,
 } from '../services/payroll/common/pay-run-entry-link.js';
+import { requirePtuRunTies } from '../services/payroll/mx/ptu-run.js';
 import { yearEndPeriodOfDraft } from '../services/accruals/income-tax-provision-link.js';
 import { yearEndCountPeriodOfDraft } from '../services/inventory/year-end-count-link.js';
 import { assetOfDisposalDraft, closeDisposedAsset, type DisposalSale } from '../services/assets/asset-disposal-link.js';
@@ -938,6 +939,8 @@ async function approveDraftInternal(
     );
     await (invoice ?? bill)?.close(entry.id);
     if (payRunId) {
+      // MNE-001-943: a PTU run still ties to its distribution sheet here.
+      await requirePtuRunTies(client, ctx.tenantId, payRunId);
       await linkPayRunEntry(client, {
         payRunId,
         tenantId: ctx.tenantId,
