@@ -350,6 +350,10 @@ interface Cause {
  * payments whose IVA went whole to the creditable account (posted before
  * migration 410, or with no account for the role), and the undoes, which leave
  * the paper whole and the creditable account by the part that was there.
+ *
+ * `settled` is what the paper's creditable figure takes out of the parked account, for the month's determination
+ * (MNE-001-915): what it credits from the month before, plus what the month parked and the paper credits at once,
+ * less what an undo already took out. Negative when the month only undid. The rest of the figure is in 1130.
  */
 export async function withheldInLedger(
   client: pg.PoolClient,
@@ -357,7 +361,7 @@ export async function withheldInLedger(
   range: { from: string; to: string },
   before: { from: string; to: string },
   credit: Pick<WithheldVatCredit, 'key' | 'value' | 'awaitingRemittance' | 'credited'>
-): Promise<{ waiting: Decimal; causes: Cause[] }> {
+): Promise<{ waiting: Decimal; settled: Decimal; causes: Cause[] }> {
   const zero = new Decimal(0);
   const now = await parkedVatMovement(client, entityId, range.from, range.to);
   const causes: Cause[] = [];
@@ -377,7 +381,8 @@ export async function withheldInLedger(
   if (undone.abs().greaterThan('0.01')) {
     causes.push({ amount: undone, text: `IVA withheld to vendors of payments undone in the month: the ledger takes it out of iva_retenido_por_acreditar` });
   }
-  if (credit.credited.length === 0) return { waiting: zero, causes };
+  const ofMonth = undone.plus(Decimal.max(0, apart));
+  if (credit.credited.length === 0) return { waiting: zero, settled: ofMonth, causes };
   const earlier = (await parkedVatMovement(client, entityId, before.from, before.to)).parked;
   let left = earlier;
   for (const c of credit.credited) {
@@ -389,5 +394,6 @@ export async function withheldInLedger(
       text: `IVA withheld to vendors in ${c.period}, remitted with acuse ${c.acknowledgement} (the ledger credited it on payment, and the paper credits it this month)`,
     });
   }
-  return { waiting: Decimal.max(0, earlier.minus(left).minus(now.transferred)), causes };
+  const waiting = Decimal.max(0, earlier.minus(left).minus(now.transferred));
+  return { waiting, settled: waiting.plus(ofMonth), causes };
 }

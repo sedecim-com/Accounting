@@ -98,6 +98,39 @@ describe('settlementLines: the paper\'s result as an entry', () => {
     ]);
   });
 
+  it('the VAT withheld to vendors that the payment parked leaves 1137, inside the same creditable figure (MNE-001-909)', () => {
+    // 1,173.34 remitted, of which 1,066.67 waits in 1137 and 106.67 was left in 1130 by a payment before migration 408.
+    const s = settleIva(figures({ charged: at('1600.0000'), creditable: at('1173.3400'), withheldRemitted: '1173.3400' }), 'cada_renglon');
+    const lines = settlementLines(s, '1066.6700');
+    expect(lines).toEqual([
+      { role: 'iva_trasladado', debit: '1600.00', credit: '0.00' },
+      { role: 'iva_acreditable', debit: '0.00', credit: '106.67' },
+      { role: 'iva_retenido_por_acreditar', debit: '0.00', credit: '1066.67' },
+      { role: 'iva_por_pagar', debit: '0.00', credit: '426.66' },
+    ]);
+    expect(balanced(lines)).toBe('0.00');
+  });
+
+  it('with a proportion 1137 empties whole, and 1130 gives back what the close draft takes out of it', () => {
+    // 1,000.00 paid in the month and 1,066.67 parked, credited at 0.5: the close draft takes 1,033.33 out of 1130,
+    // which held 1,000.00, so the determination debits it 33.33 and all three end at zero.
+    const s = settleIva(figures({
+      charged: at('1600.0000'), creditable: at('2066.6700'),
+      proration: {
+        method: 'monthly', reference: { desde: '2026-05-01', hasta: '2026-05-31' }, taxedActs: '1000.0000',
+        totalActs: '2000.0000', factor: '0.500000', paid: '2066.6700', creditable: '1033.3400',
+      } as IvaWorkpaperFigures['proration'],
+    }), 'cada_renglon');
+    const lines = settlementLines(s, '1066.6700');
+    expect(lines).toEqual([
+      { role: 'iva_trasladado', debit: '1600.00', credit: '0.00' },
+      { role: 'iva_acreditable', debit: '33.33', credit: '0.00' },
+      { role: 'iva_retenido_por_acreditar', debit: '0.00', credit: '1066.67' },
+      { role: 'iva_por_pagar', debit: '0.00', credit: '566.66' },
+    ]);
+    expect(balanced(lines)).toBe('0.00');
+  });
+
   it('a month with nothing to settle gives no line', () => {
     expect(settlementLines(settleIva(figures(), 'cada_renglon'))).toEqual([]);
   });

@@ -2624,6 +2624,8 @@ export interface IvaWorkpaper {
   ledger: Record<IvaRole, string>;
   /** MNE-001-909 · The answer to `withheld_vat_credit_month` and what the paper did with the IVA withheld to vendors. */
   withheldVat: WithheldVatCredit;
+  /** The part of the creditable IVA the ledger holds in PARKED_WITHHELD_VAT_ROLE, which the month's determination takes out of there (MNE-001-915). */
+  parkedVatSettled: string;
   findings: Hallazgo[];
 }
 
@@ -2983,6 +2985,7 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
       },
       ledger: Object.fromEntries(ROLES.map((r) => [r, q4(net(r))])) as Record<IvaRole, string>,
       withheldVat,
+      parkedVatSettled: q4(withheldLedger.settled),
       findings,
     };
   };

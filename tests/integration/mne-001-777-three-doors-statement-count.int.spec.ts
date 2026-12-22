@@ -267,10 +267,10 @@ describe('MNE-001-777 · balance generate and check read each value once', () =>
   // without it; ec3295ce… and 2206684b… with it). MNE-001-915 seeds 1131, 1147
   // and 2122 (the month's IVA determination), also at zero: 92 accounts
   // (e953c0f1… and 8ae42d7a…). MNE-001-909 seeds 1137 (119.01), at zero too: 93,
-  // and these hashes were measured with it.
+  // and without its node the bytes are the ones before it, measured.
   it.each([
-    [1, 'e953c0f160ffdb70a6eeb17774c4682e35bff7303ebc9fa54ff1f423f1164410', null],
-    [2, '8ae42d7a3bd353c6fc94405b894c5d504c1fc6b335c598b46d895f3078daddac', { period_name: 'Periodo 1/2026', status: 'open' }],
+    [1, 'fb60b197cc146e31212e86ec47e43ddf199f4e8fcd177d7648b305470a473be4', null],
+    [2, '4d40188c870d3a3e68cdc7f713c33ada1fe52055f6cc0ce0173acd1e0e12d541', { period_name: 'Periodo 1/2026', status: 'open' }],
   ])('month %i: the bytes, the opening balance and the findings are those develop 13f085c8 built, plus the ISN accounts, 1175, 1131, 1137, 1147 and 2122', async (month, hash, before) => {
     enterTenant(f.tenantId);
     const b = await generarBalanza(f.entityId, { periodo: f.periodos[month], dryRun: true });

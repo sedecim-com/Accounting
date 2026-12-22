@@ -4,6 +4,7 @@ import { atMinorUnit } from '../fx/conversion.js';
 import { AccountingError } from '../../utils/errors.js';
 import { getPolicy, type PolicyContext } from '../policy/policy-service.js';
 import { queryEntryMovementsOnAccount } from '../reporting/report-service.js';
+import { IVA_SETTLEMENT_SOURCE } from '../fiscal/iva-settlement-link.js';
 import type { AccountRole } from '../xml-ingestion/cfdi-taxonomy.js';
 import type { JeLine } from './ar-ap-posting.js';
 import { reclassRoles } from './iva-cash-basis.js';
@@ -158,7 +159,7 @@ export interface ParkedVatMovement {
   parked: Decimal;
   /** Given back by the undoes of the month, zero or negative. */
   givenBack: Decimal;
-  /** Taken from the parked account into the creditable one by an entry no payment posted: a person's transfer. */
+  /** Taken from the parked account into the creditable one by an entry no payment posted: a person's transfer, never the month's determination. */
   transferred: Decimal;
 }
 
@@ -181,7 +182,7 @@ export async function parkedVatMovement(
     out[way] = out[way].plus(e.amount);
   }
   const taken = new Map(
-    (await queryEntryMovementsOnAccount(entityId, parked, { ...range, excludeSourceTypes: PAYMENT_SOURCES }))
+    (await queryEntryMovementsOnAccount(entityId, parked, { ...range, excludeSourceTypes: [...PAYMENT_SOURCES, IVA_SETTLEMENT_SOURCE] }))
       .filter((e) => new Decimal(e.amount).isNegative()).map((e) => [e.journal_entry_id, e.amount])
   );
   if (taken.size === 0) return out;
