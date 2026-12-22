@@ -60,6 +60,22 @@ El CLI carga `./.env` y, después, `~/.mnemosine/.env` (`src/config/env-file.ts`
 
 La llave de un proveedor que tecleas en `mnemosine init --section ai` es tuya y va siempre a `~/.mnemosine/.env`, aunque exista `./.env`: una llave en `./.env` le sirve a todo el que corre mnemosine en esa carpeta. Si `./.env` define esa variable vacía (como la trae `.env.example`), init borra esa línea, porque taparía tu llave; si la define con valor, la deja y te avisa que en esa carpeta gana.
 
+## El orden del texto de la base
+
+La base de un despliegue ordena el texto con **`en_US.utf8`** de glibc, el orden de la CI, o con su sustituto ICU **`en-US-u-ka-shifted-kv-symbol`** donde el sistema no trae ese locale. El sustituto da el mismo orden, salvo entre dos textos con las mismas letras y cifras que difieren en sus signos (MNE-001-786; la medición está en `src/database/ci-collation.ts`).
+
+El orden queda fijo al crear la base. `docs/wiki/Production-install.md` la crea con `en_US.UTF-8`, y `docker/docker-compose.yml`, con el sustituto, sólo cuando el volumen está vacío. `mnemosine backup restore` conserva el de la base respaldada; si el servidor no lo tiene, lo dice al terminar. Corre `doctor` después de restaurar.
+
+`mnemosine doctor` avisa en «Orden del texto» cuando la base ordena de otro modo. Es un aviso, no una falla, y no cambia nada: lo que puede variar es el orden de las listas por nombre, código o folio. Para igualarla, con la aplicación y sus trabajos programados detenidos, y como administrador de Postgres:
+
+```bash
+pg_dump --format=custom --file=mnemosine.dump mnemosine
+psql -d postgres -c "CREATE DATABASE mnemosine_nueva TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER icu ICU_LOCALE 'en-US-u-ka-shifted-kv-symbol'"
+pg_restore --exit-on-error --dbname=mnemosine_nueva mnemosine.dump
+```
+
+Después apunta a `mnemosine_nueva` cada URL de base del `.env` y corre `mnemosine doctor`. La base anterior queda intacta: bórrala cuando la nueva esté comprobada, y con ella el volcado, que trae los datos de todos los inquilinos.
+
 ## Trabajos programados
 
 `mnemosine jobs run-due`, el tic que corre cron o launchd, gasta la credencial de modelo de **quien lo corre** (#646). Qué trabajos vencidos de la entidad corre lo elige cada operador en su propio `~/.mnemosine/config.json`, con `"jobs": { "run_due": "adopted" }` o `"all"`:
