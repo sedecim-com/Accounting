@@ -84,8 +84,11 @@ describe('a Mexican entity is seeded exactly as before', () => {
     for (const code of ['1115', '1136', '2131', '2132', '2135', '6420']) expect(chart.has(code), code).toBe(false);
   });
 
-  it('its roles are the Mexican map, role for role', async () => {
-    expect(await rolesOf(mx.entityId)).toEqual(ROLE_MAP);
+  it('its roles are the Mexican map, role for role, but the one that waits for creditable IEPS', async () => {
+    // MNE-001-496: 1166 is seeded only for an entity that answered that its IEPS is creditable.
+    const { ieps_pendiente_acreditar: pending, ...always } = ROLE_MAP;
+    expect(pending).toBe('1166');
+    expect(await rolesOf(mx.entityId)).toEqual(always);
   });
 });
 
