@@ -1,5 +1,5 @@
 -- ============================================================
--- 408 · A VENDOR PAYMENT PARKS THE VAT IT WITHHELD (#1075 · MNE-001-909, part 2)
+-- 410 · A VENDOR PAYMENT PARKS THE VAT IT WITHHELD (#1075 · MNE-001-909, part 2)
 --
 -- A bill of fees, rent or freight carries VAT the entity withholds and remits
 -- (LIVA art. 1o.-A). That VAT may be credited only in the monthly return after
@@ -36,4 +36,4 @@ ALTER TABLE payment_applications
     ADD CONSTRAINT payment_application_withheld_vat_parked_check CHECK (withheld_vat_parked >= 0);
 
 COMMENT ON COLUMN payment_applications.withheld_vat_parked IS
-  'MNE-001-909: of iva_reclass_amount, the VAT withheld to the vendor that the entry took to iva_retenido_por_acreditar until its remittance (LIVA art. 5-IV). 0: nothing to park. NULL: the ledger left it all in iva_acreditable (written before migration 408, or no account for the role).';
+  'MNE-001-909: of iva_reclass_amount, the VAT withheld to the vendor that the entry took to iva_retenido_por_acreditar until its remittance (LIVA art. 5-IV). 0: nothing to park. NULL: the ledger left it all in iva_acreditable (written before migration 410, or no account for the role).';

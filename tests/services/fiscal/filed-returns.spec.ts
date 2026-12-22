@@ -61,6 +61,8 @@ describe('recordFiledReturn refuses by key, before Postgres speaks', () => {
     ['one whose IVA is above what it remits',
       { obligation: 'withholdings', credits: [], withheldVatPayable: '5000.01' },
       'withheldVatPayable', 'filed_return.withheld_vat_above_payable'],
+    ['a DIOT with an amount', { obligation: 'diot', credits: [], amountPayable: '1.00' }, 'amountPayable',
+      'filed_return.informative_states_no_amount'],
     ['one whose IVA has three decimals', { obligation: 'withholdings', credits: [], withheldVatPayable: '1066.667' },
       'withheldVatPayable', 'filed_return.amount_invalid'],
     ['IVA withheld to vendors on a monthly IVA return', { withheldVatPayable: '0' },
@@ -124,7 +126,7 @@ const julyLeft = (credited: string) => ({
     credited, compensated: '0.00', refundRequested: '0.00' }],
 });
 
-/** A client that answers the lookup, the lock and the reader (July with `credited` used), then gives `last`. */
+/** A client that answers the lookup, the lock, the reader (July with `credited` used), the lock of the number and who holds it (nobody), then gives `last`. */
 const clientWith = (credited: string, last: () => Promise<unknown>) => ({
   query: vi.fn()
     .mockResolvedValueOnce({
@@ -136,6 +138,8 @@ const clientWith = (credited: string, last: () => Promise<unknown>) => ({
     })
     .mockResolvedValueOnce({ rows: [{}] })
     .mockResolvedValueOnce(julyLeft(credited))
+    .mockResolvedValueOnce({ rows: [{}] })
+    .mockResolvedValueOnce({ rows: [] })
     .mockImplementationOnce(last),
 });
 /** The same client, whose insert throws `error`. */

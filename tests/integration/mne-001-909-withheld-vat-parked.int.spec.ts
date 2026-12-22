@@ -286,7 +286,7 @@ describe('what the ledger does not park', () => {
     const first = await pay(lease.id, '14300.00', '2026-01-20');
     expect([await moved(first), await stored(first)]).toEqual([['1130 2400.00, 1135 -2400.00'], ['2400.0000 / NULL']]);
     await query(`INSERT INTO account_roles (tenant_id, entity_id, role, account_id) VALUES ($1, $2, $3, $4)`, [f.tenantId, f.entityId, ROLE, role.rows[0].account_id]);
-    // The first half stays whole in 1130, as every payment before migration 408 does.
+    // The first half stays whole in 1130, as every payment before migration 410 does.
     const second = await pay(lease.id, '14300.00', '2026-02-20');
     expect([await moved(second), await stored(second)]).toEqual([['1130 800.00, 1135 -2400.00, 1137 1600.00'], ['2400.0000 / 1600.0000']]);
     await unapplyVendorPayment(f.entityId, first, { billId: lease.id, reason: 'Synthetic: undone', date: '2026-03-02' }, f.userId);

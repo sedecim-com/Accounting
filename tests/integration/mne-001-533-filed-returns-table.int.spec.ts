@@ -140,7 +140,7 @@ describe('the record of filed returns (migration 337)', () => {
       'an amendment replaces a return of its own period')
       .rejects.toThrow(/filed_tax_return_replaces_its_own_period/);
     await expect(file({ ...august2, ack: 'OP-SYN-0801', type: 'amended', replaces: third }),
-      'an acknowledgement is recorded once per entity and obligation (migration 407)')
+      'an acknowledgement is recorded once per entity and obligation (migration 408)')
       .rejects.toThrow(/filed_tax_return_acknowledgement_once/);
   });
 

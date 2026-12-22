@@ -20,7 +20,7 @@ import type { DocumentoDelRenglon } from './modelo.js';
 // sat-batch.ts) takes the creditable VAT of a rate only beside acts of that
 // rate, so a supplier with none this month has no box for it: it is named, and
 // the return credits it all the same. And only what the ledger PARKED moves
-// (`withheldParked`): a payment posted before migration 408 was declared whole
+// (`withheldParked`): a payment posted before migration 410 was declared whole
 // in its month, and a month already presented does not change by itself.
 //
 // The remittance is the record's alone. The paper also takes a person's

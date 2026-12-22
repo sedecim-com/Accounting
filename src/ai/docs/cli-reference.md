@@ -10510,15 +10510,15 @@ Options:
 Commands:
   workpaper|papel-trabajo     The auditable working paper of the month, line by
                               line
-  record|registrar [options]  Record a monthly IVA, provisional ISR or
-                              withholdings return already filed in the SAT
-                              portal: its acuse, what it left payable or in
-                              favour, its payment and, for the IVA, the balances
-                              it credited
-  correct|corregir [options]  Record an amended monthly IVA, provisional ISR or
-                              withholdings return («complementaria») already
-                              filed in the SAT portal, linked to the return it
-                              replaces; both are kept
+  record|registrar [options]  Record a monthly return already filed in the SAT
+                              portal (IVA, provisional ISR, withholdings, IEPS,
+                              DIOT or electronic accounting): its acuse, what it
+                              left payable or in favour, its payment and, for
+                              the IVA, the balances it credited
+  correct|corregir [options]  Record an amended monthly return
+                              («complementaria») already filed in the SAT
+                              portal, linked to the return it replaces; both are
+                              kept
   prepare|preparar [options]  Prepare a US employer return line by line from the
                               approved pay runs, kept as the one filing of its
                               quarter or year until it is filed
@@ -10591,9 +10591,9 @@ Examples:
 ```
 Usage: mnemosine filing record|registrar [options]
 
-Record a monthly IVA, provisional ISR or withholdings return already filed in
-the SAT portal: its acuse, what it left payable or in favour, its payment and,
-for the IVA, the balances it credited
+Record a monthly return already filed in the SAT portal (IVA, provisional ISR,
+withholdings, IEPS, DIOT or electronic accounting): its acuse, what it left
+payable or in favour, its payment and, for the IVA, the balances it credited
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -10604,10 +10604,11 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --form <form>                            which return it is: iva | isr | withholdings (iva the monthly IVA, isr the provisional ISR, withholdings the ISR and IVA withheld and remitted)
+  --form <form>                            which return it is: iva | isr | withholdings | ieps | diot | e-accounting (iva the monthly IVA, isr the provisional ISR, withholdings the ISR and IVA withheld and remitted, ieps the monthly IEPS, diot the information on suppliers, e-accounting the trial balance sent)
   --period <YYYY-MM>                       month the return covers
   --filed-on <date>                        day the return was filed (YYYY-MM-DD), after its month ends
   --acuse <number>                         operation number of the acknowledgement («acuse»): how the record names this return
+  --same-submission                        this return was declared in the same submission as another one already recorded, under the same operation number; without it, a number another return holds is refused
   --capture-line <line>                    payment reference the SAT gave with the filing (the capture line), when the return has something to pay
   --payable <amount>                       amount payable the return left, up to two decimals (use 0 for a return at zero)
   --in-favor <amount>                      balance in favour the return left, up to two decimals; never together with --payable
@@ -10638,9 +10639,8 @@ Examples:
 ```
 Usage: mnemosine filing correct|corregir [options]
 
-Record an amended monthly IVA, provisional ISR or withholdings return
-(«complementaria») already filed in the SAT portal, linked to the return it
-replaces; both are kept
+Record an amended monthly return («complementaria») already filed in the SAT
+portal, linked to the return it replaces; both are kept
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -10651,11 +10651,12 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --form <form>                            which return it is: iva | isr | withholdings (iva the monthly IVA, isr the provisional ISR, withholdings the ISR and IVA withheld and remitted)
+  --form <form>                            which return it is: iva | isr | withholdings | ieps | diot | e-accounting (iva the monthly IVA, isr the provisional ISR, withholdings the ISR and IVA withheld and remitted, ieps the monthly IEPS, diot the information on suppliers, e-accounting the trial balance sent)
   --period <YYYY-MM>                       month the return covers
   --replaces <acuse>                       acuse of the return in force this one replaces: the last one filed for that month
   --filed-on <date>                        day the return was filed (YYYY-MM-DD), after its month ends
   --acuse <number>                         operation number of the acknowledgement («acuse»): how the record names this return
+  --same-submission                        this return was declared in the same submission as another one already recorded, under the same operation number; without it, a number another return holds is refused
   --capture-line <line>                    payment reference the SAT gave with the filing (the capture line), when the return has something to pay
   --payable <amount>                       amount payable the return left, up to two decimals (use 0 for a return at zero)
   --in-favor <amount>                      balance in favour the return left, up to two decimals; never together with --payable

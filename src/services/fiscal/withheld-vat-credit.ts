@@ -348,7 +348,7 @@ interface Cause {
  * `waiting` in the parked account: it counts as the ledger's until the month's
  * determination or a person's transfer takes it out. What is left are the
  * payments whose IVA went whole to the creditable account (posted before
- * migration 408, or with no account for the role), and the undoes, which leave
+ * migration 410, or with no account for the role), and the undoes, which leave
  * the paper whole and the creditable account by the part that was there.
  */
 export async function withheldInLedger(

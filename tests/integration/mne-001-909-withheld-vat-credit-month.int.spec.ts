@@ -29,7 +29,7 @@ import { textIn, ValidationError } from '../../src/utils/errors.js';
  *
  * Part 2: the ledger parks the 1,066.67 in 1137 on payment, so the paper ties
  * out in both months. The last block is what it does with the payments the
- * ledger credited whole, as all did before migration 408.
+ * ledger credited whole, as all did before migration 410.
  */
 
 const KEY = 'withheld_vat_credit_month';
