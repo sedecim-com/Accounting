@@ -5,7 +5,10 @@ import {
   olfatear,
 } from '../../../../src/services/banking/parsers/index.js';
 import { decodificar } from '../../../../src/services/banking/parsers/texto.js';
-import { ValidationError } from '../../../../src/utils/errors.js';
+import { textIn, ValidationError, type KeyedText } from '../../../../src/utils/errors.js';
+
+/** The warnings of a read travel by key; what is asserted here is the English a reader gets. */
+const inEnglish = (warnings: KeyedText[]): string => warnings.map((w) => textIn(w, 'en')).join(' ');
 
 const CSV = 'fecha,descripcion,importe\n2026-01-05,PAGO,-100.00';
 const CAMT = `<?xml version="1.0"?>
@@ -75,14 +78,14 @@ describe('leerExtracto', () => {
       pendiente = e;
     }
     expect(pendiente).toBeInstanceOf(ValidationError);
-    expect((pendiente as ValidationError).message).toMatch(/está en el catálogo pero todavía no tiene lector/);
+    expect((pendiente as ValidationError).message).toMatch(/is in the catalogue but has no reader yet/);
 
-    expect(() => leerExtracto(CSV, { formato: 'zip' })).toThrow(/no es un formato de estado de cuenta/);
+    expect(() => leerExtracto(CSV, { formato: 'zip' })).toThrow(/is not a statement format/);
   });
 
   it('explica por qué mt942 y camt054 no pueden ser un estado de cuenta', () => {
-    expect(() => leerExtracto(CSV, { formato: 'mt942' })).toThrow(/NO trae saldo de cierre/);
-    expect(() => leerExtracto(CSV, { formato: 'camt054' })).toThrow(/no trae saldos/);
+    expect(() => leerExtracto(CSV, { formato: 'mt942' })).toThrow(/brings NO closing balance/);
+    expect(() => leerExtracto(CSV, { formato: 'camt054' })).toThrow(/it brings no balances/);
   });
 });
 
@@ -94,7 +97,7 @@ describe('FORMATOS_DEL_CATALOGO', () => {
     const disponibles = FORMATOS_DEL_CATALOGO.filter((f) => f.estado === 'disponible');
     expect(disponibles.map((f) => f.nombre)).toEqual(['csv', 'camt053', 'mt940', 'ofx', 'qfx']);
     // Ningún formato se queda sin explicación de por qué está o por qué falta.
-    expect(FORMATOS_DEL_CATALOGO.every((f) => f.nota.length > 20)).toBe(true);
+    expect(FORMATOS_DEL_CATALOGO.every((f) => textIn(f.nota, 'en').length > 20)).toBe(true);
   });
 });
 
@@ -109,7 +112,7 @@ describe('decodificar', () => {
     const leido = decodificar(bytes);
     expect(leido.texto).toBe('DEPÓSITO');
     expect(leido.codificacion).toBe('latin1');
-    expect(leido.avisos.join(' ')).toMatch(/no es UTF-8 válido/);
+    expect(inEnglish(leido.avisos)).toMatch(/is not valid UTF-8/);
   });
 
   it('no toca lo que sí es UTF-8 válido', () => {
@@ -120,7 +123,7 @@ describe('decodificar', () => {
   it('avisa de la pérdida cuando el perfil fuerza UTF-8 sobre bytes que no lo son', () => {
     const leido = decodificar(Buffer.from('DEPÓSITO', 'latin1'), 'utf8');
     expect(leido.codificacion).toBe('utf8');
-    expect(leido.avisos.join(' ')).toMatch(/caracteres perdidos/);
+    expect(inEnglish(leido.avisos)).toMatch(/lost characters/);
   });
 
   it('reconoce UTF-16 por su BOM, en los dos órdenes de bytes', () => {
