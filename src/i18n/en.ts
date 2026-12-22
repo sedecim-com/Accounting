@@ -880,6 +880,9 @@ export const EN = {
   // `gap` is the reader's (legal-parameters.ts); the key, the date and the command are parameters, never translated.
   'error.LEGAL_PARAMETER_NOT_IN_FORCE':
     'The legal parameter {key} of {jurisdiction} has no figure in force on {date}, the date of the fact: {gap, select, never_loaded {no row of it was ever loaded} not_yet_in_force {the row loaded starts later} repealed {it is repealed with no replacement} other {its row does not hold a figure}}. No figure is assumed. Load the law with `{command}`; a row loaded by hand is corrected from its official source. Nothing was written.',
+  // MNE-001-1050 (#111): a date before the oldest row names the day that row starts.
+  'error.LEGAL_PARAMETER_NOT_IN_FORCE.starts_later':
+    'The legal parameter {key} of {jurisdiction} has no figure in force on {date}, the date of the fact: the oldest row loaded is in force from {from}. No figure is assumed. If this base has migrations pending, load the law with `{command}`; if it has none, the program holds no source for an earlier date. Nothing was written.',
   // ---- end of MNE-001-326 ----
 
   // ---- MNE-001-922 · a CFDI at 8 % outside the border decrees, and the region an entity declares (issue #1465) ----
@@ -10372,6 +10375,8 @@ export const EN = {
   'ptu.close.nothing_to_propose': 'The year already provisioned exactly this PTU: there is nothing to propose. Nothing was written.',
   'ptu.finding.regime_undeclared': 'The entity declares no tax regime: the PTU base assumes the general regime (601, LISR art. 9).',
   'ptu.finding.first_year': 'The entity has no fiscal period before {year}: if this is its first year of operations, it owes no PTU for it (LFT art. 126 fr. I).',
+  // MNE-001-1050 (#111): the base is LISR art. 9's, and that law starts in 2014.
+  'ptu.finding.base_law_before_2014': 'The base is computed as LISR art. 9 says, a law in force from 2014, and {year} is earlier: check it against the law of that year. From 2002 to 2013 it was LISR 2002 art. 16, which leaves out the annual inflation adjustment, takes investments at their original amount and adds dividends received in shares. To use it, give --accumulable-income the result of its fraction I, --authorized-deductions the total of its fraction II and --non-deductible-exempt-pay 0.',
   'ptu.finding.cap_not_applied': 'The PTU is gross: the per-worker caps of LFT art. 127 fr. VIII (three months of salary or the average of the last three years, whichever favours the worker) were not applied. If the distribution gives less, give it with --capped-amount and --cap-source.',
   'error.VALIDATION_ERROR.ptu.regime': 'The entity is in tax regime {regime}: the PTU base of LISR art. 9 is the general regime\'s (601). Nothing was written.',
   'error.VALIDATION_ERROR.ptu.no_adjustment_period': 'The year {year} has no open year-end adjustment period (13) to hold the draft. Nothing was written.',

@@ -98,22 +98,40 @@ describe('la tabla de la semilla: pocas filas, todas fundamentadas', () => {
 
   // MNE-001-854 (#111): both resolutions read on dof.gob.mx on 2026-12-01.
   it('the PTU is 10 % since 2009-02-04 (Fifth Comisión Nacional resolution), kept by the Sixth (DOF 18-09-2020)', () => {
-    const row = LEGAL_PARAMETERS_SEED.find((p) => p.key === 'ptu.rate');
+    const row = LEGAL_PARAMETERS_SEED.find((p) => p.key === 'ptu.rate' && p.effectiveFrom === '2009-02-04');
     expect(row).toMatchObject({
-      jurisdiction: 'MX', value: '0.1000', unit: 'rate', effectiveFrom: '2009-02-04',
+      jurisdiction: 'MX', value: '0.1000', unit: 'rate',
       sourceUrl: 'https://dof.gob.mx/nota_detalle.php?codigo=5600763&fecha=18/09/2020',
     });
     expect(row?.sourceNote).toMatch(/LFT art\. 117/);
     expect(row?.sourceNote).toContain('https://dof.gob.mx/nota_detalle.php?codigo=5079190&fecha=03/02/2009');
   });
 
-  it('migration 353 loads the same ptu.rate row as the seed, so a migrated base and a seeded one agree', () => {
-    const row = LEGAL_PARAMETERS_SEED.find((p) => p.key === 'ptu.rate');
-    const sql = readFileSync(join(process.cwd(), 'src/database/migrations/353_the_ptu_rate_comes_from_the_commission_resolutions.sql'), 'utf8');
+  // MNE-001-1050 (#111): read on dof.gob.mx on 2026-12-22.
+  it('the PTU was already 10 % from 1997-01-01 (Fourth Comisión Nacional resolution, DOF 26-12-1996), and no third row exists', () => {
+    const rows = LEGAL_PARAMETERS_SEED.filter((p) => p.key === 'ptu.rate');
+    expect(rows.map((r) => r.effectiveFrom)).toEqual(['1997-01-01', '2009-02-04']);
+    expect(rows[0]).toMatchObject({
+      jurisdiction: 'MX', value: '0.1000', unit: 'rate',
+      sourceUrl: 'https://dof.gob.mx/nota_detalle.php?codigo=4907063&fecha=26/12/1996',
+    });
+    expect(rows[0].sourceNote).toContain('«Los trabajadores participarán en un diez por ciento de las utilidades');
+    expect(rows[0].sourceNote).toContain('el día 1 de enero de 1997');
+  });
+
+  it.each([
+    ['2009-02-04', '353_the_ptu_rate_comes_from_the_commission_resolutions.sql'],
+    ['1997-01-01', '420_the_ptu_rate_of_the_fourth_commission_resolution.sql'],
+  ])('the ptu.rate row of %s is the one %s loads, so a migrated base and a seeded one agree', (from, file) => {
+    const row = LEGAL_PARAMETERS_SEED.find((p) => p.key === 'ptu.rate' && p.effectiveFrom === from);
+    const sql = readFileSync(join(process.cwd(), 'src/database/migrations', file), 'utf8');
     const quoted = [row?.jurisdiction, row?.key, row?.effectiveFrom, row?.value, row?.unit, row?.sourceUrl, row?.sourceNote]
       .map((v) => `'${String(v).replace(/'/g, "''")}'`);
     expect(sql.replace(/\s+/g, ' ')).toContain(`(${quoted.join(', ')})`);
     expect(sql).toContain('ON CONFLICT (jurisdiction, key, effective_from) DO NOTHING');
+    // Insert only: the statements, without the comments, are the one INSERT.
+    const statements = sql.replace(/^\s*--.*$/gm, '').replace(/'(?:[^']|'')*'/g, "''").trim();
+    expect(statements).toMatch(/^INSERT INTO legal_parameters[^;]*DO NOTHING;$/);
   });
 
   it('sólo México: sembrar media jurisdicción haría creer que la tabla ya contesta por las dos', () => {

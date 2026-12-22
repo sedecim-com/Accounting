@@ -182,7 +182,7 @@
     "src/ai/tools/report-tools.ts": "fec3c2a2a87d4727203e9d4f4df03b594ddfa1cb",
     "src/ai/tools/question-tools.ts": "b8992141a7297cdd8ca366ed72472fde2b584da0",
     "src/ai/memory-service.ts": "51ffab1e042294ece8d9976beadedbe694d60dfc",
-    "src/services/accruals/ptu.ts": "38649c2896857899f631eed3627422c08ec19da5",
+    "src/services/accruals/ptu.ts": "200bcc0575b60a061fea46152f92867418f6efaa",
     "src/services/accruals/provisions-run.ts": "721335a282d2746855e5760c4955a03581332df1",
     "src/services/accruals/amortization-run.ts": "469fb339f91c0c2a6b7890c3931b762837a3c9ad",
     "src/services/accruals/prepaid-service.ts": "a9acd81ca1f1a85dd78fa62641745830dbd74cbd",

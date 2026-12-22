@@ -19,8 +19,11 @@ import { queryTrialBalanceRows } from '../reporting/report-service.js';
 // base: neither the PTU paid in the year nor the pending tax losses are
 // subtracted, and the non-deductible part of exempt pay (art. 28 fr. XXX) is
 // taken off. The share is the National Commission's percentage (LFT art. 117),
-// read from `legal_parameters` at 31 December (the row of migration 353,
-// MNE-001-854); without that row this refuses with LEGAL_PARAMETER_NOT_IN_FORCE.
+// read from `legal_parameters` at 31 December (the rows of migrations 353 and
+// 420, MNE-001-854 and MNE-001-1050); without a row in force this refuses with
+// LEGAL_PARAMETER_NOT_IN_FORCE. That art. 9 is in force from 2014: an earlier
+// year is computed the same and carries the finding PTU-BASE-LAW-BEFORE-2014,
+// because LISR 2002 art. 16 set another base (its text is in the corpus).
 //
 // The three figures are the accountant's, each with its source, until the
 // annual ISR working paper exists (MNE-001-850) and they are read from it
@@ -65,6 +68,8 @@ const ROLE_EXPENSE = 'ptu_gasto';
 const ROLE_PROVISION = 'provision_ptu';
 /** c_RegimenFiscal 601, the general regime of legal entities, whose art. 9 this is. */
 const GENERAL_REGIME = '601';
+/** The first year of the LISR whose art. 9 gives this base (DOF 11-12-2013). */
+const BASE_LAW_FIRST_YEAR = 2014;
 
 /** The panel key that decides whether the close may draft the gross PTU. Its values are persisted: never rename them. */
 export const PTU_PROVISION_CAP_POLICY = 'ptu_provision_cap';
@@ -215,6 +220,7 @@ export async function proposePtuAtClose(
     const periodId = entity.period_id;
     const findings: PtuProposal['findings'] = [];
     if (entity.tax_regime === null) findings.push({ code: 'PTU-REGIME-UNDECLARED', text: { key: 'ptu.finding.regime_undeclared' } });
+    if (year < BASE_LAW_FIRST_YEAR) findings.push({ code: 'PTU-BASE-LAW-BEFORE-2014', text: { key: 'ptu.finding.base_law_before_2014', params: { year: String(year) } } });
     if (!entity.earlier) findings.push({ code: 'PTU-FIRST-YEAR', text: { key: 'ptu.finding.first_year', params: { year } } });
 
     const { expenseId, provisionId } = await ptuRoles(client, scope);

@@ -725,6 +725,8 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-326 · a figure of the law with no row in force on the date of the fact (issue #123) ----
   'error.LEGAL_PARAMETER_NOT_IN_FORCE':
     'El parámetro legal {key} de {jurisdiction} no tiene cifra vigente al {date}, la fecha del hecho: {gap, select, never_loaded {nunca se cargó ninguna fila} not_yet_in_force {la fila cargada empieza después} repealed {está derogado y sin sustituto} other {su fila no guarda una cifra}}. No se supone ninguna cifra. Carga la ley con `{command}`; una fila cargada a mano se corrige con su fuente oficial. No se escribió nada.',
+  'error.LEGAL_PARAMETER_NOT_IN_FORCE.starts_later':
+    'El parámetro legal {key} de {jurisdiction} no tiene cifra vigente al {date}, la fecha del hecho: la fila más antigua cargada rige desde el {from}. No se supone ninguna cifra. Si a esta base le faltan migraciones, carga la ley con `{command}`; si no le faltan, el programa no tiene fuente para una fecha anterior. No se escribió nada.',
   // ---- end of MNE-001-326 ----
 
   // ---- MNE-001-922 · a CFDI at 8 % outside the border decrees, and the region an entity declares (issue #1465) ----
@@ -9304,6 +9306,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'ptu.close.nothing_to_propose': 'El ejercicio ya provisionó exactamente esta PTU: no hay nada que proponer. No se escribió nada.',
   'ptu.finding.regime_undeclared': 'La entidad no declara su régimen fiscal: la base de la PTU asume el régimen general (601, LISR art. 9).',
   'ptu.finding.first_year': 'La entidad no tiene periodos antes de {year}: si es su primer año de funcionamiento, no reparte PTU por él (LFT art. 126 fr. I).',
+  'ptu.finding.base_law_before_2014': 'La base se calcula como dice el art. 9 de la LISR, ley vigente desde 2014, y {year} es anterior: revísala contra la ley de ese ejercicio. De 2002 a 2013 regía el art. 16 de la LISR 2002, que excluye el ajuste anual por inflación, toma las inversiones a su monto original y suma los dividendos recibidos en acciones. Para usarla, da en --accumulable-income el resultado de su fracción I, en --authorized-deductions el total de su fracción II y en --non-deductible-exempt-pay 0.',
   'ptu.finding.cap_not_applied': 'La PTU es bruta: no se aplicaron los topes por trabajador de la LFT art. 127 fr. VIII (tres meses de salario o el promedio de los últimos tres años, lo que más favorezca al trabajador). Si el reparto da menos, dala con --capped-amount y --cap-source.',
   'error.VALIDATION_ERROR.ptu.regime': 'La entidad tributa en el régimen {regime}: la base de la PTU del art. 9 LISR es la del régimen general (601). No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.no_adjustment_period': 'El ejercicio {year} no tiene abierto el periodo de ajustes de cierre (13) donde va el borrador. No se escribió nada.',
