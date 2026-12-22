@@ -88,3 +88,29 @@ function build(err: unknown, depth: number, seen: Set<unknown>): SafeErrorLog {
 export function safeErrorLog(err: unknown): SafeErrorLog {
   return build(err, 0, new Set());
 }
+
+/** Typed on a command a person runs by hand to see the row its error quotes. A flag, never a variable: a variable stays set. */
+const SHOW_ROW = '--show-row';
+
+const fromPostgres = (log: SafeErrorLog): boolean =>
+  log.severity !== undefined || (log.cause !== undefined && fromPostgres(log.cause)) || (log.errors ?? []).some(fromPostgres);
+
+/**
+ * Prints the error that ended a script, `npm run migrate` or `npm run seed`
+ * (MNE-001-1143): without the row, and saying how to ask for it. The whole
+ * error is printed only to whoever typed `--show-row`.
+ */
+export function logOperatorError(err: unknown, ...prefix: string[]): void {
+  if (process.argv.includes(SHOW_ROW)) {
+    console.error(...prefix, err);
+    return;
+  }
+  const safe = safeErrorLog(err);
+  console.error(...prefix, safe);
+  if (fromPostgres(safe)) {
+    console.error(
+      `What else the database said (its detail, its hint, the values) is not printed: it can quote a row, with personal data. ` +
+      `To see it, run the same command again with ${SHOW_ROW}, where nobody else reads the output.`
+    );
+  }
+}

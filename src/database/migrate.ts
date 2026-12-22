@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import pg from 'pg';
 import { config } from '../config/index.js';
+import { logOperatorError } from '../utils/safe-error-log.js';
 
 // __dirname is available natively under CommonJS output (tsx/node)
 
@@ -132,7 +133,7 @@ async function applyHardening(client: pg.ClientBase, rlsPath: string | null): Pr
     await client.query(fs.readFileSync(rlsPath, 'utf-8'));
     return true;
   } catch (rlsError) {
-    console.error('Hardening failed:', rlsError);
+    logOperatorError(rlsError, 'Hardening failed:');
     return false;
   }
 }
@@ -241,7 +242,7 @@ export async function applyMigrations(
 
     console.log('All migrations complete.');
   } catch (error) {
-    console.error('Migration failed:', error);
+    logOperatorError(error, 'Migration failed:');
     fallo = true;
   } finally {
     if (!(await applyHardening(client, options.hardeningPath))) {
@@ -265,7 +266,7 @@ export async function applyMigrations(
         fallo = true;
       }
     } catch (unlockError) {
-      console.error('Releasing the migration lock failed:', unlockError);
+      logOperatorError(unlockError, 'Releasing the migration lock failed:');
       fallo = true;
     }
   }
@@ -324,7 +325,7 @@ if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.m
   runMigrations().catch((err) => {
     // The run never got to applyMigrations' own report: no connection, or it
     // was lost while waiting for the lock.
-    console.error('Migration failed:', err);
+    logOperatorError(err, 'Migration failed:');
     console.error(RUN_AGAIN);
     process.exit(1);
   });

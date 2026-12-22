@@ -13,6 +13,7 @@ import {
   rehangRootRoleAccounts,
 } from '../src/services/accounting/account-roles-backfill.js';
 import type { AccountRole } from '../src/services/xml-ingestion/cfdi-taxonomy.js';
+import { logOperatorError } from '../src/utils/safe-error-log.js';
 
 // ============================================================
 // Envoltorio de línea de comandos sobre
@@ -182,7 +183,7 @@ async function seedMissingRoles(tenantId: string | undefined, apply: boolean): P
 
 main()
   .catch((e) => {
-    console.error(e);
+    logOperatorError(e);
     process.exitCode = 1;
   })
   .finally(() => closeDatabase());
