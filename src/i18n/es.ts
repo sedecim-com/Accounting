@@ -5965,9 +5965,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.backup.restore.check_first': 'Compruébala antes: mnemosine backup verify {file} --restore',
   'platform.backup.restore.text_order_kept': 'Guarda y ordena el texto como la base de la que salió: {order}',
   'platform.backup.restore.text_order_unknown':
-    'El archivo no dice cómo ordenaba el texto su origen: la base nueva tiene el orden por omisión de este servidor.',
+    'El archivo no dice cómo ordenaba el texto su origen: la base nueva lo ordena con {collation}.',
   'platform.backup.restore.text_order_refused':
-    'Este servidor no tiene un orden del texto como el del origen ({order}), así que la base nueva tiene el de omisión. PostgreSQL dijo: {reason}',
+    'Este servidor no tiene un orden del texto como el del origen ({order}), así que la base nueva lo ordena con {collation}. PostgreSQL dijo: {reason}',
   'platform.backup.restore.not_ready':
     '{database} AÚN NO ESTÁ LISTA PARA USARSE. Falta esto, en este orden, desde la carpeta del programa; psql se corre como administrador de PostgreSQL (sudo -u postgres psql):',
   'platform.backup.restore.step_roles':

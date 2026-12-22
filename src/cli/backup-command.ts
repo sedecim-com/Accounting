@@ -132,14 +132,14 @@ export function exportReport(r: ResultadoExportacion, p: Palette): { out: string
  */
 export function restoreReport(r: ResultadoRestauracion, p: Palette): string {
   const database = r.destino;
-  const { fromDump, source, refusal } = r.textOrder;
+  const { fromDump, source, refusal, collation } = r.textOrder;
   const order = fromDump
     ? p.dim(`  ${t('platform.backup.restore.text_order_kept', { order: source })}\n`)
     : p.yellow(
         `  ${
           refusal === null
-            ? t('platform.backup.restore.text_order_unknown')
-            : t('platform.backup.restore.text_order_refused', { order: source, reason: refusal })
+            ? t('platform.backup.restore.text_order_unknown', { collation })
+            : t('platform.backup.restore.text_order_refused', { order: source, collation, reason: refusal })
         }\n`
       );
   const text = {

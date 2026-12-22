@@ -4,6 +4,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import pg from 'pg';
+import { COLLATION_COLUMNS, readCollation, type CollationRow } from '../../src/database/ci-collation.js';
 import {
   crearRespaldo,
   restaurarRespaldo,
@@ -28,7 +29,8 @@ const RESTORED = `mnem_1218_dst_${TAG}`;
 const ELSEWHERE = `mnem_1218_far_${TAG}`;
 const ROLE = `mnem_1218_backup_${TAG}`;
 const OWNER = `mnem_1218_owner_${TAG}`;
-const ICU = 'en-US-u-ka-shifted-kv-symbol';
+/** Not the declared one (MNE-001-786), so that a fallback cannot pass for it. */
+const ICU = 'es-MX';
 
 const at = (base: string, role?: string): string => {
   const u = new URL(ADMIN);
@@ -50,14 +52,12 @@ async function rows<T extends pg.QueryResultRow>(url: string, sql: string, value
   }
 }
 
-/** Encoding, collation and provider of a database, whatever the major calls the ICU column. */
+/** Encoding and collation of a database. */
 const textOf = async (base: string) =>
   (
-    await rows<{ encoding: string; provider: string; libc: string; icu: string | null }>(
+    await rows<CollationRow & { encoding: string }>(
       at('postgres'),
-      `SELECT pg_encoding_to_char(encoding) AS encoding, datlocprovider AS provider, datcollate AS libc,
-              coalesce(to_jsonb(d)->>'daticulocale', to_jsonb(d)->>'datlocale') AS icu
-         FROM pg_database d WHERE datname = $1`,
+      `SELECT pg_encoding_to_char(encoding) AS encoding, ${COLLATION_COLUMNS} FROM pg_database d WHERE datname = $1`,
       [base]
     )
   )[0];
@@ -103,7 +103,7 @@ afterAll(async () => {
 describe('the restored database stores and sorts text as its source', () => {
   it('has the encoding and collation the dump declares, and says so', async () => {
     expect(await textOf(RESTORED)).toEqual(await textOf(SOURCE));
-    expect(restored.textOrder).toMatchObject({ fromDump: true, refusal: null });
+    expect(restored.textOrder).toMatchObject({ fromDump: true, refusal: null, collation: `icu:${ICU}` });
     expect(restored.textOrder.source).toContain(`ICU_LOCALE = '${ICU}'`);
   });
 
@@ -116,16 +116,16 @@ describe('the restored database stores and sorts text as its source', () => {
     let done = false;
     const verifying = verificarRespaldo(dump).finally(() => { done = true; });
     while (!done) {
-      const r = await watch.query<{ icu: string | null }>(
-        `SELECT coalesce(to_jsonb(d)->>'daticulocale', to_jsonb(d)->>'datlocale') AS icu
+      const r = await watch.query<CollationRow>(
+        `SELECT ${COLLATION_COLUMNS}
            FROM pg_database d WHERE datname LIKE 'mnemosine_verif_%' AND pg_get_userbyid(datdba) = $1`,
         [ROLE]
       );
-      seen.push(...r.rows.map((x) => String(x.icu)));
+      seen.push(...r.rows.map((x) => readCollation(x).name));
     }
     await watch.end();
     expect((await verifying).restauro).toBe(true);
-    expect(new Set(seen)).toEqual(new Set([ICU]));
+    expect(new Set(seen)).toEqual(new Set([`icu:${ICU}`]));
   }, 60_000);
 
   it('a server without that collation restores anyway, and the result says what it refused', async () => {
@@ -141,7 +141,10 @@ describe('the restored database stores and sorts text as its source', () => {
     const r = await restaurarRespaldo(foreign, ELSEWHERE);
     expect(r.textOrder.fromDump).toBe(false);
     expect(r.textOrder.refusal).toMatch(/locale/);
-    expect(await textOf(ELSEWHERE)).toEqual(await textOf('template1'));
+    // Not the cluster's default, whatever it is, but the order a deployment declares.
+    const { order, name } = readCollation(await textOf(ELSEWHERE));
+    expect(order).not.toBe('other');
+    expect(r.textOrder.collation).toBe(name);
   }, 60_000);
 });
 

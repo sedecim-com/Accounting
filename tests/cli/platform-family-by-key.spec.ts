@@ -319,7 +319,7 @@ describe('I8.6 · backup restore speaks by key', () => {
   const RESTORE = ['restore', 'x.dump', '--target', 'restored_db'];
   const RESTORED: service.ResultadoRestauracion = {
     archivo: '/backups/x.dump', destino: 'restored_db', creada: true, restoredAs: 'backup_role',
-    textOrder: { fromDump: true, source: "ENCODING = 'UTF8' LOCALE = 'en_US.UTF-8'", refusal: null },
+    textOrder: { fromDump: true, source: "ENCODING = 'UTF8' LOCALE = 'en_US.UTF-8'", refusal: null, collation: 'en_US.UTF-8' },
     nextSteps: [
       { step: 'owner', run: 'psql -d restored_db' },
       { step: 'env', run: null, variables: ['DATABASE_URL', 'MIGRATION_DATABASE_URL'] },
@@ -397,16 +397,16 @@ describe('I8.6 · backup restore speaks by key', () => {
   it('says when the text order is not the one of the source, and why', async () => {
     const source = "LOCALE = 'en_US.UTF-8'";
     vi.mocked(service.restaurarRespaldo).mockResolvedValue({
-      ...RESTORED, textOrder: { fromDump: false, source, refusal: 'invalid locale name' },
+      ...RESTORED, textOrder: { fromDump: false, source, refusal: 'invalid locale name', collation: 'C.UTF-8' },
     });
     expect((await cli([...RESTORE, '--yes'])).out).toContain(
-      `  This server has no text order like that of the source (${source}), so the new database has the default one. ` +
+      `  This server has no text order like that of the source (${source}), so the new database sorts as C.UTF-8. ` +
         'PostgreSQL said: invalid locale name\n'
     );
     vi.mocked(service.restaurarRespaldo).mockResolvedValue({
-      ...RESTORED, textOrder: { fromDump: false, source: '', refusal: null },
+      ...RESTORED, textOrder: { fromDump: false, source: '', refusal: null, collation: 'C.UTF-8' },
     });
-    expect((await cli([...RESTORE, '--yes'])).out).toContain('  The file does not say how its source sorted text:');
+    expect((await cli([...RESTORE, '--yes'])).out).toContain('  The file does not say how its source sorted text: the new database sorts as C.UTF-8.\n');
   });
 
   it('--json carries the same facts as fields', async () => {

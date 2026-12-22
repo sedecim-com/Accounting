@@ -6556,10 +6556,10 @@ export const EN = {
   'platform.backup.restore.text_order_kept': 'Text is stored and sorted as in the database it came from: {order}',
   /** The dump does not say how its source stored and sorted text. */
   'platform.backup.restore.text_order_unknown':
-    'The file does not say how its source sorted text: the new database has the default order of this server.',
+    'The file does not say how its source sorted text: the new database sorts as {collation}.',
   /** This server cannot create a database with the source's encoding and collation. */
   'platform.backup.restore.text_order_refused':
-    'This server has no text order like that of the source ({order}), so the new database has the default one. PostgreSQL said: {reason}',
+    'This server has no text order like that of the source ({order}), so the new database sorts as {collation}. PostgreSQL said: {reason}',
   /** Heads the steps that are left after a restore. */
   'platform.backup.restore.not_ready':
     '{database} is NOT READY TO USE yet. What is left, in this order, from the program folder; run psql as the PostgreSQL administrator (sudo -u postgres psql):',

@@ -6,6 +6,7 @@ import * as crypto from 'node:crypto';
 import pg from 'pg';
 import { config } from '../../config/index.js';
 import { ValidationError } from '../../utils/errors.js';
+import { collationOf, createDatabaseSortingAsCi } from '../../database/ci-collation.js';
 
 const ejecutar = promisify(execFile);
 
@@ -419,12 +420,15 @@ export interface TextOrder {
   source: string;
   /** What this server answered when it could not create a database like that. */
   refusal: string | null;
+  /** The collation the new database has. */
+  collation: string;
 }
 
 /**
  * Creates `name` with the encoding and collation of the dump's source. A
- * server without that collation still gets the database, with its own default:
- * a list in another order is better than no recovery, and the caller says so.
+ * server without that collation still gets the database, with the text order a
+ * deployment declares (MNE-001-786) or the closest it has: a list in another
+ * order is better than no recovery, and the caller says so.
  */
 async function createDatabaseLikeSource(admin: pg.Client, name: string, file: string): Promise<TextOrder> {
   const source = await textOptionsOf(file);
@@ -433,14 +437,16 @@ async function createDatabaseLikeSource(admin: pg.Client, name: string, file: st
     try {
       // template0, because a copy of template1 must keep template1's collation.
       await admin.query(`CREATE DATABASE ${name} TEMPLATE template0 ${source}`);
-      return { fromDump: true, source, refusal };
     } catch (err) {
-      // An error of another kind (no CREATEDB) comes back from the plain statement.
+      // An error of another kind (no CREATEDB) comes back from the statement below.
       refusal = (err as Error).message;
     }
+    if (refusal === null) {
+      return { fromDump: true, source, refusal, collation: (await collationOf(admin, name)).name };
+    }
   }
-  await admin.query(`CREATE DATABASE ${name}`);
-  return { fromDump: false, source, refusal };
+  const born = await createDatabaseSortingAsCi(admin, name, `CREATE DATABASE ${name}`);
+  return { fromDump: false, source, refusal, collation: born.name };
 }
 
 export interface ResultadoVerificacion {
