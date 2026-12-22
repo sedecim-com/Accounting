@@ -82,6 +82,11 @@ async function stamp(employeeNumber: string): Promise<string> {
   return String(mockStamp.mock.calls[0][0]);
 }
 
+/** The voucher of a number that fits, with the Folio the function gives another number. */
+async function voucherOf(employeeNumber: string): Promise<string> {
+  return (await stamp('E-1509')).replace(/ Folio="[^"]*"/, ` Folio="${payrollVoucherNumber(employeeNumber, '2026-11-30')}"`);
+}
+
 /** The Folio as the parser reads it: the attribute, with its entities resolved. */
 function voucherNumberOf(xml: string): string {
   const m = /<cfdi:Comprobante\b[^>]*\sFolio="([^"]*)"/.exec(xml);
@@ -112,28 +117,31 @@ beforeEach(() => {
 });
 
 describe('MNE-001-770 · the payroll CFDI Folio fits 40 characters and never carries a |', () => {
+  it('since MNE-001-1039 the stamp refuses a number the complement cannot carry, before the PAC', async () => {
+    for (const number of [NUMBER_26, NUMBER_30, WITH_BAR]) {
+      await expect(stamp(number)).rejects.toThrow(/NumEmpleado/);
+    }
+    expect(mockStamp).not.toHaveBeenCalled();
+  });
+
   it('ACCEPTANCE: an employee number of 26 characters gives a Folio of 40 at most, and the voucher passes cfdv40.xsd', async () => {
-    const xml = await stamp(NUMBER_26);
+    const xml = await voucherOf(NUMBER_26);
     const written = voucherNumberOf(xml);
     expect([...written].length).toBeLessThanOrEqual(40);
     expect(written).toMatch(/^NOM-PLANTA-NORTE-TU.+-2026-11-30$/);
     expect(voucherErrors(xml)).toEqual([]);
-    // NumEmpleado still carries the 26 characters, which nomina12.xsd refuses: MNE-001-1039's, not this task's.
-    expect(complementErrors(xml).join('\n')).toMatch(/NumEmpleado/);
-    expect(complementErrors(xml).every((e) => /NumEmpleado/.test(e))).toBe(true);
   });
 
   it('ACCEPTANCE: an employee number with a | gives a Folio with none, and the voucher passes cfdv40.xsd', async () => {
-    const xml = await stamp(WITH_BAR);
+    const xml = await voucherOf(WITH_BAR);
     const written = voucherNumberOf(xml);
     expect(written).not.toContain('|');
     expect(written).toMatch(/^NOM-E-1509\.[0-9a-f]{8}-2026-11-30$/);
     expect(voucherErrors(xml)).toEqual([]);
-    expect(complementErrors(xml).every((e) => /NumEmpleado/.test(e))).toBe(true);
   });
 
   it('the longest number the column holds (30) gives a Folio of exactly 40 that the schema takes', async () => {
-    const xml = await stamp(NUMBER_30);
+    const xml = await voucherOf(NUMBER_30);
     expect([...voucherNumberOf(xml)]).toHaveLength(40);
     expect(voucherErrors(xml)).toEqual([]);
   });

@@ -31,6 +31,11 @@ import type { EmployeeCommonOpts, EmployeeLeafKit } from './employee-command.js'
 // in another area than the entity's (decision review #1509): it measures their
 // IMSS old-age band under `imss_old_age_minimum_wage_area = worker_area`.
 //
+// `--sat-contract`, `--sat-regime` and `--number` correct the TipoContrato,
+// TipoRegimen and NumEmpleado the SAT rejects and the stamp refuses
+// (MNE-001-1039, #1340). The contract also decides the IMSS quotas and the
+// employment subsidy of the next run, not of a paycheck already calculated.
+//
 // `--w4 <path>` records a US employee's new Form W-4 (MNE-001-976, #91): a JSON
 // object of the form's fields, refused by key if it carries one the form does
 // not have; it replaces the one on file from its `effective_from` (default: the
@@ -53,6 +58,9 @@ interface EditOpts extends EmployeeCommonOpts {
   workState?: string;
   sbc?: string;
   minimumWageZone?: string;
+  satContract?: string;
+  satRegime?: string;
+  number?: string;
   file?: string;
   w4?: string;
   reason?: string;
@@ -99,10 +107,13 @@ export function registerEmployeeEdit(family: Command, kit: EmployeeLeafKit): voi
   optionByKey(edit, '--minimum-wage-zone <zone>', 'help.employee.edit.option.minimum_wage_zone', {
     params: { zones: MINIMUM_WAGE_ZONES.join(' | ') },
   });
+  optionByKey(edit, '--sat-contract <key>', 'help.employee.edit.option.sat_contract');
+  optionByKey(edit, '--sat-regime <key>', 'help.employee.edit.option.sat_regime');
+  optionByKey(edit, '--number <number>', 'help.employee.edit.option.number');
   optionByKey(edit, '--file <path>', 'help.employee.edit.option.file');
   optionByKey(edit, '--w4 <path>', 'help.employee.edit.option.w4');
   optionByKey(edit, '--reason <text>', 'help.employee.edit.option.reason');
-  declareRisk(edit, { risk: 'escritura', agent: false, writes: 'employees: postal code, risk class, work state, SBC, minimum-wage zone, RFC, CURP, NSS, W-4 (w4_data, is_exempt_fit); no journal entry' });
+  declareRisk(edit, { risk: 'escritura', agent: false, writes: 'employees: postal code, risk class, work state, SBC, minimum-wage zone, SAT contract and regime, employee number, RFC, CURP, NSS, W-4 (w4_data, is_exempt_fit); no journal entry' });
   edit.addHelpText('after', () => `\n${t('help.employee.edit.footer')}\n`);
   edit.action((ref: string, opts: EditOpts) =>
     kit.run(async () => {
@@ -113,6 +124,9 @@ export function registerEmployeeEdit(family: Command, kit: EmployeeLeafKit): voi
         ...(opts.workState === undefined ? {} : { work_state: opts.workState }),
         ...(opts.sbc === undefined ? {} : { sbc: opts.sbc }),
         ...(opts.minimumWageZone === undefined ? {} : { minimum_wage_zone: opts.minimumWageZone }),
+        ...(opts.satContract === undefined ? {} : { tipo_contrato_sat: opts.satContract }),
+        ...(opts.satRegime === undefined ? {} : { tipo_regimen_sat: opts.satRegime }),
+        ...(opts.number === undefined ? {} : { employee_number: opts.number }),
         ...(opts.w4 === undefined ? {} : { w4_data: readW4File(fs.readFileSync(opts.w4, 'utf8')) }),
       };
       if (Object.keys(patch).length === 0) throw usageError({ key: 'payroll.employee.edit.nothing_to_set' });

@@ -1132,8 +1132,8 @@ export const EN = {
   // fill them. Commands, flags and the XML attributes are literals. `entity` is the entity's tax id, which
   // `entity edit` takes; `employee` is the employee number, which `employee edit` takes.
   'error.VALIDATION_ERROR.payroll.cfdi_parties_missing':
-    'Paycheck {id} was not stamped: its payroll CFDI needs data that are not recorded, and no zeros or placeholder ' +
-    'are written in their place. Missing: {missing}. Nothing was sent to the PAC and nothing was written.',
+    'Paycheck {id} was not stamped: its payroll CFDI needs data that are not recorded or that the SAT rejects, and no ' +
+    'zeros or placeholder are written in their place. Missing or to be corrected: {missing}. Nothing was sent to the PAC and nothing was written.',
   'payroll.cfdi.party.entity_tax_regime':
     'the tax regime of {entity} (the issuer\'s RegimenFiscal), set with `mnemosine entity edit {entity} --tax-regime <code>`',
   'payroll.cfdi.party.entity_postal_code':
@@ -1199,8 +1199,43 @@ export const EN = {
     'riesgo_puesto {The work risk class "{value}" is not 1 to 5 or 99} ' +
     'sbc {The integrated daily wage "{value}" is not an amount above zero with up to four decimals (no thousands separator or currency sign)} ' +
     'minimum_wage_zone {The minimum-wage zone "{value}" is not general or northern_border, or the employee is not Mexican} ' +
+    'tipo_contrato_sat {The contract type "{value}" is not a key of c_TipoContrato (01 to 10, 99), or the employee is not Mexican} ' +
+    'tipo_regimen_sat {The regime "{value}" is not a key of c_TipoRegimen (02 to 13, 99), or the employee is not Mexican} ' +
+    'employee_number {The employee number "{value}" does not fit: a Mexican employee has 1 to 15 characters with no vertical bar, as the payroll CFDI takes them, and any other 1 to 30} ' +
     'other {The work state "{value}" is not a key of a Mexican state in the SAT\'s catalogue (JAL, CMX…)}}. Nothing was written.',
   // ---- end of MNE-001-928 ----
+  // ---- MNE-001-1039 (#1340) · what the SAT rejects of a payroll receipt, refused before the PAC ----
+  // Items of `error.VALIDATION_ERROR.payroll.cfdi_parties_missing`. The rule numbers, commands, flags and XML attributes are literals.
+  'payroll.cfdi.party.entity_curp':
+    'the CURP of {entity}, an employer that is a natural person (the Curp of the complement\'s Emisor, which the SAT requires when the ' +
+    'issuer\'s RFC has 13 characters: NOM6). The system does not record an entity\'s CURP yet, so no command sets it and the payroll ' +
+    'receipts of this employer cannot be stamped here',
+  'payroll.cfdi.party.employee_sat_contract':
+    'the contract type of employee {employee} (TipoContrato), recorded as "{value}", which is not a key of the SAT\'s catalogue, ' +
+    'corrected with `mnemosine employee edit {employee} --sat-contract <key>`',
+  'payroll.cfdi.party.employee_sat_regime':
+    'the regime of employee {employee} (TipoRegimen), recorded as "{value}", which is not a key of the SAT\'s catalogue, ' +
+    'corrected with `mnemosine employee edit {employee} --sat-regime <key>`',
+  'payroll.cfdi.party.employee_contract_regime':
+    'a contract type and a regime that go together for employee {employee}, who has TipoContrato {contract} with TipoRegimen {regime}: ' +
+    'a contract 01 to 08 takes the regime 02, 03 or 04 (NOM57) and one of 09 or above takes 05 to 99 (NOM58); none recorded is read as ' +
+    'contract 01 and regime 02. Corrected with `mnemosine employee edit {employee} --sat-contract <key> --sat-regime <key>`',
+  'payroll.cfdi.party.employee_number':
+    'an employee number the receipt can state (NumEmpleado, 1 to 15 characters with no vertical bar): "{employee}" is not one, ' +
+    'changed with `mnemosine employee edit <employee> --number <number>`',
+  'error.VALIDATION_ERROR.payroll.cfdi_subsidy_outside_regime':
+    'The paycheck of employee {employee} was not stamped: it causes an employment subsidy of {caused}, {cash} of it handed over in cash, and ' +
+    'their TipoRegimen {regime} cannot declare one (NOM106: only the regime 02 states TipoOtroPago 002). If they are a wage earner, correct ' +
+    'their record with `mnemosine employee edit {employee} --sat-contract <key> --sat-regime 02`. If they are not, the subsidy was not ' +
+    'theirs: correct their contract and calculate the run again with `mnemosine pay-run calculate`, which a run already approved does ' +
+    'not allow. Nothing was sent to the PAC and nothing was written.',
+  'payroll.employee.edit.number_taken': 'The employee number "{number}" already belongs to another employee of this firm. Nothing was written.',
+  'help.employee.edit.option.sat_contract':
+    'SAT contract type (c_TipoContrato), 01 to 10 or 99; from the next run it also decides the IMSS quotas and the employment subsidy (01 to 08 have them)',
+  'help.employee.edit.option.sat_regime':
+    'SAT regime (c_TipoRegimen), 02 to 13 or 99: 02, 03 or 04 with a contract 01 to 08, 05 to 99 with the others',
+  'help.employee.edit.option.number': 'a new employee number, unique in the firm; the payroll CFDI takes 15 characters with no vertical bar',
+  // ---- end of MNE-001-1039 ----
   // ---- MNE-001-1029 · the payroll CFDI states SalarioDiarioIntegrado (issue #92) ----
   // An item of `error.VALIDATION_ERROR.payroll.cfdi_parties_missing`, as MNE-001-928's: `state` is `missing` or
   // `invalid`, and `value` is what is recorded. The command, the flag and the XML attributes are literals.
@@ -10768,7 +10803,7 @@ export const EN = {
   'help.payroll.accrue.option.period': 'period to accrue: 2026-03, or any unambiguous part of its name',
   // ---- MNE-001-278 · the writers of the payroll CFDI's party data: employee edit and entity edit --imss-registration (issue #92) ----
   'help.employee.edit.description':
-    'Correct what the payroll CFDI states of one employee: fiscal postal code, risk class, work state, integrated daily wage, RFC, CURP, NSS; declare a Mexican employee\'s minimum-wage zone; or record a US employee\'s new Form W-4',
+    'Correct what the payroll CFDI states of one employee: fiscal postal code, risk class, work state, integrated daily wage, SAT contract and regime, employee number, RFC, CURP, NSS; declare a Mexican employee\'s minimum-wage zone; or record a US employee\'s new Form W-4',
   'help.employee.edit.argument.employee': 'employee number or id',
   'help.employee.edit.option.postal_code': 'postal code of the fiscal address, as on the tax status certificate (5 digits)',
   'help.employee.edit.option.reason': 'justification recorded in the audit trail',
@@ -10780,6 +10815,8 @@ export const EN = {
     '    mnemosine employee edit E-0042 --risk-class 2 --work-state QUE\n' +
     "  A worker of a border entity who works in the general zone:\n" +
     '    mnemosine employee edit E-0042 --minimum-wage-zone general --reason "Works at the Querétaro plant"\n' +
+    '  An asimilado recorded with the regime of a wage earner:\n' +
+    '    mnemosine employee edit E-0042 --sat-contract 09 --sat-regime 09\n' +
     '  RFC, CURP and NSS from a file, a JSON object with "rfc", "curp" and "nss", so they never reach shell history:\n' +
     '    mnemosine employee edit E-0042 --file ana-ids.json\n' +
     '  A US employee\'s new Form W-4, a JSON object with its fields, such as "form_year" and "filing_status":\n' +
@@ -10792,7 +10829,7 @@ export const EN = {
   'help.employee.edit.option.risk_class': 'work risk class, 1 to 5 (99 if it does not apply)',
   'help.employee.edit.option.work_state': "the state where the employee works: the SAT's key for a Mexican employee (JAL, CMX, NLE…), the two-letter code for a US one (TX, CA, NY…)",
   'payroll.employee.edit.nothing_to_set':
-    'Nothing to set: pass --postal-code, --risk-class, --work-state, --sbc, --minimum-wage-zone or --file (RFC, CURP, NSS), or --w4 (the Form W-4).',
+    'Nothing to set: pass --postal-code, --risk-class, --work-state, --sbc, --minimum-wage-zone, --sat-contract, --sat-regime, --number or --file (RFC, CURP, NSS), or --w4 (the Form W-4).',
   // ---- end of MNE-001-928 ----
   // ---- MNE-001-1029 · employee edit --sbc (issue #92) ----
   'help.employee.edit.option.sbc':
