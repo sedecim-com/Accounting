@@ -306,6 +306,73 @@ describe('MNE-001-873 · la actividad que declara la cuenta, y el efecto cambiar
   });
 });
 
+describe('MNE-001-1172 · NIF B-2: interest received in investing, interest paid in financing', () => {
+  // The month by hand: 1,200.00 of interest collected into the bank and
+  // 3,000.00 of interest paid from it, and nothing else. Net income −1,800.00.
+  // Before: operating −1,800.00. Under NIF B-2: operating 0.00, investing
+  // +1,200.00, financing −3,000.00; the net is −1,800.00 either way.
+  const RECEIVED = { ...mov('4310', 'Intereses ganados', 'revenue', 'other_income', '0', '1200'), cash_flow_interest: 'received' };
+  const PAID = { ...mov('6310', 'Intereses pagados', 'expense', 'other_expenses', '3000', '0'), cash_flow_interest: 'paid' };
+
+  it('moves the marked interest out of operating, and net income stays the income statement\'s', () => {
+    const f = construirIndirecto([RECEIVED, PAID], undefined, [], [], true);
+    expect(f.net_income).toBe('-1800.0000');
+    expect([f.operating_activities.total, f.investing_activities.total, f.financing_activities.total]).toEqual([
+      '0.0000',
+      '1200.0000',
+      '-3000.0000',
+    ]);
+    expect(f.net_cash_flow).toBe('-1800.0000');
+    expect(f.investing_activities.lines.map((l) => [l.code, l.amount, l.interest])).toEqual([['4310', '1200.0000', 'received']]);
+    expect(f.financing_activities.lines.map((l) => [l.code, l.amount, l.interest])).toEqual([['6310', '-3000.0000', 'paid']]);
+    // The adjustments that take it out of net income, by name, in non_cash.
+    expect(f.operating_activities.non_cash.lines.map((l) => [l.code, l.amount, l.interest])).toEqual([
+      ['4310', '-1200.0000', 'received'],
+      ['6310', '3000.0000', 'paid'],
+    ]);
+  });
+
+  it('without NIF books, or without the mark, the interest stays in operating as today', () => {
+    const other = construirIndirecto([RECEIVED, PAID]);
+    expect([other.operating_activities.total, other.investing_activities.total, other.financing_activities.total]).toEqual([
+      '-1800.0000',
+      '0.0000',
+      '0.0000',
+    ]);
+    const unmarked = construirIndirecto([{ ...RECEIVED, cash_flow_interest: null }, { ...PAID, cash_flow_interest: null }], undefined, [], [], true);
+    expect(unmarked.operating_activities.total).toBe('-1800.0000');
+    expect(unmarked.operating_activities.non_cash.lines).toEqual([]);
+  });
+
+  it('the books are asked once, and only when an interest account moved', async () => {
+    mockPolicy.mockImplementation(async (_ctx: unknown, key: string) => ({ key, value: 'avisar', defined: false, question: '', rationale: null }));
+    const statement = async (books: { incorporation_country: string; accounting_standard: string }) => {
+      mockQuery.mockReset();
+      mockQuery
+        .mockResolvedValueOnce({ rows: [{ id: 'id-1111', code: '1111', name: 'Banco', via: 'rol' }] })
+        .mockResolvedValueOnce({ rows: [RECEIVED, PAID] })
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [books] });
+      return getCashFlowStatement(ENTITY, { startDate: '2026-08-01', endDate: '2026-08-31' });
+    };
+    const nif = await statement({ incorporation_country: 'MX', accounting_standard: 'mx_nif' });
+    expect([nif.operating_activities.total, nif.investing_activities.total, nif.financing_activities.total]).toEqual([
+      '0.0000',
+      '1200.0000',
+      '-3000.0000',
+    ]);
+    expect(sql(3)).toBe('SELECT incorporation_country, accounting_standard FROM legal_entities WHERE id = $1');
+    expect(params(3)).toEqual([ENTITY]);
+    expect(mockQuery).toHaveBeenCalledTimes(4);
+    const gaap = await statement({ incorporation_country: 'MX', accounting_standard: 'us_gaap' });
+    expect([gaap.operating_activities.total, gaap.investing_activities.total, gaap.financing_activities.total]).toEqual([
+      '-1800.0000',
+      '0.0000',
+      '0.0000',
+    ]);
+  });
+});
+
 describe('la clasificación es por columnas con CHECK, no por el nombre', () => {
   it('«Clientes» y «Proveedores», en español, SÍ son capital de trabajo', () => {
     // El motor viejo preguntaba `name ILIKE '%receivable%'` contra un catálogo

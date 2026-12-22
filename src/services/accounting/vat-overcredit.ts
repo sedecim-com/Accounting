@@ -14,6 +14,7 @@ import { VENDOR_CREDIT_NOTE_SOURCE } from '../xml-ingestion/received-credit-note
 import { APPLICATION_CREDIT_DATE } from '../sat/diot/hechos.js';
 import { writtenOffOf } from '../payments/payment-service.js';
 import { queryVatOvercreditBills, type VatOvercreditBillRow } from '../reporting/report-service.js';
+import { atMinorUnit } from '../fx/conversion.js';
 
 // ============================================================
 // THE VAT RELEASED ABOVE A CFDI'S VAT (MNE-001-562 · #725).
@@ -317,11 +318,21 @@ interface Posting {
 /** Another run, or another event, changed the bill between the census and the write. */
 class ChangedMeanwhile extends Error {}
 
-/** One entry dated today, or one per month the excess was credited in. */
+/**
+ * One entry dated today, or one per month the excess was credited in.
+ *
+ * MNE-001-1006 · At the cent, half up: a release stored before MNE-001-862
+ * part 1 holds four decimals (126.4030), so the excess can too, and the ledger
+ * refuses such a line. The entries post the open excess at the cent, the
+ * months rounded and the last taking the rest, so they add up to it. What the
+ * cut leaves, under half a cent, stays in 1130 and 1135: below this census's
+ * noise, and taken out by `ledger subcent correct` (MNE-001-863).
+ */
 async function postingsOf(x: OvercreditFinding, option: CorrectionPeriod): Promise<Posting[] | { why: string }> {
   const owed = x.payments.filter((p) => p.excess !== null && new Decimal(p.excess).greaterThan(0));
+  const open = atMinorUnit(x.open);
   if (option === 'current_period') {
-    return [{ date: await todayFor({ tenantId: x.tenantId, entityId: x.entityId }), amount: new Decimal(x.open), payments: owed }];
+    return [{ date: await todayFor({ tenantId: x.tenantId, entityId: x.entityId }), amount: open, payments: owed }];
   }
   if (new Decimal(x.corrected).greaterThan(NOISE)) {
     return {
@@ -341,9 +352,12 @@ async function postingsOf(x: OvercreditFinding, option: CorrectionPeriod): Promi
   if (postings.length === 0) return { why: 'no payment month carries an excess' };
   // Rows that owe less than nothing by a rounding are left out above; their
   // sub-cent goes to the last month, so the entries add up to `open`.
-  const rest = new Decimal(x.open).minus(postings.reduce((s, p) => s.plus(p.amount), new Decimal(0)));
-  postings[postings.length - 1].amount = postings[postings.length - 1].amount.plus(rest);
-  return postings;
+  let given = new Decimal(0);
+  postings.forEach((p, i) => {
+    p.amount = i === postings.length - 1 ? open.minus(given) : atMinorUnit(p.amount);
+    given = given.plus(p.amount);
+  });
+  return postings.filter((p) => p.amount.greaterThan(0));
 }
 
 /**
@@ -544,8 +558,9 @@ export async function correctVatOvercredit(
         return ids;
       }));
       for (const entryId of entryIds) toAttest.push({ tenantId: x.tenantId, entityId: x.entityId, entryId });
-      out.corrected.push({ billId: x.billId, billNumber: x.billNumber, entryIds, amount: x.open });
-      total = total.plus(x.open);
+      const posted = postings.reduce((sum, p) => sum.plus(p.amount), new Decimal(0));
+      out.corrected.push({ billId: x.billId, billNumber: x.billNumber, entryIds, amount: posted.toFixed(SCALE) });
+      total = total.plus(posted);
     } catch (e) {
       if (e instanceof ChangedMeanwhile) skip('the bill changed since the census, or another run corrected it: run the census again');
       else out.failures.push(`${x.billNumber}: ${(e as Error).message}`);
