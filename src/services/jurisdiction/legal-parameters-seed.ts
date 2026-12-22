@@ -477,6 +477,27 @@ export const LEGAL_PARAMETERS_SEED: readonly LegalParameterSeedRow[] = [
   // 03-02-2009), in force the day after its publication. A row dated 2020
   // would say a new figure began then, and the Sixth says the opposite.
   // Migration 353 loads this same row; a unit test holds the two together.
+  // The Fourth's (DOF 26-12-1996, MNE-001-1050) is the same 10 % from 1997 to the
+  // Fifth, which abrogates it: migration 413 loads that row, held by the same test.
+  {
+    jurisdiction: 'MX',
+    key: 'ptu.rate',
+    effectiveFrom: '1997-01-01',
+    value: '0.1000',
+    unit: 'rate',
+    sourceUrl: 'https://dof.gob.mx/nota_detalle.php?codigo=4907063&fecha=26/12/1996',
+    sourceNote:
+      'LFT art. 117: the workers share in the profits by the percentage the Comisión Nacional ' +
+      'sets. Resolution of the Fourth Comisión Nacional para la Participación de los Trabajadores ' +
+      'en las Utilidades de las Empresas, signed 10-12-1996, DOF 26-12-1996 (second publication), ' +
+      'first resolution: «Los trabajadores participarán en un diez por ciento de las utilidades de ' +
+      'las empresas en las que presten sus servicios», and the second takes as profit «la renta ' +
+      'gravable, determinada según lo dispuesto en la Ley del Impuesto sobre la Renta». In force ' +
+      '«el día 1 de enero de 1997» (its first transitory article), until the Fifth (DOF ' +
+      '03-02-2009, https://dof.gob.mx/nota_detalle.php?codigo=5079190&fecha=03/02/2009), whose ' +
+      'second transitory article abrogates it and which has its own row from 04-02-2009. Both ' +
+      'texts read on dof.gob.mx on 2026-12-22.',
+  },
   {
     jurisdiction: 'MX',
     key: 'ptu.rate',

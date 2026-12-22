@@ -133,7 +133,9 @@ export class LegalParameterUnavailableError extends Error {
     readonly key: string,
     readonly onDate: string,
     readonly gap: LegalParameterGap,
-    message: string
+    message: string,
+    /** Under `not_yet_in_force`, the date the oldest loaded row starts on (MNE-001-1050). */
+    readonly firstEffectiveFrom?: string
   ) {
     super(message);
     this.name = 'LegalParameterUnavailableError';
@@ -155,6 +157,13 @@ export const LEGAL_PARAMETERS_LOADER = 'npm run migrate';
  * name the language epic gives it: a code is born in English.
  */
 export function notInForce(err: LegalParameterUnavailableError): AppError {
+  if (err.firstEffectiveFrom) {
+    // MNE-001-1050: the day from which there is a figure is what the person needs; on a migrated base no command loads an older one.
+    return new AppError(422, 'LEGAL_PARAMETER_NOT_IN_FORCE', {
+      key: 'error.LEGAL_PARAMETER_NOT_IN_FORCE.starts_later',
+      params: { key: err.key, jurisdiction: err.jurisdiction, date: err.onDate, from: err.firstEffectiveFrom, command: LEGAL_PARAMETERS_LOADER },
+    });
+  }
   return new AppError(422, 'LEGAL_PARAMETER_NOT_IN_FORCE', {
     key: 'error.LEGAL_PARAMETER_NOT_IN_FORCE',
     params: { key: err.key, jurisdiction: err.jurisdiction, date: err.onDate, gap: err.gap, command: LEGAL_PARAMETERS_LOADER },
@@ -280,7 +289,8 @@ export async function legalParameterAt(
       'not_yet_in_force',
       `The legal parameter "${key}" of ${jurisdiction} was not in force on ${onDate}: the oldest ` +
         `version loaded starts on ${first}. Either the event predates what was loaded —and the law ` +
-        `that was in force that day still has to be seeded— or the event's date is wrong.`
+        `that was in force that day still has to be seeded— or the event's date is wrong.`,
+      first
     );
   }
 
