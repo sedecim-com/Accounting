@@ -1917,6 +1917,8 @@ export interface PeriodAccountMovementRow {
   fs_category: string | null;
   /** The section the account declares (migration 373, MNE-001-873); null keeps the rule by category. */
   cash_flow_activity?: string | null;
+  /** Interest the account holds, received or paid (migration 398, MNE-001-1172); null, none. */
+  cash_flow_interest?: string | null;
   debit_total: string;
   credit_total: string;
 }
@@ -1937,7 +1939,7 @@ export async function queryPeriodMovementByAccount(
 
   const r = await query<PeriodAccountMovementRow>(
     `SELECT a.id AS account_id, a.code, a.name,
-            a.account_type, a.account_subtype, a.fs_category, a.cash_flow_activity,
+            a.account_type, a.account_subtype, a.fs_category, a.cash_flow_activity, a.cash_flow_interest,
             COALESCE(SUM(COALESCE(jel.debit_amount, 0)), 0)::text AS debit_total,
             COALESCE(SUM(COALESCE(jel.credit_amount, 0)), 0)::text AS credit_total
        FROM accounts a
@@ -1951,7 +1953,8 @@ export async function queryPeriodMovementByAccount(
          ON jel.account_id = a.id
       WHERE a.entity_id = $1
         AND NOT (a.id = ANY($4::uuid[]))
-      GROUP BY a.id, a.code, a.name, a.account_type, a.account_subtype, a.fs_category, a.cash_flow_activity
+      GROUP BY a.id, a.code, a.name, a.account_type, a.account_subtype, a.fs_category, a.cash_flow_activity,
+               a.cash_flow_interest
      HAVING COALESCE(SUM(COALESCE(jel.debit_amount, 0)), 0) <> 0
          OR COALESCE(SUM(COALESCE(jel.credit_amount, 0)), 0) <> 0
       ORDER BY a.code`,
