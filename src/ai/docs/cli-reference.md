@@ -13543,7 +13543,8 @@ Options:
 
 Commands:
   create|crear [options]              Take a logical dump of the WHOLE
-                                      installation with its schema-version
+                                      installation, sealed with the key in
+                                      BACKUP_KEY_FILE, with its schema-version
                                       manifest
   export|exportar [options]           Logical EXPORT of ONE tenant (or one
                                       entity): consistent, scoped by the
@@ -13565,7 +13566,8 @@ Commands:
 ```
 Usage: mnemosine backup create|crear [options]
 
-Take a logical dump of the WHOLE installation with its schema-version manifest
+Take a logical dump of the WHOLE installation, sealed with the key in
+BACKUP_KEY_FILE, with its schema-version manifest
 
 Options:
   -t, --tenant <id>        NOT here: this dump is not scoped. A per-tenant

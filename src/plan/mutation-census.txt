@@ -126,6 +126,8 @@ mirror	memory	E0.0 rls-silent-backfill-repaired	src/database/migrate.ts	el piso 
 mirror	memory	E0.0 rls-silent-backfill-repaired	src/database/migrations/048_reparar_lo_que_rls_filtro_en_silencio.sql	la reparación pierde su opt-in: correría bajo el piso y ni siquiera podría leer lo que viene a reparar
 mirror	memory	E0.0 backup-verified-by-restore	src/services/backup/backup-service.ts	el respaldo deja de fallar cerrado y produce un volcado parcial con nombre de respaldo
 mirror	memory	E0.0 backup-verified-by-restore	src/services/backup/backup-service.ts	la verificación deja de correr los chequeos del mayor: comprobaría que el archivo existe, no que sirva
+mirror	memory	E0.0 backup-verified-by-restore	src/services/backup/pg-archive.ts	a pg_dump that fails half-way leaves a sealed file that looks whole
+mirror	memory	E0.0 backup-verified-by-restore	src/services/backup/pg-archive.ts	a backup reaches pg_restore without being checked with its key first
 mirror	memory	E0.0 cost-per-row-band-split	scripts/costo-por-fila.ts	la garantía deja de medirse por ruta y se cuenta el árbol entero: la separación se vuelve ruido
 mirror	memory	E0.0 ux-surface-census-ci-ratchet	.github/workflows/ci.yml	puerta-declarada-y-no-cableada: el instrumento existía, la prueba lo importaba, y la degradación de superficie entraba igual porque nada lo corría en el único sitio que decide una fusión
 mirror	memory	E0.1 separate-unit-integration-suites	vitest.config.ts	la suite unitaria vuelve a recoger las pruebas de integración: correrían sin base, fallarían por la razón equivocada, y la separación existiría sólo como dos archivos
@@ -995,6 +997,8 @@ anchor	src/plan/criteria/e0-0.ts	de: "await client.query('SET row_security = off
 anchor	src/plan/criteria/e0-0.ts	de: 'SET LOCAL row_security = on',
 anchor	src/plan/criteria/e0-0.ts	de: 'if (!capacidad.puede) throw new ValidationError(capacidad.motivo);',
 anchor	src/plan/criteria/e0-0.ts	de: 'await runLedgerChecksEn(',
+anchor	src/plan/criteria/e0-0.ts	de: 'if (e.code !== 0) throw opts.refusal(e);',
+anchor	src/plan/criteria/e0-0.ts	de: 'await sealed.authenticate(key);',
 anchor	src/plan/criteria/e0-0.ts	de: "insercionesEn(a, b, 'tests', 'scripts')",
 anchor	src/plan/criteria/e0-0.ts	de: ' - run: npx tsx scripts/ux-status.ts --check',
 anchor	src/plan/criteria/e0-1.ts	de: " exclude: ['tests/integration/**',",

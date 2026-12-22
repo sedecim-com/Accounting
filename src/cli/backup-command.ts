@@ -58,6 +58,10 @@ import { t, type MessageParams, type TranslationKey } from '../i18n/index.js';
 // consistente, pero NO se puede volver a meter, así que no se llama respaldo
 // en ninguna de las tres superficies —CLI, manifiesto y catálogo—.
 //
+// The file of `create` is sealed with the operator's key, BACKUP_KEY_FILE
+// (MNE-001-653): `verify --restore` and `restore` open it with the same one,
+// and a dump made before that still restores, with a notice.
+//
 // `create` y `export` son IA ✗ por la regla (f) del catálogo: los dos
 // materializan datos sin redactar. `restore` es irreversible y crea una base
 // NUEVA siempre — restaurar encima de una viva destruiría justo lo que se
@@ -191,6 +195,11 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
     }
   };
 
+  /** The notice for a file made before backups were sealed: it needs care of its own. */
+  const notSealed = (sealed: boolean | null): void => {
+    if (sealed === false) process.stderr.write(deps.palette.yellow(`  ${t('platform.backup.not_sealed')}\n`));
+  };
+
   const confirmOrAbort = async (
     opts: CommonOpts,
     question: { key: TranslationKey; params: Record<string, string | number> }
@@ -261,7 +270,7 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
       const p = deps.palette;
 
       if (opts.json) {
-        render([{ archivo: r.archivo, manifiesto: r.manifiestoEn, bytes: r.manifiesto.bytes, sha256: r.manifiesto.sha256, alcance: r.manifiesto.alcance.tipo, inquilinos: r.manifiesto.alcance.inquilinos }], { json: true });
+        render([{ archivo: r.archivo, manifiesto: r.manifiestoEn, bytes: r.manifiesto.bytes, sha256: r.manifiesto.sha256, alcance: r.manifiesto.alcance.tipo, inquilinos: r.manifiesto.alcance.inquilinos, keyId: r.manifiesto.encryption?.keyId ?? null }], { json: true });
         return;
       }
       const schema = t('platform.backup.schema_of', { schema: r.manifiesto.esquema.ultimaMigracion });
@@ -270,6 +279,9 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
           p.dim(`(${megabytes(r.manifiesto.bytes)} MB · ${schema})\n`) +
           p.dim(`  ${t('platform.backup.manifest_line', { file: path.basename(r.manifiestoEn) })}\n`)
       );
+      // Which key opens it goes first: without that key there is no backup.
+      const { encryption } = r.manifiesto;
+      if (encryption) process.stderr.write(p.yellow(`  ${t('platform.backup.create.sealed', { id: encryption.keyId })}\n`));
       // DE QUIÉN ES ESTE ARCHIVO, en voz alta y antes que nada. El manifiesto
       // declaraba con cuidado lo que el volcado NO lleva y callaba a quién
       // pertenece lo que sí lleva; un respaldo que no dice de quién es no se
@@ -392,6 +404,8 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
       const labels = new Map<string, string>();
       const cell = (key: TranslationKey, params?: MessageParams): string => englishCell(labels, key, params);
       const intact = (v: boolean | null): string => (v === null ? '?' : v ? cell('platform.backup.list.intact_yes') : 'NO');
+      const encryption = (sealed: boolean | null): string =>
+        sealed === null ? '?' : cell(sealed ? 'platform.backup.list.encrypted' : 'platform.backup.list.readable');
       const filas = [
         ...respaldos.map((r) => {
           const tenants = r.manifiesto?.alcance?.inquilinos;
@@ -406,6 +420,7 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
             esquema: r.manifiesto?.esquema.ultimaMigracion ?? cell('platform.backup.no_manifest'),
             mb: r.manifiesto ? megabytes(r.manifiesto.bytes) : '',
             integro: intact(r.integro),
+            encryption: encryption(r.sealed),
             verificado: r.manifiesto?.verificacion
               ? cell('platform.backup.list.verified_on', {
                   date: r.manifiesto.verificacion.fecha.slice(0, 10),
@@ -423,6 +438,7 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
           esquema: x.manifiesto?.esquema.ultimaMigracion ?? cell('platform.backup.no_manifest'),
           mb: x.manifiesto ? megabytes(x.manifiesto.bytes) : '',
           integro: intact(x.integro),
+          encryption: encryption(false),
           // Una exportación no tiene ensayo de restauración que anotar, y
           // escribir «nunca» aquí insinuaría que podría tenerlo.
           verificado: cell('platform.backup.list.export_not_verified'),
@@ -433,8 +449,8 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
         ...opts,
         total: filas.length,
         idField: 'archivo',
-        fields: opts.fields ?? 'archivo,creado,alcance,esquema,mb,integro,verificado',
-        labelled: { alcance: label, esquema: label, integro: label, verificado: label },
+        fields: opts.fields ?? 'archivo,creado,alcance,esquema,mb,integro,encryption,verificado',
+        labelled: { alcance: label, esquema: label, integro: label, encryption: label, verificado: label },
       });
     })
   );
@@ -459,7 +475,7 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
         if (!encontrado) throw usageError({ key: 'platform.backup.verify.not_found', params: { file: archivo } });
         const ok = encontrado.integro === true;
         if (opts.json) {
-          render([{ archivo, integro: ok, esquema: encontrado.manifiesto?.esquema.ultimaMigracion ?? null, ensayo: false }], { json: true });
+          render([{ archivo, integro: ok, esquema: encontrado.manifiesto?.esquema.ultimaMigracion ?? null, ensayo: false, sealed: encontrado.sealed }], { json: true });
         } else {
           const schema = t('platform.backup.schema_of', {
             schema: encontrado.manifiesto?.esquema.ultimaMigracion ?? t('platform.backup.no_manifest'),
@@ -469,6 +485,7 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
               ? `${p.green('✔')} ${t('platform.backup.verify.hash_ok')}`
               : `${p.red('✘')} ${t('platform.backup.verify.hash_mismatch')}`) + p.dim(` · ${schema}\n`)
           );
+          notSealed(encontrado.sealed);
           process.stderr.write(
             p.yellow(`  ${t('platform.backup.verify.not_proof')}`) +
               p.dim(` ${t('platform.backup.verify.repeat_with_restore')}\n`)
@@ -482,7 +499,7 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
       const bloqueantes = r.hallazgos.filter((h) => h.severity === 'blocking').length;
 
       if (opts.json) {
-        render([{ archivo, restauro: r.restauro, integro: r.integro, entidades: r.entidadesRevisadas, hallazgos: r.hallazgos.length, bloqueantes }], { json: true });
+        render([{ archivo, restauro: r.restauro, integro: r.integro, entidades: r.entidadesRevisadas, hallazgos: r.hallazgos.length, bloqueantes, sealed: r.sealed }], { json: true });
       } else {
         process.stdout.write(
           (r.restauro
@@ -499,6 +516,7 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
           process.stdout.write(p.red(`  ✘ ${t('platform.backup.verify.hash_mismatch')}\n`));
         }
         process.stdout.write(p.dim(`  ${r.detalle}\n`));
+        notSealed(r.sealed);
       }
 
       const code = checkExitCode(
@@ -545,6 +563,7 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
         return;
       }
       process.stdout.write(restoreReport(r, p));
+      notSealed(r.sealed);
     })
   );
 }

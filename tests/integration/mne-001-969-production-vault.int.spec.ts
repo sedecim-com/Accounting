@@ -12,6 +12,7 @@ import type { Manifiesto } from '../../src/services/backup/backup-service.js';
 import { withCredential } from '../../src/services/fiscal-credentials/service.js';
 import { LocalFileVault, setVaultForTesting } from '../../src/services/vault/index.js';
 import { VAULT_KEY_BYTES } from '../../src/services/vault/key-file.js';
+import { contentOfSealed, useThrowawayBackupKey } from '../helpers/backup-key.js';
 import { startSatSimulator, type SatSimulator } from '../sat-download/sat-simulator.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 
@@ -372,6 +373,7 @@ describe('MNE-001-969 · the production vault, by the CLI, with no AWS variable'
   }, LONG);
 
   it('backup create names the backend and the key a restore needs; with an unsafe key it still backs up and says why', async () => {
+    const mine = useThrowawayBackupKey();
     const back = async (name: string, over: Env): Promise<{ dump: string; manifest: Manifiesto }> => {
       const target = path.join(tmp, name);
       const r = await cli(['backup', 'create', '--target', target], over);
@@ -386,7 +388,10 @@ describe('MNE-001-969 · the production vault, by the CLI, with no AWS variable'
     expect(manifest.noIncluye.join(' ')).toMatch(/VAULT_DIR.*VAULT_KEY_FILE/);
 
     see('dump', fs.readFileSync(dump));
-    const { stdout } = await promisify(execFile)('pg_restore', ['--file=-', dump], { encoding: 'buffer', maxBuffer: 1024 ** 3 });
+    const plain = path.join(tmp, 'opened.dump');
+    fs.writeFileSync(plain, await contentOfSealed(dump, mine.file));
+    const { stdout } = await promisify(execFile)('pg_restore', ['--file=-', plain], { encoding: 'buffer', maxBuffer: 1024 ** 3 });
+    fs.rmSync(plain);
     fs.rmSync(path.dirname(dump), { recursive: true });
     // The dump really holds the rows of this story: the reference and the failures.
     expect(stdout.includes(ref)).toBe(true);
@@ -397,6 +402,7 @@ describe('MNE-001-969 · the production vault, by the CLI, with no AWS variable'
     const unsafe = await back('backup-unsafe-key', { VAULT_KEY_FILE: keyB });
     fs.chmodSync(keyB, 0o600);
     fs.rmSync(path.dirname(unsafe.dump), { recursive: true });
+    mine.restore();
     expect(unsafe.manifest.vault).toEqual({ backend: 'local-file', keyId: null, keyRefused: 'permissions' });
   }, LONG);
 

@@ -91,7 +91,8 @@ const DUMP = '/var/backups/mnemosine-20261120.dump';
 
 function dumpManifest(tenants: number) {
   return {
-    formato: 1, creado: '2026-11-20T10:00:00Z', alcance: { tipo: 'instalacion-completa', inquilinos: tenants },
+    formato: 2, encryption: { algorithm: 'AES-256-GCM (mnemosine-sealed-file:v1)', keyId: '0123456789abcdef' },
+    creado: '2026-11-20T10:00:00Z', alcance: { tipo: 'instalacion-completa', inquilinos: tenants },
     esquema: { ultimaMigracion: '335_x', migracionesAplicadas: 335 }, base: 'mnemosine_dev',
     archivo: 'mnemosine-20261120.dump', bytes: 12 * MB, sha256: 'abc', noIncluye: [],
   };
@@ -118,6 +119,11 @@ describe('I8.6 · backup create speaks by key', () => {
     const r = await cli(['create']);
     expect(r.out).toContain('✔ mnemosine-20261120.dump (12.0 MB · schema 335_x)\n');
     expect(r.out).toContain('  manifest: mnemosine-20261120.dump.manifiesto.json\n');
+    // Before anything else (MNE-001-653): without that key there is no backup.
+    expect(r.err.startsWith(
+      '  It opens only with the key 0123456789abcdef. If you lose that key, you lose this backup: ' +
+        'keep its copies off this machine and apart from the backups.\n'
+    )).toBe(true);
     expect(r.err).toContain('  It holds the UNREDACTED data of 2 tenants: it is the whole installation, not one firm.\n');
     expect(r.err).toContain('  For the archive of one only: `mnemosine backup export --tenant <id>`.\n');
     expect(r.err).toContain('  And it does NOT include the cryptographic material:\n');
@@ -137,12 +143,14 @@ describe('I8.6 · backup create speaks by key', () => {
     const r = await cli(['create']);
     expect(r.out).toContain('(12.0 MB · esquema 335_x)');
     expect(r.out).toContain('  manifiesto: mnemosine-20261120.dump.manifiesto.json');
+    expect(r.err).toContain('Sólo se abre con la llave 0123456789abcdef. Si pierdes esa llave, pierdes este respaldo');
     expect(r.err).toContain('Contiene los datos SIN REDACTAR de 1 inquilino: es la instalación entera, no un despacho.');
   });
 
   it('--json writes the row and no prose', async () => {
     const r = await cli(['create', '--json']);
     expect(r.out).toContain('"inquilinos"');
+    expect(r.out).toContain('"keyId": "0123456789abcdef"');
     expect(r.out).not.toContain('UNREDACTED');
     expect(r.err).toBe('');
   });
@@ -211,7 +219,8 @@ describe('I8.6 · backup list and the plain verify, over a directory', () => {
         verificacion: { fecha: '2026-11-19T11:00:00Z', restauro: true, hallazgos: 0, detalle: '' },
       })
     );
-    writeFileSync(join(dir, 'b-20261118.dump'), 'dump b');
+    // A sealed file (MNE-001-653) is told by how it starts; the others are not sealed.
+    writeFileSync(join(dir, 'b-20261118.dump'), `MNEMOSINE-SEALED-FILE-V1\n\x01${'k'.repeat(60)}`);
     writeFileSync(join(dir, 'd-20261116.dump'), 'dump d');
     writeFileSync(
       join(dir, 'd-20261116.dump.manifiesto.json'),
@@ -246,6 +255,9 @@ describe('I8.6 · backup list and the plain verify, over a directory', () => {
     expect(r.out).toContain('never');
     expect(r.out).toContain('n/a (export, not restorable)');
     expect(r.out).toContain('yes');
+    const encryption = (file: string) => r.out.split('\n').find((line) => line.includes(file));
+    expect(encryption('b-20261118.dump')).toContain('encrypted');
+    expect(encryption('a-20261119.dump')).toContain('readable');
   });
 
   it('the table speaks Spanish under es-MX', async () => {
@@ -257,6 +269,8 @@ describe('I8.6 · backup list and the plain verify, over a directory', () => {
     expect(r.out).toContain('nunca');
     expect(r.out).toContain('n/a (exportación, no restaurable)');
     expect(r.out).toContain('sí');
+    expect(r.out).toContain('cifrado');
+    expect(r.out).toContain('en claro');
     expect(r.out).not.toContain('(no manifest)');
   });
 
@@ -280,7 +294,9 @@ describe('I8.6 · backup list and the plain verify, over a directory', () => {
     const r = await cli(['verify', join(dir, 'a-20261119.dump')]);
     expect(r.out).toBe('✔ hash and manifest match · schema 335_x\n');
     expect(r.err).toBe(
-      '  This does NOT prove the backup restores. An untested backup is not a backup: run it again with --restore.\n'
+      '  This file was made before backups were sealed: whoever has it can read it. Keep it somewhere safe, ' +
+        'and delete it once you have a tested new one.\n' +
+        '  This does NOT prove the backup restores. An untested backup is not a backup: run it again with --restore.\n'
     );
   });
 
@@ -299,27 +315,29 @@ describe('I8.6 · backup verify --restore speaks by key', () => {
 
   it('says it restored, what it checked and that the hash does not match', async () => {
     vi.mocked(service.verificarRespaldo).mockResolvedValue({
-      archivo: DUMP, restauro: true, integro: false, hallazgos: [finding, finding], entidadesRevisadas: 1, detalle: 'x',
+      archivo: DUMP, restauro: true, integro: false, hallazgos: [finding, finding], entidadesRevisadas: 1, detalle: 'x', sealed: true,
     });
     const r = await cli(['verify', DUMP, '--restore']);
     expect(r.out).toContain('✔ restored into a throwaway database · 1 entity checked · 2 findings\n');
     expect(r.out).toContain('  ✘ the hash does NOT match the manifest\n');
+    expect(r.err).toBe('');
   });
 
   it('a dump that did not restore, in Spanish', async () => {
     vi.mocked(service.verificarRespaldo).mockResolvedValue({
-      archivo: DUMP, restauro: false, integro: true, hallazgos: [finding], entidadesRevisadas: 2, detalle: 'x',
+      archivo: DUMP, restauro: false, integro: true, hallazgos: [finding], entidadesRevisadas: 2, detalle: 'x', sealed: false,
     });
     setLanguage('es');
     const r = await cli(['verify', DUMP, '--restore']);
     expect(r.out).toContain('✘ NO restauró · 2 entidades revisadas · 1 hallazgo\n');
+    expect(r.err).toContain('Este archivo se hizo antes de que los respaldos se cifraran');
   });
 });
 
 describe('I8.6 · backup restore speaks by key', () => {
   const RESTORE = ['restore', 'x.dump', '--target', 'restored_db'];
   const RESTORED: service.ResultadoRestauracion = {
-    archivo: '/backups/x.dump', destino: 'restored_db', creada: true, restoredAs: 'backup_role',
+    archivo: '/backups/x.dump', destino: 'restored_db', creada: true, restoredAs: 'backup_role', sealed: true,
     textOrder: { fromDump: true, source: "ENCODING = 'UTF8' LOCALE = 'en_US.UTF-8'", refusal: null, collation: 'en_US.UTF-8' },
     nextSteps: [
       { step: 'owner', run: 'psql -d restored_db' },
@@ -408,6 +426,14 @@ describe('I8.6 · backup restore speaks by key', () => {
       ...RESTORED, textOrder: { fromDump: false, source: '', refusal: null, collation: 'C.UTF-8' },
     });
     expect((await cli([...RESTORE, '--yes'])).out).toContain('  The file does not say how its source sorted text: the new database sorts as C.UTF-8.\n');
+  });
+
+  it('a file made before backups were sealed restores with a notice', async () => {
+    expect((await cli([...RESTORE, '--yes'])).err).toBe('');
+    vi.mocked(service.restaurarRespaldo).mockResolvedValue({ ...RESTORED, sealed: false });
+    const r = await cli([...RESTORE, '--yes']);
+    expect(r.out).toContain('✔ restored into the database restored_db\n');
+    expect(r.err).toMatch(/^ {2}This file was made before backups were sealed/);
   });
 
   it('--json carries the same facts as fields', async () => {
