@@ -2,6 +2,7 @@ import type { ITaxCalculator, TaxInput, TaxOutput } from '../tax-engine/tax-engi
 import { contributionMonths, getTaxParameters, requiredParameter } from '../tax-engine/tax-tables.js';
 import Decimal from 'decimal.js';
 import { AppError } from '../../../utils/errors.js';
+import { cappedContributionBase } from './contribution-base.js';
 import {
   legalParameterAt,
   LegalParameterUnavailableError,
@@ -131,7 +132,7 @@ export class MexicoInfonavitEmployerCalculator implements ITaxCalculator {
       const params = await getTaxParameters('MX', tax_year, date);
       const uma = requiredParameter(params, 'uma_daily', 'MX', tax_year);
       rate = requiredParameter(params, 'infonavit_employer_rate', 'MX', tax_year);
-      const sbcCapped = Decimal.min(sbc_daily, new Decimal(uma).times(25));
+      const sbcCapped = cappedContributionBase(sbc_daily, uma);
       amount = amount.plus(sbcCapped.times(rate).times(days));
       taxableUsed = taxableUsed.plus(sbcCapped.times(days));
     }
