@@ -2238,8 +2238,8 @@ export const POLICY_CATALOG: PolicySpec[] = [
     category: 'contable',
     question: 'Does the income statement present its costs and expenses by function or by nature?',
     impact:
-      'Read by the income statement (`report income-statement show`, GET /v1/reports/income-statement). ' +
-      'With "by_function" the cost of sales prints apart from the operating expenses and the gross profit closes it; with "by_nature" the cost of sales is one more cost among the costs and expenses, and there is no gross profit. ' +
+      'Read by the income statement (`report income-statement show`, GET /v1/reports/income-statement). With ' +
+      '"by_function" the cost of sales prints apart from the operating expenses and the gross profit closes it; with "by_nature" the cost of sales is one more cost among the costs and expenses, and there is no gross profit. ' +
       'Sales of 10,000.00, cost of sales 6,000.00 and operating expenses 1,500.00 give a gross profit of 4,000.00 and an operating profit of 2,500.00 by function, and the same 2,500.00 by nature with no gross profit. ' +
       'The operating profit, the financing result, the profit before income taxes and the net do not change with the answer.',
     options: [
