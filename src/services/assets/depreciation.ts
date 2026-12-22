@@ -132,7 +132,7 @@ export async function periodoDeLaEntidad(
   entityId: string,
   fiscalPeriodId: string
 ): Promise<PeriodoDeCorrida> {
-  return periodoDeLaCorrida(entityId, fiscalPeriodId, 'depreciación');
+  return periodoDeLaCorrida(entityId, fiscalPeriodId, 'depreciation');
 }
 
 /**

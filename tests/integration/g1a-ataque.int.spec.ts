@@ -510,7 +510,7 @@ describe('checkBalance ve las tres mentiras, cada una con su cuenta y su periodo
       [f.cuentas['1111'], f.periodos[6]]
     );
     const hallazgos = await runLedgerChecks(f.entityId, ['balance']);
-    expect(hallazgos.some((h) => /ending_balance dice 99999/.test(h.detalle))).toBe(true);
+    expect(hallazgos.some((h) => /ending_balance says 99999/.test(h.detalle))).toBe(true);
   });
 
   it('romper el encadenamiento entre dos periodos sale nombrado por los dos', async () => {
@@ -533,7 +533,7 @@ describe('checkBalance ve las tres mentiras, cada una con su cuenta y su periodo
       [f.cuentas['1111'], f.periodos[7]]
     );
     const hallazgos = await runLedgerChecks(f.entityId, ['balance']);
-    const cadena = hallazgos.find((h) => /arrastre no encadena/.test(h.detalle));
+    const cadena = hallazgos.find((h) => /carry-forward does not chain/.test(h.detalle));
     expect(cadena, JSON.stringify(hallazgos)).toBeDefined();
     expect(cadena!.referencia).toMatch(/1111/);
     expect(cadena!.referencia).toMatch(/Periodo 6\/2026 → Periodo 7\/2026/);

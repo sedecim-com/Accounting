@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
-import { NotFoundError, ValidationError } from '../../utils/errors.js';
+import { NotFoundError, ValidationError, textIn } from '../../utils/errors.js';
 import { runLedgerChecks } from './ledger-checks.js';
 import {
   CLOSE_CHECK_CODES,
@@ -26,7 +26,7 @@ import { listPaymentsAwaitingRep, watchedAtClose } from './rep-expected.js';
 import { unrevaluedBalancesAtClose } from './fx-revaluation.js';
 import { planMonthlyProvisions } from '../accruals/provisions-run.js';
 import { BENEFIT_PAYMENT_POLICY } from '../payroll/common/benefit-payment.js';
-import type { MessageParams } from '../../i18n/index.js';
+import type { MessageParams, TranslationKey } from '../../i18n/index.js';
 
 // ============================================================
 // F06b · `closing explain <codigo>` — LOS RENGLONES OFENSORES
@@ -57,10 +57,22 @@ export interface ExplicacionDeCierre {
   item: string;
   /** El comando exacto que corrige lo listado. */
   remedio: string;
+  /** Present when the remedy above is the English of this key. */
+  remedy_key?: TranslationKey;
   /** Cuántos renglones ofensores hay EN TOTAL (renglones puede venir acotado). */
   total: number;
   renglones: RenglonOfensor[];
 }
+
+/**
+ * The remedies that explain themselves in words, by key (#1373): the leaf
+ * renders them in its reader's language. The others are a command, or a
+ * command with an English note, and are printed as they are.
+ */
+const REMEDY_KEYS = {
+  'previous-period-closed': 'accounting.close.remedy.previous_period_closed',
+  'entries-posted': 'accounting.close.remedy.entries_posted',
+} as const satisfies Partial<Record<CloseCheckCode, TranslationKey>>;
 
 /**
  * El remedio de cada casilla, UNA vez: es lo que `closing explain` promete
@@ -68,8 +80,8 @@ export interface ExplicacionDeCierre {
  * exige que exista para todo código del registro.
  */
 export const REMEDIO_DE: Readonly<Record<CloseCheckCode, string>> = {
-  'previous-period-closed': 'mnemosine close  (sin --period cierra siempre el más viejo)',
-  'entries-posted': 'mnemosine entry post <entry_number>  (o mnemosine review para los pendientes de aprobación)',
+  'previous-period-closed': textIn({ key: REMEDY_KEYS['previous-period-closed'] }, 'en'),
+  'entries-posted': textIn({ key: REMEDY_KEYS['entries-posted'] }, 'en'),
   'bank-reconciled': 'mnemosine bank reconciliation run <account> --period <YYYY-MM>',
   'bank-variance-frozen': 'mnemosine bank reconciliation status <session>',
   'bank-items-overdue': 'mnemosine bank reconciling-item assign <session> <item> --expected <YYYY-MM-DD>',
@@ -591,13 +603,17 @@ export async function explainCloseCheck(
   opts: OpcionesDeExplicacion = {}
 ): Promise<ExplicacionDeCierre> {
   if (!esCodigoDeCierre(codigo)) {
-    throw new ValidationError(
-      `Verificación de cierre desconocida "${codigo}". Las disponibles son: ${CLOSE_CHECK_CODES.join(', ')}.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.close_check_unknown',
+      params: { check: codigo, known: CLOSE_CHECK_CODES.join(', ') },
+    });
   }
   const limit = opts.limit ?? LIMITE_POR_OMISION;
   if (!Number.isInteger(limit) || limit <= 0) {
-    throw new ValidationError(`--limit tiene que ser un entero positivo; llegó ${String(opts.limit)}.`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.close_explain_limit',
+      params: { value: String(opts.limit) },
+    });
   }
   // La misma pertenencia que getPeriodCloseStatus y por lo mismo: cada
   // consulta filtra por entidad, así que sobre un periodo ajeno (o
@@ -615,6 +631,7 @@ export async function explainCloseCheck(
     codigo,
     item: CLOSE_CHECK_ITEMS[codigo],
     remedio: REMEDIO_DE[codigo],
+    ...(codigo in REMEDY_KEYS ? { remedy_key: REMEDY_KEYS[codigo as keyof typeof REMEDY_KEYS] } : {}),
     ...(found.total > 0 ? found : await findingOfTheBox(entityId, periodId, codigo)),
   };
 }

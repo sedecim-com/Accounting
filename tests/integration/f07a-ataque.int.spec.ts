@@ -32,7 +32,7 @@ import { registerReportCommand } from '../../src/cli/report-command.js';
 import { resolveEntity } from '../../src/ai/context.js';
 import { buildReportTools } from '../../src/ai/tools/report-tools.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
-import { ValidationError } from '../../src/utils/errors.js';
+import { ValidationError, textIn } from '../../src/utils/errors.js';
 import { JournalEntryType } from '../../src/types/index.js';
 
 // ============================================================
@@ -783,8 +783,7 @@ describe('B4 · LA VIGENCIA: el mismo código, bueno en un ejercicio y malo en o
     const v = await validarCodigoAgrupador(ctxVal, RETIRADO);
     expect(v.veredicto).toBe('fuera_de_catalogo');
     expect(v.accion).toBe('rechazar');
-    expect(v.aviso).toContain(RETIRADO);
-    expect(v.aviso).toContain('2026-06-30');
+    expect(v.aviso?.params).toEqual({ code: RETIRADO, date: '2026-06-30' });
   });
 
   it('y el rechazo por vigencia llega hasta la escritura, no se queda en el veredicto', async () => {
@@ -823,15 +822,15 @@ describe('B5 · el catálogo VACÍO para ese ejercicio', () => {
     const v = await validarCodigoAgrupador(ctxVal, '999.99');
     expect(v.veredicto).toBe('sin_catalogo');
     expect(v.accion).toBe('aceptar_con_aviso');
-    expect(v.aviso).toMatch(/SIN VALIDAR/);
-    expect(v.aviso).toContain('2012-06-30');
+    expect(v.aviso?.key).toBe('accounting.grouping_code.catalog_not_seeded');
+    expect(v.aviso?.params).toMatchObject({ date: '2012-06-30' });
   });
 
   it('el aviso LLEGA al llamador y el valor se guarda: avisar no es tragar', async () => {
     const avisos: string[] = [];
     await setAccountMapping(f.cuentas['4100'], 'sat-agrupador', 'XX.99', f.userId, {
       fecha: '2012-06-30',
-      onAviso: (r) => avisos.push(r.aviso ?? ''),
+      onAviso: (r) => avisos.push(r.aviso ? textIn(r.aviso, 'es') : ''),
     });
     expect(avisos).toHaveLength(1);
     expect(avisos[0]).toMatch(/no está sembrado para 2012-06-30/);
@@ -853,7 +852,7 @@ describe('B5 · el catálogo VACÍO para ese ejercicio', () => {
       // 'fuera_de_catalogo' (rechazar contra la nada).
       expect(v.veredicto).toBe('sin_catalogo');
       expect(v.accion).toBe('aceptar_con_aviso');
-      expect(v.aviso).toMatch(/Siembra el c_CodAgrup/);
+      expect(v.aviso?.key).toBe('accounting.grouping_code.catalog_not_seeded');
     } finally {
       const r = await sembrarCatalogoAgrupadores();
       expect(r.insertados).toBe(r.ofrecidos);

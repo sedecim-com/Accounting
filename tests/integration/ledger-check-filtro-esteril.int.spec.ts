@@ -55,7 +55,7 @@ afterAll(async () => {
   await closeDatabase();
 });
 
-const descuadre = (h: { detalle: string }): boolean => h.detalle.includes('account_balances dice');
+const descuadre = (h: { detalle: string }): boolean => h.detalle.includes('account_balances says');
 
 describe('con el mayor corrupto, ninguna forma válida de --period sale limpia', () => {
   it('sin filtro: denuncia el descuadre', async () => {

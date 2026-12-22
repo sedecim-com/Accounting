@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type pg from 'pg';
 import { breachOfEdge, breachMessage, coherenceCriterion } from './parent-child-coherence.js';
 import { query, withTransaction } from '../../database/connection.js';
-import { NotFoundError, ValidationError, ConflictError, ForbiddenError } from '../../utils/errors.js';
+import { NotFoundError, ValidationError, ConflictError, ForbiddenError, textIn } from '../../utils/errors.js';
 import { hasPermission } from '../../auth/roles.js';
 import type { TranslationKey } from '../../i18n/index.js';
 import { logger } from '../../utils/logger.js';
@@ -501,7 +501,7 @@ export async function deactivateAccount(
   const balance = saldo.rows[0].balance;
   if (opts.enforceZeroBalance && Number(balance) !== 0) {
     throw new ValidationError(
-      `La cuenta tiene saldo vivo (${balance}): salda o reclasifica antes de archivar, o usa --force con razón.`
+      { key: 'error.VALIDATION_ERROR.account_archive_with_balance', params: { balance } }
     );
   }
 
@@ -673,12 +673,13 @@ export async function setAccountGovernance(
 ): Promise<Account> {
   const keys = Object.keys(flags) as (keyof GovernanceFlags)[];
   if (keys.length === 0) {
-    throw new ValidationError(
-      'Ninguna bandera de gobierno dada. Una de: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, income-statement-category, iva-credit, cash-flow-interest.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.account_governance_no_flag' });
   }
   if (flags.currency_code != null && !/^[A-Z]{3}$/.test(flags.currency_code)) {
-    throw new ValidationError(`Moneda ilegible "${flags.currency_code}": tres letras (MXN, USD) o vacía para limpiar.`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.account_currency_unreadable',
+      params: { currency: flags.currency_code },
+    });
   }
   if (flags.cash_flow_activity != null && !(CASH_FLOW_ACTIVITIES as readonly string[]).includes(flags.cash_flow_activity)) {
     throw new ValidationError({
@@ -721,9 +722,7 @@ export async function setAccountGovernance(
     const seraHeader = flags.is_header ?? cuenta.is_header;
     const aceptaraManual = flags.allow_manual_entries ?? cuenta.allow_manual_entries;
     if (seraHeader && aceptaraManual) {
-      throw new ValidationError(
-        'Una cuenta agrupadora (header=true) no puede aceptar pólizas manuales: fija también allow-manual=false.'
-      );
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.account_header_takes_no_entries' });
     }
 
     // MNE-001-866: a monetary mark is checked on the RESULTING state too: its
@@ -867,7 +866,10 @@ export async function getAccountBalanceByPeriod(
   }
   if (filtros.asOf) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(filtros.asOf)) {
-      throw new ValidationError(`Fecha ilegible "${filtros.asOf}": se espera YYYY-MM-DD.`);
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.account_as_of_unreadable',
+        params: { date: filtros.asOf },
+      });
     }
     cond.push(`fp.start_date <= $${i}::date AND fp.end_date >= $${i}::date`);
     params.push(filtros.asOf);
@@ -924,14 +926,11 @@ const ESQUEMAS_SIN_COLUMNA = ['fs-line', 'cash-flow', 'consolidation'];
 
 export function resolverEsquema(scheme: string): (typeof MAPPING_SCHEMES)[MappingScheme] {
   if (scheme in MAPPING_SCHEMES) return MAPPING_SCHEMES[scheme as MappingScheme];
+  const params = { scheme, supported: Object.keys(MAPPING_SCHEMES).join(', ') };
   if (ESQUEMAS_SIN_COLUMNA.includes(scheme)) {
-    throw new ValidationError(
-      `El esquema "${scheme}" aún no tiene columna en el catálogo: hoy se soportan ${Object.keys(MAPPING_SCHEMES).join(', ')}.`
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.account_scheme_without_column', params });
   }
-  throw new ValidationError(
-    `Esquema desconocido "${scheme}". Soportados: ${Object.keys(MAPPING_SCHEMES).join(', ')}.`
-  );
+  throw new ValidationError({ key: 'error.VALIDATION_ERROR.account_scheme_unknown', params });
 }
 
 export interface OpcionesDeMapeo {
@@ -992,7 +991,7 @@ export async function setAccountMapping(
     // guardarlo en una variable de módulo: este servicio atiende peticiones
     // concurrentes y dos mapeos a la vez se robarían el aviso el uno al otro.
     if (veredicto.aviso) {
-      logger.warn(veredicto.aviso, {
+      logger.warn(textIn(veredicto.aviso, 'en'), {
         cuenta: id,
         codigo: value,
         veredicto: veredicto.veredicto,
@@ -1095,10 +1094,13 @@ export async function importAccountMappings(
     if (ctxVal) {
       const v = await validarCodigoAgrupador(ctxVal, valor);
       if (v.accion === 'rechazar') {
-        resultados.push({ code: par.code, resultado: 'fuera_de_catalogo', detalle: v.aviso });
+        // The result is stored with its idempotency key, in Spanish as always; no surface prints this field.
+        resultados.push({
+          code: par.code, resultado: 'fuera_de_catalogo', detalle: v.aviso && textIn(v.aviso, 'es'),
+        });
         continue;
       }
-      if (v.aviso) logger.warn(v.aviso, { cuenta: par.code, codigo: valor });
+      if (v.aviso) logger.warn(textIn(v.aviso, 'en'), { cuenta: par.code, codigo: valor });
     }
 
     if (!opts.dryRun) {

@@ -13,6 +13,8 @@ import {
   rehangRootRoleAccounts,
 } from '../src/services/accounting/account-roles-backfill.js';
 import type { AccountRole } from '../src/services/xml-ingestion/cfdi-taxonomy.js';
+import { t } from '../src/i18n/index.js';
+import type { KeyedText } from '../src/utils/errors.js';
 
 // ============================================================
 // Envoltorio de línea de comandos sobre
@@ -46,6 +48,9 @@ function arg(nombre: string): string | undefined {
   const i = process.argv.indexOf(`--${nombre}`);
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
+
+/** A failure as the service wrote it, or by key in the reader's language (#1373). */
+const shown = (f: string | KeyedText): string => (typeof f === 'string' ? f : t(f.key, f.params));
 
 async function main(): Promise<void> {
   const tenantId = arg('tenant');
@@ -84,7 +89,7 @@ async function rehangRootAccounts(tenantId: string | undefined, apply: boolean):
   const r = await rehangRootRoleAccounts(census.fixable, actors);
   console.log(`${r.rehung} cuentas colgadas de su cabecera`);
   if (r.rehung > 0) console.log('Cambió el padre y el nivel de esas cuentas: vuelve a enviar el catálogo del Anexo 24.');
-  for (const f of r.failures) console.log(`  ✗ ${f}`);
+  for (const f of r.failures) console.log(`  ✗ ${shown(f)}`);
   if (r.failures.length > 0) process.exitCode = 1;
 }
 
@@ -111,7 +116,7 @@ async function repointParentRoles(tenantId: string | undefined, apply: boolean):
   const actors = await actoresPorInquilino([...new Set(census.fixable.map((r) => r.tenantId))]);
   const r = await repointRolesToLeaves(census.fixable, actors);
   console.log(`${r.repointed} roles reapuntados a su hoja`);
-  for (const f of r.failures) console.log(`  ✗ ${f}`);
+  for (const f of r.failures) console.log(`  ✗ ${shown(f)}`);
   if (r.failures.length > 0) process.exitCode = 1;
 }
 
@@ -135,7 +140,7 @@ async function addLateRole(role: AccountRole, tenantId: string | undefined, appl
   const actors = await actoresPorInquilino([...new Set(census.missing.map((m) => m.tenantId))]);
   const r = await addMissingRoles(census.missing, actors);
   console.log(`${r.added} entidades con el rol «${role}» añadido`);
-  for (const f of r.failures) console.log(`  ✗ ${f}`);
+  for (const f of r.failures) console.log(`  ✗ ${shown(f)}`);
   if (r.failures.length > 0) process.exitCode = 1;
 }
 
@@ -176,7 +181,7 @@ async function seedMissingRoles(tenantId: string | undefined, apply: boolean): P
       console.log(`  ${u.entidad}: ${u.role} → ${u.code}`);
     }
   }
-  for (const f of r.fallos) console.log(`  ✗ ${f}`);
+  for (const f of r.fallos) console.log(`  ✗ ${shown(f)}`);
   if (r.fallos.length > 0) process.exitCode = 1;
 }
 

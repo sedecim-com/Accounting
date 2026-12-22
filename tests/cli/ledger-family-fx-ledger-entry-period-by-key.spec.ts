@@ -515,6 +515,11 @@ const CASES: Case[] = [
   { key: 'ledger.entry.preview.no_period', argv: ['entry', 'preview', 'JE-0007'], where: 'err',
     setup: () => { vi.mocked(previewEntryPosting).mockResolvedValue({ entry_number: 'JE-0007', status: 'draft', period_name: null, deltas: [], advertencias: [] } as never); },
     en: 'JE-0007 (draft) · no period · delta', es: 'JE-0007 (draft) · sin periodo · delta' },
+  // #1373: a warning of the preview is a key, and the leaf renders it.
+  { key: 'accounting.entry_preview.unbalanced', argv: ['entry', 'preview', 'JE-0007'], where: 'err',
+    setup: () => { vi.mocked(previewEntryPosting).mockResolvedValue({ entry_number: 'JE-0007', status: 'draft', period_name: null, deltas: [],
+      advertencias: [{ key: 'accounting.entry_preview.unbalanced', params: { debits: '10.0000', credits: '9.5000' } }] } as never); },
+    en: '⚠ the entry does not balance (10.0000 vs 9.5000): posting will fail', es: '⚠ la póliza no cuadra (10.0000 vs 9.5000): aplicar fallará' },
   { key: 'ledger.entry.edit.done', argv: ['entry', 'edit', 'JE-0007', '--description', 'Renta de julio'], where: 'out',
     en: '✔ JE-0007 edited (still a draft; post it with entry post).\n', es: '✔ JE-0007 editada (sigue en borrador; se aplica con entry post).\n' },
   { key: 'ledger.entry.export.done', argv: ['entry', 'export'], where: 'err',

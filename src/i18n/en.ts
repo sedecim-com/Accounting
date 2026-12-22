@@ -288,6 +288,71 @@ export const EN = {
   'error.VALIDATION_ERROR.account_monetary_not_balance_sheet':
     '{code} is {type}: only an asset or a liability is a monetary item (NIF B-15). Income, expense and equity keep the rate they were born with.',
   // ---- end of MNE-001-866 ----
+  // ---- MNE-001-1226 (#1373, part 3) · the refusals and findings of src/services/accounting that were Spanish prose ----
+  // account-service.ts, parent-child-coherence.ts and account-roles-service.ts
+  'error.VALIDATION_ERROR.account_archive_with_balance':
+    'The account still has a balance ({balance}): settle or reclassify it before you archive it, or use --force with a reason.',
+  'error.VALIDATION_ERROR.account_governance_no_flag':
+    'No governance flag given. One of: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, income-statement-category, iva-credit, cash-flow-interest.',
+  'error.VALIDATION_ERROR.account_currency_unreadable':
+    'Unreadable currency "{currency}": three letters (MXN, USD), or empty to clear it.',
+  'error.VALIDATION_ERROR.account_header_takes_no_entries':
+    'A header account (header=true) cannot take manual entries: set allow-manual=false too.',
+  'error.VALIDATION_ERROR.account_as_of_unreadable': 'Unreadable date "{date}": YYYY-MM-DD is expected.',
+  'error.VALIDATION_ERROR.account_scheme_without_column':
+    'The scheme "{scheme}" has no column in the chart yet: today these are supported: {supported}.',
+  'error.VALIDATION_ERROR.account_scheme_unknown': 'Unknown scheme "{scheme}". Supported: {supported}.',
+  'error.VALIDATION_ERROR.account_section_apart_from_parent':
+    'The account {child} ({childCategory}) would sit in the section "{childSection}" under {parent} ({parentCategory}), which is in "{parentSection}": its amount would come out in a section other than its parent\'s, on a statement that someone signs. Correct the category, or change the criterion {policy} in the policy panel.',
+  'error.VALIDATION_ERROR.account_role.unknown': 'Unknown account role "{role}". Valid: {known}.',
+  'error.VALIDATION_ERROR.account_role.account_archived':
+    'The account {code} is archived: a role that points to a retired account breaks automatic posting.',
+  // the SAT grouping codes
+  'accounting.grouping_code.catalog_not_seeded':
+    'The SAT catalog is not seeded for {date}: the code "{code}" is saved WITHOUT VALIDATION. Seed the c_CodAgrup of the Anexo 24 of that year so that this check is of use.',
+  'accounting.grouping_code.not_in_catalog':
+    'The grouping code "{code}" is not in the c_CodAgrup catalog in force on {date}. The SAT revises that catalog by fiscal year: a code that was valid some years ago may not be valid today.',
+  'accounting.grouping_code.invalid': 'Invalid grouping code: {code}',
+  // journal-entry-service.ts: `entry preview` and `entry edit`
+  'accounting.entry_preview.period_closed': 'the period is {status}: posting will fail',
+  'accounting.entry_preview.soft_close_refuses':
+    'the period is soft_close and `soft_close_posting` does not take this entry: posting will fail',
+  'accounting.entry_preview.unbalanced': 'the entry does not balance ({debits} vs {credits}): posting will fail',
+  'error.VALIDATION_ERROR.entry_edit_nothing_to_change':
+    'Nothing to change: pass --description, --reference, --note, --date, --line or --file.',
+  // ledger-checks.ts: `dated` says whether the entry carries its posting date
+  'ledger.check.balance.lines_differ':
+    'account_balances says {balance_debit}/{balance_credit}; the posted lines add up to {lines_debit}/{lines_credit}',
+  'ledger.check.balance.ending_differs':
+    'ending_balance says {ending}; beginning {beginning} + debits {debits} − credits {credits} gives {expected}: the ending balance is not the one the table declares',
+  'ledger.check.balance.carry_broken':
+    '{period} closes at {ending} and {next} opens at {beginning}: the carry-forward does not chain, and the following year starts from a false opening balance',
+  'ledger.check.audit_trail.no_author':
+    "posted{dated, select, yes { on {posted}} other {}} with no 'post' row in audit_log: an event with no author",
+  'ledger.check.continuity.gaps': 'the series has {found} numbers of {expected} expected: there are gaps',
+  'error.VALIDATION_ERROR.ledger_check_unknown': 'Unknown check: {unknown}. Available: {known}.',
+  // close-explain.ts
+  'accounting.close.remedy.previous_period_closed': 'mnemosine close  (without --period it always closes the oldest one)',
+  'accounting.close.remedy.entries_posted':
+    'mnemosine entry post <entry_number>  (or mnemosine review for the ones pending approval)',
+  'error.VALIDATION_ERROR.close_check_unknown': 'Unknown close check "{check}". The ones available are: {known}.',
+  'error.VALIDATION_ERROR.close_explain_limit': '--limit must be a positive integer; got {value}.',
+  // iva-ppd-reclass.ts
+  'accounting.vat_reclass.no_pending_account': '{entity} has no account for VAT pending credit (1135)',
+  'accounting.vat_reclass.period_locked': "{period} is 'locked': its information already left the system",
+  'accounting.vat_reclass.period_not_reopened': "{period} is '{status}' and reopening was not requested",
+  'accounting.vat_reclass.already_paid': '{document} is already paid: its VAT is creditable and stays where it is',
+  'accounting.vat_reclass.reclassed_meanwhile': '{entry} was reclassified by another run while this one was working',
+  'accounting.vat_reclass.period_left_open': '{period} could not be closed again: {reason}',
+  // account-roles-backfill.ts
+  'accounting.role_backfill.no_user_to_seed': '{entity}: the tenant {tenant} has no active user who can sign the new accounts.',
+  'accounting.role_backfill.no_user_to_change': '{entity}: the tenant {tenant} has no active user to sign the change.',
+  'accounting.role_backfill.already_mapped': '{entity}: the role {role} was already mapped; it was left alone.',
+  'accounting.role_backfill.changed_since_census': '{entity}: the role {role} changed since the census; it was left alone.',
+  // the period of a run: `run` is the engine that asked for it
+  'error.VALIDATION_ERROR.run_period_not_of_entity':
+    'The fiscal period {period} does not exist or is not of this entity. The {run, select, depreciation {depreciation} prepaid_amortization {prepaid amortization} deferred_revenue {deferred revenue recognition} benefit_accruals {benefit accrual} other {{run}}} run does not cross entities.',
+  // ---- end of MNE-001-1226 ----
   // ---- MNE-001-873 · an account states its cash-flow activity, account-service.ts (issue #1067) ----
   'error.VALIDATION_ERROR.account_cash_flow_activity_unknown':
     'Unknown cash-flow activity "{value}": one of {known}, or empty to go back to the rule by category.',
