@@ -3,7 +3,8 @@ import { bootstrapTenant } from '../ai/context.js';
 import { currentTenant } from '../database/connection.js';
 import { declareRisk, gateMutation } from './kernel/risk.js';
 import { CliError, describeCommand, ExitCode, exitCodeFor, optionByKey } from './kernel/index.js';
-import { t } from '../i18n/index.js';
+import { getLanguage, t } from '../i18n/index.js';
+import { textIn } from '../utils/errors.js';
 import {
   barrerEntregasVencidas,
   TOPE_POR_INQUILINO,
@@ -175,7 +176,7 @@ Examples:
         tenantId,
         limite,
         marchaSeca: soloCenso,
-        traza: opts.json ? undefined : (l) => say(`  ${c.dim(l)}`),
+        traza: opts.json ? undefined : (l) => say(`  ${c.dim(textIn(l, getLanguage()))}`),
       });
 
       if (opts.json) {

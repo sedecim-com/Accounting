@@ -2,9 +2,8 @@ import type { Request, RequestHandler, Response } from 'express';
 import {
   conLlave,
   hashDeCarga,
-  ConflictoDeIdempotencia,
 } from '../../../services/idempotency/idempotency-store.js';
-import { ConflictError, ValidationError } from '../../../utils/errors.js';
+import { ValidationError } from '../../../utils/errors.js';
 import { logger } from '../../../utils/logger.js';
 import { safeErrorLog } from '../../../utils/safe-error-log.js';
 
@@ -358,7 +357,7 @@ export function bajoLlaveDeIdempotencia(): RequestHandler {
 
         // Nada se respondió todavía, así que el error es de la LLAVE y no del
         // acto: el reuso de llave es 409 con el motivo del almacén.
-        next(err instanceof ConflictoDeIdempotencia ? new ConflictError(err.message) : err);
+        next(err);
       });
   };
 }

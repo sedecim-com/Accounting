@@ -1,6 +1,7 @@
 import { query, withTenant, withTransaction } from '../../database/connection.js';
 import { deliverWebhook } from './webhook-service.js';
-import { politicaDe, veredicto, MUERTA_PREFIJO } from './politica-reintento.js';
+import { politicaDe, veredicto } from './politica-reintento.js';
+import type { KeyedText } from '../../utils/errors.js';
 import type { WebhookSubscription, WebhookDelivery } from '../../types/index.js';
 
 // ============================================================
@@ -96,7 +97,7 @@ export interface OpcionesBarrido {
   /** Enumera lo vencido sin reclamar, sin entregar y sin escribir nada. */
   marchaSeca?: boolean;
   /** Traza legible por entrega; el comando la conecta a su salida. */
-  traza?: (linea: string) => void;
+  traza?: (linea: KeyedText) => void;
 }
 
 interface FilaTrabajo {
@@ -305,10 +306,16 @@ export async function barrerEntregasVencidas(
             muerta: moriria,
             error: null,
           });
-          traza(
-            `[marcha seca] ${f.id} ${f.event} intento ${proximo}/${politica.maxIntentos}` +
-              (moriria ? ' → moriría en este intento' : '')
-          );
+          traza({
+            key: 'platform.sweep.trace.rehearsed',
+            params: {
+              id: f.id,
+              event: f.event,
+              attempt: String(proximo),
+              max: String(politica.maxIntentos),
+              last: moriria ? 'yes' : 'no',
+            },
+          });
         }
         return;
       }
@@ -343,7 +350,7 @@ export async function barrerEntregasVencidas(
             muerta: false,
             error: causa,
           });
-          traza(`no se pudo procesar: ${t.id} ${t.event} — ${causa}`);
+          traza({ key: 'platform.sweep.trace.not_processed', params: { id: t.id, event: t.event, cause: causa } });
           continue;
         }
         const fin = await leerDesenlace(t.id, tenantId);
@@ -365,12 +372,15 @@ export async function barrerEntregasVencidas(
           error: fin?.error_message ?? null,
         });
 
-        traza(
-          muerta
-            ? `${MUERTA_PREFIJO}: ${t.id} ${t.event} tras ${fin?.attempt_count ?? '?'} intento(s)`
-            : `${estado === 'success' ? 'entregada' : 'reintentable'}: ${t.id} ${t.event} ` +
-              `(intento ${fin?.attempt_count ?? '?'})`
-        );
+        traza({
+          key: 'platform.sweep.trace.outcome',
+          params: {
+            outcome: muerta ? 'dead' : estado === 'success' ? 'delivered' : 'retryable',
+            id: t.id,
+            event: t.event,
+            attempts: String(fin?.attempt_count ?? '?'),
+          },
+        });
       }
     });
   }

@@ -1,3 +1,5 @@
+import type { KeyedText } from '../../../utils/errors.js';
+
 // ============================================================
 // INTEGRATION ADAPTER INTERFACE
 // Every external integration (PAC, Stripe, Plaid, etc.)
@@ -13,7 +15,8 @@ export interface AdapterContext {
 export interface AdapterHealthCheck {
   healthy: boolean;
   latencyMs?: number;
-  error?: string;
+  /** Prose, or a key the surface renders in its reader's language. */
+  error?: string | KeyedText;
   metadata?: Record<string, unknown>;
 }
 

@@ -75,31 +75,31 @@ export interface ParDeMonedas {
 export function exigirPar(par: string): ParDeMonedas {
   const partes = par.toUpperCase().split(/[/:.-]/);
   if (partes.length !== 2 || !partes.every((p) => /^[A-Z]{3}$/.test(p))) {
-    throw new ValidationError(
-      `El par "${par}" no se entiende: usa dos códigos ISO 4217 separados por "/", p. ej. USD/MXN.`
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.fx_rate.pair_malformed', params: { pair: par } });
   }
   const [de, a] = partes;
   if (de === a) {
-    throw new ValidationError(`El par "${par}" convierte una moneda a sí misma; el tipo sería 1 por definición.`);
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.fx_rate.pair_same_currency', params: { pair: par } });
   }
   return { de, a };
 }
 
 export function exigirFuente(fuente: string): FuenteDeTipo {
   if (!(FUENTES_DE_TIPO as readonly string[]).includes(fuente)) {
-    throw new ValidationError(
-      `Fuente "${fuente}" desconocida. Las fuentes válidas son: ${FUENTES_DE_TIPO.join(', ')}.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.fx_rate.source_unknown',
+      params: { source: fuente, known: FUENTES_DE_TIPO.join(', ') },
+    });
   }
   return fuente as FuenteDeTipo;
 }
 
 export function exigirTipoDeTasa(tipo: string): TipoDeTasa {
   if (!(TIPOS_DE_TASA as readonly string[]).includes(tipo)) {
-    throw new ValidationError(
-      `Tipo de tasa "${tipo}" desconocido. Los tipos válidos son: ${TIPOS_DE_TASA.join(', ')}.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.fx_rate.type_unknown',
+      params: { type: tipo, known: TIPOS_DE_TASA.join(', ') },
+    });
   }
   return tipo as TipoDeTasa;
 }
@@ -212,10 +212,10 @@ export async function verTipo(
     const names = published.rows.map((f) => f.source).join(', ');
     throw new AccountingError(
       'FX_AMBIGUOUS_SOURCE',
-      `Hay más de un tipo ${par.de}/${par.a} publicado para ${fecha}: ${names}. No elijo por ti ` +
-        'cuál vale —eso es criterio fiscal— y tampoco quiero contestarte el que la base lea ' +
-        `primero, que cambia solo. Pide uno con --source <${names.replace(/, /g, '|')}>, o fija ` +
-        'la política fuente_tipo_cambio con mnemosine pending.',
+      {
+        key: 'error.FX_AMBIGUOUS_SOURCE',
+        params: { from: par.de, to: par.a, date: fecha, sources: names, options: names.replace(/, /g, '|') },
+      },
       { par: `${par.de}/${par.a}`, fecha, fuentes: published.rows.map((f) => f.source) }
     );
   }
@@ -259,17 +259,15 @@ export async function fijarTipo(entrada: EntradaFijar): Promise<RenglonTipoDeCam
   try {
     tasa = new Decimal(entrada.tasa);
   } catch {
-    throw new ValidationError(`El tipo de cambio "${entrada.tasa}" no es un número.`);
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.fx_rate.not_a_number', params: { rate: entrada.tasa } });
   }
   if (!tasa.isFinite() || tasa.lte(0)) {
-    throw new ValidationError(`El tipo de cambio "${entrada.tasa}" debe ser un número positivo.`);
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.fx_rate.not_positive', params: { rate: entrada.tasa } });
   }
   // DECIMAL(19,10): más decimales se rechazan en vez de dejarse redondear en
   // silencio — la conversión del mayor se verifica contra la tasa GUARDADA.
   if (tasa.decimalPlaces() > 10) {
-    throw new ValidationError(
-      `El tipo de cambio "${entrada.tasa}" trae más de 10 decimales; la columna es DECIMAL(19,10).`
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.fx_rate.too_fine', params: { rate: entrada.tasa } });
   }
 
   const rateType = entrada.rateType ?? 'spot';
@@ -291,11 +289,16 @@ export async function fijarTipo(entrada: EntradaFijar): Promise<RenglonTipoDeCam
     // unique_violation de la 057: la fila ya existe. Sustituir un tipo NO es
     // volver a fijarlo: `fx rate correct` (fase 3) es el camino con rastro.
     if ((err as { code?: string }).code === '23505') {
-      throw new ConflictError(
-        `Ya hay un tipo ${entrada.par.de}/${entrada.par.a} de la fuente ${entrada.fuente} ` +
-          `(${rateType}) para ${entrada.fecha}. Un tipo publicado no se pisa; si es un error, ` +
-          'el camino con rastro es fx rate correct (fase 3).'
-      );
+      throw new ConflictError({
+        key: 'error.RESOURCE_ALREADY_EXISTS.fx_rate',
+        params: {
+          from: entrada.par.de,
+          to: entrada.par.a,
+          source: entrada.fuente,
+          type: rateType,
+          date: entrada.fecha,
+        },
+      });
     }
     throw err;
   }
@@ -330,11 +333,10 @@ export async function tipoParaConversion(
   if (!fuente) {
     // Cerrado al declarar: un valor de política que este lector no conoce no
     // se adivina — se acusa, igual que una fuente sin tipo.
-    throw new AccountingError(
-      'FX_POLITICA_DESCONOCIDA',
-      `La política fuente_tipo_cambio vale "${politica.value}" y este lector solo entiende ` +
-        `${Object.keys(FUENTE_DE_LA_POLITICA).join(', ')}. Corrige la política en mnemosine pending.`
-    );
+    throw new AccountingError('FX_POLITICA_DESCONOCIDA', {
+      key: 'error.FX_POLITICA_DESCONOCIDA.rate_source',
+      params: { value: politica.value, known: Object.keys(FUENTE_DE_LA_POLITICA).join(', ') },
+    });
   }
 
   const directo = await query<{ rate: string }>(
@@ -361,10 +363,10 @@ export async function tipoParaConversion(
 
   throw new AccountingError(
     'FX_SIN_TIPO_DE_LA_FUENTE',
-    `No hay tipo ${par.de}/${par.a} de la fuente ${fuente} para ${fecha}, y la política ` +
-      `fuente_tipo_cambio de este despacho dice ${politica.value}. No uso el de otra fuente ni ` +
-      `el de otra fecha: sería elegir criterio fiscal por ti. Captúralo con ` +
-      `fx rate set ${par.de}/${par.a} ${fecha} <tasa> --source ${fuente}, o cambia la política.`,
+    {
+      key: 'error.FX_SIN_TIPO_DE_LA_FUENTE',
+      params: { from: par.de, to: par.a, source: fuente, date: fecha, policy: politica.value },
+    },
     { par: `${par.de}/${par.a}`, fecha, fuente, politica: politica.value }
   );
 }

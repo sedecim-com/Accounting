@@ -1,8 +1,8 @@
 import { query } from '../../../../database/connection.js';
 import { circuitBreaker, CircuitBreakerOpenError } from '../../base/circuit-breaker.js';
 import { integrationRegistry } from '../../base/registry.js';
-import type { IPacAdapter, AdapterContext } from '../../base/adapter.interface.js';
-import { AccountingError } from '../../../../utils/errors.js';
+import type { IPacAdapter, AdapterContext, AdapterHealthCheck } from '../../base/adapter.interface.js';
+import { AccountingError, AppError } from '../../../../utils/errors.js';
 import { cfdiStampOutcomes } from '../../../../api/rest/middleware/metrics.js';
 import { assertPuedeTimbrar } from './simulacion.js';
 import { finkokAdapter } from './finkok-adapter.js';
@@ -234,7 +234,8 @@ export class PacRouter {
           errors.push({ provider: providerId, error: 'circuit_open' });
           cfdiStampOutcomes.inc({ provider: providerId, outcome: 'circuit_open' });
         } else {
-          errors.push({ provider: providerId, error: (error as Error).message });
+          // One English sentence for every reader, with what each PAC answered in Spanish inside, as before.
+          errors.push({ provider: providerId, error: error instanceof AppError ? error.localized('es') : (error as Error).message });
           cfdiStampOutcomes.inc({ provider: providerId, outcome: 'failure' });
         }
         if (!prefs.auto_failover) throw error;
@@ -280,7 +281,7 @@ export class PacRouter {
    */
   async getAllHealth(ctx: AdapterContext): Promise<Array<{
     providerId: string;
-    health: { healthy: boolean; latencyMs?: number; error?: string };
+    health: AdapterHealthCheck;
     configured: boolean;
   }>> {
     const results = [];

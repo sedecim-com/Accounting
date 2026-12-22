@@ -23,7 +23,8 @@ import {
   optionByKey,
   type Row,
 } from './kernel/index.js';
-import { t, type TranslationKey } from '../i18n/index.js';
+import { getLanguage, t, type TranslationKey } from '../i18n/index.js';
+import { textIn } from '../utils/errors.js';
 
 // ============================================================
 // mnemosine cashflow reconcile · flujo conciliar
@@ -234,7 +235,7 @@ Examples:
 
         // EL RESIDUO SE NOMBRA Y SE CUANTIFICA, y va a stderr para que un csv
         // canalizado siga siendo importable. Nunca se reparte en un renglón.
-        if (c.aviso) warn(c.aviso);
+        if (c.aviso) warn(c.aviso.map((part) => textIn(part, getLanguage())).join(' '));
         else note(t('report.cashflow_reconcile.ties'));
 
         if (c.candidatos?.length) {

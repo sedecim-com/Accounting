@@ -106,7 +106,7 @@ describe('no es un simulador', () => {
   it('una respuesta sin UUID lanza en vez de inventar un folio', async () => {
     const { t } = transporteFalso({ status: 200, body: '<s:Envelope xmlns:s="x"><s:Body/></s:Envelope>' });
     await expect(new SovosReachcoreAdapter(t).stamp(CFDI, CTX)).rejects.toThrow(
-      /sin UUID o sin XML timbrado/
+      /no UUID or no stamped XML/
     );
   });
 
@@ -189,7 +189,7 @@ describe('lectura de la respuesta', () => {
   it('a rejection message reaches the error with its accents decoded', async () => {
     const { t } = transporteFalso({ status: 200, body: conError('203', 'El c&#243;digo&#10;postal no existe') });
     await expect(new SovosReachcoreAdapter(t).stamp(CFDI, CTX)).rejects.toThrow(
-      'Sovos rechazó el comprobante (203): El código\npostal no existe'
+      'Sovos rejected the document (203): El código\npostal no existe'
     );
   });
 
@@ -198,7 +198,7 @@ describe('lectura de la respuesta', () => {
       status: 200,
       body: conError('311', 'Comprobante timbrado previamente. El hash de la cadena original, ya fue timbrado previamente'),
     });
-    await expect(new SovosReachcoreAdapter(t).stamp(CFDI, CTX)).rejects.toThrow(/NO retimbrar/);
+    await expect(new SovosReachcoreAdapter(t).stamp(CFDI, CTX)).rejects.toThrow(/Do NOT stamp it again/);
   });
 
   it('el 311 explica por dónde recuperar el folio previo', async () => {
@@ -226,10 +226,10 @@ describe('lectura de la respuesta', () => {
 
   it('una ApiKey inválida se distingue de un comprobante rechazado', async () => {
     const { t } = transporteFalso({ status: 200, body: conError('101', 'API Key no válida') });
-    await expect(new SovosReachcoreAdapter(t).stamp(CFDI, CTX)).rejects.toThrow(/rechazó la ApiKey/);
+    await expect(new SovosReachcoreAdapter(t).stamp(CFDI, CTX)).rejects.toThrow(/refused the ApiKey/);
 
     const otro = transporteFalso({ status: 200, body: conError('203', 'Estructura inválida contra Anexo 20') });
-    await expect(new SovosReachcoreAdapter(otro.t).stamp(CFDI, CTX)).rejects.toThrow(/rechazó el comprobante \(203\)/);
+    await expect(new SovosReachcoreAdapter(otro.t).stamp(CFDI, CTX)).rejects.toThrow(/rejected the document \(203\)/);
   });
 });
 
@@ -247,14 +247,14 @@ describe('credenciales', () => {
     credenciales.actual = { apiKeyEnv: 'SOVOS_API_KEY_TEST', environment: 'uat' };
     const { t } = transporteFalso({ status: 200, body: TIMBRE_OK });
     await expect(new SovosReachcoreAdapter(t).stamp(CFDI, CTX)).rejects.toThrow(
-      /SOVOS_API_KEY_TEST está vacía/
+      /SOVOS_API_KEY_TEST is empty/
     );
   });
 
   it('sin configurar, lo dice: no intenta con una llave vacía', async () => {
     credenciales.actual = null;
     const { t } = transporteFalso({ status: 200, body: TIMBRE_OK });
-    await expect(new SovosReachcoreAdapter(t).stamp(CFDI, CTX)).rejects.toThrow(/no está configurado/);
+    await expect(new SovosReachcoreAdapter(t).stamp(CFDI, CTX)).rejects.toThrow(/is not configured/);
   });
 
   it('configure exige un ambiente conocido', async () => {
@@ -339,7 +339,7 @@ describe('la llave privada no se entrega: las dos vías prohibidas', () => {
     });
     await expect(
       new SovosReachcoreAdapter(t).cancel({ uuid: 'U-1', rfcEmisor: 'AAA010101AAA', reason: '02' }, CTX)
-    ).rejects.toMatchObject({ code: 'PAC_ERROR', message: 'Sovos rechazó la cancelación: UUID no encontrado' });
+    ).rejects.toMatchObject({ code: 'PAC_ERROR', message: 'Sovos rejected the cancellation: UUID no encontrado' });
   });
 
   it('el motivo 01 exige el folio que sustituye', async () => {
@@ -349,7 +349,7 @@ describe('la llave privada no se entrega: las dos vías prohibidas', () => {
         { uuid: 'U-1', rfcEmisor: 'AAA010101AAA', reason: '01' },
         CTX
       )
-    ).rejects.toThrow(/motivo 01 exige/);
+    ).rejects.toThrow(/Reason 01 requires/);
   });
 });
 

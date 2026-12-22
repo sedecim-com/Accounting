@@ -1,0 +1,22 @@
+{
+  "a simulated provider in production": "El proveedor de timbrado \"finkok\" es una simulación: fabrica el UUID y el sello, no los emite el SAT. Guardar ese folio como real dejaría facturas que el sistema da por timbradas y la autoridad desconoce. En producción no se puede habilitar: configura un PAC real (ver docs/pac-proveedores.md).",
+  "a simulated provider elsewhere": "El proveedor de timbrado \"finkok\" es una simulación: fabrica el UUID y el sello, no los emite el SAT. Guardar ese folio como real dejaría facturas que el sistema da por timbradas y la autoridad desconoce. Para pruebas locales: CFDI_PERMITIR_SIMULACION=true, y el folio quedará marcado como simulado, nunca como timbrado.",
+  "a configuration with no key": "Sovos necesita apiKey, o apiKeyEnv con el nombre de la variable de entorno que la contiene.",
+  "a configuration with an unknown environment": "Ambiente \"prod\" desconocido: usa 'uat' (oat.reachcore.com) o 'production' (go.reachcore.com).",
+  "a configuration whose variable is empty": "La variable de entorno MNE_733_UNSET_VARIABLE está vacía. Las API keys de Sovos NO son recuperables desde su portal: si se pierde, hay que generar otra.",
+  "a rejection that is bare text": "Sovos rechazó el comprobante: Closed for the night",
+  "a rejection with its code": "Sovos rechazó el comprobante (203): Bad structure",
+  "a rejection with no message": "Sovos rechazó el comprobante (203): error sin mensaje",
+  "a key the provider refuses": "Sovos rechazó la ApiKey (101): Bad structure",
+  "a document already stamped": "Sovos ya timbró este comprobante (311): Bad structure. NO retimbrar: recupera el folio con GET /api/rest/Timbre/Get?rfcEmisor=…&serie=…&folio=… o por folioOperacion.",
+  "an answer with no stamp": "Sovos respondió 200 sin UUID o sin XML timbrado. No se fabrica un folio: revisa el contrato del servicio (targetNamespace del WSDL) antes de reintentar.",
+  "an envelope over the limit": "El sobre SOAP mide 10.00 MB y Sovos rechaza más de 10 MB (el límite es del sobre completo, no sólo del XML).",
+  "a tenant with no configuration": "Sovos no está configurado para este inquilino. Configúralo con las credenciales del portal de Sovos Reachcore.",
+  "a stored variable that is empty": "La variable de entorno MNE_733_UNSET_VARIABLE está vacía: sin ApiKey no se puede timbrar.",
+  "a stored configuration with no key": "Falta la ApiKey de Sovos.",
+  "reason 01 with no replacement": "El motivo 01 exige el UUID del comprobante que sustituye.",
+  "a cancellation refused": "Sovos rechazó la cancelación: Bad structure",
+  "a balance that cannot be read": "Sovos devolvió 503 al consultar saldos.",
+  "a connection test with a refused key": "ApiKey inválida (401)",
+  "a connection test with no configuration": "Sovos no está configurado para este inquilino. Configúralo con las credenciales del portal de Sovos Reachcore."
+}

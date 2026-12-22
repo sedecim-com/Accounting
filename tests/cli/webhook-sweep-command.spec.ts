@@ -270,13 +270,16 @@ describe('the sweep prints by key through stdout', () => {
 
   it('the census writes the sandbox note, the verdict, the summary and the frozen warning, nothing through console', async () => {
     mockBarrido.mockImplementation(async (o: Parameters<typeof barrerEntregasVencidas>[0]) => {
-      o?.traza?.('delivery d1 → 500, 100% %s');
+      o?.traza?.({
+        key: 'platform.sweep.trace.not_processed',
+        params: { id: 'd1', event: 'invoice.paid', cause: '500, 100% %s' },
+      });
       return { ...resultadoVacio, vencidas: 3, reintentables: 1, muertas: 1, congeladas: 2 };
     });
     const { out, err } = await run('-t', 'tenant-a', '--idempotency-key', 'k1');
     expect(out).toBe(
       "sandbox: nothing was sent. A webhook has no test endpoint — the URL is the customer's. Add --live to actually retry.\n" +
-        '  delivery d1 → 500, 100% %s\n' +
+        '  could not be processed: d1 invoice.paid — 500, 100% %s\n' +
         '\n' +
         '  Would sweep: tenants 1 · due 3 · delivered 0 · retryable 1 · dead 1 · frozen 2\n' +
         '  2 due deliver(ies) belong to DISABLED subscriptions and were left untouched — neither retried nor killed.\n' +
@@ -346,10 +349,17 @@ describe('the sweep prints by key through stdout', () => {
   it('under es-MX the same lines come out in Spanish, through stdout', async () => {
     setLanguage('es');
     try {
-      mockBarrido.mockResolvedValue({ ...resultadoVacio, vencidas: 4, muertas: 2, congeladas: 2 });
+      mockBarrido.mockImplementation(async (o: Parameters<typeof barrerEntregasVencidas>[0]) => {
+        o?.traza?.({
+          key: 'platform.sweep.trace.outcome',
+          params: { outcome: 'dead', id: 'd1', event: 'invoice.paid', attempts: '5' },
+        });
+        return { ...resultadoVacio, vencidas: 4, muertas: 2, congeladas: 2 };
+      });
       const { out } = await run('-t', 'tenant-a', '--live', '-y');
       expect(out).toBe(
-        '\n' +
+        '  ENTREGA MUERTA: d1 invoice.paid tras 5 intento(s)\n' +
+          '\n' +
           '  Se barrió: despachos 1 · vencidas 4 · entregadas 0 · reintentables 0 · muertas 2 · congeladas 2\n' +
           '  2 entregas vencidas pertenecen a suscripciones DESACTIVADAS y se dejaron intactas: ni se reintentaron ni se mataron.\n' +
           '  2 entregas agotaron sus intentos y ahora están MUERTAS: no se volverán a reintentar. Sus ids están en las ' +
