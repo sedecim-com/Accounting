@@ -7,7 +7,7 @@ import { resolveReviewer } from '../ai/draft-service.js';
 import { withTransaction } from '../database/connection.js';
 import { DepreciationMethod } from '../types/index.js';
 import { MACRS_CLASSES } from '../services/assets/depreciation-math.js';
-import { createAssetClass, LISR_ART_33_NAMES } from '../services/assets/asset-class-create.js';
+import { createAssetClass } from '../services/assets/asset-class-create.js';
 import {
   AUTOMOBILE_KINDS,
   crearActivo,
@@ -997,9 +997,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
   optionByKey(categoryCreate, '--asset-account <codeOrId>', 'help.asset.category.create.option.asset_account', { mandatory: true });
   optionByKey(categoryCreate, '--accum-account <codeOrId>', 'help.asset.category.create.option.accum_account', { mandatory: true });
   optionByKey(categoryCreate, '--expense-account <codeOrId>', 'help.asset.category.create.option.expense_account', { mandatory: true });
-  optionByKey(categoryCreate, '--lisr-rate <fraction>', 'help.asset.category.create.option.lisr_rate', {
-    params: { fractions: LISR_ART_33_NAMES.join(', ') },
-  });
+  optionByKey(categoryCreate, '--lisr-rate <fraction>', 'help.asset.category.create.option.lisr_rate');
   optionByKey(categoryCreate, '--macrs-class <class>', 'help.asset.category.create.option.macrs_class', { params: macrsClasses });
   optionByKey(categoryCreate, '--non-depreciable', 'help.asset.category.create.option.non_depreciable');
   optionByKey(categoryCreate, '--dry-run', 'cli.flag.dry_run');
@@ -1010,7 +1008,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
     remote: 'server',
     fileOutputs: ['output'],
   });
-  categoryCreate.addHelpText('after', () => `\n${t('help.asset.category.create.footer')}\n`);
+  categoryCreate.addHelpText('after', () => `\n${t('help.asset.category.create.footer')}\n\n${t('help.asset.category.create.lisr_fractions')}\n`);
   categoryCreate.action((name: string, opts: CategoryCreateOpts, cmd: Command) =>
     run(async () => {
       const { dryRun } = gateMutation(cmd, opts as unknown as Record<string, unknown>);

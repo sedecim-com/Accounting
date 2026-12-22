@@ -314,8 +314,6 @@ describe('the flags the catalog names', () => {
     for (const flag of ['--asset-account', '--accum-account', '--expense-account']) {
       expect(find('asset category create').options.find((o) => o.long === flag)?.mandatory, flag).toBe(true);
     }
-    expect(find('asset category create').options.find((o) => o.long === '--lisr-rate')?.description)
-      .toContain('deferred_charges, preoperative_expenses, deferred_expenses');
     expect(risks.get('asset category create')).toMatchObject({ risk: 'escritura', agentAllowed: false });
     expect(risks.get('asset category create')?.writes).toBe('asset_categories (one class) + audit_log; no journal entry');
   });

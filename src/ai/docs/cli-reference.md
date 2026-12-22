@@ -8272,9 +8272,10 @@ Commands:
                                  Mexican books, MACRS classes of IRS Pub. 946
                                  Table B-1 for a United States entity
   create|crear [options] <name>  Create an asset class the seed does not have
-                                 (an intangible, an improvement): its useful
-                                 life and its three accounts; the monthly run
-                                 depreciates or amortises its assets
+                                 (an intangible, an improvement, the machinery
+                                 of your activity): its useful life and its
+                                 three accounts; the monthly run depreciates or
+                                 amortises its assets
   help [command]                 display help for command
 ```
 
@@ -8310,9 +8311,9 @@ Examples:
 ```
 Usage: mnemosine asset category create|crear [options] <name>
 
-Create an asset class the seed does not have (an intangible, an improvement):
-its useful life and its three accounts; the monthly run depreciates or amortises
-its assets
+Create an asset class the seed does not have (an intangible, an improvement, the
+machinery of your activity): its useful life and its three accounts; the monthly
+run depreciates or amortises its assets
 
 Arguments:
   name                                     the class name, unique in the entity; asset create --category finds it by it
@@ -8332,7 +8333,7 @@ Options:
   --asset-account <codeOrId>               account the cost of its assets sits in: a code or an id of this entity
   --accum-account <codeOrId>               accumulated depreciation or amortisation account: a code or an id
   --expense-account <codeOrId>             depreciation or amortisation expense account: a code or an id
-  --lisr-rate <fraction>                   Mexican books: the LISR art. 33 maximum rate the class carries, read from the law in force: deferred_charges, preoperative_expenses, deferred_expenses. Without it the class runs on its useful life under either base
+  --lisr-rate <fraction>                   Mexican books: the LISR fraction (art. 33, 34 or 35) whose maximum rate the class carries, by one of the names listed below. Without it the class runs on its useful life under either base
   --macrs-class <class>                    United States: the MACRS class (3-year, 5-year, 7-year, 10-year, 15-year, 20-year) an asset on MACRS takes from the class when it types none
   --non-depreciable                        land, which is not depreciated: the class and its assets carry no life, no tax rate and no MACRS class, and the monthly run leaves them out; it still names its three accounts
   --dry-run                                compute and show the full effect; write nothing and call nothing external
@@ -8346,8 +8347,58 @@ Examples:
     mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150
   The same class at the LISR art. 33 fr. III maximum (15 %), rehearsed:
     mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run
+  The machinery of a mine, at the maximum rate of its activity (LISR art. 35 fr. VIII):
+    mnemosine asset category create "Maquinaria de mina" --life-months 120 --asset-account 1260 --accum-account 1290 --expense-account 6140 --lisr-rate machinery_mining_and_road_transport
   Land, which is not depreciated:
     mnemosine asset category create Terrenos --non-depreciable --asset-account 1250 --accum-account 1290 --expense-account 6140
+
+Fractions --lisr-rate takes. Each maximum rate is read from the law in force:
+  Art. 33, deferred expenses and charges:
+    deferred_charges                          fr. I: deferred charges
+    preoperative_expenses                     fr. II: outlays of preoperative periods
+    deferred_expenses                         fr. III: royalties, technical assistance and other deferred expenses
+  Art. 34, by kind of good:
+    historic_buildings                        fr. I, a): buildings declared monuments, with the restoration certificate of the INAH or the INBA
+    buildings                                 fr. I, b): other constructions, with their installations and improvements, those on a mining lot too
+    train_fuel_pumps                          fr. II, a): pumps that supply fuel to trains
+    railway_tracks                            fr. II, b): railway tracks
+    rolling_stock                             fr. II, c): railway cars, locomotives and motor cars
+    track_machinery                           fr. II, d): machinery that levels, lifts or repairs railway tracks
+    railway_signalling                        fr. II, e): railway communication, signalling and remote control
+    office_furniture                          fr. III: office furniture and equipment
+    vessels                                   fr. IV: vessels
+    crop_dusting_aircraft                     fr. V, a): aircraft for crop dusting
+    aircraft                                  fr. V, b): other aircraft
+    vehicles                                  fr. VI: cars, buses, trucks, tractor units, forklifts and trailers
+    computers                                 fr. VII: computers, servers, printers and network hubs
+    dies_and_tools                            fr. VIII: dies, punches, moulds and tooling
+    livestock_and_plants                      fr. IX: livestock and plants
+    telephone_towers_and_cables               fr. X, a): telephone towers and cables, except fibre optic
+    telephone_radio_systems                   fr. X, b): telephone radio systems, microwave towers and waveguides
+    telephone_transmission                    fr. X, c): transmission equipment: multiplexers, concentrators and routers
+    telephone_switching                       fr. X, d): switching equipment of the telephone exchange, not electromechanical
+    telephone_other                           fr. X, e): other telephone equipment
+    satellite_space_segment                   fr. XI, a): the satellite and its equipment in space
+    satellite_ground_equipment                fr. XI, b): satellite equipment on the ground
+    accessibility_adaptations                 fr. XII: adaptations that give people with a disability access to the premises
+    renewable_energy                          fr. XIII: generation from renewable sources or efficient cogeneration, kept in operation at least 5 years after the year it is deducted
+    bicycles_and_electric_motorcycles         fr. XIV: bicycles, and motorcycles run on rechargeable batteries
+    real_estate_usufruct                      fr. XV: the right of usufruct over real estate
+  Art. 35, other machinery and equipment, by the activity it is used in; with two or more activities, the one with more income in the year before:
+    machinery_electricity_and_milling         fr. I: electricity; grain milling; sugar; edible oils; sea, river and lake transport
+    machinery_primary_metal_and_tobacco       fr. II: metal from a first process; tobacco products; products of natural coal
+    machinery_paper                           fr. III: pulp, paper and similar products
+    machinery_metal_products_and_food         fr. IV: motor vehicles and their parts; railways and ships; metal products, machinery and instruments; food and drink other than fr. I
+    machinery_leather_and_chemicals           fr. V: leather; chemicals, petrochemicals and pharmaceuticals; rubber and plastic; printing
+    machinery_electric_transport_and_oil      fr. VI: electric transport; fixed infrastructure, platforms and vessels for hydrocarbons
+    machinery_textiles                        fr. VII: textiles and clothing
+    machinery_mining_and_road_transport       fr. VIII: mining, except what fr. II covers; aircraft building; road transport of freight and passengers
+    machinery_air_transport_and_broadcasting  fr. IX: air transport; telegraph, radio and television transmission
+    machinery_restaurants                     fr. X: restaurants
+    machinery_construction_and_farming        fr. XI: construction; farming, livestock, forestry and fishing
+    machinery_research                        fr. XII: used directly in the research of new products or the development of technology in Mexico
+    machinery_computer_components             fr. XIII: magnetic components for hard disks and electronic cards for computers
+    machinery_other                           fr. XIV: any other activity; the class the seed gives machinery
 ```
 
 ## `mnemosine inventory` (alias: inventario)

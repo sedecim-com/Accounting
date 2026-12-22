@@ -57,12 +57,26 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
     'income_tax.investment_cap.automobile',
     'income_tax.investment_cap.electric_automobile',
   ]),
-  // LISR art. 33 fr. I-III, read when `asset category create` gives a class its rate (MNE-001-887, migration 392).
-  ...MX('src/services/assets/asset-class-create.ts', [
+  // LISR arts. 33-35, read when `asset category create` gives a class its rate (MNE-001-887 and 1231, migrations 392 and 416).
+  ...MX('src/services/assets/lisr-max-rates.ts', [
     'income_tax.amortization_max_rate.deferred_charges',
     'income_tax.amortization_max_rate.preoperative_expenses',
     'income_tax.amortization_max_rate.deferred_expenses',
   ]),
+  ...MX('src/services/assets/lisr-max-rates.ts', [
+    'historic_buildings', 'train_fuel_pumps', 'railway_tracks',
+    'rolling_stock', 'track_machinery', 'railway_signalling',
+    'vessels', 'crop_dusting_aircraft', 'aircraft',
+    'livestock_and_plants', 'telephone_towers_and_cables', 'telephone_radio_systems',
+    'telephone_transmission', 'telephone_switching', 'telephone_other',
+    'satellite_space_segment', 'satellite_ground_equipment', 'accessibility_adaptations',
+    'renewable_energy', 'bicycles_and_electric_motorcycles', 'real_estate_usufruct',
+    'machinery_electricity_and_milling', 'machinery_primary_metal_and_tobacco', 'machinery_paper',
+    'machinery_metal_products_and_food', 'machinery_leather_and_chemicals', 'machinery_electric_transport_and_oil',
+    'machinery_textiles', 'machinery_mining_and_road_transport', 'machinery_air_transport_and_broadcasting',
+    'machinery_restaurants', 'machinery_construction_and_farming', 'machinery_research',
+    'machinery_computer_components',
+  ].map((c) => `income_tax.depreciation_max_rate.${c}`)),
   // LISR art. 93: exempt caps and the overtime share; LFT art. 66.
   ...MX('src/services/payroll/mx/isr-exemption.ts', [
     'income_tax.exempt_cap.aguinaldo_uma',

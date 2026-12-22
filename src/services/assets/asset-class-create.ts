@@ -6,6 +6,7 @@ import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { legalParameterAt } from '../jurisdiction/legal-parameters.js';
 import { DepreciationMethod } from '../../types/index.js';
 import { macrsTableOf } from './depreciation-math.js';
+import { LISR_MAX_RATES, LISR_RATE_NAMES } from './lisr-max-rates.js';
 import { refuseUnitsOfProduction, stratumOfEntity, vidaUtilCoherente } from './asset-service.js';
 
 // ============================================================
@@ -25,40 +26,19 @@ import { refuseUnitsOfProduction, stratumOfEntity, vidaUtilCoherente } from './a
 //
 // LAND (part 2, migration 401). `nonDepreciable` is a class with no life:
 // land is not depreciated (IAS 16, in the IFRS manual of the corpus). It
-// takes no life, method, art. 33 rate or MACRS class, and refuses any typed,
+// takes no life, method, LISR rate or MACRS class, and refuses any typed,
 // naming them; it still names its three accounts, because 003 requires them
 // on every asset (the run never posts to the last two). Its assets are
 // registered with no life and the monthly run leaves them out.
 //
 // THE LAW OF THE CLASS FOLLOWS THE ENTITY'S, as the seed does. A Mexican class
-// may carry a maximum rate of LISR art. 33 fr. I-III, read from
-// `legal_parameters` (392), never typed; a United States class its MACRS
-// class (IRS Pub. 946, Table A-1). Each is refused by key on the other law.
+// may carry a maximum rate of LISR arts. 33, 34 or 35, named by its fraction
+// (lisr-max-rates.ts) and read from `legal_parameters`, never typed; a United
+// States class its MACRS class (IRS Pub. 946, Table A-1). Each is refused by
+// key on the other law. The seed gives machinery art. 35 fr. XIV, the residual
+// fraction: a firm whose activity has its own creates its class here
+// (MNE-001-1231), and the classes and assets it already has keep their rate.
 // ============================================================
-
-/**
- * The fractions of LISR art. 33 that are a dated figure (392). Fr. IV, a
- * concession, is one over its years and is not loaded. Which fraction fits
- * an outlay is the administrator's reading of art. 32, so it is typed, never
- * inferred.
- */
-export const LISR_ART_33_RATES = {
-  deferred_charges: {
-    key: 'income_tax.amortization_max_rate.deferred_charges',
-    basis: 'LISR art. 33, fr. I: deferred charges',
-  },
-  preoperative_expenses: {
-    key: 'income_tax.amortization_max_rate.preoperative_expenses',
-    basis: 'LISR art. 33, fr. II: outlays of preoperative periods',
-  },
-  deferred_expenses: {
-    key: 'income_tax.amortization_max_rate.deferred_expenses',
-    basis: 'LISR art. 33, fr. III: royalties, technical assistance and other deferred expenses',
-  },
-} as const;
-
-export type LisrArt33Rate = keyof typeof LISR_ART_33_RATES;
-export const LISR_ART_33_NAMES = Object.keys(LISR_ART_33_RATES) as LisrArt33Rate[];
 
 export interface NewAssetClass {
   name: string;
@@ -70,11 +50,11 @@ export interface NewAssetClass {
   assetAccount: string;
   accumulatedAccount: string;
   expenseAccount: string;
-  /** Mexican books only: the fraction of LISR art. 33 whose maximum rate the class carries. */
+  /** Mexican books only: the fraction of LISR arts. 33-35 whose maximum rate the class carries (LISR_RATE_NAMES). */
   lisrRate?: string;
   /** United States only: the MACRS class an asset on MACRS takes from the class. */
   macrsClass?: string;
-  /** 'YYYY-MM-DD' the art. 33 rate is read on; today (UTC) when omitted. */
+  /** 'YYYY-MM-DD' the LISR rate is read on; today (UTC) when omitted. */
   asOf?: string;
   /** Land: no life, no rate, no run (401). */
   nonDepreciable?: boolean;
@@ -92,7 +72,7 @@ export interface CreatedAssetClass {
   macrs_class: string | null;
   /** The codes of the three accounts. */
   accounts: { asset: string; accumulated: string; expense: string };
-  /** True on Mexican books when no art. 33 rate was given, so the tax base runs on the useful life. */
+  /** True on Mexican books when no LISR rate was given, so the tax base runs on the useful life. */
   without_lisr_rate: boolean;
   non_depreciable: boolean;
 }
@@ -156,14 +136,14 @@ export async function createAssetClass(
       if (stratum !== 'MX') {
         throw new ValidationError({ key: 'error.VALIDATION_ERROR.asset.class_lisr_rate_not_mx' }, 'lisr_rate');
       }
-      const fraction = LISR_ART_33_RATES[input.lisrRate as LisrArt33Rate] as (typeof LISR_ART_33_RATES)[LisrArt33Rate] | undefined;
+      const fraction = LISR_MAX_RATES.get(input.lisrRate);
       if (fraction === undefined) {
         throw new ValidationError(
-          { key: 'error.VALIDATION_ERROR.asset.class_lisr_rate_unknown', params: { value: input.lisrRate, known: LISR_ART_33_NAMES.join(', ') } },
+          { key: 'error.VALIDATION_ERROR.asset.class_lisr_rate_unknown', params: { value: input.lisrRate, known: LISR_RATE_NAMES.join(', ') } },
           'lisr_rate'
         );
       }
-      // NOTE: the UTC day is fine here, as in the seed: art. 33 has not changed since 2014.
+      // NOTE: the UTC day is fine here, as in the seed: the last of these rates entered into force in 2022.
       const asOf = input.asOf ?? new Date().toISOString().slice(0, 10);
       maxRate = new Decimal((await legalParameterAt('MX', fraction.key, asOf, client)).value).toFixed(4);
       basis = fraction.basis;
