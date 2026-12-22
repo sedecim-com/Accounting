@@ -1,4 +1,4 @@
-# La llave que firma por otro, y el respaldo que no existe
+# La llave que firma por otro, y el respaldo que hay que hacer completo
 
 Este sistema custodia la e.firma de contribuyentes reales. Es la misma llave que
 firma declaraciones ante el SAT: quien la tiene puede actuar en nombre de una
@@ -8,28 +8,30 @@ delegar. Esta página explica cómo está custodiada, qué queda registrado y qu
 
 ---
 
-## Antes que nada: la brecha abierta más grande
+## Antes que nada: un respaldo tiene tres partes
 
 El libro mayor es físicamente inmutable desde la migración 041 y las dos
 bitácoras críticas son de sólo agregar. Eso es bueno para la integridad y tiene
 una consecuencia incómoda que hay que decir en voz alta:
 
-> **Un error de datos en el mayor no se puede reparar a mano.** La salida sería
-> restaurar de un respaldo, y **hoy no existe ninguna rutina de respaldo ni de
-> restauración en el árbol**.
+> **Un error de datos en el mayor no se puede reparar a mano.** La salida es
+> restaurar de un respaldo.
 
-No hay guion, no hay tarea de `npm`, no hay `pg_dump` en ningún lado.
-Compruébalo:
+`mnemosine backup create` vuelca la base, `mnemosine backup verify <archivo>
+--restore` lo prueba restaurándolo y `mnemosine backup restore` lo pone en una
+base nueva. Nadie lo corre por ti: programarlo es de quien opera. Y el volcado es
+sólo la primera parte:
 
-```bash
-grep -rn "pg_dump\|pg_restore" src scripts docker package.json
-```
+1. **La base**, con `mnemosine backup create`.
+2. **La carpeta de la bóveda** (`VAULT_DIR`, si usas `local-file`), copiada con
+   cada respaldo. Está cifrada.
+3. **Las llaves**, aparte de las otras dos: el archivo de llave de la bóveda y
+   `ENCRYPTION_KEY`, que cifra los datos bancarios.
 
-Quien opere esto **tiene que resolver su propio respaldo de PostgreSQL** —
-snapshots del volumen, *WAL archiving*, lo que su infraestructura permita— antes
-de meter datos que le importen. No es una tarea pendiente de la que ya se ocupa
-alguien: es un hueco del proyecto, y está señalado como tal en
-[`docs/plan-catalogo.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/plan-catalogo.md).
+El manifiesto que acompaña al volcado dice qué backend de bóveda y qué llave, por
+su id, hacen falta para restaurar. No lleva nada de la bóveda. El volcado es un
+punto en el tiempo: el archivado continuo de PostgreSQL (WAL) sigue siendo de tu
+infraestructura.
 
 El resto de esta página describe garantías que sí están implementadas.
 
@@ -45,13 +47,46 @@ comprobable: *un volcado de esta base no contiene la e.firma de nadie*.
 
 La abstracción de bóveda
 ([`src/services/vault/`](https://github.com/sedecim-com/Accounting/blob/main/src/services/vault/types.ts))
-tiene dos implementaciones:
+tiene tres implementaciones, y `VAULT_BACKEND` elige una:
 
+- **`local-file`** — la de producción sin nube. Un archivo por secreto,
+  AES-256-GCM y permisos 600, en `VAULT_DIR`. La llave es otro archivo,
+  `VAULT_KEY_FILE`, que crea el operador con `mnemosine vault key create`: el
+  sistema nunca la crea solo.
 - **`aws-secrets-manager`** — el material vive en AWS; la base guarda el ARN.
-- **`local-dev`** — AES-256-GCM contra un archivo de llave con permisos 600, en
-  un directorio ignorado por git. **Se niega a construirse con
+- **`local-dev`** — sólo para desarrollo: AES-256-GCM con la llave junto a los
+  datos, en un directorio ignorado por git. **Se niega a construirse con
   `NODE_ENV=production`**, y la fábrica también: sin `VAULT_BACKEND` configurado
   en producción, lanza en vez de caer al respaldo local.
+
+`local-file` se niega si el archivo de llave falta, no es una llave, es de otro
+usuario o lo pueden leer otros, y si su carpeta es la de los datos, la contiene o
+está dentro de ella. Lo comprueba en cada uso, no sólo al arrancar. En Windows se
+niega siempre, porque ahí no se pueden comprobar los permisos. Un archivo de
+secreto renombrado, alterado, o uno viejo puesto de vuelta tampoco abre.
+
+Contra qué protege, y contra qué no:
+
+- **Sí:** una copia de la carpeta, de la base o de un respaldo; otro usuario del
+  equipo; una fila copiada de un inquilino a otro.
+- **No:** root, o un programa que corra como el usuario de Mnemosine; ni el robo
+  de un equipo con el disco sin cifrar.
+
+Dos consecuencias que hay que conocer antes de elegirla:
+
+- **Una llave perdida no se recupera.** Los libros quedan intactos y cada
+  credencial se vuelve a cargar. Por eso se guardan dos copias de la llave fuera
+  de línea, nunca junto a los respaldos.
+- **Una revocación borra el archivo, no las copias.** Una copia de la carpeta
+  hecha antes sigue abriendo con la llave de entonces. Sólo deja de abrir cuando
+  se rota la llave (`mnemosine vault key rotate`) y se destruye la anterior: la
+  rotación cifra de nuevo la carpeta en uso y no toca las copias.
+
+`mnemosine doctor` dice qué backend rige, con qué llave, y qué credenciales
+activas no encuentra. Cómo se pone en marcha, se respalda, se restaura y se rota
+está en
+[`docs/RUNBOOK.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/RUNBOOK.md),
+«Secretos».
 
 El contexto (`tenantId`, `entityId`, `kind`) viaja con cada operación y el
 backend **rechaza** una lectura cuya referencia no corresponda a ese contexto.
@@ -349,10 +384,9 @@ reversa no arregla (una carga masiva contra la entidad equivocada, una migració
 que escribió basura) sólo tiene una salida real: **restaurar a un punto anterior
 en el tiempo**.
 
-Eso vuelve al primer apartado de esta página. La rutina de respaldo y
-restauración no existe en el árbol, y hasta que exista, el respaldo de PostgreSQL
-es responsabilidad entera de quien opera. Si estás decidiendo si poner datos
-reales aquí, éste es el párrafo que importa.
+Eso vuelve al primer apartado de esta página: sin un respaldo anterior al error
+no hay a dónde volver, y tomarlo es responsabilidad de quien opera. Si estás
+decidiendo si poner datos reales aquí, éste es el párrafo que importa.
 
 ---
 

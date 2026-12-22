@@ -68,6 +68,8 @@ describe('el ciclo completo: crear, listar, verificar restaurando', () => {
     // respaldo completo que no lo es.
     expect(r.manifiesto.noIncluye.join(' ')).toMatch(/ENCRYPTION_KEY/);
     expect(r.manifiesto.noIncluye.join(' ')).toMatch(/vault/);
+    // MNE-001-969: and it names the vault of this environment, which has no key to name.
+    expect(r.manifiesto.vault).toEqual({ backend: process.env.VAULT_BACKEND || 'local-dev', keyId: null });
   }, 180_000);
 
   it('listar reporta integridad contra el hash y cuándo se verificó', async () => {

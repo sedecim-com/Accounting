@@ -7406,7 +7406,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.backup.create.one_tenant_hint': 'Para el archivo de uno solo: `mnemosine backup export --tenant <id>`.',
   'platform.backup.create.no_crypto': 'Y NO incluye el material criptográfico:',
   'platform.backup.create.crypto_detail':
-    'la llave del vault y ENCRYPTION_KEY viven fuera de la base. Sin ellas, al restaurar las credenciales fiscales y los datos bancarios quedan ilegibles. Respáldalas aparte.',
+    'la bóveda (su carpeta y su archivo de llave, o el gestor de secretos) y ENCRYPTION_KEY viven fuera de la base. Sin la bóveda, al restaurar no se pueden usar las credenciales guardadas; sin ENCRYPTION_KEY, los datos bancarios quedan ilegibles. Copia la carpeta de la bóveda con cada respaldo y guarda las dos llaves aparte.',
   'platform.backup.create.untested_hint':
     'Y un respaldo no probado no es un respaldo: `mnemosine backup verify <archivo> --restore`.',
   'platform.backup.export.tenant_required':

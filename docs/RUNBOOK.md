@@ -22,6 +22,7 @@
 ## Respaldo y restauración
 
 - `mnemosine backup create`, `mnemosine backup verify --restore` y `mnemosine backup restore`.
+- El volcado no lleva la bóveda: su carpeta se copia aparte, y su llave también (ver «Secretos»).
 - CI ensaya la restauración en cada corrida (job «Ensayo de restauración»). Un respaldo que nunca se restauró no cuenta como respaldo.
 - `backup restore` crea la base nueva con la codificación y el orden del texto de la base respaldada, y **no la deja lista para usarse**: al terminar imprime, en orden, lo que falta (roles y permisos, dueño, `.env`, `npm run migrate`, `doctor`) con sus comandos. Con `--json` van en `nextSteps`.
 
@@ -69,8 +70,27 @@ El agente nunca escribe el mayor ni sistemas externos, así que apagarlo no pier
 ## Secretos
 
 - Nunca en el repo ni en el chat (invariante 7). Si uno aparece en el historial se considera comprometido: **primero se rota, después se limpia**.
-- Las credenciales fiscales viven en la bóveda (`src/services/vault/`), cifradas.
+- Las credenciales fiscales viven en la bóveda (`src/services/vault/`), cifradas. `VAULT_BACKEND` elige cuál: en producción, `local-file` (este equipo) o `aws-secrets-manager`. Sin ninguna no se guarda ni se usa una e.firma, y `mnemosine doctor` lo marca como falla (`vault-backend-usable`).
 - La llave de Contalink es de cada entidad (#357, ADR-0004): vive en la bóveda y `external_system_credentials` guarda sólo la referencia, el RFC y el estado. Se registra con `mnemosine init --section import` (opción 1), que la pide con eco oculto. El RFC lo **declara quien registra la llave**: debe ser el de la entidad y se vuelve a comparar con el RFC vigente de la entidad en cada uso, pero nada consulta a Contalink qué compañía abre esa llave. `CONTALINK_API_KEY` se retiró y ya no se lee (`mnemosine doctor` avisa si sigue en `.env`): un despliegue que la tenía deja de leer y escribir en Contalink hasta registrar la llave de cada entidad. Sin llave, o con la de otro RFC, la operación aprobada vuelve a `pending` con el motivo, no sale ninguna llamada y el CLI termina con el código de bloqueo.
+
+### La bóveda local (`local-file`)
+
+Cada secreto es un archivo cifrado (AES-256-GCM, modo 600) en `VAULT_DIR`, y la llave es otro archivo, `VAULT_KEY_FILE`, fuera de esa carpeta. Protege contra quien copie la carpeta, la base o un respaldo, y contra otro usuario del equipo. No protege contra root ni contra quien ya corre programas como el usuario de Mnemosine, ni contra el robo de un equipo con el disco sin cifrar. En Windows se niega: ahí no se pueden comprobar los permisos.
+
+- **Ponerla en marcha**, con el usuario que corre Mnemosine:
+  1. Crea una carpeta para la llave, sólo de ese usuario (`mkdir -m 700 …`). No puede ser `VAULT_DIR`, contenerla ni estar dentro de ella.
+  2. `mnemosine vault key create --output <archivo>` crea la llave e imprime su id, nunca la llave. Guarda dos copias fuera de línea, nunca junto a los respaldos: la llave y la carpeta juntas abren todo.
+  3. Pon `VAULT_BACKEND=local-file`, `VAULT_DIR` y `VAULT_KEY_FILE`, las dos en ruta absoluta, y corre `mnemosine doctor`: dice el backend y el id de la llave.
+- **Respaldar:** `mnemosine backup create` no lleva nada de la bóveda. Su manifiesto dice en `vault` el backend y el id de la llave (`keyId`) del entorno en que corrió: córrelo con las mismas variables que la API. Si no pudo leer la llave, respalda igual, `keyId` queda en `null` y `keyRefused` dice por qué. Con cada respaldo, copia tú la carpeta `VAULT_DIR`; está cifrada.
+- **Restaurar:** pon la copia de `VAULT_DIR` de la misma fecha que el volcado, y en `VAULT_KEY_FILE` la llave cuyo id dice el manifiesto. Después, `mnemosine doctor` cuenta las credenciales activas cuyo archivo falta, es de otra versión o está con otra llave, y nombra las tres primeras de cada caso: ésas se vuelven a cargar.
+- **Rotar**, cuando la llave pudo quedar expuesta o se va quien la tenía, no por calendario:
+  1. Detén la API y los trabajos. Crea la llave nueva con `vault key create`.
+  2. `mnemosine vault key rotate --new-key-file <archivo>`. Si se interrumpe, repite el mismo comando, con `VAULT_KEY_FILE` todavía en la anterior: termina lo que falta.
+  3. Pon `VAULT_KEY_FILE` en la nueva, arranca, corre `doctor` y haz un respaldo nuevo con su copia de la carpeta.
+  4. La rotación no toca las copias viejas de la carpeta: siguen abriendo con la llave anterior. Para que dejen de abrir, destruye esa llave y sus copias. Si conservas una copia vieja para restaurarla, conserva también su llave.
+- **Revocar** (`mnemosine sat cred revoke`) borra el archivo del secreto. Una copia de la carpeta hecha antes sigue abriendo con la llave de entonces: si la copia pudo salir de tus manos, rota la llave y destruye la anterior.
+- **Si se pierde la llave no hay recuperación.** Los libros quedan intactos. Crea otra llave, apunta `VAULT_KEY_FILE` a ella y vuelve a cargar cada credencial: la e.firma con `mnemosine sat cred add`, la llave de Contalink con `mnemosine init --section import`.
+- **Cambiar de `VAULT_BACKEND` no mueve los secretos.** Defecto conocido, reportado en el PR #1674: si vuelves a cargar la misma e.firma después de cambiar de backend, su renglón sigue nombrando el anterior y la e.firma no se puede usar. `doctor` la muestra como guardada en otro backend.
 
 ## Dónde vive el `.env`
 

@@ -8038,9 +8038,9 @@ export const EN = {
   'platform.backup.create.one_tenant_hint': 'For the archive of one only: `mnemosine backup export --tenant <id>`.',
   /** The heading of what a dump does not carry. */
   'platform.backup.create.no_crypto': 'And it does NOT include the cryptographic material:',
-  /** Why the vault key and ENCRYPTION_KEY are backed up separately. */
+  /** Why the vault and ENCRYPTION_KEY are backed up separately. */
   'platform.backup.create.crypto_detail':
-    'the vault key and ENCRYPTION_KEY live outside the database. Without them, after a restore the fiscal credentials and the bank data are unreadable. Back them up separately.',
+    'the vault (its folder and its key file, or the secrets manager) and ENCRYPTION_KEY live outside the database. After a restore, without the vault the stored credentials cannot be used, and without ENCRYPTION_KEY the bank data is unreadable. Copy the vault folder with each backup and keep both keys apart from it.',
   /** The reminder to rehearse the restore. */
   'platform.backup.create.untested_hint':
     'And an untested backup is not a backup: `mnemosine backup verify <file> --restore`.',

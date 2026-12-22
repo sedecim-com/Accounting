@@ -357,9 +357,14 @@ without decrypting (RFC, serial, validity). A database dump contains no
 e.firma.
 
 ```bash
-VAULT_BACKEND=aws-secrets-manager   # production
+VAULT_BACKEND=local-file            # production, on the firm's own machine
+VAULT_BACKEND=aws-secrets-manager   # production, in AWS
 VAULT_BACKEND=local-dev             # development (refuses to start in production)
 ```
+
+`local-file` also needs `VAULT_DIR` and `VAULT_KEY_FILE`, created with
+`mnemosine vault key create`; `docs/RUNBOOK.md`, «Secretos», says how to back it
+up, restore it and rotate its key.
 
 **2. A single decryption path, always audited.** `withCredential()` is the
 only function that decrypts: it validates policies, writes to the access log

@@ -585,6 +585,9 @@ mirror	memory	E3.2 sat-census-reconcile-weighs-by-direction	src/services/sat-cen
 mirror	memory	E3.2 sat-census-reconcile-weighs-by-direction	src/services/sat-census/reconcile.ts	a CFDI already brought in but not posted is asked for again instead of being posted
 mirror	memory	E3.2 sat-census-reconcile-weighs-by-direction	src/services/sat-census/reconcile.ts	a voided invoice still counts as the CFDI being in the books
 mirror	memory	E3.2 sat-census-reconcile-weighs-by-direction	src/services/accounting/period-close.ts	the close never asks for the census: a month closes with CFDI the SAT lists and the books lack
+mirror	memory	E3.2 production-vault-refuses-unsafe-key	src/services/vault/key-file.ts	the key may live in the vault folder: whoever copies the folder takes the key with it
+mirror	memory	E3.2 production-vault-refuses-unsafe-key	src/services/vault/key-file.ts	a key any user of the machine can read is accepted
+mirror	memory	E3.2 production-vault-refuses-unsafe-key	src/services/vault/index.ts	production with no backend asks for the development vault, which keeps its key beside the data
 mirror	memory	E4.1 garnishment-order-has-a-reachable-writer	src/cli/mnemosine.ts	el escritor se queda de capacidad huérfana: el INSERT existe, typechecka y no lo alcanza ningún camino, que es exactamente el estado que este criterio existe para prohibir — y el criterio del literal seguiría verde
 mirror	memory	E4.1 garnishment-order-has-a-reachable-writer	src/services/payroll/common/garnishment-service.ts	el llamador vuelve a afirmar un hecho DERIVADO: el disparador de la 077 sobrescribe `tenant_id` con el del empleado, así que la columna en la lista no cambia lo guardado y sí publica una propiedad que el escritor no decide
 mirror	memory	E4.1 garnishment-order-has-a-reachable-writer	src/services/payroll/common/garnishment-service.ts	`is_active` es NULABLE y la 085 no la restringe a propósito, así que una orden dada de alta sin ella queda invisible para el motor —que filtra `is_active = true`— y retiene cero en silencio: el mismo cero que la 075 vino a cerrar
@@ -1446,6 +1449,9 @@ anchor	src/plan/criteria/e3-2.ts	de: 'out.surplus = surplus.rows.filter((s) => c
 anchor	src/plan/criteria/e3-2.ts	de: 'else (fetched ? out.toPost : out.toFetch).push(item);',
 anchor	src/plan/criteria/e3-2.ts	de: "AND i.cfdi_uuid IS NOT NULL AND i.status NOT IN ('void', 'cancelled')",
 anchor	src/plan/criteria/e3-2.ts	de: 'if (census.hasLoads) {',
+anchor	src/plan/criteria/e3-2.ts	de: 'assertOutsideDataDir(path.dirname(real), opts.dataDir, opts.keyFile);',
+anchor	src/plan/criteria/e3-2.ts	de: 'if ((st.mode & 0o077) !== 0) {',
+anchor	src/plan/criteria/e3-2.ts	de: "(process.env.NODE_ENV === 'production' ? '' : 'local-dev')",
 anchor	src/plan/criteria/e4-1.ts	de: 'registerGarnishmentCommand(program, { palette: c, shutdown, reportError });',
 anchor	src/plan/criteria/e4-1.ts	de: ' employee_id, garnishment_type, priority, amount_type, amount_value,',
 anchor	src/plan/criteria/e4-1.ts	de: ' case_number, issuing_authority, payee_name, start_date, is_active, metadata',

@@ -787,5 +787,58 @@ export const E3_2: Criterio[] = [
         : falla('sat download reconcile no sale con 4 cuando el mes no está completo');
     },
   },
+  // ---- MNE-001-969 (#1292) · the production vault on the firm's own machine ----
+  {
+    paquete: 'E3.2',
+    id: 'production-vault-refuses-unsafe-key',
+    enunciado: 'La bóveda del equipo se niega si su llave comparte carpeta con los datos o la puede leer otro usuario, y producción sin backend nunca cae a local-dev',
+    mutantes: [
+      {
+        archivo: 'src/services/vault/key-file.ts',
+        de: 'assertOutsideDataDir(path.dirname(real), opts.dataDir, opts.keyFile);',
+        a: 'void opts.dataDir;',
+        porque: 'the key may live in the vault folder: whoever copies the folder takes the key with it',
+      },
+      {
+        archivo: 'src/services/vault/key-file.ts',
+        de: 'if ((st.mode & 0o077) !== 0) {',
+        a: 'if (false) {',
+        porque: 'a key any user of the machine can read is accepted',
+      },
+      {
+        archivo: 'src/services/vault/index.ts',
+        de: "(process.env.NODE_ENV === 'production' ? '' : 'local-dev')",
+        a: "'local-dev'",
+        porque: 'production with no backend asks for the development vault, which keeps its key beside the data',
+      },
+    ],
+    evaluar: () => {
+      // Decision D-06: the key is outside the data folder or the vault does not
+      // start. That the refusals work is proven by tests/vault and by the
+      // integration spec of MNE-001-969; this keeps them in the path every read
+      // of the key takes.
+      const file = 'src/services/vault/key-file.ts';
+      if (!existe(file)) return falla('no existe key-file.ts: nadie comprueba la llave de la bóveda');
+      const src = codigoDe(file);
+      const i = src.indexOf('export function readKeyFile');
+      const read = i >= 0 ? src.slice(i, src.indexOf('fs.readSync(', i)) : '';
+      if (!read.includes('assertOutsideDataDir(path.dirname(real), opts.dataDir, opts.keyFile);') ||
+          !src.includes('if (within(keyDir, data) || within(data, keyDir)) {')) {
+        return falla('la llave se lee sin comprobar que vive fuera de la carpeta de los datos: una copia de la carpeta se la lleva');
+      }
+      if (!/if \(\(st\.mode & 0o077\) !== 0\) \{\s+throw new VaultKeyError\(\s+'permissions'/.test(read)) {
+        return falla('la llave se lee aunque otros usuarios puedan leerla');
+      }
+      const vault = codigoDe('src/services/vault/local-file.ts');
+      if (!vault.includes('readKeyFile({ keyFile: this.opts.keyFile, dataDir: this.opts.dir })')) {
+        return falla('la bóveda local-file no toma su llave por readKeyFile: se salta las negativas');
+      }
+      const factory = codigoDe('src/services/vault/index.ts');
+      return factory.includes("process.env.VAULT_BACKEND || (process.env.NODE_ENV === 'production' ? '' : 'local-dev')") &&
+        /case '':\s+throw new SecretVaultError\(/.test(factory)
+        ? ok('la llave se comprueba antes de leerse (fuera de la carpeta de los datos y sólo del usuario), y producción sin VAULT_BACKEND se niega')
+        : falla('producción sin VAULT_BACKEND cae a la bóveda de desarrollo, que guarda su llave junto a los datos');
+    },
+  },
 
 ];
