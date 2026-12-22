@@ -2,7 +2,7 @@ import pg from 'pg';
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import dotenv from 'dotenv';
-import { collationNotice, createDatabaseSortingAsCi } from './helpers/ci-collation.js';
+import { collationNotice, createDatabaseSortingAsCi } from '../../src/database/ci-collation.js';
 
 // El global setup corre antes que src/config, que es quien normalmente carga
 // .env: aquí hay que leerlo explícitamente para saber a qué Postgres conectar.
