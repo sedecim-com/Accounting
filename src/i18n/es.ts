@@ -154,6 +154,8 @@ export const ES: Record<keyof typeof EN, string> = {
     '{payment}: se dio --bank-amount {amount}, pero {reason, select, functional {el pago está en la moneda en que se llevan los libros} same_currency {su cuenta bancaria se lleva en la misma moneda del pago} other {no nombra cuenta bancaria}}, así que no hay conversión del banco que registrar. No se registró nada; omite --bank-amount.',
   'error.PAYMENT_ALLOCATION_NOT_FOUND.no_live_allocation':
     '{payment}: ninguna aplicación vigente a la factura {invoice} espera su IVA liberado, así que no se puede registrar el monto que una desaplicación volvería a aparcar.',
+  'error.PAYMENT_ALLOCATION_NOT_FOUND.ieps_release':
+    '{payment}: ninguna aplicación vigente a la factura {bill} espera su IEPS liberado, así que no se puede registrar el monto que una desaplicación volvería a aparcar.',
   'error.PAYMENT_ALLOCATION_NOT_FOUND.release_not_recorded':
     '{payment}: {unreleased} aplicación(es) vigente(s) no liberaron IVA y {recorded} lo registraron, así que una desaplicación no podría distinguirlas de las filas que nunca lo guardaron.',
   'error.PAYMENT_ALREADY_POSTED.payment': '{payment} ya tiene póliza o no es de esta entidad: no se enlaza otra.',
@@ -168,6 +170,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.FX_POLITICA_DESCONOCIDA.policy':
     'La política {policy} vale "{value}" y este lector solo entiende {known}. Corrige la política en mnemosine pending.',
   'error.MISSING_ROLE_ACCOUNT.fx_revaluation': 'No hay cuenta mapeada al rol "{role}" en esta entidad.',
+  'error.MISSING_ROLE_ACCOUNT.received_ieps':
+    'No hay cuenta mapeada al rol "{role}" en esta entidad, y una factura aparcó IEPS que este pago vuelve acreditable (LIEPS art. 4 fr. V). Mapea la cuenta con: mnemosine account map set (o revisa con: mnemosine doctor)',
   'error.MISSING_ROLE_ACCOUNT.ieps':
     'No hay cuenta mapeada al rol "{role}" en esta entidad, y una factura aparcó IEPS que se causa con {event, select, collection {este cobro} unapply {esta desaplicación} other {{event}}} (LIEPS art. 10). Mapea la cuenta con: mnemosine account map set (o revisa con: mnemosine doctor)',
   'error.IVA_ROLE_UNRESOLVED.same_role':
