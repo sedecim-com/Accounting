@@ -136,6 +136,10 @@ provides:
     # (`operation` | `payment`, the panel key `cash_limit_measured_by`); `amount` is what
     # was measured, and under `operation` a cash payment smaller than the bills it
     # settles is measured by their total, with `paid` (that payment in MXN) beside it.
+    # CONTRACT (MNE-001-1210, compatible): a line of POST /v1/invoices accepts an optional `lot`, the
+    # number of the lot it sells, when its `item_id` is costed by specific identification. Such a
+    # line without a lot, or with one the item does not have, and a `lot` on any other line answer
+    # 422 and write nothing. No item could hold that formula before, so no stored line changes.
     # CONTRACT (MNE-001-1208, compatible): POST /v1/invoices/:id/void also reverses the cost of sales
     # of an invoice whose lines sold an inventory item, in the same transaction, and answers 409
     # naming the credit note when one already brought back units of it. The response body does not

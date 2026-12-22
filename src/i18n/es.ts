@@ -1353,12 +1353,12 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-1204 · inventory cost engine, part 3 of 14; see en.ts ----
   'policy.inventory_cost_formula.question': '¿Con qué fórmula de costo se valúan los artículos intercambiables de la entidad?',
   'policy.inventory_cost_formula.impact':
-    'Rige la fórmula con la que nace un artículo; cost-formula.ts la lee una vez por cada `inventory item create`, y el artículo conserva esa fórmula después. Con "weighted_average" una venta se costeará al costo promedio de lo que hay en existencia. Con "fifo" salen primero las unidades que se compraron primero. UEPS se niega por clave: la NIF C-4 y la NIC 2 no la admiten, y en libros US GAAP espera el trabajo de Estados Unidos de la liberación 1.2. Los artículos sólo se dan de alta con lleva_inventarios = perpetuos, y la línea de una factura que nombra un artículo postea su costo de ventas por esa fórmula al emitirse la factura.',
+    'Rige la fórmula con la que nace un artículo intercambiable; cost-formula.ts la lee una vez por cada `inventory item create` sin --specific, y el artículo conserva esa fórmula después. Con "weighted_average" una venta se costeará al costo promedio de lo que hay en existencia. Con "fifo" salen primero las unidades que se compraron primero. UEPS se niega por clave: la NIF C-4 y la NIC 2 no la admiten, y en libros US GAAP espera el trabajo de Estados Unidos de la liberación 1.2. Los artículos sólo se dan de alta con lleva_inventarios = perpetuos, y la línea de una factura que nombra un artículo postea su costo de ventas por esa fórmula al emitirse la factura.',
   'policy.inventory_cost_formula.rationale':
     'La NIF C-4, como la resume el manual de registro de este sistema, acepta costos identificados, promedios y PEPS y no permite UEPS; la NIC 2, como la lleva el manual de NIIF de este sistema, admite PEPS o costo promedio ponderado para las partidas intercambiables, prohíbe UEPS y pide la misma fórmula para inventarios de naturaleza y uso similares. Cuando los precios suben, el promedio ponderado deja el inventario más bajo y el costo de ventas más alto de los dos, la opción conservadora del ADR-0006. PEPS también se admite, y queda para el despacho que la decida.',
   'policy.inventory_cost_formula.why':
     'Las dos fórmulas se admiten para bienes que pueden intercambiarse entre sí, y dan un costo de ventas y un inventario distintos cuando los precios se mueven. Cuál llevan los libros lo decide el despacho.',
-  'policy.inventory_cost_formula.what': 'Cada artículo que des de alta toma la fórmula que contestes aquí y la conserva. Una respuesta UEPS la niego, nombrando la norma.',
+  'policy.inventory_cost_formula.what': 'Cada artículo que des de alta toma la fórmula que contestes aquí y la conserva, salvo que lo des de alta con --specific, para bienes que no son intercambiables: ése se costea por el lote que nombra cada venta. Una respuesta UEPS la niego, nombrando la norma.',
   'policy.inventory_cost_formula.if_skipped': 'Cada artículo se da de alta con el promedio ponderado.',
   'policy.inventory_cost_formula.option.weighted_average': 'Promedio ponderado: una venta al costo promedio de lo que hay en existencia',
   'policy.inventory_cost_formula.option.fifo': 'Primeras entradas, primeras salidas (PEPS): salen primero las unidades que se compraron primero',
@@ -1392,14 +1392,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.inventory.item.create.option.type': 'el tipo de artículo: {types}; sólo la mercancía se costea',
   'help.inventory.item.create.option.json': 'salida en JSON',
   'help.inventory.item.create.footer':
-    'La entidad debe contestar lleva_inventarios = perpetuos. El artículo toma la fórmula que da inventory_cost_formula al darse de alta (weighted_average o fifo; UEPS se niega) y la conserva; sus cuentas de inventario, costo de ventas e ingreso son las de los roles inventario, costo_ventas e ingreso. No se postea nada: el artículo nace sin unidades y sin valor.\n\nEjemplos:\n  mnemosine inventory item create REF-COLA-600 --name "Refresco de cola 600 ml" --entity "Distribuidora del Norte"\n  mnemosine inventory item create REF-COLA-600 --name "Refresco de cola 600 ml" --json',
+    'La entidad debe contestar lleva_inventarios = perpetuos. El artículo toma la fórmula que da inventory_cost_formula al darse de alta (weighted_average o fifo; UEPS se niega) y la conserva; con --specific, para bienes que no son intercambiables, toma en su lugar la identificación específica, cada entrada abre un lote y cada venta nombra el lote que vende; sus cuentas de inventario, costo de ventas e ingreso son las de los roles inventario, costo_ventas e ingreso. No se postea nada: el artículo nace sin unidades y sin valor.\n\nEjemplos:\n  mnemosine inventory item create REF-COLA-600 --name "Refresco de cola 600 ml" --entity "Distribuidora del Norte"\n  mnemosine inventory item create REF-COLA-600 --name "Refresco de cola 600 ml" --json\n  mnemosine inventory item create SEDAN-26 --name "Sedán 2026" --specific --entity "Distribuidora del Norte"',
   'help.inventory.item.list.description': 'Lista los artículos de la entidad con su fórmula, unidades, valor y cuentas',
   'help.inventory.item.list.footer':
     'Ejemplos:\n  mnemosine inventory item list --entity "Distribuidora del Norte"\n  mnemosine inventory item list --status inactive --json',
-  'help.inventory.item.show.description': 'Muestra un artículo: su fórmula, unidades, valor, costo unitario promedio y cuentas',
+  'help.inventory.item.show.description': 'Muestra un artículo: su fórmula, unidades, valor, costo unitario promedio y cuentas, y sus lotes cuando se vende por ellos',
   'help.inventory.item.show.argument.code': 'el código del artículo',
   'help.inventory.item.show.footer':
-    'Ejemplos:\n  mnemosine inventory item show REF-COLA-600 --entity "Distribuidora del Norte"\n  mnemosine inventory item show REF-COLA-600 --json',
+    'Un artículo dado de alta con --specific lista también sus lotes: el número con que una venta nombra cada uno, el gasto y el texto de la línea de donde salió, y lo que le queda.\n\nEjemplos:\n  mnemosine inventory item show REF-COLA-600 --entity "Distribuidora del Norte"\n  mnemosine inventory item show REF-COLA-600 --json',
   // ---- end of MNE-001-1204 ----
   // ---- MNE-001-1205 (#1464, part 4 of 14) · the movement writer, the re-costing poster and inventory opening; see en.ts ----
   'inventory.opening.quantity_invalid': '"{quantity}" no es una cantidad de apertura: es un número mayor que cero con hasta cuatro decimales. No se escribió nada.',
@@ -1500,8 +1500,27 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.inventory.sale.assign.option.quantity': 'las unidades vendidas; por omisión la cantidad del CFDI, y nunca más que ella',
   'help.inventory.sale.assign.option.json': 'salida JSON',
   'help.inventory.sale.assign.footer':
-    'Para una venta emitida fuera de este sistema y registrada con cfdi post; una facturada aquí la costea invoice issue. La venta se fecha en la factura, cuyo periodo debe estar abierto, y se costea por la fórmula del artículo; una segunda póliza carga costo de ventas y abona inventarios. Si el artículo tiene ventas posteriores, su costo se corrige: una póliza en un periodo abierto, un borrador en mnemosine review para uno cerrado. Una línea se asigna una vez. invoice void, ya cancelado el CFDI, devuelve el costo, y credit-note create --return regresa unidades.\n\nEjemplos:\n  mnemosine inventory sale assign --invoice INV-2026-00031 --line 1 --item REF-COLA-600 --unit H87 --dry-run --entity "Distribuidora del Norte"\n  mnemosine inventory sale assign --invoice INV-2026-00031 --line 2 --item REF-COLA-600 --unit H87 --quantity 24 --yes --json',
+    'Para una venta emitida fuera de este sistema y registrada con cfdi post; una facturada aquí la costea invoice issue. La venta se fecha en la factura, cuyo periodo debe estar abierto, y se costea por la fórmula del artículo; una segunda póliza carga costo de ventas y abona inventarios. Si el artículo tiene ventas posteriores, su costo se corrige: una póliza en un periodo abierto, un borrador en mnemosine review para uno cerrado. Una línea se asigna una vez. invoice void, ya cancelado el CFDI, devuelve el costo, y credit-note create --return regresa unidades.\n\nEjemplos:\n  mnemosine inventory sale assign --invoice INV-2026-00031 --line 1 --item REF-COLA-600 --unit H87 --dry-run --entity "Distribuidora del Norte"\n  mnemosine inventory sale assign --invoice INV-2026-00031 --line 2 --item REF-COLA-600 --unit H87 --quantity 24 --yes --json\n  mnemosine inventory sale assign --invoice INV-2026-00032 --line 1 --item SEDAN-26 --unit H87 --lot 2 --dry-run',
   // ---- end of MNE-001-1209 ----
+  // ---- MNE-001-1210 (#1464, part 9 of 14) · specific identification; see en.ts ----
+  'inventory.lot.required':
+    'El artículo {item} se costea por identificación específica: cada venta nombra el lote que vende (lot= en la línea de la factura, --lot en inventory sale assign), y ésta no nombra ninguno. mnemosine inventory item show {item} lista sus lotes. No se escribió nada.',
+  'inventory.lot.unknown':
+    'El artículo {item} no tiene el lote {lot}: un lote nace cuando se recibe su compra, y sólo se vende uno recibido. mnemosine inventory item show {item} lista sus lotes por número. No se escribió nada.',
+  'inventory.lot.received_later': 'El lote {lot} de {item} se recibió el {received}, y una venta de él tiene fecha {date}: un lote no se vende antes de recibirse. No se escribió nada.',
+  'inventory.lot.receipt_voided':
+    'La venta del {date} toma el lote {lot} de {item}, cuya compra está anulada: un lote vendido conserva su compra. Deshaz antes la venta, o nombra otro lote. No se escribió nada.',
+  'inventory.lot.exhausted':
+    'La venta del {date} toma {quantity} unidades del lote {lot} de {item}, que en ese punto tiene {left}: un lote nunca baja de cero. mnemosine inventory item show {item} lista lo que le queda a cada lote. No se escribió nada.',
+  'inventory.lot.not_by_lot':
+    'La línea {line} nombra el lote {lot}, y no es la venta de un artículo dado de alta con --specific: sólo un artículo así se vende por lotes. Quita el lote. No se escribió nada.',
+  'inventory.lot.quantity_invalid': 'Línea {line}: «{quantity}» no es una cantidad vendida de un lote; es un número mayor que cero. No se escribió nada.',
+  'inventory.lot.named': '{code}, lote {lot}',
+  'inventory.lot.none': 'Todavía sin lotes: cada entrada de {code}, o su apertura, abre uno.',
+  'help.inventory.item.create.option.specific':
+    'el artículo no es intercambiable (un vehículo, una máquina con número de serie): se costea por identificación específica, conteste lo que conteste inventory_cost_formula, y cada venta nombra el lote que vende',
+  'help.inventory.sale.assign.option.lot': 'el lote vendido, por su número en inventory item show; obligatorio cuando el artículo se dio de alta con --specific',
+  // ---- end of MNE-001-1210 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together; see en.ts ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':
     '{asset} está en estado {status}: no hay una baja aprobada que siga en pie, así que no hay nada que deshacer. No se escribió nada.',

@@ -4,6 +4,7 @@ import { attestEntryAsync, createJournalEntry } from '../accounting/posting.js';
 import { JournalEntryType } from '../../types/index.js';
 import { ValidationError } from '../../utils/errors.js';
 import { writeInventoryMovements, type CostedSale, type WriteResult } from './movement-writer.js';
+import { lotsOfLines } from './lots.js';
 import type { InventoryScope } from './movement-ledger.js';
 
 // ============================================================
@@ -32,6 +33,10 @@ import type { InventoryScope } from './movement-ledger.js';
 // purchase that covers them re-costs the sale (movement-writer.ts). An item
 // that never had a cost sells at 0.00: no cost posts for that line, and the
 // result names it as uncosted.
+//
+// AN ITEM SOLD BY ITS LOTS (MNE-001-1210) has no negative stock: its line names
+// the lot (lots.ts), leaves at that lot's cost, and is refused without one, or
+// when the lot is not received by the invoice's date or holds fewer units.
 //
 // An entity with no item keeps today's issue: the column `item_id` is stored
 // and not read, and no query is added for an invoice whose lines name none.
@@ -138,8 +143,8 @@ export async function costIssuedInvoice(
 ): Promise<InvoiceCost | null> {
   const named = lines.filter((l) => l.item_id);
   if (named.length === 0) return null;
-  const { rows: items } = await client.query<{ id: string; code: string }>(
-    `SELECT id, item_code AS code FROM inventory_items WHERE entity_id = $1 AND id::text = ANY($2::text[])`,
+  const { rows: items } = await client.query<{ id: string; code: string; by_lot: boolean }>(
+    `SELECT id, item_code AS code, costing_method = 'specific_identification' AS by_lot FROM inventory_items WHERE entity_id = $1 AND id::text = ANY($2::text[])`,
     [scope.entityId, named.map((l) => l.item_id)]
   );
   const codes = new Map(items.map((i) => [i.id, i.code]));
@@ -157,6 +162,7 @@ export async function costIssuedInvoice(
     }
   }
 
+  const lots = items.some((i) => i.by_lot) ? await lotsOfLines(client, scope, named.map((l) => l.id)) : new Map<string, string>();
   const date = invoice.invoice_date;
   const { out, postSaleCost } = costPoster(client, scope, userId, {
     date, sourceType: INVOICE_COST_SOURCE, sourceId: invoice.id, reference: invoice.invoice_number,
@@ -165,7 +171,7 @@ export async function costIssuedInvoice(
   });
   const written = await writeInventoryMovements(client, scope, userId, named.map((l) => ({
     itemId: l.item_id!, kind: 'sale' as const, date, quantity: new Decimal(l.quantity).neg().toString(),
-    sourceType: INVOICE_LINE_SOURCE, sourceId: l.id,
+    sourceType: INVOICE_LINE_SOURCE, sourceId: l.id, lotMovementId: lots.get(l.id),
   })), { postSaleCost });
   const costLines = named.map((l) => {
     const { value, uncovered } = out.bySource.get(l.id)!;

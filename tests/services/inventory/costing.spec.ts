@@ -37,7 +37,7 @@ class Item {
     kind: Kind,
     quantity: string,
     value = '0.00',
-    links: { returnsMovementId?: string; correctsMovementId?: string; reversesMovementId?: string } = {}
+    links: { returnsMovementId?: string; correctsMovementId?: string; reversesMovementId?: string; lotMovementId?: string } = {}
   ): ItemReplay {
     const seq = this.movements.length + 1;
     const draft: InventoryMovementInput = { id, seq, movementDate, kind, quantity, value, ...links };
@@ -503,6 +503,83 @@ describe('MNE-001-1208 · the reversal of a sale brings its units back at the co
       }
     }
   );
+});
+
+describe('MNE-001-1210 · specific identification: a sale costs what the lot it names cost, and a lot never goes negative', () => {
+  /** The plan's lots: one unit at 250,000.00 and one at 262,500.00 (comment 7653987993, §8, PR 9). */
+  const twoCars = (): Item => {
+    const item = new Item('specific_identification');
+    item.write('l1', '2026-03-01', 'receipt', '1', '250000.00');
+    item.write('l2', '2026-03-02', 'receipt', '1', '262500.00');
+    return item;
+  };
+  const sale = (item: Item, id: string, date: string, quantity: string, lot?: string) =>
+    item.write(id, date, 'sale', `-${quantity}`, '0.00', { lotMovementId: lot });
+  const refused = (run: () => unknown): string => {
+    try {
+      run();
+    } catch (e) {
+      return `${(e as AccountingError).code} ${(e as AccountingError).messageKey?.key}`;
+    }
+    throw new Error('nothing was refused');
+  };
+
+  it('selling lot 2 costs 262,500.00 and leaves lot 1 as it was', () => {
+    const item = twoCars();
+    const after = sale(item, 's1', '2026-03-10', '1', 'l2');
+    expect(item.posted('s1')).toBe('-262500.00');
+    expect(layers(after)).toEqual(['l1 1.0000 / 250000.00', 'l2 0.0000 / 0.00']);
+    expect(fixed(after.value)).toBe('250000.00');
+    expect(after.consumptions.map((c) => `${c.movementId}←${c.layerMovementId} ${fixed(c.value)}`)).toEqual(['s1←l2 262500.00']);
+  });
+
+  it('a lot of several units keeps its own remainder at the cent, and the last unit takes it', () => {
+    const item = new Item('specific_identification');
+    item.write('l1', '2026-03-01', 'receipt', '3', '10.00');
+    for (const [i, date] of ['2026-03-02', '2026-03-03', '2026-03-04'].entries()) sale(item, `s${i}`, date, '1', 'l1');
+    expect(['s0', 's1', 's2'].map((id) => item.posted(id))).toEqual(['-3.33', '-3.34', '-3.33']);
+    expect(fixed(replayItem(item.formula, item.movements).value)).toBe('0.00');
+  });
+
+  it('refuses a sale that names no lot, one not received yet, and one with fewer units than the sale takes', () => {
+    expect(refused(() => sale(twoCars(), 's1', '2026-03-10', '1'))).toBe('INVENTORY_LOT_REQUIRED inventory.lot.required');
+    expect(refused(() => sale(twoCars(), 's1', '2026-03-01', '1', 'l2'))).toBe('INVENTORY_LOT_NOT_RECEIVED inventory.lot.received_later');
+    expect(refused(() => sale(twoCars(), 's1', '2026-03-10', '2', 'l2'))).toBe('INVENTORY_LOT_EXHAUSTED inventory.lot.exhausted');
+    const sold = twoCars();
+    sale(sold, 's1', '2026-03-10', '1', 'l2');
+    expect(refused(() => sale(sold, 's2', '2026-03-11', '1', 'l2'))).toBe('INVENTORY_LOT_EXHAUSTED inventory.lot.exhausted');
+    // Dated before the sale that has the unit: that later sale would be left with nothing to take.
+    const later = twoCars();
+    sale(later, 's1', '2026-03-10', '1', 'l2');
+    expect(refused(() => sale(later, 's2', '2026-03-05', '1', 'l2'))).toBe('INVENTORY_LOT_EXHAUSTED inventory.lot.exhausted');
+  });
+
+  it('a return goes back onto the lot it left, at its cost, and the lot is sold again', () => {
+    const item = twoCars();
+    sale(item, 's1', '2026-03-10', '1', 'l2');
+    const back = item.write('r1', '2026-03-12', 'sale_return', '1', '0.00', { returnsMovementId: 's1' });
+    expect(item.posted('r1')).toBe('262500.00');
+    expect(layers(back)).toEqual(['l1 1.0000 / 250000.00', 'l2 1.0000 / 262500.00']);
+    // Between the sale and the return the lot was empty.
+    expect(refused(() => sale(item, 's2', '2026-03-11', '1', 'l2'))).toMatch(/^INVENTORY_LOT_EXHAUSTED/);
+    sale(item, 's3', '2026-03-13', '1', 'l2');
+    expect(item.posted('s3')).toBe('-262500.00');
+    // The return cannot be undone now: its unit was sold again.
+    expect(refused(() => item.write('v1', '2026-03-14', 'reversal', '-1', '-262500.00', { reversesMovementId: 'r1' }))).toMatch(/^INVENTORY_LOT_EXHAUSTED/);
+  });
+
+  it('a voided sale puts its unit back on its lot; a voided purchase takes its lot away only while nothing of it was sold', () => {
+    const item = twoCars();
+    sale(item, 's1', '2026-03-10', '1', 'l2');
+    const voided = item.write('v1', '2026-03-12', 'reversal', '1', '262500.00', { reversesMovementId: 's1' });
+    expect(layers(voided)).toEqual(['l1 1.0000 / 250000.00', 'l2 1.0000 / 262500.00']);
+    const without = item.write('v2', '2026-03-13', 'reversal', '-1', '-250000.00', { reversesMovementId: 'l1' });
+    expect(layers(without)).toEqual(['l2 1.0000 / 262500.00']);
+    const sold = twoCars();
+    sale(sold, 's1', '2026-03-10', '1', 'l2');
+    expect(refused(() => sold.write('v1', '2026-03-12', 'reversal', '-1', '-262500.00', { reversesMovementId: 'l2' })))
+      .toBe('INVENTORY_LOT_NOT_RECEIVED inventory.lot.receipt_voided');
+  });
 });
 
 describe('the subledger ties at the cent', () => {

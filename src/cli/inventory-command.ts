@@ -24,6 +24,7 @@ import {
   describeCommand,
   exitCodeFor,
   gateMutation,
+  legible,
   optionByKey,
   render,
   requireExplicitEntity,
@@ -54,6 +55,10 @@ import type { Palette } from './palette.js';
 // Part 8 (MNE-001-1209): `sale assign` gives an item to a line of a sale whose
 // CFDI was issued outside the system, and posts its cost (sale-assign.ts). A
 // sale invoiced here is costed by `invoice issue` (invoice-cost.ts).
+//
+// Part 9 (MNE-001-1210): `item create --specific` gives an item that is not
+// interchangeable, sold by its lots; `item show` lists them with the number
+// `lot=` and `sale assign --lot` name each by (lots.ts).
 // The reports are the later parts of the plan.
 // ============================================================
 
@@ -154,19 +159,20 @@ export function registerInventoryCommand(program: Command, deps: InventoryComman
     params: { types: ITEM_TYPES.join(', ') },
     defaultValue: MERCHANDISE,
   });
+  optionByKey(create, '--specific', 'help.inventory.item.create.option.specific');
   optionByKey(create, '--json', 'help.inventory.item.create.option.json');
   withContext(create);
   // A master-data write: nothing posts, so the agent proposes and a person creates.
   declareRisk(create, { risk: 'escritura', agent: false, writes: 'inventory_items, audit_log', remote: 'server' });
   create.addHelpText('after', () => `\n${t('help.inventory.item.create.footer')}\n`);
-  create.action((code: string, opts: ContextOpts & { name: string; description?: string; type: string }) =>
+  create.action((code: string, opts: ContextOpts & { name: string; description?: string; type: string; specific?: boolean }) =>
     run(async () => {
       bootstrapTenant(opts.tenant);
       const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
       const created = await createInventoryItem(
         { tenantId: ctx.tenantId, entityId: ctx.entityId },
-        { code, name: opts.name, description: opts.description, type: opts.type, userId: reviewer.userId }
+        { code, name: opts.name, description: opts.description, type: opts.type, specific: opts.specific, userId: reviewer.userId }
       );
       if (opts.json) {
         render([created], { json: true });
@@ -221,7 +227,15 @@ export function registerInventoryCommand(program: Command, deps: InventoryComman
     run(async () => {
       const { ctx } = await activeEntity(opts);
       const found = await showInventoryItem({ tenantId: ctx.tenantId, entityId: ctx.entityId }, code);
-      render([found], { ...opts, idField: 'id', numeric: NUMERIC });
+      if (!found.lots || !legible(opts)) {
+        render([found], { ...opts, idField: 'id', numeric: NUMERIC });
+        return;
+      }
+      // An item sold by its lots reads as two tables: the item, then the number a sale names each lot by.
+      const { lots, ...facts } = found;
+      render([facts], { ...opts, idField: 'id', numeric: NUMERIC });
+      if (lots.length === 0) process.stdout.write(`${deps.palette.dim(t('inventory.lot.none', { code: found.code }))}\n`);
+      else render(lots, { ...opts, idField: 'lot', numeric: ['quantity', 'remaining', 'unit_cost', 'remaining_value'] });
     })
   );
 
@@ -310,16 +324,17 @@ export function registerInventoryCommand(program: Command, deps: InventoryComman
   optionByKey(assign, '--item <code>', 'help.inventory.sale.assign.option.item', { mandatory: true });
   optionByKey(assign, '--unit <key>', 'help.inventory.sale.assign.option.unit', { mandatory: true });
   optionByKey(assign, '--quantity <n>', 'help.inventory.sale.assign.option.quantity');
+  optionByKey(assign, '--lot <n>', 'help.inventory.sale.assign.option.lot');
   optionByKey(assign, '--json', 'help.inventory.sale.assign.option.json');
   withContext(assign);
   // It posts the cost of the sale, so it is irreversible and human-only, rehearsed before the question.
   declareRisk(assign, {
     risk: 'irreversible', agent: false, remote: 'server',
     llave: { innecesaria: t('inventory.assign.key_unneeded') },
-    writes: 'inventory_movements, inventory_items, inventory_layers, journal_entries (cost of sales, re-costing), account_balances, ai_drafts, audit_log',
+    writes: 'invoice_line_lots, inventory_movements, inventory_items, inventory_layers, journal_entries (cost of sales, re-costing), account_balances, ai_drafts, audit_log',
   });
   assign.addHelpText('after', () => `\n${t('help.inventory.sale.assign.footer')}\n`);
-  assign.action((opts: ContextOpts & { invoice: string; line: string; item: string; unit: string; quantity?: string; yes?: boolean }) =>
+  assign.action((opts: ContextOpts & { invoice: string; line: string; item: string; unit: string; quantity?: string; lot?: string; yes?: boolean }) =>
     run(async () => {
       const { dryRun } = gateMutation(assign, opts as unknown as Record<string, unknown>);
       bootstrapTenant(opts.tenant);
@@ -330,17 +345,18 @@ export function registerInventoryCommand(program: Command, deps: InventoryComman
       const invoice = await resolveInvoice(ctx.entityId, opts.invoice);
       const act = (rehearse: boolean) => assignSaleLine(
         { tenantId: ctx.tenantId, entityId: ctx.entityId },
-        { invoiceId: invoice.id, line, itemCode: opts.item, unit: opts.unit, quantity: opts.quantity, userId: reviewer.userId, dryRun: rehearse }
+        { invoiceId: invoice.id, line, itemCode: opts.item, unit: opts.unit, quantity: opts.quantity, lot: opts.lot, userId: reviewer.userId, dryRun: rehearse }
       );
       const said = (r: Awaited<ReturnType<typeof act>>) => ({
-        code: r.item, quantity: r.quantity, unit: r.unit, invoice: r.invoice, line: r.line, date: r.date, cost: r.lines[0].cost,
+        code: r.lot ? t('inventory.lot.named', { code: r.item, lot: r.lot }) : r.item,
+        quantity: r.quantity, unit: r.unit, invoice: r.invoice, line: r.line, date: r.date, cost: r.lines[0].cost,
       });
       if (!dryRun && !opts.yes) await confirmOrAbort(t('inventory.assign.question', said(await act(true))));
       const r = await act(dryRun);
 
       if (opts.json) {
         render([{
-          invoice: r.invoice, line: r.line, item: r.item, quantity: r.quantity, unit: r.unit, date: r.date, cost: r.lines[0].cost,
+          invoice: r.invoice, line: r.line, item: r.item, lot: r.lot, quantity: r.quantity, unit: r.unit, date: r.date, cost: r.lines[0].cost,
           unassigned: r.unassigned, uncosted: r.lines[0].uncosted, cost_entry: r.costEntry,
           inventory_recost: { entries: r.entries, drafts: r.drafts }, dry_run: r.dryRun,
         }], { json: true });

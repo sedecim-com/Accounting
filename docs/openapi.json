@@ -4865,6 +4865,19 @@
                           ],
                           "format": "uuid"
                         },
+                        "lot": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "description": {
                           "type": "string"
                         },

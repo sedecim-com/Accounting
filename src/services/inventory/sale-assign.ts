@@ -4,6 +4,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../../utils/error
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { CFDIParser, type CFDIConcepto } from '../xml-ingestion/cfdi-parser.js';
 import { attestInvoiceCost, costIssuedInvoice, INVOICE_LINE_SOURCE, type InvoiceCost } from './invoice-cost.js';
+import { recordLineLots } from './lots.js';
 import { loadPeriods, periodOf, type InventoryScope } from './movement-ledger.js';
 
 // ============================================================
@@ -49,6 +50,8 @@ export interface AssignSaleInput {
   unit: string;
   /** Absent: the quantity the CFDI states for the line. */
   quantity?: string;
+  /** The lot sold, when the item is costed by specific identification (MNE-001-1210). */
+  lot?: string;
   userId: string;
   /** Runs the whole act and rolls it back. */
   dryRun?: boolean;
@@ -60,6 +63,8 @@ export interface AssignedSale extends InvoiceCost {
   item: string;
   quantity: string;
   unit: string;
+  /** Null for an item that is not sold by its lots. */
+  lot: string | null;
   date: string;
   /** Units of the CFDI line left with no item: a line is assigned once. */
   unassigned: string;
@@ -184,11 +189,14 @@ export async function assignSaleLine(scope: InventoryScope, input: AssignSaleInp
       );
       if (!item) throw new NotFoundError({ key: 'inventory.item.not_found', params: { code } });
 
+      await recordLineLots(client, scope.entityId, [
+        { id: line.id, line_number: line.line_number, item_id: item.id, lot: input.lot, quantity: quantity.toString() },
+      ]);
       const cost = await costIssuedInvoice(
         client, scope, { id: input.invoiceId, invoice_number: invoice.number, invoice_date: invoice.date },
         [{ id: line.id, line_number: line.line_number, item_id: item.id, quantity: quantity.toString() }], input.userId
       );
-      const said = { ...named, item: code, quantity: quantity.toFixed(4), unit, date: invoice.date };
+      const said = { ...named, item: code, quantity: quantity.toFixed(4), unit, lot: input.lot?.trim() || null, date: invoice.date };
       await registrarAuditoria(client, {
         tenantId: scope.tenantId, legalEntityId: scope.entityId, userId: input.userId, action: 'create',
         entityType: 'inventory_movement', entityId: cost!.movements[0].id,

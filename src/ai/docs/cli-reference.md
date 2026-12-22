@@ -5214,6 +5214,7 @@ Keys accepted in --line (key=value pairs separated by ";"; "_" and "-" are the s
   cost-center   cost center id
   project       project id
   item          inventory item code: the line is a sale of that item, and issuing the invoice posts its cost of sales
+  lot           the lot sold, by its number in inventory item show; required when the item was created with --specific
 
 
 Examples:
@@ -8342,7 +8343,8 @@ Commands:
   list|listar [options]          List the items of the entity with their
                                  formula, units, value and accounts
   show|ver [options] <code>      Show one item: its formula, units, value,
-                                 average unit cost and accounts
+                                 average unit cost and accounts, and its lots
+                                 when it is sold by them
   help [command]                 display help for command
 ```
 
@@ -8363,6 +8365,10 @@ Options:
   --type <type>            the item type: merchandise, raw-material,
                            work-in-process, finished-good; only merchandise is
                            costed (default: "merchandise")
+  --specific               the item is not interchangeable (a vehicle, a machine
+                           with its serial number): it is costed by specific
+                           identification, whatever inventory_cost_formula
+                           answers, and each sale names the lot it sells
   --json                   JSON output
   -e, --entity <idOrName>  legal entity to operate on (defaults to the active
                            one)
@@ -8371,11 +8377,12 @@ Options:
   -y, --yes                skip the confirmation prompt
   -h, --help               display help for command
 
-The entity must answer lleva_inventarios = perpetuos. The item takes the formula inventory_cost_formula gives when it is created (weighted_average or fifo; LIFO is refused) and keeps it; its inventory, cost-of-sales and revenue accounts are those of the roles inventario, costo_ventas and ingreso. Nothing is posted: the item is born with no units and no value.
+The entity must answer lleva_inventarios = perpetuos. The item takes the formula inventory_cost_formula gives when it is created (weighted_average or fifo; LIFO is refused) and keeps it; with --specific, for goods that are not interchangeable, it takes specific identification instead, each receipt opens a lot and each sale names the lot it sells; its inventory, cost-of-sales and revenue accounts are those of the roles inventario, costo_ventas and ingreso. Nothing is posted: the item is born with no units and no value.
 
 Examples:
   mnemosine inventory item create SODA-600 --name "Cola soda 600 ml" --entity "Acme SA"
   mnemosine inventory item create SODA-600 --name "Cola soda 600 ml" --json
+  mnemosine inventory item create SEDAN-26 --name "Sedan 2026" --specific --entity "Acme SA"
 ```
 
 #### `mnemosine inventory item list` (alias: listar)
@@ -8410,7 +8417,8 @@ Examples:
 ```
 Usage: mnemosine inventory item show|ver [options] <code>
 
-Show one item: its formula, units, value, average unit cost and accounts
+Show one item: its formula, units, value, average unit cost and accounts, and
+its lots when it is sold by them
 
 Arguments:
   code                                     the item code
@@ -8425,6 +8433,8 @@ Options:
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   -h, --help                               display help for command
+
+An item created with --specific also lists its lots: the number a sale names each by, the bill and the text of the line it came from, and what is left of it.
 
 Examples:
   mnemosine inventory item show SODA-600 --entity "Acme SA"
@@ -8564,6 +8574,8 @@ Options:
                            CFDI
   --quantity <n>           the units sold; by default the quantity on the CFDI,
                            and never more than it
+  --lot <n>                the lot sold, by its number in inventory item show;
+                           required when the item was created with --specific
   --json                   JSON output
   -e, --entity <idOrName>  legal entity to operate on (defaults to the active
                            one)
@@ -8581,6 +8593,7 @@ For a sale issued outside this system and registered with cfdi post; one invoice
 Examples:
   mnemosine inventory sale assign --invoice INV-2026-00031 --line 1 --item SODA-600 --unit H87 --dry-run --entity "Acme SA"
   mnemosine inventory sale assign --invoice INV-2026-00031 --line 2 --item SODA-600 --unit H87 --quantity 24 --yes --json
+  mnemosine inventory sale assign --invoice INV-2026-00032 --line 1 --item SEDAN-26 --unit H87 --lot 2 --dry-run
 ```
 
 ## `mnemosine depreciation` (alias: depreciacion)

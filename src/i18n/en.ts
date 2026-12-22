@@ -1604,12 +1604,12 @@ export const EN = {
   // ---- MNE-001-1204 · inventory cost engine, part 3 of 14: the key inventory_cost_formula, the LIFO refusals and the item master (issue #1464) ----
   'policy.inventory_cost_formula.question': 'Which cost formula do the entity\'s interchangeable inventory items use?',
   'policy.inventory_cost_formula.impact':
-    'Governs the formula an item is born with; cost-formula.ts reads it once for each `inventory item create`, and the item keeps that formula afterwards. With "weighted_average" a sale will be costed at the average cost of what is on hand. With "fifo" the units bought first leave first. LIFO is refused by key: NIF C-4 and IAS 2 do not admit it, and on US GAAP books it waits for the United States work of release 1.2. Items are created only under lleva_inventarios = perpetuos, and an invoice line that names an item posts its cost of sales by that formula when the invoice is issued.',
+    'Governs the formula an interchangeable item is born with; cost-formula.ts reads it once for each `inventory item create` without --specific, and the item keeps that formula afterwards. With "weighted_average" a sale will be costed at the average cost of what is on hand. With "fifo" the units bought first leave first. LIFO is refused by key: NIF C-4 and IAS 2 do not admit it, and on US GAAP books it waits for the United States work of release 1.2. Items are created only under lleva_inventarios = perpetuos, and an invoice line that names an item posts its cost of sales by that formula when the invoice is issued.',
   'policy.inventory_cost_formula.rationale':
     'NIF C-4, as the registry manual of this system summarises it, accepts identified cost, average and FIFO and does not permit UEPS (LIFO); IAS 2, as the IFRS manual of this system carries it, admits FIFO or weighted average for interchangeable items, prohibits LIFO and asks for the same formula for inventories of similar nature and use. When prices rise, the weighted average carries the lower inventory and the higher cost of sales of the two, the conservative option of ADR-0006. FIFO is also admitted, and stays for the firm that decides it.',
   'policy.inventory_cost_formula.why':
     'Both formulas are admitted for goods that can be exchanged for one another, and they give a different cost of sales and a different inventory when prices move. Which one the books keep is the firm\'s choice.',
-  'policy.inventory_cost_formula.what': 'Each item you create takes the formula answered here and keeps it. A LIFO answer I refuse, naming the norm.',
+  'policy.inventory_cost_formula.what': 'Each item you create takes the formula answered here and keeps it, unless you create it with --specific, for goods that are not interchangeable: that one is costed by the lot each sale names. A LIFO answer I refuse, naming the norm.',
   'policy.inventory_cost_formula.if_skipped': 'Each item is created under the weighted average.',
   'policy.inventory_cost_formula.option.weighted_average': 'Weighted average: a sale at the average cost of what is on hand',
   'policy.inventory_cost_formula.option.fifo': 'First in, first out: the units bought first leave first',
@@ -1643,14 +1643,14 @@ export const EN = {
   'help.inventory.item.create.option.type': 'the item type: {types}; only merchandise is costed',
   'help.inventory.item.create.option.json': 'JSON output',
   'help.inventory.item.create.footer':
-    'The entity must answer lleva_inventarios = perpetuos. The item takes the formula inventory_cost_formula gives when it is created (weighted_average or fifo; LIFO is refused) and keeps it; its inventory, cost-of-sales and revenue accounts are those of the roles inventario, costo_ventas and ingreso. Nothing is posted: the item is born with no units and no value.\n\nExamples:\n  mnemosine inventory item create SODA-600 --name "Cola soda 600 ml" --entity "Acme SA"\n  mnemosine inventory item create SODA-600 --name "Cola soda 600 ml" --json',
+    'The entity must answer lleva_inventarios = perpetuos. The item takes the formula inventory_cost_formula gives when it is created (weighted_average or fifo; LIFO is refused) and keeps it; with --specific, for goods that are not interchangeable, it takes specific identification instead, each receipt opens a lot and each sale names the lot it sells; its inventory, cost-of-sales and revenue accounts are those of the roles inventario, costo_ventas and ingreso. Nothing is posted: the item is born with no units and no value.\n\nExamples:\n  mnemosine inventory item create SODA-600 --name "Cola soda 600 ml" --entity "Acme SA"\n  mnemosine inventory item create SODA-600 --name "Cola soda 600 ml" --json\n  mnemosine inventory item create SEDAN-26 --name "Sedan 2026" --specific --entity "Acme SA"',
   'help.inventory.item.list.description': 'List the items of the entity with their formula, units, value and accounts',
   'help.inventory.item.list.footer':
     'Examples:\n  mnemosine inventory item list --entity "Acme SA"\n  mnemosine inventory item list --status inactive --json',
-  'help.inventory.item.show.description': 'Show one item: its formula, units, value, average unit cost and accounts',
+  'help.inventory.item.show.description': 'Show one item: its formula, units, value, average unit cost and accounts, and its lots when it is sold by them',
   'help.inventory.item.show.argument.code': 'the item code',
   'help.inventory.item.show.footer':
-    'Examples:\n  mnemosine inventory item show SODA-600 --entity "Acme SA"\n  mnemosine inventory item show SODA-600 --json',
+    'An item created with --specific also lists its lots: the number a sale names each by, the bill and the text of the line it came from, and what is left of it.\n\nExamples:\n  mnemosine inventory item show SODA-600 --entity "Acme SA"\n  mnemosine inventory item show SODA-600 --json',
   // ---- end of MNE-001-1204 ----
   // ---- MNE-001-1205 (#1464, part 4 of 14) · the movement writer, the re-costing poster and inventory opening ----
   'inventory.opening.quantity_invalid': '"{quantity}" is not an opening quantity: it is a number above zero with up to four decimals. Nothing was written.',
@@ -1751,8 +1751,27 @@ export const EN = {
   'help.inventory.sale.assign.option.quantity': 'the units sold; by default the quantity on the CFDI, and never more than it',
   'help.inventory.sale.assign.option.json': 'JSON output',
   'help.inventory.sale.assign.footer':
-    'For a sale issued outside this system and registered with cfdi post; one invoiced here is costed by invoice issue. The sale is dated on the invoice, whose period must be open, and costed by the formula of the item; a second entry debits cost of sales and credits inventory. If the item has later sales, their cost is corrected: an entry in an open period, a draft in mnemosine review for a closed one. A line is assigned once. invoice void, once the CFDI is cancelled, takes the cost back, and credit-note create --return brings units back.\n\nExamples:\n  mnemosine inventory sale assign --invoice INV-2026-00031 --line 1 --item SODA-600 --unit H87 --dry-run --entity "Acme SA"\n  mnemosine inventory sale assign --invoice INV-2026-00031 --line 2 --item SODA-600 --unit H87 --quantity 24 --yes --json',
+    'For a sale issued outside this system and registered with cfdi post; one invoiced here is costed by invoice issue. The sale is dated on the invoice, whose period must be open, and costed by the formula of the item; a second entry debits cost of sales and credits inventory. If the item has later sales, their cost is corrected: an entry in an open period, a draft in mnemosine review for a closed one. A line is assigned once. invoice void, once the CFDI is cancelled, takes the cost back, and credit-note create --return brings units back.\n\nExamples:\n  mnemosine inventory sale assign --invoice INV-2026-00031 --line 1 --item SODA-600 --unit H87 --dry-run --entity "Acme SA"\n  mnemosine inventory sale assign --invoice INV-2026-00031 --line 2 --item SODA-600 --unit H87 --quantity 24 --yes --json\n  mnemosine inventory sale assign --invoice INV-2026-00032 --line 1 --item SEDAN-26 --unit H87 --lot 2 --dry-run',
   // ---- end of MNE-001-1209 ----
+  // ---- MNE-001-1210 (#1464, part 9 of 14) · specific identification: a sale names the lot it sells, and a lot never goes negative ----
+  'inventory.lot.required':
+    'Item {item} is costed by specific identification: each sale names the lot it sells (lot= on the line of the invoice, --lot on inventory sale assign), and this one names none. mnemosine inventory item show {item} lists its lots. Nothing was written.',
+  'inventory.lot.unknown':
+    'Item {item} has no lot {lot}: a lot is born when its purchase is received, and only a received one is sold. mnemosine inventory item show {item} lists its lots by number. Nothing was written.',
+  'inventory.lot.received_later': 'Lot {lot} of {item} was received on {received}, and a sale of it is dated {date}: a lot is not sold before it is received. Nothing was written.',
+  'inventory.lot.receipt_voided':
+    'The sale of {date} takes lot {lot} of {item}, whose purchase is voided: a sold lot keeps its purchase. Take the sale back first, or name another lot. Nothing was written.',
+  'inventory.lot.exhausted':
+    'The sale of {date} takes {quantity} units of lot {lot} of {item}, which holds {left} at that point: a lot never goes below zero. mnemosine inventory item show {item} lists what each lot has left. Nothing was written.',
+  'inventory.lot.not_by_lot':
+    'Line {line} names lot {lot}, and it is not a sale of an item created with --specific: only such an item is sold by its lots. Leave the lot out. Nothing was written.',
+  'inventory.lot.quantity_invalid': 'Line {line}: "{quantity}" is not a quantity sold of a lot; it is a number above zero. Nothing was written.',
+  'inventory.lot.named': '{code}, lot {lot}',
+  'inventory.lot.none': 'No lots yet: each receipt of {code}, or its opening, opens one.',
+  'help.inventory.item.create.option.specific':
+    'the item is not interchangeable (a vehicle, a machine with its serial number): it is costed by specific identification, whatever inventory_cost_formula answers, and each sale names the lot it sells',
+  'help.inventory.sale.assign.option.lot': 'the lot sold, by its number in inventory item show; required when the item was created with --specific',
+  // ---- end of MNE-001-1210 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together (issue #1069) ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':
     '{asset} is {status}: no approved disposal of it stands, so there is nothing to undo. Nothing was written.',

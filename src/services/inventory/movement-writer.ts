@@ -81,6 +81,8 @@ export interface NewMovement {
   reversesMovementId?: string;
   /** A return: the sale its units left with (MNE-001-1208). */
   returnsMovementId?: string;
+  /** A sale under specific identification: the movement that opened the lot it sells (MNE-001-1210). */
+  lotMovementId?: string;
   sourceType?: string;
   sourceId?: string;
   /** The entry the document posted for this movement, when it posted one. */
@@ -158,7 +160,7 @@ export async function writeInventoryMovements(
       movementDate: m.date,
       value: costedByReplay(m.kind) ? '0' : (m.value ?? ''),
     }));
-    const costed = replayItem(item.formula, [...stored, ...fresh]);
+    const costed = replayItem(item.formula, [...stored, ...fresh], item.code);
     const uncovered = new Map(costed.movements.map((c) => [c.id, c.uncoveredQuantity.toFixed(4)]));
     for (const m of fresh) {
       if (!costedByReplay(m.kind)) continue;
@@ -174,10 +176,10 @@ export async function writeInventoryMovements(
       if (costEntry && costedByReplay(m.kind) && !new Decimal(m.value).isZero()) m.journalEntryId = costEntry;
       await client.query(
         `INSERT INTO inventory_movements (id, tenant_id, entity_id, item_id, seq, movement_date, kind, quantity, value, unit_cost,
-                                          source_type, source_id, journal_entry_id, created_by, reverses_movement_id, returns_movement_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, round(abs($9::numeric) / abs($8::numeric), 4), $10, $11, $12, $13, $14, $15)`,
+                                          source_type, source_id, journal_entry_id, created_by, reverses_movement_id, returns_movement_id, lot_movement_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, round(abs($9::numeric) / abs($8::numeric), 4), $10, $11, $12, $13, $14, $15, $16)`,
         [m.id, scope.tenantId, scope.entityId, item.id, m.seq, m.date, m.kind, m.quantity, m.value,
-          m.sourceType ?? null, m.sourceId ?? null, m.journalEntryId ?? null, userId, m.reversesMovementId ?? null, m.returnsMovementId ?? null]
+          m.sourceType ?? null, m.sourceId ?? null, m.journalEntryId ?? null, userId, m.reversesMovementId ?? null, m.returnsMovementId ?? null, m.lotMovementId ?? null]
       );
       result.movements.push({ id: m.id, itemId: item.id, kind: m.kind, value: m.value, uncovered: uncovered.get(m.id)! });
     }

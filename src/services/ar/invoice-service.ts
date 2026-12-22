@@ -15,6 +15,7 @@ import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { todayForEntity, zoneForEntity } from '../policy/today.js';
 import { documentLineAtMinorUnit } from '../fx/conversion.js';
 import { attestInvoiceCost, costIssuedInvoice, type InvoiceCost } from '../inventory/invoice-cost.js';
+import { recordLineLots } from '../inventory/lots.js';
 import { attestReturns, reverseInvoiceCost, type CostReversal } from '../inventory/sale-returns.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 
@@ -282,6 +283,8 @@ export async function resolveInvoice(entityId: string, ref: string): Promise<Inv
 
 export interface InvoiceLineInput {
   item_id?: string | null;
+  /** The lot sold, by its number (`inventory item show`), when the item is costed by specific identification (MNE-001-1210). */
+  lot?: string | number | null;
   description?: string | null;
   quantity?: string | number | null;
   unit_price: string | number;
@@ -373,8 +376,10 @@ export async function createInvoice(input: CreateInvoiceInput): Promise<Invoice>
       taxAmount = taxAmount.plus(lineTax);
 
       return {
+        id: uuidv4(),
         line_number: i + 1,
         item_id: line.item_id || null,
+        lot: line.lot,
         description: line.description || '',
         quantity: qty.toFixed(4),
         unit_price: price.toFixed(4),
@@ -418,13 +423,14 @@ export async function createInvoice(input: CreateInvoiceInput): Promise<Invoice>
           cost_center_id, project_id, cfdi_product_code, cfdi_unit_code
         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
         [
-          uuidv4(), invoiceId, line.line_number, line.item_id, line.description,
+          line.id, invoiceId, line.line_number, line.item_id, line.description,
           line.quantity, line.unit_price, line.revenue_account_id,
           line.tax_code, line.tax_rate, line.tax_amount, line.line_amount, line.total_amount,
           line.cost_center_id, line.project_id, line.cfdi_product_code, line.cfdi_unit_code,
         ]
       );
     }
+    await recordLineLots(client, input.entity_id, processedLines);
 
     const result = await client.query<Invoice>('SELECT * FROM invoices WHERE id = $1', [invoiceId]);
     return result.rows[0];
@@ -875,8 +881,10 @@ export async function updateDraftInvoice(
         subtotal = subtotal.plus(lineAmount);
         taxAmount = taxAmount.plus(lineTax);
         return {
+          id: uuidv4(),
           line_number: i + 1,
           item_id: line.item_id || null,
+          lot: line.lot,
           description: line.description || '',
           quantity: qty.toFixed(4),
           unit_price: price.toFixed(4),
@@ -903,13 +911,14 @@ export async function updateDraftInvoice(
             cost_center_id, project_id, cfdi_product_code, cfdi_unit_code
           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
           [
-            uuidv4(), invoiceId, line.line_number, line.item_id, line.description,
+            line.id, invoiceId, line.line_number, line.item_id, line.description,
             line.quantity, line.unit_price, line.revenue_account_id,
             line.tax_code, line.tax_rate, line.tax_amount, line.line_amount, line.total_amount,
             line.cost_center_id, line.project_id, line.cfdi_product_code, line.cfdi_unit_code,
           ]
         );
       }
+      await recordLineLots(client, input.entityId, procesadas);
       const total = subtotal.plus(taxAmount);
       cambios.subtotal = subtotal.toFixed(4);
       cambios.tax_amount = taxAmount.toFixed(4);

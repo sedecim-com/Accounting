@@ -20,8 +20,9 @@ import { AccountingError } from '../../utils/errors.js';
 //     lines 5-20): FIFO or weighted average for interchangeable items, LIFO
 //     prohibited, and the carrying amount goes to cost of sales in the
 //     period the revenue is recognised.
-// This file costs weighted average and first-in first-out. Specific
-// identification is part 9; LIFO is never a formula here.
+//   · The same section: specific identification is mandatory for items that are
+//     not interchangeable.
+// LIFO is never a formula here.
 //
 // THE CENT. A posted cost is never finer than a cent (#1066, posting.ts).
 // Taking q units from a pool or layer that holds Q units worth V costs
@@ -60,10 +61,16 @@ import { AccountingError } from '../../utils/errors.js';
 // stock stop waiting, since nobody will ship them, and what it had drawn covers
 // the sales that still wait. Its should cost is always the sale's, crossed: a
 // voided sale costs 0.00 however either is re-costed afterwards.
+//
+// SPECIFIC IDENTIFICATION (MNE-001-1210, part 9) is costed by layers too, but a
+// sale takes from one only: the lot it names, which is the opening or the receipt
+// that opened it. A lot never goes negative (plan v2, §1), so nothing waits: a
+// sale of a lot not received by its date, or of more units than the lot holds at
+// that point of the history, is refused, whichever document was written last.
 // ============================================================
 
-/** The formulas this replay costs; the values of the panel key `inventory_cost_formula` (part 3). */
-export type InventoryCostFormula = 'weighted_average' | 'fifo';
+/** The formulas this replay costs: the values of the panel key `inventory_cost_formula` (part 3), and that of an item sold by its lots (part 9). */
+export type InventoryCostFormula = 'weighted_average' | 'fifo' | 'specific_identification';
 
 /** Every kind the movement table admits (migration 377). */
 export type InventoryMovementKind =
@@ -99,6 +106,8 @@ export interface InventoryMovementInput {
   returnsMovementId?: string | null;
   /** reversal: the receipt, sale or return it takes back, whole. */
   reversesMovementId?: string | null;
+  /** sale under specific identification: the opening or receipt that opened the lot it sells. */
+  lotMovementId?: string | null;
 }
 
 export interface CostedMovement {
@@ -119,7 +128,7 @@ export interface CostedMovement {
   uncoveredQuantity: Decimal;
 }
 
-/** A FIFO layer: one per opening or receipt, what is left of it at the cent. */
+/** A FIFO layer or a lot: one per opening or receipt, what is left of it at the cent. */
 export interface LayerState {
   movementId: string;
   acquiredDate: string;
@@ -146,9 +155,9 @@ export interface ItemReplay {
   value: Decimal;
   /** value / quantity to four decimals, for display only; null when nothing is held. */
   averageUnitCost: Decimal | null;
-  /** FIFO only: the layer cache the replay rebuilds. */
+  /** FIFO and specific identification: the layer cache the replay rebuilds. */
   layers: LayerState[];
-  /** FIFO only: what each sale took from each layer. */
+  /** FIFO and specific identification: what each sale took from each layer. */
   consumptions: LayerConsumption[];
 }
 
@@ -268,8 +277,9 @@ function check(movements: readonly InventoryMovementInput[]): Checked[] {
  * Replays every movement of one item under `formula`. The writer of a new
  * sale or return passes it in the list (value 0) and posts its shouldValue;
  * every other movement's pendingDifference is what that write re-costs.
+ * `item` is the item's code, for the refusals a person reads.
  */
-export function replayItem(formula: InventoryCostFormula, movements: readonly InventoryMovementInput[]): ItemReplay {
+export function replayItem(formula: InventoryCostFormula, movements: readonly InventoryMovementInput[], item = '-'): ItemReplay {
   const checked = check(movements);
   const byId = new Map(checked.map((c) => [c.input.id, c]));
 
@@ -314,7 +324,8 @@ export function replayItem(formula: InventoryCostFormula, movements: readonly In
           : 1
     );
 
-  const fifo = formula === 'fifo';
+  // Costed by layers: first in, first out, or the lot each sale names.
+  const fifo = formula !== 'weighted_average';
   // Weighted average: the covered pool. FIFO: the layers, oldest first.
   let poolQ = ZERO;
   let poolV = ZERO;
@@ -346,6 +357,20 @@ export function replayItem(formula: InventoryCostFormula, movements: readonly In
     return [q, v];
   };
 
+  /** The one lot a sale of `units` takes from, which must be received by then and hold them. */
+  const namedLot = (m: InventoryMovementInput, units: Decimal): Layer => {
+    const lot = byId.get(m.lotMovementId ?? '')?.input;
+    if (!lot) refuse('INVENTORY_LOT_REQUIRED', 'inventory.lot.required', { item });
+    const said = { item, lot: lot.seq, date: m.movementDate };
+    if (erased.has(lot.id)) refuse('INVENTORY_LOT_NOT_RECEIVED', 'inventory.lot.receipt_voided', said);
+    const layer = layers.find((l) => l.movementId === lot.id);
+    if (!layer) refuse('INVENTORY_LOT_NOT_RECEIVED', 'inventory.lot.received_later', { ...said, received: lot.movementDate });
+    if (units.gt(layer.remQ)) {
+      refuse('INVENTORY_LOT_EXHAUSTED', 'inventory.lot.exhausted', { ...said, quantity: units.toString(), left: layer.remQ.toString() });
+    }
+    return layer;
+  };
+
   for (const { input: m, quantity, value } of ordered) {
     if (erased.has(m.id)) continue;
     if (m.kind === 'opening' || m.kind === 'receipt') {
@@ -371,7 +396,7 @@ export function replayItem(formula: InventoryCostFormula, movements: readonly In
       let left = quantity.neg();
       const sale: SaleState = { qty: left, portions: [], returnedQ: ZERO, returnedV: ZERO };
       if (fifo) {
-        for (const layer of layers) {
+        for (const layer of formula === 'specific_identification' ? [namedLot(m, left)] : layers) {
           if (left.isZero()) break;
           if (layer.remQ.isZero()) continue;
           const take = D.min(left, layer.remQ);

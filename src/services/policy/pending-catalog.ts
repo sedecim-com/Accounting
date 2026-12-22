@@ -615,7 +615,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     category: 'contable',
     question: 'Which cost formula do the entity\'s interchangeable inventory items use?',
     impact:
-      'Governs the formula an item is born with; cost-formula.ts reads it once for each `inventory item create`, and the item keeps that formula afterwards. ' +
+      'Governs the formula an interchangeable item is born with; cost-formula.ts reads it once for each `inventory item create` without --specific, and the item keeps that formula afterwards. ' +
       'With "weighted_average" a sale will be costed at the average cost of what is on hand. With "fifo" the units bought first leave first. ' +
       'LIFO is refused by key: NIF C-4 and IAS 2 do not admit it, and on US GAAP books it waits for the United States work of release 1.2. ' +
       'Items are created only under lleva_inventarios = perpetuos, and an invoice line that names an item posts its cost of sales by that formula when the invoice is issued.',
@@ -631,7 +631,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whyAsking:
       'Both formulas are admitted for goods that can be exchanged for one another, and they give a different cost of sales and a different inventory when prices move. Which one the books keep is the firm\'s choice.',
     whatIDo:
-      'Each item you create takes the formula answered here and keeps it. A LIFO answer I refuse, naming the norm.',
+      'Each item you create takes the formula answered here and keeps it, unless you create it with --specific, for goods that are not interchangeable: that one is costed by the lot each sale names. A LIFO answer I refuse, naming the norm.',
     ifSkipped: 'Each item is created under the weighted average.',
     priority: 26,
   },

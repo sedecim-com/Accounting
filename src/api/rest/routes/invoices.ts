@@ -41,6 +41,9 @@ const router = Router();
 const numericLike = z.union([z.string(), z.number()]);
 const invoiceLineSchema = z.object({
   item_id: uuidString().nullable().optional(),
+  // CONTRACT (MNE-001-1210): the lot sold, by its number, when `item_id` is costed by specific
+  // identification. Such a line without it, or `lot` on any other line, answers 422.
+  lot: numericLike.nullable().optional(),
   description: z.string().optional(),
   quantity: numericLike.optional(),
   unit_price: numericLike,
