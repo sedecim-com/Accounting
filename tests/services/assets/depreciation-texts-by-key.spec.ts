@@ -7,6 +7,10 @@
  *
  * MNE-001-846, part 8c: the reasons the plan skips an asset for, and what
  * moved between the approved plan and the one of today.
+ *
+ * MNE-001-847, part 8d: the errors per asset of the run, whose frame was
+ * Spanish and whose lock was English in every session, and the two plain
+ * `Error`s of units of production in depreciation-math.ts.
  */
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
@@ -15,13 +19,21 @@ vi.mock('../../../src/database/connection.js', () => ({
   withTransaction: vi.fn(),
   currentTenant: vi.fn(() => 'ten-1'),
 }));
+vi.mock('../../../src/services/accounting/posting.js', () => ({
+  createJournalEntry: vi.fn(async () => ({ id: 'je-1' })),
+  attestEntryAsync: vi.fn(),
+}));
 vi.mock('../../../src/services/policy/policy-service.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../src/services/policy/policy-service.js')>()),
   getPolicy: vi.fn(async (_scope: unknown, key: string) => ({ value: POLICIES[key], defined: true })),
 }));
 
-import { query } from '../../../src/database/connection.js';
+import { query, withTransaction } from '../../../src/database/connection.js';
 import { diferenciasContraPlan, leerPlanAprobado, planDeDepreciacion } from '../../../src/services/assets/depreciation-plan.js';
+import { calculateDepreciation } from '../../../src/services/assets/depreciation-math.js';
+import { runMonthlyDepreciation } from '../../../src/services/assets/depreciation.js';
+import { createJournalEntry } from '../../../src/services/accounting/posting.js';
+import { DepreciationMethod } from '../../../src/types/index.js';
 import { ValidationError, textIn } from '../../../src/utils/errors.js';
 
 const POLICIES: Record<string, string> = {
@@ -53,6 +65,8 @@ interface Ledger {
   thisMonth?: Array<Record<string, unknown>>;
   /** Live rows of any month, with their book. */
   posted?: Array<Record<string, unknown>>;
+  /** The run's own look at the month of one asset. */
+  rowOfTheMonth?: Array<Record<string, unknown>>;
 }
 
 function ledger(l: Ledger): void {
@@ -62,6 +76,7 @@ function ledger(l: Ledger): void {
     if (sql.includes('DISTINCT ON (ds.asset_id)')) return { rows: [] };
     if (sql.includes('ds.schedule_type AS book')) return { rows: l.posted ?? [] };
     if (sql.includes('ds.schedule_type, ds.is_posted')) return { rows: l.thisMonth ?? [] };
+    if (sql.includes('AS stands')) return { rows: l.rowOfTheMonth ?? [] };
     if (/FROM fixed_assets( fa|\s+WHERE)/.test(sql)) return { rows: l.assets ?? [] };
     return { rows: [] };
   });
@@ -231,5 +246,131 @@ describe('what moved between the approved plan and the one of today', () => {
       'AF-2026-00009 estaba en el plan aprobado y ya no entra en la corrida',
       'AF-2026-00002 (1000.0000) no estaba en el plan aprobado',
     ]);
+  });
+});
+
+const LOCK = {
+  en: 'it already posted rows on the tax book, and `base_depreciacion` now says book: the basis of an asset with ' +
+    'posted rows cannot change, or it could depreciate more than its cost',
+  es: 'ya posteó renglones en el libro tax, y `base_depreciacion` ahora dice book: la base de un activo con ' +
+    'renglones posteados no puede cambiar, o podría depreciar más que su costo',
+};
+
+describe('the errors per asset of the run', () => {
+  /** What each statement inside the posting transaction answers. */
+  function transaction(answers: { locked?: unknown[]; deleted?: number; inserted?: number; card?: number }): void {
+    (withTransaction as unknown as Mock).mockImplementation(async (fn: (client: unknown) => Promise<unknown>) =>
+      fn({
+        query: async (sql: string) => {
+          if (sql.includes('FOR UPDATE')) return { rows: answers.locked ?? [row(1)] };
+          if (sql.includes('DELETE FROM depreciation_schedules')) return { rowCount: answers.deleted ?? 1 };
+          if (sql.includes('INSERT INTO depreciation_schedules')) return { rowCount: answers.inserted ?? 1 };
+          if (sql.includes('UPDATE fixed_assets')) return { rowCount: answers.card ?? 1 };
+          throw new Error(`unexpected statement: ${sql}`);
+        },
+      })
+    );
+  }
+  const errorsOf = async (l: Ledger): Promise<{ en: string[]; es: string[] }> => {
+    ledger(l);
+    const { errors } = await runMonthlyDepreciation('ent-1', 'p-3', 'u-1');
+    return { en: errors.map((e) => textIn(e, 'en')), es: errors.map((e) => textIn(e, 'es')) };
+  };
+
+  beforeEach(() => transaction({}));
+
+  it('the lock of the basis, in the run and in the plan', async () => {
+    const locked: Ledger = { assets: [row(1)], posted: [{ asset_id: 'fa-1', book: 'tax', start: '2026-02-01', expense: '100.0000' }] };
+    expect(await errorsOf(locked)).toEqual({
+      en: [`Asset AF-2026-00001: ${LOCK.en}.`],
+      es: [`Activo AF-2026-00001: ${LOCK.es}.`],
+    });
+    const [skipped] = (await planDeDepreciacion('ent-1', 'p-3')).omitidos;
+    expect([skipped.motivo, textIn(skipped.detalle, 'en'), textIn(skipped.detalle, 'es')]).toEqual([
+      'base_bloqueada', LOCK.en, LOCK.es,
+    ]);
+  });
+
+  it('a refusal written by key reads whole in one language', async () => {
+    const { en, es } = await errorsOf({ assets: [row(1, { book_depreciation_method: 'macrs' })] });
+    expect(en[0]).toMatch(/^Asset AF-2026-00001: MACRS depreciation needs the asset's recovery class/);
+    expect(es[0]).toMatch(/^Activo AF-2026-00001: La depreciación MACRS necesita/);
+  });
+
+  it('an error with no key keeps its text inside the frame', async () => {
+    vi.mocked(createJournalEntry).mockRejectedValueOnce(new Error('deadlock detected'));
+    expect(await errorsOf({ assets: [row(1)] })).toEqual({
+      en: ['Asset AF-2026-00001: deadlock detected'], es: ['Activo AF-2026-00001: deadlock detected'],
+    });
+  });
+
+  it('an asset that changed while the run was posting', async () => {
+    transaction({ locked: [row(1, { acquisition_cost: '99.0000' })] });
+    expect(await errorsOf({ assets: [row(1)] })).toEqual({
+      en: ['Asset AF-2026-00001: it changed in the register while this run was posting: nothing was posted for it. ' +
+        'Run the month again.'],
+      es: ['Activo AF-2026-00001: cambió en el registro mientras esta corrida posteaba: no se posteó nada por él. ' +
+        'Vuelve a correr el mes.'],
+    });
+  });
+
+  it('a row another run replaced', async () => {
+    transaction({ deleted: 0 });
+    expect(await errorsOf({ assets: [row(1)], rowOfTheMonth: [{ id: 's-1', stands: false, is_posted: true }] })).toEqual({
+      en: ['Asset AF-2026-00001: its reversed or unposted row of Marzo 2026 was replaced by another run meanwhile: ' +
+        'nothing was posted'],
+      es: ['Activo AF-2026-00001: otra corrida sustituyó entretanto su renglón reversado o sin postear de Marzo 2026: ' +
+        'no se posteó nada'],
+    });
+  });
+
+  it('an asset of another entity: its row, and its card', async () => {
+    transaction({ inserted: 0 });
+    expect(await errorsOf({ assets: [row(1)] })).toEqual({
+      en: ['Asset AF-2026-00001: The asset AF-2026-00001 does not belong to this entity: its row was not written.'],
+      es: ['Activo AF-2026-00001: El activo AF-2026-00001 no es de esta entidad: no se escribió su renglón.'],
+    });
+    transaction({ card: 0 });
+    expect(await errorsOf({ assets: [row(1)] })).toEqual({
+      en: ['Asset AF-2026-00001: The asset AF-2026-00001 does not belong to this entity: its book value was not updated.'],
+      es: ['Activo AF-2026-00001: El activo AF-2026-00001 no es de esta entidad: no se actualizó su valor en libros.'],
+    });
+  });
+
+  it('the other book: an asset it could not compute carries the same frame', async () => {
+    const asset = row(1, { tax_depreciation_method: 'macrs' });
+    transaction({ locked: [asset] });
+    ledger({ assets: [asset] });
+    const { processed, unposted } = await runMonthlyDepreciation('ent-1', 'p-3', 'u-1');
+    expect(processed).toBe(1);
+    expect(textIn(unposted.errors[0], 'en')).toMatch(/^Asset AF-2026-00001: MACRS depreciation needs/);
+    expect(textIn(unposted.errors[0], 'es')).toMatch(/^Activo AF-2026-00001: La depreciación MACRS necesita/);
+  });
+});
+
+describe('units of production in the arithmetic', () => {
+  const input = {
+    asset_id: 'fa-1', acquisition_cost: '12000.0000', salvage_value: '0.0000', useful_life_months: 12,
+    depreciation_start_date: new Date(2026, 0, 1), method: DepreciationMethod.UNITS_OF_PRODUCTION,
+  };
+
+  it('with no production there is no amount', () => {
+    const e = refusal(() => calculateDepreciation(input));
+    expect(e.message).toBe(
+      'Depreciation by units of production needs the total capacity and the production of the period: with no ' +
+        'production there is no amount to compute.'
+    );
+    expect(e.localized('es')).toBe(
+      'La depreciación por unidades de producción necesita la capacidad total y la producción del periodo: sin ' +
+        'producción no hay importe que calcular.'
+    );
+  });
+
+  it('a capacity of zero', () => {
+    const e = refusal(() => calculateDepreciation(input, { totalCapacity: 0, periodsUnits: [{ period: 1, units: 10 }] }));
+    expect(e.message).toBe('The total capacity of an asset by units of production must be greater than zero.');
+    expect(e.localized('es')).toBe(
+      'La capacidad total de un activo por unidades de producción tiene que ser mayor que cero.'
+    );
   });
 });

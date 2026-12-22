@@ -1500,6 +1500,27 @@ export const EN = {
   'assets.depreciation.plan_diff.amount': '{asset}: the plan said {approved} and it is now {now}',
   'assets.depreciation.plan_diff.new': '{asset} ({amount}) was not in the approved plan',
   // ---- end of MNE-001-846 ----
+  // ---- MNE-001-847 · I9 by folder, part 8d: the errors per asset of the run, and units of production (issue #1370) ----
+  /** One error of the run. `reason` is a key rendered in this frame's language, or the text of an error that has none. */
+  'assets.depreciation.asset_failed': 'Asset {asset}: {reason}',
+  /** The same, for the lock below, which the plan prints with no full stop. */
+  'assets.depreciation.asset_locked': 'Asset {asset}: {reason}.',
+  /** `posted` and `book` are `book` or `tax`: the book of its live rows and the one the panel asks for. */
+  'assets.depreciation.skip.basis_locked':
+    'it already posted rows on the {posted} book, and `base_depreciacion` now says {book}: the basis of an asset with posted rows cannot change, or it could depreciate more than its cost',
+  'error.VALIDATION_ERROR.depreciation.asset_changed':
+    'it changed in the register while this run was posting: nothing was posted for it. Run the month again.',
+  'error.VALIDATION_ERROR.depreciation.row_replaced':
+    'its reversed or unposted row of {period} was replaced by another run meanwhile: nothing was posted',
+  'error.VALIDATION_ERROR.depreciation.row_not_written': 'The asset {asset} does not belong to this entity: its row was not written.',
+  'error.VALIDATION_ERROR.depreciation.card_not_updated':
+    'The asset {asset} does not belong to this entity: its book value was not updated.',
+  // depreciation-math.ts
+  'error.VALIDATION_ERROR.depreciation.capacity_not_positive':
+    'The total capacity of an asset by units of production must be greater than zero.',
+  'error.VALIDATION_ERROR.depreciation.production_missing':
+    'Depreciation by units of production needs the total capacity and the production of the period: with no production there is no amount to compute.',
+  // ---- end of MNE-001-847 ----
   // ---- MNE-001-881 · units of production: refused at registration, skipped by the run (issue #1069) ----
   /** `asset create`: `book` says which of the two methods asked for it, `book` or `tax`. */
   'error.VALIDATION_ERROR.asset.units_of_production_unsupported':

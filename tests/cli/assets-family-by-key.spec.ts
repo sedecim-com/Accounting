@@ -420,7 +420,9 @@ describe('I8.5 · depreciation post speaks by key', () => {
       processed: 1,
       errors: [],
       skipped: [],
-      unposted: { written: 4, errors: ['Activo AF-2026-00003: no MACRS class'] },
+      unposted: { written: 4, errors: [
+        { key: 'assets.depreciation.asset_failed', params: { asset: 'AF-2026-00003', reason: 'no MACRS class' } },
+      ] },
     });
     const r = await cli([...POST, '--yes']);
     expect(r.err).toContain(
@@ -428,7 +430,7 @@ describe('I8.5 · depreciation post speaks by key', () => {
         'posted one. It never reaches the ledger.\n'
     );
     expect(r.err).toContain(
-      '  ⚠ The tax book was not written for Activo AF-2026-00003: no MACRS class. Nothing posted depends on it.\n'
+      '  ⚠ The tax book was not written for Asset AF-2026-00003: no MACRS class. Nothing posted depends on it.\n'
     );
     expect(r.code).toBe(0);
     setLanguage('es');
@@ -437,6 +439,26 @@ describe('I8.5 · depreciation post speaks by key', () => {
       '  4 renglones del libro tax escritos sin contabilizar: la base que el panel no eligió, guardada junto a la ' +
         'contabilizada. Nunca llega al mayor.\n'
     );
+    expect(spanish.err).toContain('Activo AF-2026-00003: no MACRS class');
+  });
+
+  // MNE-001-847 (#1370): the errors per asset are keys; a result recorded
+  // under an idempotency key before that holds prose, and is replayed as it was stored.
+  it('an asset the run could not depreciate is named in the language of the session', async () => {
+    vi.mocked(engine.runMonthlyDepreciation).mockResolvedValue({
+      processed: 0,
+      errors: [
+        { key: 'assets.depreciation.asset_failed', params: { asset: 'AF-2026-00003', reason: 'deadlock detected' } },
+        'Activo AF-2026-00004: as it was stored',
+      ],
+      skipped: [],
+      unposted: { written: 0, errors: [] },
+    });
+    const r = await cli([...POST, '--yes']);
+    expect(r.err).toContain('  ⚠ Asset AF-2026-00003: deadlock detected\n  ⚠ Activo AF-2026-00004: as it was stored\n');
+    expect(r.code).toBe(ExitCode.VALIDATION);
+    setLanguage('es');
+    expect((await cli([...POST, '--yes'])).err).toContain('  ⚠ Activo AF-2026-00003: deadlock detected\n');
   });
 
   it('a spent key returns the recorded result', async () => {

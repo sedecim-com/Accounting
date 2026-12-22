@@ -1251,6 +1251,22 @@ export const ES: Record<keyof typeof EN, string> = {
   'assets.depreciation.plan_diff.amount': '{asset}: el plan decía {approved} y ahora sale {now}',
   'assets.depreciation.plan_diff.new': '{asset} ({amount}) no estaba en el plan aprobado',
   // ---- end of MNE-001-846 ----
+  // ---- MNE-001-847 · I9 by folder, part 8d: the errors per asset of the run, and units of production; see en.ts ----
+  'assets.depreciation.asset_failed': 'Activo {asset}: {reason}',
+  'assets.depreciation.asset_locked': 'Activo {asset}: {reason}.',
+  'assets.depreciation.skip.basis_locked':
+    'ya posteó renglones en el libro {posted}, y `base_depreciacion` ahora dice {book}: la base de un activo con renglones posteados no puede cambiar, o podría depreciar más que su costo',
+  'error.VALIDATION_ERROR.depreciation.asset_changed':
+    'cambió en el registro mientras esta corrida posteaba: no se posteó nada por él. Vuelve a correr el mes.',
+  'error.VALIDATION_ERROR.depreciation.row_replaced':
+    'otra corrida sustituyó entretanto su renglón reversado o sin postear de {period}: no se posteó nada',
+  'error.VALIDATION_ERROR.depreciation.row_not_written': 'El activo {asset} no es de esta entidad: no se escribió su renglón.',
+  'error.VALIDATION_ERROR.depreciation.card_not_updated': 'El activo {asset} no es de esta entidad: no se actualizó su valor en libros.',
+  'error.VALIDATION_ERROR.depreciation.capacity_not_positive':
+    'La capacidad total de un activo por unidades de producción tiene que ser mayor que cero.',
+  'error.VALIDATION_ERROR.depreciation.production_missing':
+    'La depreciación por unidades de producción necesita la capacidad total y la producción del periodo: sin producción no hay importe que calcular.',
+  // ---- end of MNE-001-847 ----
   // ---- MNE-001-881 · units of production: refused at registration, skipped by the run; see en.ts ----
   'error.VALIDATION_ERROR.asset.units_of_production_unsupported':
     'El método de depreciación {book, select, tax {fiscal} other {contable}} todavía no puede ser units_of_production: nada captura la producción del periodo, así que la corrida mensual no podría calcular un solo renglón de este activo. Elige otro método (straight_line cuando no se indica ninguno). No se registró nada.',

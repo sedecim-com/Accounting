@@ -564,8 +564,7 @@ function normalizar(crudas: unknown[], origen: string): RenglonAprobado[] {
 /**
  * En qué se movieron los datos entre el plan aprobado y la realidad de ahora.
  *
- * Devuelve frases —claves que se rinden en el idioma de quien lee— y no un
- * booleano a propósito: «el plan ya no corresponde» sin
+ * Devuelve frases por clave y no un booleano a propósito: «el plan ya no corresponde» sin
  * decir en qué obliga a comparar dos archivos a ojo, y quien contabiliza tiene
  * derecho a saber si lo que cambió fue un centavo de redondeo o un activo
  * entero que alguien dio de alta después de la revisión.

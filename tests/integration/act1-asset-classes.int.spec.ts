@@ -5,6 +5,10 @@ import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-se
 import { crearActivo, sembrarCategoriasDeActivo } from '../../src/services/assets/asset-service.js';
 import { runMonthlyDepreciation } from '../../src/services/assets/depreciation.js';
 import { planDeDepreciacion } from '../../src/services/assets/depreciation-plan.js';
+import { conductClose } from '../../src/services/accounting/closing-conductor.js';
+import type { ClosablePeriod } from '../../src/ai/close-service.js';
+import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
+import { textIn } from '../../src/utils/errors.js';
 
 /**
  * ACT-1 (#322, MNE-001-020). Before it no entity had a single asset class, so
@@ -145,7 +149,36 @@ describe('`tasa_lisr` posts at the rate, and the basis of a posted asset is lock
     const plan = await planDeDepreciacion(D.entityId, D.periodos[2]);
     expect(plan.omitidos.find((o) => o.asset_id === id)?.motivo).toBe('base_bloqueada');
     const r = await runMonthlyDepreciation(D.entityId, D.periodos[2], D.userId);
-    expect(r.errors.join(' ')).toMatch(/cannot change/);
+    expect(r.errors.map((e) => textIn(e, 'en')).join(' ')).toMatch(/cannot change/);
     expect(await postedRows(id)).toEqual(['3428.5700']);
+
+    // MNE-001-847 · The close stores the same error in English, also under a Spanish session.
+    const february = await query<ClosablePeriod>(
+      `SELECT fp.id, fp.period_name, fp.period_number, fp.start_date::text, fp.end_date::text, fp.status,
+              fy.year_number, false AS overdue
+         FROM fiscal_periods fp JOIN fiscal_years fy ON fy.id = fp.fiscal_year_id
+        WHERE fp.id = $1 AND fp.entity_id = $2`,
+      [D.periodos[2], D.entityId]
+    );
+    setLanguage('es');
+    try {
+      const close = await conductClose(
+        {
+          entityId: D.entityId, entityName: 'ACT-1 candado', tenantId: D.tenantId, currency: 'MXN',
+          country: 'MX', accountingStandard: 'mx_nif', taxId: 'XAXX010101000',
+        },
+        february.rows[0],
+        { userId: D.userId }
+      );
+      expect(close).toMatchObject({ status: 'failed', haltedAtStep: 'depreciate-assets' });
+      const stored = await query<{ detail: string }>(
+        `SELECT detail FROM closing_run_steps WHERE run_id = $1 AND step_key = 'depreciate-assets'`, [close.runId]
+      );
+      expect(stored.rows[0].detail).toMatch(
+        /^1 asset\(s\) could not be depreciated: Asset \S+: it already posted rows on the book book, and `base_depreciacion` now says tax: .* more than its cost\.$/
+      );
+    } finally {
+      resetLanguage();
+    }
   });
 });

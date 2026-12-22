@@ -666,7 +666,7 @@ export function registerDepreciationCommand(
           )
         );
       }
-      for (const e of resultado.errors) err.write(deps.palette.yellow(`  ⚠ ${e}\n`));
+      for (const e of resultado.errors) err.write(deps.palette.yellow(`  ⚠ ${textIn(e, getLanguage())}\n`));
       // MNE-001-881 · An asset by units of production is skipped, never in
       // silence. `?? []`: a result recorded under an idempotency key before
       // this field existed is replayed as it was stored.
@@ -691,7 +691,8 @@ export function registerDepreciationCommand(
         );
       }
       for (const e of resultado.unposted?.errors ?? []) {
-        err.write(deps.palette.yellow(`  ⚠ ${t('assets.depreciation.unposted_failed', { book: otherBook, detail: e })}\n`));
+        const detail = textIn(e, getLanguage());
+        err.write(deps.palette.yellow(`  ⚠ ${t('assets.depreciation.unposted_failed', { book: otherBook, detail })}\n`));
       }
       err.write(
         deps.palette.green(

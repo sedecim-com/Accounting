@@ -9,7 +9,7 @@ import { runMonthlyDepreciation, taxYearStartMonth } from '../../src/services/as
 import { planDeDepreciacion } from '../../src/services/assets/depreciation-plan.js';
 import { censusMacrsAssets } from '../../src/services/assets/macrs-census.js';
 import { ensureFiscalYear } from '../../src/services/accounting/fiscal-calendar-service.js';
-import { AppError } from '../../src/utils/errors.js';
+import { AppError, textIn } from '../../src/utils/errors.js';
 import { DepreciationMethod } from '../../src/types/index.js';
 
 /**
@@ -177,8 +177,9 @@ describe('MNE-001-989 · depreciation run gives each tax year its percentage', (
     const r = await runMonthlyDepreciation(f.entityId, months2027[12], f.userId);
     expect(r.processed).toBe(0);
     expect(r.errors).toHaveLength(1);
-    expect(r.errors[0]).toMatch(/^Activo AF-LEGACY-989: MACRS depreciation needs the asset's recovery class/);
-    expect(r.errors[0]).toContain('3-year, 5-year, 7-year, 10-year, 15-year, 20-year');
+    const refused = textIn(r.errors[0], 'en');
+    expect(refused).toMatch(/^Asset AF-LEGACY-989: MACRS depreciation needs the asset's recovery class/);
+    expect(refused).toContain('3-year, 5-year, 7-year, 10-year, 15-year, 20-year');
   });
 });
 

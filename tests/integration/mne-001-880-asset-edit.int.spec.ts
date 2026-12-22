@@ -8,6 +8,7 @@ import { editAsset, type AssetChanges } from '../../src/services/assets/asset-ed
 import { runMonthlyDepreciation } from '../../src/services/assets/depreciation.js';
 import { DepreciationMethod } from '../../src/types/index.js';
 import type { AppError } from '../../src/utils/errors.js';
+import { textIn } from '../../src/utils/errors.js';
 
 /**
  * MNE-001-880 (#1069), part 1 · `asset edit` corrects an asset that has no
@@ -216,8 +217,8 @@ describe('an edit and a run at the same time', () => {
     });
     const first = await run;
     expect(first.processed).toBe(0);
-    expect(first.errors).toEqual([
-      `Activo ${crane.asset_number}: it changed in the register while this run was posting: nothing was posted for it. Run the month again.`,
+    expect(first.errors.map((e) => textIn(e, 'en'))).toEqual([
+      `Asset ${crane.asset_number}: it changed in the register while this run was posting: nothing was posted for it. Run the month again.`,
     ]);
     expect(await january(crane.id)).toEqual([]);
 
