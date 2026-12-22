@@ -6,7 +6,7 @@ This page installs one tagged version of mnemosine on a firm's own machine, with
 
 It was followed command by command on Ubuntu 24.04 with Node 22 and PostgreSQL 16. The project's tests run on PostgreSQL 15. It has not been followed on another system, where at least the first two commands of step 3 change.
 
-**It does not cover** upgrading an installation, the REST API as a service, Docker, or the platform deployment ([#372](https://github.com/sedecim-com/Accounting/issues/372)).
+**It does not cover** upgrading an installation, which is [[Production-upgrade]], the REST API as a service, Docker, or the platform deployment ([#372](https://github.com/sedecim-com/Accounting/issues/372)).
 
 ## Before you start: what only you can decide
 
