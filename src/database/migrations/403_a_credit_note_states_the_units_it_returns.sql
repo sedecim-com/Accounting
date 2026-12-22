@@ -22,6 +22,11 @@
 -- invoice. `inventory_movements` stays append-only: a column adds no
 -- grant.
 --
+-- THE KEY OF THE NEW LINK IS NOT VALID. The column is born NULL in every row, so there is nothing
+-- to check, and new rows are always checked. Validating it would read a table
+-- under FORCE ROW LEVEL SECURITY, which stops mnemosine_owner with 42501 on a
+-- database already migrated once (docs/migraciones.md, «El piso»).
+--
 -- WHAT IT DOES TO EXISTING DATA: nothing. No writer ever wrote a `sale_return`
 -- row, and no note has units.
 --
@@ -56,7 +61,7 @@ ALTER TABLE inventory_movements
     ADD COLUMN returns_movement_id UUID,
     ADD CONSTRAINT ck_inventory_movements_return_names CHECK ((kind = 'sale_return') = (returns_movement_id IS NOT NULL)),
     ADD CONSTRAINT fk_inventory_movements_returns FOREIGN KEY (returns_movement_id, item_id)
-        REFERENCES inventory_movements (id, item_id);
+        REFERENCES inventory_movements (id, item_id) NOT VALID;
 
 CREATE INDEX idx_inventory_movements_returns
     ON inventory_movements (returns_movement_id) WHERE returns_movement_id IS NOT NULL;
