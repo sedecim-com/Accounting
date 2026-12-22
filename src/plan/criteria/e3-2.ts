@@ -127,115 +127,6 @@ export const E3_2: Criterio[] = [
     },
   },
 
-  // ---- EFIRMA-3 2/3 · MNE-001-429 (#441) · nobody present, nothing opens without an approval ----
-  {
-    paquete: 'E3.2',
-    id: 'efirma-unattended-use-needs-approval',
-    enunciado: 'Sin nadie presente, la e.firma sólo se abre con la aprobación vigente de una persona, para esa entidad, esa e.firma y esa operación, y guardarla de nuevo o revocarla termina la aprobación',
-    mutantes: [
-      {
-        archivo: 'src/services/fiscal-credentials/service.ts',
-        de: 'if (live?.credentialId !== row.id) {',
-        a: 'if (false) {',
-        porque: 'the gate stops asking for the approval: any scheduled run opens the e.firma nobody approved',
-      },
-      {
-        archivo: 'src/services/fiscal-credentials/service.ts',
-        de: "const live = opts.purpose === 'sat_auth' && opts.operation",
-        a: 'const live = opts.operation',
-        porque: 'an approval of the metadata sync also opens the e.firma to seal or export it',
-      },
-      {
-        archivo: 'src/services/fiscal-credentials/service.ts',
-        de: "if (accion.value === 'alertar' && !opts.unattended) {",
-        a: "if (accion.value === 'alertar') {",
-        porque: 'with nobody present the alert is read by nobody and the daily cap stops bounding the run',
-      },
-      {
-        archivo: 'src/services/fiscal-credentials/service.ts',
-        de: 'await endGrants(client, entityScope(input.tenantId, input.entityId), {',
-        a: 'void ({',
-        porque: 'storing the same certificate again keeps its row, and the approval given for the earlier e.firma stays live',
-      },
-      {
-        archivo: 'src/services/fiscal-credentials/service.ts',
-        de: "await endGrants(client, entityScope(tenantId, entityId), { by: revokedBy, reason: 'the e.firma was revoked' });",
-        a: '',
-        porque: 'revoking the e.firma leaves its approval standing: storing the same certificate again brings it back to life',
-      },
-      {
-        archivo: 'src/services/fiscal-credentials/unattended-grants.ts',
-        de: 'AND g.expires_at > NOW()',
-        a: '',
-        porque: 'an approval never lapses: a once of last year still opens the e.firma',
-      },
-      {
-        archivo: 'src/services/fiscal-credentials/unattended-grants.ts',
-        de: 'WHERE g.tenant_id = $2 AND g.entity_id = $3`;',
-        a: 'WHERE g.tenant_id = $2 AND $3::uuid IS NOT NULL`;',
-        porque: 'the approval of one entity opens the e.firma of another of the same firm',
-      },
-      {
-        archivo: 'src/services/sat-download/authentication.ts',
-        de: '?.credentialId === row.id;',
-        a: '?.credentialId !== null;',
-        porque: 'the token cache serves a run whose approval was withdrawn: it signs nothing and still enters the SAT',
-      },
-      {
-        archivo: 'src/database/migrations/416_a_person_approves_unattended_efirma_use.sql',
-        de: 'AND OLD.revoked_at IS NULL',
-        a: '',
-        porque: 'the database lets a withdrawal be undone: a withdrawn approval comes back to life with no trace',
-      },
-    ],
-    evaluar: () => {
-      // The owner's decision on #441 (15 Nov and 12 Dec 2026): the person
-      // decides, once or always, and nothing else opens the credential with
-      // nobody present. The behaviour is measured by
-      // tests/integration/efirma-3-unattended-approval.int.spec.ts; this reads
-      // that each gate is still in its place, before the vault.
-      const service = codigoDe('src/services/fiscal-credentials/service.ts');
-      const w = service.indexOf('export async function withCredential');
-      const gate = w >= 0 ? service.slice(w, service.indexOf('vault.get(', w)) : '';
-      const asked = /if \(opts\.unattended\) \{\s+const live = opts\.purpose === 'sat_auth' && opts\.operation\s+\? await liveGrant\(entityScope\(row\.tenant_id, row\.entity_id\), opts\.operation\)\s+: null;\s+if \(live\?\.credentialId !== row\.id\) \{\s+return deny\(/;
-      if (!asked.test(gate)) {
-        return falla('withCredential abre la bóveda sin pedir la aprobación vigente de esa e.firma, esa operación y ese propósito');
-      }
-      if (!/if \(accion\.value === 'alertar' && !opts\.unattended\) \{/.test(gate)) {
-        return falla('al tope diario, un uso desatendido pasa con un aviso que nadie está para leer');
-      }
-      const body = (head: string): string => {
-        const i = service.indexOf(head);
-        return i < 0 ? '' : service.slice(i, service.indexOf('\n}\n', i));
-      };
-      if (!/await endGrants\(client, entityScope\(input\.tenantId, input\.entityId\), \{\s+by: input\.consentBy, reason: '[^']+',/.test(body('export async function storeCredential'))) {
-        return falla('guardar de nuevo la e.firma no termina su aprobación: el mismo certificado conserva su renglón y la aprobación vieja revive');
-      }
-      if (!/await endGrants\(client, entityScope\(tenantId, entityId\), \{ by: revokedBy, reason: '[^']+' \}\)/.test(body('export async function revokeCredential'))) {
-        return falla('revocar la e.firma no termina su aprobación');
-      }
-      const grants = codigoDe('src/services/fiscal-credentials/unattended-grants.ts');
-      if (!/g\.revoked_at IS NULL AND g\.expires_at > NOW\(\)\s+AND \(g\.mode = 'once' OR g\.consent_version = \$1\)\s+AND c\.status = 'active' AND c\.valid_to > NOW\(\) AND c\.unattended_access/.test(grants)) {
-        return falla('una aprobación retirada, vencida, de otro texto o de una e.firma que ya no está activa cuenta como vigente');
-      }
-      if (!/WHERE g\.tenant_id = \$2 AND g\.entity_id = \$3`/.test(grants)) {
-        return falla('la aprobación vigente se lee sin el inquilino o la entidad en el SQL: invariante 4');
-      }
-      const cache = codigoDe('src/services/sat-download/authentication.ts');
-      if (!/if \(!row\.unattended_access \|\| !ctx\.operation\) return false;\s+return \(await liveGrant\(entityScope\(ctx\.tenantId, ctx\.entityId\), ctx\.operation\)\)\?\.credentialId === row\.id;/.test(cache)) {
-        return falla('el token guardado en memoria se sirve a una corrida desatendida sin su aprobación vigente');
-      }
-      const migration = 'src/database/migrations/416_a_person_approves_unattended_efirma_use.sql';
-      if (!existe(migration)) return falla('no existe la tabla de aprobaciones');
-      const sql = sinProsa(crudoDe(migration));
-      return /to_jsonb\(NEW\) - settable = to_jsonb\(OLD\) - settable\s+AND OLD\.revoked_at IS NULL/.test(sql) &&
-        /BEFORE UPDATE OR DELETE ON public\.fiscal_credential_unattended_grants/.test(sql) &&
-        /ENABLE ALWAYS TRIGGER unattended_grants_keep_the_approval/.test(sql)
-        ? ok('sin nadie presente la e.firma sólo se abre con una aprobación vigente, que termina con su e.firma y que la base no deja reescribir')
-        : falla('la base deja reescribir, revivir o borrar una aprobación');
-    },
-  },
-
   // ---- EFIRMA-3 1/3 · MNE-001-144 (#441) · the census's cancellations reach the mirror and the invoice ----
   {
     paquete: 'E3.2',
@@ -632,7 +523,7 @@ export const E3_2: Criterio[] = [
   {
     paquete: 'E3.2',
     id: 'sat-auth-signs-through-withcredential',
-    enunciado: 'La autenticación con el SAT firma con la e.firma sólo dentro de withCredential, con purpose sat_auth, y cada uso deja su fila en la bitácora',
+    enunciado: 'La autenticación con el SAT firma con la e.firma sólo dentro de withCredential, con purpose sat_auth, y cada uso deja su fila en la bitácora; sin nadie presente sólo se abre con la aprobación vigente de una persona, para esa entidad, esa e.firma y esa operación',
     mutantes: [
       {
         archivo: 'src/services/sat-download/authentication.ts',
@@ -664,6 +555,60 @@ export const E3_2: Criterio[] = [
         a: 'void (',
         porque: 'a refusal from the SAT leaves no error row in the log',
       },
+      {
+        archivo: 'src/services/fiscal-credentials/service.ts',
+        de: 'if (live?.credentialId !== row.id) {',
+        a: 'if (false) {',
+        porque: 'the gate stops asking for the approval: any scheduled run opens the e.firma nobody approved',
+      },
+      {
+        archivo: 'src/services/fiscal-credentials/service.ts',
+        de: "const live = opts.purpose === 'sat_auth' && opts.operation",
+        a: 'const live = opts.operation',
+        porque: 'an approval of the metadata sync also opens the e.firma to seal or export it',
+      },
+      {
+        archivo: 'src/services/fiscal-credentials/service.ts',
+        de: "if (accion.value === 'alertar' && !opts.unattended) {",
+        a: "if (accion.value === 'alertar') {",
+        porque: 'with nobody present the alert is read by nobody and the daily cap stops bounding the run',
+      },
+      {
+        archivo: 'src/services/fiscal-credentials/service.ts',
+        de: 'await endGrants(client, entityScope(input.tenantId, input.entityId), {',
+        a: 'void ({',
+        porque: 'storing the same certificate again keeps its row, and the approval given for the earlier e.firma stays live',
+      },
+      {
+        archivo: 'src/services/fiscal-credentials/service.ts',
+        de: "await endGrants(client, entityScope(tenantId, entityId), { by: revokedBy, reason: 'the e.firma was revoked' });",
+        a: '',
+        porque: 'revoking the e.firma leaves its approval standing: storing the same certificate again brings it back to life',
+      },
+      {
+        archivo: 'src/services/fiscal-credentials/unattended-grants.ts',
+        de: 'AND g.expires_at > NOW()',
+        a: '',
+        porque: 'an approval never lapses: a once of last year still opens the e.firma',
+      },
+      {
+        archivo: 'src/services/fiscal-credentials/unattended-grants.ts',
+        de: 'WHERE g.tenant_id = $2 AND g.entity_id = $3`;',
+        a: 'WHERE g.tenant_id = $2 AND $3::uuid IS NOT NULL`;',
+        porque: 'the approval of one entity opens the e.firma of another of the same firm',
+      },
+      {
+        archivo: 'src/services/sat-download/authentication.ts',
+        de: '?.credentialId === row.id;',
+        a: '?.credentialId !== null;',
+        porque: 'the token cache serves a run whose approval was withdrawn: it signs nothing and still enters the SAT',
+      },
+      {
+        archivo: 'src/database/migrations/416_a_person_approves_unattended_efirma_use.sql',
+        de: 'AND OLD.revoked_at IS NULL',
+        a: '',
+        porque: 'the database lets a withdrawal be undone: a withdrawn approval comes back to life with no trace',
+      },
     ],
     evaluar: () => {
       // The owner's decision MNE-001-140 (#312) makes this the first
@@ -688,9 +633,51 @@ export const E3_2: Criterio[] = [
       const svc = codigoDe('src/services/fiscal-credentials/service.ts');
       const j = svc.indexOf('export async function withCredential');
       const body = j >= 0 ? svc.slice(j, svc.indexOf('\nasync function logAccess', j)) : '';
-      return body.includes("await logAccess(row, opts, 'success', { grantId });") && body.includes("await logAccess(row, opts, 'error',")
-        ? ok('el Autentica se firma sólo dentro de withCredential con purpose sat_auth, y el éxito y el error dejan su fila')
-        : falla('withCredential dejó de escribir la bitácora en el éxito o en el error: un uso de la e.firma queda sin rastro');
+      if (!body.includes("await logAccess(row, opts, 'success', { grantId });") || !body.includes("await logAccess(row, opts, 'error',")) {
+        return falla('withCredential dejó de escribir la bitácora en el éxito o en el error: un uso de la e.firma queda sin rastro');
+      }
+      // MNE-001-429 (#441), nobody present:
+      // The owner's decision on #441 (15 Nov and 12 Dec 2026): the person
+      // decides, once or always, and nothing else opens the credential with
+      // nobody present. The behaviour is measured by
+      // tests/integration/efirma-3-unattended-approval.int.spec.ts; this reads
+      // that each gate is still in its place, before the vault.
+      const gate = body.slice(0, body.indexOf('vault.get('));
+      const asked = /if \(opts\.unattended\) \{\s+const live = opts\.purpose === 'sat_auth' && opts\.operation\s+\? await liveGrant\(entityScope\(row\.tenant_id, row\.entity_id\), opts\.operation\)\s+: null;\s+if \(live\?\.credentialId !== row\.id\) \{\s+return deny\(/;
+      if (!asked.test(gate)) {
+        return falla('withCredential abre la bóveda sin pedir la aprobación vigente de esa e.firma, esa operación y ese propósito');
+      }
+      if (!/if \(accion\.value === 'alertar' && !opts\.unattended\) \{/.test(gate)) {
+        return falla('al tope diario, un uso desatendido pasa con un aviso que nadie está para leer');
+      }
+      const functionOf = (head: string): string => {
+        const at = svc.indexOf(head);
+        return at < 0 ? '' : svc.slice(at, svc.indexOf('\n}\n', at));
+      };
+      if (!/await endGrants\(client, entityScope\(input\.tenantId, input\.entityId\), \{\s+by: input\.consentBy, reason: '[^']+',/.test(functionOf('export async function storeCredential'))) {
+        return falla('guardar de nuevo la e.firma no termina su aprobación: el mismo certificado conserva su renglón y la aprobación vieja revive');
+      }
+      if (!/await endGrants\(client, entityScope\(tenantId, entityId\), \{ by: revokedBy, reason: '[^']+' \}\)/.test(functionOf('export async function revokeCredential'))) {
+        return falla('revocar la e.firma no termina su aprobación');
+      }
+      const grants = codigoDe('src/services/fiscal-credentials/unattended-grants.ts');
+      if (!/g\.revoked_at IS NULL AND g\.expires_at > NOW\(\)\s+AND \(g\.mode = 'once' OR g\.consent_version = \$1\)\s+AND c\.status = 'active' AND c\.valid_to > NOW\(\) AND c\.unattended_access/.test(grants)) {
+        return falla('una aprobación retirada, vencida, de otro texto o de una e.firma que ya no está activa cuenta como vigente');
+      }
+      if (!/WHERE g\.tenant_id = \$2 AND g\.entity_id = \$3`/.test(grants)) {
+        return falla('la aprobación vigente se lee sin el inquilino o la entidad en el SQL: invariante 4');
+      }
+      if (!/if \(!row\.unattended_access \|\| !ctx\.operation\) return false;\s+return \(await liveGrant\(entityScope\(ctx\.tenantId, ctx\.entityId\), ctx\.operation\)\)\?\.credentialId === row\.id;/.test(auth)) {
+        return falla('el token guardado en memoria se sirve a una corrida desatendida sin su aprobación vigente');
+      }
+      const migration = 'src/database/migrations/416_a_person_approves_unattended_efirma_use.sql';
+      if (!existe(migration)) return falla('no existe la tabla de aprobaciones');
+      const sql = sinProsa(crudoDe(migration));
+      return /to_jsonb\(NEW\) - settable = to_jsonb\(OLD\) - settable\s+AND OLD\.revoked_at IS NULL/.test(sql) &&
+        /BEFORE UPDATE OR DELETE ON public\.fiscal_credential_unattended_grants/.test(sql) &&
+        /ENABLE ALWAYS TRIGGER unattended_grants_keep_the_approval/.test(sql)
+        ? ok('el Autentica se firma sólo dentro de withCredential con purpose sat_auth, y el éxito y el error dejan su fila; sin nadie presente la e.firma sólo se abre con una aprobación vigente, que termina con su e.firma y que la base no deja reescribir')
+        : falla('la base deja reescribir, revivir o borrar una aprobación');
     },
   },
   // ---- MNE-001-119 (#312) · the SAT census against the books ----
