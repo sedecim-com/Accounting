@@ -768,10 +768,10 @@ export const E0_0: Criterio[] = [
         // `mnemosine.ts`, y por eso la precedencia estaba implementada dos
         // veces. El mutante la devuelve.
         archivo: 'src/ai/providers/config.ts',
-        de: 'export function resolveLanguage(cwd = process.cwd()): AgentLanguage {',
+        de: 'export function resolveLanguage(entity: EntityLocale | null, cwd = process.cwd()): AgentLanguage {',
         a:
           "const SEGUNDA_PUERTA = 'MNEMOSINE_LANG';\n" +
-          'export function resolveLanguage(cwd = process.cwd()): AgentLanguage {\n' +
+          'export function resolveLanguage(entity: EntityLocale | null, cwd = process.cwd()): AgentLanguage {\n' +
           '  void SEGUNDA_PUERTA;',
         porque:
           'segunda-puerta: un segundo archivo nombra la variable del idioma y la precedencia vuelve a implementarse dos veces',

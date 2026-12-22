@@ -107,8 +107,9 @@ export interface LocaleDecision {
  *  (c) RECEIVING THE VALUE ALREADY READ leaves the query where there already
  *      is a connection and a resolved entity, and makes it visible in the
  *      signature that this rung does not come for free: a caller that does not
- *      pass the value does not get it. That no caller passes it yet (#655 will)
- *      is a fact in plain sight, not a promise the resolver pretends to keep.
+ *      pass the value does not get it. The CLI passes the one it keeps next to
+ *      the pin (`cachedEntityLocale`), then the resolved entity's; the agent
+ *      passes its session's (`entityRungOf`) (#655).
  *
  * The code takes (c).
  */

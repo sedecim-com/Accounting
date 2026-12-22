@@ -17,12 +17,14 @@ mnemosine lang
 ```
 
 ```text
-Idioma: español (es-MX), el del CLI y el del agente. Lo decide el valor por omisión del sistema: nada más eligió uno.
+Idioma: español (es-MX), el del CLI y el del agente. Lo decide el idioma de la entidad Comercializadora Sintética SA.
 Cámbialo con: mnemosine lang es|en|es-MX|en-US (o con la variable de entorno MNEMOSINE_LANG)
 Quita tu elección guardada con: mnemosine lang --unset
 ```
 
-`es` es el valor por omisión. `mnemosine lang en` guarda tu elección en `~/.mnemosine/config.json`, y desde el siguiente comando la ayuda, los mensajes que ya tienen traducción y las respuestas del agente salen en ese idioma; `mnemosine lang --unset` la quita y deja decidir a lo siguiente (el `mnemosine.config.json` de la carpeta, o el valor por omisión). Una parte de los mensajes todavía sale en inglés: es una brecha conocida y está registrada en [[Auditorias]].
+Si no has elegido ninguno, el CLI y el agente siguen el idioma de la entidad con la que trabajas: el que alguien le configuró o, si nadie lo hizo, el de su jurisdicción (español para una mexicana, inglés para una estadounidense). El agente usa el de la entidad de su sesión; la ayuda, el de la entidad fijada con `entity use` o el de la única que haya; y un comando con `--entity`, el de esa entidad. Cuando `entity use` cambia el idioma de los siguientes comandos, te lo dice. Sin entidad, el valor por omisión es `es`.
+
+Para leer siempre en el mismo idioma, elígelo: `mnemosine lang en` guarda tu elección en `~/.mnemosine/config.json`, y desde el siguiente comando la ayuda, los mensajes que ya tienen traducción y las respuestas del agente salen en ese idioma; `mnemosine lang --unset` la quita y deja decidir a lo siguiente (el `mnemosine.config.json` de la carpeta, el idioma de la entidad o el valor por omisión). Una parte de los mensajes todavía sale en inglés: es una brecha conocida y está registrada en [[Auditorias]].
 
 ---
 

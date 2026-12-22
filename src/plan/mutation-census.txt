@@ -850,7 +850,7 @@ anchor	src/plan/criteria/e0-0.ts	de: 'PR_TITLE: ${{ github.event.pull_request.ti
 anchor	src/plan/criteria/e0-0.ts	de: 'npx tsx scripts/language-status.ts --check',
 anchor	src/plan/criteria/e0-0.ts	de: ' - run: npx tsx scripts/language-status.ts --check',
 anchor	src/plan/criteria/e0-0.ts	de: 'export const LANGUAGES = [\'es\', \'en\'] as const;',
-anchor	src/plan/criteria/e0-0.ts	de: 'export function resolveLanguage(cwd = process.cwd()): AgentLanguage {',
+anchor	src/plan/criteria/e0-0.ts	de: 'export function resolveLanguage(entity: EntityLocale | null, cwd = process.cwd()): AgentLanguage {',
 anchor	src/plan/criteria/e0-0.ts	de: 'const OFFERED_TAGS = offeredTagsFor(DEFAULT_LOCALE);',
 anchor	src/plan/criteria/e0-0.ts	de: "`Every request negotiates a language from \\`Accept-Language\\` (${LOCALES.map((l) => `\\`${l}\\``).join(' or ')}; \\`${DEFAULT_LOCALE}\\` when `,",
 anchor	src/plan/criteria/e0-0.ts	de: 'const { file, quarantined } = setUserLocale(locale);',

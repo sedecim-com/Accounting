@@ -7,7 +7,7 @@ import { resolveLanguage } from './providers/config.js';
 import { buildMemoryDigest } from './memory-service.js';
 import type { AgentContext } from './context.js';
 import { todayFor } from '../services/policy/today.js';
-import { jurisdictionOf, keepsMexicanBooks } from '../services/jurisdiction/jurisdiction.js';
+import { entityRungOf, jurisdictionOf, keepsMexicanBooks } from '../services/jurisdiction/jurisdiction.js';
 
 // ============================================================
 // SYSTEM PROMPT
@@ -251,7 +251,7 @@ export async function buildSystemBlocks(
   const stable: Anthropic.Beta.BetaTextBlockParam = {
     type: 'text',
     text:
-      `${ROLE_INSTRUCTIONS.replace('__RESPONSE_LANGUAGE__', LANGUAGE_LINE[resolveLanguage()])
+      `${ROLE_INSTRUCTIONS.replace('__RESPONSE_LANGUAGE__', LANGUAGE_LINE[resolveLanguage(entityRungOf(ctx))])
         .replace('__DRAFTING_LANGUAGE__', draftingLanguageLine(ctx))
         .replace('__NORMATIVE_GROUNDING__', normativeGroundingLine(ctx))}\n\n` +
       memorySection(memoryDigest) +

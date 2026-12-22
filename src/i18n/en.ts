@@ -5095,7 +5095,7 @@ export const EN = {
   'cli.flag.locale':
     'Language and formatting of what is PRINTED ({locales}). Precedence: this flag > {envVar} ' +
     '({envAlias} is a permanent alias) > ~/.mnemosine/config.json > ./mnemosine.config.json > ' +
-    'the tenant setting > {fallback}. Never changes what is filed with an authority',
+    'the language of the entity in context > {fallback}. Never changes what is filed with an authority',
 
   // --- Las hojas que `src/cli/mnemosine.ts` registra por su cuenta ------
   'help.entities.description':
@@ -9001,6 +9001,7 @@ export const EN = {
   'platform.entity.zone_undeclared': '{zone} (not declared)',
   'platform.entity.use.active': 'Active entity: {name}',
   'platform.entity.use.stored_in': 'stored in {file}',
+  'platform.entity.use.language_changes': 'the next commands will print in {language} ({locale}), the language of this entity; to keep one language for every entity: mnemosine lang {keep}',
   'platform.entity.none_selected': 'No entity selected. Pin one with `mnemosine entity use <id|name>`, pass --entity, or set MNEMOSINE_ENTITY.',
   'platform.entity.create.country_unknown': 'Unknown --country "{country}". Supported: {supported}.',
   'platform.entity.create.chart_unknown': 'Unknown --chart "{chart}". Use auto, siempre or nunca.',

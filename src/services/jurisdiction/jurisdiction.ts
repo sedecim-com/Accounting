@@ -31,6 +31,7 @@
 // más a una que no las usa se manifiesta como cuatro renglones en cero.
 // ============================================================
 
+import type { EntityLocale } from '../../i18n/locale.js';
 import { LOCALES, normalizeLocale, type Locale } from '../../utils/locale-tags.js';
 import { AccountingError, ValidationError } from '../../utils/errors.js';
 
@@ -488,6 +489,18 @@ export function entityLocaleOf(
   }
   const country = 'country' in e ? e.country : e.incorporation_country;
   return { tag: JURISDICTIONS[jurisdictionOf({ incorporation_country: country }).fiscal].statutoryLanguage, source: 'jurisdiction' };
+}
+
+/**
+ * The entity as rung 4 of `describeLocale` (#655): its language and the name
+ * the decision is shown with.
+ */
+export function entityRungOf(ctx: {
+  readonly entityName: string;
+  readonly country: string | null;
+  readonly language?: string | null;
+}): EntityLocale {
+  return { tag: entityLocaleOf(ctx).tag, label: ctx.entityName };
 }
 
 /**

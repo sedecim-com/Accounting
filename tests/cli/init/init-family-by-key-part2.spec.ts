@@ -21,6 +21,7 @@ vi.mock('../../../src/services/accounting/fiscal-calendar-service.js', () => ({
 import { resetLanguage, setLanguage } from '../../../src/i18n/index.js';
 import { query } from '../../../src/database/connection.js';
 import { IdentidadSection } from '../../../src/cli/init/s1-identity.js';
+import { cachedEntityLocale, followEntityLanguage } from '../../../src/cli/kernel/entity-context.js';
 import { UsuariosSection } from '../../../src/cli/init/s2-users.js';
 import { IaSection } from '../../../src/cli/init/s3-ai.js';
 import { englishUserStrings } from '../../../scripts/language/lanes/cli-strings.js';
@@ -80,6 +81,20 @@ describe('under es-MX the identity step prints Spanish', () => {
     expect(c.lines).toContain('  ⚠ 1 rol sin cuenta en este catálogo:');
     expect(c.lines).toContain('      bank → código esperado 102');
     expect(c.lines).toContain('      Asígnalos con: mnemosine doctor');
+  });
+
+  it('the first entity is what the next run starts from: its language is cached (#655)', async () => {
+    mockQuery.mockImplementation(async (sql: string) => ({
+      rows: sql.includes('is_active = true ORDER BY name') ? [{ id: 'e1', name: 'Synthetic US LLC', incorporation_country: 'US', language: null }] : [],
+    }));
+    m.createEntity.mockResolvedValue({ tenantId: 't1', entityId: 'e1' });
+    followEntityLanguage(() => undefined);
+    try {
+      await new IdentidadSection({ cwd: tmp, home: tmp }).configure(ctx({ flags: { country: 'USA', rfc: '12-3456789' }, text: ['Synthetic US LLC'] }));
+    } finally {
+      followEntityLanguage(null);
+    }
+    expect(cachedEntityLocale(tmp)).toEqual({ tag: 'en-US', label: 'Synthetic US LLC' });
   });
 
   it('the refusals, the prompts, the checks and the title', async () => {
