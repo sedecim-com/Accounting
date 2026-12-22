@@ -112,7 +112,7 @@ async function riskOfTheFortnight(): Promise<string> {
     imss_old_age_band_edge: 'above_upper_edge', imss_quota_rounding: 'total_to_the_cent',
     imss_minimum_wage_area: { zone: 'general', rule: 'general_zone', declared: false },
     imss_risk_premiums: {
-      registration: 'A1234567890',
+      registration: 'A1234567895',
       windows: [{ seq: 1, kind: 'class_mean', riskClass: 4, premiumPercent, from: '2026-11-01', to: '2027-02-28', source: 'class IV mean' }],
     },
   });

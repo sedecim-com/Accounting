@@ -704,6 +704,8 @@ export interface FixedAsset {
   useful_life_months: number;
   /** Annual tax rate as a fraction, at most the class maximum (088). */
   tax_rate?: string | null;
+  /** MNE-001-916 · The investment the tax schedule deducts when the law caps it (LISR art. 36 fr. II); NULL: the cost (396). */
+  tax_base?: string | null;
   depreciation_method: DepreciationMethod;
   book_depreciation_method: DepreciationMethod | null;
   tax_depreciation_method: DepreciationMethod | null;

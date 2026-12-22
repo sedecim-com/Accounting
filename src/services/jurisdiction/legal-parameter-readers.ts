@@ -52,6 +52,11 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
       (c) => `income_tax.depreciation_max_rate.${c}`
     )
   ),
+  // LISR art. 36 fr. II, read when an automobile is registered or corrected (migration 396, MNE-001-916).
+  ...MX('src/services/assets/asset-service.ts', [
+    'income_tax.investment_cap.automobile',
+    'income_tax.investment_cap.electric_automobile',
+  ]),
   // LISR art. 33 fr. I-III, read when `asset category create` gives a class its rate (MNE-001-887, migration 392).
   ...MX('src/services/assets/asset-class-create.ts', [
     'income_tax.amortization_max_rate.deferred_charges',
