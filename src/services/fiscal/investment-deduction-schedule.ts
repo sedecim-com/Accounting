@@ -154,7 +154,7 @@ export async function investmentDeductionSchedule(
               depreciation_start_date::text AS started, COALESCE(tax_base, acquisition_cost)::text AS investment,
               (status = 'inactive' OR (status = 'disposed' AND COALESCE(disposal_date <= $2::date, true))) AS stopped
          FROM fixed_assets
-        WHERE entity_id = $1 AND depreciation_start_date <= $2::date
+        WHERE entity_id = $1 AND depreciation_start_date <= $2::date AND NOT non_depreciable
         ORDER BY asset_number COLLATE "C", id`,
       [entityId, yearEnd]
     );

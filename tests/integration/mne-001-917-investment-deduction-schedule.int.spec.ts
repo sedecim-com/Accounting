@@ -5,6 +5,7 @@ import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
 import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { crearActivo } from '../../src/services/assets/asset-service.js';
+import { createAssetClass } from '../../src/services/assets/asset-class-create.js';
 import { disposeAsset } from '../../src/services/assets/asset-dispose.js';
 import { runMonthlyDepreciation } from '../../src/services/assets/depreciation.js';
 import { approveDraft } from '../../src/ai/draft-service.js';
@@ -186,6 +187,18 @@ describe('the deduction of investments of the year (LISR art. 31)', () => {
     const s = await schedule();
     expect(new Set(s.rows.map((r) => r.blocked))).toEqual(new Set(['tax_book_locked']));
     expect(s.totals).toEqual({ deduction: '0.00', updated_deduction: '0.00' });
+  });
+
+  it('land, which is never depreciated, is neither listed nor named as missing its months (MNE-001-887)', async () => {
+    const land = await createAssetClass(f.entityId, {
+      name: 'Terrenos', nonDepreciable: true, assetAccount: '1210', accumulatedAccount: '1290', expenseAccount: '6140',
+    }, f.userId);
+    const plot = await crearActivo(f.entityId, {
+      asset_name: 'Synthetic plot', category_id: land.id, acquisition_date: '2026-01-10',
+      acquisition_cost: '900000.00', contabilizacion: 'ya_contabilizado',
+    }, f.userId);
+    const s = await schedule();
+    expect(JSON.stringify(s)).not.toContain(plot.asset_number);
   });
 
   it('off Mexican books the update is refused by key', async () => {
