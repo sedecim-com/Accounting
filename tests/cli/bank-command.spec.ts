@@ -887,7 +887,7 @@ describe('bank statement check sale 4 cuando ENCUENTRA algo', () => {
   it('un nombre de prueba inventado se rechaza nombrando las siete', async () => {
     const r = await run(['bank', 'statement', 'check', ST, '--check', 'inventada'], lector());
     expect(r.exitCode).toBe(4);
-    expect((r.errs[0] as Error).message).toMatch(/Disponibles: cadena-de-saldos/);
+    expect((r.errs[0] as Error).message).toMatch(/Available: cadena-de-saldos/);
   });
 });
 
@@ -1278,7 +1278,7 @@ describe('bank statement import', () => {
       respImport
     );
     expect(r.exitCode).toBe(4);
-    expect((r.errs[0] as Error).message).toMatch(/no es un formato de estado de cuenta/);
+    expect((r.errs[0] as Error).message).toMatch(/is not a statement format/);
   });
 
   it('un formato del catálogo sin lector dice «espera», no «corrige»', async () => {
@@ -1286,7 +1286,7 @@ describe('bank statement import', () => {
       ['bank', 'statement', 'import', archivo, '--account', ACC, '--format', 'bai2'],
       respImport
     );
-    expect((r.errs[0] as Error).message).toMatch(/está en el catálogo pero todavía no tiene lector/);
+    expect((r.errs[0] as Error).message).toMatch(/is in the catalogue but has no reader yet/);
   });
 
   it('sin archivos, error de uso', async () => {
@@ -1295,6 +1295,59 @@ describe('bank statement import', () => {
       respImport
     );
     expect(r.exitCode, 'ENOENT del lector de archivo, no un 0 silencioso').not.toBe(0);
+  });
+
+  /** What an import warns on stderr under `locale`. */
+  const warningsOf = async (locale: string, file: string, ...flags: string[]): Promise<string> => {
+    const previous = process.env.MNEMOSINE_LOCALE;
+    process.env.MNEMOSINE_LOCALE = locale;
+    const chunks: string[] = [];
+    const original = process.stderr.write.bind(process.stderr);
+    process.stderr.write = ((c: string | Uint8Array) => chunks.push(String(c)) > 0) as typeof process.stderr.write;
+    try {
+      const r = await run(['bank', 'statement', 'import', file, '--account', ACC, ...flags], respImport);
+      expect(r.errs).toEqual([]);
+      expect(r.exitCode).toBe(0);
+    } finally {
+      process.stderr.write = original;
+      if (previous === undefined) delete process.env.MNEMOSINE_LOCALE;
+      else process.env.MNEMOSINE_LOCALE = previous;
+    }
+    return chunks.join('');
+  };
+
+  // MNE-001-829: the reader's own warnings, a rejected row and its reason included.
+  it('a CSV row that was not read says so in the reader\'s language', async () => {
+    const csv = join(dir, 'agosto.csv');
+    writeFileSync(csv, ['fecha,descripcion,importe,saldo', '2026-08-01,Deposito,10.00,10.00', 'ayer,Cargo,-5.00,5.00'].join('\n'), 'utf8');
+    const english = await warningsOf('en-US', csv);
+    expect(english).toContain('Line 3: «ayer» is not recognised as a date. It was left out: «ayer,Cargo,-5.00,5.00».');
+    expect(english).toContain('they were DERIVED from the running balance');
+    const spanish = await warningsOf('es-MX', csv);
+    expect(spanish).toContain('Línea 3: «ayer» no se reconoce como fecha. Se omitió: «ayer,Cargo,-5.00,5.00».');
+    expect(spanish).toContain('se DERIVARON del saldo corrido');
+  });
+
+  // MNE-001-828: the warnings of an import follow the reader, the OFX ones included (they were English for everyone).
+  it.each([
+    ['en-US', /The file carries no readable ledger balance \(<LEDGERBAL>\)/, /that of the account was assumed|states no opening balance/],
+    ['es-MX', /El archivo no trae un saldo contable legible \(<LEDGERBAL>\)/, /el archivo no declara saldo inicial/],
+  ])('an OFX with no ledger balance warns in the language of %s', async (locale, reader, importer) => {
+    const ofx = join(dir, `${locale}.ofx`);
+    writeFileSync(
+      ofx,
+      [
+        'OFXHEADER:100', 'DATA:OFXSGML', 'VERSION:102', '',
+        '<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>MXN',
+        '<BANKTRANLIST><DTSTART>20260701<DTEND>20260731',
+        '<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20260701<TRNAMT>100.00<FITID>F-1<NAME>DEPOSITO</STMTTRN>',
+        '</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>',
+      ].join('\n'),
+      'utf8'
+    );
+    const warned = await warningsOf(locale, ofx, '--closing-balance', '100.00');
+    expect(warned).toMatch(reader);
+    expect(warned).toMatch(importer);
   });
 
   // MNE-001-671 (#770): every line conflicts on its native bank id, so none
@@ -2724,13 +2777,13 @@ describe('bank reconciliation open --baseline · the first session starts from a
     expect(ins!.params).toEqual(expect.arrayContaining(['2026-06-30', '750.00']));
     expect(r.out).toMatch(/"baseline_date": "2026-06-30"/);
     // The statement opens at 0: the bank side disagrees, and that is said.
-    expect(r.out).toMatch(/difieren en -750\.00/);
+    expect(r.out).toMatch(/they differ by -750\.00/);
   });
 
   it('refuses a baseline the books do not hold, saying by how much, and writes nothing', async () => {
     const r = await run([...open, '--baseline', '700', '--baseline-date', '2026-06-30'], mundo({ saldoLibros: '750.0000' }));
     expect(r.exitCode).toBe(4);
-    expect((r.errs[0] as Error).message).toMatch(/difieren en 50\.00/);
+    expect((r.errs[0] as Error).message).toMatch(/they differ by 50\.00/);
     expect(r.sql.filter((s) => /INSERT INTO reconciliation_sessions/.test(s.text))).toEqual([]);
   });
 
@@ -2805,10 +2858,10 @@ describe('bank reconciliation run · el pase que se detiene a tiempo', () => {
     );
     expect(r.exitCode, 'un paso que no se pudo hacer es un hallazgo, no un fallo').toBe(4);
     expect(r.out).toMatch(/WHAT IS MISSING/);
-    expect(r.out).toMatch(/Importar el estado de cuenta del periodo/);
+    expect(r.out).toMatch(/Import the statement of the period/);
     // Y la corrida dice SIEMPRE que no aprobó ni contabilizó, aunque se haya
     // detenido en el primer paso.
-    expect(r.out).toMatch(/`run` no hace ninguna de las dos/);
+    expect(r.out).toMatch(/`run` does neither/);
   });
 });
 
@@ -3033,7 +3086,7 @@ describe('bank reconciliation approve · la firma que se enseña antes de darla'
   it('una sesión EN CURSO no se firma, y se dice dónde se hace la aritmética', async () => {
     const r = await run(['bank', 'reconciliation', 'approve', SES], mundoDeFirma());
     expect(r.exitCode, 'conflicto de estado, no validación').toBe(6);
-    expect((r.errs[0] as Error).message).toMatch(/no se firma lo que todavía no cuadra/);
+    expect((r.errs[0] as Error).message).toMatch(/what does not add up yet is not signed/);
     expect((r.errs[0] as Error).message).toMatch(/bank reconciliation close/);
     // La proyección de la sesión también menciona `approval_hash`; lo que no
     // puede existir es la ESCRITURA, que es la que lo asigna.
@@ -3051,7 +3104,7 @@ describe('bank reconciliation approve · la firma que se enseña antes de darla'
       })
     );
     expect(r.exitCode, '7 es permiso, y esto es un control de cuatro ojos').toBe(7);
-    expect((r.errs[0] as Error).message).toMatch(/quien hace la conciliación no la firma/);
+    expect((r.errs[0] as Error).message).toMatch(/whoever does the reconciliation does not sign it/);
     expect(r.sql.filter((q) => /approval_hash = \$5/.test(q.text))).toEqual([]);
   });
 
@@ -3273,7 +3326,7 @@ describe('bank reconciliation post · la hoja que mueve el mayor', () => {
       mundoDeFirma({ sesion: { status: 'balanced' } })
     );
     expect(r.exitCode).toBe(6);
-    expect((r.errs[0] as Error).message).toMatch(/está cuadrada pero SIN FIRMAR/);
+    expect((r.errs[0] as Error).message).toMatch(/is balanced but NOT SIGNED/);
     expect((r.errs[0] as Error).message).toMatch(/bank reconciliation approve/);
     expect(motor.asientos, 'nada llegó al mayor').toEqual([]);
   });
@@ -3706,7 +3759,7 @@ describe('bank check reconcile · el mes en que cae el asiento', () => {
       })
     );
     expect(r.exitCode).toBe(4);
-    expect((r.errs[0] as Error).message).toMatch(/ya consta cobrado el 2026-08-14/);
+    expect((r.errs[0] as Error).message).toMatch(/is already recorded as cashed on 2026-08-14/);
     expect(r.sql.filter((q) => /UPDATE vendor_payments/.test(q.text))).toEqual([]);
   });
 
@@ -3716,7 +3769,7 @@ describe('bank check reconcile · el mes en que cae el asiento', () => {
       mundoDeFirma({ mexicana: false, pago: { payment_method: 'transfer' } })
     );
     expect(r.exitCode).toBe(4);
-    expect((r.errs[0] as Error).message).toMatch(/no con cheque/);
+    expect((r.errs[0] as Error).message).toMatch(/not by cheque/);
   });
 
   it('--dry-run dice el mes y no escribe el cobro dos veces', async () => {
@@ -3828,20 +3881,71 @@ describe('I7 · el piloto bilingüe: la misma hoja en los dos locales', () => {
       expect((await undated('es-MX')).out).toContain('[partida-sin-fechar] 1 partida(s) abierta(s) sin fecha esperada.');
     });
 
-    it('inside the Spanish sentence of a policy it stays Spanish, whatever the reader', async () => {
-      const [carried] = (await sheet('en-US')).blockers;
+    it('inside the sentence a policy adds, both read in the reader\'s language (MNE-001-826)', async () => {
+      const [english] = (await sheet('en-US')).blockers;
+      expect(english.detail).toMatch(/^2 statement movement\(s\) with no match .*`\. With "partida_conciliatoria" nobody has to say/);
+      const [carried] = (await sheet('es-MX')).blockers;
       expect(carried.detail).toBe(
         `${spanish} Con "partida_conciliatoria" no hace falta que nadie diga qué son: \`bank reconciliation run\` las ` +
           'levanta y las tipifica por su signo. Lo que sí hace falta después es fecharlas y asignarles responsable, y ' +
           'eso no lo puede inventar el programa.'
       );
       const suspense = mundo(unexplained);
-      const [parked] = (await sheet('en-US', (text, params) =>
+      const [parked] = (await sheet('es-MX', (text, params) =>
         /FROM policy_decisions/.test(text) && params[1] === 'linea_banco_sin_partida_al_cierre'
           ? filas([{ key: params[1], status: 'resolved', resolved_value: 'suspenso', question: 'q', resolution_notes: null, default_value: null }])
           : suspense(text)
       )).blockers;
       expect(parked.detail).toMatch(/^2 movimiento\(s\) del extracto .*`\. La política de este despacho es "suspenso"/);
+    });
+  });
+
+  // MNE-001-828: a finding of the seven checks, on the sheet and in the JSON.
+  it('`statement check` words its findings in the reader\'s language', async () => {
+    const world = lector({ estado: { closing_balance: '999.0000', suma_lineas: '750.0000' } });
+    const check = (locale: string, ...flags: string[]) =>
+      withLocale(locale, () => run(['bank', 'statement', 'check', ST, '--check', 'cadena-de-saldos', ...flags], world));
+    const spanish = /saldo inicial .* y el documento declara 999\.00: 249\.00 de diferencia/;
+    expect((await check('en-US')).out).toMatch(/opening balance .* and the document states 999\.00: a difference of 249\.00/);
+    expect((await check('es-MX')).out).toMatch(spanish);
+    const { rows } = JSON.parse((await check('es-MX', '--json')).out) as { rows: { check: string; detail: string }[] };
+    expect(rows.map((x) => x.check)).toEqual(['cadena-de-saldos']);
+    expect(rows[0].detail).toMatch(spanish);
+  });
+
+  // MNE-001-827: why a run of fees left a movement out, and why a cashing moved no VAT.
+  describe('the treasury postings', () => {
+    const fees = async (locale: string, ...flags: string[]) =>
+      withLocale(locale, () =>
+        run(
+          ['bank', 'fee', 'post', ACC, '--period', '2026-08', '--iva-rate', '0.16', '-y', ...flags],
+          mundoDeFirma({
+            cuenta: { moneda_funcional: 'MXN' },
+            periodo: { id: 'FP1', period_name: '2026-08', status: 'hard_close' },
+            movimientos: [{
+              id: 'BT-FEE', fecha: '2026-08-05', importe: '-35.0000',
+              descripcion: 'COMISION MANEJO DE CUENTA', contraparte: null,
+            }],
+          })
+        )
+      );
+
+    it('say why a movement was left out in the reader\'s language, on the sheet and in the JSON', async () => {
+      expect((await fees('en-US')).out).toContain(`period 2026-08 is in 'hard_close'; it is not forced into the ledger`);
+      const spanish = `el periodo 2026-08 está en 'hard_close'; no se postea a la fuerza`;
+      expect((await fees('es-MX')).out).toContain(spanish);
+      const sheet = JSON.parse((await fees('es-MX', '--json')).out) as { rows: { skipped: { detail: string }[] }[] };
+      expect(sheet.rows[0].skipped.map((s) => s.detail)).toEqual([spanish]);
+    });
+
+    it('say why a cheque\'s cashing moved no VAT', async () => {
+      const note = async (locale: string): Promise<unknown> => {
+        const r = await withLocale(locale, () =>
+          run(['bank', 'check', 'reconcile', PAGO, '--transaction', MOV, '-y', '--json'], mundoDeFirma({ mexicana: false })));
+        return (JSON.parse(r.out) as { rows: { note: unknown }[] }).rows[0].note;
+      };
+      expect(await note('en-US')).toMatch(/^No VAT was left parked in 1135 for this payment/);
+      expect(await note('es-MX')).toMatch(/^No quedaba IVA aparcado en 1135/);
     });
   });
 

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { readOfx } from '../../../../src/services/banking/parsers/ofx.js';
-import { ValidationError } from '../../../../src/utils/errors.js';
+import { textIn, ValidationError } from '../../../../src/utils/errors.js';
 
 // ============================================================
 // MNE-001-340 (#124, J1·13) · the OFX/QFX reader.
@@ -172,8 +172,8 @@ describe('readOfx · the grammar', () => {
     expect(read.lineas).toHaveLength(3);
     expect(read.lineas[0].referencia).toBeUndefined();
     expect(read.avisos).toHaveLength(2);
-    expect(read.avisos.join(' ')).toMatch(/FITID/);
-    expect(read.avisos.join(' ')).toMatch(/R1/);
+    expect(read.avisos.map((w) => textIn(w, 'en')).join(' ')).toMatch(/FITID/);
+    expect(read.avisos.map((w) => textIn(w, 'en')).join(' ')).toMatch(/R1/);
   });
 
   it('carries a REPLACE or DELETE correction with the FITID it names, for the importer to apply (MNE-001-1155)', () => {
@@ -208,8 +208,8 @@ describe('readOfx · the grammar', () => {
     expect(read.lineas).toHaveLength(2);
     expect(read.lineas.every((l) => l.correction === undefined)).toBe(true);
     expect(read.avisos).toHaveLength(2);
-    expect(read.avisos[0]).toMatch(/MERGE of Z1/);
-    expect(read.avisos[1]).toMatch(/REPLACE of none/);
+    expect(textIn(read.avisos[0], 'en')).toMatch(/MERGE of Z1/);
+    expect(textIn(read.avisos[1], 'en')).toMatch(/REPLACE of none/);
   });
 
   it('skips a line whose amount cannot be read and says so', () => {

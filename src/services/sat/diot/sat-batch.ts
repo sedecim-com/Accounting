@@ -105,8 +105,9 @@ export const LAYOUT_ANSWERS: readonly LayoutAnswer[] = Object.freeze([
       'vendor records that share it — every global (15) supplier, or two records with one RFC — ' +
       'are added up before rounding, a document of the month with negative amounts included (a ' +
       'vendor payment unapplied or reversed, MNE-001-682). A negative net is refused, once per ' +
-      'third party: the amounts carry no sign, and returns belong in the §3.2 "devoluciones, ' +
-      'descuentos y bonificaciones" fields, which this file does not fill yet.',
+      'third party: the amounts carry no sign. A received credit note is not netted: its base ' +
+      'goes in the §3.2 "devoluciones, descuentos y bonificaciones" field of its rate, up to the ' +
+      'value field before it, and its IVA lowers the §3.3 box (MNE-001-791).',
     section: '§3.2, §3.6',
   },
 ]);
@@ -154,6 +155,60 @@ export function borderRegionOfMonth(diot: Pick<DiotConstruida, 'borderRegion' | 
   const b = diot.borderRegion;
   if (!b || b.region === 'none' || b.from > diot.periodo.hasta) return null;
   return b.region;
+}
+
+/**
+ * MNE-001-791 · The returns boxes of §3.2 follow the value of their group: 9 and 11 (border regions), 13
+ * (16 %), 15 (customs import), 17 (import of intangibles and services). Re-read in its source on
+ * 2026-12-22, quoted in src/ai/docs/payables.md: each must be equal to or below the value before it. No
+ * other section has one: §3.3 and §3.4 hold no IVA of returns, and §3.5 no returns of acts at 0 %, exempt
+ * or not subject.
+ */
+const RETURNS_AFTER_VALUE = 1;
+
+const BOXES = ['tasa16', 'tasa8', 'tasa0', 'exento', 'notSubject'] as const;
+
+/** A record's month with its received credit notes taken apart. */
+export interface CreditNoteSplit {
+  /** The acts paid, before the notes. */
+  acts: Desglose;
+  /** The notes' base each box declares, unsigned and never above its acts. */
+  returned: Record<(typeof BOXES)[number], string>;
+  /** What the month credits and, where the layout has no returns field, the value net of the notes. */
+  net: Desglose;
+  /** What the notes return above the month's acts and creditable IVA: no field holds it. */
+  above: { base: Decimal; iva: Decimal };
+}
+
+/**
+ * MNE-001-791 · Takes the notes out of a third party's row, whose amounts are net of them. The IVA of a
+ * note lowers the creditable IVA of its month (LIVA art. 7o., third paragraph), down to zero in this
+ * record: the amounts carry no sign. An undone payment that leaves the acts negative stays negative, to
+ * be refused: the notes do not hide it.
+ */
+export function splitCreditNotes(r: Pick<RenglonDiot, 'desglose' | 'documentos'>): CreditNoteSplit {
+  const notes = r.documentos.filter((x) => x.creditNote !== undefined).map((x) => x.desglose);
+  const text = (x: Decimal): string => x.toFixed(DECIMALES_DIOT);
+  const above = { base: new Decimal(0), iva: new Decimal(0) };
+  const [acts, net] = [{ ...r.desglose }, { ...r.desglose }];
+  const returned = { tasa16: '0', tasa8: '0', tasa0: '0', exento: '0', notSubject: '0' };
+  for (const box of notes.length === 0 ? [] : BOXES) {
+    const back = {
+      base: notes.reduce((sum, n) => sum.minus(n[box].base), new Decimal(0)),
+      iva: notes.reduce((sum, n) => sum.minus(n[box].iva), new Decimal(0)),
+    };
+    const paid = { base: back.base.plus(r.desglose[box].base), iva: back.iva.plus(r.desglose[box].iva) };
+    const fits = {
+      base: Decimal.min(back.base, Decimal.max(paid.base, 0)),
+      iva: Decimal.min(back.iva, Decimal.max(paid.iva, 0)),
+    };
+    acts[box] = { base: text(paid.base), iva: text(paid.iva) };
+    net[box] = { base: text(paid.base.minus(fits.base)), iva: text(paid.iva.minus(fits.iva)) };
+    returned[box] = text(fits.base);
+    above.base = above.base.plus(back.base).minus(fits.base);
+    above.iva = above.iva.plus(back.iva).minus(fits.iva);
+  }
+  return { acts, returned, net, above };
 }
 
 const hasAmounts = (c: Casilla): boolean => !new Decimal(c.base).isZero() || !new Decimal(c.iva).isZero();
@@ -268,6 +323,25 @@ function groupByKey(rows: readonly RenglonDiot[]): Group[] {
   return [...groups.values()];
 }
 
+/** A third party the month holds nothing of but credit notes: §3.2 admits no return above its acts, so it has no record. */
+const onlyCreditNotes = (r: RenglonDiot): boolean =>
+  r.documentos.length > 0 && r.documentos.every((x) => x.creditNote !== undefined);
+
+/**
+ * MNE-001-791 · The records whose credit notes return more than the month's acts or creditable IVA, with
+ * what no field declares. By record and not by vendor, because the file adds vendors of one key up.
+ */
+export function returnsAboveActs(
+  rows: readonly RenglonDiot[]
+): { row: RenglonDiot; notes: DocumentoDelRenglon[]; base: string; iva: string }[] {
+  return groupByKey(rows)
+    .map(({ row }) => {
+      const { above } = splitCreditNotes(row);
+      return { row, notes: row.documentos.filter((x) => x.creditNote !== undefined), base: above.base.toFixed(2), iva: above.iva.toFixed(2) };
+    })
+    .filter((x) => Number(x.base) > 0 || Number(x.iva) > 0);
+}
+
 /** The entity's border region for the month, and what it declared, to name it in a refusal. */
 interface Border {
   region: BorderRegion | null;
@@ -277,7 +351,7 @@ interface Border {
 
 function record(r: RenglonDiot, share: Share | null, border: Border, refuse: (m: KeyedText) => void): string[] {
   const t = r.tercero;
-  const d = r.desglose;
+  const { acts, returned, net: d } = splitCreditNotes(r);
   const f: string[] = new Array<string>(54).fill('');
   const who = `${t.nombre} (${t.rfc ?? t.idFiscalExtranjero ?? t.vendorId})`;
 
@@ -358,11 +432,12 @@ function record(r: RenglonDiot, share: Share | null, border: Border, refuse: (m:
   // MNE-001-1200 · The 8 % goes to the boxes of the entity's region (BORDER_FIELDS), at the same
   // proportion as the 16 %; with no region in force in the month the record has no box for it.
   const borderBoxes = border.region === null ? null : BORDER_FIELDS[border.region];
-  if (hasBorderRate(d)) {
+  if (hasBorderRate(acts)) {
     if (borderBoxes === null) {
       refuse({ key: 'error.DIOT_NO_ENTREGABLE.sat_batch.border_region', params: { who, declared: border.declared, from: border.from } });
     } else {
-      creditable(borderBoxes.value - 1, borderBoxes.creditable - 1, borderBoxes.notCreditableProrated - 1, d.tasa8.base, d.tasa8.iva);
+      creditable(borderBoxes.value - 1, borderBoxes.creditable - 1, borderBoxes.notCreditableProrated - 1, acts.tasa8.base, d.tasa8.iva);
+      amount(borderBoxes.value - 1 + RETURNS_AFTER_VALUE, returned.tasa8);
     }
   }
   if (d.otras.length > 0) {
@@ -371,10 +446,12 @@ function record(r: RenglonDiot, share: Share | null, border: Border, refuse: (m:
   // A foreign supplier does not charge Mexican IVA: the IVA paid on its
   // services is the IVA of importing them (§3.2 fields 16–17, §3.3 26–27).
   if (t.tipoTercero === '05') {
-    creditable(15, 25, 43, d.tasa16.base, d.tasa16.iva);
+    creditable(15, 25, 43, acts.tasa16.base, d.tasa16.iva);
+    amount(15 + RETURNS_AFTER_VALUE, returned.tasa16);
     amount(48, d.exento.base);
   } else {
-    creditable(11, 21, 35, d.tasa16.base, d.tasa16.iva);
+    creditable(11, 21, 35, acts.tasa16.base, d.tasa16.iva);
+    amount(11 + RETURNS_AFTER_VALUE, returned.tasa16);
     amount(49, d.exento.base);
   }
   // MNE-001-918 · The IVA the month paid and may not credit (MNE-001-906, -908)
@@ -417,7 +494,7 @@ function record(r: RenglonDiot, share: Share | null, border: Border, refuse: (m:
   amount(47, r.ivaRetenido);
   if (negative.length > 0) {
     // MNE-001-682: the documents the month took out, which is what a vendor payment undone in it leaves.
-    const undone = r.documentos.filter((x) => new Decimal(x.ivaPagado).isNegative() || new Decimal(baseDelDesglose(x.desglose)).isNegative());
+    const undone = r.documentos.filter((x) => x.creditNote === undefined).filter((x) => new Decimal(x.ivaPagado).isNegative() || new Decimal(baseDelDesglose(x.desglose)).isNegative());
     refuse({
       key: 'error.DIOT_NO_ENTREGABLE.sat_batch.negative_net',
       params: { who, anyUndone: undone.length > 0 ? 'yes' : 'no', undone: undone.map((x) => x.billNumber).join(', ') },
@@ -454,7 +531,7 @@ export function serializeSatBatch(
     declared: diot.borderRegion?.region ?? 'undeclared',
     from: diot.borderRegion?.from ?? '',
   };
-  const lines = groupByKey(diot.renglones).map((g) =>
+  const lines = groupByKey(diot.renglones).filter((g) => !onlyCreditNotes(g.row)).map((g) =>
     record(g.row, share, border, (message) => refusals.push({ vendorIds: g.vendorIds, message })).join(SEP)
   );
   return { file: lines.join(EOL), refusals };

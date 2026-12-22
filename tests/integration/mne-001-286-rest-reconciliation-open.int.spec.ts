@@ -1,10 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { Router } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { levantar, pedir, sesionDe } from './helpers/servidor.js';
 import { olvidarAlcances } from '../../src/database/scope.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
+import { negotiateLocale } from '../../src/api/rest/middleware/locale.js';
 import bankReconciliationRouter from '../../src/api/rest/routes/bank-reconciliation.js';
 
 /**
@@ -34,10 +36,14 @@ async function sessions(): Promise<Array<Record<string, unknown>>> {
   return r.rows;
 }
 
-async function open(body: Record<string, unknown>): Promise<{ status: number; body: Record<string, unknown> }> {
-  const s = await levantar([['/v1/bank-accounts', bankReconciliationRouter]], sesionDe(f));
+async function open(
+  body: Record<string, unknown>,
+  headers?: Record<string, string>
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const negotiated = Router().use(negotiateLocale);
+  const s = await levantar([['/v1', negotiated], ['/v1/bank-accounts', bankReconciliationRouter]], sesionDe(f));
   try {
-    return await pedir(s, 'POST', `/v1/bank-accounts/${account}/reconciliations`, body);
+    return await pedir(s, 'POST', `/v1/bank-accounts/${account}/reconciliations`, body, headers);
   } finally {
     await s.cerrar();
   }
@@ -125,5 +131,25 @@ describe('POST /v1/bank-accounts/:account_id/reconciliations', () => {
     const r = await open({ start_date: '2026-08-15', end_date: '2026-08-31', ending_balance_per_bank: '12500.00' });
     expect(r.status).toBe(409);
     expect(await sessions()).toHaveLength(1);
+  });
+
+  it('MNE-001-826: the refusal and the warning follow Accept-Language, and Spanish stays the default', async () => {
+    const empty = { start_date: '2026-09-01', end_date: '2026-09-30', ending_balance_per_bank: '12500.00' };
+    const message = async (headers?: Record<string, string>) =>
+      ((await open(empty, headers)).body.errors as Array<{ message: string }>)[0].message;
+    expect(await message()).toMatch(/^No hay ningún estado de cuenta importado para Operativa 286 entre 2026-09-01 y/);
+    expect(await message({ 'accept-language': 'en-US' })).toMatch(
+      /^There is no imported statement for Operativa 286 between 2026-09-01 and/
+    );
+
+    await query('DELETE FROM reconciliation_sessions WHERE bank_account_id = $1', [account]);
+    const r = await open(
+      { start_date: '2026-08-01', end_date: '2026-08-31', ending_balance_per_bank: '12500.00' },
+      { 'accept-language': 'en-US' }
+    );
+    expect(r.status).toBe(201);
+    expect((r.body.data as { warnings: string[] }).warnings).toEqual([
+      expect.stringMatching(/^It is the first session of this account/),
+    ]);
   });
 });

@@ -15,8 +15,8 @@ import payrollRouter from '../../src/api/rest/routes/payroll.js';
 // every read. The batch reads the entity's employer registration and one
 // employee per movement; an employee the scope does not reach refuses the
 // whole batch as not found, the same answer as an id that does not exist, and
-// no filing is written. The batch of the entity's own employees is the same
-// file, byte for byte.
+// no filing is written. The records of the entity's own employees are the same,
+// byte for byte, under the note that says the file is a draft (MNE-001-1222).
 // ============================================================
 
 let a: Fixture;
@@ -116,7 +116,9 @@ describe('the IDSE batch reads within its tenant and its entity', () => {
       'A1111111111'.padEnd(11) + '12345678901' + 'XAXX010101000' + 'XAXX010101HDFXXX01' +
       'Propia'.padEnd(27) + 'Lara'.padEnd(27) + 'Ana'.padEnd(27) + '0050000' + '08' + '01092026' + ' ' +
       ''.padEnd(118);
-    expect(data.content).toBe(`${expected}\r\n`);
+    const [note, ...records] = data.content.split('\r\n');
+    expect(note).toMatch(/^# BORRADOR /);
+    expect(records).toEqual([expected, '']);
     expect(expected).toHaveLength(270);
     expect(await filings(a.tenantId)).toBe(before + 1);
   });
