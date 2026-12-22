@@ -427,6 +427,54 @@ describe('the subledger ties at the cent', () => {
   );
 });
 
+describe('E · a count adjustment (MNE-001-1211)', () => {
+  const afterSale = (formula: InventoryCostFormula): Item => {
+    const item = caseAPurchases(formula);
+    item.write('s1', '2026-03-20', 'sale', '-50');
+    return item;
+  };
+
+  it('a shortage of 5 leaves at 55.00 under the average and at 50.00 from the oldest layer under FIFO', () => {
+    for (const [formula, cost, held] of [['weighted_average', '-55.00', '1595.00'], ['fifo', '-50.00', '1650.00']] as const) {
+      const replay = afterSale(formula).write('c1', '2026-03-31', 'count_adjustment', '-5', cost);
+      expect(fixed(row(replay, 'c1').shouldValue)).toBe(cost);
+      expect(row(replay, 'c1').pendingDifference.isZero()).toBe(true);
+      expect(`${replay.quantity} / ${fixed(replay.value)}`).toBe(`145 / ${held}`);
+    }
+  });
+
+  it('a surplus is a fact at its own value; under FIFO it opens a layer and leaves the current cost at the last receipt', () => {
+    const pool = afterSale('weighted_average').write('c1', '2026-03-31', 'count_adjustment', '2', '22.00');
+    expect(`${pool.quantity} / ${fixed(pool.value)}`).toBe('152 / 1672.00');
+    expect(fixed(pool.currentCost!.value.div(pool.currentCost!.quantity))).toBe('11.00');
+
+    const fifo = afterSale('fifo').write('c1', '2026-03-31', 'count_adjustment', '2', '23.99');
+    expect(layers(fifo)).toEqual(['p1 50.0000 / 500.00', 'p2 100.0000 / 1200.00', 'c1 2.0000 / 23.99']);
+    expect(fixed(fifo.currentCost!.value.div(fifo.currentCost!.quantity))).toBe('12.00');
+  });
+
+  it('a purchase recorded later with an earlier date costs the shortage again, as it does a sale', () => {
+    const item = afterSale('weighted_average');
+    item.write('c1', '2026-03-31', 'count_adjustment', '-5', '-55.00');
+    const replay = item.write('p3', '2026-03-25', 'receipt', '50', '750.00');
+    // 1,650.00 + 750.00 over 200 units: 12.00 each.
+    expect(fixed(row(replay, 'c1').shouldValue)).toBe('-60.00');
+    expect(fixed(row(replay, 'c1').pendingDifference)).toBe('-5.00');
+  });
+
+  it('has no cost before any receipt, and is not a sale a return can name', () => {
+    expect(replayItem('fifo', []).currentCost).toBeNull();
+    const item = afterSale('fifo');
+    item.write('c1', '2026-03-31', 'count_adjustment', '-5', '-50.00');
+    expectRefusal(() => item.write('r1', '2026-04-01', 'sale_return', '1', '0.00', { returnsMovementId: 'c1' }), 'INVENTORY_REFERENCE_UNKNOWN');
+  });
+
+  it('refuses a sign its units cannot have', () => {
+    expectRefusal(() => afterSale('fifo').write('c1', '2026-03-31', 'count_adjustment', '-5', '50.00'), 'INVENTORY_MOVEMENT_MALFORMED');
+    expectRefusal(() => afterSale('fifo').write('c1', '2026-03-31', 'count_adjustment', '0', '0.00'), 'INVENTORY_MOVEMENT_MALFORMED');
+  });
+});
+
 describe('what the replay refuses', () => {
   const base = (): InventoryMovementInput[] => [
     { id: 'p1', seq: 1, movementDate: '2026-03-01', kind: 'receipt', quantity: '10', value: '100.00' },
@@ -446,7 +494,7 @@ describe('what the replay refuses', () => {
 
   it('a kind a later part costs, and a link to a movement that is not there', () => {
     expectRefusal(
-      () => replayItem('fifo', [...base(), { id: 'c1', seq: 2, movementDate: '2026-03-02', kind: 'count_adjustment', quantity: '-1', value: '-10.00' }]),
+      () => replayItem('fifo', [...base(), { id: 'c1', seq: 2, movementDate: '2026-03-02', kind: 'cost_adjustment', quantity: '0', value: '-10.00' }]),
       'INVENTORY_KIND_NOT_REPLAYED'
     );
     expectRefusal(

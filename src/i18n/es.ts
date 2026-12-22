@@ -1456,6 +1456,37 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.inventory.receipt.record.footer':
     'Para un gasto ya posteado cuya línea fue a la cuenta de inventario del artículo sin nombrarlo, como un CFDI de la bandeja contestado como inventario. Un gasto creado con item= en su línea entra al aprobarse. La entrada se fecha en la póliza del gasto y vale lo que la línea posteó. Si cubre unidades vendidas en negativo, el costo de esas ventas se corrige: una póliza en un periodo abierto, un borrador en mnemosine review para uno cerrado. bill void reversa la entrada.\n\nEjemplos:\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 1 --item REF-COLA-600 --entity "Distribuidora del Norte"\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 2 --item REF-COLA-600 --quantity 24 --json',
   // ---- end of MNE-001-1206 ----
+  // ---- MNE-001-1211 (#1464, part 10 of 14) · the drafts of the physical count ----
+  'inventory.count.quantity_invalid': '"{quantity}" no es una cantidad contada: es un número de cero o más con hasta cuatro decimales. No se escribió nada.',
+  'inventory.count.date_invalid': '"{date}" no es una fecha; --as-of lleva AAAA-MM-DD. No se escribió nada.',
+  'inventory.count.source_required': 'Un conteo dice de dónde sale su cifra (--source): la hoja de conteo. No se escribió nada.',
+  'inventory.count.draft_open':
+    'Un conteo de {code} ya espera como borrador {draft}: apruébalo o recházalo en mnemosine review y registra el conteo otra vez. No se escribió nada.',
+  'inventory.count.no_cost':
+    'El conteo de {code} al {date} difiere de los libros en {units} unidades que no tienen costo: a esa fecha el artículo nunca se compró, o sus unidades están en 0.00. Registra la compra, o la apertura de un artículo sin movimientos, y cuenta otra vez. No se escribió nada.',
+  'inventory.count.period_closed':
+    'El conteo de {code} al {date} difiere de los libros en {difference} unidades ({value}), y {date} no está en un periodo abierto, así que su borrador nunca podría contabilizarse. Abre el periodo, o cuenta otra vez a una fecha de un periodo abierto. No se escribió nada.',
+  'error.MISSING_ROLE_ACCOUNT.inventory_count':
+    'La entidad no tiene cuenta para el rol {role}, donde se carga la diferencia de un conteo. Asígnala con mnemosine account role set {role} <cuenta>, o siembra los roles que faltan con mnemosine account role seed. No se escribió nada.',
+  'inventory.count.item_moved':
+    'El artículo {code} se movió después de registrar su conteo del {date}: desde entonces se escribió un movimiento {kind} de {quantity} unidades con fecha {moved}, así que la diferencia que propone el borrador puede ya no ser la que encontró el conteo. No se contabilizó nada: rechaza el borrador y registra el conteo otra vez.',
+  'inventory.count.correction_moves_inventory':
+    'La corrección cambia lo que encontró el conteo de {code}: su borrador lleva fecha {date} y mueve {amount} en la cuenta de inventario {account}. Sólo se puede corregir la otra parte de la póliza. No se contabilizó nada: apruébalo así, o recházalo y registra el conteo otra vez.',
+  'inventory.count.matches': 'El conteo de {code} al {date} cuadra con los libros: {counted} unidades. No hay nada que ajustar y no se escribió nada.',
+  'inventory.count.shortage': 'El conteo de {code} al {date} encontró {counted} unidades y los libros tienen {booked}: un faltante de {units} unidades, {value}',
+  'inventory.count.surplus': 'El conteo de {code} al {date} encontró {counted} unidades y los libros tienen {booked}: un sobrante de {units} unidades, {value}',
+  'inventory.count.drafted': 'El borrador {draft} espera en mnemosine review; no se contabiliza nada ni se mueve una unidad hasta que una persona lo apruebe.',
+  'inventory.count.vat_not_computed': 'El IVA de un faltante no se calcula en la versión 1.0: el borrador no lo lleva.',
+  'help.inventory.count.description': 'El conteo físico de un artículo contra sus libros',
+  'help.inventory.count.record.description': 'Registra las unidades contadas de un artículo a una fecha; una diferencia con los libros espera como borrador a que una persona la apruebe',
+  'help.inventory.count.record.argument.code': 'el código del artículo',
+  'help.inventory.count.record.option.counted': 'las unidades encontradas, cero o más, con hasta cuatro decimales',
+  'help.inventory.count.record.option.as_of': 'la fecha del conteo (AAAA-MM-DD), que se compara con los libros al final de ese día',
+  'help.inventory.count.record.option.source': 'de dónde sale la cifra: la hoja de conteo',
+  'help.inventory.count.record.option.json': 'salida JSON',
+  'help.inventory.count.record.footer':
+    'El conteo se compara con las unidades que los movimientos del artículo tienen a esa fecha. Si cuadran, no se escribe nada. Un faltante se propone como merma, a lo que costaría vender esas unidades por la fórmula del artículo; un sobrante, a su costo unitario actual. Los dos van contra la cuenta del rol ajuste_inventario. El IVA de un faltante no se calcula en la versión 1.0, y el borrador lo dice. Aprobar el borrador en mnemosine review contabiliza la póliza y mueve las unidades juntas; se niega si el artículo se movió después de registrar el conteo.\n\nEjemplos:\n  mnemosine inventory count record SODA-600 --counted 145 --as-of 2026-03-31 --source "hoja de conteo 7" --entity "Acme SA"\n  mnemosine inventory count record SODA-600 --counted 145 --as-of 2026-03-31 --source "hoja de conteo 7" --json',
+  // ---- end of MNE-001-1211 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together; see en.ts ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':
     '{asset} está en estado {status}: no hay una baja aprobada que siga en pie, así que no hay nada que deshacer. No se escribió nada.',
@@ -1929,7 +1960,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.inventory_method.why':
     'La ley pide inventarios perpetuos (LISR art. 76 fr. XIV). La variación periódica del RLISR art. 83 sólo la pueden usar las actividades que lista la regla 3.3.3.2 de la RMF: hospedaje, salones de belleza y peluquerías que proporcionan bienes, y elaboración y venta de pan, pasteles y canapés. La factura se ve idéntica en los dos casos: sólo tú sabes cuál lleva la empresa.',
   'policy.inventory_method.what':
-    'Con inventarios perpetuos detengo cada factura de un proveedor marcado como de mercancía, y cada una que alcance el umbral de capitalización, con inventario entre sus respuestas. Con inventarios periódicos o sin ellos, una compra a un proveedor marcado como de mercancía va a costo de ventas (5100). Al emitirse una factura cuya línea nombra un artículo, posteo su costo de ventas; todavía no posteo el costo de una venta que llega como CFDI emitido ni el ajuste de fin de año al conteo.',
+    'Con inventarios perpetuos detengo cada factura de un proveedor marcado como de mercancía, y cada una que alcance el umbral de capitalización, con inventario entre sus respuestas. Con inventarios periódicos o sin ellos, una compra a un proveedor marcado como de mercancía va a costo de ventas (5100). Al emitirse una factura cuya línea nombra un artículo, posteo su costo de ventas; el conteo de un artículo que difiere de sus libros espera como borrador a que una persona lo apruebe. Todavía no posteo el costo de una venta que llega como CFDI emitido ni el ajuste de fin de año al conteo de los inventarios periódicos.',
   'policy.inventory_method.if_skipped':
     'Trabajo con inventarios perpetuos: una factura de un proveedor marcado como de mercancía, o una que alcance el umbral de capitalización, se detiene con inventario entre sus respuestas, y nada llega a inventario hasta que alguien la contesta.',
   'policy.inventory_method.option.perpetuos':
@@ -12320,7 +12351,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'inventory.costing.duplicate_seq':
     'Los movimientos {other} y {movement} comparten el orden de captura {seq}; desempata dentro de una fecha, así que cada movimiento de un artículo lleva el suyo.',
   'inventory.costing.kind_not_replayed':
-    'El movimiento {movement} es un {kind}; la repetición del costo sólo maneja movimientos opening, receipt, sale, sale_return, recost y reversal.',
+    'El movimiento {movement} es un {kind}; la repetición del costo sólo maneja movimientos opening, receipt, sale, sale_return, count_adjustment, recost y reversal.',
   'inventory.costing.bad_date': 'El movimiento {movement} tiene la fecha «{date}»; la fecha de un movimiento se escribe AAAA-MM-DD.',
   'inventory.costing.quantity_too_fine':
     'El movimiento {movement} tiene la cantidad «{quantity}»; una cantidad es un número con cuatro decimales a lo más.',

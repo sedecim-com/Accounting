@@ -50,6 +50,10 @@ import { AccountingError } from '../../utils/errors.js';
 // replay together, so every movement after the receipt's date is costed as if
 // it had never arrived (Q4), and units it had covered wait again (Q3). Both
 // keep the value they posted, so the subledger still ties to what was posted.
+//
+// A COUNT ADJUSTMENT (MNE-001-1211, part 10) is a difference a person approved.
+// A shortage leaves like a sale, by the item's formula, and is costed again
+// like one; a surplus is inbound and a fact, at the value it was approved at.
 // ============================================================
 
 /** The formulas this replay costs; the values of the panel key `inventory_cost_formula` (part 3). */
@@ -66,8 +70,8 @@ export type InventoryMovementKind =
   | 'recost'
   | 'reversal';
 
-/** The kinds this part replays; the others come with their parts (5, 7, 10, 12). */
-const REPLAYED: ReadonlySet<InventoryMovementKind> = new Set(['opening', 'receipt', 'sale', 'sale_return', 'recost', 'reversal']);
+/** The kinds this part replays; the late cost comes with its part (12). */
+const REPLAYED: ReadonlySet<InventoryMovementKind> = new Set(['opening', 'receipt', 'sale', 'sale_return', 'count_adjustment', 'recost', 'reversal']);
 
 /** One movement of the item, signed as the table keeps it. Amounts as decimal strings (pg) or Decimal, never floats. */
 export interface InventoryMovementInput {
@@ -133,6 +137,8 @@ export interface ItemReplay {
   value: Decimal;
   /** value / quantity to four decimals, for display only; null when nothing is held. */
   averageUnitCost: Decimal | null;
+  /** The current cost as value over quantity (the pool's average, or the last receipt's under FIFO); null before any cost. */
+  currentCost: { value: Decimal; quantity: Decimal } | null;
   /** FIFO only: the layer cache the replay rebuilds. */
   layers: LayerState[];
   /** FIFO only: what each sale took from each layer. */
@@ -144,7 +150,7 @@ const D = Decimal.clone({ precision: 60, rounding: Decimal.ROUND_HALF_UP });
 const ZERO = new D(0);
 
 /** round(value × part / whole, 2), half-up. */
-function share(value: Decimal, part: Decimal, whole: Decimal): Decimal {
+export function share(value: Decimal, part: Decimal, whole: Decimal): Decimal {
   return part.eq(whole) ? value : value.times(part).div(whole).toDecimalPlaces(2, D.ROUND_HALF_UP);
 }
 
@@ -210,6 +216,8 @@ function signAdmitted(kind: InventoryMovementKind, q: Decimal, v: Decimal): bool
     case 'sale':
     case 'reversal':
       return q.lt(0) && v.lte(0);
+    case 'count_adjustment':
+      return !q.isZero() && v.times(q).gte(0);
     default:
       return q.isZero() && !v.isZero();
   }
@@ -331,7 +339,8 @@ export function replayItem(formula: InventoryCostFormula, movements: readonly In
 
   for (const { input: m, quantity, value } of ordered) {
     if (erased.has(m.id)) continue;
-    if (m.kind === 'opening' || m.kind === 'receipt') {
+    const surplus = m.kind === 'count_adjustment' && quantity.gt(0);
+    if (m.kind === 'opening' || m.kind === 'receipt' || surplus) {
       const layer: Layer | null = fifo
         ? { movementId: m.id, acquiredDate: m.movementDate, quantity, value, remQ: ZERO, remV: ZERO }
         : null;
@@ -340,7 +349,8 @@ export function replayItem(formula: InventoryCostFormula, movements: readonly In
         layer.remQ = q;
         layer.remV = v;
         layers.push(layer);
-        current = [value, quantity];
+        // The last receipt's cost: units a count found are not one.
+        if (!surplus) current = [value, quantity];
       } else {
         poolQ = poolQ.plus(q);
         poolV = poolV.plus(v);
@@ -350,7 +360,7 @@ export function replayItem(formula: InventoryCostFormula, movements: readonly In
       continue;
     }
 
-    if (m.kind === 'sale') {
+    if (m.kind === 'sale' || m.kind === 'count_adjustment') {
       let left = quantity.neg();
       const sale: SaleState = { qty: left, portions: [], returnedQ: ZERO, returnedV: ZERO };
       if (fifo) {
@@ -384,9 +394,9 @@ export function replayItem(formula: InventoryCostFormula, movements: readonly In
     }
 
     // sale_return
-    const sale = sales.get(m.returnsMovementId ?? '');
+    const named = byId.get(m.returnsMovementId ?? '');
+    const sale = named?.input.kind === 'sale' ? sales.get(named.input.id) : undefined;
     if (!sale) {
-      const named = byId.get(m.returnsMovementId ?? '');
       refuse(
         'INVENTORY_REFERENCE_UNKNOWN',
         named?.input.kind === 'sale' ? 'inventory.costing.return_before_sale' : 'inventory.costing.return_sale_unknown',
@@ -445,6 +455,8 @@ export function replayItem(formula: InventoryCostFormula, movements: readonly In
   const heldQ = (fifo ? layers.reduce((sum, l) => sum.plus(l.remQ), ZERO) : poolQ).minus(waitingQ);
   const heldV = (fifo ? layers.reduce((sum, l) => sum.plus(l.remV), ZERO) : poolV).minus(waitingV);
 
+  if (!fifo && poolQ.gt(0)) current = [poolV, poolQ];
+
   return {
     formula,
     movements: ordered.map(({ input: m, quantity, value }) => {
@@ -469,6 +481,7 @@ export function replayItem(formula: InventoryCostFormula, movements: readonly In
     quantity: heldQ,
     value: heldV,
     averageUnitCost: heldQ.lte(0) ? null : heldV.div(heldQ).toDecimalPlaces(4, D.ROUND_HALF_UP),
+    currentCost: current && { value: current[0], quantity: current[1] },
     layers: layers.map((l) => ({
       movementId: l.movementId,
       acquiredDate: l.acquiredDate,

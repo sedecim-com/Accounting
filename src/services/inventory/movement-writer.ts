@@ -63,8 +63,8 @@ import {
 // any row is inserted, so each sale's movement names the entry that posted it.
 // ============================================================
 
-/** The kinds the writer takes so far; returns, counts and late costs come with their parts. */
-export type WrittenKind = 'opening' | 'receipt' | 'sale' | 'reversal';
+/** The kinds the writer takes so far; returns and late costs come with their parts. */
+export type WrittenKind = 'opening' | 'receipt' | 'sale' | 'reversal' | 'count_adjustment';
 
 export interface NewMovement {
   itemId: string;
@@ -73,7 +73,7 @@ export interface NewMovement {
   date: string;
   /** Signed as the table keeps it: a sale is negative. Up to four decimals. */
   quantity: string;
-  /** Its cost at the cent, signed: an inbound's own, a reversal's the negative of its receipt's. A sale is costed by the writer. */
+  /** Its cost at the cent, signed: an inbound's own, a reversal's the negative of its receipt's, a count's as its draft was approved. A sale is costed by the writer. */
   value?: string;
   /** A reversal: the receipt it takes back whole (MNE-001-1206). */
   reversesMovementId?: string;

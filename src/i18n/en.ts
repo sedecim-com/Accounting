@@ -1707,6 +1707,37 @@ export const EN = {
   'help.inventory.receipt.record.footer':
     "For a bill already posted whose line went to the item's inventory account without naming the item, as a CFDI of the inbox answered as inventory. A bill created with item= on its line is received when it is approved. The receipt is dated on the bill's entry and valued at what the line posted. If it covers units sold on negative stock, the cost of those sales is corrected: an entry in an open period, a draft in mnemosine review for a closed one. bill void takes the receipt back.\n\nExamples:\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 1 --item SODA-600 --entity \"Acme SA\"\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 2 --item SODA-600 --quantity 24 --json",
   // ---- end of MNE-001-1206 ----
+  // ---- MNE-001-1211 (#1464, part 10 of 14) · the drafts of the physical count ----
+  'inventory.count.quantity_invalid': '"{quantity}" is not a quantity counted: it is a number of zero or more with up to four decimals. Nothing was written.',
+  'inventory.count.date_invalid': '"{date}" is not a date; --as-of takes YYYY-MM-DD. Nothing was written.',
+  'inventory.count.source_required': 'A count states where its figure comes from (--source): the count sheet. Nothing was written.',
+  'inventory.count.draft_open':
+    'A count of {code} already waits as draft {draft}: approve it or reject it in mnemosine review, then record the count again. Nothing was written.',
+  'inventory.count.no_cost':
+    'The count of {code} at {date} differs from the books by {units} units that have no cost: by that date the item was never bought, or its units are carried at 0.00. Record the purchase, or the opening of an item with no movements, then count again. Nothing was written.',
+  'inventory.count.period_closed':
+    'The count of {code} at {date} differs from the books by {difference} units ({value}), and {date} is not in an open period, so its draft could never post. Open the period, or count again at a date in an open one. Nothing was written.',
+  'error.MISSING_ROLE_ACCOUNT.inventory_count':
+    'The entity has no account for the {role} role, where the difference of a count is charged. Map it with mnemosine account role set {role} <account>, or seed the missing roles with mnemosine account role seed. Nothing was written.',
+  'inventory.count.item_moved':
+    'Item {code} moved after its count of {date} was recorded: a {kind} of {quantity} units dated {moved} was written since, so the difference the draft proposes may no longer be the one the count found. Nothing was posted: reject the draft and record the count again.',
+  'inventory.count.correction_moves_inventory':
+    'The correction changes what the count of {code} found: its draft is dated {date} and moves {amount} on the inventory account {account}. Only the other side of the entry can be corrected. Nothing was posted: approve it so, or reject it and record the count again.',
+  'inventory.count.matches': 'The count of {code} at {date} matches the books: {counted} units. There is nothing to adjust, and nothing was written.',
+  'inventory.count.shortage': 'The count of {code} at {date} found {counted} units and the books hold {booked}: a shortage of {units} units, {value}',
+  'inventory.count.surplus': 'The count of {code} at {date} found {counted} units and the books hold {booked}: a surplus of {units} units, {value}',
+  'inventory.count.drafted': 'Draft {draft} waits in mnemosine review; nothing is posted and no unit moves until a person approves it.',
+  'inventory.count.vat_not_computed': 'The VAT (IVA) of a shortage is not computed in release 1.0: the draft carries none.',
+  'help.inventory.count.description': 'The physical count of an item against its books',
+  'help.inventory.count.record.description': 'Record the units counted of an item at a date; a difference with the books waits as a draft for a person to approve',
+  'help.inventory.count.record.argument.code': 'the item code',
+  'help.inventory.count.record.option.counted': 'the units found, zero or more, up to four decimals',
+  'help.inventory.count.record.option.as_of': 'the date of the count (YYYY-MM-DD), compared with the books at the end of that day',
+  'help.inventory.count.record.option.source': 'where the figure comes from: the count sheet',
+  'help.inventory.count.record.option.json': 'JSON output',
+  'help.inventory.count.record.footer':
+    'The count is compared with the units the movements of the item hold at that date. If they match, nothing is written. A shortage is proposed as shrinkage, at what the sale of those units would cost by the formula of the item; a surplus at its current unit cost. Both go against the account of the ajuste_inventario role. The VAT (IVA) of a shortage is not computed in release 1.0, and the draft says so. Approving the draft in mnemosine review posts the entry and moves the units together; it is refused if the item moved after the count was recorded.\n\nExamples:\n  mnemosine inventory count record SODA-600 --counted 145 --as-of 2026-03-31 --source "count sheet 7" --entity "Acme SA"\n  mnemosine inventory count record SODA-600 --counted 145 --as-of 2026-03-31 --source "count sheet 7" --json',
+  // ---- end of MNE-001-1211 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together (issue #1069) ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':
     '{asset} is {status}: no approved disposal of it stands, so there is nothing to undo. Nothing was written.',
@@ -2273,7 +2304,7 @@ export const EN = {
   'policy.inventory_method.why':
     'The law asks for perpetual inventories (LISR art. 76 fr. XIV). The periodic variation of RLISR art. 83 is open only to the activities RMF rule 3.3.3.2 lists: lodging, beauty salons and barbershops that provide goods, and bread, cakes and canapés. The invoice looks identical either way: only you know which one the company keeps.',
   'policy.inventory_method.what':
-    'On perpetual inventories I hold each invoice from a vendor marked as a merchandise supplier, and each one at or above the capitalization threshold, with inventory among its answers. On periodic inventories or none, a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100). When an invoice whose line names an item is issued, I post its cost of sales; I do not post the cost of a sale that arrives as an issued CFDI, or the year-end adjustment to the count, yet.',
+    'On perpetual inventories I hold each invoice from a vendor marked as a merchandise supplier, and each one at or above the capitalization threshold, with inventory among its answers. On periodic inventories or none, a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100). When an invoice whose line names an item is issued, I post its cost of sales; a count of an item that differs from its books waits as a draft for a person to approve. I do not post the cost of a sale that arrives as an issued CFDI, or the year-end adjustment to the count of periodic inventories, yet.',
   'policy.inventory_method.if_skipped':
     'I run on perpetual inventories: an invoice from a vendor marked as a merchandise supplier, or one at or above the capitalization threshold, is held with inventory among its answers, and nothing reaches inventory until someone answers it.',
   'policy.inventory_method.option.perpetuos':
@@ -13416,7 +13447,7 @@ export const EN = {
   'inventory.costing.duplicate_seq':
     'The movements {other} and {movement} share the order of entry {seq}; it breaks ties within a date, so each movement of an item has its own.',
   'inventory.costing.kind_not_replayed':
-    'The movement {movement} is a {kind}; the cost replay handles opening, receipt, sale, sale_return, recost and reversal movements only.',
+    'The movement {movement} is a {kind}; the cost replay handles opening, receipt, sale, sale_return, count_adjustment, recost and reversal movements only.',
   'inventory.costing.bad_date': 'The movement {movement} is dated "{date}"; a movement date is written YYYY-MM-DD.',
   'inventory.costing.quantity_too_fine':
     'The movement {movement} has the quantity "{quantity}"; a quantity is a number with at most four decimals.',

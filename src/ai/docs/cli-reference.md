@@ -8311,6 +8311,7 @@ Commands:
                      adopts the engine, at their cost
   receipt|recepcion  Receipts into inventory: the purchases of an item, from the
                      bills that recognised them
+  count|conteo       The physical count of an item against its books
   help [command]     display help for command
 ```
 
@@ -8516,6 +8517,54 @@ For a bill already posted whose line went to the item's inventory account withou
 Examples:
   mnemosine inventory receipt record --bill BILL-2026-00012 --line 1 --item SODA-600 --entity "Acme SA"
   mnemosine inventory receipt record --bill BILL-2026-00012 --line 2 --item SODA-600 --quantity 24 --json
+```
+
+### `mnemosine inventory count` (alias: conteo)
+
+```
+Usage: mnemosine inventory count|conteo [options] [command]
+
+The physical count of an item against its books
+
+Options:
+  -h, --help                         display help for command
+
+Commands:
+  record|registrar [options] <code>  Record the units counted of an item at a
+                                     date; a difference with the books waits as
+                                     a draft for a person to approve
+  help [command]                     display help for command
+```
+
+#### `mnemosine inventory count record` (alias: registrar)
+
+```
+Usage: mnemosine inventory count record|registrar [options] <code>
+
+Record the units counted of an item at a date; a difference with the books waits
+as a draft for a person to approve
+
+Arguments:
+  code                     the item code
+
+Options:
+  --counted <n>            the units found, zero or more, up to four decimals
+  --as-of <date>           the date of the count (YYYY-MM-DD), compared with the
+                           books at the end of that day
+  --source <text>          where the figure comes from: the count sheet
+  --json                   JSON output
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+The count is compared with the units the movements of the item hold at that date. If they match, nothing is written. A shortage is proposed as shrinkage, at what the sale of those units would cost by the formula of the item; a surplus at its current unit cost. Both go against the account of the ajuste_inventario role. The VAT (IVA) of a shortage is not computed in release 1.0, and the draft says so. Approving the draft in mnemosine review posts the entry and moves the units together; it is refused if the item moved after the count was recorded.
+
+Examples:
+  mnemosine inventory count record SODA-600 --counted 145 --as-of 2026-03-31 --source "count sheet 7" --entity "Acme SA"
+  mnemosine inventory count record SODA-600 --counted 145 --as-of 2026-03-31 --source "count sheet 7" --json
 ```
 
 ## `mnemosine depreciation` (alias: depreciacion)

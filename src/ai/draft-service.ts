@@ -19,6 +19,7 @@ import { yearEndPeriodOfDraft } from '../services/accruals/income-tax-provision-
 import { assetOfDisposalDraft, closeDisposedAsset, type DisposalSale } from '../services/assets/asset-disposal-link.js';
 import { closeCancelledSchedule, scheduleOfCancellationDraft } from '../services/accruals/schedule-cancellation-link.js';
 import { itemOfRecostDraft, settleApprovedRecost, type RecostLine } from '../services/inventory/movement-ledger.js';
+import { itemOfCountDraft, settleApprovedCount, type CountedUnits } from '../services/inventory/count-link.js';
 import {
   sujetoAutenticado,
   decidirSujeto,
@@ -79,6 +80,8 @@ export interface DraftPayload {
   sale?: DisposalSale;
   /** The movements a re-costing draft corrects; written only by the inventory movement writer (MNE-001-1205). */
   recost?: RecostLine[];
+  /** The units a physical count found; written only by `inventory count record` (MNE-001-1211). */
+  count?: CountedUnits;
 }
 
 export interface DraftRow {
@@ -782,6 +785,8 @@ async function approveDraftInternal(
   correction?: DraftCorrection,
   newVendor?: NewVendorConsent
 ): Promise<{ entryId: string; entryNumber: string }> {
+  // Entries the approval posted besides its own (a count that re-costs later movements).
+  let alsoPosted: string[] = [];
   return withTransaction(async (client) => {
     const locked = await client.query<DraftSqlRow>(
       `${DRAFT_SELECT} WHERE d.id = $1 AND d.entity_id = $2 FOR UPDATE OF d`,
@@ -958,6 +963,17 @@ async function approveDraftInternal(
         approved: approvedPayload,
       });
     }
+    // MNE-001-1211: the draft of a physical count (read from the STORED payload,
+    // as the re-costing's) writes its item's adjustment in this same transaction,
+    // or rolls back if the item moved after the count was recorded.
+    const countedItemId = itemOfCountDraft(draft);
+    if (countedItemId) {
+      alsoPosted = await settleApprovedCount(client, {
+        itemId: countedItemId, scope: { tenantId: ctx.tenantId, entityId: ctx.entityId }, userId: reviewer.userId,
+        draftId, entryId: entry.id, countedOn: draft.payload.entry_date, stored: draft.payload.count!,
+        approved: approvedPayload,
+      });
+    }
 
     const updated = await client.query(
       `UPDATE ai_drafts
@@ -974,7 +990,7 @@ async function approveDraftInternal(
     return { entryId: entry.id, entryNumber: entry.entry_number };
   }).then((result) => {
     // Attestation must run post-commit (it reads the entry back from the DB).
-    attestEntryAsync(ctx.tenantId, ctx.entityId, result.entryId);
+    for (const id of [result.entryId, ...alsoPosted]) attestEntryAsync(ctx.tenantId, ctx.entityId, id);
     return result;
   });
 }

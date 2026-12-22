@@ -10,6 +10,7 @@ import {
   showInventoryItem,
 } from '../services/inventory/item-service.js';
 import { openInventoryItem, type WriteResult } from '../services/inventory/movement-writer.js';
+import { recordInventoryCount } from '../services/inventory/count-record.js';
 import { receiveBillLine } from '../services/inventory/bill-receipts.js';
 import type { InvoiceCost } from '../services/inventory/invoice-cost.js';
 import { resolveBill } from '../services/ap/bill-service.js';
@@ -43,6 +44,9 @@ import type { Palette } from './palette.js';
 // Part 5 (MNE-001-1206): `receipt record` takes into an item a line of a posted bill
 // that went to its inventory account; `bill approve` receives the lines that
 // name an item, and `bill void` reverses them (bill-receipts.ts).
+//
+// Part 10 (MNE-001-1211): `count record` compares a physical count with the units
+// the item's movements hold at that date, and leaves the difference as a draft.
 // The cost of a sale and the reports are the later parts of the plan.
 // ============================================================
 
@@ -260,6 +264,44 @@ export function registerInventoryCommand(program: Command, deps: InventoryComman
         })} ${p.dim(t('inventory.receive.recorded_detail'))}\n`
       );
       for (const n of recostNotices(received)) process.stdout.write(`  ${n}\n`);
+    })
+  );
+
+  // ---- inventory count record (MNE-001-1211) --------------------------
+  const countGroup = describeCommand(family.command('count').alias('conteo'), 'help.inventory.count.description');
+  const counted = describeCommand(countGroup.command('record').alias('registrar'), 'help.inventory.count.record.description');
+  argumentByKey(counted, '<code>', 'help.inventory.count.record.argument.code');
+  optionByKey(counted, '--counted <n>', 'help.inventory.count.record.option.counted', { mandatory: true });
+  optionByKey(counted, '--as-of <date>', 'help.inventory.count.record.option.as_of', { mandatory: true });
+  optionByKey(counted, '--source <text>', 'help.inventory.count.record.option.source', { mandatory: true });
+  optionByKey(counted, '--json', 'help.inventory.count.record.option.json');
+  withContext(counted);
+  // The only thing it writes is one draft for `mnemosine review`; the movement and the entry are born when a person approves it.
+  declareRisk(counted, { risk: 'escritura', agent: true, draftOnly: true, writes: 'ai_drafts (one draft for mnemosine review)', remote: 'server' });
+  counted.addHelpText('after', () => `\n${t('help.inventory.count.record.footer')}\n`);
+  counted.action((code: string, opts: ContextOpts & { counted: string; asOf: string; source: string }) =>
+    run(async () => {
+      bootstrapTenant(opts.tenant);
+      const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
+      const r = await recordInventoryCount(
+        { tenantId: ctx.tenantId, entityId: ctx.entityId },
+        { code, counted: opts.counted, asOf: opts.asOf, source: opts.source }
+      );
+      if (opts.json) {
+        render([r], { json: true });
+        return;
+      }
+      const p = deps.palette;
+      const said = { code: p.bold(r.item), date: r.as_of, counted: r.counted, booked: r.booked };
+      if (!r.draft) {
+        process.stdout.write(`${p.green('✔')} ${t('inventory.count.matches', said)}\n`);
+        return;
+      }
+      const short = r.difference.startsWith('-');
+      const difference = { ...said, units: r.difference.replace('-', ''), value: r.value.replace('-', '') };
+      process.stdout.write(`${p.green('✔')} ${t(short ? 'inventory.count.shortage' : 'inventory.count.surplus', difference)}\n`);
+      process.stdout.write(`  ${t('inventory.count.drafted', { draft: r.draft.id })}\n`);
+      if (short) process.stdout.write(`  ${t('inventory.count.vat_not_computed')}\n`);
     })
   );
 }

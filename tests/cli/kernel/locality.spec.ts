@@ -231,6 +231,8 @@ describe('the locality baseline', () => {
       'inventory opening record': local({ remote: 'server' }),
       // MNE-001-1206 (#1464): it writes the database only.
       'inventory receipt record': local({ remote: 'server' }),
+      // MNE-001-1211 (#1464): it writes one draft in the database only.
+      'inventory count record': local({ remote: 'server' }),
       init: local({ interactive: true }),
       // MNE-001-306 · they read and write the database only; import reads the CSV the caller supplies.
       'inpc check': local({ remote: 'server', file_outputs: ['output'] }),
