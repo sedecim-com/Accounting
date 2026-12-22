@@ -888,7 +888,10 @@ describe('the panel fits its size budget and says what it leaves out (#747)', ()
   });
 
   it('past the design limit the tail is named, not cut', async () => {
-    const rows = catalogRows(300);
+    // 100 is past the limit and leaves room for every real key until the alarm
+    // above (40 keys of headroom) fires first. With 300, the names of the tail
+    // alone displaced catalog rows from 147 keys on.
+    const rows = catalogRows(100);
     mockPanel(rows, fullRoleMap());
     const output = (await embarcada().run({})) as string;
 
