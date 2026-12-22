@@ -736,8 +736,11 @@ describe('withheld_vat_credit_month — the text names its reader and cites the 
     expect(reader).toMatch(/getPolicy\(ctx, WITHHELD_VAT_CREDIT_MONTH_KEY, client\)/);
     const [paper] = sourcesNamed('iva-workpaper.ts').map((p) => fs.readFileSync(p, 'utf8'));
     expect(paper.match(/await readWithheldVatCreditMonth\(ctx, client\)/g)).toHaveLength(1);
-    expect(s.impact).toMatch(/The DIOT does not read this key/);
-    expect(sourcesNamed('diot-service.ts').map((p) => fs.readFileSync(p, 'utf8')).join('')).not.toMatch(/WithheldVatCreditMonth/);
+    // Part 2: the DIOT asks it once a month too, and the paper reads the remittance from the record of filed returns.
+    expect(s.impact).toMatch(/The DIOT follows it: the month of the payment declares the withheld IVA apart and not as creditable/);
+    expect(sourcesNamed('diot-service.ts').map((p) => fs.readFileSync(p, 'utf8')).join('').match(/await readWithheldVatCreditMonth\(ctx, client\)/g)).toHaveLength(1);
+    expect(s.impact).toMatch(/up to what the withholdings return recorded for the month says was remitted \(`filing record --form withholdings`\)/);
+    expect(sourcesNamed('withheld-vat-credit.ts').map((p) => fs.readFileSync(p, 'utf8')).join('')).toMatch(/withholdingsRemittedIn\(/);
     expect([s.defaultValue, s.options.map((o) => o.value)]).toEqual(['after_remittance', ['after_remittance', 'payment_month']]);
   });
 

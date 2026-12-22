@@ -163,7 +163,7 @@ describe('withheld_vat_credit_month = after_remittance (the default)', () => {
 
     const february = await paper(2, JANUARY);
     expect(february.paid16, 'the act was paid in January: only its IVA waits').toBe('0.0000 / 1066.6700');
-    expect(february.withheld).toEqual({ ...NONE, credited: [{ ...JANUARY[0], amount: '1066.6700' }] });
+    expect(february.withheld).toEqual({ ...NONE, credited: [{ ...JANUARY[0], amount: '1066.6700', origin: 'stated', remitted: null }] });
     expect(february.line('creditable.tasa16.iva')).toMatchObject({ cents: '1066.67', whole: '1067', sign: -1 });
     expect(february.line('creditable.withheld_remitted')).toMatchObject({ cents: '1066.67', sign: 0 });
     expect(february.tieOut, 'what February credits waits in 1137').toEqual([]);
@@ -188,7 +188,7 @@ describe('withheld_vat_credit_month = after_remittance (the default)', () => {
   it('W3 · one paper, one credit: stated twice on February\'s paper it is credited once, and March\'s paper refuses it, naming February\'s', async () => {
     const twice = await paper(2, [...JANUARY, ...JANUARY]);
     expect(twice.paid16, 'remitted late, it is still February\'s: its paper generated again').toBe('0.0000 / 1066.6700');
-    expect(twice.withheld.credited).toEqual([{ ...JANUARY[0], amount: '1066.6700' }]);
+    expect(twice.withheld.credited).toEqual([{ ...JANUARY[0], amount: '1066.6700', origin: 'stated', remitted: null }]);
     const refused = async (remitted: Remitted, month: number): Promise<[string, unknown]> => {
       const error = await buildIvaWorkpaper({ tenantId: f.tenantId, entityId: f.entityId, year: 2026, month, withheldVatRemittances: remitted })
         .then(() => null, (e: unknown) => e);
@@ -222,7 +222,7 @@ describe('withheld_vat_credit_month = after_remittance (the default)', () => {
     expect([may.paid16, june.paid16, july.paid16, august.paid16])
       .toEqual(['15000.0000 / 800.0000', '0.0000 / 1600.0000', '15000.0000 / 800.0000', '0.0000 / 1600.0000']);
     expect([may.withheld.awaiting, july.withheld.awaiting]).toEqual(['1600.0000', '1600.0000']);
-    expect(june.withheld.credited).toEqual([{ period: '2026-05', acknowledgement: 'ACUSE-2026-05', amount: '1600.0000' }]);
+    expect(june.withheld.credited).toEqual([{ period: '2026-05', acknowledgement: 'ACUSE-2026-05', amount: '1600.0000', origin: 'stated', remitted: null }]);
     expect([may.tieOut, june.tieOut, july.tieOut, august.tieOut]).toEqual([[], [], [], []]);
   }, 240_000);
 
@@ -236,11 +236,11 @@ describe('withheld_vat_credit_month = after_remittance (the default)', () => {
     gapNamed(october.tieOut, '-1066.6700', 'payments undone in the month');
   }, 240_000);
 
-  it('W6 · the DIOT does not read the key: January declares the bill whole with its IVA withheld, and February nothing', async () => {
+  it('W6 · with no remittance recorded the DIOT credits in January what was paid to the supplier, with its IVA withheld apart, and nothing in February', async () => {
     const of = async (m: number) => (await construirDiot({ tenantId: f.tenantId, entityId: f.entityId, anio: 2026, mes: m }))
       .renglones.flatMap((r) => r.documentos).filter((d) => d.billId === fees.id)
       .map((d) => `${d.desglose.tasa16.base} / ${d.desglose.tasa16.iva} / ${d.ivaRetenido}`);
-    expect([await of(1), await of(2)]).toEqual([['10000.0000 / 1600.0000 / 1066.6700'], []]);
+    expect([await of(1), await of(2)]).toEqual([['10000.0000 / 533.3300 / 1066.6700'], []]);
   }, 240_000);
 
   it('W7 · the filing workpaper prints the acuse as typed beside the amount, and the key is read once; a month\'s bills with no IVA withheld cost the next paper nothing', async () => {

@@ -17,6 +17,8 @@ import {
 } from './desglose.js';
 import { hechosDelMes, rangoDelMes, readVendorUndoIvaMonth, type HechoPagado } from './hechos.js';
 import { bloquean, type Hallazgo } from './hallazgos.js';
+import { readWithheldVatCreditMonth } from '../../accounting/withheld-vat-parking.js';
+import { withheldVatOfDiot } from './withheld-vat.js';
 import { normalizarRfc } from './rfc.js';
 import { resolverTercero, type PoliticasDelTercero, type TerceroCrudo } from './tercero.js';
 import type { Proration } from '../../fiscal/iva-workpaper.js';
@@ -58,6 +60,9 @@ import type {
 //   · diot_third_party_vat → whether a bill paid on behalf of a third party
 //     (the third-party receivable role, MNE-001-1003) is left out of the DIOT, the default,
 //     or declared with its IVA as not creditable (thirdPartyVatTreatment).
+//   · withheld_vat_credit_month → whether the IVA withheld to a supplier is
+//     declared as creditable with its payment or after its remittance
+//     (MNE-001-909; withheld-vat.ts).
 //
 // ARMAR NO SE NIEGA; ENTREGAR SÍ. `construirDiot` termina siempre y devuelve
 // todos los hallazgos, porque las dos políticas que se niegan prometen
@@ -382,6 +387,8 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
     const pUndoMonth = await readVendorUndoIvaMonth(ctx, client);
     // MNE-001-1003: whether a bill paid on behalf of a third party is declared at all.
     const pThirdPartyVat = await getPolicy(ctx, THIRD_PARTY_VAT_POLICY, client);
+    // MNE-001-909: the month that credits the IVA withheld to a supplier, as the IVA workpaper reads it.
+    const pWithheldVat = await readWithheldVatCreditMonth(ctx, client);
 
     const politicas: PoliticaAplicada[] = [
       pTipoOperacion,
@@ -392,6 +399,7 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
       pProportion,
       pUndoMonth,
       pThirdPartyVat,
+      pWithheldVat,
     ].map((p) => ({
       clave: p.key,
       valor: p.value,
@@ -444,9 +452,12 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
     hallazgos.push(...hallazgosDelMayor);
 
     // ── EL DESGLOSE, DOCUMENTO POR DOCUMENTO ────────────────────────────
+    const withheldVat = pWithheldVat.value === 'after_remittance'
+      ? await withheldVatOfDiot(client, ctx, { year: anio, month: mes }, pUndoMonth.value, politicaBaseExenta)
+      : null;
     const porTercero = new Map<string, { documentos: DocumentoDelRenglon[]; retenido: Decimal }>();
     for (const h of hechos) {
-      const { desglose, hallazgos: hallazgosDelDoc } = desglosarDocumento({
+      const { desglose: whole, hallazgos: hallazgosDelDoc } = desglosarDocumento({
         documentId: h.billId,
         documentNumber: h.billNumber,
         renglones: h.renglones,
@@ -457,6 +468,7 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
         unstatedRegime,
       });
       hallazgos.push(...hallazgosDelDoc);
+      const desglose = withheldVat?.creditedOf(h, whole) ?? whole;
       if (h.renglones.length === 0) {
         hallazgos.push({
           codigo: 'DIOT-SIN-RENGLONES',
@@ -473,7 +485,7 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
         billNumber: h.billNumber,
         metodo: h.metodo.metodo,
         origenDelMetodo: h.metodo.origin,
-        ivaPagado: h.ivaPagado,
+        ivaPagado: desglose === whole ? h.ivaPagado : ivaDelDesglose(desglose),
         ivaRetenido: h.ivaRetenido,
         ...(new Decimal(h.nonCreditableVat).isZero() ? {} : { nonCreditableVat: h.nonCreditableVat }),
         desglose,
@@ -481,6 +493,8 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
       acumulado.retenido = acumulado.retenido.plus(h.ivaRetenido);
       porTercero.set(h.vendorId, acumulado);
     }
+
+    if (withheldVat) hallazgos.push(...withheldVat.addRemitted((id) => porTercero.get(id)?.documentos));
 
     // ── EL TERCERO ──────────────────────────────────────────────────────
     const crudos = await terceros(client, entityId, [...porTercero.keys()]);

@@ -2576,7 +2576,9 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       // (04, national), 2 operation type (85, the panel's default: no vendor
       // declares one), 3 RFC, 12 the value of acts at 16 %, 22 its IVA paid,
       // 48 the IVA withheld, 50 exempt acts, 51 acts at 0 % and 54 the tax
-      // effects (01). In whole pesos, by CFF art. 20: 1,066.67 is 1,067. The
+      // effects (01). In whole pesos, by CFF art. 20: 1,066.67 is 1,067. Of
+      // the fees' 1,600.00 the DIOT credits what was paid to the vendor, 533.33:
+      // the rest waits for its remittance (LIVA art. 5o. fr. IV; MNE-001-909). The
       // cleaner's two PUE make one record; the hotel's ISH is no act of IVA.
       // The opening bill is unpaid and the bank's fee has no vendor: neither
       // is declared.
@@ -2586,7 +2588,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         record({ 1: '04', 2: '85', 3: rfc, ...fields, 54: '01' });
       const DIOT_2025_12 = [
         national(CONSULTANT_RFC, { 12: '8000', 22: '1280' }),
-        national(FEES_RFC, { 12: '10000', 22: '1600', 48: '1067' }),
+        national(FEES_RFC, { 12: '10000', 22: '533', 48: '1067' }),
         national(HOTEL_RFC, { 12: '1000', 22: '160' }),
         national(BOOKSHOP_RFC, { 50: '450', 51: '1200' }),
         national(CLEANER_RFC, { 12: '2000', 22: '320' }),

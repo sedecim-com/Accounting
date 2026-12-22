@@ -2826,7 +2826,7 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     const awaiting = q4(heldBack.reduce((sum, b) => sum.plus(ivaDelDesglose(b.breakdown)), new Decimal(0)));
     const withheldVat: WithheldVatCredit = { ...withheldPolicy, awaitingRemittance: awaiting, credited: [], notCredited: [] };
     if (withheldPolicy.value === 'after_remittance') {
-      const earlier = await withheldOfMonthBefore(client, entityId, { year, month }, remitted, undoMonth.value, exemptBase);
+      const earlier = await withheldOfMonthBefore(client, ctx, { year, month }, remitted, undoMonth.value, exemptBase);
       creditable = sumarDesgloses(creditable, earlier.breakdown);
       creditableContributions.push(...earlier.contributions.map((b): DocumentContribution => ({
         ...b, documentKind: 'bill', entryIds: [], notSubject: q4(0), withheld: { amount: q4(0), entryId: null },
