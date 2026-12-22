@@ -354,6 +354,8 @@ export const DEAD_ROW = `ds.is_posted = true AND NOT ${backedBy('fa')}`;
  * with MACRS and with salvage. Called by the run and by the reversal of a
  * depreciation entry (`reversalFollowUps`, posting.ts), each on its own
  * transaction. Returns the rows updated: the caller refuses anything but 1.
+ * MNE-001-886 · The opening accumulated depreciation the asset entered with
+ * is part of the card: the ledger holds it in the opening balance.
  */
 export async function refreshAssetCard(
   client: pg.PoolClient,
@@ -362,8 +364,8 @@ export async function refreshAssetCard(
 ): Promise<number> {
   const r = await client.query(
     `UPDATE fixed_assets fa SET
-       accumulated_depreciation = p.acumulada,
-       current_book_value = fa.acquisition_cost - p.acumulada,
+       accumulated_depreciation = fa.opening_accumulated_depreciation + p.acumulada,
+       current_book_value = fa.acquisition_cost - fa.opening_accumulated_depreciation - p.acumulada,
        last_depreciation_date = p.ultima,
        updated_at = NOW()
      FROM (
@@ -819,6 +821,7 @@ export async function runMonthlyDepreciation(
         calendar: calendario,
         index: indice,
         posted: postedMonthsOf(posted.get(asset.id), tipoDeCalendario, inicioServicio),
+        opening: asset.opening_accumulated_depreciation,
       });
       if (!fila) continue;
 

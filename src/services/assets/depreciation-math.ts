@@ -662,6 +662,15 @@ export type RowToPost = Pick<
  *
  * The accumulated figure and the book value are what the ledger holds after
  * this month, not the theoretical row. Null after the life.
+ *
+ * MNE-001-886 · THE OPENING ACCUMULATED DEPRECIATION IS WHAT THE LEDGER HELD
+ * before this system's first month: it counts as posted, for what the base
+ * still holds and for the plug. The months before the first one this system
+ * posted (or before this month, when none) are the opening's, not «never
+ * posted»: so the life of an asset that entered with months depreciated
+ * elsewhere closes against cost less salvage, and an opening that differs
+ * from the schedule's months before entry is closed by the last month (or
+ * ends the life early). Without an opening nothing changes.
  */
 export function rowToPost(a: {
   cost: string;
@@ -670,20 +679,24 @@ export function rowToPost(a: {
   calendar: readonly DepreciationResult[];
   index: number;
   posted: readonly PostedMonth[];
+  /** MNE-001-886 · `opening_accumulated_depreciation` of the asset; none is zero. */
+  opening?: string;
 }): RowToPost | null {
   const scheduledRow = a.calendar[a.index];
   if (!scheduledRow) return null;
   const base = new Decimal(a.base);
-  const posted = a.posted.reduce((sum, p) => sum.plus(p.expense), new Decimal(0));
+  const opening = new Decimal(a.opening ?? 0);
+  const posted = a.posted.reduce((sum, p) => sum.plus(p.expense), opening);
   const left = base.minus(posted);
 
   let scheduled = new Decimal(scheduledRow.depreciation_expense);
   const exhausts = new Decimal(a.calendar[a.calendar.length - 1].accumulated_depreciation).equals(base);
   if (exhausts && a.index === a.calendar.length - 1) {
     const postedAt = new Set(a.posted.map((p) => p.index));
+    const firstHere = opening.isZero() ? 0 : Math.min(a.index, ...postedAt);
     const neverPosted = a.calendar
       .slice(0, a.index)
-      .reduce((sum, row, j) => (postedAt.has(j) ? sum : sum.plus(row.depreciation_expense)), new Decimal(0));
+      .reduce((sum, row, j) => (postedAt.has(j) || j < firstHere ? sum : sum.plus(row.depreciation_expense)), new Decimal(0));
     scheduled = left.minus(neverPosted);
   }
 

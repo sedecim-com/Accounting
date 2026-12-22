@@ -1473,6 +1473,39 @@ export const EN = {
   'assets.book_diff.locked':
     '{asset} is not compared: it posted rows on the {book} book, which the panel does not post now (base_depreciacion = {base}). The monthly run refuses it for the same reason.',
   // ---- end of MNE-001-885, part 2 ----
+  // ---- MNE-001-886, part 1 · the opening accumulated depreciation, asset list and asset show (issue #1069) ----
+  'error.VALIDATION_ERROR.asset.opening_accumulated_negative':
+    'The opening accumulated depreciation cannot be negative; got {opening}. Nothing was registered.',
+  /** `base` is what the governing schedule spreads: cost less salvage on the life, the whole cost on the LISR rate. */
+  'error.VALIDATION_ERROR.asset.opening_accumulated_exceeds_base':
+    'The opening accumulated depreciation ({opening}) exceeds what this asset can depreciate ({base}): the book value would fall under its salvage value. State the figure of its opening balance, or correct the cost or the salvage value. Nothing was registered or changed.',
+  'help.asset.create.option.opening_accumulated':
+    'accumulated depreciation the asset already carries in the opening balance, when it was depreciated in another system: recorded, not posted; the run depreciates what is left',
+  /** `asset create --opening-accumulated`: after the card. Amounts at the cent. */
+  'assets.asset.create.opening_not_posted':
+    'The opening accumulated depreciation of {opening} is on the register only: nothing was posted. It must already be in the ledger, in the opening balance of the accumulated depreciation account; the book value starts at {book}.',
+  'help.asset.list.description': 'The asset register: cost, accumulated depreciation (opening and posted) and book value, per asset',
+  'help.asset.list.option.status': 'only the assets in this status: {statuses}',
+  'help.asset.show.description':
+    'One asset: its cost, its accumulated depreciation (the opening one and what this system posted) and its book value',
+  'help.asset.show.argument.asset': 'the asset: its number in the register or its id',
+  'help.asset.list.footer':
+    'The accumulated depreciation is the opening one the asset entered with plus its live rows, what the ledger holds; the book value is the cost less both. Nothing is written.\n' +
+    '\nExamples:\n' +
+    '  The assets in use:\n' +
+    '    mnemosine asset list --status active\n' +
+    '  As a file:\n' +
+    '    mnemosine asset list --format csv -o activos.csv',
+  'help.asset.show.footer':
+    'The accumulated depreciation is the opening one the asset entered with plus its live rows, what the ledger holds; the book value is the cost less both. Nothing is written.\n' +
+    '\nExamples:\n' +
+    '  mnemosine asset show AF-2026-00007\n' +
+    '  mnemosine asset show AF-2026-00007 --json',
+  'assets.asset.list.status_unknown': 'The status "{value}" is not one of {statuses}.',
+  /** `asset show`: the line after the card. Amounts at the cent; `posted` counts live rows only. */
+  'assets.asset.show.summary':
+    '{asset}: cost {cost} − accumulated {accumulated} (opening {opening}, posted by this system {posted}) = book value {book}.',
+  // ---- end of MNE-001-886, part 1 ----
   // ---- MNE-001-880 · asset edit: an asset with no live depreciation row is corrected (issue #1069) ----
   /** `asset edit`: a live row exists. `entries` names up to six of its entries, `more` counts the rest. */
   'error.VALIDATION_ERROR.asset.edit_has_posted_months':

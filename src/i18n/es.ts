@@ -1227,6 +1227,36 @@ export const ES: Record<keyof typeof EN, string> = {
   'assets.book_diff.locked':
     '{asset} no se compara: contabilizó renglones en el libro {book}, que el panel ya no contabiliza (base_depreciacion = {base}). La corrida mensual lo rechaza por la misma razón.',
   // ---- end of MNE-001-885, part 2 ----
+  // ---- MNE-001-886, part 1 · the opening accumulated depreciation, asset list and asset show; see en.ts ----
+  'error.VALIDATION_ERROR.asset.opening_accumulated_negative':
+    'La depreciación acumulada de apertura no puede ser negativa; llegó {opening}. No se registró nada.',
+  'error.VALIDATION_ERROR.asset.opening_accumulated_exceeds_base':
+    'La depreciación acumulada de apertura ({opening}) supera lo que este activo puede depreciar ({base}): el valor en libros quedaría por debajo de su valor de desecho. Escribe la cifra de su balanza de apertura, o corrige el costo o el valor de desecho. No se registró ni se cambió nada.',
+  'help.asset.create.option.opening_accumulated':
+    'depreciación acumulada que el activo ya trae en la balanza de apertura, cuando se depreció en otro sistema: se registra, no se contabiliza; la corrida deprecia lo que falta',
+  'assets.asset.create.opening_not_posted':
+    'La depreciación acumulada de apertura de {opening} queda sólo en el registro: no se contabilizó nada. Tiene que estar ya en el mayor, en el saldo de apertura de la cuenta de depreciación acumulada; el valor en libros arranca en {book}.',
+  'help.asset.list.description': 'El registro de activos: costo, depreciación acumulada (de apertura y contabilizada) y valor en libros, por activo',
+  'help.asset.list.option.status': 'sólo los activos en este estatus: {statuses}',
+  'help.asset.show.description':
+    'Un activo: su costo, su depreciación acumulada (la de apertura y la que contabilizó este sistema) y su valor en libros',
+  'help.asset.show.argument.asset': 'el activo: su número en el registro o su id',
+  'help.asset.list.footer':
+    'La depreciación acumulada es la de apertura con la que entró el activo más sus renglones vivos, lo que tiene el mayor; el valor en libros es el costo menos ambas. No se escribe nada.\n' +
+    '\nEjemplos:\n' +
+    '  Los activos en uso:\n' +
+    '    mnemosine asset list --status active\n' +
+    '  Como archivo:\n' +
+    '    mnemosine asset list --format csv -o activos.csv',
+  'help.asset.show.footer':
+    'La depreciación acumulada es la de apertura con la que entró el activo más sus renglones vivos, lo que tiene el mayor; el valor en libros es el costo menos ambas. No se escribe nada.\n' +
+    '\nEjemplos:\n' +
+    '  mnemosine asset show AF-2026-00007\n' +
+    '  mnemosine asset show AF-2026-00007 --json',
+  'assets.asset.list.status_unknown': 'El estatus "{value}" no es ninguno de {statuses}.',
+  'assets.asset.show.summary':
+    '{asset}: costo {cost} − acumulada {accumulated} (de apertura {opening}, contabilizada por este sistema {posted}) = valor en libros {book}.',
+  // ---- end of MNE-001-886, part 1 ----
   // ---- MNE-001-880 · asset edit; see en.ts ----
   'error.VALIDATION_ERROR.asset.edit_has_posted_months':
     '{asset} no se puede editar: tiene depreciación contabilizada en {months, plural, one {# mes} other {# meses}} ({entries}{more, plural, =0 {} other { y # más}}), calculada con los valores que quieres cambiar. Reversa primero esas pólizas (mnemosine entry reverse <numero> --reason "..."): un mes reversado vuelve a deberse, y la siguiente corrida lo contabiliza con los valores corregidos. Para sacar el activo de los libros: mnemosine asset dispose. No se cambió nada.',

@@ -759,6 +759,7 @@
         {"name":"method","flags":"--method <method>","type":"string","required":false},
         {"name":"note","flags":"--note <text>","type":"string","required":false},
         {"name":"number","flags":"--number <folio>","type":"string","required":false},
+        {"name":"openingAccumulated","flags":"--opening-accumulated <amount>","type":"string","required":false},
         {"name":"output","flags":"-o, --output <path>","type":"string","required":false},
         {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false},
         {"name":"salvage","flags":"--salvage <amount>","type":"string","required":false},
@@ -838,6 +839,29 @@
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
         {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
+      ],
+      "output": {"formats":["table","json","ndjson","csv","tsv","md"],"file":true}
+    },
+    {
+      "path": "asset list",
+      "aliases": ["listar"],
+      "risk": "lectura",
+      "agent": true,
+      "draft_only": false,
+      "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"server","file_inputs":[],"file_outputs":["output"],"interactive":false,"long_running":false},
+      "arguments": [],
+      "options": [
+        {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"fields","flags":"--fields [names]","type":"boolean|string","required":false},
+        {"name":"format","flags":"--format <table|json|ndjson|csv|tsv|md>","type":"string","required":false,"choices":["table","json","ndjson","csv","tsv","md"],"default":"table"},
+        {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"limit","flags":"-n, --limit <n>","type":"string","required":false},
+        {"name":"output","flags":"-o, --output <path>","type":"string","required":false},
+        {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false},
+        {"name":"status","flags":"-s, --status <status>","type":"string","required":false},
+        {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
+        {"name":"user","flags":"-u, --user <email>","type":"string","required":false}
       ],
       "output": {"formats":["table","json","ndjson","csv","tsv","md"],"file":true}
     },
@@ -922,6 +946,29 @@
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
         {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
+      ],
+      "output": {"formats":["table","json","ndjson","csv","tsv","md"],"file":true}
+    },
+    {
+      "path": "asset show",
+      "aliases": ["ver"],
+      "risk": "lectura",
+      "agent": true,
+      "draft_only": false,
+      "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"server","file_inputs":[],"file_outputs":["output"],"interactive":false,"long_running":false},
+      "arguments": [
+        {"name":"asset","type":"string","required":true}
+      ],
+      "options": [
+        {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"fields","flags":"--fields [names]","type":"boolean|string","required":false},
+        {"name":"format","flags":"--format <table|json|ndjson|csv|tsv|md>","type":"string","required":false,"choices":["table","json","ndjson","csv","tsv","md"],"default":"table"},
+        {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"output","flags":"-o, --output <path>","type":"string","required":false},
+        {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false},
+        {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
+        {"name":"user","flags":"-u, --user <email>","type":"string","required":false}
       ],
       "output": {"formats":["table","json","ndjson","csv","tsv","md"],"file":true}
     },

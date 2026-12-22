@@ -285,6 +285,9 @@ export const FLAG_DICTIONARY: Record<string, string | null> = {
   // class carries (`asset category create`); the rate itself is read from
   // legal_parameters, never typed.
   '--lisr-rate': null,
+  // MNE-001-886 · The accumulated depreciation an asset enters the register
+  // with, from its opening balance: `asset create`. Recorded, never posted.
+  '--opening-accumulated': null,
   // La clase del activo. El catálogo la escribe así en `asset create`,
   // `asset capitalization create` y `asset category set`.
   '--category': null,

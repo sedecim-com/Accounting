@@ -3036,7 +3036,9 @@ export const E1_2: Criterio[] = [
       // SIEMPRE y last_depreciation_date retrocedía. Derivada de la suma de
       // renglones posteados —que la 056 garantiza con asiento detrás—, ficha
       // y mayor coinciden por construcción en cualquier orden.
-      const derivada = /current_book_value = fa\.acquisition_cost - p\.acumulada,/.test(svc) &&
+      // MNE-001-886: the opening accumulated depreciation is part of the card,
+      // and still never the theoretical row.
+      const derivada = /current_book_value = fa\.acquisition_cost - fa\.opening_accumulated_depreciation - p\.acumulada,/.test(svc) &&
         /SELECT COALESCE\(SUM\(ds\.depreciation_expense\), 0\) AS acumulada,/.test(svc);
       return derivada
         ? ok('el freno mira lo posteado de cualquier libro y la ficha es la suma de lo posteado: mayor y ficha no pueden separarse')

@@ -121,7 +121,7 @@ interface ApprovedDisposal {
  *
  * The draft is checked against the asset as it is NOW, under its lock: the
  * cost leaves its account whole, and the accumulated depreciation cancelled
- * is the sum of the live rows. A month posted after the draft was proposed
+ * is the sum of the live rows plus the opening one (MNE-001-886). A month posted after the draft was proposed
  * makes it stale, and the approval rolls back: reject it and dispose again.
  * A correction may move the gain or the loss, not the proceeds: what was
  * received, on the account it was charged to, is a fact of the sale; nor the
@@ -134,8 +134,8 @@ export async function closeDisposedAsset(client: pg.PoolClient, d: ApprovedDispo
   }>(
     `SELECT fa.asset_number, fa.status, fa.acquisition_cost::text AS cost,
             aa.code AS asset_code, ac.code AS accum_code,
-            (SELECT COALESCE(SUM(ds.depreciation_expense), 0)::text FROM depreciation_schedules ds
-              WHERE ds.asset_id = fa.id AND ${LIVE_ROW}) AS accumulated
+            (fa.opening_accumulated_depreciation + (SELECT COALESCE(SUM(ds.depreciation_expense), 0)
+               FROM depreciation_schedules ds WHERE ds.asset_id = fa.id AND ${LIVE_ROW}))::text AS accumulated
        FROM fixed_assets fa
        JOIN accounts aa ON aa.id = fa.asset_account_id
        JOIN accounts ac ON ac.id = fa.accumulated_depreciation_account_id

@@ -4,13 +4,16 @@ import { NotFoundError, ValidationError } from '../../utils/errors.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { getPolicy } from '../policy/policy-service.js';
 import type { DepreciationMethod } from '../../types/index.js';
+import type { BaseDepreciacion } from './depreciation-math.js';
 import {
   accountsOfThisEntity,
   assertAtMinorUnit,
+  depreciableBaseOf,
   exigirFecha,
   inicioDeDepreciacion,
   macrsClassOf,
   montosDelAlta,
+  openingAccumulated,
   refuseUnitsOfProduction,
   startNotBeforeAcquisition,
   vidaUtilCoherente,
@@ -69,6 +72,9 @@ type AssetRow = Record<Column, string | number | null> & {
   asset_number: string;
   asset_name: string;
   status: string;
+  /** MNE-001-886 · Read, never edited here: the base left by the edit must still hold it. */
+  opening_accumulated_depreciation: string;
+  tax_rate: string | null;
 };
 
 export interface AssetEdit {
@@ -112,7 +118,8 @@ export async function editAsset(
               acquisition_cost, salvage_value, useful_life_years, useful_life_months,
               depreciation_method, book_depreciation_method, tax_depreciation_method, macrs_class,
               acquisition_date::text, depreciation_start_date::text,
-              asset_account_id, accumulated_depreciation_account_id, depreciation_expense_account_id
+              asset_account_id, accumulated_depreciation_account_id, depreciation_expense_account_id,
+              opening_accumulated_depreciation::text, tax_rate::text
          FROM fixed_assets
         WHERE entity_id = $1 AND ${assetKey(ref)} = $2
           FOR UPDATE`,
@@ -179,9 +186,17 @@ export async function editAsset(
       current.macrs_class as string | null
     );
     let governing = current.depreciation_method;
-    if (c.book_depreciation_method !== undefined || c.tax_depreciation_method !== undefined) {
+    const opening = current.opening_accumulated_depreciation;
+    const methodsTyped = c.book_depreciation_method !== undefined || c.tax_depreciation_method !== undefined;
+    if (methodsTyped || Number(opening) > 0) {
       const base = await getPolicy({ tenantId, entityId }, 'base_depreciacion', client);
-      governing = (base.value === 'tasa_lisr' ? tax : book) ?? governing;
+      if (methodsTyped) governing = (base.value === 'tasa_lisr' ? tax : book) ?? governing;
+      // MNE-001-886 · The opening the asset entered with stays within the
+      // base the corrected values spread, by registration's rule and key.
+      openingAccumulated(opening, depreciableBaseOf({
+        cost, salvage, lifeMonths: Number(life.meses), method: governing as DepreciationMethod,
+        base: base.value as BaseDepreciacion, taxRate: current.tax_rate,
+      }));
     }
 
     // THE START FOLLOWS THE ACQUISITION UNLESS IT IS TYPED, as at
@@ -231,7 +246,7 @@ export async function editAsset(
 
     // Guarded by entity and by the state read; the column names come from the
     // closed list above. The book value follows the cost: with no live row
-    // the accumulated depreciation on the card is zero.
+    // the accumulated depreciation on the card is the opening one (MNE-001-886).
     const updated = await client.query(
       `UPDATE fixed_assets
           SET ${changed.map((column, i) => `${column} = $${i + 5}`).join(', ')},

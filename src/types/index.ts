@@ -710,6 +710,8 @@ export interface FixedAsset {
   macrs_class: string | null;
   depreciation_start_date: Date;
   current_book_value: string;
+  /** MNE-001-886 · Depreciation it entered this system with (396); counted in the card, never posted here. */
+  opening_accumulated_depreciation: string;
   accumulated_depreciation: string;
   last_depreciation_date: Date | null;
   asset_account_id: string;
