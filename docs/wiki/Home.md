@@ -33,6 +33,7 @@ que promete un paso inexistente es peor que no tener manual—.
 ### Quiero usarlo
 
 - **[[Production-install]]** ([[español|Production-install.es]]) — instalar una versión etiquetada en el equipo del despacho, en modo de producción, en una sola página.
+- **[[Production-upgrade]]** ([[español|Production-upgrade.es]]) — llevar esa instalación a la versión siguiente, y volver a la anterior si una migración falla a medias.
 - **[[Puesta-en-marcha]]** — la instalación completa y cuidadosa: requisitos reales, el `.env` variable por variable, los dos roles de base, migraciones, siembra y el primer ciclo de trabajo.
 - **[[Catalogo-de-comandos]]** — qué se puede teclear hoy, contra la superficie de comandos a la que se aspira. Las dos cifras salen del propio binario, nunca de la memoria de nadie.
 - **[[Proveedores-de-modelo]]** — cómo elegir el motor del agente, incluidos los locales sin llave de API, y por qué los secretos jamás viven en el archivo de configuración.
