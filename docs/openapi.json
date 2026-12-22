@@ -7001,7 +7001,7 @@
         "x-exige-marcha-seca": false,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": false,
-        "x-escribe": "tax_form_filings + el lote IDSE; no transmite",
+        "x-escribe": "tax_form_filings + a draft of the affiliation movements, which is not in the official IDSE layout; nothing is sent",
         "x-permisos-requeridos": [
           "payroll:approve"
         ],
