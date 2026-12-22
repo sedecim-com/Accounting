@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, sealYearWithoutAttestations, type Fixture } from './helpers/tenant-fixture.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import { softClosePeriod, hardClosePeriod } from '../../src/services/accounting/period-close.js';
@@ -57,6 +57,7 @@ async function entry(f: Fixture, date: string, description: string, debit: strin
 /** 2025 booked, every month hard-closed, and period 13 sealed: the default policy. */
 async function sealedYear(name: string): Promise<Books> {
   const f = await crearInquilino(name);
+  await sealYearWithoutAttestations(f);
   enterTenant(f.tenantId);
   await createFiscalYear(f.entityId, YEAR, new Date('2026-09-28T12:00:00Z'));
   const r = await query<{ period_number: number; id: string; fiscal_year_id: string }>(

@@ -45,7 +45,8 @@
     "payroll.md": [
       "src/services/payroll/common/pay-run-service.ts",
       "src/services/payroll/common/paycheck-service.ts",
-      "src/services/payroll/mx/cfdi-nomina-generator.ts"
+      "src/services/payroll/mx/cfdi-nomina-generator.ts",
+      "src/services/entity/fiscal-identity.ts"
     ],
     "reports.md": [
       "src/services/reporting/report-service.ts",
@@ -129,7 +130,7 @@
     "niif-pymes-convergencia.md": "describe NORMAS EXTERNAS (IFRS / NIF mexicanas), no este código: su fuente de verdad es el registro normativo y no src/, así que un hash de código no diría nada sobre él"
   },
   "hashes": {
-    "src/services/accounting/posting.ts": "a739c433c19e71cbaa3e5292c744be0afc1b5880",
+    "src/services/accounting/posting.ts": "dbf5a34ef0e7bd01f3e29baeb846d48e5adf300b",
     "src/services/accounting/validation.ts": "bc7c69393d825ffdf959a38d494a96174950dcd7",
     "src/services/accounting/fiscal-calendar-service.ts": "aec3abe6d102aafbddff3c4cabbdfa63a9c07eac",
     "src/cli/entry-command.ts": "00ab0d91bb917937b8e8ea82f9f73a1d89e84046",
@@ -157,7 +158,7 @@
     "src/cli/bank-command.ts": "61f71519992863fc55112a27124bd8f6f82faf11",
     "src/services/webhooks/webhook-service.ts": "93fe9a9747ce70793af6fe399862a51ad7a26528",
     "src/services/integrations/index.ts": "dbc0e6ce18781390ac18dfab30d2f70576156225",
-    "src/database/rls-policies.sql": "eeddff7d81abe45af80a646d5552e85f4648d9ce",
+    "src/database/rls-policies.sql": "5257616af930d2f67a2df59dc694dae864d5d525",
     "src/services/fiscal-credentials/service.ts": "fcdc2c3a961ef32b006b6a3de89bf9409ff029a9",
     "src/services/reporting/report-service.ts": "55f966964f4ca85a26d225a123158bc19b52f7ab",
     "src/services/ar/invoice-service.ts": "119c90c90998cba0c23844a55f1b81d57e31ac2b",
@@ -185,19 +186,20 @@
     "src/services/accruals/provisions-run.ts": "2286918c1343e72639e796d52d46b27117da6a53",
     "src/services/accruals/amortization-run.ts": "469fb339f91c0c2a6b7890c3931b762837a3c9ad",
     "src/services/accruals/prepaid-service.ts": "a9acd81ca1f1a85dd78fa62641745830dbd74cbd",
-    "src/services/assets/depreciation.ts": "1fbb8cca4cc7b3b524317011c12e76faa944e149",
-    "src/services/assets/asset-service.ts": "f2a8fe2fd63a6472530027617472a8d7d45d544b",
+    "src/services/assets/depreciation.ts": "5d64ba3da5c23718a3763a524595d39099a6e705",
+    "src/services/assets/asset-service.ts": "0bb5f5d15428354b9a80ba48a302b3f149149363",
     "src/services/accounting/closing-conductor.ts": "40bb821e55d1212b70a349977e42a5c55a6a15f9",
     "src/services/payroll/common/gl-posting-service.ts": "a1aab719d42def75b4dab77721f0429c0272b65c",
     "src/services/payroll/common/benefit-payment.ts": "655d8e81680ea06d9e8869efdf0741d3ff6781dc",
-    "src/services/assets/depreciation-math.ts": "edebf07cd43cd047190f46a6a03b31706d304dbc",
-    "src/services/policy/pending-catalog.ts": "229f0101092fd474ad3db0c5fccce950ccc2e88c",
+    "src/services/assets/depreciation-math.ts": "7d6f51eb6db3677631baaa6f147f9463b873a6cf",
+    "src/services/policy/pending-catalog.ts": "fa7e3ae3bd07aaa6c6026f8e57e47ec3cbceab2d",
     "src/services/payroll/usa/garnishments/garnishment-engine.ts": "5b9caac7cee198f743658331c289c6ca116e003d",
     "src/services/payroll/common/pay-run-service.ts": "e4d81ae34f234a3ffc8b43187ea3008b07febab5",
     "src/services/payroll/common/paycheck-service.ts": "c898a6ace4af565922b1dbf2c76ec384a694f428",
     "src/services/payroll/mx/cfdi-nomina-generator.ts": "3d37ec7b7617abec1eaf68fbedb3ad201fbb43c7",
     "src/services/fiscal/provisional-isr-asset-sales.ts": "2e63a4ee6668eb908baed19d2335230b18cef382",
     "src/services/fiscal/provisional-income-tax.ts": "8468dea9cfa98bc0f2c1499bcd433df600e58ec1",
-    "src/services/accruals/schedule-cancellation.ts": "946a070a1201aa5c7d628cc3a10249db1b14d2ba"
+    "src/services/accruals/schedule-cancellation.ts": "946a070a1201aa5c7d628cc3a10249db1b14d2ba",
+    "src/services/entity/fiscal-identity.ts": "1411f46e81951b90f0501e9bb6401d6ea3021364"
   }
 }

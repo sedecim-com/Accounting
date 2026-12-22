@@ -126,6 +126,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'El cierre no dejó el ejercicio en cero, pero lo que queda es sólo una fracción de centavo: {count} cuenta(s) de resultados conservan menos que la unidad mínima de la moneda ({detail}), de pólizas registradas antes a cuatro decimales, y el barrido asienta centavos enteros. El cierre se revirtió entero y el periodo sigue abierto (política severidad_resultado_sin_barrer). mnemosine ledger subcent list nombra cada saldo con fracción, y mnemosine ledger subcent correct deja una póliza de ajuste en borrador: aplícala con entry post y vuelve a cerrar.',
   'error.YEAR_MONTHS_NOT_SEALED':
     '{period} sella el ejercicio y {count, plural, one {otro de sus periodos no está} other {# de sus otros periodos no están}} en cierre duro: {periods}. Un periodo que no está en cierre duro todavía recibe pólizas, y ninguna que se contabilice después del sello se barrería. {count, plural, one {Ciérralo} other {Ciérralos, el más antiguo primero,}} en duro con mnemosine close --period <periodo> --hard, o declara que el despacho sella sobre ellos: mnemosine pending define year_seal_with_unsealed_months accept_unsealed.',
+  'error.FISCAL_YEAR_NOT_FOUND': 'La entidad no tiene el ejercicio {year}.',
   'error.SOD_QUIEN_CREA_NO_POSTEA.apply':
     '{reference}: la política de segregación de funciones exige que quien aplica no sea quien lo preparó. Que otro usuario lo aplique, o ajusta la política segregacion_de_funciones en mnemosine pending.',
   'error.SOD_QUIEN_CREA_NO_POSTEA.post':
@@ -207,6 +208,8 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-862 part 2g · the engine refuses a line finer than the minor unit of the functional currency, posting.ts (issue #1066) ----
   'error.LINE_FINER_THAN_MINOR_UNIT':
     'El renglón {line} de «{description}» declara {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales). No se registró nada: el mayor lleva {currency} a su unidad mínima, así que quien preparó esta póliza debe declarar cada importe a esa unidad.',
+  'error.LINE_FINER_THAN_MINOR_UNIT.draft':
+    'El renglón {line} del borrador {entry} («{description}») declara {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales). El borrador se escribió antes de que el mayor negara un renglón así, y no se registró nada: corrige ese renglón a la unidad mínima (entry edit {entry}) y vuelve a postearlo.',
   // ---- end of MNE-001-862 part 2g ----
   // ---- MNE-001-866 · the revaluation reaches every marked monetary account, fx-revaluation.ts, posting.ts and account-service.ts (issue #1066) ----
   'error.LINE_WITHOUT_ORIGIN_ON_MONETARY_ACCOUNT':
@@ -937,10 +940,21 @@ export const ES: Record<keyof typeof EN, string> = {
     'el código postal del empleado {employee} es «{value}», que no son 5 dígitos (el DomicilioFiscalReceptor), ' +
     'que se corrige con `mnemosine employee edit {employee} --postal-code <cp>`',
   'error.VALIDATION_ERROR.entity.imss_registration_invalid':
-    'El registro patronal del IMSS «{value}» no son 11 letras y dígitos (se quitan los espacios y los guiones). No se escribió nada.',
+    'El registro patronal del IMSS «{value}» no es una letra o un dígito seguidos de diez dígitos (se quitan los espacios y los guiones). No se escribió nada.',
   'error.VALIDATION_ERROR.employee.postal_code_invalid':
     'El código postal «{value}» no son 5 dígitos. No se escribió nada.',
   // ---- end of MNE-001-278 ----
+  // ---- MNE-001-1041 · entity edit judges the regime against the RFC and the registration's check digit; see en.ts ----
+  'error.VALIDATION_ERROR.entity.tax_regime_person_mismatch':
+    'El régimen fiscal {regime} no corresponde al RFC {rfc}: un RFC de {length} caracteres es de ' +
+    '{person, select, moral {persona moral} other {persona física}}, y c_RegimenFiscal le da {allowed}. No se escribió nada.',
+  'error.VALIDATION_ERROR.entity.imss_registration_check_digit':
+    'El registro patronal del IMSS «{value}» no termina en su dígito verificador: el carácter 11 no coincide con el que dan ' +
+    'los diez primeros según la regla del IMSS. Cópialo de nuevo de un documento del IMSS. No se escribió nada.',
+  'error.VALIDATION_ERROR.entity.tax_regime_not_in_force':
+    'El régimen fiscal {regime} ({name}) no está en la hoja vigente de c_RegimenFiscal (catCFDI_V_4_20261204.xls): ' +
+    'captura un régimen que ella liste. No se escribió nada.',
+  // ---- end of MNE-001-1041 ----
   // ---- MNE-001-928 · the payroll CFDI's receiver from the employee's own record; see en.ts ----
   'payroll.cfdi.party.employee_rfc':
     'el RFC del empleado {employee} (el Rfc del receptor, los 13 caracteres de una persona física)' +
@@ -1494,6 +1508,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.asset.create.option.macrs_class':
     'clase de recuperación MACRS, obligatoria cuando algún método es macrs: {classes} (IRS Pub. 946, tabla A-1)',
   // ---- end of MNE-001-989 ----
+  // ---- MNE-001-916 · an automobile deducts up to the cap of LISR art. 36 fr. II; see en.ts ----
+  'help.asset.create.option.automobile':
+    'el activo es un automóvil, por propulsión ({kinds}): su depreciación fiscal aplica la tasa a su costo hasta el tope del art. 36 fr. II de la LISR vigente en la fecha de adquisición (175,000.00; 250,000.00 eléctrico o híbrido desde 2017). Omítela en un camión, y en el automóvil de una arrendadora que lo destina sólo a arrendarlo',
+  'error.VALIDATION_ERROR.asset.automobile_kind_unknown':
+    '--automobile "{value}" no es una propulsión que este registro conozca. Las que hay son {kinds}. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.automobile_not_mexican':
+    '--automobile aplica el tope del art. 36 fr. II de la LISR, que es ley mexicana, y esta entidad no lleva libros mexicanos. No se escribió nada.',
+  // ---- end of MNE-001-916 ----
   // ---- MNE-001-990 · a United States entity is born with its asset classes; the LISR seed refuses; see en.ts ----
   'error.VALIDATION_ERROR.asset.category_seed_no_law':
     'El país de esta entidad ({country}) no tiene clases de activo aquí: sólo los libros mexicanos (arts. 34 y 35 de la LISR) y Estados Unidos (IRS Pub. 946, tabla B-1) las tienen, y no se siembra una clase de la ley de otro país. No se escribió nada.',
@@ -2954,6 +2976,19 @@ export const ES: Record<keyof typeof EN, string> = {
     'Negar el sello anual hasta que todos los demás periodos del ejercicio estén en cierre duro',
   'policy.year_seal_with_unsealed_months.option.accept_unsealed':
     'Sellar el ejercicio sobre ellos: el checklist avisa y los nombra',
+  'policy.year_seal_attestations.question':
+    '¿Se puede sellar un ejercicio antes de firmar sus atestaciones de negocio en marcha, hechos posteriores y entorno inflacionario?',
+  'policy.year_seal_attestations.impact':
+    'Rige la casilla year-attestations-signed del checklist del cierre, en el último periodo de un ejercicio (el periodo 13, o diciembre en un ejercicio que conservó doce periodos). La casilla está en rojo mientras el ejercicio no tenga firma de alguno de los tres tipos que escribe closing attestation record: going_concern (NIF A-2, incertidumbres sobre negocio en marcha), subsequent_events (NIF B-13) e inflationary_environment (NIF B-10). Con "require" el cierre duro de ese periodo, el sello que barre el resultado, se niega nombrando cada tipo sin firmar; su cierre suave sólo avisa. Con "warn" el ejercicio se sella y el checklist avisa. El sistema no evalúa ninguna de las tres: una persona firma cada una.',
+  'policy.year_seal_attestations.rationale':
+    'La NIF A-2 (Incertidumbres sobre negocio en marcha), como la trae el corpus de este sistema, pide a la administración evaluar a la fecha de cierre si la entidad sigue como negocio en marcha; la NIF B-13 separa los hechos posteriores al cierre que ajustan las cifras de los que sólo se revelan; y conforme a la NIF B-10 en cada cierre anual se documenta la verificación del entorno económico. El sello barre el resultado a capital y sólo se deshace reabriendo, así que negarlo hasta que una persona firme las tres, salvo que el despacho conteste otra cosa, es la opción conservadora de ADR-0006; avisar es para un despacho que guarda esas firmas en otra parte.',
+  'policy.year_seal_attestations.why':
+    'Algunos despachos guardan sus memorandos de negocio en marcha, hechos posteriores e inflación en sus propios papeles de trabajo; otros no quieren que los libros se sellen hasta firmarlos aquí. Necesito saber si el sello del ejercicio los espera.',
+  'policy.year_seal_attestations.what':
+    'Con "require" niego el sello del ejercicio y nombro cada atestación sin firmar. Con "warn" lo sello y el checklist las nombra.',
+  'policy.year_seal_attestations.if_skipped': 'Niego el sello de un ejercicio hasta que sus tres atestaciones estén firmadas.',
+  'policy.year_seal_attestations.option.require': 'Exigir: negar el sello del ejercicio hasta que las tres estén firmadas',
+  'policy.year_seal_attestations.option.warn': 'Avisar: sellarlo y nombrar las atestaciones sin firmar',
 
   'policy.exchange_rate_source.question':
     'Cuando necesito un tipo de cambio para una fecha, ¿qué fuente publicada uso?',
@@ -8466,6 +8501,18 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.closing.fx.revalue.description':
     'Revalúa las cuentas por cobrar, por pagar, los bancos y las cuentas marcadas monetarias en moneda extranjera al tipo de cierre, y lo revierte el día 1 del periodo siguiente. Va después del cierre suave; una corrida posterior postea sólo lo que se movió desde entonces',
   'help.closing.fx.revalue.argument.period': 'periodo a revaluar: 2026-08, su id o parte de su nombre',
+  // MNE-001-869 (#1068): closing attestation record
+  'help.closing.attestation.description': 'Las atestaciones que una persona firma antes de sellar el ejercicio',
+  'help.closing.attestation.record.description':
+    'Firmar una atestación que el sello del ejercicio espera: going_concern (NIF A-2, incertidumbres sobre negocio en marcha), subsequent_events (NIF B-13) o inflationary_environment (NIF B-10). Cada firma se conserva; una más nueva queda a su lado',
+  'help.closing.attestation.record.argument.kind': 'going_concern, subsequent_events o inflationary_environment',
+  'help.closing.attestation.record.argument.year': 'el ejercicio que se atestigua: 2026',
+  'help.closing.attestation.record.option.text': 'el texto que se firma, en tus palabras: el sistema no evalúa ninguna de las tres',
+  'help.closing.attestation.record.footer':
+    'Ejemplos:\n  mnemosine closing attestation record going_concern 2026 --text "Sin incertidumbre importante sobre el negocio en marcha en los próximos 12 meses."\n  mnemosine closing attestation record inflationary_environment 2026 --text "Inflación acumulada del INPC 2024-2026 verificada: entorno no inflacionario."',
+  'closing.attestation.unknown_kind': '«{kind}» no es una atestación del cierre del ejercicio. Tipos: {kinds}.',
+  'closing.attestation.statement_required': 'Una atestación se firma con su texto: pásalo con --text.',
+  'closing.attestation.signed': '✔ {kind} ({source}) de {year} firmada el {signedAt}.',
 
   'closing.fx.revalue.already_run':
     '{period} ya se revaluó (corrida {sequence}) y nada se ha movido desde entonces; no se posteó nada otra vez.',
@@ -9513,7 +9560,7 @@ export const ES: Record<keyof typeof EN, string> = {
     '    mnemosine employee edit E-0042 --file ana-ids.json\n' +
     '  El nuevo Form W-4 de un empleado de EE. UU., un objeto JSON con sus campos, como "form_year" y "filing_status":\n' +
     '    mnemosine employee edit US-0007 --w4 w4-2026.json --reason "W-4 nuevo entregado el 1 de agosto"',
-  'help.entity.edit.option.imss_registration': 'registro patronal del IMSS, 11 caracteres; lo declara el CFDI de nómina',
+  'help.entity.edit.option.imss_registration': 'registro patronal del IMSS, 11 caracteres, el último su dígito verificador; lo declara el CFDI de nómina',
   'platform.entity.edit.imss_registration_updated': 'Registro patronal del IMSS de {name}: {registration}',
   // ---- end of MNE-001-278 ----
   // ---- MNE-001-928 · employee edit sets the payroll CFDI's receiver data; see en.ts ----
