@@ -195,6 +195,8 @@ const LATE_ROLE_ORIGIN: Partial<Record<AccountRole, string>> = {
   iva_por_pagar: 'MNE-001-915 (#308)',
   iva_a_favor: 'MNE-001-915 (#308)',
   isr_pagos_provisionales: 'MNE-001-915 (#308)',
+  // Mexican books only, with its account 1137 and grouping code 119.01.
+  iva_retenido_por_acreditar: 'MNE-001-909 (#1075)',
 };
 
 export interface MissingRole {

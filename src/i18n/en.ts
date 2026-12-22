@@ -5659,15 +5659,15 @@ export const EN = {
   'policy.withheld_vat_credit_month.question':
     'A vendor\'s bill carries IVA the entity withholds and remits (LIVA art. 1o.-A): in which month does the IVA workpaper credit that withheld IVA?',
   'policy.withheld_vat_credit_month.impact':
-    'Governs the creditable IVA of the IVA workpaper for a bill whose CFDI withholds IVA; withheld-vat-credit.ts reads it once for each month the paper builds. With "after_remittance" the month of the payment credits only the IVA paid to the vendor, and the withheld part is credited in the paper of the following month, and in no other, when a person states its remittance there (`--withheld-vat-remitted`, the month it was withheld in and the acuse of the return that remitted it); with no statement it is credited in no month, and that paper names it. With "payment_month" the whole IVA of the bill is credited in the month of its payment, as before this key. Under either answer the ledger debits the creditable IVA (1130) on payment, so under "after_remittance" the tie-out names the difference in both months. The DIOT does not read this key.',
+    'Governs the creditable IVA of the IVA workpaper for a bill whose CFDI withholds IVA; its reader is in withheld-vat-parking.ts, and the paper asks it once for each month it builds. With "after_remittance" the month of the payment credits only the IVA paid to the vendor, and the withheld part is credited in the paper of the following month, and in no other, up to what the withholdings return recorded for the month says was remitted (`filing record --form withholdings`); with nothing recorded, a person may state the remittance on that paper (`--withheld-vat-remitted`, the month it was withheld in and the acuse of the return that remitted it), and without either it is credited in no month, and that paper names it. With "payment_month" the whole IVA of the bill is credited in the month of its payment, as before this key. The ledger reads it too, on each payment: with "after_remittance" the entry parks the withheld IVA in an account of its own (role iva_retenido_por_acreditar, 1137) and with "payment_month" it leaves the whole IVA in the creditable one (1130). A payment already posted keeps its entry, and the tie-out names what it left in the other account. The DIOT follows it: the month of the payment declares the withheld IVA apart and not as creditable, and the following month declares it as creditable when its remittance is recorded; a payment the ledger credited whole stays whole in its month.',
   'policy.withheld_vat_credit_month.rationale':
     'LIVA art. 5o. fr. IV, as the payables manual of this system carries it from the official text: the IVA withheld and remitted may be credited in the monthly return following the one in which the withholding was remitted. Waiting for the remittance never credits before the law allows, the conservative option of ADR-0006. Crediting it with the payment is what this system did before the key, and stays for the firm that decides it.',
   'policy.withheld_vat_credit_month.why':
-    'The law credits withheld IVA only after it is remitted, and I keep no record of that remittance: a person states it with its acuse. Before this key I credited it with the payment.',
+    'The law credits withheld IVA only after it is remitted. I read that remittance from the withholdings return a person recorded, or from what a person states with its acuse. Before this key I credited it with the payment.',
   'policy.withheld_vat_credit_month.what':
-    'With "after_remittance" I leave the withheld IVA out of the month of the payment and credit it in the paper of the following month, when you state its remittance there. With "payment_month" I credit the whole IVA of the bill in the month of its payment.',
+    'With "after_remittance" I leave the withheld IVA out of the month of the payment and credit it in the paper of the following month, up to what its recorded remittance covers. With "payment_month" I credit the whole IVA of the bill in the month of its payment.',
   'policy.withheld_vat_credit_month.if_skipped':
-    'I credit it only in the paper of the following month, when its remittance is stated there.',
+    'I credit it only in the paper of the following month, once its remittance is recorded or stated there.',
   'policy.withheld_vat_credit_month.option.after_remittance': 'Credit it in the return after the one that remitted it',
   'policy.withheld_vat_credit_month.option.payment_month': 'Credit it with the rest of the bill\'s IVA, in the month of its payment',
   'policy.tax_settlement_entry_date.question':
@@ -8082,6 +8082,8 @@ export const EN = {
   /** What `--check creditable-iva-proportion` verifies (LIVA art. 5 frac. V). */
   'fiscal_mx.diot.check.creditable_iva_proportion':
     'all IVA is declared as tied exclusively to taxed activities only if the ledger has no exempt revenue in the fiscal year and the IVA workpaper prorates nothing; at the workpaper\'s proportion, the proportion is named',
+  /** What `--check withheld-iva` verifies. */
+  'fiscal_mx.diot.check.withheld_iva': 'the IVA withheld to a supplier is declared as creditable after its remittance',
   /** What `--check politica-en-catalogo` verifies. */
   'fiscal_mx.diot.check.catalog_policy': 'the DIOT policies hold a value their own catalogue allows',
   /** The envelope of `diot check --json`, on stderr. */
@@ -8719,6 +8721,15 @@ export const EN = {
   'diot.finding.vat_not_creditable_third_party':
     'Bill {billNumber}: {iva} of IVA paid this month is not creditable. The bill was paid on behalf of a third party, and its entry took the whole of it, IVA included, to what that third party owes (role cxc_terceros; LIVA art. 5o. fr. I), so the month credits 0.00 for it, as the ledger did. Under diot_third_party_vat = declare_not_creditable the SAT file declares the {iva} as IVA not creditable for not meeting the requisites: field 37 of the 2025 layout, §3.4 (field 45 for a foreign supplier). Under exclude, the default, the DIOT leaves the bill out.',
   /** `DIOT-THIRD-PARTY-LEFT-OUT` (MNE-001-1003): `iva` is the month's share of the bill's IVA, four decimals. */
+  // MNE-001-909 · the IVA withheld to a supplier, declared as creditable after its remittance (withheld-vat.ts).
+  'diot.finding.withheld_vat_waits':
+    '{amount} of the IVA paid in {month} was withheld to the supplier ({bills}): the DIOT declares it in the IVA withheld and not as creditable. LIVA art. 5o. fr. IV credits it in the month after, once its remittance is recorded (withheld_vat_credit_month = after_remittance).',
+  'diot.finding.withheld_vat_credited':
+    '{amount} of the IVA withheld to suppliers in {period} ({bills}) is declared as creditable this month, with their acts of this month: the withholdings return recorded for {period}, acuse {acknowledgement}, remitted it (LIVA art. 5o. fr. IV).',
+  'diot.finding.withheld_vat_without_acts':
+    '{amount} of the IVA withheld to suppliers in {period} ({bills}) is creditable this month and is not in this DIOT: its layout takes the creditable IVA of a rate only beside acts of that rate, and the supplier has none this month. The IVA return credits it all the same (LIVA art. 5o. fr. IV); ask the accountant whether to declare it in the portal.',
+  'diot.finding.withheld_vat_not_remitted':
+    '{amount} of the IVA withheld to suppliers in {period} is not declared as creditable in {month}: no recorded withholdings return covers it. If it was remitted, record it with filing record --form withholdings --period {period} and generate this DIOT again; the IVA workpaper also takes a person\'s statement, and this DIOT does not.',
   'diot.finding.third_party_left_out':
     'Bill {billNumber} is left out of the DIOT. It was paid on behalf of a third party, and its entry made the whole of it, IVA included, a debt of that third party (role cxc_terceros): its acts and the {iva} of IVA paid this month are the third party\'s, not the entity\'s (diot_third_party_vat = exclude). To declare that IVA as not creditable (field 37 of the 2025 layout), answer declare_not_creditable.',
   // ==== end of MNE-001-906 ====
@@ -11519,19 +11530,27 @@ export const EN = {
   // ==== end of MNE-001-912 ====
   // ==== MNE-001-909 · the IVA withheld to a vendor is credited after its remittance (issue #1075) ====
   'help.filing.workpaper.generate.option.withheld_vat_remitted':
-    'IVA withheld to vendors in the month before, which this return credits (IVA): that month and the acuse of the return that remitted it',
+    'IVA withheld to vendors in the month before, which this return credits (IVA), when filing record holds no withholdings return for it: that month and the acuse of the return that remitted it',
   'filing.workpaper.withheld_vat.remittance_invalid':
     '--withheld-vat-remitted "{value}" is not a remittance: give the month the IVA was withheld in and the acuse of the return that remitted it, as YYYY-MM:acuse, with one acuse for the month.',
   'filing.workpaper.withheld_vat.remittance_other_month':
     'The IVA withheld in {period} is credited on the paper of {belongs} and on no other: it is remitted with the return of {period} (LIVA art. 1o.-A) and credited in the monthly return that follows it (art. 5o. fr. IV). The paper of {month} takes --withheld-vat-remitted {before}:<acuse> only.',
+  'filing.workpaper.withheld_vat.remittance_recorded':
+    '--withheld-vat-remitted {period}:{stated} names another return than the one recorded: the withholdings of {period} were remitted with acuse {recorded} (filing record). The paper reads that one: drop the flag, or record the complementary return with filing correct.',
   'filing.workpaper.withheld_vat.remittance_not_asked':
     'Under withheld_vat_credit_month = payment_month the paper credits withheld IVA in the month of its payment and takes no remittance: drop --withheld-vat-remitted, or answer after_remittance in the panel.',
   'filing.workpaper.withheld_vat.finding_awaiting':
-    'This month\'s payments carry {amount} of IVA withheld to vendors ({bills}). The paper leaves it out of the creditable IVA: it is remitted with this month\'s return (LIVA art. 1o.-A) and credited in the one that follows (art. 5o. fr. IV; withheld_vat_credit_month = after_remittance). Credit it on the paper of {next}, and on no other, with --withheld-vat-remitted {period}:<acuse>.',
+    'This month\'s payments carry {amount} of IVA withheld to vendors ({bills}). The paper leaves it out of the creditable IVA: it is remitted with this month\'s return (LIVA art. 1o.-A) and credited in the one that follows (art. 5o. fr. IV; withheld_vat_credit_month = after_remittance). It is credited on the paper of {next}, and on no other: record its remittance once filed (filing record --form withholdings --period {period}), or state it there with --withheld-vat-remitted {period}:<acuse>.',
   'filing.workpaper.withheld_vat.finding_not_credited':
-    '{amount} of IVA withheld to vendors in {period} ({bills}) is not credited: no remittance was stated for it. It is credited on this paper, the one of {month}, and on no other (LIVA art. 5o. fr. IV): once it is remitted, generate this paper again with --withheld-vat-remitted {period}:<acuse>. If the return of {month} is already filed, the credit goes in a complementary return of {month} (CFF art. 32).',
+    '{amount} of IVA withheld to vendors in {period} ({bills}) is not credited: no remittance is recorded or stated for it. It is credited on this paper, the one of {month}, and on no other (LIVA art. 5o. fr. IV): once it is remitted, record that return (filing record --form withholdings --period {period}) or give --withheld-vat-remitted {period}:<acuse>, and generate this paper again. If the return of {month} is already filed, the credit goes in a complementary return of {month} (CFF art. 32).',
   'filing.workpaper.withheld_vat.finding_credited':
-    '{amount} of IVA withheld to vendors in {period} ({bills}) is credited in this paper, stated as remitted with acuse {acknowledgement} (LIVA art. 5o. fr. IV). The acuse is printed as typed: the system checked neither it nor the amount remitted, so compare {amount} with what was paid.',
+    '{amount} of IVA withheld to vendors in {period} ({bills}) is credited in this paper, stated as remitted with acuse {acknowledgement} (LIVA art. 5o. fr. IV). The acuse is printed as typed: the system checked neither it nor the amount remitted, so compare {amount} with what was paid. In the ledger it waits in iva_retenido_por_acreditar, unless its payment was posted before that role: the entry that settles the month takes it from there.',
+  'filing.workpaper.withheld_vat.finding_credited_recorded':
+    '{amount} of IVA withheld to vendors in {period} ({bills}) is credited in this paper (LIVA art. 5o. fr. IV): the withholdings return recorded for {period}, acuse {acknowledgement}, remitted {remitted} of IVA. In the ledger it waits in iva_retenido_por_acreditar, unless its payment was posted before that role: the entry that settles the month takes it from there.',
+  'filing.workpaper.withheld_vat.finding_remittance_short':
+    '{amount} of the {withheld} of IVA withheld to vendors in {period} ({bills}) is not credited: the withholdings return recorded for {period}, acuse {acknowledgement}, covers {remitted} (IVA {vat} of the {payable} payable, {paid} paid; what is unpaid is taken from the IVA first). LIVA art. 5o. fr. IV credits only what was remitted: record the payment or the complementary return with filing correct, and generate this paper again.',
+  'filing.workpaper.withheld_vat.finding_recorded_nothing_withheld':
+    'The withholdings return recorded for {period}, acuse {acknowledgement}, remitted {vat} of IVA, and the books hold no IVA withheld to vendors that counts in {period}: nothing is credited. Review which of the two is missing a document.',
   'filing.workpaper.withheld_vat.finding_nothing_withheld':
     'No IVA withheld to vendors counts in {period}: --withheld-vat-remitted {period}:{acknowledgement} credits nothing.',
   'filing.workpaper.asset_sale.finding_restore_kept':

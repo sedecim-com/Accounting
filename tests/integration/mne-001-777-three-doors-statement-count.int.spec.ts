@@ -265,12 +265,13 @@ describe('MNE-001-777 · balance generate and check read each value once', () =>
   // ones develop 13f085c8 built (fc6b4d11… and 9153faf8…), measured. MNE-001-1003
   // seeds 1175 (cxc_terceros, 107.05), also at zero (bd62c4b4… and bf7d6a16…
   // without it; ec3295ce… and 2206684b… with it). MNE-001-915 seeds 1131, 1147
-  // and 2122 (the month's IVA determination), also at zero: 92 accounts, and
-  // these hashes were measured with them.
+  // and 2122 (the month's IVA determination), also at zero: 92 accounts
+  // (e953c0f1… and 8ae42d7a…). MNE-001-909 seeds 1137 (119.01), at zero too: 93,
+  // and these hashes were measured with it.
   it.each([
     [1, 'e953c0f160ffdb70a6eeb17774c4682e35bff7303ebc9fa54ff1f423f1164410', null],
     [2, '8ae42d7a3bd353c6fc94405b894c5d504c1fc6b335c598b46d895f3078daddac', { period_name: 'Periodo 1/2026', status: 'open' }],
-  ])('month %i: the bytes, the opening balance and the findings are those develop 13f085c8 built, plus the ISN accounts, 1175, 1131, 1147 and 2122', async (month, hash, before) => {
+  ])('month %i: the bytes, the opening balance and the findings are those develop 13f085c8 built, plus the ISN accounts, 1175, 1131, 1137, 1147 and 2122', async (month, hash, before) => {
     enterTenant(f.tenantId);
     const b = await generarBalanza(f.entityId, { periodo: f.periodos[month], dryRun: true });
     expect(b.hash).toBe(hash);
@@ -279,7 +280,7 @@ describe('MNE-001-777 · balance generate and check read each value once', () =>
     expect(b.hallazgos.map((h) => [h.check, h.severity, h.detalle.includes("(niveles 'jerarquia_completa')")])).toEqual([
       ['cuentas-en-catalogo', 'warning', true],
     ]);
-    expect(b.meta).toMatchObject({ cuentas: 92, criterio_niveles: 'jerarquia_completa', criterio_sellado: 'nunca_sellar_en_el_sistema' });
+    expect(b.meta).toMatchObject({ cuentas: 93, criterio_niveles: 'jerarquia_completa', criterio_sellado: 'nunca_sellar_en_el_sistema' });
   });
 
   it('a statement another task sends while a door runs is not counted', async () => {

@@ -728,15 +728,19 @@ describe('duplicate_vendor_bill — the text names its reader and its doors, and
 describe('withheld_vat_credit_month — the text names its reader and cites the law the corpus carries', () => {
   const s = spec('withheld_vat_credit_month');
 
-  it('names withheld-vat-credit.ts as its reader, which the IVA workpaper calls once, and the default is the conservative answer', () => {
-    expect(s.impact).toMatch(/withheld-vat-credit\.ts reads it once for each month the paper builds/);
-    const [reader] = sourcesNamed('withheld-vat-credit.ts').map((p) => fs.readFileSync(p, 'utf8'));
+  it('names withheld-vat-parking.ts as its reader, which the IVA workpaper calls once and the ledger on each payment, and the default is the conservative answer', () => {
+    expect(s.impact).toMatch(/its reader is in withheld-vat-parking\.ts, and the paper asks it once for each month it builds/);
+    expect(s.impact).toMatch(/The ledger reads it too, on each payment/);
+    const [reader] = sourcesNamed('withheld-vat-parking.ts').map((p) => fs.readFileSync(p, 'utf8'));
     expect(reader).toMatch(/WITHHELD_VAT_CREDIT_MONTH_KEY = 'withheld_vat_credit_month'/);
     expect(reader).toMatch(/getPolicy\(ctx, WITHHELD_VAT_CREDIT_MONTH_KEY, client\)/);
     const [paper] = sourcesNamed('iva-workpaper.ts').map((p) => fs.readFileSync(p, 'utf8'));
     expect(paper.match(/await readWithheldVatCreditMonth\(ctx, client\)/g)).toHaveLength(1);
-    expect(s.impact).toMatch(/The DIOT does not read this key/);
-    expect(sourcesNamed('diot-service.ts').map((p) => fs.readFileSync(p, 'utf8')).join('')).not.toMatch(/WithheldVatCreditMonth/);
+    // Part 2: the DIOT asks it once a month too, and the paper reads the remittance from the record of filed returns.
+    expect(s.impact).toMatch(/The DIOT follows it: the month of the payment declares the withheld IVA apart and not as creditable/);
+    expect(sourcesNamed('diot-service.ts').map((p) => fs.readFileSync(p, 'utf8')).join('').match(/await readWithheldVatCreditMonth\(ctx, client\)/g)).toHaveLength(1);
+    expect(s.impact).toMatch(/up to what the withholdings return recorded for the month says was remitted \(`filing record --form withholdings`\)/);
+    expect(sourcesNamed('withheld-vat-credit.ts').map((p) => fs.readFileSync(p, 'utf8')).join('')).toMatch(/withholdingsRemittedIn\(/);
     expect([s.defaultValue, s.options.map((o) => o.value)]).toEqual(['after_remittance', ['after_remittance', 'payment_month']]);
   });
 

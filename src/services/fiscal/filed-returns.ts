@@ -37,6 +37,9 @@ import { ConflictError, NotFoundError, ValidationError } from '../../utils/error
 //   · provisionalPaymentsBefore (MNE-001-912) reads, for the ISR workpaper,
 //     the provisional ISR returns in force of the earlier months of the same
 //     fiscal year (LISR art. 14 fr. III), with what their chains record paid.
+//   · withholdingsRemittedIn (MNE-001-909) reads, for the IVA workpaper and
+//     the DIOT, the remittance of withholdings in force of one month, with
+//     what its chain records paid (LIVA art. 5o. fr. IV).
 //
 // THE RULES ARE SAID BY KEY, in en and es, before Postgres says them as a
 // constraint name: dates that are not days, a return filed before its month
@@ -333,6 +336,39 @@ export async function balancesInFavorBefore(
 ): Promise<BalanceInFavorSource[]> {
   assertPeriod(period);
   return readBalances(scope, obligation, period, false, client);
+}
+
+/** The remittance of withholdings in force of one month, with what its chain records paid. Amounts in two decimals. */
+export interface WithholdingsRemitted {
+  acknowledgementNumber: string;
+  /** Everything the return remits, ISR and VAT. */
+  amountPayable: string;
+  /** The part of it that is VAT withheld to vendors. */
+  withheldVatPayable: string;
+  /** What every return of the month's chain records paid with its own capture line. */
+  amountPaid: string;
+}
+
+/** Null when the entity recorded no remittance for that month. A foreign entity answers 404, never null. */
+export async function withholdingsRemittedIn(
+  scope: EntityScope,
+  period: string,
+  client?: pg.PoolClient
+): Promise<WithholdingsRemitted | null> {
+  assertPeriod(period);
+  const r = await run(client)<Partial<WithholdingsRemitted>>(
+    `SELECT r.acknowledgement_number AS "acknowledgementNumber", r.amount_payable::text AS "amountPayable",
+            r.withheld_vat_payable::text AS "withheldVatPayable",
+            (SELECT COALESCE(SUM(c.amount_paid), 0)::numeric(19,2)::text FROM filed_tax_returns c
+              WHERE c.entity_id = le.id AND c.obligation = 'withholdings' AND c.period = $3::date) AS "amountPaid"
+       FROM legal_entities le
+       LEFT JOIN filed_tax_returns r ON r.entity_id = le.id AND r.obligation = 'withholdings' AND r.period = $3::date
+             AND NOT EXISTS (SELECT 1 FROM filed_tax_returns n WHERE n.replaces_return_id = r.id)
+      WHERE le.id = $1 AND le.tenant_id = $2`,
+    [scope.entityId, scope.tenantId, `${period}-01`]
+  );
+  if (r.rows.length === 0) throw new NotFoundError('Entity', scope.entityId);
+  return r.rows[0].acknowledgementNumber ? (r.rows[0] as WithholdingsRemitted) : null;
 }
 
 /** A provisional ISR return in force of an earlier month of the year, with what its chain records paid. */

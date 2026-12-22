@@ -1841,6 +1841,13 @@
     {
       "class": "account-role",
       "where": "account_roles.role",
+      "es": "iva_retenido_por_acreditar",
+      "en": "withheld_vat_awaiting_credit",
+      "why": "MNE-001-909: the VAT the entity withheld to a vendor on what it paid, creditable only in the monthly return after the one that remitted it (LIVA art. 5o. fr. IV). Mexican books are seeded with it on 1137, SAT grouping code 119.01; an entity seeded before gets it from `npm run backfill:account-roles`, and an administrator repoints it with `account role set`. Unmapped, the payment leaves the VAT in iva_acreditable as before and the IVA paper names it. Not iva_retenido_por_pagar, the liability of the same withholding, nor iva_retenido_a_favor, what customers withheld from the entity. Born with the Spanish of its siblings, since role names are persisted Spanish until the internal renaming (D-05). Written by withheld-vat-parking.ts."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
       "es": "perdida_cambiaria",
       "en": "fx_loss",
       "why": "6320 (account-roles-seed.ts:224 y ROLE_MAP :280), separada de 6300 «Gastos Financieros» por el mismo argumento de B-15 (comentario en :217-223). Par exacto de `fx_gain`: que las dos mitades del mismo fenómeno compartan prefijo es lo que permite al reporte netearlas en la presentación, que es donde B-3 pide el neteo."

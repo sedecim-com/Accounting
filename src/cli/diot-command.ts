@@ -288,6 +288,12 @@ export const CODIGOS_POR_CHECK = Object.freeze({
     'DIOT-EXEMPT-REVENUE-NOT-PRORATED',
   ]),
   /** Una política del panel con un valor que su propio catálogo no admite. */
+  /** MNE-001-909 · The IVA withheld to a supplier: declared as creditable after its remittance (LIVA art. 5o. fr. IV). */
+  'withheld-iva': Object.freeze([
+    'DIOT-WITHHELD-VAT-WAITS',
+    'DIOT-WITHHELD-VAT-CREDITED',
+    'DIOT-WITHHELD-VAT-NOT-DECLARED',
+  ]),
   'politica-en-catalogo': Object.freeze(['DIOT-POLITICA-FUERA-DE-CATALOGO']),
 } as const);
 
@@ -305,6 +311,7 @@ const CHECK_DESCRIPTION_KEYS: Readonly<Record<DiotCheckName, TranslationKey>> = 
   'tercero-identificado': 'fiscal_mx.diot.check.third_party_identified',
   'tipo-de-operacion': 'fiscal_mx.diot.check.operation_type',
   'creditable-iva-proportion': 'fiscal_mx.diot.check.creditable_iva_proportion',
+  'withheld-iva': 'fiscal_mx.diot.check.withheld_iva',
   'politica-en-catalogo': 'fiscal_mx.diot.check.catalog_policy',
 });
 

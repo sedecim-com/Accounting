@@ -6,6 +6,7 @@ import { getPolicy } from '../policy/policy-service.js';
 import { tenantDe } from '../audit/audit-log.js';
 import { createDraft, DraftValidationError, type DraftLine } from '../../ai/draft-service.js';
 import { convertirImporte } from '../fx/conversion.js';
+import { PARKED_WITHHELD_VAT_ROLE } from '../accounting/withheld-vat-parking.js';
 import { LAW_KEYS } from '../xml-ingestion/cfdi-decisions.js';
 import {
   CASH_RECLASS_PRODUCER,
@@ -294,6 +295,9 @@ function amountInMxn(args: CashLimitArgs, functional: string): string | null {
  * 800.00 for a 5,000.00 + 800.00 bill paid in cash. Once approved, the release
  * cap reads the draft's entry and the bill releases nothing more
  * (`ivaStillParked`, `ivaReclassificationsFor`).
+ *
+ * MNE-001-909: what the payment withheld from the vendor is not in 1130 but in
+ * the parked role's account, and each application says how much.
  */
 async function proposeNonDeductibleDraft(
   client: pg.PoolClient,
@@ -333,12 +337,13 @@ async function proposeNonDeductibleDraft(
   const roles = await client.query<{ role: string; code: string }>(
     `SELECT r.role, a.code FROM account_roles r JOIN accounts a ON a.id = r.account_id
       WHERE r.entity_id = $1 AND r.qualifier IS NULL AND r.role = ANY($2::text[])`,
-    [entityId, [from, to]]
+    [entityId, [from, to, PARKED_WITHHELD_VAT_ROLE]]
   );
   const pendingCode = roles.rows.find((r) => r.role === from)?.code;
   const creditableCode = roles.rows.find((r) => r.role === to)?.code;
-  const released = await client.query<{ amount: string }>(
-    `SELECT COALESCE(SUM(pa.iva_reclass_amount), 0)::text AS amount
+  const withheldCode = roles.rows.find((r) => r.role === PARKED_WITHHELD_VAT_ROLE)?.code;
+  const released = await client.query<{ amount: string; withheld: string }>(
+    `SELECT COALESCE(SUM(pa.iva_reclass_amount), 0)::text AS amount, COALESCE(SUM(pa.withheld_vat_parked), 0)::text AS withheld
        FROM payment_applications pa JOIN bills b ON b.id = pa.bill_id
       WHERE b.entity_id = $1 AND pa.bill_id = $2 AND pa.unapplied_at IS NULL`,
     [entityId, billId]
@@ -354,7 +359,9 @@ async function proposeNonDeductibleDraft(
     total = total.plus(amount);
     if (d.code === pendingCode && creditableCode) {
       const inCreditable = Decimal.min(new Decimal(released.rows[0]?.amount ?? '0'), amount);
-      credit(creditableCode, inCreditable);
+      const withheld = withheldCode ? Decimal.min(released.rows[0]?.withheld ?? '0', inCreditable) : new Decimal(0);
+      if (withheldCode) credit(withheldCode, withheld);
+      credit(creditableCode, inCreditable.minus(withheld));
       credit(d.code, amount.minus(inCreditable));
     } else {
       credit(d.code, amount);

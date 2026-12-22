@@ -19,9 +19,10 @@ import { balancesInFavorBefore } from './filed-returns.js';
 import { settlementMovementOnAccounts } from './iva-settlement-link.js';
 import { overrideFindings, proposePriorCredit, type PriorBalance } from './prior-balance.js';
 import {
-  awaitingFinding, checkedRemittance, readWithheldVatCreditMonth, splitWithheld, withheldOfMonthBefore,
+  awaitingFinding, checkedRemittance, readWithheldVatCreditMonth, splitWithheld, withheldInLedger, withheldOfMonthBefore,
   type WithheldOfBill, type WithheldVatCredit, type WithheldVatRemittance,
 } from './withheld-vat-credit.js';
+import { PARKED_WITHHELD_VAT_ROLE } from '../accounting/withheld-vat-parking.js';
 import { backAsAdvance, HELD_RESTITUTION_TAG, keptCashOf, KEPT_RESTITUTION_TAG, restitutedCash, storedAdvanceTreatment } from '../payments/customer-advance.js';
 import {
   acumuladoDelDocumento,
@@ -2835,27 +2836,21 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     }
     const awaiting = q4(heldBack.reduce((sum, b) => sum.plus(ivaDelDesglose(b.breakdown)), new Decimal(0)));
     const withheldVat: WithheldVatCredit = { ...withheldPolicy, awaitingRemittance: awaiting, credited: [], notCredited: [] };
-    const withheldCauses: GapCause[] = [];
     if (withheldPolicy.value === 'after_remittance') {
-      const earlier = await withheldOfMonthBefore(client, entityId, { year, month }, remitted, undoMonth.value, exemptBase);
+      const earlier = await withheldOfMonthBefore(client, ctx, { year, month }, remitted, undoMonth.value, exemptBase);
       creditable = sumarDesgloses(creditable, earlier.breakdown);
       creditableContributions.push(...earlier.contributions.map((b): DocumentContribution => ({
         ...b, documentKind: 'bill', entryIds: [], notSubject: q4(0), withheld: { amount: q4(0), entryId: null },
       })));
       Object.assign(withheldVat, { credited: earlier.credited, notCredited: earlier.notCredited });
-      if (heldBack.length > 0) {
-        findings.push(awaitingFinding({ year, month }, heldBack));
-        withheldCauses.push({
-          amount: new Decimal(awaiting).negated(),
-          text: `IVA withheld to vendors on this month's payments (${withheldPolicy.key} = after_remittance: the ledger credited it on payment, and the paper credits it after its remittance)`,
-        });
-      }
+      if (heldBack.length > 0) findings.push(awaitingFinding({ year, month }, heldBack));
       findings.push(...earlier.findings);
-      withheldCauses.push(...earlier.credited.map((c) => ({
-        amount: new Decimal(c.amount),
-        text: `IVA withheld to vendors in ${c.period}, remitted with acuse ${c.acknowledgement} (the ledger credited it on payment, and the paper credits it this month)`,
-      })));
     }
+    // Part 2: the payment parks what it withheld apart from the creditable account, so the tie-out reads both accounts.
+    const monthBefore = rangoDelMes(month === 1 ? year - 1 : year, month === 1 ? 12 : month - 1);
+    const withheldLedger = await withheldInLedger(
+      client, entityId, { from: range.desde, to: range.hasta }, { from: monthBefore.desde, to: monthBefore.hasta }, withheldVat
+    );
     const fees = await bankFeesOfRange(client, entityId, range);
     creditable = sumarDesgloses(creditable, fees.breakdown);
     creditableContributions.push(...fees.contributions);
@@ -2879,8 +2874,10 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
       [...gapCauses(charged, receiptLedger, await reversedAfterCashing(client, ctx)), ...charged.noteCauses, ...charged.assetCauses]
     );
     tieOut(
-      findings, 'IVA-WP-CREDITABLE-VS-LEDGER', 'IVA acreditable pagado por tasa', 'iva_acreditable', ivaDelDesglose(creditable), net('iva_acreditable'),
-      [...fees.causes, ...receivedNotes.causes, ...apartFromLedger.map((a) => ({ amount: new Decimal(a.iva), text: a.text })), ...withheldCauses,
+      findings, 'IVA-WP-CREDITABLE-VS-LEDGER', 'IVA acreditable pagado por tasa',
+      withheldLedger.waiting.isZero() ? 'iva_acreditable' : `iva_acreditable + ${PARKED_WITHHELD_VAT_ROLE} ${q4(withheldLedger.waiting)}`,
+      ivaDelDesglose(creditable), net('iva_acreditable').plus(withheldLedger.waiting),
+      [...fees.causes, ...receivedNotes.causes, ...apartFromLedger.map((a) => ({ amount: new Decimal(a.iva), text: a.text })), ...withheldLedger.causes,
         ...(await prorationClosesOfRange(client, ctx, range))]
     );
     // Debits only: the month's settlement or offset entry credits the account,
