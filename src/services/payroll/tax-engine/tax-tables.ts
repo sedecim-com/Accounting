@@ -140,10 +140,10 @@ export function requireBrackets(
  * `WHERE effective_from IS NULL OR effective_to IS NULL`, 080:153-156). That
  * DID touch 073's windows: 073 opens the 2026-02-01 window with
  * `effective_to` NULL (073:120), and 080 closed it on 2026-12-31, which is
- * what #996 measured on the migrated database. So no MX row is in force after
- * 2026-12-31, and a date in 2027 throws TAX_PARAMETERS_MISSING here: the
- * window of a new year is opened by its own load (MNE-001-637 for January,
- * MNE-001-638 from February), never by stretching an old row. What J0.2 left
+ * what #996 measured on the migrated database. The window of a new year is
+ * opened by its own load, never by stretching an old row: 414 opened January
+ * 2027 (MNE-001-637), and a date from 1 February 2027 throws
+ * TAX_PARAMETERS_MISSING here until MNE-001-638 loads the next. What J0.2 left
  * for J0.4 —a missing row THROWS instead of returning `{}`— is done here,
  * because it is the F08a rule and because the gap was live: the production
  * callers then called without a date, and with `{}` each engine filled it
