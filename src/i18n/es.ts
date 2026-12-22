@@ -10932,6 +10932,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.w2.already_filed':
     'El W-2 de {employee} de {year} ya está en estado {status} (declaración {id}) y no se reescribe. Corregir un W-2 presentado es una forma W-2c, que este sistema no prepara.',
   // ==== end of MNE-001-641 ====
+  // MNE-001-281 · the employee behind /payroll/me
+  'payroll.me.several_employees':
+    'El correo de este usuario está en más de un empleado del despacho, así que no se sabe cuál pregunta. No se muestra nada: deja el correo sólo en el registro de esa persona.',
   // ==== MNE-001-982 · w2 prepare: boxes 12, 13 and 15 to 20 of the W-2 (issue #1084) ====
   'help.w2.description': 'El W-2 de cada trabajador de EE. UU.: la constancia anual de sueldos e impuestos, preparada aquí y presentada por una persona',
   'help.w2.prepare.description':
