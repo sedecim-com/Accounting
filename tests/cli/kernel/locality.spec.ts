@@ -274,6 +274,9 @@ describe('the locality baseline', () => {
       // MNE-001-943 · they write the database only; --yes answers the confirmation of the second.
       'ptu run': local({ remote: 'server', file_outputs: ['output'] }),
       'ptu void': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-969 · the key file and the encrypted folder are this machine's; --yes answers the confirmation.
+      'vault key create': local({ file_outputs: ['output'] }),
+      'vault key rotate': local({ file_inputs: ['newKeyFile'] }),
       'web start': local({ file_outputs: ['output'], long_running: true }),
       // MNE-001-888 · they write a draft and its audit row to the database only.
       'prepaid cancel': local({ remote: 'server', file_outputs: ['output'] }),

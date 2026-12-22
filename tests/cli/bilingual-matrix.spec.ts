@@ -255,6 +255,8 @@ const TOP_LEVEL: Record<string, string> = {
   // (`tablero` already names `dashboard` in the command registry); its leaf carries
   // the Spanish verb.
   web: '',
+  // MNE-001-969: the vault of secrets (registry, §platform).
+  vault: 'boveda',
 };
 
 const SUBCOMMANDS: Record<string, Record<string, string>> = {
@@ -377,6 +379,9 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   report: { 'trial-balance': 'balanza', 'balance-sheet': 'balance', 'income-statement': 'resultados', 'general-ledger': 'mayor', 'aged-receivable': 'antiguedad-cobrar', 'aged-payable': 'antiguedad-pagar', view: 'vista' },
   outbox: { list: 'listar', run: 'ejecutar' },
   question: { list: 'listar', answer: 'responder' },
+  // MNE-001-969: `key` qualifies `vault`; its two leaves act on the key file.
+  vault: { key: 'llave' },
+  'vault key': { create: 'crear', rotate: 'rotar' },
   web: { start: 'iniciar' },
 };
 
@@ -462,7 +467,7 @@ describe('Spanish surface is complete', () => {
 
   // Every accounting family added on the kernel: one assertion, so a new family
   // only has to appear in SUBCOMMANDS to be held to the bilingual policy.
-  it.each(['entry', 'period', 'year', 'vendor', 'bill', 'customer', 'invoice', 'report', 'outbox', 'question', 'receipt', 'receipt cause', 'credit-note', 'vendor-credit', 'inventory', 'inventory item', 'inventory opening', 'inventory count', 'inventory nrv', 'ar', 'backup', 'bank', 'prepaid', 'deferred-revenue', 'payroll', 'pay-run', 'pay-schedule', 'pay-period', 'garnishment', 'employee', 'payslip', 'imss sua', 'annual', 'annual inventory', 'annual figure', 'annual income-tax', 'ptu', 'filing', 'w2', 'web', 'tenant', 'user'])(
+  it.each(['entry', 'period', 'year', 'vendor', 'bill', 'customer', 'invoice', 'report', 'outbox', 'question', 'receipt', 'receipt cause', 'credit-note', 'vendor-credit', 'inventory', 'inventory item', 'inventory opening', 'inventory count', 'inventory nrv', 'ar', 'backup', 'bank', 'prepaid', 'deferred-revenue', 'payroll', 'pay-run', 'pay-schedule', 'pay-period', 'garnishment', 'employee', 'payslip', 'imss sua', 'annual', 'annual inventory', 'annual figure', 'annual income-tax', 'ptu', 'filing', 'w2', 'vault', 'vault key', 'web', 'tenant', 'user'])(
     '%s subcommands are bilingual',
     (family) => {
       const text = help(...family.split(' '));

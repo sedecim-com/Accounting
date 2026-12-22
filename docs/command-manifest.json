@@ -8503,6 +8503,38 @@
       "output": {"formats":["table","json","ndjson","csv","tsv","md"],"file":true}
     },
     {
+      "path": "vault key create",
+      "aliases": ["crear"],
+      "risk": "escritura",
+      "agent": false,
+      "draft_only": false,
+      "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"local-only","file_inputs":[],"file_outputs":["output"],"interactive":false,"long_running":false},
+      "arguments": [],
+      "options": [
+        {"name":"output","flags":"-o, --output <file>","type":"string","required":true},
+        {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
+      ],
+      "output": {"formats":[],"file":true}
+    },
+    {
+      "path": "vault key rotate",
+      "aliases": ["rotar"],
+      "risk": "irreversible",
+      "agent": false,
+      "draft_only": false,
+      "idempotency_key": {"behaviour":"unneeded"},
+      "locality": {"remote":"local-only","file_inputs":["newKeyFile"],"file_outputs":[],"interactive":false,"long_running":false},
+      "arguments": [],
+      "options": [
+        {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
+        {"name":"idempotencyKey","flags":"--idempotency-key <key>","type":"string","required":false},
+        {"name":"newKeyFile","flags":"--new-key-file <file>","type":"string","required":true},
+        {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
+      ],
+      "output": {"formats":[],"file":false}
+    },
+    {
       "path": "vendor 1099 generate",
       "aliases": ["generar"],
       "risk": "escritura",

@@ -124,6 +124,7 @@ Commands:
   audit|auditoria                        Read the audit trail: who changed what, when, and from which value
   subscription|suscripcion               Outbound event subscriptions: who we notify, and what we could not deliver
   backup|respaldo                        Logical backups of the whole installation (create, list, verify by rehearsing the restore, restore) and per-tenant logical exports (export)
+  vault|boveda                           The vault of secrets on this machine: the e.firma and the API keys, encrypted
   report|reporte                         Financial statements, trial balance, general ledger and ageing
   ledger|mayor                           The general ledger itself: integrity checks, stale drafts, auxiliaries and balances
   cfdi                                   The CFDI mirror: list, inspect, SAT status, the classifier trail, and posting an issued CFDI
@@ -12703,6 +12704,86 @@ Options:
   --idempotency-key <key>  NOT honored by this command yet: a retry writes again
                            instead of returning the recorded result
   -h, --help               display help for command
+```
+
+## `mnemosine vault` (alias: boveda)
+
+```
+Usage: mnemosine vault|boveda [options] [command]
+
+The vault of secrets on this machine: the e.firma and the API keys, encrypted
+
+Options:
+  -h, --help      display help for command
+
+Commands:
+  key|llave       The key file that opens the local-file vault
+  help [command]  display help for command
+```
+
+### `mnemosine vault key` (alias: llave)
+
+```
+Usage: mnemosine vault key|llave [options] [command]
+
+The key file that opens the local-file vault
+
+Options:
+  -h, --help              display help for command
+
+Commands:
+  create|crear [options]  Create a new random key file for the local-file vault;
+                          it never overwrites a file and prints only the key id
+  rotate|rotar [options]  Encrypt every secret of the local-file vault again
+                          under a new key; run it with the API and the jobs
+                          stopped
+  help [command]          display help for command
+```
+
+#### `mnemosine vault key create` (alias: crear)
+
+```
+Usage: mnemosine vault key create|crear [options]
+
+Create a new random key file for the local-file vault; it never overwrites a
+file and prints only the key id
+
+Options:
+  -o, --output <file>  the key file to create, an absolute path outside
+                       VAULT_DIR; its folder must exist
+  -y, --yes            skip the confirmation prompt
+  -h, --help           display help for command
+
+Examples:
+  mnemosine vault key create --output /etc/mnemosine/vault.key
+
+Keep two offline copies of the key file, never beside the backups. A lost key cannot be recovered.
+```
+
+#### `mnemosine vault key rotate` (alias: rotar)
+
+```
+Usage: mnemosine vault key rotate|rotar [options]
+
+Encrypt every secret of the local-file vault again under a new key; run it with
+the API and the jobs stopped
+
+Options:
+  --new-key-file <file>    the new key file, an absolute path; create it first
+                           with `mnemosine vault key create`
+  -y, --yes                skip the confirmation prompt
+  --dry-run                compute and show the full effect; write nothing and
+                           call nothing external
+  --idempotency-key <key>  not needed: this command already deduplicates on the
+                           state it writes; accepted and ignored
+  -h, --help               display help for command
+
+Examples:
+  mnemosine vault key rotate --new-key-file /etc/mnemosine/vault-2.key --dry-run
+  mnemosine vault key rotate --new-key-file /etc/mnemosine/vault-2.key
+
+VAULT_KEY_FILE names the current key until the rotation ends; then point it to the new one.
+If it is interrupted, run the same command again: it goes on where it stopped.
 ```
 
 ## `mnemosine report` (alias: reporte)

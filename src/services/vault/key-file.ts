@@ -116,6 +116,8 @@ export interface ReadKeyFileOptions extends HostOverrides {
   keyFile: string;
   /** Absolute path of the vault's data folder (VAULT_DIR); need not exist yet. */
   dataDir: string;
+  /** What a refusal of a relative path calls `keyFile`; VAULT_KEY_FILE unless given. */
+  name?: string;
 }
 
 export interface CreateKeyFileOptions extends HostOverrides {
@@ -128,7 +130,7 @@ export interface CreateKeyFileOptions extends HostOverrides {
 /** Reads and checks the key file. Every failure is a VaultKeyError. */
 export function readKeyFile(opts: ReadKeyFileOptions): VaultKey {
   assertSupportedPlatform(opts.platform);
-  assertAbsolute('VAULT_KEY_FILE', opts.keyFile);
+  assertAbsolute(opts.name ?? 'VAULT_KEY_FILE', opts.keyFile);
   assertAbsolute('VAULT_DIR', opts.dataDir);
 
   let real: string;
@@ -208,7 +210,7 @@ export function readKeyFile(opts: ReadKeyFileOptions): VaultKey {
  */
 export function createKeyFile(opts: CreateKeyFileOptions): { keyId: string } {
   assertSupportedPlatform(opts.platform);
-  assertAbsolute('--out', opts.out);
+  assertAbsolute('--output', opts.out);
   if (opts.dataDir !== undefined) assertAbsolute('VAULT_DIR', opts.dataDir);
 
   let dir: string;

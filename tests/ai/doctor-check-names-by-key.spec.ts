@@ -62,6 +62,7 @@ const NAMES: Record<string, [string, string]> = {
   'fiscal-credential-expiry': ['Fiscal credentials', 'Credenciales fiscales'],
   'default-provider-usable': ['Model provider', 'Proveedor del modelo'],
   'encryption-key-strength': ['Encryption key', 'Llave de cifrado'],
+  'vault-backend-usable': ['Vault of secrets', 'Bóveda de secretos'],
   'global-contalink-key-unread': ['Retired Contalink key', 'Llave de Contalink retirada'],
   'unreachable-capability': ['Orphaned capability', 'Capacidad huérfana'],
   'balances-match-posted-lines': ['Ledger integrity', 'Integridad del mayor'],

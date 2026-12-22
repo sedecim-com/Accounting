@@ -2105,6 +2105,88 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.ASSET_DISPOSAL_NOT_REVERSIBLE':
     'La póliza {entry} dio de baja el activo {asset}: reversarla o anularla sola devolvería el costo a los libros con el activo dado de baja y la corrida mensual saltándolo. Deshaz la baja con mnemosine asset restore {asset} --reason "...": reversa esta póliza y le devuelve al activo su estado en un solo paso. No se escribió nada.',
   // ---- end of MNE-001-879, part 1 ----
+  // ---- MNE-001-969 · the vault key at the terminal and in doctor, part 3 of 4; see en.ts ----
+  'help.vault.description': 'La bóveda de secretos de este equipo: la e.firma y las llaves de API, cifradas',
+  'help.vault.key.description': 'El archivo de llave que abre la bóveda local-file',
+  'help.vault.key.create.description': 'Crea un archivo de llave nuevo y aleatorio para la bóveda local-file; nunca sobrescribe un archivo y sólo imprime el id de la llave',
+  'help.vault.key.create.option.output': 'el archivo de llave por crear, una ruta absoluta fuera de VAULT_DIR; su carpeta debe existir',
+  'help.vault.key.create.footer':
+    'Ejemplos:\n' +
+    '  mnemosine vault key create --output /etc/mnemosine/vault.key\n\n' +
+    'Guarda dos copias del archivo de llave fuera de línea, nunca junto a los respaldos. Una llave perdida no se recupera.',
+  'help.vault.key.rotate.description':
+    'Vuelve a cifrar todos los secretos de la bóveda local-file con una llave nueva; córrelo con la API y los trabajos detenidos',
+  'help.vault.key.rotate.option.new_key_file': 'el archivo de la llave nueva, una ruta absoluta; créalo antes con `mnemosine vault key create`',
+  'help.vault.key.rotate.footer':
+    'Ejemplos:\n' +
+    '  mnemosine vault key rotate --new-key-file /etc/mnemosine/vault-2.key --dry-run\n' +
+    '  mnemosine vault key rotate --new-key-file /etc/mnemosine/vault-2.key\n\n' +
+    'VAULT_KEY_FILE nombra la llave actual hasta que termine la rotación; después apúntala a la nueva.\n' +
+    'Si se interrumpe, corre el mismo comando otra vez: sigue donde se quedó.',
+  'vault.key.refused.unsupported_platform':
+    'La bóveda local no corre en Windows, donde no se pueden comprobar los permisos del archivo de llave {file}.',
+  'vault.key.refused.not_absolute': 'El archivo de llave y VAULT_DIR deben ser rutas absolutas (archivo de llave: {file}).',
+  'vault.key.refused.missing': 'El archivo de llave {file}, o la carpeta donde va, no existe.',
+  'vault.key.refused.unreadable': 'El usuario que corre Mnemosine no puede leer o escribir el archivo de llave {file}.',
+  'vault.key.refused.not_a_file': 'El archivo de llave {file} no es un archivo regular, o cambió mientras se abría.',
+  'vault.key.refused.permissions': 'Otros usuarios pueden leer o escribir el archivo de llave {file}. Corrígelo con: chmod 600 {file}',
+  'vault.key.refused.owner': 'El archivo de llave {file} pertenece a otro usuario, no al que corre Mnemosine.',
+  'vault.key.refused.malformed': '{file} no es una llave de la bóveda de Mnemosine: su encabezado o su longitud no corresponde.',
+  'vault.key.refused.shares_data_dir':
+    'El archivo de llave {file} debe vivir fuera de VAULT_DIR: su carpeta no puede ser esa carpeta, contenerla ni estar dentro de ella.',
+  'vault.key.refused.exists': '{file} ya existe. Una llave de la bóveda nunca se sobrescribe: elige otro nombre.',
+  'vault.key.create.done': 'Llave de la bóveda creada en {file} · id de la llave {id}',
+  'vault.key.create.two_copies': 'Guarda dos copias de este archivo fuera de línea, y nunca junto a los respaldos: juntos abren todos los secretos.',
+  'vault.key.create.no_recovery': 'No hay llave de recuperación: si se pierde, hay que volver a cargar cada credencial.',
+  'vault.key.create.next': 'Para una bóveda nueva: VAULT_BACKEND=local-file, VAULT_DIR=<carpeta> y VAULT_KEY_FILE={file}. Para una bóveda en uso: mnemosine vault key rotate --new-key-file {file}',
+  'vault.key.rotate.other_backend': 'Sólo la bóveda local-file tiene un archivo de llave que rotar, y VAULT_BACKEND es {backend}.',
+  'vault.key.rotate.unset': 'Falta {variable}: una rotación necesita VAULT_DIR y VAULT_KEY_FILE tal como la bóveda los usa hoy.',
+  'vault.key.rotate.key_unneeded': 'una repetición salta los archivos que ya están con la llave nueva',
+  'vault.key.rotate.confirm':
+    '¿Están detenidos la API y los trabajos? {pending, plural, one {# secreto} other {# secretos}} de {files} pasarán de la llave {old} a la llave {new}. ¿Continuar?',
+  'vault.key.rotate.no_terminal': 'No hay terminal donde confirmar. Detén la API y los trabajos, y repite con --yes. No se escribió nada.',
+  'vault.key.rotate.would': '{pending, plural, one {# secreto} other {# secretos}} de {files} pasarían de la llave {old} a la llave {new}; todos los archivos abren.',
+  'vault.key.rotate.nothing_written': 'Ensayo: no se escribió nada.',
+  'vault.key.rotate.done': 'Rotación terminada: la bóveda guarda {files, plural, one {# secreto} other {# secretos}}, todos con la llave {new} ({pending} rotados ahora).',
+  'vault.key.rotate.point_to': 'Antes de arrancar la API y los trabajos, pon VAULT_KEY_FILE={file}',
+  'vault.key.rotate.old_key':
+    'La llave anterior {file} ya no abre ningún archivo de la bóveda, pero sí las copias viejas de la carpeta. Consérvala sólo mientras conserves esas copias.',
+  'vault.key.rotate.refused.same_key':
+    'La llave nueva es la actual, así que no hay nada que rotar. Si una rotación se interrumpió, VAULT_KEY_FILE debe nombrar la llave ANTERIOR hasta que termine.',
+  'vault.key.rotate.refused.no_folder': 'No se puede leer la carpeta de la bóveda {subject}. Revisa VAULT_DIR; si nunca se guardó un secreto, apunta VAULT_KEY_FILE a la llave nueva.',
+  'vault.key.rotate.refused.not_a_vault_file': 'El archivo {subject}.enc no es de esta bóveda, o está truncado. Restáuralo de una copia, o sácalo de la carpeta.',
+  'vault.key.rotate.refused.other_key': 'El secreto {subject} está con una llave que no es la actual ni la nueva: {detail}.',
+  'vault.key.rotate.refused.altered':
+    'El secreto {subject} no abre: su archivo fue alterado, renombrado o sustituido. Restaura el archivo de una copia, o revoca esa credencial y vuelve a cargarla.',
+  'vault.key.rotate.refused.io': 'La rotación se detuvo en el secreto {subject}: {detail}.',
+  'vault.key.rotate.refused.changed': 'Otro proceso escribió el secreto {subject} durante la rotación. Detén la API y los trabajos antes de seguir.',
+  'vault.key.rotate.untouched': 'Esta corrida no cambió ningún archivo.',
+  'vault.key.rotate.half_way':
+    '{rotated} de {total} secretos ya están con la llave nueva y el resto con la anterior; ninguno se perdió. No arranques la API: deja VAULT_KEY_FILE como está, resuelve la causa y corre el mismo comando otra vez.',
+  'doctor.vault.none': 'sin bóveda: VAULT_BACKEND no está puesta con NODE_ENV=production, así que no se puede guardar ninguna e.firma ni llave de API',
+  'doctor.vault.dev_in_production': 'VAULT_BACKEND=local-dev con NODE_ENV=production: la bóveda de desarrollo guarda su llave junto a los datos y se niega a arrancar',
+  'doctor.vault.choose_fix': '{command}, y luego VAULT_BACKEND=local-file, VAULT_DIR y VAULT_KEY_FILE en el entorno (o VAULT_BACKEND=aws-secrets-manager)',
+  'doctor.vault.unknown': 'VAULT_BACKEND={backend} no es un backend: usa local-file, aws-secrets-manager o, en desarrollo, local-dev',
+  'doctor.vault.unset': 'VAULT_BACKEND={backend} necesita {variable}, que no está puesta',
+  'doctor.vault.unusable': 'el backend {backend} no responde: {detail}',
+  'doctor.vault.refused': 'el backend local-file rechaza su llave: {reason}',
+  'doctor.vault.refused_fix': 'pon el archivo de llave correcto en VAULT_KEY_FILE (una de sus copias fuera de línea si se perdió) y corre otra vez mnemosine doctor',
+  'doctor.vault.ok_key': '{backend}, id de la llave {id}',
+  'doctor.vault.ok_dev': 'local-dev, sólo para desarrollo',
+  'doctor.vault.refs_ok': '{summary} · {count, plural, one {# credencial activa, encontrada} other {# credenciales activas, todas encontradas}}',
+  'doctor.vault.refs_not_looked_up': '{summary} · {count, plural, one {# credencial activa, no buscada} other {# credenciales activas, no buscadas}} en este backend',
+  'doctor.vault.refs_blind': '{summary} · no se pudieron leer las credenciales de {count, plural, one {# inquilino} other {# inquilinos}}, así que de ellas no se dice nada',
+  'doctor.vault.refs_blind_fix': 'revisa la conexión a la base y las migraciones, y corre otra vez mnemosine doctor',
+  'doctor.vault.refs_lost': '{summary} · {count} de {total} credencial(es) activa(s) no se pueden usar: {list}',
+  'doctor.vault.refs_lost_fix':
+    'restaura la carpeta VAULT_DIR de la misma fecha que la base, termina la rotación que se haya interrumpido, o vuelve a cargar cada credencial (mnemosine sat cred add)',
+  'doctor.vault.ref.missing': '{count} sin archivo en la bóveda ({names})',
+  'doctor.vault.ref.unreadable': '{count} con el archivo dañado ({names})',
+  'doctor.vault.ref.other_key': '{count} con otra llave ({names})',
+  'doctor.vault.ref.other_version': '{count} con un archivo de otra fecha ({names})',
+  'doctor.vault.ref.other_backend': '{count} guardada(s) en otro backend ({names})',
+  'doctor.check.vault_backend_usable': 'Bóveda de secretos',
+  // ---- end of MNE-001-969 ----
   // ---- MNE-001-1204 · inventory cost engine, part 3 of 14; see en.ts ----
   'policy.inventory_cost_formula.question': '¿Con qué fórmula de costo se valúan los artículos intercambiables de la entidad?',
   'policy.inventory_cost_formula.impact':
