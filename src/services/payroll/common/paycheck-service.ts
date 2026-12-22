@@ -4,7 +4,7 @@ import Decimal from 'decimal.js';
 import type { PoolClient } from 'pg';
 import { query, withTransaction } from '../../../database/connection.js';
 import { NotFoundError, ValidationError, type KeyedText } from '../../../utils/errors.js';
-import { SUBORDINATE_CONTRACTS } from './employee-service.js';
+import { SUBORDINATE_CONTRACTS, WAGES_REGIME } from './employee-service.js';
 import { taxRegistry } from '../tax-engine/tax-registry.js';
 // This module is what reads the registry, so it owns filling it: every entry
 // point that calculates (the CLI, REST, a spec) gets the calculators without
@@ -965,8 +965,14 @@ export async function calculatePaycheck(
     // contract 09 or above has no labor relationship: an asimilado of fr. II
     // to VII, whose CFDI regime is 05 to 99 and may not carry the key 002. It
     // causes no subsidy, whatever its income, and no subsidy policy is read.
+    // Nor does a retiree or a pensioner (regime 03 or 04), whose contract may
+    // be 01 to 08 (NOM57): the SAT keys the workers the decree names as the
+    // regime 02 and refuses the subsidy's key in any other (NOM106), so the
+    // run says what the stamp says (#1340, MNE-001-1230).
     const subsidyContract = emp.tipo_contrato_sat?.trim() || '01';
-    const subsidyGranted = SUBORDINATE_CONTRACTS.test(subsidyContract);
+    const subsidyRegime = emp.tipo_regimen_sat?.trim() || WAGES_REGIME;
+    const subordinate = SUBORDINATE_CONTRACTS.test(subsidyContract);
+    const subsidyGranted = subordinate && subsidyRegime === WAGES_REGIME;
     // The decree leaves the rounding open, so the entity's policy decides it
     // (#298); the engine refuses to compute without it.
     const subCalc = taxRegistry.getRequired('MX', 'subsidio_empleo');
@@ -987,8 +993,8 @@ export async function calculatePaycheck(
       : {
           jurisdiction: 'MX', tax_type: 'subsidio_empleo', tax_amount: 0, taxable_wages_used: taxableIsr, is_credit: true,
           notes:
-            `Employment subsidy: none for contract ${subsidyContract}, no labor relationship (decree DOF 01-05-2024, ` +
-            'Artículo Primero: only LISR art. 94, first paragraph and fr. I)',
+            `Employment subsidy: none for ${subordinate ? `regime ${subsidyRegime}, not wages` : `contract ${subsidyContract}, no labor relationship`} ` +
+            '(decree DOF 01-05-2024, Artículo Primero: only LISR art. 94, first paragraph and fr. I)',
         };
     // ONE SUBSIDY PER PERIOD (#430, MNE-001-398): an aguinaldo paid in its own
     // run of a period whose fortnight already caused the subsidy got it again.

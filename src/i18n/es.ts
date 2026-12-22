@@ -1031,14 +1031,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.payroll.cfdi_subsidy_outside_regime':
     'El recibo del empleado {employee} no se timbró: causa un subsidio para el empleo de {caused}, {cash} de él entregado en efectivo, y ' +
     'su TipoRegimen {regime} no puede declararlo (NOM106: sólo el régimen 02 lleva el TipoOtroPago 002). Si es asalariado, corrige su ' +
-    'registro con `mnemosine employee edit {employee} --sat-contract <clave> --sat-regime 02`. Si no lo es, el subsidio no le tocaba: ' +
-    'corrige su contrato y vuelve a calcular la corrida con `mnemosine pay-run calculate`, lo que una corrida ya aprobada no permite. ' +
-    'No se envió nada al PAC ni se escribió nada.',
+    'registro con `mnemosine employee edit {employee} --sat-contract <clave> --sat-regime 02` y vuelve a timbrar. Si no lo es, el subsidio ' +
+    'no le tocaba y se le retuvo menos ISR del debido: esta corrida ya está aprobada, ningún comando la vuelve a calcular ni la anula, y ' +
+    'su recibo no se puede timbrar aquí. La siguiente corrida ya no le causa subsidio. No se envió nada al PAC ni se escribió nada.',
   'payroll.employee.edit.number_taken': 'El número de empleado «{number}» ya es de otro empleado de este despacho. No se escribió nada.',
   'help.employee.edit.option.sat_contract':
     'tipo de contrato del SAT (c_TipoContrato), 01 a 10 o 99; desde la siguiente corrida decide también las cuotas del IMSS y el subsidio para el empleo (01 a 08 los llevan)',
   'help.employee.edit.option.sat_regime':
-    'régimen del SAT (c_TipoRegimen), 02 a 13 o 99: 02, 03 o 04 con un contrato 01 a 08, del 05 al 99 con los demás',
+    'régimen del SAT (c_TipoRegimen), 02 a 13 o 99: 02, 03 o 04 con un contrato 01 a 08, del 05 al 99 con los demás; desde la siguiente corrida, sólo el 02 lleva subsidio para el empleo',
   'help.employee.edit.option.number': 'un número de empleado nuevo, único en el despacho; el CFDI de nómina admite 15 caracteres sin barra vertical',
   // ---- fin de MNE-001-1039 ----
   // ---- MNE-001-1029 · the payroll CFDI states SalarioDiarioIntegrado; see en.ts ----

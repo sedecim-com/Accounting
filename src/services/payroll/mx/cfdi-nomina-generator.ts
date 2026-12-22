@@ -23,6 +23,7 @@ import {
   MX_STATE_KEYS,
   REGIME_TYPE_KEYS,
   SUBORDINATE_CONTRACTS,
+  WAGES_REGIME,
   riskClassOf,
 } from '../common/employee-service.js';
 import { rfcPersonType } from '../../entity/fiscal-identity.js';
@@ -477,10 +478,11 @@ function paycheckChildInScope(table: 'paycheck_earnings' | 'paycheck_deductions'
  * Any other regime must not carry the key 002 (NOM106): with nothing caused
  * above the ISR and nothing handed over no node is written, and otherwise the
  * stamp is refused by key (#1340, MNE-001-1039), because the receipt can
- * neither declare that subsidy nor leave it out. Since MNE-001-1080 the
- * calculation causes none for a contract 09 or above (the decree grants it
- * only to LISR art. 94, first paragraph and fr. I), so it is left only on a
- * paycheck calculated before, or on a regime 03 or 04. A cash amount with no
+ * neither declare that subsidy nor leave it out. The calculation causes none
+ * for a contract 09 or above (MNE-001-1080) nor for a regime other than 02
+ * (MNE-001-1230): the decree grants it only to LISR art. 94, first paragraph
+ * and fr. I. So it is left only on a paycheck calculated before, or on one
+ * whose regime was changed after its run. A cash amount with no
  * excess (a stored paycheck that does not add up) is still declared, so Total
  * keeps its identity; one above the subsidy caused is refused, because a
  * stamped CFDI cannot be taken back.
@@ -496,7 +498,7 @@ export function employmentSubsidyOtherPayment(p: {
 }): { xml: string; total: string } | null {
   const caused = new Decimal(p.subsidyCaused);
   const cash = new Decimal(p.cashHandedOver);
-  if (p.regime !== '02') {
+  if (p.regime !== WAGES_REGIME) {
     if (!caused.greaterThan(p.isr) && !cash.greaterThan(0)) return null;
     throw new ValidationError(
       {
@@ -905,7 +907,7 @@ export function payrollCfdiParties(r: {
   // The contract the complement states; an employee with none is a wage earner
   // with an indefinite contract, the case the payroll engine computes.
   const contract = present(r.tipo_contrato_sat) || '01';
-  const regime = present(r.tipo_regimen_sat) || '02';
+  const regime = present(r.tipo_regimen_sat) || WAGES_REGIME;
   const subordinate = SUBORDINATE_CONTRACTS.test(contract);
   const registration = present(r.entity_imss_registration);
   const parties = {
