@@ -1,4 +1,4 @@
-import { ValidationError } from '../../../utils/errors.js';
+import { type KeyedText, ValidationError } from '../../../utils/errors.js';
 import { leerCamt053, type OpcionesCamt053 } from './camt053.js';
 import { leerCsv, type OpcionesCsv } from './csv.js';
 import { leerMt940, type OpcionesMt940 } from './mt940.js';
@@ -33,54 +33,54 @@ export interface FormatoDelCatalogo {
   nombre: string;
   estado: EstadoDeFormato;
   /** Qué falta, o por qué éste sí está. */
-  nota: string;
+  nota: KeyedText;
 }
 
 export const FORMATOS_DEL_CATALOGO: readonly FormatoDelCatalogo[] = Object.freeze([
   {
     nombre: 'csv',
     estado: 'disponible',
-    nota: 'Con perfiles por banco. No trae saldos: se derivan del saldo corrido cuando el perfil mapea esa columna.',
+    nota: { key: 'bank.reader.format.csv' },
   },
   {
     nombre: 'camt053',
     estado: 'disponible',
-    nota: 'ISO 20022. Trae saldos OPBD/CLBD, periodo y secuencia electrónica.',
+    nota: { key: 'bank.reader.format.camt053' },
   },
   {
     nombre: 'mt940',
     estado: 'disponible',
-    nota: 'SWIFT. Trae saldos :60F:/:62F: con fecha y moneda.',
+    nota: { key: 'bank.reader.format.mt940' },
   },
   {
     nombre: 'ofx',
     estado: 'disponible',
-    nota: 'OFX 1.x (SGML) y 2.x (XML). Trae el saldo contable al cierre y el FITID de cada movimiento.',
+    nota: { key: 'bank.reader.format.ofx' },
   },
   {
     nombre: 'qfx',
     estado: 'disponible',
-    nota: 'OFX con los elementos INTU.* de Intuit; se lee con el mismo lector que OFX.',
+    nota: { key: 'bank.reader.format.qfx' },
   },
   {
     nombre: 'mt942',
     estado: 'pendiente',
-    nota: 'Informe intradía. Sin lector, y además NO trae saldo de cierre: no puede escribir un bank_statements por sí solo.',
+    nota: { key: 'bank.reader.format.mt942' },
   },
   {
     nombre: 'camt054',
     estado: 'pendiente',
-    nota: 'Notificación de abono/cargo, no estado de cuenta: no trae saldos. Sin lector.',
+    nota: { key: 'bank.reader.format.camt054' },
   },
   {
     nombre: 'bai2',
     estado: 'pendiente',
-    nota: 'Formato de tesorería estadounidense. Sin lector: no se ha escrito.',
+    nota: { key: 'bank.reader.format.bai2' },
   },
   {
     nombre: 'xlsx',
     estado: 'pendiente',
-    nota: 'Necesitaría una dependencia de lectura de hoja de cálculo, y el proyecto no la tiene.',
+    nota: { key: 'bank.reader.format.xlsx' },
   },
 ]);
 
@@ -105,10 +105,7 @@ export function leerExtracto(
   const formato = pedido === '' ? olfatear(entrada) : normalizar(pedido);
 
   if (!formato) {
-    throw new ValidationError(
-      'No se reconoce el formato del archivo. Dilo con --format ' +
-        `(hoy se leen: ${[...LEIBLES].join(', ')}).`
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_file.format_not_recognised', params: { formats: [...LEIBLES].join(', ') } });
   }
 
   switch (formato) {
@@ -150,15 +147,16 @@ function normalizar(pedido: string): FormatoLeible {
 
   const declarado = FORMATOS_DEL_CATALOGO.find((f) => f.nombre === nombre);
   if (declarado) {
-    throw new ValidationError(
-      `El formato «${nombre}» está en el catálogo pero todavía no tiene lector: ${declarado.nota} ` +
-        `Hoy se leen: ${[...LEIBLES].join(', ')}.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_file.format_without_reader',
+      params: { format: nombre, formats: [...LEIBLES].join(', ') },
+      lists: { note: { join: '', items: [declarado.nota] } },
+    });
   }
-  throw new ValidationError(
-    `«${pedido}» no es un formato de estado de cuenta. Formatos del catálogo: ` +
-      `${FORMATOS_DEL_CATALOGO.map((f) => f.nombre).join(', ')}.`
-  );
+  throw new ValidationError({
+    key: 'error.VALIDATION_ERROR.bank_file.format_unknown',
+    params: { format: pedido, formats: FORMATOS_DEL_CATALOGO.map((f) => f.nombre).join(', ') },
+  });
 }
 
 /**
