@@ -1,3 +1,5 @@
+import type { KeyedText } from '../../../utils/errors.js';
+
 // ============================================================
 // LOS BYTES ANTES DEL TEXTO
 //
@@ -19,7 +21,7 @@ export interface TextoDecodificado {
   texto: string;
   /** La que se usó de verdad, que no siempre es la que se pidió. */
   codificacion: 'utf8' | 'latin1' | 'utf16le';
-  avisos: string[];
+  avisos: KeyedText[];
 }
 
 /** U+FFFD: lo que Node escribe donde había un byte que UTF-8 no explica. */
@@ -36,7 +38,7 @@ export function decodificar(
     return { texto: quitarBom(entrada), codificacion: 'utf8', avisos: [] };
   }
 
-  const avisos: string[] = [];
+  const avisos: KeyedText[] = [];
 
   // El BOM manda sobre cualquier preferencia: es el archivo declarando su
   // propia codificación, y contradecirlo garantiza basura.
@@ -44,7 +46,7 @@ export function decodificar(
     return { texto: entrada.subarray(3).toString('utf8'), codificacion: 'utf8', avisos };
   }
   if (entrada.length >= 2 && entrada[0] === 0xff && entrada[1] === 0xfe) {
-    avisos.push('El archivo venía en UTF-16 LE (por su BOM).');
+    avisos.push({ key: 'bank.reader.text.utf16_le' });
     return { texto: entrada.subarray(2).toString('utf16le'), codificacion: 'utf16le', avisos };
   }
   if (entrada.length >= 2 && entrada[0] === 0xfe && entrada[1] === 0xff) {
@@ -52,7 +54,7 @@ export function decodificar(
     // exacto y cabe en tres líneas; la alternativa era rechazar el archivo.
     const volteado = Buffer.from(entrada.subarray(2));
     volteado.swap16();
-    avisos.push('El archivo venía en UTF-16 BE (por su BOM); se convirtió a LE para leerlo.');
+    avisos.push({ key: 'bank.reader.text.utf16_be' });
     return { texto: volteado.toString('utf16le'), codificacion: 'utf16le', avisos };
   }
 
@@ -65,10 +67,7 @@ export function decodificar(
 
   if (preferida === 'utf8') {
     if (rota) {
-      avisos.push(
-        'Se leyó como UTF-8 porque el perfil lo exige, pero el archivo tiene bytes que UTF-8 ' +
-          'no explica: hay caracteres perdidos. Revisa la codificación del perfil.'
-      );
+      avisos.push({ key: 'bank.reader.text.not_utf8_as_profile' });
     }
     return { texto: comoUtf8, codificacion: 'utf8', avisos };
   }
@@ -78,10 +77,7 @@ export function decodificar(
   // elegirlo con criterio es descartar UTF-8 primero.
   if (!rota) return { texto: comoUtf8, codificacion: 'utf8', avisos };
 
-  avisos.push(
-    'El archivo no es UTF-8 válido; se leyó como Latin-1 (ISO-8859-1). ' +
-      'Si el banco exporta en otra codificación, fíjala en el perfil.'
-  );
+  avisos.push({ key: 'bank.reader.text.read_as_latin1' });
   return { texto: entrada.toString('latin1'), codificacion: 'latin1', avisos };
 }
 

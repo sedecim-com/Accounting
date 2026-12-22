@@ -60,8 +60,8 @@ import { errorHandler } from '../../../src/api/rest/middleware/error-handler.js'
 
 const ENTITY = '00000000-0000-0000-0000-0000000000e1';
 
-/** Characters 135-141 of the fixed-width record: the SBC in centavos. */
-const sbcField = (content: string) => content.split('\r\n')[0].slice(134, 141);
+/** Characters 135-141 of the fixed-width record, below the draft's note: the SBC in centavos. */
+const sbcField = (content: string) => content.split('\r\n')[1].slice(134, 141);
 
 const movement = (new_sbc?: unknown) => ({
   employee_id: EMPLOYEE_ID,
@@ -110,6 +110,27 @@ describe('generateIdseBatch — the SBC never becomes a float', () => {
     // only the isFinite check stops it reaching the record.
     await expect(generateIdseBatch('t-1', ENTITY, [movement('NaN')])).rejects.toBeInstanceOf(ValidationError);
     await expect(generateIdseBatch('t-1', ENTITY, [movement('-1')])).rejects.toBeInstanceOf(ValidationError);
+  });
+});
+
+// MNE-001-1222 (#1330): the record is a layout of this system, not the official
+// one, so the file says it is a draft, as the SUA sheet does (MNE-001-929).
+describe('MNE-001-1222 · the IDSE batch says it is a draft', () => {
+  it('opens with a note in Spanish that says draft and that the IDSE is not to be given it', async () => {
+    const { content, record_count } = await generateIdseBatch('t-1', ENTITY, [movement(), movement()]);
+    const [note, ...records] = content.split('\r\n');
+    expect(note).toMatch(/^# BORRADOR /);
+    expect(note).toContain('NO es el archivo de carga del IDSE');
+    expect(note).toContain('formato oficial del IMSS');
+    // The note is not a record: the count and the records are what they were.
+    expect(record_count).toBe(2);
+    expect(records.map((r) => r.length)).toEqual([270, 270, 0]);
+  });
+
+  it('is offered under a name that says draft, and the answer says it is not the official layout', async () => {
+    const r = await generateIdseBatch('t-1', ENTITY, [movement()]);
+    expect(r.file_name).toBe(`borrador_idse_00000000_${r.batch_id.replace('IDSE-', '')}.txt`);
+    expect(r.official_layout).toBe(false);
   });
 });
 
@@ -165,6 +186,7 @@ describe('POST /v1/payroll/imss-idse/batch answers when the SBC is malformed', (
   it('still produces the batch for a well-formed movement', async () => {
     const res = await post({ entity_id: ENTITY, movements: [movement('5000.50')] });
     expect(res.status).toBe(200);
-    expect((res.json.data as { record_count: number }).record_count).toBe(1);
+    expect(res.json.data).toMatchObject({ record_count: 1, official_layout: false });
+    expect((res.json.data as { content: string }).content).toMatch(/^# BORRADOR /);
   }, 10000);
 });

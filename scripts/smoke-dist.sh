@@ -9,15 +9,17 @@
 # first executed on a firm's machine, and a data file that build:api forgot to
 # copy would have been found there. This script:
 #
-#   1. removes dist and runs `npm run build`;
+#   1. leaves in dist a migration of another version, runs `npm run build` and
+#      checks that the build started from an empty dist (MNE-001-1218);
 #   2. checks that dist carries every file of src that is not TypeScript: the
 #      XSDs, the corpus, the migrations, the policies, the web program;
 #   3. runs the binary as an installation does, from another folder with an
 #      empty HOME and an empty environment: --version must equal package.json,
 #      and --help must list the commands;
 #   4. creates a database of its own, migrates it with dist/database/migrate.js
-#      and runs `init --yes`; then, connected as mnemosine_app, `doctor` must
-#      report no failure and `account list` must return the chart `init` created;
+#      and, connected as mnemosine_app, runs `init --yes`, which creates the firm
+#      and its first company; then `doctor` must report no failure and `account
+#      list` must return the chart `init` created;
 #   5. drops that database and its scratch folder, also when a step fails.
 #
 # A gate for development and CI: it creates and drops a database in the cluster
@@ -152,7 +154,13 @@ installed() { (cd "$SCRATCH/cwd" && env -i PATH="$PATH" HOME="$SCRATCH/home" MNE
 as_admin() { installed DATABASE_URL="$OWN_URL" "$@"; }
 as_app() { installed DATABASE_URL="postgresql://mnemosine_app@$address/$DB_NAME" PGPASSWORD="$APP_PW" "$@"; }
 
-build_clean() { rm -rf dist && npm run --silent build; }
+# A file src no longer has must not outlive the build: doctor compares the
+# migrations of dist with the database, so one left by a newer version fails it.
+build_clean() {
+  local stale=dist/database/migrations/999_left_by_another_version.sql
+  mkdir -p "${stale%/*}" && touch "$stale" && npm run --silent build || return 1
+  [ ! -e "$stale" ] || { echo "npm run build did not start from an empty dist: $stale is still there"; return 1; }
+}
 
 version_matches() {
   local want got
@@ -184,10 +192,15 @@ create_database() {
     -f scripts/provision-roles.sql
 }
 
-# NOTE: as the administrator, the way CI's isolation job seeds. Run as
-# mnemosine_app, init stops at the row-level policy of `organizations`.
+# As mnemosine_app, the role a firm runs it with, on a database with no tenant:
+# init creates the first one inside the row-level policies. And from a folder
+# without src/, so the migrations it judges are the ones in dist (MNE-001-1223).
 first_run() {
-  as_admin node "$MNEMOSINE" init --yes --entity 'Despacho de Humo' --rfc XAXX010101000 --country MX --currency MXN
+  local said
+  said=$(as_app node "$MNEMOSINE" init --yes --entity 'Despacho de Humo' --rfc XAXX010101000 --country MX --currency MXN) \
+    || { echo "$said"; return 1; }
+  echo "$said"
+  ! grep -qF "$SCRATCH/cwd/src" <<<"$said" || { echo "init looked for the migrations in the working directory"; return 1; }
 }
 
 # Exit 0 is not enough: a superuser connection passes with a warning, and the
