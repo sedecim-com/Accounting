@@ -1127,6 +1127,11 @@ export const EN = {
   'payroll.sua.sheet.first_line':
     'Reconciliation sheet of the IMSS and INFONAVIT quotas of {period}: the quotas of the approved paychecks of the month, checked against the employer liability. It is NOT the SUA import file: the SUA does not import it.',
   // ---- end of MNE-001-929 ----
+  // ---- MNE-001-1222 (#1330): the IDSE batch says it is a draft ----
+  /** Printed in Spanish only: the first line of a delivered file. */
+  'payroll.idse.draft.first_line':
+    '{count, plural, one {DRAFT of # affiliation movement} other {DRAFT of # affiliation movements}} for the IMSS, for a person to review. It is NOT the upload file of the IDSE: its records do not follow the official layout of the IMSS, so do not upload it.',
+  // ---- end of MNE-001-1222 ----
   // ---- MNE-001-278 · the payroll CFDI's issuer and receiver from their own records (issue #92) ----
   // The refusal of a stamp with a party datum missing, its items, and the refusals of the two writers that
   // fill them. Commands, flags and the XML attributes are literals. `entity` is the entity's tax id, which
@@ -1825,12 +1830,25 @@ export const EN = {
   'assets.asset.category_create.without_lisr_rate':
     '"{name}" carries no LISR maximum rate: under base_depreciacion = tasa_lisr its assets deduct on their useful life, which can be faster than the law allows. If it is a deferred expense or charge of LISR art. 33, create it with --lisr-rate.',
   'help.asset.category.create.footer':
-    'The class writes no journal entry. Its assets are registered with asset create --category and depreciated or amortised by the monthly run; a class without --lisr-rate runs on its useful life under either base. Land, which is not depreciated, cannot be registered yet.\n' +
+    'The class writes no journal entry. Its assets are registered with asset create --category and depreciated or amortised by the monthly run; a class without --lisr-rate runs on its useful life under either base. A class created with --non-depreciable (land) has no life: its assets are registered and the run leaves them out.\n' +
     '\nExamples:\n' +
     '  A software licence amortised over 36 months:\n' +
     '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150\n' +
     '  The same class at the LISR art. 33 fr. III maximum (15 %), rehearsed:\n' +
-    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run',
+    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run\n' +
+    '  Land, which is not depreciated:\n' +
+    '    mnemosine asset category create Terrenos --non-depreciable --asset-account 1250 --accum-account 1290 --expense-account 6140',
+  // Part 2 · land (migration 401).
+  'help.asset.category.create.option.non_depreciable':
+    'land, which is not depreciated: the class and its assets carry no life, no tax rate and no MACRS class, and the monthly run leaves them out; it still names its three accounts',
+  /** `fields` lists what was typed: --life-months, --lisr-rate, … */
+  'error.VALIDATION_ERROR.asset.class_non_depreciable_with_life':
+    'A class created with --non-depreciable is land, which is not depreciated: it takes no {fields}. Nothing was written.',
+  /** `name` is the class, or the asset on `asset edit`; `fields` what was typed. */
+  'error.VALIDATION_ERROR.asset.non_depreciable_with_life':
+    '"{name}" is not depreciated (land): it takes no {fields}. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.non_depreciable_no_schedule':
+    'Asset {asset} is not depreciated (land): it has no useful life and no schedule to compute.',
   // ---- end of MNE-001-887 ----
   // ---- MNE-001-1028, part 1 · asset dispose --cfdi-uuid: the sale of an asset takes its price and VAT from its CFDI, once (issue #1069) ----
   'error.VALIDATION_ERROR.asset.dispose_cfdi_with_proceeds':
@@ -8846,6 +8864,12 @@ export const EN = {
     '{flags}: a pension_alimenticia takes none of them. They answer the CCPA Title III caps and the Pub 1494 exemption of a US order; the LFT sets no ceiling on a maintenance order, and the figure the judge wrote is the order. Leave them out. Nothing was written.',
   'error.VALIDATION_ERROR.payroll.maintenance_above_net':
     'The paycheck of {employee} is refused: its maintenance orders take {withheld} and it has {available} left after the taxes and every other deduction. The law sets no ceiling on a maintenance order (LFT arts. 97 fr. I and 110 fr. V), so it is not trimmed, and money that is not there cannot be withheld. Orders: {orders}. Check the amount filed against the order of the court, or archive the order that no longer applies. Nothing was written.',
+  // MNE-001-1221 (#1330): a Mexican net below zero.
+  'error.VALIDATION_ERROR.payroll.negative_net':
+    'The paycheck of {employee} is refused: it pays {income} and {count, plural, =0 {it takes no deduction} other {its deductions take {withheld}}}, so its net would be {net}. {count, plural, =0 {} other {Deductions, the largest first: {deductions}. }}A paycheck cannot pay less than zero, and no deduction is trimmed on its own. Lower or leave out the deduction that does not fit, or correct the perceptions, and calculate the run again. Nothing was written.',
+  /** One deduction: `type` is a stored code, and `amount` is money. */
+  'error.VALIDATION_ERROR.payroll.negative_net.item':
+    "{type, select, isr {ISR} imss_employee {IMSS quota of the worker} infonavit_credit {INFONAVIT credit} other {{type}}} {amount}",
   'payrun.type_unknown': 'expected one of {types}',
   // ==== end of I8b · payroll ====
   // ==== I8b · run-time strings by key, family report (MNE-001-807, issue #150) ====

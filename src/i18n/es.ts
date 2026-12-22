@@ -937,6 +937,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.sua.sheet.first_line':
     'Cédula de cotejo de las cuotas del IMSS y del INFONAVIT de {period}: las cuotas de los recibos aprobados del mes, cotejadas contra el pasivo patronal. NO es el archivo de importación del SUA: el SUA no lo importa.',
   // ---- end of MNE-001-929 ----
+  // ---- MNE-001-1222 (#1330): the IDSE batch says it is a draft; see en.ts ----
+  'payroll.idse.draft.first_line':
+    '{count, plural, one {BORRADOR de # movimiento afiliatorio} other {BORRADOR de # movimientos afiliatorios}} ante el IMSS, para que una persona lo revise. NO es el archivo de carga del IDSE: sus registros no siguen el formato oficial del IMSS, así que no lo subas.',
+  // ---- end of MNE-001-1222 ----
   // ---- MNE-001-278 · the payroll CFDI's issuer and receiver from their own records; see en.ts ----
   'error.VALIDATION_ERROR.payroll.cfdi_parties_missing':
     'El recibo {id} no se timbró: su CFDI de nómina necesita datos que no están registrados, y en su lugar no se ' +
@@ -1563,12 +1567,22 @@ export const ES: Record<keyof typeof EN, string> = {
   'assets.asset.category_create.without_lisr_rate':
     '"{name}" no lleva tasa máxima de la LISR: con base_depreciacion = tasa_lisr sus activos se deducen sobre su vida útil, que puede ser más rápido de lo que la ley permite. Si es un gasto o cargo diferido del art. 33 de la LISR, créala con --lisr-rate.',
   'help.asset.category.create.footer':
-    'La clase no escribe póliza. Sus activos se dan de alta con asset create --category y la corrida mensual los deprecia o amortiza; una clase sin --lisr-rate corre sobre su vida útil en cualquier base. Un terreno, que no se deprecia, todavía no se puede registrar.\n' +
+    'La clase no escribe póliza. Sus activos se dan de alta con asset create --category y la corrida mensual los deprecia o amortiza; una clase sin --lisr-rate corre sobre su vida útil en cualquier base. Una clase creada con --non-depreciable (terrenos) no tiene vida: sus activos se registran y la corrida los deja fuera.\n' +
     '\nEjemplos:\n' +
     '  Una licencia de software amortizada en 36 meses:\n' +
     '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150\n' +
     '  La misma clase a la tasa máxima del art. 33 fr. III de la LISR (15 %), ensayada:\n' +
-    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run',
+    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run\n' +
+    '  Terrenos, que no se deprecian:\n' +
+    '    mnemosine asset category create Terrenos --non-depreciable --asset-account 1250 --accum-account 1290 --expense-account 6140',
+  'help.asset.category.create.option.non_depreciable':
+    'terrenos, que no se deprecian: la clase y sus activos no llevan vida, tasa fiscal ni clase MACRS, y la corrida mensual los deja fuera; sigue nombrando sus tres cuentas',
+  'error.VALIDATION_ERROR.asset.class_non_depreciable_with_life':
+    'Una clase creada con --non-depreciable es de terrenos, que no se deprecian: no lleva {fields}. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.non_depreciable_with_life':
+    '"{name}" no se deprecia (terrenos): no lleva {fields}. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.non_depreciable_no_schedule':
+    'El activo {asset} no se deprecia (terrenos): no tiene vida útil ni calendario que calcular.',
   // ---- end of MNE-001-887 ----
   // ---- MNE-001-1028, part 1 · asset dispose --cfdi-uuid: the sale of an asset takes its price and VAT from its CFDI, once; see en.ts ----
   'error.VALIDATION_ERROR.asset.dispose_cfdi_with_proceeds':
@@ -7845,6 +7859,11 @@ export const ES: Record<keyof typeof EN, string> = {
     '{flags}: una pension_alimenticia no lleva ninguna. Contestan los topes del título III de la CCPA y la exención de la Pub 1494 de una orden estadounidense; la LFT no pone tope a la pensión alimenticia, y la cifra que escribió el juez es la orden. Quítalas. No se escribió nada.',
   'error.VALIDATION_ERROR.payroll.maintenance_above_net':
     'Se rechaza el recibo de {employee}: sus órdenes de pensión alimenticia retienen {withheld} y le quedan {available} después de los impuestos y de los demás descuentos. La ley no pone tope a la pensión alimenticia (LFT arts. 97 fr. I y 110 fr. V), así que no se recorta, y no se puede retener dinero que no existe. Órdenes: {orders}. Coteja el importe registrado con el oficio del juzgado, o archiva la orden que ya no aplica. No se escribió nada.',
+  // MNE-001-1221 (#1330): a Mexican net below zero; see en.ts.
+  'error.VALIDATION_ERROR.payroll.negative_net':
+    'Se rechaza el recibo de {employee}: paga {income} y {count, plural, =0 {no lleva ningún descuento} other {sus descuentos suman {withheld}}}, así que su neto sería {net}. {count, plural, =0 {} other {Descuentos, del mayor al menor: {deductions}. }}Un recibo no puede pagar menos de cero, y ningún descuento se recorta solo. Baja o quita el descuento que no cabe, o corrige las percepciones, y vuelve a calcular la corrida. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.negative_net.item':
+    '{type, select, isr {ISR} imss_employee {cuota obrera del IMSS} infonavit_credit {crédito INFONAVIT} other {{type}}} {amount}',
   'payrun.type_unknown': 'se esperaba uno de {types}',
   // ==== end of I8b · payroll ====
   // ==== I8b · run-time strings by key, family report (MNE-001-807, issue #150) ====

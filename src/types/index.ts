@@ -715,8 +715,11 @@ export interface FixedAsset {
   vendor_id: string | null;
   purchase_order: string | null;
   salvage_value: string;
-  useful_life_years: number;
-  useful_life_months: number;
+  /** NULL exactly when `non_depreciable` (401). */
+  useful_life_years: number | null;
+  useful_life_months: number | null;
+  /** MNE-001-887 · Land: no life, no run, no schedule (401). */
+  non_depreciable: boolean;
   /** Annual tax rate as a fraction, at most the class maximum (088). */
   tax_rate?: string | null;
   /** MNE-001-916 · The investment the tax schedule deducts when the law caps it (LISR art. 36 fr. II); NULL: the cost (396). */
