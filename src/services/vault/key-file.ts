@@ -9,8 +9,8 @@ import { SecretVaultError, zeroize } from './types.js';
 // MNE-001-969, part 1 of the plan in comment 7211504979 on #1080.
 // The key lives in its own file, OUTSIDE the data directory, so a
 // copied vault folder, database dump or backup opens nothing.
-// This module only creates and reads that file; the backend that
-// encrypts with it comes in part 2. Nothing uses it yet.
+// This module only creates and reads that file; local-file.ts is the
+// backend that encrypts with it.
 //
 // SECURITY: the refusals below are the whole point. It never
 // creates a key by itself, never overwrites one, never reads one
@@ -307,7 +307,7 @@ function within(child: string, parent: string): boolean {
 }
 
 /** Makes the new directory entry durable; best effort where unsupported. */
-function syncDir(dir: string): void {
+export function syncDir(dir: string): void {
   let fd: number | undefined;
   try {
     fd = fs.openSync(dir, fs.constants.O_RDONLY);
