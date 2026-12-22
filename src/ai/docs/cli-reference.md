@@ -108,7 +108,7 @@ Commands:
   diot                                   Mexican DIOT: build the month from paid transactions, check it, and export the working paper
   filing|declaracion                     Tax returns of the entity: the working papers behind them, and the record of those filed
   w2                                     The W-2 of each US worker: the annual wage and tax statement, prepared here and filed by a person
-  annual|anual                           The year of the entity for tax: the figures read off its filed annual return, and its income tax proposed at close
+  annual|anual                           The year of the entity: the figures read off its filed annual return, and its income tax and its counted inventory proposed at close
   ptu                                    The workers' share in profits (PTU, LFT art. 117-131)
   legal-parameter|parametro-legal        The figures of the law, each with the date it starts to rule and its official source
   inpc                                   The INPC series (consumer price index) that updates losses, investments and balances by inflation, with its base and source
@@ -8809,7 +8809,7 @@ Print the offending rows of one check (ids, amounts, dates) and the exact
 command that fixes it
 
 Arguments:
-  code                                     check code, one of: previous-period-closed, entries-posted, bank-reconciled, bank-variance-frozen, bank-items-overdue, bank-lines-unexplained, invoices-reviewed, fees-without-withholding, depreciation-posted, prepaid-amortized, deferred-revenue-recognized, benefits-accrued, fx-revalued, trial-balance, ledger-integrity, rep-parked, rep-missing, sat-agrupador-missing, ar-subledger-delta, ap-subledger-delta, withholding-accounts-layout, sat-census-missing, year-months-sealed, year-months-revalued-accrued, year-attestations-signed
+  code                                     check code, one of: previous-period-closed, entries-posted, bank-reconciled, bank-variance-frozen, bank-items-overdue, bank-lines-unexplained, invoices-reviewed, fees-without-withholding, depreciation-posted, prepaid-amortized, deferred-revenue-recognized, benefits-accrued, fx-revalued, trial-balance, ledger-integrity, rep-parked, rep-missing, sat-agrupador-missing, ar-subledger-delta, ap-subledger-delta, withholding-accounts-layout, sat-census-missing, year-months-sealed, year-months-revalued-accrued, year-attestations-signed, inventory-outflow-recorded
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -10691,17 +10691,19 @@ Examples:
 ```
 Usage: mnemosine annual|anual [options] [command]
 
-The year of the entity for tax: the figures read off its filed annual return,
-and its income tax proposed at close
+The year of the entity: the figures read off its filed annual return, and its
+income tax and its counted inventory proposed at close
 
 Options:
-  -h, --help      display help for command
+  -h, --help            display help for command
 
 Commands:
-  figure|cifra    Figures of a filed annual return that the provisional payments
-                  need
-  income-tax|isr  The income tax of the year (LISR art. 9, NIF D-4)
-  help [command]  display help for command
+  figure|cifra          Figures of a filed annual return that the provisional
+                        payments need
+  income-tax|isr        The income tax of the year (LISR art. 9, NIF D-4)
+  inventory|inventario  The inventory of the year, for an entity that does not
+                        keep it by item (NIF C-4)
+  help [command]        display help for command
 ```
 
 ### `mnemosine annual figure` (alias: cifra)
@@ -10812,6 +10814,56 @@ The deferred tax of the temporary differences (NIF D-4) is not proposed yet.
 Examples:
   See the income tax of 2026 without writing anything:
     mnemosine annual income-tax close --year 2026 --taxable-result 710000 --provisional-payments 150000 --source "annual computation 2026" --dry-run
+```
+
+### `mnemosine annual inventory` (alias: inventario)
+
+```
+Usage: mnemosine annual inventory|inventario [options] [command]
+
+The inventory of the year, for an entity that does not keep it by item (NIF C-4)
+
+Options:
+  -h, --help              display help for command
+
+Commands:
+  close|cerrar [options]  Propose the year-end adjustment to the counted
+                          inventory as a draft for review, from the count with
+                          its source
+  help [command]          display help for command
+```
+
+#### `mnemosine annual inventory close` (alias: cerrar)
+
+```
+Usage: mnemosine annual inventory close|cerrar [options]
+
+Propose the year-end adjustment to the counted inventory as a draft for review,
+from the count with its source
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <yyyy>                            fiscal year whose closing inventory was counted (YYYY)
+  --counted <amount>                       the inventory counted at year end, at cost, in the books' currency; zero if nothing was left
+  --source <text>                          where the figure was read: the count sheet and its valuation
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+The draft takes the inventory account (role inventario, 1140) to the count against cost of sales (role costo_ventas, 5100): below the books it is cost, above them it is inventory, and equal to them there is no draft.
+Nothing is posted: a person approves the draft in `mnemosine review`, and its entry lands in the year-end adjustment period (13). The approval is refused if the inventory account changed after the draft.
+The panel key inventory_period_end_method turns it off (no_adjustment). An entity whose items have movements is refused: it counts each item with `inventory count record`.
+
+Examples:
+  See the adjustment of 2026 without writing anything:
+    mnemosine annual inventory close --year 2026 --counted 120000 --source "count sheet of 31 December 2026" --dry-run
 ```
 
 ## `mnemosine ptu`

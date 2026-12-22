@@ -560,14 +560,14 @@ export const POLICY_CATALOG: PolicySpec[] = [
     impact:
       'Governs received CFDIs of merchandise. Perpetual: a CFDI from a vendor marked as a merchandise supplier, ' +
       'whatever its amount, and any CFDI at or above the capitalization threshold are held with inventory (1140) ' +
-      'among the answers; nothing reaches 1140 without a person, and no sale posts its cost yet. ' +
+      'among the answers; nothing reaches 1140 without a person. ' +
       'Periodic or no inventory control: a purchase from a vendor marked as a merchandise supplier posts to ' +
-      'cost of sales (5100) with no question, and inventory is not offered; the year-end adjustment to the ' +
-      'counted inventory is not posted yet. A vendor not marked keeps its expense account under all three. ' +
+      'cost of sales (5100) with no question, and inventory is not offered. No sale posts its cost under any of ' +
+      'the three: `annual inventory close` drafts the year-end adjustment to the counted inventory. A vendor not marked keeps its expense account under all three. ' +
       '`inventory item create` gives an entity an item only under perpetual inventories (item-service.ts).',
     options: [
       // #1508: no option promises what nothing posts. The cost of a sale is #1464's; the
-      // year-end adjustment to the count is MNE-001-884's.
+      // year-end adjustment to the count is a draft of `annual inventory close` (MNE-001-884).
       {
         value: 'perpetuos',
         label: 'Perpetual (LISR art. 76 fr. XIV): merchandise purchases are offered to inventory (1140); the cost of a sale is not posted yet',
@@ -576,7 +576,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
         value: 'periodico',
         label:
           'Periodic (RLISR art. 83, only for the activities of RMF rule 3.3.3.2): a purchase from a vendor marked as a ' +
-          'merchandise supplier goes to cost of sales (5100) as a purchase of the year; the year-end adjustment to the count is not posted yet',
+          'merchandise supplier goes to cost of sales (5100) as a purchase of the year; `annual inventory close` drafts the year-end adjustment to the count',
       },
       {
         value: 'directo',
@@ -596,7 +596,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'On perpetual inventories I hold each invoice from a vendor marked as a merchandise supplier, and each one at ' +
       'or above the capitalization threshold, with inventory among its answers. On periodic inventories or none, a ' +
       'purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100). I do not post the cost ' +
-      'of a sale or the year-end adjustment to the count yet.',
+      'of a sale: at year end, `annual inventory close` leaves the adjustment to the count as a draft.',
     ifSkipped:
       'I run on perpetual inventories: an invoice from a vendor marked as a merchandise supplier, or one at or above ' +
       'the capitalization threshold, is held with inventory among its answers, and nothing reaches inventory until ' +
@@ -633,6 +633,31 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'Each item you create takes the formula answered here and keeps it. A LIFO answer I refuse, naming the norm.',
     ifSkipped: 'Each item is created under the weighted average.',
     priority: 26,
+  },
+  {
+    // MNE-001-884 (#1464) · What the year end does with the inventory counted
+    // when no item keeps it. Reader: `proposeYearEndCount`
+    // (inventory/year-end-count.ts), once for each `annual inventory close`.
+    key: 'inventory_period_end_method',
+    textKey: 'inventory_period_end_method',
+    category: 'contable',
+    question: 'At year end, does the inventory account go to the counted inventory, for an entity that does not keep its inventory by item?',
+    impact:
+      'Governs `annual inventory close`, which year-end-count.ts serves; it reads this key once for each run. With "counted_adjustment_draft" the command takes the inventory counted at year end, with its source, and leaves one draft for `mnemosine review` that brings the inventory account (1140) to the count against cost of sales (5100), in either direction, under every answer to lleva_inventarios; approved, it posts into period 13. With "no_adjustment" the command refuses and leaves nothing. Under both, the checklist of the last period of the year warns when 1140 was charged in the year and credited nothing. An entity whose items have movements is refused under both: its count is per item.',
+    options: [
+      { value: 'counted_adjustment_draft', label: 'A draft that brings inventory to the count against cost of sales, for a person to approve' },
+      { value: 'no_adjustment', label: 'No adjustment from this system: the firm books the count by hand' },
+    ],
+    defaultValue: 'counted_adjustment_draft',
+    defaultRationale:
+      'NIF C-4, as the registry manual of this system summarises it, charges cost of sales and credits the inventory for what is sold, and IAS 2, as the IFRS manual of this system carries it, takes the carrying amount of what is sold to cost of sales in the period of its revenue. Without items no sale posts that cost, so the year ends with purchases that are all inventory or all cost; the count at year end gives the cost as a whole. A draft that a person approves states it without posting anything unreviewed, the conservative option of ADR-0006. "no_adjustment" is for a firm that books the count by hand.',
+    whyAsking:
+      'Without an inventory kept by item I cannot know what was sold at cost: only the count at year end says it. Some firms give me the count and review my draft; others book that adjustment themselves.',
+    whatIDo:
+      'With "counted_adjustment_draft" I turn the count you give me into one draft and post nothing. With "no_adjustment" I refuse the command and the adjustment is yours.',
+    ifSkipped:
+      'When you give me the year-end count I leave its adjustment as a draft for review; nothing posts without a person.',
+    priority: 27,
   },
   {
     key: 'cfdi_periodo_cerrado',

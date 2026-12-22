@@ -279,6 +279,8 @@ Activo → Totalmente Depreciado
 
 ## Control de Inventarios
 
+> **Qué hace hoy (MNE-001-884).** Ninguna venta postea su costo de ventas y nadie escribe capas: los métodos y las capas de esta sección todavía no operan, y UEPS no lo admite la NIF C-4. Al cierre del ejercicio, `mnemosine annual inventory close --year <año> --counted <importe> --source "<hoja de conteo>"` deja un borrador que lleva inventarios (1140) al inventario contado contra costo de ventas (5100), y una persona lo aprueba en `mnemosine review`.
+
 ### Registro de artículos
 
 - Cada artículo de inventario tiene un código, nombre, método de costeo, y cuentas contables asignadas (inventario, costo de ventas, ingresos)
@@ -626,7 +628,7 @@ El sistema genera automáticamente el código de verificación para cada póliza
 | **Cuentas por Pagar** | Proveedores, facturas de compra, aprobación, programación de pagos, descuentos por pronto pago |
 | **Bancos** | Importación automática, conciliación inteligente con IA, sesiones de conciliación |
 | **Activos Fijos** | 6 métodos de depreciación, depreciación automática mensual, seguimiento físico |
-| **Inventarios** | 4 métodos de costeo (PEPS, UEPS, promedio, identificación específica), capas de inventario |
+| **Inventarios** | Catálogo de artículos y ajuste de fin de año al inventario contado, como borrador |
 | **Cierre** | Cierre suave y duro, lista de verificación automática, pólizas de cierre del ejercicio |
 | **Reportes** | Balanza, balance general, estado de resultados, flujo de efectivo, mayor general, antigüedad |
 | **Ingesta XML** | Upload de CFDIs de proveedores, validación SAT, reglas de enrutamiento automático, procesamiento por lotes |

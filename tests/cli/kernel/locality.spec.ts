@@ -227,6 +227,8 @@ describe('the locality baseline', () => {
       'inventory item create': local({ remote: 'server' }),
       'inventory item list': local({ remote: 'server', file_outputs: ['output'] }),
       'inventory item show': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-884: it writes one draft in the database, and takes no file.
+      'annual inventory close': local({ remote: 'server' }),
       // MNE-001-849: a new leaf declares its locality. It only writes the database, and takes no file.
       'ptu accrue': local({ remote: 'server' }),
       init: local({ interactive: true }),

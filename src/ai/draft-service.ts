@@ -16,6 +16,7 @@ import {
   payRunPaymentOfDraft,
 } from '../services/payroll/common/pay-run-entry-link.js';
 import { yearEndPeriodOfDraft } from '../services/accruals/income-tax-provision-link.js';
+import { yearEndCountPeriodOfDraft } from '../services/inventory/year-end-count-link.js';
 import { assetOfDisposalDraft, closeDisposedAsset, type DisposalSale } from '../services/assets/asset-disposal-link.js';
 import { closeCancelledSchedule, scheduleOfCancellationDraft } from '../services/accruals/schedule-cancellation-link.js';
 import {
@@ -895,8 +896,11 @@ async function approveDraftInternal(
     const paidRunId = payRunId ? null : payRunPaymentOfDraft(draft);
     // MNE-001-300: the year's income tax (also read from the STORED payload)
     // is a year-end adjustment: December 31 alone would pick December, so its
-    // entry names period 13 and is typed adjusting.
-    const yearEndPeriodId = await yearEndPeriodOfDraft(client, ctx.entityId, draft);
+    // entry names period 13 and is typed adjusting. MNE-001-884: so is the
+    // year-end count of the inventory, refused if it no longer lands on the count.
+    const yearEndPeriodId =
+      (await yearEndPeriodOfDraft(client, ctx.entityId, draft)) ??
+      (await yearEndCountPeriodOfDraft(client, { tenantId: ctx.tenantId, entityId: ctx.entityId }, draft, approvedPayload));
 
     const entry = await createJournalEntry(
       ctx.entityId,

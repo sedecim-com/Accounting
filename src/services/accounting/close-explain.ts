@@ -14,6 +14,7 @@ import {
   staleOpenings,
   yearMonthGaps,
 } from './period-close.js';
+import { inventoryWithoutOutflow } from '../inventory/year-end-count-link.js';
 import { missingYearCloseAttestations, SOURCE_OF_ATTESTATION } from './year-close-attestations.js';
 import { MAPPING_SCHEMES } from './account-service.js';
 import { censusWithholdingLayout, describeWithholdingPlan, needsSync } from './withholding-accounts.js';
@@ -104,6 +105,8 @@ export const REMEDIO_DE: Readonly<Record<CloseCheckCode, string>> = {
     '(or answer fx_revaluation_missing_at_close or benefit_accrual_missing_at_close with mnemosine pending)',
   'year-attestations-signed':
     'mnemosine closing attestation record <kind> <year> --text <statement>  (or answer the policy year_seal_attestations with mnemosine pending)',
+  'inventory-outflow-recorded':
+    'mnemosine annual inventory close --year <year> --counted <amount> --source <text>  (then approve its draft in mnemosine review)',
 };
 
 export interface OpcionesDeExplicacion {
@@ -560,6 +563,12 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
   'year-attestations-signed': async (entityId, periodId) => {
     const missing = await missingYearCloseAttestations(entityId, periodId);
     return { total: missing.length, renglones: missing.map((kind) => ({ kind, source: SOURCE_OF_ATTESTATION[kind] })) };
+  },
+  // Mirror of check 11c (MNE-001-884): the inventory account and what the year charged it.
+  'inventory-outflow-recorded': async (entityId, periodId) => {
+    const t = await query<{ tenant_id: string }>('SELECT tenant_id FROM legal_entities WHERE id = $1', [entityId]);
+    const found = await inventoryWithoutOutflow(entityScope(t.rows[0].tenant_id, entityId), periodId);
+    return found ? { total: 1, renglones: [{ ...found, credits: '0.00' }] } : { total: 0, renglones: [] };
   },
 
   'ar-subledger-delta': (entityId, periodId) => subledgerRows(entityId, periodId, 'ar-subledger-delta'),

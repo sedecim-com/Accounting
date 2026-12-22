@@ -6682,6 +6682,30 @@
     },
     {
       "class": "policy-key",
+      "where": "inventory_period_end_method",
+      "es": "inventory_period_end_method",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-884, #1464): what the year end does with the inventory counted when no item keeps it."
+    },
+    {
+      "class": "policy-value",
+      "where": "inventory_period_end_method/counted_adjustment_draft",
+      "es": "counted_adjustment_draft",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: one draft takes the inventory account to the count against cost of sales."
+    },
+    {
+      "class": "policy-value",
+      "where": "inventory_period_end_method/no_adjustment",
+      "es": "no_adjustment",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the command refuses, and the firm books the count by hand."
+    },
+    {
+      "class": "policy-key",
       "where": "asset_disposal_month_depreciation",
       "es": "asset_disposal_month_depreciation",
       "en": null,
