@@ -314,7 +314,8 @@ router.post(
     // reverseJournalEntry enforces the guards this route used to lack:
     // only posted entries, at most one reversal, atomic linkage; and, as
     // /void does, it refuses a document's entry with 422
-    // DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR, naming the document's command (MNE-001-952).
+    // DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR, naming the document's command (MNE-001-952),
+    // and an imported entry to its importer while segregation is enforced (MNE-001-1186).
     const reversalEntry = await reverseJournalEntry(req.params.id, req.user!.user_id, {
       reversalDate: reversal_date,
     });
