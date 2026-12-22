@@ -95,7 +95,7 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
   {
     code: '1165', name: 'IEPS Acreditable', account_type: 'asset',
     normal_balance: 'debit', fs_category: 'current_assets', parent: '1100',
-    description: 'Solo para contribuyentes de IEPS; si no lo es, el IEPS es parte del costo.',
+    description: 'IEPS of paid bills, creditable. Only for a taxpayer of the IEPS; for everybody else it is part of the cost.',
   },
   {
     // MNE-001-496 (#694) · Where the IEPS of a received bill waits until it is
