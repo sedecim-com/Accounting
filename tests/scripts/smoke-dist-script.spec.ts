@@ -156,3 +156,19 @@ describe('docker/Dockerfile', () => {
     expect(dockerfile.match(/^RUN npm ci( --omit=dev)?$/gm)).toEqual(['RUN npm ci', 'RUN npm ci --omit=dev']);
   });
 });
+
+describe('npm run build', () => {
+  it('starts from an empty dist: what another version left there is gone (MNE-001-1218)', () => {
+    const dir = scratchRepo(['dist/database/migrations/999_newer.sql']);
+    const { build } = (JSON.parse(read('package.json')) as { scripts: Record<string, string> }).scripts;
+    // The two halves are stand-ins: what is under test is the line that chains them.
+    const half = (name: string): string => `node -e "require('node:fs').mkdirSync('dist/${name}', { recursive: true })"`;
+    fs.writeFileSync(
+      path.join(dir, 'package.json'),
+      JSON.stringify({ scripts: { build, 'build:web': half('web'), 'build:api': half('api') } }),
+    );
+    const r = spawnSync('npm', ['run', '--silent', 'build'], { cwd: dir, encoding: 'utf8', timeout: 30_000 });
+    expect(r.status, r.stderr).toBe(0);
+    expect(fs.readdirSync(path.join(dir, 'dist')).sort()).toEqual(['api', 'web']);
+  });
+});

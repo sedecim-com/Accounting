@@ -2631,6 +2631,24 @@ export const ES: Record<keyof typeof EN, string> = {
     'Rechazar el archivo hasta que cada una tenga un pago registrado con su rastro',
   'policy.anexo24_voucher_money_without_trace.option.warn':
     'Entregar el archivo sin nodo de pago y listar las pólizas',
+  'policy.anexo24_debit_card_method.question':
+    'Un pago a proveedor o un cobro a cliente con tarjeta de débito entra al archivo de pólizas del Anexo 24: ¿qué código de c_MetPagos declara?',
+  'policy.anexo24_debit_card_method.impact':
+    'Decide el MetPagoPol del nodo OtrMetodoPago de cada pago y cada cobro con tarjeta de débito en `e-accounting voucher generate`; polizas-service.ts la lee una vez por archivo. Sólo cambia el código: el nodo, su beneficiario, RFC e importe son los mismos, y todo otro método conserva su código (tarjeta de crédito 04, efectivo 01). No se contabiliza nada.',
+  'policy.anexo24_debit_card_method.rationale':
+    'El apartado H del Anexo 24 de la RMF 2026 («Catálogo de métodos de pago») no tiene clave para la tarjeta de débito: 03 es «Transferencia», 04 «Tarjetas de crédito», 07 «Tarjetas digitales» y 99 «Otros». 99 no afirma nada sobre el instrumento, así que es la respuesta conservadora (ADR-0006) y lo que el archivo declaraba antes de esta clave. 04 no se ofrece: declararía una tarjeta de crédito. La LISR art. 27 fr. III nombra la tarjeta de débito entre las formas de pagar por encima de 2,000.00; el código no cambia eso, sólo describe el pago ante la autoridad.',
+  'policy.anexo24_debit_card_method.why':
+    'El catálogo del SAT para el archivo de pólizas no tiene tarjeta de débito. Unos despachos la declaran como transferencia, porque el dinero sale de la cuenta; otros como tarjeta digital; «Otros» no afirma ninguna de las dos.',
+  'policy.anexo24_debit_card_method.what':
+    'Pongo tu código en el MetPagoPol de cada pago y cada cobro con tarjeta de débito del archivo de pólizas, y dejo todo otro método como está.',
+  'policy.anexo24_debit_card_method.if_skipped':
+    'Declaro 99 (Otros).',
+  'policy.anexo24_debit_card_method.option.99':
+    'Otros (99): la clave residual, que no nombra instrumento',
+  'policy.anexo24_debit_card_method.option.03':
+    'Transferencia (03): la tarjeta saca los fondos de la cuenta',
+  'policy.anexo24_debit_card_method.option.07':
+    'Tarjetas digitales (07)',
 
   'policy.chart_parent_child_coherence.question':
     '¿Una subcuenta puede estar en una sección de los estados distinta de la de su cuenta padre?',
@@ -6035,6 +6053,21 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.backup.restore.previous_intact':
     'La base anterior sigue intacta: apuntar la aplicación a la nueva es un acto aparte.',
   'platform.backup.restore.check_first': 'Compruébala antes: mnemosine backup verify {file} --restore',
+  'platform.backup.restore.text_order_kept': 'Guarda y ordena el texto como la base de la que salió: {order}',
+  'platform.backup.restore.text_order_unknown':
+    'El archivo no dice cómo ordenaba el texto su origen: la base nueva lo ordena con {collation}.',
+  'platform.backup.restore.text_order_refused':
+    'Este servidor no tiene un orden del texto como el del origen ({order}), así que la base nueva lo ordena con {collation}. PostgreSQL dijo: {reason}',
+  'platform.backup.restore.not_ready':
+    '{database} AÚN NO ESTÁ LISTA PARA USARSE. Falta esto, en este orden, desde la carpeta del programa; psql se corre como administrador de PostgreSQL (sudo -u postgres psql):',
+  'platform.backup.restore.step_roles':
+    'Dar al programa sus roles y permisos. APP_PW y OWNER_PW son las contraseñas que mnemosine_app y mnemosine_owner tienen HOY, en .env: esto las vuelve a fijar.',
+  'platform.backup.restore.step_owner': 'Pasar a mnemosine_owner lo que creó {role}.',
+  'platform.backup.restore.step_env': 'Con el programa detenido, nombrar {database} en estas variables de .env: {variables}.',
+  'platform.backup.restore.step_isolation': 'Aplicar las políticas de aislamiento, aunque no haya migraciones pendientes.',
+  'platform.backup.restore.step_doctor': 'Comprobarla, antes de arrancar el programa.',
+  'platform.backup.restore.step_backup_role':
+    'Borrar {database} y restaurar de nuevo con un rol hecho para respaldos en BACKUP_DATABASE_URL; docs/wiki/Production-install.md lo crea. PostgreSQL no deja que {role}, el superusuario con el que se instaló, pase a otro lo que crea.',
 
 
   'platform.audit.user_not_found':
@@ -7841,6 +7874,39 @@ export const ES: Record<keyof typeof EN, string> = {
   'report.equity.ties': 'El capital final {closing} es el capital del balance general al {date}.',
   'report.equity.untied': 'El estado no amarra: capital final {closing} contra el capital del balance general {equity} al {date}, una diferencia de {difference}. Corre `mnemosine report balance-sheet show --as-of {date}` y `mnemosine entry check` antes de confiar en cualquiera de los dos.',
   // ---- end of MNE-001-871 ----
+  // ---- MNE-001-874 · the statements tied to each other, tie-out-command.ts (issue #1067) ----
+  'report.title.statement_ties': 'Amarres entre los estados financieros',
+  'tie_out.tie.profit_cash_flow': 'Utilidad del periodo en el flujo',
+  'tie_out.tie.profit_balance_sheet': 'Utilidad del ejercicio en el balance',
+  'tie_out.tie.cash_change': 'Variación del efectivo',
+  'tie_out.tie.closing_equity': 'Capital contable final',
+  'tie_out.tie.trial_balance': 'Cargos y abonos de la balanza',
+  'tie_out.source.income_statement': 'Estado de resultados',
+  'tie_out.source.balance_sheet': 'Balance general',
+  'tie_out.source.cash_flow_statement': 'Estado de flujos de efectivo',
+  'tie_out.source.cash_accounts': 'Cuentas de efectivo en el mayor',
+  'tie_out.source.equity_statement': 'Estado de cambios en el capital contable',
+  'tie_out.source.trial_balance_debits': 'Total de cargos',
+  'tie_out.source.trial_balance_credits': 'Total de abonos',
+  'tie_out.status.ties': 'amarra',
+  'tie_out.status.differs': 'NO AMARRA',
+  'tie_out.status.not_applicable': 'no aplica',
+  'tie_out.reason.nothing_posted': 'no hay pólizas contabilizadas del {since} al {until}, así que no hay qué comparar',
+  'tie_out.reason.no_balance': 'el balance general al {until} no tiene ningún saldo, así que no hay qué comparar',
+  'tie_out.reason.cash_flow_method_direct': 'la política `flujo_efectivo_metodo` pide el método directo, que no está construido, así que esta entidad no tiene estado de flujos que comparar',
+  'tie_out.reason.no_fiscal_year': 'esta entidad no tiene un ejercicio que llegue al {until}, así que su balance general no muestra el resultado de un ejercicio',
+  'tie_out.reason.closing_counted_in_income_statement': 'la política `informes_asientos_de_cierre` cuenta los asientos de cierre en el estado de resultados, así que después del cierre ya no imprime la utilidad del ejercicio',
+  'tie_out.reason.result_not_shown_apart': 'el ejercicio del {since} al {until} está cerrado y el balance general no muestra su resultado por separado: {amount} del resultado pasó a otro capital, o vino de otro ejercicio',
+  'tie_out.not_applicable': '{tie}: no aplica, porque {reason}.',
+  'tie_out.differs': '{tie}: {statement} dice {amount} y {against} dice {against_amount}, una diferencia de {difference}.',
+  'tie_out.failed': '{count, plural, one {# amarre entre los estados no casa} other {# amarres entre los estados no casan}}: {ties}. No se corrigió nada.',
+  'tie_out.summary': 'Casan {held} de {total} amarres{inapplicable, plural, =0 {} one {; # no aplica y no se comparó} other {; # no aplican y no se compararon}}.',
+  'tie_out.period_required': 'Los amarres entre los estados cubren un periodo. Pasa --period <expr>, o --since y --until juntos.',
+  'tie_out.range_reversed': 'El rango termina ({end}) antes de empezar ({start}).',
+  'tie_out.scope_not_built': 'El alcance "{scope}" de tie-out check todavía no está construido: no se comparó nada. El que está construido es "{built}".',
+  'tie_out.scope_unknown': '"{scope}" no es un alcance de tie-out check: no se comparó nada. El que está construido es "{built}".',
+  'tie_out.scope_subledger_remedy': 'Ese auxiliar contra su cuenta de control: mnemosine {command}',
+  // ---- end of MNE-001-874 ----
   'report.trial_balance.level_invalid': '--level tiene que ser un número entero de 1 o más; llegó "{value}".',
   'report.trial_balance.sat_mismatch': 'SaldoIni + Debe - Haber no da SaldoFin en {count, plural, one {# cuenta} other {# cuentas}}: {accounts}',
   'report.trial_balance.footing': 'Cargos {debits}   Abonos {credits}   ({count, plural, one {# cuenta} other {# cuentas}})',
@@ -8823,6 +8889,16 @@ export const ES: Record<keyof typeof EN, string> = {
     '    mnemosine statement equity show --since 2026-07-01 --until 2026-12-31 --format csv',
   'help.statement.equity.show.description':
     'Imprime los cambios en el capital contable de un periodo: capital contribuido, reservas, resultados acumulados, resultado del ejercicio y ORI, del saldo inicial al final, y sale con 4 cuando el saldo final no es el capital del balance general',
+  'help.tie_out.description': 'Amarres entre cifras que tienen que ser la misma: los estados financieros entre sí',
+  'help.tie_out.check.option.scope': 'qué se amarra; {built} es el único alcance construido',
+  'help.tie_out.check.footer':
+    'Ejemplos:\n' +
+    '  Todos los amarres entre los estados del ejercicio:\n' +
+    '    mnemosine tie-out check --scope statements --period FY2026\n' +
+    '  Un mes, y que salga con 4 también cuando un amarre no aplica:\n' +
+    '    mnemosine tie-out check --scope statements --period 2026-07 --strict',
+  'help.tie_out.check.description':
+    'Compara las cifras que los estados financieros comparten, cada una con sus dos importes y su diferencia: la utilidad en resultados, balance y flujo, la variación del efectivo, el capital final, y los cargos y abonos de la balanza; sale con 4 y nombra el amarre cuando uno no casa',
   'help.depreciation.description': 'La corrida mensual de depreciación: calcularla, revisarla y luego contabilizarla',
   'help.depreciation.run.description':
     'Calcula la corrida del periodo y la muestra activo por activo — no escribe ni contabiliza nada',
@@ -8906,6 +8982,9 @@ export const ES: Record<keyof typeof EN, string> = {
     '{asset}: su venta del {sale_date} con el CFDI {cfdi} ({vat} de IVA, póliza {sale_entry}) se deshizo con `asset restore` el {restore_date} (póliza {restore_entry}). Con {key} = sale_month este papel ya no la cuenta: si la declaración de este mes se presentó con ella, necesita una complementaria (CFF art. 32). El mayor la conserva en este mes, y el cotejo lo nombra.',
   'filing.workpaper.asset_sale.finding_undone_restore_month':
     '{asset}: `asset restore` del {restore_date} (póliza {restore_entry}) deshizo su venta del {sale_date} con el CFDI {cfdi} ({vat} de IVA). Con {key} = sale_month este papel no saca nada: el mes de la venta ya no la cuenta. El mayor la sacó de la 2120 con la restauración, y el cotejo lo nombra.',
+  // MNE-001-1062 · IVA-WP-ASSET-SALE-CFDI-OTHER-MONTH; see en.ts
+  'filing.workpaper.asset_sale.finding_cfdi_other_month':
+    '{asset}: este papel cuenta el IVA de su venta, {vat}, en {counted_in}, el mes de su baja ({sale_date}, póliza {sale_entry}), y su CFDI {cfdi} tiene fecha {cfdi_date}. Ese IVA se causa cuando se cobra el precio (LIVA arts. 1o.-B y 11), no en la fecha del CFDI: revisa qué día se cobró. Si fue en {counted_in}, no hay nada que corregir. Si fue en otro mes, el IVA es de la declaración de ese mes y este papel no lo mueve: decláralo allá y no aquí, con una complementaria del mes que ya se haya presentado (CFF art. 32).',
   // ==== end of MNE-001-909 ====
   // ==== Decision review #1505 · the provisional ISR leaves out the book gain on an asset sale ====
   'filing.workpaper.isr.finding_asset_sale_fiscal_gain':
@@ -10794,7 +10873,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.payment.create.argument.bill': 'número propio, folio del proveedor o id',
   'help.payment.create.option.amount': 'importe, en la moneda del documento',
   'help.payment.create.option.date': 'fecha valor (AAAA-MM-DD); por omisión, hoy',
-  'help.payment.create.option.method': 'forma de pago, una de: cash, check, ach, wire, spei, credit_card, other',
+  'help.payment.create.option.method': 'forma de pago, una de: cash, check, ach, wire, spei, credit_card, debit_card, other',
   'help.payment.create.option.bank':
     'nombre o id de la cuenta bancaria; sin ella se usa la cuenta con el rol `banco` de la entidad',
   'help.payment.create.option.json': 'salida en JSON',
@@ -11897,6 +11976,123 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count} de {total, plural, one {# entidad} other {# entidades}} no {count, plural, one {tiene} other {tienen}} filas en {table} ({list}) — {breaks}',
   'doctor.lookup.ok': '{rows, plural, one {# fila} other {# filas}} en {entities, plural, one {# entidad} other {# entidades}}',
   // ==== end of doctor's setup checks by key, part 2 ====
+  // ==== doctor's operation checks speak by key (MNE-001-1169, issue #1367, part 3 of MNE-001-813); see en.ts ====
+  'doctor.transport.provider': 'proveedor {provider}',
+  'doctor.transport.route': '{route, select, tunnel {por túnel SSH} local {local} other {directa}}',
+  'doctor.transport.clear': '{connection} — las credenciales y los datos viajan en claro',
+  'doctor.transport.clear_fix': 'Define DATABASE_SSL_MODE=verify-full',
+  'doctor.transport.unverified': '{connection} — cifra pero NO verifica el certificado',
+  'doctor.transport.unverified_fix': 'Define DATABASE_SSL_MODE=verify-full (o verify-ca detrás de un túnel)',
+  'doctor.tenant_isolation.off': 'la RLS no está habilitada en ninguna tabla',
+  'doctor.tenant_isolation.off_fix': '{command} (vuelve a aplicar src/database/rls-policies.sql)',
+  'doctor.tenant_isolation.bypassed':
+    'RLS habilitada en {count, plural, one {# tabla} other {# tablas}}, pero el rol "{role}" la ignora ({attribute})',
+  'doctor.tenant_isolation.bypassed_fix': 'Conéctate como mnemosine_app: ver scripts/provision-roles.sql',
+  'doctor.tenant_isolation.ok':
+    'RLS habilitada en {count, plural, one {# tabla} other {# tablas}}, y el rol "{role}" está sujeto a sus políticas',
+  'doctor.pending_work.none': 'nada en cola',
+  'doctor.pending_work.drafts': '{count, plural, one {# borrador} other {# borradores}}',
+  'doctor.pending_work.questions': '{count, plural, one {# pregunta} other {# preguntas}}',
+  'doctor.pending_work.external_ops': '{count, plural, one {# operación externa} other {# operaciones externas}}',
+  'doctor.credentials.none': 'ninguna cargada (no hace falta para operar)',
+  'doctor.credentials.none_fix': '{command}  (sólo si vas a descargar del SAT)',
+  'doctor.credentials.expired': '{count, plural, one {# cargada, y YA VENCIÓ} other {# cargadas, y la primera YA VENCIÓ}}',
+  'doctor.credentials.expired_fix': 'Renueva la e.firma en el SAT y vuelve a cargarla: {command}',
+  'doctor.credentials.expiring':
+    '{count, plural, one {# cargada, vence en} other {# cargadas, la primera vence en}} {days, plural, one {# día} other {# días}}',
+  'doctor.credentials.expiring_fix': 'Renueva la e.firma en el SAT antes de esa fecha',
+  'doctor.credentials.ok': '{count, plural, one {# vigente} other {# vigentes}}',
+  'doctor.contalink_key.unset': 'CONTALINK_API_KEY no está definida',
+  'doctor.contalink_key.unread':
+    'CONTALINK_API_KEY está definida, pero la {issue} la retiró y no se lee: cada entidad necesita su propia llave',
+  'doctor.contalink_key.unread_fix': '{command}  (opción 1, por entidad), y después quita CONTALINK_API_KEY de .env',
+  'doctor.xsd_validator.ok': 'libxml versión {version}',
+  'doctor.xsd_validator.missing':
+    'xmllint no está en el PATH: ningún archivo del Anexo 24 se puede comprobar contra el XSD del SAT, así que ' +
+    '`e-accounting catalog generate`, `balance generate`, `voucher generate` y `subledger generate` ' +
+    'no dan nada por entregable y los comandos de sellado se niegan',
+  'doctor.xsd_validator.missing_fix': 'instala libxml2-utils (apt, apk) o libxml2 (Homebrew), y vuelve a correr {command}',
+  'doctor.reopened_periods.none': 'ninguno quedó abierto',
+  'doctor.reopened_periods.open':
+    '{count, plural, one {# periodo reabierto que no se volvió a cerrar — es} other {# periodos reabiertos que no se volvieron a cerrar — el primero es}} {period} de {entity}. ' +
+    'Un periodo que se queda abierto admite pólizas que descuadrarían un cierre ya presentado.',
+  'doctor.guarantee_triggers.none': 'ningún disparador de garantía sellado: la migración 058 no ha corrido en esta base',
+  // ==== end of doctor's operation checks by key, part 3 ====
+  // ==== doctor's model provider speaks by key (MNE-001-1170, issue #1367, part 4 of MNE-001-813); see en.ts ====
+  'doctor.model_provider.trial_default':
+    'en la prueba alojada de NVIDIA ({host}), que registra lo que recibe: nunca con datos de un cliente',
+  'doctor.model_provider.trial_chain':
+    'la cadena de failover nombra a {links}, en la prueba alojada de NVIDIA ({host}); un failover nunca entra ahí',
+  'doctor.model_provider.trial_fix': 'Para trabajo de clientes elige otro proveedor: {command}',
+  'doctor.model_provider.config_fix': 'Corrige {file}',
+  'doctor.model_provider.unknown_default': 'el proveedor por omisión "{name}" no existe',
+  'doctor.model_provider.unknown_default_fix': '{command}  (elige uno que exista)',
+  'doctor.model_provider.refused_fix':
+    'Nombra en api_key_env la variable de la llave del propio proveedor, definida en tu shell o en ~/.mnemosine/.env' +
+    '{alternative, select, yes {, o usa --provider {ready}} other {}}',
+  'doctor.model_provider.pair_fix': 'Si le confías {variable} a {host}: {command}',
+  'doctor.model_provider.unbindable_fix':
+    'Pide a quien mantiene {file} que apunte providers.{name}.api_key_cmd a un script dentro del proyecto, ' +
+    'corrido directo o con sh/bash/node/python, o a un comando fuera de él',
+  'doctor.model_provider.never_fix': 'Define {name} en ~/.mnemosine/config.json, donde "project_helpers" es "never"',
+  'doctor.model_provider.unapproved_fix': 'Lee providers.{name}.api_key_cmd en {file}; si confías en él: {command}',
+  'doctor.model_provider.missing':
+    '{name} necesita {variable} y no está definida{hidden, select, yes {; el {variable}= vacío de ./.env tapa ~/.mnemosine/.env} other {}}',
+  'doctor.model_provider.missing_fix':
+    'Define {variable} en tu shell o en ~/.mnemosine/.env{located, select, yes { (se obtiene en {where})} other {}}' +
+    '{alternative, select, yes {, o usa --provider {ready}} other {}}',
+  'doctor.model_provider.keyless_fix':
+    'Si {named, select, yes {{endpoint}} other {su endpoint}} necesita credencial, dale al perfil un api_key_env o un api_key_cmd',
+  'doctor.model_provider.folder_key_fix':
+    'Guarda tu propia llave en tu shell o en ~/.mnemosine/.env y quita {variable} de ./.env',
+  'doctor.model_provider.folder_routing_fix':
+    'Si necesitas {variables}, defínelo en tu shell o en ~/.mnemosine/.env, y quítalo de ./.env',
+  // ==== end of doctor's model provider by key, part 4 ====
+  // ==== doctor's memory and unreachable capability speak by key (MNE-001-1171, issue #1367, part 5 of MNE-001-813); see en.ts ====
+  'doctor.orphaned_capability.no_source':
+    'aquí no hay árbol de fuentes: esta verificación lee el repositorio, no la instalación',
+  'doctor.orphaned_capability.none':
+    '{tables, plural, one {# tabla} other {# tablas}} y {exports, plural, one {# función exportada} other {# funciones exportadas}}, ' +
+    'todo alcanzable{watched, select, yes { o ya vigilado} other {}}',
+  'doctor.orphaned_capability.figures':
+    '{count, plural, one {# que alimenta} other {# que alimentan}} una cifra sin que nadie avise que está vacía ({list})',
+  'doctor.orphaned_capability.no_way_in': '{count, plural, one {# capacidad} other {# capacidades}} sin puerta de entrada ({list})',
+  'doctor.orphaned_capability.unreferenced':
+    '{count, plural, one {# función exportada} other {# funciones exportadas}} que nadie usa',
+  'doctor.orphaned_capability.found':
+    '{findings} — de {tables, plural, one {# tabla} other {# tablas}} y {exports, plural, one {# función exportada} other {# funciones exportadas}}',
+  'doctor.orphaned_capability.fix':
+    'dale a cada una su puerta (algo que la escriba, un comando, algo que la llame) o bórrala: el código inalcanzable también cuesta mantenerlo',
+  'doctor.memory_conflicts.empty': 'todavía no hay precedentes activos',
+  'doctor.memory_conflicts.ok':
+    '{count, plural, one {# precedente activo} other {# precedentes activos}}, ninguno compite por la misma decisión',
+  'doctor.memory_conflicts.sample': '{entity} · {scope, select, topic {tema} other {misma pregunta}} "{key}" → {answers}',
+  'doctor.memory_conflicts.found':
+    '{count, plural, one {# decisión} other {# decisiones}} con precedentes que se contradicen, de {active, plural, one {# activo} other {# activos}}: {list}' +
+    ' — el modelo los lee de la misma memoria y aplica uno sin decir cuál. ' +
+    '(Si alguno quedó además fuera del resumen de la sesión, ve «{check}».)',
+  'doctor.memory_conflicts.fix':
+    '{list}  → decide cuál se queda y retira el otro: {retire} --reason "<por qué ya no aplica>"',
+  'doctor.memory_visibility.hidden':
+    '{entity}: {hidden} de {active} {hidden, plural, one {queda} other {quedan}} fuera del resumen de la sesión (máximo {max})',
+  'doctor.memory_visibility.ok':
+    '{visible} de {active, plural, one {# precedente activo} other {# precedentes activos}} {visible, plural, one {va} other {van}} en el resumen de cada sesión',
+  'doctor.memory_visibility.stranded':
+    '{count, plural, one {# precedente anclado} other {# precedentes anclados}} a una entidad desactivada ({list}) — ' +
+    'ninguna sesión {count, plural, one {lo} other {los}} puede cargar',
+  'doctor.memory_visibility.found':
+    '{findings} — esos criterios dejan de aplicarse por omisión; el modelo sólo los ve si llega a correr search_precedents',
+  'doctor.memory_visibility.fix':
+    '{list}  → retira lo que ya no aplica ({retire} --reason "<por qué>") para que los criterios que sí aplican quepan en el resumen',
+  'doctor.memory_policies.ok': 'ningún precedente contradice una decisión ya contestada en el panel',
+  'doctor.memory_policies.sample':
+    '{entity} · {policy} se contestó "{value}", pero un precedente dice "{answer}" ({instead})',
+  'doctor.memory_policies.found':
+    '{count, plural, one {# precedente reabre} other {# precedentes reabren}} una decisión que el panel ya cerró: {list}',
+  'doctor.memory_policies.fix':
+    'Corrige el precedente ({correct} "<respuesta>") o cambia la decisión donde viven las decisiones: ' +
+    '{panel}  — pero no dejes que cada uno diga una cosa distinta',
+  // ==== end of doctor's memory and unreachable capability by key, part 5 ====
   // ==== el periodo de prueba alojado de NVIDIA (MNE-001-448, #644 P8) ====
   'providers.trial.terms.what':
     '{profile} usa el catálogo de API alojado de NVIDIA ({host}), una prueba para desarrollo y evaluación.',
