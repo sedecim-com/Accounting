@@ -36,13 +36,19 @@ export interface PoliticaAplicada {
 export interface DocumentoDelRenglon {
   billId: string;
   billNumber: string;
-  metodo: 'PUE' | 'PPD';
+  /** Absent on a credit note, which is not declared by its payment method. */
+  metodo?: 'PUE' | 'PPD';
   /** De dónde salió el método de pago: 'document' | 'cfdi' | 'terms' | 'default'. */
-  origenDelMetodo: string;
+  origenDelMetodo?: string;
   ivaPagado: string;
   ivaRetenido: string;
   /** MNE-001-906 · VAT paid in the month that is not creditable, when the document has any; never part of the breakdown by rate. */
   nonCreditableVat?: string;
+  /**
+   * MNE-001-791 · The UUID of a received credit note on the bill `billId`. Its amounts are negative, so the
+   * record's are net of it; the SAT file takes them apart for the §3.2 returns fields.
+   */
+  creditNote?: string;
   desglose: Desglose;
 }
 

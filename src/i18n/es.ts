@@ -939,6 +939,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.sua.sheet.first_line':
     'Cédula de cotejo de las cuotas del IMSS y del INFONAVIT de {period}: las cuotas de los recibos aprobados del mes, cotejadas contra el pasivo patronal. NO es el archivo de importación del SUA: el SUA no lo importa.',
   // ---- end of MNE-001-929 ----
+  // ---- MNE-001-1222 (#1330): the IDSE batch says it is a draft; see en.ts ----
+  'payroll.idse.draft.first_line':
+    '{count, plural, one {BORRADOR de # movimiento afiliatorio} other {BORRADOR de # movimientos afiliatorios}} ante el IMSS, para que una persona lo revise. NO es el archivo de carga del IDSE: sus registros no siguen el formato oficial del IMSS, así que no lo subas.',
+  // ---- end of MNE-001-1222 ----
   // ---- MNE-001-278 · the payroll CFDI's issuer and receiver from their own records; see en.ts ----
   'error.VALIDATION_ERROR.payroll.cfdi_parties_missing':
     'El recibo {id} no se timbró: su CFDI de nómina necesita datos que no están registrados, y en su lugar no se ' +
@@ -1126,7 +1130,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.DIOT_NO_ENTREGABLE.sat_batch.foreign_zero_rate':
     '{who}: tiene actos a tasa 0 % ({base}) de un proveedor extranjero. El campo 51 es para actos nacionales a tasa 0 %; lo de un extranjero va en el 53 (no objeto, sin establecimiento en México), en importación de servicios (IVA autodeterminado) o en el 49 (importación exenta), según la operación. Captúralo en el portal.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.negative_net':
-    '{who}: el neto del mes es negativo ({fields}): lo que el mes deshizo o devolvió supera a lo que pagó. Gastos de un pago desaplicado o reversado en el mes: {anyUndone, select, no {ninguno} other {{undone}}}. El layout no admite importes negativos y declara las devoluciones, descuentos y bonificaciones en sus propios campos de §3.2, que este archivo todavía no llena; captúralo en el portal.',
+    '{who}: el neto del mes es negativo ({fields}): lo que el mes deshizo o devolvió supera a lo que pagó. Gastos de un pago desaplicado o reversado en el mes: {anyUndone, select, no {ninguno} other {{undone}}}. El layout no admite importes negativos, y sus campos de §3.2 para devoluciones, descuentos y bonificaciones llevan las notas de crédito recibidas, no un pago deshecho; captúralo en el portal.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.negative_net.field': 'campo {field}: {amount}',
   'error.DIOT_NO_ENTREGABLE.sat_batch.proportion':
     'La política diot_creditable_iva_proportion vale "{proportion}": el IVA acreditable se reparte a mano en el portal. Contesta "workpaper_proration" para que el archivo lo declare a la proporción del art. 5 frac. V LIVA del papel de trabajo del IVA.',
@@ -1565,12 +1569,22 @@ export const ES: Record<keyof typeof EN, string> = {
   'assets.asset.category_create.without_lisr_rate':
     '"{name}" no lleva tasa máxima de la LISR: con base_depreciacion = tasa_lisr sus activos se deducen sobre su vida útil, que puede ser más rápido de lo que la ley permite. Si es un gasto o cargo diferido del art. 33 de la LISR, créala con --lisr-rate.',
   'help.asset.category.create.footer':
-    'La clase no escribe póliza. Sus activos se dan de alta con asset create --category y la corrida mensual los deprecia o amortiza; una clase sin --lisr-rate corre sobre su vida útil en cualquier base. Un terreno, que no se deprecia, todavía no se puede registrar.\n' +
+    'La clase no escribe póliza. Sus activos se dan de alta con asset create --category y la corrida mensual los deprecia o amortiza; una clase sin --lisr-rate corre sobre su vida útil en cualquier base. Una clase creada con --non-depreciable (terrenos) no tiene vida: sus activos se registran y la corrida los deja fuera.\n' +
     '\nEjemplos:\n' +
     '  Una licencia de software amortizada en 36 meses:\n' +
     '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150\n' +
     '  La misma clase a la tasa máxima del art. 33 fr. III de la LISR (15 %), ensayada:\n' +
-    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run',
+    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run\n' +
+    '  Terrenos, que no se deprecian:\n' +
+    '    mnemosine asset category create Terrenos --non-depreciable --asset-account 1250 --accum-account 1290 --expense-account 6140',
+  'help.asset.category.create.option.non_depreciable':
+    'terrenos, que no se deprecian: la clase y sus activos no llevan vida, tasa fiscal ni clase MACRS, y la corrida mensual los deja fuera; sigue nombrando sus tres cuentas',
+  'error.VALIDATION_ERROR.asset.class_non_depreciable_with_life':
+    'Una clase creada con --non-depreciable es de terrenos, que no se deprecian: no lleva {fields}. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.non_depreciable_with_life':
+    '"{name}" no se deprecia (terrenos): no lleva {fields}. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.non_depreciable_no_schedule':
+    'El activo {asset} no se deprecia (terrenos): no tiene vida útil ni calendario que calcular.',
   // ---- end of MNE-001-887 ----
   // ---- MNE-001-1028, part 1 · asset dispose --cfdi-uuid: the sale of an asset takes its price and VAT from its CFDI, once; see en.ts ----
   'error.VALIDATION_ERROR.asset.dispose_cfdi_with_proceeds':
@@ -6257,6 +6271,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'IVA pagado en el mes {paid} a la proporción {factor} del papel de trabajo del IVA ({taxedActs} de actos gravados de {totalActs} cobrados, del {from} al {to}) = {creditable} acreditable, en el campo 23 (§3.3; el 27 si el proveedor es extranjero), + {notCreditable} no acreditable, en el campo 36 (§3.4; el 44 si el proveedor es extranjero).',
   'fiscal_mx.diot.check.vat_paid_tie':
     'IVA pagado en el mes {paid} = {creditable} acreditable, que amarra contra la cuenta de IVA acreditable, + {notCreditable} no acreditable, que el archivo del SAT declara en el campo 37 (§3.4; el 45 si el proveedor es extranjero){atBorder, select, none {} other {; {atBorder} de él, de gastos al 8 %, en el campo {borderField} de la región fronteriza}}.',
+  'fiscal_mx.diot.check.credit_notes':
+    'Notas de crédito recibidas: {base} de actos y {iva} de IVA, ya restados de estos totales (LIVA art. 7o.). El archivo del SAT declara los actos sin restarlas en los campos de valor de §3.2, y su base en el campo de devoluciones que sigue (el 13 al 16 %).',
   'fiscal_mx.diot.check.border_tie':
     'IVA pagado al 8 % {iva} sobre actos por {base}: región fronteriza {region, select, northern {norte} other {sur}}, campo {value} (§3.2) y campo {creditable} (§3.3){prorated, select, yes {, y el resto de la proporción en el campo {notCreditable} (§3.4)} other {}}.',
   'fiscal_mx.diot.check.clean':
@@ -6713,6 +6729,16 @@ export const ES: Record<keyof typeof EN, string> = {
   'diot.finding.third_party_left_out':
     'El gasto {billNumber} queda fuera de la DIOT. Se pagó a cuenta de un tercero, y su póliza hizo del total, IVA incluido, una deuda de ese tercero (rol cxc_terceros): sus actos y los {iva} de IVA pagado este mes son del tercero, no de la entidad (diot_third_party_vat = exclude). Para declarar ese IVA como no acreditable (campo 37 del formato 2025), contesta declare_not_creditable.',
   // ==== end of MNE-001-906 ====
+  // ==== MNE-001-791 · a received credit note in the DIOT; see en.ts ====
+  'diot.finding.returns_above_acts':
+    '{who}: las notas de crédito recibidas en el mes ({notes}) devuelven {base} de actos y {iva} de IVA por encima de los actos y del IVA acreditable que se le pagaron en el mes. En el archivo del SAT, un campo de devoluciones no puede ser mayor que el valor de los actos que lo precede (formato 2025, §3.2), y ningún importe lleva signo. Por eso el archivo declara las notas hasta los actos del mes, sin registro para un tercero que no tiene ninguno, y esos {base} y {iva} no van en ningún campo. El papel de trabajo del IVA resta las notas enteras (LIVA art. 7o.). Guarda este aviso con la declaración.',
+  'diot.finding.credit_note_reversed':
+    'La nota de crédito recibida {uuid} se deshizo el {reversedOn}, así que no cuenta en ningún mes de la DIOT, igual que en el papel de trabajo del IVA.{declaredHere, select, yes { Si la DIOT de este mes ya se presentó con ella, necesita una complementaria (CFF art. 32).} other {}}',
+  'diot.finding.credit_note_without_vat':
+    'La nota de crédito recibida {uuid}, de {total}, no trae IVA, y la DIOT no la resta: el formato 2025 no tiene campo de devoluciones para los actos a tasa 0 %, exentos o no objeto. Si su gasto se declaró completo en su mes (PUE), revisa el valor de sus actos en los campos 50 a 53; si se declara por sus pagos, ya vienen netos de la nota.',
+  'diot.finding.third_party_credit_note_left_out':
+    'La nota de crédito recibida {uuid} queda fuera de la DIOT junto con su gasto, que se pagó a cuenta de un tercero (rol cxc_terceros; diot_third_party_vat = exclude).',
+  // ==== end of MNE-001-791 ====
   // ==== MNE-001-908 · a restaurant meal split by LISR art. 28 fr. XX; see en.ts ====
   'diot.finding.vat_partly_not_creditable':
     'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. Su póliza partió el consumo por la LISR art. 28 fr. XX y sólo aparcó el IVA de la parte deducible (LIVA art. 5o. fr. I), así que el mes acredita {credited} por él, como el mayor; el resto fue al gasto no deducible. El archivo del SAT declara los {iva} como IVA no acreditable por no cumplir con requisitos: campo 37 del formato 2025, §3.4 (el 45 si el proveedor es extranjero).',
@@ -7835,6 +7861,11 @@ export const ES: Record<keyof typeof EN, string> = {
     '{flags}: una pension_alimenticia no lleva ninguna. Contestan los topes del título III de la CCPA y la exención de la Pub 1494 de una orden estadounidense; la LFT no pone tope a la pensión alimenticia, y la cifra que escribió el juez es la orden. Quítalas. No se escribió nada.',
   'error.VALIDATION_ERROR.payroll.maintenance_above_net':
     'Se rechaza el recibo de {employee}: sus órdenes de pensión alimenticia retienen {withheld} y le quedan {available} después de los impuestos y de los demás descuentos. La ley no pone tope a la pensión alimenticia (LFT arts. 97 fr. I y 110 fr. V), así que no se recorta, y no se puede retener dinero que no existe. Órdenes: {orders}. Coteja el importe registrado con el oficio del juzgado, o archiva la orden que ya no aplica. No se escribió nada.',
+  // MNE-001-1221 (#1330): a Mexican net below zero; see en.ts.
+  'error.VALIDATION_ERROR.payroll.negative_net':
+    'Se rechaza el recibo de {employee}: paga {income} y {count, plural, =0 {no lleva ningún descuento} other {sus descuentos suman {withheld}}}, así que su neto sería {net}. {count, plural, =0 {} other {Descuentos, del mayor al menor: {deductions}. }}Un recibo no puede pagar menos de cero, y ningún descuento se recorta solo. Baja o quita el descuento que no cabe, o corrige las percepciones, y vuelve a calcular la corrida. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.negative_net.item':
+    '{type, select, isr {ISR} imss_employee {cuota obrera del IMSS} infonavit_credit {crédito INFONAVIT} other {{type}}} {amount}',
   'payrun.type_unknown': 'se esperaba uno de {types}',
   // ==== end of I8b · payroll ====
   // ==== I8b · run-time strings by key, family report (MNE-001-807, issue #150) ====

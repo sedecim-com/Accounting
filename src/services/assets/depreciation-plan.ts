@@ -251,7 +251,7 @@ export async function planDeDepreciacion(
               ON cg.id = fa.depreciation_expense_account_id AND cg.entity_id = fa.entity_id
        LEFT JOIN accounts ca
               ON ca.id = fa.accumulated_depreciation_account_id AND ca.entity_id = fa.entity_id
-      WHERE fa.entity_id = $1 AND fa.status = 'active'
+      WHERE fa.entity_id = $1 AND fa.status = 'active' AND NOT fa.non_depreciable -- MNE-001-887: land
       ORDER BY fa.asset_number`,
     [entityId]
   );
