@@ -48,6 +48,13 @@ describe('MNE-001-083 · the closing revaluation arithmetic (NIF B-15)', () => {
     expect(revalue('0.005', '0', '1').revalued).toBe('0.0100');
   });
 
+  it('MNE-001-1006: posts the difference at the cent, half up, over a book posted at four decimals before the rule', () => {
+    // USD 33.35 at 17.1141 booked 570.7552; at 17.20 it is worth 573.62.
+    expect(revalue('33.35', '570.7552', '17.2')).toEqual({ revalued: '573.6200', difference: '2.8600' });
+    expect(revalue('33.35', '570.7552', '17.2', '2.86').difference).toBe('0.0000');
+    expect(revalue('0', '0.0050', '17.2').difference).toBe('-0.0100');
+  });
+
   it('a book residue with no foreign balance left is revalued to zero', () => {
     expect(revalue('0', '0.0100', '18.2').difference).toBe('-0.0100');
   });

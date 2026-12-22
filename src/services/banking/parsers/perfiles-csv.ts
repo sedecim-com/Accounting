@@ -54,8 +54,8 @@ const BBVA_MX: PerfilCsv = {
   banco: 'BBVA México',
   pais: 'MX',
   notas:
-    'Reconstruido sin archivo de muestra. Verifícalo con `bank format test` contra una ' +
-    'exportación real antes de usarlo en un cierre.',
+    'Rebuilt with no sample file. Check it with `bank format test` against a real export ' +
+    'before using it in a close.',
   delimitador: ',',
   codificacion: 'latin1',
   filaEncabezado: 1,
@@ -91,8 +91,8 @@ const BANORTE_MX: PerfilCsv = {
   banco: 'Banorte',
   pais: 'MX',
   notas:
-    'Reconstruido sin archivo de muestra, en modo `firmado`. Si la exportación real reparte ' +
-    'el importe en dos columnas, este perfil NO casará y hay que rehacerlo.',
+    'Rebuilt with no sample file, in `firmado` mode. If the real export splits the amount ' +
+    'into two columns, this profile will NOT match and has to be redone.',
   delimitador: ',',
   codificacion: 'auto',
   filaEncabezado: 1,
@@ -131,8 +131,8 @@ const SANTANDER_MX: PerfilCsv = {
   banco: 'Santander México',
   pais: 'MX',
   notas:
-    'Reconstruido sin archivo de muestra. La lectura del membrete (cuenta, moneda, número de ' +
-    'estado) es la parte más frágil: son expresiones regulares sobre texto libre del banco.',
+    'Rebuilt with no sample file. The reading of the letterhead (account, currency, statement ' +
+    'number) is the most fragile part: they are regular expressions over free text of the bank.',
   delimitador: ',',
   codificacion: 'latin1',
   filaEncabezado: 4,
@@ -174,7 +174,7 @@ const GENERICO: PerfilCsv = {
   version: '1.0.0',
   confianza: 'verificado',
   pais: 'MX',
-  notas: 'Formato propio de mnemosine. No describe la exportación de ningún banco.',
+  notas: 'A format of mnemosine\'s own. It describes the export of no bank.',
   delimitador: ',',
   codificacion: 'auto',
   filaEncabezado: 1,

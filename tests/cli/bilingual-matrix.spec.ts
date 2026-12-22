@@ -148,6 +148,8 @@ const TOP_LEVEL: Record<string, string> = {
   cashflow: 'flujo',
   // MNE-001-871: the catalogue's own spelling, `statement equity show` · `estado-financiero capital ver`.
   statement: 'estado-financiero',
+  // MNE-001-874: the catalogue's own spelling, `tie-out check` · `amarre verificar`.
+  'tie-out': 'amarre',
   // F07b: la contabilidad electrónica del Anexo 24. El alias no se abrevia:
   // «contabilidad-electronica» es como la nombra la ley y como la busca quien
   // la necesita.
@@ -292,8 +294,9 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   'receipt cause': { record: 'registrar' },
   'credit-note': { create: 'crear', show: 'ver', list: 'listar', issue: 'emitir', apply: 'aplicar' },
   'vendor-credit': { unapply: 'desaplicar' },
-  inventory: { item: 'articulo' },
+  inventory: { item: 'articulo', opening: 'apertura' },
   'inventory item': { create: 'crear', list: 'listar', show: 'ver' },
+  'inventory opening': { record: 'registrar' },
   ar: { reconcile: 'conciliar', check: 'verificar' },
   ap: { reconcile: 'conciliar' },
   // R4: `rate` es calificador de `fx`, como `statement` lo es de `bank`.
@@ -338,6 +341,8 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   cashflow: { generate: 'generar', reconcile: 'conciliar' },
   // MNE-001-871: the statement of changes in equity.
   statement: { equity: 'capital' },
+  // MNE-001-874: the ties between the statements.
+  'tie-out': { check: 'verificar' },
   subscription: { delivery: 'entrega' },
   // F05b: los tres sustantivos del cotejo. `match` es OBJETO aquí (el cotejo),
   // no acto: el verbo `cotejar` sigue reservado para `bank transaction match`.
@@ -444,7 +449,7 @@ describe('Spanish surface is complete', () => {
 
   // Every accounting family added on the kernel: one assertion, so a new family
   // only has to appear in SUBCOMMANDS to be held to the bilingual policy.
-  it.each(['entry', 'period', 'year', 'vendor', 'bill', 'customer', 'invoice', 'report', 'outbox', 'question', 'receipt', 'receipt cause', 'credit-note', 'vendor-credit', 'inventory', 'inventory item', 'ar', 'backup', 'bank', 'prepaid', 'deferred-revenue', 'payroll', 'pay-run', 'pay-schedule', 'pay-period', 'garnishment', 'employee', 'payslip', 'imss sua', 'annual', 'annual figure', 'annual income-tax', 'ptu', 'filing', 'w2', 'web', 'tenant', 'user'])(
+  it.each(['entry', 'period', 'year', 'vendor', 'bill', 'customer', 'invoice', 'report', 'outbox', 'question', 'receipt', 'receipt cause', 'credit-note', 'vendor-credit', 'inventory', 'inventory item', 'inventory opening', 'ar', 'backup', 'bank', 'prepaid', 'deferred-revenue', 'payroll', 'pay-run', 'pay-schedule', 'pay-period', 'garnishment', 'employee', 'payslip', 'imss sua', 'annual', 'annual figure', 'annual income-tax', 'ptu', 'filing', 'w2', 'web', 'tenant', 'user'])(
     '%s subcommands are bilingual',
     (family) => {
       const text = help(...family.split(' '));

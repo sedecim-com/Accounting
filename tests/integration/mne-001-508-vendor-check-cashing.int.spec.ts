@@ -325,9 +325,45 @@ describe('a cheque to a vendor credits its IVA the day the bank cashes it', () =
     const r = await cash(paymentId);
     expect(await ivaOf(billId, paymentId), 'never credited twice').toEqual({ '1130': '160.00', '1135': '0.00' });
     expect({ moved: r.reclasificado, entry: r.entryId }).toEqual({ moved: '0.0000', entry: null });
-    expect(r.nota).toMatch(/ya lo acreditó/);
+    expect(r.nota?.key).toBe('bank.check.reconcile.note.already_credited');
     const row = await query<{ d: string }>(
       `SELECT check_cleared_date::text AS d FROM vendor_payments WHERE id = $1`, [paymentId]
+    );
+    expect(row.rows[0].d).toBe(CASHED);
+  }, 120_000);
+
+  it('T6l · MNE-001-1006: such a cheque whose row stored its release at four decimals moves nothing for the fraction', async () => {
+    const { billId, vendorId } = await bill();
+    const paymentId = (await recordVendorPayment(
+      {
+        entityId: f.entityId, counterpartyId: vendorId, paymentAmount: '500.00', paymentDate: SIGNED,
+        paymentMethod: 'spei', bankAccountId: bank, applications: [{ documentId: billId, amountApplied: '500.00' }],
+      },
+      f.userId
+    )).paymentId;
+    // As a cheque released before MNE-001-862 part 1 stored it: 160 × 500 / 1,160 = 68.9655. Today's share is 68.97.
+    await query(
+      `UPDATE vendor_payments SET payment_method = 'check', check_number = 'OLD-2' WHERE id = $1 AND entity_id = $2`,
+      [paymentId, f.entityId]
+    );
+    await query(
+      `UPDATE payment_applications pa SET iva_reclass_amount = 68.9655
+         FROM vendor_payments vp WHERE vp.id = pa.payment_id AND vp.entity_id = $2 AND pa.payment_id = $1`,
+      [paymentId, f.entityId]
+    );
+
+    const tx = uuidv4();
+    await query(
+      `INSERT INTO bank_transactions (id, bank_account_id, transaction_date, amount, transaction_type, description, is_matched)
+       VALUES ($1,$2,$3::date,-500,'debit','cheque',false)`,
+      [tx, bank, CASHED]
+    );
+    const r = await conciliarCheque(f.entityId, paymentId, { transactionId: tx, userId: f.userId });
+    // 0.0045 is under the cent: it stays in 1135 for `ledger subcent correct`.
+    expect({ moved: r.reclasificado, entry: r.entryId }).toEqual({ moved: '0.0000', entry: null });
+    expect(r.nota?.key).toBe('bank.check.reconcile.note.already_credited');
+    const row = await query<{ d: string }>(
+      `SELECT check_cleared_date::text AS d FROM vendor_payments WHERE id = $1 AND entity_id = $2`, [paymentId, f.entityId]
     );
     expect(row.rows[0].d).toBe(CASHED);
   }, 120_000);

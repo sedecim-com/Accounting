@@ -75,7 +75,7 @@ function fakeClient(): pg.PoolClient {
     if (/^(UPDATE|INSERT|DELETE)/.test(sql)) escrituras.push({ sql, params: p });
 
     // The collection's two guarded UPDATEs (invariant 3) find their one row.
-    if (/^UPDATE (customer_payments|payment_allocations)/.test(sql.trim())) return { rows: [], rowCount: 1 };
+    if (/^UPDATE (customer_payments|payment_allocations|payment_applications SET ieps_reclass_amount)/.test(sql.trim())) return { rows: [], rowCount: 1 };
     if (/^UPDATE credit_notes/.test(sql.trim())) return { rows: [], rowCount: state.noteRows };
     // MNE-001-593: the receipts that kept the invoice's IVA on account (`issuedVatKeptOnAccount`), none restituted yet.
     // MNE-001-607: its third parameter asks for held cheques.
@@ -604,6 +604,12 @@ describe('MNE-001-581 · la corrección de una reversa saca de 2125 lo que ning�
     expect(mockCreate.mock.calls[0][6]).toMatchObject({ sourceType: 'receipt_reversal_iva', reference: 'PMT-001' });
     // MNE-001-1195: the reversal's day, never the process clock.
     expect(mockCreate.mock.calls[0][1]).toBe(EVENT_DAY);
+  });
+
+  it('MNE-001-1006: cuts a computed fraction to the cent itself, since its source type may post a stored one', async () => {
+    await postReceiptReversalVatEntry(fakeClient(), payment(), '32.0049', 'CN-001', USER, EVENT_DAY);
+
+    expect(lines().map((l) => [l.debit_amount, l.credit_amount])).toEqual([['32.0000', null], [null, '32.0000']]);
   });
 });
 

@@ -1612,39 +1612,42 @@ export const E1_2: Criterio[] = [
     },
   },
 
-  // ---- #95 · MNE-001-041 · The PPD reclass backfill rounds once, at scale 4 ----
+  // ---- #95 · MNE-001-041 · The PPD reclass backfill rounds once, at the scale it posts ----
+  // MNE-001-1006: that scale is the cent since MNE-001-862 part 2g. The id
+  // stays as it was: ids are never renamed, and the floor of criteria lists it.
   {
     paquete: 'E1.2',
     id: 'iva-ppd-reclass-posts-at-scale-4',
-    // The backfill rounded the unpaid share to cents and posted it at four
-    // decimals, leaving up to 0.005 of non-creditable IVA per document in 1130.
-    enunciado: 'La reclasificación de IVA PPD redondea una sola vez, a los cuatro decimales con que postea',
+    // The backfill rounded the unpaid share at one scale and posted it at
+    // another, leaving the difference of non-creditable IVA in 1130; posted at
+    // four decimals since the ledger refuses them, it posted nothing.
+    enunciado: 'La reclasificación de IVA PPD redondea una sola vez, al centavo con que postea',
     mutantes: [
       {
         archivo: 'src/services/accounting/iva-ppd-reclass.ts',
-        de: 'dividedBy(total)).toDecimalPlaces(4);',
-        a: 'dividedBy(total)).toDecimalPlaces(2);',
+        de: 'return atMinorUnit(new Decimal(iva).times(new Decimal(unpaid).dividedBy(total)));',
+        a: 'return new Decimal(iva).times(new Decimal(unpaid).dividedBy(total)).toDecimalPlaces(4);',
         porque:
-          'the unpaid share is rounded to cents and posted at four decimals: up to 0.005 per document ' +
-          'stays in 1130 that was never creditable',
+          'the unpaid share goes back to four decimals, which the ledger refuses since MNE-001-862 part 2g: ' +
+          'the reclass of a document paid in part posts nothing',
       },
       {
         archivo: 'src/services/accounting/iva-ppd-reclass.ts',
         de: 'const aReclasificar = unpaidShareOfIva(h.importe, h.saldo_documento, h.total_documento);',
         a: 'const aReclasificar = new Decimal(h.importe).times(new Decimal(h.saldo_documento).dividedBy(h.total_documento)).toDecimalPlaces(2);',
-        porque: 'the reclass computes its own share again, inline and at cents, beside the one that is tested',
+        porque: 'the reclass computes its own share again, inline, beside the one that is tested',
       },
     ],
     evaluar: () => {
       const r = codigoDe('src/services/accounting/iva-ppd-reclass.ts');
-      if (/toDecimalPlaces\(\s*[0-3]\s*\)/.test(r)) {
-        return falla('iva-ppd-reclass rounds below four decimals again: the residue stays in 1130');
+      if (/toDecimalPlaces\(/.test(r)) {
+        return falla('iva-ppd-reclass rounds by hand again: a second rounding, or a scale the ledger refuses');
       }
-      if (!/export function unpaidShareOfIva\([^)]*\)[^{]*\{[^}]*toDecimalPlaces\(4\)/.test(r)) {
-        return falla('the unpaid share no longer rounds once, at four decimals');
+      if (!/export function unpaidShareOfIva\([^)]*\)[^{]*\{[^}]*atMinorUnit\(/.test(r)) {
+        return falla('the unpaid share no longer rounds once, at the cent');
       }
       return /= unpaidShareOfIva\(h\./.test(r)
-        ? ok('the unpaid share of a PPD document is rounded once, at the four decimals it is posted at')
+        ? ok('the unpaid share of a PPD document is rounded once, at the cent it is posted at')
         : falla('the reclass no longer takes its amount from unpaidShareOfIva');
     },
   },
@@ -3036,7 +3039,9 @@ export const E1_2: Criterio[] = [
       // SIEMPRE y last_depreciation_date retrocedía. Derivada de la suma de
       // renglones posteados —que la 056 garantiza con asiento detrás—, ficha
       // y mayor coinciden por construcción en cualquier orden.
-      const derivada = /current_book_value = fa\.acquisition_cost - p\.acumulada,/.test(svc) &&
+      // MNE-001-886: the opening accumulated depreciation is part of the card,
+      // and still never the theoretical row.
+      const derivada = /current_book_value = fa\.acquisition_cost - fa\.opening_accumulated_depreciation - p\.acumulada,/.test(svc) &&
         /SELECT COALESCE\(SUM\(ds\.depreciation_expense\), 0\) AS acumulada,/.test(svc);
       return derivada
         ? ok('el freno mira lo posteado de cualquier libro y la ficha es la suma de lo posteado: mayor y ficha no pueden separarse')

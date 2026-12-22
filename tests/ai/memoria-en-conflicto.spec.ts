@@ -579,6 +579,7 @@ describe('doctor devuelve el hallazgo de precedentes en conflicto', () => {
       const deQuien = paramTexto(params, 1);
       const suya = over.porEntidad?.[deQuien];
       const rows = (r: unknown[]) => Promise.resolve({ rows: r, rowCount: r.length });
+      if (q.includes('current_database()')) return rows([{ libc: 'en_US.utf8', provider: 'c', locale: null, linguistic: true }]);
       if (q.includes('version()')) return rows([{ v: 'PostgreSQL 15.17 on x86_64' }]);
       if (q.includes('public.migrations')) return rows([]);
       // ── memoria ── (antes de los comodines: comparten tablas)
@@ -595,6 +596,8 @@ describe('doctor devuelve el hallazgo de precedentes en conflicto', () => {
       // ── el resto del doctor ──
       // MNE-001-328: the law in force today; by default every key has its figure.
       if (q.includes('FROM legal_parameters')) return rows([]);
+      // The reopened periods join legal_entities too, and a row of theirs has a period and an entity.
+      if (q.includes("a.action = 'reopen'")) return rows([]);
       if (q.includes('legal_entities')) return rows([{ n: '1' }]);
       if (q.includes('pg_roles')) {
         return rows([{ current_user: 'app', is_super: false, bypass: false, rls_tables: '57' }]);

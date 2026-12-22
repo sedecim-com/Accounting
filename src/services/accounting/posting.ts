@@ -10,10 +10,11 @@ import { traeCamposFx, verificarOrigenFx, finerThanMinorUnit, minorUnitDecimals,
 import { validateJournalEntry } from './validation.js';
 import { judgeSoftClosedPosting } from './soft-close-posting.js';
 import { nextEntityNumber } from '../../utils/sequence.js';
-import { AccountingError, ErrorCodes } from '../../utils/errors.js';
+import { AccountingError, ErrorCodes, type KeyedText } from '../../utils/errors.js';
 import { blockchainOrchestrator } from '../blockchain/orchestrator.js';
 import { writeDraftOpeningDocuments } from './opening-draft-documents.js';
 import { documentEntryRefusal } from './document-entry-door.js';
+import { importedBatchOf } from './batch-entry-door.js';
 import { JournalEntryStatus } from '../../types/index.js';
 import type {
   JournalEntry,
@@ -77,10 +78,21 @@ export const subcentAdjustmentReference = (entityId: string): string => `subcent
  * 2e), and since part 1 no door stores a fraction. Persisted source types:
  * never rename them. Every other engine that re-posts a stored figure is
  * refused by `refuseFinerThanMinorUnit`.
+ *
+ * Part 2 adds the two pairs that take a posted restitution back out when what
+ * caused it is undone: a credit note's restitution from a receipt's kept cash,
+ * once the receipt is reversed, and a note's restitution from a held cheque,
+ * once the note is reversed after the cashing. Each posts the sum of the
+ * note's own tagged lines, so a note posted at 13.7931 is taken out at
+ * 13.7931, or the fraction would stay in 2150 for no reason. The receipt's
+ * source also carries `postReceiptReversalVatEntry`, a figure it computes
+ * itself: that engine cuts it to the cent before it posts.
  */
 export const UNDOES_STORED_FIGURES: ReadonlySet<string> = new Set([
   'receipt_unapplication', // postReceiptUnapplicationEntry (ar-ap-posting.ts)
   'vendor_unapplication', // postVendorUnapplicationEntry (ar-ap-posting.ts)
+  'receipt_reversal_iva', // postReceiptReversalRestitutionEntry (ar-ap-posting.ts)
+  'held_restitution_reversal', // followNoteReversal (ar-ap-posting.ts)
 ]);
 
 /**
@@ -93,13 +105,14 @@ export const UNDOES_STORED_FIGURES: ReadonlySet<string> = new Set([
  *   - the mirror of a posted entry (`isReversal`, set by
  *     `reverseWithinTransaction` alone): it cancels what was posted before at
  *     four decimals exactly as it was posted;
- *   - the unapply of a receipt or of a vendor payment (MNE-001-1006, its
- *     source type in `UNDOES_STORED_FIGURES`): it takes back what its rows
- *     stored, and the document reopens by exactly that;
+ *   - the unapply of a receipt or of a vendor payment, and the pair that
+ *     takes a note's restitution back out (MNE-001-1006, its source type in
+ *     `UNDOES_STORED_FIGURES`): it takes back what was stored or posted, and
+ *     the document reopens by exactly that;
  *   - a line of the subcent adjustment: its job is to take those fractions
  *     out. A line, not the entry: each finer line carries the producer.
  */
-function refuseFinerThanMinorUnit(
+export function refuseFinerThanMinorUnit(
   entityId: string,
   description: string,
   lines: readonly Pick<JournalEntryLineInput, 'debit_amount' | 'credit_amount' | 'tags'>[],
@@ -216,7 +229,8 @@ export async function drainAttestations(timeoutMs = 10_000): Promise<void> {
  *     el maker real queda trazado por `source_type`/`source_id`;
  *   - `is_reversal` → la reversa es DERIVADA de un asiento ya posteado; su
  *     contenido no es discrecional y exigir un segundo par de ojos sólo
- *     produciría falsos positivos.
+ *     produciría falsos positivos. MNE-001-1186: except the undo of an
+ *     imported entry, which asks for its importer (importedEntrySegregation).
  * Las dos marcas las pone el motor, NUNCA el cuerpo de una petición: ni la
  * ruta REST ni el resolver GraphQL pueden fijar `sourceType` ni `isReversal`,
  * así que la exención no se puede falsificar desde fuera. `entry_type` viaja
@@ -250,6 +264,8 @@ export async function exigirSegregacion(args: {
   creador: string;
   ejecutor: string;
   referencia: string;
+  /** What the refusal says, when the door has more to name than its reference. */
+  refusal?: KeyedText;
 }): Promise<string | null> {
   if (args.creador !== args.ejecutor) return null;
   const politica = await getPolicy(
@@ -259,13 +275,49 @@ export async function exigirSegregacion(args: {
   if (politica.value === 'exigir') {
     throw new AccountingError(
       'SOD_QUIEN_CREA_NO_POSTEA',
-      { key: 'error.SOD_QUIEN_CREA_NO_POSTEA.apply', params: { reference: args.referencia } }
+      args.refusal ?? { key: 'error.SOD_QUIEN_CREA_NO_POSTEA.apply', params: { reference: args.referencia } }
     );
   }
   if (politica.value === 'alertar') {
     return 'SoD: quien aplica es quien lo preparó (política en alertar)';
   }
   return null;
+}
+
+/**
+ * MNE-001-1186 (#592) · THE SAME LOCK ON THE UNDO OF ONE IMPORTED ENTRY.
+ *
+ * `batch reverse` refuses whoever imported the batch while segregation is
+ * enforced (MNE-001-772); `entry reverse` and `entry void` asked nothing, so
+ * the same person undid the batch one entry at a time. The two unitary doors
+ * ask here with the importer, and the CLI asks before it rehearses. It is the
+ * batch's rule and not a flat refusal: a batch with one entry already undone
+ * is refused by `batch reverse`, which sends the rest to these doors. An entry
+ * of any other source is nobody's import, and null. So is one whose staged row
+ * is gone: nobody can say who imported it.
+ *
+ * Returns the note for the audit row ('alertar'), or null.
+ */
+export async function importedEntrySegregation(
+  client: pg.PoolClient | null,
+  tenantId: string,
+  entry: Pick<JournalEntry, 'entry_number' | 'entity_id' | 'source_type' | 'source_id'>,
+  userId: string
+): Promise<string | null> {
+  if (entry.source_type !== 'import_batch' || !entry.source_id) return null;
+  const scope = { tenantId, entityId: entry.entity_id };
+  const origin = await importedBatchOf(client, scope, entry.source_id);
+  if (!origin) return null;
+  return exigirSegregacion({
+    ...scope,
+    creador: origin.importer,
+    ejecutor: userId,
+    referencia: entry.entry_number,
+    refusal: {
+      key: 'error.SOD_QUIEN_CREA_NO_POSTEA.imported_entry',
+      params: { entry: entry.entry_number, batch: origin.batchId },
+    },
+  });
 }
 
 async function autorizarPosteo(
@@ -831,7 +883,9 @@ export async function reverseWithinTransaction(
   description: string,
   reversalDate: Date | string,
   /** The period the mirror is booked into; see createJournalEntry's option. */
-  fiscalPeriodId?: string
+  fiscalPeriodId?: string,
+  /** The segregation note of the act, kept in its audit row (MNE-001-1186). */
+  sodNote?: string | null
 ): Promise<JournalEntry> {
   if (entry.status !== JournalEntryStatus.POSTED) {
     throw new AccountingError(
@@ -921,7 +975,11 @@ export async function reverseWithinTransaction(
     entityType: 'journal_entries',
     entityId: entry.id,
     oldValues: { reversed_by_entry_id: null },
-    newValues: { reversed_by_entry_id: reversal.id, reversal_entry_number: reversal.entry_number },
+    newValues: {
+      reversed_by_entry_id: reversal.id,
+      reversal_entry_number: reversal.entry_number,
+      ...(sodNote ? { sod: sodNote } : {}),
+    },
     reason: description,
   });
 
@@ -933,7 +991,8 @@ export async function reverseWithinTransaction(
  * Atomic: mirror + linkage commit together; attestation fires after commit.
  * The entry of a document (an invoice, a bill, a receipt, a payment) is
  * refused by key, naming the document's command (MNE-001-952): the engines
- * reverse their own entries through reverseWithinTransaction instead.
+ * reverse their own entries through reverseWithinTransaction instead. That of
+ * an imported batch follows the batch's segregation of duties (MNE-001-1186).
  */
 export async function reverseJournalEntry(
   entryId: string,
@@ -956,6 +1015,7 @@ export async function reverseJournalEntry(
     // MNE-001-952: a document's entry is reversed by its document, never alone.
     const refusal = documentEntryRefusal(entry);
     if (refusal) throw refusal;
+    const sodNote = await importedEntrySegregation(client, await tenantParaAuditoria(client, entry.entity_id), entry, userId);
 
     const description = options?.reason
       ? `Reversal of ${entry.entry_number}: ${options.reason}`
@@ -965,7 +1025,9 @@ export async function reverseJournalEntry(
       entry,
       userId,
       description,
-      options?.reversalDate ?? (await mirrorDay(client, entry.entity_id))
+      options?.reversalDate ?? (await mirrorDay(client, entry.entity_id)),
+      undefined,
+      sodNote
     );
     const followUps = await reversalFollowUps(client, entry, created, userId);
 
@@ -1039,13 +1101,15 @@ async function reversalFollowUps(
  *   from account_balances. "Annulled" is expressed by reversed_by_entry_id.
  * `mirrorDate` dates that mirror (MNE-001-876); without it, the entity's day.
  * A draft gets no mirror, so the date has nothing to date there.
+ * `sodNote` is the unitary door's segregation note, kept in the 'void' row.
  */
 export async function voidJournalEntryInTx(
   client: pg.PoolClient,
   entryId: string,
   userId: string,
   reason: string,
-  mirrorDate?: Date | string
+  mirrorDate?: Date | string,
+  sodNote?: string | null
 ): Promise<{ entry: JournalEntry; reversal: JournalEntry | null; followUps: JournalEntry[] }> {
   const entryResult = await client.query<JournalEntry>(
     'SELECT * FROM journal_entries WHERE id = $1 FOR UPDATE',
@@ -1100,9 +1164,12 @@ export async function voidJournalEntryInTx(
     oldValues: { status: entry.status },
     // Un asiento contabilizado sigue 'posted' y se anula por reversión: el
     // rastro dice cuál de los dos caminos se tomó.
-    newValues: reversal
-      ? { status: updatedEntry.rows[0].status, reversed_by_entry_id: reversal.id }
-      : { status: 'void' },
+    newValues: {
+      ...(reversal
+        ? { status: updatedEntry.rows[0].status, reversed_by_entry_id: reversal.id }
+        : { status: 'void' }),
+      ...(sodNote ? { sod: sodNote } : {}),
+    },
     reason,
   });
 
@@ -1112,7 +1179,8 @@ export async function voidJournalEntryInTx(
 /**
  * The unitary void, its own transaction and attestation after commit. Like
  * reverseJournalEntry it refuses a document's entry by key, naming the
- * document's command (MNE-001-952); the engines call voidJournalEntryInTx.
+ * document's command (MNE-001-952), and asks an imported one's segregation of
+ * duties (MNE-001-1186); the engines call voidJournalEntryInTx.
  */
 export async function voidJournalEntry(
   entryId: string,
@@ -1128,9 +1196,13 @@ export async function voidJournalEntry(
     // MNE-001-952: a document's entry is voided by its document, never alone.
     // Read under the same lock the core takes; the core reports a missing entry.
     const target = await client.query<JournalEntry>('SELECT * FROM journal_entries WHERE id = $1 FOR UPDATE', [entryId]);
-    const refusal = target.rows[0] ? documentEntryRefusal(target.rows[0]) : null;
+    const found = target.rows[0];
+    const refusal = found ? documentEntryRefusal(found) : null;
     if (refusal) throw refusal;
-    const { entry, reversal, followUps } = await voidJournalEntryInTx(client, entryId, userId, reason, options?.mirrorDate);
+    const sodNote = found
+      ? await importedEntrySegregation(client, await tenantParaAuditoria(client, found.entity_id), found, userId)
+      : null;
+    const { entry, reversal, followUps } = await voidJournalEntryInTx(client, entryId, userId, reason, options?.mirrorDate, sodNote);
     if (reversal) {
       const tenantId = await resolveTenantId(client, entry.entity_id);
       if (tenantId) {

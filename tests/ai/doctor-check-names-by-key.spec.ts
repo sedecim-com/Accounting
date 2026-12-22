@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // ============================================================
 // MNE-001-813 · doctor and init name each check by a key of its id (#153), part 1
 //
-// Every check label (the 25 of CHECK_IDENTITIES, the three lookup tables and
+// Every check label (the 26 of CHECK_IDENTITIES, the three lookup tables and
 // the seven init checks) is read from `doctor.check.<id with _>`, so the key
 // is derived from the identity and never from the prose. The details that
 // init's infrastructure step prints itself (the database and the migrations,
@@ -47,6 +47,7 @@ import { resetLanguage, setLanguage, t, type TranslationKey } from '../../src/i1
 /** id → [the English label printed before this task, its Spanish]. */
 const NAMES: Record<string, [string, string]> = {
   'database-connection': ['Database', 'Base de datos'],
+  'database-text-collation': ['Text order', 'Orden del texto'],
   'migrations-applied': ['Migrations', 'Migraciones'],
   'active-legal-entities': ['Legal entities', 'Entidades legales'],
   'account-roles-seeded': ['Account roles', 'Roles de cuenta'],
@@ -182,6 +183,13 @@ describe('MNE-001-813 · the details init prints in its infrastructure step', ()
       expect(four.en.detail).toBe('4 unapplied: 001_a.sql, 002_b.sql, 003_c.sql…');
       expect(four.es.detail).toBe('4 sin aplicar: 001_a.sql, 002_b.sql, 003_c.sql…');
       expect(four.es.fix).toBe('npm run migrate');
+
+      // MNE-001-1223: a database that was never migrated has no such table.
+      answer(['FROM public.migrations', Object.assign(new Error('no such table'), { code: '42P01' })]);
+      const never = await both(() => checkMigrations({ migrationsDir: dir }));
+      expect(never.en).toMatchObject({ level: 'fail', detail: four.en.detail });
+      answer(['FROM public.migrations', Object.assign(new Error('no permission'), { code: '42501' })]);
+      await expect(checkMigrations({ migrationsDir: dir })).rejects.toThrow('no permission');
 
       answer(['FROM public.migrations', ['001_a.sql', '002_b.sql', '003_c.sql'].map((filename) => ({ filename }))]);
       const one = await both(() => checkMigrations({ migrationsDir: dir }));
