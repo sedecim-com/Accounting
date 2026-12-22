@@ -6826,6 +6826,30 @@
     },
     {
       "class": "policy-key",
+      "where": "year_seal_attestations",
+      "es": "year_seal_attestations",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-869): whether a fiscal year is sealed before its going concern, subsequent events and inflationary environment attestations are signed."
+    },
+    {
+      "class": "policy-value",
+      "where": "year_seal_attestations/require",
+      "es": "require",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the seal of the year is refused until the three are signed."
+    },
+    {
+      "class": "policy-value",
+      "where": "year_seal_attestations/warn",
+      "es": "warn",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the year is sealed and the close checklist names the attestations not signed."
+    },
+    {
+      "class": "policy-key",
       "where": "cash_over_limit_outside_ingestion",
       "es": "cash_over_limit_outside_ingestion",
       "en": null,
