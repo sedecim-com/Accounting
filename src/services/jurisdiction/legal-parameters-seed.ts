@@ -190,6 +190,48 @@ export const LEGAL_PARAMETERS_SEED: readonly LegalParameterSeedRow[] = [
       '1 January 2014.',
   },
 
+  // ── LISR art. 36 fr. II: the caps on the investment in automobiles (MNE-001-916) ──
+  // Each dated by the decree that set it, read on 2026-12-18 in the Chamber of
+  // Deputies' texts; migration 396 loads these same rows, and a unit test holds
+  // the two together. Before 2017 an electric car had the general cap.
+  {
+    jurisdiction: 'MX',
+    key: 'income_tax.investment_cap.automobile',
+    effectiveFrom: '2014-01-01',
+    value: '130000.0000',
+    unit: 'MXN',
+    sourceUrl: 'https://www.diputados.gob.mx/LeyesBiblio/ref/lisr/LISR_orig_11dic13.pdf',
+    sourceNote:
+      'LISR art. 36 fr. II as published in the DOF on 11-12-2013: «Las inversiones en automóviles sólo serán ' +
+      'deducibles hasta por un monto de $130,000.00.» In force on 1 January 2014. Not for a taxpayer whose ' +
+      'business is renting cars and who uses them only for it (second paragraph).',
+  },
+  {
+    jurisdiction: 'MX',
+    key: 'income_tax.investment_cap.automobile',
+    effectiveFrom: '2016-01-01',
+    value: '175000.0000',
+    unit: 'MXN',
+    sourceUrl: 'https://www.diputados.gob.mx/LeyesBiblio/ref/lisr/LISR_ref01_18nov15.pdf',
+    sourceNote:
+      'LISR art. 36 fr. II, first paragraph, reformed by the decree of DOF 18-11-2015: «hasta por un monto de ' +
+      '$175,000.00». «El presente Decreto entrará en vigor el 1 de enero de 2016.» Unchanged in the text in ' +
+      'force (https://www.diputados.gob.mx/LeyesBiblio/pdf/LISR.pdf, last reform DOF 13-11-2026).',
+  },
+  {
+    jurisdiction: 'MX',
+    key: 'income_tax.investment_cap.electric_automobile',
+    effectiveFrom: '2017-01-01',
+    value: '250000.0000',
+    unit: 'MXN',
+    sourceUrl: 'https://www.diputados.gob.mx/LeyesBiblio/ref/lisr/LISR_ref02_30nov16.pdf',
+    sourceNote:
+      'LISR art. 36 fr. II, first paragraph, reformed by the decree of DOF 30-11-2016: cars propelled by ' +
+      'rechargeable electric batteries, and electric cars that also have an internal-combustion or hydrogen ' +
+      'engine, «sólo serán deducibles hasta por un monto de $250,000.00». In force on 1 January 2017. ' +
+      'Unchanged in the text in force (last reform DOF 13-11-2026).',
+  },
+
   // ── UMA: la fila que justifica el tramo entero ─────────────────────────
   {
     jurisdiction: 'MX',

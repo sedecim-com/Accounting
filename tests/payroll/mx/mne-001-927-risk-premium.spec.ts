@@ -47,7 +47,7 @@ import {
 import { ValidationError } from '../../../src/utils/errors.js';
 
 const mockQuery = query as unknown as Mock;
-const REGISTRATION = 'Y5412345108';
+const REGISTRATION = 'Y5412345109';
 
 const window = (over: Partial<RiskPremiumWindow>): RiskPremiumWindow => ({
   seq: 1, kind: 'annual_determination', riskClass: null, premiumPercent: '1.50000',

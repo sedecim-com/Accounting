@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
-import { drainAttestations, postJournalEntry, reverseJournalEntry } from '../../src/services/accounting/posting.js';
+import { drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
+import { JournalEntryType } from '../../src/types/index.js';
+import { insertLegacyPostedEntry } from './helpers/legacy-entry.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { cli, rowsOf } from './helpers/reconciling-item-audit.js';
 
@@ -36,19 +37,16 @@ interface Change { field: string; before: unknown; after: unknown }
 
 describe('MNE-001-289 · audit show of an entry of 1234.5678 shows 1234.5678', () => {
   it('the create row of the mirror stores and shows the totals at the ledger scale', async () => {
-    const original = uuidv4();
-    await query(
-      `INSERT INTO journal_entries (id, entry_number, entry_type, entity_id, fiscal_period_id, entry_date,
-         status, description, created_by)
-       VALUES ($1, $2, 'standard', $3, $4, '2026-08-15', 'draft', 'Posted before MNE-001-862', $5)`,
-      [original, `OLD-${original.slice(0, 8)}`, f.entityId, f.periodos[8], f.userId]
-    );
-    await query(
-      `INSERT INTO journal_entry_lines (journal_entry_id, line_number, account_id, debit_amount, credit_amount)
-       VALUES ($1, 1, $2, 1000.1234, NULL), ($1, 2, $2, 234.4444, NULL), ($1, 3, $3, NULL, 1234.5678)`,
-      [original, f.roles.banco, f.roles.cxc]
-    );
-    await postJournalEntry(original, f.userId);
+    // As develop posted it before MNE-001-862, written as it was stored (`insertLegacyPostedEntry`).
+    const { id: original } = await insertLegacyPostedEntry({
+      entityId: f.entityId, date: '2026-08-15', entryType: JournalEntryType.STANDARD, userId: f.userId,
+      description: 'Posted before MNE-001-862',
+      lines: [
+        { account_id: f.roles.banco, debit_amount: '1000.1234', credit_amount: null, description: 'Posted before MNE-001-862' },
+        { account_id: f.roles.banco, debit_amount: '234.4444', credit_amount: null, description: 'Posted before MNE-001-862' },
+        { account_id: f.roles.cxc, debit_amount: null, credit_amount: '1234.5678', description: 'Posted before MNE-001-862' },
+      ],
+    });
     const entry = await reverseJournalEntry(original, f.userId, { reason: 'test', reversalDate: '2026-08-15' });
 
     const row = await query<{ id: string }>(
