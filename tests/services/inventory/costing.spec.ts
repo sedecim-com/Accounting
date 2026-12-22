@@ -37,7 +37,7 @@ class Item {
     kind: Kind,
     quantity: string,
     value = '0.00',
-    links: { returnsMovementId?: string; correctsMovementId?: string } = {}
+    links: { returnsMovementId?: string; correctsMovementId?: string; reversesMovementId?: string } = {}
   ): ItemReplay {
     const seq = this.movements.length + 1;
     const draft: InventoryMovementInput = { id, seq, movementDate, kind, quantity, value, ...links };
@@ -355,6 +355,53 @@ describe('a return after a re-costing, and a return of units still waiting', () 
     const covered = item.write('p1', '2026-03-15', 'receipt', '50', '6000.00');
     expect(fixed(row(covered, 's1').shouldValue)).toBe('-3200.00');
     expect(`${covered.quantity.toFixed(4)} / ${fixed(covered.value)}`).toBe('40.0000 / 4800.00');
+  });
+});
+
+describe('a voided purchase: the reversal takes its receipt back and re-costs (MNE-001-1206)', () => {
+  it('weighted average: N re-costed to 3,400.00 goes back to 3,000.00 when the covering bill is voided, pool −20 / −2,000.00', () => {
+    const item = new Item('weighted_average');
+    item.write('o1', '2026-03-01', 'opening', '10', '1000.00');
+    item.write('s1', '2026-03-10', 'sale', '-30');
+    item.write('p1', '2026-03-15', 'receipt', '50', '6000.00');
+    item.settle('2026-03-15');
+
+    const voided = item.write('v1', '2026-03-20', 'reversal', '-50', '-6000.00', { reversesMovementId: 'p1' });
+    const sale = row(voided, 's1');
+    expect(fixed(sale.effectiveValue)).toBe('-3400.00');
+    expect(fixed(sale.shouldValue)).toBe('-3000.00');
+    expect(fixed(sale.pendingDifference)).toBe('400.00');
+    expect(sale.uncoveredQuantity.toFixed(4)).toBe('20.0000');
+    expect(row(voided, 'p1').pendingDifference.isZero()).toBe(true);
+    expect(row(voided, 'v1').pendingDifference.isZero()).toBe(true);
+    expect(`${voided.quantity.toFixed(4)} / ${fixed(voided.value)}`).toBe('-20.0000 / -2000.00');
+  });
+
+  it('first-in first-out: a voided back-dated layer leaves the later sale costed as if it never came', () => {
+    const item = new Item('fifo');
+    item.write('p1', '2026-03-03', 'receipt', '100', '1000.00');
+    item.write('s1', '2026-03-20', 'sale', '-50');
+    item.write('p0', '2026-03-01', 'receipt', '50', '450.00');
+    item.settle('2026-03-21');
+    expect(fixed(row(replayItem('fifo', item.movements), 's1').effectiveValue)).toBe('-450.00');
+
+    const voided = item.write('v0', '2026-03-25', 'reversal', '-50', '-450.00', { reversesMovementId: 'p0' });
+    expect(fixed(row(voided, 's1').pendingDifference)).toBe('-50.00');
+    expect(layers(voided)).toEqual(['p1 50.0000 / 500.00']);
+  });
+
+  it('refuses a reversal of a sale, of another quantity or value, or a second one of the same receipt', () => {
+    const base: InventoryMovementInput[] = [
+      { id: 'p1', seq: 1, movementDate: '2026-03-01', kind: 'receipt', quantity: '10', value: '100.00' },
+      { id: 's1', seq: 2, movementDate: '2026-03-02', kind: 'sale', quantity: '-1', value: '-10.00' },
+    ];
+    const rev = (seq: number, target: string, quantity: string, value: string): InventoryMovementInput => ({
+      id: `v${seq}`, seq, movementDate: '2026-03-03', kind: 'reversal', quantity, value, reversesMovementId: target,
+    });
+    expectRefusal(() => replayItem('fifo', [...base, rev(3, 's1', '-1', '-10.00')]), 'INVENTORY_REFERENCE_UNKNOWN');
+    expectRefusal(() => replayItem('fifo', [...base, rev(3, 'p1', '-10', '-90.00')]), 'INVENTORY_REFERENCE_UNKNOWN');
+    expectRefusal(() => replayItem('fifo', [...base, rev(3, 'p1', '-10', '-100.00'), rev(4, 'p1', '-10', '-100.00')]), 'INVENTORY_REFERENCE_UNKNOWN');
+    expectRefusal(() => replayItem('fifo', [...base, rev(3, 'p1', '10', '100.00')]), 'INVENTORY_MOVEMENT_MALFORMED');
   });
 });
 
