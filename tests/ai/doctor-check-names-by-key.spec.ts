@@ -52,6 +52,7 @@ const NAMES: Record<string, [string, string]> = {
   'active-legal-entities': ['Legal entities', 'Entidades legales'],
   'account-roles-seeded': ['Account roles', 'Roles de cuenta'],
   'withholding-roles-follow-layout': ['Withholding accounts', 'Cuentas de retenciones'],
+  'creditable-ieps-can-post': ['Received IEPS roles', 'Roles del IEPS recibido'],
   'cli-surface-baseline': ['CLI consistency', 'Coherencia del CLI'],
   'database-transport-security': ['Connection transport', 'Transporte de la conexión'],
   'rls-enforced-on-connection': ['Tenant isolation', 'Aislamiento por inquilino'],

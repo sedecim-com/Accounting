@@ -61,6 +61,10 @@ export type AccountRole =
   // (LIEPS art. 10): it waits in `ieps_trasladado_no_cobrado` (2181, grouping
   // code 209.02) and each collection moves its share to `ieps_por_pagar` (#699).
   | 'ieps_acreditable' | 'ieps_por_pagar' | 'ieps_trasladado_no_cobrado'
+  // MNE-001-496 (#694): a received IEPS is creditable once paid (LIEPS art. 4o.,
+  // fr. V), PUE or PPD. Until then it waits here (1166, grouping code 119.03),
+  // and each vendor payment moves its share to 1165, the creditable one.
+  | 'ieps_pendiente_acreditar'
   | 'impuestos_locales_gasto' | 'impuestos_locales_por_pagar'
   // Payroll
   | 'sueldos_gasto' | 'sueldos_por_pagar' | 'isr_nomina_por_pagar' | 'imss_por_pagar'
@@ -215,7 +219,7 @@ export const CASES: CfdiCase[] = [
     when: (f) => f.metodoPago === 'PPD',
     posting: [
       { role: 'gasto', side: 'debit', amount: A.subtotalNeto, description: 'Expense/purchase' },
-      { role: 'ieps_acreditable', side: 'debit', amount: A.ieps, description: 'IEPS', omitIfZero: true },
+      { role: 'ieps_pendiente_acreditar', side: 'debit', amount: A.ieps, description: 'IEPS pending crediting (credited on payment)', omitIfZero: true },
       { role: 'impuestos_locales_gasto', side: 'debit', amount: A.localesTras, description: 'Local taxes', omitIfZero: true },
       // As for a PUE (MNE-001-492): the VAT is NOT creditable yet. On an entity off Mexican books no
       // payment releases it, so the classifier posts this line and the one of a PUE to the creditable role (MNE-001-742).
@@ -237,7 +241,7 @@ export const CASES: CfdiCase[] = [
     directions: ['recibido'],
     posting: [
       { role: 'gasto', side: 'debit', amount: A.subtotalNeto, description: 'Expense/purchase' },
-      { role: 'ieps_acreditable', side: 'debit', amount: A.ieps, description: 'IEPS', omitIfZero: true },
+      { role: 'ieps_pendiente_acreditar', side: 'debit', amount: A.ieps, description: 'IEPS pending crediting (credited on payment)', omitIfZero: true },
       { role: 'impuestos_locales_gasto', side: 'debit', amount: A.localesTras, description: 'Local taxes', omitIfZero: true },
       // MNE-001-492: PUE is the issuer's label, not proof of payment (RMF rule
       // 2.7.1.39). The VAT is creditable once paid (LIVA art. 5-III), so it

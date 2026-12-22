@@ -16,6 +16,8 @@ import {
   describeWithholdingPlan,
   needsSync,
 } from '../services/accounting/withholding-accounts.js';
+import { RECEIVED_IEPS_CREDITABLE_ROLE, RECEIVED_IEPS_PENDING_ROLE } from '../services/accounting/ieps-roles.js';
+import { getPolicy } from '../services/policy/policy-service.js';
 import { config } from '../config/index.js';
 import { isLocalHost, defaultSslMode } from '../database/ssl.js';
 import { DB_PROVIDERS } from '../database/providers.js';
@@ -98,6 +100,7 @@ export const CHECK_IDENTITIES = {
   entities: { id: 'active-legal-entities', get name(): string { return t('doctor.check.active_legal_entities'); } },
   accountRoles: { id: 'account-roles-seeded', get name(): string { return t('doctor.check.account_roles_seeded'); } },
   withholdingAccounts: { id: 'withholding-roles-follow-layout', get name(): string { return t('doctor.check.withholding_roles_follow_layout'); } },
+  receivedIepsRoles: { id: 'creditable-ieps-can-post', get name(): string { return t('doctor.check.creditable_ieps_can_post'); } },
   cliConsistency: { id: 'cli-surface-baseline', get name(): string { return t('doctor.check.cli_surface_baseline'); } },
   connectionTransport: { id: 'database-transport-security', get name(): string { return t('doctor.check.database_transport_security'); } },
   tenantIsolation: { id: 'rls-enforced-on-connection', get name(): string { return t('doctor.check.rls_enforced_on_connection'); } },
@@ -151,6 +154,7 @@ export async function runDoctor(deps: DoctorDeps = {}): Promise<DoctorReport> {
     checks.push(await checkEntities());
     checks.push(await checkAccountRoles());
     checks.push(await checkWithholdingAccounts());
+    checks.push(await checkReceivedIepsRoles());
     checks.push(...(await checkLookupTables()));
     checks.push(await checkLegalParametersInForce(toCalendarDate(deps.now ?? new Date())));
     checks.push(checkOrphanedCapability(deps));
@@ -404,6 +408,49 @@ export async function checkWithholdingAccounts(scope: { tenantId?: string } = {}
       list: off.slice(0, 3).map((p) => `${p.entityName} (${describeWithholdingPlan(p).join('; ')})`).join(' · '),
     }),
     fix: t('doctor.withholding_accounts.fix', { command: 'mnemosine account role sync --entity <entity>' }),
+  };
+}
+
+/**
+ * MNE-001-496 (#694): entities on Mexican books whose panel says their IEPS is
+ * creditable and that lack one of the two roles a received IEPS moves between:
+ * the pending one its bill debits, or the creditable one its payment debits.
+ * A warning, not a failure: only the purchases with IEPS wait. An entity whose
+ * IEPS is cost needs neither, so it is never named.
+ */
+export async function checkReceivedIepsRoles(scope: { tenantId?: string } = {}): Promise<CheckResult> {
+  const key = 'tratamiento_ieps';
+  const lacking = await query<{ id: string; tenant_id: string; name: string; missing: string }>(
+    `SELECT * FROM (
+       SELECT e.id, e.tenant_id, e.name,
+              (SELECT string_agg(needed, ', ') FROM unnest($1::text[]) AS needed
+                WHERE NOT EXISTS (
+                  SELECT 1 FROM account_roles ar
+                   WHERE ar.entity_id = e.id AND ar.tenant_id = e.tenant_id
+                     AND ar.role = needed AND ar.qualifier IS NULL)) AS missing
+         FROM legal_entities e
+        WHERE e.is_active = true AND ${sqlKeepsMexicanBooks('e')} AND ($2::uuid IS NULL OR e.tenant_id = $2::uuid)
+     ) census
+     WHERE missing IS NOT NULL
+     ORDER BY name COLLATE "C"`,
+    [[RECEIVED_IEPS_PENDING_ROLE, RECEIVED_IEPS_CREDITABLE_ROLE], scope.tenantId ?? null]
+  );
+  const off: string[] = [];
+  for (const e of lacking.rows) {
+    const { value } = await getPolicy({ tenantId: e.tenant_id, entityId: e.id }, key);
+    if (value === 'acreditable') off.push(`${e.name} → ${e.missing}`);
+  }
+  if (off.length === 0) {
+    return { ...CHECK_IDENTITIES.receivedIepsRoles, level: 'ok', detail: t('doctor.received_ieps_roles.ok', { key }) };
+  }
+  return {
+    ...CHECK_IDENTITIES.receivedIepsRoles,
+    level: 'warn',
+    detail: t('doctor.received_ieps_roles.missing', { count: off.length, key, list: off.slice(0, 3).join('; ') }),
+    fix: t('doctor.received_ieps_roles.fix', {
+      seed: 'mnemosine account role seed --entity <entity>',
+      set: `mnemosine account role set ${RECEIVED_IEPS_PENDING_ROLE} <account> --entity <entity>`,
+    }),
   };
 }
 

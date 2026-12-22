@@ -587,7 +587,7 @@ export const DECISIONS: DecisionPoint[] = [
       `otherwise it is part of the cost of the good.`,
     options: [
       { value: 'costo', label: 'Part of the cost (not creditable)', role: 'gasto' },
-      { value: 'acreditable', label: 'Creditable IEPS', role: 'ieps_acreditable' },
+      { value: 'acreditable', label: 'Creditable IEPS', role: 'ieps_pendiente_acreditar' },
     ],
     default: 'costo',
     topic: () => 'ieps_tratamiento',

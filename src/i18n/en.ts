@@ -14088,6 +14088,7 @@ export const EN = {
   'doctor.check.active_legal_entities': 'Legal entities',
   'doctor.check.account_roles_seeded': 'Account roles',
   'doctor.check.withholding_roles_follow_layout': 'Withholding accounts',
+  'doctor.check.creditable_ieps_can_post': 'Received IEPS roles',
   'doctor.check.cli_surface_baseline': 'CLI consistency',
   'doctor.check.database_transport_security': 'Connection transport',
   'doctor.check.rls_enforced_on_connection': 'Tenant isolation',
@@ -14162,6 +14163,13 @@ export const EN = {
   /** `list` is up to three `entity (plan)`, joined by « · »; the plan is the one `account role sync --dry-run` prints. */
   'doctor.withholding_accounts.off': '{count} entity(ies) whose withholding roles do not follow {key}: {list}',
   'doctor.withholding_accounts.fix': '{command} --dry-run, then without --dry-run',
+  /** `key` is the panel key that makes a received IEPS creditable (MNE-001-496). */
+  'doctor.received_ieps_roles.ok': 'every entity whose IEPS is creditable ({key}) has the accounts it needs',
+  /** `list` is up to three `entity → missing roles`, joined by «; »; the roles are codes. */
+  'doctor.received_ieps_roles.missing':
+    '{count} entity(ies) with {key} = acreditable missing IEPS roles: {list}. Their purchases with IEPS wait without posting',
+  'doctor.received_ieps_roles.fix':
+    '{seed}; if the chart uses 1166 for something else, point the role at an asset account with a debit balance: {set}',
   'doctor.encryption_key.unset': 'ENCRYPTION_KEY not set (the code default is used)',
   /** `command` generates a key. */
   'doctor.encryption_key.unset_fix': '{command}  → ENCRYPTION_KEY in .env',

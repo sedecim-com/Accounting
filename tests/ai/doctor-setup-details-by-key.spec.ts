@@ -74,6 +74,7 @@ import {
   checkModelProvider,
   checkOrphanedCapability,
   checkPendingWork,
+  checkReceivedIepsRoles,
   checkReopenedPeriods,
   checkRetiredContalinkKey,
   checkSelloDeGarantias,
@@ -215,6 +216,40 @@ describe('MNE-001-1168 · account roles', () => {
     await scenario('account-roles.ok.one', checkAccountRoles, [['1 rol mapeado en 1 entidad']]);
     answer(['count(ar.role)', [entity('Acme', '30'), entity('Beta', '28')]], ['AS faltantes', []]);
     await scenario('account-roles.ok.many', checkAccountRoles, [['58 roles mapeados en 2 entidades']]);
+  });
+});
+
+describe('MNE-001-496 · the roles of a received IEPS', () => {
+  const lacking = (name: string, missing = 'ieps_pendiente_acreditar') => ({ id: name, tenant_id: 't', name, missing });
+  const answered = (value: string) => ['FROM policy_decisions', [{ status: 'resolved', resolved_value: value, default_value: 'costo' }]] as [string, unknown[]];
+
+  it('nobody lacks them, or whoever does has its IEPS as cost: silent', async () => {
+    const quiet: Array<[string, string?]> = [['toda entidad con el IEPS acreditable (tratamiento_ieps) tiene las cuentas que necesita']];
+    await scenario('received-ieps-roles.ok', checkReceivedIepsRoles, quiet);
+    answer(['AS missing', [lacking('Acme')]], answered('costo'));
+    await scenario('received-ieps-roles.ok', checkReceivedIepsRoles, quiet);
+    // Unanswered, the panel's default is cost.
+    answer(['AS missing', [lacking('Acme')]]);
+    await scenario('received-ieps-roles.ok', checkReceivedIepsRoles, quiet);
+  });
+
+  it('entities whose IEPS is creditable: one, and four of which three are named', async () => {
+    const fix =
+      'mnemosine account role seed --entity <entity>; si el catálogo usa la 1166 para otra cosa, apunta el rol a una cuenta de activo de saldo deudor: ' +
+      'mnemosine account role set ieps_pendiente_acreditar <account> --entity <entity>';
+    answer(['AS missing', [lacking('Acme')]], answered('acreditable'));
+    expect((await checkReceivedIepsRoles()).level).toBe('warn');
+    await scenario('received-ieps-roles.missing.one', checkReceivedIepsRoles, [
+      ['a 1 entidad con tratamiento_ieps = acreditable le faltan roles de IEPS: Acme → ieps_pendiente_acreditar. Sus compras con IEPS esperan sin contabilizarse', fix],
+    ]);
+    answer(['AS missing', ['Acme', 'Beta', 'Gama', 'Delta'].map((n) => lacking(n))], answered('acreditable'));
+    await scenario('received-ieps-roles.missing.many', checkReceivedIepsRoles, [
+      [
+        'a 4 entidades con tratamiento_ieps = acreditable les faltan roles de IEPS: Acme → ieps_pendiente_acreditar; ' +
+          'Beta → ieps_pendiente_acreditar; Gama → ieps_pendiente_acreditar. Sus compras con IEPS esperan sin contabilizarse',
+        fix,
+      ],
+    ]);
   });
 });
 

@@ -1703,7 +1703,7 @@
       "where": "account_roles.role",
       "es": "ieps_pendiente_acreditar",
       "en": "ieps_pending_credit",
-      "why": "The role where the IEPS of a received bill waits until the bill is paid, and from which each payment moves its share (src/services/accounting/ieps-roles.ts:RECEIVED_IEPS_PENDING_ROLE, MNE-001-495). It mirrors `iva_pending_credit` (1135) and keeps the IEPS acronym as `ieps_creditable` does. No entity maps it until part 3 of #694 seeds its account."
+      "why": "The role where the IEPS of a received bill waits until the bill is paid, and from which each payment moves its share (src/services/accounting/ieps-roles.ts:RECEIVED_IEPS_PENDING_ROLE, MNE-001-495). It mirrors `iva_pending_credit` (1135) and keeps the IEPS acronym as `ieps_creditable` does. 1166 in ROLE_MAP, seeded only for an entity whose `tratamiento_ieps` answer is `acreditable` (MNE-001-496)."
     },
     {
       "class": "account-role",

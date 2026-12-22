@@ -575,7 +575,8 @@ export async function censusRootRoleAccounts(
   const census: RootRoleAccountsCensus = { fixable: [], leftAlone: [] };
   for (const row of r.rows) {
     const mexican = keepsMexicanBooks(row.incorporation_country, row.accounting_standard);
-    const spec = cuentasRequeridasPara(mexican).find((s) => s.code === row.code);
+    // With 1166 (MNE-001-496): a root one is the seed's whatever the panel answers today.
+    const spec = cuentasRequeridasPara(mexican, true).find((s) => s.code === row.code);
     if (!spec?.parent) continue;
     const leave = (why: string): void => {
       census.leftAlone.push({ entityId: row.entity_id, entityName: row.entity_name, code: row.code, why });
