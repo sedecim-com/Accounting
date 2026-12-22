@@ -11043,6 +11043,26 @@ export const EN = {
   'migration.opening.receivable_orphan_changed':
     'A customer invoice of the reversed opening changed while the opening was loading; nothing was written.',
   // ---- end of #1510 ----
+  // ---- MNE-001-732 (#1369): the rest of what the opening says of the open customer invoices ----
+  'migration.opening.receivable_no_role':
+    'The customer invoices go into the subledger, but no account has the "cxc" role: `ar reconcile` has nothing to ' +
+    'compare them with, and a collection does not know which account to credit. ' +
+    'Set it with: mnemosine account role set cxc {account}',
+  'migration.opening.receivable_role_elsewhere':
+    'The documents of "{account}" would become invoices, but the "cxc" role points to "{roleAccount}": each ' +
+    'collection would credit "{roleAccount}" while the balance lives in "{account}", and `ar reconcile` would compare ' +
+    'the subledger with the wrong account. Point the role to the migrated control account ' +
+    '(mnemosine account role set cxc {account}) and run the load again.',
+  'migration.opening.receivable_in_favor':
+    '"{document}" of {counterparty} carries {amount}: a balance in the customer\'s favor is not an invoice to collect, ' +
+    'and leaving it out of the subledger leaves `ar reconcile` off by that amount. Net it against the open ' +
+    'invoices of the same customer at the source.',
+  'migration.opening.receivable_number_taken':
+    'The number "{document}" already names another invoice of this entity: two invoices with the same number cannot ' +
+    'be collected separately. Correct the number in the subledger.',
+  'migration.opening.receivable_changed':
+    'Invoice {invoice} changed while the opening was loading; nothing was written.',
+  // ---- end of MNE-001-732 ----
   // ---- MNE-001-1005 (#1078): an open payable whose IVA the previous system already credited ----
   'migration.opening.payable_iva_settled':
     '{count} vendor document(s) say "ivaPending": false, {tax} of IVA the previous system had already credited: ' +
