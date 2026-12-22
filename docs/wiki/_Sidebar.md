@@ -16,6 +16,7 @@
 **Usarlo**
 
 - [[Production-install]] · [[es|Production-install.es]]
+- [[Production-upgrade]] · [[es|Production-upgrade.es]]
 - [[Puesta-en-marcha]]
 - [[Catalogo-de-comandos]]
 - [[Proveedores-de-modelo]]
