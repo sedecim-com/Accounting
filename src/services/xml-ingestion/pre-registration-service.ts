@@ -1923,14 +1923,9 @@ export class PreRegistrationService {
         .map((d) => `mnemosine pending define ${d.topic}${d.id === 'periodo_cerrado' ? ' periodo_actual' : ''}`);
       throw new AccountingError('CFDI_REQUIERE_DECISION', {
         key: 'error.ISSUED_CFDI_HELD',
-        params: {
-          uuid,
-          // A param is text: the plan's two keyed refusals travel as the Spanish they carried here before.
-          reason: typeof postable.motivo === 'string'
-            ? postable.motivo
-            : reasonText(new AccountingError('CFDI_REQUIERE_DECISION', postable.motivo)),
-          commands: commands.join(' · ') || 'none',
-        },
+        params: { uuid, commands: commands.join(' · ') || 'none' },
+        // MNE-001-821: nested, so a keyed reason reads in the reader's language; the classifier's prose stays as it is.
+        lists: { reason: { join: '', items: [postable.motivo] } },
       });
     }
     const caseId = plan.clasificacion.case?.id;
