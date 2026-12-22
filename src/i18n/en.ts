@@ -8739,6 +8739,39 @@ export const EN = {
   'report.equity.ties': 'Closing equity {closing} is the equity of the balance sheet at {date}.',
   'report.equity.untied': 'The statement does not tie: closing equity {closing} against the balance sheet\'s equity {equity} at {date}, a difference of {difference}. Run `mnemosine report balance-sheet show --as-of {date}` and `mnemosine entry check` before relying on either.',
   // ---- end of MNE-001-871 ----
+  // ---- MNE-001-874 · the statements tied to each other, tie-out-command.ts (issue #1067) ----
+  'report.title.statement_ties': 'Ties between the financial statements',
+  'tie_out.tie.profit_cash_flow': 'Profit of the period in the cash flow',
+  'tie_out.tie.profit_balance_sheet': 'Profit of the year in the balance sheet',
+  'tie_out.tie.cash_change': 'Change in cash',
+  'tie_out.tie.closing_equity': 'Closing equity',
+  'tie_out.tie.trial_balance': 'Debits and credits of the trial balance',
+  'tie_out.source.income_statement': 'Income statement',
+  'tie_out.source.balance_sheet': 'Balance sheet',
+  'tie_out.source.cash_flow_statement': 'Statement of cash flows',
+  'tie_out.source.cash_accounts': 'Cash accounts in the ledger',
+  'tie_out.source.equity_statement': 'Statement of changes in equity',
+  'tie_out.source.trial_balance_debits': 'Total debits',
+  'tie_out.source.trial_balance_credits': 'Total credits',
+  'tie_out.status.ties': 'ties',
+  'tie_out.status.differs': 'DIFFERS',
+  'tie_out.status.not_applicable': 'does not apply',
+  'tie_out.reason.nothing_posted': 'no entry is posted from {since} to {until}, so there is nothing to compare',
+  'tie_out.reason.no_balance': 'the balance sheet at {until} holds no balance, so there is nothing to compare',
+  'tie_out.reason.cash_flow_method_direct': 'the policy `flujo_efectivo_metodo` asks for the direct method, which is not built, so this entity has no statement of cash flows to compare',
+  'tie_out.reason.no_fiscal_year': 'this entity has no fiscal year that reaches {until}, so its balance sheet shows no result of a year',
+  'tie_out.reason.closing_counted_in_income_statement': 'the policy `informes_asientos_de_cierre` counts the closing entries in the income statement, so after the close it no longer prints the profit of the year',
+  'tie_out.reason.result_not_shown_apart': 'the year from {since} to {until} is closed and the balance sheet does not show its result by itself: {amount} of the result went to other equity, or came from another year',
+  'tie_out.not_applicable': '{tie}: does not apply, because {reason}.',
+  'tie_out.differs': '{tie}: {statement} says {amount} and {against} says {against_amount}, a difference of {difference}.',
+  'tie_out.failed': '{count, plural, one {# tie between the statements differs} other {# ties between the statements differ}}: {ties}. Nothing was corrected.',
+  'tie_out.summary': '{held} of {total} ties hold{inapplicable, plural, =0 {} one {; # does not apply and was not compared} other {; # do not apply and were not compared}}.',
+  'tie_out.period_required': 'The ties between the statements cover a period. Pass --period <expr>, or both --since and --until.',
+  'tie_out.range_reversed': 'The range ends ({end}) before it begins ({start}).',
+  'tie_out.scope_not_built': 'The scope "{scope}" of tie-out check is not built yet: nothing was compared. The one that is built is "{built}".',
+  'tie_out.scope_unknown': '"{scope}" is not a scope of tie-out check: nothing was compared. The one that is built is "{built}".',
+  'tie_out.scope_subledger_remedy': 'This subledger against its control account: mnemosine {command}',
+  // ---- end of MNE-001-874 ----
   'report.trial_balance.level_invalid': '--level must be a whole number of at least 1; got "{value}".',
   /** The four columns are named as the SAT's trial balance names them, the same in both catalogues. */
   'report.trial_balance.sat_mismatch': 'SaldoIni + Debe - Haber does not give SaldoFin in {count} account(s): {accounts}',
@@ -9782,6 +9815,16 @@ export const EN = {
     '    mnemosine statement equity show --since 2026-07-01 --until 2026-12-31 --format csv',
   'help.statement.equity.show.description':
     'Print the changes in equity of a period: contributed capital, reserves, accumulated results, result of the year and ORI, from the opening to the closing balance, and exit 4 when the closing balance is not the balance sheet\'s equity',
+  'help.tie_out.description': 'Ties between figures that have to be the same: the financial statements against each other',
+  'help.tie_out.check.option.scope': 'what to tie; {built} is the only scope built',
+  'help.tie_out.check.footer':
+    'Examples:\n' +
+    '  Every tie between the statements of the fiscal year:\n' +
+    '    mnemosine tie-out check --scope statements --period FY2026\n' +
+    '  One month, and exit 4 as well when a tie does not apply:\n' +
+    '    mnemosine tie-out check --scope statements --period 2026-07 --strict',
+  'help.tie_out.check.description':
+    'Compare the figures the financial statements share, each with its two amounts and their difference: the profit in the income statement, the balance sheet and the cash flow, the change in cash, the closing equity, and the debits and credits of the trial balance; exit 4 and name the tie when one differs',
   'help.depreciation.description': 'The monthly depreciation run: compute it, look at it, then post it',
   'help.depreciation.run.description':
     'Compute the period run and show it asset by asset — writes nothing, posts nothing',

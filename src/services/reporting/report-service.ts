@@ -1840,7 +1840,8 @@ export interface ComparedPeriod {
   available: boolean;
 }
 
-async function fiscalYearBounds(entityId: string, before: string): Promise<{ first_start: string | null; prior_end: string | null }> {
+/** The start of the entity's first fiscal year, and the end of the last one ended before `before`: where the balance sheet splits its result. */
+export async function fiscalYearBounds(entityId: string, before: string): Promise<{ first_start: string | null; prior_end: string | null }> {
   const r = await query<{ first_start: string | null; prior_end: string | null }>(
     `SELECT MIN(start_date)::text AS first_start,
             (MAX(end_date) FILTER (WHERE end_date < $2))::text AS prior_end

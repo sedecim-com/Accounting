@@ -7746,6 +7746,39 @@ export const ES: Record<keyof typeof EN, string> = {
   'report.equity.ties': 'El capital final {closing} es el capital del balance general al {date}.',
   'report.equity.untied': 'El estado no amarra: capital final {closing} contra el capital del balance general {equity} al {date}, una diferencia de {difference}. Corre `mnemosine report balance-sheet show --as-of {date}` y `mnemosine entry check` antes de confiar en cualquiera de los dos.',
   // ---- end of MNE-001-871 ----
+  // ---- MNE-001-874 · the statements tied to each other, tie-out-command.ts (issue #1067) ----
+  'report.title.statement_ties': 'Amarres entre los estados financieros',
+  'tie_out.tie.profit_cash_flow': 'Utilidad del periodo en el flujo',
+  'tie_out.tie.profit_balance_sheet': 'Utilidad del ejercicio en el balance',
+  'tie_out.tie.cash_change': 'Variación del efectivo',
+  'tie_out.tie.closing_equity': 'Capital contable final',
+  'tie_out.tie.trial_balance': 'Cargos y abonos de la balanza',
+  'tie_out.source.income_statement': 'Estado de resultados',
+  'tie_out.source.balance_sheet': 'Balance general',
+  'tie_out.source.cash_flow_statement': 'Estado de flujos de efectivo',
+  'tie_out.source.cash_accounts': 'Cuentas de efectivo en el mayor',
+  'tie_out.source.equity_statement': 'Estado de cambios en el capital contable',
+  'tie_out.source.trial_balance_debits': 'Total de cargos',
+  'tie_out.source.trial_balance_credits': 'Total de abonos',
+  'tie_out.status.ties': 'amarra',
+  'tie_out.status.differs': 'NO AMARRA',
+  'tie_out.status.not_applicable': 'no aplica',
+  'tie_out.reason.nothing_posted': 'no hay pólizas contabilizadas del {since} al {until}, así que no hay qué comparar',
+  'tie_out.reason.no_balance': 'el balance general al {until} no tiene ningún saldo, así que no hay qué comparar',
+  'tie_out.reason.cash_flow_method_direct': 'la política `flujo_efectivo_metodo` pide el método directo, que no está construido, así que esta entidad no tiene estado de flujos que comparar',
+  'tie_out.reason.no_fiscal_year': 'esta entidad no tiene un ejercicio que llegue al {until}, así que su balance general no muestra el resultado de un ejercicio',
+  'tie_out.reason.closing_counted_in_income_statement': 'la política `informes_asientos_de_cierre` cuenta los asientos de cierre en el estado de resultados, así que después del cierre ya no imprime la utilidad del ejercicio',
+  'tie_out.reason.result_not_shown_apart': 'el ejercicio del {since} al {until} está cerrado y el balance general no muestra su resultado por separado: {amount} del resultado pasó a otro capital, o vino de otro ejercicio',
+  'tie_out.not_applicable': '{tie}: no aplica, porque {reason}.',
+  'tie_out.differs': '{tie}: {statement} dice {amount} y {against} dice {against_amount}, una diferencia de {difference}.',
+  'tie_out.failed': '{count, plural, one {# amarre entre los estados no casa} other {# amarres entre los estados no casan}}: {ties}. No se corrigió nada.',
+  'tie_out.summary': 'Casan {held} de {total} amarres{inapplicable, plural, =0 {} one {; # no aplica y no se comparó} other {; # no aplican y no se compararon}}.',
+  'tie_out.period_required': 'Los amarres entre los estados cubren un periodo. Pasa --period <expr>, o --since y --until juntos.',
+  'tie_out.range_reversed': 'El rango termina ({end}) antes de empezar ({start}).',
+  'tie_out.scope_not_built': 'El alcance "{scope}" de tie-out check todavía no está construido: no se comparó nada. El que está construido es "{built}".',
+  'tie_out.scope_unknown': '"{scope}" no es un alcance de tie-out check: no se comparó nada. El que está construido es "{built}".',
+  'tie_out.scope_subledger_remedy': 'Ese auxiliar contra su cuenta de control: mnemosine {command}',
+  // ---- end of MNE-001-874 ----
   'report.trial_balance.level_invalid': '--level tiene que ser un número entero de 1 o más; llegó "{value}".',
   'report.trial_balance.sat_mismatch': 'SaldoIni + Debe - Haber no da SaldoFin en {count, plural, one {# cuenta} other {# cuentas}}: {accounts}',
   'report.trial_balance.footing': 'Cargos {debits}   Abonos {credits}   ({count, plural, one {# cuenta} other {# cuentas}})',
@@ -8728,6 +8761,16 @@ export const ES: Record<keyof typeof EN, string> = {
     '    mnemosine statement equity show --since 2026-07-01 --until 2026-12-31 --format csv',
   'help.statement.equity.show.description':
     'Imprime los cambios en el capital contable de un periodo: capital contribuido, reservas, resultados acumulados, resultado del ejercicio y ORI, del saldo inicial al final, y sale con 4 cuando el saldo final no es el capital del balance general',
+  'help.tie_out.description': 'Amarres entre cifras que tienen que ser la misma: los estados financieros entre sí',
+  'help.tie_out.check.option.scope': 'qué se amarra; {built} es el único alcance construido',
+  'help.tie_out.check.footer':
+    'Ejemplos:\n' +
+    '  Todos los amarres entre los estados del ejercicio:\n' +
+    '    mnemosine tie-out check --scope statements --period FY2026\n' +
+    '  Un mes, y que salga con 4 también cuando un amarre no aplica:\n' +
+    '    mnemosine tie-out check --scope statements --period 2026-07 --strict',
+  'help.tie_out.check.description':
+    'Compara las cifras que los estados financieros comparten, cada una con sus dos importes y su diferencia: la utilidad en resultados, balance y flujo, la variación del efectivo, el capital final, y los cargos y abonos de la balanza; sale con 4 y nombra el amarre cuando uno no casa',
   'help.depreciation.description': 'La corrida mensual de depreciación: calcularla, revisarla y luego contabilizarla',
   'help.depreciation.run.description':
     'Calcula la corrida del periodo y la muestra activo por activo — no escribe ni contabiliza nada',

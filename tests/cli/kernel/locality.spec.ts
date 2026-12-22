@@ -245,6 +245,8 @@ describe('the locality baseline', () => {
       'deferred-revenue cancel': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-871 · it reads the database only.
       'statement equity show': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-874 · it reads the database only.
+      'tie-out check': local({ remote: 'server', file_outputs: ['output'] }),
     });
   });
 });
