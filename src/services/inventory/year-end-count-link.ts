@@ -37,12 +37,12 @@ export interface YearEndCountCalculation {
   year: number;
   /** The count and where it was read: the count sheet. */
   figures: { counted: string; source: string };
-  /** The account of the role `inventario`, and its balance at year end before the draft. */
+  /** The inventory account by its role, and its balance at year end before the draft. */
   inventory_account: string;
   books: string;
   /** counted − books: below zero, goods sold or missing leave the inventory. */
   adjustment: string;
-  /** The account of the role `costo_ventas`, and the year's charge before and after the draft. */
+  /** The cost of sales account by its role, and the year's charge before and after the draft. */
   cost_account: string;
   cost_before: string;
   cost_after: string;
@@ -116,13 +116,14 @@ export interface InventoryWithoutOutflow {
 }
 
 /**
- * What the box `inventory-outflow-recorded` reads: the account of the role
- * `inventario` when the fiscal year of `periodId` charged it and credited
+ * What the box `inventory-outflow-recorded` reads: the account that plays the
+ * inventory role, when the fiscal year of `periodId` charged it and credited
  * nothing, so no cost of what was sold left it. A reversed entry and its
  * mirror count on neither side: a purchase voided is no sale. Null when it
- * had a credit or no charge, when no account plays the role, and when an approved year-end
- * count of the year stands: a count that adds to the inventory (purchases
- * booked to cost) is itself a charge, and the account is already at the count.
+ * had a credit or no charge, when no account plays the role, and when an
+ * approved year-end count of the year stands: a count that adds to the
+ * inventory (purchases booked to cost) is itself a charge, and the account is
+ * already at the count.
  */
 export async function inventoryWithoutOutflow(
   scope: Scope,

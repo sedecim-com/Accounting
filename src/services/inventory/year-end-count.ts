@@ -21,16 +21,15 @@ import {
 // (#1464)
 //
 // For an entity that does not keep its inventory by item, no sale posts its
-// cost: under `perpetuos` the year's purchases stay in the inventory account
-// and the cost of sales is 0.00; under `periodico` and `directo` they are all
-// cost, although goods are left. NIF C-4, as the registry manual summarises
+// cost: on perpetual inventories the year's purchases stay in the inventory
+// account and the cost of sales is 0.00; on periodic ones, or with none, they
+// are all cost, although goods are left. NIF C-4, as the registry manual summarises
 // it, charges cost of sales and credits the inventory for what is sold. The
 // count at year end gives that cost as a whole: opening inventory plus
 // purchases less what is left.
 //
-// So the inventory account (role `inventario`) goes to the counted total
-// against cost of sales (role `costo_ventas`), by one rule under every
-// inventory method:
+// So the inventory account goes to the counted total against cost of sales,
+// both found by their account roles, by one rule under every inventory method:
 //
 //   · count BELOW the books: Dr cost of sales · Cr inventory;
 //   · count ABOVE the books: Dr inventory · Cr cost of sales. It is the

@@ -19,7 +19,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine annual inventory close · anual inventario cerrar — MNE-001-884
+// mnemosine annual inventory close — MNE-001-884
 // (#1464)
 //
 // The accountant types the inventory counted at year end, at cost, with its
