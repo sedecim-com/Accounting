@@ -136,6 +136,11 @@ provides:
     # (`operation` | `payment`, the panel key `cash_limit_measured_by`); `amount` is what
     # was measured, and under `operation` a cash payment smaller than the bills it
     # settles is measured by their total, with `paid` (that payment in MXN) beside it.
+    # CONTRACT (MNE-001-1206, compatible): a line of POST /v1/bills that carries `item_id`
+    # names an inventory item of the entity and is coded to that item's inventory account;
+    # otherwise it answers 422 VALIDATION_ERROR naming the line, at create and at
+    # POST /v1/bills/:id/approve. An entity with no item keeps today's answer: the field
+    # is stored and not read. Approval and void then write the item's movements.
     # CONTRACT (MNE-001-876, compatible): POST /v1/journal-entries/:id/void accepts an
     # optional `reversal_date` (YYYY-MM-DD), the day of the mirror a posted entry gets, as
     # POST /v1/journal-entries/:id/reverse does. Without it the mirror of both routes takes
@@ -461,6 +466,11 @@ provides:
     # and every generate and seal receipt carries `sat_zip_name`. `-o` ending in .zip writes
     # that ZIP, one entry: the XML under its SAT name; the receipt's hash stays the XML's
     # (#608, MNE-001-905).
+    # CONTRACT (MNE-001-959, compatible): the MetPagoPol of the OtrMetodoPago node of a
+    # debit-card payment or collection is the panel key anexo24_debit_card_method (99 by
+    # default, as before; 03 or 07), the only codes section H of the Anexo 24 offers for it.
+    # Every other method keeps its code. Schema: vendor_payments.payment_method admits
+    # debit_card (migration 400), and a received REP of FormaDePagoP 28 creates one.
     # CONTRACT: `diot export --layout sat` writes the DIOT batch .txt the SAT portal
     # uploads: 54 pipe-separated fields per third party, whole pesos, UTF-8, CRLF between
     # records, per the SAT instructivo of January 2025 cited in

@@ -120,6 +120,7 @@ Commands:
   imss                                   IMSS obligations of the employer: the monthly quota reconciliation sheet
   cashflow|flujo                         Statement of cash flows (NIF B-2 / ASC 230): build it, and tie it to real cash
   statement|estado-financiero            The financial statements that are not a report of their own yet: the statement of changes in equity
+  tie-out|amarre                         Ties between figures that have to be the same: the financial statements against each other
   audit|auditoria                        Read the audit trail: who changed what, when, and from which value
   subscription|suscripcion               Outbound event subscriptions: who we notify, and what we could not deliver
   backup|respaldo                        Logical backups of the whole installation (create, list, verify by rehearsing the restore, restore) and per-tenant logical exports (export)
@@ -1863,8 +1864,8 @@ Arguments:
 Options:
   --amount <amount>         amount, in the document currency
   --date <date>             value date (YYYY-MM-DD); defaults to today
-  --method <method>         cash, check, ach, wire, spei, credit_card or other
-                            (default: "spei")
+  --method <method>         cash, check, ach, wire, spei, credit_card,
+                            debit_card or other (default: "spei")
   --bank <account>          bank account name or id; without it the entity's
                             `banco` role is used
   --json                    JSON output
@@ -4383,6 +4384,7 @@ Keys accepted in --line (key=value pairs separated by ";"; "_" and "-" are the s
   project       project id
   vat           VAT regime of the line: 16, 8, 0, exento or no_objeto (LIVA art. 32 fr. VIII; the DIOT declares each apart)
   iva-credit    taxed_only, exempt_only or mixed: the acts this line serves, over its account (LIVA art. 5o. fr. V; settings:manage)
+  item          inventory item code: the line is a purchase of that item, coded to its inventory account; approval receives it
 
 
 Examples:
@@ -8305,13 +8307,15 @@ The inventory cost engine: items of merchandise, their cost and the cost of
 sales
 
 Options:
-  -h, --help        display help for command
+  -h, --help         display help for command
 
 Commands:
-  item|articulo     The item master: the merchandise an entity buys and sells
-  opening|apertura  The opening of an item: the units it holds when the entity
-                    adopts the engine, at their cost
-  help [command]    display help for command
+  item|articulo      The item master: the merchandise an entity buys and sells
+  opening|apertura   The opening of an item: the units it holds when the entity
+                     adopts the engine, at their cost
+  receipt|recepcion  Receipts into inventory: the purchases of an item, from the
+                     bills that recognised them
+  help [command]     display help for command
 ```
 
 ### `mnemosine inventory item` (alias: articulo)
@@ -8468,6 +8472,54 @@ Once per item, before its first movement. The value is already in the inventory 
 Examples:
   mnemosine inventory opening record SODA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "count of 28 Feb" --entity "Acme SA"
   mnemosine inventory opening record SODA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "opening balance" --json
+```
+
+### `mnemosine inventory receipt` (alias: recepcion)
+
+```
+Usage: mnemosine inventory receipt|recepcion [options] [command]
+
+Receipts into inventory: the purchases of an item, from the bills that
+recognised them
+
+Options:
+  -h, --help                  display help for command
+
+Commands:
+  record|registrar [options]  Receive into inventory a line of a posted bill
+                              that went to the item's inventory account; nothing
+                              is posted for it
+  help [command]              display help for command
+```
+
+#### `mnemosine inventory receipt record` (alias: registrar)
+
+```
+Usage: mnemosine inventory receipt record|registrar [options]
+
+Receive into inventory a line of a posted bill that went to the item's inventory
+account; nothing is posted for it
+
+Options:
+  --bill <ref>             the bill: its number or its vendor folio
+  --line <n>               the line number
+  --item <code>            the item code
+  --quantity <n>           the units received; by default the line's quantity
+  --value <amount>         only when more than one line of the bill posts to the
+                           inventory account: what this line posted
+  --json                   JSON output
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+For a bill already posted whose line went to the item's inventory account without naming the item, as a CFDI of the inbox answered as inventory. A bill created with item= on its line is received when it is approved. The receipt is dated on the bill's entry and valued at what the line posted. If it covers units sold on negative stock, the cost of those sales is corrected: an entry in an open period, a draft in mnemosine review for a closed one. bill void takes the receipt back.
+
+Examples:
+  mnemosine inventory receipt record --bill BILL-2026-00012 --line 1 --item SODA-600 --entity "Acme SA"
+  mnemosine inventory receipt record --bill BILL-2026-00012 --line 2 --item SODA-600 --quantity 24 --json
 ```
 
 ## `mnemosine depreciation` (alias: depreciacion)
@@ -12241,6 +12293,62 @@ Examples:
     mnemosine statement equity show --period FY2026
   One half of the year, as CSV for the working paper:
     mnemosine statement equity show --since 2026-07-01 --until 2026-12-31 --format csv
+```
+
+## `mnemosine tie-out` (alias: amarre)
+
+```
+Usage: mnemosine tie-out|amarre [options] [command]
+
+Ties between figures that have to be the same: the financial statements against
+each other
+
+Options:
+  -h, --help                 display help for command
+
+Commands:
+  check|verificar [options]  Compare the figures the financial statements share,
+                             each with its two amounts and their difference: the
+                             profit in the income statement, the balance sheet
+                             and the cash flow, the change in cash, the closing
+                             equity, and the debits and credits of the trial
+                             balance; exit 4 and name the tie when one differs
+  help [command]             display help for command
+```
+
+### `mnemosine tie-out check` (alias: verificar)
+
+```
+Usage: mnemosine tie-out check|verificar [options]
+
+Compare the figures the financial statements share, each with its two amounts
+and their difference: the profit in the income statement, the balance sheet and
+the cash flow, the change in cash, the closing equity, and the debits and
+credits of the trial balance; exit 4 and name the tie when one differs
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --since <date>                           inclusive lower bound (YYYY-MM-DD)
+  --until <date>                           inclusive upper bound (YYYY-MM-DD)
+  --as-of <date>                           valuation/balance date (YYYY-MM-DD)
+  --date-basis <document|posting|value>    which date the filters apply to (default: "posting")
+  --strict                                 treat warnings as blocking (exit 4)
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --scope <scope>                          what to tie; statements is the only scope built
+  -h, --help                               display help for command
+
+Examples:
+  Every tie between the statements of the fiscal year:
+    mnemosine tie-out check --scope statements --period FY2026
+  One month, and exit 4 as well when a tie does not apply:
+    mnemosine tie-out check --scope statements --period 2026-07 --strict
 ```
 
 ## `mnemosine audit` (alias: auditoria)

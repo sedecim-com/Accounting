@@ -27,6 +27,7 @@ import {
   type ReclassItem,
 } from './iva-cash-basis.js';
 import { iepsCausedBy, iepsCausedByReceipt, iepsMoveLines, type IepsMove } from './ieps-cash-basis.js';
+import { iepsReleaseLines, iepsReparkLines, receivedIepsRelease, vendorPaymentIeps, type IepsRelease } from './received-ieps-release.js';
 import { splitNoteVat } from '../xml-ingestion/received-credit-note.js';
 import { capKept, HELD_RESTITUTION_TAG, issuedVatKeptOnAccount, KEPT_RESTITUTION_TAG } from '../payments/customer-advance.js';
 import { giveBackWithheldVat, parkedOf, parkWithheldVat, type CreditedVat, type ParkedVat } from './withheld-vat-parking.js';
@@ -1952,6 +1953,8 @@ export async function postVendorApplicationEntry(
   discountVatByBill: Map<string, string>;
   /** MNE-001-909 · of each bill's release, the VAT withheld to the vendor that was parked. */
   parked: ParkedVat;
+  /** MNE-001-495 · the received IEPS each bill's application made creditable; absent is 0. */
+  iepsByBill: Map<string, string>;
 }> {
   const total = aplicaciones.reduce((s, a) => s.plus(a.amount), new Decimal(0));
   const descuento = aplicaciones.reduce((s, a) => s.plus(a.discount ?? '0'), new Decimal(0));
@@ -1970,6 +1973,7 @@ export async function postVendorApplicationEntry(
   const credited: CreditedVat[] = [];
   const ivaLines: JeLine[] = [];
   const documentos: string[] = [];
+  const iepsReleases: IepsRelease[] = [];
 
   if (cashBasis) {
     const { from, to } = reclassRoles('received');
@@ -2062,6 +2066,14 @@ export async function postVendorApplicationEntry(
         if (new Decimal(vatOfDiscount).greaterThan(0)) ivaLines.push(discountVatLine(requireRole(ivaRoles, from), from, vatOfDiscount, app.invoiceNumber));
       }
 
+      // MNE-001-495 · the received IEPS this event pays, and its written-off
+      // balance's share, which leaves the pending role uncredited, as the VAT's.
+      iepsReleases.push(await receivedIepsRelease(client, payment.entity_id, {
+        billId: app.invoiceId, billNumber: app.invoiceNumber, totalAmount: app.totalAmount,
+        priorApplied: app.priorApplied, appliedNow: app.amount, writeOff: app.writeOff,
+        hold: payment.holdsIvaUntilCashed === true,
+      }));
+
       if (liberable.lessThanOrEqualTo(0)) continue;
       const monto = liberable.toFixed(4);
       ivaPorGasto.set(app.invoiceId, monto);
@@ -2140,16 +2152,18 @@ export async function postVendorApplicationEntry(
       new Decimal(0)
     );
     const costoCondonado = condonado.minus(ivaYaSalido);
-    if (costoCondonado.greaterThan(0)) {
+    // MNE-001-495: and so did its IEPS share, against the IEPS pending role.
+    const writtenOffCost = costoCondonado.minus(iepsReleases.reduce((s2, r) => s2.plus(r.writtenOff), new Decimal(0)));
+    if (writtenOffCost.greaterThan(0)) {
       jeLines.push({
         account_id: requireRole(roles, writeOffRole),
         debit_amount: null,
-        credit_amount: costoCondonado.toFixed(4),
+        credit_amount: writtenOffCost.toFixed(4),
         description: `Short-pay write-off ${payment.payment_number}`,
       });
     }
   }
-  jeLines.push(...ivaLines);
+  jeLines.push(...ivaLines, ...(await iepsReleaseLines(client, payment.entity_id, iepsReleases, 'payment')));
 
   const entry = await createJournalEntry(
     payment.entity_id,
@@ -2162,7 +2176,8 @@ export async function postVendorApplicationEntry(
     userId,
     { autoPost: true, client, sourceType: 'vendor_application', sourceId: payment.id, reference: payment.payment_number }
   );
-  return { entry, ivaPorGasto, ivaNoAcreditablePorGasto, discountVatByBill, parked };
+  const iepsByBill = new Map(iepsReleases.map((r) => [r.billId, r.amount]));
+  return { entry, ivaPorGasto, ivaNoAcreditablePorGasto, discountVatByBill, iepsByBill, parked };
 }
 
 /** The sum of a per-bill map of amounts. */
@@ -2570,7 +2585,11 @@ export async function postCustomerCreditTransferEntry(
 export async function postVendorUnapplicationEntry(
   client: pg.PoolClient,
   payment: PaymentRow,
-  app: { billNumber: string; amount: string; discount: string; discountIva?: string; iva: string; withheldVat?: string; date: string },
+  app: {
+    billNumber: string; amount: string; discount: string; discountIva?: string; iva: string; withheldVat?: string; date: string;
+    /** MNE-001-495 · the received IEPS the applications stored, which goes back to its pending role. */
+    ieps?: string;
+  },
   userId: string
 ): Promise<JournalEntry> {
   const discountIva = new Decimal(app.discountIva ?? '0');
@@ -2604,6 +2623,7 @@ export async function postVendorUnapplicationEntry(
       description: `IVA re-parked out of ${to} - Bill ${tail}` });
     lines.push(...(await giveBackWithheldVat(client, payment.entity_id, app.withheldVat ?? '0', tail)));
   }
+  lines.push(...(await iepsReparkLines(client, payment.entity_id, app.ieps ?? '0', tail)));
   return createJournalEntry(
     payment.entity_id,
     app.date,
@@ -2708,6 +2728,10 @@ export async function postVendorPaymentEntry(
   // bill still has parked already nets this payment's.
   const discountVat = await discountVatOfPayment(client, payment, fx !== undefined);
   const pendingRole = reclassRoles('received').from;
+  // MNE-001-495 · the received IEPS this payment makes creditable (LIEPS art. 4
+  // fr. V), stored on each row born with it; a balanced pair at the rate the
+  // bill parked it, so it moves no realised difference.
+  const iepsLines = await vendorPaymentIeps(client, payment);
 
   if (fx) {
     const desglose = desgloseCambiarioDelPago(payment.payment_amount, fx);
@@ -2807,7 +2831,7 @@ export async function postVendorPaymentEntry(
     // creditable amount is the one actually paid, LIVA art. 5-III, converted
     // at the payment day's rate, art. 20 CFF). The two FX roles are asked
     // for only when a difference exists.
-    jeLines.push(...iva.lines);
+    jeLines.push(...iva.lines, ...iepsLines);
     const { line: difLine, difference: dif } = await realisedDifferenceLine(
       client,
       payment.entity_id,
@@ -2912,7 +2936,7 @@ export async function postVendorPaymentEntry(
   for (const d of discountVat) {
     jeLines.push(discountVatLine(requireRole(roles, pendingRole), pendingRole, d.amount, d.billNumber));
   }
-  jeLines.push(...iva.lines);
+  jeLines.push(...iva.lines, ...iepsLines);
 
   const entry = await createJournalEntry(
     payment.entity_id,

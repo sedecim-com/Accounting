@@ -20,3 +20,10 @@ export const IEPS_UNCOLLECTED_ROLE: AccountRole = 'ieps_trasladado_no_cobrado';
 export const IEPS_DUE_ROLE: AccountRole = 'ieps_por_pagar';
 /** The key under `journal_entry_lines.tags` that ties an IEPS move to its invoice and receipt. */
 export const IEPS_MOVE_TAG = 'ieps_release';
+/**
+ * MNE-001-495 · The role where a received IEPS waits until the bill is paid,
+ * and from which each payment moves its share (see received-ieps-release.ts).
+ * NOTE(#694): part 3 adds it to `AccountRole` and seeds its account (1166);
+ * until then no entity maps it.
+ */
+export const RECEIVED_IEPS_PENDING_ROLE = 'ieps_pendiente_acreditar';

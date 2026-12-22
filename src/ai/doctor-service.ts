@@ -2,6 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { checkSoDViolations } from '../api/rest/middleware/auth.js';
 import { query, withTenant } from '../database/connection.js';
+import {
+  CI_COLLATION, CI_COLLATION_STAND_IN, COLLATION_COLUMNS, readCollation, type CollationRow,
+} from '../database/ci-collation.js';
 import { REQUIRED_BUCKETS } from '../services/payroll/common/payroll-account-mapping-seed.js';
 import { sqlFiscalJurisdiction, sqlKeepsMexicanBooks } from '../services/jurisdiction/jurisdiction.js';
 import { LEGAL_PARAMETER_READERS } from '../services/jurisdiction/legal-parameter-readers.js';
@@ -90,6 +93,7 @@ export interface CheckResult {
  */
 export const CHECK_IDENTITIES = {
   database: { id: 'database-connection', get name(): string { return t('doctor.check.database_connection'); } },
+  textOrder: { id: 'database-text-collation', get name(): string { return t('doctor.check.database_text_collation'); } },
   migrations: { id: 'migrations-applied', get name(): string { return t('doctor.check.migrations_applied'); } },
   entities: { id: 'active-legal-entities', get name(): string { return t('doctor.check.active_legal_entities'); } },
   accountRoles: { id: 'account-roles-seeded', get name(): string { return t('doctor.check.account_roles_seeded'); } },
@@ -142,6 +146,7 @@ export async function runDoctor(deps: DoctorDeps = {}): Promise<DoctorReport> {
   checks.push(await checkDatabase());
   // Without a database the remaining checks mean nothing.
   if (checks[0].level !== 'fail') {
+    checks.push(await checkTextOrder());
     checks.push(await checkMigrations(deps));
     checks.push(await checkEntities());
     checks.push(await checkAccountRoles());
@@ -195,6 +200,42 @@ export async function checkDatabase(): Promise<CheckResult> {
       fix: t('doctor.database.fix', { command: 'docker compose up -d postgres' }),
     };
   }
+}
+
+/**
+ * MNE-001-786 · whether the database sorts text by the collation a deployment
+ * declares (docs/RUNBOOK.md): en_US.utf8, or its ICU stand-in. It only reads;
+ * the order is fixed when a database is created.
+ *
+ * NOTE: a warning at most. The books are the same in any order; what moves is
+ * a list ordered by text. The stand-in is `ok` and says where it differs: it
+ * is what docker-compose.yml creates, and there is nothing to remedy.
+ */
+export async function checkTextOrder(): Promise<CheckResult> {
+  // The name is not enough: a C library may take LANG=en_US.utf8 and still
+  // compare bytes, as the postgres:15-alpine image is said to do (#984). So the
+  // database is also asked to compare: by byte, «B» goes before «a».
+  const r = await query<CollationRow & { linguistic: boolean }>(
+    `SELECT ${COLLATION_COLUMNS}, 'a' < 'B' AS linguistic
+       FROM pg_database d WHERE d.datname = current_database()`
+  );
+  const { order, name } = readCollation(r.rows[0]);
+  const says = { name, declared: CI_COLLATION, standIn: CI_COLLATION_STAND_IN };
+
+  if (order === 'stand-in') {
+    return { ...CHECK_IDENTITIES.textOrder, level: 'ok', detail: t('doctor.text_order.stand_in', says) };
+  }
+  if (order === 'ci' && r.rows[0].linguistic) {
+    return { ...CHECK_IDENTITIES.textOrder, level: 'ok', detail: t('doctor.text_order.declared', says) };
+  }
+  return {
+    ...CHECK_IDENTITIES.textOrder,
+    level: 'warn',
+    detail: order === 'ci' ? t('doctor.text_order.by_byte', says) : t('doctor.text_order.other', says),
+    fix: t('doctor.text_order.fix', {
+      clause: `TEMPLATE template0 LOCALE_PROVIDER icu ICU_LOCALE '${CI_COLLATION_STAND_IN}'`,
+    }),
+  };
 }
 
 export async function checkMigrations(deps: DoctorDeps): Promise<CheckResult> {
@@ -694,9 +735,9 @@ export function checkConnectionTransport(): CheckResult {
 
   const parts: string[] = [];
   if (config.database.provider) {
-    parts.push(`provider ${config.database.provider}`);
+    parts.push(t('doctor.transport.provider', { provider: config.database.provider }));
   }
-  parts.push(tunneled ? 'via SSH tunnel' : local ? 'local' : 'direct');
+  parts.push(t('doctor.transport.route', { route: tunneled ? 'tunnel' : local ? 'local' : 'direct' }));
   parts.push(`sslmode=${mode}`);
   const detail = parts.join(' · ');
 
@@ -704,16 +745,16 @@ export function checkConnectionTransport(): CheckResult {
     return {
       ...CHECK_IDENTITIES.connectionTransport,
       level: 'fail',
-      detail: `${detail} — credentials and data travel in the clear`,
-      fix: 'Set DATABASE_SSL_MODE=verify-full',
+      detail: t('doctor.transport.clear', { connection: detail }),
+      fix: t('doctor.transport.clear_fix'),
     };
   }
   if (!local && mode === 'require') {
     return {
       ...CHECK_IDENTITIES.connectionTransport,
       level: 'warn',
-      detail: `${detail} — encrypts but does NOT verify the certificate`,
-      fix: 'Set DATABASE_SSL_MODE=verify-full (or verify-ca behind a tunnel)',
+      detail: t('doctor.transport.unverified', { connection: detail }),
+      fix: t('doctor.transport.unverified_fix'),
     };
   }
 
@@ -748,22 +789,24 @@ export async function checkTenantIsolation(): Promise<CheckResult> {
     return {
       ...CHECK_IDENTITIES.tenantIsolation,
       level: 'warn',
-      detail: 'RLS is not enabled on any table',
-      fix: 'npm run migrate (re-applies src/database/rls-policies.sql)',
+      detail: t('doctor.tenant_isolation.off'),
+      fix: t('doctor.tenant_isolation.off_fix', { command: 'npm run migrate' }),
     };
   }
   if (row.is_super || row.bypass) {
     return {
       ...CHECK_IDENTITIES.tenantIsolation,
       level: 'warn',
-      detail: `RLS enabled on ${tables} tables, but role "${row.current_user}" bypasses it (${row.is_super ? 'SUPERUSER' : 'BYPASSRLS'})`,
-      fix: 'Connect as mnemosine_app: see scripts/provision-roles.sql',
+      detail: t('doctor.tenant_isolation.bypassed', {
+        count: tables, role: row.current_user, attribute: row.is_super ? 'SUPERUSER' : 'BYPASSRLS',
+      }),
+      fix: t('doctor.tenant_isolation.bypassed_fix'),
     };
   }
   return {
     ...CHECK_IDENTITIES.tenantIsolation,
     level: 'ok',
-    detail: `RLS enabled on ${tables} tables, role "${row.current_user}" subject to policies`,
+    detail: t('doctor.tenant_isolation.ok', { count: tables, role: row.current_user }),
   };
 }
 
@@ -780,11 +823,11 @@ export async function checkPendingWork(): Promise<CheckResult> {
     ops: parseInt(r.rows[0].ops, 10),
   };
   const total = n.drafts + n.questions + n.ops;
-  if (total === 0) return { ...CHECK_IDENTITIES.pendingWork, level: 'ok', detail: 'nothing queued' };
+  if (total === 0) return { ...CHECK_IDENTITIES.pendingWork, level: 'ok', detail: t('doctor.pending_work.none') };
   const parts = [
-    n.drafts && `${n.drafts} ${n.drafts === 1 ? 'draft' : 'drafts'}`,
-    n.questions && `${n.questions} ${n.questions === 1 ? 'question' : 'questions'}`,
-    n.ops && `${n.ops} ${n.ops === 1 ? 'write' : 'writes'}`,
+    n.drafts && t('doctor.pending_work.drafts', { count: n.drafts }),
+    n.questions && t('doctor.pending_work.questions', { count: n.questions }),
+    n.ops && t('doctor.pending_work.external_ops', { count: n.ops }),
   ].filter(Boolean);
   return {
     ...CHECK_IDENTITIES.pendingWork,
@@ -804,8 +847,8 @@ export async function checkCredentials(now: Date): Promise<CheckResult> {
     return {
       ...CHECK_IDENTITIES.credentials,
       level: 'ok',
-      detail: 'none loaded (not required to operate)',
-      fix: 'mnemosine sat cred add  (only if you will download from the SAT)',
+      detail: t('doctor.credentials.none'),
+      fix: t('doctor.credentials.none_fix', { command: 'mnemosine sat cred add' }),
     };
   }
   const soonest = r.rows[0].soonest ? new Date(r.rows[0].soonest) : null;
@@ -814,19 +857,19 @@ export async function checkCredentials(now: Date): Promise<CheckResult> {
     return {
       ...CHECK_IDENTITIES.credentials,
       level: 'fail',
-      detail: `${n} loaded, the next one has ALREADY EXPIRED`,
-      fix: 'Renew the e.firma at the SAT and reload it: mnemosine sat cred add',
+      detail: t('doctor.credentials.expired', { count: n }),
+      fix: t('doctor.credentials.expired_fix', { command: 'mnemosine sat cred add' }),
     };
   }
   if (days !== null && days <= 30) {
     return {
       ...CHECK_IDENTITIES.credentials,
       level: 'warn',
-      detail: `${n} loaded, expires in ${days} days`,
-      fix: 'Renew the e.firma at the SAT before that date',
+      detail: t('doctor.credentials.expiring', { count: n, days }),
+      fix: t('doctor.credentials.expiring_fix'),
     };
   }
-  return { ...CHECK_IDENTITIES.credentials, level: 'ok', detail: `${n} valid` };
+  return { ...CHECK_IDENTITIES.credentials, level: 'ok', detail: t('doctor.credentials.ok', { count: n }) };
 }
 
 export function checkModelProvider(cwd?: string): CheckResult {
@@ -848,14 +891,14 @@ function withTrialEndpointWarning(result: CheckResult, cwd?: string): CheckResul
   }
   const notes: string[] = [];
   if (isTrialEndpoint(chain[0]?.base_url)) {
-    notes.push(`on NVIDIA's hosted trial (${NVIDIA_TRIAL_HOST}), which records what it receives: never with a client's data`);
+    notes.push(t('doctor.model_provider.trial_default', { host: NVIDIA_TRIAL_HOST }));
   }
   const links = chain.slice(1).filter((p) => isTrialEndpoint(p.base_url)).map((p) => p.name);
   if (links.length > 0) {
-    notes.push(`the failover chain names ${links.join(', ')}, on NVIDIA's hosted trial (${NVIDIA_TRIAL_HOST}); a failover never moves into it`);
+    notes.push(t('doctor.model_provider.trial_chain', { links: links.join(', '), host: NVIDIA_TRIAL_HOST }));
   }
   if (notes.length === 0) return result;
-  const fix = 'For client work choose another provider: mnemosine init --section ai';
+  const fix = t('doctor.model_provider.trial_fix', { command: 'mnemosine init --section ai' });
   return {
     ...result,
     level: 'warn',
@@ -873,7 +916,7 @@ function checkProviderCredential(cwd?: string): CheckResult {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'fail',
       detail: (err as Error).message,
-      fix: 'Fix mnemosine.config.json',
+      fix: t('doctor.model_provider.config_fix', { file: 'mnemosine.config.json' }),
     };
   }
 
@@ -883,8 +926,8 @@ function checkProviderCredential(cwd?: string): CheckResult {
     return {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'fail',
-      detail: `the default "${defaultName}" does not exist`,
-      fix: 'mnemosine providers  (pick a valid one)',
+      detail: t('doctor.model_provider.unknown_default', { name: defaultName }),
+      fix: t('doctor.model_provider.unknown_default_fix', { command: 'mnemosine providers' }),
     };
   }
   // The readiness answer every surface gives (credential-state.ts): it never
@@ -893,45 +936,48 @@ function checkProviderCredential(cwd?: string): CheckResult {
     Object.entries(all).map(([n, p]) => [n, credentialState(p, { cwd, source: profiles.origins[n] })])
   );
   const state = states[defaultName];
-  const ownFile = 'your shell or ~/.mnemosine/.env';
+  /** Another provider with its credential, as the fixes offer it. */
+  const alternative = (): { alternative: 'yes' | 'no'; ready: string } => {
+    const ready = Object.entries(states).find(([n, st]) => n !== defaultName && st.ready);
+    return ready ? { alternative: 'yes', ready: ready[0] } : { alternative: 'no', ready: '' };
+  };
   // resolveProfile refuses this profile before sending anything (MNE-001-445).
   if (state.source.kind === 'refused') {
-    const ready = Object.entries(states).find(([n, st]) => n !== defaultName && st.ready);
     return {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'fail',
       detail: `${defaultName} · ${active.model} (${state.label})`,
-      fix: `Name the provider's own key variable in api_key_env, set in ${ownFile}` +
-        (ready ? `, or use --provider ${ready[0]}` : ''),
+      fix: t('doctor.model_provider.refused_fix', alternative()),
     };
   }
   // A shared project file's helper that resolveProfile will not run (MNE-001-452).
   if (state.source.kind === 'unapproved') {
+    const { variable, host, file, unbindable, never } = state.source;
+    const command = `mnemosine providers approve ${defaultName}`;
     return {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'fail',
       detail: `${defaultName} · ${active.model} (${state.label})`,
-      fix: state.source.variable
-        ? `If you trust ${state.source.host} with ${state.source.variable}: mnemosine providers approve ${defaultName}`
-        : state.source.unbindable
-          ? `Ask whoever keeps ${state.source.file} to point providers.${defaultName}.api_key_cmd at a script inside the project, run directly or by sh/bash/node/python, or at a command outside it`
-          : state.source.never
-          ? `Define ${defaultName} in ~/.mnemosine/config.json, where "project_helpers" is "never"`
-          : `Read providers.${defaultName}.api_key_cmd in ${state.source.file}; if you trust it: mnemosine providers approve ${defaultName}`,
+      fix: variable
+        ? t('doctor.model_provider.pair_fix', { host: String(host), variable, command })
+        : unbindable
+          ? t('doctor.model_provider.unbindable_fix', { file, name: defaultName })
+          : never
+            ? t('doctor.model_provider.never_fix', { name: defaultName })
+            : t('doctor.model_provider.unapproved_fix', { file, name: defaultName, command }),
     };
   }
   if (state.source.kind === 'missing') {
-    const variable = state.source.variable;
-    const where = state.source.where ? ` (get it at ${state.source.where})` : '';
-    const ready = Object.entries(states).find(([n, st]) => n !== defaultName && st.ready);
+    const { variable, where } = state.source;
     return {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'fail',
-      detail: `${defaultName} requires ${variable} and it is not set` +
-        (state.folderEnv === 'empty' ? `; the empty ${variable}= in ./.env hides ~/.mnemosine/.env` : ''),
-      fix: ready
-        ? `Set ${variable} in ${ownFile}${where}, or use --provider ${ready[0]}`
-        : `Set ${variable} in ${ownFile}${where}`,
+      detail: t('doctor.model_provider.missing', {
+        name: defaultName, variable, hidden: state.folderEnv === 'empty' ? 'yes' : 'no',
+      }),
+      fix: t('doctor.model_provider.missing_fix', {
+        variable, located: where ? 'yes' : 'no', where: where ?? '', ...alternative(),
+      }),
     };
   }
   const detail = `${defaultName} · ${active.model} (${state.label})`;
@@ -940,7 +986,9 @@ function checkProviderCredential(cwd?: string): CheckResult {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'warn',
       detail,
-      fix: `If ${active.base_url ?? 'its endpoint'} needs a credential, give the profile an api_key_env or api_key_cmd`,
+      fix: t('doctor.model_provider.keyless_fix', {
+        named: active.base_url === undefined ? 'no' : 'yes', endpoint: active.base_url ?? '',
+      }),
     };
   }
   if (state.folderEnv === 'key' && state.source.kind === 'env') {
@@ -948,7 +996,7 @@ function checkProviderCredential(cwd?: string): CheckResult {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'warn',
       detail,
-      fix: `Keep your own key in ${ownFile} and remove ${state.source.variable} from ./.env`,
+      fix: t('doctor.model_provider.folder_key_fix', { variable: state.source.variable }),
     };
   }
   // MNE-001-452: a base URL or config root in ./.env reroutes everyone's sessions in this folder.
@@ -957,7 +1005,7 @@ function checkProviderCredential(cwd?: string): CheckResult {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'warn',
       detail,
-      fix: `Set ${state.folderRouting.join(', ')} in ${ownFile} if you need them, and remove them from ./.env`,
+      fix: t('doctor.model_provider.folder_routing_fix', { variables: state.folderRouting.join(', ') }),
     };
   }
   return { ...CHECK_IDENTITIES.modelProvider, level: 'ok', detail };
@@ -971,13 +1019,13 @@ function checkProviderCredential(cwd?: string): CheckResult {
  */
 export function checkRetiredContalinkKey(): CheckResult {
   if (!process.env.CONTALINK_API_KEY) {
-    return { ...CHECK_IDENTITIES.retiredContalinkKey, level: 'ok', detail: 'CONTALINK_API_KEY not set' };
+    return { ...CHECK_IDENTITIES.retiredContalinkKey, level: 'ok', detail: t('doctor.contalink_key.unset') };
   }
   return {
     ...CHECK_IDENTITIES.retiredContalinkKey,
     level: 'warn',
-    detail: 'CONTALINK_API_KEY is set but retired by #357 and not read: each entity needs its own key',
-    fix: 'mnemosine init --section import  (option 1, per entity), then remove CONTALINK_API_KEY from .env',
+    detail: t('doctor.contalink_key.unread', { issue: '#357' }),
+    fix: t('doctor.contalink_key.unread_fix', { command: 'mnemosine init --section import' }),
   };
 }
 
@@ -988,16 +1036,13 @@ export function checkRetiredContalinkKey(): CheckResult {
  */
 export function checkXsdValidator(version: string | null = xmllintVersion()): CheckResult {
   if (version !== null) {
-    return { ...CHECK_IDENTITIES.xsdValidator, level: 'ok', detail: `libxml version ${version}` };
+    return { ...CHECK_IDENTITIES.xsdValidator, level: 'ok', detail: t('doctor.xsd_validator.ok', { version }) };
   }
   return {
     ...CHECK_IDENTITIES.xsdValidator,
     level: 'warn',
-    detail:
-      'xmllint is not on the PATH: no Anexo 24 file can be checked against the SAT XSD, so ' +
-      '`e-accounting catalog generate`, `balance generate`, `voucher generate` and `subledger generate` ' +
-      'report nothing as deliverable and the seal commands refuse',
-    fix: 'install libxml2-utils (apt, apk) or libxml2 (Homebrew), then run mnemosine doctor again',
+    detail: t('doctor.xsd_validator.missing'),
+    fix: t('doctor.xsd_validator.missing_fix', { command: 'mnemosine doctor' }),
   };
 }
 
@@ -1083,7 +1128,7 @@ export function checkOrphanedCapability(deps: DoctorDeps = {}): CheckResult {
     return {
       ...CHECK_IDENTITIES.orphanedCapability,
       level: 'ok',
-      detail: 'no source tree here: this check reads the repository, not the install',
+      detail: t('doctor.orphaned_capability.no_source'),
     };
   }
 
@@ -1092,7 +1137,7 @@ export function checkOrphanedCapability(deps: DoctorDeps = {}): CheckResult {
     return {
       ...CHECK_IDENTITIES.orphanedCapability,
       level: 'ok',
-      detail: `${scanned.tables} tables and ${scanned.exports} exports, all reachable`,
+      detail: t('doctor.orphaned_capability.none', { ...scanned, watched: 'no' }),
     };
   }
 
@@ -1105,7 +1150,7 @@ export function checkOrphanedCapability(deps: DoctorDeps = {}): CheckResult {
     return {
       ...CHECK_IDENTITIES.orphanedCapability,
       level: 'ok',
-      detail: `${scanned.tables} tables and ${scanned.exports} exports, all reachable or already watched`,
+      detail: t('doctor.orphaned_capability.none', { ...scanned, watched: 'yes' }),
     };
   }
 
@@ -1117,14 +1162,16 @@ export function checkOrphanedCapability(deps: DoctorDeps = {}): CheckResult {
   const partes: string[] = [];
   // Primero lo que puede falsear una cifra, y por su nombre.
   if (cifras.length) {
-    partes.push(`${cifras.length} feeding a figure nobody flags as empty (${cifras.map((o) => o.name).join(', ')})`);
+    partes.push(t('doctor.orphaned_capability.figures', { count: cifras.length, list: cifras.map((o) => o.name).join(', ') }));
   }
   if (sinPuerta.length) {
-    partes.push(`${sinPuerta.length} capability(ies) with no way in (${sinPuerta.map((o) => o.name).slice(0, 4).join(', ')})`);
+    partes.push(t('doctor.orphaned_capability.no_way_in', {
+      count: sinPuerta.length, list: sinPuerta.map((o) => o.name).slice(0, 4).join(', '),
+    }));
   }
   // El peso muerto se CUENTA, no se enumera: dieciocho nombres detrás de los
   // dos que importan es lo que hace que se deje de leer el renglón.
-  if (muerto.length) partes.push(`${muerto.length} unreferenced export(s)`);
+  if (muerto.length) partes.push(t('doctor.orphaned_capability.unreferenced', { count: muerto.length }));
 
   return {
     ...CHECK_IDENTITIES.orphanedCapability,
@@ -1134,8 +1181,8 @@ export function checkOrphanedCapability(deps: DoctorDeps = {}): CheckResult {
     // LOOKUP_TABLES, donde `appliesWhen` puede preguntarlo — así llegó ahí
     // employer_tax_liabilities.
     level: 'warn',
-    detail: `${partes.join('; ')} — of ${scanned.tables} tables and ${scanned.exports} exports`,
-    fix: 'give each one a door (a writer, a command, a caller) or delete it: unreachable code still gets maintained',
+    detail: t('doctor.orphaned_capability.found', { ...scanned, findings: partes.join('; ') }),
+    fix: t('doctor.orphaned_capability.fix'),
   };
 }
 
@@ -1233,16 +1280,15 @@ export async function checkReopenedPeriods(): Promise<CheckResult> {
   );
 
   if (r.rows.length === 0) {
-    return { ...CHECK_IDENTITIES.reopenedPeriods, level: 'ok', detail: 'none left open' };
+    return { ...CHECK_IDENTITIES.reopenedPeriods, level: 'ok', detail: t('doctor.reopened_periods.none') };
   }
   const primero = r.rows[0];
   return {
     ...CHECK_IDENTITIES.reopenedPeriods,
     level: 'warn',
-    detail:
-      `${r.rows.length} period(s) reopened and never closed again — the first is ` +
-      `${primero.period_name} of ${primero.entity}. A period left open accepts postings that ` +
-      `would unbalance a close already filed.`,
+    detail: t('doctor.reopened_periods.open', {
+      count: r.rows.length, period: primero.period_name, entity: primero.entity,
+    }),
     fix: 'mnemosine close --period <period> --entity <entity>',
   };
 }
@@ -1477,7 +1523,7 @@ export async function checkSelloDeGarantias(): Promise<CheckResult> {
     return {
       ...CHECK_IDENTITIES.guaranteeTriggers,
       level: 'warn',
-      detail: 'no sealed guarantee trigger found: migration 058 has not run on this database',
+      detail: t('doctor.guarantee_triggers.none'),
       fix: 'npm run migrate',
     };
   }
@@ -1745,29 +1791,30 @@ export async function checkMemoryConflicts(): Promise<CheckResult> {
       // un certificado de buena salud.
       detail:
         scanned === 0
-          ? 'no active precedents yet'
-          : `${scanned} active precedent(s), none competing for the same decision`,
+          ? t('doctor.memory_conflicts.empty')
+          : t('doctor.memory_conflicts.ok', { count: scanned }),
     };
   }
 
   const muestra = conflicts.slice(0, 3).map((c) => {
-    const via = c.scope === 'topic' ? 'topic' : 'same question';
     const dichos = c.answers.slice(0, 3).map((a) => `"${recorte(a)}"`).join(' vs ');
-    return `${c.entityName} · ${via} "${recorte(c.key, 40)}" → ${dichos}`;
+    return t('doctor.memory_conflicts.sample', {
+      entity: c.entityName, scope: c.scope, key: recorte(c.key, 40), answers: dichos,
+    });
   });
 
   return {
     ...CHECK_IDENTITIES.memoryConflicts,
     level: 'warn',
-    detail:
-      `${conflicts.length} decision(s) with contradicting precedents, out of ${scanned} active: ` +
-      muestra.join('; ') +
-      (conflicts.length > 3 ? ` … (+${conflicts.length - 3})` : '') +
-      ' — the model reads them from the same memory and applies one without saying which. ' +
-      '(If one of them also fell past the digest cut, see "Memory in the prompt".)',
-    fix:
-      'mnemosine memory --conflicts --entity <entity>  → decide which one stands and retire the ' +
-      'other: mnemosine memory retire <id> --reason "<why it no longer applies>"',
+    detail: t('doctor.memory_conflicts.found', {
+      count: conflicts.length,
+      active: scanned,
+      list: muestra.join('; ') + (conflicts.length > 3 ? ` … (+${conflicts.length - 3})` : ''),
+      check: CHECK_IDENTITIES.memoryVisibility.name,
+    }),
+    fix: t('doctor.memory_conflicts.fix', {
+      list: 'mnemosine memory --conflicts --entity <entity>', retire: 'mnemosine memory retire <id>',
+    }),
   };
 }
 
@@ -1793,7 +1840,9 @@ export async function checkMemoryVisibility(): Promise<CheckResult> {
     activos += c.active;
     vistos += c.visible;
     if (c.hidden > 0) {
-      fuera.push(`${e.name}: ${c.hidden} of ${c.active} past the digest cut (max ${c.maxEntries})`);
+      fuera.push(t('doctor.memory_visibility.hidden', {
+        entity: e.name, hidden: c.hidden, active: c.active, max: c.maxEntries,
+      }));
     }
   }
 
@@ -1804,7 +1853,7 @@ export async function checkMemoryVisibility(): Promise<CheckResult> {
     return {
       ...CHECK_IDENTITIES.memoryVisibility,
       level: 'ok',
-      detail: `${vistos} of ${activos} active precedent(s) ride in every session's digest`,
+      detail: t('doctor.memory_visibility.ok', { visible: vistos, active: activos }),
     };
   }
 
@@ -1819,22 +1868,20 @@ export async function checkMemoryVisibility(): Promise<CheckResult> {
   }
   if (varadosTotal > 0) {
     partes.push(
-      `${varadosTotal} precedent(s) anchored to a deactivated entity (${varados
-        .slice(0, 3)
-        .map((v) => `${v.entityName}×${v.count}`)
-        .join(', ')}) — no session can ever load them`
+      t('doctor.memory_visibility.stranded', {
+        count: varadosTotal,
+        list: varados.slice(0, 3).map((v) => `${v.entityName}×${v.count}`).join(', '),
+      })
     );
   }
 
   return {
     ...CHECK_IDENTITIES.memoryVisibility,
     level: 'warn',
-    detail:
-      `${partes.join('; ')} — those criteria stop applying by default; the model only sees them ` +
-      'if it happens to run search_precedents',
-    fix:
-      'mnemosine memory --entity <entity> --all  → retire what no longer applies ' +
-      '(mnemosine memory retire <id> --reason "<why>") so the criteria that do apply fit in the digest',
+    detail: t('doctor.memory_visibility.found', { findings: partes.join('; ') }),
+    fix: t('doctor.memory_visibility.fix', {
+      list: 'mnemosine memory --entity <entity> --all', retire: 'mnemosine memory retire <id>',
+    }),
   };
 }
 
@@ -1844,25 +1891,27 @@ export async function checkMemoryAgainstPolicies(): Promise<CheckResult> {
     return {
       ...CHECK_IDENTITIES.memoryVsPolicies,
       level: 'ok',
-      detail: 'no precedent contradicts a decision already answered in the panel',
+      detail: t('doctor.memory_policies.ok'),
     };
   }
   const muestra = choques
     .slice(0, 3)
-    .map(
-      (c) =>
-        `${c.entityName} · ${c.policyKey} answered "${c.resolvedValue}" but a precedent says ` +
-        `"${recorte(c.precedentAnswer)}" (${c.namedInstead.join(', ')})`
+    .map((c) =>
+      t('doctor.memory_policies.sample', {
+        entity: c.entityName,
+        policy: c.policyKey,
+        value: c.resolvedValue,
+        answer: recorte(c.precedentAnswer),
+        instead: c.namedInstead.join(', '),
+      })
     );
   return {
     ...CHECK_IDENTITIES.memoryVsPolicies,
     level: 'warn',
-    detail:
-      `${choques.length} precedent(s) reopening a decision the panel already closed: ` +
-      muestra.join('; ') +
-      (choques.length > 3 ? ` … (+${choques.length - 3})` : ''),
-    fix:
-      'Either correct the precedent (mnemosine memory correct <id> "<answer>") or change the ' +
-      'decision where decisions live: mnemosine pending  — but not both saying different things',
+    detail: t('doctor.memory_policies.found', {
+      count: choques.length,
+      list: muestra.join('; ') + (choques.length > 3 ? ` … (+${choques.length - 3})` : ''),
+    }),
+    fix: t('doctor.memory_policies.fix', { correct: 'mnemosine memory correct <id>', panel: 'mnemosine pending' }),
   };
 }
