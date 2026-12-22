@@ -898,7 +898,11 @@ describe('the panel fits its size budget and says what it leaves out (#747)', ()
     // The notice comes right after the mandate, where no cut can reach it.
     expect(Object.keys(panel).slice(0, 2)).toEqual(['how_to_use', 'list_incomplete']);
     const listed = panel.policies.map((p) => p.key);
-    expect(listed.length).toBeGreaterThan(POLICY_CATALOG.length);
+    // Every real key is still listed; only synthetic ones fall to not_listed.
+    // At 144 keys and the role map of MNE-001-915 the real catalog is exactly
+    // what fits next to 300 named keys, so this is now an alarm: the next key
+    // moves a real one to not_listed (#747).
+    expect(listed.length).toBeGreaterThanOrEqual(POLICY_CATALOG.length);
     expect(panel.not_listed!.length).toBeGreaterThan(0);
     expect([...listed, ...panel.not_listed!]).toEqual(rows.map((r) => r.key));
     expect(panel.list_incomplete).toContain(

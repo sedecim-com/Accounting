@@ -20,19 +20,20 @@ import type { AccountRole } from '../src/services/xml-ingestion/cfdi-taxonomy.js
 //
 // Por omisión NO escribe: censa y lo imprime.
 //
-// Five passes, all idempotent: entities with no roles at all get the whole
+// Six passes, all idempotent: entities with no roles at all get the whole
 // seed; seeded entities get each role the seed gained after they were seeded,
 // `efectivo` (BAN-1, #324) and, on Mexican books, `ieps_trasladado_no_cobrado`
 // with its account 2181, created where the chart lacks it (#699), and
+// `cxc_terceros` with its account 1175 and grouping code 107.05 (MNE-001-1003);
 // `iva_por_pagar`, `iva_a_favor` and `isr_pagos_provisionales` with 2122, 1131
-// and 1147 (MNE-001-915); and default
-// roles seeded onto a parent account (`banco` → 1110) move to the leaf the
-// seed now uses (BAN-1). The order matters: `efectivo` has to anchor cash on
+// and 1147 (MNE-001-915); and default roles seeded onto a parent account
+// (`banco` → 1110) move to the leaf the seed now uses (BAN-1). The order
+// matters: `efectivo` has to anchor cash on
 // 1110 before `banco` leaves it, or the cash-flow statement of an entity would
 // shrink to 1111 in between. A role already mapped, by hand or by the seed, is
 // never moved by the late-role passes.
 //
-// A fifth pass, last so every role already sits on its leaf (MNE-001-673,
+// The last pass, so every role already sits on its leaf (MNE-001-673,
 // #778): each role account a seed older than MNE-001-482 left at the root
 // hangs from the header the seed now gives it (1135 → 1100, 2125 → 2100),
 // with an audit row. One that is no longer the seed's own row, or whose
@@ -56,6 +57,7 @@ async function main(): Promise<void> {
   await seedMissingRoles(tenantId, aplicar);
   await addLateRole('efectivo', tenantId, aplicar);
   await addLateRole('ieps_trasladado_no_cobrado', tenantId, aplicar);
+  await addLateRole('cxc_terceros', tenantId, aplicar);
   // MNE-001-915: the month's determination and the provisional ISR, with 2122, 1131 and 1147 created where missing.
   await addLateRole('iva_por_pagar', tenantId, aplicar);
   await addLateRole('iva_a_favor', tenantId, aplicar);

@@ -186,6 +186,8 @@ const LATE_ROLE_ORIGIN: Partial<Record<AccountRole, string>> = {
   // Migration 390 seeds them on every entity whose 5100 and 1149 can take them.
   ajuste_inventario: 'MNE-001-1204 (#1464)',
   estimacion_inventario: 'MNE-001-1204 (#1464)',
+  // Mexican books only, with its account 1175 and grouping code 107.05.
+  cxc_terceros: 'MNE-001-1003 (#1318)',
   // No migration: their accounts are new to every chart, so this pass creates them as the seed would.
   iva_por_pagar: 'MNE-001-915 (#308)',
   iva_a_favor: 'MNE-001-915 (#308)',
@@ -326,13 +328,13 @@ async function createSeedAccount(
   const inserted = await client.query<{ id: string }>(
     `INSERT INTO accounts (
        code, name, account_type, normal_balance, fs_category, description,
-       entity_id, allow_manual_entries, is_header, created_by, parent_id
+       entity_id, allow_manual_entries, is_header, created_by, parent_id, codigo_agrupador_sat
      ) VALUES ($1, $2, $3, $4, $5, $6, $7, true, false, $8,
-               (SELECT id FROM accounts WHERE entity_id = $7 AND code = $9 AND is_header))
+               (SELECT id FROM accounts WHERE entity_id = $7 AND code = $9 AND is_header), $10)
      RETURNING id`,
     [
       spec.code, spec.name, spec.account_type, spec.normal_balance, spec.fs_category ?? null,
-      spec.description, row.entityId, actor, spec.parent ?? null,
+      spec.description, row.entityId, actor, spec.parent ?? null, spec.groupingCode ?? null,
     ]
   );
   const accountId = inserted.rows[0].id;
@@ -344,7 +346,10 @@ async function createSeedAccount(
     entityType: 'account',
     entityId: accountId,
     oldValues: null,
-    newValues: { code: spec.code, name: spec.name, account_type: spec.account_type, normal_balance: spec.normal_balance },
+    newValues: {
+      code: spec.code, name: spec.name, account_type: spec.account_type, normal_balance: spec.normal_balance,
+      ...(spec.groupingCode ? { codigo_agrupador_sat: spec.groupingCode } : {}),
+    },
     reason: `${origin}: la semilla crea ${spec.code} para el rol ${row.role}, y el catálogo no la tenía`,
   });
   return accountId;

@@ -32,6 +32,12 @@ export interface AccountSpec {
    */
   parent?: string;
   description: string;
+  /**
+   * SAT grouping code (c_CodAgrup) the account is born with, only where a
+   * decision names it (MNE-001-1003: 1175, 107.05). The others get theirs
+   * with `account map set`, as the Anexo 24 catalog asks.
+   */
+  groupingCode?: string;
 }
 
 /**
@@ -82,9 +88,9 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
     code: '1131', name: 'IVA a Favor', account_type: 'asset',
     normal_balance: 'debit', fs_category: 'current_assets', parent: '1100',
     description:
-      'Saldo a favor de IVA que dejó la determinación de un mes (LIVA art. 6o.). Lo carga el ' +
-      'borrador de `filing post --form iva` cuando el acreditable supera al trasladado, y lo ' +
-      'abona el de un mes posterior que acredita ese saldo.',
+      'The IVA balance in favour a month\'s determination leaves (LIVA art. 6o.): the draft of ' +
+      '`filing post --form iva` debits it when the creditable IVA exceeds the IVA charged, and ' +
+      'a later month\'s draft credits it when its return credits that balance.',
   },
   {
     // MNE-001-915 (#308). SAT grouping code 114.01. The provisional ISR paid
@@ -92,8 +98,8 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
     code: '1147', name: 'Pagos Provisionales de ISR', account_type: 'asset',
     normal_balance: 'debit', fs_category: 'current_assets', parent: '1100',
     description:
-      'ISR enterado en los pagos provisionales del ejercicio (LISR art. 14), que se acredita ' +
-      'contra el ISR anual. No es 1145: aquél es ISR que otros retuvieron a la empresa.',
+      'The ISR paid in the year\'s provisional payments (LISR art. 14), credited against the ' +
+      'annual ISR. Not 1145, which is ISR others withheld from the entity.',
   },
   {
     code: '1150', name: 'Anticipo a Proveedores', account_type: 'asset',
@@ -109,6 +115,19 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
     code: '1165', name: 'IEPS Acreditable', account_type: 'asset',
     normal_balance: 'debit', fs_category: 'current_assets', parent: '1100',
     description: 'Solo para contribuyentes de IEPS; si no lo es, el IEPS es parte del costo.',
+  },
+  {
+    // MNE-001-1003 (#1318) · What a third party owes for a received CFDI billed
+    // on its behalf, when a person answers that the third party owes it: the whole CFDI, its IVA included.
+    // Never 1120, whose balance must match the open invoices at the close. The
+    // owner's decision of 21 Dec 2026 seeds it under the SAT grouping code 107.05
+    // (other sundry debtors); an administrator repoints the role with `account role set`.
+    // 1175 and not 1170: tests/integration/g1b-ataque creates its own 1170.
+    code: '1175', name: 'Otros Deudores Diversos', account_type: 'asset',
+    normal_balance: 'debit', fs_category: 'current_assets', parent: '1100', groupingCode: '107.05',
+    description:
+      'What a third party owes for a received CFDI paid on its behalf (ACuentaTerceros node): ' +
+      'the whole amount, its IVA included, which is neither an expense nor creditable IVA of the entity. SAT grouping code 107.05.',
   },
   // ── Liabilities ──
   {
@@ -128,9 +147,9 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
     code: '2122', name: 'IVA por Pagar', account_type: 'liability',
     normal_balance: 'credit', fs_category: 'current_liabilities', parent: '2100',
     description:
-      'IVA a cargo que dejó la determinación de un mes: el trasladado cobrado menos el ' +
-      'acreditable pagado, las retenciones y el saldo a favor acreditado (LIVA art. 5o.-D). Lo ' +
-      'abona el borrador de `filing post --form iva`; se salda con el pago de la declaración.',
+      'The IVA payable a month\'s determination leaves: the IVA charged less the creditable ' +
+      'IVA, the IVA withheld and the balance in favour credited (LIVA art. 5o.-D). The draft ' +
+      'of `filing post --form iva` credits it; the payment of the return settles it.',
   },
   {
     code: '2125', name: 'IVA Trasladado No Cobrado', account_type: 'liability',
@@ -338,7 +357,7 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
  * accumulable income (LISR art. 16) is the administrator's call, account by
  * account: no default account can say it, and a default mapping would take an
  * account out of the provisional ISR's nominal income without anybody
- * deciding it. `account role set` accepts them; seeding skips them.
+ * deciding it. `account role set` accepts it; seeding skips it.
  */
 export const UNSEEDED_ROLES = ['ingreso_no_acumulable_isr'] as const satisfies readonly AccountRole[];
 
@@ -354,6 +373,8 @@ export const ROLE_MAP: Record<Exclude<AccountRole, (typeof UNSEEDED_ROLES)[numbe
   anticipo_clientes: '2150',
   ingreso_cobrado_por_anticipado: '2158',
   cxc: '1120',
+  // MNE-001-1003: a third party's debt for a CFDI paid on its behalf, apart from the customers' 1120.
+  cxc_terceros: '1175',
   // BAN-1 (#324): a leaf, never 1110 «Caja y Bancos». 1110 is the PARENT of
   // the bank accounts, and a role that posts to a parent leaves that parent
   // with a balance of its own on top of its children's, which every roll-up
@@ -476,6 +497,7 @@ const CODIGOS_FISCALES_MX = new Set([
   '1146', // IVA Retenido a Favor
   '1147', // provisional ISR payments (MNE-001-915)
   '1165', // IEPS Acreditable
+  '1175', // Other sundry debtors (MNE-001-1003): a CFDI paid on a third party's behalf
   '2120', // IVA Trasladado
   '2122', // IVA payable (MNE-001-915)
   '2125', // IVA Trasladado No Cobrado
@@ -523,6 +545,8 @@ const ROLES_FISCALES_MX: readonly AccountRole[] = [
   // The year's income tax of LISR art. 9 and its charge (MNE-001-300).
   'isr_por_pagar',
   'isr_causado_gasto',
+  // A CFDI billed on behalf of a third party (MNE-001-1003): its account carries a SAT grouping code.
+  'cxc_terceros',
   // The month's IVA determination and the provisional ISR (MNE-001-915).
   'iva_por_pagar',
   'iva_a_favor',
@@ -606,13 +630,13 @@ export async function seedAccountRoles(
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO accounts (
            code, name, account_type, normal_balance, fs_category, description,
-           entity_id, allow_manual_entries, is_header, created_by, parent_id
-         ) VALUES ($1,$2,$3,$4,$5,$6,$7,true,false,$8,$9)
+           entity_id, allow_manual_entries, is_header, created_by, parent_id, codigo_agrupador_sat
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,true,false,$8,$9,$10)
          RETURNING id`,
         [
           spec.code, spec.name, spec.account_type, spec.normal_balance,
           spec.fs_category ?? null, spec.description, entityId, createdBy,
-          (spec.parent && headers.get(spec.parent)) ?? null,
+          (spec.parent && headers.get(spec.parent)) ?? null, spec.groupingCode ?? null,
         ]
       );
       byCode.set(spec.code, inserted.rows[0].id);
