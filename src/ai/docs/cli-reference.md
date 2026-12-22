@@ -10882,6 +10882,9 @@ Commands:
   allocate|prorratear [options]  Split the PTU of the year among the workers by
                                  days and wages, with the caps of LFT art. 127;
                                  writes nothing
+  accrue|devengar [options]      Draft one month of the PTU: 1/12 of the firm's
+                                 estimate of the year's PTU, when the panel key
+                                 provision_ptu_mensual is si
   help [command]                 display help for command
 ```
 
@@ -10915,6 +10918,7 @@ Options:
 
 The base is accumulable income less authorized deductions less the non-deductible exempt pay; neither the PTU paid nor the pending losses are subtracted (LISR art. 9).
 The draft books the PTU less what the year already credited to the PTU provision, and posts nothing: review it and run `mnemosine entry post`.
+A monthly accrual of `mnemosine ptu accrue` counts once posted, a reversed one does not, and the close refuses while one of the year is still unposted.
 The PTU is gross of the per-worker caps of LFT art. 127 fr. VIII unless --capped-amount gives the figure after them, with its source in --cap-source; the panel key ptu_provision_cap can require it.
 
 Examples:
@@ -10954,6 +10958,40 @@ The last row is the sheet: the PTU, what is distributed and what is left. Give t
 Examples:
   The split of 2026, with the general manager out and two eventual workers:
     mnemosine ptu allocate --year 2026 --excluded E001 --eventual E014,E015
+```
+
+### `mnemosine ptu accrue` (alias: devengar)
+
+```
+Usage: mnemosine ptu accrue|devengar [options]
+
+Draft one month of the PTU: 1/12 of the firm's estimate of the year's PTU, when
+the panel key provision_ptu_mensual is si
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --period <yyyy-mm>                       month to accrue (YYYY-MM)
+  --estimated-ptu <amount>                 the firm's estimate of the PTU of the whole year, to the cent; the draft books 1/12 of it
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+The estimate is the firm's, as the panel key provision_ptu_mensual says: nothing here computes it. With the key at no (its default) the command refuses.
+The draft charges the PTU expense (role ptu_gasto) and credits the PTU provision (role provision_ptu), dated the last day of the month, and posts nothing: review it and run `mnemosine entry post`.
+One draft per month: the same estimate again finds it, another is refused until it is voided or reversed. At close, `mnemosine ptu close` books the PTU of the year less what the posted months provisioned.
+
+Examples:
+  See the twelfth of an estimate of 96,000.00 without writing anything:
+    mnemosine ptu accrue --period 2026-03 --estimated-ptu 96000 --dry-run
+  Draft it:
+    mnemosine ptu accrue --period 2026-03 --estimated-ptu 96000
 ```
 
 ## `mnemosine legal-parameter` (alias: parametro-legal)

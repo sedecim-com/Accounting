@@ -80,10 +80,11 @@ import {
 //   · LA PTU. La política `provision_ptu_mensual` existe y por omisión está
 //     APAGADA. La 2205 no se toca, y el resultado lo DICE: un cero silencioso y
 //     una ausencia declarada no son lo mismo. Y si el panel la enciende, esta
-//     corrida sigue sin tocarla y lo dice más fuerte todavía —la PTU es el 10 %
-//     de la renta gravable DE LA ENTIDAD (LFT 120), no una proporción del
-//     salario de una persona: no hay prorrateo por trabajador que la ley mande,
-//     y fabricar uno sería inventar el pasivo—.
+//     corrida sigue sin tocarla —la PTU es el 10 % de la renta gravable DE LA
+//     ENTIDAD (LFT 120), no una proporción del salario de una persona: no hay
+//     prorrateo por trabajador que la ley mande, y fabricar uno sería inventar
+//     el pasivo—, y la nota la manda a `ptu accrue` (MNE-001-849), que propone
+//     1/12 de la estimación del despacho como borrador (accruals/ptu.ts).
 //   · LA PRIMA DE ANTIGÜEDAD (LFT 162). Beneficio por terminación de largo
 //     plazo que la NIF D-3 manda valuar ACTUARIALMENTE. Está declarada fuera de
 //     alcance en `ai/docs/nif-registro.md` y no tiene ni cuenta ni línea aquí.
@@ -425,8 +426,9 @@ export function declararPtu(panel: string): DeclaracionDePtu {
         'PTU: la cuenta de Provisión de PTU queda intacta. No es un olvido — la PTU es el 10 % ' +
         'de la renta gravable DE LA ENTIDAD (LFT art. 120), no una proporción del salario de ' +
         'cada trabajador, así que no se puede prorratear por persona ni por días trabajados. ' +
-        'Necesita una estimación de la utilidad fiscal del ejercicio, que es otro módulo. ' +
-        'Mientras tanto, la PTU del ejercicio se reconoce al cierre.'
+        'El mes de PTU lo propone `mnemosine ptu accrue --period <AAAA-MM> --estimated-ptu ' +
+        '<importe>`: 1/12 de la estimación del despacho, como borrador; el cierre (`ptu close`) ' +
+        'registra la diferencia con la PTU del ejercicio.'
       : 'La política provision_ptu_mensual está en «no» (el valor por omisión): la PTU se ' +
         'reconoce al cierre del ejercicio, cuando la renta gravable existe, y esta corrida no ' +
         'toca la cuenta de Provisión de PTU.',

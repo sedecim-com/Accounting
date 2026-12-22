@@ -4,7 +4,8 @@ vi.mock('../../../src/services/policy/policy-service.js', () => ({ getPolicy: vi
 
 import { getPolicy } from '../../../src/services/policy/policy-service.js';
 import {
-  PTU_PROVISION_CAP_POLICY, ptuAdjustment, ptuBase, ptuForYear, ptuToProvision, readPtuProvisionCap, type PtuFigures,
+  PTU_MONTHLY_POLICY, PTU_PROVISION_CAP_POLICY, ptuAdjustment, ptuBase, ptuForYear, ptuMonthlyAccrual, ptuToProvision,
+  readPtuMonthly, readPtuProvisionCap, type PtuFigures,
 } from '../../../src/services/accruals/ptu.js';
 
 // ============================================================
@@ -130,6 +131,53 @@ describe('readPtuProvisionCap · the panel key ptu_provision_cap, closed on what
     expect(err).toMatchObject({
       code: 'POLICY_VALUE_UNKNOWN',
       messageKey: { key: 'error.POLICY_VALUE_UNKNOWN', params: { policy: 'ptu_provision_cap', value: 'net', known: 'gross | capped_amount_required' } },
+    });
+  });
+});
+
+// ============================================================
+// MNE-001-849 (#111, point 5 of the plan) · THE MONTHLY PTU, BY HAND
+//
+// With `provision_ptu_mensual` = `si` the firm estimates the year's PTU and
+// each month drafts a twelfth of it. The case of the plan: an estimate of
+// 96,000.00 gives 8,000.00 a month; January to December book 96,000.00, and
+// the close books the true-up 110,600.00 − 96,000.00 = 14,600.00.
+// ============================================================
+
+describe('ptuMonthlyAccrual · 1/12 of the firm\'s estimate, to the cent', () => {
+  it('an estimate of 96,000.00 gives 8,000.00 a month, and the close trues up 14,600.00', () => {
+    const month = ptuMonthlyAccrual('96000.00');
+    expect(month.toFixed(2)).toBe('8000.00');
+    expect(ptuAdjustment('110600.00', month.times(12)).toFixed(2)).toBe('14600.00');
+  });
+
+  it('rounds half up; the twelve months may miss the estimate by cents, and the close takes them', () => {
+    expect(ptuMonthlyAccrual('100000.00').toFixed(2)).toBe('8333.33');
+    expect(ptuMonthlyAccrual('100.06').toFixed(2)).toBe('8.34');
+    expect(ptuAdjustment('100000.00', ptuMonthlyAccrual('100000.00').times(12)).toFixed(2)).toBe('0.04');
+  });
+
+  it('a zero estimate accrues nothing', () => {
+    expect(ptuMonthlyAccrual('0').toFixed(2)).toBe('0.00');
+  });
+});
+
+describe('readPtuMonthly · the panel key provision_ptu_mensual, closed on what it does not know', () => {
+  const read = vi.mocked(getPolicy);
+  beforeEach(() => read.mockReset());
+
+  it.each(['no', 'si'])('reads %s as it is', async (value) => {
+    read.mockResolvedValue({ key: PTU_MONTHLY_POLICY, value } as never);
+    expect(await readPtuMonthly({ tenantId: 't', entityId: 'e' })).toBe(value);
+    expect(read).toHaveBeenCalledWith({ tenantId: 't', entityId: 'e' }, 'provision_ptu_mensual', undefined);
+  });
+
+  it('refuses any other value by key, naming the two it knows', async () => {
+    read.mockResolvedValue({ key: PTU_MONTHLY_POLICY, value: 'mensual' } as never);
+    const err = await readPtuMonthly({ tenantId: 't', entityId: 'e' }).catch((e: unknown) => e);
+    expect(err).toMatchObject({
+      code: 'POLICY_VALUE_UNKNOWN',
+      messageKey: { key: 'error.POLICY_VALUE_UNKNOWN', params: { policy: 'provision_ptu_mensual', value: 'mensual', known: 'no | si' } },
     });
   });
 });
