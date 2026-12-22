@@ -1852,6 +1852,37 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 26,
   },
   {
+    // MNE-001-959 (#1394), from finding G20 of the review of 27 Nov 2026.
+    // Section H of the Anexo 24 lists no debit card, so which code describes
+    // one is the firm's call. Reader: `debitCardCodeOf`, once per file.
+    key: 'anexo24_debit_card_method',
+    textKey: 'anexo24_debit_card_method',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question: 'A payment to a vendor or a collection from a customer by debit card goes into the Anexo 24 vouchers file: which c_MetPagos code does it declare?',
+    impact:
+      'Decides the MetPagoPol of the OtrMetodoPago node of each debit-card payment and collection in `e-accounting voucher generate`; ' +
+      'polizas-service.ts reads it once per file. Only the code changes: the node, its beneficiary, RFC and amount stay ' +
+      'the same, and every other method keeps its code (credit card 04, cash 01). Nothing is posted.',
+    options: [
+      { value: '99', label: 'Otros (99): the residual code, which names no instrument' },
+      { value: '03', label: 'Transferencia (03): the card moves the funds out of the account' },
+      { value: '07', label: 'Digital cards, Tarjetas digitales (07)' },
+    ],
+    defaultValue: '99',
+    defaultRationale:
+      'Section H of the Anexo 24 RMF 2026 ("Catálogo de métodos de pago") has no code for a debit card: 03 is ' +
+      '"Transferencia", 04 "Tarjetas de crédito", 07 "Tarjetas digitales" and 99 "Otros". 99 claims nothing about ' +
+      'the instrument, so it is the conservative answer (ADR-0006) and what the file declared before this key. 04 is ' +
+      'not offered: it would declare a credit card. LISR art. 27 fr. III names the debit card among the ways to pay ' +
+      'above 2,000.00; the code does not change that, it only describes the payment to the authority.',
+    whyAsking:
+      'The SAT catalogue of the vouchers file has no debit card. Some firms declare it as a transfer, because the money leaves the account; others as a digital card; "Otros" claims neither.',
+    whatIDo: 'I put your code in the MetPagoPol of every debit-card payment and collection in the vouchers file, and leave every other method as it is.',
+    ifSkipped: 'I declare 99 (Otros).',
+    priority: 26,
+  },
+  {
     key: 'anexo24_niveles_a_presentar',
     textKey: 'anexo24_levels_to_report',
     jurisdictions: MEXICO_ONLY,
@@ -2234,6 +2265,32 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo: 'I leave closing entries out of the income statement and keep them in the trial balance.',
     ifSkipped: 'I exclude them from the statement and include them in the trial balance.',
     priority: 20,
+  },
+  {
+    // MNE-001-870 (#1067): read by `readIncomeStatementClassification`
+    // (reporting/income-statement-levels.ts) for the income statement's levels.
+    key: 'income_statement_classification',
+    textKey: 'income_statement_classification',
+    category: 'contable',
+    question: 'Does the income statement present its costs and expenses by function or by nature?',
+    impact:
+      'Read by the income statement (`report income-statement show`, GET /v1/reports/income-statement). With ' +
+      '"by_function" the cost of sales prints apart from the operating expenses and the gross profit closes it; with "by_nature" the cost of sales is one more cost among the costs and expenses, and there is no gross profit. ' +
+      'Sales of 10,000.00, cost of sales 6,000.00 and operating expenses 1,500.00 give a gross profit of 4,000.00 and an operating profit of 2,500.00 by function, and the same 2,500.00 by nature with no gross profit. ' +
+      'The operating profit, the financing result, the profit before income taxes and the net do not change with the answer.',
+    options: [
+      { value: 'by_function', label: 'By function: cost of sales apart from the operating expenses, with the gross profit' },
+      { value: 'by_nature', label: 'By nature: every cost and expense by what was consumed, with no cost of sales line' },
+    ],
+    defaultValue: 'by_function',
+    defaultRationale:
+      'NIF B-3 lets the entity present its costs and expenses by function or by nature, as an accounting policy it keeps (project of the new NIF B-3, par. 52.2.8 and 52.2.11; corpus nif-registro.md, «B-3»). By function presents the cost of sales apart from the other costs and expenses (52.2.15), with the gross profit as its subtotal (52.2.16). It is the default because it needs no account to be reclassified: the chart already keeps the cost of sales (category cogs) apart from the operating expenses, so each account prints where its category puts it. By nature lists the cost of sales among the costs and expenses (52.2.12-52.2.13, 52.2.16).',
+    whyAsking:
+      'The standard lets each entity present its costs by function or by nature, and the choice is yours to keep from one year to the next.',
+    whatIDo:
+      'I print the cost of sales apart from the operating expenses and close it with the gross profit.',
+    ifSkipped: 'I present by function, with the gross profit.',
+    priority: 45,
   },
   {
     key: 'destino_del_resultado_del_ejercicio',

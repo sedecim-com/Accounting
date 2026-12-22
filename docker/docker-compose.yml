@@ -29,6 +29,10 @@ services:
       - POSTGRES_DB=accounting_core
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=postgres
+      # The order of text a deployment declares (docs/RUNBOOK.md, MNE-001-786),
+      # by its ICU stand-in: Alpine's C library does not bring en_US.utf8's.
+      # Read only when the volume is empty; an existing database keeps its own.
+      - POSTGRES_INITDB_ARGS=--locale-provider=icu --icu-locale=en-US-u-ka-shifted-kv-symbol
     ports:
       - "5432:5432"
     volumes:

@@ -6,6 +6,7 @@ import {
   listarRespaldos,
   verificarRespaldo,
   restaurarRespaldo,
+  type ResultadoRestauracion,
 } from '../services/backup/backup-service.js';
 import {
   exportarInquilino,
@@ -122,6 +123,46 @@ export function exportReport(r: ResultadoExportacion, p: Palette): { out: string
       : '') +
     p.dim(`  ${t('platform.backup.export.unredacted')}\n`);
   return { out, err };
+}
+
+/**
+ * What `backup restore` prints (MNE-001-1218): where it restored, with which
+ * text order, and what is left before the program can use that database. A
+ * command goes alone on its line, to be copied whole.
+ */
+export function restoreReport(r: ResultadoRestauracion, p: Palette): string {
+  const database = r.destino;
+  const { fromDump, source, refusal, collation } = r.textOrder;
+  const order = fromDump
+    ? p.dim(`  ${t('platform.backup.restore.text_order_kept', { order: source })}\n`)
+    : p.yellow(
+        `  ${
+          refusal === null
+            ? t('platform.backup.restore.text_order_unknown', { collation })
+            : t('platform.backup.restore.text_order_refused', { order: source, collation, reason: refusal })
+        }\n`
+      );
+  const text = {
+    roles: () => t('platform.backup.restore.step_roles'),
+    owner: () => t('platform.backup.restore.step_owner', { role: r.restoredAs }),
+    env: (variables: string[]) => t('platform.backup.restore.step_env', { database, variables: variables.join(', ') }),
+    isolation: () => t('platform.backup.restore.step_isolation'),
+    doctor: () => t('platform.backup.restore.step_doctor'),
+    'restore-as-backup-role': () =>
+      t('platform.backup.restore.step_backup_role', { database, role: r.restoredAs }),
+  };
+  const steps = r.nextSteps.map(
+    (s, i) =>
+      `  ${i + 1}. ${text[s.step](s.variables ?? [])}\n` + (s.run === null ? '' : `${p.bold(s.run)}\n`)
+  );
+  return (
+    `${p.green('✔')} ${t('platform.backup.restore.done', { database: p.bold(database) })}\n` +
+    order +
+    p.dim(`  ${t('platform.backup.restore.previous_intact')}\n`) +
+    p.dim(`  ${t('platform.backup.restore.check_first', { file: path.basename(r.archivo) })}\n`) +
+    p.yellow(`  ${t('platform.backup.restore.not_ready', { database })}\n`) +
+    steps.join('')
+  );
 }
 
 /**
@@ -499,14 +540,11 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
       });
       const r = await restaurarRespaldo(archivo, destino);
       if (opts.json) {
-        render([{ archivo: r.archivo, destino: r.destino, creada: r.creada }], { json: true });
+        // readyToUse is always false: no restore leaves a database in service.
+        render([{ ...r, readyToUse: false }], { json: true });
         return;
       }
-      process.stdout.write(
-        `${p.green('✔')} ${t('platform.backup.restore.done', { database: p.bold(r.destino) })}\n` +
-          p.dim(`  ${t('platform.backup.restore.previous_intact')}\n`) +
-          p.dim(`  ${t('platform.backup.restore.check_first', { file: path.basename(archivo) })}\n`)
-      );
+      process.stdout.write(restoreReport(r, p));
     })
   );
 }
