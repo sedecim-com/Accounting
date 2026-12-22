@@ -3,7 +3,7 @@ import { query } from '../database/connection.js';
 import { docsIndex } from './tools/docs-tools.js';
 import { skillsPromptIndex, UNTRUSTED_SKILL_OPEN, UNTRUSTED_SKILL_CLOSE } from './skills/store.js';
 import { UNTRUSTED_OPEN, UNTRUSTED_CLOSE } from './untrusted.js';
-import { sessionLanguage } from './session-language.js';
+import { LANGUAGE_LINE, sessionLanguage } from './session-language.js';
 import { buildMemoryDigest } from './memory-service.js';
 import type { AgentContext } from './context.js';
 import { todayFor } from '../services/policy/today.js';
@@ -182,11 +182,6 @@ async function fetchChartOfAccounts(entityId: string): Promise<string> {
   }
   return lines.join('\n');
 }
-
-const LANGUAGE_LINE = {
-  es: 'Always respond in Spanish',
-  en: 'Always respond in English',
-} as const;
 
 const DRAFTING_LANGUAGE_LINE = {
   mexicanBooks:

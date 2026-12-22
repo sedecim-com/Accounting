@@ -16,6 +16,7 @@ import {
 import {
   compactacionParaPerfil,
   MAX_DESCARGAS_MEMORIA_POR_SESION,
+  type AgentLanguage,
   type ResolvedCompactionConfig,
 } from './config.js';
 import { GroundingGuard, type GroundingOptions } from '../grounding.js';
@@ -117,6 +118,8 @@ export class OpenAiCompatSession implements LlmSession {
   private readonly maxIterations: number;
   private readonly userRequestRef: { current?: string } = {};
   private readonly grounding: GroundingGuard;
+  /** Asked once: the prompt, the grounding check and the compaction speak one language. */
+  private readonly language: AgentLanguage;
   /**
    * La compactación EFECTIVA de esta sesión: la del archivo del operador si la
    * fijó, y si no la derivada de la ventana que declara el perfil. Se resuelve
@@ -157,8 +160,9 @@ export class OpenAiCompatSession implements LlmSession {
       this.compactacion.maxDescargasMemoria ?? MAX_DESCARGAS_MEMORIA_POR_SESION;
     // A tools:false channel CANNOT ground itself (its note already says so):
     // nudging it would demand the impossible. Force-disable the guard there.
+    this.language = sessionLanguage(ctx);
     this.grounding = new GroundingGuard(
-      sessionLanguage(ctx),
+      this.language,
       profile.tools === false ? { ...options.grounding, enabled: false } : options.grounding
     );
 
@@ -256,6 +260,7 @@ export class OpenAiCompatSession implements LlmSession {
       view: openAiView(this.history),
       keepRecentTokens: this.compactacion.keepRecentTokens,
       identifierPolicy: this.compactacion.identifierPolicy,
+      language: this.language,
       complete: (instruction, sourceText) => this.summarize(instruction, sourceText, signal),
       makeSummaryMessage: (text) => ({ role: 'user', content: text }),
     });

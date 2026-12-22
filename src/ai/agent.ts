@@ -16,6 +16,7 @@ import {
 import {
   compactacionParaPerfil,
   MAX_DESCARGAS_MEMORIA_POR_SESION,
+  type AgentLanguage,
   type ResolvedCompactionConfig,
 } from './providers/config.js';
 import { GroundingGuard, type GroundingOptions } from './grounding.js';
@@ -80,6 +81,8 @@ export class MnemosineAgent implements LlmSession {
   // user turn that motivated each draft (audit trail).
   private readonly userRequestRef: { current?: string } = {};
   private readonly grounding: GroundingGuard;
+  /** Asked once: the prompt, the grounding check and the compaction speak one language. */
+  private readonly language: AgentLanguage;
   /**
    * La compactación EFECTIVA de esta sesión: la del archivo del operador si la
    * fijó, y si no la derivada de la ventana que declara el perfil. Se resuelve
@@ -117,7 +120,8 @@ export class MnemosineAgent implements LlmSession {
     );
     this.maxDescargasDeMemoria =
       this.compactacion.maxDescargasMemoria ?? MAX_DESCARGAS_MEMORIA_POR_SESION;
-    this.grounding = new GroundingGuard(sessionLanguage(ctx), options.grounding);
+    this.language = sessionLanguage(ctx);
+    this.grounding = new GroundingGuard(this.language, options.grounding);
     this.tools = buildTools(
       ctx,
       {
@@ -198,6 +202,7 @@ export class MnemosineAgent implements LlmSession {
       view: anthropicView(this.messages),
       keepRecentTokens: this.compactacion.keepRecentTokens,
       identifierPolicy: this.compactacion.identifierPolicy,
+      language: this.language,
       complete: (instruction, sourceText) => this.summarize(instruction, sourceText, signal),
       makeSummaryMessage: (text) => ({ role: 'user', content: [{ type: 'text', text }] }),
     });

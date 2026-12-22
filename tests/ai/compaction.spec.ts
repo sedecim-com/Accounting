@@ -293,7 +293,7 @@ describe('identifier backstop', () => {
   });
 
   it('strict instruction demands verbatim survival of SAT identifiers', () => {
-    const req = buildSummarizationRequest('slice', { identifierPolicy: 'strict' });
+    const req = buildSummarizationRequest('slice', { identifierPolicy: 'strict', language: 'es' });
     expect(req.instruction).toMatch(/VERBATIM/);
     expect(req.instruction).toMatch(/CFDI UUID/);
     expect(req.instruction).toMatch(/RFC/);
@@ -301,6 +301,17 @@ describe('identifier backstop', () => {
     expect(req.instruction).toMatch(/draft id/);
     expect(req.instruction).toMatch(/amount/);
     expect(req.sourceText).toBe('slice');
+  });
+
+  // MNE-001-156: the summary replaces the older turns, so it is written in the
+  // language those turns were answered in.
+  it.each([
+    ['es', 'Always respond in Spanish.', 'English'],
+    ['en', 'Always respond in English.', 'Spanish'],
+  ] as const)('asks for the summary in the language of the session (%s)', (language, line, other) => {
+    const { instruction } = buildSummarizationRequest('slice', { language });
+    expect(instruction).toContain(line);
+    expect(instruction).not.toContain(other);
   });
 });
 
@@ -323,6 +334,7 @@ describe('compactView', () => {
       view,
       keepRecentTokens: 2,
       complete,
+      language: 'es',
       makeSummaryMessage: (text) => text,
     });
     expect(out).not.toBeNull();
@@ -352,6 +364,7 @@ describe('compactView', () => {
       view,
       keepRecentTokens: 2,
       complete,
+      language: 'es',
       makeSummaryMessage: (t) => t,
     });
     const [, sourceText] = complete.mock.calls[0];
@@ -368,6 +381,7 @@ describe('compactView', () => {
       view: [m('user', 2), m('assistant', 2)],
       keepRecentTokens: 20000,
       complete,
+      language: 'es',
       makeSummaryMessage: (t) => t,
     });
     expect(out).toBeNull();

@@ -427,12 +427,12 @@ describe("the nudge speaks the session's language, in both runners", () => {
   }
 
   it.each([
-    ['es-MX', US, '(sin datos del sistema)'],
-    ['en-US', CTX, '(no system data)'],
-    ['', CTX, '(sin datos del sistema)'],
-    ['', US, '(no system data)'],
-    ['', { ...CTX, language: 'en-US' }, '(no system data)'],
-  ])('MNEMOSINE_LOCALE «%s», case %#: asks for the right line', async (locale, ctx, line) => {
+    { locale: 'es-MX', ctx: US, line: '(sin datos del sistema)' },
+    { locale: 'en-US', ctx: CTX, line: '(no system data)' },
+    { locale: '', ctx: CTX, line: '(sin datos del sistema)' },
+    { locale: '', ctx: US, line: '(no system data)' },
+    { locale: '', ctx: { ...CTX, entityName: 'MX configured en-US', language: 'en-US' }, line: '(no system data)' },
+  ])('MNEMOSINE_LOCALE «$locale», entity $ctx.entityName: $line', async ({ locale, ctx, line }) => {
     vi.stubEnv('MNEMOSINE_LOCALE', locale);
     const nudges = await nudgesOf(ctx);
     expect(nudges).toHaveLength(2);
