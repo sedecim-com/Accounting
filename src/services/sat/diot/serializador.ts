@@ -225,6 +225,10 @@ export const SERIALIZADOR_SAT: SerializadorDiot = {
         { vendors: refusals.flatMap((r) => r.vendorIds) }
       );
     }
+    // MNE-001-791: a month of credit notes alone has no record to write.
+    if (file === '') {
+      throw new DiotNoEntregable({ key: 'error.DIOT_NO_ENTREGABLE.no_third_parties', params: { period: periodo } }, { terceros: 0 });
+    }
     return file;
   },
 };

@@ -62,10 +62,11 @@ describe('the class it writes', () => {
       max_tax_rate: null, legal_basis: null, macrs_class: null,
       accounts: { asset: '1320', accumulated: '1329', expense: '6150' },
       without_lisr_rate: true,
+      non_depreciable: false,
     });
     const insert = h.coincidencias(/INSERT INTO asset_categories/)[0];
     expect(insert.params).toEqual([
-      ENTITY, 'Licencias de software', 3, 36, 'straight_line', null, null, null, 'id-1320', 'id-1329', 'id-6150',
+      ENTITY, 'Licencias de software', 3, 36, 'straight_line', null, null, null, 'id-1320', 'id-1329', 'id-6150', false,
     ]);
     expect(h.coincidencias(/INSERT INTO audit_log/)).toHaveLength(1);
   });
@@ -78,6 +79,16 @@ describe('the class it writes', () => {
     ]);
     expect(c.max_tax_rate).toBe('0.1500');
     expect(c.legal_basis).toBe('LISR art. 33, fr. III: royalties, technical assistance and other deferred expenses');
+  });
+
+  it('land (part 2): no life and no rate, flagged, with its three accounts and no art. 33 warning', async () => {
+    const h = harness('MX');
+    const land = { name: 'Terrenos', nonDepreciable: true, assetAccount: '1250', accumulatedAccount: '1290', expenseAccount: '6140' };
+    const c = await createAssetClass(ENTITY, land, USER, { client: h.client });
+    expect(c).toMatchObject({ life_years: null, life_months: null, max_tax_rate: null, without_lisr_rate: false, non_depreciable: true });
+    expect(h.coincidencias(/INSERT INTO asset_categories/)[0].params).toEqual([
+      ENTITY, 'Terrenos', null, null, 'straight_line', null, null, null, 'id-1250', 'id-1290', 'id-6140', true,
+    ]);
   });
 
   it('a United States class keeps its MACRS class', async () => {
@@ -97,6 +108,9 @@ describe('what it refuses, before writing', () => {
     ['a fraction art. 33 does not have here', { ...LICENCES, lisrRate: 'concession' }, 'MX', 'error.VALIDATION_ERROR.asset.class_lisr_rate_unknown', 'lisr_rate'],
     ['a MACRS class on a Mexican entity', { ...LICENCES, macrsClass: '15-year' }, 'MX', 'error.VALIDATION_ERROR.asset.class_macrs_not_us', 'macrs_class'],
     ['a MACRS class Table A-1 does not have', { ...LICENCES, macrsClass: '12-year' }, 'US', 'error.VALIDATION_ERROR.asset.macrs_class_unknown', 'macrs_class'],
+    ['land with a life', { ...LICENCES, nonDepreciable: true }, 'MX', 'error.VALIDATION_ERROR.asset.class_non_depreciable_with_life', 'non_depreciable'],
+    ['land with a MACRS class', { ...LICENCES, lifeMonths: undefined, nonDepreciable: true, macrsClass: '15-year' }, 'US',
+      'error.VALIDATION_ERROR.asset.class_non_depreciable_with_life', 'non_depreciable'],
   ];
   for (const [what, input, country, key, field] of cases) {
     it(what, async () => {
