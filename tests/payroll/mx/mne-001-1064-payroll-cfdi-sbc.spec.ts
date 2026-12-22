@@ -35,6 +35,11 @@ vi.mock('../../../src/services/integrations/mexico/pac/pac-router.js', () => ({
   pacRouter: { stamp: vi.fn() },
 }));
 
+// The UMA the stamp reads to cap SalarioBaseCotApor at 25 UMA (MNE-001-1217): 117.31, in force from 1 February 2026.
+vi.mock('../../../src/services/payroll/tax-engine/tax-tables.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/services/payroll/tax-engine/tax-tables.js')>()),
+  getTaxParameters: vi.fn(async () => ({ uma_daily: 117.31 })),
+}));
 import { generateAndStampCfdiNomina, payrollCfdiParties } from '../../../src/services/payroll/mx/cfdi-nomina-generator.js';
 import { validateAgainstPayrollComplementXsd } from '../../../src/services/sat/cfdi40/official-xsd.js';
 import { validateUnsealedCfdi } from '../../../src/services/sat/cfdi40/income-cfdi.js';
@@ -125,11 +130,12 @@ describe('MNE-001-1064 · the payroll CFDI states SalarioBaseCotApor', () => {
     expect(receiver(await stamp({ emp_sbc: '400.0000' })).SalarioBaseCotApor).toBe('400.00');
   });
 
-  it('every contract 01 to 08, and none recorded, states it; the parties carry it as the contribution base', () => {
+  // MNE-001-1217 moved the figure out of the parties: it is the SBC capped at 25 UMA, read with the period's UMA.
+  it('every contract 01 to 08, and none recorded, states it below the cap as the integrated wage', async () => {
     for (const contract of ['01', '02', '05', '08', null]) {
       const parties = payrollCfdiParties({ ...ROW, tipo_contrato_sat: contract });
-      expect(parties.contributionBase, String(contract)).toBe('524.66');
-      expect(parties.contributionBase).toBe(parties.integratedWage);
+      expect(parties.integratedWage, String(contract)).toBe('524.66');
+      expect(receiver(await stamp({ tipo_contrato_sat: contract })).SalarioBaseCotApor, String(contract)).toBe('524.66');
     }
   });
 
@@ -156,7 +162,7 @@ describe('MNE-001-1064 · the payroll CFDI states SalarioBaseCotApor', () => {
         emp_sbc: sbc, tipo_contrato_sat: '09', tipo_regimen_sat: '09', emp_nss: null, riesgo_puesto: null,
       });
       expect(xml).not.toContain('SalarioBaseCotApor');
-      expect(payrollCfdiParties({ ...ROW, emp_sbc: sbc, tipo_contrato_sat: '09' }).contributionBase).toBeNull();
+      expect(payrollCfdiParties({ ...ROW, emp_sbc: sbc, tipo_contrato_sat: '09' }).integratedWage).toBeNull();
       expect(bothSchemas(xml)).toEqual({ voucher: [], complement: [] });
     }
   }, 60_000);
