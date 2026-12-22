@@ -1030,8 +1030,8 @@ export function inventorySubledgerBox(r: InventoryReconciliation, policyValue: s
  * accounts, read by the SAME service `asset reconcile` uses, at the period's
  * last day, so the box and the command never disagree about a figure.
  *
- * IT WARNS, IT DOES NOT BLOCK: the plan of the task says so («su casilla del
- * cierre, que avisa»). The difference has many honest causes the register
+ * IT WARNS, IT DOES NOT BLOCK, as the plan of the task says. The difference
+ * has many honest causes the register
  * cannot settle by itself (an opening balance entered later, an asset still
  * to register, a cost entry still to post), and the accountant who
  * reads the figures decides. With no control account at all there is
@@ -1916,7 +1916,7 @@ export async function getPeriodCloseStatus(
     }
   }
 
-  // 8b. MNE-001-886 part 2 (#1069) · THE FIXED-ASSET REGISTER AGREES WITH ITS
+  // 8c. MNE-001-886 part 2 (#1069) · THE FIXED-ASSET REGISTER AGREES WITH ITS
   // CONTROL ACCOUNTS (NIF C-6: the register explains the cost and the
   // accumulated depreciation the ledger carries). A warning, never a block.
   // Through the pool, like check 8, at the period's last day.
