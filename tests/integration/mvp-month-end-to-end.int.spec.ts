@@ -1715,7 +1715,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         ['bank', 'reconciliation', 'open', BANK_ACCOUNT, '--period', '2025-12', '--baseline', baseline, '--json'];
       const refused = mnemosine(open(BOOKS_BEFORE_FEE));
       expect(refused.status, refused.out + refused.err).toBe(4);
-      expect(errorOf(refused).message).toContain('50466.67 al 2025-11-30 y los libros dicen 100000.00: difieren en 49533.33');
+      expect(errorOf(refused).message).toContain('50466.67 on 2025-11-30 and the books say 100000.00: they differ by 49533.33');
       expect(rowsOf(ok(['bank', 'reconciliation', 'list', '--json']))).toEqual([]);
 
       const [session] = rowsOf<Record<string, unknown>>(ok(open(BANK_BASELINE)));
@@ -1744,8 +1744,8 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       );
       expect(refused.status, refused.out + refused.err).toBe(6);
       const overlap = errorOf(refused);
-      expect(overlap.message).toContain('6 línea(s) de este archivo ya están en otro estado de cuenta de la cuenta (bbva-2025-12.csv)');
-      expect(overlap.message).toContain('`bank_statement_overlap` está en "block"');
+      expect(overlap.message).toContain('6 line(s) of this file are already in another statement of the account (bbva-2025-12.csv)');
+      expect(overlap.message).toContain('`bank_statement_overlap` is set to "block"');
 
       expect(bankMovements()).toEqual(movements);
       expect(rowsOf<{ id: string }>(ok(['bank', 'statement', 'list', '--account', BANK_ACCOUNT, '--fields', 'id', '--json'])).map((s) => s.id))
