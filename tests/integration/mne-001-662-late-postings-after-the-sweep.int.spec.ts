@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import {
-  crearInquilino, acceptSealOverUnsealedMonths, postAnythingIntoSoftClosedPeriods, type Fixture,
+  crearInquilino, acceptSealOverUnsealedMonths, sealYearWithoutAttestations, postAnythingIntoSoftClosedPeriods, type Fixture,
 } from './helpers/tenant-fixture.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { createJournalEntry, reverseJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
@@ -63,6 +63,7 @@ async function sealedYear(name: string, december: 'soft' | 'hard'): Promise<Book
   const f = await crearInquilino(name);
   enterTenant(f.tenantId);
   await createFiscalYear(f.entityId, YEAR, new Date('2026-09-28T12:00:00Z'));
+  await sealYearWithoutAttestations(f);
   const r = await query<{ period_number: number; id: string; fiscal_year_id: string }>(
     `SELECT fp.period_number, fp.id, fp.fiscal_year_id FROM fiscal_periods fp
        JOIN fiscal_years fy ON fy.id = fp.fiscal_year_id
