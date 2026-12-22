@@ -57,7 +57,7 @@ const ROW = {
   tipo_regimen_sat: '02', tipo_contrato_sat: '01', tipo_jornada_sat: '01', riesgo_puesto: '02',
   puesto: null, hire_date: '2025-01-06', emp_postal_code: '76028', emp_work_state: 'QUE',
   entity_tax_id: 'EKU9003173C9', entity_name: 'ESCUELA KEMPER URGATE', entity_tax_regime: '601',
-  entity_postal_code: '42501', entity_imss_registration: 'B5510768108',
+  entity_postal_code: '42501', entity_imss_registration: 'B5510768100',
   run_id: 'run-1', run_status: 'approved', run_type: 'regular', pay_frequency: 'quincenal',
 };
 
@@ -113,7 +113,7 @@ beforeEach(() => {
 describe('MNE-001-1064 · the payroll CFDI states SalarioBaseCotApor', () => {
   it('ACCEPTANCE: a contract 01 states the stored SBC to two decimals, with the registration, and passes both schemas', async () => {
     const xml = await stamp();
-    expect(xml).toContain('<nomina12:Emisor RegistroPatronal="B5510768108"/>');
+    expect(xml).toContain('<nomina12:Emisor RegistroPatronal="B5510768100"/>');
     expect(receiver(xml)).toMatchObject({ SalarioBaseCotApor: '524.66', SalarioDiarioIntegrado: '524.66' });
     // The standard's order: SalarioBaseCotApor, then SalarioDiarioIntegrado.
     expect(xml).toMatch(/SalarioBaseCotApor="524\.66" SalarioDiarioIntegrado="524\.66"/);

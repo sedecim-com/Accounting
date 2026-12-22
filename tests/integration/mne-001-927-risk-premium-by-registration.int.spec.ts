@@ -39,7 +39,7 @@ import { registerEntityCommand } from '../../src/cli/entity-command.js';
 describe('the employer quota pays the work-risk premium of the registration (MNE-001-927)', () => {
   let f: Fixture;
   let taxId: string;
-  const REGISTRATION = 'Y5412345108';
+  const REGISTRATION = 'Y5412345109';
 
   /** One period for one worker, through `pay-run create` and `calculate`. */
   async function payRun(start: string, end: string, frequency: 'quincenal' | 'weekly', number: string, riskClass = '01') {
@@ -138,9 +138,9 @@ describe('the employer quota pays the work-risk premium of the registration (MNE
   });
 
   it('a new registration does not inherit the premium of the old one', async () => {
-    await updateEntityTaxProfile(f.entityId, f.tenantId, { imssRegistration: 'Z9912345108' }, { ...audit(), tenantId: f.tenantId });
+    await updateEntityTaxProfile(f.entityId, f.tenantId, { imssRegistration: 'Z9912345105' }, { ...audit(), tenantId: f.tenantId });
     const run = await payRun('2026-11-01', '2026-11-15', 'quincenal', 'MX-927-G');
-    expect((run.refusal as ValidationError).details).toEqual({ registration: 'Z9912345108', date: '2026-11-01' });
+    expect((run.refusal as ValidationError).details).toEqual({ registration: 'Z9912345105', date: '2026-11-01' });
     await updateEntityTaxProfile(f.entityId, f.tenantId, { imssRegistration: REGISTRATION }, { ...audit(), tenantId: f.tenantId });
   });
 
