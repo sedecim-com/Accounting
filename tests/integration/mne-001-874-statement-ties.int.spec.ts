@@ -58,17 +58,35 @@ async function closeYear(f: Fixture): Promise<void> {
   await hardClosePeriod(f.periodos[12], f.entityId, f.userId, 'year-end close');
 }
 
-/** A posted line with no other side: what the ledger's triggers refuse, so they are off for this one row. */
-async function strayDebit(f: Fixture, entryId: string, accountId: string, amount: string): Promise<void> {
+/** Runs `sql` with the triggers of the posted lines off, and leaves each one in the mode it had: the sealed ones are ENABLE ALWAYS. */
+async function pastTheTriggers(sql: string, params: unknown[]): Promise<void> {
   await withTransaction(async (client) => {
-    await client.query('ALTER TABLE journal_entry_lines DISABLE TRIGGER USER');
-    await client.query(
-      `INSERT INTO journal_entry_lines (journal_entry_id, account_id, tenant_id, line_number, debit_amount, credit_amount, description)
-       VALUES ($1, $2, $3, 99, $4, NULL, 'stray')`,
-      [entryId, accountId, f.tenantId, amount]
+    const { rows } = await client.query<{ name: string; always: boolean }>(
+      `SELECT quote_ident(tgname) AS name, tgenabled = 'A' AS always
+         FROM pg_trigger WHERE tgrelid = 'journal_entry_lines'::regclass AND NOT tgisinternal AND tgenabled <> 'D'`
     );
-    await client.query('ALTER TABLE journal_entry_lines ENABLE TRIGGER USER');
+    await client.query('ALTER TABLE journal_entry_lines DISABLE TRIGGER USER');
+    await client.query(sql, params);
+    for (const t of rows) await client.query(`ALTER TABLE journal_entry_lines ENABLE ${t.always ? 'ALWAYS ' : ''}TRIGGER ${t.name}`);
   });
+}
+
+/**
+ * Runs `fn` while a posted entry carries a debit with no other side, which the
+ * ledger's triggers refuse. The line goes away afterwards: the database is
+ * shared, and other specs check its whole ledger and its seals.
+ */
+async function withStrayDebit<T>(f: Fixture, entryId: string, accountId: string, amount: string, fn: () => Promise<T>): Promise<T> {
+  await pastTheTriggers(
+    `INSERT INTO journal_entry_lines (journal_entry_id, account_id, tenant_id, line_number, debit_amount, credit_amount, description)
+     VALUES ($1, $2, $3, 99, $4, NULL, 'stray')`,
+    [entryId, accountId, f.tenantId, amount]
+  );
+  try {
+    return await fn();
+  } finally {
+    await pastTheTriggers('DELETE FROM journal_entry_lines WHERE journal_entry_id = $1 AND tenant_id = $2 AND line_number = 99', [entryId, f.tenantId]);
+  }
 }
 
 async function check(f: Fixture, argv: string[]): Promise<{ code: number; rows: Rows; err: string }> {
@@ -176,8 +194,7 @@ describe('MNE-001-874 · books that do not tie', () => {
   it('a debit of 100.00 with no other side on the bank: exit 4, and the two ties it breaks are named', async () => {
     const { f, salesEntryId } = await acceptanceBooks('MNE-001-874 stray cash');
     enterTenant(f.tenantId);
-    await strayDebit(f, salesEntryId, f.cuentas['1111'], '100.0000');
-    const r = await check(f, YEAR);
+    const r = await withStrayDebit(f, salesEntryId, f.cuentas['1111'], '100.0000', () => check(f, YEAR));
     expect(r.code).toBe(4);
     expect(figures(r.rows)).toEqual([
       ['profit_cash_flow', '1700.0000', '1700.0000', '0.0000', 'ties'],
@@ -187,5 +204,6 @@ describe('MNE-001-874 · books that do not tie', () => {
       ['trial_balance', '66400.0000', '66300.0000', '100.0000', 'differs'],
     ]);
     expect(r.err).toContain('cash_change, trial_balance');
+    expect((await check(f, YEAR)).code).toBe(0);
   });
 });
