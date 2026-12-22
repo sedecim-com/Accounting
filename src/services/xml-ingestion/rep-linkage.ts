@@ -10,6 +10,9 @@ import {
   type AplicacionPago,
 } from '../payments/payment-service.js';
 import type { PagoREP } from './cfdi-facts.js';
+import { clabeValida } from '../banking/bank-account-service.js';
+import { EXT_MAX_CHARACTERS, FOREIGN_BANK_CODE, officialEnumeration } from '../sat/anexo24/official-enumerations.js';
+import { RFC_GENERICO_EXTRANJERO } from '../sat/diot/rfc.js';
 import { SAT_CATALOGS } from './sat-catalogs.js';
 
 // ============================================================
@@ -110,6 +113,10 @@ const FORMA_PAGO: Partial<Record<string, { ap: string; ar: string }>> = {
 };
 const CASH_FORM = '01';
 const CARD_FORM = '04';
+/** The two forms, check and transfer, whose payment node states the payer's bank. */
+const FORMS_WITH_AN_ORIGIN_BANK = ['02', '03'];
+/** What the receipt's column for the payer's account holds (migration 335). */
+const ACCOUNT_MAX = 50;
 
 /** A review reason written by key, in the language the others are stored in. */
 const reason = (key: ErrorMessageKey['key'], params: NonNullable<ErrorMessageKey['params']>): string =>
@@ -219,6 +226,47 @@ async function ownAccountOf(
       command,
     }),
   };
+}
+
+/** The payer's side of a receipt's trace, as `recordCustomerPayment` takes it. */
+export interface PayerTrace {
+  payerBankCode?: string;
+  payerForeignBank?: string;
+  payerAccount?: string;
+}
+
+/**
+ * MNE-001-635 (#1394) · What the payment node of an issued REP says of the
+ * customer's bank, for the receipt it creates: the origin of the voucher's
+ * payment node, which `receipt record` captures by hand (#611).
+ *
+ * SAT, filling guide of the payment receipt, version 2.0: RfcEmisorCtaOrd is the tax id of
+ * the bank the payer's account is at, XEXX010101000 for a foreign one, whose
+ * name NomBancoOrdExt then has to carry; CtaOrdenante is that account.
+ *
+ *   · a foreign bank: its name, and the account when the node states one;
+ *   · a CLABE in CtaOrdenante: its first three digits are the bank's code,
+ *     the reading `bank account create` makes, kept only when the check digit
+ *     holds and the SAT's bank catalogue has the code;
+ *   · anything else, a bank named only by its RFC included: nothing. No
+ *     published table takes that RFC to a bank code, and a code is never guessed,
+ *     so the voucher is named with `receipt trace record`, as before.
+ *
+ * It returns only what `assertPayerTrace` accepts: a datum the receipt cannot
+ * keep must not send to review a REP whose money is known.
+ */
+export function payerTraceOf(node: PagoREP): PayerTrace {
+  if (!FORMS_WITH_AN_ORIGIN_BANK.includes(node.formaDePagoP ?? '')) return {};
+  const account = (node.payerAccount ?? '').trim();
+  if ((node.payerBankRfc ?? '').trim().toUpperCase() === RFC_GENERICO_EXTRANJERO) {
+    const name = (node.payerBankName ?? '').replace(/\s+/g, ' ').trim();
+    if (name === '' || name.length > EXT_MAX_CHARACTERS || account.length > ACCOUNT_MAX) return {};
+    return { payerForeignBank: name, ...(account === '' ? {} : { payerAccount: account }) };
+  }
+  const clabe = bare(account);
+  const bank = clabe.slice(0, 3);
+  if (!clabeValida(clabe) || bank === FOREIGN_BANK_CODE || !officialEnumeration('c_Banco').has(bank)) return {};
+  return { payerBankCode: bank, payerAccount: clabe };
 }
 
 /**
@@ -545,7 +593,7 @@ export async function ligarPagoREP(opts: {
     r =
       lado === 'ap'
         ? await recordVendorPayment(entrada, opts.userId)
-        : await recordCustomerPayment(entrada, opts.userId);
+        : await recordCustomerPayment({ ...entrada, ...payerTraceOf(opts.pago) }, opts.userId);
   } catch (e) {
     return {
       accion: 'revision',

@@ -70,7 +70,7 @@ vi.mock('../../src/services/idempotency/idempotency-store.js', async (original) 
 }));
 vi.mock('../../src/services/policy/today.js', () => ({ todayFor: vi.fn(async () => '2026-07-31') }));
 vi.mock('../../src/services/accounting/posting.js', () => ({ attestEntryAsync: vi.fn() }));
-vi.mock('../../src/services/reporting/report-service.js', () => ({ resolvePeriodRange: vi.fn() }));
+vi.mock('../../src/services/reporting/report-service.js', () => ({ resolvePeriodRange: vi.fn(), postedBalanceOnAccountSql: vi.fn(() => '') }));
 vi.mock('../../src/cli/bill-rule-command.js', () => ({ registerBillRuleCommands: vi.fn() }));
 vi.mock('node:fs', async (original) => {
   const real = await original<typeof import('node:fs')>();

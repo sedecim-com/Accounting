@@ -2949,6 +2949,11 @@ export const EN = {
   'error.VALIDATION_ERROR.schema.entry_min_lines': 'At least 2 lines required',
   /** The string minimum of `reason` when voiding an invoice or a journal entry. */
   'error.VALIDATION_ERROR.schema.void_reason_required': 'Reason is required for voiding',
+  /** MNE-001-1187 · fields POST /v1/invoices/:id/payments published and never read. */
+  'error.VALIDATION_ERROR.invoice_payment.not_read':
+    'this route does not read {field}, send it as {read}',
+  'error.VALIDATION_ERROR.invoice_payment.not_read.notes':
+    'this route does not read notes and a receipt keeps none, leave it out',
   /** #1511 · the VAT regime a bill line states. */
   'error.VALIDATION_ERROR.bill.vat_regime_unknown': 'Line {line}: "{value}" is not a VAT regime. Use one of {allowed}.',
   'error.VALIDATION_ERROR.bill.vat_regime_tax_mismatch':

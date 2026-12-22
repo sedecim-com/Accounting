@@ -5201,16 +5201,6 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "amount": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "number"
-                      }
-                    ]
-                  },
                   "payment_date": {
                     "type": "string",
                     "pattern": "^\\d{4}-\\d{2}-\\d{2}"
@@ -5221,12 +5211,6 @@
                   "bank_account_id": {
                     "type": "string",
                     "format": "uuid"
-                  },
-                  "reference": {
-                    "type": "string"
-                  },
-                  "notes": {
-                    "type": "string"
                   },
                   "payment_amount": {
                     "anyOf": [

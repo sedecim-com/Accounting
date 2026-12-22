@@ -245,6 +245,11 @@ provides:
     # account over 50 or a name over 150 characters. Not compatible for one case: the body
     # used to keep an unknown key and ignore it (`x-claves-desconocidas: conservadas`); it
     # is now refused with 422 naming it (`additionalProperties: false`).
+    # CONTRACT (MNE-001-1187, breaking by refusal): POST /v1/invoices/:id/payments no
+    # longer publishes `amount`, `reference` and `notes`, which it accepted with a 201 and
+    # dropped. A body that carries one answers 422 VALIDATION_ERROR naming the field that is
+    # read, `payment_amount` or `reference_number`; a receipt keeps no note. Nothing is
+    # written. A body without them is answered as before.
     # CONTRACT (decision review #1516, compatible): POST /v1/vendors and PATCH
     # /v1/vendors/:id accept the vendor's DIOT identity: `tipo_tercero`, `tipo_operacion`,
     # `id_fiscal_extranjero`, `pais_residencia`, `nacionalidad` and the new
