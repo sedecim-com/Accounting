@@ -650,16 +650,21 @@ describe('§4 el barrido: el tope, el solape en vuelo y lo que nunca verá', () 
     const retenida = new Promise<void>((ok) => {
       soltar = ok;
     });
+    let inFlight: () => void = () => undefined;
+    const arrived = new Promise<void>((ok) => {
+      inFlight = ok;
+    });
     responder = async () => {
+      inFlight();
       await retenida;
       return { ok: true, status: 200 };
     };
 
     const primera = barrerEntregasVencidas({ tenantId: g.tenantId });
-    // Esperar a que la petición esté EN VUELO, no sólo lanzada.
-    for (let i = 0; i < 200 && llamadas.length === 0; i++) {
-      await new Promise((r) => setTimeout(r, 10));
-    }
+    // The receiver says when the request is IN FLIGHT: a fixed wait of 2 s
+    // was too short on a loaded runner. A pass that ends without calling
+    // it also stops the wait, and the next line then fails.
+    await Promise.race([arrived, primera]);
     expect(llamadas, 'la primera pasada ya está esperando al receptor').toHaveLength(1);
 
     const segunda = await barrerEntregasVencidas({ tenantId: g.tenantId });
