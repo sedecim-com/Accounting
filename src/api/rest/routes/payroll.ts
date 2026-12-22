@@ -563,15 +563,15 @@ router.post(
   })
 );
 
-// ---------- MX IMSS IDSE ----------
+// ---------- MX: a draft of the IMSS affiliation movements (not the file the IDSE takes; MNE-001-1222) ----------
 // Wrapped in asyncHandler, unlike its neighbours: this is the endpoint the
-// four 501s above tell the caller to use instead, and it now refuses a
+// 501 of /imss-idse/submit names, and it now refuses a
 // malformed SBC with a ValidationError. Left as a bare `async` handler, that
 // throw would be an unforwarded rejection under Express 4 — the request would
 // hang instead of answering 422, which is a worse answer than the one we
 // withdrew. The rest of this file has the same latent bug; see the note in
 // the lane report.
-router.post('/imss-idse/batch', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'tax_form_filings + el lote IDSE; no transmite' }), requirePermission('payroll:approve'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
+router.post('/imss-idse/batch', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'tax_form_filings + a draft of the affiliation movements, which is not in the official IDSE layout; nothing is sent' }), requirePermission('payroll:approve'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
   const { entity_id, movements } = req.body;
   if (!Array.isArray(movements)) throw new ValidationError('movements[] required');
   const result = await generateIdseBatch(req.tenantId!, entity_id || req.entityId!, movements);
@@ -595,9 +595,9 @@ router.post('/imss-idse/batch', declararRiesgoRuta({ riesgo: 'escritura', escrib
 
 router.post('/imss-idse/submit', declararRiesgoRuta({ riesgo: 'externo', escribe: 'nada: hoy 501. El acto que nombra es transmitir al IMSS.' }), requirePermission('payroll:approve'), asyncHandler(async () => {
   throw new NotImplementedError(
-    'mnemosine does not transmit to IMSS. Generate the batch with POST /v1/payroll/imss-idse/batch, ' +
-      'then upload the .txt yourself at idse.imss.gob.mx with the patron FIEL, and record the IMSS ' +
-      'acuse on the filing. Nothing was sent by this call.'
+    'mnemosine does not transmit to IMSS, and POST /v1/payroll/imss-idse/batch gives a draft to check the ' +
+      'movements against, not the file the IDSE takes. File the movements yourself at idse.imss.gob.mx with ' +
+      'the patron FIEL, and record the IMSS acuse on the filing. Nothing was sent by this call.'
   );
 }));
 

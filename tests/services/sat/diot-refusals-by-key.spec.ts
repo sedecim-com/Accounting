@@ -86,13 +86,13 @@ const SPANISH_AS_BEFORE: readonly Case[] = [
   [`${B}.negative_net`, { who: WHO, fields: 'campo 12: -5.0000', anyUndone: 'yes', undone: 'BILL-1, BILL-2' },
     `${WHO}: el neto del mes es negativo (campo 12: -5.0000): lo que el mes deshizo o devolvió supera a lo que ` +
       'pagó. Gastos de un pago desaplicado o reversado en el mes: BILL-1, BILL-2. El layout no admite importes ' +
-      'negativos y declara las devoluciones, descuentos y bonificaciones en sus propios campos de §3.2, que este ' +
-      'archivo todavía no llena; captúralo en el portal.'],
+      'negativos, y sus campos de §3.2 para devoluciones, descuentos y bonificaciones llevan las notas de ' +
+      'crédito recibidas, no un pago deshecho; captúralo en el portal.'],
   [`${B}.negative_net`, { who: WHO, fields: 'campo 12: -5.0000', anyUndone: 'no', undone: '' },
     `${WHO}: el neto del mes es negativo (campo 12: -5.0000): lo que el mes deshizo o devolvió supera a lo que ` +
       'pagó. Gastos de un pago desaplicado o reversado en el mes: ninguno. El layout no admite importes ' +
-      'negativos y declara las devoluciones, descuentos y bonificaciones en sus propios campos de §3.2, que este ' +
-      'archivo todavía no llena; captúralo en el portal.'],
+      'negativos, y sus campos de §3.2 para devoluciones, descuentos y bonificaciones llevan las notas de ' +
+      'crédito recibidas, no un pago deshecho; captúralo en el portal.'],
   [`${B}.negative_net.field`, { field: 12, amount: '-5.0000' }, 'campo 12: -5.0000'],
   [`${B}.proportion`, { proportion: 'block' },
     'La política diot_creditable_iva_proportion vale "block": el IVA acreditable se reparte a mano en el portal. ' +
@@ -144,13 +144,13 @@ const ENGLISH: readonly Case[] = [
   [`${B}.negative_net`, { who: WHO, fields: 'field 12: -5.0000', anyUndone: 'yes', undone: 'BILL-1, BILL-2' },
     `${WHO}: the month's net is negative (field 12: -5.0000): what the month undid or returned exceeds what it ` +
       'paid. Bills of a payment unapplied or reversed in the month: BILL-1, BILL-2. The layout accepts no ' +
-      'negative amounts and declares returns, discounts and rebates in its own fields of §3.2, which this file ' +
-      'does not fill yet; capture it in the portal.'],
+      'negative amounts, and its fields of §3.2 for returns, discounts and rebates take the credit notes received, not a ' +
+      'payment undone; capture it in the portal.'],
   [`${B}.negative_net`, { who: WHO, fields: 'field 12: -5.0000', anyUndone: 'no', undone: '' },
     `${WHO}: the month's net is negative (field 12: -5.0000): what the month undid or returned exceeds what it ` +
       'paid. Bills of a payment unapplied or reversed in the month: none. The layout accepts no negative ' +
-      'amounts and declares returns, discounts and rebates in its own fields of §3.2, which this file does not ' +
-      'fill yet; capture it in the portal.'],
+      'amounts, and its fields of §3.2 for returns, discounts and rebates take the credit notes received, not a ' +
+      'payment undone; capture it in the portal.'],
   [`${B}.negative_net.field`, { field: 12, amount: '-5.0000' }, 'field 12: -5.0000'],
   [`${B}.proportion`, { proportion: 'block' },
     'The policy diot_creditable_iva_proportion is set to "block": the creditable IVA is allocated by hand in the ' +
@@ -269,9 +269,9 @@ describe('the SAT serializer refuses by key, with the codes it always had', () =
         'o de la sur (10 y 20) (§3.2, §3.3).\n' +
         '  · Fletes del Norte (FNO010101AA1): el neto del mes es negativo (campo 12: -1000.0000; campo 22: ' +
         '-160.0000): lo que el mes deshizo o devolvió supera a lo que pagó. Gastos de un pago desaplicado o ' +
-        'reversado en el mes: BILL-UNDONE. El layout no admite importes negativos y declara las devoluciones, ' +
-        'descuentos y bonificaciones en sus propios campos de §3.2, que este archivo todavía no llena; captúralo ' +
-        'en el portal.'
+        'reversado en el mes: BILL-UNDONE. El layout no admite importes negativos, y sus campos de §3.2 ' +
+        'para devoluciones, descuentos y bonificaciones llevan las notas de crédito recibidas, no un pago ' +
+        'deshecho; captúralo en el portal.'
     );
     expect(err.message).toBe(
       'The DIOT of 04/2026 does not fit the SAT layout as it stands:\n' +
@@ -283,9 +283,9 @@ describe('the SAT serializer refuses by key, with the codes it always had', () =
         'the southern one (10 and 20) (§3.2, §3.3).\n' +
         '  · Fletes del Norte (FNO010101AA1): the month\'s net is negative (field 12: -1000.0000; field 22: ' +
         '-160.0000): what the month undid or returned exceeds what it paid. Bills of a payment unapplied or ' +
-        'reversed in the month: BILL-UNDONE. The layout accepts no negative amounts and declares returns, ' +
-        'discounts and rebates in its own fields of §3.2, which this file does not fill yet; capture it in the ' +
-        'portal.'
+        'reversed in the month: BILL-UNDONE. The layout accepts no negative ' +
+        'amounts, and its fields of §3.2 for returns, discounts and rebates take the credit notes received, not a ' +
+        'payment undone; capture it in the portal.'
     );
     // The envelope's params carry every placeholder, in English, as RequestValidationError's issues do.
     expect(String(err.messageKey?.params?.refusals)).toContain('the 8 % rate');
