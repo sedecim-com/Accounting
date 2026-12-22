@@ -20,7 +20,6 @@ import {
   basisLock,
   booksOf,
   criteriosDeLaCorrida,
-  depreciableLife,
   fechaDelAsiento,
   postedMonthsOf,
   postedRows,
