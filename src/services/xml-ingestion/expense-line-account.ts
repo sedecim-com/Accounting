@@ -59,6 +59,16 @@ export const ELIGIBLE_EXPENSE_ACCOUNT_SQL = `
            JOIN legal_entities le ON le.id = ar.entity_id AND le.tenant_id = ar.tenant_id
           WHERE ar.entity_id = $1 AND ar.role = legacy.role AND ar.qualifier IS NULL))`;
 
+/**
+ * MNE-001-1191 · A fixed-asset account, over an `accounts a` row: what the chart says (the seeded 12xx
+ * leaves), or the asset account of a class of the entity. Accumulated depreciation is a contra-asset, so
+ * it is not one. The close (ACT-2), the posting plan and the received credit note read this one test.
+ */
+export const FIXED_ASSET_ACCOUNT_SQL = `
+  a.account_type = 'asset'
+  AND (a.account_subtype = 'fixed_asset'
+       OR a.id IN (SELECT ac.default_asset_account_id FROM asset_categories ac WHERE ac.entity_id = a.entity_id))`;
+
 /** Of `ids`, the accounts of the entity that an expense line may be suggested. */
 export async function eligibleExpenseAccounts(
   db: Queryable,
