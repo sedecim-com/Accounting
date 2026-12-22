@@ -1105,7 +1105,7 @@ describe('ataque: cerrar un descuadre llamándolo tolerancia', () => {
     );
     await expect(
       criteriosDeCierre(A.tenantId, A.entityId, '50000')
-    ).rejects.toThrow(/techo irrompible/);
+    ).rejects.toThrow(/unbreakable ceiling/);
 
     const dentro = await criteriosDeCierre(A.tenantId, A.entityId, '450');
     expect(dentro.tolerancia.tolerancia).toBe('450.0000');
@@ -1189,7 +1189,7 @@ describe('ataque: cerrar un descuadre llamándolo tolerancia', () => {
         { tolerancia: '5000' },
         { userId: A.userId }
       )
-    ).rejects.toThrow(/techo irrompible/);
+    ).rejects.toThrow(/unbreakable ceiling/);
 
     const bd = await query<{ status: string }>(
       `SELECT status FROM reconciliation_sessions WHERE id = $1`,
@@ -1288,7 +1288,7 @@ describe('ataque: romper la contabilización a mitad', () => {
     );
     await expect(
       contabilizarSesion(entityScope(A.tenantId, A.entityId), sesion, {}, { userId: firmante })
-    ).rejects.toThrow(/RECHAZADO/);
+    ).rejects.toThrow(/REJECTED/);
 
     const despues = await query<{ n: string }>(
       `SELECT COUNT(*)::text AS n FROM journal_entries WHERE entity_id = $1`,

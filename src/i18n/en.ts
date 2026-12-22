@@ -795,6 +795,181 @@ export const EN = {
   'bank.reconciliation.finding.bank_line_unexplained':
     '{count} statement movement(s) with no match and no item that explains them. What to do with them is decided by the policy `linea_banco_sin_partida_al_cierre`.',
   // ---- end of MNE-001-858 ----
+  // ---- MNE-001-826 · I9 by folder, part 2d: the reconciliation session, reconciliation-service.ts in src/services/banking (issue #1368) ----
+  // `error.<CODE>.bank_session.<case>` for a refusal, codes unchanged, and `bank.reconciliation.<verb>.<case>`
+  // for what a session warns, blocks on or says of its guided run: a service hands those over by key and whoever
+  // prints them renders them (`textIn`). The Spanish twin is the text each site wrote. Commands, flags, statuses
+  // and policy keys and values are never translated. An amount that was not observed is the select `none`.
+  'error.VALIDATION_ERROR.bank_session.needs_one_entity':
+    'This operation writes to one entity and the scope received is the tenant\'s. `--all-entities` only exists for the firm-wide view of `bank reconciliation list`.',
+  'error.VALIDATION_ERROR.bank_session.amount_unreadable': 'Unreadable amount in {field}: "{value}".',
+  'error.VALIDATION_ERROR.bank_session.amount_not_finite': 'Non-finite amount in {field}: "{value}".',
+  'error.VALIDATION_ERROR.bank_session.date_unreadable': 'Unreadable date in {field}: "{value}". YYYY-MM-DD is expected.',
+  'error.VALIDATION_ERROR.bank_session.period_unreadable':
+    'Unreadable period: "{period}". YYYY-MM is expected (for example 2026-08).',
+  'error.VALIDATION_ERROR.bank_session.period_month_out_of_range':
+    'Unreadable period: "{period}". The month has to be between 01 and 12.',
+  'error.VALIDATION_ERROR.bank_session.period_given_twice':
+    '`--period` and `--since/--until` say the same thing in two ways: give only one, or the range used would depend on the order they were read in.',
+  'error.VALIDATION_ERROR.bank_session.period_missing':
+    'The period of the session is missing: give `--period YYYY-MM`, or `--since` and `--until` together.',
+  'error.VALIDATION_ERROR.bank_session.period_ends_before_start': 'The period ends ({until}) before it starts ({since}).',
+  // opening a session: the account, the overlap, the statement, the continuity and the baseline
+  'error.VALIDATION_ERROR.bank_session.account_archived':
+    'Account {account} is archived: no new reconciliation sessions are opened on it.',
+  'bank.reconciliation.open.petty_cash':
+    'It is a petty cash account: it is reconciled against a CASH COUNT, not against a statement. The session opens all the same because the machinery works, but the "bank" balance will be the one somebody counted.',
+  'bank.reconciliation.open.gl_outside_entity':
+    'GL account {account} does not belong to the chart of this entity: the book balance can NOT be observed and the session cannot be closed until `bank account set` corrects the mapping.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.overlap':
+    'Account {account} already has session {session} ({start} → {end}, {status}), which overlaps {since} → {until}. Two sessions over the same dates explain the same transaction twice, each one in a different close.',
+  'error.VALIDATION_ERROR.bank_session.no_statement':
+    'There is no imported statement for {account} between {since} and {until}. The session would start with an opening balance of zero, which nobody observed, so it is not opened: import the statement with `bank statement import` and come back.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.statements_not_contiguous':
+    'The statements of the period are not contiguous: {statement} ends on {end} and the next one starts on {start}, not on {expected}. Taking the opening balance of the first and the closing balance of the last would silently ignore the transactions of the missing statement.',
+  'error.VALIDATION_ERROR.bank_session.statement_other_currency':
+    'Statement {statement} is in {currency} and account {account} is in {accountCurrency}: two currencies are not reconciled.',
+  'error.VALIDATION_ERROR.bank_session.closing_balance_differs':
+    'The closing balance you state ({declared}) is not the one statement {statement} declares ({closing}). One of the two is wrong, and reconciling against the wrong one would produce a false match.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.opening_drift':
+    'The statement opens with {opening} and the previous session {session} closed stating {closing}: they differ by {difference}. One of the two numbers is false, and the program cannot decide which: review the previous statement before opening this month.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.gap':
+    'The previous session {session} ends on {end} and this one would start on {start}, not on {expected}. An unreconciled stretch between two reconciled ones is money nobody looked at, and the close dashboard does not tell it apart from a verified month.',
+  'bank.reconciliation.open.first_session':
+    'It is the first session of this account: there is no previous close to check the continuity of the opening balance against. The balance comes from the statement, and only from it.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.baseline_not_first':
+    'Account {account} already has session {session} before this period: the baseline is declared only in the first session of an account. The later ones start from the close of the previous one.',
+  'error.VALIDATION_ERROR.bank_session.baseline_not_before_period':
+    'The baseline ({date}) has to be before the period, which starts on {start}: it states what was already reconciled when the period began.',
+  'error.VALIDATION_ERROR.bank_session.baseline_no_books':
+    'The GL account of {account} does not belong to the chart of this entity: there are no books to check the baseline against. Correct the mapping with `bank account set`.',
+  'error.VALIDATION_ERROR.bank_session.baseline_differs':
+    'The baseline states {baseline} on {date} and the books say {books}: they differ by {difference} (books − baseline). It is not opened: with that baseline the history that does not add up would be hidden instead of explained.',
+  'bank.reconciliation.open.baseline_vs_statement':
+    'The statement opens with {opening} and the baseline is {baseline}: they differ by {difference}. That difference will stay in the variance until it is explained.',
+  // which session, and the tolerance
+  'error.VALIDATION_ERROR.bank_session.several_in_progress':
+    'That account has more than one session in progress: name which one with `bank reconciliation status <session>`.',
+  'error.VALIDATION_ERROR.bank_session.tolerance_not_allowed':
+    'The policy `conciliacion_tolerancia` of this firm is set to "{policy}": the reconciliation closes with a variance of EXACTLY zero and `--tolerance` does not loosen it. If the criterion has to change, change it where it lives: `mnemosine pending reopen conciliacion_tolerancia` (if it was already defined) and then `mnemosine pending define conciliacion_tolerancia`.',
+  'error.VALIDATION_ERROR.bank_session.tolerance_negative':
+    'Unreadable tolerance: "{value}". A non-negative amount is expected.',
+  'error.VALIDATION_ERROR.bank_session.tolerance_over_ceiling':
+    'The tolerance you ask for ({value}) is over the unbreakable ceiling of {ceiling} this program allows for `--tolerance`. That ceiling is not configuration and no flag raises it: above it a difference stops being rounding dust and is a FINDING, and a finding is carried as a reconciling item with a responsible person and an expected date, which is what the policy "tolerancia_con_residual" promises, instead of being closed by calling it tolerance.',
+  'error.VALIDATION_ERROR.bank_session.which_session':
+    'Say which session: `bank reconciliation status <session>`, or `--account` for the one in progress.',
+  // what blocks a session: the statement drift, and a finding of the arithmetic (`finding`) with what the policy adds to it
+  'bank.reconciliation.finding.statement_drift':
+    'Statement {statement} closes today at {balance} and the session was opened stating {stated}. The arithmetic below uses the document, which is the evidence; the difference has to be explained before closing.',
+  'bank.reconciliation.finding.unexplained_as_item':
+    '{finding} With "partida_conciliatoria" nobody has to say what they are: `bank reconciliation run` raises them and types them by their sign. What is still needed afterwards is to date them and give them a responsible person, and the program cannot make that up.',
+  'bank.reconciliation.finding.unexplained_to_suspense':
+    '{finding} The policy of this firm is "suspenso", and taking a line to a suspense account requires POSTING, which is F05d (`bank reconciliation post`). In the meantime it does not close: parking the difference without an entry would hide it behind a balance and leave no trace.',
+  'error.VALIDATION_ERROR.bank_session.account_needs_entity':
+    '`--account` resolves a name inside ONE entity and the scope is the tenant\'s: two entities can give their operating account the same name. Use the identifier, or drop `--all-entities`.',
+  'error.VALIDATION_ERROR.bank_session.status_unknown': 'Unknown status: "{value}". The accepted ones are: {known}.',
+  // closing
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.already_closed':
+    'Session {session} is already in \'{status}\': closing it again would write a different summary over a statement already made. To redo it, it has to be reopened, which keeps a record of the delta.',
+  'error.VALIDATION_ERROR.bank_session.blocked':
+    'Session {session} does not close. Adjusted bank {bank, select, none {unobserved} other {{bank}}} against adjusted books {books, select, none {unobserved} other {{books}}}; variance {variance, select, none {NOT CALCULATED (it is not zero: one side is missing)} other {{variance}}}.\n  · {blockers}\nMarking it "balanced" with this open would tell the close dashboard that the cash of this account is verified against the bank.',
+  /** One finding in a list: a code and the finding, no words. */
+  'bank.reconciliation.finding.line': '[{code}] {finding}',
+  'error.VALIDATION_ERROR.bank_session.variance_over_tolerance':
+    'Session {session} does not close: the variance is {variance, select, none {NOT CALCULATED} other {{variance}}} and the tolerance in force is {tolerance}.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.close_race':
+    'Session {session} changed status while it was being closed: the close wrote no row. Look at it again with `bank reconciliation status` before retrying.',
+  // the guided run (`bank reconciliation run`): its steps, and what is still missing
+  'error.VALIDATION_ERROR.bank_session.reader_missing':
+    'Importing a statement needs the format reader: `run` does not choose it on its own, it receives it, like `bank statement import`.',
+  'bank.reconciliation.run.imported':
+    'Imported {file}: {added} new line(s), {duplicated} did not enter because their native id was repeated, {overlaps} overlap another statement ({policy}). Declared closing balance {closing}.',
+  'bank.reconciliation.run.statement_taken':
+    'The statement already imported is used ({count} document(s), closing balance {closing}).',
+  'bank.reconciliation.run.no_statement':
+    'There is no imported statement between {since} and {until}. Give `--file` or run `bank statement import` first: without a document there is no bank balance to reconcile.',
+  'bank.reconciliation.run.missing.statement': 'Import the statement of the period.',
+  'bank.reconciliation.run.matched':
+    '{applied} match(es) applied out of {evaluated} transaction(s) evaluated; {skipped} skipped{limit, select, reached {. The run reached its limit: there are transactions left to evaluate.} other {.}}',
+  'bank.reconciliation.run.missing.match_again':
+    'Run the match again: the run reached its limit and there were transactions left to evaluate.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.needs_resume':
+    'Account {account} already has session {session} for {since} → {until}. Use `--resume` to continue where it stopped; opening another one would explain the same transaction twice.',
+  'bank.reconciliation.run.resumed': 'Session {session} is resumed.',
+  'bank.reconciliation.run.rehearsed':
+    'Dry run: the session would open with an opening balance of {opening} and a bank closing balance of {closing}. The next steps need a real session.',
+  'bank.reconciliation.run.missing.real_run': 'Repeat without `--dry-run` to classify the items and see the status.',
+  'bank.reconciliation.run.opened':
+    'Session {session} opened: opening balance {opening}, bank closing balance {closing}, statement {statement}.{warned, select, yes { Warnings: {warnings}} other {}}',
+  'bank.reconciliation.run.items_raised':
+    '{count} item(s) raised ({bankSide} that correct the bank balance, {bookSide} the book balance); {undated} are born with no expected date, which is what a person has to set.{limit, select, reached { The pass reached its limit: there are candidates left to raise.} other {}}',
+  'bank.reconciliation.run.missing.classify_again':
+    'Classify again: the pass reached its limit and there were candidates left to raise.',
+  'bank.reconciliation.run.ready':
+    'Variance {variance, select, none {not calculated} other {{variance}}}: the session is ready for `bank reconciliation close`.',
+  'bank.reconciliation.run.open_findings':
+    'Variance {variance, select, none {NOT CALCULATED} other {{variance}}} with {count} open finding(s).',
+  'bank.reconciliation.run.missing.close': 'Close with `bank reconciliation close`, which is an act of a person.',
+  'bank.reconciliation.run.missing.approve_and_post':
+    'After closing: `bank reconciliation approve` (the approver cannot be the preparer) and `bank reconciliation post`. `run` does neither.',
+  // signing: the status, the segregation of duties, the drift and the race
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_in_progress':
+    'Session {session} is in progress: what does not add up yet is not signed. Close it with `bank reconciliation close`, which is where the arithmetic is done.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.already_signed':
+    'Session {session} is already in \'{status}\': signing it again would write another hash over the first one, and "is this what was approved?" would stop having a single answer.',
+  'error.FORBIDDEN.bank_session.maker_checker':
+    'Session {session} was closed by {user}, who is trying to approve it, and the segregation of duties policy of this firm is set to "exigir": whoever does the reconciliation does not sign it. Have another user approve it, or change the criterion where it lives, with `mnemosine pending reopen segregacion_de_funciones` (if it was already defined) and then `mnemosine pending define segregacion_de_funciones`.',
+  'bank.reconciliation.approve.same_person':
+    'SoD: whoever approves the reconciliation is who closed it (policy set to alertar). The coincidence is kept in the audit log.',
+  'error.FORBIDDEN.bank_session.preparer_unknown':
+    'Session {session} does not record who closed it, so it cannot be checked that the approver is someone else, and the segregation of duties policy is set to "exigir". A control that cannot be exercised is not taken as met.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_drift':
+    'Session {session} is not signed: the statement changed after it was closed.\n  · {findings}\nA signature on a document that is no longer the one that was reconciled proves nothing.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_not_observed':
+    'Session {session} closed with a variance of {variance} and today the variance CANNOT BE CALCULATED: one of the two sides is no longer observed (bank {bank, select, none {unobserved} other {{bank}}}, books {books, select, none {unobserved} other {{books}}}). What cannot be subtracted again is not signed.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_books_moved':
+    'Session {session} was closed stating a variance of {closed} and today the arithmetic gives {today}: the books moved between the close and the signature. Signing now would be signing a statement that is already false. Review what was posted against the bank\'s GL account within the period before approving.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_race':
+    'Session {session} changed status while it was being signed: the signature wrote no row. Look at it again with `bank reconciliation status` before retrying.',
+  // reopening
+  'error.VALIDATION_ERROR.bank_session.reopen_needs_reason':
+    'Reopening an approved reconciliation withdraws a signature: the reason (`--reason`) is required.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.reopen_not_signed':
+    'Session {session} is in \'{status}\', not in \'approved\' or \'posted\': reopening is only for a signed reconciliation. {status, select, in_progress {It is already editable.} other {A balanced session that is not signed yet has no signature to withdraw.}}',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.reopen_period_locked':
+    'Period "{period}" is \'locked\': its information already left the system and it is not reopened, so its reconciliation is not either. The correction goes in the nearest open period.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.reopen_period_closed':
+    'Session {session} covers {start} → {end} and period "{period}" is in \'{status}\': its close read this reconciliation as the evidence that the account was verified against the bank. First reopen the period with `mnemosine period reopen "{period}"{force} --reason …`.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.reopen_race':
+    'Session {session} changed status while it was being reopened: the reopening wrote no row. Look at it again with `bank reconciliation status` before retrying.',
+  // posting the adjustments; `{errors}` is the draft validator's own list, passed through
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.post_unsigned':
+    'Session {session} is balanced but NOT SIGNED. Posting moves the ledger, and that goes behind a signature: `bank reconciliation approve` first.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.post_not_approved':
+    'Session {session} is in \'{status}\': only an approved session is posted.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.adjustment_adopt_race':
+    'Adjustment {adjustment} changed while its entry was being adopted: the write touched {rows} rows instead of one. Nothing is confirmed.',
+  'error.VALIDATION_ERROR.bank_session.adjustment_without_draft':
+    'Adjustment {adjustment} ({type}, {amount}) has no draft to take the entry from. The session is not posted halfway: create it again with `bank adjustment create` or delete it before approving.',
+  'error.VALIDATION_ERROR.bank_session.adjustment_draft_rejected':
+    'Draft {draft} of adjustment {adjustment} ({type}, {amount}) was REJECTED in `mnemosine review`, and the session was signed counting it. One of the two decisions is wrong and the program cannot choose which: review the session before posting it.',
+  'error.VALIDATION_ERROR.bank_session.adjustment_draft_not_pending':
+    'Draft {draft} of adjustment {adjustment} is in "{status, select, none {no status} other {{status}}}" and carries no entry: there is nothing to post it from.',
+  'error.VALIDATION_ERROR.bank_session.adjustment_entry_invalid':
+    'The entry of adjustment {adjustment} ({type}, {amount}) cannot be posted: {errors}.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.adjustment_post_race':
+    'Adjustment {adjustment} changed while it was being posted: the write touched {rows} rows instead of one. Nothing is confirmed.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.draft_post_race':
+    'Draft {draft} changed status while it was being posted: the write touched {rows} rows instead of one. Nothing is confirmed.',
+  'error.VALIDATION_ERROR.bank_session.adjustments_vs_entries':
+    'The adjustments of session {session} add up to {adjustments} on the bank account and the entries just posted move {entries} against its GL account. The two figures describe the same fact: if they do not match, the entry does not say what the adjustment said, and nothing is sealed.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.post_race':
+    'Session {session} changed status while it was being posted: nothing was written. Look at it again with `bank reconciliation status` before retrying.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.draft_reissue_race':
+    'The draft {draft} of adjustment {adjustment} could not be reissued: the write touched {rows} rows instead of one. Nothing is confirmed.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.adjustment_reverse_race':
+    'The adjustment {adjustment} changed while its entry was being reversed: the write touched {rows} rows instead of one. Nothing is confirmed.',
+  // ---- end of MNE-001-826 ----
 
   // ---- MNE-001-727 · I9 by folder, part 4: the refusals of src/services/fiscal that were Spanish prose (issue #151) ----
   // `error.<CODE>.<area>.<case>`, codes, statuses and fields unchanged. The

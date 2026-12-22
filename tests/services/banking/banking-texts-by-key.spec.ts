@@ -1,0 +1,156 @@
+/**
+ * MNE-001-826 to 829 (#1368), I9 by folder, parts 2d to 2g: the refusals,
+ * warnings and findings of the bank reconciliation session, the treasury
+ * postings, the statement import with its checks, and the bank file readers
+ * leave by catalogue key.
+ *
+ * THE SPANISH OF BEFORE IS A FIXTURE, not a copy typed here:
+ * `tests/fixtures/banking/spanish-before-keys.json` was read from the source of
+ * develop at 2adbd916, each literal with its holes filled by the parameters the
+ * key takes, one row per branch of a conditional fragment. The twin has to
+ * render every row byte for byte, and the English has to carry every figure
+ * and name the Spanish carries. The sites are driven below and in the specs of
+ * each file; an unwired key would leave the row green and those red.
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../../src/database/connection.js', () => ({ query: vi.fn(), withTransaction: vi.fn() }));
+vi.mock('../../../src/services/policy/policy-service.js', async (original) => ({
+  ...(await original<typeof import('../../../src/services/policy/policy-service.js')>()),
+  getPolicy: vi.fn(),
+}));
+
+import { t, type MessageParams, type TranslationKey } from '../../../src/i18n/index.js';
+import { ES } from '../../../src/i18n/es.js';
+import { getPolicy } from '../../../src/services/policy/policy-service.js';
+import {
+  abrirSesion,
+  criteriosDeCierre,
+  estadoDeSesion,
+  rangoDelPeriodo,
+  reopenSession,
+} from '../../../src/services/banking/reconciliation-service.js';
+import type { AppError } from '../../../src/utils/errors.js';
+
+interface Before { key: TranslationKey; params: MessageParams; es: string }
+const BEFORE = JSON.parse(
+  readFileSync(join(__dirname, '..', '..', 'fixtures', 'banking', 'spanish-before-keys.json'), 'utf8')
+) as Record<string, Before[]>;
+
+/** The keys a task's block of es.ts declares, read from the source: the fixture must cover them. */
+const esSource = readFileSync(join(__dirname, '..', '..', '..', 'src', 'i18n', 'es.ts'), 'utf8');
+function keysOfBlock(task: string): string[] {
+  const from = esSource.indexOf(`// ---- ${task} `);
+  const to = esSource.indexOf(`// ---- end of ${task} ----`);
+  expect(from, `${task} has no block in es.ts`).toBeGreaterThan(-1);
+  return [...esSource.slice(from, to).matchAll(/^ {2}'([^']+)':/gm)].map((m) => m[1]);
+}
+
+/** Keys with no Spanish of before of their own, each with its reason. */
+const NEW_TWIN = new Map<string, string>([
+  ['bank.reconciliation.finding.line', 'a code and a finding, no words'],
+  ['error.RESOURCE_ALREADY_EXISTS.bank_session.draft_reissue_race', 'it was half English, half Spanish'],
+  ['error.RESOURCE_ALREADY_EXISTS.bank_session.adjustment_reverse_race', 'it was half English, half Spanish'],
+]);
+
+describe.each(Object.keys(BEFORE))('%s: the Spanish of before, and an English that says as much', (task) => {
+  it('every row reads in Spanish byte for byte what its site wrote', () => {
+    for (const { key, params, es } of BEFORE[task]) expect(t(key, params, 'es'), key).toBe(es);
+  });
+
+  it('the English is another text and carries every value the Spanish carries', () => {
+    for (const { key, params, es } of BEFORE[task]) {
+      const english = t(key, params, 'en');
+      expect(english, key).not.toBe(es);
+      for (const value of Object.values(params).map(String)) {
+        if (es.includes(value) && /^<|\d/.test(value)) expect(english, `${key}: ${value}`).toContain(value);
+      }
+    }
+  });
+
+  it('the fixture covers every key of the block', () => {
+    const covered = new Set<string>(BEFORE[task].map((row) => row.key));
+    expect(keysOfBlock(task).filter((key) => !covered.has(key) && !NEW_TWIN.has(key))).toEqual([]);
+    for (const key of covered) expect(ES).toHaveProperty([key]);
+  });
+});
+
+/** What `act` throws or rejects with. */
+async function caught(act: () => unknown): Promise<AppError> {
+  try {
+    await act();
+  } catch (e) {
+    return e as AppError;
+  }
+  throw new Error('it did not throw');
+}
+
+/** The site refuses with `key` and `params`, its code unchanged, in English and in the Spanish of before. */
+async function refuses(
+  act: () => unknown, key: TranslationKey, params: MessageParams, english: string | RegExp, spanish: string | RegExp
+): Promise<void> {
+  const err = await caught(act);
+  expect(err.code).toBe(key.split('.')[1]);
+  expect(err.messageKey?.key).toBe(key);
+  expect(err.messageKey?.params ?? {}).toEqual(params);
+  expect(err.message).toMatch(english);
+  expect(err.localized('es')).toMatch(spanish);
+}
+
+describe('MNE-001-826 · reconciliation-service.ts, the refusals that need no session', () => {
+  const V = 'error.VALIDATION_ERROR.bank_session.';
+  const entity = { kind: 'entity', tenantId: 'T1', entityId: 'E1' } as const;
+  const ctx = { userId: 'u1' };
+  const key = (name: string) => `${V}${name}` as TranslationKey;
+  const policies = (tolerance: string) =>
+    vi.mocked(getPolicy).mockImplementation((_scope, name) =>
+      Promise.resolve({ value: name === 'conciliacion_tolerancia' ? tolerance : 'bloquear_cierre', defined: true } as never));
+
+  beforeEach(() => vi.mocked(getPolicy).mockReset());
+
+  it('the scope and the period', async () => {
+    await refuses(() => abrirSesion({ kind: 'tenant', tenantId: 'T1' } as never, { cuenta: 'x', periodo: '2026-08' }, ctx),
+      key('needs_one_entity'), {}, /^This operation writes to one entity/, /^Esta operación escribe sobre una entidad concreta/);
+    await refuses(() => rangoDelPeriodo('agosto'), key('period_unreadable'), { period: 'agosto' },
+      'Unreadable period: "agosto". YYYY-MM is expected (for example 2026-08).',
+      'Periodo ilegible: "agosto". Se espera YYYY-MM (por ejemplo 2026-08).');
+    await refuses(() => rangoDelPeriodo('2026-13'), key('period_month_out_of_range'), { period: '2026-13' },
+      'between 01 and 12', 'entre 01 y 12');
+    await refuses(() => abrirSesion(entity, { cuenta: 'x', periodo: '2026-08', desde: '2026-08-01' }, ctx),
+      key('period_given_twice'), {}, 'give only one', 'da una sola');
+    await refuses(() => abrirSesion(entity, { cuenta: 'x' }, ctx), key('period_missing'), {},
+      'The period of the session is missing', 'Falta el periodo de la sesión');
+    await refuses(() => abrirSesion(entity, { cuenta: 'x', desde: '01/08/2026', hasta: '2026-08-31' }, ctx),
+      key('date_unreadable'), { field: '--since', value: '01/08/2026' },
+      'Unreadable date in --since: "01/08/2026"', 'Fecha ilegible en --since: "01/08/2026"');
+    await refuses(() => abrirSesion(entity, { cuenta: 'x', desde: '2026-08-31', hasta: '2026-08-01' }, ctx),
+      key('period_ends_before_start'), { until: '2026-08-01', since: '2026-08-31' },
+      'The period ends (2026-08-01) before it starts (2026-08-31).', 'El periodo termina (2026-08-01) antes de empezar (2026-08-31).');
+  });
+
+  it('which session, and a reopening with no reason', async () => {
+    await refuses(() => estadoDeSesion(entity, {}), key('which_session'), {}, /^Say which session/, /^Di qué sesión/);
+    await refuses(() => reopenSession(entity, 's1', { reason: ' ' }, ctx), key('reopen_needs_reason'), {},
+      'withdraws a signature', 'retira una firma');
+  });
+
+  it('the tolerance: the policy, its sign, its reading and its ceiling', async () => {
+    policies('cero_exacto');
+    await refuses(() => criteriosDeCierre('T1', 'E1', '1'), key('tolerance_not_allowed'), { policy: 'cero_exacto' },
+      '`mnemosine pending reopen conciliacion_tolerancia` (if it was already defined) and then',
+      '`mnemosine pending reopen conciliacion_tolerancia` (si ya estaba definida) y luego');
+    policies('tolerancia_con_residual');
+    await refuses(() => criteriosDeCierre('T1', 'E1', '-1'), key('tolerance_negative'), { value: '-1' },
+      'Unreadable tolerance: "-1"', 'Tolerancia ilegible: "-1"');
+    await refuses(() => criteriosDeCierre('T1', 'E1', 'abc'), key('amount_unreadable'), { field: '--tolerance', value: 'abc' },
+      'Unreadable amount in --tolerance: "abc".', 'Importe ilegible en --tolerance: "abc".');
+    await refuses(() => criteriosDeCierre('T1', 'E1', 'Infinity'), key('amount_not_finite'),
+      { field: '--tolerance', value: 'Infinity' }, 'Non-finite amount', 'Importe no finito');
+    const over = await caught(() => criteriosDeCierre('T1', 'E1', '50000'));
+    expect(over.messageKey?.key).toBe(key('tolerance_over_ceiling'));
+    expect(over.message).toContain('(50000.0000)');
+    expect(over.localized('es')).toContain('La tolerancia que pides (50000.0000) pasa del techo irrompible');
+  });
+});

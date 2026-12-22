@@ -169,7 +169,7 @@ describe('MNE-001-044 · reopen', () => {
   it('refuses without a reason: withdrawing a signature is justified or not done', async () => {
     await expect(
       reopenSession(scope(), sessionId, { reason: '  ' }, { userId: f.userId })
-    ).rejects.toThrow(/motivo/);
+    ).rejects.toThrow(/the reason \(`--reason`\) is required/);
   });
 
   it('the dry run shows the signature it would withdraw and writes nothing', async () => {

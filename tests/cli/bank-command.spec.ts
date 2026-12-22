@@ -2724,13 +2724,13 @@ describe('bank reconciliation open --baseline · the first session starts from a
     expect(ins!.params).toEqual(expect.arrayContaining(['2026-06-30', '750.00']));
     expect(r.out).toMatch(/"baseline_date": "2026-06-30"/);
     // The statement opens at 0: the bank side disagrees, and that is said.
-    expect(r.out).toMatch(/difieren en -750\.00/);
+    expect(r.out).toMatch(/they differ by -750\.00/);
   });
 
   it('refuses a baseline the books do not hold, saying by how much, and writes nothing', async () => {
     const r = await run([...open, '--baseline', '700', '--baseline-date', '2026-06-30'], mundo({ saldoLibros: '750.0000' }));
     expect(r.exitCode).toBe(4);
-    expect((r.errs[0] as Error).message).toMatch(/difieren en 50\.00/);
+    expect((r.errs[0] as Error).message).toMatch(/they differ by 50\.00/);
     expect(r.sql.filter((s) => /INSERT INTO reconciliation_sessions/.test(s.text))).toEqual([]);
   });
 
@@ -2805,10 +2805,10 @@ describe('bank reconciliation run · el pase que se detiene a tiempo', () => {
     );
     expect(r.exitCode, 'un paso que no se pudo hacer es un hallazgo, no un fallo').toBe(4);
     expect(r.out).toMatch(/WHAT IS MISSING/);
-    expect(r.out).toMatch(/Importar el estado de cuenta del periodo/);
+    expect(r.out).toMatch(/Import the statement of the period/);
     // Y la corrida dice SIEMPRE que no aprobó ni contabilizó, aunque se haya
     // detenido en el primer paso.
-    expect(r.out).toMatch(/`run` no hace ninguna de las dos/);
+    expect(r.out).toMatch(/`run` does neither/);
   });
 });
 
@@ -3033,7 +3033,7 @@ describe('bank reconciliation approve · la firma que se enseña antes de darla'
   it('una sesión EN CURSO no se firma, y se dice dónde se hace la aritmética', async () => {
     const r = await run(['bank', 'reconciliation', 'approve', SES], mundoDeFirma());
     expect(r.exitCode, 'conflicto de estado, no validación').toBe(6);
-    expect((r.errs[0] as Error).message).toMatch(/no se firma lo que todavía no cuadra/);
+    expect((r.errs[0] as Error).message).toMatch(/what does not add up yet is not signed/);
     expect((r.errs[0] as Error).message).toMatch(/bank reconciliation close/);
     // La proyección de la sesión también menciona `approval_hash`; lo que no
     // puede existir es la ESCRITURA, que es la que lo asigna.
@@ -3051,7 +3051,7 @@ describe('bank reconciliation approve · la firma que se enseña antes de darla'
       })
     );
     expect(r.exitCode, '7 es permiso, y esto es un control de cuatro ojos').toBe(7);
-    expect((r.errs[0] as Error).message).toMatch(/quien hace la conciliación no la firma/);
+    expect((r.errs[0] as Error).message).toMatch(/whoever does the reconciliation does not sign it/);
     expect(r.sql.filter((q) => /approval_hash = \$5/.test(q.text))).toEqual([]);
   });
 
@@ -3273,7 +3273,7 @@ describe('bank reconciliation post · la hoja que mueve el mayor', () => {
       mundoDeFirma({ sesion: { status: 'balanced' } })
     );
     expect(r.exitCode).toBe(6);
-    expect((r.errs[0] as Error).message).toMatch(/está cuadrada pero SIN FIRMAR/);
+    expect((r.errs[0] as Error).message).toMatch(/is balanced but NOT SIGNED/);
     expect((r.errs[0] as Error).message).toMatch(/bank reconciliation approve/);
     expect(motor.asientos, 'nada llegó al mayor').toEqual([]);
   });
@@ -3828,15 +3828,17 @@ describe('I7 · el piloto bilingüe: la misma hoja en los dos locales', () => {
       expect((await undated('es-MX')).out).toContain('[partida-sin-fechar] 1 partida(s) abierta(s) sin fecha esperada.');
     });
 
-    it('inside the Spanish sentence of a policy it stays Spanish, whatever the reader', async () => {
-      const [carried] = (await sheet('en-US')).blockers;
+    it('inside the sentence a policy adds, both read in the reader\'s language (MNE-001-826)', async () => {
+      const [english] = (await sheet('en-US')).blockers;
+      expect(english.detail).toMatch(/^2 statement movement\(s\) with no match .*`\. With "partida_conciliatoria" nobody has to say/);
+      const [carried] = (await sheet('es-MX')).blockers;
       expect(carried.detail).toBe(
         `${spanish} Con "partida_conciliatoria" no hace falta que nadie diga qué son: \`bank reconciliation run\` las ` +
           'levanta y las tipifica por su signo. Lo que sí hace falta después es fecharlas y asignarles responsable, y ' +
           'eso no lo puede inventar el programa.'
       );
       const suspense = mundo(unexplained);
-      const [parked] = (await sheet('en-US', (text, params) =>
+      const [parked] = (await sheet('es-MX', (text, params) =>
         /FROM policy_decisions/.test(text) && params[1] === 'linea_banco_sin_partida_al_cierre'
           ? filas([{ key: params[1], status: 'resolved', resolved_value: 'suspenso', question: 'q', resolution_notes: null, default_value: null }])
           : suspense(text)

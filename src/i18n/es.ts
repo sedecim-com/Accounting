@@ -662,6 +662,166 @@ export const ES: Record<keyof typeof EN, string> = {
   'bank.reconciliation.finding.bank_line_unexplained':
     '{count} movimiento(s) del extracto sin cotejo y sin partida que los explique. Qué hacer con ellos lo decide la política `linea_banco_sin_partida_al_cierre`.',
   // ---- end of MNE-001-858 ----
+  // ---- MNE-001-826 · I9 by folder, part 2d: the reconciliation session, reconciliation-service.ts in src/services/banking; see en.ts ----
+  'error.VALIDATION_ERROR.bank_session.needs_one_entity':
+    'Esta operación escribe sobre una entidad concreta y el alcance recibido es de inquilino. `--all-entities` sólo existe para la vista de despacho de `bank reconciliation list`.',
+  'error.VALIDATION_ERROR.bank_session.amount_unreadable': 'Importe ilegible en {field}: "{value}".',
+  'error.VALIDATION_ERROR.bank_session.amount_not_finite': 'Importe no finito en {field}: "{value}".',
+  'error.VALIDATION_ERROR.bank_session.date_unreadable': 'Fecha ilegible en {field}: "{value}". Se espera YYYY-MM-DD.',
+  'error.VALIDATION_ERROR.bank_session.period_unreadable':
+    'Periodo ilegible: "{period}". Se espera YYYY-MM (por ejemplo 2026-08).',
+  'error.VALIDATION_ERROR.bank_session.period_month_out_of_range':
+    'Periodo ilegible: "{period}". El mes tiene que estar entre 01 y 12.',
+  'error.VALIDATION_ERROR.bank_session.period_given_twice':
+    '`--period` y `--since/--until` dicen lo mismo de dos maneras: da una sola, o el rango que se use quedará a merced del orden en que se leyeron.',
+  'error.VALIDATION_ERROR.bank_session.period_missing':
+    'Falta el periodo de la sesión: da `--period YYYY-MM`, o `--since` y `--until` juntas.',
+  'error.VALIDATION_ERROR.bank_session.period_ends_before_start': 'El periodo termina ({until}) antes de empezar ({since}).',
+  'error.VALIDATION_ERROR.bank_session.account_archived':
+    'La cuenta {account} está archivada: no se abren sesiones de conciliación nuevas sobre ella.',
+  'bank.reconciliation.open.petty_cash':
+    'Es una caja chica: se concilia contra ARQUEO, no contra extracto. La sesión se abre igual porque la maquinaria sirve, pero el saldo del "banco" será el que alguien contó.',
+  'bank.reconciliation.open.gl_outside_entity':
+    'La cuenta de mayor {account} no pertenece al catálogo de esta entidad: el saldo de libros NO se podrá observar y la sesión no podrá cerrarse hasta que `bank account set` corrija el mapeo.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.overlap':
+    'La cuenta {account} ya tiene la sesión {session} ({start} → {end}, {status}) traslapada con {since} → {until}. Dos sesiones sobre las mismas fechas explican el mismo movimiento dos veces, cada una en un cierre distinto.',
+  'error.VALIDATION_ERROR.bank_session.no_statement':
+    'No hay ningún estado de cuenta importado para {account} entre {since} y {until}. La sesión saldría con el saldo inicial en cero —que es el defecto que este tramo vino a quitar—, así que no se abre: importa el extracto con `bank statement import` y vuelve.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.statements_not_contiguous':
+    'Los estados de cuenta del periodo no son contiguos: el {statement} termina el {end} y el siguiente empieza el {start}, no el {expected}. Tomar el saldo inicial del primero y el final del último ignoraría en silencio los movimientos del extracto que falta.',
+  'error.VALIDATION_ERROR.bank_session.statement_other_currency':
+    'El extracto {statement} está en {currency} y la cuenta {account} en {accountCurrency}: no se concilian dos monedas.',
+  'error.VALIDATION_ERROR.bank_session.closing_balance_differs':
+    'El saldo final que afirmas ({declared}) no es el que declara el extracto {statement} ({closing}). Uno de los dos está mal, y conciliar contra el equivocado produciría un cuadre falso.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.opening_drift':
+    'El extracto abre con {opening} y la sesión anterior {session} cerró afirmando {closing}: difieren en {difference}. Uno de los dos números es falso, y cuál no lo puede decidir el programa: revisa el extracto anterior antes de abrir este mes.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.gap':
+    'La sesión anterior {session} termina el {end} y ésta empezaría el {start}, no el {expected}. Un tramo sin conciliar entre dos conciliados es dinero que nadie miró, y el tablero de cierre no lo distingue de un mes verificado.',
+  'bank.reconciliation.open.first_session':
+    'Es la primera sesión de esta cuenta: no hay cierre anterior contra el que aseverar la continuidad del saldo inicial. El saldo sale del extracto, y sólo de él.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.baseline_not_first':
+    'La cuenta {account} ya tiene la sesión {session} antes de este periodo: la línea base se declara sólo la primera sesión de una cuenta. Las siguientes parten del cierre de la anterior.',
+  'error.VALIDATION_ERROR.bank_session.baseline_not_before_period':
+    'La línea base ({date}) tiene que ser antes del periodo, que empieza el {start}: afirma lo que ya estaba conciliado cuando el periodo empezó.',
+  'error.VALIDATION_ERROR.bank_session.baseline_no_books':
+    'La cuenta de mayor de {account} no pertenece al catálogo de esta entidad: no hay libros contra los que aseverar la línea base. Corrige el mapeo con `bank account set`.',
+  'error.VALIDATION_ERROR.bank_session.baseline_differs':
+    'La línea base afirma {baseline} al {date} y los libros dicen {books}: difieren en {difference} (libros − línea base). No se abre: con esa línea base la historia que no cuadra quedaría escondida en vez de explicada.',
+  'bank.reconciliation.open.baseline_vs_statement':
+    'El extracto abre con {opening} y la línea base es {baseline}: difieren en {difference}. Esa diferencia quedará en la variación hasta que se explique.',
+  'error.VALIDATION_ERROR.bank_session.several_in_progress':
+    'Esa cuenta tiene más de una sesión en curso: nombra cuál con `bank reconciliation status <session>`.',
+  'error.VALIDATION_ERROR.bank_session.tolerance_not_allowed':
+    'La política `conciliacion_tolerancia` de este despacho está en "{policy}": la conciliación cierra con variación EXACTAMENTE cero y `--tolerance` no la afloja. Si el criterio tiene que cambiar, cámbialo donde vive: `mnemosine pending reopen conciliacion_tolerancia` (si ya estaba definida) y luego `mnemosine pending define conciliacion_tolerancia`.',
+  'error.VALIDATION_ERROR.bank_session.tolerance_negative': 'Tolerancia ilegible: "{value}". Se espera un importe no negativo.',
+  'error.VALIDATION_ERROR.bank_session.tolerance_over_ceiling':
+    'La tolerancia que pides ({value}) pasa del techo irrompible de {ceiling} que este programa admite para `--tolerance`. Ese techo no es configuración y no hay bandera que lo suba: por encima de él una diferencia deja de ser polvo de redondeo y es un HALLAZGO, y un hallazgo se arrastra como partida conciliatoria con responsable y fecha esperada —que es lo que la política "tolerancia_con_residual" promete— en vez de cerrarse llamándolo tolerancia.',
+  'error.VALIDATION_ERROR.bank_session.which_session':
+    'Di qué sesión: `bank reconciliation status <session>`, o `--account` para la que esté en curso.',
+  'bank.reconciliation.finding.statement_drift':
+    'El extracto {statement} cierra hoy en {balance} y la sesión se abrió afirmando {stated}. La aritmética de abajo usa el documento, que es la evidencia; la diferencia hay que explicarla antes de cerrar.',
+  'bank.reconciliation.finding.unexplained_as_item':
+    '{finding} Con "partida_conciliatoria" no hace falta que nadie diga qué son: `bank reconciliation run` las levanta y las tipifica por su signo. Lo que sí hace falta después es fecharlas y asignarles responsable, y eso no lo puede inventar el programa.',
+  'bank.reconciliation.finding.unexplained_to_suspense':
+    '{finding} La política de este despacho es "suspenso", y llevar una línea a una cuenta puente exige CONTABILIZAR, que es F05d (`bank reconciliation post`). Mientras tanto no se cierra: parkear la diferencia sin asiento la escondería detrás de un saldo sin dejar rastro.',
+  'error.VALIDATION_ERROR.bank_session.account_needs_entity':
+    '`--account` resuelve un nombre dentro de UNA entidad y el alcance es de inquilino: dos entidades pueden llamar igual a su cuenta operativa. Usa el identificador, o quita `--all-entities`.',
+  'error.VALIDATION_ERROR.bank_session.status_unknown': 'Estado desconocido: "{value}". Los admitidos son: {known}.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.already_closed':
+    'La sesión {session} ya está en \'{status}\': cerrarla otra vez escribiría un resumen distinto encima de una aseveración ya hecha. Para rehacerla hace falta reabrirla, que deja constancia del delta.',
+  'error.VALIDATION_ERROR.bank_session.blocked':
+    'La sesión {session} no cierra. Banco ajustado {bank, select, none {sin observar} other {{bank}}} contra libros ajustado {books, select, none {sin observar} other {{books}}}; variación {variance, select, none {NO CALCULADA (no es cero: es que falta un lado)} other {{variance}}}.\n  · {blockers}\nMarcarla "balanced" con esto abierto le diría al tablero de cierre que el efectivo de esta cuenta está verificado contra el banco.',
+  'bank.reconciliation.finding.line': '[{code}] {finding}',
+  'error.VALIDATION_ERROR.bank_session.variance_over_tolerance':
+    'La sesión {session} no cierra: la variación es {variance, select, none {NO CALCULADA} other {{variance}}} y la tolerancia vigente es {tolerance}.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.close_race':
+    'La sesión {session} cambió de estado mientras se cerraba: el cierre no escribió ninguna fila. Vuelve a mirarla con `bank reconciliation status` antes de reintentar.',
+  'error.VALIDATION_ERROR.bank_session.reader_missing':
+    'Para importar un extracto hace falta el lector de formatos: `run` no lo elige por su cuenta, lo recibe, igual que `bank statement import`.',
+  'bank.reconciliation.run.imported':
+    'Importado {file}: {added} línea(s) nuevas, {duplicated} no entraron por id nativo repetido, {overlaps} traslapadas con otro estado ({policy}). Cierre declarado {closing}.',
+  'bank.reconciliation.run.statement_taken': 'Se toma el extracto ya importado ({count} documento(s), cierre {closing}).',
+  'bank.reconciliation.run.no_statement':
+    'No hay extracto importado entre {since} y {until}. Da `--file` o corre `bank statement import` antes: sin documento no hay saldo de banco que conciliar.',
+  'bank.reconciliation.run.missing.statement': 'Importar el estado de cuenta del periodo.',
+  'bank.reconciliation.run.matched':
+    '{applied} cotejo(s) aplicados de {evaluated} movimiento(s) evaluados; {skipped} omitido(s){limit, select, reached {. La corrida alcanzó su tope: quedan movimientos sin evaluar.} other {.}}',
+  'bank.reconciliation.run.missing.match_again':
+    'Volver a correr el cotejo: la corrida alcanzó su tope y quedaron movimientos sin evaluar.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.needs_resume':
+    'La cuenta {account} ya tiene la sesión {session} para {since} → {until}. Usa `--resume` para continuar donde se detuvo; abrir otra explicaría el mismo movimiento dos veces.',
+  'bank.reconciliation.run.resumed': 'Se reanuda la sesión {session}.',
+  'bank.reconciliation.run.rehearsed':
+    'Ensayo: la sesión abriría con saldo inicial {opening} y cierre de banco {closing}. Los pasos siguientes necesitan una sesión real.',
+  'bank.reconciliation.run.missing.real_run': 'Repetir sin `--dry-run` para clasificar partidas y ver el estado.',
+  'bank.reconciliation.run.opened':
+    'Sesión {session} abierta: saldo inicial {opening}, cierre de banco {closing}, extracto {statement}.{warned, select, yes { Avisos: {warnings}} other {}}',
+  'bank.reconciliation.run.items_raised':
+    '{count} partida(s) levantadas ({bankSide} que corrigen el saldo del banco, {bookSide} el de libros); {undated} nacen sin fecha esperada, que es lo que una persona tiene que poner.{limit, select, reached { La pasada alcanzó su tope: quedan candidatos sin levantar.} other {}}',
+  'bank.reconciliation.run.missing.classify_again':
+    'Volver a clasificar: la pasada alcanzó su tope y quedaron candidatos sin levantar.',
+  'bank.reconciliation.run.ready':
+    'Variación {variance, select, none {sin calcular} other {{variance}}}: la sesión está lista para `bank reconciliation close`.',
+  'bank.reconciliation.run.open_findings':
+    'Variación {variance, select, none {SIN CALCULAR} other {{variance}}} con {count} reparo(s) abiertos.',
+  'bank.reconciliation.run.missing.close': 'Cerrar con `bank reconciliation close`, que es un acto de una persona.',
+  'bank.reconciliation.run.missing.approve_and_post':
+    'Después de cerrar: `bank reconciliation approve` (el aprobador no puede ser el preparador) y `bank reconciliation post`. `run` no hace ninguna de las dos.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_in_progress':
+    'La sesión {session} está en curso: no se firma lo que todavía no cuadra. Ciérrala con `bank reconciliation close`, que es donde se hace la aritmética.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.already_signed':
+    'La sesión {session} ya está en \'{status}\': volver a firmarla escribiría otro hash encima del primero, y «¿esto es lo que se aprobó?» dejaría de tener una sola respuesta.',
+  'error.FORBIDDEN.bank_session.maker_checker':
+    'La sesión {session} la cerró {user}, que es quien intenta aprobarla, y la política de segregación de funciones de este despacho está en "exigir": quien hace la conciliación no la firma. Que la apruebe otro usuario, o cambia el criterio donde vive, con `mnemosine pending reopen segregacion_de_funciones` (si ya estaba definida) y luego `mnemosine pending define segregacion_de_funciones`.',
+  'bank.reconciliation.approve.same_person':
+    'SoD: quien aprueba la conciliación es quien la cerró (política en alertar). La coincidencia queda en la bitácora.',
+  'error.FORBIDDEN.bank_session.preparer_unknown':
+    'La sesión {session} no registra quién la cerró, así que no se puede comprobar que el aprobador sea otro, y la política de segregación de funciones está en "exigir". Un control que no se puede ejercer no se da por cumplido.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_drift':
+    'La sesión {session} no se firma: el extracto cambió después de cerrarla.\n  · {findings}\nUna firma sobre un documento que ya no es el que se concilió no prueba nada.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_not_observed':
+    'La sesión {session} cerró con variación {variance} y hoy la variación NO SE PUEDE CALCULAR: uno de los dos lados dejó de observarse (banco {bank, select, none {sin observar} other {{bank}}}, libros {books, select, none {sin observar} other {{books}}}). No se firma lo que no se puede volver a restar.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_books_moved':
+    'La sesión {session} se cerró afirmando una variación de {closed} y hoy la aritmética da {today}: los libros se movieron entre el cierre y la firma. Firmar ahora sería firmar una aseveración que ya es falsa. Revisa qué se posteó contra la cuenta de mayor del banco dentro del periodo antes de aprobar.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_race':
+    'La sesión {session} cambió de estado mientras se firmaba: la firma no escribió ninguna fila. Vuelve a mirarla con `bank reconciliation status` antes de reintentar.',
+  'error.VALIDATION_ERROR.bank_session.reopen_needs_reason':
+    'Reabrir una conciliación aprobada retira una firma: el motivo (`--reason`) es obligatorio.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.reopen_not_signed':
+    'La sesión {session} está en \'{status}\', no en \'approved\' ni en \'posted\': reabrir es sólo para una conciliación firmada. {status, select, in_progress {Ya es editable.} other {Una sesión cuadrada sin firmar todavía no tiene una firma que retirar.}}',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.reopen_period_locked':
+    'El periodo "{period}" está \'locked\': su información ya salió del sistema y no se reabre, así que su conciliación tampoco. La corrección va en el periodo abierto más próximo.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.reopen_period_closed':
+    'La sesión {session} cubre {start} → {end} y el periodo "{period}" está en \'{status}\': su cierre leyó esta conciliación como la evidencia de que la cuenta se verificó contra el banco. Reabre primero el periodo con `mnemosine period reopen "{period}"{force} --reason …`.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.reopen_race':
+    'La sesión {session} cambió de estado mientras se reabría: la reapertura no escribió ninguna fila. Vuelve a mirarla con `bank reconciliation status` antes de reintentar.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.post_unsigned':
+    'La sesión {session} está cuadrada pero SIN FIRMAR. Contabilizar mueve el mayor, y eso va detrás de una firma: `bank reconciliation approve` primero.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.post_not_approved':
+    'La sesión {session} está en \'{status}\': sólo se contabiliza una sesión aprobada.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.adjustment_adopt_race':
+    'El ajuste {adjustment} cambió mientras se adoptaba su asiento: la escritura tocó {rows} filas en vez de una. Nada se confirma.',
+  'error.VALIDATION_ERROR.bank_session.adjustment_without_draft':
+    'El ajuste {adjustment} ({type}, {amount}) no tiene borrador del que sacar el asiento. La sesión no se contabiliza a medias: recréalo con `bank adjustment create` o bórralo antes de aprobar.',
+  'error.VALIDATION_ERROR.bank_session.adjustment_draft_rejected':
+    'El borrador {draft} del ajuste {adjustment} ({type}, {amount}) fue RECHAZADO en `mnemosine review`, y la sesión se firmó contándolo. Una de las dos decisiones está equivocada y el programa no puede elegir cuál: revisa la sesión antes de contabilizarla.',
+  'error.VALIDATION_ERROR.bank_session.adjustment_draft_not_pending':
+    'El borrador {draft} del ajuste {adjustment} está en "{status, select, none {sin estado} other {{status}}}" y no trae asiento: no hay de dónde contabilizarlo.',
+  'error.VALIDATION_ERROR.bank_session.adjustment_entry_invalid':
+    'El asiento del ajuste {adjustment} ({type}, {amount}) no se puede contabilizar: {errors}.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.adjustment_post_race':
+    'El ajuste {adjustment} cambió mientras se contabilizaba: la escritura tocó {rows} filas en vez de una. Nada se confirma.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.draft_post_race':
+    'El borrador {draft} cambió de estado mientras se contabilizaba: la escritura tocó {rows} filas en vez de una. Nada se confirma.',
+  'error.VALIDATION_ERROR.bank_session.adjustments_vs_entries':
+    'Los ajustes de la sesión {session} suman {adjustments} sobre la cuenta de banco y los asientos que se acaban de contabilizar mueven {entries} contra su cuenta de mayor. Las dos cifras describen el mismo hecho: si no coinciden, el asiento no dice lo que el ajuste decía, y no se sella nada.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.post_race':
+    'La sesión {session} cambió de estado mientras se contabilizaba: nada se escribió. Vuelve a mirarla con `bank reconciliation status` antes de reintentar.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.draft_reissue_race':
+    'El borrador {draft} del ajuste {adjustment} no pudo volver a emitirse: la escritura tocó {rows} filas en vez de una. Nada se confirma.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.adjustment_reverse_race':
+    'El ajuste {adjustment} cambió mientras se revertía su asiento: la escritura tocó {rows} filas en vez de una. Nada se confirma.',
+  // ---- end of MNE-001-826 ----
   // ---- MNE-001-727 · I9 by folder, part 4: the refusals of src/services/fiscal; see en.ts ----
   'error.POLICY_VALUE_UNKNOWN.fiscal_reader':
     'La política {policy} vale "{value}" y este lector sólo entiende {known}. Corrígela en mnemosine pending.',
