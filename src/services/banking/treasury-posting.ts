@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { withTransaction } from '../../database/connection.js';
-import { AccountingError, NotFoundError, ValidationError } from '../../utils/errors.js';
+import { AccountingError, NotFoundError, ValidationError, type KeyedText } from '../../utils/errors.js';
 import type { MessageParams, TranslationKey } from '../../i18n/index.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { attestEntryAsync, createJournalEntry } from '../accounting/posting.js';
@@ -18,7 +18,7 @@ import { resolverCuentaBancaria } from './bank-statement-service.js';
 import { rangoDelPeriodo } from './reconciliation-service.js';
 import { functionalCurrencyOf, resolverTipoCambio } from '../accounting/moneda-origen.js';
 import { realisedDifferenceLine, reclassPairLines, type JeLine, type ReleasedVat } from '../accounting/ar-ap-posting.js';
-import { DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion.js';
+import { atMinorUnit, DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion.js';
 import { queryFeeVatParked } from '../reporting/report-service.js';
 import { advanceBackOnAccount, heldIepsLeft, keptOnAccount, shareBy, storedAdvanceTreatment } from '../payments/customer-advance.js';
 
@@ -134,10 +134,10 @@ const finerThan = (amount: Decimal, decimals: number): boolean => amount.decimal
 
 function requireMinorUnit(amount: Decimal, decimals: number): void {
   if (finerThan(amount, decimals)) {
-    throw new ValidationError(
-      `${amount.toFixed(ESCALA)} is finer than the minor unit of the currency (${decimals} decimals). ` +
-        `It is not rounded to fit: correct the amount.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_treasury.finer_than_minor_unit',
+      params: { amount: amount.toFixed(ESCALA), decimals },
+    });
   }
 }
 
@@ -148,9 +148,7 @@ function finerThanMinorUnit(mov: FilaMovimiento, amount: Decimal, decimals: numb
     fecha: mov.fecha,
     total: amount.toFixed(ESCALA),
     motivo: 'finer-than-minor-unit',
-    detalle:
-      `the movement holds a fraction of the currency's minor unit (${decimals} decimals), which no statement ` +
-      `carries and the ledger does not post: correct the imported amount`,
+    detalle: { key: 'bank.treasury.skipped.finer_than_minor_unit', params: { decimals } },
   };
 }
 
@@ -176,15 +174,26 @@ function finerThanMinorUnit(mov: FilaMovimiento, amount: Decimal, decimals: numb
  * línea de anticipo. Se compara siempre contra cero de forma explícita.
  */
 
-/** Un importe a Decimal, en español y sin dejar pasar un NaN. */
-function dec(valor: string, campo: string): Decimal {
+/** What a refused amount is: a code the catalogue's select words, or the flag it came in. */
+type AmountField =
+  | 'fee' | 'fee_vat' | 'interest' | 'withholding' | 'vat_rate' | 'isr_rate' | 'movement'
+  | '--max-amount' | '--withheld';
+
+/** Un importe a Decimal, sin dejar pasar un NaN. `id` names the movement, when it is one. */
+function dec(valor: string, campo: AmountField, id = ''): Decimal {
   let d: Decimal;
   try {
     d = new Decimal(valor);
   } catch {
-    throw new ValidationError(`Importe ilegible en ${campo}: "${valor}".`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_treasury.amount_unreadable',
+      params: { field: campo, id, value: valor },
+    });
   }
-  if (!d.isFinite()) throw new ValidationError(`Importe no finito en ${campo}: "${valor}".`);
+  if (!d.isFinite()) throw new ValidationError({
+    key: 'error.VALIDATION_ERROR.bank_treasury.amount_not_finite',
+    params: { field: campo, id, value: valor },
+  });
   return d;
 }
 
@@ -196,12 +205,10 @@ function dec(valor: string, campo: string): Decimal {
  * Infinity, que decimal.js sí representa y que llegaría al asiento como un
  * importe. Se rechaza aquí, con el nombre del campo, en vez de allá.
  */
-function tasaDe(valor: string, campo: string): Decimal {
+function tasaDe(valor: string, campo: 'vat_rate' | 'isr_rate'): Decimal {
   const d = dec(valor, campo);
   if (d.lessThan(0) || d.greaterThanOrEqualTo(1)) {
-    throw new ValidationError(
-      `La tasa de ${campo} tiene que ir entre 0 y 1 (0.16 para el 16%); llegó "${valor}".`
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_treasury.rate_out_of_range', params: { rate: campo, value: valor } });
   }
   return d;
 }
@@ -230,15 +237,15 @@ export interface DesgloseDeComision {
  * banco, y `validateJournalEntry` exige igualdad EXACTA.
  */
 export function desglosarComision(totalConIva: string, tasaIva: string, decimals = DEFAULT_DECIMALS): DesgloseDeComision {
-  const total = dec(totalConIva, 'el importe de la comisión');
+  const total = dec(totalConIva, 'fee');
   if (total.lessThanOrEqualTo(0)) {
-    throw new ValidationError(
-      `Una comisión bancaria tiene que ser un importe positivo; llegó ${total.toFixed(ESCALA)}. ` +
-        `El signo del extracto se quita antes de llamar aquí: lo que se desglosa es la magnitud.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_treasury.fee_not_positive_magnitude',
+      params: { amount: total.toFixed(ESCALA) },
+    });
   }
   requireMinorUnit(total, decimals);
-  const tasa = tasaDe(tasaIva, 'IVA');
+  const tasa = tasaDe(tasaIva, 'vat_rate');
   const base = total.dividedBy(tasa.plus(1)).toDecimalPlaces(decimals, Decimal.ROUND_HALF_UP);
   return {
     base: base.toFixed(ESCALA),
@@ -261,22 +268,22 @@ export function desglosarComisionConIvaDeclarado(
   ivaDeclarado: string,
   decimals = DEFAULT_DECIMALS
 ): DesgloseDeComision {
-  const total = dec(totalConIva, 'el importe de la comisión');
+  const total = dec(totalConIva, 'fee');
   if (total.lessThanOrEqualTo(0)) {
-    throw new ValidationError(
-      `Una comisión bancaria tiene que ser un importe positivo; llegó ${total.toFixed(ESCALA)}.`
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_treasury.fee_not_positive', params: { amount: total.toFixed(ESCALA) } });
   }
-  const iva = dec(ivaDeclarado, 'el IVA de la comisión');
+  const iva = dec(ivaDeclarado, 'fee_vat');
   if (iva.lessThan(0)) {
-    throw new ValidationError(`El IVA de una comisión no puede ser negativo; llegó ${iva.toFixed(ESCALA)}.`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_treasury.fee_vat_negative',
+      params: { amount: iva.toFixed(ESCALA) },
+    });
   }
   if (iva.greaterThan(total)) {
-    throw new ValidationError(
-      `El IVA declarado (${iva.toFixed(ESCALA)}) es mayor que el cargo entero ` +
-        `(${total.toFixed(ESCALA)}). No se ajusta por su cuenta: revisa si se capturó la base ` +
-        `donde iba el impuesto.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_treasury.fee_vat_over_total',
+      params: { vat: iva.toFixed(ESCALA), total: total.toFixed(ESCALA) },
+    });
   }
   requireMinorUnit(total, decimals);
   requireMinorUnit(iva, decimals);
@@ -313,15 +320,15 @@ export interface DesgloseDeInteres {
  * el abono a 4310.
  */
 export function desglosarInteres(netoRecibido: string, tasaRetencion: string, decimals = DEFAULT_DECIMALS): DesgloseDeInteres {
-  const neto = dec(netoRecibido, 'el interés recibido');
+  const neto = dec(netoRecibido, 'interest');
   if (neto.lessThanOrEqualTo(0)) {
-    throw new ValidationError(
-      `Un interés ganado tiene que ser un importe positivo; llegó ${neto.toFixed(ESCALA)}. ` +
-        `Un abono que no entra a la cuenta no es un interés.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_treasury.interest_not_positive_credit',
+      params: { amount: neto.toFixed(ESCALA) },
+    });
   }
   requireMinorUnit(neto, decimals);
-  const tasa = tasaDe(tasaRetencion, 'retención de ISR');
+  const tasa = tasaDe(tasaRetencion, 'isr_rate');
   const bruto = neto.dividedBy(new Decimal(1).minus(tasa)).toDecimalPlaces(decimals, Decimal.ROUND_HALF_UP);
   return {
     bruto: bruto.toFixed(ESCALA),
@@ -336,18 +343,16 @@ export function desglosarInteresConRetencionDeclarada(
   retencionDeclarada: string,
   decimals = DEFAULT_DECIMALS
 ): DesgloseDeInteres {
-  const neto = dec(netoRecibido, 'el interés recibido');
+  const neto = dec(netoRecibido, 'interest');
   if (neto.lessThanOrEqualTo(0)) {
-    throw new ValidationError(
-      `Un interés ganado tiene que ser un importe positivo; llegó ${neto.toFixed(ESCALA)}.`
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_treasury.interest_not_positive', params: { amount: neto.toFixed(ESCALA) } });
   }
-  const retencion = dec(retencionDeclarada, 'la retención de ISR');
+  const retencion = dec(retencionDeclarada, 'withholding');
   if (retencion.lessThan(0)) {
-    throw new ValidationError(
-      `La retención de ISR no puede ser negativa; llegó ${retencion.toFixed(ESCALA)}. ` +
-        `Es un impuesto que el banco retiene, no uno que devuelve.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_treasury.withholding_negative',
+      params: { amount: retencion.toFixed(ESCALA) },
+    });
   }
   requireMinorUnit(neto, decimals);
   requireMinorUnit(retencion, decimals);
@@ -590,11 +595,7 @@ async function roleAccounts(
 function requireRole(map: Map<string, string>, role: AccountRole): string {
   const id = map.get(role);
   if (!id) {
-    throw new ValidationError(
-      `No hay cuenta mapeada al rol "${role}" en esta entidad, y no se elige una parecida: ` +
-        `apúntala con \`mnemosine account role set ${role} <cuenta>\` o siembra la capa ` +
-        `semántica con \`mnemosine init --section identity\`.`
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_treasury.role_unmapped', params: { role } });
   }
   return id;
 }
@@ -647,11 +648,7 @@ async function cuentaDeTesoreria(
   const cuenta = r.rows[0];
 
   if (!cuenta.gl_de_la_entidad) {
-    throw new ValidationError(
-      `La cuenta bancaria "${cuenta.account_name}" apunta a una cuenta de mayor que no pertenece ` +
-        `al catálogo de esta entidad. No se postea contra ella: átala a una cuenta propia con ` +
-        `\`mnemosine bank account edit\`.`
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_treasury.gl_outside_entity', params: { account: cuenta.account_name } });
   }
 
   // EL ASIENTO SE ESCRIBE EN MONEDA FUNCIONAL Y ESTE ARCHIVO NO CONVIERTE.
@@ -660,11 +657,10 @@ async function cuentaDeTesoreria(
   // conversión pertenece al camino multimoneda —`foreign_debit`,
   // `exchange_rate`—, que hoy `posting.ts` no escribe (fila 554 del catálogo).
   if (cuenta.currency_code !== cuenta.moneda_funcional) {
-    throw new ValidationError(
-      `La cuenta "${cuenta.account_name}" lleva ${cuenta.currency_code} y la entidad contabiliza ` +
-        `en ${cuenta.moneda_funcional}. Aquí no se convierte: un importe posteado sin tipo de ` +
-        `cambio cuadra igual y deja el mayor equivocado por la diferencia entera.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_treasury.other_currency',
+      params: { account: cuenta.account_name, currency: cuenta.currency_code, functional: cuenta.moneda_funcional },
+    });
   }
   // LA TARJETA DE CRÉDITO NO PASA POR AQUÍ, y se dice en vez de posteársele
   // algo plausible. Su cuenta de mayor es un PASIVO —la 051 lo distingue en el
@@ -674,11 +670,7 @@ async function cuentaDeTesoreria(
   // interés PAGADO, un costo financiero, que abonado a 4310 inflaría el ingreso
   // con un gasto. Las dos cosas cuadran y las dos están mal.
   if (cuenta.account_type === 'credit-card') {
-    throw new ValidationError(
-      `"${cuenta.account_name}" es una tarjeta de crédito, y su cuenta de mayor es un pasivo: ` +
-        `sus cargos no salen de un activo y su interés es interés PAGADO, no un producto ` +
-        `financiero. Estos dos verbos son para cuentas de depósito.`
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_treasury.credit_card', params: { account: cuenta.account_name } });
   }
   return { ...cuenta, gl_de_la_entidad: cuenta.gl_de_la_entidad };
 }
@@ -799,10 +791,10 @@ function periodoCerrado(periodo: FilaPeriodo | null): boolean {
   return periodo === null || periodo.status === 'hard_close' || periodo.status === 'locked';
 }
 
-function motivoDePeriodo(periodo: FilaPeriodo | null, fecha: string): string {
+function motivoDePeriodo(periodo: FilaPeriodo | null, fecha: string): KeyedText {
   return periodo === null
-    ? `no hay periodo fiscal que contenga el ${fecha}`
-    : `el periodo ${periodo.period_name} está en '${periodo.status}'`;
+    ? { key: 'bank.treasury.period.none', params: { date: fecha } }
+    : { key: 'bank.treasury.period.in_status', params: { period: periodo.period_name, status: periodo.status } };
 }
 
 /**
@@ -893,7 +885,8 @@ export interface MovimientoOmitido {
   fecha: string;
   total: string;
   motivo: MotivoDeOmision;
-  detalle: string;
+  /** By key: whoever prints it renders it in the reader's language. */
+  detalle: KeyedText;
 }
 
 export interface ResultadoDeComisiones {
@@ -1028,7 +1021,10 @@ export async function contabilizarComisiones(
   const { desde, hasta } = rangoDelPeriodo(opts.periodo);
   const tope = opts.maxAmount === undefined ? null : dec(opts.maxAmount, '--max-amount');
   if (tope && tope.lessThanOrEqualTo(0)) {
-    throw new ValidationError(`El tope --max-amount tiene que ser positivo; llegó "${opts.maxAmount}".`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_treasury.max_amount_not_positive',
+      params: { value: opts.maxAmount ?? '' },
+    });
   }
   const aguja = await resolverCuentaBancaria(entityId, cuentaAguja);
 
@@ -1076,7 +1072,7 @@ export async function contabilizarComisiones(
     };
 
     for (const mov of movs.rows) {
-      const firmado = dec(mov.importe, `el movimiento ${mov.id}`);
+      const firmado = dec(mov.importe, 'movement', mov.id);
       // Una comisión SALE de la cuenta. Un movimiento clasificado 'fee' con
       // signo de entrada es una devolución de comisión, y contabilizarla como
       // gasto la sumaría al costo en vez de restarla. No se voltea el signo en
@@ -1087,10 +1083,7 @@ export async function contabilizarComisiones(
           fecha: mov.fecha,
           total: firmado.toFixed(ESCALA),
           motivo: 'signo-contrario',
-          detalle:
-            `el movimiento está clasificado como comisión pero METE dinero en la cuenta ` +
-            `(${firmado.toFixed(ESCALA)}): una devolución de comisión no es un gasto y no se ` +
-            `contabiliza aquí con el signo volteado`,
+          detalle: { key: 'bank.treasury.skipped.fee_brings_money_in', params: { amount: firmado.toFixed(ESCALA) } },
         });
         continue;
       }
@@ -1103,7 +1096,7 @@ export async function contabilizarComisiones(
           fecha: mov.fecha,
           total: total.toFixed(ESCALA),
           motivo: 'ya-contabilizada',
-          detalle: `ya la contabilizó la póliza ${previo.entry_number}`,
+          detalle: { key: 'bank.treasury.skipped.fee_already_posted', params: { entry: previo.entry_number } },
         });
         // A fee posted before #95 still has its VAT parked: running its month
         // again releases it, in the month of the charge, if that month is open.
@@ -1121,7 +1114,7 @@ export async function contabilizarComisiones(
           fecha: mov.fecha,
           total: total.toFixed(ESCALA),
           motivo: 'sobre-el-tope',
-          detalle: `pasa del tope de ${tope.toFixed(ESCALA)} y quiere ojos humanos`,
+          detalle: { key: 'bank.treasury.skipped.over_max_amount', params: { limit: tope.toFixed(ESCALA) } },
         });
         continue;
       }
@@ -1133,7 +1126,10 @@ export async function contabilizarComisiones(
           fecha: mov.fecha,
           total: total.toFixed(ESCALA),
           motivo: 'periodo-cerrado',
-          detalle: `${motivoDePeriodo(periodo, mov.fecha)}; no se postea a la fuerza`,
+          detalle: {
+            key: 'bank.treasury.skipped.period_closed',
+            lists: { reason: { join: '', items: [motivoDePeriodo(periodo, mov.fecha)] } },
+          },
         });
         continue;
       }
@@ -1332,7 +1328,10 @@ export async function contabilizarIntereses(
   const { desde, hasta } = rangoDelPeriodo(opts.periodo);
   const tope = opts.maxAmount === undefined ? null : dec(opts.maxAmount, '--max-amount');
   if (tope && tope.lessThanOrEqualTo(0)) {
-    throw new ValidationError(`El tope --max-amount tiene que ser positivo; llegó "${opts.maxAmount}".`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_treasury.max_amount_not_positive',
+      params: { value: opts.maxAmount ?? '' },
+    });
   }
   const aguja = await resolverCuentaBancaria(entityId, cuentaAguja);
 
@@ -1370,7 +1369,7 @@ export async function contabilizarIntereses(
     // leaves the month untouched instead of half posted.
     const toPost: Array<{ row: FilaMovimiento; net: string }> = [];
     for (const mov of movs.rows) {
-      const firmado = dec(mov.importe, `el movimiento ${mov.id}`);
+      const firmado = dec(mov.importe, 'movement', mov.id);
       // Un interés ENTRA. Uno clasificado 'interest' que saca dinero es un
       // interés PAGADO —un costo financiero, no un producto—, y abonarlo a 4310
       // inflaría el ingreso con un gasto.
@@ -1380,10 +1379,7 @@ export async function contabilizarIntereses(
           fecha: mov.fecha,
           total: firmado.toFixed(ESCALA),
           motivo: 'signo-contrario',
-          detalle:
-            `el movimiento está clasificado como interés pero SACA dinero de la cuenta ` +
-            `(${firmado.toFixed(ESCALA)}): un interés pagado es un costo financiero y no un ` +
-            `producto, y no se abona a 4310`,
+          detalle: { key: 'bank.treasury.skipped.interest_takes_money_out', params: { amount: firmado.toFixed(ESCALA) } },
         });
         continue;
       }
@@ -1395,7 +1391,7 @@ export async function contabilizarIntereses(
           fecha: mov.fecha,
           total: firmado.toFixed(ESCALA),
           motivo: 'ya-contabilizada',
-          detalle: `ya lo contabilizó la póliza ${previo.entry_number}`,
+          detalle: { key: 'bank.treasury.skipped.interest_already_posted', params: { entry: previo.entry_number } },
         });
         continue;
       }
@@ -1410,7 +1406,7 @@ export async function contabilizarIntereses(
           fecha: mov.fecha,
           total: firmado.toFixed(ESCALA),
           motivo: 'sobre-el-tope',
-          detalle: `pasa del tope de ${tope.toFixed(ESCALA)} y quiere ojos humanos`,
+          detalle: { key: 'bank.treasury.skipped.over_max_amount', params: { limit: tope.toFixed(ESCALA) } },
         });
         continue;
       }
@@ -1422,7 +1418,10 @@ export async function contabilizarIntereses(
           fecha: mov.fecha,
           total: firmado.toFixed(ESCALA),
           motivo: 'periodo-cerrado',
-          detalle: `${motivoDePeriodo(periodo, mov.fecha)}; no se postea a la fuerza`,
+          detalle: {
+            key: 'bank.treasury.skipped.period_closed',
+            lists: { reason: { join: '', items: [motivoDePeriodo(periodo, mov.fecha)] } },
+          },
         });
         continue;
       }
@@ -1611,7 +1610,7 @@ export interface ResultadoDeCobroDeCheque {
   entryId: string | null;
   entryNumber: string | null;
   /** Por qué no se reclasificó nada, cuando no se reclasificó nada. */
-  nota: string | null;
+  nota: KeyedText | null;
   ensayo: boolean;
 }
 
@@ -1671,7 +1670,10 @@ export async function conciliarCheque(
   opts: OpcionesDeCobroDeCheque
 ): Promise<ResultadoDeCobroDeCheque> {
   if (opts.asOf !== undefined && !FECHA_RE.test(opts.asOf)) {
-    throw new ValidationError(`Fecha ilegible en --as-of: "${opts.asOf}". Se espera YYYY-MM-DD.`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_treasury.as_of_unreadable',
+      params: { value: opts.asOf },
+    });
   }
 
   return ejecutarActo(async (client, atestar) => {
@@ -1697,50 +1699,47 @@ export async function conciliarCheque(
     const pago = pagos.rows[0];
 
     if (pago.payment_method !== 'check') {
-      throw new ValidationError(
-        `El pago ${pago.payment_number} se hizo por "${pago.payment_method}", no con cheque. ` +
-          `El cobro del cheque es un hecho que sólo existe cuando hay cheque: en una ` +
-          `transferencia el pago se entiende efectuado el día que salió el dinero.`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.bank_treasury.payment_not_a_cheque',
+        params: { payment: pago.payment_number, method: pago.payment_method },
+      });
     }
     // Un cheque que el banco cobró contra un pago ANULADO o FALLIDO no es una
     // conciliación: es un incidente —un cheque que se dio por cancelado y que
     // se presentó igual—, y darlo por conciliado lo taparía escribiendo el
     // cobro como si todo estuviera en orden.
     if (pago.status === 'void' || pago.status === 'failed') {
-      throw new ValidationError(
-        `El pago ${pago.payment_number} está en '${pago.status}': un cheque anulado o fallido que ` +
-          `el banco cobra es un incidente, no una conciliación. Resuelve el pago antes de ` +
-          `registrar el cobro.`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.bank_treasury.payment_not_standing',
+        params: { payment: pago.payment_number, status: pago.status },
+      });
     }
     if (pago.check_cleared_tx_id) {
       // Idempotencia con nombre: se dice CUÁNDO y CON QUÉ se cobró, en vez de
       // volver a escribir lo mismo o de fingir que no había pasado nada.
-      throw new ValidationError(
-        `El cheque del pago ${pago.payment_number} ya consta cobrado el ${pago.check_cleared_date} ` +
-          `contra el movimiento ${pago.check_cleared_tx_id}. Un cheque se cobra una vez.`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.bank_treasury.cheque_already_cashed',
+        params: { payment: pago.payment_number, date: pago.check_cleared_date ?? '', transaction: pago.check_cleared_tx_id },
+      });
     }
 
     const movimiento = await movimientoDelCobro(client, entityId, pago, opts.transactionId);
     const fechaDeCobro = movimiento.fecha;
 
     if (opts.asOf !== undefined && opts.asOf !== fechaDeCobro) {
-      throw new ValidationError(
-        `--as-of dice ${opts.asOf} y el banco fecha el cobro el ${fechaDeCobro}. La fecha del ` +
-          `cobro la pone el movimiento, no la declaración: si el ${opts.asOf} es el día correcto, ` +
-          `el movimiento elegido no es el que pagó este cheque.`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.bank_treasury.as_of_differs',
+        params: { asOf: opts.asOf, cashedOn: fechaDeCobro },
+      });
     }
     // Un cheque no se puede cobrar antes de existir. Un movimiento anterior a
     // la fecha del pago es otro cargo por el mismo importe, y aceptarlo ataría
     // el cheque al movimiento equivocado y fecharía el IVA en un mes anterior.
     if (fechaDeCobro < pago.payment_date) {
-      throw new ValidationError(
-        `El movimiento ${movimiento.id} es del ${fechaDeCobro} y el cheque se expidió el ` +
-          `${pago.payment_date}: un cheque no se cobra antes de existir.`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.bank_treasury.cashed_before_issue',
+        params: { transaction: movimiento.id, cashedOn: fechaDeCobro, issued: pago.payment_date },
+      });
     }
 
     // LA REGLA DEL COBRO ES LIVA, NO NIF. Una entidad no mexicana no acredita
@@ -1777,18 +1776,16 @@ export async function conciliarCheque(
     const periodo = await periodoDeLaFecha(client, entityId, entryDay);
 
     if (totalIva.greaterThan(0) && periodoCerrado(periodo)) {
-      throw new ValidationError(
-        `El cobro es del ${fechaDeCobro} y ${motivoDePeriodo(periodo, entryDay)}. La ` +
-          `reclasificación de IVA de un cheque PERTENECE al mes del cobro —bajo la LIVA el pago ` +
-          `se entiende efectuado al cobrarse—, así que no se postea con otra fecha: reabre el ` +
-          `periodo con \`mnemosine close --reopen\` o deja constancia del cobro cuando se pueda ` +
-          `contabilizar.`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.bank_treasury.cashing_period_closed',
+        params: { cashedOn: fechaDeCobro },
+        lists: { reason: { join: '', items: [motivoDePeriodo(periodo, entryDay)] } },
+      });
     }
 
     let entryId: string | null = null;
     let entryNumber: string | null = null;
-    let nota: string | null = null;
+    let nota: KeyedText | null = null;
 
     if (totalIva.greaterThan(0)) {
       const roles = await roleAccounts(client, entityId, [
@@ -1844,19 +1841,15 @@ export async function conciliarCheque(
       entryNumber = asiento.entry_number;
     } else {
       nota = periodoCerrado(periodo)
-        ? `No había IVA que reclasificar, así que el cobro se registra sin asiento; ` +
-          `${motivoDePeriodo(periodo, fechaDeCobro)}, y con IVA que mover esto se habría ` +
-          `rechazado en vez de postearse con otra fecha.`
+        ? {
+            key: 'bank.check.reconcile.note.nothing_period_closed',
+            lists: { reason: { join: '', items: [motivoDePeriodo(periodo, fechaDeCobro)] } },
+          }
         : alreadyCredited
-        ? `El asiento del pago ya lo acreditó en la fecha del cheque (${pago.payment_date}), así ` +
-          `que el cobro se registra y no acredita ese IVA otra vez. Si el cobro cae en otro mes, ` +
-          `la declaración del mes de la firma puede necesitar complementaria.`
+        ? { key: 'bank.check.reconcile.note.already_credited', params: { issued: pago.payment_date } }
         : flujoDeEfectivo
-        ? `No quedaba IVA aparcado en 1135 para este pago, así que no hay nada que reclasificar. ` +
-          `Casi siempre significa que los gastos que pagó eran PUE —su IVA ya era acreditable ` +
-          `desde la factura— o que el pago sigue a cuenta, sin aplicar a ningún gasto.`
-        : `La entidad no contabiliza el IVA por flujo de efectivo (no es mexicana), así que el ` +
-          `cobro del cheque se registra pero no reclasifica impuesto ninguno.`;
+        ? { key: 'bank.check.reconcile.note.nothing_parked' }
+        : { key: 'bank.check.reconcile.note.not_cash_basis' };
     }
 
     // LAS DOS COLUMNAS VAN JUNTAS o el CHECK `pago_cheque_cobro_coherente` de
@@ -2054,9 +2047,13 @@ async function vatHeldByVendorCheck(
       [paymentId, share.documentId, entityId, cashedOn]
     );
     const stored = live.rows.reduce((s, r) => s.plus(r.stored ?? '0'), new Decimal(0));
+    // MNE-001-1006 · The share is in cents (MNE-001-862 part 2d), and a row
+    // that released before part 1 stored four decimals (68.9655 against 68.97):
+    // what is held is cut down to the cent, never released past what 1135
+    // holds, and the fraction stays there for `ledger subcent correct`.
     const held = live.rows.some((r) => r.stored === null)
       ? new Decimal(0)
-      : new Decimal(share.amount).minus(stored);
+      : atMinorUnit(new Decimal(share.amount).minus(stored), 'down');
     if (live.rows.length === 0 || held.lessThanOrEqualTo(0)) {
       alreadyCredited = true;
       continue;
@@ -2121,10 +2118,7 @@ async function movimientoDelCobro(
   }
 
   if (!pago.bank_account_id) {
-    throw new ValidationError(
-      `El pago ${pago.payment_number} no dice de qué cuenta bancaria salió, así que no hay dónde ` +
-        `buscar el cargo. Nombra el movimiento con \`--transaction\`.`
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_treasury.payment_without_account', params: { payment: pago.payment_number } });
   }
 
   // La ventana empieza en la fecha del cheque y no tiene final: un umbral de
@@ -2147,20 +2141,17 @@ async function movimientoDelCobro(
   );
 
   if (r.rows.length === 0) {
-    throw new ValidationError(
-      `No hay en "${pago.payment_number}" ningún cargo sin usar de ${pago.payment_amount} a ` +
-        `partir del ${pago.payment_date} en esa cuenta. O el cheque sigue en circulación, o el ` +
-        `banco lo cobró por otro importe: nombra el movimiento con \`--transaction\`.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_treasury.no_charge',
+      params: { payment: pago.payment_number, amount: pago.payment_amount, since: pago.payment_date },
+    });
   }
   if (r.rows.length > 1) {
     const lista = r.rows.map((m) => `${m.id} (${m.fecha})`).join(', ');
-    throw new ValidationError(
-      `Hay ${r.rows.length} cargos de ${pago.payment_amount} que podrían ser este cheque: ` +
-        `${lista}. No se elige uno: dos cheques del mismo importe son lo más normal del mundo y ` +
-        `atar el pago al equivocado fecha su IVA en el mes equivocado. Nombra el bueno con ` +
-        `\`--transaction\`.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_treasury.several_charges',
+      params: { count: r.rows.length, amount: pago.payment_amount, charges: lista },
+    });
   }
   return r.rows[0];
 }
@@ -2168,27 +2159,31 @@ async function movimientoDelCobro(
 /** Las comprobaciones que un movimiento nombrado a mano no trae hechas. */
 function exigirMovimientoCompatible(mov: FilaMovimientoDeCobro, pago: FilaPagoConCheque): void {
   if (mov.ya_usado_por) {
-    throw new ValidationError(
-      `El movimiento ${mov.id} ya consta como el cobro del cheque del pago ${mov.ya_usado_por}. ` +
-        `Un cargo del banco paga un cheque, no dos.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_treasury.charge_already_used',
+      params: { transaction: mov.id, payment: mov.ya_usado_por },
+    });
   }
   if (pago.bank_account_id && mov.bank_account_id !== pago.bank_account_id) {
-    throw new ValidationError(
-      `El movimiento ${mov.id} es de otra cuenta bancaria que la del pago ${pago.payment_number}. ` +
-        `Un cheque lo paga el banco contra el que se giró.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_treasury.charge_other_account',
+      params: { transaction: mov.id, payment: pago.payment_number },
+    });
   }
   // SIN ESTA COMPROBACIÓN LA DE ABAJO NO SIGNIFICA NADA. Comparar 1 160.00 de
   // una cuenta en dólares contra 1 160.00 de un cheque en pesos da un cotejo
   // perfecto entre dos cantidades que no tienen nada que ver, y ata el cheque
   // al cargo equivocado con toda la apariencia de haber cuadrado.
   if (mov.moneda !== pago.currency_code) {
-    throw new ValidationError(
-      `El movimiento ${mov.id} está en ${mov.moneda} y el cheque del pago ${pago.payment_number} ` +
-        `en ${pago.currency_code}. Dos importes iguales en monedas distintas no son el mismo ` +
-        `importe, y aquí no se convierte.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_treasury.charge_other_currency',
+      params: {
+        transaction: mov.id,
+        currency: mov.moneda,
+        payment: pago.payment_number,
+        paymentCurrency: pago.currency_code,
+      },
+    });
   }
   const importe = new Decimal(mov.importe);
   const esperado = new Decimal(pago.payment_amount);
@@ -2197,12 +2192,15 @@ function exigirMovimientoCompatible(mov: FilaMovimientoDeCobro, pago: FilaPagoCo
   // es un incidente y no una conciliación—, y tolerar la diferencia dejaría el
   // pago probado contra un cargo que no lo paga.
   if (importe.greaterThanOrEqualTo(0) || !importe.abs().equals(esperado)) {
-    throw new ValidationError(
-      `El movimiento ${mov.id} vale ${importe.toFixed(ESCALA)} y el cheque del pago ` +
-        `${pago.payment_number} es de ${esperado.toFixed(ESCALA)} saliendo de la cuenta. No ` +
-        `casan, y aquí no se admite diferencia: un cheque cobrado por otro importe es un ` +
-        `incidente, no una conciliación.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_treasury.charge_other_amount',
+      params: {
+        transaction: mov.id,
+        amount: importe.toFixed(ESCALA),
+        payment: pago.payment_number,
+        expected: esperado.toFixed(ESCALA),
+      },
+    });
   }
 }
 
@@ -2768,7 +2766,14 @@ async function pendingRelease(
   // nothing for (`defer_to_cashing`): the share each one releases below
   // causes it, so the advance's own leaves 2150 only for the rest.
   const deferred = functional ? await deferredAdvanceIva(client, entityId, receipt.id) : new Decimal(0);
-  const advance = functional ? Decimal.max(new Decimal(receipt.advance_iva ?? '0').plus(back).minus(deferred), 0) : new Decimal(0);
+  // MNE-001-1006 · Each figure this cashing moves is cut down to the cent: the
+  // shares are cents (MNE-001-862 part 2e), but a row or a receipt written
+  // before part 1 stored four decimals (53.3379 against a share of 53.34), and
+  // the ledger refuses the fraction. What is cut stays in 2125 or 2150 for
+  // `ledger subcent correct` (MNE-001-863); nothing is caused past what is held.
+  const advance = functional
+    ? atMinorUnit(Decimal.max(new Decimal(receipt.advance_iva ?? '0').plus(back).minus(deferred), 0), 'down')
+    : new Decimal(0);
   const rates = functional ? undefined : await documentRates(client, 'issued', entityId, receipt.id);
   const shares = cashBasis ? await ivaReclassificationsFor(client, 'issued', entityId, receipt.id, rates) : [];
   const iepsShares = cashBasis ? await iepsCausedByReceipt(client, entityId, receipt.id) : [];
@@ -2793,7 +2798,7 @@ async function pendingRelease(
     const rows = rowsOf(share.documentId);
     if (rows.length === 0 || rows.some((row) => row.stored === null)) continue;
     const stored = rows.reduce((sum, row) => sum.plus(row.stored as string), new Decimal(0));
-    const due = new Decimal(share.amount).minus(stored);
+    const due = atMinorUnit(new Decimal(share.amount).minus(stored), 'down');
     if (!due.greaterThan(0)) continue;
     const parts = partsByDay(due, rows, cashedOn, true);
     // #1501 · split over days, each part's IVA in the invoice's currency is the same split of the whole's.
@@ -2812,7 +2817,7 @@ async function pendingRelease(
   const total = releases.reduce((sum, r) => sum.plus(r.amount), advance);
   const ieps: DatedIepsMove[] = [];
   for (const share of iepsShares) {
-    const due = new Decimal(share.amount).minus(await iepsMovedForInvoice(client, entityId, share.invoiceId, receipt.id));
+    const due = atMinorUnit(new Decimal(share.amount).minus(await iepsMovedForInvoice(client, entityId, share.invoiceId, receipt.id)), 'down');
     if (!due.greaterThan(0)) continue;
     for (const { date, amount } of partsByDay(due, rowsOf(share.invoiceId), cashedOn, false)) {
       ieps.push({ ...share, amount: amount.toFixed(ESCALA), date });

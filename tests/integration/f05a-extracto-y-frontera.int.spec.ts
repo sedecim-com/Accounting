@@ -16,6 +16,7 @@ import {
 } from '../../src/services/banking/bank-statement-service.js';
 import { leerExtracto } from '../../src/services/banking/parsers/index.js';
 import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
+import { textIn } from '../../src/utils/errors.js';
 import type { LeerExtracto } from '../../src/services/banking/bank-statement-service.js';
 
 const leer: LeerExtracto = ({ contenido, formato, perfil }) =>
@@ -118,7 +119,7 @@ describe('F05a · dedupe', () => {
         { entityId: a.entityId, userId: a.userId, bankAccountId: cuentaA, ruta },
         { leer }
       )
-    ).rejects.toThrow(/ya se importó/i);
+    ).rejects.toThrow(/was already imported/i);
 
     const n = await query<{ c: string }>(
       'SELECT COUNT(*)::text AS c FROM bank_transactions WHERE bank_account_id = $1',
@@ -330,13 +331,13 @@ describe('F05a · an overlapping statement does not duplicate movements (T25, #1
       }),
     ]);
     expect(second.duplicadas).toBe(1);
-    expect(second.avisos.join('\n')).toMatch(/línea 1 .*R-001/);
+    expect(second.avisos.map((w) => textIn(w, 'en')).join('\n')).toMatch(/line 1 .*R-001/);
   });
 
   it('by default the quarterly over the monthly is refused, naming each line already there', async () => {
     const { account, quarterly } = await monthlyThenQuarterly('bloquear');
     await expect(quarterly()).rejects.toThrow(
-      /4 línea\(s\).*enero-bloquear\.csv[\s\S]*línea 1 · 2026-01-05 · 1000\.00 · DEPOSITO[\s\S]*línea 4 · 2026-01-20 · -50\.00 · COMISION/
+      /4 line\(s\).*enero-bloquear\.csv[\s\S]*line 1 · 2026-01-05 · 1000\.00 · DEPOSITO[\s\S]*line 4 · 2026-01-20 · -50\.00 · COMISION/
     );
     // Nothing of the quarterly entered: not the overlap, not the new lines.
     expect(await linesIn(account)).toBe(4);
@@ -372,7 +373,7 @@ describe('F05a · an overlapping statement does not duplicate movements (T25, #1
     expect(r.importadas).toBe(6);
     expect(r.overlaps).toHaveLength(4);
     expect(r.overlaps.every((o) => o.existingStatementId === monthlyId)).toBe(true);
-    expect(r.avisos.join('\n')).toMatch(/4 línea\(s\).*enero-avisar\.csv/);
+    expect(r.avisos.map((w) => textIn(w, 'en')).join('\n')).toMatch(/4 line\(s\).*enero-avisar\.csv/);
     const shown = await obtenerEstadoDeCuenta(f.entityId, r.statementId, { lineas: true });
     expect((shown.lineas ?? []).every((l) => l.overlap === null)).toBe(true);
   });
@@ -393,7 +394,7 @@ describe('F05a · an overlapping statement does not duplicate movements (T25, #1
         '2026-02-01,COMISION,-50.00,-100.00',
         '',
       ].join('\n'))
-    ).rejects.toThrow(/^1 línea\(s\).*: línea 1 · 2026-02-01 · -50\.00 · COMISION \(en feb\.csv\)\. /);
+    ).rejects.toThrow(/^1 line\(s\).*: line 1 · 2026-02-01 · -50\.00 · COMISION \(in feb\.csv\)\. /);
   });
 });
 

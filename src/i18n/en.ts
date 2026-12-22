@@ -171,6 +171,8 @@ export const EN = {
     '{reference}: the segregation-of-duties policy requires that whoever applies it is not whoever prepared it. Have another user apply it, or adjust the policy segregacion_de_funciones with mnemosine pending.',
   'error.SOD_QUIEN_CREA_NO_POSTEA.post':
     '{entry}: the segregation-of-duties policy requires that whoever posts is not whoever created the draft. Have another user run entry post, or adjust the policy segregacion_de_funciones with mnemosine pending.',
+  'error.SOD_QUIEN_CREA_NO_POSTEA.imported_entry':
+    '{entry} came from a batch you imported: the segregation-of-duties policy requires that whoever undoes it is not whoever imported it. Have another user undo the whole batch with mnemosine batch reverse {batch}, or this entry alone with the same command, or adjust the policy segregacion_de_funciones with mnemosine pending. Nothing was written.',
   'error.TENANT_NO_RESUELTO.entry':
     'The tenant of entity {entity} could not be determined: the entry is not written without an audit trail.',
 
@@ -199,6 +201,8 @@ export const EN = {
     "{payment}: --bank-amount {amount} was given, but {reason, select, functional {the payment is in the currency the books are kept in} same_currency {its bank account is kept in the payment's own currency} other {it names no bank account}}, so there is no conversion by the bank to book. Nothing was recorded; leave --bank-amount out.",
   'error.PAYMENT_ALLOCATION_NOT_FOUND.no_live_allocation':
     '{payment}: no live allocation to invoice {invoice} is waiting for its released IVA, so the amount an unapply would re-park cannot be recorded.',
+  'error.PAYMENT_ALLOCATION_NOT_FOUND.ieps_release':
+    '{payment}: no live application to bill {bill} is waiting for its released IEPS, so the amount an unapply would re-park cannot be recorded.',
   'error.PAYMENT_ALLOCATION_NOT_FOUND.release_not_recorded':
     '{payment}: {unreleased} live allocations released no IVA and {recorded} recorded it, so an unapply could not tell them from rows that never stored one.',
   'error.PAYMENT_ALREADY_POSTED.payment': "{payment} already has an entry or is not this entity's: no second one is linked.",
@@ -217,6 +221,9 @@ export const EN = {
   'error.FX_POLITICA_DESCONOCIDA.policy':
     '{policy} is "{value}" and this reader only understands {known}. Fix it with mnemosine pending.',
   'error.MISSING_ROLE_ACCOUNT.fx_revaluation': 'No account is mapped to the role "{role}" in this entity.',
+  // received-ieps-release.ts (MNE-001-495): a bill parked IEPS that a payment credits (LIEPS art. 4 fr. V)
+  'error.MISSING_ROLE_ACCOUNT.received_ieps':
+    'No account is mapped to the role "{role}" on this entity, and a bill parked IEPS that this payment makes creditable (LIEPS art. 4 fr. V). Map it with: mnemosine account map set (or check with: mnemosine doctor)',
   // ieps-cash-basis.ts: `event` is the caller's word for what causes the IEPS
   'error.MISSING_ROLE_ACCOUNT.ieps':
     'No account is mapped to the role "{role}" on this entity, and an invoice parked IEPS that this {event, select, collection {collection} unapply {unapply} other {{event}}} causes (LIEPS art. 10). Map it with: mnemosine account map set (or check with: mnemosine doctor)',
@@ -286,6 +293,10 @@ export const EN = {
   // ---- MNE-001-873 · an account states its cash-flow activity, account-service.ts (issue #1067) ----
   'error.VALIDATION_ERROR.account_cash_flow_activity_unknown':
     'Unknown cash-flow activity "{value}": one of {known}, or empty to go back to the rule by category.',
+  'error.VALIDATION_ERROR.account_income_statement_category_unknown':
+    'Unknown income-statement category "{value}": one of {known}, or empty to go back to the place its category gives it.',
+  'error.VALIDATION_ERROR.account_income_statement_category_not_income':
+    '{code} is {type}: only a revenue or an expense account has a place in the income statement\'s levels.',
   'error.VALIDATION_ERROR.account_cash_flow_activity_not_balance_sheet':
     '{code} is {type}: only an asset or a liability states its cash-flow activity. Income and expense make up net income, the first line of the statement, and equity is financing already.',
   // ---- end of MNE-001-873 ----
@@ -299,6 +310,12 @@ export const EN = {
   'filing.workpaper.iva.finding_proration_by_destination':
     'Of the VAT paid in the month ({paid}), {taxedOnly} is on expenses used only for taxed or 0 % acts and is credited whole (LIVA art. 5o. fr. V inc. a), {exemptOnly} on expenses used only for acts that pay no VAT and is not credited (inc. b), and {mixed} on mixed expenses, credited in the proportion {factor} ({taxedActs} of taxed acts out of {totalActs}, from {from} to {to}; inc. c): {creditable} credited. Bank fees, received credit notes and the bill lines nobody classified go by the proportion. The non-creditable share ({notCreditable}) stays in iva_acreditable until a person posts the close draft that moves the share of each bill to its expense (npm run close:iva-proration).',
   // ---- end of decision review #1516 ----
+  // ---- MNE-001-1172 · an income or expense account states it holds interest, account-service.ts and cash-flow-service.ts (issue #1067) ----
+  'error.VALIDATION_ERROR.account_cash_flow_interest_unknown':
+    'Unknown cash-flow interest "{value}": one of {known}, or empty to keep the account in net income.',
+  'error.VALIDATION_ERROR.account_cash_flow_interest_wrong_type':
+    '{code} is {type}: interest received is marked on an income account and interest paid on an expense account.',
+  // ---- end of MNE-001-1172 ----
   // ---- MNE-001-864 · a hand entry keeps its foreign origin, journal-entry-service.ts and entry-command.ts (issue #1066) ----
   'error.VALIDATION_ERROR.entry_line_origin_incomplete':
     'Line {line}: a line in another currency states its currency, its amount in that currency and its exchange rate together; {missing} is missing. Give the three, or none for a line in the currency of the books.',
@@ -785,6 +802,497 @@ export const EN = {
   'bank.reconciliation.finding.bank_line_unexplained':
     '{count} statement movement(s) with no match and no item that explains them. What to do with them is decided by the policy `linea_banco_sin_partida_al_cierre`.',
   // ---- end of MNE-001-858 ----
+  // ---- MNE-001-826 · I9 by folder, part 2d: the reconciliation session, reconciliation-service.ts in src/services/banking (issue #1368) ----
+  // `error.<CODE>.bank_session.<case>` for a refusal, codes unchanged, and `bank.reconciliation.<verb>.<case>`
+  // for what a session warns, blocks on or says of its guided run: a service hands those over by key and whoever
+  // prints them renders them (`textIn`). The Spanish twin is the text each site wrote. Commands, flags, statuses
+  // and policy keys and values are never translated. An amount that was not observed is the select `none`.
+  'error.VALIDATION_ERROR.bank_session.needs_one_entity':
+    'This operation writes to one entity and the scope received is the tenant\'s. `--all-entities` only exists for the firm-wide view of `bank reconciliation list`.',
+  'error.VALIDATION_ERROR.bank_session.amount_unreadable': 'Unreadable amount in {field}: "{value}".',
+  'error.VALIDATION_ERROR.bank_session.amount_not_finite': 'Non-finite amount in {field}: "{value}".',
+  'error.VALIDATION_ERROR.bank_session.date_unreadable': 'Unreadable date in {field}: "{value}". YYYY-MM-DD is expected.',
+  'error.VALIDATION_ERROR.bank_session.period_unreadable':
+    'Unreadable period: "{period}". YYYY-MM is expected (for example 2026-08).',
+  'error.VALIDATION_ERROR.bank_session.period_month_out_of_range':
+    'Unreadable period: "{period}". The month has to be between 01 and 12.',
+  'error.VALIDATION_ERROR.bank_session.period_given_twice':
+    '`--period` and `--since/--until` say the same thing in two ways: give only one, or the range used would depend on the order they were read in.',
+  'error.VALIDATION_ERROR.bank_session.period_missing':
+    'The period of the session is missing: give `--period YYYY-MM`, or `--since` and `--until` together.',
+  'error.VALIDATION_ERROR.bank_session.period_ends_before_start': 'The period ends ({until}) before it starts ({since}).',
+  // opening a session: the account, the overlap, the statement, the continuity and the baseline
+  'error.VALIDATION_ERROR.bank_session.account_archived':
+    'Account {account} is archived: no new reconciliation sessions are opened on it.',
+  'bank.reconciliation.open.petty_cash':
+    'It is a petty cash account: it is reconciled against a CASH COUNT, not against a statement. The session opens all the same because the machinery works, but the "bank" balance will be the one somebody counted.',
+  'bank.reconciliation.open.gl_outside_entity':
+    'GL account {account} does not belong to the chart of this entity: the book balance can NOT be observed and the session cannot be closed until `bank account set` corrects the mapping.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.overlap':
+    'Account {account} already has session {session} ({start} → {end}, {status}), which overlaps {since} → {until}. Two sessions over the same dates explain the same transaction twice, each one in a different close.',
+  'error.VALIDATION_ERROR.bank_session.no_statement':
+    'There is no imported statement for {account} between {since} and {until}. The session would start with an opening balance of zero, which nobody observed, so it is not opened: import the statement with `bank statement import` and come back.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.statements_not_contiguous':
+    'The statements of the period are not contiguous: {statement} ends on {end} and the next one starts on {start}, not on {expected}. Taking the opening balance of the first and the closing balance of the last would silently ignore the transactions of the missing statement.',
+  'error.VALIDATION_ERROR.bank_session.statement_other_currency':
+    'Statement {statement} is in {currency} and account {account} is in {accountCurrency}: two currencies are not reconciled.',
+  'error.VALIDATION_ERROR.bank_session.closing_balance_differs':
+    'The closing balance you state ({declared}) is not the one statement {statement} declares ({closing}). One of the two is wrong, and reconciling against the wrong one would produce a false match.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.opening_drift':
+    'The statement opens with {opening} and the previous session {session} closed stating {closing}: they differ by {difference}. One of the two numbers is false, and the program cannot decide which: review the previous statement before opening this month.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.gap':
+    'The previous session {session} ends on {end} and this one would start on {start}, not on {expected}. An unreconciled stretch between two reconciled ones is money nobody looked at, and the close dashboard does not tell it apart from a verified month.',
+  'bank.reconciliation.open.first_session':
+    'It is the first session of this account: there is no previous close to check the continuity of the opening balance against. The balance comes from the statement, and only from it.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.baseline_not_first':
+    'Account {account} already has session {session} before this period: the baseline is declared only in the first session of an account. The later ones start from the close of the previous one.',
+  'error.VALIDATION_ERROR.bank_session.baseline_not_before_period':
+    'The baseline ({date}) has to be before the period, which starts on {start}: it states what was already reconciled when the period began.',
+  'error.VALIDATION_ERROR.bank_session.baseline_no_books':
+    'The GL account of {account} does not belong to the chart of this entity: there are no books to check the baseline against. Correct the mapping with `bank account set`.',
+  'error.VALIDATION_ERROR.bank_session.baseline_differs':
+    'The baseline states {baseline} on {date} and the books say {books}: they differ by {difference} (books − baseline). It is not opened: with that baseline the history that does not add up would be hidden instead of explained.',
+  'bank.reconciliation.open.baseline_vs_statement':
+    'The statement opens with {opening} and the baseline is {baseline}: they differ by {difference}. That difference will stay in the variance until it is explained.',
+  // which session, and the tolerance
+  'error.VALIDATION_ERROR.bank_session.several_in_progress':
+    'That account has more than one session in progress: name which one with `bank reconciliation status <session>`.',
+  'error.VALIDATION_ERROR.bank_session.tolerance_not_allowed':
+    'The policy `conciliacion_tolerancia` of this firm is set to "{policy}": the reconciliation closes with a variance of EXACTLY zero and `--tolerance` does not loosen it. If the criterion has to change, change it where it lives: `mnemosine pending reopen conciliacion_tolerancia` (if it was already defined) and then `mnemosine pending define conciliacion_tolerancia`.',
+  'error.VALIDATION_ERROR.bank_session.tolerance_negative':
+    'Unreadable tolerance: "{value}". A non-negative amount is expected.',
+  'error.VALIDATION_ERROR.bank_session.tolerance_over_ceiling':
+    'The tolerance you ask for ({value}) is over the unbreakable ceiling of {ceiling} this program allows for `--tolerance`. That ceiling is not configuration and no flag raises it: above it a difference stops being rounding dust and is a FINDING, and a finding is carried as a reconciling item with a responsible person and an expected date, which is what the policy "tolerancia_con_residual" promises, instead of being closed by calling it tolerance.',
+  'error.VALIDATION_ERROR.bank_session.which_session':
+    'Say which session: `bank reconciliation status <session>`, or `--account` for the one in progress.',
+  // what blocks a session: the statement drift, and a finding of the arithmetic (`finding`) with what the policy adds to it
+  'bank.reconciliation.finding.statement_drift':
+    'Statement {statement} closes today at {balance} and the session was opened stating {stated}. The arithmetic below uses the document, which is the evidence; the difference has to be explained before closing.',
+  'bank.reconciliation.finding.unexplained_as_item':
+    '{finding} With "partida_conciliatoria" nobody has to say what they are: `bank reconciliation run` raises them and types them by their sign. What is still needed afterwards is to date them and give them a responsible person, and the program cannot make that up.',
+  'bank.reconciliation.finding.unexplained_to_suspense':
+    '{finding} The policy of this firm is "suspenso", and taking a line to a suspense account requires POSTING, which is F05d (`bank reconciliation post`). In the meantime it does not close: parking the difference without an entry would hide it behind a balance and leave no trace.',
+  'error.VALIDATION_ERROR.bank_session.account_needs_entity':
+    '`--account` resolves a name inside ONE entity and the scope is the tenant\'s: two entities can give their operating account the same name. Use the identifier, or drop `--all-entities`.',
+  'error.VALIDATION_ERROR.bank_session.status_unknown': 'Unknown status: "{value}". The accepted ones are: {known}.',
+  // closing
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.already_closed':
+    'Session {session} is already in \'{status}\': closing it again would write a different summary over a statement already made. To redo it, it has to be reopened, which keeps a record of the delta.',
+  'error.VALIDATION_ERROR.bank_session.blocked':
+    'Session {session} does not close. Adjusted bank {bank, select, none {unobserved} other {{bank}}} against adjusted books {books, select, none {unobserved} other {{books}}}; variance {variance, select, none {NOT CALCULATED (it is not zero: one side is missing)} other {{variance}}}.\n  · {blockers}\nMarking it "balanced" with this open would tell the close dashboard that the cash of this account is verified against the bank.',
+  /** One finding in a list: a code and the finding, no words. */
+  'bank.reconciliation.finding.line': '[{code}] {finding}',
+  'error.VALIDATION_ERROR.bank_session.variance_over_tolerance':
+    'Session {session} does not close: the variance is {variance, select, none {NOT CALCULATED} other {{variance}}} and the tolerance in force is {tolerance}.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.close_race':
+    'Session {session} changed status while it was being closed: the close wrote no row. Look at it again with `bank reconciliation status` before retrying.',
+  // the guided run (`bank reconciliation run`): its steps, and what is still missing
+  'error.VALIDATION_ERROR.bank_session.reader_missing':
+    'Importing a statement needs the format reader: `run` does not choose it on its own, it receives it, like `bank statement import`.',
+  'bank.reconciliation.run.imported':
+    'Imported {file}: {added} new line(s), {duplicated} did not enter because their native id was repeated, {overlaps} overlap another statement ({policy}). Declared closing balance {closing}.',
+  'bank.reconciliation.run.statement_taken':
+    'The statement already imported is used ({count} document(s), closing balance {closing}).',
+  'bank.reconciliation.run.no_statement':
+    'There is no imported statement between {since} and {until}. Give `--file` or run `bank statement import` first: without a document there is no bank balance to reconcile.',
+  'bank.reconciliation.run.missing.statement': 'Import the statement of the period.',
+  'bank.reconciliation.run.matched':
+    '{applied} match(es) applied out of {evaluated} transaction(s) evaluated; {skipped} skipped{limit, select, reached {. The run reached its limit: there are transactions left to evaluate.} other {.}}',
+  'bank.reconciliation.run.missing.match_again':
+    'Run the match again: the run reached its limit and there were transactions left to evaluate.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.needs_resume':
+    'Account {account} already has session {session} for {since} → {until}. Use `--resume` to continue where it stopped; opening another one would explain the same transaction twice.',
+  'bank.reconciliation.run.resumed': 'Session {session} is resumed.',
+  'bank.reconciliation.run.rehearsed':
+    'Dry run: the session would open with an opening balance of {opening} and a bank closing balance of {closing}. The next steps need a real session.',
+  'bank.reconciliation.run.missing.real_run': 'Repeat without `--dry-run` to classify the items and see the status.',
+  'bank.reconciliation.run.opened':
+    'Session {session} opened: opening balance {opening}, bank closing balance {closing}, statement {statement}.{warned, select, yes { Warnings: {warnings}} other {}}',
+  'bank.reconciliation.run.items_raised':
+    '{count} item(s) raised ({bankSide} that correct the bank balance, {bookSide} the book balance); {undated} are born with no expected date, which is what a person has to set.{limit, select, reached { The pass reached its limit: there are candidates left to raise.} other {}}',
+  'bank.reconciliation.run.missing.classify_again':
+    'Classify again: the pass reached its limit and there were candidates left to raise.',
+  'bank.reconciliation.run.ready':
+    'Variance {variance, select, none {not calculated} other {{variance}}}: the session is ready for `bank reconciliation close`.',
+  'bank.reconciliation.run.open_findings':
+    'Variance {variance, select, none {NOT CALCULATED} other {{variance}}} with {count} open finding(s).',
+  'bank.reconciliation.run.missing.close': 'Close with `bank reconciliation close`, which is an act of a person.',
+  'bank.reconciliation.run.missing.approve_and_post':
+    'After closing: `bank reconciliation approve` (the approver cannot be the preparer) and `bank reconciliation post`. `run` does neither.',
+  // signing: the status, the segregation of duties, the drift and the race
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_in_progress':
+    'Session {session} is in progress: what does not add up yet is not signed. Close it with `bank reconciliation close`, which is where the arithmetic is done.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.already_signed':
+    'Session {session} is already in \'{status}\': signing it again would write another hash over the first one, and "is this what was approved?" would stop having a single answer.',
+  'error.FORBIDDEN.bank_session.maker_checker':
+    'Session {session} was closed by {user}, who is trying to approve it, and the segregation of duties policy of this firm is set to "exigir": whoever does the reconciliation does not sign it. Have another user approve it, or change the criterion where it lives, with `mnemosine pending reopen segregacion_de_funciones` (if it was already defined) and then `mnemosine pending define segregacion_de_funciones`.',
+  'bank.reconciliation.approve.same_person':
+    'SoD: whoever approves the reconciliation is who closed it (policy set to alertar). The coincidence is kept in the audit log.',
+  'error.FORBIDDEN.bank_session.preparer_unknown':
+    'Session {session} does not record who closed it, so it cannot be checked that the approver is someone else, and the segregation of duties policy is set to "exigir". A control that cannot be exercised is not taken as met.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_drift':
+    'Session {session} is not signed: the statement changed after it was closed.\n  · {findings}\nA signature on a document that is no longer the one that was reconciled proves nothing.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_not_observed':
+    'Session {session} closed with a variance of {variance} and today the variance CANNOT BE CALCULATED: one of the two sides is no longer observed (bank {bank, select, none {unobserved} other {{bank}}}, books {books, select, none {unobserved} other {{books}}}). What cannot be subtracted again is not signed.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_books_moved':
+    'Session {session} was closed stating a variance of {closed} and today the arithmetic gives {today}: the books moved between the close and the signature. Signing now would be signing a statement that is already false. Review what was posted against the bank\'s GL account within the period before approving.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_race':
+    'Session {session} changed status while it was being signed: the signature wrote no row. Look at it again with `bank reconciliation status` before retrying.',
+  // reopening
+  'error.VALIDATION_ERROR.bank_session.reopen_needs_reason':
+    'Reopening an approved reconciliation withdraws a signature: the reason (`--reason`) is required.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.reopen_not_signed':
+    'Session {session} is in \'{status}\', not in \'approved\' or \'posted\': reopening is only for a signed reconciliation. {status, select, in_progress {It is already editable.} other {A balanced session that is not signed yet has no signature to withdraw.}}',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.reopen_period_locked':
+    'Period "{period}" is \'locked\': its information already left the system and it is not reopened, so its reconciliation is not either. The correction goes in the nearest open period.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.reopen_period_closed':
+    'Session {session} covers {start} → {end} and period "{period}" is in \'{status}\': its close read this reconciliation as the evidence that the account was verified against the bank. First reopen the period with `mnemosine period reopen "{period}"{force} --reason …`.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.reopen_race':
+    'Session {session} changed status while it was being reopened: the reopening wrote no row. Look at it again with `bank reconciliation status` before retrying.',
+  // posting the adjustments; `{errors}` is the draft validator's own list, passed through
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.post_unsigned':
+    'Session {session} is balanced but NOT SIGNED. Posting moves the ledger, and that goes behind a signature: `bank reconciliation approve` first.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.post_not_approved':
+    'Session {session} is in \'{status}\': only an approved session is posted.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.adjustment_adopt_race':
+    'Adjustment {adjustment} changed while its entry was being adopted: the write touched {rows} rows instead of one. Nothing is confirmed.',
+  'error.VALIDATION_ERROR.bank_session.adjustment_without_draft':
+    'Adjustment {adjustment} ({type}, {amount}) has no draft to take the entry from. The session is not posted halfway: create it again with `bank adjustment create` or delete it before approving.',
+  'error.VALIDATION_ERROR.bank_session.adjustment_draft_rejected':
+    'Draft {draft} of adjustment {adjustment} ({type}, {amount}) was REJECTED in `mnemosine review`, and the session was signed counting it. One of the two decisions is wrong and the program cannot choose which: review the session before posting it.',
+  'error.VALIDATION_ERROR.bank_session.adjustment_draft_not_pending':
+    'Draft {draft} of adjustment {adjustment} is in "{status, select, none {no status} other {{status}}}" and carries no entry: there is nothing to post it from.',
+  'error.VALIDATION_ERROR.bank_session.adjustment_entry_invalid':
+    'The entry of adjustment {adjustment} ({type}, {amount}) cannot be posted: {errors}.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.adjustment_post_race':
+    'Adjustment {adjustment} changed while it was being posted: the write touched {rows} rows instead of one. Nothing is confirmed.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.draft_post_race':
+    'Draft {draft} changed status while it was being posted: the write touched {rows} rows instead of one. Nothing is confirmed.',
+  'error.VALIDATION_ERROR.bank_session.adjustments_vs_entries':
+    'The adjustments of session {session} add up to {adjustments} on the bank account and the entries just posted move {entries} against its GL account. The two figures describe the same fact: if they do not match, the entry does not say what the adjustment said, and nothing is sealed.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.post_race':
+    'Session {session} changed status while it was being posted: nothing was written. Look at it again with `bank reconciliation status` before retrying.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.draft_reissue_race':
+    'The draft {draft} of adjustment {adjustment} could not be reissued: the write touched {rows} rows instead of one. Nothing is confirmed.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.adjustment_reverse_race':
+    'The adjustment {adjustment} changed while its entry was being reversed: the write touched {rows} rows instead of one. Nothing is confirmed.',
+  // ---- end of MNE-001-826 ----
+  // ---- MNE-001-827 · I9 by folder, part 2e: bank fees, interest and check cashing, treasury-posting.ts in src/services/banking (issue #1368) ----
+  // `error.VALIDATION_ERROR.bank_treasury.<case>` for a refusal, the code unchanged; `bank.treasury.skipped.<case>`
+  // for why a run left a movement out, and `bank.check.reconcile.note.<case>` for why a cashing moved no VAT.
+  // The amount a refusal names is the select `field`: a code, or the flag itself. What the ledger stores (entry
+  // descriptions, match notes, the audit reason) is not here: it keeps the language it was written in.
+  'error.VALIDATION_ERROR.bank_treasury.finer_than_minor_unit':
+    '{amount} is finer than the minor unit of the currency ({decimals} decimals). It is not rounded to fit: correct the amount.',
+  'bank.treasury.skipped.finer_than_minor_unit':
+    'the movement holds a fraction of the currency\'s minor unit ({decimals} decimals), which no statement carries and the ledger does not post: correct the imported amount',
+  'error.VALIDATION_ERROR.bank_treasury.amount_unreadable':
+    'Unreadable amount in {field, select, fee {the amount of the fee} fee_vat {the VAT of the fee} interest {the interest received} withholding {the ISR withholding} vat_rate {VAT} isr_rate {ISR withholding} movement {transaction {id}} other {{field}}}: "{value}".',
+  'error.VALIDATION_ERROR.bank_treasury.amount_not_finite':
+    'Non-finite amount in {field, select, fee {the amount of the fee} fee_vat {the VAT of the fee} interest {the interest received} withholding {the ISR withholding} vat_rate {VAT} isr_rate {ISR withholding} movement {transaction {id}} other {{field}}}: "{value}".',
+  'error.VALIDATION_ERROR.bank_treasury.rate_out_of_range':
+    'The {rate, select, vat_rate {VAT} other {ISR withholding}} rate has to be between 0 and 1 (0.16 for 16%); "{value}" was given.',
+  // the split of a fee and of an interest
+  'error.VALIDATION_ERROR.bank_treasury.fee_not_positive_magnitude':
+    'A bank fee has to be a positive amount; {amount} was given. The sign of the statement is dropped before calling here: what is split is the magnitude.',
+  'error.VALIDATION_ERROR.bank_treasury.fee_not_positive': 'A bank fee has to be a positive amount; {amount} was given.',
+  'error.VALIDATION_ERROR.bank_treasury.fee_vat_negative': 'The VAT of a fee cannot be negative; {amount} was given.',
+  'error.VALIDATION_ERROR.bank_treasury.fee_vat_over_total':
+    'The VAT stated ({vat}) is greater than the whole charge ({total}). It is not adjusted on its own: check whether the base was entered where the tax goes.',
+  'error.VALIDATION_ERROR.bank_treasury.interest_not_positive_credit':
+    'Interest earned has to be a positive amount; {amount} was given. A credit that does not enter the account is not interest.',
+  'error.VALIDATION_ERROR.bank_treasury.interest_not_positive':
+    'Interest earned has to be a positive amount; {amount} was given.',
+  'error.VALIDATION_ERROR.bank_treasury.withholding_negative':
+    'The ISR withholding cannot be negative; {amount} was given. It is a tax the bank withholds, not one it gives back.',
+  // the account, its role and its currency
+  'error.VALIDATION_ERROR.bank_treasury.role_unmapped':
+    'No account is mapped to the role "{role}" in this entity, and a similar one is not chosen: point to it with `mnemosine account role set {role} <cuenta>` or seed the semantic layer with `mnemosine init --section identity`.',
+  'error.VALIDATION_ERROR.bank_treasury.gl_outside_entity':
+    'Bank account "{account}" points to a GL account that does not belong to the chart of this entity. Nothing is posted against it: tie it to one of its own accounts with `mnemosine bank account edit`.',
+  'error.VALIDATION_ERROR.bank_treasury.other_currency':
+    'Account "{account}" is in {currency} and the entity keeps its books in {functional}. Nothing is converted here: an amount posted with no exchange rate still balances and leaves the ledger wrong by the whole difference.',
+  'error.VALIDATION_ERROR.bank_treasury.credit_card':
+    '"{account}" is a credit card, and its GL account is a liability: its charges do not leave an asset and its interest is interest PAID, not financial income. These two verbs are for deposit accounts.',
+  'error.VALIDATION_ERROR.bank_treasury.max_amount_not_positive':
+    'The limit --max-amount has to be positive; "{value}" was given.',
+  // why a run left a movement out; `{reason}` is one of the two period texts
+  'bank.treasury.period.none': 'no fiscal period contains {date}',
+  'bank.treasury.period.in_status': 'period {period} is in \'{status}\'',
+  'bank.treasury.skipped.fee_brings_money_in':
+    'the movement is classified as a fee but it brings money INTO the account ({amount}): a refunded fee is not an expense and is not posted here with its sign flipped',
+  'bank.treasury.skipped.fee_already_posted': 'entry {entry} already posted it',
+  'bank.treasury.skipped.over_max_amount': 'it is over the limit of {limit} and wants human eyes',
+  'bank.treasury.skipped.period_closed': '{reason}; it is not forced into the ledger',
+  'bank.treasury.skipped.interest_takes_money_out':
+    'the movement is classified as interest but it takes money OUT of the account ({amount}): interest paid is a financial cost and not income, and it is not credited to 4310',
+  'bank.treasury.skipped.interest_already_posted': 'entry {entry} already posted this interest',
+  // the cashing of a check
+  'error.VALIDATION_ERROR.bank_treasury.as_of_unreadable': 'Unreadable date in --as-of: "{value}". YYYY-MM-DD is expected.',
+  'error.VALIDATION_ERROR.bank_treasury.payment_not_a_cheque':
+    'Payment {payment} was made by "{method}", not by cheque. The cashing of a cheque is a fact that only exists when there is a cheque: a transfer counts as paid the day the money left.',
+  'error.VALIDATION_ERROR.bank_treasury.payment_not_standing':
+    'Payment {payment} is in \'{status}\': a void or failed cheque that the bank cashes is an incident, not a reconciliation. Settle the payment before recording the cashing.',
+  'error.VALIDATION_ERROR.bank_treasury.cheque_already_cashed':
+    'The cheque of payment {payment} is already recorded as cashed on {date} against transaction {transaction}. A cheque is cashed once.',
+  'error.VALIDATION_ERROR.bank_treasury.as_of_differs':
+    '--as-of says {asOf} and the bank dates the cashing on {cashedOn}. The date of the cashing comes from the transaction, not from what is stated: if {asOf} is the right day, the transaction chosen is not the one that paid this cheque.',
+  'error.VALIDATION_ERROR.bank_treasury.cashed_before_issue':
+    'Transaction {transaction} is dated {cashedOn} and the cheque was issued on {issued}: a cheque is not cashed before it exists.',
+  'error.VALIDATION_ERROR.bank_treasury.cashing_period_closed':
+    'The cashing is dated {cashedOn} and {reason}. The VAT reclassification of a cheque BELONGS to the month of the cashing (under the LIVA the payment counts as made when it is cashed), so it is not posted with another date: reopen the period with `mnemosine close --reopen` or record the cashing when it can be posted.',
+  'bank.check.reconcile.note.nothing_period_closed':
+    'There was no VAT to reclassify, so the cashing is recorded with no entry; {reason}, and with VAT to move this would have been refused instead of posted with another date.',
+  'bank.check.reconcile.note.already_credited':
+    'The entry of the payment already credited it on the date of the cheque ({issued}), so the cashing is recorded and does not credit that VAT again. If the cashing falls in another month, the return of the month it was signed in may need an amended one.',
+  'bank.check.reconcile.note.nothing_parked':
+    'No VAT was left parked in 1135 for this payment, so there is nothing to reclassify. It almost always means that the bills it paid were PUE (their VAT was already creditable from the invoice) or that the payment is still on account, applied to no bill.',
+  'bank.check.reconcile.note.not_cash_basis':
+    'The entity does not keep its VAT on a cash basis (it is not Mexican), so the cashing of the cheque is recorded but reclassifies no tax.',
+  'error.VALIDATION_ERROR.bank_treasury.payment_without_account':
+    'Payment {payment} does not say which bank account it left from, so there is nowhere to look for the charge. Name the transaction with `--transaction`.',
+  'error.VALIDATION_ERROR.bank_treasury.no_charge':
+    'There is no unused charge for "{payment}" of {amount} from {since} on in that account. Either the cheque is still outstanding or the bank cashed it for another amount: name the transaction with `--transaction`.',
+  'error.VALIDATION_ERROR.bank_treasury.several_charges':
+    'There are {count} charges of {amount} that could be this cheque: {charges}. None is chosen: two cheques of the same amount are the most normal thing in the world, and tying the payment to the wrong one dates its VAT in the wrong month. Name the right one with `--transaction`.',
+  'error.VALIDATION_ERROR.bank_treasury.charge_already_used':
+    'Transaction {transaction} is already recorded as the cashing of the cheque of payment {payment}. One bank charge pays one cheque, not two.',
+  'error.VALIDATION_ERROR.bank_treasury.charge_other_account':
+    'Transaction {transaction} belongs to another bank account than that of payment {payment}. A cheque is paid by the bank it was drawn on.',
+  'error.VALIDATION_ERROR.bank_treasury.charge_other_currency':
+    'Transaction {transaction} is in {currency} and the cheque of payment {payment} in {paymentCurrency}. Two equal amounts in different currencies are not the same amount, and nothing is converted here.',
+  'error.VALIDATION_ERROR.bank_treasury.charge_other_amount':
+    'Transaction {transaction} is worth {amount} and the cheque of payment {payment} is for {expected} leaving the account. They do not match, and no difference is allowed here: a cheque cashed for another amount is an incident, not a reconciliation.',
+  // ---- end of MNE-001-827 ----
+  // ---- MNE-001-828 · I9 by folder, part 2f: the statement import and its seven checks, bank-statement-service.ts and statement-checks.ts (issue #1368) ----
+  // `error.<CODE>.bank_statement.<case>` for a refusal, codes unchanged; `bank.import.warning.<case>` for what the
+  // importer deduced, and `bank.statement.check.<check>.<case>` for a finding of the seven checks. The service hands
+  // them over by key and whoever prints them renders them (`textIn`); a list keeps its items keyed (`lists`). Nothing
+  // here is stored: the statement row keeps none of it. Check names, policy values and format names are not translated.
+  'error.VALIDATION_ERROR.bank_statement.account_ambiguous':
+    '"{name}" names more than one bank account. Use the identifier that \'bank account list\' prints.',
+  'error.VALIDATION_ERROR.bank_statement.date_unreadable':
+    'Unreadable date in {field, select, line {line {at}} value_date {value date of line {at}} fitid {FITID {at}} period_start {start of the period} period_end {end of the period} period_start_of {start of the period of {at}} period_end_of {end of the period of {at}} file_opening {opening balance of the file} file_closing {closing balance of the file} previous_closing {closing balance of the previous statement} prior_closing {closing balance of the previous one} opening {opening balance} closing {closing balance} amount {amount} other {{field}}}: "{value}". YYYY-MM-DD is expected.',
+  'error.VALIDATION_ERROR.bank_statement.amount_unreadable':
+    'Unreadable amount in {field, select, line {line {at}} value_date {value date of line {at}} fitid {FITID {at}} period_start {start of the period} period_end {end of the period} period_start_of {start of the period of {at}} period_end_of {end of the period of {at}} file_opening {opening balance of the file} file_closing {closing balance of the file} previous_closing {closing balance of the previous statement} prior_closing {closing balance of the previous one} opening {opening balance} closing {closing balance} amount {amount} other {{field}}}: "{value}".',
+  'error.VALIDATION_ERROR.bank_statement.format_not_admitted':
+    'The reader returned the format "{format}", which bank_statements.source_format does not admit. Admitted: {admitted}.',
+  'error.VALIDATION_ERROR.bank_statement.no_period':
+    'The file states no period and brings no line to deduce it from: there is no statement to store.',
+  'bank.import.warning.period_deduced':
+    'the file does not state its period; it was deduced from the dates of its lines: {start} to {end}',
+  'error.VALIDATION_ERROR.bank_statement.period_ends_before_start': 'The period ends on {end}, before it starts on {start}.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_statement.closing_balance_differs':
+    'The file closes at {declared} and --closing-balance asserts {asserted}: nothing is imported. If the file is right, drop the flag; if you are, the file is incomplete.',
+  'bank.import.warning.opening_from_previous':
+    'the file states no opening balance; the closing balance of the account\'s previous statement was taken ({opening})',
+  'bank.import.warning.opening_deduced':
+    'the file states no opening balance and there is no previous statement; it was deduced as the closing balance less the lines ({opening})',
+  'error.VALIDATION_ERROR.bank_statement.no_balances':
+    'The file brings neither an opening nor a closing balance, and the account has no previous statement to carry the balance from. State the closing balance with --closing-balance: without one of the two, the statement is no use for reconciling.',
+  'bank.import.warning.closing_deduced':
+    'the file states no closing balance; it was deduced as opening + lines ({closing}), so the balance chain will add up by construction and proves nothing',
+  'bank.import.warning.closing_asserted':
+    'the closing balance ({closing}) is asserted by --closing-balance and not by the file: if the balance chain does not close, the file is incomplete',
+  'bank.import.warning.currency_assumed': 'the file states no currency; that of the account was assumed ({currency})',
+  'bank.import.warning.petty_cash':
+    'it is a petty cash account: it is reconciled against a cash count and not against a statement, so this document does not close it by itself',
+  'error.VALIDATION_ERROR.bank_statement.account_archived': 'Account {account} is archived: it takes no new statements.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_statement.already_imported':
+    'This file was already imported to {account}: it entered on {importedAt} as {file, select, none {an unnamed file} other {{file}}} with {lines} line(s) (statement {statement}). The same document does not enter twice.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_statement.not_this_account':
+    'The file does not belong to {account} and was not imported: {findings}',
+  /** One finding in a list: a check name and the finding, no words. */
+  'bank.statement.check.line': '{check} — {finding}',
+  'bank.import.warning.lines_skipped':
+    '{count} line(s) did not enter because their native bank id is already in the account: {lines}',
+  'bank.import.warning.line_skipped':
+    'line {line} ({reference}, already in {statement, select, none {a transaction with no statement} other {{statement}}})',
+  'error.RESOURCE_ALREADY_EXISTS.bank_statement.overlap_blocked':
+    '{found}. The policy `bank_statement_overlap` is set to "block": the file was not imported. Cut the file down to what is missing, or change the policy if this firm imports the overlap and settles it afterwards.',
+  'bank.import.warning.overlap_imported':
+    '{found}. They entered the account TWICE (policy `bank_statement_overlap` = "{policy}"){policy, select, mark {; each one carries the mark of the statement it overlaps} other {}}',
+  'error.RESOURCE_ALREADY_EXISTS.bank_statement.already_imported_race':
+    'This file was already imported to that account (sha256 {sha}…). The same document does not enter twice.',
+  'bank.import.overlap.found': '{count} line(s) of this file are already in another statement of the account ({files}): {lines}',
+  'bank.import.overlap.line': 'line {line} · {date} · {amount} · {description} (in {statement})',
+  'bank.statement.check.cadena-de-saldos.too_many_lines':
+    'the statement has {lines} lines and the check loads {limit}: cadena-de-saldos and reversos were not run. The arithmetic of the document is still available in \'bank statement list\', which computes it over the whole inside the SQL',
+  // the seven checks (`bank statement check`, and the import before it writes)
+  'bank.statement.check.cadena-de-saldos.lines_missing':
+    'the document states {declared} lines and the database holds {stored}: {missing} were deduplicated against another statement by content hash (overlapping periods) or did not enter',
+  'bank.statement.check.cadena-de-saldos.does_not_close':
+    'opening balance {opening} + {count} lines for {sum} gives {expected}, and the document states {closing}: a difference of {difference}',
+  'bank.statement.check.continuidad.broken':
+    'it opens at {opening} and the previous statement ({previous}, closed on {closedOn}) closed at {previousClosing}: {difference} is missing with no document to explain it',
+  'bank.statement.check.huecos-y-traslapes.gap':
+    'it opens on {start} and the account was only covered up to {covered} ({previous}): {days} day(s) with no statement',
+  'bank.statement.check.huecos-y-traslapes.overlap':
+    'it opens on {start}, inside the period of {previous}, which reaches {covered}: {days} day(s) counted twice',
+  'bank.statement.check.identidad.not_declared':
+    'it is not on record which account the file declared, so it cannot be said to be that of {account}{last4, select, none {} other { (…{last4})}}: identity is checked on import and bank_statements does not keep that fact',
+  'bank.statement.check.identidad.other_account':
+    'the file declares account {declared} and that of {account} is being used{last4, select, none {} other { (…{last4})}}: it is the statement of another account',
+  'bank.statement.check.identidad.not_comparable':
+    'the file declares "{declared}" and account {account} {registered, select, last4 {only has its last 4 on record} other {has no identifier on record}}: there is nothing to compare',
+  'bank.statement.check.identidad.other_ending':
+    'the file ends in …{fileEnding} and account {account} ends in …{ending}: it is the statement of another account',
+  'bank.statement.check.moneda.other_currency':
+    'the statement comes in {currency} and account {account} works in {accountCurrency}: adding the two would give a balance that exists in neither currency',
+  'bank.statement.check.secuencia.not_advancing':
+    'it carries number {number} and the previous statement already carried {previous}: the numbering does not advance, so one of the two documents is misidentified',
+  'bank.statement.check.secuencia.missing':
+    'between {previous} and {number}, {missing} statement(s) are missing —{first}{last, select, none {} other {…{last}}}— even if the dates leave no gap',
+  'bank.statement.check.reversos.pair':
+    '{date} "{text}" for {amount} and {otherDate} "{otherText}" for {otherAmount} ({absolute} in opposite directions, {days} day(s) apart): a legitimate refund or the same transaction charged twice',
+  'bank.statement.check.reversos.more': 'and {count} more pair(s) not listed: the limit of the check is {limit}',
+  'error.VALIDATION_ERROR.bank_statement.check_unknown': 'Unknown check: {unknown}. Available: {available}.',
+  'error.VALIDATION_ERROR.bank_statement.period_of_ends_before_start':
+    'The period of {statement} ends on {end}, before it starts on {start}.',
+  // ---- end of MNE-001-828 ----
+  // ---- MNE-001-829 · I9 by folder, part 2g: the bank file readers, src/services/banking/parsers (issue #1368) ----
+  // `error.VALIDATION_ERROR.bank_file.<case>` for a file that is refused whole, the code unchanged;
+  // `bank.reader.<reader>.<case>` for a warning of the read, and `bank.reader.date|amount.<case>` for why a cell was
+  // not read, which the warning of its line carries as `{reason}`. The tags and codes of camt.053 and MT940, the
+  // column names a profile declares and the values of the file are quoted as they are.
+  'bank.reader.warnings_left_out': '… and {count} more warnings, left out by the limit of {limit}.',
+  'bank.reader.text.utf16_le': 'The file came in UTF-16 LE (by its BOM).',
+  'bank.reader.text.utf16_be': 'The file came in UTF-16 BE (by its BOM); it was converted to LE to read it.',
+  'bank.reader.text.not_utf8_as_profile':
+    'It was read as UTF-8 because the profile requires it, but the file has bytes that UTF-8 does not explain: there are lost characters. Check the encoding of the profile.',
+  'bank.reader.text.read_as_latin1':
+    'The file is not valid UTF-8; it was read as Latin-1 (ISO-8859-1). If the bank exports in another encoding, set it in the profile.',
+  // a cell that holds a date
+  'bank.reader.date.empty': 'the date is empty',
+  'bank.reader.date.format_unknown': 'the profile declares a date format that is not understood: «{format}»',
+  'bank.reader.date.other_shape': '«{value}» does not have the shape «{format}»',
+  'bank.reader.date.month_unknown': '«{value}»: month not recognised',
+  'bank.reader.date.not_in_calendar': '«{value}» is not a date of the calendar',
+  'bank.reader.date.not_mmdd': '«{value}» is not an MMDD',
+  'bank.reader.date.ambiguous':
+    '«{value}» is ambiguous: day and month both fit. It was read as DD/MM ({date}). Declare `formatoFecha` in the profile so that it is not guessed.',
+  'bank.reader.date.not_a_date': '«{value}» is not recognised as a date',
+  // a cell that holds an amount
+  'bank.reader.amount.empty': 'the amount is empty',
+  'bank.reader.amount.no_digits': '«{value}» has no digits',
+  'bank.reader.amount.not_an_amount': '«{value}» does not read as an amount',
+  /** The cell and why it was not read, no words. */
+  'bank.reader.amount.value_because': '«{value}»: {reason}',
+  'bank.reader.amount.not_finite': '«{value}» is not a finite number',
+  'bank.reader.amount.does_not_fit':
+    '«{value}» does not fit in DECIMAL(19,4); it almost always means that something else was read as an amount',
+  'bank.reader.amount.rounded': '«{value}» had {decimals} decimals and the column keeps {kept}: it was rounded.',
+  'bank.reader.amount.charge': 'charge: {reason}',
+  'bank.reader.amount.credit': 'credit: {reason}',
+  'bank.reader.amount.both_sides':
+    'charge «{charge}» and credit «{credit}» both come with an amount; the row does not say which way the money moved',
+  'bank.reader.amount.neither_side': 'neither charge nor credit brings an amount',
+  'bank.reader.amount.zero_both_sides': 'the row brings charge and credit at zero; it was imported as a transaction of 0.00',
+  'bank.reader.amount.separator_contradicted':
+    'the profile declares «{separator}» as the decimal separator and the amount contradicts it',
+  'bank.reader.amount.ambiguous_separator':
+    '«{value}» is ambiguous (a single «{separator}» with three digits after it): it was read as a thousands separator. Set `separadorDecimal` in the profile so that it is not guessed.',
+  'bank.reader.amount.grouping':
+    'the grouping of thousands does not add up («{value}»); the separator chosen was not the right one',
+  // CSV
+  'error.VALIDATION_ERROR.bank_file.empty': 'The file is empty: it has not a single line to read.',
+  'error.VALIDATION_ERROR.bank_file.profile_does_not_match':
+    'Profile «{profile}» does not recognise this file: it did not find its required columns ({columns}) in the first {rows} rows.',
+  'bank.reader.csv.header_moved': 'Profile «{profile}» expects the header on row {expected} and it was found on row {found}.',
+  'bank.reader.csv.column_repeated': 'Column «{column}» appears more than once in the header; the first one was used.',
+  'bank.reader.csv.currency_assumed':
+    'The file states no currency; {currency} was assumed because profile «{profile}» says so. Check it if the account works in another currency.',
+  'bank.reader.csv.no_rows': 'The file has a header but no readable transaction row.',
+  'error.VALIDATION_ERROR.bank_file.no_profile':
+    'No profile recognises this file. Header seen: «{header, select, none {(empty file)} other {{header}}}». Profiles available: {profiles}. Set one with --profile or create the missing one with `bank format create --file <muestra>`.',
+  'error.VALIDATION_ERROR.bank_file.several_profiles':
+    'The file matches {count} profiles at once ({profiles}) and none is more specific. Choose one with --profile: importing with the wrong profile does not fail, it comes in crooked.',
+  'error.VALIDATION_ERROR.bank_file.profile_unknown': 'Profile «{profile}» does not exist. Available: {profiles}.',
+  'bank.reader.csv.row_left_out': 'Line {line}: {reason}. It was left out: «{row}».',
+  'bank.reader.line': 'Line {line}: {warning}',
+  'bank.reader.csv.value_date_unreadable': 'Line {line}: unreadable value date ({reason}); it was ignored.',
+  'bank.reader.csv.sign_unknown': 'the sign column says «{value}», which the profile does not recognise',
+  'bank.reader.csv.no_account_number':
+    'The account number was not found in the letterhead: the account identity check cannot be run with this file.',
+  'bank.reader.csv.newest_first':
+    'The file goes from the newest transaction to the oldest; the balances were derived from the ends by date, not by position.',
+  'bank.reader.csv.balance_missing':
+    'There is a balance column but its value is missing at one end of the period: the opening and closing balances were not derived.',
+  'bank.reader.csv.balances_derived':
+    'The file publishes no statement balances: they were DERIVED from the running balance (opening {opening}, closing {closing}). Confirm them against the paper statement before closing the reconciliation.',
+  'bank.reader.csv.open_quote': 'The file ends with a quote left open (from line {line}); the last row may have been cut wrong.',
+  // camt.053
+  'error.VALIDATION_ERROR.bank_file.other_camt':
+    'This XML declares «{namespace}», which is not camt.053. A camt.052 or a camt.054 brings no opening and closing balances, so it cannot enter as a statement.',
+  'bank.reader.camt053.no_namespace': 'The XML declares no camt namespace; it was read as camt.053 by its structure.',
+  'error.VALIDATION_ERROR.bank_file.xml_malformed':
+    'The file is not well-formed XML: {detail, select, none {invalid structure} other {{detail}}}{line, select, none {} other { (line {line})}}',
+  'error.VALIDATION_ERROR.bank_file.xml_invalid': 'The file is not valid XML: {detail}',
+  'error.VALIDATION_ERROR.bank_file.no_stmt': 'The XML holds no <Stmt> inside <BkToCstmrStmt>: it is not a camt.053.',
+  'bank.reader.camt053.several_statements':
+    'The file brings {count} statements (<Stmt>); the first one was read and {ignored} ignored. Split them into different files to import them all.',
+  'bank.reader.camt053.period_from_entries':
+    'The statement declares no period (<FrToDt>) and no date on its balances; the range of the transaction dates was taken, which may be shorter than the real period.',
+  'bank.reader.camt053.opening_not_opbd':
+    'The statement brings no OPBD opening balance; {code} was used as the opening balance.',
+  'bank.reader.camt053.no_opening':
+    'The statement brings no opening balance (neither OPBD nor PRCD): `bank_statements.opening_balance` will have to come from somewhere else.',
+  'bank.reader.camt053.closing_not_clbd':
+    'The statement brings no CLBD closing balance; {code} was used as the closing balance.',
+  'bank.reader.camt053.no_closing': 'The statement brings no closing balance (CLBD or CLAV).',
+  'bank.reader.camt053.balance_unreadable': 'Balance {code} could not be read: {reason}.',
+  'bank.reader.camt053.period_start_unreadable': 'The start date of the period could not be read: {reason}.',
+  'bank.reader.camt053.period_end_unreadable': 'The end date of the period could not be read: {reason}.',
+  'bank.reader.camt053.entry_not_booked':
+    '{entry} (ref {reference, select, none {no reference} other {{reference}}}) comes with Sts={status} and is not booked: it was left out. A camt.053 should only bring BOOK transactions; check whether what you exported was really a camt.052.',
+  'bank.reader.camt053.entry_no_direction':
+    '{entry}: CdtDbtInd says «{value, select, none {(nothing)} other {{value}}}»; with no direction there is no sign. It was left out.',
+  'bank.reader.camt053.entry_left_out': '{entry}: {reason}. It was left out.',
+  'bank.reader.camt053.entry_no_date': 'it brings no date',
+  'bank.reader.camt053.batch_entry':
+    '{entry} (ref {reference, select, none {no reference} other {{reference}}}) is a batch entry with {count} transactions; it was imported as ONE transaction and the detail was kept in raw_data.',
+  // MT940
+  'error.VALIDATION_ERROR.bank_file.not_mt940':
+    'The file does not look like an MT940: no :61: field (transaction) and no :60F: (opening balance) was found.',
+  'bank.reader.mt940.several_statements':
+    'The file brings {count} statements (:20: repeated); the first one was read and {ignored} ignored. Split them to import them all.',
+  'bank.reader.mt940.tag_unknown':
+    'The file brings :{tag}: fields that this reader does not interpret (first seen on line {line}); they were ignored.',
+  'bank.reader.mt940.period_from_entries':
+    'A balance with its date is missing; the period was taken from the range of the transactions, which may be shorter than the real period of the statement.',
+  'bank.reader.mt940.no_balance':
+    'The file does not bring the {which, select, opening {opening} other {closing}} balance (:{tag}:).',
+  'bank.reader.mt940.balance_unreadable':
+    'Line {line}: the {which, select, opening {opening} other {closing}} balance could not be read: «{value}».',
+  'bank.reader.mt940.balance_intermediate':
+    'The {which, select, opening {opening} other {closing}} balance comes as :{tag}: (intermediate): the file is one page of a longer statement, not the whole statement.',
+  'bank.reader.mt940.two_currencies':
+    'The opening ({opening}) and closing ({closing}) balances come in different currencies; that of the opening one was kept.',
+  'bank.reader.mt940.orphan_86':
+    'Line {line}: there is a :86: before the first transaction; it is information of the statement, not of a line, and it was ignored.',
+  'bank.reader.mt940.bad_61': 'Line {line}: field :61: does not have the expected shape. It was left out: «{value}».',
+  'bank.reader.mt940.line_left_out': 'Line {line}: {reason}. It was left out.',
+  'bank.reader.mt940.value_date_used': 'Line {line}: {reason}; the value date was used.',
+  // the formats, and what a format of the catalogue lacks
+  'bank.reader.format.csv':
+    'Profiles per bank. It brings no balances: they are derived from the running balance when the profile maps that column.',
+  'bank.reader.format.camt053': 'ISO 20022. It brings OPBD/CLBD balances, the period and the electronic sequence.',
+  'bank.reader.format.mt940': 'SWIFT. It brings :60F:/:62F: balances with date and currency.',
+  'bank.reader.format.ofx':
+    'OFX 1.x (SGML) and 2.x (XML). It brings the ledger balance at the close and the FITID of each transaction.',
+  'bank.reader.format.qfx': 'OFX with Intuit\'s INTU.* elements; it is read with the same reader as OFX.',
+  'bank.reader.format.mt942':
+    'Intraday report. No reader, and besides it brings NO closing balance: it cannot write a bank_statements by itself.',
+  'bank.reader.format.camt054': 'Credit/debit notification, not a statement: it brings no balances. No reader.',
+  'bank.reader.format.bai2': 'US treasury format. No reader: it has not been written.',
+  'bank.reader.format.xlsx': 'It would need a dependency that reads spreadsheets, and the project does not have one.',
+  'error.VALIDATION_ERROR.bank_file.format_not_recognised':
+    'The format of the file is not recognised. Say it with --format (today these are read: {formats}).',
+  'error.VALIDATION_ERROR.bank_file.format_without_reader':
+    'Format «{format}» is in the catalogue but has no reader yet: {note} Today these are read: {formats}.',
+  'error.VALIDATION_ERROR.bank_file.format_unknown':
+    '«{format}» is not a statement format. Formats of the catalogue: {formats}.',
+  // ---- end of MNE-001-829 ----
 
   // ---- MNE-001-727 · I9 by folder, part 4: the refusals of src/services/fiscal that were Spanish prose (issue #151) ----
   // `error.<CODE>.<area>.<case>`, codes, statuses and fields unchanged. The
@@ -1112,6 +1620,11 @@ export const EN = {
   'payroll.sua.sheet.first_line':
     'Reconciliation sheet of the IMSS and INFONAVIT quotas of {period}: the quotas of the approved paychecks of the month, checked against the employer liability. It is NOT the SUA import file: the SUA does not import it.',
   // ---- end of MNE-001-929 ----
+  // ---- MNE-001-1222 (#1330): the IDSE batch says it is a draft ----
+  /** Printed in Spanish only: the first line of a delivered file. */
+  'payroll.idse.draft.first_line':
+    '{count, plural, one {DRAFT of # affiliation movement} other {DRAFT of # affiliation movements}} for the IMSS, for a person to review. It is NOT the upload file of the IDSE: its records do not follow the official layout of the IMSS, so do not upload it.',
+  // ---- end of MNE-001-1222 ----
   // ---- MNE-001-278 · the payroll CFDI's issuer and receiver from their own records (issue #92) ----
   // The refusal of a stamp with a party datum missing, its items, and the refusals of the two writers that
   // fill them. Commands, flags and the XML attributes are literals. `entity` is the entity's tax id, which
@@ -1331,7 +1844,7 @@ export const EN = {
     '{who}: it has 0 % acts ({base}) from a foreign vendor. Field 51 is for domestic 0 % acts; a foreign vendor\'s go in field 53 (not subject, no establishment in Mexico), in the import of services (self-assessed IVA) or in field 49 (exempt import), depending on the operation. Capture it in the portal.',
   /** `fields`: the items `.field`, joined with '; '. `anyUndone` is `yes` or `no`; `undone` lists the bills. */
   'error.DIOT_NO_ENTREGABLE.sat_batch.negative_net':
-    '{who}: the month\'s net is negative ({fields}): what the month undid or returned exceeds what it paid. Bills of a payment unapplied or reversed in the month: {anyUndone, select, no {none} other {{undone}}}. The layout accepts no negative amounts and declares returns, discounts and rebates in its own fields of §3.2, which this file does not fill yet; capture it in the portal.',
+    '{who}: the month\'s net is negative ({fields}): what the month undid or returned exceeds what it paid. Bills of a payment unapplied or reversed in the month: {anyUndone, select, no {none} other {{undone}}}. The layout accepts no negative amounts, and its fields of §3.2 for returns, discounts and rebates take the credit notes received, not a payment undone; capture it in the portal.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.negative_net.field': 'field {field}: {amount}',
   'error.DIOT_NO_ENTREGABLE.sat_batch.proportion':
     'The policy diot_creditable_iva_proportion is set to "{proportion}": the creditable IVA is allocated by hand in the portal. Answer "workpaper_proration" for the file to declare it at the IVA workpaper\'s proportion of LIVA art. 5 frac. V.',
@@ -1486,6 +1999,39 @@ export const EN = {
   'assets.book_diff.locked':
     '{asset} is not compared: it posted rows on the {book} book, which the panel does not post now (base_depreciacion = {base}). The monthly run refuses it for the same reason.',
   // ---- end of MNE-001-885, part 2 ----
+  // ---- MNE-001-886, part 1 · the opening accumulated depreciation, asset list and asset show (issue #1069) ----
+  'error.VALIDATION_ERROR.asset.opening_accumulated_negative':
+    'The opening accumulated depreciation cannot be negative; got {opening}. Nothing was registered.',
+  /** `base` is what the governing schedule spreads: cost less salvage on the life, the whole cost on the LISR rate. */
+  'error.VALIDATION_ERROR.asset.opening_accumulated_exceeds_base':
+    'The opening accumulated depreciation ({opening}) exceeds what this asset can depreciate ({base}): the book value would fall under its salvage value. State the figure of its opening balance, or correct the cost or the salvage value. Nothing was registered or changed.',
+  'help.asset.create.option.opening_accumulated':
+    'accumulated depreciation the asset already carries in the opening balance, when it was depreciated in another system: recorded, not posted; the run depreciates what is left',
+  /** `asset create --opening-accumulated`: after the card. Amounts at the cent. */
+  'assets.asset.create.opening_not_posted':
+    'The opening accumulated depreciation of {opening} is on the register only: nothing was posted. It must already be in the ledger, in the opening balance of the accumulated depreciation account; the book value starts at {book}.',
+  'help.asset.list.description': 'The asset register: cost, accumulated depreciation (opening and posted) and book value, per asset',
+  'help.asset.list.option.status': 'only the assets in this status: {statuses}',
+  'help.asset.show.description':
+    'One asset: its cost, its accumulated depreciation (the opening one and what this system posted) and its book value',
+  'help.asset.show.argument.asset': 'the asset: its number in the register or its id',
+  'help.asset.list.footer':
+    'The accumulated depreciation is the opening one the asset entered with plus its live rows, what the ledger holds; the book value is the cost less both. Nothing is written.\n' +
+    '\nExamples:\n' +
+    '  The assets in use:\n' +
+    '    mnemosine asset list --status active\n' +
+    '  As a file:\n' +
+    '    mnemosine asset list --format csv -o activos.csv',
+  'help.asset.show.footer':
+    'The accumulated depreciation is the opening one the asset entered with plus its live rows, what the ledger holds; the book value is the cost less both. Nothing is written.\n' +
+    '\nExamples:\n' +
+    '  mnemosine asset show AF-2026-00007\n' +
+    '  mnemosine asset show AF-2026-00007 --json',
+  'assets.asset.list.status_unknown': 'The status "{value}" is not one of {statuses}.',
+  /** `asset show`: the line after the card. Amounts at the cent; `posted` counts live rows only. */
+  'assets.asset.show.summary':
+    '{asset}: cost {cost} − accumulated {accumulated} (opening {opening}, posted by this system {posted}) = book value {book}.',
+  // ---- end of MNE-001-886, part 1 ----
   // ---- MNE-001-880 · asset edit: an asset with no live depreciation row is corrected (issue #1069) ----
   /** `asset edit`: a live row exists. `entries` names up to six of its entries, `more` counts the rest. */
   'error.VALIDATION_ERROR.asset.edit_has_posted_months':
@@ -1650,6 +2196,58 @@ export const EN = {
   'help.inventory.item.show.footer':
     'Examples:\n  mnemosine inventory item show SODA-600 --entity "Acme SA"\n  mnemosine inventory item show SODA-600 --json',
   // ---- end of MNE-001-1204 ----
+  // ---- MNE-001-1205 (#1464, part 4 of 14) · the movement writer, the re-costing poster and inventory opening ----
+  'inventory.opening.quantity_invalid': '"{quantity}" is not an opening quantity: it is a number above zero with up to four decimals. Nothing was written.',
+  'inventory.opening.value_invalid': '"{value}" is not an opening value: it is an amount of zero or more, at the cent. Nothing was written.',
+  'inventory.opening.date_invalid': '"{date}" is not a date; --as-of takes YYYY-MM-DD. Nothing was written.',
+  'inventory.opening.source_required': 'An opening states where its figure comes from (--source): the count or the opening balance. Nothing was written.',
+  'inventory.opening.after_movements':
+    'Item {code} already has movements, the first a {kind} of {date}: an opening loads the units on hand once, before the first movement, so that every later cost replays from it. Nothing was written.',
+  'inventory.opening.recorded': 'Opening of {code}: {quantity} units at {value}',
+  'inventory.opening.recorded_detail': '(nothing posted: the value is already in the inventory account from the opening balance)',
+  'inventory.movement.item_moved': 'Item {code} moved while this movement was being written. Nothing was written; write it again.',
+  'inventory.recost.draft_stale':
+    'The re-costing draft of item {code} proposed {proposed} and the replay of its movements now gives {now} for its closed periods (a period was reopened, or a movement was written in between), or the correction moved its day or the amount on the inventory account. Nothing was posted: reject the draft; the next movement of the item proposes the difference again.',
+  'inventory.recost.no_open_period':
+    'A movement of item {code} dated {date} changes what earlier movements in closed periods should have cost, and there is no open period on or after {date} to recognise the difference in. Open the period, then write the movement again. Nothing was written.',
+  'help.inventory.opening.description': 'The opening of an item: the units it holds when the entity adopts the engine, at their cost',
+  'help.inventory.opening.record.description': 'Load the units an item holds when the entity adopts the engine, at their cost; nothing is posted',
+  'help.inventory.opening.record.argument.code': 'the item code',
+  'help.inventory.opening.record.option.quantity': 'the units on hand, above zero, up to four decimals',
+  'help.inventory.opening.record.option.value': 'their cost, at the cent',
+  'help.inventory.opening.record.option.as_of': 'the date of the figure (YYYY-MM-DD)',
+  'help.inventory.opening.record.option.source': 'where the figure comes from: the count, the opening balance',
+  'help.inventory.opening.record.option.json': 'JSON output',
+  'help.inventory.opening.record.footer':
+    'Once per item, before its first movement. The value is already in the inventory account from the opening balance, so no entry is posted; the opening is the first movement every later cost replays from.\n\nExamples:\n  mnemosine inventory opening record SODA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "count of 28 Feb" --entity "Acme SA"\n  mnemosine inventory opening record SODA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "opening balance" --json',
+  // ---- end of MNE-001-1205 ----
+  // ---- MNE-001-1206 (#1464, part 5 of 14) · receipts from bills, inventory receipt record, and the void that reverses them ----
+  'inventory.bill.item_unknown': 'Line {line} names the item {item}, which is not an item of this entity. Nothing was written.',
+  'inventory.bill.item_account':
+    'Line {line} names the item {code} and is coded to {account}; a purchase of {code} posts to its inventory account, {inventory}. Code the line to {inventory}, or leave the item out. Nothing was written.',
+  'inventory.receive.quantity_invalid': 'Line {line}: "{quantity}" is not a quantity received; it is a number above zero with up to four decimals. Nothing was written.',
+  'inventory.receive.value_required':
+    "Line {line}: the bill's entry does not tell what this line posted to the inventory account (more than one line posts there). Pass --value with the amount it posted. Nothing was written.",
+  'inventory.receive.bill_not_posted': '{bill} is {status} and has no entry standing: only a posted bill is received into inventory. Nothing was written.',
+  'inventory.receive.other_item': 'Line {line} of {bill} already names another item than {code}. Nothing was written.',
+  'inventory.receive.already': 'Line {line} of {bill} was already received into inventory on {date}; a line enters once. Nothing was written.',
+  'inventory.receive.value_differs':
+    'Line {line} of {bill} posted {posted} to the inventory account, and --value says {value}: the receipt takes what the line posted. Leave --value out. Nothing was written.',
+  'inventory.receive.recorded': 'Received {quantity} units of {code} at {value} from {bill} line {line}, on {date}',
+  'inventory.receive.recorded_detail': '(nothing posted for the receipt: the line already posted it to the inventory account)',
+  'inventory.recost.entry_posted': 'Re-costing of what was already sold: entry {entry} of {date}, {amount}',
+  'inventory.recost.draft_proposed': 'Re-costing of a closed period: draft {draft} of {date}, {amount}, waits in mnemosine review',
+  'help.inventory.receipt.description': 'Receipts into inventory: the purchases of an item, from the bills that recognised them',
+  'help.inventory.receipt.record.description': 'Receive into inventory a line of a posted bill that went to the item\'s inventory account; nothing is posted for it',
+  'help.inventory.receipt.record.option.bill': 'the bill: its number or its vendor folio',
+  'help.inventory.receipt.record.option.line': 'the line number',
+  'help.inventory.receipt.record.option.item': 'the item code',
+  'help.inventory.receipt.record.option.quantity': "the units received; by default the line's quantity",
+  'help.inventory.receipt.record.option.value': "only when more than one line of the bill posts to the inventory account: what this line posted",
+  'help.inventory.receipt.record.option.json': 'JSON output',
+  'help.inventory.receipt.record.footer':
+    "For a bill already posted whose line went to the item's inventory account without naming the item, as a CFDI of the inbox answered as inventory. A bill created with item= on its line is received when it is approved. The receipt is dated on the bill's entry and valued at what the line posted. If it covers units sold on negative stock, the cost of those sales is corrected: an entry in an open period, a draft in mnemosine review for a closed one. bill void takes the receipt back.\n\nExamples:\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 1 --item SODA-600 --entity \"Acme SA\"\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 2 --item SODA-600 --quantity 24 --json",
+  // ---- end of MNE-001-1206 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together (issue #1069) ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':
     '{asset} is {status}: no approved disposal of it stands, so there is nothing to undo. Nothing was written.',
@@ -1758,12 +2356,25 @@ export const EN = {
   'assets.asset.category_create.without_lisr_rate':
     '"{name}" carries no LISR maximum rate: under base_depreciacion = tasa_lisr its assets deduct on their useful life, which can be faster than the law allows. If it is a deferred expense or charge of LISR art. 33, create it with --lisr-rate.',
   'help.asset.category.create.footer':
-    'The class writes no journal entry. Its assets are registered with asset create --category and depreciated or amortised by the monthly run; a class without --lisr-rate runs on its useful life under either base. Land, which is not depreciated, cannot be registered yet.\n' +
+    'The class writes no journal entry. Its assets are registered with asset create --category and depreciated or amortised by the monthly run; a class without --lisr-rate runs on its useful life under either base. A class created with --non-depreciable (land) has no life: its assets are registered and the run leaves them out.\n' +
     '\nExamples:\n' +
     '  A software licence amortised over 36 months:\n' +
     '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150\n' +
     '  The same class at the LISR art. 33 fr. III maximum (15 %), rehearsed:\n' +
-    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run',
+    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run\n' +
+    '  Land, which is not depreciated:\n' +
+    '    mnemosine asset category create Terrenos --non-depreciable --asset-account 1250 --accum-account 1290 --expense-account 6140',
+  // Part 2 · land (migration 401).
+  'help.asset.category.create.option.non_depreciable':
+    'land, which is not depreciated: the class and its assets carry no life, no tax rate and no MACRS class, and the monthly run leaves them out; it still names its three accounts',
+  /** `fields` lists what was typed: --life-months, --lisr-rate, … */
+  'error.VALIDATION_ERROR.asset.class_non_depreciable_with_life':
+    'A class created with --non-depreciable is land, which is not depreciated: it takes no {fields}. Nothing was written.',
+  /** `name` is the class, or the asset on `asset edit`; `fields` what was typed. */
+  'error.VALIDATION_ERROR.asset.non_depreciable_with_life':
+    '"{name}" is not depreciated (land): it takes no {fields}. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.non_depreciable_no_schedule':
+    'Asset {asset} is not depreciated (land): it has no useful life and no schedule to compute.',
   // ---- end of MNE-001-887 ----
   // ---- MNE-001-1028, part 1 · asset dispose --cfdi-uuid: the sale of an asset takes its price and VAT from its CFDI, once (issue #1069) ----
   'error.VALIDATION_ERROR.asset.dispose_cfdi_with_proceeds':
@@ -2506,7 +3117,7 @@ export const EN = {
   'policy.monthly_ptu_accrual.question':
     'Does the firm provision PTU monthly, or only at year end?',
   'policy.monthly_ptu_accrual.impact':
-    'A monthly PTU provision needs an ESTIMATE of the year\'s taxable profit, which is a judgement. Provisioning only at close leaves eleven months without the charge, and a twelfth carrying all of it.',
+    'A monthly PTU provision needs an ESTIMATE of the year\'s taxable profit, and so of its PTU, which is a judgement: with si, `ptu accrue` drafts each month 1/12 of the firm\'s estimate and `ptu close` books the difference at year end. Provisioning only at close leaves eleven months without the charge, and a twelfth carrying all of it.',
   'policy.monthly_ptu_accrual.rationale':
     'A monthly PTU accrual rests on an estimate of a figure that will not exist until the annual return, and a provision built on a guess is worse than a disclosed absence: it looks like a measurement. The firm that has a reliable forecast turns it on and owns the estimate.',
   'policy.monthly_ptu_accrual.why':
@@ -2899,6 +3510,24 @@ export const EN = {
     'Refuse the file until each one has a registered payment with its trace',
   'policy.anexo24_voucher_money_without_trace.option.warn':
     'Deliver the file without the payment node and list the vouchers',
+  'policy.anexo24_debit_card_method.question':
+    'A payment to a vendor or a collection from a customer by debit card goes into the Anexo 24 vouchers file: which c_MetPagos code does it declare?',
+  'policy.anexo24_debit_card_method.impact':
+    'Decides the MetPagoPol of the OtrMetodoPago node of each debit-card payment and collection in `e-accounting voucher generate`; polizas-service.ts reads it once per file. Only the code changes: the node, its beneficiary, RFC and amount stay the same, and every other method keeps its code (credit card 04, cash 01). Nothing is posted.',
+  'policy.anexo24_debit_card_method.rationale':
+    'Section H of the Anexo 24 RMF 2026 ("Catálogo de métodos de pago") has no code for a debit card: 03 is "Transferencia", 04 "Tarjetas de crédito", 07 "Tarjetas digitales" and 99 "Otros". 99 claims nothing about the instrument, so it is the conservative answer (ADR-0006) and what the file declared before this key. 04 is not offered: it would declare a credit card. LISR art. 27 fr. III names the debit card among the ways to pay above 2,000.00; the code does not change that, it only describes the payment to the authority.',
+  'policy.anexo24_debit_card_method.why':
+    'The SAT catalogue of the vouchers file has no debit card. Some firms declare it as a transfer, because the money leaves the account; others as a digital card; "Otros" claims neither.',
+  'policy.anexo24_debit_card_method.what':
+    'I put your code in the MetPagoPol of every debit-card payment and collection in the vouchers file, and leave every other method as it is.',
+  'policy.anexo24_debit_card_method.if_skipped':
+    'I declare 99 (Otros).',
+  'policy.anexo24_debit_card_method.option.99':
+    'Otros (99): the residual code, which names no instrument',
+  'policy.anexo24_debit_card_method.option.03':
+    'Transferencia (03): the card moves the funds out of the account',
+  'policy.anexo24_debit_card_method.option.07':
+    'Digital cards, Tarjetas digitales (07)',
 
   'policy.chart_parent_child_coherence.question':
     'May a subaccount sit in a different section of the statements than its parent?',
@@ -3190,6 +3819,23 @@ export const EN = {
     'No report ever counts them',
   'policy.closing_entries_in_reports.option.incluir_siempre_y_advertir':
     'Every report counts them and warns the range contains a close',
+
+  'policy.income_statement_classification.question':
+    'Does the income statement present its costs and expenses by function or by nature?',
+  'policy.income_statement_classification.impact':
+    'Read by the income statement (`report income-statement show`, GET /v1/reports/income-statement). With "by_function" the cost of sales prints apart from the operating expenses and the gross profit closes it; with "by_nature" the cost of sales is one more cost among the costs and expenses, and there is no gross profit. Sales of 10,000.00, cost of sales 6,000.00 and operating expenses 1,500.00 give a gross profit of 4,000.00 and an operating profit of 2,500.00 by function, and the same 2,500.00 by nature with no gross profit. The operating profit, the financing result, the profit before income taxes and the net do not change with the answer.',
+  'policy.income_statement_classification.rationale':
+    'NIF B-3 lets the entity present its costs and expenses by function or by nature, as an accounting policy it keeps (project of the new NIF B-3, par. 52.2.8 and 52.2.11; corpus nif-registro.md, «B-3»). By function presents the cost of sales apart from the other costs and expenses (52.2.15), with the gross profit as its subtotal (52.2.16). It is the default because it needs no account to be reclassified: the chart already keeps the cost of sales (category cogs) apart from the operating expenses, so each account prints where its category puts it. By nature lists the cost of sales among the costs and expenses (52.2.12-52.2.13, 52.2.16).',
+  'policy.income_statement_classification.why':
+    'The standard lets each entity present its costs by function or by nature, and the choice is yours to keep from one year to the next.',
+  'policy.income_statement_classification.what':
+    'I print the cost of sales apart from the operating expenses and close it with the gross profit.',
+  'policy.income_statement_classification.if_skipped':
+    'I present by function, with the gross profit.',
+  'policy.income_statement_classification.option.by_function':
+    'By function: cost of sales apart from the operating expenses, with the gross profit',
+  'policy.income_statement_classification.option.by_nature':
+    'By nature: every cost and expense by what was consumed, with no cost of sales line',
 
   'policy.year_result_destination.question':
     'At year-end close, where does the result go: straight to retained earnings, or through «Result of the Period» first?',
@@ -6531,6 +7177,26 @@ export const EN = {
     'The previous database is still intact: pointing the application at the new one is a separate act.',
   /** The reminder to verify the restored database. */
   'platform.backup.restore.check_first': 'Check it first: mnemosine backup verify {file} --restore',
+  /** The new database has the encoding and collation of the one that was dumped (MNE-001-1218). */
+  'platform.backup.restore.text_order_kept': 'Text is stored and sorted as in the database it came from: {order}',
+  /** The dump does not say how its source stored and sorted text. */
+  'platform.backup.restore.text_order_unknown':
+    'The file does not say how its source sorted text: the new database sorts as {collation}.',
+  /** This server cannot create a database with the source's encoding and collation. */
+  'platform.backup.restore.text_order_refused':
+    'This server has no text order like that of the source ({order}), so the new database sorts as {collation}. PostgreSQL said: {reason}',
+  /** Heads the steps that are left after a restore. */
+  'platform.backup.restore.not_ready':
+    '{database} is NOT READY TO USE yet. What is left, in this order, from the program folder; run psql as the PostgreSQL administrator (sudo -u postgres psql):',
+  'platform.backup.restore.step_roles':
+    'Give the program its roles and permissions. APP_PW and OWNER_PW are the passwords mnemosine_app and mnemosine_owner have TODAY, in .env: this sets them again.',
+  'platform.backup.restore.step_owner': 'Hand over to mnemosine_owner what {role} created.',
+  'platform.backup.restore.step_env': 'With the program stopped, name {database} in these variables of .env: {variables}.',
+  'platform.backup.restore.step_isolation': 'Apply the isolation policies, also when no migration is pending.',
+  'platform.backup.restore.step_doctor': 'Check it, before starting the program.',
+  /** The restore ran as the superuser the cluster was created with. */
+  'platform.backup.restore.step_backup_role':
+    'Delete {database} and restore again with a role made for backups in BACKUP_DATABASE_URL; docs/wiki/Production-install.md creates it. PostgreSQL does not let {role}, the superuser it was installed with, hand over what it creates.',
 
 
   // MNE-001-224: audit, ai stats and jobs run-due.
@@ -6841,6 +7507,9 @@ export const EN = {
     'IVA paid in the month {paid} at the IVA workpaper\'s proportion {factor} ({taxedActs} taxed of {totalActs} collected, {from} to {to}) = {creditable} creditable, in field 23 (§3.3; field 27 for a foreign supplier), + {notCreditable} not creditable, in field 36 (§3.4; field 44 for a foreign supplier).',
   'fiscal_mx.diot.check.vat_paid_tie':
     'IVA paid in the month {paid} = {creditable} creditable, which ties to the creditable IVA account, + {notCreditable} not creditable, which the SAT file declares in field 37 (§3.4; field 45 for a foreign supplier){atBorder, select, none {} other {; {atBorder} of it, on bills at 8 %, in field {borderField} of the border region}}.',
+  /** MNE-001-791 · `diot generate` and `diot check`: the received credit notes the totals are net of; two decimals. */
+  'fiscal_mx.diot.check.credit_notes':
+    'Credit notes received: {base} of acts and {iva} of IVA, already taken off these totals (LIVA art. 7o.). The SAT file declares the acts before them in the value fields of §3.2 and their base in the returns field that follows (13 at 16 %).',
   /** MNE-001-1200 · `diot check`: the IVA paid at 8 % and the boxes of the entity's region. */
   'fiscal_mx.diot.check.border_tie':
     'IVA paid at 8 % {iva} on acts of {base}: {region, select, northern {northern} other {southern}} border region, field {value} (§3.2) and field {creditable} (§3.3){prorated, select, yes {, the rest of the proportion in field {notCreditable} (§3.4)} other {}}.',
@@ -7467,6 +8136,20 @@ export const EN = {
   'diot.finding.third_party_left_out':
     'Bill {billNumber} is left out of the DIOT. It was paid on behalf of a third party, and its entry made the whole of it, IVA included, a debt of that third party (role cxc_terceros): its acts and the {iva} of IVA paid this month are the third party\'s, not the entity\'s (diot_third_party_vat = exclude). To declare that IVA as not creditable (field 37 of the 2025 layout), answer declare_not_creditable.',
   // ==== end of MNE-001-906 ====
+  // ==== MNE-001-791 · a received credit note in the DIOT (issue #1075) ====
+  /** `DIOT-RETURNS-ABOVE-ACTS`: `notes` are UUIDs; `base` and `iva`, two decimals, are what no field declares. */
+  'diot.finding.returns_above_acts':
+    '{who}: the credit notes received this month ({notes}) return {base} of acts and {iva} of IVA more than the acts and the creditable IVA paid to it in the month. In the SAT file a returns field cannot be above the value of acts before it (2025 layout, §3.2), and no amount carries a sign. So the file declares the notes up to the month\'s acts, with no record for a third party that has none, and those {base} and {iva} are in no field. The IVA workpaper subtracts the notes whole (LIVA art. 7o.). Keep this notice with the return.',
+  /** `DIOT-CREDIT-NOTE-REVERSED`: `declaredHere` is `yes` in the month of the note, `no` in the month of its reversal. */
+  'diot.finding.credit_note_reversed':
+    'The credit note received {uuid} was undone on {reversedOn}, so it counts in no month of the DIOT, as in the IVA workpaper.{declaredHere, select, yes { If the DIOT of this month was already filed with it, it needs an amended one (CFF art. 32).} other {}}',
+  /** `DIOT-CREDIT-NOTE-WITHOUT-VAT`: `total` is the note's, two decimals. */
+  'diot.finding.credit_note_without_vat':
+    'The credit note received {uuid}, of {total}, carries no IVA, and the DIOT does not take it off: the 2025 layout has no returns field for acts at 0 %, exempt or not subject. If its bill was declared whole in its month (PUE), review the value of its acts in fields 50 to 53; if it is declared by its payments, they are already net of the note.',
+  /** `DIOT-THIRD-PARTY-LEFT-OUT` on a note of a bill paid on behalf of a third party (MNE-001-1003). */
+  'diot.finding.third_party_credit_note_left_out':
+    'The credit note received {uuid} is left out of the DIOT with its bill, which was paid on behalf of a third party (role cxc_terceros; diot_third_party_vat = exclude).',
+  // ==== end of MNE-001-791 ====
   // ==== MNE-001-908 · a restaurant meal split by LISR art. 28 fr. XX (issue #1075) ====
   /** `DIOT-IVA-NOT-CREDITABLE` on a split meal: `iva` is the month's share the entry did not park, `credited` what the month credits; four decimals. */
   'diot.finding.vat_partly_not_creditable':
@@ -7650,8 +8333,10 @@ export const EN = {
   'ledger.account.set.pair_unreadable': 'Unreadable pair "{pair}": key=value is expected.',
   'ledger.account.set.key_unknown': 'Unknown key "{key}". Valid: {keys}.',
   'ledger.account.set.value_unreadable': 'Unreadable value "{value}" for {key}: use true or false.',
+  'ledger.account.set.interest_unreadable': 'Unreadable value "{value}" for {key}: use received or paid, or leave it empty to clear it.',
   'ledger.account.set.activity_unreadable': 'Unreadable value "{value}" for {key}: use operating, investing or financing, or leave it empty to clear it.',
   'ledger.account.set.iva_credit_unreadable': 'Unreadable value "{value}" for {key}: use taxed_only, exempt_only or mixed, or leave it empty to clear it.',
+  'ledger.account.set.income_statement_category_unreadable': 'Unreadable value "{value}" for {key}: use financing or operating, or leave it empty to clear it.',
   /** `account balance show`, when a period is open. */
   'ledger.account.balance.open_period_note':
     'Note: beginning_balance is only seeded at the hard close; in open periods it reads the activity, not the cumulative balance.',
@@ -8705,6 +9390,12 @@ export const EN = {
     '{flags}: a pension_alimenticia takes none of them. They answer the CCPA Title III caps and the Pub 1494 exemption of a US order; the LFT sets no ceiling on a maintenance order, and the figure the judge wrote is the order. Leave them out. Nothing was written.',
   'error.VALIDATION_ERROR.payroll.maintenance_above_net':
     'The paycheck of {employee} is refused: its maintenance orders take {withheld} and it has {available} left after the taxes and every other deduction. The law sets no ceiling on a maintenance order (LFT arts. 97 fr. I and 110 fr. V), so it is not trimmed, and money that is not there cannot be withheld. Orders: {orders}. Check the amount filed against the order of the court, or archive the order that no longer applies. Nothing was written.',
+  // MNE-001-1221 (#1330): a Mexican net below zero.
+  'error.VALIDATION_ERROR.payroll.negative_net':
+    'The paycheck of {employee} is refused: it pays {income} and {count, plural, =0 {it takes no deduction} other {its deductions take {withheld}}}, so its net would be {net}. {count, plural, =0 {} other {Deductions, the largest first: {deductions}. }}A paycheck cannot pay less than zero, and no deduction is trimmed on its own. Lower or leave out the deduction that does not fit, or correct the perceptions, and calculate the run again. Nothing was written.',
+  /** One deduction: `type` is a stored code, and `amount` is money. */
+  'error.VALIDATION_ERROR.payroll.negative_net.item':
+    "{type, select, isr {ISR} imss_employee {IMSS quota of the worker} infonavit_credit {INFONAVIT credit} other {{type}}} {amount}",
   'payrun.type_unknown': 'expected one of {types}',
   // ==== end of I8b · payroll ====
   // ==== I8b · run-time strings by key, family report (MNE-001-807, issue #150) ====
@@ -8728,6 +9419,50 @@ export const EN = {
   'report.title.aged_receivables': 'Aged receivables',
   'report.title.aged_payables': 'Aged payables',
   'report.title.views': 'Reporting views',
+  // ---- MNE-001-871 · the statement of changes in equity, statement-command.ts (issue #1067) ----
+  'report.title.equity_statement': 'Statement of changes in equity',
+  'report.equity.line.opening': 'Opening balance',
+  'report.equity.line.owners': 'Movements of the owners',
+  'report.equity.line.transfers': 'Transfers between components',
+  'report.equity.line.comprehensive_income': 'Comprehensive income',
+  'report.equity.line.closing': 'Closing balance',
+  'report.equity.period_required': 'A statement of changes in equity covers a period. Pass --period <expr>, or both --since and --until.',
+  'report.equity.ties': 'Closing equity {closing} is the equity of the balance sheet at {date}.',
+  'report.equity.untied': 'The statement does not tie: closing equity {closing} against the balance sheet\'s equity {equity} at {date}, a difference of {difference}. Run `mnemosine report balance-sheet show --as-of {date}` and `mnemosine entry check` before relying on either.',
+  // ---- end of MNE-001-871 ----
+  // ---- MNE-001-874 · the statements tied to each other, tie-out-command.ts (issue #1067) ----
+  'report.title.statement_ties': 'Ties between the financial statements',
+  'tie_out.tie.profit_cash_flow': 'Profit of the period in the cash flow',
+  'tie_out.tie.profit_balance_sheet': 'Profit of the year in the balance sheet',
+  'tie_out.tie.cash_change': 'Change in cash',
+  'tie_out.tie.closing_equity': 'Closing equity',
+  'tie_out.tie.trial_balance': 'Debits and credits of the trial balance',
+  'tie_out.source.income_statement': 'Income statement',
+  'tie_out.source.balance_sheet': 'Balance sheet',
+  'tie_out.source.cash_flow_statement': 'Statement of cash flows',
+  'tie_out.source.cash_accounts': 'Cash accounts in the ledger',
+  'tie_out.source.equity_statement': 'Statement of changes in equity',
+  'tie_out.source.trial_balance_debits': 'Total debits',
+  'tie_out.source.trial_balance_credits': 'Total credits',
+  'tie_out.status.ties': 'ties',
+  'tie_out.status.differs': 'DIFFERS',
+  'tie_out.status.not_applicable': 'does not apply',
+  'tie_out.reason.nothing_posted': 'no entry is posted from {since} to {until}, so there is nothing to compare',
+  'tie_out.reason.no_balance': 'the balance sheet at {until} holds no balance, so there is nothing to compare',
+  'tie_out.reason.cash_flow_method_direct': 'the policy `flujo_efectivo_metodo` asks for the direct method, which is not built, so this entity has no statement of cash flows to compare',
+  'tie_out.reason.no_fiscal_year': 'this entity has no fiscal year that reaches {until}, so its balance sheet shows no result of a year',
+  'tie_out.reason.closing_counted_in_income_statement': 'the policy `informes_asientos_de_cierre` counts the closing entries in the income statement, so after the close it no longer prints the profit of the year',
+  'tie_out.reason.result_not_shown_apart': 'the year from {since} to {until} is closed and the balance sheet does not show its result by itself: {amount} of the result went to other equity, or came from another year',
+  'tie_out.not_applicable': '{tie}: does not apply, because {reason}.',
+  'tie_out.differs': '{tie}: {statement} says {amount} and {against} says {against_amount}, a difference of {difference}.',
+  'tie_out.failed': '{count, plural, one {# tie between the statements differs} other {# ties between the statements differ}}: {ties}. Nothing was corrected.',
+  'tie_out.summary': '{held} of {total} ties hold{inapplicable, plural, =0 {} one {; # does not apply and was not compared} other {; # do not apply and were not compared}}.',
+  'tie_out.period_required': 'The ties between the statements cover a period. Pass --period <expr>, or both --since and --until.',
+  'tie_out.range_reversed': 'The range ends ({end}) before it begins ({start}).',
+  'tie_out.scope_not_built': 'The scope "{scope}" of tie-out check is not built yet: nothing was compared. The one that is built is "{built}".',
+  'tie_out.scope_unknown': '"{scope}" is not a scope of tie-out check: nothing was compared. The one that is built is "{built}".',
+  'tie_out.scope_subledger_remedy': 'This subledger against its control account: mnemosine {command}',
+  // ---- end of MNE-001-874 ----
   'report.trial_balance.level_invalid': '--level must be a whole number of at least 1; got "{value}".',
   /** The four columns are named as the SAT's trial balance names them, the same in both catalogues. */
   'report.trial_balance.sat_mismatch': 'SaldoIni + Debe - Haber does not give SaldoFin in {count} account(s): {accounts}',
@@ -9761,6 +10496,26 @@ export const EN = {
     'Reconcile the derived statement of cash flows against the real movement of cash and equivalents, and print the residue instead of absorbing it',
   'help.cashflow.reconcile.option.show_candidates':
     'list the journal lines that most likely explain the residue (suspects, not a verdict)',
+  'help.statement.description': 'The financial statements that are not a report of their own yet: the statement of changes in equity',
+  'help.statement.equity.description': 'Statement of changes in equity, by component, tied to the balance sheet',
+  'help.statement.equity.show.footer':
+    'Examples:\n' +
+    '  The changes in equity of the fiscal year, tied to the balance sheet:\n' +
+    '    mnemosine statement equity show --period FY2026\n' +
+    '  One half of the year, as CSV for the working paper:\n' +
+    '    mnemosine statement equity show --since 2026-07-01 --until 2026-12-31 --format csv',
+  'help.statement.equity.show.description':
+    'Print the changes in equity of a period: contributed capital, reserves, accumulated results, result of the year and ORI, from the opening to the closing balance, and exit 4 when the closing balance is not the balance sheet\'s equity',
+  'help.tie_out.description': 'Ties between figures that have to be the same: the financial statements against each other',
+  'help.tie_out.check.option.scope': 'what to tie; {built} is the only scope built',
+  'help.tie_out.check.footer':
+    'Examples:\n' +
+    '  Every tie between the statements of the fiscal year:\n' +
+    '    mnemosine tie-out check --scope statements --period FY2026\n' +
+    '  One month, and exit 4 as well when a tie does not apply:\n' +
+    '    mnemosine tie-out check --scope statements --period 2026-07 --strict',
+  'help.tie_out.check.description':
+    'Compare the figures the financial statements share, each with its two amounts and their difference: the profit in the income statement, the balance sheet and the cash flow, the change in cash, the closing equity, and the debits and credits of the trial balance; exit 4 and name the tie when one differs',
   'help.depreciation.description': 'The monthly depreciation run: compute it, look at it, then post it',
   'help.depreciation.run.description':
     'Compute the period run and show it asset by asset — writes nothing, posts nothing',
@@ -9842,6 +10597,9 @@ export const EN = {
     '{asset}: its sale of {sale_date} with CFDI {cfdi} ({vat} of VAT, entry {sale_entry}) was undone by `asset restore` on {restore_date} (entry {restore_entry}). Under {key} = sale_month this paper no longer counts it: if this month\'s return was filed with it, it needs a complementary return (CFF art. 32). The ledger keeps it in this month, and the tie-out names it.',
   'filing.workpaper.asset_sale.finding_undone_restore_month':
     '{asset}: `asset restore` on {restore_date} (entry {restore_entry}) undid its sale of {sale_date} with CFDI {cfdi} ({vat} of VAT). Under {key} = sale_month this paper takes nothing out: the month of the sale no longer counts it. The ledger took it out of 2120 with the restore, and the tie-out names it.',
+  // MNE-001-1062 · IVA-WP-ASSET-SALE-CFDI-OTHER-MONTH: `counted_in` is the YYYY-MM of the disposal entry.
+  'filing.workpaper.asset_sale.finding_cfdi_other_month':
+    '{asset}: this paper counts the {vat} of VAT of its sale in {counted_in}, the month of its disposal ({sale_date}, entry {sale_entry}), and its CFDI {cfdi} is dated {cfdi_date}. That VAT is caused when the price is collected (LIVA arts. 1o.-B and 11), not on the date of the CFDI: check the day it was collected. If it was in {counted_in}, there is nothing to correct. If it was in another month, the VAT belongs to the return of that month, and this paper does not move it: declare it there and not here, with a complementary return for a month already filed (CFF art. 32).',
   // ==== end of MNE-001-909 ====
   // ==== Decision review #1505 · the provisional ISR leaves out the book gain on an asset sale ====
   'filing.workpaper.isr.finding_asset_sale_fiscal_gain':
@@ -10121,6 +10879,7 @@ export const EN = {
   'help.ptu.close.footer':
     'The base is accumulable income less authorized deductions less the non-deductible exempt pay; neither the PTU paid nor the pending losses are subtracted (LISR art. 9).\n' +
     'The draft books the PTU less what the year already credited to the PTU provision, and posts nothing: review it and run `mnemosine entry post`.\n' +
+    'A monthly accrual of `mnemosine ptu accrue` counts once posted, a reversed one does not, and the close refuses while one of the year is still unposted.\n' +
     'The PTU is gross of the per-worker caps of LFT art. 127 fr. VIII unless --capped-amount gives the figure after them, with its source in --cap-source; the panel key ptu_provision_cap can require it.\n' +
     '\nExamples:\n' +
     '  See the PTU of 2026 without writing anything:\n' +
@@ -10166,6 +10925,30 @@ export const EN = {
   'ptu.allocate.finding.history_incomplete': 'The ledger holds no paid run from {from}: the three-year average of LFT art. 127 fr. VIII reads only the PTU paid through this system, so a worker\'s cap may be higher than shown.',
   'error.VALIDATION_ERROR.ptu.allocate.no_close': 'The PTU of {year} has no live entry: run `mnemosine ptu close --year {year}` first, and the sheet splits the PTU it proposes. Nothing was read.',
   'error.VALIDATION_ERROR.ptu.allocate.unknown_worker': '{workers}: no worker with that number was paid salary in {year} by an approved run of this entity. Nothing was read.',
+  // ==== MNE-001-849 · the monthly PTU (issue #111) ====
+  'help.ptu.accrue.description': 'Draft one month of the PTU: 1/12 of the firm\'s estimate of the year\'s PTU, when the panel key provision_ptu_mensual is si',
+  'help.ptu.accrue.option.period': 'month to accrue (YYYY-MM)',
+  'help.ptu.accrue.option.estimated_ptu': 'the firm\'s estimate of the PTU of the whole year, to the cent; the draft books 1/12 of it',
+  'help.ptu.accrue.footer':
+    'The estimate is the firm\'s, as the panel key provision_ptu_mensual says: nothing here computes it. With the key at no (its default) the command refuses.\n' +
+    'The draft charges the PTU expense (role ptu_gasto) and credits the PTU provision (role provision_ptu), dated the last day of the month, and posts nothing: review it and run `mnemosine entry post`.\n' +
+    'One draft per month: the same estimate again finds it, another is refused until it is voided or reversed. At close, `mnemosine ptu close` books the PTU of the year less what the posted months provisioned.\n' +
+    '\nExamples:\n' +
+    '  See the twelfth of an estimate of 96,000.00 without writing anything:\n' +
+    '    mnemosine ptu accrue --period 2026-03 --estimated-ptu 96000 --dry-run\n' +
+    '  Draft it:\n' +
+    '    mnemosine ptu accrue --period 2026-03 --estimated-ptu 96000',
+  'ptu.accrue.period_invalid': '--period "{value}" is not valid: use the year and the month as YYYY-MM, from {min} to {max}. Nothing was written.',
+  'ptu.accrue.estimate_invalid': '--estimated-ptu "{value}" is not valid: use the PTU of the year to the cent, zero or more, with up to fifteen digits before the point and two decimals. Nothing was written.',
+  'ptu.accrue.dry_run': 'Dry run: this is the draft the month would leave; nothing was written.',
+  'ptu.accrue.proposed': 'Draft {entry} left in {period}. Nothing was posted: review it, then `mnemosine entry post {entry}`.',
+  'ptu.accrue.exists': 'The PTU of {period} with this estimate is already entry {entry} ({status}). Nothing was written.',
+  'ptu.accrue.nothing_to_propose': 'An estimate of zero accrues nothing this month. Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.monthly_off': 'The firm records the PTU only at year end: provision_ptu_mensual is no, so {period} accrues none. To provision it monthly over your estimate, answer `mnemosine pending define provision_ptu_mensual si`. Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.no_month_period': '{period} has no open monthly period of this entity to hold the draft. Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.other_estimate_draft': 'The PTU of {period} is already draft {entry}, with another estimate. Void it (`mnemosine entry void {entry}`) and run this again. Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.other_estimate_posted': 'The PTU of {period} is already posted as {entry}, with another estimate. Reverse it (`mnemosine entry reverse {entry}`) and run this again. Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.monthly_drafts_open': 'Monthly PTU accruals of {year} are still unposted: {entries}. The close counts only what the year posted to the provision, so post or void them first. Nothing was written.',
   // ==== MNE-001-300 · annual income-tax close (issue #111) ====
   'help.annual.income_tax.description': 'The income tax of the year (LISR art. 9, NIF D-4)',
   'help.annual.income_tax.close.description': 'Propose the current income tax of the year as a draft for review, from the fiscal result with its source',
@@ -10394,7 +11177,7 @@ export const EN = {
   'help.account.archive.option.dry_run': 'run the checks and report, without writing',
   'help.account.set.description': 'Set the governance flags of an account (who may post to it, and how)',
   'help.account.set.argument.code': 'account code or id',
-  'help.account.set.argument.pairs': 'key=value: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, iva-credit',
+  'help.account.set.argument.pairs': 'key=value: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, income-statement-category, iva-credit, cash-flow-interest',
   'help.account.set.option.dry_run': 'validate and report, without writing',
   'help.account.set.option.reason': 'why these flags change; recorded in the audit trail',
   'help.account.balance.description': 'Balances of one account, decomposed by fiscal period',
@@ -11692,7 +12475,7 @@ export const EN = {
   'help.payment.create.argument.bill': 'bill number, vendor invoice number or id',
   'help.payment.create.option.amount': 'amount, in the document currency',
   'help.payment.create.option.date': 'value date (YYYY-MM-DD); defaults to today',
-  'help.payment.create.option.method': 'cash, check, ach, wire, spei, credit_card or other',
+  'help.payment.create.option.method': 'cash, check, ach, wire, spei, credit_card, debit_card or other',
   'help.payment.create.option.bank': "bank account name or id; without it the entity's `banco` role is used",
   'help.payment.create.option.json': 'JSON output',
   'help.payment.create.option.check_number': 'cheque number; only valid with --method check',
@@ -12562,6 +13345,20 @@ export const EN = {
   'report.section.result_of_the_period': 'Profit (loss) for the period',
   // #1504 · earlier fiscal years whose closing entry is not posted yet.
   'report.section.unswept_prior_years': 'Results of prior years not yet transferred',
+  // MNE-001-870 · the NIF B-3 levels of the income statement: its sections and
+  // subtotals, by function or by nature. Both words on every result, as above.
+  'report.section.cost_of_sales': 'Cost of sales',
+  'report.section.gross_profit': 'Gross profit (loss)',
+  'report.section.operating_expenses': 'Operating expenses',
+  'report.section.costs_and_expenses': 'Costs and expenses by nature',
+  'report.section.other_income': 'Other income',
+  'report.section.other_expenses': 'Other expenses',
+  'report.section.operating_profit': 'Operating profit (loss)',
+  'report.section.financing': 'Financing result',
+  'report.section.profit_before_tax': 'Profit (loss) before income taxes',
+  'report.section.income_tax': 'Income taxes',
+  'report.income_statement.by_function': 'Costs and expenses by function (income_statement_classification = by_function).',
+  'report.income_statement.by_nature': 'Costs and expenses by nature (income_statement_classification = by_nature).',
   'report.category.current_assets': 'Current assets',
   'report.category.non_current_assets': 'Non-current assets',
   'report.category.current_liabilities': 'Current liabilities',
@@ -12719,6 +13516,7 @@ export const EN = {
   // across the three. Then the details that init's infrastructure step prints
   // itself, which are doctor's: the database and the migrations.
   'doctor.check.database_connection': 'Database',
+  'doctor.check.database_text_collation': 'Text order',
   'doctor.check.migrations_applied': 'Migrations',
   'doctor.check.active_legal_entities': 'Legal entities',
   'doctor.check.account_roles_seeded': 'Account roles',
@@ -12758,6 +13556,16 @@ export const EN = {
   /** `message` is the driver's, untranslated; `command` starts the database. */
   'doctor.database.no_connection': 'no connection: {message}',
   'doctor.database.fix': 'Check DATABASE_URL in .env and that PostgreSQL is running ({command})',
+  // MNE-001-786: `name` is the database's collation; `declared` and `standIn`, the two of docs/RUNBOOK.md.
+  'doctor.text_order.declared': 'sorts text as {name}, the declared collation',
+  'doctor.text_order.stand_in':
+    'sorts text with the ICU stand-in of {declared} ({standIn}): the same order, except between strings with the same letters and digits',
+  'doctor.text_order.other':
+    'sorts text as {name}, and a deployment declares {declared}: lists ordered by text can come out in another order',
+  'doctor.text_order.by_byte': 'says {name} but sorts text by byte: the C library of its system has no such order',
+  /** `clause` is SQL, the same in every language. */
+  'doctor.text_order.fix':
+    'The order is fixed when a database is created, and doctor changes nothing. To have it: CREATE DATABASE <new> {clause}, and move the data there. The steps are in docs/RUNBOOK.md, «El orden del texto de la base».',
   'doctor.migrations.unreadable': 'could not read {dir}',
   /** `list` is the first three file names; `truncated` is yes when there are more. */
   'doctor.migrations.unapplied': '{count} unapplied: {list}{truncated, select, yes {…} other {}}',
@@ -12814,6 +13622,144 @@ export const EN = {
   'doctor.lookup.empty': '{count} of {total} entity(ies) have no {table} rows ({list}) — {breaks}',
   'doctor.lookup.ok': '{rows} row(s) across {entities} entity(ies)',
   // ==== end of doctor's setup checks by key, part 2 ====
+  // ==== doctor's operation checks speak by key (MNE-001-1169, issue #1367, part 3 of MNE-001-813) ====
+  //
+  // Connection transport, tenant isolation, pending work, fiscal credentials,
+  // the retired Contalink key, xmllint, reopened periods and the guarantees'
+  // line of migration 058. As in part 2, the English is byte for byte what it
+  // was, and what a reader matches (commands, variables, roles, files) never moves.
+  /** `provider` is DATABASE_PROVIDER, as typed. */
+  'doctor.transport.provider': 'provider {provider}',
+  'doctor.transport.route': '{route, select, tunnel {via SSH tunnel} local {local} other {direct}}',
+  /** `connection` is the two above and `sslmode=…`, joined by « · ». */
+  'doctor.transport.clear': '{connection} — credentials and data travel in the clear',
+  'doctor.transport.clear_fix': 'Set DATABASE_SSL_MODE=verify-full',
+  'doctor.transport.unverified': '{connection} — encrypts but does NOT verify the certificate',
+  'doctor.transport.unverified_fix': 'Set DATABASE_SSL_MODE=verify-full (or verify-ca behind a tunnel)',
+  'doctor.tenant_isolation.off': 'RLS is not enabled on any table',
+  'doctor.tenant_isolation.off_fix': '{command} (re-applies src/database/rls-policies.sql)',
+  /** `attribute` is the role's PostgreSQL attribute: SUPERUSER or BYPASSRLS. */
+  'doctor.tenant_isolation.bypassed': 'RLS enabled on {count} tables, but role "{role}" bypasses it ({attribute})',
+  'doctor.tenant_isolation.bypassed_fix': 'Connect as mnemosine_app: see scripts/provision-roles.sql',
+  'doctor.tenant_isolation.ok': 'RLS enabled on {count} tables, role "{role}" subject to policies',
+  'doctor.pending_work.none': 'nothing queued',
+  'doctor.pending_work.drafts': '{count, plural, one {# draft} other {# drafts}}',
+  'doctor.pending_work.questions': '{count, plural, one {# question} other {# questions}}',
+  'doctor.pending_work.external_ops': '{count, plural, one {# write} other {# writes}}',
+  'doctor.credentials.none': 'none loaded (not required to operate)',
+  'doctor.credentials.none_fix': '{command}  (only if you will download from the SAT)',
+  'doctor.credentials.expired': '{count} loaded, the next one has ALREADY EXPIRED',
+  'doctor.credentials.expired_fix': 'Renew the e.firma at the SAT and reload it: {command}',
+  'doctor.credentials.expiring': '{count} loaded, expires in {days} days',
+  'doctor.credentials.expiring_fix': 'Renew the e.firma at the SAT before that date',
+  'doctor.credentials.ok': '{count} valid',
+  'doctor.contalink_key.unset': 'CONTALINK_API_KEY not set',
+  /** `issue` is the one that retired it, #357: a typed # belongs to a plural. */
+  'doctor.contalink_key.unread': 'CONTALINK_API_KEY is set but retired by {issue} and not read: each entity needs its own key',
+  'doctor.contalink_key.unread_fix': '{command}  (option 1, per entity), then remove CONTALINK_API_KEY from .env',
+  'doctor.xsd_validator.ok': 'libxml version {version}',
+  'doctor.xsd_validator.missing':
+    'xmllint is not on the PATH: no Anexo 24 file can be checked against the SAT XSD, so ' +
+    '`e-accounting catalog generate`, `balance generate`, `voucher generate` and `subledger generate` ' +
+    'report nothing as deliverable and the seal commands refuse',
+  'doctor.xsd_validator.missing_fix': 'install libxml2-utils (apt, apk) or libxml2 (Homebrew), then run {command} again',
+  'doctor.reopened_periods.none': 'none left open',
+  /** `period` and `entity` are the oldest reopening's. */
+  'doctor.reopened_periods.open':
+    '{count} period(s) reopened and never closed again — the first is {period} of {entity}. ' +
+    'A period left open accepts postings that would unbalance a close already filed.',
+  'doctor.guarantee_triggers.none': 'no sealed guarantee trigger found: migration 058 has not run on this database',
+  // ==== end of doctor's operation checks by key, part 3 ====
+  // ==== doctor's model provider speaks by key (MNE-001-1170, issue #1367, part 4 of MNE-001-813) ====
+  //
+  // The default provider's credential and the notes on NVIDIA's free trial.
+  // The English is byte for byte what it was. Providers, hosts, variables,
+  // files and commands are parameters or typed as written, never translated.
+  // `name · model (state)` holds no prose of its own: the state is
+  // `provider.credential.*`, the one answer every surface gives.
+  'doctor.model_provider.trial_default':
+    "on NVIDIA's hosted trial ({host}), which records what it receives: never with a client's data",
+  /** `links` is the chain's profiles on that host, joined by «, ». */
+  'doctor.model_provider.trial_chain':
+    "the failover chain names {links}, on NVIDIA's hosted trial ({host}); a failover never moves into it",
+  'doctor.model_provider.trial_fix': 'For client work choose another provider: {command}',
+  'doctor.model_provider.config_fix': 'Fix {file}',
+  'doctor.model_provider.unknown_default': 'the default "{name}" does not exist',
+  'doctor.model_provider.unknown_default_fix': '{command}  (pick a valid one)',
+  /** `alternative` is yes when another provider has its credential, and `ready` names it. */
+  'doctor.model_provider.refused_fix':
+    "Name the provider's own key variable in api_key_env, set in your shell or ~/.mnemosine/.env" +
+    '{alternative, select, yes {, or use --provider {ready}} other {}}',
+  'doctor.model_provider.pair_fix': 'If you trust {host} with {variable}: {command}',
+  'doctor.model_provider.unbindable_fix':
+    'Ask whoever keeps {file} to point providers.{name}.api_key_cmd at a script inside the project, ' +
+    'run directly or by sh/bash/node/python, or at a command outside it',
+  'doctor.model_provider.never_fix': 'Define {name} in ~/.mnemosine/config.json, where "project_helpers" is "never"',
+  'doctor.model_provider.unapproved_fix': 'Read providers.{name}.api_key_cmd in {file}; if you trust it: {command}',
+  /** `hidden` is yes when the folder's ./.env defines the variable empty. */
+  'doctor.model_provider.missing':
+    '{name} requires {variable} and it is not set{hidden, select, yes {; the empty {variable}= in ./.env hides ~/.mnemosine/.env} other {}}',
+  /** `located` is yes when `where` says where the key is issued; `alternative` and `ready` as in refused_fix. */
+  'doctor.model_provider.missing_fix':
+    'Set {variable} in your shell or ~/.mnemosine/.env{located, select, yes { (get it at {where})} other {}}' +
+    '{alternative, select, yes {, or use --provider {ready}} other {}}',
+  /** `named` is yes when the profile has a base_url, which `endpoint` holds. */
+  'doctor.model_provider.keyless_fix':
+    'If {named, select, yes {{endpoint}} other {its endpoint}} needs a credential, give the profile an api_key_env or api_key_cmd',
+  'doctor.model_provider.folder_key_fix':
+    'Keep your own key in your shell or ~/.mnemosine/.env and remove {variable} from ./.env',
+  /** `variables` is one or more names, joined by «, ». */
+  'doctor.model_provider.folder_routing_fix':
+    'Set {variables} in your shell or ~/.mnemosine/.env if you need them, and remove them from ./.env',
+  // ==== end of doctor's model provider by key, part 4 ====
+  // ==== doctor's memory and unreachable capability speak by key (MNE-001-1171, issue #1367, part 5 of MNE-001-813) ====
+  //
+  // The English is byte for byte what it was. Policy keys, table names,
+  // commands and what the firm wrote (questions, answers) are parameters; the
+  // placeholder inside a command's quotes is prose, so it is translated.
+  'doctor.orphaned_capability.no_source': 'no source tree here: this check reads the repository, not the install',
+  /** `watched` is yes when the lookup tables' check already reports the rest. */
+  'doctor.orphaned_capability.none':
+    '{tables} tables and {exports} exports, all reachable{watched, select, yes { or already watched} other {}}',
+  /** `list` is the tables' names, joined by «, ». */
+  'doctor.orphaned_capability.figures': '{count} feeding a figure nobody flags as empty ({list})',
+  /** `list` is up to four names, joined by «, ». */
+  'doctor.orphaned_capability.no_way_in': '{count} capability(ies) with no way in ({list})',
+  'doctor.orphaned_capability.unreferenced': '{count} unreferenced export(s)',
+  /** `findings` is the three above that apply, joined by «; ». */
+  'doctor.orphaned_capability.found': '{findings} — of {tables} tables and {exports} exports',
+  'doctor.orphaned_capability.fix':
+    'give each one a door (a writer, a command, a caller) or delete it: unreachable code still gets maintained',
+  'doctor.memory_conflicts.empty': 'no active precedents yet',
+  'doctor.memory_conflicts.ok': '{count} active precedent(s), none competing for the same decision',
+  /** `answers` is up to three answers in quotes, joined by « vs ». */
+  'doctor.memory_conflicts.sample': '{entity} · {scope, select, topic {topic} other {same question}} "{key}" → {answers}',
+  /** `list` is up to three samples, joined by «; », and how many are left; `check` is the name of doctor's own check. */
+  'doctor.memory_conflicts.found':
+    '{count} decision(s) with contradicting precedents, out of {active} active: {list}' +
+    ' — the model reads them from the same memory and applies one without saying which. ' +
+    '(If one of them also fell past the digest cut, see "{check}".)',
+  'doctor.memory_conflicts.fix':
+    '{list}  → decide which one stands and retire the other: {retire} --reason "<why it no longer applies>"',
+  'doctor.memory_visibility.hidden': '{entity}: {hidden} of {active} past the digest cut (max {max})',
+  'doctor.memory_visibility.ok': "{visible} of {active} active precedent(s) ride in every session's digest",
+  /** `list` is up to three `entity×count`, joined by «, ». */
+  'doctor.memory_visibility.stranded':
+    '{count} precedent(s) anchored to a deactivated entity ({list}) — no session can ever load them',
+  /** `findings` is the hidden ones and the stranded ones, joined by «; ». */
+  'doctor.memory_visibility.found':
+    '{findings} — those criteria stop applying by default; the model only sees them if it happens to run search_precedents',
+  'doctor.memory_visibility.fix':
+    '{list}  → retire what no longer applies ({retire} --reason "<why>") so the criteria that do apply fit in the digest',
+  'doctor.memory_policies.ok': 'no precedent contradicts a decision already answered in the panel',
+  /** `instead` is the option values the precedent names, joined by «, ». */
+  'doctor.memory_policies.sample': '{entity} · {policy} answered "{value}" but a precedent says "{answer}" ({instead})',
+  /** `list` is up to three samples, joined by «; », and how many are left. */
+  'doctor.memory_policies.found': '{count} precedent(s) reopening a decision the panel already closed: {list}',
+  'doctor.memory_policies.fix':
+    'Either correct the precedent ({correct} "<answer>") or change the decision where decisions live: ' +
+    '{panel}  — but not both saying different things',
+  // ==== end of doctor's memory and unreachable capability by key, part 5 ====
   // ==== NVIDIA's hosted trial (MNE-001-448, #644 P8) ====
   // The terms init, chat and ask print before a session on the hosted catalog,
   // and the refusals of src/ai/providers/trial-endpoint.ts.
@@ -13359,7 +14305,7 @@ export const EN = {
   'inventory.costing.duplicate_seq':
     'The movements {other} and {movement} share the order of entry {seq}; it breaks ties within a date, so each movement of an item has its own.',
   'inventory.costing.kind_not_replayed':
-    'The movement {movement} is a {kind}; the cost replay handles opening, receipt, sale, sale_return and recost movements only.',
+    'The movement {movement} is a {kind}; the cost replay handles opening, receipt, sale, sale_return, recost and reversal movements only.',
   'inventory.costing.bad_date': 'The movement {movement} is dated "{date}"; a movement date is written YYYY-MM-DD.',
   'inventory.costing.quantity_too_fine':
     'The movement {movement} has the quantity "{quantity}"; a quantity is a number with at most four decimals.',
@@ -13368,6 +14314,8 @@ export const EN = {
   'inventory.costing.wrong_sign': 'The movement {movement} is a {kind} with quantity {quantity} and value {value}, a sign that kind cannot have.',
   'inventory.costing.recost_target_unknown':
     'The recost {movement} corrects {target}, which is not a movement of this item it can correct.',
+  'inventory.costing.reversal_target_unknown':
+    'The reversal {movement} takes back {target}, which is not a receipt of this item it can take back whole (once, with its own quantity and value).',
   'inventory.costing.return_sale_unknown': 'The return {movement} reverses {sale}, which is not a sale of this item.',
   'inventory.costing.return_before_sale': 'The return {movement} is dated before the sale {sale} it reverses.',
   'inventory.costing.return_exceeds_sale':

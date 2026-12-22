@@ -71,6 +71,13 @@ describe('parseGovernancePairs — vocabulario cerrado, valores estrictos', () =
     expect(parseGovernancePairs(['iva-credit='])).toEqual({ iva_credit_destination: null });
     expect(() => parseGovernancePairs(['iva-credit=exempt'])).toThrow(/taxed_only, exempt_only or mixed/);
   });
+
+  it('MNE-001-1172 · cash-flow-interest takes received or paid, and empty clears it', () => {
+    expect(parseGovernancePairs(['cash-flow-interest=paid'])).toEqual({ cash_flow_interest: 'paid' });
+    expect(parseGovernancePairs(['cash-flow-interest=Received'])).toEqual({ cash_flow_interest: 'received' });
+    expect(parseGovernancePairs(['cash-flow-interest='])).toEqual({ cash_flow_interest: null });
+    expect(() => parseGovernancePairs(['cash-flow-interest=charged'])).toThrow(/use received or paid/);
+  });
 });
 
 describe('setAccountGovernance — el CHECK de la 001, antes del UPDATE', () => {

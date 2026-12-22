@@ -9,6 +9,9 @@ import {
   listInventoryItems,
   showInventoryItem,
 } from '../services/inventory/item-service.js';
+import { openInventoryItem, type WriteResult } from '../services/inventory/movement-writer.js';
+import { receiveBillLine } from '../services/inventory/bill-receipts.js';
+import { resolveBill } from '../services/ap/bill-service.js';
 import {
   argumentByKey,
   declareRisk,
@@ -31,9 +34,24 @@ import type { Palette } from './palette.js';
 // Part 3 of 14 (MNE-001-1204): the item master. `item create` gives an entity
 // an item of merchandise, with the formula of the panel key
 // `inventory_cost_formula` and its accounts from the roles; `item list` and
-// `item show` read them. Nothing here posts: the movements, the cost of a sale
-// and the reports are the later parts of the plan.
+// `item show` read them.
+//
+// Part 4 (MNE-001-1205): `opening record` loads the units an item holds when the
+// entity adopts the engine, through the movement writer, and posts nothing.
+//
+// Part 5 (MNE-001-1206): `receipt record` takes into an item a line of a posted bill
+// that went to its inventory account; `bill approve` receives the lines that
+// name an item, and `bill void` reverses them (bill-receipts.ts).
+// The cost of a sale and the reports are the later parts of the plan.
 // ============================================================
+
+/** One line per re-costing entry or draft a write of movements caused, for the commands that cause them. */
+export function recostNotices(written: Pick<WriteResult, 'entries' | 'drafts'> | null): string[] {
+  return [
+    ...(written?.entries ?? []).map((e) => t('inventory.recost.entry_posted', { entry: e.number, date: e.date, amount: e.amount })),
+    ...(written?.drafts ?? []).map((d) => t('inventory.recost.draft_proposed', { draft: d.id, date: d.date, amount: d.amount })),
+  ];
+}
 
 export interface InventoryCommandDeps {
   palette: Palette;
@@ -153,6 +171,83 @@ export function registerInventoryCommand(program: Command, deps: InventoryComman
       const { ctx } = await activeEntity(opts);
       const found = await showInventoryItem({ tenantId: ctx.tenantId, entityId: ctx.entityId }, code);
       render([found], { ...opts, idField: 'id', numeric: NUMERIC });
+    })
+  );
+
+  // ---- inventory opening record ---------------------------------------
+  const openingGroup = describeCommand(family.command('opening').alias('apertura'), 'help.inventory.opening.description');
+  const opening = describeCommand(openingGroup.command('record').alias('registrar'), 'help.inventory.opening.record.description');
+  argumentByKey(opening, '<code>', 'help.inventory.opening.record.argument.code');
+  optionByKey(opening, '--quantity <n>', 'help.inventory.opening.record.option.quantity', { mandatory: true });
+  optionByKey(opening, '--value <amount>', 'help.inventory.opening.record.option.value', { mandatory: true });
+  optionByKey(opening, '--as-of <date>', 'help.inventory.opening.record.option.as_of', { mandatory: true });
+  optionByKey(opening, '--source <text>', 'help.inventory.opening.record.option.source', { mandatory: true });
+  optionByKey(opening, '--json', 'help.inventory.opening.record.option.json');
+  withContext(opening);
+  // A subledger write a person vouches for with its source: nothing posts, and the agent does not load stock.
+  declareRisk(opening, { risk: 'escritura', agent: false, writes: 'inventory_movements, inventory_items, inventory_layers, audit_log', remote: 'server' });
+  opening.addHelpText('after', () => `\n${t('help.inventory.opening.record.footer')}\n`);
+  opening.action((code: string, opts: ContextOpts & { quantity: string; value: string; asOf: string; source: string }) =>
+    run(async () => {
+      bootstrapTenant(opts.tenant);
+      const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const opened = await openInventoryItem(
+        { tenantId: ctx.tenantId, entityId: ctx.entityId },
+        { code, quantity: opts.quantity, value: opts.value, asOf: opts.asOf, source: opts.source, userId: reviewer.userId }
+      );
+      if (opts.json) {
+        render([opened], { json: true });
+        return;
+      }
+      const p = deps.palette;
+      process.stdout.write(
+        `${p.green('✔')} ${t('inventory.opening.recorded', { code: p.bold(opened.code), quantity: opened.quantity, value: opened.value })} ` +
+          p.dim(t('inventory.opening.recorded_detail')) + '\n'
+      );
+    })
+  );
+
+  // ---- inventory receipt record (MNE-001-1206) ------------------------
+  const receiptGroup = describeCommand(family.command('receipt').alias('recepcion'), 'help.inventory.receipt.description');
+  const receive = describeCommand(receiptGroup.command('record').alias('registrar'), 'help.inventory.receipt.record.description');
+  optionByKey(receive, '--bill <ref>', 'help.inventory.receipt.record.option.bill', { mandatory: true });
+  optionByKey(receive, '--line <n>', 'help.inventory.receipt.record.option.line', { mandatory: true });
+  optionByKey(receive, '--item <code>', 'help.inventory.receipt.record.option.item', { mandatory: true });
+  optionByKey(receive, '--quantity <n>', 'help.inventory.receipt.record.option.quantity');
+  optionByKey(receive, '--value <amount>', 'help.inventory.receipt.record.option.value');
+  optionByKey(receive, '--json', 'help.inventory.receipt.record.option.json');
+  withContext(receive);
+  // Nothing posts for the receipt; a re-costing it causes posts as the writer's own entry, so the agent does not receive.
+  declareRisk(receive, {
+    risk: 'escritura', agent: false, remote: 'server',
+    writes: 'inventory_movements, inventory_items, inventory_layers, journal_entries (re-costing), ai_drafts, audit_log',
+  });
+  receive.addHelpText('after', () => `\n${t('help.inventory.receipt.record.footer')}\n`);
+  receive.action((opts: ContextOpts & { bill: string; line: string; item: string; quantity?: string; value?: string }) =>
+    run(async () => {
+      bootstrapTenant(opts.tenant);
+      const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
+      const line = Number(opts.line);
+      if (!Number.isInteger(line) || line < 1) throw usageError({ key: 'ap.bill.line_number_invalid', params: { line: String(opts.line) } });
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const bill = await resolveBill(ctx.entityId, opts.bill);
+      const received = await receiveBillLine(
+        { tenantId: ctx.tenantId, entityId: ctx.entityId },
+        { billId: bill.id, line, itemCode: opts.item, quantity: opts.quantity, value: opts.value, userId: reviewer.userId }
+      );
+      const { scope: _s, movements: _m, ...shown } = received;
+      if (opts.json) {
+        render([shown], { json: true });
+        return;
+      }
+      const p = deps.palette;
+      process.stdout.write(
+        `${p.green('✔')} ${t('inventory.receive.recorded', {
+          code: p.bold(received.item), quantity: received.quantity, value: received.value, bill: received.bill, line, date: received.date,
+        })} ${p.dim(t('inventory.receive.recorded_detail'))}\n`
+      );
+      for (const n of recostNotices(received)) process.stdout.write(`  ${n}\n`);
     })
   );
 }

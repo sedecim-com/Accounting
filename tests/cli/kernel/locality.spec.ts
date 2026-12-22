@@ -202,6 +202,9 @@ describe('the locality baseline', () => {
       ask: local(),
       // MNE-001-885 part 2: a new leaf declares its locality. It reads the database only.
       'asset book diff': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-886 part 1: new leaves declare their locality. They read the database only.
+      'asset list': local({ remote: 'server', file_outputs: ['output'] }),
+      'asset show': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-1061: a new leaf declares its locality. It only writes the database, and takes no file.
       'asset sale apply': local({ remote: 'server' }),
       // MNE-001-887: a new leaf declares its locality. It writes the database only.
@@ -227,6 +230,12 @@ describe('the locality baseline', () => {
       'inventory item create': local({ remote: 'server' }),
       'inventory item list': local({ remote: 'server', file_outputs: ['output'] }),
       'inventory item show': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-1205 (#1464): it writes the database only.
+      'inventory opening record': local({ remote: 'server' }),
+      // MNE-001-1206 (#1464): it writes the database only.
+      'inventory receipt record': local({ remote: 'server' }),
+      // MNE-001-849: a new leaf declares its locality. It only writes the database, and takes no file.
+      'ptu accrue': local({ remote: 'server' }),
       init: local({ interactive: true }),
       // MNE-001-306 · they read and write the database only; import reads the CSV the caller supplies.
       'inpc check': local({ remote: 'server', file_outputs: ['output'] }),
@@ -243,6 +252,10 @@ describe('the locality baseline', () => {
       // MNE-001-888 · they write a draft and its audit row to the database only.
       'prepaid cancel': local({ remote: 'server', file_outputs: ['output'] }),
       'deferred-revenue cancel': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-871 · it reads the database only.
+      'statement equity show': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-874 · it reads the database only.
+      'tie-out check': local({ remote: 'server', file_outputs: ['output'] }),
     });
   });
 });

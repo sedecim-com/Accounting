@@ -75,6 +75,8 @@ import {
 } from './kernel/line-spec.js';
 import { registerBillRuleCommands } from './bill-rule-command.js';
 import { todayFor } from '../services/policy/today.js';
+import { showInventoryItem } from '../services/inventory/item-service.js';
+import { recostNotices } from './inventory-command.js';
 
 // ============================================================
 // mnemosine bill
@@ -173,7 +175,7 @@ export function parseLineSpec(spec: string): Record<string, string> {
 const BILL_LINE_GRAMMAR: LineGrammar = {
   known: [
     'account', 'qty', 'quantity', 'price', 'unit-price', 'tax-amount', 'tax',
-    'description', 'cost-center', 'project', 'vat', 'iva-credit',
+    'description', 'cost-center', 'project', 'vat', 'iva-credit', 'item',
   ],
   sameField: [['qty', 'quantity'], ['price', 'unit-price']],
 };
@@ -238,6 +240,7 @@ const billLineKeysHelp = (): string => lineKeysHelp([
   ['project', 'project id'],
   ['vat', 'VAT regime of the line: 16, 8, 0, exento or no_objeto (LIVA art. 32 fr. VIII; the DIOT declares each apart)'],
   ['iva-credit', 'taxed_only, exempt_only or mixed: the acts this line serves, over its account (LIVA art. 5o. fr. V; settings:manage)'],
+  ['item', "inventory item code: the line is a purchase of that item, coded to its inventory account; approval receives it"],
 ]);
 
 // ---- la bandeja de CFDI ---------------------------------------------
@@ -675,8 +678,11 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
           const tax = resolveLineTaxAmount(parsed);
           someLineUsedLegacyTaxKey ||= tax.usedLegacyTaxKey;
           const account = await resolveAccount(ctx.entityId, accountRef);
+          // MNE-001-1206: the item by its code; createBill checks the line goes to its inventory account.
+          const item = parsed.item ? await showInventoryItem({ tenantId: ctx.tenantId, entityId: ctx.entityId }, parsed.item) : null;
           lines.push({
             account_id: account.id,
+            item_id: item?.id ?? null,
             description: parsed.description ?? null,
             quantity: parsed.qty ?? parsed.quantity ?? '1',
             unit_price: price,
@@ -823,7 +829,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
     risk: 'irreversible',
     agent: false,
     llave: { innecesaria: t('bill.approve.key_unneeded') },
-    writes: 'bills.status, journal_entries',
+    writes: 'bills.status, journal_entries, inventory_movements (the lines that name an item)',
   });
   approve.addHelpText('after', EJEMPLOS.approve);
   approve.action(
@@ -902,6 +908,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
               dry_run: false,
               journal_entry: result.entry?.entry_number ?? null,
               deductibility_findings: result.deductibilityFindings.map((f) => withCashFindingMessage(f, getLanguage())),
+              ...(result.inventory ? { inventory_recost: { entries: result.inventory.entries, drafts: result.inventory.drafts } } : {}),
             }],
             { json: true }
           );
@@ -914,6 +921,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
               date: result.entry ? dateOnly(result.entry.entry_date) : '',
             })}\n`
           );
+          for (const n of recostNotices(result.inventory)) process.stdout.write(`  ${n}\n`);
         }
         for (const w of result.deductibilityFindings) process.stderr.write(deps.palette.yellow(`${cashFindingMessage(w, getLanguage())}\n`));
         if (opts.idempotencyKey) {
@@ -932,7 +940,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
     risk: 'irreversible',
     agent: false,
     llave: { innecesaria: t('ap.bill.void.key_not_needed') },
-    writes: 'bills.status and amount_due, a reversing journal_entry, audit_log',
+    writes: 'bills.status and amount_due, a reversing journal_entry, inventory_movements (its receipts reversed), audit_log',
   });
   voidCmd.addHelpText('after', () => `\n${t('help.bill.void.footer')}\n`);
   voidCmd.action((ref: string, opts: CommonOpts & { yes?: boolean; idempotencyKey?: string }) =>
@@ -987,6 +995,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
             mirror_posted: result.mirror?.posted ?? false,
             dated_by: result.mirror?.datedBy ?? null,
             mirror_lines: result.mirrorLines,
+            ...(result.inventory ? { inventory_recost: { entries: result.inventory.entries, drafts: result.inventory.drafts } } : {}),
           }],
           { json: true }
         );
@@ -995,6 +1004,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
           mode: dryRun ? 'dry_run' : 'done', bill: deps.palette.bold(target.bill_number), ...mirrorOf(result),
         });
         process.stdout.write(`${dryRun ? '' : `${deps.palette.green('✔')} `}${line}\n`);
+        for (const n of recostNotices(result.inventory)) process.stdout.write(`  ${n}\n`);
       }
       if (dryRun) process.stderr.write(deps.palette.dim(`${t('ap.bill.dry_run')}\n`));
       if (opts.idempotencyKey) process.stderr.write(deps.palette.dim(`  ${t('ap.bill.void.key_not_needed')}\n`));
