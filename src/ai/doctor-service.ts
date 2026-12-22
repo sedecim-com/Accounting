@@ -250,7 +250,12 @@ export async function checkMigrations(deps: DoctorDeps): Promise<CheckResult> {
     return { ...CHECK_IDENTITIES.migrations, level: 'warn', detail: t('doctor.migrations.unreadable', { dir }) };
   }
 
-  const applied = await query<{ filename: string }>('SELECT filename FROM public.migrations');
+  // A database nobody has migrated has no table to ask: none is applied. Only
+  // that error means it (undefined_table); any other one is still thrown.
+  const applied = await query<{ filename: string }>('SELECT filename FROM public.migrations').catch((err: unknown) => {
+    if ((err as { code?: string }).code !== '42P01') throw err;
+    return { rows: [] as { filename: string }[] };
+  });
   const appliedSet = new Set(applied.rows.map((r) => r.filename));
   const missing = onDisk.filter((f) => !appliedSet.has(f));
 

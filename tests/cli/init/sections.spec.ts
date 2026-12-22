@@ -26,7 +26,7 @@ vi.mock('../../../src/database/connection.js', () => ({
   currentTenant: vi.fn(),
 }));
 
-import { InfraSection, upsertEnvVar, readEnvVar } from '../../../src/cli/init/s0-infra.js';
+import { InfraSection, migratorCommand, upsertEnvVar, readEnvVar } from '../../../src/cli/init/s0-infra.js';
 import { IdentidadSection } from '../../../src/cli/init/s1-identity.js';
 import { UsuariosSection, ROLES } from '../../../src/cli/init/s2-users.js';
 import { IaSection, categorizeProbeError } from '../../../src/cli/init/s3-ai.js';
@@ -147,11 +147,9 @@ describe('S0 · Infrastructure', () => {
     expect(ctx.lines.join('\n')).toMatch(/docker compose up -d postgres/);
   });
 
+  // MNE-001-1223: `tmp` has no src/, as the folder an installed build runs from.
   it('offers to apply missing migrations and runs them if you accept', async () => {
     fs.writeFileSync(path.join(tmp, '.env'), '');
-    const migDir = path.join(tmp, 'src/database/migrations');
-    fs.mkdirSync(migDir, { recursive: true });
-    fs.writeFileSync(path.join(migDir, '001_x.sql'), '');
     mockQuery.mockImplementation((sql?: unknown) => {
       const q = typeof sql === 'string' ? sql : '';
       if (q.includes('version()')) return Promise.resolve({ rows: [{ v: 'PostgreSQL 15' }] });
@@ -161,6 +159,28 @@ describe('S0 · Infrastructure', () => {
     const s = new InfraSection({ cwd: tmp, runMigrations });
     await s.configure(makeCtx({ confirms: [true] }));
     expect(runMigrations).toHaveBeenCalledOnce();
+  });
+
+  it('judges the migrations of the program, not a folder of the working directory', async () => {
+    const shipped = fs.readdirSync(path.join(process.cwd(), 'src/database/migrations')).filter((f) => f.endsWith('.sql'));
+    let applied = shipped;
+    mockQuery.mockImplementation((sql?: unknown) => {
+      const q = typeof sql === 'string' ? sql : '';
+      if (q.includes('public.migrations')) return Promise.resolve({ rows: applied.map((filename) => ({ filename })) });
+      return Promise.resolve({ rows: [{ v: 'PostgreSQL 15' }] });
+    });
+    const migrations = async () =>
+      (await new InfraSection({ cwd: tmp, home: tmp }).verify()).find((c) => c.id === 'migrations-applied');
+    expect(await migrations()).toMatchObject({ level: 'ok' });
+    applied = shipped.slice(0, -1);
+    expect(await migrations()).toMatchObject({ level: 'fail', detail: expect.stringContaining(shipped.at(-1)!) as string });
+  });
+
+  it('runs the migrator that sits next to the program', () => {
+    const file = migratorCommand().at(-1)!;
+    expect(path.isAbsolute(file)).toBe(true);
+    expect(path.basename(path.dirname(file))).toBe('database');
+    expect(fs.existsSync(file)).toBe(true);
   });
 
   describe('where a new .env goes', () => {

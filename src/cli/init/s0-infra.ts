@@ -141,7 +141,7 @@ export class InfraSection implements SetupSection {
     if (db.level === 'fail') return [db, checkEncryptionKey()];
     return [
       db,
-      await checkMigrations({ migrationsDir: path.join(this.cwd, 'src/database/migrations') }),
+      await checkMigrations({}),
       await this.checkRlsContext(),
       checkEncryptionKey(),
     ];
@@ -243,10 +243,10 @@ export class InfraSection implements SetupSection {
     }
     ctx.print(`  ✔ ${db.detail}`);
 
-    // 4. Migrations
-    const mig = await checkMigrations({
-      migrationsDir: path.join(this.cwd, 'src/database/migrations'),
-    });
+    // 4. Migrations: the ones that ship with this program, wherever it runs from.
+    // It used to look for src/ under the working directory, which an installed
+    // build lacks, and an unreadable folder passed with a tick (MNE-001-1223).
+    const mig = await checkMigrations({});
     if (mig.level === 'fail') {
       ctx.print(`  ${mig.detail}`);
       if (await ctx.confirm(`  ${t('init.infra.apply_migrations')}`, true)) {
@@ -276,6 +276,16 @@ function defaultRandomKey(): string {
   return crypto.randomBytes(32).toString('hex');
 }
 
+/**
+ * The migrator that sits next to this module: src/database/migrate.ts under tsx
+ * (its loader travels in execArgv), dist/database/migrate.js in a build. It is
+ * what `npm run migrate` runs, without needing package.json in the working
+ * directory nor tsx in the installation.
+ */
+export function migratorCommand(): string[] {
+  return [...process.execArgv, path.join(__dirname, '../../database', `migrate${path.extname(__filename)}`)];
+}
+
 function defaultRunMigrations(): void {
-  execFileSync('npm', ['run', 'migrate'], { stdio: 'pipe' });
+  execFileSync(process.execPath, migratorCommand(), { stdio: 'pipe' });
 }
