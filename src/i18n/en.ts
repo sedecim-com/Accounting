@@ -6552,6 +6552,26 @@ export const EN = {
     'The previous database is still intact: pointing the application at the new one is a separate act.',
   /** The reminder to verify the restored database. */
   'platform.backup.restore.check_first': 'Check it first: mnemosine backup verify {file} --restore',
+  /** The new database has the encoding and collation of the one that was dumped (MNE-001-1218). */
+  'platform.backup.restore.text_order_kept': 'Text is stored and sorted as in the database it came from: {order}',
+  /** The dump does not say how its source stored and sorted text. */
+  'platform.backup.restore.text_order_unknown':
+    'The file does not say how its source sorted text: the new database has the default order of this server.',
+  /** This server cannot create a database with the source's encoding and collation. */
+  'platform.backup.restore.text_order_refused':
+    'This server has no text order like that of the source ({order}), so the new database has the default one. PostgreSQL said: {reason}',
+  /** Heads the steps that are left after a restore. */
+  'platform.backup.restore.not_ready':
+    '{database} is NOT READY TO USE yet. What is left, in this order, from the program folder; run psql as the PostgreSQL administrator (sudo -u postgres psql):',
+  'platform.backup.restore.step_roles':
+    'Give the program its roles and permissions. APP_PW and OWNER_PW are the passwords mnemosine_app and mnemosine_owner have TODAY, in .env: this sets them again.',
+  'platform.backup.restore.step_owner': 'Hand over to mnemosine_owner what {role} created.',
+  'platform.backup.restore.step_env': 'With the program stopped, name {database} in these variables of .env: {variables}.',
+  'platform.backup.restore.step_isolation': 'Apply the isolation policies, also when no migration is pending.',
+  'platform.backup.restore.step_doctor': 'Check it, before starting the program.',
+  /** The restore ran as the superuser the cluster was created with. */
+  'platform.backup.restore.step_backup_role':
+    'Delete {database} and restore again with a role made for backups in BACKUP_DATABASE_URL; docs/wiki/Production-install.md creates it. PostgreSQL does not let {role}, the superuser it was installed with, hand over what it creates.',
 
 
   // MNE-001-224: audit, ai stats and jobs run-due.
