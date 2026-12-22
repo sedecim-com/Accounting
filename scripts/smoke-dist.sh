@@ -16,8 +16,9 @@
 #      empty HOME and an empty environment: --version must equal package.json,
 #      and --help must list the commands;
 #   4. creates a database of its own, migrates it with dist/database/migrate.js
-#      and runs `init --yes`; then, connected as mnemosine_app, `doctor` must
-#      report no failure and `account list` must return the chart `init` created;
+#      and, connected as mnemosine_app, runs `init --yes`, which creates the firm
+#      and its first company; then `doctor` must report no failure and `account
+#      list` must return the chart `init` created;
 #   5. drops that database and its scratch folder, also when a step fails.
 #
 # A gate for development and CI: it creates and drops a database in the cluster
@@ -184,10 +185,15 @@ create_database() {
     -f scripts/provision-roles.sql
 }
 
-# NOTE: as the administrator, the way CI's isolation job seeds. Run as
-# mnemosine_app, init stops at the row-level policy of `organizations`.
+# As mnemosine_app, the role a firm runs it with, on a database with no tenant:
+# init creates the first one inside the row-level policies. And from a folder
+# without src/, so the migrations it judges are the ones in dist (MNE-001-1223).
 first_run() {
-  as_admin node "$MNEMOSINE" init --yes --entity 'Despacho de Humo' --rfc XAXX010101000 --country MX --currency MXN
+  local said
+  said=$(as_app node "$MNEMOSINE" init --yes --entity 'Despacho de Humo' --rfc XAXX010101000 --country MX --currency MXN) \
+    || { echo "$said"; return 1; }
+  echo "$said"
+  ! grep -qF "$SCRATCH/cwd/src" <<<"$said" || { echo "init looked for the migrations in the working directory"; return 1; }
 }
 
 # Exit 0 is not enough: a superuser connection passes with a warning, and the
