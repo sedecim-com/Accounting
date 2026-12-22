@@ -112,8 +112,9 @@ const datedOpenInvoicesSql = (): string => `
  * note's entry carries its `credit_date`), less what had been applied by then.
  * An application keeps only its instant (`created_at`), cut to the day on the
  * entity's calendar (`$3`), the reading `amountDueAsOfSql` gives the invoice
- * it lowered: the note and its invoice move on the same day. Nothing voids an
- * issued note, so `issued` and `applied` are every note that was ever issued.
+ * it lowered: the note and its invoice move on the same day. A note voided
+ * after `$2` still stood that day (MNE-001-1220), by the day of its entry's
+ * mirror (`voidedAfterSql`), so a month already closed does not move.
  */
 const datedUnappliedNotesSql = (): string => `
   SELECT cn.currency_code AS currency,
@@ -131,7 +132,8 @@ const datedUnappliedNotesSql = (): string => `
         SELECT SUM(cna.amount_applied) FROM credit_note_applications cna
          WHERE cna.credit_note_id = cn.id AND (cna.created_at AT TIME ZONE $3::text)::date <= $2::date
       ), 0) AS unapplied OFFSET 0) n
-   WHERE cn.entity_id = $1 AND cn.status IN ('issued', 'applied') AND cn.credit_date <= $2::date
+   WHERE cn.entity_id = $1 AND cn.credit_date <= $2::date
+     AND (cn.status IN ('issued', 'applied') OR (cn.status = 'void' AND ${voidedAfterSql('$2', 'cn')}))
      AND n.unapplied > 0
    GROUP BY 1, 2
    ORDER BY 1`;

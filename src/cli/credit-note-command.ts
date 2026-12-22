@@ -12,6 +12,7 @@ import {
   listCreditNotes,
   issueCreditNote,
   applyCreditNote,
+  voidCreditNote,
   resolveCreditNote,
 } from '../services/ar/credit-note-service.js';
 import { CREDIT_NOTE_TYPES, CREDIT_NOTE_STATUSES } from '../database/enums.js';
@@ -55,6 +56,9 @@ import { returnNotices } from './inventory-command.js';
 //
 // MNE-001-1208: `create --return <line>=<qty>` states the units a return brings
 // back to inventory; `issue` returns them at the cost they left at.
+//
+// MNE-001-1220: `void` undoes a note with nothing applied, whole: its entry,
+// its IVA, its units and its status.
 // ============================================================
 
 export interface CreditNoteCommandDeps {
@@ -523,5 +527,67 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
             p.dim(` · ${t('ar.credit_note.apply.applied_detail', { available: result.disponibleNuevo, status: result.notaStatus })}\n`)
         );
       })
+  );
+
+  // ---- credit-note void (MNE-001-1220) -----------------------------
+  const voidCmd = describeCommand(creditNote.command('void').alias('anular'), 'help.credit_note.void.description');
+  argumentByKey(voidCmd, '<ref>', 'help.credit_note.void.argument.ref');
+  withContext(voidCmd);
+  optionByKey(voidCmd, '--date <date>', 'help.credit_note.void.option.date');
+  optionByKey(voidCmd, '--json', 'help.credit_note.void.option.json');
+  // An undo verb: the kernel adds --reason and gateMutation requires it. It only
+  // writes the database and --yes answers its question, so a gateway may serve it.
+  declareRisk(voidCmd, {
+    risk: 'irreversible',
+    agent: false,
+    llave: { innecesaria: t('ar.credit_note.void.key_not_needed') },
+    writes: 'credit_notes.status, a reversing journal_entry with the IVA it moves, inventory_movements (the units the note returned), audit_log',
+    remote: 'server',
+  });
+  voidCmd.addHelpText('after', () => `\n${t('help.credit_note.void.footer')}\n`);
+  voidCmd.action((ref: string, opts: CommonOpts & { date?: string }) =>
+    run(async () => {
+      const { dryRun, reason } = gateMutation(voidCmd, opts as Record<string, unknown>);
+      const ctx = await writeEntityOf(opts);
+      const note = await resolveCreditNote(ctx.entityId, ref);
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const act = (rehearse: boolean) =>
+        voidCreditNote(ctx.entityId, note.id, { reason: reason ?? '', date: opts.date }, reviewer.userId, { dryRun: rehearse });
+      const mirrorOf = (r: Awaited<ReturnType<typeof act>>) => ({
+        mirror: !r.mirror ? 'none' : r.mirror.posted ? 'posted' : 'standing',
+        entry: r.mirror?.entryNumber ?? '',
+        date: r.mirror?.date ?? '',
+      });
+
+      // The rehearsal is the real act, rolled back: what the service refuses is refused before anyone is asked.
+      const preview = await act(true);
+      if (!dryRun) {
+        await confirmOrAbort(opts, t('ar.credit_note.void.confirm', {
+          number: note.credit_note_number, amount: new Decimal(note.total_amount).toFixed(2), currency: note.currency_code, ...mirrorOf(preview),
+        }));
+      }
+      const result = dryRun ? preview : await act(false);
+
+      const p = deps.palette;
+      if (opts.json) {
+        render([{
+          credit_note_number: result.creditNoteNumber,
+          status: dryRun ? note.status : 'void',
+          mirror_entry: result.mirror?.entryNumber ?? null,
+          mirror_date: result.mirror?.date ?? null,
+          mirror_posted: result.mirror?.posted ?? false,
+          also_posted: result.followUps,
+          dry_run: dryRun,
+        }], { json: true });
+      } else {
+        const line = t('ar.credit_note.void.result', { mode: dryRun ? 'dry_run' : 'done', number: p.bold(result.creditNoteNumber), ...mirrorOf(result) });
+        process.stdout.write(`${dryRun ? '' : `${p.green('✔')} `}${line}\n`);
+        for (const e of result.followUps) {
+          process.stdout.write(`  ${t('ar.credit_note.void.also_posted', { entry: e.entryNumber, date: e.date, amount: e.amount })}\n`);
+        }
+      }
+      if (dryRun) process.stderr.write(p.dim(`${t('ap.payment.dry_run')}\n`));
+      if (opts.idempotencyKey) process.stderr.write(p.dim(`  ${t('ar.credit_note.void.key_not_needed')}\n`));
+    })
   );
 }

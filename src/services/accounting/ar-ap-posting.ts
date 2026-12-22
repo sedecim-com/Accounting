@@ -2439,8 +2439,8 @@ export const HELD_RESTITUTION_UNDONE_TAG = 'held_restitution_undone';
  * decision (A)). A reversal before the cashing, or of a receipt already
  * reversed, posts nothing: the cashing causes the whole marker, or its
  * mirror took out what it caused. Entity-scoped in the SQL.
- * CONTRACT: the ledger: `entry reverse` and `entry void` of such a note also
- * post this entry (`source_type` held_restitution_reversal).
+ * CONTRACT: the ledger: `credit-note void` of such a note also posts this
+ * entry (`source_type` held_restitution_reversal).
  *
  * MNE-001-1006 · The pair is what the note posted, summed: a note posted at
  * four decimals before MNE-001-862 part 1 (13.7931) is undone at 13.7931,

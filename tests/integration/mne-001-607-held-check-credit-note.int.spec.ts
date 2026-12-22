@@ -3,9 +3,9 @@ import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
-import { drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
+import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { createInvoice, issueInvoice } from '../../src/services/ar/invoice-service.js';
-import { createCreditNote, issueCreditNote, applyCreditNote } from '../../src/services/ar/credit-note-service.js';
+import { createCreditNote, issueCreditNote, applyCreditNote, voidCreditNote } from '../../src/services/ar/credit-note-service.js';
 import {
   recordCustomerPayment, unapplyCustomerPayment, applyCustomerPayment, reverseCustomerPayment,
 } from '../../src/services/payments/payment-service.js';
@@ -85,16 +85,17 @@ async function book(name: string): Promise<Book> {
 }
 
 /** Note N of 200.00 + 32.00 on `date`, applied to S; its entry's id. */
-async function note(b: Book, date: string): Promise<string> {
+async function note(b: Book, date: string, apply = true): Promise<{ id: string; entry: string }> {
   const cn = await createCreditNote({
     entity_id: b.f.entityId, customer_id: b.customerId, invoice_id: b.invoiceId, type: 'devolucion',
     credit_date: date, subtotal: '200.00', tax_amount: '32.00',
   }, b.f.userId);
   await issueCreditNote(b.f.entityId, cn.id, b.f.userId);
-  await applyCreditNote(b.f.entityId, cn.id, [{ invoiceId: b.invoiceId, amount: '232.00' }], b.f.userId);
-  return (await query<{ id: string }>(
-    'SELECT journal_entry_id AS id FROM credit_notes WHERE id = $1 AND entity_id = $2', [cn.id, b.f.entityId]
-  )).rows[0].id;
+  if (apply) await applyCreditNote(b.f.entityId, cn.id, [{ invoiceId: b.invoiceId, amount: '232.00' }], b.f.userId);
+  const { rows: [{ entry }] } = await query<{ entry: string }>(
+    'SELECT journal_entry_id AS entry FROM credit_notes WHERE id = $1 AND entity_id = $2', [cn.id, b.f.entityId]
+  );
+  return { id: cn.id, entry };
 }
 
 /** The bank credit of 06-01 that cashes the cheque. */
@@ -155,7 +156,7 @@ afterAll(async () => {
 describe('a credit note while the cheque is held', () => {
   it('N on 05-25 takes 32.00 from 2125; the cashing of 06-01 posts 2150 Dr 128.00 / 2120 Cr 128.00, and June ties out at 800.00 / 128.00', async () => {
     const b = await book('held');
-    const entry = await note(b, '2026-05-25');
+    const { entry } = await note(b, '2026-05-25');
     const lines = await linesOf(b, entry);
     expect(lines['2125']).toEqual(dr('32'));
     expect([lines['2120'], lines['2150']]).toEqual([undefined, undefined]);
@@ -199,10 +200,10 @@ describe('a credit note while the cheque is held', () => {
 });
 
 describe('a reversal undoes the adjustment', () => {
-  it('N reversed on 05-28, before the cashing: the cashing causes all 160.00 again', async () => {
+  it('N voided on 05-28, before the cashing: the cashing causes all 160.00 again', async () => {
     const b = await book('note reversed');
-    const entry = await note(b, '2026-05-25');
-    await reverseJournalEntry(entry, b.f.userId, { reason: 'CFDI cancelled', reversalDate: '2026-05-28' });
+    const { id } = await note(b, '2026-05-25', false);
+    await voidCreditNote(b.f.entityId, id, { reason: 'CFDI cancelled', date: '2026-05-28' }, b.f.userId);
     const cashed = await cash(b);
     expect(await linesOf(b, cashed.entryId!)).toEqual({ '2150': dr('160'), '2120': cr('160') });
     expect(await vat(b)).toEqual(['160.00', '160.00', '1000.00']);

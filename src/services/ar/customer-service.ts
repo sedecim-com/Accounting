@@ -239,10 +239,11 @@ export function amountDueAsOfSql(asOfParam: string, zoneParam: string): string {
 
 /**
  * Whether document `alias`, void today, was voided after `asOfParam`
- * (MNE-001-648): an invoice `i`, or a bill `b` (MNE-001-649). The document
- * keeps no day of its void; the ledger does: the reversal that annulled its
- * entry (`voidInvoice`, `voidBill`, a reversed opening; NIF B-1). One voided
- * before it was posted has no reversal and never was owed.
+ * (MNE-001-648): an invoice `i`, a bill `b` (MNE-001-649) or a credit note
+ * `cn` (MNE-001-1220). The document keeps no day of its void; the ledger does:
+ * the reversal that annulled its entry (`voidInvoice`, `voidBill`,
+ * `voidCreditNote`, a reversed opening; NIF B-1). One voided before it was
+ * posted has no reversal and never was owed.
  *
  * NOTE: a scalar subquery, not EXISTS: it stays two primary-key reads per
  * void document, where EXISTS can be planned as a hash over every entry.

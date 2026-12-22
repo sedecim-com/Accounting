@@ -249,8 +249,6 @@ export const EN = {
   // MNE-001-952: a document's entry is corrected by its document. {source} is the entry's source_type.
   'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR':
     'Entry {entry} belongs to a document ({source}): reversing or voiding it alone would move the ledger back while the document stays as it was, still counted by the DIOT and the IVA paper. Correct it through the document with mnemosine {command}, which reverses this entry with it. Nothing was written.',
-  'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR.credit_note_cost':
-    'Entry {entry} is the cost of the units a credit note brought back: reversing it alone would leave the units in the item and their cost out of the inventory account. Reverse the entry of the credit note itself; that takes the units back out and reverses this entry with it. Nothing was written.',
   'error.ASSET_CARD_NOT_REFRESHED':
     'Entry {entry} is a depreciation entry and its asset is not in this entity: the reversal was not posted',
   'error.ALREADY_VOID': 'Journal entry is already voided',
@@ -1718,7 +1716,7 @@ export const EN = {
   'inventory.return.exceeds': 'Line {line} of {invoice} ({item}) sold {sold} units and {left} are left to return, counting the notes still in draft: {quantity} is too many. Nothing was written.',
   'inventory.return.line': 'Line {line} ({item}): {quantity} units back in inventory at {cost}',
   'inventory.return.cost_posted': 'Cost of the units returned: entry {entry} of {date}, {amount}',
-  'inventory.void.units_returned': '{invoice} is not voided: {notes} already brought back units of its line {line} ({item}), and the void would bring them back again. Reverse the entry of that credit note first (mnemosine entry reverse), or return the rest with another credit note. Nothing was written.',
+  'inventory.void.units_returned': '{invoice} is not voided: {notes} already brought back units of its line {line} ({item}), and the void would bring them back again. Void that credit note first (mnemosine credit-note void), or return the rest with another credit note. Nothing was written.',
   'inventory.void.cost_reversed': 'Cost of sales reversed: entry {entry} of {date}, {amount}',
   'help.inventory.receipt.description': 'Receipts into inventory: the purchases of an item, from the bills that recognised them',
   'help.inventory.receipt.record.description': 'Receive into inventory a line of a posted bill that went to the item\'s inventory account; nothing is posted for it',
@@ -4784,7 +4782,7 @@ export const EN = {
   'policy.note_reversal_after_cashing_iva.question':
     'A credit note issued while a customer cheque was held is reversed after the bank cashed the cheque: in which month does the IVA paper count the IVA the note no longer restitutes?',
   'policy.note_reversal_after_cashing_iva.impact':
-    'Governs the IVA workpaper after `entry reverse` or `entry void` of such a note. Under either answer the ledger posts DR 2150 / CR 2120 for that IVA, dated with the reversal, or with the cashing when the reversal is dated before it. With "reversal_month" the paper counts it in the month of that entry, so every month ties out with the ledger and no month already declared moves. With "cashing_month" the paper reads the note as never issued and counts it in the month of the cashing; the tie-out names the amended return that month needs and the correction in the month of the reversal.',
+    'Governs the IVA workpaper after `credit-note void` of such a note. Under either answer the ledger posts DR 2150 / CR 2120 for that IVA, dated with the reversal, or with the cashing when the reversal is dated before it. With "reversal_month" the paper counts it in the month of that entry, so every month ties out with the ledger and no month already declared moves. With "cashing_month" the paper reads the note as never issued and counts it in the month of the cashing; the tie-out names the amended return that month needs and the correction in the month of the reversal.',
   'policy.note_reversal_after_cashing_iva.rationale':
     'LIVA art. 1-B and decision (A) on cash kept on account: the cash the note covered was owed back to the customer, not consideration, and the cancellation is the act that makes it consideration held on account again. The ledger dates that correction with the reversal (NIF B-1), and counting it there changes no month already declared and lowers none, the conservative option of ADR-0006. Reading the cancelled CFDI as never issued (CFF art. 29-A) is also accepted, and takes an amended return of the cashing\'s month (CFF art. 32).',
   'policy.note_reversal_after_cashing_iva.why':
@@ -5700,6 +5698,15 @@ export const EN = {
     'A credit note of {total} does not fit on invoice {invoice}: the invoice is for {invoiced}, the credit notes already on it total {credited}, and {left} is left to credit. A credit note never lowers an invoice by more than it has left. Nothing was written.',
   'credit_note.create.tax_required':
     'A credit note with no linked invoice needs its VAT stated (--tax, 0 when it carries none): with no invoice there is no proportion to take it from. Nothing was written.',
+  // ---- MNE-001-1220 · credit-note void: the refusals of `voidCreditNote` (#1695) ----
+  'credit_note.void.already_void': '{note} is already void. Nothing was written.',
+  /** `invoices`: each invoice with the amount the note took from it. */
+  'credit_note.void.applied':
+    '{note} is applied to {invoices}: that application is undone before the note is voided, and mnemosine has no command that undoes it yet. Nothing was written.',
+  'credit_note.void.cfdi_in_force':
+    '{note} carries CFDI {uuid}, which is not recorded as cancelled: it still supports the VAT it gives back (LIVA art. 7). Voiding the note here does not cancel it: cancel the CFDI before the SAT with its reason (CFF art. 29-A), record the cancellation with `cfdi status sync`, and then void the note. Nothing was written.',
+  'credit_note.void.date': 'The mirror of {note} is dated from {from}, the day of its entry, to {to}: {date} is outside. Nothing was written.',
+  'credit_note.void.race': '{note} changed while it was being voided; nothing was written.',
   'credit_note.create.vat_without_relation':
     'A credit note that gives back {vat} of VAT has to say which operation it lowers: link it to its invoice with --invoice <ref>, or name the original CFDI with --relates-to <uuid>. Without either, its VAT is 0. Nothing was written.',
   // MNE-001-489 (#692): why a received credit note waits for a person.
@@ -8958,6 +8965,13 @@ export const EN = {
   'ar.credit_note.apply.confirm': 'Apply {number} to {documents} in {entity}?',
   'ar.credit_note.apply.applied': '{number} applied',
   'ar.credit_note.apply.applied_detail': 'available {available} · note {status}',
+  /** `credit-note void`: the question and the receipt. `mirror` says what the ledger gets. */
+  'ar.credit_note.void.confirm':
+    'Void {number} ({amount} {currency})? {mirror, select, posted {The mirror of its entry is posted on {date}, and any units it returned leave inventory again.} standing {Its entry already has the mirror {entry}: none is posted.} other {It never reached the ledger: nothing is posted.}} This cannot be undone.',
+  'ar.credit_note.void.result':
+    '{mode, select, dry_run {Would void {number}} other {{number} voided}} · {mirror, select, posted {mirror {entry} dated {date}} standing {its entry already had the mirror {entry} of {date}; none was posted} other {it had never reached the ledger}}',
+  'ar.credit_note.void.also_posted': 'Also posted with it: entry {entry} of {date}, {amount}',
+  'ar.credit_note.void.key_not_needed': '--idempotency-key was not needed: a note that is already void is not voided again.',
   'ar.customer.list.balance_not_number': '--balance-gt must be a number; got "{value}".',
   'ar.customer.list.status_unknown': 'Unknown --status "{value}". A customer\'s lifecycle state is its credit state: {statuses}.',
   'ar.customer.show.point_in_time': '`{command}` is a point-in-time card: use --as-of for the reference date. For a date range, use `{range}`.',
@@ -11710,6 +11724,18 @@ export const EN = {
   'help.credit_note.apply.option.amount': 'amount for a single --invoice without an inline amount',
   'help.credit_note.apply.option.dry_run': 'run the real path and roll back',
   'help.credit_note.apply.option.json': 'JSON output',
+  'help.credit_note.void.description':
+    'Void a note with nothing applied: reverse its entry and its VAT, take back out the units it returned, and leave it void. Refuses one whose CFDI is not recorded cancelled',
+  'help.credit_note.void.argument.ref': 'credit note number or id',
+  'help.credit_note.void.option.date': 'date of the mirror (YYYY-MM-DD, default today); never before the note. An entry already reversed keeps the mirror it has',
+  'help.credit_note.void.option.json': 'JSON output',
+  'help.credit_note.void.footer':
+    'A note applied to an invoice is refused, and so is one whose CFDI is not recorded as cancelled: this cancels nothing before the SAT.\n' +
+    '\nExamples:\n' +
+    '  See the mirror it would post, writing nothing:\n' +
+    '    mnemosine credit-note void CN-2026-00007 --reason "Issued to the wrong customer" --dry-run\n' +
+    '  Void it with the mirror dated on the last day of July, still open:\n' +
+    '    mnemosine credit-note void CN-2026-00007 --reason "Issued to the wrong customer" --date 2026-07-31',
   'help.rep.description': 'Payment receipts (REP): what is missing one, and the parked ones to retry',
   'help.rep.missing.description': 'Payments and collections whose REP has not arrived or been issued',
   'help.rep.missing.list.description':

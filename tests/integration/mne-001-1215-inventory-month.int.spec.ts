@@ -3,10 +3,10 @@ import { Command } from 'commander';
 import { v4 as uuidv4 } from 'uuid';
 
 import { query, closeDatabase, withTenant } from '../../src/database/connection.js';
-import { createJournalEntry, drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
+import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import { softClosePeriod } from '../../src/services/accounting/period-close.js';
 import { approveBill, createBill } from '../../src/services/ap/bill-service.js';
-import { createCreditNote, issueCreditNote } from '../../src/services/ar/credit-note-service.js';
+import { createCreditNote, issueCreditNote, voidCreditNote } from '../../src/services/ar/credit-note-service.js';
 import { createInvoice, issueInvoice, voidInvoice } from '../../src/services/ar/invoice-service.js';
 import { recordInventoryCount } from '../../src/services/inventory/count-record.js';
 import { createInventoryItem } from '../../src/services/inventory/item-service.js';
@@ -317,17 +317,14 @@ describe('April, with March closed', () => {
   });
 });
 
-describe('a note reversed afterwards', () => {
+describe('a note voided afterwards', () => {
   it('brings nothing back: its units and their cost leave the return as they came', async () => {
     const april = { since: '2026-04-01', until: '2026-04-30' };
     const cost = async () => (await costOfSales(scope(), april)).map((r) => [r.item, r.units, r.returned, r.recosted, r.cost_of_sales].join(' '));
     const wrong = await giveBack('2026-04-10', sold.cups, '5');
     // 5 of the 50 sold, which cost 500.00, 40.00 and 30.00 of freight: 57.00.
     expect(await cost()).toEqual(['COFFEE -5.0000 -57.00 30.00 -27.00']);
-    const { rows: [entry] } = await query<{ id: string }>(
-      `SELECT id FROM journal_entries WHERE entity_id = $1 AND source_id = $2 AND source_type = 'credit_note'`, [f.entityId, wrong.id]
-    );
-    await reverseJournalEntry(entry.id, f.userId, { reason: 'La nota era de otro cliente' });
+    await voidCreditNote(f.entityId, wrong.id, { reason: 'La nota era de otro cliente' }, f.userId);
     expect(await cost()).toEqual(['COFFEE 0.0000 0.00 30.00 30.00']);
     const card = await showInventoryCard(scope(), 'COFFEE', { since: '2026-04-01' });
     expect(card.rows.filter((r) => r.document === wrong.number).map((r) => `${r.kind} ${r.value}`)).toEqual(['sale_return 57.00', 'reversal -57.00']);

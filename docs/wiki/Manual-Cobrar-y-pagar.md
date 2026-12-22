@@ -252,6 +252,15 @@ Los tipos son `devolucion`, `descuento`, `correccion` y `anticipo`. `issue` cont
 mnemosine credit-note list --open
 ```
 
+Una nota que no procedía se anula con su motivo, mientras no esté aplicada a una factura:
+
+```bash
+mnemosine credit-note void CN-2026-00007 --reason "La nota era de otro cliente" --dry-run
+mnemosine credit-note void CN-2026-00007 --reason "La nota era de otro cliente"
+```
+
+`void` reversa su póliza con su IVA, vuelve a sacar las unidades que regresó y la deja anulada, así que `ar reconcile` deja de contarla. El espejo lleva la fecha de hoy, o la de `--date`. Si la nota lleva CFDI, cancélalo antes ante el SAT y regístralo con `cfdi status sync`: anularla aquí no lo cancela. `entry reverse` ya no acepta la póliza de una nota; si alguien la reversó antes, `void` cierra la nota sin postear una segunda reversa.
+
 ---
 
 ## El ciclo del proveedor

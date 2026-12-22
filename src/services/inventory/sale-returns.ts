@@ -38,9 +38,9 @@ import type { InventoryScope } from './movement-ledger.js';
 //
 // UNITS COME BACK ONCE. An invoice with units a note already returned is not
 // voided: its void would bring them back again. The way out is to undo the note
-// first (`entry reverse` of the note's entry, the only door a note has), which
-// takes its units out again (`reverseNoteReturns`), or to return the rest with
-// another note. A note drafted before the void is refused at issue.
+// first (`credit-note void`, MNE-001-1220), which takes its units out again
+// (`reverseNoteReturns`), or to return the rest with another note. A note
+// drafted before the void is refused at issue.
 //
 // An invoice issued before part 6, or whose lines name no item, has no sale
 // movement: its void and its notes do what they did, after one read.
@@ -260,7 +260,7 @@ export async function reverseInvoiceCost(
 }
 
 /**
- * The reversal of a credit note's entry (`entry reverse`, `entry void`), in its
+ * The reversal of a credit note's entry (`credit-note void`), in its
  * transaction: the units the note brought back leave again, and the entry of
  * their cost is mirrored. Returns what it posted, for the caller to attest;
  * nothing when the note returned no units.

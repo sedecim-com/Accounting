@@ -378,7 +378,7 @@ mnemosine review
 - El gasto de una mercancía no se anula mientras un flete siga sobre su entrada. Se anula antes el del flete.
 - Una baja a valor neto de realización es por todo el artículo; no nombra un lote.
 - No hay almacenes: la existencia es una sola por artículo.
-- Una factura con unidades ya devueltas no se anula hasta reversar la póliza de la nota de crédito. Esa nota sigue contando como emitida en cuentas por cobrar, así que `ar reconcile` muestra su total como diferencia, y esa diferencia bloquea el cierre por omisión.
+- Una factura con unidades ya devueltas no se anula hasta anular la nota de crédito con `mnemosine credit-note void`, que reversa su póliza, vuelve a sacar las unidades y la saca de cuentas por cobrar. Una nota ya aplicada a una factura no se anula, y todavía no hay comando que deshaga su aplicación.
 
 Si la entidad no lleva artículos, los tres salen vacíos. Su inventario se ajusta una vez al año a un total contado, y ese ajuste no sale de estos comandos.
 

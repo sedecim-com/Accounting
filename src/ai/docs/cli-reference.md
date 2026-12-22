@@ -6004,6 +6004,10 @@ Commands:
                                  at their cost. Does not stamp
   apply|aplicar [options] <ref>  Apply an issued note to invoices; what is not
                                  applied stays as customer credit
+  void|anular [options] <ref>    Void a note with nothing applied: reverse its
+                                 entry and its VAT, take back out the units it
+                                 returned, and leave it void. Refuses one whose
+                                 CFDI is not recorded cancelled
   help [command]                 display help for command
 ```
 
@@ -6177,6 +6181,44 @@ Examples:
   mnemosine credit-note apply CN-2026-00007 --invoice "INV-2026-00042:5800.00"
   # Two invoices at once, run for real and rolled back, to check the arithmetic.
   mnemosine credit-note apply CN-2026-00007 --invoice "INV-2026-00042:3000.00" --invoice "INV-2026-00051:2800.00" --dry-run
+```
+
+### `mnemosine credit-note void` (alias: anular)
+
+```
+Usage: mnemosine credit-note void|anular [options] <ref>
+
+Void a note with nothing applied: reverse its entry and its VAT, take back out
+the units it returned, and leave it void. Refuses one whose CFDI is not recorded
+cancelled
+
+Arguments:
+  ref                      credit note number or id
+
+Options:
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  --date <date>            date of the mirror (YYYY-MM-DD, default today); never
+                           before the note. An entry already reversed keeps the
+                           mirror it has
+  --json                   JSON output
+  -y, --yes                skip the confirmation prompt
+  --dry-run                compute and show the full effect; write nothing and
+                           call nothing external
+  --idempotency-key <key>  not needed: this command already deduplicates on the
+                           state it writes; accepted and ignored
+  --reason <text>          justification recorded in the audit trail (required)
+  -h, --help               display help for command
+
+A note applied to an invoice is refused, and so is one whose CFDI is not recorded as cancelled: this cancels nothing before the SAT.
+
+Examples:
+  See the mirror it would post, writing nothing:
+    mnemosine credit-note void CN-2026-00007 --reason "Issued to the wrong customer" --dry-run
+  Void it with the mirror dated on the last day of July, still open:
+    mnemosine credit-note void CN-2026-00007 --reason "Issued to the wrong customer" --date 2026-07-31
 ```
 
 ## `mnemosine ar` (alias: cxc)

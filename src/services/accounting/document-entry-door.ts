@@ -19,18 +19,15 @@ import { AccountingError } from '../../utils/errors.js';
 // and the AP subledger's (the AP origins list in ap-controls.ts); a spec
 // keeps the three lists together.
 //
-// NOTE: `credit_note` is left out on purpose. An issued credit note has no
-// undo of its own (`credit-note` creates, issues and applies), and
-// `entry reverse` of its entry is the door MNE-001-612 built on: with the
-// mirror it posts the correction of a check whose cashing netted the note
-// (`followNoteReversal`). Refusing it would leave a cancelled note with no
-// correction at all.
+// MNE-001-1220: `credit_note` was left out while an issued note had no undo of
+// its own. `credit-note void` is that undo: the mirror, the correction of a
+// check whose cashing netted the note (`followNoteReversal`, MNE-001-612),
+// the units it returned, and the note at `void`, which `ar reconcile` reads.
 //
 // MNE-001-1208: `invoice_cost` is the invoice's second entry, and its void
-// reverses both. `credit_note_cost` is the cost of the units a note returned:
-// the note's entry reverses it, so its refusal names that entry, not a
-// document's command. Either one reversed alone would leave the inventory
-// account and the item subledger apart.
+// reverses both; `credit_note_cost`, the cost of the units a note returned, is
+// the note's. Either one reversed alone would leave the inventory account and
+// the item subledger apart.
 // ============================================================
 
 /** The command that corrects each document's entry, by `source_type`. */
@@ -46,7 +43,8 @@ export const DOCUMENT_ENTRY_COMMANDS: Readonly<Record<string, string>> = {
   vendor_application: 'payment unapply',
   vendor_unapplication: 'payment apply',
   vendor_credit_note: 'vendor-credit unapply',
-  credit_note_cost: 'entry reverse',
+  credit_note: 'credit-note void',
+  credit_note_cost: 'credit-note void',
 };
 
 /** The document command that owns an entry of this source, or null when the entry may be reversed alone. */
@@ -60,9 +58,7 @@ export function documentEntryRefusal(entry: { entry_number: string; source_type:
   const command = documentCommandOf(entry.source_type);
   if (!command) return null;
   return new AccountingError('DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR', {
-    key: entry.source_type === 'credit_note_cost'
-      ? 'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR.credit_note_cost'
-      : 'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR',
+    key: 'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR',
     params: { entry: entry.entry_number, source: String(entry.source_type), command },
   });
 }

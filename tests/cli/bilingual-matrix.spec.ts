@@ -290,7 +290,7 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   },
   // MNE-001-511: `cause` qualifies `receipt`, as `rate` qualifies `fx`.
   'receipt cause': { record: 'registrar' },
-  'credit-note': { create: 'crear', show: 'ver', list: 'listar', issue: 'emitir', apply: 'aplicar' },
+  'credit-note': { create: 'crear', show: 'ver', list: 'listar', issue: 'emitir', apply: 'aplicar', void: 'anular' },
   'vendor-credit': { unapply: 'desaplicar' },
   inventory: {
     item: 'articulo', opening: 'apertura', count: 'conteo', nrv: 'vnr', reconcile: 'conciliar',

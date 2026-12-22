@@ -8,9 +8,9 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import type { AgentContext } from '../../src/ai/context.js';
 import { ingestCfdiFiles } from '../../src/ai/ingest-service.js';
-import { drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
+import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { approveBill, createBill, voidBill } from '../../src/services/ap/bill-service.js';
-import { createCreditNote, issueCreditNote } from '../../src/services/ar/credit-note-service.js';
+import { createCreditNote, issueCreditNote, voidCreditNote } from '../../src/services/ar/credit-note-service.js';
 import { createInvoice, deleteDraftInvoice, issueInvoice, updateDraftInvoice, voidInvoice } from '../../src/services/ar/invoice-service.js';
 import { createInventoryItem, showInventoryItem } from '../../src/services/inventory/item-service.js';
 import { openInventoryItem } from '../../src/services/inventory/movement-writer.js';
@@ -279,7 +279,7 @@ describe('what goes back, goes back to its lot', () => {
     expect(issued.inventory?.costEntry?.amount).toBe('262500.00');
     expect(await lots('CAR-C')).toEqual(['1: 1.0000 / 250000.00', '2: 1.0000 / 262500.00']);
     expect((await sell(id, '2', '2026-03-26')).issued.inventory?.costEntry?.amount).toBe('262500.00');
-    const r = await refused(() => reverseJournalEntry(issued.journalEntry!.id, f.userId, { reason: 'la nota no procedía' }));
+    const r = await refused(() => voidCreditNote(f.entityId, note.id, { reason: 'la nota no procedía' }, f.userId));
     expect(r.code).toBe('INVENTORY_LOT_EXHAUSTED');
   });
 

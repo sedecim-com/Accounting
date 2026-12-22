@@ -4,7 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
-import { createCreditNote, issueCreditNote } from '../../src/services/ar/credit-note-service.js';
+import { createCreditNote, issueCreditNote, voidCreditNote } from '../../src/services/ar/credit-note-service.js';
 import { createInvoice, issueInvoice, voidInvoice } from '../../src/services/ar/invoice-service.js';
 import { createInventoryItem } from '../../src/services/inventory/item-service.js';
 import { openInventoryItem, recordInventoryMovements } from '../../src/services/inventory/movement-writer.js';
@@ -399,15 +399,15 @@ describe('an invoice whose units a note brought back', () => {
     expect(await cache(id)).toBe('160.0000 / 1760.00');
   });
 
-  it('the return\'s cost entry is not reversed alone; reversing the note\'s entry takes the units and their cost back', async () => {
+  it('the return\'s cost entry is not reversed alone; voiding the note takes the units and their cost back', async () => {
     const entries = (await query<{ id: string; source: string }>(
       'SELECT id, source_type AS source FROM journal_entries WHERE entity_id = $1 AND source_id = $2', [f.entityId, noteId]
     )).rows;
     const cost = entries.find((e) => e.source === 'credit_note_cost')!;
     const r = await refusal(reverseJournalEntry(cost.id, f.userId, { reason: 'a mano' }));
-    expect(r.key).toBe('error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR.credit_note_cost');
+    expect(r.key).toBe('error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR');
 
-    await reverseJournalEntry(entries.find((e) => e.source === 'credit_note')!.id, f.userId, { reason: 'La nota era de otro cliente' });
+    await voidCreditNote(f.entityId, noteId, { reason: 'La nota era de otro cliente' }, f.userId);
     expect(await sources(noteId)).toEqual(['credit_note 2026-04-01 reversed', 'credit_note_cost 2026-04-01 reversed']);
     expect((await movements(id)).at(-1)).toMatchObject({ row: `reversal ${TODAY} -10.0000 -110.00` });
     expect(await cache(id)).toBe('150.0000 / 1650.00');

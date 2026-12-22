@@ -192,8 +192,6 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.ALREADY_REVERSED': 'La póliza {entry} ya tiene reversión — revertirla otra vez corrompería los saldos',
   'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR':
     'La póliza {entry} es de un documento ({source}): reversarla o anularla sola regresaría el mayor con el documento intacto, y la DIOT y el papel del IVA lo seguirían contando. Corrígela desde el documento con mnemosine {command}, que reversa esta póliza junto con él. No se escribió nada.',
-  'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR.credit_note_cost':
-    'La póliza {entry} es el costo de las unidades que regresó una nota de crédito: reversarla sola dejaría las unidades en el artículo y su costo fuera de la cuenta de inventario. Reversa la póliza de la propia nota de crédito; eso vuelve a sacar las unidades y reversa esta póliza con ella. No se escribió nada.',
   'error.ASSET_CARD_NOT_REFRESHED':
     'La póliza {entry} es de depreciación y su activo no está en esta entidad: la reversión no se aplicó',
   'error.ALREADY_VOID': 'La póliza ya está anulada',
@@ -1467,7 +1465,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'inventory.return.exceeds': 'La línea {line} de {invoice} ({item}) vendió {sold} unidades y quedan {left} por devolver, contando las notas en borrador: {quantity} son demasiadas. No se escribió nada.',
   'inventory.return.line': 'Línea {line} ({item}): {quantity} unidades de regreso al inventario en {cost}',
   'inventory.return.cost_posted': 'Costo de las unidades devueltas: póliza {entry} del {date}, {amount}',
-  'inventory.void.units_returned': '{invoice} no se anula: {notes} ya regresó unidades de su línea {line} ({item}), y la anulación las regresaría otra vez. Reversa primero la póliza de esa nota de crédito (mnemosine entry reverse), o devuelve el resto con otra nota. No se escribió nada.',
+  'inventory.void.units_returned': '{invoice} no se anula: {notes} ya regresó unidades de su línea {line} ({item}), y la anulación las regresaría otra vez. Anula primero esa nota de crédito (mnemosine credit-note void), o devuelve el resto con otra nota. No se escribió nada.',
   'inventory.void.cost_reversed': 'Costo de ventas reversado: póliza {entry} del {date}, {amount}',
   'help.inventory.receipt.description': 'Entradas al inventario: las compras de un artículo, desde los gastos que las reconocieron',
   'help.inventory.receipt.record.description': 'Da entrada al inventario a una línea de un gasto posteado que fue a la cuenta de inventario del artículo; no se postea nada por ella',
@@ -4440,7 +4438,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.note_reversal_after_cashing_iva.question':
     'Una nota de crédito emitida mientras esperaba el cheque de un cliente se reversa después de que el banco lo cobró: ¿en qué mes cuenta el papel del IVA el IVA que la nota ya no restituye?',
   'policy.note_reversal_after_cashing_iva.impact':
-    'Gobierna el papel de trabajo del IVA después de `entry reverse` o `entry void` de esa nota. Con cualquiera de las dos respuestas el mayor postea DR 2150 / CR 2120 por ese IVA, con la fecha de la reversa, o con la del cobro cuando la reversa lleva una fecha anterior. Con "reversal_month" el papel lo cuenta en el mes de esa póliza, así que cada mes cuadra con el mayor y ningún mes ya declarado se mueve. Con "cashing_month" el papel lee la nota como nunca emitida y lo cuenta en el mes del cobro; el cotejo nombra la complementaria que ese mes necesita y la corrección en el mes de la reversa.',
+    'Gobierna el papel de trabajo del IVA después de `credit-note void` de esa nota. Con cualquiera de las dos respuestas el mayor postea DR 2150 / CR 2120 por ese IVA, con la fecha de la reversa, o con la del cobro cuando la reversa lleva una fecha anterior. Con "reversal_month" el papel lo cuenta en el mes de esa póliza, así que cada mes cuadra con el mayor y ningún mes ya declarado se mueve. Con "cashing_month" el papel lee la nota como nunca emitida y lo cuenta en el mes del cobro; el cotejo nombra la complementaria que ese mes necesita y la corrección en el mes de la reversa.',
   'policy.note_reversal_after_cashing_iva.rationale':
     'LIVA art. 1-B y la decisión (A) sobre el efectivo a cuenta: el efectivo que cubría la nota se le debía al cliente, no era contraprestación, y la cancelación es el acto que lo vuelve contraprestación guardada a cuenta. El mayor fecha esa corrección con la reversa (NIF B-1), y contarla ahí no cambia ningún mes ya declarado ni baja ninguno, la opción conservadora de ADR-0006. Leer el CFDI cancelado como nunca emitido (CFF art. 29-A) también se acepta, y pide una complementaria del mes del cobro (CFF art. 32).',
   'policy.note_reversal_after_cashing_iva.why':
@@ -5264,6 +5262,14 @@ export const ES: Record<keyof typeof EN, string> = {
     'Una nota de crédito de {total} no cabe en la factura {invoice}: la factura es por {invoiced}, las notas de crédito que ya tiene suman {credited} y le quedan {left} por acreditar. Una nota de crédito nunca baja una factura más de lo que le queda. No se escribió nada.',
   'credit_note.create.tax_required':
     'Una nota de crédito sin factura ligada necesita su IVA explícito (--tax, 0 si no lleva): sin factura no hay proporción de la cual tomarlo. No se escribió nada.',
+  // ---- MNE-001-1220 · credit-note void: the refusals of `voidCreditNote` (#1695) ----
+  'credit_note.void.already_void': '{note} ya está anulada. No se escribió nada.',
+  'credit_note.void.applied':
+    '{note} está aplicada a {invoices}: esa aplicación se deshace antes de anular la nota, y mnemosine todavía no tiene un comando que la deshaga. No se escribió nada.',
+  'credit_note.void.cfdi_in_force':
+    '{note} lleva el CFDI {uuid}, que no consta como cancelado: todavía ampara el IVA que restituye (LIVA art. 7). Anular aquí la nota no lo cancela: cancela el CFDI ante el SAT con su motivo (CFF art. 29-A), registra la cancelación con `cfdi status sync` y después anula la nota. No se escribió nada.',
+  'credit_note.void.date': 'El espejo de {note} lleva una fecha entre el {from}, el día de su póliza, y el {to}: {date} queda fuera. No se escribió nada.',
+  'credit_note.void.race': '{note} cambió mientras se anulaba; no se escribió nada.',
   'credit_note.create.vat_without_relation':
     'Una nota de crédito que devuelve {vat} de IVA tiene que decir qué operación baja: lígala a su factura con --invoice <ref>, o nombra el CFDI original con --relates-to <uuid>. Sin ninguna de las dos, su IVA es 0. No se escribió nada.',
   // MNE-001-489 (#692): why a received credit note waits for a person.
@@ -7976,6 +7982,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'ar.credit_note.apply.confirm': '¿Aplicar {number} a {documents} en {entity}?',
   'ar.credit_note.apply.applied': '{number} aplicada',
   'ar.credit_note.apply.applied_detail': 'disponible {available} · nota {status}',
+  'ar.credit_note.void.confirm':
+    '¿Anular {number} ({amount} {currency})? {mirror, select, posted {El espejo de su póliza se contabiliza el {date}, y las unidades que haya regresado vuelven a salir del inventario.} standing {Su póliza ya tiene el espejo {entry}: no se contabiliza otro.} other {Nunca llegó al mayor: no se contabiliza nada.}} Esto no se puede deshacer.',
+  'ar.credit_note.void.result':
+    '{mode, select, dry_run {Se anularía {number}} other {{number} anulada}} · {mirror, select, posted {espejo {entry} con fecha {date}} standing {su póliza ya tenía el espejo {entry} del {date}; no se contabilizó otro} other {nunca había llegado al mayor}}',
+  'ar.credit_note.void.also_posted': 'También contabilizada con ella: póliza {entry} del {date}, {amount}',
+  'ar.credit_note.void.key_not_needed': '--idempotency-key no hacía falta: una nota ya anulada no se anula otra vez.',
   'ar.customer.list.balance_not_number': '--balance-gt tiene que ser un número; llegó "{value}".',
   'ar.customer.list.status_unknown': '--status "{value}" desconocido. El estado de ciclo de vida de un cliente es su estado de crédito: {statuses}.',
   'ar.customer.show.point_in_time': '`{command}` es una ficha a una fecha: usa --as-of para la fecha de referencia. Para un rango de fechas, usa `{range}`.',
@@ -10671,6 +10683,18 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.credit_note.apply.option.amount': 'importe para una sola --invoice que no trae importe',
   'help.credit_note.apply.option.dry_run': 'recorre el camino real y lo revierte al final',
   'help.credit_note.apply.option.json': 'salida en JSON',
+  'help.credit_note.void.description':
+    'Anula una nota sin aplicar: reversa su póliza y su IVA, vuelve a sacar las unidades que regresó y la deja anulada. Se niega si su CFDI no consta cancelado',
+  'help.credit_note.void.argument.ref': 'número o id de la nota de crédito',
+  'help.credit_note.void.option.date': 'fecha del espejo (AAAA-MM-DD, por omisión hoy); nunca antes de la nota. Una póliza ya reversada conserva el espejo que tiene',
+  'help.credit_note.void.option.json': 'salida en JSON',
+  'help.credit_note.void.footer':
+    'Se niega con una nota aplicada a una factura y con una cuyo CFDI no consta cancelado: esto no cancela nada ante el SAT.\n' +
+    '\nEjemplos:\n' +
+    '  Ver el espejo que se postearía, sin escribir nada:\n' +
+    '    mnemosine credit-note void CN-2026-00007 --reason "La nota era de otro cliente" --dry-run\n' +
+    '  Anularla con el espejo en el último día de julio, todavía abierto:\n' +
+    '    mnemosine credit-note void CN-2026-00007 --reason "La nota era de otro cliente" --date 2026-07-31',
   'help.rep.description': 'Complementos de pago (REP): a qué le falta uno, y los aparcados por reintentar',
   'help.rep.missing.description': 'Pagos y cobros cuyo REP no ha llegado o no se ha emitido',
   'help.rep.missing.list.description':

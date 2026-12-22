@@ -402,17 +402,13 @@ describe('reverseJournalEntry · NIF B-1', () => {
     expect(cf.coincidencias(/INSERT INTO account_balances/)).toHaveLength(2);
   });
 
-  // MNE-001-612 · A credit note's reversal also posts what `followNoteReversal` returns, and both are attested after commit.
-  it('MNE-001-612 · a credit note\'s reversal posts its follow-up on the same client and attests the mirror and the pair', async () => {
-    followNoteReversal.mockResolvedValue([asientoFalso({ id: 'pair-1', status: 'posted' } as Partial<JournalEntry>)]);
-    const note = asientoFalso({ status: 'posted', source_type: 'credit_note' } as Partial<JournalEntry>);
-    const cf = (arnes.actual = reglasReversa(note));
-    const mirror = await reverseJournalEntry(ID.asiento, ID.usuario, { reversalDate: '2026-07-10' });
-    expect(followNoteReversal).toHaveBeenCalledTimes(1);
-    const [client, entry, passedMirror, user] = followNoteReversal.mock.calls[0] as [unknown, JournalEntry, JournalEntry, string];
-    expect([client, entry.id, passedMirror.id, user]).toEqual([cf.client, ID.asiento, mirror.id, ID.usuario]);
-    await drainAttestations(200);
-    expect(attest.mock.calls.map((c) => (c[0] as { journalEntryId: string }).journalEntryId)).toEqual([mirror.id, 'pair-1']);
+  it('MNE-001-1220 · a credit note\'s entry is refused naming `credit-note void`, and no follow-up is posted', async () => {
+    const cf = (arnes.actual = reglasReversa(asientoFalso({ status: 'posted', source_type: 'credit_note' } as Partial<JournalEntry>)));
+    await expect(reverseJournalEntry(ID.asiento, ID.usuario, { reversalDate: '2026-07-10' })).rejects.toMatchObject({
+      messageKey: { key: 'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR', params: { command: 'credit-note void' } },
+    });
+    expect(followNoteReversal).not.toHaveBeenCalled();
+    expect(cf.coincidencias(/INSERT INTO journal_entries/)).toHaveLength(0);
   });
 
   it('MNE-001-612 · an entry of any other source posts no follow-up and attests the mirror alone', async () => {
@@ -584,12 +580,12 @@ describe('voidJournalEntry · el estado void es solo para borradores', () => {
     expect(r.status).toBe('posted');
   });
 
-  // MNE-001-612 · `entry void` of a posted credit note reaches the same follow-up: voidJournalEntryInTx returns it and
-  // voidJournalEntry attests it with the mirror.
-  it('MNE-001-612 · voiding a posted credit note returns its follow-up and attests it with the mirror', async () => {
+  // MNE-001-612 · The core `credit-note void` calls posts what `followNoteReversal` returns, on its client, and returns it
+  // for `voidCreditNote` to attest with the mirror (MNE-001-1220).
+  it('MNE-001-612 · the core returns the follow-up of a posted credit note with its mirror, posted on the same client', async () => {
     followNoteReversal.mockResolvedValue([asientoFalso({ id: 'pair-2', status: 'posted' } as Partial<JournalEntry>)]);
     const note = asientoFalso({ status: 'posted', source_type: 'credit_note' } as Partial<JournalEntry>);
-    const rules = (): ClienteFalso => clienteFalso([
+    const inTx = clienteFalso([
       AUDITORIA,
       { cuando: /FOR UPDATE/, responde: { rows: [note] } },
       { cuando: /SELECT \* FROM journal_entry_lines WHERE journal_entry_id/, responde: { rows: LINEAS_BD } },
@@ -605,16 +601,9 @@ describe('voidJournalEntry · el estado void es solo para borradores', () => {
       { cuando: /SELECT \* FROM journal_entries WHERE id = \$1$/, responde: { rows: [note] } },
     ]);
 
-    const inTx = rules();
     const { reversal, followUps } = await voidJournalEntryInTx(inTx.client, ID.asiento, ID.usuario, 'CFDI cancelado');
     expect(followUps.map((f) => f.id)).toEqual(['pair-2']);
-    expect((followNoteReversal.mock.calls[0] as unknown[])[2]).toBe(reversal);
-
-    // The fake answers the mirror's re-read with the note's row, so the mirror attested carries the note's id here.
-    arnes.actual = rules();
-    await voidJournalEntry(ID.asiento, ID.usuario, 'CFDI cancelado');
-    await drainAttestations(200);
-    expect(attest.mock.calls.map((c) => (c[0] as { journalEntryId: string }).journalEntryId)).toEqual([ID.asiento, 'pair-2']);
+    expect(followNoteReversal.mock.calls).toEqual([[inTx.client, note, reversal, ID.usuario]]);
   });
 
   it("MNE-001-952 · a bill's entry is refused by key, naming `bill void`, before the core runs: nothing is written", async () => {
