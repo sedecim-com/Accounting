@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { leerCamt053 } from '../../../../src/services/banking/parsers/camt053.js';
-import { ValidationError } from '../../../../src/utils/errors.js';
+import { textIn, ValidationError, type KeyedText } from '../../../../src/utils/errors.js';
+
+/** The warnings of a read travel by key; what is asserted here is the English a reader gets. */
+const inEnglish = (warnings: KeyedText[]): string => warnings.map((w) => textIn(w, 'en')).join(' ');
 
 const ESPACIO = 'urn:iso:std:iso:20022:tech:xsd:camt.053.001.02';
 
@@ -116,7 +119,7 @@ describe('leerCamt053', () => {
     </Stmt>`);
     const extracto = leerCamt053(xml);
     expect(extracto.saldoInicial).toBe('900.00');
-    expect(extracto.avisos.join(' ')).toMatch(/se usó PRCD/);
+    expect(inEnglish(extracto.avisos)).toMatch(/PRCD was used/);
   });
 
   it('EXCLUYE lo no contabilizado: un PDNG rompería la cadena de saldos', () => {
@@ -134,8 +137,8 @@ describe('leerCamt053', () => {
     </Stmt>`);
     const extracto = leerCamt053(xml);
     expect(extracto.lineas).toHaveLength(0);
-    expect(extracto.avisos.join(' ')).toMatch(/PEND-1.*Sts=PDNG/);
-    expect(extracto.avisos.join(' ')).toMatch(/camt\.052/);
+    expect(inEnglish(extracto.avisos)).toMatch(/PEND-1.*Sts=PDNG/);
+    expect(inEnglish(extracto.avisos)).toMatch(/camt\.052/);
   });
 
   it('avisa del asiento por lote, cuyo detalle se colapsa en una sola línea', () => {
@@ -157,7 +160,7 @@ describe('leerCamt053', () => {
     </Stmt>`);
     const extracto = leerCamt053(xml);
     expect(extracto.lineas).toHaveLength(1);
-    expect(extracto.avisos.join(' ')).toMatch(/asiento por lote con 2 transacciones/);
+    expect(inEnglish(extracto.avisos)).toMatch(/batch entry with 2 transactions/);
   });
 
   it('lee el primero de varios estados y dice cuántos ignoró', () => {
@@ -165,18 +168,18 @@ describe('leerCamt053', () => {
     const dos = `<Stmt><Id>B</Id>${saldo('OPBD', '2.00', 'CRDT', '2026-01-01')}${saldo('CLBD', '2.00', 'CRDT', '2026-01-31')}</Stmt>`;
     const extracto = leerCamt053(documento(uno + dos));
     expect(extracto.numeroDeEstado).toBe('A');
-    expect(extracto.avisos.join(' ')).toMatch(/2 estados .*se ignoraron 1/);
+    expect(inEnglish(extracto.avisos)).toMatch(/2 statements .*1 ignored/);
   });
 
   it('se niega con un camt.054, que no trae saldos y no es un estado', () => {
     const xml = ESTADO.replace(ESPACIO, 'urn:iso:std:iso:20022:tech:xsd:camt.054.001.02');
     expect(() => leerCamt053(xml)).toThrow(ValidationError);
-    expect(() => leerCamt053(xml)).toThrow(/no es camt\.053/);
+    expect(() => leerCamt053(xml)).toThrow(/is not camt\.053/);
   });
 
   it('se niega con XML que no tiene <Stmt>, y con el archivo vacío', () => {
-    expect(() => leerCamt053('<Document><Otro/></Document>')).toThrow(/no es un camt\.053/);
-    expect(() => leerCamt053('')).toThrow(/vacío/);
+    expect(() => leerCamt053('<Document><Otro/></Document>')).toThrow(/it is not a camt\.053/);
+    expect(() => leerCamt053('')).toThrow(/is empty/);
   });
 
   it('se niega con XML mal formado en vez de devolver un extracto de cero líneas', () => {
@@ -195,8 +198,8 @@ describe('leerCamt053', () => {
     const extracto = leerCamt053(xml);
     expect(extracto.periodoInicio).toBe('2026-03-04');
     expect(extracto.periodoFin).toBe('2026-03-04');
-    expect(extracto.avisos.join(' ')).toMatch(/no declara periodo/);
-    expect(extracto.avisos.join(' ')).toMatch(/no trae saldo de apertura/);
+    expect(inEnglish(extracto.avisos)).toMatch(/declares no period/);
+    expect(inEnglish(extracto.avisos)).toMatch(/brings no opening balance/);
   });
 
   // Every accent below is a NUMERIC reference: `&amp;` is decoded even without

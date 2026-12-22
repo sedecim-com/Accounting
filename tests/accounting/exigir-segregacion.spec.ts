@@ -21,6 +21,8 @@ const { politica } = vi.hoisted(() => ({
   politica: { valor: 'off' as string, defined: true },
 }));
 
+vi.mock('../../src/database/connection.js', () => ({ query: vi.fn(), withTransaction: vi.fn(), currentTenant: vi.fn() }));
+
 vi.mock('../../src/services/policy/policy-service.js', () => ({
   getPolicy: vi.fn(async (_ctx: unknown, key: string) => ({
     key,
@@ -31,10 +33,13 @@ vi.mock('../../src/services/policy/policy-service.js', () => ({
   })),
 }));
 
-import { exigirSegregacion } from '../../src/services/accounting/posting.js';
+import { exigirSegregacion, importedEntrySegregation } from '../../src/services/accounting/posting.js';
 import { getPolicy } from '../../src/services/policy/policy-service.js';
+import { query } from '../../src/database/connection.js';
+import { clienteFalso } from '../helpers/fake-pg.js';
 
 const mockGetPolicy = getPolicy as unknown as Mock;
+const poolQuery = query as unknown as Mock;
 
 const ARGS = {
   tenantId: 'tenant-1',
@@ -117,4 +122,55 @@ describe('exigirSegregacion', () => {
       await expect(exigirSegregacion(ARGS)).resolves.toBeNull();
     }
   );
+});
+
+// MNE-001-1186 · the undo of ONE imported entry asks the same lock, with the
+// importer of its batch: a fact the entry does not carry.
+describe('importedEntrySegregation', () => {
+  const ENTRY = { entry_number: 'JE-2026-00007', entity_id: 'entidad-1', source_type: 'import_batch', source_id: 'row-1' };
+  const origin = (rows: unknown[]) => clienteFalso([{ cuando: /FROM journal_entry_import_rows r/, responde: { rows } }]);
+  const ANAS = [{ batch_id: 'batch-1', importer: 'ana' }];
+
+  beforeEach(() => {
+    politica.valor = 'exigir';
+    mockGetPolicy.mockClear();
+    poolQuery.mockReset();
+  });
+
+  it('refuses the importer by key, naming the entry and its batch, and reads inside the tenant and the entity', async () => {
+    const cf = origin(ANAS);
+    await expect(importedEntrySegregation(cf.client, 'tenant-1', ENTRY, 'ana')).rejects.toMatchObject({
+      code: 'SOD_QUIEN_CREA_NO_POSTEA',
+      statusCode: 422,
+      messageKey: { key: 'error.SOD_QUIEN_CREA_NO_POSTEA.imported_entry', params: { entry: 'JE-2026-00007', batch: 'batch-1' } },
+    });
+    const [read] = cf.coincidencias(/FROM journal_entry_import_rows r/);
+    expect(read.params).toEqual(['row-1', 'tenant-1', 'entidad-1']);
+  });
+
+  it('lets anybody else through without reading the policy', async () => {
+    await expect(importedEntrySegregation(origin(ANAS).client, 'tenant-1', ENTRY, 'beto')).resolves.toBeNull();
+    expect(mockGetPolicy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a manual entry', { ...ENTRY, source_type: null, source_id: null }],
+    ["another engine's entry", { ...ENTRY, source_type: 'bank_fee' }],
+    ['an import that names no row', { ...ENTRY, source_id: null }],
+  ])('%s asks nothing', async (_what, entry) => {
+    const cf = origin(ANAS);
+    await expect(importedEntrySegregation(cf.client, 'tenant-1', entry, 'ana')).resolves.toBeNull();
+    expect(cf.coincidencias(/./)).toHaveLength(0);
+  });
+
+  it('an entry whose staged row is gone has no importer to ask for', async () => {
+    await expect(importedEntrySegregation(origin([]).client, 'tenant-1', ENTRY, 'ana')).resolves.toBeNull();
+  });
+
+  it('without a client it reads through the pool, and `alertar` returns the note', async () => {
+    politica.valor = 'alertar';
+    poolQuery.mockResolvedValue({ rows: ANAS });
+    await expect(importedEntrySegregation(null, 'tenant-1', ENTRY, 'ana')).resolves.toMatch(/^SoD: /);
+    expect(poolQuery).toHaveBeenCalledTimes(1);
+  });
 });
