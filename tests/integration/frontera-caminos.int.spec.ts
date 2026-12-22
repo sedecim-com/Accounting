@@ -486,6 +486,10 @@ describe('camino 5 — una línea contra la cuenta de otra entidad', () => {
 
     const normaliza = (e: string[]) => e.map((m) => m.replace(ajena, 'ID').replace(inventada, 'ID'));
     expect(normaliza(conAjena.errors)).toEqual(normaliza(conInventada.errors));
+    // #395, option B of the owner: one text for both, and it says where the
+    // account is missing, which is what helps whoever pasted the UUID of a
+    // sister entity. It names neither the other entity nor its account's code.
+    expect(normaliza(conAjena.errors)).toEqual(['Line 2: Account ID does not exist in this entity']);
   });
 
   it('las advertencias NIF tampoco citan el código de cuenta ajeno', async () => {
@@ -508,7 +512,7 @@ describe('camino 5 — una línea contra la cuenta de otra entidad', () => {
     ]);
     // Puede traer advertencias NIF; lo que importa es que no las rechace por
     // «cuenta no encontrada».
-    expect(r.errors.filter((e) => /not found/.test(e))).toEqual([]);
+    expect(r.errors.filter((e) => /does not exist in this entity/.test(e))).toEqual([]);
   });
 });
 

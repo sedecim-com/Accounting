@@ -118,7 +118,7 @@ A *(closed)* lane has no baseline: its ceiling is its target, and `--check` refu
 | `src-spanish-comment-lines` | comment lines written in Spanish under src/ | per file | 0 |
 | `docs-english-pages-untwinned` | docs/ and root pages published in English with no .es.md twin | per file | 0 |
 | `docs-spanish-twins-stale` | docs/ and root Spanish twins whose source_sha no longer matches the original | 0 | 0 |
-| `untagged-comment-markers` | TODO, FIXME, XXX and HACK comments with no issue under src/, tests/ and scripts/ | per file | 0 |
+| `untagged-comment-markers` | TODO, FIXME, XXX and HACK comments with no issue under src/, tests/ and scripts/ | 0 | 0 |
 | `help-descriptions-without-key` | CLI help descriptions (commands, options, arguments) not rendered from a catalog key, by family *(closed)* | 0 | 0 |
 | `cli-user-strings-without-key` | English run-time strings printed from src/cli/ without a catalog key, per file | per file | 0 |
 | `help-examples-without-key` | CLI help Examples blocks written in src/cli/ instead of drawn from a catalog key, per file | per file | 0 |
