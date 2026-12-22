@@ -4,7 +4,7 @@ import {
   planCorrections,
   type StoredCorrectionTarget,
 } from '../../../src/services/banking/statement-corrections.js';
-import { ConflictError } from '../../../src/utils/errors.js';
+import { ConflictError, textIn } from '../../../src/utils/errors.js';
 
 // ============================================================
 // MNE-001-1155 (#124) · a bank's correction (OFX CORRECTACTION REPLACE or
@@ -63,7 +63,7 @@ describe('planCorrections · in the same file', () => {
     ]);
     expect(plan.stored).toEqual([]);
     expect(plan.warnings).toHaveLength(1);
-    expect(plan.warnings[0]).toMatch(/^Line 27: .*P1/);
+    expect(textIn(plan.warnings[0], 'en')).toMatch(/^Line 27: .*P1/);
   });
 
   it('a movement and its DELETE leave neither, wherever the correction comes in the file', () => {
@@ -86,7 +86,7 @@ describe('planCorrections · a movement already stored', () => {
       [12, 'REPLACE', 'row-D1', 'D2'],
       [19, 'DELETE', 'row-Q1', 'Q1X'],
     ]);
-    expect(plan.warnings.join(' ')).toMatch(/stmt-earlier/);
+    expect(plan.warnings.map((w) => textIn(w, 'en')).join(' ')).toMatch(/stmt-earlier/);
   });
 
   it('refuses by key, naming the FITID, when the movement it corrects is reconciled', () => {
@@ -129,7 +129,7 @@ describe('planCorrections · a FITID that is nowhere', () => {
     );
     expect(plan.lines.map((l) => l.referencia)).toEqual(['Z2']);
     expect(plan.warnings).toHaveLength(2);
-    expect(plan.warnings[0]).toMatch(/^Line 5: .*Z1/);
-    expect(plan.warnings[1]).toMatch(/^Line 9: .*Y1/);
+    expect(textIn(plan.warnings[0], 'en')).toMatch(/^Line 5: .*Z1/);
+    expect(textIn(plan.warnings[1], 'en')).toMatch(/^Line 9: .*Y1/);
   });
 });
