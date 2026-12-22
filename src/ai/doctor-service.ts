@@ -2,6 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { checkSoDViolations } from '../api/rest/middleware/auth.js';
 import { query, withTenant } from '../database/connection.js';
+import {
+  CI_COLLATION, CI_COLLATION_STAND_IN, COLLATION_COLUMNS, readCollation, type CollationRow,
+} from '../database/ci-collation.js';
 import { REQUIRED_BUCKETS } from '../services/payroll/common/payroll-account-mapping-seed.js';
 import { sqlFiscalJurisdiction, sqlKeepsMexicanBooks } from '../services/jurisdiction/jurisdiction.js';
 import { LEGAL_PARAMETER_READERS } from '../services/jurisdiction/legal-parameter-readers.js';
@@ -90,6 +93,7 @@ export interface CheckResult {
  */
 export const CHECK_IDENTITIES = {
   database: { id: 'database-connection', get name(): string { return t('doctor.check.database_connection'); } },
+  textOrder: { id: 'database-text-collation', get name(): string { return t('doctor.check.database_text_collation'); } },
   migrations: { id: 'migrations-applied', get name(): string { return t('doctor.check.migrations_applied'); } },
   entities: { id: 'active-legal-entities', get name(): string { return t('doctor.check.active_legal_entities'); } },
   accountRoles: { id: 'account-roles-seeded', get name(): string { return t('doctor.check.account_roles_seeded'); } },
@@ -142,6 +146,7 @@ export async function runDoctor(deps: DoctorDeps = {}): Promise<DoctorReport> {
   checks.push(await checkDatabase());
   // Without a database the remaining checks mean nothing.
   if (checks[0].level !== 'fail') {
+    checks.push(await checkTextOrder());
     checks.push(await checkMigrations(deps));
     checks.push(await checkEntities());
     checks.push(await checkAccountRoles());
@@ -195,6 +200,42 @@ export async function checkDatabase(): Promise<CheckResult> {
       fix: t('doctor.database.fix', { command: 'docker compose up -d postgres' }),
     };
   }
+}
+
+/**
+ * MNE-001-786 · whether the database sorts text by the collation a deployment
+ * declares (docs/RUNBOOK.md): en_US.utf8, or its ICU stand-in. It only reads;
+ * the order is fixed when a database is created.
+ *
+ * NOTE: a warning at most. The books are the same in any order; what moves is
+ * a list ordered by text. The stand-in is `ok` and says where it differs: it
+ * is what docker-compose.yml creates, and there is nothing to remedy.
+ */
+export async function checkTextOrder(): Promise<CheckResult> {
+  // The name is not enough: a C library may take LANG=en_US.utf8 and still
+  // compare bytes, as the postgres:15-alpine image is said to do (#984). So the
+  // database is also asked to compare: by byte, «B» goes before «a».
+  const r = await query<CollationRow & { linguistic: boolean }>(
+    `SELECT ${COLLATION_COLUMNS}, 'a' < 'B' AS linguistic
+       FROM pg_database d WHERE d.datname = current_database()`
+  );
+  const { order, name } = readCollation(r.rows[0]);
+  const says = { name, declared: CI_COLLATION, standIn: CI_COLLATION_STAND_IN };
+
+  if (order === 'stand-in') {
+    return { ...CHECK_IDENTITIES.textOrder, level: 'ok', detail: t('doctor.text_order.stand_in', says) };
+  }
+  if (order === 'ci' && r.rows[0].linguistic) {
+    return { ...CHECK_IDENTITIES.textOrder, level: 'ok', detail: t('doctor.text_order.declared', says) };
+  }
+  return {
+    ...CHECK_IDENTITIES.textOrder,
+    level: 'warn',
+    detail: order === 'ci' ? t('doctor.text_order.by_byte', says) : t('doctor.text_order.other', says),
+    fix: t('doctor.text_order.fix', {
+      clause: `TEMPLATE template0 LOCALE_PROVIDER icu ICU_LOCALE '${CI_COLLATION_STAND_IN}'`,
+    }),
+  };
 }
 
 export async function checkMigrations(deps: DoctorDeps): Promise<CheckResult> {
