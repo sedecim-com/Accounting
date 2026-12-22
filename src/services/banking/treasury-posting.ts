@@ -18,7 +18,7 @@ import { resolverCuentaBancaria } from './bank-statement-service.js';
 import { rangoDelPeriodo } from './reconciliation-service.js';
 import { functionalCurrencyOf, resolverTipoCambio } from '../accounting/moneda-origen.js';
 import { realisedDifferenceLine, reclassPairLines, type JeLine, type ReleasedVat } from '../accounting/ar-ap-posting.js';
-import { DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion.js';
+import { atMinorUnit, DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion.js';
 import { queryFeeVatParked } from '../reporting/report-service.js';
 import { advanceBackOnAccount, heldIepsLeft, keptOnAccount, shareBy, storedAdvanceTreatment } from '../payments/customer-advance.js';
 
@@ -2054,9 +2054,13 @@ async function vatHeldByVendorCheck(
       [paymentId, share.documentId, entityId, cashedOn]
     );
     const stored = live.rows.reduce((s, r) => s.plus(r.stored ?? '0'), new Decimal(0));
+    // MNE-001-1006 · The share is in cents (MNE-001-862 part 2d), and a row
+    // that released before part 1 stored four decimals (68.9655 against 68.97):
+    // what is held is cut down to the cent, never released past what 1135
+    // holds, and the fraction stays there for `ledger subcent correct`.
     const held = live.rows.some((r) => r.stored === null)
       ? new Decimal(0)
-      : new Decimal(share.amount).minus(stored);
+      : atMinorUnit(new Decimal(share.amount).minus(stored), 'down');
     if (live.rows.length === 0 || held.lessThanOrEqualTo(0)) {
       alreadyCredited = true;
       continue;
@@ -2768,7 +2772,14 @@ async function pendingRelease(
   // nothing for (`defer_to_cashing`): the share each one releases below
   // causes it, so the advance's own leaves 2150 only for the rest.
   const deferred = functional ? await deferredAdvanceIva(client, entityId, receipt.id) : new Decimal(0);
-  const advance = functional ? Decimal.max(new Decimal(receipt.advance_iva ?? '0').plus(back).minus(deferred), 0) : new Decimal(0);
+  // MNE-001-1006 · Each figure this cashing moves is cut down to the cent: the
+  // shares are cents (MNE-001-862 part 2e), but a row or a receipt written
+  // before part 1 stored four decimals (53.3379 against a share of 53.34), and
+  // the ledger refuses the fraction. What is cut stays in 2125 or 2150 for
+  // `ledger subcent correct` (MNE-001-863); nothing is caused past what is held.
+  const advance = functional
+    ? atMinorUnit(Decimal.max(new Decimal(receipt.advance_iva ?? '0').plus(back).minus(deferred), 0), 'down')
+    : new Decimal(0);
   const rates = functional ? undefined : await documentRates(client, 'issued', entityId, receipt.id);
   const shares = cashBasis ? await ivaReclassificationsFor(client, 'issued', entityId, receipt.id, rates) : [];
   const iepsShares = cashBasis ? await iepsCausedByReceipt(client, entityId, receipt.id) : [];
@@ -2793,7 +2804,7 @@ async function pendingRelease(
     const rows = rowsOf(share.documentId);
     if (rows.length === 0 || rows.some((row) => row.stored === null)) continue;
     const stored = rows.reduce((sum, row) => sum.plus(row.stored as string), new Decimal(0));
-    const due = new Decimal(share.amount).minus(stored);
+    const due = atMinorUnit(new Decimal(share.amount).minus(stored), 'down');
     if (!due.greaterThan(0)) continue;
     const parts = partsByDay(due, rows, cashedOn, true);
     // #1501 · split over days, each part's IVA in the invoice's currency is the same split of the whole's.
@@ -2812,7 +2823,7 @@ async function pendingRelease(
   const total = releases.reduce((sum, r) => sum.plus(r.amount), advance);
   const ieps: DatedIepsMove[] = [];
   for (const share of iepsShares) {
-    const due = new Decimal(share.amount).minus(await iepsMovedForInvoice(client, entityId, share.invoiceId, receipt.id));
+    const due = atMinorUnit(new Decimal(share.amount).minus(await iepsMovedForInvoice(client, entityId, share.invoiceId, receipt.id)), 'down');
     if (!due.greaterThan(0)) continue;
     for (const { date, amount } of partsByDay(due, rowsOf(share.invoiceId), cashedOn, false)) {
       ieps.push({ ...share, amount: amount.toFixed(ESCALA), date });

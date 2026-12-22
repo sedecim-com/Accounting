@@ -2,7 +2,7 @@
 
 Esta página instala mnemosine desde cero y termina con un asiento real posteado al mayor. Es deliberadamente más larga que el arranque rápido del [README](https://github.com/sedecim-com/Accounting/blob/main/README.md): aquí se explica qué hace cada paso y qué se rompe si se salta.
 
-Si ya lo tienes corriendo y algo falla, vete a [[Solucion-de-problemas]].
+Si ya lo tienes corriendo y algo falla, vete a [[Solucion-de-problemas]]. Para instalar una versión en el equipo de un despacho, en modo de producción, sigue [[Production-install.es]].
 
 ---
 

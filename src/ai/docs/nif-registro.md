@@ -746,10 +746,22 @@ categorías sin RIF (IN7-IN8), con subtotales mínimos (52.7.1); la utilidad de
 operación, opcional hoy según el corpus, pasa a ser obligatoria.
 
 **Lo que este sistema presenta hoy.** `getIncomeStatement`
-(src/services/reporting/report-service.ts) devuelve dos bloques, ingresos y
-gastos, y la utilidad neta: no clasifica por función ni por naturaleza, no
-tiene categorías, subtotales ni ORI. La estructura de la B-3 es de la
-MNE-001-870, que lee esta sección. El texto por omisión de
+(src/services/reporting/report-service.ts) devuelve los dos bloques de
+siempre, ingresos y gastos, con la misma utilidad neta, y además los niveles
+que esta sección sostiene (MNE-001-870, parte 1;
+src/services/reporting/income-statement-levels.ts): por función, la opción de
+omisión de la clave `income_statement_classification`, el costo de ventas
+aparte y la utilidad bruta (52.2.15-52.2.16); por naturaleza, sin costo de
+ventas ni utilidad bruta (52.2.16); en los dos, la utilidad de operación con
+los otros ingresos y gastos dentro (52.2.7, 52.7.2), el resultado de
+financiamiento fuera de ella (el RIF de la vigente; la categoría de
+financiamiento de la nueva, IN8 y 52.4), la utilidad antes de impuestos a la
+utilidad (52.7.5) y la neta (52.7.7). Una cuenta está en el resultado de
+financiamiento cuando lo dice (`account set <código>
+income-statement-category=financing`, migración 398); la 6300 sembrada nace
+marcada. Qué partidas lleva el RIF de la B-3 vigente (intereses,
+fluctuaciones, REPOMO) no se leyó en fuente abierta: ninguna otra cuenta se
+marca sola. El ORI y la presentación en uno o dos estados son la parte 2. El texto por omisión de
 `received_credit_note_cost` sigue sin citar la NIF B-3: el único párrafo leído
 que pone el costo de ventas aparte de los gastos (52.2.15) es del proyecto de
 la nueva B-3, no de la vigente.
