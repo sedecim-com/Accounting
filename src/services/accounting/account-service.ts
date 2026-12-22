@@ -21,7 +21,8 @@ import type {
   ResultadoValidacionAgrupador,
 } from './sat-agrupadores.js';
 import {
-  CASH_FLOW_ACTIVITIES, IVA_CREDIT_DESTINATIONS, type Account, type CashFlowActivity, type IvaCreditDestination,
+  CASH_FLOW_ACTIVITIES, IVA_CREDIT_DESTINATIONS, INCOME_STATEMENT_CATEGORIES, type Account, type CashFlowActivity,
+  type IncomeStatementCategory, type IvaCreditDestination,
 } from '../../types/index.js';
 
 // ============================================================
@@ -589,6 +590,11 @@ export interface GovernanceFlags {
    */
   cash_flow_activity?: CashFlowActivity | null;
   /**
+   * MNE-001-870: `financing` presents the account in the financing result of
+   * the income statement; null clears it, back to its fs_category.
+   */
+  income_statement_category?: IncomeStatementCategory | null;
+  /**
    * Decision review #1516: which acts the expense on this account serves (LIVA
    * art. 5o. fr. V inc. a, b, c); null clears it, read as mixed.
    */
@@ -637,6 +643,9 @@ export async function assertEntityAdministrator(
  */
 const ACTIVITY_TYPES: ReadonlySet<string> = new Set(['asset', 'liability', 'contra_liability']);
 
+/** MNE-001-870: the account types the income statement reads. */
+const INCOME_STATEMENT_TYPES: ReadonlySet<string> = new Set(['revenue', 'expense']);
+
 /** The account types a monetary item can be: the balance sheet's, assets and liabilities with their contras. */
 const MONETARY_TYPES: ReadonlySet<string> = new Set(['asset', 'liability', 'contra_asset', 'contra_liability']);
 
@@ -649,7 +658,7 @@ export async function setAccountGovernance(
   const keys = Object.keys(flags) as (keyof GovernanceFlags)[];
   if (keys.length === 0) {
     throw new ValidationError(
-      'Ninguna bandera de gobierno dada. Una de: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, iva-credit.'
+      'Ninguna bandera de gobierno dada. Una de: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, income-statement-category, iva-credit.'
     );
   }
   if (flags.currency_code != null && !/^[A-Z]{3}$/.test(flags.currency_code)) {
@@ -659,6 +668,13 @@ export async function setAccountGovernance(
     throw new ValidationError({
       key: 'error.VALIDATION_ERROR.account_cash_flow_activity_unknown',
       params: { value: String(flags.cash_flow_activity), known: CASH_FLOW_ACTIVITIES.join(', ') },
+    });
+  }
+  const category = flags.income_statement_category;
+  if (category != null && !(INCOME_STATEMENT_CATEGORIES as readonly string[]).includes(category)) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.account_income_statement_category_unknown',
+      params: { value: String(category), known: INCOME_STATEMENT_CATEGORIES.join(', ') },
     });
   }
   const destination = flags.iva_credit_destination;
@@ -716,6 +732,14 @@ export async function setAccountGovernance(
     if (flags.cash_flow_activity != null && !ACTIVITY_TYPES.has(cuenta.account_type)) {
       throw new ValidationError({
         key: 'error.VALIDATION_ERROR.account_cash_flow_activity_not_balance_sheet',
+        params: { code: cuenta.code, type: cuenta.account_type },
+      });
+    }
+
+    // MNE-001-870: only an account of the income statement has a place in its levels.
+    if (category != null && !INCOME_STATEMENT_TYPES.has(cuenta.account_type)) {
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.account_income_statement_category_not_income',
         params: { code: cuenta.code, type: cuenta.account_type },
       });
     }
