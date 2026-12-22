@@ -92,7 +92,7 @@ describe('E4.2 single-report-query-layer sees a balance copy inside a SUM(CASE â
     expect(r.detalle).not.toContain(FILE);
   });
 
-  it('lists customer-advance.ts, whose sums of the ledger are both conditional', async () => {
+  it('lists customer-advance.ts, whose only sum of the ledger is conditional', async () => {
     const r = await criterion!.evaluar();
     expect(r.detalle).toContain('src/services/payments/customer-advance.ts');
   });
