@@ -151,7 +151,7 @@ El guion es idempotente y está pensado para reejecutarse: sirve tanto sobre un 
 
 Un detalle que el propio archivo documenta como cicatriz: el `GRANT ... ON ALL TABLES` dice **todas** y lo dice en serio, así que reprovisionar sobre una base migrada le devolvía a la aplicación `UPDATE` y `DELETE` sobre `audit_log` y sobre la bitácora de accesos a la e.firma, deshaciendo en silencio lo que dos migraciones habían revocado. Hoy un bloque posterior vuelve a revocar esas dos tablas de sólo agregar, y un criterio de `plan:status` compara esa lista contra la de `rls-policies.sql` y falla si divergen.
 
-**Orden correcto:** provisionar roles → migrar. Al revés, el bucle de `GRANT` de `rls-policies.sql` no encuentra a quién otorgar y sale sin hacer nada.
+**Orden correcto:** provisionar roles → migrar. Al revés, el bucle de `GRANT` de `rls-policies.sql` no encuentra a quién otorgar y sale sin hacer nada. Si ya migraste con otro rol, corre el guion después: pasa a `mnemosine_owner` las tablas, las vistas y las funciones, y la siguiente migración ya puede cambiarlas.
 
 ---
 

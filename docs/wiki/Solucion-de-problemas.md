@@ -165,6 +165,13 @@ export MIGRATION_DATABASE_URL=postgresql://mnemosine_owner:...@localhost:5432/mn
 npm run migrate
 ```
 
+**Si el error es «must be owner of function …».** La base se migró primero con otro
+rol (el administrador, casi siempre) y sus funciones siguen siendo suyas:
+Postgres sólo deja borrar o sustituir una función a su dueño. Vuelve a correr
+`scripts/provision-roles.sql`, que las pasa a `mnemosine_owner`, con las mismas
+contraseñas que ya tienes en `.env`, porque el guion las fija; después,
+`npm run migrate`. La migración que falló no dejó nada a medias.
+
 **Si el error es «números de migración duplicados».** No es un bug: es la guarda
 `assertNumeracionUnica`, que rechaza cualquier prefijo repetido y te dice cuál es
 el siguiente número libre. Hay cuatro duplicados históricos tolerados —012, 014,

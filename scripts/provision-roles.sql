@@ -157,6 +157,35 @@ BEGIN
   RAISE NOTICE 'objetos reasignados a mnemosine_owner: % (omitidos: %)', moved, skipped;
 END $$;
 
+-- The functions go to the operator too (MNE-001-387). Only the owner of a
+-- function may drop it or replace it, and the migrations do both: on a database
+-- migrated by another role before this script ran, 042 and 084 (DROP FUNCTION)
+-- and 069 (CREATE OR REPLACE) fail with «must be owner of function». The remedy
+-- for such a database is to run this script again, and then the migrations; an
+-- applied migration is never edited.
+-- The functions of an extension stay with whoever installed it. No error is
+-- swallowed: a function left behind stops the next upgrade halfway.
+DO $$
+DECLARE
+  f     record;
+  moved int := 0;
+BEGIN
+  FOR f IN
+    SELECT p.oid::regprocedure AS signature
+      FROM pg_proc p
+     WHERE p.pronamespace = 'public'::regnamespace
+       AND p.proowner <> 'mnemosine_owner'::regrole
+       AND NOT EXISTS (SELECT 1 FROM pg_depend d
+                        WHERE d.classid = 'pg_proc'::regclass
+                          AND d.objid = p.oid
+                          AND d.deptype = 'e')
+  LOOP
+    EXECUTE format('ALTER ROUTINE %s OWNER TO mnemosine_owner', f.signature);
+    moved := moved + 1;
+  END LOOP;
+  RAISE NOTICE 'functions given to mnemosine_owner: %', moved;
+END $$;
+
 -- ── 5. Verificación ──
 SELECT rolname,
        rolsuper    AS es_superusuario,
