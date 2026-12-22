@@ -154,6 +154,8 @@ export const ES: Record<keyof typeof EN, string> = {
     '{payment}: se dio --bank-amount {amount}, pero {reason, select, functional {el pago está en la moneda en que se llevan los libros} same_currency {su cuenta bancaria se lleva en la misma moneda del pago} other {no nombra cuenta bancaria}}, así que no hay conversión del banco que registrar. No se registró nada; omite --bank-amount.',
   'error.PAYMENT_ALLOCATION_NOT_FOUND.no_live_allocation':
     '{payment}: ninguna aplicación vigente a la factura {invoice} espera su IVA liberado, así que no se puede registrar el monto que una desaplicación volvería a aparcar.',
+  'error.PAYMENT_ALLOCATION_NOT_FOUND.ieps_release':
+    '{payment}: ninguna aplicación vigente a la factura {bill} espera su IEPS liberado, así que no se puede registrar el monto que una desaplicación volvería a aparcar.',
   'error.PAYMENT_ALLOCATION_NOT_FOUND.release_not_recorded':
     '{payment}: {unreleased} aplicación(es) vigente(s) no liberaron IVA y {recorded} lo registraron, así que una desaplicación no podría distinguirlas de las filas que nunca lo guardaron.',
   'error.PAYMENT_ALREADY_POSTED.payment': '{payment} ya tiene póliza o no es de esta entidad: no se enlaza otra.',
@@ -168,6 +170,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.FX_POLITICA_DESCONOCIDA.policy':
     'La política {policy} vale "{value}" y este lector solo entiende {known}. Corrige la política en mnemosine pending.',
   'error.MISSING_ROLE_ACCOUNT.fx_revaluation': 'No hay cuenta mapeada al rol "{role}" en esta entidad.',
+  'error.MISSING_ROLE_ACCOUNT.received_ieps':
+    'No hay cuenta mapeada al rol "{role}" en esta entidad, y una factura aparcó IEPS que este pago vuelve acreditable (LIEPS art. 4 fr. V). Mapea la cuenta con: mnemosine account map set (o revisa con: mnemosine doctor)',
   'error.MISSING_ROLE_ACCOUNT.ieps':
     'No hay cuenta mapeada al rol "{role}" en esta entidad, y una factura aparcó IEPS que se causa con {event, select, collection {este cobro} unapply {esta desaplicación} other {{event}}} (LIEPS art. 10). Mapea la cuenta con: mnemosine account map set (o revisa con: mnemosine doctor)',
   'error.IVA_ROLE_UNRESOLVED.same_role':
@@ -243,6 +247,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.workpaper.iva.finding_proration_by_destination':
     'Del IVA pagado del mes ({paid}), {taxedOnly} es de gastos usados sólo para actos gravados o al 0 % y se acredita completo (LIVA art. 5o. fr. V inc. a), {exemptOnly} de gastos usados sólo para actos por los que no se paga el impuesto y no se acredita (inc. b), y {mixed} de gastos mixtos, que se acredita en la proporción {factor} ({taxedActs} de actos gravados de {totalActs}, del {from} al {to}; inc. c): {creditable} acreditable. Las comisiones bancarias, las notas de crédito recibidas y los renglones de gasto que nadie clasificó van por la proporción. La parte no acreditable ({notCreditable}) sigue en iva_acreditable hasta que una persona postea el borrador de cierre que lleva la de cada gasto a su cuenta (npm run close:iva-proration).',
   // ---- end of decision review #1516 ----
+  // ---- MNE-001-1172 · an income or expense account states it holds interest; see en.ts ----
+  'error.VALIDATION_ERROR.account_cash_flow_interest_unknown':
+    'Interés del flujo de efectivo desconocido "{value}": uno de {known}, o vacío para dejar la cuenta en la utilidad neta.',
+  'error.VALIDATION_ERROR.account_cash_flow_interest_wrong_type':
+    '{code} es {type}: los intereses cobrados se marcan en una cuenta de ingreso y los pagados en una de gasto.',
+  // ---- end of MNE-001-1172 ----
 
   // ---- MNE-001-864 · a hand entry keeps its foreign origin; see en.ts ----
   'error.VALIDATION_ERROR.entry_line_origin_incomplete':
@@ -1403,6 +1413,58 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.inventory.item.show.footer':
     'Ejemplos:\n  mnemosine inventory item show REF-COLA-600 --entity "Distribuidora del Norte"\n  mnemosine inventory item show REF-COLA-600 --json',
   // ---- end of MNE-001-1204 ----
+  // ---- MNE-001-1205 (#1464, part 4 of 14) · the movement writer, the re-costing poster and inventory opening; see en.ts ----
+  'inventory.opening.quantity_invalid': '"{quantity}" no es una cantidad de apertura: es un número mayor que cero con hasta cuatro decimales. No se escribió nada.',
+  'inventory.opening.value_invalid': '"{value}" no es un valor de apertura: es un importe de cero o más, al centavo. No se escribió nada.',
+  'inventory.opening.date_invalid': '"{date}" no es una fecha; --as-of se escribe AAAA-MM-DD. No se escribió nada.',
+  'inventory.opening.source_required': 'Una apertura dice de dónde sale su cifra (--source): el conteo o el saldo inicial. No se escribió nada.',
+  'inventory.opening.after_movements':
+    'El artículo {code} ya tiene movimientos, el primero un {kind} del {date}: la apertura carga las existencias una vez, antes del primer movimiento, para que todo costo posterior se recalcule desde ella. No se escribió nada.',
+  'inventory.opening.recorded': 'Apertura de {code}: {quantity} unidades por {value}',
+  'inventory.opening.recorded_detail': '(no se posteó nada: el valor ya está en la cuenta de inventario desde el saldo inicial)',
+  'inventory.movement.item_moved': 'El artículo {code} se movió mientras se escribía este movimiento. No se escribió nada; escríbelo de nuevo.',
+  'inventory.recost.draft_stale':
+    'El borrador de recosteo del artículo {code} propuso {proposed} y el recálculo de sus movimientos da ahora {now} para sus periodos cerrados (se reabrió un periodo, o se escribió un movimiento en medio), o la corrección movió su día o el importe de la cuenta de inventario. No se posteó nada: rechaza el borrador; el siguiente movimiento del artículo vuelve a proponer la diferencia.',
+  'inventory.recost.no_open_period':
+    'Un movimiento del artículo {code} con fecha {date} cambia lo que debieron costar movimientos anteriores en periodos cerrados, y no hay un periodo abierto el {date} o después donde reconocer la diferencia. Abre el periodo y escribe el movimiento de nuevo. No se escribió nada.',
+  'help.inventory.opening.description': 'La apertura de un artículo: las existencias que tiene cuando la entidad adopta el motor, a su costo',
+  'help.inventory.opening.record.description': 'Carga las existencias de un artículo al adoptar el motor, a su costo; no se postea nada',
+  'help.inventory.opening.record.argument.code': 'el código del artículo',
+  'help.inventory.opening.record.option.quantity': 'las unidades en existencia, mayores que cero, hasta cuatro decimales',
+  'help.inventory.opening.record.option.value': 'su costo, al centavo',
+  'help.inventory.opening.record.option.as_of': 'la fecha de la cifra (AAAA-MM-DD)',
+  'help.inventory.opening.record.option.source': 'de dónde sale la cifra: el conteo, el saldo inicial',
+  'help.inventory.opening.record.option.json': 'salida en JSON',
+  'help.inventory.opening.record.footer':
+    'Una vez por artículo, antes de su primer movimiento. El valor ya está en la cuenta de inventario desde el saldo inicial, así que no se postea póliza; la apertura es el primer movimiento desde el que se recalcula todo costo posterior.\n\nEjemplos:\n  mnemosine inventory opening record REF-COLA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "conteo del 28 de febrero" --entity "Distribuidora del Norte"\n  mnemosine inventory opening record REF-COLA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "saldo inicial" --json',
+  // ---- end of MNE-001-1205 ----
+  // ---- MNE-001-1206 (#1464, part 5 of 14) · receipts from bills, inventory receipt record, and the void that reverses them; see en.ts ----
+  'inventory.bill.item_unknown': 'La línea {line} nombra el artículo {item}, que no es un artículo de esta entidad. No se escribió nada.',
+  'inventory.bill.item_account':
+    'La línea {line} nombra el artículo {code} y está codificada a {account}; una compra de {code} se postea a su cuenta de inventario, {inventory}. Codifica la línea a {inventory} o quita el artículo. No se escribió nada.',
+  'inventory.receive.quantity_invalid': 'Línea {line}: «{quantity}» no es una cantidad recibida; es un número mayor que cero con hasta cuatro decimales. No se escribió nada.',
+  'inventory.receive.value_required':
+    'Línea {line}: la póliza del gasto no dice cuánto posteó esta línea a la cuenta de inventario (más de una línea postea ahí). Pasa --value con el importe que posteó. No se escribió nada.',
+  'inventory.receive.bill_not_posted': '{bill} está {status} y no tiene póliza vigente: sólo un gasto posteado entra al inventario. No se escribió nada.',
+  'inventory.receive.other_item': 'La línea {line} de {bill} ya nombra un artículo distinto de {code}. No se escribió nada.',
+  'inventory.receive.already': 'La línea {line} de {bill} ya entró al inventario el {date}; una línea entra una vez. No se escribió nada.',
+  'inventory.receive.value_differs':
+    'La línea {line} de {bill} posteó {posted} a la cuenta de inventario y --value dice {value}: la entrada toma lo que la línea posteó. Quita --value. No se escribió nada.',
+  'inventory.receive.recorded': 'Entraron {quantity} unidades de {code} por {value} desde {bill} línea {line}, el {date}',
+  'inventory.receive.recorded_detail': '(no se posteó nada por la entrada: la línea ya la posteó a la cuenta de inventario)',
+  'inventory.recost.entry_posted': 'Recosteo de lo ya vendido: póliza {entry} del {date}, {amount}',
+  'inventory.recost.draft_proposed': 'Recosteo de un periodo cerrado: borrador {draft} del {date}, {amount}, espera en mnemosine review',
+  'help.inventory.receipt.description': 'Entradas al inventario: las compras de un artículo, desde los gastos que las reconocieron',
+  'help.inventory.receipt.record.description': 'Da entrada al inventario a una línea de un gasto posteado que fue a la cuenta de inventario del artículo; no se postea nada por ella',
+  'help.inventory.receipt.record.option.bill': 'el gasto: su número o el folio del proveedor',
+  'help.inventory.receipt.record.option.line': 'el número de línea',
+  'help.inventory.receipt.record.option.item': 'el código del artículo',
+  'help.inventory.receipt.record.option.quantity': 'las unidades recibidas; por omisión, la cantidad de la línea',
+  'help.inventory.receipt.record.option.value': 'sólo cuando más de una línea del gasto postea a la cuenta de inventario: lo que posteó esta línea',
+  'help.inventory.receipt.record.option.json': 'salida en JSON',
+  'help.inventory.receipt.record.footer':
+    'Para un gasto ya posteado cuya línea fue a la cuenta de inventario del artículo sin nombrarlo, como un CFDI de la bandeja contestado como inventario. Un gasto creado con item= en su línea entra al aprobarse. La entrada se fecha en la póliza del gasto y vale lo que la línea posteó. Si cubre unidades vendidas en negativo, el costo de esas ventas se corrige: una póliza en un periodo abierto, un borrador en mnemosine review para uno cerrado. bill void reversa la entrada.\n\nEjemplos:\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 1 --item REF-COLA-600 --entity "Distribuidora del Norte"\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 2 --item REF-COLA-600 --quantity 24 --json',
+  // ---- end of MNE-001-1206 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together; see en.ts ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':
     '{asset} está en estado {status}: no hay una baja aprobada que siga en pie, así que no hay nada que deshacer. No se escribió nada.',
@@ -6787,6 +6849,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'ledger.account.set.pair_unreadable': 'Par ilegible "{pair}": se espera clave=valor.',
   'ledger.account.set.key_unknown': 'Clave desconocida "{key}". Válidas: {keys}.',
   'ledger.account.set.value_unreadable': 'Valor ilegible "{value}" para {key}: usa true o false.',
+  'ledger.account.set.interest_unreadable': 'Valor ilegible "{value}" para {key}: usa received o paid, o déjalo vacío para limpiarlo.',
   'ledger.account.set.activity_unreadable': 'Valor ilegible "{value}" para {key}: usa operating, investing o financing, o déjalo vacío para limpiarla.',
   'ledger.account.set.iva_credit_unreadable': 'Valor ilegible "{value}" para {key}: usa taxed_only, exempt_only o mixed, o déjalo vacío para limpiarlo.',
   'ledger.account.set.income_statement_category_unreadable': 'Valor ilegible "{value}" para {key}: usa financing u operating, o déjalo vacío para limpiarla.',
@@ -9419,7 +9482,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.account.set.description':
     'Fija las banderas de gobierno de una cuenta (quién puede contabilizar en ella, y cómo)',
   'help.account.set.argument.code': 'código o id de la cuenta',
-  'help.account.set.argument.pairs': 'clave=valor: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, income-statement-category, iva-credit',
+  'help.account.set.argument.pairs': 'clave=valor: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, income-statement-category, iva-credit, cash-flow-interest',
   'help.account.set.option.dry_run': 'valida e informa, sin escribir nada',
   'help.account.set.option.reason': 'por qué cambian estas banderas; queda en el rastro de auditoría',
   'help.account.balance.description': 'Saldos de una cuenta, descompuestos por periodo fiscal',
@@ -11752,6 +11815,7 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- end of MNE-001-328 ----
   // ==== doctor and init by key, part 1 (MNE-001-813, issue #153); see en.ts ====
   'doctor.check.database_connection': 'Base de datos',
+  'doctor.check.database_text_collation': 'Orden del texto',
   'doctor.check.migrations_applied': 'Migraciones',
   'doctor.check.active_legal_entities': 'Entidades legales',
   'doctor.check.account_roles_seeded': 'Roles de cuenta',
@@ -11788,6 +11852,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'doctor.check.opening_balance_unapproved': 'Borrador de arranque',
   'doctor.database.no_connection': 'sin conexión: {message}',
   'doctor.database.fix': 'Revisa DATABASE_URL en .env y que PostgreSQL esté corriendo ({command})',
+  'doctor.text_order.declared': 'ordena el texto con {name}, la colación declarada',
+  'doctor.text_order.stand_in':
+    'ordena el texto con el sustituto ICU de {declared} ({standIn}): el mismo orden, salvo entre textos con las mismas letras y cifras',
+  'doctor.text_order.other':
+    'ordena el texto con {name}, y un despliegue declara {declared}: las listas ordenadas por texto pueden salir en otro orden',
+  'doctor.text_order.by_byte': 'dice {name} pero ordena el texto por bytes: la biblioteca C de su sistema no trae ese orden',
+  'doctor.text_order.fix':
+    'El orden queda fijo al crear la base, y doctor no cambia nada. Para tenerlo: CREATE DATABASE <nueva> {clause}, y pasar los datos ahí. Los pasos están en docs/RUNBOOK.md, «El orden del texto de la base».',
   'doctor.migrations.unreadable': 'no se pudo leer {dir}',
   'doctor.migrations.unapplied': '{count} sin aplicar: {list}{truncated, select, yes {…} other {}}',
   'doctor.migrations.ok': '{count, plural, one {# aplicada} other {# aplicadas}}',
@@ -12362,7 +12434,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'inventory.costing.duplicate_seq':
     'Los movimientos {other} y {movement} comparten el orden de captura {seq}; desempata dentro de una fecha, así que cada movimiento de un artículo lleva el suyo.',
   'inventory.costing.kind_not_replayed':
-    'El movimiento {movement} es un {kind}; la repetición del costo sólo maneja movimientos opening, receipt, sale, sale_return y recost.',
+    'El movimiento {movement} es un {kind}; la repetición del costo sólo maneja movimientos opening, receipt, sale, sale_return, recost y reversal.',
   'inventory.costing.bad_date': 'El movimiento {movement} tiene la fecha «{date}»; la fecha de un movimiento se escribe AAAA-MM-DD.',
   'inventory.costing.quantity_too_fine':
     'El movimiento {movement} tiene la cantidad «{quantity}»; una cantidad es un número con cuatro decimales a lo más.',
@@ -12371,6 +12443,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'inventory.costing.wrong_sign': 'El movimiento {movement} es un {kind} con cantidad {quantity} y valor {value}, un signo que ese tipo no admite.',
   'inventory.costing.recost_target_unknown':
     'El recosteo {movement} corrige {target}, que no es un movimiento de este artículo que pueda corregir.',
+  'inventory.costing.reversal_target_unknown':
+    'La reversa {movement} devuelve {target}, que no es una entrada de este artículo que pueda devolver entera (una vez, con su propia cantidad y valor).',
   'inventory.costing.return_sale_unknown': 'La devolución {movement} revierte {sale}, que no es una venta de este artículo.',
   'inventory.costing.return_before_sale': 'La devolución {movement} tiene fecha anterior a la venta {sale} que revierte.',
   'inventory.costing.return_exceeds_sale':

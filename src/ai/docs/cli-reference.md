@@ -2337,7 +2337,7 @@ Arguments:
   pairs                    key=value: allow-manual, header, control-account,
                            require-subsidiary, currency, monetary,
                            cash-flow-activity, income-statement-category,
-                           iva-credit
+                           iva-credit, cash-flow-interest
 
 Options:
   -e, --entity <idOrName>  legal entity to operate on (defaults to the active
@@ -2358,6 +2358,8 @@ Examples:
   mnemosine account set 1150 monetary=false
   # The VAT paid on this expense serves only exempt acts: never credited (LIVA art. 5o. fr. V inc. b).
   mnemosine account set 6300 iva-credit=exempt_only --reason "Gasto exclusivo de la renta de casa habitacion"
+  # Interest earned on bank deposits: on NIF books the cash-flow statement presents it in investing (NIF B-2).
+  mnemosine account set 4310 cash-flow-interest=received
 ```
 
 ### `mnemosine account balance` (alias: saldo)
@@ -4381,6 +4383,7 @@ Keys accepted in --line (key=value pairs separated by ";"; "_" and "-" are the s
   project       project id
   vat           VAT regime of the line: 16, 8, 0, exento or no_objeto (LIVA art. 32 fr. VIII; the DIOT declares each apart)
   iva-credit    taxed_only, exempt_only or mixed: the acts this line serves, over its account (LIVA art. 5o. fr. V; settings:manage)
+  item          inventory item code: the line is a purchase of that item, coded to its inventory account; approval receives it
 
 
 Examples:
@@ -8303,11 +8306,15 @@ The inventory cost engine: items of merchandise, their cost and the cost of
 sales
 
 Options:
-  -h, --help      display help for command
+  -h, --help         display help for command
 
 Commands:
-  item|articulo   The item master: the merchandise an entity buys and sells
-  help [command]  display help for command
+  item|articulo      The item master: the merchandise an entity buys and sells
+  opening|apertura   The opening of an item: the units it holds when the entity
+                     adopts the engine, at their cost
+  receipt|recepcion  Receipts into inventory: the purchases of an item, from the
+                     bills that recognised them
+  help [command]     display help for command
 ```
 
 ### `mnemosine inventory item` (alias: articulo)
@@ -8414,6 +8421,104 @@ Options:
 Examples:
   mnemosine inventory item show SODA-600 --entity "Acme SA"
   mnemosine inventory item show SODA-600 --json
+```
+
+### `mnemosine inventory opening` (alias: apertura)
+
+```
+Usage: mnemosine inventory opening|apertura [options] [command]
+
+The opening of an item: the units it holds when the entity adopts the engine, at
+their cost
+
+Options:
+  -h, --help                         display help for command
+
+Commands:
+  record|registrar [options] <code>  Load the units an item holds when the
+                                     entity adopts the engine, at their cost;
+                                     nothing is posted
+  help [command]                     display help for command
+```
+
+#### `mnemosine inventory opening record` (alias: registrar)
+
+```
+Usage: mnemosine inventory opening record|registrar [options] <code>
+
+Load the units an item holds when the entity adopts the engine, at their cost;
+nothing is posted
+
+Arguments:
+  code                     the item code
+
+Options:
+  --quantity <n>           the units on hand, above zero, up to four decimals
+  --value <amount>         their cost, at the cent
+  --as-of <date>           the date of the figure (YYYY-MM-DD)
+  --source <text>          where the figure comes from: the count, the opening
+                           balance
+  --json                   JSON output
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Once per item, before its first movement. The value is already in the inventory account from the opening balance, so no entry is posted; the opening is the first movement every later cost replays from.
+
+Examples:
+  mnemosine inventory opening record SODA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "count of 28 Feb" --entity "Acme SA"
+  mnemosine inventory opening record SODA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "opening balance" --json
+```
+
+### `mnemosine inventory receipt` (alias: recepcion)
+
+```
+Usage: mnemosine inventory receipt|recepcion [options] [command]
+
+Receipts into inventory: the purchases of an item, from the bills that
+recognised them
+
+Options:
+  -h, --help                  display help for command
+
+Commands:
+  record|registrar [options]  Receive into inventory a line of a posted bill
+                              that went to the item's inventory account; nothing
+                              is posted for it
+  help [command]              display help for command
+```
+
+#### `mnemosine inventory receipt record` (alias: registrar)
+
+```
+Usage: mnemosine inventory receipt record|registrar [options]
+
+Receive into inventory a line of a posted bill that went to the item's inventory
+account; nothing is posted for it
+
+Options:
+  --bill <ref>             the bill: its number or its vendor folio
+  --line <n>               the line number
+  --item <code>            the item code
+  --quantity <n>           the units received; by default the line's quantity
+  --value <amount>         only when more than one line of the bill posts to the
+                           inventory account: what this line posted
+  --json                   JSON output
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+For a bill already posted whose line went to the item's inventory account without naming the item, as a CFDI of the inbox answered as inventory. A bill created with item= on its line is received when it is approved. The receipt is dated on the bill's entry and valued at what the line posted. If it covers units sold on negative stock, the cost of those sales is corrected: an entry in an open period, a draft in mnemosine review for a closed one. bill void takes the receipt back.
+
+Examples:
+  mnemosine inventory receipt record --bill BILL-2026-00012 --line 1 --item SODA-600 --entity "Acme SA"
+  mnemosine inventory receipt record --bill BILL-2026-00012 --line 2 --item SODA-600 --quantity 24 --json
 ```
 
 ## `mnemosine depreciation` (alias: depreciacion)

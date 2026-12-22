@@ -199,6 +199,8 @@ export const EN = {
     "{payment}: --bank-amount {amount} was given, but {reason, select, functional {the payment is in the currency the books are kept in} same_currency {its bank account is kept in the payment's own currency} other {it names no bank account}}, so there is no conversion by the bank to book. Nothing was recorded; leave --bank-amount out.",
   'error.PAYMENT_ALLOCATION_NOT_FOUND.no_live_allocation':
     '{payment}: no live allocation to invoice {invoice} is waiting for its released IVA, so the amount an unapply would re-park cannot be recorded.',
+  'error.PAYMENT_ALLOCATION_NOT_FOUND.ieps_release':
+    '{payment}: no live application to bill {bill} is waiting for its released IEPS, so the amount an unapply would re-park cannot be recorded.',
   'error.PAYMENT_ALLOCATION_NOT_FOUND.release_not_recorded':
     '{payment}: {unreleased} live allocations released no IVA and {recorded} recorded it, so an unapply could not tell them from rows that never stored one.',
   'error.PAYMENT_ALREADY_POSTED.payment': "{payment} already has an entry or is not this entity's: no second one is linked.",
@@ -217,6 +219,9 @@ export const EN = {
   'error.FX_POLITICA_DESCONOCIDA.policy':
     '{policy} is "{value}" and this reader only understands {known}. Fix it with mnemosine pending.',
   'error.MISSING_ROLE_ACCOUNT.fx_revaluation': 'No account is mapped to the role "{role}" in this entity.',
+  // received-ieps-release.ts (MNE-001-495): a bill parked IEPS that a payment credits (LIEPS art. 4 fr. V)
+  'error.MISSING_ROLE_ACCOUNT.received_ieps':
+    'No account is mapped to the role "{role}" on this entity, and a bill parked IEPS that this payment makes creditable (LIEPS art. 4 fr. V). Map it with: mnemosine account map set (or check with: mnemosine doctor)',
   // ieps-cash-basis.ts: `event` is the caller's word for what causes the IEPS
   'error.MISSING_ROLE_ACCOUNT.ieps':
     'No account is mapped to the role "{role}" on this entity, and an invoice parked IEPS that this {event, select, collection {collection} unapply {unapply} other {{event}}} causes (LIEPS art. 10). Map it with: mnemosine account map set (or check with: mnemosine doctor)',
@@ -303,6 +308,12 @@ export const EN = {
   'filing.workpaper.iva.finding_proration_by_destination':
     'Of the VAT paid in the month ({paid}), {taxedOnly} is on expenses used only for taxed or 0 % acts and is credited whole (LIVA art. 5o. fr. V inc. a), {exemptOnly} on expenses used only for acts that pay no VAT and is not credited (inc. b), and {mixed} on mixed expenses, credited in the proportion {factor} ({taxedActs} of taxed acts out of {totalActs}, from {from} to {to}; inc. c): {creditable} credited. Bank fees, received credit notes and the bill lines nobody classified go by the proportion. The non-creditable share ({notCreditable}) stays in iva_acreditable until a person posts the close draft that moves the share of each bill to its expense (npm run close:iva-proration).',
   // ---- end of decision review #1516 ----
+  // ---- MNE-001-1172 · an income or expense account states it holds interest, account-service.ts and cash-flow-service.ts (issue #1067) ----
+  'error.VALIDATION_ERROR.account_cash_flow_interest_unknown':
+    'Unknown cash-flow interest "{value}": one of {known}, or empty to keep the account in net income.',
+  'error.VALIDATION_ERROR.account_cash_flow_interest_wrong_type':
+    '{code} is {type}: interest received is marked on an income account and interest paid on an expense account.',
+  // ---- end of MNE-001-1172 ----
   // ---- MNE-001-864 · a hand entry keeps its foreign origin, journal-entry-service.ts and entry-command.ts (issue #1066) ----
   'error.VALIDATION_ERROR.entry_line_origin_incomplete':
     'Line {line}: a line in another currency states its currency, its amount in that currency and its exchange rate together; {missing} is missing. Give the three, or none for a line in the currency of the books.',
@@ -1654,6 +1665,58 @@ export const EN = {
   'help.inventory.item.show.footer':
     'Examples:\n  mnemosine inventory item show SODA-600 --entity "Acme SA"\n  mnemosine inventory item show SODA-600 --json',
   // ---- end of MNE-001-1204 ----
+  // ---- MNE-001-1205 (#1464, part 4 of 14) · the movement writer, the re-costing poster and inventory opening ----
+  'inventory.opening.quantity_invalid': '"{quantity}" is not an opening quantity: it is a number above zero with up to four decimals. Nothing was written.',
+  'inventory.opening.value_invalid': '"{value}" is not an opening value: it is an amount of zero or more, at the cent. Nothing was written.',
+  'inventory.opening.date_invalid': '"{date}" is not a date; --as-of takes YYYY-MM-DD. Nothing was written.',
+  'inventory.opening.source_required': 'An opening states where its figure comes from (--source): the count or the opening balance. Nothing was written.',
+  'inventory.opening.after_movements':
+    'Item {code} already has movements, the first a {kind} of {date}: an opening loads the units on hand once, before the first movement, so that every later cost replays from it. Nothing was written.',
+  'inventory.opening.recorded': 'Opening of {code}: {quantity} units at {value}',
+  'inventory.opening.recorded_detail': '(nothing posted: the value is already in the inventory account from the opening balance)',
+  'inventory.movement.item_moved': 'Item {code} moved while this movement was being written. Nothing was written; write it again.',
+  'inventory.recost.draft_stale':
+    'The re-costing draft of item {code} proposed {proposed} and the replay of its movements now gives {now} for its closed periods (a period was reopened, or a movement was written in between), or the correction moved its day or the amount on the inventory account. Nothing was posted: reject the draft; the next movement of the item proposes the difference again.',
+  'inventory.recost.no_open_period':
+    'A movement of item {code} dated {date} changes what earlier movements in closed periods should have cost, and there is no open period on or after {date} to recognise the difference in. Open the period, then write the movement again. Nothing was written.',
+  'help.inventory.opening.description': 'The opening of an item: the units it holds when the entity adopts the engine, at their cost',
+  'help.inventory.opening.record.description': 'Load the units an item holds when the entity adopts the engine, at their cost; nothing is posted',
+  'help.inventory.opening.record.argument.code': 'the item code',
+  'help.inventory.opening.record.option.quantity': 'the units on hand, above zero, up to four decimals',
+  'help.inventory.opening.record.option.value': 'their cost, at the cent',
+  'help.inventory.opening.record.option.as_of': 'the date of the figure (YYYY-MM-DD)',
+  'help.inventory.opening.record.option.source': 'where the figure comes from: the count, the opening balance',
+  'help.inventory.opening.record.option.json': 'JSON output',
+  'help.inventory.opening.record.footer':
+    'Once per item, before its first movement. The value is already in the inventory account from the opening balance, so no entry is posted; the opening is the first movement every later cost replays from.\n\nExamples:\n  mnemosine inventory opening record SODA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "count of 28 Feb" --entity "Acme SA"\n  mnemosine inventory opening record SODA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "opening balance" --json',
+  // ---- end of MNE-001-1205 ----
+  // ---- MNE-001-1206 (#1464, part 5 of 14) · receipts from bills, inventory receipt record, and the void that reverses them ----
+  'inventory.bill.item_unknown': 'Line {line} names the item {item}, which is not an item of this entity. Nothing was written.',
+  'inventory.bill.item_account':
+    'Line {line} names the item {code} and is coded to {account}; a purchase of {code} posts to its inventory account, {inventory}. Code the line to {inventory}, or leave the item out. Nothing was written.',
+  'inventory.receive.quantity_invalid': 'Line {line}: "{quantity}" is not a quantity received; it is a number above zero with up to four decimals. Nothing was written.',
+  'inventory.receive.value_required':
+    "Line {line}: the bill's entry does not tell what this line posted to the inventory account (more than one line posts there). Pass --value with the amount it posted. Nothing was written.",
+  'inventory.receive.bill_not_posted': '{bill} is {status} and has no entry standing: only a posted bill is received into inventory. Nothing was written.',
+  'inventory.receive.other_item': 'Line {line} of {bill} already names another item than {code}. Nothing was written.',
+  'inventory.receive.already': 'Line {line} of {bill} was already received into inventory on {date}; a line enters once. Nothing was written.',
+  'inventory.receive.value_differs':
+    'Line {line} of {bill} posted {posted} to the inventory account, and --value says {value}: the receipt takes what the line posted. Leave --value out. Nothing was written.',
+  'inventory.receive.recorded': 'Received {quantity} units of {code} at {value} from {bill} line {line}, on {date}',
+  'inventory.receive.recorded_detail': '(nothing posted for the receipt: the line already posted it to the inventory account)',
+  'inventory.recost.entry_posted': 'Re-costing of what was already sold: entry {entry} of {date}, {amount}',
+  'inventory.recost.draft_proposed': 'Re-costing of a closed period: draft {draft} of {date}, {amount}, waits in mnemosine review',
+  'help.inventory.receipt.description': 'Receipts into inventory: the purchases of an item, from the bills that recognised them',
+  'help.inventory.receipt.record.description': 'Receive into inventory a line of a posted bill that went to the item\'s inventory account; nothing is posted for it',
+  'help.inventory.receipt.record.option.bill': 'the bill: its number or its vendor folio',
+  'help.inventory.receipt.record.option.line': 'the line number',
+  'help.inventory.receipt.record.option.item': 'the item code',
+  'help.inventory.receipt.record.option.quantity': "the units received; by default the line's quantity",
+  'help.inventory.receipt.record.option.value': "only when more than one line of the bill posts to the inventory account: what this line posted",
+  'help.inventory.receipt.record.option.json': 'JSON output',
+  'help.inventory.receipt.record.footer':
+    "For a bill already posted whose line went to the item's inventory account without naming the item, as a CFDI of the inbox answered as inventory. A bill created with item= on its line is received when it is approved. The receipt is dated on the bill's entry and valued at what the line posted. If it covers units sold on negative stock, the cost of those sales is corrected: an entry in an open period, a draft in mnemosine review for a closed one. bill void takes the receipt back.\n\nExamples:\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 1 --item SODA-600 --entity \"Acme SA\"\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 2 --item SODA-600 --quantity 24 --json",
+  // ---- end of MNE-001-1206 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together (issue #1069) ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':
     '{asset} is {status}: no approved disposal of it stands, so there is nothing to undo. Nothing was written.',
@@ -7689,6 +7752,7 @@ export const EN = {
   'ledger.account.set.pair_unreadable': 'Unreadable pair "{pair}": key=value is expected.',
   'ledger.account.set.key_unknown': 'Unknown key "{key}". Valid: {keys}.',
   'ledger.account.set.value_unreadable': 'Unreadable value "{value}" for {key}: use true or false.',
+  'ledger.account.set.interest_unreadable': 'Unreadable value "{value}" for {key}: use received or paid, or leave it empty to clear it.',
   'ledger.account.set.activity_unreadable': 'Unreadable value "{value}" for {key}: use operating, investing or financing, or leave it empty to clear it.',
   'ledger.account.set.iva_credit_unreadable': 'Unreadable value "{value}" for {key}: use taxed_only, exempt_only or mixed, or leave it empty to clear it.',
   'ledger.account.set.income_statement_category_unreadable': 'Unreadable value "{value}" for {key}: use financing or operating, or leave it empty to clear it.',
@@ -10480,7 +10544,7 @@ export const EN = {
   'help.account.archive.option.dry_run': 'run the checks and report, without writing',
   'help.account.set.description': 'Set the governance flags of an account (who may post to it, and how)',
   'help.account.set.argument.code': 'account code or id',
-  'help.account.set.argument.pairs': 'key=value: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, income-statement-category, iva-credit',
+  'help.account.set.argument.pairs': 'key=value: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, income-statement-category, iva-credit, cash-flow-interest',
   'help.account.set.option.dry_run': 'validate and report, without writing',
   'help.account.set.option.reason': 'why these flags change; recorded in the audit trail',
   'help.account.balance.description': 'Balances of one account, decomposed by fiscal period',
@@ -12819,6 +12883,7 @@ export const EN = {
   // across the three. Then the details that init's infrastructure step prints
   // itself, which are doctor's: the database and the migrations.
   'doctor.check.database_connection': 'Database',
+  'doctor.check.database_text_collation': 'Text order',
   'doctor.check.migrations_applied': 'Migrations',
   'doctor.check.active_legal_entities': 'Legal entities',
   'doctor.check.account_roles_seeded': 'Account roles',
@@ -12858,6 +12923,16 @@ export const EN = {
   /** `message` is the driver's, untranslated; `command` starts the database. */
   'doctor.database.no_connection': 'no connection: {message}',
   'doctor.database.fix': 'Check DATABASE_URL in .env and that PostgreSQL is running ({command})',
+  // MNE-001-786: `name` is the database's collation; `declared` and `standIn`, the two of docs/RUNBOOK.md.
+  'doctor.text_order.declared': 'sorts text as {name}, the declared collation',
+  'doctor.text_order.stand_in':
+    'sorts text with the ICU stand-in of {declared} ({standIn}): the same order, except between strings with the same letters and digits',
+  'doctor.text_order.other':
+    'sorts text as {name}, and a deployment declares {declared}: lists ordered by text can come out in another order',
+  'doctor.text_order.by_byte': 'says {name} but sorts text by byte: the C library of its system has no such order',
+  /** `clause` is SQL, the same in every language. */
+  'doctor.text_order.fix':
+    'The order is fixed when a database is created, and doctor changes nothing. To have it: CREATE DATABASE <new> {clause}, and move the data there. The steps are in docs/RUNBOOK.md, «El orden del texto de la base».',
   'doctor.migrations.unreadable': 'could not read {dir}',
   /** `list` is the first three file names; `truncated` is yes when there are more. */
   'doctor.migrations.unapplied': '{count} unapplied: {list}{truncated, select, yes {…} other {}}',
@@ -13459,7 +13534,7 @@ export const EN = {
   'inventory.costing.duplicate_seq':
     'The movements {other} and {movement} share the order of entry {seq}; it breaks ties within a date, so each movement of an item has its own.',
   'inventory.costing.kind_not_replayed':
-    'The movement {movement} is a {kind}; the cost replay handles opening, receipt, sale, sale_return and recost movements only.',
+    'The movement {movement} is a {kind}; the cost replay handles opening, receipt, sale, sale_return, recost and reversal movements only.',
   'inventory.costing.bad_date': 'The movement {movement} is dated "{date}"; a movement date is written YYYY-MM-DD.',
   'inventory.costing.quantity_too_fine':
     'The movement {movement} has the quantity "{quantity}"; a quantity is a number with at most four decimals.',
@@ -13468,6 +13543,8 @@ export const EN = {
   'inventory.costing.wrong_sign': 'The movement {movement} is a {kind} with quantity {quantity} and value {value}, a sign that kind cannot have.',
   'inventory.costing.recost_target_unknown':
     'The recost {movement} corrects {target}, which is not a movement of this item it can correct.',
+  'inventory.costing.reversal_target_unknown':
+    'The reversal {movement} takes back {target}, which is not a receipt of this item it can take back whole (once, with its own quantity and value).',
   'inventory.costing.return_sale_unknown': 'The return {movement} reverses {sale}, which is not a sale of this item.',
   'inventory.costing.return_before_sale': 'The return {movement} is dated before the sale {sale} it reverses.',
   'inventory.costing.return_exceeds_sale':

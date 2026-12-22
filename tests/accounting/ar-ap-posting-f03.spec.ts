@@ -75,7 +75,7 @@ function fakeClient(): pg.PoolClient {
     if (/^(UPDATE|INSERT|DELETE)/.test(sql)) escrituras.push({ sql, params: p });
 
     // The collection's two guarded UPDATEs (invariant 3) find their one row.
-    if (/^UPDATE (customer_payments|payment_allocations)/.test(sql.trim())) return { rows: [], rowCount: 1 };
+    if (/^UPDATE (customer_payments|payment_allocations|payment_applications SET ieps_reclass_amount)/.test(sql.trim())) return { rows: [], rowCount: 1 };
     if (/^UPDATE credit_notes/.test(sql.trim())) return { rows: [], rowCount: state.noteRows };
     // MNE-001-593: the receipts that kept the invoice's IVA on account (`issuedVatKeptOnAccount`), none restituted yet.
     // MNE-001-607: its third parameter asks for held cheques.

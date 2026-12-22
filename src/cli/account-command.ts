@@ -49,6 +49,7 @@ import {
   CASH_FLOW_ACTIVITIES, IVA_CREDIT_DESTINATIONS, INCOME_STATEMENT_CATEGORIES, type CashFlowActivity,
   type IncomeStatementCategory, type IvaCreditDestination,
 } from '../types/index.js';
+import { CASH_FLOW_INTEREST, type CashFlowInterest } from '../types/index.js';
 import {
   declareRisk,
   gateMutation,
@@ -178,6 +179,8 @@ Examples:
   mnemosine account set 1150 monetary=false
   # The VAT paid on this expense serves only exempt acts: never credited (LIVA art. 5o. fr. V inc. b).
   mnemosine account set 6300 iva-credit=exempt_only --reason "Gasto exclusivo de la renta de casa habitacion"
+  # Interest earned on bank deposits: on NIF books the cash-flow statement presents it in investing (NIF B-2).
+  mnemosine account set 4310 cash-flow-interest=received
 `,
   balanceShow: `
 Examples:
@@ -522,6 +525,7 @@ export function registerAccountCommand(program: Command, deps: AccountCommandDep
         `${deps.palette.green('✔')} ${updated.code}: ` +
           `allow_manual=${updated.allow_manual_entries} header=${updated.is_header} ` +
           `control=${updated.is_control_account} require_subsidiary=${updated.require_subsidiary} ` +
+          `cash_flow_interest=${updated.cash_flow_interest ?? '—'} ` +
           `currency=${updated.currency_code ?? '—'} monetary=${updated.fx_monetary ?? '—'} ` +
           `cash_flow_activity=${updated.cash_flow_activity ?? '—'} ` +
           `income_statement_category=${updated.income_statement_category ?? '—'} iva_credit=${updated.iva_credit_destination ?? '—'}\n`
@@ -967,6 +971,7 @@ export function parseGovernancePairs(pairs: string[]): GovernanceFlags {
     'cash-flow-activity': 'cash_flow_activity',
     'income-statement-category': 'income_statement_category',
     'iva-credit': 'iva_credit_destination',
+    'cash-flow-interest': 'cash_flow_interest',
   };
   const flags: GovernanceFlags = {};
   for (const par of pairs) {
@@ -1001,6 +1006,13 @@ export function parseGovernancePairs(pairs: string[]): GovernanceFlags {
         throw usageError({ key: 'ledger.account.set.iva_credit_unreadable', params: { value: valor, key: clave } });
       }
       flags.iva_credit_destination = destination === '' ? null : (destination as IvaCreditDestination);
+    } else if (campo === 'cash_flow_interest') {
+      // MNE-001-1172: received or paid, or empty to keep the account in net income.
+      const interest = valor.toLowerCase();
+      if (interest !== '' && !(CASH_FLOW_INTEREST as readonly string[]).includes(interest)) {
+        throw usageError({ key: 'ledger.account.set.interest_unreadable', params: { value: valor, key: clave } });
+      }
+      flags.cash_flow_interest = interest === '' ? null : (interest as CashFlowInterest);
     } else if (campo === 'fx_monetary' && valor === '') {
       // MNE-001-866: empty clears the mark, back to «nobody said».
       flags.fx_monetary = null;
