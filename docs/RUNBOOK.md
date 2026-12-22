@@ -29,6 +29,20 @@
 
 [`Production-upgrade.es.md`](wiki/Production-upgrade.es.md) ([inglés](wiki/Production-upgrade.md)) dice el orden: respaldo restaurado de prueba, todo detenido, tag, build, `npm run migrate` y `doctor` en verde. Dice también qué queda en la base si una migración falla a medias, y cómo volver a la versión anterior con el respaldo.
 
+## Liberar una versión
+
+**Una sola regla para el número:** la versión es la SemVer de `package.json`, `mnemosine --version` imprime ese número, y la etiqueta es el mismo número con una `v` delante (MNE-001-966).
+
+| Cuándo | Versión | Etiqueta |
+|---|---|---|
+| Candidato, mientras la rama `release` se estabiliza | `1.0.0-rc.N`: `1.0.0-rc.1`, `1.0.0-rc.2`, … | `v1.0.0-rc.N`, sobre `release` |
+| Versión, al fusionarse `release` a `main` | `1.0.0` | `v1.0.0`, sobre `main` |
+
+- **Quién cambia el número, y en qué PR:** el coordinador, en un PR propio contra `develop`, antes de la promoción que lo lleva; `release` y `main` sólo reciben promociones (ADR-0008). Ese PR no trae nada más: `npm version 1.0.0-rc.1 --no-git-tag-version` cambia `package.json` y `package-lock.json`, y `npm run openapi` regenera `docs/openapi.json`, que también lleva el número.
+- **Quién pone la etiqueta:** el owner, después de fusionar la promoción (#1080). Antes de empujarla, sobre el commit etiquetado: `npx vitest run tests/supply/package-version.spec.ts`, que falla si la etiqueta y `package.json` no dicen lo mismo. La CI no lo ve: sus clones no traen etiquetas.
+- **La evidencia del candidato:** `npm run release:evidence -- <commit> --build`, con ese commit en el árbol de trabajo y sin cambios, imprime lo que se comprobó sobre él (MNE-001-973). Va al cuerpo del PR de `release` a `main` y a las notas de la versión. Lo que falta o falla se lee así, y lo que sólo puede comprobar el owner queda en su lista, sin marcar. `--build` borra y reconstruye `dist/`.
+- **No se publica en npm:** `private: true` en `package.json` lo impide. Si el owner quiere publicarlo, lo dice en #1080.
+
 ## Rollback
 
 - **Código:** revertir el PR y reinstalar. Cada fusión de `release` a `main` deja un tag (ADR-0008); hasta el primer corte no hay tag anterior al que volver (#338).
