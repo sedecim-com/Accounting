@@ -6,6 +6,7 @@ import * as crypto from 'node:crypto';
 import pg from 'pg';
 import { config } from '../../config/index.js';
 import { ValidationError } from '../../utils/errors.js';
+import { collationOf, createDatabaseSortingAsCi } from '../../database/ci-collation.js';
 
 const ejecutar = promisify(execFile);
 
@@ -388,6 +389,66 @@ export async function listarRespaldos(directorio: string): Promise<Respaldo[]> {
   return salida;
 }
 
+/** The options of CREATE DATABASE that decide how text is stored and sorted. */
+const TEXT_OPTION =
+  /\b(?:ENCODING|LOCALE_PROVIDER|LOCALE|LC_COLLATE|LC_CTYPE|ICU_LOCALE|ICU_RULES|BUILTIN_LOCALE) = (?:'(?:[^']|'')*'|\w+)/g;
+
+/**
+ * The encoding and collation of the database a dump came from, as options of
+ * CREATE DATABASE; '' when the file does not say.
+ *
+ * THE DUMP ITSELF SAYS IT. pg_dump always writes in the archive the CREATE
+ * DATABASE of its source, and pg_restore prints it with --create. So it is also
+ * known for a backup older than this code, or one that lost its manifest, and
+ * the source, which may be gone, is not asked. The schema named here does not
+ * exist: that leaves the script with the database entry alone. The options are
+ * picked one by one, not the whole statement, because it names the source.
+ */
+async function textOptionsOf(file: string): Promise<string> {
+  // A file pg_restore cannot read is reported by the restore itself, below.
+  const script = await ejecutar('pg_restore', ['--create', '--schema=mnemosine_none', '--file=-', file])
+    .then((r) => r.stdout)
+    .catch(() => '');
+  const statement = /^CREATE DATABASE .* WITH TEMPLATE = template0 (.*);$/m.exec(script)?.[1] ?? '';
+  return (statement.match(TEXT_OPTION) ?? []).join(' ');
+}
+
+export interface TextOrder {
+  /** Whether the new database has the encoding and collation of the dump's source. */
+  fromDump: boolean;
+  /** Those of the source, as options of CREATE DATABASE; '' when the dump does not say. */
+  source: string;
+  /** What this server answered when it could not create a database like that. */
+  refusal: string | null;
+  /** The collation the new database has. */
+  collation: string;
+}
+
+/**
+ * Creates `name` with the encoding and collation of the dump's source. A
+ * server without that collation still gets the database, with the text order a
+ * deployment declares (MNE-001-786) or the closest it has: a list in another
+ * order is better than no recovery, and the caller says so.
+ */
+async function createDatabaseLikeSource(admin: pg.Client, name: string, file: string): Promise<TextOrder> {
+  const source = await textOptionsOf(file);
+  let refusal: string | null = null;
+  if (source) {
+    try {
+      // template0, because a copy of template1 must keep template1's collation.
+      await admin.query(`CREATE DATABASE ${name} TEMPLATE template0 ${source}`);
+    } catch (err) {
+      // An error of another kind (no CREATEDB) comes back from the statement below.
+      refusal = (err as Error).message;
+    }
+    if (refusal === null) {
+      return { fromDump: true, source, refusal, collation: (await collationOf(admin, name)).name };
+    }
+  }
+  const born = await createDatabaseSortingAsCi(admin, name, `CREATE DATABASE ${name}`);
+  return { fromDump: false, source, refusal, collation: born.name };
+}
+
 export interface ResultadoVerificacion {
   archivo: string;
   /** El volcado se restauró de punta a punta en una base nueva. */
@@ -427,7 +488,7 @@ export async function verificarRespaldo(archivo: string): Promise<ResultadoVerif
   let entidadesRevisadas = 0;
 
   try {
-    await raiz.query(`CREATE DATABASE ${efimera}`);
+    await createDatabaseLikeSource(raiz, efimera, archivo);
     try {
       await ejecutar('pg_restore', ['--no-owner', '--no-privileges', '--dbname', efimera, archivo], {
         maxBuffer: 1024 * 1024 * 64,
@@ -517,6 +578,59 @@ export interface ResultadoRestauracion {
   archivo: string;
   destino: string;
   creada: boolean;
+  /** The role that restored, and so owns everything in the new database. */
+  restoredAs: string;
+  textOrder: TextOrder;
+  /** What is left before the program can use the database, in this order. */
+  nextSteps: RestoreStep[];
+}
+
+export interface RestoreStep {
+  step: 'roles' | 'owner' | 'env' | 'isolation' | 'doctor' | 'restore-as-backup-role';
+  /** The command to run, or null when the step is not a command. */
+  run: string | null;
+  /** For `env`: the variables that must name the new database. */
+  variables?: string[];
+}
+
+/**
+ * What a restore cannot do by itself (MNE-001-1218). The backup role is neither
+ * a superuser nor a member of mnemosine_owner, on purpose, so it cannot give
+ * away what it creates: the PostgreSQL administrator does it, with these
+ * commands.
+ *
+ * - `roles` goes first because on a new server it is what creates
+ *   mnemosine_owner. The passwords reach psql through a pipe, never in argv, and
+ *   `:?` stops the command when one is missing: the script SETS both, so an
+ *   empty one would cut off the installation that is running.
+ * - `owner` is REASSIGN and not only that script, which does not move functions
+ *   or types. It also moves the database, given back to the administrator, and
+ *   the dump carries no permissions, so it withdraws again the one that
+ *   migration 031 withdraws from PUBLIC.
+ * - `isolation` is the last step of `npm run migrate`, even with nothing pending.
+ */
+export function restoreNextSteps(database: string, role: string, bootstrap: boolean): RestoreStep[] {
+  // PostgreSQL refuses REASSIGN OWNED BY the superuser the cluster was born with.
+  if (bootstrap) return [{ step: 'restore-as-backup-role', run: null }];
+  const owner = /^[a-z_][a-z0-9_]*$/.test(role) ? role : pg.escapeIdentifier(role);
+  return [
+    {
+      step: 'roles',
+      run:
+        `{ printf '\\\\set app_pw %s\\n\\\\set owner_pw %s\\n' "\${APP_PW:?}" "\${OWNER_PW:?}"; ` +
+        `cat scripts/provision-roles.sql; } | psql -X -d ${database}`,
+    },
+    {
+      step: 'owner',
+      run:
+        `psql -X -d ${database} -v ON_ERROR_STOP=1 -c 'REASSIGN OWNED BY ${owner} TO mnemosine_owner' ` +
+        `-c 'ALTER DATABASE ${database} OWNER TO CURRENT_USER' ` +
+        `-c 'REVOKE ALL ON FUNCTION refresh_reporting_views(TEXT[], BOOLEAN) FROM PUBLIC'`,
+    },
+    { step: 'env', run: null, variables: ['DATABASE_URL', 'MIGRATION_DATABASE_URL'] },
+    { step: 'isolation', run: 'npm run migrate' },
+    { step: 'doctor', run: 'mnemosine doctor' },
+  ];
 }
 
 /**
@@ -527,6 +641,8 @@ export interface ResultadoRestauracion {
  * restaura al lado, y el cambio de destino —apuntar la aplicación a la base
  * nueva— es un acto deliberado del operador, con la base vieja todavía
  * intacta por si la restauración no era lo que creía.
+ *
+ * What it leaves is not ready to use yet: `nextSteps` says what is left.
  */
 export async function restaurarRespaldo(
   archivo: string,
@@ -541,6 +657,8 @@ export async function restaurarRespaldo(
   const url = urlAdmin();
   const raiz = new pg.Client({ connectionString: urlConBase(url, 'postgres') });
   await raiz.connect();
+  let textOrder: TextOrder;
+  let role: { name: string; bootstrap: boolean };
   try {
     const existe = await raiz.query(`SELECT 1 FROM pg_database WHERE datname = $1`, [destino]);
     if (existe.rows.length > 0) {
@@ -549,7 +667,11 @@ export async function restaurarRespaldo(
           'sobrescribir una viva destruiría lo que se intenta salvar. Elige otro nombre.'
       );
     }
-    await raiz.query(`CREATE DATABASE ${destino}`);
+    const who = await raiz.query<{ name: string; bootstrap: boolean }>(
+      `SELECT rolname AS name, oid = 10 AS bootstrap FROM pg_roles WHERE rolname = current_user`
+    );
+    role = who.rows[0];
+    textOrder = await createDatabaseLikeSource(raiz, destino, archivo);
   } finally {
     await raiz.end();
   }
@@ -603,5 +725,12 @@ export async function restaurarRespaldo(
   }
 
   if (aviso) process.stderr.write(`Avisos de pg_restore: ${aviso}\n`);
-  return { archivo, destino, creada: true };
+  return {
+    archivo,
+    destino,
+    creada: true,
+    restoredAs: role.name,
+    textOrder,
+    nextSteps: restoreNextSteps(destino, role.name, role.bootstrap),
+  };
 }

@@ -1701,6 +1701,13 @@
     {
       "class": "account-role",
       "where": "account_roles.role",
+      "es": "ieps_pendiente_acreditar",
+      "en": "ieps_pending_credit",
+      "why": "The role where the IEPS of a received bill waits until the bill is paid, and from which each payment moves its share (src/services/accounting/ieps-roles.ts:RECEIVED_IEPS_PENDING_ROLE, MNE-001-495). It mirrors `iva_pending_credit` (1135) and keeps the IEPS acronym as `ieps_creditable` does. No entity maps it until part 3 of #694 seeds its account."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
       "es": "ieps_por_pagar",
       "en": "ieps_payable",
       "why": "2180 (account-roles-seed.ts:268): IEPS trasladado a clientes, pendiente de entero. `payable` es el sufijo uniforme de todo pasivo de impuesto en esta clase (`iva_payable`, `imss_payable`, `local_taxes_payable`) y el que el árbol ya usa en los buckets de nómina (payroll-account-mapping-seed.ts:136-138)."
@@ -7007,6 +7014,38 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: deliver without the payment node and name each voucher."
+    },
+    {
+      "class": "policy-key",
+      "where": "anexo24_debit_card_method",
+      "es": "anexo24_debit_card_method",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-959): the c_MetPagos code a debit-card payment declares in the Anexo 24 vouchers file. «Anexo 24» stays as the RMF annex identifier."
+    },
+    {
+      "class": "policy-value",
+      "where": "anexo24_debit_card_method/99",
+      "es": "99",
+      "en": null,
+      "keptBecause": "authority-field",
+      "why": "The code 99 «Otros» of the Anexo 24 catalogue of payment methods (section H; c_MetPagos in CatalogosParaEsqContE.xsd), not a number of ours: `debitCardMetPago` (polizas-service.ts) writes it as is into MetPagoPol, and the XSD rejects any other spelling."
+    },
+    {
+      "class": "policy-value",
+      "where": "anexo24_debit_card_method/03",
+      "es": "03",
+      "en": null,
+      "keptBecause": "authority-field",
+      "why": "The code 03 «Transferencia» of the Anexo 24 catalogue of payment methods (section H; c_MetPagos in CatalogosParaEsqContE.xsd), not a number of ours: `debitCardMetPago` (polizas-service.ts) writes it as is into MetPagoPol, and the XSD rejects any other spelling."
+    },
+    {
+      "class": "policy-value",
+      "where": "anexo24_debit_card_method/07",
+      "es": "07",
+      "en": null,
+      "keptBecause": "authority-field",
+      "why": "The code 07 «Tarjetas digitales» of the Anexo 24 catalogue of payment methods (section H; c_MetPagos in CatalogosParaEsqContE.xsd), not a number of ours: `debitCardMetPago` (polizas-service.ts) writes it as is into MetPagoPol, and the XSD rejects any other spelling."
     },
     {
       "class": "policy-value",

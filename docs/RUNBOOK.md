@@ -23,6 +23,7 @@
 
 - `mnemosine backup create`, `mnemosine backup verify --restore` y `mnemosine backup restore`.
 - CI ensaya la restauración en cada corrida (job «Ensayo de restauración»). Un respaldo que nunca se restauró no cuenta como respaldo.
+- `backup restore` crea la base nueva con la codificación y el orden del texto de la base respaldada, y **no la deja lista para usarse**: al terminar imprime, en orden, lo que falta (roles y permisos, dueño, `.env`, `npm run migrate`, `doctor`) con sus comandos. Con `--json` van en `nextSteps`.
 
 ## Actualizar a una versión nueva
 
@@ -76,6 +77,22 @@ El agente nunca escribe el mayor ni sistemas externos, así que apagarlo no pier
 El CLI carga `./.env` y, después, `~/.mnemosine/.env` (`src/config/env-file.ts`); **`./.env` gana** si ambos definen la variable. `mnemosine init` (cualquier sección que escriba: infraestructura, identidad o IA) usa el que ya exista; si no hay ninguno, pregunta (por omisión `./.env` dentro de un checkout, `~/.mnemosine/.env` fuera de uno), y sin terminal aplica esa misma regla y dice cuál eligió. El archivo queda en modo 600 y `~/.mnemosine/` en 700, aunque ya existieran más abiertos.
 
 La llave de un proveedor que tecleas en `mnemosine init --section ai` es tuya y va siempre a `~/.mnemosine/.env`, aunque exista `./.env`: una llave en `./.env` le sirve a todo el que corre mnemosine en esa carpeta. Si `./.env` define esa variable vacía (como la trae `.env.example`), init borra esa línea, porque taparía tu llave; si la define con valor, la deja y te avisa que en esa carpeta gana.
+
+## El orden del texto de la base
+
+La base de un despliegue ordena el texto con **`en_US.utf8`** de glibc, el orden de la CI, o con su sustituto ICU **`en-US-u-ka-shifted-kv-symbol`** donde el sistema no trae ese locale. El sustituto da el mismo orden, salvo entre dos textos con las mismas letras y cifras que difieren en sus signos (MNE-001-786; la medición está en `src/database/ci-collation.ts`).
+
+El orden queda fijo al crear la base. `docs/wiki/Production-install.md` la crea con `en_US.UTF-8`, y `docker/docker-compose.yml`, con el sustituto, sólo cuando el volumen está vacío. `mnemosine backup restore` conserva el de la base respaldada; si el servidor no lo tiene, lo dice al terminar. Corre `doctor` después de restaurar.
+
+`mnemosine doctor` avisa en «Orden del texto» cuando la base ordena de otro modo. Es un aviso, no una falla, y no cambia nada: lo que puede variar es el orden de las listas por nombre, código o folio. Para igualarla, con la aplicación y sus trabajos programados detenidos, y como administrador de Postgres:
+
+```bash
+pg_dump --format=custom --file=mnemosine.dump mnemosine
+psql -d postgres -c "CREATE DATABASE mnemosine_nueva TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER icu ICU_LOCALE 'en-US-u-ka-shifted-kv-symbol'"
+pg_restore --exit-on-error --dbname=mnemosine_nueva mnemosine.dump
+```
+
+Después apunta a `mnemosine_nueva` cada URL de base del `.env` y corre `mnemosine doctor`. La base anterior queda intacta: bórrala cuando la nueva esté comprobada, y con ella el volcado, que trae los datos de todos los inquilinos.
 
 ## Trabajos programados
 
