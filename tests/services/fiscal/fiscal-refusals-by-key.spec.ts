@@ -218,7 +218,7 @@ describe('the IVA workpaper refuses by key', () => {
 
   it('an entity that does not owe Mexican IVA', async () => {
     // The entity exists in the tenant; its row for the regime switch is absent: not Mexican.
-    const client = clientAnswering({ rowCount: 1, rows: [] }, { rowCount: 0, rows: [] });
+    const client = clientAnswering({ rowCount: 1, rows: [{ region: null, since: null }] }, { rowCount: 0, rows: [] });
     expectKeyed(await caught(buildIvaWorkpaper({ ...ctx, year: 2026, month: 6, client })), {
       cls: ValidationError, code: 'VALIDATION_ERROR', status: 422, field: 'entity_id',
       key: 'error.VALIDATION_ERROR.iva_workpaper.entity_without_mexican_iva', params: {},
