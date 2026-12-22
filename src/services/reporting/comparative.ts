@@ -51,6 +51,11 @@ export function dayBefore(date: string): string {
   return iso(y, m, d - 1);
 }
 
+export function dayAfter(date: string): string {
+  const [y, m, d] = ymd(date);
+  return iso(y, m, d + 1);
+}
+
 /**
  * The compared range of a statement of a period (income, cash flow).
  * `prior-period`: as many whole months just before when the range is whole
