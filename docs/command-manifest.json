@@ -8130,6 +8130,27 @@
       "output": {"formats":["json"],"file":false}
     },
     {
+      "path": "sat download sync",
+      "aliases": ["sincronizar"],
+      "risk": "externo",
+      "agent": false,
+      "draft_only": false,
+      "idempotency_key": {"behaviour":"unneeded"},
+      "locality": {"remote":"local-only","file_inputs":[],"file_outputs":[],"interactive":false,"long_running":true},
+      "arguments": [],
+      "options": [
+        {"name":"allEntities","flags":"--all-entities","type":"boolean","required":false},
+        {"name":"concurrency","flags":"--concurrency <n>","type":"string","required":false,"default":1},
+        {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
+        {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"idempotencyKey","flags":"--idempotency-key <key>","type":"string","required":false},
+        {"name":"live","flags":"--live","type":"boolean","required":false},
+        {"name":"window","flags":"--window <days>","type":"string","required":false,"default":62},
+        {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
+      ],
+      "output": {"formats":[],"file":false}
+    },
+    {
       "path": "sat package download",
       "aliases": ["descargar"],
       "risk": "externo",

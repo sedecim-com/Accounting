@@ -7666,6 +7666,36 @@ QUÉ QUEDA REGISTRADO
     'ninguna. Una corrida programada no puede usarla hasta que una persona la apruebe con: {command}',
   'fiscal_mx.sat.cred.audit.under': 'aprobación {id}',
   'fiscal_mx.sat.cred.audit.approvals': 'Aprobaciones de uso desatendido',
+  'fiscal_mx.sat.sync.actor':
+    '{who, select, person {Corre {by}, en esta terminal.} other {Corre el planificador, sin nadie presente: cada entidad necesita una aprobación vigente.}}',
+  'fiscal_mx.sat.sync.asks':
+    '{directions, select, both {emitidos y recibidos} issued {emitidos} received {recibidos} other {nada}}',
+  'fiscal_mx.sat.sync.plan':
+    '· {entity} ({rfc}) · {from} a {to}: verificaría {verify, plural, one {# solicitud} other {# solicitudes}}, cargaría {collect, plural, one {# paquete} other {# paquetes}} y le pediría al SAT: {ask}.',
+  'fiscal_mx.sat.sync.done':
+    '{mark} {entity} ({rfc}) · {from} a {to}: verificó {verified, plural, one {# solicitud} other {# solicitudes}}, cargó {loaded, plural, one {# paquete} other {# paquetes}}, pidió: {ask}. Marcados cancelados: {mirror} en el espejo, {invoices, plural, one {# factura} other {# facturas}}, {bills, plural, one {# factura de proveedor} other {# facturas de proveedor}}. Por traer: {fetch}.',
+  'fiscal_mx.sat.sync.fetch':
+    '{count, plural, one {Falta # CFDI {direction, select, issued {emitido} other {recibido}}} other {Faltan # CFDI {direction, select, issued {emitidos} other {recibidos}}}} aquí. Pedir el XML gasta una de las dos solicitudes que el SAT admite para ese periodo: {command}',
+  'fiscal_mx.sat.sync.skipped':
+    '⊘ {entity} ({rfc}): se saltó; no se leyó ni se llamó nada. {reason, select, no_efirma {No tiene una e.firma activa. Guárdala con: mnemosine sat cred add} efirma_expired {Su e.firma venció. Guarda la nueva con: mnemosine sat cred add} unattended_disabled {Su e.firma se guardó con --no-unattended.} other {No hay una aprobación vigente de uso desatendido. Una persona la da con: mnemosine sat unattended approve}}',
+  'fiscal_mx.sat.sync.busy': '⊘ {entity} ({rfc}): ocupada. Otra corrida la está sincronizando y ésta no la tocó.',
+  'fiscal_mx.sat.sync.ask_spent':
+    'La única petición de su aprobación ya se usó, así que esta ventana no se pide. Para que otra corrida pida: mnemosine sat unattended approve',
+  'fiscal_mx.sat.sync.lost':
+    '{count, plural, one {# paquete de esta ventana no se descargó} other {# paquetes de esta ventana no se descargaron}} en las 72 horas que el SAT los guarda. Una corrida con otra ventana los vuelve a pedir.',
+  'fiscal_mx.sat.sync.refused':
+    'El SAT rechazó la solicitud de CFDI {direction, select, issued {emitidos} other {recibidos}} (código {code}).',
+  'fiscal_mx.sat.sync.failed':
+    '{count, plural, one {# error} other {# errores}} en la salida de errores. La siguiente corrida sigue desde aquí.',
+  'fiscal_mx.sat.sync.broken': '✘ {entity} ({rfc}): la corrida se rompió, y la salida de errores dice por qué.',
+  'fiscal_mx.sat.sync.nothing_called':
+    '{mode, select, dry_run {Simulación: no se usó la e.firma ni se llamó al SAT.} other {No se llamó al SAT. Pasa --live para correrla.}}',
+  'fiscal_mx.sat.sync.summary': '{done} sincronizadas, {skipped} saltadas, {busy} ocupadas, {failed} con falla.',
+  'fiscal_mx.sat.sync.none': 'Ninguna entidad activa de este despacho tiene una e.firma activa. Guarda una con: mnemosine sat cred add',
+  'fiscal_mx.sat.sync.one_scope': 'Di --entity o --all-entities, no las dos.',
+  'fiscal_mx.sat.sync.no_firm': '--all-entities necesita saber el despacho: pasa --tenant <uuid> o fija MNEMOSINE_TENANT.',
+  'fiscal_mx.sat.download.sync.key_unneeded':
+    'cada ventana se pide una vez y cada paquete se carga una vez, así que repetir sólo recoge lo que el SAT terminó desde entonces',
   'fiscal_mx.sat.download.check.key_unneeded':
     'preguntar otra vez el estado no hace daño y registra el estado más reciente',
   'fiscal_mx.sat.download.package.key_unneeded':
@@ -13025,6 +13055,24 @@ QUÉ QUEDA REGISTRADO
     'Retira la aprobación; se niega la siguiente llamada de una corrida al SAT',
   'help.sat.unattended.withdraw.option.reason': 'Por qué se retira; queda en el registro',
   'help.sat.unattended.withdraw.option.user': 'Quién la retira',
+  'help.sat.download.sync.description':
+    'Trae del SAT los metadatos de los últimos días, marca lo que el SAT canceló y cuenta lo que falta. Sólo metadatos: nunca pide XML. Para cron',
+  'help.sat.download.sync.option.window': 'Cuántos días completos de fecha de emisión, que terminan ayer',
+  'help.sat.download.sync.option.all_entities': 'Cada entidad activa del despacho con una e.firma activa, cada una por su cuenta',
+  'help.sat.download.sync.option.concurrency': 'Cuántas entidades a la vez',
+  'help.sat.download.sync.footer': `Ejemplos:
+  Ver qué recogería y pediría cada entidad, sin llamar al SAT:
+    mnemosine sat download sync --all-entities
+  En cron, todos los días. La corrida de las 6:23 pide y la de las 10:23 recoge:
+    23 6,10 * * * MNEMOSINE_TENANT=<tenant> mnemosine sat download sync --all-entities --live
+  En cron, cada domingo, una ventana de 186 días: un CFDI emitido antes de la ventana diaria puede cancelarse después:
+    23 3,7 * * 0 MNEMOSINE_TENANT=<tenant> mnemosine sat download sync --all-entities --window 186 --live
+
+Sin nadie presente, cada entidad necesita antes una aprobación: mnemosine sat unattended approve
+--idempotency-key no cambia nada: cada ventana se pide una vez y cada paquete se carga una vez,
+así que repetir sólo recoge lo que el SAT terminó desde entonces.
+Códigos de salida: 0 hecho, 4 un documento contabilizado lleva un CFDI cancelado, 5 ocupada, 7 saltada o negada, 8 el SAT no contestó, 9 el SAT rechazó.
+Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.sat.unattended.approve.footer': `Ejemplos:
   Deja que la siguiente corrida programada le pida al SAT una vez; vence en 72 horas:
     mnemosine sat unattended approve --entity "Demo Corp" --once

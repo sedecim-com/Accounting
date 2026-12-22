@@ -260,6 +260,8 @@ describe('the locality baseline', () => {
       // MNE-001-849: a new leaf declares its locality. It only writes the database, and takes no file.
       'ptu accrue': local({ remote: 'server' }),
       init: local({ interactive: true }),
+      // MNE-001-430 (#441): it uses the vault of this machine and calls the SAT for as long as the firm has entities.
+      'sat download sync': local({ long_running: true }),
       // MNE-001-429 (#441) · the approval of unattended e.firma use: a person at this terminal gives it.
       'sat unattended approve': local({ interactive: true }),
       'sat unattended withdraw': local(),

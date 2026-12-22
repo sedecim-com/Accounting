@@ -8537,6 +8537,47 @@ WHAT IS RECORDED
   'fiscal_mx.sat.cred.audit.under': 'approval {id}',
   /** `sat cred audit`, above the approvals. */
   'fiscal_mx.sat.cred.audit.approvals': 'Approvals of unattended use',
+  /** `sat download sync` (MNE-001-430, #441). `who` is person | scheduler, `by` the email of the person. */
+  'fiscal_mx.sat.sync.actor':
+    '{who, select, person {Run by {by}, at this terminal.} other {Run by the scheduler, with nobody present: each entity needs a live approval.}}',
+  /** Which requests: `directions` is both | issued | received | none. It goes inside plan and done. */
+  'fiscal_mx.sat.sync.asks':
+    '{directions, select, both {issued and received} issued {issued} received {received} other {nothing}}',
+  /** Without --live: what a run would do for one entity. */
+  'fiscal_mx.sat.sync.plan':
+    '· {entity} ({rfc}) · {from} to {to}: would verify {verify, plural, one {# request} other {# requests}}, load {collect, plural, one {# package} other {# packages}} and ask the SAT for {ask}.',
+  /** One entity after its run. `mark` is ✔ or ✘; mirror, invoices and bills count what was marked cancelled. */
+  'fiscal_mx.sat.sync.done':
+    '{mark} {entity} ({rfc}) · {from} to {to}: verified {verified, plural, one {# request} other {# requests}}, loaded {loaded, plural, one {# package} other {# packages}}, asked for {ask}. Marked cancelled: {mirror} in the mirror, {invoices, plural, one {# invoice} other {# invoices}}, {bills, plural, one {# bill} other {# bills}}. To fetch: {fetch}.',
+  /** The CFDI the SAT lists and the system lacks, with the command that would ask for them. */
+  'fiscal_mx.sat.sync.fetch':
+    '{count, plural, one {# {direction, select, issued {issued} other {received}} CFDI is} other {# {direction, select, issued {issued} other {received}} CFDI are}} not here. Asking for the XML spends one of the two requests the SAT allows for that period: {command}',
+  /** `reason` is a SyncSkip of src/services/sat-download/sync.ts. */
+  'fiscal_mx.sat.sync.skipped':
+    '⊘ {entity} ({rfc}): skipped, nothing was read or called. {reason, select, no_efirma {It has no active e.firma. Store it with: mnemosine sat cred add} efirma_expired {Its e.firma has expired. Store the new one with: mnemosine sat cred add} unattended_disabled {Its e.firma was stored with --no-unattended.} other {No approval of unattended use is live. A person gives it with: mnemosine sat unattended approve}}',
+  'fiscal_mx.sat.sync.busy': '⊘ {entity} ({rfc}): busy. Another run is syncing it now, and this one left it alone.',
+  /** Under a --once approval already used. */
+  'fiscal_mx.sat.sync.ask_spent':
+    'The one ask of its approval is taken, so this window is not asked for. To let another run ask: mnemosine sat unattended approve',
+  'fiscal_mx.sat.sync.lost':
+    '{count, plural, one {# package of this window was} other {# packages of this window were}} not downloaded in the 72 hours the SAT keeps them. A run with another window asks again.',
+  'fiscal_mx.sat.sync.refused':
+    'The SAT refused the request of {direction, select, issued {issued} other {received}} CFDI (code {code}).',
+  'fiscal_mx.sat.sync.failed':
+    '{count, plural, one {# error} other {# errors}}, written to the error output. The next run continues from here.',
+  /** The run of one entity broke on this side, not at the SAT. */
+  'fiscal_mx.sat.sync.broken': '✘ {entity} ({rfc}): the run broke, and the error output says why.',
+  /** `mode` is dry_run | no_live. */
+  'fiscal_mx.sat.sync.nothing_called':
+    '{mode, select, dry_run {Dry run: the e.firma was not used and the SAT was not called.} other {The SAT was not called. Pass --live to run it.}}',
+  /** Only with --all-entities. */
+  'fiscal_mx.sat.sync.summary': '{done} synced, {skipped} skipped, {busy} busy, {failed} failed.',
+  'fiscal_mx.sat.sync.none': 'No active entity of this firm has an active e.firma. Store one with: mnemosine sat cred add',
+  'fiscal_mx.sat.sync.one_scope': 'Say --entity or --all-entities, not both.',
+  'fiscal_mx.sat.sync.no_firm': '--all-entities needs to know the firm: pass --tenant <uuid> or set MNEMOSINE_TENANT.',
+  /** Why `sat download sync` needs no idempotency key. */
+  'fiscal_mx.sat.download.sync.key_unneeded':
+    'each window is asked for once and each package is loaded once, so a repeat only collects what the SAT finished since',
   /** Why `sat download check` needs no idempotency key. */
   'fiscal_mx.sat.download.check.key_unneeded': 'asking the state again is harmless and records the latest state',
   /** Why `sat package download` needs no idempotency key. */
@@ -14209,6 +14250,24 @@ WHAT IS RECORDED
     'Withdraws the approval; the next call of a run to the SAT is denied',
   'help.sat.unattended.withdraw.option.reason': 'Why it is withdrawn; it stays in the record',
   'help.sat.unattended.withdraw.option.user': 'Who withdraws it',
+  'help.sat.download.sync.description':
+    'Brings the SAT metadata of the last days, marks what the SAT cancelled and counts what is missing. Metadata only: it never asks for XML. For cron',
+  'help.sat.download.sync.option.window': 'How many whole days of issue date, ending yesterday',
+  'help.sat.download.sync.option.all_entities': 'Every active entity of the firm with an active e.firma, each on its own',
+  'help.sat.download.sync.option.concurrency': 'How many entities at a time',
+  'help.sat.download.sync.footer': `Examples:
+  See what each entity would collect and ask, with no call to the SAT:
+    mnemosine sat download sync --all-entities
+  In cron, every day. The run of 6:23 asks and the run of 10:23 collects:
+    23 6,10 * * * MNEMOSINE_TENANT=<tenant> mnemosine sat download sync --all-entities --live
+  In cron, every Sunday, a window of 186 days: a CFDI issued before the daily window can be cancelled later:
+    23 3,7 * * 0 MNEMOSINE_TENANT=<tenant> mnemosine sat download sync --all-entities --window 186 --live
+
+With nobody present, each entity needs an approval first: mnemosine sat unattended approve
+--idempotency-key changes nothing: each window is asked for once and each package is loaded once,
+so a repeat only collects what the SAT finished since.
+Exit codes: 0 done, 4 a posted document carries a cancelled CFDI, 5 busy, 7 skipped or denied, 8 the SAT did not answer, 9 the SAT refused.
+With --all-entities a skipped or busy entity is not a failure.`,
   'help.sat.unattended.approve.footer': `Examples:
   Let the next scheduled run ask the SAT once; it lapses in 72 hours:
     mnemosine sat unattended approve --entity "Demo Corp" --once

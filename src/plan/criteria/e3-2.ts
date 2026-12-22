@@ -131,7 +131,7 @@ export const E3_2: Criterio[] = [
   {
     paquete: 'E3.2',
     id: 'sat-metadata-cancellation-reaches-invoice',
-    enunciado: 'Una cancelación que entra al censo del SAT marca el espejo y, por el puente de #313, la factura, con UPDATE guardados; el ciclo de una entidad la trae pidiendo sólo metadatos, y sin nadie presente es del scheduler',
+    enunciado: 'Una cancelación que entra al censo del SAT marca el espejo y, por el puente de #313, la factura, con UPDATE guardados; el ciclo de una entidad la trae pidiendo sólo metadatos, y sin nadie presente es del scheduler; sat download sync corre ese ciclo por cada entidad',
     mutantes: [
       {
         archivo: 'src/services/sat-census/cancellations.ts',
@@ -168,6 +168,12 @@ export const E3_2: Criterio[] = [
         de: "actor: 'scheduler', unattended: true, operation: SYNC_OPERATION",
         a: "actor: 'scheduler', unattended: false, operation: SYNC_OPERATION",
         porque: 'a run with nobody present says a person is there: the gate asks for no approval and the log says it was attended',
+      },
+      {
+        archivo: 'src/cli/sat-sync-command.ts',
+        de: 'const run = await syncEntity(entityScope(x.tenantId, x.entityId), { window, person, sat: io.sat });',
+        a: "const run = { status: 'done' } as SyncResult;",
+        porque: 'the leaf reports every entity as synced and never runs the cycle: the cron exits 0 and no cancellation arrives',
       },
     ],
     evaluar: () => {
@@ -227,9 +233,11 @@ export const E3_2: Criterio[] = [
       if (!/actor: 'scheduler', unattended: true, operation: SYNC_OPERATION/.test(cycle) || /actor: 'scheduler', unattended: false/.test(cycle)) {
         return falla('una corrida sin persona no se declara desatendida: la compuerta de la e.firma no pide aprobación');
       }
-      return /pg_try_advisory_xact_lock/.test(cycle)
-        ? ok('cada carga del censo marca el espejo con un UPDATE guardado y la factura por el puente de #313, y nombra cada documento contabilizado que aún lleva un CFDI cancelado; el ciclo de una entidad pide sólo metadatos, bajo candado y como scheduler cuando no hay nadie')
-        : falla('dos corridas de la misma entidad pueden pedir la misma ventana');
+      if (!/pg_try_advisory_xact_lock/.test(cycle)) return falla('dos corridas de la misma entidad pueden pedir la misma ventana');
+      const leaf = 'src/cli/sat-sync-command.ts';
+      return existe(leaf) && /const run = await syncEntity\(entityScope\(x\.tenantId, x\.entityId\), \{ window, person, sat: io\.sat \}\);/.test(codigoDe(leaf))
+        ? ok('cada carga del censo marca el espejo con un UPDATE guardado y la factura por el puente de #313, y nombra cada documento contabilizado que aún lleva un CFDI cancelado; el ciclo de una entidad pide sólo metadatos, bajo candado y como scheduler cuando no hay nadie, y sat download sync lo corre')
+        : falla('sat download sync no corre el ciclo: el cron sale con 0 y ninguna cancelación llega');
     },
   },
 

@@ -16,6 +16,7 @@ import {
 import { declareRisk, gateMutation } from './kernel/risk.js';
 import { exitCodeFor, notFound, ExitCode, describeCommand, optionByKey } from './kernel/index.js';
 import { registerSatDownloadCommands } from './sat-download-commands.js';
+import { registerSatSync } from './sat-sync-command.js';
 import { listGrants } from '../services/fiscal-credentials/unattended-grants.js';
 import { entityScope } from '../database/scope.js';
 import { grantLine, grantState, registerSatUnattended } from './sat-unattended-command.js';
@@ -409,4 +410,5 @@ Examples:
     });
 
   registerSatDownloadCommands(sat, deps);
+  registerSatSync(sat, deps);
 }

@@ -534,6 +534,7 @@ mirror	memory	E3.2 sat-metadata-cancellation-reaches-invoice	src/cli/ingest-cens
 mirror	memory	E3.2 sat-metadata-cancellation-reaches-invoice	src/services/sat-download/sync.ts	the sync loads the metadata and never runs the marks: a cancellation the SAT reported stays in the census
 mirror	memory	E3.2 sat-metadata-cancellation-reaches-invoice	src/services/sat-download/sync.ts	the sync asks for XML: a scheduled run spends one of the two requests the SAT allows for life, and no approval names it
 mirror	memory	E3.2 sat-metadata-cancellation-reaches-invoice	src/services/sat-download/sync.ts	a run with nobody present says a person is there: the gate asks for no approval and the log says it was attended
+mirror	memory	E3.2 sat-metadata-cancellation-reaches-invoice	src/cli/sat-sync-command.ts	the leaf reports every entity as synced and never runs the cycle: the cron exits 0 and no cancellation arrives
 mirror	memory	E3.2 sat-cancellation-reaches-bill	src/services/sat/cfdi-status.ts	cfdi status sync marks the mirror and the invoice and never the bill: a cancelled received CFDI stays payable with no mark
 mirror	memory	E3.2 sat-cancellation-reaches-bill	src/services/xml-ingestion/sat-validation.ts	the ingest check and cfdi status show --refresh learn the cancellation and forget the bill
 mirror	memory	E3.2 sat-cancellation-reaches-bill	src/services/sat-census/cancellations.ts	the census marks skip the bill: one with no mirror row, such as an opening bill, is never reached
@@ -1383,6 +1384,7 @@ anchor	src/plan/criteria/e3-2.ts	de: 'const marked = await markCensusCancellatio
 anchor	src/plan/criteria/e3-2.ts	de: 'run.marks = await markCensusCancellations(scope, window.from, window.to);',
 anchor	src/plan/criteria/e3-2.ts	de: "ctx, { direction, requestType: 'Metadata', ...periodOf(opts.window), askClaim }, opts.sat",
 anchor	src/plan/criteria/e3-2.ts	de: "actor: 'scheduler', unattended: true, operation: SYNC_OPERATION",
+anchor	src/plan/criteria/e3-2.ts	de: 'const run = await syncEntity(entityScope(x.tenantId, x.entityId), { window, person, sat: io.sat });',
 anchor	src/plan/criteria/e3-2.ts	de: 'resumen.bills_marked += await markBillCfdiCancelled(ctx.entityId, fila.cfdi_uuid);',
 anchor	src/plan/criteria/e3-2.ts	de: 'result.billsMarked = await markBillCfdiCancelled(d.entity_id, d.cfdi_uuid);',
 anchor	src/plan/criteria/e3-2.ts	de: 'bills += await markBillCfdiCancelled(scope.entityId, row.u);',

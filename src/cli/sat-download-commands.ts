@@ -15,13 +15,16 @@ import {
   requestDownload, verifyDownload, SatDownloadError, LIFETIME_XML_LIMIT, OPEN_STATES,
   type BulkDownloadDeps, type DownloadRequestInput,
 } from '../services/sat-download/descarga-masiva.js';
+import { SatAuthenticationError } from '../services/sat-download/authentication.js';
 import {
   ensurePackage, getRequest, listRequests, quotaRows, type MirrorRequest,
 } from '../services/sat-download/packages.js';
 import { CredentialAccessDenied, CredentialError } from '../services/fiscal-credentials/service.js';
 import { declareRisk, gateMutation } from './kernel/risk.js';
 import { argumentByKey, describeCommand, optionByKey } from './kernel/help.js';
-import { ExitCode, blockedByState, conflict, exitCodeFor, notFound, usageError } from './kernel/index.js';
+import {
+  ExitCode, blockedByState, conflict, exitCodeFor, notFound, usageError, type ExitCodeValue,
+} from './kernel/index.js';
 import { runCensus } from './ingest-census.js';
 import type { SatCommandDeps } from './sat-commands.js';
 
@@ -137,8 +140,13 @@ function forAgent(r: MirrorRequest): Omit<MirrorRequest, 'satMessage'> {
   return rest;
 }
 
+/** What `fetch` throws when there was no answer: no connection, or no reply in time. */
+const neverAnswered = (err: unknown): boolean =>
+  (err instanceof TypeError && err.message === 'fetch failed') || (err instanceof Error && err.name === 'TimeoutError');
+
 /** What the exit code says about a failure: a spent limit is BLOCKED, the SAT or the wire failing is EXTERNAL_FAILED. */
-function exitForSat(err: unknown): number {
+export function exitForSat(err: unknown): ExitCodeValue {
+  if (err instanceof SatAuthenticationError || neverAnswered(err)) return ExitCode.EXTERNAL_FAILED;
   if (err instanceof SatDownloadError) return err.retry === 'permanent_quota' ? ExitCode.BLOCKED : ExitCode.EXTERNAL_FAILED;
   if (err instanceof CredentialError) return ExitCode.PERMISSION;
   return exitCodeFor(err);

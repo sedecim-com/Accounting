@@ -2240,6 +2240,7 @@ export const E0_0: Criterio[] = [
         'src/cli/e-accounting-command.ts',
         'src/cli/sat-commands.ts',
         'src/cli/sat-unattended-command.ts',
+        'src/cli/sat-sync-command.ts',
         'src/cli/sat-download-commands.ts',
         'src/cli/diot-command.ts',
         'src/cli/cfdi-command.ts',

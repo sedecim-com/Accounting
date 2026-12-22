@@ -748,6 +748,10 @@ Commands:
                                   local mirror (does not call the SAT)
   list|listar [options]           The entity's download requests with their
                                   state, CFDI count and packages
+  sync|sincronizar [options]      Brings the SAT metadata of the last days,
+                                  marks what the SAT cancelled and counts what
+                                  is missing. Metadata only: it never asks for
+                                  XML. For cron
   help [command]                  display help for command
 ```
 
@@ -893,6 +897,45 @@ Options:
 Examples:
   # Finished requests, as JSON.
   mnemosine sat download list --status finished --format json
+```
+
+#### `mnemosine sat download sync` (alias: sincronizar)
+
+```
+Usage: mnemosine sat download sync|sincronizar [options]
+
+Brings the SAT metadata of the last days, marks what the SAT cancelled and
+counts what is missing. Metadata only: it never asks for XML. For cron
+
+Options:
+  --window <days>          How many whole days of issue date, ending yesterday
+                           (default: 62)
+  --all-entities           Every active entity of the firm with an active
+                           e.firma, each on its own
+  --concurrency <n>        How many entities at a time (default: 1)
+  -e, --entity <idOrName>  Legal entity
+  -y, --yes                skip the confirmation prompt
+  --dry-run                compute and show the full effect; write nothing and
+                           call nothing external
+  --idempotency-key <key>  not needed: this command already deduplicates on the
+                           state it writes; accepted and ignored
+  --live                   perform the real external effect (default is the
+                           sandbox endpoint)
+  -h, --help               display help for command
+
+Examples:
+  See what each entity would collect and ask, with no call to the SAT:
+    mnemosine sat download sync --all-entities
+  In cron, every day. The run of 6:23 asks and the run of 10:23 collects:
+    23 6,10 * * * MNEMOSINE_TENANT=<tenant> mnemosine sat download sync --all-entities --live
+  In cron, every Sunday, a window of 186 days: a CFDI issued before the daily window can be cancelled later:
+    23 3,7 * * 0 MNEMOSINE_TENANT=<tenant> mnemosine sat download sync --all-entities --window 186 --live
+
+With nobody present, each entity needs an approval first: mnemosine sat unattended approve
+--idempotency-key changes nothing: each window is asked for once and each package is loaded once,
+so a repeat only collects what the SAT finished since.
+Exit codes: 0 done, 4 a posted document carries a cancelled CFDI, 5 busy, 7 skipped or denied, 8 the SAT did not answer, 9 the SAT refused.
+With --all-entities a skipped or busy entity is not a failure.
 ```
 
 ### `mnemosine sat unattended` (alias: desatendido)
