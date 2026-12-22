@@ -10600,6 +10600,11 @@ export const EN = {
   'platform.entity.language_source.configured': 'configured',
   'platform.entity.language_source.jurisdiction': 'jurisdiction',
   'platform.entity.archive.pin_cleared': 'it was the pinned entity; the pin was cleared',
+  'platform.entity.restore.done': '{name} is active again.',
+  'entity.archive.already_archived': '{name} is already archived.',
+  'entity.restore.already_active': '{name} is already active.',
+  'entity.restore.not_found': 'No archived legal entity matches "{ref}". The active ones are in `mnemosine entity list`.',
+  'entity.restore.ambiguous': '"{ref}" is more than one archived entity: {matches}. Name it by id.',
   'platform.entity.unset.done': 'Unpinned {name}.',
   'platform.entity.unset.none': 'No entity was pinned.',
   /** `entity archive` and `user archive`. */
@@ -14644,6 +14649,13 @@ export const EN = {
   'help.entity.edit.option.json': 'JSON output',
   'help.entity.archive.description': 'Archive an entity (never deletes: its ledger has to survive)',
   'help.entity.archive.argument.id_or_name': 'entity to archive',
+  'help.entity.restore.description': 'Put an archived entity back in service',
+  'help.entity.restore.argument.id_or_name': 'archived entity to restore: entity id, tax id, or a fragment of the name',
+  'help.entity.restore.option.reason': 'justification recorded in the audit trail',
+  'help.entity.restore.footer':
+    'Examples:\n' +
+    '  Bring back a company that was archived; its ledger is as it was left:\n' +
+    '    mnemosine entity restore GAL150623QK8 --reason "Engagement resumed"',
   'help.entity.unset.description': 'Clear the pinned entity; commands go back to requiring --entity',
   'help.init.description': 'Guided setup: infrastructure, entity, users, AI provider, and your books',
   'help.init.option.status': 'Only show the status, configure nothing',

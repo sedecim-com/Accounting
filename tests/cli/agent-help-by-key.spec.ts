@@ -98,6 +98,7 @@ describe('the agent families, help by key, family by family (#314, MNE-001-242)'
     ['entity create', 'help.entity.create.option.chart'],
     ['entity edit', 'help.entity.edit.option.reason'],
     ['entity archive', 'help.entity.archive.argument.id_or_name'],
+    ['entity restore', 'help.entity.restore.option.reason'],
     ['entity unset', 'help.entity.unset.description'],
     ['init', 'help.init.option.yes'],
     ['onboard', 'help.onboard.option.cutoff'],

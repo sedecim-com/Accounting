@@ -9470,6 +9470,11 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.entity.language_source.configured': 'configurado',
   'platform.entity.language_source.jurisdiction': 'jurisdicción',
   'platform.entity.archive.pin_cleared': 'era la entidad fijada; se quitó la fijación',
+  'platform.entity.restore.done': '{name} está activa de nuevo.',
+  'entity.archive.already_archived': '{name} ya está archivada.',
+  'entity.restore.already_active': '{name} ya está activa.',
+  'entity.restore.not_found': 'Ninguna entidad archivada coincide con «{ref}». Las activas están en `mnemosine entity list`.',
+  'entity.restore.ambiguous': '«{ref}» es más de una entidad archivada: {matches}. Nómbrala por su id.',
   'platform.entity.unset.done': 'Se quitó la fijación de {name}.',
   'platform.entity.unset.none': 'No había entidad fijada.',
   'platform.archived': 'Se archivó {name}.',
@@ -13456,6 +13461,13 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.entity.edit.option.json': 'salida en JSON',
   'help.entity.archive.description': 'Archiva una entidad (nunca la borra: su contabilidad tiene que sobrevivir)',
   'help.entity.archive.argument.id_or_name': 'entidad que se archiva',
+  'help.entity.restore.description': 'Vuelve a poner en servicio una entidad archivada',
+  'help.entity.restore.argument.id_or_name': 'entidad archivada que se restaura: id, RFC o un fragmento del nombre',
+  'help.entity.restore.option.reason': 'justificación que se guarda en la bitácora',
+  'help.entity.restore.footer':
+    'Ejemplos:\n' +
+    '  Regresa una empresa que se archivó; su contabilidad está como quedó:\n' +
+    '    mnemosine entity restore GAL150623QK8 --reason "Se retoma el encargo"',
   'help.entity.unset.description': 'Quita la entidad fijada; los comandos vuelven a pedir --entity',
   'help.init.description':
     'Configuración guiada: infraestructura, entidad, usuarios, proveedor de IA y tu contabilidad',

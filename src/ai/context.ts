@@ -1,4 +1,5 @@
 import { query, enterTenant, currentTenant } from '../database/connection.js';
+import { ConflictError, NotFoundError } from '../utils/errors.js';
 
 // ============================================================
 // AGENT CONTEXT
@@ -333,4 +334,26 @@ export async function resolveEntity(idOrName?: string): Promise<AgentContext> {
     'There are multiple active entities; specify one with --entity <id|name>:\n' +
       all.map((r) => `  - ${r.name} (${r.tax_id}) → ${r.id}`).join('\n')
   );
+}
+
+/**
+ * An archived entity by id, tax id or a fragment of its name: `entity restore`
+ * asks for it, and `resolveEntity` only sees the active ones (MNE-001-639).
+ */
+export async function resolveArchivedEntity(idOrName: string): Promise<AgentContext> {
+  const ref = idOrName.trim();
+  const byId = UUID_RE.test(ref);
+  const r = await query<EntityRow>(
+    `SELECT ${ENTITY_COLUMNS} FROM legal_entities
+      WHERE is_active = false AND ($1::uuid IS NULL OR tenant_id = $1::uuid)
+        AND ${byId ? 'id = $2::uuid' : '(name ILIKE $2 OR tax_id = $3)'}
+      ORDER BY name`,
+    byId ? [currentTenant() ?? null, ref] : [currentTenant() ?? null, `%${ref}%`, ref.toUpperCase()]
+  );
+  if (r.rows.length === 0) throw new NotFoundError({ key: 'entity.restore.not_found', params: { ref } });
+  if (r.rows.length > 1) {
+    const matches = r.rows.map((e) => `${e.name} (${e.tax_id}) → ${e.id}`).join('; ');
+    throw new ConflictError({ key: 'entity.restore.ambiguous', params: { ref, matches } });
+  }
+  return toContext(r.rows[0]);
 }
