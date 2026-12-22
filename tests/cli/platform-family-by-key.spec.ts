@@ -575,7 +575,7 @@ describe('I8.6 · audit show speaks by key', () => {
 describe('I8.6 · ai stats speaks by key', () => {
   const summary = (partial: Record<string, unknown> = {}) => ({
     borradores_total: 12, decididos: 8, aprobados_humano: 4, aprobados_politica: 1, auto_posteados: 1,
-    rechazados: 2, pendientes: 4, tasa_intervencion_humana: '0.750', corridas_ingesta: 1,
+    rechazados: 2, system_rejected: 0, pendientes: 4, tasa_intervencion_humana: '0.750', corridas_ingesta: 1,
     borradores_de_ingesta: 1, costo_ingesta_usd: '0.02', costo_por_borrador_usd: '0.02',
     llamadas_con_duracion: 3, duracion_promedio_ms: 900, duracion_p95_ms: 1500,
     eventos: { sospecha: 1, nudge: 0, failover: 2 }, ...partial,
@@ -600,6 +600,16 @@ describe('I8.6 · ai stats speaks by key', () => {
     expect(r.err).toContain(
       'shadow: 5 verdicts over 1 day, 3 decided by a person, agreement 0.900 (turning "on" requires ≥7 days, ≥10 decided and ≥0.90)\n'
     );
+  });
+
+  // MNE-001-293: what no person decided is said apart, or the line would not add up.
+  it('a draft the system rejected is named apart from the ones a person rejected', async () => {
+    statsOf({ decididos: 9, system_rejected: 1 });
+    expect((await aiStats()).err).toContain(
+      '(4 approved + 2 rejected of 9 decided; 1 by policy, 1 auto-posted, 1 rejected by the system)\n'
+    );
+    setLanguage('es');
+    expect((await aiStats()).err).toContain('1 por política, 1 auto-posteados, 1 rechazado por el sistema)\n');
   });
 
   it('an ingest with no price says the cost cannot be estimated', async () => {

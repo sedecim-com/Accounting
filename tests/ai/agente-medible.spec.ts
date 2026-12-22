@@ -116,7 +116,7 @@ describe('estadisticasDelAgente', () => {
           {
             bucket: '0.90-0.94', borradores: 10, rechazados: 2, pendientes: 2,
             auto_posteados: 1, aprobados_politica: 1, aprobados_humano: 4,
-            confianza_decididos: '0.92',
+            system_rejected: 0, human_confidence: '0.92',
           },
         ],
       })
@@ -135,9 +135,10 @@ describe('estadisticasDelAgente', () => {
 
     const est = await estadisticasDelAgente(CTX);
     const b = est.buckets[0];
-    // decididos = 8; aprobados = 6 → tasa 0.750; delta = 0.92 − 0.75
-    expect(b.tasa_aprobacion).toBe('0.750');
-    expect(b.delta).toBe('0.170');
+    // A person decided 6: 4 approved of 6 → 0.667; delta = 0.92 − 0.667 (MNE-001-293).
+    expect(b.tasa_aprobacion).toBe('0.667');
+    expect(b.delta).toBe('0.253');
+    expect([b.aprobados_politica, b.auto_posteados]).toEqual([1, 1]);
 
     const r = est.resumen;
     // intervención humana = (4 aprobados humano + 2 rechazados) / 8 decididos
@@ -149,13 +150,34 @@ describe('estadisticasDelAgente', () => {
     expect(r.eventos).toEqual({ sospecha: 2, nudge: 0, failover: 1 });
   });
 
+  // MNE-001-293: a bucket the machine decided whole has nothing to calibrate against.
+  it('a bucket with no human decision has no rate, whatever the threshold and the policies approved', async () => {
+    mockQuery
+      .mockResolvedValueOnce({
+        rows: [{
+          bucket: '0.95-1.00', borradores: 5, rechazados: 0, system_rejected: 1, pendientes: 0,
+          auto_posteados: 3, aprobados_politica: 1, aprobados_humano: 0, human_confidence: null,
+        }],
+      })
+      .mockResolvedValueOnce({ rows: [{ corridas: 0, borradores: 0, costo_total: null, sospechas: 0 }] })
+      .mockResolvedValueOnce({ rows: [{ llamadas: 0, promedio: null, p95: null }] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ veredictos: 0, decididos: 0, acuerdos: 0, dias: 0 }] });
+
+    const est = await estadisticasDelAgente(CTX);
+    expect(est.buckets[0].tasa_aprobacion).toBeNull();
+    expect(est.buckets[0].delta).toBeNull();
+    expect(est.resumen.decididos).toBe(5);
+    expect(est.resumen.tasa_intervencion_humana).toBe('0.000');
+  });
+
   it('sin decisiones no hay tasa ni delta: guiones honestos, no divisiones entre cero', async () => {
     mockQuery
       .mockResolvedValueOnce({
         rows: [{
           bucket: '0.95-1.00', borradores: 3, rechazados: 0, pendientes: 3,
           auto_posteados: 0, aprobados_politica: 0, aprobados_humano: 0,
-          confianza_decididos: null,
+          system_rejected: 0, human_confidence: null,
         }],
       })
       .mockResolvedValueOnce({ rows: [{ corridas: 0, borradores: 0, costo_total: null, sospechas: 0 }] })

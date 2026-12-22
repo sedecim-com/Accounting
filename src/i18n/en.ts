@@ -6697,7 +6697,7 @@ export const EN = {
     'ai stats · {entity} · {drafts, plural, one {# draft} other {# drafts}}, {decided, plural, one {# decided} other {# decided}}',
   /** How much still goes through a person. */
   'platform.ai.stats.human_intervention':
-    'human intervention {rate} ({human} approved + {rejected} rejected of {decided} decided; {policy} by policy, {auto} auto-posted)',
+    'human intervention {rate} ({human} approved + {rejected} rejected of {decided} decided; {policy} by policy, {auto} auto-posted{system, plural, =0 {} other {, # rejected by the system}})',
   /** The ingest runs and their cost, when the model has a price. */
   'platform.ai.stats.ingest':
     'ingest: {runs, plural, one {# run} other {# runs}}, {drafts, plural, one {# draft} other {# drafts}}{priced, select, yes {, ~${perDraft} USD per draft (total ${total})} other {, cost not estimable (model without a price)}}',

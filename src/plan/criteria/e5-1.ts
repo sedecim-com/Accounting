@@ -1029,14 +1029,14 @@ export const E5_1: Criterio[] = [
       // los caminos de aprobación dejan a propósito (la nota del auto-post,
       // el reviewed_by 'policy:'), no de una columna que no existe.
       const svc = codigoDe('src/ai/stats-service.ts');
-      // Conteos, no presencia: la nota del auto-post aparece en TRES brazos
-      // del CASE (el filtro de auto y los dos NOT LIKE que separan política
-      // y humano) y el prefijo 'policy:' en DOS. Mutar uno deja los demás y
+      // Conteos, no presencia: la nota del auto-post aparece en CUATRO brazos
+      // (el filtro de auto y los tres NOT LIKE: política, humano y la confianza
+      // media de lo humano) y el prefijo 'policy:' en TRES. Mutar uno deja los demás y
       // un chequeo de presencia lo bendice — la lección de R1 (la resta
       // JSONB contada una vez, existiendo en dos funciones).
       const notasAuto = (svc.match(/'auto-post by threshold%'/g) ?? []).length;
       const prefijosPolitica = (svc.match(/'policy:%'/g) ?? []).length;
-      if (!/FROM ai_drafts/.test(svc) || notasAuto < 3 || prefijosPolitica < 2) {
+      if (!/FROM ai_drafts/.test(svc) || notasAuto < 4 || prefijosPolitica < 3) {
         return falla(
           `las estadísticas dejaron de leer el rastro de atribución completo (nota auto ×${notasAuto}, prefijo policy ×${prefijosPolitica}): auto, política y humano se confundirían`
         );

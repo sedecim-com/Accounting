@@ -10,8 +10,13 @@ import type { AgentContext } from './context.js';
 // decide (aprueba, rechaza, deja que el umbral postee). Este servicio junta
 // las dos series: aprobación por bucket de confianza y el DELTA entre lo
 // que el modelo creyó y lo que el humano confirmó. Un delta positivo
-// grande = exceso de confianza — la evidencia concreta con la que el panel
-// decide ingest_auto_post, en vez del pálpito.
+// grande = exceso de confianza.
+//
+// The rate, the mean and the delta read a PERSON's decisions only
+// (MNE-001-293): what the threshold, a policy or the system decided is counted
+// in its own column, because a machine agreeing with itself calibrates nothing.
+// And this is a reading, not a gate: what resolvePolicy requires before
+// ingest_auto_post is turned on is the shadow history (`sombra`).
 //
 // El destino de un borrador NO es una columna: se reconstruye del rastro de
 // atribución que los caminos de aprobación dejan a propósito —
@@ -20,6 +25,8 @@ import type { AgentContext } from './context.js';
 //     reviewed_by NO distingue este camino: la nota sí)
 //   · política pre-autorizada → reviewed_by 'policy:<id>' (draft-service)
 //   · humano → lo aprobado que no es ninguno de los dos.
+//   · system → rejected with reviewed_by 'system:…' or a producer 'mnemosine/…'
+//     that withdrew its own draft; every other rejection is a person's.
 // El orden de los CASE respeta esa precedencia.
 // ============================================================
 
@@ -29,11 +36,13 @@ export interface BucketCalibracion {
   aprobados_humano: number;
   aprobados_politica: number;
   auto_posteados: number;
+  /** Rejected by a person. */
   rechazados: number;
+  system_rejected: number;
   pendientes: number;
-  /** Confianza media de los DECIDIDOS del bucket (la calibración compara contra decisiones, no contra la cola). */
+  /** Mean confidence of what a person decided: the same drafts the rate reads. */
   confianza_media: string | null;
-  /** aprobados / decididos, 3 decimales; null sin decisiones. */
+  /** aprobados_humano / (aprobados_humano + rechazados), 3 decimals; null when no person decided. */
   tasa_aprobacion: string | null;
   /** confianza_media − tasa_aprobacion: positivo = el modelo se cree más de lo que acierta. */
   delta: string | null;
@@ -46,6 +55,7 @@ export interface ResumenAgente {
   aprobados_politica: number;
   auto_posteados: number;
   rechazados: number;
+  system_rejected: number;
   pendientes: number;
   /** (aprobados_humano + rechazados) / decididos: cuánto sigue pasando por un humano. */
   tasa_intervencion_humana: string | null;
@@ -70,12 +80,16 @@ interface BucketRow {
   bucket: string;
   borradores: number;
   rechazados: number;
+  system_rejected: number;
   pendientes: number;
   auto_posteados: number;
   aprobados_politica: number;
   aprobados_humano: number;
-  confianza_decididos: string | null;
+  human_confidence: string | null;
 }
+
+/** No person decided this rejection: the ingest, or a producer withdrawing its own draft. */
+const REJECTED_BY_THE_SYSTEM = `(COALESCE(reviewed_by, '') LIKE 'system:%' OR COALESCE(reviewed_by, '') LIKE 'mnemosine/%')`;
 
 const tres = (d: Decimal): string => d.toFixed(3);
 
@@ -91,7 +105,8 @@ export async function estadisticasDelAgente(ctx: AgentContext): Promise<Estadist
          ELSE '0.95-1.00'
        END AS bucket,
        COUNT(*)::int AS borradores,
-       COUNT(*) FILTER (WHERE status = 'rejected')::int AS rechazados,
+       COUNT(*) FILTER (WHERE status = 'rejected' AND NOT ${REJECTED_BY_THE_SYSTEM})::int AS rechazados,
+       COUNT(*) FILTER (WHERE status = 'rejected' AND ${REJECTED_BY_THE_SYSTEM})::int AS system_rejected,
        COUNT(*) FILTER (WHERE status = 'pending_review')::int AS pendientes,
        COUNT(*) FILTER (WHERE status = 'approved'
          AND COALESCE(review_notes, '') LIKE 'auto-post by threshold%')::int AS auto_posteados,
@@ -101,7 +116,10 @@ export async function estadisticasDelAgente(ctx: AgentContext): Promise<Estadist
        COUNT(*) FILTER (WHERE status = 'approved'
          AND COALESCE(review_notes, '') NOT LIKE 'auto-post by threshold%'
          AND COALESCE(reviewed_by, '') NOT LIKE 'policy:%')::int AS aprobados_humano,
-       AVG(ai_confidence) FILTER (WHERE status <> 'pending_review')::text AS confianza_decididos
+       AVG(ai_confidence) FILTER (WHERE (status = 'rejected' AND NOT ${REJECTED_BY_THE_SYSTEM})
+         OR (status = 'approved'
+           AND COALESCE(review_notes, '') NOT LIKE 'auto-post by threshold%'
+           AND COALESCE(reviewed_by, '') NOT LIKE 'policy:%'))::text AS human_confidence
      FROM ai_drafts
      WHERE entity_id = $1
      GROUP BY 1
@@ -110,10 +128,9 @@ export async function estadisticasDelAgente(ctx: AgentContext): Promise<Estadist
   );
 
   const buckets: BucketCalibracion[] = bucketsRes.rows.map((r) => {
-    const decididos = r.borradores - r.pendientes;
-    const aprobados = r.auto_posteados + r.aprobados_politica + r.aprobados_humano;
-    const tasa = decididos > 0 ? new Decimal(aprobados).div(decididos) : null;
-    const media = r.confianza_decididos === null ? null : new Decimal(r.confianza_decididos);
+    const byPerson = r.aprobados_humano + r.rechazados;
+    const tasa = byPerson > 0 ? new Decimal(r.aprobados_humano).div(byPerson) : null;
+    const media = r.human_confidence === null ? null : new Decimal(r.human_confidence);
     return {
       bucket: r.bucket,
       borradores: r.borradores,
@@ -121,6 +138,7 @@ export async function estadisticasDelAgente(ctx: AgentContext): Promise<Estadist
       aprobados_politica: r.aprobados_politica,
       auto_posteados: r.auto_posteados,
       rechazados: r.rechazados,
+      system_rejected: r.system_rejected,
       pendientes: r.pendientes,
       confianza_media: media === null ? null : tres(media),
       tasa_aprobacion: tasa === null ? null : tres(tasa),
@@ -133,6 +151,7 @@ export async function estadisticasDelAgente(ctx: AgentContext): Promise<Estadist
   const borradoresTotal = suma((b) => b.borradores);
   const pendientes = suma((b) => b.pendientes);
   const rechazados = suma((b) => b.rechazados);
+  const systemRejected = suma((b) => b.system_rejected);
   const humano = suma((b) => b.aprobados_humano);
   const politica = suma((b) => b.aprobados_politica);
   const auto = suma((b) => b.auto_posteados);
@@ -179,6 +198,7 @@ export async function estadisticasDelAgente(ctx: AgentContext): Promise<Estadist
       aprobados_politica: politica,
       auto_posteados: auto,
       rechazados,
+      system_rejected: systemRejected,
       pendientes,
       tasa_intervencion_humana:
         decididos > 0 ? tres(new Decimal(humano + rechazados).div(decididos)) : null,

@@ -6084,7 +6084,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.ai.stats.header':
     'ai stats · {entity} · {drafts, plural, one {# borrador} other {# borradores}}, {decided, plural, one {# decidido} other {# decididos}}',
   'platform.ai.stats.human_intervention':
-    'intervención humana {rate} ({human} aprobados + {rejected} rechazados de {decided} decididos; {policy} por política, {auto} auto-posteados)',
+    'intervención humana {rate} ({human} aprobados + {rejected} rechazados de {decided} decididos; {policy} por política, {auto} auto-posteados{system, plural, =0 {} one {, # rechazado por el sistema} other {, # rechazados por el sistema}})',
   'platform.ai.stats.ingest':
     'ingesta: {runs, plural, one {# corrida} other {# corridas}}, {drafts, plural, one {# borrador} other {# borradores}}{priced, select, yes {, ~${perDraft} USD por borrador (total ${total})} other {, costo no estimable (modelo sin precio)}}',
   'platform.ai.stats.latency':

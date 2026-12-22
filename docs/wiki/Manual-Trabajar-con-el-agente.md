@@ -292,7 +292,7 @@ Hay un segundo piso, de importe: aunque el despacho configure un tope más alto,
 mnemosine ai stats
 ```
 
-Es el comando que existe exactamente para esta decisión. Da la aprobación por **bucket de confianza** y el **delta** entre lo que el modelo creyó y lo que la persona confirmó. Un delta positivo grande significa que el modelo se cree más de lo que acierta, y es la señal de no encender todavía. También trae cuánto de la cola sigue pasando por un humano, el costo de la ingesta y el costo por borrador, la duración de las llamadas, y el conteo de eventos —documentos marcados como sospechosos, correcciones de fundamentación, cambios de proveedor por fallo—.
+Su última línea, en cuanto hay veredictos, es la evidencia que `on` exige: los veredictos de la sombra, sus días y el acuerdo, junto a los pisos. La tabla es otra lectura, y no abre la compuerta: la aprobación **de una persona** por **bucket de confianza** y el **delta** entre lo que el modelo creyó y lo que la persona confirmó. Lo que contabilizó el umbral, lo que aprobó una política y lo que rechazó el sistema salen aparte y no entran a la tasa. Un delta positivo grande significa que el modelo se cree más de lo que acierta, y es la señal de no encender todavía. También trae cuánto de la cola sigue pasando por un humano, el costo de la ingesta y el costo por borrador, la duración de las llamadas, y el conteo de eventos —documentos marcados como sospechosos, correcciones de fundamentación, cambios de proveedor por fallo—.
 
 Admite el contrato de salida completo, así que se puede archivar:
 
