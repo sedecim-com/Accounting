@@ -3,7 +3,7 @@ import type pg from 'pg';
 import { withTransaction } from '../../../database/connection.js';
 import { queryTrialBalanceRows } from '../../reporting/report-service.js';
 import { NotFoundError, ValidationError } from '../../../utils/errors.js';
-import { entityUsesCashBasisIva } from '../../accounting/iva-cash-basis.js';
+import { entityUsesCashBasisIva, vatNotCredited } from '../../accounting/iva-cash-basis.js';
 import { getPolicy } from '../../policy/policy-service.js';
 import {
   desglosarDocumento,
@@ -21,7 +21,7 @@ import { normalizarRfc } from './rfc.js';
 import { resolverTercero, type PoliticasDelTercero, type TerceroCrudo } from './tercero.js';
 import type { Proration } from '../../fiscal/iva-workpaper.js';
 import type { BorderRegionDeclaration } from '../../jurisdiction/border-region.js';
-import { borderRegionOfMonth, hasBorderRate } from './sat-batch.js';
+import { borderRegionOfMonth, hasBorderRate, returnsAboveActs, splitCreditNotes } from './sat-batch.js';
 import type {
   DiotConstruida,
   DocumentoDelRenglon,
@@ -482,6 +482,48 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
       porTercero.set(h.vendorId, acumulado);
     }
 
+    // ── THE RECEIVED CREDIT NOTES (MNE-001-791) ─────────────────────────
+    // Each takes off its month what its own entry took out of 1130, read by the IVA paper's own reader in one
+    // statement for the month, so the DIOT and the return never disagree.
+    // NOTE: imported when called, as the workpaper above: it imports this folder's index.
+    const { receivedCreditNotesOfRange } = await import('../../fiscal/received-credit-notes.js');
+    const received = await receivedCreditNotesOfRange(client, entityId, rangoDelMes(anio, mes), politicaBaseExenta);
+    hallazgos.push(...received.findings);
+    const billsOfNotes = [...new Set(received.notes.map((n) => n.billId))];
+    const { thirdParty } = thirdPartyVat === 'exclude'
+      ? await vatNotCredited(client, entityId, billsOfNotes)
+      : { thirdParty: new Set<string>() };
+    for (const n of received.notes) {
+      const ref = { documentId: n.billId, documentNumber: n.documentNumber };
+      if (thirdParty.has(n.billId)) {
+        hallazgos.push({
+          codigo: 'DIOT-THIRD-PARTY-LEFT-OUT', severidad: 'aviso', politica: THIRD_PARTY_VAT_POLICY, ...ref,
+          mensaje: { key: 'diot.finding.third_party_credit_note_left_out', params: { uuid: n.uuid } },
+        });
+        continue;
+      }
+      if (n.breakdown === null && n.reversedOn === null) {
+        hallazgos.push({
+          codigo: 'DIOT-CREDIT-NOTE-WITHOUT-VAT', severidad: 'aviso', ...ref,
+          mensaje: { key: 'diot.finding.credit_note_without_vat', params: { uuid: n.uuid, total: n.total } },
+        });
+        continue;
+      }
+      if (n.breakdown === null) {
+        hallazgos.push({
+          codigo: 'DIOT-CREDIT-NOTE-REVERSED', severidad: 'aviso', ...ref,
+          mensaje: { key: 'diot.finding.credit_note_reversed', params: { uuid: n.uuid, reversedOn: n.reversedOn ?? '', declaredHere: n.datedHere ? 'yes' : 'no' } },
+        });
+        continue;
+      }
+      const row = porTercero.get(n.vendorId) ?? { documentos: [], retenido: new Decimal(0) };
+      row.documentos.push({
+        billId: n.billId, billNumber: n.documentNumber, creditNote: n.uuid,
+        ivaPagado: ivaDelDesglose(n.breakdown), ivaRetenido: new Decimal(0).toFixed(DECIMALES_DIOT), desglose: n.breakdown,
+      });
+      porTercero.set(n.vendorId, row);
+    }
+
     // ── EL TERCERO ──────────────────────────────────────────────────────
     const crudos = await terceros(client, entityId, [...porTercero.keys()]);
     const renglones: RenglonDiot[] = [];
@@ -519,7 +561,7 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
     // declares it in that region's boxes (sat-batch.ts, BORDER_FIELDS) and has no other place for it.
     const period = { anio, mes, ...rangoDelMes(anio, mes) };
     if (borderRegionOfMonth({ borderRegion, periodo: period }) === null) {
-      for (const r of renglones.filter((x) => hasBorderRate(x.desglose))) {
+      for (const r of renglones.filter((x) => hasBorderRate(splitCreditNotes(x).acts))) {
         hallazgos.push({
           codigo: 'DIOT-BORDER-REGION-NOT-DECLARED',
           severidad: 'bloqueante',
@@ -528,8 +570,8 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
             key: 'diot.finding.border_region_not_declared',
             params: {
               vendor: `${r.tercero.nombre} (${r.tercero.rfc ?? r.tercero.idFiscalExtranjero ?? r.tercero.vendorId})`,
-              base: new Decimal(r.desglose.tasa8.base).toFixed(2),
-              iva: new Decimal(r.desglose.tasa8.iva).toFixed(2),
+              base: new Decimal(splitCreditNotes(r).acts.tasa8.base).toFixed(2),
+              iva: new Decimal(splitCreditNotes(r).acts.tasa8.iva).toFixed(2),
               declared: borderRegion?.region ?? 'undeclared',
               from: borderRegion?.from ?? '',
               to: period.hasta,
@@ -537,6 +579,25 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
           },
         });
       }
+    }
+
+    // MNE-001-791 · §3.2 admits returns only up to the acts of their field: what is left is in no field, and is said.
+    for (const x of returnsAboveActs(renglones)) {
+      const t = x.row.tercero;
+      hallazgos.push({
+        codigo: 'DIOT-RETURNS-ABOVE-ACTS',
+        severidad: 'aviso',
+        vendorId: t.vendorId,
+        mensaje: {
+          key: 'diot.finding.returns_above_acts',
+          params: {
+            who: `${t.nombre} (${t.rfc ?? t.idFiscalExtranjero ?? t.vendorId})`,
+            notes: [...new Set(x.notes.map((n) => n.creditNote))].join(', '),
+            base: x.base,
+            iva: x.iva,
+          },
+        },
+      });
     }
 
     renglones.sort((a, b) =>
