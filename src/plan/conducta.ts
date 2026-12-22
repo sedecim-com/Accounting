@@ -7,6 +7,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { Command } from 'commander';
 import Decimal from 'decimal.js';
+import { collationNotice, createDatabaseSortingAsCi, type DatabaseCollation } from '../database/ci-collation.js';
 import type { Mutante, Resultado } from './criterios.js';
 
 // ============================================================
@@ -2765,6 +2766,8 @@ export const PRUEBAS_DE_CONDUCTA: PruebaDeConducta[] = [
 interface Veredicto {
   resultados?: Record<string, Resultado>;
   motivo?: string;
+  /** How the disposable database sorts text, read from it; absent when none was created. */
+  collation?: DatabaseCollation;
 }
 
 let corrida: Veredicto | null = null;
@@ -2846,6 +2849,9 @@ function invocarHijo(): Veredicto {
     if (fs.existsSync(salida)) {
       const leido = JSON.parse(fs.readFileSync(salida, 'utf-8')) as Veredicto;
       fs.unlinkSync(salida);
+      // To stderr, so that the board on stdout reads the same on every machine.
+      const notice = leido.collation ? collationNotice(leido.collation) : null;
+      if (notice) process.stderr.write(`plan: ${notice}\n`);
       return leido;
     }
   } catch (e) {
@@ -2906,7 +2912,9 @@ function nacimientoDe(datname: string): number | null {
 }
 
 async function main(salida: string): Promise<void> {
-  const escribir = (v: Veredicto): void => fs.writeFileSync(salida, JSON.stringify(v), 'utf-8');
+  // Known once the disposable database exists; every verdict after that carries it.
+  let collation: DatabaseCollation | undefined;
+  const escribir = (v: Veredicto): void => fs.writeFileSync(salida, JSON.stringify({ ...v, collation }), 'utf-8');
 
   // dotenv aquí y no en config: hay que decidir la URL de ADMINISTRACIÓN antes
   // de que exista un `config`, y config sólo se puede importar cuando
@@ -2960,7 +2968,10 @@ async function main(salida: string): Promise<void> {
       if (nacio === null || ahora - nacio < EDAD_PARA_BARRER_MS) continue;
       await cliente.query(`DROP DATABASE IF EXISTS ${h.datname}`).catch(() => undefined);
     }
-    await cliente.query(`CREATE DATABASE ${nombre}`);
+    // MNE-001-785: born sorting text as CI's databases do, by the rule of the
+    // integration suite. The cluster's own order may be by byte, and then a
+    // criterion that asserts an order of text passes here and fails there.
+    collation = await createDatabaseSortingAsCi(cliente, nombre, `CREATE DATABASE ${nombre}`);
   } catch (e) {
     escribir({
       motivo:
