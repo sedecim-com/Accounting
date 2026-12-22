@@ -71,7 +71,7 @@ function fakeClient(): pg.PoolClient {
     sqlLog.push(sql);
 
     // The collection's two guarded UPDATEs (invariant 3) find their one row.
-    if (/^UPDATE (customer_payments|payment_allocations)/.test(sql.trim())) return { rows: [], rowCount: state.updateRows ?? 1 };
+    if (/^UPDATE (customer_payments|payment_allocations|payment_applications SET ieps_reclass_amount)/.test(sql.trim())) return { rows: [], rowCount: state.updateRows ?? 1 };
     if (sql.includes('WITH notes AS')) {
       const taken = state.notes?.[String((params ?? [])[2])];
       return { rows: taken ? [taken] : [] };
