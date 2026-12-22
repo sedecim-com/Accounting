@@ -111,7 +111,7 @@ export const UNDOES_STORED_FIGURES: ReadonlySet<string> = new Set([
  *   - a line of the subcent adjustment: its job is to take those fractions
  *     out. A line, not the entry: each finer line carries the producer.
  */
-function refuseFinerThanMinorUnit(
+export function refuseFinerThanMinorUnit(
   entityId: string,
   description: string,
   lines: readonly Pick<JournalEntryLineInput, 'debit_amount' | 'credit_amount' | 'tags'>[],
