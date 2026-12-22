@@ -14,6 +14,7 @@ import { PAY_RUN_TYPES } from '../../../database/enums.js';
 import type { PayFrequency } from '../tax-engine/tax-engine.interface.js';
 import { storedIsrParts, type StoredIsrEarning } from './isr-exemption.js';
 import { closingContributionBase } from './contribution-base.js';
+import { cfdiTimestampAt, placeOfIssueZone } from '../../sat/cfdi40/place-of-issue-clock.js';
 import { runIsReleased, type PayRunStatus } from '../common/pay-run-release.js';
 import { EMPLOYEE_FISCAL_PATTERNS, MX_STATE_KEYS, SUBORDINATE_CONTRACTS, riskClassOf } from '../common/employee-service.js';
 import type { TranslationKey } from '../../../i18n/index.js';
@@ -64,7 +65,9 @@ interface Issued {
 export async function generateAndStampCfdiNomina(
   paycheckId: string,
   context: { tenantId: string; userId: string },
-  scope: Scope
+  scope: Scope,
+  /** The moment of issue; without it, the clock when the voucher is written. */
+  at?: Date
 ): Promise<CfdiStampResult> {
   // ONE TRANSACTION, AND THE PAYCHECK'S ROW HELD FROM THE READ TO THE WRITE
   // (MNE-001-736, #601). Two stamps of one paycheck at once both read it
@@ -95,7 +98,7 @@ export async function generateAndStampCfdiNomina(
     return await withTransaction((tx) => {
       held.tx = tx;
       tx.on('error', connectionLost);
-      return stampHoldingThePaycheck(tx, paycheckId, context, scope, issued);
+      return stampHoldingThePaycheck(tx, paycheckId, context, scope, issued, at);
     });
   } catch (error) {
     // Nothing reached the PAC, or the refusal is already the one below.
@@ -133,7 +136,8 @@ async function stampHoldingThePaycheck(
   paycheckId: string,
   context: { tenantId: string; userId: string },
   scope: Scope,
-  issued: Issued
+  issued: Issued,
+  at?: Date
 ): Promise<CfdiStampResult> {
   // El eje de entidad va sobre `employees`, que el JOIN ya trae. Un alcance de
   // inquilino no añade nada: `p.tenant_id` ya lo acota.
@@ -261,8 +265,7 @@ async function stampHoldingThePaycheck(
   // dates of the complement, and the unit specs, which hand over strings, never
   // saw it. `toCalendarDate` reads the stored day in any zone and refuses what
   // is not a day, here, before anything is sent: a stamp is not taken back.
-  // CONTRACT: the issue date is tdCFDI:t_FechaH, AAAA-MM-DDThh:mm:ss
-  // (cfdv40.xsd:729); FechaPago, FechaInicialPago, FechaFinalPago and
+  // CONTRACT: FechaPago, FechaInicialPago, FechaFinalPago and
   // FechaInicioRelLaboral are AAAA-MM-DD (the complement's schema, lines 657,
   // 662, 667 and 111).
   const payDate = toCalendarDate(r.pay_date);
@@ -342,9 +345,14 @@ async function stampHoldingThePaycheck(
     .filter((part) => part !== '')
     .join(' ');
 
+  // CONTRACT: Fecha is the moment of issue, AAAA-MM-DDThh:mm:ss on the wall
+  // clock of the postal code in LugarExpedicion (cfdv40.xsd:729-731; MNE-001-768,
+  // #1340), by the clock the income CFDI uses too. It was 10:00:00 of the pay
+  // date, which is FechaPago: a PAC refuses a Fecha in the future or older than
+  // 72 hours (RMF 2.7.2.9 fr. I). Read here, once the paycheck's lock is held.
+  const issuedAt = cfdiTimestampAt(parties.placeOfIssue, at ?? new Date());
+
   // Build minimal CFDI 4.0 payroll (Nomina) XML
-  // NOTE: the hour of the issue date is a literal, not a clock. cfdv40.xsd:731
-  // asks for the local time of the place of issue; MNE-001-735 left it as is.
   // CONTRACT: the receipt carries no FormaPago (decision review #1509). The
   // SAT's payroll guide for CFDI 3.3 asked for 99; the guide for CFDI 4.0, as
   // #1509 quotes it, says the field must not exist, and cfdv40.xsd declares it
@@ -352,7 +360,7 @@ async function stampHoldingThePaycheck(
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:nomina12="http://www.sat.gob.mx/nomina12"
   Version="4.0" TipoDeComprobante="N" Folio="${escapeXml(payrollVoucherNumber(r.emp_number, payDate))}"
-  Fecha="${payDate}T10:00:00" SubTotal="${subTotal}"
+  Fecha="${issuedAt}" SubTotal="${subTotal}"
   ${discount === null ? '' : `Descuento="${discount}" `}Total="${parseFloat(r.net_pay).toFixed(2)}"
   Moneda="MXN" LugarExpedicion="${parties.placeOfIssue}" Exportacion="01" MetodoPago="PUE">
   <cfdi:Emisor Rfc="${escapeXml(r.entity_tax_id)}" Nombre="${escapeXml(r.entity_name)}" RegimenFiscal="${parties.issuerRegime}"/>
@@ -882,7 +890,12 @@ export function payrollCfdiParties(r: {
   const employee = { employee: r.emp_number };
   const missing: KeyedText[] = [];
   if (parties.issuerRegime === '') missing.push({ key: 'payroll.cfdi.party.entity_tax_regime', params: entity });
-  if (parties.placeOfIssue === '') missing.push({ key: 'payroll.cfdi.party.entity_postal_code', params: entity });
+  if (parties.placeOfIssue === '') {
+    missing.push({ key: 'payroll.cfdi.party.entity_postal_code', params: entity });
+  } else if (placeOfIssueZone(parties.placeOfIssue) === null) {
+    // No zone in the SAT's catalogue, so no local time for Fecha (MNE-001-768).
+    missing.push({ key: 'payroll.cfdi.party.entity_postal_code_unknown', params: { ...entity, value: parties.placeOfIssue } });
+  }
   if (subordinate && registration === '') missing.push({ key: 'payroll.entity.imss_registration_missing', params: entity });
   if (parties.receiverPostalCode === '') {
     missing.push({ key: 'payroll.cfdi.party.employee_postal_code', params: employee });

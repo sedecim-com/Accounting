@@ -945,6 +945,13 @@ export const ES: Record<keyof typeof EN, string> = {
     'el régimen fiscal de {entity} (el RegimenFiscal del emisor), que se fija con `mnemosine entity edit {entity} --tax-regime <clave>`',
   'payroll.cfdi.party.entity_postal_code':
     'el código postal fiscal de {entity} (el LugarExpedicion), que se fija con `mnemosine entity edit {entity} --tax-postal-code <cp>`',
+  // MNE-001-768 (#1340); ver en.ts.
+  'payroll.cfdi.party.entity_postal_code_unknown':
+    'el código postal fiscal de {entity} es «{value}» (el LugarExpedicion), que el catálogo del SAT no lista con un huso ' +
+    'horario, así que no se sabe la hora local de la Fecha, que se corrige con `mnemosine entity edit {entity} --tax-postal-code <cp>`',
+  'error.VALIDATION_ERROR.cfdi.place_of_issue_zone_unknown':
+    'El CFDI no se puede fechar: su lugar de expedición es el código postal «{value}», que el catálogo del SAT no lista con un ' +
+    'huso horario, y la hora de la Fecha es la local. Corrígelo con `mnemosine entity edit <entidad> --tax-postal-code <cp>`.',
   'payroll.entity.imss_registration_missing':
     'el registro patronal del IMSS de {entity}, que se fija con `mnemosine entity edit {entity} --imss-registration <número>`',
   'payroll.cfdi.party.employee_postal_code':

@@ -1138,6 +1138,13 @@ export const EN = {
     'the tax regime of {entity} (the issuer\'s RegimenFiscal), set with `mnemosine entity edit {entity} --tax-regime <code>`',
   'payroll.cfdi.party.entity_postal_code':
     'the fiscal postal code of {entity} (the LugarExpedicion), set with `mnemosine entity edit {entity} --tax-postal-code <cp>`',
+  // MNE-001-768 (#1340): the zone of LugarExpedicion gives the hour of Fecha, so a code without one has no Fecha.
+  'payroll.cfdi.party.entity_postal_code_unknown':
+    'the fiscal postal code of {entity} is "{value}" (the LugarExpedicion), which the SAT\'s catalogue does not list with a ' +
+    'time zone, so the local time of Fecha is not known, corrected with `mnemosine entity edit {entity} --tax-postal-code <cp>`',
+  'error.VALIDATION_ERROR.cfdi.place_of_issue_zone_unknown':
+    'The CFDI cannot be dated: its place of issue is the postal code "{value}", which the SAT\'s catalogue does not list with ' +
+    'a time zone, and the hour of Fecha is the local one. Correct it with `mnemosine entity edit <entity> --tax-postal-code <cp>`.',
   // Shared by every refusal that needs the entity's registration: the payroll CFDI here, the run's risk premium later.
   'payroll.entity.imss_registration_missing':
     'the IMSS employer registration (registro patronal) of {entity}, set with `mnemosine entity edit {entity} --imss-registration <number>`',
