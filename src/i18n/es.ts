@@ -965,6 +965,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'El régimen fiscal {regime} ({name}) no está en la hoja vigente de c_RegimenFiscal (catCFDI_V_4_20261204.xls): ' +
     'captura un régimen que ella liste. No se escribió nada.',
   // ---- end of MNE-001-1041 ----
+  // ---- MNE-001-467 · the entity's language; see en.ts ----
+  'error.VALIDATION_ERROR.entity.language_unsupported':
+    '«{value}» no es un idioma que pueda tener una entidad. Usa uno de: {supported}. No se escribió nada.',
+  // ---- end of MNE-001-467 ----
   // ---- MNE-001-928 · the payroll CFDI's receiver from the employee's own record; see en.ts ----
   'payroll.cfdi.party.employee_rfc':
     'el RFC del empleado {employee} (el Rfc del receptor, los 13 caracteres de una persona física)' +
@@ -7994,6 +7998,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.entity.edit.profile_detail': '(régimen {regime}, código postal {postalCode})',
   'platform.entity.edit.zone_updated': 'Zona de salario mínimo de {name}: {zone}',
   'platform.entity.edit.border_region_updated': 'Región fronteriza de {name}: {region} desde el {from}',
+  'platform.entity.edit.language_updated': 'Idioma de {name}: {language} ({source})',
+  'platform.entity.edit.language_unchanged': 'El idioma de {name} ya era {language} ({source}); no se escribió nada',
+  'platform.entity.language_source.configured': 'configurado',
+  'platform.entity.language_source.jurisdiction': 'jurisdicción',
   'platform.entity.archive.pin_cleared': 'era la entidad fijada; se quitó la fijación',
   'platform.entity.unset.done': 'Se quitó la fijación de {name}.',
   'platform.entity.unset.none': 'No había entidad fijada.',
@@ -11433,6 +11441,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.entity.create.option.chart': 'auto | siempre | nunca: si se siembra el catálogo base',
   'help.entity.create.option.tax_regime': 'clave de c_RegimenFiscal: 601, 612, 626…',
   'help.entity.create.option.tax_postal_code': 'código postal del domicilio fiscal (5 dígitos)',
+  'help.entity.create.option.language': 'idioma que la entidad da a sus usuarios: es-MX o en-US; omítelo (o auto) para el de su jurisdicción',
   'help.entity.create.option.json': 'salida en JSON',
   'help.entity.edit.description':
     'Fija el régimen fiscal, el código postal fiscal, el registro patronal del IMSS o la zona de salario mínimo de una entidad',
@@ -11443,6 +11452,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.entity.edit.option.border_region': 'northern, southern o none: la región fronteriza del crédito de IVA al 8 % (decretos de estímulos, DOF 31-12-2018 y 30-12-2020), con --border-region-from',
   'help.entity.edit.option.border_region_from': 'primer día en que aplica la región fronteriza declarada (AAAA-MM-DD)',
   'help.entity.edit.option.border_region_evidence': 'evidencia de la región norte o sur: el folio o la fecha del aviso del decreto',
+  'help.entity.edit.option.language': 'idioma que la entidad da a sus usuarios: es-MX o en-US; auto vuelve al de su jurisdicción',
   'help.entity.edit.option.json': 'salida en JSON',
   'help.entity.archive.description': 'Archiva una entidad (nunca la borra: su contabilidad tiene que sobrevivir)',
   'help.entity.archive.argument.id_or_name': 'entidad que se archiva',

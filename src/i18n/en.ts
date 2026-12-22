@@ -1158,6 +1158,10 @@ export const EN = {
     'The tax regime {regime} ({name}) is not in the c_RegimenFiscal sheet in force (catCFDI_V_4_20261204.xls): ' +
     'capture a regime it lists. Nothing was written.',
   // ---- end of MNE-001-1041 ----
+  // ---- MNE-001-467 · the entity's language (issue #651). Tags and `auto` are literals. ----
+  'error.VALIDATION_ERROR.entity.language_unsupported':
+    '"{value}" is not a language an entity can have. Use one of: {supported}. Nothing was written.',
+  // ---- end of MNE-001-467 ----
   // ---- MNE-001-928 · the payroll CFDI's receiver from the employee's own record (issue #92) ----
   // Items of `error.VALIDATION_ERROR.payroll.cfdi_parties_missing`: `state` is `missing` or `invalid`, and
   // `value` is what is recorded when it is invalid. Commands, flags, file fields and the XML attributes are literals.
@@ -9015,6 +9019,10 @@ export const EN = {
   'platform.entity.edit.profile_detail': '(regime {regime}, postal code {postalCode})',
   'platform.entity.edit.zone_updated': '{name} minimum wage zone: {zone}',
   'platform.entity.edit.border_region_updated': '{name} border region: {region} from {from}',
+  'platform.entity.edit.language_updated': '{name} language: {language} ({source})',
+  'platform.entity.edit.language_unchanged': '{name} language was already {language} ({source}); nothing was written',
+  'platform.entity.language_source.configured': 'configured',
+  'platform.entity.language_source.jurisdiction': 'jurisdiction',
   'platform.entity.archive.pin_cleared': 'it was the pinned entity; the pin was cleared',
   'platform.entity.unset.done': 'Unpinned {name}.',
   'platform.entity.unset.none': 'No entity was pinned.',
@@ -12474,6 +12482,7 @@ export const EN = {
   'help.entity.create.option.chart': 'auto | siempre | nunca — whether to seed the base chart',
   'help.entity.create.option.tax_regime': 'c_RegimenFiscal code: 601, 612, 626…',
   'help.entity.create.option.tax_postal_code': 'fiscal address postal code (5 digits)',
+  'help.entity.create.option.language': "language the entity gives its users: es-MX or en-US; omit it (or auto) for its jurisdiction's",
   'help.entity.create.option.json': 'JSON output',
   'help.entity.edit.description':
     'Set the tax regime, fiscal postal code, IMSS employer registration or minimum-wage zone of an entity',
@@ -12484,6 +12493,7 @@ export const EN = {
   'help.entity.edit.option.border_region': 'northern, southern or none: the border region of the 8 % VAT credit (incentive decrees, DOF 31-12-2018 and 30-12-2020), with --border-region-from',
   'help.entity.edit.option.border_region_from': 'first day the declared border region applies (YYYY-MM-DD)',
   'help.entity.edit.option.border_region_evidence': 'evidence of a northern or southern region: the folio or date of the decree\'s aviso',
+  'help.entity.edit.option.language': "language the entity gives its users: es-MX or en-US; auto goes back to its jurisdiction's",
   'help.entity.edit.option.json': 'JSON output',
   'help.entity.archive.description': 'Archive an entity (never deletes: its ledger has to survive)',
   'help.entity.archive.argument.id_or_name': 'entity to archive',

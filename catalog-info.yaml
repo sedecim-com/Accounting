@@ -440,6 +440,12 @@ provides:
     # entries, `inputs.customer_advances` carries the key, its value and the amount added, the
     # warning ISR-WP-ADVANCES-ADDED names it, and ISR-WP-ADVANCES keeps only what was not added,
     # by key. Under warn_only the paper is as before. No migration; the ledger does not change.
+    # CONTRACT: each entity has a language (MNE-001-467, #651): `entity create` and `entity
+    # edit` take `--language <tag>` (es-MX, en-US, es, en; `auto` goes back to its
+    # jurisdiction's), any other tag exits 2, and `entity show` (json and csv included) gains
+    # `language` and `language_source` (configured | jurisdiction), and `entity list`
+    # `language`, after the columns they had. Nothing prints in it yet. Rollback: revert the
+    # commit; the nullable column `legal_entities.language` stays and nothing reads it.
   - file: sat-anexo24            # XML de catálogo, balanza, pólizas y auxiliares (a requerimiento, MNE-001-054); DIOT, SUA, CFDI de nómina (los presenta el contribuyente, en el portal).
     # CONTRACT: under efirma_sellado_contabilidad_electronica = sellar_con_custodia,
     # `e-accounting catalog seal` and `balance seal` hand over the archived CtaCatalogo and

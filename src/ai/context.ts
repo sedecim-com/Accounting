@@ -14,6 +14,11 @@ export interface AgentContext {
   country: string;
   accountingStandard: string;
   taxId: string;
+  /**
+   * `legal_entities.language` as stored: null when nobody configured one. For
+   * the language in effect ask `entityLocaleOf(ctx)`, never this field (#651).
+   */
+  language?: string | null;
 }
 
 interface EntityRow {
@@ -24,11 +29,12 @@ interface EntityRow {
   incorporation_country: string;
   accounting_standard: string;
   tax_id: string;
+  language: string | null;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const ENTITY_COLUMNS = `id, name, tenant_id, functional_currency, incorporation_country, accounting_standard, tax_id`;
+const ENTITY_COLUMNS = `id, name, tenant_id, functional_currency, incorporation_country, accounting_standard, tax_id, language`;
 
 function toContext(row: EntityRow): AgentContext {
   // El contexto de inquilino NO se reemplaza si ya hay uno.
@@ -65,6 +71,7 @@ function toContext(row: EntityRow): AgentContext {
     country: row.incorporation_country,
     accountingStandard: row.accounting_standard,
     taxId: row.tax_id,
+    language: row.language,
   };
 }
 
