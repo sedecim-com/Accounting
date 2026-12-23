@@ -215,7 +215,7 @@ export async function answerHeldDecision(
       `SELECT pr.status, pr.bill_id, pr.journal_entry_id, x.cfdi_uuid, cc.id AS trail_id, cc.decisions
          FROM pre_registrations pr
          LEFT JOIN xml_documents x ON x.id = pr.xml_document_id AND x.entity_id = pr.entity_id
-         LEFT JOIN cfdi_classifications cc ON cc.entity_id = pr.entity_id AND cc.cfdi_uuid = x.cfdi_uuid
+         LEFT JOIN cfdi_classifications cc ON cc.entity_id = pr.entity_id AND lower(cc.cfdi_uuid) = lower(x.cfdi_uuid)
         WHERE pr.id = $1 AND pr.entity_id = $2
           FOR UPDATE OF pr`,
       [preRegistrationId, entityId]

@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import * as crypto from 'node:crypto';
 import pg from 'pg';
 import { config } from '../../config/index.js';
-import { ValidationError } from '../../utils/errors.js';
+import { ValidationError, textIn, type KeyedText } from '../../utils/errors.js';
 import { collationOf, createDatabaseSortingAsCi } from '../../database/ci-collation.js';
 import { readKeyToSeal, type ManifestEncryption, type VaultForRestore } from './backup-key.js';
 import { PgArchive, dumpSealed, type Ended } from './pg-archive.js';
@@ -163,16 +163,13 @@ function urlAdmin(): string {
   const credencial =
     process.env.BACKUP_DATABASE_URL ?? config.database.migrationUrl ?? config.database.url;
   if (!credencial) {
-    throw new ValidationError('No hay URL de base de datos configurada para respaldar.');
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.backup.no_url' });
   }
   // Del entorno, no de config: config.database.url cae a un literal.
   const servida = process.env.DATABASE_URL;
   const base = (servida ? nombreDeBase(servida) : '') || nombreDeBase(credencial);
   if (!base) {
-    throw new ValidationError(
-      'Ninguna URL nombra una base que respaldar: DATABASE_URL dice QUÉ se vuelca y ' +
-        'BACKUP_DATABASE_URL con qué privilegio, y ninguna de las dos trae nombre de base.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.backup.no_database_named' });
   }
   return urlConBase(credencial, base);
 }
@@ -180,7 +177,8 @@ function urlAdmin(): string {
 export interface Capacidad {
   puede: boolean;
   rol: string;
-  motivo: string;
+  /** `BYPASSRLS` as it is, or a key. */
+  motivo: string | KeyedText;
 }
 
 /** ¿Este rol puede volcar la base ENTERA, o RLS le esconderá filas? */
@@ -193,18 +191,13 @@ export async function puedeRespaldar(url: string): Promise<Capacidad> {
          FROM pg_roles WHERE rolname = current_user`
     );
     const f = r.rows[0];
-    if (!f) return { puede: false, rol: '(desconocido)', motivo: 'no se pudo leer el rol actual' };
-    if (f.superusuario) return { puede: true, rol: f.rol, motivo: 'superusuario' };
+    if (!f) return { puede: false, rol: '(desconocido)', motivo: { key: 'platform.backup.role.unreadable' } };
+    if (f.superusuario) return { puede: true, rol: f.rol, motivo: { key: 'platform.backup.role.superuser' } };
     if (f.salta) return { puede: true, rol: f.rol, motivo: 'BYPASSRLS' };
     return {
       puede: false,
       rol: f.rol,
-      motivo:
-        `el rol "${f.rol}" está sujeto a las políticas de aislamiento (FORCE ROW LEVEL SECURITY), ` +
-        'así que pg_dump fallaría a mitad del volcado — y un respaldo parcial es peor que ninguno, ' +
-        'porque parece uno.\n' +
-        'Apunta BACKUP_DATABASE_URL a un rol con BYPASSRLS (o superusuario): un respaldo tiene que ' +
-        'ver todas las filas por definición. No se hereda del migrador a propósito.',
+      motivo: { key: 'platform.backup.role.limited', params: { role: f.rol } },
     };
   } finally {
     await client.end();
@@ -252,11 +245,11 @@ function entornoDe(url: string): { base: string; env: NodeJS.ProcessEnv } {
  * Es el mismo motivo por el que existe `sanitizeDbError` en status-command.ts:
  * de un fallo se cuenta la causa, nunca el texto crudo.
  */
-function porQueMurio(e: { stderr?: string; code?: string | number | null; signal?: string | null }): string {
+function porQueMurio(e: { stderr?: string; code?: string | number | null; signal?: string | null }): string | KeyedText {
   const dicho = e.stderr?.trim();
   if (dicho) return dicho;
-  if (e.signal) return `terminó por la señal ${e.signal} sin alcanzar a explicarse`;
-  return `terminó con código ${e.code ?? 'desconocido'} y sin decir nada por stderr`;
+  if (e.signal) return { key: 'platform.backup.ended.signal', params: { signal: e.signal } };
+  return { key: 'platform.backup.ended.silent', params: { code: String(e.code ?? 'unknown') } };
 }
 
 function urlConBase(url: string, base: string): string {
@@ -355,9 +348,11 @@ export async function crearRespaldo(opts: OpcionesRespaldo): Promise<ResultadoRe
         refusal: (e) =>
           new ValidationError(
             e.code === 'ENOENT'
-              ? 'pg_dump no está en el PATH: el respaldo lo hace la herramienta de Postgres, no este proceso. ' +
-                'Instala el cliente de PostgreSQL (postgresql-client) y vuelve a intentarlo.'
-              : `pg_dump falló: ${porQueMurio(e)}`
+              ? { key: 'error.VALIDATION_ERROR.backup.pg_dump_missing' }
+              : {
+                  key: 'error.VALIDATION_ERROR.backup.pg_dump_failed',
+                  lists: { reason: { join: '', items: [porQueMurio(e)] } },
+                }
           ),
       }
     );
@@ -498,9 +493,10 @@ export interface ResultadoVerificacion {
   /** sha256 del manifiesto contra el archivo de hoy. */
   integro: boolean | null;
   /** Hallazgos de los chequeos del mayor sobre lo restaurado, por entidad. */
-  hallazgos: { entidad: string; check: string; severity: string; referencia: string; detalle: string }[];
+  hallazgos: { entidad: string; check: string; severity: string; referencia: string; detalle: KeyedText }[];
   entidadesRevisadas: number;
-  detalle: string;
+  /** The words of pg_restore as they are, or a key. */
+  detalle: string | KeyedText;
   /** Whether the file is sealed with the operator's key; the command says it when it is not. */
   sealed: boolean;
 }
@@ -513,7 +509,7 @@ export interface ResultadoVerificacion {
  */
 export async function verificarRespaldo(archivo: string): Promise<ResultadoVerificacion> {
   if (!fs.existsSync(archivo)) {
-    throw new ValidationError(`No existe el respaldo: ${archivo}`);
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.backup.not_found', params: { file: archivo } });
   }
   // It does not open without its key, or altered: that is said before a database exists.
   const archive = await openArchive(archivo);
@@ -537,7 +533,7 @@ async function verifyArchive(archive: PgArchive): Promise<ResultadoVerificacion>
   const raiz = new pg.Client({ connectionString: urlConBase(url, 'postgres') });
   await raiz.connect();
   let restauro = false;
-  let detalle = '';
+  let detalle: string | KeyedText = '';
   const hallazgos: ResultadoVerificacion['hallazgos'] = [];
   let entidadesRevisadas = 0;
 
@@ -548,7 +544,10 @@ async function verifyArchive(archive: PgArchive): Promise<ResultadoVerificacion>
     // se comprueba consultándola, no leyendo su bitácora.
     const e = await archive.restore(['--no-owner', '--no-privileges', '--dbname', efimera], entornoDe(url).env);
     restauro = e.code === 0;
-    if (!restauro) detalle = porQueMurio(e).split('\n').slice(-3).join(' · ');
+    if (!restauro) {
+      const why = porQueMurio(e);
+      detalle = typeof why === 'string' ? why.split('\n').slice(-3).join(' · ') : why;
+    }
 
     // ¿Quedó utilizable? Se le pregunta a la base, no al proceso.
     const restaurada = new pg.Client({ connectionString: urlConBase(url, efimera) });
@@ -602,8 +601,11 @@ async function verifyArchive(archive: PgArchive): Promise<ResultadoVerificacion>
     detalle:
       detalle ||
       (restauro
-        ? `restaurado y revisado: ${entidadesRevisadas} entidad(es), ${hallazgos.length} hallazgo(s)`
-        : 'no se pudo restaurar'),
+        ? {
+            key: 'platform.backup.verify.reviewed',
+            params: { entities: entidadesRevisadas, findings: hallazgos.length },
+          }
+        : { key: 'platform.backup.verify.could_not_restore' }),
   };
 
   // La verificación se anota EN el manifiesto: un respaldo verificado hace
@@ -616,8 +618,11 @@ async function verifyArchive(archive: PgArchive): Promise<ResultadoVerificacion>
       restauro,
       hallazgos: hallazgos.length,
       // The manifest keeps the outcome and its counts; what pg_restore printed
-      // goes to the operator.
-      detalle: detalle ? 'pg_restore printed messages: run backup verify --restore to read them' : resultado.detalle,
+      // goes to the operator. It is stored, so it keeps the language it has
+      // always had, Spanish, whoever verifies.
+      detalle: detalle
+        ? 'pg_restore printed messages: run backup verify --restore to read them'
+        : textIn(resultado.detalle, 'es'),
     };
     fs.writeFileSync(rutaManifiesto, JSON.stringify(m, null, 2) + '\n');
   }
@@ -633,6 +638,8 @@ export interface ResultadoRestauracion {
   /** Whether the file is sealed with the operator's key; the command says it when it is not. */
   sealed: boolean;
   textOrder: TextOrder;
+  /** What pg_restore said although the database came out usable; null when it said nothing. */
+  notice: string | KeyedText | null;
   /** What is left before the program can use the database, in this order. */
   nextSteps: RestoreStep[];
 }
@@ -700,11 +707,11 @@ export async function restaurarRespaldo(
   archivo: string,
   destino: string
 ): Promise<ResultadoRestauracion> {
-  if (!fs.existsSync(archivo)) throw new ValidationError(`No existe el respaldo: ${archivo}`);
+  if (!fs.existsSync(archivo)) {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.backup.not_found', params: { file: archivo } });
+  }
   if (!/^[a-z_][a-z0-9_]*$/.test(destino)) {
-    throw new ValidationError(
-      `Nombre de base inválido: "${destino}". Sólo minúsculas, dígitos y guión bajo.`
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.backup.database_name_invalid', params: { database: destino } });
   }
   const archive = await openArchive(archivo);
   try {
@@ -723,10 +730,7 @@ async function restoreArchive(archive: PgArchive, database: string): Promise<Res
   try {
     const existe = await raiz.query(`SELECT 1 FROM pg_database WHERE datname = $1`, [database]);
     if (existe.rows.length > 0) {
-      throw new ValidationError(
-        `La base "${database}" ya existe. La restauración crea una base NUEVA a propósito: ` +
-          'sobrescribir una viva destruiría lo que se intenta salvar. Elige otro nombre.'
-      );
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.backup.database_exists', params: { database } });
     }
     const who = await raiz.query<{ name: string; bootstrap: boolean }>(
       `SELECT rolname AS name, oid = 10 AS bootstrap FROM pg_roles WHERE rolname = current_user`
@@ -759,7 +763,7 @@ async function restoreArchive(archive: PgArchive, database: string): Promise<Res
   // pg_restore avisa de cosas benignas (roles ausentes) y sale distinto de
   // cero, así que su código NO decide. Se guarda para poder contarlo si
   // resulta que además falló de verdad.
-  const aviso = ended.code === 0 ? '' : porQueMurio(ended);
+  const notice = ended.code === 0 ? null : porQueMurio(ended);
 
   // LO QUE DECIDE ES LA BASE, NO EL PROCESO — y hasta que se preguntó, no se
   // preguntaba: el catch de arriba imprimía «Avisos» y la función devolvía
@@ -783,15 +787,13 @@ async function restoreArchive(archive: PgArchive, database: string): Promise<Res
 
   if (tablas === 0) {
     await discard();
-    throw new ValidationError(
-      `pg_restore no restauró nada: "${database}" quedó sin una sola tabla, así que se eliminó. ` +
-        (aviso ? `Lo que dijo pg_restore: ${aviso}. ` : '') +
-        'Si el archivo es una exportación por inquilino (.ndjson), `backup restore` no la lee: ' +
-        'es una exportación, no un respaldo, y su propio manifiesto lo declara con `restaurable: false`.'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.backup.nothing_restored',
+      params: { database, said: notice === null ? 'no' : 'yes' },
+      lists: { reason: { join: '', items: notice === null ? [] : [notice] } },
+    });
   }
 
-  if (aviso) process.stderr.write(`Avisos de pg_restore: ${aviso}\n`);
   return {
     archivo: archive.file,
     destino: database,
@@ -799,6 +801,7 @@ async function restoreArchive(archive: PgArchive, database: string): Promise<Res
     restoredAs: role.name,
     sealed: archive.sealed,
     textOrder,
+    notice,
     nextSteps: restoreNextSteps(database, role.name, role.bootstrap),
   };
 }

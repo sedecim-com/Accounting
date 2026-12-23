@@ -253,7 +253,7 @@ describe('payroll accrue --dry-run', () => {
     // leerla tarde.
     // Con el panel APAGADO (el valor por omisión) la nota dice que se reconoce
     // al cierre, no que se haya provisionado en cero.
-    expect(r.err).toMatch(/PTU: .*reconoce al cierre del ejercicio/);
+    expect(r.err).toMatch(/PTU: .*recognized at the close of the year/);
 
     // LA AFIRMACIÓN QUE IMPORTA. No «no hay asientos de devengo»: el libro
     // ENTERO, hasta la última línea, tiene exactamente el mismo tamaño.

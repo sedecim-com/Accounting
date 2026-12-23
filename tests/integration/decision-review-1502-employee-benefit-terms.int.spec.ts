@@ -13,7 +13,7 @@ import {
   setEmployeeBenefitTerms,
 } from '../../src/services/payroll/mx/employee-benefit-terms-service.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
-import { ValidationError } from '../../src/utils/errors.js';
+import { ValidationError, textIn } from '../../src/utils/errors.js';
 
 // ============================================================
 // DECISION REVIEW #1502 · PER-EMPLOYEE BENEFIT TERMS, AGAINST POSTGRES
@@ -210,7 +210,7 @@ describe('Decision review #1502 — the monthly accrual reads the resolved figur
 
   it('a worker whose row is below the floor is named in the errors, and the others accrue', async () => {
     const plan = await planMonthlyProvisions(f.entityId, f.periodos[1]);
-    expect(plan.errors.some((e) => /LO-/.test(e) && /dias_aguinaldo/.test(e))).toBe(true);
+    expect(plan.errors.map((e) => textIn(e, 'en')).some((e) => /LO-/.test(e) && /dias_aguinaldo/.test(e))).toBe(true);
     expect(plan.rows.map((r) => r.worker.id)).toContain(declared);
   }, 120_000);
 });

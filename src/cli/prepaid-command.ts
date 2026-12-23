@@ -71,7 +71,7 @@ import {
   type ExitCodeValue,
   type Row,
 } from './kernel/index.js';
-import { textIn } from '../utils/errors.js';
+import { textIn, type KeyedText } from '../utils/errors.js';
 import { changePolicyHint } from '../services/policy/policy-hint.js';
 import { isRealCalendarDate } from '../utils/calendar-date.js';
 import { registerCancelLeaf } from './schedule-cancel-leaf.js';
@@ -575,7 +575,8 @@ interface RecordedRun extends Record<string, unknown> {
   processed: number;
   total: string;
   skipped: number;
-  errors: string[];
+  /** By key: a replay reads in its reader's language. One recorded as prose reads as it was. */
+  errors: (string | KeyedText)[];
   /**
    * The entries this run posted. Always present: a result recorded before
    * MNE-001-053 was keyed on another payload (it also hashed the previewed
@@ -1219,7 +1220,7 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
           }
         }
         err.write(deps.palette.dim(`${t('prepaid.run.key_replayed')}\n`));
-        for (const e of recorded.errors) err.write(deps.palette.yellow(`  ⚠ ${e}\n`));
+        for (const e of recorded.errors) err.write(deps.palette.yellow(`  ⚠ ${textIn(e, getLanguage())}\n`));
         render(
           [
             {
@@ -1359,7 +1360,7 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
           )
         );
       }
-      for (const e of result.errors) err.write(deps.palette.yellow(`  ⚠ ${e}\n`));
+      for (const e of result.errors) err.write(deps.palette.yellow(`  ⚠ ${textIn(e, getLanguage())}\n`));
       err.write(
         deps.palette.green(
           `✔ ${t('ap.prepaid.run.done', { count: result.processed, period: corrida.nombre, total: result.total })}\n`

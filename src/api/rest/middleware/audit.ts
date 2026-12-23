@@ -80,9 +80,14 @@ const AT_END = ['key', 'bank_account'].map((stem) => nameForms(stem).joined);
 
 const WHOLE_WORD = ['key', 'cer', 'ssn', 'nss', 'cvv'];
 
-function isSensitive(name: string): boolean {
+// Under /payroll an RFC is a worker's, masked like the CURP and the NSS; a customer's or a vendor's stays
+// readable, because the trail needs to say who the party was (MNE-001-1257).
+const PAYROLL_WORD = 'rfc';
+
+function isSensitive(name: string, payroll: boolean): boolean {
   const { joined, words } = nameForms(name);
   return (
+    (payroll && words.includes(PAYROLL_WORD)) ||
     INSIDE.some((stem) => joined.includes(stem)) ||
     AT_END.some((stem) => joined.endsWith(stem)) ||
     words.some((word) => WHOLE_WORD.includes(word))
@@ -90,12 +95,12 @@ function isSensitive(name: string): boolean {
 }
 
 /** Copia el cuerpo con los campos sensibles sustituidos, a cualquier profundidad. */
-export function redactarSensibles(valor: unknown): unknown {
-  if (Array.isArray(valor)) return valor.map(redactarSensibles);
+export function redactarSensibles(valor: unknown, { payroll = false } = {}): unknown {
+  if (Array.isArray(valor)) return valor.map((v) => redactarSensibles(v, { payroll }));
   if (valor === null || typeof valor !== 'object') return valor;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(valor as Record<string, unknown>)) {
-    out[k] = isSensitive(k) ? '[REDACTADO]' : redactarSensibles(v);
+    out[k] = isSensitive(k, payroll) ? '[REDACTADO]' : redactarSensibles(v, { payroll });
   }
   return out;
 }
@@ -123,7 +128,7 @@ export function auditLogMiddleware(req: Request, res: Response, next: NextFuncti
             methodToAction(req.method),
             entityType,
             entityId || uuidv4(),
-            JSON.stringify(redactarSensibles(req.body)),
+            JSON.stringify(redactarSensibles(req.body, { payroll: isPayroll(req) })),
             req.ip,
             req.get('user-agent'),
             requestId,
@@ -136,6 +141,11 @@ export function auditLogMiddleware(req: Request, res: Response, next: NextFuncti
   };
 
   next();
+}
+
+/** Read from the whole URL: inside a router `req.path` has lost the mount, `/payroll` included. */
+function isPayroll(req: Request): boolean {
+  return extractEntityType(req.originalUrl.split('?')[0]) === 'payroll';
 }
 
 function extractEntityType(path: string): string | null {

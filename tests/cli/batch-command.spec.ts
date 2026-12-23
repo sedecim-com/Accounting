@@ -478,7 +478,7 @@ describe('batch check · sale 4 cuando ENCUENTRA algo, con la fila y su porqué'
     // criterio divergirían en el primer cambio.
     await run(['batch', 'check', B1, '--strict']);
     expect(servicio.checkBatch).toHaveBeenLastCalledWith(
-      { tenantId: 'T1', entityId: 'E1' }, B1, 'U1', { strict: true }
+      { tenantId: 'T1', entityId: 'E1' }, B1, 'U1', { strict: true, language: 'es' }
     );
   });
 
@@ -509,7 +509,7 @@ describe('batch post · ensayo, pregunta con el total enfrente, y atestación tr
     expect(r.exitCode).toBe(0);
     expect(servicio.postBatch).toHaveBeenCalledTimes(1);
     expect(servicio.postBatch).toHaveBeenCalledWith(
-      { tenantId: 'T1', entityId: 'E1' }, B1, 'U1', { partial: false, dryRun: true }
+      { tenantId: 'T1', entityId: 'E1' }, B1, 'U1', { partial: false, dryRun: true, language: 'es' }
     );
     expect(arnes.atestadas).toEqual([]);
     expect(r.err).toMatch(/Ensayo/);
@@ -523,7 +523,7 @@ describe('batch post · ensayo, pregunta con el total enfrente, y atestación tr
     expect(r.exitCode).toBe(0);
     expect(servicio.postBatch).toHaveBeenCalledTimes(2);
     expect(servicio.postBatch).toHaveBeenNthCalledWith(
-      2, { tenantId: 'T1', entityId: 'E1' }, B1, 'U1', { partial: false }
+      2, { tenantId: 'T1', entityId: 'E1' }, B1, 'U1', { partial: false, language: 'es' }
     );
     expect(confirmado).toHaveLength(1);
     expect(confirmado[0]).toMatch(/2 pólizas/);
@@ -542,7 +542,7 @@ describe('batch post · ensayo, pregunta con el total enfrente, y atestación tr
     expect(r.exitCode).toBe(10);
     // Sólo el ensayo corrió; la escritura jamás.
     expect(servicio.postBatch).toHaveBeenCalledTimes(1);
-    expect(servicio.postBatch.mock.calls[0][3]).toEqual({ partial: false, dryRun: true });
+    expect(servicio.postBatch.mock.calls[0][3]).toEqual({ partial: false, dryRun: true, language: 'es' });
     expect(arnes.atestadas).toEqual([]);
   });
 
@@ -552,7 +552,7 @@ describe('batch post · ensayo, pregunta con el total enfrente, y atestación tr
     expect(r.exitCode).toBe(0);
     expect(servicio.postBatch).toHaveBeenCalledTimes(1);
     expect(servicio.postBatch).toHaveBeenCalledWith(
-      { tenantId: 'T1', entityId: 'E1' }, B1, 'U1', { partial: false }
+      { tenantId: 'T1', entityId: 'E1' }, B1, 'U1', { partial: false, language: 'es' }
     );
     expect(confirmado).toEqual([]);
   });
@@ -565,7 +565,7 @@ describe('batch post · ensayo, pregunta con el total enfrente, y atestación tr
     const r = await run(['batch', 'post', B1, '--partial', '-y']);
     expect(r.exitCode).toBe(4);
     expect(servicio.postBatch).toHaveBeenCalledWith(
-      { tenantId: 'T1', entityId: 'E1' }, B1, 'U1', { partial: true }
+      { tenantId: 'T1', entityId: 'E1' }, B1, 'U1', { partial: true, language: 'es' }
     );
     expect(r.out).toMatch(/1 en staging/);
   });

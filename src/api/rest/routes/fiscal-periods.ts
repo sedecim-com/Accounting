@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { uuidString } from '../../../utils/zod-compat.js';
 import { requirePermission, requireEntityAccess } from '../middleware/auth.js';
 import { asyncHandler, validateBody, type RouteRequest as Request } from '../middleware/async-handler.js';
+import { responseLanguage } from '../middleware/locale.js';
 import { NotFoundError } from '../../../utils/errors.js';
 import {
   getPeriodCloseStatus,
@@ -41,7 +42,7 @@ router.get('/:id/close-status', requirePermission('periods:close'), requireEntit
   const entityId = req.query.entity_id as string || req.entityId;
   if (!entityId) throw new NotFoundError('Entity');
 
-  const status = await getPeriodCloseStatus(req.params.id, entityId);
+  const status = await getPeriodCloseStatus(req.params.id, entityId, undefined, responseLanguage(res));
 
   res.json({
     data: status,

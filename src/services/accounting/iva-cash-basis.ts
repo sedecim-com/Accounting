@@ -484,7 +484,7 @@ async function invoiceMethodFacts(
   invoice: InvoiceMetodoSource
 ): Promise<{ cfdi: string | null; opening: MetodoPago | null }> {
   const cfdi = invoice.cfdi_uuid
-    ? '(SELECT metodo_pago FROM xml_documents WHERE cfdi_uuid = $1 AND entity_id = $2 LIMIT 1)'
+    ? '(SELECT metodo_pago FROM xml_documents WHERE lower(cfdi_uuid) = lower($1) AND entity_id = $2 LIMIT 1)'
     : '$1::text';
   const { rows } = await client.query<{ metodo_pago: string | null; opening: MetodoPago | null }>(
     `SELECT ${cfdi} AS metodo_pago,

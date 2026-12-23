@@ -20,7 +20,8 @@ import {
   type ProvisionPlanSkip,
 } from '../services/accruals/provisions-run.js';
 import type { Palette } from './palette.js';
-import { t, type TranslationKey } from '../i18n/index.js';
+import { getLanguage, t, type TranslationKey } from '../i18n/index.js';
+import { textIn, type KeyedText } from '../utils/errors.js';
 import {
   ExitCode,
   abortedByUser,
@@ -453,7 +454,8 @@ export function registerPayrollCommand(program: Command, deps: PayrollCommandDep
       // se toca, y el operador tiene que poder leer POR QUÉ mientras todavía
       // está mirando el ensayo. La nota la escribe el motor —es una afirmación
       // legal (LFT 120)— y aquí sólo se enseña.
-      const ptu = declararPtu(plan.criterios.ptu_mensual);
+      const declared = declararPtu(plan.criterios.ptu_mensual);
+      const ptu = { ...declared, nota: textIn(declared.nota, getLanguage()) };
 
       // EN MODO MÁQUINA, UN SOLO DOCUMENTO. Dos `render` seguidos con --json
       // escriben dos sobres pegados y `JSON.parse` revienta; con `-o` la
@@ -479,7 +481,7 @@ export function registerPayrollCommand(program: Command, deps: PayrollCommandDep
               pay_runs_in_review: plan.pendingPayRuns,
               cedula: filasDeLaCedula(plan),
               asiento,
-              errores: plan.errors,
+              errores: plan.errors.map((e) => textIn(e, getLanguage())),
             },
           ],
           { ...opts, idField: 'periodo' }
@@ -495,7 +497,7 @@ export function registerPayrollCommand(program: Command, deps: PayrollCommandDep
           err.write(deps.palette.dim(`${t('payroll.accrue.entry_heading', { lines: asiento.length })}\n`));
           render(asiento, { ...opts, idField: 'linea', numeric: ['debe', 'haber'] });
         }
-        for (const e of plan.errors) err.write(deps.palette.yellow(`  ⚠ ${e}\n`));
+        for (const e of plan.errors) err.write(deps.palette.yellow(`  ⚠ ${textIn(e, getLanguage())}\n`));
         err.write(deps.palette.dim(`PTU: ${ptu.nota}\n`));
       }
 
@@ -612,7 +614,8 @@ export function registerPayrollCommand(program: Command, deps: PayrollCommandDep
         processed: number;
         skipped: number;
         total: string;
-        errors: string[];
+        // By key: a replay reads in the language of whoever repeats the order.
+        errors: (string | KeyedText)[];
         journalEntryId: string | null;
       }>(
         { tenantId: ctx.tenantId, entityId: ctx.entityId },
@@ -657,7 +660,7 @@ export function registerPayrollCommand(program: Command, deps: PayrollCommandDep
           )
         );
       }
-      for (const e of resultado.errors) err.write(deps.palette.yellow(`  ⚠ ${e}\n`));
+      for (const e of resultado.errors) err.write(deps.palette.yellow(`  ⚠ ${textIn(e, getLanguage())}\n`));
       err.write(
         deps.palette.green(
           `✔ ${t('payroll.accrue.done', {

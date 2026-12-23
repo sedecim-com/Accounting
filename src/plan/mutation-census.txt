@@ -817,7 +817,7 @@ mirror	memory	E5.1 contract-exit-codes-have-producers	src/cli/kernel/exit.ts	el-
 mirror	memory	E5.1 cli-leaf-preserves-exit-code	src/cli/memory-command.ts	código-aplastado: una hoja que ninguna fila conductual visita, con un texto que ningún grep de «shutdown(1)» esperaba encontrar de vuelta — 39 de 179 hojas vivían así y el contrato de trece códigos era papel
 mirror	memory	E5.1 eval-harness-measures-shipped-surface	scripts/eval-clasificador.ts	clasificador-más-ancho: buildTools sin lista devuelve las 25 herramientas mientras la ingesta embarca 11, así que el arnés juzgaría a un agente que nadie corre — y la cabecera del propio arnés lo prohíbe por escrito
 mirror	memory	E5.1 batch-cfdi-scoped-and-recorded	src/cli/init/s5-import.ts	la-clase-a-medias: se reparó la hoja de `ingest` y quedó vivo el segundo camino — el alta clasifica una carpeta entera con las 25 herramientas, brazo externo incluido, y sin dejar una sola fila de corrida
-mirror	memory	E5.1 messages-cite-live-commands	src/services/policy/policy-hint.ts	el-verbo-muerto: `pending` nunca tuvo el verbo `resolve` y catorce mensajes mandaban ahí al contador en plena semana de cierre (#300)
+mirror	memory	E5.1 messages-cite-live-commands	src/i18n/en.ts	el-verbo-muerto: `pending` nunca tuvo el verbo `resolve` y catorce mensajes mandaban ahí al contador en plena semana de cierre (#300)
 mirror	memory	E5.1 messages-cite-live-commands	src/i18n/en.ts	el-verbo-muerto bajo un menú vivo: `subscription delivery` existe y `list` no; el grep por familia no lo ve (#300)
 mirror	memory	E5.1 messages-cite-live-commands	src/i18n/en.ts	el-verbo-muerto tras una hoja: `review` es interactivo y no declara argumentos, así que `reject` sólo puede ser un verbo que no tiene (#300)
 mirror	memory	E5.1 messages-cite-live-commands	src/services/fiscal/inpc/inpc-service.ts	el-verbo-muerto bajo una familia viva: `inpc` existe y `load` no; el remedio mandaría a un comando que el binario no tiene (#300)
@@ -1040,7 +1040,7 @@ anchor	src/plan/criteria/e0-3.ts	de: 'ON CONFLICT (anio, mes, base) DO NOTHING',
 anchor	src/plan/criteria/e0-3.ts	de: 'AS inverse_rate FROM exchange_rates_of($1)',
 anchor	src/plan/criteria/e0-3.ts	de: `SELECT get_exchange_rate($1, $2, $3, $4::date, $5, $6)`,
 anchor	src/plan/criteria/e0-3.ts	de: ` SELECT max(effective_date) INTO v_day
-anchor	src/plan/criteria/e0-3.ts	de: 'JSON.stringify(redactarSensibles(req.body))',
+anchor	src/plan/criteria/e0-3.ts	de: 'JSON.stringify(redactarSensibles(req.body, { payroll: isPayroll(req) }))',
 anchor	src/plan/criteria/e0-3.ts	de: "'secret', 'password', ",
 anchor	src/plan/criteria/e0-3.ts	de: "CHECK (status <> 'posted' OR (posted_at IS NOT NULL AND posted_by IS NOT NULL))",
 anchor	src/plan/criteria/e0-3.ts	de: "CHECK (status NOT IN ('approved', 'posted') OR approval_hash IS NOT NULL)",
@@ -1682,7 +1682,7 @@ anchor	src/plan/criteria/e5-1.ts	de: ' if (codes.includes(ExitCode.EXTERNAL_FAIL
 anchor	src/plan/criteria/e5-1.ts	de: ' await deps.shutdown(exitCodeFor(err));',
 anchor	src/plan/criteria/e5-1.ts	de: ' herramientas: SUPERFICIE_INGESTA,',
 anchor	src/plan/criteria/e5-1.ts	de: ' herramientas: SUPERFICIE_INGESTA,',
-anchor	src/plan/criteria/e5-1.ts	de: 'y luego \\`mnemosine pending define ${key}\\`',
+anchor	src/plan/criteria/e5-1.ts	de: "'`mnemosine pending reopen {policy}` (if it was already defined) and then `mnemosine pending define {policy}`',",
 anchor	src/plan/criteria/e5-1.ts	de: "and `POST /v1/webhooks/deliveries/<deliveryId>/retry`.',",
 anchor	src/plan/criteria/e5-1.ts	de: 'Reject it in `mnemosine review`',
 anchor	src/plan/criteria/e5-1.ts	de: "'Cargar la serie del INEGI/DOF: `mnemosine inpc import --file <archivo> --source <dof|inegi|manual>` es el comando '",

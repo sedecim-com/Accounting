@@ -440,6 +440,32 @@ export const EN = {
     '{count} account(s) with movement have no SAT grouping code: the Anexo 24 catalogue of this period cannot be built until they are mapped (account map check --check coverage lists them)',
   /** A box that opens with its title; `title` and `parts` are the keys below. */
   'accounting.close.finding.box': '{title}: {parts}',
+  // ---- What the checklist says of a box, and its warnings (MNE-001-1226, #1373). Without a reader's language they are Spanish. ----
+  'accounting.close.detail.previous_period_open': '{period} is still \'{status}\': closing out of order leaves gaps',
+  'accounting.close.detail.no_bank_account': '0 bank accounts registered: it could not be checked',
+  'accounting.close.detail.no_arithmetic': 'no arithmetic',
+  'accounting.close.detail.items_overdue':
+    '{count, plural, one {# reconciling item past its} other {# reconciling items past their}} date for {amount} in total (bank reconciling-item list)',
+  'accounting.close.detail.bank_lines_unexplained':
+    '{count, plural, one {# statement line} other {# statement lines}} for {amount} with neither a match nor a reconciling item (bank reconciliation run)',
+  'accounting.close.detail.no_fixed_asset': '0 fixed assets registered: it could not be checked',
+  'accounting.close.detail.rep_parked':
+    '{count, plural, one {# REP waiting for a decision: rep reconcile tries it again} other {# REPs waiting for a decision: rep reconcile tries them again}}',
+  'accounting.close.detail.rep_missing':
+    '{received, plural, one {# payment} other {# payments}} with no REP from the vendor, {issued, plural, one {# collection} other {# collections}} with no REP issued (closing explain rep-missing)',
+  'accounting.close.detail.no_account_moved':
+    '0 accounts with a posted movement up to {date}: it could not be checked',
+  'accounting.close.detail.accounts_without_agrupador':
+    '{count} of {moved, plural, one {# account} other {# accounts}} with movement and no SAT grouping code: {accounts}',
+  'accounting.close.warning.previous_period_open':
+    'an earlier period is not closed ({period}, \'{status}\'): closing it first avoids gaps in the balances carried forward',
+  'accounting.close.warning.frozen_variance':
+    '{count, plural, one {# session was} other {# sessions were}} closed with a frozen variance other than zero: the residual has to live as a reconciling item with an owner and a date',
+  'accounting.close.warning.items_overdue':
+    '{count, plural, one {# reconciling item} other {# reconciling items}} went past the expected date unresolved: an item that ages is where a difference hides',
+  'accounting.close.warning.rep_parked': '{count, plural, one {# REP} other {# REPs}} parked in needs_review',
+  'accounting.close.warning.payment_method_unknown':
+    '{count, plural, one {# collection} other {# collections}} on stamped invoices with no known payment method: the ledger treated them as PUE; if any was PPD, its REP is an obligation of the entity (rep missing list --direction issued)',
   'accounting.close.box.prepaid_amortized': 'Prepaid expenses amortized for the period',
   'accounting.close.box.deferred_revenue_recognized': 'Deferred revenue recognized and backed for the period',
   'accounting.close.box.benefits_accrued': 'Employee benefits accrued for the period',
@@ -468,6 +494,18 @@ export const EN = {
   'accounting.close.part.attestations_unsigned':
     'Not signed for the fiscal year: {kinds} (closing attestation record <kind> <year> --text <statement>)',
   // validation.ts · why an entry is not posted, listed in `error.VALIDATION_FAILED`. `basis` cites the NIF in its own words, in either language.
+  // ---- The standard that a check of an entry cites (MNE-001-1226, #1373). ----
+  'accounting.entry.basis.double_entry': 'NIF A-1, ch. 20, double entry: every entry has to balance',
+  'accounting.entry.basis.natural_side':
+    'NIF A-5: a posting against the natural side usually means a wrong account or a correction — errors are corrected by a reversal, not by editing (NIF B-1)',
+  'accounting.entry.basis.accrual':
+    'NIF A-1, ch. 20, accrual accounting: effects are recognized in the period in which they occur, not before',
+  'accounting.entry.basis.historical_rate':
+    'NIF B-15: transactions in a foreign currency are recognized at the historical exchange rate of the transaction date',
+  'accounting.entry.basis.customer_advance':
+    'NIF D-1: the advance of a customer is a LIABILITY until control of the good or service is transferred; revenue is recognized then',
+  'accounting.entry.basis.equity_act':
+    'NIF C-11: movements of equity come from formal acts (contributions, dividends, resolutions of the shareholders) — check that the minutes or the resolution exist',
   'accounting.entry.invalid.too_few_lines': 'Journal entry must have at least 2 lines',
   'accounting.entry.invalid.unbalanced':
     'Debits ({debits}) must equal credits ({credits}). Difference: {difference}. [{basis}]',
@@ -691,6 +729,58 @@ export const EN = {
     'Created by force below the threshold of {threshold} {currency} (`umbral_anticipado_mxn`).',
   'ap.prepaid.close.not_amortized':
     '{count} prepaid expense(s) not amortized in {period}: the expense of that month is not in the result and account 1160 still shows it as an asset. Run `prepaid run` before closing.',
+  // ---- MNE-001-733 (#1369): the two monthly runs, provisions-math.ts, provisions-run.ts and amortization-run.ts ----
+  'error.VALIDATION_ERROR.provisions.month_out_of_range': 'The month of an accrual goes from 1 to 12; got {month}.',
+  'error.VALIDATION_ERROR.provisions.amount_not_number':
+    '{field} has to be a number written as a string; got "{value}".',
+  'error.VALIDATION_ERROR.provisions.amount_not_finite': '{field} has to be finite; got "{value}".',
+  'error.VALIDATION_ERROR.provisions.amount_negative':
+    '{field} cannot be negative (got "{value}"). A negative accrual credits the result and publishes a profit nobody earned; a record typed wrong is corrected in the record, not in the accrual.',
+  'error.VALIDATION_ERROR.provisions.salary_base_unknown':
+    'Unknown salary base: "{value}". The ones the policy provision_base_salarial declares are {known}.',
+  'error.VALIDATION_ERROR.provisions.vacation_convention_unknown':
+    'Unknown convention for accruing vacations: "{value}". The ones the policy devengo_vacaciones declares are {known}.',
+  'error.VALIDATION_ERROR.provisions.leave_before_hire':
+    'The leaving date ({leave}) is before the hire date ({hire}). With the dates reversed the accrual would come out negative and credit the provision.',
+  'error.VALIDATION_ERROR.provisions.period_reversed':
+    'The period being accrued cannot end before it starts: {start} → {end}.',
+  'error.VALIDATION_ERROR.provisions.period_over_two_years':
+    'The period {start} → {end} crosses the end of the year. The aguinaldo is prorated over the year (LFT art. 87), which has 365 days or 366: a window across two years would have two denominators. Run one period per year.',
+  'error.VALIDATION_ERROR.provisions.no_salary':
+    'An accrual needs a salary: pass `salario_diario` (the contracted one) or `sbc` (the integrated one). Without either there is no base, and an invented base is an invented liability.',
+  'error.VALIDATION_ERROR.provisions.roles_without_account':
+    'No account is mapped to the {count, plural, one {role} other {roles}} {roles} in this entity, so the accrual of employee benefits has nowhere to be written. Seed them with: mnemosine init --section identity (or see what is missing with: mnemosine doctor).',
+  'error.VALIDATION_ERROR.provisions.policy_salary_base_unknown':
+    'The policy provision_base_salarial is set to "{value}", which is none of the declared ones ({known}). No amount can be computed with it, and choosing one in silence would move the accrual of every month.',
+  'error.VALIDATION_ERROR.provisions.policy_vacation_convention_unknown':
+    'The policy devengo_vacaciones is set to "{value}", which is none of the declared ones ({known}).',
+  'error.VALIDATION_ERROR.provisions.period_not_regular':
+    'The period "{period}" is of type "{type}", not a month of operation. Employee benefits accrue by days worked, and running the accrual over an adjustment period would count again the days its calendar month already accrued.',
+  'error.VALIDATION_ERROR.provisions.period_closed':
+    'The period "{period}" is in "{status}" and the ledger takes no entries there, so the accrual cannot be written. Reopen the period if that month\'s accrual is really missing; if it was accrued before the close, there is nothing to do.',
+  'error.VALIDATION_ERROR.provisions.worker_left_without_date':
+    'the employee record says "terminated" and has no leaving date: there is no way to know up to which day the benefits accrued, and assuming the whole month charges the employer a liability for someone who is no longer there.',
+  'error.VALIDATION_ERROR.provisions.worker_without_salary':
+    'the employee record has neither an annual salary nor a contribution base salary (SBC). An accrual without a base is an invented liability, and a silent zero is a gap that only shows up at the close.',
+  'error.VALIDATION_ERROR.provisions.worker_outside_entity':
+    'The employee {worker} does not belong to this entity: the schedule row was not written, and the whole run is undone instead of posting an entry its schedule does not match.',
+  'error.VALIDATION_ERROR.prepaid.stored_convention_unknown':
+    'the convention stored in it is "{value}", which is none of the declared ones. No amount can be computed with it.',
+  'error.VALIDATION_ERROR.prepaid.schedule_gone':
+    'it does not belong to this entity or it is cancelled: the row of the month was not written.',
+  'error.VALIDATION_ERROR.prepaid.schedule_not_updated':
+    'it does not belong to this entity: what it has accrued so far was not updated.',
+  'error.VALIDATION_ERROR.prepaid.deferred_convention_unknown':
+    'The policy `{policy}` is "{value}", none of {known}. Correct it with `mnemosine pending reopen {policy}` (if it was already defined) and then `mnemosine pending define {policy}` before creating the schedule.',
+  'ap.prepaid.run.schedule_failed':
+    '{kind, select, deferred_revenue {Deferred revenue} other {Prepaid expense}} {schedule}: {reason}',
+  'payroll.accrue.worker_failed': 'Employee {worker}: {reason}',
+  'payroll.accrue.ptu_on':
+    'The policy provision_ptu_mensual is ON and this run has NOT accrued PTU: the PTU provision account is untouched. It is not an oversight: PTU is 10 % of the taxable income OF THE ENTITY (LFT art. 120), not a share of each employee\'s salary, so it cannot be prorated by person or by days worked. The month of PTU is proposed by `mnemosine ptu accrue --period <YYYY-MM> --estimated-ptu <amount>`: 1/12 of the firm\'s estimate, as a draft; the close (`ptu close`) records the difference with the PTU of the year.',
+  'payroll.accrue.ptu_off':
+    'The policy provision_ptu_mensual is set to "no" (the default): PTU is recognized at the close of the year, when the taxable income exists, and this run does not touch the PTU provision account.',
+  'pending.change_hint':
+    '`mnemosine pending reopen {policy}` (if it was already defined) and then `mnemosine pending define {policy}`',
   // ---- MNE-001-733 (#1369): what `ap reconcile` refuses and says of each item, ap-controls.ts ----
   'error.VALIDATION_ERROR.ap_reconcile.cut_date_invalid': 'The cut-off date is not a valid date.',
   'error.VALIDATION_ERROR.ap_reconcile.cut_date_unreadable':
@@ -734,6 +824,9 @@ export const EN = {
     'Bill {invoice} of {vendor} changed while the opening was loading; nothing was written.',
   'migration.opening.payable_orphan_changed':
     'A bill of the reversed opening changed while the opening was loading; nothing was written.',
+  'migration.opening.payable_orphans_voided':
+    'The reversed opening left {count} unpaid vendor bill(s) that this load does not bring again; they are voided in the same act, so that nobody pays a liability that was reversed: {documents}.',
+  'migration.opening.payable_document_of': '{document} of {vendor}',
   // ---- MNE-001-733 (#1369): the export of one tenant (`backup export`) ----
   'error.VALIDATION_ERROR.tenant_export.child_policy_unreadable':
     'The parent of the table "{table}" could not be read: its policy tenant_isolation_child says "{policy}", which does not match the pattern that rls-policies.sql generates. The export stops here rather than write that table without its limits, or leave it out without saying so.',
@@ -753,6 +846,33 @@ export const EN = {
   'error.VALIDATION_ERROR.tenant_export.tenant_unknown':
     'The tenant {tenant} does not exist. The export of a tenant that does not exist is not an empty file: it is a file nobody can say whose it is.',
   'error.VALIDATION_ERROR.tenant_export.entity_unknown': 'The tenant {tenant} has no entity {entity}.',
+  // ---- MNE-001-733 (#1369): what `backup create`, `backup verify` and `backup restore` say, backup-service.ts ----
+  'error.VALIDATION_ERROR.backup.no_url': 'No database URL is configured to back up.',
+  'error.VALIDATION_ERROR.backup.no_database_named':
+    'No URL names a database to back up: DATABASE_URL says WHAT is dumped and BACKUP_DATABASE_URL with which privilege, and neither of them carries the name of a database.',
+  'error.VALIDATION_ERROR.backup.pg_dump_missing':
+    'pg_dump is not in the PATH: the Postgres tool makes the backup, not this process. Install the PostgreSQL client (postgresql-client) and try again.',
+  'error.VALIDATION_ERROR.backup.pg_dump_failed': 'pg_dump failed: {reason}',
+  'error.VALIDATION_ERROR.backup.not_found': 'The backup does not exist: {file}',
+  'error.VALIDATION_ERROR.backup.database_name_invalid':
+    'Invalid database name: "{database}". Only lowercase letters, digits and underscores.',
+  'error.VALIDATION_ERROR.backup.database_exists':
+    'The database "{database}" already exists. The restore creates a NEW database on purpose: overwriting a live one would destroy what it is meant to save. Choose another name.',
+  'error.VALIDATION_ERROR.backup.nothing_restored':
+    'pg_restore restored nothing: "{database}" was left without a single table, so it was dropped. {said, select, yes {What pg_restore said: {reason}. } other {}}If the file is the export of one tenant (.ndjson), `backup restore` does not read it: it is an export, not a backup, and its own manifest says so with `restaurable: false`.',
+  'platform.backup.role.unreadable': 'the current role could not be read',
+  'platform.backup.role.superuser': 'superuser',
+  'platform.backup.role.limited':
+    'the role "{role}" is subject to the isolation policies (FORCE ROW LEVEL SECURITY), so pg_dump would fail halfway through the dump, and a partial backup is worse than none, because it looks like one.\nPoint BACKUP_DATABASE_URL to a role with BYPASSRLS (or a superuser): a backup has to see every row by definition. It is not inherited from the migrator, on purpose.',
+  'platform.backup.ended.signal': 'it ended by the signal {signal} without a chance to explain itself',
+  'platform.backup.ended.silent':
+    'it ended with {code, select, unknown {an unknown code} other {code {code}}} and said nothing on stderr',
+  'platform.backup.verify.reviewed': 'restored and reviewed: {entities} entity(ies), {findings} finding(s)',
+  'platform.backup.verify.could_not_restore': 'it could not be restored',
+  'platform.backup.verify.entry_unbalanced': 'debits {debits} ≠ credits {credits} in a POSTED entry',
+  'platform.backup.verify.balance_apart':
+    'materialized balance {stored} ≠ sum of posted lines {posted} (period {period})',
+  'platform.backup.restore.pg_restore_notice': 'Notices from pg_restore: {notice}',
   // ---- end of MNE-001-733 (accruals, ap, backup) ----
 
 
@@ -1603,6 +1723,11 @@ export const EN = {
     'The entity has no account for: {missing}. Seed the books with: mnemosine init --section identity',
   'error.CFDI_REQUIERE_DECISION.unbalanced': 'The proposed entry does not balance: debits {debits} vs credits {credits}.',
   // cfdi-query-service.ts
+  // cfdi-parser.ts: what a CFDI must hold to come in. {character} is the character's code, U+001B.
+  'error.VALIDATION_ERROR.cfdi.forbidden_character':
+    'Invalid CFDI: the file has the character {character}, which XML does not allow. Ask its issuer for the file again.',
+  'error.VALIDATION_ERROR.cfdi.uuid_form':
+    'Invalid CFDI: its UUID "{uuid}" does not have the official form, 8-4-4-4-12 hexadecimal digits separated by hyphens.',
   'error.VALIDATION_ERROR.cfdi.direction': 'Unreadable --direction "{direction}": the values are emitido, recibido and ajeno.',
   'error.RESOURCE_NOT_FOUND.classification_trail':
     'Classification with id {uuid} not found (the trail exists for what was ingested since F02; earlier CFDIs were classified and their trail discarded)',
@@ -2052,13 +2177,50 @@ export const EN = {
     'the line of type {type} carries the key 019, and its type does not say whether its hours are double or ' +
     'triple (TipoHoras); send it as `overtime` or `overtime_triple`',
   'payroll.cfdi.line.node_not_written':
-    'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key}, which ' +
-    'needs the node {node}, and this receipt does not write it yet',
+    'the perception of type {type} carries the key {key}, which needs the node {node}, and this receipt does not ' +
+    'write it yet',
   // The refusal of a run whose earning line sends `days` that are not whole days of the period. `max` is its calendar days.
   'error.VALIDATION_ERROR.payroll.earning_days_invalid':
     'The line of type {type} sends days = {value}: the days on which its hours were worked are a whole number from 1 ' +
     'to {max}, the calendar days of the pay period. No paycheck was written.',
   // ---- end of MNE-001-931 ----
+  // ---- MNE-001-1258 · a disability leave stated on its line (issue #1340) ----
+  // `kind` is `perception` or `deduction`, `key` 014 or 006, `sent` whether the datum came at all; field names,
+  // keys and catalogue names are literals. `refused` is a list of the payroll.leave.* items below.
+  'error.VALIDATION_ERROR.payroll.disability_leave_refused':
+    'Employee {employee}: the disability leave of the pay run cannot be recorded. Refused: {refused}. No paycheck was written.',
+  'payroll.leave.days':
+    'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key} and needs ' +
+    '`days`, the whole calendar days of the leave in the pay period{sent, select, yes { (it says {value})} other {}}',
+  'payroll.leave.type':
+    'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key} and needs ' +
+    '`disability_type`, a key of c_TipoIncapacidad: "01" work risk, "02" illness, "03" maternity or "04" the licence ' +
+    'for the care of a child with cancer{sent, select, yes { (it says {value})} other {}}',
+  'payroll.leave.from':
+    'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key} and needs ' +
+    '`disability_from`, the first day of the leave in the pay period, as YYYY-MM-DD{sent, select, yes { (it says {value})} other {}}',
+  'payroll.leave.certified':
+    'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key} and needs ' +
+    '`disability_imss_certified`: true if the IMSS issued the certificate, false if it did not',
+  'payroll.leave.amount':
+    'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key} and needs an ' +
+    'amount above zero (it says {value})',
+  'payroll.leave.outside_period':
+    'the leave of the {kind, select, deduction {deduction} other {perception}} of type {type} goes from {from} to {to}, ' +
+    'and the pay period from {start} to {end}: send only its days in the period',
+  'payroll.leave.overlap':
+    'the leave from {from} to {to} shares days with the one from {other_from} to {other_to}',
+  'payroll.leave.wrong_line':
+    'the {kind, select, deduction {deduction} other {perception}} of type {type} states a leave, which goes only with ' +
+    '`cfdi_clave_sat` "014" on an earning (the employer pays it) or "006" on a deduction of the worker (the employer discounts it)',
+  'payroll.leave.two_keys':
+    'one paycheck carries a leave the employer pays (014) and one it discounts (006), which the SAT asks for on two ' +
+    'receipts: send one of them in another run of the period, of type off_cycle',
+  'payroll.cfdi.line.leave_not_recorded':
+    'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key}, which needs ' +
+    'the node Incapacidades, and its line does not state the leave; calculate the run again with `days`, ' +
+    '`disability_type`, `disability_from` and `disability_imss_certified` on that line',
+  // ---- end of MNE-001-1258 ----
   // ---- MNE-001-1052 · the run refuses a worker with the registration and no SBC (issue #92) ----
   // `missing` is a list of MNE-001-1029's `payroll.cfdi.party.employee_sbc`, so the run and the payroll CFDI name it alike.
   'error.VALIDATION_ERROR.payroll.imss_base_missing':
@@ -6911,6 +7073,41 @@ export const EN = {
   'credit_note.unapply.race': '{note} or {invoice} changed while the application was being undone; nothing was written.',
   'credit_note.create.vat_without_relation':
     'A credit note that gives back {vat} of VAT has to say which operation it lowers: link it to its invoice with --invoice <ref>, or name the original CFDI with --relates-to <uuid>. Without either, its VAT is 0. Nothing was written.',
+  // ---- MNE-001-732 (#1369): the refusals of credit-note-service.ts and of the customer's tax profile ----
+  'credit_note.create.type_unknown': "Credit note type '{type}' does not exist: use {types}.",
+  'credit_note.create.subtotal_not_positive': 'The subtotal of the credit note has to be greater than zero.',
+  'credit_note.create.vat_negative': 'The VAT of the credit note cannot be negative.',
+  'credit_note.create.invoice_other_customer':
+    '{invoice} belongs to customer {customer}: the credit note would land in the wrong subledger.',
+  'credit_note.create.exceeds_invoiced':
+    'The credit note is for {total} and {invoice} is for {invoiced}: no more is credited than was invoiced.',
+  'credit_note.create.customer_required':
+    'A credit note with no linked invoice needs its customer stated: without one there is no subledger for it to live in.',
+  'credit_note.currency_mismatch':
+    '{invoice} is in {invoiceCurrency} and the credit note in {noteCurrency}: without an exchange rate they cannot be mixed.',
+  'credit_note.issue.not_draft': "Credit note {note} is '{status}': only a draft is issued.",
+  'credit_note.apply.which_invoices': 'Say which invoice(s) the credit note is applied to.',
+  'credit_note.apply.invoice_repeated':
+    'Invoice {invoice} appears twice in the same application: add them up into one.',
+  'credit_note.apply.not_issued':
+    "Credit note {note} is '{status}': only an issued credit note with a balance left is applied (a draft is issued first).",
+  'credit_note.apply.exceeds_available':
+    'Credit note {note} has {available} left to apply and {total} is being applied.',
+  'credit_note.apply.other_customer':
+    '{invoice} belongs to another customer: a credit note is applied only within its own subledger.',
+  'credit_note.apply.invoice_status':
+    '{invoice} is "{status}" and a credit note is applied only to an invoice that is {statuses}.',
+  'credit_note.apply.linked_elsewhere':
+    'Credit note {note} is linked to another invoice: apply it to that one, or issue a new credit note linked to this one. Crossing them would throw off the VAT by payment method.',
+  'credit_note.apply.unlinked_to_ppd':
+    '{invoice} is PPD and credit note {note} was issued with no link (its VAT treated as PUE): applying it here would leave VAT parked forever. Create the credit note linked to the invoice (--invoice) so that its VAT leaves the right account.',
+  'credit_note.apply.amount_not_positive': 'The amount to apply has to be greater than zero.',
+  'error.VALIDATION_ERROR.customer.tax_regime_unknown':
+    "Tax regime '{regime}' is not in c_RegimenFiscal: use a code of the catalogue (601, 612, 626…).",
+  'error.VALIDATION_ERROR.customer.postal_code_invalid': "'{postalCode}' is not a 5-digit postal code.",
+  'error.VALIDATION_ERROR.customer.uso_cfdi_unknown':
+    "UsoCFDI '{usoCfdi}' is not in c_UsoCFDI: use a code of the catalogue (G01, G03, P01…).",
+  // ---- end of MNE-001-732 ----
   // MNE-001-489 (#692): why a received credit note waits for a person.
   'credit_note.received.refusal.not_received': 'CFDI {note} is from {issuer} to {receiver}: the entity is not its receiver. Only a credit note a vendor issued to the entity is posted against a bill.',
   'credit_note.received.refusal.not_credit_note': 'CFDI {note} is type {type} with TipoRelacion {relation}. Only a type E with TipoRelacion 01 (credit note) or 03 (return) is posted against a bill.',
@@ -11974,6 +12171,26 @@ WHAT IS RECORDED
     'close it with `receipt allocation close <receipt> --invoice <invoice> --reason "<why>"`, which posts nothing, ' +
     'before collecting that invoice again. On a void or failed receipt, report it',
   'ar.check.orphan_application.none': 'none',
+  // ---- MNE-001-732 (#1369): what `ar reconcile` refuses and the probes of `ar check` say, ar-controls.ts ----
+  'error.MISSING_ROLE_ACCOUNT.ar_control':
+    'No account is mapped to the role "cxc" in this entity: without a control account there is nothing to reconcile. Seed the books with: mnemosine init --section identity',
+  'ar.check.unknown': 'Unknown diagnostic(s): {unknown}. The ones that exist: {known}.',
+  'ar.check.none': 'none',
+  'ar.check.subledger_delta.found':
+    'control {control} vs net subledger {net} · delta {delta}{manual, plural, =0 {} one { · # manual entry on the control account} other { · # manual entries on the control account}}',
+  'ar.check.subledger_delta.none': 'balanced at {balance}',
+  'ar.check.negative_balance.found': 'over-application, or a correction left halfway',
+  'ar.check.over_application.found': 'the subledger promises more than was invoiced',
+  'ar.check.duplicate_invoice.found': 'candidates for a double capture — review them, do not delete them',
+  'ar.check.stale_unapplied_cash.found': 'customer money that has not found its invoice',
+  'ar.check.stale_unapplied_cash.none': 'none',
+  'ar.check.missing_uuid.found': 'issued without a stamp: electronic accounting asks for the UUID',
+  'ar.check.cancelled_cfdi_open.found': 'a voucher that no longer exists for tax purposes is being collected',
+  'ar.check.stamped_without_entry.found': 'it exists before the SAT and not in the ledger: the worst of the gaps',
+  'ar.check.sample.owes': '{invoice} owes {amount}',
+  'ar.check.sample.over_applied': '{invoice}: {applied} against {total}',
+  'ar.check.sample.on_account': '{receipt}: {amount} on account',
+  // ---- end of MNE-001-732 ----
   /** `ledger check`, check year-sweep (MNE-001-662): `sealed` is the year's last period; `accounts`, codes. */
   'ledger.check.year_sweep.found':
     'posted to {period} on {posted}, after {sealed} swept the fiscal year on {sealed_at}: {accounts} no longer agree with that sweep. Close {sealed} again (period reopen, then close twice), or reverse the entry',
@@ -14116,7 +14333,7 @@ WHAT IS RECORDED
     '"{policy}" is a number ({unit, select, dias {days} fraccion {a fraction} conteo {a count} other {{unit}}}) and "{value}" is not one.',
   'error.VALIDATION_ERROR.policy.too_many_decimals': '"{policy}" takes {allowed} decimal(s) and "{value}" has {given}.',
   'error.VALIDATION_ERROR.policy.below_min': '"{policy}" cannot be less than {min}; got "{value}".',
-  'error.VALIDATION_ERROR.policy.above_max': '"{policy}" cannot be more than {max}; got "{value}".{why}',
+  'error.VALIDATION_ERROR.policy.above_max': '"{policy}" cannot be more than {max}; got "{value}".{explained, select, yes { {why}} other {}}',
   'error.VALIDATION_ERROR.policy.below_legal_floor':
     '"{policy}" is {value} and the law sets a minimum of {floor} on {date}. {note} That minimum is not up to the firm and the panel cannot offer to lower it: paying above it is a benefit, paying below it is a labor claim with the calculation of this system as evidence.',
   'error.VALIDATION_ERROR.policy.blank':
@@ -14155,6 +14372,10 @@ WHAT IS RECORDED
     'The idempotency key "{key}" was already used in "{scope}" with a DIFFERENT payload. An identical retry would have returned the recorded result; this is a key used twice. Choose another key, or check what the first one ran.',
   'error.VALIDATION_ERROR.disclosure_rounding_zero':
     'The stored publication rounding is {value}: the column holds two decimals, so a value under 0.01 became zero. Correct round_to_nearest in the disclosure configuration before publishing.',
+  'pending.ceiling.prima_vacacional_pct':
+    'It is a FRACTION: 0.25 means 25 %. The ceiling of 1 (100 %) is ours, not the law\'s: LFT art. 80 sets the minimum and no maximum. It is there to stop the slip of typing "25" on reading the label "25 %", which multiplies the premium by a hundred on a settlement that is paid and does not come back. A firm that really pays more than 100 % has to widen this ceiling in the catalog, and then who did it and when is on record.',
+  'error.VALIDATION_ERROR.trial_balance.no_carried_opening':
+    'The trial balance from {from} has no opening balance carried forward and the policy \'anexo24_balanza_saldo_inicial\' is set to \'exigir_cierre_duro\': {previous, select, none {there is no previous period} other {{period} is in \'{status}\'}}. Hard-close the previous period or change the answer to \'derivar_del_mayor\'.',
   // ---- end of MNE-001-733 part b ----
   // ---- MNE-001-953 (#1079): one vendor invoice, one bill ----
   /** `bills`: the live bills of the vendor that already carry the invoice number, comma-separated. */
@@ -14640,8 +14861,9 @@ WHAT IS RECORDED
   'help.sat.cred.add.option.key': 'SAT .key private key (DER)',
   'help.sat.cred.add.option.entity': 'Legal entity',
   'help.sat.cred.add.option.user': 'Who grants the consent',
+  'help.sat.cred.add.option.unattended': 'Allow use without an operator present (the default for a new certificate)',
   'help.sat.cred.add.option.no_unattended': 'Forbid use without an operator present',
-  'help.sat.cred.add.option.max_diario': 'Access limit per 24 h',
+  'help.sat.cred.add.option.max_diario': 'Access limit per 24 h (24 for a new certificate). A limit you do not state stays as it was',
   'help.sat.cred.status.description': 'Shows the entity credentials and their validity',
   'help.sat.cred.status.option.entity': 'Legal entity',
   'help.sat.cred.audit.description': 'Credential access history (who used it, when and what for)',
@@ -15808,6 +16030,23 @@ With --all-entities a skipped or busy entity is not a failure.`,
     '{parameter}: on the pay date {pay_date} the value in force is still {value}, which rules since {since}. ' +
     'Its new value was due from {due} and is not loaded, so the run is calculated with {value}; no amount ' +
     'was changed. Load the new value from its DOF publication and calculate the run again.',
+  // What the run says of a disability leave (MNE-001-1258): `from`, `to` and `days` are the days it speaks of.
+  'payrun.calculate.leave_not_certified':
+    'Employee {employee}: the IMSS did not certify the leave of {days, plural, one {# day} other {# days}} from {from} to {to}, ' +
+    'so the IMSS quotas are charged on those days: LSS art. 31 fr. IV excuses only a leave the IMSS issued. If it did ' +
+    'issue it, send `disability_imss_certified` as true and calculate the run again.',
+  'payrun.calculate.leave_child_care_licence':
+    'Employee {employee}: the licence for the care of a child with cancer (type 04), {days, plural, one {# day} other {# days}} ' +
+    'from {from} to {to}, keeps those days in the IMSS quotas: the law does not say whether LSS art. 31 fr. IV, which ' +
+    'excuses the days of a disability leave, reaches the licence of art. 140 Bis. Ask the IMSS before paying them.',
+  'payrun.calculate.leave_discount_in_isr_base':
+    'Employee {employee}: the {amount} discounted for the leave from {from} to {to} came off the net pay and not off the ' +
+    'ISR base, which is the wages sent: LISR art. 96 does not name this discount among what lowers the base. If the ' +
+    'worker did not earn those wages, ask your accountant before approving the run.',
+  'payrun.calculate.leave_already_charged':
+    'Employee {employee}: another run of the period had already charged the IMSS quotas of {days, plural, one {# day} other {# days}} ' +
+    'of leave ({from} to {to}). It charged {charged_employee} to the worker and {charged_employer} to the employer, and ' +
+    'the period owes {due_employee} and {due_employer}. Calculate that run again if it is not approved; if it is, the difference is still to be returned.',
   'payroll.parameter.minimum_wage_general': 'General minimum wage',
   'payroll.parameter.minimum_wage_border': 'Minimum wage of the northern border free zone',
   'payroll.parameter.uma_daily': 'Daily UMA',

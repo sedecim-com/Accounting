@@ -303,7 +303,7 @@ async function batchOf(f: Fixture): Promise<string> {
 }
 
 const collections = async (uuid: string): Promise<number> => Number((await query<{ n: string }>(
-  `SELECT count(*) AS n FROM customer_payments WHERE cfdi_uuid = $1`, [uuid])).rows[0].n);
+  `SELECT count(*) AS n FROM customer_payments WHERE lower(cfdi_uuid) = lower($1)`, [uuid])).rows[0].n);
 
 /** One request to the real router, under a session of `f` with these permissions. */
 async function ask(f: Fixture, permissions: string[], route: string, body: unknown = {}) {

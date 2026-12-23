@@ -152,6 +152,13 @@ const SITES: ReadonlyArray<readonly [name: string, act: () => Promise<Said>]> = 
     finding('APE-CXP-TASA-SUPUESTA', [document({ ivaRate: undefined }), document({ documento: 'F-2', ivaRate: undefined })], { ivaPolicy: 'assume_zero_rate' })],
   ['opening, pending VAT without its role', () => finding('APE-CXP-IVA-SIN-SALDO', [document({ ivaRate: '0.16' })], { pendingIvaCode: null })],
   ['opening, pending VAT not parked', () => finding('APE-CXP-IVA-SIN-SALDO', [document({ ivaRate: '0.16' })])],
+  ['opening, bills the reload no longer brings', () =>
+    finding('APE-CXP-ANULA-HUERFANAS', [document({ documento: 'F-9' })], {
+      stale: [
+        { id: 'b-1', vendor_invoice_number: 'F-1', vendor_name: VENDOR },
+        { id: 'b-2', vendor_invoice_number: 'F-2', vendor_name: 'Acme Inc' },
+      ],
+    })],
   ['opening, a bill that changed meanwhile', () => changedMeanwhile('takeover')],
   ['opening, a bill to void that changed meanwhile', () => changedMeanwhile('void')],
 ];

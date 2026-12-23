@@ -1751,10 +1751,11 @@ export const E5_1: Criterio[] = [
       'Ningún mensaje de src/ manda al contador a un `mnemosine <familia> <verbo>` que el binario no tiene',
     mutantes: [
       {
-        archivo: 'src/services/policy/policy-hint.ts',
-        de: 'y luego \\`mnemosine pending define ${key}\\`',
+        // The hint lives in the catalogue since MNE-001-733; the mutant follows it there.
+        archivo: 'src/i18n/en.ts',
+        de: "'`mnemosine pending reopen {policy}` (if it was already defined) and then `mnemosine pending define {policy}`',",
         // Split so the acceptance grep of #300 over src/ stays empty.
-        a: 'y luego \\`mnemosine pending ' + 'resolve ${key}\\`',
+        a: "'`mnemosine pending reopen {policy}` (if it was already defined) and then `mnemosine pending " + "resolve {policy}`',",
         porque:
           'el-verbo-muerto: `pending` nunca tuvo el verbo `resolve` y catorce mensajes mandaban ahí al contador en plena semana de cierre (#300)',
       },
