@@ -189,7 +189,7 @@
     "src/services/assets/depreciation.ts": "817d393392e1f2e73962bca7051cfa13af7cff71",
     "src/services/assets/asset-service.ts": "66f9e1a9ee812d60f5909a93ceb02635cfa732ca",
     "src/services/accounting/closing-conductor.ts": "92a33dbdfa9a679aa82b78116ea955823de05a86",
-    "src/services/payroll/common/gl-posting-service.ts": "18160116aa57b95d406940aa6f9b013f754d58e2",
+    "src/services/payroll/common/gl-posting-service.ts": "da2ade552058ffa94bf38def5d9ce8b011a85a51",
     "src/services/payroll/common/benefit-payment.ts": "655d8e81680ea06d9e8869efdf0741d3ff6781dc",
     "src/services/assets/depreciation-math.ts": "0266edb1a3238e920899d1bcc51ff8f2740dfae9",
     "src/services/policy/pending-catalog.ts": "df8e64907f200a699599481c2719d1faa73a1185",
