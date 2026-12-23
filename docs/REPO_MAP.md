@@ -56,7 +56,7 @@ Qué es cada cosa y por qué: [`docs/SCOPE.md`](SCOPE.md), [`AGENTS.md`](../AGEN
 | `src/services/payroll/` | Nómina México y Estados Unidos: cálculo, corridas, asiento, cédula de cotejo de cuotas y formularios. |
 | `src/services/policy/` | Panel de decisiones del despacho: cada bifurcación de criterio contable, con su lector. |
 | `src/services/portfolio/` | Cartera del despacho: una fila por entidad del token dentro de su inquilino (`GET /v1/portfolio`). |
-| `src/services/record-import/` | La carga de un CSV de registros maestros (`customer import`): se lee entero, se niega por renglón y columna, y se crean todos o ninguno con la función de alta de cada servicio. |
+| `src/services/record-import/` | La carga de un CSV de registros maestros (`customer import`, `vendor import`): se lee entero, se niega por renglón y columna, y se crean todos o ninguno con la función de alta de cada servicio. |
 | `src/services/reporting/` | Estados financieros, balanza y flujo de efectivo. |
 | `src/services/sat/` | Obligaciones ante el SAT: Anexo 24, DIOT y estado de CFDI. |
 | `src/services/sat-census/` | The SAT census: the `~` metadata file and ZIP packages of CFDI read into sat_cfdi_census (MNE-001-096). |

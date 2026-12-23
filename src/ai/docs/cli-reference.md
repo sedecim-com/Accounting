@@ -3962,6 +3962,8 @@ Commands:
                                   flags
   create|crear [options] <name>   Register a vendor with its tax id, terms,
                                   currency and default expense account
+  import|importar [options]       Create the vendors of a CSV file, all of them
+                                  or none; the ones already there do not change
   edit|editar [options] <vendor>  Change the non-banking details of a vendor and
                                   its DIOT identity (the tax id is `vendor tax
                                   set`), leaving an audit row
@@ -4078,6 +4080,37 @@ Examples:
   mnemosine vendor create "Northwind Supplies LLC" --tax-id 47-1234567 --tax-id-type ein --currency USD --1099
   # A foreign supplier of a Mexican entity, declared in the DIOT as type 05.
   mnemosine vendor create "Northwind Supplies LLC" --diot-party-type 05 --diot-operation-type 07 --foreign-tax-id 12-3456789 --country USA
+```
+
+### `mnemosine vendor import` (alias: importar)
+
+```
+Usage: mnemosine vendor import|importar [options]
+
+Create the vendors of a CSV file, all of them or none; the ones already there do
+not change
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --file <path>                            CSV file in UTF-8, comma or semicolon; its first row names the columns
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+The first row names the columns: name, contact, tax_id, tax_id_type, email, phone, terms, currency, default_account (a code of the chart), 1099 and supplies_merchandise (yes or no), and those of the DIOT: diot_party_type, diot_operation_type, foreign_tax_id, country, other_jurisdiction, nationality. Their Spanish names work too (nombre, rfc, cuenta_de_gasto, tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais). A file with a bank, account or CLABE column is refused whole. A tax id tells one vendor from another; without one, or with a generic RFC, the name does.
+
+Examples:
+  Always first: the row and the column of every datum that cannot be loaded, and nothing written:
+    mnemosine vendor import --file ./vendors.csv --dry-run
+  All of them, or none:
+    mnemosine vendor import --file ./vendors.csv --yes
 ```
 
 ### `mnemosine vendor edit` (alias: editar)

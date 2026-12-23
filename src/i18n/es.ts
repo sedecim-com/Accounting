@@ -15339,6 +15339,10 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'Dos columnas del archivo son {column}. Deja una. No se escribió nada.',
   'error.VALIDATION_ERROR.record_import.column_missing':
     'El primer renglón del archivo nombra las columnas, y necesita una de éstas: {columns}. Este comando carga: {known}. No se escribió nada.',
+  'error.VALIDATION_ERROR.record_import.bank_column':
+    'El archivo trae la columna «{column}», y ningún dato bancario se toma de un archivo: la cuenta de un proveedor es a donde va el dinero, y una lista que viaja por correo es el lugar más fácil para cambiarla. Los datos bancarios se capturan proveedor por proveedor y se confirman con él por otro medio. Quita esa columna y vuelve a cargar el archivo. No se escribió nada.',
+  'record_import.terms_not_understood':
+    '«{value}» no se entiende, así que no se podría calcular ningún vencimiento. Usa "Net 30", "2/10 Net 30" o "Due on receipt".',
   'record_import.defect': 'Renglón {row}, columna {column}: {reason}',
   'record_import.too_long': 'trae {length} caracteres y admite {max}.',
   'record_import.not_yes_no': '«{value}» no es sí ni no.',
@@ -15372,4 +15376,16 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     '    mnemosine customer import --file ./clientes.csv --dry-run\n' +
     '  Todos, o ninguno:\n' +
     '    mnemosine customer import --file ./clientes.csv --yes',
+
+  'help.vendor.import.description':
+    'Crea los proveedores de un archivo CSV, todos o ninguno; los que ya están no cambian',
+  'help.vendor.import.option.file':
+    'archivo CSV en UTF-8, con coma o punto y coma; su primer renglón nombra las columnas',
+  'help.vendor.import.footer':
+    'El primer renglón nombra las columnas: nombre, contacto, rfc, tipo_de_identificador, correo, telefono, condiciones, moneda, cuenta_de_gasto (un código del catálogo), 1099 y surte_mercancia (sí o no), y las de la DIOT: tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais, otra_jurisdiccion, nacionalidad. También valen sus nombres en inglés (name, tax_id, default_account, diot_party_type). Un archivo con una columna de banco, cuenta o CLABE se niega entero. El RFC distingue a un proveedor de otro; sin él, o con uno genérico, lo hace el nombre.\n' +
+    '\nEjemplos:\n' +
+    '  Siempre primero: el renglón y la columna de cada dato que no se puede cargar, sin escribir nada:\n' +
+    '    mnemosine vendor import --file ./proveedores.csv --dry-run\n' +
+    '  Todos, o ninguno:\n' +
+    '    mnemosine vendor import --file ./proveedores.csv --yes',
 };

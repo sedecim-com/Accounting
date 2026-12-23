@@ -16660,6 +16660,10 @@ With --all-entities a skipped or busy entity is not a failure.`,
     'Two columns of the file are {column}. Leave one. Nothing was written.',
   'error.VALIDATION_ERROR.record_import.column_missing':
     'The first row of the file names the columns, and it needs one of these: {columns}. This command loads: {known}. Nothing was written.',
+  'error.VALIDATION_ERROR.record_import.bank_column':
+    'The file has the column "{column}", and no bank data is taken from a file: the account of a vendor is where its money goes, and a list that travels by mail is the easiest place to change it. Bank data is captured vendor by vendor and checked with the vendor by another channel. Take that column out and load the file again. Nothing was written.',
+  'record_import.terms_not_understood':
+    '"{value}" is not understood, so no due date could be computed from it. Use "Net 30", "2/10 Net 30" or "Due on receipt".',
   'record_import.defect': 'Row {row}, column {column}: {reason}',
   'record_import.too_long': '{length} characters, and the most it takes is {max}.',
   'record_import.not_yes_no': '"{value}" is neither yes nor no.',
@@ -16693,6 +16697,18 @@ With --all-entities a skipped or busy entity is not a failure.`,
     '    mnemosine customer import --file ./customers.csv --dry-run\n' +
     '  All of them, or none:\n' +
     '    mnemosine customer import --file ./customers.csv --yes',
+
+  'help.vendor.import.description':
+    'Create the vendors of a CSV file, all of them or none; the ones already there do not change',
+  'help.vendor.import.option.file':
+    'CSV file in UTF-8, comma or semicolon; its first row names the columns',
+  'help.vendor.import.footer':
+    'The first row names the columns: name, contact, tax_id, tax_id_type, email, phone, terms, currency, default_account (a code of the chart), 1099 and supplies_merchandise (yes or no), and those of the DIOT: diot_party_type, diot_operation_type, foreign_tax_id, country, other_jurisdiction, nationality. Their Spanish names work too (nombre, rfc, cuenta_de_gasto, tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais). A file with a bank, account or CLABE column is refused whole. A tax id tells one vendor from another; without one, or with a generic RFC, the name does.\n' +
+    '\nExamples:\n' +
+    '  Always first: the row and the column of every datum that cannot be loaded, and nothing written:\n' +
+    '    mnemosine vendor import --file ./vendors.csv --dry-run\n' +
+    '  All of them, or none:\n' +
+    '    mnemosine vendor import --file ./vendors.csv --yes',
 
 // Not `as const`: the literal type of every message no longer fits what tsc
 // serializes for the declaration (TS7056). Only the keys are read as types

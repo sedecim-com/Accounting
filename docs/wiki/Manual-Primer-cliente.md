@@ -459,16 +459,20 @@ npm run mnemosine -- customer create \
 
 **Fíjate en la asimetría**, porque cuesta un intento fallido: el nombre del **proveedor** va como argumento suelto, y el del **cliente** va en la bandera `--name`. Son la misma idea escrita de dos formas distintas.
 
-**Si son muchos clientes**, cárgalos de un CSV. El primer renglón nombra las columnas (`nombre`, `rfc`, `correo`, `telefono`, `condiciones`, `moneda`) y cada uno de los siguientes es un cliente:
+**Si son muchos**, cárgalos de un CSV. El primer renglón nombra las columnas (`nombre`, `rfc`, `correo`, `telefono`, `condiciones`, `moneda`) y cada uno de los siguientes es un registro:
 
 ```bash
 npm run mnemosine -- customer import --file ./clientes.csv --dry-run
 npm run mnemosine -- customer import --file ./clientes.csv --yes
+npm run mnemosine -- vendor import --file ./proveedores.csv --dry-run
+npm run mnemosine -- vendor import --file ./proveedores.csv --yes
 ```
 
-El ensayo nombra el renglón y la columna de cada dato que no se puede cargar. Entran todos o ninguno, y cargar el archivo otra vez no los duplica: el RFC distingue a un cliente de otro, y sin él, o con uno genérico, el nombre. En Excel, guárdalo como «CSV UTF-8». El régimen, el código postal y el uso del CFDI no van en el archivo: se capturan con `customer tax set`.
+El ensayo nombra el renglón y la columna de cada dato que no se puede cargar. Entran todos o ninguno, y cargar el archivo otra vez no los duplica: el RFC distingue a uno de otro, y sin él, o con uno genérico, el nombre. En Excel, guárdalo como «CSV UTF-8». El régimen, el código postal y el uso del CFDI del cliente no van en el archivo: se capturan con `customer tax set`.
 
-**Qué hacer si sale distinto.** No existe `vendor import`: un cliente con trescientos proveedores los captura de uno en uno. En la práctica conviene dar de alta sólo los recurrentes y dejar que la ingesta de CFDI vaya revelando el resto.
+El de proveedores admite además `cuenta_de_gasto` y las columnas de la DIOT (`tipo_de_tercero`, `tipo_de_operacion`, `id_fiscal_extranjero`, `pais`), con las mismas reglas de `vendor create`. **Si trae una columna de banco, cuenta o CLABE se niega entero**: esos datos se capturan proveedor por proveedor, porque una lista que viaja por correo es el lugar más fácil para cambiar a dónde va el dinero.
+
+**Qué hacer si sale distinto.** Corrige en el archivo los renglones que nombra el ensayo y vuelve a cargarlo. En la práctica conviene dar de alta sólo los recurrentes y dejar que la ingesta de CFDI vaya revelando el resto.
 
 Una consulta que agradecerás en la primera DIOT:
 
