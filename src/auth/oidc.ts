@@ -35,7 +35,8 @@ export interface VerifiedIdentity {
   issuer: string;
   subject: string;
   email?: string;
-  emailVerified: boolean;
+  /** The email_verified claim. Undefined when the provider sends none, which is not the same as false. */
+  emailVerified?: boolean;
   /** Groups/roles declared by the IdP, if it sends them. Informational only. */
   groups: string[];
   expiresAt: number;
@@ -151,7 +152,7 @@ export async function verifyIdpToken(
     issuer: conf.issuer,
     subject: sub,
     email: typeof payload.email === 'string' ? payload.email : undefined,
-    emailVerified: payload.email_verified === true,
+    emailVerified: payload.email_verified === undefined ? undefined : payload.email_verified === true,
     groups: extractGroups(payload),
     expiresAt: (payload.exp ?? 0) * 1000,
   };

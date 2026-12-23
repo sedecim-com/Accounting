@@ -175,7 +175,7 @@ Con `AUTH_OIDC_PROVIDER=cognito`, la API acepta los access tokens del user pool 
 - `AUTH_OIDC_ISSUER` es el issuer del pool, `https://cognito-idp.<región>.amazonaws.com/<id del pool>`, y `AUTH_OIDC_CLIENT_ID` lista, separadas por comas, las app clients cuyos tokens se aceptan. `AUTH_OIDC_AUDIENCE` no se lee: esos tokens no traen `aud`.
 - Un token pasa si verifican su firma, su issuer y su vigencia, `token_use` es `access` y su `client_id` está en la lista. Un ID token, otra app client u otro issuer reciben 401.
 - `cognito:groups` llega a la identidad igual que `groups`, y es informativo: los permisos salen de `users`, no del IdP.
-- El access token de Cognito no trae correo. Quien no tiene su identidad vinculada en `identities` no se puede dar de alta con él (401), salvo que el pool agregue `email` al access token con un disparador de pre-generación de tokens. La atribución desde la terminal exige además `email_verified`. El mapeo de identidad y tenant es #371.
+- El access token de Cognito no trae correo. Quien no tiene su identidad vinculada en `identities` no se puede dar de alta con él (401), salvo que el pool agregue `email` al access token con un disparador de pre-generación de tokens. Con el correo en el token, vincularse a un usuario que ya existe exige `email_verified` (o `AUTH_OIDC_TRUSTED_EMAIL_ISSUER`), y la atribución desde la terminal lo exige siempre. El mapeo de identidad y tenant es #371.
 - `AUTH_OIDC_PROVIDER` es también la llave de `identities`: cambiarla en un despliegue que ya tiene usuarios desata sus vínculos.
 - El gateway web no arranca con `cognito`: verifica `aud`, y la GUI está fuera del MVP.
 

@@ -1,6 +1,6 @@
 # Instalar una versión en producción
 
-> Gemela en español de [[Production-install]] · source_sha: 1ea72f158a8128e1986ef83a9ad4d65155ce037b
+> Gemela en español de [[Production-install]] · source_sha: 5f777c0270a7c6295ba50e5d69d6b6a793306670
 
 Esta página instala una versión etiquetada de mnemosine en el equipo de un despacho, con `NODE_ENV=production`. Síguela de arriba abajo en **una sola terminal**: los pasos de adelante usan las variables que fijan los de atrás. Para un checkout de desarrollo, usa [[Puesta-en-marcha]].
 
@@ -106,6 +106,15 @@ EOF
 **Copia `.env` ahora al lugar seguro que elegiste, nunca junto a los respaldos.** Sin `ENCRYPTION_KEY`, las cuentas bancarias que se guardaron con ella no se pueden volver a leer, ni siquiera desde un respaldo, y cambiarla después tiene el mismo efecto.
 
 No partas de `.env.example`: está escrito para desarrollo, y su `VAULT_BACKEND=local-dev` se rechaza en producción. Es la referencia de lo que significa cada variable.
+
+### Quién puede entrar a la API
+
+La API es opcional: los comandos de esta página no la usan. Si la corres con un proveedor de identidad (las variables `AUTH_OIDC_*`), dos ajustes deciden quién entra:
+
+- `AUTH_LOCAL_TOKENS=false` hace que rechace los tokens firmados con `JWT_SECRET`, así que sólo se aceptan los del proveedor. Ponlo, salvo que un script tuyo firme los suyos. Esos tokens necesitan `iat` y `exp`, no pueden tener más edad que `JWT_ACCESS_EXPIRATION` (una hora si la dejas fuera) y deben nombrar a un usuario activo.
+- `AUTH_OIDC_TRUSTED_EMAIL_ISSUER` es para un proveedor que no dice si un correo está verificado, como Microsoft Entra ID por omisión. Sin él, un primer inicio de sesión no se vincula a un usuario que ya existe con ese correo, y la respuesta lo dice. Mira [[Seguridad-y-credenciales]].
+
+`JWT_SECRET` necesita al menos 32 caracteres, o el programa se niega a arrancar en producción. El de arriba tiene 64.
 
 ### La bóveda
 

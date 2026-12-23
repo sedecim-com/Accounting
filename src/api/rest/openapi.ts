@@ -617,8 +617,10 @@ const COMPONENTES: Record<string, unknown> = {
       scheme: 'bearer',
       bearerFormat: 'JWT',
       description:
-        'Either a token this system issued (HS256) or one from the configured OIDC provider ' +
-        '(RS256/ES256); the header algorithm picks the path.',
+        'Either a token signed with the JWT_SECRET of the installation (HS256) or one from the ' +
+        'configured OIDC provider (RS256/ES256); the header algorithm picks the path. An HS256 token ' +
+        'must carry `iat` and `exp`, be no older than JWT_ACCESS_EXPIRATION and name an active user, ' +
+        'and an installation can refuse all of them with AUTH_LOCAL_TOKENS=false.',
     },
   },
   parameters: {

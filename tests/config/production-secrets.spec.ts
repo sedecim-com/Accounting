@@ -16,7 +16,7 @@ import { insecureProductionSecrets } from '../../src/config/index.js';
 
 const DEV_JWT = 'dev-secret-change-me';
 const DEV_KEY = '0'.repeat(64);
-const REAL_JWT = 'k4Xv9pQ2mZ7tR1sB6yL0nH3wC8dJ5fA';
+const REAL_JWT = 'k4Xv9pQ2mZ7tR1sB6yL0nH3wC8dJ5fAq';
 const REAL_KEY = 'a'.repeat(64);
 
 describe('insecureProductionSecrets', () => {
@@ -65,7 +65,16 @@ describe('insecureProductionSecrets', () => {
   it('does not refuse a secret merely because it looks development-ish', () => {
     // The rule is membership of a known-published set, not a substring hunt:
     // a real secret that happens to contain "dev" must still start.
-    expect(insecureProductionSecrets('production', 'dev-secret-change-me-x9Qv', REAL_KEY)).toEqual([]);
+    expect(insecureProductionSecrets('production', 'dev-secret-change-me-x9Qv-7Lm2Zt', REAL_KEY)).toEqual([]);
+  });
+
+  it('refuses a JWT secret shorter than 32 characters, and 32 are enough', () => {
+    expect(REAL_JWT).toHaveLength(32);
+    const problems = insecureProductionSecrets('production', REAL_JWT.slice(1), REAL_KEY);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/JWT_SECRET has 31 characters.*at least 32/);
+    expect(insecureProductionSecrets('production', '', REAL_KEY)).toHaveLength(1);
+    expect(insecureProductionSecrets('development', 'short', REAL_KEY)).toEqual([]);
   });
 
   it('is satisfied by real values in production', () => {

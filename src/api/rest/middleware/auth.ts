@@ -15,6 +15,7 @@ import {
   type VerifiedIdentity,
 } from '../../../auth/oidc.js';
 import {
+  isActiveUser,
   resolveIdentity,
   AccountDeactivatedError,
   NoAccessError,
@@ -57,7 +58,7 @@ async function authenticateAsync(req: Request, _res: Response): Promise<void> {
 
   const payload = isAsymmetric(token)
     ? await verifyExternal(token)
-    : verifyLocal(token);
+    : await verifyLocal(token);
 
   req.user = payload;
   req.tenantId = payload.tenant_id;
@@ -120,16 +121,49 @@ function resolverEntidadActiva(
   return pedida;
 }
 
-function verifyLocal(token: string): JwtPayload {
+/** How far ahead of this clock the `iat` of a local token may be, in seconds. */
+const LOCAL_TOKEN_CLOCK_SKEW = 60;
+
+/**
+ * CONTRACT: a token signed with this installation's JWT_SECRET. It says when it was
+ * issued and when it expires, it is no older than JWT_ACCESS_EXPIRATION (the
+ * life this installation already declares for an access token), and its user
+ * exists in its tenant and is active now.
+ */
+async function verifyLocal(token: string): Promise<JwtPayload> {
+  if (!config.auth.localTokens) {
+    throw new UnauthorizedError({ key: 'error.UNAUTHORIZED.local_tokens_off' });
+  }
+
+  let payload: JwtPayload;
   try {
     // Algoritmo FIJADO (S1): sin la lista, jwt.verify acepta el algoritmo
     // que el token declare — la puerta clásica de alg-confusion. La retirada
     // completa de esta rama sigue en la mesa (plan de cierre); mientras viva,
     // no negocia.
-    return jwt.verify(token, config.jwt.secret, { algorithms: ['HS256'] }) as JwtPayload;
+    payload = jwt.verify(token, config.jwt.secret, {
+      algorithms: ['HS256'],
+      // Requires iat as well as bounding it.
+      maxAge: config.jwt.accessExpiration,
+    }) as JwtPayload;
   } catch {
     throw new UnauthorizedError('Invalid or expired token');
   }
+  // jsonwebtoken checks exp only when it is there, and an iat ahead of the
+  // clock would postpone the age limit.
+  if (typeof payload.exp !== 'number' || payload.iat > Date.now() / 1000 + LOCAL_TOKEN_CLOCK_SKEW) {
+    throw new UnauthorizedError('Invalid or expired token');
+  }
+
+  // A token that names no tenant has no user to look up. tenantContext, mounted
+  // right after, refuses it before any statement reaches the database.
+  if (!payload.tenant_id) return payload;
+
+  // A database error propagates: it is no verdict on the token (see below).
+  if (!(await isActiveUser(payload.user_id, payload.tenant_id))) {
+    throw new UnauthorizedError({ key: 'error.UNAUTHORIZED.local_user_not_active' });
+  }
+  return payload;
 }
 
 // ============================================================
@@ -174,6 +208,7 @@ async function verifyExternal(token: string): Promise<JwtPayload> {
     return await resolveIdentity(identity, {
       provider: config.auth.provider,
       defaultTenantId: config.auth.tenantId,
+      trustedEmailIssuer: config.auth.trustedEmailIssuer,
     });
   } catch (err) {
     // A valid user without granted access is not an authentication failure:
