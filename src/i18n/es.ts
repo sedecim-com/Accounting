@@ -1805,12 +1805,47 @@ export const ES: Record<keyof typeof EN, string> = {
     'la línea de tipo {type} lleva la clave 019, y su tipo no dice si sus horas son dobles o triples ' +
     '(TipoHoras); se manda como `overtime` u `overtime_triple`',
   'payroll.cfdi.line.node_not_written':
-    'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} lleva la clave {key}, que ' +
-    'necesita el nodo {node}, y este recibo todavía no lo escribe',
+    'la percepción de tipo {type} lleva la clave {key}, que necesita el nodo {node}, y este recibo todavía no lo ' +
+    'escribe',
   'error.VALIDATION_ERROR.payroll.earning_days_invalid':
     'La línea de tipo {type} manda days = {value}: los días en que se trabajaron sus horas son un número entero de 1 ' +
     'a {max}, los días de calendario del periodo de pago. No se escribió ningún recibo.',
   // ---- end of MNE-001-931 ----
+  // ---- MNE-001-1258 · a disability leave stated on its line; see en.ts ----
+  'error.VALIDATION_ERROR.payroll.disability_leave_refused':
+    'Empleado {employee}: la incapacidad de la corrida no se puede registrar. Se niega: {refused}. No se escribió ningún recibo.',
+  'payroll.leave.days':
+    'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} lleva la clave {key} y necesita ' +
+    '`days`, los días naturales enteros de la incapacidad en el periodo de pago{sent, select, yes { (dice {value})} other {}}',
+  'payroll.leave.type':
+    'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} lleva la clave {key} y necesita ' +
+    '`disability_type`, una clave de c_TipoIncapacidad: «01» riesgo de trabajo, «02» enfermedad en general, «03» ' +
+    'maternidad o «04» la licencia por cuidados médicos de hijos con cáncer{sent, select, yes { (dice {value})} other {}}',
+  'payroll.leave.from':
+    'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} lleva la clave {key} y necesita ' +
+    '`disability_from`, el primer día de la incapacidad en el periodo de pago, como AAAA-MM-DD{sent, select, yes { (dice {value})} other {}}',
+  'payroll.leave.certified':
+    'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} lleva la clave {key} y necesita ' +
+    '`disability_imss_certified`: true si el IMSS expidió el certificado, false si no',
+  'payroll.leave.amount':
+    'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} lleva la clave {key} y necesita un ' +
+    'importe mayor que cero (dice {value})',
+  'payroll.leave.outside_period':
+    'la incapacidad de la {kind, select, deduction {deducción} other {percepción}} de tipo {type} va del {from} al {to}, ' +
+    'y el periodo de pago del {start} al {end}: se mandan sólo sus días dentro del periodo',
+  'payroll.leave.overlap':
+    'la incapacidad del {from} al {to} comparte días con la del {other_from} al {other_to}',
+  'payroll.leave.wrong_line':
+    'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} declara una incapacidad, que sólo va con ' +
+    '`cfdi_clave_sat` «014» en una percepción (el patrón la paga) o «006» en una deducción del trabajador (el patrón la descuenta)',
+  'payroll.leave.two_keys':
+    'un mismo recibo lleva una incapacidad que el patrón paga (014) y una que descuenta (006), y el SAT las pide en dos ' +
+    'comprobantes: una de las dos se manda en otra corrida del periodo, de tipo off_cycle',
+  'payroll.cfdi.line.leave_not_recorded':
+    'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} lleva la clave {key}, que necesita el ' +
+    'nodo Incapacidades, y su línea no declara la incapacidad; la corrida se calcula de nuevo con `days`, ' +
+    '`disability_type`, `disability_from` y `disability_imss_certified` en esa línea',
+  // ---- end of MNE-001-1258 ----
   // ---- MNE-001-1052 · the run refuses a worker with the registration and no SBC; see en.ts ----
   'error.VALIDATION_ERROR.payroll.imss_base_missing':
     'La corrida {run} no se calculó: las cuotas del IMSS de un trabajador con registro patronal (un contrato 01 a 08, ' +
@@ -14561,6 +14596,23 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     '{parameter}: en la fecha de pago {pay_date} sigue vigente {value}, desde el {since}. Su valor nuevo ' +
     'debía regir desde el {due} y no está cargado, así que la corrida se calcula con {value}; no se cambió ' +
     'ningún importe. Carga el valor nuevo de su publicación en el DOF y vuelve a calcular la corrida.',
+  // What the run says of a disability leave (MNE-001-1258); see en.ts.
+  'payrun.calculate.leave_not_certified':
+    'Empleado {employee}: el IMSS no certificó la incapacidad de {days, plural, one {# día} other {# días}} del {from} al {to}, ' +
+    'así que las cuotas del IMSS se cobran por esos días: el art. 31 fr. IV de la LSS sólo exime la que el IMSS expidió. ' +
+    'Si sí la expidió, manda `disability_imss_certified` como true y vuelve a calcular la corrida.',
+  'payrun.calculate.leave_child_care_licence':
+    'Empleado {employee}: la licencia por cuidados médicos de hijos con cáncer (tipo 04), {days, plural, one {# día} other {# días}} ' +
+    'del {from} al {to}, conserva esos días en las cuotas del IMSS: la ley no dice si el art. 31 fr. IV de la LSS, que ' +
+    'exime los días de una incapacidad, alcanza a la licencia del art. 140 Bis. Pregúntale al IMSS antes de pagarlas.',
+  'payrun.calculate.leave_discount_in_isr_base':
+    'Empleado {employee}: los {amount} descontados por la incapacidad del {from} al {to} salieron del neto y no de la ' +
+    'base del ISR, que son los sueldos enviados: el art. 96 de la LISR no nombra este descuento entre lo que baja la ' +
+    'base. Si el trabajador no ganó esos sueldos, consúltalo con tu contador antes de aprobar la corrida.',
+  'payrun.calculate.leave_already_charged':
+    'Empleado {employee}: otra corrida del periodo ya había cobrado las cuotas del IMSS de {days, plural, one {# día} other {# días}} ' +
+    'de incapacidad ({from} al {to}). Cobró {charged_employee} al trabajador y {charged_employer} al patrón, y el periodo ' +
+    'debe {due_employee} y {due_employer}. Vuelve a calcular esa corrida si no está aprobada; si ya lo está, la diferencia queda por devolver.',
   'payroll.parameter.minimum_wage_general': 'Salario mínimo general',
   'payroll.parameter.minimum_wage_border': 'Salario mínimo de la Zona Libre de la Frontera Norte',
   'payroll.parameter.uma_daily': 'UMA diaria',
