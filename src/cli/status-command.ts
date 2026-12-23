@@ -176,7 +176,7 @@ function toRow(
     model: profile.model,
     keyEnv,
     keySet: keyEnv !== null && Boolean(env[keyEnv]),
-    credential: credentialState(profile, { cwd, env, source }).label,
+    credential: credentialState(profile, { cwd, env, name, source }).label,
     ...(profile.failover ? { failover: profile.failover } : {}),
   };
 }

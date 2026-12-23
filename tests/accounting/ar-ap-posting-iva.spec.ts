@@ -81,7 +81,7 @@ function fakeClient(): pg.PoolClient {
       // The functional currency too: a document is posted at its minor unit (MNE-001-862).
       return { rows: [{ incorporation_country: state.country, accounting_standard: state.standard, functional_currency: 'MXN' }] };
     }
-    if (sql.includes('FROM xml_documents WHERE cfdi_uuid')) {
+    if (sql.includes('FROM xml_documents WHERE lower(cfdi_uuid)')) {
       const uuid = String((params ?? [])[0]);
       const metodo = state.cfdiMetodo[uuid];
       return { rows: metodo === undefined ? [] : [{ metodo_pago: metodo }] };

@@ -135,7 +135,7 @@ import { registerCompactCommand } from './compact-command.js';
 import { registerApprovalsCommand } from './approvals-command.js';
 import { registerUsageCommand } from './usage-command.js';
 import { registerStatusCommand } from './status-command.js';
-import { approveProfileLines, credentialErrorHint, providerLines, switchProvider } from './provider-readiness.js';
+import { approveProfileLines, credentialErrorHint, hostNote, providerLines, switchProvider } from './provider-readiness.js';
 import { registerJobsCommand } from './jobs-command.js';
 import { registerSkillsCommand } from './skills-command.js';
 import { registerWebhooksCommand } from './webhooks-command.js';
@@ -1424,7 +1424,7 @@ askCommand
       const callbacks = makeCallbacks();
       const { session, ctx } = await buildSession(opts.entity, opts.provider, opts.model, callbacks);
       callbacks.onUsage = (usage) => recordUsageInBackground(ctx, null, usage);
-      stderr.write(ce.dim(`[${ctx.entityName} · ${session.label}]\n\n`));
+      stderr.write(ce.dim(`[${ctx.entityName} · ${session.label}${hostNote(opts.provider)}]\n\n`));
       await session.runTurn(questionParts.join(' '));
       stdout.write('\n');
       await shutdown(0);
@@ -1562,13 +1562,13 @@ chatCommand
           version: CLI_VERSION,
           entityName: ctx.entityName,
           taxId: ctx.taxId,
-          providerLabel: session.label,
+          providerLabel: `${session.label}${hostNote(opts.provider)}`,
           language: sessionLanguage(ctx),
           pending: await fetchPendingCounts(ctx.entityId),
         };
         for (const line of renderBanner(info, stdout.columns || 80, c)) console.log(line);
       } else {
-        console.log(c.bold('\nmnemosine') + c.dim(` · ${ctx.entityName} (${ctx.taxId}) · ${ctx.currency} · ${session.label}`));
+        console.log(c.bold('\nmnemosine') + c.dim(` · ${ctx.entityName} (${ctx.taxId}) · ${ctx.currency} · ${session.label}${hostNote(opts.provider)}`));
       }
       console.log(c.dim(`${t('root.chat.commands')}\n`));
 
@@ -2472,7 +2472,7 @@ ingest.action(async (files: string[], opts: {
       console.log(
         c.bold('\nmnemosine ingest') +
           c.dim(
-            ` · ${ctx.entityName} · ${t('root.ingest.files', { count: files.length })} · ${session?.label ?? t('root.ingest.no_provider')} · ` +
+            ` · ${ctx.entityName} · ${t('root.ingest.files', { count: files.length })} · ${session ? `${session.label}${hostNote(opts.provider)}` : t('root.ingest.no_provider')} · ` +
               (thresholds.autoPost
                 ? t('root.ingest.auto_post', { minConfidence: thresholds.minConfidence, maxAmount: thresholds.maxAmount })
                 : t('root.ingest.no_auto_post'))

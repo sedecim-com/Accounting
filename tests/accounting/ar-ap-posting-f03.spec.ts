@@ -91,7 +91,7 @@ function fakeClient(): pg.PoolClient {
     if (sql.includes('FROM legal_entities')) {
       return { rows: [{ incorporation_country: state.country, accounting_standard: state.standard }] };
     }
-    if (sql.includes('FROM xml_documents WHERE cfdi_uuid')) {
+    if (sql.includes('FROM xml_documents WHERE lower(cfdi_uuid)')) {
       const metodo = state.cfdiMetodo[String(p[0])];
       return { rows: metodo === undefined ? [] : [{ metodo_pago: metodo }] };
     }

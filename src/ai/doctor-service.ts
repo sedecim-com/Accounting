@@ -1026,7 +1026,7 @@ function checkProviderCredential(cwd?: string): CheckResult {
   // The readiness answer every surface gives (credential-state.ts): it never
   // runs a helper and is advisory, so a warn here never stops anything.
   const states = Object.fromEntries(
-    Object.entries(all).map(([n, p]) => [n, credentialState(p, { cwd, source: profiles.origins[n] })])
+    Object.entries(all).map(([n, p]) => [n, credentialState(p, { cwd, name: n, source: profiles.origins[n] })])
   );
   const state = states[defaultName];
   /** Another provider with its credential, as the fixes offer it. */
