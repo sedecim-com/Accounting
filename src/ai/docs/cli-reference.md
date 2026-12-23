@@ -655,8 +655,11 @@ Options:
   --key <file>             SAT .key private key (DER)
   -e, --entity <idOrName>  Legal entity
   -u, --user <email>       Who grants the consent
+  --unattended             Allow use without an operator present (the default
+                           for a new certificate)
   --no-unattended          Forbid use without an operator present
-  --max-diario <n>         Access limit per 24 h
+  --max-diario <n>         Access limit per 24 h (24 for a new certificate). A
+                           limit you do not state stays as it was
   -y, --yes                skip the confirmation prompt
   --dry-run                compute and show the full effect; write nothing and
                            call nothing external

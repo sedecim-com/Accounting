@@ -5,7 +5,7 @@ import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
-import { storeCredential, withCredential } from '../../src/services/fiscal-credentials/service.js';
+import { CONSENT_VERSION, storeCredential, withCredential, type StoreCredentialInput } from '../../src/services/fiscal-credentials/service.js';
 import { setVaultForTesting, type SecretVault } from '../../src/services/vault/index.js';
 
 // ============================================================
@@ -40,7 +40,7 @@ function vault(backend: string): SecretVault {
   } as unknown as SecretVault;
 }
 
-const upload = () =>
+const upload = (limits: Partial<Pick<StoreCredentialInput, 'unattendedAccess' | 'maxDailyAccess' | 'consentByUserId'>> = {}) =>
   storeCredential({
     tenantId: f.tenantId,
     entityId: f.entityId,
@@ -50,6 +50,7 @@ const upload = () =>
       password: 'test1234',
     },
     consentBy: ACTOR,
+    ...limits,
   });
 
 beforeAll(async () => {
@@ -81,5 +82,32 @@ describe('storeCredential · the same certificate, another vault', () => {
       async (material) => material.password
     );
     expect(opened).toBe('test1234');
+  });
+});
+
+describe('storeCredential · the same certificate, other limits', () => {
+  it('a limit stated is recorded, stricter or wider; one left out stays; the first consent is kept and the new one is in the audit log', async () => {
+    setVaultForTesting(vault('first'));
+    const consent = () =>
+      query('SELECT consent_at, consent_by, consent_version FROM fiscal_credentials WHERE entity_id = $1', [f.entityId]);
+    const before = await upload();
+    const given = (await consent()).rows;
+    expect(before).toMatchObject({ unattended_access: true, max_daily_access: 24 });
+    const strict = { unattended_access: false, max_daily_access: 2 };
+    expect(await upload({ unattendedAccess: false, maxDailyAccess: 2, consentByUserId: f.userId })).toMatchObject({ id: before.id, ...strict });
+    expect(await upload()).toMatchObject(strict);
+    expect(await upload({ maxDailyAccess: 5 })).toMatchObject({ unattended_access: false, max_daily_access: 5 });
+    expect(await upload({ unattendedAccess: true })).toMatchObject({ unattended_access: true, max_daily_access: 5 });
+    // The plan holds that an earlier consent is not rewritten (efirma-consent-states-actual-uses).
+    expect((await consent()).rows).toEqual(given);
+
+    const log = await query(
+      `SELECT user_id, old_values, new_values FROM audit_log
+        WHERE entity_type = 'fiscal_credentials' AND entity_id = $1 AND tenant_id = $2`, [before.id, f.tenantId]);
+    expect(log.rows).toEqual([{
+      user_id: f.userId,
+      old_values: { unattended_access: true, max_daily_access: 24 },
+      new_values: { ...strict, consent_by: ACTOR, consent_version: CONSENT_VERSION },
+    }]);
   });
 });

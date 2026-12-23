@@ -13065,6 +13065,10 @@ QUÉ QUEDA REGISTRADO
     'Hay más de un tipo {from}/{to} publicado para {date}: {sources}. No elijo por ti cuál vale —eso es criterio fiscal— y tampoco quiero contestarte el que la base lea primero, que cambia solo. Pide uno con --source <{options}>, o fija la política fuente_tipo_cambio con mnemosine pending.',
   'error.FX_SIN_TIPO_DE_LA_FUENTE':
     'No hay tipo {from}/{to} de la fuente {source} para {date}, y la política fuente_tipo_cambio de este despacho dice {policy}. No uso el de otra fuente ni el de otra fecha: sería elegir criterio fiscal por ti. Captúralo con fx rate set {from}/{to} {date} <tasa> --source {source}, o cambia la política.',
+  // src/services/fiscal-credentials: written in English, as the access log and the rest of the message
+  'fiscal_credentials.limit_alert':
+    'anomaly_alert: límite diario alcanzado ({limit}); la política efirma_accion_anomalia=alertar deja continuar y este registro es el aviso',
+  'fiscal_credentials.firm_limit': '(techo del panel, más estricto que el de la credencial)',
   // src/services/integrations/mexico/pac
   'error.PAC_SIMULADO':
     'El proveedor de timbrado "{provider}" es una simulación: fabrica el UUID y el sello, no los emite el SAT. Guardar ese folio como real dejaría facturas que el sistema da por timbradas y la autoridad desconoce. {environment, select, production {En producción no se puede habilitar: configura un PAC real (ver docs/pac-proveedores.md).} other {Para pruebas locales: CFDI_PERMITIR_SIMULACION=true, y el folio quedará marcado como simulado, nunca como timbrado.}}',
@@ -13639,8 +13643,9 @@ QUÉ QUEDA REGISTRADO
   'help.sat.cred.add.option.key': 'Llave privada .key del SAT (DER)',
   'help.sat.cred.add.option.entity': 'Entidad legal',
   'help.sat.cred.add.option.user': 'Quién otorga el consentimiento',
+  'help.sat.cred.add.option.unattended': 'Permite el uso sin un operador presente (lo normal en un certificado nuevo)',
   'help.sat.cred.add.option.no_unattended': 'Prohíbe el uso sin un operador presente',
-  'help.sat.cred.add.option.max_diario': 'Límite de accesos por 24 h',
+  'help.sat.cred.add.option.max_diario': 'Límite de accesos por 24 h (24 en un certificado nuevo). El límite que no digas se queda como estaba',
   'help.sat.cred.status.description': 'Muestra las credenciales de la entidad y su vigencia',
   'help.sat.cred.status.option.entity': 'Entidad legal',
   'help.sat.cred.audit.description': 'Historial de accesos a la credencial (quién la usó, cuándo y para qué)',
