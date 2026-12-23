@@ -3744,6 +3744,33 @@ export const POLICY_CATALOG: PolicySpec[] = [
     ifSkipped: 'I round each side\'s total, as before, and no figure changes.',
     priority: 42,
   },
+  // MNE-001-1273 (#1769): LSS art. 31 fr. IV against art. 140 Bis. Decided by
+  // the owner on 23 Dec 2026. Read by `readChildCancerLicenceQuotas`
+  // (payroll/mx/disability-leave.ts), only for a certified type 04 licence.
+  {
+    key: 'child_cancer_licence_quotas',
+    textKey: 'child_cancer_licence_quotas',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'On the days of a licence to care for a child with cancer (type 04) that the IMSS certified, are the IMSS quotas charged?',
+    impact:
+      'It decides the IMSS quotas of the days of a type 04 licence the Institute issued, and with them the worker\'s net pay, the payroll entry, the employer liability and the quota reconciliation sheet. Read by disability-leave.ts, only when a paycheck has such a licence. With "as_a_disability_leave" those days pay only retirement and INFONAVIT, like the leaves of types 01, 02 and 03. With "charge_every_day" they pay every branch. For 1 to 15 December 2026, an SBC of 330.00 and five days, the worker pays 78.38 and the employer 703.61 with the first, and 117.56 and 1,005.91 with the second. Paychecks already calculated are not changed.',
+    options: [
+      { value: 'as_a_disability_leave', label: 'Its days pay only retirement and INFONAVIT, like a disability leave' },
+      { value: 'charge_every_day', label: 'Its days pay every branch of the IMSS quotas' },
+    ],
+    defaultValue: 'as_a_disability_leave',
+    defaultRationale:
+      'LSS art. 31 fr. IV excuses the quotas, except retirement, on the days of a disability leave the Institute issued. LSS art. 140 Bis gives the parent a licence, and the Institute issues it too, but neither article says whether the first reaches the second, and no official criterion was found. The SAT\'s payroll catalogue lists the licence among the types of leave, with the key 04, so the default treats it like the others, by the reading of this system and not by the norm (ADR-0006).',
+    whyAsking:
+      'Charging quotas the law excuses costs the worker and the employer; not charging quotas that are due leaves a debt with surcharges. The law does not say which one this licence is. If the IMSS or your adviser has told you that its days are charged, choose that.',
+    whatIDo:
+      'For each paycheck with a type 04 licence the IMSS certified, I take its days out of the branches other than retirement, or charge them, by this answer, and the run says which of the two it applied. A licence the IMSS did not certify is charged every day under both answers.',
+    ifSkipped:
+      'I treat the licence like the other leaves: its days pay only retirement and INFONAVIT, and the run says so.',
+    priority: 42,
+  },
   // #308 · MNE-001-058. Decided by the owner in MNE-001-004. Read by
   // `readFilingRounding` (fiscal/iva-workpaper.ts). The adjustment itself is
   // not an option: CFF art. 20 fixes it (1–50 cents down, 51–99 up).

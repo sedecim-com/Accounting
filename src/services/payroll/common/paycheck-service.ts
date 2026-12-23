@@ -85,9 +85,13 @@ import {
   CERTIFIED_LEAVE_DETAIL,
   LEAVE_PERCEPTION_KEY,
   disabilityLeavesOf,
+  isrBaseLessLeave,
+  leaveDiscount,
   leaveNotices,
   quotaFreeDates,
+  readChildCancerLicenceQuotas,
   type CertifiedLeaveDetail,
+  type DisabilityLeave,
   type DisabilityLeaveData,
   type DisabilityLeaveNotice,
 } from '../mx/disability-leave.js';
@@ -390,7 +394,8 @@ async function paycheckScope(input: Pick<PaycheckInput, 'tenant_id' | 'pay_run_i
 /** What the ISR exemptions need of one paycheck; null outside Mexico. */
 function isrContextOf(
   input: Pick<PaycheckInput, 'tenant_id' | 'employee_id'>,
-  scope: Awaited<ReturnType<typeof paycheckScope>>
+  scope: Awaited<ReturnType<typeof paycheckScope>>,
+  leaves: readonly DisabilityLeave[] = []
 ): IsrExemptionContext | null {
   const { run, emp, period, daysInPeriod } = scope;
   return emp.country_code === 'MX'
@@ -403,6 +408,7 @@ function isrContextOf(
         periodDays: daysInPeriod,
         periodStart: toCalendarDate(period.period_start),
         annualSalary: emp.annual_salary,
+        leaveDiscount: leaveDiscount(leaves),
       }
     : null;
 }
@@ -616,7 +622,9 @@ export async function calculatePaycheck(
     start: toCalendarDate(period.period_start),
     end: toCalendarDate(period.period_end),
   });
-  const notices = leaveNotices(emp.employee_number, leaves);
+  // Whether the certified days of a type 04 licence leave the quotas is the entity's answer (MNE-001-1273).
+  const licenceQuotas = await readChildCancerLicenceQuotas({ tenantId: input.tenant_id, entityId: period.entity_id }, leaves, tx);
+  const notices = leaveNotices(emp.employee_number, leaves, licenceQuotas);
 
   // --- Gross + deductions ---
   const grossEarnings = sum(input.earnings.map((e) => e.amount));
@@ -654,9 +662,10 @@ export async function calculatePaycheck(
   // year (LISR art. 93 fr. XIV), overtime by half up to 5 UMA a week (fr. I),
   // and only the rest is taxed. The parts are written on the earning row, and
   // the ISR base is the sum of the taxable ones.
-  const mx = isrContextOf(input, scope);
+  const mx = isrContextOf(input, scope, leaves);
   const isrParts = await isrPartsOf(input.earnings, mx);
-  const taxableIsr = sum(isrParts.map((p) => p.taxable.toNumber())) - preTaxDeductions;
+  // A discounted leave (006) is wage the worker did not earn, so it comes off that sum (MNE-001-1273).
+  const taxableIsr = isrBaseLessLeave(sum(isrParts.map((p) => p.taxable.toNumber())) - preTaxDeductions, leaves);
   // NOTE(#296): the IMSS base is the period's SBC (capped at 25 UMA), not the
   // ISR base: it was `taxableIsr`, so exempt earnings and pre-tax deductions
   // leaked into `taxable_wages_imss`. It is set below from the IMSS engine,
@@ -1203,7 +1212,7 @@ export async function calculatePaycheck(
     // THE DAYS OF A LEAVE THE IMSS CERTIFIED OWE ONLY RETIREMENT (LSS art. 31
     // fr. IV; MNE-001-1258). They are the period's, like the quota: whichever
     // run of the period states the leave, every paycheck of it leaves them out.
-    const ownLeaveDates = quotaFreeDates(leaves);
+    const ownLeaveDates = quotaFreeDates(leaves, licenceQuotas);
     const leaveDates = [...new Set([...otherRuns.certifiedLeaveDates, ...ownLeaveDates])].sort();
 
     // IMSS employee
@@ -1492,6 +1501,8 @@ export async function calculatePaycheck(
             .map((d) => ({ deduction_type: d.deduction_type, amount: d.amount, ...(d.rate === undefined ? {} : { rate: d.rate }) })),
         }
       : {}),
+    // And the wages a discounted leave took out of it (LFT art. 42 fr. II, LISR art. 96; MNE-001-1273).
+    ...(mx && !leaveDiscount(leaves).isZero() ? { isr_base_leave_discount: leaveDiscount(leaves).toFixed(2) } : {}),
   };
 
   // --- Persist ---
@@ -1547,8 +1558,8 @@ export async function calculatePaycheck(
           is_taxable_fit, is_taxable_state, is_taxable_fica, is_taxable_futa,
           is_taxable_isr, is_taxable_imss, is_supplemental, cfdi_clave_sat, description,
           isr_exempt_amount, isr_taxable_amount, days,
-          disability_type, disability_from, disability_imss_certified)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
+          disability_type, disability_from, disability_imss_certified, disability_indemnity_due_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)`,
         [
           paycheckId, e.earning_type, e.hours || null, e.rate || null, e.amount,
           e.is_taxable_fit !== false, e.is_taxable_state !== false, e.is_taxable_fica !== false, e.is_taxable_futa !== false,
@@ -1556,6 +1567,7 @@ export async function calculatePaycheck(
           e.cfdi_clave_sat || null, e.description || null,
           isrParts[i].exempt.toString(), isrParts[i].taxable.toString(), e.days ?? null,
           e.disability_type ?? null, e.disability_from ?? null, e.disability_imss_certified ?? null,
+          e.disability_indemnity_due_by ?? null,
         ]
       );
     }

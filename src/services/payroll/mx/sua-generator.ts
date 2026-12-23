@@ -7,10 +7,10 @@ import { CERTIFIED_LEAVE_DETAIL, imssShareInMonth, type CertifiedLeaveDetail } f
 // ============================================================
 // THE MONTH'S QUOTA RECONCILIATION SHEET (MNE-001-929, #92)
 //
-// A fixed-width text with one record of twelve fields per employee: who the
-// worker is, the SBC, the contribution days of the month and the four IMSS
-// and INFONAVIT quotas the approved paychecks add up to, checked against the
-// employer liability. It is NOT the import file of the SUA, the IMSS program
+// A fixed-width text with one record of thirteen fields per employee: who the
+// worker is, the SBC, the contribution days of the month, the four IMSS and
+// INFONAVIT quotas the approved paychecks add up to, checked against the
+// employer liability, and the month's leave days (MNE-001-1273). It is NOT the import file of the SUA, the IMSS program
 // an employer settles the quotas with: the official import layout is not
 // versioned in this repository, and the SUA does not import this file. So the
 // file says so in its first line and in its name, and no text calls it the
@@ -144,6 +144,8 @@ interface SuaEmployee {
   first_name: string;
   sbc: number;
   days_worked: number;
+  /** The month's days of a leave, out of `days_worked`: the two add up to the days of its periods (MNE-001-1273). */
+  leave_days: number;
   imss_employer_amount: number;
   imss_employee_amount: number;
   infonavit_employer_amount: number;
@@ -238,7 +240,8 @@ export async function generateSuaFile(
   // payslips the period has (MNE-001-658): the fortnight and a year-end bonus
   // paid in its own run are the same fifteen contribution days.
   // A day of a leave the IMSS certified is quoted only in retirement (LSS art.
-  // 31 fr. IV) and is not counted, whichever payslip of the period states it (MNE-001-1258).
+  // 31 fr. IV) and is not counted, whichever payslip of the period states it (MNE-001-1258):
+  // it goes in a column of its own, as the SUA prints its quoted and its leave days.
   const countedPeriods = new Map<string, number>();
   const sheetMonth = periodStart.slice(0, 7);
   for (const r of result.rows) {
@@ -253,6 +256,7 @@ export async function generateSuaFile(
         first_name: r.first_name,
         sbc: parseFloat(r.sbc),
         days_worked: 0,
+        leave_days: 0,
         imss_employer_amount: 0,
         imss_employee_amount: 0,
         infonavit_employer_amount: 0,
@@ -271,11 +275,13 @@ export async function generateSuaFile(
     // below compares these totals with `equals`.
     const add = (acc: number, amount: string | null) => share(amount).amount.plus(acc).toNumber();
     const period = `${r.employee_id}|${r.period_start}|${r.period_end}`;
-    const quoted = r.certified_leave?.months.find((m) => m.month === sheetMonth)?.days ?? share(r.imss_employer).days;
+    const daysInMonth = share(r.imss_employer).days;
+    const quoted = r.certified_leave?.months.find((m) => m.month === sheetMonth)?.days ?? daysInMonth;
     const counted = countedPeriods.get(period);
     if (counted === undefined || quoted < counted) {
       countedPeriods.set(period, quoted);
       e.days_worked += quoted - (counted ?? 0);
+      e.leave_days += (counted ?? daysInMonth) - quoted;
     }
     const addImss = (acc: number, side: 'employee' | 'employer', amount: string | null) =>
       (imssShareInMonth(r.certified_leave, side, amount, sheetMonth) ?? share(amount).amount).plus(acc).toNumber();
@@ -287,8 +293,9 @@ export async function generateSuaFile(
   const employees = [...byEmployee.values()];
 
   for (const e of employees) {
-    // Twelve fields, the sheet's own layout: it is not the official import
-    // layout of the SUA, which is not in this repository (MNE-001-930).
+    // Thirteen fields, the sheet's own layout: it is not the official import
+    // layout of the SUA, which is not in this repository (MNE-001-930). A new
+    // field goes at the END: whoever reads the sheet by position keeps every offset.
     const line =
       pad(e.nss, 11) +                                        // 1-11   NSS
       pad(e.rfc, 13) +                                        // 12-24  RFC
@@ -301,7 +308,8 @@ export async function generateSuaFile(
       padN(e.imss_employer_amount * 100, 10) +                // IMSS employer
       padN(e.imss_employee_amount * 100, 10) +                // IMSS employee
       padN(e.infonavit_employer_amount * 100, 10) +           // INFONAVIT employer
-      padN(e.infonavit_employee_amount * 100, 10);            // INFONAVIT employee
+      padN(e.infonavit_employee_amount * 100, 10) +           // INFONAVIT employee
+      padN(e.leave_days, 2);                                  // 174-175 Days on leave, not in the days above
     records.push(line);
   }
 

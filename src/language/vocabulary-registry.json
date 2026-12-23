@@ -8003,6 +8003,30 @@
     },
     {
       "class": "policy-key",
+      "where": "child_cancer_licence_quotas",
+      "es": "child_cancer_licence_quotas",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-1273): whether the days of a type 04 licence the IMSS certified pay the quotas; the law does not say."
+    },
+    {
+      "class": "policy-value",
+      "where": "child_cancer_licence_quotas/as_a_disability_leave",
+      "es": "as_a_disability_leave",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: its days pay only retirement and INFONAVIT, like a disability leave."
+    },
+    {
+      "class": "policy-value",
+      "where": "child_cancer_licence_quotas/charge_every_day",
+      "es": "charge_every_day",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: its days pay every branch of the IMSS quotas."
+    },
+    {
+      "class": "policy-key",
       "where": "ptu_provision_cap",
       "es": "ptu_provision_cap",
       "en": null,

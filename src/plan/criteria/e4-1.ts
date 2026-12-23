@@ -2962,8 +2962,8 @@ export const E4_1: Criterio[] = [
     mutantes: [
       {
         archivo: 'src/services/payroll/common/paycheck-service.ts',
-        de: 'const taxableIsr = sum(isrParts.map((p) => p.taxable.toNumber())) - preTaxDeductions;',
-        a: 'const taxableIsr = sum(input.earnings.filter((e) => e.is_taxable_isr !== false).map((e) => e.amount)) - preTaxDeductions;',
+        de: 'const taxableIsr = isrBaseLessLeave(sum(isrParts.map((p) => p.taxable.toNumber())) - preTaxDeductions, leaves);',
+        a: 'const taxableIsr = isrBaseLessLeave(sum(input.earnings.filter((e) => e.is_taxable_isr !== false).map((e) => e.amount)) - preTaxDeductions, leaves);',
         porque:
           'THE DEFECT OF #297: the ISR base goes back to the whole amount of every earning, so an aguinaldo of 10 000.00 is taxed on 10 000.00 instead of 6 480.70 and December is over-withheld',
       },
@@ -2994,7 +2994,7 @@ export const E4_1: Criterio[] = [
       // nothing, so the aguinaldo was taxed whole. Three layers make the fix,
       // and each one can be undone on its own without the others noticing.
       const paycheck = codigoDe('src/services/payroll/common/paycheck-service.ts');
-      if (!/const taxableIsr = sum\(isrParts\.map\(\(p\) => p\.taxable\.toNumber\(\)\)\) - preTaxDeductions;/.test(paycheck)) {
+      if (!/const taxableIsr = isrBaseLessLeave\(sum\(isrParts\.map\(\(p\) => p\.taxable\.toNumber\(\)\)\) - preTaxDeductions, leaves\);/.test(paycheck)) {
         return falla('the ISR base is no longer the sum of the taxable parts: the aguinaldo is taxed on its whole amount again (#297)');
       }
       if (!/isrParts\[i\]\.exempt\.toString\(\), isrParts\[i\]\.taxable\.toString\(\)/.test(paycheck)) {

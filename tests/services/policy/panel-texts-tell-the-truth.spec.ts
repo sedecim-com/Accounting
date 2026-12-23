@@ -1602,3 +1602,36 @@ describe('inventory_subledger_difference_at_close — the text names its reader 
     expect(t('policy.inventory_subledger_difference_at_close.rationale', {}, 'es')).toContain('por lectura de este sistema, no por la norma');
   });
 });
+
+// MNE-001-1273 (#1769). Whether the days of a type 04 licence pay the IMSS
+// quotas. No text read settles it, so the text says so and calls the default a
+// reading; the two figures it gives are worked in the unit spec of MNE-001-1258.
+describe('child_cancer_licence_quotas — the text names its reader, says no criterion was found, and cites what payroll.md quotes', () => {
+  const s = spec('child_cancer_licence_quotas');
+
+  it('names disability-leave.ts as its reader, which reads it once and only for such a licence', () => {
+    expect(s.impact).toMatch(/Read by disability-leave\.ts, only when a paycheck has such a licence/);
+    const files = sourcesNamed('disability-leave.ts');
+    expect(files).toHaveLength(1);
+    const reader = fs.readFileSync(files[0], 'utf8');
+    expect(reader).toMatch(/CHILD_CANCER_LICENCE_QUOTAS_POLICY = 'child_cancer_licence_quotas'/);
+    expect(reader).toMatch(/if \(!leaves\.some\(isCertifiedLicence\)\) return null;\s+const policy = await getPolicy\(/);
+    expect(s.options.map((o) => o.value)).toEqual(['as_a_disability_leave', 'charge_every_day']);
+    expect(s.defaultValue).toBe('as_a_disability_leave');
+    expect(s.jurisdictions).toEqual({ US: { applies: false } });
+  });
+
+  it('cites the same articles in both languages, which payroll.md quotes, and calls the default a reading', () => {
+    const es = t('policy.child_cancer_licence_quotas.rationale', {}, 'es');
+    expect(s.defaultRationale).toBe(t('policy.child_cancer_licence_quotas.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.child_cancer_licence_quotas.impact', {}, 'en'));
+    for (const text of [s.defaultRationale, es]) {
+      for (const cited of [/31 fr\. IV/, /140 Bis/, /ADR-0006/]) expect(text).toMatch(cited);
+    }
+    expect(s.defaultRationale).toMatch(/no official criterion was found.*by the reading of this system and not by the norm/s);
+    expect(es).toMatch(/no se encontró un criterio oficial.*por lectura de este sistema y no por la norma/s);
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/payroll.md'), 'utf8');
+    expect(manual).toContain('ausencias amparadas por incapacidades médicas expedidas por el Instituto');
+    expect(manual).toContain('una licencia por cuidados médicos de los hijos');
+  });
+});

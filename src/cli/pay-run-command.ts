@@ -102,6 +102,8 @@ const leaveSchema = {
   disability_type: z.string().optional(),
   disability_from: z.string().optional(),
   disability_imss_certified: z.boolean().optional(),
+  // Only on a 014 line that is an indemnity: "law", "collective_contract" or "law_contract" (MNE-001-1273).
+  disability_indemnity_due_by: z.string().optional(),
 };
 const earningSchema = z
   .object({
@@ -198,7 +200,6 @@ export function staleParameterText(s: StaleAnnualParameter): string {
 const LEAVE_NOTICE_TEXT: Readonly<Record<DisabilityLeaveNotice['reason'], TranslationKey>> = {
   not_certified: 'payrun.calculate.leave_not_certified',
   child_care_licence: 'payrun.calculate.leave_child_care_licence',
-  discount_in_the_isr_base: 'payrun.calculate.leave_discount_in_isr_base',
   already_charged: 'payrun.calculate.leave_already_charged',
 };
 
@@ -257,6 +258,11 @@ Examples:
   # {"earning_type": "social_welfare", "cfdi_clave_sat": "014", "amount": 1650,
   #  "days": 5, "disability_type": "02", "disability_from": "2026-07-06",
   #  "disability_imss_certified": true}
+  # That line is a subsidy, exempt from ISR up to the yearly limit of social
+  # welfare. If it is an indemnity for a work risk ("01") or an illness ("02"),
+  # add what makes it due and it is exempt whole: "law", "collective_contract"
+  # or "law_contract".
+  #  "disability_indemnity_due_by": "collective_contract"
 `,
   approve: `
 Examples:

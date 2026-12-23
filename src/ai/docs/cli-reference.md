@@ -10618,6 +10618,11 @@ Examples:
   # {"earning_type": "social_welfare", "cfdi_clave_sat": "014", "amount": 1650,
   #  "days": 5, "disability_type": "02", "disability_from": "2026-07-06",
   #  "disability_imss_certified": true}
+  # That line is a subsidy, exempt from ISR up to the yearly limit of social
+  # welfare. If it is an indemnity for a work risk ("01") or an illness ("02"),
+  # add what makes it due and it is exempt whole: "law", "collective_contract"
+  # or "law_contract".
+  #  "disability_indemnity_due_by": "collective_contract"
 ```
 
 ### `mnemosine pay-run approve` (alias: aprobar)

@@ -2207,6 +2207,10 @@ export const EN = {
   'payroll.leave.amount':
     'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key} and needs an ' +
     'amount above zero (it says {value})',
+  'payroll.leave.indemnity':
+    'the {kind, select, deduction {deduction} other {perception}} of type {type} says `disability_indemnity_due_by` = ' +
+    '{value}, which goes only on an earning with `cfdi_clave_sat` "014" whose `disability_type` is "01" (work risk) or ' +
+    '"02" (illness), and is one of "law", "collective_contract" or "law_contract" (LISR art. 93 fr. III); leave it out of any other line',
   'payroll.leave.outside_period':
     'the leave of the {kind, select, deduction {deduction} other {perception}} of type {type} goes from {from} to {to}, ' +
     'and the pay period from {start} to {end}: send only its days in the period',
@@ -2223,6 +2227,12 @@ export const EN = {
     'the node Incapacidades, and its line does not state the leave; calculate the run again with `days`, ' +
     '`disability_type`, `disability_from` and `disability_imss_certified` on that line',
   // ---- end of MNE-001-1258 ----
+  // ---- MNE-001-1273 · a receipt whose leave takes all it paid is not stamped (issue #1769) ----
+  'error.VALIDATION_ERROR.payroll.cfdi_nothing_paid':
+    'Paycheck {id} of employee {employee} cannot be stamped: it pays {received} and its leave discounts {discounted}, so ' +
+    'nothing was paid to the worker. When there is no payment the payroll CFDI is not issued (SAT, filling guide of the ' +
+    'payroll receipt, question 3). Nothing was sent to the PAC.',
+  // ---- end of MNE-001-1273 ----
   // ---- MNE-001-1052 · the run refuses a worker with the registration and no SBC (issue #92) ----
   // `missing` is a list of MNE-001-1029's `payroll.cfdi.party.employee_sbc`, so the run and the payroll CFDI name it alike.
   'error.VALIDATION_ERROR.payroll.imss_base_missing':
@@ -5694,6 +5704,24 @@ export const EN = {
     'The branches are added unrounded and each side\'s total goes half-up to the cent',
   'policy.imss_quota_rounding.option.per_branch_to_the_cent':
     'Each branch goes half-up to the cent first, and the total is their sum',
+
+  // MNE-001-1273 (#1769): the IMSS quotas on the days of a type 04 licence.
+  'policy.child_cancer_licence_quotas.question':
+    'On the days of a licence to care for a child with cancer (type 04) that the IMSS certified, are the IMSS quotas charged?',
+  'policy.child_cancer_licence_quotas.impact':
+    'It decides the IMSS quotas of the days of a type 04 licence the Institute issued, and with them the worker\'s net pay, the payroll entry, the employer liability and the quota reconciliation sheet. Read by disability-leave.ts, only when a paycheck has such a licence. With "as_a_disability_leave" those days pay only retirement and INFONAVIT, like the leaves of types 01, 02 and 03. With "charge_every_day" they pay every branch. For 1 to 15 December 2026, an SBC of 330.00 and five days, the worker pays 78.38 and the employer 703.61 with the first, and 117.56 and 1,005.91 with the second. Paychecks already calculated are not changed.',
+  'policy.child_cancer_licence_quotas.rationale':
+    'LSS art. 31 fr. IV excuses the quotas, except retirement, on the days of a disability leave the Institute issued. LSS art. 140 Bis gives the parent a licence, and the Institute issues it too, but neither article says whether the first reaches the second, and no official criterion was found. The SAT\'s payroll catalogue lists the licence among the types of leave, with the key 04, so the default treats it like the others, by the reading of this system and not by the norm (ADR-0006).',
+  'policy.child_cancer_licence_quotas.why':
+    'Charging quotas the law excuses costs the worker and the employer; not charging quotas that are due leaves a debt with surcharges. The law does not say which one this licence is. If the IMSS or your adviser has told you that its days are charged, choose that.',
+  'policy.child_cancer_licence_quotas.what':
+    'For each paycheck with a type 04 licence the IMSS certified, I take its days out of the branches other than retirement, or charge them, by this answer, and the run says which of the two it applied. A licence the IMSS did not certify is charged every day under both answers.',
+  'policy.child_cancer_licence_quotas.if_skipped':
+    'I treat the licence like the other leaves: its days pay only retirement and INFONAVIT, and the run says so.',
+  'policy.child_cancer_licence_quotas.option.as_a_disability_leave':
+    'Its days pay only retirement and INFONAVIT, like a disability leave',
+  'policy.child_cancer_licence_quotas.option.charge_every_day':
+    'Its days pay every branch of the IMSS quotas',
 
   'policy.filing_rounding_to_pesos.question':
     'In the monthly tax workpaper, which figures do you adjust to whole pesos: every line you capture, or only the amount payable?',
@@ -16041,18 +16069,17 @@ With --all-entities a skipped or busy entity is not a failure.`,
     'Its new value was due from {due} and is not loaded, so the run is calculated with {value}; no amount ' +
     'was changed. Load the new value from its DOF publication and calculate the run again.',
   // What the run says of a disability leave (MNE-001-1258): `from`, `to` and `days` are the days it speaks of.
+  // `quotas` is the answer of the panel key child_cancer_licence_quotas the run applied (MNE-001-1273).
   'payrun.calculate.leave_not_certified':
     'Employee {employee}: the IMSS did not certify the leave of {days, plural, one {# day} other {# days}} from {from} to {to}, ' +
     'so the IMSS quotas are charged on those days: LSS art. 31 fr. IV excuses only a leave the IMSS issued. If it did ' +
     'issue it, send `disability_imss_certified` as true and calculate the run again.',
   'payrun.calculate.leave_child_care_licence':
     'Employee {employee}: the licence for the care of a child with cancer (type 04), {days, plural, one {# day} other {# days}} ' +
-    'from {from} to {to}, keeps those days in the IMSS quotas: the law does not say whether LSS art. 31 fr. IV, which ' +
-    'excuses the days of a disability leave, reaches the licence of art. 140 Bis. Ask the IMSS before paying them.',
-  'payrun.calculate.leave_discount_in_isr_base':
-    'Employee {employee}: the {amount} discounted for the leave from {from} to {to} came off the net pay and not off the ' +
-    'ISR base, which is the wages sent: LISR art. 96 does not name this discount among what lowers the base. If the ' +
-    'worker did not earn those wages, ask your accountant before approving the run.',
+    'from {from} to {to}: {quotas, select, charge_every_day {the IMSS quotas are charged on those days} other {those days ' +
+    'pay only the retirement quota and INFONAVIT, like a disability leave}}, as this entity answered in ' +
+    '`child_cancer_licence_quotas` or by its default. The law does not say whether LSS art. 31 fr. IV, which excuses the ' +
+    'days of a disability leave, reaches the licence of art. 140 Bis: confirm it with the IMSS.',
   'payrun.calculate.leave_already_charged':
     'Employee {employee}: another run of the period had already charged the IMSS quotas of {days, plural, one {# day} other {# days}} ' +
     'of leave ({from} to {to}). It charged {charged_employee} to the worker and {charged_employer} to the employer, and ' +
