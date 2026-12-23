@@ -153,7 +153,7 @@
     "src/services/banking/match-service.ts": "d7e45e529b66ea4933b29ab28b01cb38df2056d3",
     "src/services/banking/book-items.ts": "c4d0d7f3c8cb4ca252305762ce17a30e12fb2afa",
     "src/services/banking/reconciliation-service.ts": "c5ce89431881ef8d3800cb9d975f53c39b6b4df6",
-    "src/services/banking/reconciling-items.ts": "234f6137c381791510c959c77813a7a885f38ae6",
+    "src/services/banking/reconciling-items.ts": "fd858100a7654f4ed03d572dc530199272479323",
     "src/services/banking/reconciliation-adjustments.ts": "a3208f3c8a407c43dadcc1534639a0b82b72c5d7",
     "src/cli/bank-command.ts": "2ac9ba11eec0fae024bdbdb566aba59a467c414d",
     "src/services/webhooks/webhook-service.ts": "00299be6f92ec457a7d9687b347ffc8efefa08f7",
