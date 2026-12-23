@@ -6513,6 +6513,39 @@ export const ES: Record<keyof typeof EN, string> = {
   'credit_note.unapply.race': '{note} o {invoice} cambió mientras se deshacía la aplicación; no se escribió nada.',
   'credit_note.create.vat_without_relation':
     'Una nota de crédito que devuelve {vat} de IVA tiene que decir qué operación baja: lígala a su factura con --invoice <ref>, o nombra el CFDI original con --relates-to <uuid>. Sin ninguna de las dos, su IVA es 0. No se escribió nada.',
+  // ---- MNE-001-732 (#1369): the refusals of credit-note-service.ts and of the customer's tax profile ----
+  'credit_note.create.type_unknown': "El tipo de nota '{type}' no existe: usa {types}.",
+  'credit_note.create.subtotal_not_positive': 'El subtotal de la nota tiene que ser mayor que cero.',
+  'credit_note.create.vat_negative': 'El IVA de la nota no puede ser negativo.',
+  'credit_note.create.invoice_other_customer':
+    '{invoice} es del cliente {customer}: la nota quedaría en el auxiliar equivocado.',
+  'credit_note.create.exceeds_invoiced':
+    'La nota es de {total} y {invoice} es de {invoiced}: no se acredita más de lo facturado.',
+  'credit_note.create.customer_required':
+    'Una nota sin factura ligada necesita el cliente explícito: sin él no hay auxiliar donde vivir.',
+  'credit_note.currency_mismatch':
+    '{invoice} está en {invoiceCurrency} y la nota en {noteCurrency}: sin tipo de cambio no se pueden mezclar.',
+  'credit_note.issue.not_draft': "La nota {note} está en '{status}': sólo un borrador se emite.",
+  'credit_note.apply.which_invoices': 'Indica a qué factura(s) se aplica la nota.',
+  'credit_note.apply.invoice_repeated':
+    'La factura {invoice} aparece dos veces en la misma aplicación: súmalas en una.',
+  'credit_note.apply.not_issued':
+    "La nota {note} está en '{status}': sólo una nota emitida con saldo por aplicar se aplica (un borrador se emite primero).",
+  'credit_note.apply.exceeds_available': 'La nota {note} tiene {available} por aplicar y se intentan aplicar {total}.',
+  'credit_note.apply.other_customer': '{invoice} es de otro cliente: una nota sólo se aplica dentro de su auxiliar.',
+  'credit_note.apply.invoice_status':
+    '{invoice} está en "{status}" y una nota sólo se aplica a una factura {statuses}.',
+  'credit_note.apply.linked_elsewhere':
+    'La nota {note} está ligada a otra factura: se aplica a ella o se emite una nota nueva ligada a ésta. Cruzarlas descuadraría el IVA por método de pago.',
+  'credit_note.apply.unlinked_to_ppd':
+    '{invoice} es PPD y la nota {note} se emitió sin liga (IVA tratado como PUE): aplicarla aquí dejaría IVA aparcado para siempre. Crea la nota ligada a la factura (--invoice) para que su IVA salga de la cuenta correcta.',
+  'credit_note.apply.amount_not_positive': 'El importe a aplicar tiene que ser mayor que cero.',
+  'error.VALIDATION_ERROR.customer.tax_regime_unknown':
+    "El régimen '{regime}' no está en c_RegimenFiscal: usa un código del catálogo (601, 612, 626…).",
+  'error.VALIDATION_ERROR.customer.postal_code_invalid': "El CP '{postalCode}' no es un código postal de 5 dígitos.",
+  'error.VALIDATION_ERROR.customer.uso_cfdi_unknown':
+    "El UsoCFDI '{usoCfdi}' no está en c_UsoCFDI: usa un código del catálogo (G01, G03, P01…).",
+  // ---- end of MNE-001-732 ----
   // MNE-001-489 (#692): why a received credit note waits for a person.
   'credit_note.received.refusal.not_received': 'El CFDI {note} es de {issuer} para {receiver}: la entidad no es su receptor. Sólo una nota de crédito que un proveedor le emitió a la entidad se contabiliza contra un gasto.',
   'credit_note.received.refusal.not_credit_note': 'El CFDI {note} es tipo {type} con TipoRelacion {relation}. Sólo un tipo E con TipoRelacion 01 (nota de crédito) o 03 (devolución) se contabiliza contra un gasto.',
@@ -10852,6 +10885,26 @@ QUÉ QUEDA REGISTRADO
     'ciérrala con `receipt allocation close <cobro> --invoice <factura> --reason "<por qué>"`, que no postea nada, ' +
     'antes de volver a cobrar esa factura. En un cobro anulado o fallido, repórtala',
   'ar.check.orphan_application.none': 'ninguna',
+  // ---- MNE-001-732 (#1369): what `ar reconcile` refuses and the probes of `ar check` say, ar-controls.ts ----
+  'error.MISSING_ROLE_ACCOUNT.ar_control':
+    'No hay cuenta mapeada al rol "cxc" en esta entidad: sin control no hay qué conciliar. Siembra la contabilidad con: mnemosine init --section identity',
+  'ar.check.unknown': 'Diagnóstico(s) desconocido(s): {unknown}. Los que existen: {known}.',
+  'ar.check.none': 'ninguna',
+  'ar.check.subledger_delta.found':
+    'control {control} vs auxiliar neto {net} · delta {delta}{manual, plural, =0 {} other { · # asiento(s) manual(es) sobre el control}}',
+  'ar.check.subledger_delta.none': 'cuadra en {balance}',
+  'ar.check.negative_balance.found': 'sobre-aplicación o corrección a medias',
+  'ar.check.over_application.found': 'el auxiliar promete más de lo facturado',
+  'ar.check.duplicate_invoice.found': 'candidatas a captura doble — revisar, no borrar',
+  'ar.check.stale_unapplied_cash.found': 'dinero del cliente sin encontrar su factura',
+  'ar.check.stale_unapplied_cash.none': 'ninguno',
+  'ar.check.missing_uuid.found': 'emitidas sin timbrar: la contabilidad electrónica pide el UUID',
+  'ar.check.cancelled_cfdi_open.found': 'se cobra un comprobante que fiscalmente ya no existe',
+  'ar.check.stamped_without_entry.found': 'existe ante el SAT y no en el mayor: el peor de los huecos',
+  'ar.check.sample.owes': '{invoice} debe {amount}',
+  'ar.check.sample.over_applied': '{invoice}: {applied} sobre {total}',
+  'ar.check.sample.on_account': '{receipt}: {amount} a cuenta',
+  // ---- end of MNE-001-732 ----
   'ledger.check.year_sweep.found':
     'posteada en {period} el {posted}, después de que {sealed} barrió el ejercicio el {sealed_at}: {accounts} ya no cuadran con ese barrido. Cierra {sealed} otra vez (period reopen y después close dos veces), o reversa la póliza',
   'help.ar.check.description':

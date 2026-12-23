@@ -32,6 +32,7 @@ import {
 import { entityScope } from '../../src/database/scope.js';
 import { AccountingError, NotFoundError, ValidationError } from '../../src/utils/errors.js';
 import { t } from '../../src/i18n/index.js';
+import { refusal } from '../helpers/texts-by-key.js';
 import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
 
@@ -163,19 +164,21 @@ describe('nota de crédito: emitir postea, aplicar reparte', () => {
       f.userId
     );
     await issueCreditNote(f.entityId, nota.id, f.userId);
-    await expect(
-      applyCreditNote(f.entityId, nota.id, [{ invoiceId: ajena.id, amount: '50.00' }], f.userId)
-    ).rejects.toThrow(/ligada a otra factura/);
+    const said = await refusal(() =>
+      applyCreditNote(f.entityId, nota.id, [{ invoiceId: ajena.id, amount: '50.00' }], f.userId), 'VALIDATION_ERROR', 422);
+    expect(said.en).toMatch(/is linked to another invoice/);
+    expect(said.es).toMatch(/ligada a otra factura/);
   });
 
   it('no se acredita más de lo facturado', async () => {
     const chica = await facturaEmitida('100.00', '16.00');
-    await expect(
+    const said = await refusal(() =>
       createCreditNote(
         { entity_id: f.entityId, invoice_id: chica.id, type: 'devolucion', subtotal: '200.00', tax_amount: '32.00' },
         f.userId
-      )
-    ).rejects.toThrow(/no se acredita más de lo facturado/);
+      ), 'VALIDATION_ERROR', 422);
+    expect(said.en).toMatch(/no more is credited than was invoiced/);
+    expect(said.es).toMatch(/no se acredita más de lo facturado/);
   });
 });
 
