@@ -11340,6 +11340,8 @@ Commands:
   post|contabilizar [options]  Propose the month's IVA determination entry as a
                                draft for review: the IVA charged settled against
                                the IVA creditable, into IVA payable or in favour
+  list|listar [options]        List the monthly returns recorded for a year,
+                               with their acknowledgement and their amendments
   prepare|preparar [options]   Prepare a US employer return line by line from
                                the approved pay runs, kept as the one filing of
                                its quarter or year until it is filed
@@ -11534,6 +11536,37 @@ Examples:
     mnemosine filing post --form iva --period 2026-03 --dry-run
   Propose it for review:
     mnemosine filing post --form iva --period 2026-03 --json
+```
+
+### `mnemosine filing list` (alias: listar)
+
+```
+Usage: mnemosine filing list|listar [options]
+
+List the monthly returns recorded for a year, with their acknowledgement and
+their amendments
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  -n, --limit <n>                          maximum rows to return
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <YYYY>                            year of the months the returns cover, for example 2027
+  --form <form>                            only this return: iva | isr | withholdings | ieps | diot | e-accounting
+  -s, --status <status>                    only the returns in this state: filed | amended (filed is the one in force, amended the one a later return replaced)
+  --all-entities                           every client you were granted, instead of one entity
+  -h, --help                               display help for command
+
+Examples:
+  mnemosine filing list --year 2027
+  mnemosine filing list --year 2027 --form iva --all-entities --status filed
+
+It lists what a person recorded with `filing record` and `filing correct`: nothing is asked of the SAT. A month with no record is not a row; what is missing or late is in `obligation list`.
 ```
 
 ### `mnemosine filing prepare` (alias: preparar)

@@ -28,6 +28,8 @@ import { ConflictError, NotFoundError, ValidationError } from '../../utils/error
 //   · filedReturnInForce reads the last link of a period's chain: an amended
 //     return («complementaria», CFF art. 32) replaces the one before it, and
 //     the return in force is the one nobody replaces.
+//   · listFiledReturns (MNE-001-1265) lists the returns of a year, those in
+//     force and those an amendment replaced, for one or several entities.
 //   · filedChainOf (#1321) reads, for the obligations of a month, what the
 //     chain says as a whole: when its first return was filed and what all of
 //     them paid.
@@ -258,6 +260,42 @@ export async function filedReturnInForce(
   if (r.rows.length === 0) throw new NotFoundError('Entity', scope.entityId);
   const row = r.rows[0];
   return row.id ? (row as FiledReturn) : null;
+}
+
+/** A return of the list: whose it is, and the return that took its place. */
+export interface ListedReturn extends FiledReturn {
+  entityId: string;
+  entityName: string;
+  /** Null on the return in force. */
+  replacedByAcknowledgement: string | null;
+}
+
+/**
+ * Every return recorded for the months of `year` by these entities, by
+ * entity, obligation and month, each chain in the order it was filed. The
+ * entities are the caller's: one outside the tenant gives no row.
+ */
+export async function listFiledReturns(
+  tenantId: string,
+  entityIds: readonly string[],
+  year: number,
+  obligation?: FiledReturnObligation
+): Promise<ListedReturn[]> {
+  const { rows } = await query<ListedReturn>(
+    `SELECT le.id AS "entityId", le.name AS "entityName", t.*, n.acknowledgement_number AS "replacedByAcknowledgement"
+       FROM legal_entities le
+      CROSS JOIN LATERAL (
+        ${RETURN_SELECT}
+         WHERE r.entity_id = le.id AND r.period >= make_date($3::int, 1, 1) AND r.period < make_date($3::int + 1, 1, 1)
+           AND ($4::text IS NULL OR r.obligation = $4)
+      ) t
+       JOIN filed_tax_returns o ON o.id = t.id
+       LEFT JOIN filed_tax_returns n ON n.replaces_return_id = t.id
+      WHERE le.id = ANY($1::uuid[]) AND le.tenant_id = $2
+      ORDER BY le.name, le.id, t.obligation, t.period, o.seq`,
+    [entityIds, tenantId, year, obligation ?? null]
+  );
+  return rows;
 }
 
 /** What the whole chain of a month says that its return in force alone does not. */

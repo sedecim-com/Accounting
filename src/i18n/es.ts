@@ -11252,6 +11252,19 @@ QUÉ QUEDA REGISTRADO
   'filing.correct.credit_left_out':
     'Aviso: la declaración {replacedReturn}, que ésta sustituye, acreditó {replaced} del saldo de {sourcePeriod} ({acuse}); esta complementaria acredita {amended}. Una complementaria vuelve a decir cada acreditamiento (CFF art. 32): lo que deja fuera se lee otra vez como disponible. Si eso es lo que corrige, no hace falta nada más.',
   // ==== #1321 · obligation list ====
+  'help.filing.list.description': 'Lista las declaraciones mensuales registradas de un año, con su acuse y sus complementarias',
+  'help.filing.list.option.year': 'año de los meses que cubren las declaraciones, por ejemplo 2027',
+  'help.filing.list.option.form': 'sólo esta declaración: {forms}',
+  'help.filing.list.option.status': 'sólo las declaraciones en este estado: {states} (filed es la vigente, amended la que otra posterior sustituyó)',
+  'help.filing.list.option.all_entities': 'todos los clientes que tienes asignados, en vez de una entidad',
+  'help.filing.list.footer':
+    'Ejemplos:\n  mnemosine filing list --year 2027\n  mnemosine filing list --year 2027 --form iva --all-entities --status filed\n\nLista lo que una persona registró con `filing record` y `filing correct`: no se consulta al SAT. Un mes sin registro no es un renglón; lo que falta o va tarde está en `obligation list`.',
+  'filing.list.form_invalid': '--form "{value}" no es una declaración que el registro guarde: usa {known}.',
+  'filing.list.year_invalid': '--year "{value}" no es un año: usa cuatro dígitos (por ejemplo 2027).',
+  'filing.list.status_invalid': '--status "{value}" no existe: usa {known}.',
+  'filing.list.status.filed': 'vigente',
+  'filing.list.status.amended': 'sustituida',
+  'filing.list.coverage': 'Un mes sin registro no sale en la lista: `mnemosine obligation list` dice lo que falta o va tarde.',
   'help.portfolio.description': 'Lista los clientes que tienes asignados: el periodo en curso de cada uno, sus periodos vencidos aún abiertos, y los borradores y dudas que esperan a una persona',
   'help.portfolio.option.attention': 'muestra sólo los clientes que necesitan trabajo',
   'help.portfolio.option.check': 'sale con 4 cuando algún cliente necesita trabajo',

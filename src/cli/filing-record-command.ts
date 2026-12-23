@@ -108,11 +108,11 @@ interface Opts {
 }
 
 /** The forms this leaf records, as typed, and the obligation of the record each one is. */
-const OBLIGATION_OF = {
+export const OBLIGATION_OF = {
   iva: 'iva_monthly', isr: 'isr_provisional', withholdings: 'withholdings', ieps: 'ieps_monthly',
   diot: 'diot', 'e-accounting': 'e_accounting',
 } as const;
-const FORMS = Object.keys(OBLIGATION_OF) as Array<keyof typeof OBLIGATION_OF>;
+export const FORMS = Object.keys(OBLIGATION_OF) as Array<keyof typeof OBLIGATION_OF>;
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 /** DECIMAL(19,2) of migration 337: up to seventeen digits before the point and two after. */
 const AMOUNT = /^\d{1,17}(\.\d{1,2})?$/;

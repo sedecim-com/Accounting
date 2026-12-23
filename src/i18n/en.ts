@@ -12497,6 +12497,19 @@ WHAT IS RECORDED
   'filing.correct.credit_left_out':
     'Warning: return {replacedReturn}, which it replaces, credited {replaced} of the {sourcePeriod} balance ({acuse}); this amended return credits {amended}. An amended return states every credit again (CFF art. 32): what it leaves out reads as available again. If that is what it corrects, nothing else is needed.',
   // ==== #1321 · obligation list ====
+  'help.filing.list.description': 'List the monthly returns recorded for a year, with their acknowledgement and their amendments',
+  'help.filing.list.option.year': 'year of the months the returns cover, for example 2027',
+  'help.filing.list.option.form': 'only this return: {forms}',
+  'help.filing.list.option.status': 'only the returns in this state: {states} (filed is the one in force, amended the one a later return replaced)',
+  'help.filing.list.option.all_entities': 'every client you were granted, instead of one entity',
+  'help.filing.list.footer':
+    'Examples:\n  mnemosine filing list --year 2027\n  mnemosine filing list --year 2027 --form iva --all-entities --status filed\n\nIt lists what a person recorded with `filing record` and `filing correct`: nothing is asked of the SAT. A month with no record is not a row; what is missing or late is in `obligation list`.',
+  'filing.list.form_invalid': '--form "{value}" is not a return the record keeps: use {known}.',
+  'filing.list.year_invalid': '--year "{value}" is not a year: use four digits (for example 2027).',
+  'filing.list.status_invalid': '--status "{value}" does not exist: use {known}.',
+  'filing.list.status.filed': 'in force',
+  'filing.list.status.amended': 'replaced',
+  'filing.list.coverage': 'A month with no record is not listed: `mnemosine obligation list` says what is missing or late.',
   'help.portfolio.description': 'List the clients you were granted: the current period of each, its ended periods still open, and the drafts and questions that wait for a person',
   'help.portfolio.option.attention': 'show only the clients that need work',
   'help.portfolio.option.check': 'exit with 4 when a client needs work',
