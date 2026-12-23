@@ -862,6 +862,18 @@ export const EN = {
     'The database "{database}" already exists. The restore creates a NEW database on purpose: overwriting a live one would destroy what it is meant to save. Choose another name.',
   'error.VALIDATION_ERROR.backup.nothing_restored':
     'pg_restore restored nothing: "{database}" was left without a single table, so it was dropped. {said, select, yes {What pg_restore said: {reason}. } other {}}If the file is the export of one tenant (.ndjson), `backup restore` does not read it: it is an export, not a backup, and its own manifest says so with `restaurable: false`.',
+  'error.VALIDATION_ERROR.backup.restore_cut_short':
+    'pg_restore did not finish, so "{database}" held only a part of the backup and was dropped. How it ended: {reason}. The backup file was not touched: try again, and if it ends the same way use another backup.',
+  'error.VALIDATION_ERROR.backup.restore_not_whole':
+    'The restore into "{database}" is not whole: {reason}. The database was kept only so that what came out can be copied: do not point the program at it. To try again, delete it or give another name.',
+  /** What a restore that is not whole left out; also the detail of `backup verify --restore`. */
+  'platform.backup.restore.incomplete':
+    '{counted, select, yes {the restored database has {missing}} other {part of the backup did not go in}}{said, select, yes {. pg_restore said: {errors}} other {}}',
+  'platform.backup.restore.missing.tables': '{restored} of {expected} tables',
+  'platform.backup.restore.missing.policies': '{restored} of {expected} isolation policies',
+  'platform.backup.restore.missing.keys': '{restored} of {expected} keys (primary, unique and foreign)',
+  'platform.backup.restore.missing.checks': '{restored} of {expected} CHECK constraints',
+  'platform.backup.restore.missing.triggers': '{restored} of {expected} triggers',
   'platform.backup.role.unreadable': 'the current role could not be read',
   'platform.backup.role.superuser': 'superuser',
   'platform.backup.role.limited':
@@ -870,7 +882,6 @@ export const EN = {
   'platform.backup.ended.silent':
     'it ended with {code, select, unknown {an unknown code} other {code {code}}} and said nothing on stderr',
   'platform.backup.verify.reviewed': 'restored and reviewed: {entities} entity(ies), {findings} finding(s)',
-  'platform.backup.verify.could_not_restore': 'it could not be restored',
   'platform.backup.verify.entry_unbalanced': 'debits {debits} ≠ credits {credits} in a POSTED entry',
   'platform.backup.verify.balance_apart':
     'materialized balance {stored} ≠ sum of posted lines {posted} (period {period})',
@@ -8332,6 +8343,8 @@ export const EN = {
   'platform.backup.list.never_verified': 'never',
   /** When the restore was last rehearsed, and its findings. Stored English in the row; the table renders it. */
   'platform.backup.list.verified_on': '{date} ({findings, plural, one {# finding} other {# findings}})',
+  /** The last rehearsal did not restore it whole. Stored English in the row; the table renders it. */
+  'platform.backup.list.verify_failed': 'did NOT restore ({date})',
   /** An export has no restore to rehearse. Stored English in the row; the table renders it. */
   'platform.backup.list.export_not_verified': 'n/a (export, not restorable)',
   /** `backup verify` of a file that is not there. */
@@ -8348,6 +8361,14 @@ export const EN = {
   'platform.backup.verify.restored': 'restored into a throwaway database',
   /** The rehearsed restore failed. */
   'platform.backup.verify.not_restored': 'did NOT restore',
+  /** An older manifest does not count what the backup holds, and the file does not list everything. */
+  'platform.backup.restore.not_compared':
+    'Neither the manifest nor the file says how many of these the backup holds, so they were not compared: {kinds}.',
+  'platform.backup.contents.tables': 'tables',
+  'platform.backup.contents.policies': 'isolation policies',
+  'platform.backup.contents.keys': 'primary, unique and foreign keys',
+  'platform.backup.contents.checks': 'CHECK constraints',
+  'platform.backup.contents.triggers': 'triggers',
   /** What the rehearsed restore checked. */
   'platform.backup.verify.counts':
     '{entities, plural, one {# entity checked} other {# entities checked}} · {findings, plural, one {# finding} other {# findings}}',

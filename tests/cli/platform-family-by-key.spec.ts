@@ -276,7 +276,10 @@ describe('I8.6 · backup list and the plain verify, over a directory', () => {
     writeFileSync(join(dir, 'd-20261116.dump'), 'dump d');
     writeFileSync(
       join(dir, 'd-20261116.dump.manifiesto.json'),
-      JSON.stringify({ ...dumpManifest(1), creado: '2026-11-16T10:00:00Z', sha256: 'not-the-hash' })
+      JSON.stringify({
+        ...dumpManifest(1), creado: '2026-11-16T10:00:00Z', sha256: 'not-the-hash',
+        verificacion: { fecha: '2026-11-16T11:00:00Z', restauro: false, hallazgos: 0, detalle: '' },
+      })
     );
     writeFileSync(join(dir, 'c-20261117.exportacion.ndjson'), 'export c');
     writeFileSync(
@@ -322,6 +325,8 @@ describe('I8.6 · backup list and the plain verify, over a directory', () => {
     expect(r.out).toContain('installation (3 tenants)');
     expect(r.out).toContain('(no manifest)');
     expect(r.out).toContain('2026-11-19 (0 findings)');
+    expect(r.out).toContain('did NOT restore (2026-11-16)');
+    expect(r.out).not.toContain('2026-11-16 (0 findings)');
     expect(r.out).toContain('never');
     expect(r.out).toContain('n/a (export, not restorable)');
     expect(r.out).toContain('yes');
@@ -388,6 +393,7 @@ describe('I8.6 · backup verify --restore speaks by key', () => {
   it('says it restored, what it checked and that the hash does not match', async () => {
     vi.mocked(service.verificarRespaldo).mockResolvedValue({
       archivo: DUMP, restauro: true, integro: false, hallazgos: [finding, finding], entidadesRevisadas: 1, detalle: 'x', sealed: true,
+      missing: [], notCompared: [],
     });
     const r = await cli(['verify', DUMP, '--restore']);
     expect(r.out).toContain('✔ restored into a throwaway database · 1 entity checked · 2 findings\n');
@@ -396,9 +402,37 @@ describe('I8.6 · backup verify --restore speaks by key', () => {
     expect(r.err).toBe('');
   });
 
+  it('a restore that is not whole ends with 4, and --json says it and what is missing', async () => {
+    const missing = [{ kind: 'policies', expected: 134, restored: 0 }] as const;
+    vi.mocked(service.verificarRespaldo).mockResolvedValue({
+      archivo: DUMP, restauro: false, integro: true, hallazgos: [], entidadesRevisadas: 0, sealed: true,
+      missing: [...missing], notCompared: ['checks'],
+      detalle: {
+        key: 'platform.backup.restore.incomplete',
+        params: { counted: 'yes', said: 'no' },
+        lists: { missing: { join: ', ', items: [{ key: 'platform.backup.restore.missing.policies', params: { restored: 0, expected: 134 } }] }, errors: { join: '', items: [] } },
+      },
+    });
+    const r = await cli(['verify', DUMP, '--restore']);
+    expect(r.out).toBe(
+      '✘ did NOT restore · 0 entities checked · 0 findings\n  the restored database has 0 of 134 isolation policies\n'
+    );
+    expect(r.err).toBe(
+      '  Neither the manifest nor the file says how many of these the backup holds, so they were not compared: CHECK constraints.\n'
+    );
+    expect(r.codes[0]).toBe(4);
+    setLanguage('es');
+    const json = await cli(['verify', DUMP, '--restore', '--json']);
+    expect(JSON.parse(json.out)).toMatchObject({
+      rows: [{ restauro: false, missing, notCompared: ['checks'], detail: 'the restored database has 0 of 134 isolation policies' }],
+    });
+    expect(json.codes[0]).toBe(4);
+  });
+
   it('a dump that did not restore, in Spanish', async () => {
     vi.mocked(service.verificarRespaldo).mockResolvedValue({
       archivo: DUMP, restauro: false, integro: true, hallazgos: [finding], entidadesRevisadas: 2, detalle: 'x', sealed: false,
+      missing: [], notCompared: [],
     });
     setLanguage('es');
     const r = await cli(['verify', DUMP, '--restore']);
@@ -411,7 +445,7 @@ describe('I8.6 · backup verify --restore speaks by key', () => {
 describe('I8.6 · backup restore speaks by key', () => {
   const RESTORE = ['restore', 'x.dump', '--target', 'restored_db'];
   const RESTORED: service.ResultadoRestauracion = {
-    archivo: '/backups/x.dump', destino: 'restored_db', creada: true, restoredAs: 'backup_role', sealed: true, notice: null,
+    archivo: '/backups/x.dump', destino: 'restored_db', creada: true, restoredAs: 'backup_role', sealed: true, notice: null, notCompared: [],
     textOrder: { fromDump: true, source: "ENCODING = 'UTF8' LOCALE = 'en_US.UTF-8'", refusal: null, collation: 'en_US.UTF-8' },
     nextSteps: [
       { step: 'owner', run: 'psql -d restored_db' },
@@ -519,6 +553,14 @@ describe('I8.6 · backup restore speaks by key', () => {
     const r = await cli([...RESTORE, '--yes']);
     expect(r.out).toContain('✔ restored into the database restored_db\n');
     expect(r.err).toMatch(/^ {2}This file was made before backups were sealed/);
+  });
+
+  it('says what it could not compare, on stderr', async () => {
+    vi.mocked(service.restaurarRespaldo).mockResolvedValue({ ...RESTORED, notCompared: ['tables', 'checks'] });
+    setLanguage('es');
+    expect((await cli([...RESTORE, '--yes'])).err).toBe(
+      '  Ni el manifiesto ni el archivo dicen cuántos de éstos lleva el respaldo, así que no se compararon: tablas, restricciones CHECK.\n'
+    );
   });
 
   it('--json carries the same facts as fields', async () => {

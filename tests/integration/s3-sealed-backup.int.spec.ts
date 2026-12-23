@@ -117,7 +117,7 @@ describe('with its key', () => {
     expect(r.entidadesRevisadas).toBeGreaterThan(0);
   }, 180_000);
 
-  it('what pg_restore says of a row reaches the operator and not the manifest', async () => {
+  it('what pg_restore says of a row reaches the operator and not the manifest, which says it did not restore', async () => {
     const bin = path.join(root, 'noted');
     fs.mkdirSync(bin);
     const real = execFileSync('sh', ['-c', 'command -v pg_restore'], { encoding: 'utf8' }).trim();
@@ -129,7 +129,7 @@ describe('with its key', () => {
     } finally {
       process.env.PATH = saved;
     }
-    expect(JSON.parse(fs.readFileSync(backup.manifiestoEn, 'utf8'))).toMatchObject({ verificacion: { restauro: true } });
+    expect(JSON.parse(fs.readFileSync(backup.manifiestoEn, 'utf8'))).toMatchObject({ verificacion: { restauro: false } });
     expect(fs.readFileSync(backup.manifiestoEn, 'utf8')).not.toContain('XAXX010101000');
   }, 180_000);
 

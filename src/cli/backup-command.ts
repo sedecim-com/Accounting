@@ -211,6 +211,13 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
     if (sealed === false) process.stderr.write(deps.palette.yellow(`  ${t('platform.backup.not_sealed')}\n`));
   };
 
+  /** What a restore could not be compared on, when the backup does not say it. */
+  const notCompared = (kinds: ResultadoRestauracion['notCompared']): void => {
+    if (kinds.length === 0) return;
+    const names = kinds.map((kind) => t(`platform.backup.contents.${kind}`)).join(', ');
+    process.stderr.write(deps.palette.yellow(`  ${t('platform.backup.restore.not_compared', { kinds: names })}\n`));
+  };
+
   const confirmOrAbort = async (
     opts: CommonOpts,
     question: { key: TranslationKey; params: Record<string, string | number> }
@@ -465,10 +472,12 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
             integro: intact(r.integro),
             encryption: encryption(r.sealed),
             verificado: r.manifiesto?.verificacion
-              ? cell('platform.backup.list.verified_on', {
-                  date: r.manifiesto.verificacion.fecha.slice(0, 10),
-                  findings: r.manifiesto.verificacion.hallazgos,
-                })
+              ? r.manifiesto.verificacion.restauro
+                ? cell('platform.backup.list.verified_on', {
+                    date: r.manifiesto.verificacion.fecha.slice(0, 10),
+                    findings: r.manifiesto.verificacion.hallazgos,
+                  })
+                : cell('platform.backup.list.verify_failed', { date: r.manifiesto.verificacion.fecha.slice(0, 10) })
               : cell('platform.backup.list.never_verified'),
           };
         }),
@@ -542,7 +551,7 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
       const bloqueantes = r.hallazgos.filter((h) => h.severity === 'blocking').length;
 
       if (opts.json) {
-        render([{ archivo, restauro: r.restauro, integro: r.integro, entidades: r.entidadesRevisadas, hallazgos: r.hallazgos.length, bloqueantes, sealed: r.sealed }], { json: true });
+        render([{ archivo, restauro: r.restauro, integro: r.integro, entidades: r.entidadesRevisadas, hallazgos: r.hallazgos.length, bloqueantes, sealed: r.sealed, missing: r.missing, notCompared: r.notCompared, detail: textIn(r.detalle, 'en') }], { json: true });
       } else {
         process.stdout.write(
           (r.restauro
@@ -559,6 +568,7 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
           process.stdout.write(p.red(`  ✘ ${t('platform.backup.verify.hash_mismatch')}\n`));
         }
         process.stdout.write(p.dim(`  ${textIn(r.detalle, getLanguage())}\n`));
+        notCompared(r.notCompared);
         notSealed(r.sealed);
       }
 
@@ -612,6 +622,7 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
         return;
       }
       process.stdout.write(restoreReport(r, p));
+      notCompared(r.notCompared);
       notSealed(r.sealed);
     })
   );

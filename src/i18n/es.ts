@@ -785,6 +785,17 @@ export const ES: Record<keyof typeof EN, string> = {
     'La base "{database}" ya existe. La restauración crea una base NUEVA a propósito: sobrescribir una viva destruiría lo que se intenta salvar. Elige otro nombre.',
   'error.VALIDATION_ERROR.backup.nothing_restored':
     'pg_restore no restauró nada: "{database}" quedó sin una sola tabla, así que se eliminó. {said, select, yes {Lo que dijo pg_restore: {reason}. } other {}}Si el archivo es una exportación por inquilino (.ndjson), `backup restore` no la lee: es una exportación, no un respaldo, y su propio manifiesto lo declara con `restaurable: false`.',
+  'error.VALIDATION_ERROR.backup.restore_cut_short':
+    'pg_restore no terminó, así que "{database}" tenía sólo una parte del respaldo y se eliminó. Cómo terminó: {reason}. El archivo del respaldo no se tocó: vuelve a intentarlo, y si termina igual usa otro respaldo.',
+  'error.VALIDATION_ERROR.backup.restore_not_whole':
+    'La restauración en "{database}" no quedó completa: {reason}. La base se conservó sólo para que se pueda copiar lo que sí salió: no apuntes el programa a ella. Para volver a intentarlo, bórrala o da otro nombre.',
+  'platform.backup.restore.incomplete':
+    '{counted, select, yes {la base restaurada tiene {missing}} other {una parte del respaldo no entró}}{said, select, yes {. pg_restore dijo: {errors}} other {}}',
+  'platform.backup.restore.missing.tables': '{restored} de {expected} tablas',
+  'platform.backup.restore.missing.policies': '{restored} de {expected} políticas de aislamiento',
+  'platform.backup.restore.missing.keys': '{restored} de {expected} llaves (primarias, únicas y foráneas)',
+  'platform.backup.restore.missing.checks': '{restored} de {expected} restricciones CHECK',
+  'platform.backup.restore.missing.triggers': '{restored} de {expected} disparadores',
   'platform.backup.role.unreadable': 'no se pudo leer el rol actual',
   'platform.backup.role.superuser': 'superusuario',
   'platform.backup.role.limited':
@@ -793,7 +804,6 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.backup.ended.silent':
     'terminó con código {code, select, unknown {desconocido} other {{code}}} y sin decir nada por stderr',
   'platform.backup.verify.reviewed': 'restaurado y revisado: {entities} entidad(es), {findings} hallazgo(s)',
-  'platform.backup.verify.could_not_restore': 'no se pudo restaurar',
   'platform.backup.verify.entry_unbalanced': 'débitos {debits} ≠ créditos {credits} en un asiento POSTEADO',
   'platform.backup.verify.balance_apart':
     'saldo materializado {stored} ≠ suma de líneas posteadas {posted} (periodo {period})',
@@ -7670,6 +7680,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.backup.list.intact_yes': 'sí',
   'platform.backup.list.never_verified': 'nunca',
   'platform.backup.list.verified_on': '{date} ({findings, plural, one {# hallazgo} other {# hallazgos}})',
+  'platform.backup.list.verify_failed': 'NO restauró ({date})',
   'platform.backup.list.export_not_verified': 'n/a (exportación, no restaurable)',
   'platform.backup.verify.not_found': 'No se encontró el respaldo {file}',
   'platform.backup.verify.hash_ok': 'hash y manifiesto cuadran',
@@ -7678,6 +7689,13 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.backup.verify.repeat_with_restore': 'Un respaldo no probado no es un respaldo: repite con --restore.',
   'platform.backup.verify.restored': 'restauró en una base de usar y tirar',
   'platform.backup.verify.not_restored': 'NO restauró',
+  'platform.backup.restore.not_compared':
+    'Ni el manifiesto ni el archivo dicen cuántos de éstos lleva el respaldo, así que no se compararon: {kinds}.',
+  'platform.backup.contents.tables': 'tablas',
+  'platform.backup.contents.policies': 'políticas de aislamiento',
+  'platform.backup.contents.keys': 'llaves primarias, únicas y foráneas',
+  'platform.backup.contents.checks': 'restricciones CHECK',
+  'platform.backup.contents.triggers': 'disparadores',
   'platform.backup.verify.counts':
     '{entities, plural, one {# entidad revisada} other {# entidades revisadas}} · {findings, plural, one {# hallazgo} other {# hallazgos}}',
   'platform.backup.restore.retry_restores': 'un reintento vuelve a restaurar sobre lo ya restaurado',
