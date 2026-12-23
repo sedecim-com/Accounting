@@ -15225,6 +15225,36 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   // ==== MNE-001-975: what a folder's ./.env may set ====
   'config.env_file.not_taken':
     '{file}: no se toma {variables}. Una variable que cambia cómo cargan los programas va en tu shell o en ~/.mnemosine/.env, no en el .env de una carpeta.',
+  'config.env_file.unapproved':
+    '{file}: no se toman sus ajustes, porque no has aprobado ese archivo con su contenido actual. Para ver qué define y aprobarlo, corre `{command}` en esa carpeta.',
+  'config.env_file.not_written': '{file} no está aprobado, así que no se escribió nada en él. Apruébalo con `{command}` y repite.',
+  'help.config.description': 'Los ajustes de la carpeta en la que trabajas',
+  'help.config.approve.description':
+    'Aprueba, sólo para ti, el .env de esta carpeta, para que se tomen sus ajustes (como direnv allow)',
+  'help.config.approve.footer':
+    'Muestra la ruta del archivo y los nombres de las variables que define, nunca un valor, y pregunta.\n' +
+    'La aprobación es para ese archivo con ese contenido: cuando cambia, vuelve a pedirla. El .env de la\n' +
+    'carpeta donde está instalado mnemosine, y tu propio ~/.mnemosine/.env, no necesitan aprobación.\n' +
+    'Sin terminal necesita --yes. Para retirar todas las aprobaciones, borra ~/.mnemosine/project-approvals.json.\n' +
+    'Ejemplos:\n' +
+    '  Mira qué define el .env de esta carpeta, y apruébalo:\n' +
+    '    mnemosine config approve\n' +
+    '  Lo mismo para un trabajo programado, con la cuenta que lo corre y ya leído el archivo:\n' +
+    '    mnemosine config approve --yes',
+  'config.approve.absent': 'No existe {file}: no hay nada que aprobar.',
+  'config.approve.unreadable': '{file} no se puede leer como archivo, así que no se puede aprobar.',
+  'config.approve.already_own': '{file} es el tuyo: no hay nada que aprobar.',
+  'config.approve.already_installation': '{file} es el de la carpeta donde está instalado mnemosine: no hay nada que aprobar.',
+  'config.approve.already_approved': '{file} ya está aprobado con este contenido.',
+  'config.approve.names': 'Define: {names}',
+  'config.approve.no_names': 'No define ninguna variable.',
+  'config.approve.never_taken':
+    'No se toman ni con aprobación: {names}. Una variable que cambia cómo cargan los programas va en tu shell o en ~/.mnemosine/.env.',
+  'config.approve.scope':
+    'Sus ajustes pueden elegir la base de datos, la bóveda, el proveedor de modelo y las direcciones a las que llama el programa cuando trabajas en esta carpeta. Apruébalo sólo si sabes quién lo escribió.',
+  'config.approve.confirm': '¿Tomar los ajustes de este archivo de aquí en adelante?',
+  'config.approve.no_terminal': 'No hay terminal donde confirmar. Lee el archivo y repite con --yes. No se aprobó nada.',
+  'config.approve.done': 'Aprobado para ti: {file}, con este contenido. Cuando cambie, vuelve a pedir aprobación.',
   'provider.folder_url.refused':
     'Proveedor {name}: {variable} en {file} lleva a {host}, y {credential} no viene de ese archivo, así que no se envió nada. Si se lo confías a {host}, corre: {command}. Otro host pide otra aprobación.',
   'provider.folder_url.credential.anthropic': 'tu sesión de Anthropic',

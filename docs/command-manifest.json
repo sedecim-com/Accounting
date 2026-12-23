@@ -3078,6 +3078,20 @@
       "output": {"formats":[],"file":false}
     },
     {
+      "path": "config approve",
+      "aliases": ["aprobar"],
+      "risk": "escritura",
+      "agent": false,
+      "draft_only": false,
+      "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"local-only","file_inputs":[],"file_outputs":[],"interactive":false,"long_running":false},
+      "arguments": [],
+      "options": [
+        {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
+      ],
+      "output": {"formats":[],"file":false}
+    },
+    {
       "path": "credit-note apply",
       "aliases": ["aplicar"],
       "risk": "escritura",

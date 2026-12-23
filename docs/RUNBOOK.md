@@ -213,9 +213,16 @@ Cada secreto es un archivo cifrado (AES-256-GCM, modo 600) en `VAULT_DIR`, y la 
 
 ## Dónde vive el `.env`
 
-El CLI carga `./.env` y, después, `~/.mnemosine/.env` (`src/config/env-file.ts`); **`./.env` gana** si ambos definen la variable. `mnemosine init` (cualquier sección que escriba: infraestructura, identidad o IA) usa el que ya exista; si no hay ninguno, pregunta (por omisión `./.env` dentro de un checkout, `~/.mnemosine/.env` fuera de uno), y sin terminal aplica esa misma regla y dice cuál eligió. El archivo queda en modo 600 y `~/.mnemosine/` en 700, aunque ya existieran más abiertos.
+El CLI, la API y los guiones cargan `./.env` y, después, `~/.mnemosine/.env` (`src/config/env-file.ts`); **`./.env` gana** si ambos definen la variable. El `./.env` se toma en dos casos (MNE-001-975):
 
-La llave de un proveedor que tecleas en `mnemosine init --section ai` es tuya y va siempre a `~/.mnemosine/.env`, aunque exista `./.env`: una llave en `./.env` le sirve a todo el que corre mnemosine en esa carpeta. Si `./.env` define esa variable vacía (como la trae `.env.example`), init borra esa línea, porque taparía tu llave; si la define con valor, la deja y te avisa que en esa carpeta gana.
+- **La carpeta es la de la instalación**: el checkout o el paquete donde vive el programa que corre, por su ruta real. No hay nada que hacer. Es el caso de `~/mnemosine` con su `.env`, de la CI, de un worktree y de la imagen de Docker.
+- **Aprobaste ese archivo**, con `mnemosine config approve` corrido en la carpeta, como `direnv allow` con un `.envrc`. Muestra la ruta y los nombres de las variables, nunca un valor, y pregunta. La aprobación es sólo tuya y para ese contenido: si el archivo cambia, vuelve a pedirla.
+
+En cualquier otra carpeta el `./.env` no da nada: un renglón en stderr nombra el archivo y el comando, y el programa sigue con tu shell y tu `~/.mnemosine/.env`. Para un servicio o un trabajo programado que corre en otra carpeta, lee el archivo y corre ahí una vez `mnemosine config approve --yes`, con la cuenta que lo corre; o pasa los ajustes al `~/.mnemosine/.env` de esa cuenta. Las aprobaciones se guardan como un hash en `~/.mnemosine/project-approvals.json`, junto con las de `mnemosine providers approve`: borrar ese archivo las retira todas.
+
+`mnemosine init` (cualquier sección que escriba: infraestructura, identidad o IA) usa el que ya se tome; si no hay ninguno, pregunta (por omisión `./.env` en el checkout de la instalación, `~/.mnemosine/.env` en cualquier otra carpeta), y sin terminal aplica esa misma regla y dice cuál eligió. El `./.env` que init crea queda aprobado, y uno aprobado lo sigue estando después de que init lo edita. Uno sin aprobar no lo lee ni lo escribe: usa `~/.mnemosine/.env`. El archivo queda en modo 600 y `~/.mnemosine/` en 700, aunque ya existieran más abiertos.
+
+La llave de un proveedor que tecleas en `mnemosine init --section ai` es tuya y va siempre a `~/.mnemosine/.env`, aunque exista `./.env`: una llave en `./.env` le sirve a todo el que corre mnemosine en esa carpeta. Si un `./.env` que se toma define esa variable vacía (como la trae `.env.example`), init borra esa línea, porque taparía tu llave; si la define con valor, la deja y te avisa que en esa carpeta gana.
 
 ## El orden del texto de la base
 

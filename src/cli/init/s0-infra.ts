@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { checkDatabase, checkMigrations, checkEncryptionKey } from '../../ai/doctor-service.js';
 import type { CheckIdentity, CheckResult } from '../../ai/doctor-service.js';
 import { query, enterTenant, currentTenant } from '../../database/connection.js';
-import { findEnvFile, userEnvPath } from '../../config/env-file.js';
+import { findEnvFile, isInstallation, userEnvPath, writeEnvFile, type EnvFileOptions } from '../../config/env-file.js';
 import { t } from '../../i18n/index.js';
 import type { SectionContext, SectionStatus, SetupSection } from './section.js';
 
@@ -33,19 +33,28 @@ export const RLS_CONTEXT: CheckIdentity = {
  * Writes/updates a variable in .env without touching the rest of the file.
  * The file ends up 0600 even when it already existed with looser permissions
  * (`mode` on writeFileSync only applies at creation); `warn` reports that.
+ * A folder's file stays approved when it was (writeEnvFile); one that nobody
+ * approved is refused, not written.
  */
-export function upsertEnvVar(envPath: string, key: string, value: string, warn?: (msg: string) => void): void {
-  let content = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf-8') : '';
-  const line = `${key}=${value}`;
-  const re = new RegExp(`^${key}=.*$`, 'm');
-  if (re.test(content)) {
-    content = content.replace(re, line);
-  } else {
-    if (content && !content.endsWith('\n')) content += '\n';
-    content += line + '\n';
-  }
+export function upsertEnvVar(
+  envPath: string,
+  key: string,
+  value: string,
+  warn?: (msg: string) => void,
+  options: EnvFileOptions = {}
+): void {
   // 600: the .env carries secrets and must not be readable by other users.
-  fs.writeFileSync(envPath, content, { mode: 0o600 });
+  const written = writeEnvFile(
+    envPath,
+    (content) => {
+      const line = `${key}=${value}`;
+      const re = new RegExp(`^${key}=.*$`, 'm');
+      if (re.test(content)) return content.replace(re, line);
+      return `${content}${content && !content.endsWith('\n') ? '\n' : ''}${line}\n`;
+    },
+    options
+  );
+  if (!written) throw new Error(t('config.env_file.not_written', { file: envPath, command: 'mnemosine config approve' }));
   const mode = fs.statSync(envPath).mode & 0o777;
   if (mode !== 0o600) {
     fs.chmodSync(envPath, 0o600);
@@ -59,9 +68,9 @@ export function readEnvVar(envPath: string, key: string): string | null {
   return m ? m[1].trim() : null;
 }
 
-/** The `.env` in use (./.env, else ~/.mnemosine/.env); ./.env when none exists yet. */
-export function activeEnvPath(cwd: string, home?: string): string {
-  return findEnvFile(cwd, home) ?? path.join(cwd, '.env');
+/** The `.env` in use: ./.env when it is taken, else the person's own, whether it exists yet or not. */
+export function activeEnvPath(cwd: string, options: EnvFileOptions = {}): string {
+  return findEnvFile(cwd, options) ?? userEnvPath(options.home);
 }
 
 /**
@@ -69,22 +78,27 @@ export function activeEnvPath(cwd: string, home?: string): string {
  * key) touches. An existing .env is never second-guessed. When none exists the
  * choice is made out loud, because the file holds secrets and creating it in
  * whatever directory the command ran from, unannounced, scatters them. With a
- * terminal it asks, defaulting to ./.env only inside a repository checkout
- * (it ships .env.example); without one it applies the same rule. Anywhere else
- * the per-user ~/.mnemosine/.env is used. The per-user directory is 0700.
+ * terminal it asks, defaulting to ./.env only inside the checkout this program
+ * runs from (it ships .env.example); without one it applies the same rule.
+ * Anywhere else the per-user ~/.mnemosine/.env is used, and also, with nothing
+ * to ask, when the folder has a ./.env that nobody approved: that one is not
+ * written to. The per-user directory is 0700.
  */
-export async function resolveEnvTarget(ctx: SectionContext, cwd: string, home?: string): Promise<string> {
-  const existing = findEnvFile(cwd, home);
+export async function resolveEnvTarget(ctx: SectionContext, cwd: string, options: EnvFileOptions = {}): Promise<string> {
+  const { home } = options;
+  const existing = findEnvFile(cwd, options);
   const userFile = userEnvPath(home);
   if (existing) {
     if (existing === userFile) fs.chmodSync(path.dirname(userFile), 0o700);
     return existing;
   }
   const local = path.join(cwd, '.env');
-  const inCheckout = fs.existsSync(path.join(cwd, '.env.example'));
+  const inCheckout = checkoutExample(cwd, options) !== null;
   const interactive = ctx.rl !== null;
-  let useLocal = inCheckout;
-  if (interactive) {
+  // Nothing is taken from ./.env here, so if something is there it was not approved.
+  const localExists = fs.lstatSync(local, { throwIfNoEntry: false }) !== undefined;
+  let useLocal = inCheckout && !localExists;
+  if (interactive && !localExists) {
     const here = `  ${t('init.infra.no_env')} ${t('init.infra.here')}`;
     const user = t('init.infra.user_dir');
     ctx.print(`${here} ${local}`);
@@ -102,8 +116,16 @@ export async function resolveEnvTarget(ctx: SectionContext, cwd: string, home?: 
   return target;
 }
 
+/** The .env.example a new .env starts from: the one of the checkout this program runs from, never another folder's. */
+function checkoutExample(cwd: string, options: EnvFileOptions): string | null {
+  const example = path.join(cwd, '.env.example');
+  return isInstallation(cwd, options.installation) && fs.existsSync(example) ? example : null;
+}
+
 export interface InfraDeps {
   cwd?: string;
+  /** The checkout the program runs from; default its own. Injectable in tests. */
+  installation?: string;
   /** Home directory for ~/.mnemosine/.env; default os.homedir(). Injectable in tests. */
   home?: string;
   /** Injectable in tests so real migrations do not run. */
@@ -123,9 +145,12 @@ export class InfraSection implements SetupSection {
   private get cwd(): string {
     return this.deps.cwd ?? process.cwd();
   }
+  private get envOptions(): EnvFileOptions {
+    return { home: this.deps.home, installation: this.deps.installation };
+  }
   private chosenEnvPath?: string;
   private get envPath(): string {
-    return this.chosenEnvPath ?? activeEnvPath(this.cwd, this.deps.home);
+    return this.chosenEnvPath ?? activeEnvPath(this.cwd, this.envOptions);
   }
 
   async status(): Promise<SectionStatus> {
@@ -201,25 +226,19 @@ export class InfraSection implements SetupSection {
 
   async configure(ctx: SectionContext): Promise<void> {
     // 1. .env from the example if it does not exist
-    const existed = findEnvFile(this.cwd, this.deps.home) !== null;
-    this.chosenEnvPath = await resolveEnvTarget(ctx, this.cwd, this.deps.home);
+    const existed = findEnvFile(this.cwd, this.envOptions) !== null;
+    this.chosenEnvPath = await resolveEnvTarget(ctx, this.cwd, this.envOptions);
     if (!existed) {
-      const example = path.join(this.cwd, '.env.example');
-      if (fs.existsSync(example)) {
-        fs.copyFileSync(example, this.envPath);
-        fs.chmodSync(this.envPath, 0o600);
-        ctx.print(`  ${t('init.infra.created_from_example', { path: this.envPath })}`);
-      } else {
-        fs.writeFileSync(this.envPath, '', { mode: 0o600 });
-        ctx.print(`  ${t('init.infra.created_empty', { path: this.envPath })}`);
-      }
+      const example = checkoutExample(this.cwd, this.envOptions);
+      writeEnvFile(this.envPath, () => (example ? fs.readFileSync(example, 'utf-8') : ''), this.envOptions);
+      ctx.print(`  ${t(example ? 'init.infra.created_from_example' : 'init.infra.created_empty', { path: this.envPath })}`);
     }
 
     // 2. Encryption key: the example default is nominal encryption.
     const current = process.env.ENCRYPTION_KEY ?? readEnvVar(this.envPath, 'ENCRYPTION_KEY');
     if (!current || /^0+$/.test(current) || current.length !== 64) {
       const key = (this.deps.randomKey ?? defaultRandomKey)();
-      upsertEnvVar(this.envPath, 'ENCRYPTION_KEY', key, ctx.print);
+      upsertEnvVar(this.envPath, 'ENCRYPTION_KEY', key, ctx.print, this.envOptions);
       process.env.ENCRYPTION_KEY = key;
       ctx.print(`  ${t('init.infra.key_generated')}`);
     }
@@ -233,7 +252,7 @@ export class InfraSection implements SetupSection {
         readEnvVar(this.envPath, 'DATABASE_URL') ?? undefined
       );
       if (url) {
-        upsertEnvVar(this.envPath, 'DATABASE_URL', url, ctx.print);
+        upsertEnvVar(this.envPath, 'DATABASE_URL', url, ctx.print, this.envOptions);
         process.env.DATABASE_URL = url;
         ctx.print(`  ${t('init.infra.database_url_saved')}`);
       } else {

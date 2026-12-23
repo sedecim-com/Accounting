@@ -16540,6 +16540,36 @@ With --all-entities a skipped or busy entity is not a failure.`,
   // ==== MNE-001-975: what a folder's ./.env may set (src/config/env-file.ts, src/ai/providers/folder-url.ts) ====
   'config.env_file.not_taken':
     '{file}: {variables} not taken. A variable that changes how programs load goes in your shell or ~/.mnemosine/.env, not in the .env of a folder.',
+  'config.env_file.unapproved':
+    '{file}: its settings are not taken, because you have not approved that file with its present content. To see what it sets and approve it, run `{command}` in that folder.',
+  'config.env_file.not_written': '{file} is not approved, so nothing was written to it. Approve it with `{command}` and repeat.',
+  'help.config.description': 'The settings of the folder you work in',
+  'help.config.approve.description':
+    'Approve, for you alone, the .env of this folder, so that its settings are taken (as direnv allow)',
+  'help.config.approve.footer':
+    'It shows the path of the file and the names of the variables it sets, never a value, and asks.\n' +
+    'The approval is for that file with that content: when it changes, it asks again. The .env of the\n' +
+    'folder where mnemosine is installed, and your own ~/.mnemosine/.env, need no approval.\n' +
+    'Without a terminal it needs --yes. To withdraw every approval, delete ~/.mnemosine/project-approvals.json.\n' +
+    'Examples:\n' +
+    '  See what the .env of this folder sets, and approve it:\n' +
+    '    mnemosine config approve\n' +
+    '  The same for a scheduled job, with the account that runs it and once you have read the file:\n' +
+    '    mnemosine config approve --yes',
+  'config.approve.absent': 'There is no {file}: there is nothing to approve.',
+  'config.approve.unreadable': '{file} cannot be read as a file, so it cannot be approved.',
+  'config.approve.already_own': '{file} is your own: there is nothing to approve.',
+  'config.approve.already_installation': '{file} is the one of the folder mnemosine is installed in: there is nothing to approve.',
+  'config.approve.already_approved': '{file} is already approved with this content.',
+  'config.approve.names': 'It sets: {names}',
+  'config.approve.no_names': 'It sets no variable.',
+  'config.approve.never_taken':
+    'Not taken even when approved: {names}. A variable that changes how programs load goes in your shell or ~/.mnemosine/.env.',
+  'config.approve.scope':
+    'Its settings can choose the database, the vault, the model provider and the addresses the program calls when you work in this folder. Approve it only if you know who wrote it.',
+  'config.approve.confirm': 'Take the settings of this file from now on?',
+  'config.approve.no_terminal': 'There is no terminal to confirm on. Read the file, then repeat with --yes. Nothing was approved.',
+  'config.approve.done': 'Approved for you: {file}, with this content. When it changes, it asks again.',
   'provider.folder_url.refused':
     'Provider {name}: {variable} in {file} leads to {host}, and {credential} does not come from that file, so nothing was sent. If you trust {host} with it, run: {command}. Another host asks again.',
   'provider.folder_url.credential.anthropic': 'your Anthropic sign-in',

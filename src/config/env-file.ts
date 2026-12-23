@@ -1,19 +1,24 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import dotenv from 'dotenv';
+import { approvalMaterial, isApproved, recordApprovals } from './project-approvals.js';
 
 // Where the CLI keeps its `.env`. Two places, in this order of precedence:
 //   1. ./.env            (a repository checkout, where .env is gitignored)
 //   2. ~/.mnemosine/.env (an installation with no checkout to write into)
-// Kept free of imports from src/config so `init` and the loader share one rule.
+// Imports nothing that reads the configuration, so `init` and the loader share one rule.
 //
 // SECURITY: ./.env belongs to the folder, not to the person who runs mnemosine
-// in it, so two things of it are treated apart from the person's own shell and
-// ~/.mnemosine/.env. Variables that change how programs load are not taken
-// (loadEnvFiles). The names it did supply are remembered (loadedFolderEnv), so
-// that a base URL it sets is not combined with a key from another source
-// without approval (src/ai/providers/folder-url.ts).
+// in it. It is taken when the folder is the installation the running program
+// lives in, or when the person approved that file with its content
+// (`mnemosine config approve`, project-approvals.ts); otherwise nothing of it is
+// read into the environment. Even then two things of it are treated apart from
+// the person's own shell and ~/.mnemosine/.env. Variables that change how
+// programs load are not taken (loadEnvFiles). The names it did supply are
+// remembered (loadedFolderEnv), so that a base URL it sets is not combined with
+// a key from another source without approval (src/ai/providers/folder-url.ts).
 
 /**
  * Names that change how a program loads: its libraries, start-up files or
@@ -33,23 +38,113 @@ export function userEnvPath(home: string = os.homedir()): string {
   return path.join(home, '.mnemosine', '.env');
 }
 
-/** The `.env` already in use, or null when none exists yet. */
-export function findEnvFile(cwd: string, home: string = os.homedir()): string | null {
-  for (const candidate of envFileCandidates(cwd, home)) {
-    if (fs.existsSync(candidate)) return candidate;
-  }
-  return null;
-}
-
 /** dotenv paths in precedence order: dotenv never overrides, so the first file wins. */
 export function envFileCandidates(cwd: string, home: string = os.homedir()): string[] {
   return [path.join(cwd, '.env'), userEnvPath(home)];
 }
 
+// ─── Which ./.env is taken ───
+
+/**
+ * The checkout or package this module runs from: two folders above src/config
+ * and above dist/config. What a folder says of itself (a package.json with this
+ * name, a copy of the tree) counts for nothing: the code that runs is elsewhere.
+ */
+const INSTALLATION = path.resolve(__dirname, '../..');
+
+export interface EnvFileOptions {
+  /** Default os.homedir(). */
+  home?: string;
+  /** Injectable in tests; default the installation the running code lives in. */
+  installation?: string;
+}
+
+/**
+ * `own` is the person's ~/.mnemosine/.env; `installation` and `approved` are the
+ * two a folder's file is taken for; `unapproved` is one that is not taken.
+ */
+export type EnvFileStanding = 'absent' | 'own' | 'installation' | 'approved' | 'unapproved';
+
+export function isInstallation(dir: string, installation: string = INSTALLATION): boolean {
+  return sameFile(dir, installation);
+}
+
+const materialOf = (file: string, content: Buffer): string =>
+  approvalMaterial('env-file', file, crypto.createHash('sha256').update(content).digest('hex'), '');
+
+/**
+ * What `file` is to this person and, when that was decided by its content, the
+ * content: whoever goes on to use it uses the bytes that were judged, never a
+ * second reading. A store of approvals that does not parse approves nothing.
+ */
+export function envFileStanding(
+  file: string,
+  options: EnvFileOptions = {}
+): { standing: EnvFileStanding; content: Buffer | null } {
+  // lstat: a link that leads nowhere is a file of the folder, not an absent one.
+  if (!fs.lstatSync(file, { throwIfNoEntry: false })) return { standing: 'absent', content: null };
+  if (sameFile(file, userEnvPath(options.home))) return { standing: 'own', content: null };
+  if (isInstallation(path.dirname(file), options.installation)) return { standing: 'installation', content: null };
+  try {
+    if (!fs.statSync(file).isFile()) return { standing: 'unapproved', content: null };
+    const content = fs.readFileSync(file);
+    return { standing: isApproved(materialOf(file, content), options.home) ? 'approved' : 'unapproved', content };
+  } catch {
+    return { standing: 'unapproved', content: null };
+  }
+}
+
+/** Records the approval of `file` with exactly this content, in place of any other content of it. */
+export function approveEnvFile(file: string, content: Buffer, home?: string): string {
+  return recordApprovals([{ material: materialOf(file, content), kind: 'env-file', file }], home);
+}
+
+/** The variables a content defines, as dotenv reads them. */
+export function envVariables(content: Buffer | string): Record<string, string> {
+  return dotenv.parse(content);
+}
+
+/** The variables of the folder's ./.env when it is a file that is taken, or null. */
+export function takenFolderEnv(cwd: string, options: EnvFileOptions = {}): Record<string, string> | null {
+  const file = envFileCandidates(cwd, options.home)[0];
+  const { standing, content } = envFileStanding(file, options);
+  if (standing === 'absent' || standing === 'unapproved') return null;
+  return content ? envVariables(content) : readEnv(file);
+}
+
+/** The `.env` in use: ./.env when it is taken, else the person's own; null when neither exists. */
+export function findEnvFile(cwd: string, options: EnvFileOptions = {}): string | null {
+  const [folderFile, ownFile] = envFileCandidates(cwd, options.home);
+  const { standing } = envFileStanding(folderFile, options);
+  if (standing !== 'absent' && standing !== 'unapproved') return folderFile;
+  return fs.existsSync(ownFile) ? ownFile : null;
+}
+
+/**
+ * Writes what `change` makes of a .env, 0600 when it creates it. A ./.env that
+ * was approved, or that this writing creates, stays approved with its new
+ * content: the person's own hand wrote it. One that is not approved is neither
+ * read nor written, and the answer is false.
+ */
+export function writeEnvFile(file: string, change: (content: string) => string, options: EnvFileOptions = {}): boolean {
+  const { standing, content } = envFileStanding(file, options);
+  if (standing === 'unapproved') return false;
+  const before = standing === 'absent' ? '' : (content ?? fs.readFileSync(file)).toString('utf-8');
+  const after = Buffer.from(change(before), 'utf-8');
+  // `wx`: what appeared since it was found absent is not this writing's to keep.
+  fs.writeFileSync(file, after, { mode: 0o600, flag: standing === 'absent' ? 'wx' : 'w' });
+  if (envFileStanding(file, options).standing === 'unapproved') approveEnvFile(file, after, options.home);
+  return true;
+}
+
+// ─── Loading ───
+
 /** What the folder's ./.env gave this process. */
 export interface FolderEnv {
-  /** The file, or null when there is none or it is the person's own ~/.mnemosine/.env. */
+  /** The file, or null when there is none, it is the person's own ~/.mnemosine/.env, or it was not taken. */
   readonly file: string | null;
+  /** The ./.env that exists and was not taken, for want of approval. */
+  readonly unapproved?: string | null;
   /** The variables whose value in the environment came from that file. */
   readonly names: ReadonlySet<string>;
   /** The loader variables it defines, left out of the environment. */
@@ -65,7 +160,8 @@ export function loadedFolderEnv(): FolderEnv {
 
 function sameFile(a: string, b: string): boolean {
   try {
-    return fs.realpathSync(a) === fs.realpathSync(b);
+    // native: on a disk that ignores case, the two spellings are one file.
+    return fs.realpathSync.native(a) === fs.realpathSync.native(b);
   } catch {
     return false;
   }
@@ -77,23 +173,27 @@ function overrides(env: NodeJS.ProcessEnv): boolean {
   return flag !== undefined && !['false', '0', 'no', 'off', ''].includes(flag.toLowerCase());
 }
 
+/** One file through dotenv. `quiet` is not cosmetic: dotenv prints a banner, and this binary's output is read by pipes. */
+function readEnv(file: string): Record<string, string> {
+  return dotenv.config({ path: [file], quiet: true, processEnv: {} }).parsed ?? {};
+}
+
 /**
  * Loads both files into `env`, as one dotenv.config call with the two paths
- * would, except for the loader variables of the folder's file. `quiet` is not
- * cosmetic: dotenv prints a banner, and this binary's output is read by pipes.
+ * would, except for a folder's file that is not taken and for the loader
+ * variables of one that is.
  */
 export function loadEnvFiles(
-  options: { cwd?: string; home?: string; env?: NodeJS.ProcessEnv } = {}
+  options: EnvFileOptions & { cwd?: string; env?: NodeJS.ProcessEnv } = {}
 ): FolderEnv {
   const env = options.env ?? process.env;
   const [folderFile, ownFile] = envFileCandidates(options.cwd ?? process.cwd(), options.home);
   const override = overrides(env);
-  const read = (file: string): Record<string, string> =>
-    dotenv.config({ path: [file], quiet: true, processEnv: {} }).parsed ?? {};
 
-  const isOwn = sameFile(folderFile, ownFile);
-  const folder = isOwn ? {} : read(folderFile);
-  const own = read(ownFile);
+  const { standing, content } = envFileStanding(folderFile, options);
+  const folder =
+    standing === 'installation' ? readEnv(folderFile) : standing === 'approved' && content ? envVariables(content) : {};
+  const own = readEnv(ownFile);
   const isSet = (name: string): boolean => !override && Object.prototype.hasOwnProperty.call(env, name);
   const loaders = Object.keys(folder).filter((name) => isLoaderVariable(name));
   // One the shell already sets keeps the shell's value, as any variable does: nothing to report.
@@ -111,6 +211,11 @@ export function loadEnvFiles(
   put(folder, (name) => names.add(name));
   put(own, (name) => names.delete(name));
 
-  loaded = { file: !isOwn && fs.existsSync(folderFile) ? folderFile : null, names, notTaken };
+  loaded = {
+    file: standing === 'installation' || standing === 'approved' ? folderFile : null,
+    unapproved: standing === 'unapproved' ? folderFile : null,
+    names,
+    notTaken,
+  };
   return loaded;
 }
