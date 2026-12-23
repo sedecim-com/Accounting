@@ -360,7 +360,7 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   // MNE-001-874: the ties between the statements.
   'tie-out': { check: 'verificar' },
   obligation: { list: 'listar' },
-  draft: { list: 'listar', show: 'ver' },
+  draft: { list: 'listar', show: 'ver', approve: 'aprobar', reject: 'rechazar' },
   subscription: { delivery: 'entrega' },
   // F05b: los tres sustantivos del cotejo. `match` es OBJETO aquí (el cotejo),
   // no acto: el verbo `cotejar` sigue reservado para `bank transaction match`.

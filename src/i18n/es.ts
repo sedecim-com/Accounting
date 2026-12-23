@@ -15088,4 +15088,54 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'draft.show.model': 'modelo:',
   'draft.show.notes': 'notas de la revisión:',
   'draft.show.hash': 'hash de lo que se aprobaría:',
+  'help.draft.argument.ids': 'id de un borrador, como lo da `draft list`; pueden ser varios',
+  'help.draft.approve.description':
+    'Aprueba borradores por id y los CONTABILIZA, cada uno atado al hash de lo que viste; con --query sólo lista lo que aprobaría',
+  'help.draft.approve.option.hash': 'hash del borrador, como lo dio `draft show`: uno por id, en el mismo orden (repetible)',
+  'help.draft.approve.option.query': 'sólo lista los borradores pendientes que coinciden, con su hash: vendor=<nombre o RFC>, confidence>=<n>, amount<=<n>',
+  'help.draft.approve.footer':
+    'Ejemplos:\n' +
+    '  Aprobar lo que enseñó `draft show`, con su hash; no contabiliza nada si el borrador cambió después:\n' +
+    '    mnemosine draft approve 11111111-1111-4111-8111-111111111111 --hash e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 --yes\n' +
+    '  Listar lo que se podría aprobar, sin aprobar nada:\n' +
+    '    mnemosine draft approve --query "vendor=RENTAS SA confidence>=0.9" --dry-run',
+  'help.draft.reject.description': 'Rechaza borradores por id con un motivo, que queda guardado; nada llega al mayor',
+  'help.draft.reject.footer':
+    'Ejemplo:\n' +
+    '  Rechazar un borrador:\n' +
+    '    mnemosine draft reject 11111111-1111-4111-8111-111111111111 --reason "It belongs to July"',
+  'draft.show.approve_with': 'Para aprobarlo y contabilizarlo: mnemosine draft approve {id} --hash {hash} --yes',
+  'draft.show.in_the_menu': 'Este borrador lo propuso un motor del sistema: se aprueba en el menú de `mnemosine review`.',
+  'draft.menu_only': 'El borrador {id} lo propuso un motor del sistema ({producer}), y sólo se aprueba o se rechaza en el menú de `mnemosine review`. No se escribió nada.',
+  'draft.vendor_to_register':
+    'Aprobar el borrador {id} daría de alta al proveedor {name} (RFC {rfc}), y ese sí sólo se da en el menú de `mnemosine review`. Este borrador no se contabilizó.',
+  'draft.approve.needs_ids': 'Di qué borradores aprobar: mnemosine draft approve <id> --hash <hash> --yes. Para listar candidatos usa --query.',
+  'draft.approve.hash_malformed': '--hash lleva los 64 caracteres hexadecimales que imprime `draft show`, y llegó «{value}».',
+  'draft.approve.hash_count':
+    'Se {ids, plural, one {nombró # borrador} other {nombraron # borradores}} con {hashes, plural, one {# hash} other {# hashes}}: da un --hash por id, en el mismo orden, como los imprimió `draft show`.',
+  'draft.approve.needs_yes': 'Aprobar contabiliza en el mayor: agrega --yes, o --dry-run para sólo comprobar.',
+  'draft.approve.key_unneeded':
+    '--idempotency-key no hacía falta: cada aprobación va atada al hash de lo revisado, y el estado del borrador rechaza una repetición.',
+  'draft.approve.query_only_lists': '--query sólo lista: no lleva ids, ni --hash, ni --yes. Lo que revisaste se aprueba por su id y su hash.',
+  'draft.approve.query_unreadable':
+    'La consulta «{query}» no se entiende. Usa vendor=<nombre o RFC>, y confidence o amount con =, >= o <=; por ejemplo: vendor=RENTAS SA confidence>=0.9',
+  'draft.approve.query_total':
+    '{count, plural, one {# borrador} other {# borradores}} por {total} en total. No se aprobó nada: lee cada uno con `draft show` y apruébalo por su id y su hash.',
+  'draft.approve.query_menu_only':
+    '{count, plural, one {Otro # coincide, y lo propuso} other {Otros # coinciden, y los propuso}} un motor del sistema: {count, plural, one {está} other {están}} en `mnemosine review`.',
+  'draft.approve.invalid': 'El borrador {id} no se puede contabilizar como está:\n- {errors}',
+  'draft.approve.dry_run': 'Ensayo: {count, plural, one {el borrador sigue} other {los # borradores siguen}} como lo viste, y no se contabilizó nada. Lo que pide un CFDI (su proveedor, sus importes) sólo se comprueba al contabilizar.',
+  'draft.approve.done': '{count, plural, one {# póliza contabilizada} other {# pólizas contabilizadas}} a nombre de {email}.',
+  'draft.approve.stopped': 'Se detuvo en el borrador {id}: se contabilizaron {posted} de {count}. Los demás siguen pendientes.',
+  'draft.reject.dry_run': 'Ensayo: se {count, plural, one {rechazaría # borrador} other {rechazarían # borradores}}; no se escribió nada.',
+  'draft.reject.done': '{count, plural, one {# borrador rechazado} other {# borradores rechazados}} por {email}.',
+  // src/ai/draft-service.ts: what stops the approval of a draft, by any door.
+  'error.RESOURCE_NOT_FOUND.draft': 'El borrador {id} no existe en esta entidad',
+  'error.RESOURCE_NOT_FOUND.draft.none_pending': 'No hay borrador pendiente con id {id} en esta entidad',
+  'error.RESOURCE_ALREADY_EXISTS.draft.already_reviewed': 'El borrador ya estaba {status, select, approved {aprobado} other {rechazado}}',
+  'error.RESOURCE_ALREADY_EXISTS.draft.changed_after_review': 'El contenido del borrador cambió después de la revisión; la aprobación se invalida',
+  'error.RESOURCE_ALREADY_EXISTS.draft.correction_on_another_version':
+    'El contenido del borrador cambió después de la revisión; la corrección partía de otra versión y se invalida',
+  'error.VALIDATION_ERROR.draft.correction_changes_nothing': 'La corrección no cambia nada; aprueba el borrador como se propuso',
+  'error.RESOURCE_ALREADY_EXISTS.draft.changed_status': 'El borrador {id} cambió de estado durante la aprobación; todo se revirtió',
 };

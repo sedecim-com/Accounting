@@ -131,6 +131,26 @@ Cuatro cosas que hay que saber antes de tocarlas:
 - **`r` pide el motivo.** Escríbelo bien: queda guardado y es lo que vas a leer dentro de tres meses cuando alguien pregunte por qué ese CFDI no está en el mayor.
 - **Apruebas lo que viste, no una fila.** El sistema calcula la huella del contenido que se te mostró y la vuelve a comprobar al aprobar. Si el borrador cambió entremedias, la aprobación se aborta en vez de postear algo distinto de lo que juzgaste.
 
+### Aprobar o rechazar por id
+
+Lo mismo que hace el menú, para quien ya leyó el borrador o lo hace desde un script:
+
+```bash
+mnemosine draft show <id>                                    # léelo; al pie va su hash
+mnemosine draft approve <id> --hash <hash> --yes             # lo contabiliza
+mnemosine draft reject <id> --reason "Va en julio"           # lo rechaza, con su motivo
+mnemosine draft approve --query "vendor=RENTAS SA confidence>=0.9" --dry-run   # sólo lista
+```
+
+- **El hash es tu sí a lo que leíste.** `draft approve` lo exige: uno por id, en el mismo orden. Si el borrador cambió después de que lo viste, sale con código 6 y no contabiliza nada; vuelve a leerlo con `draft show`.
+- **Aprobar contabiliza**, con las mismas comprobaciones y a nombre de la misma persona que en `review`: tu sesión, o el correo de `--user`. Aprobar dos veces deja una sola póliza.
+- **Con varios ids** se comprueban todos antes de contabilizar el primero. Si uno falla al contabilizarse, los anteriores quedan contabilizados, el comando los imprime y dice en cuál se detuvo.
+- **`--query` sólo lista** los pendientes que coinciden, con su total y su hash: `vendor=` (nombre o RFC del emisor), `confidence` y `amount`, con `=`, `>=` o `<=`. No lleva ids, ni `--hash`, ni `--yes`.
+- **Dos clases de borrador se quedan en `review`** y aquí se niegan con código 11: los que propone un motor del sistema (cierre, nómina, bajas de activo, conciliación) y el que daría de alta a un proveedor, porque ese sí se contesta en el menú.
+- **El agente no puede** correr ninguno de los dos.
+
+### Lo que revisa la aprobación
+
 Si el catálogo de cuentas cambió desde que se creó el borrador y ya no valida, `review` te lo dice con la lista de errores y lo deja pendiente en vez de tirarlo.
 
 **Un borrador que viene de un CFDI recibido crea la factura del proveedor al aprobarlo** (#318). La ingesta liga el borrador al pre-registro de ese CFDI —lo hace el sistema, no el modelo— y `review` te muestra el UUID, el emisor, el método de pago y el total de la factura que va a nacer. Al aprobar, en una sola transacción, nacen la factura (`bills`, con su `cfdi_uuid` y su saldo), la póliza —con la factura como origen, igual que la de `bill inbox run`— y el pre-registro queda en `completed`, así que la bandeja ya no lo vuelve a contabilizar. La huella que apruebas incluye también el CFDI. La aprobación revisa el CFDI y tu póliza, una cosa tras otra. Si alguna falla, se revierte entera, el borrador sigue pendiente y el mensaje nombra la primera que falló; corregida ésa, puede aparecer la siguiente. Éstos son los motivos, en el orden en que se revisan:
@@ -348,7 +368,7 @@ Esta lista existe para que no la descubras en un cierre.
 - **No conduce el cierre de mes.** Sabe qué periodo toca y qué le falta —incluidas las colas de la IA: borradores esperando revisión, que bloquean el cierre por cualquier puerta, preguntas sin contestar, operaciones encoladas— y te lo puede decir. Pero `mnemosine close` está declarado irreversible y por construcción no puede ser una herramienta suya. El cierre lo teclea una persona. Ver [[Manual-El-cierre-de-mes]].
 - **No aprende de tus rechazos.** Ya está dicho arriba: el ciclo de aprendizaje pasa por `question answer` y `memory teach`, no por el motivo del rechazo.
 - **`--continue` no le devuelve la memoria**, sólo te devuelve la transcripción a ti.
-- **`review` no filtra ni aprueba en lote.** Es una cola primero-en-entrar, completa y sin cota. Con 200 borradores son 200 decisiones a mano.
+- **Nadie aprueba en lote lo que no leyó.** `review` es una cola primero-en-entrar, completa y sin filtro. `draft approve` acepta varios ids, pero pide el hash de cada uno: con 200 borradores siguen siendo 200 lecturas.
 - **La pantalla de revisión no trae el comprobante al lado.** Hay que copiar el UUID y consultarlo aparte.
 - **`draft list` no filtra ni ordena por importe.** Enseña el total y lo da en JSON; el orden por materialidad lo pones tú fuera.
 - **No timbra, no cancela ante el SAT, no presenta declaraciones y no mueve dinero.** Nada de eso es una herramienta suya, ni puede serlo.

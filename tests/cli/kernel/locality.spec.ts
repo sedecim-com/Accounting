@@ -220,6 +220,9 @@ describe('the locality baseline', () => {
       // MNE-001-1259 (#1456): new leaves declare their locality. They read the database only.
       'draft list': local({ remote: 'server', file_outputs: ['output'] }),
       'draft show': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-1260: they only write the database, and --yes answers the confirmation of approve.
+      'draft approve': local({ remote: 'server', file_outputs: ['output'] }),
+      'draft reject': local({ remote: 'server', file_outputs: ['output'] }),
       // Decision review #1515 · they read and write the database only.
       'employee opening-ytd add': local({ remote: 'server', file_outputs: ['output'] }),
       'employee opening-ytd list': local({ remote: 'server', file_outputs: ['output'] }),

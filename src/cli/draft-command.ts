@@ -1,17 +1,26 @@
 import type { Command } from 'commander';
 import { Decimal } from 'decimal.js';
 import { bootstrapTenant, type AgentContext } from '../ai/context.js';
+import { onlyAPersonApproves } from '../ai/approval-policy.js';
 import {
+  approveDraft,
   canonicalDraftHash,
   deriveDraftAmount,
+  DraftValidationError,
   getDraft,
   listDrafts,
+  rejectDraft,
+  requirePending,
+  resolveReviewer,
+  validateDraftPayload,
   type DraftLine,
   type DraftRow,
 } from '../ai/draft-service.js';
 import { formatMoney } from '../i18n/format.js';
 import { t } from '../i18n/index.js';
 import { assetOfDisposalDraft } from '../services/assets/asset-disposal-link.js';
+import { vendorToRegister } from '../services/xml-ingestion/pre-registration-service.js';
+import { parseDraftQuery } from './draft-query.js';
 import type { Palette } from './palette.js';
 import {
   ExitCode,
@@ -19,13 +28,18 @@ import {
   declareRisk,
   describeCommand,
   exitCodeFor,
+  gateMutation,
   legible,
+  needsHuman,
   notFound,
+  optionByKey,
   printable,
   printableDeep,
   render,
+  requireExplicitEntity,
   resolveActiveEntity,
   usageError,
+  validationFailed,
   withContext,
   withOutput,
   withSelection,
@@ -39,6 +53,15 @@ import {
 // The drafts the agent and the engines leave for a person, by id: `list` is
 // the queue and `show` one of them whole, with the hash of what an approval
 // would post. `drafts` stays as it was, and `review` stays the menu.
+//
+// `approve` posts, through approveDraft and nothing else: a person names each
+// draft and the hash of what they saw. Every draft is checked before the
+// first one posts; each then posts in its own transaction, so a failure
+// halfway leaves the earlier ones posted, and they are printed. `reject`
+// closes a draft with its reason and posts nothing.
+//
+// What only the menu gives stays there: the draft of an engine
+// (MNE-001-1018) and the yes to registering a vendor (#318).
 //
 // The reasoning, the descriptions and what a CFDI says were written by a
 // model or by a third party: every format prints them through `printable`, so
@@ -58,9 +81,12 @@ interface CommonOpts {
   format?: string; json?: boolean; fields?: string | boolean; quiet?: boolean; output?: string;
 }
 interface ListOpts extends CommonOpts { status?: string[]; limit?: number; offset?: number; all?: boolean }
+interface ApproveOpts extends CommonOpts { hash?: string[]; query?: string; yes?: boolean; dryRun?: boolean; idempotencyKey?: string }
+interface RejectOpts extends CommonOpts { reason?: string; dryRun?: boolean }
 
 const STATUSES: ReadonlyArray<DraftRow['status']> = ['pending_review', 'approved', 'rejected'];
 const DEFAULT_LIMIT = 50;
+const HASH = /^[0-9a-f]{64}$/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** An amount of a line as it will post (2 decimals); a malformed one, as it was written. */
@@ -168,6 +194,39 @@ async function draftOf(ctx: AgentContext, id: string): Promise<DraftRow> {
   return draft;
 }
 
+/** A draft a person may review here: pending, unchanged since `hash` was read, and not one the menu keeps. */
+async function reviewable(ctx: AgentContext, id: string, hash?: string): Promise<DraftRow> {
+  const draft = await draftOf(ctx, id);
+  requirePending(draft, hash);
+  if (onlyAPersonApproves(draft.ai_model)) {
+    throw needsHuman({ key: 'draft.menu_only', params: { id: draft.id, producer: printable(draft.ai_model) } });
+  }
+  return draft;
+}
+
+const invalidDraft = (id: string, errors: string[]) =>
+  validationFailed({ key: 'draft.approve.invalid', params: { id, errors: errors.map(printable).join('\n- ') } }, { id, errors });
+
+/** A refusal of approveDraft, as this command says it. */
+function refusalOf(err: unknown, id: string): unknown {
+  if (err instanceof DraftValidationError) return invalidDraft(id, err.errors);
+  const vendor = vendorToRegister(err);
+  return vendor
+    ? needsHuman({ key: 'draft.vendor_to_register', params: { id, name: printable(vendor.name), rfc: printable(vendor.rfc) } })
+    : err;
+}
+
+/** Each id with the hash given for it, in the order they were typed. */
+function pairs(ids: string[], hashes: string[]): Array<{ id: string; hash: string }> {
+  if (ids.length === 0) throw usageError({ key: 'draft.approve.needs_ids' });
+  const malformed = hashes.find((h) => !HASH.test(h.trim()));
+  if (malformed !== undefined) throw usageError({ key: 'draft.approve.hash_malformed', params: { value: printable(malformed) } });
+  if (hashes.length !== ids.length) {
+    throw usageError({ key: 'draft.approve.hash_count', params: { ids: ids.length, hashes: hashes.length } });
+  }
+  return ids.map((id, i) => ({ id, hash: hashes[i].trim().toLowerCase() }));
+}
+
 export function registerDraftCommand(program: Command, deps: DraftCommandDeps): void {
   const note = (text: string): void => { process.stderr.write(deps.palette.dim(`${text}\n`)); };
   const run = async (fn: () => Promise<ExitCodeValue | void>): Promise<void> => {
@@ -181,6 +240,10 @@ export function registerDraftCommand(program: Command, deps: DraftCommandDeps): 
   const entityOf = async (opts: CommonOpts): Promise<AgentContext> => {
     bootstrapTenant(opts.tenant);
     return (await resolveActiveEntity({ entity: opts.entity }, { home: deps.home })).ctx;
+  };
+  const writingEntityOf = async (opts: CommonOpts): Promise<AgentContext> => {
+    bootstrapTenant(opts.tenant);
+    return requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
   };
 
   const family = describeCommand(program.command('draft').alias('borrador'), 'help.draft.description');
@@ -223,5 +286,112 @@ export function registerDraftCommand(program: Command, deps: DraftCommandDeps): 
       ...(draft.review_notes ? [`${c.dim(t('draft.show.notes'))} ${printable(draft.review_notes)}`] : []),
       `${c.dim(t('draft.show.hash'))} ${canonicalDraftHash(draft.payload, draft.origin)}`,
     ].join('\n')}\n`);
+    if (draft.status === 'pending_review') {
+      note(onlyAPersonApproves(draft.ai_model)
+        ? t('draft.show.in_the_menu')
+        : t('draft.show.approve_with', { id: draft.id, hash: canonicalDraftHash(draft.payload, draft.origin) }));
+    }
+  }));
+
+  // ---- draft approve -------------------------------------------------
+  const approve = describeCommand(family.command('approve').alias('aprobar'), 'help.draft.approve.description');
+  argumentByKey(approve, '[id...]', 'help.draft.argument.ids');
+  withOutput(withContext(approve));
+  optionByKey(approve, '--hash <hash>', 'help.draft.approve.option.hash', {
+    parser: (value, previous) => [...((previous as string[] | undefined) ?? []), value],
+  });
+  optionByKey(approve, '--query <expression>', 'help.draft.approve.option.query');
+  declareRisk(approve, {
+    risk: 'irreversible',
+    llave: { innecesaria: 'each approval is bound to the reviewed content (its hash), and the state of the draft refuses a repeat' },
+    agent: false,
+    remote: 'server',
+    fileOutputs: ['output'],
+    writes:
+      'journal_entries + journal_entry_lines POSTED, one entry per draft; ai_drafts.status; ' +
+      'bills or invoices + pre_registrations when the draft comes from a CFDI',
+  });
+  approve.addHelpText('after', () => `\n${t('help.draft.approve.footer')}\n`);
+
+  /** `--query`: the drafts it would approve, each with its hash. Never approves. */
+  const listMatching = async (expression: string, opts: ApproveOpts): Promise<void> => {
+    const matches = parseDraftQuery(expression);
+    const found = (await listDrafts(await entityOf(opts), 'pending_review')).filter(matches);
+    const here = found.filter((d) => !onlyAPersonApproves(d.ai_model));
+    render(here.map((d) => printableDeep({ ...summary(d), hash: canonicalDraftHash(d.payload, d.origin) })), {
+      ...opts, idField: 'id', numeric: ['lines', 'total', 'confidence'],
+    });
+    const total = here.reduce((acc, d) => acc.plus(deriveDraftAmount(d.payload) ?? 0), new Decimal(0));
+    note(t('draft.approve.query_total', { count: here.length, total: formatMoney(total.toFixed(2), { display: 'plain' }) }));
+    if (found.length > here.length) note(t('draft.approve.query_menu_only', { count: found.length - here.length }));
+  };
+
+  approve.action((ids: string[], opts: ApproveOpts, cmd: Command) => run(async () => {
+    const { dryRun } = gateMutation(cmd, opts as unknown as Record<string, unknown>);
+    if (opts.query !== undefined) {
+      if (ids.length > 0 || opts.hash?.length || opts.yes) throw usageError({ key: 'draft.approve.query_only_lists' });
+      return listMatching(opts.query, opts);
+    }
+    const seen = pairs(ids, opts.hash ?? []);
+    if (!dryRun && !opts.yes) throw usageError({ key: 'draft.approve.needs_yes' });
+    if (opts.idempotencyKey) note(t('draft.approve.key_unneeded'));
+    const ctx = await writingEntityOf(opts);
+    const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+
+    const drafts: Array<{ id: string; hash: string; total: string }> = [];
+    for (const { id, hash } of seen) {
+      const draft = await reviewable(ctx, id, hash);
+      const { errors } = await validateDraftPayload(ctx.entityId, draft.payload, { linkedToCfdi: Boolean(draft.origin) });
+      if (errors.length > 0) throw invalidDraft(draft.id, errors);
+      drafts.push({ id: draft.id, hash, total: deriveDraftAmount(draft.payload) ?? '' });
+    }
+    if (dryRun) {
+      render(drafts, { ...opts, idField: 'id', numeric: ['total'] });
+      note(t('draft.approve.dry_run', { count: drafts.length }));
+      return;
+    }
+
+    const posted: Row[] = [];
+    let failure: { id: string; error: unknown } | undefined;
+    for (const { id, hash, total } of drafts) {
+      try {
+        const { entryId, entryNumber } = await approveDraft(ctx, id, reviewer, undefined, hash);
+        posted.push({ id, entry_number: entryNumber, entry_id: entryId, total });
+      } catch (error) {
+        failure = { id, error };
+        break;
+      }
+    }
+    if (posted.length > 0) {
+      render(posted, { ...opts, idField: 'entry_number', numeric: ['total'] });
+      note(t('draft.approve.done', { count: posted.length, email: reviewer.email }));
+    }
+    if (failure) {
+      if (drafts.length > 1) note(t('draft.approve.stopped', { id: failure.id, posted: posted.length, count: drafts.length }));
+      throw refusalOf(failure.error, failure.id);
+    }
+  }));
+
+  // ---- draft reject --------------------------------------------------
+  const reject = describeCommand(family.command('reject').alias('rechazar'), 'help.draft.reject.description');
+  argumentByKey(reject, '<id...>', 'help.draft.argument.ids');
+  withOutput(withContext(reject));
+  optionByKey(reject, '--dry-run', 'cli.flag.dry_run');
+  declareRisk(reject, {
+    risk: 'escritura', agent: false, remote: 'server', fileOutputs: ['output'],
+    writes: 'ai_drafts.status → rejected, with the reason and who rejected it',
+  });
+  reject.addHelpText('after', () => `\n${t('help.draft.reject.footer')}\n`);
+  reject.action((ids: string[], opts: RejectOpts, cmd: Command) => run(async () => {
+    const { dryRun, reason } = gateMutation(cmd, opts as unknown as Record<string, unknown>);
+    const why = reason?.trim() ?? '';
+    if (!dryRun && !why) throw usageError({ key: 'cli.risk.undo_needs_reason', params: { command: 'reject' } });
+    const ctx = await writingEntityOf(opts);
+    const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+    const drafts: DraftRow[] = [];
+    for (const id of ids) drafts.push(await reviewable(ctx, id));
+    if (!dryRun) for (const draft of drafts) await rejectDraft(ctx, draft.id, reviewer, why);
+    render(drafts.map((d) => ({ id: d.id, status: dryRun ? d.status : 'rejected', reason: printable(why) })), { ...opts, idField: 'id' });
+    note(dryRun ? t('draft.reject.dry_run', { count: drafts.length }) : t('draft.reject.done', { count: drafts.length, email: reviewer.email }));
   }));
 }
