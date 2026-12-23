@@ -39,6 +39,12 @@
  * its «…» quotes, and in the CFDI catalogues only the values of SAT_CATALOGS,
  * so new Spanish prose in either still shows up red.
  *
+ * SOME STRINGS ARE LEFT OUT ONE BY ONE, by file and exact text, each with its
+ * reason in `SERVICE_DATA_STRINGS`: they are data inside a file that also holds
+ * messages, so leaving the file out would hide the next message. The test pins
+ * that every entry still names a string of its file: a text that changes is
+ * counted again, and an entry whose text left the code is removed.
+ *
  * The lanes are disjoint: `spanish-user-strings-cli` walks `src/cli/`, this
  * one the five folders of `SERVICE_SURFACES`, and the two English CLI lanes
  * only `src/cli/`.
@@ -75,6 +81,60 @@ export const SERVICE_EXCLUDED: Readonly<Record<string, string>> = {
     'cancellation reasons, the authority\'s names as published (rule 5 of docs/language.md), never translated',
 };
 
+/** The reasons of `SERVICE_DATA_STRINGS` that more than one entry gives. */
+const BANK_HEADER_ALIAS =
+  'data: the heading a bank prints in its CSV, compared with the file; translated, the file is not read (MNE-001-829)';
+const AUDIT_REASON =
+  'stored: the reason of an audit row, which keeps its language (rule 3 of docs/language.md, MNE-001-826 and 845)';
+const MATCH_NOTE =
+  'stored: the note of a bank match row, which keeps its language (rule 3 of docs/language.md, MNE-001-826)';
+const LAW_QUOTE = 'the article of the LISR that sets the rate, in the words of the law (MNE-001-845)';
+
+/**
+ * The single strings the lane does not count: file, exact text as the lane
+ * lists it, and the reason. Only for data in a file that also holds messages;
+ * a sentence a person reads takes a key instead.
+ */
+export const SERVICE_DATA_STRINGS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  // MNE-001-826 to 829 (#1368): what is left of src/services/banking once its messages have a key.
+  'src/services/banking/parsers/perfiles-csv.ts': {
+    'fecha de operacion': BANK_HEADER_ALIAS,
+    'fecha operacion': BANK_HEADER_ALIAS,
+    'fecha de liquidacion': BANK_HEADER_ALIAS,
+    'fecha liquidacion': BANK_HEADER_ALIAS,
+    'descripcion movimiento': BANK_HEADER_ALIAS,
+    'fecha valor': BANK_HEADER_ALIAS,
+  },
+  'src/services/banking/reconciliation-adjustments.ts': {
+    'Conciliación bancaria {end_date} · {nombre_de_cuenta} · {tipo}':
+      'stored: the description of the entry, which the SAT journal XML carries as its concept (MNE-001-173)',
+    'Ajuste de conciliación bancaria ({tipo}) detectado en la sesión {sessionId}. El importe sale del extracto; la cuenta {cuenta} es una propuesta y por eso esto es un borrador: la conciliación no contabiliza por su cuenta.':
+      'stored: ai_drafts.ai_reasoning, which keeps its language (rule 3 of docs/language.md)',
+  },
+  'src/services/banking/reconciliation-service.ts': {
+    'clasificación de partidas conciliatorias': AUDIT_REASON,
+    'Contabilizado por `bank reconciliation post` sobre la sesión {sesionId}, cuya aprobación firmó este ajuste.':
+      'stored: ai_drafts.review_notes, which keeps its language (rule 3 of docs/language.md, MNE-001-826)',
+    'Ajuste {ajusteId} contabilizado por bank reconciliation post': MATCH_NOTE,
+  },
+  'src/services/banking/reconciling-items.ts': {
+    'fecha_esperada = ${length}::date': 'SQL, not prose: one assignment of an UPDATE built by parts',
+  },
+  'src/services/banking/treasury-posting.ts': {
+    'Cotejo automático del cargo que este asiento explica': MATCH_NOTE,
+    'Cotejo automático del abono que este asiento explica': MATCH_NOTE,
+    'Cobro del cheque {value}': AUDIT_REASON,
+  },
+  // MNE-001-845 to 847 (#1370): the same of src/services/assets.
+  'src/services/assets/asset-service.ts': {
+    'LISR art. 34, fr. I, inciso b) — construcciones, los demás casos': LAW_QUOTE,
+    'LISR art. 34, fr. VII — computadoras de escritorio y portátiles, servidores, impresoras, lectores ópticos, digitalizadores y concentradores de red':
+      LAW_QUOTE,
+    'LISR art. 34, fr. VI — automóviles, autobuses, camiones de carga, tractocamiones, montacargas y remolques': LAW_QUOTE,
+    'Alta de activo fijo ({name})': AUDIT_REASON,
+  },
+};
+
 /**
  * What the ratchet tells the author of a PR that trips this lane, appended to
  * the finding (the surrounding message is `language-status.ts`'s, in Spanish).
@@ -83,9 +143,11 @@ export const SERVICE_STRINGS_PER_ENTRY_RULE =
   'la prosa nueva de un servicio nace en inglés, y la que llega a quien hace la petición, con clave: ' +
   'AppError({ key, params }) de src/i18n/en.ts (docs/language.md)';
 
-/** The Spanish user strings of ONE file, in reading order; none for an excluded file. */
+/** The Spanish user strings of ONE file, in reading order, without its data strings; none for an excluded file. */
 export function serviceUserStrings(code: string, file: string): UserString[] {
-  return file in SERVICE_EXCLUDED ? [] : userStrings(code, file);
+  if (file in SERVICE_EXCLUDED) return [];
+  const data = SERVICE_DATA_STRINGS[file] ?? {};
+  return userStrings(code, file).filter((hit) => !Object.hasOwn(data, hit.text));
 }
 
 /** The same for a path, file or folder, in walk order. */

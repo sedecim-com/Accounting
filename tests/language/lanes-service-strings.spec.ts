@@ -6,6 +6,7 @@ import { compare } from '../../scripts/language-status.js';
 import { judgeLanguage, userStringsUnder } from '../../scripts/language/extract.js';
 import { SAT_CATALOGS } from '../../src/services/xml-ingestion/sat-catalogs.js';
 import {
+  SERVICE_DATA_STRINGS,
   SERVICE_EXCLUDED,
   SERVICE_STRINGS_PER_ENTRY_RULE,
   SERVICE_SURFACES,
@@ -19,7 +20,7 @@ import {
 //
 // The recognizer is `extract.ts`'s and its rules are pinned in
 // `extract.spec.ts`. What this file pins is what the lane adds on top: which
-// folders it walks, the one file it leaves out, and that its command and its
+// folders it walks, the files and the single strings it leaves out, and that its command and its
 // ratchet say the same as its number. Every figure in a fragment is counted by
 // hand from the fragment above it.
 // ============================================================
@@ -86,6 +87,35 @@ describe('the CFDI catalogues are left out only for the SAT\'s own names (MNE-00
     for (const hit of hits) expect(names.has(hit.text), `${hit.file}:${hit.line} ${hit.text}`).toBe(true);
     expect(serviceUserStringsUnder(CFDI_CATALOGUES)).toEqual([]);
     expect(SERVICE_EXCLUDED[CFDI_CATALOGUES]).toMatch(/SAT/);
+  });
+});
+
+describe('the data strings are left out one by one (#1368, #1370)', () => {
+  it('every entry has a reason and still names a string the shared recognizer finds in its file', () => {
+    for (const [file, texts] of Object.entries(SERVICE_DATA_STRINGS)) {
+      const found = new Set(userStringsUnder(file).map((hit) => hit.text));
+      for (const [text, reason] of Object.entries(texts)) {
+        expect(found.has(text), `${file}: ${text}`).toBe(true);
+        expect(reason.length, `${file}: ${text}`).toBeGreaterThan(20);
+      }
+    }
+  });
+
+  it('src/services/banking and src/services/assets have nothing else to translate', () => {
+    expect(serviceUserStringsUnder('src/services/banking')).toEqual([]);
+    expect(serviceUserStringsUnder('src/services/assets')).toEqual([]);
+  });
+
+  it('a new message in one of those files is still counted, and so is a data string that changed', () => {
+    const file = 'src/services/banking/treasury-posting.ts';
+    const code = [
+      "const nota = 'Cotejo automático del cargo que este asiento explica';", // left out
+      "const otra = 'Cotejo automático del cargo que este otro asiento explica';", // ← 2
+      "throw new ValidationError('La cuenta del banco no tiene moneda');", // ← 3
+    ].join('\n');
+    expect(serviceUserStrings(code, file).map((hit) => hit.line)).toEqual([2, 3]);
+    // The same text in a file that does not list it is counted.
+    expect(serviceUserStrings(code, 'src/services/banking/transactions.ts').map((hit) => hit.line)).toEqual([1, 2, 3]);
   });
 });
 
