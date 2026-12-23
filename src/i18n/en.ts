@@ -879,6 +879,7 @@ export const EN = {
   'platform.backup.role.limited':
     'the role "{role}" is subject to the isolation policies (FORCE ROW LEVEL SECURITY), so pg_dump would fail halfway through the dump, and a partial backup is worse than none, because it looks like one.\nPoint BACKUP_DATABASE_URL to a role with BYPASSRLS (or a superuser): a backup has to see every row by definition. It is not inherited from the migrator, on purpose.',
   'platform.backup.ended.signal': 'it ended by the signal {signal} without a chance to explain itself',
+  'platform.backup.ended.signal_said': 'it ended by the signal {signal}; before that it said: {said}',
   'platform.backup.ended.silent':
     'it ended with {code, select, unknown {an unknown code} other {code {code}}} and said nothing on stderr',
   'platform.backup.verify.reviewed': 'restored and reviewed: {entities} entity(ies), {findings} finding(s)',

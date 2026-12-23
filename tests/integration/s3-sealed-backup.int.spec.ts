@@ -121,7 +121,7 @@ describe('with its key', () => {
     const bin = path.join(root, 'noted');
     fs.mkdirSync(bin);
     const real = execFileSync('sh', ['-c', 'command -v pg_restore'], { encoding: 'utf8' }).trim();
-    fs.writeFileSync(path.join(bin, 'pg_restore'), `#!/bin/sh\n'${real}' "$@"\necho 'DETAIL: Key (tax_id)=(XAXX010101000)' >&2\nexit 1\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, 'pg_restore'), `#!/bin/sh\n'${real}' "$@" 2>/dev/null\necho 'DETAIL: Key (tax_id)=(XAXX010101000)' >&2\nexit 1\n`, { mode: 0o755 });
     const saved = process.env.PATH;
     process.env.PATH = `${bin}:${saved}`;
     try {

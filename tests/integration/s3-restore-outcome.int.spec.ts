@@ -77,6 +77,18 @@ async function withPgRestore<T>(script: string, act: () => Promise<T>): Promise<
     process.env.PATH = saved.path;
   }
 }
+/**
+ * A pg_restore newer than the server, as in CI (17 or later against 15), sets a
+ * time limit that server does not know, and says so on every restore.
+ */
+const NOTHING_BUT_A_TIME_LIMIT = /^pg_restore: error: [^\n]*"transaction_timeout"\nCommand was: SET transaction_timeout = 0;\s+pg_restore: warning: errors ignored on restore: 1$/;
+function expectWhole(r: Awaited<ReturnType<typeof restaurarRespaldo>>): void {
+  expect(r).toMatchObject({ creada: true, notCompared: [] });
+  if (r.notice !== null) expect(r.notice).toMatch(NOTHING_BUT_A_TIME_LIMIT);
+}
+/** What such a pg_restore does before it stops: the harmless warning is already said. */
+const NEWER_CLIENT = `echo 'pg_restore: error: could not execute query: ERROR:  unrecognized configuration parameter "transaction_timeout"' >&2; echo 'Command was: SET transaction_timeout = 0;' >&2`;
+
 /** Everything but policies, triggers and foreign keys, which go at the end. */
 const ALL_BUT_THE_END = '"$real" --section=pre-data --section=data "$@"';
 
@@ -119,7 +131,7 @@ describe('a whole restore', () => {
     expect(manifestOf(backup).contents).toEqual(HELD);
     expect(await verificarRespaldo(backup)).toMatchObject({ restauro: true, missing: [], notCompared: [] });
     expect(manifestOf(backup).verificacion).toMatchObject({ restauro: true });
-    expect(await restaurarRespaldo(backup, TARGET)).toMatchObject({ creada: true, notCompared: [], notice: null });
+    expectWhole(await restaurarRespaldo(backup, TARGET));
     await dropTarget();
   }, 60_000);
 
@@ -145,7 +157,7 @@ describe('a whole restore', () => {
       for (const kind of ['tables', 'policies', 'keys', 'checks', 'triggers'] as const) {
         expect(contents![kind], kind).toBeGreaterThan(50);
       }
-      expect(await restaurarRespaldo(file, TARGET)).toMatchObject({ creada: true, notCompared: [], notice: null });
+      expectWhole(await restaurarRespaldo(file, TARGET));
     } finally {
       process.env.DATABASE_URL = at(SOURCE);
       await dropTarget();
@@ -163,6 +175,15 @@ describe('a restore that stopped half-way is a failure', () => {
       await expect(restaurarRespaldo(backup, TARGET)).rejects.toThrow(/did not finish.*SIGKILL/s);
     });
     expect(await exists(TARGET)).toBe(false);
+  }, 60_000);
+
+  it('by a signal, after a harmless warning: the warning does not hide the signal', async () => {
+    await withPgRestore(`${ALL_BUT_THE_END}\n${NEWER_CLIENT}\nkill -9 $$`, async () => {
+      const r = await verificarRespaldo(backup);
+      expect(r.restauro).toBe(false);
+      expect(textIn(r.detalle, 'en')).toMatch(/signal SIGKILL.*transaction_timeout/s);
+      expect(manifestOf(backup).verificacion?.detalle).not.toContain('transaction_timeout');
+    });
   }, 60_000);
 
   it('because the file is cut: the same in both commands', async () => {

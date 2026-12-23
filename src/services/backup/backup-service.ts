@@ -543,10 +543,15 @@ async function restoreInto(archive: PgArchive, url: string, database: string): P
   return { ended, outcome, ...compareContents(held, await contentsOf(urlConBase(url, database))) };
 }
 
-/** The last lines of what pg_restore said, or how it died. */
+/**
+ * The last lines of what pg_restore said, and the signal that ended it: with a
+ * harmless warning on stderr, the words alone would hide why it stopped.
+ */
 function lastWords(ended: Ended): string | KeyedText {
   const why = porQueMurio(ended);
-  return typeof why === 'string' ? why.split('\n').slice(-3).join(' · ') : why;
+  if (typeof why !== 'string') return why;
+  const said = why.split('\n').slice(-3).join(' · ');
+  return ended.signal ? { key: 'platform.backup.ended.signal_said', params: { signal: ended.signal, said } } : said;
 }
 
 /** What a restore that is not whole left out, in one sentence. */

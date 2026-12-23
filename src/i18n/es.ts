@@ -801,6 +801,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.backup.role.limited':
     'el rol "{role}" está sujeto a las políticas de aislamiento (FORCE ROW LEVEL SECURITY), así que pg_dump fallaría a mitad del volcado — y un respaldo parcial es peor que ninguno, porque parece uno.\nApunta BACKUP_DATABASE_URL a un rol con BYPASSRLS (o superusuario): un respaldo tiene que ver todas las filas por definición. No se hereda del migrador a propósito.',
   'platform.backup.ended.signal': 'terminó por la señal {signal} sin alcanzar a explicarse',
+  'platform.backup.ended.signal_said': 'terminó por la señal {signal}; antes dijo: {said}',
   'platform.backup.ended.silent':
     'terminó con código {code, select, unknown {desconocido} other {{code}}} y sin decir nada por stderr',
   'platform.backup.verify.reviewed': 'restaurado y revisado: {entities} entidad(es), {findings} hallazgo(s)',
