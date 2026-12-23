@@ -937,7 +937,8 @@ describe('getTrialBalance — el saldo inicial que el Anexo 24 exige', () => {
     );
     expect(err).toBeInstanceOf(ValidationError);
     expect(err!.message).toMatch(/anexo24_balanza_saldo_inicial.*exigir_cierre_duro/);
-    expect(err!.message).toMatch(/Periodo 2\/2026 está en 'soft_close'/);
+    expect(err!.message).toMatch(/Periodo 2\/2026 is in 'soft_close'/);
+    expect((err as ValidationError).localized('es')).toMatch(/Periodo 2\/2026 está en 'soft_close'/);
     expect(err!.message).toMatch(/derivar_del_mayor/);
   });
 });

@@ -85,6 +85,13 @@ describe('planOpeningInvoices', () => {
     ]);
   });
 
+  it('a UUID typed in lower case, or with spaces around it, is written in its one form: upper case', () => {
+    const uuid = 'a1b2c3d4-0000-4000-8000-000000000077';
+    const r = planOpeningInvoices(plan([doc({ documento: 'A-1', uuid: ` ${uuid} ` }), doc({ documento: 'A-2', uuid: '  ' })]), CTX);
+    expect(r.findings).toEqual([]);
+    expect(r.drafts.map((d) => d.cfdiUuid)).toEqual([uuid.toUpperCase(), null]);
+  });
+
   it('with no receivable document there is nothing to plan', () => {
     expect(planOpeningInvoices(plan([doc({ cuenta: '201-001', documento: 'F-1' })], { '201-001': 'cxp' }), CTX)).toEqual({
       drafts: [],

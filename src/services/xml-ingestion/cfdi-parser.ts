@@ -1,6 +1,9 @@
 import type { XMLParser } from 'fast-xml-parser';
 import crypto from 'crypto';
 import Decimal from 'decimal.js';
+import { canonicalCfdiUuid, isCfdiUuid } from '../../utils/cfdi-uuid.js';
+import { ValidationError } from '../../utils/errors.js';
+import { forbiddenXmlCharacter } from '../../utils/printable-text.js';
 import { createXmlReader, normalizeAttributes } from '../../utils/xml-reader.js';
 
 // ============================================================
@@ -133,6 +136,26 @@ export class CFDIParser {
     this.parser = createXmlReader({ trimValues: true });
   }
 
+  /**
+   * Reads a CFDI that is COMING IN: the parse below, and two refusals by key
+   * that a stored XML is never asked, because a row an earlier version took
+   * must still be read. The file has no character XML 1.0 does not allow
+   * (§2.2; the library reports none), and its UUID has the official form. A
+   * CFDI with no stamp is left to `validate`.
+   */
+  parseIncoming(xmlString: string): CFDIParsed {
+    const character = forbiddenXmlCharacter(xmlString);
+    if (character !== null) {
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.cfdi.forbidden_character', params: { character } });
+    }
+    const cfdi = this.parse(xmlString);
+    const uuid = cfdi.timbreFiscalDigital?.uuid;
+    if (uuid && !isCfdiUuid(uuid)) {
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.cfdi.uuid_form', params: { uuid } });
+    }
+    return cfdi;
+  }
+
   parse(xmlString: string): CFDIParsed {
     const parsed = normalizeAttributes(this.parser.parse(xmlString));
     const comprobante = parsed.Comprobante;
@@ -193,7 +216,7 @@ export class CFDIParser {
     if (timbre) {
       const t = timbre.data;
       cfdi.timbreFiscalDigital = {
-        uuid: String(t.UUID),
+        uuid: canonicalCfdiUuid(String(t.UUID ?? '')),
         fechaTimbrado: new Date(String(t.FechaTimbrado)),
         rfcProvCertif: String(t.RfcProvCertif || ''),
         selloCFD: String(t.SelloCFD || ''),

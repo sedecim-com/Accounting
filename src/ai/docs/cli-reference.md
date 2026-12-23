@@ -10609,6 +10609,12 @@ Examples:
   # Gross to net for every employee in the file: [{"employee_id": "…",
   # "earnings": [{"earning_type": "salary", "amount": 7500}]}, …]
   mnemosine pay-run calculate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file quincena-2026-07-1.json
+  # In that file, a disability leave the employer pays is one more line of
+  # "earnings". A leave it discounts is a line of "deductions" with
+  # "cfdi_clave_sat": "006", "is_pre_tax": false and the same leave data:
+  # {"earning_type": "social_welfare", "cfdi_clave_sat": "014", "amount": 1650,
+  #  "days": 5, "disability_type": "02", "disability_from": "2026-07-06",
+  #  "disability_imss_certified": true}
 ```
 
 ### `mnemosine pay-run approve` (alias: aprobar)

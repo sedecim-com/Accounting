@@ -11,6 +11,7 @@ import {
   type VacationDaysSchedule,
 } from '../payroll/mx/finiquito-math.js';
 import { DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion.js';
+import { ValidationError } from '../../utils/errors.js';
 
 // ============================================================
 // LA ARITMÉTICA DE LAS PROVISIONES DE PRESTACIONES (D1 · NIF D-3)
@@ -142,7 +143,10 @@ function diaAnterior(f: Date): Date {
  */
 export function mesDeCalendario(anio: number, mes: number): { inicio: string; fin: string } {
   if (!Number.isInteger(mes) || mes < 1 || mes > 12) {
-    throw new Error(`El mes de una provisión va de 1 a 12; llegó ${String(mes)}.`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.provisions.month_out_of_range',
+      params: { month: String(mes) },
+    });
   }
   const ultimo = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
   const mm = String(mes).padStart(2, '0');
@@ -319,10 +323,16 @@ function importeNoNegativo(valor: string, campo: string): Decimal {
   try {
     d = new Decimal(valor);
   } catch {
-    throw new Error(`${campo} tiene que ser un número en cadena; llegó "${String(valor)}".`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.provisions.amount_not_number',
+      params: { field: campo, value: String(valor) },
+    });
   }
   if (!d.isFinite()) {
-    throw new Error(`${campo} tiene que ser finito; llegó "${String(valor)}".`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.provisions.amount_not_finite',
+      params: { field: campo, value: String(valor) },
+    });
   }
   if (d.isNegative()) {
     // NEGATIVO SE RECHAZA, CERO NO. Un salario negativo no es un dato, es un
@@ -333,11 +343,10 @@ function importeNoNegativo(valor: string, campo: string): Decimal {
     // permiso sin goce o una ficha a medio capturar: parar la corrida entera de
     // doscientos trabajadores por una ficha en blanco deja al despacho sin
     // cierre, que es peor que un renglón en cero que se ve en la cédula.
-    throw new Error(
-      `${campo} no puede ser negativo (llegó "${String(valor)}"). Un devengo negativo abona el ` +
-        'resultado y publica una utilidad que nadie ganó; una ficha mal capturada se corrige en ' +
-        'la ficha, no en la provisión.'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.provisions.amount_negative',
+      params: { field: campo, value: String(valor) },
+    });
   }
   return d;
 }
@@ -390,35 +399,35 @@ function devengadoHasta(
 export function calcularProvisionMensual(entrada: EntradaProvisionMensual): ProvisionMensual {
   const baseSalarial = entrada.base_salarial ?? 'nominal';
   if (!esBaseSalarial(baseSalarial)) {
-    throw new Error(
-      `Base salarial desconocida: "${String(baseSalarial)}". Las que declara la política ` +
-        `provision_base_salarial son ${BASES_SALARIALES.join(', ')}.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.provisions.salary_base_unknown',
+      params: { value: String(baseSalarial), known: BASES_SALARIALES.join(', ') },
+    });
   }
   const convencion = entrada.convencion_vacaciones ?? 'proporcional';
   if (!esConvencionDeVacaciones(convencion)) {
-    throw new Error(
-      `Convención de devengo de vacaciones desconocida: "${String(convencion)}". Las que declara ` +
-        `la política devengo_vacaciones son ${CONVENCIONES_VACACIONES.join(', ')}.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.provisions.vacation_convention_unknown',
+      params: { value: String(convencion), known: CONVENCIONES_VACACIONES.join(', ') },
+    });
   }
 
   const alta = aFechaUtc(entrada.fecha_alta);
   const baja = entrada.fecha_baja ? aFechaUtc(entrada.fecha_baja) : null;
   if (baja && baja.getTime() < alta.getTime()) {
-    throw new Error(
-      `La baja (${fechaISO(baja)}) es anterior al alta (${fechaISO(alta)}). Con las fechas ` +
-        'invertidas el devengo saldría negativo y abonaría la provisión.'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.provisions.leave_before_hire',
+      params: { leave: fechaISO(baja), hire: fechaISO(alta) },
+    });
   }
 
   const ventanaInicio = aFechaUtc(entrada.periodo.inicio);
   const ventanaFin = aFechaUtc(entrada.periodo.fin);
   if (ventanaFin.getTime() < ventanaInicio.getTime()) {
-    throw new Error(
-      `El periodo que se provisiona no puede terminar antes de empezar: ${fechaISO(ventanaInicio)}` +
-        ` → ${fechaISO(ventanaFin)}.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.provisions.period_reversed',
+      params: { start: fechaISO(ventanaInicio), end: fechaISO(ventanaFin) },
+    });
   }
   if (ventanaInicio.getUTCFullYear() !== ventanaFin.getUTCFullYear()) {
     // El aguinaldo se prorratea sobre EL EJERCICIO (art. 87) y el ejercicio son
@@ -426,11 +435,10 @@ export function calcularProvisionMensual(entrada: EntradaProvisionMensual): Prov
     // denominadores y ninguno de los dos es el correcto para toda ella. Se corre
     // un periodo de cada ejercicio, que además es como está partido el
     // calendario fiscal del sistema.
-    throw new Error(
-      `El periodo ${fechaISO(ventanaInicio)} → ${fechaISO(ventanaFin)} cruza el fin de ejercicio. ` +
-        'El aguinaldo se prorratea sobre el ejercicio (LFT art. 87), que dura 365 días o 366: una ' +
-        'ventana a caballo de dos años tendría dos denominadores. Corre un periodo por ejercicio.'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.provisions.period_over_two_years',
+      params: { start: fechaISO(ventanaInicio), end: fechaISO(ventanaFin) },
+    });
   }
 
   const primaPct = importeNoNegativo(entrada.prima_vacacional_pct, 'prima_vacacional_pct');
@@ -444,11 +452,7 @@ export function calcularProvisionMensual(entrada: EntradaProvisionMensual): Prov
       : null;
   const sbc = entrada.sbc !== undefined ? importeNoNegativo(entrada.sbc, 'sbc') : null;
   if (!nominal && !sbc) {
-    throw new Error(
-      'Una provisión necesita un salario: pasa `salario_diario` (el contratado) o `sbc` (el ' +
-        'integrado). Sin ninguno de los dos no hay base, y una base inventada es un pasivo ' +
-        'inventado.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.provisions.no_salary' });
   }
 
   // ── El ejercicio del aguinaldo, recortado por el alta y por la baja ──

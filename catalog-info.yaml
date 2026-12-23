@@ -765,7 +765,7 @@ external:
     # SDK's own sources, its headers and its host, never the profile's base_url or
     # headers, one 1-token request with no retry (MNE-001-447, #644).
   - aws-secrets-manager          # backend del vault de credenciales fiscales; local-dev en desarrollo
-  - zkverify                     # anclaje de sellos; opcional
+  - zkverify                     # simulado, sin llamadas reales; lo retira el ADR-0009
 
 depends_on_libs: []
 datastores:

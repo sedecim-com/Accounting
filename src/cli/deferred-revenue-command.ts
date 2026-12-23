@@ -6,7 +6,8 @@ import { confirmarConReintento, yesNoPrompt } from './kernel/confirmacion.js';
 import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import { resolvePeriod } from '../services/accounting/fiscal-calendar-service.js';
-import { t } from '../i18n/index.js';
+import { getLanguage, t } from '../i18n/index.js';
+import { textIn } from '../utils/errors.js';
 import { calcularAmortizacion } from '../services/accruals/amortization-math.js';
 import {
   criteriosDeAnticipo,
@@ -248,7 +249,7 @@ export function registerDeferredRevenueCommand(program: Command, deps: DeferredR
         if (!ok) throw abortedByUser({ key: 'deferred_revenue.run.aborted' });
       }
       const result = await runMonthlyDeferredRevenue(ctx.entityId, period.id, reviewer.userId);
-      for (const e of result.errors) err.write(deps.palette.yellow(`  ⚠ ${e}\n`));
+      for (const e of result.errors) err.write(deps.palette.yellow(`  ⚠ ${textIn(e, getLanguage())}\n`));
       err.write(
         deps.palette.green(
           `✔ ${t('deferred_revenue.run.done', { count: result.processed, period: review.periodo, total: result.total })}\n`

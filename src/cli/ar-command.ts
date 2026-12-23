@@ -1,7 +1,7 @@
 import type { Command } from 'commander';
 import { bootstrapTenant } from '../ai/context.js';
-import { arReconcile, runArChecks, AR_CHECK_NAMES, type ArCheckResult } from '../services/ar/ar-controls.js';
-import { t } from '../i18n/index.js';
+import { arReconcile, arCheckIn, runArChecks, AR_CHECK_NAMES } from '../services/ar/ar-controls.js';
+import { getLanguage, t } from '../i18n/index.js';
 import type { Palette } from './palette.js';
 import {
   declareRisk,
@@ -184,8 +184,6 @@ export function registerArCommand(program: Command, deps: ArCommandDeps): void {
   );
 
   // ---- ar check ----------------------------------------------------
-  // A probe whose detail is keyed is rendered here, at the edge, in the reader's language.
-  const detailOf = (r: ArCheckResult): string => (r.detailKey ? t(r.detailKey) : r.detail);
   const check = describeCommand(ar.command('check').alias('verificar'), 'help.ar.check.description');
   withOutput(withContext(check));
   optionByKey(check, '--check [names]', 'help.ar.check.option.check');
@@ -209,7 +207,9 @@ export function registerArCommand(program: Command, deps: ArCommandDeps): void {
         typeof opts.check === 'string'
           ? opts.check.split(',').map((s) => s.trim()).filter(Boolean)
           : undefined;
-      const { results, blocking, warnings } = await runArChecks(ctx.entityId, { checks: seleccion });
+      const { results: found, blocking, warnings } = await runArChecks(ctx.entityId, { checks: seleccion });
+      // The checks are rendered here, at the edge, in the reader's language.
+      const results = found.map((r) => arCheckIn(r, getLanguage()));
 
       // NOTE: --format defaults to 'table', so testing its mere presence left the text
       // below unreachable; it is compared, as `receipt show` does. --fields and --quiet
@@ -220,7 +220,7 @@ export function registerArCommand(program: Command, deps: ArCommandDeps): void {
             check: r.name,
             level: r.level,
             count: r.count,
-            detail: detailOf(r),
+            detail: r.detail,
             sample: r.sample.join(' · '),
           })),
           { ...opts, idField: 'check', total: results.length }
@@ -231,7 +231,7 @@ export function registerArCommand(program: Command, deps: ArCommandDeps): void {
         for (const r of results) {
           const icono =
             r.level === 'clean' ? p.green('✔') : r.level === 'warning' ? p.yellow('▲') : p.red('✘');
-          out.write(`  ${icono} ${r.name.padEnd(24)} ${p.dim(detailOf(r))}\n`);
+          out.write(`  ${icono} ${r.name.padEnd(24)} ${p.dim(r.detail)}\n`);
           for (const s of r.sample) out.write(`      ${p.dim(`· ${s}`)}\n`);
         }
         const blockingText = t('ar.check.blocking', { count: blocking });

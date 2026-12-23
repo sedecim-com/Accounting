@@ -2,6 +2,7 @@ import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import { AccountType, FiscalPeriodStatus, NormalBalance } from '../../types/index.js';
+import type { Language } from '../../i18n/index.js';
 import { AccountingError, textIn, type KeyedText } from '../../utils/errors.js';
 import { judgeSoftClosedPosting } from './soft-close-posting.js';
 import type {
@@ -18,7 +19,7 @@ const BALANCE_TOLERANCE = new Decimal('0.01');
 /** Why a rule refuses: a key, or the prose of a refusal that has none. */
 type Reason = string | KeyedText;
 
-/** What one rule says of the entry. A warning refuses nothing and stays prose. */
+/** What one rule says of the entry. A warning refuses nothing: it is prose, in the language of `ValidateOptions`. */
 interface RuleOutcome {
   isValid: boolean;
   errors: Reason[];
@@ -30,11 +31,19 @@ interface ValidationRule {
   validate(entry: JournalEntry, lines: JournalEntryLine[]): Promise<RuleOutcome>;
 }
 
+/** The standard behind a rule, as its sentence cites it between brackets (MNE-001-1226). */
+type Basis =
+  | 'double_entry' | 'natural_side' | 'accrual' | 'historical_rate' | 'customer_advance' | 'equity_act';
+const basis = (of: Basis): KeyedText => ({ key: `accounting.entry.basis.${of}` });
+const citing = (of: Basis): KeyedText['lists'] => ({ basis: { join: '', items: [basis(of)] } });
+
 /**
  * MNE-001-796 · The result, and beside its `errors` the same reasons by key,
  * one for one, for the refusal of `posting.ts` to render in its reader's
  * language. `errors` keeps their English, which is what `entry check` and the
- * API publish: whoever publishes the result leaves `reasons` out.
+ * API publish: whoever publishes the result leaves `reasons` out. The standard
+ * that a sentence cites is in the language of `ValidateOptions`, Spanish unless
+ * the surface names its reader's (MNE-001-1226).
  */
 export interface JudgedEntry extends ValidationResult {
   reasons: ReadonlyArray<string | KeyedText>;
@@ -110,8 +119,8 @@ const balanceRule: ValidationRule = {
             debits: totalDebits.toFixed(4),
             credits: totalCredits.toFixed(4),
             difference: totalDebits.minus(totalCredits).abs().toFixed(4),
-            basis: 'NIF A-1, cap. 20, dualidad económica: todo asiento debe estar balanceado',
           },
+          lists: citing('double_entry'),
         }],
         warnings: [],
       };
@@ -149,9 +158,9 @@ const lineAmountRule: ValidationRule = {
 };
 
 // Rule 3: Normal balance validation
-const accountTypeRule: ValidationRule = {
+const accountTypeRule: RuleWithOptions = {
   name: 'accountType',
-  async validate(entry, lines): Promise<RuleOutcome> {
+  async validate(entry, lines, opts): Promise<RuleOutcome> {
     const warnings: string[] = [];
 
     const accountIds = lines.map((l) => l.account_id);
@@ -176,8 +185,7 @@ const accountTypeRule: ValidationRule = {
         warnings.push(
           `Line ${line.line_number}: Posting ${isDebit ? 'debit' : 'credit'} to ` +
           `account "${account.account_type}" which normally has ${account.normal_balance} balance ` +
-          `[NIF A-5: un cargo contra-natural suele indicar cuenta equivocada o una corrección — ` +
-          `las correcciones de errores se hacen por reversa, no editando (NIF B-1)]`
+          `[${textIn(basis('natural_side'), opts.language ?? 'es')}]`
         );
       }
     }
@@ -196,6 +204,8 @@ export interface ValidateOptions {
    * check` and the batch check leave it unset and get the refusal as an error.
    */
   softCloseJudgedUnderLock?: boolean;
+  /** The reader's language, for the standard each sentence cites. Spanish when nobody says (MNE-001-1226). */
+  language?: Language;
 }
 
 // Rule 4: Period status validation
@@ -250,10 +260,7 @@ async function periodStatus(entry: JournalEntry, opts: ValidateOptions): Promise
       errors.push(e.messageKey ?? e.message);
     }
   } else if (period.status === FiscalPeriodStatus.FUTURE) {
-    warnings.push(
-      'Posting to a future period [NIF A-1, cap. 20, devengación contable: los efectos se reconocen ' +
-      'en el periodo en que ocurren, no antes]'
-    );
+    warnings.push(`Posting to a future period [${textIn(basis('accrual'), opts.language ?? 'es')}]`);
   }
 
   return { isValid: errors.length === 0, errors, warnings };
@@ -333,10 +340,8 @@ const currencyRule: ValidationRule = {
         if (!line.exchange_rate) {
           errors.push({
             key: 'accounting.entry.invalid.currency_without_rate',
-            params: {
-              line: line.line_number,
-              basis: 'NIF B-15: las operaciones en moneda extranjera se reconocen al tipo de cambio histórico de la fecha de la transacción',
-            },
+            params: { line: line.line_number },
+            lists: citing('historical_rate'),
           });
         }
 
@@ -368,9 +373,9 @@ const currencyRule: ValidationRule = {
 
 // Rule 7: NIF substance checks — patterns that are almost always a
 // misclassification, flagged as warnings with the standard that explains why.
-const nifSubstanceRule: ValidationRule = {
+const nifSubstanceRule: RuleWithOptions = {
   name: 'nifSubstance',
-  async validate(entry, lines): Promise<RuleOutcome> {
+  async validate(entry, lines, opts): Promise<RuleOutcome> {
     const warnings: string[] = [];
     const accountIds = lines.map((l) => l.account_id);
     if (accountIds.length === 0) return { isValid: true, errors: [], warnings: [] };
@@ -396,8 +401,7 @@ const nifSubstanceRule: ValidationRule = {
       ) {
         warnings.push(
           `Line ${line.line_number}: crediting revenue "${account.code}" on an entry that ` +
-          `mentions "anticipo" [NIF D-1: el anticipo de un cliente es PASIVO hasta que se ` +
-          `transfiere el control del bien o servicio; el ingreso se reconoce entonces]`
+          `mentions "anticipo" [${textIn(basis('customer_advance'), opts.language ?? 'es')}]`
         );
       }
 
@@ -407,8 +411,7 @@ const nifSubstanceRule: ValidationRule = {
       if (account.account_type === AccountType.EQUITY || account.account_type === AccountType.CONTRA_EQUITY) {
         warnings.push(
           `Line ${line.line_number}: manual posting to equity account "${account.code}" ` +
-          `[NIF C-11: los movimientos de capital contable derivan de actos formales ` +
-          `(aportaciones, dividendos, acuerdos de asamblea) — verifica que exista el acta o acuerdo]`
+          `[${textIn(basis('equity_act'), opts.language ?? 'es')}]`
         );
       }
     }
@@ -432,7 +435,7 @@ export async function validateJournalEntry(
   lines: JournalEntryLine[],
   opts: ValidateOptions = {}
 ): Promise<JudgedEntry> {
-  if (lines.length < 2) return judged([{ key: 'accounting.entry.invalid.too_few_lines' }], []);
+  if (lines.length < 2) return judged([{ key: 'accounting.entry.invalid.too_few_lines' }], [], opts);
 
   const results = await Promise.all(
     ALL_RULES.map((rule) => rule.validate(entry, lines, opts))
@@ -446,9 +449,17 @@ export async function validateJournalEntry(
     allWarnings.push(...result.warnings);
   }
 
-  return judged(allErrors, allWarnings);
+  return judged(allErrors, allWarnings, opts);
 }
 
-function judged(reasons: Reason[], warnings: string[]): JudgedEntry {
-  return { isValid: reasons.length === 0, errors: reasons.map((reason) => textIn(reason, 'en')), warnings, reasons };
+function judged(reasons: Reason[], warnings: string[], { language = 'es' }: ValidateOptions): JudgedEntry {
+  return { isValid: reasons.length === 0, errors: reasons.map((reason) => published(reason, language)), warnings, reasons };
+}
+
+/** The English sentence of a refusal, with the standard it cites in `language`. */
+function published(reason: Reason, language: Language): string {
+  const cited = typeof reason === 'string' ? undefined : reason.lists?.basis;
+  if (typeof reason === 'string' || !cited) return textIn(reason, 'en');
+  const items = cited.items.map((item) => textIn(item, language));
+  return textIn({ ...reason, lists: { basis: { ...cited, items } } }, 'en');
 }

@@ -897,24 +897,29 @@ export async function setCustomerTaxProfile(
   if (patch.taxRegime !== undefined) {
     const regimenes = SAT_CATALOGS.REGIMEN_FISCAL as Record<string, string>;
     if (!regimenes[patch.taxRegime]) {
-      throw new ValidationError(
-        `El régimen '${patch.taxRegime}' no está en c_RegimenFiscal: usa un código del catálogo (601, 612, 626…).`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.customer.tax_regime_unknown',
+        params: { regime: patch.taxRegime },
+      });
     }
     cambios.tax_regime = patch.taxRegime;
   }
   if (patch.postalCode !== undefined) {
     if (!/^\d{5}$/.test(patch.postalCode)) {
-      throw new ValidationError(`El CP '${patch.postalCode}' no es un código postal de 5 dígitos.`);
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.customer.postal_code_invalid',
+        params: { postalCode: patch.postalCode },
+      });
     }
     cambios.tax_postal_code = patch.postalCode;
   }
   if (patch.usoCfdi !== undefined) {
     const usos = SAT_CATALOGS.USO_CFDI as Record<string, string>;
     if (!usos[patch.usoCfdi]) {
-      throw new ValidationError(
-        `El UsoCFDI '${patch.usoCfdi}' no está en c_UsoCFDI: usa un código del catálogo (G01, G03, P01…).`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.customer.uso_cfdi_unknown',
+        params: { usoCfdi: patch.usoCfdi },
+      });
     }
     cambios.uso_cfdi = patch.usoCfdi;
   }

@@ -14,6 +14,7 @@ import {
 } from '../services/sat-census/cancellations.js';
 import { readZip, type ZipEntry } from '../services/sat-census/zip-reader.js';
 import { AppError } from '../utils/errors.js';
+import { terminalText } from '../utils/printable-text.js';
 import { usageError } from './kernel/index.js';
 import { palette } from './palette.js';
 
@@ -78,8 +79,7 @@ function windowOf(rows: CensusReading['rows']): [string, string] | null {
 }
 
 /** Third-party text (entry names, raw field values) never reaches the terminal with control characters. */
-const clean = (s: string | number): string =>
-  String(s).replace(/[\u0000-\u001F\u007F-\u009F\u2028\u2029]/g, ' ');
+const clean = (s: string | number): string => terminalText(String(s));
 
 function entriesOf(bytes: Buffer, file: string, accept: (name: string) => boolean): ZipEntry[] {
   try {
