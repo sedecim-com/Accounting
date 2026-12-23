@@ -389,7 +389,7 @@ itself pins one short flag to two long names, the higher-count, root-level use w
 
 | Long | Short | Meaning | Which commands |
 |---|---|---|---|
-| `--period <expr>` | **none** | accounting period: `2026-01`, `2026-Q1`, `2026-B1`, `FY2026`, `last-month`, `2026-01..2026-06` | every period-scoped command. **Absorbs `--month`, `--quarter`, `--bimester`, `--week`** |
+| `--period <expr>` | **none** | accounting period: `2026-01`, `2026-Q1`, `2026-B1`, `FY2026`, `2026-01..2026-06` | every period-scoped command. **Absorbs `--month`, `--quarter`, `--bimester`, `--week`** |
 | `--year <n>` | none | calendar year of an informative return or a fiscal year | fiscal and payroll year-end commands only |
 | `--as-of <date>` | none | point-in-time balance/valuation date. **Absorbs `--date`** | balance, aging, valuation, `ytd` |
 | `--since <date>` / `--until <date>` | none | inclusive bounds on a range. **Absorbs `--from`/`--to`, `--start`/`--end`** | every `list`, `history`, `export` |

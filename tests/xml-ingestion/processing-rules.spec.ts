@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const sql: Array<{ text: string; params: unknown[] }> = [];
-vi.mock('../../src/database/connection.js', () => ({
-  query: (text: string, params: unknown[] = []) => {
+vi.mock('../../src/database/connection.js', () => {
+  const query = (text: string, params: unknown[] = []) => {
     sql.push({ text, params });
     return Promise.resolve({ rows: [{ id: 'R1', text, total_count: '1' }], rowCount: 1 });
-  },
-}));
+  };
+  return { query, currentTenant: () => 'T1', withTransaction: (fn: (client: unknown) => unknown) => fn({ query }) };
+});
 
 // Whose ids a document may name is tests/database/scope-ids-of-entity.spec.ts;
 // here, that the service asks, and of what.

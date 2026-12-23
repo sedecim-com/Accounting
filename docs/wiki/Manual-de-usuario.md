@@ -23,7 +23,7 @@ Compruébalo con una sola línea:
 npm run mnemosine -- doctor
 ```
 
-Si las tres comprobaciones salen en verde, estás listo. Si alguna sale en rojo, `doctor` te dice exactamente qué hacer y en qué orden; ese comando es el mejor del sistema y vale la pena aprendérselo. Volveremos a él cada vez que algo falle.
+Si ninguna comprobación sale en rojo, estás listo. Si alguna sale en rojo, `doctor` te dice exactamente qué hacer y en qué orden; ese comando es el mejor del sistema y vale la pena aprendérselo. Volveremos a él cada vez que algo falle.
 
 ---
 
@@ -73,7 +73,7 @@ Te dice el nombre de la entidad y de dónde salió la selección: si la fijaste 
 
 Y hay una tercera palabra que **no** significa ninguna de las dos: `mnemosine customer` (alias `cliente`) es el maestro de clientes de la entidad activa, es decir, los clientes de tu cliente, los de cuentas por cobrar. `mnemosine cliente listar` no lista las empresas del despacho.
 
-### 2. Los comandos tienen alias en español, pero la interfaz está en inglés
+### 2. Los comandos tienen alias en español
 
 Casi todo comando se puede teclear en español y funciona igual:
 
@@ -87,17 +87,18 @@ El vocabulario contable de los alias es el correcto: `balanza`, `mayor`, `auxili
 
 Dicho eso, hay que ser claro sobre tres límites, porque encontrarlos a ciegas cuesta media mañana:
 
-- **Los alias son sin acentos.** `mnemosine poliza` funciona; `mnemosine póliza` no. Y falla mal: en el primer nivel, una palabra que el programa no reconoce se la traga el comando de conversación y te contesta con un error que menciona `chat`, un comando que tú no escribiste:
+- **No todo alias es de primer nivel.** Una palabra que el programa no reconoce se rechaza, con sugerencias:
 
   ```
-  error: too many arguments for 'chat'. Expected 0 arguments but got 1: balanza.
+  error: no existe el comando «balanza»
+  (¿Querías decir e-accounting balanza o report balanza?)
   ```
 
-  Si ves ese mensaje, no está roto nada: escribiste una palabra que no es un comando de primer nivel. `balanza` sí existe, pero vive dentro de la familia de reportes (`report balanza show`), no suelta en la raíz.
+  `balanza` sí existe, pero vive dentro de la familia de reportes (`report balanza show`), no suelta en la raíz.
 
-- **No todas las familias tienen alias completos.** `approvals`, `jobs` y `skills` no tienen subcomandos en español. Se tecleán en inglés.
+- **No todas las familias tienen alias completos.** Casi todos los subcomandos de `approvals`, `jobs` y `skills` se teclean en inglés.
 
-- **Los alias traducen cómo se escribe el comando, no cómo se lee la respuesta.** La ayuda, los encabezados de las tablas y los mensajes de error están en inglés. La balanza sale con columnas `account_code`, `debit_total`, `credit_total`, `ending_balance` sobre nombres de cuenta en español. Es feo y está reconocido como una brecha del producto; hoy es así. La equivalencia de términos está en [[Glosario]].
+- **Los encabezados de las tablas están en inglés.** La ayuda y los mensajes salen en español, salvo algunos que aún no están traducidos. La balanza sale con columnas `account_code`, `debit_total`, `credit_total`, `final_balance` sobre nombres de cuenta en español. La equivalencia de términos está en [[Glosario]].
 
 Una consecuencia práctica: si vas a entregarle la balanza a un cliente, la vas a tener que renombrar las columnas en Excel. Exporta a CSV (ver [[Manual-El-dia-a-dia]]) y hazlo ahí, no a mano en la terminal.
 
@@ -113,19 +114,19 @@ Esto tiene una consecuencia que hay que decir sin rodeos: **revisar es tu trabaj
 
 Los límites del agente y por qué viven en código y no en configuración están explicados en [[El-agente-y-sus-limites]].
 
-### 4. Cuando el sistema te pregunta, contesta `y`
+### 4. Cuando el sistema te pregunta, contesta `s` o `n`
 
 Todo acto que toca el mayor te pide confirmación antes de hacerlo. La pregunta se ve así:
 
 ```
-Post P-0042 (18,500.00) to the ledger? This cannot be undone. [y/N]
+¿Contabilizar P-0042 (18,500.00) en el mayor? Esto no se puede deshacer. [s/N]
 ```
 
 Dice el folio, dice el importe, y avisa que no se deshace. Está bien hecho. Pero hay que memorizar dos cosas:
 
-**Para decir que sí, escribe exactamente `y` (o `yes`).** En los comandos que contabilizan —`entry post`, `entry reverse`, `entry void`, `invoice issue`, `invoice void`, `payment create`, `bill approve`— la letra `s` y la palabra `sí` **no** se entienden como afirmación: el comando aborta y te contesta `Aborted.` sin explicar que no te entendió. Si tecleaste `s` y el sistema canceló, no fue una regla contable: fue el idioma.
+**Para decir que sí, escribe `s`, `si`, `sí`, `y` o `yes`.** Valen igual en todos los comandos. La excepción es la cola de `review`, que no es una pregunta de sí o no: ahí se aprueba con `a`.
 
-**Para decir que no, escribe `n`.** No escribas `salir`, ni `stop`, ni ninguna otra cosa. En el comando de cierre de periodo (`mnemosine close`) la validación de la respuesta es laxa y cualquier palabra que empiece con `s` —`salir` incluida— se toma como un sí. En un cierre duro eso es irreversible. `n` es la respuesta segura en todas las compuertas del sistema.
+**Para decir que no, escribe `n` o Enter.** Si escribes otra cosa —`salir`, por ejemplo—, el comando dice que no te entendió y vuelve a preguntar una vez; si tampoco entiende la segunda, cancela sin tocar nada.
 
 Y si prefieres ver el efecto antes de decidir, casi todos esos comandos aceptan `--dry-run`, que calcula y muestra lo que pasaría sin escribir nada.
 
@@ -147,7 +148,7 @@ Y si prefieres ver el efecto antes de decidir, casi todos esos comandos aceptan 
 
 ### Quiero capturar una factura que no llegó por CFDI
 
-**[[Manual-El-dia-a-dia]] → «Capturar a mano»** — facturas de proveedor, facturas de cliente y pólizas manuales. Cuidado especial ahí: los tres comandos usan **tres formatos distintos** para escribir un renglón, y `tax=` significa una cosa en facturas de cliente y otra en facturas de proveedor.
+**[[Manual-El-dia-a-dia]] → «Capturar a mano»** — facturas de proveedor, facturas de cliente y pólizas manuales. Cuidado especial ahí: el IVA es una tasa en las facturas de cliente (`tax-rate=16`) y un monto en las de proveedor (`tax-amount=160`).
 
 ### Quiero facturar y cobrar
 
@@ -159,7 +160,7 @@ Y si prefieres ver el efecto antes de decidir, casi todos esos comandos aceptan 
 
 ### Quiero entregarle sus estados al cliente
 
-**[[Manual-El-dia-a-dia]] → «Consultar cómo va el mes»**, apartado de exportación. Los seis reportes salen a CSV, TSV, JSON o Markdown con `--format` y `-o`. Lo que **no** hay hoy: PDF, Excel, columna comparativa contra el mes anterior, ni un comando que arme el paquete completo. Son seis comandos, uno por reporte, y el formato final se le da en Excel.
+**[[Manual-El-dia-a-dia]] → «Consultar cómo va el mes»**, apartado de exportación. Los reportes salen a CSV, TSV, JSON o Markdown con `--format` y `-o`, y el balance general y el estado de resultados se comparan con otro periodo con `--compare`. Lo que **no** hay hoy: PDF, Excel, ni un comando que arme el paquete completo. Es un comando por reporte, y el formato final se le da en Excel.
 
 ### Algo falló y no entiendo el mensaje
 
@@ -169,22 +170,15 @@ Una sola línea, siempre la misma:
 npm run mnemosine -- doctor
 ```
 
-Es importante porque **los mensajes de error de los demás comandos no te van a mandar aquí**. Cuando la base de datos no responde, casi todos los comandos escupen el error crudo de PostgreSQL y nada más:
+Cuando la base de datos no responde, los demás comandos muestran el error de PostgreSQL y te mandan aquí:
 
 ```
-role "postgres" does not exist
+No se pudo llegar a la base al resolver la entidad activa (1ddac7ab-1f0d-42a2-8e21-6387fd1789bb): connect ECONNREFUSED 127.0.0.1:5432
+  → mnemosine doctor   (y revisa DATABASE_URL en .env)
+La entidad fijada se conservó.
 ```
 
-Eso significa «no hay conexión con la base de datos», aunque no lo diga. Y hay una variante peor, que aparece cuando tienes una entidad fijada:
-
-```
-Could not resolve the active entity (1ddac7ab-1f0d-42a2-8e21-6387fd1789bb): role "postgres" does not exist
-The selection was kept. Use `mnemosine entity use <id|name>` to change it, or `mnemosine entity unset` to clear it.
-
-role "postgres" does not exist
-```
-
-**No hagas caso de ese consejo.** Te está diciendo que arregles la selección de empresa, pero el problema no es la selección: es la conexión. Correr `entity use` va a fallar igual, y `entity unset` te va a borrar la selección sin arreglar nada. Cuando veas cualquier mensaje que mencione `role`, `connection`, `postgres` o `timeout`, corre `doctor` y sigue lo que diga.
+El problema no es la empresa que tienes fijada: es la conexión. Cuando veas cualquier mensaje que mencione `role`, `connection`, `postgres` o `timeout`, corre `doctor` y sigue lo que diga.
 
 El catálogo de fallos frecuentes y su remedio está en [[Solucion-de-problemas]].
 
@@ -198,10 +192,9 @@ Un manual que promete un paso que no existe es peor que no tener manual. Ésta e
 |---|---|---|
 | Descarga masiva de CFDI probada contra el SAT real | `mnemosine sat download` existe y sólo se ha probado contra un simulador | Pedir un periodo corto y compararlo con el portal; o bajar el ZIP del portal e ingerirlo con `ingest --kind zip` |
 | Timbrar un CFDI | No existe | Timbrar en el portal del PAC. `invoice issue` sólo contabiliza |
-| Cancelar un CFDI ante el SAT | No existe | Cancelar en el PAC y después `entry reverse <folio> --reason "CFDI cancelado, acuse ..."` |
+| Cancelar un CFDI ante el SAT | No existe | Cancelar en el PAC, después `cfdi status sync --live` e `invoice void <folio> --reason "CFDI cancelado, acuse ..."` |
 | Emitir el REP (complemento de pago) | No existe | Emitirlo en el PAC. `rep missing list` sí te dice cuáles faltan |
-| Sellar y presentar el Anexo 24 o la DIOT | `e-accounting` y `diot` los arman, sin sello; no firman ni envían | Sellar con la e.firma y presentar en el Buzón Tributario o el portal del SAT |
-| Pólizas y auxiliares del Anexo 24 en XML | No se generan (catálogo y balanza sí) | Exportar pólizas y auxiliar a CSV y armarlos fuera |
+| Presentar el Anexo 24 o la DIOT | `e-accounting` y `diot` los arman; no los envían. El catálogo y la balanza se sellan aquí sólo si el despacho lo decide en el panel | Presentar en el Buzón Tributario o el portal del SAT |
 | Migrar desde CONTPAQi o Aspel con `onboard` | Sólo hay adaptador de Contalink | `opening-balance import` con la balanza XML del Anexo 24 que exporta el sistema anterior, o los saldos a mano como póliza |
 | Programar pagos | No existe, y el sistema lo dice: no habla con ningún banco | `payment create` registra dinero que **ya salió**, no lo manda |
 | Estados financieros en PDF o Excel | No existe | `--format csv -o archivo.csv` y darles formato en Excel |
