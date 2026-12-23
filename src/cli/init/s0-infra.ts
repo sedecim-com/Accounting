@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { checkDatabase, checkMigrations, checkEncryptionKey } from '../../ai/doctor-service.js';
 import type { CheckIdentity, CheckResult } from '../../ai/doctor-service.js';
 import { query, enterTenant, currentTenant } from '../../database/connection.js';
-import { findEnvFile, isInstallation, userEnvPath, writeEnvFile, type EnvFileOptions } from '../../config/env-file.js';
+import { envFileStanding, findEnvFile, isInstallation, userEnvPath, writeEnvFile, type EnvFileOptions } from '../../config/env-file.js';
 import { t } from '../../i18n/index.js';
 import type { SectionContext, SectionStatus, SetupSection } from './section.js';
 
@@ -96,7 +96,7 @@ export async function resolveEnvTarget(ctx: SectionContext, cwd: string, options
   const inCheckout = checkoutExample(cwd, options) !== null;
   const interactive = ctx.rl !== null;
   // Nothing is taken from ./.env here, so if something is there it was not approved.
-  const localExists = fs.lstatSync(local, { throwIfNoEntry: false }) !== undefined;
+  const localExists = envFileStanding(local, options).standing !== 'absent';
   let useLocal = inCheckout && !localExists;
   if (interactive && !localExists) {
     const here = `  ${t('init.infra.no_env')} ${t('init.infra.here')}`;

@@ -267,6 +267,21 @@ describe('S0 · Infrastructure', () => {
       expect(fs.readFileSync(envOf(tmp), 'utf-8')).toBe(`ENCRYPTION_KEY=${'c'.repeat(64)}\n`);
     });
 
+    it('in a folder this account may not enter, without a terminal, the settings go to the person’s own', async () => {
+      const cwd = fs.mkdtempSync(path.join(tmp, 'cwd-'));
+      const real = fs.lstatSync;
+      const lstat = vi.spyOn(fs, 'lstatSync').mockImplementation(((p: fs.PathLike, o?: fs.StatSyncOptions) => {
+        if (String(p).startsWith(cwd)) throw Object.assign(new Error('EACCES: permission denied, lstat'), { code: 'EACCES' });
+        return real(p, o);
+      }) as typeof fs.lstatSync);
+      try {
+        await new InfraSection({ cwd, home: tmp, randomKey: () => 'c'.repeat(64) }).configure(makeCtx());
+      } finally {
+        lstat.mockRestore();
+      }
+      expect(readEnvVar(envOf(tmp), 'ENCRYPTION_KEY')).toBe('c'.repeat(64));
+    });
+
     it('starts from the .env.example of its own checkout, never from the one of another folder', async () => {
       const cwd = fs.mkdtempSync(path.join(tmp, 'cwd-'));
       fs.writeFileSync(path.join(cwd, '.env.example'), 'VAULT_BACKEND=of-the-folder\n');

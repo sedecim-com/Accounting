@@ -73,6 +73,20 @@ const materialOf = (file: string, content: Buffer): string =>
   approvalMaterial('env-file', file, crypto.createHash('sha256').update(content).digest('hex'), '');
 
 /**
+ * lstat: a link that leads nowhere is a file of the folder, not an absent one.
+ * In a folder this account may not enter (a job started from /root by another
+ * user) nobody can say, and the answer is no: the program loads its settings at
+ * import and has to start there. Writing to it fails by itself.
+ */
+function isThere(file: string): boolean {
+  try {
+    return fs.lstatSync(file, { throwIfNoEntry: false }) !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * What `file` is to this person and, when that was decided by its content, the
  * content: whoever goes on to use it uses the bytes that were judged, never a
  * second reading. A store of approvals that does not parse approves nothing.
@@ -81,8 +95,7 @@ export function envFileStanding(
   file: string,
   options: EnvFileOptions = {}
 ): { standing: EnvFileStanding; content: Buffer | null } {
-  // lstat: a link that leads nowhere is a file of the folder, not an absent one.
-  if (!fs.lstatSync(file, { throwIfNoEntry: false })) return { standing: 'absent', content: null };
+  if (!isThere(file)) return { standing: 'absent', content: null };
   if (sameFile(file, userEnvPath(options.home))) return { standing: 'own', content: null };
   if (isInstallation(path.dirname(file), options.installation)) return { standing: 'installation', content: null };
   try {

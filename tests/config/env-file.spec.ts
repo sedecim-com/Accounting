@@ -1,4 +1,4 @@
-import { describe, it, expect, afterAll, afterEach, beforeEach } from 'vitest';
+import { describe, it, expect, afterAll, afterEach, beforeEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -132,6 +132,26 @@ describe('which ./.env is taken', () => {
     fs.rmSync(file);
     fs.mkdirSync(file);
     expect(standing()).toBe('unapproved');
+  });
+
+  it('in a folder this account may not enter there is nothing to take, and a writing ends in an ordinary error', () => {
+    fs.writeFileSync(userEnvPath(home), 'B=own\n');
+    // The suite may run as root, whom no mode stops: the refusal of the system is given here.
+    const refuse = (call: string) => (): never => {
+      throw Object.assign(new Error(`EACCES: permission denied, ${call} '${file}'`), { code: 'EACCES' });
+    };
+    const lstat = vi.spyOn(fs, 'lstatSync').mockImplementation(refuse('lstat'));
+    const write = vi.spyOn(fs, 'writeFileSync').mockImplementation(refuse('open'));
+    try {
+      expect(standing()).toBe('absent');
+      expect(load()).toEqual({ env: { B: 'own' }, file: null, unapproved: null });
+      expect(findEnvFile(folder, { home })).toBe(userEnvPath(home));
+      expect(() => writeEnvFile(file, () => 'A=1\n', { home })).toThrow('EACCES');
+    } finally {
+      lstat.mockRestore();
+      write.mockRestore();
+    }
+    expect(fs.existsSync(projectApprovalsPath(home))).toBe(false);
   });
 
   it('a store that does not parse approves nothing, and is not replaced', () => {
