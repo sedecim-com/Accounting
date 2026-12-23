@@ -158,3 +158,31 @@ describe('ContalinkAdapter: cada desenlace externo lleva su veredicto hasta el c
     expect(exitCodeFor(err)).toBe(ExitCode.EXTERNAL_FAILED);
   });
 });
+
+describe('ContalinkAdapter: the call stays on its host and ends', () => {
+  const timeout = () => new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+  const failure = (f: unknown) =>
+    new ContalinkAdapter('k', 'https://x', f as typeof fetch).getAccountBalance('102-01', '2026-08-24').then(
+      () => { throw new Error('expected a failure'); }, (e: ExternalServiceError) => e
+    );
+
+  it('asks not to follow redirects, with a time limit; a redirect is a refusal', async () => {
+    const f = vi.fn(async (_url: string, _init: RequestInit) => new Response(null, { status: 307 }));
+    const err = await failure(f);
+    expect(err).toBeInstanceOf(ExternalRejectedError);
+    expect(err.message).toContain('HTTP 307');
+    expect(f.mock.calls[0][1].redirect).toBe('manual');
+    expect(f.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('a limit reached, before or while the answer arrives, does not say that nothing landed', async () => {
+    const before = await failure(async () => { throw timeout(); });
+    const during = await failure(async () => ({ ok: true, status: 200, json: async () => { throw timeout(); } }));
+    for (const err of [before, during]) {
+      expect(err).toBeInstanceOf(ExternalServiceError);
+      expect(err.message).toContain('may have landed');
+      expect(err.details).toMatchObject({ stage: 'timeout' });
+      expect(exitCodeFor(err)).toBe(ExitCode.EXTERNAL_FAILED);
+    }
+  });
+});

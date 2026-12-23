@@ -103,6 +103,9 @@ function parseRespuesta(xml: string): RespuestaSat {
   };
 }
 
+/** For each of the three attempts, as in the SAT download. */
+const REQUEST_TIMEOUT_MS = 30_000;
+
 async function consultaUna(
   expresion: string,
   fetchImpl: FetchImpl
@@ -116,6 +119,8 @@ async function consultaUna(
           SOAPAction: SOAP_ACTION,
         },
         body: sobre(expresion),
+        redirect: 'manual',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
       if (!res.ok) {
         throw new Error(`SAT respondió HTTP ${res.status}`);

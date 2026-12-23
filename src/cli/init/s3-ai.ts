@@ -105,7 +105,7 @@ export class IaSection implements SetupSection {
       const { profiles, origins } = listProfiles(this.cwd);
       const p = profiles[persisted];
       // A helper counts as ready: the probe below runs it, as the session does.
-      const ready = !!p && credentialState(p, { cwd: this.cwd, home: this.deps.home, source: origins[persisted] }).ready;
+      const ready = !!p && credentialState(p, { cwd: this.cwd, home: this.deps.home, name: persisted, source: origins[persisted] }).ready;
       if (ready) {
         ctx.print(`  ${t('init.ai.verifying', { profile: persisted })}`);
         const probe = await probeFn(persisted);
@@ -129,7 +129,7 @@ export class IaSection implements SetupSection {
       // gained keys on a previous iteration). The same answer doctor and
       // `mnemosine providers` give; it never runs a helper.
       const rows = Object.entries(profiles).map(([name, p]) => {
-        const state = credentialState(p, { cwd: this.cwd, home: this.deps.home, source: origins[name] });
+        const state = credentialState(p, { cwd: this.cwd, home: this.deps.home, name, source: origins[name] });
         return { name, profile: p, state, ready: state.ready, local: isLoopbackUrl(p.base_url) };
       });
 

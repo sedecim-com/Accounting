@@ -158,6 +158,8 @@ reportes son REST. **No publican SDK en ningún lenguaje.**
 - el CFDI viaja **ya sellado, dentro de un CDATA**. Sovos valida el sello
   contra el certificado público que va en el propio XML: el `.key` nunca sale
   de la bóveda.
+- `apiKeyEnv` sólo nombra `SOVOS_API_KEY` o una variable que empiece con
+  `SOVOS_API_KEY_`: el valor de esa variable es lo que se le manda a Sovos.
 - límite de **10 MB por petición, sobre SOAP incluido**, y un comprobante por
   llamada — no hay lotes.
 - complementos: Nómina 1.2, Pagos 1.0 y **2.0 (el REP)**, Comercio Exterior,

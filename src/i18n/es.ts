@@ -510,6 +510,8 @@ export const ES: Record<keyof typeof EN, string> = {
     '«{name}» está identificada con {type} y no con RFC. Lo que se pide ' +
     '—{document, select, catalogo {el catálogo de cuentas del Anexo 24} balanza {la balanza de comprobación del Anexo 24} ' +
     'polizas {las pólizas del Anexo 24} other {un CFDI}}— se presenta ante el SAT y se coteja contra el RFC de un contribuyente mexicano.',
+  'error.EXTERNAL_CREDENTIAL_UNUSABLE.folder_url':
+    '{variables} en {file} lleva a {host}, que no es un host del servicio, así que no se envió nada. Si le confías {credential} a {host}, corre: {command}. Otro host pide otra aprobación.',
   'error.EXTERNAL_CREDENTIAL_UNUSABLE.entity_not_mexican':
     'La entidad responde ante la autoridad fiscal de {jurisdiction} (país «{country}»), no ante el SAT, así que no se le puede atar ninguna empresa de contabilidad externa (Contalink, que se ata por RFC)',
   'error.EXTERNAL_CREDENTIAL_UNUSABLE.entity_without_rfc': 'La entidad no tiene RFC, así que no se le puede atar ninguna empresa de contabilidad externa',
@@ -9359,7 +9361,7 @@ QUÉ QUEDA REGISTRADO
   'root.outbox.skipped': 'Se saltó.',
   'root.outbox.executed': 'Ejecutada. Respuesta: {response}',
   'root.outbox.credential_failed':
-    'No se envió nada; la operación volvió a pendiente. Registra la llave de la entidad (mnemosine init --section import) y vuelve a correrla; se sigue.',
+    'No se envió nada; la operación volvió a pendiente. Haz lo que dice el mensaje de arriba (una llave se registra con mnemosine init --section import) y vuelve a correrla; se sigue.',
   'root.outbox.left_as_is.scripted': 'La operación se queda como está (revisa outbox list --status failed); se sigue.',
   'root.outbox.done.scripted':
     'Listo: {executed, plural, one {# ejecutada} other {# ejecutadas}}, {failed, plural, one {# fallida} other {# fallidas}}.',
@@ -13072,6 +13074,12 @@ QUÉ QUEDA REGISTRADO
     'Ambiente "{environment}" desconocido: usa \'uat\' (oat.reachcore.com) o \'production\' (go.reachcore.com).',
   'error.INVALID_CONFIG.sovos_variable_empty':
     'La variable de entorno {variable} está vacía. Las API keys de Sovos NO son recuperables desde su portal: si se pierde, hay que generar otra.',
+  'error.INVALID_CONFIG.sovos_variable_name':
+    'apiKeyEnv nombra {variable}, y sólo se acepta SOVOS_API_KEY o un nombre que empiece con SOVOS_API_KEY_. Pon la llave en una variable con un nombre así y da ese nombre.',
+  'error.PAC_ERROR.sovos_redirect':
+    'Sovos respondió {status}, una redirección a otra dirección, y no se sigue: la petición lleva la ApiKey. Prueba más tarde; si se repite, pregunta a Sovos si cambió su dirección.',
+  'error.PAC_ERROR.sovos_timeout':
+    'Sovos no respondió en {seconds} segundos. Aun así pudo haber procesado la petición: busca el comprobante en su portal antes de volver a enviarlo.',
   'error.PAC_ERROR.sovos_rejected_text': 'Sovos rechazó el comprobante: {message}',
   'error.PAC_ERROR.sovos_rejected':
     'Sovos rechazó el comprobante ({code}): {told, select, no {error sin mensaje} other {{message}}}',
@@ -13088,6 +13096,8 @@ QUÉ QUEDA REGISTRADO
     'Sovos no está configurado para este inquilino. Configúralo con las credenciales del portal de Sovos Reachcore.',
   'error.PAC_NOT_CONFIGURED.sovos_variable_empty':
     'La variable de entorno {variable} está vacía: sin ApiKey no se puede timbrar.',
+  'error.PAC_NOT_CONFIGURED.sovos_variable_name':
+    'La configuración de Sovos nombra la variable {variable}, y sólo se acepta SOVOS_API_KEY o un nombre que empiece con SOVOS_API_KEY_. No se envió nada. Cambia el nombre de la variable donde corre el programa y vuelve a guardar la configuración con el nombre nuevo.',
   'error.PAC_NOT_CONFIGURED.sovos_api_key_missing': 'Falta la ApiKey de Sovos.',
   'error.PAC_PETICION_GRANDE.sovos':
     'El sobre SOAP mide {size} MB y Sovos rechaza más de 10 MB (el límite es del sobre completo, no sólo del XML).',
@@ -15162,12 +15172,14 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'provider.credential.hint.unapproved_never':
     'El proveedor {name} corre un api_key_cmd de {file}, un archivo de proyecto compartido, y "project_helpers" es "never" en ~/.mnemosine/config.json: define el perfil en tu propio archivo.',
   'help.providers.approve.description':
-    'Aprueba, sólo para ti, lo que corre o envía un perfil del mnemosine.config.json de esta carpeta (como direnv allow)',
-  'help.providers.approve.argument.profile': 'el perfil, como lo nombra el archivo de proyecto',
+    'Aprueba, sólo para ti, lo que corre o envía un perfil del mnemosine.config.json de esta carpeta, o el host al que su .env lleva tu llave (como direnv allow)',
+  'help.providers.approve.argument.profile': 'el perfil, o contalink o sat para las URL de esos servicios en .env',
   'help.providers.approve.footer':
     'Ejemplos:\n' +
     '  Lee primero providers.vault.api_key_cmd en ./mnemosine.config.json; luego apruébalo para ti:\n' +
-    '    mnemosine providers approve vault',
+    '    mnemosine providers approve vault\n' +
+    '  ANTHROPIC_BASE_URL en ./.env lleva a un host al que le confías tu propia llave:\n' +
+    '    mnemosine providers approve anthropic',
   'provider.approve.builtin': '{name} es un perfil de fábrica: no hay nada que aprobar.',
   'provider.approve.own_file': '{name} viene de tu propio {file}: no hay nada que aprobar.',
   'provider.approve.nothing':
@@ -15179,6 +15191,24 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'Corre en esta carpeta, con el ./.env de la carpeta en su entorno. Un script de este proyecto que nombre queda aprobado por su contenido; un comando que se encuentra por PATH o npx, sólo por su nombre.',
   'provider.approve.never': '"project_helpers" es "never" en ~/.mnemosine/config.json, así que sigue sin correr.',
   // ==== end of MNE-001-452 ====
+  // ==== MNE-001-975: what a folder's ./.env may set ====
+  'config.env_file.not_taken':
+    '{file}: no se toma {variables}. Una variable que cambia cómo cargan los programas va en tu shell o en ~/.mnemosine/.env, no en el .env de una carpeta.',
+  'provider.folder_url.refused':
+    'Proveedor {name}: {variable} en {file} lleva a {host}, y {credential} no viene de ese archivo, así que no se envió nada. Si se lo confías a {host}, corre: {command}. Otro host pide otra aprobación.',
+  'provider.folder_url.credential.anthropic': 'tu sesión de Anthropic',
+  'provider.folder_url.credential.contalink': 'tu llave de Contalink',
+  'provider.folder_url.credential.efirma': 'una petición firmada con tu e.firma',
+  'provider.credential.unapproved_folder_url':
+    '{variable}, pero {url} en {file} lleva a {host}: sin aprobar aquí',
+  'provider.credential.hint.unapproved_folder_url':
+    'El proveedor {name} mandaría {variable} a {host}, a donde lleva {url} en {file}: si se lo confías a ese host, corre `mnemosine providers approve {name}`.',
+  'provider.approve.folder_url':
+    'Aprobado para ti: {credential} puede ir a {host}, a donde lleva {variable} en {file}. Otro host pide otra aprobación.',
+  'provider.approve.service_nothing':
+    'El .env de esta carpeta no saca a {name} de los hosts propios del servicio: no hay nada que aprobar.',
+  'provider.host_note': 'va a {host}',
+  // ==== end of MNE-001-975 ====
   // ==== MNE-001-447 (#644): a failover walk skips a link with no credential ====
   'provider.failover.unconfigured':
     'el proveedor {from} no tiene aquí una credencial que sirva, así que se saltó (`mnemosine status` dice por qué); se prueba {to}',

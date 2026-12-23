@@ -171,7 +171,8 @@ Options:
 Commands:
   approve|aprobar [options] <profile>  Approves, for you alone, what a profile
                                        of this folder's mnemosine.config.json
-                                       runs or sends (as direnv allow)
+                                       runs or sends, or the host where its .env
+                                       leads your key (as direnv allow)
 
 Examples:
   # Which model providers are configured, and whether their API key is present.
@@ -184,10 +185,11 @@ Examples:
 Usage: mnemosine providers approve|aprobar [options] <profile>
 
 Approves, for you alone, what a profile of this folder's mnemosine.config.json
-runs or sends (as direnv allow)
+runs or sends, or the host where its .env leads your key (as direnv allow)
 
 Arguments:
-  profile     the profile, as the project file names it
+  profile     the profile, or contalink or sat for the URLs of those services in
+              .env
 
 Options:
   -y, --yes   skip the confirmation prompt
@@ -196,6 +198,8 @@ Options:
 Examples:
   Read providers.vault.api_key_cmd in ./mnemosine.config.json first; then approve it for you:
     mnemosine providers approve vault
+  ANTHROPIC_BASE_URL in ./.env leads to a host you trust with your own key:
+    mnemosine providers approve anthropic
 ```
 
 ## `mnemosine ask` (alias: pregunta)

@@ -2,7 +2,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import dotenv from 'dotenv';
-import { isInstallationSecretVariable, listProfiles, projectHelperGate, projectPairGate, userConfigPath } from './config.js';
+import {
+  isInstallationSecretVariable, listProfiles, profileFolderUrl, projectHelperGate, projectPairGate, userConfigPath,
+} from './config.js';
+import { credentialName, isFolderUrlApproved, type FolderUrl } from './folder-url.js';
+import type { FolderEnv } from '../../config/env-file.js';
 import type { MnemosineConfig } from './config.js';
 import type { ProviderProfile } from './types.js';
 import { t } from '../../i18n/index.js';
@@ -70,8 +74,10 @@ export type CredentialSource =
    * What a shared project file asks that its person has not approved (MNE-001-452):
    * its api_key_cmd (or `project_helpers: never`), or, with `variable` and
    * `host`, sending that variable to a host its provider does not document.
+   * With `url`, the file is the folder's ./.env and `url` the base URL it sets,
+   * which would receive a credential from another source (folder-url.ts).
    */
-  | { kind: 'unapproved'; file: string; never: boolean; variable?: string; host?: string; unbindable?: boolean }
+  | { kind: 'unapproved'; file: string; never: boolean; variable?: string; host?: string; unbindable?: boolean; url?: string }
   /** Neither a variable nor a helper: «local» only for a loopback base_url. */
   | { kind: 'none'; local: boolean }
   | { kind: 'missing'; variable: string; where: string | null }
@@ -113,6 +119,10 @@ export interface CredentialStateOptions {
   platform?: NodeJS.Platform;
   /** ~/.mnemosine/config.json as listProfiles parsed it (listProfiles().own); omitted, it is read. */
   own?: MnemosineConfig | null;
+  /** The profile's name, as `providers approve` takes it; needed to look an approval up. */
+  name?: string;
+  /** What this process took from ./.env; default the loader's record. */
+  folder?: FolderEnv;
 }
 
 /** True for localhost, 127.0.0.0/8 and ::1; false for anything else or no URL. */
@@ -314,6 +324,15 @@ function anthropicLabel(sdk: AnthropicSdkSource, home: string): string {
   }
 }
 
+/** A store that does not parse approves nothing: resolveProfile says which file it is. */
+function folderUrlApproved(url: FolderUrl, home: string): boolean {
+  try {
+    return isFolderUrlApproved(url, home);
+  } catch {
+    return false;
+  }
+}
+
 /** The readiness answer for one profile. Pure apart from reading ./.env. */
 export function credentialState(profile: ProviderProfile, options: CredentialStateOptions = {}): CredentialState {
   const cwd = options.cwd ?? process.cwd();
@@ -365,6 +384,14 @@ export function credentialState(profile: ProviderProfile, options: CredentialSta
     source = { kind: 'none', local: isLoopbackUrl(profile.base_url) };
   }
 
+  if (source.kind !== 'missing' && source.kind !== 'refused' && source.kind !== 'unapproved') {
+    const url = profileFolderUrl(options.name ?? '', profile, options.source ?? null, { env, home, folder: options.folder });
+    if (url && !folderUrlApproved(url, home)) {
+      const credential = url.credentials.map(credentialName).join(', ');
+      source = { kind: 'unapproved', file: url.file, never: false, variable: credential, host: url.host, url: url.variable };
+    }
+  }
+
   const routing = isAnthropic
     ? ['ANTHROPIC_BASE_URL', 'ANTHROPIC_CONFIG_DIR']
     : profile.base_url
@@ -393,7 +420,8 @@ export function credentialState(profile: ProviderProfile, options: CredentialSta
       break;
     case 'unapproved':
       label = source.variable
-        ? t('provider.credential.unapproved_pair', {
+        ? t(source.url ? 'provider.credential.unapproved_folder_url' : 'provider.credential.unapproved_pair', {
+            ...(source.url ? { url: source.url } : {}),
             variable: source.variable,
             host: source.host ?? '',
             file: collapseHome(source.file, home),
@@ -449,7 +477,7 @@ export function providerReadiness(options: Omit<CredentialStateOptions, 'source'
   const { profiles, defaultName, source, origins, own } = listProfiles(options.cwd);
   const states: Record<string, CredentialState> = {};
   for (const [name, profile] of Object.entries(profiles)) {
-    states[name] = credentialState(profile, { ...options, source: origins[name], own });
+    states[name] = credentialState(profile, { ...options, name, source: origins[name], own });
   }
   return { defaultName, source, profiles, states };
 }
