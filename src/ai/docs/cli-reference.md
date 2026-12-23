@@ -2011,6 +2011,7 @@ Commands:
   apply|aplicar [options] <payment>       Apply an existing payment to specific bills: partial, with discount, or short-paid
   unapply|desaplicar [options] <payment>  Unapply a payment from a bill as a NEW dated event: the bill is owed again, the cash goes back on account
   reverse|reversar [options] <payment>    Reverse a payment that came back: mirrors every entry it posted, dated; its bills are owed again
+  show|ver [options] <payment>            Show a vendor payment: its applications with the day of each, withholdings, bank reference and ledger entry
   trace|rastro                            The payment trace of a registered payment: its cheque, and the account and bank the money went to
   help [command]                          display help for command
 ```
@@ -2182,6 +2183,35 @@ Examples:
   # The duplicated transfer came back: look first, then undo the payment on the day it returned.
   mnemosine payment reverse VPMT-2026-00020 --reason "Duplicate SPEI transfer returned" --date 2026-07-31 --dry-run
   mnemosine payment reverse VPMT-2026-00020 --reason "Duplicate SPEI transfer returned" --date 2026-07-31
+```
+
+### `mnemosine payment show` (alias: ver)
+
+```
+Usage: mnemosine payment show|ver [options] <payment>
+
+Show a vendor payment: its applications with the day of each, withholdings, bank
+reference and ledger entry
+
+Arguments:
+  payment                                  payment number (VPMT-2026-00019) or id
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Examples:
+  One payment, with the day of each application and what its bills withheld:
+    mnemosine payment show VPMT-2026-00019
+  As JSON, for a script that reads those days:
+    mnemosine payment show VPMT-2026-00019 --json
 ```
 
 ### `mnemosine payment trace` (alias: rastro)

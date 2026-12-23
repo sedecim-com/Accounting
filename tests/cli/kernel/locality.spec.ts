@@ -274,6 +274,8 @@ describe('the locality baseline', () => {
       lang: local(),
       login: local({ interactive: true }),
       logout: local(),
+      // MNE-001-744 · it reads the database only.
+      'payment show': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-951 · it writes the database only, and --yes answers its confirmation.
       'period lock': local({ remote: 'server' }),
       // MNE-001-943 · it reads the database only.

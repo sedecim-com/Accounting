@@ -9248,6 +9248,21 @@ WHAT IS RECORDED
   'ap.payment.reverse.idempotency_hit': '↩ Idempotency hit: key "{key}" already reversed this; nothing was written again.',
   'ap.payment.reverse.result': '{mode, select, dry_run {Would reverse {payment}} other {{payment} reversed}}',
   'ap.payment.reverse.detail': 'on {date} · {entries}',
+  // MNE-001-744: `payment show`.
+  'ap.payment.show.date': 'Date',
+  'ap.payment.show.amount': 'Amount',
+  'ap.payment.show.method': 'Method',
+  'ap.payment.show.reference': 'Reference',
+  'ap.payment.show.check_number': 'Number of the cheque',
+  'ap.payment.show.bank_account': 'Bank account',
+  'ap.payment.show.entry': 'Ledger entry',
+  'ap.payment.show.reversed': 'Reversed',
+  'ap.payment.show.applications': 'Applications',
+  'ap.payment.show.withholdings': 'Withheld on the bills it pays',
+  'ap.payment.show.withholdings_whole':
+    'The entry of each bill credits its withholdings whole, whatever part of the bill this payment covers.',
+  'ap.payment.show.withholdings_not_located':
+    'The CFDI of {bills} withheld tax, and its entry credits none of the accounts that hold the withholding roles today: see it with `bill show --journal`.',
   // MNE-001-614: bill (the last ap leaf).
   /** A date flag of `bill list`, `bill create` or `--query since|until` that is not YYYY-MM-DD. */
   'ap.bill.date_invalid': '{flag} must be a date as YYYY-MM-DD; got "{value}".',
@@ -14685,6 +14700,15 @@ WHAT IS RECORDED
   'help.payment.apply.option.date':
     'day of the application (YYYY-MM-DD), which dates its entry, the application and the bill\'s last payment; defaults to today in the entity\'s time zone',
   'help.payment.apply.option.json': 'JSON output',
+  'help.payment.show.description':
+    'Show a vendor payment: its applications with the day of each, withholdings, bank reference and ledger entry',
+  'help.payment.show.argument.payment': 'payment number (VPMT-2026-00019) or id',
+  'help.payment.show.footer':
+    'Examples:\n' +
+    '  One payment, with the day of each application and what its bills withheld:\n' +
+    '    mnemosine payment show VPMT-2026-00019\n' +
+    '  As JSON, for a script that reads those days:\n' +
+    '    mnemosine payment show VPMT-2026-00019 --json',
   'help.payment.unapply.description':
     'Unapply a payment from a bill as a NEW dated event: the bill is owed again, the cash goes back on account',
   'help.payment.unapply.argument.payment': 'payment number or id',

@@ -27,6 +27,8 @@ import {
   gateMutation,
   render,
   withContext,
+  withOutput,
+  resolveActiveEntity,
   requireExplicitEntity,
   blockedByState,
   abortedByUser,
@@ -36,6 +38,7 @@ import {
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
 import { conLlave, mirarLlave, hashDeCarga, cargaDelOperador } from '../services/idempotency/idempotency-store.js';
 import { todayFor } from '../services/policy/today.js';
+import { getVendorPayment, type VendorPaymentDetail } from '../services/payments/vendor-payment-detail.js';
 import { completePaymentTrace } from '../services/payments/payment-trace-service.js';
 import { listedTraceFields, warnUntracedPayment, writeTraceCompletion } from './trace-completion-output.js';
 import { argumentByKey, describeCommand, optionByKey } from './kernel/index.js';
@@ -84,6 +87,13 @@ interface CommonOpts {
   dryRun?: boolean;
   /** El núcleo la inyecta en toda hoja irreversible; aquí se LEE (T3). */
   idempotencyKey?: string;
+}
+
+interface ShowOpts extends CommonOpts {
+  format?: string;
+  output?: string;
+  fields?: string | boolean;
+  quiet?: boolean;
 }
 
 interface MontoOpts extends CommonOpts {
@@ -664,6 +674,29 @@ export function registerPaymentCommands(program: Command, deps: PaymentCommandDe
     })
   );
 
+  // ---- payment show (MNE-001-744) -------------------------------------
+  const show = describeCommand(payment.command('show').alias('ver'), 'help.payment.show.description');
+  argumentByKey(show, '<payment>', 'help.payment.show.argument.payment');
+  withOutput(withContext(show));
+  declareRisk(show, { risk: 'lectura', agent: true, remote: 'server', fileOutputs: ['output'] });
+  show.addHelpText('after', () => `\n${t('help.payment.show.footer')}\n`);
+  show.action((ref: string, opts: ShowOpts) =>
+    run(async () => {
+      bootstrapTenant(opts.tenant);
+      const { ctx } = await resolveActiveEntity(
+        { entity: opts.entity },
+        { home: deps.home, warn: (m) => process.stderr.write(deps.palette.yellow(`${m}\n`)) }
+      );
+      const vp = await getVendorPayment(ctx.entityId, ref);
+      // --format defaults to 'table', so it is compared and not tested for presence, as in `receipt show`.
+      if (opts.json || opts.output || opts.fields || opts.quiet || (opts.format && opts.format !== 'table')) {
+        render([vp as unknown as Record<string, unknown>], { ...opts, idField: 'payment_number', numeric: ['payment_amount'] });
+        return;
+      }
+      printVendorPayment(vp, deps.palette);
+    })
+  );
+
   registerTraceRecord(payment, { run, writeEntityOf, confirmOrAbort, palette: deps.palette });
 }
 
@@ -971,6 +1004,52 @@ async function resolveVendorPayment(
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The detail of `payment show` on a terminal: its facts, its applications and what its bills withheld. */
+function printVendorPayment(vp: VendorPaymentDetail, p: Palette): void {
+  const out = process.stdout;
+  const facts: [string, string | null][] = [
+    [t('ap.payment.show.date'), vp.payment_date],
+    [t('ap.payment.show.amount'), `${vp.payment_amount} ${vp.currency_code}`],
+    [t('ap.payment.show.method'), vp.payment_method],
+    [t('ap.payment.show.reference'), vp.reference_number],
+    [t('ap.payment.show.check_number'), vp.check_number],
+    [t('ap.payment.show.bank_account'), vp.bank_account],
+    [t('receipt.cheque.cashed_label'), vp.check_cleared_date &&
+      t('receipt.cheque.cashed', { date: vp.check_cleared_date, transaction: vp.check_cleared_tx_id ?? '' })],
+    [t('ap.payment.show.entry'), vp.journal_entry_number],
+    [t('ap.payment.show.reversed'), vp.reversed_on],
+  ];
+  const width = Math.max(...facts.map(([label]) => label.length)) + 2;
+  out.write(`\n${p.bold(vp.payment_number)} ${p.dim(vp.status)}  ${vp.vendor_name ?? ''}\n`);
+  for (const [label, value] of facts) if (value) out.write(`  ${p.dim(label.padEnd(width))}${value}\n`);
+
+  out.write(`\n${p.bold(t('ap.payment.show.applications'))} ${p.dim(`(${vp.applications.length})`)}\n`);
+  if (vp.applications.length > 0) {
+    render(
+      vp.applications.map((a) => ({
+        bill: a.bill_number, applied_on: a.applied_on, applied: a.amount_applied, discount: a.discount_amount,
+        vat_withheld_parked: a.vat_withheld_parked ?? '', live: a.live ? 'yes' : 'no',
+        unapplied_on: a.unapplied_on ?? '', unapplied_reason: a.unapply_reason ?? '',
+      })),
+      { format: 'table', numeric: ['applied', 'discount', 'vat_withheld_parked'] }
+    );
+  }
+  if (vp.withholdings.length > 0) {
+    out.write(`\n${p.bold(t('ap.payment.show.withholdings'))} ${p.dim(`(${vp.withholdings.length})`)}\n`);
+    render(
+      vp.withholdings.map((w) => ({
+        bill: w.bill_number, account: w.account_code, account_name: w.account_name, withheld: w.amount, currency: w.currency_code,
+      })),
+      { format: 'table', numeric: ['withheld'] }
+    );
+    process.stderr.write(p.dim(`${t('ap.payment.show.withholdings_whole')}\n`));
+  }
+  if (vp.withholdings_not_located.length > 0) {
+    process.stderr.write(p.yellow(`${t('ap.payment.show.withholdings_not_located', { bills: vp.withholdings_not_located.join(', ') })}\n`));
+  }
+  out.write('\n');
+}
 
 function imprimirAplicacion(
   result: ResultadoAplicacionProveedor,
