@@ -55,6 +55,18 @@ describe('csvField formula guard', () => {
     expect(csvField('1.5e3')).toBe('1.5e3');
   });
 
+  it('leaves a negative amount as a person writes it: thousands separators, percent', () => {
+    expect(csvField('-1,234.50')).toBe('"-1,234.50"');
+    expect(csvField('-3.5000%')).toBe('-3.5000%');
+    expect(csvField('-1,23')).toBe('"\'-1,23"');
+  });
+
+  it('quotes on the delimiter of its file, and guards the same with either', () => {
+    expect(csvField('a,b', '\t')).toBe('a,b');
+    expect(csvField('a\tb', '\t')).toBe('"a\tb"');
+    expect(csvField('=1+1', '\t')).toBe('"\'=1+1"');
+  });
+
   it('does not guard a formula character that is not leading', () => {
     expect(csvField('Caja = chica')).toBe('Caja = chica');
     expect(csvField('correo@ejemplo.test')).toBe('correo@ejemplo.test');

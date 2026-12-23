@@ -271,6 +271,34 @@ provides:
     # checked against §3.1 of the SAT DIOT instructions of January 2025 and the country
     # against its §5 catalogue; a refusal answers 422 VALIDATION_ERROR with a key under
     # `error.VALIDATION_ERROR.vendor.diot.`. These keys used to be dropped as unknown.
+    # CONTRACT (breaking by refusal): a document names a counterparty and accounts of its own
+    # entity. POST /v1/bills (`vendor_id`, each line's `account_id`), POST /v1/invoices
+    # (`customer_id`, each line's `revenue_account_id`), POST /v1/vendors
+    # (`default_expense_account_id`), POST /v1/journal-entries for a draft too (each line's
+    # `account_id`), PATCH /v1/pre-registrations/:id (`vendor_id`, `default_account_id`, the
+    # accounts of `lines`) and POST and PUT /v1/processing-rules (`actions.set_account`)
+    # answer 404 RESOURCE_NOT_FOUND for an id that is not of the entity, and write nothing.
+    # CONTRACT (breaking): PATCH /v1/pre-registrations/:id answers 409, key
+    # `inbox.edit.not_open`, unless the document is in draft, ready or error; a change of its
+    # vendor, default account or lines returns an approval to pending and clears
+    # `approved_by` and `approved_at`. POST /v1/pre-registrations/:id/reject answers 409 for
+    # one already posted or already rejected, and closes a pending approval; /bulk gives the
+    # same refusals per id, for `set_batch` too.
+    # CONTRACT (breaking): the answers of /v1/vendors carry no encrypted bank column
+    # (`bank_account_number_encrypted`, `bank_routing_number_encrypted`, `clabe_encrypted`);
+    # `bank_details_on_file` says whether there are bank details.
+    # CONTRACT (breaking by refusal): POST /v1/journal-entries with `auto_post: true`,
+    # POST /v1/journal-entries/:id/reverse and POST /v1/ai/drafts/:id/approve ask for
+    # `journal_entries:post` besides `journal_entries:create`, or answer 403. Every built-in
+    # role that holds the second holds the first; a user with a list of permissions of their
+    # own may need it added.
+    # CONTRACT: a request that repeats an `Idempotency-Key` gets the recorded answer only if
+    # it passes the permission and entity checks of the route; otherwise it answers 403.
+    # CONTRACT: GET /v1/admin/blockchain/attestations without `entity_id` lists the entities
+    # of the token, not every entity of the tenant.
+    # CONTRACT: an item of a batch that fails in the database (POST /v1/xml/upload,
+    # /v1/pre-registrations/bulk, /v1/bank-accounts/:account_id/import) answers a general
+    # text (`error.INTERNAL_SERVER_ERROR.item`); the detail goes to the log.
     # CONTRACT: a received CFDI's line is no longer suggested a control account (payables,
     # receivables, a bank, VAT, withholdings, one closed to manual entries), and an issuer
     # with no vendor gets no suggestion at all, where it used to inherit the entity's most

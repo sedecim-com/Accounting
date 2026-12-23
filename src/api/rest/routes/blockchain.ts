@@ -4,6 +4,7 @@ import { emailString, integerNumber, recordOf, urlString, uuidString } from '../
 import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../../database/connection.js';
 import { requirePermission, requireEntityAccess, assertEntityAccess } from '../middleware/auth.js';
+import { guardOfTheRoute } from '../middleware/idempotencia.js';
 import { asyncHandler, validateBody } from '../middleware/async-handler.js';
 import { ValidationError } from '../../../utils/errors.js';
 import { t } from '../../../i18n/index.js';
@@ -75,6 +76,13 @@ const bitcoinEstimateSchema = z.object({
 const commitPeriodSchema = z.object({
   entity_id: uuidString(),
   period_id: uuidString(),
+});
+
+/** The entity of the body, asked before a recorded answer is given back; the handlers ask it of the validated body. */
+const bodyEntityIsReadable = guardOfTheRoute((req, _res, next) => {
+  const { entity_id } = (req.body ?? {}) as { entity_id?: unknown };
+  if (req.user && typeof entity_id === 'string') assertEntityAccess(req.user, entity_id);
+  next();
 });
 
 // ============================================================
@@ -373,7 +381,10 @@ router.get('/attestations', requirePermission('settings:manage'), requireEntityA
   const params: unknown[] = [req.user!.tenant_id];
   let idx = 2;
 
-  if (entity_id) { where += ` AND entity_id = $${idx++}`; params.push(entity_id); }
+  // CONTRACT: without `entity_id`, the attestations of the entities the caller
+  // may read, not of every entity of the tenant.
+  where += ` AND entity_id = ANY($${idx++}::uuid[])`;
+  params.push(entity_id ? [entity_id].flat() : req.user!.entities);
   if (status) { where += ` AND status = $${idx++}`; params.push(status); }
   if (source_type) { where += ` AND source_type = $${idx++}`; params.push(source_type); }
 
@@ -425,7 +436,7 @@ router.get('/attestations', requirePermission('settings:manage'), requireEntityA
 // siempre tiene valor — así que en una ruta cuyo id de entidad viaja en el
 // cuerpo validaría la cabecera y nunca el cuerpo. La pertenencia del
 // entity_id del cuerpo se comprueba explícitamente.
-router.post('/commit-period', declararRiesgoRuta({ riesgo: 'externo', escribe: 'blockchain_attestations + el compromiso del periodo en cadena' }), requirePermission('periods:close'), validateBody(commitPeriodSchema), asyncHandler(async (req: Request, res: Response) => {
+router.post('/commit-period', declararRiesgoRuta({ riesgo: 'externo', escribe: 'blockchain_attestations + el compromiso del periodo en cadena' }), requirePermission('periods:close'), bodyEntityIsReadable, validateBody(commitPeriodSchema), asyncHandler(async (req: Request, res: Response) => {
   const { entity_id, period_id } = req.body;
   assertEntityAccess(req.user!, entity_id);
 
@@ -447,7 +458,7 @@ router.post('/commit-period', declararRiesgoRuta({ riesgo: 'externo', escribe: '
 // `externo` aunque no hable con ninguna cadena: publicar es sacar cifras
 // de este sistema hacia cualquiera. El efecto fuera de la casa es el mismo
 // que el de un correo enviado — y no se puede recoger.
-router.post('/publish-aggregates', declararRiesgoRuta({ riesgo: 'externo', escribe: 'agregados del periodo que GET /public/v1/entities/:id/aggregates sirve al mundo SIN autenticar' }), requirePermission('periods:close'), validateBody(commitPeriodSchema), asyncHandler(async (req: Request, res: Response) => {
+router.post('/publish-aggregates', declararRiesgoRuta({ riesgo: 'externo', escribe: 'agregados del periodo que GET /public/v1/entities/:id/aggregates sirve al mundo SIN autenticar' }), requirePermission('periods:close'), bodyEntityIsReadable, validateBody(commitPeriodSchema), asyncHandler(async (req: Request, res: Response) => {
   const { entity_id, period_id } = req.body;
   assertEntityAccess(req.user!, entity_id);
 

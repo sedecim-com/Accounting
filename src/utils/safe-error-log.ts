@@ -92,7 +92,8 @@ export function safeErrorLog(err: unknown): SafeErrorLog {
 /** Typed on a command a person runs by hand to see the row its error quotes. A flag, never a variable: a variable stays set. */
 const SHOW_ROW = '--show-row';
 
-const fromPostgres = (log: SafeErrorLog): boolean =>
+/** Whether the error, its cause or one of its parts came from the database server. */
+export const fromPostgres = (log: SafeErrorLog): boolean =>
   log.severity !== undefined || (log.cause !== undefined && fromPostgres(log.cause)) || (log.errors ?? []).some(fromPostgres);
 
 /**

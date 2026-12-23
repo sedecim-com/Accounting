@@ -22,10 +22,10 @@ import { declararRiesgoRuta } from '../risk.js';
 // the agent reach the same behaviour; this file is only request
 // parsing, permissions and response shape.
 //
-// `includeBankSecrets: true` on every call is not a preference:
-// this surface has always returned the encrypted bank blobs in
-// `SELECT *`, and the extraction is not the place to change what
-// an existing client receives. The CLI never asks for them.
+// CONTRACT (breaking): a vendor answered here carries no encrypted
+// bank column (`bank_account_number_encrypted`,
+// `bank_routing_number_encrypted`, `clabe_encrypted`);
+// `bank_details_on_file` says whether there is any, as the CLI does.
 // ============================================================
 
 const router = Router();
@@ -91,7 +91,6 @@ router.get('/', requirePermission('bills:read'), requireEntityAccess, asyncHandl
     search: search as string | undefined,
     limit: perPage,
     offset: (pageNum - 1) * perPage,
-    includeBankSecrets: true,
   });
 
   const pagination: PaginationMeta = {
@@ -110,16 +109,13 @@ router.get('/', requirePermission('bills:read'), requireEntityAccess, asyncHandl
 // CONTRACT (MNE-001-1180): without `currency_code` (absent or blank) the vendor
 // is created in the entity's functional currency; it used to be USD.
 router.post('/', declararRiesgoRuta({ riesgo: 'escritura', escribe: "vendors; with no currency_code, in the entity's functional currency" }), requirePermission('bills:create'), requireEntityAccess, validateBody(createVendorSchema), asyncHandler(async (req: Request, res: Response) => {
-  const vendor = await createVendor(
-    { ...req.body, created_by: req.user!.user_id },
-    { includeBankSecrets: true }
-  );
+  const vendor = await createVendor({ ...req.body, created_by: req.user!.user_id });
   res.status(201).json({ data: vendor, meta: meta(req) });
 }));
 
 // GET /v1/vendors/:id
 router.get('/:id', requirePermission('bills:read'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
-  const vendor = await getVendorById(req.params.id, entityScope(req.tenantId!, req.entityId!), { includeBankSecrets: true });
+  const vendor = await getVendorById(req.params.id, entityScope(req.tenantId!, req.entityId!));
   if (!vendor) throw new NotFoundError('Vendor', req.params.id);
   res.json({ data: vendor, meta: meta(req) });
 }));
@@ -133,8 +129,7 @@ router.patch('/:id', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'vendors
     req.params.id,
     entityScope(req.tenantId!, req.entityId!),
     patch,
-    { userId: req.user!.user_id, tenantId: req.tenantId },
-    { includeBankSecrets: true }
+    { userId: req.user!.user_id, tenantId: req.tenantId }
   );
   res.json({ data: vendor, meta: meta(req) });
 }));

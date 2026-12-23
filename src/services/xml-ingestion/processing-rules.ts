@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { v4 as uuidv4 } from 'uuid';
 import { boundedString, integerNumber, uuidString } from '../../utils/zod-compat.js';
 import { query } from '../../database/connection.js';
+import { requireIdsOfEntity } from '../../database/scope.js';
 import { ValidationError } from '../../utils/errors.js';
 import { parseForClient } from '../../utils/zod-client-errors.js';
 import {
@@ -142,12 +143,17 @@ export function validateProcessingRule(input: unknown): CreateProcessingRuleInpu
   return parsed.data;
 }
 
+/** The account a rule sets must belong to the rule's entity: the documents it codes post there. */
+export const requireAccountOfRule = (entityId: string, actions: Record<string, unknown> | undefined): Promise<void> =>
+  requireIdsOfEntity('accounts', [actions?.set_account], entityId);
+
 export async function createProcessingRule(
   entityId: string,
   userId: string,
   input: CreateProcessingRuleInput
 ): Promise<Record<string, unknown>> {
   const rule = validateProcessingRule(input);
+  await requireAccountOfRule(entityId, rule.actions);
   const result = await query<Record<string, unknown>>(
     `INSERT INTO processing_rules (
       id, entity_id, rule_name, rule_code, description, rule_type,

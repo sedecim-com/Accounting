@@ -23,6 +23,11 @@ vi.mock('../../src/database/connection.js', () => ({
   query: vi.fn(),
   currentTenant: vi.fn(() => 'tenant-1'),
 }));
+// Whose accounts a draft may name is tests/database/scope-ids-of-entity.spec.ts.
+vi.mock('../../src/database/scope.js', async (importActual) => ({
+  ...(await importActual<Record<string, unknown>>()),
+  requireIdsOfEntity: vi.fn(async () => {}),
+}));
 vi.mock('../../src/services/blockchain/orchestrator.js', () => ({
   blockchainOrchestrator: { attestJournalEntry: vi.fn(async () => undefined) },
 }));

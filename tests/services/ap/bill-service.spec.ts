@@ -6,6 +6,13 @@ vi.mock('../../../src/database/connection.js', () => ({
   query: vi.fn(),
   withTransaction: vi.fn(),
 }));
+// Whose ids a document may name is tests/database/scope-ids-of-entity.spec.ts;
+// here, that the service asks, and of what.
+const requireIds = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('../../../src/database/scope.js', async (importActual) => ({
+  ...(await importActual<Record<string, unknown>>()),
+  requireIdsOfEntity: requireIds,
+}));
 vi.mock('../../../src/utils/sequence.js', () => ({
   nextEntityNumber: vi.fn(async () => 'BILL-2026-00007'),
 }));
@@ -315,6 +322,16 @@ describe('createBill', () => {
     bill_date: '2026-08-10', due_date: '2026-09-09',
     lines: [{ account_id: 'a1', unit_price: '3000', tax_amount: '480' }],
   };
+
+  it('asks for the vendor and the accounts of its entity before writing', async () => {
+    requireIds.mockRejectedValueOnce(new NotFoundError('Vendor', 'v1'));
+    await expect(createBill(input)).rejects.toThrow(NotFoundError);
+    expect(mockQuery).not.toHaveBeenCalled();
+    mockQuery.mockResolvedValue({ rows: [{ id: 'new' }] });
+    requireIds.mockClear();
+    await createBill(input);
+    expect(requireIds.mock.calls.map((c: unknown[]) => c.slice(0, 3))).toEqual([['vendors', ['v1'], ENTITY], ['accounts', ['a1'], ENTITY]]);
+  });
 
   it('writes the header and its lines in ONE transaction', async () => {
     mockQuery.mockResolvedValue({ rows: [{ id: 'new' }] });

@@ -3087,6 +3087,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.cap.xml_documents':
     'llegaron {received} documentos y caben {maximum} por petición. Parte el lote, o cárgalo con `mnemosine ingest`, que procesa por archivo.',
   // ---- MNE-001-150 · a path no route serves; see en.ts ----
+  'error.INTERNAL_SERVER_ERROR.item': 'Este elemento no se pudo procesar por un error inesperado.',
   'error.ROUTE_NOT_FOUND': 'No hay ninguna ruta para {method} {path}.',
   // ==== fin de error.* ================================================
 
@@ -8206,6 +8207,8 @@ QUÉ QUEDA REGISTRADO
     'El pre-registro {id} cambió mientras se contabilizaba su CFDI, así que esta corrida no lo cerró. Un gasto de esta corrida se deshizo; un pago o una nota de crédito ya contabilizados se conservan, y al procesar otra vez el CFDI se encuentran en lugar de contabilizar otro.',
   'inbox.process.voided_bill':
     'Su gasto {bill} se anuló. Volver a procesar el CFDI lo registra de nuevo, así que una persona lo nombra por su id, con un motivo: `mnemosine bill inbox run {id} --reason "<por qué>"`. No se escribió nada.',
+  'inbox.edit.not_open':
+    'El pre-registro {id} está en {status}: sólo se cambia uno en draft, ready o error. No se escribió nada.',
   'inbox.reprocess.reason_required': 'Volver a procesar el CFDI de un gasto anulado pide un motivo. No se escribió nada.',
   'inbox.reprocess.not_voided':
     'El pre-registro {id} no es el CFDI de un gasto anulado que espera a una persona (está en {status}): no hay nada que volver a procesar. No se escribió nada.',

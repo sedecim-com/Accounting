@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const query = vi.hoisted(() => vi.fn());
 vi.mock('../../../src/database/connection.js', () => ({ query }));
+// The guard looks the name up before connecting: a real lookup waits for the network's DNS.
+const lookup = vi.hoisted(() => vi.fn(async () => [{ address: '93.184.216.34', family: 4 }]));
+vi.mock('node:dns/promises', () => ({ lookup }));
 
 import { deliverWebhook } from '../../../src/services/webhooks/webhook-service.js';
 import { t } from '../../../src/i18n/index.js';
@@ -65,6 +68,7 @@ describe('a redirect is not followed', () => {
       message: t('webhooks.delivery.redirect_not_followed', { status }, 'es'),
     });
     expect(paths).toEqual(['/hook']);
+    expect(lookup).toHaveBeenCalledWith('hooks.receiver.invalid', { all: true });
   });
 });
 
