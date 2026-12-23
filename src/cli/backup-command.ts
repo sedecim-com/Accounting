@@ -108,6 +108,15 @@ interface CommonOpts {
 
 const DESTINO_OMISION = './respaldos';
 
+/** How each kind of object a backup holds is called. */
+const CONTENTS = {
+  tables: 'platform.backup.contents.tables',
+  policies: 'platform.backup.contents.policies',
+  keys: 'platform.backup.contents.keys',
+  checks: 'platform.backup.contents.checks',
+  triggers: 'platform.backup.contents.triggers',
+} as const satisfies Record<ResultadoRestauracion['notCompared'][number], TranslationKey>;
+
 const megabytes = (bytes: number): string => (bytes / 1024 / 1024).toFixed(1);
 
 /**
@@ -231,7 +240,7 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
   /** What a restore could not be compared on, when the backup does not say it. */
   const notCompared = (kinds: ResultadoRestauracion['notCompared']): void => {
     if (kinds.length === 0) return;
-    const names = kinds.map((kind) => t(`platform.backup.contents.${kind}`)).join(', ');
+    const names = kinds.map((kind) => t(CONTENTS[kind])).join(', ');
     process.stderr.write(deps.palette.yellow(`  ${t('platform.backup.restore.not_compared', { kinds: names })}\n`));
   };
 
