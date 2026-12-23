@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { v4 as uuidv4 } from 'uuid';
 import { boundedString, integerNumber, uuidString } from '../../utils/zod-compat.js';
-import { query } from '../../database/connection.js';
+import { query, withTransaction } from '../../database/connection.js';
 import { requireIdsOfEntity } from '../../database/scope.js';
-import { ValidationError } from '../../utils/errors.js';
+import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
+import { NotFoundError, ValidationError } from '../../utils/errors.js';
 import { parseForClient } from '../../utils/zod-client-errors.js';
 import {
   CONDITION_OPERATORS,
@@ -154,19 +155,41 @@ export async function createProcessingRule(
 ): Promise<Record<string, unknown>> {
   const rule = validateProcessingRule(input);
   await requireAccountOfRule(entityId, rule.actions);
-  const result = await query<Record<string, unknown>>(
-    `INSERT INTO processing_rules (
-      id, entity_id, rule_name, rule_code, description, rule_type,
-      priority, conditions, actions, applies_to_document_types, is_active, created_by
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12)
-    RETURNING *`,
-    [
-      uuidv4(), entityId, rule.rule_name, rule.rule_code ?? null, rule.description ?? null, rule.rule_type,
-      rule.priority ?? 100, JSON.stringify(rule.conditions), JSON.stringify(rule.actions),
-      rule.applies_to_document_types ?? null, rule.is_active !== false, userId,
-    ]
-  );
-  return result.rows[0];
+  return withTransaction(async (client) => {
+    const result = await client.query<Record<string, unknown>>(
+      `INSERT INTO processing_rules (
+        id, entity_id, rule_name, rule_code, description, rule_type,
+        priority, conditions, actions, applies_to_document_types, is_active, created_by
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12)
+      RETURNING *`,
+      [
+        uuidv4(), entityId, rule.rule_name, rule.rule_code ?? null, rule.description ?? null, rule.rule_type,
+        rule.priority ?? 100, JSON.stringify(rule.conditions), JSON.stringify(rule.actions),
+        rule.applies_to_document_types ?? null, rule.is_active !== false, userId,
+      ]
+    );
+    const created = result.rows[0];
+    await registrarAuditoria(client, {
+      tenantId: await tenantDe(client, entityId), legalEntityId: entityId, userId,
+      action: 'create', entityType: 'processing_rules', entityId: String(created.id), newValues: created,
+    });
+    return created;
+  });
+}
+
+/** Deletes a rule for good. The audit row keeps the whole rule: nothing else does. */
+export async function deleteProcessingRule(entityId: string, userId: string, id: string): Promise<void> {
+  await withTransaction(async (client) => {
+    const deleted = await client.query<Record<string, unknown>>(
+      'DELETE FROM processing_rules WHERE id = $1 AND entity_id = $2 RETURNING *',
+      [id, entityId]
+    );
+    if (deleted.rows.length === 0) throw new NotFoundError('Processing Rule', id);
+    await registrarAuditoria(client, {
+      tenantId: await tenantDe(client, entityId), legalEntityId: entityId, userId,
+      action: 'delete', entityType: 'processing_rules', entityId: id, oldValues: deleted.rows[0],
+    });
+  });
 }
 
 /** The rules of one entity in the order the engine evaluates them, with the code of the account each one sets. */
