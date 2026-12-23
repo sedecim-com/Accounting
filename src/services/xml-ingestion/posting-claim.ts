@@ -92,7 +92,7 @@ export async function closePosting(
       `UPDATE cfdi_classifications cc
           SET journal_entry_id = $1, status = 'posted', updated_at = NOW()
          FROM xml_documents xd
-        WHERE xd.id = $2 AND xd.entity_id = $3 AND cc.entity_id = xd.entity_id AND cc.cfdi_uuid = xd.cfdi_uuid`,
+        WHERE xd.id = $2 AND xd.entity_id = $3 AND cc.entity_id = xd.entity_id AND lower(cc.cfdi_uuid) = lower(xd.cfdi_uuid)`,
       [result.entryId, xmlId, entityId]
     );
   }

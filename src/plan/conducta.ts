@@ -2108,7 +2108,7 @@ export const PRUEBAS_DE_CONDUCTA: PruebaDeConducta[] = [
       const shownHash = app.drafts.canonicalDraftHash(shown.payload, shown.origin);
       const billOf = async () =>
         (await query<{ id: string; status: string; amount_due: string; journal_entry_id: string | null }>(
-          `SELECT id, status, amount_due::text, journal_entry_id FROM bills WHERE entity_id = $1 AND cfdi_uuid = $2`,
+          `SELECT id, status, amount_due::text, journal_entry_id FROM bills WHERE entity_id = $1 AND lower(cfdi_uuid) = lower($2)`,
           [tenant.entityId, uuid]
         )).rows;
 

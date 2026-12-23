@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { query } from '../../database/connection.js';
+import { canonicalCfdiUuid } from '../../utils/cfdi-uuid.js';
 import { ConflictError } from '../../utils/errors.js';
 import { generateEntryNumber } from '../../utils/sequence.js';
 import type { MessageParams, TranslationKey } from '../../i18n/index.js';
@@ -376,7 +377,7 @@ export function planOpeningInvoices(
       ivaPending: d.ivaPending !== false,
       currency: held.currency,
       exchangeRate: held.exchangeRate,
-      cfdiUuid: d.uuid === undefined || d.uuid === '' ? null : d.uuid,
+      cfdiUuid: d.uuid === undefined || d.uuid.trim() === '' ? null : canonicalCfdiUuid(d.uuid),
       replacesId: reusable ? taken.id : null,
     });
   }

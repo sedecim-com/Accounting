@@ -97,14 +97,12 @@ export interface DetalleCfdi extends FilaCfdi {
 /**
  * «This UUID, in any letter case, inside the entity» (MNE-001-680, MNE-001-724,
  * #853): the one WHERE of every reader that takes a UUID a person typed. `$1`
- * is the entity and `$2` the UUID. The ingestion stores the UUID as the XML
- * carries it, and SAT's portal prints it in the other case.
+ * is the entity and `$2` the UUID. What comes in is stored in upper case; a row
+ * of an earlier version keeps the case its XML had.
  *
- * NOTE: `lower()` on the column cannot use the unique index of either table
- * beyond `entity_id` (`uq_xml_documents_entity_cfdi`, and the UNIQUE of
- * `cfdi_classifications`). Migration 345 (MNE-001-723) gives each table an
- * index on (entity_id, lower(cfdi_uuid)), as 340 gave `bills`, so the lookup
- * is one probe and not a read of the entity's rows.
+ * NOTE: the lookup is one probe of the unique index each table has on
+ * (entity_id, lower(cfdi_uuid)): migration 420, in the place of the plain ones
+ * of 345 (MNE-001-723).
  *
  * The spellings are ordered by byte (`COLLATE "C"`), upper case first, so the
  * refusal names them in the same order on every database: under a linguistic
@@ -115,9 +113,9 @@ const whereUuidAnyCase = (alias: string): string =>
       ORDER BY ${alias}.cfdi_uuid COLLATE "C"`;
 
 /**
- * The row that lookup found, or none. Both unique indexes are case-sensitive,
- * so an entity can hold two rows that differ only by case; they are one and the
- * same CFDI, and the reader names both instead of picking one.
+ * The row that lookup found, or none. Migration 420 keeps an entity to one row
+ * per CFDI in any letter case; on a database without its indexes two rows are
+ * one and the same CFDI, and the reader names both instead of picking one.
  */
 function theOnlyRow<T extends { cfdi_uuid: string }>(uuid: string, rows: T[]): T | undefined {
   if (rows.length > 1) {

@@ -3,6 +3,7 @@ import type pg from 'pg';
 import Decimal from 'decimal.js';
 import { query, currentTenant, withTransaction } from '../../database/connection.js';
 import { getPolicy } from '../policy/policy-service.js';
+import { canonicalCfdiUuid } from '../../utils/cfdi-uuid.js';
 import { ValidationError, textIn, type KeyedText } from '../../utils/errors.js';
 import {
   CONVENCIONES_AMORTIZACION,
@@ -524,7 +525,7 @@ export async function registrarPagoAnticipado(alta: AltaDeAnticipo): Promise<Ant
         criterios.convencion,
         alta.origen,
         alta.sourceJournalEntryId ?? null,
-        alta.cfdiUuid ?? null,
+        alta.cfdiUuid ? canonicalCfdiUuid(alta.cfdiUuid) : null,
         notas,
         alta.createdBy,
         kind,

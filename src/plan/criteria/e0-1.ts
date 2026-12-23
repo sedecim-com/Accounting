@@ -664,7 +664,7 @@ export const E0_1: Criterio[] = [
           !/uq_xml_documents_entity_hash\b[\s\S]{0,80}\(entity_id, xml_hash\)/.test(sql)) {
         return falla('la 046 perdió una de sus tres piezas (drop global, unique uuid, unique hash)');
       }
-      const dedupe = /WHERE entity_id = \$1 AND \(cfdi_uuid = \$2 OR xml_hash = \$3\)/;
+      const dedupe = /WHERE entity_id = \$1 AND \(lower\(cfdi_uuid\) = lower\(\$2\) OR xml_hash = \$3\)/;
       if (!dedupe.test(codigoDe('src/services/xml-ingestion/pre-registration-service.ts'))) {
         return falla('el dedupe del registro dejó de filtrar por entidad: el espejo vuelve a chocar');
       }

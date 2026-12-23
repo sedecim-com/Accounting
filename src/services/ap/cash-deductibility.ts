@@ -413,7 +413,7 @@ export async function billCfdiPaidInCash(
   if (!cfdiUuid) return false;
   const r = await client.query<{ forma_pago: string | null }>(
     `SELECT x.forma_pago FROM xml_documents x
-      WHERE x.cfdi_uuid = $1 AND x.entity_id = $2
+      WHERE lower(x.cfdi_uuid) = lower($1) AND x.entity_id = $2
         AND NOT EXISTS (SELECT 1 FROM pre_registrations p WHERE p.xml_document_id = x.id AND p.bill_id = $3)`,
     [cfdiUuid, entityId, billId]
   );
