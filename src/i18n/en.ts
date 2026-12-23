@@ -387,6 +387,16 @@ export const EN = {
   'filing.workpaper.iva.finding_proration_by_destination':
     'Of the VAT paid in the month ({paid}), {taxedOnly} is on expenses used only for taxed or 0 % acts and is credited whole (LIVA art. 5o. fr. V inc. a), {exemptOnly} on expenses used only for acts that pay no VAT and is not credited (inc. b), and {mixed} on mixed expenses, credited in the proportion {factor} ({taxedActs} of taxed acts out of {totalActs}, from {from} to {to}; inc. c): {creditable} credited. Bank fees, received credit notes and the bill lines nobody classified go by the proportion. The non-creditable share ({notCreditable}) stays in iva_acreditable until a person posts the close draft that moves the share of each bill to its expense (npm run close:iva-proration).',
   // ---- end of decision review #1516 ----
+  // ---- MNE-001-631 · what the SAT's IVA tool captures from 2024, iva-tool-form.ts (issue #1405) ----
+  'filing.workpaper.iva.finding_tool_check_more_tax':
+    'Check line {line}: the base of {base} whole pesos at {rate} % gives {check}, {difference} {direction, select, above {above} other {below}} the ledger\'s {ledger} on {against}. From 2024 the SAT\'s IVA tool captures the value of the acts, so it would determine more tax than the ledger shows. The settlement keeps the ledger\'s figure; how the tool rounds the tax is not verified.',
+  'filing.workpaper.iva.finding_tool_check_less_tax':
+    'Check line {line}: the base of {base} whole pesos at {rate} % gives {check}, {difference} {direction, select, above {above} other {below}} the ledger\'s {ledger} on {against}. From 2024 the SAT\'s IVA tool captures the value of the acts, so it would determine less tax than the ledger shows: review it before declaring. The tax is the rate applied to the values (LIVA art. 1, second paragraph), and only the IVA actually passed on is creditable (art. 4, second paragraph). The settlement keeps the ledger\'s figure; how the tool rounds the tax is not verified.',
+  'filing.workpaper.iva.finding_tool_withheld_above_charged':
+    'The IVA withheld by customers ({withheld}) is more than the month\'s IVA charged ({charged}). The SAT\'s IVA tool refuses an «IVA retenido» above the «Total de IVA a cargo», because withholding is computed on the acts collected (SAT, IVA personas morales 2024, FAQ question 13): the settlement cannot be declared as it stands. Review the charged side and the withholdings of the month.',
+  'filing.workpaper.iva.finding_tool_form_unverified':
+    'The IVA of {year} is filed through «Otras obligaciones», not the «IVA personas morales» tool of periods from January 2024 (SAT FAQ, question 2). Its form was not verified: the paper marks no line as captured and adds no check line.',
+  // ---- end of MNE-001-631 ----
   // ---- MNE-001-1172 · an income or expense account states it holds interest, account-service.ts and cash-flow-service.ts (issue #1067) ----
   'error.VALIDATION_ERROR.account_cash_flow_interest_unknown':
     'Unknown cash-flow interest "{value}": one of {known}, or empty to keep the account in net income.',
@@ -5724,19 +5734,19 @@ export const EN = {
     'Its days pay every branch of the IMSS quotas',
 
   'policy.filing_rounding_to_pesos.question':
-    'In the monthly tax workpaper, which figures do you adjust to whole pesos: every line you capture, or only the amount payable?',
+    'In the monthly tax workpaper, which figures do you adjust to whole pesos: each line, or only the amount payable?',
   'policy.filing_rounding_to_pesos.impact':
     'It can move the IVA payable by a peso or two: adjusting every line and adding whole pesos is not the same as adding cents and adjusting the result.',
   'policy.filing_rounding_to_pesos.rationale':
-    'CFF art. 20 adjusts the amounts of a return to whole pesos (cents 1 to 50 go down, 51 to 99 go up), after rounding the ledger\'s four decimals to the cent. Adjusting each line before it is added keeps every captured figure a whole peso, as the law asks of each amount. Unverified assumption: that the current Declaraciones y Pagos IVA form captures each line in pesos; if it captures only bases and computes the tax itself, neither option models it.',
+    'CFF art. 20 determines contributions including the fractions of a peso and adjusts only the amount paid to whole pesos (cents 1 to 50 go down, 51 to 99 go up). The default adjusts each line, after rounding the ledger\'s four decimals to the cent, so each line is already in whole pesos: it rests on following the portal, not on that article, which read literally is closer to adjusting only the payment. The SAT\'s FAQ of March 2024 shows that from January 2024 its «IVA personas morales» tool captures the value of the acts (questions 7 and 9) and determines the tax itself, at least for the border-region acts (question 11): neither option reproduces its figure, and the IVA workpaper\'s check line per rate shows the difference. Unverified: whether its fields take whole pesos, and how it rounds the tax it determines.',
   'policy.filing_rounding_to_pesos.why':
-    'CFF art. 20 says the amounts of a return are adjusted to whole pesos, but not at which step of the calculation. Firms do it both ways, and the IVA payable they declare can differ by a peso or two.',
+    'CFF art. 20 determines contributions including the fractions of a peso and adjusts only the amount paid; it does not say whether the lines of a return are adjusted too. Firms do it both ways, and the IVA payable they declare can differ by a peso or two.',
   'policy.filing_rounding_to_pesos.what':
     'The workpaper always shows two columns, the cents traceable to the ledger and the pesos to capture, and derives the IVA payable or in favor the way you choose here.',
   'policy.filing_rounding_to_pesos.if_skipped':
     'I adjust every line to pesos before adding them.',
   'policy.filing_rounding_to_pesos.option.cada_renglon':
-    'Every line: each captured figure is adjusted to pesos and the arithmetic continues in whole pesos',
+    'Each line: it is adjusted to pesos before it is added, and the arithmetic continues in whole pesos',
   'policy.filing_rounding_to_pesos.option.solo_el_pago':
     'Only the payment: the arithmetic runs in cents and only the result is adjusted to pesos',
   'policy.iva_creditable_proration.question':

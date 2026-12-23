@@ -286,7 +286,8 @@ describe('withheld_vat_credit_month = payment_month', () => {
     expect(january.line('withheld_to_remit'), 'what the month\'s entries credited to 2142').toMatchObject({ cents: '1066.67', sign: 0 });
     expect(january.wp.settlement?.resultCents).toBe('-1600.00');
     const fw = await generateFilingWorkpaper({ tenantId: f.tenantId, entityId: f.entityId, year: 2026, month: 1, forms: ['iva'] });
-    expect(Object.keys(fw.sections[0].inputs)).toEqual(['prior_balance_in_favor', 'proration']);
+    // MNE-001-631 · tool_form says what the SAT's IVA tool captures; it is not this key's.
+    expect(Object.keys(fw.sections[0].inputs)).toEqual(['prior_balance_in_favor', 'proration', 'tool_form']);
     expect(await refusal(buildIvaWorkpaper({
       tenantId: f.tenantId, entityId: f.entityId, year: 2026, month: 2, withheldVatRemittances: [{ period: '2026-01', acknowledgement: 'A' }],
     }))).toBe('filing.workpaper.withheld_vat.remittance_not_asked');
