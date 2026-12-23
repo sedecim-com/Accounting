@@ -14967,7 +14967,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'Proveedor {name}: {variable} en {file} lleva a {host}, y {credential} no viene de ese archivo, así que no se envió nada. Si se lo confías a {host}, corre: {command}. Otro host pide otra aprobación.',
   'provider.folder_url.credential.anthropic': 'tu sesión de Anthropic',
   'provider.folder_url.credential.contalink': 'tu llave de Contalink',
-  'provider.folder_url.credential.efirma': 'peticiones firmadas con tu e.firma',
+  'provider.folder_url.credential.efirma': 'una petición firmada con tu e.firma',
   'provider.credential.unapproved_folder_url':
     '{variable}, pero {url} en {file} lleva a {host}: sin aprobar aquí',
   'provider.credential.hint.unapproved_folder_url':

@@ -16274,7 +16274,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
     'Provider {name}: {variable} in {file} leads to {host}, and {credential} does not come from that file, so nothing was sent. If you trust {host} with it, run: {command}. Another host asks again.',
   'provider.folder_url.credential.anthropic': 'your Anthropic sign-in',
   'provider.folder_url.credential.contalink': 'your Contalink key',
-  'provider.folder_url.credential.efirma': 'requests signed with your e.firma',
+  'provider.folder_url.credential.efirma': 'a request signed with your e.firma',
   'provider.credential.unapproved_folder_url':
     '{variable}, but {url} in {file} leads to {host}: not approved here',
   'provider.credential.hint.unapproved_folder_url':
