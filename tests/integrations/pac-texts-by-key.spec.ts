@@ -24,7 +24,8 @@ import { refusal, said, textsByKey, type Said, type Site } from '../helpers/text
 
 const CTX = { tenantId: 't-1', userId: 'u-1' };
 const KEY = { apiKey: 'made-up', environment: 'uat' };
-const UNSET = 'MNE_733_UNSET_VARIABLE';
+const UNSET = 'SOVOS_API_KEY_MNE_733_UNSET';
+const OTHER_NAME = 'MY_STAMPING_KEY';
 
 const adapter = (status: number, body: string) => new SovosReachcoreAdapter(async () => ({ status, body }));
 const failed = (code: string, message: string) =>
@@ -58,6 +59,8 @@ const SITES: readonly Site[] = [
   ['a configuration with no key', () => configure({ apiKey: undefined })],
   ['a configuration with an unknown environment', () => configure({ environment: 'prod' })],
   ['a configuration whose variable is empty', () => configure({ apiKey: undefined, apiKeyEnv: UNSET })],
+  ['a configuration whose variable has another name', () => configure({ apiKey: undefined, apiKeyEnv: OTHER_NAME })],
+  ['a stored variable with another name', () => stamp('PAC_NOT_CONFIGURED', 200, '', { apiKeyEnv: OTHER_NAME, environment: 'uat' })],
   ['a rejection that is bare text', () => stamp('PAC_ERROR', 200, '<Error>Closed for the night</Error>')],
   ['a rejection with its code', () => stamp('PAC_ERROR', 200, failed('203', MESSAGE))],
   ['a rejection with no message', () => stamp('PAC_ERROR', 200, failed('203', ''))],

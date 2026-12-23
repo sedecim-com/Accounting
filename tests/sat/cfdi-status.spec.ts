@@ -136,3 +136,17 @@ describe('los dos vocabularios de salida', () => {
     expect(toClassifierStatus('lo que sea')).toBe('sin_validar');
   });
 });
+
+describe('the call to the SAT status service', () => {
+  it('asks not to follow redirects, with a time limit for each attempt', async () => {
+    const calls: RequestInit[] = [];
+    await consultaCfdi(ENTRADA, {
+      fetchImpl: async (_url, init) => {
+        calls.push(init);
+        return respuesta({ CodigoEstatus: 'S - Comprobante obtenido satisfactoriamente', Estado: 'Vigente' });
+      },
+    });
+    expect(calls[0].redirect).toBe('manual');
+    expect(calls[0].signal).toBeInstanceOf(AbortSignal);
+  });
+});
