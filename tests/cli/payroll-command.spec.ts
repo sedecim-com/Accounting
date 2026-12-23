@@ -392,6 +392,47 @@ describe('I8.4 · payroll accrue speaks by key', () => {
     expect(row.pay_runs_in_review).toEqual(['run-7']);
   });
 
+  // MNE-001-733 (#1369): the worker the plan could not take, and the note on the PTU.
+  it('says what stopped a worker and why there is no PTU in the language of the reader, on screen and in --json', async () => {
+    const stopped = {
+      key: 'payroll.accrue.worker_failed',
+      params: { worker: 'E-9 Ana Ruiz' },
+      lists: { reason: { join: '', items: [{ key: 'error.VALIDATION_ERROR.provisions.worker_without_salary' }] } },
+    } as const;
+    vi.mocked(provisions.planMonthlyProvisions).mockResolvedValue(planDePrueba({ errors: [stopped] }));
+    // The whole document: what stopped the worker and the note on the PTU are both in it.
+    const document = async () => (await accrue(['--dry-run', '--json'])).out;
+    const en = 'Employee E-9 Ana Ruiz: the employee record has neither an annual salary';
+    const es = 'Trabajador E-9 Ana Ruiz: su ficha no tiene sueldo anual';
+    const screen = await accrue(['--dry-run']);
+    expect(screen.err).toContain(`  ⚠ ${en}`);
+    expect(screen.err).toContain('PTU: The policy provision_ptu_mensual');
+    expect(await document()).toContain(`"${en}`);
+    setLanguage('es');
+    const spanish = await accrue(['--dry-run']);
+    expect(spanish.err).toContain(`  ⚠ ${es}`);
+    expect(spanish.err).toContain('PTU: La política provision_ptu_mensual');
+    const json = await document();
+    expect(json).toContain(`"${es}`);
+    expect(json).toContain('"La política provision_ptu_mensual');
+  });
+
+  it('a repeated key reads the recorded error in the language of who repeats it, and an old one as it was recorded', async () => {
+    const errors = [
+      { key: 'payroll.accrue.worker_failed', params: { worker: 'E-9' }, lists: { reason: { join: '', items: ['connection lost'] } } },
+      'Trabajador E-1: recorded as prose',
+    ];
+    const replayed = {
+      repetido: true, resultado: { processed: 3, skipped: 0, total: '1000.0000', errors, journalEntryId: 'je-9' },
+    } as never;
+    vi.mocked(store.conLlave).mockResolvedValueOnce(replayed).mockResolvedValueOnce(replayed);
+    const r = await accrue(['--yes', '--idempotency-key', 'k3']);
+    expect(r.err).toContain('  ⚠ Employee E-9: connection lost\n  ⚠ Trabajador E-1: recorded as prose\n');
+    setLanguage('es');
+    const spanish = await accrue(['--yes', '--idempotency-key', 'k3']);
+    expect(spanish.err).toContain('  ⚠ Trabajador E-9: connection lost\n');
+  });
+
   it('an empty plan has nothing to accrue', async () => {
     vi.mocked(provisions.planMonthlyProvisions).mockResolvedValue(planDePrueba({ rows: [], total: '0.0000' }));
     const r = await accrue([]);

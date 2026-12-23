@@ -328,7 +328,8 @@ export function fxRevaluedParts(unrevalued: readonly UnrevaluedBalance[], period
  */
 export function benefitsAccruedBox(
   plan: Pick<ProvisionPlan, 'rows' | 'errors' | 'total' | 'periodo'> | null,
-  policyValue: string
+  policyValue: string,
+  language: Language = 'es'
 ): PeriodCloseChecklistItem {
   const severity = severityOfMissingCloseStep('benefit_accrual_missing_at_close', policyValue);
   if (plan === null) {
@@ -340,7 +341,7 @@ export function benefitsAccruedBox(
       details: 'the firm expenses these benefits when paid (benefit_payment_against_provision = expense_on_payment): nothing accrues',
     };
   }
-  const parts = benefitsAccruedParts(plan);
+  const parts = benefitsAccruedParts(plan, language);
   return {
     codigo: 'benefits-accrued',
     item: CLOSE_CHECK_ITEMS['benefits-accrued'],
@@ -350,8 +351,16 @@ export function benefitsAccruedBox(
   };
 }
 
-/** `errors` are the accrual plan's own sentences, and travel as it wrote them. */
-export function benefitsAccruedParts(plan: Pick<ProvisionPlan, 'rows' | 'errors' | 'total' | 'periodo'> | null): ClosePart[] {
+/**
+ * `errors` are the accrual plan's own sentences, by key, and read in the
+ * language of their frame: that is the refusal. The checklist keeps its frames
+ * in English and has always kept these sentences as the plan wrote them, in
+ * Spanish: `listedIn` fixes the language they are listed in (MNE-001-733).
+ */
+export function benefitsAccruedParts(
+  plan: Pick<ProvisionPlan, 'rows' | 'errors' | 'total' | 'periodo'> | null,
+  listedIn?: Language
+): ClosePart[] {
   const parts: ClosePart[] = [];
   if (plan && plan.rows.length > 0) {
     parts.push({
@@ -362,7 +371,13 @@ export function benefitsAccruedParts(plan: Pick<ProvisionPlan, 'rows' | 'errors'
   if (plan && plan.errors.length > 0) {
     parts.push({
       key: 'accounting.close.part.benefits_stopped',
-      params: { count: plan.errors.length, errors: plan.errors.slice(0, NAMED_IN_A_BOX).join('; ') },
+      params: { count: plan.errors.length },
+      lists: {
+        errors: {
+          join: '; ',
+          items: plan.errors.slice(0, NAMED_IN_A_BOX).map((e) => (listedIn === undefined ? e : textIn(e, listedIn))),
+        },
+      },
     });
   }
   return parts;
@@ -1164,10 +1179,10 @@ export async function getPeriodCloseStatus(
   const blocking_issues: string[] = [];
   const reasons: ClosePart[] = [];
   const warnings: string[] = [];
-  /** `listedIn`: the language the status has always listed this finding in. */
-  const found = (severity: CloseCheckSeverity, finding: ClosePart, listedIn: Language = 'en'): void => {
+  /** `listedIn`: the language the status has always listed this finding in. `listed`: what it lists, when that is not the reason itself. */
+  const found = (severity: CloseCheckSeverity, finding: ClosePart, listedIn: Language = 'en', listed: ClosePart = finding): void => {
     if (severity === 'blocking') reasons.push(finding);
-    (severity === 'blocking' ? blocking_issues : warnings).push(textIn(finding, listedIn));
+    (severity === 'blocking' ? blocking_issues : warnings).push(textIn(listed, listedIn));
   };
   const checklist: PeriodCloseChecklistItem[] = [];
 
@@ -1662,7 +1677,12 @@ export async function getPeriodCloseStatus(
     const unrevalued = await unrevaluedBalancesAtClose(ctxPanel, { id: periodId, end: finDelPeriodo }, client);
     const fxBox = fxRevaluedBox(unrevalued, fxPolicy.value, finDelPeriodo);
     checklist.push(benefitsBox, fxBox);
-    if (!benefitsBox.is_complete) found(benefitsBox.severity, boxFinding('benefits-accrued', benefitsAccruedParts(accrual)));
+    if (!benefitsBox.is_complete) {
+      found(
+        benefitsBox.severity, boxFinding('benefits-accrued', benefitsAccruedParts(accrual)),
+        'en', boxFinding('benefits-accrued', benefitsAccruedParts(accrual, 'es'))
+      );
+    }
     if (!fxBox.is_complete) found(fxBox.severity, boxFinding('fx-revalued', fxRevaluedParts(unrevalued, finDelPeriodo)));
   }
 

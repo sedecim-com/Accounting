@@ -18,7 +18,7 @@ import { runMonthlyAmortization } from '../../src/services/accruals/amortization
 import { calcularAmortizacion } from '../../src/services/accruals/amortization-math.js';
 import { calculateFiniquito } from '../../src/services/payroll/mx/finiquito-calculator.js';
 import { diasDeVacacionesPorAnio } from '../../src/services/payroll/mx/finiquito-math.js';
-import { NotFoundError } from '../../src/utils/errors.js';
+import { NotFoundError, textIn } from '../../src/utils/errors.js';
 
 /**
  * ATAQUE ADVERSARIAL A D1a · «EL DEVENGO EXISTE».
@@ -630,7 +630,7 @@ describe('el periodo que ya está cerrado', () => {
     expect(r.processed).toBe(0);
     expect(r.errors).toHaveLength(1);
     // El motivo tiene que estar en el informe de la corrida, no en un log.
-    expect(r.errors[0]).toMatch(/Suscripción trimestral/);
+    expect(textIn(r.errors[0], 'en')).toMatch(/^Prepaid expense Suscripción trimestral/);
 
     // Y la transacción entera se deshizo: ni medio renglón huérfano.
     expect(await renglonesDe(anticipoId)).toHaveLength(0);

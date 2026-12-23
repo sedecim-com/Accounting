@@ -616,6 +616,58 @@ export const ES: Record<keyof typeof EN, string> = {
     'Alta forzada por debajo del umbral de {threshold} {currency} (`umbral_anticipado_mxn`).',
   'ap.prepaid.close.not_amortized':
     '{count} pago(s) anticipado(s) sin amortizar en {period}: el gasto de ese mes no está en el resultado y la 1160 lo sigue mostrando como activo. Corre `accruals run` antes de cerrar.',
+  // ---- MNE-001-733 (#1369): the two monthly runs, provisions-math.ts, provisions-run.ts and amortization-run.ts ----
+  'error.VALIDATION_ERROR.provisions.month_out_of_range': 'El mes de una provisión va de 1 a 12; llegó {month}.',
+  'error.VALIDATION_ERROR.provisions.amount_not_number':
+    '{field} tiene que ser un número en cadena; llegó "{value}".',
+  'error.VALIDATION_ERROR.provisions.amount_not_finite': '{field} tiene que ser finito; llegó "{value}".',
+  'error.VALIDATION_ERROR.provisions.amount_negative':
+    '{field} no puede ser negativo (llegó "{value}"). Un devengo negativo abona el resultado y publica una utilidad que nadie ganó; una ficha mal capturada se corrige en la ficha, no en la provisión.',
+  'error.VALIDATION_ERROR.provisions.salary_base_unknown':
+    'Base salarial desconocida: "{value}". Las que declara la política provision_base_salarial son {known}.',
+  'error.VALIDATION_ERROR.provisions.vacation_convention_unknown':
+    'Convención de devengo de vacaciones desconocida: "{value}". Las que declara la política devengo_vacaciones son {known}.',
+  'error.VALIDATION_ERROR.provisions.leave_before_hire':
+    'La baja ({leave}) es anterior al alta ({hire}). Con las fechas invertidas el devengo saldría negativo y abonaría la provisión.',
+  'error.VALIDATION_ERROR.provisions.period_reversed':
+    'El periodo que se provisiona no puede terminar antes de empezar: {start} → {end}.',
+  'error.VALIDATION_ERROR.provisions.period_over_two_years':
+    'El periodo {start} → {end} cruza el fin de ejercicio. El aguinaldo se prorratea sobre el ejercicio (LFT art. 87), que dura 365 días o 366: una ventana a caballo de dos años tendría dos denominadores. Corre un periodo por ejercicio.',
+  'error.VALIDATION_ERROR.provisions.no_salary':
+    'Una provisión necesita un salario: pasa `salario_diario` (el contratado) o `sbc` (el integrado). Sin ninguno de los dos no hay base, y una base inventada es un pasivo inventado.',
+  'error.VALIDATION_ERROR.provisions.roles_without_account':
+    'No hay cuenta mapeada a {count, plural, one {el rol} other {los roles}} {roles} en esta entidad, así que la provisión de prestaciones no tiene dónde escribirse. Siémbralas con: mnemosine init --section identity (o revisa qué falta con: mnemosine doctor).',
+  'error.VALIDATION_ERROR.provisions.policy_salary_base_unknown':
+    'La política provision_base_salarial vale "{value}", que no es ninguna de las declaradas ({known}). Ningún importe se puede calcular con ella, y elegir una en silencio movería la provisión de todos los meses.',
+  'error.VALIDATION_ERROR.provisions.policy_vacation_convention_unknown':
+    'La política devengo_vacaciones vale "{value}", que no es ninguna de las declaradas ({known}).',
+  'error.VALIDATION_ERROR.provisions.period_not_regular':
+    'El periodo "{period}" es de tipo "{type}", no un mes de operación. La provisión de prestaciones se devenga por días trabajados, y correrla sobre un periodo de ajuste volvería a contar los días que su mes de calendario ya provisionó.',
+  'error.VALIDATION_ERROR.provisions.period_closed':
+    'El periodo "{period}" está en "{status}" y el mayor no admite asientos ahí, así que la provisión no se puede escribir. Reabre el periodo si el devengo de ese mes falta de verdad; si ya se devengó antes de cerrarlo, no hay nada que hacer.',
+  'error.VALIDATION_ERROR.provisions.worker_left_without_date':
+    'su ficha dice «terminated» y no tiene fecha de baja: no hay manera de saber hasta qué día devengó, y suponer el mes entero le carga al patrón un pasivo por alguien que ya no está.',
+  'error.VALIDATION_ERROR.provisions.worker_without_salary':
+    'su ficha no tiene sueldo anual ni salario base de cotización. Una provisión sin base es un pasivo inventado, y un cero en silencio es un hueco que sólo aparece al cierre.',
+  'error.VALIDATION_ERROR.provisions.worker_outside_entity':
+    'El trabajador {worker} no es de esta entidad: no se escribió su renglón, y la corrida entera se deshace en vez de postear un asiento cuya cédula no cuadra.',
+  'error.VALIDATION_ERROR.prepaid.stored_convention_unknown':
+    'su convención guardada vale "{value}", que no es ninguna de las declaradas. Ningún importe se puede calcular con ella.',
+  'error.VALIDATION_ERROR.prepaid.schedule_gone':
+    'no es de esta entidad o está cancelado: no se escribió su renglón.',
+  'error.VALIDATION_ERROR.prepaid.schedule_not_updated':
+    'no es de esta entidad: no se actualizó lo que lleva devengado.',
+  'error.VALIDATION_ERROR.prepaid.deferred_convention_unknown':
+    'The policy `{policy}` is "{value}", none of {known}. Correct it with `mnemosine pending reopen {policy}` (si ya estaba definida) y luego `mnemosine pending define {policy}` before creating the schedule.',
+  'ap.prepaid.run.schedule_failed':
+    '{kind, select, deferred_revenue {Deferred revenue} other {Anticipo}} {schedule}: {reason}',
+  'payroll.accrue.worker_failed': 'Trabajador {worker}: {reason}',
+  'payroll.accrue.ptu_on':
+    'La política provision_ptu_mensual está ENCENDIDA y esta corrida NO ha provisionado PTU: la cuenta de Provisión de PTU queda intacta. No es un olvido — la PTU es el 10 % de la renta gravable DE LA ENTIDAD (LFT art. 120), no una proporción del salario de cada trabajador, así que no se puede prorratear por persona ni por días trabajados. El mes de PTU lo propone `mnemosine ptu accrue --period <AAAA-MM> --estimated-ptu <importe>`: 1/12 de la estimación del despacho, como borrador; el cierre (`ptu close`) registra la diferencia con la PTU del ejercicio.',
+  'payroll.accrue.ptu_off':
+    'La política provision_ptu_mensual está en «no» (el valor por omisión): la PTU se reconoce al cierre del ejercicio, cuando la renta gravable existe, y esta corrida no toca la cuenta de Provisión de PTU.',
+  'pending.change_hint':
+    '`mnemosine pending reopen {policy}` (si ya estaba definida) y luego `mnemosine pending define {policy}`',
   // ---- MNE-001-733 (#1369): what `ap reconcile` refuses and says of each item, ap-controls.ts ----
   'error.VALIDATION_ERROR.ap_reconcile.cut_date_invalid': 'La fecha de corte no es una fecha válida.',
   'error.VALIDATION_ERROR.ap_reconcile.cut_date_unreadable':
@@ -659,6 +711,9 @@ export const ES: Record<keyof typeof EN, string> = {
     'La factura {invoice} de {vendor} cambió mientras se cargaba la apertura; no se escribió nada.',
   'migration.opening.payable_orphan_changed':
     'Una factura de la apertura reversada cambió mientras se cargaba la apertura; no se escribió nada.',
+  'migration.opening.payable_orphans_voided':
+    'La apertura reversada dejó {count} factura(s) de proveedores sin pagar que esta carga no trae otra vez; se anulan en el mismo acto para que nadie pague un pasivo reversado: {documents}.',
+  'migration.opening.payable_document_of': '{document} de {vendor}',
   // ---- MNE-001-733 (#1369): the export of one tenant (`backup export`) ----
   'error.VALIDATION_ERROR.tenant_export.child_policy_unreadable':
     'No se pudo leer de qué padre cuelga "{table}": su política tenant_isolation_child dice «{policy}» y no encaja con el patrón que rls-policies.sql genera. Antes que exportar esa tabla sin acotarla —o dejarla fuera sin decirlo— se detiene aquí.',
@@ -678,6 +733,33 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.tenant_export.tenant_unknown':
     'No existe el inquilino {tenant}. Una exportación de un inquilino que no existe no es un archivo vacío: es un archivo que no se sabe de quién es.',
   'error.VALIDATION_ERROR.tenant_export.entity_unknown': 'El inquilino {tenant} no tiene ninguna entidad {entity}.',
+  // ---- MNE-001-733 (#1369): what `backup create`, `backup verify` and `backup restore` say, backup-service.ts ----
+  'error.VALIDATION_ERROR.backup.no_url': 'No hay URL de base de datos configurada para respaldar.',
+  'error.VALIDATION_ERROR.backup.no_database_named':
+    'Ninguna URL nombra una base que respaldar: DATABASE_URL dice QUÉ se vuelca y BACKUP_DATABASE_URL con qué privilegio, y ninguna de las dos trae nombre de base.',
+  'error.VALIDATION_ERROR.backup.pg_dump_missing':
+    'pg_dump no está en el PATH: el respaldo lo hace la herramienta de Postgres, no este proceso. Instala el cliente de PostgreSQL (postgresql-client) y vuelve a intentarlo.',
+  'error.VALIDATION_ERROR.backup.pg_dump_failed': 'pg_dump falló: {reason}',
+  'error.VALIDATION_ERROR.backup.not_found': 'No existe el respaldo: {file}',
+  'error.VALIDATION_ERROR.backup.database_name_invalid':
+    'Nombre de base inválido: "{database}". Sólo minúsculas, dígitos y guión bajo.',
+  'error.VALIDATION_ERROR.backup.database_exists':
+    'La base "{database}" ya existe. La restauración crea una base NUEVA a propósito: sobrescribir una viva destruiría lo que se intenta salvar. Elige otro nombre.',
+  'error.VALIDATION_ERROR.backup.nothing_restored':
+    'pg_restore no restauró nada: "{database}" quedó sin una sola tabla, así que se eliminó. {said, select, yes {Lo que dijo pg_restore: {reason}. } other {}}Si el archivo es una exportación por inquilino (.ndjson), `backup restore` no la lee: es una exportación, no un respaldo, y su propio manifiesto lo declara con `restaurable: false`.',
+  'platform.backup.role.unreadable': 'no se pudo leer el rol actual',
+  'platform.backup.role.superuser': 'superusuario',
+  'platform.backup.role.limited':
+    'el rol "{role}" está sujeto a las políticas de aislamiento (FORCE ROW LEVEL SECURITY), así que pg_dump fallaría a mitad del volcado — y un respaldo parcial es peor que ninguno, porque parece uno.\nApunta BACKUP_DATABASE_URL a un rol con BYPASSRLS (o superusuario): un respaldo tiene que ver todas las filas por definición. No se hereda del migrador a propósito.',
+  'platform.backup.ended.signal': 'terminó por la señal {signal} sin alcanzar a explicarse',
+  'platform.backup.ended.silent':
+    'terminó con código {code, select, unknown {desconocido} other {{code}}} y sin decir nada por stderr',
+  'platform.backup.verify.reviewed': 'restaurado y revisado: {entities} entidad(es), {findings} hallazgo(s)',
+  'platform.backup.verify.could_not_restore': 'no se pudo restaurar',
+  'platform.backup.verify.entry_unbalanced': 'débitos {debits} ≠ créditos {credits} en un asiento POSTEADO',
+  'platform.backup.verify.balance_apart':
+    'saldo materializado {stored} ≠ suma de líneas posteadas {posted} (periodo {period})',
+  'platform.backup.restore.pg_restore_notice': 'Avisos de pg_restore: {notice}',
   // ---- end of MNE-001-733 (accruals, ap, backup) ----
 
   // ---- MNE-001-988 · sales tax paid on a purchase is cost of the bill's lines; see en.ts ----
@@ -12886,7 +12968,7 @@ QUÉ QUEDA REGISTRADO
   'error.VALIDATION_ERROR.policy.too_many_decimals':
     '"{policy}" admite {allowed} decimal(es) y "{value}" trae {given}.',
   'error.VALIDATION_ERROR.policy.below_min': '"{policy}" no puede ser menor que {min}; llegó "{value}".',
-  'error.VALIDATION_ERROR.policy.above_max': '"{policy}" no puede pasar de {max}; llegó "{value}".{why}',
+  'error.VALIDATION_ERROR.policy.above_max': '"{policy}" no puede pasar de {max}; llegó "{value}".{explained, select, yes { {why}} other {}}',
   'error.VALIDATION_ERROR.policy.below_legal_floor':
     '"{policy}" vale {value} y la ley fija un mínimo de {floor} a la fecha {date}. {note} Ese mínimo no es criterio del despacho y el panel no puede ofrecer bajarlo: pagar por encima es una prestación, pagar por debajo es una demanda laboral con el cálculo de este sistema como prueba.',
   'error.VALIDATION_ERROR.policy.blank':
@@ -12925,6 +13007,10 @@ QUÉ QUEDA REGISTRADO
     'La llave de idempotencia "{key}" ya se usó en "{scope}" con una carga DISTINTA. Un reintento idéntico habría devuelto el resultado grabado; esto es un reuso de llave. Elige otra llave, o revisa qué ejecutó la primera.',
   'error.VALIDATION_ERROR.disclosure_rounding_zero':
     'El redondeo de publicación guardado es {value}: la columna admite dos decimales, así que un valor menor que 0.01 quedó en cero. Corrige round_to_nearest en la configuración de divulgación antes de publicar.',
+  'pending.ceiling.prima_vacacional_pct':
+    'Es una FRACCIÓN: 0.25 son 25 %. El tope de 1 (100 %) lo ponemos nosotros, no la ley — el art. 80 LFT fija el mínimo y ningún máximo. Está ahí para atajar la errata de teclear «25» leyendo la etiqueta «25 %», que multiplica la prima por cien sobre un finiquito que se paga y no vuelve. Un despacho que de verdad pague por encima del 100 % tiene que ensanchar este tope en el catálogo, y entonces queda escrito quién y cuándo.',
+  'error.VALIDATION_ERROR.trial_balance.no_carried_opening':
+    'La balanza desde {from} no tiene saldo inicial arrastrado y la política \'anexo24_balanza_saldo_inicial\' está en \'exigir_cierre_duro\': {previous, select, none {no hay periodo anterior} other {{period} está en \'{status}\'}}. Cierre en duro el periodo anterior o cambie el criterio a \'derivar_del_mayor\'.',
   // ---- end of MNE-001-733 part b ----
   // ---- MNE-001-953 (#1079): one vendor invoice, one bill ----
   /** `bills`: the live bills of the vendor that already carry the number, comma-separated. */

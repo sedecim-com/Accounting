@@ -738,7 +738,8 @@ export function validarDominio(spec: PolicySpec | undefined, valor: string): voi
     throw new ValidationError(
       {
         key: 'error.VALIDATION_ERROR.policy.above_max',
-        params: { policy: k, max: d.max, value: valor, why: d.porQueElTope ? ` ${d.porQueElTope}` : '' },
+        params: { policy: k, max: d.max, value: valor, explained: d.porQueElTope ? 'yes' : 'no' },
+        lists: { why: { join: '', items: d.porQueElTope ? [d.porQueElTope] : [] } },
       },
       'value'
     );

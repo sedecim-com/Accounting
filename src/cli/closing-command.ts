@@ -47,7 +47,7 @@ import { translateDomainError } from './entry-command.js';
 import type { Palette } from './palette.js';
 import { registerClosingFx } from './closing-fx-command.js';
 import { registerClosingAttestation } from './closing-attestation-command.js';
-import { t, type MessageParams, type TranslationKey } from '../i18n/index.js';
+import { getLanguage, t, type MessageParams, type TranslationKey } from '../i18n/index.js';
 import {
   abortedByUser,
   blockedByState,
@@ -720,6 +720,7 @@ export function registerClosingCommand(program: Command, deps: ClosingCommandDep
         const periodo = await periodoOMasViejo(ctx, opts.period);
         const explicacion = await explainCloseCheck(ctx.entityId, periodo.id, code, {
           limit: opts.limit,
+          language: getLanguage(),
         });
 
         const rows = explicacion.renglones.map(paintKeyedRow);

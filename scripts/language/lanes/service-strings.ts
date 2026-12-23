@@ -89,6 +89,12 @@ const AUDIT_REASON =
 const MATCH_NOTE =
   'stored: the note of a bank match row, which keeps its language (rule 3 of docs/language.md, MNE-001-826)';
 const LAW_QUOTE = 'the article of the LISR that sets the rate, in the words of the law (MNE-001-845)';
+const BACKUP_MANIFEST =
+  'stored: the manifest written beside the backup or the export, which no command prints and keeps its language ' +
+  '(rule 3 of docs/language.md, MNE-001-733)';
+const DEAD_DELIVERY =
+  'stored: webhook_deliveries.error_message, which keeps its language (rule 3 of docs/language.md, MNE-001-733)';
+const PAC_DOCUMENT = 'the XML a certification provider exchanges, with the element names of its contract (MNE-001-733)';
 
 /**
  * The single strings the lane does not count: file, exact text as the lane
@@ -132,6 +138,71 @@ export const SERVICE_DATA_STRINGS: Readonly<Record<string, Readonly<Record<strin
       LAW_QUOTE,
     'LISR art. 34, fr. VI — automóviles, autobuses, camiones de carga, tractocamiones, montacargas y remolques': LAW_QUOTE,
     'Alta de activo fijo ({name})': AUDIT_REASON,
+  },
+  // MNE-001-733 (#1369): what is left of the small folders once their messages have a key.
+  'src/services/accruals/provisions-run.ts': {
+    'LFT 120: 10 % de la renta gravable de la entidad, no del salario de la persona.':
+      'stored: benefit_provision_schedules.calculation_metadata, the reason an auditor reads with the row, which keeps its language (MNE-001-733)',
+    'LFT 162: beneficio por terminación de largo plazo, exige valuación actuarial (NIF D-3).':
+      'stored: benefit_provision_schedules.calculation_metadata, the reason an auditor reads with the row, which keeps its language (MNE-001-733)',
+  },
+  'src/services/backup/backup-service.ts': {
+    'ESTE VOLCADO NO ESTÁ ACOTADO A NINGÚN INQUILINO: lleva los datos SIN REDACTAR de todos los que haya en la instalación (ver `alcance.inquilinos`). Para el archivo de UN despacho, `mnemosine backup export --tenant <id>`.':
+      BACKUP_MANIFEST,
+    'La bóveda: su carpeta cifrada (VAULT_DIR) y su archivo de llave (VAULT_KEY_FILE), o el gestor de secretos. Sin ella, las credenciales guardadas no se pueden usar tras restaurar; `vault` nombra el backend y la llave que hacen falta. Copia la carpeta con cada respaldo y guarda la llave aparte.':
+      BACKUP_MANIFEST,
+    'ENCRYPTION_KEY del entorno: sin ella, los datos bancarios cifrados quedan ilegibles.': BACKUP_MANIFEST,
+    'Los archivos XML/PDF que vivan fuera de la base (rutas en cfdi_xml_url / pdf_url).': BACKUP_MANIFEST,
+    'El archivado continuo (WAL/PITR) del motor: esto es un volcado lógico puntual, no un punto de recuperación arbitrario.':
+      BACKUP_MANIFEST,
+  },
+  'src/services/backup/exportacion-inquilino.ts': {
+    'La llave del vault (.mnemosine-vault/vault.key o el gestor de secretos) y ENCRYPTION_KEY: viven fuera de la base, así que las credenciales fiscales y los datos bancarios cifrados de este archivo son texto ilegible sin ellas.':
+      BACKUP_MANIFEST,
+    '`users.password_hash`: es un verificador de credencial, no un dato contable. Las demás columnas de los usuarios del despacho SÍ viajan, porque las filas exportadas los citan por `created_by` y sin ellos no se pueden leer — también en un alcance de entidad, de modo que `accessible_entities` puede nombrar los ids de las OTRAS sociedades del despacho. Sus IDS, nunca sus datos: ninguna fila de esas sociedades entra en un archivo de entidad.':
+      BACKUP_MANIFEST,
+    '`sessions`: sus `refresh_token_hash` son credenciales VIVAS. Una sesión no es un hecho contable y reponerla es entrar de nuevo, así que no sale de la base.':
+      BACKUP_MANIFEST,
+    '`identities`: el enlace de identidad federada (proveedor, subject, emisor) es del camino de autenticación, corre antes del contexto de inquilino y no atribuye ningún asiento.':
+      BACKUP_MANIFEST,
+    '`migrations`: describe el ESQUEMA, no al inquilino. Su estado viaja resumido en `esquema.ultimaMigracion`, que es lo que hace falta para saber contra qué código leer esto.':
+      BACKUP_MANIFEST,
+    'Los datos de referencia globales (`tax_parameters`, `tax_tables`): no son de nadie en particular y los repone el esquema, no este archivo. Los tipos de cambio (`exchange_rates`) SÍ viajan en el alcance «inquilino»: los que registró el despacho y los compartidos de la instalación, que llevan `tenant_id` vacío.':
+      BACKUP_MANIFEST,
+    'Los archivos XML/PDF que vivan fuera de la base (rutas en cfdi_xml_url / pdf_url).': BACKUP_MANIFEST,
+    'su `entity_id` no es una entidad legal: es la mitad del par polimórfico (entity_type, entity_id) que apunta al objeto auditado, sin clave foránea a legal_entities. Acotar por esa columna daría cero filas y las perdería en silencio. Va completa en el alcance «inquilino».':
+      BACKUP_MANIFEST,
+    'sólo lleva tenant_id: es un hecho del despacho y no hay columna por la que acotarlo a una entidad. Va completa en el alcance «inquilino».':
+      BACKUP_MANIFEST,
+    'cuelga de "{padre}", que queda fuera de un alcance de entidad': BACKUP_MANIFEST,
+  },
+  'src/services/integrations/mexico/pac/finkok-adapter.ts': {
+    '<?xml version="1.0"?><Acuse Fecha="{value}" RfcEmisor="{rfcEmisor}">\n  <Folios><UUID>{uuid}</UUID><EstatusUUID>201</EstatusUUID></Folios>\n</Acuse>':
+      PAC_DOCUMENT,
+  },
+  'src/services/integrations/mexico/pac/simulacion.ts': {
+    'SIMULADO: folio fabricado por un adaptador de pruebas, no emitido por el SAT.':
+      'stored: the line added to invoices.memo, which keeps its language (rule 3 of docs/language.md, MNE-001-733)',
+  },
+  'src/services/integrations/mexico/pac/sovos-reachcore-adapter.ts': {
+    'Advantage Security, S. de R.L. de C.V. (Reachcore)':
+      'the registered name of the certification provider, as the SAT authorizes it (MNE-001-733)',
+    'RC Timbre v6.0 — TimbrarComprobante (el XML se sella de nuestro lado)':
+      'the service contracted from the provider, in a description no surface prints (MNE-001-733)',
+    '<?xml version="1.0" encoding="utf-8"?>\n<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cus="{NS_CONTRATO}">\n  <s:Body>\n    <cus:TimbrarComprobante>\n      <cus:ApiKey>{escapar}</cus:ApiKey>\n      <cus:Comprobante><![CDATA[{seguro}]]></cus:Comprobante>\n    </cus:TimbrarComprobante>\n  </s:Body>\n</s:Envelope>':
+      PAC_DOCUMENT,
+    '<?xml version="1.0" encoding="utf-8"?>\n<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cus="{NS_CONTRATO}">\n  <s:Body>\n    <cus:CancelarSolicitudFirmada>\n      <cus:ApiKey>{escapar}</cus:ApiKey>\n      <cus:RfcEmisor>{escapar2}</cus:RfcEmisor>\n      <cus:Uuid>{escapar3}</cus:Uuid>\n      <cus:Motivo>{reason}</cus:Motivo>\n      {value}\n    </cus:CancelarSolicitudFirmada>\n  </s:Body>\n</s:Envelope>':
+      PAC_DOCUMENT,
+  },
+  'src/services/reporting/report-service.ts': {
+    '{length} account(s) fail SaldoIni + Debe − Haber = SaldoFin; see descuadres.':
+      'an English sentence: Debe, Haber, SaldoIni and SaldoFin are the attributes of the Anexo 24 trial balance (MNE-001-733)',
+  },
+  'src/services/webhooks/politica-reintento.ts': {
+    'ENTREGA MUERTA': DEAD_DELIVERY,
+    'sin error registrado': DEAD_DELIVERY,
+    '{MUERTA_PREFIJO} tras {intentos} intento(s): no se reintentará automáticamente. Último fallo: {causa}':
+      DEAD_DELIVERY,
   },
 };
 

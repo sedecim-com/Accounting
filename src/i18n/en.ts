@@ -691,6 +691,58 @@ export const EN = {
     'Created by force below the threshold of {threshold} {currency} (`umbral_anticipado_mxn`).',
   'ap.prepaid.close.not_amortized':
     '{count} prepaid expense(s) not amortized in {period}: the expense of that month is not in the result and account 1160 still shows it as an asset. Run `prepaid run` before closing.',
+  // ---- MNE-001-733 (#1369): the two monthly runs, provisions-math.ts, provisions-run.ts and amortization-run.ts ----
+  'error.VALIDATION_ERROR.provisions.month_out_of_range': 'The month of an accrual goes from 1 to 12; got {month}.',
+  'error.VALIDATION_ERROR.provisions.amount_not_number':
+    '{field} has to be a number written as a string; got "{value}".',
+  'error.VALIDATION_ERROR.provisions.amount_not_finite': '{field} has to be finite; got "{value}".',
+  'error.VALIDATION_ERROR.provisions.amount_negative':
+    '{field} cannot be negative (got "{value}"). A negative accrual credits the result and publishes a profit nobody earned; a record typed wrong is corrected in the record, not in the accrual.',
+  'error.VALIDATION_ERROR.provisions.salary_base_unknown':
+    'Unknown salary base: "{value}". The ones the policy provision_base_salarial declares are {known}.',
+  'error.VALIDATION_ERROR.provisions.vacation_convention_unknown':
+    'Unknown convention for accruing vacations: "{value}". The ones the policy devengo_vacaciones declares are {known}.',
+  'error.VALIDATION_ERROR.provisions.leave_before_hire':
+    'The leaving date ({leave}) is before the hire date ({hire}). With the dates reversed the accrual would come out negative and credit the provision.',
+  'error.VALIDATION_ERROR.provisions.period_reversed':
+    'The period being accrued cannot end before it starts: {start} → {end}.',
+  'error.VALIDATION_ERROR.provisions.period_over_two_years':
+    'The period {start} → {end} crosses the end of the year. The aguinaldo is prorated over the year (LFT art. 87), which has 365 days or 366: a window across two years would have two denominators. Run one period per year.',
+  'error.VALIDATION_ERROR.provisions.no_salary':
+    'An accrual needs a salary: pass `salario_diario` (the contracted one) or `sbc` (the integrated one). Without either there is no base, and an invented base is an invented liability.',
+  'error.VALIDATION_ERROR.provisions.roles_without_account':
+    'No account is mapped to the {count, plural, one {role} other {roles}} {roles} in this entity, so the accrual of employee benefits has nowhere to be written. Seed them with: mnemosine init --section identity (or see what is missing with: mnemosine doctor).',
+  'error.VALIDATION_ERROR.provisions.policy_salary_base_unknown':
+    'The policy provision_base_salarial is set to "{value}", which is none of the declared ones ({known}). No amount can be computed with it, and choosing one in silence would move the accrual of every month.',
+  'error.VALIDATION_ERROR.provisions.policy_vacation_convention_unknown':
+    'The policy devengo_vacaciones is set to "{value}", which is none of the declared ones ({known}).',
+  'error.VALIDATION_ERROR.provisions.period_not_regular':
+    'The period "{period}" is of type "{type}", not a month of operation. Employee benefits accrue by days worked, and running the accrual over an adjustment period would count again the days its calendar month already accrued.',
+  'error.VALIDATION_ERROR.provisions.period_closed':
+    'The period "{period}" is in "{status}" and the ledger takes no entries there, so the accrual cannot be written. Reopen the period if that month\'s accrual is really missing; if it was accrued before the close, there is nothing to do.',
+  'error.VALIDATION_ERROR.provisions.worker_left_without_date':
+    'the employee record says "terminated" and has no leaving date: there is no way to know up to which day the benefits accrued, and assuming the whole month charges the employer a liability for someone who is no longer there.',
+  'error.VALIDATION_ERROR.provisions.worker_without_salary':
+    'the employee record has neither an annual salary nor a contribution base salary (SBC). An accrual without a base is an invented liability, and a silent zero is a gap that only shows up at the close.',
+  'error.VALIDATION_ERROR.provisions.worker_outside_entity':
+    'The employee {worker} does not belong to this entity: the schedule row was not written, and the whole run is undone instead of posting an entry its schedule does not match.',
+  'error.VALIDATION_ERROR.prepaid.stored_convention_unknown':
+    'the convention stored in it is "{value}", which is none of the declared ones. No amount can be computed with it.',
+  'error.VALIDATION_ERROR.prepaid.schedule_gone':
+    'it does not belong to this entity or it is cancelled: the row of the month was not written.',
+  'error.VALIDATION_ERROR.prepaid.schedule_not_updated':
+    'it does not belong to this entity: what it has accrued so far was not updated.',
+  'error.VALIDATION_ERROR.prepaid.deferred_convention_unknown':
+    'The policy `{policy}` is "{value}", none of {known}. Correct it with `mnemosine pending reopen {policy}` (if it was already defined) and then `mnemosine pending define {policy}` before creating the schedule.',
+  'ap.prepaid.run.schedule_failed':
+    '{kind, select, deferred_revenue {Deferred revenue} other {Prepaid expense}} {schedule}: {reason}',
+  'payroll.accrue.worker_failed': 'Employee {worker}: {reason}',
+  'payroll.accrue.ptu_on':
+    'The policy provision_ptu_mensual is ON and this run has NOT accrued PTU: the PTU provision account is untouched. It is not an oversight: PTU is 10 % of the taxable income OF THE ENTITY (LFT art. 120), not a share of each employee\'s salary, so it cannot be prorated by person or by days worked. The month of PTU is proposed by `mnemosine ptu accrue --period <YYYY-MM> --estimated-ptu <amount>`: 1/12 of the firm\'s estimate, as a draft; the close (`ptu close`) records the difference with the PTU of the year.',
+  'payroll.accrue.ptu_off':
+    'The policy provision_ptu_mensual is set to "no" (the default): PTU is recognized at the close of the year, when the taxable income exists, and this run does not touch the PTU provision account.',
+  'pending.change_hint':
+    '`mnemosine pending reopen {policy}` (if it was already defined) and then `mnemosine pending define {policy}`',
   // ---- MNE-001-733 (#1369): what `ap reconcile` refuses and says of each item, ap-controls.ts ----
   'error.VALIDATION_ERROR.ap_reconcile.cut_date_invalid': 'The cut-off date is not a valid date.',
   'error.VALIDATION_ERROR.ap_reconcile.cut_date_unreadable':
@@ -734,6 +786,9 @@ export const EN = {
     'Bill {invoice} of {vendor} changed while the opening was loading; nothing was written.',
   'migration.opening.payable_orphan_changed':
     'A bill of the reversed opening changed while the opening was loading; nothing was written.',
+  'migration.opening.payable_orphans_voided':
+    'The reversed opening left {count} unpaid vendor bill(s) that this load does not bring again; they are voided in the same act, so that nobody pays a liability that was reversed: {documents}.',
+  'migration.opening.payable_document_of': '{document} of {vendor}',
   // ---- MNE-001-733 (#1369): the export of one tenant (`backup export`) ----
   'error.VALIDATION_ERROR.tenant_export.child_policy_unreadable':
     'The parent of the table "{table}" could not be read: its policy tenant_isolation_child says "{policy}", which does not match the pattern that rls-policies.sql generates. The export stops here rather than write that table without its limits, or leave it out without saying so.',
@@ -753,6 +808,33 @@ export const EN = {
   'error.VALIDATION_ERROR.tenant_export.tenant_unknown':
     'The tenant {tenant} does not exist. The export of a tenant that does not exist is not an empty file: it is a file nobody can say whose it is.',
   'error.VALIDATION_ERROR.tenant_export.entity_unknown': 'The tenant {tenant} has no entity {entity}.',
+  // ---- MNE-001-733 (#1369): what `backup create`, `backup verify` and `backup restore` say, backup-service.ts ----
+  'error.VALIDATION_ERROR.backup.no_url': 'No database URL is configured to back up.',
+  'error.VALIDATION_ERROR.backup.no_database_named':
+    'No URL names a database to back up: DATABASE_URL says WHAT is dumped and BACKUP_DATABASE_URL with which privilege, and neither of them carries the name of a database.',
+  'error.VALIDATION_ERROR.backup.pg_dump_missing':
+    'pg_dump is not in the PATH: the Postgres tool makes the backup, not this process. Install the PostgreSQL client (postgresql-client) and try again.',
+  'error.VALIDATION_ERROR.backup.pg_dump_failed': 'pg_dump failed: {reason}',
+  'error.VALIDATION_ERROR.backup.not_found': 'The backup does not exist: {file}',
+  'error.VALIDATION_ERROR.backup.database_name_invalid':
+    'Invalid database name: "{database}". Only lowercase letters, digits and underscores.',
+  'error.VALIDATION_ERROR.backup.database_exists':
+    'The database "{database}" already exists. The restore creates a NEW database on purpose: overwriting a live one would destroy what it is meant to save. Choose another name.',
+  'error.VALIDATION_ERROR.backup.nothing_restored':
+    'pg_restore restored nothing: "{database}" was left without a single table, so it was dropped. {said, select, yes {What pg_restore said: {reason}. } other {}}If the file is the export of one tenant (.ndjson), `backup restore` does not read it: it is an export, not a backup, and its own manifest says so with `restaurable: false`.',
+  'platform.backup.role.unreadable': 'the current role could not be read',
+  'platform.backup.role.superuser': 'superuser',
+  'platform.backup.role.limited':
+    'the role "{role}" is subject to the isolation policies (FORCE ROW LEVEL SECURITY), so pg_dump would fail halfway through the dump, and a partial backup is worse than none, because it looks like one.\nPoint BACKUP_DATABASE_URL to a role with BYPASSRLS (or a superuser): a backup has to see every row by definition. It is not inherited from the migrator, on purpose.',
+  'platform.backup.ended.signal': 'it ended by the signal {signal} without a chance to explain itself',
+  'platform.backup.ended.silent':
+    'it ended with {code, select, unknown {an unknown code} other {code {code}}} and said nothing on stderr',
+  'platform.backup.verify.reviewed': 'restored and reviewed: {entities} entity(ies), {findings} finding(s)',
+  'platform.backup.verify.could_not_restore': 'it could not be restored',
+  'platform.backup.verify.entry_unbalanced': 'debits {debits} ≠ credits {credits} in a POSTED entry',
+  'platform.backup.verify.balance_apart':
+    'materialized balance {stored} ≠ sum of posted lines {posted} (period {period})',
+  'platform.backup.restore.pg_restore_notice': 'Notices from pg_restore: {notice}',
   // ---- end of MNE-001-733 (accruals, ap, backup) ----
 
 
@@ -14112,7 +14194,7 @@ WHAT IS RECORDED
     '"{policy}" is a number ({unit, select, dias {days} fraccion {a fraction} conteo {a count} other {{unit}}}) and "{value}" is not one.',
   'error.VALIDATION_ERROR.policy.too_many_decimals': '"{policy}" takes {allowed} decimal(s) and "{value}" has {given}.',
   'error.VALIDATION_ERROR.policy.below_min': '"{policy}" cannot be less than {min}; got "{value}".',
-  'error.VALIDATION_ERROR.policy.above_max': '"{policy}" cannot be more than {max}; got "{value}".{why}',
+  'error.VALIDATION_ERROR.policy.above_max': '"{policy}" cannot be more than {max}; got "{value}".{explained, select, yes { {why}} other {}}',
   'error.VALIDATION_ERROR.policy.below_legal_floor':
     '"{policy}" is {value} and the law sets a minimum of {floor} on {date}. {note} That minimum is not up to the firm and the panel cannot offer to lower it: paying above it is a benefit, paying below it is a labor claim with the calculation of this system as evidence.',
   'error.VALIDATION_ERROR.policy.blank':
@@ -14151,6 +14233,10 @@ WHAT IS RECORDED
     'The idempotency key "{key}" was already used in "{scope}" with a DIFFERENT payload. An identical retry would have returned the recorded result; this is a key used twice. Choose another key, or check what the first one ran.',
   'error.VALIDATION_ERROR.disclosure_rounding_zero':
     'The stored publication rounding is {value}: the column holds two decimals, so a value under 0.01 became zero. Correct round_to_nearest in the disclosure configuration before publishing.',
+  'pending.ceiling.prima_vacacional_pct':
+    'It is a FRACTION: 0.25 means 25 %. The ceiling of 1 (100 %) is ours, not the law\'s: LFT art. 80 sets the minimum and no maximum. It is there to stop the slip of typing "25" on reading the label "25 %", which multiplies the premium by a hundred on a settlement that is paid and does not come back. A firm that really pays more than 100 % has to widen this ceiling in the catalog, and then who did it and when is on record.',
+  'error.VALIDATION_ERROR.trial_balance.no_carried_opening':
+    'The trial balance from {from} has no opening balance carried forward and the policy \'anexo24_balanza_saldo_inicial\' is set to \'exigir_cierre_duro\': {previous, select, none {there is no previous period} other {{period} is in \'{status}\'}}. Hard-close the previous period or change the answer to \'derivar_del_mayor\'.',
   // ---- end of MNE-001-733 part b ----
   // ---- MNE-001-953 (#1079): one vendor invoice, one bill ----
   /** `bills`: the live bills of the vendor that already carry the invoice number, comma-separated. */

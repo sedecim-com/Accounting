@@ -7,7 +7,7 @@ import {
   periodoDeLaCorrida as periodoDeLaCorridaComun,
   type PeriodoDeCorrida,
 } from '../accounting/periodo-de-corrida.js';
-import { ValidationError } from '../../utils/errors.js';
+import { ValidationError, reasonOf, type KeyedText } from '../../utils/errors.js';
 import { JournalEntryType } from '../../types/index.js';
 import { indiceDeCalendario, primerDiaDelMes } from '../assets/depreciation-math.js';
 import {
@@ -114,7 +114,7 @@ export interface ResultadoDeCorrida {
   total: string;
   /** Anticipos que no tocaba correr: aún no arrancan, ya terminaron, o ya se corrió el mes. */
   skipped: number;
-  errors: string[];
+  errors: (string | KeyedText)[];
 }
 
 /**
@@ -134,7 +134,7 @@ export async function runMonthlyAmortization(
   let processed = 0;
   let skipped = 0;
   let total = new Decimal(0);
-  const errors: string[] = [];
+  const errors: (string | KeyedText)[] = [];
 
   const periodo =
     kind === 'deferred_revenue'
@@ -185,8 +185,11 @@ export async function runMonthlyAmortization(
       total = total.plus(devengado);
       processed++;
     } catch (err) {
-      const label = kind === 'deferred_revenue' ? 'Deferred revenue' : 'Anticipo';
-      errors.push(`${label} ${anticipo.description}: ${(err as Error).message}`);
+      errors.push({
+        key: 'ap.prepaid.run.schedule_failed',
+        params: { kind, schedule: anticipo.description },
+        lists: { reason: { join: '', items: [reasonOf(err)] } },
+      });
     }
   }
 
@@ -245,10 +248,10 @@ async function devengarUnAnticipo(a: {
   // después. El CHECK de la 059 lo impide por la puerta de delante; esto cubre
   // la fila escrita por SQL a mano antes de que existiera el CHECK.
   if (!esConvencionDeAmortizacion(anticipo.amortization_convention)) {
-    throw new ValidationError(
-      `su convención guardada vale "${anticipo.amortization_convention}", que no es ninguna de ` +
-        'las declaradas. Ningún importe se puede calcular con ella.'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.prepaid.stored_convention_unknown',
+      params: { value: anticipo.amortization_convention },
+    });
   }
   const convencion: ConvencionAmortizacion = anticipo.amortization_convention;
 
@@ -391,9 +394,7 @@ async function devengarUnAnticipo(a: {
       ]
     );
     if (insercion.rowCount !== 1) {
-      throw new ValidationError(
-        'no es de esta entidad o está cancelado: no se escribió su renglón.'
-      );
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.prepaid.schedule_gone' });
     }
 
     // LA TARJETA SE DERIVA DE LO POSTEADO, NO DEL CALENDARIO.
@@ -436,9 +437,7 @@ async function devengarUnAnticipo(a: {
       [anticipo.id, entityId, SMALLEST_POSTABLE]
     );
     if (actualizacion.rowCount !== 1) {
-      throw new ValidationError(
-        'no es de esta entidad: no se actualizó lo que lleva devengado.'
-      );
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.prepaid.schedule_not_updated' });
     }
 
     return je.id;
