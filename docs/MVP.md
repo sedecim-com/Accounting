@@ -35,7 +35,7 @@ Las cifras 55 y 137 son las de aquel día, de la ruta escrita en [#329](https://
 
 - **Una interfaz gráfica nueva** ([#117](https://github.com/sedecim-com/Accounting/issues/117)). El tablero web del PR #249 y la API REST se quedan y pueden ganar funciones (D-04 de PRD-003, enmendada el 2026-11-18, MNE-001-544). Ningún mensaje del dueño trajo una interfaz nueva, y #117 no tiene tareas abiertas en el backlog.
 - **Presentar ante el SAT.** Sigue manual, por el portal, como dice el último punto de esta sección.
-- **Lo que PRD-003 pide y todavía no tiene tarea.** Entra cuando ese PRD esté aprobado y tenga su diseño y su backlog ([docs/prd/README.md](prd/README.md)).
+- **Lo que PRD-003 pide y todavía no tiene tarea.** El dueño aprobó ese PRD el 2026-12-12, y sus requisitos entraron como issues de la 1.1 y la 1.2 ([docs/prd/README.md](prd/README.md)).
 
 **Entró a la liberación el 2026-11-27 y en diciembre pasó a la 1.1 y la 1.2.** Nada se retiró; cambia la versión en que sale:
 
@@ -77,7 +77,7 @@ Las cifras 55 y 137 son las de aquel día, de la ruta escrita en [#329](https://
 
 **En resumen:** el motor contable ya recorre el mes. Lo que falta es, sobre todo, el **circuito CFDI → mayor**, que es la razón de ser del producto, y **las salidas fiscales del mes**.
 
-## 3. La línea de trabajo: cuatro olas
+## 3. La línea de trabajo: siete olas
 
 Cada ola es una **etapa** y marca una **entrega**: la entrega N sale cuando está hecho todo lo de las olas ≤ N. Las olas no frenan el calendario. Lo decidió el dueño el 2026-09-29, para hacer en paralelo todo lo posible: una tarea entra en el primer sprint después del de todo lo que necesita, sea de la ola que sea, con un tope de dos tareas por carril (los carriles se parten por los archivos que tocan, y así los PRs no chocan) y ninguno por sprint. Si un carril se llena, entra primero la ola más temprana. Reemplaza la regla del 2026-09-28, que no abría una ola hasta tener en el calendario toda la anterior; en los datos de ese día, el último sprint pasa de S12 a S7.
 

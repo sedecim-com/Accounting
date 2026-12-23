@@ -137,7 +137,7 @@ Lo que esa revisión deja dicho, para no confundir la visión con el estado:
 - **Datos financieros de terceros:** el mayor, los auxiliares y los CFDI de cada cliente del despacho. La fuente de verdad es el mayor: los informes se derivan, no se guardan aparte.
 - **Datos personales:**
   - RFC y domicilio fiscal de clientes y proveedores;
-  - de los empleados, en nómina: CURP, NSS, SSN y sueldo;
+  - de los empleados, en nómina: RFC, CURP, NSS, SSN, cuenta bancaria y sueldo. Cuáles van cifrados lo dice «Retención y cifrado»;
   - las credenciales fiscales (e.firma, CSD), que van cifradas en `src/services/vault/` y `src/services/fiscal-credentials/` con consentimiento versionado;
   - el acceso bancario que el cliente concede al agregador, o el token que de él se deriva, con el mismo trato que la e.firma: cifrado en la bóveda y con consentimiento versionado (enmienda del 12 dic 2026, decisión del dueño Q17).
 - **Aislamiento:** por inquilino con RLS en Postgres, y por entidad en el SQL (invariante 4).
@@ -149,10 +149,12 @@ Lo que esa revisión deja dicho, para no confundir la visión con el estado:
   - las NIF del CINIF, como norma contable.
 - **Retención y cifrado** (decisión del owner, 2026-09-30):
   - la contabilidad y los CFDI se conservan 5 años desde la última declaración relacionada (CFF, art. 30), y no se borran antes;
-  - las credenciales fiscales y la PII de nómina van cifradas en reposo;
+  - las credenciales fiscales van cifradas en reposo, en la bóveda;
+  - de la nómina van cifrados en reposo el SSN y la cuenta bancaria del empleado. **Su RFC, su CURP, su NSS y su sueldo no:** en la 1.0 se guardan legibles en la base, protegidos por el aislamiento y los permisos. Cifrar el RFC, la CURP y el NSS es de la 1.1 (MNE-001-1257; enmienda del 23 dic 2026, decisión del dueño);
+  - la terminal enseña sólo los tres últimos caracteres del RFC, la CURP y el NSS, y así quedan en la bitácora cuando se editan. La API los entrega enteros a quien tiene permiso de leer la nómina, y un alta por la API deja el RFC legible en la bitácora;
   - el acceso bancario del agregador va cifrado en reposo, y se revoca y se borra cuando el cliente retira su consentimiento o deja el despacho (enmienda del 12 dic 2026, decisión del dueño Q17);
   - la PII se suprime al terminar la relación y su plazo legal (LFPDPPP);
-  - los respaldos van cifrados.
+  - los respaldos y las exportaciones van cifrados con la llave de respaldos de la instalación.
 
 ## Reglas de negocio invariantes
 
@@ -208,7 +210,7 @@ Las cinco que un cambio no debe romper jamás. Cada una tiene criterios en `src/
 | Pregunta | Respuesta | Dueño | Fecha |
 |---|---|---|---|
 | ¿Qué SLO de disponibilidad y latencia tiene una instalación de despacho? | 99.5 % en horario laboral (L–S, 8–20 h, CDMX); CLI de lectura p95 < 2 s; API `/v1` p95 < 500 ms; cierre de mes sin límite. Ver «Operación» | @vic2099 | 2026-09-30 |
-| ¿Qué retención y qué cifrado en reposo se exigen por dato (CFF, LFPDPPP)? | Contabilidad y CFDI, 5 años desde la última declaración relacionada (CFF art. 30), sin borrado antes; credenciales fiscales y PII de nómina cifradas en reposo; la PII se suprime al terminar la relación y su plazo legal (LFPDPPP); respaldos cifrados. Ver «Datos y clasificación» | @vic2099 | 2026-09-30 |
+| ¿Qué retención y qué cifrado en reposo se exigen por dato (CFF, LFPDPPP)? | Contabilidad y CFDI, 5 años desde la última declaración relacionada (CFF art. 30), sin borrado antes; credenciales fiscales, SSN y cuenta bancaria del empleado cifrados en reposo, y desde la 1.1 también su RFC, su CURP y su NSS; la PII se suprime al terminar la relación y su plazo legal (LFPDPPP); respaldos cifrados. Ver «Datos y clasificación» | @vic2099 | 2026-09-30 y 2026-12-23 |
 | ¿Qué carpetas no debe tocar nunca un agente, además de las de `CODEOWNERS`? | Ninguna. Las de `CODEOWNERS` tampoco están prohibidas: piden la revisión del owner | @vic2099 | 2026-09-30 |
 | ¿Se adelantan `develop` y `release` (#333) para llegar a N1, o la plataforma registra una excepción para repos sin despliegue? | Se crean: existen en `origin` desde el 2026-09-30, creadas desde `main` en `70acac8`. El flujo es [ADR-0008](adr/0008-develop-release-branches.md). **Al 2026-11-16:** `develop` es la rama por omisión y recibe el trabajo, y `release` vuelve a estar en `origin`, en el commit de `main` y todavía sin un primer corte (ver «Operación», Ramas) | @vic2099 | 2026-09-30 |
 | ¿Entra la región fronteriza, con IVA al 8 %? | Sí, mientras rija su decreto: hasta el 31 de diciembre de 2026, salvo que el DOF publique una prórroga. La entidad declara su región con fecha y evidencia, la DIOT usa las casillas de esa región, y un CFDI al 8 % fechado después se niega hasta que se cargue la prórroga. La retención del flete terrestre al 8 % queda como aviso, porque el texto legal no fija si es 4 % o 2 % (MNE-001-922, [#1465](https://github.com/sedecim-com/Accounting/issues/1465)) | @vic2099 | 2026-12-12 |
@@ -241,7 +243,7 @@ Las cinco que un cambio no debe romper jamás. Cada una tiene criterios en `src/
 
 | Fecha | Cambio | PR |
 |---|---|---|
-| 2026-12-23 | El corte de la 1.0, la 1.1 y la 1.2 que decidió el owner; la cédula de cotejo de cuotas deja de llamarse SUA; la región fronteriza entra mientras rija su decreto; y el ADR-0009 retira la atestación simulada (#1364) | este |
+| 2026-12-23 | El corte de la 1.0, la 1.1 y la 1.2 que decidió el owner; la cédula de cotejo de cuotas deja de llamarse SUA; la región fronteriza entra mientras rija su decreto; el ADR-0009 retira la atestación simulada; y «Retención y cifrado» dice qué datos de la nómina van cifrados y cuáles no hasta la 1.1 (#1364) | este |
 | 2026-12-12 | Enmienda del 12 dic 2026, decisión del dueño Q17 de la revisión de ese día (#1289, comentario 7645483272): entran el feed bancario de sólo lectura por un agregador, con su contraparte, su dato y su zona sensible, y el presupuesto con su variación contra lo real; los pronósticos y los escenarios siguen fuera | este |
 | 2026-11-16 | Las ramas: `develop` es la rama por omisión desde el 2026-11-15, una misma regla, que los administradores de la organización pueden saltar, protege `develop`, `release` y `main`, y `release` vuelve a estar en `origin`, todavía sin un primer corte | este |
 | 2026-11-14 | El objetivo del producto, dictado por el owner el 2026-11-13, con su PRD en revisión (PRD-003) y la revisión del árbol contra él. Se corrigen las afirmaciones que el árbol ya no sostiene: los paquetes de jurisdicción, también en la Visión; las ramas, con la respuesta del 2026-09-30 anotada; y lo que sigue abierto en nómina | este |

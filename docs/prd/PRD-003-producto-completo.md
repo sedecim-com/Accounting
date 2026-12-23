@@ -188,7 +188,7 @@ Lo que escriba en Contalink sigue la frontera del ADR-0004.
 
 La recomendación es de quien hizo la revisión; la decisión es del dueño y, cuando se tome, se escribe como ADR o como entrada `decision` del backlog. Se contestan en #603.
 
-El dueño contestó las diez el 2026-11-17 en #603, y el 2026-11-18 enmendó D-04 y precisó el alcance. La última columna de la tabla dice cada respuesta y su entrada `decision` en `docs/backlog/PRD-001.json`; el registro textual es el comentario de #603. La pregunta de §7 sobre el cálculo de nómina también quedó contestada el 2026-11-17: (a), la nómina se calcula aquí (MNE-001-543). Ese mismo día decidió que una D4 no pide segunda persona mientras el producto sea experimental (MNE-001-545), y el 2026-11-18 que la v1.0 es el hito que sigue al MVP (MNE-001-548). La aprobación de este PRD (§9) sigue pendiente.
+El dueño contestó las diez el 2026-11-17 en #603, y el 2026-11-18 enmendó D-04 y precisó el alcance. La última columna de la tabla dice cada respuesta y su entrada `decision` en `docs/backlog/PRD-001.json`; el registro textual es el comentario de #603. La pregunta de §7 sobre el cálculo de nómina también quedó contestada el 2026-11-17: (a), la nómina se calcula aquí (MNE-001-543). Ese mismo día decidió que una D4 no pide segunda persona mientras el producto sea experimental (MNE-001-545), y el 2026-11-18 que la v1.0 es el hito que sigue al MVP (MNE-001-548). El 2026-12-12 el dueño aprobó este PRD (§9).
 
 | ID | Pregunta | Opciones | Recomendación | Bloquea | Respuesta del dueño |
 |---|---|---|---|---|---|
@@ -247,7 +247,7 @@ Dos más tienen issue y sí esperan algo: la clave del panel de RF-46 (#602), qu
 
 ### Trazabilidad con el backlog de PRD-001
 
-Tareas abiertas de `docs/backlog/PRD-001.json` que ya cubren parte de un requisito. Al aprobarse este PRD pasan a su backlog con la prioridad de su requisito; hasta entonces conservan la que tienen.
+Tareas abiertas de `docs/backlog/PRD-001.json` que ya cubren parte de un requisito. La tabla es de la versión 0.2 (2026-11-14, con las prioridades del 2026-11-18). Las tareas siguen en ese backlog, que dice su prioridad de hoy.
 
 | Requisito | Tareas que lo cubren en parte | Prioridad de hoy |
 |---|---|---|
@@ -266,8 +266,10 @@ Tareas abiertas de `docs/backlog/PRD-001.json` que ya cubren parte de un requisi
 | RF-44 | MNE-001-292 | Should |
 | RNF-05 | MNE-001-251; decisión MNE-001-267 | Should |
 
-**Sin tarea todavía:** RF-01, RF-04 a RF-08, RF-13 a RF-15, RF-17, RF-18, RF-22, RF-23, RF-25, RF-27 a RF-30, RF-32 a RF-37, RF-39, RF-40, RF-42, RF-45 a RF-51, y el ajuste anual de RF-19. Varias tienen ya su issue de defecto (arriba); ninguna tiene tarea atómica, porque el backlog de este PRD se escribe después de aprobarlo.
+**Sin tarea todavía:** RF-01, RF-04 a RF-08, RF-13 a RF-15, RF-17, RF-18, RF-22, RF-23, RF-25, RF-27 a RF-30, RF-32 a RF-37, RF-39, RF-40, RF-42, RF-45 a RF-51, y el ajuste anual de RF-19. Varias tienen ya su issue de defecto (arriba); ninguna tenía tarea atómica cuando se escribió esta versión. Desde la aprobación, sus requisitos entran como issues de la 1.1 y la 1.2 (§9).
 
 ## 9. Aprobaciones
 
-Pendiente. Este PRD no se aprueba con D-01 abierta, porque de ella depende que RF-01 exista, ni sin contestar la pregunta de §7 sobre el cálculo de nómina en la plataforma, que condiciona §4.3. El diseño de sistema (SD-003) y el backlog se escriben después de la aprobación, como pide [`docs/prd/README.md`](README.md).
+**Aprobado por el dueño (@vic2099) el 2026-12-12,** en su versión 0.2: es su respuesta Q12 en [#1289](https://github.com/sedecim-com/Accounting/issues/1289) (comentario 7645483272), anotada en [#603](https://github.com/sedecim-com/Accounting/issues/603) el 2026-12-17 (comentario 7798841899). Lo que lo detenía ya estaba contestado desde el 2026-11-17: D-01, y la pregunta de §7 sobre el cálculo de nómina.
+
+Sus requisitos entraron como issues de la 1.1 y la 1.2, con sus tareas en el [backlog de PRD-001](../backlog/PRD-001.md). El diseño de sistema (SD-003) que pide [`docs/prd/README.md`](README.md) todavía no se ha escrito.
