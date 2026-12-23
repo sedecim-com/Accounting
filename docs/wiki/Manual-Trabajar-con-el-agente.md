@@ -149,6 +149,8 @@ mnemosine draft approve --query "vendor=RENTAS SA confidence>=0.9" --dry-run   #
 - **Dos clases de borrador se quedan en `review`** y aquí se niegan con código 11: los que propone un motor del sistema (cierre, nómina, bajas de activo, conciliación) y el que daría de alta a un proveedor, porque ese sí se contesta en el menú.
 - **El agente no puede** correr ninguno de los dos.
 
+Por la API es lo mismo: `GET /v1/ai/drafts` da el `hash` de cada borrador, y `POST /v1/ai/drafts/:id/approve` lo acepta en el cuerpo. Con él, un borrador que cambió responde 409 y no contabiliza nada, y uno mal escrito responde 422. En esta versión es opcional: sin él no se compara nada.
+
 ### Lo que revisa la aprobación
 
 Si el catálogo de cuentas cambió desde que se creó el borrador y ya no valida, `review` te lo dice con la lista de errores y lo deja pendiente en vez de tirarlo.
