@@ -22,14 +22,21 @@ una consecuencia incómoda que hay que decir en voz alta:
 base nueva. Nadie lo corre por ti: programarlo es de quien opera. Y el volcado es
 sólo la primera parte:
 
-1. **La base**, con `mnemosine backup create`.
+1. **La base**, con `mnemosine backup create`. El archivo va cifrado.
 2. **La carpeta de la bóveda** (`VAULT_DIR`, si usas `local-file`), copiada con
    cada respaldo. Está cifrada.
-3. **Las llaves**, aparte de las otras dos: el archivo de llave de la bóveda y
-   `ENCRYPTION_KEY`, que cifra los datos bancarios.
+3. **Las llaves**, aparte de las otras dos: la de los respaldos
+   (`BACKUP_KEY_FILE`), el archivo de llave de la bóveda y `ENCRYPTION_KEY`, que
+   cifra los datos bancarios.
 
-El manifiesto que acompaña al volcado dice qué backend de bóveda y qué llave, por
-su id, hacen falta para restaurar. No lleva nada de la bóveda. El volcado es un
+**Quien pierde la llave de los respaldos pierde sus respaldos**: no hay otra
+entrada, y sin ella `backup create` se niega. Es un archivo propio, no el de la
+bóveda. Cómo se crea, se guarda y se cambia está en
+[`docs/RUNBOOK.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/RUNBOOK.md),
+«La llave de los respaldos».
+
+El manifiesto que acompaña al volcado dice qué llave lo abre, y qué backend de
+bóveda y qué llave hacen falta para restaurar, por su id. No lleva nada de la bóveda. El volcado es un
 punto en el tiempo: el archivado continuo de PostgreSQL (WAL) sigue siendo de tu
 infraestructura.
 

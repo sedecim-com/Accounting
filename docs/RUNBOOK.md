@@ -22,9 +22,24 @@
 ## Respaldo y restauración
 
 - `mnemosine backup create`, `mnemosine backup verify --restore` y `mnemosine backup restore`.
+- **Quien pierde la llave de los respaldos pierde sus respaldos.** Cada archivo de `backup create` y de `backup export` va cifrado, sólo lo abre la llave de `BACKUP_KEY_FILE`, y no hay otra entrada. Sin esa llave no se hace ningún respaldo, tampoco el que corre solo.
 - El volcado no lleva la bóveda: su carpeta se copia aparte, y su llave también (ver «Secretos»).
 - CI ensaya la restauración en cada corrida (job «Ensayo de restauración»). Un respaldo que nunca se restauró no cuenta como respaldo.
 - `backup restore` crea la base nueva con la codificación y el orden del texto de la base respaldada, y **no la deja lista para usarse**: al terminar imprime, en orden, lo que falta (roles y permisos, dueño, `.env`, `npm run migrate`, `doctor`) con sus comandos. Con `--json` van en `nextSteps`.
+- Un respaldo hecho antes de que se cifraran se restaura igual, con un aviso. `backup list` dice en la columna `encryption` cuál es cuál.
+
+### La llave de los respaldos
+
+Es un archivo propio, distinto del de la bóveda (`VAULT_KEY_FILE`): perder o filtrar uno no toca lo que cierra el otro. En Windows se niega, como la de la bóveda.
+
+- **Crearla, una sola vez**, con el usuario que hace los respaldos:
+  1. Una carpeta sólo de ese usuario (`mkdir -m 700 …`). No puede ser la de los respaldos, contenerla ni estar dentro de ella.
+  2. `mnemosine vault key create --output <archivo>`, y su ruta absoluta en `BACKUP_KEY_FILE`. El trabajo de cada noche lee el mismo `.env`.
+  3. Dos copias fuera de este equipo y aparte de los respaldos.
+  4. `mnemosine backup create` y `mnemosine backup verify <archivo> --restore`.
+- **Restaurar en otro equipo:** pon ahí una copia de la llave, en una carpeta propia y con `chmod 600`, y su ruta en `BACKUP_KEY_FILE`. El manifiesto dice en `encryption.keyId` qué llave es, y el error también si pusiste otra.
+- **Cambiarla**, si pudo quedar expuesta: crea otra y apunta `BACKUP_KEY_FILE` a ella. Los respaldos anteriores se siguen abriendo sólo con la anterior: consérvala mientras los conserves, y para abrir uno ponla en esa corrida (`BACKUP_KEY_FILE=<anterior> mnemosine backup restore …`).
+- **Una exportación** (`backup export`) no se restaura. Se abre con `mnemosine backup decrypt <archivo> --output <ruta>`, que deja una copia sin cifrar con permisos 600: bórrala al terminar. Para entregarla a otra persona, entrega esa copia por un medio seguro, nunca la llave.
 
 ## Actualizar a una versión nueva
 

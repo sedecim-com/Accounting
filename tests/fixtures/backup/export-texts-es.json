@@ -12,5 +12,5 @@
   "a child table whose policy cannot be read": "No se pudo leer de qué padre cuelga \"entry_lines\": su política tenant_isolation_child dice «(true AND false)» y no encaja con el patrón que rls-policies.sql genera. Antes que exportar esa tabla sin acotarla —o dejarla fuera sin decirlo— se detiene aquí.",
   "a protected table the export does not see": "La base acota 2 tabla(s) que esta exportación no enumera: new_table, other_table. Un archivo al que le faltan tablas acotadas parece completo y no lo está. Revisa src/database/rls-policies.sql contra la enumeración de src/services/backup/exportacion-inquilino.ts antes de volver a exportar.",
   "a table whose name is not an identifier": "Nombre de objeto no exportable: \"Bad-Name\".",
-  "a file that cannot be written": "No se pudo escribir la exportación: ENOENT: no such file or directory, open '<dir>/books-inquilino-ten-1-missing/one.exportacion.ndjson'. El archivo a medias se borra."
+  "a file that cannot be written": "No se pudo escribir la exportación: ENOENT: no such file or directory, open '<dir>/books-inquilino-ten-1-missing/.one.exportacion.ndjson.<id>.tmp'. El archivo a medias se borra."
 }

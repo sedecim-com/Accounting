@@ -12,7 +12,7 @@ It was followed command by command on Ubuntu 24.04 with Node 22 and PostgreSQL 1
 
 - **The machine and the account.** An ordinary system account that will own the installation, not `root`, and that can use `sudo` for the steps that need it.
 - **An encrypted disk.** `.env` holds the keys and the database holds your clients' books. Turn on the system's disk encryption first; mnemosine does not do it for you.
-- **Where the copies go.** Backups on another machine or disk, and the keys of `.env` in a third place, never beside the backups.
+- **Where the copies go.** Backups on another machine or disk, and the keys, those of `.env` and the backup key of step 8, in a third place, never beside the backups.
 - **The model provider**, which sees the documents you give the agent. This page writes `ollama`, which runs on your machine and needs no key. Step 7 says how to choose another.
 - **The e.firma.** In production this version keeps it in one place only, AWS Secrets Manager. See [The vault](#the-vault).
 
@@ -144,13 +144,23 @@ To use a provider other than `ollama`, delete the `MNEMOSINE_PROVIDER` line from
 
 ## 8. The first backup
 
+**If you lose the backup key, you lose the backups.** Each backup is a file that only this key opens, there is no other way in, and nobody can make the key again. So the key comes first, with its copies:
+
+```bash
+install -d -m 700 ~/mnemosine-keys
+node dist/cli/mnemosine.js vault key create --output ~/mnemosine-keys/backup.key
+printf '\nBACKUP_KEY_FILE=%s\n' "$HOME/mnemosine-keys/backup.key" >> .env
+```
+
+**Make two copies of `~/mnemosine-keys/backup.key` now**, off this machine and apart from the backups: whoever has a backup and its key reads all your clients' books. The key has a folder of its own because `backup create` refuses one kept in the backup folder, or in a folder that holds it, such as your home. Copy `.env` again too: it has a new line.
+
 ```bash
 install -d -m 700 ~/respaldos
 node dist/cli/mnemosine.js backup create --target ~/respaldos
 node dist/cli/mnemosine.js backup verify --restore ~/respaldos/*.dump
 ```
 
-The last command restores the backup in a throwaway database and checks the ledger there. The file holds every client's data, unencrypted, and it does **not** hold the keys of `.env`: to recover you need both.
+The last command restores the backup in a throwaway database and checks the ledger there. The file holds every client's data and it does **not** hold any key: to recover you need the backup, its key and the keys of `.env`.
 
 ## 9. What runs by itself
 
@@ -167,7 +177,7 @@ crontab -l
 
 Three things stay with you:
 
-- **Copy `~/respaldos` off this machine**, encrypted, and decide how long to keep it. Nothing deletes old backups.
+- **Copy `~/respaldos` off this machine**, without the key, and decide how long to keep it. Nothing deletes old backups. Keep the backup key as long as the last backup made with it.
 - **Rehearse a restore every so often**, with `node dist/cli/mnemosine.js backup verify --restore` on the latest file.
 - **Decide whether the jobs read external systems.** They do not unless you add `--live` to the second line. The jobs run on your provider credential: see «Trabajos programados» in [`docs/RUNBOOK.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/RUNBOOK.md).
 

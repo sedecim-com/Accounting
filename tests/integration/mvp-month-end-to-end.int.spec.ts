@@ -2788,10 +2788,15 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
     it('the ledger checks pass, and the backup restores into another database with its checks green', () => {
       ok(['ledger', 'check']);
       const target = path.join(workDir, 'backups');
+      // Every backup is sealed, with a key made once and kept outside its folder.
+      const keyFile = path.join(workDir, 'keys', 'backup.key');
+      fs.mkdirSync(path.dirname(keyFile), { mode: 0o700 });
+      ok(['vault', 'key', 'create', '--output', keyFile], 'none');
+      const sealing = { BACKUP_KEY_FILE: keyFile };
       // `backup --json` publishes its keys in Spanish; they are read as printed, never renamed.
-      const [dump] = rowsOf<Record<string, string>>(ok(['backup', 'create', '--target', target, '--json'], 'none'));
+      const [dump] = rowsOf<Record<string, string>>(ok(['backup', 'create', '--target', target, '--json'], 'none', sealing));
       const [verified] = rowsOf<Record<string, unknown>>(
-        ok(['backup', 'verify', dump['archivo'], '--restore', '--json'], 'none')
+        ok(['backup', 'verify', dump['archivo'], '--restore', '--json'], 'none', sealing)
       );
       // restored, intact, and no blocking ledger finding in the restored copy
       expect(verified).toMatchObject({ restauro: true, integro: true, bloqueantes: 0 });

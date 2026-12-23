@@ -9,7 +9,9 @@ import {
   exportarInquilino,
   listarExportaciones,
 } from '../../src/services/backup/exportacion-inquilino.js';
-import { restaurarRespaldo } from '../../src/services/backup/backup-service.js';
+import { decryptExport } from '../../src/services/backup/decrypt-export.js';
+import { restaurarRespaldo, verificarRespaldo } from '../../src/services/backup/backup-service.js';
+import { contentOfSealed, useThrowawayBackupKey, type BackupKeyForTests } from '../helpers/backup-key.js';
 import { exigirPar, fijarTipo } from '../../src/services/fx/rate-service.js';
 
 /**
@@ -42,6 +44,9 @@ let b: Fixture;
 let hermana: Fixture;
 let admin: pg.Client;
 let directorio: string;
+let mine: BackupKeyForTests;
+/** What an export holds, opened with the key that made it (MNE-001-654). */
+const inside = async (file: string): Promise<string> => (await contentOfSealed(file, mine.file)).toString('utf8');
 
 async function sembrarCliente(f: Fixture, marcador: string, nombre: string): Promise<void> {
   enterTenant(f.tenantId);
@@ -53,6 +58,7 @@ async function sembrarCliente(f: Fixture, marcador: string, nombre: string): Pro
 }
 
 beforeAll(async () => {
+  mine = useThrowawayBackupKey();
   a = await crearInquilino('Despacho A');
   b = await crearInquilino('Despacho B');
   hermana = await crearEntidadHermana(a, 'Sociedad hermana de A');
@@ -84,6 +90,7 @@ beforeAll(async () => {
 }, 180_000);
 
 afterAll(async () => {
+  mine.restore();
   fs.rmSync(directorio, { recursive: true, force: true });
   if (admin) {
     // El rol es de nivel clúster y sobrevive a la base efímera: hay que
@@ -137,13 +144,14 @@ describe('exportación por INQUILINO', () => {
       rolLector: ROL,
     });
     archivo = r.archivo;
-    contenido = fs.readFileSync(archivo, 'utf-8');
+    contenido = await inside(archivo);
 
     expect(r.manifiesto.leidoComo.rol).toBe(ROL);
     expect(r.manifiesto.leidoComo.aislamiento).toBe('REPEATABLE READ');
     expect(r.manifiesto.alcance.tipo).toBe('inquilino');
     expect(r.manifiesto.alcance.tenantId).toBe(a.tenantId);
-    expect(r.manifiesto.alcance.tenantNombre).toBe('Despacho A');
+    expect(r.owner).toEqual({ tenant: 'Despacho A' });
+    expect(r.manifiesto).toMatchObject({ formato: 2, encryption: { keyId: mine.keyId } });
     // Un artefacto que no se puede volver a meter no se llama respaldo.
     expect(r.manifiesto.restaurable).toBe(false);
     expect(r.manifiesto.sha256).toMatch(/^[0-9a-f]{64}$/);
@@ -183,7 +191,7 @@ describe('exportación por INQUILINO', () => {
     const m = JSON.parse(
       fs.readFileSync(`${archivo}.manifiesto.json`, 'utf-8')
     ) as { tablas: { tabla: string; filas: number }[]; totalFilas: number };
-    const lineas = fs.readFileSync(archivo, 'utf-8').trim().split('\n');
+    const lineas = contenido.trim().split('\n');
     // La primera línea es la cabecera de alcance; las demás son filas.
     expect(lineas.length - 1).toBe(m.totalFilas);
     const porTabla = new Map(m.tablas.map((t) => [t.tabla, t.filas]));
@@ -242,7 +250,7 @@ describe('exportación por ENTIDAD', () => {
       nombre: 'entidad-a',
       rolLector: ROL,
     });
-    contenido = fs.readFileSync(r.archivo, 'utf-8');
+    contenido = await inside(r.archivo);
     manifiesto = r.manifiesto as unknown as typeof manifiesto;
     expect(manifiesto.alcance.tipo).toBe('entidad');
     expect(manifiesto.alcance.entityId).toBe(a.entityId);
@@ -338,7 +346,7 @@ describe('el rastro de auditoría no se pierde en silencio', () => {
       nombre: 'auditoria-inquilino',
       rolLector: ROL,
     });
-    const contenido = fs.readFileSync(r.archivo, 'utf-8');
+    const contenido = await inside(r.archivo);
     expect(contenido).toContain(MARCADOR_A);
     const m = r.manifiesto as unknown as { tablas: { tabla: string; filas: number }[] };
     const auditoria = m.tablas.find((t) => t.tabla === 'audit_log');
@@ -382,6 +390,56 @@ describe('el rastro de auditoría no se pierde en silencio', () => {
   });
 });
 
+describe('the file is sealed with the key of the backups (MNE-001-654)', () => {
+  it('neither the file nor its manifest has a name or a row; the first line inside has the names', async () => {
+    const r = await exportarInquilino({ tenantId: a.tenantId, entityId: a.entityId, destino: directorio, nombre: 'sellada', rolLector: ROL });
+    const onDisk = fs.readFileSync(r.archivo).toString('latin1') + fs.readFileSync(r.manifiestoEn, 'utf8');
+    for (const text of ['Despacho A', 'Testigo del despacho A', MARCADOR_A, r.owner.entity!]) {
+      expect(onDisk.includes(text), `«${text}» is on disk`).toBe(false);
+    }
+    expect(JSON.parse(fs.readFileSync(r.manifiestoEn, 'utf8'))).toMatchObject({
+      alcance: { tipo: 'entidad', tenantId: a.tenantId, entityId: a.entityId },
+    });
+    for (const file of [r.archivo, r.manifiestoEn]) expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+
+    const output = path.join(path.dirname(mine.file), 'opened.ndjson');
+    await decryptExport(r.archivo, output);
+    const text = fs.readFileSync(output, 'utf8');
+    expect(text).toBe(await inside(r.archivo));
+    expect(JSON.parse(text.slice(0, text.indexOf('\n')))).toMatchObject({
+      alcance: { tenantNombre: 'Despacho A', entityNombre: r.owner.entity },
+    });
+    expect((await listarExportaciones(directorio)).find((x) => x.archivo === r.archivo)).toMatchObject({ sealed: true, integro: true });
+  }, 180_000);
+
+  it('without a key, nothing is written; and an export that exists is not written over', async () => {
+    const args = { tenantId: a.tenantId, destino: directorio, nombre: 'sin-llave', rolLector: ROL };
+    const saved = process.env.BACKUP_KEY_FILE;
+    delete process.env.BACKUP_KEY_FILE;
+    try {
+      await expect(exportarInquilino(args)).rejects.toThrow(/There is no backup key, so nothing was written/);
+    } finally {
+      process.env.BACKUP_KEY_FILE = saved;
+    }
+    expect(fs.readdirSync(directorio).filter((n) => n.includes('sin-llave'))).toEqual([]);
+
+    const first = await exportarInquilino(args);
+    const before = fs.readFileSync(first.archivo);
+    await expect(exportarInquilino(args)).rejects.toThrow(/already exists/);
+    expect(fs.readFileSync(first.archivo).equals(before)).toBe(true);
+    expect(fs.existsSync(first.manifiestoEn)).toBe(true);
+  }, 180_000);
+
+  it('a manifest that cannot be written takes the file with it', async () => {
+    const args = { tenantId: a.tenantId, destino: directorio, nombre: 'sin-manifiesto', rolLector: ROL };
+    const name = (await exportarInquilino({ ...args, nombre: 'molde' })).manifiestoEn.replace('molde', 'sin-manifiesto');
+    // A dangling link into a folder that does not exist: it can be removed and not written.
+    fs.symlinkSync(path.join(directorio, 'no', 'where'), name);
+    await expect(exportarInquilino(args)).rejects.toThrow(/ENOENT/);
+    expect(fs.readdirSync(directorio).filter((n) => n.includes('sin-manifiesto'))).toEqual([]);
+  }, 180_000);
+});
+
 // ============================================================
 // UNA EXPORTACIÓN NO SE RESTAURA, Y DECIRLO NO BASTA.
 //
@@ -410,8 +468,10 @@ describe('restaurar una exportación se niega en voz alta', () => {
     });
 
     await expect(restaurarRespaldo(r.archivo, destinoFalso)).rejects.toThrow(
-      /no restauró nada|exportación/i
+      /is an export of one firm, not a backup/
     );
+
+    await expect(verificarRespaldo(r.archivo)).rejects.toThrow(/is an export of one firm, not a backup/);
 
     // Y la base a medio nacer no se queda con el nombre que el operador pidió:
     // mañana se leería como una restauración buena.

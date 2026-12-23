@@ -1,6 +1,6 @@
 # Actualizar una instalación a una versión nueva
 
-> Gemela en español de [[Production-upgrade]] · source_sha: 57c1a0b8be29b716b39b0613c3906fabb80acd47
+> Gemela en español de [[Production-upgrade]] · source_sha: 747e0b33241b464f8523f8ffbcf72817fc18c43b
 
 Esta página lleva una instalación hecha con [[Production-install.es]] de su tag al siguiente, en el mismo equipo y con libros de verdad adentro. Síguela de arriba abajo en **una sola terminal**, con la cuenta que es dueña de la instalación: los pasos de adelante usan las variables que fijan los de atrás.
 
@@ -11,7 +11,7 @@ Esta página lleva una instalación hecha con [[Production-install.es]] de su ta
 - **Actualizar sin pausa.** Nadie puede usar mnemosine desde el paso 3 hasta el final del paso 6, y cuánto dura depende de tus datos.
 - **Saltar versiones.** Ve de un tag en un tag. Si hay otros entre el tuyo y el que quieres, sigue la página completa una vez por cada uno.
 
-Nada de esto toca `.env`: tus llaves siguen siendo las mismas. Una `ENCRYPTION_KEY` nueva dejaría ilegibles las cuentas bancarias que se guardaron con la anterior.
+Nada de esto cambia una llave que ya tienes, y el paso 4 agrega una a `.env` si te falta: la de los respaldos. Una `ENCRYPTION_KEY` nueva dejaría ilegibles las cuentas bancarias que se guardaron con la anterior.
 
 No había una versión liberada con la que probar esto. Se siguió comando por comando en Ubuntu 24.04 con Node 22 y PostgreSQL 16, entre dos commits recientes de la rama de desarrollo con tags de usar y tirar, sobre unos libros pequeños. También se siguió el regreso, con una migración escrita para fallar.
 
@@ -84,6 +84,24 @@ git diff "$OLD_TAG" "$TAG" -- .env.example
 
 **La base sigue como estaba.** Si algo falla aquí, vuelve con las cuatro primeras líneas, con `"$OLD_TAG"` en lugar de `"$TAG"`, y después enciende otra vez el `cron` como en el paso 6.
 
+### La llave de los respaldos
+
+**Si pierdes esta llave, pierdes los respaldos hechos con ella.** Cada respaldo es un archivo que sólo abre esta llave, y no hay otra entrada. Sin la llave no se hace ningún respaldo, **tampoco el de cada noche**, así que se crea ahora, antes de que el `cron` vuelva a correr. Si esto imprime una línea con una ruta, ya la tienes: sigue con el paso 5.
+
+```bash
+grep '^BACKUP_KEY_FILE=' .env
+```
+
+Si no, créala una sola vez:
+
+```bash
+install -d -m 700 ~/mnemosine-keys
+node dist/cli/mnemosine.js vault key create --output ~/mnemosine-keys/backup.key
+printf '\nBACKUP_KEY_FILE=%s\n' "$HOME/mnemosine-keys/backup.key" >> .env
+```
+
+**Haz ahora dos copias de `~/mnemosine-keys/backup.key`**, fuera de este equipo y aparte de los respaldos. La llave necesita una carpeta propia: se rechaza la que está en la carpeta de los respaldos, o en una que la contiene, como tu carpeta personal.
+
 ## 5. Las tablas
 
 ```bash
@@ -104,14 +122,23 @@ Debe terminar con `Opera con avisos.` y sin ninguna ✘. Toda ✘ trae su remedi
 
 **Si llevas nómina en México, lee también el renglón «Prima de riesgo de trabajo».** Es un aviso, no una ✘, e importa antes de la siguiente nómina: desde la versión 1.0 una nómina mexicana no se calcula hasta que esté registrada la prima de riesgo de trabajo del registro patronal. El renglón nombra cada entidad a la que le falta y el comando que la carga, `entity risk-premium add`; la cifra está en la determinación anual que la empresa presentó al IMSS, o en la resolución del IMSS.
 
-Cuando no haya ninguna ✘, enciende otra vez el `cron`, arranca la API si la usas, y avisa a todos que ya pueden volver:
+Después, un respaldo con la versión nueva, que además prueba que su llave sirve:
+
+```bash
+node dist/cli/mnemosine.js backup create --target ~/respaldos
+node dist/cli/mnemosine.js backup verify --restore "$(ls -t ~/respaldos/*.dump | head -n 1)"
+```
+
+Debe restaurarse con 0 hallazgos. Si dice que no hay llave de respaldos, vuelve a [La llave de los respaldos](#la-llave-de-los-respaldos): el respaldo de cada noche se detendría en el mismo lugar.
+
+Cuando no haya ninguna ✘ y el respaldo se restaure, enciende otra vez el `cron`, arranca la API si la usas, y avisa a todos que ya pueden volver:
 
 ```bash
 crontab ~/crontab-before-upgrade
 crontab -l
 ```
 
-Conserva el respaldo del paso 3. Es de `$OLD_TAG`: sus tablas son las que esa versión conoce.
+Conserva el respaldo del paso 3. Es de `$OLD_TAG`: sus tablas son las que esa versión conoce. Los respaldos que hiciste antes de tener llave se siguen restaurando, con un aviso, y no la necesitan: guárdalos en un lugar seguro, y bórralos cuando ya no los necesites.
 
 ## Si una migración falla a medias
 
@@ -154,13 +181,12 @@ Después el respaldo, en **otra** base. La que falló no se toca.
 ```bash
 APP_PW=$(sed -n 's#^DATABASE_URL=postgresql://mnemosine_app:\([^@]*\)@.*#\1#p' .env)
 OWNER_PW=$(sed -n 's#^MIGRATION_DATABASE_URL=postgresql://mnemosine_owner:\([^@]*\)@.*#\1#p' .env)
-sudo -u postgres psql -c "CREATE DATABASE mnemosine_restored OWNER mnemosine_backup TEMPLATE template0 ENCODING 'UTF8' LOCALE 'en_US.UTF-8'"
-sudo -u postgres pg_restore --exit-on-error --no-owner --role=mnemosine_backup -d mnemosine_restored < "$BACKUP"
-sudo -u postgres psql -X -d mnemosine_restored -v ON_ERROR_STOP=1 -c 'REASSIGN OWNED BY mnemosine_backup TO mnemosine_owner' -c 'ALTER DATABASE mnemosine_restored OWNER TO postgres'
+node dist/cli/mnemosine.js backup restore "$BACKUP" --target mnemosine_restored --yes
+sudo -u postgres psql -X -d mnemosine_restored -v ON_ERROR_STOP=1 -c 'REASSIGN OWNED BY mnemosine_backup TO mnemosine_owner' -c 'ALTER DATABASE mnemosine_restored OWNER TO postgres' -c 'REVOKE ALL ON FUNCTION refresh_reporting_views(TEXT[], BOOLEAN) FROM PUBLIC'
 { printf '\\set app_pw %s\n\\set owner_pw %s\n' "$APP_PW" "$OWNER_PW"; cat scripts/provision-roles.sql; } | sudo -u postgres psql -X -d mnemosine_restored
 ```
 
-La restauración deja las tablas sin su dueño y los roles sin sus permisos. Las dos últimas líneas los reponen, con las contraseñas que ya tienes en `.env`. Aquí no se usa `backup restore` porque se detiene antes de eso, y porque crea la base con el orden de texto por omisión del servidor en vez de `en_US.UTF-8`.
+`backup restore` abre el respaldo con la llave con la que se hizo, si tiene una, y crea la base con el orden de texto de la que se respaldó. Deja las tablas sin su dueño y los roles sin sus permisos, y termina con la lista de lo que falta. **Sigue esta página y no esa lista**: las dos últimas líneas hacen su primera parte, con las contraseñas que ya tienes en `.env`, y el bloque siguiente hace el resto sin cambiar `.env`.
 
 **Si alguna línea imprimió un error, detente.** Tus datos siguen en el respaldo y en la base que falló; para intentarlo otra vez, corre antes `sudo -u postgres dropdb mnemosine_restored`. Si no hubo ninguno, cambia las dos bases por nombre, para que `.env` siga siendo válido:
 
