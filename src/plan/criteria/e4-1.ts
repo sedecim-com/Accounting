@@ -1730,7 +1730,7 @@ export const E4_1: Criterio[] = [
         archivo: 'src/services/payroll/mx/isr-calculator.ts',
         de: "const rate = await legalParameterAt('MX', EMPLOYMENT_SUBSIDY_LAW.rate, onDate);",
         a:
-          "const brackets = await getBrackets('MX', 'subsidio_empleo', paymentYear(input), null, 'monthly');\n" +
+          "const brackets = await getBrackets('MX', 'subsidio_empleo', payDateOrYearEnd(input), null, 'monthly');\n" +
           "    const rate = { value: String(brackets[0]?.base_tax ?? 0) };",
         porque:
           'restaura la tabla por tramos de la migración 009: el subsidio vuelve a ser el de la ley ' +

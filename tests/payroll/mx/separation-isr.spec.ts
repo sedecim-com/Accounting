@@ -67,7 +67,7 @@ function inForce(answers: Record<string, string> = {}): void {
   mockParams.mockResolvedValue({ uma_daily: 117.31 });
   // THE MONTHLY TARIFF, AND ONLY IT: a call with the period's tariff (the
   // mutant of #194) finds no table and fails.
-  mockBrackets.mockImplementation((_j: string, _t: string, _y: number, _f: unknown, freq: string) =>
+  mockBrackets.mockImplementation((_j: string, _t: string, _day: string, _f: unknown, freq: string) =>
     Promise.resolve(freq === 'monthly' ? BRACKETS : [])
   );
   const values: Record<string, string> = {

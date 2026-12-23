@@ -1,6 +1,6 @@
 import type { ITaxCalculator, TaxInput, TaxOutput } from '../../tax-engine/tax-engine.interface.js';
 import { validFilingStatus } from '../federal/fit-calculator.js';
-import { getBrackets, applyBrackets, getTaxParameters, periodsPerYear, requireBrackets, requiredParameter } from '../../tax-engine/tax-tables.js';
+import { getBrackets, applyBrackets, getTaxParameters, payDateOrYearEnd, periodsPerYear, requireBrackets, requiredParameter } from '../../tax-engine/tax-tables.js';
 
 // ============================================================
 // State Income Tax Calculators
@@ -65,9 +65,10 @@ export class UsStateSitCalculator implements ITaxCalculator {
     const declaredStatus = w4_data?.filing_status ?? filing_status;
     const fs = validFilingStatus(declaredStatus);
     const undeclaredNote = declaredStatus == null ? '; filing_status undeclared, defaulted to single' : '';
+    const payDay = payDateOrYearEnd(input);
     const brackets = requireBrackets(
-      await getBrackets(this.jurisdiction, 'sit', tax_year, fs, 'annual'),
-      this.jurisdiction, 'sit', tax_year, fs
+      await getBrackets(this.jurisdiction, 'sit', payDay, fs, 'annual'),
+      this.jurisdiction, 'sit', Number(payDay.slice(0, 4)), fs
     );
 
     const annualWages = taxable_wages * ppy;

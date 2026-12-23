@@ -1950,6 +1950,8 @@ export const EN = {
     'There is no employment subsidy rule for the period "{frequency}": the decree prorates by days over 30.4, and only the week (7), the fortnight (15) and the month have an art. 96 tariff to credit it against. Set the payroll up as weekly, fortnightly or monthly.',
   'error.ISR_TARIFF_PERIOD_UNSUPPORTED':
     'No art. 96 tariff is published for the period "{frequency}": Anexo 8 publishes daily, 7, 10 and 15 days and monthly, and no 14-day one. The MONTHLY tariff used to be applied to the base of the period, which under-withholds by between 85 % and 100 %. Set the payroll up as fortnightly or monthly, or seed the tariff that applies, with its source.',
+  'error.TAX_TABLES_OVERLAP':
+    'Two {taxType} tables of {jurisdiction} ({table}) are in force on {day}: they start on {starts}. Nothing is calculated, because which one is the law is not the program\'s to choose. End the earlier one the day before the later one starts, in a migration with its source.',
   'error.TAX_PARAMETERS_YEAR_MISMATCH':
     'The parameters of {jurisdiction} were asked for the tax year {taxYear} with a date of another year ({day}): the tax year and the date of the act must be the same, or recalculating an old payslip would take today\'s parameters.',
   'error.TAX_PARAMETERS_MISSING':

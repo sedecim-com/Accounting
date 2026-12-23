@@ -1719,6 +1719,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'No hay regla del subsidio al empleo para el periodo «{frequency}»: el decreto prorratea por días entre 30.4, y sólo la semana (7), la quincena (15) y el mes tienen tarifa del art. 96 con la que acreditarlo. Configura la nómina como semanal, quincenal o mensual.',
   'error.ISR_TARIFF_PERIOD_UNSUPPORTED':
     'No hay tarifa del art. 96 publicada para el periodo «{frequency}»: el Anexo 8 publica diaria, 7, 10 y 15 días y mensual, y no catorcenal. Antes se le aplicaba la MENSUAL a la base del periodo, que subretiene entre el 85 % y el 100 %. Configura la nómina como quincenal o mensual, o siembra la tarifa que corresponda con su fuente.',
+  'error.TAX_TABLES_OVERLAP':
+    'Hay dos tablas {taxType} de {jurisdiction} ({table}) vigentes el {day}: empiezan el {starts}. No se calcula nada, porque cuál de las dos es la ley no lo elige el programa. Cierra la anterior el día antes de que empiece la siguiente, en una migración con su fuente.',
   'error.TAX_PARAMETERS_YEAR_MISMATCH':
     'Se pidieron los parámetros de {jurisdiction} para el ejercicio {taxYear} con una fecha de otro año ({day}): el ejercicio y la fecha del acto tienen que ser el mismo, o el recálculo de un recibo viejo tomaría los parámetros de hoy.',
   'error.TAX_PARAMETERS_MISSING':

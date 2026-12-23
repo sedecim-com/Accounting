@@ -178,11 +178,11 @@ describe('FUTA reads its figures from legal_parameters on the pay date', () => {
 });
 
 describe('FIT and FICA read the law of the pay date', () => {
-  it('FIT takes the brackets of the payment year: paid 2026-01-05 for a 2025 period, the 2026 table', async () => {
+  it('FIT takes the brackets of the payment date: paid 2026-01-05 for a 2025 period, the 2026 table', async () => {
     await new UsFederalFitCalculator().calculate({
       taxable_wages: 2000, pay_frequency: 'biweekly', tax_year: 2025, pay_date: '2026-01-05', filing_status: 'single',
     });
-    expect(mockBrackets).toHaveBeenCalledWith('US-FEDERAL', 'fit', 2026, 'single', 'annual');
+    expect(mockBrackets).toHaveBeenCalledWith('US-FEDERAL', 'fit', '2026-01-05', 'single', 'annual');
   });
 
   it('FICA reads its rates from legal_parameters on the pay date, not from tax_parameters (MNE-001-514)', async () => {

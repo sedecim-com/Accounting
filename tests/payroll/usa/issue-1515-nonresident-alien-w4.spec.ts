@@ -52,7 +52,7 @@ const SINGLE: Array<[number, number | null, number, number]> = [
 
 beforeEach(() => {
   mockBrackets.mockReset();
-  mockBrackets.mockImplementation(async (_j: string, taxType: string, _year: number, fs: string) =>
+  mockBrackets.mockImplementation(async (_j: string, taxType: string, _day: string, fs: string) =>
     (taxType === 'fit' && fs === 'single' ? SINGLE : []).map(([low, high, base, rate], i) => ({
       bracket_order: i + 1, bracket_low: low, bracket_high: high, rate, base_tax: base, data: {},
     }))
