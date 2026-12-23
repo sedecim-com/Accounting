@@ -2404,7 +2404,7 @@ ingest.action(async (files: string[], opts: {
       }
       const reviewer = censusReviewer ?? await resolveReviewer(ctx.tenantId, opts.user);
 
-      // No interactive channel: the AI's questions land in `mnemosine questions`.
+      // No interactive channel: the AI's questions land in `mnemosine question answer`.
       const capture: DraftCapture = { drafts: [] };
       // `capture.drafts` se VACÍA en cada archivo (ingest-service lo reinicia
       // antes de cada turno), así que no sirve para saber cuántos borradores

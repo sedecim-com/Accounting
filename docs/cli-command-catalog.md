@@ -216,7 +216,7 @@ Un concepto, una ortografía, en todo el CLI.
 
 | Flag | Significado |
 |---|---|
-| `--period <expr>` | Selector canónico: `2026-07`, `2026-Q3`, `FY2026`, `last-month`, `2026-01..2026-06` |
+| `--period <expr>` | Selector canónico: `2026-07`, `2026-Q3`, `FY2026`, `2026-01..2026-06` |
 | `--since <date>` / `--until <date>` | Límite inferior/superior inclusivo (elegidos sobre `--from/--to`, que no dicen si incluyen) |
 | `--as-of <date>` | Fecha de valuación o de saldo (distinta de un rango) |
 | `--date-basis <document\|posting\|value>` | **A cuál de las tres fechas aplican los filtros.** Default `posting`. Este flag previene toda una clase de respuestas incorrectas |
@@ -3023,7 +3023,7 @@ Todo lo que no es contabilidad: a qué entidad y a qué despacho apuntas, cómo 
 | `mnemosine completion show <shell>` · `completado ver` | Emite el script de completado para bash, zsh, fish o powershell a stdout; nunca escribe en la configuración del usuario | `bash\|zsh\|fish\|powershell` | ❌ no hay completado de ningún tipo | lectura [0] | ✓ | 1 |
 | `mnemosine completion install` · `completado instalar` | Instala el script en la ruta correcta del shell, previa confirmación y diciendo qué archivo tocó | `--shell`, `--dry-run`, `-y/--yes` | ❌ | escritura [1] | ✗ | 2 |
 | `mnemosine __complete <partial>` (oculto, sin alias por convención cobra) | Completado dinámico de VALORES contra la base: códigos de cuenta, nombres de entidad, periodos abiertos, RFC de proveedor, ids de borrador; con caché, tope de ~200 ms y degradación silenciosa | `--timeout`, `--cache` | ❌ es lo que separa un CLI tolerable de uno rápido | lectura [0] | ✓ | 2 |
-| `mnemosine alias set <name> <expansion>` · `alias fijar` | Guarda una abreviatura del usuario (`iva-mes` → `report tax --type iva --period last-month`) con expansión posicional | `--global`, `--project`, `--dry-run` | ❌ no existe composición definida por el usuario | escritura [1] | ✗ | 2 |
+| `mnemosine alias set <name> <expansion>` · `alias fijar` | Guarda una abreviatura del usuario (`iva-mes` → `report tax --type iva --period 2026-07`) con expansión posicional | `--global`, `--project`, `--dry-run` | ❌ no existe composición definida por el usuario | escritura [1] | ✗ | 2 |
 | `mnemosine alias list` · `alias listar` | Lista los alias del usuario y su expansión | `--json`, `-q` | ❌ | lectura [0] | ✓ | 2 |
 | `mnemosine alias delete <name>` · `alias eliminar` | Elimina un alias | `-y/--yes`, `--dry-run` | ❌ | escritura [1] | ✗ | 2 |
 | `mnemosine <noun> <verb> --format <fmt>` (contrato transversal, no es un comando) | Contrato único de SALIDA para todo el árbol, con las banderas y las grafías del diccionario de `REGISTRY.md` §3.4: `table` en terminal, `json` con sobre versionado (`apiVersion`, `kind`, `entity`, `query`, `warnings`, `truncated`, `count`, `items`), más `ndjson`, `csv`, `tsv`, `xlsx`, `md`; `--json` queda como atajo de `--format json`. Reglas duras: **montos siempre como cadena**, nunca número JSON; **datos a stdout, todo lo demás a stderr**; **nunca truncar en silencio** en salida de máquina (`truncated` + cursor); todo aviso que un humano vería en stderr debe aparecer también en el JSON | `--format`, `-o/--output`, `--fields` (sin valor lista los campos), `--jq`, `-q/--quiet`, `-z/--null`, `--no-color`, `--no-pager`, `-n/--limit`/`--offset`/`--cursor` | 🟡 `--json` existe en 10 comandos como `JSON.stringify` pelado y sin sobre; color y TTY ya resueltos en src/cli/palette.ts:22 (respeta `NO_COLOR`); **no hay módulo de tabla ni paginador ni `--format`** | lectura [0] | ✓ | 1 |

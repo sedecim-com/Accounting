@@ -392,7 +392,7 @@ export function summaryMessageText(summary: string): string {
  * One silent agent turn runs with this prompt IMMEDIATELY before
  * compaction. It invites the agent to persist unsaved precedents through
  * the EXISTING staged path (ask_user → answered precedent when the human
- * confirms inline, or a pending question for `mnemosine questions`
+ * confirms inline, or a pending question for `mnemosine question answer`
  * otherwise). Human review is preserved by construction; there is no
  * direct write to memory here.
  */
@@ -402,7 +402,7 @@ export function buildFlushPrompt(): string {
     'session for classification decisions, vendor/customer treatments or accounting criteria that ' +
     'were settled here but are NOT yet saved as precedents (check with search_precedents when ' +
     'unsure). Persist each one through the ask_user tool with a clear question, context and topic ' +
-    'slug — the human confirms inline or reviews it later in `mnemosine questions`. Do NOT invent ' +
+    'slug — the human confirms inline or reviews it later in `mnemosine question answer`. Do NOT invent ' +
     'decisions and do NOT restate precedents that already exist. If there is nothing to persist, ' +
     'answer exactly: nothing to persist.'
   );
