@@ -14,10 +14,10 @@ import type { Queryable } from '../../utils/sequence.js';
 /** Roles whose account is moved by a subledger, a bank or a tax engine, never by an expense line. */
 export const CONTROL_ROLES: readonly AccountRole[] = [
   'cxp', 'cxc', 'anticipo_clientes', 'ingreso_cobrado_por_anticipado', 'anticipo_proveedores', 'banco', 'efectivo',
-  'iva_trasladado', 'iva_trasladado_no_cobrado', 'iva_acreditable', 'iva_pendiente_acreditar',
+  'iva_trasladado', 'iva_trasladado_no_cobrado', 'iva_acreditable', 'iva_pendiente_acreditar', 'iva_retenido_por_acreditar',
   'iva_retenido_por_pagar', 'iva_retenido_a_favor',
   'isr_retenido_por_pagar', 'isr_retenido_a_favor', 'isr_nomina_por_pagar',
-  'ieps_acreditable', 'ieps_por_pagar', 'ieps_trasladado_no_cobrado', 'impuestos_locales_por_pagar',
+  'ieps_acreditable', 'ieps_pendiente_acreditar', 'ieps_por_pagar', 'ieps_trasladado_no_cobrado', 'impuestos_locales_por_pagar',
   'sueldos_por_pagar', 'imss_por_pagar',
   'provision_aguinaldo', 'provision_vacaciones', 'provision_prima_vacacional',
   'depreciacion_acumulada',
@@ -58,6 +58,16 @@ export const ELIGIBLE_EXPENSE_ACCOUNT_SQL = `
          SELECT 1 FROM account_roles ar
            JOIN legal_entities le ON le.id = ar.entity_id AND le.tenant_id = ar.tenant_id
           WHERE ar.entity_id = $1 AND ar.role = legacy.role AND ar.qualifier IS NULL))`;
+
+/**
+ * MNE-001-1191 · A fixed-asset account, over an `accounts a` row: what the chart says (the seeded 12xx
+ * leaves), or the asset account of a class of the entity. Accumulated depreciation is a contra-asset, so
+ * it is not one. The close (ACT-2), the posting plan and the received credit note read this one test.
+ */
+export const FIXED_ASSET_ACCOUNT_SQL = `
+  a.account_type = 'asset'
+  AND (a.account_subtype = 'fixed_asset'
+       OR a.id IN (SELECT ac.default_asset_account_id FROM asset_categories ac WHERE ac.entity_id = a.entity_id))`;
 
 /** Of `ids`, the accounts of the entity that an expense line may be suggested. */
 export async function eligibleExpenseAccounts(

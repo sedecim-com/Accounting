@@ -388,8 +388,8 @@ describe('el estado de flujos contra el movimiento real', () => {
     expect(c.hallazgos).toEqual({ blocking: 0, warning: 1 });
     // EL RESIDUO SE NOMBRA Y SE CUANTIFICA. Si el aviso no trae la cifra, el
     // contador no tiene qué ir a buscar.
-    expect(c.aviso).toContain('-50000.0000');
-    expect(c.aviso).toContain('53800.0000');
+    expect(JSON.stringify(c.aviso)).toContain('-50000.0000');
+    expect(JSON.stringify(c.aviso)).toContain('53800.0000');
 
     // Y NINGÚN renglón del estado lo absorbió: los tres totales que entraron
     // son los tres que salen del contraste.
@@ -407,7 +407,7 @@ describe('el estado de flujos contra el movimiento real', () => {
       derivado: derivado('9000.0000'),
     });
     expect(c.residuo.importe).toBe('8000.0000');
-    expect(c.aviso).toContain('8000.0000');
+    expect(JSON.stringify(c.aviso)).toContain('8000.0000');
   });
 });
 
@@ -465,7 +465,7 @@ describe('qué hace el panel con el descuadre', () => {
     // La cifra sigue ahí: `reconcile` es el acto de PREGUNTAR por la
     // diferencia, y apagarlo sería apagar el instrumento que la caza.
     expect(c.residuo.importe).toBe('-1000.0000');
-    expect(c.aviso).toContain('SIN mencionar');
+    expect(c.aviso).toContainEqual({ key: 'report.cashflow_reconcile.notice.silenced' });
   });
 
   it('sin responder el panel se aplica «avisar», el defecto del catálogo', async () => {
@@ -840,7 +840,7 @@ describe('el rango', () => {
         endDate: '2026-03-01',
         derivado: derivado('0.0000'),
       })
-    ).rejects.toThrow(/antes de empezar/);
+    ).rejects.toThrow(/before it starts/);
   });
 });
 

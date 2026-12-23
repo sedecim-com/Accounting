@@ -4,6 +4,7 @@ import { ValidationError } from '../../utils/errors.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { avisoDeCierreEnRango, type AvisoDeCierre } from './criterio-cierre.js';
 import { ASSET_DISPOSAL_PRODUCER } from '../assets/asset-disposal-link.js';
+import { jurisdictionOf } from '../jurisdiction/jurisdiction.js';
 // El punto ÚNICO de crecimiento de «qué rol significa efectivo». Se importa —no
 // se repite el literal— porque la lista se declara con esa promesa por escrito
 // («el conjunto crece aquí y en ningún otro sitio») y este archivo la estaba
@@ -290,14 +291,7 @@ export async function resolveCashAccounts(
     // la columna `cash_flow_category` en accounts, que es migración y es la
     // fase 2 del catálogo (`cashflow category set`). Aceptar 'lista' hoy sería
     // silenciosamente el criterio por rol con otro nombre.
-    throw new ValidationError(
-      'La política `flujo_efectivo_cuentas_de_efectivo` dice «lista», y esta versión no tiene ' +
-        'dónde guardar esa lista: declarar cuentas de efectivo una por una necesita ' +
-        '`mnemosine cashflow category set`, que todavía no existe. Resuelve la política como ' +
-        '«rol» (el mapa de roles) o «subtipo» con `mnemosine pending define ' +
-        'flujo_efectivo_cuentas_de_efectivo` mientras tanto — no se emite un estado por rol ' +
-        'llamándolo lista.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.cash_flow.list_not_supported' });
   }
 
   const rows =
@@ -372,13 +366,11 @@ export async function resolverCuentasDeEfectivo(
     // este archivo vino a matar.
     throw new ValidationError(
       criterio === 'subtipo'
-        ? 'Ninguna cuenta de esta entidad declara un subtipo de efectivo ' +
-          `(${SUBTIPOS_DE_EFECTIVO.join(', ')}), así que no hay contra qué cuadrar el estado de ` +
-          'flujos. Cambia `flujo_efectivo_cuentas_de_efectivo` a «rol» o marca el subtipo en el catálogo.'
-        : 'Esta entidad no tiene efectivo identificable: ni el rol `efectivo` ni el rol `banco` están ' +
-          'mapeados y ninguna cuenta bancaria apunta a una cuenta de mayor. Mapea el rol con ' +
-          '`mnemosine account role set efectivo <código>` (o ata la cuenta bancaria a su cuenta de ' +
-          'mayor) — sin eso, el estado de flujos no se puede contrastar contra el banco.'
+        ? {
+            key: 'error.VALIDATION_ERROR.cash_flow.no_cash_subtype',
+            params: { subtypes: SUBTIPOS_DE_EFECTIVO.join(', ') },
+          }
+        : { key: 'error.VALIDATION_ERROR.cash_flow.no_cash_role' }
     );
   }
   return rows.map(({ id, code, name }) => ({ id, code, name }));
@@ -460,7 +452,11 @@ const DECLARED_SECTION: Readonly<Record<string, RenglonDeFlujo>> = {
  * El orden de las reglas importa:
  *
  *  1. Ingreso y gasto COMPONEN la utilidad neta, que es el primer renglón del
- *     método indirecto.
+ *     método indirecto. An income or expense account marked as interest
+ *     (`cash-flow-interest=received|paid`, migration 398, MNE-001-1172) is
+ *     still result here: net income must be the income statement's, and
+ *     `construirIndirecto` moves its movement out of operating when the
+ *     entity keeps NIF books.
  *  2. Un contra-activo (depreciación acumulada, estimación de incobrables) es
  *     una valuación: mueve el balance sin mover un peso. Va como partida no
  *     monetaria ANTES de mirar su categoría, porque la depreciación acumulada
@@ -660,6 +656,13 @@ export interface LineaDeFlujo {
    * Absent on every other line.
    */
   on_disposal?: true;
+  /**
+   * MNE-001-1172 · a line the interest mark of an income or expense account
+   * moved under NIF B-2: in investing (received) or financing (paid), the
+   * account's movement; in `non_cash`, the same amount taken out of net
+   * income. Absent on every other line.
+   */
+  interest?: 'received' | 'paid';
 }
 
 export interface SeccionDeFlujo {
@@ -780,6 +783,28 @@ function seccion(lineas: LineaDeFlujo[], scale: number): SeccionDeFlujo {
   return { total: total.toFixed(scale), lines: lineas };
 }
 
+/** MNE-001-1172 · the interest mark the account carries, read from the CHECK's two words. */
+function interestOf(m: Pick<MovimientoDeCuenta, 'cash_flow_interest'>): 'received' | 'paid' | undefined {
+  return m.cash_flow_interest === 'received' || m.cash_flow_interest === 'paid' ? m.cash_flow_interest : undefined;
+}
+
+/**
+ * MNE-001-1172 · whether the entity keeps NIF books, the only framework whose
+ * interest this statement moves: `jurisdictionOf` (the declared standard, else
+ * the country). Under US GAAP and IFRS the interest stays in operating, as it
+ * did, until the corpus carries a norm that gives the choice (ASC 230) and
+ * the panel keys cash_flow_interest_paid and cash_flow_interest_received
+ * answer it (decision of the owner of 10 Dec 2026, #1067).
+ */
+async function keepsNifBooks(entityId: string): Promise<boolean> {
+  const r = await query<{ incorporation_country: string | null; accounting_standard: string | null }>(
+    'SELECT incorporation_country, accounting_standard FROM legal_entities WHERE id = $1',
+    [entityId]
+  );
+  const row = r.rows[0];
+  return row !== undefined && jurisdictionOf(row).books === 'mx_nif';
+}
+
 /**
  * La aritmética del método indirecto, entera y sin base de datos.
  *
@@ -809,12 +834,23 @@ function seccion(lineas: LineaDeFlujo[], scale: number): SeccionDeFlujo {
  * `disposals` are the lines of the entries that disposed of an asset in the
  * range and moved cash (decision review #1504): `splitDisposals` says where
  * they go.
+ *
+ * INTEREST UNDER NIF B-2 (MNE-001-1172). With `interestByNifB2`, the
+ * movement of an income account marked `received` and of an expense account
+ * marked `paid` leaves operating and enters investing or financing. The corpus
+ * says NIF B-2 classifies it with no choice: interest received in investing,
+ * interest paid in financing, except financial entities (the IAS 7 section
+ * of the presentation manual in the corpus). Net income stays the income
+ * statement's: an adjustment line in `non_cash` takes the interest out of it,
+ * as the gain on a disposal, and the section line puts it back where B-2
+ * says. The statement's net does not change; only its sections do.
  */
 export function construirIndirecto(
   accountMovements: MovimientoDeCuenta[],
   scale: number = LEDGER_SCALE,
   cashRevaluation: MovimientoDeCuenta[] = [],
-  disposals: DisposalLine[] = []
+  disposals: DisposalLine[] = [],
+  interestByNifB2 = false
 ): FlujoIndirecto {
   const { movements, investing: disposalInvesting, adjustments } = splitDisposals(accountMovements, disposals, scale);
   const cubos: Record<RenglonDeFlujo, LineaDeFlujo[]> = {
@@ -840,6 +876,13 @@ export function construirIndirecto(
       neto: neto.toFixed(scale),
       amount: neto.negated().toFixed(scale),
     });
+    const interest = interestByNifB2 && renglon === 'resultado' ? interestOf(m) : undefined;
+    if (interest) {
+      const section = interest === 'received' ? 'inversion' : 'financiamiento';
+      const base = { account_id: m.account_id, code: m.code, name: m.name, interest };
+      cubos.no_monetario.push({ ...base, renglon: 'no_monetario', neto: neto.negated().toFixed(scale), amount: neto.toFixed(scale) });
+      cubos[section].push({ ...base, renglon: section, neto: neto.toFixed(scale), amount: neto.negated().toFixed(scale) });
+    }
   }
   cubos.no_monetario.push(...adjustments);
   cubos.inversion.push(...disposalInvesting);
@@ -1054,16 +1097,7 @@ export interface CashFlowOptions {
  * se falla, diciendo qué falta.
  */
 function rechazarMetodoDirecto(): never {
-  throw new ValidationError(
-    'El método directo no se puede construir con estos datos, y no se devuelve el indirecto ' +
-      'rotulado como directo —que es justo el defecto que este motor vino a corregir—. ' +
-      'El directo exige cobros y pagos brutos POR CONCEPTO (clientes, proveedores, empleados, ' +
-      'impuestos), y el concepto es de la operación, no de la cuenta: al pagar una factura con ' +
-      'IVA, todo el efectivo se fue al proveedor, y repartir el pago entre sus contrapartidas ' +
-      'reportaría el IVA como impuesto pagado al fisco. Falta una clasificación por concepto de ' +
-      'cada movimiento de efectivo en el momento de registrarlo. Mientras no exista, resuelve ' +
-      '`flujo_efectivo_metodo` como «indirecto».'
-  );
+  throw new ValidationError({ key: 'error.VALIDATION_ERROR.cash_flow.direct_method' });
 }
 
 /**
@@ -1141,7 +1175,10 @@ export async function getCashFlowStatement(
     sourceType: FX_REVALUATION_SOURCE,
   });
 
-  const flujo = construirIndirecto(movimientos, scale, cashRevaluation, disposals);
+  // MNE-001-1172 · the books are read only when an interest account moved.
+  const interestByNifB2 = movimientos.some((m) => interestOf(m) !== undefined) && (await keepsNifBooks(entityId));
+
+  const flujo = construirIndirecto(movimientos, scale, cashRevaluation, disposals, interestByNifB2);
   const autoComprobacion = autoComprobar(flujo, scale);
 
   const closing = await avisoDeCierreEnRango(
@@ -1177,17 +1214,15 @@ export async function getCashFlowStatement(
     // el neto SÍ ata, y decir «no puede cuadrar» sería inventar un descuadre
     // que el banco desmentiría en dos minutos; lo que está roto son las tres
     // secciones. Con importes que no se compensan, el hueco llega al neto.
-    const dano = autoComprobacion.ties
-      ? 'sus importes se compensan, así que el neto ata contra el efectivo y el estado se puede ' +
-        'leer como sano cuando al menos una sección no lo está'
-      : `el estado no puede cuadrar contra el efectivo por ${autoComprobacion.unclassified_total}`;
-    throw new ValidationError(
-      `El estado de flujos no se emite: ${autoComprobacion.candidates.length} cuenta(s) se ` +
-        `movieron sin caer en ninguna sección —${dano}—, y la política ` +
-        '`flujo_efectivo_sin_clasificar` dice «bloquear». Las cuentas: ' +
-        `${culpables || '—'}. Dales una fs_category en el catálogo, o cambia la política a ` +
-        '«avisar» para emitirlo con la diferencia declarada.'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.cash_flow.unclassified_blocked',
+      params: {
+        count: String(autoComprobacion.candidates.length),
+        offset: autoComprobacion.ties ? 'yes' : 'no',
+        difference: autoComprobacion.unclassified_total,
+        accounts: culpables || '—',
+      },
+    });
   }
 
   return {

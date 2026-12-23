@@ -14,11 +14,12 @@ psql "$DATABASE_URL" -c "SELECT count(*) FROM information_schema.tables WHERE ta
 
 ## Lo que esta capa todavía no tiene
 
-Tres huecos, arriba y no en una nota al pie:
+Dos huecos, arriba y no en una nota al pie:
 
 - **No hay migraciones de reversa.** Ninguna migración trae su `down`. Deshacer un cambio de esquema es escribir la siguiente migración a mano.
-- **No hay respaldo ni restauración en todo el árbol.** Y lo que el proyecto hizo bien lo empeora: desde la migración 041 el mayor es físicamente inmutable y `audit_log` es de sólo agregar, así que un error de datos **no se puede reparar a mano**. Quien opere esto tiene que resolver su propio respaldo de PostgreSQL.
-- **Nada impide escribir una migración con relleno de datos que no haga nada.** La trampa del final de esta página es real, está viva en el árbol de hoy en dos migraciones, y ninguna prueba la detecta.
+- **CI no migra como se migra en un despliegue.** Allá corre un superusuario, y a un superusuario la RLS no lo alcanza. Lo que cubre ese hueco, y lo que no, está en la trampa del final de esta página.
+
+El respaldo y la restauración **sí** existen: `mnemosine backup create`, `verify` y `restore`. Importan más aquí que en otro sitio: desde la migración 041 el mayor es físicamente inmutable y `audit_log` es de sólo agregar, así que un error de datos **no se puede reparar a mano**. Antes de migrar una base con datos, haz un respaldo; [[Production-upgrade.es]] trae el orden completo.
 
 ## La numeración, y los cuatro duplicados que no se pueden renumerar
 
@@ -26,7 +27,7 @@ Cada migración lleva prefijo de tres dígitos. `npm run migrate` **falla** si d
 
 Cuatro números quedaron duplicados antes de que la guarda existiera y **ya están aplicados en bases desplegadas**: 012, 014, 015 y 018. Renumerarlos rompería esas instalaciones —el runner se acuerda de las migraciones **por nombre de archivo**, así que cambiarle el nombre a una ya aplicada la vuelve a ejecutar—, de modo que se toleran de forma explícita, listados en un `Set` del propio runner y en [`docs/migraciones.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/migraciones.md). Cualquier duplicado **nuevo** es un error, y el mensaje dice cuál es el siguiente número libre.
 
-En ese mismo documento vivía una tabla que repartía rangos de numeración por etapa del plan de cierre. Murió sin que nadie la tocara: las migraciones 031 a 037 las quemó el trabajo correctivo y ninguna pertenecía a los paquetes que los rangos reservaban. Una reserva que nadie consulta no coordina: desinforma, porque promete un orden que el historial ya contradice. La regla vigente es la simple —secuencial estricto, `max + 1` sobre lo que hay en el directorio— y quien decide es la guarda, no el documento. Dos sesiones que colisionen lo descubren en el primer `npm run migrate` o en CI, que es más pronto y más fuerte que una tabla que había que acordarse de leer.
+En ese mismo documento vivía una tabla que repartía rangos de numeración por etapa del plan de cierre. Murió sin que nadie la tocara: las migraciones 031 a 037 las quemó el trabajo correctivo y ninguna pertenecía a los paquetes que los rangos reservaban. Una reserva que nadie consulta no coordina: desinforma, porque promete un orden que el historial ya contradice. La regla vigente es la simple —secuencial estricto, `max + 1` sobre lo que hay en el directorio— y quien decide es la guarda, no el documento: desde la 325, `assertNextIsMaxPlusOne` rechaza también un número que se salte el siguiente. Dos sesiones que colisionen lo descubren en el primer `npm run migrate` o en CI, que es más pronto y más fuerte que una tabla que había que acordarse de leer.
 
 ## El runner
 
@@ -52,6 +53,10 @@ try {
 
 Antes eran dos transacciones implícitas. Un fallo entre ambas dejaba la migración aplicada y sin registrar, y la siguiente corrida la re-ejecutaba: fatal en cualquier migración no idempotente y, peor, **volvía a correr los rellenos de datos**.
 
+### Filtrar en silencio es un error
+
+Al abrir la sesión, el runner ejecuta `SET row_security = off`. Eso **no** apaga la RLS: le pide a Postgres que falle, nombrando la tabla, en cuanto una política fuera a esconder filas. Una migración que olvide el contexto de inquilino ya no termina «bien» sin hacer nada. El porqué está en la trampa del final.
+
 ### El endurecimiento corre siempre, incluso ante un fallo
 
 La reaplicación de `rls-policies.sql` vive en el `finally`, no en el `try`. Su comentario decía «ALWAYS» y estaba dentro del `try`, así que un fallo a mitad de corrida se lo saltaba: las migraciones que **sí** se habían aplicado antes del fallo quedaban con sus tablas creadas y sin política. Esa es exactamente la fuga que el bloque existe para impedir. En el `finally` cubre lo aplicado pase lo que pase, y el proceso sale en rojo igualmente.
@@ -72,7 +77,7 @@ Hace cinco cosas, en este orden:
 
 **1. Políticas por inquilino, derivadas del catálogo.** Recorre `pg_class` buscando toda tabla ordinaria o particionada de `public` que lleve `tenant_id` o `entity_id`, y le aplica `ENABLE` + `FORCE ROW LEVEL SECURITY` más una política `FOR ALL` con `USING` y sin `WITH CHECK` —Postgres reutiliza el `USING` para validar filas nuevas, así que una fila tampoco puede INSERTARSE ni MOVERSE a otro inquilino—. No es una lista escrita a mano, que caducaría en la primera migración que añada una tabla. Se excluyen a propósito `users` y `sessions` —el camino de autenticación tiene que leerlas **antes** de saber a qué inquilino pertenece quien llama—, más `tenants`, que es la raíz de la jerarquía, y `migrations`, que no tiene alcance.
 
-**2. Privilegios de la aplicación, con auto-reparación.** Los privilegios por omisión sólo alcanzan a lo que crea el dueño del esquema; una tabla creada por otro rol nace invisible para la aplicación y el síntoma aparece semanas después como «permission denied». El bloque vuelve a otorgar sobre todo lo que el rol actual posee, en cada migración. Con una excepción enumerada a mano: `audit_log` y `fiscal_credential_access_log` son de sólo agregar y reciben `REVOKE ALL` seguido de `GRANT SELECT, INSERT`. Sin esa excepción, el `GRANT` general deshacía en la misma corrida el `REVOKE` de las migraciones 033 y 035, y dejaba la bitácora modificable otra vez: el disparador seguía deteniéndolo, pero la primera capa —la barata, la que Postgres aplica antes de ejecutar nada— quedaba muerta sin que nada lo dijera. La lista es corta a propósito y **no se deriva por heurística de nombre**: hay una docena de tablas que *parecen* bitácora —`policy_decisions`, `webhook_deliveries`, `ai_external_ops`, `blockchain_attestations`, `integration_events`— y reciben `UPDATE` del código o son máquinas de estado.
+**2. Privilegios de la aplicación, con auto-reparación.** Los privilegios por omisión sólo alcanzan a lo que crea el dueño del esquema; una tabla creada por otro rol nace invisible para la aplicación y el síntoma aparece semanas después como «permission denied». El bloque vuelve a otorgar sobre todo lo que el rol actual posee, en cada migración. Con excepciones enumeradas a mano en el propio archivo. Las de sólo agregar (el arreglo `append_only`: `audit_log`, `fiscal_credential_access_log` y las que se han sumado) reciben `REVOKE ALL` seguido de `GRANT SELECT, INSERT`; las de la ley, que son iguales para todos los despachos, reciben lo mismo si un comando les agrega cifras, y sólo `SELECT` si únicamente las escribe una migración. Sin esa excepción, el `GRANT` general deshacía en la misma corrida el `REVOKE` de las migraciones 033 y 035, y dejaba la bitácora modificable otra vez: el disparador seguía deteniéndolo, pero la primera capa —la barata, la que Postgres aplica antes de ejecutar nada— quedaba muerta sin que nada lo dijera. La lista es corta a propósito y **no se deriva por heurística de nombre**: hay una docena de tablas que *parecen* bitácora —`policy_decisions`, `webhook_deliveries`, `ai_external_ops`, `blockchain_attestations`, `integration_events`— y reciben `UPDATE` del código o son máquinas de estado.
 
 **3. Políticas de tablas hijas.** El primer bucle sólo cubre tablas que llevan la columna. Las hijas —líneas, aplicaciones, detalles de recibo de nómina— llegan a su inquilino por la clave foránea del padre, así que cada una recibe una política `EXISTS` contra el padre. La política forzada del padre filtra la subconsulta para el rol que pregunta, de modo que la hija hereda el alcance sin duplicar el predicado.
 
@@ -120,15 +125,16 @@ Si vas a escribir una migración con relleno de datos, lee esto entero.
 
 **Una migración corre como `mnemosine_owner`, que es `NOBYPASSRLS`, y sin contexto de inquilino.** Las políticas de aislamiento se apoyan en `app_current_tenant()`, que lee el GUC `app.current_tenant` y devuelve `NULL` cuando no está puesto. Bajo `FORCE ROW LEVEL SECURITY` —forzada precisamente para que el dueño de la tabla tampoco se la salte—, un `NULL` ahí significa **cero filas**.
 
-No hay error. No hay aviso. Un `SELECT` devuelve vacío, un `UPDATE` reporta cero filas afectadas, un `INSERT ... SELECT` no inserta nada, y la migración se marca como aplicada con éxito.
+Por sí solo, Postgres no da error ni aviso: un `SELECT` devuelve vacío, un `UPDATE` reporta cero filas afectadas, un `INSERT ... SELECT` no inserta nada, y la migración se marca como aplicada con éxito. Por eso el runner corre con `row_security = off`, que convierte ese silencio en un error.
 
-Ya pasó: la migración 025 sembró `entity_sequences` como dueño del esquema sin contexto, y no sembró nada. El daño potencial no era cosmético —los contadores de folio habrían reiniciado en 1 y colisionado con números ya emitidos—, y hubo que escribir la 026 para repararlo.
+Pasó antes de que existiera ese piso: la migración 025 sembró `entity_sequences` como dueño del esquema sin contexto, y no sembró nada. El daño potencial no era cosmético —los contadores de folio habrían reiniciado en 1 y colisionado con números ya emitidos—, y hubo que escribir la 026 para repararlo.
 
 ### La forma correcta
 
-El relleno se hace **por inquilino**, enumerando `tenants` —que está excluida de la RLS justamente para que este bucle sea posible— y abriendo el contexto en cada vuelta. Es el patrón de [`026_reseed_entity_sequences.sql`](https://github.com/sedecim-com/Accounting/blob/main/src/database/migrations/026_reseed_entity_sequences.sql):
+El relleno se hace **por inquilino**, enumerando `tenants` —que está excluida de la RLS justamente para que este bucle sea posible— y abriendo el contexto en cada vuelta. Antes del bucle, la migración declara que maneja la RLS a propósito, con `SET LOCAL row_security = on`; sin esa línea, el piso del runner la detiene. Es el patrón de [`026_reseed_entity_sequences.sql`](https://github.com/sedecim-com/Accounting/blob/main/src/database/migrations/026_reseed_entity_sequences.sql):
 
 ```sql
+SET LOCAL row_security = on;
 DO $seed$
 DECLARE t record;
 BEGIN
@@ -150,18 +156,17 @@ El tercer argumento de `set_config` en `true` es alcance local a la transacción
 
 ### Por qué CI no te va a salvar
 
-Esto es lo que hace la trampa peligrosa en vez de sólo molesta. En [`.github/workflows/ci.yml`](https://github.com/sedecim-com/Accounting/blob/main/.github/workflows/ci.yml), los dos jobs que migran lo hacen con `MIGRATION_DATABASE_URL` apuntando al rol `postgres`, es decir, **superusuario**. Un superusuario ignora la RLS siempre, forzada o no. El relleno funciona perfectamente en CI y no hace nada en un despliegue donde las migraciones corran, como deben, como `mnemosine_owner`.
+Esto es lo que hace la trampa peligrosa en vez de sólo molesta. En [`.github/workflows/ci.yml`](https://github.com/sedecim-com/Accounting/blob/main/.github/workflows/ci.yml), los jobs que migran lo hacen con `MIGRATION_DATABASE_URL` apuntando al rol `postgres`, es decir, **superusuario**. Un superusuario ignora la RLS siempre, forzada o no. Un relleno sin contexto funciona perfectamente en CI y falla en un despliegue donde las migraciones corran, como deben, como `mnemosine_owner`.
 
-Así que la comprobación no puede ser «pasó en verde». Tiene que ser leer la migración.
+Por eso «pasó en verde» no basta. Una migración con relleno se **ensaya** en una prueba de integración que la aplica como un rol sin `BYPASSRLS`, dueño de las tablas y con datos de inquilinos. El censo de cuáles están ensayadas y cuáles no vive en `tests/integration/migration-365-367-under-rls.int.spec.ts`, y una migración nueva con esa línea lo hace fallar hasta que alguien la apunte.
 
-### Dos migraciones del árbol de hoy están en ese estado
+### Las tres que no hicieron nada, y cómo se repararon
 
-Se dice porque callarlo sería peor:
+La 037, la 040 y la 043 corrieron como dueño del esquema sin contexto y no hicieron su trabajo: la primera no rellenó unos `bills.cfdi_uuid`, la segunda no purgó un dato que debía purgar y la tercera no sembró los contadores anuales de folio. Se descubrió el 2026-08-31, por un choque de folios.
 
-- [`037_etiquetado_que_encarece.sql`](https://github.com/sedecim-com/Accounting/blob/main/src/database/migrations/037_etiquetado_que_encarece.sql) rellena `bills.cfdi_uuid` desde el puente `pre_registrations → xml_documents`, y `vendors.related_entity_id` / `customers.related_entity_id` cotejando RFC dentro del mismo inquilino. Tres `UPDATE` sin bucle por inquilino.
-- [`043_la_serie_del_folio_por_ejercicio.sql`](https://github.com/sedecim-com/Accounting/blob/main/src/database/migrations/043_la_serie_del_folio_por_ejercicio.sql) siembra los contadores anuales de folio leyendo los folios ya emitidos de `journal_entries`, `invoices`, `bills` y las dos tablas de pago. Seis `INSERT ... SELECT` sin bucle por inquilino.
+[`048_reparar_lo_que_rls_filtro_en_silencio.sql`](https://github.com/sedecim-com/Accounting/blob/main/src/database/migrations/048_reparar_lo_que_rls_filtro_en_silencio.sql) vuelve a correr las tres con el bucle por inquilino. Repetirla no cambia nada donde ya estaba bien, así que reparar una base es correr `npm run migrate`. El censo del daño, migración por migración, está en [`docs/migraciones.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/migraciones.md).
 
-Ambas son idempotentes —`ON CONFLICT DO NOTHING` en un caso, `GREATEST` en el otro— así que reparar el relleno es escribir la migración siguiente con el bucle, no rescatar un estado a medias. Y ninguna prueba lo detecta hoy: `assertNumeracionUnica` mira nombres de archivo, `schema-contract.int.spec.ts` mira que las consultas del código nombren tablas y columnas que existen, y ninguna de las dos abre una migración a buscar DML sin contexto.
+Desde entonces vigilan esto el piso del runner, el criterio E0.2 del tablero —que falla si un archivo usa el bucle sin declarar `SET LOCAL row_security = on`— y `tests/integration/migracion-bajo-rls.int.spec.ts`.
 
 ## Cómo se comprueba que el esquema y el código no divergen
 
@@ -180,7 +185,7 @@ El detalle de los jobs está en [[Pruebas-y-CI]].
 2. El nombre dice qué hace, no qué paquete la pidió.
 3. Abre el archivo con un comentario que explique **por qué**, no qué. Las migraciones de este árbol se leen como el registro de decisiones que son.
 4. Si crea una tabla con `tenant_id` o `entity_id`, no escribas su política: `rls-policies.sql` se la pone sola al terminar la corrida. Si crea una tabla **hija** que llega a su inquilino por la clave foránea del padre, añádela a la lista de ese archivo.
-5. Si lleva relleno de datos, envuélvelo en el bucle por inquilino. Y no confíes en que CI te lo diga.
+5. Si lleva relleno de datos, envuélvelo en el bucle por inquilino, con `SET LOCAL row_security = on` antes, y ensáyala como el dueño: CI migra como superusuario y no te dirá que falta.
 6. Corre `npm run migrate` contra una base local y después `npm test` y `npm run plan:status`.
 
 ## Para seguir

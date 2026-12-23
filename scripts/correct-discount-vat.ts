@@ -9,6 +9,7 @@ import {
   censusDiscountVat, correctDiscountVat, type DiscountVatFinding,
 } from '../src/services/accounting/discount-vat-correction.js';
 import { drainAttestations } from '../src/services/accounting/posting.js';
+import { logOperatorError } from '../src/utils/safe-error-log.js';
 
 // ============================================================
 // Command-line wrapper over services/accounting/discount-vat-correction
@@ -106,7 +107,7 @@ async function firstActiveUser(tenantId: string): Promise<string | null> {
 
 main()
   .catch((e) => {
-    console.error(e);
+    logOperatorError(e);
     process.exitCode = 1;
   })
   // The corrections' attestations are fire-and-forget: without draining them,

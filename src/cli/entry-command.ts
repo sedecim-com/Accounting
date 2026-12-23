@@ -1,9 +1,10 @@
 import * as readline from 'node:readline/promises';
+import { getPolicy } from '../services/policy/policy-service.js';
 import { todayFor } from '../services/policy/today.js';
 import { toCalendarDate } from '../utils/calendar-date.js';
 import { readFileSync } from 'node:fs';
 import type { Command } from 'commander';
-import { JournalEntryStatus } from '../types/index.js';
+import { JournalEntryStatus, type JournalEntry } from '../types/index.js';
 import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import {
@@ -35,6 +36,7 @@ import { queryLedgerRows, countLedgerRows } from '../services/reporting/report-s
 import { resolvePeriod } from '../services/accounting/fiscal-calendar-service.js';
 import { conLlave, hashDeCarga } from '../services/idempotency/idempotency-store.js';
 import {
+  importedEntrySegregation,
   postJournalEntry,
   reverseJournalEntry,
   voidJournalEntry,
@@ -70,9 +72,9 @@ import {
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
 import { registerEntrySupportCommands } from './entry-support-command.js';
 import { isKeyValueLine, lineKeysHelp, parseKeyValueLine, SIDE_ALIASES, type LineGrammar } from './kernel/line-spec.js';
-import { AppError } from '../utils/errors.js';
+import { AppError, textIn } from '../utils/errors.js';
 import { registerEntryTraceRecord } from './entry-trace-command.js';
-import { t, type MessageParams, type TranslationKey } from '../i18n/index.js';
+import { getLanguage, t, type MessageParams, type TranslationKey } from '../i18n/index.js';
 
 /** A question to confirm, by key (MNE-001-626). */
 interface Question {
@@ -171,6 +173,23 @@ const BLOCKED_CODES = new Set([
 function refuseDocumentEntry(target: { entry_number: string; source_type: string | null }): void {
   const refusal = documentEntryRefusal(target);
   if (refusal) throw translateDomainError(refusal);
+}
+
+/**
+ * MNE-001-1186 · With segregation of duties enforced, whoever imported a batch
+ * does not undo its entries one by one: refused before the rehearsal and the
+ * question, by the lock the service asks again. The policy is read first so
+ * that a preview under any other value still needs no user.
+ */
+async function refuseImporterUndo(
+  ctx: { tenantId: string; entityId: string },
+  target: JournalEntry,
+  user: string | undefined
+): Promise<void> {
+  if (target.source_type !== 'import_batch') return;
+  if ((await getPolicy(ctx, 'segregacion_de_funciones')).value !== 'exigir') return;
+  const { userId } = await resolveReviewer(ctx.tenantId, user);
+  await importedEntrySegregation(null, ctx.tenantId, target, userId);
 }
 
 export function translateDomainError(err: unknown): unknown {
@@ -823,7 +842,7 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
         })}\n`
       ));
       render(p.deltas as unknown as Record<string, unknown>[], { ...opts, idField: 'account_code' });
-      for (const a of p.advertencias) process.stderr.write(deps.palette.yellow(`  ⚠ ${a}\n`));
+      for (const a of p.advertencias) process.stderr.write(deps.palette.yellow(`  ⚠ ${t(a.key, a.params)}\n`));
     })
   );
 
@@ -945,7 +964,8 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
           `${t('ledger.entry.import.dry_run', { valid: lote.validas, invalid: lote.invalidas })}\n`
         );
         for (const f of lote.filas.filter((x) => x.parse_error).slice(0, 10)) {
-          process.stderr.write(deps.palette.yellow(`  · ${t('ledger.batch.row', { row: f.row_number })}: ${f.parse_error}\n`));
+          const defect = f.parseErrorText ? textIn(f.parseErrorText, getLanguage()) : f.parse_error;
+          process.stderr.write(deps.palette.yellow(`  · ${t('ledger.batch.row', { row: f.row_number })}: ${defect}\n`));
         }
         return lote.invalidas > 0 ? ExitCode.VALIDATION : ExitCode.OK;
       }
@@ -1083,6 +1103,7 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
       if (target.reversed_by_entry_id) {
         throw blockedByState({ key: 'ledger.entry.reverse.already_reversed', params: { number: target.entry_number } });
       }
+      await refuseImporterUndo(ctx, target, opts.user);
 
       const detail = await getJournalEntryDetail(ctx.entityId, target.entry_number);
       if (dryRun) {
@@ -1179,6 +1200,7 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
       if (posted && target.reversed_by_entry_id) {
         throw blockedByState({ key: 'ledger.entry.void.already_reversed', params: { number: target.entry_number } });
       }
+      await refuseImporterUndo(ctx, target, opts.user);
 
       const effect = posted
         ? t('ledger.entry.void.effect_posted', { number: target.entry_number })

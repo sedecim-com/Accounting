@@ -44,15 +44,14 @@ import {
 //     DOF, del INEGI o de una captura a mano.
 //
 // LA TABLA ES GLOBAL, SIN tenant_id (lo dice el COMMENT de la 065): el índice
-// de un mes es un hecho del país, no del inquilino. Aquí, igual que en R4 y
-// en el catálogo c_CodAgrup de F07a, NO hay entidad dentro del SQL, y es la
+// de un mes es un hecho del país, no del inquilino. Aquí, igual que en
+// el catálogo c_CodAgrup de F07a, NO hay entidad dentro del SQL, y es la
 // excepción que la migración sostiene, no un descuido.
 //
-// LO QUE ESTE MÓDULO NO HACE, Y HAY QUE DECIRLO: no toca la depreciación. El
-// art. 31 de la LISR actualiza el MOI con este factor, pero cablearlo es otro
-// tramo —hay que leer `book_depreciation_method`/`tax_depreciation_method`,
-// sustituir MACRS por la tabla del art. 34 y escribir `schedule_type='tax'`—
-// y ninguno de esos tres pasos ocurre aquí.
+// WHAT THIS MODULE DOES NOT DO: it does not touch depreciation. The year's
+// deduction of investments times this factor (LISR art. 31) is a schedule of
+// its own that posts nothing (MNE-001-917,
+// src/services/fiscal/investment-deduction-schedule.ts).
 // ============================================================
 
 /** Las tres fuentes del CHECK de `inpc_serie.fuente` (065). */
@@ -60,14 +59,13 @@ export const FUENTES_INPC = ['dof', 'inegi', 'manual'] as const;
 export type FuenteInpc = (typeof FUENTES_INPC)[number];
 
 /**
- * The doctor's remedy for a missing series. It used to be an invocation of
- * `inpc import`, a command the catalog plans and the binary never had, so the
- * fix told the accountant to run something that answers «unknown command»
- * (#300). Until the command exists the remedy says so instead.
+ * The remedy for a missing series: the command that loads it, from a file the
+ * accountant supplies with its base and source (MNE-001-306). Until that task
+ * the remedy said the command did not exist yet (#300).
  */
 const INPC_IMPORT_MISSING =
-  'Cargar la serie del INEGI/DOF: `mnemosine inpc import`, que todavía no existe, es el comando ' +
-  'catalogado para eso; hoy la serie no tiene camino de carga en el binario.';
+  'Cargar la serie del INEGI/DOF: `mnemosine inpc import --file <archivo> --source <dof|inegi|manual>` es el comando ' +
+  'para eso, con la base del índice en una columna o en --base.';
 
 export function exigirFuenteInpc(fuente: string): FuenteInpc {
   if (!(FUENTES_INPC as readonly string[]).includes(fuente)) {
@@ -157,8 +155,8 @@ export async function resolverIndice(
           ? `Ese mes sí está cargado en ${cargadas.map((b) => `"${b}"`).join(', ')}. `
           : '') +
         'No uso el del mes anterior: arrastrarlo daría un factor de 1.0000 indistinguible de uno ' +
-        'legítimo. Falta cargarlo, y el binario todavía no tiene cómo: ' +
-        '`mnemosine inpc import`, que todavía no existe, es el comando catalogado para eso.',
+        'legítimo. Falta cargarlo: ' +
+        '`mnemosine inpc import --file <archivo> --source <dof|inegi|manual>` lo carga con su base.',
       { periodo: formatearPeriodo(periodo), base, basesCargadas: cargadas }
     );
   }
@@ -310,7 +308,8 @@ export async function importarSerie(entrada: EntradaImportacion): Promise<Result
     throw new ConflictError(
       `El archivo contradice ${discrepantes.length} mes(es) ya cargados y no los piso: ` +
         `${muestra.join('; ')}${discrepantes.length > muestra.length ? '; …' : ''}. ` +
-        'Un índice publicado no cambia; corrige el archivo o el dato guardado antes de reintentar.'
+        'Un índice publicado no cambia: corrige el archivo antes de reintentar. Si el equivocado es el dato guardado, ' +
+        'lo corrige quien administra la instalación (docs/RUNBOOK.md, «Corregir una cifra de ley»).'
     );
   }
 

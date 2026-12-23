@@ -161,6 +161,12 @@ import { getPolicy, type PolicyContext } from '../../policy/policy-service.js';
 // parked the IVA in 1135, but the reclassification took it out of 1135 or 1130
 // where it sat, so its payments credit nothing (`vatNotCredited`).
 //
+// MNE-001-1003 · A CFDI billed on behalf of a third party and answered as that
+// third party's debt debits the whole CFDI to the third-party receivable role: it is read as a
+// non-deductible expense is, and listed apart (`thirdPartyBills`). The IVA paper
+// keeps it; whether the DIOT declares it is the firm's answer to
+// diot_third_party_vat (diot-service.ts).
+//
 // MNE-001-908 · A restaurant meal split by LISR art. 28 fr. XX debits both the
 // non-deductible expense and 1135: only the deductible share of its IVA was
 // parked. Its payments credit what the ledger releases, and the rest of the
@@ -188,6 +194,11 @@ export interface HechoPagado {
   ivaPagado: string;
   /** El IVA retenido a este tercero en el tramo, en moneda funcional. */
   ivaRetenido: string;
+  /**
+   * MNE-001-909 · Of `ivaRetenido`, what the month's payments took to the parked role's account (migration
+   * 408): the DIOT credits it after its remittance. '0.0000' for a payment the ledger credited whole.
+   */
+  withheldParked: string;
   /**
    * MNE-001-906 · The IVA of the month's share that is not creditable, in the
    * functional currency: the bill's entry took it to the non-deductible expense,
@@ -231,6 +242,8 @@ interface FilaGasto {
   /** MNE-001-754 · Under payment_month: the two cumulatives as the ledger moved them (`stoodOn`). */
   ledger_hasta_fin?: string;
   ledger_hasta_inicio?: string;
+  /** MNE-001-909 · What the applications of the month that count at its end took to the parked role's account. */
+  withheld_parked?: string;
   /** MNE-001-754 · Applied in the month and undone after it, and the first day of that undo. */
   undone_later?: string;
   first_undone_on?: string | null;
@@ -276,7 +289,7 @@ const q = (d: Decimal): string => {
 /**
  * MNE-001-909 · Narrows a reading to the bills whose CFDI withheld IVA: the IVA
  * workpaper's look at an earlier month, for what that month withheld (LIVA art.
- * 5o. fr. IV). The DIOT never asks for it.
+ * 5o. fr. IV). The DIOT asks for it through that same look.
  */
 const WITHHELD_ONLY = `AND EXISTS (SELECT 1 FROM xml_documents x
                      WHERE x.cfdi_uuid = b.cfdi_uuid AND x.entity_id = b.entity_id AND x.total_iva_retenido > 0)`;
@@ -443,6 +456,8 @@ async function gastosPagadosEnElMes(
             to_char(MIN(cd.credited_on) FILTER (WHERE ${undoneInMonth(true)}), 'YYYY-MM-DD') AS counted_since,
             ${ledgerAtEnd}::text AS ledger_hasta_fin,
             ${ledgerAtStart}::text AS ledger_hasta_inicio,
+            COALESCE(SUM(pa.withheld_vat_parked) FILTER (
+              WHERE cd.credited_on >= $2::date AND ${countsOn('$3::date', '$4::boolean')}), 0)::text AS withheld_parked,
             ${sumWhere(undoneLater)}::text AS undone_later,
             to_char(MIN(cd.undone_on) FILTER (WHERE ${undoneLater}), 'YYYY-MM-DD') AS first_undone_on
        FROM bills b
@@ -665,7 +680,13 @@ export async function hechosDelMes(
   mes: number,
   undoMonth: VendorUndoIvaMonth,
   only?: 'withheld'
-): Promise<{ hechos: HechoPagado[]; hallazgos: Hallazgo[]; apartFromLedger: ApartFromLedger[] }> {
+): Promise<{
+  hechos: HechoPagado[];
+  hallazgos: Hallazgo[];
+  apartFromLedger: ApartFromLedger[];
+  /** MNE-001-1003 · The bills whose entry made them a third party's debt; the DIOT asks diot_third_party_vat about them. */
+  thirdPartyBills: ReadonlySet<string>;
+}> {
   const rango = rangoDelMes(anio, mes);
   const hallazgos: Hallazgo[] = [];
   const hechos: HechoPagado[] = [];
@@ -679,7 +700,7 @@ export async function hechosDelMes(
   const checks = withheldOnly ? [] : await checksToFlag(client, entityId, rango);
   // MNE-001-906: the month's bills whose IVA the ledger did not credit.
   // MNE-001-1189: and those reclassified as non-deductible by the month's end.
-  const { whole: notCreditable, part: partlyCreditable } = await vatNotCredited(
+  const { whole: notCreditable, part: partlyCreditable, thirdParty: thirdPartyBills } = await vatNotCredited(
     client, entityId, [...new Set([...datedInMonth, ...paidInMonth, ...checks].map((g) => g.id))], rango.hasta
   );
 
@@ -792,6 +813,7 @@ export async function hechosDelMes(
     ivaCabecera: g.tax_amount,
     ivaPagado,
     ivaRetenido: porcionDelDocumento(retenciones.get(g.id) ?? '0', porcion),
+    withheldParked: q(new Decimal(event === 'payment' ? g.withheld_parked ?? '0' : '0')),
     nonCreditableVat,
     // Under payment_month the papers take nothing out, so nothing undone is traced.
     undoneInMonth: q(new Decimal(amend ? '0' : g.undone_in_month ?? '0')),
@@ -877,7 +899,11 @@ export async function hechosDelMes(
         severidad: 'aviso',
         documentId: g.id,
         documentNumber: g.bill_number,
-        mensaje: { key: 'diot.finding.vat_not_creditable', params: { billNumber: g.bill_number, iva: q(sinTope) } },
+        mensaje: {
+          // MNE-001-1003: a third party's bill says so, and that the DIOT asks diot_third_party_vat about it.
+          key: thirdPartyBills.has(g.id) ? 'diot.finding.vat_not_creditable_third_party' : 'diot.finding.vat_not_creditable',
+          params: { billNumber: g.bill_number, iva: q(sinTope) },
+        },
       });
     }
     // MNE-001-908: the part of the month's share a split meal parked nothing for is not creditable either.
@@ -1009,5 +1035,5 @@ export async function hechosDelMes(
     );
   }
 
-  return { hechos, hallazgos, apartFromLedger };
+  return { hechos, hallazgos, apartFromLedger, thirdPartyBills };
 }

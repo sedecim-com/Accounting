@@ -104,6 +104,20 @@ describe('GET /ready', () => {
     expect(logged).toHaveBeenCalledWith('ready_db_error', expect.objectContaining({ code: '28P01' }));
   });
 
+  it('a Postgres data exception is logged without the value it quotes (MNE-001-1144)', async () => {
+    mockQuery.mockRejectedValue(
+      Object.assign(new Error('invalid input syntax for type uuid: "ZZZZ991144ZZ9"'), { code: '22P02', severity: 'ERROR' })
+    );
+    const logged = vi.spyOn(logger, 'error').mockImplementation(() => logger);
+    const res = await fetch(`${baseUrl}/ready`);
+    expect(res.status).toBe(503);
+    expect(logged).toHaveBeenCalledWith(
+      'ready_db_error',
+      expect.objectContaining({ error: 'invalid input syntax for type uuid: "…"', code: '22P02' })
+    );
+    expect(JSON.stringify(logged.mock.calls)).not.toContain('ZZZZ991144ZZ9');
+  });
+
   it('a non-Error rejection is also kept out of the body and logged as text', async () => {
     mockQuery.mockRejectedValue('socket hang up at db.internal:5432');
     const logged = vi.spyOn(logger, 'error').mockImplementation(() => logger);

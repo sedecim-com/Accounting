@@ -51,6 +51,22 @@ describe('recordFiledReturn refuses by key, before Postgres speaks', () => {
       'filed_return.obligation_invalid'],
     ['MNE-001-912 · a provisional ISR return that credits a balance, which only the IVA does (LIVA art. 6)',
       { obligation: 'isr_provisional' }, 'credits', 'filed_return.credits_not_for_obligation'],
+    ['MNE-001-912 part 2 · a remittance of withholdings that credits a balance (LIVA art. 1o.-A)',
+      { obligation: 'withholdings', withheldVatPayable: '0' }, 'credits', 'filed_return.credits_not_for_obligation'],
+    ['one that leaves a balance in favour',
+      { obligation: 'withholdings', credits: [], amountPayable: '0', balanceInFavor: '1.00', withheldVatPayable: '0' },
+      'balanceInFavor', 'filed_return.withholdings_in_favor'],
+    ['one that does not say how much of it is IVA', { obligation: 'withholdings', credits: [] },
+      'withheldVatPayable', 'filed_return.withheld_vat_required'],
+    ['one whose IVA is above what it remits',
+      { obligation: 'withholdings', credits: [], withheldVatPayable: '5000.01' },
+      'withheldVatPayable', 'filed_return.withheld_vat_above_payable'],
+    ['a DIOT with an amount', { obligation: 'diot', credits: [], amountPayable: '1.00' }, 'amountPayable',
+      'filed_return.informative_states_no_amount'],
+    ['one whose IVA has three decimals', { obligation: 'withholdings', credits: [], withheldVatPayable: '1066.667' },
+      'withheldVatPayable', 'filed_return.amount_invalid'],
+    ['IVA withheld to vendors on a monthly IVA return', { withheldVatPayable: '0' },
+      'withheldVatPayable', 'filed_return.withheld_vat_not_for_obligation'],
     ['a period that is not a month', { period: '2026-13' }, 'period', 'filed_return.period_invalid'],
     ['a filing date that does not exist', { filedOn: '2026-09-31' }, 'filedOn', 'filed_return.filed_on_not_a_day'],
     ['a filing before the month ends', { filedOn: '2026-08-31' }, 'filedOn', 'filed_return.filed_before_period_ends'],
@@ -110,7 +126,7 @@ const julyLeft = (credited: string) => ({
     credited, compensated: '0.00', refundRequested: '0.00' }],
 });
 
-/** A client that answers the lookup, the lock and the reader (July with `credited` used), then gives `last`. */
+/** A client that answers the lookup, the lock, the reader (July with `credited` used), the lock of the number and who holds it (nobody), then gives `last`. */
 const clientWith = (credited: string, last: () => Promise<unknown>) => ({
   query: vi.fn()
     .mockResolvedValueOnce({
@@ -122,6 +138,8 @@ const clientWith = (credited: string, last: () => Promise<unknown>) => ({
     })
     .mockResolvedValueOnce({ rows: [{}] })
     .mockResolvedValueOnce(julyLeft(credited))
+    .mockResolvedValueOnce({ rows: [{}] })
+    .mockResolvedValueOnce({ rows: [] })
     .mockImplementationOnce(last),
 });
 /** The same client, whose insert throws `error`. */
@@ -176,7 +194,7 @@ describe('recordFiledReturn says the three UNIQUE violations in words', () => {
     await expect(recordFiledReturn(scope, august, client as never)).rejects.toThrow('stop');
     expect(mockTransaction).not.toHaveBeenCalled();
     expect(client.query.mock.calls[0][1]).toEqual(
-      ['entity-1', 'tenant-1', null, 'iva_monthly', ['OP-SYN-0701']]);
+      ['entity-1', 'tenant-1', null, 'iva_monthly', ['OP-SYN-0801', 'OP-SYN-0701']]);
 
     mockTransaction.mockImplementation((fn: (c: unknown) => unknown) => fn(clientFailingOnInsert(new Error('tx'))));
     await expect(recordFiledReturn(scope, august)).rejects.toThrow('tx');

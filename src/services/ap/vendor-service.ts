@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
 import { query, withTransaction } from '../../database/connection.js';
-import { findByIdInScope, requireByIdInScope, type EntityScope, type Scope } from '../../database/scope.js';
+import { findByIdInScope, requireByIdInScope, requireIdsOfEntity, type EntityScope, type Scope } from '../../database/scope.js';
 import { NotFoundError, ValidationError, ConflictError } from '../../utils/errors.js';
 import { encrypt } from '../../utils/encryption.js';
 import { nextVendorNumber } from '../../utils/sequence.js';
@@ -38,7 +38,7 @@ import {
 //     ever match and a return that cannot be filed.
 //   - THE BANK COLUMNS ARE SECRETS. `SELECT *` handed the
 //     encrypted blobs to every reader; every function here
-//     redacts them by default and a caller must ask for them.
+//     redacts them, and none hands them out.
 //
 // Changing a vendor's bank details is one of the three gates a
 // human never delegates (catalog: "Cuentas por pagar"), and the
@@ -219,27 +219,18 @@ export function redactBankSecrets(row: Record<string, unknown>): Record<string, 
 
 /**
  * MNE-001-991 · An individual's SSN or ITIN (`tin_encrypted`, migration 354)
- * leaves no reader, not even the REST one that asks for the bank blobs:
- * `tin_last4` is what is shown (#96).
+ * leaves no reader: `tin_last4` is what is shown (#96).
  */
 export function withoutTin(row: Record<string, unknown>): Record<string, unknown> {
   const { tin_encrypted: _dropped, ...rest } = row;
   return rest;
 }
 
-export interface VendorReadOptions {
-  /**
-   * Return the encrypted bank blobs as stored. Only the REST surface passes
-   * this, and only because it already did before the extraction.
-   */
-  includeBankSecrets?: boolean;
-}
-
 // ---------------------------------------------------------------
 // QUERIES
 // ---------------------------------------------------------------
 
-export interface VendorFilters extends VendorReadOptions {
+export interface VendorFilters {
   isActive?: boolean;
   /** Matches company_name or vendor_number, case-insensitively. */
   search?: string;
@@ -298,12 +289,12 @@ export async function listVendors(
 
   const rows = result.rows as unknown as Record<string, unknown>[];
   return {
-    rows: rows.map(filters.includeBankSecrets ? withoutTin : redactBankSecrets),
+    rows: rows.map(redactBankSecrets),
     total,
   };
 }
 
-export interface GetVendorOptions extends VendorReadOptions {
+export interface GetVendorOptions {
   /** Bills and payments summary: what this vendor actually costs us. */
   includeActivity?: boolean;
 }
@@ -319,7 +310,7 @@ export async function getVendorById(
   if (!fila) return null;
 
   const raw = fila as unknown as Record<string, unknown>;
-  const vendor = opts.includeBankSecrets ? withoutTin(raw) : redactBankSecrets(raw);
+  const vendor = redactBankSecrets(raw);
 
   if (opts.includeActivity) {
     vendor.activity = await vendorActivity(id, String(raw.entity_id));
@@ -387,7 +378,7 @@ async function vendorActivity(vendorId: string, entityId: string): Promise<Recor
             SUM(${bookAmountDueSql('p', '$2', 'p.payment_amount')})::text AS book_paid,
             MAX(p.payment_date)::text AS last_payment_date
        FROM vendor_payments p
-      WHERE p.vendor_id = $1 AND p.entity_id = $2
+      WHERE p.vendor_id = $1 AND p.entity_id = $2 AND p.payment_method <> 'vendor_credit'
       GROUP BY p.currency_code
       ORDER BY p.currency_code COLLATE "C"`,
     [vendorId, entityId]
@@ -564,10 +555,7 @@ function vendorParaRastro(row: Record<string, unknown>): Record<string, unknown>
   return out;
 }
 
-export async function createVendor(
-  input: CreateVendorInput,
-  opts: VendorReadOptions = {}
-): Promise<Record<string, unknown>> {
+export async function createVendor(input: CreateVendorInput): Promise<Record<string, unknown>> {
   // G3: el alta y su rastro en UNA transacción. `query()` saca una conexión
   // por sentencia, así que el conteo, el INSERT y la auditoría se confirmaban
   // por separado: si el INSERT moría, quedaba un renglón de auditoría de un
@@ -578,6 +566,7 @@ export async function createVendor(
   // mnemosine no puede permitirse.
   const diot = checkedDiotIdentity({}, input as unknown as Record<string, unknown>);
   const row = await withTransaction(async (client) => {
+    await requireIdsOfEntity('accounts', [input.default_expense_account_id], input.entity_id, client);
     const vendorNumber = await nextVendorNumber(client, input.entity_id);
     // MNE-001-1180: no currency (absent or blank) is the entity's functional one, never USD.
     const currency = input.currency_code?.trim() || (await functionalCurrencyOf(client, input.entity_id));
@@ -632,7 +621,7 @@ export async function createVendor(
     return creado;
   });
 
-  return opts.includeBankSecrets ? withoutTin(row) : redactBankSecrets(row);
+  return redactBankSecrets(row);
 }
 
 /**
@@ -666,8 +655,7 @@ export async function updateVendor(
   id: string,
   scope: Scope,
   patch: VendorPatch,
-  ctx: VendorUpdateContext,
-  opts: VendorReadOptions = {}
+  ctx: VendorUpdateContext
 ): Promise<Record<string, unknown>> {
   const fields = VENDOR_UPDATABLE_FIELDS.filter((f) => patch[f] !== undefined);
   if (fields.length === 0) {
@@ -720,7 +708,7 @@ export async function updateVendor(
     return updated.rows[0] as unknown as Record<string, unknown>;
   });
 
-  return opts.includeBankSecrets ? withoutTin(row) : redactBankSecrets(row);
+  return redactBankSecrets(row);
 }
 
 /**

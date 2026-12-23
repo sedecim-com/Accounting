@@ -30,7 +30,7 @@ vi.mock('../../src/cli/kernel/entity-context.js', async (original) => ({
   resolveActiveEntity: vi.fn(async () => ({ ctx: CTX })),
   requireExplicitEntity: vi.fn(async () => CTX),
 }));
-vi.mock('../../src/services/ap/ap-controls.js', () => ({ apReconcile: vi.fn() }));
+vi.mock('../../src/services/ap/ap-controls.js', async (original) => ({ ...(await original<object>()), apReconcile: vi.fn() }));
 vi.mock('../../src/services/ap/vendor-service.js', async (original) => ({
   ...(await original<Record<string, unknown>>()),
   resolveVendor: vi.fn(async () => ({ id: 'v1' })),
@@ -135,12 +135,12 @@ const RECONCILED = {
   explicado: '0.00',
   sinExplicar: '0.00',
   cuadra: true,
-  partidas: [] as Array<Record<string, string | null>>,
-  advertenciaAsOf: null,
+  partidas: [] as Array<Record<string, unknown>>,
+  balance_basis: 'current' as const,
   omitidas: 0,
 };
-const ITEM = { tipo: 'asiento_manual', referencia: 'JE-2026-00042', fecha: '2026-07-15', importe: '100.00', detalle: 'synthetic' };
-const RESIDUE = { tipo: 'residuo', referencia: '—', fecha: null, importe: '50.00', detalle: 'synthetic' };
+const ITEM = { tipo: 'asiento_manual', referencia: 'JE-2026-00042', fecha: '2026-07-15', importe: '100.00', detalle: 'synthetic', detail_key: { key: 'ap.reconcile.item.manual_entry', params: { creator: 'ana', described: 'no', description: '' } } };
+const RESIDUE = { tipo: 'residuo', referencia: '—', fecha: null, importe: '50.00', detalle: 'synthetic', detail_key: { key: 'ap.reconcile.item.residue' } };
 
 describe('I8.8 · ap reconcile speaks by key', () => {
   it('ap.reconcile.date_invalid', async () => {
@@ -188,6 +188,7 @@ describe('I8.8 · ap reconcile speaks by key', () => {
     expect(out).toContain('  importe = what this item adds to (subledger − ledger); the named ones sum to Explained, and with the residual row to Difference.\n');
     expect(out).toContain('  Amounts are rounded per item; the column may differ from Explained by cents.\n');
     expect(out).toContain('\nWhy each item is there\n');
+    expect(out).toContain('    manual entry on the control · ana\n');
     expect(err).toContain(
       '1 more item exists and was not listed: the listing is capped per probe. The totals (explained, unexplained) do include them.\n'
     );
@@ -202,6 +203,7 @@ describe('I8.8 · ap reconcile speaks by key', () => {
     expect(out).toContain('\nPartidas conciliatorias (1)\n');
     expect(out).toContain('  Los importes se redondean por partida; la columna puede diferir de Explicado por centavos.\n');
     expect(out).toContain('\nPor qué está cada partida\n');
+    expect(out).toContain('    asiento manual sobre el control · ana\n');
     expect(err).toContain('2 partidas más existen y no se enumeraron: el listado tiene tope por sonda.');
     out = '';
     vi.mocked(apReconcile).mockResolvedValueOnce({
@@ -211,6 +213,16 @@ describe('I8.8 · ap reconcile speaks by key', () => {
     expect(out).toMatch(/\n {4}de lo cual USD 50\.00 +900\.00\n/);
     expect(out).toMatch(/\n {4}de lo cual revaluación cambiaria +12\.00\n/);
     expect(out).not.toContain('of which');
+  });
+
+  it('--json says each item in the language of the reader, with the fields it always had', async () => {
+    vi.mocked(apReconcile).mockResolvedValue({ ...RECONCILED, sinExplicar: '50.00', cuadra: false, partidas: [ITEM, RESIDUE] } as never);
+    setLanguage('es');
+    await run(['ap', 'reconcile', '--json']);
+    expect((JSON.parse(out) as { rows: Array<Record<string, unknown>> }).rows[0].partidas).toEqual([
+      { tipo: 'asiento_manual', referencia: 'JE-2026-00042', fecha: '2026-07-15', importe: '100.00', detalle: 'asiento manual sobre el control · ana' },
+      { tipo: 'residuo', referencia: 'sin explicar', fecha: null, importe: '50.00', detalle: 'diferencia que ninguna sonda sabe atribuir' },
+    ]);
   });
 
   it('the English verdict when every peso is named', async () => {

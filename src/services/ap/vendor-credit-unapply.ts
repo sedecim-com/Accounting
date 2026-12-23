@@ -5,6 +5,7 @@ import { toCalendarDate } from '../../utils/calendar-date.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { reverseWithinTransaction } from '../accounting/posting.js';
+import { closeVendorCredit, lockVendorCredit } from './vendor-credit-balance.js';
 import { writtenOffOf } from '../payments/payment-service.js';
 import { todayFor } from '../policy/today.js';
 import { PAYABLE, VENDOR_CREDIT_NOTE_SOURCE } from '../xml-ingestion/received-credit-note.js';
@@ -18,7 +19,9 @@ import { PAYABLE, VENDOR_CREDIT_NOTE_SOURCE } from '../xml-ingestion/received-cr
 // Its undo is the twin of `payment unapply`: a new dated event that takes the
 // ledger back by the entry's mirror (NIF B-1) and gives the bill back what the
 // note took, guarded in the SQL, with an audit row. It cancels nothing before
-// the SAT.
+// the SAT. What the note gave back of a bill already paid is a balance with the
+// vendor (MNE-001-898, part 2): it is reversed with the note, and first taken
+// off every bill it settles.
 // ============================================================
 
 /** A bill a note may have lowered: what a note accepts, and `paid` once the note or a payment settled it. */
@@ -29,6 +32,8 @@ export interface ReceivedCreditNoteUnapplyResult {
   billNumber: string;
   /** What the note's entry took off the bill, and the bill's balance around the undo, at the cent. */
   amount: string;
+  /** The balance with the vendor the note had left, reversed with it; null when it left none. */
+  credit: { number: string; amount: string } | null;
   dueBefore: string;
   dueAfter: string;
   status: string;
@@ -61,6 +66,8 @@ class UnapplyDryRunRollback extends Error {
  * UUID on that bill (a second run included, so a retry writes nothing); with
  * a bad date; on a bill of another status; and on a bill closed short since,
  * whose write-off no row stores (`writtenOffOf`), as `payment unapply` refuses it.
+ * Refused too while the balance the note left settles another bill, and before
+ * the day it was taken off the last one.
  */
 export async function unapplyReceivedCreditNote(
   entityId: string,
@@ -110,7 +117,20 @@ export async function unapplyReceivedCreditNote(
       if (!UNDOABLE.includes(bill.status)) {
         throw new ConflictError({ key: 'vendor_credit.unapply.bill_status', params: { ...named, status: bill.status } });
       }
-      const writtenOff = await writtenOffOf(client, entityId, bill);
+      const credit = await lockVendorCredit(client, entityId, bill.id, note);
+      if (credit && credit.appliedTo.length > 0) {
+        throw new ConflictError({
+          key: 'vendor_credit.unapply.credit_applied',
+          params: { ...named, credit: credit.number, bills: credit.appliedTo.join(', ') },
+        });
+      }
+      if (credit?.lastUndo && date < credit.lastUndo) {
+        throw new ValidationError({
+          key: 'vendor_credit.unapply.before_credit_undo', params: { credit: credit.number, date, since: credit.lastUndo },
+        }, 'date');
+      }
+      const lowersBill = new Decimal(entry.payable).greaterThan(0);
+      const writtenOff = lowersBill ? await writtenOffOf(client, entityId, bill) : new Decimal(0);
       if (writtenOff.abs().greaterThanOrEqualTo('0.01')) {
         throw new ConflictError({ key: 'vendor_credit.unapply.closed_short', params: { ...named, amount: writtenOff.toFixed(2) } });
       }
@@ -118,12 +138,15 @@ export async function unapplyReceivedCreditNote(
       const mirror = await reverseWithinTransaction(
         client, entry, userId, `Credit note ${note} on bill ${bill.bill_number} unapplied: ${reason}`, date
       );
+      if (credit && !(await closeVendorCredit(client, entityId, credit.id, date))) {
+        throw new ConflictError({ key: 'vendor_credit.unapply.race', params: named });
+      }
       // Invariant 3: entity, status and the bound in the statement; the row is locked, so a miss is a change under it.
       const reopened = await client.query<{ amount_due: string; status: string }>(
-        `UPDATE bills SET amount_due = amount_due + $1, updated_at = NOW(),
-                status = CASE WHEN status <> 'paid' THEN status
+        `UPDATE bills SET amount_due = amount_due + $1::numeric, updated_at = NOW(),
+                status = CASE WHEN status <> 'paid' OR $1::numeric = 0 THEN status
                               WHEN amount_paid > 0 THEN 'partially_paid' ELSE 'approved' END
-          WHERE id = $2 AND entity_id = $3 AND status = ANY($4::text[]) AND amount_due + $1 <= total_amount
+          WHERE id = $2 AND entity_id = $3 AND status = ANY($4::text[]) AND amount_due + $1::numeric <= total_amount
           RETURNING amount_due::text, status`,
         [entry.payable, bill.id, entityId, UNDOABLE]
       );
@@ -137,7 +160,7 @@ export async function unapplyReceivedCreditNote(
         oldValues: { status: bill.status, amount_due: cents(bill.amount_due) },
         newValues: {
           evento: 'credit_note_unapply', note, bill_number: bill.bill_number, date,
-          unapplied: cents(entry.payable), reversal_entry_id: mirror.id, status: after.status, amount_due: cents(after.amount_due),
+          unapplied: cents(entry.payable), ...(credit ? { credit_reversed: credit.number, credit_amount: credit.amount } : {}), reversal_entry_id: mirror.id, status: after.status, amount_due: cents(after.amount_due),
         },
         reason,
       });
@@ -150,6 +173,7 @@ export async function unapplyReceivedCreditNote(
       );
       const out: ReceivedCreditNoteUnapplyResult = {
         note, billNumber: bill.bill_number, amount: cents(entry.payable),
+        credit: credit && { number: credit.number, amount: credit.amount },
         dueBefore: cents(bill.amount_due), dueAfter: cents(after.amount_due), status: after.status,
         mirror: { id: mirror.id, entryNumber: mirror.entry_number, date },
         mirrorLines: lines.rows,

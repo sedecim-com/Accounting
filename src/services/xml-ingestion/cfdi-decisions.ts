@@ -117,7 +117,7 @@ export interface PolicyThresholds {
  * #1508: the inventory-method answers that send a purchase from a vendor of merchandise to cost
  * of sales (5100) instead of asking for inventory: the periodic method (RLISR art. 83) books it as
  * a purchase of the year, and no inventory control at all does the same; the year-end adjustment
- * to the count is MNE-001-884's for both. Any other value, the perpetual one included, does not.
+ * to the count is `annual inventory close`'s for both (MNE-001-884). Any other value, the perpetual one included, does not.
  */
 export const purchasesToCostOfSales = (inventoryPolicy: string): boolean =>
   inventoryPolicy === 'periodico' || inventoryPolicy === 'directo';
@@ -575,6 +575,8 @@ export const DECISIONS: DecisionPoint[] = [
   },
 
   // ── IEPS ──
+  // NOTE(#694): the roles of these options name where the IEPS line goes (MNE-001-494), not the
+  // expense line: the classifier skips this answer when it re-roles the expense line.
   {
     id: 'ieps_acreditable',
     severity: 'advisory',
@@ -585,7 +587,7 @@ export const DECISIONS: DecisionPoint[] = [
       `otherwise it is part of the cost of the good.`,
     options: [
       { value: 'costo', label: 'Part of the cost (not creditable)', role: 'gasto' },
-      { value: 'acreditable', label: 'Creditable IEPS', role: 'ieps_acreditable' },
+      { value: 'acreditable', label: 'Creditable IEPS', role: 'ieps_pendiente_acreditar' },
     ],
     default: 'costo',
     topic: () => 'ieps_tratamiento',
@@ -600,9 +602,11 @@ export const DECISIONS: DecisionPoint[] = [
     question: 'The CFDI has the "On behalf of third parties" complement. Whose expense is it?',
     context: (f) =>
       `${f.emisorNombre} · ${money(f.total, f.moneda)}\n` +
+      // MNE-001-1003: the third party the file names, so the person answering knows whose it would be.
+      (f.thirdParties?.length ? `On behalf of: ${f.thirdParties.map((t) => `${t.rfc} ${t.name ?? ''}`.trim()).join(', ')}\n` : '') +
       `An expense on behalf of a third party is NOT the company's own expense: it is a receivable from that third party.`,
     options: [
-      { value: 'cxc_tercero', label: 'Receivable from the third party (not our own expense)', role: 'cxc' },
+      { value: 'cxc_tercero', label: 'Receivable from the third party (not our own expense)', role: 'cxc_terceros' },
       { value: 'gasto', label: 'Own expense (the complement does not apply here)', role: 'gasto' },
     ],
     topic: () => 'por_cuenta_terceros',

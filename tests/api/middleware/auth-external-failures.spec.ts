@@ -18,6 +18,7 @@ type PrivateKey = Awaited<ReturnType<typeof generateKeyPair>>['privateKey'];
 
 const db = vi.hoisted(() => ({
   query: undefined as undefined | ((text: string, params: unknown[]) => Promise<{ rows: unknown[]; rowCount: number }>),
+  firstSignIn: undefined as undefined | ((text: string, params: unknown[]) => Promise<{ rows: unknown[]; rowCount: number }>),
 }));
 
 vi.mock('../../../src/database/connection.js', () => ({
@@ -25,8 +26,9 @@ vi.mock('../../../src/database/connection.js', () => ({
     if (!db.query) throw new Error('no query expected');
     return db.query(text, params);
   }),
-  withTransaction: vi.fn(() => {
-    throw new Error('no transaction expected');
+  withTransaction: vi.fn((fn: (client: unknown) => Promise<unknown>) => {
+    if (!db.firstSignIn) throw new Error('no transaction expected');
+    return fn({ query: db.firstSignIn });
   }),
 }));
 
@@ -34,6 +36,7 @@ import { authenticate } from '../../../src/api/rest/middleware/auth.js';
 import { errorHandler } from '../../../src/api/rest/middleware/error-handler.js';
 import { resetOidcCaches } from '../../../src/auth/oidc.js';
 import { config } from '../../../src/config/index.js';
+import { AppError } from '../../../src/utils/errors.js';
 
 const ISSUER = 'https://idp.auth-failures.test';
 const AUDIENCE = 'https://api.auth-failures.test';
@@ -44,6 +47,7 @@ const saved = {
   audience: config.auth.audience,
   tenantId: config.auth.tenantId,
   provider: config.auth.provider,
+  trustedEmailIssuer: config.auth.trustedEmailIssuer,
   clientId: config.auth.clientId,
 };
 let privateKey: PrivateKey;
@@ -141,6 +145,9 @@ async function answer(token: string): Promise<{ status: number; code?: string }>
     // Express always gives a response its `locals`; the error handler reads the
     // negotiated locale from there (I9 · #248).
     locals: {} as Record<string, unknown>,
+    // What it sets when the message was written by key.
+    setHeader: () => res,
+    vary: () => res,
     status(s: number) {
       status = s;
       return res;
@@ -190,6 +197,104 @@ describe('a refused token is 401', () => {
   it('while a user with no granted entity stays 403', async () => {
     db.query = activeUser(userRow({ accessible_entities: [] }));
     expect(await answer(await sign())).toEqual({ status: 403, code: 'FORBIDDEN' });
+  });
+});
+
+// ============================================================
+// A FIRST SIGN-IN LINKS ONLY A VERIFIED EMAIL, AND ONLY TO AN ACTIVE USER.
+//
+// The email of the token meets a user the installation already has. The link
+// is a row of `identities`, so what each case watches is whether that row is
+// written.
+// ============================================================
+
+describe('a first sign-in whose email belongs to an existing user', () => {
+  let statements: string[];
+
+  function existing(row: Record<string, unknown> = {}): void {
+    statements = [];
+    db.query = (text) => {
+      statements.push(text);
+      return Promise.resolve({ rows: [], rowCount: /FROM identities/.test(text) ? 0 : 1 });
+    };
+    db.firstSignIn = (text) => {
+      statements.push(text);
+      return Promise.resolve(/FROM users/.test(text) ? { rows: [userRow(row)], rowCount: 1 } : { rows: [], rowCount: 1 });
+    };
+  }
+  const linked = (): boolean => statements.some((s) => /INSERT INTO identities/.test(s));
+  const token = (claims: Record<string, unknown> = {}) => sign({ sub: 'first-time', email: 'ana@example.test', ...claims });
+
+  beforeEach(() => existing());
+  afterEach(() => {
+    db.firstSignIn = undefined;
+    Object.assign(config.auth, { trustedEmailIssuer: saved.trustedEmailIssuer });
+  });
+
+  it('links a verified email', async () => {
+    expect(await answer(await token({ email_verified: true }))).toEqual({ status: 200 });
+    expect(linked()).toBe(true);
+  });
+
+  it.each([
+    ['the provider says it is not verified', { email_verified: false }],
+    ['the provider says nothing about it', {}],
+    ['the claim is not a boolean', { email_verified: 'true' }],
+  ])('is 403 and links nothing when %s', async (_case, claims) => {
+    expect(await answer(await token(claims))).toEqual({ status: 403, code: 'FORBIDDEN' });
+    expect(linked()).toBe(false);
+  });
+
+  it('the refusal says what the administrator does, in both languages', async () => {
+    const req = { headers: { authorization: `Bearer ${await token()}` } } as unknown as Request;
+    const err = await new Promise<unknown>((resolve) => authenticate(req, {} as Response, resolve));
+    expect(err).toBeInstanceOf(AppError);
+    for (const language of ['en', 'es'] as const) {
+      const text = (err as AppError).localized(language);
+      expect(text).toContain('ana@example.test');
+      expect(text).toContain(`AUTH_OIDC_TRUSTED_EMAIL_ISSUER=${ISSUER}`);
+    }
+  });
+
+  it('links an email the trusted issuer sends without the claim, with or without the final slash', async () => {
+    for (const trustedEmailIssuer of [ISSUER, `${ISSUER}/`]) {
+      existing();
+      Object.assign(config.auth, { trustedEmailIssuer });
+      expect(await answer(await token())).toEqual({ status: 200 });
+      expect(linked()).toBe(true);
+    }
+  });
+
+  it('refuses an explicit false from the trusted issuer, and silence from any other', async () => {
+    Object.assign(config.auth, { trustedEmailIssuer: ISSUER });
+    expect((await answer(await token({ email_verified: false }))).status).toBe(403);
+    Object.assign(config.auth, { trustedEmailIssuer: 'https://other-idp.test' });
+    expect((await answer(await token())).status).toBe(403);
+    expect(linked()).toBe(false);
+  });
+
+  it('is 401 and links nothing when that user is deactivated, verified email or not', async () => {
+    existing({ is_active: false });
+    expect(await answer(await token({ email_verified: true }))).toEqual({ status: 401, code: 'UNAUTHORIZED' });
+    expect(linked()).toBe(false);
+  });
+
+  it('someone nobody created is still created without access, verified email or not', async () => {
+    db.firstSignIn = (text) => {
+      statements.push(text);
+      return Promise.resolve(
+        /INSERT INTO users/.test(text) ? { rows: [userRow({ accessible_entities: [] })], rowCount: 1 } : { rows: [], rowCount: 1 }
+      );
+    };
+    expect(await answer(await token())).toEqual({ status: 403, code: 'FORBIDDEN' });
+    expect(statements.some((s) => /INSERT INTO users/.test(s))).toBe(true);
+    expect(linked()).toBe(true);
+  });
+
+  it('an identity already linked signs in whatever its token says of the email', async () => {
+    db.query = activeUser();
+    expect(await answer(await token({ email_verified: false }))).toEqual({ status: 200 });
+    expect(await answer(await token())).toEqual({ status: 200 });
   });
 });
 

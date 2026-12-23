@@ -100,7 +100,7 @@ import {
   queryAssetDisposalMovements,
   queryForeignBalancesByAccount,
   queryRevaluationNetByAccount,
-  queryIepsParkedByInvoice, queryIepsMovedForInvoice, queryIepsKeptOnAccount, queryIepsTakenByRows,
+  queryIepsParkedByInvoice, queryIepsMovedForInvoice, queryIepsKeptOnAccount, queryIepsTakenByRows, queryReceivedIepsParkedByBill,
   queryBankBookBalanceAsOf,
   queryFeeVatParked,
   queryBankFeeVatEntriesInRange,
@@ -278,6 +278,14 @@ describe('queryTrialBalanceRows', () => {
     expect(sql(0)).not.toMatch(/entry_type = 'closing'/);
     await queryTrialBalanceRows(ENTITY, { sinceDate: '2026-01-01', untilDate: '2026-12-31', excludeClosingEntries: true });
     expect(sql(1)).toMatch(/AND NOT \(je\.entry_type = 'closing'/);
+  });
+
+  it('leaves every reversed entry and every reversal out when asked (MNE-001-849)', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [] });
+    await queryTrialBalanceRows(ENTITY, { sinceDate: '2026-01-01', untilDate: '2026-12-31' });
+    expect(sql(0)).not.toMatch(/reversed_by_entry_id/);
+    await queryTrialBalanceRows(ENTITY, { sinceDate: '2026-01-01', untilDate: '2026-12-31', excludeReversedPairs: true });
+    expect(sql(1)).toMatch(/je\.status = 'posted' AND je\.entry_date >= \$2 AND je\.entry_date <= \$3 AND je\.reversed_by_entry_id IS NULL AND NOT je\.is_reversal\)/);
   });
 
   it('keeps zero-activity accounts: a missing row is not a zero balance', async () => {
@@ -1270,9 +1278,13 @@ describe('income statement', () => {
         { id: 'e', code: '6100', name: 'Gastos', account_type: 'expense', fs_category: null, debit_total: '400', credit_total: '0' },
       ],
     });
+    // The panel's `income_statement_classification` (MNE-001-870): nobody answered.
+    vi.mocked(getPolicy).mockResolvedValueOnce({ key: 'income_statement_classification', value: 'by_function', defined: false } as Awaited<ReturnType<typeof getPolicy>>);
     const is = await getIncomeStatement(ENTITY, { startDate: '2026-01-01', endDate: '2026-12-31' });
     expect(is.net_income).toBe('600.0000');
     expect(typeof is.net_income).toBe('string');
+    expect(is.presentation.levels).toMatchObject({ operating_profit: '600.0000', net_income: is.net_income });
+    expect(getPolicy).toHaveBeenCalledWith(expect.objectContaining({ entityId: ENTITY }), 'income_statement_classification', undefined);
   });
 });
 
@@ -1700,6 +1712,34 @@ describe('the IEPS cash-basis reads (MNE-001-618)', () => {
     expect(mockQuery).toHaveBeenCalledTimes(1);
     expect(params(0)).toEqual([ENTITY, 'ieps_trasladado_no_cobrado', ['ieps_trasladado_no_cobrado', 'ieps_por_pagar'], ['row-1']]);
   });
+
+  // MNE-001-495 · the received IEPS a bill parked on the pending role, read in
+  // two hops like ivaStillParked: the bill's own entry, and the entries whose
+  // source is that entry (its corrections).
+  it('received parked: debit − credit on the pending role over the bill entry and the entries it sources, on the caller\'s client', async () => {
+    // By hand: IEPS 8% on a 1 000.00 purchase parks 80.0000 on the pending role.
+    const { clientQuery, client } = onClient([{ ieps_parked: '80.0000' }]);
+    expect(await queryReceivedIepsParkedByBill(ENTITY, 'bill-a', client)).toBe('80.0000');
+    expect(mockQuery).not.toHaveBeenCalled();
+    expect(clientQuery).toHaveBeenCalledTimes(1);
+    const [text, values] = call(clientQuery);
+    expect(values).toEqual([ENTITY, 'bill-a', 'ieps_pendiente_acreditar']);
+    expect(folded(text)).toBe(
+      'SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::text AS ieps_parked ' +
+        FROM_ROLES +
+        "WHERE je.entity_id = $1 AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL AND ar.role = $3 " +
+        "AND ((je.source_type = 'bill' AND je.source_id = $2) OR je.source_id IN (SELECT j2.id FROM journal_entries j2 " +
+        "WHERE j2.entity_id = $1 AND j2.source_type = 'bill' AND j2.source_id = $2))"
+    );
+    expect(String(text)).not.toContain(COUNTED_BY_E1_2);
+  });
+
+  it('received parked reads through the pool without a client, and no row is 0', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [] });
+    expect(await queryReceivedIepsParkedByBill(ENTITY, 'bill-a')).toBe('0');
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+    expect(params(0)).toEqual([ENTITY, 'bill-a', 'ieps_pendiente_acreditar']);
+  });
 });
 
 // MNE-001-621 · the bank reconciliation's book balance (saldoDeLibros) and
@@ -2014,7 +2054,10 @@ describe('ageing', () => {
     expect((await getAgedPayables(ENTITY, { asOfDate: '2026-08-31', reconstruct: true })).balance_basis).toBe('as_of_date');
     expect((await getAgedPayables(ENTITY, { asOfDate: '2026-08-31' })).balance_basis).toBe('current');
     expect(sql(1)).toMatch(/i\.status IN \('sent', 'viewed', 'partially_paid', 'overdue'\) AND i\.amount_due > 0/);
-    expect(sql(3)).toMatch(/b\.status IN \('approved', 'posted', 'partially_paid'\)\s+AND b\.amount_due > 0/);
+    // Each payables report reads its bills, then the balances in the entity's favour of the same day (MNE-001-898).
+    expect(sql(3)).toMatch(/vp\.payment_date <= \$3::date/);
+    expect(sql(4)).toMatch(/b\.status IN \('approved', 'posted', 'partially_paid'\)\s+AND b\.amount_due > 0/);
+    expect(sql(5)).toMatch(/AND vp\.status = 'completed' AND/);
   });
 
   // MNE-001-647 (#596). MXN 1 000 + 2 000 and USD 3 000 at 17.50 (book
@@ -2079,12 +2122,14 @@ describe('ageing', () => {
         { currency_code: 'MXN', amount_due: '1160.0000', book_amount_due: '1160.0000' },
         { currency_code: 'MXN', amount_due: '2900.0000', book_amount_due: '2900.0000' },
       ],
-    });
+    }).mockResolvedValueOnce({ rows: [{ credit_number: 'VCR-1', amount_left: '116.0000' }, { credit_number: 'VCR-2', amount_left: '0.4000' }] });
     const aging = await getAgedPayables(ENTITY, { asOfDate: '2026-08-25' });
     expect(aging.totals_by_currency).toEqual([
       { currency_code: 'MXN', documents: 2, amount_due: '4060.0000', book_amount_due: '4060.0000' },
     ]);
+    // MNE-001-898: what a vendor owes the entity is a figure of its own, never off what is due.
     expect(aging.total_book_amount_due).toBe('4060.0000');
+    expect(aging.total_vendor_credits).toBe('116.4000');
   });
 });
 

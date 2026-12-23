@@ -12,6 +12,7 @@ import { reopenPolicy, resolvePolicy, seedPolicies } from '../../src/services/po
 import { recordVendorPayment } from '../../src/services/payments/payment-service.js';
 import { exigirPar, fijarTipo } from '../../src/services/fx/rate-service.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
+import { anotherFirmRecords } from './helpers/another-firms-rates.js';
 import { PreRegistrationService } from '../../src/services/xml-ingestion/pre-registration-service.js';
 import { getClassificationTrail } from '../../src/services/xml-ingestion/cfdi-query-service.js';
 import { approveDraft, canonicalDraftHash, createDraft, getDraft, type Reviewer } from '../../src/ai/draft-service.js';
@@ -59,7 +60,7 @@ function cfdi(currency: 'USD' | 'MXN' | 'USD, no rate' = 'USD', small?: { rate: 
     .replace('UUID="11A1A1A1-0001-4A01-8A01-A1A1A1A1A001"', `UUID="${uuidv4().toUpperCase()}"`);
 }
 
-// The published-rate case writes a DOF rate, and `exchange_rates` is global: it is returned as it was found.
+// The published-rate case writes a DOF rate, and `exchange_rates` is shared by the whole run: it is returned as it was found.
 apartarCatalogos('exchange_rates');
 
 let f: Fixture;
@@ -421,6 +422,8 @@ describe('received_cfdi_exchange_rate = published_rate: the rate of fuente_tipo_
   beforeAll(() => answer('published_rate'));
 
   it('with no published rate for 10 Aug it waits naming `fx rate set`; with 18.40 it posts 18,400.00 / 2,944.00 / 21,344.00', async () => {
+    // Another firm recorded that day (MNE-001-656): this one still waits for its own.
+    await anotherFirmRecords(['2026-08-10']);
     const doc = await upload(cfdi());
     const before = await written();
     const refused = (await service.processToAccounting(await rowOf(doc.id), f.userId).catch((e: unknown) => e)) as Error;

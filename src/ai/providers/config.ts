@@ -8,7 +8,7 @@ import { REASONING_EFFORT_LEVELS } from './types.js';
 import { RenewingHelperKey, runCredentialHelper, runCredentialHelperSync } from './credential-helper.js';
 import { approvalMaterial, isApproved, isApprovedAsync, recordApprovals, type ApprovalKind } from './project-approvals.js';
 import type { ProviderProfile, ResolvedProfile, VentanaContexto } from './types.js';
-import { languageOfLocale, resolveLocale, type Locale } from '../../i18n/locale.js';
+import { languageOfLocale, resolveLocale, type EntityLocale, type Locale } from '../../i18n/locale.js';
 import { parseForClient } from '../../utils/zod-client-errors.js';
 
 // ============================================================
@@ -1956,8 +1956,11 @@ export function compactacionParaPerfil(
 export type AgentLanguage = 'en' | 'es';
 
 /**
- * Language the AGENT answers in. CLI/UI text is always English; Spanish
- * command aliases exist regardless. Default 'es' (Mexican accounting firms).
+ * Language the AGENT answers in, and the CLI prints in. `entity` is the entity
+ * in context, required so that no caller forgets it (#655): the agent and the
+ * chat banner pass the session's (`entityRungOf`), `status` the CLI's
+ * (`cachedEntityLocale`). It decides when the person chose nothing; `null`
+ * leaves the system default.
  *
  * DESDE I6 NO LEE NI EL ENTORNO NI EL ARCHIVO: los delega en
  * `src/i18n/locale.ts`, que es el único lector de `MNEMOSINE_LANG` en `src/`.
@@ -1972,8 +1975,8 @@ export type AgentLanguage = 'en' | 'es';
  * inservible sigue avisando y cayendo al archivo, y la clave `language` del
  * archivo conserva su precedencia de siempre (proyecto antes que usuario).
  */
-export function resolveLanguage(cwd = process.cwd()): AgentLanguage {
-  return languageOfLocale(resolveLocale({ cwd }));
+export function resolveLanguage(entity: EntityLocale | null, cwd = process.cwd()): AgentLanguage {
+  return languageOfLocale(resolveLocale({ cwd, entityLocale: entity }));
 }
 
 /**
@@ -2101,7 +2104,7 @@ export interface UserLocaleRemoval {
 /**
  * Remove the USER's own language choice from `~/.mnemosine/config.json`, so
  * the next rung of `describeLocale` decides again (MNE-001-469 · #653): the
- * folder's file, the entity's language once a caller passes it (#655), or the
+ * folder's file, the language of the entity in context (#655), or the
  * default. It is the way back from `setUserLocale`.
  *
  * Both keys go. `locale` is what `mnemosine lang` writes; `language` is what it

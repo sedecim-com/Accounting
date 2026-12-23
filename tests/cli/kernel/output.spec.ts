@@ -107,6 +107,13 @@ describe('formats', () => {
     expect(s.stdoutText).toContain('"dijo ""hola"""');
   });
 
+  it.each(['csv', 'tsv'] as const)('%s writes text that opens a formula as text, and a negative amount as a number', (format) => {
+    const s = sink();
+    render([{ name: '=1+1', amount: '-21000.0000', net: -5 }], { format, stdout: s.stdout, stderr: s.stderr });
+    const separator = format === 'csv' ? ',' : '\t';
+    expect(s.stdoutText.trim().split('\n')[1].split(separator)).toEqual([`"'=1+1"`, '-21000.0000', '-5']);
+  });
+
   it('markdown escapes pipes so the table still renders', () => {
     const s = sink();
     render([{ flags: '--format <csv|json>' }], { format: 'md', stdout: s.stdout, stderr: s.stderr });

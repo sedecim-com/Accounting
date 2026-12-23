@@ -34,7 +34,7 @@ let f: Fixture;
 const PAID_ON = '2026-08-15';
 
 // Paying in dollars with an explicit rate may write `exchange_rates`, which is
-// global: it is put back as it was (helpers/catalogos-globales.ts).
+// shared by the whole run: it is put back as it was (helpers/catalogos-globales.ts).
 apartarCatalogos('exchange_rates');
 
 beforeAll(async () => {

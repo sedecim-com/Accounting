@@ -9,6 +9,7 @@ import {
   planIvaProrationClose,
   type IvaProrationClosePlan,
 } from '../src/services/fiscal/iva-proration-close.js';
+import { logOperatorError } from '../src/utils/safe-error-log.js';
 
 // ============================================================
 // Command-line wrapper over services/fiscal/iva-proration-close (decision
@@ -67,7 +68,7 @@ main()
       process.exitCode = 5;
       return;
     }
-    console.error(e);
+    logOperatorError(e);
     process.exitCode = 1;
   })
   .finally(async () => {

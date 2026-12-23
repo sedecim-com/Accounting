@@ -3,7 +3,7 @@ import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
 import { classifyXml, type Classification, type ProposedLine, type SubstitutedBill } from './cfdi-classifier.js';
 import type { AccountRole } from './cfdi-taxonomy.js';
-import { NO_ELIGIBLE_SUGGESTION, pickLineAccount } from './expense-line-account.js';
+import { FIXED_ASSET_ACCOUNT_SQL, NO_ELIGIBLE_SUGGESTION, pickLineAccount } from './expense-line-account.js';
 import type { ErrorMessageKey } from '../../utils/errors.js';
 import type { BorderRegionDeclaration } from '../jurisdiction/border-region.js';
 import { spreadTaxOverLines } from '../accounting/purchase-tax-cost.js';
@@ -66,6 +66,9 @@ const OPENED_BY_LINE = new Set<AccountRole>([...ROLES_DE_GASTO].filter((role) =>
  * vendor's coding of an expense, 6100) takes the account of the role: the
  * answer says the purchase is an asset, and its amount lands where the role
  * says. A line coded to any other account keeps it, and MNE-001-906 judges it.
+ * MNE-001-1191: a purchase answered as a fixed asset and coded to another
+ * fixed-asset account (1220 computer equipment, next to the role's 1210) is
+ * where the answer says, only finer.
  */
 const OFF_EXPENSE = new Set<AccountRole>(['gasto_anticipado', 'inventario', 'activo_fijo']);
 
@@ -104,6 +107,11 @@ export interface RenglonDocumento {
   discount?: number;
   /** MNE-001-1056: the concept's own VAT (002 transfers); only an expense line that carries the VAT reads it. */
   vat?: number;
+  /**
+   * MNE-001-494: the concept's own IEPS (003 transfers); only an expense line that carries the IEPS
+   * as cost reads it. When no line states one, the IEPS is shared by amount.
+   */
+  ieps?: number;
   account_id?: string | null;
   suggested_account_id?: string | null;
   cost_center_id?: string;
@@ -146,12 +154,15 @@ export interface PlanDeAsiento {
    * MNE-001-906: the expense roles this plan opened into the document's lines
    * with at least one line coded to an account other than the role's own, and
    * that account's code. The amount of such a role does not land on its account.
+   * For a purchase answered as a fixed asset, another fixed-asset account does
+   * not count (MNE-001-1191).
    */
   openedOffRoleAccount?: Partial<Record<AccountRole, string>>;
   /**
    * MNE-001-1001: the document lines this plan moved off their expense account
    * onto the account of a balance-sheet role, with that account's id. The door
    * writes the bill's lines the same way, since a credit note reverses them.
+   * MNE-001-1191: and those of an expense posted whole on the account of its role.
    */
   movedToRoleAccount?: Array<{ line_number: number; account_id: string }>;
   /**
@@ -229,6 +240,16 @@ async function expenseAccounts(entityId: string, ids: string[], outsideCostOfSal
   return new Set(r.rows.map((x) => x.id));
 }
 
+/** The ids among `ids` of the entity's fixed-asset accounts. */
+async function fixedAssetAccounts(entityId: string, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const r = await query<{ id: string }>(
+    `SELECT a.id FROM accounts a WHERE a.entity_id = $1 AND a.id = ANY($2::uuid[]) AND ${FIXED_ASSET_ACCOUNT_SQL}`,
+    [entityId, [...new Set(ids)]]
+  );
+  return new Set(r.rows.map((x) => x.id));
+}
+
 export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento> {
   const clasificacion = await classifyXml(opts.xml, {
     entityId: opts.entityId,
@@ -280,7 +301,14 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
   const vatShares = vatInCost.greaterThan(0) && conceptBases.reduce((s, i) => s.plus(i), new Decimal(0)).greaterThan(0)
     ? spreadTaxOverLines(conceptBases, vatInCost, 2, opts.referencia, opts.renglones.map((r) => r.vat ?? 0))
     : null;
-  const conceptAmounts = conceptBases.map((i, k) => (vatShares ? i.plus(vatShares[k]) : i));
+  // MNE-001-494: the IEPS an expense line carries as cost (the panel's IEPS treatment) rides the same way,
+  // by each concept's own IEPS, by amount only when no concept states one.
+  const iepsInCost = lineasGasto.reduce((s, l) => s.plus(l.iepsInCost ?? 0), new Decimal(0));
+  const iepsShares = iepsInCost.greaterThan(0) && conceptBases.reduce((s, i) => s.plus(i), new Decimal(0)).greaterThan(0)
+    ? spreadTaxOverLines(conceptBases, iepsInCost, 2, opts.referencia, opts.renglones.map((r) => r.ieps ?? 0))
+    : null;
+  const conceptAmounts = conceptBases.map((i, k) =>
+    i.plus(vatShares ? vatShares[k] : 0).plus(iepsShares ? iepsShares[k] : 0));
   let running = new Decimal(0);
   const lineAmounts = conceptAmounts.map((amount) => {
     if (!share) return amount;
@@ -384,7 +412,9 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
           ? await expenseAccounts(opts.entityId, coded, propuesta.role === COST_OF_SALES)
           : new Set<string>();
       const accounts = coded.map((a) => (expense.has(a) ? (roleAccount as string) : a));
-      if (propuesta.accountCode && accounts.some((a) => a !== roleAccount)) {
+      const elsewhere = accounts.filter((a) => a !== roleAccount);
+      const finer = propuesta.role === 'activo_fijo' ? await fixedAssetAccounts(opts.entityId, elsewhere) : new Set<string>();
+      if (propuesta.accountCode && elsewhere.some((a) => !finer.has(a))) {
         openedOffRoleAccount[propuesta.role] = propuesta.accountCode;
       }
       for (const [i, r] of opts.renglones.entries()) {
@@ -406,6 +436,18 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
       continue;
     }
     lineas.push(linea);
+  }
+
+  // MNE-001-1191: an expense posted whole is on one account, whatever its lines were coded to. A split
+  // meal has two, and its lines say the deductible part's, as when that part is opened by line.
+  if (desglose === 'generica') {
+    const whole = clasificacion.lines.filter((l) => ROLES_DE_GASTO.has(l.role));
+    const codes = new Set((lineasGasto.length > 0 ? lineasGasto : whole).map((l) => l.accountCode));
+    const [code] = codes;
+    const account = codes.size === 1 && code ? porCodigo.get(code) : undefined;
+    for (const r of account ? opts.renglones : []) {
+      if (cuentaDe(r) !== account) movedToRoleAccount.push({ line_number: r.line_number, account_id: account as string });
+    }
   }
 
   return {

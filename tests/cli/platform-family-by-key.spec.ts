@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it, expect, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Command } from 'commander';
@@ -55,6 +55,9 @@ import { type CliError } from '../../src/cli/kernel/index.js';
 import { riskOf, resetDeclarations } from '../../src/cli/kernel/risk.js';
 import * as service from '../../src/services/backup/backup-service.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
+import { readBackupKey } from '../../src/services/backup/backup-key.js';
+import { writeSealedFile } from '../../src/services/backup/sealed-file.js';
+import { useThrowawayBackupKey, type BackupKeyForTests } from '../helpers/backup-key.js';
 import type { ResultadoExportacion } from '../../src/services/backup/exportacion-inquilino.js';
 
 const PALETTE = {
@@ -91,7 +94,8 @@ const DUMP = '/var/backups/mnemosine-20261120.dump';
 
 function dumpManifest(tenants: number) {
   return {
-    formato: 1, creado: '2026-11-20T10:00:00Z', alcance: { tipo: 'instalacion-completa', inquilinos: tenants },
+    formato: 2, encryption: { algorithm: 'AES-256-GCM (mnemosine-sealed-file:v1)', keyId: '0123456789abcdef' },
+    creado: '2026-11-20T10:00:00Z', alcance: { tipo: 'instalacion-completa', inquilinos: tenants },
     esquema: { ultimaMigracion: '335_x', migracionesAplicadas: 335 }, base: 'mnemosine_dev',
     archivo: 'mnemosine-20261120.dump', bytes: 12 * MB, sha256: 'abc', noIncluye: [],
   };
@@ -118,12 +122,18 @@ describe('I8.6 · backup create speaks by key', () => {
     const r = await cli(['create']);
     expect(r.out).toContain('✔ mnemosine-20261120.dump (12.0 MB · schema 335_x)\n');
     expect(r.out).toContain('  manifest: mnemosine-20261120.dump.manifiesto.json\n');
+    // Before anything else (MNE-001-653): without that key there is no backup.
+    expect(r.err.startsWith(
+      '  It opens only with the key 0123456789abcdef. If you lose that key, you lose this backup: ' +
+        'keep its copies off this machine and apart from the backups.\n'
+    )).toBe(true);
     expect(r.err).toContain('  It holds the UNREDACTED data of 2 tenants: it is the whole installation, not one firm.\n');
     expect(r.err).toContain('  For the archive of one only: `mnemosine backup export --tenant <id>`.\n');
     expect(r.err).toContain('  And it does NOT include the cryptographic material:\n');
     expect(r.err).toContain(
-      '  the vault key and ENCRYPTION_KEY live outside the database. Without them, after a restore the fiscal ' +
-        'credentials and the bank data are unreadable. Back them up separately.\n'
+      '  the vault (its folder and its key file, or the secrets manager) and ENCRYPTION_KEY live outside the database. ' +
+        'After a restore, without the vault the stored credentials cannot be used, and without ENCRYPTION_KEY the bank ' +
+        'data is unreadable. Copy the vault folder with each backup and keep both keys apart from it.\n'
     );
     expect(r.err).toContain('  And an untested backup is not a backup: `mnemosine backup verify <file> --restore`.\n');
   });
@@ -136,12 +146,14 @@ describe('I8.6 · backup create speaks by key', () => {
     const r = await cli(['create']);
     expect(r.out).toContain('(12.0 MB · esquema 335_x)');
     expect(r.out).toContain('  manifiesto: mnemosine-20261120.dump.manifiesto.json');
+    expect(r.err).toContain('Sólo se abre con la llave 0123456789abcdef. Si pierdes esa llave, pierdes este respaldo');
     expect(r.err).toContain('Contiene los datos SIN REDACTAR de 1 inquilino: es la instalación entera, no un despacho.');
   });
 
   it('--json writes the row and no prose', async () => {
     const r = await cli(['create', '--json']);
     expect(r.out).toContain('"inquilinos"');
+    expect(r.out).toContain('"keyId": "0123456789abcdef"');
     expect(r.out).not.toContain('UNREDACTED');
     expect(r.err).toBe('');
   });
@@ -152,9 +164,11 @@ describe('I8.6 · backup export speaks by key', () => {
     ({
       archivo: '/var/backups/demo-20261120.exportacion.ndjson',
       manifiestoEn: '/var/backups/demo-20261120.exportacion.ndjson.manifiesto.json',
+      owner: { tenant: 'Demo Respaldo SA', entity: 'Demo Hermana SA' },
       manifiesto: {
-        formato: 1, tipo: 'exportacion-logica', restaurable: false, creado: '2026-11-20T10:00:00Z',
-        alcance: { tipo: 'entidad', tenantId: 't1', tenantNombre: 'Demo Respaldo SA', entityId: 'e1', entityNombre: 'Demo Hermana SA' },
+        formato: 2, tipo: 'exportacion-logica', restaurable: false, creado: '2026-11-20T10:00:00Z',
+        encryption: { algorithm: 'AES-256-GCM (mnemosine-sealed-file:v1)', keyId: '0123456789abcdef' },
+        alcance: { tipo: 'entidad', tenantId: 't1', entityId: 'e1' },
         esquema: { ultimaMigracion: '335_x', migracionesAplicadas: 335 }, base: 'mnemosine_dev',
         archivo: 'demo-20261120.exportacion.ndjson', bytes: MB / 2, sha256: 'abc',
         leidoComo: { rol: 'mnemosine_app', sujetoARls: true, aislamiento: 'REPEATABLE READ' },
@@ -177,6 +191,9 @@ describe('I8.6 · backup export speaks by key', () => {
     expect(r.out).toContain('  scope: entidad — Demo Hermana SA (entity of Demo Respaldo SA)\n');
     expect(r.out).toContain('  read as mnemosine_app, subject to RLS, in a single REPEATABLE READ snapshot\n');
     expect(r.out).toContain('  manifest: demo-20261120.exportacion.ndjson.manifiesto.json\n');
+    expect(r.err.startsWith(
+      '  It opens only with the key 0123456789abcdef, using `mnemosine backup decrypt`. If you lose that key, this file cannot be read.\n'
+    )).toBe(true);
     expect(r.err).toContain('  This is an EXPORT, not a backup: there is no tested way back.\n');
     expect(r.err).toContain('  For disaster recovery: `mnemosine backup create` + `backup restore`.\n');
     expect(r.err).toContain('  3 scoped tables are left outside this scope; the manifest names them one by one.\n');
@@ -188,11 +205,55 @@ describe('I8.6 · backup export speaks by key', () => {
     const r = exportReport(exported(1), PALETTE);
     expect(r.out).toContain('(0.5 MB · 1 fila · 2 tablas)');
     expect(r.out).toContain('  alcance: entidad — Demo Hermana SA (entidad de Demo Respaldo SA)');
+    expect(r.err).toContain('Sólo se abre con la llave 0123456789abcdef, usando `mnemosine backup decrypt`.');
     expect(r.err).toContain('1 tabla acotada queda fuera de este alcance;');
   });
 
   it('with no table out of scope there is no such line', () => {
     expect(exportReport(exported(0), PALETTE).err).not.toContain('outside this scope');
+  });
+});
+
+describe('I8.6 · backup decrypt speaks by key', () => {
+  let dir: string;
+  let mine: BackupKeyForTests;
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'mne-654-'));
+    mine = useThrowawayBackupKey();
+    const key = readBackupKey(dir, { key: 'backup.key.unset' });
+    async function* source(): AsyncGenerator<Buffer> { yield Buffer.from('{"t":"a"}\n'); }
+    await writeSealedFile({ target: join(dir, 'x.exportacion.ndjson'), content: 'export', key, source: source() });
+    key.wipe();
+  });
+  afterEach(() => { mine.restore(); rmSync(dir, { recursive: true, force: true }); });
+
+  it('writes the file and says what the copy is, in both languages', async () => {
+    const r = await cli(['decrypt', join(dir, 'x.exportacion.ndjson'), '--output', join(dir, 'en')]);
+    expect(r.errs).toEqual([]);
+    expect(r.out).toBe(`✔ The export was written to ${join(dir, 'en')} (0.0 MB)\n`);
+    expect(r.err).toBe(
+      "  This copy is not encrypted and holds the firm's unredacted data: keep it somewhere safe, and delete it when you are done.\n"
+    );
+    expect(readFileSync(join(dir, 'en'), 'utf8')).toBe('{"t":"a"}\n');
+    setLanguage('es');
+    const es = await cli(['decrypt', join(dir, 'x.exportacion.ndjson'), '--output', join(dir, 'es')]);
+    expect(es.out).toContain('La exportación quedó en');
+    expect(es.err).toContain('Esta copia no está cifrada');
+  });
+
+  it('--json writes the row and no prose, and a refusal ends in an error', async () => {
+    const r = await cli(['decrypt', join(dir, 'x.exportacion.ndjson'), '--output', join(dir, 'j'), '--json']);
+    expect(r.out).toContain(`"keyId": "${mine.keyId}"`);
+    expect(r.err).toBe('');
+    const again = await cli(['decrypt', join(dir, 'x.exportacion.ndjson'), '--output', join(dir, 'j')]);
+    expect((again.errs[0] as Error).message).toContain('already exists');
+    expect(again.codes[0]).not.toBe(0);
+  });
+
+  it('is not for the agent, and runs on this machine without a database', async () => {
+    const { program } = await cli(['decrypt', join(dir, 'x.exportacion.ndjson'), '--output', join(dir, 'a')]);
+    const leaf = program.commands[0].commands.find((c) => c.name() === 'decrypt')!;
+    expect(riskOf(leaf)).toMatchObject({ risk: 'escritura', agent: false, remote: 'local-only', fileOutputs: ['output'] });
   });
 });
 
@@ -210,7 +271,8 @@ describe('I8.6 · backup list and the plain verify, over a directory', () => {
         verificacion: { fecha: '2026-11-19T11:00:00Z', restauro: true, hallazgos: 0, detalle: '' },
       })
     );
-    writeFileSync(join(dir, 'b-20261118.dump'), 'dump b');
+    // A sealed file (MNE-001-653) is told by how it starts; the others are not sealed.
+    writeFileSync(join(dir, 'b-20261118.dump'), `MNEMOSINE-SEALED-FILE-V1\n\x01${'k'.repeat(60)}`);
     writeFileSync(join(dir, 'd-20261116.dump'), 'dump d');
     writeFileSync(
       join(dir, 'd-20261116.dump.manifiesto.json'),
@@ -225,8 +287,26 @@ describe('I8.6 · backup list and the plain verify, over a directory', () => {
         esquema: { ultimaMigracion: '335_x', migracionesAplicadas: 335 }, bytes: 8, sha256: sha('export c'),
       })
     );
+    // One of today: sealed, and its manifest has ids where the older one has names.
+    const today = `MNEMOSINE-SEALED-FILE-V1\n\x02${'k'.repeat(60)}`;
+    writeFileSync(join(dir, 'e-20261115.exportacion.ndjson'), today);
+    writeFileSync(
+      join(dir, 'e-20261115.exportacion.ndjson.manifiesto.json'),
+      JSON.stringify({
+        formato: 2, tipo: 'exportacion-logica', restaurable: false, creado: '2026-11-15T10:00:00Z',
+        alcance: { tipo: 'entidad', tenantId: 't1', entityId: 'e1' },
+        esquema: { ultimaMigracion: '335_x', migracionesAplicadas: 335 }, bytes: 8, sha256: sha(today),
+      })
+    );
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('an export is listed by name or by id, and says whether it is encrypted', async () => {
+    const r = await cli(['list', '--target', dir]);
+    const row = (file: string) => r.out.split('\n').find((line) => line.includes(file));
+    expect(row('c-20261117')).toMatch(/inquilino: Demo Respaldo SA .*readable/);
+    expect(row('e-20261115')).toMatch(/entidad: e1 .*encrypted/);
+  });
 
   it('a status filter and a scope filter are usage errors, in both languages', async () => {
     const status = (await cli(['list', '--target', dir, '--status', 'ok'])).errs[0] as CliError;
@@ -245,6 +325,9 @@ describe('I8.6 · backup list and the plain verify, over a directory', () => {
     expect(r.out).toContain('never');
     expect(r.out).toContain('n/a (export, not restorable)');
     expect(r.out).toContain('yes');
+    const encryption = (file: string) => r.out.split('\n').find((line) => line.includes(file));
+    expect(encryption('b-20261118.dump')).toContain('encrypted');
+    expect(encryption('a-20261119.dump')).toContain('readable');
   });
 
   it('the table speaks Spanish under es-MX', async () => {
@@ -256,6 +339,8 @@ describe('I8.6 · backup list and the plain verify, over a directory', () => {
     expect(r.out).toContain('nunca');
     expect(r.out).toContain('n/a (exportación, no restaurable)');
     expect(r.out).toContain('sí');
+    expect(r.out).toContain('cifrado');
+    expect(r.out).toContain('en claro');
     expect(r.out).not.toContain('(no manifest)');
   });
 
@@ -279,7 +364,9 @@ describe('I8.6 · backup list and the plain verify, over a directory', () => {
     const r = await cli(['verify', join(dir, 'a-20261119.dump')]);
     expect(r.out).toBe('✔ hash and manifest match · schema 335_x\n');
     expect(r.err).toBe(
-      '  This does NOT prove the backup restores. An untested backup is not a backup: run it again with --restore.\n'
+      '  This file was made before backups were sealed: whoever has it can read it. Keep it somewhere safe, ' +
+        'and delete it once you have a tested new one.\n' +
+        '  This does NOT prove the backup restores. An untested backup is not a backup: run it again with --restore.\n'
     );
   });
 
@@ -298,28 +385,38 @@ describe('I8.6 · backup verify --restore speaks by key', () => {
 
   it('says it restored, what it checked and that the hash does not match', async () => {
     vi.mocked(service.verificarRespaldo).mockResolvedValue({
-      archivo: DUMP, restauro: true, integro: false, hallazgos: [finding, finding], entidadesRevisadas: 1, detalle: 'x',
+      archivo: DUMP, restauro: true, integro: false, hallazgos: [finding, finding], entidadesRevisadas: 1, detalle: 'x', sealed: true,
     });
     const r = await cli(['verify', DUMP, '--restore']);
     expect(r.out).toContain('✔ restored into a throwaway database · 1 entity checked · 2 findings\n');
     expect(r.out).toContain('  ✘ the hash does NOT match the manifest\n');
+    expect(r.err).toBe('');
   });
 
   it('a dump that did not restore, in Spanish', async () => {
     vi.mocked(service.verificarRespaldo).mockResolvedValue({
-      archivo: DUMP, restauro: false, integro: true, hallazgos: [finding], entidadesRevisadas: 2, detalle: 'x',
+      archivo: DUMP, restauro: false, integro: true, hallazgos: [finding], entidadesRevisadas: 2, detalle: 'x', sealed: false,
     });
     setLanguage('es');
     const r = await cli(['verify', DUMP, '--restore']);
     expect(r.out).toContain('✘ NO restauró · 2 entidades revisadas · 1 hallazgo\n');
+    expect(r.err).toContain('Este archivo se hizo antes de que los respaldos se cifraran');
   });
 });
 
 describe('I8.6 · backup restore speaks by key', () => {
   const RESTORE = ['restore', 'x.dump', '--target', 'restored_db'];
+  const RESTORED: service.ResultadoRestauracion = {
+    archivo: '/backups/x.dump', destino: 'restored_db', creada: true, restoredAs: 'backup_role', sealed: true,
+    textOrder: { fromDump: true, source: "ENCODING = 'UTF8' LOCALE = 'en_US.UTF-8'", refusal: null, collation: 'en_US.UTF-8' },
+    nextSteps: [
+      { step: 'owner', run: 'psql -d restored_db' },
+      { step: 'env', run: null, variables: ['DATABASE_URL', 'MIGRATION_DATABASE_URL'] },
+    ],
+  };
 
   beforeEach(() => {
-    vi.mocked(service.restaurarRespaldo).mockClear().mockResolvedValue({ archivo: 'x.dump', destino: 'restored_db', creada: true });
+    vi.mocked(service.restaurarRespaldo).mockClear().mockResolvedValue(RESTORED);
   });
 
   it('the dry run says what it would do, in both languages', async () => {
@@ -369,13 +466,49 @@ describe('I8.6 · backup restore speaks by key', () => {
     }
   });
 
-  it('a done restore says where, and what is still the operator’s to do', async () => {
+  it('a done restore says where, how it sorts text, and what is left before using it', async () => {
     const r = await cli([...RESTORE, '--yes']);
     expect(r.out).toBe(
       '✔ restored into the database restored_db\n' +
+        "  Text is stored and sorted as in the database it came from: ENCODING = 'UTF8' LOCALE = 'en_US.UTF-8'\n" +
         '  The previous database is still intact: pointing the application at the new one is a separate act.\n' +
-        '  Check it first: mnemosine backup verify x.dump --restore\n'
+        '  Check it first: mnemosine backup verify x.dump --restore\n' +
+        '  restored_db is NOT READY TO USE yet. What is left, in this order, from the program folder; ' +
+        'run psql as the PostgreSQL administrator (sudo -u postgres psql):\n' +
+        '  1. Hand over to mnemosine_owner what backup_role created.\n' +
+        'psql -d restored_db\n' +
+        '  2. With the program stopped, name restored_db in these variables of .env: DATABASE_URL, MIGRATION_DATABASE_URL.\n'
     );
+    setLanguage('es');
+    expect((await cli([...RESTORE, '--yes'])).out).toContain('  restored_db AÚN NO ESTÁ LISTA PARA USARSE. ');
+  });
+
+  it('says when the text order is not the one of the source, and why', async () => {
+    const source = "LOCALE = 'en_US.UTF-8'";
+    vi.mocked(service.restaurarRespaldo).mockResolvedValue({
+      ...RESTORED, textOrder: { fromDump: false, source, refusal: 'invalid locale name', collation: 'C.UTF-8' },
+    });
+    expect((await cli([...RESTORE, '--yes'])).out).toContain(
+      `  This server has no text order like that of the source (${source}), so the new database sorts as C.UTF-8. ` +
+        'PostgreSQL said: invalid locale name\n'
+    );
+    vi.mocked(service.restaurarRespaldo).mockResolvedValue({
+      ...RESTORED, textOrder: { fromDump: false, source: '', refusal: null, collation: 'C.UTF-8' },
+    });
+    expect((await cli([...RESTORE, '--yes'])).out).toContain('  The file does not say how its source sorted text: the new database sorts as C.UTF-8.\n');
+  });
+
+  it('a file made before backups were sealed restores with a notice', async () => {
+    expect((await cli([...RESTORE, '--yes'])).err).toBe('');
+    vi.mocked(service.restaurarRespaldo).mockResolvedValue({ ...RESTORED, sealed: false });
+    const r = await cli([...RESTORE, '--yes']);
+    expect(r.out).toContain('✔ restored into the database restored_db\n');
+    expect(r.err).toMatch(/^ {2}This file was made before backups were sealed/);
+  });
+
+  it('--json carries the same facts as fields', async () => {
+    const r = await cli([...RESTORE, '--yes', '--json']);
+    expect(JSON.parse(r.out)).toMatchObject({ rows: [{ ...RESTORED, readyToUse: false }] });
   });
 
   it('a key it does not honour is refused with its reason', async () => {
@@ -539,7 +672,7 @@ describe('I8.6 · audit show speaks by key', () => {
 describe('I8.6 · ai stats speaks by key', () => {
   const summary = (partial: Record<string, unknown> = {}) => ({
     borradores_total: 12, decididos: 8, aprobados_humano: 4, aprobados_politica: 1, auto_posteados: 1,
-    rechazados: 2, pendientes: 4, tasa_intervencion_humana: '0.750', corridas_ingesta: 1,
+    rechazados: 2, system_rejected: 0, pendientes: 4, tasa_intervencion_humana: '0.750', corridas_ingesta: 1,
     borradores_de_ingesta: 1, costo_ingesta_usd: '0.02', costo_por_borrador_usd: '0.02',
     llamadas_con_duracion: 3, duracion_promedio_ms: 900, duracion_p95_ms: 1500,
     eventos: { sospecha: 1, nudge: 0, failover: 2 }, ...partial,
@@ -564,6 +697,16 @@ describe('I8.6 · ai stats speaks by key', () => {
     expect(r.err).toContain(
       'shadow: 5 verdicts over 1 day, 3 decided by a person, agreement 0.900 (turning "on" requires ≥7 days, ≥10 decided and ≥0.90)\n'
     );
+  });
+
+  // MNE-001-293: what no person decided is said apart, or the line would not add up.
+  it('a draft the system rejected is named apart from the ones a person rejected', async () => {
+    statsOf({ decididos: 9, system_rejected: 1 });
+    expect((await aiStats()).err).toContain(
+      '(4 approved + 2 rejected of 9 decided; 1 by policy, 1 auto-posted, 1 rejected by the system)\n'
+    );
+    setLanguage('es');
+    expect((await aiStats()).err).toContain('1 por política, 1 auto-posteados, 1 rechazado por el sistema)\n');
   });
 
   it('an ingest with no price says the cost cannot be estimated', async () => {

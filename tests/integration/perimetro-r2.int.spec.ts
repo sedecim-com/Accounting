@@ -58,7 +58,7 @@ describe('contrapartes por id: la frontera vive en el SQL', () => {
 
 describe('webhooks: acotados por inquilino y con la URL vigilada', () => {
   it('conocer el UUID de un webhook ajeno no lo borra', async () => {
-    const wh = await createWebhook(a.tenantId, 'https://hooks.example.com/r2', ['invoice.paid']);
+    const wh = await createWebhook(a.tenantId, 'https://hooks.example.com/r2', ['payroll.run.paid']);
     expect(wh.secret).toBeTruthy(); // el 201 es la única vez que viaja
     expect(await deleteWebhook(wh.id, b.tenantId)).toBe(false);
     expect(await deleteWebhook(wh.id, a.tenantId)).toBe(true);
@@ -66,12 +66,12 @@ describe('webhooks: acotados por inquilino y con la URL vigilada', () => {
 
   it('una URL que apunta adentro se rechaza al crear', async () => {
     await expect(
-      createWebhook(a.tenantId, 'http://169.254.169.254/latest/meta-data/', ['invoice.paid'])
+      createWebhook(a.tenantId, 'http://169.254.169.254/latest/meta-data/', ['payroll.run.paid'])
     ).rejects.toThrow(ValidationError);
   });
 
   it('el listado no trae el secreto', async () => {
-    const wh = await createWebhook(a.tenantId, 'https://hooks.example.com/r2-lista', ['invoice.paid']);
+    const wh = await createWebhook(a.tenantId, 'https://hooks.example.com/r2-lista', ['payroll.run.paid']);
     const listado = await listWebhooks(a.tenantId);
     const fila = listado.find((w) => w.id === wh.id)!;
     expect(fila).toBeTruthy();

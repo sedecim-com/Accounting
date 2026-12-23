@@ -251,7 +251,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE mnemosine_owner IN SCHEMA public
 DO $revocar$
 DECLARE
   -- REFERENCIA GLOBAL: no llevan inquilino porque no son de ningún inquilino
-  -- —tipos de cambio publicados por Banxico, catálogos del SAT, tarifas de
+  -- —catálogos del SAT, tarifas de
   -- ISR— más `migrations`, que dice qué versión de esquema se está auditando.
   -- El auditor las necesita para rehacer un cálculo, y no dicen nada de nadie.
   -- Es la única lista a mano de este archivo, y añadir aquí una tabla es
@@ -264,7 +264,7 @@ DECLARE
   -- para rehacer un cálculo: sin ella puede ver la cifra resultante y no la
   -- vigencia con la que se hizo, que es la mitad que se audita.
   referencia_global text[] := ARRAY[
-    'migrations', 'exchange_rates', 'tax_parameters', 'tax_tables',
+    'migrations', 'tax_parameters', 'tax_tables',
     'sat_codigos_agrupadores', 'legal_parameters'
   ];
   r record;

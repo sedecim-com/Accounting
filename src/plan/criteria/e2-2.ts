@@ -257,11 +257,15 @@ export const E2_2: Criterio[] = [
         archivo: 'src/api/rest/routes/reports.ts',
         de:
           '      net_income: report.net_income,\n' +
+          '      presentation: localizedPresentation(report.presentation, language),\n' +
+          '      ...localizedComprehensiveIncome(income, language),\n' +
           '      ...(report.closing ? { closing_entries: report.closing } : {}),\n' +
           '    },\n' +
           '    meta: { ...meta(req), language },',
         a:
           '      net_income: report.net_income,\n' +
+          '      presentation: localizedPresentation(report.presentation, language),\n' +
+          '      ...localizedComprehensiveIncome(income, language),\n' +
           '      ...(report.closing ? { closing_entries: report.closing } : {}),\n' +
           '    },\n' +
           '    meta: meta(req),',

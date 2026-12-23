@@ -3,8 +3,9 @@ import { v4 as uuidv4 } from 'uuid';
 import type pg from 'pg';
 import { breachOfEdge, breachMessage, coherenceCriterion } from './parent-child-coherence.js';
 import { query, withTransaction } from '../../database/connection.js';
-import { NotFoundError, ValidationError, ConflictError, ForbiddenError } from '../../utils/errors.js';
+import { NotFoundError, ValidationError, ConflictError, ForbiddenError, textIn } from '../../utils/errors.js';
 import { hasPermission } from '../../auth/roles.js';
+import type { TranslationKey } from '../../i18n/index.js';
 import { logger } from '../../utils/logger.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { getPolicy } from '../policy/policy-service.js';
@@ -20,8 +21,10 @@ import type {
   ResultadoValidacionAgrupador,
 } from './sat-agrupadores.js';
 import {
-  CASH_FLOW_ACTIVITIES, IVA_CREDIT_DESTINATIONS, type Account, type CashFlowActivity, type IvaCreditDestination,
+  CASH_FLOW_ACTIVITIES, IVA_CREDIT_DESTINATIONS, INCOME_STATEMENT_CATEGORIES, type Account, type CashFlowActivity,
+  type IncomeStatementCategory, type IvaCreditDestination,
 } from '../../types/index.js';
+import { CASH_FLOW_INTEREST, type CashFlowInterest } from '../../types/index.js';
 
 // ============================================================
 // CHART OF ACCOUNTS — domain service
@@ -498,7 +501,7 @@ export async function deactivateAccount(
   const balance = saldo.rows[0].balance;
   if (opts.enforceZeroBalance && Number(balance) !== 0) {
     throw new ValidationError(
-      `La cuenta tiene saldo vivo (${balance}): salda o reclasifica antes de archivar, o usa --force con razón.`
+      { key: 'error.VALIDATION_ERROR.account_archive_with_balance', params: { balance } }
     );
   }
 
@@ -588,11 +591,31 @@ export interface GovernanceFlags {
    */
   cash_flow_activity?: CashFlowActivity | null;
   /**
+   * MNE-001-870: `financing` presents the account in the financing result of
+   * the income statement; null clears it, back to its fs_category.
+   */
+  income_statement_category?: IncomeStatementCategory | null;
+  /**
    * Decision review #1516: which acts the expense on this account serves (LIVA
    * art. 5o. fr. V inc. a, b, c); null clears it, read as mixed.
    */
   iva_credit_destination?: IvaCreditDestination | null;
+  /**
+   * MNE-001-1172: interest `received` (an income account) or `paid` (an
+   * expense account); null clears it, back to net income.
+   */
+  cash_flow_interest?: CashFlowInterest | null;
 }
+
+/**
+ * MNE-001-1172: the one account type each interest mark goes on. Received
+ * interest is income and paid interest is expense; the other way round the
+ * statement would present it with the wrong sign in its section.
+ */
+const INTEREST_TYPE: Readonly<Record<CashFlowInterest, ReadonlySet<string>>> = {
+  received: new Set(['revenue']),
+  paid: new Set(['expense']),
+};
 
 /**
  * Decision review #1516: the account types a bill line posts to (an expense,
@@ -613,7 +636,9 @@ export async function assertEntityAdministrator(
   client: pg.PoolClient,
   userId: string,
   entityId: string,
-  code: string
+  code: string,
+  /** The refusal, by key: it names what only the administrator answers (`{code}` in it). */
+  refusal: TranslationKey = 'error.FORBIDDEN.account_iva_credit_destination_not_admin'
 ): Promise<void> {
   const { rows } = await client.query<{ permissions: unknown; entities: unknown }>(
     `SELECT permissions, accessible_entities AS entities FROM users
@@ -623,7 +648,7 @@ export async function assertEntityAdministrator(
   const granted = Array.isArray(rows[0]?.permissions) ? (rows[0].permissions as string[]) : [];
   const entities = Array.isArray(rows[0]?.entities) ? (rows[0].entities as string[]) : [];
   if (!hasPermission(granted, 'settings:manage') || !entities.includes(entityId)) {
-    throw new ForbiddenError({ key: 'error.FORBIDDEN.account_iva_credit_destination_not_admin', params: { code } });
+    throw new ForbiddenError({ key: refusal, params: { code } });
   }
 }
 
@@ -633,6 +658,9 @@ export async function assertEntityAdministrator(
  * contra-asset is a valuation that moves no cash; equity is financing already.
  */
 const ACTIVITY_TYPES: ReadonlySet<string> = new Set(['asset', 'liability', 'contra_liability']);
+
+/** MNE-001-870: the account types the income statement reads. */
+const INCOME_STATEMENT_TYPES: ReadonlySet<string> = new Set(['revenue', 'expense']);
 
 /** The account types a monetary item can be: the balance sheet's, assets and liabilities with their contras. */
 const MONETARY_TYPES: ReadonlySet<string> = new Set(['asset', 'liability', 'contra_asset', 'contra_liability']);
@@ -645,12 +673,13 @@ export async function setAccountGovernance(
 ): Promise<Account> {
   const keys = Object.keys(flags) as (keyof GovernanceFlags)[];
   if (keys.length === 0) {
-    throw new ValidationError(
-      'Ninguna bandera de gobierno dada. Una de: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, iva-credit.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.account_governance_no_flag' });
   }
   if (flags.currency_code != null && !/^[A-Z]{3}$/.test(flags.currency_code)) {
-    throw new ValidationError(`Moneda ilegible "${flags.currency_code}": tres letras (MXN, USD) o vacía para limpiar.`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.account_currency_unreadable',
+      params: { currency: flags.currency_code },
+    });
   }
   if (flags.cash_flow_activity != null && !(CASH_FLOW_ACTIVITIES as readonly string[]).includes(flags.cash_flow_activity)) {
     throw new ValidationError({
@@ -658,11 +687,25 @@ export async function setAccountGovernance(
       params: { value: String(flags.cash_flow_activity), known: CASH_FLOW_ACTIVITIES.join(', ') },
     });
   }
+  const category = flags.income_statement_category;
+  if (category != null && !(INCOME_STATEMENT_CATEGORIES as readonly string[]).includes(category)) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.account_income_statement_category_unknown',
+      params: { value: String(category), known: INCOME_STATEMENT_CATEGORIES.join(', ') },
+    });
+  }
   const destination = flags.iva_credit_destination;
   if (destination != null && !(IVA_CREDIT_DESTINATIONS as readonly string[]).includes(destination)) {
     throw new ValidationError({
       key: 'error.VALIDATION_ERROR.account_iva_credit_destination_unknown',
       params: { value: String(destination), known: IVA_CREDIT_DESTINATIONS.join(', ') },
+    });
+  }
+  const interest = flags.cash_flow_interest;
+  if (interest != null && !(CASH_FLOW_INTEREST as readonly string[]).includes(interest)) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.account_cash_flow_interest_unknown',
+      params: { value: String(interest), known: CASH_FLOW_INTEREST.join(', ') },
     });
   }
 
@@ -679,9 +722,7 @@ export async function setAccountGovernance(
     const seraHeader = flags.is_header ?? cuenta.is_header;
     const aceptaraManual = flags.allow_manual_entries ?? cuenta.allow_manual_entries;
     if (seraHeader && aceptaraManual) {
-      throw new ValidationError(
-        'Una cuenta agrupadora (header=true) no puede aceptar pólizas manuales: fija también allow-manual=false.'
-      );
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.account_header_takes_no_entries' });
     }
 
     // MNE-001-866: a monetary mark is checked on the RESULTING state too: its
@@ -717,6 +758,14 @@ export async function setAccountGovernance(
       });
     }
 
+    // MNE-001-870: only an account of the income statement has a place in its levels.
+    if (category != null && !INCOME_STATEMENT_TYPES.has(cuenta.account_type)) {
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.account_income_statement_category_not_income',
+        params: { code: cuenta.code, type: cuenta.account_type },
+      });
+    }
+
     if (destination !== undefined) {
       await assertEntityAdministrator(client, userId, cuenta.entity_id, cuenta.code);
       if (destination !== null && !IVA_DESTINATION_TYPES.has(cuenta.account_type)) {
@@ -725,6 +774,13 @@ export async function setAccountGovernance(
           params: { code: cuenta.code, type: cuenta.account_type },
         });
       }
+    }
+
+    if (interest != null && !INTEREST_TYPE[interest].has(cuenta.account_type)) {
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.account_cash_flow_interest_wrong_type',
+        params: { code: cuenta.code, type: cuenta.account_type },
+      });
     }
 
     const sets: string[] = [];
@@ -810,7 +866,10 @@ export async function getAccountBalanceByPeriod(
   }
   if (filtros.asOf) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(filtros.asOf)) {
-      throw new ValidationError(`Fecha ilegible "${filtros.asOf}": se espera YYYY-MM-DD.`);
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.account_as_of_unreadable',
+        params: { date: filtros.asOf },
+      });
     }
     cond.push(`fp.start_date <= $${i}::date AND fp.end_date >= $${i}::date`);
     params.push(filtros.asOf);
@@ -867,14 +926,11 @@ const ESQUEMAS_SIN_COLUMNA = ['fs-line', 'cash-flow', 'consolidation'];
 
 export function resolverEsquema(scheme: string): (typeof MAPPING_SCHEMES)[MappingScheme] {
   if (scheme in MAPPING_SCHEMES) return MAPPING_SCHEMES[scheme as MappingScheme];
+  const params = { scheme, supported: Object.keys(MAPPING_SCHEMES).join(', ') };
   if (ESQUEMAS_SIN_COLUMNA.includes(scheme)) {
-    throw new ValidationError(
-      `El esquema "${scheme}" aún no tiene columna en el catálogo: hoy se soportan ${Object.keys(MAPPING_SCHEMES).join(', ')}.`
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.account_scheme_without_column', params });
   }
-  throw new ValidationError(
-    `Esquema desconocido "${scheme}". Soportados: ${Object.keys(MAPPING_SCHEMES).join(', ')}.`
-  );
+  throw new ValidationError({ key: 'error.VALIDATION_ERROR.account_scheme_unknown', params });
 }
 
 export interface OpcionesDeMapeo {
@@ -935,7 +991,7 @@ export async function setAccountMapping(
     // guardarlo en una variable de módulo: este servicio atiende peticiones
     // concurrentes y dos mapeos a la vez se robarían el aviso el uno al otro.
     if (veredicto.aviso) {
-      logger.warn(veredicto.aviso, {
+      logger.warn(textIn(veredicto.aviso, 'en'), {
         cuenta: id,
         codigo: value,
         veredicto: veredicto.veredicto,
@@ -1038,10 +1094,13 @@ export async function importAccountMappings(
     if (ctxVal) {
       const v = await validarCodigoAgrupador(ctxVal, valor);
       if (v.accion === 'rechazar') {
-        resultados.push({ code: par.code, resultado: 'fuera_de_catalogo', detalle: v.aviso });
+        // The result is stored with its idempotency key, in Spanish as always; no surface prints this field.
+        resultados.push({
+          code: par.code, resultado: 'fuera_de_catalogo', detalle: v.aviso && textIn(v.aviso, 'es'),
+        });
         continue;
       }
-      if (v.aviso) logger.warn(v.aviso, { cuenta: par.code, codigo: valor });
+      if (v.aviso) logger.warn(textIn(v.aviso, 'en'), { cuenta: par.code, codigo: valor });
     }
 
     if (!opts.dryRun) {

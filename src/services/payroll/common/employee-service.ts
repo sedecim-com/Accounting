@@ -2,7 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type pg from 'pg';
 import { query, withTransaction } from '../../../database/connection.js';
 import { encrypt } from '../../../utils/encryption.js';
-import { NotFoundError, ValidationError } from '../../../utils/errors.js';
+import { ConflictError, NotFoundError, ValidationError } from '../../../utils/errors.js';
 import { registrarAuditoria } from '../../audit/audit-log.js';
 import { todayFor } from '../../policy/today.js';
 import { parseW4, type FormW4 } from '../usa/federal/w4.js';
@@ -252,6 +252,23 @@ export const MX_STATE_KEYS: readonly string[] = [
  */
 export const SUBORDINATE_CONTRACTS = /^0[1-8]$/;
 
+/**
+ * c_TipoRegimen 02: wages, LISR art. 94 fr. I included. It is the only regime
+ * whose receipt may declare the employment subsidy (NOM106) and so the only
+ * one whose paycheck causes it (#1340, MNE-001-1230). An employee with no
+ * regime recorded is taken as 02.
+ */
+export const WAGES_REGIME = '02';
+
+/** c_TipoContrato and c_TipoRegimen, as the vendored catNomina.xsd enumerates them; a spec holds them equal to it. */
+export const CONTRACT_TYPE_KEYS: readonly string[] = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '99'];
+export const REGIME_TYPE_KEYS: readonly string[] = [
+  '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13', '99',
+];
+
+/** What the schema of the payroll complement allows as an employee number: from 1 to 15 characters, with no pipe in it. */
+export const CFDI_EMPLOYEE_NUMBER = /^[^|]{1,15}$/u;
+
 /** The work risk class as the payroll columns keep it, 01 to 05 or 99; null if it is none. */
 export function riskClassOf(value: string): string | null {
   const v = value.trim();
@@ -277,6 +294,11 @@ export interface EmployeeFiscalPatch {
    * (decision review #1509), their seniority premium cap and their minimum-wage tests.
    */
   minimum_wage_zone?: string;
+  /** A Mexican employee's c_TipoContrato and c_TipoRegimen (MNE-001-1039); the contract also decides their IMSS quotas and subsidy in the next run. */
+  tipo_contrato_sat?: string;
+  tipo_regimen_sat?: string;
+  /** The employer's own number of the employee, unique in the tenant: the CFDI's NumEmpleado (MNE-001-1039). */
+  employee_number?: string;
 }
 
 /** A plain amount for `employees.sbc`, NUMERIC(14,4): no sign, separator or symbol, up to four decimals. */
@@ -316,27 +338,42 @@ export function parseEmployeeFiscalPatch(patch: Omit<EmployeeFiscalPatch, 'w4_da
     const zone = MINIMUM_WAGE_ZONES.find((z) => z === patch.minimum_wage_zone?.trim());
     out.minimum_wage_zone = country === 'MX' && zone ? zone : refuse('minimum_wage_zone', patch.minimum_wage_zone);
   }
+  for (const [field, keys] of [['tipo_contrato_sat', CONTRACT_TYPE_KEYS], ['tipo_regimen_sat', REGIME_TYPE_KEYS]] as const) {
+    const value = patch[field];
+    if (value === undefined) continue;
+    out[field] = country === 'MX' && keys.includes(value.trim()) ? value.trim() : refuse(field, value);
+  }
+  if (patch.employee_number !== undefined) {
+    // The column takes 30 characters; a Mexican employee's number goes on the payroll CFDI, whose schema takes 15.
+    const v = patch.employee_number.trim();
+    const fits = country === 'MX' ? CFDI_EMPLOYEE_NUMBER.test(v) : /^.{1,30}$/u.test(v);
+    out.employee_number = fits ? v : refuse('employee_number', patch.employee_number);
+  }
   return out;
 }
 
-/** The columns `setEmployeeFiscalData` reads before it writes: one per field of `EmployeeFiscalPatch`, and the W-4's exemption. */
+/** The columns `setEmployeeFiscalData` reads before it writes, besides the employee's number: one per field of `EmployeeFiscalPatch`, and the W-4's exemption. */
 const FISCAL_COLUMNS = [
   'postal_code', 'rfc', 'curp', 'nss', 'riesgo_puesto', 'work_state', 'sbc', 'w4_data', 'is_exempt_fit', 'minimum_wage_zone',
+  'tipo_contrato_sat', 'tipo_regimen_sat',
 ];
 
 /** An identifier keeps its last three characters in the audit trail and on the screen, as `employee show` does. */
 const MASKED: ReadonlySet<string> = new Set(['rfc', 'curp', 'nss']);
+export const maskedIdentifier = (value: string): string => `••••${value.slice(-3)}`;
 const shown = (field: string, value: unknown): unknown =>
-  typeof value !== 'string' || !MASKED.has(field) ? value : `••••${value.slice(-3)}`;
+  typeof value !== 'string' || !MASKED.has(field) ? value : maskedIdentifier(value);
 
 /**
  * The data of an employee's payroll CFDI (#92, MNE-001-278, MNE-001-928 and
  * MNE-001-1029): the postal code of the fiscal address, RFC, CURP, NSS, work
  * risk class, work state and the integrated daily wage (`sbc`, which the next
  * run also takes for the IMSS quotas), which the stamp refuses to write as
- * zeros or a placeholder; a Mexican employee's own minimum-wage zone (#1509);
- * and a US employee's new Form W-4 (MNE-001-976), which
- * replaces the one on file with `employees.is_exempt_fit` beside it, from its
+ * zeros or a placeholder; the SAT contract and regime and the employee's
+ * number, which it refuses when the SAT would (#1340, MNE-001-1039); a
+ * Mexican employee's own minimum-wage zone (#1509); and a US employee's new
+ * Form W-4 (MNE-001-976), which replaces the one on file with
+ * `employees.is_exempt_fit` beside it, from its
  * `effective_from` (default: the entity's today; Pub 15 §9). Read
  * and locked through the scope, so an employee of the sister company is a 404;
  * written by id inside the same scope, guarded by the row count, and audited
@@ -378,7 +415,11 @@ export async function setEmployeeFiscalData(
       `UPDATE employees SET ${columns.map((c, i) => `${c} = $${i + 1}`).join(', ')}, updated_at = NOW()
         WHERE id = $${columns.length + 1} AND tenant_id = $${columns.length + 2} AND entity_id = $${columns.length + 3}`,
       [...columns.map((c) => changes[c]), before.id, scope.tenantId, before.entity_id]
-    );
+    ).catch((error: unknown) => {
+      // UNIQUE (tenant_id, employee_number), the only unique column this writes.
+      if ((error as { code?: string }).code !== '23505') throw error;
+      throw new ConflictError({ key: 'payroll.employee.edit.number_taken', params: { number: String(changes.employee_number) } });
+    });
     if (updated.rowCount !== 1) throw new NotFoundError('Employee', ref);
     const masked = (values: Record<string, unknown>): Record<string, unknown> =>
       Object.fromEntries(columns.map((c) => [c, shown(c, values[c] ?? null)]));
@@ -393,7 +434,7 @@ export async function setEmployeeFiscalData(
       newValues: masked(changes),
       reason: audit.reason,
     });
-    return { id: before.id, employee_number: before.employee_number, values: masked(changes) };
+    return { id: before.id, employee_number: (changes.employee_number as string | undefined) ?? before.employee_number, values: masked(changes) };
   });
 }
 
@@ -481,4 +522,33 @@ export async function terminateEmployee(
     [terminationDate, reason, employeeId, alcance.valor]
   );
   if (r.rowCount === 0) throw new NotFoundError('Employee', employeeId);
+}
+
+/** The employee a user is, for the routes that answer about whoever asks. */
+export interface OwnEmployee {
+  id: string;
+  ssn_encrypted: string | null;
+}
+
+/**
+ * The one employee of the firm that holds the email of this user, or null.
+ *
+ * SECURITY: no column links a user to an employee, and `employees.email` is
+ * not unique, so the email is the link only while a single employee holds it.
+ * On two of them (in one company or in two of the firm) the answer is a 409
+ * and none is picked: what follows is a person's pay (MNE-001-281).
+ */
+export async function employeeOfUser(userId: string, tenantId: string): Promise<OwnEmployee | null> {
+  const r = await query<{ id: string | null; ssn_encrypted: string | null }>(
+    `SELECT e.id, e.ssn_encrypted
+       FROM users u
+       LEFT JOIN employees e ON e.tenant_id = u.tenant_id AND e.email = u.email
+      WHERE u.id = $1 AND u.tenant_id = $2
+      LIMIT 2`,
+    [userId, tenantId]
+  );
+  if (r.rows.length === 0) throw new NotFoundError('User', userId);
+  if (r.rows.length > 1) throw new ConflictError({ key: 'payroll.me.several_employees' });
+  const [{ id, ssn_encrypted }] = r.rows;
+  return id === null ? null : { id, ssn_encrypted };
 }

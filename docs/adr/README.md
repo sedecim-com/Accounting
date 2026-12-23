@@ -13,6 +13,7 @@ Una decisión que no es obvia y que alguien va a querer deshacer sin saber por q
 | [0006](0006-configurable-options-best-practice-default.md) | Opciones configurables, con la mejor práctica contable por omisión; lo de sistemas no se configura | Aceptada (2026-09-29) |
 | [0007](0007-platform-identity.md) | Identidad de plataforma: issuer Cognito, Accounting autentica él mismo (no confía en `x-jwt-payload`), tenant por `external_ref`, entidad por RFC, prefijo `/mnemosine/` | Aceptada (2026-09-30) |
 | [0008](0008-develop-release-branches.md) | Las ramas `develop` y `release`: `feature → develop → release → main`, con tag en `main` | Aceptada (2026-09-30) |
+| [0009](0009-retire-the-simulated-attestation.md) | Se retiran la atestación simulada en blockchain y los adaptadores de pago simulados; un sello se ancla sólo con la constancia NOM-151 | Aceptada (2026-12-23) |
 
 Cada ADR tiene esta forma:
 

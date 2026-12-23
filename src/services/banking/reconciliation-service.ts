@@ -5,7 +5,7 @@ import type pg from 'pg';
 import { query, withTransaction } from '../../database/connection.js';
 import { condicionDeAlcance, type Scope } from '../../database/scope.js';
 import { RECONCILIATION_SESSION_STATUSES } from '../../database/enums.js';
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, textIn, type KeyedText } from '../../utils/errors.js';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError, textIn, type ErrorMessageKey, type KeyedText } from '../../utils/errors.js';
 import { FLOOR_MAX_TOLERANCIA_CONCILIACION, floorTolerancia } from '../../ai/floor.js';
 import {
   canonicalDraftHash,
@@ -50,7 +50,7 @@ import {
   type AjusteDeSesion,
   type TipoDeAjuste,
 } from './reconciliation-adjustments.js';
-import { changePolicyHint } from '../policy/policy-hint.js';
+import { inLedgerFrame } from './statement-sign.js';
 
 // ============================================================
 // LA SESIÓN QUE CUADRA (F05c · 053)
@@ -165,11 +165,7 @@ async function ejecutarActo<T>(correr: (client: pg.PoolClient) => Promise<T>): P
  */
 function exigirEntidad(scope: Scope): { tenantId: string; entityId: string } {
   if (scope.kind !== 'entity') {
-    throw new ValidationError(
-      'Esta operación escribe sobre una entidad concreta y el alcance recibido es de ' +
-        'inquilino. `--all-entities` sólo existe para la vista de despacho de ' +
-        '`bank reconciliation list`.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_session.needs_one_entity' });
   }
   return { tenantId: scope.tenantId, entityId: scope.entityId };
 }
@@ -184,15 +180,23 @@ function dec(valor: string, campo: string): Decimal {
   try {
     d = new Decimal(valor);
   } catch {
-    throw new ValidationError(`Importe ilegible en ${campo}: "${valor}".`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_session.amount_unreadable',
+      params: { field: campo, value: valor },
+    });
   }
-  if (!d.isFinite()) throw new ValidationError(`Importe no finito en ${campo}: "${valor}".`);
+  if (!d.isFinite()) {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_session.amount_not_finite', params: { field: campo, value: valor } });
+  }
   return d;
 }
 
 function assertFecha(valor: string, campo: string): string {
   if (!FECHA_RE.test(valor)) {
-    throw new ValidationError(`Fecha ilegible en ${campo}: "${valor}". Se espera YYYY-MM-DD.`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_session.date_unreadable',
+      params: { field: campo, value: valor },
+    });
   }
   return valor;
 }
@@ -208,12 +212,18 @@ function assertFecha(valor: string, campo: string): string {
 export function rangoDelPeriodo(periodo: string): { desde: string; hasta: string } {
   const m = PERIODO_RE.exec(periodo.trim());
   if (!m) {
-    throw new ValidationError(`Periodo ilegible: "${periodo}". Se espera YYYY-MM (por ejemplo 2026-08).`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_session.period_unreadable',
+      params: { period: periodo },
+    });
   }
   const anio = Number(m[1]);
   const mes = Number(m[2]);
   if (mes < 1 || mes > 12) {
-    throw new ValidationError(`Periodo ilegible: "${periodo}". El mes tiene que estar entre 01 y 12.`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_session.period_month_out_of_range',
+      params: { period: periodo },
+    });
   }
   const fin = new Date(Date.UTC(anio, mes, 0));
   const dd = String(fin.getUTCDate()).padStart(2, '0');
@@ -241,22 +251,20 @@ function rangoDe(opts: { periodo?: string; desde?: string; hasta?: string }): {
 } {
   if (opts.periodo) {
     if (opts.desde || opts.hasta) {
-      throw new ValidationError(
-        '`--period` y `--since/--until` dicen lo mismo de dos maneras: da una sola, o el ' +
-          'rango que se use quedará a merced del orden en que se leyeron.'
-      );
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_session.period_given_twice' });
     }
     return rangoDelPeriodo(opts.periodo);
   }
   if (!opts.desde || !opts.hasta) {
-    throw new ValidationError(
-      'Falta el periodo de la sesión: da `--period YYYY-MM`, o `--since` y `--until` juntas.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_session.period_missing' });
   }
   const desde = assertFecha(opts.desde, '--since');
   const hasta = assertFecha(opts.hasta, '--until');
   if (hasta < desde) {
-    throw new ValidationError(`El periodo termina (${hasta}) antes de empezar (${desde}).`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_session.period_ends_before_start',
+      params: { until: hasta, since: desde },
+    });
   }
   return { desde, hasta };
 }
@@ -319,8 +327,8 @@ async function cuentaDeLaEntidad(
  * corrige.
  */
 export function enMarcoDelMayor(tipoDeCuenta: string, saldo: string): string {
-  const d = new Decimal(saldo);
-  return monto(tipoDeCuenta === 'credit-card' ? d.negated() : d);
+  // The rule lives in statement-sign.ts, shared with the matcher (MNE-001-1177).
+  return monto(inLedgerFrame(tipoDeCuenta, saldo));
 }
 
 // ============================================================
@@ -430,7 +438,8 @@ export interface SesionAbierta {
   extractos: number;
   sesionAnterior: { id: string; hasta: string; saldoFinal: string } | null;
   baseline: { date: string; balance: string } | null;
-  avisos: string[];
+  /** By catalogue key: whoever prints them renders them (`textIn`), as with every text below that is not stored. */
+  avisos: KeyedText[];
   ensayo: boolean;
 }
 
@@ -467,24 +476,15 @@ export async function abrirSesion(
   return ejecutarActo(async (client) => {
     const cuenta = await cuentaDeLaEntidad(client, entityId, referencia.id);
     if (!cuenta.is_active) {
-      throw new ValidationError(
-        `La cuenta ${cuenta.account_name} está archivada: no se abren sesiones de conciliación nuevas sobre ella.`
-      );
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_session.account_archived', params: { account: cuenta.account_name } });
     }
 
-    const avisos: string[] = [];
+    const avisos: KeyedText[] = [];
     if (cuenta.account_type === 'petty-cash') {
-      avisos.push(
-        'Es una caja chica: se concilia contra ARQUEO, no contra extracto. La sesión se abre ' +
-          'igual porque la maquinaria sirve, pero el saldo del "banco" será el que alguien contó.'
-      );
+      avisos.push({ key: 'bank.reconciliation.open.petty_cash' });
     }
     if (cuenta.gl_de_la_entidad === null) {
-      avisos.push(
-        `La cuenta de mayor ${cuenta.gl_account_id} no pertenece al catálogo de esta entidad: ` +
-          `el saldo de libros NO se podrá observar y la sesión no podrá cerrarse hasta que ` +
-          `\`bank account set\` corrija el mapeo.`
-      );
+      avisos.push({ key: 'bank.reconciliation.open.gl_outside_entity', params: { account: cuenta.gl_account_id } });
     }
 
     // ── El traslape, bajo candado sobre las sesiones de la cuenta ──
@@ -499,11 +499,18 @@ export async function abrirSesion(
     );
     if (traslape.rows.length > 0) {
       const t = traslape.rows[0];
-      throw new ConflictError(
-        `La cuenta ${cuenta.account_name} ya tiene la sesión ${t.id} (${t.start_date} → ` +
-          `${t.end_date}, ${t.status}) traslapada con ${desde} → ${hasta}. Dos sesiones sobre ` +
-          `las mismas fechas explican el mismo movimiento dos veces, cada una en un cierre distinto.`
-      );
+      throw new ConflictError({
+        key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.overlap',
+        params: {
+          account: cuenta.account_name,
+          session: t.id,
+          start: t.start_date,
+          end: t.end_date,
+          status: t.status,
+          since: desde,
+          until: hasta,
+        },
+      });
     }
 
     // ── La sesión anterior: continuidad de fechas y de saldo ──
@@ -529,32 +536,38 @@ export async function abrirSesion(
       : await extractosDelPeriodo(client, entityId, cuenta.id, desde, hasta);
 
     if (extractos.length === 0) {
-      throw new ValidationError(
-        `No hay ningún estado de cuenta importado para ${cuenta.account_name} entre ${desde} y ` +
-          `${hasta}. La sesión saldría con el saldo inicial en cero —que es el defecto que este ` +
-          `tramo vino a quitar—, así que no se abre: importa el extracto con ` +
-          `\`bank statement import\` y vuelve.`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.bank_session.no_statement',
+        params: { account: cuenta.account_name, since: desde, until: hasta },
+      });
     }
     for (let i = 1; i < extractos.length; i++) {
       const esperado = diaSiguiente(extractos[i - 1].period_end);
       if (extractos[i].period_start !== esperado) {
-        throw new ConflictError(
-          `Los estados de cuenta del periodo no son contiguos: el ${extractos[i - 1].id} termina ` +
-            `el ${extractos[i - 1].period_end} y el siguiente empieza el ${extractos[i].period_start}, ` +
-            `no el ${esperado}. Tomar el saldo inicial del primero y el final del último ignoraría ` +
-            `en silencio los movimientos del extracto que falta.`
-        );
+        throw new ConflictError({
+          key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.statements_not_contiguous',
+          params: {
+            statement: extractos[i - 1].id,
+            end: extractos[i - 1].period_end,
+            start: extractos[i].period_start,
+            expected: esperado,
+          },
+        });
       }
     }
 
     const primero = extractos[0];
     const ultimo = extractos[extractos.length - 1];
     if (ultimo.currency_code !== cuenta.currency_code) {
-      throw new ValidationError(
-        `El extracto ${ultimo.id} está en ${ultimo.currency_code} y la cuenta ` +
-          `${cuenta.account_name} en ${cuenta.currency_code}: no se concilian dos monedas.`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.bank_session.statement_other_currency',
+        params: {
+          statement: ultimo.id,
+          currency: ultimo.currency_code,
+          account: cuenta.account_name,
+          accountCurrency: cuenta.currency_code,
+        },
+      });
     }
 
     const saldoInicial = enMarcoDelMayor(cuenta.account_type, primero.opening_balance);
@@ -563,36 +576,36 @@ export async function abrirSesion(
     if (opts.saldoFinalDeclarado !== undefined) {
       const declarado = dec(opts.saldoFinalDeclarado, '--closing-balance');
       if (!declarado.equals(new Decimal(ultimo.closing_balance))) {
-        throw new ValidationError(
-          `El saldo final que afirmas (${monto(declarado)}) no es el que declara el extracto ` +
-            `${ultimo.id} (${monto(new Decimal(ultimo.closing_balance))}). Uno de los dos está ` +
-            `mal, y conciliar contra el equivocado produciría un cuadre falso.`
-        );
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.bank_session.closing_balance_differs',
+          params: {
+            declared: monto(declarado),
+            statement: ultimo.id,
+            closing: monto(new Decimal(ultimo.closing_balance)),
+          },
+        });
       }
     }
 
     if (previa && !new Decimal(saldoInicial).equals(new Decimal(previa.ending_balance_per_bank))) {
-      throw new ConflictError(
-        `El extracto abre con ${saldoInicial} y la sesión anterior ${previa.id} cerró afirmando ` +
-          `${monto(new Decimal(previa.ending_balance_per_bank))}: difieren en ` +
-          `${monto(new Decimal(saldoInicial).minus(previa.ending_balance_per_bank))}. Uno de los ` +
-          `dos números es falso, y cuál no lo puede decidir el programa: revisa el extracto ` +
-          `anterior antes de abrir este mes.`
-      );
+      throw new ConflictError({
+        key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.opening_drift',
+        params: {
+          opening: saldoInicial,
+          session: previa.id,
+          closing: monto(new Decimal(previa.ending_balance_per_bank)),
+          difference: monto(new Decimal(saldoInicial).minus(previa.ending_balance_per_bank)),
+        },
+      });
     }
     if (previa && diaSiguiente(previa.end_date) !== desde) {
-      throw new ConflictError(
-        `La sesión anterior ${previa.id} termina el ${previa.end_date} y ésta empezaría el ` +
-          `${desde}, no el ${diaSiguiente(previa.end_date)}. Un tramo sin conciliar entre dos ` +
-          `conciliados es dinero que nadie miró, y el tablero de cierre no lo distingue de un ` +
-          `mes verificado.`
-      );
+      throw new ConflictError({
+        key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.gap',
+        params: { session: previa.id, end: previa.end_date, start: desde, expected: diaSiguiente(previa.end_date) },
+      });
     }
     if (!previa && !opts.baseline) {
-      avisos.push(
-        'Es la primera sesión de esta cuenta: no hay cierre anterior contra el que aseverar la ' +
-          'continuidad del saldo inicial. El saldo sale del extracto, y sólo de él.'
-      );
+      avisos.push({ key: 'bank.reconciliation.open.first_session' });
     }
 
     const baseline = opts.baseline
@@ -693,43 +706,38 @@ async function checkBaseline(
   entityId: string,
   account: { id: string; account_name: string; gl_de_la_entidad: string | null },
   declared: { balance: string; date?: string },
-  at: { periodStart: string; openingBalance: string; previousSession: string | null; warnings: string[] }
+  at: { periodStart: string; openingBalance: string; previousSession: string | null; warnings: KeyedText[] }
 ): Promise<{ date: string; balance: string }> {
   if (at.previousSession !== null) {
-    throw new ConflictError(
-      `La cuenta ${account.account_name} ya tiene la sesión ${at.previousSession} antes de este periodo: ` +
-        `la línea base se declara sólo la primera sesión de una cuenta. Las siguientes parten ` +
-        `del cierre de la anterior.`
-    );
+    throw new ConflictError({
+      key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.baseline_not_first',
+      params: { account: account.account_name, session: at.previousSession },
+    });
   }
   const balance = dec(declared.balance, '--baseline');
   const date = declared.date === undefined ? dayBefore(at.periodStart) : assertFecha(declared.date, '--baseline-date');
   if (date >= at.periodStart) {
-    throw new ValidationError(
-      `La línea base (${date}) tiene que ser antes del periodo, que empieza el ${at.periodStart}: ` +
-        `afirma lo que ya estaba conciliado cuando el periodo empezó.`
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_session.baseline_not_before_period', params: { date, start: at.periodStart } });
   }
   const books = await saldoDeLibros(client, entityId, account, date);
   if (books === null) {
-    throw new ValidationError(
-      `La cuenta de mayor de ${account.account_name} no pertenece al catálogo de esta entidad: ` +
-        `no hay libros contra los que aseverar la línea base. Corrige el mapeo con \`bank account set\`.`
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_session.baseline_no_books', params: { account: account.account_name } });
   }
   if (!balance.equals(new Decimal(books))) {
-    throw new ValidationError(
-      `La línea base afirma ${monto(balance)} al ${date} y los libros dicen ${books}: difieren en ` +
-        `${monto(new Decimal(books).minus(balance))} (libros − línea base). No se abre: con esa línea base la historia que no cuadra ` +
-        `quedaría escondida en vez de explicada.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_session.baseline_differs',
+      params: { baseline: monto(balance), date, books, difference: monto(new Decimal(books).minus(balance)) },
+    });
   }
   if (date === dayBefore(at.periodStart) && !balance.equals(new Decimal(at.openingBalance))) {
-    at.warnings.push(
-      `El extracto abre con ${at.openingBalance} y la línea base es ${monto(balance)}: difieren en ` +
-        `${monto(new Decimal(at.openingBalance).minus(balance))}. Esa diferencia quedará en la ` +
-        `variación hasta que se explique.`
-    );
+    at.warnings.push({
+      key: 'bank.reconciliation.open.baseline_vs_statement',
+      params: {
+        opening: at.openingBalance,
+        baseline: monto(balance),
+        difference: monto(new Decimal(at.openingBalance).minus(balance)),
+      },
+    });
   }
   return { date, balance: monto(balance) };
 }
@@ -829,10 +837,7 @@ async function sesionEnCursoDeLaCuenta(
     throw new NotFoundError('Reconciliation session (in_progress)', bankAccountId);
   }
   if (r.rows.length > 1) {
-    throw new ValidationError(
-      'Esa cuenta tiene más de una sesión en curso: nombra cuál con ' +
-        '`bank reconciliation status <session>`.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_session.several_in_progress' });
   }
   return r.rows[0];
 }
@@ -988,18 +993,11 @@ export async function criteriosDeCierre(
   let tolerancia = '0';
   if (toleranciaPedida !== undefined) {
     if (tol.value !== 'tolerancia_con_residual') {
-      throw new ValidationError(
-        `La política \`conciliacion_tolerancia\` de este despacho está en "${tol.value}": la ` +
-          `conciliación cierra con variación EXACTAMENTE cero y \`--tolerance\` no la afloja. ` +
-          `Si el criterio tiene que cambiar, cámbialo donde vive: ` +
-          `${changePolicyHint('conciliacion_tolerancia')}.`
-      );
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_session.tolerance_not_allowed', params: { policy: tol.value } });
     }
     const t = dec(toleranciaPedida, '--tolerance');
     if (t.isNegative()) {
-      throw new ValidationError(
-        `Tolerancia ilegible: "${toleranciaPedida}". Se espera un importe no negativo.`
-      );
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_session.tolerance_negative', params: { value: toleranciaPedida } });
     }
 
     // EL PISO IRROMPIBLE DE LA TOLERANCIA (`src/ai/floor.ts`).
@@ -1020,14 +1018,10 @@ export async function criteriosDeCierre(
     // entendería de dónde salió ese número.
     const acotada = floorTolerancia(t.toFixed(4));
     if (!new Decimal(acotada).equals(t)) {
-      throw new ValidationError(
-        `La tolerancia que pides (${t.toFixed(4)}) pasa del techo irrompible de ` +
-          `${FLOOR_MAX_TOLERANCIA_CONCILIACION} que este programa admite para \`--tolerance\`. ` +
-          `Ese techo no es configuración y no hay bandera que lo suba: por encima de él una ` +
-          `diferencia deja de ser polvo de redondeo y es un HALLAZGO, y un hallazgo se arrastra ` +
-          `como partida conciliatoria con responsable y fecha esperada —que es lo que la política ` +
-          `"tolerancia_con_residual" promete— en vez de cerrarse llamándolo tolerancia.`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.bank_session.tolerance_over_ceiling',
+        params: { value: t.toFixed(4), ceiling: FLOOR_MAX_TOLERANCIA_CONCILIACION },
+      });
     }
     tolerancia = acotada;
   }
@@ -1056,13 +1050,12 @@ export type CodigoDeReparoDeSesion = Reparo['codigo'] | 'deriva-del-extracto';
 export interface ReparoDeSesion {
   codigo: CodigoDeReparoDeSesion;
   /**
-   * A finding of the arithmetic arrives by key and is rendered by its reader
-   * (MNE-001-858). One this file frames in its own Spanish sentence, and the
-   * statement drift, are Spanish prose: the finding goes in with
-   * `textIn(…, 'es')`, so each sentence has one language and no service reads
-   * the reader's language (E4.2).
+   * By key, rendered by its reader (MNE-001-858, MNE-001-826). A finding of
+   * the arithmetic that this file frames in a sentence of its own travels in
+   * the frame's `lists`, so both read in one language and no service reads the
+   * reader's language (E4.2).
    */
-  detalle: string | KeyedText;
+  detalle: KeyedText;
 }
 
 export interface ResumenCongelado {
@@ -1153,9 +1146,7 @@ export async function estadoDeSesion(
     const ref = await resolverCuentaBancaria(entityId, opts.cuenta);
     sesion = await sesionEnCursoDeLaCuenta(entityId, ref.id);
   } else {
-    throw new ValidationError(
-      'Di qué sesión: `bank reconciliation status <session>`, o `--account` para la que esté en curso.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_session.which_session' });
   }
 
   const criterios = await criteriosDeCierre(tenantId, entityId, opts.tolerancia);
@@ -1182,7 +1173,7 @@ async function leerEstado(
   // atado y su `beginning_balance` estaba fijo en cero.
   let saldoBancoDeclarado: string | null = null;
   let saldoBanco: string | null = null;
-  const derivas: string[] = [];
+  const derivas: KeyedText[] = [];
   if (sesion.statement_id) {
     const extracto = await extractoPorId(client, entityId, sesion.statement_id);
     saldoBancoDeclarado = monto(new Decimal(extracto.closing_balance));
@@ -1192,11 +1183,14 @@ async function leerEstado(
     // no son lo mismo, y conciliar contra el viejo sería conciliar contra algo
     // que ya no existe.
     if (!new Decimal(saldoBanco).equals(new Decimal(sesion.ending_balance_per_bank))) {
-      derivas.push(
-        `El extracto ${extracto.id} cierra hoy en ${saldoBanco} y la sesión se abrió afirmando ` +
-          `${monto(new Decimal(sesion.ending_balance_per_bank))}. La aritmética de abajo usa el ` +
-          `documento, que es la evidencia; la diferencia hay que explicarla antes de cerrar.`
-      );
+      derivas.push({
+        key: 'bank.reconciliation.finding.statement_drift',
+        params: {
+          statement: extracto.id,
+          balance: saldoBanco,
+          stated: monto(new Decimal(sesion.ending_balance_per_bank)),
+        },
+      });
     }
   }
 
@@ -1283,7 +1277,7 @@ async function leerEstado(
 function reparosQueBloquean(
   aritmetica: Aritmetica,
   criterios: CriteriosDeCierre,
-  derivas: string[]
+  derivas: KeyedText[]
 ): ReparoDeSesion[] {
   const bloqueantes: ReparoDeSesion[] = [];
   for (const r of aritmetica.reparos) {
@@ -1300,22 +1294,20 @@ function reparosQueBloquean(
         // fechada—, y en los dos casos lo que falta se nombra.
         bloqueantes.push({
           codigo: r.codigo,
-          detalle:
-            `${textIn(r.detalle, 'es')} Con "partida_conciliatoria" no hace falta que nadie diga qué son: ` +
-            `\`bank reconciliation run\` las levanta y las tipifica por su signo. Lo que sí hace ` +
-            `falta después es fecharlas y asignarles responsable, y eso no lo puede inventar el ` +
-            `programa.`,
+          detalle: {
+            key: 'bank.reconciliation.finding.unexplained_as_item',
+            lists: { finding: { join: '', items: [r.detalle] } },
+          },
         });
         continue;
       }
       if (criterios.lineaSinPartida.valor === 'suspenso') {
         bloqueantes.push({
           codigo: r.codigo,
-          detalle:
-            `${textIn(r.detalle, 'es')} La política de este despacho es "suspenso", y llevar una línea a una ` +
-            `cuenta puente exige CONTABILIZAR, que es F05d (\`bank reconciliation post\`). ` +
-            `Mientras tanto no se cierra: parkear la diferencia sin asiento la escondería detrás ` +
-            `de un saldo sin dejar rastro.`,
+          detalle: {
+            key: 'bank.reconciliation.finding.unexplained_to_suspense',
+            lists: { finding: { join: '', items: [r.detalle] } },
+          },
         });
         continue;
       }
@@ -1330,6 +1322,11 @@ function reparosQueBloquean(
     bloqueantes.push({ codigo: 'deriva-del-extracto', detalle: deriva });
   }
   return bloqueantes;
+}
+
+/** A finding as one line of a list, its code first. */
+function findingLine(r: ReparoDeSesion): KeyedText {
+  return { key: 'bank.reconciliation.finding.line', params: { code: r.codigo }, lists: { finding: { join: '', items: [r.detalle] } } };
 }
 
 // ============================================================
@@ -1384,10 +1381,7 @@ export async function listarSesiones(
 
   if (filtros.cuenta) {
     if (scope.kind !== 'entity') {
-      throw new ValidationError(
-        '`--account` resuelve un nombre dentro de UNA entidad y el alcance es de inquilino: ' +
-          'dos entidades pueden llamar igual a su cuenta operativa. Usa el identificador, o quita `--all-entities`.'
-      );
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_session.account_needs_entity' });
     }
     const ref = await resolverCuentaBancaria(scope.entityId, filtros.cuenta);
     cond.push(`s.bank_account_id = $${i++}`);
@@ -1395,9 +1389,10 @@ export async function listarSesiones(
   }
   if (filtros.estado) {
     if (!(ESTADOS_DE_SESION as readonly string[]).includes(filtros.estado)) {
-      throw new ValidationError(
-        `Estado desconocido: "${filtros.estado}". Los admitidos son: ${ESTADOS_DE_SESION.join(', ')}.`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.bank_session.status_unknown',
+        params: { value: filtros.estado, known: ESTADOS_DE_SESION.join(', ') },
+      });
     }
     cond.push(`s.status = $${i++}`);
     params.push(filtros.estado);
@@ -1576,11 +1571,10 @@ export async function cerrarSesion(
   return ejecutarActo(async (client) => {
     const sesion = await sesionDeLaEntidad(client, entityId, sesionId, true);
     if (sesion.status !== 'in_progress') {
-      throw new ConflictError(
-        `La sesión ${sesionId} ya está en '${sesion.status}': cerrarla otra vez escribiría un ` +
-          `resumen distinto encima de una aseveración ya hecha. Para rehacerla hace falta ` +
-          `reabrirla, que deja constancia del delta.`
-      );
+      throw new ConflictError({
+        key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.already_closed',
+        params: { session: sesionId, status: sesion.status },
+      });
     }
 
     // LOS CRITERIOS SE LEEN UNA VEZ y se pasan al lector de estado. Leerlos
@@ -1603,24 +1597,25 @@ export async function cerrarSesion(
     const a = estado.aritmetica;
 
     if (estado.bloqueantes.length > 0) {
-      throw new ValidationError(
-        `La sesión ${sesionId} no cierra. ` +
-          `Banco ajustado ${a.banco.ajustado ?? 'sin observar'} contra libros ajustado ` +
-          `${a.libros.ajustado ?? 'sin observar'}; variación ` +
-          `${a.variacion ?? 'NO CALCULADA (no es cero: es que falta un lado)'}.\n` +
-          estado.bloqueantes.map((r) => `  · [${r.codigo}] ${textIn(r.detalle, 'es')}`).join('\n') +
-          `\nMarcarla "balanced" con esto abierto le diría al tablero de cierre que el efectivo ` +
-          `de esta cuenta está verificado contra el banco.`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.bank_session.blocked',
+        params: {
+          session: sesionId,
+          bank: a.banco.ajustado ?? 'none',
+          books: a.libros.ajustado ?? 'none',
+          variance: a.variacion ?? 'none',
+        },
+        lists: { blockers: { join: '\n  · ', items: estado.bloqueantes.map(findingLine) } },
+      });
     }
     // Cinturón sobre tirantes: `bloqueantes` ya lo cubre, pero el CHECK de la
     // 053 y esta guarda dicen lo mismo desde dos capas, y la afirmación que se
     // está a punto de firmar la lee `period-close.ts` como evidencia.
     if (a.variacion === null || !a.cuadra) {
-      throw new ValidationError(
-        `La sesión ${sesionId} no cierra: la variación es ` +
-          `${a.variacion ?? 'NO CALCULADA'} y la tolerancia vigente es ${a.tolerancia}.`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.bank_session.variance_over_tolerance',
+        params: { session: sesionId, variance: a.variacion ?? 'none', tolerance: a.tolerancia },
+      });
     }
 
     const congelado = congelar(a, sesion);
@@ -1676,10 +1671,7 @@ export async function cerrarSesion(
       // garantía y esta fila la lee `period-close.ts` como evidencia: si el
       // UPDATE no tocó exactamente una fila, alguien cerró en paralelo y este
       // camino no puede afirmar nada.
-      throw new ConflictError(
-        `La sesión ${sesionId} cambió de estado mientras se cerraba: el cierre no escribió ` +
-          `ninguna fila. Vuelve a mirarla con \`bank reconciliation status\` antes de reintentar.`
-      );
+      throw new ConflictError({ key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.close_race', params: { session: sesionId } });
     }
 
     await registrarAuditoria(client, {
@@ -1772,8 +1764,8 @@ export type PasoDeCorrida = (typeof PASOS_DE_CORRIDA)[number];
 export interface ResultadoPaso {
   paso: PasoDeCorrida;
   hecho: boolean;
-  /** En español: qué pasó, o por qué no se pudo. */
-  detalle: string;
+  /** By key: what happened, or why it could not be done. */
+  detalle: KeyedText;
 }
 
 export interface OpcionesCorridaGuiada {
@@ -1806,8 +1798,8 @@ export interface ResultadoCorridaGuiada {
   sesionId: string | null;
   clasificacion: ResultadoClasificacion | null;
   estado: EstadoDeSesion | null;
-  /** Lo que falta para poder cerrar, en español y con los números dentro. */
-  loQueFalta: string[];
+  /** What is missing before it can close, by key and with the numbers inside. */
+  loQueFalta: KeyedText[];
   /**
    * SIEMPRE cierto. Se devuelve como dato y no sólo como texto para que
    * ninguna superficie —ni un agente— pueda leer esta corrida como si hubiera
@@ -1855,7 +1847,7 @@ export async function correrConciliacion(
     PASOS_DE_CORRIDA.indexOf(paso) <= PASOS_DE_CORRIDA.indexOf(hastaDonde);
 
   const pasos: ResultadoPaso[] = [];
-  const loQueFalta: string[] = [];
+  const loQueFalta: KeyedText[] = [];
   let importacion: ResultadoImportacion | null = null;
   let cotejo: ResultadoCorrida | null = null;
   let sesionId: string | null = null;
@@ -1866,10 +1858,7 @@ export async function correrConciliacion(
   if (alcanza('extracto')) {
     if (opts.archivo) {
       if (!opts.leer) {
-        throw new ValidationError(
-          'Para importar un extracto hace falta el lector de formatos: `run` no lo elige por su ' +
-            'cuenta, lo recibe, igual que `bank statement import`.'
-        );
+        throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_session.reader_missing' });
       }
       importacion = await importarEstadoDeCuenta(
         { entityId, userId: ctx.userId, bankAccountId: cuenta.id, ruta: opts.archivo },
@@ -1883,11 +1872,17 @@ export async function correrConciliacion(
       pasos.push({
         paso: 'extracto',
         hecho: true,
-        detalle:
-          `Importado ${importacion.archivo}: ${importacion.importadas} línea(s) nuevas, ` +
-          `${importacion.duplicadas} no entraron por id nativo repetido, ` +
-          `${importacion.overlaps.length} traslapadas con otro estado (${importacion.overlapPolicy}). ` +
-          `Cierre declarado ${importacion.saldoFinal}.`,
+        detalle: {
+          key: 'bank.reconciliation.run.imported',
+          params: {
+            file: importacion.archivo,
+            added: importacion.importadas,
+            duplicated: importacion.duplicadas,
+            overlaps: importacion.overlaps.length,
+            policy: importacion.overlapPolicy,
+            closing: importacion.saldoFinal,
+          },
+        },
       });
     } else {
       const existentes = await extractosDelPeriodo(null, entityId, cuenta.id, desde, hasta);
@@ -1896,13 +1891,17 @@ export async function correrConciliacion(
         paso: 'extracto',
         hecho,
         detalle: hecho
-          ? `Se toma el extracto ya importado (${existentes.length} documento(s), cierre ` +
-            `${monto(new Decimal(existentes[existentes.length - 1].closing_balance))}).`
-          : `No hay extracto importado entre ${desde} y ${hasta}. Da \`--file\` o corre ` +
-            `\`bank statement import\` antes: sin documento no hay saldo de banco que conciliar.`,
+          ? {
+              key: 'bank.reconciliation.run.statement_taken',
+              params: {
+                count: existentes.length,
+                closing: monto(new Decimal(existentes[existentes.length - 1].closing_balance)),
+              },
+            }
+          : { key: 'bank.reconciliation.run.no_statement', params: { since: desde, until: hasta } },
       });
       if (!hecho) {
-        loQueFalta.push('Importar el estado de cuenta del periodo.');
+        loQueFalta.push({ key: 'bank.reconciliation.run.missing.statement' });
         return cerrarCorrida();
       }
     }
@@ -1924,13 +1923,18 @@ export async function correrConciliacion(
     pasos.push({
       paso: 'cotejo',
       hecho: true,
-      detalle:
-        `${cotejo.aplicados.length} cotejo(s) aplicados de ${cotejo.evaluados} movimiento(s) ` +
-        `evaluados; ${cotejo.omitidos.length} omitido(s)` +
-        (cotejo.truncado ? '. La corrida alcanzó su tope: quedan movimientos sin evaluar.' : '.'),
+      detalle: {
+        key: 'bank.reconciliation.run.matched',
+        params: {
+          applied: cotejo.aplicados.length,
+          evaluated: cotejo.evaluados,
+          skipped: cotejo.omitidos.length,
+          limit: cotejo.truncado ? 'reached' : 'no',
+        },
+      },
     });
     if (cotejo.truncado) {
-      loQueFalta.push('Volver a correr el cotejo: la corrida alcanzó su tope y quedaron movimientos sin evaluar.');
+      loQueFalta.push({ key: 'bank.reconciliation.run.missing.match_again' });
     }
   }
 
@@ -1944,14 +1948,17 @@ export async function correrConciliacion(
     );
     if (enCurso.rows.length > 0) {
       if (!opts.reanudar) {
-        throw new ConflictError(
-          `La cuenta ${cuenta.account_name} ya tiene la sesión ${enCurso.rows[0].id} para ` +
-            `${desde} → ${hasta}. Usa \`--resume\` para continuar donde se detuvo; abrir otra ` +
-            `explicaría el mismo movimiento dos veces.`
-        );
+        throw new ConflictError({
+          key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.needs_resume',
+          params: { account: cuenta.account_name, session: enCurso.rows[0].id, since: desde, until: hasta },
+        });
       }
       sesionId = enCurso.rows[0].id;
-      pasos.push({ paso: 'sesion', hecho: true, detalle: `Se reanuda la sesión ${sesionId}.` });
+      pasos.push({
+        paso: 'sesion',
+        hecho: true,
+        detalle: { key: 'bank.reconciliation.run.resumed', params: { session: sesionId } },
+      });
     } else if (ctx.dryRun) {
       // En ensayo la apertura se revierte, así que no hay id con el que
       // seguir. Se dice, en vez de continuar sobre una sesión que no existe.
@@ -1963,11 +1970,12 @@ export async function correrConciliacion(
       pasos.push({
         paso: 'sesion',
         hecho: true,
-        detalle:
-          `Ensayo: la sesión abriría con saldo inicial ${ensayo.saldoInicial} y cierre de banco ` +
-          `${ensayo.saldoFinalBanco}. Los pasos siguientes necesitan una sesión real.`,
+        detalle: {
+          key: 'bank.reconciliation.run.rehearsed',
+          params: { opening: ensayo.saldoInicial, closing: ensayo.saldoFinalBanco },
+        },
       });
-      loQueFalta.push('Repetir sin `--dry-run` para clasificar partidas y ver el estado.');
+      loQueFalta.push({ key: 'bank.reconciliation.run.missing.real_run' });
       return cerrarCorrida();
     } else {
       const abierta = await abrirSesion(
@@ -1979,10 +1987,17 @@ export async function correrConciliacion(
       pasos.push({
         paso: 'sesion',
         hecho: true,
-        detalle:
-          `Sesión ${sesionId} abierta: saldo inicial ${abierta.saldoInicial}, cierre de banco ` +
-          `${abierta.saldoFinalBanco}, extracto ${abierta.statementId}.` +
-          (abierta.avisos.length > 0 ? ` Avisos: ${abierta.avisos.join(' ')}` : ''),
+        detalle: {
+          key: 'bank.reconciliation.run.opened',
+          params: {
+            session: sesionId,
+            opening: abierta.saldoInicial,
+            closing: abierta.saldoFinalBanco,
+            statement: abierta.statementId,
+            warned: abierta.avisos.length > 0 ? 'yes' : 'no',
+          },
+          lists: { warnings: { join: ' ', items: abierta.avisos } },
+        },
       });
     }
   }
@@ -1995,17 +2010,19 @@ export async function correrConciliacion(
     pasos.push({
       paso: 'partidas',
       hecho: true,
-      detalle:
-        `${clasificacion.levantadas.length} partida(s) levantadas ` +
-        `(${porLado('banco')} que corrigen el saldo del banco, ${porLado('libros')} el de libros); ` +
-        `${clasificacion.sinFechaEsperada} nacen sin fecha esperada, que es lo que una persona ` +
-        `tiene que poner.` +
-        (clasificacion.topeAlcanzado
-          ? ' La pasada alcanzó su tope: quedan candidatos sin levantar.'
-          : ''),
+      detalle: {
+        key: 'bank.reconciliation.run.items_raised',
+        params: {
+          count: clasificacion.levantadas.length,
+          bankSide: porLado('banco'),
+          bookSide: porLado('libros'),
+          undated: clasificacion.sinFechaEsperada,
+          limit: clasificacion.topeAlcanzado ? 'reached' : 'no',
+        },
+      },
     });
     if (clasificacion.topeAlcanzado) {
-      loQueFalta.push('Volver a clasificar: la pasada alcanzó su tope y quedaron candidatos sin levantar.');
+      loQueFalta.push({ key: 'bank.reconciliation.run.missing.classify_again' });
     }
   }
 
@@ -2018,14 +2035,15 @@ export async function correrConciliacion(
       paso: 'estado',
       hecho: true,
       detalle: estado.listaParaCerrar
-        ? `Variación ${estado.aritmetica.variacion ?? 'sin calcular'}: la sesión está lista para ` +
-          `\`bank reconciliation close\`.`
-        : `Variación ${estado.aritmetica.variacion ?? 'SIN CALCULAR'} con ` +
-          `${estado.bloqueantes.length} reparo(s) abiertos.`,
+        ? { key: 'bank.reconciliation.run.ready', params: { variance: estado.aritmetica.variacion ?? 'none' } }
+        : {
+            key: 'bank.reconciliation.run.open_findings',
+            params: { variance: estado.aritmetica.variacion ?? 'none', count: estado.bloqueantes.length },
+          },
     });
-    for (const r of estado.bloqueantes) loQueFalta.push(`[${r.codigo}] ${textIn(r.detalle, 'es')}`);
+    loQueFalta.push(...estado.bloqueantes.map(findingLine));
     if (estado.listaParaCerrar) {
-      loQueFalta.push('Cerrar con `bank reconciliation close`, que es un acto de una persona.');
+      loQueFalta.push({ key: 'bank.reconciliation.run.missing.close' });
     }
   }
 
@@ -2035,10 +2053,7 @@ export async function correrConciliacion(
     // El pase NUNCA llega a `approve` ni a `post`, y lo dice aunque todo lo
     // demás haya salido bien: una corrida que termina en verde sin esta línea
     // se lee como una conciliación terminada.
-    loQueFalta.push(
-      'Después de cerrar: `bank reconciliation approve` (el aprobador no puede ser el ' +
-        'preparador) y `bank reconciliation post`. `run` no hace ninguna de las dos.'
-    );
+    loQueFalta.push({ key: 'bank.reconciliation.run.missing.approve_and_post' });
     return {
       cuenta: { id: cuenta.id, nombre: cuenta.account_name },
       desde,
@@ -2261,8 +2276,8 @@ export function serializacionCanonica(valor: unknown): string {
   if (typeof valor === 'number') {
     if (!Number.isFinite(valor)) {
       throw new ValidationError(
-        `La instantánea de aprobación no admite el número ${String(valor)}: un hash calculado ` +
-          `sobre algo que el serializador no entendió no es una firma.`
+        `The approval snapshot does not take the number ${String(valor)}: a hash computed over ` +
+          `something the serializer did not understand is not a signature.`
       );
     }
     return JSON.stringify(valor);
@@ -2271,7 +2286,7 @@ export function serializacionCanonica(valor: unknown): string {
     return `[${valor.map((v) => serializacionCanonica(v)).sort().join(',')}]`;
   }
   if (typeof valor === 'object') {
-    const claves = Object.keys(valor as Record<string, unknown>)
+    const claves = Object.keys(valor)
       .filter((k) => (valor as Record<string, unknown>)[k] !== undefined)
       .sort();
     const partes = claves.map(
@@ -2280,8 +2295,8 @@ export function serializacionCanonica(valor: unknown): string {
     return `{${partes.join(',')}}`;
   }
   throw new ValidationError(
-    `La instantánea de aprobación no admite un valor de tipo ${typeof valor}: no se firma lo que ` +
-      `no se puede volver a serializar igual.`
+    `The approval snapshot does not take a value of type ${typeof valor}: what cannot be ` +
+      `serialized the same way again is not signed.`
   );
 }
 
@@ -2361,8 +2376,8 @@ export interface VeredictoDeSegregacion {
   preparador: string | null;
   /** El aprobador es el preparador. */
   coincide: boolean;
-  /** En español, cuando la política dejó pasar la coincidencia. */
-  nota: string | null;
+  /** By key, when the policy let the coincidence through. */
+  nota: KeyedText | null;
 }
 
 export interface ResultadoAprobacion {
@@ -2418,11 +2433,11 @@ export async function aprobarSesion(
     if (sesion.status !== 'balanced') {
       throw new ConflictError(
         sesion.status === 'in_progress'
-          ? `La sesión ${sesionId} está en curso: no se firma lo que todavía no cuadra. ` +
-            `Ciérrala con \`bank reconciliation close\`, que es donde se hace la aritmética.`
-          : `La sesión ${sesionId} ya está en '${sesion.status}': volver a firmarla escribiría ` +
-            `otro hash encima del primero, y «¿esto es lo que se aprobó?» dejaría de tener una ` +
-            `sola respuesta.`
+          ? { key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_in_progress', params: { session: sesionId } }
+          : {
+              key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.already_signed',
+              params: { session: sesionId, status: sesion.status },
+            }
       );
     }
 
@@ -2437,30 +2452,23 @@ export async function aprobarSesion(
       'segregacion_de_funciones',
       client
     );
-    let notaSoD: string | null = null;
+    let notaSoD: KeyedText | null = null;
     if (coincide) {
       if (politica.value === 'exigir') {
         throw new ForbiddenError(
-          `La sesión ${sesionId} la cerró ${ctx.userId}, que es quien intenta aprobarla, y la ` +
-            `política de segregación de funciones de este despacho está en "exigir": quien hace ` +
-            `la conciliación no la firma. Que la apruebe otro usuario, o cambia el criterio ` +
-            `donde vive, con ${changePolicyHint('segregacion_de_funciones')}.`,
+          { key: 'error.FORBIDDEN.bank_session.maker_checker', params: { session: sesionId, user: ctx.userId } },
           { rule: 'maker_checker', politica: 'segregacion_de_funciones', sesion: sesionId }
         );
       }
       if (politica.value === 'alertar') {
-        notaSoD =
-          'SoD: quien aprueba la conciliación es quien la cerró (política en alertar). ' +
-          'La coincidencia queda en la bitácora.';
+        notaSoD = { key: 'bank.reconciliation.approve.same_person' };
       }
     }
     if (sesion.closed_by === null && politica.value === 'exigir') {
       // Una sesión sin `closed_by` no permite comprobar NADA, y con la política
       // en 'exigir' dejarla pasar sería fingir un control que no se ejerció.
       throw new ForbiddenError(
-        `La sesión ${sesionId} no registra quién la cerró, así que no se puede comprobar que el ` +
-          `aprobador sea otro, y la política de segregación de funciones está en "exigir". Un ` +
-          `control que no se puede ejercer no se da por cumplido.`,
+        { key: 'error.FORBIDDEN.bank_session.preparer_unknown', params: { session: sesionId } },
         { rule: 'maker_checker', politica: 'segregacion_de_funciones', sesion: sesionId }
       );
     }
@@ -2496,28 +2504,28 @@ export async function aprobarSesion(
 
     const deriva = estado.bloqueantes.filter((r) => r.codigo === 'deriva-del-extracto');
     if (deriva.length > 0) {
-      throw new ConflictError(
-        `La sesión ${sesionId} no se firma: el extracto cambió después de cerrarla.\n` +
-          deriva.map((r) => `  · ${textIn(r.detalle, 'es')}`).join('\n') +
-          `\nUna firma sobre un documento que ya no es el que se concilió no prueba nada.`
-      );
+      throw new ConflictError({
+        key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_drift',
+        params: { session: sesionId },
+        lists: { findings: { join: '\n  · ', items: deriva.map((r) => r.detalle) } },
+      });
     }
     if (a.variacion === null) {
-      throw new ConflictError(
-        `La sesión ${sesionId} cerró con variación ${monto(new Decimal(sesion.variance))} y hoy ` +
-          `la variación NO SE PUEDE CALCULAR: uno de los dos lados dejó de observarse (banco ` +
-          `${a.banco.ajustado ?? 'sin observar'}, libros ${a.libros.ajustado ?? 'sin observar'}). ` +
-          `No se firma lo que no se puede volver a restar.`
-      );
+      throw new ConflictError({
+        key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_not_observed',
+        params: {
+          session: sesionId,
+          variance: monto(new Decimal(sesion.variance)),
+          bank: a.banco.ajustado ?? 'none',
+          books: a.libros.ajustado ?? 'none',
+        },
+      });
     }
     if (!new Decimal(a.variacion).equals(new Decimal(sesion.variance))) {
-      throw new ConflictError(
-        `La sesión ${sesionId} se cerró afirmando una variación de ` +
-          `${monto(new Decimal(sesion.variance))} y hoy la aritmética da ${a.variacion}: los ` +
-          `libros se movieron entre el cierre y la firma. Firmar ahora sería firmar una ` +
-          `aseveración que ya es falsa. Revisa qué se posteó contra la cuenta de mayor del banco ` +
-          `dentro del periodo antes de aprobar.`
-      );
+      throw new ConflictError({
+        key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_books_moved',
+        params: { session: sesionId, closed: monto(new Decimal(sesion.variance)), today: a.variacion },
+      });
     }
 
     // ── LO QUE SE FIRMA ──
@@ -2569,10 +2577,7 @@ export async function aprobarSesion(
       ]
     );
     if (escrito.rowCount !== 1) {
-      throw new ConflictError(
-        `La sesión ${sesionId} cambió de estado mientras se firmaba: la firma no escribió ninguna ` +
-          `fila. Vuelve a mirarla con \`bank reconciliation status\` antes de reintentar.`
-      );
+      throw new ConflictError({ key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_race', params: { session: sesionId } });
     }
 
     await registrarAuditoria(client, {
@@ -2597,7 +2602,9 @@ export async function aprobarSesion(
       },
       // La coincidencia preparador/aprobador se registra AQUÍ y no sólo se
       // devuelve: la salida se la lleva el viento y la bitácora no.
-      reason: [opts.motivo, notaSoD].filter((x) => x).join(' · ') || null,
+      // Stored text keeps the language it was always stored in, Spanish,
+      // whoever signs (rule 3 of docs/language.md).
+      reason: [opts.motivo, notaSoD && textIn(notaSoD, 'es')].filter((x) => x).join(' · ') || null,
     });
 
     const resultado: ResultadoAprobacion = {
@@ -2699,9 +2706,7 @@ export async function reopenSession(
   // Like the kernel's `gateMutation`: a dry run writes nothing, so it may look
   // before a reason exists.
   if (reason === '' && ctx.dryRun !== true) {
-    throw new ValidationError(
-      'Reabrir una conciliación aprobada retira una firma: el motivo (`--reason`) es obligatorio.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_session.reopen_needs_reason' });
   }
 
   // Attestation reads the entry back, so it fires after the commit and never
@@ -2711,13 +2716,10 @@ export async function reopenSession(
   const outcome = await ejecutarActo(async (client) => {
     const session = await sesionDeLaEntidad(client, entityId, sessionId, true);
     if (!REOPENABLE_STATES.has(session.status)) {
-      throw new ConflictError(
-        `La sesión ${sessionId} está en '${session.status}', no en 'approved' ni en 'posted': ` +
-          `reabrir es sólo para una conciliación firmada. ` +
-          (session.status === 'in_progress'
-            ? 'Ya es editable.'
-            : 'Una sesión cuadrada sin firmar todavía no tiene una firma que retirar.')
-      );
+      throw new ConflictError({
+        key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.reopen_not_signed',
+        params: { session: sessionId, status: session.status },
+      });
     }
     const previousStatus = session.status as 'approved' | 'posted';
 
@@ -2732,19 +2734,23 @@ export async function reopenSession(
     const closed = periods.rows.find((p) => CLOSED_PERIOD_STATES.has(p.status));
     if (closed) {
       if (closed.status === 'locked') {
-        throw new ConflictError(
-          `El periodo "${closed.period_name}" está 'locked': su información ya salió del sistema ` +
-            `y no se reabre, así que su conciliación tampoco. La corrección va en el periodo ` +
-            `abierto más próximo.`
-        );
+        throw new ConflictError({
+          key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.reopen_period_locked',
+          params: { period: closed.period_name },
+        });
       }
       const force = closed.status === 'hard_close' ? ' --force' : '';
-      throw new ConflictError(
-        `La sesión ${sessionId} cubre ${session.start_date} → ${session.end_date} y el periodo ` +
-          `"${closed.period_name}" está en '${closed.status}': su cierre leyó esta conciliación ` +
-          `como la evidencia de que la cuenta se verificó contra el banco. Reabre primero el ` +
-          `periodo con \`mnemosine period reopen "${closed.period_name}"${force} --reason …\`.`
-      );
+      throw new ConflictError({
+        key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.reopen_period_closed',
+        params: {
+          session: sessionId,
+          start: session.start_date,
+          end: session.end_date,
+          period: closed.period_name,
+          status: closed.status,
+          force,
+        },
+      });
     }
 
     // The snapshot is not in SELECT_SESION (every other reader would carry it
@@ -2785,10 +2791,7 @@ export async function reopenSession(
       [sessionId, entityId, previousStatus]
     );
     if (written.rowCount !== 1) {
-      throw new ConflictError(
-        `La sesión ${sessionId} cambió de estado mientras se reabría: la reapertura no escribió ` +
-          `ninguna fila. Vuelve a mirarla con \`bank reconciliation status\` antes de reintentar.`
-      );
+      throw new ConflictError({ key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.reopen_race', params: { session: sessionId } });
     }
 
     await registrarAuditoria(client, {
@@ -2941,7 +2944,7 @@ async function reversePostedAdjustments(
             entityId,
           ]
         ),
-        `The draft ${adj.draft_id} of adjustment ${adj.id} could not be reissued`
+        { key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.draft_reissue_race', params: { draft: adj.draft_id, adjustment: adj.id } }
       );
     }
     await exigirUnaFila(
@@ -2951,7 +2954,7 @@ async function reversePostedAdjustments(
           WHERE id = $2 AND entity_id = $3 AND journal_entry_id = $4`,
         [newDraftId, adj.id, entityId, adj.journal_entry_id]
       ),
-      `The adjustment ${adj.id} changed while its entry was being reversed`
+      { key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.adjustment_reverse_race', params: { adjustment: adj.id } }
     );
 
     reversed.push({
@@ -3244,10 +3247,11 @@ export async function contabilizarSesion(
     if (sesion.status !== 'approved') {
       throw new ConflictError(
         sesion.status === 'balanced'
-          ? `La sesión ${sesionId} está cuadrada pero SIN FIRMAR. Contabilizar mueve el mayor, y ` +
-            `eso va detrás de una firma: \`bank reconciliation approve\` primero.`
-          : `La sesión ${sesionId} está en '${sesion.status}': sólo se contabiliza una sesión ` +
-            `aprobada.`
+          ? { key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.post_unsigned', params: { session: sesionId } }
+          : {
+              key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.post_not_approved',
+              params: { session: sesionId, status: sesion.status },
+            }
       );
     }
 
@@ -3291,7 +3295,7 @@ export async function contabilizarSesion(
               WHERE id = $2 AND entity_id = $3 AND journal_entry_id IS NULL`,
             [fila.draft_journal_entry_id, fila.id, entityId]
           ),
-          `El ajuste ${fila.id} cambió mientras se adoptaba su asiento`
+          { key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.adjustment_adopt_race', params: { adjustment: fila.id } }
         );
         idsDeAsiento.push(fila.draft_journal_entry_id);
         if (fila.movimiento_del_banco !== null) {
@@ -3319,34 +3323,31 @@ export async function contabilizarSesion(
       //     el acto entero: contabilizar la mitad de los ajustes de una sesión
       //     firmada la dejaría diciendo una cosa y afirmando otra.
       if (fila.draft_id === null || fila.draft_payload === null) {
-        throw new ValidationError(
-          `El ajuste ${fila.id} (${tipo}, ${importe}) no tiene borrador del que sacar el asiento. ` +
-            `La sesión no se contabiliza a medias: recréalo con \`bank adjustment create\` o ` +
-            `bórralo antes de aprobar.`
-        );
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.bank_session.adjustment_without_draft',
+          params: { adjustment: fila.id, type: tipo, amount: importe },
+        });
       }
       if (fila.draft_status === 'rejected') {
-        throw new ValidationError(
-          `El borrador ${fila.draft_id} del ajuste ${fila.id} (${tipo}, ${importe}) fue RECHAZADO ` +
-            `en \`mnemosine review\`, y la sesión se firmó contándolo. Una de las dos decisiones ` +
-            `está equivocada y el programa no puede elegir cuál: revisa la sesión antes de ` +
-            `contabilizarla.`
-        );
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.bank_session.adjustment_draft_rejected',
+          params: { draft: fila.draft_id, adjustment: fila.id, type: tipo, amount: importe },
+        });
       }
       if (fila.draft_status !== 'pending_review') {
-        throw new ValidationError(
-          `El borrador ${fila.draft_id} del ajuste ${fila.id} está en "${fila.draft_status ?? 'sin estado'}" ` +
-            `y no trae asiento: no hay de dónde contabilizarlo.`
-        );
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.bank_session.adjustment_draft_not_pending',
+          params: { draft: fila.draft_id, adjustment: fila.id, status: fila.draft_status ?? 'none' },
+        });
       }
 
       const payload = fila.draft_payload;
       const validacion = await validateDraftPayload(entityId, payload);
       if (validacion.errors.length > 0) {
-        throw new ValidationError(
-          `El asiento del ajuste ${fila.id} (${tipo}, ${importe}) no se puede contabilizar: ` +
-            `${validacion.errors.join('; ')}.`
-        );
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.bank_session.adjustment_entry_invalid',
+          params: { adjustment: fila.id, type: tipo, amount: importe, errors: validacion.errors.join('; ') },
+        });
       }
 
       // La MISMA normalización a dos decimales que usó el validador, para que
@@ -3398,7 +3399,7 @@ export async function contabilizarSesion(
             WHERE id = $2 AND entity_id = $3 AND journal_entry_id IS NULL`,
           [asiento.id, fila.id, entityId]
         ),
-        `El ajuste ${fila.id} cambió mientras se contabilizaba`
+        { key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.adjustment_post_race', params: { adjustment: fila.id } }
       );
 
       // Y SE CIERRA EL BORRADOR. Si se quedara `pending_review` con su asiento
@@ -3424,7 +3425,7 @@ export async function contabilizarSesion(
             entityId,
           ]
         ),
-        `El borrador ${fila.draft_id} cambió de estado mientras se contabilizaba`
+        { key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.draft_post_race', params: { draft: fila.draft_id } }
       );
 
       idsDeAsiento.push(asiento.id);
@@ -3507,12 +3508,10 @@ export async function contabilizarSesion(
         // por dos caminos distintos, y si difieren, el asiento no dice lo que
         // el ajuste decía.
         if (!totalLibros.equals(totalBanco)) {
-          throw new ValidationError(
-            `Los ajustes de la sesión ${sesionId} suman ${monto(totalBanco)} sobre la cuenta de ` +
-              `banco y los asientos que se acaban de contabilizar mueven ${monto(totalLibros)} ` +
-              `contra su cuenta de mayor. Las dos cifras describen el mismo hecho: si no ` +
-              `coinciden, el asiento no dice lo que el ajuste decía, y no se sella nada.`
-          );
+          throw new ValidationError({
+            key: 'error.VALIDATION_ERROR.bank_session.adjustments_vs_entries',
+            params: { session: sesionId, adjustments: monto(totalBanco), entries: monto(totalLibros) },
+          });
         }
         grupoDelSello = uuidv4();
         await client.query(
@@ -3641,10 +3640,7 @@ export async function contabilizarSesion(
       [sesionId, ctx.userId, opts.notas ?? null, entityId]
     );
     if (escrito.rowCount !== 1) {
-      throw new ConflictError(
-        `La sesión ${sesionId} cambió de estado mientras se contabilizaba: nada se escribió. ` +
-          `Vuelve a mirarla con \`bank reconciliation status\` antes de reintentar.`
-      );
+      throw new ConflictError({ key: 'error.RESOURCE_ALREADY_EXISTS.bank_session.post_race', params: { session: sesionId } });
     }
 
     await registrarAuditoria(client, {
@@ -3708,12 +3704,11 @@ export async function contabilizarSesion(
  */
 async function exigirUnaFila(
   promesa: Promise<{ rowCount: number | null }>,
-  queParte: string
+  /** The refusal, whole but for the rows the write touched, which only this function knows. */
+  raced: ErrorMessageKey
 ): Promise<void> {
   const r = await promesa;
   if (r.rowCount !== 1) {
-    throw new ConflictError(
-      `${queParte}: la escritura tocó ${r.rowCount ?? 0} filas en vez de una. Nada se confirma.`
-    );
+    throw new ConflictError({ key: raced.key, params: { ...raced.params, rows: r.rowCount ?? 0 } });
   }
 }

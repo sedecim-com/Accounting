@@ -198,6 +198,17 @@ describe('accountPermissionRule — origen manual vs automatizado', () => {
     expect(await closedTo({ entry_type: 'auto_invoice', source_type: source } as Partial<JournalEntry>)).toBe(true);
   });
 
+  // MNE-001-394 (#395) · Another entity's account and one that exists nowhere
+  // both leave the scoped lookup empty, so they read the same (invariant 4).
+  it('says an account the entity does not have does not exist in this entity', async () => {
+    mockRuleQueries();
+    const result = await validateJournalEntry(ENTRY, [
+      line({ line_number: 1, account_id: 'acc-1', debit_amount: '100.00' }),
+      line({ line_number: 2, account_id: 'acc-elsewhere', credit_amount: '100.00' }),
+    ]);
+    expect(result.errors).toEqual(['Line 2: Account acc-elsewhere does not exist in this entity']);
+  });
+
   it('still blocks inactive accounts even for automated postings', async () => {
     mockRuleQueries({
       accounts: [

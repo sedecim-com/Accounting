@@ -560,23 +560,23 @@ export const POLICY_CATALOG: PolicySpec[] = [
     impact:
       'Governs received CFDIs of merchandise. Perpetual: a CFDI from a vendor marked as a merchandise supplier, ' +
       'whatever its amount, and any CFDI at or above the capitalization threshold are held with inventory (1140) ' +
-      'among the answers; nothing reaches 1140 without a person, and no sale posts its cost yet. ' +
+      'among the answers; nothing reaches 1140 without a person; an invoice line that names an item posts its cost of sales when the invoice is issued, and a sale that arrives as an issued CFDI posts it once `inventory sale assign` names its item. ' +
       'Periodic or no inventory control: a purchase from a vendor marked as a merchandise supplier posts to ' +
-      'cost of sales (5100) with no question, and inventory is not offered; the year-end adjustment to the ' +
-      'counted inventory is not posted yet. A vendor not marked keeps its expense account under all three. ' +
+      'cost of sales (5100) with no question, and inventory is not offered. An entity that keeps no items posts no cost for a sale under any of ' +
+      'the three: `annual inventory close` drafts the year-end adjustment to the counted inventory. A vendor not marked keeps its expense account under all three. ' +
       '`inventory item create` gives an entity an item only under perpetual inventories (item-service.ts).',
     options: [
       // #1508: no option promises what nothing posts. The cost of a sale is #1464's; the
-      // year-end adjustment to the count is MNE-001-884's.
+      // year-end adjustment to the count is a draft of `annual inventory close` (MNE-001-884).
       {
         value: 'perpetuos',
-        label: 'Perpetual (LISR art. 76 fr. XIV): merchandise purchases are offered to inventory (1140); the cost of a sale is not posted yet',
+        label: 'Perpetual (LISR art. 76 fr. XIV): merchandise purchases are offered to inventory (1140); an invoice line that names an item posts its cost of sales at issue',
       },
       {
         value: 'periodico',
         label:
           'Periodic (RLISR art. 83, only for the activities of RMF rule 3.3.3.2): a purchase from a vendor marked as a ' +
-          'merchandise supplier goes to cost of sales (5100) as a purchase of the year; the year-end adjustment to the count is not posted yet',
+          'merchandise supplier goes to cost of sales (5100) as a purchase of the year; `annual inventory close` drafts the year-end adjustment to the count',
       },
       {
         value: 'directo',
@@ -595,8 +595,11 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo:
       'On perpetual inventories I hold each invoice from a vendor marked as a merchandise supplier, and each one at ' +
       'or above the capitalization threshold, with inventory among its answers. On periodic inventories or none, a ' +
-      'purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100). I do not post the cost ' +
-      'of a sale or the year-end adjustment to the count yet.',
+      'purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100). When an invoice whose line ' +
+      'names an item is issued, I post its cost of sales; a sale that arrives as an issued CFDI posts it once ' +
+      '`inventory sale assign` names its item. A count of an item that differs from its books waits as a draft for a ' +
+      'person to approve. For an entity that keeps no items, `annual inventory close` leaves the year-end adjustment to ' +
+      'the count as a draft.',
     ifSkipped:
       'I run on perpetual inventories: an invoice from a vendor marked as a merchandise supplier, or one at or above ' +
       'the capitalization threshold, is held with inventory among its answers, and nothing reaches inventory until ' +
@@ -614,10 +617,10 @@ export const POLICY_CATALOG: PolicySpec[] = [
     category: 'contable',
     question: 'Which cost formula do the entity\'s interchangeable inventory items use?',
     impact:
-      'Governs the formula an item is born with; cost-formula.ts reads it once for each `inventory item create`, and the item keeps that formula afterwards. ' +
+      'Governs the formula an interchangeable item is born with; cost-formula.ts reads it once for each `inventory item create` without --specific, and the item keeps that formula afterwards. ' +
       'With "weighted_average" a sale will be costed at the average cost of what is on hand. With "fifo" the units bought first leave first. ' +
       'LIFO is refused by key: NIF C-4 and IAS 2 do not admit it, and on US GAAP books it waits for the United States work of release 1.2. ' +
-      'Items are created only under lleva_inventarios = perpetuos, and no sale posts its cost yet.',
+      'Items are created only under lleva_inventarios = perpetuos, and an invoice line that names an item posts its cost of sales by that formula when the invoice is issued.',
     options: [
       { value: 'weighted_average', label: 'Weighted average: a sale at the average cost of what is on hand' },
       { value: 'fifo', label: 'First in, first out: the units bought first leave first' },
@@ -630,9 +633,84 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whyAsking:
       'Both formulas are admitted for goods that can be exchanged for one another, and they give a different cost of sales and a different inventory when prices move. Which one the books keep is the firm\'s choice.',
     whatIDo:
-      'Each item you create takes the formula answered here and keeps it. A LIFO answer I refuse, naming the norm.',
+      'Each item you create takes the formula answered here and keeps it, unless you create it with --specific, for goods that are not interchangeable: that one is costed by the lot each sale names. A LIFO answer I refuse, naming the norm.',
     ifSkipped: 'Each item is created under the weighted average.',
     priority: 26,
+  },
+  {
+    // MNE-001-1212 (#1464, part 11 of 14) · Where the write-down of an item to
+    // its net realizable value is credited. Reader: `readNrvWritedownCredit`
+    // (inventory/nrv-record.ts), once for each `inventory nrv record`; an
+    // answer outside the options is refused there, never read as the default.
+    key: 'inventory_nrv_writedown_credit',
+    textKey: 'inventory_nrv_writedown_credit',
+    category: 'contable',
+    question: 'When an inventory item is worth less than its cost, is the write-down credited to an allowance or to the inventory itself?',
+    impact:
+      'Governs which account `inventory nrv record` credits when the net realizable value a person captures is below cost; nrv-record.ts reads it once for each capture. With "allowance" the write-down goes to the account of the estimacion_inventario role (1149): the item keeps its cost, a later sale leaves at that cost, and the next capture releases what the units sold no longer need. With "direct" it goes to the inventory account of the item (1140), and a later sale leaves at the written-down cost. Either way it waits as a draft for a person to approve, and a recovery never exceeds what was written down.',
+    options: [
+      { value: 'allowance', label: 'An allowance (1149): the item keeps its cost' },
+      { value: 'direct', label: 'The inventory itself (1140): the item takes the lower cost' },
+    ],
+    defaultValue: 'allowance',
+    defaultRationale:
+      'NIF C-4, as the registry manual of this system summarises it, carries inventory at the lower of cost and net realizable value; IAS 2, as the IFRS manual of this system carries it, admits crediting the write-down to an allowance or directly to the inventory, and makes the recovery mandatory up to the original cost. Between the two, the allowance is the conservative option of ADR-0006 by the reading of this system, not by the norm: it keeps the cost of each item in sight, so the recovery is capped without rebuilding it. Crediting the inventory is also admitted, and stays for the firm that decides it.',
+    whyAsking:
+      'Both credits are admitted and leave the same total on the balance sheet. They differ in where the write-down is seen and in the cost at which the units leave when they are sold.',
+    whatIDo:
+      'When you capture the net realizable value of an item with its source, I compare it with its cost and leave the write-down, or its recovery, as a draft. I never estimate the figure.',
+    ifSkipped: 'Each write-down is proposed against the allowance (1149).',
+    priority: 27,
+  },
+  {
+    // MNE-001-1214 (#1464, part 13 of 14) · What a close does when the inventory
+    // account and the items disagree. Reader: `getPeriodCloseStatus`'s
+    // box 8b (accounting/period-close.ts), only for an entity that keeps items;
+    // any answer but `warn` blocks, as `severityOfMissingCloseStep` says.
+    key: 'inventory_subledger_difference_at_close',
+    textKey: 'inventory_subledger_difference_at_close',
+    category: 'contable',
+    question: 'When the inventory account and the items disagree at the end of a period, does the close stop or only warn?',
+    impact:
+      'Governs the close box `inventory-subledger-delta`; period-close.ts reads it once for each close check of an entity that keeps items under perpetual inventories. The box compares what the inventory accounts of the items (1140) hold on the last day of the period with the value of the movements of those items, as `inventory reconcile --as-of` prints it. With "block" a difference stops the close; with "warn" the checklist says it and the close goes on. An entity with no items never sees the box.',
+    options: [
+      { value: 'block', label: 'Block the close until both sides agree' },
+      { value: 'warn', label: 'Warn in the checklist, and let the close go on' },
+    ],
+    defaultValue: 'block',
+    defaultRationale:
+      'NIF C-4, as the registry manual of this system summarises it, and IAS 2, as the IFRS manual of this system carries it, carry inventory at the lower of cost and net realizable value; neither says what a close does when the account and the items disagree. Blocking is the conservative option of ADR-0006 by the reading of this system, not by the norm: a month sealed over the difference leaves on the balance sheet an inventory that no item explains, and correcting it afterwards takes a reopening. The receivables and payables boxes of the same checklist always block.',
+    whyAsking:
+      'The difference is usually an entry posted by hand to the inventory account, or a purchase sent to it that no item received. Only your firm knows whether it seals a month with that pending.',
+    whatIDo:
+      'At each close check I compare both sides and name the entries that explain the difference, the re-costing drafts nobody reviewed and the sales that still have no cost. I correct nothing by myself.',
+    ifSkipped: 'A difference between the inventory account and the items blocks the close.',
+    priority: 28,
+  },
+  {
+    // MNE-001-884 (#1464) · What the year end does with the inventory counted
+    // when no item keeps it. Reader: `proposeYearEndCount`
+    // (inventory/year-end-count.ts), once for each `annual inventory close`.
+    key: 'inventory_period_end_method',
+    textKey: 'inventory_period_end_method',
+    category: 'contable',
+    question: 'At year end, does the inventory account go to the counted inventory, for an entity that does not keep its inventory by item?',
+    impact:
+      'Governs `annual inventory close`, which year-end-count.ts serves; it reads this key once for each run. With "counted_adjustment_draft" the command takes the inventory counted at year end, with its source, and leaves one draft for `mnemosine review` that brings the inventory account (1140) to the count against cost of sales (5100), in either direction, under every answer to lleva_inventarios; approved, it posts into period 13. With "no_adjustment" the command refuses and leaves nothing. Under both, the checklist of the last period of the year warns when 1140 was charged in the year and credited nothing. An entity whose items have movements is refused under both: its count is per item.',
+    options: [
+      { value: 'counted_adjustment_draft', label: 'A draft that brings inventory to the count against cost of sales, for a person to approve' },
+      { value: 'no_adjustment', label: 'No adjustment from this system: the firm books the count by hand' },
+    ],
+    defaultValue: 'counted_adjustment_draft',
+    defaultRationale:
+      'NIF C-4, as the registry manual of this system summarises it, charges cost of sales and credits the inventory for what is sold, and IAS 2, as the IFRS manual of this system carries it, takes the carrying amount of what is sold to cost of sales in the period of its revenue. Without items no sale posts that cost, so the year ends with purchases that are all inventory or all cost; the count at year end gives the cost as a whole. A draft that a person approves states it without posting anything unreviewed, the conservative option of ADR-0006. "no_adjustment" is for a firm that books the count by hand.',
+    whyAsking:
+      'Without an inventory kept by item I cannot know what was sold at cost: only the count at year end says it. Some firms give me the count and review my draft; others book that adjustment themselves.',
+    whatIDo:
+      'With "counted_adjustment_draft" I turn the count you give me into one draft and post nothing. With "no_adjustment" I refuse the command and the adjustment is yours.',
+    ifSkipped:
+      'When you give me the year-end count I leave its adjustment as a draft for review; nothing posts without a person.',
+    priority: 27,
   },
   {
     key: 'cfdi_periodo_cerrado',
@@ -1173,14 +1251,19 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 40,
   },
   {
+    // MNE-001-849 (#111) · Reader: `readPtuMonthly` (ptu.ts), once per `ptu accrue`; with no (the default)
+    // the leaf refuses, and any value it does not know fails closed. `declararPtu` (provisions-run.ts)
+    // points the benefit run to that leaf.
     key: 'provision_ptu_mensual',
     textKey: 'monthly_ptu_accrual',
     jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Does the firm provision PTU monthly, or only at year end?',
     impact:
-      'A monthly PTU provision needs an ESTIMATE of the year\'s taxable profit, which is a judgement. Provisioning ' +
-      'only at close leaves eleven months without the charge, and a twelfth carrying all of it.',
+      'A monthly PTU provision needs an ESTIMATE of the year\'s taxable profit, and so of its PTU, which is a ' +
+      'judgement: with si, `ptu accrue` drafts each month 1/12 of the firm\'s estimate and `ptu close` books the ' +
+      'difference at year end. Provisioning only at close leaves eleven months without the charge, and a twelfth ' +
+      'carrying all of it.',
     options: [
       { value: 'no', label: 'Only at year end, once taxable profit is known' },
       { value: 'si', label: 'Monthly, over estimated taxable profit' },
@@ -1208,7 +1291,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     question:
       'At year end, may `ptu close` draft the gross PTU, or only the figure after the per-worker caps of LFT art. 127 fr. VIII?',
     impact:
-      'ptu.ts reads it only when `ptu close` comes without --capped-amount. With "gross" the draft is the PTU of the year before the caps of LFT art. 127 fr. VIII (three months of the worker\'s salary or the average of what they received in the last three years, whichever favours the worker), less what the year already provisioned, and it carries the finding PTU-CAP-NOT-APPLIED. With "capped_amount_required" the close is refused, and nothing is written, until the capped figure is given with --capped-amount and its source with --cap-source. A capped figure, when given, is used under either answer: the draft books it less what the year provisioned, never above the gross PTU, and keeps the gross PTU, the capped figure and its source. The caps are per worker and this system does not distribute the PTU yet, so the capped figure comes from the firm\'s distribution sheet.',
+      'ptu.ts reads it only when `ptu close` comes without --capped-amount. With "gross" the draft is the PTU of the year before the caps of LFT art. 127 fr. VIII (three months of the worker\'s salary or the average of what they received in the last three years, whichever favours the worker), less what the year already provisioned, and it carries the finding PTU-CAP-NOT-APPLIED. With "capped_amount_required" the close is refused, and nothing is written, until the capped figure is given with --capped-amount and its source with --cap-source. A capped figure, when given, is used under either answer: the draft books it less what the year provisioned, never above the gross PTU, and keeps the gross PTU, the capped figure and its source. The caps are per worker, so the capped figure is the distributed total of the distribution sheet, `ptu allocate` or the firm\'s own.',
     options: [
       { value: 'gross', label: 'Draft the gross PTU when no capped figure is given, and say the caps were not applied' },
       { value: 'capped_amount_required', label: 'Refuse the close until the figure capped by LFT art. 127 fr. VIII is given with its source' },
@@ -1696,6 +1779,31 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 35,
   },
   {
+    // MNE-001-1003 (#1318) · The owner's decision of 21 Dec 2026: a bill paid on behalf of a third
+    // party (the third-party receivable role) is left out of the DIOT by default. Reader: `thirdPartyVatTreatment`
+    // and `leaveOutThirdPartyBills` (diot-service.ts), once per DIOT; any value they do not know blocks it.
+    key: 'diot_third_party_vat',
+    textKey: 'diot_third_party_vat',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'A vendor bill was paid on behalf of a third party (a CFDI with ACuentaTerceros, answered cxc_tercero): does the entity\'s DIOT declare it?',
+    impact:
+      'Governs `diot generate` and `diot export`; diot-service.ts reads it once for each DIOT and applies it to the bills whose own entry debits the account of the role cxc_terceros (MNE-001-1003). Either way such a bill credits none of its IVA: its entry took the whole CFDI, IVA included, to what the third party owes, and its payments release nothing. With "exclude" the DIOT leaves the bill out, its acts and its IVA, and names it with DIOT-THIRD-PARTY-LEFT-OUT. With "declare_not_creditable" the DIOT declares its acts with no creditable IVA, and the SAT file puts its IVA in field 37 of the 2025 layout (§3.4; field 45 for a foreign supplier), as for a non-deductible expense. The IVA workpaper is the same under both.',
+    options: [
+      { value: 'exclude', label: 'Leave it out: its IVA is the third party\'s, not the entity\'s' },
+      { value: 'declare_not_creditable', label: 'Declare it, with its IVA as not creditable (field 37)' },
+    ],
+    defaultValue: 'exclude',
+    defaultRationale:
+      'The IVA of a bill paid on behalf of a third party is the third party\'s: the entity paid it for that third party, who owes it back in full, so the outlay is not the entity\'s to deduct, and LIVA art. 5o. fr. I, as the payables manual of this system quotes it, makes IVA creditable only on outlays the taxpayer itself deducts. Leaving the bill out keeps the entity\'s DIOT to its own operations, the conservative option of ADR-0006 and the owner\'s decision of 21 Dec 2026. The corpus carries no rule of the RMF or its annexes for this case, so none is cited; a firm that declares every payment it made answers "declare_not_creditable".',
+    whyAsking:
+      'Some firms declare in their DIOT every payment they made to a supplier, those made on behalf of a third party included, with the IVA as not creditable; others leave them to the third party. Until you choose, I leave them out.',
+    whatIDo: 'With "exclude" I leave the bill out of the DIOT and name it. With "declare_not_creditable" I declare its acts and put its IVA in field 37 as not creditable.',
+    ifSkipped: 'I leave out of the DIOT the bills paid on behalf of a third party, and name each one.',
+    priority: 35,
+  },
+  {
     key: 'efirma_sellado_contabilidad_electronica',
     textKey: 'efirma_sealing_e_accounting',
     jurisdictions: MEXICO_ONLY,
@@ -1819,6 +1927,37 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'Bank fees and interest move money that no cheque or transfer of yours moved. Whether your firm files those vouchers without a payment node or captures a payment first is your criterion.',
     whatIDo: 'I apply your answer to every voucher that moves bank money with no registered payment, and I always name each one.',
     ifSkipped: 'I refuse the file and name each voucher.',
+    priority: 26,
+  },
+  {
+    // MNE-001-959 (#1394), from finding G20 of the review of 27 Nov 2026.
+    // Section H of the Anexo 24 lists no debit card, so which code describes
+    // one is the firm's call. Reader: `debitCardCodeOf`, once per file.
+    key: 'anexo24_debit_card_method',
+    textKey: 'anexo24_debit_card_method',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question: 'A payment to a vendor or a collection from a customer by debit card goes into the Anexo 24 vouchers file: which c_MetPagos code does it declare?',
+    impact:
+      'Decides the MetPagoPol of the OtrMetodoPago node of each debit-card payment and collection in `e-accounting voucher generate`; ' +
+      'polizas-service.ts reads it once per file. Only the code changes: the node, its beneficiary, RFC and amount stay ' +
+      'the same, and every other method keeps its code (credit card 04, cash 01). Nothing is posted.',
+    options: [
+      { value: '99', label: 'Otros (99): the residual code, which names no instrument' },
+      { value: '03', label: 'Transferencia (03): the card moves the funds out of the account' },
+      { value: '07', label: 'Digital cards, Tarjetas digitales (07)' },
+    ],
+    defaultValue: '99',
+    defaultRationale:
+      'Section H of the Anexo 24 RMF 2026 ("Catálogo de métodos de pago") has no code for a debit card: 03 is ' +
+      '"Transferencia", 04 "Tarjetas de crédito", 07 "Tarjetas digitales" and 99 "Otros". 99 claims nothing about ' +
+      'the instrument, so it is the conservative answer (ADR-0006) and what the file declared before this key. 04 is ' +
+      'not offered: it would declare a credit card. LISR art. 27 fr. III names the debit card among the ways to pay ' +
+      'above 2,000.00; the code does not change that, it only describes the payment to the authority.',
+    whyAsking:
+      'The SAT catalogue of the vouchers file has no debit card. Some firms declare it as a transfer, because the money leaves the account; others as a digital card; "Otros" claims neither.',
+    whatIDo: 'I put your code in the MetPagoPol of every debit-card payment and collection in the vouchers file, and leave every other method as it is.',
+    ifSkipped: 'I declare 99 (Otros).',
     priority: 26,
   },
   {
@@ -2206,6 +2345,58 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 20,
   },
   {
+    // MNE-001-870 (#1067): read by `readIncomeStatementClassification`
+    // (reporting/income-statement-levels.ts) for the income statement's levels.
+    key: 'income_statement_classification',
+    textKey: 'income_statement_classification',
+    category: 'contable',
+    question: 'Does the income statement present its costs and expenses by function or by nature?',
+    impact:
+      'Read by the income statement (`report income-statement show`, GET /v1/reports/income-statement). With ' +
+      '"by_function" the cost of sales prints apart from the operating expenses and the gross profit closes it; with "by_nature" the cost of sales is one more cost among the costs and expenses, and there is no gross profit. ' +
+      'Sales of 10,000.00, cost of sales 6,000.00 and operating expenses 1,500.00 give a gross profit of 4,000.00 and an operating profit of 2,500.00 by function, and the same 2,500.00 by nature with no gross profit. ' +
+      'The operating profit, the financing result, the profit before income taxes and the net do not change with the answer.',
+    options: [
+      { value: 'by_function', label: 'By function: cost of sales apart from the operating expenses, with the gross profit' },
+      { value: 'by_nature', label: 'By nature: every cost and expense by what was consumed, with no cost of sales line' },
+    ],
+    defaultValue: 'by_function',
+    defaultRationale:
+      'NIF B-3 lets the entity present its costs and expenses by function or by nature, as an accounting policy it keeps (project of the new NIF B-3, par. 52.2.8 and 52.2.11; corpus nif-registro.md, «B-3»). By function presents the cost of sales apart from the other costs and expenses (52.2.15), with the gross profit as its subtotal (52.2.16). It is the default because it needs no account to be reclassified: the chart already keeps the cost of sales (category cogs) apart from the operating expenses, so each account prints where its category puts it. By nature lists the cost of sales among the costs and expenses (52.2.12-52.2.13, 52.2.16).',
+    whyAsking:
+      'The standard lets each entity present its costs by function or by nature, and the choice is yours to keep from one year to the next.',
+    whatIDo:
+      'I print the cost of sales apart from the operating expenses and close it with the gross profit.',
+    ifSkipped: 'I present by function, with the gross profit.',
+    priority: 45,
+  },
+  {
+    // MNE-001-870 (#1067): read by `readComprehensiveIncomePresentation`
+    // (reporting/comprehensive-income.ts), which asks it only of an entity with
+    // NIF books. So it is not asked in the United States, where nothing would
+    // read the answer; the US GAAP statement (MNE-001-343) opens it if it uses it.
+    key: 'comprehensive_income_presentation',
+    textKey: 'comprehensive_income_presentation',
+    category: 'contable',
+    question: 'Does the comprehensive income go in one statement or in two?',
+    impact:
+      'Read by the income statement of an entity with NIF books (`report income-statement show`, GET /v1/reports/income-statement). With "single_statement" the other comprehensive income of the period and the comprehensive income print below the net profit, at 0.00 when there is none. With "two_statements" the income statement ends at the net profit, and a second statement starts from it and closes with the comprehensive income; with no other comprehensive income in the periods shown, only the first prints and a note says so. A net profit of 1,700.00 and a revaluation of 900.00 give a comprehensive income of 2,600.00 either way: no figure changes with the answer. An entity with US GAAP or IFRS books does not read this key.',
+    options: [
+      { value: 'single_statement', label: 'One statement: the other comprehensive income below the net profit, always shown' },
+      { value: 'two_statements', label: 'Two statements: the income statement, and the statement of other comprehensive income that starts from its net' },
+    ],
+    defaultValue: 'single_statement',
+    defaultRationale:
+      'The entity presents its comprehensive income in one statement or in two, as an accounting policy it keeps: the corpus reads it in the project of the new NIF B-3 (par. 51.6 and 51.8), and for the B-3 in force only as a summary (nif-registro.md, «B-3»). One statement is the default because the other comprehensive income is always in view, at zero too; with two, the project lets the second be left out when the period has none (51.7).',
+    whyAsking:
+      'The standard lets each entity present its comprehensive income in one statement or in two, and the choice is yours to keep from one year to the next.',
+    whatIDo:
+      'I print the other comprehensive income and the comprehensive income below the net profit, in the same statement.',
+    ifSkipped: 'I present a single statement of comprehensive income.',
+    priority: 45,
+    jurisdictions: MEXICO_ONLY,
+  },
+  {
     key: 'destino_del_resultado_del_ejercicio',
     textKey: 'year_result_destination',
     category: 'contable',
@@ -2331,6 +2522,33 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo:
       'By default I refuse to seal the last period of the year while another period of that year is not hard-closed, and I name each one. With "accept_unsealed" I seal it, and the checklist warns which ones stayed unsealed.',
     ifSkipped: 'I refuse the annual seal until every other period of the year is hard-closed.',
+    priority: 21,
+  },
+  {
+    // MNE-001-869 (#1068). The seal of a fiscal year asked nobody about going
+    // concern, subsequent events or the inflationary environment. Reader:
+    // `yearSealNeedsAttestations`, through `getPeriodCloseStatus`
+    // (period-close.ts), box year-attestations-signed, which the seal re-reads.
+    key: 'year_seal_attestations',
+    textKey: 'year_seal_attestations',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question:
+      'Can a fiscal year be sealed before its going concern, subsequent events and inflationary environment attestations are signed?',
+    impact:
+      'Governs the box year-attestations-signed of the close checklist, on the last period of a fiscal year (period 13, or December in a year that kept twelve periods). The box is red while the year has no signature of one of the three kinds that closing attestation record writes: going_concern (NIF A-2, going concern uncertainties), subsequent_events (NIF B-13) and inflationary_environment (NIF B-10). With "require" the hard close of that period, the seal that sweeps the result, is refused naming each kind not signed; its soft close only warns. With "warn" the year is sealed and the checklist warns. The system evaluates none of the three: a person signs each.',
+    options: [
+      { value: 'require', label: 'Require: refuse the seal of the year until the three are signed' },
+      { value: 'warn', label: 'Warn: seal it and name the attestations not signed' },
+    ],
+    defaultValue: 'require',
+    defaultRationale:
+      'NIF A-2 (going concern uncertainties), as the corpus of this system carries it, has management evaluate at the closing date whether the entity goes on as a going concern; NIF B-13 separates the events after the close that adjust the figures from those only disclosed; and under NIF B-10 the verification of the economic environment is documented at each annual close. The seal sweeps the result into equity and is undone only by reopening, so refusing it until a person has signed the three, unless the firm answers otherwise, is the conservative option of ADR-0006; warning is for a firm that keeps those signatures elsewhere.',
+    whyAsking:
+      'Some firms keep the going concern, subsequent events and inflation memos in their own working papers; others want the books not to be sealed until they are signed here. I need to know whether the seal of the year waits for them.',
+    whatIDo:
+      'With "require" I refuse to seal the fiscal year and name each attestation not signed. With "warn" I seal it and the checklist names them.',
+    ifSkipped: 'I refuse to seal a fiscal year until its three attestations are signed.',
     priority: 21,
   },
   {
@@ -2803,7 +3021,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whyAsking:
       'When the access pattern looks wrong I can block the credential or just alert. Blocking protects but a false positive takes down your sync; alerting never interrupts but needs someone watching.',
     whatIDo:
-      'It decides what happens the moment an anomaly is detected.',
+      'It decides what happens the moment an anomaly is detected. With nobody present, at the daily limit I deny the access whatever you choose here.',
     ifSkipped:
       'I only alert. If nobody is watching the alerts, an abnormal access could continue unnoticed.',
     priority: 18,
@@ -3191,7 +3409,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     category: 'contable',
     question: 'When a vendor sends a credit note for a bill, which account takes the cost it lowers?',
     impact:
-      'Governs the entry of a received credit note posted from the inbox (`bill inbox run`). With "bill_accounts" the cost goes back to the expense accounts the bill debited, in proportion to its lines. With "purchase_returns" it goes to purchase returns and discounts (5200), whatever the bill debited. The payable and the VAT move the same either way.',
+      'Governs the entry of a received credit note posted from the inbox (`bill inbox run`). With "bill_accounts" the cost goes back to the expense accounts the bill debited, in proportion to its lines. With "purchase_returns" it goes to purchase returns and discounts (5200), whatever the bill debited. The payable and the VAT move the same either way: VAT that was not creditable leaves the account the bill put it in. A bill owed by a third party has no cost, so its note lowers what the third party owes under either answer.',
     options: [
       { value: 'bill_accounts', label: 'The accounts the bill debited: the note reverses what was booked' },
       { value: 'purchase_returns', label: 'Purchase returns and discounts (5200): what vendors give back is shown apart' },
@@ -3202,7 +3420,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whyAsking:
       'A credit note lowers what a purchase cost. Some firms want that in the same account as the expense; others keep returns and discounts in their own account to see how much vendors give back.',
     whatIDo:
-      'When you run a vendor credit note from the inbox, I debit accounts payable for its total, take its VAT out of where the VAT of its bill is, and credit the cost to the account you choose here.',
+      'When you run a vendor credit note from the inbox, I debit accounts payable for its total (on a bill already paid, the balance in your favour with the vendor), take its VAT out of where the VAT of its bill is, and credit the cost to the account you choose here.',
     ifSkipped: 'The cost goes back to the expense accounts of the bill.',
     priority: 36,
   },
@@ -3649,6 +3867,41 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'I leave the returns out of the nominal income, as a deduction of the annual return.',
     priority: 43,
   },
+  // #308 · MNE-001-914. Read by `readCustomerAdvancesTreatment`
+  // (fiscal/provisional-isr-customer-advances.ts), once per provisional ISR
+  // paper. The ledger is the same under both answers; the answer decides
+  // whether the paper adds the advances or warns a person to add them.
+  {
+    key: 'provisional_isr_customer_advances',
+    textKey: 'provisional_isr_customer_advances',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'In the provisional ISR, are the customer advances collected in the year added to the nominal income, or only warned about for a person to add when declaring?',
+    impact:
+      'It moves the nominal income of every monthly ISR payment; provisional-isr-customer-advances.ts reads it once for each paper. ' +
+      'With "add" the paper adds the net credit of the year to the customer-advance accounts (role anticipo_clientes) of the receipts recorded with an IVA treatment, at their base: ' +
+      'the receipt credits it and its application to the invoice debits it, so a sale counts once, in revenue, once applied; a transfer between customers adds nothing. ' +
+      'Cash on account recorded with no treatment still carries its IVA, and an advance CFDI is credited by its document: both stay in the ISR-WP-ADVANCES warning with their amount. ' +
+      'With "warn_only" nothing is added and the warning lists every advance collected in the year, as before.',
+    options: [
+      { value: 'add', label: 'Add them: the base of each advance recorded with its IVA treatment enters the nominal income' },
+      { value: 'warn_only', label: 'Only warn: a person adds them, without IVA, when declaring' },
+    ],
+    defaultValue: 'add',
+    defaultRationale:
+      'LISR art. 17 fr. I: income from a sale or a service is obtained at the first of its CFDI, its delivery, or c) the price ' +
+      'collected or due, in whole or in part, even when it comes from advances. LISR art. 14 takes the accumulable income as ' +
+      'the nominal income of the provisional payment, so an advance collected is income of the month it is collected. Adding ' +
+      'it never leaves the payment short, the conservative option of ADR-0006; only what the ledger holds without IVA, the base ' +
+      'of a receipt recorded with its treatment, is added, and the rest is left to a person with its amount.',
+    whyAsking:
+      'The law accumulates an advance when it is collected, but some firms add the advances by hand when they declare, from their own working papers, and want the system to warn rather than add.',
+    whatIDo:
+      'With "add" I add the base of each advance recorded with its IVA treatment, net of what its applications took back, and name the accounts and amounts (ISR-WP-ADVANCES-ADDED); cash on account with no treatment stays in the warning. With "warn_only" I add nothing and list every advance collected in the year (ISR-WP-ADVANCES), for you to add without IVA when declaring.',
+    ifSkipped: 'I add the advances recorded with their IVA treatment, at their base.',
+    priority: 43,
+  },
   // #1486. Read by `readDeductionControlExclusion` (fiscal/deduction-control.ts),
   // only from the payments the LISR reform of DOF 13-11-2026 reaches (2027 on).
   {
@@ -3862,6 +4115,37 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'I date the ISN liability by the criterion you choose here, and the due date by the state calendar either way.',
     ifSkipped:
       'It accrues with the payroll that caused it.',
+    priority: 44,
+  },
+  {
+    // MNE-001-941 (#1330) · When the net pay of a run is owed. Reader:
+    // buildPayRunEntry, through WAGES_RECOGNITION_KEY (gl-posting-service.ts).
+    key: 'payroll_wages_recognition',
+    textKey: 'payroll_wages_recognition',
+    category: 'contable',
+    question: 'Is the net pay of a pay run owed from the end of its period, or booked only when it is paid?',
+    impact:
+      'Governs the entry of `pay-run post`. With "accrue_at_period_end" the entry is dated on the period end and ' +
+      'credits the net pay to wages payable, and a second entry on the pay date pays it from the bank. With ' +
+      '"on_payment_date" one entry on the pay date credits the net to the bank. The gross, the withholdings, the ' +
+      'employer contributions and the ISN are the same either way; what moves is the date of the expense.',
+    options: [
+      { value: 'accrue_at_period_end', label: 'At the period end: the net is owed in wages payable until its payment cancels it' },
+      { value: 'on_payment_date', label: 'On the pay date: one entry, the net straight to the bank' },
+    ],
+    defaultValue: 'accrue_at_period_end',
+    defaultRationale:
+      'NIF D-3 books the payroll as it is earned: wages and the employer burden, payroll tax included, against ' +
+      'wages payable ("Nómina devengada: Cargo Sueldos y salarios (+ carga social: IMSS patronal, Infonavit, SAR, ' +
+      'impuesto sobre nómina) · Abono Sueldos por pagar"). The work of a period is done on its last day, so its ' +
+      'expense and its debt belong to that date even when the money leaves later. It is the conservative answer: ' +
+      'it recognizes the liability sooner.',
+    whyAsking:
+      'A fortnight paid two days after it ends, or a month paid on the first day of the next, is one payroll with two possible dates in the ledger.',
+    whatIDo:
+      'When you post a pay run I date its entry and credit its net as you choose here; at the period end, I add the entry of its payment on the pay date.',
+    ifSkipped:
+      'The run entry is dated on the period end and its net is owed in wages payable until the payment entry on the pay date.',
     priority: 44,
   },
   {
@@ -4316,7 +4600,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     question:
       'A credit note issued while a customer cheque was held is reversed after the bank cashed the cheque: in which month does the IVA paper count the IVA the note no longer restitutes?',
     impact:
-      'Governs the IVA workpaper after `entry reverse` or `entry void` of such a note. Under either answer the ledger posts DR 2150 / CR 2120 for that IVA, dated with the reversal, or with the cashing when the reversal is dated before it. ' +
+      'Governs the IVA workpaper after `credit-note void` of such a note. Under either answer the ledger posts DR 2150 / CR 2120 for that IVA, dated with the reversal, or with the cashing when the reversal is dated before it. ' +
       'With "reversal_month" the paper counts it in the month of that entry, so every month ties out with the ledger and no month already declared moves. ' +
       'With "cashing_month" the paper reads the note as never issued and counts it in the month of the cashing; the tie-out names the amended return that month needs and the correction in the month of the reversal.',
     options: [
@@ -4496,7 +4780,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // its payment, the part the entity withholds and remits included. LIVA
     // art. 5o. fr. IV credits that part in the monthly return after the one
     // that remitted it: one paper, the one of the month after. Reader: `readWithheldVatCreditMonth`
-    // (fiscal/withheld-vat-credit.ts), once for each month the paper builds.
+    // (accounting/withheld-vat-parking.ts), once for each month the paper builds and once for each payment event.
     key: 'withheld_vat_credit_month',
     textKey: 'withheld_vat_credit_month',
     jurisdictions: MEXICO_ONLY,
@@ -4504,11 +4788,11 @@ export const POLICY_CATALOG: PolicySpec[] = [
     question:
       'A vendor\'s bill carries IVA the entity withholds and remits (LIVA art. 1o.-A): in which month does the IVA workpaper credit that withheld IVA?',
     impact:
-      'Governs the creditable IVA of the IVA workpaper for a bill whose CFDI withholds IVA; withheld-vat-credit.ts reads it once for each month the paper builds. ' +
-      'With "after_remittance" the month of the payment credits only the IVA paid to the vendor, and the withheld part is credited in the paper of the following month, and in no other, when a person states its remittance there (`--withheld-vat-remitted`, the month it was withheld in and the acuse of the return that remitted it); with no statement it is credited in no month, and that paper names it. ' +
+      'Governs the creditable IVA of the IVA workpaper for a bill whose CFDI withholds IVA; its reader is in withheld-vat-parking.ts, and the paper asks it once for each month it builds. ' +
+      'With "after_remittance" the month of the payment credits only the IVA paid to the vendor, and the withheld part is credited in the paper of the following month, and in no other, up to what the withholdings return recorded for the month says was remitted (`filing record --form withholdings`); with nothing recorded, a person may state the remittance on that paper (`--withheld-vat-remitted`, the month it was withheld in and the acuse of the return that remitted it), and without either it is credited in no month, and that paper names it. ' +
       'With "payment_month" the whole IVA of the bill is credited in the month of its payment, as before this key. ' +
-      'Under either answer the ledger debits the creditable IVA (1130) on payment, so under "after_remittance" the tie-out names the difference in both months. ' +
-      'The DIOT does not read this key.',
+      'The ledger reads it too, on each payment: with "after_remittance" the entry parks the withheld IVA in an account of its own (role iva_retenido_por_acreditar, 1137) and with "payment_month" it leaves the whole IVA in the creditable one (1130). A payment already posted keeps its entry, and the tie-out names what it left in the other account. ' +
+      'The DIOT follows it: the month of the payment declares the withheld IVA apart and not as creditable, and the following month declares it as creditable when its remittance is recorded; a payment the ledger credited whole stays whole in its month.',
     options: [
       { value: 'after_remittance', label: 'Credit it in the return after the one that remitted it' },
       { value: 'payment_month', label: 'Credit it with the rest of the bill\'s IVA, in the month of its payment' },
@@ -4519,11 +4803,37 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'Waiting for the remittance never credits before the law allows, the conservative option of ADR-0006. ' +
       'Crediting it with the payment is what this system did before the key, and stays for the firm that decides it.',
     whyAsking:
-      'The law credits withheld IVA only after it is remitted, and I keep no record of that remittance: a person states it with its acuse. Before this key I credited it with the payment.',
+      'The law credits withheld IVA only after it is remitted. I read that remittance from the withholdings return a person recorded, or from what a person states with its acuse. Before this key I credited it with the payment.',
     whatIDo:
-      'With "after_remittance" I leave the withheld IVA out of the month of the payment and credit it in the paper of the following month, when you state its remittance there. With "payment_month" I credit the whole IVA of the bill in the month of its payment.',
-    ifSkipped: 'I credit it only in the paper of the following month, when its remittance is stated there.',
+      'With "after_remittance" I leave the withheld IVA out of the month of the payment and credit it in the paper of the following month, up to what its recorded remittance covers. With "payment_month" I credit the whole IVA of the bill in the month of its payment.',
+    ifSkipped: 'I credit it only in the paper of the following month, once its remittance is recorded or stated there.',
     priority: 63,
+  },
+  {
+    // MNE-001-915 (#308, #1321 part 1). `filing post --form iva` proposes the
+    // month's IVA determination as a draft; this key dates it. Reader:
+    // `readTaxSettlementEntryDate` (fiscal/iva-settlement.ts), once per draft.
+    key: 'tax_settlement_entry_date',
+    textKey: 'tax_settlement_entry_date',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'The month\'s IVA determination entry settles the IVA charged against the IVA creditable into the IVA payable or the balance in favour: on what day is it dated?',
+    impact:
+      'Governs the date of the draft `filing post --form iva` proposes; iva-settlement.ts reads it once for each draft. With "month_end" the entry is dated the last day of the month the return covers, so the payable or the balance in favour is in that month\'s balance sheet. With "filing_date" it is dated the day the return in force for the month was filed, as `filing record` recorded it, and the draft is refused while no return is recorded. Under either answer a person posts the draft from mnemosine review, and the IVA workpaper leaves the entry out of its tie-outs.',
+    options: [
+      { value: 'month_end', label: 'On the last day of the month the return covers' },
+      { value: 'filing_date', label: 'On the day the month\'s return was filed' },
+    ],
+    defaultValue: 'month_end',
+    defaultRationale:
+      'NIF A-1, cap. 20 (accrual), as the framework manual of this system carries it: the effects of a transaction are recognised when they occur. The IVA is computed per calendar month (LIVA art. 5o.-D, as the registry manual of this system carries it from the official text), so what the month leaves payable or in favour belongs to that month, though its return is filed by the 17th of the next. Dating it at the month\'s end shows the month\'s balance sheet what it owes, the conservative option of ADR-0006. Dating it on the filing day is what a firm that books the tax with its return does, and stays for the firm that decides it.',
+    whyAsking:
+      'Some firms book the month\'s IVA at the month\'s end and others when its return is filed. The figures are the same; the month whose balance sheet shows them is not.',
+    whatIDo:
+      'With "month_end" I date the draft the last day of the month. With "filing_date" I date it the day the return recorded for the month was filed, and refuse it while none is recorded.',
+    ifSkipped: 'I date it the last day of the month.',
+    priority: 62,
   },
   {
     // MNE-001-979 (#1084, the norms review of 27 Nov 2026, finding G39). An

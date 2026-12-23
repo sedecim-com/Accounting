@@ -115,10 +115,9 @@ describe('under es-MX, compact speaks Spanish', () => {
 });
 
 describe('the lane', () => {
-  it('counts no English string without a key in usage, webhooks and compact, and only the risk declaration in the sweep', () => {
+  it('counts no English string without a key in usage, webhooks, compact and the sweep', () => {
     const lane = (f: string) => { const rel = `src/cli/${f}-command.ts`; return englishUserStrings(fs.readFileSync(path.resolve(rel), 'utf8'), rel).map((s) => s.text); };
-    for (const f of ['usage', 'webhooks', 'compact']) expect(lane(f), f).toEqual([]);
-    // `declareRisk({ llave: { innecesaria } })`: no screen prints it, like `writes` (riesgos-retrofit.ts). Part 14 rules on it.
-    expect(lane('webhook-sweep')).toEqual([expect.stringContaining('each delivery already carries its own stable key')]);
+    // The `innecesaria` reason of the sweep is risk metadata, which the lane leaves out since MNE-001-810.
+    for (const f of ['usage', 'webhooks', 'compact', 'webhook-sweep']) expect(lane(f), f).toEqual([]);
   });
 });

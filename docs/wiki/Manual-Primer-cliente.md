@@ -61,6 +61,8 @@ npm run mnemosine -- entity create "Aceros del Centro SA de CV" \
 
 **Sobre el RFC.** Se acepta el de persona moral (12 caracteres) y el de persona física (13), con `Ñ` y `&`, que son los dos caracteres legales que rompen las validaciones mal hechas. Si el RFC te lo rechaza, revisa que no traiga espacios ni guiones.
 
+**Sobre el idioma.** Cada entidad tiene el suyo: el que da a sus usuarios que no eligieron uno. Si no dices nada es el de su jurisdicción, español para una mexicana e inglés para una estadounidense. Para fijar otro, agrega `--language en-US` (o `es-MX`) aquí, o cámbialo después con `entity edit <entidad> --language <idioma>`; `--language auto` vuelve al de su jurisdicción. Lo que va al SAT sale siempre en español. `entity show` te dice cuál tiene y si alguien lo configuró. La terminal y el agente lo siguen mientras no elijas uno con `mnemosine lang`: ver [[Manual-Trabajar-con-el-agente]].
+
 **Qué vas a ver.** Una confirmación con el nombre y el RFC de la entidad creada, las cuentas base sembradas, y una línea sugiriendo el siguiente paso:
 
 ```
@@ -511,7 +513,9 @@ npm run mnemosine -- sat cred status
 
 La ceremonia está bien hecha: la contraseña se pide sin eco, hay un texto de consentimiento explícito, el material se guarda cifrado, cada acceso queda en bitácora (`sat cred audit`) y la revocación es irreversible.
 
-**La advertencia:** hoy esa credencial **no se usa para nada**. La ayuda de la familia dice «SAT services (credentials and CFDI download)», pero la descarga masiva de CFDI no existe: el único subcomando es `cred`. Si tu razón para registrar la e.firma era bajar los CFDI del mes, no la registres todavía. Los CFDI se siguen bajando del portal del SAT a mano.
+Hoy la e.firma sirve para dos cosas: pedirle al SAT los CFDI y su lista (`sat download`, y `sat download sync` para cron, que trae sólo la lista) y sellar el catálogo y la balanza del Anexo 24 (`e-accounting seal`), si el despacho eligió `sellar_con_custodia`.
+
+**La advertencia:** ninguna de las dos se ha probado contra el SAT real; la descarga, sólo contra un simulador. Si registras la e.firma para bajar los CFDI del mes, pide primero un periodo corto y compáralo con lo que muestra el portal.
 
 Lo que sí funciona sin e.firma es la consulta del estatus de un CFDI ante el SAT, que usa el servicio público (`mnemosine cfdi status sync`).
 

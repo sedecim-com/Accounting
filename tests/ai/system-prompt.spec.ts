@@ -244,13 +244,30 @@ describe('response language', () => {
     // 2026, #141): «Cada usuario lo puede ajustar pero la entidad establece un
     // valor predeterminado para sus usuarios», and for an entity nobody
     // configured, «El de su jurisdicción». CTX is Acme MX, country MX, books
-    // mx_nif, so its jurisdiction says Spanish. Today the default gives it;
-    // after #655 the entity does. If the default flips before #655, this goes
-    // red: it is the tripwire for that order. The US case is #655's.
+    // mx_nif, so its jurisdiction says Spanish. The entity gives it (#655), not
+    // the default, so this holds whatever DEFAULT_LOCALE becomes.
     const blocks = await buildSystemBlocks(CTX);
     const text = blocks.map((b) => b.text).join('\n');
     expect(text).toMatch(/Always respond in Spanish/);
     expect(text).not.toMatch(/__RESPONSE_LANGUAGE__/);
+  });
+
+  it('a US entity whose user chose nothing reads English', async () => {
+    const [stable] = await buildSystemBlocks({ ...CTX, entityName: 'Synthetic US LLC', country: 'US', accountingStandard: 'us_gaap' });
+    expect(stable.text).toMatch(/Always respond in English/);
+  });
+
+  it('a Mexican entity configured en-US reads English and still drafts in Spanish', async () => {
+    const [stable] = await buildSystemBlocks({ ...CTX, language: 'en-US' });
+    expect(stable.text).toMatch(/Always respond in English/);
+    expect(stable.text).toMatch(/draft_journal_entry, the entry's and each line's, in Spanish/);
+  });
+
+  it("the person's saved es-MX wins over a US entity", async () => {
+    fs.mkdirSync(path.join(home, '.mnemosine'));
+    fs.writeFileSync(path.join(home, '.mnemosine', 'config.json'), JSON.stringify({ locale: 'es-MX' }));
+    const [stable] = await buildSystemBlocks({ ...CTX, country: 'US', accountingStandard: 'us_gaap' });
+    expect(stable.text).toMatch(/Always respond in Spanish/);
   });
 
   it('MNEMOSINE_LANG=en switches it to English', async () => {

@@ -1,0 +1,13 @@
+{
+  "an amount that is a word": "\"some_policy\" es un número (MXN) y \"plenty\" no lo es.",
+  "an amount that is not finite": "\"some_policy\" es un número (MXN) y \"Infinity\" no lo es.",
+  "an amount with three decimals": "\"some_policy\" admite 2 decimal(es) y \"2.125\" trae 3.",
+  "an amount under the bound": "\"some_policy\" no puede ser menor que 1; llegó \"0.50\".",
+  "an amount over the ceiling, with its reason": "\"some_policy\" no puede pasar de 10; llegó \"11\". The ceiling is ours.",
+  "an amount over a ceiling with no reason": "\"some_policy\" no puede pasar de 10; llegó \"11\".",
+  "a value under the floor of the law, with its source": "\"dias_aguinaldo\" vale 10 y la ley fija un mínimo de 15.0000 a la fecha 2026-12-20. LFT art. 87. Ese mínimo no es criterio del despacho y el panel no puede ofrecer bajarlo: pagar por encima es una prestación, pagar por debajo es una demanda laboral con el cálculo de este sistema como prueba.",
+  "a value under the floor of the law, with no source": "\"dias_aguinaldo\" vale 10 y la ley fija un mínimo de 15.0000 a la fecha 2026-12-20.  Ese mínimo no es criterio del despacho y el panel no puede ofrecer bajarlo: pagar por encima es una prestación, pagar por debajo es una demanda laboral con el cálculo de este sistema como prueba.",
+  "a blank answer": "Una política no se contesta en blanco: \"capitalization_threshold_mxn\" quedaría marcada como decidida por el despacho con un valor vacío, y el motor lo leería como cero. Da un valor, o déjala pendiente.",
+  "auto-posting without its evidence": "Encender el auto-posteo exige evidencia de sombra: 7 día(s) con veredictos (hay 2), 10 veredicto(s) decididos por un humano (hay 3) y acuerdo ≥ 0.9 (va 0.500). Contesta 'shadow', deja que la sombra opine unos días, y vuelve: el encendido será una decisión con historial.",
+  "auto-posting with no agreement measured": "Encender el auto-posteo exige evidencia de sombra: 7 día(s) con veredictos (hay 2), 10 veredicto(s) decididos por un humano (hay 3) y acuerdo ≥ 0.9 (va —). Contesta 'shadow', deja que la sombra opine unos días, y vuelve: el encendido será una decisión con historial."
+}

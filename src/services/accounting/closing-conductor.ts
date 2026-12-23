@@ -7,7 +7,7 @@ import { runMonthlyAmortization, runMonthlyDeferredRevenue } from '../accruals/a
 import { runMonthlyDepreciation, unitsOfProductionNote } from '../assets/depreciation.js';
 import { hardClosePeriod, softClosePeriod } from './period-close.js';
 import { FX_REVALUATION_SOURCE, revalueForeignBalances, revaluationEntriesOf } from './fx-revaluation.js';
-import { AccountingError, AppError } from '../../utils/errors.js';
+import { AccountingError, AppError, textIn, type KeyedText } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
 
 // ============================================================
@@ -926,6 +926,8 @@ async function takeStep(
     }
     case 'depreciate-assets': {
       const r = await runMonthlyDepreciation(ctx.entityId, period.id, opts.userId);
+      // The detail is stored, so it is English whoever closes (MNE-001-627).
+      const stored = (error: string | KeyedText): string => textIn(error, 'en');
       return {
         ...base,
         status: r.errors.length > 0 ? 'failed' : r.processed > 0 ? 'done' : 'skipped',
@@ -937,12 +939,12 @@ async function takeStep(
         // error. The step ends, and its record names what was left out.
         detail:
           (r.errors.length > 0
-            ? `${r.errors.length} asset(s) could not be depreciated: ${r.errors.join('; ')}`
+            ? `${r.errors.length} asset(s) could not be depreciated: ${r.errors.map(stored).join('; ')}`
             : `${r.processed} asset(s) depreciated`) +
           (r.skipped.length > 0 ? `; ${unitsOfProductionNote(r.skipped)}` : '') +
           // MNE-001-885: the unposted book is reported, and fails nothing.
           (r.unposted.errors.length > 0
-            ? `; the unposted book was not written for: ${r.unposted.errors.join('; ')}`
+            ? `; the unposted book was not written for: ${r.unposted.errors.map(stored).join('; ')}`
             : ''),
       };
     }

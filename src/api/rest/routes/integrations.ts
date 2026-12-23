@@ -4,13 +4,21 @@ import { schemaMessage } from '../../../utils/zod-client-errors.js';
 import { query } from '../../../database/connection.js';
 import { requirePermission } from '../middleware/auth.js';
 import { asyncHandler, validateBody, type RouteRequest as Request } from '../middleware/async-handler.js';
-import { NotFoundError } from '../../../utils/errors.js';
+import { NotFoundError, textIn } from '../../../utils/errors.js';
+import { responseLanguage } from '../middleware/locale.js';
 import { integrationRegistry, pacRouter } from '../../../services/integrations/index.js';
 import { PAC_ADAPTERS } from '../../../services/integrations/mexico/pac/pac-router.js';
-import type { IIntegrationAdapter } from '../../../services/integrations/base/adapter.interface.js';
+import type { AdapterHealthCheck, IIntegrationAdapter } from '../../../services/integrations/base/adapter.interface.js';
 import { declararRiesgoRuta } from '../risk.js';
 
 const router = Router();
+
+/** The connection test with its reason in the language of the response: an adapter may give it as a key. */
+function readable(res: Response, health: AdapterHealthCheck): AdapterHealthCheck {
+  if (health.error === undefined || typeof health.error === 'string') return health;
+  res.vary('Accept-Language');
+  return { ...health, error: textIn(health.error, responseLanguage(res)) };
+}
 
 /**
  * SI EL ADAPTADOR FABRICA EL FOLIO, EL LISTADO TIENE QUE DECIRLO.
@@ -128,7 +136,7 @@ router.put('/:provider', declararRiesgoRuta({ riesgo: 'externo', escribe: 'integ
 
 router.post('/:provider/test', declararRiesgoRuta({ riesgo: 'externo', escribe: 'nada en la base; ALCANZA al proveedor con la credencial del cliente' }), requirePermission('settings:manage'), asyncHandler(async (req: Request, res: Response) => {
   const adapter = integrationRegistry.get(req.params.provider);
-  const health = await adapter.healthCheck({ tenantId: req.user!.tenant_id, userId: req.user!.user_id });
+  const health = readable(res, await adapter.healthCheck({ tenantId: req.user!.tenant_id, userId: req.user!.user_id }));
 
   res.json({
     data: {
@@ -163,7 +171,8 @@ router.delete('/:provider', declararRiesgoRuta({ riesgo: 'escritura', escribe: '
 // GET /v1/admin/integrations/pac/preferences
 router.get('/pac/preferences/all', requirePermission('settings:manage'), asyncHandler(async (req: Request, res: Response) => {
   const prefs = await pacRouter.getPreferences(req.user!.tenant_id);
-  const health = await pacRouter.getAllHealth({ tenantId: req.user!.tenant_id, userId: req.user!.user_id });
+  const pacs = await pacRouter.getAllHealth({ tenantId: req.user!.tenant_id, userId: req.user!.user_id });
+  const health = pacs.map((pac) => ({ ...pac, health: readable(res, pac.health) }));
 
   res.json({
     data: { preferences: prefs, health },

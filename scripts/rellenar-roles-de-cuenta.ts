@@ -13,6 +13,9 @@ import {
   rehangRootRoleAccounts,
 } from '../src/services/accounting/account-roles-backfill.js';
 import type { AccountRole } from '../src/services/xml-ingestion/cfdi-taxonomy.js';
+import { logOperatorError } from '../src/utils/safe-error-log.js';
+import { t } from '../src/i18n/index.js';
+import type { KeyedText } from '../src/utils/errors.js';
 
 // ============================================================
 // Envoltorio de línea de comandos sobre
@@ -20,17 +23,21 @@ import type { AccountRole } from '../src/services/xml-ingestion/cfdi-taxonomy.js
 //
 // Por omisión NO escribe: censa y lo imprime.
 //
-// Five passes, all idempotent: entities with no roles at all get the whole
+// Seven passes, all idempotent: entities with no roles at all get the whole
 // seed; seeded entities get each role the seed gained after they were seeded,
 // `efectivo` (BAN-1, #324) and, on Mexican books, `ieps_trasladado_no_cobrado`
-// with its account 2181, created where the chart lacks it (#699); and default
-// roles seeded onto a parent account (`banco` → 1110) move to the leaf the
-// seed now uses (BAN-1). The order matters: `efectivo` has to anchor cash on
+// with its account 2181, created where the chart lacks it (#699), and
+// `cxc_terceros` with its account 1175 and grouping code 107.05 (MNE-001-1003);
+// `iva_por_pagar`, `iva_a_favor` and `isr_pagos_provisionales` with 2122, 1131
+// and 1147 (MNE-001-915); `iva_retenido_por_acreditar` with its 1137 and 119.01
+// (MNE-001-909); and default roles seeded onto a parent account
+// (`banco` → 1110) move to the leaf the seed now uses (BAN-1). The order
+// matters: `efectivo` has to anchor cash on
 // 1110 before `banco` leaves it, or the cash-flow statement of an entity would
 // shrink to 1111 in between. A role already mapped, by hand or by the seed, is
 // never moved by the late-role passes.
 //
-// A fifth pass, last so every role already sits on its leaf (MNE-001-673,
+// The last pass, so every role already sits on its leaf (MNE-001-673,
 // #778): each role account a seed older than MNE-001-482 left at the root
 // hangs from the header the seed now gives it (1135 → 1100, 2125 → 2100),
 // with an audit row. One that is no longer the seed's own row, or whose
@@ -46,6 +53,9 @@ function arg(nombre: string): string | undefined {
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
 
+/** A failure as the service wrote it, or by key in the reader's language (#1373). */
+const shown = (f: string | KeyedText): string => (typeof f === 'string' ? f : t(f.key, f.params));
+
 async function main(): Promise<void> {
   const tenantId = arg('tenant');
   const aplicar = process.argv.includes('--aplicar');
@@ -54,6 +64,12 @@ async function main(): Promise<void> {
   await seedMissingRoles(tenantId, aplicar);
   await addLateRole('efectivo', tenantId, aplicar);
   await addLateRole('ieps_trasladado_no_cobrado', tenantId, aplicar);
+  await addLateRole('cxc_terceros', tenantId, aplicar);
+  // MNE-001-915: the month's determination and the provisional ISR, with 2122, 1131 and 1147 created where missing.
+  await addLateRole('iva_por_pagar', tenantId, aplicar);
+  await addLateRole('iva_a_favor', tenantId, aplicar);
+  await addLateRole('isr_pagos_provisionales', tenantId, aplicar);
+  await addLateRole('iva_retenido_por_acreditar', tenantId, aplicar);
   await repointParentRoles(tenantId, aplicar);
   await rehangRootAccounts(tenantId, aplicar);
 }
@@ -82,7 +98,7 @@ async function rehangRootAccounts(tenantId: string | undefined, apply: boolean):
   const r = await rehangRootRoleAccounts(census.fixable, actors);
   console.log(`${r.rehung} cuentas colgadas de su cabecera`);
   if (r.rehung > 0) console.log('Cambió el padre y el nivel de esas cuentas: vuelve a enviar el catálogo del Anexo 24.');
-  for (const f of r.failures) console.log(`  ✗ ${f}`);
+  for (const f of r.failures) console.log(`  ✗ ${shown(f)}`);
   if (r.failures.length > 0) process.exitCode = 1;
 }
 
@@ -109,7 +125,7 @@ async function repointParentRoles(tenantId: string | undefined, apply: boolean):
   const actors = await actoresPorInquilino([...new Set(census.fixable.map((r) => r.tenantId))]);
   const r = await repointRolesToLeaves(census.fixable, actors);
   console.log(`${r.repointed} roles reapuntados a su hoja`);
-  for (const f of r.failures) console.log(`  ✗ ${f}`);
+  for (const f of r.failures) console.log(`  ✗ ${shown(f)}`);
   if (r.failures.length > 0) process.exitCode = 1;
 }
 
@@ -133,7 +149,7 @@ async function addLateRole(role: AccountRole, tenantId: string | undefined, appl
   const actors = await actoresPorInquilino([...new Set(census.missing.map((m) => m.tenantId))]);
   const r = await addMissingRoles(census.missing, actors);
   console.log(`${r.added} entidades con el rol «${role}» añadido`);
-  for (const f of r.failures) console.log(`  ✗ ${f}`);
+  for (const f of r.failures) console.log(`  ✗ ${shown(f)}`);
   if (r.failures.length > 0) process.exitCode = 1;
 }
 
@@ -174,13 +190,13 @@ async function seedMissingRoles(tenantId: string | undefined, apply: boolean): P
       console.log(`  ${u.entidad}: ${u.role} → ${u.code}`);
     }
   }
-  for (const f of r.fallos) console.log(`  ✗ ${f}`);
+  for (const f of r.fallos) console.log(`  ✗ ${shown(f)}`);
   if (r.fallos.length > 0) process.exitCode = 1;
 }
 
 main()
   .catch((e) => {
-    console.error(e);
+    logOperatorError(e);
     process.exitCode = 1;
   })
   .finally(() => closeDatabase());

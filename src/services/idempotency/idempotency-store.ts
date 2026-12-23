@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { query } from '../../database/connection.js';
+import { ConflictError } from '../../utils/errors.js';
 
 // ============================================================
 // EL ALMACÉN DE LA LLAVE DE IDEMPOTENCIA.
@@ -26,15 +27,9 @@ import { query } from '../../database/connection.js';
 //     CLI mapea a salida 6 (CONFLICT).
 // ============================================================
 
-export class ConflictoDeIdempotencia extends Error {
-  /** Duck-typed for el kernel del CLI: exitCodeFor mapea 409 → CONFLICT (6). */
-  readonly statusCode = 409;
+export class ConflictoDeIdempotencia extends ConflictError {
   constructor(scope: string, clave: string) {
-    super(
-      `La llave de idempotencia "${clave}" ya se usó en "${scope}" con una carga DISTINTA. ` +
-        'Un reintento idéntico habría devuelto el resultado grabado; esto es un reuso de llave. ' +
-        'Elige otra llave, o revisa qué ejecutó la primera.'
-    );
+    super({ key: 'error.RESOURCE_ALREADY_EXISTS.idempotency_key', params: { key: clave, scope } });
     this.name = 'ConflictoDeIdempotencia';
   }
 }

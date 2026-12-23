@@ -339,7 +339,7 @@ describe('los seis calculadores', () => {
     expect(calculateDepreciation(activo({ method: DepreciationMethod.SUM_OF_YEARS_DIGITS })).length).toBe(36);
     expect(() =>
       calculateDepreciation(activo({ method: DepreciationMethod.UNITS_OF_PRODUCTION }))
-    ).toThrow(/unidades de producción/);
+    ).toThrow(/units of production/);
   });
 });
 
@@ -411,7 +411,9 @@ describe('the LISR rate drives the tax schedule (#322)', () => {
 
 describe('the basis lock of an asset with posted rows (#322)', () => {
   it('refuses the other book once one has posted, and lets the same book go on', () => {
-    expect(basisLock(new Set(['book']), 'tax')).toMatch(/cannot change/);
+    expect(basisLock(new Set(['book']), 'tax')).toEqual({
+      key: 'assets.depreciation.skip.basis_locked', params: { posted: 'book', book: 'tax' },
+    });
     expect(basisLock(new Set(['book']), 'book')).toBeNull();
     expect(basisLock(undefined, 'tax')).toBeNull();
   });

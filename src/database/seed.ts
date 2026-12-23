@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { closeDatabase, query } from './connection.js';
 import { seedLegalParameters } from '../services/jurisdiction/legal-parameters-seed.js';
+import { logOperatorError } from '../utils/safe-error-log.js';
 
 const TENANT_ID = uuidv4();
 const ORG_ID = uuidv4();
@@ -162,10 +163,10 @@ async function seed() {
 
   // 9. Exchange rates
   await query(
-    `INSERT INTO exchange_rates (id, from_currency, to_currency, rate, effective_date, source, rate_type, created_by)
-     VALUES ($1, 'USD', 'MXN', 17.25, '2026-01-01', 'banco_mexico', 'spot', $2)
+    `INSERT INTO exchange_rates (id, from_currency, to_currency, rate, effective_date, source, rate_type, created_by, tenant_id)
+     VALUES ($1, 'USD', 'MXN', 17.25, '2026-01-01', 'banco_mexico', 'spot', $2, $3)
      ON CONFLICT DO NOTHING`,
-    [uuidv4(), USER_ID]
+    [uuidv4(), USER_ID, TENANT_ID]
   );
 
   // 10. Bank account
@@ -221,7 +222,7 @@ Generate JWT token with:
 // cuesta encontrar por qué la base de alguien tiene datos que no puso.
 if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) {
   seed().catch((err) => {
-    console.error('Seed failed:', err);
+    logOperatorError(err, 'Seed failed:');
     process.exit(1);
   });
 }

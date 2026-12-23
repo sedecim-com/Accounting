@@ -1,6 +1,6 @@
 # Accounting Core — Guia Funcional
 
-Una plataforma contable completa diseñada para empresas que operan en México y Estados Unidos, con soporte para NIF mexicanas, US GAAP e IFRS. Incluye **contabilidad de triple entrada** con atestación criptográfica en blockchain y anclaje en Bitcoin.
+Una plataforma contable completa diseñada para empresas que operan en México y Estados Unidos, con soporte para NIF mexicanas, US GAAP e IFRS.
 
 ---
 
@@ -23,7 +23,7 @@ Una plataforma contable completa diseñada para empresas que operan en México y
 15. [Seguridad y Control de Acceso](#seguridad-y-control-de-acceso)
 16. [Pista de Auditoría](#pista-de-auditoría)
 17. [Notificaciones Automáticas (Webhooks)](#notificaciones-automáticas-webhooks)
-18. [Contabilidad de Triple Entrada (Blockchain)](#contabilidad-de-triple-entrada-blockchain)
+18. [Huella de la Póliza y Sello del Periodo](#huella-de-la-póliza-y-sello-del-periodo)
 
 ---
 
@@ -155,7 +155,7 @@ Borrador → Pendiente → Enviada → Vista → Pagada
 ```
 
 - **Registrar cobros**: parciales o totales, el sistema actualiza automáticamente el saldo pendiente y cambia el estado
-- **Métodos de cobro**: efectivo, cheque, tarjeta de crédito, tarjeta de débito, ACH, transferencia, SPEI, Stripe, Conekta, PayPal
+- **Métodos de cobro**: efectivo, cheque, tarjeta de crédito, tarjeta de débito, ACH, transferencia, SPEI, Stripe, PayPal u otro. Es una etiqueta que dice cómo te pagaron: el sistema registra el dinero que ya entró, y no cobra. No hay conexión real con Stripe, Conekta ni PayPal
 - **Enviar factura** por correo electrónico
 - **Anular factura** (solo si no está pagada)
 - **Generar PDF** de la factura
@@ -279,32 +279,32 @@ Activo → Totalmente Depreciado
 
 ## Control de Inventarios
 
+> **Qué hace hoy (MNE-001-884).** Ninguna venta postea su costo de ventas todavía. Un artículo nace con costo promedio ponderado o PEPS; UEPS no lo admite la NIF C-4 y se niega, y la identificación específica no existe. Para una entidad que no lleva su inventario por artículo, al cierre del ejercicio `mnemosine annual inventory close --year <año> --counted <importe> --source "<hoja de conteo>"` deja un borrador que lleva inventarios (1140) al inventario contado contra costo de ventas (5100), y una persona lo aprueba en `mnemosine review`.
+
 ### Registro de artículos
 
-- Cada artículo de inventario tiene un código, nombre, método de costeo, y cuentas contables asignadas (inventario, costo de ventas, ingresos)
-- El sistema mantiene automáticamente la cantidad actual, valor actual y costo unitario promedio
+- Cada artículo tiene un código, un nombre, una fórmula de costo y sus tres cuentas (inventario, costo de ventas, ingresos). Sólo para la entidad con `lleva_inventarios = perpetuos`
+- El sistema lleva la cantidad y el valor del artículo desde sus movimientos: apertura, entradas, ventas, devoluciones, conteos y correcciones
 
-### 4 métodos de costeo
+### Fórmulas de costo
 
-| Método | Cómo funciona | Efecto en COGS |
-|--------|--------------|----------------|
-| **PEPS (FIFO)** | Se venden primero las unidades más antiguas | En inflación: menor costo de ventas, mayor utilidad |
-| **UEPS (LIFO)** | Se venden primero las unidades más recientes | En inflación: mayor costo de ventas, menor utilidad |
-| **Costo promedio ponderado** | Un solo costo promedio para todas las unidades | Costo de ventas suavizado entre periodos |
-| **Identificación específica** | Se selecciona exactamente qué lote se vende | El más preciso, ideal para artículos de alto valor |
+| Fórmula | Cómo funciona |
+|--------|--------------|
+| **Costo promedio ponderado** (por omisión) | Un solo costo promedio para todas las unidades |
+| **PEPS (FIFO)** | Sale primero lo que entró primero |
+| **Identificación específica** | La venta dice qué lote sale; para artículos que no son intercambiables |
 
-### Capas de inventario
+UEPS (LIFO) se niega: la NIF C-4 no lo admite.
 
-Cada compra crea una "capa" de inventario con su fecha, cantidad y costo unitario. Al vender:
+### Qué hace con cada documento
 
-1. El sistema selecciona las capas según el método de costeo configurado
-2. Calcula el costo de ventas exacto
-3. Genera automáticamente una póliza con 4 líneas:
-   - Cargo a Cuentas por Cobrar (por el precio de venta)
-   - Abono a Ingresos (por el precio de venta)
-   - Cargo a Costo de Ventas (por el costo calculado)
-   - Abono a Inventarios (por el costo calculado)
-4. Registra qué capas fueron consumidas (para auditoría)
+1. **Compra**: la línea del gasto que nombra el artículo le da entrada a su costo, sin el IVA acreditable. Un flete que se factura después se suma a la entrada que nombra
+2. **Venta**: al emitir la factura postea dos pólizas, la del ingreso y la del costo (Cargo a Costo de Ventas, Abono a Inventarios)
+3. **Devolución y anulación**: las unidades regresan con el costo de su venta, y ese costo sale de Costo de Ventas
+4. **Documento con fecha anterior**: recalcula lo que debió costar lo ya vendido y postea la diferencia aparte, o la deja como borrador si ese mes está cerrado. Nunca reescribe una póliza
+5. **Conteo físico y valor neto de realización**: dejan un borrador que una persona aprueba
+
+Los reportes (tarjeta del artículo, valuación a una fecha, costo de ventas por artículo y periodo) y los límites del motor están en el manual «Reportes y entregables» del wiki.
 
 ---
 
@@ -511,6 +511,8 @@ El sistema impide que una misma persona realice funciones que podrían generar c
 
 Los datos bancarios de proveedores (número de cuenta, CLABE, número de ruta) se almacenan encriptados. Ni siquiera un administrador de base de datos puede leerlos sin la llave de encriptación.
 
+De los empleados se almacenan encriptados el SSN y la cuenta bancaria. **Su RFC, su CURP, su NSS y su sueldo no:** quien administra la base de datos puede leerlos. Encriptar el RFC, la CURP y el NSS está previsto para la 1.1.
+
 ---
 
 ## Pista de Auditoría
@@ -530,89 +532,30 @@ Esta bitácora es inmutable — no se puede borrar ni modificar. Los auditores t
 
 ## Notificaciones Automáticas (Webhooks)
 
-El sistema puede enviar notificaciones automáticas a sistemas externos cuando ocurren eventos importantes:
+El sistema puede enviar notificaciones automáticas a sistemas externos. Hoy avisa de tres eventos, los tres de la nómina:
 
 | Evento | Cuándo se dispara |
 |--------|-------------------|
-| Póliza contabilizada | Al contabilizar una póliza |
-| Factura pagada | Cuando una factura se marca como pagada |
-| Factura vencida | Cuando una factura pasa su fecha de vencimiento |
-| CFDI timbrado | Al timbrar exitosamente un CFDI |
-| CFDI cancelado | Al cancelar un CFDI |
-| Factura de compra aprobada | Al aprobar una factura de proveedor |
-| Pago recibido | Al registrar un cobro de cliente |
-| Pago realizado | Al registrar un pago a proveedor |
-| Movimiento bancario importado | Al importar transacciones del banco |
-| Movimiento bancario conciliado | Al conciliar un movimiento |
-| Conciliación completada | Al completar una sesión de conciliación |
-| Periodo cerrado | Al cerrar un periodo fiscal |
+| Nómina calculada (`payroll.run.calculated`) | Al calcular una corrida de nómina |
+| Nómina aprobada (`payroll.run.approved`) | Al aprobar la corrida |
+| Nómina pagada (`payroll.run.paid`) | Al marcar la corrida como pagada |
+
+Ningún otro evento (pólizas, facturas, CFDI, cobros, pagos, bancos, cierre del periodo) envía avisos todavía, y el sistema niega la suscripción a uno de ellos.
 
 Estas notificaciones permiten integrar el sistema contable con otros sistemas de la empresa (CRM, ERP, sistemas de cobranza, dashboards, etc.).
 
 ---
 
-## Contabilidad de Triple Entrada (Blockchain)
+## Huella de la Póliza y Sello del Periodo
 
-### Qué es
+Son dos piezas opcionales, y vienen apagadas. Hoy sólo se manejan por la API, no desde la terminal.
 
-La **contabilidad de triple entrada** extiende la partida doble tradicional con una **tercera anotación criptográfica** registrada en una red blockchain pública. Mientras que la partida doble garantiza que los registros internos de la empresa están balanceados, la triple entrada garantiza que esos registros son **inmutables y verificables por cualquier tercero** sin necesidad de confiar en la empresa ni en su auditor.
+- **Huella de la póliza:** un código (hash SHA-256) calculado con los datos de la póliza y sus líneas. Si un dato cambia, el código cambia. Se guarda al contabilizar, y sólo si la administración encendió la función.
+- **Sello del periodo:** un solo código que resume las huellas de todas las pólizas contabilizadas del periodo. Lo pide una persona con permiso de cerrar periodos; cerrar el periodo no lo hace solo. Si a una póliza le falta su huella, el sistema se niega a sellar.
 
-```
-Partida doble (interna):
-  Cargo → Cuentas por Cobrar    $116,000
-  Abono → Ingresos por Ventas   $100,000
-  Abono → IVA Trasladado         $16,000
+**Lo que no son.** Ni la huella ni el sello salen del sistema: nada se publica en una blockchain ni en Bitcoin. El código que aparenta hacerlo es una simulación. Por eso no sirven como prueba ante un tercero, un auditor o un juez, ni dan fecha cierta.
 
-Tercera entrada (blockchain):
-  Hash SHA-256 de la póliza → Atestación en Arbitrum + Anclaje en Bitcoin
-```
-
-La tercera entrada no se puede borrar, modificar ni falsificar, porque vive fuera de los sistemas de la empresa.
-
-### Qué hace el sistema
-
-Cuando se **contabiliza una póliza**, el sistema automáticamente:
-
-1. **Calcula un hash criptográfico** de la póliza y todas sus líneas. Si se cambia cualquier dato, el hash cambia.
-2. **Genera un compromiso de privacidad** que prueba que el monto es válido (entre cero y un billón) sin revelar la cifra exacta.
-3. **Envía una prueba criptográfica** (ZK-proof / UltraPLONK) a zkVerify, que la verifica de forma independiente.
-4. **Publica la atestación** en el blockchain configurado (Arbitrum, Base, Polygon, Ethereum o Solana).
-
-Cuando se **cierra un periodo fiscal**, el sistema:
-
-5. **Construye un árbol de Merkle** con todos los hashes de las pólizas del periodo.
-6. **Registra la raíz del árbol** en blockchain — un único valor que representa criptográficamente todo el periodo contable.
-7. **Ancla en Bitcoin** via `OP_RETURN`: la raíz del árbol queda incrustada en la blockchain de Bitcoin bajo el protocolo TRPA, el registro más resistente a la censura del mundo.
-
-### Para qué sirve en la práctica
-
-| Escenario | Cómo ayuda la triple entrada |
-|-----------|------------------------------|
-| **Auditoría externa** | El auditor puede verificar cualquier póliza de forma independiente comparando su hash con el registro en blockchain, sin acceso a los sistemas internos |
-| **Due diligence** | Un comprador potencial puede comprobar que los estados financieros no fueron alterados después de ser generados |
-| **Disputas legales** | La fecha y el contenido de una póliza quedan anclados en un registro con timestamp de Bitcoin, con validez probatoria |
-| **Reguladores** | Las autoridades pueden verificar la integridad de los registros sin necesidad de una auditoría tradicional |
-| **Inversores** | Pueden tener certeza de que los reportes financieros publicados corresponden exactamente a los registros contables reales |
-
-### Privacidad
-
-Los datos confidenciales (montos exactos, nombres de clientes, proveedores) **no se publican en blockchain**. Solo se publica:
-- El hash de la póliza (no revela los datos, solo permite verificarlos)
-- El compromiso criptográfico del monto (prueba que es válido sin revelarlo)
-- La raíz del árbol de Merkle del periodo (representa todo el historial sin exponer transacciones individuales)
-
-Los **agregados publicados** (totales por tipo de cuenta) se redondean y solo se publican si el grupo tiene al menos 5 transacciones, para proteger la confidencialidad de operaciones individuales.
-
-### Verificación independiente
-
-Cualquier persona con acceso a Bitcoin puede verificar la integridad de un periodo contable:
-
-1. Consultar la transacción de Bitcoin en mempool.space
-2. Localizar el `OP_RETURN` con el identificador `TRPA`
-3. Extraer la raíz del árbol de Merkle
-4. Verificar que el hash de cualquier póliza pertenece a ese árbol
-
-El sistema genera automáticamente el código de verificación para cada póliza anclada.
+La simulación se retira en la 1.1. Más adelante, un sello se anclará con la constancia NOM-151, que es la prueba de fecha e integridad que reconoce la norma mexicana. La decisión está en el [ADR-0009](docs/adr/0009-retire-the-simulated-attestation.md).
 
 ---
 
@@ -626,11 +569,11 @@ El sistema genera automáticamente el código de verificación para cada póliza
 | **Cuentas por Pagar** | Proveedores, facturas de compra, aprobación, programación de pagos, descuentos por pronto pago |
 | **Bancos** | Importación automática, conciliación inteligente con IA, sesiones de conciliación |
 | **Activos Fijos** | 6 métodos de depreciación, depreciación automática mensual, seguimiento físico |
-| **Inventarios** | 4 métodos de costeo (PEPS, UEPS, promedio, identificación específica), capas de inventario |
+| **Inventarios** | Costo por artículo (promedio, PEPS, identificación específica), costo de ventas al facturar, recosteo, conteo, tarjeta y valuación; sin artículos, ajuste de fin de año al inventario contado, como borrador |
 | **Cierre** | Cierre suave y duro, lista de verificación automática, pólizas de cierre del ejercicio |
 | **Reportes** | Balanza, balance general, estado de resultados, flujo de efectivo, mayor general, antigüedad |
 | **Ingesta XML** | Upload de CFDIs de proveedores, validación SAT, reglas de enrutamiento automático, procesamiento por lotes |
 | **Fiscal México** | CFDI 4.0, timbrado con failover multi-PAC (Finkok/SW Sapien/Edicom), cancelación, catálogos SAT, DIOT |
 | **Multimoneda** | Tipos de cambio múltiples, conversión automática, moneda funcional por entidad |
 | **Seguridad** | 6 roles, separación de funciones, encriptación, pista de auditoría inmutable |
-| **Triple Entrada** | Hash criptográfico por póliza, ZK-proofs, atestación en EVM/Solana, anclaje en Bitcoin (TRPA) |
+| **Huella y Sello** | Huella por póliza y sello del periodo, opcionales, apagados y sólo por la API; no son prueba ante terceros |

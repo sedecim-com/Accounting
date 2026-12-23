@@ -407,7 +407,8 @@ describe('el panel manda', () => {
 
     const catalogo = await catalogoSegunElPlanDeCuentas(f.entityId);
     expect(catalogo.criterio_sin_agrupador).toBe('omitir_y_avisar');
-    expect(catalogo.cuentas).toEqual(['1140']);
+    // MNE-001-1003 and MNE-001-909: 1175 and 1137, which the seed creates with their grouping codes (107.05, 119.01), travel too.
+    expect(catalogo.cuentas).toEqual(['1137', '1140', '1175']);
     expect(catalogo.sin_agrupador).toContain('4100');
 
     const r = await verificarBalanza(f.entityId, { periodo: f.periodos[2] });

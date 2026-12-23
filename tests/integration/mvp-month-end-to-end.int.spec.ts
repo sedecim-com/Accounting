@@ -539,7 +539,9 @@ const TRANSFERS = [
 //                        two thirds of the 1,600 of IVA (LIVA art. 1-A fr. II a;
 //                        RLIVA art. 3), and that day pays the net alone:
 //                        2110 Dr 9,533.33 / bank Cr 9,533.33, which moves the
-//                        whole 1,600.00 1135 → 1130
+//                        whole 1,600.00 1135 → 1130, and the 1,066.67 of it that was
+//                        withheld 1130 → 1137, until its remittance (LIVA art. 5o. fr.
+//                        IV; MNE-001-909)
 //   12-18 credit note    4400 Dr 1,000.00, 2120 Dr 160.00 / 1120 Cr 1,160.00
 //   12-19 received PUE   the same as on 12-12: the cleaner's second CFDI
 //   12-20 payment        2110 Dr 5,800.00 / bank Cr 5,800.00,
@@ -572,14 +574,14 @@ const TRANSFERS = [
 // + 900 + 1,160 (the advance) + 5,800 + 1,160 (its invoice, and its application)
 // = 75,980 typed, and 9,280 + 2 × 1,160 + 2 × (1,160 + 160) + (9,280 + 1,280)
 // = 24,800 received by slice 3, and the edge cases: 2 × 1,200 + 2 × 450
-// + 1,190 + (1,190 + 160) + (11,600 + 9,533.33 + 1,600) = 28,573.33 (each
+// + 1,190 + (1,190 + 160) + (11,600 + 9,533.33 + 1,600 + 1,066.67) = 29,640.00 (each
 // PUE's payment releases its IVA, MNE-001-492), and the stray entry and its
 // mirror, which move no balance but are debits all the same: 2 × 2,000
 // = 4,000, and the bank fee with its IVA, posted, mirrored and posted again:
 // 3 × 348 = 1,044, and the issued PPD and its REP: 9,280 + (9,280 + 1,280)
-// = 19,840. In all 154,237.33. The dossier seals the trial balance as of
-// 12-31, so it counts the opening of 01-01 too: 107,800 + 154,237.33.
-const SEALED_DEBITS = '262037.33';
+// = 19,840. In all 155,304.00. The dossier seals the trial balance as of
+// 12-31, so it counts the opening of 01-01 too: 107,800 + 155,304.00.
+const SEALED_DEBITS = '263104.00';
 const ENDING = {
   // 100,000 opening − 36,000 − 5,800 + 5,800 − 9,280 (REP) − 1,160 − 1,160 (the PUE)
   // − 1,200 − 450 (the bookshop) − 1,190 (the hotel) − 9,533.33 (the fees, net)
@@ -590,9 +592,10 @@ const ENDING = {
   // (+ 9,280 − 9,280, the issued PPD and its REP, and + 2,000 − 2,000, the stray entry and its mirror)
   '1120': '12760.00',
   // the IVA paid in December: 800 + 1,280 (the REP's) + 160 + 160 (the PUE) + 160 (the hotel) + 1,600 (the fees)
-  // + 48 (the bank fee's)
-  '1130': '4208.00',
+  // + 48 (the bank fee's) − 1,066.67 (the part of the fees' that was withheld)
+  '1130': '3141.33',
   '1135': '320.00', // the opening's; all December parked (the PPD's, the PUE's) moved to 1130 when paid
+  '1137': '1066.67', // the IVA withheld from the fees, creditable after its remittance
   '1220': '36000.00',
   '1290': '-900.00', // accumulated depreciation, credit balance
   '1320': '4000.00', // the deposit, untouched since the opening
@@ -1057,7 +1060,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       expect(stopped).toMatchObject({ escrito: false, asiento: null });
       const untied = (stopped['findings'] as Record<string, string>[]).find((f) => f['regla'] === 'APE-DETALLE-NO-CUADRA');
       expect(untied).toMatchObject({ numCta: '2110', severidad: 'bloquea' });
-      expect(untied?.['mensaje']).toContain('faltan 1.00');
+      expect(untied?.['mensaje']).toContain('1.00 is missing');
       // The bill is the one reason: the pair is named, and blocks nothing.
       const blocking = (r: Record<string, unknown>): string[] => (r['findings'] as Record<string, string>[])
         .filter((f) => f['severidad'] === 'bloquea').map((f) => `${f['regla']} ${f['numCta']}`);
@@ -1409,9 +1412,9 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       // 2141 and 2142 stay owed to the SAT until the company remits them.
       expect(ok(['payment', 'create', bill, '--amount', '9533.33', '--date', '2025-12-16', '--yes']).out)
         .toContain('9533.33 → 0.00 (paid)');
-      // 6100: 12,650 + 10,000; 1130: 1,760 + 1,600; the bank: −5,160 − 9,533.33.
+      // 6100: 12,650 + 10,000; 1130: 1,760 + 1,600 − 1,066.67, which waits in 1137; the bank: −5,160 − 9,533.33.
       expect(decemberMoves(['6100', '1130', '2141', '2142', '2110', '1111'])).toEqual(
-        { '6100': '22650.00', '1130': '3360.00', '2141': '-1000.00', '2142': '-1066.67', '2110': '0.00', '1111': '-14693.33' }
+        { '6100': '22650.00', '1130': '2293.33', '2141': '-1000.00', '2142': '-1066.67', '2110': '0.00', '1111': '-14693.33' }
       );
     }, STEP_TIMEOUT_MS);
 
@@ -1456,7 +1459,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
 
       // A census and an uncoded CFDI post nothing: December is where 2·199 left it.
       expect(decemberMoves(['6100', '1130', '2141', '2142', '2110', '1111'])).toEqual(
-        { '6100': '22650.00', '1130': '3360.00', '2141': '-1000.00', '2142': '-1066.67', '2110': '0.00', '1111': '-14693.33' }
+        { '6100': '22650.00', '1130': '2293.33', '2141': '-1000.00', '2142': '-1066.67', '2110': '0.00', '1111': '-14693.33' }
       );
     }, STEP_TIMEOUT_MS);
   });
@@ -1712,7 +1715,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         ['bank', 'reconciliation', 'open', BANK_ACCOUNT, '--period', '2025-12', '--baseline', baseline, '--json'];
       const refused = mnemosine(open(BOOKS_BEFORE_FEE));
       expect(refused.status, refused.out + refused.err).toBe(4);
-      expect(errorOf(refused).message).toContain('50466.67 al 2025-11-30 y los libros dicen 100000.00: difieren en 49533.33');
+      expect(errorOf(refused).message).toContain('50466.67 on 2025-11-30 and the books say 100000.00: they differ by 49533.33');
       expect(rowsOf(ok(['bank', 'reconciliation', 'list', '--json']))).toEqual([]);
 
       const [session] = rowsOf<Record<string, unknown>>(ok(open(BANK_BASELINE)));
@@ -1741,8 +1744,8 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       );
       expect(refused.status, refused.out + refused.err).toBe(6);
       const overlap = errorOf(refused);
-      expect(overlap.message).toContain('6 línea(s) de este archivo ya están en otro estado de cuenta de la cuenta (bbva-2025-12.csv)');
-      expect(overlap.message).toContain('`bank_statement_overlap` está en "block"');
+      expect(overlap.message).toContain('6 line(s) of this file are already in another statement of the account (bbva-2025-12.csv)');
+      expect(overlap.message).toContain('`bank_statement_overlap` is set to "block"');
 
       expect(bankMovements()).toEqual(movements);
       expect(rowsOf<{ id: string }>(ok(['bank', 'statement', 'list', '--account', BANK_ACCOUNT, '--fields', 'id', '--json'])).map((s) => s.id))
@@ -1837,7 +1840,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         segregation: { policy: 'off', approver_is_preparer: true },
       });
       signature = signed.hash;
-      expect(decemberMoves(['1111', '1130', '6310'])).toEqual({ '1111': '-49533.33', '1130': '4160.00', '6310': '0.00' });
+      expect(decemberMoves(['1111', '1130', '6310'])).toEqual({ '1111': '-49533.33', '1130': '3093.33', '6310': '0.00' });
 
       // The post is what moves the ledger: an entry per adjustment, dated the
       // last day of the session, each sealed against its line of the statement.
@@ -1849,9 +1852,9 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       expect(postedEntries.map(entryOf).sort()).toEqual([
         '2025-12-31 1130 Dr 48.00 1111 Cr 48.00', '2025-12-31 6310 Dr 300.00 1111 Cr 300.00',
       ]);
-      // The bank: −49,533.33 − 348; 1130: 4,160 + 48. The books now end
+      // The bank: −49,533.33 − 348; 1130: 3,093.33 + 48. The books now end
       // where the statement does.
-      expect(decemberMoves(['1111', '1130', '6310'])).toEqual({ '1111': '-49881.33', '1130': '4208.00', '6310': BANK_FEE });
+      expect(decemberMoves(['1111', '1130', '6310'])).toEqual({ '1111': '-49881.33', '1130': '3141.33', '6310': BANK_FEE });
       expect(rowsOf<SessionStatus>(ok(['bank', 'reconciliation', 'status', sessionId, '--json']))[0]).toMatchObject({
         status: 'posted', variance: '0.00', resolved_items: 2, unexplained_lines: 0,
         bank: { balance: STATEMENT_CLOSING }, books: { balance: STATEMENT_CLOSING },
@@ -1882,7 +1885,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       // The books are back where the first close found them, the two items
       // are open again with their owner and date, and each adjustment is a
       // draft once more, on a draft of its own.
-      expect(decemberMoves(['1111', '1130', '6310'])).toEqual({ '1111': '-49533.33', '1130': '4160.00', '6310': '0.00' });
+      expect(decemberMoves(['1111', '1130', '6310'])).toEqual({ '1111': '-49533.33', '1130': '3093.33', '6310': '0.00' });
       const [again] = rowsOf<SessionStatus>(ok(['bank', 'reconciliation', 'status', sessionId, '--json']));
       expect(again).toMatchObject({
         status: 'in_progress', variance: '0.00', resolved_items: 0, undated: 0, blockers: [], ready_to_close: true,
@@ -1918,7 +1921,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       expect(Object.fromEntries(['1111', '1130', '6310'].map((code) => {
         const row = tb.find((r) => r.account_code === code);
         return [code, [row?.debit_total, row?.credit_total, row?.net_change].map(money).join(' ')];
-      }))).toEqual({ '1111': '16588.00 66469.33 -49881.33', '1130': '4256.00 48.00 4208.00', '6310': '600.00 300.00 300.00' });
+      }))).toEqual({ '1111': '16588.00 66469.33 -49881.33', '1130': '4256.00 1114.67 3141.33', '6310': '600.00 300.00 300.00' });
 
       // The range was reused, not opened as a second session, and all of it
       // happened with December open: its hard close is step 6.
@@ -1999,7 +2002,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
 
       // The work-risk premium is the registration's (MNE-001-927): without it the run is refused. This
       // firm is new, so it pays the mean of its class, class I (LSS art. 73), until February 2027.
-      ok(['entity', 'edit', entityId, '--imss-registration', 'A1234567890']);
+      ok(['entity', 'edit', entityId, '--imss-registration', 'A1234567895']);
       ok(['entity', 'risk-premium', 'add', entityId, '--kind', 'class_mean', '--class', 'I', '--since', '2026-01-01',
         '--until', '2027-02-28', '--source', 'Employer registration notice (synthetic)']);
 
@@ -2134,6 +2137,21 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         JSON.stringify(rowsOf(ok(['report', 'trial-balance', 'show', '--period', '2025-12', '--json'])));
       const decemberBefore = december();
       expect(ok(['close', '--period', yearEnd, '--yes']).out).toContain(`✔ ${yearEnd} is now soft_close`);
+      // MNE-001-869: the seal waits for the three attestations a person signs.
+      const unsigned = mnemosine(['close', '--period', yearEnd, '--hard', '--yes', '--json']);
+      // With --json, close prints its readiness on stdout and exits 1 when the period cannot close.
+      expect(unsigned.status).toBe(1);
+      const readiness = JSON.parse(unsigned.out) as { canClose: boolean; blockingIssues: string[] };
+      expect(readiness.canClose).toBe(false);
+      expect(readiness.blockingIssues.join('\n')).toMatch(
+        /Not signed for the fiscal year: going_concern \(NIF A-2, going concern uncertainties\), subsequent_events/
+      );
+      for (const kind of ['going_concern', 'subsequent_events', 'inflationary_environment']) {
+        const [signed] = rowsOf<{ kind: string; year: number; source: string }>(
+          ok(['closing', 'attestation', 'record', kind, '2025', '--text', `${kind} reviewed by the controller.`, '--json'])
+        );
+        expect(signed).toMatchObject({ kind, year: 2025 });
+      }
       const sealed = ok(['close', '--period', yearEnd, '--hard', '--yes']).out;
       expect(sealed).toContain(`✔ ${yearEnd} is now hard_close`);
       expect(sealed).toMatch(/Beginning balances carried into: January 2026$/m);
@@ -2303,10 +2321,10 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       ok(generate);
       const catalog = fs.readFileSync(chart, 'utf-8');
       expect(validateAgainstOfficialXsd(catalog, 'chart')).toEqual({ valid: true, errors: [] });
-      // The 32 accounts mapped here and 1320, with the code the opening gave it.
+      // The 32 accounts mapped here, 1320 with the code the opening gave it, and 1137 with the one its seed gives it (MNE-001-909).
       const declared = anexo24Rows(catalog, 'catalogocuentas:Ctas');
       expect(Object.fromEntries(Object.entries(declared).map(([code, r]) => [code, r.CodAgrup])))
-        .toEqual({ ...GROUPING, '1320': '184.02' });
+        .toEqual({ ...GROUPING, '1137': '119.01', '1320': '184.02' });
       // Every SubCtaDe names an account the same file declares.
       for (const r of Object.values(declared)) if (r.SubCtaDe) expect(declared, r.NumCta).toHaveProperty(r.SubCtaDe);
 
@@ -2558,7 +2576,9 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       // (04, national), 2 operation type (85, the panel's default: no vendor
       // declares one), 3 RFC, 12 the value of acts at 16 %, 22 its IVA paid,
       // 48 the IVA withheld, 50 exempt acts, 51 acts at 0 % and 54 the tax
-      // effects (01). In whole pesos, by CFF art. 20: 1,066.67 is 1,067. The
+      // effects (01). In whole pesos, by CFF art. 20: 1,066.67 is 1,067. Of
+      // the fees' 1,600.00 the DIOT credits what was paid to the vendor, 533.33:
+      // the rest waits for its remittance (LIVA art. 5o. fr. IV; MNE-001-909). The
       // cleaner's two PUE make one record; the hotel's ISH is no act of IVA.
       // The opening bill is unpaid and the bank's fee has no vendor: neither
       // is declared.
@@ -2568,7 +2588,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         record({ 1: '04', 2: '85', 3: rfc, ...fields, 54: '01' });
       const DIOT_2025_12 = [
         national(CONSULTANT_RFC, { 12: '8000', 22: '1280' }),
-        national(FEES_RFC, { 12: '10000', 22: '1600', 48: '1067' }),
+        national(FEES_RFC, { 12: '10000', 22: '533', 48: '1067' }),
         national(HOTEL_RFC, { 12: '1000', 22: '160' }),
         national(BOOKSHOP_RFC, { 50: '450', 51: '1200' }),
         national(CLEANER_RFC, { 12: '2000', 22: '320' }),
@@ -2592,11 +2612,11 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
     // `treasury-posting.ts`). Its adjustment was posted on 12-31, mirrored by
     // the reopening and posted again, so it counts once. Withheld and still to
     // remit: 1,066.67 of the fees, shown and not netted. That 1,066.67 is part
-    // of the 4,208 the ledger debited to 1130, and December does not credit it
+    // of the 4,208 the month paid, and December does not credit it
     // (MNE-001-909; LIVA art. 5o. fr. IV, `withheld_vat_credit_month =
     // after_remittance`, the default): it is credited in the return after the
     // one that remits it, so December credits 4,208.00 − 1,066.67 = 3,141.33,
-    // shows the 1,066.67 that waits, and its tie-out names it. In cents and in
+    // shows the 1,066.67 that waits, and ties out with 1130. In cents and in
     // pesos (`cada_renglon`):
     //   charged.tasa16.base     22,000.00 / 22,000   charged.tasa16.iva     3,520.00 / 3,520
     //   charged.tasa8, tasa0, exento (base and iva) and no_objeto.base: 0.00 / 0
@@ -2612,8 +2632,8 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
     // 12-22, 1,280 on 12-11; creditable 1,280 on 12-22, 160 on 12-09, 12-12
     // and 12-19, 1,600 on 12-16, 800 on 12-20, 48 on 12-31 (the bank fee);
     // 0 % on 12-03; exempt on 12-04; the withholding on 12-16. The charged
-    // tie-out is silent: 2120 moved 3,520. The creditable one names its whole
-    // gap, 3,141.33 − 4,208.00 = −1,066.67: the IVA withheld. The fee's credit
+    // tie-out is silent: 2120 moved 3,520. So is the creditable one: 1130 moved
+    // 3,141.33, and the 1,066.67 withheld waits in 1137. The fee's credit
     // still needs the bank's CFDI in hand (art. 5 fr. II), which the paper reminds.
     it('the IVA paper takes the credit note of 12-18 out of December, credits the bank fee at its charge, holds the withheld IVA back, and settles 378.67 / 379 — MNE-001-565, MNE-001-566, MNE-001-909, #799', () => {
       const run = ok(['filing', 'workpaper', 'generate', '--period', '2025-12', '--form', 'iva', '--json']);
@@ -2646,8 +2666,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
 
       const codes = iva.findings.map((h) => h.codigo);
       expect(codes).not.toContain('IVA-WP-CHARGED-VS-LEDGER');
-      expect(iva.findings.find((h) => h.codigo === 'IVA-WP-CREDITABLE-VS-LEDGER')?.mensaje)
-        .toContain('De la diferencia de -1066.6700, estos documentos explican -1066.6700: IVA withheld to vendors');
+      expect(codes).not.toContain('IVA-WP-CREDITABLE-VS-LEDGER');
       expect(iva.findings.find((h) => h.codigo === 'IVA-WP-WITHHELD-VAT-AWAITS-REMITTANCE')?.mensaje).toContain('--withheld-vat-remitted 2025-12:<acuse>');
       expect(iva.findings.find((h) => h.codigo === 'IVA-WP-BANK-FEE-CFDI')?.mensaje).toContain('48.0000');
     }, STEP_TIMEOUT_MS);
@@ -2662,8 +2681,8 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
     //   creditable.withheld_remitted  1,066.67 / 1,067, shown only: it is inside the line above
     //   every other line 0.00 / 0
     //   result  0 − 1,066.67 = −1,066.67 / −1,067, a balance in favor
-    // 1130 did not move in January, so the tie-out names its whole gap, the
-    // 1,066.67, with the acuse as typed. Without the statement January's paper
+    // 1130 did not move in January: the 1,066.67 waits in 1137, where December
+    // left it, so the tie-out is silent. Without the statement January's paper
     // credits nothing and names the 1,066.67 as not credited.
     it('January\'s paper credits the 1,066.67 withheld in December once its remittance is stated, and settles −1,066.67 / −1,067 — MNE-001-909', () => {
       const paper = ['filing', 'workpaper', 'generate', '--period', '2026-01', '--form', 'iva', '--json'];
@@ -2685,8 +2704,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       ]);
       expect([iva.resultCents, iva.resultWhole]).toEqual(['-1066.67', '-1067']);
       expect(iva.inputs.withheld_vat).toMatchObject({ credited: '2025-12:ACUSE-DIC-0001=1066.6700', checkedBySystem: false });
-      expect(iva.findings.find((h) => h.codigo === 'IVA-WP-CREDITABLE-VS-LEDGER')?.mensaje)
-        .toContain('De la diferencia de 1066.6700, estos documentos explican 1066.6700: IVA withheld to vendors in 2025-12, remitted with acuse ACUSE-DIC-0001');
+      expect(iva.findings.map((h) => h.codigo)).not.toContain('IVA-WP-CREDITABLE-VS-LEDGER');
     }, STEP_TIMEOUT_MS);
 
     it('the ISR working paper blocks until the 2024 return is captured, and then has the exact hand figures — MNE-001-420', () => {
@@ -2755,12 +2773,14 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         ['2025-12-02', '-8000.0000'], ['2025-12-05', '-10000.0000'], ['2025-12-22', '-5000.0000'],
         ['2025-12-28', '-2000.0000'], ['2025-12-31', '2000.0000'],
       ]);
-      // The advance of 12-10 still warns and does not block: the warning reads
-      // what 2150 was credited, and LISR art. 17 fr. I accumulates an advance
-      // when collected. Its own text says to add advances «menos los ya
-      // facturados», and this one was invoiced and applied on 12-22, so its
-      // 1,000.00 is already inside the 23,000.00 (MNE-001-421, MNE-001-422).
-      expect(isr.findings.map((h) => [h['codigo'], h['severidad']])).toEqual([['ISR-WP-ADVANCES', 'aviso']]);
+      // MNE-001-914 · The advance of 12-10 was recorded with its treatment,
+      // so `provisional_isr_customer_advances` = add (the default) takes the
+      // net credit of the year of its receipt to 2150: 1,000.00 on 12-10, and
+      // its application to the 12-22 invoice took it back out. Its 1,000.00
+      // is already inside the 23,000.00 (MNE-001-421, MNE-001-422), it is not
+      // added twice, and nothing is left to warn about.
+      expect(isr.findings.map((h) => [h['codigo'], h['severidad']])).toEqual([]);
+      expect(isr.inputs.customer_advances).toMatchObject({ value: 'add', added: '0.0000', accounts: null });
     }, STEP_TIMEOUT_MS);
   });
 
@@ -2768,10 +2788,15 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
     it('the ledger checks pass, and the backup restores into another database with its checks green', () => {
       ok(['ledger', 'check']);
       const target = path.join(workDir, 'backups');
+      // Every backup is sealed, with a key made once and kept outside its folder.
+      const keyFile = path.join(workDir, 'keys', 'backup.key');
+      fs.mkdirSync(path.dirname(keyFile), { mode: 0o700 });
+      ok(['vault', 'key', 'create', '--output', keyFile], 'none');
+      const sealing = { BACKUP_KEY_FILE: keyFile };
       // `backup --json` publishes its keys in Spanish; they are read as printed, never renamed.
-      const [dump] = rowsOf<Record<string, string>>(ok(['backup', 'create', '--target', target, '--json'], 'none'));
+      const [dump] = rowsOf<Record<string, string>>(ok(['backup', 'create', '--target', target, '--json'], 'none', sealing));
       const [verified] = rowsOf<Record<string, unknown>>(
-        ok(['backup', 'verify', dump['archivo'], '--restore', '--json'], 'none')
+        ok(['backup', 'verify', dump['archivo'], '--restore', '--json'], 'none', sealing)
       );
       // restored, intact, and no blocking ledger finding in the restored copy
       expect(verified).toMatchObject({ restauro: true, integro: true, bloqueantes: 0 });

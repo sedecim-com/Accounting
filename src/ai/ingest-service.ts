@@ -10,6 +10,7 @@ import {
   reasonText,
   type CfdiDirection,
 } from '../services/xml-ingestion/pre-registration-service.js';
+import { rowNotHeld } from '../services/xml-ingestion/posting-claim.js';
 import { CFDIParser } from '../services/xml-ingestion/cfdi-parser.js';
 import { query } from '../database/connection.js';
 import { ValidationError } from '../utils/errors.js';
@@ -36,7 +37,7 @@ import type { LlmSession } from './providers/types.js';
 import { MissingProviderCredentialError, type IngestThresholds } from './providers/config.js';
 import { CredentialHelperError } from './providers/credential-helper.js';
 import type { DraftCreatedInfo } from './tools/observer.js';
-import { classifyProviderError } from './providers/failover.js';
+import { classifyProviderError, isAnthropicCredentialsError } from './providers/failover.js';
 
 // ============================================================
 // CFDI BATCH INGEST (phase 4)
@@ -161,7 +162,7 @@ export function isProviderUnavailable(err: unknown): boolean {
   }
   const category = classifyProviderError(err);
   if (category === 'auth' || category === 'billing') return true;
-  return /could not resolve authentication method/i.test(String((err as Error)?.message ?? err));
+  return isAnthropicCredentialsError(err);
 }
 
 /**
@@ -345,7 +346,8 @@ export async function ingestCfdiFiles(opts: {
         const code = (err as { code?: string }).code;
         return {
           file: name,
-          status: code === 'CFDI_REQUIERE_DECISION' ? 'blocked' : 'error',
+          // A receipt the posting did not take (rejected by a rule, waiting for approval) waits for a person.
+          status: code === 'CFDI_REQUIERE_DECISION' || rowNotHeld(err) ? 'blocked' : 'error',
           detail: reasonText(err),
         };
       }
@@ -488,7 +490,7 @@ export async function ingestCfdiFiles(opts: {
             const p = await wouldMatchApproval(
               ctx,
               'draft',
-              { kind: deriveDraftKind(fila.payload), amount: monto },
+              { kind: deriveDraftKind(fila.payload), amount: monto, producer: fila.ai_model },
               { configuredMaxAmount: floorMaxAutoAmount(thresholds.maxAmount) }
             );
             porPolitica = p?.id ?? null;

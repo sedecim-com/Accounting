@@ -34,6 +34,7 @@ const { registrarSombraMock, wouldMatchMock, getDraftMock } = vi.hoisted(() => (
       { account_code: '1110', credit: 500 },
     ] },
     origin: { pre_registration_id: 'prereg-1', cfdi_uuid: 'UUID-1', xml_hash: 'hash-1' },
+    ai_model: 'claude-test',
   }) as unknown),
 }));
 
@@ -60,6 +61,7 @@ import type { LlmSession } from '../../src/ai/providers/types.js';
 import { NoMatchingApprovalPolicyError, canonicalDraftHash, type DraftPayload, type DraftOrigin } from '../../src/ai/draft-service.js';
 import { MissingProviderCredentialError, type IngestThresholds } from '../../src/ai/providers/config.js';
 import { CredentialHelperError } from '../../src/ai/providers/credential-helper.js';
+import Anthropic from '@anthropic-ai/sdk';
 import { OpenAIError } from 'openai';
 
 const CTX: AgentContext = {
@@ -676,6 +678,8 @@ describe('A7 · la sombra mide el modo que se va a encender', () => {
     expect(veredicto).toMatchObject({ wouldAutoPost: true });
     expect((veredicto as { motivo: string }).motivo).toMatch(/el umbral no bastaba/);
     expect((veredicto as { thresholds: { viaPolitica: string } }).thresholds.viaPolitica).toBe('pol-7');
+    // MNE-001-1018: the shadow asks with the same producer the real path does.
+    expect(wouldMatchMock.mock.calls[0][2]).toEqual({ kind: 'journal_entry', amount: '500.00', producer: 'claude-test' });
     // Y sigue sin postear NADA: es sombra.
     expect(approve).not.toHaveBeenCalled();
     expect(autoApproveByPolicy).not.toHaveBeenCalled();
@@ -849,6 +853,7 @@ describe('ING-2 · #319 — without a model, and after its failure', () => {
 
   it('isProviderUnavailable: credential and billing errors yes, a transient failure no', () => {
     expect(isProviderUnavailable(new Error('Could not resolve authentication method.'))).toBe(true);
+    expect(isProviderUnavailable(new Anthropic.CredentialsError('failed to read config file: owner or permissions are too open'))).toBe(true);
     expect(isProviderUnavailable({ name: 'AuthenticationError', message: 'invalid x-api-key' })).toBe(true);
     expect(isProviderUnavailable(new Error('model down'))).toBe(false);
     const helper = new CredentialHelperError('vault', { kind: 'deadline', ms: 10_000 });

@@ -5,7 +5,8 @@ import { query, withTransaction } from '../../database/connection.js';
 import { nextEntityNumber } from '../../utils/sequence.js';
 import { postCreditNoteEntry } from '../accounting/ar-ap-posting.js';
 import { resolveInvoiceMetodoPago, entityUsesCashBasisIva } from '../accounting/iva-cash-basis.js';
-import { AccountingError, NotFoundError, ValidationError } from '../../utils/errors.js';
+import { AccountingError, ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
+import { attestEntryAsync, voidJournalEntryInTx } from '../accounting/posting.js';
 import { functionalCurrencyOf } from '../accounting/moneda-origen.js';
 import { finerThanMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
@@ -15,6 +16,8 @@ import { todayFor } from '../policy/today.js';
 import { queryOpenInvoicedAdvance } from '../reporting/report-service.js';
 import { sqlKeepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { proportionalNoteVat, vatOffProportion } from './credit-note-vat.js';
+import { toCalendarDate } from '../../utils/calendar-date.js';
+import { attestReturns, recordNoteReturns, returnNoteUnits, type NoteReturn, type ReturnedUnits } from '../inventory/sale-returns.js';
 
 // ============================================================
 // NOTAS DE CRÉDITO (049 · F03)
@@ -50,6 +53,17 @@ import { proportionalNoteVat, vatOffProportion } from './credit-note-vat.js';
 // notes already drafted or issued on it caps the next. A note with no invoice
 // states its VAT, and on Mexican books carries none unless it names the CFDI
 // it lowers (--relates-to): with nothing to point at, no VAT is given back.
+//
+// THE UNITS IT RETURNS (MNE-001-1208, #1464). A note of returned goods may state how
+// many units of each invoice line come back; issuing it returns them to
+// inventory at the cost they left at, in the same transaction
+// (inventory/sale-returns.ts). A note that states none moves no unit.
+//
+// IT IS UNDONE WHOLE (MNE-001-1220, #1695). `voidCreditNote` is the only door
+// that reverses a note's entry (document-entry-door.ts), and leaves the note at
+// `void`: reversed alone, the note stayed `issued`, `ar reconcile` went on
+// subtracting it and the month did not close. One applied to an invoice is
+// unapplied first (`credit-note unapply`, credit-note-unapply.ts).
 //
 // La entidad va DENTRO de cada SQL (frontera TEN) y el ensayo recorre el
 // camino real y revierte.
@@ -101,6 +115,8 @@ export interface CreateCreditNoteInput {
   memo?: string | null;
   /** The note's own CFDI type E, when it arrived issued already (MNE-001-897); the census and the vouchers read it. */
   cfdi_uuid?: string | null;
+  /** MNE-001-1208: the units of each invoice line that come back to inventory when the note is issued. */
+  returns?: readonly ReturnedUnits[];
 }
 
 /** With `client`, the note is written in the caller's transaction (`cfdi post` of an issued type E, MNE-001-897). */
@@ -110,17 +126,18 @@ export async function createCreditNote(
   opts: { client?: pg.PoolClient } = {}
 ): Promise<CreditNote> {
   if (!(CREDIT_NOTE_TYPES as readonly string[]).includes(input.type)) {
-    throw new ValidationError(
-      `El tipo de nota '${input.type}' no existe: usa ${CREDIT_NOTE_TYPES.join(', ')}.`
-    );
+    throw new ValidationError({
+      key: 'credit_note.create.type_unknown',
+      params: { type: input.type, types: CREDIT_NOTE_TYPES.join(', ') },
+    });
   }
   const subtotal = new Decimal(input.subtotal);
   const typedTax = input.tax_amount === undefined ? null : new Decimal(input.tax_amount);
   if (subtotal.lessThanOrEqualTo(0)) {
-    throw new ValidationError('El subtotal de la nota tiene que ser mayor que cero.');
+    throw new ValidationError({ key: 'credit_note.create.subtotal_not_positive' });
   }
   if (typedTax?.lessThan(0)) {
-    throw new ValidationError('El IVA de la nota no puede ser negativo.');
+    throw new ValidationError({ key: 'credit_note.create.vat_negative' });
   }
   if (!input.invoice_id && typedTax === null) {
     throw new ValidationError({ key: 'credit_note.create.tax_required' });
@@ -131,6 +148,7 @@ export async function createCreditNote(
     let customerId = input.customer_id ?? null;
     let currency = input.currency_code ?? null;
     let tax = typedTax ?? new Decimal(0);
+    let invoice: { id: string; number: string } | null = null;
 
     if (input.invoice_id) {
       // The lock serialises the notes of one invoice: two cannot both fit in what it has left.
@@ -147,16 +165,19 @@ export async function createCreditNote(
       );
       if (inv.rows.length === 0) throw new NotFoundError('Invoice', input.invoice_id);
       const factura = inv.rows[0];
+      invoice = { id: factura.id, number: factura.invoice_number };
       if (customerId && customerId !== factura.customer_id) {
-        throw new ValidationError(
-          `${factura.invoice_number} es del cliente ${factura.customer_id}: la nota quedaría en el auxiliar equivocado.`
-        );
+        throw new ValidationError({
+          key: 'credit_note.create.invoice_other_customer',
+          params: { invoice: factura.invoice_number, customer: factura.customer_id },
+        });
       }
       customerId = factura.customer_id;
       if (currency && currency !== factura.currency_code) {
-        throw new ValidationError(
-          `${factura.invoice_number} está en ${factura.currency_code} y la nota en ${currency}: sin tipo de cambio no se pueden mezclar.`
-        );
+        throw new ValidationError({
+          key: 'credit_note.currency_mismatch',
+          params: { invoice: factura.invoice_number, invoiceCurrency: factura.currency_code, noteCurrency: currency },
+        });
       }
       currency = factura.currency_code;
       const expected = proportionalNoteVat({ subtotal }, { subtotal: factura.subtotal, taxAmount: factura.tax_amount });
@@ -177,10 +198,13 @@ export async function createCreditNote(
       }
       const noteTotal = subtotal.plus(tax);
       if (noteTotal.greaterThan(factura.total_amount)) {
-        throw new ValidationError(
-          `La nota es de ${noteTotal.toFixed(2)} y ${factura.invoice_number} es de ` +
-            `${new Decimal(factura.total_amount).toFixed(2)}: no se acredita más de lo facturado.`
-        );
+        throw new ValidationError({
+          key: 'credit_note.create.exceeds_invoiced',
+          params: {
+            total: noteTotal.toFixed(2), invoice: factura.invoice_number,
+            invoiced: new Decimal(factura.total_amount).toFixed(2),
+          },
+        });
       }
       const left = new Decimal(factura.total_amount).minus(factura.credited);
       if (noteTotal.greaterThan(left)) {
@@ -204,9 +228,7 @@ export async function createCreditNote(
     const total = subtotal.plus(tax);
 
     if (!customerId) {
-      throw new ValidationError(
-        'Una nota sin factura ligada necesita el cliente explícito: sin él no hay auxiliar donde vivir.'
-      );
+      throw new ValidationError({ key: 'credit_note.create.customer_required' });
     }
     const cliente = await client.query<{ currency_code: string }>(
       `SELECT currency_code FROM customers WHERE id = $1 AND entity_id = $2`,
@@ -244,6 +266,7 @@ export async function createCreditNote(
        subtotal.toFixed(4), tax.toFixed(4), total.toFixed(4),
        currency, input.reason ?? null, input.memo ?? null, userId, input.cfdi_uuid ?? null]
     );
+    await recordNoteReturns(client, { tenantId, entityId: input.entity_id }, { id, type: input.type, date: fecha, invoice }, input.returns ?? []);
 
     await registrarAuditoria(client, {
       tenantId,
@@ -281,7 +304,8 @@ export interface CreditNoteDetail extends CreditNote {
   invoice_number: string | null;
   journal_entry_number: string | null;
   amount_available: string;
-  aplicaciones: { invoice_number: string; amount_applied: string; created_at: Date }[];
+  /** The undone ones too: `unapplied_on` is the day `credit-note unapply` closed it (414), null while it stands. */
+  aplicaciones: { invoice_number: string; amount_applied: string; created_at: Date; unapplied_on: string | null; unapply_reason: string | null }[];
 }
 
 export async function getCreditNote(entityId: string, ref: string): Promise<CreditNoteDetail> {
@@ -295,8 +319,8 @@ export async function getCreditNote(entityId: string, ref: string): Promise<Cred
       WHERE cn.id = $1 AND cn.entity_id = $2`,
     [nota.id, entityId]
   );
-  const apps = await query<{ invoice_number: string; amount_applied: string; created_at: Date }>(
-    `SELECT i.invoice_number, a.amount_applied::text, a.created_at
+  const apps = await query<CreditNoteDetail['aplicaciones'][number]>(
+    `SELECT i.invoice_number, a.amount_applied::text, a.created_at, a.unapplied_on::text, a.unapply_reason
        FROM credit_note_applications a
        JOIN invoices i ON i.id = a.invoice_id AND i.entity_id = $2
       WHERE a.credit_note_id = $1
@@ -315,6 +339,8 @@ export async function getCreditNote(entityId: string, ref: string): Promise<Cred
       invoice_number: a.invoice_number,
       amount_applied: new Decimal(a.amount_applied).toFixed(2),
       created_at: a.created_at,
+      unapplied_on: a.unapplied_on,
+      unapply_reason: a.unapply_reason,
     })),
   };
 }
@@ -418,6 +444,8 @@ export interface ResultadoEmision {
   attestation: { entityId: string; entryId: string } | null;
   alreadyPosted: boolean;
   dryRun: boolean;
+  /** MNE-001-1208 · the units that came back and their cost; null when the note returns none. Attested here after commit. */
+  inventory: NoteReturn | null;
 }
 
 /**
@@ -455,12 +483,13 @@ export async function issueCreditNote(
       if (nota.journal_entry_id) {
         return {
           creditNoteNumber: nota.credit_note_number,
-          journalEntry: null, attestation: null, alreadyPosted: true, dryRun: opts.dryRun === true,
+          journalEntry: null, attestation: null, alreadyPosted: true, dryRun: opts.dryRun === true, inventory: null,
         };
       }
-      throw new ValidationError(
-        `La nota ${nota.credit_note_number} está en '${nota.status}': sólo un borrador se emite.`
-      );
+      throw new ValidationError({
+        key: 'credit_note.issue.not_draft',
+        params: { note: nota.credit_note_number, status: nota.status },
+      });
     }
 
     // MNE-001-955 part 2: a note in another currency posts at its invoice's rate (postCreditNoteEntry), which
@@ -491,6 +520,12 @@ export async function issueCreditNote(
       }
     }
     const entry = await postCreditNoteEntry(client, nota, userId);
+    // MNE-001-1208: the units the note returns, at the cost they left at, in this transaction.
+    const inventory = nota.type === 'devolucion' && nota.invoice_id
+      ? await returnNoteUnits(client, { tenantId: nota.tenant_id, entityId }, {
+          id: nota.id, number: nota.credit_note_number, date: toCalendarDate(nota.credit_date), invoiceId: nota.invoice_id,
+        }, userId)
+      : null;
     const issued = await client.query(
       `UPDATE credit_notes SET status = 'issued', updated_at = NOW()
         WHERE id = $1 AND entity_id = $2 AND status = 'draft'`,
@@ -519,11 +554,14 @@ export async function issueCreditNote(
       attestation: entry ? { entityId, entryId: entry.id } : null,
       alreadyPosted: false,
       dryRun: opts.dryRun === true,
+      inventory,
     };
     if (opts.dryRun) throw new EnsayoNota(salida);
     return salida;
   };
-  return ensayable(correr, opts);
+  const issued = await ensayable(correr, opts);
+  if (!opts.dryRun && !opts.client) attestReturns(issued.inventory);
+  return issued;
 }
 
 export interface AplicacionNota {
@@ -552,14 +590,12 @@ export async function applyCreditNote(
   opts: { dryRun?: boolean; client?: pg.PoolClient } = {}
 ): Promise<ResultadoAplicacionNota> {
   if (aplicaciones.length === 0) {
-    throw new ValidationError('Indica a qué factura(s) se aplica la nota.');
+    throw new ValidationError({ key: 'credit_note.apply.which_invoices' });
   }
   const vistos = new Set<string>();
   for (const a of aplicaciones) {
     if (vistos.has(a.invoiceId)) {
-      throw new ValidationError(
-        `La factura ${a.invoiceId} aparece dos veces en la misma aplicación: súmalas en una.`
-      );
+      throw new ValidationError({ key: 'credit_note.apply.invoice_repeated', params: { invoice: a.invoiceId } });
     }
     vistos.add(a.invoiceId);
   }
@@ -572,18 +608,18 @@ export async function applyCreditNote(
     if (r.rows.length === 0) throw new NotFoundError('Credit note', noteId);
     const nota = r.rows[0];
     if (nota.status !== 'issued') {
-      throw new ValidationError(
-        `La nota ${nota.credit_note_number} está en '${nota.status}': sólo una nota emitida ` +
-          `con saldo por aplicar se aplica (un borrador se emite primero).`
-      );
+      throw new ValidationError({
+        key: 'credit_note.apply.not_issued',
+        params: { note: nota.credit_note_number, status: nota.status },
+      });
     }
     const disponible = new Decimal(nota.total_amount).minus(nota.amount_applied);
     const total = aplicaciones.reduce((s, a) => s.plus(a.amount), new Decimal(0));
     if (total.greaterThan(disponible)) {
-      throw new ValidationError(
-        `La nota ${nota.credit_note_number} tiene ${disponible.toFixed(2)} por aplicar y se ` +
-          `intentan aplicar ${total.toFixed(2)}.`
-      );
+      throw new ValidationError({
+        key: 'credit_note.apply.exceeds_available',
+        params: { note: nota.credit_note_number, available: disponible.toFixed(2), total: total.toFixed(2) },
+      });
     }
 
     const cashBasis = await entityUsesCashBasisIva(client, entityId);
@@ -604,30 +640,27 @@ export async function applyCreditNote(
       const factura = inv.rows[0];
 
       if (factura.customer_id !== nota.customer_id) {
-        throw new ValidationError(
-          `${factura.invoice_number} es de otro cliente: una nota sólo se aplica dentro de su auxiliar.`
-        );
+        throw new ValidationError({ key: 'credit_note.apply.other_customer', params: { invoice: factura.invoice_number } });
       }
       if (!APLICABLES.includes(factura.status as (typeof APLICABLES)[number])) {
-        throw new ValidationError(
-          `${factura.invoice_number} está en "${factura.status}" y una nota sólo se aplica a una ` +
-            `factura ${APLICABLES.join(', ')}.`
-        );
+        throw new ValidationError({
+          key: 'credit_note.apply.invoice_status',
+          params: { invoice: factura.invoice_number, status: factura.status, statuses: APLICABLES.join(', ') },
+        });
       }
       if (factura.currency_code !== nota.currency_code) {
-        throw new ValidationError(
-          `${factura.invoice_number} está en ${factura.currency_code} y la nota en ` +
-            `${nota.currency_code}: sin tipo de cambio no se pueden mezclar.`
-        );
+        throw new ValidationError({
+          key: 'credit_note.currency_mismatch',
+          params: {
+            invoice: factura.invoice_number, invoiceCurrency: factura.currency_code, noteCurrency: nota.currency_code,
+          },
+        });
       }
       // La liga fiscal (ver cabecera): ligada → sólo su factura; suelta →
       // sólo facturas PUE, porque el asiento de la nota sacó el IVA de
       // iva_trasladado y aplicarla a una PPD dejaría el aparcado varado.
       if (nota.invoice_id && nota.invoice_id !== factura.id) {
-        throw new ValidationError(
-          `La nota ${nota.credit_note_number} está ligada a otra factura: se aplica a ella o se ` +
-            'emite una nota nueva ligada a ésta. Cruzarlas descuadraría el IVA por método de pago.'
-        );
+        throw new ValidationError({ key: 'credit_note.apply.linked_elsewhere', params: { note: nota.credit_note_number } });
       }
       if (!nota.invoice_id && cashBasis) {
         const metodo = await resolveInvoiceMetodoPago(client, {
@@ -639,23 +672,23 @@ export async function applyCreditNote(
           memo: factura.memo,
         });
         if (metodo.metodo === 'PPD') {
-          throw new ValidationError(
-            `${factura.invoice_number} es PPD y la nota ${nota.credit_note_number} se emitió sin ` +
-              'liga (IVA tratado como PUE): aplicarla aquí dejaría IVA aparcado para siempre. ' +
-              'Crea la nota ligada a la factura (--invoice) para que su IVA salga de la cuenta correcta.'
-          );
+          throw new ValidationError({
+            key: 'credit_note.apply.unlinked_to_ppd',
+            params: { invoice: factura.invoice_number, note: nota.credit_note_number },
+          });
         }
       }
 
       const aplicado = new Decimal(app.amount);
       if (aplicado.lessThanOrEqualTo(0)) {
-        throw new ValidationError('El importe a aplicar tiene que ser mayor que cero.');
+        throw new ValidationError({ key: 'credit_note.apply.amount_not_positive' });
       }
       const saldo = new Decimal(factura.amount_due);
       if (aplicado.greaterThan(saldo)) {
-        throw new ValidationError(
-          `${factura.invoice_number} debe ${saldo.toFixed(2)} y se intentan aplicar ${aplicado.toFixed(2)}.`
-        );
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.payment.invoice_exceeds_due',
+          params: { invoice: factura.invoice_number, due: saldo.toFixed(2), applied: aplicado.toFixed(2) },
+        });
       }
 
       await client.query(
@@ -715,4 +748,131 @@ export async function applyCreditNote(
     return salida;
   };
   return ensayable(correr, opts);
+}
+
+export interface VoidCreditNoteResult {
+  creditNoteNumber: string;
+  /** Null for a draft, which never reached the ledger; `posted` is false when somebody had already reversed the entry. */
+  mirror: { entryNumber: string; date: string; posted: boolean } | null;
+  /** What the mirror brought with it: the cost of the returned units, a held check's IVA. */
+  followUps: { entryNumber: string; date: string; amount: string }[];
+  dryRun: boolean;
+}
+
+/**
+ * Voids a note with nothing applied, in one transaction: the mirror of its
+ * entry (NIF B-1) with what follows it (the IVA of a cashed check, the units
+ * it returned), the note at `void`, and its audit row. The twin of
+ * `voidInvoice` and `voidBill`; a draft goes to `void` with no mirror. An entry
+ * somebody already reversed gets no second one: the note is closed against the
+ * mirror that stands.
+ *
+ * Refused, writing nothing: with no reason; already void; applied to an
+ * invoice; and with a CFDI not recorded as cancelled, as `voidInvoice` refuses
+ * (decision review #1513): in force it still supports the restitution of the
+ * IVA (LIVA art. 7), and only the SAT cancels it (CFF art. 29-A). A note keeps
+ * no status of its CFDI, so the mirror of the SAT's answer is read
+ * (`xml_documents`, which `cfdi status sync` and the census mark).
+ *
+ * THE DATE is today in the entity's zone, as `invoice void`, so no month
+ * already closed or declared moves; `date` names another day, as
+ * `entry reverse --date` did for this entry. Never before the note's entry,
+ * nor before the day its last application was undone (MNE-001-1233).
+ */
+export async function voidCreditNote(
+  entityId: string,
+  noteId: string,
+  args: { reason: string; date?: string },
+  userId: string,
+  opts: { dryRun?: boolean } = {}
+): Promise<VoidCreditNoteResult> {
+  const reason = args.reason.trim();
+  if (!reason) throw new ValidationError({ key: 'error.VALIDATION_ERROR.schema.void_reason_required' }, 'reason');
+  const attest: string[] = [];
+  let tenantId = '';
+  const result = await ensayable(async (client): Promise<VoidCreditNoteResult> => {
+    const { rows: [note] } = await client.query<CreditNote>(
+      `SELECT * FROM credit_notes WHERE id = $1 AND entity_id = $2 FOR UPDATE`,
+      [noteId, entityId]
+    );
+    if (!note) throw new NotFoundError('Credit note', noteId);
+    tenantId = note.tenant_id;
+    const number = note.credit_note_number;
+    if (note.status === 'void') throw new ConflictError({ key: 'credit_note.void.already_void', params: { note: number } });
+    const { rows: [facts] } = await client.query<{ applied: string | null; unapplied_on: string | null; cancelled: boolean }>(
+      `SELECT (SELECT string_agg(i.invoice_number || ' (' || a.amount_applied::numeric(19,2) || ')', ', ' ORDER BY a.created_at, i.invoice_number COLLATE "C")
+                 FROM credit_note_applications a JOIN invoices i ON i.id = a.invoice_id AND i.entity_id = $2
+                WHERE a.credit_note_id = $1 AND a.unapplied_on IS NULL) AS applied,
+              (SELECT MAX(a.unapplied_on)::text FROM credit_note_applications a WHERE a.credit_note_id = $1) AS unapplied_on,
+              EXISTS (SELECT 1 FROM xml_documents x
+                       WHERE x.entity_id = $2 AND lower(x.cfdi_uuid) = lower($3) AND x.sat_validation_status = 'cancelled') AS cancelled`,
+      [noteId, entityId, note.cfdi_uuid]
+    );
+    if (facts.applied) throw new ConflictError({ key: 'credit_note.void.applied', params: { note: number, invoices: facts.applied } });
+    if (note.cfdi_uuid && !facts.cancelled) {
+      throw new ConflictError({ key: 'credit_note.void.cfdi_in_force', params: { note: number, uuid: note.cfdi_uuid } });
+    }
+
+    let mirror: VoidCreditNoteResult['mirror'] = null;
+    let mirrorId: string | null = null;
+    let followUps: JournalEntry[] = [];
+    if (note.journal_entry_id) {
+      // The mirror somebody already posted, while it stands. One itself reversed is not found, and the core refuses a second.
+      const { rows: [entry] } = await client.query<{ day: string; mirror_id: string | null; mirror_number: string; mirror_day: string }>(
+        `SELECT to_char(je.entry_date, 'YYYY-MM-DD') AS day, m.id AS mirror_id, m.entry_number AS mirror_number,
+                to_char(m.entry_date, 'YYYY-MM-DD') AS mirror_day
+           FROM journal_entries je
+           LEFT JOIN journal_entries m ON m.id = je.reversed_by_entry_id AND m.entity_id = $2
+                AND m.status = 'posted' AND m.reversed_by_entry_id IS NULL
+          WHERE je.id = $1 AND je.entity_id = $2`,
+        [note.journal_entry_id, entityId]
+      );
+      if (entry.mirror_id) {
+        mirrorId = entry.mirror_id;
+        mirror = { entryNumber: entry.mirror_number, date: entry.mirror_day, posted: false };
+      } else {
+        const today = await todayFor({ tenantId, entityId }, { client });
+        // Until its application was undone the note stood on an invoice, so its mirror is not dated before that day either.
+        const from = facts.unapplied_on !== null && facts.unapplied_on > entry.day ? facts.unapplied_on : entry.day;
+        const latest = today < from ? from : today;
+        const date = args.date === undefined ? latest : toCalendarDate(args.date);
+        if (date < from || date > latest) {
+          throw new ValidationError({ key: 'credit_note.void.date', params: { note: number, date, from, to: latest } }, 'date');
+        }
+        const done = await voidJournalEntryInTx(client, note.journal_entry_id, userId, `Credit note ${number} voided: ${reason}`, date);
+        const posted = done.reversal!; // The entry of an issued note is posted, so its void posts a mirror or throws.
+        followUps = done.followUps;
+        mirrorId = posted.id;
+        mirror = { entryNumber: posted.entry_number, date, posted: true };
+        attest.push(posted.id, ...followUps.map((e) => e.id));
+      }
+    }
+
+    const voided = await client.query(
+      `UPDATE credit_notes SET status = 'void', updated_at = NOW()
+        WHERE id = $1 AND entity_id = $2 AND status = $3 AND amount_applied = 0`,
+      [noteId, entityId, note.status]
+    );
+    if (voided.rowCount !== 1) throw new ConflictError({ key: 'credit_note.void.race', params: { note: number } });
+    await registrarAuditoria(client, {
+      tenantId, legalEntityId: entityId, userId,
+      action: 'void', entityType: 'credit_notes', entityId: noteId,
+      oldValues: { status: note.status },
+      newValues: { status: 'void', credit_note_number: number, reversal_entry_id: mirrorId, mirror_date: mirror?.date ?? null },
+      reason,
+    });
+
+    const out: VoidCreditNoteResult = {
+      creditNoteNumber: number,
+      mirror,
+      followUps: followUps.map((e) => ({
+        entryNumber: e.entry_number, date: toCalendarDate(e.entry_date), amount: new Decimal(e.total_debits).toFixed(2),
+      })),
+      dryRun: opts.dryRun === true,
+    };
+    if (opts.dryRun) throw new EnsayoNota(out);
+    return out;
+  }, {});
+  if (!opts.dryRun) for (const id of attest) attestEntryAsync(tenantId, entityId, id);
+  return result;
 }

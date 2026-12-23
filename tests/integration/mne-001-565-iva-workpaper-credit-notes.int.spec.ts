@@ -2,9 +2,9 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
-import { createJournalEntry, drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
+import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import { createInvoice, issueInvoice } from '../../src/services/ar/invoice-service.js';
-import { createCreditNote, issueCreditNote, applyCreditNote } from '../../src/services/ar/credit-note-service.js';
+import { createCreditNote, issueCreditNote, applyCreditNote, voidCreditNote } from '../../src/services/ar/credit-note-service.js';
 import { recordCustomerPayment } from '../../src/services/payments/payment-service.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { buildIvaWorkpaper, type IvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
@@ -189,9 +189,9 @@ beforeAll(async () => {
 
   const s8 = await sale('PUE', '3000.00', day(8, 3));
   await note('N8', { invoice: s8, subtotal: '300.00', tax: '48.00', date: day(8, 10) });
-  await reverseJournalEntry(notes.N8.entry, f.userId, { reason: 'CFDI cancelled', reversalDate: day(8, 20) });
+  await voidCreditNote(f.entityId, notes.N8.id, { reason: 'CFDI cancelled', date: day(8, 20) }, f.userId);
   await note('N9', { invoice: s8, subtotal: '200.00', tax: '32.00', date: day(8, 25) });
-  await reverseJournalEntry(notes.N9.entry, f.userId, { reason: 'CFDI cancelled', reversalDate: day(9, 4) });
+  await voidCreditNote(f.entityId, notes.N9.id, { reason: 'CFDI cancelled', date: day(9, 4) }, f.userId);
 
   await advanceInvoice(day(10, 2));
   const finalSale = await sale('PUE', '5000.00', day(10, 15));

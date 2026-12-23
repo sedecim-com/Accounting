@@ -12,6 +12,7 @@ import { Command } from 'commander';
 import { registerAccountCommand, fechaDeCatalogo } from '../../src/cli/account-command.js';
 import { ExitCode } from '../../src/cli/kernel/index.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
+import type { KeyedText } from '../../src/utils/errors.js';
 
 // ============================================================
 // F07a · LA SUPERFICIE DEL AGRUPADOR desde la terminal.
@@ -44,7 +45,7 @@ const mundo = vi.hoisted(() => ({
     veredicto: 'valido',
     nombre: 'Bancos nacionales' as string | null,
     accion: 'aceptar',
-    aviso: undefined as string | undefined,
+    aviso: undefined as KeyedText | undefined,
   },
   /** Cuántas veces se preparó la validación: el ensayo tiene que pasar por ella. */
   validaciones: 0,
@@ -271,7 +272,7 @@ describe('account map set · --year y el ensayo que sí valida', () => {
   it('el aviso del validador llega a la terminal, no se queda en el log del servicio', async () => {
     mundo.validacion = {
       codigo: '102.01', veredicto: 'sin_catalogo', nombre: null, accion: 'aceptar_con_aviso',
-      aviso: 'El catálogo del SAT no está sembrado para 2022-12-31',
+      aviso: { key: 'accounting.grouping_code.catalog_not_seeded', params: { date: '2022-12-31', code: '102.01' } },
     };
     const r = await correr(
       'map', 'set', '1120', '--scheme', 'sat-agrupador', '--value', '102.01', '--year', '2022', '--dry-run'

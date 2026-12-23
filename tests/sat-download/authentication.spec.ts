@@ -48,10 +48,14 @@ const MATERIAL = {
 };
 
 const mockQuery = query as unknown as Mock;
-const CTX = { tenantId: 'tenant-a', entityId: 'entity-1', actor: 'scheduler', unattended: true };
+const CTX = {
+  tenantId: 'tenant-a', entityId: 'entity-1', actor: 'scheduler', unattended: true, operation: 'sat_metadata_sync' as const,
+};
 
 let credential: Record<string, unknown>;
 let usedToday: number;
+/** The credential a live approval covers, or null: nobody approved. */
+let approvedFor: string | null;
 let vaultGet: Mock;
 let sim: SatSimulator;
 
@@ -71,6 +75,9 @@ function row(id = 'cred-1') {
  */
 function installDatabase() {
   mockQuery.mockImplementation(async (sql: string) => {
+    if (sql.includes('FROM fiscal_credential_unattended_grants')) {
+      return { rows: approvedFor ? [{ id: 'grant-1', credentialId: approvedFor }] : [] };
+    }
     if (sql.includes('FROM fiscal_credentials')) return { rows: credential ? [credential] : [] };
     if (sql.includes('count(*)')) {
       const counted = ['success', 'error', 'denied'].filter((o) => sql.includes(`'${o}'`));
@@ -99,6 +106,7 @@ beforeEach(() => {
   clearSatTokenCache();
   credential = row();
   usedToday = 0;
+  approvedFor = 'cred-1';
   policy.ceiling = 999999;
   policy.action = 'bloquear';
   sim.requests.length = 0;
@@ -158,10 +166,10 @@ describe('authenticateWithSat — through withCredential', () => {
     expect(logRows().at(-1)).toEqual(expect.arrayContaining(['sat_auth', 'denied', 'rate_limit']));
   });
 
-  it('goes on with an alert row when the panel says alertar', async () => {
+  it('goes on with an alert row when the panel says alertar and a person is there', async () => {
     usedToday = 24;
     policy.action = 'alertar';
-    await authenticateWithSat(CTX, { url: sim.url });
+    await authenticateWithSat({ ...CTX, unattended: false }, { url: sim.url });
     expect(sim.requests).toHaveLength(1);
     expect(logRows().map((r) => r[8])).toEqual(['denied', 'success']);
   });
@@ -184,6 +192,18 @@ describe('authenticateWithSat — the token lives in memory only while valid', (
     await expect(authenticateWithSat(CTX, { url: sim.url })).rejects.toBeInstanceOf(CredentialAccessDenied);
     expect(sim.requests).toHaveLength(1);
     expect(logRows().at(-1)).toEqual(expect.arrayContaining(['sat_auth', 'denied', 'unattended_disabled']));
+  });
+
+  it.each([
+    ['the approval was withdrawn', CTX, null],
+    ['the run does not say what it is for', { ...CTX, operation: undefined }, 'cred-1'],
+  ])('does not hand a cached token to an unattended caller when %s (#441)', async (_why, ctx, approval) => {
+    await authenticateWithSat(CTX, { url: sim.url });
+    approvedFor = approval;
+    await expect(authenticateWithSat(ctx, { url: sim.url })).rejects.toBeInstanceOf(CredentialAccessDenied);
+    expect(sim.requests).toHaveLength(1);
+    expect(vaultGet).toHaveBeenCalledTimes(1);
+    expect(logRows().at(-1)).toEqual(expect.arrayContaining(['sat_auth', 'denied', 'unattended_not_approved']));
   });
 
   it('does not serve a cached token once the credential is past its valid_to', async () => {
@@ -237,6 +257,7 @@ describe('authenticateWithSat — the token lives in memory only while valid', (
   it('drops the cached token when the credential that minted it is no longer the active one', async () => {
     await authenticateWithSat(CTX, { url: sim.url });
     credential = row('cred-2');
+    approvedFor = 'cred-2';
     await authenticateWithSat(CTX, { url: sim.url });
     expect(sim.requests).toHaveLength(2);
   });

@@ -1,0 +1,11 @@
+{
+  "a rehearsed delivery": "[marcha seca] d-1 invoice.created intento 2/12",
+  "a rehearsed delivery on its last attempt": "[marcha seca] d-1 invoice.created intento 51/12 → moriría en este intento",
+  "a delivery that could not be processed": "no se pudo procesar: d-1 invoice.created — connection lost",
+  "a delivery that arrived": "entregada: d-1 invoice.created (intento 2)",
+  "a delivery to try again": "reintentable: d-1 invoice.created (intento 2)",
+  "a delivery that ran out of attempts": "ENTREGA MUERTA: d-1 invoice.created tras 5 intento(s)",
+  "a delivery whose row is gone": "reintentable: d-1 invoice.created (intento ?)",
+  "a key used with another payload": "La llave de idempotencia \"K-1\" ya se usó en \"bill.pay\" con una carga DISTINTA. Un reintento idéntico habría devuelto el resultado grabado; esto es un reuso de llave. Elige otra llave, o revisa qué ejecutó la primera.",
+  "a rounding stored as zero": "El redondeo de publicación guardado es 0.00: la columna admite dos decimales, así que un valor menor que 0.01 quedó en cero. Corrige round_to_nearest en la configuración de divulgación antes de publicar."
+}

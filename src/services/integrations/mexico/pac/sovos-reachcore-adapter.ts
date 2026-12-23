@@ -1,6 +1,6 @@
 import { integrationRegistry } from '../../base/registry.js';
 import type { IPacAdapter, PacDatasheet, AdapterContext, AdapterHealthCheck } from '../../base/adapter.interface.js';
-import { AccountingError } from '../../../../utils/errors.js';
+import { AccountingError, AppError } from '../../../../utils/errors.js';
 import { createXmlReader, normalizeAttributes } from '../../../../utils/xml-reader.js';
 
 // ============================================================
@@ -146,22 +146,19 @@ export class SovosReachcoreAdapter implements IPacAdapter {
 
   async configure(config: SovosCredentials, ctx: AdapterContext): Promise<void> {
     if (!config.apiKey && !config.apiKeyEnv) {
-      throw new AccountingError(
-        'INVALID_CONFIG',
-        'Sovos necesita apiKey, o apiKeyEnv con el nombre de la variable de entorno que la contiene.'
-      );
+      throw new AccountingError('INVALID_CONFIG', { key: 'error.INVALID_CONFIG.sovos_api_key_missing' });
     }
     if (config.environment !== 'uat' && config.environment !== 'production') {
-      throw new AccountingError(
-        'INVALID_CONFIG',
-        `Ambiente "${String(config.environment)}" desconocido: usa 'uat' (oat.reachcore.com) o 'production' (go.reachcore.com).`
-      );
+      throw new AccountingError('INVALID_CONFIG', {
+        key: 'error.INVALID_CONFIG.sovos_environment_unknown',
+        params: { environment: String(config.environment) },
+      });
     }
     if (config.apiKeyEnv && !process.env[config.apiKeyEnv]) {
-      throw new AccountingError(
-        'INVALID_CONFIG',
-        `La variable de entorno ${config.apiKeyEnv} está vacía. Las API keys de Sovos NO son recuperables desde su portal: si se pierde, hay que generar otra.`
-      );
+      throw new AccountingError('INVALID_CONFIG', {
+        key: 'error.INVALID_CONFIG.sovos_variable_empty',
+        params: { variable: config.apiKeyEnv },
+      });
     }
     await integrationRegistry.saveCredentials(ctx.tenantId, this.providerId, config, {
       userId: ctx.userId,
@@ -196,11 +193,11 @@ export class SovosReachcoreAdapter implements IPacAdapter {
         body: '{}',
       });
       if (r.status === 401) {
-        return { healthy: false, latencyMs: Date.now() - inicio, error: 'ApiKey inválida (401)' };
+        return { healthy: false, latencyMs: Date.now() - inicio, error: { key: 'error.PAC_AUTH.sovos_health' } };
       }
       return { healthy: r.status === 200, latencyMs: Date.now() - inicio };
     } catch (e) {
-      return { healthy: false, latencyMs: Date.now() - inicio, error: (e as Error).message };
+      return { healthy: false, latencyMs: Date.now() - inicio, error: e instanceof AppError && e.messageKey ? e.messageKey : (e as Error).message };
     }
   }
 
@@ -270,31 +267,31 @@ export class SovosReachcoreAdapter implements IPacAdapter {
     // es exactamente lo que dice qué hay que corregir del comprobante.
     const error = buscar(doc, 'Error') ?? buscar(doc, 'Fault');
     if (error !== undefined && error !== null && typeof error !== 'object') {
-      throw new AccountingError(
-        'PAC_ERROR',
-        `Sovos rechazó el comprobante: ${String(error)}`
-      );
+      throw new AccountingError('PAC_ERROR', {
+        key: 'error.PAC_ERROR.sovos_rejected_text',
+        params: { message: String(error) },
+      });
     }
     if (error && typeof error === 'object' && !isNullError(error)) {
       const e = error as Record<string, unknown>;
       const codigo = String(interno(e, 'Code') ?? interno(e, 'faultcode') ?? '');
-      const mensaje = String(e.Message ?? e.faultstring ?? 'error sin mensaje');
+      // What the PAC wrote travels as it is; only the absence of a message is ours to say.
+      const text = e.Message ?? e.faultstring;
+      const answer = { code: codigo, told: text == null ? 'no' : 'yes', message: String(text ?? '') };
 
       if (codigo === ERR_API_KEY || r.status === 401) {
-        throw new AccountingError('PAC_AUTH', `Sovos rechazó la ApiKey (${codigo}): ${mensaje}`);
+        throw new AccountingError('PAC_AUTH', { key: 'error.PAC_AUTH.sovos', params: answer });
       }
       if (codigo === ERR_YA_TIMBRADO) {
         // El hash de la cadena original ya fue timbrado. NO se reintenta:
         // reintentar no produce otro UUID, y volver a pedirlo es cómo se
         // duplica un folio. Se recupera el timbre previo.
-        throw new AccountingError(
-          'PAC_YA_TIMBRADO',
-          `Sovos ya timbró este comprobante (311): ${mensaje}. NO retimbrar: ` +
-            `recupera el folio con GET ${RUTA_REST}/Timbre/Get?rfcEmisor=…&serie=…&folio=… ` +
-            `o por folioOperacion.`
-        );
+        throw new AccountingError('PAC_YA_TIMBRADO', {
+          key: 'error.PAC_YA_TIMBRADO.sovos',
+          params: { told: answer.told, message: answer.message, path: `${RUTA_REST}/Timbre/Get` },
+        });
       }
-      throw new AccountingError('PAC_ERROR', `Sovos rechazó el comprobante (${codigo}): ${mensaje}`);
+      throw new AccountingError('PAC_ERROR', { key: 'error.PAC_ERROR.sovos_rejected', params: answer });
     }
 
     const props = propiedades(doc);
@@ -302,11 +299,10 @@ export class SovosReachcoreAdapter implements IPacAdapter {
     const xmlTimbrado = typeof cuerpo === 'string' ? cuerpo : String(buscar(doc, 'Result') ?? '');
 
     if (!uuid || !xmlTimbrado) {
-      throw new AccountingError(
-        'PAC_RESPUESTA_ILEGIBLE',
-        `Sovos respondió ${r.status} sin UUID o sin XML timbrado. No se fabrica un folio: ` +
-          `revisa el contrato del servicio (targetNamespace del WSDL) antes de reintentar.`
-      );
+      throw new AccountingError('PAC_RESPUESTA_ILEGIBLE', {
+        key: 'error.PAC_RESPUESTA_ILEGIBLE.sovos',
+        params: { status: String(r.status) },
+      });
     }
 
     return {
@@ -326,10 +322,7 @@ export class SovosReachcoreAdapter implements IPacAdapter {
     ctx: AdapterContext
   ): Promise<{ status: string; acuse_xml: string }> {
     if (params.reason === '01' && !params.replacementUuid) {
-      throw new AccountingError(
-        'VALIDATION_FAILED',
-        'El motivo 01 exige el UUID del comprobante que sustituye.'
-      );
+      throw new AccountingError('VALIDATION_FAILED', { key: 'error.VALIDATION_FAILED.sovos_replacement_missing' });
     }
     const creds = await this.credenciales(ctx);
 
@@ -362,10 +355,10 @@ export class SovosReachcoreAdapter implements IPacAdapter {
     const doc = readAnswer(r.body);
     const error = buscar(doc, 'Error');
     if (error && !isNullError(error)) {
-      throw new AccountingError(
-        'PAC_ERROR',
-        `Sovos rechazó la cancelación: ${String((error as Record<string, unknown>).Message ?? error)}`
-      );
+      throw new AccountingError('PAC_ERROR', {
+        key: 'error.PAC_ERROR.sovos_cancel_rejected',
+        params: { message: String((error as Record<string, unknown>).Message ?? error) },
+      });
     }
 
     // La cancelación de Sovos es ASÍNCRONA: devuelve un identificador de
@@ -386,7 +379,10 @@ export class SovosReachcoreAdapter implements IPacAdapter {
       body: '{}',
     });
     if (r.status !== 200) {
-      throw new AccountingError('PAC_ERROR', `Sovos devolvió ${r.status} al consultar saldos.`);
+      throw new AccountingError('PAC_ERROR', {
+        key: 'error.PAC_ERROR.sovos_balance',
+        params: { status: String(r.status) },
+      });
     }
     // El endpoint es un CONTADOR HISTÓRICO por periodo: devuelve transacciones
     // consumidas, no folios disponibles. No sirve para anticipar el
@@ -403,10 +399,7 @@ export class SovosReachcoreAdapter implements IPacAdapter {
       this.providerId
     )) as SovosCredentials | null;
     if (!c) {
-      throw new AccountingError(
-        'PAC_NOT_CONFIGURED',
-        `Sovos no está configurado para este inquilino. Configúralo con las credenciales del portal de Sovos Reachcore.`
-      );
+      throw new AccountingError('PAC_NOT_CONFIGURED', { key: 'error.PAC_NOT_CONFIGURED.sovos' });
     }
     return c;
   }
@@ -417,8 +410,8 @@ export class SovosReachcoreAdapter implements IPacAdapter {
       throw new AccountingError(
         'PAC_NOT_CONFIGURED',
         c.apiKeyEnv
-          ? `La variable de entorno ${c.apiKeyEnv} está vacía: sin ApiKey no se puede timbrar.`
-          : 'Falta la ApiKey de Sovos.'
+          ? { key: 'error.PAC_NOT_CONFIGURED.sovos_variable_empty', params: { variable: c.apiKeyEnv } }
+          : { key: 'error.PAC_NOT_CONFIGURED.sovos_api_key_missing' }
       );
     }
     return valor;
@@ -430,11 +423,10 @@ export class SovosReachcoreAdapter implements IPacAdapter {
 function assertTamano(sobre: string): void {
   const bytes = Buffer.byteLength(sobre, 'utf8');
   if (bytes > LIMITE_BYTES) {
-    throw new AccountingError(
-      'PAC_PETICION_GRANDE',
-      `El sobre SOAP mide ${(bytes / 1024 / 1024).toFixed(2)} MB y Sovos rechaza más de 10 MB ` +
-        `(el límite es del sobre completo, no sólo del XML).`
-    );
+    throw new AccountingError('PAC_PETICION_GRANDE', {
+      key: 'error.PAC_PETICION_GRANDE.sovos',
+      params: { size: (bytes / 1024 / 1024).toFixed(2) },
+    });
   }
 }
 

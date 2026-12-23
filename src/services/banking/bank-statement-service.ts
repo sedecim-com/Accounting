@@ -7,7 +7,7 @@ import type pg from 'pg';
 import { query, withTransaction } from '../../database/connection.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { getPolicy } from '../policy/policy-service.js';
-import { ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
+import { ConflictError, NotFoundError, ValidationError, type KeyedText } from '../../utils/errors.js';
 import { decrypt } from '../../utils/encryption.js';
 import { STATEMENT_SOURCE_FORMATS } from '../../database/enums.js';
 import { finerThanMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
@@ -189,7 +189,7 @@ export interface ResultadoImportacion {
   /** What the panel said to do with them. */
   overlapPolicy: OverlapPolicy;
   /** Lo que el lector ignoró, adivinó o derivó, más lo que añade el importador. */
-  avisos: string[];
+  avisos: KeyedText[];
   hallazgos: HallazgoEstado[];
   ensayo: boolean;
 }
@@ -241,9 +241,7 @@ async function cuentaDeLaEntidad(
 }
 
 function ambiguousBankAccount(needle: string): ValidationError {
-  return new ValidationError(
-    `"${needle}" nombra más de una cuenta bancaria. Usa el identificador que imprime 'bank account list'.`
-  );
+  return new ValidationError({ key: 'error.VALIDATION_ERROR.bank_statement.account_ambiguous', params: { name: needle } });
 }
 
 /**
@@ -321,18 +319,29 @@ function comoVerificable(c: CuentaBancaria): CuentaVerificable {
 
 // ── Normalización de lo que devuelve el lector ──────────────────────────
 
-function assertFecha(valor: string, campo: string): string {
+/** What a refused date or amount is: a code the catalogue's select words, or the flag it came in; `at` says which one. */
+type StatementField =
+  | 'line' | 'value_date' | 'fitid' | 'period_start' | 'period_end' | 'file_opening' | 'file_closing' | 'previous_closing'
+  | '--closing-balance' | '--since' | '--until';
+
+function assertFecha(valor: string, campo: StatementField, at: number | string = ''): string {
   if (!FECHA_RE.test(valor)) {
-    throw new ValidationError(`Fecha ilegible en ${campo}: "${valor}". Se espera YYYY-MM-DD.`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_statement.date_unreadable',
+      params: { field: campo, at, value: valor },
+    });
   }
   return valor;
 }
 
-function dec(valor: string, campo: string): Decimal {
+function dec(valor: string, campo: StatementField, at: number | string = ''): Decimal {
   try {
     return new Decimal(valor);
   } catch {
-    throw new ValidationError(`Importe ilegible en ${campo}: "${valor}".`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_statement.amount_unreadable',
+      params: { field: campo, at, value: valor },
+    });
   }
 }
 
@@ -402,7 +411,7 @@ export interface EstadoNormalizado {
   saldoInicial: string;
   saldoFinal: string;
   cuentaDeclarada: string | null;
-  avisos: string[];
+  avisos: KeyedText[];
 }
 
 /**
@@ -411,13 +420,13 @@ export interface EstadoNormalizado {
  * un formato que no los publica obliga a derivarlos, y derivarlos EN SILENCIO
  * es lo que convierte un cero de relleno en un saldo que alguien concilia.
  *
- * Recibe de la cuenta sólo los dos campos que la decisión usa, y no la fila
+ * Recibe de la cuenta sólo los campos que la decisión usa, y no la fila
  * entera, para que se pueda ejercitar sin base detrás: la defensa contra el
  * archivo truncado se decide aquí y merece prueba propia.
  */
 export function normalizarExtracto(
   leido: ExtractoLeido,
-  cuenta: { currency_code: string; account_type: string },
+  cuenta: { account_name: string; currency_code: string; account_type: string },
   saldoFinalPrevio: string | null,
   opts: { perfil?: string; saldoFinalEsperado?: string }
 ): EstadoNormalizado {
@@ -427,53 +436,62 @@ export function normalizarExtracto(
   if (leido.accountType === 'credit-card' && cuenta.account_type !== 'credit-card') {
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_ofx.credit_card', params: { type: cuenta.account_type } });
   }
-  const avisos: string[] = [...(leido.avisos ?? [])];
+  // MNE-001-1178 · AND A CARD TAKES ONLY A CARD STATEMENT. A file that does not
+  // declare itself a card's (an OFX <STMTRS>, a CSV, a camt.053, an MT940) is
+  // written in the holder's frame, money held positive; stored as it comes in a
+  // card, a purchase would lower the debt the reconciliation reads. No such
+  // format says which frame its signs are in, so the file is refused, not
+  // negated on a guess.
+  if (cuenta.account_type === 'credit-card' && leido.accountType !== 'credit-card') {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_statement.not_card_statement',
+      params: { account: cuenta.account_name, format: leido.formato },
+    });
+  }
+  const avisos: KeyedText[] = [...(leido.avisos ?? [])];
   const formato = leido.formato;
   if (!(FORMATOS_VALIDOS as readonly string[]).includes(formato)) {
-    throw new ValidationError(
-      `El lector devolvió el formato "${formato}", que bank_statements.source_format no admite. ` +
-        `Admitidos: ${FORMATOS_VALIDOS.join(', ')}.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_statement.format_not_admitted',
+      params: { format: formato, admitted: FORMATOS_VALIDOS.join(', ') },
+    });
   }
 
-  const fechas = leido.lineas.map((l, i) => assertFecha(l.fecha, `línea ${i + 1}`)).sort();
+  const fechas = leido.lineas.map((l, i) => assertFecha(l.fecha, 'line', i + 1)).sort();
   const periodoInicio = leido.periodoInicio
-    ? assertFecha(leido.periodoInicio, 'periodo de inicio')
+    ? assertFecha(leido.periodoInicio, 'period_start')
     : fechas[0];
-  const periodoFin = leido.periodoFin ? assertFecha(leido.periodoFin, 'periodo de fin') : fechas[fechas.length - 1];
+  const periodoFin = leido.periodoFin ? assertFecha(leido.periodoFin, 'period_end') : fechas[fechas.length - 1];
   if (!periodoInicio || !periodoFin) {
-    throw new ValidationError(
-      'El archivo no declara periodo y no trae ninguna línea de la que deducirlo: no hay estado de cuenta que guardar.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_statement.no_period' });
   }
   if (!leido.periodoInicio || !leido.periodoFin) {
-    avisos.push(
-      `el archivo no declara el periodo; se dedujo de las fechas de sus líneas: ${periodoInicio} a ${periodoFin}`
-    );
+    avisos.push({ key: 'bank.import.warning.period_deduced', params: { start: periodoInicio, end: periodoFin } });
   }
   if (periodoFin < periodoInicio) {
-    throw new ValidationError(
-      `El periodo termina el ${periodoFin}, antes de empezar el ${periodoInicio}.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_statement.period_ends_before_start',
+      params: { end: periodoFin, start: periodoInicio },
+    });
   }
 
   const suma = leido.lineas.reduce(
-    (acc, l, i) => acc.plus(dec(l.importe, `línea ${i + 1}`)),
+    (acc, l, i) => acc.plus(dec(l.importe, 'line', i + 1)),
     new Decimal(0)
   );
 
   // El saldo final DECLARADO por el archivo, contra el que se contrasta la
   // aseveración del operador. Si el archivo no lo trae, la aseveración PASA A
   // SER el saldo final y la cadena de saldos es la que descubre el truncado.
-  const declarado = leido.saldoFinal ? dec(leido.saldoFinal, 'saldo final del archivo') : null;
+  const declarado = leido.saldoFinal ? dec(leido.saldoFinal, 'file_closing') : null;
   const afirmado = opts.saldoFinalEsperado
     ? dec(opts.saldoFinalEsperado, '--closing-balance')
     : null;
   if (afirmado && declarado && !afirmado.eq(declarado)) {
-    throw new ConflictError(
-      `El archivo cierra en ${declarado.toFixed(2)} y --closing-balance afirma ${afirmado.toFixed(2)}: ` +
-        `no se importa nada. Si el archivo tiene razón, quita la bandera; si la tienes tú, el archivo está incompleto.`
-    );
+    throw new ConflictError({
+      key: 'error.RESOURCE_ALREADY_EXISTS.bank_statement.closing_balance_differs',
+      params: { declared: declarado.toFixed(2), asserted: afirmado.toFixed(2) },
+    });
   }
 
   // Comparación contra `null` explícita y no por veracidad: hoy son objetos
@@ -483,45 +501,30 @@ export function normalizarExtracto(
 
   let saldoInicial: Decimal;
   if (leido.saldoInicial) {
-    saldoInicial = dec(leido.saldoInicial, 'saldo inicial del archivo');
+    saldoInicial = dec(leido.saldoInicial, 'file_opening');
   } else if (saldoFinalPrevio !== null) {
-    saldoInicial = dec(saldoFinalPrevio, 'saldo final del estado anterior');
-    avisos.push(
-      `el archivo no declara saldo inicial; se tomó el final del estado anterior de la cuenta (${saldoInicial.toFixed(2)})`
-    );
+    saldoInicial = dec(saldoFinalPrevio, 'previous_closing');
+    avisos.push({ key: 'bank.import.warning.opening_from_previous', params: { opening: saldoInicial.toFixed(2) } });
   } else if (finalConocido !== null) {
     saldoInicial = finalConocido.minus(suma);
-    avisos.push(
-      `el archivo no declara saldo inicial y no hay estado anterior; se dedujo del final menos las líneas (${saldoInicial.toFixed(2)})`
-    );
+    avisos.push({ key: 'bank.import.warning.opening_deduced', params: { opening: saldoInicial.toFixed(2) } });
   } else {
-    throw new ValidationError(
-      'El archivo no trae saldo inicial ni final, y la cuenta no tiene un estado anterior del que arrastrar el saldo. ' +
-        'Afirma el saldo final con --closing-balance: sin uno de los dos saldos, el estado no sirve para conciliar.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_statement.no_balances' });
   }
 
   const saldoFinal = finalConocido ?? saldoInicial.plus(suma);
   if (finalConocido === null) {
-    avisos.push(
-      `el archivo no declara saldo final; se dedujo como inicial + líneas (${saldoFinal.toFixed(2)}), ` +
-        `así que la cadena de saldos cuadrará por construcción y no prueba nada`
-    );
+    avisos.push({ key: 'bank.import.warning.closing_deduced', params: { closing: saldoFinal.toFixed(2) } });
   } else if (afirmado && !declarado) {
-    avisos.push(
-      `el saldo final (${saldoFinal.toFixed(2)}) lo afirma --closing-balance y no el archivo: ` +
-        `si la cadena de saldos no cierra, el archivo está incompleto`
-    );
+    avisos.push({ key: 'bank.import.warning.closing_asserted', params: { closing: saldoFinal.toFixed(2) } });
   }
 
   const moneda = (leido.moneda ?? cuenta.currency_code).toUpperCase();
   if (!leido.moneda) {
-    avisos.push(`el archivo no declara moneda; se asumió la de la cuenta (${moneda})`);
+    avisos.push({ key: 'bank.import.warning.currency_assumed', params: { currency: moneda } });
   }
   if (cuenta.account_type === 'petty-cash') {
-    avisos.push(
-      'la cuenta es de caja chica: se concilia contra arqueo y no contra extracto, así que este documento no cierra por sí solo'
-    );
+    avisos.push({ key: 'bank.import.warning.petty_cash' });
   }
 
   return {
@@ -596,9 +599,7 @@ export async function importarEstadoDeCuenta(
   const correr = async (client: pg.PoolClient): Promise<ResultadoImportacion> => {
     const cuenta = await cuentaDeLaEntidad(client, entrada.entityId, entrada.bankAccountId);
     if (!cuenta.is_active) {
-      throw new ValidationError(
-        `La cuenta ${cuenta.account_name} está archivada: no admite estados de cuenta nuevos.`
-      );
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_statement.account_archived', params: { account: cuenta.account_name } });
     }
 
     // Dedupe de documento ANTES de parsear: es barato y da el mensaje bueno.
@@ -613,11 +614,16 @@ export async function importarEstadoDeCuenta(
     );
     if (previo.rows.length > 0) {
       const p = previo.rows[0];
-      throw new ConflictError(
-        `Este archivo ya se importó a ${cuenta.account_name}: entró el ${p.imported_at} ` +
-          `como ${p.file_name ?? 'archivo sin nombre'} con ${p.line_count} línea(s) (estado ${p.id}). ` +
-          `El mismo documento no entra dos veces.`
-      );
+      throw new ConflictError({
+        key: 'error.RESOURCE_ALREADY_EXISTS.bank_statement.already_imported',
+        params: {
+          account: cuenta.account_name,
+          importedAt: p.imported_at,
+          file: p.file_name ?? 'none',
+          lines: p.line_count,
+          statement: p.id,
+        },
+      });
     }
 
     const read = await opts.leer({
@@ -686,10 +692,20 @@ export async function importarEstadoDeCuenta(
       (h) => h.severity === 'blocking' && (h.check === 'identidad' || h.check === 'moneda')
     );
     if (impiden.length > 0) {
-      throw new ConflictError(
-        `El archivo no corresponde a ${cuenta.account_name} y no se importó: ` +
-          impiden.map((h) => `${h.check} — ${h.detalle}`).join('; ')
-      );
+      throw new ConflictError({
+        key: 'error.RESOURCE_ALREADY_EXISTS.bank_statement.not_this_account',
+        params: { account: cuenta.account_name },
+        lists: {
+          findings: {
+            join: '; ',
+            items: impiden.map((h) => ({
+              key: 'bank.statement.check.line',
+              params: { check: h.check },
+              lists: { finding: { join: '', items: [h.detalle] } },
+            })),
+          },
+        },
+      });
     }
     // After the identity and currency checks, which say the file is not this
     // account's, and before the first write: nothing of the file is kept.
@@ -713,7 +729,7 @@ export async function importarEstadoDeCuenta(
       client,
       { tenantId, entityId: entrada.entityId, userId: entrada.userId, bankAccountId: cuenta.id, statementId },
       corrections.stored,
-      (l) => encodeLine(l, `FITID ${l.referencia ?? ''}`)
+      (l) => encodeLine(l, 'fitid', l.referencia ?? '')
     );
     const entered = await insertarLineas(client, cuenta.id, statementId, leido);
     const importadas = entered.length;
@@ -744,12 +760,11 @@ export async function importarEstadoDeCuenta(
 
     const avisos = [...norm.avisos];
     if (skipped.length > 0) {
-      avisos.push(
-        `${skipped.length} línea(s) no entraron porque su id nativo del banco ya está en la cuenta: ` +
-          skipped
-            .map((s) => `línea ${s.line} (${s.reference}, ya en ${s.existingStatementId ?? 'un movimiento sin estado de cuenta'})`)
-            .join('; ')
-      );
+      avisos.push({
+        key: 'bank.import.warning.lines_skipped',
+        params: { count: skipped.length },
+        lists: { lines: { join: '; ', items: skipped.map(skippedLine) } },
+      });
     }
 
     // T25 (#138) · THE OVERLAPPING STATEMENT. Probed AFTER the lines are
@@ -763,17 +778,17 @@ export async function importarEstadoDeCuenta(
     if (overlaps.length > 0) {
       const listed = describeOverlaps(overlaps);
       if (overlapPolicy === 'block') {
-        throw new ConflictError(
-          `${listed}. La política \`bank_statement_overlap\` está en "block": el archivo no se importó. ` +
-            `Recorta el archivo a lo que falta, o cambia la política si este despacho importa el ` +
-            `traslape y lo resuelve después.`
-        );
+        throw new ConflictError({
+          key: 'error.RESOURCE_ALREADY_EXISTS.bank_statement.overlap_blocked',
+          lists: { found: { join: '', items: [listed] } },
+        });
       }
       if (overlapPolicy === 'mark') await markOverlaps(client, entrada.entityId, cuenta.id, statementId, overlaps);
-      avisos.push(
-        `${listed}. Entraron DOS veces en la cuenta (política \`bank_statement_overlap\` = "${overlapPolicy}")` +
-          (overlapPolicy === 'mark' ? '; cada una lleva la marca del estado con el que se traslapa' : '')
-      );
+      avisos.push({
+        key: 'bank.import.warning.overlap_imported',
+        params: { policy: overlapPolicy },
+        lists: { found: { join: '', items: [listed] } },
+      });
     }
 
     await registrarAuditoria(client, {
@@ -838,9 +853,10 @@ export async function importarEstadoDeCuenta(
     // El UNIQUE(bank_account_id, file_sha256) es el guardia de verdad; su
     // violación se cuenta como lo que es y no como un error de base.
     if (esViolacionUnica(e, 'bank_statements_bank_account_id_file_sha256_key')) {
-      throw new ConflictError(
-        `Este archivo ya se importó a esa cuenta (sha256 ${sha256.slice(0, 12)}…). El mismo documento no entra dos veces.`
-      );
+      throw new ConflictError({
+        key: 'error.RESOURCE_ALREADY_EXISTS.bank_statement.already_imported_race',
+        params: { sha: sha256.slice(0, 12) },
+      });
     }
     throw e;
   }
@@ -858,8 +874,8 @@ function esViolacionUnica(e: unknown, restriccion: string): boolean {
  * not a flat dump: `crudo` is the bank's row as it came, readable again
  * without guessing which keys the importer added.
  */
-function encodeLine(l: LineaLeida, at: string): EncodedLine {
-  const importe = dec(l.importe, at);
+function encodeLine(l: LineaLeida, field: 'line' | 'fitid', at: number | string): EncodedLine {
+  const importe = dec(l.importe, field, at);
   return {
     amount: importe.toFixed(4),
     type: tipoDeMovimiento(importe, l.tipo, l.descripcion),
@@ -893,7 +909,7 @@ async function insertarLineas(
     const valores: unknown[] = [];
     const filas: string[] = [];
     lote.forEach((l, i) => {
-      const row = encodeLine(l, `línea ${desde + i + 1}`);
+      const row = encodeLine(l, 'line', desde + i + 1);
       const ref = l.referencia?.trim();
       const b = i * 11;
       filas.push(
@@ -907,8 +923,8 @@ async function insertarLineas(
         bankAccountId,
         statementId,
         ref && promovibles.has(ref) ? ref : null,
-        assertFecha(l.fecha, `línea ${desde + i + 1}`),
-        l.fechaValor ? assertFecha(l.fechaValor, `fecha valor de la línea ${desde + i + 1}`) : null,
+        assertFecha(l.fecha, 'line', desde + i + 1),
+        l.fechaValor ? assertFecha(l.fechaValor, 'value_date', desde + i + 1) : null,
         row.amount,
         row.type,
         l.descripcion ?? '',
@@ -1072,14 +1088,14 @@ async function nameSkippedLines(
   return missing.map(({ l, index }, k) => {
     if (!statementOf.has(refs[k])) {
       throw new Error(
-        `La línea ${index + 1} del archivo no entró y su id nativo no está en la cuenta: la causa no ` +
-          `se conoce, así que no se importa nada. Esto es un defecto del importador, no del banco.`
+        `Line ${index + 1} of the file did not enter and its native id is not in the account: the cause is ` +
+          `unknown, so nothing is imported. This is a defect of the importer, not of the bank.`
       );
     }
     return {
       line: index + 1,
       date: l.fecha,
-      amount: monto(dec(l.importe, `línea ${index + 1}`)),
+      amount: monto(dec(l.importe, 'line', index + 1)),
       description: l.descripcion ?? '',
       reference: refs[k],
       cause: 'native-id-already-in-account' as const,
@@ -1140,7 +1156,7 @@ async function probeOverlaps(
     overlaps.push({
       line: e.index + 1,
       date: l.fecha,
-      amount: monto(dec(l.importe, `línea ${e.index + 1}`)),
+      amount: monto(dec(l.importe, 'line', e.index + 1)),
       description: l.descripcion ?? '',
       transactionId: e.id,
       existingStatementId: source.statementId,
@@ -1160,15 +1176,26 @@ async function readOverlapPolicy(
   return (OVERLAP_POLICIES as readonly string[]).includes(p.value) ? (p.value as OverlapPolicy) : 'block';
 }
 
-function describeOverlaps(overlaps: OverlapLine[]): string {
+const skippedLine = (s: SkippedLine): KeyedText => ({
+  key: 'bank.import.warning.line_skipped',
+  params: { line: s.line, reference: s.reference ?? '', statement: s.existingStatementId ?? 'none' },
+});
+
+const overlapLine = (o: OverlapLine): KeyedText => ({
+  key: 'bank.import.overlap.line',
+  params: {
+    line: o.line, date: o.date, amount: o.amount, description: o.description,
+    statement: o.existingFile ?? o.existingStatementId,
+  },
+});
+
+function describeOverlaps(overlaps: OverlapLine[]): KeyedText {
   const files = [...new Set(overlaps.map((o) => o.existingFile ?? o.existingStatementId))];
-  return (
-    `${overlaps.length} línea(s) de este archivo ya están en otro estado de cuenta de la cuenta ` +
-    `(${files.join(', ')}): ` +
-    overlaps
-      .map((o) => `línea ${o.line} · ${o.date} · ${o.amount} · ${o.description} (en ${o.existingFile ?? o.existingStatementId})`)
-      .join('; ')
-  );
+  return {
+    key: 'bank.import.overlap.found',
+    params: { count: overlaps.length, files: files.join(', ') },
+    lists: { lines: { join: '; ', items: overlaps.map(overlapLine) } },
+  };
 }
 
 /**
@@ -1203,7 +1230,7 @@ async function markOverlaps(
   );
   if (r.rowCount !== overlaps.length) {
     throw new Error(
-      `Se iban a marcar ${overlaps.length} línea(s) traslapadas y se marcaron ${r.rowCount ?? 0}: no se importa nada.`
+      `${overlaps.length} overlapping line(s) were to be marked and ${r.rowCount ?? 0} were: nothing is imported.`
     );
   }
 }
@@ -1658,10 +1685,10 @@ export async function verificarEstadosDeCuenta(
         check: 'cadena-de-saldos',
         severity: 'warning',
         referencia: detalle.numeroDeEstado ?? detalle.id,
-        detalle:
-          `el estado tiene ${detalle.lineasEnBase} líneas y la verificación carga ${MAX_LINEAS_CHECK}: ` +
-          `cadena-de-saldos y reversos no se corrieron. La aritmética del documento sigue disponible en ` +
-          `'bank statement list', que la calcula sobre el total dentro del SQL`,
+        detalle: {
+          key: 'bank.statement.check.cadena-de-saldos.too_many_lines',
+          params: { lines: detalle.lineasEnBase, limit: MAX_LINEAS_CHECK },
+        },
       });
     }
     estados.push({

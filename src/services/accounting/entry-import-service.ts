@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { withTransaction } from '../../database/connection.js';
-import { ValidationError } from '../../utils/errors.js';
+import { ValidationError, textIn, type KeyedText } from '../../utils/errors.js';
 
 // ============================================================
 // F01 · ENTRY IMPORT — preparar el lote, jamás el mayor (045)
@@ -30,7 +30,16 @@ const LAYOUTS_PENDIENTES = ['contpaqi', 'aspel', 'iif', 'sat-polizas'];
 export interface FilaImportada {
   row_number: number;
   payload: Record<string, unknown> | null;
+  /** What the staging table stores: Spanish, as every stored row (rule 3 of docs/language.md), and `batch show` groups by it. */
   parse_error: string | null;
+  /** The same defect by key (#1373), for a surface that prints it before it is stored. */
+  parseErrorText?: KeyedText;
+}
+
+/** A row with its defect, if any: the text to store and the key it was written with. */
+function importedRow(rowNumber: number, payload: Record<string, unknown> | null, defect: KeyedText | null): FilaImportada {
+  const row = { row_number: rowNumber, payload, parse_error: defect && textIn(defect, 'es') };
+  return defect ? { ...row, parseErrorText: defect } : row;
 }
 
 export interface LoteParseado {
@@ -42,23 +51,27 @@ export interface LoteParseado {
 export function assertLayoutSoportado(layout: string): void {
   if ((IMPORT_LAYOUTS as readonly string[]).includes(layout)) return;
   if (LAYOUTS_PENDIENTES.includes(layout)) {
-    throw new ValidationError(
-      `El layout "${layout}" aún no está soportado (falta el parser con fixtures reales). Hoy: ${IMPORT_LAYOUTS.join(', ')}.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.entry_import.layout_pending',
+      params: { layout, supported: IMPORT_LAYOUTS.join(', ') },
+    });
   }
-  throw new ValidationError(`Layout desconocido "${layout}". Soportados: ${IMPORT_LAYOUTS.join(', ')}.`);
+  throw new ValidationError({
+    key: 'error.VALIDATION_ERROR.entry_import.layout_unknown',
+    params: { layout, supported: IMPORT_LAYOUTS.join(', ') },
+  });
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-function validarPoliza(p: Record<string, unknown>): string | null {
-  if (typeof p.date !== 'string' || !DATE_RE.test(p.date)) return `fecha ilegible "${String(p.date)}"`;
-  if (!Array.isArray(p.lines) || p.lines.length < 2) return 'una póliza necesita al menos dos líneas';
+function validarPoliza(p: Record<string, unknown>): KeyedText | null {
+  if (typeof p.date !== 'string' || !DATE_RE.test(p.date)) return { key: 'entry_import.row.date_unreadable', params: { value: String(p.date) } };
+  if (!Array.isArray(p.lines) || p.lines.length < 2) return { key: 'entry_import.row.two_lines' };
   for (const [i, l] of (p.lines as Record<string, unknown>[]).entries()) {
-    if (!l.account || !String(l.account).trim()) return `línea ${i + 1}: sin código de cuenta`;
+    if (!l.account || !String(l.account).trim()) return { key: 'entry_import.row.no_account', params: { line: i + 1 } };
     const d = l.debit != null && l.debit !== '';
     const c = l.credit != null && l.credit !== '';
-    if (d === c) return `línea ${i + 1}: exactamente un lado (debit o credit)`;
+    if (d === c) return { key: 'entry_import.row.one_side', params: { line: i + 1 } };
   }
   return null;
 }
@@ -73,9 +86,9 @@ export function parseNdjson(contenido: string): LoteParseado {
     n += 1;
     try {
       const payload = JSON.parse(linea) as Record<string, unknown>;
-      filas.push({ row_number: n, payload, parse_error: validarPoliza(payload) });
+      filas.push(importedRow(n, payload, validarPoliza(payload)));
     } catch (err) {
-      filas.push({ row_number: n, payload: null, parse_error: `JSON ilegible: ${(err as Error).message}` });
+      filas.push(importedRow(n, null, { key: 'entry_import.row.json_unreadable', params: { reason: (err as Error).message } }));
     }
   }
   // MNE-001-1025: `entry export --format ndjson` writes one object per LINE;
@@ -146,12 +159,12 @@ export function parseCsvEntradas(contenido: string): LoteParseado {
 
 /** Rows of one entry LINE each, by column name, grouped into entries by their key in first-seen order. */
 function groupLines(records: Record<string, string>[]): LoteParseado {
-  const groups = new Map<string, { date: string; description: string; lines: Record<string, unknown>[]; errores: string[] }>();
+  const groups = new Map<string, { date: string; description: string; lines: Record<string, unknown>[]; errores: KeyedText[] }>();
   for (const r of records) {
     const key = r.entry_key;
     if (!groups.has(key)) groups.set(key, { date: r.entry_date, description: r.description, lines: [], errores: [] });
     const g = groups.get(key)!;
-    if (g.date !== r.entry_date) g.errores.push(`fechas mezcladas en la clave ${key} (${g.date} vs ${r.entry_date})`);
+    if (g.date !== r.entry_date) g.errores.push({ key: 'entry_import.row.mixed_dates', params: { entry: key, first: g.date, other: r.entry_date } });
     g.lines.push({
       account: r.account_code,
       debit: r.debit || null,
@@ -166,8 +179,7 @@ function groupLines(records: Record<string, string>[]): LoteParseado {
 
   const filas: FilaImportada[] = [...groups].map(([key, g], i) => {
     const payload = { entry_key: key, date: g.date, description: g.description, lines: g.lines };
-    const error = g.errores[0] ?? validarPoliza(payload);
-    return { row_number: i + 1, payload, parse_error: error };
+    return importedRow(i + 1, payload, g.errores[0] ?? validarPoliza(payload));
   });
   return resumen(filas);
 }
@@ -194,7 +206,7 @@ export async function stageEntryImport(
   createdBy: string
 ): Promise<LoteImportado> {
   if (entrada.lote.filas.length === 0) {
-    throw new ValidationError('El archivo no trae una sola póliza legible: nada que preparar.');
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.entry_import.nothing_readable' });
   }
   const batchId = uuidv4();
   await withTransaction(async (client) => {

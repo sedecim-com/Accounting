@@ -701,7 +701,7 @@ describe('dos altas simultáneas sobre el MISMO cargo a la 1160', () => {
     expect(aceptadas).toHaveLength(1);
     const rechazada = resultados.find((r) => r.status === 'rejected') as PromiseRejectedResult;
     expect((rechazada.reason as Error).message).toMatch(
-      /No hay saldo posteado que respalde|no existe o no es de la entidad/
+      /No posted balance backs this schedule|does not exist or does not belong to the entity/
     );
 
     const despues = await respaldoDisponible(D.entityId, D.roles.gasto_anticipado);
@@ -733,14 +733,14 @@ describe('la frontera de entidad', () => {
   it('la corrida rechaza el periodo fiscal de la entidad hermana', async () => {
     enterTenant(A.tenantId);
     await expect(runMonthlyAmortization(A.entityId, C.periodos[7], A.userId)).rejects.toThrow(
-      /no existe o no es de esta entidad/
+      /does not exist or is not of this entity/
     );
   });
 
   it('la revisión de cierre rechaza el periodo de la hermana', async () => {
     enterTenant(A.tenantId);
     await expect(revisionDeAmortizacionAlCierre(A.entityId, C.periodos[7])).rejects.toThrow(
-      /no existe o no es de esta entidad/
+      /does not exist or does not belong to this entity/
     );
   });
 

@@ -138,7 +138,7 @@ Sin `--exigir`, el comando siempre sale con código 0. Un paquete abierto es inf
 El trabajo `plan` de [`.github/workflows/ci.yml`](https://github.com/sedecim-com/Accounting/blob/main/.github/workflows/ci.yml) corre esta línea, que sí es una compuerta:
 
 ```bash
-npm run plan:status -- --exigir=E0.0,E0.1,E0.2,E0.3,E1.1,E1.2,E1.3,E1.4,E2.1,E2.2,E3.1,E4.1
+npm run plan:status -- --piso --exigir=E0.0,E0.1,E0.2,E0.3,E1.1,E1.2,E1.3,E1.4,E2.1,E2.2,E3.1,E3.2,E4.1,E6.1
 ```
 
 Lo que hace: imprime el estado completo de todos los paquetes y **falla si alguno de los nombrados está abierto por algo que este entorno sí podía medir**. No exige trabajo nuevo; impide el retroceso de lo ya cerrado.
@@ -159,9 +159,9 @@ Ha pasado tres veces, y las tres razones están en el YAML:
 |---|---|
 | E1.2 | Prometía rastro en `cfdi_classifications` y la tabla tiene cero menciones en `src` |
 | E4.1 | Lee `paycheck_taxes`, `employer_tax_liabilities` y `garnishments`; ningún camino las escribe, así que los 941/940 reportan ceros y los embargos salen de una tabla que nadie puebla |
-| E3.2 | Su criterio pasaba porque una expresión regular casaba **dos cadenas de prosa** en una pregunta de política. La descarga masiva del SAT no existe: ni cliente SOAP, ni lector de paquetes ZIP, ni comando |
+| E3.2 | Su criterio pasaba porque una expresión regular casaba **dos cadenas de prosa** en una pregunta de política. La descarga masiva del SAT no existía entonces: ni cliente SOAP, ni lector de paquetes ZIP, ni comando |
 
-E1.2 volvió a la lista cuando su salida existió de verdad. E3.2 sigue fuera, y su criterio actual exige un módulo bajo `src/services/sat-download/` — algo que el camino de políticas no puede imitar con una cadena. Ver [[Fiscal-mexicano]] y [[Hoja-de-ruta]].
+Las tres volvieron a la lista cuando su salida existió de verdad. Los criterios de E3.2 corren hoy la descarga contra un simulador del SAT dentro del proceso —algo que el camino de políticas no puede imitar con una cadena—, así que su verde no dice nada del SAT real. Ver [[Fiscal-mexicano]] y [[Hoja-de-ruta]].
 
 ---
 
@@ -198,13 +198,13 @@ Esta sección existe porque una página de wiki que oculte un hueco traiciona al
 
 **La mayoría de los criterios son expresiones regulares sobre el fuente, no sobre la conducta.** De los criterios que hay hoy, todos menos un puñado se evalúan leyendo archivos: `codigoDe`, `dondeAparece`, `consumidoresDe`, `readFileSync` sobre una migración. Exactamente **uno** declara `necesita: 'base-de-datos'` y por tanto observa el sistema corriendo; dos consultan a `git` como autoridad externa. El resto afirma cosas sobre el texto del código. Eso es mucho mejor que una tabla escrita a mano —el texto del código no miente sobre sí mismo— pero no es lo mismo que probar la conducta. Lo que prueba la conducta son las suites de [[Pruebas-y-CI]], y son un instrumento distinto con un alcance distinto.
 
-**El trinquete es de granularidad PAQUETE, no criterio.** `--exigir` pregunta si un paquete está abierto; un paquete ya abierto **absorbe cualquier regresión interna** sin cambiar el veredicto. La línea de CI omite E1.4, E3.2, E4.1, E4.2 y E5.1, y esos cinco paquetes concentran hoy diecisiete criterios en verde que **ningún commit puede poner en rojo ante la CI** — trece de ellos en E5.1 solo. Se reproduce contrastando la salida del comando contra la lista `--exigir` del workflow:
+**El trinquete es de granularidad PAQUETE, no criterio.** `--exigir` pregunta si un paquete está abierto; un paquete ya abierto **absorbe cualquier regresión interna** sin cambiar el veredicto. Cuando la auditoría lo midió, el 2026-09-01, la línea de CI omitía E1.4, E3.2, E4.1, E4.2 y E5.1, y esos cinco paquetes concentraban diecisiete criterios en verde que **ningún commit podía poner en rojo ante la CI** — trece de ellos en E5.1 solo. Hoy sólo quedan fuera E4.2 y E5.1, y sus criterios en verde los guarda uno por uno el piso, `--piso`. Se ve contrastando la salida del comando contra la línea del workflow:
 
 ```bash
 npm run plan:status
 ```
 
-Entre esos diecisiete está `Ninguna herramienta del agente alcanza el mayor ni ejecuta hacia fuera`, que es la garantía central del producto: el agente propone, un humano dispone (ver [[El-agente-y-sus-limites]]). La auditoría lo reprodujo por mutación —añadiendo un archivo en `src/ai/tools` que solo *nombra* `postJournalEntry`— y la línea literal de CI salió con código 0. El detalle está en [`docs/auditorias/2026-09-01-integral-ii/instrumento.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/auditorias/2026-09-01-integral-ii/instrumento.md) y el arreglo —trinquete a granularidad de criterio— es una partida abierta del plan, no algo ya hecho.
+Entre esos diecisiete estaba `Ninguna herramienta del agente alcanza el mayor ni ejecuta hacia fuera`, que es la garantía central del producto: el agente propone, un humano dispone (ver [[El-agente-y-sus-limites]]). La auditoría lo reprodujo por mutación —añadiendo un archivo en `src/ai/tools` que solo *nombra* `postJournalEntry`— y la línea literal de CI salió con código 0. El detalle está en [`docs/auditorias/2026-09-01-integral-ii/instrumento.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/auditorias/2026-09-01-integral-ii/instrumento.md) y el arreglo —trinquete a granularidad de criterio— es ese `--piso`.
 
 Un matiz a favor del diseño, porque conviene no exagerar el defecto: dentro de un paquete **exigido y verde**, cada criterio sí queda trinquetado individualmente, porque `estadoDe` obliga a que pasen todos. El hueco solo muerde en los paquetes ya abiertos. Y la elección está confesada en el propio workflow: «un paquete abierto es información, no un fallo». El defecto es la consecuencia no advertida de esa elección, no la elección.
 

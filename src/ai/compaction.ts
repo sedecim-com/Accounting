@@ -1,3 +1,6 @@
+import type { AgentLanguage } from './providers/config.js';
+import { LANGUAGE_LINE } from './session-language.js';
+
 // ============================================================
 // SAFE COMPACTION (items 11 + 12)
 // Compaction shrinks the MODEL'S IN-FLIGHT VIEW of a long
@@ -317,6 +320,8 @@ export function ensureIdentifiersSurvive(summary: string, sourceText: string): s
 export type IdentifierPolicy = 'strict';
 
 export interface SummarizeOptions {
+  /** The session's (`sessionLanguage`): the summary stays in the conversation as its earlier part. */
+  language: AgentLanguage;
   identifierPolicy?: IdentifierPolicy;
 }
 
@@ -339,7 +344,7 @@ const STRICT_IDENTIFIER_RULE =
 
 export function buildSummarizationRequest(
   sourceText: string,
-  opts: SummarizeOptions = {}
+  opts: SummarizeOptions
 ): SummarizationRequest {
   const policy = opts.identifierPolicy ?? 'strict';
   const lines = [
@@ -349,7 +354,7 @@ export function buildSummarizationRequest(
     'open tasks, and any constraint or instruction from the user that still applies.',
   ];
   if (policy === 'strict') lines.push(STRICT_IDENTIFIER_RULE);
-  lines.push('Answer with the summary only — no preamble.');
+  lines.push(`${LANGUAGE_LINE[opts.language]}. Answer with the summary only — no preamble.`);
   return { instruction: lines.join('\n'), sourceText };
 }
 
@@ -361,7 +366,7 @@ export function buildSummarizationRequest(
 export async function summarizeForCompaction(
   sourceText: string,
   complete: (instruction: string, sourceText: string) => Promise<string>,
-  opts: SummarizeOptions = {}
+  opts: SummarizeOptions
 ): Promise<string> {
   const request = buildSummarizationRequest(sourceText, opts);
   const summary = await complete(request.instruction, request.sourceText);
@@ -467,6 +472,7 @@ export async function compactView<M>(args: {
   view: readonly CompactableMessage[];
   keepRecentTokens?: number;
   identifierPolicy?: IdentifierPolicy;
+  language: AgentLanguage;
   complete: (instruction: string, sourceText: string) => Promise<string>;
   makeSummaryMessage: (text: string) => M;
 }): Promise<{ messages: M[]; result: CompactionResult } | null> {
@@ -482,6 +488,7 @@ export async function compactView<M>(args: {
     .join('\n');
   const summary = await summarizeForCompaction(sourceText, args.complete, {
     identifierPolicy: args.identifierPolicy ?? 'strict',
+    language: args.language,
   });
 
   return {

@@ -42,9 +42,12 @@ function mockDb(over: Partial<Record<string, unknown[]>> = {}) {
   mockQuery.mockImplementation((sql?: unknown) => {
     const q = typeof sql === 'string' ? sql : '';
     if (q.includes('version()')) return Promise.resolve({ rows: over.version ?? [{ v: 'PostgreSQL 15.17 on x86_64' }] });
+    if (q.includes('current_database()')) return Promise.resolve({ rows: over.collation ?? [{ libc: 'en_US.utf8', provider: 'c', locale: null, linguistic: true }] });
     if (q.includes('public.migrations')) return Promise.resolve({ rows: over.migrations ?? [] });
     // MNE-001-328: the law in force today reads legal_entities too; by default every key has its figure.
     if (q.includes('FROM legal_parameters')) return Promise.resolve({ rows: over.legalParameters ?? [] });
+    // The reopened periods join legal_entities too, and a row of theirs has a period and an entity.
+    if (q.includes("a.action = 'reopen'")) return Promise.resolve({ rows: over.reopened ?? [] });
     if (q.includes('legal_entities')) return Promise.resolve({ rows: over.entities ?? [{ n: '1' }] });
     // G3 · las TRES consultas de checkRolAuditor, cada una con su forma. Van
     // antes de la rama genérica de `pg_roles`, que si no se traga la primera
@@ -64,6 +67,8 @@ function mockDb(over: Partial<Record<string, unknown[]>> = {}) {
     }
     if (q.includes('pg_roles')) return Promise.resolve({ rows: over.roles ?? [{ current_user: 'app', is_super: false, bypass: false, rls_tables: '57' }] });
     if (q.includes('ai_drafts')) return Promise.resolve({ rows: over.pending ?? [{ drafts: '0', questions: '0', ops: '0' }] });
+    // checkVaultBackend: the active references of both tables, per tenant. Before the generic one.
+    if (q.includes('vault_ref')) return Promise.resolve({ rows: over.vaultReferences ?? [] });
     if (q.includes('fiscal_credentials')) return Promise.resolve({ rows: over.creds ?? [{ n: '0', soonest: null }] });
     // checkExtractosCompletos: la forma del catálogo, los inquilinos y el hueco.
     if (q.includes('uq_bank_tx_contenido')) return Promise.resolve({ rows: over.formaBanco ?? [{ unico: false, ciego: false }] });

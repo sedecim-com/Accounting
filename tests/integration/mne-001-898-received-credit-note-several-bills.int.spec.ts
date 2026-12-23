@@ -124,8 +124,10 @@ describe('a note of 232.00 over two unpaid bills of 1,160.00', () => {
     expect(await apReconcile(f.entityId)).toMatchObject({ cuadra: true, partidas: [] });
   }, 120_000);
 
-  it('run again, it returns the first entry and writes nothing', async () => {
+  it('run again, it is refused as processed and writes nothing; left in processing, it finds its entries', async () => {
     const before = await entriesOf(rebate.uuid);
+    await expect(post(rebate.pre)).rejects.toMatchObject({ messageKey: { key: 'inbox.process.completed' } });
+    await query(`UPDATE pre_registrations SET status = 'processing', updated_at = NOW() - interval '1 hour' WHERE id = $1`, [rebate.pre.id]);
     await post(rebate.pre);
     expect(await entriesOf(rebate.uuid)).toEqual(before);
     expect((await balanceOf(a)).due).toBe('1044.0000');

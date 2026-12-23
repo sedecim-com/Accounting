@@ -2,18 +2,23 @@ import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { query, withTransaction } from '../../database/connection.js';
+import { requireIdsOfEntity } from '../../database/scope.js';
 import { NotFoundError, ValidationError, ConflictError } from '../../utils/errors.js';
 import { nextEntityNumber, formatDocumentNumber } from '../../utils/sequence.js';
 import { postInvoiceEntry } from '../accounting/ar-ap-posting.js';
 import { functionalCurrencyOf } from '../accounting/moneda-origen.js';
 import { minorUnitDecimals } from '../fx/conversion.js';
 import { voidJournalEntryInTx } from '../accounting/posting.js';
-import { OPEN_INVOICE_STATUSES, NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql } from './customer-service.js';
+import { OPEN_INVOICE_STATUSES, NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql, receivableOnSql } from './customer-service.js';
 import { InvoiceStatus } from '../../types/index.js';
 import type { Invoice, InvoiceLine, JournalEntry } from '../../types/index.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { todayForEntity, zoneForEntity } from '../policy/today.js';
 import { documentLineAtMinorUnit } from '../fx/conversion.js';
+import { attestInvoiceCost, costIssuedInvoice, type InvoiceCost } from '../inventory/invoice-cost.js';
+import { recordLineLots } from '../inventory/lots.js';
+import { attestReturns, reverseInvoiceCost, type CostReversal } from '../inventory/sale-returns.js';
+import { toCalendarDate } from '../../utils/calendar-date.js';
 
 // ============================================================
 // CUSTOMER INVOICES — domain service
@@ -79,9 +84,10 @@ export interface InvoiceFilters {
    */
   overdueDays?: number;
   /**
-   * Reference date. Restricts to receivable invoices (not draft, void or
-   * cancelled) dated on or before it and, with `withAging`, reconstructs the
-   * balance as it stood that day (`amountDueAsOfSql`).
+   * Reference date. Restricts to the invoices that were receivable that day
+   * (not draft, not cancelled, not void by then: `receivableOnSql`) dated on
+   * or before it and, with `withAging`, reconstructs the balance as it stood
+   * that day (`amountDueAsOfSql`).
    */
   asOf?: string;
   /** Attach days_overdue (and amount_due_as_of when asOf is set). */
@@ -137,12 +143,14 @@ export async function listInvoices(
   const asOfValue = filters.asOf ?? (needsToday ? await todayForEntity(entityId) : undefined);
 
   if (filters.asOf) {
-    where.push(`${dateColumn} <= $${i++}::date`);
+    const dateParam = `$${i++}`;
+    where.push(`${dateColumn} <= ${dateParam}::date`);
     params.push(filters.asOf);
-    // A dated question asks what was receivable, and a draft, a void or a
-    // cancelled document never was — the same set `customer show --as-of`
-    // leaves out, so the two doors list the same documents.
-    where.push(`i.status <> ALL($${i++}::text[])`);
+    // A dated question asks what was receivable that day: a draft or a
+    // cancelled document never was, and a void one was until its reversal
+    // (MNE-001-758). It is the set `customer show --as-of` and the dated aging
+    // read, so the doors list the same documents.
+    where.push(receivableOnSql(dateParam, `$${i++}`));
     params.push([...NEVER_RECEIVABLE_STATUSES]);
   }
   if (filters.overdueDays !== undefined) {
@@ -207,7 +215,9 @@ export interface GetInvoiceOptions {
   includeLedger?: boolean;
 }
 
+/** One invoice of the entity, or null: one of another entity and a missing one answer alike. */
 export async function getInvoiceById(
+  entityId: string,
   id: string,
   opts: GetInvoiceOptions = {}
 ): Promise<Record<string, unknown> | null> {
@@ -222,8 +232,8 @@ export async function getInvoiceById(
     `SELECT i.*, c.company_name as customer_name, c.email as customer_email${ledgerColumns}
      FROM invoices i
      LEFT JOIN customers c ON c.id = i.customer_id${ledgerJoin}
-     WHERE i.id = $1`,
-    [id]
+     WHERE i.id = $1 AND i.entity_id = $2`,
+    [id, entityId]
   );
   if (result.rows.length === 0) return null;
   const invoice = result.rows[0] as unknown as Record<string, unknown>;
@@ -279,6 +289,8 @@ export async function resolveInvoice(entityId: string, ref: string): Promise<Inv
 
 export interface InvoiceLineInput {
   item_id?: string | null;
+  /** The lot sold, by its number (`inventory item show`), when the item is costed by specific identification (MNE-001-1210). */
+  lot?: string | number | null;
   description?: string | null;
   quantity?: string | number | null;
   unit_price: string | number;
@@ -352,6 +364,9 @@ export async function createInvoice(input: CreateInvoiceInput): Promise<Invoice>
   if (!input.lines?.length) throw new ValidationError('At least 1 line required');
 
   return withTransaction(async (client) => {
+    // An invoice's customer and the accounts of its lines must belong to its entity.
+    await requireIdsOfEntity('customers', [input.customer_id], input.entity_id, client);
+    await requireIdsOfEntity('accounts', input.lines.map((l) => l.revenue_account_id), input.entity_id, client);
     const currency = input.currency_code?.trim()
       || (await customerCurrencyOf(client, input.entity_id, input.customer_id))
       || (await functionalCurrencyOf(client, input.entity_id));
@@ -370,8 +385,10 @@ export async function createInvoice(input: CreateInvoiceInput): Promise<Invoice>
       taxAmount = taxAmount.plus(lineTax);
 
       return {
+        id: uuidv4(),
         line_number: i + 1,
         item_id: line.item_id || null,
+        lot: line.lot,
         description: line.description || '',
         quantity: qty.toFixed(4),
         unit_price: price.toFixed(4),
@@ -415,13 +432,14 @@ export async function createInvoice(input: CreateInvoiceInput): Promise<Invoice>
           cost_center_id, project_id, cfdi_product_code, cfdi_unit_code
         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
         [
-          uuidv4(), invoiceId, line.line_number, line.item_id, line.description,
+          line.id, invoiceId, line.line_number, line.item_id, line.description,
           line.quantity, line.unit_price, line.revenue_account_id,
           line.tax_code, line.tax_rate, line.tax_amount, line.line_amount, line.total_amount,
           line.cost_center_id, line.project_id, line.cfdi_product_code, line.cfdi_unit_code,
         ]
       );
     }
+    await recordLineLots(client, input.entity_id, processedLines);
 
     const result = await client.query<Invoice>('SELECT * FROM invoices WHERE id = $1', [invoiceId]);
     return result.rows[0];
@@ -480,6 +498,8 @@ export interface IssueInvoiceResult {
   dryRun: boolean;
   /** For the caller to fire attestEntryAsync AFTER commit. */
   attest: { entityId: string; entryId: string } | null;
+  /** MNE-001-1207 · the cost of the lines that name an item; null when none does. Attested here after commit. */
+  inventory: InvoiceCost | null;
 }
 
 /** Internal sentinel: unwinds the transaction after computing a dry run. */
@@ -503,6 +523,9 @@ export async function issueInvoice(
     return await withTransaction(async (client) => {
       const result = await issueInvoiceInTx(client, invoiceId, userId, opts);
       if (opts.dryRun) throw new DryRunRollback(result);
+      return result;
+    }).then((result) => {
+      attestInvoiceCost(result.inventory);
       return result;
     });
   } catch (err) {
@@ -551,6 +574,12 @@ async function issueInvoiceInTx(
     [invoiceId]
   );
   const entry = await postInvoiceEntry(client, invoice, lines.rows, userId);
+  // MNE-001-1207: the lines that name an item post their cost of sales, in this transaction.
+  const inventory = entry && lines.rows.some((l) => l.item_id)
+    ? await costIssuedInvoice(client, { tenantId: await tenantDe(client, invoice.entity_id), entityId: invoice.entity_id }, {
+        id: invoice.id, invoice_number: invoice.invoice_number, invoice_date: toCalendarDate(invoice.invoice_date),
+      }, lines.rows, userId)
+    : null;
 
   let entryLines: PostedLine[] = [];
   if (entry) {
@@ -591,6 +620,7 @@ async function issueInvoiceInTx(
     alreadyPosted,
     dryRun: opts.dryRun === true,
     attest: entry ? { entityId: invoice.entity_id, entryId: entry.id } : null,
+    inventory,
   };
 }
 
@@ -614,6 +644,8 @@ export interface VoidInvoiceResult {
   reversalEntryId: string | null;
   dryRun: boolean;
   attest: { entityId: string; entryId: string } | null;
+  /** MNE-001-1208 · the cost of sales taken back; null when no line sold an item. Attested here after commit. */
+  inventory: CostReversal | null;
 }
 
 class VoidDryRunRollback extends Error {
@@ -624,8 +656,8 @@ class VoidDryRunRollback extends Error {
 }
 
 /**
- * Voids an invoice and annuls its ledger entry with a linked reversal
- * (NIF B-1), in one transaction. A paid or already void invoice is not
+ * Voids an invoice and annuls its ledger entry, and that of its cost of
+ * sales (MNE-001-1208), with a linked reversal (NIF B-1), in one transaction. A paid or already void invoice is not
  * found — the historical contract, preserved.
  */
 export async function voidInvoice(
@@ -687,6 +719,7 @@ export async function voidInvoice(
 
       let attest: { entityId: string; entryId: string } | null = null;
       let reversalEntryId: string | null = null;
+      let inventory: CostReversal | null = null;
       if (voided.journal_entry_id) {
         // MNE-001-022: an invoice migrated with the opening balance points at
         // the ONE opening entry every account shares. Reversing it here would
@@ -710,6 +743,11 @@ export async function voidInvoice(
         if (reversal) {
           reversalEntryId = reversal.id;
           attest = { entityId: voided.entity_id, entryId: reversal.id };
+          // MNE-001-1208: the cost of what it sold is reversed with the revenue, on the same day, or neither is.
+          inventory = await reverseInvoiceCost(
+            client, { tenantId: await tenantDe(client, voided.entity_id), entityId: voided.entity_id },
+            { id: voided.id, number: voided.invoice_number }, { date: toCalendarDate(reversal.entry_date), memo }, userId
+          );
         }
       }
 
@@ -735,8 +773,12 @@ export async function voidInvoice(
         reversalEntryId,
         dryRun: opts.dryRun === true,
         attest,
+        inventory,
       };
       if (opts.dryRun) throw new VoidDryRunRollback(result);
+      return result;
+    }).then((result) => {
+      attestReturns(result.inventory);
       return result;
     });
   } catch (err) {
@@ -839,6 +881,7 @@ export async function updateDraftInvoice(
 
     if (input.lines) {
       if (input.lines.length === 0) throw new ValidationError('At least 1 line required');
+      await requireIdsOfEntity('accounts', input.lines.map((l) => l.revenue_account_id), input.entityId, client);
       let subtotal = new Decimal(0);
       let taxAmount = new Decimal(0);
       const procesadas = input.lines.map((line, i) => {
@@ -848,8 +891,10 @@ export async function updateDraftInvoice(
         subtotal = subtotal.plus(lineAmount);
         taxAmount = taxAmount.plus(lineTax);
         return {
+          id: uuidv4(),
           line_number: i + 1,
           item_id: line.item_id || null,
+          lot: line.lot,
           description: line.description || '',
           quantity: qty.toFixed(4),
           unit_price: price.toFixed(4),
@@ -876,13 +921,14 @@ export async function updateDraftInvoice(
             cost_center_id, project_id, cfdi_product_code, cfdi_unit_code
           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
           [
-            uuidv4(), invoiceId, line.line_number, line.item_id, line.description,
+            line.id, invoiceId, line.line_number, line.item_id, line.description,
             line.quantity, line.unit_price, line.revenue_account_id,
             line.tax_code, line.tax_rate, line.tax_amount, line.line_amount, line.total_amount,
             line.cost_center_id, line.project_id, line.cfdi_product_code, line.cfdi_unit_code,
           ]
         );
       }
+      await recordLineLots(client, input.entityId, procesadas);
       const total = subtotal.plus(taxAmount);
       cambios.subtotal = subtotal.toFixed(4);
       cambios.tax_amount = taxAmount.toFixed(4);

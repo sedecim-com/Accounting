@@ -5,6 +5,7 @@ import { AccountingError, ConflictError } from '../../../utils/errors.js';
 import { createDraft, type DraftPayload } from '../../../ai/draft-service.js';
 import { getPolicy } from '../../policy/policy-service.js';
 import { todayForEntity } from '../../policy/today.js';
+import { payrollDataGap } from '../tax-engine/tax-tables.js';
 import { ACCRUED_BENEFITS } from './benefit-payment.js';
 import { censusBenefitPayments, type BenefitPaymentFinding } from './benefit-payment-census.js';
 
@@ -227,7 +228,11 @@ export async function planBenefitCorrection(
       WHERE m.entity_id = $1 AND m.bucket = 'wages_expense'`,
     [scope.entityId]
   );
-  if (wages.rows.length === 0) throw new Error('Missing payroll_account_mapping for bucket: wages_expense');
+  if (wages.rows.length === 0) {
+    throw payrollDataGap('PAYROLL_ACCOUNT_MAPPING_MISSING', {
+      key: 'error.PAYROLL_ACCOUNT_MAPPING_MISSING.required_bucket', params: { bucket: 'wages_expense' },
+    });
+  }
 
   // One debit per provision, in the order of the list; one credit to wages.
   const lines: DraftPayload['lines'] = [];

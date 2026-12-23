@@ -4,7 +4,7 @@ import Decimal from 'decimal.js';
 import type { PoolClient } from 'pg';
 import { query, withTransaction } from '../../../database/connection.js';
 import { NotFoundError, ValidationError, type KeyedText } from '../../../utils/errors.js';
-import { SUBORDINATE_CONTRACTS } from './employee-service.js';
+import { SUBORDINATE_CONTRACTS, WAGES_REGIME } from './employee-service.js';
 import { taxRegistry } from '../tax-engine/tax-registry.js';
 // This module is what reads the registry, so it owns filling it: every entry
 // point that calculates (the CLI, REST, a spec) gets the calculators without
@@ -33,21 +33,32 @@ import {
   type RegistroSubsidioLeido,
 } from '../mx/subsidio-entregado.js';
 import { isrPartsOf, type IsrExemptionContext } from '../mx/isr-exemption.js';
+import { PTU_DETAIL, paysOnlyPtu, type PtuDetail } from '../mx/ptu-run.js';
+import {
+  LIVE_MAINTENANCE_ORDERS_COLUMN, MAINTENANCE_ORDERS_DETAIL, withholdMaintenance, type MaintenanceOrder, type MaintenanceWithholding,
+} from '../mx/maintenance-orders.js';
 import { readEmployerRiskPremiums, type EmployerRiskPremiums } from '../mx/risk-premium.js';
 import {
   MINIMUM_WAGE_ISR_DETAIL,
+  MINIMUM_WAGE_ISR_NOT_MEASURED_DETAIL,
+  minimumWageIsrNotMeasured,
+  minimumWageIsrNotMeasuredDetail,
+  minimumWageIsrNotMeasuredNote,
   absorbedQuotaNote,
   baseForTariff,
   minimumWageEarnedOn,
   minimumWageIsr,
   minimumWageIsrDetail,
   minimumWageIsrNote,
+  subsidyOfSparedPaychecksCredited,
+  sparedSubsidyCreditedNote,
 } from '../mx/minimum-wage-worker.js';
 import {
   readEmploymentSubsidyRounding,
   isSeparatePaycheck,
   readEmploymentSubsidySeparateRun,
   otherPaychecksInPeriod,
+  SUBSIDY_CREDITED_FROM_PAYCHECKS_NOT_WITHHELD,
   CONTRIBUTIONS_ELSEWHERE_DETAIL,
   IMSS_WORKER_QUOTA_ABSORBED,
   subsidyOfPaycheckInPeriod,
@@ -64,6 +75,7 @@ import {
 import { readOldAgeBandEdge, readOldAgeMinimumWageArea } from '../mx/old-age-band.js';
 import { readImssQuotaRounding, type ImssQuotaRounding } from '../mx/imss-quota-rounding.js';
 import { mexicanIsrBaseDeductions } from '../mx/isr-base-deductions.js';
+import { refuseNegativeNet } from '../mx/negative-net.js';
 import {
   readSeparatePaymentIsr,
   isrOfPaycheckInPeriod,
@@ -93,6 +105,8 @@ import type { TaxInput, TaxOutput, PayFrequency } from '../tax-engine/tax-engine
 export interface EarningLine {
   earning_type: string;
   hours?: number;
+  /** The days on which an overtime line's hours were worked, which the payroll CFDI's overtime node declares (MNE-001-931). */
+  days?: number;
   rate?: number;
   amount: number;
   is_taxable_fit?: boolean;
@@ -157,6 +171,8 @@ export interface RunReadings {
   supplemental?: UsSupplementalFigures;
   /** The panel's us_supplemental_wage_method, read for the first paycheck with supplemental wages (MNE-001-977). */
   supplementalMethod?: UsSupplementalWageMethodPolicy;
+  /** The sheet each worker's PTU comes from, by employee id: only in a run `ptu run` calculates (MNE-001-943). */
+  ptu?: ReadonlyMap<string, PtuDetail>;
 }
 
 export interface CalculatedPaycheck {
@@ -318,10 +334,13 @@ async function paycheckScope(input: Pick<PaycheckInput, 'tenant_id' | 'pay_run_i
     work_state: string | null;
     residence_state: string | null;
     work_city: string | null;
+    /** The live Mexican maintenance orders (MNE-001-307); empty for anyone else's employee. */
+    maintenance_orders: MaintenanceOrder[];
   }>(
     `SELECT id, employee_number, country_code, sbc, annual_salary, tipo_regimen_sat, tipo_contrato_sat, riesgo_puesto,
             infonavit_credit_type, infonavit_credit_value,
-            w4_data, is_exempt_fit, work_state, residence_state, work_city
+            w4_data, is_exempt_fit, work_state, residence_state, work_city,
+            ${LIVE_MAINTENANCE_ORDERS_COLUMN}
      FROM employees WHERE id = $1 AND tenant_id = $2 AND entity_id = $3`,
     [input.employee_id, input.tenant_id, run.entity_id]
   );
@@ -389,6 +408,27 @@ export async function checkOvertimeLines(input: PaycheckInput): Promise<void> {
   const overtime = input.earnings.filter((e) => e.earning_type === 'overtime');
   if (overtime.length === 0) return;
   await isrPartsOf(overtime, isrContextOf(input, await paycheckScope(input)));
+}
+
+/**
+ * The `days` of an earning line, when sent, are whole days of the pay period
+ * (MNE-001-931): the payroll CFDI's overtime node declares them, the schema of
+ * the complement takes a whole number of 1 or more, and a period cannot hold
+ * more of them than its calendar days. Refused before anything is written.
+ */
+export function checkEarningDays(earnings: readonly EarningLine[], daysInPeriod: number): void {
+  for (const e of earnings) {
+    if (e.days === undefined || e.days === null) continue;
+    if (!Number.isInteger(e.days) || e.days < 1 || e.days > daysInPeriod) {
+      throw new ValidationError(
+        {
+          key: 'error.VALIDATION_ERROR.payroll.earning_days_invalid',
+          params: { type: e.earning_type, value: String(e.days), max: daysInPeriod },
+        },
+        'days'
+      );
+    }
+  }
 }
 
 /**
@@ -555,6 +595,7 @@ export async function calculatePaycheck(
 ): Promise<CalculatedPaycheck> {
   const scope = await paycheckScope(input);
   const { emp, period, daysInPeriod } = scope;
+  checkEarningDays(input.earnings, daysInPeriod);
 
   // --- Gross + deductions ---
   const grossEarnings = sum(input.earnings.map((e) => e.amount));
@@ -600,6 +641,9 @@ export async function calculatePaycheck(
   // leaked into `taxable_wages_imss`. It is set below from the IMSS engine,
   // the only place that knows the cap; zero outside Mexico.
   let taxableImss = 0;
+  // PTU is no part of the SBC (LSS art. 27 fr. IV): a paycheck of PTU alone charges no quota and
+  // no housing discount, so the period's ordinary paycheck carries its days (MNE-001-943).
+  const onlyPtu = emp.country_code === 'MX' && paysOnlyPtu(input.earnings);
 
   // --- YTD ---
   // Everything paid in the pay date's year before this run, the other run of that day included (MNE-001-978).
@@ -657,7 +701,7 @@ export async function calculatePaycheck(
     period_end: toCalendarDate(period.period_end),
     w4_data: emp.w4_data,
     fit_exempt: emp.is_exempt_fit === true,
-    sbc_daily: emp.sbc ? parseFloat(emp.sbc) : undefined,
+    sbc_daily: emp.sbc && !onlyPtu ? parseFloat(emp.sbc) : undefined,
     days_in_period: Math.floor(daysInPeriod),
     riesgo_puesto: emp.riesgo_puesto || undefined,
     state: emp.work_state || undefined,
@@ -682,6 +726,8 @@ export async function calculatePaycheck(
   let separatePaymentIsr: Record<string, string | number | boolean> | null = null;
   // How LISR art. 96, first paragraph, was read for a minimum-wage worker (MNE-001-923).
   let minimumWageIsrRecord: Record<string, string | number | null> | null = null;
+  // Why it was not read, when the annual salary is missing (MNE-001-1008).
+  let minimumWageIsrNotMeasuredRecord: Record<string, string | number | null> | null = null;
   // How the FIT of supplemental wages was withheld, and why (MNE-001-977).
   let supplementalWagesRecord: SupplementalWagesDetail | null = null;
   // The subsidy the monthly ceiling cut, and why (MNE-001-942).
@@ -870,7 +916,9 @@ export async function calculatePaycheck(
         otherPaychecks: otherRuns.paychecks,
         ownBase: isrOnOwnBase.tax_amount,
         onCombinedBase: ofPeriod?.tax_amount ?? null,
-        alreadyCaused: otherRuns.isr,
+        // A paycheck that credited the subsidy of the paychecks art. 96
+        // spared stored its ISR net of it (MNE-001-1009, below).
+        alreadyCaused: otherRuns.isr.plus(otherRuns.subsidyNotWithheldCredited),
       });
       separatePaymentIsr = {
         treatment: isrPolicy.treatment,
@@ -897,6 +945,22 @@ export async function calculatePaycheck(
     if (minimumWage) {
       minimumWageIsrRecord = minimumWageIsrDetail(minimumWage, isr.tax_amount);
       isr = { ...isr, notes: `${isr.notes ?? 'ISR of the period'} · ${minimumWageIsrNote(minimumWage, isr.tax_amount)}` };
+    } else if (mx) {
+      // WITHOUT annual_salary ART. 96 IS NOT MEASURED (#1076, MNE-001-1008):
+      // the tariff stays, and a base within the minimum of the worker's zone
+      // records why and where the wage is recorded. See ../mx/minimum-wage-worker.ts.
+      const notMeasured = await minimumWageIsrNotMeasured({
+        who: mx,
+        frequency: period.frequency,
+        taxableOfPeriod: otherRuns.taxableIsr.plus(taxableIsr),
+      });
+      if (notMeasured) {
+        minimumWageIsrNotMeasuredRecord = minimumWageIsrNotMeasuredDetail(notMeasured);
+        isr = {
+          ...isr,
+          notes: `${isr.notes ?? 'ISR of the period'} · ${minimumWageIsrNotMeasuredNote(notMeasured, input.employee_id)}`,
+        };
+      }
     }
     breakdown.isr = notWithheld ? 0 : isr.tax_amount;
 
@@ -907,8 +971,14 @@ export async function calculatePaycheck(
     // contract 09 or above has no labor relationship: an asimilado of fr. II
     // to VII, whose CFDI regime is 05 to 99 and may not carry the key 002. It
     // causes no subsidy, whatever its income, and no subsidy policy is read.
+    // Nor does a retiree or a pensioner (regime 03 or 04), whose contract may
+    // be 01 to 08 (NOM57): the SAT keys the workers the decree names as the
+    // regime 02 and refuses the subsidy's key in any other (NOM106), so the
+    // run says what the stamp says (#1340, MNE-001-1230).
     const subsidyContract = emp.tipo_contrato_sat?.trim() || '01';
-    const subsidyGranted = SUBORDINATE_CONTRACTS.test(subsidyContract);
+    const subsidyRegime = emp.tipo_regimen_sat?.trim() || WAGES_REGIME;
+    const subordinate = SUBORDINATE_CONTRACTS.test(subsidyContract);
+    const subsidyGranted = subordinate && subsidyRegime === WAGES_REGIME;
     // The decree leaves the rounding open, so the entity's policy decides it
     // (#298); the engine refuses to compute without it.
     const subCalc = taxRegistry.getRequired('MX', 'subsidio_empleo');
@@ -929,8 +999,8 @@ export async function calculatePaycheck(
       : {
           jurisdiction: 'MX', tax_type: 'subsidio_empleo', tax_amount: 0, taxable_wages_used: taxableIsr, is_credit: true,
           notes:
-            `Employment subsidy: none for contract ${subsidyContract}, no labor relationship (decree DOF 01-05-2024, ` +
-            'Artículo Primero: only LISR art. 94, first paragraph and fr. I)',
+            `Employment subsidy: none for ${subordinate ? `regime ${subsidyRegime}, not wages` : `contract ${subsidyContract}, no labor relationship`} ` +
+            '(decree DOF 01-05-2024, Artículo Primero: only LISR art. 94, first paragraph and fr. I)',
         };
     // ONE SUBSIDY PER PERIOD (#430, MNE-001-398): an aguinaldo paid in its own
     // run of a period whose fortnight already caused the subsidy got it again.
@@ -938,6 +1008,9 @@ export async function calculatePaycheck(
     // separate one (whatever was calculated first), hands the amount to the
     // policy.
     let sub = ownSubsidy;
+    // What the period is due of the subsidy on its combined income, when the
+    // policy measures it so; null when the paychecks keep their own (MNE-001-1009).
+    let subsidyDueInPeriod: number | null = null;
     if (subsidyGranted && (otherRuns.paychecks > 0 || separate)) {
       const treatment = await readEmploymentSubsidySeparateRun({
         tenantId: input.tenant_id,
@@ -950,6 +1023,7 @@ export async function calculatePaycheck(
               taxable_wages: otherRuns.taxableIsr.plus(taxableIsr).toNumber(),
             })
           : null;
+      subsidyDueInPeriod = combined?.tax_amount ?? null;
       const amount = subsidyOfPaycheckInPeriod({
         treatment,
         separate,
@@ -996,6 +1070,35 @@ export async function calculatePaycheck(
       }
     }
     breakdown.subsidio_empleo = sub.tax_amount;
+
+    // A LATER RUN OF THE PERIOD CREDITS THE SUBSIDY ART. 96 LEFT UNCREDITED
+    // (#1076, MNE-001-1009; see ../mx/minimum-wage-worker.ts): the paychecks
+    // of the period it spared caused a subsidy and credited none, and this
+    // one withholds the tariff of the period. Its ISR is stored net of what
+    // it credits, so the CFDI's ISR retained (ISR less subsidy caused) and the
+    // next run's `alreadyCaused` both see it.
+    if (
+      minimumWage && !notWithheld && subsidyGranted && separatePaymentIsr?.treatment === 'period_accumulated_base' &&
+      otherRuns.subsidyNotWithheld.greaterThan(otherRuns.subsidyNotWithheldCredited)
+    ) {
+      const credited = subsidyOfSparedPaychecksCredited({
+        isr: isr.tax_amount,
+        ownSubsidy: sub.tax_amount,
+        notWithheld: { caused: otherRuns.subsidyNotWithheld, credited: otherRuns.subsidyNotWithheldCredited },
+        causedByOthers: otherRuns.subsidy,
+        dueInPeriod: subsidyDueInPeriod,
+      });
+      if (credited.greaterThan(0)) {
+        isr = {
+          ...isr,
+          tax_amount: new Decimal(isr.tax_amount).minus(credited).toNumber(),
+          notes: `${isr.notes ?? 'ISR of the period'} · ${sparedSubsidyCreditedNote(credited)}`,
+        };
+        breakdown.isr = isr.tax_amount;
+        separatePaymentIsr = { ...separatePaymentIsr, isr_of_period: otherRuns.isr.plus(isr.tax_amount).toFixed(2) };
+        minimumWageIsrRecord = { ...minimumWageIsrRecord, [SUBSIDY_CREDITED_FROM_PAYCHECKS_NOT_WITHHELD]: credited.toFixed(2) };
+      }
+    }
 
     // THE SUBSIDY IN EXCESS OF THE ISR FOLLOWS THE LAW OF THE PAYMENT DATE (#600).
     //
@@ -1191,7 +1294,7 @@ export async function calculatePaycheck(
     }
 
     const { imssEmployee, imssEmployer, infonavitEmployer, infonavitCredit } = otherRuns;
-    if (imssEmployee.plus(imssEmployer).plus(infonavitEmployer).plus(infonavitCredit).greaterThan(0)) {
+    if (onlyPtu || imssEmployee.plus(imssEmployer).plus(infonavitEmployer).plus(infonavitCredit).greaterThan(0)) {
       contributionsElsewhere = {
         paychecks: otherRuns.paychecks,
         imss_employee: imssEmployee.toFixed(2),
@@ -1242,6 +1345,33 @@ export async function calculatePaycheck(
       }
     }
   }
+  // --- Maintenance orders (MX, MNE-001-307): after the taxes, before the net, keyed 007 on the CFDI ---
+  let maintenanceOrders: MaintenanceWithholding[] | null = null;
+  if (emp.country_code === 'MX') {
+    // Below zero before any order: refused naming what took it there (MNE-001-1221).
+    refuseNegativeNet({
+      employee: emp.employee_number,
+      income: new Decimal(grossEarnings).plus(subsidioEntregado),
+      taken: [
+        { type: 'isr', amount: employeeTaxes.minus(breakdown.imss_employee) },
+        { type: 'imss_employee', amount: breakdown.imss_employee },
+        { type: 'infonavit_credit', amount: otrasRetencionesDelTrabajador },
+        ...deductions.filter((d) => !d.is_employer_contribution).map((d) => ({ type: d.deduction_type, amount: d.amount })),
+      ],
+    });
+    const m = withholdMaintenance(emp.maintenance_orders, {
+      employee: emp.employee_number,
+      runType: scope.run.run_type,
+      gross: grossEarnings,
+      taxesWithheld: employeeTaxes,
+      available: new Decimal(grossEarnings).minus(preTaxDeductions).minus(employeeTaxes)
+        .minus(otrasRetencionesDelTrabajador).minus(postTaxDeductions).plus(subsidioEntregado),
+    });
+    if (m.perOrder.length > 0) maintenanceOrders = m.perOrder;
+    garnishmentTotal = m.total.toNumber();
+    if (garnishmentTotal > 0) breakdown.garnishments = garnishmentTotal;
+    garnishmentDeductions.push(...m.lines);
+  }
   const totalPostTax = new Decimal(postTaxDeductions).plus(garnishmentTotal).toNumber();
 
   // --- Net pay ---
@@ -1279,14 +1409,18 @@ export async function calculatePaycheck(
           source_url: subsidyExcessRule.sourceUrl,
         }
       : null,
-    // Present only when another paycheck of the period charged them: the
+    // Present only when another paycheck of the period charged them, or when
+    // this one pays PTU alone and none is due on it (MNE-001-943): the
     // employer liability reads it to tell this zero from a missing SBC.
     ...(contributionsElsewhere ? { [CONTRIBUTIONS_ELSEWHERE_DETAIL]: contributionsElsewhere } : {}),
     ...(separatePaymentIsr ? { [SEPARATE_PAYMENT_ISR_DETAIL]: separatePaymentIsr } : {}),
     ...(minimumWageIsrRecord ? { [MINIMUM_WAGE_ISR_DETAIL]: minimumWageIsrRecord } : {}),
+    ...(minimumWageIsrNotMeasuredRecord ? { [MINIMUM_WAGE_ISR_NOT_MEASURED_DETAIL]: minimumWageIsrNotMeasuredRecord } : {}),
     ...(supplementalWagesRecord ? { [US_SUPPLEMENTAL_WAGES_DETAIL]: supplementalWagesRecord } : {}),
     ...(employmentSubsidyMonthlyCeiling ? { [EMPLOYMENT_SUBSIDY_MONTHLY_CEILING_DETAIL]: employmentSubsidyMonthlyCeiling } : {}),
     ...(garnishmentOrders ? { garnishment_orders: garnishmentOrders } : {}),
+    ...(maintenanceOrders ? { [MAINTENANCE_ORDERS_DETAIL]: maintenanceOrders } : {}),
+    ...(run.ptu?.has(input.employee_id) ? { [PTU_DETAIL]: run.ptu.get(input.employee_id) } : {}),
     // What came off the Mexican ISR base, the local tax with its rate (#1509).
     ...(emp.country_code === 'MX' && preTaxDeductions > 0
       ? {
@@ -1349,14 +1483,14 @@ export async function calculatePaycheck(
         `INSERT INTO paycheck_earnings (paycheck_id, earning_type, hours, rate, amount,
           is_taxable_fit, is_taxable_state, is_taxable_fica, is_taxable_futa,
           is_taxable_isr, is_taxable_imss, is_supplemental, cfdi_clave_sat, description,
-          isr_exempt_amount, isr_taxable_amount)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+          isr_exempt_amount, isr_taxable_amount, days)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
         [
           paycheckId, e.earning_type, e.hours || null, e.rate || null, e.amount,
           e.is_taxable_fit !== false, e.is_taxable_state !== false, e.is_taxable_fica !== false, e.is_taxable_futa !== false,
           e.is_taxable_isr !== false, e.is_taxable_imss !== false, supplementalLines[i] || e.is_supplemental || false,
           e.cfdi_clave_sat || null, e.description || null,
-          isrParts[i].exempt.toString(), isrParts[i].taxable.toString(),
+          isrParts[i].exempt.toString(), isrParts[i].taxable.toString(), e.days ?? null,
         ]
       );
     }

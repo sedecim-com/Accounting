@@ -7,6 +7,7 @@ import { enterTenant, closeDatabase } from '../src/database/connection.js';
 import { resplitStraddlingLiabilities } from '../src/services/payroll/common/employer-liability-service.js';
 import { getLanguage } from '../src/i18n/index.js';
 import { findingText } from '../src/i18n/payroll-finding-text.js';
+import { logOperatorError } from '../src/utils/safe-error-log.js';
 
 // ============================================================
 // Command-line wrapper over `resplitStraddlingLiabilities` (#231). The logic
@@ -61,7 +62,7 @@ async function main(): Promise<void> {
 
 main()
   .catch((e) => {
-    console.error(e);
+    logOperatorError(e);
     process.exitCode = 1;
   })
   .finally(async () => {

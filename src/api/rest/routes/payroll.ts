@@ -14,6 +14,7 @@ import { entityScope } from '../../../database/scope.js';
 import { corridaEnEntidad } from '../../../services/payroll/common/alcance-nomina.js';
 import {
   createEmployee,
+  employeeOfUser,
   getEmployee,
   listEmployees,
   updateSalary,
@@ -539,8 +540,10 @@ router.post(
   })
 );
 
-router.get('/employees/:id/benefit-elections', requirePermission('payroll:read'), asyncHandler(async (req: Request, res: Response) => {
-  const rows = await listEmployeeElections(req.params.id);
+router.get('/employees/:id/benefit-elections', requirePermission('payroll:read'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
+  // MNE-001-640: the guard validates the declared entity; handing it to the
+  // service is what scopes the read, as the POST below does.
+  const rows = await listEmployeeElections(entityScope(req.tenantId!, req.entityId!), req.params.id);
   res.json({ data: rows, meta: meta(req) });
 }));
 
@@ -561,15 +564,15 @@ router.post(
   })
 );
 
-// ---------- MX IMSS IDSE ----------
+// ---------- MX: a draft of the IMSS affiliation movements (not the file the IDSE takes; MNE-001-1222) ----------
 // Wrapped in asyncHandler, unlike its neighbours: this is the endpoint the
-// four 501s above tell the caller to use instead, and it now refuses a
+// 501 of /imss-idse/submit names, and it now refuses a
 // malformed SBC with a ValidationError. Left as a bare `async` handler, that
 // throw would be an unforwarded rejection under Express 4 — the request would
 // hang instead of answering 422, which is a worse answer than the one we
 // withdrew. The rest of this file has the same latent bug; see the note in
 // the lane report.
-router.post('/imss-idse/batch', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'tax_form_filings + el lote IDSE; no transmite' }), requirePermission('payroll:approve'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
+router.post('/imss-idse/batch', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'tax_form_filings + a draft of the affiliation movements, which is not in the official IDSE layout; nothing is sent' }), requirePermission('payroll:approve'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
   const { entity_id, movements } = req.body;
   if (!Array.isArray(movements)) throw new ValidationError('movements[] required');
   const result = await generateIdseBatch(req.tenantId!, entity_id || req.entityId!, movements);
@@ -593,9 +596,9 @@ router.post('/imss-idse/batch', declararRiesgoRuta({ riesgo: 'escritura', escrib
 
 router.post('/imss-idse/submit', declararRiesgoRuta({ riesgo: 'externo', escribe: 'nada: hoy 501. El acto que nombra es transmitir al IMSS.' }), requirePermission('payroll:approve'), asyncHandler(async () => {
   throw new NotImplementedError(
-    'mnemosine does not transmit to IMSS. Generate the batch with POST /v1/payroll/imss-idse/batch, ' +
-      'then upload the .txt yourself at idse.imss.gob.mx with the patron FIEL, and record the IMSS ' +
-      'acuse on the filing. Nothing was sent by this call.'
+    'mnemosine does not transmit to IMSS, and POST /v1/payroll/imss-idse/batch gives a draft to check the ' +
+      'movements against, not the file the IDSE takes. File the movements yourself at idse.imss.gob.mx with ' +
+      'the patron FIEL, and record the IMSS acuse on the filing. Nothing was sent by this call.'
   );
 }));
 
@@ -625,42 +628,33 @@ router.post('/ssa-bso/submit', declararRiesgoRuta({ riesgo: 'externo', escribe: 
 }));
 
 // ---------- Employee self-service ----------
-router.get('/me/paychecks', asyncHandler(async (req: Request, res: Response) => {
-  // Map user → employee via email (simple MVP)
-  const userResult = await query<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [req.user!.user_id]);
-  if (userResult.rows.length === 0) throw new NotFoundError('User', req.user!.user_id);
-  const empResult = await query<{ id: string }>(
-    `SELECT id FROM employees WHERE email = $1 AND tenant_id = $2 LIMIT 1`,
-    [userResult.rows[0].email, req.tenantId!]
-  );
-  if (empResult.rows.length === 0) return res.json({ data: [], meta: meta(req) });
+// CONTRACT (MNE-001-281): both routes ask for `payroll:read` and answer for the
+// one employee `employeeOfUser` finds; an email on several of them is a 409.
+router.get('/me/paychecks', requirePermission('payroll:read'), asyncHandler(async (req: Request, res: Response) => {
+  const me = await employeeOfUser(req.user!.user_id, req.tenantId!);
+  if (!me) return res.json({ data: [], meta: meta(req) });
   const paychecks = await query(
     `SELECT p.id, p.gross_earnings, p.net_pay, p.created_at, pp.pay_date, pp.period_start, pp.period_end
      FROM paychecks p
      JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.status IN ('approved', 'paid')
      JOIN pay_periods pp ON pp.id = pr.pay_period_id
-     WHERE p.employee_id = $1 ORDER BY pp.pay_date DESC LIMIT 100`,
-    [empResult.rows[0].id]
+     WHERE p.employee_id = $1 AND p.tenant_id = $2 ORDER BY pp.pay_date DESC LIMIT 100`,
+    [me.id, req.tenantId!]
   );
   res.json({ data: paychecks.rows, meta: meta(req) });
 }));
 
-router.get('/me/w2/:tax_year', asyncHandler(async (req: Request, res: Response) => {
-  const userResult = await query<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [req.user!.user_id]);
-  if (userResult.rows.length === 0) throw new NotFoundError('User', req.user!.user_id);
-  const empResult = await query<{ id: string; ssn_encrypted: string | null }>(
-    `SELECT id, ssn_encrypted FROM employees WHERE email = $1 AND tenant_id = $2 LIMIT 1`,
-    [userResult.rows[0].email, req.tenantId!]
-  );
-  if (empResult.rows.length === 0) throw new NotFoundError('Employee', req.user!.user_id);
+router.get('/me/w2/:tax_year', requirePermission('payroll:read'), asyncHandler(async (req: Request, res: Response) => {
+  const me = await employeeOfUser(req.user!.user_id, req.tenantId!);
+  if (!me) throw new NotFoundError('Employee', req.user!.user_id);
   const w2 = await query<{ data: W2Data }>(
     `SELECT data FROM tax_form_filings
-     WHERE employee_id = $1 AND form_type = 'w2' AND tax_year = $2 AND superseded_by IS NULL`,
-    [empResult.rows[0].id, parseInt(req.params.tax_year, 10)]
+     WHERE employee_id = $1 AND tenant_id = $3 AND form_type = 'w2' AND tax_year = $2 AND superseded_by IS NULL`,
+    [me.id, parseInt(req.params.tax_year, 10), req.tenantId!]
   );
   if (w2.rows.length === 0) throw new NotFoundError('W-2', req.params.tax_year);
   // MNE-001-282: the row keeps the SSN truncated; the full one is decrypted here, as it is served.
-  res.json({ data: { data: withEmployeeSsn(w2.rows[0].data, empResult.rows[0].ssn_encrypted) }, meta: meta(req) });
+  res.json({ data: { data: withEmployeeSsn(w2.rows[0].data, me.ssn_encrypted) }, meta: meta(req) });
 }));
 
 // ---------- Paychecks & filings ----------

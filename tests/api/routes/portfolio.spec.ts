@@ -23,6 +23,8 @@ const calls: Array<{ text: string; params: unknown[] }> = [];
 
 vi.mock('../../../src/database/connection.js', () => ({
   query: vi.fn(async (text: string, params: unknown[] = []) => {
+    // authenticate's lookup of the token's user is not one of the route's statements.
+    if (/FROM users/.test(text)) return { rows: [{ is_active: true }], rowCount: 1 };
     calls.push({ text, params });
     return {
       rows: [
@@ -61,6 +63,7 @@ import { preAuthRateLimiter } from '../../../src/api/rest/middleware/rate-limite
 import { errorHandler } from '../../../src/api/rest/middleware/error-handler.js';
 import { config } from '../../../src/config/index.js';
 
+const USER = '44444444-4444-4444-8444-444444444444';
 const TENANT = '0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f';
 const ALPHA = '11111111-1111-4111-8111-111111111111';
 const BETA = '22222222-2222-4222-8222-222222222222';
@@ -105,7 +108,7 @@ beforeEach(() => {
 function tokenFor(entities: unknown[], permissions: string[] = ['accounts:read', 'journal_entries:read']): string {
   return jwt.sign(
     {
-      user_id: 'u-1',
+      user_id: USER,
       tenant_id: TENANT,
       email: 'reader@example.test',
       roles: ['viewer'],
@@ -245,7 +248,7 @@ describe('GET /v1/portfolio', () => {
   it('a token whose tenant is not a UUID is a 401, not a statement', async () => {
     const token = jwt.sign(
       {
-        user_id: 'u-1',
+        user_id: USER,
         tenant_id: 't-1',
         email: 'reader@example.test',
         roles: ['viewer'],

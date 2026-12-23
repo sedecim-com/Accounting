@@ -3,8 +3,10 @@ import { v4 as uuidv4 } from 'uuid';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
-import { drainAttestations, postJournalEntry, reverseJournalEntry } from '../../src/services/accounting/posting.js';
+import { drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
 import { createDraftEntry } from '../../src/services/accounting/journal-entry-service.js';
+import { JournalEntryType } from '../../src/types/index.js';
+import { insertLegacyPostedEntry } from './helpers/legacy-entry.js';
 import { softClosePeriod } from '../../src/services/accounting/period-close.js';
 import { approveBill, createBill } from '../../src/services/ap/bill-service.js';
 import { arReconcile } from '../../src/services/ar/ar-controls.js';
@@ -197,21 +199,16 @@ describe('MNE-001-862 · what was posted before, at four decimals', () => {
   it('an earlier foreign entry is still reversed, and its mirror is what was posted', async () => {
     // As develop posted USD 33.35 at 17.1141 before this task: 570.7552 on both sides.
     // A hand entry: an invoice's would be refused by `entry reverse`, which names `invoice void` (MNE-001-952).
-    const id = uuidv4();
-    await query(
-      `INSERT INTO journal_entries (id, entry_number, entry_type, entity_id, fiscal_period_id, entry_date,
-         status, description, created_by)
-       VALUES ($1, $2, 'standard', $3, $4, $5::date, 'draft', 'Venta en dolares anterior, a mano', $6)`,
-      [id, `OLD-${id.slice(0, 8)}`, f.entityId, f.periodos[3], MAR, f.userId]
-    );
-    await query(
-      `INSERT INTO journal_entry_lines (journal_entry_id, line_number, account_id, debit_amount, credit_amount,
-         currency_code, foreign_debit, foreign_credit, exchange_rate)
-       VALUES ($1, 1, $2, 570.7552, NULL, 'USD', 33.35, NULL, 17.1141),
-              ($1, 2, $3, NULL, 570.7552, 'USD', NULL, 33.35, 17.1141)`,
-      [id, f.roles.cxc, f.cuentas['4100']]
-    );
-    await postJournalEntry(id, f.userId);
+    const { id } = await insertLegacyPostedEntry({
+      entityId: f.entityId, date: MAR, entryType: JournalEntryType.STANDARD, userId: f.userId,
+      description: 'Venta en dolares anterior, a mano',
+      lines: [
+        { account_id: f.roles.cxc, debit_amount: '570.7552', credit_amount: null, description: 'Venta en dolares anterior, a mano',
+          currency_code: 'USD', foreign_debit: '33.35', foreign_credit: null, exchange_rate: '17.1141' },
+        { account_id: f.cuentas['4100'], debit_amount: null, credit_amount: '570.7552', description: 'Venta en dolares anterior, a mano',
+          currency_code: 'USD', foreign_debit: null, foreign_credit: '33.35', exchange_rate: '17.1141' },
+      ],
+    });
 
     const mirror = await reverseJournalEntry(id, f.userId, { reversalDate: MAR });
     const lines = await query<{ debit: string | null; credit: string | null; foreign: string }>(

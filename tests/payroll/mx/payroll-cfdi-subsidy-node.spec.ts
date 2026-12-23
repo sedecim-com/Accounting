@@ -15,6 +15,11 @@ vi.mock('../../../src/services/integrations/mexico/pac/pac-router.js', () => ({
   pacRouter: { stamp: vi.fn() },
 }));
 
+// The UMA the stamp reads to cap SalarioBaseCotApor at 25 UMA (MNE-001-1217): 117.31, in force from 1 February 2026.
+vi.mock('../../../src/services/payroll/tax-engine/tax-tables.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/services/payroll/tax-engine/tax-tables.js')>()),
+  getTaxParameters: vi.fn(async () => ({ uma_daily: 117.31 })),
+}));
 import {
   generateAndStampCfdiNomina,
   employmentSubsidyOtherPayment,
@@ -42,7 +47,7 @@ async function xmlFor(over: Record<string, string>): Promise<string> {
           tipo_jornada_sat: '01', riesgo_puesto: '1', puesto: null, hire_date: '2026-01-05',
           entity_tax_id: 'AAA010101AAA', entity_name: 'Empresa',
           // The parties' own data (MNE-001-278): without them the stamp is refused.
-          entity_tax_regime: '601', entity_postal_code: '06600', entity_imss_registration: 'A1234567890', emp_postal_code: '06600',
+          entity_tax_regime: '601', entity_postal_code: '06600', entity_imss_registration: 'A1234567895', emp_postal_code: '06600',
           run_id: 'run-1', run_status: 'approved', run_type: 'regular', pay_frequency: 'quincenal', ...over,
         }],
       };
@@ -153,16 +158,19 @@ describe('the employment subsidy node of the payroll CFDI', () => {
     expect(xml).toContain('TotalOtrosPagos="0.00"');
     expect(xml).toContain('<nomina12:Deduccion TipoDeduccion="002" Clave="ISR" Concepto="ISR" Importe="50.00"/>');
     expectTotalIdentity(xml);
-    const ordinary = { subsidyCaused: '100.00', cashHandedOver: '0' };
+    const ordinary = { subsidyCaused: '100.00', cashHandedOver: '0', employee: 'E1' };
     expect(employmentSubsidyOtherPayment({ isr: '150.00', ...ordinary, regime: '02' })?.total).toBe('0.00');
     expect(employmentSubsidyOtherPayment({ isr: '100.00', ...ordinary, regime: '02' })?.total).toBe('0.00');
     // Outside TipoRegimen 02 the key 002 is not allowed (NOM106): no node, as before.
     expect(employmentSubsidyOtherPayment({ isr: '150.00', ...ordinary, regime: '09' })).toBeNull();
     expect(employmentSubsidyOtherPayment({ isr: '100.00', ...ordinary, regime: '09' })).toBeNull();
+    // A subsidy above the ISR, or cash, would need the key: refused since MNE-001-1039.
+    expect(() => employmentSubsidyOtherPayment({ isr: '99.99', ...ordinary, regime: '09' })).toThrow(/E1.*100\.00.*NOM106/);
+    expect(() => employmentSubsidyOtherPayment({ isr: '150.00', ...ordinary, cashHandedOver: '5', regime: '03' })).toThrow(/5\.00.*NOM106/);
   });
 
   it('the pure function states the cash it is given and never more than the subsidy caused', () => {
-    const excess = { isr: '10.00', subsidyCaused: '100.00', regime: '02' };
+    const excess = { isr: '10.00', subsidyCaused: '100.00', regime: '02', employee: 'E1' };
     expect(employmentSubsidyOtherPayment({ ...excess, cashHandedOver: '0' })?.total).toBe('0.00');
     expect(employmentSubsidyOtherPayment({ ...excess, cashHandedOver: '90' })?.total).toBe('90.00');
     expect(() => employmentSubsidyOtherPayment({ ...excess, cashHandedOver: '100.01' })).toThrow(/100\.01.*100\.00/);

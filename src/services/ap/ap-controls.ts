@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
-import { AccountingError, ValidationError } from '../../utils/errors.js';
+import type { Language } from '../../i18n/index.js';
+import { AccountingError, ValidationError, textIn, type KeyedText } from '../../utils/errors.js';
 import {
   PAYABLE_OPEN_STATUSES,
   queryAccumulatedBalances,
@@ -13,6 +14,8 @@ import {
   type ForeignOpen,
 } from '../accounting/fx-revaluation.js';
 import { VENDOR_CREDIT_NOTE_SOURCE } from '../xml-ingestion/received-credit-note.js';
+import { voidedAfterSql } from '../ar/customer-service.js';
+import { NEVER_PAYABLE_STATUSES, billAmountDueAsOfSql } from './bill-amount-due-as-of.js';
 
 // ============================================================
 // EL CUADRE DE CxP (F04)
@@ -105,8 +108,10 @@ export interface PartidaConciliatoria {
   fecha: string | null;
   /** Aportación FIRMADA a `subdiario − mayor`. La suma de todas es `explicado`. */
   importe: string;
-  /** El porqué, en español. Con `explain` es prosa completa; sin él, una línea. */
+  /** Why, in English: full prose with `explain`, one line without it. `itemIn` renders it for a reader. */
   detalle: string;
+  /** The catalogue key of `detalle`. */
+  detail_key: KeyedText;
 }
 
 export interface ResultadoConciliacionAP {
@@ -138,12 +143,15 @@ export interface ResultadoConciliacionAP {
   sinExplicar: string;
   /** Partidas que existen y no se enumeraron por el tope de filas. */
   omitidas: number;
-  /** El sesgo del corte retroactivo, dicho en voz alta. `null` cuando el corte es hoy. */
-  advertenciaAsOf: string | null;
+  /**
+   * Which balances the subledger carries (MNE-001-650): those of `asOf` when a
+   * date was stated, or the maintained ones of today when it was not.
+   */
+  balance_basis: 'as_of_date' | 'current';
 }
 
 export interface OpcionesConciliacionAP {
-  /** Fecha de corte. Sin ella, hoy. */
+  /** Fecha de corte: los dos lados se leen al final de ese día. Sin ella, hoy. */
   asOf?: Date | string;
   /**
    * Redacta el `detalle` de cada partida como prosa completa en lugar de una
@@ -187,16 +195,13 @@ function normalizarAsOf(valor: Date | string | undefined): string {
   if (valor === undefined) return fechaLocal(new Date());
   if (valor instanceof Date) {
     if (Number.isNaN(valor.getTime())) {
-      throw new ValidationError('La fecha de corte no es una fecha válida.', 'asOf');
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.ap_reconcile.cut_date_invalid' }, 'asOf');
     }
     return fechaLocal(valor);
   }
   const texto = valor.trim();
   if (!FECHA_RE.test(texto) || !esFechaReal(texto)) {
-    throw new ValidationError(
-      `La fecha de corte debe venir como YYYY-MM-DD y existir en el calendario; llegó "${valor}".`,
-      'asOf'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.ap_reconcile.cut_date_unreadable', params: { value: valor } }, 'asOf');
   }
   return texto;
 }
@@ -223,12 +228,7 @@ async function cuentaDeControl(entityId: string): Promise<CuentaControlAP> {
     [entityId]
   );
   if (rol.rows.length === 0) {
-    throw new AccountingError(
-      'MISSING_ROLE_ACCOUNT',
-      'No hay cuenta mapeada al rol "cxp" en esta entidad: sin cuenta de control no hay nada ' +
-        'contra qué cuadrar el subdiario de proveedores. Siembra la contabilidad con: ' +
-        'mnemosine init --section identity'
-    );
+    throw new AccountingError('MISSING_ROLE_ACCOUNT', { key: 'error.MISSING_ROLE_ACCOUNT.ap_control' });
   }
   return rol.rows[0];
 }
@@ -262,7 +262,8 @@ interface FilaGastoSinAsiento {
   status: string;
   proveedor: string | null;
   saldo: string;
-  estado_asiento: string;
+  /** The status of its entry; null when it has none. */
+  estado_asiento: string | null;
   total: string;
   grupos: number;
 }
@@ -285,33 +286,37 @@ interface DeadBillEntry extends FilaAsientoSinGasto {
 /**
  * El cuadre del subdiario de proveedores contra su cuenta de control.
  *
- * LO QUE `asOf` PUEDE Y LO QUE NO. El corte se aplica DENTRO del SQL en los
- * dos lados —`je.entry_date <= $n` en el mayor, `b.bill_date <= $n` en el
- * subdiario— y no en JS después, porque filtrar en JS rompería la frontera de
- * entidad y además obligaría a traer el mayor entero a memoria.
+ * EL CORTE. Se aplica DENTRO del SQL en los dos lados —`je.entry_date <= $n`
+ * en el mayor, `b.bill_date <= $n` en el subdiario— y no en JS después, porque
+ * filtrar en JS rompería la frontera de entidad y además obligaría a traer el
+ * mayor entero a memoria.
  *
- * Pero el lado del subdiario NO se puede reconstruir de verdad: `amount_due`
- * es el saldo de HOY, y ninguna tabla guarda el saldo que ese gasto tenía en
- * una fecha pasada. El corte por `bill_date` excluye los gastos POSTERIORES a
- * la fecha; no devuelve al gasto anterior el saldo que aún no había pagado.
- * Es la misma limitación que el informe de antigüedad declara, y la razón por
- * la que `arReconcile` prefirió no aceptar fecha.
- *
- * Aquí se acepta —el catálogo la promete en esta fila— y se declara: con
- * `asOf` anterior a hoy el resultado trae `advertenciaAsOf` poblada, y el
- * comando la imprime. Ofrecer la fecha en silencio, con el subdiario mintiendo
- * a favor del presente, sería exactamente el error que la ficha del aged
- * payables lleva documentado.
+ * MNE-001-650 (#596): with a stated date the subledger is what each bill owed
+ * at the end of it (`billAmountDueAsOfSql`, the dated aging's definition,
+ * MNE-001-649), and a bill voided after it still counts that day
+ * (`voidedAfterSql`). The three probes read the same set, so a bill paid after
+ * the cut is neither a residue nor an «entry without a bill». Without a date
+ * the cut is today and the subledger the maintained `amount_due`, as before;
+ * the two readings agree on today, document by document.
  */
 export async function apReconcile(
   entityId: string,
   opts: OpcionesConciliacionAP = {}
 ): Promise<ResultadoConciliacionAP> {
   const asOf = normalizarAsOf(opts.asOf);
+  const dated = opts.asOf !== undefined;
   const explain = opts.explain === true;
   const cuenta = await cuentaDeControl(entityId);
-  const abiertos = [...PAYABLE_OPEN_STATUSES];
   const origenes = [...ORIGENES_CXP];
+  // MNE-001-650: one reading of «the bill weighs in the subledger» for the
+  // three probes. `$2` is the status list, `$3` the cut; `d.amount_due` is the
+  // balance the bill carries in that reading.
+  const estados = dated ? [...NEVER_PAYABLE_STATUSES] : [...PAYABLE_OPEN_STATUSES];
+  const saldo = `CROSS JOIN LATERAL (SELECT ${dated ? billAmountDueAsOfSql('$3') : 'b.amount_due'} AS amount_due OFFSET 0) d`;
+  const pesa = dated
+    ? `(b.status <> ALL($2::text[]) OR (b.status = 'void' AND ${voidedAfterSql('$3', 'b')}))
+        AND d.amount_due > 0 AND b.bill_date <= $3::date`
+    : `b.status = ANY($2::text[]) AND d.amount_due > 0 AND b.bill_date <= $3::date`;
 
   // Créditos − débitos: el pasivo sale POSITIVO. Se calcula sobre las
   // líneas y no sobre `account_balances`, que sólo el cierre duro siembra
@@ -333,17 +338,16 @@ export async function apReconcile(
     // MNE-001-112: per currency, at book value.
     `SELECT b.currency_code AS currency,
             (b.currency_code IS NULL OR b.currency_code = le.functional_currency) AS functional,
-            SUM(b.amount_due)::text AS foreign,
-            SUM(${bookAmountDueSql('b', '$1')})::text AS book
+            SUM(d.amount_due)::text AS foreign,
+            SUM(${bookAmountDueSql('b', '$1', 'd.amount_due')})::text AS book
        FROM bills b
        JOIN legal_entities le ON le.id = b.entity_id
+       ${saldo}
       WHERE b.entity_id = $1
-        AND b.status = ANY($2::text[])
-        AND b.amount_due > 0
-        AND b.bill_date <= $3::date
+        AND ${pesa}
       GROUP BY 1, 2
       ORDER BY 1`,
-    [entityId, abiertos, asOf]
+    [entityId, estados, asOf]
   );
 
   // MNE-001-023: an opening whose payable documents came in as bills HAS
@@ -394,21 +398,20 @@ export async function apReconcile(
             to_char(b.bill_date, 'YYYY-MM-DD') AS fecha,
             b.status,
             v.company_name AS proveedor,
-            (${bookAmountDueSql('b', '$1')})::text AS saldo,
-            COALESCE(je.status, 'sin asiento') AS estado_asiento,
-            (SUM(${bookAmountDueSql('b', '$1')}) OVER ())::text AS total,
+            (${bookAmountDueSql('b', '$1', 'd.amount_due')})::text AS saldo,
+            je.status AS estado_asiento,
+            (SUM(${bookAmountDueSql('b', '$1', 'd.amount_due')}) OVER ())::text AS total,
             (COUNT(*) OVER ())::int AS grupos
        FROM bills b
        JOIN vendors v ON v.id = b.vendor_id AND v.entity_id = b.entity_id
        LEFT JOIN journal_entries je ON je.id = b.journal_entry_id AND je.entity_id = b.entity_id
+       ${saldo}
       WHERE b.entity_id = $1
-        AND b.status = ANY($2::text[])
-        AND b.amount_due > 0
-        AND b.bill_date <= $3::date
+        AND ${pesa}
         AND (je.id IS NULL OR je.status <> 'posted' OR je.entry_date > $3::date)
       ORDER BY b.bill_date DESC, b.bill_number
       LIMIT $4`,
-    [entityId, abiertos, asOf, MAX_FILAS]
+    [entityId, estados, asOf, MAX_FILAS]
   );
 
   const deadBillCandidatesQ = await query<FilaAsientoSinGasto>(
@@ -439,10 +442,12 @@ export async function apReconcile(
        FROM bills b
        JOIN vendors v ON v.id = b.vendor_id AND v.entity_id = b.entity_id
        JOIN journal_entries je ON je.id = b.journal_entry_id AND je.entity_id = b.entity_id
+       ${saldo}
       WHERE b.entity_id = $1
-        AND NOT (b.status = ANY($3::text[]) AND b.amount_due > 0 AND b.bill_date <= $2::date)
+        -- A void bill never reversed has no reversal day: the predicate is NULL, not false.
+        AND NOT COALESCE((${pesa}), false)
         AND je.status = 'posted'
-        AND je.entry_date <= $2::date
+        AND je.entry_date <= $3::date
         AND je.reversed_by_entry_id IS NULL
         AND NOT EXISTS (
               SELECT 1
@@ -454,11 +459,11 @@ export async function apReconcile(
                          FROM journal_entries jp
                         WHERE jp.entity_id = b.entity_id
                           AND jp.status = 'posted'
-                          AND jp.entry_date <= $2::date
+                          AND jp.entry_date <= $3::date
                           AND jp.source_id = vp.id
                           AND jp.source_type = ANY($4::text[])))
       ORDER BY b.bill_date DESC, b.bill_number`,
-    [entityId, asOf, abiertos, [...ORIGENES_LIQUIDACION]]
+    [entityId, estados, asOf, [...ORIGENES_LIQUIDACION]]
   );
   // Each bill's net is what its own entry left on the control, credit −
   // debit. An entry without a line on the control is not in the result and
@@ -530,102 +535,80 @@ export async function apReconcile(
     explicado: pesos(explicado),
     sinExplicar: pesos(sinExplicar),
     omitidas,
-    advertenciaAsOf: advertenciaDeCorte(asOf),
+    balance_basis: dated ? 'as_of_date' : 'current',
   };
 }
 
-/**
- * El sesgo del corte retroactivo. Se calcula contra HOY local, no contra la
- * fecha del servidor de base de datos: la advertencia es para quien lee.
- */
-function advertenciaDeCorte(asOf: string): string | null {
-  if (asOf >= fechaLocal(new Date())) return null;
-  return (
-    `El corte al ${asOf} envejece los dos lados, pero no reconstruye el pasado: el mayor sí queda ` +
-    'cortado a esa fecha, mientras que el saldo de cada gasto es el de HOY. Un gasto anterior al ' +
-    'corte que se pagó después aparece ya rebajado en el subdiario y todavía entero en el mayor, ' +
-    'y esa parte de la diferencia es del instrumento, no de los libros. Para un cuadre exigible ' +
-    'ante un auditor, córtalo el mismo día.'
+/** An item whose `detalle` is the English of `detail_key`. */
+function item(base: Omit<PartidaConciliatoria, 'detalle' | 'detail_key'>, detail_key: KeyedText): PartidaConciliatoria {
+  return { ...base, detalle: textIn(detail_key, 'en'), detail_key };
+}
+
+/** The item as a reader of `language` sees it, with the same fields as ever: the texts, and no key. */
+export function itemIn(partida: PartidaConciliatoria, language: Language): Omit<PartidaConciliatoria, 'detail_key'> {
+  const { detail_key, ...shown } = partida;
+  return {
+    ...shown,
+    referencia: partida.tipo === 'residuo' ? textIn(RESIDUE_REFERENCE, language) : partida.referencia,
+    detalle: textIn(detail_key, language),
+  };
+}
+
+const RESIDUE_REFERENCE: KeyedText = { key: 'ap.reconcile.item.residue_reference' };
+
+/** A vendor without a name is named by the catalogue. */
+const vendorParams = (vendor: string | null) => ({ vendor: vendor ?? '', named: vendor === null ? 'no' : 'yes' });
+
+function partidaManual(m: FilaManual, explain: boolean): PartidaConciliatoria {
+  const description = (m.description ?? '').trim();
+  const params = { creator: m.creado_por, described: description ? 'yes' : 'no', description };
+  return item(
+    { tipo: 'asiento-manual', referencia: m.entry_number, fecha: m.fecha, importe: pesos(m.neto.negated()) },
+    explain
+      ? {
+          key: 'ap.reconcile.item.manual_entry_why',
+          params: {
+            ...params,
+            side: m.neto.isZero() ? 'none' : m.neto.greaterThan(0) ? 'credit' : 'debit',
+            amount: pesos(m.neto.abs()),
+          },
+        }
+      : { key: 'ap.reconcile.item.manual_entry', params }
   );
 }
 
-function partidaManual(m: FilaManual, explain: boolean): PartidaConciliatoria {
-  const neto = m.neto;
-  const aporte = neto.negated();
-  const descripcion = (m.description ?? '').trim();
-  const detalle = explain
-    ? `Asiento contabilizado directo contra la cuenta de control sin documento de CxP detrás. ` +
-      (neto.isZero()
-        ? 'Cargó y abonó el control por el mismo importe, así que no mueve la diferencia; ' +
-          'aun así alguien tocó el pasivo de proveedores a mano.'
-        : neto.greaterThan(0)
-          ? `Abonó ${pesos(neto)} al control —subió el pasivo del mayor— sin que ningún gasto lo ` +
-            `respalde en el subdiario, de modo que resta ${pesos(neto)} a la diferencia.`
-          : `Cargó ${pesos(neto.abs())} al control —bajó el pasivo del mayor— sin que ningún pago lo ` +
-            `respalde en el subdiario, de modo que suma ${pesos(neto.abs())} a la diferencia.`) +
-      ` Lo creó ${m.creado_por}.` +
-      (descripcion ? ` Descripción: «${descripcion}».` : '')
-    : `asiento manual sobre el control · ${m.creado_por}` + (descripcion ? ` · ${descripcion}` : '');
-  return {
-    tipo: 'asiento-manual',
-    referencia: m.entry_number,
-    fecha: m.fecha,
-    importe: pesos(aporte),
-    detalle,
-  };
-}
-
 function partidaGastoSinAsiento(g: FilaGastoSinAsiento, explain: boolean): PartidaConciliatoria {
-  const saldo = dec(g.saldo);
-  const proveedor = g.proveedor ?? 'proveedor sin nombre';
-  const detalle = explain
-    ? `El gasto debe ${pesos(saldo)} a ${proveedor} y el subdiario lo cuenta, pero el mayor no: su ` +
-      `asiento está «${g.estado_asiento}». Mientras no se contabilice dentro del corte, el ` +
-      `subdiario va ${pesos(saldo)} por encima del control. El pasivo existe y la contabilidad no ` +
-      `lo reconoce: se corrige aprobando el gasto, no ajustando el mayor.`
-    : `${proveedor} · saldo ${pesos(saldo)} · asiento «${g.estado_asiento}»`;
-  return {
-    tipo: 'gasto-sin-asiento',
-    referencia: g.bill_number,
-    fecha: g.fecha,
-    importe: pesos(saldo),
-    detalle,
-  };
+  const amount = pesos(dec(g.saldo));
+  return item(
+    { tipo: 'gasto-sin-asiento', referencia: g.bill_number, fecha: g.fecha, importe: amount },
+    {
+      key: explain ? 'ap.reconcile.item.bill_without_entry_why' : 'ap.reconcile.item.bill_without_entry',
+      params: { ...vendorParams(g.proveedor), amount, entry: g.estado_asiento === null ? 'none' : 'some', status: g.estado_asiento ?? '' },
+    }
+  );
 }
 
 function partidaAsientoSinGasto(a: DeadBillEntry, explain: boolean): PartidaConciliatoria {
-  const neto = a.neto;
-  const aporte = neto.negated();
-  const proveedor = a.proveedor ?? 'proveedor sin nombre';
-  const detalle = explain
-    ? `El gasto está en «${a.status}» y ya no pesa en el subdiario, pero su asiento ` +
-      `${a.entry_number} (${a.fecha_asiento}) sigue contabilizado y sin reversar, dejando ` +
-      `${pesos(neto)} vivos en la cuenta de control a favor de ${proveedor}. Ningún pago ` +
-      `contabilizado lo liquidó. El mayor sigue reconociendo un pasivo que el subdiario dio por ` +
-      `muerto: se corrige reversando el asiento (NIF B-1), nunca borrándolo.`
-    : `${proveedor} · gasto en «${a.status}» · asiento ${a.entry_number} vivo por ${pesos(neto)}`;
-  return {
-    tipo: 'asiento-sin-gasto',
-    referencia: a.bill_number,
-    fecha: a.fecha,
-    importe: pesos(aporte),
-    detalle,
-  };
+  return item(
+    { tipo: 'asiento-sin-gasto', referencia: a.bill_number, fecha: a.fecha, importe: pesos(a.neto.negated()) },
+    explain
+      ? {
+          key: 'ap.reconcile.item.entry_without_bill_why',
+          params: {
+            ...vendorParams(a.proveedor), status: a.status, entry: a.entry_number, date: a.fecha_asiento, amount: pesos(a.neto),
+          },
+        }
+      : {
+          key: 'ap.reconcile.item.entry_without_bill',
+          params: { ...vendorParams(a.proveedor), status: a.status, entry: a.entry_number, amount: pesos(a.neto) },
+        }
+  );
 }
 
 function partidaResiduo(sinExplicar: Decimal, explain: boolean): PartidaConciliatoria {
-  const detalle = explain
-    ? `Lo que ninguna de las sondas sabe atribuir: ${pesos(sinExplicar)}. Los sospechosos ` +
-      `habituales son un pago corto cuya condonación no se guarda por gasto, un asiento de CxP ` +
-      `con líneas repartidas entre varias cuentas de control, o un movimiento al 2110 desde un ` +
-      `flujo cuyo origen todavía no está en la lista de orígenes de CxP. Es el número que hay que ` +
-      `perseguir a mano: el instrumento ya dijo todo lo que sabe.`
-    : 'diferencia que ninguna sonda sabe atribuir';
-  return {
-    tipo: 'residuo',
-    referencia: 'sin explicar',
-    fecha: null,
-    importe: pesos(sinExplicar),
-    detalle,
-  };
+  const amount = pesos(sinExplicar);
+  return item(
+    { tipo: 'residuo', referencia: textIn(RESIDUE_REFERENCE, 'en'), fecha: null, importe: amount },
+    explain ? { key: 'ap.reconcile.item.residue_why', params: { amount } } : { key: 'ap.reconcile.item.residue' }
+  );
 }

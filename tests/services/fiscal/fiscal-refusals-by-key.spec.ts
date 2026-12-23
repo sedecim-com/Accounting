@@ -32,6 +32,7 @@ import {
   buildProvisionalIncomeTaxWorkpaper,
   readSalesReturnsTreatment,
 } from '../../../src/services/fiscal/provisional-income-tax.js';
+import { readCustomerAdvancesTreatment } from '../../../src/services/fiscal/provisional-isr-customer-advances.js';
 import {
   provisionalPaymentDueOn,
   recordIncomeTaxInput,
@@ -162,6 +163,9 @@ describe('the three closed readers of the panel: one sentence, three codes', () 
       'iva_creditable_proration', 'monthly, annual'],
     ['readSalesReturnsTreatment', () => readSalesReturnsTreatment(ctx), 'SALES_RETURNS_TREATMENT_UNKNOWN',
       'provisional_isr_sales_returns', 'deduction, net_of_income'],
+    // MNE-001-914 · the fourth, on the same sentence.
+    ['readCustomerAdvancesTreatment', () => readCustomerAdvancesTreatment(ctx), 'CUSTOMER_ADVANCES_TREATMENT_UNKNOWN',
+      'provisional_isr_customer_advances', 'add, warn_only'],
   ])('%s', async (_, read, code, policy, known) => {
     mockGetPolicy.mockResolvedValueOnce({ key: policy, value: 'half_up', defined: true });
     const err = await caught(read);
@@ -214,7 +218,7 @@ describe('the IVA workpaper refuses by key', () => {
 
   it('an entity that does not owe Mexican IVA', async () => {
     // The entity exists in the tenant; its row for the regime switch is absent: not Mexican.
-    const client = clientAnswering({ rowCount: 1, rows: [] }, { rowCount: 0, rows: [] });
+    const client = clientAnswering({ rowCount: 1, rows: [{ region: null, since: null }] }, { rowCount: 0, rows: [] });
     expectKeyed(await caught(buildIvaWorkpaper({ ...ctx, year: 2026, month: 6, client })), {
       cls: ValidationError, code: 'VALIDATION_ERROR', status: 422, field: 'entity_id',
       key: 'error.VALIDATION_ERROR.iva_workpaper.entity_without_mexican_iva', params: {},

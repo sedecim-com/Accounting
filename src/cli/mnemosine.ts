@@ -28,7 +28,6 @@ import {
   type LlmSession,
 } from '../ai/providers/index.js';
 import {
-  resolveLanguage,
   setUserLocale,
   unsetUserLocale,
   configFilePaths,
@@ -56,6 +55,7 @@ import { zoneFor } from '../services/policy/today.js';
 import { LANGUAGES, setLanguage as pinPrintedLanguage, t } from '../i18n/index.js';
 import { languageInEffectLine, languageName, otherLanguageOffer, rungPhrase, shownPath } from './lang-line.js';
 import { formatMoney } from '../i18n/format.js';
+import { sessionLanguage } from '../ai/session-language.js';
 import { AppError } from '../utils/errors.js';
 import {
   createSession,
@@ -103,7 +103,11 @@ import {
   describeLastOption,
   optionByKey,
   argumentByKey,
+  renderKeyed,
+  cachedEntityLocale,
+  followEntityLanguage,
   type ExitCodeValue,
+  type KeyedMessage,
 } from './kernel/index.js';
 import { esAfirmativa, esNegativa, confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
 import { conLlave, hashDeCarga } from '../services/idempotency/idempotency-store.js';
@@ -169,23 +173,30 @@ import { registerEAccountingCommand } from './e-accounting-command.js';
 import { registerDiotCommand } from './diot-command.js';
 import { registerFilingWorkpaperCommand } from './filing-workpaper-command.js';
 import { registerFilingRecordCommand } from './filing-record-command.js';
+import { registerFilingPostCommand } from './filing-post-command.js';
 import { registerFilingPrepareCommand } from './filing-prepare-command.js';
+import { registerObligationCommand } from './obligation-command.js';
 import { registerW2PrepareCommand } from './w2-prepare-command.js';
 import { registerW2ReconcileCommand } from './w2-reconcile-command.js';
 import { registerAnnualFigureCommand } from './annual-figure-command.js';
 import { registerLegalParameterCommand } from './legal-parameter-command.js';
+import { registerInpcCommand } from './inpc-command.js';
 import { registerPtuCommand } from './ptu-command.js';
 import { registerIncomeTaxProvisionCommand } from './income-tax-provision-command.js';
 import { registerAnnualIncomeTaxWorkpaperCommand } from './annual-income-tax-workpaper-command.js';
+import { registerAnnualInventoryCommand } from './annual-inventory-command.js';
 import { registerPayrollIsnCommands } from './payroll-isn-command.js';
 import { registerGarnishmentCommand } from './garnishment-command.js';
 import { registerEmployeeCommand } from './employee-command.js';
 import { registerPayslipCommand } from './payslip-command.js';
 import { registerImssCommand } from './imss-command.js';
 import { registerCashFlowCommand } from './cashflow-command.js';
+import { registerStatementCommand } from './statement-command.js';
+import { registerTieOutCommand } from './tie-out-command.js';
 import { registerAuditCommand } from './audit-command.js';
 import { registerWebhookSweepCommand } from './webhook-sweep-command.js';
 import { registerBackupCommand } from './backup-command.js';
+import { registerVaultCommand } from './vault-command.js';
 import { registerReportCommand } from './report-command.js';
 import { recordUsage, estimateCostUsd, clampTokenCount } from '../ai/usage-ledger.js';
 import { registrarEventoEnSegundoPlano } from '../ai/agent-events.js';
@@ -613,7 +624,7 @@ export function makeAskUser(rl: () => readline.Interface | undefined): AskUserFn
           return prompt.options[idx - 1];
         }
         if (!consentimientoDesnudo(answer)) return answer;
-        console.log(ce.dim(criterioDesnudo(answer, prompt.options, false)));
+        console.log(ce.dim(renderKeyed(criterioDesnudo(answer, prompt.options, false))));
       }
       console.log(ce.dim(t('root.ask.left_pending')));
       return null;
@@ -1060,10 +1071,11 @@ Examples:
 // Es el llamador que el docstring de `getLanguage()` (src/i18n/index.ts) dejó
 // anunciado como I7.
 //
-// WHAT IT DOES NOT REACH: the entity's rung is not walked here (it needs a
-// connection that does not exist yet at this point), so an entity with its
-// own language does NOT change this decision. `getLanguage()` says the same;
-// repeating it here is cheaper than a reader who assumes otherwise.
+// THE ENTITY'S RUNG COMES FROM A FILE HERE (#655). There is no connection yet
+// to ask which entity is active, so this reads the language cached next to the
+// pin in ~/.mnemosine/state.json (`cachedEntityLocale`): help follows the
+// pinned or the only entity. A command that resolves its entity decides once
+// more, with that entity (`followEntityLanguage`, in the entry block below).
 //
 // ── 2. EL CROMO, ANTES DE LA PRIMERA `.command()` ───────────────────────
 //
@@ -1077,7 +1089,7 @@ Examples:
 // puesto después no llegaría a ninguno de esos nodos y sólo la raíz saldría
 // traducida.
 // ============================================================
-pinPrintedLanguage(languageOfLocale(resolveLocale()));
+pinPrintedLanguage(languageOfLocale(resolveLocale({ entityLocale: cachedEntityLocale() })));
 installHelpChrome(program);
 
 program.name('mnemosine').version(CLI_VERSION);
@@ -1132,7 +1144,8 @@ const NO_DB_COMMANDS = new Set(['lang', 'idioma']);
 // missing DATABASE_URL or a dead tunnel must not stop it. A bare 'start' in
 // NO_DB_COMMANDS would silently exempt every other `<noun> start` too (the
 // catalog already has `daemon start`), so leaves with a common verb go here.
-const NO_DB_COMMAND_PATHS = new Set(['web start']);
+// The two leaves of `vault key` (MNE-001-969) touch files of this machine only.
+const NO_DB_COMMAND_PATHS = new Set(['web start', 'vault key create', 'vault key rotate', 'backup decrypt']);
 
 /** The canonical path of a command below the root: `web start`, `bank account list`. */
 function commandPathOf(cmd: Command): string {
@@ -1550,7 +1563,7 @@ chatCommand
           entityName: ctx.entityName,
           taxId: ctx.taxId,
           providerLabel: session.label,
-          language: resolveLanguage(),
+          language: sessionLanguage(ctx),
           pending: await fetchPendingCounts(ctx.entityId),
         };
         for (const line of renderBanner(info, stdout.columns || 80, c)) console.log(line);
@@ -2375,7 +2388,7 @@ ingest.action(async (files: string[], opts: {
         for (const r of preview) {
           console.log(
             `${icon[r.verdict] ?? '·'} ${r.file}  ${c.dim(
-              `${r.verdict}${r.direction ? ` · ${r.direction}` : ''}${r.tipo ? ` · tipo ${r.tipo}` : ''}${r.total ? ` · ${r.total}` : ''}` +
+              `${r.verdict}${r.direction ? ` · ${r.direction}` : ''}${r.tipo ? ` · ${t('root.ingest.cfdi_type', { type: r.tipo })}` : ''}${r.total ? ` · ${r.total}` : ''}` +
                 `${r.route ? ` · ${r.route}` : ''}${r.detail ? ` · ${r.detail}` : ''}`
             )}`
           );
@@ -2516,7 +2529,7 @@ ingest.action(async (files: string[], opts: {
         }),
         onAviso: (mensaje) => {
           avisosDeRegistro.push(mensaje);
-          console.error(c.yellow(`Aviso: ${mensaje}`));
+          console.error(c.yellow(t('root.ingest.warning', { warning: mensaje })));
         },
       });
 
@@ -2590,7 +2603,7 @@ optionByKey(
     try {
       // The language in effect, for the CLI and the agent, and the rung that
       // chose it: the first line of every answer `lang` gives.
-      const inEffect = (): string => languageInEffectLine(describeLocale(), undefined, undefined, (text) => c.bold(text));
+      const inEffect = (): string => languageInEffectLine(describeLocale({ entityLocale: cachedEntityLocale() }), undefined, undefined, (text) => c.bold(text));
       if (options.unset) {
         // An OPTION and not a fifth spelling of the argument: E0.0 refuses a
         // raw argument compared with a string, and `lang unset` would be a
@@ -2604,8 +2617,8 @@ optionByKey(
         } else {
           console.log(`✔ ${t('cli.lang.unset.done', { keys: removed.join(', '), file: shownPath(file) })}`);
         }
-        // Asked AFTER removing: what decides now is the next rung — today the
-        // default, once #655 passes it the entity's.
+        // Asked AFTER removing: what decides now is the next rung, the
+        // folder's file, the entity's language or the default.
         console.log(inEffect());
       } else if (!language) {
         console.log(inEffect());
@@ -2671,7 +2684,7 @@ optionByKey(
         // I11 the answer can only be the flag or the environment — no config
         // file outranks the one just written — so the «I wrote it and nothing
         // happened» case this change exists to kill cannot come back silently.
-        const winner = describeLocale();
+        const winner = describeLocale({ entityLocale: cachedEntityLocale() });
         if (winner.locale !== locale && winner.label !== null) {
           // This invocation's own flag does not «take precedence» over anything
           // in the future: it dies with the process. Warning about it would
@@ -3120,9 +3133,7 @@ outboxRun.action((ids: string[], _opts: unknown, cmdArg: Command) =>
 // reenvía a las hojas nuevas. Sin --live en el padre, la cola interactiva no
 // puede ejecutar nada — el acto grave vive sólo detrás de `outbox run --live`.
 outbox.action(async (opts: { entity?: string; user?: string; list?: boolean }) => {
-  stderr.write(ce.dim(
-    '  ⚠ deprecated: `mnemosine outbox` is split into `outbox list` and `outbox run` — this shortcut will go away.\n'
-  ));
+  stderr.write(ce.dim(splitNotice('mnemosine outbox', 'outbox list', 'outbox run')));
   if (opts.list) {
     try {
       await listarOutboxImpl(opts);
@@ -3135,8 +3146,13 @@ outbox.action(async (opts: { entity?: string; user?: string; list?: boolean }) =
   await correrOutboxImpl(outboxRun, [], opts);
 });
 
+/** The notice of an old one-leaf name that still works, on stderr. */
+function splitNotice(old: string, first: string, second: string): string {
+  return `  ⚠ ${t('root.deprecated_split', { old, first, second })}\n`;
+}
+
 function renderQuestion(q: QuestionRow, index: number, total: number, zone: string): void {
-  console.log(c.bold(`\n─── Question ${index + 1}/${total} ───`) + c.dim(`  (${q.created_at instanceof Date ? calendarDateIn(zone, q.created_at) : q.created_at})`));
+  console.log(c.bold(`\n─── ${t('root.question.card.title', { index: index + 1, total })} ───`) + c.dim(`  (${q.created_at instanceof Date ? calendarDateIn(zone, q.created_at) : q.created_at})`));
   console.log(q.question);
   if (q.context) console.log(c.dim(q.context));
   if (q.options?.length) q.options.forEach((o, i) => console.log(`  ${i + 1}) ${o}`));
@@ -3159,7 +3175,7 @@ export async function listarQuestionsImpl(opts: {
   const pedidos = (opts.status?.length ? opts.status : ['pending']) as Array<QuestionRow['status']>;
   for (const s of pedidos) {
     if (!(ESTADOS as readonly string[]).includes(s)) {
-      throw usageError(`Unknown --status "${s}". Use one of: ${ESTADOS.join(', ')}.`);
+      throw usageError({ key: 'root.outbox.unknown_status', params: { status: s, statuses: ESTADOS.join(', ') } });
     }
   }
   const zone = await zoneFor(ctx);
@@ -3250,32 +3266,24 @@ function criterioDesnudo(
   dicho: string,
   options: string[] | null | undefined,
   enMenu: boolean
-): string {
-  const salidas = options?.length
-    ? `an option number (1-${options.length}), or the criterion in words`
-    : 'the criterion in words';
-  return (
-    `«${dicho}» is a bare yes/no` +
-    (enMenu ? ', and this prompt is also a menu — I cannot tell it from a keystroke' : '') +
-    '. What you type here is SAVED AS A FIRM PRECEDENT and enters the prompt of every later ' +
-    `session, so «${dicho}» would be the whole criterion the agent gets to read. ` +
-    `Answer with ${salidas} (e.g. «sí, se deduce al 100%»); ENTER leaves the question pending.`
-  );
+): KeyedMessage {
+  const exits = options?.length
+    ? { key: 'root.question.exits.options', params: { count: options.length } }
+    : { key: 'root.question.exits.words' };
+  return { key: enMenu ? 'root.question.bare_in_menu' : 'root.question.bare', params: { said: dicho, exits } };
 }
 
 /** Lo que el contador quiso decir en el prompt de la cola de preguntas. */
 type QuestionReply =
   | { kind: 'answer'; answer: string }
   | { kind: 'skip' | 'dismiss' | 'quit' }
-  | { kind: 'unclear'; message: string };
+  | { kind: 'unclear'; message: KeyedMessage };
 
 const QUESTION_KEYS: Array<{ kind: 'skip' | 'dismiss' | 'quit'; words: string[] }> = [
   { kind: 'skip', words: ['skip', 'saltar', 'siguiente', 'next'] },
   { kind: 'dismiss', words: ['d', 'dismiss', 'descartar'] },
   { kind: 'quit', words: ['q', 'quit', 'exit', 'salir'] },
 ];
-
-const QUESTION_MENU = '\n[answer / option number / ENTER=skip / d=dismiss / q=quit] > ';
 
 /**
  * Interpreta UNA línea del prompt. `insistido` es true sólo cuando se repite
@@ -3301,9 +3309,7 @@ function questionReply(
     if (!opts.insistido) {
       return {
         kind: 'unclear',
-        message:
-          `There is no option «${dicho}»: this question offers 1-${options.length}. ` +
-          `Type one of those, or repeat «${dicho}» to record it verbatim as the answer.`,
+        message: { key: 'root.question.no_such_option', params: { said: dicho, count: options.length } },
       };
     }
   }
@@ -3322,16 +3328,16 @@ async function askQuestionReply(
   options: string[] | null | undefined
 ): Promise<QuestionReply | null> {
   let anterior: string | null = null;
-  let ultimo: QuestionReply = { kind: 'unclear', message: '' };
+  let ultimo: QuestionReply | null = null;
   for (let intento = 0; intento < 2; intento++) {
-    const raw = await preguntar(c.cyan(QUESTION_MENU));
+    const raw = await preguntar(c.cyan(`\n${t('root.question.menu')} > `));
     if (raw === null) return null;
     const dicho = raw.trim();
     const reply = questionReply(dicho, options, {
       insistido: anterior !== null && normalizaTecla(anterior) === normalizaTecla(dicho),
     });
     if (reply.kind !== 'unclear') return reply;
-    console.log(ce.dim(reply.message));
+    console.log(ce.dim(renderKeyed(reply.message)));
     anterior = dicho;
     ultimo = reply;
   }
@@ -3345,20 +3351,20 @@ async function colaDeQuestionsImpl(opts: { entity?: string; user?: string }): Pr
     const pending = await listQuestions(ctx, 'pending');
 
     if (pending.length === 0) {
-      console.log('No pending questions.');
+      console.log(t('root.question.none_pending'));
       await shutdown(0);
     }
 
     const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
     console.log(
       c.bold('\nmnemosine question answer') +
-        c.dim(` · ${ctx.entityName} · ${pending.length} pending · answers: ${reviewer.email}`)
+        c.dim(` · ${t('root.question.header', { entity: ctx.entityName, count: pending.length, email: reviewer.email })}`)
     );
 
     const zone = await zoneFor(ctx);
     rl = readline.createInterface({ input: stdin, output: stdout });
     rl.on('SIGINT', () => {
-      stdout.write(c.dim('\nInterrupted.\n'));
+      stdout.write(c.dim(`\n${t('root.chat.interrupted')}\n`));
       rl?.close();
       void shutdown(130);
     });
@@ -3374,13 +3380,13 @@ async function colaDeQuestionsImpl(opts: { entity?: string; user?: string }): Pr
       if (reply === null) break; // stdin EOF: stop cleanly instead of hanging
       if (reply.kind === 'quit') break;
       if (reply.kind === 'skip') {
-        console.log(c.dim('Skipped: the question stays pending.'));
+        console.log(c.dim(t('root.question.skipped')));
         continue;
       }
       if (reply.kind === 'unclear') {
         // Aquí estaba el defecto: esto ENTRABA como respuesta y sembraba un
         // precedente firme con la palabra que nadie supo leer.
-        console.log(c.dim('Nothing recorded: the question stays pending, and no precedent was seeded.'));
+        console.log(c.dim(t('root.question.nothing_recorded')));
         continue;
       }
 
@@ -3391,11 +3397,11 @@ async function colaDeQuestionsImpl(opts: { entity?: string; user?: string }): Pr
         if (reply.kind === 'answer') {
           await answerQuestion(ctx, q.id, reply.answer, reviewer.email);
           answered++;
-          console.log(`✔ Answered and saved as a precedent: ${c.bold(reply.answer)}`);
+          console.log(`✔ ${t('root.question.recorded', { answer: c.bold(reply.answer) })}`);
         } else {
           await dismissQuestion(ctx, q.id, reviewer.email);
           dismissed++;
-          console.log(c.dim('Question dismissed.'));
+          console.log(c.dim(t('root.question.dismissed')));
         }
       } catch (err) {
         // e.g. another session already resolved it — continue with the queue
@@ -3404,7 +3410,7 @@ async function colaDeQuestionsImpl(opts: { entity?: string; user?: string }): Pr
     }
 
     rl.close();
-    console.log(c.dim(`\nDone: ${answered} answered, ${dismissed} dismissed.`));
+    console.log(c.dim(`\n${t('root.question.done', { answered, dismissed })}`));
     await shutdown(0);
   } catch (err) {
     rl?.close();
@@ -3460,12 +3466,12 @@ questionAnswer.action(async (id: string | undefined, answerParts: string[], _opt
   if (!id) return colaDeQuestionsImpl(opts);
   try {
     if (answerParts.length === 0) {
-      throw usageError('question answer <id> needs the answer: mnemosine question answer <id> "<text or option number>"');
+      throw usageError({ key: 'root.question.answer_missing' });
     }
     const ctx = await resolveEntity(opts.entity);
     const q = (await listQuestions(ctx, 'pending')).find((row) => row.id === id);
     if (!q) {
-      throw notFound(`No pending question with id ${id}. See them with: mnemosine question list`);
+      throw notFound({ key: 'root.question.not_found', params: { id } });
     }
     const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
     const line = answerParts.join(' ').trim();
@@ -3479,14 +3485,14 @@ questionAnswer.action(async (id: string | undefined, answerParts: string[], _opt
     const idx = Number(line);
     const esOpcion = Number.isInteger(idx) && idx >= 1 && idx <= opciones.length;
     if (line === '') {
-      throw usageError('question answer <id> needs the answer: mnemosine question answer <id> "<text or option number>"');
+      throw usageError({ key: 'root.question.answer_missing' });
     }
     if (!esOpcion && consentimientoDesnudo(line)) {
       throw usageError(criterioDesnudo(line, q.options, false));
     }
     const answer = esOpcion ? opciones[idx - 1] : line;
     await answerQuestion(ctx, q.id, answer, reviewer.email);
-    console.log(`✔ Answered and saved as a precedent: ${c.bold(answer)}`);
+    console.log(`✔ ${t('root.question.recorded', { answer: c.bold(answer) })}`);
     await shutdown(0);
   } catch (err) {
     reportError(err);
@@ -3497,9 +3503,7 @@ questionAnswer.action(async (id: string | undefined, answerParts: string[], _opt
 // Shim de deprecación: `mnemosine questions [-l]` sigue funcionando, avisa y
 // reenvía a las hojas nuevas.
 question.action(async (opts: { entity?: string; user?: string; list?: boolean }) => {
-  stderr.write(ce.dim(
-    '  ⚠ deprecated: `mnemosine questions` is split into `question list` and `question answer` — this shortcut will go away.\n'
-  ));
+  stderr.write(ce.dim(splitNotice('mnemosine questions', 'question list', 'question answer')));
   if (opts.list) {
     try {
       await listarQuestionsImpl(opts);
@@ -3535,8 +3539,8 @@ loginCommand
   .action(async (opts: { device?: boolean }) => {
     try {
       if (!config.auth.enabled) {
-        console.error(ce.red('OIDC is not configured.'));
-        console.error('Set AUTH_OIDC_ISSUER, AUTH_OIDC_CLIENT_ID and AUTH_OIDC_AUDIENCE in your .env.');
+        console.error(ce.red(t('root.login.not_configured')));
+        console.error(t('root.login.set_variables'));
         // Entorno sin configurar, igual que los dos de arriba: FAILURE.
         await shutdown(ExitCode.FAILURE);
       }
@@ -3547,13 +3551,15 @@ loginCommand
       };
       const presenter = {
         showUrl: (url: string, note?: string) => {
-          if (note) console.log(c.dim(note));
+          // The flow (src/auth/login-flows.ts) sends one note, in English: that it waits for the browser. The words
+          // the user reads are the CLI's.
+          if (note) console.log(c.dim(t('root.login.authorize_in_browser')));
           console.log('\n' + url + '\n');
         },
         showCode: (code: string, url: string) => {
-          console.log(c.dim('\nOpen this address:'));
+          console.log(c.dim(`\n${t('root.login.open_address')}`));
           console.log('  ' + url);
-          console.log(c.dim('and type in the code:') + '  ' + c.bold(code) + '\n');
+          console.log(c.dim(t('root.login.type_code')) + '  ' + c.bold(code) + '\n');
         },
       };
 
@@ -3563,9 +3569,9 @@ loginCommand
 
       const where = await saveToken(token);
       console.log(
-        `✔ Signed in. Credential stored in ${where === 'keychain' ? 'the system keychain' : credentialsPath}.`
+        `✔ ${t('root.login.done', { where: where === 'keychain' ? t('root.login.keychain') : credentialsPath })}`
       );
-      console.log(c.dim(`Expires in ${Math.round((token.expiresAt - Date.now()) / 60000)} min; renews itself.`));
+      console.log(c.dim(t('root.login.expires', { minutes: Math.round((token.expiresAt - Date.now()) / 60000) })));
       await shutdown(0);
     } catch (err) {
       reportError(err);
@@ -3577,7 +3583,7 @@ describeCommand(program.command('logout').alias('salir'), 'help.logout.descripti
   .addHelpText('after', EJEMPLOS.logout)
   .action(async () => {
     await clearToken();
-    console.log('Signed out.');
+    console.log(t('root.logout.done'));
     await shutdown(0);
   });
 
@@ -3586,14 +3592,14 @@ describeCommand(program.command('whoami').alias('quien'), 'help.whoami.descripti
   .action(async () => {
     const token = await loadToken();
     if (!token) {
-      console.log('No session. Use `mnemosine login`.');
+      console.log(t('root.whoami.none'));
     } else {
       const mins = Math.round((token.expiresAt - Date.now()) / 60000);
-      console.log(`Provider: ${token.issuer}`);
+      console.log(t('root.whoami.provider', { issuer: token.issuer }));
       console.log(
         isFresh(token)
-          ? `Valid for ${mins} more min${token.refreshToken ? ' (renewable)' : ''}.`
-          : c.dim('Expired.') + (token.refreshToken ? ' It will renew on next use.' : ' Sign in again.')
+          ? t(token.refreshToken ? 'root.whoami.valid_renewable' : 'root.whoami.valid', { minutes: mins })
+          : `${c.dim(t('root.whoami.expired'))} ${t(token.refreshToken ? 'root.whoami.will_renew' : 'root.whoami.sign_in_again')}`
       );
     }
     await shutdown(0);
@@ -3602,7 +3608,7 @@ describeCommand(program.command('whoami').alias('quien'), 'help.whoami.descripti
 // Covers non-readline modes (ask, entities); in chat the rl 'SIGINT'
 // listener handles Ctrl+C because raw mode swallows the signal.
 process.on('SIGINT', () => {
-  stdout.write(c.dim('\nInterrupted.\n'));
+  stdout.write(c.dim(`\n${t('root.chat.interrupted')}\n`));
   void shutdown(130);
 });
 
@@ -3659,6 +3665,10 @@ registerFilingWorkpaperCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-577 (#308): the record of a monthly IVA return a person already filed;
 // MNE-001-629: and of the amended return that replaces it (`filing correct`).
 registerFilingRecordCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-915 (#308): the month's IVA determination, proposed as a draft for review.
+registerFilingPostCommand(program, { palette: c, shutdown, reportError });
+// #1321: the monthly returns to the SAT of one month, and whether each was filed in time and for what the books say.
+registerObligationCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-980 (#1084): the US Form 941 of a quarter, line by line, kept as one filing until it is filed.
 registerFilingPrepareCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-982 (#1084): one worker's W-2 of a year, box by box, the SSN masked.
@@ -3677,9 +3687,15 @@ registerIncomeTaxProvisionCommand(program, { palette: c, shutdown, reportError }
 // MNE-001-850 (#1422): the annual ISR workpaper, from the accounting result to
 // the fiscal result, with the items the accountant captures with their source.
 registerAnnualIncomeTaxWorkpaperCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-884 (#1464): the inventory counted at year end, proposed as a draft
+// that takes the inventory account to it against cost of sales.
+registerAnnualInventoryCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-328 (#123): the figures of the law with their validity and source, and
 // the import that loads them with their official source and refuses an overlap.
 registerLegalParameterCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-306 (#308): the INPC series of table 065, loaded from a file the user
+// supplies with its base and source, listed, and checked for missing months.
+registerInpcCommand(program, { palette: c, shutdown, reportError });
 // F08a. Registra DOS familias: `isn` (las tasas estatales y su cálculo) y
 // `tax-deposit` (el pasivo patronal, que lleva IMSS e INFONAVIT además del
 // ISN — colgarlo de `isn` habría sido mentira).
@@ -3697,10 +3713,12 @@ registerEmployeeCommand(program, { palette: c, shutdown, reportError });
 registerPayslipCommand(program, { palette: c, shutdown, reportError });
 registerImssCommand(program, { palette: c, shutdown, reportError });
 registerCashFlowCommand(program, { palette: c, shutdown, reportError });
+registerStatementCommand(program, { palette: c, shutdown, reportError });
+registerTieOutCommand(program, { palette: c, shutdown, reportError });
 registerAuditCommand(program, { palette: c, shutdown, reportError });
 // G4b · el barrido de entregas SALIENTES. Cuelga de `subscription`·`suscripcion`,
 // que es la familia de SALIDA del catálogo — `webhooks`·`ganchos` es la de
-// ENTRADA (tokens que despiertan al agente lector) y son tablas distintas: el
+// ENTRADA (tokens cuyas entregas se registran) y son tablas distintas: el
 // mismo sustantivo para las dos cosas habría sido el defecto de nombre que
 // esta casa lleva un mes cazando en otras formas.
 const subscription = describeCommand(
@@ -3709,6 +3727,8 @@ const subscription = describeCommand(
 );
 registerWebhookSweepCommand(subscription, { palette: c, shutdown, reportError });
 registerBackupCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-969: the key file of the vault on the firm's own machine.
+registerVaultCommand(program, { palette: c, shutdown, reportError });
 registerReportCommand(program, { palette: c, shutdown, reportError });
 registerLedgerCommand(program, { palette: c, shutdown, reportError });
 registerCfdiCommand(program, { palette: c, shutdown, reportError });
@@ -3898,6 +3918,10 @@ export function runChatTurn(
 if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) {
   void (async () => {
     prepareCliProcess();
+    followEntityLanguage((entityLocale) =>
+      // Startup already warned about an unusable value above the entity.
+      pinPrintedLanguage(languageOfLocale(resolveLocale({ entityLocale, onWarning: () => undefined })))
+    );
     const argv = [...process.argv];
     const veredicto = veredictoDeRaiz(argv[2], comandosRegistrados(program));
     if (veredicto.tipo === 'desconocido') {

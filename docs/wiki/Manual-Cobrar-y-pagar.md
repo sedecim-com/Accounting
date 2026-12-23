@@ -201,7 +201,15 @@ Ojo con el idioma de esta bandera: aquí los valores son ingleses (`issued`, `re
 
 La nota de crédito **a tu cliente** tiene su familia, `credit-note`. La que **te llega de un proveedor** por CFDI entra por la bandeja y baja el gasto que nombra. Conviene decir con precisión hasta dónde llega cada mitad.
 
-**En la ingesta.** Un CFDI tipo `E` se guarda en el espejo como `cfdi_egreso` y se pre-registra como `credit_note`. Cuando una persona lo contabiliza con `bill inbox run`, `processToAccounting` ([`pre-registration-service.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/xml-ingestion/pre-registration-service.ts)) se lo pasa a `postReceivedCreditNote` ([`received-credit-note-posting.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/xml-ingestion/received-credit-note-posting.ts)), que baja el saldo del gasto que la nota nombra y saca su IVA de donde esté el de ese gasto, en una póliza propia. Si la nota nombra varios gastos tuyos, se reparte como diga la clave del panel `received_credit_note_spread` (MNE-001-898): por omisión (`hold`) espera en la bandeja nombrando sus gastos, porque el CFDI no dice cuánto le toca a cada uno; con `pro_rata_by_total` cada gasto toma una parte en proporción a su total, y con `oldest_first` el más antiguo toma todo lo que debe primero. Cada parte va en su propia póliza y su IVA sale de donde esté el de su gasto: una nota de 232.00 sobre dos gastos PPD de 1,160.00 sin pagar, a prorrata, baja cada uno 116.00 y saca 16.00 de 1135 por cada uno. Si la nota no encaja con sus gastos (viene en otra moneda, es de otro proveedor, no nombra ninguno, alguno ya está pagado, o rebasa el saldo), nada se contabiliza y la nota espera en la bandeja con su motivo.
+**En la ingesta.** Un CFDI tipo `E` se guarda en el espejo como `cfdi_egreso` y se pre-registra como `credit_note`. Cuando una persona lo contabiliza con `bill inbox run`, `processToAccounting` ([`pre-registration-service.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/xml-ingestion/pre-registration-service.ts)) se lo pasa a `postReceivedCreditNote` ([`received-credit-note-posting.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/xml-ingestion/received-credit-note-posting.ts)), que baja el saldo del gasto que la nota nombra y saca su IVA de donde esté el de ese gasto, en una póliza propia. Si la nota nombra varios gastos tuyos, se reparte como diga la clave del panel `received_credit_note_spread` (MNE-001-898): por omisión (`hold`) espera en la bandeja nombrando sus gastos, porque el CFDI no dice cuánto le toca a cada uno; con `pro_rata_by_total` cada gasto toma una parte en proporción a su total, y con `oldest_first` el más antiguo toma todo lo que debe primero. Cada parte va en su propia póliza y su IVA sale de donde esté el de su gasto: una nota de 232.00 sobre dos gastos PPD de 1,160.00 sin pagar, a prorrata, baja cada uno 116.00 y saca 16.00 de 1135 por cada uno. Si la nota no encaja con sus gastos (viene en otra moneda, es de otro proveedor, no nombra ninguno, nombra varios y alguno ya está pagado, o devuelve más de lo que el gasto debe y se le pagó), nada se contabiliza y la nota espera en la bandeja con su motivo.
+
+**Sobre un gasto ya pagado** no hay saldo que bajar: lo que la nota devuelve queda **a tu favor** con ese proveedor (MNE-001-898). Una nota de 100.00 + 16.00 sobre un gasto de 1,160.00 pagado entero carga 1150 por 116.00 y abona 1130 por 16.00 y el gasto por 100.00, y el comando te dice el número del saldo, `VCR-2026-00001`. Mientras no lo uses, `report aged-payable show` lo lista junto a lo que debes, sin restarlo. Para pagar con él otro gasto del mismo proveedor:
+
+```bash
+mnemosine payment apply VCR-2026-00001 --bill BILL-2026-00011 --amount 116.00
+```
+
+Ese día se acredita también el IVA de la parte del otro gasto que quedó pagada (LIVA art. 1o.-B). Si te equivocaste de gasto, `payment unapply` lo regresa; si la nota se canceló, `vendor-credit unapply <uuid-de-la-nota> --bill <gasto>` la deshace junto con su saldo. Si el pago del gasto fue con un cheque que el banco no ha cobrado, la nota espera: registra primero el cobro con `bank check reconcile`.
 
 **La nota que tú emitiste fuera del sistema** llega igual, como tipo `E`, y la registras con `cfdi post <uuid>` (MNE-001-897): si su relación es 01 o 03 y nombra una sola factura tuya, del mismo cliente, ya contabilizada y en la moneda de tus libros, el comando crea la nota de crédito del cliente con el UUID del CFDI y la emite, como harían `credit-note create --invoice` y `credit-note issue`. El IVA sale de donde esté el de la factura: de 2125 si es PPD y no se ha cobrado, de 2120 si ya se causó. Una nota de 100.00 + 16.00 sobre una factura PPD de 1,000.00 + 160.00 sin cobrar queda en 4400 100.00 y 2125 16.00 al cargo, y 1120 116.00 al abono. La nota queda emitida y sin aplicar: la aplicas con `credit-note apply`. Cualquier otro caso (otra moneda, relación 07, ninguna factura o varias, otro cliente, más que la factura, un IVA fuera de proporción) se niega diciendo por qué y no escribe nada.
 
@@ -251,6 +259,24 @@ Los tipos son `devolucion`, `descuento`, `correccion` y `anticipo`. `issue` cont
 ```bash
 mnemosine credit-note list --open
 ```
+
+Si la aplicaste a la factura equivocada, o la nota no procedía, deshaz la aplicación con su motivo:
+
+```bash
+mnemosine credit-note unapply CN-2026-00007 --invoice F-2026-0088 --reason "Se aplicó a la factura equivocada" --dry-run
+mnemosine credit-note unapply CN-2026-00007 --invoice F-2026-0088 --reason "Se aplicó a la factura equivocada"
+```
+
+La factura vuelve a deber ese importe y la nota vuelve a tenerlo por aplicar. No se contabiliza ninguna póliza, porque `apply` tampoco contabilizó. La aplicación no se borra: queda cerrada, con quién la deshizo, qué día y por qué, y `credit-note show` la lista. Lleva la fecha de hoy, o la de `--date`, que no puede caer antes de la aplicación ni en un mes cerrado.
+
+Una nota que no procedía se anula con su motivo, mientras no esté aplicada a una factura:
+
+```bash
+mnemosine credit-note void CN-2026-00007 --reason "La nota era de otro cliente" --dry-run
+mnemosine credit-note void CN-2026-00007 --reason "La nota era de otro cliente"
+```
+
+`void` reversa su póliza con su IVA, vuelve a sacar las unidades que regresó y la deja anulada, así que `ar reconcile` deja de contarla. El espejo lleva la fecha de hoy, o la de `--date`. Si la nota lleva CFDI, cancélalo antes ante el SAT y regístralo con `cfdi status sync`: anularla aquí no lo cancela. `entry reverse` ya no acepta la póliza de una nota; si alguien la reversó antes, `void` cierra la nota sin postear una segunda reversa.
 
 ---
 
@@ -413,11 +439,11 @@ Sin terminal (dentro de un `cron`, por ejemplo) el comando no asume tu consentim
 
 | Paso | Estado | Sustituto |
 |---|---|---|
-| Descargar los CFDI del portal del SAT | ❌ No existe. `mnemosine sat` sólo tiene `cred`, pese a que su ayuda dice «CFDI download» | Bajar el ZIP del portal a mano y descomprimirlo antes de `ingest` |
+| Descargar los CFDI con garantía de que funciona contra el SAT real | ⚠️ `mnemosine sat download` existe y sólo se ha probado contra un simulador | Pedir un periodo corto y compararlo con el portal; o bajar el ZIP del portal e ingerirlo con `ingest --kind zip` |
 | Timbrar una factura de cliente | ❌ No existe | Timbrar en el portal del PAC con los mismos datos |
 | Cancelar un CFDI ante el SAT | ❌ No existe | Cancelar en el PAC, después `entry reverse --reason` con el acuse |
 | Emitir el REP de un cobro | ❌ No existe | Emitirlo en el PAC; llevar la cuenta con `rep missing list --direction issued` |
-| Contabilizar la nota de crédito que te manda un proveedor | ❌ El CFDI tipo `E` recibido se registra sin asiento | Póliza manual con `entry create` |
+| Registrar que un proveedor te devolvió en efectivo el saldo a favor que dejó su nota de crédito | ❌ No existe. El saldo sólo se aplica a otro gasto del mismo proveedor con `payment apply` (ver «La nota de crédito», arriba) | Póliza del depósito contra 1150 con `entry create`; el saldo `VCR-…` sigue en la lista de `report aged-payable show` |
 | Corregir una factura de proveedor ya aprobada | ❌ No se edita. Se anula con `bill void` mientras se deba entera; si la bajó una nota de crédito recibida, primero se deshace la nota | `vendor-credit unapply <uuid-de-la-nota> --bill <factura> --reason "..."` si hace falta, luego `bill void <factura> --reason "..."` y volver a capturar |
 | Programar un pago | ❌ No existe, y el sistema lo dice: no tiene programador de pagos ni conexión con ningún banco | Pagar en el banco y registrar el hecho con `payment create` |
 | Alta masiva de clientes o proveedores | ❌ No hay `customer import` ni `vendor import` | Capturar uno a uno |

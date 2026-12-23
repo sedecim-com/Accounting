@@ -4,6 +4,7 @@ import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
 import { levantar, pedir, sesionDe, type Servidor } from './helpers/servidor.js';
 import { olvidarAlcances } from '../../src/database/scope.js';
+import { t } from '../../src/i18n/index.js';
 import payrollRouter from '../../src/api/rest/routes/payroll.js';
 
 /**
@@ -237,6 +238,30 @@ describe('y la cadena PROPIA sigue funcionando', () => {
     expect(r.status, `contestó ${r.status}`).toBe(200);
     const { rows } = await query<{ status: string }>('SELECT status FROM pay_runs WHERE id = $1', [APROBADA_A]);
     expect(rows[0].status).toBe('paid');
+  });
+
+  // MNE-001-280: `paid` says the money left, so only a run it was written on
+  // answers ok. Any other status is a 409 that names it, and nothing moves.
+  it.each(['draft', 'calculated', 'paid'])('mark-paid on an own run in %s answers 409 with that status and changes nothing', async (status) => {
+    const id = randomUUID();
+    await query(
+      `INSERT INTO pay_runs (id, tenant_id, pay_period_id, run_type, status, tax_year_used,
+         total_gross, total_pre_tax_deductions, total_net_pay, total_employee_taxes,
+         total_employer_taxes, total_post_tax_deductions)
+       VALUES ($1,$2,$3,'off_cycle',$4,2026, 10000, 0, 8500, 1500, 0, 0)`,
+      [id, a.tenantId, PERIODO_A, status]
+    );
+    const before = await query('SELECT * FROM pay_runs WHERE id = $1', [id]);
+
+    const r = await pedir(srv, 'POST', `/payroll/pay-runs/${id}/mark-paid`, {});
+
+    expect(r.status, JSON.stringify(r.body)).toBe(409);
+    expect((r.body.errors as unknown[])[0]).toMatchObject({
+      code: 'RESOURCE_ALREADY_EXISTS',
+      message: t('payrun.mark_paid.not_approved', { id, status }, 'es'),
+    });
+    const after = await query('SELECT * FROM pay_runs WHERE id = $1', [id]);
+    expect(after.rows).toEqual(before.rows);
   });
 });
 

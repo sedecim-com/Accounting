@@ -32,7 +32,7 @@ import { ValidationError } from '../../src/utils/errors.js';
 
 describe('a worker with the employer registration and no SBC is refused, not charged 0.00 (MNE-001-1052)', () => {
   let f: Fixture;
-  const REGISTRATION = 'Y5412345108';
+  const REGISTRATION = 'Y5412345109';
 
   interface Worker { number: string; sbc: string | null; contract?: string | null }
 

@@ -249,6 +249,7 @@ describe('the audit, backup, status, subscription and completion families, help 
     ['audit show', 'help.audit.show.argument.id'],
     ['backup', 'help.backup.create.description'],
     ['backup', 'help.backup.export.description'],
+    ['backup', 'help.backup.decrypt.description'],
     ['backup', 'help.backup.list.description'],
     ['backup', 'help.backup.verify.description'],
     ['backup', 'help.backup.restore.description'],
@@ -260,6 +261,9 @@ describe('the audit, backup, status, subscription and completion families, help 
     ['backup export', 'help.backup.export.option.entity'],
     ['backup export', 'help.backup.export.option.target', TARGET_DIR],
     ['backup export', 'help.backup.export.option.json'],
+    ['backup decrypt', 'help.backup.decrypt.argument.file'],
+    ['backup decrypt', 'help.backup.decrypt.option.output'],
+    ['backup decrypt', 'help.backup.decrypt.option.json'],
     ['backup list', 'help.backup.list.option.target', TARGET_DIR],
     ['backup verify', 'help.backup.verify.argument.file'],
     ['backup verify', 'help.backup.verify.option.restore'],
@@ -288,6 +292,7 @@ describe('the audit, backup, status, subscription and completion families, help 
       'audit show': ['--user'],
       'backup create': ['--tenant', '--entity', '--json'],
       'backup export': ['--tenant', '--entity', '--json'],
+      'backup decrypt': ['--json'],
       'backup verify': ['--strict'],
       'backup restore': ['--json'],
       status: ['--all', '--tenant', '--json', '--strict'],
@@ -326,6 +331,7 @@ describe('the audit, backup, status, subscription and completion families, help 
   it('the 428 leaves keep their machine contract: required options, defaults, parsers, argument arity, option order', () => {
     expect(option('backup restore', '--target')?.mandatory).toBe(true);
     expect(option('backup create', '--target')?.mandatory).toBe(false);
+    expect(option('backup decrypt', '--output')?.mandatory).toBe(true);
     expect(option('subscription delivery sweep', '--limit')?.defaultValue).toBe('100');
     expect(option('subscription delivery sweep', '--limit')?.short).toBe('-n');
     expect(option('audit list', '--limit')?.parseArg?.('7', undefined)).toBe(7);

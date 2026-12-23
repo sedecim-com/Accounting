@@ -24,12 +24,13 @@ vi.mock('../../../src/services/payments/payment-service.js', () => ({
   recordCustomerPayment: vi.fn(),
 }));
 
-import { query } from '../../../src/database/connection.js';
+import { query, withTransaction } from '../../../src/database/connection.js';
 import { getPolicy } from '../../../src/services/policy/policy-service.js';
 import { recordVendorPayment } from '../../../src/services/payments/payment-service.js';
 import { resetLanguage, setLanguage, t, type MessageParams, type TranslationKey } from '../../../src/i18n/index.js';
 import { AccountingError, NotFoundError, ValidationError } from '../../../src/utils/errors.js';
 import {
+  PreRegistrationService,
   PROVEEDOR_NUEVO_SIN_AUTORIZAR,
   ProveedorNuevoSinAutorizar,
   reasonText,
@@ -225,6 +226,62 @@ describe('the sites throw the key, with the code they always had', () => {
     expect(err).toMatchObject({ statusCode: 404, code: 'RESOURCE_NOT_FOUND', messageKey: { key: 'error.RESOURCE_NOT_FOUND.classification_trail', params: { uuid } } });
     expect((err as NotFoundError).localized('es')).toBe(SPANISH_AS_BEFORE[10][2]);
     expect((err as NotFoundError).message).toBe(ENGLISH[10][2]);
+  });
+});
+
+// MNE-001-821 (#1371): the hand door of an issued CFDI answers a person, so the plan's reason travels nested, by key.
+describe('error.ISSUED_CFDI_HELD carries the reason of the plan in the language of its reader', () => {
+  const uuid = 'a1b2c3d4-0000-4000-8000-000000000821';
+  const line = (debit: string | null, credit: string | null) => ({ debit_amount: debit, credit_amount: credit });
+  const ready = { verdict: 'ready', reason: 'listo', missingRoles: [], facts: {}, decisions: [] as unknown[] };
+
+  async function held(plan: Record<string, unknown>): Promise<AccountingError> {
+    const row = {
+      id: 'pre-1', x_cfdi_uuid: uuid, entity_rfc: 'AAA010101AAA', x_emisor_rfc: 'AAA010101AAA', x_receptor_rfc: 'BBB020202BBB',
+      document_type: 'invoice', status: 'ready', result_id: null, currency_code: 'MXN', functional_currency: 'MXN', lines: [],
+    };
+    const client = { query: vi.fn((sql: string) => Promise.resolve({ rows: sql.includes('FROM xml_documents') ? [row] : [] })) };
+    (withTransaction as unknown as Mock).mockImplementation((act: (c: unknown) => unknown) => act(client));
+    const service = new PreRegistrationService();
+    // Private: the plan is given, since what is under test is how its refusal reads.
+    Object.defineProperty(service, 'planDeAsiento', {
+      value: vi.fn().mockResolvedValue({ clasificacion: ready, cuentasFaltantes: [], lineas: [], ...plan }),
+    });
+    const err = await service.postIssuedCfdiByHand({ entityId: 'ent-1', cfdiUuid: uuid, userId: 'user-1' }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AccountingError);
+    expect((err as AccountingError).code).toBe('CFDI_REQUIERE_DECISION');
+    return err as AccountingError;
+  }
+
+  it('accounts that are missing: English in an English session, and the Spanish of before in a Spanish one', async () => {
+    const err = await held({ cuentasFaltantes: [{ role: 'iva_trasladado', code: '2130' }, { role: 'cxc', code: null }] });
+    expect(err.localized('en')).toBe(
+      `CFDI ${uuid} is held and nothing was posted: The entity has no account for: iva_trasladado (2130), cxc. ${SEED_EN}`
+    );
+    expect(err.message).toBe(err.localized('en'));
+    expect(err.localized('es')).toBe(
+      `El CFDI ${uuid} queda detenido y no se posteó nada: La entidad no tiene cuenta para: iva_trasladado (2130), cxc. ${SEED}`
+    );
+  });
+
+  it('an entry that does not balance, the same', async () => {
+    const err = await held({ lineas: [line('116.00', null), line(null, '100.00')] });
+    expect(err.localized('en')).toBe(
+      `CFDI ${uuid} is held and nothing was posted: The proposed entry does not balance: debits 116.00 vs credits 100.00.`
+    );
+    expect(err.localized('es')).toBe(
+      `El CFDI ${uuid} queda detenido y no se posteó nada: El asiento propuesto no cuadra: cargos 116.00 vs abonos 100.00.`
+    );
+  });
+
+  it('prose of the classifier stays as it was written, with the command that answers it', async () => {
+    const reason = 'OJO {texto} tal cual';
+    const err = await held({
+      clasificacion: { ...ready, verdict: 'needs_decision', reason, decisions: [{ severity: 'blocking', topic: 'cfdi_periodo_cerrado', id: 'periodo_cerrado' }] },
+    });
+    const command = 'mnemosine pending define cfdi_periodo_cerrado periodo_actual';
+    expect(err.localized('en')).toBe(`CFDI ${uuid} is held and nothing was posted: ${reason}. Answer it with: ${command}, and run the command again`);
+    expect(err.localized('es')).toBe(`El CFDI ${uuid} queda detenido y no se posteó nada: ${reason}. Contéstalo con: ${command}, y vuelve a correr el comando`);
   });
 });
 

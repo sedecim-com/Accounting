@@ -212,7 +212,7 @@ describe('un inquilino sin usuarios activos', () => {
       new Map()
     );
     expect(r.sembradas).toBe(0);
-    expect(r.fallos[0]).toMatch(/no tiene ningún usuario activo/);
+    expect(r.fallos[0]).toMatchObject({ key: 'accounting.role_backfill.no_user_to_seed' });
   });
 });
 

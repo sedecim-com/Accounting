@@ -187,6 +187,8 @@ describe('the database is skipped by path, not by leaf name', () => {
   it('skips it for web start, and still for lang', () => {
     expect(skipsDatabase(leaf(program, 'web', 'start'))).toBe(true);
     expect(skipsDatabase(leaf(program, 'lang'))).toBe(true);
+    expect(skipsDatabase(leaf(program, 'backup', 'decrypt'))).toBe(true);
+    expect(skipsDatabase(leaf(program, 'backup', 'export'))).toBe(false);
   });
 
   it('does not skip it for another leaf called start, nor for the web group itself', () => {

@@ -4,6 +4,7 @@ import { AccountingError, NotFoundError, ValidationError } from '../../utils/err
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { assertBankCurrency, bankAccountOf } from '../accounting/ar-ap-posting.js';
 import { assertPayerTrace, assertRastroDePago } from './payment-service.js';
+import { VENDOR_CREDIT_METHOD } from '../ap/vendor-credit-balance.js';
 import { BALANCE_TRANSFER_METHOD } from './cash-on-account.js';
 
 // ============================================================
@@ -225,6 +226,10 @@ export async function completePaymentTrace(
         key: 'receipt.trace.balance_transfer',
         params: { number: row.payment_number, source: source?.payment_number ?? '?' },
       });
+    }
+    // MNE-001-898 · nor did the balance a vendor's credit note left (415).
+    if (side === 'vendor' && row.payment_method === VENDOR_CREDIT_METHOD) {
+      throw new ValidationError({ key: 'payment.trace.vendor_credit', params: { number: row.payment_number } });
     }
     if (!(COMPLETABLE as readonly string[]).includes(row.status)) {
       throw new ValidationError({

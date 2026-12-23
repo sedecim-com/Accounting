@@ -126,7 +126,7 @@ const WITHDRAWN: Array<{
     method: 'POST',
     path: '/v1/payroll/imss-idse/submit',
     body: { batch_content: 'xxx', credentials: { cer_base64: 'a', key_base64: 'b', password: 'c' } },
-    mustSay: [/does not transmit to IMSS/i, /idse\.imss\.gob\.mx/, /Nothing was sent/i],
+    mustSay: [/does not transmit to IMSS/i, /imss-idse\/batch gives a draft/i, /idse\.imss\.gob\.mx/, /Nothing was sent/i],
   },
   {
     what: 'bill payment scheduling',
@@ -182,7 +182,7 @@ describe('the modules behind them no longer export a fake transmitter', () => {
     expect(existsSync(join(process.cwd(), relative))).toBe(false);
   });
 
-  it('the IMSS adapter still generates the batch file but cannot submit it', async () => {
+  it('the IMSS adapter still generates the draft of the batch but cannot submit it', async () => {
     const mod = await import('../../../src/services/payroll/integrations/imss-idse-adapter.js');
     expect(typeof mod.generateIdseBatch).toBe('function');
     expect((mod as Record<string, unknown>).submitIdseBatch).toBeUndefined();

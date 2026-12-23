@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import Decimal from 'decimal.js';
-import { ConflictError, NotFoundError } from '../../../utils/errors.js';
+import { ConflictError, NotFoundError, ValidationError } from '../../../utils/errors.js';
 import { withTransaction } from '../../../database/connection.js';
 import { attestEntryAsync, createJournalEntry } from '../../accounting/posting.js';
 import { JournalEntryType } from '../../../types/index.js';
@@ -8,8 +8,16 @@ import { toCalendarDate } from '../../../utils/calendar-date.js';
 import { createDraft, type DraftPayload } from '../../../ai/draft-service.js';
 import { leerRegistroDelSubsidio } from '../mx/subsidio-entregado.js';
 import { payrollDataGap } from '../tax-engine/tax-tables.js';
-import { PAYROLL_DRAFT_PRODUCER, linkPayRunEntry, payRunReference } from './pay-run-entry-link.js';
+import { getPolicy } from '../../policy/policy-service.js';
+import {
+  PAYROLL_DRAFT_PRODUCER,
+  PAY_RUN_PAYMENT_SOURCE,
+  linkPayRunEntry,
+  payRunPaymentReference,
+  payRunReference,
+} from './pay-run-entry-link.js';
 import { provisionChargesOfRun } from './benefit-payment.js';
+import { ptuChargeOfRun } from '../mx/ptu-run.js';
 
 export { payRunReference };
 
@@ -33,7 +41,41 @@ export { payRunReference };
 // `pay-run:<id>` and linked from `pay_runs.journal_entry_id` (approveDraft
 // closes the link for the review road, see pay-run-entry-link.ts).
 // Uses payroll_account_mapping table to resolve semantic buckets → GL accounts.
+//
+// WHEN THE NET IS OWED, AND THE ISN (MNE-001-941, #1330). NIF D-3 books the
+// payroll as it is earned: wages and the employer's burden, the state payroll
+// tax among it, against wages payable (D-3 in the NIF manual of the corpus).
+// The panel key `payroll_wages_recognition` says when the net is owed:
+//   · accrue_at_period_end (default): the run's entry is dated on the period
+//     end and credits the net to wages payable; a second entry, the PAYMENT,
+//     dated on the pay date, debits wages payable against the bank;
+//   · on_payment_date: one entry on the pay date, net to the bank, as before.
+// Either way the entry carries the ISN the approval accrued for the run, one
+// debit to its expense and one credit to its liability per state, read from
+// employer_tax_liabilities: the very rows `tax-deposit list` shows. The
+// remittance to the state is not booked here.
 // ============================================================
+
+/** The panel key of when the net pay is owed, and its answers. */
+export const WAGES_RECOGNITION_KEY = 'payroll_wages_recognition';
+export type WagesRecognition = 'accrue_at_period_end' | 'on_payment_date';
+const WAGES_RECOGNITIONS: readonly WagesRecognition[] = ['accrue_at_period_end', 'on_payment_date'];
+
+/**
+ * The answer, read closed: `pending define` accepts free text, and applying the
+ * default to an answer the engine does not know would sign it as the firm's.
+ */
+export function wagesRecognitionOf(value: string): WagesRecognition {
+  const known = WAGES_RECOGNITIONS.find((w) => w === value);
+  if (known) return known;
+  throw new ValidationError(
+    {
+      key: 'error.VALIDATION_ERROR.payroll.policy.payroll_wages_recognition',
+      params: { value, known: WAGES_RECOGNITIONS.join(', '), choices: WAGES_RECOGNITIONS.join('|') },
+    },
+    WAGES_RECOGNITION_KEY
+  );
+}
 
 /**
  * A reversed run entry still blocks the run: nothing clears the link or the
@@ -69,17 +111,29 @@ export interface PayRunEntryLine {
   description: string;
 }
 
+/** The entry that pays the net owed by the run's entry, on the pay date. */
+export interface PayRunPayment {
+  entryDate: string;
+  description: string;
+  reference: string;
+  lines: PayRunEntryLine[];
+  total: string;
+}
+
 /** The entry of a pay run, as it would post. */
 export interface PayRunEntry {
   payRunId: string;
   entityId: string;
-  /** The pay date of the period, YYYY-MM-DD. */
+  /** The period end under accrue_at_period_end, else the pay date; YYYY-MM-DD. */
   entryDate: string;
   description: string;
   reference: string;
   lines: PayRunEntryLine[];
   totalDebits: string;
   totalCredits: string;
+  wagesRecognition: WagesRecognition;
+  /** Null when the net is not owed apart: on_payment_date, or a run with no net to pay. */
+  payment: PayRunPayment | null;
 }
 
 /**
@@ -111,6 +165,7 @@ async function buildPayRunEntry(
     entity_id: string;
     tax_year_used: number;
     pay_date: string;
+    period_end: string;
     totals_gross: string;
     totals_pretax: string;
     totals_net: string;
@@ -119,7 +174,7 @@ async function buildPayRunEntry(
     totals_post: string;
   }>(
     `SELECT pr.tenant_id, pr.status, pr.journal_entry_id, pr.pay_period_id, ps.entity_id, pr.tax_year_used,
-            pp.pay_date,
+            pp.pay_date, pp.period_end,
             pr.total_gross AS totals_gross,
             pr.total_pre_tax_deductions AS totals_pretax,
             pr.total_net_pay AS totals_net,
@@ -173,12 +228,14 @@ async function buildPayRunEntry(
   // the reference is free text an AI-authored draft can carry, the producer
   // is not. (An approved one has already linked the run, above; it is still
   // read here for a draft approved before that link existed.)
+  // The draft of its payment counts too (MNE-001-941): both are made together.
   const live = await client.query<{ id: string; status: string }>(
     `SELECT id, status FROM ai_drafts
-      WHERE tenant_id = $1 AND entity_id = $2 AND payload->>'reference' = $3
+      WHERE tenant_id = $1 AND entity_id = $2 AND payload->>'reference' = ANY($3::text[])
         AND ai_model = $4 AND status IN ('pending_review', 'approved')
+      ORDER BY created_at, id
       LIMIT 1`,
-    [tenantId, entityId, payRunReference(payRunId), PAYROLL_DRAFT_PRODUCER]
+    [tenantId, entityId, [payRunReference(payRunId), payRunPaymentReference(payRunId)], PAYROLL_DRAFT_PRODUCER]
   );
   if (live.rows.length > 0) {
     const d = live.rows[0];
@@ -224,7 +281,23 @@ async function buildPayRunEntry(
   const accounts = await resolveAccounts(client, pr.entity_id);
   const required = ['wages_expense', 'payroll_tax_expense', 'cash_payroll'];
   for (const k of required) {
-    if (!accounts[k]) throw new Error(`Missing payroll_account_mapping for bucket: ${k}`);
+    if (!accounts[k]) {
+      throw payrollDataGap('PAYROLL_ACCOUNT_MAPPING_MISSING', {
+        key: 'error.PAYROLL_ACCOUNT_MAPPING_MISSING.required_bucket', params: { bucket: k },
+      });
+    }
+  }
+  const recognition = wagesRecognitionOf(
+    (await getPolicy({ tenantId, entityId: pr.entity_id }, WAGES_RECOGNITION_KEY, client)).value
+  );
+  const accrued = recognition === 'accrue_at_period_end';
+  const payDate = toCalendarDate(pr.pay_date);
+  const entryDate = accrued ? toCalendarDate(pr.period_end) : payDate;
+  if (accrued && !accounts.wages_payable) {
+    throw payrollDataGap('PAYROLL_ACCOUNT_MAPPING_MISSING', {
+      key: 'error.PAYROLL_ACCOUNT_MAPPING_MISSING.wages_payable',
+      params: { bucket: 'wages_payable', policy: WAGES_RECOGNITION_KEY, value: recognition },
+    });
   }
 
   const lines: PayRunEntryLine[] = [];
@@ -244,12 +317,15 @@ async function buildPayRunEntry(
   // provision, or the benefit would be expensed at the close and again here.
   // What the provision could not take is wages too, in a line of its own
   // that the accrual of the month reads back.
+  // Measured on the entry's own date, the month its wages are expensed in.
   const provisionCharges = await provisionChargesOfRun(client, {
     payRunId,
     tenantId,
     entityId: pr.entity_id,
-    payDate: toCalendarDate(pr.pay_date),
+    payDate: entryDate,
   });
+  // The PTU of a PTU run is all provision (MNE-001-943), or the run is refused.
+  provisionCharges.push(...(await ptuChargeOfRun(client, tenantId, payRunId)));
   const wages = provisionCharges.reduce((left, c) => left.minus(c.amount), new Decimal(pr.totals_gross));
   const wagesLine = `Gross wages for pay run ${payRunId.slice(0, 8)}`;
   if (wages.greaterThan(0)) debit(accounts.wages_expense, wages.toFixed(2), wagesLine);
@@ -265,8 +341,34 @@ async function buildPayRunEntry(
     debit(accounts.payroll_tax_expense, totalErTaxes.toFixed(2), 'Employer payroll taxes');
   }
 
-  // CR: Cash payroll (net pay)
-  credit(accounts.cash_payroll, totalNet.toFixed(2), 'Net pay disbursement');
+  // CR: the net pay, owed until the pay date or paid on it.
+  if (accrued) credit(accounts.wages_payable, totalNet.toFixed(2), 'Net pay payable');
+  else credit(accounts.cash_payroll, totalNet.toFixed(2), 'Net pay disbursement');
+
+  // The ISN the approval accrued, by state. All its rows count, deposited or
+  // not: a deposit settles the liability, it does not undo the expense.
+  const isn = await client.query<{ jurisdiction: string; amount: string }>(
+    `SELECT jurisdiction, SUM(amount)::text AS amount
+       FROM employer_tax_liabilities
+      WHERE tenant_id = $1 AND entity_id = $2 AND pay_run_id = $3 AND tax_type = 'isn'
+      GROUP BY jurisdiction
+     HAVING SUM(amount) <> 0
+      ORDER BY jurisdiction COLLATE "C"`,
+    [tenantId, pr.entity_id, payRunId]
+  );
+  for (const r of isn.rows) {
+    const amount = new Decimal(r.amount).toFixed(2);
+    for (const bucket of ['isn_expense', 'isn_payable'] as const) {
+      if (!accounts[bucket]) {
+        throw payrollDataGap('PAYROLL_ACCOUNT_MAPPING_MISSING', {
+          key: 'error.PAYROLL_ACCOUNT_MAPPING_MISSING.isn',
+          params: { bucket, amount, state: r.jurisdiction },
+        });
+      }
+    }
+    debit(accounts.isn_expense, amount, `ISN ${r.jurisdiction}`);
+    credit(accounts.isn_payable, amount, `ISN ${r.jurisdiction}`);
+  }
 
   const creditIfPresent = (bucket: string, amount: number, desc: string) => {
     if (amount <= 0) return;
@@ -366,15 +468,46 @@ async function buildPayRunEntry(
     );
   }
 
+  const net = new Decimal(pr.totals_net).toFixed(2);
+  const payment: PayRunPayment | null =
+    accrued && new Decimal(net).greaterThan(0)
+      ? {
+          entryDate: payDate,
+          description: `Payment of payroll run ${payRunId.slice(0, 8)}`,
+          reference: payRunPaymentReference(payRunId),
+          lines: [
+            { account_id: accounts.wages_payable.id, account_code: accounts.wages_payable.code, debit_amount: net, credit_amount: null, description: 'Net pay payable, paid' },
+            { account_id: accounts.cash_payroll.id, account_code: accounts.cash_payroll.code, debit_amount: null, credit_amount: net, description: 'Net pay disbursement' },
+          ],
+          total: net,
+        }
+      : null;
+
   return {
     payRunId,
     entityId: pr.entity_id,
-    entryDate: toCalendarDate(pr.pay_date),
+    entryDate,
     description: `Payroll run ${payRunId.slice(0, 8)}`,
     reference: payRunReference(payRunId),
     lines,
     totalDebits: totalDebits.toFixed(2),
     totalCredits: totalCredits.toFixed(2),
+    wagesRecognition: recognition,
+    payment,
+  };
+}
+
+/** A draft payload of the run's entry or of its payment. */
+function draftPayloadOf(e: { entryDate: string; description: string; reference: string; lines: PayRunEntryLine[] }): DraftPayload {
+  return {
+    entry_date: e.entryDate,
+    description: e.description,
+    reference: e.reference,
+    lines: e.lines.map((l) => ({
+      account_code: l.account_code,
+      ...(l.debit_amount !== null ? { debit: Number(l.debit_amount) } : { credit: Number(l.credit_amount) }),
+      description: l.description,
+    })),
   };
 }
 
@@ -400,23 +533,13 @@ export async function draftPayRunEntry(
   payRunId: string,
   tenantId: string,
   entityId: string
-): Promise<{ draftId: string; entry: PayRunEntry }> {
+): Promise<{ draftId: string; paymentDraftId: string | null; entry: PayRunEntry }> {
   return withTransaction(async (client) => {
     const entry = await buildPayRunEntry(client, payRunId, tenantId, entityId);
-    const payload: DraftPayload = {
-      entry_date: entry.entryDate,
-      description: entry.description,
-      reference: entry.reference,
-      lines: entry.lines.map((l) => ({
-        account_code: l.account_code,
-        ...(l.debit_amount !== null ? { debit: Number(l.debit_amount) } : { credit: Number(l.credit_amount) }),
-        description: l.description,
-      })),
-    };
     const draft = await createDraft(
       { tenantId, entityId: entry.entityId },
       {
-        payload,
+        payload: draftPayloadOf(entry),
         // The figures are the engine's and the accounts the firm's mapping:
         // nothing here is a guess. What the review adds is a person's yes.
         confidence: 1,
@@ -427,7 +550,22 @@ export async function draftPayRunEntry(
       },
       client
     );
-    return { draftId: draft.id, entry };
+    // The payment waits in review next to the entry whose net it pays.
+    const payment = entry.payment
+      ? await createDraft(
+          { tenantId, entityId: entry.entityId },
+          {
+            payload: draftPayloadOf(entry.payment),
+            confidence: 1,
+            reasoning:
+              `Payment of approved pay run ${payRunId} on its pay date: the net its entry owes in wages ` +
+              `payable (${WAGES_RECOGNITION_KEY} = accrue_at_period_end), against the bank.`,
+            model: PAYROLL_DRAFT_PRODUCER,
+          },
+          client
+        )
+      : null;
+    return { draftId: draft.id, paymentDraftId: payment?.id ?? null, entry };
   });
 }
 
@@ -450,7 +588,7 @@ export async function postPayRunEntry(
   userId: string,
   tenantId: string,
   entityId: string
-): Promise<{ journalEntryId: string; entryNumber: string; entry: PayRunEntry }> {
+): Promise<{ journalEntryId: string; entryNumber: string; paymentEntryId: string | null; entry: PayRunEntry }> {
   const result = await withTransaction(async (client) => {
     const entry = await buildPayRunEntry(client, payRunId, tenantId, entityId);
     const je = await createJournalEntry(
@@ -468,9 +606,26 @@ export async function postPayRunEntry(
       { sourceType: 'pay_run', sourceId: payRunId, reference: entry.reference, autoPost: true, client }
     );
     await linkPayRunEntry(client, { payRunId, tenantId, entityId: entry.entityId, journalEntryId: je.id });
-    return { journalEntryId: je.id, entryNumber: je.entry_number, entry };
+    const paid = entry.payment
+      ? await createJournalEntry(
+          entry.entityId,
+          entry.payment.entryDate,
+          JournalEntryType.PAYROLL,
+          entry.payment.description,
+          entry.payment.lines.map(({ account_id, debit_amount, credit_amount, description }) => ({
+            account_id,
+            debit_amount,
+            credit_amount,
+            description,
+          })),
+          userId,
+          { sourceType: PAY_RUN_PAYMENT_SOURCE, sourceId: payRunId, reference: entry.payment.reference, autoPost: true, client }
+        )
+      : null;
+    return { journalEntryId: je.id, entryNumber: je.entry_number, paymentEntryId: paid?.id ?? null, entry };
   });
   // The attestation reads the entry back, so it runs after the commit.
   attestEntryAsync(tenantId, result.entry.entityId, result.journalEntryId);
+  if (result.paymentEntryId) attestEntryAsync(tenantId, result.entry.entityId, result.paymentEntryId);
   return result;
 }

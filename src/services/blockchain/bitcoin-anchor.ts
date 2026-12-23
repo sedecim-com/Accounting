@@ -307,8 +307,9 @@ export class BitcoinAnchorService {
       // sobre un anclaje simulado: son una receta para ir a la cadena a
       // comprobar algo que no está en la cadena.
       verificationCode: r.is_simulated
-        ? '// Anclaje SIMULADO: el txid se fabricó localmente y no existe en Bitcoin.\n' +
-          '// No hay verificación independiente que correr hasta que el anclaje sea real.'
+        ? // Neither route serves it: `/bitcoin/proof` answers 501 and `/verify` leaves it out.
+          '// SIMULATED anchor: the txid was made up locally and does not exist on Bitcoin.\n' +
+          '// There is no independent verification to run until the anchor is real.'
         : `
 // Independent verification (Node.js / bitcoinjs-lib):
 // 1. Fetch Bitcoin transaction ${r.bitcoin_txid}

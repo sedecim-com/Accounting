@@ -311,19 +311,19 @@ describe('lo que se niega a calcular', () => {
         inicio: dia(2026, 6, 1),
         fin: dia(2026, 5, 31),
       })
-    ).toThrow(/no puede terminar antes de empezar/);
+    ).toThrow(/cannot end before it starts/);
   });
 
   it('un importe de cero', () => {
     expect(() =>
       calcularAmortizacion({ importe: '0', inicio: dia(2026, 1, 1), fin: dia(2026, 12, 31) })
-    ).toThrow(/importe positivo/);
+    ).toThrow(/positive amount/);
   });
 
   it('un importe negativo, que sería una nota de crédito disfrazada', () => {
     expect(() =>
       calcularAmortizacion({ importe: '-500', inicio: dia(2026, 1, 1), fin: dia(2026, 12, 31) })
-    ).toThrow(/reversa/);
+    ).toThrow(/reversing the entry/);
   });
 });
 

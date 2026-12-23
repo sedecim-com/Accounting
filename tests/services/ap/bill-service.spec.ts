@@ -6,6 +6,13 @@ vi.mock('../../../src/database/connection.js', () => ({
   query: vi.fn(),
   withTransaction: vi.fn(),
 }));
+// Whose ids a document may name is tests/database/scope-ids-of-entity.spec.ts;
+// here, that the service asks, and of what.
+const requireIds = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('../../../src/database/scope.js', async (importActual) => ({
+  ...(await importActual<Record<string, unknown>>()),
+  requireIdsOfEntity: requireIds,
+}));
 vi.mock('../../../src/utils/sequence.js', () => ({
   nextEntityNumber: vi.fn(async () => 'BILL-2026-00007'),
 }));
@@ -140,19 +147,21 @@ describe('listBills', () => {
 describe('getBillById', () => {
   it('returns null instead of throwing', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [] });
-    expect(await getBillById(BILL)).toBeNull();
+    expect(await getBillById(ENTITY, BILL)).toBeNull();
+    expect(sql(0)).toMatch(/WHERE b\.id = \$1 AND b\.entity_id = \$2/);
+    expect(params(0)).toEqual([BILL, ENTITY]);
   });
 
   it('reads the lines exactly as stored unless the account names were asked for', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ id: BILL }] });
     mockQuery.mockResolvedValueOnce({ rows: [] });
-    await getBillById(BILL, { includeLines: true });
+    await getBillById(ENTITY, BILL, { includeLines: true });
     expect(sql(1)).toBe('SELECT * FROM bill_lines WHERE bill_id = $1 ORDER BY line_number');
 
     mockQuery.mockReset();
     mockQuery.mockResolvedValueOnce({ rows: [{ id: BILL }] });
     mockQuery.mockResolvedValueOnce({ rows: [] });
-    await getBillById(BILL, { includeLines: true, includeLineAccounts: true });
+    await getBillById(ENTITY, BILL, { includeLines: true, includeLineAccounts: true });
     expect(sql(1)).toMatch(/a\.code AS account_code/);
   });
 
@@ -160,21 +169,21 @@ describe('getBillById', () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ id: BILL, journal_entry_id: 'je1' }] });
     mockQuery.mockResolvedValueOnce({ rows: [{ id: 'je1', entry_number: 'JE-1' }] });
     mockQuery.mockResolvedValueOnce({ rows: [{ line_number: 1 }] });
-    const bill = await getBillById(BILL, { includeJournal: true });
+    const bill = await getBillById(ENTITY, BILL, { includeJournal: true });
     expect((bill?.journal_entry as { entry_number: string }).entry_number).toBe('JE-1');
     expect(params(1)).toEqual(['je1']);
   });
 
   it('does not look for an entry that is not there', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ id: BILL, journal_entry_id: null }] });
-    await getBillById(BILL, { includeJournal: true });
+    await getBillById(ENTITY, BILL, { includeJournal: true });
     expect(mockQuery.mock.calls).toHaveLength(1);
   });
 
   it('reaches the CFDI through pre_registrations, the only link that exists', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ id: BILL }] });
     mockQuery.mockResolvedValueOnce({ rows: [{ cfdi_uuid: 'u1' }] });
-    const bill = await getBillById(BILL, { includeCfdi: true });
+    const bill = await getBillById(ENTITY, BILL, { includeCfdi: true });
     expect(sql(1)).toMatch(/FROM pre_registrations p JOIN xml_documents x ON x\.id = p\.xml_document_id/);
     expect((bill?.cfdi as unknown[])).toHaveLength(1);
   });
@@ -313,6 +322,16 @@ describe('createBill', () => {
     bill_date: '2026-08-10', due_date: '2026-09-09',
     lines: [{ account_id: 'a1', unit_price: '3000', tax_amount: '480' }],
   };
+
+  it('asks for the vendor and the accounts of its entity before writing', async () => {
+    requireIds.mockRejectedValueOnce(new NotFoundError('Vendor', 'v1'));
+    await expect(createBill(input)).rejects.toThrow(NotFoundError);
+    expect(mockQuery).not.toHaveBeenCalled();
+    mockQuery.mockResolvedValue({ rows: [{ id: 'new' }] });
+    requireIds.mockClear();
+    await createBill(input);
+    expect(requireIds.mock.calls.map((c: unknown[]) => c.slice(0, 3))).toEqual([['vendors', ['v1'], ENTITY], ['accounts', ['a1'], ENTITY]]);
+  });
 
   it('writes the header and its lines in ONE transaction', async () => {
     mockQuery.mockResolvedValue({ rows: [{ id: 'new' }] });

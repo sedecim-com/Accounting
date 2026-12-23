@@ -21,7 +21,17 @@ El owner eligió la primera. `develop` y `release` existen en `origin` desde el 
 
 - Una rama de trabajo nace de `develop` y su PR va contra `develop`.
 - `release` se corta de `develop` cuando hay algo que entregar, y se fusiona a `main` con un tag.
-- `main` sólo recibe fusiones de `release`, pasada la transición de abajo. Cómo se trata un arreglo urgente sobre `main` no se decidió aquí.
+- `main` sólo recibe fusiones de `release`, pasada la transición de abajo, y los arreglos urgentes de la sección siguiente.
+
+**Un arreglo urgente entra por una rama `hotfix/*`.** *Enmienda del owner, 2026-12-22 (MNE-001-964).* Vale desde el primer tag, y sólo para lo que no puede esperar a la siguiente versión:
+
+1. La rama `hotfix/<tema>` nace del tag de la última versión, no de `develop`, y lleva sólo el arreglo con su prueba.
+2. Su PR va contra `main`, con la CI en verde, y deja un tag de parche (`v1.0.1`).
+3. El mismo día se fusiona de regreso a `develop`, con `git merge` y por su PR, y a `release` si hay un corte abierto. Sin ese paso, la versión siguiente volvería a traer el defecto.
+
+Una ventana de congelamiento de `release` (MNE-001-252) no detiene a `hotfix/*`. Se descartó pasar todo por `develop`: un despacho en pleno cierre de mes recibiría, junto con el arreglo, todo lo que `develop` trajera ese día.
+
+`scripts/branch-flow.sh` acepta `hotfix/*` hacia `main` y `release` por el nombre de la rama. Que haya nacido del tag y que lleve sólo el arreglo lo comprueba quien revisa el PR.
 
 **La transición:**
 
@@ -36,7 +46,7 @@ El owner eligió la primera. `develop` y `release` existen en `origin` desde el 
 ## Consecuencias
 
 - **Protección de ramas, pendiente.** Las ramas existen, pero sus reglas de protección (PR obligatorio, comprobaciones requeridas, sin `push --force`) son un ajuste de GitHub del owner, fuera del árbol. Hasta que el owner las active, `develop` y `release` **no están protegidas**, y ningún documento debe decir lo contrario.
-- **El historial cuenta sobre `main`.** `scripts/historial-estado.ts` cuenta los PRs que entraron a `main` con `git log --first-parent`. Con este flujo, un PR de trabajo entra a `develop` y llega a `main` dentro de la fusión de `release`, así que el conteo y la gracia de siete días de `docs/HISTORY.md` tienen que revisarse con el primer corte de `release`. No se cambian en este ADR.
+- **El historial cuenta sobre `main`.** `scripts/historial-estado.ts` cuenta los PRs que entraron a `main` con `git log --first-parent`. Con este flujo, un PR de trabajo entra a `develop` y llega a `main` dentro de la fusión de `release`, así que el conteo y la gracia de siete días de `docs/HISTORY.md` tienen que revisarse con el primer corte de `release`. No se cambian en este ADR. *Revisado el 2026-12-22 (MNE-001-965):* el conteo sigue también el segundo padre de una fusión de promoción, así que mira los mismos PRs desde las tres ramas; la gracia queda en siete días.
 - **El trinquete del asunto del commit** (`Commit subjects`) ya lee la base del PR (`github.event.pull_request.base.ref`), así que juzga igual un PR contra `develop` que uno contra `main`.
 - **Rollback con tag.** Cada fusión de `release` a `main` deja un tag; el rollback de código pasa a ser volver al tag anterior (`docs/RUNBOOK.md`).
 - **Madurez.** El criterio de ramas de N1 queda cumplido; el nivel formal sigue dependiendo de los demás criterios de N1 ([`docs/platform/maturity.md`](../platform/maturity.md)).

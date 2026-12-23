@@ -5,6 +5,7 @@ import { createEntity as createEntityService } from '../../services/entity/entit
 import { currentFiscalYearNumber, ensureFiscalYear } from '../../services/accounting/fiscal-calendar-service.js';
 import type { CheckIdentity, CheckResult } from '../../ai/doctor-service.js';
 import { t } from '../../i18n/index.js';
+import { followCreatedEntity } from '../kernel/entity-context.js';
 import { resolveEnvTarget, upsertEnvVar } from './s0-infra.js';
 import type { SectionContext, SectionStatus, SetupSection } from './section.js';
 
@@ -127,6 +128,7 @@ export class IdentidadSection implements SetupSection {
 
     const created = await this.createEntity({ name, taxId, country, currency, cat });
     await this.persistTenant(created.tenantId, ctx);
+    await followCreatedEntity(created.entityId, this.deps.home);
     ctx.print(`  ✔ ${t('init.identity.created', { name, taxId, country, currency })}`);
     await this.ensureFiscalYear(created.entityId, ctx);
     await this.ensureContabilidad(created.entityId, created.tenantId, ctx);

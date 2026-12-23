@@ -32,7 +32,7 @@ import {
 // — MNE-001-850 (#1422), part 1
 //
 // `record` keeps one item of the year's annual ISR paper with its
-// source (migration 401, append-only: a correction is a new capture);
+// source (migration 419, append-only: a correction is a new capture);
 // `show` reads the paper: the accounting result of the year, the items
 // that reconcile it with the taxable income, the PTU paid and the pending
 // losses, the fiscal profit, the fiscal result, the tax and the PTU base

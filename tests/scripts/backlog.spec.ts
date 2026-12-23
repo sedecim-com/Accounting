@@ -10,6 +10,7 @@ import {
   type Backlog,
   type Task,
   chainLengths,
+  dependenciesInWords,
   releaseSprints,
   render,
   requirementIds,
@@ -106,6 +107,37 @@ describe('what makes a task atomic', () => {
   });
 });
 
+describe('dependenciesInWords: the wordings of the backlog (#1289)', () => {
+  // Fragments of docs/backlog/PRD-001.json, with their numbers.
+  it.each([
+    ['porque depende de la MNE-001-485, que está en ella', ['485']],
+    ['desde el 2026-11-25 depende también de la MNE-001-819, que amplía', ['819']],
+    ['y depende además de la MNE-001-842, sin la que el carril', ['842']],
+    ['depende de MNE-001-434 y de MNE-001-616 a MNE-001-624, así que', ['434', '616', '624']],
+    ['La parte 2 espera la parte 2 de la MNE-001-912 (#308)', ['912']],
+    ['contra un PAC de verdad espera a la MNE-001-534.', ['534']],
+    ['Va después de la MNE-001-1039, que trae la negativa', ['1039']],
+    ['Va tras la parte 2 de la MNE-001-514. Va tras la MNE-001-977.', ['514', '977']],
+    ['la hoja `efw2 generate`, tras la MNE-001-982.', ['982']],
+    ['(2) movimientos e incidencias, después de la MNE-001-936.', ['936']],
+  ])('reads a wait in «%s»', (text, numbers) => {
+    expect(dependenciesInWords(text, '001')).toEqual(numbers.map((n) => `MNE-001-${n}`));
+  });
+
+  it.each([
+    'no espera a MNE-001-720, aunque toca la misma consulta',
+    'el factor que ya existía sin esperar a la MNE-001-917, que sigue abierta',
+    'su plan dice si los siembra o depende de MNE-001-915',
+    'sólo es una diferencia real después de MNE-001-878',
+    'con #995 (MNE-001-760) después de la lista de la MNE-001-439',
+    'de ellos dependen MNE-001-906, MNE-001-908 y MNE-001-910',
+    'va antes de la MNE-001-625, que cierra E4.2',
+    'el sello con el CSD (MNE-001-296)',
+  ])('reads none in «%s»', (text) => {
+    expect(dependenciesInWords(text, '001')).toEqual([]);
+  });
+});
+
 describe('the schedule block', () => {
   const withSchedule = (patch: Record<string, unknown>): string[] => {
     const b = backlog([task('001')]);
@@ -164,6 +196,20 @@ describe('dependencies and requirements', () => {
   it('rejects a Must task that waits on a Could one', () => {
     const tasks = [task('001', { priority: 'Could' }), task('002', { depends_on: ['MNE-001-001'] })];
     expect(errorsOf(tasks).join()).toMatch(/cannot wait on MNE-001-001/);
+    // It names the task to raise, so nobody leaves the wait only in the prose (#1289).
+    expect(errorsOf(tasks).join()).toMatch(/raise MNE-001-001 to Must/);
+    // Delivered work keeps nobody waiting.
+    expect(errorsOf([{ ...tasks[0], status: 'done' }, tasks[1]])).toEqual([]);
+  });
+
+  it('rejects a wait the acceptance says in words and depends_on does not list, naming both tasks', () => {
+    const waiting = (acceptance: string, extra: Partial<Task> = {}): string[] =>
+      errorsOf([task('001'), task('002', { acceptance, ...extra })]);
+    const error = 'MNE-001-002: its acceptance says it waits on MNE-001-001, which is not in depends_on';
+    expect(waiting('Contra un PAC de verdad espera a la MNE-001-001.')).toEqual([error]);
+    expect(waiting('Contra un PAC de verdad espera a la MNE-001-001.', { depends_on: ['MNE-001-001'] })).toEqual([]);
+    // A done task is not scheduled: its text is a record.
+    expect(waiting('Va después de la MNE-001-001.', { status: 'done' })).toEqual([]);
   });
 
   it('rejects a requirement the PRD does not have, and a PRD requirement no task delivers', () => {

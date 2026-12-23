@@ -30,14 +30,24 @@ npm run mnemosine -- pending
 
 ## Tarea 1 · Recibir los CFDI del mes y contabilizarlos
 
-### Paso 0: conseguir los XML (esto se hace fuera)
+### Paso 0: conseguir los XML
 
-**No existe la descarga masiva de CFDI desde mnemosine.** La familia `sat` sólo tiene `cred`; su ayuda promete «and CFDI download» y esa parte no está construida. El paso es manual:
+Hay dos caminos. El de siempre es el portal del SAT:
 
 1. Entra al portal del SAT y descarga el ZIP de CFDI emitidos y recibidos del mes.
 2. Descomprímelo en una carpeta, por ejemplo `./cfdis/2026-08/`.
 
-Los XML tienen que quedar **sueltos**: `ingest` recibe rutas de archivos XML, no un ZIP ni una carpeta comprimida.
+En ese camino los XML tienen que quedar **sueltos**: sin `--kind`, `ingest` recibe rutas de archivos XML, no un ZIP ni una carpeta comprimida. Con `--kind zip` recibe el ZIP del SAT entero, carga su lista e ingiere cada XML.
+
+El otro camino es pedirlos desde aquí con la e.firma guardada:
+
+```bash
+npm run mnemosine -- sat download create --since 2026-08-01 --until 2026-08-31 --direction received --kind xml --live
+```
+
+Con el id que te devuelve, `sat download check <id> --live` pregunta si ya está listo y `sat package download <id> --import --live` baja los paquetes y los ingiere. El SAT acepta sólo dos solicitudes de XML del mismo periodo, de por vida; sin `--live` ves lo que haría, sin gastarlas.
+
+**Este camino sólo se ha probado contra un simulador, nunca contra el SAT real.** Pide primero un periodo corto y compáralo con lo que muestra el portal.
 
 ### Paso 1: la marcha seca
 
@@ -607,7 +617,7 @@ npm run mnemosine -- report income-statement show --period 2026-08 --format csv 
 
 Y lo que sigue haciéndose fuera de mnemosine, sin excepción:
 
-- bajar los CFDI del portal del SAT: la descarga masiva no está construida;
+- comparar tu primera descarga masiva con lo que muestra el portal del SAT: `sat download` existe, y sólo se ha probado contra un simulador;
 - timbrar, cancelar ante el SAT y emitir los REP, en el portal del PAC;
 - sellar con la e.firma y presentar ante el SAT los XML del Anexo 24 y la DIOT.
 

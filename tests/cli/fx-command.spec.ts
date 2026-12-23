@@ -121,11 +121,10 @@ describe('the bilingual surface', () => {
 });
 
 describe('safety declarations', () => {
-  it('lets the agent read and nothing else: exchange_rates is a GLOBAL table', () => {
-    // La tabla no tiene tenant_id ni entity_id y vive fuera de RLS: leerla es
-    // leer un hecho del mundo, escribirla es escribir para TODOS los
-    // inquilinos a la vez. Por eso las dos mitades de lectura son IA ✓ y las
-    // dos que escriben son IA ✗, tal cual las celdas 547-550 del catálogo.
+  it('lets the agent read and nothing else: a rate converts the books of the firm that records it', () => {
+    // The two that read are open to the agent and the two that write are not,
+    // as the catalogue's rows say: a rate moves every amount in that currency,
+    // so a person records it (MNE-001-656: for their own firm).
     for (const path of ['fx rate list', 'fx rate show']) {
       expect(risks.get(path)?.risk, path).toBe('lectura');
       expect(risks.get(path)?.agentAllowed, path).toBe(true);
@@ -180,9 +179,8 @@ describe('safety declarations', () => {
   });
 
   it('would REFUSE to ship if someone let the agent set a rate without a review queue', () => {
-    // Escritura + agente exige draftOnly, y fijar un tipo escribe directo en
-    // la tabla compartida: no hay borrador posible, así que agente ✗ es la
-    // única declaración que registra.
+    // Escritura + agente exige draftOnly, y fijar un tipo no tiene borrador
+    // posible, así que agente ✗ es la única declaración que registra.
     expect(() =>
       declareRisk(new Command('fx rate set'), { risk: 'escritura', agent: true })
     ).toThrow(/draftOnly/);

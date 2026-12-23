@@ -25,6 +25,8 @@ export interface ChartAccountSpec {
   parent?: string;
   header?: boolean;
   system?: boolean;
+  /** MNE-001-870: the NIF B-3 level the account is presented in, when its fs_category does not say it. */
+  incomeStatement?: 'financing';
 }
 
 // ── El catálogo, en tres estratos ────────────────────────────
@@ -135,7 +137,9 @@ export const CATALOGO_UNIVERSAL: ChartAccountSpec[] = [
     { code: '6130', name: 'Servicios Públicos', type: 'expense', sub: 'operating_expense', fs: 'operating_expenses', balance: 'debit', parent: '6100' },
     { code: '6140', name: 'Depreciación', type: 'expense', sub: 'operating_expense', fs: 'operating_expenses', balance: 'debit', parent: '6100' },
     { code: '6200', name: 'Gastos de Venta', type: 'expense', sub: 'operating_expense', fs: 'operating_expenses', balance: 'debit', parent: '6000' },
-    { code: '6300', name: 'Gastos Financieros', type: 'expense', sub: 'other_expense', fs: 'other_expenses', balance: 'debit', parent: '6000' },
+    // MNE-001-870: the cost of borrowing is the financing result of the income
+    // statement, outside the operating profit (NIF B-3; migration 397).
+    { code: '6300', name: 'Gastos Financieros', type: 'expense', sub: 'other_expense', fs: 'other_expenses', balance: 'debit', parent: '6000', incomeStatement: 'financing' },
 ];
 
 /**
@@ -317,12 +321,12 @@ export async function ensureBaseChart(
     const res = await client.query<{ id: string }>(
       `INSERT INTO accounts (id, code, name, account_type, account_subtype, fs_category,
         normal_balance, entity_id, parent_id, is_header, is_system_account,
-        allow_manual_entries, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+        allow_manual_entries, created_by, income_statement_category)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
        ON CONFLICT (code, entity_id) DO NOTHING
        RETURNING id`,
       [id, c.code, c.name, c.type, c.sub ?? null, c.fs, c.balance, entityId, parentId,
-       c.header ?? false, c.system ?? false, !(c.header ?? false), createdBy]
+       c.header ?? false, c.system ?? false, !(c.header ?? false), createdBy, c.incomeStatement ?? null]
     );
     // Si otra transacción ganó la carrera, el RETURNING viene vacío: releer.
     const idReal = res.rows[0]?.id

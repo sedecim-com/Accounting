@@ -1,6 +1,6 @@
 # mnemosine
 
-> Gemela en español de [`README.md`](README.md) · source_sha: c0c324dbf1deb32cdfbbdb674476ed95b8c5b40e
+> Gemela en español de [`README.md`](README.md) · source_sha: bb3800952567b376ad5945fc897581912d5bc6c9
 
 > Agente contable de partida doble para despachos en México, desde la terminal · Tier-1 · Dominio: contabilidad · Owner: @vic2099 · Ficha: [`catalog-info.yaml`](catalog-info.yaml)
 
@@ -32,7 +32,7 @@ jurisdicción completa, Estados Unidos es parcial y las NIIF son conocimiento
 del agente, no comportamiento del motor. Lo que falta, medido, está en
 [`docs/SCOPE.md`](docs/SCOPE.md) («El objetivo»); el primer hito, en
 [`docs/MVP.md`](docs/MVP.md); lo planeado, en
-[PRD-003](docs/prd/PRD-003-producto-completo.md), todavía en revisión; sus
+[PRD-003](docs/prd/PRD-003-producto-completo.md), aprobado el 2026-12-12; sus
 decisiones D-01 a D-10, que este archivo cita, las respondió el dueño el
 2026-11-17 en [#603](https://github.com/sedecim-com/Accounting/issues/603).
 
@@ -68,9 +68,10 @@ un falso verde se **reabre** en el mismo commit que lo quita de esa lista, con
 su porqué.
 
 Lo mismo con la superficie del CLI: el número de comandos lo cuenta
-`npm run catalogo:estado` sobre el árbol del binario y lo escribe en
-[`docs/cli-command-catalog.md`](docs/cli-command-catalog.md); la CI verifica que
-el bloque esté al día.
+`npm run catalogo:estado` sobre el árbol del binario y lo imprime, sin
+guardarlo, porque cambia con cada comando nuevo. Su bloque en
+[`docs/cli-command-catalog.md`](docs/cli-command-catalog.md) guarda sólo lo que
+un comando nuevo no mueve, y la CI verifica que esté al día.
 
 Este archivo no trae cifras a propósito: una cifra escrita a mano caduca en
 cuanto alguien empuja. Las dan esos dos comandos, y lo ya entregado, con su PR
@@ -78,31 +79,37 @@ y su fecha, está en [`docs/HISTORY.md`](docs/HISTORY.md).
 
 ### Lo que todavía no es lo que parece
 
-Se dice aquí porque descubrirlo leyendo el código sería peor:
+Se dice aquí porque descubrirlo leyendo el código sería peor. Para un despacho,
+lo mismo en palabras más sencillas está en las notas de la versión,
+[`docs/releases/1.0.0.es.md`](docs/releases/1.0.0.es.md):
 
 - **La atestación en blockchain está simulada.** Todos los adaptadores de cadena
   declaran `simulado = true` (`src/services/blockchain/chain-adapters.ts`,
   `zkverify-client.ts`): no hay transacción en ninguna red. Por eso la
   verificación pública está **apagada por omisión** —se enciende con
   `PUBLIC_VERIFICATION_ENABLED=true`— y, aun encendida, cada endpoint se niega a
-  servir una fila simulada. No es parte del objetivo: PRD-003 (D-04) la retira,
-  junto con los adaptadores de pago simulados.
+  servir una fila simulada. No es parte del objetivo: el
+  [ADR-0009](docs/adr/0009-retire-the-simulated-attestation.md) la retira, junto
+  con los adaptadores de pago simulados.
 - **El timbrado con PAC no se puede usar en producción.** De los cuatro
   adaptadores, tres (Finkok, Edicom, SW Sapien) se declaran simulados y un
   cerrojo les impide timbrar fuera de sandbox; sólo Sovos/Reachcore declara
-  `simulado = false`. Timbrar y cancelar están fuera del MVP y son alcance de
-  la v1.0 ([`docs/MVP.md`](docs/MVP.md) §1,
-  [#105](https://github.com/sedecim-com/Accounting/issues/105)): ya hay
-  contrato con Sovos, y el dueño pidió varios proveedores, cada uno con la llave
-  que agregue el administrador. Mientras tanto, los CFDI los emite el cliente
-  en su sistema y aquí se ingieren.
+  `simulado = false`, y por él no se ha hecho ninguna llamada real. Nada sella
+  todavía un CFDI con un CSD, y ningún comando de la terminal lo timbra ni lo cancela. Es
+  trabajo de la 1.1 ([#1390](https://github.com/sedecim-com/Accounting/issues/1390),
+  [#1391](https://github.com/sedecim-com/Accounting/issues/1391)): varios
+  proveedores, cada uno con la llave que agregue su administrador, Sovos
+  primero. Mientras tanto, los CFDI los emite el cliente en su sistema y aquí se
+  ingieren.
 - **Ante el SAT se descarga y se sella; no se presenta.** La descarga masiva de
   CFDI con la e.firma existe (`mnemosine sat download`), y el censo se lee
   contra lo contabilizado. Presentar la contabilidad electrónica, la DIOT y las
   declaraciones sigue siendo manual, en el portal.
 - **Multijurisdicción todavía no es una propiedad del motor.** El código conoce
-  dos países (`JurisdictionCode = 'MX' | 'US'`) y el paquete por país de
-  [`docs/jurisdicciones.md`](docs/jurisdicciones.md) no existe como frontera.
+  dos países (`JurisdictionCode = 'MX' | 'US'`), y del paquete por país de
+  [`docs/jurisdicciones.md`](docs/jurisdicciones.md) sólo existe una tabla,
+  `JURISDICTIONS`: el idioma de los nombres legales, la moneda de la ley y la
+  regla del ejercicio. Lo demás no pasa por ahí.
 - **Las NIIF son conocimiento del agente, no comportamiento**, y las NIF viven
   dentro de los motores, sin módulo propio. Lo que falta de cada una está en
   `docs/SCOPE.md`, «El objetivo».
@@ -118,7 +125,8 @@ Se dice aquí porque descubrirlo leyendo el código sería peor:
   cualquier otro programa: `--json`, códigos de salida y `--dry-run`.
 - **El respaldo existe, pero programarlo es tuyo.** `mnemosine backup` crea,
   lista, verifica ensayando la restauración y restaura; además exporta un
-  inquilino o una entidad, que es una exportación y no un respaldo restaurable. Importa más que en otro
+  inquilino o una entidad, que es una exportación y no un respaldo restaurable. Los dos van cifrados con
+  una llave que creas una sola vez: si la pierdes, los pierdes. Importa más que en otro
   sistema: desde la migración 041 el mayor es físicamente inmutable y
   `audit_log` es de sólo agregar, así que un error de datos **no se puede
   reparar a mano**.
@@ -126,6 +134,10 @@ Se dice aquí porque descubrirlo leyendo el código sería peor:
 ---
 
 ## Arranque rápido
+
+Esta sección prepara un checkout de **desarrollo**. Para instalar una versión
+etiquetada en el equipo de un despacho, en modo de producción, sigue
+[`docs/wiki/Production-install.es.md`](docs/wiki/Production-install.es.md).
 
 **Requisitos:** Node ≥ 22.12 (`engines` lo exige), PostgreSQL 15. Redis es opcional
 (caché y limitador; el CLI no lo necesita).

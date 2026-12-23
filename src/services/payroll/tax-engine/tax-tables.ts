@@ -134,19 +134,49 @@ export function requireBrackets(
  * (`paymentYear`). It still defaults to today for the callers that do not pass
  * it: the US engines, and a TaxInput without the period's range.
  *
- * Y CONVIVE CON J0.2 (#199), que llegó por otro camino al mismo sitio. Su
- * migración 080 añade estas dos columnas y las rellena con el 1 de enero y el
- * 31 de diciembre del ejercicio — con `COALESCE` y `WHERE ... IS NULL`, así que
- * sobre las ventanas que siembra la 073 no toca nada. Lo que J0.2 dejaba para
- * J0.4 —que una fila ausente FALLE en vez de devolver `{}`— se adelanta aquí,
- * porque es la regla F08a y porque el hueco está vivo: los trece llamadores de
- * producción llaman sin fecha, y con `{}` cada motor rellenaba a su manera.
+ * IT LIVES WITH J0.2 (#199), which reached the same place by another road.
+ * Its migration 080 adds the two window columns and fills every NULL with
+ * 1 January and 31 December of the row's `tax_year` (`COALESCE` under
+ * `WHERE effective_from IS NULL OR effective_to IS NULL`, 080:153-156). That
+ * DID touch 073's windows: 073 opens the 2026-02-01 window with
+ * `effective_to` NULL (073:120), and 080 closed it on 2026-12-31, which is
+ * what #996 measured on the migrated database. The window of a new year is
+ * opened by its own load, never by stretching an old row: 407 opened January
+ * 2027 (MNE-001-637), and a date from 1 February 2027 throws
+ * TAX_PARAMETERS_MISSING here until MNE-001-638 loads the next. What J0.2 left
+ * for J0.4 —a missing row THROWS instead of returning `{}`— is done here,
+ * because it is the F08a rule and because the gap was live: the production
+ * callers then called without a date, and with `{}` each engine filled it
+ * its own way.
  */
 export async function getTaxParameters(
   jurisdiction: string,
   taxYear: number,
   effectiveDate?: string | Date
 ): Promise<Record<string, unknown>> {
+  const found = await findTaxParameters(jurisdiction, taxYear, effectiveDate);
+  if (!found.params) {
+    throw payrollDataGap('TAX_PARAMETERS_MISSING', {
+      key: 'error.TAX_PARAMETERS_MISSING',
+      params: { jurisdiction, day: found.day, taxYear },
+    });
+  }
+  return found.params;
+}
+
+/**
+ * `getTaxParameters` without the refusal when no row is in force: `params` is
+ * null and nothing is logged. Only for a reader that explains a figure and
+ * changes none (MNE-001-1008: the paycheck that says why art. 96 of the LISR
+ * was not measured), so a missing row costs the explanation and never refuses
+ * a paycheck that does not otherwise read it. A mismatched year and date is
+ * still refused: that is the caller's contradiction, not a missing row.
+ */
+export async function findTaxParameters(
+  jurisdiction: string,
+  taxYear: number,
+  effectiveDate?: string | Date
+): Promise<{ day: string; params: Record<string, unknown> | null }> {
   // THE YEAR IS NOT DECORATION (WIT-03). The window is what selects the row,
   // but `taxYear` is what the CALLER asked for, and dropping it opened two
   // holes: a 2025 recomputation handed a 2026 date got 2026 parameters, and an
@@ -185,7 +215,7 @@ export async function getTaxParameters(
 
   const key = `${jurisdiction}|${taxYear}|${day}`;
   const cached = paramCache.get(key);
-  if (cached) return cached;
+  if (cached) return { day, params: cached };
 
   const result = await query<{ params: Record<string, unknown> }>(
     `SELECT params FROM tax_parameters
@@ -198,11 +228,9 @@ export async function getTaxParameters(
   );
 
   const row = result.rows[0];
-  if (!row) {
-    throw payrollDataGap('TAX_PARAMETERS_MISSING', { key: 'error.TAX_PARAMETERS_MISSING', params: { jurisdiction, day, taxYear } });
-  }
+  if (!row) return { day, params: null };
   paramCache.set(key, row.params);
-  return row.params;
+  return { day, params: row.params };
 }
 
 /** One key of the `tax_parameters` row in force on a date, and since when its value rules. */

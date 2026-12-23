@@ -274,6 +274,12 @@ export async function iepsCausedByReceipt(
   return moves;
 }
 
+/** MNE-001-796 · A customer's cashed check as what causes the IEPS: the refusal names it in its reader's language. */
+export interface CashedCheck {
+  readonly check: string;
+  readonly date: string;
+}
+
 /**
  * The lines that move each share between the two IEPS roles, tagged with the
  * invoice and the receipt. `release` debits the uncollected role and credits
@@ -304,8 +310,10 @@ export async function iepsMoveLines(
   paymentId: string,
   moves: readonly IepsMove[],
   direction: 'release' | 'repark' | 'keep' | 'cause',
-  event: string
+  occasion: string | CashedCheck
 ): Promise<IepsLine[]> {
+  // For the descriptions of the lines, which are stored in English.
+  const event = typeof occasion === 'string' ? occasion : `cheque ${occasion.check} cashed ${occasion.date}`;
   const live = moves.filter((m) =>
     new Decimal(m.amount).greaterThan(0) || new Decimal(m.take ?? '0').greaterThan(0) || !new Decimal(m.back ?? '0').isZero());
   if (live.length === 0) return [];
@@ -319,7 +327,10 @@ export async function iepsMoveLines(
     if (!id) {
       throw new AccountingError(
         'MISSING_ROLE_ACCOUNT',
-        { key: 'error.MISSING_ROLE_ACCOUNT.ieps', params: { role, event } }
+        {
+          key: 'error.MISSING_ROLE_ACCOUNT.ieps',
+          params: typeof occasion === 'string' ? { role, event } : { role, event: 'check', ...occasion },
+        }
       );
     }
     return id;

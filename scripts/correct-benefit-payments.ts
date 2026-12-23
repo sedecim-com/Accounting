@@ -10,6 +10,7 @@ import {
   planBenefitCorrection,
   type BenefitCorrectionPlan,
 } from '../src/services/payroll/common/benefit-payment-correction.js';
+import { logOperatorError } from '../src/utils/safe-error-log.js';
 
 // ============================================================
 // Command-line wrapper over services/payroll/common/benefit-payment-correction
@@ -83,7 +84,7 @@ main()
       process.exitCode = 5;
       return;
     }
-    console.error(e);
+    logOperatorError(e);
     process.exitCode = 1;
   })
   .finally(async () => {

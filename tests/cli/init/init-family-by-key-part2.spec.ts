@@ -6,7 +6,7 @@ import path from 'node:path';
 // I8b · the init family speaks by key, part 2 (MNE-001-798, #150): the identity,
 // users and AI-provider steps print from the catalogue. Under es-MX they are
 // Spanish, with their plurals; under the suite's en-US the English is the one
-// they printed before, plural defects included. The Spanish is written by hand.
+// they printed before, but for a count of 1 (MNE-001-814). The Spanish is written by hand.
 
 const m = vi.hoisted(() => ({ seedAccounting: vi.fn(), createEntity: vi.fn(), fiscalYear: vi.fn() }));
 vi.mock('../../../src/database/connection.js', () => ({
@@ -21,6 +21,7 @@ vi.mock('../../../src/services/accounting/fiscal-calendar-service.js', () => ({
 import { resetLanguage, setLanguage } from '../../../src/i18n/index.js';
 import { query } from '../../../src/database/connection.js';
 import { IdentidadSection } from '../../../src/cli/init/s1-identity.js';
+import { cachedEntityLocale, followEntityLanguage } from '../../../src/cli/kernel/entity-context.js';
 import { UsuariosSection } from '../../../src/cli/init/s2-users.js';
 import { IaSection } from '../../../src/cli/init/s3-ai.js';
 import { englishUserStrings } from '../../../scripts/language/lanes/cli-strings.js';
@@ -82,6 +83,20 @@ describe('under es-MX the identity step prints Spanish', () => {
     expect(c.lines).toContain('      Asígnalos con: mnemosine doctor');
   });
 
+  it('the first entity is what the next run starts from: its language is cached (#655)', async () => {
+    mockQuery.mockImplementation(async (sql: string) => ({
+      rows: sql.includes('is_active = true ORDER BY name') ? [{ id: 'e1', name: 'Synthetic US LLC', incorporation_country: 'US', language: null }] : [],
+    }));
+    m.createEntity.mockResolvedValue({ tenantId: 't1', entityId: 'e1' });
+    followEntityLanguage(() => undefined);
+    try {
+      await new IdentidadSection({ cwd: tmp, home: tmp }).configure(ctx({ flags: { country: 'USA', rfc: '12-3456789' }, text: ['Synthetic US LLC'] }));
+    } finally {
+      followEntityLanguage(null);
+    }
+    expect(cachedEntityLocale(tmp)).toEqual({ tag: 'en-US', label: 'Synthetic US LLC' });
+  });
+
   it('the refusals, the prompts, the checks and the title', async () => {
     setLanguage('es');
     mockQuery.mockResolvedValue({ rows: [] });
@@ -100,12 +115,12 @@ describe('under es-MX the identity step prints Spanish', () => {
     expect(new IdentidadSection().title).toBe('Identidad fiscal (inquilino, entidad legal, ejercicio fiscal)');
   });
 
-  it('under en-US the English keeps its words and its plural defects', async () => {
+  it('under en-US the English keeps its words, and says «1 period» (MNE-001-814)', async () => {
     entities([ALFA]);
     const c = ctx({ confirms: [false] });
     await new IdentidadSection({ cwd: tmp, home: tmp }).configure(c);
     expect(c.lines).toContain('  There are already 1 entity(ies):');
-    expect(c.lines).toContain(`  ✔ Fiscal year ${new Date().getFullYear()} already has 1 periods`);
+    expect(c.lines).toContain(`  ✔ Fiscal year ${new Date().getFullYear()} already has 1 period`);
     expect(c.lines).toContain('  ⚠ 1 role(s) without an account in this chart:');
   });
 });
@@ -199,9 +214,7 @@ describe('the lane: these three files print no English literal but the probe tex
     for (const file of ['src/cli/init/s1-identity.ts', 'src/cli/init/s2-users.ts']) expect(lane(file), file).toEqual([]);
   });
 
-  it('the provider step keeps only the machine text it sends to the model in the probe', () => {
-    expect(lane('src/cli/init/s3-ai.ts')).toEqual([
-      'Returns pong. Use it to confirm you can call tools.', 'Call the ping tool.', 'Call the ping tool.',
-    ]);
+  it('nor the provider step: what its probe sends to the model is named in NOT_USER_TEXT (MNE-001-810)', () => {
+    expect(lane('src/cli/init/s3-ai.ts')).toEqual([]);
   });
 });

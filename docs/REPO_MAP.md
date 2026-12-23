@@ -50,7 +50,7 @@ Qué es cada cosa y por qué: [`docs/SCOPE.md`](SCOPE.md), [`AGENTS.md`](../AGEN
 | `src/services/fx/` | Tipos de cambio y conversión. |
 | `src/services/idempotency/` | Almacén de llaves de idempotencia. |
 | `src/services/integrations/` | Adaptadores externos: PAC de timbrado, Contalink y pasarelas de pago; sin almacenamiento desde #370. |
-| `src/services/inventory/` | Costo de inventarios (#1464): la repetición pura del costo de un artículo, promedio y PEPS, al centavo; la fórmula de costo del panel y el catálogo de artículos de mercancía. |
+| `src/services/inventory/` | Costo de inventarios (#1464): la repetición pura del costo de un artículo, promedio y PEPS, al centavo; la fórmula de costo del panel, el catálogo de artículos de mercancía, el escritor de movimientos con su recosteo (póliza en periodo abierto, borrador si está cerrado), y los reportes que los leen: tarjeta del artículo, valuación a una fecha y costo de ventas por artículo y periodo. |
 | `src/services/jurisdiction/` | La jurisdicción como dimensión y los parámetros legales con vigencia. |
 | `src/services/payments/` | Cobros y pagos: aplicación, anticipos y descuentos. |
 | `src/services/payroll/` | Nómina México y Estados Unidos: cálculo, corridas, asiento, cédula de cotejo de cuotas y formularios. |
@@ -80,9 +80,11 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `src/ai/ingest-service.ts`
 - `src/ai/providers/config.ts`
 - `src/cli/account-command.ts`
+- `src/cli/asset-command.ts`
 - `src/cli/bank-command.ts`
 - `src/cli/bill-command.ts`
 - `src/cli/closing-command.ts`
+- `src/cli/diot-command.ts`
 - `src/cli/e-accounting-command.ts`
 - `src/cli/entry-command.ts`
 - `src/cli/invoice-command.ts`
@@ -103,7 +105,6 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `src/plan/criteria/shared.ts`
 - `src/services/accounting/account-service.ts`
 - `src/services/accounting/ar-ap-posting.ts`
-- `src/services/accounting/batch-service.ts`
 - `src/services/accounting/closing-conductor.ts`
 - `src/services/accounting/fiscal-calendar-service.ts`
 - `src/services/accounting/iva-cash-basis.ts`
@@ -117,6 +118,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `src/services/ar/customer-service.ts`
 - `src/services/ar/invoice-service.ts`
 - `src/services/assets/asset-service.ts`
+- `src/services/assets/depreciation.ts`
 - `src/services/banking/bank-account-service.ts`
 - `src/services/banking/bank-statement-service.ts`
 - `src/services/banking/match-service.ts`
@@ -127,6 +129,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `src/services/payments/payment-service.ts`
 - `src/services/payroll/common/garnishment-service.ts`
 - `src/services/payroll/common/paycheck-service.ts`
+- `src/services/payroll/mx/cfdi-nomina-generator.ts`
 - `src/services/policy/pending-catalog.ts`
 - `src/services/policy/policy-service.ts`
 - `src/services/reporting/cash-flow-service.ts`
@@ -134,6 +137,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `src/services/sat/anexo24/polizas-service.ts`
 - `src/services/sat/diot/hechos.ts`
 - `src/services/xml-ingestion/pre-registration-service.ts`
+- `src/types/index.ts`
 - `tests/accounting/opening-balance.spec.ts`
 - `tests/accounting/sat-chart-import.spec.ts`
 - `tests/ai/doctor-service.spec.ts`

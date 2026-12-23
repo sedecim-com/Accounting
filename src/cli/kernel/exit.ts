@@ -109,10 +109,20 @@ export interface KeyedParam {
   readonly params?: Readonly<Record<string, string | number>>;
 }
 
+/**
+ * A hole that is a list of keys (MNE-001-846): each item rendered in the
+ * language of the sentence around it, joined with `join`. The CLI side of
+ * `KeyedText.lists` (src/utils/errors.ts).
+ */
+export interface KeyedList {
+  readonly join: string;
+  readonly items: readonly KeyedParam[];
+}
+
 /** Un mensaje de error escrito como clave del catálogo y sus huecos. */
 export interface KeyedMessage {
   readonly key: string;
-  readonly params?: Readonly<Record<string, string | number | KeyedParam>>;
+  readonly params?: Readonly<Record<string, string | number | KeyedParam | KeyedList>>;
   readonly lines?: readonly KeyedLine[];
 }
 

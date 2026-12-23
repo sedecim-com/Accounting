@@ -12,6 +12,7 @@ import {
   type SplitMealCensus,
   type SplitMealCorrectionPlan,
 } from '../src/services/accounting/split-meal-overcredit.js';
+import { logOperatorError } from '../src/utils/safe-error-log.js';
 
 // ============================================================
 // Command-line wrapper over services/accounting/split-meal-overcredit
@@ -91,7 +92,7 @@ main()
       process.exitCode = 5;
       return;
     }
-    console.error(e);
+    logOperatorError(e);
     process.exitCode = 1;
   })
   .finally(async () => {

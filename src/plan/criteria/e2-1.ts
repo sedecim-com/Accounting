@@ -38,6 +38,7 @@ import {
   stringElements,
   topLevelInitializer,
 } from './shared.js';
+import { scanByIdRoutes } from './by-id-routes.js';
 
 // ============================================================
 // THE E2.1 CRITERIA
@@ -298,54 +299,12 @@ export const E2_1: Criterio[] = [
       // La cadena de middlewares vive al principio; el manejador, detrás.
       const ROUTER = /router\.(get|post|patch|put|delete)\(\s*'([^']*)'([\s\S]*?)(?=\nrouter\.|\nexport default)/g;
       const desprotegidas: string[] = [];
-      const unscopedById: string[] = [];
       let revisadas = 0;
-      // Every string literal of the block, in any of the three quotes: SQL is
-      // looked for only inside them, so `entity_id` in a response object does
-      // not count as a scope.
-      const LITERAL = /(['"`])(?:\\[^]|(?!\1)[^\\])*\1/g;
-      // A statement that filters by an id column — the row's own `id` or a
-      // foreign key such as `xml_document_id` — bound to any placeholder. A
-      // natural key such as `bitcoin_txid` is not an id column.
-      const BY_ID = /\bWHERE\b[^]*?\b(?:\w+\.)?(?:\w+_)?id\s*=\s*\$\d+/i;
-      const SCOPE_COLUMN = /\b(?:\w+\.)?(entity_id|tenant_id)\b/;
-      // A scope column named only in an SQL `--` comment filters nothing.
-      const scopesInSql = (literal: string) => SCOPE_COLUMN.test(literal.replace(/--[^\n]*/g, ''));
-
       for (const f of archivos) {
         const texto = sinComentarios(leer(f));
-        // File-local ownership checks: a function taking the request first
-        // whose own SQL carries the scope (bank reconciliation's account and
-        // transaction lookups). Matched by shape, not by name.
-        const scopedHelpers = [...texto.matchAll(/function\s+(\w+)\s*\(\s*req\s*:\s*Request\b([\s\S]*?)\n\}/g)]
-          .filter((h) => [...h[2].matchAll(LITERAL)].some((l) => scopesInSql(l[0])))
-          .map((h) => h[1]);
         for (const m of texto.matchAll(ROUTER)) {
           revisadas += 1;
           const cuerpo = m[3];
-          // #588: the check below only looks at routes that NAME an entity, so
-          // a route that never mentions one was skipped — and that is exactly
-          // the shape of a by-id read that crosses the entity boundary:
-          // `GET /xml-documents/:id` ran `WHERE id = $1` and nothing else. A
-          // route taking an id from its path that never mentions any scope
-          // (header entity, a scope helper or a file-local ownership check,
-          // entity_id or tenant_id in its SQL) and runs an
-          // id-only statement is flagged on its own. A route that scopes
-          // somewhere else in its block is left to the per-route specs: the
-          // re-read after a scoped write (payroll's `/pay-runs/:id/calculate`)
-          // is not a leak. Known blind spots: SQL built outside the block (a
-          // service) and SQL assembled by concatenation are not seen;
-          // `req.entityId` anywhere in the block counts as a scope, even when it
-          // only reaches the response and not the query's parameters.
-          // MNE-001-283 (#96) asks each by-id read to scope its own SQL.
-          const literals = [...cuerpo.matchAll(LITERAL)].map((l) => l[0]);
-          const namesAScope =
-            /req\.entityId|req\.tenantId|entityScope\s*\(|alcance\s*\(|ByIdInScope/.test(cuerpo) ||
-            scopedHelpers.some((h) => new RegExp(`\\b${h}\\s*\\(\\s*req\\b`).test(cuerpo)) ||
-            literals.some(scopesInSql);
-          if (/\/:\w+/.test(m[2]) && !namesAScope && literals.some((l) => BY_ID.test(l))) {
-            unscopedById.push(`${path.basename(f)} ${m[1].toUpperCase()} ${m[2]}`);
-          }
           // La entidad la trae la petición: la cabecera ya resuelta en
           // req.entityId, o la query, o el cuerpo, o el parámetro de ruta.
           const derivaDeLaPeticion =
@@ -406,16 +365,24 @@ export const E2_1: Criterio[] = [
         );
       }
 
-      if (unscopedById.length > 0) {
+      // MNE-001-283: a route whose path carries an id takes its entity from the
+      // ROW, so naming one in the route proves nothing: the SQL that finds the
+      // row has to carry it. `by-id-routes.ts` follows the id into the service.
+      // The floor is the measure of today, for the same reason as the one above.
+      const BY_ID_ROUTES_FLOOR = 60;
+      const byId = scanByIdRoutes();
+      if (byId.reviewed < BY_ID_ROUTES_FLOOR) {
+        return falla(`the scan followed ${byId.reviewed} by-id routes to their SQL and the baseline is ${BY_ID_ROUTES_FLOOR}`);
+      }
+      if (byId.findings.length > 0) {
         return falla(
-          `${unscopedById.length} of ${revisadas} routes read or write a row by the id in their path with no ` +
-            `entity or tenant scope in the SQL: ${unscopedById.slice(0, 6).join(' · ')}. RLS bounds by tenant ` +
-            'only, so a sibling entity of the same tenant is readable by id (#588)'
+          `${byId.findings.length} route(s) with an id in their path do not bound the row by the entity in its SQL: ` +
+            byId.findings.slice(0, 6).map((f) => `${f.route} — ${f.issue}`).join(' · ')
         );
       }
 
       return desprotegidas.length === 0
-        ? ok(`${revisadas} rutas revisadas; todas las que derivan su entidad de la petición montan la guarda`)
+        ? ok(`${revisadas} rutas revisadas; todas las que derivan su entidad de la petición montan la guarda, y las ${byId.reviewed} que llegan a una fila por su id la acotan por entidad en el SQL`)
         : falla(
             `${desprotegidas.length} de ${revisadas} rutas acotan por una entidad de la petición sin ` +
               `montar requireEntityAccess: ${desprotegidas.slice(0, 6).join(' · ')}` +
@@ -456,6 +423,24 @@ export const E2_1: Criterio[] = [
           '}));\n\nexport default router;',
         porque:
           '#588: the scope column named only inside an SQL comment; the statement still filters by id alone and reads the sibling entity document',
+      },
+      {
+        archivo: 'src/services/ap/bill-service.ts',
+        de: 'WHERE b.id = $1 AND b.entity_id = $2`',
+        a: 'WHERE b.id = $1`',
+        porque: 'the route still mounts the guard and hands its entity over, and the service reads the bill by its id alone',
+      },
+      {
+        archivo: 'src/api/rest/routes/customers.ts',
+        de: 'getCustomerById(req.params.id, entityScope(req.tenantId!, req.entityId!))',
+        a: 'getCustomerById(req.params.id, tenantScope(req.tenantId!))',
+        porque: 'the service is bounded and the route hands it the wider axis: every entity of the firm',
+      },
+      {
+        archivo: 'src/services/payroll/common/pay-run-service.ts',
+        de: "WHERE id = $1 AND ${alcance.sql} AND status = 'approved' RETURNING tenant_id",
+        a: "WHERE id = $1 AND tenant_id = $2 AND status = 'approved' RETURNING tenant_id",
+        porque: 'a pay run holds no `entity_id`: bounded by its tenant alone, it is bounded by the wider axis and not by the payroll path',
       },
     ],
   },
@@ -986,7 +971,7 @@ export const E2_1: Criterio[] = [
         return falla('el guardián de URL desapareció: SSRF de libro con las credenciales del servidor');
       }
       const g = codigoDe('src/services/webhooks/url-guard.ts');
-      if (!/a === 169 && b === 254/.test(g) || !/ipPrivada/.test(g)) {
+      if (!/\['169\.254\.0\.0', 16\]/.test(g) || !/if \(isNotPublic\(host/.test(g) || !/isNotPublic\(d\.address\)/.test(g)) {
         return falla('el guardián no conoce los rangos privados o el metadata endpoint');
       }
       const s = codigoDe('src/services/webhooks/webhook-service.ts');
@@ -995,6 +980,9 @@ export const E2_1: Criterio[] = [
       }
       if (!/assertDestinoPublico\(subscription\.url\)/.test(s)) {
         return falla('la entrega ya no resuelve y verifica el destino: un dominio público que apunte adentro se entrega');
+      }
+      if (!/redirect: 'manual'/.test(s)) {
+        return falla('la entrega sigue redirecciones: la dirección verificada deja de ser la que recibe el evento');
       }
       if (!/t=\$\{timestamp\},v1=/.test(s)) {
         return falla('la firma dejó de cubrir el timestamp: el receptor no puede rechazar un replay por firma');

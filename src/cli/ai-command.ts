@@ -23,12 +23,11 @@ import { FLOOR_SOMBRA_ACUERDO, FLOOR_SOMBRA_DIAS, FLOOR_SOMBRA_VEREDICTOS } from
 // ingest); aquí vive lo que el agente ES: qué tan calibrado está lo que
 // reporta, cuánto cuesta, cuánto tarda, cuántas veces tropezó.
 //
-// `ai stats` existe para una decisión concreta: el panel pregunta si
-// ingest_auto_post se enciende, y «medir antes de soltar» exige que la
-// respuesta se apoye en la aprobación por bucket de confianza y el delta
-// confianza-vs-realidad — no en la impresión del último demo. La tabla
-// (stdout) es la calibración; el resumen operativo va a stderr para no
-// ensuciar un pipe.
+// `ai stats` answers how far the confidence the model reports can be trusted:
+// per confidence bucket, what a PERSON approved and the distance between the
+// two. It is not the gate of ingest_auto_post: that one is the shadow history,
+// whose floors the last line prints (MNE-001-293). La tabla (stdout) es la
+// calibración; el resumen operativo va a stderr para no ensuciar un pipe.
 // ============================================================
 
 export interface AiCommandDeps {
@@ -87,6 +86,7 @@ export function registerAiCommand(program: Command, deps: AiCommandDeps): void {
         politica: b.aprobados_politica,
         auto: b.auto_posteados,
         rechazados: b.rechazados,
+        system_rejected: b.system_rejected,
         pendientes: b.pendientes,
         confianza_media: b.confianza_media ?? '—',
         tasa_aprobacion: b.tasa_aprobacion ?? '—',
@@ -105,6 +105,7 @@ export function registerAiCommand(program: Command, deps: AiCommandDeps): void {
             decided: r.decididos,
             policy: r.aprobados_politica,
             auto: r.auto_posteados,
+            system: r.system_rejected,
           })
         );
       }

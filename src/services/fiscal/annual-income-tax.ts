@@ -37,8 +37,10 @@ import {
 // exempt pay of art. 28 fr. XXX. Art. 78-A leaves it out of its limits.
 //
 // The items are the accountant's, with their source, in the append-only table
-// of migration 401, until their engines exist (the deduction of investments
-// of MNE-001-917, the inflation adjustment of MNE-001-920). The pending
+// of migration 419, until this paper reads their engines. Two already exist
+// (`asset book diff`, MNE-001-885, and the updated deduction of investments of
+// `asset tax-schedule export`, MNE-001-917), and reading them is part 2; the
+// inflation adjustment is MNE-001-920 and the exempt pay MNE-001-944. The pending
 // losses are the capture `annual figure record` already keeps for the
 // provisional paper (migration 166), from the previous year's return, until
 // MNE-001-921 keeps them by year of origin. A kind with no capture counts as
@@ -57,7 +59,7 @@ import {
 /** Which figure an item moves, and in which direction. */
 export type ItemEffect = 'adds_income' | 'less_income' | 'adds_deduction' | 'less_deduction' | 'ptu_paid';
 
-/** The persisted kinds of migration 401, each with its effect and the article it reconciles under. Never respell one. */
+/** The persisted kinds of migration 419, each with its effect and the article it reconciles under. Never respell one. */
 export const KINDS = {
   inflation_adjustment_accumulable: { effect: 'adds_income', article: 'LISR 44-46' },
   advances_collected: { effect: 'adds_income', article: 'LISR 17 fr. I' },

@@ -46,6 +46,7 @@ import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirma
 import { translateDomainError } from './entry-command.js';
 import type { Palette } from './palette.js';
 import { registerClosingFx } from './closing-fx-command.js';
+import { registerClosingAttestation } from './closing-attestation-command.js';
 import { t, type MessageParams, type TranslationKey } from '../i18n/index.js';
 import {
   abortedByUser,
@@ -722,6 +723,7 @@ export function registerClosingCommand(program: Command, deps: ClosingCommandDep
         });
 
         const rows = explicacion.renglones.map(paintKeyedRow);
+        const remedy = explicacion.remedy_key ? t(explicacion.remedy_key) : explicacion.remedio;
         if (!legible(opts)) {
           // Los renglones SON las filas — un csv de ofensores con `-o` es el
           // anexo que pide un auditor. El total real viaja en el sobre
@@ -729,11 +731,11 @@ export function registerClosingCommand(program: Command, deps: ClosingCommandDep
           // remedy travels IN each row (#99): as a stderr note only, the csv
           // annex and the json a script reads lost it.
           render(
-            rows.map((r) => ({ ...r, fix_with: explicacion.remedio })),
+            rows.map((r) => ({ ...r, fix_with: remedy })),
             { ...opts, total: explicacion.total }
           );
           if (explicacion.total > 0) {
-            process.stderr.write(deps.palette.dim(`${t('closing.explain.fix_with')} ${explicacion.remedio}\n`));
+            process.stderr.write(deps.palette.dim(`${t('closing.explain.fix_with')} ${remedy}\n`));
           }
           return ExitCode.OK;
         }
@@ -753,7 +755,7 @@ export function registerClosingCommand(program: Command, deps: ClosingCommandDep
           format: 'table',
           total: explicacion.total,
         });
-        out.write(`\n  ${c.dim(t('closing.explain.fix_with'))} ${explicacion.remedio}\n\n`);
+        out.write(`\n  ${c.dim(t('closing.explain.fix_with'))} ${remedy}\n\n`);
         // Explicar es una LENTE, no un veredicto: el código de salida del
         // hallazgo lo da `closing check`; esta hoja sale 0 si pudo mirar.
         return ExitCode.OK;
@@ -881,6 +883,7 @@ export function registerClosingCommand(program: Command, deps: ClosingCommandDep
 
   // ---- closing fx revalue (MNE-001-083, #305) ------------------------
   registerClosingFx(closing, deps, run, ask);
+  registerClosingAttestation(closing, deps, run);
 
   // ---- closing pack ------------------------------------------------
   // `paquete` y no `expediente`: el catálogo publicó `cierre-proceso paquete

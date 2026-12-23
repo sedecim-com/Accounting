@@ -1,5 +1,6 @@
 import type pg from 'pg';
 import { withTransaction } from '../../database/connection.js';
+import { getPolicy } from '../policy/policy-service.js';
 import type { AccountRole } from './cfdi-taxonomy.js';
 
 // ============================================================
@@ -32,6 +33,12 @@ export interface AccountSpec {
    */
   parent?: string;
   description: string;
+  /**
+   * SAT grouping code (c_CodAgrup) the account is born with, only where a
+   * decision names it (MNE-001-1003: 1175, 107.05). The others get theirs
+   * with `account map set`, as the Anexo 24 catalog asks.
+   */
+  groupingCode?: string;
 }
 
 /**
@@ -61,6 +68,16 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
       '(con el REP), no al recibir la factura: sin esta cuenta el acreditamiento del mes se infla.',
   },
   {
+    // MNE-001-909 (#1075). Paid, and not creditable yet: apart from 1130, so
+    // that 1130 is what the month's return credits, and from 1135, which is
+    // VAT not paid. SAT grouping code 119.01, tax still to be paid to the SAT.
+    code: '1137', name: 'IVA Retenido por Acreditar', account_type: 'asset',
+    normal_balance: 'debit', fs_category: 'current_assets', parent: '1100', groupingCode: '119.01',
+    description:
+      'The IVA withheld to vendors on what was paid to them (LIVA art. 1o.-A), creditable in the monthly return ' +
+      'after the one that remitted it (art. 5o. fr. IV). The payment debits it; the determination of the month that credits it empties it.',
+  },
+  {
     code: '1145', name: 'ISR Retenido a Favor', account_type: 'asset',
     normal_balance: 'debit', fs_category: 'current_assets', parent: '1100',
     description:
@@ -73,22 +90,68 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
   {
     code: '1146', name: 'IVA Retenido a Favor', account_type: 'asset',
     normal_balance: 'debit', fs_category: 'current_assets', parent: '1100',
-    description: 'IVA que los clientes retuvieron a la empresa.',
+    description: 'The IVA its customers withheld from the company.',
+  },
+  {
+    // MNE-001-915 (#308). SAT grouping code 113.01. Where the month's IVA
+    // determination leaves a balance in favour, and what a later month's
+    // return credits (LIVA art. 6o.).
+    code: '1131', name: 'IVA a Favor', account_type: 'asset',
+    normal_balance: 'debit', fs_category: 'current_assets', parent: '1100',
+    description:
+      'The IVA balance in favour a month\'s determination leaves (LIVA art. 6o.): the draft of ' +
+      '`filing post --form iva` debits it when the creditable IVA exceeds the IVA charged, and ' +
+      'a later month\'s draft credits it when its return credits that balance.',
+  },
+  {
+    // MNE-001-915 (#308). SAT grouping code 114.01. The provisional ISR paid
+    // in the year (LISR art. 14), apart from 1145, which is ISR others withheld.
+    code: '1147', name: 'Pagos Provisionales de ISR', account_type: 'asset',
+    normal_balance: 'debit', fs_category: 'current_assets', parent: '1100',
+    description:
+      'The ISR paid in the year\'s provisional payments (LISR art. 14), credited against the ' +
+      'annual ISR. Not 1145, which is ISR others withheld from the entity.',
   },
   {
     code: '1150', name: 'Anticipo a Proveedores', account_type: 'asset',
     normal_balance: 'debit', fs_category: 'current_assets', parent: '1100',
-    description: 'Anticipos pagados: es un derecho a recibir el bien o servicio, no un gasto.',
+    description: 'Advances paid: a right to receive the goods or service, not an expense.',
   },
   {
     code: '1160', name: 'Pagos Anticipados', account_type: 'asset',
     normal_balance: 'debit', fs_category: 'current_assets', parent: '1100',
-    description: 'Seguros, rentas y suscripciones que cubren periodos futuros; se devengan mes a mes.',
+    description: 'Insurance, rent and subscriptions that cover future periods; they are expensed month by month.',
   },
   {
     code: '1165', name: 'IEPS Acreditable', account_type: 'asset',
     normal_balance: 'debit', fs_category: 'current_assets', parent: '1100',
-    description: 'Solo para contribuyentes de IEPS; si no lo es, el IEPS es parte del costo.',
+    description: 'IEPS of paid bills, creditable. Only for a taxpayer of the IEPS; for everybody else it is part of the cost.',
+  },
+  {
+    // MNE-001-496 (#694) · Where the IEPS of a received bill waits until it is
+    // paid (LIEPS art. 4o., fr. V), as 1135 holds its VAT. Created only when the
+    // panel's IEPS treatment makes it creditable (`cuentasRequeridasPara`): for
+    // everybody else the IEPS is cost and the account would be dead weight. It
+    // is born with no SAT grouping code; the firm maps it with `account map set`
+    // (119.03).
+    code: '1166', name: 'IEPS Pendiente de Acreditar', account_type: 'asset',
+    normal_balance: 'debit', fs_category: 'current_assets', parent: '1100',
+    description:
+      'IEPS transferred on received bills not yet paid, PUE or PPD. It is creditable once paid: each ' +
+      'payment moves its share to 1165. Only for a taxpayer of the IEPS.',
+  },
+  {
+    // MNE-001-1003 (#1318) · What a third party owes for a received CFDI billed
+    // on its behalf, when a person answers that the third party owes it: the whole CFDI, its IVA included.
+    // Never 1120, whose balance must match the open invoices at the close. The
+    // owner's decision of 21 Dec 2026 seeds it under the SAT grouping code 107.05
+    // (other sundry debtors); an administrator repoints the role with `account role set`.
+    // 1175 and not 1170: tests/integration/g1b-ataque creates its own 1170.
+    code: '1175', name: 'Otros Deudores Diversos', account_type: 'asset',
+    normal_balance: 'debit', fs_category: 'current_assets', parent: '1100', groupingCode: '107.05',
+    description:
+      'What a third party owes for a received CFDI paid on its behalf (ACuentaTerceros node): ' +
+      'the whole amount, its IVA included, which is neither an expense nor creditable IVA of the entity. SAT grouping code 107.05.',
   },
   // ── Liabilities ──
   {
@@ -100,6 +163,17 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
     description:
       'IVA efectivamente cobrado y por tanto causado en el mes. Es el destino del ' +
       '2125 cuando se cobra la factura.',
+  },
+  {
+    // MNE-001-915 (#308). SAT grouping code 213.01. 2120 holds the IVA caused
+    // in the month; once the month is determined, what the return leaves
+    // payable moves here until it is paid on the 17th (LIVA art. 5o.-D).
+    code: '2122', name: 'IVA por Pagar', account_type: 'liability',
+    normal_balance: 'credit', fs_category: 'current_liabilities', parent: '2100',
+    description:
+      'The IVA payable a month\'s determination leaves: the IVA charged less the creditable ' +
+      'IVA, the IVA withheld and the balance in favour credited (LIVA art. 5o.-D). The draft ' +
+      'of `filing post --form iva` credits it; the payment of the return settles it.',
   },
   {
     code: '2125', name: 'IVA Trasladado No Cobrado', account_type: 'liability',
@@ -307,7 +381,7 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
  * accumulable income (LISR art. 16) is the administrator's call, account by
  * account: no default account can say it, and a default mapping would take an
  * account out of the provisional ISR's nominal income without anybody
- * deciding it. `account role set` accepts them; seeding skips them.
+ * deciding it. `account role set` accepts it; seeding skips it.
  */
 export const UNSEEDED_ROLES = ['ingreso_no_acumulable_isr'] as const satisfies readonly AccountRole[];
 
@@ -323,6 +397,8 @@ export const ROLE_MAP: Record<Exclude<AccountRole, (typeof UNSEEDED_ROLES)[numbe
   anticipo_clientes: '2150',
   ingreso_cobrado_por_anticipado: '2158',
   cxc: '1120',
+  // MNE-001-1003: a third party's debt for a CFDI paid on its behalf, apart from the customers' 1120.
+  cxc_terceros: '1175',
   // BAN-1 (#324): a leaf, never 1110 «Caja y Bancos». 1110 is the PARENT of
   // the bank accounts, and a role that posts to a parent leaves that parent
   // with a balance of its own on top of its children's, which every roll-up
@@ -335,6 +411,9 @@ export const ROLE_MAP: Record<Exclude<AccountRole, (typeof UNSEEDED_ROLES)[numbe
   efectivo: '1110',
   iva_trasladado: '2120',
   iva_trasladado_no_cobrado: '2125',
+  // The month's determination (MNE-001-915): payable or in favour.
+  iva_por_pagar: '2122',
+  iva_a_favor: '1131',
   // Purchases, expenses and assets
   gasto: '6100',
   gasto_no_deducible: '6900',
@@ -356,13 +435,18 @@ export const ROLE_MAP: Record<Exclude<AccountRole, (typeof UNSEEDED_ROLES)[numbe
   cxp: '2110',
   iva_acreditable: '1130',
   iva_pendiente_acreditar: '1135',
+  iva_retenido_por_acreditar: '1137',
   // Withholdings
   isr_retenido_por_pagar: '2141',
   iva_retenido_por_pagar: '2142',
   isr_retenido_a_favor: '1145',
   iva_retenido_a_favor: '1146',
+  // The year's provisional ISR payments (MNE-001-915, LISR art. 14).
+  isr_pagos_provisionales: '1147',
   // Other taxes
   ieps_acreditable: '1165',
+  // MNE-001-496: seeded only where the IEPS is creditable (`rolesPara`).
+  ieps_pendiente_acreditar: '1166',
   ieps_por_pagar: '2180',
   ieps_trasladado_no_cobrado: '2181',
   impuestos_locales_gasto: '6100',
@@ -434,11 +518,17 @@ export const NON_POSTING_ROLES: readonly AccountRole[] = ['efectivo'];
 /** Códigos de REQUIRED_ACCOUNTS que sólo existen en una contabilidad mexicana. */
 const CODIGOS_FISCALES_MX = new Set([
   '1130', // IVA Acreditable
+  '1131', // IVA balance in favour (MNE-001-915)
   '1135', // IVA Pendiente de Acreditar
+  '1137', // IVA withheld to vendors, waiting for its remittance (MNE-001-909)
   '1145', // ISR Retenido a Favor
   '1146', // IVA Retenido a Favor
+  '1147', // provisional ISR payments (MNE-001-915)
   '1165', // IEPS Acreditable
+  '1166', // Pending received IEPS (MNE-001-496), and only where it is creditable
+  '1175', // Other sundry debtors (MNE-001-1003): a CFDI paid on a third party's behalf
   '2120', // IVA Trasladado
+  '2122', // IVA payable (MNE-001-915)
   '2125', // IVA Trasladado No Cobrado
   '2141', // ISR Retenido por Enterar
   '2142', // IVA Retenido por Enterar
@@ -459,11 +549,13 @@ const CODIGOS_FISCALES_MX = new Set([
 const ROLES_FISCALES_MX: readonly AccountRole[] = [
   'iva_trasladado_no_cobrado',
   'iva_pendiente_acreditar',
+  'iva_retenido_por_acreditar',
   'isr_retenido_por_pagar',
   'iva_retenido_por_pagar',
   'isr_retenido_a_favor',
   'iva_retenido_a_favor',
   'ieps_acreditable',
+  'ieps_pendiente_acreditar',
   'ieps_por_pagar',
   'ieps_trasladado_no_cobrado',
   'impuestos_locales_gasto',
@@ -484,6 +576,12 @@ const ROLES_FISCALES_MX: readonly AccountRole[] = [
   // The year's income tax of LISR art. 9 and its charge (MNE-001-300).
   'isr_por_pagar',
   'isr_causado_gasto',
+  // A CFDI billed on behalf of a third party (MNE-001-1003): its account carries a SAT grouping code.
+  'cxc_terceros',
+  // The month's IVA determination and the provisional ISR (MNE-001-915).
+  'iva_por_pagar',
+  'iva_a_favor',
+  'isr_pagos_provisionales',
 ];
 
 /** Where the two generic tax roles and the bank role land in a non-Mexican entity. */
@@ -495,11 +593,18 @@ const ROLES_NEUTROS: Partial<Record<AccountRole, string>> = {
   iva_acreditable: '1136',  // Impuesto Acreditable sobre Compras
 };
 
-/** Las cuentas que le tocan a la entidad según lleve o no libros mexicanos. */
-export function cuentasRequeridasPara(esMexicana: boolean): AccountSpec[] {
-  return esMexicana
-    ? REQUIRED_ACCOUNTS
-    : REQUIRED_ACCOUNTS.filter((a) => !CODIGOS_FISCALES_MX.has(a.code));
+/** The role only an entity whose received IEPS is creditable needs, and its account (MNE-001-496). */
+const PENDING_IEPS = { role: 'ieps_pendiente_acreditar', code: '1166' } as const satisfies { role: AccountRole; code: string };
+
+/**
+ * Las cuentas que le tocan a la entidad según lleve o no libros mexicanos.
+ * `creditableIeps` (MNE-001-496): whether the panel says its IEPS is
+ * creditable; without it, 1166 is not one of them.
+ */
+export function cuentasRequeridasPara(esMexicana: boolean, creditableIeps = false): AccountSpec[] {
+  return REQUIRED_ACCOUNTS.filter(
+    (a) => (esMexicana || !CODIGOS_FISCALES_MX.has(a.code)) && (creditableIeps || a.code !== PENDING_IEPS.code)
+  );
 }
 
 /**
@@ -510,8 +615,17 @@ export function cuentasRequeridasPara(esMexicana: boolean): AccountSpec[] {
  * nuevo de la taxonomía. Una segunda lista escrita a mano perdería esa
  * garantía y se desincronizaría en el primer rol que alguien añada.
  */
-export function rolesPara(esMexicana: boolean, purchaseTaxIsCost = false): Partial<Record<AccountRole, string>> {
-  if (esMexicana) return ROLE_MAP;
+export function rolesPara(
+  esMexicana: boolean,
+  purchaseTaxIsCost = false,
+  /** MNE-001-496: with the pending role of a received IEPS, which only a creditable one waits in. */
+  creditableIeps = false
+): Partial<Record<AccountRole, string>> {
+  if (esMexicana) {
+    const roles: Partial<Record<AccountRole, string>> = { ...ROLE_MAP };
+    if (!creditableIeps) delete roles[PENDING_IEPS.role];
+    return roles;
+  }
   const salida: Partial<Record<AccountRole, string>> = {};
   for (const [rol, codigo] of Object.entries(ROLE_MAP) as [AccountRole, string][]) {
     if (ROLES_FISCALES_MX.includes(rol)) continue;
@@ -524,7 +638,7 @@ export function rolesPara(esMexicana: boolean, purchaseTaxIsCost = false): Parti
 export interface SeedResult {
   accountsCreated: string[];
   rolesMapped: number;
-  /** Roles whose account is missing from the chart and could not be mapped. */
+  /** Roles whose account is missing from the chart, or is not one the role can post to, and could not be mapped. */
   unmapped: Array<{ role: string; code: string }>;
 }
 
@@ -537,6 +651,12 @@ export interface SeedResult {
  * missing or may be an account that takes entries; the account is then
  * created at the root. An account that already exists keeps its parent, NULL
  * included: a root left by an older seed cannot be told from a chosen one.
+ *
+ * MNE-001-496: 1166 and its role are seeded only when the panel's IEPS
+ * treatment says the entity's IEPS is creditable, read here so every caller
+ * gets the same answer; and the role is mapped only to a debit-balance asset
+ * that takes entries. A chart that uses 1166 for something else keeps it, and
+ * the role is reported unmapped.
  */
 export async function seedAccountRoles(
   entityId: string,
@@ -550,26 +670,31 @@ export async function seedAccountRoles(
 ): Promise<SeedResult> {
   const esMexicana = options?.esMexicana ?? true;
   const run = async (client: pg.PoolClient): Promise<SeedResult> => {
-    const existing = await client.query<{ code: string; id: string; is_header: boolean }>(
-      'SELECT code, id, is_header FROM accounts WHERE entity_id = $1',
+    const creditableIeps =
+      esMexicana && (await getPolicy({ tenantId, entityId }, 'tratamiento_ieps', client)).value === 'acreditable';
+    const existing = await client.query<{ code: string; id: string; is_header: boolean; holds_debit_asset: boolean }>(
+      `SELECT code, id, is_header,
+              (is_active AND NOT is_header AND account_type = 'asset' AND normal_balance = 'debit') AS holds_debit_asset
+         FROM accounts WHERE entity_id = $1`,
       [entityId]
     );
+    const pendingIepsUnfit = existing.rows.some((r) => r.code === PENDING_IEPS.code && !r.holds_debit_asset);
     const byCode = new Map(existing.rows.map((r) => [r.code, r.id]));
     const headers = new Map(existing.rows.filter((r) => r.is_header).map((r) => [r.code, r.id]));
     const accountsCreated: string[] = [];
 
-    for (const spec of cuentasRequeridasPara(esMexicana)) {
+    for (const spec of cuentasRequeridasPara(esMexicana, creditableIeps)) {
       if (byCode.has(spec.code)) continue;
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO accounts (
            code, name, account_type, normal_balance, fs_category, description,
-           entity_id, allow_manual_entries, is_header, created_by, parent_id
-         ) VALUES ($1,$2,$3,$4,$5,$6,$7,true,false,$8,$9)
+           entity_id, allow_manual_entries, is_header, created_by, parent_id, codigo_agrupador_sat
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,true,false,$8,$9,$10)
          RETURNING id`,
         [
           spec.code, spec.name, spec.account_type, spec.normal_balance,
           spec.fs_category ?? null, spec.description, entityId, createdBy,
-          (spec.parent && headers.get(spec.parent)) ?? null,
+          (spec.parent && headers.get(spec.parent)) ?? null, spec.groupingCode ?? null,
         ]
       );
       byCode.set(spec.code, inserted.rows[0].id);
@@ -578,9 +703,9 @@ export async function seedAccountRoles(
 
     let rolesMapped = 0;
     const unmapped: SeedResult['unmapped'] = [];
-    for (const [role, code] of Object.entries(rolesPara(esMexicana, options?.purchaseTaxIsCost))) {
+    for (const [role, code] of Object.entries(rolesPara(esMexicana, options?.purchaseTaxIsCost, creditableIeps))) {
       const accountId = byCode.get(code);
-      if (!accountId) {
+      if (!accountId || (role === PENDING_IEPS.role && pendingIepsUnfit)) {
         unmapped.push({ role, code });
         continue;
       }

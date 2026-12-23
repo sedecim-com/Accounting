@@ -12,8 +12,10 @@ import {
   listCreditNotes,
   issueCreditNote,
   applyCreditNote,
+  voidCreditNote,
   resolveCreditNote,
 } from '../services/ar/credit-note-service.js';
+import { unapplyCreditNote } from '../services/ar/credit-note-unapply.js';
 import { CREDIT_NOTE_TYPES, CREDIT_NOTE_STATUSES } from '../database/enums.js';
 import type { Palette } from './palette.js';
 import {
@@ -37,6 +39,7 @@ import {
 } from './kernel/index.js';
 import { confirmarConReintento, yesNoPrompt } from './kernel/confirmacion.js';
 import { t } from '../i18n/index.js';
+import { returnNotices } from './inventory-command.js';
 
 // ============================================================
 // mnemosine credit-note · nota-credito
@@ -51,6 +54,15 @@ import { t } from '../i18n/index.js';
 // factura. Y la liga fiscal manda: una nota ligada sólo se aplica a su
 // factura, y una suelta no se aplica a una PPD — el servicio lo explica
 // cuando se intenta.
+//
+// MNE-001-1208: `create --return <line>=<qty>` states the units a return brings
+// back to inventory; `issue` returns them at the cost they left at.
+//
+// MNE-001-1220: `void` undoes a note with nothing applied, whole: its entry,
+// its IVA, its units and its status.
+//
+// MNE-001-1233: `unapply` undoes one application, so an applied note can be
+// applied elsewhere or voided. It posts nothing, as `apply`.
 // ============================================================
 
 export interface CreditNoteCommandDeps {
@@ -100,6 +112,8 @@ const EJEMPLOS = {
 Examples:
   # A return tied to its invoice: with no --tax it takes the invoice's IVA proportion (5000.00 at 16 % -> 800.00).
   mnemosine credit-note create --type devolucion --invoice INV-2026-00042 --amount 5000.00 --memo "Devolucion de 4 piezas"
+  # The same return of merchandise: 4 units of line 1 go back to inventory when the note is issued.
+  mnemosine credit-note create --type devolucion --invoice INV-2026-00042 --amount 5000.00 --return 1=4
   # A discount when the original invoice is not in the system, only its CFDI.
   mnemosine credit-note create --type descuento --customer "Grupo Alameda" --amount 2500.00 --tax 400.00 --relates-to 3F2504E0-4F89-11D3-9A0C-0305E82C3301
 `,
@@ -199,17 +213,18 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
   optionByKey(create, '--tax <amount>', 'help.credit_note.create.option.tax');
   optionByKey(create, '--invoice <ref>', 'help.credit_note.create.option.invoice');
   optionByKey(create, '--customer <ref>', 'help.credit_note.create.option.customer');
+  optionByKey(create, '--return <line=quantity...>', 'help.credit_note.create.option.return');
   optionByKey(create, '--relates-to <uuid>', 'help.credit_note.create.option.relates_to');
   optionByKey(create, '--date <date>', 'help.credit_note.create.option.date');
   optionByKey(create, '--memo <text>', 'help.credit_note.create.option.memo');
   optionByKey(create, '--json', 'help.credit_note.create.option.json');
-  declareRisk(create, { risk: 'escritura', agent: false, writes: 'credit_notes (draft)' });
+  declareRisk(create, { risk: 'escritura', agent: false, writes: 'credit_notes (draft) + credit_note_returns (the units --return states)' });
   create.addHelpText('after', EJEMPLOS.create);
   create.action(
     (
       opts: CommonOpts & {
         type: string; amount: string; tax?: string; invoice?: string;
-        customer?: string; relatesTo?: string; date?: string; memo?: string;
+        customer?: string; relatesTo?: string; date?: string; memo?: string; return?: string[];
       }
     ) =>
       run(async () => {
@@ -221,6 +236,11 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
         if (!opts.invoice && opts.tax === undefined) {
           throw usageError({ key: 'credit_note.create.tax_required' });
         }
+        const returns = (opts.return ?? []).map((spec) => {
+          const m = /^(\d+)=(\S+)$/.exec(spec.trim());
+          if (!m) throw usageError({ key: 'inventory.return.spec_invalid', params: { spec } });
+          return { line: Number(m[1]), quantity: m[2] };
+        });
         const factura = opts.invoice ? await resolveInvoice(ctx.entityId, opts.invoice) : null;
         const cliente = opts.customer ? await resolveCustomer(ctx.entityId, opts.customer) : null;
 
@@ -237,6 +257,7 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
             tax_amount: opts.tax,
             reason: opts.reason ?? null,
             memo: opts.memo ?? null,
+            returns,
           },
           reviewer.userId
         );
@@ -298,6 +319,7 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
             invoice: a.invoice_number,
             applied: a.amount_applied,
             date: day(a.created_at),
+            state: t('ar.credit_note.show.application_state', { live: a.unapplied_on === null ? 'yes' : 'no', date: a.unapplied_on ?? '' }),
           })),
           { format: 'table', numeric: ['applied'] }
         );
@@ -368,7 +390,7 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
   declareRisk(issue, {
     risk: 'irreversible',
     llave: { sinLlave: { key: 'ar.credit_note.retry_reissues' } },
-    writes: 'journal_entries + account_balances + credit_notes.status',
+    writes: 'journal_entries + account_balances + credit_notes.status, inventory_movements (the units the note returns)',
   });
   issue.addHelpText('after', EJEMPLOS.issue);
   issue.action((ref: string, opts: CommonOpts) =>
@@ -402,6 +424,11 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
           entry_number: result.journalEntry?.entry_number ?? null,
           already_posted: result.alreadyPosted,
           dry_run: result.dryRun,
+          ...(result.inventory ? {
+            cost_entry: result.inventory.costEntry,
+            return_lines: result.inventory.lines,
+            inventory_recost: { entries: result.inventory.entries, drafts: result.inventory.drafts },
+          } : {}),
         }], { json: true });
         return;
       }
@@ -417,6 +444,7 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
               : ` · ${t('ar.credit_note.issue.now_credit', { command: 'credit-note apply' })}\n`
           )
       );
+      for (const n of returnNotices(result.inventory)) process.stdout.write(`  ${n}\n`);
     })
   );
 
@@ -504,5 +532,122 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
             p.dim(` · ${t('ar.credit_note.apply.applied_detail', { available: result.disponibleNuevo, status: result.notaStatus })}\n`)
         );
       })
+  );
+
+  // ---- credit-note unapply (MNE-001-1233) --------------------------
+  const unapply = describeCommand(creditNote.command('unapply').alias('desaplicar'), 'help.credit_note.unapply.description');
+  argumentByKey(unapply, '<ref>', 'help.credit_note.unapply.argument.ref');
+  withContext(unapply);
+  optionByKey(unapply, '--invoice <ref>', 'help.credit_note.unapply.option.invoice', { mandatory: true });
+  optionByKey(unapply, '--reason <text>', 'help.credit_note.unapply.option.reason', { mandatory: true });
+  optionByKey(unapply, '--date <date>', 'help.credit_note.unapply.option.date');
+  optionByKey(unapply, '--json', 'help.credit_note.unapply.option.json');
+  // As `receipt unapply`. It only writes the database and --yes answers its question, so a gateway may serve it.
+  declareRisk(unapply, {
+    risk: 'irreversible',
+    agent: false,
+    llave: { innecesaria: t('ar.credit_note.unapply.key_not_needed') },
+    writes: 'credit_note_applications (closure), invoices.amount_due and status, credit_notes.amount_applied and status, audit_log',
+    remote: 'server',
+  });
+  unapply.addHelpText('after', () => `\n${t('help.credit_note.unapply.footer')}\n`);
+  unapply.action((ref: string, opts: CommonOpts & { invoice: string; reason: string; date?: string }) =>
+    run(async () => {
+      const { dryRun } = gateMutation(unapply, opts as unknown as Record<string, unknown>);
+      const ctx = await writeEntityOf(opts);
+      const note = await resolveCreditNote(ctx.entityId, ref);
+      const invoice = await resolveInvoice(ctx.entityId, opts.invoice);
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const act = (rehearse: boolean, date?: string) => unapplyCreditNote(
+        ctx.entityId, note.id, { invoiceId: invoice.id, reason: opts.reason, date }, reviewer.userId, { dryRun: rehearse }
+      );
+      const said = (r: Awaited<ReturnType<typeof act>>) => ({
+        note: r.creditNoteNumber, invoice: r.invoiceNumber, amount: r.amount, date: r.date, dueBefore: r.dueBefore, dueAfter: r.dueAfter,
+        availableBefore: r.availableBefore, availableAfter: r.availableAfter, invoiceStatus: r.invoiceStatus, noteStatus: r.noteStatus,
+      });
+
+      // The rehearsal is the real act, rolled back; the write takes its day, so the two agree at midnight.
+      const preview = await act(true, opts.date);
+      if (!dryRun) await confirmOrAbort(opts, t('ar.credit_note.unapply.confirm', said(preview)));
+      const result = dryRun ? preview : await act(false, preview.date);
+
+      const p = deps.palette;
+      if (opts.json) {
+        render([{
+          credit_note_number: result.creditNoteNumber, invoice: result.invoiceNumber, unapplied: result.amount, date: result.date,
+          due_before: result.dueBefore, due_after: result.dueAfter, invoice_status: result.invoiceStatus,
+          available_before: result.availableBefore, available_after: result.availableAfter, note_status: result.noteStatus,
+          dry_run: dryRun,
+        }], { json: true });
+      } else {
+        process.stdout.write(
+          `${dryRun ? '' : `${p.green('✔')} `}${t('ar.credit_note.unapply.result', { mode: dryRun ? 'dry_run' : 'done', ...said(result) })}\n`
+        );
+      }
+      if (dryRun) process.stderr.write(p.dim(`${t('ap.payment.dry_run')}\n`));
+      if (opts.idempotencyKey) process.stderr.write(p.dim(`  ${t('ar.credit_note.unapply.key_not_needed')}\n`));
+    })
+  );
+
+  // ---- credit-note void (MNE-001-1220) -----------------------------
+  const voidCmd = describeCommand(creditNote.command('void').alias('anular'), 'help.credit_note.void.description');
+  argumentByKey(voidCmd, '<ref>', 'help.credit_note.void.argument.ref');
+  withContext(voidCmd);
+  optionByKey(voidCmd, '--date <date>', 'help.credit_note.void.option.date');
+  optionByKey(voidCmd, '--json', 'help.credit_note.void.option.json');
+  // An undo verb: the kernel adds --reason and gateMutation requires it. It only
+  // writes the database and --yes answers its question, so a gateway may serve it.
+  declareRisk(voidCmd, {
+    risk: 'irreversible',
+    agent: false,
+    llave: { innecesaria: t('ar.credit_note.void.key_not_needed') },
+    writes: 'credit_notes.status, a reversing journal_entry with the IVA it moves, inventory_movements (the units the note returned), audit_log',
+    remote: 'server',
+  });
+  voidCmd.addHelpText('after', () => `\n${t('help.credit_note.void.footer')}\n`);
+  voidCmd.action((ref: string, opts: CommonOpts & { date?: string }) =>
+    run(async () => {
+      const { dryRun, reason } = gateMutation(voidCmd, opts as Record<string, unknown>);
+      const ctx = await writeEntityOf(opts);
+      const note = await resolveCreditNote(ctx.entityId, ref);
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const act = (rehearse: boolean) =>
+        voidCreditNote(ctx.entityId, note.id, { reason: reason ?? '', date: opts.date }, reviewer.userId, { dryRun: rehearse });
+      const mirrorOf = (r: Awaited<ReturnType<typeof act>>) => ({
+        mirror: !r.mirror ? 'none' : r.mirror.posted ? 'posted' : 'standing',
+        entry: r.mirror?.entryNumber ?? '',
+        date: r.mirror?.date ?? '',
+      });
+
+      // The rehearsal is the real act, rolled back: what the service refuses is refused before anyone is asked.
+      const preview = await act(true);
+      if (!dryRun) {
+        await confirmOrAbort(opts, t('ar.credit_note.void.confirm', {
+          number: note.credit_note_number, amount: new Decimal(note.total_amount).toFixed(2), currency: note.currency_code, ...mirrorOf(preview),
+        }));
+      }
+      const result = dryRun ? preview : await act(false);
+
+      const p = deps.palette;
+      if (opts.json) {
+        render([{
+          credit_note_number: result.creditNoteNumber,
+          status: dryRun ? note.status : 'void',
+          mirror_entry: result.mirror?.entryNumber ?? null,
+          mirror_date: result.mirror?.date ?? null,
+          mirror_posted: result.mirror?.posted ?? false,
+          also_posted: result.followUps,
+          dry_run: dryRun,
+        }], { json: true });
+      } else {
+        const line = t('ar.credit_note.void.result', { mode: dryRun ? 'dry_run' : 'done', number: p.bold(result.creditNoteNumber), ...mirrorOf(result) });
+        process.stdout.write(`${dryRun ? '' : `${p.green('✔')} `}${line}\n`);
+        for (const e of result.followUps) {
+          process.stdout.write(`  ${t('ar.credit_note.void.also_posted', { entry: e.entryNumber, date: e.date, amount: e.amount })}\n`);
+        }
+      }
+      if (dryRun) process.stderr.write(p.dim(`${t('ap.payment.dry_run')}\n`));
+      if (opts.idempotencyKey) process.stderr.write(p.dim(`  ${t('ar.credit_note.void.key_not_needed')}\n`));
+    })
   );
 }

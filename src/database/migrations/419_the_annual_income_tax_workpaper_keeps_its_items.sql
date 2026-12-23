@@ -1,5 +1,5 @@
 -- ============================================================
--- 401 · THE ANNUAL INCOME TAX WORKPAPER KEEPS ITS ITEMS (#1422 · MNE-001-850)
+-- 419 · THE ANNUAL INCOME TAX WORKPAPER KEEPS ITS ITEMS (#1422 · MNE-001-850)
 --
 -- LISR art. 9: a legal entity takes its accumulable income less its
 -- authorized deductions less the PTU paid in the year (the utilidad fiscal),
@@ -10,7 +10,7 @@
 -- book depreciation (arts. 31 to 35), the annual inflation adjustment (arts.
 -- 44 to 46), the cost of goods sold of art. 39, advances accumulated when
 -- collected (art. 17 fr. I), and the PTU paid. The accountant captures each
--- one with its source until the engine that computes it exists (the
+-- one with its source until the paper reads the engine that computes it (the
 -- schedules of MNE-001-917 and MNE-001-920, the inventory of MNE-001-884).
 --
 -- ONE ROW PER CAPTURE, KEYED BY THE ENTITY'S FISCAL YEAR AND THE ITEM'S KIND,

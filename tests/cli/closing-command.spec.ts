@@ -187,7 +187,13 @@ describe('registro del comando closing', () => {
     expect(hojas.pack).toContain('paquete');
     // MNE-001-083 (#305) adds the fx group and its one leaf, the closing revaluation.
     expect(hojas.fx).toContain('cambio');
-    expect(Object.keys(hojas).sort()).toEqual(['check', 'explain', 'fx', 'pack', 'preview', 'run']);
+    // MNE-001-869 (#1068) adds the attestation group and its one leaf, the signature a person records.
+    expect(hojas.attestation).toContain('atestacion');
+    expect(Object.keys(hojas).sort()).toEqual(['attestation', 'check', 'explain', 'fx', 'pack', 'preview', 'run']);
+    const attestationLeaves = (closing?.commands.find((c) => c.name() === 'attestation')?.commands ?? []).map(
+      (c) => [c.name(), c.aliases()]
+    );
+    expect(attestationLeaves).toEqual([['record', ['registrar']]]);
     const fxLeaves = (closing?.commands.find((c) => c.name() === 'fx')?.commands ?? []).map((c) => [c.name(), c.aliases()]);
     expect(fxLeaves).toEqual([['revalue', ['revaluar']]]);
 
@@ -421,6 +427,13 @@ describe('closing explain · la lente, no el veredicto', () => {
     expect(r.out).toMatch(/RI-1\s+120\.00\b/);
     expect(r.out).toMatch(/fix with: mnemosine bank reconciling-item assign/);
     expect(r.exitCode, 'el código del hallazgo lo da `closing check`; mirar sale 0').toBe(ExitCode.OK);
+  });
+
+  it('a remedy that travels with its key is rendered from the catalogue (#1373)', async () => {
+    mundo.periodos = [PERIODO];
+    mundo.explicacion = { ...EXPLICACION, remedio: 'not this text', remedy_key: 'accounting.close.remedy.entries_posted' };
+    const r = await correr(['closing', 'explain', 'entries-posted']);
+    expect(r.out).toContain('fix with: mnemosine entry post <entry_number>  (or mnemosine review for the ones pending approval)');
   });
 
   it('limpio, lo dice en prosa en vez de una tabla vacía', async () => {

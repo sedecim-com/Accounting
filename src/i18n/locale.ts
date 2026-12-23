@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { LOCALES, normalizeLocale, type Locale } from '../utils/locale-tags.js';
 import type { Language } from './index.js'; // type only: index.ts imports this file
 
 // ============================================================
@@ -31,15 +32,7 @@ import type { Language } from './index.js'; // type only: index.ts imports this 
 // design decision this forces is written down.
 // ============================================================
 
-/**
- * Los locales que este sistema sabe hablar. DOS por ahora (decisión del dueño
- * D12, 2026-09-07): no es una limitación técnica —el ICU de este Node formatea
- * `ar-EG` en cifras árabes sin ayuda— sino la negativa a publicar un idioma que
- * nadie mantiene. Un tercero es una fila aquí y un archivo de catálogo más.
- */
-export const LOCALES = ['es-MX', 'en-US'] as const;
-
-export type Locale = (typeof LOCALES)[number];
+export { LOCALES, normalizeLocale, type Locale };
 
 /**
  * El último escalón, y NO es el del sistema operativo. Tomar
@@ -66,27 +59,6 @@ export const LOCALE_ENV_VARS = [LOCALE_ENV_VAR, LOCALE_ENV_VAR_ALIAS] as const;
 
 /** La grafía congelada en `FLAG_DICTIONARY` (`src/cli/kernel/flags.ts`). */
 export const LOCALE_FLAG = '--locale';
-
-/**
- * Las grafías que se aceptan, y las que NO.
- *
- * `es` y `en` entran porque son lo que ya está escrito en los archivos de
- * configuración de hoy (la clave `language` del esquema es `'en' | 'es'`) y en
- * los `MNEMOSINE_LANG` de los perfiles: rechazarlas sería romper a todo el que
- * ya lo tenía puesto.
- *
- * `es-ES` y `pt-BR` NO entran, ni siquiera cayendo a su idioma. Quien escribe
- * `es-ES` espera además el formato español —punto de miles, euro— y en este
- * sistema el formato lo fija la jurisdicción de la entidad, así que aceptarla en
- * silencio como `es-MX` sería confirmarle una expectativa que el formateador no
- * va a cumplir. Se avisa y se pasa al siguiente escalón.
- */
-const CANONICAL_BY_TAG = new Map<string, Locale>([
-  ['es', 'es-MX'],
-  ['es-mx', 'es-MX'],
-  ['en', 'en-US'],
-  ['en-us', 'en-US'],
-]);
 
 /** De dónde salió el locale que se está usando. */
 export type LocaleSourceKind =
@@ -135,8 +107,9 @@ export interface LocaleDecision {
  *  (c) RECEIVING THE VALUE ALREADY READ leaves the query where there already
  *      is a connection and a resolved entity, and makes it visible in the
  *      signature that this rung does not come for free: a caller that does not
- *      pass the value does not get it. That no caller passes it yet (#655 will)
- *      is a fact in plain sight, not a promise the resolver pretends to keep.
+ *      pass the value does not get it. The CLI passes the one it keeps next to
+ *      the pin (`cachedEntityLocale`), then the resolved entity's; the agent
+ *      passes its session's (`entityRungOf`) (#655).
  *
  * The code takes (c).
  */
@@ -171,21 +144,6 @@ export interface ResolveLocaleOptions {
 
 function defaultWarning(message: string): void {
   console.warn(message);
-}
-
-/**
- * La ÚNICA validación de un locale en el árbol. Devuelve la grafía canónica o
- * `null` si la etiqueta no es una de las que este sistema habla.
- *
- * Que sea la única importa: el esquema de `mnemosine.config.json` deja la clave
- * `locale` como cadena libre a propósito, para no tener que repetir aquí y allí
- * la tabla de alias y la insensibilidad a mayúsculas. Dos tablas se separan.
- */
-export function normalizeLocale(raw: string | null | undefined): Locale | null {
-  if (typeof raw !== 'string') return null;
-  const tag = raw.trim().toLowerCase();
-  if (tag === '') return null;
-  return CANONICAL_BY_TAG.get(tag) ?? null;
 }
 
 /**

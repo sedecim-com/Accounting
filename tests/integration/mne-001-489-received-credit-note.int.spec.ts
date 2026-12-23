@@ -145,9 +145,17 @@ describe('the note of a PPD bill whose VAT is parked', () => {
     expect(await apReconcile(f.entityId)).toMatchObject({ cuadra: true, partidas: [] });
   }, 90_000);
 
-  it('T10 · run again, the same note returns its entry: one entry, and the balance dropped once', async () => {
+  it('T10 · run again, the note is refused as processed; left in processing, it finds its entry: one entry, and the balance dropped once', async () => {
     const [entry] = await entriesOf(firstNote.uuid);
+    await expect(post(firstNote)).rejects.toMatchObject({ messageKey: { key: 'inbox.process.completed' } });
+    // A run that stopped after the note's entry and before closing the row.
+    await query(
+      `UPDATE pre_registrations SET status = 'processing', journal_entry_id = NULL, updated_at = NOW() - interval '1 hour' WHERE id = $1`,
+      [firstNote.pre.id]
+    );
     expect((await post(firstNote)).journalEntry).toMatchObject({ id: entry.id });
+    expect((await rows(`SELECT status, journal_entry_id FROM pre_registrations WHERE id = $1`, [firstNote.pre.id]))[0])
+      .toEqual({ status: 'completed', journal_entry_id: entry.id });
     expect(await entriesOf(firstNote.uuid)).toHaveLength(1);
     expect(await balanceOf(first.id)).toMatchObject({ due: '6960.0000' });
   });
@@ -318,12 +326,12 @@ describe('what the note reads besides its bill', () => {
     }
   }, 120_000);
 
+  // A paid bill is no refusal any more: MNE-001-898 leaves what the note gives back in the entity's favour, in its own spec.
   it('T6 · a refusal through the door posts nothing and leaves its reason on the pre-registration', async () => {
     const b = await bill();
     const refused: Array<[{ uuid: string; pre: Row }, RegExp]> = [
       [await note(b.uuid, (x) => x.replace(VENDOR_RFC, 'CON850101AB3')), /issued by CON850101AB3, and bill \S+ belongs to vendor SIN060101AB1/],
       [await note(uuidv4().toUpperCase()), /at least one bill of this entity among its related CFDI, and it names 0/],
-      [await note(first.uuid), /Bill \S+ is "paid"/],
     ];
     for (const [n, reason] of refused) {
       await expect(post(n)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });

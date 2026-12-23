@@ -686,7 +686,13 @@ const RESIDUE = {
   efectivo: efectivo({ criterio_definido: false }),
   residuo: { derivado: '138000.0000', real: '73000.0000', importe: '65000.0000', cuadra: false },
   trato: 'nombrado' as const,
-  aviso: 'residue named',
+  aviso: [
+    {
+      key: 'report.cashflow_reconcile.notice.residue' as const,
+      params: { derived: '138000.0000', ledger: '73000.0000', residue: '65000.0000' },
+    },
+    { key: 'report.cashflow_reconcile.notice.blocked' as const },
+  ],
   hallazgos: { blocking: 0, warning: 1 },
   candidatos: [suspect(1), suspect(2)],
   cobertura: { explicado: '50000.0000', sin_explicar: '15000.0000' },
@@ -707,6 +713,10 @@ describe('I8.1 · cashflow reconcile speaks by key (en-US)', () => {
     vi.mocked(amarre.conciliarFlujoDeEfectivo).mockResolvedValue(reconciliation(RESIDUE));
     const r = await correr(['cashflow', 'reconcile', '--period', '2026-07', '--show-candidates']);
     expect(r.err).toContain('2 suspects — this is a LIST OF SUSPECTS, not a verdict');
+    // MNE-001-733: the notice comes from the service as keys, one after another.
+    expect(r.err).toContain(
+      'Residue of 65000.0000, not absorbed in any line. The policy `flujo_efectivo_descuadre` is "bloquear"'
+    );
     expect(r.err).toContain(
       'They explain 50000.0000 of the residue 65000.0000; 15000.0000 remain that none of them explains.'
     );
@@ -749,6 +759,9 @@ describe('I8.1 · cashflow reconcile in es-MX', () => {
     vi.mocked(amarre.conciliarFlujoDeEfectivo).mockResolvedValue(reconciliation(RESIDUE));
     const r = await correr(['cashflow', 'reconcile', '--period', '2026-07', '--show-candidates']);
     expect(r.err).toContain('2 sospechosos — es una LISTA DE SOSPECHOSOS, no un veredicto');
+    expect(r.err).toContain(
+      'Residuo de 65000.0000, sin absorber en ningún renglón. La política `flujo_efectivo_descuadre` está en «bloquear»'
+    );
     expect(r.err).toContain('Explican 50000.0000 del residuo 65000.0000; quedan 15000.0000 que no explica ninguno.');
     expect(r.err).toContain('(criterio «rol», por omisión)');
     expect(r.out).toContain('Residuo (derivado − real)');

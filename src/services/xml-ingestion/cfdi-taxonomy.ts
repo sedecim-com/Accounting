@@ -29,6 +29,15 @@ export type AccountRole =
   // administrator points it at each such revenue account with `account role
   // set`, one qualifier per account. Its reader is provisional-income-tax.ts.
   | 'ingreso_no_acumulable_isr'
+  // What a third party owes for a received CFDI billed on its behalf, when a person
+  // answers that it is owed by that third party (MNE-001-1003). Never the
+  // customers' control account: its balance must match the open invoices, and a
+  // line there with no invoice opens the close's ar-subledger-delta. Mexican books are
+  // seeded with it on 1175, grouping code 107.05 (account-roles-seed.ts); an entity
+  // seeded before gets it from `npm run backfill:account-roles`, and the
+  // administrator repoints it with `account role set`. Unmapped, the inbox holds
+  // the CFDI naming the role.
+  | 'cxc_terceros'
   // VAT owed to the SAT. Under PPD, VAT is TRIGGERED on collection, not on invoicing.
   | 'iva_trasladado' | 'iva_trasladado_no_cobrado'
   // Purchases, expenses and assets
@@ -45,6 +54,9 @@ export type AccountRole =
   | 'devolucion_compras' | 'anticipo_proveedores' | 'cxp'
   // Creditable VAT. Under PPD it is credited when PAYING (with the REP), not on receipt.
   | 'iva_acreditable' | 'iva_pendiente_acreditar'
+  // MNE-001-909: the part of it the entity withheld to the vendor, which is creditable only in the
+  // return after the one that remitted it (LIVA art. 5o. fr. IV). It waits here from the payment on.
+  | 'iva_retenido_por_acreditar'
   // Withholdings: as withholder (liability) or as withheld party (asset in favor)
   | 'isr_retenido_por_pagar' | 'iva_retenido_por_pagar'
   | 'isr_retenido_a_favor' | 'iva_retenido_a_favor'
@@ -52,6 +64,10 @@ export type AccountRole =
   // (LIEPS art. 10): it waits in `ieps_trasladado_no_cobrado` (2181, grouping
   // code 209.02) and each collection moves its share to `ieps_por_pagar` (#699).
   | 'ieps_acreditable' | 'ieps_por_pagar' | 'ieps_trasladado_no_cobrado'
+  // MNE-001-496 (#694): a received IEPS is creditable once paid (LIEPS art. 4o.,
+  // fr. V), PUE or PPD. Until then it waits here (1166, grouping code 119.03),
+  // and each vendor payment moves its share to 1165, the creditable one.
+  | 'ieps_pendiente_acreditar'
   | 'impuestos_locales_gasto' | 'impuestos_locales_por_pagar'
   // Payroll
   | 'sueldos_gasto' | 'sueldos_por_pagar' | 'isr_nomina_por_pagar' | 'imss_por_pagar'
@@ -71,6 +87,12 @@ export type AccountRole =
   | 'provision_ptu' | 'ptu_gasto'
   // The year's current income tax, proposed at close (MNE-001-300).
   | 'isr_por_pagar' | 'isr_causado_gasto'
+  // The month's tax determination (MNE-001-915): what the IVA return leaves
+  // payable or in favour once charged and creditable IVA are settled against
+  // each other (LIVA arts. 5o.-D and 6o.), and the provisional ISR payments of
+  // the year (LISR art. 14). Their reader is `filing post --form iva`
+  // (fiscal/iva-settlement.ts); the payment of either is part 2 of the task.
+  | 'iva_por_pagar' | 'iva_a_favor' | 'isr_pagos_provisionales'
   // Exchange differences
   | 'utilidad_cambiaria' | 'perdida_cambiaria'
   // Tesorería (F05d): lo que cuesta mover el dinero y lo que el dinero produce.
@@ -200,7 +222,7 @@ export const CASES: CfdiCase[] = [
     when: (f) => f.metodoPago === 'PPD',
     posting: [
       { role: 'gasto', side: 'debit', amount: A.subtotalNeto, description: 'Expense/purchase' },
-      { role: 'ieps_acreditable', side: 'debit', amount: A.ieps, description: 'IEPS', omitIfZero: true },
+      { role: 'ieps_pendiente_acreditar', side: 'debit', amount: A.ieps, description: 'IEPS pending crediting (credited on payment)', omitIfZero: true },
       { role: 'impuestos_locales_gasto', side: 'debit', amount: A.localesTras, description: 'Local taxes', omitIfZero: true },
       // As for a PUE (MNE-001-492): the VAT is NOT creditable yet. On an entity off Mexican books no
       // payment releases it, so the classifier posts this line and the one of a PUE to the creditable role (MNE-001-742).
@@ -222,7 +244,7 @@ export const CASES: CfdiCase[] = [
     directions: ['recibido'],
     posting: [
       { role: 'gasto', side: 'debit', amount: A.subtotalNeto, description: 'Expense/purchase' },
-      { role: 'ieps_acreditable', side: 'debit', amount: A.ieps, description: 'IEPS', omitIfZero: true },
+      { role: 'ieps_pendiente_acreditar', side: 'debit', amount: A.ieps, description: 'IEPS pending crediting (credited on payment)', omitIfZero: true },
       { role: 'impuestos_locales_gasto', side: 'debit', amount: A.localesTras, description: 'Local taxes', omitIfZero: true },
       // MNE-001-492: PUE is the issuer's label, not proof of payment (RMF rule
       // 2.7.1.39). The VAT is creditable once paid (LIVA art. 5-III), so it

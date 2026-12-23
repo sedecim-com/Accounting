@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { XMLParser } from 'fast-xml-parser';
 import { query } from '../../database/connection.js';
+import { entityScope } from '../../database/scope.js';
 import { config } from '../../config/index.js';
 import { withCredential } from '../fiscal-credentials/service.js';
+import { liveGrant, type UnattendedOperation } from '../fiscal-credentials/unattended-grants.js';
 import { AUTENTICA_SOAP_ACTION, TIMESTAMP_LIFETIME_MS, buildSignedAutentica } from './ws-security.js';
 
 // ============================================================
@@ -20,16 +22,19 @@ import { AUTENTICA_SOAP_ACTION, TIMESTAMP_LIFETIME_MS, buildSignedAutentica } fr
 // message or disk. A cached token is dropped as soon as the credential that
 // minted it stops being the entity's active one (revoked, replaced or past
 // its valid_to). A cache hit never widens access: an unattended caller gets a
-// cached token only if the credential allows unattended use; otherwise it
-// goes through withCredential, which denies and logs the denial.
+// cached token only if the credential allows unattended use and a person's
+// approval of that operation is live (#441); otherwise it goes through
+// withCredential, which denies and logs the denial.
 // ============================================================
 
 export interface SatAuthContext {
   tenantId: string;
   entityId: string;
   actor: string;
-  /** true = no human present (scheduler). Subject to the credential's policy. */
+  /** true = no human present (scheduler). Subject to the credential's policy and to a live approval of `operation`. */
   unattended: boolean;
+  /** What an unattended run does; without it, an unattended access is denied. */
+  operation?: UnattendedOperation;
   requestId?: string;
 }
 
@@ -92,12 +97,10 @@ async function mayServeCached(ctx: SatAuthContext, cached: CachedToken): Promise
     [ctx.entityId, ctx.tenantId]
   );
   const row = r.rows[0];
-  return (
-    row !== undefined &&
-    row.id === cached.credentialId &&
-    new Date(row.valid_to) > new Date() &&
-    (!ctx.unattended || row.unattended_access)
-  );
+  if (row === undefined || row.id !== cached.credentialId || new Date(row.valid_to) <= new Date()) return false;
+  if (!ctx.unattended) return true;
+  if (!row.unattended_access || !ctx.operation) return false;
+  return (await liveGrant(entityScope(ctx.tenantId, ctx.entityId), ctx.operation))?.credentialId === row.id;
 }
 
 /** Third-party text bound for an error message: no control characters, bounded. */
@@ -156,9 +159,9 @@ export async function authenticateWithSat(ctx: SatAuthContext, deps: SatAuthDeps
     tokenCache.delete(key);
   }
 
-  // Keyed by the unattended flag too: an unattended caller never rides on an
-  // attended caller's pass through the credential policy.
-  const flightKey = `${key}:${ctx.unattended ? 'unattended' : 'attended'}`;
+  // Keyed by the unattended flag and its operation too: an unattended caller
+  // never rides on another caller's pass through the credential policy.
+  const flightKey = `${key}:${ctx.unattended ? `unattended:${ctx.operation ?? ''}` : 'attended'}`;
   const pending = inFlight.get(flightKey);
   if (pending) return pending;
   const flight = signAndAuthenticate(ctx, deps, now).finally(() => inFlight.delete(flightKey));
@@ -173,7 +176,7 @@ async function signAndAuthenticate(ctx: SatAuthContext, deps: SatAuthDeps, now: 
   const token = await withCredential(
     ctx.entityId,
     ctx.tenantId,
-    { purpose: 'sat_auth', actor: ctx.actor, unattended: ctx.unattended, requestId: ctx.requestId },
+    { purpose: 'sat_auth', actor: ctx.actor, unattended: ctx.unattended, operation: ctx.operation, requestId: ctx.requestId },
     async (material, row) => {
       credentialId = row.id;
       const created = now();

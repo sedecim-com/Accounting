@@ -5,27 +5,38 @@ import { registrarAuditoria } from '../audit/audit-log.js';
 import { createJournalEntry, attestEntryAsync, reverseWithinTransaction } from './posting.js';
 import { runLedgerChecks } from './ledger-checks.js';
 import { listPaymentsAwaitingRep, watchedAtClose } from './rep-expected.js';
+import { FIXED_ASSET_ACCOUNT_SQL } from '../xml-ingestion/expense-line-account.js';
 import { checkMappingCoverageDetallada } from './account-service.js';
 import { arReconcile } from '../ar/ar-controls.js';
 import { apReconcile } from '../ap/ap-controls.js';
+import { reconcileInventory, type InventoryReconciliation } from '../inventory/reconcile.js';
 import { censusGapPolicy, gapsOf, reconcileCensus, severityOfCensusGap, type CensusReconciliation, type Direction } from '../sat-census/reconcile.js';
 import { entityScope } from '../../database/scope.js';
 import { censusWithholdingLayout, describeWithholdingPlan, needsSync } from './withholding-accounts.js';
+import { censusRiskPremiumOfNextPeriod, riskPremiumCommand } from '../payroll/mx/risk-premium-of-next-period.js';
 import {
   deferredRevenueBacking,
   revisionDeAmortizacionAlCierre,
   type DeferredRevenueBacking,
   type RevisionDeCierre,
 } from '../accruals/prepaid-service.js';
-import { LIVE_ROW, assetsOutOfUseNote, metodoDeLaBase, unitsOfProductionNote, type BaseDepreciacion } from '../assets/depreciation.js';
+import {
+  LIVE_ROW, NAMED_IN_NOTE, assetsOutOfUseNote, metodoDeLaBase, unitsOfProductionNote, type BaseDepreciacion,
+} from '../assets/depreciation.js';
 import { queryAccumulatedBalances } from '../reporting/report-service.js';
+import { reconcileAssetRegister, type RegisterTie } from '../assets/asset-reconcile.js';
 import { DEFAULT_FUNCTIONAL_CURRENCY, atMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
 import { functionalCurrencyOf } from './moneda-origen.js';
 import { unrevaluedBalancesAtClose, type UnrevaluedBalance } from './fx-revaluation.js';
 import { planMonthlyProvisions, type ProvisionPlan } from '../accruals/provisions-run.js';
 import { BENEFIT_PAYMENT_POLICY } from '../payroll/common/benefit-payment.js';
-import { AccountingError, NotFoundError } from '../../utils/errors.js';
+import { inventoryWithoutOutflow, type InventoryWithoutOutflow } from '../inventory/year-end-count-link.js';
+import { missingYearCloseAttestations, SOURCE_OF_ATTESTATION, type YearCloseAttestationKind } from './year-close-attestations.js';
+import { sqlFiscalJurisdiction } from '../jurisdiction/jurisdiction.js';
+import { AccountingError, NotFoundError, textIn, type KeyedText } from '../../utils/errors.js';
+import type { Language, TranslationKey } from '../../i18n/index.js';
 import { logger } from '../../utils/logger.js';
+import { toCalendarDate } from '../../utils/calendar-date.js';
 import { DepreciationMethod, FiscalPeriodStatus } from '../../types/index.js';
 import type { FiscalPeriod, FixedAsset, JournalEntry, JournalEntryType } from '../../types/index.js';
 
@@ -87,9 +98,15 @@ export const CLOSE_CHECK_CODES = [
   'sat-agrupador-missing',
   'ar-subledger-delta',
   'ap-subledger-delta',
+  'inventory-subledger-delta',
+  'asset-register-delta',
   'withholding-accounts-layout',
+  'risk-premium-missing',
   'sat-census-missing',
   'year-months-sealed',
+  'year-months-revalued-accrued',
+  'year-attestations-signed',
+  'inventory-outflow-recorded',
 ] as const;
 export type CloseCheckCode = (typeof CLOSE_CHECK_CODES)[number];
 
@@ -118,12 +135,51 @@ export const CLOSE_CHECK_ITEMS: Readonly<Record<CloseCheckCode, string>> = {
   'sat-agrupador-missing': 'Accounts with movement have their SAT grouping code',
   'ar-subledger-delta': 'Receivables subledger agrees with its control account',
   'ap-subledger-delta': 'Payables subledger agrees with its control account',
+  'inventory-subledger-delta': 'Inventory subledger agrees with its control account',
+  'asset-register-delta': 'Fixed-asset register agrees with its control accounts',
   'withholding-accounts-layout': 'Withholding roles follow the withholding accounts layout',
+  'risk-premium-missing': 'The next pay period has its work-risk premium recorded',
   'sat-census-missing': 'Every CFDI the SAT lists for the period is in the books',
   'year-months-sealed': 'Every other period of the fiscal year is hard-closed',
+  'year-months-revalued-accrued': 'Every month of the fiscal year has its revaluation and its benefit accrual',
+  'year-attestations-signed': 'Going concern, subsequent events and inflationary environment attested',
+  'inventory-outflow-recorded': 'Inventory purchased in the fiscal year has a cost of sales',
 };
 
 export type CloseCheckSeverity = 'blocking' | 'warning';
+
+/**
+ * MNE-001-796 · One part of what a box found. A key where the finding can
+ * refuse the close, so that the refusal reads in its reader's language; prose
+ * where it only warns, or where another service wrote it.
+ */
+export type ClosePart = string | KeyedText;
+
+/** The boxes whose finding opens with their title, and the key of that title. */
+const BOX_TITLES = {
+  'prepaid-amortized': 'accounting.close.box.prepaid_amortized',
+  'deferred-revenue-recognized': 'accounting.close.box.deferred_revenue_recognized',
+  'benefits-accrued': 'accounting.close.box.benefits_accrued',
+  'fx-revalued': 'accounting.close.box.fx_revalued',
+  'ar-subledger-delta': 'accounting.close.box.ar_subledger_delta',
+  'ap-subledger-delta': 'accounting.close.box.ap_subledger_delta',
+  'sat-census-missing': 'accounting.close.box.sat_census_missing',
+  'year-months-revalued-accrued': 'accounting.close.box.year_months_revalued_accrued',
+  'year-attestations-signed': 'accounting.close.box.year_attestations_signed',
+} as const satisfies Partial<Record<CloseCheckCode, TranslationKey>>;
+
+/** «Title: part; part», the finding of a box that opens with its title. */
+export function boxFinding(code: keyof typeof BOX_TITLES, parts: readonly ClosePart[]): KeyedText {
+  return {
+    key: 'accounting.close.finding.box',
+    lists: { title: { join: '', items: [{ key: BOX_TITLES[code] }] }, parts: { join: '; ', items: parts } },
+  };
+}
+
+/** The parts as the box keeps them: the checklist is stored with the period, so it stays in English. */
+function boxDetails(parts: readonly ClosePart[]): string | undefined {
+  return parts.length > 0 ? parts.map((part) => textIn(part, 'en')).join('; ') : undefined;
+}
 
 /**
  * Qué peso tiene una línea de banco sin explicar al cierre, según el panel.
@@ -238,21 +294,26 @@ export function bankReconciledBox(
  * entity with nothing in a foreign currency sees it green.
  */
 export function fxRevaluedBox(unrevalued: readonly UnrevaluedBalance[], policyValue: string, periodEnd: string): PeriodCloseChecklistItem {
-  const named = unrevalued
-    .slice(0, NAMED_IN_A_BOX)
-    .map((b) => `${b.accountCode} ${b.currency} ${b.foreignBalance} (book ${b.bookBalance}, ${b.rate ? `rate ${b.rate}` : 'no closing rate'})`)
-    .join('; ');
-  const more = unrevalued.length > NAMED_IN_A_BOX ? ` (+${unrevalued.length - NAMED_IN_A_BOX})` : '';
   return {
     codigo: 'fx-revalued',
     item: CLOSE_CHECK_ITEMS['fx-revalued'],
     is_complete: unrevalued.length === 0,
     severity: severityOfMissingCloseStep('fx_revaluation_missing_at_close', policyValue),
-    details:
-      unrevalued.length > 0
-        ? `${unrevalued.length} foreign-currency balance(s) at ${periodEnd} with no revaluation run: ${named}${more} (closing fx revalue)`
-        : undefined,
+    details: boxDetails(fxRevaluedParts(unrevalued, periodEnd)),
   };
+}
+
+export function fxRevaluedParts(unrevalued: readonly UnrevaluedBalance[], periodEnd: string): ClosePart[] {
+  if (unrevalued.length === 0) return [];
+  const balances = unrevalued.slice(0, NAMED_IN_A_BOX).map((b): KeyedText => ({
+    key: 'accounting.close.part.fx_balance',
+    params: { account: b.accountCode, currency: b.currency, amount: b.foreignBalance, book: b.bookBalance, rate: b.rate || 'none' },
+  }));
+  return [{
+    key: 'accounting.close.part.fx_not_revalued',
+    params: { count: unrevalued.length, date: periodEnd, more: Math.max(0, unrevalued.length - NAMED_IN_A_BOX) },
+    lists: { balances: { join: '; ', items: balances } },
+  }];
 }
 
 /**
@@ -279,21 +340,32 @@ export function benefitsAccruedBox(
       details: 'the firm expenses these benefits when paid (benefit_payment_against_provision = expense_on_payment): nothing accrues',
     };
   }
-  const details = [
-    plan.rows.length > 0
-      ? `${plan.rows.length} employee(s) still to accrue in ${plan.periodo.nombre}, ${plan.total} in all (payroll accrue)`
-      : null,
-    plan.errors.length > 0
-      ? `${plan.errors.length} employee(s) whose record stops the accrual: ${plan.errors.slice(0, NAMED_IN_A_BOX).join('; ')}`
-      : null,
-  ].filter((d): d is string => d !== null);
+  const parts = benefitsAccruedParts(plan);
   return {
     codigo: 'benefits-accrued',
     item: CLOSE_CHECK_ITEMS['benefits-accrued'],
-    is_complete: details.length === 0,
+    is_complete: parts.length === 0,
     severity,
-    details: details.length > 0 ? details.join('; ') : undefined,
+    details: boxDetails(parts),
   };
+}
+
+/** `errors` are the accrual plan's own sentences, and travel as it wrote them. */
+export function benefitsAccruedParts(plan: Pick<ProvisionPlan, 'rows' | 'errors' | 'total' | 'periodo'> | null): ClosePart[] {
+  const parts: ClosePart[] = [];
+  if (plan && plan.rows.length > 0) {
+    parts.push({
+      key: 'accounting.close.part.benefits_to_accrue',
+      params: { count: plan.rows.length, period: plan.periodo.nombre, total: plan.total },
+    });
+  }
+  if (plan && plan.errors.length > 0) {
+    parts.push({
+      key: 'accounting.close.part.benefits_stopped',
+      params: { count: plan.errors.length, errors: plan.errors.slice(0, NAMED_IN_A_BOX).join('; ') },
+    });
+  }
+  return parts;
 }
 
 export interface PeriodCloseChecklistItem {
@@ -376,22 +448,31 @@ export function casillaDelAgrupador(
  * The box weighs as its heaviest direction, per `census_missing_at_close`.
  */
 export function censusBox(rec: CensusReconciliation, policyValue: string): PeriodCloseChecklistItem {
-  const directions: Direction[] = ['issued', 'received'];
-  const notLoaded = directions.filter((d) => !rec.covered[d]);
-  const gaps = directions.map((d) => ({ d, n: gapsOf(rec, d) })).filter((g) => g.n > 0);
+  const gaps = censusGaps(rec);
   const severity: CloseCheckSeverity = gaps.some((g) => severityOfCensusGap(policyValue, g.d) === 'blocking')
     ? 'blocking' : 'warning';
-  const parts = [
-    ...gaps.map((g) => `${g.n} ${g.d} CFDI the SAT lists or cancelled are not in the books`),
-    ...notLoaded.map((d) => `no SAT census loaded for ${d} CFDI in the period: completeness cannot be claimed`),
-  ];
+  const parts = censusParts(rec);
   return {
     codigo: 'sat-census-missing',
     item: CLOSE_CHECK_ITEMS['sat-census-missing'],
     is_complete: parts.length === 0,
     severity,
-    details: parts.length > 0 ? parts.join('; ') : undefined,
+    details: boxDetails(parts),
   };
+}
+
+const CENSUS_DIRECTIONS: readonly Direction[] = ['issued', 'received'];
+
+const censusGaps = (rec: CensusReconciliation): Array<{ d: Direction; n: number }> =>
+  CENSUS_DIRECTIONS.map((d) => ({ d, n: gapsOf(rec, d) })).filter((g) => g.n > 0);
+
+export function censusParts(rec: CensusReconciliation): ClosePart[] {
+  return [
+    ...censusGaps(rec).map((g): KeyedText => ({ key: 'accounting.close.part.census_gap', params: { count: g.n, direction: g.d } })),
+    ...CENSUS_DIRECTIONS.filter((d) => !rec.covered[d]).map(
+      (d): KeyedText => ({ key: 'accounting.close.part.census_not_loaded', params: { direction: d } })
+    ),
+  ];
 }
 
 /** A period of a fiscal year that still takes entries: not 'hard_close', not 'locked'. */
@@ -470,6 +551,143 @@ export function yearMonthsSealedBox(
   };
 }
 
+/**
+ * MNE-001-869 (#1068). What `year_seal_attestations` answers. Only the
+ * literal 'warn' lets the year be sealed without the three signatures; any
+ * other value falls on the default, which requires them, and says so.
+ */
+export function yearSealNeedsAttestations(policyValue: string): boolean {
+  if (policyValue === 'warn') return false;
+  if (policyValue !== 'require') avisarValorDesconocido('year_seal_attestations', policyValue, 'require');
+  return true;
+}
+
+/**
+ * MNE-001-869. The box of a fiscal year's last period: red while a kind of
+ * attestation has no signature for the year. It blocks only at the seal (the
+ * period in soft_close), as `yearMonthsSealedBox`: the soft close sweeps
+ * nothing, and the signatures come after the statements are drawn up.
+ */
+export function yearAttestationsBox(
+  missing: readonly YearCloseAttestationKind[],
+  policyValue: string,
+  periodStatus: string
+): PeriodCloseChecklistItem {
+  const required = yearSealNeedsAttestations(policyValue);
+  return {
+    codigo: 'year-attestations-signed',
+    item: CLOSE_CHECK_ITEMS['year-attestations-signed'],
+    is_complete: missing.length === 0,
+    severity: required && periodStatus === 'soft_close' ? 'blocking' : 'warning',
+    details: boxDetails(yearAttestationsParts(missing)),
+  };
+}
+
+export function yearAttestationsParts(missing: readonly YearCloseAttestationKind[]): ClosePart[] {
+  if (missing.length === 0) return [];
+  const kinds = missing.map((k) => `${k} (${SOURCE_OF_ATTESTATION[k]})`).join(', ');
+  return [{ key: 'accounting.close.part.attestations_unsigned', params: { kinds } }];
+}
+
+/**
+ * MNE-001-884 (#1464). The box of a fiscal year's last period: red while the
+ * inventory account took purchases in the year and nothing left it, so the
+ * year's cost of sales is short by what was sold. Always a warning: a year
+ * that bought and sold nothing looks the same, and only a person knows.
+ */
+export function inventoryOutflowBox(found: InventoryWithoutOutflow | null): PeriodCloseChecklistItem {
+  return {
+    codigo: 'inventory-outflow-recorded',
+    item: CLOSE_CHECK_ITEMS['inventory-outflow-recorded'],
+    is_complete: found === null,
+    severity: 'warning',
+    details: found
+      ? `${found.account} was charged ${found.debits} in the fiscal year and credited nothing: no cost of sales was posted for it ` +
+        '(annual inventory close --year <year> --counted <amount> --source <text>)'
+      : undefined,
+  };
+}
+
+/** MNE-001-869. A month of the year and what of its close it lacks. */
+export interface MonthGap {
+  period_name: string;
+  revaluation: boolean;
+  accrual: boolean;
+}
+
+/**
+ * MNE-001-869. The box of a fiscal year's last period: red while another
+ * regular month of the year lacks its revaluation (NIF B-15) or its benefit
+ * accrual (NIF D-3). Each half weighs as the month's own key says
+ * (`fx_revaluation_missing_at_close`, `benefit_accrual_missing_at_close`), and
+ * only at the seal, as `yearAttestationsBox`.
+ */
+export function yearMonthsRevaluedAccruedBox(
+  gaps: readonly MonthGap[],
+  policies: { fx: string; benefits: string },
+  periodStatus: string
+): PeriodCloseChecklistItem {
+  const blocks =
+    (gaps.some((g) => g.revaluation) && severityOfMissingCloseStep('fx_revaluation_missing_at_close', policies.fx) === 'blocking') ||
+    (gaps.some((g) => g.accrual) && severityOfMissingCloseStep('benefit_accrual_missing_at_close', policies.benefits) === 'blocking');
+  return {
+    codigo: 'year-months-revalued-accrued',
+    item: CLOSE_CHECK_ITEMS['year-months-revalued-accrued'],
+    is_complete: gaps.length === 0,
+    severity: blocks && periodStatus === 'soft_close' ? 'blocking' : 'warning',
+    details: boxDetails(yearMonthsRevaluedAccruedParts(gaps)),
+  };
+}
+
+export function yearMonthsRevaluedAccruedParts(gaps: readonly MonthGap[]): ClosePart[] {
+  if (gaps.length === 0) return [];
+  const months = gaps.map((g): KeyedText => ({
+    key: 'accounting.close.part.year_month_gap',
+    params: { period: g.period_name, lacks: g.revaluation && g.accrual ? 'both' : g.revaluation ? 'revaluation' : 'accrual' },
+  }));
+  return [{ key: 'accounting.close.part.year_months_without', lists: { months: { join: '; ', items: months } } }];
+}
+
+/**
+ * MNE-001-869. The other regular months of the fiscal year that `periodId`
+ * closes, each with what it lacks. The revaluation is read live for every
+ * month (a run of the month is live, or no foreign balance stands off its
+ * closing rate). The accrual is read live for a month that can still take
+ * it; for a sealed one, from the checklist its seal kept (a month sealed
+ * before that box existed is not named: nothing says what it lacked).
+ */
+export async function yearMonthGaps(
+  ctx: { tenantId: string; entityId: string },
+  periodId: string,
+  accrues: boolean,
+  client?: pg.PoolClient
+): Promise<MonthGap[]> {
+  const sql = `
+    SELECT p.id, p.period_name, to_char(p.end_date, 'YYYY-MM-DD') AS end_date, p.status,
+           (SELECT (b->>'is_complete')::boolean FROM jsonb_array_elements(
+              CASE WHEN jsonb_typeof(p.close_checklist) = 'array' THEN p.close_checklist ELSE '[]'::jsonb END) b
+             WHERE b->>'codigo' = 'benefits-accrued' LIMIT 1) AS accrued_at_seal
+      FROM fiscal_periods last
+      JOIN fiscal_periods p
+        ON p.entity_id = last.entity_id AND p.fiscal_year_id = last.fiscal_year_id AND p.id <> last.id
+     WHERE last.id = $2 AND last.entity_id = $1 AND p.period_type = 'regular'
+     ORDER BY p.period_number`;
+  type Month = { id: string; period_name: string; end_date: string; status: string; accrued_at_seal: boolean | null };
+  const months = (client ? await client.query<Month>(sql, [ctx.entityId, periodId]) : await query<Month>(sql, [ctx.entityId, periodId])).rows;
+  const gaps: MonthGap[] = [];
+  for (const m of months) {
+    const revaluation = (await unrevaluedBalancesAtClose(ctx, { id: m.id, end: m.end_date }, client)).length > 0;
+    let accrual = false;
+    if (accrues && ['hard_close', 'locked'].includes(m.status)) accrual = m.accrued_at_seal === false;
+    else if (accrues) {
+      const plan = await planMonthlyProvisions(ctx.entityId, m.id);
+      accrual = plan.rows.length > 0 || plan.errors.length > 0;
+    }
+    if (revaluation || accrual) gaps.push({ period_name: m.period_name, revaluation, accrual });
+  }
+  return gaps;
+}
+
 type ChecklistQuery = <T extends Record<string, unknown>>(
   sql: string,
   params: unknown[]
@@ -502,10 +720,7 @@ export async function fixedAssetBalanceWithoutRegister(
     `SELECT a.id
        FROM accounts a
       WHERE a.entity_id = $1
-        AND a.account_type = 'asset'
-        AND (a.account_subtype = 'fixed_asset'
-             OR a.id IN (SELECT ac.default_asset_account_id FROM asset_categories ac
-                          WHERE ac.entity_id = $1))`,
+        AND ${FIXED_ASSET_ACCOUNT_SQL}`,
     [entityId]
   );
   if (accounts.rows.length === 0) return null;
@@ -641,24 +856,25 @@ export interface SubledgerSide {
  * command uses (`ar reconcile`, `ap reconcile`), so the close and the
  * command can never disagree about the figure.
  *
- * NOTE: both sides are read as of TODAY, not as of the period end. The
- * subledger cannot be rebuilt at a past date (`amount_due` is today's
- * balance; see `arReconcile` and `apReconcile`), and pairing today's
- * subledger with a ledger cut at the period end would invent a delta for
- * every document settled after the cut. A delta today means the subledger
- * is out of step with its control right now, and sealing any month on top
- * of that is what #98 forbids.
+ * MNE-001-650 (#596): the close passes its period's last day, and both sides
+ * are read at the end of it: the ledger cut at that day, and what each
+ * document owed that day (the dated aging's definitions). A document settled
+ * after the period end was still owed at it and leaves no delta, and a hand
+ * entry on the control in a later month is that month's finding, not this
+ * one's. A check that blocks the close of a month reads the end of that month.
+ * Without `asOf`, both sides are today's, as `ar reconcile` reads undated.
  */
 export async function readSubledgerSide(
   entityId: string,
-  code: SubledgerCode
+  code: SubledgerCode,
+  asOf?: string
 ): Promise<SubledgerSide | null> {
   try {
     if (code === 'ar-subledger-delta') {
-      const r = await arReconcile(entityId);
+      const r = await arReconcile(entityId, asOf === undefined ? {} : { asOf });
       return { control: r.control_balance, subledger: r.subledger_net, delta: r.delta, balanced: r.balanced };
     }
-    const r = await apReconcile(entityId);
+    const r = await apReconcile(entityId, asOf === undefined ? {} : { asOf });
     // `apReconcile` reports `subledger − ledger`; the close speaks `control − subledger`.
     return { control: r.mayor, subledger: r.subdiario, delta: new Decimal(r.diferencia).negated().toFixed(2), balanced: r.cuadra };
   } catch (err) {
@@ -684,8 +900,13 @@ export function prepaidAmortizedCheck(review: RevisionDeCierre): PeriodCloseChec
     item: CLOSE_CHECK_ITEMS['prepaid-amortized'],
     is_complete: pending === 0,
     severity: severityOfMissingAccrual(review.reaccion),
-    details: pending > 0 ? `${pending} prepaid schedule(s) not amortized in ${review.periodo} (prepaid run)` : undefined,
+    details: boxDetails(prepaidAmortizedParts(review)),
   };
+}
+
+export function prepaidAmortizedParts(review: RevisionDeCierre): ClosePart[] {
+  const count = review.pendientes.length;
+  return count > 0 ? [{ key: 'accounting.close.part.prepaid_pending', params: { count, period: review.periodo } }] : [];
 }
 
 /**
@@ -704,23 +925,38 @@ export function deferredRevenueCheck(
 ): PeriodCloseChecklistItem {
   const pending = review.pendientes.length;
   const apart = backing.filter((b) => !new Decimal(b.ledger).equals(b.scheduled));
-  const details = [
-    pending > 0 ? `${pending} deferred-revenue schedule(s) not recognized in ${review.periodo} (deferred-revenue run)` : null,
-    ...apart.map(
-      (b) =>
-        `${codeOf(b.accountId)}: ${new Decimal(b.ledger).toFixed(4)} in the ledger, ${new Decimal(b.scheduled).toFixed(4)} ` +
-        `scheduled (${new Decimal(b.ledger).minus(b.scheduled).toFixed(4)} apart)`
-    ),
-  ].filter((d): d is string => d !== null);
+  const parts = deferredRevenueParts(review, backing, codeOf);
   return {
     codigo: 'deferred-revenue-recognized',
     item: CLOSE_CHECK_ITEMS['deferred-revenue-recognized'],
-    is_complete: details.length === 0,
+    is_complete: parts.length === 0,
     // Like the prepaid box, green still says with what weight it watches; a
     // balance apart from its schedules, alone, only warns.
     severity: pending === 0 && apart.length > 0 ? 'warning' : severityOfMissingAccrual(review.reaccion),
-    details: details.length > 0 ? details.join('; ') : undefined,
+    details: boxDetails(parts),
   };
+}
+
+export function deferredRevenueParts(
+  review: RevisionDeCierre,
+  backing: readonly DeferredRevenueBacking[],
+  codeOf: (accountId: string) => string = (id) => id
+): ClosePart[] {
+  const count = review.pendientes.length;
+  const pending: ClosePart[] =
+    count > 0 ? [{ key: 'accounting.close.part.deferred_pending', params: { count, period: review.periodo } }] : [];
+  const apart = backing
+    .filter((b) => !new Decimal(b.ledger).equals(b.scheduled))
+    .map((b): KeyedText => ({
+      key: 'accounting.close.part.deferred_apart',
+      params: {
+        account: codeOf(b.accountId),
+        ledger: new Decimal(b.ledger).toFixed(4),
+        scheduled: new Decimal(b.scheduled).toFixed(4),
+        apart: new Decimal(b.ledger).minus(b.scheduled).toFixed(4),
+      },
+    }));
+  return [...pending, ...apart];
 }
 
 /**
@@ -731,24 +967,98 @@ export function deferredRevenueCheck(
  * warning instead of a vacuous green.
  */
 export function subledgerDeltaCheck(code: SubledgerCode, side: SubledgerSide | null): PeriodCloseChecklistItem {
-  const command = code === 'ar-subledger-delta' ? 'ar reconcile' : 'ap reconcile';
-  if (side === null) {
-    return {
-      codigo: code,
-      item: CLOSE_CHECK_ITEMS[code],
-      is_complete: false,
-      severity: 'warning',
-      details: `no control account mapped (role ${code === 'ar-subledger-delta' ? 'cxc' : 'cxp'}): could not reconcile`,
-    };
-  }
   return {
     codigo: code,
     item: CLOSE_CHECK_ITEMS[code],
-    is_complete: side.balanced,
-    severity: 'blocking',
-    details: side.balanced
-      ? undefined
-      : `control ${side.control} vs subledger ${side.subledger} · delta ${side.delta} (${command} lists the causes)`,
+    is_complete: side !== null && side.balanced,
+    severity: side === null ? 'warning' : 'blocking',
+    details: boxDetails(subledgerDeltaParts(code, side)),
+  };
+}
+
+export function subledgerDeltaParts(code: SubledgerCode, side: SubledgerSide | null): ClosePart[] {
+  const receivables = code === 'ar-subledger-delta';
+  // Prose: with no control account the box only warns.
+  if (side === null) return [`no control account mapped (role ${receivables ? 'cxc' : 'cxp'}): could not reconcile`];
+  if (side.balanced) return [];
+  return [{
+    key: 'accounting.close.part.subledger_delta',
+    params: {
+      control: side.control, subledger: side.subledger, delta: side.delta,
+      command: receivables ? 'ar reconcile' : 'ap reconcile',
+    },
+  }];
+}
+
+/**
+ * MNE-001-1214 (#1464). The `inventory-subledger-delta` box, apart and without
+ * a database: red while an inventory account does not hold what the movements
+ * of its items are worth at the period's end, naming each side and the first
+ * causes. Its weight is `inventory_subledger_difference_at_close`'s; `block`
+ * by default. Green or red, it names what makes the figure not final though
+ * both sides agree: a re-costing draft nobody reviewed, a sale with no cost
+ * yet, and an item whose kept totals are not those of its movements.
+ */
+export function inventorySubledgerBox(r: InventoryReconciliation, policyValue: string): PeriodCloseChecklistItem {
+  const named = <T>(rows: readonly T[], say: (row: T) => string): string =>
+    rows.slice(0, NAMED_IN_A_BOX).map(say).join('; ') + (rows.length > NAMED_IN_A_BOX ? ` (+${rows.length - NAMED_IN_A_BOX})` : '');
+  const apart = r.accounts.filter((a) => !new Decimal(a.difference).isZero());
+  const recosts = r.waiting.filter((d) => d.proposes === 'recost');
+  const details = [
+    apart.length > 0
+      ? `${named(apart, (a) => `${a.account}: control ${a.control} vs subledger ${a.subledger} · delta ${a.difference}`)} ` +
+        `(inventory reconcile --as-of ${r.as_of} lists the causes)`
+      : null,
+    r.causes.length > 0 ? `from ${named(r.causes, (c) => `${c.cause}${c.reference ? ` ${c.reference}` : ''} ${c.date} ${c.amount}`)}` : null,
+    recosts.length > 0
+      ? `${recosts.length} re-costing draft(s) not reviewed: ${named(recosts, (d) => `${d.item} ${d.amount} dated ${d.date}`)} (mnemosine review)`
+      : null,
+    r.uncosted.length > 0
+      ? `${r.uncosted.length} sale(s) with no cost yet: ${named(r.uncosted, (s) => `${s.invoice ?? s.date} ${s.item} x ${s.quantity}`)}`
+      : null,
+    r.stale_items.length > 0
+      ? `${r.stale_items.length} item(s) whose totals are not those of their movements: ${named(r.stale_items, (i) => i.item)}`
+      : null,
+  ].filter((d): d is string => d !== null);
+  return {
+    codigo: 'inventory-subledger-delta',
+    item: CLOSE_CHECK_ITEMS['inventory-subledger-delta'],
+    is_complete: r.balanced,
+    severity: severityOfMissingCloseStep('inventory_subledger_difference_at_close', policyValue),
+    details: details.length > 0 ? details.join('; ') : undefined,
+  };
+}
+
+/**
+ * MNE-001-886 part 2 (#1069). The fixed-asset register against its control
+ * accounts, read by the SAME service `asset reconcile` uses, at the period's
+ * last day, so the box and the command never disagree about a figure.
+ *
+ * IT WARNS, IT DOES NOT BLOCK, as the plan of the task says. The difference
+ * has many honest causes the register
+ * cannot settle by itself (an opening balance entered later, an asset still
+ * to register, a cost entry still to post), and the accountant who
+ * reads the figures decides. With no control account at all there is
+ * nothing to tie: the box says so in words, and an empty register is the
+ * depreciation box's finding, not this one's.
+ */
+export function assetRegisterTieBox(tie: RegisterTie): PeriodCloseChecklistItem {
+  const apart = tie.rows.filter((r) => !new Decimal(r.difference).isZero());
+  const named = apart
+    .slice(0, NAMED_IN_A_BOX)
+    .map((r) => `${r.code} (${r.role}): register ${r.register}, ledger ${r.ledger}, difference ${r.difference}`);
+  const more = apart.length > NAMED_IN_A_BOX ? ` (+${apart.length - NAMED_IN_A_BOX})` : '';
+  return {
+    codigo: 'asset-register-delta',
+    item: CLOSE_CHECK_ITEMS['asset-register-delta'],
+    is_complete: apart.length === 0,
+    severity: 'warning',
+    details:
+      tie.rows.length === 0
+        ? 'no fixed-asset control account (no asset and no class with accounts): nothing to tie'
+        : apart.length > 0
+          ? `${named.join('; ')}${more} (asset reconcile --as-of ${tie.as_of} prints every account)`
+          : undefined,
   };
 }
 
@@ -769,6 +1079,21 @@ export const FEES_WITHOUT_WITHHOLDING_ROWS = `
      AND 'record_as_issued' IN (cc.facts->>'feesWithoutWithholding', cc.facts->>'withholdingMismatch')
    ORDER BY je.entry_date, je.entry_number
    LIMIT $3`;
+
+/**
+ * MNE-001-796 · `unitsOfProductionNote` as a finding of the close, by key. The
+ * note itself is what the close stores of the depreciation step.
+ */
+export function unitsOfProductionFinding(assets: ReadonlyArray<Pick<UnitsCandidate, 'asset_number' | 'asset_name'>>): KeyedText {
+  return {
+    key: 'accounting.close.finding.units_of_production',
+    params: {
+      count: assets.length,
+      assets: assets.slice(0, NAMED_IN_NOTE).map((a) => `${a.asset_number} ${a.asset_name}`).join(', '),
+      more: Math.max(0, assets.length - NAMED_IN_NOTE),
+    },
+  };
+}
 
 /** How many draft ids the refusal names before summarising with «+N». */
 const AI_DRAFTS_NAMED = 5;
@@ -813,6 +1138,19 @@ export async function pendingAiDraftsInPeriod(
   };
 }
 
+/**
+ * MNE-001-796 · The reasons that block a status, one for one with its
+ * `blocking_issues`, for the refusal to render in its reader's language. They
+ * travel beside the status and not in it: its shape is the API's and
+ * `--json`'s, and the texts there do not follow the reader.
+ */
+const REASONS = new WeakMap<PeriodCloseStatus, readonly ClosePart[]>();
+
+function cannotClose(status: PeriodCloseStatus): AccountingError {
+  const items = REASONS.get(status) ?? status.blocking_issues;
+  return new AccountingError('CANNOT_CLOSE_PERIOD', { key: 'error.CANNOT_CLOSE_PERIOD', lists: { issues: { join: '; ', items } } });
+}
+
 export async function getPeriodCloseStatus(
   periodId: string,
   entityId: string,
@@ -824,7 +1162,13 @@ export async function getPeriodCloseStatus(
   const q = <T extends Record<string, unknown>>(sql: string, params: unknown[]) =>
     client ? client.query<T>(sql, params) : query<T>(sql, params);
   const blocking_issues: string[] = [];
+  const reasons: ClosePart[] = [];
   const warnings: string[] = [];
+  /** `listedIn`: the language the status has always listed this finding in. */
+  const found = (severity: CloseCheckSeverity, finding: ClosePart, listedIn: Language = 'en'): void => {
+    if (severity === 'blocking') reasons.push(finding);
+    (severity === 'blocking' ? blocking_issues : warnings).push(textIn(finding, listedIn));
+  };
   const checklist: PeriodCloseChecklistItem[] = [];
 
   // LA PERTENENCIA SE COMPRUEBA ANTES DE CONTAR NADA. Cada detector filtra
@@ -834,10 +1178,10 @@ export async function getPeriodCloseStatus(
   // por pertenencia, como toda la serie TEN. La misma consulta resuelve el
   // inquilino, que varias casillas leen del panel de políticas (línea de
   // banco sin explicar, REP) y todas comparten.
-  const dueno = await q<{ tenant_id: string; start_date: string; end_date: string; status: string; period_type: string; closes_year: boolean }>(
+  const dueno = await q<{ tenant_id: string; start_date: string; end_date: string; status: string; period_type: string; closes_year: boolean; jurisdiction: string }>(
     // `closes_year`: the definition the seal uses to decide that it sweeps,
     // the highest period_number of the fiscal year (MNE-001-661).
-    `SELECT le.tenant_id, to_char(fp.start_date, 'YYYY-MM-DD') AS start_date,
+    `SELECT le.tenant_id, ${sqlFiscalJurisdiction('le')} AS jurisdiction, to_char(fp.start_date, 'YYYY-MM-DD') AS start_date,
             to_char(fp.end_date, 'YYYY-MM-DD') AS end_date, fp.status, fp.period_type,
             NOT EXISTS (SELECT 1 FROM fiscal_periods later
                          WHERE later.entity_id = fp.entity_id AND later.fiscal_year_id = fp.fiscal_year_id
@@ -888,10 +1232,10 @@ export async function getPeriodCloseStatus(
   const previousBox = previousPeriodClosedBox(anterior, previousPolicy.value);
   checklist.push(previousBox);
   if (anterior && previousBox.severity === 'blocking') {
-    blocking_issues.push(
-      `${anterior.period_name} is still '${anterior.status}' and comes before this period: close it first ` +
-        `(previous_period_open_at_close = block)`
-    );
+    found('blocking', {
+      key: 'accounting.close.finding.previous_period_open',
+      params: { period: anterior.period_name, status: anterior.status },
+    });
   } else if (anterior) {
     warnings.push(
       `hay un periodo anterior sin cerrar (${anterior.period_name}, '${anterior.status}'): ` +
@@ -913,18 +1257,17 @@ export async function getPeriodCloseStatus(
     severity: 'blocking',
     details: draftCount > 0 ? `${draftCount} entries still in draft/pending` : undefined,
   });
-  if (draftCount > 0) blocking_issues.push(`${draftCount} unposted journal entries`);
+  if (draftCount > 0) found('blocking', { key: 'accounting.close.finding.entries_unposted', params: { count: draftCount } });
 
   // 1b. Decision review #1500 · AI drafts dated in the period, still pending
   // review. Same weight as an unposted entry: they are entries of this month
   // that nobody has posted yet. Named by id so the refusal says which.
   const aiDrafts = await pendingAiDraftsInPeriod(entityId, dueno.rows[0].start_date, finDelPeriodo, client);
   if (aiDrafts.count > 0) {
-    const more = aiDrafts.count > aiDrafts.ids.length ? ` (+${aiDrafts.count - aiDrafts.ids.length})` : '';
-    blocking_issues.push(
-      `${aiDrafts.count} AI draft(s) dated inside this period are still pending review ` +
-        `— approve or reject them first (mnemosine review): ${aiDrafts.ids.join(', ')}${more}`
-    );
+    found('blocking', {
+      key: 'accounting.close.finding.ai_drafts_pending',
+      params: { count: aiDrafts.count, ids: aiDrafts.ids.join(', '), more: Math.max(0, aiDrafts.count - aiDrafts.ids.length) },
+    });
   }
 
   // 2. Check bank reconciliations complete
@@ -969,10 +1312,10 @@ export async function getPeriodCloseStatus(
   const bankBox = bankReconciledBox(totalBancos, unreconciledAccounts.rows[0].sin_sesion ?? [], bankPolicy.value);
   checklist.push(bankBox);
   if (unreconCount > 0 && bankBox.severity === 'blocking') {
-    blocking_issues.push(
-      `${unreconCount} bank account(s) with no balanced, approved or posted reconciliation session covering the period: ` +
-        `${(unreconciledAccounts.rows[0].sin_sesion ?? []).join('; ')} (bank_reconciliation_missing_at_close = block)`
-    );
+    found('blocking', {
+      key: 'accounting.close.finding.banks_unreconciled',
+      params: { count: unreconCount, accounts: (unreconciledAccounts.rows[0].sin_sesion ?? []).join('; ') },
+    });
   } else if (unreconCount > 0) {
     warnings.push(`${unreconCount} bank accounts not reconciled`);
   }
@@ -1033,10 +1376,10 @@ export async function getPeriodCloseStatus(
         : undefined,
   });
   if (sinAritmetica.length > 0) {
-    blocking_issues.push(
-      `${sinAritmetica.length} sesión(es) de conciliación en 'balanced' sin aritmética calculada: ` +
-        `su cuadre es un cero por omisión, no una verificación (054)`
-    );
+    found('blocking', {
+      key: 'accounting.close.finding.sessions_without_arithmetic',
+      params: { count: sinAritmetica.length },
+    }, 'es');
   }
   if (conResidual.length > 0) {
     warnings.push(
@@ -1122,10 +1465,10 @@ export async function getPeriodCloseStatus(
         : undefined,
   });
   if (lineasSinExplicar > 0) {
-    (severidadLinea === 'blocking' ? blocking_issues : warnings).push(
-      `${lineasSinExplicar} movimiento(s) del extracto sin explicar al cierre: ` +
-        `ni cotejo vivo ni partida conciliatoria los reclama`
-    );
+    found(severidadLinea, {
+      key: 'accounting.close.finding.bank_lines_unexplained',
+      params: { count: lineasSinExplicar },
+    }, 'es');
   }
 
   // 3. Check invoices reviewed
@@ -1176,6 +1519,9 @@ export async function getPeriodCloseStatus(
   // MNE-001-646 · A month is depreciated while the ledger backs its row
   // (`LIVE_ROW`): a reversed or voided entry leaves the asset owing it.
   //
+  // MNE-001-887 · Land (401) is never in use for this box: it owes no month,
+  // and a register of land alone has nothing to depreciate.
+  //
   // MNE-001-881 · The same read brings the owing assets that carry units of
   // production on either book, so the box can name them. `owes` is computed
   // once per asset; the order is written into the SQL (COLLATE "C").
@@ -1201,9 +1547,9 @@ export async function getPeriodCloseStatus(
      FROM (
        SELECT fa.asset_number, fa.asset_name, fa.depreciation_method,
               fa.book_depreciation_method, fa.tax_depreciation_method,
-              fa.status = 'active' AS active,
+              fa.status = 'active' AND NOT fa.non_depreciable AS active,
               fa.status,
-              fa.status = 'active' AND NOT EXISTS (
+              fa.status = 'active' AND NOT fa.non_depreciable AND NOT EXISTS (
                 SELECT 1 FROM depreciation_schedules ds
                 WHERE ds.asset_id = fa.id AND ds.fiscal_period_id = $2 AND ${LIVE_ROW}
               ) AS owes
@@ -1270,9 +1616,8 @@ export async function getPeriodCloseStatus(
         : depreciationDetail.join('; ') || undefined,
   });
   if (undepCount > 0) {
-    const findings = depreciationSeverity === 'blocking' ? blocking_issues : warnings;
-    findings.push(`${undepCount} assets without depreciation posted`);
-    if (unitsNote) findings.push(unitsNote);
+    found(depreciationSeverity, { key: 'accounting.close.finding.assets_undepreciated', params: { count: undepCount } });
+    if (byUnits.length > 0) found(depreciationSeverity, unitsOfProductionFinding(byUnits));
   }
   if (unregistered) {
     warnings.push(
@@ -1285,24 +1630,20 @@ export async function getPeriodCloseStatus(
   // red and the checklist had none: its only reader was `prepaid run`.
   // Through the POOL, like runLedgerChecks: reads of committed data, with the
   // period row already under FOR UPDATE inside a close.
-  const prepaidCheck = prepaidAmortizedCheck(await revisionDeAmortizacionAlCierre(entityId, periodId));
+  const prepaidReview = await revisionDeAmortizacionAlCierre(entityId, periodId);
+  const prepaidCheck = prepaidAmortizedCheck(prepaidReview);
   checklist.push(prepaidCheck);
   // 4c. MNE-001-299 · DEFERRED REVENUE, RUN AND BACKED. Same review, kind
   // deferred_revenue, plus the liability's balance against its schedules.
-  const deferredCheck = deferredRevenueCheck(
-    await revisionDeAmortizacionAlCierre(entityId, periodId, 'deferred_revenue'),
-    await deferredRevenueBacking(entityId, { id: periodId, end: finDelPeriodo })
-  );
+  const deferredReview = await revisionDeAmortizacionAlCierre(entityId, periodId, 'deferred_revenue');
+  const backing = await deferredRevenueBacking(entityId, { id: periodId, end: finDelPeriodo });
+  const deferredCheck = deferredRevenueCheck(deferredReview, backing);
   checklist.push(deferredCheck);
   if (!deferredCheck.is_complete) {
-    (deferredCheck.severity === 'blocking' ? blocking_issues : warnings).push(
-      `${deferredCheck.item}: ${deferredCheck.details}`
-    );
+    found(deferredCheck.severity, boxFinding('deferred-revenue-recognized', deferredRevenueParts(deferredReview, backing)));
   }
   if (!prepaidCheck.is_complete) {
-    (prepaidCheck.severity === 'blocking' ? blocking_issues : warnings).push(
-      `${prepaidCheck.item}: ${prepaidCheck.details}`
-    );
+    found(prepaidCheck.severity, boxFinding('prepaid-amortized', prepaidAmortizedParts(prepaidReview)));
   }
 
   // 4d. MNE-001-957 (#1068) · THE TWO STEPS `closing run` TAKES AND `close`
@@ -1316,19 +1657,13 @@ export async function getPeriodCloseStatus(
     const fxPolicy = await getPolicy(ctxPanel, 'fx_revaluation_missing_at_close', client);
     const accrues = (await getPolicy(ctxPanel, BENEFIT_PAYMENT_POLICY, client)).value !== 'expense_on_payment';
     // Through the pool, like the prepaid box: the plan reads committed data.
-    const benefitsBox = benefitsAccruedBox(
-      accrues ? await planMonthlyProvisions(entityId, periodId) : null,
-      benefitsPolicy.value
-    );
-    const fxBox = fxRevaluedBox(
-      await unrevaluedBalancesAtClose(ctxPanel, { id: periodId, end: finDelPeriodo }, client),
-      fxPolicy.value,
-      finDelPeriodo
-    );
-    for (const box of [benefitsBox, fxBox]) {
-      checklist.push(box);
-      if (!box.is_complete) (box.severity === 'blocking' ? blocking_issues : warnings).push(`${box.item}: ${box.details}`);
-    }
+    const accrual = accrues ? await planMonthlyProvisions(entityId, periodId) : null;
+    const benefitsBox = benefitsAccruedBox(accrual, benefitsPolicy.value);
+    const unrevalued = await unrevaluedBalancesAtClose(ctxPanel, { id: periodId, end: finDelPeriodo }, client);
+    const fxBox = fxRevaluedBox(unrevalued, fxPolicy.value, finDelPeriodo);
+    checklist.push(benefitsBox, fxBox);
+    if (!benefitsBox.is_complete) found(benefitsBox.severity, boxFinding('benefits-accrued', benefitsAccruedParts(accrual)));
+    if (!fxBox.is_complete) found(fxBox.severity, boxFinding('fx-revalued', fxRevaluedParts(unrevalued, finDelPeriodo)));
   }
 
   // 5. THE TRIAL BALANCE, AGAINST THE LEDGER (MNE-001-049, #99).
@@ -1370,12 +1705,11 @@ export async function getPeriodCloseStatus(
     severity: 'blocking',
     details: tbFindings.length > 0 ? tbFindings.join('; ') : undefined,
   });
-  if (tbDiff.greaterThan('0.01')) blocking_issues.push(`Trial balance out of balance by ${tbDiff.toFixed(4)}`);
+  if (tbDiff.greaterThan('0.01')) {
+    found('blocking', { key: 'accounting.close.finding.trial_balance_off', params: { amount: tbDiff.toFixed(4) } });
+  }
   if (stale.length > 0) {
-    blocking_issues.push(
-      `${stale.length} account(s) open at a figure the ledger does not give: a correction the carry ` +
-        `did not reach (closing explain trial-balance lists them)`
-    );
+    found('blocking', { key: 'accounting.close.finding.stale_openings', params: { count: stale.length } });
   }
 
   // 5b. EL MAYOR PASA SUS VERIFICACIONES BLOQUEANTES. `runLedgerChecks`
@@ -1414,10 +1748,7 @@ export async function getPeriodCloseStatus(
         : undefined,
   });
   if (bloqueantesMayor.length > 0) {
-    blocking_issues.push(
-      `el mayor no pasa ${bloqueantesMayor.length} verificación(es) bloqueante(s): ` +
-        `ledger check las lista renglón por renglón`
-    );
+    found('blocking', { key: 'accounting.close.finding.ledger_checks', params: { count: bloqueantesMayor.length } }, 'es');
   }
 
   // 6. F02 · REP-2: the REP checklist. Two counts the close did not look at:
@@ -1493,15 +1824,16 @@ export async function getPeriodCloseStatus(
         : undefined,
   });
   if (pagosSinRepRecibidos > 0) {
-    (polRecibido.value === 'bloquear' ? blocking_issues : warnings).push(
-      `${pagosSinRepRecibidos} pago(s) a proveedor sobre gastos PPD sin REP: el REP es el comprobante ` +
-        `que respalda el acreditamiento del IVA de ese pago`
-    );
+    found(polRecibido.value === 'bloquear' ? 'blocking' : 'warning', {
+      key: 'accounting.close.finding.rep_missing_received',
+      params: { count: pagosSinRepRecibidos },
+    }, 'es');
   }
   if (pagosSinRepEmitidos > 0) {
-    (polEmitido.value === 'bloquear' ? blocking_issues : warnings).push(
-      `${pagosSinRepEmitidos} cobro(s) sin REP emitido: obligación fiscal propia con plazo`
-    );
+    found(polEmitido.value === 'bloquear' ? 'blocking' : 'warning', {
+      key: 'accounting.close.finding.rep_missing_issued',
+      params: { count: pagosSinRepEmitidos },
+    }, 'es');
   }
   // Collections of stamped invoices whose method is not in the mirror: the
   // ledger assumed PUE, so they are not counted above, but the doubt is
@@ -1554,11 +1886,10 @@ export async function getPeriodCloseStatus(
   const casillaAgrupador = casillaDelAgrupador(cobertura, polAgrupador.value, finDelPeriodo);
   checklist.push(casillaAgrupador);
   if (sinAgrupador.length > 0) {
-    (casillaAgrupador.severity === 'blocking' ? blocking_issues : warnings).push(
-      `${sinAgrupador.length} cuenta(s) con movimiento no tienen código agrupador del SAT: ` +
-        `el catálogo del Anexo 24 de este periodo no se puede armar hasta mapearlas ` +
-        `(account map check --check coverage las lista)`
-    );
+    found(casillaAgrupador.severity, {
+      key: 'accounting.close.finding.accounts_without_agrupador',
+      params: { count: sinAgrupador.length },
+    }, 'es');
   }
 
   // 8. MNE-001-035 (#98) · EACH SUBLEDGER AGREES WITH ITS CONTROL ACCOUNT.
@@ -1567,14 +1898,35 @@ export async function getPeriodCloseStatus(
   // could be hard-closed with 1 240 000 on the control and 1 190 000 in the
   // subledger, and correcting it afterwards takes a reopen. Through the POOL,
   // like runLedgerChecks and for the same reason: reads of committed data,
-  // with the period row already under FOR UPDATE inside a close.
+  // with the period row already under FOR UPDATE inside a close. Both sides
+  // at the period's last day (MNE-001-650).
   for (const code of ['ar-subledger-delta', 'ap-subledger-delta'] as const) {
-    const check = subledgerDeltaCheck(code, await readSubledgerSide(entityId, code));
+    const side = await readSubledgerSide(entityId, code, finDelPeriodo);
+    const check = subledgerDeltaCheck(code, side);
     checklist.push(check);
-    if (!check.is_complete) {
-      (check.severity === 'blocking' ? blocking_issues : warnings).push(`${check.item}: ${check.details}`);
+    if (!check.is_complete) found(check.severity, boxFinding(code, subledgerDeltaParts(code, side)));
+  }
+
+  // 8b. MNE-001-1214 (#1464) · SO DOES THE INVENTORY OF AN ENTITY THAT KEEPS
+  // ITEMS, by the service of `inventory reconcile`. An entity that did not
+  // adopt the engine has no item subledger, so it has no box and its panel is
+  // not asked. What does not move the balance is said as a warning.
+  const inventory = await reconcileInventory({ tenantId: ctxPanel.tenantId, entityId }, finDelPeriodo);
+  if (inventory.applies) {
+    const box = inventorySubledgerBox(inventory, (await getPolicy(ctxPanel, 'inventory_subledger_difference_at_close')).value);
+    checklist.push(box);
+    if (box.details) {
+      found(box.is_complete ? 'warning' : box.severity, `${box.item}: ${box.details}`);
     }
   }
+
+  // 8c. MNE-001-886 part 2 (#1069) · THE FIXED-ASSET REGISTER AGREES WITH ITS
+  // CONTROL ACCOUNTS (NIF C-6: the register explains the cost and the
+  // accumulated depreciation the ledger carries). A warning, never a block.
+  // Through the pool, like check 8, at the period's last day.
+  const assetTie = assetRegisterTieBox(await reconcileAssetRegister(ctxPanel.tenantId, entityId, finDelPeriodo));
+  checklist.push(assetTie);
+  if (!assetTie.is_complete) warnings.push(`${assetTie.item}: ${assetTie.details}`);
 
   // 9. MNE-001-147 (#309) · THE WITHHOLDING ROLES FOLLOW THE PANEL'S LAYOUT.
   // A warning and never a block, by the owner's decision: the month posts
@@ -1593,6 +1945,25 @@ export async function getPeriodCloseStatus(
   });
   if (withholdingOff) warnings.push(`${CLOSE_CHECK_ITEMS['withholding-accounts-layout']}: account role sync`);
 
+  // 9b. MNE-001-1042 (#1076) · THE NEXT PAY RUN HAS ITS WORK-RISK PREMIUM.
+  // Only for a Mexican entity with workers. A warning and never a block: the
+  // month being closed does not depend on it, the next pay run does.
+  const nextPremium = await censusRiskPremiumOfNextPeriod({ tenantId: ctxPanel.tenantId, entityId }, toCalendarDate(new Date()));
+  if (nextPremium.entities > 0) {
+    const [lacks] = nextPremium.missing;
+    checklist.push({
+      codigo: 'risk-premium-missing',
+      item: CLOSE_CHECK_ITEMS['risk-premium-missing'],
+      is_complete: !lacks,
+      severity: 'warning',
+      details: lacks
+        ? `${lacks.entityName}: ${lacks.registration === null ? 'no IMSS employer registration' : `no premium of registration ${lacks.registration}`} ` +
+          `on ${lacks.missingOn}, so the next pay-run calculate is refused (${riskPremiumCommand(lacks)})`
+        : undefined,
+    });
+    if (lacks) warnings.push(`${CLOSE_CHECK_ITEMS['risk-premium-missing']}: ${riskPremiumCommand(lacks)}`);
+  }
+
   // 10. MNE-001-119 (#312) · THE SAT CENSUS AGAINST THE BOOKS. Only for an
   // entity that has loaded a census at all: the box is opt-in by use, so a
   // firm that never loads one is not nagged by a check it cannot pass.
@@ -1606,7 +1977,7 @@ export async function getPeriodCloseStatus(
   if (census.hasLoads) {
     const box = censusBox(census, await censusGapPolicy(ctxPanel));
     checklist.push(box);
-    if (!box.is_complete) (box.severity === 'blocking' ? blocking_issues : warnings).push(`${box.item}: ${box.details}`);
+    if (!box.is_complete) found(box.severity, boxFinding('sat-census-missing', censusParts(census)));
   }
 
   // 11. MNE-001-661 (#602) · THE YEAR'S LAST PERIOD WAITS FOR THE OTHERS. Only
@@ -1622,16 +1993,51 @@ export async function getPeriodCloseStatus(
     const box = yearMonthsSealedBox(unsealed_periods, yearSeal.value, dueno.rows[0].status);
     checklist.push(box);
     // The finding alone: it opens with the periods, which is what is acted on.
-    if (box.details) (box.severity === 'blocking' ? blocking_issues : warnings).push(box.details);
+    // As prose: where it blocks, the seal is refused before the generic refusal, by a key of its own.
+    if (box.details) found(box.severity, box.details);
+
+    // 11b. MNE-001-869 (#1068) · THE YEAR'S MONTHS HAVE THEIR REVALUATION AND
+    // ACCRUAL, AND THE THREE JUDGEMENTS ARE SIGNED. The attestations name
+    // NIF A-2 (going concern uncertainties), B-13 and B-10: a Mexican entity's, as the key that weighs them.
+    const accrues = (await getPolicy(ctxPanel, BENEFIT_PAYMENT_POLICY, client)).value !== 'expense_on_payment';
+    const gaps = await yearMonthGaps(ctxPanel, periodId, accrues, client);
+    const gapsBox = yearMonthsRevaluedAccruedBox(
+      gaps,
+      {
+        fx: (await getPolicy(ctxPanel, 'fx_revaluation_missing_at_close', client)).value,
+        benefits: (await getPolicy(ctxPanel, 'benefit_accrual_missing_at_close', client)).value,
+      },
+      dueno.rows[0].status
+    );
+    checklist.push(gapsBox);
+    if (gapsBox.details) found(gapsBox.severity, boxFinding('year-months-revalued-accrued', yearMonthsRevaluedAccruedParts(gaps)));
+    if (dueno.rows[0].jurisdiction === 'MX') {
+      const missing = await missingYearCloseAttestations(entityId, periodId, client);
+      const signedBox = yearAttestationsBox(
+        missing,
+        (await getPolicy(ctxPanel, 'year_seal_attestations', client)).value,
+        dueno.rows[0].status
+      );
+      checklist.push(signedBox);
+      if (signedBox.details) found(signedBox.severity, boxFinding('year-attestations-signed', yearAttestationsParts(missing)));
+    }
+    // 11c. MNE-001-884 (#1464) · PURCHASES THAT NEVER BECAME COST OF SALES.
+    const outflowBox = inventoryOutflowBox(await inventoryWithoutOutflow(ctxPanel, periodId, client));
+    checklist.push(outflowBox);
+    if (outflowBox.details) {
+      found(outflowBox.severity, `${outflowBox.item}: ${outflowBox.details}`);
+    }
   }
 
-  return {
+  const status: PeriodCloseStatus = {
     can_close: blocking_issues.length === 0,
     blocking_issues,
     warnings,
     checklist,
     ...(unsealed_periods ? { unsealed_periods } : {}),
   };
+  REASONS.set(status, reasons);
+  return status;
 }
 
 export async function softClosePeriod(
@@ -1661,10 +2067,7 @@ export async function softClosePeriod(
 
     const status = await getPeriodCloseStatus(periodId, entityId, client);
     if (!status.can_close) {
-      throw new AccountingError(
-        'CANNOT_CLOSE_PERIOD',
-        { key: 'error.CANNOT_CLOSE_PERIOD', params: { issues: status.blocking_issues.join('; ') } }
-      );
+      throw cannotClose(status);
     }
 
     const result = await client.query<FiscalPeriod>(
@@ -1753,10 +2156,11 @@ export async function hardClosePeriod(
     }
 
     // The seal re-reads the checklist, like the soft close does. Passing it
-    // at soft close is not enough: the period's own dates are frozen, but a
-    // hand entry on a control account in a later open month still leaves the
-    // subledger out of step (#98), and only the CLI used to ask again before
-    // the irreversible step — REST and any other caller sealed it anyway.
+    // at soft close is not enough: the period's entries are frozen, but a
+    // document dated in it can still reach a subledger afterwards, and the
+    // subledger check reads the period's end (#98, MNE-001-650); only the CLI
+    // used to ask again before the irreversible step — REST and any other
+    // caller sealed it anyway.
     const status = await getPeriodCloseStatus(periodId, entityId, client);
     // MNE-001-661 (#602). The annual seal over a period that still takes
     // entries is refused by key, naming each one, before the generic refusal.
@@ -1773,10 +2177,7 @@ export async function hardClosePeriod(
       );
     }
     if (!status.can_close) {
-      throw new AccountingError(
-        'CANNOT_CLOSE_PERIOD',
-        { key: 'error.CANNOT_CLOSE_PERIOD', params: { issues: status.blocking_issues.join('; ') } }
-      );
+      throw cannotClose(status);
     }
 
     // Check if this is a year-end period (last period in fiscal year)
@@ -1813,12 +2214,15 @@ export async function hardClosePeriod(
     const carry = await carryForwardBalances(client, entityId, periodId);
 
     // Hard close
-    await client.query(
+    // MNE-001-869: the checklist the seal passed is the one kept, so the
+    // year's seal reads what the month lacked when it was sealed.
+    const sealed = await client.query(
       `UPDATE fiscal_periods
-       SET status = 'hard_close', hard_close_date = NOW()
-       WHERE id = $1`,
-      [periodId]
+       SET status = 'hard_close', hard_close_date = NOW(), close_checklist = $3
+       WHERE id = $1 AND entity_id = $2 AND status = 'soft_close'`,
+      [periodId, entityId, JSON.stringify(status.checklist)]
     );
+    if (sealed.rowCount !== 1) throw new AccountingError('PERIOD_NOT_SOFT_CLOSED', { key: 'error.PERIOD_NOT_SOFT_CLOSED' });
     const yearClosed = await closeFiscalYearIfSealed(client, entityId, periodId);
 
     // El sello duro deja rastro en la misma transacción, igual que el suave.

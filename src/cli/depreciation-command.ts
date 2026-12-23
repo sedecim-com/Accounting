@@ -38,7 +38,8 @@ import {
   type Row,
 } from './kernel/index.js';
 import { changePolicyHint } from '../services/policy/policy-hint.js';
-import { t } from '../i18n/index.js';
+import { getLanguage, t } from '../i18n/index.js';
+import { textIn } from '../utils/errors.js';
 
 // ============================================================
 // mnemosine depreciation · depreciacion
@@ -421,7 +422,7 @@ export function registerDepreciationCommand(
     const err = process.stderr;
     err.write(deps.palette.dim(`\n${t('assets.depreciation.skipped_heading', { count: plan.omitidos.length })}\n`));
     for (const o of plan.omitidos) {
-      const linea = `  · ${o.asset_number} ${o.asset_name}: ${o.motivo} — ${o.detalle}\n`;
+      const linea = `  · ${o.asset_number} ${o.asset_name}: ${o.motivo} — ${textIn(o.detalle, getLanguage())}\n`;
       err.write(o.pendiente ? deps.palette.yellow(linea) : deps.palette.dim(linea));
     }
   };
@@ -565,7 +566,7 @@ export function registerDepreciationCommand(
         if (diferencias.length > 0) {
           throw conflict({
             key: 'assets.depreciation.plan_changed',
-            params: { file: opts.file, differences: diferencias.join('; ') },
+            params: { file: opts.file, differences: { join: '; ', items: diferencias } },
           });
         }
       }
@@ -665,7 +666,7 @@ export function registerDepreciationCommand(
           )
         );
       }
-      for (const e of resultado.errors) err.write(deps.palette.yellow(`  ⚠ ${e}\n`));
+      for (const e of resultado.errors) err.write(deps.palette.yellow(`  ⚠ ${textIn(e, getLanguage())}\n`));
       // MNE-001-881 · An asset by units of production is skipped, never in
       // silence. `?? []`: a result recorded under an idempotency key before
       // this field existed is replayed as it was stored.
@@ -690,7 +691,8 @@ export function registerDepreciationCommand(
         );
       }
       for (const e of resultado.unposted?.errors ?? []) {
-        err.write(deps.palette.yellow(`  ⚠ ${t('assets.depreciation.unposted_failed', { book: otherBook, detail: e })}\n`));
+        const detail = textIn(e, getLanguage());
+        err.write(deps.palette.yellow(`  ⚠ ${t('assets.depreciation.unposted_failed', { book: otherBook, detail })}\n`));
       }
       err.write(
         deps.palette.green(

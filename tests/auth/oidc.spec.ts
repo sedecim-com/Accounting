@@ -112,6 +112,9 @@ describe('verifyIdpToken', () => {
     expect(id.subject).toBe('sub-123');
     expect(id.email).toBe('ana@despacho.mx');
     expect(id.emailVerified).toBe(true);
+    // Absent is not false: the installation may speak for an issuer that says nothing.
+    const silent = await verifyIdpToken(await sign({ sub: 'sub-123', email: 'ana@despacho.mx' }), { issuer: ISSUER, audience: AUDIENCE, fetchImpl });
+    expect(silent.emailVerified).toBeUndefined();
     expect(id.expiresAt).toBeGreaterThan(Date.now());
   });
 

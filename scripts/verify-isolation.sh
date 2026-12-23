@@ -120,4 +120,13 @@ sin_permisos=$(psql "$SUPERUSER_URL" -tAc "
     AND NOT has_table_privilege('mnemosine_app', c.oid, 'SELECT')")
 check "la app tiene permisos sobre todas las tablas" "$sin_permisos" ""
 
+# The law tables are shared by every firm: the application adds law with its
+# date and does not rewrite it (MNE-001-655). Tried, not read from the catalog:
+# WHERE false, so nothing changes even where the statement is allowed.
+rewritable=""
+for t in legal_parameters inpc_serie mx_isn_tasas_estatales tax_tables tax_parameters; do
+  if psql "$APP_URL" -v ON_ERROR_STOP=1 -qtAc "DELETE FROM $t WHERE false" >/dev/null 2>&1; then rewritable="$rewritable $t"; fi
+done
+check "the application does not rewrite the law tables" "$rewritable" ""
+
 if [ "$fallos" -eq 0 ]; then echo "Aislamiento verificado."; else echo "FALLOS: $fallos"; exit 1; fi

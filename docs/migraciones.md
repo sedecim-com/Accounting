@@ -124,6 +124,34 @@ LOGIN que ignora RLS en el `.env` es exactamente lo que `rls-guard.ts` existe
 para impedir, y `SECURITY DEFINER` del dueño no resuelve nada — bajo FORCE el
 dueño sigue sujeto.
 
+### Ensayadas como el dueño
+
+Que un archivo declare el opt-in no prueba que su bucle alcance a cada
+inquilino: la suite migra como superusuario, y ahí un bucle que nunca fija el
+GUC pasa igual. Una migración con el opt-in queda **ensayada** cuando una
+integración la aplica, con datos de inquilinos, como un rol NOBYPASSRLS dueño
+de las tablas de una base endurecida (el banco de
+`tests/integration/migration-340-under-rls.int.spec.ts`).
+`tests/integration/migration-365-367-under-rls.int.spec.ts` lo hace con la 365
+y la 367 sobre dos inquilinos, y muestra que el mismo archivo sin su bucle por
+inquilino falla ahí (MNE-001-1142). Ese archivo lleva también el **censo**: cada
+migración con el opt-in está en la lista de ensayadas, con la prueba que la
+corre, o en la de no ensayadas, con lo que escribe; una nueva con el opt-in
+hace fallar la prueba hasta que alguien la apunte en una de las dos. El
+conteo se pregunta a ese archivo, no a este.
+
+### Una migración que borra o sustituye una función
+
+`DROP FUNCTION` y `CREATE OR REPLACE FUNCTION` sólo los puede correr el **dueño**
+de la función. Donde el administrador migró antes de aprovisionar, las funciones
+eran suyas, y la 042, la 069 y la 084 fallaban como `mnemosine_owner` con
+«must be owner of function». `scripts/provision-roles.sql` pasa hoy a
+`mnemosine_owner` toda función de `public` que no sea de una extensión, y
+volver a correrlo repara una base que ya estaba así (MNE-001-387).
+`tests/integration/mne-001-387-drop-function-ownership.int.spec.ts` lo ensaya
+hasta la punta de la cadena, y lleva el censo de las migraciones con
+`DROP FUNCTION`: una nueva la hace fallar hasta que alguien la cubra ahí.
+
 ### Censo del daño y su reparación (2026-08-31)
 
 Auditadas todas las migraciones con DML en tiempo de migración (las 033/035/041
@@ -138,7 +166,7 @@ definen triggers: corren en tiempo de aplicación, con contexto):
 | 040 | Sí | **No-op total**: 15 `range_proof` y 15 `zkverify_proof` seguían conteniendo `_test_value` — el secreto que la migración decía purgar. |
 | 043 | Sí | Sembró nada; colisión de folio al crear la primera póliza post-R3. Re-corrida a mano como superusuario ese mismo día. |
 
-La **046** re-corre las tres reparaciones (037 + 040 + 043) con el patrón
+La **048** re-corre las tres reparaciones (037 + 040 + 043) con el patrón
 sancionado; cada paso es idempotente (`ON CONFLICT`/`GREATEST`, guardas `IS
 NULL`, guardas por contenido), así que es inocua sobre bases sanas y sobre la
 base de desarrollo ya reparada a mano. La 025/026/043 quedaron además

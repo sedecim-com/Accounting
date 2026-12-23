@@ -40,7 +40,19 @@ COMMENT ON COLUMN sat_anexo24_artefactos.sealed_from IS
 
 ALTER TABLE sat_anexo24_artefactos
   ADD COLUMN IF NOT EXISTS last_generated_at TIMESTAMPTZ;
-UPDATE sat_anexo24_artefactos SET last_generated_at = generado_en WHERE last_generated_at IS NULL;
+-- One tenant at a time: run as mnemosine_owner, a single UPDATE sees no row under
+-- FORCE ROW LEVEL SECURITY and the NOT NULL below fails (MNE-001-972).
+SET LOCAL row_security = on;
+DO $fill$
+DECLARE t record;
+BEGIN
+  FOR t IN SELECT id FROM tenants LOOP
+    PERFORM set_config('app.current_tenant', t.id::text, true);
+    UPDATE sat_anexo24_artefactos SET last_generated_at = generado_en WHERE last_generated_at IS NULL;
+  END LOOP;
+  PERFORM set_config('app.current_tenant', '', true);
+END
+$fill$;
 ALTER TABLE sat_anexo24_artefactos
   ALTER COLUMN last_generated_at SET DEFAULT NOW(),
   ALTER COLUMN last_generated_at SET NOT NULL;

@@ -159,7 +159,7 @@ describe('MNE-001-1005: an open payable whose IVA the previous system already cr
     expect(stop[0].mensaje).toContain('2400.00');
     expect(stop[0].mensaje).toContain('800.00');
     // The finding names the word that says it, instead of only «fix the rate».
-    expect(stop[0].mensaje).toContain('"ivaPending": false');
+    expect(stop[0].messageKey?.key).toBe('migration.opening.payable_iva_not_parked');
     expect(await billsOf(own.entityId)).toEqual([]);
   });
 

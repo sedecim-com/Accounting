@@ -157,13 +157,6 @@ export interface OpeningBillsPlan {
   voids: string[];
 }
 
-const block = (rule: string, account: string, message: string): OpeningFinding => ({
-  regla: rule,
-  severidad: 'bloquea',
-  numCta: account,
-  mensaje: message,
-});
-
 interface VendorKey {
   /** The RFC that identifies the vendor (`identityRfc`), or null. */
   rfc: string | null;
@@ -200,28 +193,13 @@ export function planOpeningBills(
 
   const withDocs = [...new Set(all.map((l) => l.code))];
   if (ctx.payableRoleCode === null) {
-    findings.push({
-      regla: 'APE-CXP-SIN-ROL',
-      severidad: 'aviso',
-      numCta: withDocs[0],
-      mensaje:
-        `Las facturas de proveedores entran al auxiliar, pero ninguna cuenta tiene el rol "cxp": ` +
-        `'ap reconcile' no tiene contra qué compararlas y un pago no sabe qué cuenta cargar. ` +
-        `Fíjalo con: mnemosine account role set cxp ${withDocs[0]}`,
-    });
+    findings.push(keyed('APE-CXP-SIN-ROL', 'aviso', withDocs[0], 'migration.opening.payable_no_role', { account: withDocs[0] }));
   }
   for (const code of withDocs) {
     if (ctx.payableRoleCode !== null && ctx.payableRoleCode !== code) {
-      findings.push({
-        regla: 'APE-CXP-FUERA-DEL-ROL',
-        severidad: 'aviso',
-        numCta: code,
-        mensaje:
-          `Los documentos de "${code}" entran como renglones de la apertura, NO como facturas de ` +
-          `proveedor: el rol "cxp" apunta a "${ctx.payableRoleCode}", la única cuenta que los pagos ` +
-          `cargan y que 'ap reconcile' concilia. Si "${code}" es la cuenta de proveedores, apunta el ` +
-          `rol ahí (mnemosine account role set cxp ${code}) antes de cargar.`,
-      });
+      findings.push(
+        keyed('APE-CXP-FUERA-DEL-ROL', 'aviso', code, 'migration.opening.payable_outside_role', { account: code, roleAccount: ctx.payableRoleCode })
+      );
     }
   }
   const docs = ctx.payableRoleCode === null ? all : all.filter((l) => l.code === ctx.payableRoleCode);
@@ -234,14 +212,11 @@ export function planOpeningBills(
     const amount = new Decimal(d.importe);
     if (amount.isNegative()) {
       findings.push(
-        block(
-          'APE-CXP-SALDO-DEUDOR',
-          line.code,
-          `"${d.documento}" de ${d.contraparte} trae ${d.importe}: un saldo a favor frente al ` +
-            `proveedor (un anticipo, una nota de crédito) no es una factura por pagar, y dejarlo fuera ` +
-            `del auxiliar descuadra 'ap reconcile' por ese importe. Nétalo contra las facturas abiertas ` +
-            `del mismo proveedor en el origen.`
-        )
+        keyed('APE-CXP-SALDO-DEUDOR', 'bloquea', line.code, 'migration.opening.payable_in_favor', {
+          document: d.documento,
+          counterparty: d.contraparte,
+          amount: d.importe,
+        })
       );
       continue;
     }
@@ -251,27 +226,20 @@ export function planOpeningBills(
     let rate = parseIvaRate(d.ivaRate);
     if (rate.kind === 'invalid') {
       findings.push(
-        block(
-          'APE-CXP-TASA-INVALIDA',
-          line.code,
-          `"${d.documento}" trae ivaRate "${d.ivaRate}". Se espera la TasaOCuota del CFDI ` +
-            `(0.16, 0.08, 0) o "exento".`
-        )
+        keyed('APE-CXP-TASA-INVALIDA', 'bloquea', line.code, 'migration.opening.payable_rate_unreadable', {
+          document: d.documento,
+          rate: String(d.ivaRate),
+        })
       );
       continue;
     }
     if (rate.kind === 'missing') {
       if (ctx.ivaPolicy === 'require_rate') {
         findings.push(
-          block(
-            'APE-CXP-SIN-TASA',
-            line.code,
-            `"${d.documento}" de ${d.contraparte} no dice su tasa de IVA (ivaRate). El IVA de una ` +
-              `compra no pagada se acredita al pagarla (LIVA art. 5 fr. III) y la DIOT lo declara por ` +
-              `tasa: sin ella, el pago no libera el IVA pendiente y la DIOT del mes se detiene. ` +
-              `Agrega ivaRate (0.16, 0.08, 0 o "exento"), o decide otra cosa en la política ` +
-              `opening_payable_iva.`
-          )
+          keyed('APE-CXP-SIN-TASA', 'bloquea', line.code, 'migration.opening.payable_rate_missing', {
+            document: d.documento,
+            counterparty: d.contraparte,
+          })
         );
         continue;
       }
@@ -296,13 +264,12 @@ export function planOpeningBills(
     const repeated = seen.some((x) => x.invoiceNumber === d.documento && sameVendor(vendor, x));
     if (repeated || uuidTaken || (taken !== undefined && !reusable)) {
       findings.push(
-        block(
-          'APE-CXP-FOLIO-TOMADO',
-          line.code,
-          `La factura "${d.documento}" de ${vendorName}${uuidTaken ? ` (UUID ${uuid})` : ''} ya está ` +
-            `registrada en esta entidad: cargarla otra vez contaría dos veces el mismo pasivo. Quítala ` +
-            `del auxiliar o corrige el folio.`
-        )
+        keyed('APE-CXP-FOLIO-TOMADO', 'bloquea', line.code, 'migration.opening.payable_number_taken', {
+          document: d.documento,
+          vendor: vendorName,
+          by: uuidTaken ? 'uuid' : 'number',
+          uuid: uuid ?? '',
+        })
       );
       continue;
     }
@@ -329,15 +296,12 @@ export function planOpeningBills(
   }
 
   if (assumedZero.length > 0) {
-    findings.push({
-      regla: 'APE-CXP-TASA-SUPUESTA',
-      severidad: 'aviso',
-      numCta: docs[0].code,
-      mensaje:
-        `${assumedZero.length} documento(s) de proveedores sin ivaRate entran a tasa 0 % ` +
-        `(opening_payable_iva = assume_zero_rate): su pago no libera IVA pendiente y ` +
-        `la DIOT los declara al 0 %: ${assumedZero.join(', ')}.`,
-    });
+    findings.push(
+      keyed('APE-CXP-TASA-SUPUESTA', 'aviso', docs[0].code, 'migration.opening.payable_rate_assumed', {
+        count: assumedZero.length,
+        documents: assumedZero.join(', '),
+      })
+    );
   }
 
   const taxOf = (x: OpeningBillDraft) => inFunctional(x.tax, x.exchangeRate, ctx.functionalCurrency);
@@ -361,19 +325,12 @@ export function planOpeningBills(
     .reduce((acc, l) => acc.plus(l.debit ?? 0).minus(l.credit ?? 0), new Decimal(0));
   if (tax.greaterThan(0) && tax.greaterThan(parked)) {
     findings.push(
-      block(
-        'APE-CXP-IVA-SIN-SALDO',
-        ctx.pendingIvaCode ?? docs[0].code,
-        `Las facturas de proveedores traen ${tax.toFixed(2)} de IVA pendiente de acreditar y ` +
-          (ctx.pendingIvaCode === null
-            ? `ninguna cuenta tiene el rol "iva_pendiente_acreditar". `
-            : `la apertura sólo pone ${parked.toFixed(2)} en "${ctx.pendingIvaCode}", la cuenta con el ` +
-              `rol "iva_pendiente_acreditar". `) +
-          `Cada pago liberaría IVA que el mayor nunca aparcó. Apunta el rol a la cuenta de IVA ` +
-          `pendiente de la balanza (mnemosine account role set iva_pendiente_acreditar <cuenta>) o ` +
-          `corrige la tasa de los documentos. Un documento cuyo IVA ya acreditó el sistema anterior dice ` +
-          `"ivaPending": false: conserva su tasa, y no se aparca ni se libera nada por él.`
-      )
+      keyed('APE-CXP-IVA-SIN-SALDO', 'bloquea', ctx.pendingIvaCode ?? docs[0].code, 'migration.opening.payable_iva_not_parked', {
+        tax: tax.toFixed(2),
+        role: ctx.pendingIvaCode === null ? 'none' : 'mapped',
+        parked: parked.toFixed(2),
+        account: ctx.pendingIvaCode ?? '',
+      })
     );
   }
 
@@ -507,9 +464,10 @@ export async function writeOpeningBills(
         [...values, d.replacesId, d.cfdiUuid, d.exchangeRate ?? '1', d.ivaPending]
       );
       if (r.rowCount !== 1) {
-        throw new ConflictError(
-          `La factura ${d.vendorInvoiceNumber} de ${d.vendorName} cambió mientras se cargaba la apertura; no se escribió nada.`
-        );
+        throw new ConflictError({
+          key: 'migration.opening.payable_changed',
+          params: { invoice: d.vendorInvoiceNumber, vendor: d.vendorName },
+        });
       }
       await client.query(`DELETE FROM bill_lines WHERE bill_id = $1`, [d.replacesId]);
       billId = d.replacesId;
@@ -554,9 +512,7 @@ export async function writeOpeningBills(
       [entityId, bills.voids]
     );
     if (r.rowCount !== bills.voids.length) {
-      throw new ConflictError(
-        'Una factura de la apertura reversada cambió mientras se cargaba la apertura; no se escribió nada.'
-      );
+      throw new ConflictError({ key: 'migration.opening.payable_orphan_changed' });
     }
   }
   return bills.drafts.length;

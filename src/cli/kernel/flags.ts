@@ -121,8 +121,11 @@ export const FLAG_DICTIONARY: Record<string, string | null> = {
   // `bank account show --redacted`: oculta hasta los últimos 4, para la
   // pantalla que se comparte. No es lo mismo que enmascarar, que es siempre.
   '--redacted': null,
-  // Lecturas de despacho: la misma pregunta sobre todas las entidades del
-  // inquilino. Sólo lecturas — un alta necesita saber en cuál entidad ocurre.
+  // The whole firm in one call: a read asks the same question of every entity
+  // of the tenant. A write needs to know which entity it happens in, so only
+  // a leaf that handles and reports each entity on its own may take it:
+  // `sat download sync` (MNE-001-430, #441) does, and one entity that is
+  // skipped, busy or failing never stops the next.
   '--all-entities': null,
   // `bank statement import --dir`: el directorio del que se toman los
   // archivos, complementario a los posicionales.
@@ -281,6 +284,17 @@ export const FLAG_DICTIONARY: Record<string, string | null> = {
   // MNE-001-989 · The MACRS recovery class of IRS Pub. 946 Table A-1
   // ('7-year'), written on the asset: `asset create` and `asset edit`.
   '--macrs-class': null,
+  // MNE-001-916 · A car's propulsion, for the cap of LISR art. 36 fr. II: `asset create`.
+  '--automobile': null,
+  // MNE-001-887 · The fraction of LISR art. 33 whose maximum rate an asset
+  // class carries (`asset category create`); the rate itself is read from
+  // legal_parameters, never typed.
+  '--lisr-rate': null,
+  // MNE-001-886 · The accumulated depreciation an asset enters the register
+  // with, from its opening balance: `asset create`. Recorded, never posted.
+  '--opening-accumulated': null,
+  // MNE-001-887 part 2 · A class of land: no life, no rate, no run (401).
+  '--non-depreciable': null,
   // La clase del activo. El catálogo la escribe así en `asset create`,
   // `asset capitalization create` y `asset category set`.
   '--category': null,
@@ -553,6 +567,11 @@ export const FLAG_DICTIONARY: Record<string, string | null> = {
   // the next rung decides again. Frozen here with its leaf in the same commit:
   // a row without its leaf moves the surface census off 11 (see above).
   '--unset': null,
+  // MNE-001-467 (#651): the language an ENTITY gives its users, set by `entity
+  // create` and `entity edit`. Not `--locale`: that is this run's language, the
+  // root declares it, and the root's parser takes every long form of its own
+  // options wherever it is typed, so a leaf's `--locale` would never arrive.
+  '--language': null,
 
   // ── F08 · the court order and its cascade ─────────────────────────────
   //

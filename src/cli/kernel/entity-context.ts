@@ -2,6 +2,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { resolveEntity, listEntities, type AgentContext } from '../../ai/context.js';
+import { normalizeLocale, type EntityLocale } from '../../i18n/locale.js';
+import { entityLocaleOf, entityRungOf } from '../../services/jurisdiction/jurisdiction.js';
 import { ExitCode } from './exit.js';
 import { CliError } from './cli-error.js';
 
@@ -26,11 +28,32 @@ import { CliError } from './cli-error.js';
 // Un pin que ya no resuelve no borra la selección ni sigue de
 // largo: falla UNA vez, con el remedio de su causa (conexión →
 // doctor; entidad → entity use), y conserva el pin intacto.
+//
+// THE ENTITY'S LANGUAGE, CACHED NEXT TO THE PIN (#655). Help is printed
+// before there is a database to ask, so the language of the entity in
+// context is remembered here: of the pinned one, or of the only one when
+// nothing is pinned. It is a cursor too: refreshed when a command resolves
+// that entity, dropped when it no longer resolves, ignored when unreadable.
 // ============================================================
+
+/** The language of one entity, as last read from the database. */
+interface CachedEntityLanguage {
+  entityId: string;
+  entityName: string;
+  tag: string;
+}
 
 interface CliState {
   entityId?: string;
   entityName?: string;
+  entityLanguage?: CachedEntityLanguage;
+}
+
+function readCachedLanguage(raw: unknown): CachedEntityLanguage | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const { entityId, entityName, tag } = raw as Partial<Record<keyof CachedEntityLanguage, unknown>>;
+  if (typeof entityId !== 'string' || typeof entityName !== 'string' || typeof tag !== 'string') return undefined;
+  return normalizeLocale(tag) === null ? undefined : { entityId, entityName, tag };
 }
 
 export function statePath(home = os.homedir()): string {
@@ -43,10 +66,11 @@ export function readState(home = os.homedir()): CliState {
     if (!fs.existsSync(file)) return {};
     const parsed: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'));
     if (!parsed || typeof parsed !== 'object') return {};
-    const { entityId, entityName } = parsed as CliState;
+    const { entityId, entityName, entityLanguage } = parsed as CliState;
     return {
       entityId: typeof entityId === 'string' ? entityId : undefined,
       entityName: typeof entityName === 'string' ? entityName : undefined,
+      entityLanguage: readCachedLanguage(entityLanguage),
     };
   } catch {
     // A corrupt state file is a cursor, not data: ignore it rather than
@@ -67,9 +91,101 @@ export function clearActiveEntity(home = os.homedir()): void {
   const state = readState(home);
   delete state.entityId;
   delete state.entityName;
+  delete state.entityLanguage;
   const file = statePath(home);
   if (fs.existsSync(file)) {
     fs.writeFileSync(file, JSON.stringify(state, null, 2) + '\n', { mode: 0o600 });
+  }
+}
+
+/**
+ * Rung 4 of the CLI's language without a database: the pinned entity's, or the
+ * only entity's when none is pinned. `null` when nothing is cached, or when what
+ * is cached belongs to an entity other than the pinned one.
+ */
+export function cachedEntityLocale(home = os.homedir()): EntityLocale | null {
+  const { entityId, entityLanguage: cached } = readState(home);
+  if (!cached || (entityId !== undefined && entityId !== cached.entityId)) return null;
+  return { tag: cached.tag, label: cached.entityName };
+}
+
+type SpokenEntity = Pick<AgentContext, 'entityId' | 'entityName' | 'country' | 'language'>;
+
+function languageToCache(entity: SpokenEntity): CachedEntityLanguage {
+  return { entityId: entity.entityId, entityName: entity.entityName, tag: entityLocaleOf(entity).tag };
+}
+
+/**
+ * Remember the entity's language when it is the one later commands start from:
+ * the pinned entity or, with none pinned, the only one (`only`) or the one
+ * already cached. Writes nothing when nothing changed, and never fails the
+ * command: a home that cannot be written costs one help screen in the wrong
+ * language.
+ */
+export function refreshEntityLanguage(entity: SpokenEntity, only = false, home = os.homedir()): void {
+  const { entityId: pinned, entityLanguage: cached } = readState(home);
+  const startsFrom = pinned ?? (only ? entity.entityId : cached?.entityId);
+  if (startsFrom !== entity.entityId) return;
+  const next = languageToCache(entity);
+  if (cached?.entityId === next.entityId && cached.entityName === next.entityName && cached.tag === next.tag) return;
+  writeCachedLanguage(next, home);
+}
+
+function writeCachedLanguage(entityLanguage: CachedEntityLanguage | undefined, home: string): void {
+  try {
+    writeState({ entityLanguage }, home);
+  } catch {
+    // See `refreshEntityLanguage`: a cursor is not worth failing a command.
+  }
+}
+
+/** Forget the cached language and keep the pin: its entity no longer resolves. */
+function dropEntityLanguage(home: string): void {
+  if (readState(home).entityLanguage) writeCachedLanguage(undefined, home);
+}
+
+/**
+ * How this process decides its language again once it knows its entity. Only the
+ * binary sets it (`mnemosine.ts`, under `require.main`): a test or a script that
+ * imports a command neither changes its language nor writes the person's state.
+ */
+let decideAgain: ((entity: EntityLocale) => void) | null = null;
+let decided = false;
+
+export function followEntityLanguage(decide: ((entity: EntityLocale) => void) | null): void {
+  decideAgain = decide;
+  decided = false;
+}
+
+/** The entity just resolved speaks, once per process, before the command prints its own lines. */
+function followResolved(resolution: EntityResolution, home: string): EntityResolution {
+  if (decideAgain === null) return resolution;
+  refreshEntityLanguage(resolution.ctx, resolution.source === 'only', home);
+  if (!decided) {
+    decided = true;
+    decideAgain(entityRungOf(resolution.ctx));
+  }
+  return resolution;
+}
+
+/**
+ * After `entity create` and `init`: with nothing pinned, the new entity is what
+ * the next run starts from if it is the only one; if it is not, no entity is.
+ * The entity is already created, so a failure here is not the command's.
+ */
+export async function followCreatedEntity(entityId: string, home = os.homedir()): Promise<void> {
+  if (decideAgain === null || readState(home).entityId !== undefined) return;
+  try {
+    const active = await listEntities();
+    const [only] = active;
+    if (active.length !== 1 || only.id !== entityId) return dropEntityLanguage(home);
+    refreshEntityLanguage(
+      { entityId, entityName: only.name, country: only.incorporation_country, language: only.language },
+      true,
+      home
+    );
+  } catch {
+    dropEntityLanguage(home);
   }
 }
 
@@ -109,7 +225,8 @@ export function esFalloDeConexion(err: unknown): boolean {
 
 /**
  * Resolves the entity a command should operate on, under the single
- * precedence rule. `warn` sigue aceptándose por compatibilidad con todas las
+ * precedence rule. In the binary, the language of the command's own lines is
+ * decided again here, with that entity as rung 4 (#655). `warn` sigue aceptándose por compatibilidad con todas las
  * hojas que lo pasan, pero hoy no emite nada: el fallo del pin dejó de ser un
  * aviso-y-sigue (que duplicaba el error) y ahora lanza una sola vez con el
  * remedio de su causa.
@@ -120,15 +237,15 @@ export async function resolveActiveEntity(
 ): Promise<EntityResolution> {
   const home = deps.home ?? os.homedir();
 
-  if (opts.entity) return { ctx: await resolveEntity(opts.entity), source: 'flag' };
+  if (opts.entity) return followResolved({ ctx: await resolveEntity(opts.entity), source: 'flag' }, home);
 
   const fromEnv = process.env.MNEMOSINE_ENTITY?.trim();
-  if (fromEnv) return { ctx: await resolveEntity(fromEnv), source: 'env' };
+  if (fromEnv) return followResolved({ ctx: await resolveEntity(fromEnv), source: 'env' }, home);
 
   const stored = readState(home).entityId;
   if (stored) {
     try {
-      return { ctx: await resolveEntity(stored), source: 'stored' };
+      return followResolved({ ctx: await resolveEntity(stored), source: 'stored' }, home);
     } catch (err) {
       // NEVER clear the pin here. This catch fires for "the entity was
       // archived", but it fires just as readily on a dropped connection or on
@@ -159,6 +276,8 @@ export async function resolveActiveEntity(
           ExitCode.FAILURE
         );
       }
+      // The pin stays, but its language is not trusted past a failed resolution.
+      if (decideAgain !== null) dropEntityLanguage(home);
       throw new CliError(
         {
           key: 'cli.entity.pinned_unresolved',
@@ -175,7 +294,12 @@ export async function resolveActiveEntity(
 
   // Falls back to resolveEntity's own single-entity rule, whose errors
   // already list the candidates when there is more than one.
-  return { ctx: await resolveEntity(), source: 'only' };
+  try {
+    return followResolved({ ctx: await resolveEntity(), source: 'only' }, home);
+  } catch (err) {
+    if (decideAgain !== null && !esFalloDeConexion(err)) dropEntityLanguage(home);
+    throw err;
+  }
 }
 
 /** `entity use <id|name>`: pin the entity for subsequent commands. */
@@ -184,7 +308,10 @@ export async function useEntity(
   home = os.homedir()
 ): Promise<{ ctx: AgentContext; file: string }> {
   const ctx = await resolveEntity(idOrName);
-  const file = writeState({ entityId: ctx.entityId, entityName: ctx.entityName }, home);
+  const file = writeState(
+    { entityId: ctx.entityId, entityName: ctx.entityName, entityLanguage: languageToCache(ctx) },
+    home
+  );
   return { ctx, file };
 }
 

@@ -29,6 +29,14 @@ vi.mock('../../src/services/reporting/report-service.js', () => ({
   getAgedPayables: vi.fn(),
 }));
 
+// MNE-001-870, part 2: null is an entity whose books are not NIF, which prints
+// the income statement and nothing below its net. The cases that care say otherwise.
+vi.mock('../../src/services/reporting/comprehensive-income.js', () => ({
+  getComprehensiveIncome: vi.fn(async () => null),
+  hasOtherComprehensiveIncome: (c: { other_comprehensive_income: { accounts: unknown[] } } | null) =>
+    c !== null && c.other_comprehensive_income.accounts.length > 0,
+}));
+
 vi.mock('../../src/services/reporting/materialized-view-service.js', () => ({
   REPORTING_VIEWS: ['mv_trial_balance', 'mv_account_balance_summary'],
   refreshReportingViews: vi.fn(async () => []),
@@ -44,6 +52,18 @@ import { resetLanguage, setLanguage, t, type Language } from '../../src/i18n/ind
 import { reportCategoryLabel, reportSectionLabel } from '../../src/i18n/report-labels.js';
 import { crudoDe } from '../../src/plan/criterios.js';
 import * as reportService from '../../src/services/reporting/report-service.js';
+import { buildIncomeStatementPresentation } from '../../src/services/reporting/income-statement-levels.js';
+import { getComprehensiveIncome, type ComprehensiveIncome } from '../../src/services/reporting/comprehensive-income.js';
+
+/** The levels of a statement of sales (4100) and wages (5100, an operating expense), by function (MNE-001-870). */
+const presentedBy = (sales: string, wages: string) =>
+  buildIncomeStatementPresentation(
+    [
+      { id: 'r', code: '4100', name: 'Ventas', account_type: 'revenue', fs_category: 'revenue', debit_total: '0', credit_total: sales },
+      { id: 'e', code: '5100', name: 'Sueldos', account_type: 'expense', fs_category: 'operating_expenses', debit_total: wages, credit_total: '0' },
+    ],
+    'by_function'
+  );
 
 const noColor = palette({ isTTY: false } as NodeJS.WriteStream);
 
@@ -298,7 +318,7 @@ describe('truncation is announced and the footing is not truncated with it', () 
       }],
       total: 6,
       totals_by_currency: [{ currency_code: 'MXN', documents: 6, amount_due: '12528.0000', book_amount_due: '12528.0000' }],
-      total_book_amount_due: '12528.0000',
+      total_book_amount_due: '12528.0000', vendor_credits: [], total_vendor_credits: '0.0000',
     });
     const { out, err } = await runCli(['report', 'aged-payable', 'show', '--entity', 'Demo', '--limit', '1']);
     expect(err).toMatch(/Total due 12528\.0000 MXN across 6 open bills\n/);
@@ -379,10 +399,25 @@ describe('truncation is announced and the footing is not truncated with it', () 
   it('an empty ageing still says the total, in the entity currency', async () => {
     vi.mocked(reportService.getAgedPayables).mockResolvedValue({
       entity_id: 'ent-1', as_of_date: '2026-08-25', balance_basis: 'current', rows: [], total: 0,
-      totals_by_currency: [], total_book_amount_due: '0.0000',
+      totals_by_currency: [], total_book_amount_due: '0.0000', vendor_credits: [], total_vendor_credits: '0.0000',
     });
     const { err } = await runCli(['report', 'aged-payable', 'show', '--entity', 'Demo']);
     expect(err).toMatch(/Total due 0\.0000 MXN across 0 open bills\n/);
+  });
+
+  // MNE-001-898: a balance in the entity's favour is named beside the bills, never off their total.
+  it('a vendor credit is named after the total, with the command that applies it', async () => {
+    vi.mocked(reportService.getAgedPayables).mockResolvedValue({
+      entity_id: 'ent-1', as_of_date: '2026-09-30', balance_basis: 'as_of_date', rows: [], total: 0,
+      totals_by_currency: [], total_book_amount_due: '0.0000', total_vendor_credits: '116.0000',
+      vendor_credits: [{
+        vendor_id: 'v', vendor_name: 'Servicios Integrales SA', vendor_number: 'V-1', credit_number: 'VCR-2026-00001', credit_date: '2026-09-10',
+        credit_note_uuid: 'u', bill_number: 'BILL-2026-00007', currency_code: 'MXN', amount: '116.0000', amount_left: '116.0000',
+      }],
+    });
+    const { err } = await runCli(['report', 'aged-payable', 'show', '--entity', 'Demo', '--as-of', '2026-09-30']);
+    expect(err).toMatch(/Total due 0\.0000 MXN across 0 open bills\n/);
+    expect(err).toMatch(/In the entity's favour: 116\.0000 MXN with Servicios Integrales SA \(VCR-2026-00001, credit note of 2026-09-10 on paid bill BILL-2026-00007\); apply it with: mnemosine payment apply VCR-2026-00001 --bill <bill>\n/);
   });
 });
 
@@ -414,7 +449,7 @@ describe('the family refuses rather than guessing', () => {
   it('aged payables with a stated cutoff ask for the balances of that day, and say nothing about due dates only', async () => {
     vi.mocked(reportService.getAgedPayables).mockResolvedValue({
       entity_id: 'ent-1', as_of_date: '2020-12-31', balance_basis: 'as_of_date', rows: [], total: 0,
-      totals_by_currency: [], total_book_amount_due: '0.0000',
+      totals_by_currency: [], total_book_amount_due: '0.0000', vendor_credits: [], total_vendor_credits: '0.0000',
     });
     const { err } = await runCli([
       'report', 'aged-payable', 'show', '--entity', 'Demo', '--as-of', '2020-12-31',
@@ -1188,6 +1223,7 @@ describe('report income-statement show: the sections and the result, in both lan
         accounts: [{ id: 'e', code: '5100', name: 'Sueldos', amount: '3000.0000' }],
       },
       net_income: '2000.0000',
+      presentation: presentedBy('5000.0000', '3000.0000'),
     });
   }
 
@@ -1202,11 +1238,13 @@ describe('report income-statement show: the sections and the result, in both lan
     const { code, out, err } = await runCli(argv);
     expect(code).toBe(0);
     expect(out).toContain('Ingresos');
-    expect(out).toContain('Gastos');
+    expect(out).toContain('Gastos de operación');
     expect(out).toContain('Total de Ingresos');
-    expect(out).toContain('Total de Gastos');
+    expect(out).toContain('Total de Gastos de operación');
+    expect(out).toContain('Utilidad (pérdida) de operación');
     expect(out).toContain('Utilidad neta');
     expect(out).not.toContain('Net income');
+    expect(err).toContain('Costos y gastos por función (income_statement_classification = by_function).');
     expect(err).toContain('Ingresos 5000.0000   Gastos 3000.0000   Utilidad neta 2000.0000');
   });
 
@@ -1216,7 +1254,8 @@ describe('report income-statement show: the sections and the result, in both lan
     const { code, out, err } = await runCli(argv);
     expect(code).toBe(0);
     expect(out).toContain('Total Revenue');
-    expect(out).toContain('Total Expenses');
+    expect(out).toContain('Total Operating expenses');
+    expect(out).toContain('Gross profit (loss)');
     expect(out).toContain('Net income');
     expect(out).not.toContain('Utilidad neta');
     expect(err).toContain('Revenue 5000.0000   Expenses 3000.0000   Net income 2000.0000');
@@ -1234,11 +1273,12 @@ describe('report income-statement show: the sections and the result, in both lan
       csv.trim().split('\n').map((line) => line.split(',')[0]);
 
     expect(firstColumn(es.out)).toEqual(firstColumn(en.out));
-    // Written out rather than derived: these are the two section keys and the
+    // Written out rather than derived: the section and level keys, and the
     // empty one of the net-income row. A labeller moved onto the row would
     // show up here as «Ingresos» / «Revenue» instead.
     expect(firstColumn(es.out)).toEqual([
-      'section', 'revenue', 'revenue', 'expenses', 'expenses', '',
+      'section', 'revenue', 'revenue', 'gross_profit', 'operating_expenses', 'operating_expenses',
+      'operating_profit', 'financing', 'profit_before_tax', '',
     ]);
   });
 
@@ -1255,8 +1295,12 @@ describe('report income-statement show: the sections and the result, in both lan
         'section,code,name,amount,line',
         'revenue,4100,Ventas,5000.0000,account',
         'revenue,,,5000.0000,total',
-        'expenses,5100,Sueldos,3000.0000,account',
-        'expenses,,,3000.0000,total',
+        'gross_profit,,,5000.0000,level',
+        'operating_expenses,5100,Sueldos,3000.0000,account',
+        'operating_expenses,,,3000.0000,total',
+        'operating_profit,,,2000.0000,level',
+        'financing,,,0.0000,level',
+        'profit_before_tax,,,2000.0000,level',
         ',,,2000.0000,total',
         '',
       ].join('\n')
@@ -1280,8 +1324,12 @@ describe('report income-statement show: the sections and the result, in both lan
         '|---|---|---|---|---|',
         '| Ingresos | 4100 | Ventas | 5000.0000 | account |',
         '| Ingresos |  | Total de Ingresos | 5000.0000 | total |',
-        '| Gastos | 5100 | Sueldos | 3000.0000 | account |',
-        '| Gastos |  | Total de Gastos | 3000.0000 | total |',
+        '| Utilidad (pérdida) bruta |  | Utilidad (pérdida) bruta | 5000.0000 | level |',
+        '| Gastos de operación | 5100 | Sueldos | 3000.0000 | account |',
+        '| Gastos de operación |  | Total de Gastos de operación | 3000.0000 | total |',
+        '| Utilidad (pérdida) de operación |  | Utilidad (pérdida) de operación | 2000.0000 | level |',
+        '| Resultado de financiamiento |  | Resultado de financiamiento | 0.0000 | level |',
+        '| Utilidad (pérdida) antes de impuestos a la utilidad |  | Utilidad (pérdida) antes de impuestos a la utilidad | 2000.0000 | level |',
         '|  |  | Utilidad neta | 2000.0000 | total |',
         '',
       ].join('\n')
@@ -1295,12 +1343,72 @@ describe('report income-statement show: the sections and the result, in both lan
         '|---|---|---|---|---|',
         '| Revenue | 4100 | Ventas | 5000.0000 | account |',
         '| Revenue |  | Total Revenue | 5000.0000 | total |',
-        '| Expenses | 5100 | Sueldos | 3000.0000 | account |',
-        '| Expenses |  | Total Expenses | 3000.0000 | total |',
+        '| Gross profit (loss) |  | Gross profit (loss) | 5000.0000 | level |',
+        '| Operating expenses | 5100 | Sueldos | 3000.0000 | account |',
+        '| Operating expenses |  | Total Operating expenses | 3000.0000 | total |',
+        '| Operating profit (loss) |  | Operating profit (loss) | 2000.0000 | level |',
+        '| Financing result |  | Financing result | 0.0000 | level |',
+        '| Profit (loss) before income taxes |  | Profit (loss) before income taxes | 2000.0000 | level |',
         '|  |  | Net income | 2000.0000 | total |',
         '',
       ].join('\n')
     );
+  });
+
+  // MNE-001-870, part 2 · what NIF B-3 puts below the net.
+  const comprehensive = (
+    presentation: ComprehensiveIncome['presentation'],
+    accounts: ComprehensiveIncome['other_comprehensive_income']['accounts'],
+    ori: string,
+    total: string
+  ): ComprehensiveIncome => ({
+    presentation,
+    other_comprehensive_income: { key: 'other_comprehensive_income', name: 'Other comprehensive income', total: ori, accounts },
+    total,
+  });
+  const REVALUATION = [{ id: 'o', code: '3600', name: 'Revaluación', amount: '900.0000' }];
+  const tail = (md: string, rows: number): string[] => md.trim().split('\n').slice(-rows);
+
+  it('one statement: the ORI at zero and the comprehensive income, below the net', async () => {
+    vi.mocked(getComprehensiveIncome).mockResolvedValueOnce(comprehensive('single_statement', [], '0.0000', '2000.0000'));
+    expect(tail(await markdown('es'), 3)).toEqual([
+      '|  |  | Utilidad neta | 2000.0000 | total |',
+      '| Otros resultados integrales |  | Otros resultados integrales | 0.0000 | level |',
+      '| Resultado integral |  | Resultado integral | 2000.0000 | level |',
+    ]);
+  });
+
+  it('two statements: a column names each one, and the second starts from the net', async () => {
+    vi.mocked(getComprehensiveIncome).mockResolvedValueOnce(comprehensive('two_statements', REVALUATION, '900.0000', '2900.0000'));
+    const md = await markdown('en');
+    expect(md.split('\n')[0]).toBe('| statement | section | code | name | amount | line |');
+    expect(tail(md, 5)).toEqual([
+      '| Income statement |  |  | Net income | 2000.0000 | total |',
+      '| Statement of other comprehensive income | Net income |  | Net income | 2000.0000 | level |',
+      '| Statement of other comprehensive income | Other comprehensive income | 3600 | Revaluación | 900.0000 | account |',
+      '| Statement of other comprehensive income | Other comprehensive income |  | Other comprehensive income | 900.0000 | level |',
+      '| Statement of other comprehensive income | Comprehensive income |  | Comprehensive income | 2900.0000 | level |',
+    ]);
+  });
+
+  it('two statements: the second prints for an ORI that only the compared period has', async () => {
+    mockIncomeStatement();
+    vi.mocked(reportService.comparedPeriodRange).mockResolvedValue({
+      basis: 'prior-year', start_date: '2025-08-01', end_date: '2025-08-31', available: true,
+    });
+    vi.mocked(getComprehensiveIncome)
+      .mockResolvedValueOnce(comprehensive('two_statements', [], '0.0000', '2000.0000'))
+      .mockResolvedValueOnce(comprehensive('two_statements', REVALUATION, '900.0000', '2900.0000'));
+    setLanguage('en');
+    const { out, err } = await runCli([...argv, '--compare', '--format', 'csv']);
+    expect(tail(out, 4)).toEqual([
+      'other_comprehensive_income,net_income,,,2000.0000,level,2000.0000,0.0000',
+      'other_comprehensive_income,other_comprehensive_income,3600,Revaluación,0.0000,account,900.0000,-900.0000',
+      'other_comprehensive_income,other_comprehensive_income,,,0.0000,level,900.0000,-900.0000',
+      'other_comprehensive_income,comprehensive_income,,,2000.0000,level,2900.0000,-900.0000',
+    ]);
+    expect(err).toContain('Income statement and statement of other comprehensive income');
+    expect(err).not.toContain('No other comprehensive income');
   });
 
   it('the bottom line is «Utilidad neta», not «Total de » with nothing after it', async () => {
@@ -1379,7 +1487,7 @@ describe('report-command.ts coins no report label of its own', () => {
   it('both statements hand the kernel their labellers, so the table can render them', () => {
     const text = source();
     expect(text).toContain('labelled: { section: sectionOf, category: categoryOrGroupOf, name: balanceSheetName }');
-    expect(text).toContain('labelled: { section: sectionOf, name: incomeStatementName }');
+    expect(text).toContain('labelled: { statement: statementOf, section: sectionOf, name: incomeStatementName }');
   });
 
   it('the service is not the one translating: it never reaches for the catalog', () => {
@@ -1418,6 +1526,7 @@ describe('--compare: the prior period beside every row, read by the same service
     revenue: section('revenue', sales, [['4100', 'Ventas', sales]]),
     expenses: section('expenses', wages, [['5100', 'Sueldos', wages]]),
     net_income: net,
+    presentation: presentedBy(sales, wages),
   });
   const argv = ['report', 'income-statement', 'show', '--entity', 'Demo', '--since', '2026-01-01', '--until', '2026-12-31'];
 
@@ -1438,8 +1547,12 @@ describe('--compare: the prior period beside every row, read by the same service
     expect(rows.map((r) => [r.code, r.line, r.amount, r.prior_amount, r.change_amount])).toEqual([
       ['4100', 'account', '10000.0000', '8000.0000', '2000.0000'],
       ['', 'total', '10000.0000', '8000.0000', '2000.0000'],
+      ['', 'level', '10000.0000', '8000.0000', '2000.0000'],
       ['5100', 'account', '3000.0000', '3000.0000', '0.0000'],
       ['', 'total', '3000.0000', '3000.0000', '0.0000'],
+      ['', 'level', '7000.0000', '5000.0000', '2000.0000'],
+      ['', 'level', '0.0000', '0.0000', '0.0000'],
+      ['', 'level', '7000.0000', '5000.0000', '2000.0000'],
       ['', 'total', '7000.0000', '5000.0000', '2000.0000'],
     ]);
     expect(err).toContain('Comparative column (prior-year): 2025-01-01 → 2025-12-31');

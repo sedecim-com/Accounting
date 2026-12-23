@@ -239,9 +239,17 @@ export enum AuditAction {
 export const CASH_FLOW_ACTIVITIES = ['operating', 'investing', 'financing'] as const;
 export type CashFlowActivity = (typeof CASH_FLOW_ACTIVITIES)[number];
 
+/** Where an income-statement account is presented among the NIF B-3 levels (MNE-001-870, migration 397). */
+export const INCOME_STATEMENT_CATEGORIES = ['operating', 'financing'] as const;
+export type IncomeStatementCategory = (typeof INCOME_STATEMENT_CATEGORIES)[number];
+
 /** LIVA art. 5o. fr. V inc. a, b and c: which acts an expense serves (decision review #1516, migration 386). */
 export const IVA_CREDIT_DESTINATIONS = ['taxed_only', 'exempt_only', 'mixed'] as const;
 export type IvaCreditDestination = (typeof IVA_CREDIT_DESTINATIONS)[number];
+
+/** What an income or expense account holds for the statement of cash flows (MNE-001-1172, migration 398). */
+export const CASH_FLOW_INTEREST = ['received', 'paid'] as const;
+export type CashFlowInterest = (typeof CASH_FLOW_INTEREST)[number];
 
 export interface Account {
   id: string;
@@ -266,10 +274,17 @@ export interface Account {
    */
   fx_monetary?: boolean | null;
   /**
+   * MNE-001-1172 · migration 398: interest `received` on an income account or
+   * `paid` on an expense account; null keeps it in net income.
+   */
+  cash_flow_interest?: CashFlowInterest | null;
+  /**
    * MNE-001-873 · migration 373: the cash-flow section of the account's
    * movement; null keeps the rule by type and fs_category.
    */
   cash_flow_activity?: CashFlowActivity | null;
+  /** MNE-001-870 · migration 397: `financing` presents it in the financing result; null places it by fs_category. */
+  income_statement_category?: IncomeStatementCategory | null;
   /** Decision review #1516 · migration 386: where the VAT of a bill line on it is credited; null reads as mixed. */
   iva_credit_destination?: IvaCreditDestination | null;
   tax_line_id: string | null;
@@ -501,6 +516,8 @@ export interface BillLine {
   tags: Record<string, unknown> | null;
   /** Decision review #1516 · migration 387: this line's VAT destination, over its account's; null follows the account. */
   iva_credit_destination?: IvaCreditDestination | null;
+  /** MNE-001-1213 · migration 405: the line of another bill whose goods this cost belongs to. */
+  landed_bill_line_id?: string | null;
 }
 
 export interface VendorPayment {
@@ -700,16 +717,23 @@ export interface FixedAsset {
   vendor_id: string | null;
   purchase_order: string | null;
   salvage_value: string;
-  useful_life_years: number;
-  useful_life_months: number;
+  /** NULL exactly when `non_depreciable` (401). */
+  useful_life_years: number | null;
+  useful_life_months: number | null;
+  /** MNE-001-887 · Land: no life, no run, no schedule (401). */
+  non_depreciable: boolean;
   /** Annual tax rate as a fraction, at most the class maximum (088). */
   tax_rate?: string | null;
+  /** MNE-001-916 · The investment the tax schedule deducts when the law caps it (LISR art. 36 fr. II); NULL: the cost (396). */
+  tax_base?: string | null;
   depreciation_method: DepreciationMethod;
   book_depreciation_method: DepreciationMethod | null;
   tax_depreciation_method: DepreciationMethod | null;
   macrs_class: string | null;
   depreciation_start_date: Date;
   current_book_value: string;
+  /** MNE-001-886 · Depreciation it entered this system with (402); counted in the card, never posted here. */
+  opening_accumulated_depreciation: string;
   accumulated_depreciation: string;
   last_depreciation_date: Date | null;
   asset_account_id: string;
@@ -893,11 +917,6 @@ export interface ValidationResult {
   isValid: boolean;
   errors: string[];
   warnings: string[];
-}
-
-export interface ValidationRule {
-  name: string;
-  validate: (entry: JournalEntry, lines: JournalEntryLine[]) => Promise<ValidationResult>;
 }
 
 // ============================================================

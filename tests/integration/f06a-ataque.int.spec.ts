@@ -338,7 +338,7 @@ describe('dos entidades del mismo inquilino', () => {
   it('A no puede correr la depreciación contra un periodo de B', async () => {
     enterTenant(A.tenantId);
     await expect(runMonthlyDepreciation(A.entityId, B.periodos[8], A.userId)).rejects.toThrow(
-      /no cruza entidades/
+      /run does not cross entities/
     );
   });
 

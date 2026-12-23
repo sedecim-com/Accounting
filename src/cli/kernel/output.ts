@@ -1,7 +1,9 @@
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
 import { formatMoney } from '../../i18n/format.js';
+import { t } from '../../i18n/index.js';
 import type { Jurisdiction } from '../../services/jurisdiction/jurisdiction.js';
+import { csvField } from '../../utils/csv.js';
 import { palette, type Palette } from '../palette.js';
 import { ExitCode } from './exit.js';
 import { CliError } from './cli-error.js';
@@ -347,14 +349,9 @@ function toTable(
   return [p.bold(header), p.dim(rule), ...body].join('\n');
 }
 
-function escapeDelimited(value: string, delimiter: string): string {
-  const needsQuotes = value.includes(delimiter) || value.includes('"') || /[\r\n]/.test(value);
-  return needsQuotes ? `"${value.replace(/"/g, '""')}"` : value;
-}
-
-function toDelimited(rows: Row[], cols: string[], delimiter: string): string {
-  const head = cols.map((c) => escapeDelimited(c, delimiter)).join(delimiter);
-  const body = rows.map((r) => cols.map((c) => escapeDelimited(cell(r[c]), delimiter)).join(delimiter));
+function toDelimited(rows: Row[], cols: string[], delimiter: ',' | '\t'): string {
+  const head = cols.map((c) => csvField(c, delimiter)).join(delimiter);
+  const body = rows.map((r) => cols.map((c) => csvField(cell(r[c]), delimiter)).join(delimiter));
   return [head, ...body].join('\n');
 }
 
@@ -452,9 +449,7 @@ function compose(rows: Row[], opts: RenderOptions, p: Palette): Composed {
     ? [
         {
           tone: 'yellow',
-          text:
-            `Showing ${rows.length} of ${opts.total as number} rows. ` +
-            'Raise --limit, page with --offset, or use --all to see the rest.\n',
+          text: `${t('cli.output.truncated', { shown: rows.length, total: opts.total as number })}\n`,
         },
       ]
     : [];
@@ -512,7 +507,7 @@ function compose(rows: Row[], opts: RenderOptions, p: Palette): Composed {
     // nota por stderr y `-o` recibe su archivo, vacío. Vacío y no truncado:
     // `emit` sabe si esta invocación ya escribió ahí (`cfdi show` rinde dos
     // veces), y en ese caso añade nada en vez de borrar lo anterior.
-    return { data: '', notes: [{ tone: 'dim', text: 'No rows.\n' }, ...aviso] };
+    return { data: '', notes: [{ tone: 'dim', text: `${t('cli.output.no_rows')}\n` }, ...aviso] };
   }
 
   const numeric = new Set(opts.numeric ?? [...inferNumeric(rows, cols)]);

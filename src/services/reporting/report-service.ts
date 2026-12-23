@@ -19,13 +19,19 @@ import {
 import { getPolicy } from '../policy/policy-service.js';
 import { zoneForEntity } from '../policy/today.js';
 import { resolvePeriod } from '../accounting/fiscal-calendar-service.js';
-import { IEPS_DUE_ROLE, IEPS_MOVE_TAG, IEPS_UNCOLLECTED_ROLE } from '../accounting/ieps-roles.js';
+import { IEPS_DUE_ROLE, IEPS_MOVE_TAG, IEPS_UNCOLLECTED_ROLE, RECEIVED_IEPS_PENDING_ROLE } from '../accounting/ieps-roles.js';
 import { NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql, voidedAfterSql } from '../ar/customer-service.js';
 import { NEVER_PAYABLE_STATUSES, billAmountDueAsOfSql } from '../ap/bill-amount-due-as-of.js';
+import { queryVendorCredits, totalVendorCredits, type VendorCreditRow } from '../ap/vendor-credit-balance.js';
 import { HELD_RESTITUTION_TAG } from '../payments/customer-advance.js';
 import { sqlKeepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { minorUnitDecimalsSql } from '../fx/conversion.js';
 import { comparedRange, dayBefore, priorPeriodCutoff, yearEarlier, type CompareBasis } from './comparative.js';
+import {
+  buildIncomeStatementPresentation,
+  readIncomeStatementClassification,
+  type IncomeStatementPresentation,
+} from './income-statement-levels.js';
 
 // ============================================================
 // REPORTING — domain service
@@ -309,6 +315,14 @@ export interface TrialBalanceFilters extends RangoConsultado {
    * read zero income (MNE-001-059).
    */
   excludeClosingEntries?: boolean;
+  /**
+   * Leaves out every entry that was reversed and every reversal, wherever its
+   * mirror falls. What a figure counts as standing, not a presentation
+   * choice: the PTU the year provisioned is the provision's credits net of
+   * the accruals undone by reversal (MNE-001-849). The totals then no longer
+   * tie to the ledger of the range, so no report surface asks for it.
+   */
+  excludeReversedPairs?: boolean;
 }
 
 /** Builds the `AND …` fragment that lives INSIDE the (jel JOIN je) pair. */
@@ -379,7 +393,8 @@ export async function queryTrialBalanceRows(
     filters.excludeClosingEntries || (criterio && !criterio.enBalanza) ? predicadoSinCierre() : '';
   // Unidos sin dejar un hueco cuando uno de los dos falta: los predicados del
   // par (jel JOIN je) se leen —y se prueban— como una sola cadena.
-  const jeFilters = [periodFilter, closingFilter].filter((p) => p !== '').join(' ');
+  const reversedFilter = filters.excludeReversedPairs ? 'AND je.reversed_by_entry_id IS NULL AND NOT je.is_reversal' : '';
+  const jeFilters = [periodFilter, closingFilter, reversedFilter].filter((p) => p !== '').join(' ');
 
   // QUÉ CUENTAS ENTRAN. Va detrás de `entryFilter` porque éste ya empujó sus
   // parámetros y la numeración sigue donde él la dejó. `ignoreClosingPolicy`
@@ -677,6 +692,8 @@ export interface EntryMovementFilters {
   excludeEntryIds?: readonly string[];
   /** Only entries dated on or before this day (YYYY-MM-DD), the control's cut. */
   asOf?: string;
+  /** Only entries dated on or after this day: with `asOf`, a month's movement (MNE-001-909). */
+  since?: string;
   /** Only these entries: the net a document's own entry left on the account. */
   entryIds?: readonly string[];
   /** Only entries whose net movement on the account is a debit. */
@@ -739,6 +756,10 @@ export async function queryEntryMovementsOnAccount(
   if (filters.asOf !== undefined) {
     params.push(filters.asOf);
     where.push(`AND je.entry_date <= $${params.length}::date`);
+  }
+  if (filters.since !== undefined) {
+    params.push(filters.since);
+    where.push(`AND je.entry_date >= $${params.length}::date`);
   }
   if (filters.entryIds) {
     params.push([...filters.entryIds]);
@@ -1614,6 +1635,8 @@ export interface IncomeStatementQueryRow {
   name: string;
   account_type: string;
   fs_category: string | null;
+  /** Migration 397 (MNE-001-870): `financing` presents the account in the financing result. */
+  income_statement_category?: string | null;
   debit_total: string;
   credit_total: string;
 }
@@ -1655,7 +1678,7 @@ export async function queryIncomeStatementRows(
 
   const result = await query<IncomeStatementQueryRow>(
     `SELECT
-      a.account_type, a.fs_category, a.code, a.name, a.id,
+      a.account_type, a.fs_category, a.income_statement_category, a.code, a.name, a.id,
       COALESCE(SUM(COALESCE(jel.debit_amount, 0)), 0) AS debit_total,
       COALESCE(SUM(COALESCE(jel.credit_amount, 0)), 0) AS credit_total
     FROM accounts a
@@ -1671,7 +1694,7 @@ export async function queryIncomeStatementRows(
     -- porque alguien archivó la 4100 después. Ver criterio-archivadas.ts.
     WHERE a.entity_id = $1
       AND a.account_type IN ('revenue', 'expense')
-    GROUP BY a.id, a.account_type, a.fs_category, a.code, a.name
+    GROUP BY a.id, a.account_type, a.fs_category, a.income_statement_category, a.code, a.name
     ${having}
     ORDER BY a.code`,
     [entityId, opts.startDate, opts.endDate]
@@ -1794,6 +1817,8 @@ export interface IncomeStatementReport {
   revenue: IncomeStatementSection;
   expenses: IncomeStatementSection;
   net_income: string;
+  /** The same rows in the NIF B-3 levels, by function or by nature as the panel says (MNE-001-870). */
+  presentation: IncomeStatementPresentation;
   /** Presente sólo cuando el rango contiene el cierre del ejercicio. */
   closing?: AvisoDeCierre;
 }
@@ -1806,6 +1831,7 @@ export async function getIncomeStatement(
   const rows = await queryIncomeStatementRows(entityId, opts);
   const revenue = buildIncomeStatementSection(rows, 'revenue', scale);
   const expenses = buildIncomeStatementSection(rows, 'expense', scale);
+  const presentation = buildIncomeStatementPresentation(rows, await readIncomeStatementClassification(entityId), scale);
   const closing = await avisoDeCierreEnRango(
     entityId,
     { sinceDate: opts.startDate, untilDate: opts.endDate },
@@ -1818,6 +1844,7 @@ export async function getIncomeStatement(
     revenue,
     expenses,
     net_income: new Decimal(revenue.total).minus(new Decimal(expenses.total)).toFixed(scale),
+    presentation,
     ...(closing ? { closing } : {}),
   };
 }
@@ -1840,7 +1867,8 @@ export interface ComparedPeriod {
   available: boolean;
 }
 
-async function fiscalYearBounds(entityId: string, before: string): Promise<{ first_start: string | null; prior_end: string | null }> {
+/** The start of the entity's first fiscal year, and the end of the last one ended before `before`: where the balance sheet splits its result. */
+export async function fiscalYearBounds(entityId: string, before: string): Promise<{ first_start: string | null; prior_end: string | null }> {
   const r = await query<{ first_start: string | null; prior_end: string | null }>(
     `SELECT MIN(start_date)::text AS first_start,
             (MAX(end_date) FILTER (WHERE end_date < $2))::text AS prior_end
@@ -1897,6 +1925,8 @@ export interface PeriodAccountMovementRow {
   fs_category: string | null;
   /** The section the account declares (migration 373, MNE-001-873); null keeps the rule by category. */
   cash_flow_activity?: string | null;
+  /** Interest the account holds, received or paid (migration 398, MNE-001-1172); null, none. */
+  cash_flow_interest?: string | null;
   debit_total: string;
   credit_total: string;
 }
@@ -1917,7 +1947,7 @@ export async function queryPeriodMovementByAccount(
 
   const r = await query<PeriodAccountMovementRow>(
     `SELECT a.id AS account_id, a.code, a.name,
-            a.account_type, a.account_subtype, a.fs_category, a.cash_flow_activity,
+            a.account_type, a.account_subtype, a.fs_category, a.cash_flow_activity, a.cash_flow_interest,
             COALESCE(SUM(COALESCE(jel.debit_amount, 0)), 0)::text AS debit_total,
             COALESCE(SUM(COALESCE(jel.credit_amount, 0)), 0)::text AS credit_total
        FROM accounts a
@@ -1931,7 +1961,8 @@ export async function queryPeriodMovementByAccount(
          ON jel.account_id = a.id
       WHERE a.entity_id = $1
         AND NOT (a.id = ANY($4::uuid[]))
-      GROUP BY a.id, a.code, a.name, a.account_type, a.account_subtype, a.fs_category, a.cash_flow_activity
+      GROUP BY a.id, a.code, a.name, a.account_type, a.account_subtype, a.fs_category, a.cash_flow_activity,
+               a.cash_flow_interest
      HAVING COALESCE(SUM(COALESCE(jel.debit_amount, 0)), 0) <> 0
          OR COALESCE(SUM(COALESCE(jel.credit_amount, 0)), 0) <> 0
       ORDER BY a.code`,
@@ -2493,6 +2524,34 @@ export async function queryIepsTakenByRows(
   const values = [entityId, IEPS_UNCOLLECTED_ROLE, [IEPS_UNCOLLECTED_ROLE, IEPS_DUE_ROLE], [...allocationIds]];
   const r = client ? await client.query<IepsTakenRow>(text, values) : await query<IepsTakenRow>(text, values);
   return r.rows;
+}
+
+/**
+ * MNE-001-495 · The received IEPS a bill's posted, unreversed entry put on the
+ * pending role, and any posted, unreversed entry sourced from that entry (part
+ * 4's correction): two hops, as `ivaStillParked` reads the VAT. Debit −
+ * credit, in the functional currency (`iepsParkedByBill`); '0' when none.
+ */
+export async function queryReceivedIepsParkedByBill(
+  entityId: string,
+  billId: string,
+  client?: pg.PoolClient
+): Promise<string> {
+  const text = `SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::text AS ieps_parked
+       FROM journal_entry_lines l
+       JOIN journal_entries je ON je.id = l.journal_entry_id
+       JOIN account_roles ar ON ar.account_id = l.account_id
+                            AND ar.entity_id = je.entity_id AND ar.qualifier IS NULL
+      WHERE je.entity_id = $1 AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL
+        AND ar.role = $3
+        AND ((je.source_type = 'bill' AND je.source_id = $2)
+          OR je.source_id IN (SELECT j2.id FROM journal_entries j2
+                               WHERE j2.entity_id = $1 AND j2.source_type = 'bill' AND j2.source_id = $2))`;
+  const values = [entityId, billId, RECEIVED_IEPS_PENDING_ROLE];
+  const r = client
+    ? await client.query<{ ieps_parked: string }>(text, values)
+    : await query<{ ieps_parked: string }>(text, values);
+  return r.rows[0]?.ieps_parked ?? '0';
 }
 
 // ------------------------------------------------------------
@@ -3140,18 +3199,28 @@ export async function getAgedReceivables(
   };
 }
 
+/** The payables aging, and beside it what the vendors owe the entity (MNE-001-898): never netted, so the bills keep tying to accounts payable. */
+export interface AgedPayablesReport extends AgingReport<AgedPayableRow> {
+  vendor_credits: VendorCreditRow[];
+  /** Σ of what is left of them, in the functional currency. */
+  total_vendor_credits: string;
+}
+
 export async function getAgedPayables(
   entityId: string,
   /** `reconstruct`: read the balances of `asOfDate` (MNE-001-649), as `getAgedReceivables` does. */
   opts: AgingOptions & { reconstruct?: boolean }
-): Promise<AgingReport<AgedPayableRow>> {
+): Promise<AgedPayablesReport> {
   const all = await queryAgedPayableRows(entityId, opts);
+  const credits = await queryVendorCredits(entityId, opts);
   return {
     entity_id: entityId,
     as_of_date: opts.asOfDate,
     balance_basis: opts.reconstruct ? 'as_of_date' : 'current',
     rows: paginate(all, opts.limit, opts.offset),
     total: all.length,
+    vendor_credits: credits,
+    total_vendor_credits: totalVendorCredits(credits, opts.scale ?? LEDGER_SCALE),
     ...totalAging(all, opts.scale),
   };
 }
@@ -3631,6 +3700,53 @@ export async function queryWithholdingNetByEntry(
   const r = client
     ? await client.query<WithholdingNetRow>(text, values)
     : await query<WithholdingNetRow>(text, values);
+  return r.rows;
+}
+
+/** MNE-001-914 · What one posted entry of a receipt recorded with an IVA treatment nets on one advance account. */
+export interface TreatedAdvanceNetRow {
+  account_id: string;
+  entry_id: string;
+  /** Credit-positive: an advance account is a liability. */
+  net: string;
+  credit: string;
+}
+
+/**
+ * MNE-001-914 · The posted entries on the advance accounts between two dates,
+ * closing entries aside, whose source (a mirror's, its original's) is one of
+ * `sources` on a customer receipt recorded with an IVA treatment: one row per
+ * entry and account, with its credit-positive net and its credits alone. What
+ * `treatedAdvancesInRange` (provisional-isr-customer-advances.ts) adds to the
+ * provisional ISR. The original and the receipt are bound to the entity.
+ */
+export async function queryTreatedAdvanceNetByEntry(
+  entityId: string,
+  accountIds: readonly string[],
+  sources: readonly string[],
+  from: string,
+  through: string,
+  client?: pg.PoolClient
+): Promise<TreatedAdvanceNetRow[]> {
+  const text = `SELECT l.account_id, je.id AS entry_id,
+            SUM(COALESCE(l.credit_amount, 0) - COALESCE(l.debit_amount, 0))::text AS net,
+            SUM(COALESCE(l.credit_amount, 0))::text AS credit
+       FROM journal_entries je
+       JOIN journal_entry_lines l ON l.journal_entry_id = je.id
+       LEFT JOIN journal_entries o ON o.id = je.reverses_entry_id AND o.entity_id = $1
+       JOIN customer_payments cp ON cp.id = COALESCE(o.source_id, je.source_id) AND cp.entity_id = $1
+                                AND cp.advance_factor_type IS NOT NULL
+      WHERE je.entity_id = $1 AND je.status = 'posted'
+        AND je.entry_date >= $2::date AND je.entry_date <= $3::date
+        AND COALESCE(o.source_type, je.source_type) = ANY($5::text[])
+        AND l.account_id = ANY($4::uuid[])
+        ${predicadoSinCierre()}
+      GROUP BY l.account_id, je.id
+      ORDER BY je.id`;
+  const values = [entityId, from, through, [...accountIds], [...sources]];
+  const r = client
+    ? await client.query<TreatedAdvanceNetRow>(text, values)
+    : await query<TreatedAdvanceNetRow>(text, values);
   return r.rows;
 }
 

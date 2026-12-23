@@ -18,6 +18,12 @@ import {
   type TrialBalanceOptions,
 } from '../services/reporting/report-service.js';
 import { compareBasisOf, withComparative, type CompareBasis } from '../services/reporting/comparative.js';
+import { INCOME_STATEMENT_LAYOUT, isIncomeStatementLevel } from '../services/reporting/income-statement-levels.js';
+import {
+  getComprehensiveIncome,
+  hasOtherComprehensiveIncome,
+  type ComprehensiveIncome,
+} from '../services/reporting/comprehensive-income.js';
 import {
   refreshReportingViews,
   getReportingViewStatus,
@@ -43,6 +49,9 @@ import { reportGroupLabel, reportSectionLabel, reportSubsectionLabel, unsweptPri
 const keyOf = (value: unknown): string => (typeof value === 'string' ? value : '');
 
 const sectionOf = (value: string): string => (value === '' ? '' : reportSectionLabel(value));
+/** Which of the two statements a row belongs to (MNE-001-870): only under `two_statements`. */
+const statementOf = (value: string): string =>
+  value === 'income_statement' ? t('report.title.income_statement') : t('report.title.other_comprehensive_income');
 const categoryOf = (value: string): string => (value === '' ? '' : reportSubsectionLabel(value, getLanguage()));
 /**
  * The balance sheet's `category`: a `group` row stores the key of its group,
@@ -68,8 +77,9 @@ function balanceSheetName(value: string, row: Row): string {
   return value;
 }
 
-/** The income statement's `name`: the section total, or the bottom line. */
+/** The income statement's `name`: a level (MNE-001-870), the section total, or the bottom line. */
 function incomeStatementName(value: string, row: Row): string {
+  if (row.line === 'level') return reportSectionLabel(keyOf(row.section));
   if (row.line !== 'total') return value;
   return row.section === ''
     ? t('report.net_income')
@@ -207,10 +217,28 @@ function balanceSheetRows(bs: BalanceSheetReport): Row[] {
   return rows;
 }
 
-/** The income statement as rows: each section's accounts, its total, and the net (MNE-001-872 reuses it for the prior report). */
+/**
+ * The income statement as rows, in the NIF B-3 levels the panel chose
+ * (MNE-001-870): each section's accounts and its total, each level after what
+ * it closes, the financing result as a level of its own, and the net last.
+ * MNE-001-872 reuses it for the prior report. What goes below the net is
+ * `comprehensiveIncomeRows`.
+ */
 function incomeStatementRows(is: IncomeStatementReport): Row[] {
   const rows: Row[] = [];
-  for (const section of [is.revenue, is.expenses]) {
+  const { sections, levels } = is.presentation;
+  const levelOf: Record<string, string | null> = {
+    gross_profit: levels.gross_profit,
+    operating_profit: levels.operating_profit,
+    profit_before_tax: levels.profit_before_tax,
+  };
+  for (const key of INCOME_STATEMENT_LAYOUT[is.presentation.classification]) {
+    if (isIncomeStatementLevel(key)) {
+      rows.push({ section: key, code: '', name: '', amount: levelOf[key] ?? '', line: 'level' });
+      continue;
+    }
+    const section = sections.find((s) => s.key === key);
+    if (!section) continue;
     for (const account of section.accounts) {
       rows.push({
         section: section.key, code: account.code, name: account.name,
@@ -219,12 +247,62 @@ function incomeStatementRows(is: IncomeStatementReport): Row[] {
     }
     rows.push({
       section: section.key, code: '', name: '',
-      amount: section.total, line: 'total',
+      amount: section.total, line: section.key === 'financing' ? 'level' : 'total',
     });
   }
   rows.push({ section: '', code: '', name: '', amount: is.net_income, line: 'total' });
   return rows;
 }
+
+/**
+ * The ORI by account, the ORI and the comprehensive income (MNE-001-870).
+ * The two amounts are levels: they print under their own name, at zero too.
+ */
+function comprehensiveIncomeRows(income: ComprehensiveIncome): Row[] {
+  const { key, accounts, total } = income.other_comprehensive_income;
+  return [
+    ...accounts.map((a) => ({ section: key, code: a.code, name: a.name, amount: a.amount, line: 'account' })),
+    { section: key, code: '', name: '', amount: total, line: 'level' },
+    { section: 'comprehensive_income', code: '', name: '', amount: income.total, line: 'level' },
+  ];
+}
+
+/** One statement, two, or the income statement alone. */
+type StatementForm = 'income_statement' | 'single_statement' | 'two_statements';
+
+/**
+ * The form both columns print in. The current period's answer decides; under
+ * two statements the second one prints only when a period shown has ORI.
+ */
+function statementForm(current: ComprehensiveIncome | null, prior: ComprehensiveIncome | null): StatementForm {
+  if (current === null) return 'income_statement';
+  if (current.presentation === 'single_statement') return 'single_statement';
+  return hasOtherComprehensiveIncome(current) || hasOtherComprehensiveIncome(prior) ? 'two_statements' : 'income_statement';
+}
+
+/**
+ * The rows of one period in that form. Under two statements each row says
+ * which one it belongs to, and the second starts from the net of the first.
+ */
+function periodRows(is: IncomeStatementReport, income: ComprehensiveIncome | null, form: StatementForm): Row[] {
+  const rows = incomeStatementRows(is);
+  if (income === null || form === 'income_statement') return rows;
+  if (form === 'single_statement') return [...rows, ...comprehensiveIncomeRows(income)];
+  const second = [
+    { section: 'net_income', code: '', name: '', amount: is.net_income, line: 'level' },
+    ...comprehensiveIncomeRows(income),
+  ];
+  return [
+    ...rows.map((r) => ({ statement: 'income_statement', ...r })),
+    ...second.map((r) => ({ statement: 'other_comprehensive_income', ...r })),
+  ];
+}
+
+const FORM_TITLES = {
+  income_statement: 'report.title.income_statement',
+  single_statement: 'report.title.comprehensive_income',
+  two_statements: 'report.title.two_statements',
+} as const;
 
 function today(): string {
   return isoDate(new Date());
@@ -303,7 +381,7 @@ Examples:
 `,
   incomeStatement: `
 Examples:
-  # Revenue, expenses and net income for one month.
+  # Revenue, expenses and net income for one month (with NIF books, the comprehensive income too).
   mnemosine report income-statement show --period 2026-07
   # The first half of the year, as markdown for the board pack.
   mnemosine report income-statement show --since 2026-01-01 --until 2026-06-30 --format md
@@ -615,24 +693,31 @@ export function registerReportCommand(program: Command, deps: ReportCommandDeps)
 
       const is = await getIncomeStatement(ctx.entityId, { startDate, endDate });
 
-      let rows = incomeStatementRows(is);
+      const income = await getComprehensiveIncome(is);
       const compared = basis && (await comparedPeriodRange(ctx.entityId, basis, { startDate, endDate }));
-      if (compared) {
-        const prior = compared.available
-          ? await getIncomeStatement(ctx.entityId, { startDate: compared.start_date!, endDate: compared.end_date! })
-          : null;
-        rows = withComparative(rows, prior && incomeStatementRows(prior));
-      }
+      const prior = compared?.available
+        ? await getIncomeStatement(ctx.entityId, { startDate: compared.start_date!, endDate: compared.end_date! })
+        : null;
+      const priorIncome = prior && (await getComprehensiveIncome(prior));
+      const form = statementForm(income, priorIncome);
+      let rows = periodRows(is, income, form);
+      if (compared) rows = withComparative(rows, prior && periodRows(prior, priorIncome, form));
 
-      header(ctx, t('report.title.income_statement'), `${startDate} → ${endDate}`);
+      header(ctx, t(FORM_TITLES[form]), `${startDate} → ${endDate}`);
       if (compared) comparedNote(compared);
       render(pageOf(rows, opts), {
         ...opts,
         total: rows.length,
         idField: 'code',
-        labelled: { section: sectionOf, name: incomeStatementName },
+        labelled: { statement: statementOf, section: sectionOf, name: incomeStatementName },
       });
       if (is.closing) note(is.closing.note);
+      note(
+        t(is.presentation.classification === 'by_nature' ? 'report.income_statement.by_nature' : 'report.income_statement.by_function')
+      );
+      if (income && form === 'income_statement') {
+        note(t('report.income_statement.no_other_comprehensive_income', { total: income.total }));
+      }
       note(
         t('report.income_summary', {
           revenue: is.revenue.total,
@@ -799,6 +884,13 @@ export function registerReportCommand(program: Command, deps: ReportCommandDeps)
               book: total.book_amount_due, functional: ctx.currency,
             })
           );
+        }
+        // MNE-001-898: what a vendor owes the entity, beside the bills and never off their total.
+        for (const credit of 'vendor_credits' in aging ? aging.vendor_credits : []) {
+          note(t('report.aging.vendor_credit', {
+            credit: credit.credit_number, vendor: credit.vendor_name, left: money(credit.amount_left), currency: credit.currency_code,
+            bill: credit.bill_number, date: credit.credit_date,
+          }));
         }
         if (totals.some((total) => total.currency_code !== ctx.currency)) {
           note(

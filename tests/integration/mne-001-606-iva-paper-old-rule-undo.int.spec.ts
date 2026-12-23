@@ -2,9 +2,9 @@ import { describe, it, expect, afterAll, vi } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
-import { drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
+import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { createInvoice, issueInvoice } from '../../src/services/ar/invoice-service.js';
-import { createCreditNote, issueCreditNote } from '../../src/services/ar/credit-note-service.js';
+import { createCreditNote, issueCreditNote, voidCreditNote } from '../../src/services/ar/credit-note-service.js';
 import { recordCustomerPayment, unapplyCustomerPayment, reverseCustomerPayment } from '../../src/services/payments/payment-service.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { buildIvaWorkpaper, type IvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
@@ -90,16 +90,13 @@ const collect = (b: Book, invoiceId: string, amount: string) =>
     b.f.userId
   );
 
-async function note(b: Book, invoiceId: string, subtotal: string, tax: string): Promise<{ number: string; entryId: string }> {
+async function note(b: Book, invoiceId: string, subtotal: string, tax: string): Promise<{ id: string; number: string }> {
   const cn = await createCreditNote({
     entity_id: b.f.entityId, customer_id: b.customerId, invoice_id: invoiceId, type: 'devolucion',
     credit_date: oct(10), subtotal, tax_amount: tax,
   }, b.f.userId);
   await issueCreditNote(b.f.entityId, cn.id, b.f.userId);
-  const { rows: [r] } = await query<{ journal_entry_id: string }>(
-    'SELECT journal_entry_id::text FROM credit_notes WHERE id = $1 AND entity_id = $2', [cn.id, b.f.entityId]
-  );
-  return { number: cn.credit_note_number, entryId: r.journal_entry_id };
+  return { id: cn.id, number: cn.credit_note_number };
 }
 
 /** Posted as the code before MNE-001-581 posted it when `old`. */
@@ -219,30 +216,30 @@ describe('controls: books posted under 581, or an undo before the note, name not
   }, 120_000);
 });
 
-describe('581 risk 6: a note reversed by hand after a capped unapply is named with the IVA nothing re-parked', () => {
-  it('H1 · the 32 the unapply kept for N is owed again once N\'s entry is reversed on 10-20', async () => {
+describe('581 risk 6: a note voided after a capped unapply is named with the IVA nothing re-parked', () => {
+  it('H1 · the 32 the unapply kept for N is owed again once N is voided on 10-20', async () => {
     const b = await book('H1', true);
     const s = await sale(b, '1000.00');
     const r = await collect(b, s, '1160.00');
     const n = await note(b, s, '200.00', '32.00');
     const undone = await unapply(b, r.paymentId, s, false);
-    const mirror = await reverseJournalEntry(n.entryId, b.f.userId, { reason: 'CFDI cancelled', reversalDate: oct(20) });
+    const { mirror } = await voidCreditNote(b.f.entityId, n.id, { reason: 'CFDI cancelled', date: oct(20) }, b.f.userId);
     const october = await paper(b, 10);
     expect(named(october, OLD)).toEqual([]);
     const [h, ...more] = named(october, CAP);
     expect(more).toEqual([]);
     expect(h).toMatchObject({ severidad: 'aviso', documentNumber: n.number });
-    expect(h.mensaje).toContain(`se reversó a mano con la póliza ${mirror.entry_number} del 2026-10-20`);
+    expect(h.mensaje).toContain(`se reversó con la póliza ${mirror!.entryNumber} del 2026-10-20`);
     expect(h.mensaje).toContain(`después de la desaplicación ${undone.journalEntry.entry_number} del cobro ${r.paymentNumber} del 2026-10-15`);
     expect(h.mensaje).toContain('que dejó 32.0000 en iva_trasladado');
   }, 120_000);
 
-  it('H2 · a note reversed by hand with no unapply: nothing is named', async () => {
+  it('H2 · a note voided with no unapply: nothing is named', async () => {
     const b = await book('H2');
     const s = await sale(b, '1000.00');
     await collect(b, s, '1160.00');
     const n = await note(b, s, '200.00', '32.00');
-    await reverseJournalEntry(n.entryId, b.f.userId, { reason: 'CFDI cancelled', reversalDate: oct(20) });
+    await voidCreditNote(b.f.entityId, n.id, { reason: 'CFDI cancelled', date: oct(20) }, b.f.userId);
     expect(named(await paper(b, 10), CAP)).toEqual([]);
   }, 120_000);
 });

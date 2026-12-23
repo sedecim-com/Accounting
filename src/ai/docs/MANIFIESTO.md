@@ -9,6 +9,11 @@ que el agente puede pedir con `read_docs` (`DOC_TOPICS`) sea exactamente el
 directorio. Hasta entonces nada comparaba las tres listas y catorce manuales
 eran invisibles para este documento y para la compuerta.
 
+Mide además la PÁGINA: un manual que cabía entero en una respuesta de
+`read_docs` y pasa de su tope (`DOC_PART_MAX_CHARS`) falla con su nombre, su
+tamaño y el tope, y desde el 90 % avisa sin fallar. Los que ya se sirven por
+partes están en `SERVED_IN_PARTS`, en el mismo guion.
+
 ## Por qué existe
 
 El agente lee estos `.md` con `read_docs` y los trata como verdad — el

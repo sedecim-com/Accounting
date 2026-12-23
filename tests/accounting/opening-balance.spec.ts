@@ -60,17 +60,19 @@ vi.mock('../../src/services/reporting/report-service.js', async (importOriginal)
 });
 
 import {
-  planOpeningBalance,
-  importOpeningBalance,
+  planOpeningBalance as planByKey,
+  importOpeningBalance as importByKey,
   checkOpeningBalance,
-  renderOpeningBalanceReport,
+  renderOpeningBalanceReport as renderByKey,
   localizeOpeningReport,
   subledgerKindOf,
   dayAfterCutoff,
   type OpeningAccountRow,
   type OpeningDocument,
   type OpeningExercise,
+  type OpeningBalanceReport,
   type OpeningFinding,
+  type Translate,
 } from '../../src/services/accounting/opening-balance.js';
 import { readBalanzaComprobacion } from '../../src/services/sat/anexo24/balance-reader.js';
 import { t } from '../../src/i18n/index.js';
@@ -94,6 +96,14 @@ import {
 import { createHash } from 'node:crypto';
 
 const mockQuery = query as unknown as Mock;
+
+// #1373: the findings and the report are written by key. These cases read them
+// in Spanish, as a surface under es-MX prints them, with the words they always had.
+const es: Translate = (key, params) => t(key, params, 'es');
+const planOpeningBalance = (...args: Parameters<typeof planByKey>) => localizeOpeningReport(planByKey(...args), es);
+const importOpeningBalance = async (...args: Parameters<typeof importByKey>) => localizeOpeningReport(await importByKey(...args), es);
+const renderOpeningBalanceReport = (r: OpeningBalanceReport, translate: Translate = es) => renderByKey(r, translate);
+
 const ledgerReader = queryLedgerNetsWithoutReversalPairs as unknown as Mock;
 const mockTx = withTransaction as unknown as Mock;
 const mockAudit = registrarAuditoria as unknown as Mock;
@@ -508,7 +518,8 @@ describe('planOpeningBalance · with the migration catalog (--chart)', () => {
       params: { account: '802-01', amount: '50000.0000', doctrine: 'docs/memorandum-accounts.md' },
     });
     // Before a surface renders it, the message is the key and its parameters.
-    const raw = plan([...SOURCE, ...PAIR_ROWS], ACCOUNTS, [], {}, EJERCICIO, [...BASE, ...PAIR]);
+    const source = readBalanzaComprobacion(archivo([...SOURCE, ...PAIR_ROWS]));
+    const raw = planByKey(source, ACCOUNTS, [], EJERCICIO, readCtaCatalogo(chart([...BASE, ...PAIR])).rows);
     expect(raw.findings[0].mensaje).toBe(
       'migration.opening.memorandum_excluded {"account":"802-01","amount":"50000.0000","doctrine":"docs/memorandum-accounts.md"}'
     );
@@ -520,8 +531,8 @@ describe('planOpeningBalance · with the migration catalog (--chart)', () => {
     const raw = plan([...SOURCE, ...PAIR_ROWS], ACCOUNTS);
     // The service reads no language: the hint travels as a key until the surface renders it.
     expect(raw.findings.map((f) => f.hintKey?.key)).toEqual(Array(2).fill('migration.opening.unknown_account_chart_hint'));
-    expect(raw.findings[0].mensaje).not.toContain('--chart');
-    const p = localizeOpeningReport(raw, t);
+    expect(raw.findings[0].messageKey?.key).toBe('migration.opening.account_unknown');
+    const p = localizeOpeningReport(raw, es);
     expect(reglas(p)).toEqual(['APE-CUENTA-DESCONOCIDA', 'APE-CUENTA-DESCONOCIDA']);
     for (const f of p.findings) expect(f.mensaje).toMatch(/importa primero el catálogo.* --chart <file>/);
     expect(p.lines).toEqual([]);
@@ -607,7 +618,7 @@ describe('planOpeningBalance · with the migration catalog (--chart)', () => {
       ACCOUNTS,
       [...BASE, ...PAIR]
     );
-    expect(found(p, 'APE-NO-CUADRA')[0].mensaje).toContain('-10000.00 de diferencia');
+    expect(found(p, 'APE-NO-CUADRA')[0].mensaje).toContain('a difference of -10000.00');
     expect(p.puedeCargarse).toBe(false);
     expect(p.excluded).toEqual([
       { code: '802-01', amount: '50000.0000' },
@@ -964,7 +975,7 @@ beforeEach(() => {
 describe('importOpeningBalance · lo que LANZA', () => {
   it('una entidad de otro inquilino no existe: el inquilino ACOTA dentro del SQL', async () => {
     conBase({ entidad: [] });
-    await expect(importOpeningBalance(CTX, OPTS)).rejects.toThrow(/no existe en este inquilino/);
+    await expect(importOpeningBalance(CTX, OPTS)).rejects.toThrow(/does not exist in this tenant/);
     const sql = mockQuery.mock.calls[0][0] as string;
     expect(sql).toContain('tenant_id = $2');
   });
@@ -987,19 +998,19 @@ describe('importOpeningBalance · lo que LANZA', () => {
   it('sin ejercicio que empiece el día siguiente al corte NO HAY ASIENTO, y se dice cuál falta', async () => {
     conBase({ ejercicios: [], todosLosEjercicios: [{ year_number: 2025, start_date: '2025-01-01' }] });
     await expect(importOpeningBalance(CTX, OPTS)).rejects.toThrow(/2026-01-01/);
-    await expect(importOpeningBalance(CTX, OPTS)).rejects.toThrow(/2025 desde 2025-01-01/);
+    await expect(importOpeningBalance(CTX, OPTS)).rejects.toThrow(/2025 from 2025-01-01/);
   });
 
   it('sin ningún ejercicio, el mensaje dice que hay que crearlo con sus periodos', async () => {
     conBase({ ejercicios: [], todosLosEjercicios: [] });
-    await expect(importOpeningBalance(CTX, OPTS)).rejects.toThrow(/no tiene ninguno/);
+    await expect(importOpeningBalance(CTX, OPTS)).rejects.toThrow(/it has none/);
   });
 
   it('un ejercicio nombrado a mano que no es de la entidad se rechaza', async () => {
     conBase({ ejercicios: [] });
     await expect(
       importOpeningBalance(CTX, { ...OPTS, fiscalYearId: 'fy-ajeno' })
-    ).rejects.toThrow(/no existe o no es de esta entidad/);
+    ).rejects.toThrow(/does not exist or is not of this entity/);
   });
 
   it('nombrar el ejercicio a mano NO salta el candado del corte', async () => {
@@ -1280,7 +1291,7 @@ describe('importOpeningBalance · with the migration catalog (--chart)', () => {
     const report = localizeOpeningReport(await importOpeningBalance(CTX, { ...WITH_CHART, dryRun: true }), t);
     const text = renderOpeningBalanceReport(report, t);
     expect(text).toContain(`  ${t('migration.opening.memorandum_excluded_header', { doctrine: 'docs/memorandum-accounts.md' })}`);
-    expect(text).toContain(`[aviso] APE-MEMORANDUM-EXCLUDED fila 3 802-01: ${report.findings[0].mensaje}`);
+    expect(text).toContain(`[warning] APE-MEMORANDUM-EXCLUDED row 3 802-01: ${report.findings[0].mensaje}`);
     expect(report.findings[0].mensaje).toContain('50000.0000');
     expect(text).toContain('    802-01 50000.0000');
     expect(text).toContain('    802-02 50000.0000');
@@ -1452,7 +1463,7 @@ describe('checkOpeningBalance · the penny check writes nothing and compares Sal
   it('an entity of another tenant does not exist: the tenant scopes inside the SQL', async () => {
     withLedger([], []);
     await expect(checkOpeningBalance(CTX, { entityId: 'ent-1', xml: XML_SIMPLE })).rejects.toThrow(
-      /no existe en este inquilino/
+      /does not exist in this tenant/
     );
     expect(mockQuery.mock.calls[0][0] as string).toContain('tenant_id = $2');
   });
