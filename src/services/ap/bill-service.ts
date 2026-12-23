@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg';
 import { daysBetween, toCalendarDate } from '../../utils/calendar-date.js';
 import Decimal from 'decimal.js';
 import { query, withTransaction } from '../../database/connection.js';
+import { requireIdsOfEntity } from '../../database/scope.js';
 import { AccountingError, ErrorCodes, NotFoundError, ValidationError, ConflictError } from '../../utils/errors.js';
 import { nextEntityNumber } from '../../utils/sequence.js';
 import { postBillEntry } from '../accounting/ar-ap-posting.js';
@@ -450,6 +451,9 @@ export async function createBill(input: CreateBillInput, opts: CreateBillOptions
   const computed = computeBill(input.lines);
 
   return withTransaction(async (client) => {
+    // A bill's vendor and the accounts of its lines must belong to its entity.
+    await requireIdsOfEntity('vendors', [input.vendor_id], input.entity_id, client);
+    await requireIdsOfEntity('accounts', computed.lines.map((l) => l.account_id), input.entity_id, client);
     // Decision review #1516: a line's own VAT destination is the administrator's answer, as its account's.
     const stated = computed.lines.filter((l) => l.iva_credit_destination != null);
     for (const l of stated) knownDestination(l.iva_credit_destination);
@@ -544,6 +548,7 @@ export async function setBillLine(
       );
     }
 
+    await requireIdsOfEntity('accounts', [patch.account_id], bill.entity_id, client);
     // MNE-001-1213: the line is checked as it will stand; the bill's lock holds its lines.
     if (patch.landed_bill_line_id) {
       const current = await client.query<BillLine>('SELECT * FROM bill_lines WHERE bill_id = $1 AND line_number = $2', [billId, lineNumber]);

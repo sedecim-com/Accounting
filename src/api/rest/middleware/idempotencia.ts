@@ -6,6 +6,7 @@ import {
 import { ValidationError } from '../../../utils/errors.js';
 import { logger } from '../../../utils/logger.js';
 import { safeErrorLog } from '../../../utils/safe-error-log.js';
+import { permisosDeManejador, requireEntityAccess } from './auth.js';
 
 // ============================================================
 // LA CABECERA `Idempotency-Key`, POR FIN LEÍDA.
@@ -217,6 +218,31 @@ function responderRepetido(res: Response, grabada: RespuestaGrabada): void {
   res.status(grabada.estado).json(grabada.cuerpo);
 }
 
+/** The guards of a route besides `requirePermission`, which carries its own mark. */
+const GUARDS = new WeakSet<object>([requireEntityAccess]);
+
+/**
+ * Marks a guard written for one route, so a recorded answer asks for it too.
+ * It must be synchronous and refuse by throwing, as `requirePermission` does.
+ */
+export function guardOfTheRoute(guard: RequestHandler): RequestHandler {
+  GUARDS.add(guard);
+  return guard;
+}
+
+/**
+ * CONTRACT: a recorded answer is given only to a request the route itself
+ * would accept. The declaration of risk is the first handler of its route, so
+ * the key is looked up before the route's guards run: they are asked here,
+ * and run again in their place when there is nothing recorded.
+ */
+function runGuardsOfTheRoute(req: Request, res: Response): void {
+  const { stack = [] } = (req.route ?? {}) as { stack?: Array<{ handle: RequestHandler }> };
+  for (const { handle } of stack) {
+    if (permisosDeManejador(handle) !== undefined || GUARDS.has(handle)) void handle(req, res, () => undefined);
+  }
+}
+
 /**
  * El manejador que hace verdadera la cabecera en una ruta.
  *
@@ -251,6 +277,16 @@ export function bajoLlaveDeIdempotencia(): RequestHandler {
 
     const alcance = alcanceDeLaRuta(req);
     const payloadHash = hashDeLaPeticion(req);
+    const entityId = req.entityId;
+
+    // After the hash: `requireEntityAccess` rewrites `req.entityId`, and the
+    // key must hash the request as it arrived, as every key on file does.
+    try {
+      runGuardsOfTheRoute(req, res);
+    } catch (err) {
+      next(err);
+      return;
+    }
 
     let capturado: unknown;
     let seCapturo = false;
@@ -259,7 +295,7 @@ export function bajoLlaveDeIdempotencia(): RequestHandler {
     const aplazada: { soltar: (() => void) | null } = { soltar: null };
 
     void conLlave<RespuestaGrabada>(
-      { tenantId, entityId: req.entityId },
+      { tenantId, entityId },
       { scope: alcance, clave, payloadHash },
       () => {
         // ─────────────────────────────────────────────────────────────

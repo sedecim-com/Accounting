@@ -6,17 +6,19 @@ import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../../database/connection.js';
 import { requirePermission, requireEntityAccess } from '../middleware/auth.js';
 import { asyncHandler, validateBody, type RouteRequest as Request } from '../middleware/async-handler.js';
-import { AppError, NotFoundError, ValidationError, ConflictError, ForbiddenError } from '../../../utils/errors.js';
+import { NotFoundError, ValidationError, ConflictError, ForbiddenError } from '../../../utils/errors.js';
 import { responseLanguage } from '../middleware/locale.js';
 import { t } from '../../../i18n/index.js';
 import { PreRegistrationService, DuplicateError } from '../../../services/xml-ingestion/pre-registration-service.js';
+import { editPreRegistration, rejectPreRegistration } from '../../../services/xml-ingestion/pre-registration-coding.js';
 import { answerHeldDecision } from '../../../services/xml-ingestion/decision-answers.js';
 import { missingToProcess } from '../../../services/xml-ingestion/processing-permission.js';
 import { requireByIdInScope, entityScope } from '../../../database/scope.js';
 import { hasPermission } from '../../../auth/roles.js';
+import { itemErrorText } from '../item-error.js';
 import { declararRiesgoRuta } from '../risk.js';
 import { arregloAcotado } from '../topes.js';
-import { createProcessingRuleSchema } from '../../../services/xml-ingestion/processing-rules.js';
+import { createProcessingRuleSchema, requireAccountOfRule } from '../../../services/xml-ingestion/processing-rules.js';
 
 const router = Router();
 const service = new PreRegistrationService();
@@ -217,7 +219,7 @@ router.post('/upload', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'xm
       if (err instanceof DuplicateError) {
         errors.push({ index: i, status: 'duplicate', existing_id: err.existingId, error: err.message });
       } else {
-        errors.push({ index: i, status: 'error', error: (err as Error).message });
+        errors.push({ index: i, status: 'error', error: itemErrorText(err, res) });
       }
     }
   }
@@ -373,34 +375,15 @@ router.get('/pre-registrations/:id', requirePermission('bills:read'), requireEnt
 }));
 
 // PATCH /v1/pre-registrations/:id
+// CONTRACT (breaking): only a document in draft, ready or error is changed, any
+// other answers 409; `vendor_id`, `default_account_id` and the accounts of
+// `lines` must belong to the entity, or 404; and a change of vendor, account or
+// lines returns an approval already given to `pending`.
 router.patch('/pre-registrations/:id', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'pre_registrations' }), requirePermission('bills:create'), requireEntityAccess, validateBody(updatePreRegSchema), asyncHandler(async (req: Request, res: Response) => {
-  const { vendor_id, lines, due_date, notes, tags, default_account_id } = req.body;
-
-  const updates: string[] = [];
-  const params: unknown[] = [];
-  let idx = 1;
-
-  if (vendor_id !== undefined) { updates.push(`vendor_id = $${idx++}`); params.push(vendor_id); }
-  if (default_account_id !== undefined) { updates.push(`default_account_id = $${idx++}`); params.push(default_account_id); }
-  if (due_date !== undefined) { updates.push(`due_date = $${idx++}`); params.push(due_date); }
-  if (notes !== undefined) { updates.push(`notes = $${idx++}`); params.push(notes); }
-  if (tags !== undefined) { updates.push(`tags = $${idx++}::jsonb`); params.push(JSON.stringify(tags)); }
-  if (lines !== undefined) { updates.push(`lines = $${idx++}::jsonb`); params.push(JSON.stringify(lines)); }
-
-  if (updates.length === 0) throw new ValidationError('No valid fields to update');
-
-  updates.push(`updated_at = NOW()`);
-  params.push(req.params.id, req.entityId);
-
-  const result = await query(
-    `UPDATE pre_registrations SET ${updates.join(', ')}
-      WHERE id = $${idx} AND entity_id = $${idx + 1} RETURNING *`,
-    params
-  );
-  if (result.rows.length === 0) throw new NotFoundError('Pre-Registration', req.params.id);
+  const edited = await editPreRegistration(req.entityId!, req.params.id, req.body as z.infer<typeof updatePreRegSchema>);
 
   res.json({
-    data: asAnswered(result.rows[0]),
+    data: asAnswered(edited),
     meta: { request_id: req.headers['x-request-id'], timestamp: new Date().toISOString(), version: 'v1' },
   });
 }));
@@ -480,14 +463,14 @@ router.post('/pre-registrations/:id/answer', declararRiesgoRuta({ riesgo: 'escri
   });
 }));
 
-/** Rejects one pre-registration of the entity: the one statement of the single route and of `/bulk`. */
-async function rejectPreRegistration(req: Request, id: string, reason: string, notes?: string): Promise<Record<string, unknown> | undefined> {
-  const { rows } = await query<Record<string, unknown>>(
-    `UPDATE pre_registrations SET status = 'rejected', notes = COALESCE(notes,'') || $1
-      WHERE id = $2 AND entity_id = $3 RETURNING *`,
-    [`\nRejected: ${reason}${notes ? ' - ' + notes : ''}`, id, req.entityId]
-  );
-  return rows[0];
+/**
+ * CONTRACT (breaking): a pre-registration already posted or already rejected
+ * is not rejected, and answers 409; in `/bulk`, the error of that id.
+ */
+async function reject(req: Request, id: string, reason: string, notes?: string): Promise<Record<string, unknown>> {
+  const rejected = await rejectPreRegistration(req.entityId!, id, `\nRejected: ${reason}${notes ? ' - ' + notes : ''}`);
+  if (!rejected) throw new ConflictError({ key: 'ap.bill.inbox.run.not_rejectable' });
+  return rejected;
 }
 
 /** Approves one pre-registration pending approval: the one statement of the single route and of `/bulk`. */
@@ -497,6 +480,7 @@ async function approvePreRegistration(req: Request, id: string, notes?: string):
       approval_status = 'approved', approved_by = $1, approved_at = NOW(),
       approval_notes = $2
      WHERE id = $3 AND entity_id = $4 AND requires_approval = true AND approval_status = 'pending'
+       AND status <> 'rejected'
      RETURNING *`,
     [req.user!.user_id, notes || null, id, req.entityId]
   );
@@ -507,8 +491,7 @@ async function approvePreRegistration(req: Request, id: string, notes?: string):
 router.post('/pre-registrations/:id/reject', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'pre_registrations.status' }), requirePermission('bills:void'), requireEntityAccess, validateBody(rejectPreRegSchema), asyncHandler(async (req: Request, res: Response) => {
   const { reason, notes } = req.body;
 
-  const rejected = await rejectPreRegistration(req, req.params.id, reason, notes);
-  if (!rejected) throw new NotFoundError('Pre-Registration', req.params.id);
+  const rejected = await reject(req, req.params.id, reason, notes);
 
   res.json({
     data: asAnswered(rejected),
@@ -613,8 +596,8 @@ router.post('/pre-registrations/bulk', declararRiesgoRuta({ riesgo: 'irreversibl
           break;
         }
         case 'reject': {
-          const rejected = await rejectPreRegistration(req, id, textOf(params.reason) ?? 'No reason', textOf(params.notes));
-          results.push(rejected ? { id, status: 'success' } : noEncontrado(id));
+          await reject(req, id, textOf(params.reason) ?? 'No reason', textOf(params.notes));
+          results.push({ id, status: 'success' });
           break;
         }
         case 'set_batch': {
@@ -623,14 +606,16 @@ router.post('/pre-registrations/bulk', declararRiesgoRuta({ riesgo: 'irreversibl
           const batchId = uuidString().safeParse(params.batch_id);
           const r = await query<{ id: string }>(
             `UPDATE pre_registrations SET scheduled_batch_id = $1, processing_mode = 'batch'
-              WHERE id = $2 AND entity_id = $3
+              WHERE id = $2 AND entity_id = $3 AND status NOT IN ('completed', 'rejected')
                 AND EXISTS (SELECT 1 FROM processing_batches b WHERE b.id = $1 AND b.entity_id = $3)
               RETURNING id`,
             [batchId.success ? batchId.data : null, id, req.entityId]
           );
           if (r.rows.length === 0) {
             // Which of the two is missing: the document or the batch.
-            const own = await query(`SELECT 1 FROM pre_registrations WHERE id = $1 AND entity_id = $2`, [id, req.entityId]);
+            // Or, as in `bill inbox run --action set-batch`, the document is no longer scheduled.
+            const own = await query<{ status: string }>(`SELECT status FROM pre_registrations WHERE id = $1 AND entity_id = $2`, [id, req.entityId]);
+            if (['completed', 'rejected'].includes(own.rows[0]?.status)) throw new ConflictError({ key: 'ap.bill.inbox.run.not_schedulable' });
             if (own.rows.length > 0) throw new NotFoundError('Processing Batch', String(params.batch_id));
             results.push(noEncontrado(id));
             break;
@@ -643,7 +628,7 @@ router.post('/pre-registrations/bulk', declararRiesgoRuta({ riesgo: 'irreversibl
       }
     } catch (err) {
       // A keyed refusal in the negotiated language, as the single route's error handler gives it.
-      results.push({ id, status: 'error', error: err instanceof AppError ? err.localized(responseLanguage(res)) : (err as Error).message });
+      results.push({ id, status: 'error', error: itemErrorText(err, res) });
     }
   }
 
@@ -684,6 +669,7 @@ router.get('/processing-rules', requirePermission('settings:manage'), requireEnt
 router.post('/processing-rules', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'processing_rules' }), requirePermission('settings:manage'), requireEntityAccess, validateBody(createProcessingRuleSchema), asyncHandler(async (req: Request, res: Response) => {
   const { entity_id, rule_name, rule_code, rule_type, priority, conditions, actions, description, applies_to_document_types, is_active } = req.body;
   const entityId = entity_id || req.entityId;
+  await requireAccountOfRule(entityId, actions);
 
   const result = await query(
     `INSERT INTO processing_rules (
@@ -708,6 +694,7 @@ router.post('/processing-rules', declararRiesgoRuta({ riesgo: 'escritura', escri
 
 // PUT /v1/processing-rules/:id
 router.put('/processing-rules/:id', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'processing_rules' }), requirePermission('settings:manage'), requireEntityAccess, validateBody(updateProcessingRuleSchema), asyncHandler(async (req: Request, res: Response) => {
+  await requireAccountOfRule(req.entityId!, req.body.actions);
   const fields = ['rule_name', 'description', 'priority', 'is_active'];
   const updates: string[] = [];
   const params: unknown[] = [];

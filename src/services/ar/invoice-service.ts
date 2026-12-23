@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { query, withTransaction } from '../../database/connection.js';
+import { requireIdsOfEntity } from '../../database/scope.js';
 import { NotFoundError, ValidationError, ConflictError } from '../../utils/errors.js';
 import { nextEntityNumber, formatDocumentNumber } from '../../utils/sequence.js';
 import { postInvoiceEntry } from '../accounting/ar-ap-posting.js';
@@ -363,6 +364,9 @@ export async function createInvoice(input: CreateInvoiceInput): Promise<Invoice>
   if (!input.lines?.length) throw new ValidationError('At least 1 line required');
 
   return withTransaction(async (client) => {
+    // An invoice's customer and the accounts of its lines must belong to its entity.
+    await requireIdsOfEntity('customers', [input.customer_id], input.entity_id, client);
+    await requireIdsOfEntity('accounts', input.lines.map((l) => l.revenue_account_id), input.entity_id, client);
     const currency = input.currency_code?.trim()
       || (await customerCurrencyOf(client, input.entity_id, input.customer_id))
       || (await functionalCurrencyOf(client, input.entity_id));
@@ -877,6 +881,7 @@ export async function updateDraftInvoice(
 
     if (input.lines) {
       if (input.lines.length === 0) throw new ValidationError('At least 1 line required');
+      await requireIdsOfEntity('accounts', input.lines.map((l) => l.revenue_account_id), input.entityId, client);
       let subtotal = new Decimal(0);
       let taxAmount = new Decimal(0);
       const procesadas = input.lines.map((line, i) => {

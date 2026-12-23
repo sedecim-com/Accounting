@@ -14,6 +14,7 @@ import {
 import {
   codePreRegistration,
   PRE_REGISTRATION_NOT_CODABLE,
+  rejectPreRegistration,
 } from '../services/xml-ingestion/pre-registration-coding.js';
 import { answerHeldDecision } from '../services/xml-ingestion/decision-answers.js';
 import { conLlave, hashDeCarga } from '../services/idempotency/idempotency-store.js';
@@ -1921,29 +1922,12 @@ async function unActoDeBandeja(
     }
 
     case 'reject': {
-      const r = await query(
-        // Rechazar CIERRA también la aprobación pendiente: dejarla viva
-        // mantenía el documento en `bill inbox list --requires-approval`
-        // esperando una firma que ya no puede servir para nada.
-        // Y no se rechaza dos veces: repetirlo concatenaba una segunda nota
-        // sobre el mismo documento y respondía «ok» las dos veces.
-        `UPDATE pre_registrations
-            SET status = 'rejected',
-                notes = COALESCE(notes, '') || $1,
-                approval_status = CASE
-                  WHEN requires_approval AND approval_status = 'pending' THEN 'rejected'
-                  ELSE approval_status END
-          WHERE id = $2 AND entity_id = $3
-            AND status NOT IN ('completed', 'rejected')`,
-        [
-          `\nRechazado: ${orden.reason}${orden.note ? ` - ${orden.note}` : ''}`,
-          fila.id,
-          orden.entityId,
-        ]
+      const rejected = await rejectPreRegistration(
+        orden.entityId,
+        fila.id,
+        `\nRechazado: ${orden.reason}${orden.note ? ` - ${orden.note}` : ''}`
       );
-      if (!r.rowCount) {
-        throw blockedByState({ key: 'ap.bill.inbox.run.not_rejectable' });
-      }
+      if (!rejected) throw blockedByState({ key: 'ap.bill.inbox.run.not_rejectable' });
       return t('ap.bill.inbox.run.detail.rejected');
     }
 

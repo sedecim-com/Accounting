@@ -29,6 +29,8 @@ vi.mock('../../../src/database/scope.js', async () => {
     entityScope: (tenantId: string, entityId: string) => ({ kind: 'entity', tenantId, entityId }),
     tenantScope: (tenantId: string) => ({ kind: 'tenant', tenantId }),
     findByIdInScope: find,
+    // Whose ids a record may name: tests/database/scope-ids-of-entity.spec.ts.
+    requireIdsOfEntity: vi.fn(async () => {}),
     requireByIdInScope: async (tabla: string, id: string) => {
       const fila = await find(tabla, id);
       if (!fila) throw new NotFoundError(tabla, id);

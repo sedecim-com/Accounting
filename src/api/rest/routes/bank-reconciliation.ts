@@ -15,6 +15,7 @@ import { entityScope } from '../../../database/scope.js';
 import type { BankTransaction, ReconciliationSession } from '../../../types/index.js';
 import { MATCHED_ENTITY_TYPES } from '../../../database/enums.js';
 import { finerThanMinorUnit, minorUnitDecimals } from '../../../services/fx/conversion.js';
+import { itemErrorText } from '../item-error.js';
 import { declararRiesgoRuta } from '../risk.js';
 import { arregloAcotado, MAX_MOVIMIENTOS_POR_IMPORTACION } from '../topes.js';
 
@@ -238,7 +239,7 @@ router.post('/:account_id/import', declararRiesgoRuta({ riesgo: 'escritura', esc
       );
       imported++;
     } catch (err) {
-      errors.push(`Transaction ${tx.bank_transaction_id}: ${(err as Error).message}`);
+      errors.push(`Transaction ${tx.bank_transaction_id}: ${itemErrorText(err, res)}`);
     }
   }
 

@@ -164,6 +164,36 @@ export async function requireByIdInScope<T extends pg.QueryResultRow = Record<st
   return fila;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The same demand for the ids a document NAMES: its vendor or customer, the
+ * accounts of its lines. A foreign key proves that the row exists, not that it
+ * is of the document's entity. One statement for the whole set; an absent id
+ * (null, undefined, empty) names nothing and is skipped, and one that is not
+ * of the entity is not found, whether or not it exists somewhere else.
+ *
+ * `table` must carry `entity_id`.
+ */
+export async function requireIdsOfEntity(
+  table: 'accounts' | 'vendors' | 'customers',
+  ids: Iterable<unknown>,
+  entityId: string,
+  client?: Pick<pg.PoolClient, 'query'>
+): Promise<void> {
+  const named = [...new Set([...ids].filter((id) => id !== null && id !== undefined && id !== '').map(String))];
+  if (named.length === 0) return;
+  const malformed = named.find((id) => !UUID.test(id));
+  if (malformed !== undefined) throw new NotFoundError(nombreLegible(table), malformed);
+  const sql = `SELECT id FROM ${table} WHERE entity_id = $1 AND id = ANY($2::uuid[])`;
+  const { rows } = client
+    ? await client.query<{ id: string }>(sql, [entityId, named])
+    : await query<{ id: string }>(sql, [entityId, named]);
+  const own = new Set(rows.map((r) => r.id));
+  const missing = named.find((id) => !own.has(id.toLowerCase()));
+  if (missing !== undefined) throw new NotFoundError(nombreLegible(table), missing);
+}
+
 function predicadoDe(columna: Columna, scope: Scope): { predicado: string; valor: string } {
   if (columna === 'tenant_id') {
     // Un alcance de entidad SIEMPRE lleva su inquilino, así que sirve para

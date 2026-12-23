@@ -29,6 +29,8 @@ vi.mock('../../../src/database/scope.js', async () => {
     entityScope: (tenantId: string, entityId: string) => ({ kind: 'entity', tenantId, entityId }),
     tenantScope: (tenantId: string) => ({ kind: 'tenant', tenantId }),
     findByIdInScope: find,
+    // Whose ids a record may name: tests/database/scope-ids-of-entity.spec.ts.
+    requireIdsOfEntity: vi.fn(async () => {}),
     requireByIdInScope: async (tabla: string, id: string) => {
       const fila = await find(tabla, id);
       if (!fila) throw new NotFoundError(tabla, id);
@@ -265,18 +267,11 @@ describe('listVendors', () => {
     expect(sql(0)).toMatch(/is_active = \$2 AND \(company_name ILIKE \$3 OR vendor_number ILIKE \$3\) AND is_1099_vendor = \$4 AND \(tax_id IS NULL OR tax_id = ''\)/);
   });
 
-  it('redacts the bank blobs unless the caller explicitly asks for them', async () => {
-    mockQuery.mockResolvedValue({ rows: [{ count: '1' }] });
+  it('redacts the bank blobs for every caller', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ count: '1' }] });
     mockQuery.mockResolvedValueOnce({ rows: [{ id: 'v1', clabe_encrypted: 'ENC' }] });
     const redacted = await listVendors(ENTITY);
-    expect(redacted.rows[0]).not.toHaveProperty('clabe_encrypted');
-
-    mockQuery.mockReset();
-    mockQuery.mockResolvedValueOnce({ rows: [{ count: '1' }] });
-    mockQuery.mockResolvedValueOnce({ rows: [{ id: 'v1', clabe_encrypted: 'ENC' }] });
-    const raw = await listVendors(ENTITY, { includeBankSecrets: true });
-    expect(raw.rows[0].clabe_encrypted).toBe('ENC');
+    expect(redacted.rows[0]).toEqual({ id: 'v1', bank_details_on_file: true });
   });
 });
 

@@ -8,6 +8,14 @@ vi.mock('../../src/database/connection.js', () => ({
   },
 }));
 
+// Whose ids a document may name is tests/database/scope-ids-of-entity.spec.ts;
+// here, that the service asks, and of what.
+const requireIds = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('../../src/database/scope.js', async (importActual) => ({
+  ...(await importActual<Record<string, unknown>>()),
+  requireIdsOfEntity: requireIds,
+}));
+
 import {
   createProcessingRule,
   listProcessingRules,
@@ -89,6 +97,7 @@ describe('persistence, scoped to the entity', () => {
     await createProcessingRule('E1', 'U1', {
       rule_name: 'R', rule_type: 'account_mapping', conditions: { all: [] }, actions: { set_account: 'A1' },
     });
+    expect(requireIds).toHaveBeenCalledWith('accounts', ['A1'], 'E1');
     const [{ text, params }] = sql;
     expect(text).toMatch(/INSERT INTO processing_rules/);
     expect(params[1]).toBe('E1');
