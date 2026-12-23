@@ -152,8 +152,8 @@ describe('a note of 116.00 on a bill of 1,160.00 paid in full', () => {
     expect(await apReconcile(f.entityId)).toMatchObject({ cuadra: true, partidas: [] });
   }, 120_000);
 
-  it('run again, it writes nothing', async () => {
-    await post(n.pre);
+  it('run again, it is refused and writes nothing', async () => {
+    await expect(post(n.pre)).rejects.toMatchObject({ messageKey: { key: 'inbox.process.completed' } });
     expect(await entriesOf(n.uuid)).toHaveLength(1);
     expect(await creditOf(n.uuid)).toHaveLength(1);
   }, 60_000);
