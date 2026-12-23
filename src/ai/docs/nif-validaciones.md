@@ -6,8 +6,7 @@ algo, y para saber qué NO se valida solo (y por tanto exige tu criterio).
 
 > Los postulados básicos (devengación, dualidad económica, asociación de
 > costos con ingresos) son desde 2023 el capítulo 20 de la NIF A-1
-> consolidada, y así los cita el motor: "[NIF A-1, cap. 20, …]" (MNE-001-077),
-> o "[NIF A-1, ch. 20, …]" a quien lee en inglés (MNE-001-1226).
+> consolidada, y así los cita el motor: "[NIF A-1, cap. 20, …]" (en inglés, "ch. 20"; MNE-001-077).
 > **No los cites como "NIF A-2"**: desde el 1-ene-2026 esa clave es otra norma
 > vigente, *Incertidumbres sobre negocio en marcha*, y citarla por un
 > postulado manda al contador a leer la norma equivocada. Algunos mensajes
