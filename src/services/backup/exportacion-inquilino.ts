@@ -573,6 +573,9 @@ async function sha256De(archivo: string): Promise<string> {
 
 const LOTE = 1000;
 
+/** The system calls that write the file; the database's connection fails in others (connect, read). */
+const FILE_CALLS = new Set(['mkdir', 'open', 'write', 'fsync', 'rename']);
+
 /**
  * Vuelca una tabla por CURSOR, no de un tirón.
  *
@@ -845,6 +848,13 @@ export async function exportarInquilino(
     await client.query('ROLLBACK').catch(() => undefined);
     // The command failed, so nothing it wrote stays to be taken for an export.
     for (const file of written) fs.rmSync(file, { force: true });
+    // A full disk or a folder that cannot be written says so, in the reader's language.
+    if (FILE_CALLS.has((err as NodeJS.ErrnoException).syscall ?? '')) {
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.tenant_export.write_failed',
+        params: { reason: (err as Error).message },
+      });
+    }
     throw err;
   } finally {
     key?.wipe();
