@@ -143,8 +143,8 @@ describe('the IVA paper of March, with 10,000.00 + 800.00 paid at 8 %', () => {
   it('with no region declared the lines carry none, and a warning names the command; the figures do not move', async () => {
     const s = await paper(3);
     expect(at8(s)).toEqual([
-      ['charged.tasa8.base', '0.00', null], ['charged.tasa8.iva', '0.00', null],
-      ['creditable.tasa8.base', '10000.00', null], ['creditable.tasa8.iva', '800.00', null],
+      ['charged.tasa8.base', '0.00', null], ['charged.tasa8.iva', '0.00', null], ['charged.tasa8.check', '0.00', null],
+      ['creditable.tasa8.base', '10000.00', null], ['creditable.tasa8.iva', '800.00', null], ['creditable.tasa8.check', '800.00', null],
     ]);
     const finding = s.findings.find((h) => h.codigo === CODE);
     expect(finding?.severidad).toBe('aviso');
@@ -156,8 +156,8 @@ describe('the IVA paper of March, with 10,000.00 + 800.00 paid at 8 %', () => {
     await declare(region, '2026-01-01');
     const s = await paper(3);
     expect(at8(s)).toEqual([
-      ['charged.tasa8.base', '0.00', null], ['charged.tasa8.iva', '0.00', null],
-      ['creditable.tasa8.base', '10000.00', region], ['creditable.tasa8.iva', '800.00', region],
+      ['charged.tasa8.base', '0.00', null], ['charged.tasa8.iva', '0.00', null], ['charged.tasa8.check', '0.00', null],
+      ['creditable.tasa8.base', '10000.00', region], ['creditable.tasa8.iva', '800.00', region], ['creditable.tasa8.check', '800.00', region],
     ]);
     expect(s.lines.filter((l) => l.region && !l.key.includes('.tasa8.'))).toEqual([]);
     expect(s.findings.map((h) => h.codigo)).not.toContain(CODE);
@@ -165,14 +165,17 @@ describe('the IVA paper of March, with 10,000.00 + 800.00 paid at 8 %', () => {
     expect(s.resultCents).toBe('-800.00');
     const shown = await table();
     expect(shown.exitCode).toBe(ExitCode.OK);
-    expect(shown.rows.find((r) => r.line === 'iva.creditable.tasa8.iva')).toMatchObject({ cents: '800.00', region });
+    expect(shown.rows.find((r) => r.line === 'iva.creditable.tasa8.iva')).toMatchObject({ cents: '800.00', region, capture: '' });
+    // MNE-001-631 · the base is what the SAT's tool captures, and the check of its IVA line is under the region too.
+    expect(shown.rows.find((r) => r.line === 'iva.creditable.tasa8.base')).toMatchObject({ region, capture: 'value' });
+    expect(shown.rows.find((r) => r.line === 'iva.creditable.tasa8.check')).toMatchObject({ cents: '800.00', region });
     expect(shown.rows.find((r) => r.line === 'iva.creditable.tasa16.iva')?.region).toBe('');
   });
 
   it('a region that applies only from April is not March\'s', async () => {
     await declare('northern', '2026-04-01');
     const s = await paper(3);
-    expect(at8(s).map((l) => l[2])).toEqual([null, null, null, null]);
+    expect(at8(s).map((l) => l[2])).toEqual([null, null, null, null, null, null]);
     expect(s.findings.find((h) => h.codigo === CODE)?.mensaje).toMatchObject({ params: { declared: 'northern', from: '2026-04-01' } });
   });
 

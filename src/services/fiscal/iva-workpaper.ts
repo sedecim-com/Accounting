@@ -19,6 +19,7 @@ import { art5cValuesOfSales, destinationSharesOfBills, prorationClosesOfRange } 
 import { balancesInFavorBefore } from './filed-returns.js';
 import { settlementMovementOnAccounts } from './iva-settlement-link.js';
 import { overrideFindings, proposePriorCredit, type PriorBalance } from './prior-balance.js';
+import { capturesValues, toolCheckFindings, toolChecks, toolFormFindings, type IvaToolCheck } from './iva-tool-form.js';
 import {
   awaitingFinding, checkedRemittance, readWithheldVatCreditMonth, splitWithheld, withheldInLedger, withheldOfMonthBefore,
   type WithheldOfBill, type WithheldVatCredit, type WithheldVatRemittance,
@@ -2628,6 +2629,11 @@ export interface IvaWorkpaper {
   ledger: Record<IvaRole, string>;
   /** MNE-001-909 · The answer to `withheld_vat_credit_month` and what the paper did with the IVA withheld to vendors. */
   withheldVat: WithheldVatCredit;
+  /**
+   * MNE-001-631 · Whether the period is filed in the SAT's «IVA personas morales» tool, which captures the value
+   * of the acts (from 2024), and its check line per taxed rate: none while blocked or before 2024 (`iva-tool-form.ts`).
+   */
+  toolForm: { capturesValues: boolean; checks: IvaToolCheck[] };
   /** The part of the creditable IVA the ledger holds in PARKED_WITHHELD_VAT_ROLE, which the month's determination takes out of there (MNE-001-915). */
   parkedVatSettled: string;
   findings: Hallazgo[];
@@ -2991,14 +2997,19 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     const proposal = proposePriorCredit(sources, rounding === 'cada_renglon' ? before.resultWhole : before.resultCents, rounding);
     findings.push(...(override === null ? proposal.findings : overrideFindings(override, reason ?? '', proposal, rounding)));
     const figures: IvaWorkpaperFigures = { ...noPrior, priorBalanceInFavor: override ?? q4(proposal.credited) };
+    // MNE-001-631 · The tool refuses a withholding above the IVA charged (Q13); before 2024 its form is unverified.
+    findings.push(...toolFormFindings(year, figures.withheldByCustomers, ivaDelDesglose(figures.charged)));
     const blockedBy = [...new Set(findings.filter((h) => h.severidad === 'bloqueante').map((h) => h.codigo))];
+    const settlement = blockedBy.length > 0 ? null : settleIva(figures, rounding);
+    const checks = settlement && capturesValues(year) ? toolChecks(settlement.lines) : [];
+    findings.push(...toolCheckFindings(checks));
     return {
       period: { year, month, ...range },
       rounding: { key: FILING_ROUNDING_POLICY, value: rounding, defined: roundingPolicy.defined },
       proration: { key: CREDITABLE_PRORATION_POLICY, value: method, defined: reading.defined },
       figures,
       contributions: { charged: charged.contributions, creditable: creditableContributions },
-      settlement: blockedBy.length > 0 ? null : settleIva(figures, rounding),
+      settlement,
       blockedBy,
       priorBalance: {
         origin: override === null ? 'filed_returns' : 'override',
@@ -3014,6 +3025,7 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
       borderRegion: { ofMonth: regionOfMonth, declared: declaredRegion },
       ledger: Object.fromEntries(ROLES.map((r) => [r, q4(net(r))])) as Record<IvaRole, string>,
       withheldVat,
+      toolForm: { capturesValues: capturesValues(year), checks },
       parkedVatSettled: q4(withheldLedger.settled),
       findings,
     };
