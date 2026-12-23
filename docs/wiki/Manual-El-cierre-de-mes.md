@@ -414,7 +414,7 @@ mnemosine close --period "Year-end adjustments 2026" --hard
 Al terminar un cierre suave, el sistema imprime:
 
 ```
-  Soft close is reversible. To seal it: mnemosine close --hard
+  El cierre suave es reversible. Para sellarlo: mnemosine close --hard
 ```
 
 Y es cierto: `period reopen` reabre un periodo cerrado para que la corrección caiga en el mes al que pertenece. Exige `--reason`, y la bitácora guarda quién, por qué y el estado anterior. Mira primero la transición con `--dry-run`, que no escribe ni registra nada:

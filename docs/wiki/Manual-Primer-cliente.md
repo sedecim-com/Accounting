@@ -91,7 +91,7 @@ npm run mnemosine -- entity show
 
 **Qué vas a ver.** Los datos de la entidad y, lo más útil, **de dónde salió la selección**: si la fijaste tú, si viene de una bandera de línea de comandos o de una variable de entorno, o si es la única entidad activa. Vale la pena acostumbrarse a correrlo al empezar el día.
 
-**Qué hacer si sale distinto.** Si te dice que no pudo resolver la entidad activa y menciona `role ... does not exist`, **no es un problema de selección**: es la conexión a la base. Corre `doctor`. El consejo que te da ese mensaje —usar `entity use` o `entity unset`— no arregla nada en ese caso y `entity unset` te borra la selección.
+**Qué hacer si sale distinto.** Si te dice que no se pudo llegar a la base al resolver la entidad activa, **no es un problema de selección**: es la conexión. Corre `doctor`, como dice el propio mensaje; la entidad fijada se conserva.
 
 Para trabajar sobre otra empresa sin cambiar la fijada, todos los comandos aceptan `-e`:
 
