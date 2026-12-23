@@ -202,32 +202,100 @@ describe('the locality baseline', () => {
       ask: local(),
       // MNE-001-885 part 2: a new leaf declares its locality. It reads the database only.
       'asset book diff': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-917: a new leaf declares its locality. It reads the database only.
+      'asset tax-schedule export': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-886 part 1: new leaves declare their locality. They read the database only.
+      'asset list': local({ remote: 'server', file_outputs: ['output'] }),
+      'asset show': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-886 part 2: asset reconcile reads the database only.
+      'asset reconcile': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-1061: a new leaf declares its locality. It only writes the database, and takes no file.
+      'asset sale apply': local({ remote: 'server' }),
+      // MNE-001-887: a new leaf declares its locality. It writes the database only.
+      'asset category create': local({ remote: 'server', file_outputs: ['output'] }),
       chat: local({ interactive: true }),
+      // MNE-001-869: a new leaf declares its locality. It only writes the database: one append-only row.
+      'closing attestation record': local({ remote: 'server', file_outputs: ['output'] }),
       completion: local(),
       // Decision review #1515 · they read and write the database only.
       'employee opening-ytd add': local({ remote: 'server', file_outputs: ['output'] }),
       'employee opening-ytd list': local({ remote: 'server', file_outputs: ['output'] }),
+      // Decision review #1502 · they read and write the database only.
+      'employee benefit-terms set': local({ remote: 'server', file_outputs: ['output'] }),
+      'employee benefit-terms list': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-639 · it writes the database only.
+      'entity restore': local({ remote: 'server' }),
       // MNE-001-875 · they read and write the database only.
       'entry support add': local({ remote: 'server' }),
       'entry support list': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-595: a new leaf declares its locality. It only writes the database, and --yes answers its confirmation.
       'entry trace record': local({ remote: 'server' }),
+      // MNE-001-915 · it reads the IVA paper and writes one draft to the database only.
+      'filing post': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-1000: it only writes the database, and --yes answers its confirmation.
       'vendor-credit unapply': local({ remote: 'server' }),
+      // MNE-001-1220: it only writes the database, and --yes answers its confirmation.
+      'credit-note unapply': local({ remote: 'server' }),
+      'credit-note void': local({ remote: 'server' }),
       // MNE-001-1204 (#1464): they read and write the database only.
       'inventory item create': local({ remote: 'server' }),
       'inventory item list': local({ remote: 'server', file_outputs: ['output'] }),
       'inventory item show': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-884: it writes one draft in the database, and takes no file.
+      'annual inventory close': local({ remote: 'server' }),
+      // MNE-001-1205 (#1464): it writes the database only.
+      'inventory opening record': local({ remote: 'server' }),
+      // MNE-001-1206 (#1464): it writes the database only.
+      'inventory receipt record': local({ remote: 'server' }),
+      // MNE-001-1209 (#1464): it writes the database only, and --yes answers its confirmation.
+      'inventory sale assign': local({ remote: 'server' }),
+      // MNE-001-1211 (#1464): it writes one draft in the database only.
+      'inventory count record': local({ remote: 'server' }),
+      // MNE-001-1212 (#1464): so does this one.
+      'inventory nrv record': local({ remote: 'server' }),
+      // MNE-001-1214 (#1464): it reads the database only.
+      'inventory reconcile': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-1215 (#1464): so do the three reports of the engine.
+      'inventory card show': local({ remote: 'server', file_outputs: ['output'] }),
+      'inventory valuation show': local({ remote: 'server', file_outputs: ['output'] }),
+      'inventory cost-of-sales show': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-849: a new leaf declares its locality. It only writes the database, and takes no file.
+      'ptu accrue': local({ remote: 'server' }),
       init: local({ interactive: true }),
+      // MNE-001-430 (#441): it uses the vault of this machine and calls the SAT for as long as the firm has entities.
+      'sat download sync': local({ long_running: true }),
+      // MNE-001-429 (#441) · the approval of unattended e.firma use: a person at this terminal gives it.
+      'sat unattended approve': local({ interactive: true }),
+      'sat unattended withdraw': local(),
+      // MNE-001-306 · they read and write the database only; import reads the CSV the caller supplies.
+      'inpc check': local({ remote: 'server', file_outputs: ['output'] }),
+      'inpc import': local({ remote: 'server', file_inputs: ['file'], file_outputs: ['output'] }),
+      'inpc list': local({ remote: 'server', file_outputs: ['output'] }),
       lang: local(),
       login: local({ interactive: true }),
       logout: local(),
       // MNE-001-951 · it writes the database only, and --yes answers its confirmation.
       'period lock': local({ remote: 'server' }),
+      // MNE-001-943 · it reads the database only.
+      'ptu allocate': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-943 · they write the database only; --yes answers the confirmation of the second.
+      'ptu run': local({ remote: 'server', file_outputs: ['output'] }),
+      'ptu void': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-654 · the export, the key file and the copy it writes are this machine's.
+      'backup decrypt': local({ file_inputs: ['file'], file_outputs: ['output'] }),
+      // MNE-001-969 · the key file and the encrypted folder are this machine's; --yes answers the confirmation.
+      'vault key create': local({ file_outputs: ['output'] }),
+      'vault key rotate': local({ file_inputs: ['newKeyFile'] }),
       'web start': local({ file_outputs: ['output'], long_running: true }),
       // MNE-001-888 · they write a draft and its audit row to the database only.
       'prepaid cancel': local({ remote: 'server', file_outputs: ['output'] }),
       'deferred-revenue cancel': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-871 · it reads the database only.
+      'statement equity show': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-874 · it reads the database only.
+      'tie-out check': local({ remote: 'server', file_outputs: ['output'] }),
+      // #1321 · it reads the database only.
+      'obligation list': local({ remote: 'server', file_outputs: ['output'] }),
     });
   });
 });

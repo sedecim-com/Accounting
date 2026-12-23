@@ -8,14 +8,13 @@ import {
   validateUnsealedCfdi,
   type IncomeCfdiInput,
 } from '../../../src/services/sat/cfdi40/income-cfdi.js';
-import { cfdiTimestamp } from '../../../src/services/sat/cfdi40/income-cfdi-service.js';
 import { ValidationError } from '../../../src/utils/errors.js';
 
 const XSD_DIR = path.join(__dirname, '../../../src/services/sat/cfdi40/xsd');
 
 function input(over: Partial<IncomeCfdiInput> = {}): IncomeCfdiInput {
   return {
-    issuedAt: '2026-09-30T12:00:00',
+    issuedAt: new Date('2026-09-30T05:30:00Z'),
     invoice: { invoiceNumber: 'INV-2026-0001', currencyCode: 'MXN', exchangeRate: '1', subtotal: '300.00', totalAmount: '316.00' },
     issuer: { rfc: 'EKU9003173C9', name: 'ESCUELA KEMPER URGATE', taxRegime: '601', postalCode: '06600' },
     receiver: { rfc: 'URE180429TM6', name: 'ACEROS & CIA "SUR"', taxRegime: '601', postalCode: '65000', cfdiUse: 'G03' },
@@ -133,8 +132,31 @@ describe('CFDI 4.0 ingreso builder (MNE-001-295)', () => {
     ).toThrow(/does not validate against the SAT's XSD/);
   });
 
-  it('formats the Fecha on Mexico City wall clock', () => {
-    expect(cfdiTimestamp(new Date('2026-09-30T05:30:00Z'))).toBe('2026-09-29T23:30:00');
+  it.each([
+    ['06600', 'the central zone, -6', '2026-09-29T23:30:00'],
+    ['77500', 'Quintana Roo, -5', '2026-09-30T00:30:00'],
+    ['80000', 'the Pacific, -7', '2026-09-29T22:30:00'],
+    ['22000', 'the northwest in summer, -7', '2026-09-29T22:30:00'],
+    ['88000', 'the northern border in summer, -5', '2026-09-30T00:30:00'],
+  ])('MNE-001-768 · the Fecha is the local time of the issuer postal code: %s (%s)', (postalCode, _zone, issued) => {
+    const base = input();
+    const xml = buildValidatedIncomeCfdi(input({ issuer: { ...base.issuer, postalCode } }));
+    expect(xml).toContain(` Fecha="${issued}"`);
+    expect(xml).toContain(`LugarExpedicion="${postalCode}"`);
+  });
+
+  it('MNE-001-768 · an issuer postal code with no zone is refused by key, naming its command', () => {
+    const base = input();
+    expect(() => buildIncomeCfdiXml(input({ issuer: { ...base.issuer, postalCode: '00999' } }))).toThrow(
+      /"00999".*entity edit <entity> --tax-postal-code/
+    );
+  });
+
+  it('a missing issuer postal code is still named with the other gaps, before the clock is asked', () => {
+    const base = input();
+    expect(() => buildIncomeCfdiXml(input({ issuer: { ...base.issuer, postalCode: null, taxRegime: null } }))).toThrow(
+      /missing issuer\.tax_regime, issuer\.tax_postal_code/
+    );
   });
 
   it('vendors the SAT schemas byte for byte (hashes in provenance.json)', () => {

@@ -37,6 +37,29 @@ export function payRunOfDraft(draft: { ai_model: string; payload: { reference?: 
 }
 
 /**
+ * THE PAYMENT OF A RUN WHOSE NET WAS OWED (MNE-001-941, #1330). Under
+ * `payroll_wages_recognition` = accrue_at_period_end the run's entry credits
+ * the net to wages payable on the period end, and a second entry, on the pay
+ * date, debits it against the bank. It is not the run's entry (that one stays
+ * the only `pay-run:` and the only link), so it carries a source and a
+ * reference of its own on both roads.
+ */
+export const PAY_RUN_PAYMENT_SOURCE = 'pay_run_payment';
+
+export function payRunPaymentReference(payRunId: string): string {
+  return `pay-run-payment:${payRunId}`;
+}
+
+const PAYMENT_REFERENCE_RE = /^pay-run-payment:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+/** The run whose net a draft pays, or null; producer and reference both, as `payRunOfDraft`. */
+export function payRunPaymentOfDraft(draft: { ai_model: string; payload: { reference?: string } }): string | null {
+  if (draft.ai_model !== PAYROLL_DRAFT_PRODUCER) return null;
+  const m = PAYMENT_REFERENCE_RE.exec(draft.payload.reference ?? '');
+  return m ? m[1] : null;
+}
+
+/**
  * Links the run to its entry inside the caller's transaction. Scoped to the
  * tenant AND the entity in the same statement (AGENTS.md invariant 3), and
  * only while the run has no entry: a second link rolls the caller back.

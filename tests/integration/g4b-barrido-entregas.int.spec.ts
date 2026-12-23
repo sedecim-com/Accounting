@@ -75,7 +75,7 @@ async function suscripcion(
   url: string,
   opciones: { maxIntentos?: number; baseSegundos?: number; activa?: boolean } = {}
 ): Promise<string> {
-  const wh = await withTenant(f.tenantId, () => createWebhook(f.tenantId, url, ['invoice.paid']));
+  const wh = await withTenant(f.tenantId, () => createWebhook(f.tenantId, url, ['payroll.run.paid']));
   await query(
     `UPDATE webhook_subscriptions
         SET retry_config = $2::jsonb, is_active = $3

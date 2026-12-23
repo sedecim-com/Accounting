@@ -434,6 +434,8 @@ describe('la PTU no se provisiona, y la corrida lo dice', () => {
     expect(r.ptu.cuenta_tocada).toBe(false);
     expect(r.ptu.nota).toMatch(/ENCENDIDA/);
     expect(r.ptu.nota).toMatch(/LFT art\. 120/);
+    // MNE-001-849: and it names the leaf that does provision it, over the firm's estimate.
+    expect(r.ptu.nota).toMatch(/mnemosine ptu accrue --period <AAAA-MM> --estimated-ptu <importe>/);
 
     expect(await saldoAcreedor(PTU.entityId, PTU.cuentas['2205'])).toBe('0.0000');
     // Y el asiento que sí se posteó tiene las tres provisiones de siempre y
@@ -488,7 +490,7 @@ describe('la corrida no cruza entidades', () => {
     enterTenant(A.tenantId);
     await expect(
       runMonthlyProvisions(A.entityId, B.periodos[3], A.userId)
-    ).rejects.toThrow(/provisiones de prestaciones no cruza entidades/);
+    ).rejects.toThrow(/benefit accrual run does not cross entities/);
   });
 
   it('no devenga a los trabajadores de la hermana', async () => {

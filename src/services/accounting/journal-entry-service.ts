@@ -2,7 +2,7 @@ import Decimal from 'decimal.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import { v4 as uuidv4 } from 'uuid';
 import { query, withTransaction } from '../../database/connection.js';
-import { NotFoundError, ValidationError, AccountingError, ErrorCodes } from '../../utils/errors.js';
+import { NotFoundError, ValidationError, AccountingError, ErrorCodes, type KeyedText } from '../../utils/errors.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { createJournalEntry } from './posting.js';
 import { validateJournalEntry } from './validation.js';
@@ -540,7 +540,7 @@ export async function checkExistingEntry(
 ): Promise<EntryCheckResult> {
   const entry = await resolveJournalEntry(entityId, ref);
   const lines = await listEntryLines(entry.id);
-  const result = await validateJournalEntry(entry, lines);
+  const { reasons: _byKey, ...result } = await validateJournalEntry(entry, lines);
   const period = await query<{ period_name: string; status: string }>(
     'SELECT period_name, status FROM fiscal_periods WHERE id = $1',
     [entry.fiscal_period_id]
@@ -613,7 +613,7 @@ export async function checkDraftDocument(
     exchange_rate: line.exchange_rate,
   })) as unknown as JournalEntryLine[];
 
-  const result = await validateJournalEntry(syntheticEntry, syntheticLines);
+  const { reasons: _byKey, ...result } = await validateJournalEntry(syntheticEntry, syntheticLines);
   return {
     ...result,
     entry_number: null,
@@ -773,7 +773,8 @@ export interface EntryPreview {
   status: string;
   period_name: string | null;
   deltas: DeltaPorCuenta[];
-  advertencias: string[];
+  /** By key: the surface renders them in its reader's language (#1373). */
+  advertencias: KeyedText[];
 }
 
 /**
@@ -817,26 +818,29 @@ export async function previewEntryPosting(entityId: string, ref: string): Promis
     [entry.fiscal_period_id, entityId]
   );
 
-  const advertencias: string[] = [];
+  const advertencias: KeyedText[] = [];
   const estadoPeriodo = periodo.rows[0]?.status;
   // The same rule as bloquearPeriodoParaPostear: hard_close and locked
   // refuse, soft_close refuses what `soft_close_posting` does not take
   // (MNE-001-868), and a future period only warns: saying «will fail» there
   // would promise a lock the engine does not have.
   if (estadoPeriodo === 'hard_close' || estadoPeriodo === 'locked') {
-    advertencias.push(`el periodo está ${estadoPeriodo}: aplicar fallará`);
+    advertencias.push({ key: 'accounting.entry_preview.period_closed', params: { status: estadoPeriodo } });
   } else if (estadoPeriodo === 'soft_close') {
     try {
       await judgeSoftClosedPosting({ tenantId: periodo.rows[0].tenant_id, entityId }, periodo.rows[0], entry);
     } catch (e) {
       if (!(e instanceof AccountingError)) throw e;
-      advertencias.push('the period is soft_close and `soft_close_posting` does not take this entry: posting will fail');
+      advertencias.push({ key: 'accounting.entry_preview.soft_close_refuses' });
     }
   }
   const totalD = [...porCuenta.values()].reduce((s, a) => s.plus(a.d), new Decimal(0));
   const totalC = [...porCuenta.values()].reduce((s, a) => s.plus(a.c), new Decimal(0));
   if (!totalD.equals(totalC)) {
-    advertencias.push(`la póliza no cuadra (${totalD.toFixed(4)} vs ${totalC.toFixed(4)}): aplicar fallará`);
+    advertencias.push({
+      key: 'accounting.entry_preview.unbalanced',
+      params: { debits: totalD.toFixed(4), credits: totalC.toFixed(4) },
+    });
   }
 
   const deltas: DeltaPorCuenta[] = [...porCuenta.entries()]
@@ -889,7 +893,7 @@ export async function updateDraftEntry(
     patch.description === undefined && patch.reference === undefined &&
     patch.notes === undefined && patch.lines === undefined && patch.date === undefined
   ) {
-    throw new ValidationError('Nada que cambiar: pasa --description, --reference, --note, --date, --line o --file.');
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.entry_edit_nothing_to_change' });
   }
   if (patch.lines !== undefined) {
     // Solo la forma de fecha+líneas: entityId/createdBy no participan en la

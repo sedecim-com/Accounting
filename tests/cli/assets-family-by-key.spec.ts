@@ -53,12 +53,25 @@ vi.mock('../../src/services/assets/asset-service.js', () => ({
     politicas: { base_depreciacion: 'vida_util_nif', convencion_primer_mes: 'mes_completo' }, avisos: [],
   })),
   sembrarCategoriasDeActivo: vi.fn(),
+  AUTOMOBILE_KINDS: ['combustion', 'electric', 'hybrid'],
 }));
 vi.mock('../../src/services/assets/asset-edit.js', () => ({ editAsset: vi.fn() }));
 vi.mock('../../src/services/assets/asset-retire.js', () => ({ retireAsset: vi.fn(), undoAssetRetirement: vi.fn() }));
 vi.mock('../../src/services/assets/asset-restore.js', () => ({ restoreDisposedAsset: vi.fn() }));
 vi.mock('../../src/services/assets/asset-dispose.js', () => ({ disposeAsset: vi.fn() }));
+vi.mock('../../src/services/assets/asset-sale-cfdi.js', () => ({ applySaleCfdi: vi.fn() }));
 vi.mock('../../src/services/assets/asset-book-diff.js', () => ({ assetBookDiff: vi.fn() }));
+vi.mock('../../src/services/fiscal/investment-deduction-schedule.js', () => ({ investmentDeductionSchedule: vi.fn() }));
+vi.mock('../../src/services/assets/asset-register.js', () => ({
+  ASSET_STATUSES: ['active', 'inactive', 'disposed', 'fully_depreciated'],
+  listAssets: vi.fn(),
+  showAsset: vi.fn(),
+}));
+vi.mock('../../src/services/assets/asset-reconcile.js', () => ({ reconcileAssetRegister: vi.fn() }));
+vi.mock('../../src/services/assets/asset-class-create.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/services/assets/asset-class-create.js')>()),
+  createAssetClass: vi.fn(),
+}));
 vi.mock('node:readline/promises', () => ({
   createInterface: vi.fn(() => ({ question: vi.fn(async () => 'quizá'), close: vi.fn() })),
 }));
@@ -74,7 +87,13 @@ import { editAsset } from '../../src/services/assets/asset-edit.js';
 import { retireAsset, undoAssetRetirement } from '../../src/services/assets/asset-retire.js';
 import { restoreDisposedAsset } from '../../src/services/assets/asset-restore.js';
 import { disposeAsset } from '../../src/services/assets/asset-dispose.js';
+import { applySaleCfdi } from '../../src/services/assets/asset-sale-cfdi.js';
 import { assetBookDiff, type BookDiff } from '../../src/services/assets/asset-book-diff.js';
+import { investmentDeductionSchedule, type InvestmentDeduction } from '../../src/services/fiscal/investment-deduction-schedule.js';
+import { createAssetClass } from '../../src/services/assets/asset-class-create.js';
+import { crearActivo } from '../../src/services/assets/asset-service.js';
+import { listAssets, showAsset, type AssetCard } from '../../src/services/assets/asset-register.js';
+import { reconcileAssetRegister, type RegisterTie } from '../../src/services/assets/asset-reconcile.js';
 import { t } from '../../src/i18n/index.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
 import type { PlanDeDepreciacion } from '../../src/services/assets/depreciation-plan.js';
@@ -185,6 +204,21 @@ describe('I8.5 · depreciation run speaks by key', () => {
     );
   });
 
+  // MNE-001-846 (#1370): the reason after the code is a key, or prose when the error had none.
+  it('why an asset is skipped reads in the language of the session', async () => {
+    const [press] = testPlan().omitidos;
+    vi.mocked(planModule.planDeDepreciacion).mockResolvedValue(testPlan({ omitidos: [
+      press,
+      { ...press, asset_number: 'AF-2026-00010', motivo: 'vida_terminada', pendiente: false,
+        detalle: { key: 'assets.depreciation.skip.life_ended', params: { month: 13, life: 12 } } },
+    ] }));
+    const r = await cli(RUN);
+    expect(r.err).toContain('  · AF-2026-00009 Torno: unidades_de_produccion — no production captured\n');
+    expect(r.err).toContain('  · AF-2026-00010 Torno: vida_terminada — month 13 of a life of 12 months\n');
+    setLanguage('es');
+    expect((await cli(RUN)).err).toContain('  · AF-2026-00010 Torno: vida_terminada — mes 13 de una vida de 12 mes(es)\n');
+  });
+
   it('the same run in Spanish, with its plurals and its declared default', async () => {
     vi.mocked(planModule.planDeDepreciacion).mockResolvedValue(
       testPlan({ pendientes: 2, faltante_al_cierre: { politica: 'avisar', definida: false } })
@@ -259,14 +293,26 @@ describe('I8.5 · depreciation post speaks by key', () => {
   it('a plan that moved since its approval is a conflict, in both languages', async () => {
     const file = join(tmpdir(), 'mne-222-approved-plan.json');
     writeFileSync(file, '[]');
-    vi.mocked(planModule.diferenciasContraPlan).mockReturnValue(['A-1: 2000.0000 -> 2083.3333']);
+    vi.mocked(planModule.diferenciasContraPlan).mockReturnValue([
+      { key: 'assets.depreciation.plan_diff.amount', params: { asset: 'A-1', approved: '2000.0000', now: '2083.3333' } },
+      { key: 'assets.depreciation.plan_diff.gone', params: { asset: 'A-2' } },
+    ]);
     const r = await cli([...POST, '--file', file]);
     const e = r.errs[0] as CliError;
     expect(e.message).toBe(
       `The plan approved in ${file} no longer matches what the run would do today, so nothing is posted: ` +
-        'A-1: 2000.0000 -> 2083.3333. Run `depreciation run` again, review the new plan and post against that one.'
+        'A-1: the plan said 2000.0000 and it is now 2083.3333; A-2 was in the approved plan and is no longer in the run. ' +
+        'Run `depreciation run` again, review the new plan and post against that one.'
     );
-    expect(e.localized('es')).toContain('ya no corresponde a lo que la corrida haría hoy');
+    // The --json envelope reads `params`: the list in English there, whoever reads (MNE-001-846).
+    expect(e.params.differences).toBe(
+      'A-1: the plan said 2000.0000 and it is now 2083.3333; A-2 was in the approved plan and is no longer in the run'
+    );
+    const spanish = e.localized('es');
+    expect(spanish).toContain('ya no corresponde a lo que la corrida haría hoy');
+    expect(spanish).toContain(
+      'A-1: el plan decía 2000.0000 y ahora sale 2083.3333; A-2 estaba en el plan aprobado y ya no entra en la corrida.'
+    );
   });
 
   it('the policy refuses to post while an asset owes its row', async () => {
@@ -376,7 +422,9 @@ describe('I8.5 · depreciation post speaks by key', () => {
       processed: 1,
       errors: [],
       skipped: [],
-      unposted: { written: 4, errors: ['Activo AF-2026-00003: no MACRS class'] },
+      unposted: { written: 4, errors: [
+        { key: 'assets.depreciation.asset_failed', params: { asset: 'AF-2026-00003', reason: 'no MACRS class' } },
+      ] },
     });
     const r = await cli([...POST, '--yes']);
     expect(r.err).toContain(
@@ -384,7 +432,7 @@ describe('I8.5 · depreciation post speaks by key', () => {
         'posted one. It never reaches the ledger.\n'
     );
     expect(r.err).toContain(
-      '  ⚠ The tax book was not written for Activo AF-2026-00003: no MACRS class. Nothing posted depends on it.\n'
+      '  ⚠ The tax book was not written for Asset AF-2026-00003: no MACRS class. Nothing posted depends on it.\n'
     );
     expect(r.code).toBe(0);
     setLanguage('es');
@@ -393,6 +441,26 @@ describe('I8.5 · depreciation post speaks by key', () => {
       '  4 renglones del libro tax escritos sin contabilizar: la base que el panel no eligió, guardada junto a la ' +
         'contabilizada. Nunca llega al mayor.\n'
     );
+    expect(spanish.err).toContain('Activo AF-2026-00003: no MACRS class');
+  });
+
+  // MNE-001-847 (#1370): the errors per asset are keys; a result recorded
+  // under an idempotency key before that holds prose, and is replayed as it was stored.
+  it('an asset the run could not depreciate is named in the language of the session', async () => {
+    vi.mocked(engine.runMonthlyDepreciation).mockResolvedValue({
+      processed: 0,
+      errors: [
+        { key: 'assets.depreciation.asset_failed', params: { asset: 'AF-2026-00003', reason: 'deadlock detected' } },
+        'Activo AF-2026-00004: as it was stored',
+      ],
+      skipped: [],
+      unposted: { written: 0, errors: [] },
+    });
+    const r = await cli([...POST, '--yes']);
+    expect(r.err).toContain('  ⚠ Asset AF-2026-00003: deadlock detected\n  ⚠ Activo AF-2026-00004: as it was stored\n');
+    expect(r.code).toBe(ExitCode.VALIDATION);
+    setLanguage('es');
+    expect((await cli([...POST, '--yes'])).err).toContain('  ⚠ Activo AF-2026-00003: deadlock detected\n');
   });
 
   it('a spent key returns the recorded result', async () => {
@@ -428,6 +496,22 @@ describe('I8.5 · asset create speaks by key', () => {
     setLanguage('es');
     const spanish = await cli(args);
     expect(spanish.err).toContain('Ensayo: la transacción se deshizo. No se creó ningún activo.');
+  });
+
+  // MNE-001-846 (#1370): the warnings the registration returns are keys.
+  it('a warning of the registration reads in the language of the session', async () => {
+    const card = await vi.mocked(crearActivo)('ent-1', {} as never, 'u-1');
+    const warned = { ...card, avisos: [{ key: 'assets.asset.create.base_undecided', params: { base: 'vida_util_nif' } }] } as const;
+    vi.mocked(crearActivo).mockResolvedValueOnce(warned as never).mockResolvedValueOnce(warned as never);
+    const args = ['asset', 'create', 'Servidor', '--entity', 'ent-1', '--category', 'Equipo de Cómputo',
+      '--cost', '100000', '--acquired', '2026-03-20', '--capitalized', 'yes', '--dry-run'];
+    expect((await cli(args)).err).toContain(
+      '  ⚠ Depreciation runs on vida_util_nif because nobody has answered `base_depreciacion`: it is the declared default, not a choice of the firm.\n'
+    );
+    setLanguage('es');
+    expect((await cli(args)).err).toContain(
+      '  ⚠ Rige la depreciación vida_util_nif porque nadie ha contestado `base_depreciacion`: es el defecto declarado, no una elección del despacho.\n'
+    );
   });
 });
 
@@ -974,6 +1058,66 @@ describe('Decision review #1505 · asset dispose --proceeds --vat-treatment spea
   });
 });
 
+describe('MNE-001-917 · asset tax-schedule export speaks by key', () => {
+  const EXPORT = ['asset', 'tax-schedule', 'export', '--entity', 'ent-1', '--year', '2026'];
+  const row = (partial: Partial<InvestmentDeduction> = {}): InvestmentDeduction => ({
+    asset_id: 'fa-1', asset_number: 'AF-2026-00001', asset_name: 'Automóvil', acquired: '2025-12-10',
+    deductible_investment: '175000.00', months: 12, use_from: '2026-01', use_through: '2026-12', deduction: '43750.00',
+    oldest_month: '2025-12', oldest_index: '130.000000', latest_month: '2026-06', latest_index: '136.500000',
+    index_base: '2018-Jul2=100', factor: '1.0500', factor_applied: '1.0500', updated_deduction: '45937.50',
+    blocked: null, reason: null, ...partial,
+  });
+  const schedule = (rows: InvestmentDeduction[]) => ({
+    year: 2026, rows, totals: { deduction: '43750.00', updated_deduction: '45937.50' },
+    blocked: rows.filter((r) => r.blocked !== null).length,
+  });
+
+  it('prints the total in both languages, and the json keeps the figures as strings', async () => {
+    vi.mocked(investmentDeductionSchedule).mockResolvedValue(schedule([row()]));
+    const r = await cli(EXPORT);
+    expect(r.errs).toEqual([]);
+    expect(r.code).toBe(ExitCode.OK);
+    expect(vi.mocked(investmentDeductionSchedule).mock.calls.at(-1)).toEqual(['ten-1', 'ent-1', 2026, { base: undefined }]);
+    expect(r.err).toBe('Deduction of investments of 2026, 1 asset: 43750.00, updated 45937.50. Nothing was posted.\n');
+    setLanguage('es');
+    expect((await cli(EXPORT)).err).toBe(
+      'Deducción de inversiones de 2026, 1 activo: 43750.00, actualizada 45937.50. No se contabilizó nada.\n'
+    );
+    const { asset_id: _id, reason: _reason, ...figures } = row();
+    expect((JSON.parse((await cli([...EXPORT, '--json'])).out) as { rows: unknown[] }).rows).toEqual([figures]);
+  });
+
+  it('names what is not updated and exits 4; a factor below 1 is said and exits 0', async () => {
+    const none = { factor: null, factor_applied: null, updated_deduction: null };
+    vi.mocked(investmentDeductionSchedule).mockResolvedValue(schedule([
+      row(),
+      row({
+        asset_number: 'AF-2026-00002', ...none, blocked: 'months_missing',
+        reason: { key: 'assets.tax_schedule.blocked.months_missing', params: { count: 2, months: '2026-11, 2026-12' } },
+      }),
+    ]));
+    const r = await cli(EXPORT);
+    expect(r.code).toBe(ExitCode.VALIDATION);
+    expect(r.err).toContain(
+      '  ⚠ AF-2026-00002 is not updated and is not in the total: its tax calendar has no row for 2026-11, 2026-12, so the ' +
+        'deduction of the year is not complete. Run those months (mnemosine depreciation post)'
+    );
+    setLanguage('es');
+    expect((await cli(EXPORT)).err).toContain('  ⚠ AF-2026-00002 no se actualiza y no está en el total: su calendario fiscal no tiene renglón de');
+
+    vi.mocked(investmentDeductionSchedule).mockResolvedValue(schedule([row({ factor: '0.9933', factor_applied: '1.0000' })]));
+    const below = await cli(EXPORT);
+    expect(below.code).toBe(ExitCode.OK);
+    expect(below.err).toContain('AF-2026-00001: el factor sale en 0.9933, menor que 1, así que se aplica 1 (CFF art. 17-A).');
+  });
+
+  it('a year that is not one is a usage error, before any read', async () => {
+    const before = vi.mocked(investmentDeductionSchedule).mock.calls.length;
+    expect((await cli([...EXPORT.slice(0, -1), '26'])).code).toBe(ExitCode.USAGE);
+    expect(vi.mocked(investmentDeductionSchedule).mock.calls.length).toBe(before);
+  });
+});
+
 describe('MNE-001-885 part 2 · asset book diff speaks by key', () => {
   const DIFF = ['asset', 'book', 'diff', '--entity', 'ent-1', '--as-of', '2026-12-31'];
   const diff = (partial: Partial<BookDiff> = {}): BookDiff => ({
@@ -1051,5 +1195,341 @@ describe('MNE-001-885 part 2 · asset book diff speaks by key', () => {
         book_amount: '15625.00', tax_amount: '18750.00', difference_amount: '3125.00',
       },
     ]);
+  });
+});
+
+describe('MNE-001-1061 · asset sale apply speaks by key', () => {
+  const UUID = '6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D';
+  const APPLY = ['asset', 'sale', 'apply', 'AF-2026-00007', '--entity', 'ent-1', '--cfdi-uuid', UUID, '--reason', 'The invoice was issued'];
+  const linked = (vat: string, entry: string | null) =>
+    ({
+      asset_number: 'AF-2026-00007', asset_name: 'Camioneta', cfdi: UUID, date: '2026-06-15', disposal_entry: 'JE-000052',
+      proceeds: '50000.00', proceeds_account: '1111', vat, vat_account: entry ? '2120' : null, vat_entry: entry,
+      vat_entry_id: entry ? 'je-61' : null,
+    }) as never;
+
+  it('rehearses, asks, then links on the real path, and says the VAT posted, in both languages', async () => {
+    vi.mocked(applySaleCfdi).mockResolvedValue(linked('8000.00', 'JE-000061'));
+    const asked: string[] = [];
+    const r = await cli(APPLY, async (q) => { asked.push(q); return true; });
+    expect(r.errs).toEqual([]);
+    expect(vi.mocked(applySaleCfdi).mock.calls.slice(-2)).toEqual([
+      ['ent-1', 'AF-2026-00007', UUID, 'The invoice was issued', 'u-1', { client: {} }],
+      ['ent-1', 'AF-2026-00007', UUID, 'The invoice was issued', 'u-1', { client: undefined }],
+    ]);
+    expect(asked).toEqual([
+      `Link CFDI ${UUID} to the sale of AF-2026-00007 in Demo Activos SA, posting its 8000.00 of VAT on 2026-06-15 (DR 1111 · CR 2120)?`,
+    ]);
+    expect(r.err).toBe(
+      `CFDI ${UUID} is the sale of AF-2026-00007 (entry JE-000052, 50000.00 charged to 1111): its 8000.00 of VAT is posted ` +
+        'on 2026-06-15 by entry JE-000061, DR 1111 · CR 2120. cfdi post will not book it as a second sale, and the IVA ' +
+        'workpaper counts it in the month of the sale.\n'
+    );
+    setLanguage('es');
+    vi.mocked(applySaleCfdi).mockResolvedValue(linked('0.00', null));
+    expect((await cli([...APPLY, '--yes'])).err).toBe(
+      `El CFDI ${UUID} es la venta de AF-2026-00007 (póliza JE-000052, 50000.00 cargados a 1111): no traslada IVA, y no ` +
+        'se contabiliza nada. cfdi post no la registrará como una segunda venta, y el papel de trabajo del IVA la cuenta ' +
+        'en el mes de la venta.\n'
+    );
+  });
+
+  it('--dry-run is the rehearsal alone; the CFDI and the reason come before any connection', async () => {
+    vi.mocked(applySaleCfdi).mockResolvedValue(linked('8000.00', 'JE-000061'));
+    const before = vi.mocked(applySaleCfdi).mock.calls.length;
+    const dry = await cli([...APPLY, '--dry-run']);
+    expect(dry.errs).toEqual([]);
+    expect(dry.err).toContain('Dry run: it really was written, and then rolled back.');
+    expect(vi.mocked(applySaleCfdi).mock.calls.length - before).toBe(1);
+    await expect(cli(['asset', 'sale', 'apply', 'AF-2026-00007', '--entity', 'ent-1', '--reason', 'x', '--yes'])).rejects.toThrow(/--cfdi-uuid <uuid>/);
+    expect(vi.mocked(applySaleCfdi).mock.calls.length - before).toBe(1);
+  });
+
+  it('posts, so it is irreversible and human-only', async () => {
+    vi.mocked(applySaleCfdi).mockResolvedValue(linked('8000.00', 'JE-000061'));
+    const { program } = await cli([...APPLY, '--dry-run']);
+    const leaf = program.commands.find((c) => c.name() === 'asset')!.commands.find((c) => c.name() === 'sale')!
+      .commands.find((c) => c.name() === 'apply')!;
+    expect(riskOf(leaf)).toMatchObject({ risk: 'irreversible', agent: false });
+    expect(leaf.aliases()).toEqual(['aplicar']);
+  });
+
+  it('the refusals read as written, in both languages', () => {
+    const price = { asset: 'AF-2026-00007', cfdi: UUID, price: '45000.00', proceeds: '50000.00' };
+    expect(t('error.VALIDATION_ERROR.asset.sale_apply_price_differs', price, 'en')).toBe(
+      `CFDI ${UUID} cannot be the sale of AF-2026-00007: its price is 45000.00 and the sale was approved for 50000.00. A ` +
+        'different price is undone with mnemosine asset restore AF-2026-00007 and disposed of again with --cfdi-uuid. Nothing was written.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.sale_apply_price_differs', price, 'es')).toBe(
+      `El CFDI ${UUID} no puede ser la venta de AF-2026-00007: su precio es 45000.00 y la venta se aprobó por 50000.00. Un ` +
+        'precio distinto se deshace con mnemosine asset restore AF-2026-00007 y se da de baja otra vez con --cfdi-uuid. No se escribió nada.'
+    );
+    const exempt = { asset: 'AF-2026-00008', cfdi: UUID, treatment: 'exempt_land', vat: '8000.00' };
+    expect(t('error.VALIDATION_ERROR.asset.sale_apply_treatment_differs', exempt, 'en')).toContain(
+      'the sale was declared exempt_land, exempt, and the CFDI transfers 8000.00 of VAT'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.sale_apply_treatment_differs', { ...exempt, treatment: 'cfdi_to_follow', vat: '0.00' }, 'es')).toContain(
+      'la venta se declaró gravada, y el CFDI no traslada IVA'
+    );
+    expect(t('error.ISSUED_CFDI_NOT_OPEN.asset_disposal', { uuid: UUID, asset: 'AF-2026-00007' }, 'en')).toBe(
+      `CFDI ${UUID} is not open: it is the sale of asset AF-2026-00007, whose disposal booked its price, so it is not revenue ` +
+        'a second time. Nothing was posted.'
+    );
+  });
+});
+
+describe('MNE-001-887 · asset category create speaks by key', () => {
+  const CREATE = [
+    'asset', 'category', 'create', 'Licencias de software', '--entity', 'ent-1', '--life-months', '36',
+    '--asset-account', '1320', '--accum-account', '1329', '--expense-account', '6150',
+  ];
+  const created = {
+    id: 'cat-9', name: 'Licencias de software', life_years: 3, life_months: 36, method: 'straight_line' as never,
+    max_tax_rate: null, legal_basis: null, macrs_class: null,
+    accounts: { asset: '1320', accumulated: '1329', expense: '6150' }, without_lisr_rate: false, non_depreciable: false,
+  };
+
+  it('passes the class to the service and prints it with its three account codes', async () => {
+    vi.mocked(createAssetClass).mockResolvedValue(created);
+    const r = await cli([...CREATE, '--lisr-rate', 'deferred_expenses', '--json']);
+    expect(r.errs).toEqual([]);
+    expect(r.code).toBe(ExitCode.OK);
+    expect(vi.mocked(createAssetClass).mock.calls.at(-1)).toEqual([
+      'ent-1',
+      {
+        name: 'Licencias de software', lifeYears: undefined, lifeMonths: 36, method: undefined,
+        assetAccount: '1320', accumulatedAccount: '1329', expenseAccount: '6150',
+        lisrRate: 'deferred_expenses', macrsClass: undefined,
+      },
+      'u-1',
+    ]);
+    expect((JSON.parse(r.out) as { rows: unknown[] }).rows).toEqual([{
+      id: 'cat-9', name: 'Licencias de software', life_months: 36, method: 'straight_line', max_tax_rate: null,
+      legal_basis: null, macrs_class: null, non_depreciable: false, asset_account: '1320', accum_account: '1329',
+      expense_account: '6150',
+    }]);
+  });
+
+  it('--non-depreciable (part 2) passes land to the service and prints it with no life', async () => {
+    const land = ['asset', 'category', 'create', 'Terrenos', '--entity', 'ent-1', '--non-depreciable',
+      '--asset-account', '1250', '--accum-account', '1290', '--expense-account', '6140', '--json'];
+    vi.mocked(createAssetClass).mockResolvedValue({
+      ...created, name: 'Terrenos', life_years: null, life_months: null, non_depreciable: true,
+      accounts: { asset: '1250', accumulated: '1290', expense: '6140' },
+    });
+    const r = await cli(land);
+    expect(r.code).toBe(ExitCode.OK);
+    expect(vi.mocked(createAssetClass).mock.calls.at(-1)?.[1]).toMatchObject({ name: 'Terrenos', nonDepreciable: true, lifeMonths: undefined });
+    expect((JSON.parse(r.out) as { rows: unknown[] }).rows).toMatchObject([{ life_months: null, non_depreciable: true, asset_account: '1250' }]);
+    expect(t('error.VALIDATION_ERROR.asset.class_non_depreciable_with_life', { fields: '--life-months' }, 'en')).toBe(
+      'A class created with --non-depreciable is land, which is not depreciated: it takes no --life-months. Nothing was written.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.non_depreciable_with_life', { name: 'Terrenos', fields: 'tax_rate' }, 'es')).toBe(
+      '"Terrenos" no se deprecia (terrenos): no lleva tax_rate. No se escribió nada.'
+    );
+  });
+
+  it('warns on Mexican books when the class carries no LISR rate, in both languages', async () => {
+    vi.mocked(createAssetClass).mockResolvedValue({ ...created, without_lisr_rate: true });
+    const r = await cli(CREATE);
+    expect(r.err).toBe(
+      '  ⚠ "Licencias de software" carries no LISR maximum rate: under base_depreciacion = tasa_lisr its assets deduct ' +
+        'on their useful life, which can be faster than the law allows. If its assets fall under a fraction of LISR ' +
+        'arts. 33, 34 or 35, create it with --lisr-rate.\n'
+    );
+    setLanguage('es');
+    expect((await cli(CREATE)).err).toContain('"Licencias de software" no lleva tasa máxima de la LISR');
+    vi.mocked(createAssetClass).mockResolvedValue(created);
+    expect((await cli(CREATE)).err).toBe('');
+  });
+
+  it('asks for the three accounts before any connection', async () => {
+    vi.mocked(createAssetClass).mockClear();
+    const missing = await cli(['asset', 'category', 'create', 'Licencias', '--entity', 'ent-1', '--life-months', '36'])
+      .catch((e: unknown) => e);
+    expect(String((missing as Error).message)).toContain("required option '--asset-account <codeOrId>' not specified");
+    expect(vi.mocked(createAssetClass)).not.toHaveBeenCalled();
+  });
+
+  it('an unknown --method is a usage error before the service', async () => {
+    vi.mocked(createAssetClass).mockClear();
+    const r = await cli([...CREATE, '--method', 'by_hours']);
+    expect(r.code).toBe(ExitCode.USAGE);
+    expect(vi.mocked(createAssetClass)).not.toHaveBeenCalled();
+  });
+
+  it('the refusals read as written, in both languages', () => {
+    expect(t('error.VALIDATION_ERROR.asset.class_name_taken', { name: 'Licencias de software' }, 'en')).toBe(
+      'This entity already has a class named "Licencias de software" (names are compared without case or outer ' +
+        'spaces): `asset create` finds a class by its name, and two of one name would make it ambiguous. Choose ' +
+        'another name. Nothing was written.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.class_name_taken', { name: 'Licencias de software' }, 'es')).toBe(
+      'Esta entidad ya tiene una clase llamada "Licencias de software" (los nombres se comparan sin mayúsculas ni ' +
+        'espacios en los extremos): `asset create` encuentra la clase por su nombre, y dos con el mismo la volverían ' +
+        'ambigua. Elige otro nombre. No se escribió nada.'
+    );
+    const account = { field: 'asset_account', value: '1300' };
+    expect(t('error.VALIDATION_ERROR.asset.class_account_unknown', account, 'en')).toBe(
+      'asset_account "1300" is not an active account of this entity\'s chart that takes postings (a code or an id; ' +
+        'header accounts take none). Nothing was written.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.class_account_unknown', account, 'es')).toBe(
+      'asset_account "1300" no es una cuenta activa del catálogo de esta entidad que acepte movimientos (un código o ' +
+        'un id; las cuentas de encabezado no los aceptan). No se escribió nada.'
+    );
+    const rate = { value: 'royalties', known: 'deferred_charges, preoperative_expenses, deferred_expenses' };
+    expect(t('error.VALIDATION_ERROR.asset.class_lisr_rate_unknown', rate, 'en')).toBe(
+      '--lisr-rate "royalties" is not a fraction of LISR arts. 33, 34 and 35 the system has: deferred_charges, ' +
+        'preoperative_expenses, deferred_expenses. `asset category create --help` says what each one covers. Nothing was written.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.class_lisr_rate_not_mx', {}, 'es')).toBe(
+      '--lisr-rate es una tasa máxima de los arts. 33 a 35 de la LISR, y esta entidad no lleva libros mexicanos. Quítala: una ' +
+        'clase sin tasa corre sobre su vida útil. No se escribió nada.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.class_macrs_not_us', {}, 'en')).toBe(
+      '--macrs-class is a MACRS class of IRS Pub. 946, and this entity is not a United States one. Leave it out. Nothing was written.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.class_life_missing', {}, 'es')).toBe(
+      'La clase necesita su vida útil: da --life-months o --life-years. No se escribió nada.'
+    );
+  });
+});
+
+// MNE-001-886 (#1069), part 1. Texts written by hand, before the code.
+describe('MNE-001-886 part 1 · the opening accumulated depreciation, asset list and asset show speak by key', () => {
+  const LATHE: AssetCard = {
+    id: 'fa-7', asset_number: 'AF-2026-00007', asset_name: 'Torno CNC', category: 'Maquinaria y Equipo', status: 'active',
+    acquisition_date: '2024-01-01', depreciation_start_date: '2024-01-01', useful_life_months: 120,
+    cost: '240000.00', salvage: '0.00', opening_accumulated: '72000.00', posted_accumulated: '2000.00',
+    accumulated: '74000.00', book_value: '166000.00', last_depreciation_date: '2027-01-31',
+  };
+
+  it('asset create hands the opening to the service and says it was not posted, in both languages', async () => {
+    const registered = {
+      ...(await vi.mocked(crearActivo).getMockImplementation()!('ent-1', {} as never, 'u-1')),
+      opening_accumulated_depreciation: '72000.0000', current_book_value: '168000.0000',
+    };
+    vi.mocked(crearActivo).mockResolvedValue(registered);
+    const args = ['asset', 'create', 'Torno CNC', '--entity', 'ent-1', '--category', 'Maquinaria', '--cost', '240000.00',
+      '--acquired', '2024-01-01', '--capitalized', 'yes', '--opening-accumulated', '72,000.00'];
+    const r = await cli(args);
+    expect(r.errs).toEqual([]);
+    expect(vi.mocked(crearActivo).mock.calls.at(-1)?.[1]).toMatchObject({ opening_accumulated_depreciation: '72000.0000' });
+    expect(r.err).toContain(
+      '  ⚠ The opening accumulated depreciation of 72000.00 is on the register only: nothing was posted. It must already ' +
+        'be in the ledger, in the opening balance of the accumulated depreciation account; the book value starts at 168000.00.\n'
+    );
+    setLanguage('es');
+    expect((await cli(args)).err).toContain(
+      'La depreciación acumulada de apertura de 72000.00 queda sólo en el registro: no se contabilizó nada.'
+    );
+    vi.mocked(crearActivo).mockReset();
+  });
+
+  it('asset show prints cost, accumulated and book value, and the arithmetic, in both languages', async () => {
+    vi.mocked(showAsset).mockResolvedValue(LATHE);
+    const r = await cli(['asset', 'show', 'AF-2026-00007', '--entity', 'ent-1']);
+    expect(r.errs).toEqual([]);
+    expect(vi.mocked(showAsset).mock.calls.at(-1)).toEqual(['ent-1', 'AF-2026-00007']);
+    expect(r.out).toMatch(/240,000\.00\s+0\.00\s+72,000\.00\s+2,000\.00\s+74,000\.00\s+166,000\.00/);
+    expect(r.err).toBe(
+      'AF-2026-00007: cost 240000.00 − accumulated 74000.00 (opening 72000.00, posted by this system 2000.00) = book value 166000.00.\n'
+    );
+    setLanguage('es');
+    expect((await cli(['asset', 'show', 'AF-2026-00007', '--entity', 'ent-1'])).err).toBe(
+      'AF-2026-00007: costo 240000.00 − acumulada 74000.00 (de apertura 72000.00, contabilizada por este sistema 2000.00) = valor en libros 166000.00.\n'
+    );
+  });
+
+  it('asset list prints the same three figures and passes the status', async () => {
+    vi.mocked(listAssets).mockResolvedValue([LATHE]);
+    const r = await cli(['asset', 'list', '--entity', 'ent-1', '--status', 'active']);
+    expect(r.errs).toEqual([]);
+    expect(vi.mocked(listAssets).mock.calls.at(-1)).toEqual(['ent-1', { status: 'active' }]);
+    expect(r.out).toMatch(/AF-2026-00007\s+Torno CNC\s+Maquinaria y Equipo\s+active\s+240,000\.00\s+74,000\.00\s+166,000\.00/);
+    await cli(['asset', 'list', '--entity', 'ent-1', '-s', 'disposed']);
+    expect(vi.mocked(listAssets).mock.calls.at(-1)).toEqual(['ent-1', { status: 'disposed' }]);
+    await cli(['asset', 'list', '--entity', 'ent-1']);
+    expect(vi.mocked(listAssets).mock.calls.at(-1)).toEqual(['ent-1', { status: undefined }]);
+  });
+
+  it('a status outside the CHECK is a usage error before any read, in both languages', async () => {
+    const before = vi.mocked(listAssets).mock.calls.length;
+    const r = await cli(['asset', 'list', '--entity', 'ent-1', '--status', 'sold']);
+    expect(r.code).toBe(ExitCode.USAGE);
+    expect((r.errs[0] as CliError).message).toBe('The status "sold" is not one of active, inactive, disposed, fully_depreciated.');
+    expect(vi.mocked(listAssets).mock.calls.length).toBe(before);
+    expect((r.errs[0] as CliError).localized('es'))
+      .toBe('El estatus "sold" no es ninguno de active, inactive, disposed, fully_depreciated.');
+  });
+});
+
+// MNE-001-886 (#1069), part 2. Texts written by hand, before the code.
+describe('MNE-001-886 part 2 · asset reconcile speaks by key and exits 4 when an account differs', () => {
+  const RECONCILE = ['asset', 'reconcile', '--entity', 'ent-1', '--as-of', '2027-01-31'];
+  const tie = (difference: string): RegisterTie => ({
+    as_of: '2027-01-31',
+    rows: [
+      { account_id: 'a1', code: '1260', name: 'Maquinaria y Equipo', role: 'cost', assets: 1,
+        register: '240000.00', ledger: '240000.00', difference: '0.00' },
+      { account_id: 'a2', code: '1290', name: 'Depreciación Acumulada', role: 'accumulated', assets: 1,
+        register: difference === '0.00' ? '74000.00' : '2000.00', ledger: '74000.00', difference },
+    ],
+    balanced: difference === '0.00',
+  });
+
+  it('ties: both accounts, the line that says so, exit 0, in both languages', async () => {
+    vi.mocked(reconcileAssetRegister).mockResolvedValue(tie('0.00'));
+    const r = await cli(RECONCILE);
+    expect(r.errs).toEqual([]);
+    expect(r.code).toBe(ExitCode.OK);
+    expect(vi.mocked(reconcileAssetRegister).mock.calls.at(-1)).toEqual(['ten-1', 'ent-1', '2027-01-31']);
+    expect(r.out).toMatch(/1260\s+Maquinaria y Equipo\s+cost\s+1\s+240,000\.00\s+240,000\.00\s+0\.00/);
+    expect(r.out).toMatch(/1290\s+Depreciación Acumulada\s+accumulated\s+1\s+74,000\.00\s+74,000\.00\s+0\.00/);
+    expect(r.err).toBe('As of 2027-01-31 the register agrees with its 2 control accounts.\n');
+    setLanguage('es');
+    expect((await cli(RECONCILE)).err).toBe('Al 2027-01-31 el registro casa con sus 2 cuentas de control.\n');
+  });
+
+  it('differs: names the account with the three figures and exits 4, in both languages', async () => {
+    vi.mocked(reconcileAssetRegister).mockResolvedValue(tie('72000.00'));
+    const r = await cli(RECONCILE);
+    expect(r.errs).toEqual([]);
+    expect(r.code).toBe(ExitCode.VALIDATION);
+    expect(r.err).toBe(
+      '  ✘ 1290 (accumulated depreciation): register 2000.00, ledger 74000.00, difference 72000.00.\n' +
+        'As of 2027-01-31, 1 of 2 control accounts differ from the register (difference = ledger − register). ' +
+        'An asset the register lacks is registered with asset create; a ledger figure the register explains is corrected with an entry.\n'
+    );
+    setLanguage('es');
+    const es = await cli(RECONCILE);
+    expect(es.code).toBe(ExitCode.VALIDATION);
+    expect(es.err).toContain('  ✘ 1290 (depreciación acumulada): registro 2000.00, mayor 74000.00, diferencia 72000.00.\n');
+    expect(es.err).toContain('Al 2027-01-31, 1 de 2 cuentas de control difieren del registro (diferencia = mayor − registro).');
+  });
+
+  it('nothing to tie is said, and exits 0', async () => {
+    vi.mocked(reconcileAssetRegister).mockResolvedValue({ as_of: '2027-01-31', rows: [], balanced: true });
+    const r = await cli(RECONCILE);
+    expect(r.code).toBe(ExitCode.OK);
+    expect(r.err).toContain('  ⚠ As of 2027-01-31 there is nothing to tie: no asset is registered and no asset class has accounts.\n');
+  });
+
+  it('without --as-of the service picks today; a date that is not one is refused before any read', async () => {
+    vi.mocked(reconcileAssetRegister).mockResolvedValue(tie('0.00'));
+    await cli(['asset', 'reconcile', '--entity', 'ent-1']);
+    expect(vi.mocked(reconcileAssetRegister).mock.calls.at(-1)).toEqual(['ten-1', 'ent-1', undefined]);
+    const before = vi.mocked(reconcileAssetRegister).mock.calls.length;
+    const r = await cli(['asset', 'reconcile', '--entity', 'ent-1', '--as-of', '2027-02-30']);
+    expect(r.code).toBe(ExitCode.USAGE);
+    expect(vi.mocked(reconcileAssetRegister).mock.calls.length).toBe(before);
+  });
+
+  it('is a read the agent may call', async () => {
+    vi.mocked(reconcileAssetRegister).mockResolvedValue(tie('0.00'));
+    const reconcile = (await cli(RECONCILE)).program.commands.find((c) => c.name() === 'asset')!
+      .commands.find((c) => c.name() === 'reconcile')!;
+    expect(riskOf(reconcile)).toMatchObject({ risk: 'lectura', agentAllowed: true });
   });
 });

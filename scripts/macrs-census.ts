@@ -5,6 +5,7 @@ import dotenv from 'dotenv';
 dotenv.config({ quiet: true });
 import { query, enterTenant, closeDatabase } from '../src/database/connection.js';
 import { censusMacrsAssets, type MacrsCensus } from '../src/services/assets/macrs-census.js';
+import { logOperatorError } from '../src/utils/safe-error-log.js';
 
 // ============================================================
 // Command-line wrapper over services/assets/macrs-census (MNE-001-989). The
@@ -83,7 +84,7 @@ async function main(): Promise<void> {
 
 main()
   .catch((e) => {
-    console.error(e);
+    logOperatorError(e);
     process.exitCode = 1;
   })
   .finally(async () => {

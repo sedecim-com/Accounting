@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
-import { getPeriodCloseStatus } from '../../src/services/accounting/period-close.js';
+import { CLOSE_CHECK_ITEMS, getPeriodCloseStatus } from '../../src/services/accounting/period-close.js';
 import { conductClose } from '../../src/services/accounting/closing-conductor.js';
 import { crearActivo } from '../../src/services/assets/asset-service.js';
 import { retireAsset, undoAssetRetirement } from '../../src/services/assets/asset-retire.js';
@@ -51,6 +51,15 @@ async function register(on: Fixture, name: string): Promise<{ id: string; asset_
     on.userId
   );
 }
+
+/**
+ * The findings of the close, less the register's tie-out (MNE-001-886 part 2):
+ * these assets are registered `ya_contabilizado` with no cost entry in the
+ * fixture, so that box rightly warns that the register and the ledger differ.
+ * What this spec watches is the depreciation box, which must say nothing.
+ */
+const depreciationFindings = (st: { warnings: string[]; blocking_issues: string[] }): string =>
+  [...st.warnings, ...st.blocking_issues].filter((w) => !w.startsWith(CLOSE_CHECK_ITEMS['asset-register-delta'])).join(' ');
 
 async function card(assetId: string) {
   const r = await query<Record<'status' | 'accumulated' | 'book_value', string>>(
@@ -140,7 +149,7 @@ describe('a retired asset', () => {
       is_complete: true,
       details: `1 asset(s) retired (inactive), not depreciated: ${truck.asset_number}`,
     });
-    expect([...st.warnings, ...st.blocking_issues].join(' ')).not.toMatch(/asset|depreciation/i);
+    expect(depreciationFindings(st)).not.toMatch(/asset|depreciation/i);
   }, 240_000);
 
   it("another entity's asset answers as a missing one", async () => {
@@ -269,7 +278,7 @@ describe('the close box, case by case', () => {
         '0 fixed assets in use: nothing to depreciate; 2 asset(s) retired (inactive), not depreciated: ' +
         `${crane.asset_number}, ${forklift.asset_number}`,
     });
-    expect([...st.warnings, ...st.blocking_issues].join(' ')).not.toMatch(/asset|depreciation/i);
+    expect(depreciationFindings(st)).not.toMatch(/asset|depreciation/i);
   }, 60_000);
 
   it('(c) every asset fully depreciated: complete, named — nothing is left to depreciate', async () => {

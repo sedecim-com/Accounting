@@ -14,6 +14,7 @@ import {
 import {
   codePreRegistration,
   PRE_REGISTRATION_NOT_CODABLE,
+  rejectPreRegistration,
 } from '../services/xml-ingestion/pre-registration-coding.js';
 import { answerHeldDecision } from '../services/xml-ingestion/decision-answers.js';
 import { conLlave, hashDeCarga } from '../services/idempotency/idempotency-store.js';
@@ -21,6 +22,7 @@ import {
   listBills,
   getBillById,
   resolveBill,
+  resolveBillLine,
   createBill,
   setBillLine,
   setBillLineIvaCredit,
@@ -32,6 +34,7 @@ import {
   type VatRegime,
 } from '../services/ap/bill-service.js';
 import { resolveVendor, dueDateFrom } from '../services/ap/vendor-service.js';
+import { vendorCreditOfEntry } from '../services/ap/vendor-credit-balance.js';
 import type { DuplicateVendorInvoice } from '../services/ap/vendor-invoice-guard.js';
 import { resolveAccount } from '../services/accounting/account-service.js';
 import { eligibleSuggestions, uncodedLines, type CodableLine } from '../services/xml-ingestion/expense-line-account.js';
@@ -75,6 +78,8 @@ import {
 } from './kernel/line-spec.js';
 import { registerBillRuleCommands } from './bill-rule-command.js';
 import { todayFor } from '../services/policy/today.js';
+import { showInventoryItem } from '../services/inventory/item-service.js';
+import { recostNotices } from './inventory-command.js';
 
 // ============================================================
 // mnemosine bill
@@ -173,7 +178,7 @@ export function parseLineSpec(spec: string): Record<string, string> {
 const BILL_LINE_GRAMMAR: LineGrammar = {
   known: [
     'account', 'qty', 'quantity', 'price', 'unit-price', 'tax-amount', 'tax',
-    'description', 'cost-center', 'project', 'vat', 'iva-credit',
+    'description', 'cost-center', 'project', 'vat', 'iva-credit', 'item', 'landed',
   ],
   sameField: [['qty', 'quantity'], ['price', 'unit-price']],
 };
@@ -225,6 +230,14 @@ export function ivaCreditOf(value: string | undefined): IvaCreditDestination | n
   return destination as IvaCreditDestination;
 }
 
+/** MNE-001-1213: `landed=<bill>:<line>`, the line of another bill whose goods this cost belongs to; empty is none. */
+async function landedLineOf(entityId: string, value: string): Promise<string | null> {
+  if (value.trim() === '') return null;
+  const read = /^(.+):(\d+)$/.exec(value.trim());
+  if (!read) throw usageError({ key: 'ap.bill.line.landed_unreadable', params: { value } });
+  return resolveBillLine(entityId, read[1], Number(read[2]));
+}
+
 const billLineKeysHelp = (): string => lineKeysHelp([
   ['account', 'chart account code the line is coded to (required)'],
   ['qty', 'quantity; defaults to 1'],
@@ -238,6 +251,8 @@ const billLineKeysHelp = (): string => lineKeysHelp([
   ['project', 'project id'],
   ['vat', 'VAT regime of the line: 16, 8, 0, exento or no_objeto (LIVA art. 32 fr. VIII; the DIOT declares each apart)'],
   ['iva-credit', 'taxed_only, exempt_only or mixed: the acts this line serves, over its account (LIVA art. 5o. fr. V; settings:manage)'],
+  ['item', "inventory item code: the line is a purchase of that item, coded to its inventory account; approval receives it"],
+  ['landed', "<bill>:<line>: freight, duties or another cost of the goods that line received, coded to their inventory account; approval adds it to their cost"],
 ]);
 
 // ---- la bandeja de CFDI ---------------------------------------------
@@ -388,6 +403,8 @@ Examples:
   mnemosine bill line set BILL-2026-00007 --line 2 --account 6130
   # Re-code it and fix its text in the same call.
   mnemosine bill line set BILL-2026-00007 --line 2 --account 6130 --description "Energia electrica de la bodega"
+  # The freight of line 1 belongs to the goods line 2 of another bill received.
+  mnemosine bill line set BILL-2026-00009 --line 1 --account 1140 --landed BILL-2026-00007:2
   # This line serves only exempt acts, whatever its account says: its VAT is not credited (any live bill).
   mnemosine bill line set BILL-2026-00007 --line 1 --iva-credit exempt_only --reason "Renta de la casa habitacion"
 `,
@@ -553,7 +570,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
     run(async () => {
       const ctx = await entityOf(opts);
       const found = await resolveBill(ctx.entityId, ref);
-      const full = await getBillById(found.id, {
+      const full = await getBillById(ctx.entityId, found.id, {
         includeLines: opts.lines !== false,
         includeLineAccounts: true,
         includeJournal: opts.journal === true,
@@ -675,8 +692,12 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
           const tax = resolveLineTaxAmount(parsed);
           someLineUsedLegacyTaxKey ||= tax.usedLegacyTaxKey;
           const account = await resolveAccount(ctx.entityId, accountRef);
+          // MNE-001-1206: the item by its code; createBill checks the line goes to its inventory account.
+          const item = parsed.item ? await showInventoryItem({ tenantId: ctx.tenantId, entityId: ctx.entityId }, parsed.item) : null;
           lines.push({
             account_id: account.id,
+            item_id: item?.id ?? null,
+            landed_bill_line_id: parsed.landed ? await landedLineOf(ctx.entityId, parsed.landed) : null,
             description: parsed.description ?? null,
             quantity: parsed.qty ?? parsed.quantity ?? '1',
             unit_price: price,
@@ -764,6 +785,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
   optionByKey(lineSet, '--cost-center <id>', 'help.bill.line.set.option.cost_center');
   optionByKey(lineSet, '--project <id>', 'help.bill.line.set.option.project');
   optionByKey(lineSet, '--description <text>', 'help.bill.line.set.option.description');
+  optionByKey(lineSet, '--landed <bill:line>', 'help.bill.line.set.option.landed');
   optionByKey(lineSet, '--iva-credit <destination>', 'help.bill.line.set.option.iva_credit');
   optionByKey(lineSet, '--reason <text>', 'help.bill.line.set.option.reason');
   declareRisk(lineSet, { risk: 'escritura', agent: false, writes: 'bill_lines' });
@@ -772,7 +794,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
     (
       ref: string,
       opts: CommonOpts & {
-        line: string; account?: string; costCenter?: string; project?: string; description?: string; ivaCredit?: string; reason?: string;
+        line: string; account?: string; costCenter?: string; project?: string; description?: string; landed?: string; ivaCredit?: string; reason?: string;
       }
     ) =>
       run(async () => {
@@ -782,9 +804,10 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
           throw usageError({ key: 'ap.bill.line_number_invalid', params: { line: String(opts.line) } });
         }
         const destination = opts.ivaCredit === undefined ? undefined : ivaCreditOf(opts.ivaCredit);
+        const landed = opts.landed === undefined ? undefined : await landedLineOf(ctx.entityId, opts.landed);
         const target = await resolveBill(ctx.entityId, ref);
         const accountId = opts.account ? (await resolveAccount(ctx.entityId, opts.account)).id : undefined;
-        const coding = opts.account ?? opts.costCenter ?? opts.project ?? opts.description;
+        const coding = opts.account ?? opts.costCenter ?? opts.project ?? opts.description ?? opts.landed;
 
         // Decision review #1516: the destination does not touch the entry, so it is set on any live bill, audited.
         if (destination !== undefined) {
@@ -802,6 +825,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
           ...(opts.costCenter !== undefined ? { cost_center_id: opts.costCenter } : {}),
           ...(opts.project !== undefined ? { project_id: opts.project } : {}),
           ...(opts.description !== undefined ? { description: opts.description } : {}),
+          ...(landed !== undefined ? { landed_bill_line_id: landed } : {}),
         });
 
         process.stdout.write(
@@ -823,7 +847,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
     risk: 'irreversible',
     agent: false,
     llave: { innecesaria: t('bill.approve.key_unneeded') },
-    writes: 'bills.status, journal_entries',
+    writes: 'bills.status, journal_entries, inventory_movements (the lines that name an item or a receipt)',
   });
   approve.addHelpText('after', EJEMPLOS.approve);
   approve.action(
@@ -902,6 +926,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
               dry_run: false,
               journal_entry: result.entry?.entry_number ?? null,
               deductibility_findings: result.deductibilityFindings.map((f) => withCashFindingMessage(f, getLanguage())),
+              ...(result.inventory ? { inventory_recost: { entries: result.inventory.entries, drafts: result.inventory.drafts } } : {}),
             }],
             { json: true }
           );
@@ -914,6 +939,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
               date: result.entry ? dateOnly(result.entry.entry_date) : '',
             })}\n`
           );
+          for (const n of recostNotices(result.inventory)) process.stdout.write(`  ${n}\n`);
         }
         for (const w of result.deductibilityFindings) process.stderr.write(deps.palette.yellow(`${cashFindingMessage(w, getLanguage())}\n`));
         if (opts.idempotencyKey) {
@@ -932,7 +958,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
     risk: 'irreversible',
     agent: false,
     llave: { innecesaria: t('ap.bill.void.key_not_needed') },
-    writes: 'bills.status and amount_due, a reversing journal_entry, audit_log',
+    writes: 'bills.status and amount_due, a reversing journal_entry, inventory_movements (its receipts and late costs reversed), audit_log',
   });
   voidCmd.addHelpText('after', () => `\n${t('help.bill.void.footer')}\n`);
   voidCmd.action((ref: string, opts: CommonOpts & { yes?: boolean; idempotencyKey?: string }) =>
@@ -987,6 +1013,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
             mirror_posted: result.mirror?.posted ?? false,
             dated_by: result.mirror?.datedBy ?? null,
             mirror_lines: result.mirrorLines,
+            ...(result.inventory ? { inventory_recost: { entries: result.inventory.entries, drafts: result.inventory.drafts } } : {}),
           }],
           { json: true }
         );
@@ -995,6 +1022,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
           mode: dryRun ? 'dry_run' : 'done', bill: deps.palette.bold(target.bill_number), ...mirrorOf(result),
         });
         process.stdout.write(`${dryRun ? '' : `${deps.palette.green('✔')} `}${line}\n`);
+        for (const n of recostNotices(result.inventory)) process.stdout.write(`  ${n}\n`);
       }
       if (dryRun) process.stderr.write(deps.palette.dim(`${t('ap.bill.dry_run')}\n`));
       if (opts.idempotencyKey) process.stderr.write(deps.palette.dim(`  ${t('ap.bill.void.key_not_needed')}\n`));
@@ -1857,11 +1885,13 @@ async function unActoDeBandeja(
         ? await service!.reprocessVoidedBill(cruda, orden.userId, orden.reason, options)
         : await service!.processToAccounting(cruda, orden.userId, options);
       const bill = r.bill as { bill_number?: string } | undefined;
-      const asiento = r.journalEntry as { entry_number?: string } | null | undefined;
+      const asiento = r.journalEntry as { id?: string; entry_number?: string } | null | undefined;
+      const credit = cruda.document_type === 'credit_note' && asiento?.id ? await vendorCreditOfEntry(orden.entityId, asiento.id) : null;
       return [
         bill?.bill_number ? t('ap.bill.inbox.run.detail.bill', { bill: bill.bill_number }) : null,
         asiento?.entry_number ? t('ap.bill.inbox.run.detail.entry', { entry: asiento.entry_number }) : null,
         r.paymentId ? t('ap.bill.inbox.run.detail.payment', { payment: String(r.paymentId) }) : null,
+        credit ? t('ap.bill.inbox.run.detail.vendor_credit', { credit: credit.number, amount: credit.amount }) : null,
       ]
         .filter(Boolean)
         .join(' · ') || t('ap.bill.inbox.run.detail.posted');
@@ -1892,29 +1922,12 @@ async function unActoDeBandeja(
     }
 
     case 'reject': {
-      const r = await query(
-        // Rechazar CIERRA también la aprobación pendiente: dejarla viva
-        // mantenía el documento en `bill inbox list --requires-approval`
-        // esperando una firma que ya no puede servir para nada.
-        // Y no se rechaza dos veces: repetirlo concatenaba una segunda nota
-        // sobre el mismo documento y respondía «ok» las dos veces.
-        `UPDATE pre_registrations
-            SET status = 'rejected',
-                notes = COALESCE(notes, '') || $1,
-                approval_status = CASE
-                  WHEN requires_approval AND approval_status = 'pending' THEN 'rejected'
-                  ELSE approval_status END
-          WHERE id = $2 AND entity_id = $3
-            AND status NOT IN ('completed', 'rejected')`,
-        [
-          `\nRechazado: ${orden.reason}${orden.note ? ` - ${orden.note}` : ''}`,
-          fila.id,
-          orden.entityId,
-        ]
+      const rejected = await rejectPreRegistration(
+        orden.entityId,
+        fila.id,
+        `\nRechazado: ${orden.reason}${orden.note ? ` - ${orden.note}` : ''}`
       );
-      if (!r.rowCount) {
-        throw blockedByState({ key: 'ap.bill.inbox.run.not_rejectable' });
-      }
+      if (!rejected) throw blockedByState({ key: 'ap.bill.inbox.run.not_rejectable' });
       return t('ap.bill.inbox.run.detail.rejected');
     }
 

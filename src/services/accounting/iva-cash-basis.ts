@@ -1062,6 +1062,8 @@ export async function issuedVatOfOpenBalance(
  * leaves 1135 in its own entry without becoming creditable, the write-off's in
  * `postVendorApplicationEntry` and the discount's by `discountVatShare`
  * (MNE-001-597), so the pro rata of the cash is all the payment credits.
+ * Only a note's debit to accounts payable lowered the bill: what it gave back
+ * of a paid one is a balance with the vendor (MNE-001-898, part 2).
  */
 export async function receivedReleaseAtSettlement(
   client: pg.PoolClient, entityId: string, billId: string, proRata: string
@@ -1072,11 +1074,19 @@ export async function receivedReleaseAtSettlement(
         AND b.total_amount - b.amount_paid = (
               SELECT SUM(jel.debit_amount)
                 FROM journal_entry_lines jel JOIN journal_entries je ON je.id = jel.journal_entry_id
+                JOIN account_roles ar ON ar.account_id = jel.account_id AND ar.entity_id = $1
+                                     AND ar.role = 'cxp' AND ar.qualifier IS NULL
                WHERE je.entity_id = $1 AND je.source_type = $3 AND je.source_id = b.id AND je.status = 'posted')`,
     [entityId, billId, VENDOR_CREDIT_NOTE_SOURCE]
   );
   return rows.length > 0 ? receivedVatStillParked(client, entityId, billId) : proRata;
 }
+
+/** The role of what a third party owes for a CFDI paid on its behalf (MNE-001-1003). */
+const THIRD_PARTY_ROLE = 'cxc_terceros';
+
+/** The roles whose debit in a bill's own entry carries IVA the ledger did not credit (`vatNotCredited`). */
+const VAT_NOT_CREDITED_ROLES = ['gasto_no_deducible', THIRD_PARTY_ROLE];
 
 /**
  * MNE-001-906 · The bills, among `billIds`, whose own entry debits the account
@@ -1095,18 +1105,26 @@ export async function receivedReleaseAtSettlement(
  * its payments release nothing and the DIOT credits none of it. With `asOf`
  * only a reclassification dated on or before it counts, so a month before it
  * keeps what its ledger credited. A second statement, bounded the same way.
+ *
+ * MNE-001-1003: a bill whose entry debits the account of the third-party
+ * receivable role (a CFDI billed on behalf of a third party, answered as owed by it)
+ * is read the same way: its IVA went with the receivable, none of it is the
+ * entity's to credit (LIVA art. 5o. fr. I), and its payments release nothing.
+ * Those bills are also `thirdParty`, which only the DIOT reads: whether it
+ * declares them at all is the firm's answer to diot_third_party_vat.
  */
 export async function vatNotCredited(
   client: pg.PoolClient,
   entityId: string,
   billIds: readonly string[],
   asOf?: string
-): Promise<{ whole: Set<string>; part: Map<string, string> }> {
-  if (billIds.length === 0) return { whole: new Set(), part: new Map() };
+): Promise<{ whole: Set<string>; part: Map<string, string>; thirdParty: Set<string> }> {
+  if (billIds.length === 0) return { whole: new Set(), part: new Map(), thirdParty: new Set() };
   const vat = reclassRoles('received');
-  const { rows } = await client.query<{ id: string; part: boolean; parked: string }>(
+  const { rows } = await client.query<{ id: string; part: boolean; parked: string; third_party: boolean }>(
     `SELECT b.id, bool_or(ar.role = ANY($3::text[])) AS part,
-            COALESCE(SUM(jel.debit_amount) FILTER (WHERE ar.role = $4), 0)::text AS parked
+            COALESCE(SUM(jel.debit_amount) FILTER (WHERE ar.role = $4), 0)::text AS parked,
+            bool_or(ar.role = $6) AS third_party
        FROM bills b
        JOIN journal_entries je ON je.id = b.journal_entry_id AND je.entity_id = b.entity_id
                               AND je.source_type = 'bill' AND je.source_id = b.id AND je.status = 'posted'
@@ -1114,8 +1132,8 @@ export async function vatNotCredited(
        JOIN account_roles ar ON ar.account_id = jel.account_id AND ar.entity_id = b.entity_id AND ar.qualifier IS NULL
       WHERE b.entity_id = $1 AND b.id = ANY($2::uuid[]) AND b.tax_amount > 0
       GROUP BY b.id
-     HAVING bool_or(ar.role = 'gasto_no_deducible')`,
-    [entityId, billIds, [vat.from, vat.to], vat.from]
+     HAVING bool_or(ar.role = ANY($5::text[]))`,
+    [entityId, billIds, [vat.from, vat.to], vat.from, VAT_NOT_CREDITED_ROLES, THIRD_PARTY_ROLE]
   );
   const reclassified = new Set((await client.query<{ id: string }>(
     `SELECT DISTINCT b.id
@@ -1131,6 +1149,54 @@ export async function vatNotCredited(
   return {
     whole: new Set([...rows.filter((r) => !r.part).map((r) => r.id), ...reclassified]),
     part: new Map(rows.filter((r) => r.part && !reclassified.has(r.id)).map((r) => [r.id, new Decimal(r.parked).toFixed(SCALE)])),
+    thirdParty: new Set(rows.filter((r) => r.third_party).map((r) => r.id)),
+  };
+}
+
+/** MNE-001-1219 · One account a bill was booked to, outside its VAT; `notCredited` when it is where its uncredited IVA went. */
+export interface BillPlacement { accountId: string; amount: string; notCredited: boolean }
+
+/**
+ * MNE-001-1219 · Where a bill of `vatNotCredited` sits: the IVA its own entry
+ * put on the received-IVA accounts (`creditable`, zero for a `whole` one), and
+ * the accounts that took the rest. A standing reclassification to the
+ * non-deductible expense counts, since it moved both, so a reclassified bill
+ * reads as booked there. The bill's lines do not answer it: a non-deductible
+ * bill, a third party's and a split meal keep the expense account on theirs.
+ * Tax and withholding accounts are left out; a received credit note, which
+ * lowers what this returns, carries none of them.
+ */
+export async function placementOfUncreditedBill(
+  client: pg.PoolClient, entityId: string, billId: string
+): Promise<{ creditable: string; accounts: BillPlacement[] }> {
+  const { rows } = await client.query<{ account_id: string; amount: string; vat: boolean; not_credited: boolean }>(
+    `SELECT l.account_id, SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0))::text AS amount, r.vat,
+            r.not_credited OR bool_or(je.source_type = 'ai_draft' AND l.debit_amount > 0) AS not_credited
+       FROM bills b
+       JOIN journal_entries je ON je.entity_id = b.entity_id AND je.status = 'posted'
+        AND ((je.id = b.journal_entry_id AND je.source_type = 'bill' AND je.source_id = b.id)
+          OR (je.source_type = 'ai_draft' AND je.reversed_by_entry_id IS NULL AND je.id IN (
+                SELECT d.journal_entry_id FROM ai_drafts d
+                 WHERE d.entity_id = $1 AND d.status = 'approved' AND d.ai_model = $4
+                   AND d.payload->>'reference' = $3 || b.id::text)))
+       JOIN journal_entry_lines l ON l.journal_entry_id = je.id
+       JOIN accounts a ON a.id = l.account_id
+      CROSS JOIN LATERAL (
+        SELECT COALESCE(bool_or(ar.role = ANY($5::text[])), false) AS vat, COALESCE(bool_or(ar.role = ANY($6::text[])), false) AS not_credited
+          FROM account_roles ar WHERE ar.entity_id = $1 AND ar.account_id = l.account_id AND ar.qualifier IS NULL) r
+      WHERE b.entity_id = $1 AND b.id = $2
+        AND (r.vat OR r.not_credited OR je.source_type = 'ai_draft'
+          OR EXISTS (SELECT 1 FROM bill_lines bl WHERE bl.bill_id = b.id AND bl.account_id = l.account_id))
+      GROUP BY l.account_id, a.code, r.vat, r.not_credited
+      ORDER BY a.code COLLATE "C"`,
+    [entityId, billId, CASH_RECLASS_REFERENCE_PREFIX, CASH_RECLASS_PRODUCER, RECEIVED_IVA_ROLES, VAT_NOT_CREDITED_ROLES]
+  );
+  // NOTE: the VAT accounts are netted together: a reclassification credits the IVA in 1130 or 1135, whichever held it.
+  const creditable = rows.filter((r) => r.vat).reduce((sum, r) => sum.plus(r.amount), new Decimal(0));
+  return {
+    creditable: Decimal.max(creditable, 0).toFixed(SCALE),
+    accounts: rows.filter((r) => !r.vat && new Decimal(r.amount).greaterThan(0))
+      .map((r) => ({ accountId: r.account_id, amount: r.amount, notCredited: r.not_credited })),
   };
 }
 

@@ -131,13 +131,11 @@ describe('MNE-001-991 · the W-9 and an individual TIN', () => {
 
   it('no reader hands out the encrypted number, and the vendor is not listed as missing its tax id', async () => {
     const scope = entityScope(us.tenantId, us.entityId);
-    for (const includeBankSecrets of [false, true]) {
-      const v = await getVendorById(ids.A, scope, { includeBankSecrets });
-      expect(v).not.toHaveProperty('tin_encrypted');
-      expect(v).toMatchObject({ tin_last4: '4321' });
-      const page = await listVendors(us.entityId, { includeBankSecrets });
-      expect(page.rows.every((row) => !('tin_encrypted' in row))).toBe(true);
-    }
+    const v = await getVendorById(ids.A, scope);
+    expect(v).not.toHaveProperty('tin_encrypted');
+    expect(v).toMatchObject({ tin_last4: '4321' });
+    const page = await listVendors(us.entityId);
+    expect(page.rows.every((row) => !('tin_encrypted' in row))).toBe(true);
     const missing = await listVendors(us.entityId, { missingTaxId: true });
     expect(missing.rows.map((row) => row.id)).not.toContain(ids.A);
   });

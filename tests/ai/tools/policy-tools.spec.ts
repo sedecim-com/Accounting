@@ -139,7 +139,7 @@ const COMPACT_MANDATE =
   ' This list is compact: every key with status and value. Before you rely on a key or ask ' +
   "about one, call again with `keys` to read its question, its options and the firm's full " +
   'note. `has_notes` marks a key whose note you have not read yet; `value_trimmed` marks a ' +
-  'value cut to 80 characters here.';
+  'value cut short here.';
 
 const KEYED_MANDATE =
   MANDATO +
@@ -876,19 +876,39 @@ describe('the panel fits its size budget and says what it leaves out (#747)', ()
     expect(whole.answered_value).toBe(long);
   });
 
-  it('5,000-character values on every key: the list still arrives whole', async () => {
+  it('5,000-character values on every key, 40 synthetic keys included: the list still arrives whole', async () => {
     // This panel used to be cut by the result cap. The value is the criterion,
-    // so the list keeps its first 80 characters and flags the rest.
-    mockPanel(catalogRows(0, { status: 'resolved', resolved_value: 'v'.repeat(5000) }));
+    // so the list keeps its first characters, as many as leave every key in,
+    // and flags the rest (MNE-001-1234).
+    mockPanel(catalogRows(40, { status: 'resolved', resolved_value: 'v'.repeat(5000) }));
     const output = (await embarcada().run({})) as string;
     expect(output).not.toContain('result truncated at');
     const panel = JSON.parse(output) as CompactPanel;
-    expect(panel.policies).toHaveLength(POLICY_CATALOG.length);
+    expect(panel.policies).toHaveLength(POLICY_CATALOG.length + 40);
+    expect(panel.not_listed).toBeUndefined();
+    const previews = new Set(panel.policies.map((p) => p.value.length));
+    expect(previews.size, 'every preview is cut alike').toBe(1);
+    process.stdout.write(`[MNE-001-1234] ${[...previews][0]} characters each\n`);
+    expect([...previews][0]).toBeGreaterThanOrEqual(20);
     for (const p of panel.policies) expect(p.value_trimmed, p.key).toBe(true);
   });
 
+  it('a value of up to 80 characters is never cut, however many long ones share the list', async () => {
+    const whole = 'w'.repeat(80);
+    const rows = catalogRows(40, { status: 'resolved', resolved_value: 'v'.repeat(5000) });
+    mockPanel(rows.map((r, i) => (i === 0 ? { ...r, resolved_value: whole } : r)), fullRoleMap());
+    const panel = JSON.parse((await embarcada().run({})) as string) as CompactPanel;
+    expect(panel.policies[0].value).toBe(whole);
+    expect(panel.policies[0].value_trimmed).toBeUndefined();
+    expect(panel.policies[1].value.length).toBeLessThan(80);
+    expect(Math.max(...POLICY_CATALOG.flatMap((p) => p.options.map((o) => o.value.length)))).toBeLessThanOrEqual(80);
+  });
+
   it('past the design limit the tail is named, not cut', async () => {
-    const rows = catalogRows(300);
+    // The whole list holds about 230 keys (MNE-001-1214). Each key named in the
+    // tail takes room from the rows, so 200 more than the catalog is past the
+    // limit and still leaves more rows than the catalog has.
+    const rows = catalogRows(200);
     mockPanel(rows, fullRoleMap());
     const output = (await embarcada().run({})) as string;
 
@@ -898,7 +918,12 @@ describe('the panel fits its size budget and says what it leaves out (#747)', ()
     // The notice comes right after the mandate, where no cut can reach it.
     expect(Object.keys(panel).slice(0, 2)).toEqual(['how_to_use', 'list_incomplete']);
     const listed = panel.policies.map((p) => p.key);
-    expect(listed.length).toBeGreaterThan(POLICY_CATALOG.length);
+    // Past the limit the rows listed are what the budget leaves beside the
+    // named tail: about 144 with 300 extra keys whatever the catalog holds, so
+    // they no longer outnumber a catalog of 145 keys (MNE-001-915). The alarm
+    // for the real catalog is the 40-key headroom test above (#747); this one
+    // holds the measured floor, which a heavier row would break.
+    expect(listed.length).toBeGreaterThanOrEqual(140);
     expect(panel.not_listed!.length).toBeGreaterThan(0);
     expect([...listed, ...panel.not_listed!]).toEqual(rows.map((r) => r.key));
     expect(panel.list_incomplete).toContain(

@@ -183,7 +183,7 @@ describe("concordanciaSombra counts only the entity's evidence", () => {
     const r = await pending(['define', 'ingest_auto_post', '--entity', entityB], ['on']);
     expect(r.out, 'the preview is B\'s: no shadow history').toMatch(/no shadow history yet/);
     expect(r.exitCode).not.toBe(0);
-    expect(r.err).toMatch(/evidencia de sombra/);
+    expect(r.err).toMatch(/shadow evidence/);
     expect((await rowOf(entityB, 'ingest_auto_post'))?.status ?? 'absent').not.toBe('resolved');
 
     const thresholds = await resolverUmbralesConPanel({}, ctxB, __dirname);

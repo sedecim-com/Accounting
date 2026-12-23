@@ -127,7 +127,7 @@ describe('A4 · sombra, concordancia y la compuerta de la evidencia', () => {
     await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'ingest_auto_post');
     await expect(
       resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'ingest_auto_post', 'on', 'victor@test')
-    ).rejects.toThrow(/evidencia de sombra/);
+    ).rejects.toThrow(/shadow evidence/);
 
     // Construir el historial: veredictos sombra decididos por un humano,
     // repartidos en días distintos (el piso cuenta días, no filas).

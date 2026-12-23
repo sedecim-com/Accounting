@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { query, closeDatabase } from '../../src/database/connection.js';
+import { useThrowawayBackupKey, type BackupKeyForTests } from '../helpers/backup-key.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import {
   crearRespaldo,
@@ -23,8 +24,10 @@ import {
 
 let f: Fixture;
 let directorio: string;
+let mine: BackupKeyForTests;
 
 beforeAll(async () => {
+  mine = useThrowawayBackupKey();
   f = await crearInquilino('S3 respaldo');
   directorio = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-respaldo-'));
   // Un dato reconocible: si la restauración lo trae, el ciclo cerró de verdad.
@@ -36,6 +39,7 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
+  mine.restore();
   fs.rmSync(directorio, { recursive: true, force: true });
   await closeDatabase();
 });
@@ -68,6 +72,12 @@ describe('el ciclo completo: crear, listar, verificar restaurando', () => {
     // respaldo completo que no lo es.
     expect(r.manifiesto.noIncluye.join(' ')).toMatch(/ENCRYPTION_KEY/);
     expect(r.manifiesto.noIncluye.join(' ')).toMatch(/vault/);
+    // MNE-001-969: and it names the vault of this environment, which has no key to name.
+    expect(r.manifiesto.vault).toEqual({ backend: process.env.VAULT_BACKEND || 'local-dev', keyId: null });
+    // MNE-001-653: version 2 says which key opens the file, and with what.
+    expect(r.manifiesto.formato).toBe(2);
+    expect(r.manifiesto.encryption).toEqual({ algorithm: 'AES-256-GCM (mnemosine-sealed-file:v1)', keyId: mine.keyId });
+    expect(r.manifiesto.noIncluye.join(' ')).toMatch(/BACKUP_KEY_FILE/);
   }, 180_000);
 
   it('listar reporta integridad contra el hash y cuándo se verificó', async () => {

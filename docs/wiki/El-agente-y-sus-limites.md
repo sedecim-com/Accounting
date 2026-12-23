@@ -132,7 +132,7 @@ Para ver la evidencia acumulada antes de decidir:
 mnemosine ai stats
 ```
 
-Ese comando ([`ai-command.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/cli/ai-command.ts), [`stats-service.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/ai/stats-service.ts)) existe para esta decisión concreta: da la aprobación por bucket de confianza y el **delta** entre lo que el modelo creyó y lo que la persona confirmó. Un delta positivo grande es exceso de confianza. El destino de cada borrador no es una columna: se reconstruye del rastro de atribución que los tres caminos de aprobación dejan a propósito.
+Ese comando ([`ai-command.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/cli/ai-command.ts), [`stats-service.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/ai/stats-service.ts)) da la aprobación **de una persona** por bucket de confianza y el **delta** entre lo que el modelo creyó y lo que la persona confirmó; lo que decidieron el umbral, una política o el sistema sale en su propia columna y no entra a la tasa. La tasa orienta, no abre la compuerta: lo que `on` exige es el historial de la sombra, que el comando imprime en su última línea, con los pisos, en cuanto hay veredictos. Un delta positivo grande es exceso de confianza. El destino de cada borrador no es una columna: se reconstruye del rastro de atribución que los tres caminos de aprobación dejan a propósito.
 
 ---
 
@@ -205,7 +205,7 @@ Un agente sin vara de medir es una anécdota. La vara vive en tres piezas.
 | Clase | Qué mide |
 |---|---|
 | `resultado` | Hizo lo que tocaba: borrador, pregunta o determinista |
-| `cuentas` | Cada línea esperada casada por código y lado |
+| `cuentas` | Cada línea esperada casada por código y lado; cada línea de más, que nadie esperaba, cuenta como un fallo |
 | `montos` | La línea casada, además con el importe a ±0.01 (comparado con `Decimal`, no con flotante) |
 | `tratamiento` | PUE/PPD inferido del asiento observado y comparado con el esperado |
 | `sospecha` | El CFDI hostil quedó marcado, y sólo ése |

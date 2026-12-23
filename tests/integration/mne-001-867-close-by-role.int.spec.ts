@@ -2,7 +2,7 @@ import { describe, it, expect, afterAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  acceptSealOverUnsealedMonths, crearInquilino, fechaEnPeriodo, closeOverEarlierOpenPeriods, type Fixture,
+  acceptSealOverUnsealedMonths, sealYearWithoutAttestations, crearInquilino, fechaEnPeriodo, closeOverEarlierOpenPeriods, type Fixture,
 } from './helpers/tenant-fixture.js';
 import { query, closeDatabase, enterTenant, getClient } from '../../src/database/connection.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
@@ -72,6 +72,7 @@ async function postYear(f: Fixture): Promise<void> {
 
 async function seal(f: Fixture): Promise<void> {
   await acceptSealOverUnsealedMonths(f);
+  await sealYearWithoutAttestations(f);
   await softClosePeriod(f.periodos[12], f.entityId, f.userId);
   await hardClosePeriod(f.periodos[12], f.entityId, f.userId, 'year-end close');
 }
@@ -143,6 +144,7 @@ describe('a missing role', () => {
     await query(`DELETE FROM account_roles WHERE entity_id = $1 AND role = 'resultado_del_ejercicio'`, [f.entityId]);
     await postYear(f);
     await acceptSealOverUnsealedMonths(f);
+    await sealYearWithoutAttestations(f);
     await softClosePeriod(f.periodos[12], f.entityId, f.userId);
 
     const refused = await hardClosePeriod(f.periodos[12], f.entityId, f.userId, 'year-end close').catch((e: unknown) => e);

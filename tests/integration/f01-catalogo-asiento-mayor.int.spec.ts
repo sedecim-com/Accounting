@@ -76,7 +76,7 @@ describe('gobierno del catálogo', () => {
     expect(con.is_control_account).toBe(true);
     await expect(
       setAccountGovernance(cuenta.id, { is_header: true }, f.userId)
-    ).rejects.toThrow(/agrupadora/);
+    ).rejects.toThrow(/header account/);
   });
 
   it('role set reapunta el default y crea la variante calificada — sin duplicar el caso común', async () => {

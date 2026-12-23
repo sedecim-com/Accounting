@@ -1,0 +1,630 @@
+{
+  "account-roles.iva-missing.many": [
+    {
+      "id": "account-roles-seeded",
+      "detail": "2 Mexican entity(ies) missing IVA roles: Acme → iva_pendiente_acreditar, iva_trasladado; Beta → iva_acreditable — cash-basis IVA cannot post without all four",
+      "fix": "mnemosine init --section identity  (re-seeds the roles idempotently)"
+    }
+  ],
+  "account-roles.iva-missing.one": [
+    {
+      "id": "account-roles-seeded",
+      "detail": "1 Mexican entity(ies) missing IVA roles: Acme → iva_trasladado_no_cobrado — cash-basis IVA cannot post without all four",
+      "fix": "mnemosine init --section identity  (re-seeds the roles idempotently)"
+    }
+  ],
+  "account-roles.no-entities": [
+    {
+      "id": "account-roles-seeded",
+      "detail": "no active entities to check"
+    }
+  ],
+  "account-roles.ok.many": [
+    {
+      "id": "account-roles-seeded",
+      "detail": "58 role(s) mapped across 2 entity(ies)"
+    }
+  ],
+  "account-roles.ok.one": [
+    {
+      "id": "account-roles-seeded",
+      "detail": "1 role(s) mapped across 1 entity(ies)"
+    }
+  ],
+  "account-roles.unseeded.many": [
+    {
+      "id": "account-roles-seeded",
+      "detail": "4 entity(ies) without account roles: Acme, Beta, Gama — invoices and bills cannot post",
+      "fix": "mnemosine init --section identity"
+    }
+  ],
+  "account-roles.unseeded.one": [
+    {
+      "id": "account-roles-seeded",
+      "detail": "1 entity(ies) without account roles: Acme — invoices and bills cannot post",
+      "fix": "mnemosine init --section identity"
+    }
+  ],
+  "contalink.set": [
+    {
+      "id": "global-contalink-key-unread",
+      "detail": "CONTALINK_API_KEY is set but retired by #357 and not read: each entity needs its own key",
+      "fix": "mnemosine init --section import  (option 1, per entity), then remove CONTALINK_API_KEY from .env"
+    }
+  ],
+  "contalink.unset": [
+    {
+      "id": "global-contalink-key-unread",
+      "detail": "CONTALINK_API_KEY not set"
+    }
+  ],
+  "credentials.expired.many": [
+    {
+      "id": "fiscal-credential-expiry",
+      "detail": "3 loaded, the next one has ALREADY EXPIRED",
+      "fix": "Renew the e.firma at the SAT and reload it: mnemosine sat cred add"
+    }
+  ],
+  "credentials.expired.one": [
+    {
+      "id": "fiscal-credential-expiry",
+      "detail": "1 loaded, the next one has ALREADY EXPIRED",
+      "fix": "Renew the e.firma at the SAT and reload it: mnemosine sat cred add"
+    }
+  ],
+  "credentials.expiring.many": [
+    {
+      "id": "fiscal-credential-expiry",
+      "detail": "2 loaded, expires in 17 days",
+      "fix": "Renew the e.firma at the SAT before that date"
+    }
+  ],
+  "credentials.expiring.one": [
+    {
+      "id": "fiscal-credential-expiry",
+      "detail": "1 loaded, expires in 1 days",
+      "fix": "Renew the e.firma at the SAT before that date"
+    }
+  ],
+  "credentials.none": [
+    {
+      "id": "fiscal-credential-expiry",
+      "detail": "none loaded (not required to operate)",
+      "fix": "mnemosine sat cred add  (only if you will download from the SAT)"
+    }
+  ],
+  "credentials.ok.many": [
+    {
+      "id": "fiscal-credential-expiry",
+      "detail": "2 valid"
+    }
+  ],
+  "credentials.ok.one": [
+    {
+      "id": "fiscal-credential-expiry",
+      "detail": "1 valid"
+    }
+  ],
+  "encryption-key.example": [
+    {
+      "id": "encryption-key-strength",
+      "detail": "ENCRYPTION_KEY is the EXAMPLE key (zeros): \"encrypted\" data is not protected",
+      "fix": "openssl rand -hex 32  → replace ENCRYPTION_KEY in .env"
+    }
+  ],
+  "encryption-key.length.many": [
+    {
+      "id": "encryption-key-strength",
+      "detail": "ENCRYPTION_KEY is 4 characters long; 64 hex expected",
+      "fix": "openssl rand -hex 32"
+    }
+  ],
+  "encryption-key.length.one": [
+    {
+      "id": "encryption-key-strength",
+      "detail": "ENCRYPTION_KEY is 1 characters long; 64 hex expected",
+      "fix": "openssl rand -hex 32"
+    }
+  ],
+  "encryption-key.own": [
+    {
+      "id": "encryption-key-strength",
+      "detail": "own 256-bit key"
+    }
+  ],
+  "encryption-key.unset": [
+    {
+      "id": "encryption-key-strength",
+      "detail": "ENCRYPTION_KEY not set (the code default is used)",
+      "fix": "openssl rand -hex 32  → ENCRYPTION_KEY in .env"
+    }
+  ],
+  "entities.none": [
+    {
+      "id": "active-legal-entities",
+      "detail": "no active entities",
+      "fix": "mnemosine init  (or npm run seed for demo data)"
+    }
+  ],
+  "entities.ok.many": [
+    {
+      "id": "active-legal-entities",
+      "detail": "3 active"
+    }
+  ],
+  "entities.ok.one": [
+    {
+      "id": "active-legal-entities",
+      "detail": "1 active"
+    }
+  ],
+  "guarantees.none": [
+    {
+      "id": "guarantee-triggers-always-on",
+      "detail": "no sealed guarantee trigger found: migration 058 has not run on this database",
+      "fix": "npm run migrate"
+    }
+  ],
+  "isolation.bypassrls": [
+    {
+      "id": "rls-enforced-on-connection",
+      "detail": "RLS enabled on 1 tables, but role \"owner\" bypasses it (BYPASSRLS)",
+      "fix": "Connect as mnemosine_app: see scripts/provision-roles.sql"
+    }
+  ],
+  "isolation.off": [
+    {
+      "id": "rls-enforced-on-connection",
+      "detail": "RLS is not enabled on any table",
+      "fix": "npm run migrate (re-applies src/database/rls-policies.sql)"
+    }
+  ],
+  "isolation.ok.many": [
+    {
+      "id": "rls-enforced-on-connection",
+      "detail": "RLS enabled on 57 tables, role \"mnemosine_app\" subject to policies"
+    }
+  ],
+  "isolation.ok.one": [
+    {
+      "id": "rls-enforced-on-connection",
+      "detail": "RLS enabled on 1 tables, role \"mnemosine_app\" subject to policies"
+    }
+  ],
+  "isolation.superuser": [
+    {
+      "id": "rls-enforced-on-connection",
+      "detail": "RLS enabled on 57 tables, but role \"postgres\" bypasses it (SUPERUSER)",
+      "fix": "Connect as mnemosine_app: see scripts/provision-roles.sql"
+    }
+  ],
+  "lookup-tables.empty.many": [
+    {
+      "id": "payroll-account-mapping",
+      "detail": "4 of 4 entity(ies) have no payroll_account_mapping rows (Acme, Beta, Gama) — a pay run cannot post — postPayRunToGL throws on the first bucket it cannot resolve",
+      "fix": "seedPayrollAccountMapping(entityId, tenantId, country, userId)"
+    },
+    {
+      "id": "sat-code-mappings",
+      "detail": "2 of 2 entity(ies) have no sat_code_mappings rows (Acme, Beta) — every received CFDI falls through to the historical-pattern guess, so account inference is worse than it needs to be (it still works — this is quality, not a blocker)",
+      "fix": "map the ClaveProdServ codes this client actually receives"
+    },
+    {
+      "id": "employer-tax-liabilities",
+      "detail": "1 of 1 entity(ies) have no employer_tax_liabilities rows (Acme) — forms 940 and 941 SUM this table, so with no rows they report ZERO employer tax — a filed return with a false figure, not a missing feature",
+      "fix": "the pay run must write the employer side of each tax as it posts; until it does, do not file 940/941"
+    }
+  ],
+  "lookup-tables.mixed.many": [
+    {
+      "id": "payroll-account-mapping",
+      "detail": "2 entity(ies) missing required bucket(s): Acme → cash_payroll, isr_payable; Beta → imss_payable — a pay run cannot post — postPayRunToGL throws on the first bucket it cannot resolve",
+      "fix": "seedPayrollAccountMapping(entityId, tenantId, country, userId)"
+    },
+    {
+      "id": "sat-code-mappings",
+      "detail": "12 row(s) across 2 entity(ies)"
+    },
+    {
+      "id": "employer-tax-liabilities",
+      "detail": "1 of 1 entity(ies) have no employer_tax_liabilities rows (Acme) — forms 940 and 941 SUM this table, so with no rows they report ZERO employer tax — a filed return with a false figure, not a missing feature",
+      "fix": "the pay run must write the employer side of each tax as it posts; until it does, do not file 940/941"
+    }
+  ],
+  "lookup-tables.mixed.one": [
+    {
+      "id": "payroll-account-mapping",
+      "detail": "1 entity(ies) missing required bucket(s): Acme → cash_payroll — a pay run cannot post — postPayRunToGL throws on the first bucket it cannot resolve",
+      "fix": "seedPayrollAccountMapping(entityId, tenantId, country, userId)"
+    },
+    {
+      "id": "sat-code-mappings",
+      "detail": "1 of 2 entity(ies) have no sat_code_mappings rows (Acme) — every received CFDI falls through to the historical-pattern guess, so account inference is worse than it needs to be (it still works — this is quality, not a blocker)",
+      "fix": "map the ClaveProdServ codes this client actually receives"
+    },
+    {
+      "id": "employer-tax-liabilities",
+      "detail": "1 row(s) across 1 entity(ies)"
+    }
+  ],
+  "lookup-tables.unused": [
+    {
+      "id": "payroll-account-mapping",
+      "detail": "no entity uses this capability yet"
+    },
+    {
+      "id": "sat-code-mappings",
+      "detail": "no entity uses this capability yet"
+    },
+    {
+      "id": "employer-tax-liabilities",
+      "detail": "no entity uses this capability yet"
+    }
+  ],
+  "memory.conflicts.empty": [
+    {
+      "id": "contradicting-precedents",
+      "detail": "no active precedents yet"
+    }
+  ],
+  "memory.conflicts.found.many": [
+    {
+      "id": "contradicting-precedents",
+      "detail": "4 decision(s) with contradicting precedents, out of 14 active: Acme · same question \"¿Telmex?\" → \"a 6130\" vs \"a 6140\"; Acme · topic \"k2\" → \"a 6130\" vs \"a 6140\"; Acme · topic \"k3\" → \"a 6130\" vs \"a 6140\" … (+1) — the model reads them from the same memory and applies one without saying which. (If one of them also fell past the digest cut, see \"Memory in the prompt\".)",
+      "fix": "mnemosine memory --conflicts --entity <entity>  → decide which one stands and retire the other: mnemosine memory retire <id> --reason \"<why it no longer applies>\""
+    }
+  ],
+  "memory.conflicts.found.one": [
+    {
+      "id": "contradicting-precedents",
+      "detail": "1 decision(s) with contradicting precedents, out of 2 active: Acme · topic \"telefonía\" → \"a 6130\" vs \"a 6140\" — the model reads them from the same memory and applies one without saying which. (If one of them also fell past the digest cut, see \"Memory in the prompt\".)",
+      "fix": "mnemosine memory --conflicts --entity <entity>  → decide which one stands and retire the other: mnemosine memory retire <id> --reason \"<why it no longer applies>\""
+    }
+  ],
+  "memory.conflicts.ok.many": [
+    {
+      "id": "contradicting-precedents",
+      "detail": "14 active precedent(s), none competing for the same decision"
+    }
+  ],
+  "memory.conflicts.ok.one": [
+    {
+      "id": "contradicting-precedents",
+      "detail": "1 active precedent(s), none competing for the same decision"
+    }
+  ],
+  "memory.policies.found.many": [
+    {
+      "id": "precedent-contradicts-policy",
+      "detail": "4 precedent(s) reopening a decision the panel already closed: Acme · k1 answered \"neutro\" but a precedent says \"usa el mexicano\" (mexicano); Acme · k2 answered \"neutro\" but a precedent says \"usa el mexicano\" (mexicano); Acme · k3 answered \"neutro\" but a precedent says \"usa el mexicano\" (mexicano) … (+1)",
+      "fix": "Either correct the precedent (mnemosine memory correct <id> \"<answer>\") or change the decision where decisions live: mnemosine pending  — but not both saying different things"
+    }
+  ],
+  "memory.policies.found.one": [
+    {
+      "id": "precedent-contradicts-policy",
+      "detail": "1 precedent(s) reopening a decision the panel already closed: Acme · k1 answered \"neutro\" but a precedent says \"usa el mexicano\" (mexicano)",
+      "fix": "Either correct the precedent (mnemosine memory correct <id> \"<answer>\") or change the decision where decisions live: mnemosine pending  — but not both saying different things"
+    }
+  ],
+  "memory.policies.ok": [
+    {
+      "id": "precedent-contradicts-policy",
+      "detail": "no precedent contradicts a decision already answered in the panel"
+    }
+  ],
+  "memory.visibility.hidden.many": [
+    {
+      "id": "precedents-outside-digest",
+      "detail": "Acme: 10 of 40 past the digest cut (max 30); Beta: 2 of 32 past the digest cut (max 30); Gama: 3 of 33 past the digest cut (max 30) … (+1); 9 precedent(s) anchored to a deactivated entity (Vieja×7, Otra×2) — no session can ever load them — those criteria stop applying by default; the model only sees them if it happens to run search_precedents",
+      "fix": "mnemosine memory --entity <entity> --all  → retire what no longer applies (mnemosine memory retire <id> --reason \"<why>\") so the criteria that do apply fit in the digest"
+    }
+  ],
+  "memory.visibility.hidden.one": [
+    {
+      "id": "precedents-outside-digest",
+      "detail": "Acme: 1 of 31 past the digest cut (max 30); 1 precedent(s) anchored to a deactivated entity (Vieja×1) — no session can ever load them — those criteria stop applying by default; the model only sees them if it happens to run search_precedents",
+      "fix": "mnemosine memory --entity <entity> --all  → retire what no longer applies (mnemosine memory retire <id> --reason \"<why>\") so the criteria that do apply fit in the digest"
+    }
+  ],
+  "memory.visibility.ok.many": [
+    {
+      "id": "precedents-outside-digest",
+      "detail": "14 of 14 active precedent(s) ride in every session's digest"
+    }
+  ],
+  "memory.visibility.ok.one": [
+    {
+      "id": "precedents-outside-digest",
+      "detail": "1 of 1 active precedent(s) ride in every session's digest"
+    }
+  ],
+  "orphans.found.many": [
+    {
+      "id": "unreachable-capability",
+      "detail": "5 capability(ies) with no way in (t1, t2, t3, t4); 2 unreferenced export(s) — of 96 tables and 585 exports",
+      "fix": "give each one a door (a writer, a command, a caller) or delete it: unreachable code still gets maintained"
+    }
+  ],
+  "orphans.found.one": [
+    {
+      "id": "unreachable-capability",
+      "detail": "1 feeding a figure nobody flags as empty (paycheck_taxes); 1 capability(ies) with no way in (t1); 1 unreferenced export(s) — of 96 tables and 585 exports",
+      "fix": "give each one a door (a writer, a command, a caller) or delete it: unreachable code still gets maintained"
+    }
+  ],
+  "orphans.no-source": [
+    {
+      "id": "unreachable-capability",
+      "detail": "no source tree here: this check reads the repository, not the install"
+    }
+  ],
+  "orphans.none.many": [
+    {
+      "id": "unreachable-capability",
+      "detail": "96 tables and 585 exports, all reachable"
+    }
+  ],
+  "orphans.none.one": [
+    {
+      "id": "unreachable-capability",
+      "detail": "1 tables and 1 exports, all reachable"
+    }
+  ],
+  "orphans.watched": [
+    {
+      "id": "unreachable-capability",
+      "detail": "96 tables and 585 exports, all reachable or already watched"
+    }
+  ],
+  "pending.many": [
+    {
+      "id": "work-awaiting-a-human",
+      "detail": "4 drafts, 3 questions, 2 writes",
+      "fix": "mnemosine pending"
+    }
+  ],
+  "pending.none": [
+    {
+      "id": "work-awaiting-a-human",
+      "detail": "nothing queued"
+    }
+  ],
+  "pending.one": [
+    {
+      "id": "work-awaiting-a-human",
+      "detail": "1 draft, 1 question, 1 write",
+      "fix": "mnemosine pending"
+    }
+  ],
+  "pending.questions": [
+    {
+      "id": "work-awaiting-a-human",
+      "detail": "2 questions",
+      "fix": "mnemosine pending"
+    }
+  ],
+  "provider.folder.key": [
+    {
+      "id": "default-provider-usable",
+      "detail": "remote · m (SOME_API_KEY set; ~/books/.env defines it, so that key serves everyone who runs mnemosine in that folder)",
+      "fix": "Keep your own key in your shell or ~/.mnemosine/.env and remove SOME_API_KEY from ./.env"
+    }
+  ],
+  "provider.folder.routing": [
+    {
+      "id": "default-provider-usable",
+      "detail": "anthropic · m (ANTHROPIC_API_KEY set; ~/books/.env sets ANTHROPIC_BASE_URL, ANTHROPIC_CONFIG_DIR, which serve everyone who runs mnemosine in that folder)",
+      "fix": "Set ANTHROPIC_BASE_URL, ANTHROPIC_CONFIG_DIR in your shell or ~/.mnemosine/.env if you need them, and remove them from ./.env"
+    }
+  ],
+  "provider.keyless.named": [
+    {
+      "id": "default-provider-usable",
+      "detail": "remote · m (no credential configured)",
+      "fix": "If https://x.example.test/v1 needs a credential, give the profile an api_key_env or api_key_cmd"
+    }
+  ],
+  "provider.keyless.unnamed": [
+    {
+      "id": "default-provider-usable",
+      "detail": "remote · m (no credential configured)",
+      "fix": "If its endpoint needs a credential, give the profile an api_key_env or api_key_cmd"
+    }
+  ],
+  "provider.missing.alone": [
+    {
+      "id": "default-provider-usable",
+      "detail": "ollama requires SOME_API_KEY and it is not set",
+      "fix": "Set SOME_API_KEY in your shell or ~/.mnemosine/.env"
+    }
+  ],
+  "provider.missing.hidden": [
+    {
+      "id": "default-provider-usable",
+      "detail": "ollama requires SOME_API_KEY and it is not set; the empty SOME_API_KEY= in ./.env hides ~/.mnemosine/.env",
+      "fix": "Set SOME_API_KEY in your shell or ~/.mnemosine/.env"
+    }
+  ],
+  "provider.missing.where": [
+    {
+      "id": "default-provider-usable",
+      "detail": "openai requires OPENAI_API_KEY and it is not set",
+      "fix": "Set OPENAI_API_KEY in your shell or ~/.mnemosine/.env (get it at https://platform.openai.com/api-keys), or use --provider ollama"
+    }
+  ],
+  "provider.ok": [
+    {
+      "id": "default-provider-usable",
+      "detail": "remote · m (SOME_API_KEY set)"
+    }
+  ],
+  "provider.refused.alone": [
+    {
+      "id": "default-provider-usable",
+      "detail": "ollama · m (JWT_SECRET is not a provider credential)",
+      "fix": "Name the provider's own key variable in api_key_env, set in your shell or ~/.mnemosine/.env"
+    }
+  ],
+  "provider.refused.alternative": [
+    {
+      "id": "default-provider-usable",
+      "detail": "leak · m (JWT_SECRET is not a provider credential)",
+      "fix": "Name the provider's own key variable in api_key_env, set in your shell or ~/.mnemosine/.env, or use --provider ollama"
+    }
+  ],
+  "provider.trial.chain": [
+    {
+      "id": "default-provider-usable",
+      "detail": "remote · m (SOME_API_KEY set; ~/books/.env defines it, so that key serves everyone who runs mnemosine in that folder) · the failover chain names nvidia, on NVIDIA's hosted trial (integrate.api.nvidia.com); a failover never moves into it",
+      "fix": "For client work choose another provider: mnemosine init --section ai. Keep your own key in your shell or ~/.mnemosine/.env and remove SOME_API_KEY from ./.env"
+    }
+  ],
+  "provider.trial.default": [
+    {
+      "id": "default-provider-usable",
+      "detail": "nvidia · m (NVIDIA_API_KEY set) · on NVIDIA's hosted trial (integrate.api.nvidia.com), which records what it receives: never with a client's data",
+      "fix": "For client work choose another provider: mnemosine init --section ai"
+    }
+  ],
+  "provider.unapproved.helper": [
+    {
+      "id": "default-provider-usable",
+      "detail": "vault · m (api_key_cmd in ~/books/mnemosine.config.json, a shared project file, not approved here: it does not run until you approve it)",
+      "fix": "Read providers.vault.api_key_cmd in <tmp>/books/mnemosine.config.json; if you trust it: mnemosine providers approve vault"
+    }
+  ],
+  "provider.unapproved.never": [
+    {
+      "id": "default-provider-usable",
+      "detail": "vault · m (api_key_cmd in ~/books/mnemosine.config.json, a shared project file: \"project_helpers\" is \"never\" in ~/.mnemosine/config.json, so it does not run)",
+      "fix": "Define vault in ~/.mnemosine/config.json, where \"project_helpers\" is \"never\""
+    }
+  ],
+  "provider.unapproved.pair": [
+    {
+      "id": "default-provider-usable",
+      "detail": "remote · m (SOME_API_KEY set, but ~/books/mnemosine.config.json, a shared project file, sends it to https://x.example.test, where its provider does not take it: not approved here)",
+      "fix": "If you trust https://x.example.test with SOME_API_KEY: mnemosine providers approve remote"
+    }
+  ],
+  "provider.unapproved.unbindable": [
+    {
+      "id": "default-provider-usable",
+      "detail": "vault · m (api_key_cmd in ~/books/mnemosine.config.json, a shared project file, in a form that cannot be approved: it does not run until it is rewritten)",
+      "fix": "Ask whoever keeps <tmp>/books/mnemosine.config.json to point providers.vault.api_key_cmd at a script inside the project, run directly or by sh/bash/node/python, or at a command outside it"
+    }
+  ],
+  "provider.unknown": [
+    {
+      "id": "default-provider-usable",
+      "detail": "the default \"nope\" does not exist",
+      "fix": "mnemosine providers  (pick a valid one)"
+    }
+  ],
+  "received-ieps-roles.missing.many": [
+    {
+      "id": "creditable-ieps-can-post",
+      "detail": "4 entity(ies) with tratamiento_ieps = acreditable missing IEPS roles: Acme → ieps_pendiente_acreditar; Beta → ieps_pendiente_acreditar; Gama → ieps_pendiente_acreditar. Their purchases with IEPS wait without posting",
+      "fix": "mnemosine account role seed --entity <entity>; if the chart uses 1166 for something else, point the role at an asset account with a debit balance: mnemosine account role set ieps_pendiente_acreditar <account> --entity <entity>"
+    }
+  ],
+  "received-ieps-roles.missing.one": [
+    {
+      "id": "creditable-ieps-can-post",
+      "detail": "1 entity(ies) with tratamiento_ieps = acreditable missing IEPS roles: Acme → ieps_pendiente_acreditar. Their purchases with IEPS wait without posting",
+      "fix": "mnemosine account role seed --entity <entity>; if the chart uses 1166 for something else, point the role at an asset account with a debit balance: mnemosine account role set ieps_pendiente_acreditar <account> --entity <entity>"
+    }
+  ],
+  "received-ieps-roles.ok": [
+    {
+      "id": "creditable-ieps-can-post",
+      "detail": "every entity whose IEPS is creditable (tratamiento_ieps) has the accounts it needs"
+    }
+  ],
+  "reopened.many": [
+    {
+      "id": "periods-left-open",
+      "detail": "2 period(s) reopened and never closed again — the first is 2026-01 of Acme. A period left open accepts postings that would unbalance a close already filed.",
+      "fix": "mnemosine close --period <period> --entity <entity>"
+    }
+  ],
+  "reopened.none": [
+    {
+      "id": "periods-left-open",
+      "detail": "none left open"
+    }
+  ],
+  "reopened.one": [
+    {
+      "id": "periods-left-open",
+      "detail": "1 period(s) reopened and never closed again — the first is 2026-01 of Acme. A period left open accepts postings that would unbalance a close already filed.",
+      "fix": "mnemosine close --period <period> --entity <entity>"
+    }
+  ],
+  "transport.clear": [
+    {
+      "id": "database-transport-security",
+      "detail": "direct · sslmode=disable — credentials and data travel in the clear",
+      "fix": "Set DATABASE_SSL_MODE=verify-full"
+    }
+  ],
+  "transport.direct": [
+    {
+      "id": "database-transport-security",
+      "detail": "direct · sslmode=verify-full"
+    }
+  ],
+  "transport.local": [
+    {
+      "id": "database-transport-security",
+      "detail": "local · sslmode=disable"
+    }
+  ],
+  "transport.tunnel": [
+    {
+      "id": "database-transport-security",
+      "detail": "provider no-preset · via SSH tunnel · sslmode=verify-full"
+    }
+  ],
+  "transport.unverified": [
+    {
+      "id": "database-transport-security",
+      "detail": "direct · sslmode=require — encrypts but does NOT verify the certificate",
+      "fix": "Set DATABASE_SSL_MODE=verify-full (or verify-ca behind a tunnel)"
+    }
+  ],
+  "withholding-accounts.off.many": [
+    {
+      "id": "withholding-roles-follow-layout",
+      "detail": "4 entity(ies) whose withholding roles do not follow withholding_accounts_layout: Acme (isr_retenido[honorarios]: 2140 → 2141) · Beta (isr_retenido[honorarios]: 2140 → 2141) · Gama (isr_retenido[honorarios]: 2140 → 2141)",
+      "fix": "mnemosine account role sync --entity <entity> --dry-run, then without --dry-run"
+    }
+  ],
+  "withholding-accounts.off.one": [
+    {
+      "id": "withholding-roles-follow-layout",
+      "detail": "1 entity(ies) whose withholding roles do not follow withholding_accounts_layout: Acme (isr_retenido[honorarios]: 2140 → 2141)",
+      "fix": "mnemosine account role sync --entity <entity> --dry-run, then without --dry-run"
+    }
+  ],
+  "withholding-accounts.ok": [
+    {
+      "id": "withholding-roles-follow-layout",
+      "detail": "withholding roles follow withholding_accounts_layout"
+    }
+  ],
+  "xmllint.missing": [
+    {
+      "id": "anexo24-xsd-validator-on-path",
+      "detail": "xmllint is not on the PATH: no Anexo 24 file can be checked against the SAT XSD, so `e-accounting catalog generate`, `balance generate`, `voucher generate` and `subledger generate` report nothing as deliverable and the seal commands refuse",
+      "fix": "install libxml2-utils (apt, apk) or libxml2 (Homebrew), then run mnemosine doctor again"
+    }
+  ],
+  "xmllint.ok": [
+    {
+      "id": "anexo24-xsd-validator-on-path",
+      "detail": "libxml version 20913"
+    }
+  ]
+}

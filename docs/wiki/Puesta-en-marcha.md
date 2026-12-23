@@ -2,7 +2,7 @@
 
 Esta página instala mnemosine desde cero y termina con un asiento real posteado al mayor. Es deliberadamente más larga que el arranque rápido del [README](https://github.com/sedecim-com/Accounting/blob/main/README.md): aquí se explica qué hace cada paso y qué se rompe si se salta.
 
-Si ya lo tienes corriendo y algo falla, vete a [[Solucion-de-problemas]].
+Si ya lo tienes corriendo y algo falla, vete a [[Solucion-de-problemas]]. Para instalar una versión en el equipo de un despacho, en modo de producción, sigue [[Production-install.es]].
 
 ---
 
@@ -78,7 +78,7 @@ Opcional. Vacía significa `redis://localhost:6379`, y si ahí no hay nadie, no 
 
 ### `JWT_SECRET`, `JWT_ACCESS_EXPIRATION`, `JWT_REFRESH_EXPIRATION`
 
-Firma de los tokens de acceso de la API REST. Las dos expiraciones tienen un detalle que conviene saber: el `.env.example` trae `15m` y `7d`, pero si **borras** esas líneas el código no se queda sin valor, cae a `1h` y `30d`. Vacío no es lo mismo que ausente en tu cabeza, pero para `process.env` sí lo es: ambos casos caen al valor por omisión del código.
+`JWT_SECRET` verifica los tokens locales de la API REST; en producción necesita al menos 32 caracteres. `JWT_ACCESS_EXPIRATION` es la edad máxima de uno de esos tokens, contada desde su `iat` y escrita con su unidad; `JWT_REFRESH_EXPIRATION` no la lee nadie todavía. Las dos expiraciones tienen un detalle que conviene saber: el `.env.example` trae `15m` y `7d`, pero si **borras** esas líneas el código no se queda sin valor, cae a `1h` y `30d`. Vacío no es lo mismo que ausente en tu cabeza, pero para `process.env` sí lo es: ambos casos caen al valor por omisión del código.
 
 ### `ENCRYPTION_KEY`
 
@@ -151,7 +151,7 @@ El guion es idempotente y está pensado para reejecutarse: sirve tanto sobre un 
 
 Un detalle que el propio archivo documenta como cicatriz: el `GRANT ... ON ALL TABLES` dice **todas** y lo dice en serio, así que reprovisionar sobre una base migrada le devolvía a la aplicación `UPDATE` y `DELETE` sobre `audit_log` y sobre la bitácora de accesos a la e.firma, deshaciendo en silencio lo que dos migraciones habían revocado. Hoy un bloque posterior vuelve a revocar esas dos tablas de sólo agregar, y un criterio de `plan:status` compara esa lista contra la de `rls-policies.sql` y falla si divergen.
 
-**Orden correcto:** provisionar roles → migrar. Al revés, el bucle de `GRANT` de `rls-policies.sql` no encuentra a quién otorgar y sale sin hacer nada.
+**Orden correcto:** provisionar roles → migrar. Al revés, el bucle de `GRANT` de `rls-policies.sql` no encuentra a quién otorgar y sale sin hacer nada. Si ya migraste con otro rol, corre el guion después: pasa a `mnemosine_owner` las tablas, las vistas y las funciones, y la siguiente migración ya puede cambiarlas.
 
 ---
 

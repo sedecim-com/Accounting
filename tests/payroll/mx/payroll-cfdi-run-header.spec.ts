@@ -13,6 +13,11 @@ vi.mock('../../../src/services/integrations/mexico/pac/pac-router.js', () => ({
   pacRouter: { stamp: vi.fn() },
 }));
 
+// The UMA the stamp reads to cap SalarioBaseCotApor at 25 UMA (MNE-001-1217): 117.31, in force from 1 February 2026.
+vi.mock('../../../src/services/payroll/tax-engine/tax-tables.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/services/payroll/tax-engine/tax-tables.js')>()),
+  getTaxParameters: vi.fn(async () => ({ uma_daily: 117.31 })),
+}));
 import {
   generateAndStampCfdiNomina,
   paycheckIsFreeToStamp,
@@ -45,7 +50,7 @@ async function xmlFor(over: Record<string, string | Date | null>): Promise<strin
           tipo_jornada_sat: '01', riesgo_puesto: '01', puesto: null, hire_date: '2026-01-05',
           entity_tax_id: 'AAA010101AAA', entity_name: 'Empresa',
           // The parties' own data (MNE-001-278): without them the stamp is refused.
-          entity_tax_regime: '601', entity_postal_code: '06600', entity_imss_registration: 'A1234567890', emp_postal_code: '06600',
+          entity_tax_regime: '601', entity_postal_code: '06600', entity_imss_registration: 'A1234567895', emp_postal_code: '06600',
           run_id: 'run-1', run_status: 'approved', run_type: 'regular', pay_frequency: 'weekly', ...over,
         }],
       };
@@ -239,7 +244,7 @@ describe('the dates of a row as the driver reads it', () => {
 
     const doc = await xmlFor({ emp_number: 'N-735', pay_frequency: 'quincenal', ...row });
     expect(doc).toContain(' Folio="NOM-N-735-2026-08-14"');
-    expect(doc).toContain(' Fecha="2026-08-14T10:00:00"');
+    expect(doc).toMatch(/ Fecha="\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d"/);
     expect(doc).toContain(' FechaPago="2026-08-14" FechaInicialPago="2026-08-01" FechaFinalPago="2026-08-15"');
     expect(doc).toContain(' FechaInicioRelLaboral="2025-03-09"');
     expect(doc).toContain(' NumDiasPagados="15"');

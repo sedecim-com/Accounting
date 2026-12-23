@@ -19,9 +19,18 @@ import {
  * report-service included. One detector for the two criteria that read it, so
  * the ratchet cannot drift from the layer criterion it guards: widening the
  * pattern widens both.
+ *
+ * The sum counts whether it is plain or conditional (MNE-001-819):
+ * `SUM(CASE WHEN … THEN COALESCE(l.debit_amount, 0) - …` is the same ledger sum
+ * with a condition inside. The search for the column stops at the CASE's END,
+ * so a conditional sum of something else, with a ledger column after it, does
+ * not count.
  */
+const LEDGER_SUM =
+  /SUM\(\s*(?:CASE\b(?:(?!\bEND\b)[^])*?)?COALESCE\(\s*(?:\w+\.)*(?:debit|credit)_amount/i;
+
 function ledgerSumFiles(): string[] {
-  return dondeAparece(/SUM\(\s*COALESCE\(\s*(?:\w+\.)*(debit|credit)_amount/i, ['src'], true);
+  return dondeAparece(LEDGER_SUM, ['src'], true);
 }
 
 /** The same files outside report-service: the copies of the balance SQL. */
@@ -35,6 +44,10 @@ function balanceSqlCopies(): string[] {
  * here so the set can only shrink: moving a copy into report-service is #101's
  * work (out of scope here), and the file then leaves this list in the same
  * commit. Never add a file to it: a new copy calls report-service instead.
+ *
+ * MNE-001-819 added customer-advance.ts, and it is not a new copy: the sum of
+ * `keptRestitutions` was there when the list was frozen, inside a
+ * `SUM(CASE …)` the detector could not see.
  */
 export const BALANCE_COPY_BASELINE: readonly string[] = [
   'src/services/accounting/iva-cash-basis.ts',
@@ -45,6 +58,7 @@ export const BALANCE_COPY_BASELINE: readonly string[] = [
   'src/services/fiscal/asset-sales.ts',
   'src/services/fiscal/provisional-isr-asset-sales.ts',
   'src/services/fiscal/received-credit-notes.ts',
+  'src/services/payments/customer-advance.ts',
   'src/services/payments/entry-trace-service.ts',
   'src/services/payments/payment-service.ts',
 ];
@@ -213,10 +227,11 @@ export const E4_2: Criterio[] = [
     mutantes: [
       {
         archivo: 'src/services/ar/ar-controls.ts',
-        de: "import { queryAccountBalance, queryEntryMovementsOnAccount } from '../reporting/report-service.js';",
+        de: "} from '../reporting/report-service.js';\nimport { NEVER_RECEIVABLE_STATUSES",
         a:
-          "import { queryAccountBalance, queryEntryMovementsOnAccount } from '../reporting/report-service.js';\n" +
-          'const ownBalance = `SELECT SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)) FROM journal_entry_lines l`;',
+          "} from '../reporting/report-service.js';\n" +
+          'const ownBalance = `SELECT SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)) FROM journal_entry_lines l`;\n' +
+          'import { NEVER_RECEIVABLE_STATUSES',
         porque:
           'service-sums-its-own: a service that already reads report-service writes the debit-first sum beside it, the second layer #101 is retiring',
       },
@@ -228,6 +243,17 @@ export const E4_2: Criterio[] = [
           'const ownBalance = `SELECT SUM(COALESCE(credit_amount, 0) - COALESCE(debit_amount, 0)) FROM journal_entry_lines`;',
         porque:
           'agent-tool-sums-its-own: the credit-first sum on the bare column, outside src/services, so the ratchet watches all of src and both sign orders',
+      },
+      {
+        archivo: 'src/services/ar/ar-controls.ts',
+        de: "} from '../reporting/report-service.js';\nimport { NEVER_RECEIVABLE_STATUSES",
+        a:
+          "} from '../reporting/report-service.js';\n" +
+          'const ownBalance = `SELECT SUM(CASE WHEN t.held THEN COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)\n' +
+          '  ELSE COALESCE(l.credit_amount, 0) - COALESCE(l.debit_amount, 0) END) FROM journal_entry_lines l`;\n' +
+          'import { NEVER_RECEIVABLE_STATUSES',
+        porque:
+          'service-sums-under-a-condition: the form customer-advance.ts writes today (MNE-001-819), the same ledger sum inside a CASE, which the detector passed over until it learnt to read it',
       },
     ],
   },

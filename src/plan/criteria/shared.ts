@@ -904,19 +904,17 @@ interface RouteFinding {
  * aquí una ruta de `pay_runs` —que llega a la entidad por periodo y calendario—
  * no la exime, la acusa. Es la exención de T9a con cerradura.
  */
-const TENANT_TABLE_ROUTES: Record<string, string> = {
+export const TENANT_TABLE_ROUTES: Record<string, string> = {
   'webhooks.ts DELETE /:id': 'webhook_subscriptions',
+  'webhooks.ts GET /:id/deliveries': 'webhook_deliveries',
   'webhooks.ts POST /deliveries/:id/retry': 'webhook_deliveries',
   'integrations.ts PUT /:provider': 'integration_credentials',
   'integrations.ts POST /:provider/test': 'integration_credentials',
   'integrations.ts DELETE /:provider': 'integration_credentials',
 };
 
-export function scanWriteRoutes(): { reviewed: number; findings: RouteFinding[] } {
-  const findings: RouteFinding[] = [];
-  let reviewed = 0;
-  const WRITE_VERBS = new Set(['post', 'put', 'patch', 'delete']);
-
+/** Does a table reach an entity, by its column or by the payroll path? */
+export function tableHasEntity(table: string): boolean {
   // Lo que las migraciones dicen de cada tabla, para cerrar la exención.
   const migrationsDir = 'src/database/migrations';
   const migrationsSql = fs
@@ -926,16 +924,16 @@ export function scanWriteRoutes(): { reviewed: number; findings: RouteFinding[] 
   const payrollPaths = existe('src/services/payroll/common/alcance-nomina.ts')
     ? crudoDe('src/services/payroll/common/alcance-nomina.ts')
     : '';
-  const tableHasEntity = (table: string): boolean => {
-    const createTable = new RegExp(`CREATE TABLE (?:IF NOT EXISTS )?${table}\\s*\\(([\\s\\S]*?)\\n\\);`, 'i').exec(migrationsSql);
-    if (createTable && /\bentity_id\b/.test(createTable[1])) return true;
-    if (new RegExp(`ALTER TABLE ${table}\\b[^;]*ADD COLUMN[^;]*\\bentity_id\\b`, 'i').test(migrationsSql)) return true;
-    // Sin columna, pero con CAMINO: las tablas de nómina que llegan a la
-    // entidad por otra tabla, escritas en alcance-nomina.ts.
-    return new RegExp(`\\b${table}\\b`).test(payrollPaths);
-  };
+  const createTable = new RegExp(`CREATE TABLE (?:IF NOT EXISTS )?${table}\\s*\\(([\\s\\S]*?)\\n\\);`, 'i').exec(migrationsSql);
+  if (createTable && /\bentity_id\b/.test(createTable[1])) return true;
+  if (new RegExp(`ALTER TABLE ${table}\\b[^;]*ADD COLUMN[^;]*\\bentity_id\\b`, 'i').test(migrationsSql)) return true;
+  // Sin columna, pero con CAMINO: las tablas de nómina que llegan a la
+  // entidad por otra tabla, escritas en alcance-nomina.ts.
+  return new RegExp(`\\b${table}\\b`).test(payrollPaths);
+}
 
-  // Routers montados ANTES de `authenticate`: no hay sesión, no hay entidad.
+/** Routers mounted BEFORE `authenticate`: no session, so no entity. */
+export function routersBeforeAuth(): Set<string> {
   const indexSource = existe('src/index.ts') ? crudoDe('src/index.ts') : '';
   const authPos = indexSource.search(/app\.use\(\s*apiPrefix\s*,\s*authenticate\s*\)/);
   const mountedBeforeAuth = new Set<string>();
@@ -945,6 +943,15 @@ export function scanWriteRoutes(): { reviewed: number; findings: RouteFinding[] 
       if (mountUse >= 0 && mountUse < authPos) mountedBeforeAuth.add(`${m[2]}.ts`);
     }
   }
+  return mountedBeforeAuth;
+}
+
+export function scanWriteRoutes(): { reviewed: number; findings: RouteFinding[] } {
+  const findings: RouteFinding[] = [];
+  let reviewed = 0;
+  const WRITE_VERBS = new Set(['post', 'put', 'patch', 'delete']);
+
+  const mountedBeforeAuth = routersBeforeAuth();
 
   function* walk(n: ts.Node): Generator<ts.Node> {
     yield n;

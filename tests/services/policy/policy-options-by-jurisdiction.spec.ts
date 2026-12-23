@@ -119,7 +119,7 @@ describe('the readers of fuente_tipo_cambio understand the Federal Reserve optio
       .mockResolvedValueOnce({ rows: [{ rate: '0.0548000000' }], rowCount: 1 });
     const r = await tipoParaConversion('t', 'e', '2026-07-08', { de: 'MXN', a: 'USD' });
     expect(r).toMatchObject({ tasa: '0.0548000000', fuente: 'fed', politica: 'fed' });
-    expect(mockQuery.mock.calls[1][1]).toEqual(['MXN', 'USD', '2026-07-08', 'fed']);
+    expect(mockQuery.mock.calls[1][1]).toEqual(['t', 'MXN', 'USD', '2026-07-08', 'fed']);
   });
 
   it('resolverTipoCambio (in the caller’s transaction) reads the fed rate of the day', async () => {
@@ -129,7 +129,7 @@ describe('the readers of fuente_tipo_cambio understand the Federal Reserve optio
       .mockResolvedValueOnce({ rows: [{ rate: '0.0548000000' }], rowCount: 1 });
     const r = await resolverTipoCambio(client as never, ctx, { de: 'MXN', a: 'USD', fecha: '2026-07-08' });
     expect(r).toEqual({ tasa: '0.0548000000', fuente: 'fed', fecha: '2026-07-08' });
-    expect(client.query.mock.calls[1][1]).toEqual(['MXN', 'USD', '2026-07-08', 'fed']);
+    expect(client.query.mock.calls[1][1]).toEqual(['t', 'MXN', 'USD', '2026-07-08', 'fed']);
   });
 
   it('with no answer a United States entity reads only the rates a person set by hand', async () => {
@@ -141,6 +141,6 @@ describe('the readers of fuente_tipo_cambio understand the Federal Reserve optio
     await expect(resolverTipoCambio(client as never, ctx, { de: 'MXN', a: 'USD', fecha: '2026-07-08' })).rejects.toMatchObject({
       code: 'FX_RATE_MISSING',
     });
-    expect(client.query.mock.calls[1][1]).toEqual(['MXN', 'USD', '2026-07-08', 'manual']);
+    expect(client.query.mock.calls[1][1]).toEqual(['t', 'MXN', 'USD', '2026-07-08', 'manual']);
   });
 });

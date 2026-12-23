@@ -44,6 +44,18 @@ vi.mock('../../src/services/reporting/report-service.js', async (importOriginal)
   comparedPeriodRange: vi.fn(async () => ({ basis: 'prior-year', start_date: '2025-01-01', end_date: '2025-03-31', available: true })),
 }));
 
+// MNE-001-870, part 2: what NIF B-3 puts below the net, a statement with ORI.
+vi.mock('../../src/services/reporting/comprehensive-income.js', () => ({
+  getComprehensiveIncome: vi.fn(async () => ({
+    presentation: 'single_statement',
+    other_comprehensive_income: {
+      key: 'other_comprehensive_income', name: 'Other comprehensive income', total: '120.0000',
+      accounts: [{ id: 'q-1', code: '3600', name: 'Superávit por revaluación', amount: '120.0000' }],
+    },
+    total: '620.0000',
+  })),
+}));
+
 import reportsRouter from '../../src/api/rest/routes/reports.js';
 import { negotiateLocale } from '../../src/api/rest/middleware/locale.js';
 import { errorHandler } from '../../src/api/rest/middleware/error-handler.js';
@@ -57,6 +69,8 @@ import {
   type IncomeStatementQueryRow,
   type IncomeStatementReport,
 } from '../../src/services/reporting/report-service.js';
+import { getComprehensiveIncome } from '../../src/services/reporting/comprehensive-income.js';
+import { buildIncomeStatementPresentation } from '../../src/services/reporting/income-statement-levels.js';
 
 // ------------------------------------------------------------
 // The statement the endpoint renders
@@ -115,6 +129,7 @@ function incomeStatementFixture(): IncomeStatementReport {
     revenue: buildIncomeStatementSection(INCOME_ROWS, 'revenue'),
     expenses: buildIncomeStatementSection(INCOME_ROWS, 'expense'),
     net_income: '500.0000',
+    presentation: buildIncomeStatementPresentation(INCOME_ROWS, 'by_function'),
   };
 }
 
@@ -442,6 +457,42 @@ describe('the income statement, asked for in two languages', () => {
     expect(es.body.data.net_income).toEqual(en.body.data.net_income);
     expect(es.body.data.revenue!.total).toBe(en.body.data.revenue!.total);
     expect(es.body.data.revenue!.total).toMatch(/^900\.0+$/);
+  });
+
+  it('carries the NIF B-3 levels (MNE-001-870): the sections by key, labelled in the request\'s language', async () => {
+    const es = await call(INCOME_STATEMENT, 'es');
+    const en = await call(INCOME_STATEMENT, 'en');
+    const p = (r: typeof es) => (r.body.data as unknown as { presentation: { classification: string; sections: Array<{ key: string; name: string; total: string }>; levels: Record<string, string | null> } }).presentation;
+    expect(p(es).classification).toBe('by_function');
+    expect(p(es).sections.map((x) => x.key)).toEqual(['revenue', 'operating_expenses', 'financing']);
+    expect(p(es).sections.map((x) => x.name)).toEqual(['Ingresos', 'Gastos de operación', 'Resultado de financiamiento']);
+    expect(p(en).sections.map((x) => x.name)).toEqual(['Revenue', 'Operating expenses', 'Financing result']);
+    expect(p(es).levels).toEqual(p(en).levels);
+    expect(p(es).levels).toEqual({
+      gross_profit: '900.0000', operating_profit: '500.0000', financing_result: '0.0000',
+      profit_before_tax: '500.0000', net_income: '500.0000',
+    });
+  });
+});
+
+describe('the comprehensive income below the net (MNE-001-870, part 2)', () => {
+  type Income = { presentation: string; other_comprehensive_income: Section; total: string };
+  const of = (data: unknown) => (data as { comprehensive_income?: Income }).comprehensive_income;
+
+  it('the ORI labelled in the request\'s language, in the prior statement too', async () => {
+    const es = await call(`${INCOME_STATEMENT}&compare`, 'es');
+    const en = await call(INCOME_STATEMENT, 'en');
+    expect(of(es.body.data)).toMatchObject({ presentation: 'single_statement', total: '620.0000' });
+    expect(of(es.body.data)!.other_comprehensive_income).toMatchObject({ name: 'Otros resultados integrales', total: '120.0000' });
+    expect(of(en.body.data)!.other_comprehensive_income.name).toBe('Other comprehensive income');
+    expect(of((es.body.data.comparative as { statement: unknown }).statement)).toEqual(of(es.body.data));
+  });
+
+  it('an entity whose books are not NIF gets the statement it had, with no new field', async () => {
+    vi.mocked(getComprehensiveIncome).mockResolvedValueOnce(null);
+    const en = await call(INCOME_STATEMENT, 'en');
+    expect(en.body.data).not.toHaveProperty('comprehensive_income');
+    expect(en.body.data.net_income).toBe('500.0000');
   });
 });
 

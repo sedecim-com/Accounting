@@ -45,15 +45,10 @@ export function assertPuedeTimbrar(proveedor: string, esSimulado: boolean): void
   if (!esSimulado) return;
   if (simulacionPermitida()) return;
 
-  throw new AccountingError(
-    'PAC_SIMULADO',
-    `El proveedor de timbrado "${proveedor}" es una simulación: fabrica el UUID y el ` +
-      `sello, no los emite el SAT. Guardar ese folio como real dejaría facturas que ` +
-      `el sistema da por timbradas y la autoridad desconoce. ` +
-      (config.env === 'production'
-        ? 'En producción no se puede habilitar: configura un PAC real (ver docs/pac-proveedores.md).'
-        : 'Para pruebas locales: CFDI_PERMITIR_SIMULACION=true, y el folio quedará marcado como simulado, nunca como timbrado.')
-  );
+  throw new AccountingError('PAC_SIMULADO', {
+    key: 'error.PAC_SIMULADO',
+    params: { provider: proveedor, environment: config.env === 'production' ? 'production' : 'other' },
+  });
 }
 
 /**

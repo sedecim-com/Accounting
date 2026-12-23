@@ -1,6 +1,14 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import jwt from 'jsonwebtoken';
 import type { Request, Response } from 'express';
+
+// The lookup of the token's user, active here; local-token.spec.ts covers the rest.
+vi.mock('../../../src/database/connection.js', () => ({
+  query: vi.fn(async () => ({ rows: [{ is_active: true }], rowCount: 1 })),
+  withTenant: vi.fn(async (_t: string, fn: () => Promise<unknown>) => fn()),
+  withTransaction: vi.fn(),
+}));
+
 import { authenticate } from '../../../src/api/rest/middleware/auth.js';
 import { config } from '../../../src/config/index.js';
 import { ForbiddenError } from '../../../src/utils/errors.js';
@@ -28,8 +36,8 @@ const AJENA = '33333333-3333-3333-3333-333333333333';
 function token(entities: string[]): string {
   return jwt.sign(
     {
-      user_id: 'u-1',
-      tenant_id: 't-1',
+      user_id: '44444444-4444-4444-8444-444444444444',
+      tenant_id: '55555555-5555-4555-8555-555555555555',
       email: 'x@example.test',
       roles: ['owner'],
       permissions: ['*'],

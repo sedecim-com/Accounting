@@ -6,14 +6,16 @@ import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
 import { query, withTransaction } from '../../../database/connection.js';
 import { requirePermission, requireEntityAccess } from '../middleware/auth.js';
+import { responseLanguage } from '../middleware/locale.js';
 import { asyncHandler, validateBody, type RouteRequest as Request } from '../middleware/async-handler.js';
-import { ConflictError, NotFoundError, NotImplementedError, ValidationError } from '../../../utils/errors.js';
+import { ConflictError, NotFoundError, NotImplementedError, ValidationError, textIn } from '../../../utils/errors.js';
 import { autoMatchUnreconciled } from '../../../services/banking/matching.js';
 import { abrirSesion } from '../../../services/banking/reconciliation-service.js';
 import { entityScope } from '../../../database/scope.js';
 import type { BankTransaction, ReconciliationSession } from '../../../types/index.js';
 import { MATCHED_ENTITY_TYPES } from '../../../database/enums.js';
 import { finerThanMinorUnit, minorUnitDecimals } from '../../../services/fx/conversion.js';
+import { itemErrorText } from '../item-error.js';
 import { declararRiesgoRuta } from '../risk.js';
 import { arregloAcotado, MAX_MOVIMIENTOS_POR_IMPORTACION } from '../topes.js';
 
@@ -155,7 +157,8 @@ const DOCUMENT_ENTITY_SQL: Record<(typeof MATCHED_ENTITY_TYPES)[number], string>
   bill: 'SELECT 1 FROM bills WHERE id = $1 AND entity_id = $2',
   // MNE-001-498 · a transfer of customer credit moved no money, so it is no bank match.
   customer_payment: "SELECT 1 FROM customer_payments WHERE id = $1 AND entity_id = $2 AND payment_method <> 'balance_transfer'",
-  vendor_payment: 'SELECT 1 FROM vendor_payments WHERE id = $1 AND entity_id = $2',
+  // MNE-001-898 · nor did the balance a vendor's credit note left.
+  vendor_payment: "SELECT 1 FROM vendor_payments WHERE id = $1 AND entity_id = $2 AND payment_method <> 'vendor_credit'",
   journal_entry_line:
     'SELECT 1 FROM journal_entry_lines l JOIN journal_entries je ON je.id = l.journal_entry_id WHERE l.id = $1 AND je.entity_id = $2',
 };
@@ -236,7 +239,7 @@ router.post('/:account_id/import', declararRiesgoRuta({ riesgo: 'escritura', esc
       );
       imported++;
     } catch (err) {
-      errors.push(`Transaction ${tx.bank_transaction_id}: ${(err as Error).message}`);
+      errors.push(`Transaction ${tx.bank_transaction_id}: ${itemErrorText(err, res)}`);
     }
   }
 
@@ -397,7 +400,7 @@ router.post('/:account_id/reconciliations', declararRiesgoRuta({ riesgo: 'escrit
   );
 
   res.status(201).json({
-    data: { ...session.rows[0], warnings: opened.avisos },
+    data: { ...session.rows[0], warnings: opened.avisos.map((w) => textIn(w, responseLanguage(res))) },
     meta: { request_id: req.headers['x-request-id'], timestamp: new Date().toISOString(), version: 'v1' },
   });
 }));

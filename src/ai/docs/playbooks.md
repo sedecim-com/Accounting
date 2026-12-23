@@ -83,10 +83,12 @@ advanced before moving on.
 6. Anytime: `mnemosine pending` is THEIR to-do list; you can summarize it with your tools.
 
 ## Playbook: SAT e.firma custody
-BEFORE anything: the SAT bulk download is NOT built yet — `mnemosine sat` says so
-in its own help. Loading the e.firma buys custody and an audit trail, not
-downloaded CFDIs. Never promise a download; today CFDIs reach the system through
-`mnemosine ingest` on files the client already has.
+BEFORE anything: what the e.firma buys is the bulk download (`mnemosine sat
+download`; for cron `sat download sync`, metadata only) and the seal of the
+Anexo 24 (`e-accounting seal`, under `sellar_con_custodia`). Both are built and
+NEITHER HAS RUN AGAINST THE REAL SAT: the download is tested against a simulator.
+Say so, and tell the human to ask for a short period first and compare it with
+the portal. `mnemosine ingest` on files the client already has still works.
 1. `get_entity_status` → `fiscal_credentials_active`: 0 means no e.firma loaded.
 2. Human: `mnemosine sat cred add --cer <file.cer> --key <file.key>`. Without
    `--live` it only validates locally and stores NOTHING; the real deposit needs
@@ -99,9 +101,13 @@ downloaded CFDIs. Never promise a download; today CFDIs reach the system through
 `mnemosine init` entity/fiscal-year/chart/users/AI setup · `onboard` import from
 external system · `opening-balance import` the Anexo 24 opening, with its open documents · `ingest` CFDI batch · `review` approve drafts · `questions`
 answer you · `outbox` external writes · `close` month end · `pending` to-do board ·
-`account create` one more account · `account role seed` map unmapped roles ·
+`account create` one more account · `account role seed` map unmapped roles (doctor names the ones a creditable IEPS lacks) ·
 `account role sync` withholding roles to the panel's layout (doctor names it) ·
+`entity risk-premium add` the IMSS work-risk premium a Mexican pay run needs (doctor and the close name who lacks it) ·
 `year create` another fiscal year · `sat cred add|status|audit|revoke` e.firma ·
+`vault key create|rotate` the key file of the local vault, by the operator on the
+server (rotate with the API and jobs stopped; doctor fails when there is no usable
+vault or an active credential is not in it) ·
 `legal-parameter list|import` the law's figures with their validity and source
 (import needs `--source <official URL>`; doctor fails when a figure the system
 reads has no row in force today, except the 8 % of the border region, whose decree ends on a date and
@@ -111,6 +117,6 @@ whose CFDIs are refused by key after it; a figure of a law that starts later, su
 Spanish aliases: configurar (init), alta (onboard), ingesta (ingest), revisar
 (review), duda/dudas (the command is `question`, singular; `questions` is
 another alias of it), envio/envios (outbox), cierre (close), pendientes
-(pending), cuenta (account), ejercicio (year), parametro-legal (legal-parameter). `doctor` has no alias; `sat` and
+(pending), cuenta (account), ejercicio (year), boveda llave (vault key), parametro-legal (legal-parameter). `doctor` has no alias; `sat` and
 `cred` have none either, but their leaves do: agregar, estado, auditoria,
 revocar.

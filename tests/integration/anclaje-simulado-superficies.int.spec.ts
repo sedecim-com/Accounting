@@ -179,6 +179,16 @@ describe('el endpoint público del sello', () => {
   });
 });
 
+// MNE-001-291: the entity's public counts included what no other public route serves.
+describe('the public counts of the entity', () => {
+  it('count the real attestation and the real commitment, not the simulated ones', async () => {
+    const r = await pedir(s, 'GET', `/public/v1/entities/${f.entityId}`);
+    expect(r.status).toBe(200);
+    // The fixture holds two of each, one of them simulated.
+    expect((r.body.data as { stats: unknown }).stats).toEqual({ totalAttestations: 1, totalPeriodCommitments: 1 });
+  });
+});
+
 describe('el endpoint público de agregados', () => {
   it('no sirve los simulados, y sí los reales', async () => {
     const r = await pedir(s, 'GET', `/public/v1/entities/${f.entityId}/aggregates`);

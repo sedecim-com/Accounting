@@ -2,7 +2,8 @@ import { Router, Response } from 'express';
 import { z } from 'zod';
 import { boundedString, uuidString } from '../../../utils/zod-compat.js';
 import { schemaMessage } from '../../../utils/zod-client-errors.js';
-import { requirePermission, requireEntityAccess } from '../middleware/auth.js';
+import { assertPermissions, requirePermission, requireEntityAccess } from '../middleware/auth.js';
+import { guardOfTheRoute } from '../middleware/idempotencia.js';
 import { asyncHandler, validateBody, type RouteRequest as Request } from '../middleware/async-handler.js';
 import { requireByIdInScope, entityScope } from '../../../database/scope.js';
 import {
@@ -206,13 +207,25 @@ router.get('/:id', requirePermission('journal_entries:read'), requireEntityAcces
 // aqui se declara por el acto MAS GRAVE de los dos y queda dicho: mientras
 // `auto_post` viva en el cuerpo, esta ruta no puede ser accesible al agente
 // ni aunque solo se usara para borradores.
+//
+// CONTRACT (breaking by refusal): with `auto_post: true` the entry is posted,
+// so the request asks for `journal_entries:post` besides
+// `journal_entries:create`, as POST /:id/post does. A draft asks for create alone.
+const autoPostAsksForPosting = guardOfTheRoute((req, _res, next) => {
+  if ((req.body as { auto_post?: unknown } | undefined)?.auto_post === true) {
+    assertPermissions(req.user, ['journal_entries:post']);
+  }
+  next();
+});
+
 router.post(
   '/',
   declararRiesgoRuta({
     riesgo: 'irreversible',
-    escribe: 'journal_entries + journal_entry_lines; con auto_post: true, POSTEADOS al mayor',
+    escribe: 'journal_entries + journal_entry_lines; con auto_post: true, POSTEADOS al mayor (y pide además journal_entries:post)',
   }),
   requirePermission('journal_entries:create'),
+  autoPostAsksForPosting,
   requireEntityAccess,
   validateBody(createJournalEntrySchema),
   asyncHandler(async (req: Request, res: Response) => {
@@ -304,7 +317,8 @@ router.post(
 router.post(
   '/:id/reverse',
   declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'una poliza nueva POSTEADA + account_balances' }),
-  requirePermission('journal_entries:create'),
+  // CONTRACT (breaking by refusal): the reversal is posted, so it asks for both.
+  requirePermission('journal_entries:create', 'journal_entries:post'),
   requireEntityAccess,
   validateBody(reverseJeSchema),
   asyncHandler(async (req: Request, res: Response) => {
@@ -314,7 +328,8 @@ router.post(
     // reverseJournalEntry enforces the guards this route used to lack:
     // only posted entries, at most one reversal, atomic linkage; and, as
     // /void does, it refuses a document's entry with 422
-    // DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR, naming the document's command (MNE-001-952).
+    // DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR, naming the document's command (MNE-001-952),
+    // and an imported entry to its importer while segregation is enforced (MNE-001-1186).
     const reversalEntry = await reverseJournalEntry(req.params.id, req.user!.user_id, {
       reversalDate: reversal_date,
     });

@@ -3,6 +3,7 @@ import { query } from '../../database/connection.js';
 import { assertUrlDeWebhook, assertDestinoPublico } from './url-guard.js';
 import { hashWebhookSignature } from '../../utils/encryption.js';
 import { safeErrorLog } from '../../utils/safe-error-log.js';
+import { textIn, ValidationError } from '../../utils/errors.js';
 import { politicaDe, veredicto, razonDeMuerte, retryConfigInicial } from './politica-reintento.js';
 import type { WebhookSubscription, WebhookDelivery } from '../../types/index.js';
 
@@ -21,6 +22,34 @@ export const WEBHOOK_EVENTS = [
   'paycheck.issued', 'cfdi_nomina.stamped', 'tax_form.filed',
 ] as const;
 
+/**
+ * The events some code hands to `dispatchEvent` today (#1316). The other names
+ * of WEBHOOK_EVENTS are reserved: they stay in the list because it is the
+ * published enum and what a stored subscription may already hold, but a NEW
+ * subscription to one of them would never receive anything, so it is refused.
+ *
+ * Whoever adds an emitter adds its event here: a test compares this list with
+ * the calls in `src/`, both ways.
+ */
+export const EMITTED_WEBHOOK_EVENTS: readonly (typeof WEBHOOK_EVENTS)[number][] = [
+  'payroll.run.calculated', 'payroll.run.approved', 'payroll.run.paid',
+];
+
+/** 422 by key when a requested event has no emitter, naming the ones that do. */
+function assertEventsAreSent(events: readonly string[]): void {
+  const sent: readonly string[] = EMITTED_WEBHOOK_EVENTS;
+  const neverSent = events.filter((event) => !sent.includes(event));
+  if (neverSent.length === 0) return;
+  throw new ValidationError(
+    {
+      key: 'webhooks.subscription.event_never_sent',
+      params: { events: neverSent.join(', '), sent: sent.join(', ') },
+    },
+    'events',
+    { never_sent: neverSent, sent: [...sent] }
+  );
+}
+
 export async function createWebhook(
   tenantId: string,
   url: string,
@@ -29,6 +58,9 @@ export async function createWebhook(
   // R2: la URL se valida ANTES de guardarla — un webhook que apunte a la red
   // privada o al metadata endpoint es SSRF con credenciales del servidor.
   assertUrlDeWebhook(url);
+  // CONTRACT: checked in the only writer and only on creation. A subscription
+  // stored before this rule keeps its events and is listed, swept and retried.
+  assertEventsAreSent(events);
   // El secreto COMPLETO sale una sola vez: en esta respuesta (201). Los
   // listados lo omiten (listWebhooks) — quien lo pierde, rota el webhook.
   const secret = uuidv4().replace(/-/g, '') + uuidv4().replace(/-/g, '');
@@ -106,6 +138,31 @@ export async function dispatchEvent(
   }
 }
 
+/** How much of a failed response is read and kept: enough to diagnose it. */
+const RESPONSE_EXCERPT_BYTES = 4096;
+
+/** The first RESPONSE_EXCERPT_BYTES of the body as text. The rest is never read. */
+async function responseExcerpt(response: Response): Promise<string> {
+  if (!response.body) return '';
+  const reader = (response.body as ReadableStream<Uint8Array>).getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let left = RESPONSE_EXCERPT_BYTES;
+  try {
+    while (left > 0) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      // `stream` leaves out a character the limit cuts in half.
+      text += decoder.decode(value.subarray(0, left), { stream: true });
+      left -= value.byteLength;
+    }
+  } catch {
+    // The body broke off: what arrived is what there is to keep.
+  }
+  await reader.cancel().catch(() => undefined);
+  return text;
+}
+
 /**
  * UN intento de entrega, con su firma y su registro del resultado.
  *
@@ -128,8 +185,8 @@ export async function deliverWebhook(
 
   try {
     // R2 (SSRF): el nombre se resuelve y se verifica ANTES de conectar — un
-    // dominio público que apunte a la red privada no se entrega. Queda la
-    // ventana de re-binding entre resolver y conectar; se anota, no se finge.
+    // dominio público que apunte a la red privada no se entrega. The window
+    // that remains is named at the head of url-guard.ts.
     await assertDestinoPublico(subscription.url);
     const response = await fetch(subscription.url, {
       method: 'POST',
@@ -141,6 +198,8 @@ export async function deliverWebhook(
         'X-Webhook-Timestamp': timestamp,
       },
       body,
+      // The address that was checked is the only one that receives the event.
+      redirect: 'manual',
       signal: AbortSignal.timeout(30000),
     });
 
@@ -151,9 +210,15 @@ export async function deliverWebhook(
          WHERE id = $2`,
         [response.status, deliveryId]
       );
+    } else if (response.status >= 300 && response.status < 400) {
+      // Stored text keeps one language, the one razonDeMuerte writes.
+      await markFailed(
+        deliveryId,
+        response.status,
+        textIn({ key: 'webhooks.delivery.redirect_not_followed', params: { status: response.status } }, 'es')
+      );
     } else {
-      const responseBody = await response.text().catch(() => '');
-      await markFailed(deliveryId, response.status, responseBody);
+      await markFailed(deliveryId, response.status, await responseExcerpt(response));
     }
   } catch (err) {
     await markFailed(deliveryId, null, (err as Error).message);

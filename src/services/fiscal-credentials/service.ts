@@ -1,7 +1,9 @@
 import { query, withTransaction } from '../../database/connection.js';
+import { entityScope } from '../../database/scope.js';
 import { getPolicy, getPolicyNumber } from '../policy/policy-service.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { getVault, zeroize, type SecretContext } from '../vault/index.js';
+import { endGrants, liveGrant, type UnattendedOperation } from './unattended-grants.js';
 import {
   parseCertificate,
   verifyKeyPair,
@@ -188,7 +190,7 @@ export async function storeCredential(input: StoreCredentialInput): Promise<Cred
          consent_at, consent_by, consent_version, unattended_access, max_daily_access
        ) VALUES ($1,$2,'efirma',$3,$4,$5,$6,$7,$8,$9,$10,NOW(),$11,$12,$13,$14)
        ON CONFLICT (entity_id, credential_type, cert_serial) DO UPDATE SET
-         status = 'active', vault_ref = EXCLUDED.vault_ref,
+         status = 'active', vault_backend = EXCLUDED.vault_backend, vault_ref = EXCLUDED.vault_ref,
          vault_version = EXCLUDED.vault_version, updated_at = NOW()
        RETURNING ${CREDENTIAL_COLUMNS}`,
       [
@@ -198,6 +200,12 @@ export async function storeCredential(input: StoreCredentialInput): Promise<Cred
         input.unattendedAccess ?? true, input.maxDailyAccess ?? 24,
       ]
     );
+    // SECURITY: whoever approved unattended use approved the credential that was
+    // here before. The same certificate stored again keeps its row (ON CONFLICT
+    // above), so without this its old approval would come back to life.
+    await endGrants(client, entityScope(input.tenantId, input.entityId), {
+      by: input.consentBy, reason: 'the e.firma was stored again',
+    });
     return inserted.rows[0];
   });
 }
@@ -210,8 +218,10 @@ export interface AccessOptions {
   /** 'seal_anexo24': sealing the Anexo 24 catalog or trial balance (EFIRMA-4, #442). */
   purpose: 'sat_auth' | 'seal_anexo24' | 'validation' | 'healthcheck' | 'export';
   actor: string;
-  /** true = no human present (scheduler). Subject to policy. */
+  /** true = no human present (scheduler). Subject to policy, and to a person's live approval of `operation`. */
   unattended: boolean;
+  /** What an unattended run does with the credential. An unattended access that does not name it is denied. */
+  operation?: UnattendedOperation;
   requestId?: string;
 }
 
@@ -238,8 +248,10 @@ export async function withCredential<T>(
     );
   }
 
+  /** The approval an unattended access runs under, once it is known. */
+  let grantId: string | undefined;
   const deny = async (reason: string, message: string): Promise<never> => {
-    await logAccess(row, opts, 'denied', { deniedReason: reason });
+    await logAccess(row, opts, 'denied', { deniedReason: reason, grantId });
     throw new CredentialAccessDenied(message, reason);
   };
 
@@ -252,6 +264,21 @@ export async function withCredential<T>(
       'unattended_disabled',
       'This credential does not allow unattended use; an operator must be present.'
     );
+  }
+  // SECURITY (#441): with nobody present, the credential opens only to
+  // authenticate with the SAT, for the operation a person approved for this
+  // very credential. Checked before the vault, and logged like any denial.
+  if (opts.unattended) {
+    const live = opts.purpose === 'sat_auth' && opts.operation
+      ? await liveGrant(entityScope(row.tenant_id, row.entity_id), opts.operation)
+      : null;
+    if (live?.credentialId !== row.id) {
+      return deny(
+        'unattended_not_approved',
+        'Nobody approved the unattended use of this e.firma, or that approval ended. An owner or an administrator has to approve it.'
+      );
+    }
+    grantId = live.id;
   }
 
   // Daily rate limit: an anomalous access pattern is the primary
@@ -266,6 +293,10 @@ export async function withCredential<T>(
   // Cualquier otro valor —'bloquear', 'bloquear_fuera_horario' mientras la
   // ventana horaria no exista, o un valor desconocido— NIEGA: el lado
   // seguro de una credencial es el candado.
+  //
+  // With nobody present there is nobody to read the alert, so an unattended
+  // access at the cap is denied whatever that policy says (owner's answer 5
+  // on #441).
   //
   // The cap counts every use that got past these gates ('success' and
   // 'error'): an 'error' row can still mean the key was decrypted and a
@@ -283,7 +314,7 @@ export async function withCredential<T>(
     : row.max_daily_access;
   if (parseInt(used.rows[0].n, 10) >= techo) {
     const accion = await getPolicy(ctxPanel, 'efirma_accion_anomalia');
-    if (accion.value === 'alertar') {
+    if (accion.value === 'alertar' && !opts.unattended) {
       await logAccess(row, opts, 'denied', {
         deniedReason:
           `anomaly_alert: límite diario alcanzado (${techo}); la política ` +
@@ -310,12 +341,12 @@ export async function withCredential<T>(
     });
     material = deserializeMaterial(blob);
     const result = await fn(material, row);
-    await logAccess(row, opts, 'success');
+    await logAccess(row, opts, 'success', { grantId });
     await query(`UPDATE fiscal_credentials SET last_used_at = NOW() WHERE id = $1`, [row.id]);
     return result;
   } catch (err) {
     if (!(err instanceof CredentialAccessDenied)) {
-      await logAccess(row, opts, 'error', { error: err instanceof Error ? err.message : String(err) });
+      await logAccess(row, opts, 'error', { grantId, error: err instanceof Error ? err.message : String(err) });
     }
     throw err;
   } finally {
@@ -329,17 +360,17 @@ async function logAccess(
   row: CredentialRow,
   opts: AccessOptions,
   outcome: 'success' | 'denied' | 'error',
-  extra: { deniedReason?: string; error?: string } = {}
+  extra: { deniedReason?: string; grantId?: string; error?: string } = {}
 ): Promise<void> {
   await query(
     `INSERT INTO fiscal_credential_access_log (
        credential_id, tenant_id, entity_id, purpose, actor, unattended,
-       request_id, source_host, outcome, denied_reason, error
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+       request_id, source_host, outcome, denied_reason, unattended_grant_id, error
+     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
     [
       row.id, row.tenant_id, row.entity_id, opts.purpose, opts.actor, opts.unattended,
       opts.requestId ?? null, process.env.HOSTNAME ?? null,
-      outcome, extra.deniedReason ?? null, extra.error ?? null,
+      outcome, extra.deniedReason ?? null, extra.grantId ?? null, extra.error ?? null,
     ]
   );
 }
@@ -385,6 +416,7 @@ export async function revokeCredential(
       `UPDATE fiscal_credentials SET status = 'revoked', updated_at = NOW() WHERE id = $1`,
       [row.id]
     );
+    await endGrants(client, entityScope(tenantId, entityId), { by: revokedBy, reason: 'the e.firma was revoked' });
     // La razón del --reason aterriza aquí: sin este renglón, la bandera que
     // el kernel exige a un verbo que deshace prometería un rastro que no
     // existe. `action: 'update'` porque el vocabulario CHECK de audit_log no
@@ -408,7 +440,7 @@ export async function revokeCredential(
 
 export async function getAccessLog(entityId: string, tenantId: string, limit = 50) {
   const r = await query(
-    `SELECT purpose, actor, unattended, outcome, denied_reason, error, accessed_at
+    `SELECT purpose, actor, unattended, outcome, denied_reason, error, accessed_at, unattended_grant_id
      FROM fiscal_credential_access_log
      WHERE entity_id = $1 AND tenant_id = $2
      ORDER BY accessed_at DESC LIMIT ${Math.min(500, Math.max(1, limit))}`,

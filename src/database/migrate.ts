@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import pg from 'pg';
 import { config } from '../config/index.js';
+import { logOperatorError } from '../utils/safe-error-log.js';
 
 // __dirname is available natively under CommonJS output (tsx/node)
 
@@ -102,6 +103,11 @@ export function assertNextIsMaxPlusOne(files: string[]): void {
  */
 export const MIGRATION_LOCK_NAME = 'mnemosine:migrate';
 
+/** Said whenever a run ends without its last step, whatever stopped it. */
+const RUN_AGAIN =
+  'The isolation policies, the last step, did not run. ' +
+  'Run `npm run migrate` again until it ends without an error, before starting the program.';
+
 export interface MigrationRunOptions {
   /** Directory of NNN_name.sql files, applied in sorted order. */
   migrationsDir: string;
@@ -127,7 +133,7 @@ async function applyHardening(client: pg.ClientBase, rlsPath: string | null): Pr
     await client.query(fs.readFileSync(rlsPath, 'utf-8'));
     return true;
   } catch (rlsError) {
-    console.error('Hardening failed:', rlsError);
+    logOperatorError(rlsError, 'Hardening failed:');
     return false;
   }
 }
@@ -236,10 +242,13 @@ export async function applyMigrations(
 
     console.log('All migrations complete.');
   } catch (error) {
-    console.error('Migration failed:', error);
+    logOperatorError(error, 'Migration failed:');
     fallo = true;
   } finally {
-    if (!(await applyHardening(client, options.hardeningPath))) fallo = true;
+    if (!(await applyHardening(client, options.hardeningPath))) {
+      console.error(RUN_AGAIN);
+      fallo = true;
+    }
     // After the hardening, which also must not interleave with another run.
     // If the connection is gone the server already dropped the lock with it.
     // A false here means this session never held it: the lock was taken on
@@ -257,7 +266,7 @@ export async function applyMigrations(
         fallo = true;
       }
     } catch (unlockError) {
-      console.error('Releasing the migration lock failed:', unlockError);
+      logOperatorError(unlockError, 'Releasing the migration lock failed:');
       fallo = true;
     }
   }
@@ -275,6 +284,10 @@ async function runMigrations() {
   client.on('notice', (n) => {
     if (/^(migration )?\d{3}: /.test(n.message ?? '')) console.log(`  ${n.message}`);
   });
+  // A connection that is lost (MNE-001-1218) also emits `error`, and with no
+  // listener Node ends the process there, before any message below. The query
+  // that was waiting rejects too, and that is where the failure is told.
+  client.on('error', () => undefined);
   let ok = false;
   try {
     ok = await applyMigrations(client, {
@@ -310,7 +323,10 @@ if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.m
   // (pool.end) escapa a su try/catch interno. Sin este backstop seria un
   // unhandled rejection y el proceso saldria en VERDE tras fallar.
   runMigrations().catch((err) => {
-    console.error('Migration failed:', err);
+    // The run never got to applyMigrations' own report: no connection, or it
+    // was lost while waiting for the lock.
+    logOperatorError(err, 'Migration failed:');
+    console.error(RUN_AGAIN);
     process.exit(1);
   });
 }

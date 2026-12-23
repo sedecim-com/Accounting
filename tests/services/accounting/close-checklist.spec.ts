@@ -6,6 +6,7 @@ import {
   severidadDelAgrupadorFaltante,
   casillaDelAgrupador,
   subledgerDeltaCheck,
+  inventorySubledgerBox,
   severityOfMissingAccrual,
   prepaidAmortizedCheck,
   yearMonthsSealedBox,
@@ -22,6 +23,7 @@ import {
   esCodigoDeCierre,
   explainCloseCheck,
 } from '../../../src/services/accounting/close-explain.js';
+import type { InventoryReconciliation } from '../../../src/services/inventory/reconcile.js';
 import { ValidationError } from '../../../src/utils/errors.js';
 
 // ============================================================
@@ -236,6 +238,67 @@ describe('el remedio de la casilla del agrupador', () => {
     expect(CLOSE_CHECK_ITEMS['sat-agrupador-missing']).toBe(
       'Accounts with movement have their SAT grouping code'
     );
+  });
+});
+
+describe('inventorySubledgerBox (MNE-001-1214, #1464)', () => {
+  const agrees: InventoryReconciliation = {
+    as_of: '2026-03-31', applies: true,
+    accounts: [{ account: '1140', name: 'Inventarios', control: '1650.00', subledger: '1650.00', difference: '0.00' }],
+    control: '1650.00', subledger: '1650.00', difference: '0.00', balanced: true,
+    causes: [], causes_omitted: 0, waiting: [], uncosted: [], stale_items: [],
+  };
+  const cause = (n: number) => ({ cause: 'entry' as const, account: '1140', reference: `JE-${n}`, date: '2026-03-25', amount: '5.00', description: null });
+  const caseH: InventoryReconciliation = {
+    ...agrees, accounts: [{ ...agrees.accounts[0], control: '1680.00', difference: '30.00' }],
+    control: '1680.00', difference: '30.00', balanced: false, causes: [1, 2, 3, 4, 5, 6].map(cause),
+  };
+
+  it('both sides equal and nothing pending: green, no detail, and the weight of its key', () => {
+    const c = inventorySubledgerBox(agrees, 'block');
+    expect(c).toMatchObject({ codigo: 'inventory-subledger-delta', item: CLOSE_CHECK_ITEMS['inventory-subledger-delta'], is_complete: true, severity: 'blocking' });
+    expect(c.details).toBeUndefined();
+  });
+
+  it('case H: 30.00 blocks by default and on any odd value, and warns on the literal warn', () => {
+    expect([['block'], ['Warn'], ['']].map(([v]) => inventorySubledgerBox(caseH, v).severity)).toEqual(['blocking', 'blocking', 'blocking']);
+    expect(inventorySubledgerBox(caseH, 'warn')).toMatchObject({ is_complete: false, severity: 'warning' });
+    const { details } = inventorySubledgerBox(caseH, 'block');
+    expect(details).toContain('1140: control 1680.00 vs subledger 1650.00 · delta 30.00 (inventory reconcile --as-of 2026-03-31 lists the causes)');
+    expect(details).toContain('JE-5');
+    expect(details).not.toContain('JE-6');
+    expect(details).toContain('(+1)');
+  });
+
+  it('two accounts whose differences cancel are each named, and red', () => {
+    const c = inventorySubledgerBox({
+      ...agrees, balanced: false,
+      accounts: [{ ...agrees.accounts[0], difference: '30.00' }, { ...agrees.accounts[0], account: '1141', difference: '-30.00' }],
+    }, 'block');
+    expect(c.is_complete).toBe(false);
+    expect(c.details).toMatch(/1140: .*delta 30\.00; 1141: .*delta -30\.00/);
+  });
+
+  it('green still names the re-costing drafts, the uncosted sales and the items apart from their movements, and no other draft', () => {
+    const c = inventorySubledgerBox({
+      ...agrees,
+      waiting: [
+        { draft: 'd1', proposes: 'recost', item: 'SODA', date: '2026-04-01', amount: '40.00' },
+        { draft: 'd2', proposes: 'count', item: 'CUP', date: '2026-03-31', amount: '11.00' },
+      ],
+      uncosted: [{ item: 'BARE', invoice: 'INV-7', date: '2026-03-10', quantity: '5.0000' }],
+      stale_items: [{ item: 'OLD', quantity: '1', value: '2.00', movements_quantity: '1', movements_value: '1.00' }],
+    }, 'block');
+    expect(c.is_complete).toBe(true);
+    expect(c.details).toBe(
+      '1 re-costing draft(s) not reviewed: SODA 40.00 dated 2026-04-01 (mnemosine review); ' +
+      '1 sale(s) with no cost yet: INV-7 BARE x 5.0000; 1 item(s) whose totals are not those of their movements: OLD'
+    );
+  });
+
+  it('its remedy is the command that names the entries', () => {
+    expect(esCodigoDeCierre('inventory-subledger-delta')).toBe(true);
+    expect(REMEDIO_DE['inventory-subledger-delta']).toMatch(/^mnemosine inventory reconcile --as-of/);
   });
 });
 

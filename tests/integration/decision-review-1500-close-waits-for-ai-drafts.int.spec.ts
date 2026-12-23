@@ -97,7 +97,7 @@ describe('a pending AI draft dated in March 2027 holds March open on every door'
     const r = await pedir(server, 'POST', `/v1/fiscal-periods/${march}/soft-close`, {});
     expect(r.status).toBe(422);
     const message = messageOf(r.body);
-    expect(message).toMatch(/1 AI draft\(s\) dated inside this period are still pending review/);
+    expect(message).toMatch(/^No se puede cerrar el periodo: 1 borrador de la IA con fecha de este periodo sigue en revisión/);
     expect(message).toContain(draft);
     expect(message).not.toContain(aprilDraft);
     expect(await statusOf(march)).toBe('open');
@@ -123,7 +123,7 @@ describe('a pending AI draft dated in March 2027 holds March open on every door'
     const r = await pedir(server, 'POST', `/v1/fiscal-periods/${march}/hard-close`, {});
     expect(r.status).toBe(422);
     const message = messageOf(r.body);
-    expect(message).toMatch(/1 AI draft\(s\) dated inside this period are still pending review/);
+    expect(message).toMatch(/^No se puede cerrar el periodo: 1 borrador de la IA con fecha de este periodo sigue en revisión/);
     expect(message).toContain(draft);
     expect(await statusOf(march)).toBe('soft_close');
   });

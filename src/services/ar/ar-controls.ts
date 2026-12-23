@@ -1,8 +1,14 @@
 import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
-import { AccountingError } from '../../utils/errors.js';
-import type { TranslationKey } from '../../i18n/index.js';
-import { queryAccountBalance, queryEntryMovementsOnAccount } from '../reporting/report-service.js';
+import { AccountingError, textIn, type KeyedText } from '../../utils/errors.js';
+import type { Language, MessageParams, TranslationKey } from '../../i18n/index.js';
+import {
+  queryAccountBalance,
+  queryAccumulatedBalances,
+  queryEntryMovementsOnAccount,
+} from '../reporting/report-service.js';
+import { NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql, voidedAfterSql } from './customer-service.js';
+import { zoneForEntity } from '../policy/today.js';
 import { cashOnAccountSql } from '../payments/cash-on-account.js';
 import { minorUnitDecimalsSql } from '../fx/conversion.js';
 import {
@@ -27,9 +33,16 @@ import {
 //
 // `runArChecks` — la batería nombrada que `close --check` consumirá: cada
 // diagnóstico es una sonda SQL con nivel (blocking/warning), conteo y
-// muestra. HOY, no as-of: reconstruir el pasado es la limitación declarada
-// del aged receivables y mentir aquí con la misma limitación sin decirlo
-// sería peor que no ofrecer la fecha.
+// muestra. Lee HOY: una batería de diagnóstico pregunta por el estado vivo.
+//
+// MNE-001-650 (#596): `arReconcile` takes a date and reads BOTH sides at the
+// end of it. The control is the ledger cut at that day; the subledger is what
+// each invoice owed that day (`amountDueAsOfSql`, the aging's definition,
+// MNE-001-648) less the notes issued by then and not yet applied by then.
+// Pairing a ledger cut with today's balances would invent a delta for every
+// document settled after the cut; pairing today's ledger with a past period
+// is what made the close of a month read today. Without a date it is today,
+// as before (`balance_basis: 'current'`).
 // ============================================================
 
 /** Facturas cuyo saldo vive en el auxiliar. Espejo de OPEN_INVOICE_STATUSES. */
@@ -62,9 +75,73 @@ export interface ArReconcileResult {
   delta: string;
   balanced: boolean;
   manual_entries: { entry_number: string; entry_date: Date; description: string | null; amount: string }[];
+  /** The day both sides were read at (YYYY-MM-DD), or null: today, as maintained (MNE-001-650). */
+  as_of: string | null;
+  /** Which balances the subledger carries: those of `as_of`, or the maintained ones of today. */
+  balance_basis: 'as_of_date' | 'current';
 }
 
-export async function arReconcile(entityId: string): Promise<ArReconcileResult> {
+export interface ArReconcileOptions {
+  /** YYYY-MM-DD: read the control and the subledger at the end of this day (MNE-001-650). */
+  asOf?: string;
+}
+
+/**
+ * The open invoices at the end of `$2`, per currency, at book value: the
+ * documents the dated aging lists (`queryAgedReceivableRows` with
+ * `reconstruct`) by the same three expressions, so the two read one set.
+ * A function, not a constant: the report layer imports this module's
+ * neighbours, so its expressions are not there yet when this one loads.
+ */
+const datedOpenInvoicesSql = (): string => `
+  SELECT i.currency_code AS currency,
+         (i.currency_code IS NULL OR i.currency_code = le.functional_currency) AS functional,
+         SUM(d.amount_due)::text AS foreign,
+         SUM(${bookAmountDueSql('i', '$1', 'd.amount_due')})::text AS book
+    FROM invoices i
+    JOIN legal_entities le ON le.id = i.entity_id
+    CROSS JOIN LATERAL (SELECT ${amountDueAsOfSql('$2', '$4')} AS amount_due OFFSET 0) d
+   WHERE i.entity_id = $1 AND i.invoice_date <= $2::date
+     AND (i.status <> ALL($3::text[]) OR (i.status = 'void' AND ${voidedAfterSql('$2')}))
+     AND d.amount_due > 0
+   GROUP BY 1, 2
+   ORDER BY 1`;
+
+/**
+ * The credit notes unapplied at the end of `$2`: issued on or before it (the
+ * note's entry carries its `credit_date`), less what had been applied by then.
+ * An application undone by then no longer counts (`unapplied_on`, 414).
+ * It keeps its start as an instant (`created_at`), cut to the day on the
+ * entity's calendar (`$3`), the reading `amountDueAsOfSql` gives the invoice
+ * it lowered: the note and its invoice move on the same day. A note voided
+ * after `$2` still stood that day (MNE-001-1220), by the day of its entry's
+ * mirror (`voidedAfterSql`), so a month already closed does not move.
+ */
+const datedUnappliedNotesSql = (): string => `
+  SELECT cn.currency_code AS currency,
+         (cn.currency_code = le.functional_currency) AS functional,
+         SUM(n.unapplied)::text AS foreign,
+         SUM(CASE WHEN cn.currency_code = le.functional_currency OR i.id IS NULL
+                  THEN n.unapplied
+                  ELSE ROUND(n.unapplied * i.exchange_rate,
+                             ${minorUnitDecimalsSql('le.functional_currency')}) END)::text AS book
+    FROM credit_notes cn
+    JOIN legal_entities le ON le.id = cn.entity_id
+    LEFT JOIN invoices i ON i.id = cn.invoice_id AND i.entity_id = cn.entity_id
+    CROSS JOIN LATERAL (
+      SELECT cn.total_amount - COALESCE((
+        SELECT SUM(cna.amount_applied) FROM credit_note_applications cna
+         WHERE cna.credit_note_id = cn.id AND (cna.created_at AT TIME ZONE $3::text)::date <= $2::date
+           AND (cna.unapplied_on IS NULL OR cna.unapplied_on > $2::date)
+      ), 0) AS unapplied OFFSET 0) n
+   WHERE cn.entity_id = $1 AND cn.credit_date <= $2::date
+     AND (cn.status IN ('issued', 'applied') OR (cn.status = 'void' AND ${voidedAfterSql('$2', 'cn')}))
+     AND n.unapplied > 0
+   GROUP BY 1, 2
+   ORDER BY 1`;
+
+export async function arReconcile(entityId: string, opts: ArReconcileOptions = {}): Promise<ArReconcileResult> {
+  const asOf = opts.asOf;
   const rol = await query<{ account_id: string; code: string; name: string }>(
     `SELECT ar.account_id, a.code, a.name
        FROM account_roles ar JOIN accounts a ON a.id = ar.account_id
@@ -72,21 +149,31 @@ export async function arReconcile(entityId: string): Promise<ArReconcileResult> 
     [entityId]
   );
   if (rol.rows.length === 0) {
-    throw new AccountingError(
-      'MISSING_ROLE_ACCOUNT',
-      `No hay cuenta mapeada al rol "cxc" en esta entidad: sin control no hay qué conciliar. ` +
-        `Siembra la contabilidad con: mnemosine init --section identity`
-    );
+    throw new AccountingError('MISSING_ROLE_ACCOUNT', { key: 'error.MISSING_ROLE_ACCOUNT.ar_control' });
   }
   const cuenta = rol.rows[0];
 
   // The control balance comes from the report layer (T14 · #101): the same
-  // ledger sum the trial balance publishes, not a private copy of it.
-  const controlBal = await queryAccountBalance(entityId, cuenta.account_id);
+  // ledger sum the trial balance publishes, not a private copy of it. With a
+  // date, cut at the end of it, every posted entry up to it counting.
+  const controlBal =
+    asOf === undefined
+      ? await queryAccountBalance(entityId, cuenta.account_id)
+      : new Decimal(
+          (await queryAccumulatedBalances(
+            entityId,
+            { date: asOf, inclusive: true },
+            { ignoreClosingPolicy: true, accountId: cuenta.account_id }
+          ))[0]?.balance ?? '0'
+        );
+  const zone = asOf === undefined ? null : await zoneForEntity(entityId);
 
   // MNE-001-112: in the functional currency, per currency. A foreign invoice
   // weighs its book value, amount_due at the rate it was posted at.
-  const abiertas = await query<{ currency: string | null; functional: boolean; foreign: string; book: string }>(
+  type PerCurrency = { currency: string | null; functional: boolean; foreign: string; book: string };
+  const abiertas = asOf !== undefined
+    ? await query<PerCurrency>(datedOpenInvoicesSql(), [entityId, asOf, [...NEVER_RECEIVABLE_STATUSES], zone])
+    : await query<PerCurrency>(
     `SELECT i.currency_code AS currency,
             (i.currency_code IS NULL OR i.currency_code = le.functional_currency) AS functional,
             SUM(i.amount_due)::text AS foreign,
@@ -107,7 +194,9 @@ export async function arReconcile(entityId: string): Promise<ArReconcileResult> 
   // issuing one is still refused (FX_CREDIT_NOTE_NOT_WIRED; one on its invoice
   // posts at that rate since MNE-001-955 part 2), so only a note issued before
   // that refusal can be here, and it was posted at face.
-  const notas = await query<{ currency: string; functional: boolean; foreign: string; book: string }>(
+  const notas = asOf !== undefined
+    ? await query<PerCurrency & { currency: string }>(datedUnappliedNotesSql(), [entityId, asOf, zone])
+    : await query<PerCurrency & { currency: string }>(
     `SELECT cn.currency_code AS currency,
             (cn.currency_code = le.functional_currency) AS functional,
             SUM(cn.total_amount - cn.amount_applied)::text AS foreign,
@@ -124,7 +213,7 @@ export async function arReconcile(entityId: string): Promise<ArReconcileResult> 
     [entityId]
   );
 
-  const revaluation = await revaluationOnAccount(entityId, cuenta.account_id);
+  const revaluation = await revaluationOnAccount(entityId, cuenta.account_id, asOf);
 
   const auxiliar = abiertas.rows.reduce((sum, row) => sum.plus(row.book), new Decimal(0));
   const porAplicar = notas.rows.reduce((sum, row) => sum.plus(row.book), new Decimal(0));
@@ -143,6 +232,7 @@ export async function arReconcile(entityId: string): Promise<ArReconcileResult> 
   // manual too.
   const manuales = await queryEntryMovementsOnAccount(entityId, cuenta.account_id, {
     excludeSourceTypes: NOT_MANUAL_SOURCE_TYPES,
+    ...(asOf !== undefined ? { asOf } : {}),
     order: 'newest',
     limit: 50,
   });
@@ -176,6 +266,8 @@ export async function arReconcile(entityId: string): Promise<ArReconcileResult> 
       description: m.description,
       amount: new Decimal(m.amount).toFixed(2),
     })),
+    as_of: asOf ?? null,
+    balance_basis: asOf === undefined ? 'current' : 'as_of_date',
   };
 }
 
@@ -185,25 +277,45 @@ export interface ArCheckResult {
   name: string;
   level: ArCheckLevel;
   count: number;
+  /** The English of `detailKey`; the edge renders the check in the reader's language with `arCheckIn` (MNE-001-732). */
   detail: string;
-  /** When set, the edge renders the detail from the catalog; `detail` is its English source (MNE-001-530). */
-  detailKey?: TranslationKey;
-  sample: string[];
+  detailKey: TranslationKey;
+  detailParams?: MessageParams;
+  /** Up to five of what it found: figures and folios as they are, or a key when the line has words. */
+  sample: (string | KeyedText)[];
 }
+
+/** The check as a reader of `language` sees it: its texts, and no key. */
+export function arCheckIn(
+  r: ArCheckResult,
+  language: Language
+): Pick<ArCheckResult, 'name' | 'level' | 'count' | 'detail'> & { sample: string[] } {
+  return {
+    name: r.name,
+    level: r.level,
+    count: r.count,
+    detail: textIn({ key: r.detailKey, params: r.detailParams }, language),
+    sample: r.sample.map((line) => textIn(line, language)),
+  };
+}
+
+/** What a probe answers; its name and level are the probe's own. */
+type ProbeFinding = Pick<ArCheckResult, 'count' | 'detailKey' | 'detailParams' | 'sample'>;
 
 interface Sonda {
   name: string;
   /** El nivel cuando encuentra algo; 'clean' cuando no. */
   severity: 'blocking' | 'warning';
+  /** What it looks for, for whoever reads this file: no surface prints it. */
   descripcion: string;
-  correr: (entityId: string) => Promise<{ count: number; detail: string; detailKey?: TranslationKey; sample: string[] }>;
+  correr: (entityId: string) => Promise<ProbeFinding>;
 }
 
 const cuenta = async (
   sql: string,
   params: unknown[],
-  formato: (r: Record<string, unknown>) => string
-): Promise<{ count: number; sample: string[] }> => {
+  formato: (r: Record<string, unknown>) => string | KeyedText
+): Promise<Pick<ProbeFinding, 'count' | 'sample'>> => {
   const r = await query<Record<string, unknown> & { total: number }>(sql, params);
   return { count: r.rows[0]?.total ?? 0, sample: r.rows.slice(0, 5).map(formato) };
 };
@@ -212,18 +324,15 @@ const SONDAS: Sonda[] = [
   {
     name: 'subledger-delta',
     severity: 'blocking',
-    descripcion: 'auxiliar (facturas abiertas − notas por aplicar) vs cuenta de control',
-    correr: async (entityId) => {
+    descripcion: 'subledger (open invoices − unapplied credit notes) vs the control account',
+    correr: async (entityId): Promise<ProbeFinding> => {
       const r = await arReconcile(entityId);
       return r.balanced
-        ? { count: 0, detail: `cuadra en ${r.control_balance}`, sample: [] }
+        ? { count: 0, detailKey: 'ar.check.subledger_delta.none', detailParams: { balance: r.control_balance }, sample: [] }
         : {
             count: 1,
-            detail:
-              `control ${r.control_balance} vs auxiliar neto ${r.subledger_net} · delta ${r.delta}` +
-              (r.manual_entries.length
-                ? ` · ${r.manual_entries.length} asiento(s) manual(es) sobre el control`
-                : ''),
+            detailKey: 'ar.check.subledger_delta.found',
+            detailParams: { control: r.control_balance, net: r.subledger_net, delta: r.delta, manual: r.manual_entries.length },
             sample: r.manual_entries.slice(0, 5).map((m) => `${m.entry_number} ${m.amount}`),
           };
     },
@@ -231,22 +340,22 @@ const SONDAS: Sonda[] = [
   {
     name: 'negative-balance',
     severity: 'blocking',
-    descripcion: 'facturas con saldo o cobrado negativo',
+    descripcion: 'invoices with a negative amount due or paid',
     correr: async (entityId) => {
       const { count, sample } = await cuenta(
         `SELECT invoice_number, amount_due::text, COUNT(*) OVER()::int AS total
            FROM invoices WHERE entity_id = $1 AND (amount_due < 0 OR amount_paid < 0)
           ORDER BY invoice_number LIMIT 5`,
         [entityId],
-        (r) => `${String(r.invoice_number)} debe ${String(r.amount_due)}`
+        (r) => ({ key: 'ar.check.sample.owes', params: { invoice: String(r.invoice_number), amount: String(r.amount_due) } })
       );
-      return { count, detail: count ? 'sobre-aplicación o corrección a medias' : 'ninguna', sample };
+      return { count, detailKey: count ? 'ar.check.negative_balance.found' : 'ar.check.none', sample };
     },
   },
   {
     name: 'over-application',
     severity: 'blocking',
-    descripcion: 'aplicado vivo (cobros + notas) mayor al total de la factura',
+    descripcion: 'live applications (receipts + credit notes) above the total of the invoice',
     correr: async (entityId) => {
       const { count, sample } = await cuenta(
         `SELECT i.invoice_number, i.total_amount::text,
@@ -257,14 +366,17 @@ const SONDAS: Sonda[] = [
                                 FROM payment_allocations
                                WHERE invoice_id = i.id AND unapplied_at IS NULL) pa ON true
            LEFT JOIN LATERAL (SELECT SUM(amount_applied) AS s FROM credit_note_applications
-                               WHERE invoice_id = i.id) cna ON true
+                               WHERE invoice_id = i.id AND unapplied_on IS NULL) cna ON true
           WHERE i.entity_id = $1
             AND COALESCE(pa.s,0) + COALESCE(cna.s,0) > i.total_amount + 0.005
           ORDER BY i.invoice_number LIMIT 5`,
         [entityId],
-        (r) => `${String(r.invoice_number)}: ${String(r.aplicado)} sobre ${String(r.total_amount)}`
+        (r) => ({
+          key: 'ar.check.sample.over_applied',
+          params: { invoice: String(r.invoice_number), applied: String(r.aplicado), total: String(r.total_amount) },
+        })
       );
-      return { count, detail: count ? 'el auxiliar promete más de lo facturado' : 'ninguna', sample };
+      return { count, detailKey: count ? 'ar.check.over_application.found' : 'ar.check.none', sample };
     },
   },
   {
@@ -274,7 +386,7 @@ const SONDAS: Sonda[] = [
     // receipt's row, `receipt allocation close` (MNE-001-605).
     name: 'orphan-application',
     severity: 'blocking',
-    descripcion: 'aplicaciones vivas de cobros anulados o reversados',
+    descripcion: 'live allocations of voided or reversed receipts',
     correr: async (entityId) => {
       const { count, sample } = await cuenta(
         `SELECT cp.payment_number, i.invoice_number, cp.status,
@@ -289,16 +401,7 @@ const SONDAS: Sonda[] = [
         (r) =>
           `${String(r.payment_number)} (${String(r.status)}) → ${String(r.invoice_number)} ${String(r.amount)}`
       );
-      return count
-        ? {
-            count, sample, detailKey: 'ar.check.orphan_application.found',
-            detail:
-              "a dead receipt's allocation still counts as collected, so its invoice's next collection releases none of its IVA. " +
-              "On a reversed receipt the reversal already reopened the invoice and mirrored its entries, so only the row's close is missing: " +
-              'close it with `receipt allocation close <receipt> --invoice <invoice> --reason "<why>"`, which posts nothing, ' +
-              'before collecting that invoice again. On a void or failed receipt, report it',
-          }
-        : { count, sample, detailKey: 'ar.check.orphan_application.none', detail: 'none' };
+      return { count, detailKey: count ? 'ar.check.orphan_application.found' : 'ar.check.orphan_application.none', sample };
     },
   },
   {
@@ -325,18 +428,17 @@ const SONDAS: Sonda[] = [
           `${String(r.payment_number)} (${String(r.receipt_customer)}) → ` +
           `${String(r.invoice_number)} (${String(r.invoice_customer)})`
       );
-      return count
-        ? {
-            count, sample, detailKey: 'ar.check.cross_party_application.found',
-            detail: "a customer's cash settles another customer's invoice: review it; nothing is blocked",
-          }
-        : { count, sample, detailKey: 'ar.check.cross_party_application.none', detail: 'none' };
+      return {
+        count,
+        detailKey: count ? 'ar.check.cross_party_application.found' : 'ar.check.cross_party_application.none',
+        sample,
+      };
     },
   },
   {
     name: 'duplicate-invoice',
     severity: 'warning',
-    descripcion: 'mismo cliente, mismo importe y misma fecha, más de una vez',
+    descripcion: 'same customer, same amount and same date, more than once',
     correr: async (entityId) => {
       // NOTE: the count is the window total over the duplicate groups, not the
       // length of the LIMIT 5 sample: forty double captures used to be
@@ -355,7 +457,7 @@ const SONDAS: Sonda[] = [
       );
       return {
         count,
-        detail: count ? 'candidatas a captura doble — revisar, no borrar' : 'ninguna',
+        detailKey: count ? 'ar.check.duplicate_invoice.found' : 'ar.check.none',
         sample,
       };
     },
@@ -363,7 +465,7 @@ const SONDAS: Sonda[] = [
   {
     name: 'stale-unapplied-cash',
     severity: 'warning',
-    descripcion: 'cobros con saldo a cuenta sin aplicar por más de 30 días',
+    descripcion: 'receipts with cash on account unapplied for more than 30 days',
     correr: async (entityId) => {
       const { count, sample } = await cuenta(
         `SELECT cp.payment_number, ${cashOnAccountSql('cp')}::text AS remanente,
@@ -374,11 +476,11 @@ const SONDAS: Sonda[] = [
             AND cp.payment_date < NOW() - INTERVAL '30 days'
           ORDER BY cp.payment_date LIMIT 5`,
         [entityId],
-        (r) => `${String(r.payment_number)}: ${String(r.remanente)} a cuenta`
+        (r) => ({ key: 'ar.check.sample.on_account', params: { receipt: String(r.payment_number), amount: String(r.remanente) } })
       );
       return {
         count,
-        detail: count ? 'dinero del cliente sin encontrar su factura' : 'ninguno',
+        detailKey: count ? 'ar.check.stale_unapplied_cash.found' : 'ar.check.stale_unapplied_cash.none',
         sample,
       };
     },
@@ -386,7 +488,7 @@ const SONDAS: Sonda[] = [
   {
     name: 'missing-uuid',
     severity: 'warning',
-    descripcion: 'facturas emitidas sin UUID fiscal (Anexo 24)',
+    descripcion: 'issued invoices without a fiscal UUID (Anexo 24)',
     correr: async (entityId) => {
       const { count, sample } = await cuenta(
         `SELECT invoice_number, COUNT(*) OVER()::int AS total
@@ -399,9 +501,7 @@ const SONDAS: Sonda[] = [
       );
       return {
         count,
-        detail: count
-          ? 'emitidas sin timbrar: la contabilidad electrónica pide el UUID'
-          : 'ninguna',
+        detailKey: count ? 'ar.check.missing_uuid.found' : 'ar.check.none',
         sample,
       };
     },
@@ -409,7 +509,7 @@ const SONDAS: Sonda[] = [
   {
     name: 'cancelled-cfdi-open',
     severity: 'blocking',
-    descripcion: 'CFDI cancelado ante el SAT con saldo abierto en el auxiliar',
+    descripcion: 'CFDI cancelled before the SAT with an open balance in the subledger',
     correr: async (entityId) => {
       const { count, sample } = await cuenta(
         `SELECT invoice_number, amount_due::text, COUNT(*) OVER()::int AS total
@@ -417,11 +517,11 @@ const SONDAS: Sonda[] = [
           WHERE entity_id = $1 AND cfdi_status = 'cancelled' AND amount_due > 0
           ORDER BY invoice_number LIMIT 5`,
         [entityId],
-        (r) => `${String(r.invoice_number)} debe ${String(r.amount_due)}`
+        (r) => ({ key: 'ar.check.sample.owes', params: { invoice: String(r.invoice_number), amount: String(r.amount_due) } })
       );
       return {
         count,
-        detail: count ? 'se cobra un comprobante que fiscalmente ya no existe' : 'ninguna',
+        detailKey: count ? 'ar.check.cancelled_cfdi_open.found' : 'ar.check.none',
         sample,
       };
     },
@@ -429,7 +529,7 @@ const SONDAS: Sonda[] = [
   {
     name: 'stamped-without-entry',
     severity: 'blocking',
-    descripcion: 'CFDI timbrado sin asiento en el mayor',
+    descripcion: 'stamped CFDI without an entry in the ledger',
     correr: async (entityId) => {
       const { count, sample } = await cuenta(
         `SELECT invoice_number, COUNT(*) OVER()::int AS total
@@ -441,7 +541,7 @@ const SONDAS: Sonda[] = [
       );
       return {
         count,
-        detail: count ? 'existe ante el SAT y no en el mayor: el peor de los huecos' : 'ninguna',
+        detailKey: count ? 'ar.check.stamped_without_entry.found' : 'ar.check.none',
         sample,
       };
     },
@@ -463,10 +563,10 @@ export async function runArChecks(
   const pedidos = opts.checks?.length ? opts.checks : AR_CHECK_NAMES;
   const desconocidos = pedidos.filter((p) => !AR_CHECK_NAMES.includes(p));
   if (desconocidos.length > 0) {
-    throw new AccountingError(
-      'UNKNOWN_CHECK',
-      `Diagnóstico(s) desconocido(s): ${desconocidos.join(', ')}. Los que existen: ${AR_CHECK_NAMES.join(', ')}.`
-    );
+    throw new AccountingError('UNKNOWN_CHECK', {
+      key: 'ar.check.unknown',
+      params: { unknown: desconocidos.join(', '), known: AR_CHECK_NAMES.join(', ') },
+    });
   }
 
   const results: ArCheckResult[] = [];
@@ -477,8 +577,9 @@ export async function runArChecks(
       name: sonda.name,
       level: r.count > 0 ? sonda.severity : 'clean',
       count: r.count,
-      detail: r.detail,
-      ...(r.detailKey ? { detailKey: r.detailKey } : {}),
+      detail: textIn({ key: r.detailKey, params: r.detailParams }, 'en'),
+      detailKey: r.detailKey,
+      ...(r.detailParams ? { detailParams: r.detailParams } : {}),
       sample: r.sample,
     });
   }

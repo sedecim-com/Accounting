@@ -128,8 +128,7 @@ async function gastoUsd(
   return { billId, numero: `BILL-USD-${marca}`, total, entryId };
 }
 
-// `exchange_rates` es GLOBAL —sin tenant_id ni entity_id—, así que la comparte
-// toda la corrida, y este archivo escribe tipos de cambio.
+// `exchange_rates` la comparte toda la corrida, y este archivo escribe tipos de cambio.
 // Se apunta cómo estaba y se devuelve igual: lo que un archivo deja sembrado en
 // una tabla global hace fallar a OTRO, en OTRA corrida, por un motivo que no es
 // suyo. El porqué entero, en helpers/catalogos-globales.ts.
@@ -221,7 +220,7 @@ describe('la conversión no se afirma: se verifica', () => {
         },
         { account_id: f.roles.cxc, debit_amount: null, credit_amount: '100.0000', description: 'x' },
       ])
-    ).rejects.toThrow(/foreign_debit o foreign_credit/);
+    ).rejects.toThrow(/foreign_debit or foreign_credit/);
 
     await expect(
       asiento([
@@ -874,7 +873,7 @@ describe('la resolución del tipo falla cerrado', () => {
         },
         f.userId
       )
-    ).rejects.toThrow(/decimales/);
+    ).rejects.toThrow(/decimals/);
   });
 });
 
@@ -918,7 +917,7 @@ describe('el espejo espeja el origen', () => {
 // 6 · LA TABLA GLOBAL: LO QUE CONVIVE Y LO QUE SE PISA
 // ============================================================
 
-describe('exchange_rates es global: la frontera es de PERMISOS, no de filas', () => {
+describe('exchange_rates: what a firm recorded, another firm records again for itself', () => {
   const par = exigirPar('CAD/MXN');
   const fecha = '2026-09-11';
 
@@ -929,28 +928,11 @@ describe('exchange_rates es global: la frontera es de PERMISOS, no de filas', ()
     ).rejects.toThrow(ConflictError);
   });
 
-  it('FUGA DOCUMENTADA: un usuario de OTRO inquilino fija el «dof» de una fecha y el nuestro queda bloqueado', async () => {
-    // exchange_rates no tiene tenant_id (por diseño: el DOF es un hecho del
-    // mundo) y fijarTipo no valida permisos por sí mismo — la cota vive en
-    // la superficie (`fx rate set` declara escritura, agente ✗). Esta prueba
-    // FIJA el comportamiento actual del código: el inquilino B escribe la
-    // fila global de una fecha futura y, por el UNIQUE de la 057, el
-    // inquilino A ya NO puede capturar el número verdadero — sólo `fx rate
-    // correct` (fase 3) podrá enmendarlo. Ver el informe R4: para 'dof' es
-    // el diseño asumido; para source='manual' es una fuga real de criterio
-    // entre despachos.
-    await fijarTipo({
-      par: exigirPar('USD/MXN'), fecha: '2026-09-14', tasa: '99.0000',
-      fuente: 'dof', creadoPor: B.userId,
-    });
-    await expect(
-      fijarTipo({
-        par: exigirPar('USD/MXN'), fecha: '2026-09-14', tasa: '18.9000',
-        fuente: 'dof', creadoPor: f.userId,
-      })
-    ).rejects.toThrow(ConflictError);
+  it('two firms record the DOF rate of the same day, and the payment of one converts with its own (MNE-001-656)', async () => {
+    const rate = { par: exigirPar('USD/MXN'), fecha: '2026-09-14', fuente: 'dof' as const };
+    await fijarTipo({ ...rate, tasa: '99.0000', creadoPor: B.userId });
+    await fijarTipo({ ...rate, tasa: '18.9000', creadoPor: f.userId });
 
-    // Y la conversión del inquilino A LEE ese 99.0: mismo hecho global.
     const g = await gastoUsd(f, { subtotal: '10.00', iva: '1.60', tasa: '17.00' });
     const r = await recordVendorPayment(
       {
@@ -963,6 +945,6 @@ describe('exchange_rates es global: la frontera es de PERMISOS, no de filas', ()
       },
       f.userId
     );
-    expect(new Decimal(r.diferenciaCambiaria!.tasaPago).equals('99')).toBe(true);
+    expect(new Decimal(r.diferenciaCambiaria!.tasaPago).equals('18.9')).toBe(true);
   });
 });

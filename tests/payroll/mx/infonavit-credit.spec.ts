@@ -182,10 +182,10 @@ describe('a credit in «veces» is a monthly factor of the UMI, two a bimester s
     expect((err as AppError).messageKey?.params).toMatchObject({ key: UMI, date: '2027-01-01' });
   });
 
-  it('before the first row loaded (2024-01-01) it refuses by key, not_yet_in_force', async () => {
+  it('before the first row loaded it refuses by key, naming the day that row starts', async () => {
     const err = await credit('vsm', 15.2, '2023-11-01', '2023-11-15').catch((e: unknown) => e);
     expect((err as AppError).code).toBe('LEGAL_PARAMETER_NOT_IN_FORCE');
-    expect((err as AppError).messageKey?.params).toMatchObject({ key: UMI, gap: 'not_yet_in_force' });
+    expect((err as AppError).messageKey?.params).toMatchObject({ key: UMI, date: '2023-11-01', from: '2024-01-01' });
   });
 
   it('a fixed quota and a percentage never read the UMI: with no UMI row they compute as before', async () => {

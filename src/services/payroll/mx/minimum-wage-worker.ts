@@ -4,7 +4,7 @@ import { MINIMUM_WAGE_ZONES } from '../../../database/enums.js';
 import { AccountingError } from '../../../utils/errors.js';
 import { getPolicy } from '../../policy/policy-service.js';
 import type { PayFrequency } from '../tax-engine/tax-engine.interface.js';
-import { getTaxParameters } from '../tax-engine/tax-tables.js';
+import { findTaxParameters, getTaxParameters } from '../tax-engine/tax-tables.js';
 import { DAYS_PER_MONTH, subsidyDaysInPeriod } from './employment-subsidy.js';
 import { salarioDiarioDesdeSueldoAnual } from './finiquito-math.js';
 import { dailyMinimumWageFor, minimumWageZoneOf, type MinimumWageZone, type ZoneOf } from './minimum-wage-zone.js';
@@ -206,6 +206,75 @@ export function baseForTariff(m: MinimumWageIsr | null, base: Decimal.Value, cou
   return Decimal.max(0, new Decimal(base).minus(minimumLeft)).toNumber();
 }
 
+// ============================================================
+// A LATER RUN OF THE PERIOD CREDITS THE SUBSIDY ART. 96 LEFT UNCREDITED
+// (#1076, MNE-001-1009)
+//
+// A paycheck art. 96 spares withholds nothing, so the subsidy it causes is
+// credited against nothing (above, and paycheck-service.ts). When a bonus or
+// an off-cycle payment of the same period follows, the worker no longer earns
+// only the minimum wage in it, and a later paycheck withholds the tariff of
+// the period's base; it used to withhold all of it, without the subsidy the
+// spared paycheck caused. A fortnight of 4 725.60 and a bonus of 500.00 paid
+// apart withheld 391.45 where one paycheck of 5 225.60 withholds 127.15.
+//
+// The decree of the subsidy (DOF 01-05-2024, second article, first
+// paragraph, quoted in src/ai/docs/payroll.md) applies it against the ISR
+// of the calendar month, not of each paycheck. So a later
+// paycheck of the period credits that subsidy against its ISR, within what
+// the period is still due of it under `employment_subsidy_separate_run`
+// (#430): `recompute_on_combined_income` measures it on the period's
+// combined income, so over the cap nothing is credited (5 825.60 still
+// withholds 456.73); `none_on_separate_paycheck` lets the regular paycheck
+// keep its own. It is credited only up to this paycheck's ISR after its own
+// subsidy, and what is credited is recorded, so a third run takes only what
+// is left. The period then withholds what one paycheck would, whichever run
+// is calculated first. Only under `period_accumulated_base`, the treatment
+// of `separate_payment_isr` that measures the period as a whole.
+// ============================================================
+
+/**
+ * The subsidy caused by the period's paychecks that art. 96 spared, which
+ * this paycheck credits against its ISR.
+ *
+ * @param isr this paycheck's ISR before any subsidy.
+ * @param ownSubsidy the subsidy this paycheck causes, credited first.
+ * @param notWithheld what the spared paychecks caused, and what later
+ *   paychecks of the period already credited of it.
+ * @param causedByOthers the subsidy every other paycheck of the period caused.
+ * @param dueInPeriod the subsidy the period is due on its combined income
+ *   (`recompute_on_combined_income`); null when the paychecks keep their own
+ *   (`none_on_separate_paycheck`).
+ */
+export function subsidyOfSparedPaychecksCredited(args: {
+  isr: Decimal.Value;
+  ownSubsidy: Decimal.Value;
+  notWithheld: { caused: Decimal.Value; credited: Decimal.Value };
+  causedByOthers: Decimal.Value;
+  dueInPeriod: Decimal.Value | null;
+}): Decimal {
+  const left = new Decimal(args.notWithheld.caused).minus(args.notWithheld.credited);
+  // Of what the period is due: the other paychecks that withheld already
+  // took theirs, and so did earlier credits and this paycheck's own subsidy.
+  const due =
+    args.dueInPeriod === null
+      ? left
+      : new Decimal(args.dueInPeriod)
+          .minus(new Decimal(args.causedByOthers).minus(args.notWithheld.caused))
+          .minus(args.notWithheld.credited)
+          .minus(args.ownSubsidy);
+  const isrLeft = new Decimal(args.isr).minus(args.ownSubsidy);
+  return Decimal.max(0, Decimal.min(left, due, isrLeft));
+}
+
+/** The note of the ISR row of a paycheck that credited it: a stored value, in English. */
+export function sparedSubsidyCreditedNote(credited: Decimal.Value): string {
+  return (
+    `credited subsidy ${new Decimal(credited).toFixed(2)} caused by paychecks of the period not withheld (LISR art. 96, ` +
+    'first paragraph): the decree applies it against the ISR of the month'
+  );
+}
+
 /** What the paycheck stores under MINIMUM_WAGE_ISR_DETAIL. `tariffIsr`: what the tariff gives on this paycheck. */
 export function minimumWageIsrDetail(m: MinimumWageIsr, tariffIsr: Decimal.Value): Record<string, string | number | null> {
   return {
@@ -237,6 +306,97 @@ export function minimumWageIsrNote(m: MinimumWageIsr, tariffIsr: Decimal.Value):
       ? 'the minimum wage of the worker is not taxed and the tariff applies to the excess'
       : 'the worker earns the minimum wage and another taxed earning, so the tariff applies to the whole base';
   return `LISR art. 96, first paragraph: ${reading} · ${measure} [${m.policy}]`;
+}
+
+// ============================================================
+// WITHOUT THE CONTRACTUAL WAGE, ART. 96 IS NOT MEASURED, AND THE RECEIPT
+// SAYS SO (#1076, MNE-001-1008)
+//
+// `earnsTheMinimumWage` answers no when `annual_salary` is not recorded:
+// unknown is no, which withholds the tariff and never under-withholds. The
+// paycheck said nothing of it, so a worker who only earns the minimum wage
+// and has no annual salary recorded had the tariff withheld with nothing
+// naming why: a fortnight of 4 725.60 in 2026, 337.05 less 264.30 of subsidy.
+//
+// When the ISR base of the period is within the minimum wage of the period of
+// the worker's zone (the measure of `minimumWageIsr`), the paycheck now
+// records that the exemption was not measured, why, and where the wage is
+// recorded. The figure withheld does not change. Over that minimum nothing is
+// recorded: the default answer of `minimum_wage_isr_exemption` applies the
+// tariff to the whole base whatever the wage. The zone is read only when the
+// base is within some zone's minimum of the period.
+// ============================================================
+
+/** The key of `paychecks.calculation_details` that records it. Persisted, like its reason: never rename them. */
+export const MINIMUM_WAGE_ISR_NOT_MEASURED_DETAIL = 'minimum_wage_isr_not_measured';
+export const MINIMUM_WAGE_ISR_NOT_MEASURED_REASONS = ['annual_salary_missing'] as const;
+
+/**
+ * Where an existing employee's annual salary is recorded today: the REST
+ * route of `updateSalary`, with the compensation history. The terminal has no
+ * leaf for it until MNE-001-939 (`compensation apply`).
+ */
+export function annualSalaryWriter(employeeId: string): string {
+  return `POST /v1/payroll/employees/${employeeId}/compensation`;
+}
+
+/** The measure art. 96 would have been read with, had the wage been recorded. */
+export interface MinimumWageIsrNotMeasured extends MinimumWageEarned {
+  days: Decimal;
+  minimum: Decimal;
+  taxableOfPeriod: Decimal;
+}
+
+/**
+ * Null when the annual salary is recorded (`minimumWageIsr` answers), when
+ * there is no taxed base, or when the base is over the minimum wage of the
+ * period of the worker's zone, or that minimum is not loaded. With no
+ * `tax_parameters` row in force on the payment date it is null as well, not
+ * a refusal: this only explains a figure, and the tariff does not read it.
+ */
+export async function minimumWageIsrNotMeasured(args: {
+  who: MinimumWageContext;
+  frequency: PayFrequency;
+  taxableOfPeriod: Decimal;
+}): Promise<MinimumWageIsrNotMeasured | null> {
+  const { who, taxableOfPeriod } = args;
+  if (who.annualSalary || !taxableOfPeriod.greaterThan(0)) return null;
+  const { params } = await findTaxParameters('MX', Number(who.payDate.slice(0, 4)), who.payDate);
+  if (!params) return null;
+  const within = (zone: MinimumWageZone): (ReturnType<typeof minimumWageOfPeriod> & { daily: string }) | null => {
+    const daily = dailyMinimumWageFor(params, zone);
+    if (daily === undefined) return null;
+    const ofPeriod = minimumWageOfPeriod(daily, args.frequency, who.periodDays);
+    return taxableOfPeriod.lte(ofPeriod.amount) ? { ...ofPeriod, daily } : null;
+  };
+  if (!MINIMUM_WAGE_ZONES.some(within)) return null;
+  const { zone, declaredBy } = await minimumWageZoneOf({ tenantId: who.tenantId, entityId: who.entityId }, who.employeeId);
+  const measure = within(zone);
+  return measure && { zone, declaredBy, daily: measure.daily, days: measure.days, minimum: measure.amount, taxableOfPeriod };
+}
+
+/** What the paycheck stores under MINIMUM_WAGE_ISR_NOT_MEASURED_DETAIL. */
+export function minimumWageIsrNotMeasuredDetail(m: MinimumWageIsrNotMeasured): Record<string, string | number | null> {
+  return {
+    reason: MINIMUM_WAGE_ISR_NOT_MEASURED_REASONS[0],
+    zone: m.zone,
+    zone_declared_by: m.declaredBy,
+    daily_minimum: new Decimal(m.daily).toFixed(2),
+    days: m.days.toNumber(),
+    minimum_of_period: m.minimum.toFixed(2),
+    taxable_of_period: m.taxableOfPeriod.toFixed(2),
+  };
+}
+
+/** The note of the ISR row of `paycheck_taxes`: a stored value, in English. */
+export function minimumWageIsrNotMeasuredNote(m: MinimumWageIsrNotMeasured, employeeId: string): string {
+  return (
+    'LISR art. 96, first paragraph, not measured: the employee has no annual_salary recorded, so whether they earn ' +
+    'only the minimum wage of the area cannot be told and the tariff applies · ' +
+    `ISR base of the period ${m.taxableOfPeriod.toFixed(2)}, minimum wage of the period ${m.minimum.toFixed(2)} ` +
+    `(${m.days.toString()} days at ${new Decimal(m.daily).toFixed(2)}, zone ${m.zone}) · ` +
+    `record it with ${annualSalaryWriter(employeeId)}`
+  );
 }
 
 // ============================================================

@@ -5,6 +5,8 @@ import { query, closeDatabase } from '../../src/database/connection.js';
 import { registerPtuCommand } from '../../src/cli/ptu-command.js';
 import { createJournalEntry } from '../../src/services/accounting/posting.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
+import { proposePtuAtClose } from '../../src/services/accruals/ptu.js';
+import type { AppError } from '../../src/utils/errors.js';
 import { JournalEntryType } from '../../src/types/index.js';
 import { LegalParameterUnavailableError, legalParameterAt } from '../../src/services/jurisdiction/legal-parameters.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
@@ -18,9 +20,10 @@ import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/ten
 // the true-up is 14,600.00, after 120,000.00 it reverses 9,400.00. The draft
 // sits in period 13 against 6117 / 2205 with the three figures and their
 // source in `calculation_metadata`; nothing is posted. The entity and the
-// figures are invented. The `ptu.rate` row is not: it is the one migration 353
-// loads (MNE-001-854), 10 % since 2009-02-04 by the Fifth Comisión Nacional
-// resolution, kept by the Sixth (DOF 18-09-2020). The last case deletes it to
+// figures are invented. The `ptu.rate` rows are not: migration 353 loads the
+// 10 % since 2009-02-04 (MNE-001-854, the Fifth Comisión Nacional resolution,
+// kept by the Sixth, DOF 18-09-2020) and migration 413 the 10 % since
+// 1997-01-01 (MNE-001-1050, the Fourth, DOF 26-12-1996). The last case deletes it to
 // see the refusal, and `apartarCatalogos` gives the table back as it was.
 // ============================================================
 
@@ -30,6 +33,8 @@ let f: Fixture;
 const same = (x: string): string => x;
 const plain = { dim: same, bold: same, cyan: same, red: same, green: same, yellow: same };
 const RATE_FROM = '2009-02-04';
+const FOURTH_FROM = '1997-01-01';
+const FOURTH_RESOLUTION = 'https://dof.gob.mx/nota_detalle.php?codigo=4907063&fecha=26/12/1996';
 const SIXTH_RESOLUTION = 'https://dof.gob.mx/nota_detalle.php?codigo=5600763&fecha=18/09/2020';
 
 interface CliResult { exitCode?: number; out: string; err: string }
@@ -110,20 +115,22 @@ afterAll(async () => {
 });
 
 describe('the ptu.rate row of a migrated base (MNE-001-854)', () => {
-  it('holds 0.1000 from 2009-02-04, with the Sixth resolution as its source', async () => {
+  it('holds 0.1000 from 1997-01-01 (MNE-001-1050) and from 2009-02-04, each with its resolution as its source', async () => {
     const rows = (await query<{ effective_from: string; value: string; unit: string; source_url: string; source_note: string }>(
       `SELECT to_char(effective_from, 'YYYY-MM-DD') AS effective_from, value, unit, source_url, source_note
-         FROM legal_parameters WHERE jurisdiction = 'MX' AND key = 'ptu.rate'`)).rows;
+         FROM legal_parameters WHERE jurisdiction = 'MX' AND key = 'ptu.rate' ORDER BY effective_from`)).rows;
     expect(rows.map((r) => [r.effective_from, r.value, r.unit, r.source_url])).toEqual(
-      [[RATE_FROM, '0.1000', 'rate', SIXTH_RESOLUTION]]);
-    expect(rows[0].source_note).toContain('codigo=5079190&fecha=03/02/2009');
+      [[FOURTH_FROM, '0.1000', 'rate', FOURTH_RESOLUTION], [RATE_FROM, '0.1000', 'rate', SIXTH_RESOLUTION]]);
+    expect(rows[1].source_note).toContain('codigo=5079190&fecha=03/02/2009');
   });
 
-  it('is not in force the day before the Fifth resolution took effect, and is on that day', async () => {
-    const before = await legalParameterAt('MX', 'ptu.rate', '2009-02-03').catch((e: unknown) => e);
+  it('each date reads its own row: the Fourth to 2009-02-03, the Fifth from 2009-02-04, none before 1997', async () => {
+    const from = async (day: string) => (await legalParameterAt('MX', 'ptu.rate', day)).effectiveFrom;
+    expect(await Promise.all(['1997-01-01', '2008-12-31', '2009-02-03', RATE_FROM, '2009-12-31', '2026-12-31'].map(from)))
+      .toEqual([FOURTH_FROM, FOURTH_FROM, FOURTH_FROM, RATE_FROM, RATE_FROM, RATE_FROM]);
+    const before = await legalParameterAt('MX', 'ptu.rate', '1996-12-31').catch((e: unknown) => e);
     expect(before).toBeInstanceOf(LegalParameterUnavailableError);
     expect((before as LegalParameterUnavailableError).gap).toBe('not_yet_in_force');
-    expect(await legalParameterAt('MX', 'ptu.rate', RATE_FROM)).toMatchObject({ value: '0.1000', effectiveFrom: RATE_FROM });
   });
 });
 
@@ -210,7 +217,62 @@ describe('ptu close', () => {
     expect(await ptuEntries(resico)).toEqual([]);
   }, 120_000);
 
-  // Last, because it deletes the migrated row; `apartarCatalogos` restores it.
+  /** A sibling entity whose fiscal year is `year`, with its period 13. */
+  async function entityOfYear(year: number): Promise<Fixture> {
+    const fx = await crearEntidadHermana(f, `MNE-001-1050 · ${year}`);
+    const fiscalYearId = uuidv4();
+    await query(
+      `INSERT INTO fiscal_years (id, entity_id, year_number, start_date, end_date, is_calendar_year, status)
+       VALUES ($1, $2, $3, $4, $5, true, 'open')`, [fiscalYearId, fx.entityId, year, `${year}-01-01`, `${year}-12-31`]);
+    await query(
+      `INSERT INTO fiscal_periods (id, fiscal_year_id, entity_id, period_number, period_name, start_date, end_date, period_type, status)
+       VALUES ($1, $2, $3, 13, 'Year-end adjustments', $4, $4, 'adjustment', 'open')`, [uuidv4(), fiscalYearId, fx.entityId, `${year}-12-31`]);
+    return fx;
+  }
+  const closeOf = (year: number): string[] => close().map((a) => (a === '2026' ? String(year) : a));
+  const figures = {
+    accumulableIncome: '5000000', authorizedDeductions: '3800000', nonDeductibleExemptPay: '94000', source: 'Annual computation',
+  };
+
+  it.each([
+    [2008, FOURTH_FROM, FOURTH_RESOLUTION],
+    [2009, RATE_FROM, SIXTH_RESOLUTION],
+  ])('MNE-001-1050 · the year %i is calculated by the row of %s, and the warning says its base was another law\'s', async (year, from, source) => {
+    const fx = await entityOfYear(year);
+    const r = await cli(closeOf(year), fx);
+    expect(r.exitCode, r.err).toBe(0);
+    expect(rowOf(r)).toMatchObject({ outcome: 'proposed', base: '1106000.0000', ptu: '110600.00' });
+    const [entry] = await ptuEntries(fx);
+    expect(entry.status).toBe('draft');
+    expect(entry.lines[0].meta).toMatchObject({ rate: { value: '0.1000', effective_from: from, source_url: source } });
+    expect(r.out).toContain('PTU-BASE-LAW-BEFORE-2014');
+    const told = await cli(closeOf(year).filter((x) => x !== '--json'), fx);
+    expect(told.err).toContain('LISR 2002 art. 16');
+  }, 180_000);
+
+  it('MNE-001-1050 · 1997, the first year of the Fourth resolution, is calculated; 2014 on has no warning of the earlier law', async () => {
+    const at = async (year: number) => {
+      const fx = await entityOfYear(year);
+      return proposePtuAtClose({ kind: 'entity', tenantId: fx.tenantId, entityId: fx.entityId }, { year, figures, userId: fx.userId, dryRun: true });
+    };
+    expect((await at(1997)).calculation).toMatchObject({ ptu: '110600.00', rate: { effective_from: FOURTH_FROM } });
+    expect((await at(2013)).findings.map((x) => x.code)).toContain('PTU-BASE-LAW-BEFORE-2014');
+    expect((await at(2014)).findings.map((x) => x.code)).not.toContain('PTU-BASE-LAW-BEFORE-2014');
+  }, 180_000);
+
+  it('MNE-001-1050 · 1996 is refused by key, naming the date from which there is a row, and writes nothing', async () => {
+    const fx = await entityOfYear(1996);
+    const e = await proposePtuAtClose({ kind: 'entity', tenantId: fx.tenantId, entityId: fx.entityId }, { year: 1996, figures, userId: fx.userId })
+      .then(() => null, (x: unknown) => x as AppError);
+    expect(e?.code).toBe('LEGAL_PARAMETER_NOT_IN_FORCE');
+    for (const lang of ['en', 'es'] as const) {
+      expect(e?.localized(lang)).toContain('1996-12-31');
+      expect(e?.localized(lang)).toContain('1997-01-01');
+    }
+    expect(await ptuEntries(fx)).toEqual([]);
+  }, 180_000);
+
+  // Last, because it deletes the migrated rows; `apartarCatalogos` restores it.
   it('mutant · without the ptu.rate row the close refuses by key, naming the loader, and writes nothing', async () => {
     const bare = await crearEntidadHermana(f, 'MNE-001-854 · no rate row');
     await withPeriod13(bare);

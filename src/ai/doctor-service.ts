@@ -2,17 +2,27 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { checkSoDViolations } from '../api/rest/middleware/auth.js';
 import { query, withTenant } from '../database/connection.js';
+import {
+  CI_COLLATION, CI_COLLATION_STAND_IN, COLLATION_COLUMNS, readCollation, type CollationRow,
+} from '../database/ci-collation.js';
 import { REQUIRED_BUCKETS } from '../services/payroll/common/payroll-account-mapping-seed.js';
 import { sqlFiscalJurisdiction, sqlKeepsMexicanBooks } from '../services/jurisdiction/jurisdiction.js';
 import { LEGAL_PARAMETER_READERS } from '../services/jurisdiction/legal-parameter-readers.js';
 import { isLegalFigure } from '../services/jurisdiction/legal-parameters.js';
 import { toCalendarDate } from '../utils/calendar-date.js';
+import { LocalFileVault, SecretVaultError, getVault, vaultBackendName } from '../services/vault/index.js';
+import { VaultKeyError, readKeyFile } from '../services/vault/key-file.js';
+import { locateSecret, type SecretLocation } from '../services/vault/local-file.js';
+import { KEY_REFUSAL_KEYS } from '../services/vault/refusal-keys.js';
 import { xmllintVersion } from '../services/sat/anexo24/official-xsd.js';
 import {
   censusWithholdingLayout,
   describeWithholdingPlan,
   needsSync,
 } from '../services/accounting/withholding-accounts.js';
+import { RECEIVED_IEPS_CREDITABLE_ROLE, RECEIVED_IEPS_PENDING_ROLE } from '../services/accounting/ieps-roles.js';
+import { getPolicy } from '../services/policy/policy-service.js';
+import { censusRiskPremiumOfNextPeriod, riskPremiumCommand } from '../services/payroll/mx/risk-premium-of-next-period.js';
 import { config } from '../config/index.js';
 import { isLocalHost, defaultSslMode } from '../database/ssl.js';
 import { DB_PROVIDERS } from '../database/providers.js';
@@ -26,7 +36,7 @@ import {
   detectStrandedMemory,
   digestCoverage,
 } from './memory-service.js';
-import { t } from '../i18n/index.js';
+import { t, type TranslationKey } from '../i18n/index.js';
 
 // ============================================================
 // DOCTOR — health diagnostics
@@ -90,10 +100,13 @@ export interface CheckResult {
  */
 export const CHECK_IDENTITIES = {
   database: { id: 'database-connection', get name(): string { return t('doctor.check.database_connection'); } },
+  textOrder: { id: 'database-text-collation', get name(): string { return t('doctor.check.database_text_collation'); } },
   migrations: { id: 'migrations-applied', get name(): string { return t('doctor.check.migrations_applied'); } },
   entities: { id: 'active-legal-entities', get name(): string { return t('doctor.check.active_legal_entities'); } },
   accountRoles: { id: 'account-roles-seeded', get name(): string { return t('doctor.check.account_roles_seeded'); } },
   withholdingAccounts: { id: 'withholding-roles-follow-layout', get name(): string { return t('doctor.check.withholding_roles_follow_layout'); } },
+  receivedIepsRoles: { id: 'creditable-ieps-can-post', get name(): string { return t('doctor.check.creditable_ieps_can_post'); } },
+  riskPremium: { id: 'risk-premium-of-next-pay-period', get name(): string { return t('doctor.check.risk_premium_of_next_pay_period'); } },
   cliConsistency: { id: 'cli-surface-baseline', get name(): string { return t('doctor.check.cli_surface_baseline'); } },
   connectionTransport: { id: 'database-transport-security', get name(): string { return t('doctor.check.database_transport_security'); } },
   tenantIsolation: { id: 'rls-enforced-on-connection', get name(): string { return t('doctor.check.rls_enforced_on_connection'); } },
@@ -101,6 +114,7 @@ export const CHECK_IDENTITIES = {
   credentials: { id: 'fiscal-credential-expiry', get name(): string { return t('doctor.check.fiscal_credential_expiry'); } },
   modelProvider: { id: 'default-provider-usable', get name(): string { return t('doctor.check.default_provider_usable'); } },
   encryptionKey: { id: 'encryption-key-strength', get name(): string { return t('doctor.check.encryption_key_strength'); } },
+  vaultBackend: { id: 'vault-backend-usable', get name(): string { return t('doctor.check.vault_backend_usable'); } },
   retiredContalinkKey: { id: 'global-contalink-key-unread', get name(): string { return t('doctor.check.global_contalink_key_unread'); } },
   orphanedCapability: { id: 'unreachable-capability', get name(): string { return t('doctor.check.unreachable_capability'); } },
   ledgerIntegrity: { id: 'balances-match-posted-lines', get name(): string { return t('doctor.check.balances_match_posted_lines'); } },
@@ -142,10 +156,13 @@ export async function runDoctor(deps: DoctorDeps = {}): Promise<DoctorReport> {
   checks.push(await checkDatabase());
   // Without a database the remaining checks mean nothing.
   if (checks[0].level !== 'fail') {
+    checks.push(await checkTextOrder());
     checks.push(await checkMigrations(deps));
     checks.push(await checkEntities());
     checks.push(await checkAccountRoles());
     checks.push(await checkWithholdingAccounts());
+    checks.push(await checkReceivedIepsRoles());
+    checks.push(await checkRiskPremiumOfNextPeriod(toCalendarDate(deps.now ?? new Date())));
     checks.push(...(await checkLookupTables()));
     checks.push(await checkLegalParametersInForce(toCalendarDate(deps.now ?? new Date())));
     checks.push(checkOrphanedCapability(deps));
@@ -171,6 +188,7 @@ export async function runDoctor(deps: DoctorDeps = {}): Promise<DoctorReport> {
   }
   checks.push(checkModelProvider(deps.cwd));
   checks.push(checkEncryptionKey());
+  checks.push(await checkVaultBackend(checks[0].level !== 'fail'));
   checks.push(checkRetiredContalinkKey());
   checks.push(checkXsdValidator());
 
@@ -197,6 +215,42 @@ export async function checkDatabase(): Promise<CheckResult> {
   }
 }
 
+/**
+ * MNE-001-786 · whether the database sorts text by the collation a deployment
+ * declares (docs/RUNBOOK.md): en_US.utf8, or its ICU stand-in. It only reads;
+ * the order is fixed when a database is created.
+ *
+ * NOTE: a warning at most. The books are the same in any order; what moves is
+ * a list ordered by text. The stand-in is `ok` and says where it differs: it
+ * is what docker-compose.yml creates, and there is nothing to remedy.
+ */
+export async function checkTextOrder(): Promise<CheckResult> {
+  // The name is not enough: a C library may take LANG=en_US.utf8 and still
+  // compare bytes, as the postgres:15-alpine image is said to do (#984). So the
+  // database is also asked to compare: by byte, «B» goes before «a».
+  const r = await query<CollationRow & { linguistic: boolean }>(
+    `SELECT ${COLLATION_COLUMNS}, 'a' < 'B' AS linguistic
+       FROM pg_database d WHERE d.datname = current_database()`
+  );
+  const { order, name } = readCollation(r.rows[0]);
+  const says = { name, declared: CI_COLLATION, standIn: CI_COLLATION_STAND_IN };
+
+  if (order === 'stand-in') {
+    return { ...CHECK_IDENTITIES.textOrder, level: 'ok', detail: t('doctor.text_order.stand_in', says) };
+  }
+  if (order === 'ci' && r.rows[0].linguistic) {
+    return { ...CHECK_IDENTITIES.textOrder, level: 'ok', detail: t('doctor.text_order.declared', says) };
+  }
+  return {
+    ...CHECK_IDENTITIES.textOrder,
+    level: 'warn',
+    detail: order === 'ci' ? t('doctor.text_order.by_byte', says) : t('doctor.text_order.other', says),
+    fix: t('doctor.text_order.fix', {
+      clause: `TEMPLATE template0 LOCALE_PROVIDER icu ICU_LOCALE '${CI_COLLATION_STAND_IN}'`,
+    }),
+  };
+}
+
 export async function checkMigrations(deps: DoctorDeps): Promise<CheckResult> {
   // Anchored to this module, not to process.cwd(): running the CLI from
   // another directory used to report "missing migrations" that were applied.
@@ -209,7 +263,12 @@ export async function checkMigrations(deps: DoctorDeps): Promise<CheckResult> {
     return { ...CHECK_IDENTITIES.migrations, level: 'warn', detail: t('doctor.migrations.unreadable', { dir }) };
   }
 
-  const applied = await query<{ filename: string }>('SELECT filename FROM public.migrations');
+  // A database nobody has migrated has no table to ask: none is applied. Only
+  // that error means it (undefined_table); any other one is still thrown.
+  const applied = await query<{ filename: string }>('SELECT filename FROM public.migrations').catch((err: unknown) => {
+    if ((err as { code?: string }).code !== '42P01') throw err;
+    return { rows: [] as { filename: string }[] };
+  });
   const appliedSet = new Set(applied.rows.map((r) => r.filename));
   const missing = onDisk.filter((f) => !appliedSet.has(f));
 
@@ -235,11 +294,11 @@ export async function checkEntities(): Promise<CheckResult> {
     return {
       ...CHECK_IDENTITIES.entities,
       level: 'fail',
-      detail: 'no active entities',
-      fix: 'mnemosine init  (or npm run seed for demo data)',
+      detail: t('doctor.entities.none'),
+      fix: t('doctor.entities.none_fix', { init: 'mnemosine init', seed: 'npm run seed' }),
     };
   }
-  return { ...CHECK_IDENTITIES.entities, level: 'ok', detail: `${n} active` };
+  return { ...CHECK_IDENTITIES.entities, level: 'ok', detail: t('doctor.entities.ok', { count: n }) };
 }
 
 
@@ -260,17 +319,17 @@ export async function checkAccountRoles(): Promise<CheckResult> {
      GROUP BY e.id, e.name`
   );
   if (r.rows.length === 0) {
-    return { ...CHECK_IDENTITIES.accountRoles, level: 'ok', detail: 'no active entities to check' };
+    return { ...CHECK_IDENTITIES.accountRoles, level: 'ok', detail: t('doctor.account_roles.no_entities') };
   }
   const sinSembrar = r.rows.filter((x) => parseInt(x.mapeados, 10) === 0);
   if (sinSembrar.length > 0) {
     return {
       ...CHECK_IDENTITIES.accountRoles,
       level: 'fail',
-      detail: `${sinSembrar.length} entity(ies) without account roles: ${sinSembrar
-        .map((x) => x.nombre)
-        .slice(0, 3)
-        .join(', ')} — invoices and bills cannot post`,
+      detail: t('doctor.account_roles.unseeded', {
+        count: sinSembrar.length,
+        list: sinSembrar.map((x) => x.nombre).slice(0, 3).join(', '),
+      }),
       fix: 'mnemosine init --section identity',
     };
   }
@@ -314,11 +373,11 @@ export async function checkAccountRoles(): Promise<CheckResult> {
     return {
       ...CHECK_IDENTITIES.accountRoles,
       level: 'fail',
-      detail:
-        `${incompletas.length} Mexican entity(ies) missing IVA roles: ` +
-        incompletas.map((x) => `${x.nombre} → ${x.faltantes}`).slice(0, 3).join('; ') +
-        ' — cash-basis IVA cannot post without all four',
-      fix: 'mnemosine init --section identity  (re-seeds the roles idempotently)',
+      detail: t('doctor.account_roles.iva_missing', {
+        count: incompletas.length,
+        list: incompletas.map((x) => `${x.nombre} → ${x.faltantes}`).slice(0, 3).join('; '),
+      }),
+      fix: t('doctor.account_roles.iva_fix', { command: 'mnemosine init --section identity' }),
     };
   }
 
@@ -326,7 +385,7 @@ export async function checkAccountRoles(): Promise<CheckResult> {
   return {
     ...CHECK_IDENTITIES.accountRoles,
     level: 'ok',
-    detail: `${total} role(s) mapped across ${r.rows.length} entity(ies)`,
+    detail: t('doctor.account_roles.ok', { roles: total, entities: r.rows.length }),
   };
 }
 
@@ -340,15 +399,99 @@ export async function checkAccountRoles(): Promise<CheckResult> {
 export async function checkWithholdingAccounts(scope: { tenantId?: string } = {}): Promise<CheckResult> {
   const off = (await censusWithholdingLayout(scope)).filter(needsSync);
   if (off.length === 0) {
-    return { ...CHECK_IDENTITIES.withholdingAccounts, level: 'ok', detail: 'withholding roles follow withholding_accounts_layout' };
+    return {
+      ...CHECK_IDENTITIES.withholdingAccounts,
+      level: 'ok',
+      detail: t('doctor.withholding_accounts.ok', { key: 'withholding_accounts_layout' }),
+    };
   }
   return {
     ...CHECK_IDENTITIES.withholdingAccounts,
     level: 'warn',
-    detail:
-      `${off.length} entity(ies) whose withholding roles do not follow withholding_accounts_layout: ` +
-      off.slice(0, 3).map((p) => `${p.entityName} (${describeWithholdingPlan(p).join('; ')})`).join(' · '),
-    fix: 'mnemosine account role sync --entity <entity> --dry-run, then without --dry-run',
+    // NOTE: the plan between parentheses is `describeWithholdingPlan`'s, shared
+    // with `account role sync --dry-run` and the close checklist; it is keyed
+    // with them, in src/services/accounting, not here.
+    detail: t('doctor.withholding_accounts.off', {
+      count: off.length,
+      key: 'withholding_accounts_layout',
+      list: off.slice(0, 3).map((p) => `${p.entityName} (${describeWithholdingPlan(p).join('; ')})`).join(' · '),
+    }),
+    fix: t('doctor.withholding_accounts.fix', { command: 'mnemosine account role sync --entity <entity>' }),
+  };
+}
+
+/**
+ * MNE-001-496 (#694): entities on Mexican books whose panel says their IEPS is
+ * creditable and that lack one of the two roles a received IEPS moves between:
+ * the pending one its bill debits, or the creditable one its payment debits.
+ * A warning, not a failure: only the purchases with IEPS wait. An entity whose
+ * IEPS is cost needs neither, so it is never named.
+ */
+export async function checkReceivedIepsRoles(scope: { tenantId?: string } = {}): Promise<CheckResult> {
+  const key = 'tratamiento_ieps';
+  const lacking = await query<{ id: string; tenant_id: string; name: string; missing: string }>(
+    `SELECT * FROM (
+       SELECT e.id, e.tenant_id, e.name,
+              (SELECT string_agg(needed, ', ') FROM unnest($1::text[]) AS needed
+                WHERE NOT EXISTS (
+                  SELECT 1 FROM account_roles ar
+                   WHERE ar.entity_id = e.id AND ar.tenant_id = e.tenant_id
+                     AND ar.role = needed AND ar.qualifier IS NULL)) AS missing
+         FROM legal_entities e
+        WHERE e.is_active = true AND ${sqlKeepsMexicanBooks('e')} AND ($2::uuid IS NULL OR e.tenant_id = $2::uuid)
+     ) census
+     WHERE missing IS NOT NULL
+     ORDER BY name COLLATE "C"`,
+    [[RECEIVED_IEPS_PENDING_ROLE, RECEIVED_IEPS_CREDITABLE_ROLE], scope.tenantId ?? null]
+  );
+  const off: string[] = [];
+  for (const e of lacking.rows) {
+    const { value } = await getPolicy({ tenantId: e.tenant_id, entityId: e.id }, key);
+    if (value === 'acreditable') off.push(`${e.name} → ${e.missing}`);
+  }
+  if (off.length === 0) {
+    return { ...CHECK_IDENTITIES.receivedIepsRoles, level: 'ok', detail: t('doctor.received_ieps_roles.ok', { key }) };
+  }
+  return {
+    ...CHECK_IDENTITIES.receivedIepsRoles,
+    level: 'warn',
+    detail: t('doctor.received_ieps_roles.missing', { count: off.length, key, list: off.slice(0, 3).join('; ') }),
+    fix: t('doctor.received_ieps_roles.fix', {
+      seed: 'mnemosine account role seed --entity <entity>',
+      set: `mnemosine account role set ${RECEIVED_IEPS_PENDING_ROLE} <account> --entity <entity>`,
+    }),
+  };
+}
+
+/**
+ * MNE-001-1042 (#1076): the Mexican entities with workers whose next pay run
+ * would be refused because a day of its period has no work-risk premium of
+ * the employer registration. A warning: the books are right, and what stops
+ * is a run nobody has asked for yet. Every entity is named, with its command.
+ *
+ * @param today 'YYYY-MM-DD', the calendar date where doctor runs.
+ */
+export async function checkRiskPremiumOfNextPeriod(today: string, scope: { tenantId?: string } = {}): Promise<CheckResult> {
+  const { entities, missing } = await censusRiskPremiumOfNextPeriod(scope, today);
+  if (missing.length === 0) {
+    return {
+      ...CHECK_IDENTITIES.riskPremium,
+      level: 'ok',
+      detail: entities === 0 ? t('doctor.risk_premium.no_workers') : t('doctor.risk_premium.ok', { count: entities }),
+    };
+  }
+  return {
+    ...CHECK_IDENTITIES.riskPremium,
+    level: 'warn',
+    detail: t('doctor.risk_premium.missing', {
+      count: missing.length,
+      list: missing
+        .map((m) => m.registration === null
+          ? t('doctor.risk_premium.entity_unregistered', { entity: m.entityName, date: m.missingOn })
+          : t('doctor.risk_premium.entity', { entity: m.entityName, registration: m.registration, date: m.missingOn }))
+        .join(' · '),
+    }),
+    fix: missing.map(riskPremiumCommand).join(' · '),
   };
 }
 
@@ -399,6 +542,11 @@ interface LookupTableSpec {
    */
   requiredKeys?: { column: string; values: readonly string[] };
   level: CheckLevel;
+  /**
+   * What breaks, and what fixes it: getters over `doctor.lookup.<id with _>`
+   * (MNE-001-1168), read in the language of the run. A fix that is code to
+   * run, not prose, stays a literal.
+   */
   breaks: string;
   fix: string;
 }
@@ -413,7 +561,9 @@ export const LOOKUP_TABLES: LookupTableSpec[] = [
     appliesWhen: { table: 'employees', where: "status = 'active'" },
     requiredKeys: { column: 'bucket', values: REQUIRED_BUCKETS },
     level: 'fail',
-    breaks: 'a pay run cannot post — postPayRunToGL throws on the first bucket it cannot resolve',
+    get breaks(): string {
+      return t('doctor.lookup.payroll_account_mapping.breaks');
+    },
     fix: 'seedPayrollAccountMapping(entityId, tenantId, country, userId)',
   },
   {
@@ -424,10 +574,12 @@ export const LOOKUP_TABLES: LookupTableSpec[] = [
     },
     appliesWhen: { table: 'xml_documents' },
     level: 'warn',
-    breaks:
-      'every received CFDI falls through to the historical-pattern guess, so account inference ' +
-      'is worse than it needs to be (it still works — this is quality, not a blocker)',
-    fix: 'map the ClaveProdServ codes this client actually receives',
+    get breaks(): string {
+      return t('doctor.lookup.sat_code_mappings.breaks');
+    },
+    get fix(): string {
+      return t('doctor.lookup.sat_code_mappings.fix');
+    },
   },
   {
     // GRADUADA DESDE LA COMPROBACIÓN ESTÁTICA.
@@ -448,10 +600,12 @@ export const LOOKUP_TABLES: LookupTableSpec[] = [
     },
     appliesWhen: { table: 'employees', where: "country_code = 'US' AND status = 'active'" },
     level: 'fail',
-    breaks:
-      'forms 940 and 941 SUM this table, so with no rows they report ZERO employer tax — ' +
-      'a filed return with a false figure, not a missing feature',
-    fix: 'the pay run must write the employer side of each tax as it posts; until it does, do not file 940/941',
+    get breaks(): string {
+      return t('doctor.lookup.employer_tax_liabilities.breaks');
+    },
+    get fix(): string {
+      return t('doctor.lookup.employer_tax_liabilities.fix');
+    },
   },
 ];
 
@@ -541,7 +695,7 @@ export async function checkLookupTables(): Promise<CheckResult[]> {
         id: spec.id,
         name: spec.label,
         level: 'ok',
-        detail: 'no entity uses this capability yet',
+        detail: t('doctor.lookup.unused'),
       });
       continue;
     }
@@ -568,10 +722,12 @@ export async function checkLookupTables(): Promise<CheckResult[]> {
           id: spec.id,
           name: spec.label,
           level: spec.level,
-          detail:
-            `${incomplete.length} entity(ies) missing required ${spec.requiredKeys.column}(s): ` +
-            incomplete.map((r) => `${r.nombre} → ${r.faltantes}`).slice(0, 3).join('; ') +
-            ` — ${spec.breaks}`,
+          detail: t('doctor.lookup.missing_keys', {
+            count: incomplete.length,
+            column: spec.requiredKeys.column,
+            list: incomplete.map((r) => `${r.nombre} → ${r.faltantes}`).slice(0, 3).join('; '),
+            breaks: spec.breaks,
+          }),
           fix: spec.fix,
         });
         continue;
@@ -584,9 +740,13 @@ export async function checkLookupTables(): Promise<CheckResult[]> {
         id: spec.id,
         name: spec.label,
         level: spec.level,
-        detail:
-          `${empty.length} of ${rows.rows.length} entity(ies) have no ${spec.table} rows ` +
-          `(${empty.map((r) => r.nombre).slice(0, 3).join(', ')}) — ${spec.breaks}`,
+        detail: t('doctor.lookup.empty', {
+          count: empty.length,
+          total: rows.rows.length,
+          table: spec.table,
+          list: empty.map((r) => r.nombre).slice(0, 3).join(', '),
+          breaks: spec.breaks,
+        }),
         fix: spec.fix,
       });
       continue;
@@ -597,7 +757,7 @@ export async function checkLookupTables(): Promise<CheckResult[]> {
       id: spec.id,
       name: spec.label,
       level: 'ok',
-      detail: `${total} row(s) across ${rows.rows.length} entity(ies)`,
+      detail: t('doctor.lookup.ok', { rows: total, entities: rows.rows.length }),
     });
   }
 
@@ -668,9 +828,9 @@ export function checkConnectionTransport(): CheckResult {
 
   const parts: string[] = [];
   if (config.database.provider) {
-    parts.push(`provider ${config.database.provider}`);
+    parts.push(t('doctor.transport.provider', { provider: config.database.provider }));
   }
-  parts.push(tunneled ? 'via SSH tunnel' : local ? 'local' : 'direct');
+  parts.push(t('doctor.transport.route', { route: tunneled ? 'tunnel' : local ? 'local' : 'direct' }));
   parts.push(`sslmode=${mode}`);
   const detail = parts.join(' · ');
 
@@ -678,16 +838,16 @@ export function checkConnectionTransport(): CheckResult {
     return {
       ...CHECK_IDENTITIES.connectionTransport,
       level: 'fail',
-      detail: `${detail} — credentials and data travel in the clear`,
-      fix: 'Set DATABASE_SSL_MODE=verify-full',
+      detail: t('doctor.transport.clear', { connection: detail }),
+      fix: t('doctor.transport.clear_fix'),
     };
   }
   if (!local && mode === 'require') {
     return {
       ...CHECK_IDENTITIES.connectionTransport,
       level: 'warn',
-      detail: `${detail} — encrypts but does NOT verify the certificate`,
-      fix: 'Set DATABASE_SSL_MODE=verify-full (or verify-ca behind a tunnel)',
+      detail: t('doctor.transport.unverified', { connection: detail }),
+      fix: t('doctor.transport.unverified_fix'),
     };
   }
 
@@ -722,22 +882,24 @@ export async function checkTenantIsolation(): Promise<CheckResult> {
     return {
       ...CHECK_IDENTITIES.tenantIsolation,
       level: 'warn',
-      detail: 'RLS is not enabled on any table',
-      fix: 'npm run migrate (re-applies src/database/rls-policies.sql)',
+      detail: t('doctor.tenant_isolation.off'),
+      fix: t('doctor.tenant_isolation.off_fix', { command: 'npm run migrate' }),
     };
   }
   if (row.is_super || row.bypass) {
     return {
       ...CHECK_IDENTITIES.tenantIsolation,
       level: 'warn',
-      detail: `RLS enabled on ${tables} tables, but role "${row.current_user}" bypasses it (${row.is_super ? 'SUPERUSER' : 'BYPASSRLS'})`,
-      fix: 'Connect as mnemosine_app: see scripts/provision-roles.sql',
+      detail: t('doctor.tenant_isolation.bypassed', {
+        count: tables, role: row.current_user, attribute: row.is_super ? 'SUPERUSER' : 'BYPASSRLS',
+      }),
+      fix: t('doctor.tenant_isolation.bypassed_fix'),
     };
   }
   return {
     ...CHECK_IDENTITIES.tenantIsolation,
     level: 'ok',
-    detail: `RLS enabled on ${tables} tables, role "${row.current_user}" subject to policies`,
+    detail: t('doctor.tenant_isolation.ok', { count: tables, role: row.current_user }),
   };
 }
 
@@ -754,11 +916,11 @@ export async function checkPendingWork(): Promise<CheckResult> {
     ops: parseInt(r.rows[0].ops, 10),
   };
   const total = n.drafts + n.questions + n.ops;
-  if (total === 0) return { ...CHECK_IDENTITIES.pendingWork, level: 'ok', detail: 'nothing queued' };
+  if (total === 0) return { ...CHECK_IDENTITIES.pendingWork, level: 'ok', detail: t('doctor.pending_work.none') };
   const parts = [
-    n.drafts && `${n.drafts} ${n.drafts === 1 ? 'draft' : 'drafts'}`,
-    n.questions && `${n.questions} ${n.questions === 1 ? 'question' : 'questions'}`,
-    n.ops && `${n.ops} ${n.ops === 1 ? 'write' : 'writes'}`,
+    n.drafts && t('doctor.pending_work.drafts', { count: n.drafts }),
+    n.questions && t('doctor.pending_work.questions', { count: n.questions }),
+    n.ops && t('doctor.pending_work.external_ops', { count: n.ops }),
   ].filter(Boolean);
   return {
     ...CHECK_IDENTITIES.pendingWork,
@@ -778,8 +940,8 @@ export async function checkCredentials(now: Date): Promise<CheckResult> {
     return {
       ...CHECK_IDENTITIES.credentials,
       level: 'ok',
-      detail: 'none loaded (not required to operate)',
-      fix: 'mnemosine sat cred add  (only if you will download from the SAT)',
+      detail: t('doctor.credentials.none'),
+      fix: t('doctor.credentials.none_fix', { command: 'mnemosine sat cred add' }),
     };
   }
   const soonest = r.rows[0].soonest ? new Date(r.rows[0].soonest) : null;
@@ -788,19 +950,19 @@ export async function checkCredentials(now: Date): Promise<CheckResult> {
     return {
       ...CHECK_IDENTITIES.credentials,
       level: 'fail',
-      detail: `${n} loaded, the next one has ALREADY EXPIRED`,
-      fix: 'Renew the e.firma at the SAT and reload it: mnemosine sat cred add',
+      detail: t('doctor.credentials.expired', { count: n }),
+      fix: t('doctor.credentials.expired_fix', { command: 'mnemosine sat cred add' }),
     };
   }
   if (days !== null && days <= 30) {
     return {
       ...CHECK_IDENTITIES.credentials,
       level: 'warn',
-      detail: `${n} loaded, expires in ${days} days`,
-      fix: 'Renew the e.firma at the SAT before that date',
+      detail: t('doctor.credentials.expiring', { count: n, days }),
+      fix: t('doctor.credentials.expiring_fix'),
     };
   }
-  return { ...CHECK_IDENTITIES.credentials, level: 'ok', detail: `${n} valid` };
+  return { ...CHECK_IDENTITIES.credentials, level: 'ok', detail: t('doctor.credentials.ok', { count: n }) };
 }
 
 export function checkModelProvider(cwd?: string): CheckResult {
@@ -822,14 +984,14 @@ function withTrialEndpointWarning(result: CheckResult, cwd?: string): CheckResul
   }
   const notes: string[] = [];
   if (isTrialEndpoint(chain[0]?.base_url)) {
-    notes.push(`on NVIDIA's hosted trial (${NVIDIA_TRIAL_HOST}), which records what it receives: never with a client's data`);
+    notes.push(t('doctor.model_provider.trial_default', { host: NVIDIA_TRIAL_HOST }));
   }
   const links = chain.slice(1).filter((p) => isTrialEndpoint(p.base_url)).map((p) => p.name);
   if (links.length > 0) {
-    notes.push(`the failover chain names ${links.join(', ')}, on NVIDIA's hosted trial (${NVIDIA_TRIAL_HOST}); a failover never moves into it`);
+    notes.push(t('doctor.model_provider.trial_chain', { links: links.join(', '), host: NVIDIA_TRIAL_HOST }));
   }
   if (notes.length === 0) return result;
-  const fix = 'For client work choose another provider: mnemosine init --section ai';
+  const fix = t('doctor.model_provider.trial_fix', { command: 'mnemosine init --section ai' });
   return {
     ...result,
     level: 'warn',
@@ -847,7 +1009,7 @@ function checkProviderCredential(cwd?: string): CheckResult {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'fail',
       detail: (err as Error).message,
-      fix: 'Fix mnemosine.config.json',
+      fix: t('doctor.model_provider.config_fix', { file: 'mnemosine.config.json' }),
     };
   }
 
@@ -857,8 +1019,8 @@ function checkProviderCredential(cwd?: string): CheckResult {
     return {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'fail',
-      detail: `the default "${defaultName}" does not exist`,
-      fix: 'mnemosine providers  (pick a valid one)',
+      detail: t('doctor.model_provider.unknown_default', { name: defaultName }),
+      fix: t('doctor.model_provider.unknown_default_fix', { command: 'mnemosine providers' }),
     };
   }
   // The readiness answer every surface gives (credential-state.ts): it never
@@ -867,45 +1029,48 @@ function checkProviderCredential(cwd?: string): CheckResult {
     Object.entries(all).map(([n, p]) => [n, credentialState(p, { cwd, source: profiles.origins[n] })])
   );
   const state = states[defaultName];
-  const ownFile = 'your shell or ~/.mnemosine/.env';
+  /** Another provider with its credential, as the fixes offer it. */
+  const alternative = (): { alternative: 'yes' | 'no'; ready: string } => {
+    const ready = Object.entries(states).find(([n, st]) => n !== defaultName && st.ready);
+    return ready ? { alternative: 'yes', ready: ready[0] } : { alternative: 'no', ready: '' };
+  };
   // resolveProfile refuses this profile before sending anything (MNE-001-445).
   if (state.source.kind === 'refused') {
-    const ready = Object.entries(states).find(([n, st]) => n !== defaultName && st.ready);
     return {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'fail',
       detail: `${defaultName} · ${active.model} (${state.label})`,
-      fix: `Name the provider's own key variable in api_key_env, set in ${ownFile}` +
-        (ready ? `, or use --provider ${ready[0]}` : ''),
+      fix: t('doctor.model_provider.refused_fix', alternative()),
     };
   }
   // A shared project file's helper that resolveProfile will not run (MNE-001-452).
   if (state.source.kind === 'unapproved') {
+    const { variable, host, file, unbindable, never } = state.source;
+    const command = `mnemosine providers approve ${defaultName}`;
     return {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'fail',
       detail: `${defaultName} · ${active.model} (${state.label})`,
-      fix: state.source.variable
-        ? `If you trust ${state.source.host} with ${state.source.variable}: mnemosine providers approve ${defaultName}`
-        : state.source.unbindable
-          ? `Ask whoever keeps ${state.source.file} to point providers.${defaultName}.api_key_cmd at a script inside the project, run directly or by sh/bash/node/python, or at a command outside it`
-          : state.source.never
-          ? `Define ${defaultName} in ~/.mnemosine/config.json, where "project_helpers" is "never"`
-          : `Read providers.${defaultName}.api_key_cmd in ${state.source.file}; if you trust it: mnemosine providers approve ${defaultName}`,
+      fix: variable
+        ? t('doctor.model_provider.pair_fix', { host: String(host), variable, command })
+        : unbindable
+          ? t('doctor.model_provider.unbindable_fix', { file, name: defaultName })
+          : never
+            ? t('doctor.model_provider.never_fix', { name: defaultName })
+            : t('doctor.model_provider.unapproved_fix', { file, name: defaultName, command }),
     };
   }
   if (state.source.kind === 'missing') {
-    const variable = state.source.variable;
-    const where = state.source.where ? ` (get it at ${state.source.where})` : '';
-    const ready = Object.entries(states).find(([n, st]) => n !== defaultName && st.ready);
+    const { variable, where } = state.source;
     return {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'fail',
-      detail: `${defaultName} requires ${variable} and it is not set` +
-        (state.folderEnv === 'empty' ? `; the empty ${variable}= in ./.env hides ~/.mnemosine/.env` : ''),
-      fix: ready
-        ? `Set ${variable} in ${ownFile}${where}, or use --provider ${ready[0]}`
-        : `Set ${variable} in ${ownFile}${where}`,
+      detail: t('doctor.model_provider.missing', {
+        name: defaultName, variable, hidden: state.folderEnv === 'empty' ? 'yes' : 'no',
+      }),
+      fix: t('doctor.model_provider.missing_fix', {
+        variable, located: where ? 'yes' : 'no', where: where ?? '', ...alternative(),
+      }),
     };
   }
   const detail = `${defaultName} · ${active.model} (${state.label})`;
@@ -914,7 +1079,9 @@ function checkProviderCredential(cwd?: string): CheckResult {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'warn',
       detail,
-      fix: `If ${active.base_url ?? 'its endpoint'} needs a credential, give the profile an api_key_env or api_key_cmd`,
+      fix: t('doctor.model_provider.keyless_fix', {
+        named: active.base_url === undefined ? 'no' : 'yes', endpoint: active.base_url ?? '',
+      }),
     };
   }
   if (state.folderEnv === 'key' && state.source.kind === 'env') {
@@ -922,7 +1089,7 @@ function checkProviderCredential(cwd?: string): CheckResult {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'warn',
       detail,
-      fix: `Keep your own key in ${ownFile} and remove ${state.source.variable} from ./.env`,
+      fix: t('doctor.model_provider.folder_key_fix', { variable: state.source.variable }),
     };
   }
   // MNE-001-452: a base URL or config root in ./.env reroutes everyone's sessions in this folder.
@@ -931,7 +1098,7 @@ function checkProviderCredential(cwd?: string): CheckResult {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'warn',
       detail,
-      fix: `Set ${state.folderRouting.join(', ')} in ${ownFile} if you need them, and remove them from ./.env`,
+      fix: t('doctor.model_provider.folder_routing_fix', { variables: state.folderRouting.join(', ') }),
     };
   }
   return { ...CHECK_IDENTITIES.modelProvider, level: 'ok', detail };
@@ -945,13 +1112,13 @@ function checkProviderCredential(cwd?: string): CheckResult {
  */
 export function checkRetiredContalinkKey(): CheckResult {
   if (!process.env.CONTALINK_API_KEY) {
-    return { ...CHECK_IDENTITIES.retiredContalinkKey, level: 'ok', detail: 'CONTALINK_API_KEY not set' };
+    return { ...CHECK_IDENTITIES.retiredContalinkKey, level: 'ok', detail: t('doctor.contalink_key.unset') };
   }
   return {
     ...CHECK_IDENTITIES.retiredContalinkKey,
     level: 'warn',
-    detail: 'CONTALINK_API_KEY is set but retired by #357 and not read: each entity needs its own key',
-    fix: 'mnemosine init --section import  (option 1, per entity), then remove CONTALINK_API_KEY from .env',
+    detail: t('doctor.contalink_key.unread', { issue: '#357' }),
+    fix: t('doctor.contalink_key.unread_fix', { command: 'mnemosine init --section import' }),
   };
 }
 
@@ -962,16 +1129,13 @@ export function checkRetiredContalinkKey(): CheckResult {
  */
 export function checkXsdValidator(version: string | null = xmllintVersion()): CheckResult {
   if (version !== null) {
-    return { ...CHECK_IDENTITIES.xsdValidator, level: 'ok', detail: `libxml version ${version}` };
+    return { ...CHECK_IDENTITIES.xsdValidator, level: 'ok', detail: t('doctor.xsd_validator.ok', { version }) };
   }
   return {
     ...CHECK_IDENTITIES.xsdValidator,
     level: 'warn',
-    detail:
-      'xmllint is not on the PATH: no Anexo 24 file can be checked against the SAT XSD, so ' +
-      '`e-accounting catalog generate`, `balance generate`, `voucher generate` and `subledger generate` ' +
-      'report nothing as deliverable and the seal commands refuse',
-    fix: 'install libxml2-utils (apt, apk) or libxml2 (Homebrew), then run mnemosine doctor again',
+    detail: t('doctor.xsd_validator.missing'),
+    fix: t('doctor.xsd_validator.missing_fix', { command: 'mnemosine doctor' }),
   };
 }
 
@@ -981,29 +1145,168 @@ export function checkEncryptionKey(): CheckResult {
     return {
       ...CHECK_IDENTITIES.encryptionKey,
       level: 'warn',
-      detail: 'ENCRYPTION_KEY not set (the code default is used)',
-      fix: 'openssl rand -hex 32  → ENCRYPTION_KEY in .env',
+      detail: t('doctor.encryption_key.unset'),
+      fix: t('doctor.encryption_key.unset_fix', { command: 'openssl rand -hex 32' }),
     };
   }
   if (/^0+$/.test(key)) {
     return {
       ...CHECK_IDENTITIES.encryptionKey,
       level: 'fail',
-      detail: 'ENCRYPTION_KEY is the EXAMPLE key (zeros): "encrypted" data is not protected',
-      fix: 'openssl rand -hex 32  → replace ENCRYPTION_KEY in .env',
+      detail: t('doctor.encryption_key.example'),
+      fix: t('doctor.encryption_key.example_fix', { command: 'openssl rand -hex 32' }),
     };
   }
   if (key.length !== 64) {
     return {
       ...CHECK_IDENTITIES.encryptionKey,
       level: 'fail',
-      detail: `ENCRYPTION_KEY is ${key.length} characters long; 64 hex expected`,
+      detail: t('doctor.encryption_key.length', { length: key.length }),
       fix: 'openssl rand -hex 32',
     };
   }
-  return { ...CHECK_IDENTITIES.encryptionKey, level: 'ok', detail: 'own 256-bit key' };
+  return { ...CHECK_IDENTITIES.encryptionKey, level: 'ok', detail: t('doctor.encryption_key.ok') };
 }
 
+const VAULT_CHOICE_COMMAND = 'mnemosine vault key create --output <file>';
+
+/**
+ * The vault that keeps the stored credentials (MNE-001-969): the backend in
+ * force, its key id, each refusal, and the active credentials the vault cannot
+ * find, which is what a restore of another date leaves behind. It decrypts
+ * nothing: it reads the key file, and the header of each secret file.
+ */
+export async function checkVaultBackend(databaseUp: boolean): Promise<CheckResult> {
+  const identity = CHECK_IDENTITIES.vaultBackend;
+  const fail = (detail: string, fix: string): CheckResult => ({ ...identity, level: 'fail', detail, fix });
+  const choose = t('doctor.vault.choose_fix', { command: VAULT_CHOICE_COMMAND });
+  const backend = vaultBackendName();
+  let summary: string;
+  let locate: ((ref: VaultReference) => SecretLocation) | undefined;
+
+  switch (backend) {
+    case '':
+      return fail(t('doctor.vault.none'), choose);
+    case 'local-dev':
+      if (process.env.NODE_ENV === 'production') return fail(t('doctor.vault.dev_in_production'), choose);
+      // NOTE: its healthCheck() is not called, because it creates the key when there is none.
+      summary = t('doctor.vault.ok_dev');
+      break;
+    case 'local-file': {
+      const { VAULT_DIR: dir, VAULT_KEY_FILE: keyFile } = process.env;
+      if (!dir || !keyFile) {
+        return fail(t('doctor.vault.unset', { backend, variable: dir ? 'VAULT_KEY_FILE' : 'VAULT_DIR' }), choose);
+      }
+      let keyId: string;
+      try {
+        const key = readKeyFile({ keyFile, dataDir: dir });
+        keyId = key.keyId;
+        key.wipe();
+      } catch (err) {
+        if (!(err instanceof VaultKeyError)) throw err;
+        const reason = t(KEY_REFUSAL_KEYS[err.reason], { file: keyFile });
+        return fail(t('doctor.vault.refused', { reason }), t('doctor.vault.refused_fix'));
+      }
+      const health = await new LocalFileVault({ dir, keyFile }).healthCheck();
+      if (!health.healthy) return fail(t('doctor.vault.unusable', { backend, detail: health.detail ?? '' }), choose);
+      summary = t('doctor.vault.ok_key', { backend, id: keyId });
+      locate = (r) => locateSecret(dir, { ref: r.vault_ref, backend, version: r.vault_version ?? undefined }, keyId);
+      break;
+    }
+    case 'aws-secrets-manager': {
+      if (!process.env.AWS_REGION) return fail(t('doctor.vault.unset', { backend, variable: 'AWS_REGION' }), choose);
+      let health: { healthy: boolean; detail?: string };
+      try {
+        health = await getVault().healthCheck();
+      } catch (err) {
+        if (!(err instanceof SecretVaultError)) throw err;
+        health = { healthy: false, detail: err.message };
+      }
+      if (!health.healthy) return fail(t('doctor.vault.unusable', { backend, detail: health.detail ?? '' }), choose);
+      summary = `${backend}, ${health.detail ?? ''}`;
+      break;
+    }
+    default:
+      return fail(t('doctor.vault.unknown', { backend }), choose);
+  }
+
+  if (!databaseUp) return { ...identity, level: 'ok', detail: summary };
+
+  const { rows, blind } = await activeVaultReferences();
+  const lost = new Map<TranslationKey, string[]>();
+  for (const row of rows) {
+    const finding = row.vault_backend === backend ? (locate?.(row) ?? 'found') : 'other-backend';
+    if (finding === 'found') continue;
+    const key = VAULT_FINDING_KEYS[finding];
+    lost.set(key, [...(lost.get(key) ?? []), row.vault_ref]);
+  }
+  if (lost.size > 0) {
+    const list = [...lost].map(([key, names]) =>
+      t(key, { count: names.length, names: names.slice(0, 3).join(', ') + (names.length > 3 ? '…' : '') })
+    );
+    const count = [...lost.values()].reduce((n, names) => n + names.length, 0);
+    return fail(
+      t('doctor.vault.refs_lost', { summary, count, total: rows.length, list: list.join('; ') }),
+      t('doctor.vault.refs_lost_fix')
+    );
+  }
+  if (blind > 0) {
+    return {
+      ...identity,
+      level: 'warn',
+      detail: t('doctor.vault.refs_blind', { summary, count: blind }),
+      fix: t('doctor.vault.refs_blind_fix'),
+    };
+  }
+  const found = locate ? 'doctor.vault.refs_ok' : 'doctor.vault.refs_not_looked_up';
+  return { ...identity, level: 'ok', detail: t(found, { summary, count: rows.length }) };
+}
+
+interface VaultReference {
+  vault_backend: string;
+  vault_ref: string;
+  vault_version: string | null;
+}
+
+const VAULT_FINDING_KEYS: Readonly<Record<Exclude<SecretLocation, 'found'> | 'other-backend', TranslationKey>> = {
+  missing: 'doctor.vault.ref.missing',
+  unreadable: 'doctor.vault.ref.unreadable',
+  'other-key': 'doctor.vault.ref.other_key',
+  'other-version': 'doctor.vault.ref.other_version',
+  'other-backend': 'doctor.vault.ref.other_backend',
+};
+
+/**
+ * The active rows of the two tables that keep a vault reference, read tenant
+ * by tenant, as the statement check above does: without a context RLS answers
+ * zero rows, and zero would read as «nothing is missing». A tenant that could
+ * not be read is counted, never taken as clean.
+ */
+async function activeVaultReferences(): Promise<{ rows: VaultReference[]; blind: number }> {
+  const tenants = await query<{ id: string }>('SELECT id FROM tenants ORDER BY created_at');
+  const rows: VaultReference[] = [];
+  let blind = 0;
+  for (const tenant of tenants.rows) {
+    try {
+      const r = await withTenant(tenant.id, () =>
+        query<VaultReference>(
+          `SELECT vault_backend, vault_ref, vault_version FROM fiscal_credentials
+            WHERE tenant_id = $1 AND status = 'active'
+           UNION ALL
+           SELECT vault_backend, vault_ref, vault_version FROM external_system_credentials
+            WHERE tenant_id = $1 AND status = 'active'`,
+          [tenant.id]
+        )
+      );
+      rows.push(...r.rows);
+    } catch {
+      blind++;
+    }
+  }
+  // Sorted here and not in the SQL: the names are printed, and a collation varies by server.
+  rows.sort((a, b) => (a.vault_ref < b.vault_ref ? -1 : a.vault_ref > b.vault_ref ? 1 : 0));
+  return { rows, blind };
+}
 
 // ============================================================
 // CAPACIDAD HUÉRFANA
@@ -1057,7 +1360,7 @@ export function checkOrphanedCapability(deps: DoctorDeps = {}): CheckResult {
     return {
       ...CHECK_IDENTITIES.orphanedCapability,
       level: 'ok',
-      detail: 'no source tree here: this check reads the repository, not the install',
+      detail: t('doctor.orphaned_capability.no_source'),
     };
   }
 
@@ -1066,7 +1369,7 @@ export function checkOrphanedCapability(deps: DoctorDeps = {}): CheckResult {
     return {
       ...CHECK_IDENTITIES.orphanedCapability,
       level: 'ok',
-      detail: `${scanned.tables} tables and ${scanned.exports} exports, all reachable`,
+      detail: t('doctor.orphaned_capability.none', { ...scanned, watched: 'no' }),
     };
   }
 
@@ -1079,7 +1382,7 @@ export function checkOrphanedCapability(deps: DoctorDeps = {}): CheckResult {
     return {
       ...CHECK_IDENTITIES.orphanedCapability,
       level: 'ok',
-      detail: `${scanned.tables} tables and ${scanned.exports} exports, all reachable or already watched`,
+      detail: t('doctor.orphaned_capability.none', { ...scanned, watched: 'yes' }),
     };
   }
 
@@ -1091,14 +1394,16 @@ export function checkOrphanedCapability(deps: DoctorDeps = {}): CheckResult {
   const partes: string[] = [];
   // Primero lo que puede falsear una cifra, y por su nombre.
   if (cifras.length) {
-    partes.push(`${cifras.length} feeding a figure nobody flags as empty (${cifras.map((o) => o.name).join(', ')})`);
+    partes.push(t('doctor.orphaned_capability.figures', { count: cifras.length, list: cifras.map((o) => o.name).join(', ') }));
   }
   if (sinPuerta.length) {
-    partes.push(`${sinPuerta.length} capability(ies) with no way in (${sinPuerta.map((o) => o.name).slice(0, 4).join(', ')})`);
+    partes.push(t('doctor.orphaned_capability.no_way_in', {
+      count: sinPuerta.length, list: sinPuerta.map((o) => o.name).slice(0, 4).join(', '),
+    }));
   }
   // El peso muerto se CUENTA, no se enumera: dieciocho nombres detrás de los
   // dos que importan es lo que hace que se deje de leer el renglón.
-  if (muerto.length) partes.push(`${muerto.length} unreferenced export(s)`);
+  if (muerto.length) partes.push(t('doctor.orphaned_capability.unreferenced', { count: muerto.length }));
 
   return {
     ...CHECK_IDENTITIES.orphanedCapability,
@@ -1108,8 +1413,8 @@ export function checkOrphanedCapability(deps: DoctorDeps = {}): CheckResult {
     // LOOKUP_TABLES, donde `appliesWhen` puede preguntarlo — así llegó ahí
     // employer_tax_liabilities.
     level: 'warn',
-    detail: `${partes.join('; ')} — of ${scanned.tables} tables and ${scanned.exports} exports`,
-    fix: 'give each one a door (a writer, a command, a caller) or delete it: unreachable code still gets maintained',
+    detail: t('doctor.orphaned_capability.found', { ...scanned, findings: partes.join('; ') }),
+    fix: t('doctor.orphaned_capability.fix'),
   };
 }
 
@@ -1207,16 +1512,15 @@ export async function checkReopenedPeriods(): Promise<CheckResult> {
   );
 
   if (r.rows.length === 0) {
-    return { ...CHECK_IDENTITIES.reopenedPeriods, level: 'ok', detail: 'none left open' };
+    return { ...CHECK_IDENTITIES.reopenedPeriods, level: 'ok', detail: t('doctor.reopened_periods.none') };
   }
   const primero = r.rows[0];
   return {
     ...CHECK_IDENTITIES.reopenedPeriods,
     level: 'warn',
-    detail:
-      `${r.rows.length} period(s) reopened and never closed again — the first is ` +
-      `${primero.period_name} of ${primero.entity}. A period left open accepts postings that ` +
-      `would unbalance a close already filed.`,
+    detail: t('doctor.reopened_periods.open', {
+      count: r.rows.length, period: primero.period_name, entity: primero.entity,
+    }),
     fix: 'mnemosine close --period <period> --entity <entity>',
   };
 }
@@ -1451,7 +1755,7 @@ export async function checkSelloDeGarantias(): Promise<CheckResult> {
     return {
       ...CHECK_IDENTITIES.guaranteeTriggers,
       level: 'warn',
-      detail: 'no sealed guarantee trigger found: migration 058 has not run on this database',
+      detail: t('doctor.guarantee_triggers.none'),
       fix: 'npm run migrate',
     };
   }
@@ -1719,29 +2023,30 @@ export async function checkMemoryConflicts(): Promise<CheckResult> {
       // un certificado de buena salud.
       detail:
         scanned === 0
-          ? 'no active precedents yet'
-          : `${scanned} active precedent(s), none competing for the same decision`,
+          ? t('doctor.memory_conflicts.empty')
+          : t('doctor.memory_conflicts.ok', { count: scanned }),
     };
   }
 
   const muestra = conflicts.slice(0, 3).map((c) => {
-    const via = c.scope === 'topic' ? 'topic' : 'same question';
     const dichos = c.answers.slice(0, 3).map((a) => `"${recorte(a)}"`).join(' vs ');
-    return `${c.entityName} · ${via} "${recorte(c.key, 40)}" → ${dichos}`;
+    return t('doctor.memory_conflicts.sample', {
+      entity: c.entityName, scope: c.scope, key: recorte(c.key, 40), answers: dichos,
+    });
   });
 
   return {
     ...CHECK_IDENTITIES.memoryConflicts,
     level: 'warn',
-    detail:
-      `${conflicts.length} decision(s) with contradicting precedents, out of ${scanned} active: ` +
-      muestra.join('; ') +
-      (conflicts.length > 3 ? ` … (+${conflicts.length - 3})` : '') +
-      ' — the model reads them from the same memory and applies one without saying which. ' +
-      '(If one of them also fell past the digest cut, see "Memory in the prompt".)',
-    fix:
-      'mnemosine memory --conflicts --entity <entity>  → decide which one stands and retire the ' +
-      'other: mnemosine memory retire <id> --reason "<why it no longer applies>"',
+    detail: t('doctor.memory_conflicts.found', {
+      count: conflicts.length,
+      active: scanned,
+      list: muestra.join('; ') + (conflicts.length > 3 ? ` … (+${conflicts.length - 3})` : ''),
+      check: CHECK_IDENTITIES.memoryVisibility.name,
+    }),
+    fix: t('doctor.memory_conflicts.fix', {
+      list: 'mnemosine memory --conflicts --entity <entity>', retire: 'mnemosine memory retire <id>',
+    }),
   };
 }
 
@@ -1767,7 +2072,9 @@ export async function checkMemoryVisibility(): Promise<CheckResult> {
     activos += c.active;
     vistos += c.visible;
     if (c.hidden > 0) {
-      fuera.push(`${e.name}: ${c.hidden} of ${c.active} past the digest cut (max ${c.maxEntries})`);
+      fuera.push(t('doctor.memory_visibility.hidden', {
+        entity: e.name, hidden: c.hidden, active: c.active, max: c.maxEntries,
+      }));
     }
   }
 
@@ -1778,7 +2085,7 @@ export async function checkMemoryVisibility(): Promise<CheckResult> {
     return {
       ...CHECK_IDENTITIES.memoryVisibility,
       level: 'ok',
-      detail: `${vistos} of ${activos} active precedent(s) ride in every session's digest`,
+      detail: t('doctor.memory_visibility.ok', { visible: vistos, active: activos }),
     };
   }
 
@@ -1793,22 +2100,20 @@ export async function checkMemoryVisibility(): Promise<CheckResult> {
   }
   if (varadosTotal > 0) {
     partes.push(
-      `${varadosTotal} precedent(s) anchored to a deactivated entity (${varados
-        .slice(0, 3)
-        .map((v) => `${v.entityName}×${v.count}`)
-        .join(', ')}) — no session can ever load them`
+      t('doctor.memory_visibility.stranded', {
+        count: varadosTotal,
+        list: varados.slice(0, 3).map((v) => `${v.entityName}×${v.count}`).join(', '),
+      })
     );
   }
 
   return {
     ...CHECK_IDENTITIES.memoryVisibility,
     level: 'warn',
-    detail:
-      `${partes.join('; ')} — those criteria stop applying by default; the model only sees them ` +
-      'if it happens to run search_precedents',
-    fix:
-      'mnemosine memory --entity <entity> --all  → retire what no longer applies ' +
-      '(mnemosine memory retire <id> --reason "<why>") so the criteria that do apply fit in the digest',
+    detail: t('doctor.memory_visibility.found', { findings: partes.join('; ') }),
+    fix: t('doctor.memory_visibility.fix', {
+      list: 'mnemosine memory --entity <entity> --all', retire: 'mnemosine memory retire <id>',
+    }),
   };
 }
 
@@ -1818,25 +2123,27 @@ export async function checkMemoryAgainstPolicies(): Promise<CheckResult> {
     return {
       ...CHECK_IDENTITIES.memoryVsPolicies,
       level: 'ok',
-      detail: 'no precedent contradicts a decision already answered in the panel',
+      detail: t('doctor.memory_policies.ok'),
     };
   }
   const muestra = choques
     .slice(0, 3)
-    .map(
-      (c) =>
-        `${c.entityName} · ${c.policyKey} answered "${c.resolvedValue}" but a precedent says ` +
-        `"${recorte(c.precedentAnswer)}" (${c.namedInstead.join(', ')})`
+    .map((c) =>
+      t('doctor.memory_policies.sample', {
+        entity: c.entityName,
+        policy: c.policyKey,
+        value: c.resolvedValue,
+        answer: recorte(c.precedentAnswer),
+        instead: c.namedInstead.join(', '),
+      })
     );
   return {
     ...CHECK_IDENTITIES.memoryVsPolicies,
     level: 'warn',
-    detail:
-      `${choques.length} precedent(s) reopening a decision the panel already closed: ` +
-      muestra.join('; ') +
-      (choques.length > 3 ? ` … (+${choques.length - 3})` : ''),
-    fix:
-      'Either correct the precedent (mnemosine memory correct <id> "<answer>") or change the ' +
-      'decision where decisions live: mnemosine pending  — but not both saying different things',
+    detail: t('doctor.memory_policies.found', {
+      count: choques.length,
+      list: muestra.join('; ') + (choques.length > 3 ? ` … (+${choques.length - 3})` : ''),
+    }),
+    fix: t('doctor.memory_policies.fix', { correct: 'mnemosine memory correct <id>', panel: 'mnemosine pending' }),
   };
 }

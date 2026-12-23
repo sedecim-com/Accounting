@@ -6,13 +6,24 @@ import { query, withTransaction } from '../database/connection.js';
 import { createJournalEntry, attestEntryAsync } from '../services/accounting/posting.js';
 import { resolveLineOrigins, type OriginLine } from '../services/accounting/journal-entry-service.js';
 import { JournalEntryType } from '../types/index.js';
-import { matchApproval, type MatchApprovalOpts } from './approval-policy.js';
+import { matchApproval, onlyAPersonApproves, type MatchApprovalOpts } from './approval-policy.js';
 import { registrarFacturaDeBorradorAprobado } from '../services/xml-ingestion/pre-registration-service.js';
 import { registerInvoiceFromApprovedDraft } from '../services/xml-ingestion/issued-invoice-approval.js';
-import { linkPayRunEntry, payRunOfDraft } from '../services/payroll/common/pay-run-entry-link.js';
+import {
+  PAY_RUN_PAYMENT_SOURCE,
+  linkPayRunEntry,
+  payRunOfDraft,
+  payRunPaymentOfDraft,
+} from '../services/payroll/common/pay-run-entry-link.js';
+import { requirePtuRunTies } from '../services/payroll/mx/ptu-run.js';
 import { yearEndPeriodOfDraft } from '../services/accruals/income-tax-provision-link.js';
+import { yearEndCountPeriodOfDraft } from '../services/inventory/year-end-count-link.js';
 import { assetOfDisposalDraft, closeDisposedAsset, type DisposalSale } from '../services/assets/asset-disposal-link.js';
 import { closeCancelledSchedule, scheduleOfCancellationDraft } from '../services/accruals/schedule-cancellation-link.js';
+import { itemOfRecostDraft, settleApprovedRecost, type RecostLine } from '../services/inventory/movement-ledger.js';
+import { itemOfCountDraft, settleApprovedCount, type CountedUnits } from '../services/inventory/count-link.js';
+import { itemOfNrvDraft, settleApprovedNrv, type CapturedNrv } from '../services/inventory/nrv-link.js';
+import { IVA_SETTLEMENT_SOURCE, isIvaSettlementDraft } from '../services/fiscal/iva-settlement-link.js';
 import {
   sujetoAutenticado,
   decidirSujeto,
@@ -71,6 +82,12 @@ export interface DraftPayload {
   lines: DraftLine[];
   /** A sale's proceeds and their account; written only by `asset dispose` (MNE-001-879 part 3). */
   sale?: DisposalSale;
+  /** The movements a re-costing draft corrects; written only by the inventory movement writer (MNE-001-1205). */
+  recost?: RecostLine[];
+  /** The units a physical count found; written only by `inventory count record` (MNE-001-1211). */
+  count?: CountedUnits;
+  /** The net realizable value a person captured; written only by `inventory nrv record` (MNE-001-1212). */
+  nrv?: CapturedNrv;
 }
 
 export interface DraftRow {
@@ -774,6 +791,8 @@ async function approveDraftInternal(
   correction?: DraftCorrection,
   newVendor?: NewVendorConsent
 ): Promise<{ entryId: string; entryNumber: string }> {
+  // Entries the approval posted besides its own (a count or a write-down that re-costs later movements).
+  let alsoPosted: string[] = [];
   return withTransaction(async (client) => {
     const locked = await client.query<DraftSqlRow>(
       `${DRAFT_SELECT} WHERE d.id = $1 AND d.entity_id = $2 FOR UPDATE OF d`,
@@ -885,22 +904,33 @@ async function approveDraftInternal(
     // entry, exactly as `pay-run post --post` would: typed PAYROLL, sourced
     // `pay_run`, and linked from the run in this same transaction.
     const payRunId = payRunOfDraft(draft);
+    // MNE-001-941: the payment of a run whose net was owed is a payroll entry
+    // of that run too, sourced as `pay-run post --post` sources it, never linked.
+    const paidRunId = payRunId ? null : payRunPaymentOfDraft(draft);
     // MNE-001-300: the year's income tax (also read from the STORED payload)
     // is a year-end adjustment: December 31 alone would pick December, so its
-    // entry names period 13 and is typed adjusting.
-    const yearEndPeriodId = await yearEndPeriodOfDraft(client, ctx.entityId, draft);
+    // entry names period 13 and is typed adjusting. MNE-001-884: so is the
+    // year-end count of the inventory, refused if it no longer lands on the count.
+    const yearEndPeriodId =
+      (await yearEndPeriodOfDraft(client, ctx.entityId, draft)) ??
+      (await yearEndCountPeriodOfDraft(client, { tenantId: ctx.tenantId, entityId: ctx.entityId }, draft, approvedPayload));
+    // MNE-001-915: the month's IVA determination (read from the STORED draft, as
+    // the pay run's) posts sourced `iva_settlement`, which the IVA paper's
+    // tie-outs leave out: the entry empties 2120 and 1130 by design.
+    const ivaSettlement = isIvaSettlementDraft(draft);
 
     const entry = await createJournalEntry(
       ctx.entityId,
       new Date(`${approvedPayload.entry_date}T00:00:00`),
-      payRunId ? JournalEntryType.PAYROLL : yearEndPeriodId ? JournalEntryType.ADJUSTING : JournalEntryType.STANDARD,
+      payRunId || paidRunId ? JournalEntryType.PAYROLL : yearEndPeriodId ? JournalEntryType.ADJUSTING : JournalEntryType.STANDARD,
       approvedPayload.description,
       // MNE-001-894: the approved lines of a CFDI in another currency are its own figures; posted converted.
       bill?.convert ? await bill.convert(lines) : lines,
       reviewer.userId,
       {
-        sourceType: invoice ? 'invoice' : bill ? 'bill' : payRunId ? 'pay_run' : 'ai_draft',
-        sourceId: invoice ? invoice.invoiceId : bill ? bill.billId : payRunId ?? draftId,
+        sourceType: invoice ? 'invoice' : bill ? 'bill' : payRunId ? 'pay_run' : paidRunId ? PAY_RUN_PAYMENT_SOURCE
+          : ivaSettlement ? IVA_SETTLEMENT_SOURCE : 'ai_draft',
+        sourceId: invoice ? invoice.invoiceId : bill ? bill.billId : payRunId ?? paidRunId ?? draftId,
         reference: approvedPayload.reference,
         autoPost: true,
         client, // same transaction as the draft update below
@@ -909,6 +939,8 @@ async function approveDraftInternal(
     );
     await (invoice ?? bill)?.close(entry.id);
     if (payRunId) {
+      // MNE-001-943: a PTU run still ties to its distribution sheet here.
+      await requirePtuRunTies(client, ctx.tenantId, payRunId);
       await linkPayRunEntry(client, {
         payRunId,
         tenantId: ctx.tenantId,
@@ -936,6 +968,38 @@ async function approveDraftInternal(
         approved: approvedPayload,
       });
     }
+    // MNE-001-1205: a re-costing draft (read from the STORED payload, as the
+    // disposal's) writes its item's recost rows in this same transaction, or
+    // rolls back if the replay no longer gives what it proposed.
+    const recostItemId = itemOfRecostDraft(draft);
+    if (recostItemId) {
+      await settleApprovedRecost(client, {
+        itemId: recostItemId, scope: { tenantId: ctx.tenantId, entityId: ctx.entityId }, userId: reviewer.userId,
+        entryId: entry.id, proposedDate: draft.payload.entry_date, stored: draft.payload.recost ?? [],
+        approved: approvedPayload,
+      });
+    }
+    // MNE-001-1211: the draft of a physical count (read from the STORED payload,
+    // as the re-costing's) writes its item's adjustment in this same transaction,
+    // or rolls back if the item moved after the count was recorded.
+    const countedItemId = itemOfCountDraft(draft);
+    if (countedItemId) {
+      alsoPosted = await settleApprovedCount(client, {
+        itemId: countedItemId, scope: { tenantId: ctx.tenantId, entityId: ctx.entityId }, userId: reviewer.userId,
+        draftId, entryId: entry.id, countedOn: draft.payload.entry_date, stored: draft.payload.count!,
+        approved: approvedPayload,
+      });
+    }
+    // MNE-001-1212: so does the draft of a net realizable value; it rolls back if
+    // what the item held at its date changed after the figure was captured.
+    const writtenDownItemId = itemOfNrvDraft(draft);
+    if (writtenDownItemId) {
+      alsoPosted = await settleApprovedNrv(client, {
+        itemId: writtenDownItemId, scope: { tenantId: ctx.tenantId, entityId: ctx.entityId }, userId: reviewer.userId,
+        draftId, entryId: entry.id, asOf: draft.payload.entry_date, stored: draft.payload.nrv!,
+        approved: approvedPayload,
+      });
+    }
 
     const updated = await client.query(
       `UPDATE ai_drafts
@@ -952,7 +1016,7 @@ async function approveDraftInternal(
     return { entryId: entry.id, entryNumber: entry.entry_number };
   }).then((result) => {
     // Attestation must run post-commit (it reads the entry back from the DB).
-    attestEntryAsync(ctx.tenantId, ctx.entityId, result.entryId);
+    for (const id of [result.entryId, ...alsoPosted]) attestEntryAsync(ctx.tenantId, ctx.entityId, id);
     return result;
   });
 }
@@ -1020,6 +1084,10 @@ export class NoMatchingApprovalPolicyError extends Error {
  *   the policy, resolved as a real user of the tenant.
  * A 'once' policy consumed by a match whose approval then fails stays
  * consumed: spending it on a failure is the fail-closed direction.
+ * - MNE-001-1018: a draft one of the repository's engines produced (a
+ *   year-end close, a correction, a pay run...) is refused before any
+ *   policy is read, whatever its pattern or cap; only a person approves
+ *   it in `mnemosine review` (onlyAPersonApproves).
  */
 export async function autoApproveDraftByPolicy(
   ctx: AgentContext,
@@ -1030,6 +1098,12 @@ export async function autoApproveDraftByPolicy(
   if (!draft) throw new Error(`Draft ${draftId} does not exist in this entity`);
   if (draft.status !== 'pending_review') {
     throw new Error(`Draft ${draftId} is not pending review (status: ${draft.status})`);
+  }
+  if (onlyAPersonApproves(draft.ai_model)) {
+    throw new NoMatchingApprovalPolicyError(
+      `Draft ${draftId} was produced by ${draft.ai_model}: no approval policy covers an engine's draft; ` +
+        'only a person approves it in mnemosine review'
+    );
   }
 
   // Candidate amount = total debits AS THEY WILL POST (2 decimals),
@@ -1048,7 +1122,7 @@ export async function autoApproveDraftByPolicy(
   const policy = await matchApproval(
     ctx,
     'draft',
-    { kind: deriveDraftKind(draft.payload), amount: total },
+    { kind: deriveDraftKind(draft.payload), amount: total, producer: draft.ai_model },
     opts
   );
   if (!policy) {

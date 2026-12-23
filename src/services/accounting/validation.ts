@@ -2,19 +2,43 @@ import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import { AccountType, FiscalPeriodStatus, NormalBalance } from '../../types/index.js';
-import { AccountingError } from '../../utils/errors.js';
+import { AccountingError, textIn, type KeyedText } from '../../utils/errors.js';
 import { judgeSoftClosedPosting } from './soft-close-posting.js';
 import type {
   JournalEntry,
   JournalEntryLine,
   ValidationResult,
-  ValidationRule,
   Account,
   FiscalPeriod,
 } from '../../types/index.js';
 import { isEngineEntry } from './engine-origin.js';
 
 const BALANCE_TOLERANCE = new Decimal('0.01');
+
+/** Why a rule refuses: a key, or the prose of a refusal that has none. */
+type Reason = string | KeyedText;
+
+/** What one rule says of the entry. A warning refuses nothing and stays prose. */
+interface RuleOutcome {
+  isValid: boolean;
+  errors: Reason[];
+  warnings: string[];
+}
+
+interface ValidationRule {
+  name: string;
+  validate(entry: JournalEntry, lines: JournalEntryLine[]): Promise<RuleOutcome>;
+}
+
+/**
+ * MNE-001-796 · The result, and beside its `errors` the same reasons by key,
+ * one for one, for the refusal of `posting.ts` to render in its reader's
+ * language. `errors` keeps their English, which is what `entry check` and the
+ * API publish: whoever publishes the result leaves `reasons` out.
+ */
+export interface JudgedEntry extends ValidationResult {
+  reasons: ReadonlyArray<string | KeyedText>;
+}
 
 // ============================================================
 // LAS CUENTAS DE LAS LÍNEAS SE RESOLVÍAN GLOBALMENTE.
@@ -67,7 +91,7 @@ async function cuentasDeLaEntidad<T extends { id: string }>(
 // constraint error instead of this friendly message).
 const balanceRule: ValidationRule = {
   name: 'balance',
-  async validate(entry, lines): Promise<ValidationResult> {
+  async validate(entry, lines): Promise<RuleOutcome> {
     const totalDebits = lines.reduce(
       (sum, line) => sum.plus(new Decimal(line.debit_amount || '0')),
       new Decimal(0)
@@ -80,11 +104,15 @@ const balanceRule: ValidationRule = {
     if (!totalDebits.equals(totalCredits)) {
       return {
         isValid: false,
-        errors: [
-          `Debits (${totalDebits.toFixed(4)}) must equal credits (${totalCredits.toFixed(4)}). ` +
-          `Difference: ${totalDebits.minus(totalCredits).abs().toFixed(4)}. ` +
-          `[NIF A-1, cap. 20, dualidad económica: todo asiento debe estar balanceado]`,
-        ],
+        errors: [{
+          key: 'accounting.entry.invalid.unbalanced',
+          params: {
+            debits: totalDebits.toFixed(4),
+            credits: totalCredits.toFixed(4),
+            difference: totalDebits.minus(totalCredits).abs().toFixed(4),
+            basis: 'NIF A-1, cap. 20, dualidad económica: todo asiento debe estar balanceado',
+          },
+        }],
         warnings: [],
       };
     }
@@ -96,25 +124,23 @@ const balanceRule: ValidationRule = {
 // Rule 2: Each line must have exactly one of debit or credit
 const lineAmountRule: ValidationRule = {
   name: 'lineAmount',
-  async validate(_entry, lines): Promise<ValidationResult> {
-    const errors: string[] = [];
+  async validate(_entry, lines): Promise<RuleOutcome> {
+    const errors: Reason[] = [];
 
     for (const line of lines) {
       const hasDebit = line.debit_amount !== null && line.debit_amount !== undefined;
       const hasCredit = line.credit_amount !== null && line.credit_amount !== undefined;
 
       if (hasDebit === hasCredit) {
-        errors.push(
-          `Line ${line.line_number}: Must have exactly one of debit_amount or credit_amount`
-        );
+        errors.push({ key: 'accounting.entry.invalid.line_one_side', params: { line: line.line_number } });
       }
 
       if (hasDebit && new Decimal(line.debit_amount!).lessThanOrEqualTo(0)) {
-        errors.push(`Line ${line.line_number}: debit_amount must be positive`);
+        errors.push({ key: 'accounting.entry.invalid.line_debit_not_positive', params: { line: line.line_number } });
       }
 
       if (hasCredit && new Decimal(line.credit_amount!).lessThanOrEqualTo(0)) {
-        errors.push(`Line ${line.line_number}: credit_amount must be positive`);
+        errors.push({ key: 'accounting.entry.invalid.line_credit_not_positive', params: { line: line.line_number } });
       }
     }
 
@@ -125,7 +151,7 @@ const lineAmountRule: ValidationRule = {
 // Rule 3: Normal balance validation
 const accountTypeRule: ValidationRule = {
   name: 'accountType',
-  async validate(entry, lines): Promise<ValidationResult> {
+  async validate(entry, lines): Promise<RuleOutcome> {
     const warnings: string[] = [];
 
     const accountIds = lines.map((l) => l.account_id);
@@ -173,8 +199,8 @@ export interface ValidateOptions {
 }
 
 // Rule 4: Period status validation
-async function periodStatus(entry: JournalEntry, opts: ValidateOptions): Promise<ValidationResult> {
-  const errors: string[] = [];
+async function periodStatus(entry: JournalEntry, opts: ValidateOptions): Promise<RuleOutcome> {
+  const errors: Reason[] = [];
   const warnings: string[] = [];
 
   // #1503 · The same read says whether the entry's date lies inside its
@@ -193,22 +219,21 @@ async function periodStatus(entry: JournalEntry, opts: ValidateOptions): Promise
   );
 
   if (result.rows.length === 0) {
-    errors.push('Fiscal period not found');
+    errors.push({ key: 'accounting.entry.invalid.period_not_found' });
     return { isValid: false, errors, warnings };
   }
 
   const period = result.rows[0];
 
   if (period.covers_date === false) {
-    errors.push(
-      `Entry date ${entryDay} lies outside its fiscal period ${period.period_name}: change the date ` +
-      `again so the period follows it [RCFF art. 33, apartado B, fr. I: an entry is made in the ` +
-      `month the operation takes place]`
-    );
+    errors.push({
+      key: 'accounting.entry.invalid.date_outside_period',
+      params: { date: String(entryDay), period: period.period_name },
+    });
   }
 
   if (period.status === FiscalPeriodStatus.HARD_CLOSE || period.status === FiscalPeriodStatus.LOCKED) {
-    errors.push(`Cannot post to ${period.status} period`);
+    errors.push({ key: 'accounting.entry.invalid.period_closed', params: { status: period.status } });
   } else if (period.status === FiscalPeriodStatus.SOFT_CLOSE && !opts.softCloseJudgedUnderLock) {
     // MNE-001-868 · What a soft-closed period takes is the panel's
     // (`soft_close_posting`). The same judge as the posting engine, so
@@ -222,7 +247,7 @@ async function periodStatus(entry: JournalEntry, opts: ValidateOptions): Promise
       }
     } catch (e) {
       if (!(e instanceof AccountingError)) throw e;
-      errors.push(e.message);
+      errors.push(e.messageKey ?? e.message);
     }
   } else if (period.status === FiscalPeriodStatus.FUTURE) {
     warnings.push(
@@ -237,7 +262,7 @@ async function periodStatus(entry: JournalEntry, opts: ValidateOptions): Promise
 /** A rule that may also read how the caller runs the rules (MNE-001-868). */
 type RuleWithOptions = {
   name: string;
-  validate(entry: JournalEntry, lines: JournalEntryLine[], opts: ValidateOptions): Promise<ValidationResult>;
+  validate(entry: JournalEntry, lines: JournalEntryLine[], opts: ValidateOptions): Promise<RuleOutcome>;
 };
 
 const periodStatusRule: RuleWithOptions = {
@@ -254,8 +279,8 @@ const periodStatusRule: RuleWithOptions = {
 // Rule 5: Account permission validation
 const accountPermissionRule: ValidationRule = {
   name: 'accountPermission',
-  async validate(entry, lines): Promise<ValidationResult> {
-    const errors: string[] = [];
+  async validate(entry, lines): Promise<RuleOutcome> {
+    const errors: Reason[] = [];
     const fromEngine = isEngineEntry(entry);
 
     const accountIds = lines.map((l) => l.account_id);
@@ -270,30 +295,26 @@ const accountPermissionRule: ValidationRule = {
     for (const line of lines) {
       const account = accountMap.get(line.account_id);
       if (!account) {
-        // ÉSTE es el punto donde la frontera muerde. Una cuenta de otra
-        // entidad sale del mapa igual que una inexistente, y cae en un error
-        // que ya existía: no hubo que inventar una rama nueva, y por tanto
-        // tampoco una por la que el programa pueda delatarse.
-        //
-        // TODO(decisión pendiente): ¿se queda «not found» a secas, o una
-        // cuenta ajena merece un mensaje propio? Ver la conversación: es el
-        // mismo pulso 404-vs-403 de scope.ts, pero aquí el que lo lee suele
-        // ser un contable de un grupo con varias entidades que pegó el UUID
-        // de la cuenta equivocada, no un atacante.
-        errors.push(`Line ${line.line_number}: Account ${line.account_id} not found`);
+        // NOTE(#395): this is where the entity boundary bites. An account of
+        // another entity leaves the map exactly like one that exists nowhere,
+        // so the two share this one text and nothing tells them apart
+        // (invariant 4, the 404 of scope.ts). The text says WHERE the account
+        // is missing because its reader is usually the accountant of a group
+        // who pasted the UUID of a sister entity's account.
+        errors.push({ key: 'accounting.entry.invalid.account_not_found', params: { line: line.line_number, account: line.account_id } });
         continue;
       }
 
       if (!account.is_active) {
-        errors.push(`Line ${line.line_number}: Account "${account.code}" is inactive`);
+        errors.push({ key: 'accounting.entry.invalid.account_inactive', params: { line: line.line_number, account: account.code } });
       }
 
       if (account.is_header) {
-        errors.push(`Line ${line.line_number}: Cannot post to header account "${account.code}"`);
+        errors.push({ key: 'accounting.entry.invalid.account_is_header', params: { line: line.line_number, account: account.code } });
       }
 
       if (!account.allow_manual_entries && !fromEngine) {
-        errors.push(`Line ${line.line_number}: Account "${account.code}" does not allow manual entries`);
+        errors.push({ key: 'accounting.entry.invalid.account_not_manual', params: { line: line.line_number, account: account.code } });
       }
     }
 
@@ -304,24 +325,24 @@ const accountPermissionRule: ValidationRule = {
 // Rule 6: Currency validation
 const currencyRule: ValidationRule = {
   name: 'currency',
-  async validate(_entry, lines): Promise<ValidationResult> {
-    const errors: string[] = [];
+  async validate(_entry, lines): Promise<RuleOutcome> {
+    const errors: Reason[] = [];
 
     for (const line of lines) {
       if (line.currency_code) {
         if (!line.exchange_rate) {
-          errors.push(
-            `Line ${line.line_number}: Foreign currency requires exchange_rate ` +
-            `[NIF B-15: las operaciones en moneda extranjera se reconocen al tipo de ` +
-            `cambio histórico de la fecha de la transacción]`
-          );
+          errors.push({
+            key: 'accounting.entry.invalid.currency_without_rate',
+            params: {
+              line: line.line_number,
+              basis: 'NIF B-15: las operaciones en moneda extranjera se reconocen al tipo de cambio histórico de la fecha de la transacción',
+            },
+          });
         }
 
         const hasForeignAmount = line.foreign_debit !== null || line.foreign_credit !== null;
         if (!hasForeignAmount) {
-          errors.push(
-            `Line ${line.line_number}: Foreign currency requires foreign_debit or foreign_credit`
-          );
+          errors.push({ key: 'accounting.entry.invalid.currency_without_amount', params: { line: line.line_number } });
         }
 
         // Validate conversion accuracy
@@ -332,10 +353,10 @@ const currencyRule: ValidationRule = {
           const conversionDiff = expectedAmount.minus(actualAmount).abs();
 
           if (conversionDiff.greaterThan(BALANCE_TOLERANCE)) {
-            errors.push(
-              `Line ${line.line_number}: Currency conversion mismatch. ` +
-              `Expected ${expectedAmount.toFixed(4)}, got ${actualAmount.toFixed(4)}`
-            );
+            errors.push({
+              key: 'accounting.entry.invalid.conversion_mismatch',
+              params: { line: line.line_number, expected: expectedAmount.toFixed(4), actual: actualAmount.toFixed(4) },
+            });
           }
         }
       }
@@ -349,7 +370,7 @@ const currencyRule: ValidationRule = {
 // misclassification, flagged as warnings with the standard that explains why.
 const nifSubstanceRule: ValidationRule = {
   name: 'nifSubstance',
-  async validate(entry, lines): Promise<ValidationResult> {
+  async validate(entry, lines): Promise<RuleOutcome> {
     const warnings: string[] = [];
     const accountIds = lines.map((l) => l.account_id);
     if (accountIds.length === 0) return { isValid: true, errors: [], warnings: [] };
@@ -410,20 +431,14 @@ export async function validateJournalEntry(
   entry: JournalEntry,
   lines: JournalEntryLine[],
   opts: ValidateOptions = {}
-): Promise<ValidationResult> {
-  if (lines.length < 2) {
-    return {
-      isValid: false,
-      errors: ['Journal entry must have at least 2 lines'],
-      warnings: [],
-    };
-  }
+): Promise<JudgedEntry> {
+  if (lines.length < 2) return judged([{ key: 'accounting.entry.invalid.too_few_lines' }], []);
 
   const results = await Promise.all(
     ALL_RULES.map((rule) => rule.validate(entry, lines, opts))
   );
 
-  const allErrors: string[] = [];
+  const allErrors: Reason[] = [];
   const allWarnings: string[] = [];
 
   for (const result of results) {
@@ -431,9 +446,9 @@ export async function validateJournalEntry(
     allWarnings.push(...result.warnings);
   }
 
-  return {
-    isValid: allErrors.length === 0,
-    errors: allErrors,
-    warnings: allWarnings,
-  };
+  return judged(allErrors, allWarnings);
+}
+
+function judged(reasons: Reason[], warnings: string[]): JudgedEntry {
+  return { isValid: reasons.length === 0, errors: reasons.map((reason) => textIn(reason, 'en')), warnings, reasons };
 }

@@ -249,7 +249,7 @@ describe('validación contra el catálogo oficial c_CodAgrup', () => {
     );
     expect(r.veredicto).toBe('fuera_de_catalogo');
     expect(r.accion).toBe('rechazar');
-    expect(r.aviso).toMatch(/no está en el catálogo/);
+    expect(r.aviso?.key).toBe('accounting.grouping_code.not_in_catalog');
   });
 
   it("con la política en 'avisar' el mismo código pasa, pero avisando", async () => {
@@ -270,7 +270,7 @@ describe('validación contra el catálogo oficial c_CodAgrup', () => {
     // Aunque la política diga rechazar: no hay catálogo que pueda rechazar nada.
     expect(r.veredicto).toBe('sin_catalogo');
     expect(r.accion).toBe('aceptar_con_aviso');
-    expect(r.aviso).toMatch(/catálogo del SAT no está sembrado/);
+    expect(r.aviso?.key).toBe('accounting.grouping_code.catalog_not_seeded');
     // Y no se consultó la tabla: no hay nada que consultar.
     expect(mockQuery).not.toHaveBeenCalled();
   });
@@ -305,7 +305,7 @@ describe('setAccountMapping — la validación va ANTES del UPDATE', () => {
 
     await expect(
       setAccountMapping('cuenta-1', 'sat-agrupador', 'INVENTADO', 'u1')
-    ).rejects.toThrow(/no está en el catálogo/);
+    ).rejects.toThrow(/is not in the c_CodAgrup catalog/);
 
     // Tres lecturas y ni un UPDATE.
     expect(mockQuery.mock.calls).toHaveLength(3);

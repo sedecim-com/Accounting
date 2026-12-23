@@ -131,12 +131,14 @@ CREATE INDEX idx_inventory_movements_corrects
     ON inventory_movements (corrects_movement_id) WHERE corrects_movement_id IS NOT NULL;
 
 -- The layer cache and its consumption point at the movement that made them, on the same item.
+-- NOT VALID: as mnemosine_owner, checking the rows already there needs a tenant and
+-- fails (MNE-001-972). Both tables are empty here, and every new row is checked.
 ALTER TABLE inventory_layers
     ADD CONSTRAINT fk_inventory_layers_receipt FOREIGN KEY (receipt_movement_id, item_id)
-        REFERENCES inventory_movements (id, item_id);
+        REFERENCES inventory_movements (id, item_id) NOT VALID;
 ALTER TABLE inventory_layer_consumption
     ADD CONSTRAINT fk_inventory_layer_consumption_movement FOREIGN KEY (movement_id, item_id)
-        REFERENCES inventory_movements (id, item_id);
+        REFERENCES inventory_movements (id, item_id) NOT VALID;
 
 COMMENT ON TABLE inventory_movements IS
   'The item subledger (#1464): one row per movement of one item, append-only. value is the cost the movement posted, signed, at the cent; a later difference is a recost row naming it, never an edit.';

@@ -71,6 +71,10 @@ export {
   writeState,
   clearActiveEntity,
   statePath,
+  cachedEntityLocale,
+  refreshEntityLanguage,
+  followEntityLanguage,
+  followCreatedEntity,
   type EntityResolution,
 } from './entity-context.js';
 

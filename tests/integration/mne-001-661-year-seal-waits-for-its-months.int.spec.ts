@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, sealYearWithoutAttestations, type Fixture } from './helpers/tenant-fixture.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import {
@@ -51,6 +51,7 @@ async function entry(f: Fixture, date: string, description: string, debit: strin
 /** A tenant with fiscal year 2025 booked, months 1–11 sealed, December and period 13 soft-closed. */
 async function yearAtItsSeal(name: string, answer?: string): Promise<BookedYear> {
   const f = await crearInquilino(name);
+  await sealYearWithoutAttestations(f);
   enterTenant(f.tenantId);
   await createFiscalYear(f.entityId, YEAR, new Date('2026-09-28T12:00:00Z'));
   const r = await query<{ period_number: number; id: string; fiscal_year_id: string }>(

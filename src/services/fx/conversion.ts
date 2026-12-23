@@ -35,7 +35,7 @@ import { AccountingError, ValidationError } from '../../utils/errors.js';
 // ============================================================
 
 /** Decimales del importe funcional y extranjero (DECIMAL(19,4) en la 001). */
-const DECIMALES_IMPORTE = 4;
+export const DECIMALES_IMPORTE = 4;
 /** Decimales del tipo de cambio (DECIMAL(19,10) en la 001). */
 const DECIMALES_TASA = 10;
 
@@ -183,8 +183,23 @@ function decimalesDe(v: string): number {
   return new Decimal(v).decimalPlaces();
 }
 
-function falta(numeroDeLinea: number, mensaje: string, detalles?: Record<string, unknown>): AccountingError {
-  return new AccountingError('FX_ORIGEN_INCOMPLETO', `Línea ${numeroDeLinea}: ${mensaje}`, detalles);
+/** The last segment of the key of each refusal of a line's origin. */
+type OriginGap =
+  | 'no_currency' | 'currency_malformed' | 'functional_currency' | 'incomplete' | 'debit_side' | 'credit_side'
+  | 'both_sides' | 'amount_not_positive' | 'amount_too_fine' | 'rate_not_positive' | 'rate_too_fine'
+  | 'no_functional_amount';
+
+function falta(
+  numeroDeLinea: number,
+  what: OriginGap,
+  params: Record<string, string> = {},
+  detalles?: Record<string, unknown>
+): AccountingError {
+  return new AccountingError(
+    'FX_ORIGEN_INCOMPLETO',
+    { key: `error.FX_ORIGEN_INCOMPLETO.${what}`, params: { line: String(numeroDeLinea), ...params } },
+    detalles
+  );
 }
 
 /**
@@ -220,31 +235,18 @@ export function verificarOrigenFx(
       foreign_credit != null ? 'foreign_credit' : null,
       exchange_rate != null ? 'exchange_rate' : null,
     ].filter((c): c is string => c !== null);
-    throw falta(
-      numeroDeLinea,
-      `trae ${presentes.join(', ')} sin currency_code. Un importe de origen sin su moneda ` +
-        'no es un origen: di en qué moneda está la línea.',
-      { presentes }
-    );
+    throw falta(numeroDeLinea, 'no_currency', { fields: presentes.join(', ') }, { presentes });
   }
 
   if (!/^[A-Z]{3}$/.test(currency_code)) {
-    throw falta(
-      numeroDeLinea,
-      `currency_code "${currency_code}" no es un código ISO 4217 de tres letras mayúsculas (p. ej. USD, EUR).`
-    );
+    throw falta(numeroDeLinea, 'currency_malformed', { currency: currency_code });
   }
 
   // La moneda funcional no lleva columnas FX: un «origen» en la propia moneda
   // con tipo distinto de 1 sería una puerta para desfigurar importes, y con
   // tipo 1 sería ruido. NIF B-15 habla de operaciones EN MONEDA EXTRANJERA.
   if (currency_code === monedaFuncional) {
-    throw falta(
-      numeroDeLinea,
-      `currency_code ${currency_code} ES la moneda funcional de la entidad: una línea en la ` +
-        'moneda funcional no lleva columnas de origen. Quita currency_code, foreign_debit/' +
-        'foreign_credit y exchange_rate, o usa la moneda extranjera real de la operación.'
-    );
+    throw falta(numeroDeLinea, 'functional_currency', { currency: currency_code });
   }
 
   // REGLA DURA: moneda extranjera declarada exige el origen completo.
@@ -253,65 +255,40 @@ export function verificarOrigenFx(
     foreign_debit == null && foreign_credit == null ? 'foreign_debit o foreign_credit' : null,
   ].filter((c): c is string => c !== null);
   if (faltantes.length > 0) {
-    throw falta(
-      numeroDeLinea,
-      `declara moneda ${currency_code} pero no trae ${faltantes.join(' ni ')}. ` +
-        'Sin el importe de origen y su tipo de cambio la línea perdería su origen al nacer, ' +
-        'que es exactamente lo que NIF B-15 prohíbe: da los cuatro campos juntos.',
-      { faltantes }
-    );
+    const missing = faltantes.length > 1 ? 'both' : exchange_rate == null ? 'rate' : 'amount';
+    throw falta(numeroDeLinea, 'incomplete', { currency: currency_code, missing }, { faltantes });
   }
 
   // El lado extranjero espeja al funcional: cargo con cargo, abono con abono.
   if (linea.debit_amount != null && foreign_debit == null) {
-    throw falta(
-      numeroDeLinea,
-      'es un CARGO (debit_amount) pero su origen viene como foreign_credit: el importe de ' +
-        'origen va del mismo lado que el funcional (foreign_debit).'
-    );
+    throw falta(numeroDeLinea, 'debit_side');
   }
   if (linea.credit_amount != null && foreign_credit == null) {
-    throw falta(
-      numeroDeLinea,
-      'es un ABONO (credit_amount) pero su origen viene como foreign_debit: el importe de ' +
-        'origen va del mismo lado que el funcional (foreign_credit).'
-    );
+    throw falta(numeroDeLinea, 'credit_side');
   }
   if (foreign_debit != null && foreign_credit != null) {
-    throw falta(
-      numeroDeLinea,
-      'trae foreign_debit Y foreign_credit a la vez: una línea tiene un solo lado, también en su origen.'
-    );
+    throw falta(numeroDeLinea, 'both_sides');
   }
 
   const importeExtranjero = (foreign_debit ?? foreign_credit) as string;
   const importeFuncional = linea.debit_amount ?? linea.credit_amount;
 
   if (!esDecimalValido(importeExtranjero) || new Decimal(importeExtranjero).lte(0)) {
-    throw falta(numeroDeLinea, `el importe de origen "${importeExtranjero}" no es un número positivo.`);
+    throw falta(numeroDeLinea, 'amount_not_positive', { amount: importeExtranjero });
   }
   if (decimalesDe(importeExtranjero) > DECIMALES_IMPORTE) {
-    throw falta(
-      numeroDeLinea,
-      `el importe de origen "${importeExtranjero}" trae más de ${DECIMALES_IMPORTE} decimales: ` +
-        'la columna es DECIMAL(19,4) y Postgres lo redondearía en silencio al guardar.'
-    );
+    throw falta(numeroDeLinea, 'amount_too_fine', { amount: importeExtranjero, decimals: String(DECIMALES_IMPORTE) });
   }
   if (exchange_rate == null || !esDecimalValido(exchange_rate) || new Decimal(exchange_rate).lte(0)) {
-    throw falta(numeroDeLinea, `el tipo de cambio "${String(exchange_rate)}" no es un número positivo.`);
+    throw falta(numeroDeLinea, 'rate_not_positive', { rate: String(exchange_rate) });
   }
   if (decimalesDe(exchange_rate) > DECIMALES_TASA) {
-    throw falta(
-      numeroDeLinea,
-      `el tipo de cambio "${exchange_rate}" trae más de ${DECIMALES_TASA} decimales: la columna ` +
-        'es DECIMAL(19,10) y Postgres lo redondearía en silencio, con lo que el importe ya ' +
-        'verificado dejaría de salir de la tasa guardada.'
-    );
+    throw falta(numeroDeLinea, 'rate_too_fine', { rate: exchange_rate, decimals: String(DECIMALES_TASA) });
   }
   if (importeFuncional == null || !esDecimalValido(importeFuncional)) {
     // La regla de cargo-xor-abono la exige el CHECK de la 001 y la valida el
     // motor; aquí sólo se necesita que el lado funcional exista para comparar.
-    throw falta(numeroDeLinea, 'no trae importe funcional (debit_amount/credit_amount) que verificar.');
+    throw falta(numeroDeLinea, 'no_functional_amount');
   }
 
   // THE CHECK: the functional amount must BE foreign × rate, half-up at the
@@ -327,11 +304,19 @@ export function verificarOrigenFx(
   ) {
     throw new AccountingError(
       'FX_CONVERSION_NO_CASA',
-      `Línea ${numeroDeLinea}: la conversión no casa. ${importeExtranjero} ${currency_code} × ` +
-        `${exchange_rate} = ${esperado} (redondeo half-up a ${minorUnitDecimals(monedaFuncional)} decimales, ` +
-        `la unidad mínima de ${monedaFuncional}), pero la línea dice ` +
-        `${new Decimal(importeFuncional).toFixed(DECIMALES_IMPORTE)}. El importe funcional se ` +
-        'calcula del origen, no se afirma.',
+      {
+        key: 'error.FX_CONVERSION_NO_CASA',
+        params: {
+          line: String(numeroDeLinea),
+          amount: importeExtranjero,
+          currency: currency_code,
+          rate: exchange_rate,
+          expected: esperado,
+          decimals: String(minorUnitDecimals(monedaFuncional)),
+          functional: monedaFuncional,
+          stated: new Decimal(importeFuncional).toFixed(DECIMALES_IMPORTE),
+        },
+      },
       {
         importe_origen: importeExtranjero,
         tipo_de_cambio: exchange_rate,

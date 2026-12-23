@@ -1,6 +1,6 @@
 # REGISTRY — los diccionarios vinculantes del árbol de comandos de mnemosine
 
-> Gemela en español de [`cli-command-registry.md`](cli-command-registry.md) · source_sha: c95517dd361e81af0a9f42917ea037e15b1189be
+> Gemela en español de [`cli-command-registry.md`](cli-command-registry.md) · source_sha: 4e6cad36589a663cb33fe14fbe2f5d3b46712072
 
 **Estado: vinculante.** Este archivo prevalece sobre los once archivos de sección. Donde una sección discrepe de
 este archivo, la sección está mal y debe reescribirse. Donde este archivo calle, gobierna `research/cli-ux.md`
@@ -91,6 +91,7 @@ exactamente eso, y todo uso de `pull`/`push` en el catálogo era una descarga o 
 | `restore` | `restaurar` | Deshacer un `archive`, o rehidratar desde un respaldo. Absorbe `reinstate`, `reactivate`, `undelete`. | igual que `archive`, más `backup`, `cfdi` |
 | `grant` **EXT** | `otorgar` | Dar a un principal un permiso o un rol. | `role`, `permission`, `user access`, `delegation`, `auditor` |
 | `revoke` **EXT** | `revocar` | Quitar un permiso, rol o credencial. Fijado por el repositorio (`sat cred revoke\|revocar`). | igual que `grant`, más `secret`, `integration`, `token` |
+| `withdraw` **EXT** | `desautorizar` | Retirar una aprobación que dio una persona, antes de que venza. Exige `--reason`. No es `revoke`: `sat cred revoke` destruye la credencial misma (MNE-001-429, #441). | `sat unattended` |
 | `enable` **EXT** | `activar` | Encender un **control, regla o función**. Distinto de `restore`, que devuelve un registro maestro al uso activo. | `rule`, `control`, `webhook`, `integration`, `policy`, `skill`, `anomaly rule`, `daemon` |
 | `disable` **EXT** | `desactivar` | Apagar un control, regla o función. Siempre `✗` para el agente (apagar un control no es decisión del agente). | igual que `enable` |
 
@@ -118,6 +119,7 @@ exactamente eso, y todo uso de `pull`/`push` en el catálogo era una descarga o 
 | `retry` | `reintentar` | Reintentar una entrega externa o un trabajo **fallido**. | `outbox`, `webhook delivery`, `attest`, `job`, `integration event`, `payment` |
 | `resume` | `reanudar` | Continuar desde donde se detuvo un proceso de varios pasos **pausado o interrumpido**. | `payroll run`, `bank reconciliation run`, `closing run`, `sat download`, `ingest` |
 | `recover` **EXT** | `recuperar` | Devolver a un estado consistente una operación **varada** cuando ni `retry` ni `resume` aplican (un candado huérfano, un lote a medio escribir). | `job`, `pay-run`, `batch`, `session`, `bank reconciliation` |
+| `decrypt` **EXT** | `descifrar` | Escribir en un archivo nuevo el contenido de un archivo cifrado con la llave del operador. Nunca para el agente, y nunca para un respaldo, que va a `restore`. | `backup` (sólo exportaciones) |
 | `rotate` **EXT** | `rotar` | Reemplazar una credencial por una nueva, probando primero la nueva. | `secret`, `integration`, `token`, `sat cred`, `webhook` |
 | `install` **EXT** | `instalar` | Añadir un componente externo al entorno local. Fijado por `platform.md`. | `skill`, `completion`, `daemon`, `integration` |
 | `start` **EXT** / `stop` **EXT** | `iniciar` / `detener` | Comenzar / detener un proceso local de larga duración. | `daemon`, `job`, `watch`, `session` |

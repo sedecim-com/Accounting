@@ -103,12 +103,15 @@ describe('censarIvaPpd — la frontera de jurisdicción, dentro de la consulta',
   });
 });
 
-// #95 (MNE-001-041): the unpaid share was rounded to cents and then posted at
-// four decimals, stranding up to 0.005 of IVA per document in 1130.
+// #95 (MNE-001-041): the unpaid share was rounded at one scale and posted at
+// another. MNE-001-1006: the ledger posts the cent since MNE-001-862 part 2g,
+// so the one rounding is to the cent: at four decimals the entry was refused.
 describe('unpaidShareOfIva', () => {
-  it('rounds once, at the four decimals the entry is posted at', () => {
-    // 160 x 333.33 / 1160 = 45.97655...: cents would post 45.9800, 0.0034 too much.
-    expect(unpaidShareOfIva('160.0000', '333.33', '1160.00').toFixed(4)).toBe('45.9766');
+  it('rounds once, half up, to the cent the entry is posted at', () => {
+    // 160 x 773.33 / 1160 = 106.66620...: four decimals were refused by the ledger.
+    expect(unpaidShareOfIva('160.0000', '773.33', '1160.00').toFixed(4)).toBe('106.6700');
+    // 160 x 333.33 / 1160 = 45.97655...: half up, once, from the exact quotient.
+    expect(unpaidShareOfIva('160.0000', '333.33', '1160.00').toFixed(4)).toBe('45.9800');
   });
 
   it('moves the whole IVA of an unpaid document and none of a paid one', () => {

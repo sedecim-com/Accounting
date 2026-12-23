@@ -350,7 +350,7 @@ describe('G3 · el servicio de cuentas deja rastro', () => {
 
     await expect(
       setAccountGovernance(cuenta.id, { allow_manual_entries: true }, f.userId)
-    ).rejects.toThrow(/agrupadora/i);
+    ).rejects.toThrow(/header account/i);
 
     const rastro = await rastroDe('account', cuenta.id);
     expect(rastro.rows).toHaveLength(1);

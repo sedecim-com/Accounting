@@ -13,9 +13,9 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 296 of 467 subcommands
-  that declare it; the rest answer `-t` with "unknown option", so prefer the
-  long spelling and you never have to check.
+  spelling is `-T` at the root and `-t` only on the subcommands whose own
+  section below lists `-t, --tenant`; the rest answer `-t` with "unknown
+  option", so prefer the long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
   carried it — on every command, including the ones that never query.
 - A well-formed tenant that does NOT exist exits 3 when it came from the
@@ -46,7 +46,7 @@ AI accounting assistant — converse with your accounting from the terminal
 Options:
   -V, --version                          output the version number
   -T, --tenant <uuid>                    Tenant to operate on. Precedence: this flag > MNEMOSINE_TENANT > mnemosine.config.json. Scopes EVERY query via RLS
-  --locale <tag>                         Language and formatting of what is PRINTED (es-MX|en-US). Precedence: this flag > MNEMOSINE_LOCALE (MNEMOSINE_LANG is a permanent alias) > ~/.mnemosine/config.json > ./mnemosine.config.json > the tenant setting > es-MX. Never changes what is filed with an authority
+  --locale <tag>                         Language and formatting of what is PRINTED (es-MX|en-US). Precedence: this flag > MNEMOSINE_LOCALE (MNEMOSINE_LANG is a permanent alias) > ~/.mnemosine/config.json > ./mnemosine.config.json > the language of the entity in context > es-MX. Never changes what is filed with an authority
   -h, --help                             display help for command
 
 Commands:
@@ -107,10 +107,12 @@ Commands:
   e-accounting|contabilidad-electronica  Mexican e-accounting (Anexo 24): build the XML the SAT expects, and check it
   diot                                   Mexican DIOT: build the month from paid transactions, check it, and export the working paper
   filing|declaracion                     Tax returns of the entity: the working papers behind them, and the record of those filed
+  obligation|obligacion                  The entity's obligations with the tax authority: what is due, and what was filed
   w2                                     The W-2 of each US worker: the annual wage and tax statement, prepared here and filed by a person
-  annual|anual                           The year of the entity for tax: the figures read off its filed annual return, and its income tax proposed at close
+  annual|anual                           The year of the entity: the figures read off its filed annual return, and its income tax and its counted inventory proposed at close
   ptu                                    The workers' share in profits (PTU, LFT art. 117-131)
   legal-parameter|parametro-legal        The figures of the law, each with the date it starts to rule and its official source
+  inpc                                   The INPC series (consumer price index) that updates losses, investments and balances by inflation, with its base and source
   isn                                    Mexican state payroll tax: capture the state rates with their grounds, and see what a pay run owes
   tax-deposit|entero                     Employer tax liabilities: what is owed, to whom, and by when
   garnishment|embargo                    Court-ordered wage withholding: file an order, see the cascade, stop it
@@ -118,9 +120,12 @@ Commands:
   payslip|recibo                         Paychecks of a pay run: list them, show one with its lines
   imss                                   IMSS obligations of the employer: the monthly quota reconciliation sheet
   cashflow|flujo                         Statement of cash flows (NIF B-2 / ASC 230): build it, and tie it to real cash
+  statement|estado-financiero            The financial statements that are not a report of their own yet: the statement of changes in equity
+  tie-out|amarre                         Ties between figures that have to be the same: the financial statements against each other
   audit|auditoria                        Read the audit trail: who changed what, when, and from which value
   subscription|suscripcion               Outbound event subscriptions: who we notify, and what we could not deliver
   backup|respaldo                        Logical backups of the whole installation (create, list, verify by rehearsing the restore, restore) and per-tenant logical exports (export)
+  vault|boveda                           The vault of secrets on this machine: the e.firma and the API keys, encrypted
   report|reporte                         Financial statements, trial balance, general ledger and ageing
   ledger|mayor                           The general ledger itself: integrity checks, stale drafts, auxiliaries and balances
   cfdi                                   The CFDI mirror: list, inspect, SAT status, the classifier trail, and posting an issued CFDI
@@ -130,7 +135,7 @@ Commands:
   status|estado [options]                Health snapshot: config, live provider probes, database and RLS (redacted, shareable)
   jobs|tareas                            Persisted scheduled agent tasks (all output is reviewable drafts, never direct writes)
   skills|habilidades                     Firm skills: list, review staged changes, view content
-  webhooks|ganchos                       Inbound webhook tokens: dedicated credentials that wake a restricted reader agent
+  webhooks|ganchos                       Inbound webhook tokens: a delivery that carries one is recorded and nothing else happens (no agent is woken)
   init|configurar [options]              Guided setup: infrastructure, entity, users, AI provider, and your books
   close|cierre [options]                 Month-end close: checks what is missing and closes the period
   web                                    The browser board: a read-only gateway in front of the API
@@ -599,15 +604,17 @@ Usage: mnemosine sat [options] [command]
 SAT services (e.firma credentials and the CFDI bulk download)
 
 Options:
-  -h, --help         display help for command
+  -h, --help              display help for command
 
 Commands:
-  cred               Fiscal credentials (e.firma)
-  download|descarga  Bulk download of CFDI from the SAT, and the census against
-                     the books
-  package|paquete    Packages of a finished download request
-  quota|cuota        The SAT's lifetime limit on identical XML requests
-  help [command]     display help for command
+  cred                    Fiscal credentials (e.firma)
+  download|descarga       Bulk download of CFDI from the SAT, and the census
+                          against the books
+  unattended|desatendido  Approval for a scheduled run to use the e.firma with
+                          nobody present
+  package|paquete         Packages of a finished download request
+  quota|cuota             The SAT's lifetime limit on identical XML requests
+  help [command]          display help for command
 ```
 
 ### `mnemosine sat cred`
@@ -741,6 +748,10 @@ Commands:
                                   local mirror (does not call the SAT)
   list|listar [options]           The entity's download requests with their
                                   state, CFDI count and packages
+  sync|sincronizar [options]      Brings the SAT metadata of the last days,
+                                  marks what the SAT cancelled and counts what
+                                  is missing. Metadata only: it never asks for
+                                  XML. For cron
   help [command]                  display help for command
 ```
 
@@ -886,6 +897,110 @@ Options:
 Examples:
   # Finished requests, as JSON.
   mnemosine sat download list --status finished --format json
+```
+
+#### `mnemosine sat download sync` (alias: sincronizar)
+
+```
+Usage: mnemosine sat download sync|sincronizar [options]
+
+Brings the SAT metadata of the last days, marks what the SAT cancelled and
+counts what is missing. Metadata only: it never asks for XML. For cron
+
+Options:
+  --window <days>          How many whole days of issue date, ending yesterday
+                           (default: 62)
+  --all-entities           Every active entity of the firm with an active
+                           e.firma, each on its own
+  --concurrency <n>        How many entities at a time (default: 1)
+  -e, --entity <idOrName>  Legal entity
+  -y, --yes                skip the confirmation prompt
+  --dry-run                compute and show the full effect; write nothing and
+                           call nothing external
+  --idempotency-key <key>  not needed: this command already deduplicates on the
+                           state it writes; accepted and ignored
+  --live                   perform the real external effect (default is the
+                           sandbox endpoint)
+  -h, --help               display help for command
+
+Examples:
+  See what each entity would collect and ask, with no call to the SAT:
+    mnemosine sat download sync --all-entities
+  In cron, every day. The run of 6:23 asks and the run of 10:23 collects:
+    23 6,10 * * * MNEMOSINE_TENANT=<tenant> mnemosine sat download sync --all-entities --live
+  In cron, every Sunday, a window of 186 days: a CFDI issued before the daily window can be cancelled later:
+    23 3,7 * * 0 MNEMOSINE_TENANT=<tenant> mnemosine sat download sync --all-entities --window 186 --live
+
+With nobody present, each entity needs an approval first: mnemosine sat unattended approve
+--idempotency-key changes nothing: each window is asked for once and each package is loaded once,
+so a repeat only collects what the SAT finished since.
+Exit codes: 0 done, 4 a posted document carries a cancelled CFDI, 5 busy, 7 skipped or denied, 8 the SAT did not answer, 9 the SAT refused.
+With --all-entities a skipped or busy entity is not a failure.
+```
+
+### `mnemosine sat unattended` (alias: desatendido)
+
+```
+Usage: mnemosine sat unattended|desatendido [options] [command]
+
+Approval for a scheduled run to use the e.firma with nobody present
+
+Options:
+  -h, --help                       display help for command
+
+Commands:
+  approve|aprobar [options]        Approves that a scheduled run asks the SAT
+                                   for the list (metadata) of the CFDI with
+                                   nobody present; a person at a terminal types
+                                   the RFC
+  withdraw|desautorizar [options]  Withdraws the approval; the next call of a
+                                   run to the SAT is denied
+  help [command]                   display help for command
+```
+
+#### `mnemosine sat unattended approve` (alias: aprobar)
+
+```
+Usage: mnemosine sat unattended approve|aprobar [options]
+
+Approves that a scheduled run asks the SAT for the list (metadata) of the CFDI
+with nobody present; a person at a terminal types the RFC
+
+Options:
+  --once                   One run asks and later ones collect; it lapses in 72
+                           hours
+  --always                 Every run asks until you withdraw it; it lapses in 12
+                           months
+  -e, --entity <idOrName>  Legal entity
+  -u, --user <email>       Who approves: an owner or an administrator of the
+                           entity
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Examples:
+  Let the next scheduled run ask the SAT once; it lapses in 72 hours:
+    mnemosine sat unattended approve --entity "Demo Corp" --once
+  Let every scheduled run ask, until it is withdrawn or 12 months pass:
+    mnemosine sat unattended approve --entity "Demo Corp" --always
+```
+
+#### `mnemosine sat unattended withdraw` (alias: desautorizar)
+
+```
+Usage: mnemosine sat unattended withdraw|desautorizar [options]
+
+Withdraws the approval; the next call of a run to the SAT is denied
+
+Options:
+  --reason <text>          Why it is withdrawn; it stays in the record
+  -e, --entity <idOrName>  Legal entity
+  -u, --user <email>       Who withdraws it
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Examples:
+  From now on no scheduled run may use the e.firma of this entity:
+    mnemosine sat unattended withdraw --entity "Demo Corp" --reason "we download by hand"
 ```
 
 ### `mnemosine sat package` (alias: paquete)
@@ -1364,18 +1479,19 @@ Usage: mnemosine entity|entidad [options] [command]
 Select and inspect the legal entity commands operate on
 
 Options:
-  -h, --help                             display help for command
+  -h, --help                              display help for command
 
 Commands:
-  list|listar [options]                  List the active legal entities
-  show|ver [options] [idOrName]          Show one entity — with no argument, the one commands would use, and why
-  use|usar [options] <idOrName>          Pin the entity that later commands operate on
-  create|crear [options] <name>          Create a legal entity with its chart of accounts, roles and payroll mapping
-  edit|editar [options] <idOrName>       Set the tax regime, fiscal postal code, IMSS employer registration or minimum-wage zone of an entity
-  risk-premium|prima-riesgo              The work-risk premium of the entity's IMSS employer registration, with its window
-  archive|archivar [options] <idOrName>  Archive an entity (never deletes: its ledger has to survive)
-  unset|limpiar [options]                Clear the pinned entity; commands go back to requiring --entity
-  help [command]                         display help for command
+  list|listar [options]                   List the active legal entities
+  show|ver [options] [idOrName]           Show one entity — with no argument, the one commands would use, and why
+  use|usar [options] <idOrName>           Pin the entity that later commands operate on
+  create|crear [options] <name>           Create a legal entity with its chart of accounts, roles and payroll mapping
+  edit|editar [options] <idOrName>        Set the tax regime, fiscal postal code, IMSS employer registration, CURP or minimum-wage zone of an entity
+  risk-premium|prima-riesgo               The work-risk premium of the entity's IMSS employer registration, with its window
+  archive|archivar [options] <idOrName>   Archive an entity (never deletes: its ledger has to survive)
+  restore|restaurar [options] <idOrName>  Put an archived entity back in service
+  unset|limpiar [options]                 Clear the pinned entity; commands go back to requiring --entity
+  help [command]                          display help for command
 ```
 
 ### `mnemosine entity list` (alias: listar)
@@ -1478,12 +1594,17 @@ Options:
                                chart (default: "auto")
   --tax-regime <code>          c_RegimenFiscal code: 601, 612, 626…
   --tax-postal-code <cp>       fiscal address postal code (5 digits)
+  --file <path>                JSON object with "curp", the CURP of an entity
+                               that is a natural person: it never goes on the
+                               command line; the payroll CFDI states it
   --minimum-wage-zone <zone>   general | northern_border: minimum-wage area of
                                the workplace, which caps the seniority premium
                                (LFT art. 486)
   --fiscal-year-start <month>  first month of the fiscal year, 1 to 12 (default
                                1); a Mexican entity starts in January (CFF art.
                                11)
+  --language <tag>             language the entity gives its users: es-MX or
+                               en-US; omit it (or auto) for its jurisdiction's
   --json                       JSON output
   -y, --yes                    skip the confirmation prompt
   -h, --help                   display help for command
@@ -1495,6 +1616,10 @@ Examples:
   mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA
   # A US company whose fiscal year runs July to June (year create 2027: July 2026 to June 2027).
   mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA --fiscal-year-start 7
+  # A US company whose firm reads Spanish; without --language it is its jurisdiction's, English.
+  mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA --language es-MX
+  # A natural person: the CURP from a file, {"curp": "…"}, so it never reaches shell history.
+  mnemosine entity create "Xochilt Casas Chávez" --tax-id CACX7605101P8 --tax-regime 612 --tax-postal-code 36257 --file curp.json
 ```
 
 ### `mnemosine entity edit` (alias: editar)
@@ -1502,7 +1627,7 @@ Examples:
 ```
 Usage: mnemosine entity edit|editar [options] <idOrName>
 
-Set the tax regime, fiscal postal code, IMSS employer registration or
+Set the tax regime, fiscal postal code, IMSS employer registration, CURP or
 minimum-wage zone of an entity
 
 Arguments:
@@ -1516,7 +1641,11 @@ Options:
   --tax-regime <code>              c_RegimenFiscal code: 601, 612, 626…
   --tax-postal-code <cp>           fiscal address postal code (5 digits)
   --imss-registration <number>     IMSS employer registration (registro
-                                   patronal), 11 characters; the payroll CFDI
+                                   patronal), 11 characters, the last its check
+                                   digit; the payroll CFDI states it
+  --file <path>                    JSON object with "curp", the CURP of an
+                                   entity that is a natural person: it never
+                                   goes on the command line; the payroll CFDI
                                    states it
   --minimum-wage-zone <zone>       general | northern_border: minimum-wage area
                                    of the workplace, which caps the seniority
@@ -1529,6 +1658,8 @@ Options:
                                    (YYYY-MM-DD)
   --border-region-evidence <text>  evidence of a northern or southern region:
                                    the folio or date of the decree's aviso
+  --language <tag>                 language the entity gives its users: es-MX or
+                                   en-US; auto goes back to its jurisdiction's
   --reason <text>                  justification recorded in the audit trail
   --json                           JSON output
   -y, --yes                        skip the confirmation prompt
@@ -1540,7 +1671,11 @@ Examples:
   # Correct the fiscal postal code only.
   mnemosine entity edit GAL150623QK8 --tax-postal-code 64000
   # The IMSS employer registration the payroll CFDI states.
-  mnemosine entity edit GAL150623QK8 --imss-registration Y5412345108
+  mnemosine entity edit GAL150623QK8 --imss-registration Y5412345109
+  # The language the company gives its users; auto goes back to its jurisdiction's.
+  mnemosine entity edit GAL150623QK8 --language en-US --reason "Foreign parent company"
+  # The CURP of an employer that is a natural person, from a file: {"curp": "…"}.
+  mnemosine entity edit CACX7605101P8 --file curp.json
 ```
 
 ### `mnemosine entity risk-premium` (alias: prima-riesgo)
@@ -1653,6 +1788,31 @@ Options:
 Examples:
   # Archive a company the firm no longer keeps; its ledger stays.
   mnemosine entity archive GAL150623QK8 --reason "Engagement ended"
+```
+
+### `mnemosine entity restore` (alias: restaurar)
+
+```
+Usage: mnemosine entity restore|restaurar [options] <idOrName>
+
+Put an archived entity back in service
+
+Arguments:
+  idOrName                 archived entity to restore: entity id, tax id, or a
+                           fragment of the name
+
+Options:
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  --reason <text>          justification recorded in the audit trail
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Examples:
+  Bring back a company that was archived; its ledger is as it was left:
+    mnemosine entity restore GAL150623QK8 --reason "Engagement resumed"
 ```
 
 ### `mnemosine entity unset` (alias: limpiar)
@@ -1861,8 +2021,8 @@ Arguments:
 Options:
   --amount <amount>         amount, in the document currency
   --date <date>             value date (YYYY-MM-DD); defaults to today
-  --method <method>         cash, check, ach, wire, spei, credit_card or other
-                            (default: "spei")
+  --method <method>         cash, check, ach, wire, spei, credit_card,
+                            debit_card or other (default: "spei")
   --bank <account>          bank account name or id; without it the entity's
                             `banco` role is used
   --json                    JSON output
@@ -2334,7 +2494,8 @@ Arguments:
   code                     account code or id
   pairs                    key=value: allow-manual, header, control-account,
                            require-subsidiary, currency, monetary,
-                           cash-flow-activity, iva-credit
+                           cash-flow-activity, income-statement-category,
+                           iva-credit, cash-flow-interest
 
 Options:
   -e, --entity <idOrName>  legal entity to operate on (defaults to the active
@@ -2355,6 +2516,8 @@ Examples:
   mnemosine account set 1150 monetary=false
   # The VAT paid on this expense serves only exempt acts: never credited (LIVA art. 5o. fr. V inc. b).
   mnemosine account set 6300 iva-credit=exempt_only --reason "Gasto exclusivo de la renta de casa habitacion"
+  # Interest earned on bank deposits: on NIF books the cash-flow statement presents it in investing (NIF B-2).
+  mnemosine account set 4310 cash-flow-interest=received
 ```
 
 ### `mnemosine account balance` (alias: saldo)
@@ -4378,6 +4541,8 @@ Keys accepted in --line (key=value pairs separated by ";"; "_" and "-" are the s
   project       project id
   vat           VAT regime of the line: 16, 8, 0, exento or no_objeto (LIVA art. 32 fr. VIII; the DIOT declares each apart)
   iva-credit    taxed_only, exempt_only or mixed: the acts this line serves, over its account (LIVA art. 5o. fr. V; settings:manage)
+  item          inventory item code: the line is a purchase of that item, coded to its inventory account; approval receives it
+  landed        <bill>:<line>: freight, duties or another cost of the goods that line received, coded to their inventory account; approval adds it to their cost
 
 
 Examples:
@@ -4426,6 +4591,9 @@ Options:
   --cost-center <id>          cost center id
   --project <id>              project id
   --description <text>        line description
+  --landed <bill:line>        the bill and line whose goods this cost belongs to
+                              (freight, duties), as BILL-2026-00007:2; approving
+                              adds it to their receipt. Empty is none
   --iva-credit <destination>  taxed_only, exempt_only or mixed: the acts this
                               line serves, over its account (LIVA art. 5o. fr.
                               V); empty follows the account. Any live bill;
@@ -4440,6 +4608,8 @@ Examples:
   mnemosine bill line set BILL-2026-00007 --line 2 --account 6130
   # Re-code it and fix its text in the same call.
   mnemosine bill line set BILL-2026-00007 --line 2 --account 6130 --description "Energia electrica de la bodega"
+  # The freight of line 1 belongs to the goods line 2 of another bill received.
+  mnemosine bill line set BILL-2026-00009 --line 1 --account 1140 --landed BILL-2026-00007:2
   # This line serves only exempt acts, whatever its account says: its VAT is not credited (any live bill).
   mnemosine bill line set BILL-2026-00007 --line 1 --iva-credit exempt_only --reason "Renta de la casa habitacion"
 ```
@@ -4501,7 +4671,7 @@ Options:
   -h, --help               display help for command
 
 A draft never reached the ledger: it only goes to void. An approved bill that is owed whole also gets the mirror of its entry, dated by the panel key bill_void_mirror_date.
-It is refused with a payment applied (undo it first with `payment unapply`), with a received credit note applied (undo it first with `vendor-credit unapply`), and for a bill that came in with the opening balance. It cancels nothing before the SAT.
+It is refused with a payment applied (undo it first with `payment unapply`), with a received credit note applied (undo it first with `vendor-credit unapply`), while a later cost billed elsewhere stands on its goods (void that bill first), and for a bill that came in with the opening balance. It cancels nothing before the SAT.
 
 Examples:
   The vendor cancelled the CFDI: show the mirror it would post, writing nothing:
@@ -4641,7 +4811,7 @@ Options:
   --query <expr>                               selection for --bulk, comma-separated key=value: status, mode, requires-approval, vendor, since, until, search
   --batch <ref>                                processing batch to schedule into; required by --action set-batch
   --allow-new-vendor                           authorize creating the CFDI issuer as a vendor when the catalog does not have it; without it, those are refused
-  --reason <text>                              why it is rejected; required by --action reject
+  --reason <text>                              why it is rejected, or why the CFDI of a voided bill is processed again; required by both
   --note <text>                                annotation stored with the approval
   --dry-run                                    compute and show the full effect; write nothing
   -y, --yes                                    skip the confirmation prompt
@@ -5089,8 +5259,9 @@ Commands:
   issue|emitir [options] <ref>     Issue an invoice: post DR receivable / CR
                                    revenue / CR VAT. Does not stamp or send
   void|anular [options] <ref>      Void a local invoice and reverse its ledger
-                                   entry; refuses one whose CFDI is not recorded
-                                   cancelled or with cash applied
+                                   entry and that of its cost of sales; refuses
+                                   one whose CFDI is not recorded cancelled or
+                                   with cash applied
   edit|editar [options] <ref>      Edit a DRAFT invoice: dates, memo or its
                                    lines (issued ones are voided or credited,
                                    never edited)
@@ -5210,6 +5381,8 @@ Keys accepted in --line (key=value pairs separated by ";"; "_" and "-" are the s
   description   the line's text; defaults to the account name
   cost-center   cost center id
   project       project id
+  item          inventory item code: the line is a sale of that item, and issuing the invoice posts its cost of sales
+  lot           the lot sold, by its number in inventory item show; required when the item was created with --specific
 
 
 Examples:
@@ -5256,8 +5429,8 @@ Examples:
 ```
 Usage: mnemosine invoice void|anular [options] <ref>
 
-Void a local invoice and reverse its ledger entry; refuses one whose CFDI is not
-recorded cancelled or with cash applied
+Void a local invoice and reverse its ledger entry and that of its cost of sales;
+refuses one whose CFDI is not recorded cancelled or with cash applied
 
 Arguments:
   ref                      invoice number or id
@@ -5974,21 +6147,32 @@ Credit notes: returns, discounts and corrections against the receivable (never
 stamped here)
 
 Options:
-  -h, --help                     display help for command
+  -h, --help                          display help for command
 
 Commands:
-  create|crear [options]         Create a DRAFT credit note, linked to its
-                                 invoice (fiscal tie) or standalone with an
-                                 explicit customer
-  show|ver [options] <ref>       Show one credit note with its applications,
-                                 available balance and ledger entry
-  list|listar [options]          List credit notes by customer, type, state or
-                                 unapplied balance
-  issue|emitir [options] <ref>   Issue the note: post DR returns + DR VAT / CR
-                                 receivable. Does not stamp
-  apply|aplicar [options] <ref>  Apply an issued note to invoices; what is not
-                                 applied stays as customer credit
-  help [command]                 display help for command
+  create|crear [options]              Create a DRAFT credit note, linked to its
+                                      invoice (fiscal tie) or standalone with an
+                                      explicit customer
+  show|ver [options] <ref>            Show one credit note with its
+                                      applications, available balance and ledger
+                                      entry
+  list|listar [options]               List credit notes by customer, type, state
+                                      or unapplied balance
+  issue|emitir [options] <ref>        Issue the note: post DR returns + DR VAT /
+                                      CR receivable, and bring back the units it
+                                      returns at their cost. Does not stamp
+  apply|aplicar [options] <ref>       Apply an issued note to invoices; what is
+                                      not applied stays as customer credit
+  unapply|desaplicar [options] <ref>  Undo the application of a note to an
+                                      invoice: the invoice owes it again and the
+                                      note has it available. Posts no entry,
+                                      because applying it posted none
+  void|anular [options] <ref>         Void a note with nothing applied: reverse
+                                      its entry and its VAT, take back out the
+                                      units it returned, and leave it void.
+                                      Refuses one whose CFDI is not recorded
+                                      cancelled
+  help [command]                      display help for command
 ```
 
 ### `mnemosine credit-note create` (alias: crear)
@@ -6000,31 +6184,38 @@ Create a DRAFT credit note, linked to its invoice (fiscal tie) or standalone
 with an explicit customer
 
 Options:
-  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
-                           one)
-  -t, --tenant <id>        tenant (firm) whose data to scope to
-  -u, --user <email>       acting user, for attribution and permissions
-  --type <type>            one of: devolucion, descuento, correccion, anticipo
-  --amount <amount>        subtotal of the credit, before tax
-  --tax <amount>           tax (IVA) of the credit; with --invoice it defaults
-                           to the invoice's proportion and may differ from it by
-                           0.01 at most; without, it is required (on Mexican
-                           books, 0 unless --relates-to names the CFDI)
-  --invoice <ref>          the invoice this note credits (recommended: it drives
-                           the IVA side)
-  --customer <ref>         customer, when there is no linked invoice
-  --relates-to <uuid>      UUID of the original CFDI, when the invoice is not in
-                           the system
-  --date <date>            credit date (YYYY-MM-DD); defaults to today in the
-                           zona_horaria policy zone
-  --memo <text>            memo
-  --json                   JSON output
-  -y, --yes                skip the confirmation prompt
-  -h, --help               display help for command
+  -e, --entity <idOrName>      legal entity to operate on (defaults to the
+                               active one)
+  -t, --tenant <id>            tenant (firm) whose data to scope to
+  -u, --user <email>           acting user, for attribution and permissions
+  --type <type>                one of: devolucion, descuento, correccion,
+                               anticipo
+  --amount <amount>            subtotal of the credit, before tax
+  --tax <amount>               tax (IVA) of the credit; with --invoice it
+                               defaults to the invoice's proportion and may
+                               differ from it by 0.01 at most; without, it is
+                               required (on Mexican books, 0 unless --relates-to
+                               names the CFDI)
+  --invoice <ref>              the invoice this note credits (recommended: it
+                               drives the IVA side)
+  --customer <ref>             customer, when there is no linked invoice
+  --return <line=quantity...>  units that come back to inventory when the note
+                               is issued, as <invoice line>=<quantity>;
+                               repeatable
+  --relates-to <uuid>          UUID of the original CFDI, when the invoice is
+                               not in the system
+  --date <date>                credit date (YYYY-MM-DD); defaults to today in
+                               the zona_horaria policy zone
+  --memo <text>                memo
+  --json                       JSON output
+  -y, --yes                    skip the confirmation prompt
+  -h, --help                   display help for command
 
 Examples:
   # A return tied to its invoice: with no --tax it takes the invoice's IVA proportion (5000.00 at 16 % -> 800.00).
   mnemosine credit-note create --type devolucion --invoice INV-2026-00042 --amount 5000.00 --memo "Devolucion de 4 piezas"
+  # The same return of merchandise: 4 units of line 1 go back to inventory when the note is issued.
+  mnemosine credit-note create --type devolucion --invoice INV-2026-00042 --amount 5000.00 --return 1=4
   # A discount when the original invoice is not in the system, only its CFDI.
   mnemosine credit-note create --type descuento --customer "Grupo Alameda" --amount 2500.00 --tax 400.00 --relates-to 3F2504E0-4F89-11D3-9A0C-0305E82C3301
 ```
@@ -6099,7 +6290,8 @@ Examples:
 ```
 Usage: mnemosine credit-note issue|emitir [options] <ref>
 
-Issue the note: post DR returns + DR VAT / CR receivable. Does not stamp
+Issue the note: post DR returns + DR VAT / CR receivable, and bring back the
+units it returns at their cost. Does not stamp
 
 Arguments:
   ref                      credit note number or id
@@ -6155,6 +6347,82 @@ Examples:
   mnemosine credit-note apply CN-2026-00007 --invoice "INV-2026-00042:3000.00" --invoice "INV-2026-00051:2800.00" --dry-run
 ```
 
+### `mnemosine credit-note unapply` (alias: desaplicar)
+
+```
+Usage: mnemosine credit-note unapply|desaplicar [options] <ref>
+
+Undo the application of a note to an invoice: the invoice owes it again and the
+note has it available. Posts no entry, because applying it posted none
+
+Arguments:
+  ref                      credit note number or id
+
+Options:
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  --invoice <ref>          the invoice the note was applied to: number or id
+  --reason <text>          why it is undone; it stays on the application and in
+                           the audit trail
+  --date <date>            day of the undo (YYYY-MM-DD, default today); never
+                           before the application, and only in an open period
+  --json                   JSON output
+  -y, --yes                skip the confirmation prompt
+  --dry-run                compute and show the full effect; write nothing and
+                           call nothing external
+  --idempotency-key <key>  not needed: this command already deduplicates on the
+                           state it writes; accepted and ignored
+  -h, --help               display help for command
+
+The whole of what the note has on that invoice is undone; apply it again for another amount. The application is kept, closed, with who undid it and why. With nothing left applied, the note can be voided with `credit-note void`.
+
+Examples:
+  See both balances it would leave, writing nothing:
+    mnemosine credit-note unapply CN-2026-00007 --invoice INV-2026-00042 --reason "Applied to the wrong invoice" --dry-run
+  Undo it on the last day of July, still open:
+    mnemosine credit-note unapply CN-2026-00007 --invoice INV-2026-00042 --reason "Applied to the wrong invoice" --date 2026-07-31
+```
+
+### `mnemosine credit-note void` (alias: anular)
+
+```
+Usage: mnemosine credit-note void|anular [options] <ref>
+
+Void a note with nothing applied: reverse its entry and its VAT, take back out
+the units it returned, and leave it void. Refuses one whose CFDI is not recorded
+cancelled
+
+Arguments:
+  ref                      credit note number or id
+
+Options:
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  --date <date>            date of the mirror (YYYY-MM-DD, default today); never
+                           before the note or its last undone application. An
+                           entry already reversed keeps the mirror it has
+  --json                   JSON output
+  -y, --yes                skip the confirmation prompt
+  --dry-run                compute and show the full effect; write nothing and
+                           call nothing external
+  --idempotency-key <key>  not needed: this command already deduplicates on the
+                           state it writes; accepted and ignored
+  --reason <text>          justification recorded in the audit trail (required)
+  -h, --help               display help for command
+
+A note applied to an invoice is refused until `credit-note unapply` undoes it, and so is one whose CFDI is not recorded as cancelled: this cancels nothing before the SAT.
+
+Examples:
+  See the mirror it would post, writing nothing:
+    mnemosine credit-note void CN-2026-00007 --reason "Issued to the wrong customer" --dry-run
+  Void it with the mirror dated on the last day of July, still open:
+    mnemosine credit-note void CN-2026-00007 --reason "Issued to the wrong customer" --date 2026-07-31
+```
+
 ## `mnemosine ar` (alias: cxc)
 
 ```
@@ -6193,6 +6461,7 @@ Options:
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --strict                                 exit 4 on any delta, however small the list of suspects
+  --as-of <date>                           read both sides at the end of this day (YYYY-MM-DD): the ledger cut there, and what each invoice owed then; defaults to today
   -h, --help                               display help for command
 
 Examples:
@@ -6200,6 +6469,8 @@ Examples:
   mnemosine ar reconcile
   # Exit 4 on any delta, however small, so CI can block on it.
   mnemosine ar reconcile --strict
+  # Both sides at the end of March: the ledger cut there, and what each invoice owed then.
+  mnemosine ar reconcile --as-of 2026-03-31
 ```
 
 ### `mnemosine ar check` (alias: verificar)
@@ -6267,7 +6538,7 @@ Options:
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --strict                                 treat warnings as blocking (exit 4)
-  --as-of <date>                           cut-off for both sides of the reconciliation (YYYY-MM-DD; defaults to today)
+  --as-of <date>                           read both sides at the end of this day (YYYY-MM-DD): the ledger cut there, and what each bill owed then; defaults to today
   --explain                                spell out every reconciling item in prose, not just the table
   -h, --help                               display help for command
 
@@ -7866,7 +8137,12 @@ Commands:
   retire|retirar [options] <asset>       Retire an asset that must not depreciate any more: the monthly run stops taking it; --undo brings it back — writes no journal entry
   dispose|dar-de-baja [options] <asset>  Take an asset off the books, scrapped, donated, lost or sold: leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the result, a loss with no proceeds, a gain or a loss on a sale
   restore|restaurar [options] <asset>    Undo an approved disposal: reverses its entry and gives the asset back the state it had, cost and accumulated depreciation included, in one step
+  sale|venta                             The sale of a disposed asset and the CFDI issued for it
+  list|listar [options]                  The asset register: cost, accumulated depreciation (opening and posted) and book value, per asset
+  show|ver [options] <asset>             One asset: its cost, its accumulated depreciation (the opening one and what this system posted) and its book value
+  reconcile|conciliar [options]          The asset register against its control accounts at a date: per asset account and accumulated depreciation account, the register, the ledger and the difference
   book|libro                             The two depreciation books: the one the panel posts and the one kept beside it unposted
+  tax-schedule|cedula-fiscal             The tax schedule of the investments: what the year deducts, updated by the INPC (LISR art. 31)
   category|categoria                     Asset classes: useful life, LISR rate and the three default accounts
   help [command]                         display help for command
 ```
@@ -7900,11 +8176,13 @@ Options:
   --capitalized <yes|no>                   whether the cost is ALREADY charged to the asset account in the ledger — no default
   --source-entry <id>                      the journal entry the cost already sits in, when it is known
   --salvage <amount>                       residual value at the end of its life (default 0)
+  --opening-accumulated <amount>           accumulated depreciation the asset already carries in the opening balance, when it was depreciated in another system: recorded, not posted; the run depreciates what is left
   --life-years <n>                         useful life in years
   --life-months <n>                        useful life in months; years are the ceiling of months over twelve
   --method <method>                        BOOK depreciation method: straight_line, declining_balance_150, declining_balance_200, sum_of_years_digits, macrs
   --tax-method <method>                    TAX depreciation method: straight_line, declining_balance_150, declining_balance_200, sum_of_years_digits, macrs
   --macrs-class <class>                    MACRS recovery class, required when either method is macrs: 3-year, 5-year, 7-year, 10-year, 15-year, 20-year (IRS Pub. 946, Table A-1)
+  --automobile <kind>                      the asset is an automobile, by propulsion (combustion, electric, hybrid): its tax depreciation applies the rate to its cost up to the cap of LISR art. 36 fr. II in force on the acquisition date (175,000.00; 250,000.00 electric or hybrid since 2017). Leave it out for a truck, and for a car of a car-rental business used only for renting
   --asset-account <id>                     GL account the cost sits in (defaults from the class)
   --accum-account <id>                     accumulated depreciation account (defaults from the class)
   --expense-account <id>                   depreciation expense account (defaults from the class)
@@ -7930,6 +8208,9 @@ Examples:
   # exact amount still to be posted, because the credit side (bank, payables or
   # capital) is not something the register can guess.
   mnemosine asset create "Servidor Dell PowerEdge T360" --category "Equipo de Cómputo" --cost 62500.00 --acquired 2026-07-15 --capitalized no --life-years 4 --salvage 6250.00
+  # Bought before this system: its opening balance already carries 72,000.00 of
+  # accumulated depreciation. Recorded, not posted; the run depreciates the rest.
+  mnemosine asset create "Torno CNC" --category "Maquinaria y Equipo" --cost 240000.00 --acquired 2024-01-15 --capitalized yes --opening-accumulated 72000.00
 ```
 
 ### `mnemosine asset edit` (alias: editar)
@@ -8045,7 +8326,7 @@ Options:
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
-Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`, a sale included. A sale charges its proceeds, without VAT, to the account given, and books what they exceed or fall short of the book value as a gain (utilidad_venta_activo) or a loss (perdida_baja_activo). With --cfdi-uuid the price and the VAT come from the CFDI the entity issued for the sale: the draft charges the total received, credits the VAT to iva_trasladado and takes the CFDI, so cfdi post will not book it as a second sale. With --proceeds the VAT is not in the entry, and on Mexican books the sale declares its treatment with --vat-treatment: a company's sale of a used asset is taxed (LIVA art. 9o. fr. IV), so only exempt_land (the land, fr. I) and exempt_housing (a building used as a dwelling, fr. II) go without VAT, and cfdi_to_follow leaves the sale named in the IVA workpaper of its month, its VAT pending, until its CFDI is linked. The fiscal gain is in neither.
+Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`, a sale included. A sale charges its proceeds, without VAT, to the account given, and books what they exceed or fall short of the book value as a gain (utilidad_venta_activo) or a loss (perdida_baja_activo). With --cfdi-uuid the price and the VAT come from the CFDI the entity issued for the sale: the draft charges the total received, credits the VAT to iva_trasladado and takes the CFDI, so cfdi post will not book it as a second sale. With --proceeds the VAT is not in the entry, and on Mexican books the sale declares its treatment with --vat-treatment: a company's sale of a used asset is taxed (LIVA art. 9o. fr. IV), so only exempt_land (the land, fr. I) and exempt_housing (a building used as a dwelling, fr. II) go without VAT, and cfdi_to_follow leaves the sale named in the IVA workpaper of its month, its VAT pending, until its CFDI is linked: once the sale is approved, with asset sale apply. The fiscal gain is in neither.
 
 Examples:
   A van written off after an accident; see the draft first, writing nothing:
@@ -8092,6 +8373,148 @@ Examples:
     mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "The insurer paid the repair" --dry-run
   Then undo it:
     mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "The insurer paid the repair"
+```
+
+### `mnemosine asset sale` (alias: venta)
+
+```
+Usage: mnemosine asset sale|venta [options] [command]
+
+The sale of a disposed asset and the CFDI issued for it
+
+Options:
+  -h, --help                       display help for command
+
+Commands:
+  apply|aplicar [options] <asset>  Link the CFDI of a sale approved before it
+                                   came: posts its VAT on the day of the sale
+                                   and closes the CFDI as that sale, so cfdi
+                                   post does not book it twice
+  help [command]                   display help for command
+```
+
+#### `mnemosine asset sale apply` (alias: aplicar)
+
+```
+Usage: mnemosine asset sale apply|aplicar [options] <asset>
+
+Link the CFDI of a sale approved before it came: posts its VAT on the day of the
+sale and closes the CFDI as that sale, so cfdi post does not book it twice
+
+Arguments:
+  asset                                    the asset: its number in the register, or its id
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --cfdi-uuid <uuid>                       the UUID of the sale invoice this entity issued: an open PUE Ingreso in the currency of the books, whose price is the proceeds approved
+  --reason <text>                          justification recorded in the audit trail (required)
+  -y, --yes                                skip the confirmation prompt
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  --idempotency-key <key>                  not needed: this command already deduplicates on the state it writes; accepted and ignored
+  -h, --help                               display help for command
+
+For a sale approved with --proceeds before its CFDI was issued (on Mexican books, --vat-treatment cfdi_to_follow). The CFDI's price (SubTotal less Descuento) must be the proceeds approved; its VAT is posted DR the account the proceeds were charged to · CR iva_trasladado, dated the day of the sale, where the IVA workpaper waited for it (LIVA arts. 1o.-B and 11). The draft of the sale takes the CFDI, which closes as that sale: cfdi post refuses it, naming the asset. A different price, or a CFDI that contradicts the declared treatment, is refused: undo the sale with asset restore and dispose of it again with --cfdi-uuid. asset restore reverses this VAT with the sale and opens the CFDI again.
+
+Examples:
+  See it first, writing nothing:
+    mnemosine asset sale apply AF-2026-00007 --cfdi-uuid 6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D --reason "The invoice of the sale was issued" --dry-run
+  Then link it:
+    mnemosine asset sale apply AF-2026-00007 --cfdi-uuid 6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D --reason "The invoice of the sale was issued"
+```
+
+### `mnemosine asset list` (alias: listar)
+
+```
+Usage: mnemosine asset list|listar [options]
+
+The asset register: cost, accumulated depreciation (opening and posted) and book
+value, per asset
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  -n, --limit <n>                          maximum rows to return
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -s, --status <status>                    only the assets in this status: active, inactive, disposed, fully_depreciated
+  -h, --help                               display help for command
+
+The accumulated depreciation is the opening one the asset entered with plus its live rows, what the ledger holds; the book value is the cost less both. Nothing is written.
+
+Examples:
+  The assets in use:
+    mnemosine asset list --status active
+  As a file:
+    mnemosine asset list --format csv -o activos.csv
+```
+
+### `mnemosine asset show` (alias: ver)
+
+```
+Usage: mnemosine asset show|ver [options] <asset>
+
+One asset: its cost, its accumulated depreciation (the opening one and what this
+system posted) and its book value
+
+Arguments:
+  asset                                    the asset: its number in the register or its id
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+The accumulated depreciation is the opening one the asset entered with plus its live rows, what the ledger holds; the book value is the cost less both. Nothing is written.
+
+Examples:
+  mnemosine asset show AF-2026-00007
+  mnemosine asset show AF-2026-00007 --json
+```
+
+### `mnemosine asset reconcile` (alias: conciliar)
+
+```
+Usage: mnemosine asset reconcile|conciliar [options]
+
+The asset register against its control accounts at a date: per asset account and
+accumulated depreciation account, the register, the ledger and the difference
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --as-of <date>                           the date to tie at (YYYY-MM-DD); today when omitted
+  -h, --help                               display help for command
+
+The register at the date holds the assets acquired by then and not disposed of by then: their cost on each asset account, and on each accumulated depreciation account the opening accumulated depreciation they entered with plus the months whose entry the ledger held at the date. The ledger is every posted entry dated by then. Each account reads in its natural balance; difference = ledger − register. It exits 4 when any account differs. The close checks the same at each period end and only warns. Nothing is written.
+
+Examples:
+  At the end of the year:
+    mnemosine asset reconcile --as-of 2026-12-31
+  As a file for the working papers:
+    mnemosine asset reconcile --as-of 2026-12-31 --format csv -o activos-conciliacion.csv
 ```
 
 ### `mnemosine asset book` (alias: libro)
@@ -8141,6 +8564,54 @@ Examples:
     mnemosine asset book diff --as-of 2026-12-31 --format csv -o diferencias-2026.csv
 ```
 
+### `mnemosine asset tax-schedule` (alias: cedula-fiscal)
+
+```
+Usage: mnemosine asset tax-schedule|cedula-fiscal [options] [command]
+
+The tax schedule of the investments: what the year deducts, updated by the INPC
+(LISR art. 31)
+
+Options:
+  -h, --help                 display help for command
+
+Commands:
+  export|exportar [options]  Per asset, the tax calendar's deduction of the
+                             year, the INPC factor and the updated deduction
+                             (LISR art. 31)
+  help [command]             display help for command
+```
+
+#### `mnemosine asset tax-schedule export` (alias: exportar)
+
+```
+Usage: mnemosine asset tax-schedule export|exportar [options]
+
+Per asset, the tax calendar's deduction of the year, the INPC factor and the
+updated deduction (LISR art. 31)
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <yyyy>                            the calendar year of the deduction (YYYY)
+  --base <base>                            the INPC base to read (as mnemosine inpc list prints it), when a month is loaded on more than one
+  -h, --help                               display help for command
+
+The deduction is what the tax calendar holds for the months of the year, posted or not. The factor divides the INPC of the last month of the first half of the period of use in the year by the INPC of the month of acquisition, at four decimals; one below 1 is shown and 1 is applied (CFF art. 17-A). An asset with a month not run, a single month of use, or an INPC that is missing or on another base is named, left out of the total, and makes the command exit with 4. What a sold or retired asset still had to deduct is not here. Nothing is posted or written.
+
+Examples:
+  The year, per asset:
+    mnemosine asset tax-schedule export --year 2026
+  As a file for the annual return:
+    mnemosine asset tax-schedule export --year 2026 --format csv -o deduccion-2026.csv
+```
+
 ### `mnemosine asset category` (alias: categoria)
 
 ```
@@ -8149,14 +8620,19 @@ Usage: mnemosine asset category|categoria [options] [command]
 Asset classes: useful life, LISR rate and the three default accounts
 
 Options:
-  -h, --help              display help for command
+  -h, --help                     display help for command
 
 Commands:
-  seed|sembrar [options]  Create the missing asset classes of the entity's law:
-                          LISR art. 34/35 maximum rates for Mexican books, MACRS
-                          classes of IRS Pub. 946 Table B-1 for a United States
-                          entity
-  help [command]          display help for command
+  seed|sembrar [options]         Create the missing asset classes of the
+                                 entity's law: LISR art. 34/35 maximum rates for
+                                 Mexican books, MACRS classes of IRS Pub. 946
+                                 Table B-1 for a United States entity
+  create|crear [options] <name>  Create an asset class the seed does not have
+                                 (an intangible, an improvement, the machinery
+                                 of your activity): its useful life and its
+                                 three accounts; the monthly run depreciates or
+                                 amortises its assets
+  help [command]                 display help for command
 ```
 
 #### `mnemosine asset category seed` (alias: sembrar)
@@ -8186,6 +8662,101 @@ Examples:
   mnemosine asset category seed --entity "Comercializadora del Bajío"
 ```
 
+#### `mnemosine asset category create` (alias: crear)
+
+```
+Usage: mnemosine asset category create|crear [options] <name>
+
+Create an asset class the seed does not have (an intangible, an improvement, the
+machinery of your activity): its useful life and its three accounts; the monthly
+run depreciates or amortises its assets
+
+Arguments:
+  name                                     the class name, unique in the entity; asset create --category finds it by it
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --life-years <n>                         useful life in years
+  --life-months <n>                        useful life in months; years are the ceiling of months over twelve
+  --method <method>                        BOOK depreciation method: straight_line, declining_balance_150, declining_balance_200, sum_of_years_digits, macrs
+  --asset-account <codeOrId>               account the cost of its assets sits in: a code or an id of this entity
+  --accum-account <codeOrId>               accumulated depreciation or amortisation account: a code or an id
+  --expense-account <codeOrId>             depreciation or amortisation expense account: a code or an id
+  --lisr-rate <fraction>                   Mexican books: the LISR fraction (art. 33, 34 or 35) whose maximum rate the class carries, by one of the names listed below. Without it the class runs on its useful life under either base
+  --macrs-class <class>                    United States: the MACRS class (3-year, 5-year, 7-year, 10-year, 15-year, 20-year) an asset on MACRS takes from the class when it types none
+  --non-depreciable                        land, which is not depreciated: the class and its assets carry no life, no tax rate and no MACRS class, and the monthly run leaves them out; it still names its three accounts
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+The class writes no journal entry. Its assets are registered with asset create --category and depreciated or amortised by the monthly run; a class without --lisr-rate runs on its useful life under either base. A class created with --non-depreciable (land) has no life: its assets are registered and the run leaves them out.
+
+Examples:
+  A software licence amortised over 36 months:
+    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150
+  The same class at the LISR art. 33 fr. III maximum (15 %), rehearsed:
+    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run
+  The machinery of a mine, at the maximum rate of its activity (LISR art. 35 fr. VIII):
+    mnemosine asset category create "Maquinaria de mina" --life-months 120 --asset-account 1260 --accum-account 1290 --expense-account 6140 --lisr-rate machinery_mining_and_road_transport
+  Land, which is not depreciated:
+    mnemosine asset category create Terrenos --non-depreciable --asset-account 1250 --accum-account 1290 --expense-account 6140
+
+Fractions --lisr-rate takes. Each maximum rate is read from the law in force:
+  Art. 33, deferred expenses and charges:
+    deferred_charges                          fr. I: deferred charges
+    preoperative_expenses                     fr. II: outlays of preoperative periods
+    deferred_expenses                         fr. III: royalties, technical assistance and other deferred expenses
+  Art. 34, by kind of good:
+    historic_buildings                        fr. I, a): buildings declared monuments, with the restoration certificate of the INAH or the INBA
+    buildings                                 fr. I, b): other constructions, with their installations and improvements, those on a mining lot too
+    train_fuel_pumps                          fr. II, a): pumps that supply fuel to trains
+    railway_tracks                            fr. II, b): railway tracks
+    rolling_stock                             fr. II, c): railway cars, locomotives and motor cars
+    track_machinery                           fr. II, d): machinery that levels, lifts or repairs railway tracks
+    railway_signalling                        fr. II, e): railway communication, signalling and remote control
+    office_furniture                          fr. III: office furniture and equipment
+    vessels                                   fr. IV: vessels
+    crop_dusting_aircraft                     fr. V, a): aircraft for crop dusting
+    aircraft                                  fr. V, b): other aircraft
+    vehicles                                  fr. VI: cars, buses, trucks, tractor units, forklifts and trailers
+    computers                                 fr. VII: computers, servers, printers and network hubs
+    dies_and_tools                            fr. VIII: dies, punches, moulds and tooling
+    livestock_and_plants                      fr. IX: livestock and plants
+    telephone_towers_and_cables               fr. X, a): telephone towers and cables, except fibre optic
+    telephone_radio_systems                   fr. X, b): telephone radio systems, microwave towers and waveguides
+    telephone_transmission                    fr. X, c): transmission equipment: multiplexers, concentrators and routers
+    telephone_switching                       fr. X, d): switching equipment of the telephone exchange, not electromechanical
+    telephone_other                           fr. X, e): other telephone equipment
+    satellite_space_segment                   fr. XI, a): the satellite and its equipment in space
+    satellite_ground_equipment                fr. XI, b): satellite equipment on the ground
+    accessibility_adaptations                 fr. XII: adaptations that give people with a disability access to the premises
+    renewable_energy                          fr. XIII: generation from renewable sources or efficient cogeneration, kept in operation at least 5 years after the year it is deducted
+    bicycles_and_electric_motorcycles         fr. XIV: bicycles, and motorcycles run on rechargeable batteries
+    real_estate_usufruct                      fr. XV: the right of usufruct over real estate
+  Art. 35, other machinery and equipment, by the activity it is used in; with two or more activities, the one with more income in the year before:
+    machinery_electricity_and_milling         fr. I: electricity; grain milling; sugar; edible oils; sea, river and lake transport
+    machinery_primary_metal_and_tobacco       fr. II: metal from a first process; tobacco products; products of natural coal
+    machinery_paper                           fr. III: pulp, paper and similar products
+    machinery_metal_products_and_food         fr. IV: motor vehicles and their parts; railways and ships; metal products, machinery and instruments; food and drink other than fr. I
+    machinery_leather_and_chemicals           fr. V: leather; chemicals, petrochemicals and pharmaceuticals; rubber and plastic; printing
+    machinery_electric_transport_and_oil      fr. VI: electric transport; fixed infrastructure, platforms and vessels for hydrocarbons
+    machinery_textiles                        fr. VII: textiles and clothing
+    machinery_mining_and_road_transport       fr. VIII: mining, except what fr. II covers; aircraft building; road transport of freight and passengers
+    machinery_air_transport_and_broadcasting  fr. IX: air transport; telegraph, radio and television transmission
+    machinery_restaurants                     fr. X: restaurants
+    machinery_construction_and_farming        fr. XI: construction; farming, livestock, forestry and fishing
+    machinery_research                        fr. XII: used directly in the research of new products or the development of technology in Mexico
+    machinery_computer_components             fr. XIII: magnetic components for hard disks and electronic cards for computers
+    machinery_other                           fr. XIV: any other activity; the class the seed gives machinery
+```
+
 ## `mnemosine inventory` (alias: inventario)
 
 ```
@@ -8195,11 +8766,28 @@ The inventory cost engine: items of merchandise, their cost and the cost of
 sales
 
 Options:
-  -h, --help      display help for command
+  -h, --help                     display help for command
 
 Commands:
-  item|articulo   The item master: the merchandise an entity buys and sells
-  help [command]  display help for command
+  item|articulo                  The item master: the merchandise an entity buys
+                                 and sells
+  opening|apertura               The opening of an item: the units it holds when
+                                 the entity adopts the engine, at their cost
+  receipt|recepcion              Receipts into inventory: the purchases of an
+                                 item, from the bills that recognised them
+  sale|venta                     Sales of items whose CFDI was issued outside
+                                 the system
+  count|conteo                   The physical count of an item against its books
+  nrv|vnr                        The net realizable value of an item against its
+                                 cost
+  reconcile|conciliar [options]  Compare the inventory accounts with the value
+                                 of the movements of the items at a date, and
+                                 name what explains the difference
+  card|tarjeta                   The card of an item: every movement with its
+                                 document, its cost and what was held after it
+  valuation|valuacion            What the items held are worth at a date
+  cost-of-sales|costo-de-ventas  The cost of what was sold, by item and period
+  help [command]                 display help for command
 ```
 
 ### `mnemosine inventory item` (alias: articulo)
@@ -8219,7 +8807,8 @@ Commands:
   list|listar [options]          List the items of the entity with their
                                  formula, units, value and accounts
   show|ver [options] <code>      Show one item: its formula, units, value,
-                                 average unit cost and accounts
+                                 average unit cost and accounts, and its lots
+                                 when it is sold by them
   help [command]                 display help for command
 ```
 
@@ -8240,6 +8829,10 @@ Options:
   --type <type>            the item type: merchandise, raw-material,
                            work-in-process, finished-good; only merchandise is
                            costed (default: "merchandise")
+  --specific               the item is not interchangeable (a vehicle, a machine
+                           with its serial number): it is costed by specific
+                           identification, whatever inventory_cost_formula
+                           answers, and each sale names the lot it sells
   --json                   JSON output
   -e, --entity <idOrName>  legal entity to operate on (defaults to the active
                            one)
@@ -8248,11 +8841,12 @@ Options:
   -y, --yes                skip the confirmation prompt
   -h, --help               display help for command
 
-The entity must answer lleva_inventarios = perpetuos. The item takes the formula inventory_cost_formula gives when it is created (weighted_average or fifo; LIFO is refused) and keeps it; its inventory, cost-of-sales and revenue accounts are those of the roles inventario, costo_ventas and ingreso. Nothing is posted: the item is born with no units and no value.
+The entity must answer lleva_inventarios = perpetuos. The item takes the formula inventory_cost_formula gives when it is created (weighted_average or fifo; LIFO is refused) and keeps it; with --specific, for goods that are not interchangeable, it takes specific identification instead, each receipt opens a lot and each sale names the lot it sells; its inventory, cost-of-sales and revenue accounts are those of the roles inventario, costo_ventas and ingreso. Nothing is posted: the item is born with no units and no value.
 
 Examples:
   mnemosine inventory item create SODA-600 --name "Cola soda 600 ml" --entity "Acme SA"
   mnemosine inventory item create SODA-600 --name "Cola soda 600 ml" --json
+  mnemosine inventory item create SEDAN-26 --name "Sedan 2026" --specific --entity "Acme SA"
 ```
 
 #### `mnemosine inventory item list` (alias: listar)
@@ -8287,7 +8881,8 @@ Examples:
 ```
 Usage: mnemosine inventory item show|ver [options] <code>
 
-Show one item: its formula, units, value, average unit cost and accounts
+Show one item: its formula, units, value, average unit cost and accounts, and
+its lots when it is sold by them
 
 Arguments:
   code                                     the item code
@@ -8303,9 +8898,432 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   -h, --help                               display help for command
 
+An item created with --specific also lists its lots: the number a sale names each by, the bill and the text of the line it came from, and what is left of it.
+
 Examples:
   mnemosine inventory item show SODA-600 --entity "Acme SA"
   mnemosine inventory item show SODA-600 --json
+```
+
+### `mnemosine inventory opening` (alias: apertura)
+
+```
+Usage: mnemosine inventory opening|apertura [options] [command]
+
+The opening of an item: the units it holds when the entity adopts the engine, at
+their cost
+
+Options:
+  -h, --help                         display help for command
+
+Commands:
+  record|registrar [options] <code>  Load the units an item holds when the
+                                     entity adopts the engine, at their cost;
+                                     nothing is posted
+  help [command]                     display help for command
+```
+
+#### `mnemosine inventory opening record` (alias: registrar)
+
+```
+Usage: mnemosine inventory opening record|registrar [options] <code>
+
+Load the units an item holds when the entity adopts the engine, at their cost;
+nothing is posted
+
+Arguments:
+  code                     the item code
+
+Options:
+  --quantity <n>           the units on hand, above zero, up to four decimals
+  --value <amount>         their cost, at the cent
+  --as-of <date>           the date of the figure (YYYY-MM-DD)
+  --source <text>          where the figure comes from: the count, the opening
+                           balance
+  --json                   JSON output
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Once per item, before its first movement. The value is already in the inventory account from the opening balance, so no entry is posted; the opening is the first movement every later cost replays from.
+
+Examples:
+  mnemosine inventory opening record SODA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "count of 28 Feb" --entity "Acme SA"
+  mnemosine inventory opening record SODA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "opening balance" --json
+```
+
+### `mnemosine inventory receipt` (alias: recepcion)
+
+```
+Usage: mnemosine inventory receipt|recepcion [options] [command]
+
+Receipts into inventory: the purchases of an item, from the bills that
+recognised them
+
+Options:
+  -h, --help                  display help for command
+
+Commands:
+  record|registrar [options]  Receive into inventory a line of a posted bill
+                              that went to the item's inventory account; nothing
+                              is posted for it
+  help [command]              display help for command
+```
+
+#### `mnemosine inventory receipt record` (alias: registrar)
+
+```
+Usage: mnemosine inventory receipt record|registrar [options]
+
+Receive into inventory a line of a posted bill that went to the item's inventory
+account; nothing is posted for it
+
+Options:
+  --bill <ref>             the bill: its number or its vendor folio
+  --line <n>               the line number
+  --item <code>            the item code
+  --quantity <n>           the units received; by default the line's quantity
+  --value <amount>         only when more than one line of the bill posts to the
+                           inventory account: what this line posted
+  --json                   JSON output
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+For a bill already posted whose line went to the item's inventory account without naming the item, as a CFDI of the inbox answered as inventory. A bill created with item= on its line is received when it is approved. The receipt is dated on the bill's entry and valued at what the line posted. If it covers units sold on negative stock, the cost of those sales is corrected: an entry in an open period, a draft in mnemosine review for a closed one. bill void takes the receipt back.
+
+Examples:
+  mnemosine inventory receipt record --bill BILL-2026-00012 --line 1 --item SODA-600 --entity "Acme SA"
+  mnemosine inventory receipt record --bill BILL-2026-00012 --line 2 --item SODA-600 --quantity 24 --json
+```
+
+### `mnemosine inventory sale` (alias: venta)
+
+```
+Usage: mnemosine inventory sale|venta [options] [command]
+
+Sales of items whose CFDI was issued outside the system
+
+Options:
+  -h, --help                display help for command
+
+Commands:
+  assign|asignar [options]  Say which item a line of an issued CFDI sold, and
+                            post its cost of sales on the date of the sale
+  help [command]            display help for command
+```
+
+#### `mnemosine inventory sale assign` (alias: asignar)
+
+```
+Usage: mnemosine inventory sale assign|asignar [options]
+
+Say which item a line of an issued CFDI sold, and post its cost of sales on the
+date of the sale
+
+Options:
+  --invoice <ref>          the invoice `cfdi post` made from the CFDI: its
+                           number or id
+  --line <n>               the line number, in the order of the concepts of the
+                           CFDI
+  --item <code>            the item code
+  --unit <key>             the unit the item is counted in, as a SAT unit key
+                           (ClaveUnidad), such as H87; it must be the one on the
+                           CFDI
+  --quantity <n>           the units sold; by default the quantity on the CFDI,
+                           and never more than it
+  --lot <n>                the lot sold, by its number in inventory item show;
+                           required when the item was created with --specific
+  --json                   JSON output
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  -y, --yes                skip the confirmation prompt
+  --dry-run                compute and show the full effect; write nothing and
+                           call nothing external
+  --idempotency-key <key>  not needed: this command already deduplicates on the
+                           state it writes; accepted and ignored
+  -h, --help               display help for command
+
+For a sale issued outside this system and registered with cfdi post; one invoiced here is costed by invoice issue. The sale is dated on the invoice, whose period must be open, and costed by the formula of the item; a second entry debits cost of sales and credits inventory. If the item has later sales, their cost is corrected: an entry in an open period, a draft in mnemosine review for a closed one. A line is assigned once. invoice void, once the CFDI is cancelled, takes the cost back, and credit-note create --return brings units back.
+
+Examples:
+  mnemosine inventory sale assign --invoice INV-2026-00031 --line 1 --item SODA-600 --unit H87 --dry-run --entity "Acme SA"
+  mnemosine inventory sale assign --invoice INV-2026-00031 --line 2 --item SODA-600 --unit H87 --quantity 24 --yes --json
+  mnemosine inventory sale assign --invoice INV-2026-00032 --line 1 --item SEDAN-26 --unit H87 --lot 2 --dry-run
+```
+
+### `mnemosine inventory count` (alias: conteo)
+
+```
+Usage: mnemosine inventory count|conteo [options] [command]
+
+The physical count of an item against its books
+
+Options:
+  -h, --help                         display help for command
+
+Commands:
+  record|registrar [options] <code>  Record the units counted of an item at a
+                                     date; a difference with the books waits as
+                                     a draft for a person to approve
+  help [command]                     display help for command
+```
+
+#### `mnemosine inventory count record` (alias: registrar)
+
+```
+Usage: mnemosine inventory count record|registrar [options] <code>
+
+Record the units counted of an item at a date; a difference with the books waits
+as a draft for a person to approve
+
+Arguments:
+  code                     the item code
+
+Options:
+  --counted <n>            the units found, zero or more, up to four decimals
+  --as-of <date>           the date of the count (YYYY-MM-DD), compared with the
+                           books at the end of that day
+  --lot <n>                the lot counted, by its number in inventory item
+                           show; required when the item was created with
+                           --specific
+  --source <text>          where the figure comes from: the count sheet
+  --json                   JSON output
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+The count is compared with the units the movements of the item hold at that date. If they match, nothing is written. A shortage is proposed as shrinkage, at what the sale of those units would cost by the formula of the item; a surplus at its current unit cost. Both go against the account of the ajuste_inventario role. An item created with --specific is counted lot by lot: --lot names the lot, a shortage leaves that lot at its own cost, and a surplus of a lot is refused, because no other unit gives it a cost. The VAT (IVA) of a shortage is not computed in release 1.0, and the draft says so. Approving the draft in mnemosine review posts the entry and moves the units together; it is refused if the item moved after the count was recorded.
+
+Examples:
+  mnemosine inventory count record SODA-600 --counted 145 --as-of 2026-03-31 --source "count sheet 7" --entity "Acme SA"
+  mnemosine inventory count record SODA-600 --counted 145 --as-of 2026-03-31 --source "count sheet 7" --json
+  mnemosine inventory count record SEDAN-26 --lot 2 --counted 0 --as-of 2026-03-31 --source "yard sheet 3"
+```
+
+### `mnemosine inventory nrv` (alias: vnr)
+
+```
+Usage: mnemosine inventory nrv|vnr [options] [command]
+
+The net realizable value of an item against its cost
+
+Options:
+  -h, --help                         display help for command
+
+Commands:
+  record|registrar [options] <code>  Record the net realizable value of the
+                                     units held of an item at a date; a
+                                     write-down or its recovery waits as a draft
+                                     for a person to approve
+  help [command]                     display help for command
+```
+
+#### `mnemosine inventory nrv record` (alias: registrar)
+
+```
+Usage: mnemosine inventory nrv record|registrar [options] <code>
+
+Record the net realizable value of the units held of an item at a date; a
+write-down or its recovery waits as a draft for a person to approve
+
+Arguments:
+  code                     the item code
+
+Options:
+  --nrv <amount>           the net realizable value of all the units held, not
+                           of one: zero or more, at the cent
+  --as-of <date>           the date of the figure (YYYY-MM-DD), usually the last
+                           day of the period; compared with the cost at the end
+                           of that day
+  --source <text>          where the figure comes from: the price list, the
+                           offer, the later sale
+  --json                   JSON output
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+The net realizable value is the estimated selling price less the costs to finish and sell; a person captures it, it is never estimated here. If it is below the cost of the units held at that date, the difference is proposed as a write-down on the account of the ajuste_inventario role, credited as inventory_nrv_writedown_credit answers: the allowance (allowance, by default) or the inventory of the item (direct). A later figure that needs less proposes the recovery, never more than what was written down. An item created with --specific takes one figure for all the lots it holds: add up, lot by lot, the lower of its cost and its net realizable value, so that a lot worth more than its cost does not hide the loss of another. Nothing is posted until a person approves the draft in mnemosine review, and a period with that draft pending does not close.
+
+Examples:
+  mnemosine inventory nrv record SODA-600 --nrv 1450.00 --as-of 2026-03-31 --source "March price list" --entity "Acme SA"
+  mnemosine inventory nrv record SODA-600 --nrv 1560.00 --as-of 2026-04-30 --source "April price list" --json
+```
+
+### `mnemosine inventory reconcile` (alias: conciliar)
+
+```
+Usage: mnemosine inventory reconcile|conciliar [options]
+
+Compare the inventory accounts with the value of the movements of the items at a
+date, and name what explains the difference
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --strict                                 treat warnings as blocking (exit 4)
+  --as-of <date>                           the day both sides are read at the end of (YYYY-MM-DD); today when absent
+  -h, --help                               display help for command
+
+Control: what the ledger holds on the inventory accounts of the items (1140). Subledger: the value of every movement of those items dated by then. A difference exits 4 and is split to the cent: an entry that moved the account by more or less than the movements that name it, the opening, or a movement with no entry. It also names the drafts of the engine nobody reviewed, each sale that still has no cost and each item whose kept totals are not those of its movements; they exit 4 only with --strict. The allowance of a write-down (1149) has its own account and is not compared. The close checklist reads the same comparison at the last day of the period (inventory-subledger-delta), and the panel key inventory_subledger_difference_at_close says whether a difference blocks the close or warns.
+
+Who it is for: an entity with lleva_inventarios = perpetuos and at least one item, whose cost leaves with each sale and whose units are counted item by item (inventory count record). The yearly adjustment of 1140 to one counted total is `annual inventory close` and is for the others: under perpetuos with no item, the purchases stay on 1140 with no cost until that adjustment; under periodico or directo, they are cost from the start and the adjustment takes what is left back to 1140.
+
+Examples:
+  mnemosine inventory reconcile --as-of 2026-03-31 --entity "Acme SA"
+  mnemosine inventory reconcile --as-of 2026-03-31 --strict --json
+```
+
+### `mnemosine inventory card` (alias: tarjeta)
+
+```
+Usage: mnemosine inventory card|tarjeta [options] [command]
+
+The card of an item: every movement with its document, its cost and what was
+held after it
+
+Options:
+  -h, --help                 display help for command
+
+Commands:
+  show|ver [options] <code>  Show the movements of an item, each re-costing
+                             under the movement it corrects
+  help [command]             display help for command
+```
+
+#### `mnemosine inventory card show` (alias: ver)
+
+```
+Usage: mnemosine inventory card show|ver [options] <code>
+
+Show the movements of an item, each re-costing under the movement it corrects
+
+Arguments:
+  code                                     the code of the item
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --since <date>                           inclusive lower bound (YYYY-MM-DD)
+  --until <date>                           inclusive upper bound (YYYY-MM-DD)
+  -h, --help                               display help for command
+
+Each row is a movement with its number, date, document, entry, units, cost and what the item held after it, as it was posted. A cost that a later document changed is never rewritten: the difference is a row of its own (recost), printed under the movement it corrects, whose number is in `corrects`. It counts from its own date, which is the first open period when the one of the movement was closed, so what was held after each row is what the books held that day. With --since or --until, a movement outside those dates is printed with no balance when a re-costing inside them corrects it. A re-costing that waits as a draft is not here until a person approves it: inventory reconcile names it.
+
+Examples:
+  mnemosine inventory card show SODA --entity "Acme SA"
+  mnemosine inventory card show SODA --since 2026-03-01 --until 2026-03-31 --format csv -o soda-2026-03.csv
+```
+
+### `mnemosine inventory valuation` (alias: valuacion)
+
+```
+Usage: mnemosine inventory valuation|valuacion [options] [command]
+
+What the items held are worth at a date
+
+Options:
+  -h, --help          display help for command
+
+Commands:
+  show|ver [options]  Value the inventory at the end of a day, item by item:
+                      cost, allowance and net, against the ledger
+  help [command]      display help for command
+```
+
+#### `mnemosine inventory valuation show` (alias: ver)
+
+```
+Usage: mnemosine inventory valuation show|ver [options]
+
+Value the inventory at the end of a day, item by item: cost, allowance and net,
+against the ledger
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --as-of <date>                           the day the units are valued at the end of (YYYY-MM-DD); today when absent
+  -h, --help                               display help for command
+
+Cost: the sum of the movements dated by that day, which is what the inventory account (1140) carries for the item. Allowance: the write-downs to net realizable value a person approved by then, on their own account (1149); one credited to the inventory itself (inventory_nrv_writedown_credit = direct) is already in the cost. Net: what is left. Units sold before their purchase show below zero until it arrives. An item with nothing held and nothing written down is left out. The totals and both accounts are compared below the table; inventory reconcile explains a difference.
+
+Examples:
+  mnemosine inventory valuation show --as-of 2026-03-31 --entity "Acme SA"
+  mnemosine inventory valuation show --as-of 2026-03-31 --format csv -o inventory-2026-03.csv
+```
+
+### `mnemosine inventory cost-of-sales` (alias: costo-de-ventas)
+
+```
+Usage: mnemosine inventory cost-of-sales|costo-de-ventas [options] [command]
+
+The cost of what was sold, by item and period
+
+Options:
+  -h, --help          display help for command
+
+Commands:
+  show|ver [options]  Show the cost of sales of a period by item: sold,
+                      returned, voided and re-costed
+  help [command]      display help for command
+```
+
+#### `mnemosine inventory cost-of-sales show` (alias: ver)
+
+```
+Usage: mnemosine inventory cost-of-sales show|ver [options]
+
+Show the cost of sales of a period by item: sold, returned, voided and re-costed
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  -h, --help                               display help for command
+
+One row per item and fiscal period, over the movements dated in it: what was sold, less what credit notes returned and voided invoices took back, plus what later documents corrected. A correction counts in the period of its entry: that of the sale while it was open, or the first open one after it. The total is what the engine posted to the cost-of-sales account of the items (5100). That account may hold more: a shortage found by a count and a write-down are not a cost of sales here, though they go to 5100 unless the role ajuste_inventario says otherwise, and neither is an entry posted by hand.
+
+Examples:
+  mnemosine inventory cost-of-sales show --period 2026-03 --entity "Acme SA"
+  mnemosine inventory cost-of-sales show --period 2026-01..2026-03 --format csv -o cost-of-sales-q1.csv
 ```
 
 ## `mnemosine depreciation` (alias: depreciacion)
@@ -8623,6 +9641,7 @@ Commands:
   explain|explicar [options] <code>         Print the offending rows of one check (ids, amounts, dates) and the exact command that fixes it
   run|ejecutar [options] [period]           Conduct the close: accrue, amortize, depreciate, revalue foreign balances, verify the checklist, soft-close and hard-close, in that order
   fx|cambio                                 Foreign currency at the close
+  attestation|atestacion                    The attestations a person signs before the fiscal year is sealed
   pack|paquete                              The dossier of a close: generate it, and verify that its figures still reproduce
   help [command]                            display help for command
 ```
@@ -8701,7 +9720,7 @@ Print the offending rows of one check (ids, amounts, dates) and the exact
 command that fixes it
 
 Arguments:
-  code                                     check code, one of: previous-period-closed, entries-posted, bank-reconciled, bank-variance-frozen, bank-items-overdue, bank-lines-unexplained, invoices-reviewed, fees-without-withholding, depreciation-posted, prepaid-amortized, deferred-revenue-recognized, benefits-accrued, fx-revalued, trial-balance, ledger-integrity, rep-parked, rep-missing, sat-agrupador-missing, ar-subledger-delta, ap-subledger-delta, withholding-accounts-layout, sat-census-missing, year-months-sealed
+  code                                     check code, one of: previous-period-closed, entries-posted, bank-reconciled, bank-variance-frozen, bank-items-overdue, bank-lines-unexplained, invoices-reviewed, fees-without-withholding, depreciation-posted, prepaid-amortized, deferred-revenue-recognized, benefits-accrued, fx-revalued, trial-balance, ledger-integrity, rep-parked, rep-missing, sat-agrupador-missing, ar-subledger-delta, ap-subledger-delta, inventory-subledger-delta, asset-register-delta, withholding-accounts-layout, risk-premium-missing, sat-census-missing, year-months-sealed, year-months-revalued-accrued, year-attestations-signed, inventory-outflow-recorded
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -8823,6 +9842,53 @@ Examples:
   mnemosine closing fx revalue 2026-08 --yes
 ```
 
+### `mnemosine closing attestation` (alias: atestacion)
+
+```
+Usage: mnemosine closing attestation|atestacion [options] [command]
+
+The attestations a person signs before the fiscal year is sealed
+
+Options:
+  -h, --help                                display help for command
+
+Commands:
+  record|registrar [options] <kind> <year>  Sign an attestation the seal of the fiscal year waits for: going_concern (NIF A-2, going concern uncertainties), subsequent_events (NIF B-13) or inflationary_environment (NIF B-10). Each signature is kept; a newer one stands beside it
+  help [command]                            display help for command
+```
+
+#### `mnemosine closing attestation record` (alias: registrar)
+
+```
+Usage: mnemosine closing attestation record|registrar [options] <kind> <year>
+
+Sign an attestation the seal of the fiscal year waits for: going_concern (NIF
+A-2, going concern uncertainties), subsequent_events (NIF B-13) or
+inflationary_environment (NIF B-10). Each signature is kept; a newer one stands
+beside it
+
+Arguments:
+  kind                                     going_concern, subsequent_events or inflationary_environment
+  year                                     the fiscal year attested: 2026
+
+Options:
+  --text <statement>                       the statement signed, in your words: the system evaluates none of the three
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+Examples:
+  mnemosine closing attestation record going_concern 2026 --text "No material uncertainty about going concern for the next 12 months."
+  mnemosine closing attestation record inflationary_environment 2026 --text "Cumulative INPC inflation of 2024-2026 verified: non-inflationary environment."
+```
+
 ### `mnemosine closing pack` (alias: paquete)
 
 ```
@@ -8930,9 +9996,9 @@ Options:
   -h, --help                                display help for command
 
 Commands:
-  list|listar [options]                     List stored exchange rates by pair, date, type and source
+  list|listar [options]                     List the exchange rates your firm reads, by pair, date, type and source
   show|ver [options] <pair> <date>          Resolve the applicable rate: direct, then inverse, then crossed through USD
-  set|fijar [options] <pair> <date> <rate>  Record an exchange rate, naming its source
+  set|fijar [options] <pair> <date> <rate>  Record an exchange rate for your firm, naming its source
   download|descargar [options]              Download the DOF or Banxico FIX rate, stored per source (they differ on the same day)
   help [command]                            display help for command
 ```
@@ -8942,7 +10008,7 @@ Commands:
 ```
 Usage: mnemosine fx rate list|listar [options]
 
-List stored exchange rates by pair, date, type and source
+List the exchange rates your firm reads, by pair, date, type and source
 
 Options:
   -e, --entity <idOrName>                                          legal entity to operate on (defaults to the active one)
@@ -9010,7 +10076,7 @@ Examples:
 ```
 Usage: mnemosine fx rate set|fijar [options] <pair> <date> <rate>
 
-Record an exchange rate, naming its source
+Record an exchange rate for your firm, naming its source
 
 Arguments:
   pair                                                             currency pair, e.g. USD/MXN
@@ -10243,23 +11309,27 @@ Tax returns of the entity: the working papers behind them, and the record of
 those filed
 
 Options:
-  -h, --help                  display help for command
+  -h, --help                   display help for command
 
 Commands:
-  workpaper|papel-trabajo     The auditable working paper of the month, line by
-                              line
-  record|registrar [options]  Record a monthly IVA or provisional ISR return
-                              already filed in the SAT portal: its acuse, what
-                              it left payable or in favour, its payment and, for
-                              the IVA, the balances it credited
-  correct|corregir [options]  Record an amended monthly IVA or provisional ISR
-                              return («complementaria») already filed in the SAT
-                              portal, linked to the return it replaces; both are
-                              kept
-  prepare|preparar [options]  Prepare a US employer return line by line from the
-                              approved pay runs, kept as the one filing of its
-                              quarter or year until it is filed
-  help [command]              display help for command
+  workpaper|papel-trabajo      The auditable working paper of the month, line by
+                               line
+  record|registrar [options]   Record a monthly return already filed in the SAT
+                               portal (IVA, provisional ISR, withholdings, IEPS,
+                               DIOT or electronic accounting): its acuse, what
+                               it left payable or in favour, its payment and,
+                               for the IVA, the balances it credited
+  correct|corregir [options]   Record an amended monthly return
+                               («complementaria») already filed in the SAT
+                               portal, linked to the return it replaces; both
+                               are kept
+  post|contabilizar [options]  Propose the month's IVA determination entry as a
+                               draft for review: the IVA charged settled against
+                               the IVA creditable, into IVA payable or in favour
+  prepare|preparar [options]   Prepare a US employer return line by line from
+                               the approved pay runs, kept as the one filing of
+                               its quarter or year until it is filed
+  help [command]               display help for command
 ```
 
 ### `mnemosine filing workpaper` (alias: papel-trabajo)
@@ -10303,7 +11373,7 @@ Options:
   --prior-provisional-reason <text>        why the provisional payments already made are overridden, shown on their line
   --prior-balance <amount>                 prior balance in favour (IVA) instead of the one the returns recorded with `filing record` give; needs --prior-balance-reason
   --prior-balance-reason <text>            why the prior balance is overridden, shown on its line
-  --withheld-vat-remitted <YYYY-MM:acuse>  IVA withheld to vendors in the month before, which this return credits (IVA): that month and the acuse of the return that remitted it
+  --withheld-vat-remitted <YYYY-MM:acuse>  IVA withheld to vendors in the month before, which this return credits (IVA), when filing record holds no withholdings return for it: that month and the acuse of the return that remitted it
   -h, --help                               display help for command
 
 This computes the paper. It does NOT file anything: a person reviews it and declares in the SAT portal.
@@ -10328,9 +11398,9 @@ Examples:
 ```
 Usage: mnemosine filing record|registrar [options]
 
-Record a monthly IVA or provisional ISR return already filed in the SAT portal:
-its acuse, what it left payable or in favour, its payment and, for the IVA, the
-balances it credited
+Record a monthly return already filed in the SAT portal (IVA, provisional ISR,
+withholdings, IEPS, DIOT or electronic accounting): its acuse, what it left
+payable or in favour, its payment and, for the IVA, the balances it credited
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -10341,13 +11411,15 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --form <form>                            which return it is: iva | isr (iva the monthly IVA, isr the provisional ISR)
+  --form <form>                            which return it is: iva | isr | withholdings | ieps | diot | e-accounting (iva the monthly IVA, isr the provisional ISR, withholdings the ISR and IVA withheld and remitted, ieps the monthly IEPS, diot the information on suppliers, e-accounting the trial balance sent)
   --period <YYYY-MM>                       month the return covers
   --filed-on <date>                        day the return was filed (YYYY-MM-DD), after its month ends
   --acuse <number>                         operation number of the acknowledgement («acuse»): how the record names this return
+  --same-submission                        this return was declared in the same submission as another one already recorded, under the same operation number; without it, a number another return holds is refused
   --capture-line <line>                    payment reference the SAT gave with the filing (the capture line), when the return has something to pay
   --payable <amount>                       amount payable the return left, up to two decimals (use 0 for a return at zero)
   --in-favor <amount>                      balance in favour the return left, up to two decimals; never together with --payable
+  --withheld-vat <amount>                  withholdings only, and required there: how much of --payable is IVA withheld to vendors (LIVA art. 1o.-A), 0 when none; the rest is ISR
   --paid <amount>                          what was paid with the capture line; goes with --paid-on
   --paid-on <date>                         day it was paid (YYYY-MM-DD), the day of the filing or later; goes with --paid
   --credit <acuse:amount>                  an earlier balance in favour this IVA return credited (LIVA art. 6), as the acuse of the return that left it and the amount; repeat it for each
@@ -10365,6 +11437,8 @@ Examples:
     mnemosine filing record --form iva --period 2026-08 --filed-on 2026-09-15 --acuse OP-0801 --capture-line LC-0801 --payable 5000.00 --paid 5000.00 --paid-on 2026-09-16 --credit OP-0701:3000.00 --json
   January's provisional ISR, 12,000.00 payable and paid that day; the workpaper of February takes it as a payment already made (LISR art. 14 fr. III):
     mnemosine filing record --form isr --period 2026-01 --filed-on 2026-02-17 --acuse OP-ISR-0101 --capture-line LC-ISR-0101 --payable 12000.00 --paid 12000.00 --paid-on 2026-02-17
+  March's withholdings, 2,067.00 remitted that day: 1,067.00 of IVA withheld to vendors and 1,000.00 of ISR:
+    mnemosine filing record --form withholdings --period 2026-03 --filed-on 2026-04-17 --acuse OP-RET-0301 --capture-line LC-RET-0301 --payable 2067.00 --withheld-vat 1067.00 --paid 2067.00 --paid-on 2026-04-17
 ```
 
 ### `mnemosine filing correct` (alias: corregir)
@@ -10372,8 +11446,8 @@ Examples:
 ```
 Usage: mnemosine filing correct|corregir [options]
 
-Record an amended monthly IVA or provisional ISR return («complementaria»)
-already filed in the SAT portal, linked to the return it replaces; both are kept
+Record an amended monthly return («complementaria») already filed in the SAT
+portal, linked to the return it replaces; both are kept
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -10384,14 +11458,16 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --form <form>                            which return it is: iva | isr (iva the monthly IVA, isr the provisional ISR)
+  --form <form>                            which return it is: iva | isr | withholdings | ieps | diot | e-accounting (iva the monthly IVA, isr the provisional ISR, withholdings the ISR and IVA withheld and remitted, ieps the monthly IEPS, diot the information on suppliers, e-accounting the trial balance sent)
   --period <YYYY-MM>                       month the return covers
   --replaces <acuse>                       acuse of the return in force this one replaces: the last one filed for that month
   --filed-on <date>                        day the return was filed (YYYY-MM-DD), after its month ends
   --acuse <number>                         operation number of the acknowledgement («acuse»): how the record names this return
+  --same-submission                        this return was declared in the same submission as another one already recorded, under the same operation number; without it, a number another return holds is refused
   --capture-line <line>                    payment reference the SAT gave with the filing (the capture line), when the return has something to pay
   --payable <amount>                       amount payable the return left, up to two decimals (use 0 for a return at zero)
   --in-favor <amount>                      balance in favour the return left, up to two decimals; never together with --payable
+  --withheld-vat <amount>                  withholdings only, and required there: how much of --payable is IVA withheld to vendors (LIVA art. 1o.-A), 0 when none; the rest is ISR
   --paid <amount>                          what was paid with the capture line; goes with --paid-on
   --paid-on <date>                         day it was paid (YYYY-MM-DD), the day of the filing or later; goes with --paid
   --credit <acuse:amount>                  an earlier balance in favour this IVA return credited (LIVA art. 6), as the acuse of the return that left it and the amount; repeat it for each
@@ -10409,6 +11485,41 @@ Examples:
     mnemosine filing correct --form iva --period 2026-07 --replaces OP-0701 --filed-on 2026-09-10 --acuse OP-0702 --in-favor 4200.00 --dry-run
   Amend August: 8,500.00 of IVA less the same 3,000.00 credited from July, 5,500.00 payable, and the 500.00 of difference paid that day:
     mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json
+```
+
+### `mnemosine filing post` (alias: contabilizar)
+
+```
+Usage: mnemosine filing post|contabilizar [options]
+
+Propose the month's IVA determination entry as a draft for review: the IVA
+charged settled against the IVA creditable, into IVA payable or in favour
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --form <form>                            which determination: iva (iva the monthly IVA)
+  --period <YYYY-MM>                       month the determination covers
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+This reads the month's IVA workpaper and writes one draft for `mnemosine review`; it posts nothing, and a person approves it.
+Each line of the paper's settlement goes to its role at the cent: the IVA charged out of iva_trasladado, the IVA credited out of iva_acreditable, the IVA customers withheld out of iva_retenido_a_favor, the earlier balance credited out of iva_a_favor, and the result into iva_por_pagar or iva_a_favor.
+The panel key tax_settlement_entry_date dates it: the last day of the month (month_end, the default) or the day its return was filed (filing_date). The IVA workpaper leaves the posted entry out of its tie-outs.
+It is refused while the paper has a blocking finding, while a draft of the month awaits review, and when one is posted and not reversed.
+
+Examples:
+  See the entry March's determination would propose, writing nothing:
+    mnemosine filing post --form iva --period 2026-03 --dry-run
+  Propose it for review:
+    mnemosine filing post --form iva --period 2026-03 --json
 ```
 
 ### `mnemosine filing prepare` (alias: preparar)
@@ -10447,6 +11558,60 @@ Examples:
     mnemosine filing prepare --form 941 --quarter 2026-Q3 --json
   Prepare the 940 of 2026:
     mnemosine filing prepare --form 940 --year 2026
+```
+
+## `mnemosine obligation` (alias: obligacion)
+
+```
+Usage: mnemosine obligation|obligacion [options] [command]
+
+The entity's obligations with the tax authority: what is due, and what was filed
+
+Options:
+  -h, --help             display help for command
+
+Commands:
+  list|listar [options]  List the monthly returns to the SAT for one month:
+                         which apply, when each is due, the acknowledgement that
+                         satisfies it, and whether it was filed in time, paid,
+                         and for what the books say
+  help [command]         display help for command
+```
+
+### `mnemosine obligation list` (alias: listar)
+
+```
+Usage: mnemosine obligation list|listar [options]
+
+List the monthly returns to the SAT for one month: which apply, when each is
+due, the acknowledgement that satisfies it, and whether it was filed in time,
+paid, and for what the books say
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  -n, --limit <n>                          maximum rows to return
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --period <YYYY-MM>                       month of the returns, for example 2026-03
+  -s, --status <status>                    show only the returns in this state: pending | due | filed | waived
+  --ptu-paid <amount>                      PTU paid in the year (ISR), captured by a person; required from the May payment, 0 if none was paid
+  --check                                  exit with 4 when a return is missing past its due day or does not match
+  -h, --help                               display help for command
+
+Examples:
+  What March asks for, and how it was filed:
+    mnemosine obligation list --period 2026-03
+  In a script, fail when something is missing or does not match:
+    mnemosine obligation list --period 2026-03 --check --json
+  From May the ISR paper asks for the PTU paid in the year (0 if none):
+    mnemosine obligation list --period 2026-06 --ptu-paid 0
+
+It reads the returns a person recorded with `filing record`. It files nothing and asks the SAT nothing.
 ```
 
 ## `mnemosine w2`
@@ -10536,17 +11701,19 @@ Examples:
 ```
 Usage: mnemosine annual|anual [options] [command]
 
-The year of the entity for tax: the figures read off its filed annual return,
-and its income tax proposed at close
+The year of the entity: the figures read off its filed annual return, and its
+income tax and its counted inventory proposed at close
 
 Options:
-  -h, --help      display help for command
+  -h, --help            display help for command
 
 Commands:
-  figure|cifra    Figures of a filed annual return that the provisional payments
-                  need
-  income-tax|isr  The income tax of the year (LISR art. 9, NIF D-4)
-  help [command]  display help for command
+  figure|cifra          Figures of a filed annual return that the provisional
+                        payments need
+  income-tax|isr        The income tax of the year (LISR art. 9, NIF D-4)
+  inventory|inventario  The inventory of the year, for an entity that does not
+                        keep it by item (NIF C-4)
+  help [command]        display help for command
 ```
 
 ### `mnemosine annual figure` (alias: cifra)
@@ -10583,7 +11750,7 @@ Options:
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --kind <kind>                            which figure it is: profit_coefficient | pending_tax_losses | accumulable_income | authorized_deductions | no_profit_coefficient
-  --value <figure>                         the figure as the return states it: zero or more, up to four decimals (none with no_profit_coefficient)
+  --value <figure>                         the figure as the return states it: zero or more, up to four decimals; a profit coefficient is more than zero (none with no_profit_coefficient)
   --year <yyyy>                            fiscal year of the annual return
   --filed-on <date>                        day the return, or its amendment, was filed (YYYY-MM-DD)
   --source <text>                          how you identify that return: its operation number
@@ -10593,7 +11760,7 @@ Options:
   -h, --help                               display help for command
 
 This records what a filed return states. It files nothing, and the latest capture of a return is the one in force.
-A return that gave no coefficient (a tax loss) is captured with --kind no_profit_coefficient and no --value: only then does the paper use an older coefficient, within five years (LISR art. 14 fr. I).
+A return that gave no coefficient (a tax loss) is captured with --kind no_profit_coefficient and no --value, never as a coefficient of zero: only then does the paper use an older coefficient, within five years (LISR art. 14 fr. I).
 
 Examples:
   See the row the profit coefficient of the 2025 return would leave, writing nothing:
@@ -10659,6 +11826,56 @@ Examples:
     mnemosine annual income-tax close --year 2026 --taxable-result 710000 --provisional-payments 150000 --source "annual computation 2026" --dry-run
 ```
 
+### `mnemosine annual inventory` (alias: inventario)
+
+```
+Usage: mnemosine annual inventory|inventario [options] [command]
+
+The inventory of the year, for an entity that does not keep it by item (NIF C-4)
+
+Options:
+  -h, --help              display help for command
+
+Commands:
+  close|cerrar [options]  Propose the year-end adjustment to the counted
+                          inventory as a draft for review, from the count with
+                          its source
+  help [command]          display help for command
+```
+
+#### `mnemosine annual inventory close` (alias: cerrar)
+
+```
+Usage: mnemosine annual inventory close|cerrar [options]
+
+Propose the year-end adjustment to the counted inventory as a draft for review,
+from the count with its source
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <yyyy>                            fiscal year whose closing inventory was counted (YYYY)
+  --counted <amount>                       the inventory counted at year end, at cost, in the books' currency; zero if nothing was left
+  --source <text>                          where the figure was read: the count sheet and its valuation
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+The draft takes the inventory account (role inventario, 1140) to the count against cost of sales (role costo_ventas, 5100): below the books it is cost, above them it is inventory, and equal to them there is no draft.
+Nothing is posted: a person approves the draft in `mnemosine review`, and its entry lands in the year-end adjustment period (13). The approval is refused if the inventory account changed after the draft.
+The panel key inventory_period_end_method turns it off (no_adjustment). An entity whose items have movements is refused: it counts each item with `inventory count record`.
+
+Examples:
+  See the adjustment of 2026 without writing anything:
+    mnemosine annual inventory close --year 2026 --counted 120000 --source "count sheet of 31 December 2026" --dry-run
+```
+
 ## `mnemosine ptu`
 
 ```
@@ -10667,13 +11884,24 @@ Usage: mnemosine ptu [options] [command]
 The workers' share in profits (PTU, LFT art. 117-131)
 
 Options:
-  -h, --help              display help for command
+  -h, --help                        display help for command
 
 Commands:
-  close|cerrar [options]  Propose the PTU of the year as a draft entry in period
-                          13, from the three figures of LISR art. 9 with their
-                          source
-  help [command]          display help for command
+  close|cerrar [options]            Propose the PTU of the year as a draft entry
+                                    in period 13, from the three figures of LISR
+                                    art. 9 with their source
+  allocate|prorratear [options]     Split the PTU of the year among the workers
+                                    by days and wages, with the caps of LFT art.
+                                    127; writes nothing
+  run|ejecutar [options] <pay-run>  Calculate a bonus pay run that pays each
+                                    worker their PTU of the year, as `ptu
+                                    allocate` splits it
+  void|anular [options] <pay-run>   Void an unpaid PTU run: its entries are
+                                    reversed and the PTU provision comes back
+  accrue|devengar [options]         Draft one month of the PTU: 1/12 of the
+                                    firm's estimate of the year's PTU, when the
+                                    panel key provision_ptu_mensual is si
+  help [command]                    display help for command
 ```
 
 ### `mnemosine ptu close` (alias: cerrar)
@@ -10706,6 +11934,7 @@ Options:
 
 The base is accumulable income less authorized deductions less the non-deductible exempt pay; neither the PTU paid nor the pending losses are subtracted (LISR art. 9).
 The draft books the PTU less what the year already credited to the PTU provision, and posts nothing: review it and run `mnemosine entry post`.
+A monthly accrual of `mnemosine ptu accrue` counts once posted, a reversed one does not, and the close refuses while one of the year is still unposted.
 The PTU is gross of the per-worker caps of LFT art. 127 fr. VIII unless --capped-amount gives the figure after them, with its source in --cap-source; the panel key ptu_provision_cap can require it.
 
 Examples:
@@ -10713,6 +11942,144 @@ Examples:
     mnemosine ptu close --year 2026 --accumulable-income 5000000 --authorized-deductions 3800000 --non-deductible-exempt-pay 94000 --source "annual computation 2026" --dry-run
   Draft it with the figure capped by the distribution:
     mnemosine ptu close --year 2026 --accumulable-income 5000000 --authorized-deductions 3800000 --non-deductible-exempt-pay 94000 --source "annual computation 2026" --capped-amount 80000.00 --cap-source "PTU distribution sheet 2026"
+```
+
+### `mnemosine ptu allocate` (alias: prorratear)
+
+```
+Usage: mnemosine ptu allocate|prorratear [options]
+
+Split the PTU of the year among the workers by days and wages, with the caps of
+LFT art. 127; writes nothing
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <yyyy>                            fiscal year whose PTU is split (YYYY); its `ptu close` entry gives the PTU
+  --excluded <numbers>                     employee numbers, comma-separated, who take no share: directors, administrators and general managers (LFT art. 127 fr. I) and domestic workers (fr. VI)
+  --eventual <numbers>                     employee numbers, comma-separated, of eventual workers: they take part only with sixty days in the year (LFT art. 127 fr. VII)
+  --confidence <numbers>                   employee numbers, comma-separated, of confidence workers: their wages count up to the best-paid ordinary worker's plus 20 % (LFT art. 127 fr. II)
+  -h, --help                               display help for command
+
+Half of the PTU goes by the days each worker was paid salary in the year, half by the salary earned (LFT arts. 123 and 124: overtime, bonuses and premiums are not salary here).
+Each share is capped at 90 days of the worker's daily wage or the average PTU received in the last three years, whichever favours the worker (art. 127 fr. VIII); what the caps take off is shown as undistributed, not shared out again.
+The last row is the sheet: the PTU, what is distributed and what is left. Give the distributed total to `ptu close --capped-amount`.
+
+Examples:
+  The split of 2026, with the general manager out and two eventual workers:
+    mnemosine ptu allocate --year 2026 --excluded E001 --eventual E014,E015
+```
+
+### `mnemosine ptu run` (alias: ejecutar)
+
+```
+Usage: mnemosine ptu run|ejecutar [options] <pay-run>
+
+Calculate a bonus pay run that pays each worker their PTU of the year, as `ptu
+allocate` splits it
+
+Arguments:
+  pay-run                                  id of the unapproved run of type bonus that pays the PTU (`mnemosine pay-run create --type bonus`)
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <yyyy>                            fiscal year whose PTU is paid (YYYY); the run is paid after it ends
+  --excluded <numbers>                     employee numbers, comma-separated, who take no share: directors, administrators and general managers (LFT art. 127 fr. I) and domestic workers (fr. VI)
+  --eventual <numbers>                     employee numbers, comma-separated, of eventual workers: they take part only with sixty days in the year (LFT art. 127 fr. VII)
+  --confidence <numbers>                   employee numbers, comma-separated, of confidence workers: their wages count up to the best-paid ordinary worker's plus 20 % (LFT art. 127 fr. II)
+  --unclaimed <numbers>                    employee numbers, comma-separated, who have not collected: their share stays in the PTU provision and a later run pays it
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+No amount is typed: each paycheck is the worker's share on the distribution sheet, former workers included. Name the same workers in --excluded, --eventual and --confidence as in `ptu allocate`.
+The first 15 UMA of the PTU are exempt from ISR (LISR art. 93 fr. XIV), and the rest is withheld as the panel key separate_payment_isr says, like the year-end bonus. The PTU is no part of the IMSS wage base (LSS art. 27 fr. IV).
+A worker is paid the PTU of a year once. Run it again and it recalculates; approve, post, stamp and pay the run with `pay-run`. Its entry debits the PTU provision, never expense.
+
+Examples:
+  The PTU of 2025, with the general manager out and one former worker who has not collected:
+    mnemosine ptu run 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --year 2025 --excluded E001 --unclaimed E014
+```
+
+### `mnemosine ptu void` (alias: anular)
+
+```
+Usage: mnemosine ptu void|anular [options] <pay-run>
+
+Void an unpaid PTU run: its entries are reversed and the PTU provision comes
+back
+
+Arguments:
+  pay-run                                  id of the run that `ptu run` calculated
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -y, --yes                                skip the confirmation prompt
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  --idempotency-key <key>                  not needed: this command already deduplicates on the state it writes; accepted and ignored
+  --reason <text>                          justification recorded in the audit trail (required)
+  -h, --help                               display help for command
+
+Reverses the run's entry and its payment entry, removes its pending state payroll tax and leaves the run voided with its reason. The workers can then be paid by another `ptu run`.
+Refused when the run is paid, when a paycheck has a live CFDI or is in a deposit file, when its draft waits in `mnemosine review`, or when its state tax was deposited.
+
+Examples:
+  See what it would undo, then do it:
+    mnemosine ptu void 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --dry-run
+    mnemosine ptu void 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --reason "The sheet left a worker out"
+```
+
+### `mnemosine ptu accrue` (alias: devengar)
+
+```
+Usage: mnemosine ptu accrue|devengar [options]
+
+Draft one month of the PTU: 1/12 of the firm's estimate of the year's PTU, when
+the panel key provision_ptu_mensual is si
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --period <yyyy-mm>                       month to accrue (YYYY-MM)
+  --estimated-ptu <amount>                 the firm's estimate of the PTU of the whole year, to the cent; the draft books 1/12 of it
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+The estimate is the firm's, as the panel key provision_ptu_mensual says: nothing here computes it. With the key at no (its default) the command refuses.
+The draft charges the PTU expense (role ptu_gasto) and credits the PTU provision (role provision_ptu), dated the last day of the month, and posts nothing: review it and run `mnemosine entry post`.
+One draft per month: the same estimate again finds it, another is refused until it is voided or reversed. At close, `mnemosine ptu close` books the PTU of the year less what the posted months provisioned.
+
+Examples:
+  See the twelfth of an estimate of 96,000.00 without writing anything:
+    mnemosine ptu accrue --period 2026-03 --estimated-ptu 96000 --dry-run
+  Draft it:
+    mnemosine ptu accrue --period 2026-03 --estimated-ptu 96000
 ```
 
 ## `mnemosine legal-parameter` (alias: parametro-legal)
@@ -10799,6 +12166,124 @@ Examples:
     mnemosine legal-parameter import law-2027.json --source https://www.dof.gob.mx/nota_detalle.php?codigo=0000000 --dry-run
   Load it:
     mnemosine legal-parameter import law-2027.json --source https://www.dof.gob.mx/nota_detalle.php?codigo=0000000
+```
+
+## `mnemosine inpc`
+
+```
+Usage: mnemosine inpc [options] [command]
+
+The INPC series (consumer price index) that updates losses, investments and
+balances by inflation, with its base and source
+
+Options:
+  -h, --help                 display help for command
+
+Commands:
+  import|importar [options]  Load INPC months from a CSV file you supply, with
+                             their base and source; a month already loaded is
+                             skipped
+  list|listar [options]      List the INPC months loaded, with their base,
+                             source and publication date
+  check|verificar [options]  Find the INPC months missing up to a month; a
+                             missing month is a blocking finding
+  help [command]             display help for command
+```
+
+### `mnemosine inpc import` (alias: importar)
+
+```
+Usage: mnemosine inpc import|importar [options]
+
+Load INPC months from a CSV file you supply, with their base and source; a month
+already loaded is skipped
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --file <path>                            CSV file (comma, semicolon or tab): anio,mes,valor or periodo,valor, with optional columns for the base and the publication date (YYYY-MM-DD); required
+  --source <dof|inegi|manual>              where the figures come from: dof (the one that rules for tax purposes), inegi or manual; required
+  --base <base>                            the base of the index for the rows with no base column (for example "2018-Jul2=100")
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+The file is never fetched: you supply it. Every row needs its base, in a column or by --base: two indexes of different bases are never divided.
+A month and base already loaded with the same value is skipped. One loaded with another value is a contradiction: the whole file is refused and nothing is written.
+
+Examples:
+  Check a file without writing anything:
+    mnemosine inpc import --file inpc.csv --source dof --base "2018-Jul2=100" --dry-run
+  Load it:
+    mnemosine inpc import --file inpc.csv --source dof --base "2018-Jul2=100"
+```
+
+### `mnemosine inpc list` (alias: listar)
+
+```
+Usage: mnemosine inpc list|listar [options]
+
+List the INPC months loaded, with their base, source and publication date
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  -n, --limit <n>                          maximum rows to return
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --since <yyyy-mm>                        from this month (YYYY-MM)
+  --until <yyyy-mm>                        up to this month (YYYY-MM)
+  --base <base>                            only the months of this base
+  -h, --help                               display help for command
+
+Examples:
+  The months of 2026:
+    mnemosine inpc list --since 2026-01 --until 2026-12
+  The whole series as JSON:
+    mnemosine inpc list --json
+```
+
+### `mnemosine inpc check` (alias: verificar)
+
+```
+Usage: mnemosine inpc check|verificar [options]
+
+Find the INPC months missing up to a month; a missing month is a blocking
+finding
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --until <yyyy-mm>                        the month the series must reach (YYYY-MM); required
+  --since <yyyy-mm>                        from which month the series must be continuous (YYYY-MM); by default its first loaded month
+  --base <base>                            check only the months of this base
+  --check [names]                          only these findings (inpc-series-loaded, inpc-months-missing, inpc-base-ambiguity); with no value, list them
+  --strict                                 treat warnings as blocking (exit 4)
+  -h, --help                               display help for command
+
+Exit 4 when a month is missing, or with --strict when a month is loaded in more than one base.
+
+Examples:
+  Is the series complete for the provisional payment of August 2026 (losses updated to June)?
+    mnemosine inpc check --since 2025-12 --until 2026-06
+  Only the missing months, as JSON:
+    mnemosine inpc check --until 2026-12 --check inpc-months-missing --json
 ```
 
 ## `mnemosine isn`
@@ -11065,8 +12550,8 @@ Options:
   -q, --quiet                                                                                                  identifiers only, one per line, for piping
   --note <text>                                                                                                free annotation stored with the record
   --type <tax_levy_federal|tax_levy_state|child_support|pension_alimenticia|bankruptcy|creditor|student_loan>  the order type, in the vocabulary the column stores
-  --amount <n>                                                                                                 a fixed amount per period
-  --percent-disposable <n>                                                                                     a percentage of DISPOSABLE earnings (gross minus employee taxes)
+  --amount <n>                                                                                                 a fixed amount per pay period (a Mexican order: withheld in the regular run only)
+  --percent-disposable <n>                                                                                     a percentage of DISPOSABLE earnings: gross minus the taxes withheld (in Mexico the ISR and the IMSS quota)
   --percent-gross <n>                                                                                          a percentage of GROSS wages — different money from --percent-disposable
   --priority <n>                                                                                               tie-breaker WITHIN a statutory rank; it does not decide the rank
   --case <number>                                                                                              the court file number, unique per worker while the order is live
@@ -11092,6 +12577,10 @@ Examples:
   # Rehearse the real path and undo it: same refusals, same boundary, and it
   # prints the cascade the order would be joining. Nothing is written.
   mnemosine garnishment record E-1042 --type creditor --percent-disposable 15 --court "JP Precinct 3" --start 2026-08-01 --dry-run
+  # A Mexican maintenance order at 20 % of the perceptions less the ISR and the
+  # IMSS («previas deducciones de ley»); --percent-gross is the total of the
+  # perceptions, --amount a fixed amount per pay period. It takes no CCPA flag.
+  mnemosine garnishment record MX-0007 --type pension_alimenticia --percent-disposable 20 --court "Juzgado Primero de lo Familiar" --case 1234/2026 --start 2026-10-01
 ```
 
 ### `mnemosine garnishment list` (alias: listar)
@@ -11185,13 +12674,17 @@ Commands:
                                     default, with no tax identifiers
   edit|editar [options] <employee>  Correct what the payroll CFDI states of one
                                     employee: fiscal postal code, risk class,
-                                    work state, integrated daily wage, RFC,
+                                    work state, integrated daily wage, SAT
+                                    contract and regime, employee number, RFC,
                                     CURP, NSS; declare a Mexican employee's
                                     minimum-wage zone; or record a US employee's
                                     new Form W-4
   opening-ytd|acumulado-inicial     Wages a US worker was paid in a year before
                                     payroll ran here, which count toward the
                                     yearly caps
+  benefit-terms|prestaciones        A worker's own aguinaldo days, vacation
+                                    premium and extra vacation days, dated, over
+                                    the entity's answers
   help [command]                    display help for command
 ```
 
@@ -11301,8 +12794,9 @@ Examples:
 Usage: mnemosine employee edit|editar [options] <employee>
 
 Correct what the payroll CFDI states of one employee: fiscal postal code, risk
-class, work state, integrated daily wage, RFC, CURP, NSS; declare a Mexican
-employee's minimum-wage zone; or record a US employee's new Form W-4
+class, work state, integrated daily wage, SAT contract and regime, employee
+number, RFC, CURP, NSS; declare a Mexican employee's minimum-wage zone; or
+record a US employee's new Form W-4
 
 Arguments:
   employee                                 employee number or id
@@ -11321,6 +12815,9 @@ Options:
   --work-state <key>                       the state where the employee works: the SAT's key for a Mexican employee (JAL, CMX, NLE…), the two-letter code for a US one (TX, CA, NY…)
   --sbc <amount>                           integrated daily wage (SBC), such as 524.66: the base of the IMSS quotas and the SalarioDiarioIntegrado of the payroll CFDI
   --minimum-wage-zone <zone>               general | northern_border: the minimum-wage area where a Mexican employee works, when it is not the entity's; it measures their IMSS old-age band (LSS art. 28, LFT art. 92)
+  --sat-contract <key>                     SAT contract type (c_TipoContrato), 01 to 10 or 99; from the next run it also decides the IMSS quotas and the employment subsidy (01 to 08 have them)
+  --sat-regime <key>                       SAT regime (c_TipoRegimen), 02 to 13 or 99: 02, 03 or 04 with a contract 01 to 08, 05 to 99 with the others; from the next run, only 02 has the employment subsidy
+  --number <number>                        a new employee number, unique in the firm; the payroll CFDI takes 15 characters with no vertical bar
   --file <path>                            JSON object with "rfc", "curp" and/or "nss": identifiers never go on the command line
   --w4 <path>                              JSON file with the Form W-4 the employee furnished; it replaces the one on file from its effective_from (default: today), and the audit trail keeps the old one
   --reason <text>                          justification recorded in the audit trail
@@ -11334,6 +12831,8 @@ Examples:
     mnemosine employee edit E-0042 --risk-class 2 --work-state QUE
   A worker of a border entity who works in the general zone:
     mnemosine employee edit E-0042 --minimum-wage-zone general --reason "Works at the Querétaro plant"
+  An asimilado recorded with the regime of a wage earner:
+    mnemosine employee edit E-0042 --sat-contract 09 --sat-regime 09
   RFC, CURP and NSS from a file, a JSON object with "rfc", "curp" and "nss", so they never reach shell history:
     mnemosine employee edit E-0042 --file ana-ids.json
   A US employee's new Form W-4, a JSON object with its fields, such as "form_year" and "filing_status":
@@ -11429,6 +12928,95 @@ Examples:
     mnemosine employee opening-ytd list US-0007
   The same, as JSON:
     mnemosine employee opening-ytd list US-0007 --json
+```
+
+### `mnemosine employee benefit-terms` (alias: prestaciones)
+
+```
+Usage: mnemosine employee benefit-terms|prestaciones [options] [command]
+
+A worker's own aguinaldo days, vacation premium and extra vacation days, dated,
+over the entity's answers
+
+Options:
+  -h, --help                        display help for command
+
+Commands:
+  set|fijar [options] <employee>    Declare from a date whether the worker
+                                    inherits the entity's benefits or has their
+                                    own; only the entity's administrator
+  list|listar [options] <employee>  List a worker's declared benefit terms, the
+                                    latest date first; read only
+  help [command]                    display help for command
+```
+
+#### `mnemosine employee benefit-terms set` (alias: fijar)
+
+```
+Usage: mnemosine employee benefit-terms set|fijar [options] <employee>
+
+Declare from a date whether the worker inherits the entity's benefits or has
+their own; only the entity's administrator
+
+Arguments:
+  employee                                 employee number or id
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --terms <terms>                          one of inherit_entity | employee_override
+  --effective-from <date>                  the day the terms rule from, as YYYY-MM-DD
+  --year-end-bonus-days <days>             days of aguinaldo a year, a whole number not below the legal floor (15, LFT art. 87); only with employee_override
+  --vacation-premium <fraction>            vacation premium as a fraction, 0.30 for 30 %, not below the legal floor (0.25, LFT art. 80); only with employee_override
+  --extra-vacation-days <days>             vacation days a year over the entity's schedule, a whole number; only with employee_override
+  --source <text>                          the document the terms come from: the individual contract, its addendum, the collective agreement clause
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+The settlement and the monthly benefit accrual read the terms in force on the date of their fact: the termination date, or the last day of the month accrued. A figure not given is the entity's (dias_aguinaldo, prima_vacacional_pct, vacation_days_schedule). A figure below the legal floor in force on the date is refused, here and when it is read. A change is another set from its date; inherit_entity ends an override. Months already accrued keep their figures. Nothing is posted.
+
+Examples:
+  A contract that grants 30 days of aguinaldo from 1 January 2026:
+    mnemosine employee benefit-terms set E-0042 --terms employee_override --effective-from 2026-01-01 --year-end-bonus-days 30 --source "Individual contract, clause 7"
+  Back to the entity's answers from 1 January 2027:
+    mnemosine employee benefit-terms set E-0042 --terms inherit_entity --effective-from 2027-01-01 --source "Addendum of 15 Dec 2026"
+```
+
+#### `mnemosine employee benefit-terms list` (alias: listar)
+
+```
+Usage: mnemosine employee benefit-terms list|listar [options] <employee>
+
+List a worker's declared benefit terms, the latest date first; read only
+
+Arguments:
+  employee                                 employee number or id
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  -n, --limit <n>                          maximum rows to return
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Each row is one declaration as recorded, with its source. The one in force on a date is the latest on or before it; a worker with none inherits the entity's answers.
+
+Examples:
+  The terms of the worker numbered E-0042:
+    mnemosine employee benefit-terms list E-0042
+  The same, as JSON:
+    mnemosine employee benefit-terms list E-0042 --json
 ```
 
 ## `mnemosine payslip` (alias: recibo)
@@ -11672,6 +13260,130 @@ Examples:
   mnemosine cashflow reconcile --period 2026-07 --show-candidates --strict
 ```
 
+## `mnemosine statement` (alias: estado-financiero)
+
+```
+Usage: mnemosine statement|estado-financiero [options] [command]
+
+The financial statements that are not a report of their own yet: the statement
+of changes in equity
+
+Options:
+  -h, --help      display help for command
+
+Commands:
+  equity|capital  Statement of changes in equity, by component, tied to the
+                  balance sheet
+  help [command]  display help for command
+```
+
+### `mnemosine statement equity` (alias: capital)
+
+```
+Usage: mnemosine statement equity|capital [options] [command]
+
+Statement of changes in equity, by component, tied to the balance sheet
+
+Options:
+  -h, --help          display help for command
+
+Commands:
+  show|ver [options]  Print the changes in equity of a period: contributed
+                      capital, reserves, accumulated results, result of the year
+                      and ORI, from the opening to the closing balance, and exit
+                      4 when the closing balance is not the balance sheet's
+                      equity
+  help [command]      display help for command
+```
+
+#### `mnemosine statement equity show` (alias: ver)
+
+```
+Usage: mnemosine statement equity show|ver [options]
+
+Print the changes in equity of a period: contributed capital, reserves,
+accumulated results, result of the year and ORI, from the opening to the closing
+balance, and exit 4 when the closing balance is not the balance sheet's equity
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --since <date>                           inclusive lower bound (YYYY-MM-DD)
+  --until <date>                           inclusive upper bound (YYYY-MM-DD)
+  --as-of <date>                           valuation/balance date (YYYY-MM-DD)
+  --date-basis <document|posting|value>    which date the filters apply to (default: "posting")
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Examples:
+  The changes in equity of the fiscal year, tied to the balance sheet:
+    mnemosine statement equity show --period FY2026
+  One half of the year, as CSV for the working paper:
+    mnemosine statement equity show --since 2026-07-01 --until 2026-12-31 --format csv
+```
+
+## `mnemosine tie-out` (alias: amarre)
+
+```
+Usage: mnemosine tie-out|amarre [options] [command]
+
+Ties between figures that have to be the same: the financial statements against
+each other
+
+Options:
+  -h, --help                 display help for command
+
+Commands:
+  check|verificar [options]  Compare the figures the financial statements share,
+                             each with its two amounts and their difference: the
+                             profit in the income statement, the balance sheet
+                             and the cash flow, the change in cash, the closing
+                             equity, and the debits and credits of the trial
+                             balance; exit 4 and name the tie when one differs
+  help [command]             display help for command
+```
+
+### `mnemosine tie-out check` (alias: verificar)
+
+```
+Usage: mnemosine tie-out check|verificar [options]
+
+Compare the figures the financial statements share, each with its two amounts
+and their difference: the profit in the income statement, the balance sheet and
+the cash flow, the change in cash, the closing equity, and the debits and
+credits of the trial balance; exit 4 and name the tie when one differs
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --since <date>                           inclusive lower bound (YYYY-MM-DD)
+  --until <date>                           inclusive upper bound (YYYY-MM-DD)
+  --as-of <date>                           valuation/balance date (YYYY-MM-DD)
+  --date-basis <document|posting|value>    which date the filters apply to (default: "posting")
+  --strict                                 treat warnings as blocking (exit 4)
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --scope <scope>                          what to tie; statements is the only scope built
+  -h, --help                               display help for command
+
+Examples:
+  Every tie between the statements of the fiscal year:
+    mnemosine tie-out check --scope statements --period FY2026
+  One month, and exit 4 as well when a tie does not apply:
+    mnemosine tie-out check --scope statements --period 2026-07 --strict
+```
+
 ## `mnemosine audit` (alias: auditoria)
 
 ```
@@ -11831,12 +13543,18 @@ Options:
 
 Commands:
   create|crear [options]              Take a logical dump of the WHOLE
-                                      installation with its schema-version
+                                      installation, sealed with the key in
+                                      BACKUP_KEY_FILE, with its schema-version
                                       manifest
   export|exportar [options]           Logical EXPORT of ONE tenant (or one
                                       entity): consistent, scoped by the
                                       database's own RLS, with a manifest. NOT a
-                                      restorable backup
+                                      restorable backup. Sealed with the key in
+                                      BACKUP_KEY_FILE
+  decrypt|descifrar [options] <file>  Open an export with the key in
+                                      BACKUP_KEY_FILE and write its content to a
+                                      new file; it does not open backups, which
+                                      are restored
   list|listar [options]               List known backups and exports with their
                                       date, scope, size, schema version and
                                       whether their hash still matches
@@ -11853,7 +13571,8 @@ Commands:
 ```
 Usage: mnemosine backup create|crear [options]
 
-Take a logical dump of the WHOLE installation with its schema-version manifest
+Take a logical dump of the WHOLE installation, sealed with the key in
+BACKUP_KEY_FILE, with its schema-version manifest
 
 Options:
   -t, --tenant <id>        NOT here: this dump is not scoped. A per-tenant
@@ -11871,7 +13590,8 @@ Options:
 Usage: mnemosine backup export|exportar [options]
 
 Logical EXPORT of ONE tenant (or one entity): consistent, scoped by the
-database's own RLS, with a manifest. NOT a restorable backup
+database's own RLS, with a manifest. NOT a restorable backup. Sealed with the
+key in BACKUP_KEY_FILE
 
 Options:
   -t, --tenant <id>        tenant (firm) to export (defaults to --tenant /
@@ -11880,6 +13600,28 @@ Options:
   --target <dir>           directory to write into (default: ./respaldos)
   --json                   JSON output
   -h, --help               display help for command
+```
+
+### `mnemosine backup decrypt` (alias: descifrar)
+
+```
+Usage: mnemosine backup decrypt|descifrar [options] <file>
+
+Open an export with the key in BACKUP_KEY_FILE and write its content to a new
+file; it does not open backups, which are restored
+
+Arguments:
+  file                 export to open
+
+Options:
+  -o, --output <path>  file to create, readable by its owner only; an existing
+                       one is never overwritten
+  --json               JSON output
+  -y, --yes            skip the confirmation prompt
+  -h, --help           display help for command
+
+Example:
+  $ mnemosine backup decrypt ./exports/firm.sealed --output ./firm.ndjson
 ```
 
 ### `mnemosine backup list` (alias: listar)
@@ -11955,6 +13697,86 @@ Options:
   --idempotency-key <key>  NOT honored by this command yet: a retry writes again
                            instead of returning the recorded result
   -h, --help               display help for command
+```
+
+## `mnemosine vault` (alias: boveda)
+
+```
+Usage: mnemosine vault|boveda [options] [command]
+
+The vault of secrets on this machine: the e.firma and the API keys, encrypted
+
+Options:
+  -h, --help      display help for command
+
+Commands:
+  key|llave       The key file that opens the local-file vault
+  help [command]  display help for command
+```
+
+### `mnemosine vault key` (alias: llave)
+
+```
+Usage: mnemosine vault key|llave [options] [command]
+
+The key file that opens the local-file vault
+
+Options:
+  -h, --help              display help for command
+
+Commands:
+  create|crear [options]  Create a new random key file for the local-file vault;
+                          it never overwrites a file and prints only the key id
+  rotate|rotar [options]  Encrypt every secret of the local-file vault again
+                          under a new key; run it with the API and the jobs
+                          stopped
+  help [command]          display help for command
+```
+
+#### `mnemosine vault key create` (alias: crear)
+
+```
+Usage: mnemosine vault key create|crear [options]
+
+Create a new random key file for the local-file vault; it never overwrites a
+file and prints only the key id
+
+Options:
+  -o, --output <file>  the key file to create, an absolute path outside
+                       VAULT_DIR; its folder must exist
+  -y, --yes            skip the confirmation prompt
+  -h, --help           display help for command
+
+Examples:
+  mnemosine vault key create --output /etc/mnemosine/vault.key
+
+Keep two offline copies of the key file, never beside the backups. A lost key cannot be recovered.
+```
+
+#### `mnemosine vault key rotate` (alias: rotar)
+
+```
+Usage: mnemosine vault key rotate|rotar [options]
+
+Encrypt every secret of the local-file vault again under a new key; run it with
+the API and the jobs stopped
+
+Options:
+  --new-key-file <file>    the new key file, an absolute path; create it first
+                           with `mnemosine vault key create`
+  -y, --yes                skip the confirmation prompt
+  --dry-run                compute and show the full effect; write nothing and
+                           call nothing external
+  --idempotency-key <key>  not needed: this command already deduplicates on the
+                           state it writes; accepted and ignored
+  -h, --help               display help for command
+
+Examples:
+  mnemosine vault key rotate --new-key-file /etc/mnemosine/vault-2.key --dry-run
+  mnemosine vault key rotate --new-key-file /etc/mnemosine/vault-2.key
+
+VAULT_KEY_FILE names the current key until the rotation ends; then point it to the new one.
+If it is interrupted, run the same command again: it goes on where it stopped.
 ```
 
 ## `mnemosine report` (alias: reporte)
@@ -12096,7 +13918,8 @@ Options:
   -h, --help          display help for command
 
 Commands:
-  show|ver [options]  Revenue, expenses and net income for a period
+  show|ver [options]  Revenue, expenses and net income for a period; with NIF
+                      books, also the comprehensive income
   help [command]      display help for command
 ```
 
@@ -12105,7 +13928,8 @@ Commands:
 ```
 Usage: mnemosine report income-statement show|ver [options]
 
-Revenue, expenses and net income for a period
+Revenue, expenses and net income for a period; with NIF books, also the
+comprehensive income
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -12129,7 +13953,7 @@ Options:
   -h, --help                               display help for command
 
 Examples:
-  # Revenue, expenses and net income for one month.
+  # Revenue, expenses and net income for one month (with NIF books, the comprehensive income too).
   mnemosine report income-statement show --period 2026-07
   # The first half of the year, as markdown for the board pack.
   mnemosine report income-statement show --since 2026-01-01 --until 2026-06-30 --format md
@@ -13295,8 +15119,8 @@ Options:
 ```
 Usage: mnemosine webhooks|ganchos [options] [command]
 
-Inbound webhook tokens: dedicated credentials that wake a restricted reader
-agent
+Inbound webhook tokens: a delivery that carries one is recorded and nothing else
+happens (no agent is woken)
 
 Options:
   -h, --help                           display help for command

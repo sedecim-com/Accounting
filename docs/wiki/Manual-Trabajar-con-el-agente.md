@@ -17,12 +17,14 @@ mnemosine lang
 ```
 
 ```text
-Idioma: español (es-MX), el del CLI y el del agente. Lo decide el valor por omisión del sistema: nada más eligió uno.
+Idioma: español (es-MX), el del CLI y el del agente. Lo decide el idioma de la entidad Comercializadora Sintética SA.
 Cámbialo con: mnemosine lang es|en|es-MX|en-US (o con la variable de entorno MNEMOSINE_LANG)
 Quita tu elección guardada con: mnemosine lang --unset
 ```
 
-`es` es el valor por omisión. `mnemosine lang en` guarda tu elección en `~/.mnemosine/config.json`, y desde el siguiente comando la ayuda, los mensajes que ya tienen traducción y las respuestas del agente salen en ese idioma; `mnemosine lang --unset` la quita y deja decidir a lo siguiente (el `mnemosine.config.json` de la carpeta, o el valor por omisión). Una parte de los mensajes todavía sale en inglés: es una brecha conocida y está registrada en [[Auditorias]].
+Si no has elegido ninguno, el CLI y el agente siguen el idioma de la entidad con la que trabajas: el que alguien le configuró o, si nadie lo hizo, el de su jurisdicción (español para una mexicana, inglés para una estadounidense). El agente usa el de la entidad de su sesión; la ayuda, el de la entidad fijada con `entity use` o el de la única que haya; y un comando con `--entity`, el de esa entidad. Cuando `entity use` cambia el idioma de los siguientes comandos, te lo dice. Sin entidad, el valor por omisión es `es`.
+
+Para leer siempre en el mismo idioma, elígelo: `mnemosine lang en` guarda tu elección en `~/.mnemosine/config.json`, y desde el siguiente comando la ayuda, los mensajes que ya tienen traducción y las respuestas del agente salen en ese idioma; `mnemosine lang --unset` la quita y deja decidir a lo siguiente (el `mnemosine.config.json` de la carpeta, el idioma de la entidad o el valor por omisión). Una parte de los mensajes todavía sale en inglés: es una brecha conocida y está registrada en [[Auditorias]].
 
 ---
 
@@ -85,7 +87,7 @@ Corre en tres capas, en ese orden:
 
 La marcha seca es honesta sobre su propio alcance: dice que sólo corrió la capa determinista, y que las reglas del despacho, la clasificación y el plan de la póliza se deciden en la corrida de verdad. Sirve para ver cuántos archivos hay, cuáles ya estaban y cuáles son nuevos; no para ver el asiento que se va a proponer.
 
-Una advertencia de forma: `ingest` espera rutas a archivos XML sueltos. Un `.zip` recién bajado del portal del SAT hay que expandirlo primero.
+Una advertencia de forma: sin `--kind`, `ingest` espera rutas a archivos XML sueltos. Un `.zip` recién bajado del portal del SAT se expande primero, o se pasa entero con `--kind zip`.
 
 ---
 
@@ -292,7 +294,7 @@ Hay un segundo piso, de importe: aunque el despacho configure un tope más alto,
 mnemosine ai stats
 ```
 
-Es el comando que existe exactamente para esta decisión. Da la aprobación por **bucket de confianza** y el **delta** entre lo que el modelo creyó y lo que la persona confirmó. Un delta positivo grande significa que el modelo se cree más de lo que acierta, y es la señal de no encender todavía. También trae cuánto de la cola sigue pasando por un humano, el costo de la ingesta y el costo por borrador, la duración de las llamadas, y el conteo de eventos —documentos marcados como sospechosos, correcciones de fundamentación, cambios de proveedor por fallo—.
+Su última línea, en cuanto hay veredictos, es la evidencia que `on` exige: los veredictos de la sombra, sus días y el acuerdo, junto a los pisos. La tabla es otra lectura, y no abre la compuerta: la aprobación **de una persona** por **bucket de confianza** y el **delta** entre lo que el modelo creyó y lo que la persona confirmó. Lo que contabilizó el umbral, lo que aprobó una política y lo que rechazó el sistema salen aparte y no entran a la tasa. Un delta positivo grande significa que el modelo se cree más de lo que acierta, y es la señal de no encender todavía. También trae cuánto de la cola sigue pasando por un humano, el costo de la ingesta y el costo por borrador, la duración de las llamadas, y el conteo de eventos —documentos marcados como sospechosos, correcciones de fundamentación, cambios de proveedor por fallo—.
 
 Admite el contrato de salida completo, así que se puede archivar:
 

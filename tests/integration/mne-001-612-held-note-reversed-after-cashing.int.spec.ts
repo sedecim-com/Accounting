@@ -1,21 +1,23 @@
 import { describe, it, expect, afterAll, vi } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
-import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
+import { query, closeDatabase, enterTenant, withTransaction } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
-import { drainAttestations, reverseJournalEntry, voidJournalEntry } from '../../src/services/accounting/posting.js';
+import { drainAttestations, voidJournalEntryInTx } from '../../src/services/accounting/posting.js';
 import { createInvoice, issueInvoice } from '../../src/services/ar/invoice-service.js';
-import { createCreditNote, issueCreditNote, applyCreditNote } from '../../src/services/ar/credit-note-service.js';
+import { createCreditNote, issueCreditNote, voidCreditNote } from '../../src/services/ar/credit-note-service.js';
 import {
   recordCustomerPayment, unapplyCustomerPayment, applyCustomerPayment, reverseCustomerPayment,
 } from '../../src/services/payments/payment-service.js';
 import { recordCustomerCheckCashing } from '../../src/services/banking/treasury-posting.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { buildIvaWorkpaper, type IvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
+import { insertLegacyPostedEntry } from './helpers/legacy-entry.js';
+import { JournalEntryType } from '../../src/types/index.js';
 
 /**
  * MNE-001-612 (#792, risk 1 of #905) · A CREDIT NOTE ON A HELD CHEQUE,
- * REVERSED WITH `entry reverse` AFTER THE CASHING THAT NETTED IT.
+ * VOIDED (`credit-note void`, MNE-001-1220) AFTER THE CASHING THAT NETTED IT.
  *
  * A note issued while a customer's cheque is held takes its IVA from 2125 and
  * tags that line `held_restitution`; the cashing then causes the marker less
@@ -94,10 +96,7 @@ async function note(b: Book): Promise<string> {
     credit_date: '2026-05-25', subtotal: '200.00', tax_amount: '32.00',
   }, b.f.userId);
   await issueCreditNote(b.f.entityId, cn.id, b.f.userId);
-  await applyCreditNote(b.f.entityId, cn.id, [{ invoiceId: b.invoiceId, amount: '232.00' }], b.f.userId);
-  return (await query<{ id: string }>(
-    'SELECT journal_entry_id AS id FROM credit_notes WHERE id = $1 AND entity_id = $2', [cn.id, b.f.entityId]
-  )).rows[0].id;
+  return cn.id;
 }
 
 /** The bank credit of 06-01 that cashes the cheque. */
@@ -167,11 +166,11 @@ afterAll(async () => {
 describe('the note reversed after the cashing', () => {
   it('C1 · N reversed on 07-10 posts 2150 Dr 32.00 / 2120 Cr 32.00 that day: 2120 160.00, 2125 160.00, 2150 1,000.00; June reads as filed and July ties at 200.00 / 32.00', async () => {
     const b = await book('reversed after');
-    const entry = await note(b);
+    const noteId = await note(b);
     await cash(b);
     expect(await vat(b)).toEqual(['128.00', '128.00', '1032.00']);
 
-    await reverseJournalEntry(entry, b.f.userId, { reason: 'CFDI cancelled', reversalDate: '2026-07-10' });
+    await voidCreditNote(b.f.entityId, noteId, { reason: 'CFDI cancelled', date: '2026-07-10' }, b.f.userId);
     expect(await pairs(b)).toEqual([{ date: '2026-07-10', source: b.paymentId, lines: { '2120': cr('32'), '2150': dr('32') } }]);
     expect(await vat(b)).toEqual(['160.00', '160.00', '1000.00']);
     expect(await vat(b, 7)).toEqual(['32.00', '32.00', '-32.00']);
@@ -190,10 +189,10 @@ describe('the note reversed after the cashing', () => {
   it('C2 · under cashing_month the same ledger, June reads the whole marker and names the amended return, and the month of the pair names it', async () => {
     const b = await book('cashing month');
     await resolvePolicy({ tenantId: b.f.tenantId, entityId: b.f.entityId }, KEY, 'cashing_month', 'it@example.test');
-    const entry = await note(b);
+    const noteId = await note(b);
     await cash(b);
-    // `entry void` reaches the same correction.
-    await voidJournalEntry(entry, b.f.userId, 'CFDI cancelled');
+    // With no date the void is dated today.
+    await voidCreditNote(b.f.entityId, noteId, { reason: 'CFDI cancelled' }, b.f.userId);
     expect((await pairs(b)).map((p) => p.lines)).toEqual([{ '2120': cr('32'), '2150': dr('32') }]);
     expect(await vat(b)).toEqual(['160.00', '160.00', '1000.00']);
 
@@ -211,12 +210,12 @@ describe('the note reversed after the cashing', () => {
 
   it('C3 · applied again for 928.00 on 06-05, then N reversed 07-10: 2150 keeps 200.00, the cash of the 232.00 now carrying 32.00, and July ties at 200.00 / 32.00', async () => {
     const b = await book('again');
-    const entry = await note(b);
+    const noteId = await note(b);
     await cash(b);
     await applyCustomerPayment(b.f.entityId, b.paymentId, [{ documentId: b.invoiceId, amountApplied: '928.00' }], b.f.userId, { date: '2026-06-05' });
     expect(await vat(b)).toEqual(['128.00', '0.00', '232.00']);
 
-    await reverseJournalEntry(entry, b.f.userId, { reason: 'CFDI cancelled', reversalDate: '2026-07-10' });
+    await voidCreditNote(b.f.entityId, noteId, { reason: 'CFDI cancelled', date: '2026-07-10' }, b.f.userId);
     expect(await vat(b)).toEqual(['160.00', '32.00', '200.00']);
     const july = await paper(b, 7);
     expect(at16(july)).toEqual(['200.00', '32.00']);
@@ -230,8 +229,8 @@ describe('the note reversed after the cashing', () => {
 describe('when no pair, or another date', () => {
   it('R1 · N reversed on 05-28, before the cashing, posts no pair: the cashing causes all 160.00', async () => {
     const b = await book('before');
-    const entry = await note(b);
-    await reverseJournalEntry(entry, b.f.userId, { reason: 'CFDI cancelled', reversalDate: '2026-05-28' });
+    const noteId = await note(b);
+    await voidCreditNote(b.f.entityId, noteId, { reason: 'CFDI cancelled', date: '2026-05-28' }, b.f.userId);
     expect(await pairs(b)).toEqual([]);
     await cash(b);
     expect(await vat(b)).toEqual(['160.00', '160.00', '1000.00']);
@@ -240,9 +239,9 @@ describe('when no pair, or another date', () => {
 
   it('R2 · reversed after the cashing was recorded but dated 05-28, before it: the pair is dated 06-01, and June ties at 1,000.00 / 160.00', async () => {
     const b = await book('backdated');
-    const entry = await note(b);
+    const noteId = await note(b);
     await cash(b);
-    await reverseJournalEntry(entry, b.f.userId, { reason: 'CFDI cancelled', reversalDate: '2026-05-28' });
+    await voidCreditNote(b.f.entityId, noteId, { reason: 'CFDI cancelled', date: '2026-05-28' }, b.f.userId);
     expect((await pairs(b)).map((p) => p.date)).toEqual(['2026-06-01']);
     expect(await vat(b, 6)).toEqual(['160.00', '0.00', '-160.00']);
     const june = await paper(b, 6);
@@ -252,9 +251,9 @@ describe('when no pair, or another date', () => {
 
   it('R3 · the receipt reversed on 07-20 after the pair mirrors it with the cashing: 2120 0, 2125 160.00, 2150 0', async () => {
     const b = await book('receipt reversed');
-    const entry = await note(b);
+    const noteId = await note(b);
     await cash(b);
-    await reverseJournalEntry(entry, b.f.userId, { reason: 'CFDI cancelled', reversalDate: '2026-07-10' });
+    await voidCreditNote(b.f.entityId, noteId, { reason: 'CFDI cancelled', date: '2026-07-10' }, b.f.userId);
     vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date('2026-07-20T12:00:00'));
     try {
       await reverseCustomerPayment(b.f.entityId, b.paymentId, { reason: 'taken back', cause: 'taken_back' }, b.f.userId);
@@ -262,5 +261,31 @@ describe('when no pair, or another date', () => {
       vi.useRealTimers();
     }
     expect(await vat(b)).toEqual(['0.00', '160.00', '0.00']);
+  }, 240_000);
+});
+
+describe('MNE-001-1006 · a note posted at four decimals before the cent rule', () => {
+  it('L1 · reversed after the cashing, its pair mirrors the 13.7931 the note took from 2125, as posted', async () => {
+    const b = await book('legacy note');
+    await cash(b);
+    // A note of 100.00 issued while the cheque was held, posted before MNE-001-862 part 1:
+    // 86.2069 + 13.7931, its IVA taken from 2125 alone and tagged for the cheque.
+    const old = await insertLegacyPostedEntry({
+      entityId: b.f.entityId, date: '2026-05-25', entryType: JournalEntryType.AUTO_INVOICE, userId: b.f.userId,
+      description: 'Synthetic credit note posted at four decimals', sourceType: 'credit_note', sourceId: uuidv4(),
+      lines: [
+        { account_id: b.f.cuentas['4100'], debit_amount: '86.2069', credit_amount: null, description: 'return' },
+        {
+          account_id: b.f.cuentas['2125'], debit_amount: '13.7931', credit_amount: null, description: 'IVA restituted',
+          tags: { held_restitution: { payment_id: b.paymentId, invoice_id: b.invoiceId } },
+        },
+        { account_id: b.f.cuentas['1120'], debit_amount: null, credit_amount: '100.0000', description: 'receivable' },
+      ],
+    });
+    // The entry stands with no note behind it, so the core `credit-note void` calls is asked directly.
+    await withTransaction((client) => voidJournalEntryInTx(client, old.id, b.f.userId, 'CFDI cancelled', '2026-07-10'));
+    expect(await pairs(b)).toEqual([
+      { date: '2026-07-10', source: b.paymentId, lines: { '2120': cr('13.7931'), '2150': dr('13.7931') } },
+    ]);
   }, 240_000);
 });

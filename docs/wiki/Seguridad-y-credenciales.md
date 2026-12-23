@@ -1,4 +1,4 @@
-# La llave que firma por otro, y el respaldo que no existe
+# La llave que firma por otro, y el respaldo que hay que hacer completo
 
 Este sistema custodia la e.firma de contribuyentes reales. Es la misma llave que
 firma declaraciones ante el SAT: quien la tiene puede actuar en nombre de una
@@ -8,28 +8,37 @@ delegar. Esta página explica cómo está custodiada, qué queda registrado y qu
 
 ---
 
-## Antes que nada: la brecha abierta más grande
+## Antes que nada: un respaldo tiene tres partes
 
 El libro mayor es físicamente inmutable desde la migración 041 y las dos
 bitácoras críticas son de sólo agregar. Eso es bueno para la integridad y tiene
 una consecuencia incómoda que hay que decir en voz alta:
 
-> **Un error de datos en el mayor no se puede reparar a mano.** La salida sería
-> restaurar de un respaldo, y **hoy no existe ninguna rutina de respaldo ni de
-> restauración en el árbol**.
+> **Un error de datos en el mayor no se puede reparar a mano.** La salida es
+> restaurar de un respaldo.
 
-No hay guion, no hay tarea de `npm`, no hay `pg_dump` en ningún lado.
-Compruébalo:
+`mnemosine backup create` vuelca la base, `mnemosine backup verify <archivo>
+--restore` lo prueba restaurándolo y `mnemosine backup restore` lo pone en una
+base nueva. Nadie lo corre por ti: programarlo es de quien opera. Y el volcado es
+sólo la primera parte:
 
-```bash
-grep -rn "pg_dump\|pg_restore" src scripts docker package.json
-```
+1. **La base**, con `mnemosine backup create`. El archivo va cifrado.
+2. **La carpeta de la bóveda** (`VAULT_DIR`, si usas `local-file`), copiada con
+   cada respaldo. Está cifrada.
+3. **Las llaves**, aparte de las otras dos: la de los respaldos
+   (`BACKUP_KEY_FILE`), el archivo de llave de la bóveda y `ENCRYPTION_KEY`, que
+   cifra los datos bancarios.
 
-Quien opere esto **tiene que resolver su propio respaldo de PostgreSQL** —
-snapshots del volumen, *WAL archiving*, lo que su infraestructura permita— antes
-de meter datos que le importen. No es una tarea pendiente de la que ya se ocupa
-alguien: es un hueco del proyecto, y está señalado como tal en
-[`docs/plan-catalogo.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/plan-catalogo.md).
+**Quien pierde la llave de los respaldos pierde sus respaldos**: no hay otra
+entrada, y sin ella `backup create` se niega. Es un archivo propio, no el de la
+bóveda. Cómo se crea, se guarda y se cambia está en
+[`docs/RUNBOOK.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/RUNBOOK.md),
+«La llave de los respaldos».
+
+El manifiesto que acompaña al volcado dice qué llave lo abre, y qué backend de
+bóveda y qué llave hacen falta para restaurar, por su id. No lleva nada de la bóveda. El volcado es un
+punto en el tiempo: el archivado continuo de PostgreSQL (WAL) sigue siendo de tu
+infraestructura.
 
 El resto de esta página describe garantías que sí están implementadas.
 
@@ -45,13 +54,46 @@ comprobable: *un volcado de esta base no contiene la e.firma de nadie*.
 
 La abstracción de bóveda
 ([`src/services/vault/`](https://github.com/sedecim-com/Accounting/blob/main/src/services/vault/types.ts))
-tiene dos implementaciones:
+tiene tres implementaciones, y `VAULT_BACKEND` elige una:
 
+- **`local-file`** — la de producción sin nube. Un archivo por secreto,
+  AES-256-GCM y permisos 600, en `VAULT_DIR`. La llave es otro archivo,
+  `VAULT_KEY_FILE`, que crea el operador con `mnemosine vault key create`: el
+  sistema nunca la crea solo.
 - **`aws-secrets-manager`** — el material vive en AWS; la base guarda el ARN.
-- **`local-dev`** — AES-256-GCM contra un archivo de llave con permisos 600, en
-  un directorio ignorado por git. **Se niega a construirse con
+- **`local-dev`** — sólo para desarrollo: AES-256-GCM con la llave junto a los
+  datos, en un directorio ignorado por git. **Se niega a construirse con
   `NODE_ENV=production`**, y la fábrica también: sin `VAULT_BACKEND` configurado
   en producción, lanza en vez de caer al respaldo local.
+
+`local-file` se niega si el archivo de llave falta, no es una llave, es de otro
+usuario o lo pueden leer otros, y si su carpeta es la de los datos, la contiene o
+está dentro de ella. Lo comprueba en cada uso, no sólo al arrancar. En Windows se
+niega siempre, porque ahí no se pueden comprobar los permisos. Un archivo de
+secreto renombrado, alterado, o uno viejo puesto de vuelta tampoco abre.
+
+Contra qué protege, y contra qué no:
+
+- **Sí:** una copia de la carpeta, de la base o de un respaldo; otro usuario del
+  equipo; una fila copiada de un inquilino a otro.
+- **No:** root, o un programa que corra como el usuario de Mnemosine; ni el robo
+  de un equipo con el disco sin cifrar.
+
+Dos consecuencias que hay que conocer antes de elegirla:
+
+- **Una llave perdida no se recupera.** Los libros quedan intactos y cada
+  credencial se vuelve a cargar. Por eso se guardan dos copias de la llave fuera
+  de línea, nunca junto a los respaldos.
+- **Una revocación borra el archivo, no las copias.** Una copia de la carpeta
+  hecha antes sigue abriendo con la llave de entonces. Sólo deja de abrir cuando
+  se rota la llave (`mnemosine vault key rotate`) y se destruye la anterior: la
+  rotación cifra de nuevo la carpeta en uso y no toca las copias.
+
+`mnemosine doctor` dice qué backend rige, con qué llave, y qué credenciales
+activas no encuentra. Cómo se pone en marcha, se respalda, se restaura y se rota
+está en
+[`docs/RUNBOOK.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/RUNBOOK.md),
+«Secretos».
 
 El contexto (`tenantId`, `entityId`, `kind`) viaja con cada operación y el
 backend **rechaza** una lectura cuya referencia no corresponda a ese contexto.
@@ -82,14 +124,47 @@ no un detalle de estilo.
 
 Antes de descifrar comprueba, en este orden: que exista credencial activa, que no
 esté vencida (y si lo está, marca la fila como `expired`), que el uso desatendido
-esté permitido cuando no hay humano presente, y el techo de accesos diarios.
+esté permitido cuando no hay humano presente **y que una persona lo haya aprobado**,
+y el techo de accesos diarios.
+
+La aprobación (#441, MNE-001-429) es un renglón de
+`fiscal_credential_unattended_grants`: la da un `owner` o un `admin`, una vez o
+siempre, para una entidad, la e.firma guardada en ese momento y una sola operación,
+pedirle al SAT la lista de sus CFDI. «Una vez» vence a las 72 horas y «siempre» a
+los 12 meses; las dos terminan al retirarlas y al vencer, revocar o volver a guardar
+la e.firma. La base no deja reescribirla ni borrarla. Sin aprobación vigente no se
+lee la bóveda, y el token del SAT que quedó en memoria tampoco se entrega.
+
+Se da con `mnemosine sat unattended approve --once` o `--always`: una persona en
+una terminal lee qué cubre y teclea el RFC. `--yes`, una tubería, el planificador o el
+agente no pueden darla. Se retira con `mnemosine sat unattended withdraw
+--reason …`. `sat cred status` dice cuál está vigente y `sat cred audit` la lista
+completa, con quién la dio y si alguien comprobó su identidad.
+
+La usa `mnemosine sat download sync`, el comando para cron. Quién corre se decide
+sin preguntarle a nadie: es de una persona sólo si hay una sesión verificada **y** una
+terminal; toda otra corrida es del `scheduler`, y así queda en la bitácora, marcada
+como desatendida. No tiene `--user`: un correo declarado no sustituye a la aprobación.
+Para esa corrida rigen tres puertas más, en este orden:
+
+- la e.firma guardada con `sat cred add --no-unattended` no corre sin nadie presente,
+  y ninguna aprobación lo cambia: hay que volver a guardarla sin la bandera;
+- la aprobación vigente: sin ella la entidad se salta, sin leer la bóveda ni llamar
+  al SAT, y las demás siguen;
+- el techo de accesos diarios, que sin nadie presente niega siempre. Cada token, solicitud,
+  verificación y descarga firma, y cada una es un acceso; la tercera puerta es la que
+  detiene un cron que da vueltas. Lo que quedó a medias lo sigue la próxima corrida.
+
+El comando pide **sólo metadatos**, y el motor lo repite por su cuenta: sin nadie
+presente rehúsa pedir, verificar o bajar XML.
 
 Ese techo es el **más estricto** entre el de la credencial y el del panel de
 políticas, combinados con `Math.min`. Es la única dirección en la que se combinan
 topes en esta casa: nunca `Math.max`. Al tocarlo decide la política
 `efirma_accion_anomalia`, y **sólo** el literal `alertar` deja continuar; un
 valor desconocido, o uno cuya ventana horaria todavía no está implementada,
-**niega**. El lado seguro de una credencial es el candado. Sobre el panel de
+**niega**. Sin nadie presente, al tope se niega siempre: no hay quien lea el aviso.
+El lado seguro de una credencial es el candado. Sobre el panel de
 políticas, [[Fiscal-mexicano]].
 
 ### Registrar una credencial
@@ -112,12 +187,13 @@ MNE-001-140) que, dentro del MVP, el sistema la usa para dos cosas: autenticarse
 con el SAT y descargar los CFDI y sus metadatos (#439, #440, #441), y sellar el
 catálogo y la balanza del Anexo 24 cuando el despacho declara
 `sellar_con_custodia` (#442). Presentar ante el SAT sigue siendo manual, en el
-portal. Hoy nada de eso está construido: `withCredential` no tiene llamador de
-producción. El texto de consentimiento ya lo dice: la versión `2026-09-1` (#313,
+portal. Los dos usos están construidos: la descarga con `mnemosine sat download` y
+su ciclo para cron, `sat download sync`; el sello, con `mnemosine e-accounting seal`.
+Falta probarlos contra el SAT real. El texto de consentimiento ya lo dice: la versión `2026-09-1` (#313,
 MNE-001-076) nombra los dos usos, ata el sellado a `sellar_con_custodia` y dice
 que la presentación queda manual. Quien aceptó la versión `2026-08-1`, que
 prometía «We will not sign», conserva esa versión en su renglón: no se reescribe.
-Cada uso pasará por `withCredential`, con su fila en la bitácora y bajo el tope
+Cada uso pasa por `withCredential`, con su fila en la bitácora y bajo el tope
 diario y la política de anomalías.
 
 ---
@@ -315,10 +391,9 @@ reversa no arregla (una carga masiva contra la entidad equivocada, una migració
 que escribió basura) sólo tiene una salida real: **restaurar a un punto anterior
 en el tiempo**.
 
-Eso vuelve al primer apartado de esta página. La rutina de respaldo y
-restauración no existe en el árbol, y hasta que exista, el respaldo de PostgreSQL
-es responsabilidad entera de quien opera. Si estás decidiendo si poner datos
-reales aquí, éste es el párrafo que importa.
+Eso vuelve al primer apartado de esta página: sin un respaldo anterior al error
+no hay a dónde volver, y tomarlo es responsabilidad de quien opera. Si estás
+decidiendo si poner datos reales aquí, éste es el párrafo que importa.
 
 ---
 
@@ -382,15 +457,36 @@ camino local y el del IdP coexistan. El primer inicio de sesión de una persona
 nueva crea su usuario **con cero entidades accesibles**: verá «sin acceso» hasta
 que un administrador se las conceda, y eso es diseño, no falla.
 
-**Corrección, 2026-09-16 (W0):** esta página decía «ligado por proveedor+sujeto y
-nunca por correo». El código no hace eso: `provisioning.ts` busca primero por
-`(proveedor, sujeto)` y, si no encuentra, **por inquilino y correo**, sin mirar
-`email_verified`. Un IdP que deja elegir el correo sin verificarlo puede así
-tomar la identidad de un usuario creado a mano. Existía antes del tablero y el
-gateway no lo ensancha —la API acepta el mismo token del CLI—, pero cambiarlo
-afecta a todos los clientes, así que va como pendiente con su propia decisión:
-vincular sólo con correo verificado (el precedente de `sujeto-activo`) o no
-vincular por correo nunca, como esta página prometía.
+**A quién se vincula un primer inicio de sesión.** La identidad se guarda por
+proveedor y sujeto, y quien ya está vinculado entra por ahí aunque su correo
+cambie. La primera vez, si en el despacho ya existe un usuario con ese correo, la
+identidad se vincula a él sólo si se cumplen dos cosas; si no, no se escribe nada:
+
+- **El correo está verificado.** Lo dice el proveedor con `email_verified`. Sin
+  eso la API contesta 403 y explica qué hacer: verificar el correo en el proveedor
+  y volver a entrar.
+- **El usuario está activo.** Uno desactivado recibe 401, igual que si ya
+  estuviera vinculado.
+
+Hay proveedores que no envían `email_verified`; Microsoft Entra ID no lo hace por
+omisión. No hay un comando para vincular una identidad a mano: quien administra la
+instalación declara que confía en los correos de ese proveedor con
+`AUTH_OIDC_TRUSTED_EMAIL_ISSUER`, que lleva su issuer, el mismo valor que
+`AUTH_OIDC_ISSUER`. Está vacío por omisión. Úsalo sólo si nadie más que los
+administradores del proveedor puede fijar el correo de una cuenta. Un
+`email_verified` que llega en falso se rechaza aunque el issuer esté declarado.
+
+**El token local.** Un token firmado con `JWT_SECRET` tiene que traer `iat` y
+`exp`, no tener más edad que `JWT_ACCESS_EXPIRATION` (una hora por omisión) y
+nombrar a un usuario que exista en su inquilino y esté activo. Ningún comando los
+emite: son para un script propio de la instalación. Con `AUTH_LOCAL_TOKENS=false`
+la API no acepta ninguno y sólo entran los del proveedor.
+
+**Desactivar a alguien cierra su acceso en la siguiente petición.** `user archive`
+apaga al usuario, y la API lo consulta en cada petición por los dos caminos. El
+navegador entra por el gateway, que usa la misma API. La tabla `sessions` guarda una
+fila por petición con token del proveedor y nada la lee: hoy no se puede cerrar una
+sola sesión sin desactivar al usuario.
 
 ## Sesión de navegador (W0)
 
@@ -426,7 +522,11 @@ gestores de secretos. Detalles en [[Proveedores-de-modelo]].
 
 **Cifrado en reposo de datos no-bóveda.** AES-256-GCM para cuentas bancarias,
 CLABE y similares, con la llave de `ENCRYPTION_KEY`. Cambiarla después vuelve
-ilegible lo ya escrito, así que se fija antes de la primera escritura.
+ilegible lo ya escrito, así que se fija antes de la primera escritura. De un
+empleado se cifran el SSN y la cuenta bancaria. Su RFC, su CURP, su NSS y su
+sueldo se guardan legibles, protegidos por el aislamiento y los permisos; cifrar
+los tres identificadores es de la 1.1. El detalle está en
+[«Retención y cifrado» del alcance](https://github.com/sedecim-com/Accounting/blob/main/docs/SCOPE.md).
 
 **Limitador de tasa.** Hay uno **antes** de autenticar, con cubeta propia por IP:
 sin él, verificar una firma JWT —trabajo de CPU— era gratis para quien no tiene

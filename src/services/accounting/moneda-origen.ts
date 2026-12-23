@@ -259,11 +259,9 @@ export interface TipoCambioResuelto {
  * este camino corre dentro de la transacción del pago: una segunda conexión
  * aquí es el interbloqueo que policy-service documenta.
  *
- * `exchange_rates` es GLOBAL por diseño —no tiene entity_id: el DOF publica
- * un solo número para todos—, así que aquí no hay frontera de entidad que
- * meter al SQL; lo que se acota por entidad es la POLÍTICA que elige la
- * fuente, y la ESCRITURA de tasas se acota por permisos en quien escribe
- * (`fx rate set` / `download`), no por filas.
+ * The rows come from `exchange_rates_of(ctx.tenantId)` (MNE-001-656): the rates
+ * the firm recorded, and a shared one only where it has not recorded the same
+ * figure. A rate another firm recorded is not among them.
  */
 export async function resolverTipoCambio(
   client: pg.PoolClient,
@@ -305,11 +303,11 @@ export async function resolverTipoCambio(
 
   const directo = await client.query<{ rate: string }>(
     `SELECT rate::text AS rate
-       FROM exchange_rates
-      WHERE from_currency = $1 AND to_currency = $2
-        AND effective_date = $3::date AND source = $4 AND rate_type = 'spot'
+       FROM exchange_rates_of($1)
+      WHERE from_currency = $2 AND to_currency = $3
+        AND effective_date = $4::date AND source = $5 AND rate_type = 'spot'
       LIMIT 1`,
-    [args.de, args.a, fecha, fuente]
+    [ctx.tenantId, args.de, args.a, fecha, fuente]
   );
   if (directo.rows[0]?.rate) {
     return { tasa: directo.rows[0].rate, fuente, fecha };
@@ -319,11 +317,11 @@ export async function resolverTipoCambio(
   // no otra fuente: inverse_rate es columna generada (1/rate) en la 001.
   const inverso = await client.query<{ inverse_rate: string }>(
     `SELECT inverse_rate::text AS inverse_rate
-       FROM exchange_rates
-      WHERE from_currency = $2 AND to_currency = $1
-        AND effective_date = $3::date AND source = $4 AND rate_type = 'spot'
+       FROM exchange_rates_of($1)
+      WHERE from_currency = $3 AND to_currency = $2
+        AND effective_date = $4::date AND source = $5 AND rate_type = 'spot'
       LIMIT 1`,
-    [args.de, args.a, fecha, fuente]
+    [ctx.tenantId, args.de, args.a, fecha, fuente]
   );
   if (inverso.rows[0]?.inverse_rate) {
     return { tasa: inverso.rows[0].inverse_rate, fuente, fecha };

@@ -1,10 +1,12 @@
 import type pg from 'pg';
+import type { BorderRegion } from '../jurisdiction/border-region.js';
 import Decimal from 'decimal.js';
 import { getClient } from '../../database/connection.js';
 import { queryEntriesMovingAccounts, queryEntriesNetOnAccounts, type EntryNetRow } from '../reporting/report-service.js';
 import { rangoDelMes, type Hallazgo } from '../sat/diot/index.js';
 import {
   buildIvaWorkpaper,
+  hasAmount,
   type DocumentContribution,
   type FilingRounding,
   type IvaWorkpaper,
@@ -111,6 +113,8 @@ export interface TracedLine {
   key: string;
   cents: string;
   whole: string;
+  /** Lines at 8 % with an amount: the border region the entity declared, when it applies in the month (MNE-001-1201). */
+  region?: BorderRegion;
   source: LineSource;
   /**
    * MNE-001-631 · From 2024, what a person captures in the SAT's IVA tool for this line: its own figure
@@ -173,6 +177,7 @@ export type SourceRule =
   | { roles: string[]; creditsOnly?: boolean }
   | { revenue: true }
   | { filedReturns: true }
+  | { withheldRemittance: true }
   | { withheldIsr: true }
   | { kind: 'captured' | 'derived'; ref?: string };
 
@@ -191,7 +196,7 @@ export function ivaSourceRule(key: string): SourceRule {
     case 'prior_balance_in_favor': return { filedReturns: true };
     case 'creditable.prorated': return { kind: 'derived', ref: 'proration' };
     case 'creditable.withheld_awaiting_remittance': return { kind: 'derived', ref: 'withheld_vat' };
-    case 'creditable.withheld_remitted': return { kind: 'captured', ref: 'withheld_vat' };
+    case 'creditable.withheld_remitted': return { withheldRemittance: true };
     default: return { kind: 'derived' };
   }
 }
@@ -314,6 +319,15 @@ async function ivaSection(client: pg.PoolClient, o: FilingWorkpaperOptions, wp: 
       };
     } else if ('kind' in rule) {
       source = { kind: rule.kind, accounts: [], entries: [], ...(rule.ref ? { ref: rule.ref } : {}) };
+    } else if ('withheldRemittance' in rule) {
+      // MNE-001-909 · Traced to the return the record holds, or to what a person stated.
+      const recorded = wp.withheldVat.credited.filter((c) => c.origin === 'filed_returns');
+      source = recorded.length === 0
+        ? { kind: 'captured', accounts: [], entries: [], ref: 'withheld_vat' }
+        : {
+            kind: 'filed_returns', accounts: [], entries: [], ref: 'withheld_vat',
+            returns: recorded.map((c) => ({ acknowledgementNumber: c.acknowledgement, period: c.period, amount: c.amount })),
+          };
     } else if ('filedReturns' in rule) {
       const pb = wp.priorBalance;
       source = pb.origin === 'override'
@@ -326,11 +340,14 @@ async function ivaSection(client: pg.PoolClient, o: FilingWorkpaperOptions, wp: 
     } else {
       source = { kind: 'derived', accounts: [], entries: [] };
     }
+    const at8 = /^(charged|creditable)\.tasa8\./.exec(l.key)?.[1] as 'charged' | 'creditable' | undefined;
+    const region = at8 && hasAmount(wp.figures[at8].tasa8) ? wp.borderRegion.ofMonth : null;
+    const underRegion = region ? { region } : {};
     const capture = wp.toolForm.capturesValues ? toolCaptureOf(l.key) : null;
-    lines.push({ key: l.key, cents: l.cents, whole: l.whole, source, ...(capture ? { capture } : {}) });
+    lines.push({ key: l.key, cents: l.cents, whole: l.whole, ...underRegion, source, ...(capture ? { capture } : {}) });
     for (const c of wp.toolForm.checks.filter((x) => x.against === l.key)) {
       lines.push({
-        key: c.key, cents: c.cents, whole: c.whole,
+        key: c.key, cents: c.cents, whole: c.whole, ...underRegion,
         source: { kind: 'derived', accounts: [], entries: [], ref: 'tool_form' },
         check: { against: c.against, difference: c.difference },
       });
@@ -378,6 +395,13 @@ async function ivaSection(client: pg.PoolClient, o: FilingWorkpaperOptions, wp: 
       checkRule: 'the base in whole pesos times the rate, adjusted 1–50 cents down and 51–99 up: an assumption ' +
         'about the tool, which CFF art. 20 sets only for the amount paid; the settlement keeps the ledger\'s figures',
     },
+    // MNE-001-1201 · Only with something at 8 %: the paper of an entity outside the border says nothing of it.
+    ...(hasAmount(wp.figures.charged.tasa8) || hasAmount(wp.figures.creditable.tasa8) ? { border_region: {
+      region: wp.borderRegion.ofMonth,
+      declared: wp.borderRegion.declared?.region ?? null,
+      declaredFrom: wp.borderRegion.declared?.from ?? null,
+      rule: 'Border decrees, DOF 31-12-2018 and 30-12-2020: a credit of 50 % of the LIVA art. 1 rate',
+    } } : {}),
     // MNE-001-909 · Only under after_remittance: under payment_month the paper is the one before the key.
     ...(wp.withheldVat.value === 'after_remittance' ? { withheld_vat: {
       policy: wp.withheldVat.key,
@@ -386,8 +410,10 @@ async function ivaSection(client: pg.PoolClient, o: FilingWorkpaperOptions, wp: 
       awaitingRemittance: wp.withheldVat.awaitingRemittance,
       credited: wp.withheldVat.credited.map((c) => `${c.period}:${c.acknowledgement}=${c.amount}`).join(' ') || null,
       notCredited: wp.withheldVat.notCredited.map((n) => `${n.period}=${n.amount}`).join(' ') || null,
-      capturedBy: 'a person (--withheld-vat-remitted)',
-      checkedBySystem: false,
+      // A recorded remittance is a person's too, but it was kept once, with its amounts, and caps the credit.
+      ...(wp.withheldVat.credited.some((c) => c.origin === 'filed_returns')
+        ? { capturedBy: 'the record of filed returns (filing record --form withholdings)', remitted: wp.withheldVat.credited[0].remitted, checkedBySystem: true }
+        : { capturedBy: 'a person (--withheld-vat-remitted)', checkedBySystem: false }),
       rule: 'LIVA art. 5o. fr. IV: credited in the monthly return after the one that remitted it',
     } } : {}),
   };
@@ -410,9 +436,14 @@ async function isrSection(
   wp: ProvisionalIncomeTaxWorkpaper
 ): Promise<FormSection> {
   const { from, through } = wp.period;
+  // MNE-001-914 · the advances the nominal income adds trace to their receipts' own entries, not to every 2150 line.
+  const advances = wp.customerAdvances;
+  const revenueEntries = await entriesMoving(client, o.entityId, wp.incomeTraceAccounts.map((a) => a.id), from, through);
   const revenue = {
-    accounts: wp.incomeTraceAccounts.map((a) => a.code),
-    entries: await entriesMoving(client, o.entityId, wp.incomeTraceAccounts.map((a) => a.id), from, through),
+    accounts: [...wp.incomeTraceAccounts.map((a) => a.code), ...advances.accounts.map((a) => a.code)],
+    entries: advances.entryIds.length === 0
+      ? revenueEntries
+      : distinctEntries([revenueEntries, await entriesByIds(client, o.entityId, advances.entryIds, advances.accountIds)]),
   };
   const withheldIds = await accountIdsOf(client, o.tenantId, o.entityId, ['isr_retenido_a_favor']);
   const withheld = {
@@ -461,6 +492,14 @@ async function isrSection(
       factor: loss.factor, applied: wp.figures.pendingLosses,
     } } : {}),
     ...(wp.rate ? { rate: { value: wp.rate.value, effectiveFrom: wp.rate.effectiveFrom, sourceUrl: wp.rate.sourceUrl } } : {}),
+    customer_advances: {
+      policy: advances.key,
+      value: advances.value,
+      policyDefined: advances.defined,
+      added: advances.accounts.reduce((acc, a) => acc.plus(a.amount), new Decimal(0)).toFixed(4),
+      accounts: advances.accounts.map((a) => `${a.code}=${a.amount}`).join(' ') || null,
+      rule: 'LISR art. 17 fr. I c): an advance is income when collected; added at the base of the receipts recorded with their IVA treatment',
+    },
     ...(dc ? { deduction_control: {
       exclusion: dc.exclusion,
       incomeThreshold: dc.incomeThreshold,
@@ -523,18 +562,23 @@ export async function generateFilingWorkpaper(opts: FilingWorkpaperOptions): Pro
     }
     return { period: { year, month, from: range.desde, through: range.hasta }, filed: false, sections };
   };
-  if (opts.client) return run(opts.client);
-  // One snapshot for the builders and the trace, and no write possible: the
-  // level travels in the BEGIN, so this cannot go through `withTransaction`
-  // (it opens with a bare BEGIN and sets the tenant first). The tenant is set
-  // the same way connection.ts does: set_config, local to the transaction.
+  return opts.client ? run(opts.client) : inReadOnlySnapshot(tenantId, run);
+}
+
+/**
+ * One snapshot for the builders and the trace, and no write possible: the
+ * level travels in the BEGIN, so this cannot go through `withTransaction`
+ * (it opens with a bare BEGIN and sets the tenant first). The tenant is set
+ * the same way connection.ts does: set_config, local to the transaction.
+ */
+export async function inReadOnlySnapshot<T>(tenantId: string, run: (client: pg.PoolClient) => Promise<T>): Promise<T> {
   const client = await getClient();
   try {
     await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
     await client.query('SELECT set_config($1, $2, true)', ['app.current_tenant', tenantId]);
-    const paper = await run(client);
+    const result = await run(client);
     await client.query('COMMIT');
-    return paper;
+    return result;
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined);
     throw error;

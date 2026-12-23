@@ -1,4 +1,5 @@
 import { query, enterTenant, currentTenant } from '../database/connection.js';
+import { ConflictError, NotFoundError } from '../utils/errors.js';
 
 // ============================================================
 // AGENT CONTEXT
@@ -14,6 +15,11 @@ export interface AgentContext {
   country: string;
   accountingStandard: string;
   taxId: string;
+  /**
+   * `legal_entities.language` as stored: null when nobody configured one. For
+   * the language in effect ask `entityLocaleOf(ctx)`, never this field (#651).
+   */
+  language?: string | null;
 }
 
 interface EntityRow {
@@ -24,11 +30,12 @@ interface EntityRow {
   incorporation_country: string;
   accounting_standard: string;
   tax_id: string;
+  language: string | null;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const ENTITY_COLUMNS = `id, name, tenant_id, functional_currency, incorporation_country, accounting_standard, tax_id`;
+const ENTITY_COLUMNS = `id, name, tenant_id, functional_currency, incorporation_country, accounting_standard, tax_id, language`;
 
 function toContext(row: EntityRow): AgentContext {
   // El contexto de inquilino NO se reemplaza si ya hay uno.
@@ -65,6 +72,7 @@ function toContext(row: EntityRow): AgentContext {
     country: row.incorporation_country,
     accountingStandard: row.accounting_standard,
     taxId: row.tax_id,
+    language: row.language,
   };
 }
 
@@ -326,4 +334,26 @@ export async function resolveEntity(idOrName?: string): Promise<AgentContext> {
     'There are multiple active entities; specify one with --entity <id|name>:\n' +
       all.map((r) => `  - ${r.name} (${r.tax_id}) → ${r.id}`).join('\n')
   );
+}
+
+/**
+ * An archived entity by id, tax id or a fragment of its name: `entity restore`
+ * asks for it, and `resolveEntity` only sees the active ones (MNE-001-639).
+ */
+export async function resolveArchivedEntity(idOrName: string): Promise<AgentContext> {
+  const ref = idOrName.trim();
+  const byId = UUID_RE.test(ref);
+  const r = await query<EntityRow>(
+    `SELECT ${ENTITY_COLUMNS} FROM legal_entities
+      WHERE is_active = false AND ($1::uuid IS NULL OR tenant_id = $1::uuid)
+        AND ${byId ? 'id = $2::uuid' : '(name ILIKE $2 OR tax_id = $3)'}
+      ORDER BY name`,
+    byId ? [currentTenant() ?? null, ref] : [currentTenant() ?? null, `%${ref}%`, ref.toUpperCase()]
+  );
+  if (r.rows.length === 0) throw new NotFoundError({ key: 'entity.restore.not_found', params: { ref } });
+  if (r.rows.length > 1) {
+    const matches = r.rows.map((e) => `${e.name} (${e.tax_id}) → ${e.id}`).join('; ');
+    throw new ConflictError({ key: 'entity.restore.ambiguous', params: { ref, matches } });
+  }
+  return toContext(r.rows[0]);
 }

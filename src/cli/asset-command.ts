@@ -7,9 +7,12 @@ import { resolveReviewer } from '../ai/draft-service.js';
 import { withTransaction } from '../database/connection.js';
 import { DepreciationMethod } from '../types/index.js';
 import { MACRS_CLASSES } from '../services/assets/depreciation-math.js';
+import { createAssetClass } from '../services/assets/asset-class-create.js';
 import {
+  AUTOMOBILE_KINDS,
   crearActivo,
   sembrarCategoriasDeActivo,
+  type AutomobileKind,
   type ContabilizacionDelAlta,
   type DatosDeAlta,
   type ResultadoDeAlta,
@@ -18,12 +21,16 @@ import { editAsset, type AssetChanges } from '../services/assets/asset-edit.js';
 import { retireAsset, undoAssetRetirement } from '../services/assets/asset-retire.js';
 import { disposeAsset } from '../services/assets/asset-dispose.js';
 import { restoreDisposedAsset } from '../services/assets/asset-restore.js';
+import { applySaleCfdi } from '../services/assets/asset-sale-cfdi.js';
 import { assetBookDiff } from '../services/assets/asset-book-diff.js';
+import { ASSET_STATUSES, listAssets, showAsset, type AssetCard, type AssetStatusName } from '../services/assets/asset-register.js';
+import { reconcileAssetRegister } from '../services/assets/asset-reconcile.js';
 import {
   exigirLibroDelPanel,
   libroQueRige,
   resolverCategoriaDeActivo,
 } from '../services/assets/asset-lookup.js';
+import { investmentDeductionSchedule } from '../services/fiscal/investment-deduction-schedule.js';
 import type { Palette } from './palette.js';
 import {
   ExitCode,
@@ -39,6 +46,7 @@ import {
   resolveActiveEntity,
   usageError,
   withContext,
+  withLimit,
   withNote,
   withOutput,
   type ExitCodeValue,
@@ -57,10 +65,17 @@ import { t } from '../i18n/index.js';
 // classes. `asset edit` (MNE-001-880) corrects an asset that has no live
 // depreciation row, and `asset retire` stops one that must not depreciate
 // any more. `asset dispose` (MNE-001-879) takes one off the books as a
-// draft, and `asset restore` undoes an approved disposal. `asset book diff`
-// (MNE-001-885) compares the posted book with the one kept unposted. The rest of the
-// family —`list`, `show`, the other `category` verbs— is phase 2 and is not registered here:
-// surface the catalog puts in another phase is worse than none.
+// draft, and `asset restore` undoes an approved disposal; `asset sale apply`
+// (MNE-001-1061) links the CFDI that came after a sale was approved. `asset book diff`
+// (MNE-001-885) compares the posted book with the one kept unposted,
+// `asset tax-schedule export` (MNE-001-917) updates the year's deduction, and
+// `asset category create` (MNE-001-887) gives a class the seed does not have.
+// `asset list` and `asset show` (MNE-001-886) read the register: cost,
+// accumulated depreciation (the opening one and what was posted) and book
+// value; `asset reconcile` (MNE-001-886, part 2) ties it to its control
+// accounts at a date. The rest of the family —the other `category` verbs— is
+// phase 2 and is not registered here: surface the catalog puts in another
+// phase is worse than none.
 //
 // CUATRO DECISIONES QUE NO SON DE ESTILO.
 //
@@ -132,6 +147,7 @@ interface CreateOpts extends CommonOpts {
   method?: string;
   taxMethod?: string;
   macrsClass?: string;
+  automobile?: string;
   assetAccount?: string;
   accumAccount?: string;
   expenseAccount?: string;
@@ -141,6 +157,7 @@ interface CreateOpts extends CommonOpts {
   serial?: string;
   location?: string;
   note?: string;
+  openingAccumulated?: string;
   dryRun?: boolean;
 }
 
@@ -177,6 +194,27 @@ interface RestoreOpts extends CommonOpts {
   dryRun?: boolean;
   yes?: boolean;
   idempotencyKey?: string;
+}
+
+interface SaleApplyOpts extends CommonOpts {
+  cfdiUuid: string;
+  reason: string;
+  dryRun?: boolean;
+  yes?: boolean;
+  idempotencyKey?: string;
+}
+
+interface CategoryCreateOpts extends CommonOpts {
+  lifeYears?: number;
+  lifeMonths?: number;
+  method?: string;
+  assetAccount: string;
+  accumAccount: string;
+  expenseAccount: string;
+  lisrRate?: string;
+  macrsClass?: string;
+  nonDepreciable?: boolean;
+  dryRun?: boolean;
 }
 
 interface RetireOpts extends CommonOpts {
@@ -315,6 +353,9 @@ Examples:
   # exact amount still to be posted, because the credit side (bank, payables or
   # capital) is not something the register can guess.
   mnemosine asset create "Servidor Dell PowerEdge T360" --category "Equipo de Cómputo" --cost 62500.00 --acquired 2026-07-15 --capitalized no --life-years 4 --salvage 6250.00
+  # Bought before this system: its opening balance already carries 72,000.00 of
+  # accumulated depreciation. Recorded, not posted; the run depreciates the rest.
+  mnemosine asset create "Torno CNC" --category "Maquinaria y Equipo" --cost 240000.00 --acquired 2024-01-15 --capitalized yes --opening-accumulated 72000.00
 `,
   categorySeed: `
 Examples:
@@ -383,11 +424,16 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
   optionByKey(create, '--capitalized <yes|no>', 'help.asset.create.option.capitalized');
   optionByKey(create, '--source-entry <id>', 'help.asset.create.option.source_entry');
   optionByKey(create, '--salvage <amount>', 'help.asset.create.option.salvage');
+  optionByKey(create, '--opening-accumulated <amount>', 'help.asset.create.option.opening_accumulated');
   optionByKey(create, '--life-years <n>', 'help.asset.create.option.life_years', { parser: enteroPositivo('--life-years') });
   optionByKey(create, '--life-months <n>', 'help.asset.create.option.life_months', { parser: enteroPositivo('--life-months') });
   optionByKey(create, '--method <method>', 'help.asset.create.option.method', { params: methods });
   optionByKey(create, '--tax-method <method>', 'help.asset.create.option.tax_method', { params: methods });
   optionByKey(create, '--macrs-class <class>', 'help.asset.create.option.macrs_class', { params: macrsClasses });
+  // MNE-001-916: LISR art. 36 fr. II; the service refuses an unknown kind by key.
+  optionByKey(create, '--automobile <kind>', 'help.asset.create.option.automobile', {
+    params: { kinds: AUTOMOBILE_KINDS.join(', ') },
+  });
   optionByKey(create, '--asset-account <id>', 'help.asset.create.option.asset_account');
   optionByKey(create, '--accum-account <id>', 'help.asset.create.option.accum_account');
   optionByKey(create, '--expense-account <id>', 'help.asset.create.option.expense_account');
@@ -429,6 +475,8 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         opts.inService === undefined ? undefined : exigirFecha('--in-service', opts.inService);
       const costo = exigirImporte('--cost', opts.cost);
       const salvamento = opts.salvage === undefined ? undefined : exigirImporte('--salvage', opts.salvage);
+      const opening =
+        opts.openingAccumulated === undefined ? undefined : exigirImporte('--opening-accumulated', opts.openingAccumulated);
       const metodoContable = opts.method === undefined ? undefined : exigirMetodo('--method', opts.method);
       const metodoFiscal =
         opts.taxMethod === undefined ? undefined : exigirMetodo('--tax-method', opts.taxMethod);
@@ -461,6 +509,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         book_depreciation_method: metodoContable,
         tax_depreciation_method: metodoFiscal,
         macrs_class: opts.macrsClass,
+        automobile: opts.automobile as AutomobileKind | undefined,
         asset_account_id: opts.assetAccount,
         accumulated_depreciation_account_id: opts.accumAccount,
         depreciation_expense_account_id: opts.expenseAccount,
@@ -469,6 +518,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         location: opts.location ?? null,
         notes: opts.note ?? null,
         asiento_de_origen_id: opts.sourceEntry ?? null,
+        opening_accumulated_depreciation: opening,
       };
 
       const alta: ResultadoDeAlta = dryRun
@@ -481,10 +531,13 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         asset_name: alta.asset_name,
         categoria: categoria.name,
         acquisition_cost: alta.acquisition_cost,
+        ...(opening === undefined ? {} : { opening_accumulated_depreciation: alta.opening_accumulated_depreciation }),
         current_book_value: alta.current_book_value,
         useful_life_months: alta.useful_life_months,
         metodo: alta.depreciation_method,
         ...(alta.macrs_class === null ? {} : { macrs_class: alta.macrs_class }),
+        ...(alta.non_depreciable ? { non_depreciable: true } : {}),
+        ...(alta.tax_base ? { tax_base: alta.tax_base } : {}),
         libro,
         depreciation_start_date: alta.depreciation_start_date,
         base_depreciacion: alta.politicas.base_depreciacion,
@@ -494,14 +547,21 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
       // `--fields` se honra en la salida por omisión y no sólo en --json: es
       // `render` quien lo aplica, y por eso la ficha va por aquí en vez de
       // imprimirse a mano.
-      render([fila], { ...opts, idField: 'id', numeric: ['acquisition_cost', 'current_book_value'] });
+      render([fila], { ...opts, idField: 'id', numeric: ['acquisition_cost', 'opening_accumulated_depreciation', 'current_book_value', 'tax_base'] });
 
       const err = process.stderr;
       if (dryRun) {
         err.write(deps.palette.dim(`${t('dry_run_no_asset_created')}\n`));
       }
+      // MNE-001-886 · Recorded, not posted: said, with the figure the ledger must already hold.
+      if (opening !== undefined && new Decimal(alta.opening_accumulated_depreciation).greaterThan(0)) {
+        err.write(deps.palette.yellow(`  ⚠ ${t('assets.asset.create.opening_not_posted', {
+          opening: new Decimal(alta.opening_accumulated_depreciation).toFixed(2),
+          book: new Decimal(alta.current_book_value).toFixed(2),
+        })}\n`));
+      }
       for (const aviso of alta.avisos) {
-        err.write(deps.palette.yellow(`  ⚠ ${aviso}\n`));
+        err.write(deps.palette.yellow(`  ⚠ ${t(aviso.key, aviso.params ?? {})}\n`));
       }
       return ExitCode.OK;
     })
@@ -764,6 +824,163 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
     })
   );
 
+  // ---- asset sale apply (MNE-001-1061) ----------------------------------
+  // Links the CFDI of a sale approved before it came: books its VAT on the
+  // day of the sale and closes the CFDI as that sale. It posts, so it is
+  // irreversible and human-only, rehearsed before the question, as restore.
+  // A retry finds the sale already linked: the key adds nothing.
+  const sale = describeCommand(asset.command('sale').alias('venta'), 'help.asset.sale.description');
+  const saleApply = describeCommand(sale.command('apply').alias('aplicar'), 'help.asset.sale.apply.description');
+  argumentByKey(saleApply, '<asset>', 'help.asset.edit.argument.asset');
+  withContext(saleApply);
+  withOutput(saleApply);
+  optionByKey(saleApply, '--cfdi-uuid <uuid>', 'help.asset.sale.apply.option.cfdi_uuid', { mandatory: true });
+  optionByKey(saleApply, '--reason <text>', 'cli.flag.reason', { mandatory: true });
+  declareRisk(saleApply, {
+    risk: 'irreversible',
+    agent: false,
+    llave: { innecesaria: t('assets.asset.sale_apply.key_unneeded') },
+    remote: 'server',
+    writes: 'a journal_entry with the VAT of the sale, posted + account_balances; ai_drafts.pre_registration_id; pre_registrations and xml_documents closed as the sale; audit_log',
+  });
+  saleApply.addHelpText('after', () => `\n${t('help.asset.sale.apply.footer')}\n`);
+  saleApply.action((reference: string, opts: SaleApplyOpts, cmd: Command) =>
+    run(async () => {
+      const { dryRun } = gateMutation(cmd, opts as unknown as Record<string, unknown>);
+      if (opts.reason.trim() === '') {
+        throw usageError({ key: 'cli.error.missing_mandatory_option', params: { flags: '--reason <text>' } });
+      }
+      const ctx = await entityForWrite(opts);
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const act = (client?: PoolClient) => applySaleCfdi(ctx.entityId, reference, opts.cfdiUuid, opts.reason, reviewer.userId, { client });
+      const preview = dryRun || !opts.yes ? await rehearse(act) : undefined;
+      const said = (r: Awaited<ReturnType<typeof act>>) => ({
+        asset: r.asset_number, cfdi: r.cfdi, entry: r.disposal_entry, proceeds: r.proceeds, account: r.proceeds_account,
+        vat: r.vat, vat_account: r.vat_account ?? '', vat_entry: r.vat_entry ?? '', date: r.date, booked: r.vat_entry ? 'yes' : 'no',
+      });
+      if (!dryRun && preview) await confirmOrAbort(t('assets.asset.sale_apply.question', { ...said(preview), entity: ctx.entityName }));
+      const r = dryRun && preview ? preview : await act();
+
+      render(
+        [{ asset_number: r.asset_number, asset_name: r.asset_name, cfdi: r.cfdi, disposal_entry: r.disposal_entry, date: r.date,
+          proceeds: r.proceeds, vat: r.vat, vat_entry: r.vat_entry ?? '' }],
+        { ...opts }
+      );
+      const err = process.stderr;
+      err.write(`${t('assets.asset.sale_apply.done', said(r))}\n`);
+      if (dryRun) err.write(deps.palette.dim(`${t('dry_run_rolled_back')}\n`));
+      if (opts.idempotencyKey) err.write(deps.palette.dim(`  ${t('assets.asset.sale_apply.key_unneeded')}\n`));
+      return ExitCode.OK;
+    })
+  );
+
+  // ---- asset list · asset show (MNE-001-886, part 1) ---------------------
+  // Reads: the register as the ledger holds it, the opening accumulated
+  // depreciation counted with the live rows. The agent may call them.
+  const readEntity = async (opts: CommonOpts) => {
+    bootstrapTenant(opts.tenant);
+    return (await resolveActiveEntity(
+      { entity: opts.entity },
+      { home: deps.home, warn: (m) => process.stderr.write(deps.palette.yellow(`${m}\n`)) }
+    )).ctx;
+  };
+  const MONEY = ['cost_amount', 'opening_accumulated_amount', 'posted_accumulated_amount', 'accumulated_amount', 'book_value_amount'];
+  const money = (a: AssetCard): Row => ({
+    cost_amount: a.cost,
+    accumulated_amount: a.accumulated,
+    book_value_amount: a.book_value,
+  });
+
+  const list = describeCommand(asset.command('list').alias('listar'), 'help.asset.list.description');
+  withOutput(withLimit(withContext(list)));
+  optionByKey(list, '-s, --status <status>', 'help.asset.list.option.status', { params: { statuses: ASSET_STATUSES.join(', ') } });
+  declareRisk(list, { risk: 'lectura', agent: true, remote: 'server', fileOutputs: ['output'] });
+  list.addHelpText('after', () => `\n${t('help.asset.list.footer')}\n`);
+  list.action((opts: CommonOpts & { status?: string; limit?: number }) =>
+    run(async () => {
+      const status = opts.status?.trim().toLowerCase();
+      if (status !== undefined && !(ASSET_STATUSES as readonly string[]).includes(status)) {
+        throw usageError({ key: 'assets.asset.list.status_unknown', params: { value: opts.status ?? '', statuses: ASSET_STATUSES.join(', ') } });
+      }
+      const ctx = await readEntity(opts);
+      const assets = await listAssets(ctx.entityId, { status: status as AssetStatusName | undefined });
+      render(
+        assets
+          .slice(0, opts.limit ?? assets.length)
+          .map((a) => ({ asset_number: a.asset_number, asset_name: a.asset_name, category: a.category, status: a.status, ...money(a) })),
+        { ...opts, idField: 'asset_number', numeric: MONEY, total: assets.length }
+      );
+      return ExitCode.OK;
+    })
+  );
+
+  const show = describeCommand(asset.command('show').alias('ver'), 'help.asset.show.description');
+  argumentByKey(show, '<asset>', 'help.asset.show.argument.asset');
+  withOutput(withContext(show));
+  declareRisk(show, { risk: 'lectura', agent: true, remote: 'server', fileOutputs: ['output'] });
+  show.addHelpText('after', () => `\n${t('help.asset.show.footer')}\n`);
+  show.action((ref: string, opts: CommonOpts) =>
+    run(async () => {
+      const ctx = await readEntity(opts);
+      const a = await showAsset(ctx.entityId, ref);
+      render(
+        [{
+          asset_number: a.asset_number, asset_name: a.asset_name, category: a.category, status: a.status,
+          in_service: a.depreciation_start_date, life_months: a.useful_life_months,
+          cost_amount: a.cost, salvage_amount: a.salvage,
+          opening_accumulated_amount: a.opening_accumulated, posted_accumulated_amount: a.posted_accumulated,
+          accumulated_amount: a.accumulated, book_value_amount: a.book_value,
+        }],
+        { ...opts, idField: 'asset_number', numeric: [...MONEY, 'salvage_amount', 'life_months'] }
+      );
+      process.stderr.write(deps.palette.dim(`${t('assets.asset.show.summary', {
+        asset: a.asset_number, cost: a.cost, accumulated: a.accumulated, opening: a.opening_accumulated,
+        posted: a.posted_accumulated, book: a.book_value,
+      })}\n`));
+      return ExitCode.OK;
+    })
+  );
+
+  // ---- asset reconcile (MNE-001-886, part 2) ---------------------------
+  // A read: per control account, the register's figure at the date beside
+  // the ledger's, and the difference. Exits 4 when any account differs, like
+  // a check that found something; the close box reads the same service and
+  // only warns. The agent may call it.
+  const reconcile = describeCommand(asset.command('reconcile').alias('conciliar'), 'help.asset.reconcile.description');
+  withOutput(withContext(reconcile));
+  optionByKey(reconcile, '--as-of <date>', 'help.asset.reconcile.option.as_of');
+  declareRisk(reconcile, { risk: 'lectura', agent: true, remote: 'server', fileOutputs: ['output'] });
+  reconcile.addHelpText('after', () => `\n${t('help.asset.reconcile.footer')}\n`);
+  reconcile.action((opts: CommonOpts & { asOf?: string }) =>
+    run(async () => {
+      const asOf = opts.asOf === undefined ? undefined : exigirFecha('--as-of', opts.asOf);
+      const ctx = await readEntity(opts);
+      const tie = await reconcileAssetRegister(ctx.tenantId, ctx.entityId, asOf);
+      render(
+        tie.rows.map((r) => ({
+          account: r.code, name: r.name, role: r.role, assets: r.assets,
+          register_amount: r.register, ledger_amount: r.ledger, difference_amount: r.difference,
+        })),
+        { ...opts, idField: 'account', numeric: ['assets', 'register_amount', 'ledger_amount', 'difference_amount'] }
+      );
+      const err = process.stderr;
+      const apart = tie.rows.filter((r) => !new Decimal(r.difference).isZero());
+      if (tie.rows.length === 0) {
+        err.write(deps.palette.yellow(`  ⚠ ${t('assets.asset.reconcile.no_accounts', { date: tie.as_of })}\n`));
+      } else if (apart.length === 0) {
+        err.write(deps.palette.green(`${t('assets.asset.reconcile.balanced', { date: tie.as_of, count: tie.rows.length })}\n`));
+      } else {
+        for (const r of apart) {
+          err.write(deps.palette.red(`  ✘ ${t('assets.asset.reconcile.differs', {
+            account: r.code, role: r.role, register: r.register, ledger: r.ledger, difference: r.difference,
+          })}\n`));
+        }
+        err.write(deps.palette.dim(`${t('assets.asset.reconcile.summary', { date: tie.as_of, count: apart.length, total: tie.rows.length })}\n`));
+      }
+      return apart.length === 0 ? ExitCode.OK : ExitCode.VALIDATION;
+    })
+  );
+
   // ---- asset book diff (MNE-001-885, part 2) ---------------------------
   // A read: the book the panel posts beside the one each run writes without
   // posting, per asset, and the temporary difference (NIF D-4). The agent may
@@ -814,6 +1031,54 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
     })
   );
 
+  // ---- asset tax-schedule export (MNE-001-917) -------------------------
+  // A read: the year's deduction of investments updated by the INPC (LISR
+  // art. 31), per asset. `--book` of the catalogue row is left out: the
+  // deduction is the tax calendar's, whichever book the panel posts.
+  const taxSchedule = describeCommand(asset.command('tax-schedule').alias('cedula-fiscal'), 'help.asset.tax_schedule.description');
+  const taxExport = describeCommand(taxSchedule.command('export').alias('exportar'), 'help.asset.tax_schedule.export.description');
+  withOutput(withContext(taxExport));
+  optionByKey(taxExport, '--year <yyyy>', 'help.asset.tax_schedule.export.option.year', { mandatory: true });
+  optionByKey(taxExport, '--base <base>', 'help.asset.tax_schedule.export.option.base');
+  declareRisk(taxExport, { risk: 'lectura', agent: true, remote: 'server', fileOutputs: ['output'] });
+  taxExport.addHelpText('after', () => `\n${t('help.asset.tax_schedule.export.footer')}\n`);
+  taxExport.action((opts: CommonOpts & { year: string; base?: string }) =>
+    run(async () => {
+      if (!/^(19|20)\d{2}$/.test(opts.year)) {
+        throw usageError({ key: 'assets.tax_schedule.year_invalid', params: { value: opts.year } });
+      }
+      bootstrapTenant(opts.tenant);
+      const { ctx } = await resolveActiveEntity(
+        { entity: opts.entity },
+        { home: deps.home, warn: (m) => process.stderr.write(deps.palette.yellow(`${m}\n`)) }
+      );
+      const schedule = await investmentDeductionSchedule(ctx.tenantId, ctx.entityId, Number(opts.year), { base: opts.base });
+      render(
+        schedule.rows.map(({ asset_id: _id, reason: _reason, ...figures }) => figures),
+        {
+          ...opts,
+          idField: 'asset_number',
+          numeric: ['deductible_investment', 'months', 'deduction', 'oldest_index', 'latest_index', 'factor', 'factor_applied', 'updated_deduction'],
+        }
+      );
+      const err = process.stderr;
+      err.write(deps.palette.dim(`${t('assets.tax_schedule.summary', {
+        year: schedule.year, count: schedule.rows.length - schedule.blocked,
+        deduction: schedule.totals.deduction, updated: schedule.totals.updated_deduction,
+      })}\n`));
+      for (const r of schedule.rows) {
+        if (r.reason) {
+          err.write(deps.palette.yellow(`  ⚠ ${t('assets.tax_schedule.not_updated', {
+            asset: r.asset_number, reason: t(r.reason.key, r.reason.params),
+          })}\n`));
+        } else if (r.factor !== r.factor_applied) {
+          err.write(deps.palette.dim(`  ${t('assets.tax_schedule.factor_below_one', { asset: r.asset_number, factor: r.factor ?? '' })}\n`));
+        }
+      }
+      return schedule.blocked > 0 ? ExitCode.VALIDATION : ExitCode.OK;
+    })
+  );
+
   // ---- asset category seed --------------------------------------------
   // ACT-1 (#322): `entity create` seeds the classes now; this leaf is for the
   // entities born before that. Same seeder, so both paths give the same rows,
@@ -843,6 +1108,77 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         ...r.cuentasFaltantes.map((c) => t('assets.asset.category_seed.account_missing', { code: c })),
       ];
       for (const w of warnings) process.stderr.write(deps.palette.yellow(`  ⚠ ${w}\n`));
+      return ExitCode.OK;
+    })
+  );
+
+  // ---- asset category create (MNE-001-887) ------------------------------
+  // A class the seed does not have: an intangible, an improvement. Master
+  // data, human-only for the reason `asset create` gives. `--dry-run`
+  // rehearses the real path and undoes it.
+  const categoryCreate = describeCommand(category.command('create').alias('crear'), 'help.asset.category.create.description');
+  argumentByKey(categoryCreate, '<name>', 'help.asset.category.create.argument.name');
+  withContext(categoryCreate);
+  withOutput(categoryCreate);
+  optionByKey(categoryCreate, '--life-years <n>', 'help.asset.create.option.life_years', { parser: enteroPositivo('--life-years') });
+  optionByKey(categoryCreate, '--life-months <n>', 'help.asset.create.option.life_months', { parser: enteroPositivo('--life-months') });
+  optionByKey(categoryCreate, '--method <method>', 'help.asset.create.option.method', { params: methods });
+  optionByKey(categoryCreate, '--asset-account <codeOrId>', 'help.asset.category.create.option.asset_account', { mandatory: true });
+  optionByKey(categoryCreate, '--accum-account <codeOrId>', 'help.asset.category.create.option.accum_account', { mandatory: true });
+  optionByKey(categoryCreate, '--expense-account <codeOrId>', 'help.asset.category.create.option.expense_account', { mandatory: true });
+  optionByKey(categoryCreate, '--lisr-rate <fraction>', 'help.asset.category.create.option.lisr_rate');
+  optionByKey(categoryCreate, '--macrs-class <class>', 'help.asset.category.create.option.macrs_class', { params: macrsClasses });
+  optionByKey(categoryCreate, '--non-depreciable', 'help.asset.category.create.option.non_depreciable');
+  optionByKey(categoryCreate, '--dry-run', 'cli.flag.dry_run');
+  declareRisk(categoryCreate, {
+    risk: 'escritura',
+    agent: false,
+    writes: 'asset_categories (one class) + audit_log; no journal entry',
+    remote: 'server',
+    fileOutputs: ['output'],
+  });
+  categoryCreate.addHelpText('after', () => `\n${t('help.asset.category.create.footer')}\n\n${t('help.asset.category.create.lisr_fractions')}\n`);
+  categoryCreate.action((name: string, opts: CategoryCreateOpts, cmd: Command) =>
+    run(async () => {
+      const { dryRun } = gateMutation(cmd, opts as unknown as Record<string, unknown>);
+      const method = opts.method === undefined ? undefined : exigirMetodo('--method', opts.method);
+      const ctx = await entityForWrite(opts);
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const input = {
+        name,
+        lifeYears: opts.lifeYears,
+        lifeMonths: opts.lifeMonths,
+        method,
+        assetAccount: opts.assetAccount,
+        accumulatedAccount: opts.accumAccount,
+        expenseAccount: opts.expenseAccount,
+        lisrRate: opts.lisrRate,
+        macrsClass: opts.macrsClass,
+        nonDepreciable: opts.nonDepreciable,
+      };
+      const created = dryRun
+        ? await rehearse((client) => createAssetClass(ctx.entityId, input, reviewer.userId, { client }))
+        : await createAssetClass(ctx.entityId, input, reviewer.userId);
+      render(
+        [{
+          id: created.id,
+          name: created.name,
+          life_months: created.life_months,
+          method: created.method,
+          max_tax_rate: created.max_tax_rate,
+          legal_basis: created.legal_basis,
+          macrs_class: created.macrs_class,
+          non_depreciable: created.non_depreciable,
+          asset_account: created.accounts.asset,
+          accum_account: created.accounts.accumulated,
+          expense_account: created.accounts.expense,
+        }],
+        { ...opts, idField: 'id', numeric: ['life_months'] }
+      );
+      if (created.without_lisr_rate) {
+        process.stderr.write(deps.palette.yellow(`  ⚠ ${t('assets.asset.category_create.without_lisr_rate', { name: created.name })}\n`));
+      }
+      if (dryRun) process.stderr.write(deps.palette.dim(`${t('dry_run_rolled_back')}\n`));
       return ExitCode.OK;
     })
   );

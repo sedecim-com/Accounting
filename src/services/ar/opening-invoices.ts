@@ -249,13 +249,6 @@ export function identityRfc(rfc: string | null): string | null {
 
 const receivableDocuments = (plan: Pick<OpeningPlan, 'lines' | 'control'>) => controlDocuments(plan, 'cxc');
 
-const block = (rule: string, account: string, message: string): OpeningFinding => ({
-  regla: rule,
-  severidad: 'bloquea',
-  numCta: account,
-  mensaje: message,
-});
-
 /** A finding written by key (as `opening-balance.ts` writes its own): the surface renders it. Shared with `ap/opening-bills.ts`. */
 export const keyed = (
   rule: string,
@@ -283,15 +276,9 @@ export function planOpeningInvoices(
 
   const withDocs = [...new Set(docs.map((l) => l.code))];
   if (ctx.receivableRoleCode === null) {
-    findings.push({
-      regla: 'APE-CXC-SIN-ROL',
-      severidad: 'aviso',
-      numCta: withDocs[0],
-      mensaje:
-        `Las facturas de clientes entran al auxiliar, pero ninguna cuenta tiene el rol "cxc": ` +
-        `'ar reconcile' no tiene contra qué compararlas y un cobro no sabe qué cuenta abonar. ` +
-        `Fíjalo con: mnemosine account role set cxc ${withDocs[0]}`,
-    });
+    findings.push(
+      keyed('APE-CXC-SIN-ROL', 'aviso', withDocs[0], 'migration.opening.receivable_no_role', { account: withDocs[0] })
+    );
   }
   // #1510: with documents on the role's account, the other accounts' stay opening lines.
   const outside = (code: string) => ctx.receivableRoleCode !== null && ctx.receivableRoleCode !== code;
@@ -310,15 +297,10 @@ export function planOpeningInvoices(
       );
     } else {
       findings.push(
-        block(
-          'APE-CXC-OTRA-CUENTA',
-          code,
-          `Los documentos de "${code}" entrarían como facturas, pero el rol "cxc" apunta a ` +
-            `"${ctx.receivableRoleCode}": cada cobro abonaría "${ctx.receivableRoleCode}" mientras el saldo vive en ` +
-            `"${code}", y 'ar reconcile' compararía el auxiliar contra la cuenta equivocada. Apunta el ` +
-            `rol a la cuenta de control migrada (mnemosine account role set cxc ${code}) y vuelve a ` +
-            `correr la carga.`
-        )
+        keyed('APE-CXC-OTRA-CUENTA', 'bloquea', code, 'migration.opening.receivable_role_elsewhere', {
+          account: code,
+          roleAccount: ctx.receivableRoleCode ?? '',
+        })
       );
     }
   }
@@ -331,13 +313,11 @@ export function planOpeningInvoices(
     const amount = new Decimal(d.importe);
     if (amount.isNegative()) {
       findings.push(
-        block(
-          'APE-CXC-SALDO-A-FAVOR',
-          line.code,
-          `"${d.documento}" de ${d.contraparte} trae ${d.importe}: un saldo a favor del cliente no es ` +
-            `una factura por cobrar, y dejarlo fuera del auxiliar descuadra 'ar reconcile' por ese ` +
-            `importe. Nétalo contra las facturas abiertas del mismo cliente en el origen.`
-        )
+        keyed('APE-CXC-SALDO-A-FAVOR', 'bloquea', line.code, 'migration.opening.receivable_in_favor', {
+          document: d.documento,
+          counterparty: d.contraparte,
+          amount: d.importe,
+        })
       );
       continue;
     }
@@ -374,12 +354,9 @@ export function planOpeningInvoices(
       new Decimal(taken.amount_paid).isZero();
     if (seen.has(d.documento) || (taken !== undefined && !reusable)) {
       findings.push(
-        block(
-          'APE-CXC-FOLIO-TOMADO',
-          line.code,
-          `El folio "${d.documento}" ya nombra otra factura de esta entidad: dos facturas con el ` +
-            `mismo número no se pueden cobrar por separado. Corrige el folio en el auxiliar.`
-        )
+        keyed('APE-CXC-FOLIO-TOMADO', 'bloquea', line.code, 'migration.opening.receivable_number_taken', {
+          document: d.documento,
+        })
       );
       continue;
     }
@@ -585,9 +562,7 @@ export async function writeOpeningInvoices(
         [...values, d.replacesId, d.exchangeRate ?? '1']
       );
       if (r.rowCount !== 1) {
-        throw new ConflictError(
-          `La factura ${d.number} cambió mientras se cargaba la apertura; no se escribió nada.`
-        );
+        throw new ConflictError({ key: 'migration.opening.receivable_changed', params: { invoice: d.number } });
       }
       invoiceId = d.replacesId;
     } else {

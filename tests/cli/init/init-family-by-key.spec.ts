@@ -122,7 +122,7 @@ describe('under es-MX the init family prints Spanish', () => {
     expect(new PoliciesSection().title).toBe('Políticas contables');
   });
 
-  it('non-interactive: the plural is Spanish, the English keeps its words', async () => {
+  it('non-interactive: both languages say one of a thing in the singular (MNE-001-814)', async () => {
     setLanguage('es');
     const spanish = ctx({ yes: true });
     await new PoliciesSection().configure(spanish);
@@ -130,8 +130,8 @@ describe('under es-MX the init family prints Spanish', () => {
     setLanguage('en');
     const en = ctx({ yes: true });
     await new PoliciesSection().configure(en);
-    expect(en.lines).toContain('  There are 1 decisions I cannot make on my own.');
-    expect(en.lines).toContain('  Non-interactive mode: leaving 1 policies on their defaults.');
+    expect(en.lines).toContain('  There is 1 decision I cannot make on my own.');
+    expect(en.lines).toContain('  Non-interactive mode: leaving 1 policy on its default.');
   });
 });
 
@@ -145,7 +145,7 @@ describe('the lane: these four files print no English literal', () => {
     }
   });
 
-  it('the policies step keeps only the note it persists with the answer, which is data', () => {
-    expect(lane('src/cli/init/s4-policies.ts')).toEqual(['Defined during setup']);
+  it('nor the policies step: the note it stores with the answer is data, named in NOT_USER_TEXT (MNE-001-810)', () => {
+    expect(lane('src/cli/init/s4-policies.ts')).toEqual([]);
   });
 });

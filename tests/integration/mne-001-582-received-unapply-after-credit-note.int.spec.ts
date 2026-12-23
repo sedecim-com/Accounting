@@ -17,11 +17,12 @@ import {
 //
 // MNE-001-581 caps what an unapply or a reversal puts back into 2125 after an
 // issued note, because an issued note can follow a collection in full and take
-// its IVA from 2120. A received note cannot: it is refused above what the bill
-// still owes (`refusalOf`), and its VAT leaves 1135 first (`splitNoteVat`). So
-// `payment unapply` and `payment reverse` already leave 1135 at the VAT of the
-// balance owed again. These cases are green today; they turn red if either
-// guard goes. Hand figures on the fixture PPD bill of 9,280.00 (8,000.00 +
+// its IVA from 2120. A received note takes its VAT out of 1135 first
+// (`splitNoteVat`), up to what the bill still parks, and what the note gives
+// back of a paid amount leaves 1130 (MNE-001-898), never 1135. So
+// `payment unapply` and `payment reverse` leave 1135 at the VAT of the
+// balance owed again, with no cap. These cases turn red if that split goes.
+// Hand figures on the fixture PPD bill of 9,280.00 (8,000.00 +
 // 1,280.00, ratio 16/116) and the golden note of 2,320.00 (2,000.00 + 320.00),
 // dated 2026-09-10. Every party is synthetic.
 // ============================================================
@@ -103,29 +104,31 @@ afterAll(async () => {
   await closeDatabase();
 });
 
-describe('A · a note cannot follow a payment of the whole balance (#814 own case)', () => {
-  it('paid in full, the note waits for a person: nothing posts and 1135 stays at 0', async () => {
+describe('A · a note over what was already paid takes its VAT out of 1130, never out of 1135 (#814 own case)', () => {
+  it('paid in full, the note takes 320.00 out of 1130; the payment unapplied parks 1,280.00 = 9,280.00 x 16/116 again', async () => {
     const start = await vat();
     const b = await bill(); // parks 1,280.00
-    await pay(b.id, '9280.00', '2026-09-05');
-    const n = await note(b.uuid);
-    await expect(post(n)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
-    expect(await entriesOf(n.uuid)).toEqual([]);
-    expect(moved(start, await vat())).toEqual({ pending: '0.00', creditable: '1280.00' });
+    const p = await pay(b.id, '9280.00', '2026-09-05');
+    await post(await note(b.uuid)); // 2,320.00 in the entity's favour, 320.00 of it VAT already credited
+    expect(await dueOf(b.id)).toBe('0.0000');
+    expect(moved(start, await vat())).toEqual({ pending: '0.00', creditable: '960.00' });
+    expect((await unapply(p, b.id)).ivaReparked).toBe('1280.00');
+    expect(await dueOf(b.id)).toBe('9280.0000');
+    // The 320.00 comes back to 1130 when the 2,320.00 settles a bill.
+    expect(moved(start, await vat())).toEqual({ pending: '1280.00', creditable: '-320.00' });
   }, 90_000);
 
-  it('partly paid, a note above what the bill still owes is refused (exceeds_balance) and nothing posts', async () => {
+  it('partly paid, the note settles the 2,280.00 owed and 40.00 stays in the entity\'s favour; unapplied, 1135 holds 965.52 = 7,000.00 x 16/116', async () => {
+    const start = await vat();
     const b = await bill();
-    // 7,000.00 releases 1,280.00 x 7,000.00 / 9,280.00 = 965.5172; the bill owes 2,280.00.
-    await pay(b.id, '7000.00', '2026-09-05');
-    const before = await vat();
-    const n = await note(b.uuid);
-    await expect(post(n)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
-    const [refused] = await rows<{ error_message: string }>(`SELECT error_message FROM pre_registrations WHERE id = $1`, [n.pre.id]);
-    expect(refused.error_message).toMatch(/is for 2320\.00 and bill \S+ owes 2280\.00/);
-    expect(await entriesOf(n.uuid)).toEqual([]);
-    expect(await dueOf(b.id)).toBe('2280.0000');
-    expect(await vat()).toEqual(before);
+    // 7,000.00 releases 1,280.00 x 7,000.00 / 9,280.00 = 965.5172, and 314.4828 stays parked.
+    const p = await pay(b.id, '7000.00', '2026-09-05');
+    await post(await note(b.uuid)); // 314.48 out of 1135 and the other 5.52 out of 1130
+    expect(await dueOf(b.id)).toBe('0.0000');
+    expect(moved(start, await vat())).toEqual({ pending: '0.00', creditable: '960.00' });
+    await unapply(p, b.id);
+    expect(await dueOf(b.id)).toBe('7000.0000');
+    expect(moved(start, await vat())).toEqual({ pending: '965.52', creditable: '-5.52' });
   }, 90_000);
 });
 

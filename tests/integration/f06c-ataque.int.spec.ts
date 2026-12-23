@@ -254,7 +254,7 @@ describe('post --partial con una fila inválida', () => {
 
     await query(`UPDATE fiscal_periods SET status = 'hard_close' WHERE id = $1`, [A.periodos[10]]);
     try {
-      await expect(postBatch(ctx, batchId, A.userId)).rejects.toThrow(/filas 1, 2.*nada se aplicó|nada se aplicó/s);
+      await expect(postBatch(ctx, batchId, A.userId)).rejects.toThrow(/rows 1, 2.*nothing was posted/s);
       expect(await polizasDelLote(A, batchId)).toHaveLength(0);
       expect((await estadoDelLote(batchId)).status).toBe('checked');
     } finally {
@@ -382,7 +382,7 @@ describe('batch reverse', () => {
     expect(r.espejos).toHaveLength(2);
     expect(r.status).toBe('posted');
 
-    await expect(reverseBatch(ctx, batchId, A.userId, { reason: 'otra vez' })).rejects.toThrow(/entero/);
+    await expect(reverseBatch(ctx, batchId, A.userId, { reason: 'otra vez' })).rejects.toThrow(/already reversed whole/);
 
     // Los espejos nacen sin source_type: no cuentan como pólizas del lote y
     // el mayor neto del lote queda en cero exacto.

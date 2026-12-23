@@ -1,8 +1,8 @@
 import type { Command } from 'commander';
 import { bootstrapTenant } from '../ai/context.js';
-import { apReconcile, type PartidaConciliatoria } from '../services/ap/ap-controls.js';
+import { apReconcile, itemIn } from '../services/ap/ap-controls.js';
 import { AP_CHECK_NAMES, runApChecks } from '../services/ap/ap-checks.js';
-import { t } from '../i18n/index.js';
+import { getLanguage, t } from '../i18n/index.js';
 import type { Palette } from './palette.js';
 import {
   declareRisk,
@@ -16,7 +16,6 @@ import {
   usageError,
   describeCommand,
   optionByKey,
-  type Row,
 } from './kernel/index.js';
 import { isRealCalendarDate } from '../utils/calendar-date.js';
 
@@ -51,9 +50,8 @@ import { isRealCalendarDate } from '../utils/calendar-date.js';
 //
 // La tercera, el IDIOMA. Since MNE-001-228 (I8.8) the labels and notes of the
 // table come from the I8.8 block of the catalogue, in the user's language;
-// --json keeps the service's field names. The `detalle` of each item and the
-// warnings still come from the service in Spanish, like the findings of
-// `ledger check`: they are I9's, not this leaf's.
+// --json keeps the service's field names. The `detalle` of each item comes
+// from the service by key and is rendered here, in every format (MNE-001-733).
 // ============================================================
 
 export interface ApCommandDeps {
@@ -170,6 +168,8 @@ export function registerApCommand(program: Command, deps: ApCommandDeps): void {
       const p = deps.palette;
       const err = process.stderr;
 
+      // Every surface shows the items in the reader's language, --json included.
+      const items = r.partidas.map((x) => itemIn(x, getLanguage()));
       const nombradas = r.partidas.filter((x) => x.tipo !== 'residuo');
       // Lo bloqueante se pregunta por la PARTIDA de residuo, nunca recalculando
       // el umbral sobre `sinExplicar`.
@@ -189,7 +189,7 @@ export function registerApCommand(program: Command, deps: ApCommandDeps): void {
         // Una fila con el cuadre entero, `partidas` anidadas dentro: es el
         // mismo objeto que devuelve el servicio, para que la respuesta de la
         // máquina y la del agente no diverjan de la del humano.
-        render([r as unknown as Row], {
+        render([{ ...r, partidas: items }], {
           ...opts,
           idField: 'diferencia',
           numeric: ['subdiario', 'fxRevaluation', 'mayor', 'diferencia', 'explicado', 'sinExplicar'],
@@ -238,7 +238,7 @@ export function registerApCommand(program: Command, deps: ApCommandDeps): void {
           out.write(
             `\n${p.bold(t('ap.reconcile.items_title'))} ${p.dim(`(${r.partidas.length})`)}\n`
           );
-          render(r.partidas as unknown as Row[], {
+          render(items, {
             format: 'table',
             idField: 'referencia',
             numeric: ['importe'],
@@ -267,7 +267,7 @@ export function registerApCommand(program: Command, deps: ApCommandDeps): void {
 
         if (opts.explain && r.partidas.length) {
           out.write(`\n${p.bold(t('ap.reconcile.why_title'))}\n\n`);
-          for (const partida of r.partidas) escribirProsa(out, p, partida);
+          for (const partida of items) escribirProsa(out, p, partida);
         }
 
         if (!r.partidas.length && r.cuadra) {
@@ -275,10 +275,9 @@ export function registerApCommand(program: Command, deps: ApCommandDeps): void {
         }
       }
 
-      // Las advertencias van a stderr SIEMPRE, también en formato máquina: un
-      // cuadre retroactivo sesgado que se cuela en un guion sin decir nada es
-      // justo el error que la ficha del aged payables lleva documentado.
-      if (r.advertenciaAsOf) err.write(p.yellow(`\n${r.advertenciaAsOf}\n`));
+      // Las advertencias van a stderr SIEMPRE, también en formato máquina.
+      // MNE-001-650: a past cut no longer warns of today's balances; it reads
+      // what each bill owed that day (`balance_basis`).
       if (r.omitidas > 0) {
         err.write(p.yellow(`\n${t('ap.reconcile.capped', { count: r.omitidas })}\n`));
       }
@@ -355,7 +354,7 @@ export function registerApCommand(program: Command, deps: ApCommandDeps): void {
 function escribirProsa(
   out: NodeJS.WriteStream,
   p: Palette,
-  partida: PartidaConciliatoria
+  partida: ReturnType<typeof itemIn>
 ): void {
   const cabecera = `${partida.tipo} · ${partida.referencia}` + (partida.fecha ? ` · ${partida.fecha}` : '');
   out.write(`  ${p.bold(cabecera)} ${p.dim(partida.importe)}\n`);

@@ -566,6 +566,26 @@ describe('diot check · las invariantes por nombre, con el contrato §4', () => 
     expect((await correr(['diot', 'check', '--period', '2026-02', ...E])).out).not.toContain('IVA paid at 8 %');
   });
 
+  it('MNE-001-791 · check and generate say what the received credit notes took off the totals, and nothing without one', async () => {
+    const note = desglose({ tasa16: { base: '-100.0000', iva: '-16.0000' } });
+    const net = desglose({ tasa16: { base: '900.0000', iva: '144.0000' } });
+    const bill = tercero().documentos[0];
+    const row = tercero({
+      desglose: net,
+      documentos: [bill, { billId: 'B1', billNumber: 'F-001 (note)', creditNote: 'NOTE-1', ivaPagado: '-16.0000', ivaRetenido: '0.0000', desglose: note }],
+    });
+    const line = 'Credit notes received: 100.00 of acts and 16.00 of IVA, already taken off these totals';
+    for (const sub of ['check', 'generate']) {
+      mundo.diot = diot({
+        renglones: [row],
+        totales: { desglose: net, ivaRetenido: '0.0000', ivaAcreditablePagado: '144.0000', terceros: 1, documentos: 2 },
+      });
+      expect((await correr(['diot', sub, '--period', '2026-02', ...E])).out).toContain(line);
+      mundo.diot = diot();
+      expect((await correr(['diot', sub, '--period', '2026-02', ...E])).out).not.toContain('Credit notes received');
+    }
+  });
+
   it('MNE-001-1200 · under the paper\'s proportion the 8 % ties to fields 19 and 28', async () => {
     const at8 = desglose({ tasa8: { base: '10000.0000', iva: '800.0000' } });
     mundo.diot = diot({
@@ -751,7 +771,7 @@ describe('I8.7 · diot speaks by key (MNE-001-226)', () => {
 
   const CHECKS =
     'hecho-pagado, desglose-por-tasa, base-de-lo-exento, tercero-identificado, tipo-de-operacion, ' +
-    'creditable-iva-proportion, politica-en-catalogo';
+    'creditable-iva-proportion, withheld-iva, politica-en-catalogo';
 
   const usageOf = (fn: () => unknown): { message: string; es: string } => {
     try {
@@ -840,6 +860,7 @@ describe('I8.7 · diot speaks by key (MNE-001-226)', () => {
         'all IVA is declared as tied exclusively to taxed activities only if the ledger has no exempt revenue ' +
         'in the fiscal year and the IVA workpaper prorates nothing; at the workpaper\'s proportion, the ' +
         'proportion is named',
+      'withheld-iva': 'the IVA withheld to a supplier is declared as creditable after its remittance',
       'politica-en-catalogo': 'the DIOT policies hold a value their own catalogue allows',
     });
   });
@@ -945,7 +966,7 @@ describe('I8.7 · diot speaks by key (MNE-001-226)', () => {
   it('check, clean: the checks it ran and the verdict, in both languages', async () => {
     const all = await correr(['diot', 'check', '--period', '2026-02', ...E]);
     expect(all.out).toContain(`  checks: ${CHECKS}\n\n`);
-    expect(all.out).toContain('  ✔ no findings: the DIOT passes the 7 checks asked for.\n\n');
+    expect(all.out).toContain('  ✔ no findings: the DIOT passes the 8 checks asked for.\n\n');
     const one = await correr(['diot', 'check', '--period', '2026-02', '--check', 'tercero-identificado', ...E]);
     expect(one.out).toContain('  ✔ no findings: the DIOT passes the 1 check asked for.\n\n');
     setLanguage('es');
@@ -953,7 +974,7 @@ describe('I8.7 · diot speaks by key (MNE-001-226)', () => {
     expect(es.out).toContain('  verificaciones: tercero-identificado\n\n');
     expect(es.out).toContain('  ✔ sin hallazgos: la DIOT pasa la 1 verificación pedida.\n\n');
     const esAll = await correr(['diot', 'check', '--period', '2026-02', ...E]);
-    expect(esAll.out).toContain('  ✔ sin hallazgos: la DIOT pasa las 7 verificaciones pedidas.\n\n');
+    expect(esAll.out).toContain('  ✔ sin hallazgos: la DIOT pasa las 8 verificaciones pedidas.\n\n');
   });
 
   it('check with findings: the summary, singular and plural', async () => {

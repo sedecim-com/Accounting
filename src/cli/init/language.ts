@@ -4,6 +4,7 @@ import type { CheckResult } from '../../ai/doctor-service.js';
 import { setUserLocale } from '../../ai/providers/config.js';
 import { getLanguage, LANGUAGES, setLanguage, t, type TranslationKey } from '../../i18n/index.js';
 import { describeLocale, languageOfLocale, LOCALES, normalizeLocale, type LocaleDecision } from '../../i18n/locale.js';
+import { cachedEntityLocale } from '../kernel/entity-context.js';
 import { languageInEffectLine, languageName, shownPath } from '../lang-line.js';
 import type { SectionContext, SectionStatus, SetupSection } from './section.js';
 
@@ -42,7 +43,7 @@ export class LanguageSection implements SetupSection {
   }
 
   private decide(): LocaleDecision {
-    return describeLocale({ cwd: this.opts.cwd, home: this.opts.home });
+    return describeLocale({ cwd: this.opts.cwd, home: this.opts.home, entityLocale: cachedEntityLocale(this.opts.home) });
   }
 
   /** Asked only while nothing above the system default chose a language. */

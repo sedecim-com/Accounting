@@ -16,6 +16,7 @@ import {
   postCustomerCreditTransferEntry,
   type AplicacionPosterior,
 } from '../accounting/ar-ap-posting.js';
+import { parkedOf } from '../accounting/withheld-vat-parking.js';
 import { BALANCE_TRANSFER_METHOD, CUSTOMER_CREDIT_TRANSFER_SOURCE, cashOnAccountSql } from './cash-on-account.js';
 import { voidJournalEntryInTx, reverseWithinTransaction } from '../accounting/posting.js';
 import { earlyPaymentDiscount } from '../ap/bill-service.js';
@@ -31,6 +32,7 @@ import {
   reclassRoles, DISCOUNT_VAT_CORRECTION_SOURCE,
 } from '../accounting/iva-cash-basis.js';
 import { iepsKeptOnAccount, iepsMovedForInvoice, iepsTakenByRows } from '../accounting/ieps-cash-basis.js';
+import { storeIepsReleased } from '../accounting/received-ieps-release.js';
 import { atMinorUnit, finerThanMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
 import {
   ADVANCE_TREATMENTS, advanceBackOnAccount, advanceSourceNote, backAsAdvance, cancelsUncausedIva, isAdvanceTreatment, capKept, keptIvaOf, iepsBackOf, iepsTakeOf,
@@ -41,6 +43,7 @@ import { treatmentOfSales } from '../fiscal/sale-sources.js';
 import { NotFoundError, ValidationError, AccountingError, ErrorCodes } from '../../utils/errors.js';
 import type { JournalEntry } from '../../types/index.js';
 import type { TranslationKey } from '../../i18n/index.js';
+import { VENDOR_CREDIT_METHOD } from '../ap/vendor-credit-balance.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { billsDecidedByIngestion, cashLimitFinding, type CashDeductibilityFinding } from '../ap/cash-deductibility.js';
 import { getPolicy } from '../policy/policy-service.js';
@@ -3655,6 +3658,9 @@ interface PagoProveedorVivo {
   check_cleared_tx_id: string | null;
   /** The day the bank cashed it (`check_cleared_date`); NULL with no cashing recorded. */
   check_cleared_on: string | null;
+  /** The note and the paid bill a balance in the entity's favour came from (415); NULL on a payment. */
+  credit_note_uuid: string | null;
+  credit_note_bill: string | null;
 }
 
 /** El pago, acotado por entidad y con candado. */
@@ -3667,7 +3673,8 @@ async function pagoProveedorParaEscribir(
     `SELECT id, payment_number, vendor_id, payment_amount, currency_code,
             payment_date, bank_account_id, journal_entry_id, status,
             payment_method, check_cleared_tx_id,
-            to_char(check_cleared_date, 'YYYY-MM-DD') AS check_cleared_on
+            to_char(check_cleared_date, 'YYYY-MM-DD') AS check_cleared_on, credit_note_uuid,
+            (SELECT b.bill_number FROM bills b WHERE b.id = credit_note_bill_id AND b.entity_id = $2) AS credit_note_bill
        FROM vendor_payments WHERE id = $1 AND entity_id = $2 FOR UPDATE`,
     [paymentId, entityId]
   );
@@ -4009,7 +4016,7 @@ export async function applyVendorPayment(
       filas.push({ allocId, billId: bill.id });
     }
 
-    const { entry, ivaPorGasto, ivaNoAcreditablePorGasto, discountVatByBill } = await postVendorApplicationEntry(
+    const { entry, ivaPorGasto, ivaNoAcreditablePorGasto, discountVatByBill, iepsByBill, parked } = await postVendorApplicationEntry(
       client,
       {
         id: pago.id, entity_id: entityId, payment_number: pago.payment_number,
@@ -4034,9 +4041,15 @@ export async function applyVendorPayment(
     // written before anyone stored it.
     for (const fila of filas) {
       await client.query(
-        `UPDATE payment_applications SET iva_reclass_amount = $1, discount_iva_amount = $2 WHERE id = $3`,
-        [ivaPorGasto.get(fila.billId) ?? '0', discountVatByBill.get(fila.billId) ?? '0', fila.allocId]
+        `UPDATE payment_applications SET iva_reclass_amount = $1, discount_iva_amount = $2, withheld_vat_parked = $3 WHERE id = $4`,
+        [ivaPorGasto.get(fila.billId) ?? '0', discountVatByBill.get(fila.billId) ?? '0', parkedOf(parked, fila.billId), fila.allocId]
       );
+      // MNE-001-495 · and the received IEPS it made creditable, 0 included, so an unapply gives it back.
+      await storeIepsReleased(client, entityId, {
+        paymentId, paymentNumber: pago.payment_number, applicationId: fila.allocId,
+        billNumber: documentos.find((d) => d.id === fila.billId)?.numero ?? fila.billId,
+        amount: iepsByBill.get(fila.billId) ?? '0',
+      });
     }
 
     await registrarAuditoria(client, {
@@ -4241,10 +4254,12 @@ export async function unapplyVendorPayment(
 
     const live = await client.query<{
       id: string; amount_applied: string; discount_amount: string; iva_reclass_amount: string | null;
-      discount_iva_amount: string;
+      discount_iva_amount: string; ieps_reclass_amount: string; withheld_vat_parked: string;
     }>(
       `SELECT id, amount_applied::text, COALESCE(discount_amount, 0)::text AS discount_amount,
-              iva_reclass_amount::text, COALESCE(discount_iva_amount, 0)::text AS discount_iva_amount
+              iva_reclass_amount::text, COALESCE(discount_iva_amount, 0)::text AS discount_iva_amount,
+              COALESCE(ieps_reclass_amount, 0)::text AS ieps_reclass_amount,
+              COALESCE(withheld_vat_parked, 0)::text AS withheld_vat_parked
          FROM payment_applications
         WHERE payment_id = $1 AND bill_id = $2 AND unapplied_at IS NULL
         FOR UPDATE`,
@@ -4280,6 +4295,11 @@ export async function unapplyVendorPayment(
     // MNE-001-597: the discount's VAT that left 1135 goes back to it; a row
     // written before 341 stores NULL, read as 0, because its VAT never left.
     const discountIva = live.rows.reduce((s, r) => s.plus(r.discount_iva_amount), new Decimal(0));
+    // MNE-001-909: what the application parked of the VAT withheld to the vendor; a row before 408 parked none.
+    const withheldVat = live.rows.reduce((s, r) => s.plus(r.withheld_vat_parked), new Decimal(0));
+    // MNE-001-495: the received IEPS the rows made creditable goes back to its pending role; a row
+    // written before 399 stores NULL, read as 0, because it released none.
+    const ieps = live.rows.reduce((s, r) => s.plus(r.ieps_reclass_amount), new Decimal(0));
     const ids = live.rows.map((r) => r.id);
     const reopened = amount.plus(discount);
 
@@ -4315,7 +4335,8 @@ export async function unapplyVendorPayment(
       },
       {
         billNumber: bill.bill_number, amount: amount.toFixed(4), discount: discount.toFixed(4),
-        discountIva: discountIva.toFixed(4), iva: iva.toFixed(4), date,
+        discountIva: discountIva.toFixed(4), iva: iva.toFixed(4), ieps: ieps.toFixed(4),
+        withheldVat: withheldVat.toFixed(4), date,
       },
       userId
     );
@@ -4404,6 +4425,13 @@ export async function reverseVendorPayment(
     const { date, today } = await vendorEventDay(client, { tenantId, entityId }, args.date);
     if (date > today) throw new ValidationError(`A reversal cannot be dated in the future (${date}).`, 'date');
     const vp = await pagoProveedorParaEscribir(client, entityId, paymentId);
+    // NOTE: a credit's entry is its note's, and the mirror takes back the bill's share too (MNE-001-898, part 2).
+    if (vp.payment_method === VENDOR_CREDIT_METHOD) {
+      throw new ValidationError({
+        key: 'payment.reverse.vendor_credit',
+        params: { payment: vp.payment_number, note: vp.credit_note_uuid ?? '?', bill: vp.credit_note_bill ?? '?' },
+      });
+    }
     await assertAfterLastEvent(client, entityId, vp, date, 'a reversal');
 
     const live = await client.query<{

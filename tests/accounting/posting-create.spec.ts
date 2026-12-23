@@ -25,6 +25,12 @@ vi.mock('../../src/services/accounting/validation.js', () => ({
   validateJournalEntry: (...a: unknown[]) => validateJournalEntry(...a),
 }));
 
+// Whose accounts a draft may name is tests/database/scope-ids-of-entity.spec.ts.
+const requireIds = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('../../src/database/scope.js', async (importActual) => ({
+  ...(await importActual<Record<string, unknown>>()),
+  requireIdsOfEntity: requireIds,
+}));
 vi.mock('../../src/services/blockchain/orchestrator.js', () => ({
   blockchainOrchestrator: { attestJournalEntry: (...a: unknown[]) => attest(...a) },
 }));
@@ -38,6 +44,7 @@ vi.mock('../../src/services/policy/policy-service.js', () => ({
   })),
 }));
 
+import { NotFoundError } from '../../src/utils/errors.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 
 const LINEAS = [
@@ -104,6 +111,16 @@ describe('createJournalEntry · rama borrador', () => {
     expect(entry.lines).toHaveLength(2);
   });
 
+  it('asks for the accounts of its entity before drawing a number, and writes nothing when one is not', async () => {
+    const cf = (arnes.actual = reglasAlta());
+    requireIds.mockRejectedValueOnce(new NotFoundError('Account', ID.cuentaB));
+    await expect(
+      createJournalEntry(ID.entidad, new Date('2026-08-15'), 'standard' as never, 'x', LINEAS, ID.usuario)
+    ).rejects.toThrow(NotFoundError);
+    expect((requireIds.mock.calls as unknown[][]).at(-1)?.slice(0, 3)).toEqual(['accounts', [ID.cuentaA, ID.cuentaB], ID.entidad]);
+    expect(cf.coincidencias(/INSERT INTO/)).toHaveLength(0);
+  });
+
   it('numera las líneas 1..n en el orden recibido', async () => {
     const cf = (arnes.actual = reglasAlta());
     await createJournalEntry(ID.entidad, new Date('2026-08-15'), 'standard' as never, 'x', LINEAS, ID.usuario);
@@ -162,7 +179,7 @@ describe('createJournalEntry · rama autoPost', () => {
 
   it('si la validación falla, NO postea ni toca saldos', async () => {
     validateJournalEntry.mockResolvedValue({
-      isValid: false, errors: ['Debits must equal credits'], warnings: [],
+      isValid: false, errors: ['Debits must equal credits'], reasons: ['Debits must equal credits'], warnings: [],
     });
     const cf = (arnes.actual = reglasAlta());
 

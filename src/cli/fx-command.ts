@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import Decimal from 'decimal.js';
 import { bootstrapTenant } from '../ai/context.js';
+import { currentTenant } from '../database/connection.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import {
   FUENTES_DE_TIPO,
@@ -42,11 +43,10 @@ import {
 // mnemosine fx rate · cambio tipo   (R4, fase 1 del subgrupo Multimoneda)
 //
 // Cuatro hojas del catálogo: list·listar, show·ver, set·fijar y
-// download·descargar. `exchange_rates` es una tabla GLOBAL sin tenant_id ni
-// entity_id, fuera de RLS y a propósito: el tipo que el DOF publicó es un
-// hecho del mundo, no de un inquilino. Por eso aquí la entidad NO acota las
-// lecturas; lo que se acota es la ESCRITURA — `set` y `download` declaran
-// agente ✗ y exigen un usuario resuelto que queda como created_by.
+// download·descargar. A rate belongs to the firm that recorded it (MNE-001-656):
+// `set` records it for the firm of the active entity, and `list` and `show`
+// answer with the ones that firm reads. `set` and `download` are closed to the
+// agent and need a resolved user, who stays as created_by.
 //
 // `show` resuelve con el fallback de la 001 (directo → inverso → cruzado por
 // USD) y DICE EN VOZ ALTA cuando arrastra un tipo de una fecha anterior: el
@@ -122,6 +122,26 @@ function legible(opts: CommonOpts): boolean {
     opts.output === undefined &&
     opts.fields === undefined
   );
+}
+
+/**
+ * The entity whose firm reads, or null when none is active: a reading still
+ * answers then, with the firm already set (`--tenant`, MNEMOSINE_TENANT) or,
+ * with none, with the shared rates alone.
+ */
+async function readerOf(
+  opts: CommonOpts,
+  deps: FxCommandDeps
+): Promise<{ tenantId: string | null; entityId: string | null }> {
+  bootstrapTenant(opts.tenant);
+  try {
+    const { ctx } = await resolveActiveEntity({ entity: opts.entity }, { home: deps.home, warn: () => undefined });
+    return { tenantId: ctx.tenantId, entityId: ctx.entityId };
+  } catch (err) {
+    // An entity asked for by name decides whose rates these are: not finding it is an answer of its own.
+    if (opts.entity) throw err;
+    return { tenantId: currentTenant() ?? null, entityId: null };
+  }
 }
 
 function makeRunner(deps: FxCommandDeps) {
@@ -229,10 +249,8 @@ export function registerFxCommand(program: Command, deps: FxCommandDeps): void {
         if (opts.status !== undefined) {
           throw usageError({ key: 'ledger.fx.list.status_unsupported' });
         }
-        // Lectura global: el tenant se arranca para la conexión, pero ninguna
-        // entidad acota qué tipos se ven — ver la cabecera del módulo.
-        bootstrapTenant(opts.tenant);
-        const renglones = await listarTipos({
+        const reader = await readerOf(opts, deps);
+        const renglones = await listarTipos(reader.tenantId, {
           par: opts.pair ? exigirPar(opts.pair) : undefined,
           desde: opts.since ? exigirFecha('--since', opts.since) : undefined,
           hasta: opts.until ? exigirFecha('--until', opts.until) : undefined,
@@ -241,32 +259,30 @@ export function registerFxCommand(program: Command, deps: FxCommandDeps): void {
         });
 
         // ¿Cuál de las fuentes que conviven usa ESTE despacho? La política es
-        // por inquilino/entidad, así que se resuelve la entidad activa; si no
-        // hay una (lectura global sin contexto), la lista sale igual y la
-        // marca simplemente no se pinta — se avisa por stderr, nunca se calla.
+        // por inquilino/entidad; si no hay entidad activa, la lista sale igual y
+        // la marca simplemente no se pinta — se avisa por stderr, nunca se calla.
         let fuentePolitica: FuenteDeTipo | undefined;
-        try {
-          const { ctx } = await resolveActiveEntity(
-            { entity: opts.entity },
-            { home: deps.home, warn: () => undefined }
-          );
-          const politica = await getPolicy(
-            { tenantId: ctx.tenantId, entityId: ctx.entityId },
-            'fuente_tipo_cambio'
-          );
+        const politica =
+          reader.tenantId && reader.entityId
+            ? await getPolicy(
+                { tenantId: reader.tenantId, entityId: reader.entityId },
+                'fuente_tipo_cambio'
+              ).catch(() => undefined)
+            : undefined;
+        if (politica) {
           fuentePolitica = FUENTE_DE_LA_POLITICA[politica.value];
           process.stderr.write(
             deps.palette.dim(
               `${t('ledger.fx.list.policy', { value: politica.value, source: fuentePolitica ?? 'none' })}\n`
             )
           );
-        } catch {
+        } else {
           process.stderr.write(
             deps.palette.dim(`${t('ledger.fx.list.no_entity')}\n`)
           );
         }
 
-        // El servicio no pagina: la tabla es global y pequeña, así que traer
+        // El servicio no pagina: la tabla es pequeña, así que traer
         // todo y recortar aquí da un --limit/--offset que NO miente — el total
         // es exacto y `render` anuncia el truncado con él.
         const offset = opts.offset ?? 0;
@@ -300,12 +316,12 @@ export function registerFxCommand(program: Command, deps: FxCommandDeps): void {
   show.action(
     (pairArg: string, dateArg: string, opts: CommonOpts & { rateType: string; source?: string }) =>
       run(async () => {
-        bootstrapTenant(opts.tenant);
         const par = exigirPar(pairArg);
         const fecha = exigirFecha('<date>', dateArg);
         const tipo = exigirTipoDeTasa(opts.rateType);
         const publisher = opts.source ? exigirFuente(opts.source) : undefined;
-        const resuelto = await verTipo(par, fecha, tipo, publisher);
+        const { tenantId } = await readerOf(opts, deps);
+        const resuelto = await verTipo(tenantId, par, fecha, tipo, publisher);
 
       if (resuelto.rate === null) {
         throw notFound({ key: 'ledger.fx.show.not_found', params: { from: par.de, to: par.a, type: tipo, date: fecha } });
@@ -403,9 +419,8 @@ export function registerFxCommand(program: Command, deps: FxCommandDeps): void {
           return;
         }
 
-        // La tabla es global: la entidad activa NO acota la fila, pero el
-        // inquilino sí dice QUIÉN escribe — created_by es NOT NULL y es la
-        // cota real de esta escritura compartida.
+        // The rate belongs to the firm of whoever records it, and that person is
+        // looked for in the firm of the active entity.
         const { ctx } = await resolveActiveEntity(
           { entity: opts.entity },
           { home: deps.home, warn: (m) => process.stderr.write(deps.palette.yellow(`${m}\n`)) }
@@ -454,7 +469,7 @@ export function registerFxCommand(program: Command, deps: FxCommandDeps): void {
   optionByKey(download, '--until <date>', 'help.fx.rate.download.option.until');
   // externo: el núcleo añade --dry-run, --yes, --idempotency-key y --live.
   // El riesgo declarado es el de la clase de efecto de esta hoja —hablar con
-  // un tercero y escribir la tabla global—, que es también el de su fila del
+  // un tercero y escribir tipos de cambio—, que es también el de su fila del
   // catálogo; y `writes` dice la VERDAD de hoy: sin conector, ejecutar falla
   // cerrado y no escribe nada. Declararla más abajo (lectura/escritura) haría
   // que el día que el conector exista cambiara el permiso del agente y las

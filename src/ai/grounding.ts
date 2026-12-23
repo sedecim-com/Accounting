@@ -1,3 +1,6 @@
+import { t } from '../i18n/index.js';
+import type { AgentLanguage } from './providers/config.js';
+
 // ============================================================
 // GROUNDING GUARD
 // The system prompt's PROTOCOL tells the model to consult
@@ -37,16 +40,18 @@ export interface GroundingOptions {
 /**
  * Injected as a user-role message so it works on every provider,
  * but explicitly labeled as coming from the harness, not the human.
+ * The lines it asks for are in the session's language (MNE-001-155); no code
+ * reads them back.
  */
-export const GROUNDING_NUDGE = `[MNEMOSINE HARNESS — automated grounding check, NOT the user] \
+export const groundingNudge = (language: AgentLanguage): string => `[MNEMOSINE HARNESS — automated grounding check, NOT the user] \
 Your previous answer used no tool: no documentation was read and no live data was queried \
 in this session, so any system fact in it (commands, flags, flows, endpoints, rules, \
 figures) came from memory — which the protocol forbids. Do ONE of the following now: \
 (a) if the answer stated system facts, consult read_docs for the relevant topic(s), verify \
-every claim, and issue a corrected answer (start it with "Verificando la documentación:" / \
-"Checking the documentation:" per your response language — do not apologize); or \
+every claim, and issue a corrected answer (start it with "${t('agent.grounding.checking_docs', {}, language)}" \
+— do not apologize); or \
 (b) if it genuinely contained no system facts (pure greeting or conversational reply), \
-answer with ONLY the single line "(sin datos del sistema)" — nothing else. \
+answer with ONLY the single line "${t('agent.grounding.no_system_data', {}, language)}" — nothing else. \
 This is a VERIFICATION pass: use READ tools only (read_docs, searches, reports). Do NOT \
 create drafts or questions and do NOT queue external writes here — if the original request \
 needs a write, say so in your corrected answer and let the human ask for it.`;
@@ -59,7 +64,8 @@ export class GroundingGuard {
   private docsReadsInSession = 0;
   private nudgedThisSession = false;
 
-  constructor(options: GroundingOptions = {}) {
+  /** `language`: the session's (`sessionLanguage`). */
+  constructor(private readonly language: AgentLanguage, options: GroundingOptions = {}) {
     this.enabled = options.enabled ?? true;
     this.minAnswerChars = options.minAnswerChars ?? DEFAULT_MIN_ANSWER_CHARS;
     this.onNudge = options.onNudge;
@@ -112,6 +118,6 @@ export class GroundingGuard {
   buildNudge(): string {
     this.nudgedThisSession = true;
     this.onNudge?.();
-    return GROUNDING_NUDGE;
+    return groundingNudge(this.language);
   }
 }

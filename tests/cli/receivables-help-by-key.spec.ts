@@ -149,6 +149,7 @@ describe('the receivables families, help by key, family by family (#314, MNE-001
     ['credit-note apply', 'help.credit_note.apply.description'],
     ['credit-note apply', 'help.credit_note.apply.option.invoice'],
     ['credit-note apply', 'help.credit_note.apply.option.dry_run'],
+    ['credit-note unapply', 'help.credit_note.unapply.option.date'],
     ['rep', 'help.rep.missing.description'],
     ['rep', 'help.rep.reconcile.description'],
     ['rep missing', 'help.rep.missing.list.description'],

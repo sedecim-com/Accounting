@@ -184,9 +184,11 @@ describe('MNE-001-399 · inbox bill numbering', () => {
   it('returns the number when the inbox approval fails after drawing it', async () => {
     const preReg = await readyPreReg('2026-03-02');
     // A dangling account: the bill_lines insert fails AFTER the number was drawn.
-    await expect(
-      service.processToAccounting({ ...preReg, default_account_id: uuidv4() }, f.userId)
-    ).rejects.toThrow();
+    await query(
+      `UPDATE pre_registrations SET lines = jsonb_set(lines, '{0,account_id}', to_jsonb($2::text)) WHERE id = $1`,
+      [preReg.id, uuidv4()]
+    );
+    await expect(service.processToAccounting(preReg, f.userId)).rejects.toThrow();
     expect(await manualBill('2026-03-03')).toBe('BILL-2026-00001');
   });
 

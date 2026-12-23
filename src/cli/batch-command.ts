@@ -1,7 +1,8 @@
 import * as readline from 'node:readline/promises';
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
 import type { Command } from 'commander';
-import { t } from '../i18n/index.js';
+import { getLanguage, t } from '../i18n/index.js';
+import { textIn } from '../utils/errors.js';
 import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import { attestEntryAsync } from '../services/accounting/posting.js';
@@ -144,6 +145,10 @@ const dia = (v: Date | string | null | undefined, zone: string): string => {
   // A bare DATE string already is a calendar day and is left alone.
   return /^\d{4}-\d{2}-\d{2}[T ]/.test(text) ? calendarDateIn(zone, new Date(text)) : text.slice(0, 10);
 };
+
+/** Why a row does not pass, on screen: by key in the reader's language where it has one, as written otherwise. */
+const reasonsOf = (h: HallazgoDeFila): string =>
+  (h.errorTexts ?? h.errores).map((text) => textIn(text, getLanguage())).join('; ');
 
 // ============================================================
 // EJEMPLOS · invocaciones copiables, con datos mexicanos
@@ -527,7 +532,7 @@ export function registerBatchCommand(program: Command, deps: BatchCommandDeps): 
           if (!f.ok) {
             out.write(
               `  ${p.red('✘')} ${t('ledger.batch.row', { row: f.row_number })} ${p.dim(`[${f.categoria ?? 'otro'}]`)} — ` +
-                `${f.errores.join('; ')}\n`
+                `${reasonsOf(f)}\n`
             );
           } else {
             out.write(
@@ -606,7 +611,7 @@ export function registerBatchCommand(program: Command, deps: BatchCommandDeps): 
           for (const h of r.invalidas) {
             out.write(
               `    ${p.red('✘')} ${t('ledger.batch.row', { row: h.row_number })} ${p.dim(`[${h.categoria ?? 'otro'}]`)} — ` +
-                `${h.errores.join('; ')}\n`
+                `${reasonsOf(h)}\n`
             );
           }
         }
@@ -673,7 +678,8 @@ export function registerBatchCommand(program: Command, deps: BatchCommandDeps): 
               status: resultado.status,
               posteadas: resultado.posteadas,
               ya_posteadas: resultado.ya_posteadas,
-              invalidas: resultado.invalidas,
+              // The row as it always was: the keys are for a screen, not for a script.
+              invalidas: resultado.invalidas.map(({ errorTexts: _keys, ...row }) => row),
               total_debe: resultado.total_debe,
               dry_run: resultado.dryRun,
             },

@@ -70,7 +70,7 @@ vi.mock('../../src/services/idempotency/idempotency-store.js', async (original) 
 }));
 vi.mock('../../src/services/policy/today.js', () => ({ todayFor: vi.fn(async () => '2026-07-31') }));
 vi.mock('../../src/services/accounting/posting.js', () => ({ attestEntryAsync: vi.fn() }));
-vi.mock('../../src/services/reporting/report-service.js', () => ({ resolvePeriodRange: vi.fn() }));
+vi.mock('../../src/services/reporting/report-service.js', () => ({ resolvePeriodRange: vi.fn(), postedBalanceOnAccountSql: vi.fn(() => '') }));
 vi.mock('../../src/cli/bill-rule-command.js', () => ({ registerBillRuleCommands: vi.fn() }));
 vi.mock('node:fs', async (original) => {
   const real = await original<typeof import('node:fs')>();
@@ -122,8 +122,9 @@ const inbox = (rows: unknown[], o: { waiting?: number; update?: number; raw?: Re
     if (/status = 'draft' AND validation_status/.test(text)) return { rows: [{ n: String(o.waiting ?? 0) }], rowCount: 1 };
     if (/COUNT\(\*\) AS n/.test(text)) return { rows: [{ n: String(rows.length) }], rowCount: 1 };
     if (/FROM pre_registrations pr/.test(text)) return { rows, rowCount: rows.length };
+    if (/^\s*SELECT 1 FROM pre_registrations/.test(text)) return { rows, rowCount: rows.length };
     if (/^\s*SELECT \* FROM pre_registrations/.test(text)) return { rows: o.raw === null ? [] : [raw], rowCount: 1 };
-    if (/UPDATE pre_registrations/.test(text)) return { rows: [], rowCount: o.update ?? 1 };
+    if (/UPDATE pre_registrations/.test(text)) return { rows: o.update === 0 ? [] : [raw], rowCount: o.update ?? 1 };
     if (/FROM processing_batches/.test(text)) return o.batch === false ? { rows: [], rowCount: 0 } : { rows: [{ id: 'B1' }], rowCount: 1 };
     if (/FROM xml_documents/.test(text)) return { rows: [{ cfdi_uuid: o.uuid ?? null }], rowCount: 1 };
     return { rows: [], rowCount: 0 };
@@ -261,6 +262,9 @@ const CASES: Case[] = [
   { key: 'ap.bill.line.iva_credit_unreadable', argv: ['bill', 'line', 'set', 'BILL-9', '--line', '2', '--iva-credit', 'x'], where: 'error',
     en: 'Unreadable VAT destination "x": use taxed_only, exempt_only or mixed, or leave it empty to follow the account.',
     es: 'Destino del IVA ilegible "x": usa taxed_only, exempt_only o mixed, o déjalo vacío para seguir a la cuenta.' },
+  { key: 'ap.bill.line.landed_unreadable', argv: ['bill', 'line', 'set', 'BILL-9', '--line', '2', '--landed', 'BILL-7'], where: 'error',
+    en: 'landed takes <bill>:<line>, as in BILL-2026-00007:2, and "BILL-7" is not that. Nothing was written.',
+    es: 'landed recibe <gasto>:<línea>, como en BILL-2026-00007:2, y "BILL-7" no lo es. No se escribió nada.' },
   { key: 'ap.bill.line.iva_credit_set', argv: ['bill', 'line', 'set', 'BILL-9', '--line', '2', '--iva-credit', 'exempt_only'], where: 'out',
     setup: () => { withBill()(); vi.mocked(setBillLineIvaCredit).mockResolvedValue({ line_number: 2 } as never); },
     en: '✔ BILL-2026-00007 line 2: its VAT serves only acts that pay no VAT and is not credited (LIVA art. 5o. fr. V)\n',
@@ -514,6 +518,15 @@ const CASES: Case[] = [
     en: ['  bill BILL-2026-00009 ·', '· entry JE-2026-00043 ·', '· payment p1  ', '\n✔ process: 1 of 1\n'][i],
     es: ['  factura BILL-2026-00009 ·', '· póliza JE-2026-00043 ·', '· pago p1  ', '\n✔ process: 1 de 1\n'][i],
   })),
+  // MNE-001-898: a credit note on a paid bill leaves a balance, and the receipt says its number and what applies it.
+  { key: 'ap.bill.inbox.run.detail.vendor_credit', argv: [...RUN, ID, '--yes'], where: 'out',
+    setup: () => {
+      const listed = inbox([row({ document_type: 'credit_note' })], { raw: { id: ID, status: 'ready', document_type: 'credit_note' } });
+      responder = (text) => /FROM vendor_payments/.test(text) ? { rows: [{ number: 'VCR-2026-00001', amount: '116.00' }], rowCount: 1 } : listed(text);
+      processSpy.mockResolvedValue({ journalEntry: { id: 'je', entry_number: 'JE-2026-00043' } });
+    },
+    en: '· 116.00 in your favour as VCR-2026-00001 (apply it with: mnemosine payment apply VCR-2026-00001 --bill <bill>)',
+    es: '· 116.00 a tu favor como VCR-2026-00001 (aplícalo con: mnemosine payment apply VCR-2026-00001 --bill <gasto>)' },
   { key: 'ap.bill.inbox.run.detail.posted', argv: [...RUN, ID, '--yes'], where: 'out',
     setup: () => { responder = inbox([row()]); processSpy.mockResolvedValue({}); },
     en: '  ok      posted  ', es: '  ok      contabilizado  ' },

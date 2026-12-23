@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type pg from 'pg';
 import { query } from '../../../database/connection.js';
+import type { EntityScope } from '../../../database/scope.js';
 
 // ============================================================
 // F07b · EL ARCHIVO DE LO QUE SE GENERÓ
@@ -166,4 +167,26 @@ export async function xmlArchivado(entityId: string, id: string): Promise<string
     [id, entityId]
   );
   return r.rows[0]?.xml ?? null;
+}
+
+/** A trial balance generated for a month: when these bytes first existed, and whether they were sealed. */
+export interface GeneratedTrialBalance {
+  submission: 'N' | 'C';
+  sealed: boolean;
+  generatedAt: Date;
+  sha256: string;
+}
+
+/** The trial balances generated for a month, oldest first (#1321): what was sent is one of them, or none is in the system. */
+export async function trialBalancesOfMonth(
+  scope: EntityScope, year: number, month: number, client: pg.PoolClient
+): Promise<GeneratedTrialBalance[]> {
+  const r = await client.query<GeneratedTrialBalance>(
+    `SELECT tipo_envio AS submission, sellado AS sealed, generado_en AS "generatedAt", hash_sha256 AS sha256
+       FROM sat_anexo24_artefactos
+      WHERE entity_id = $1 AND tenant_id = $2 AND tipo = 'balanza' AND anio = $3 AND mes = $4
+      ORDER BY generado_en, id`,
+    [scope.entityId, scope.tenantId, year, month]
+  );
+  return r.rows;
 }

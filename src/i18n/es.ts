@@ -112,6 +112,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'No existe la entidad {entity}: sin su moneda funcional no se puede convertir nada.',
   'error.FX_POLITICA_DESCONOCIDA.rate_source':
     'La política fuente_tipo_cambio vale "{value}" y este lector solo entiende {known}. Corrige la política en mnemosine pending.',
+  'error.FX_RATE_RECORDER_UNKNOWN':
+    'No hay un usuario {user} en esta instalación: un tipo de cambio es del despacho de quien lo registra, así que no se registra.',
   'error.FX_RATE_MISSING.policy_source':
     "No hay tipo de cambio {from}→{to} de la fuente '{source}' para {date}. Captúralo con: mnemosine fx rate set {from}/{to} {date} <tasa> --source {source} — o descárgalo con: mnemosine fx rate download. No se toma otra fuente ni otra fecha en silencio: la política fuente_tipo_cambio ({policy}) es un criterio fiscal del despacho, no una preferencia de esta función.",
   'error.TENANT_NO_RESUELTO.close':
@@ -126,10 +128,13 @@ export const ES: Record<keyof typeof EN, string> = {
     'El cierre no dejó el ejercicio en cero, pero lo que queda es sólo una fracción de centavo: {count} cuenta(s) de resultados conservan menos que la unidad mínima de la moneda ({detail}), de pólizas registradas antes a cuatro decimales, y el barrido asienta centavos enteros. El cierre se revirtió entero y el periodo sigue abierto (política severidad_resultado_sin_barrer). mnemosine ledger subcent list nombra cada saldo con fracción, y mnemosine ledger subcent correct deja una póliza de ajuste en borrador: aplícala con entry post y vuelve a cerrar.',
   'error.YEAR_MONTHS_NOT_SEALED':
     '{period} sella el ejercicio y {count, plural, one {otro de sus periodos no está} other {# de sus otros periodos no están}} en cierre duro: {periods}. Un periodo que no está en cierre duro todavía recibe pólizas, y ninguna que se contabilice después del sello se barrería. {count, plural, one {Ciérralo} other {Ciérralos, el más antiguo primero,}} en duro con mnemosine close --period <periodo> --hard, o declara que el despacho sella sobre ellos: mnemosine pending define year_seal_with_unsealed_months accept_unsealed.',
+  'error.FISCAL_YEAR_NOT_FOUND': 'La entidad no tiene el ejercicio {year}.',
   'error.SOD_QUIEN_CREA_NO_POSTEA.apply':
     '{reference}: la política de segregación de funciones exige que quien aplica no sea quien lo preparó. Que otro usuario lo aplique, o ajusta la política segregacion_de_funciones en mnemosine pending.',
   'error.SOD_QUIEN_CREA_NO_POSTEA.post':
     '{entry}: la política de segregación de funciones exige que quien postea no sea quien creó el borrador. Que otro usuario corra entry post, o ajusta la política segregacion_de_funciones en mnemosine pending.',
+  'error.SOD_QUIEN_CREA_NO_POSTEA.imported_entry':
+    '{entry} viene de un lote que tú importaste: la política de segregación de funciones exige que quien lo deshace no sea quien lo importó. Que otro usuario deshaga el lote entero con mnemosine batch reverse {batch}, o sólo esta póliza con el mismo comando, o ajusta la política segregacion_de_funciones en mnemosine pending. No se escribió nada.',
   'error.TENANT_NO_RESUELTO.entry':
     'No se pudo determinar el inquilino de la entidad {entity}: el asiento no se escribe sin rastro de auditoría.',
   // part 2 (MNE-001-627); see en.ts
@@ -153,6 +158,8 @@ export const ES: Record<keyof typeof EN, string> = {
     '{payment}: se dio --bank-amount {amount}, pero {reason, select, functional {el pago está en la moneda en que se llevan los libros} same_currency {su cuenta bancaria se lleva en la misma moneda del pago} other {no nombra cuenta bancaria}}, así que no hay conversión del banco que registrar. No se registró nada; omite --bank-amount.',
   'error.PAYMENT_ALLOCATION_NOT_FOUND.no_live_allocation':
     '{payment}: ninguna aplicación vigente a la factura {invoice} espera su IVA liberado, así que no se puede registrar el monto que una desaplicación volvería a aparcar.',
+  'error.PAYMENT_ALLOCATION_NOT_FOUND.ieps_release':
+    '{payment}: ninguna aplicación vigente a la factura {bill} espera su IEPS liberado, así que no se puede registrar el monto que una desaplicación volvería a aparcar.',
   'error.PAYMENT_ALLOCATION_NOT_FOUND.release_not_recorded':
     '{payment}: {unreleased} aplicación(es) vigente(s) no liberaron IVA y {recorded} lo registraron, así que una desaplicación no podría distinguirlas de las filas que nunca lo guardaron.',
   'error.PAYMENT_ALREADY_POSTED.payment': '{payment} ya tiene póliza o no es de esta entidad: no se enlaza otra.',
@@ -167,8 +174,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.FX_POLITICA_DESCONOCIDA.policy':
     'La política {policy} vale "{value}" y este lector solo entiende {known}. Corrige la política en mnemosine pending.',
   'error.MISSING_ROLE_ACCOUNT.fx_revaluation': 'No hay cuenta mapeada al rol "{role}" en esta entidad.',
+  'error.MISSING_ROLE_ACCOUNT.received_ieps':
+    'No hay cuenta mapeada al rol "{role}" en esta entidad, y una factura aparcó IEPS que este pago vuelve acreditable (LIEPS art. 4 fr. V). Mapea la cuenta con: mnemosine account map set (o revisa con: mnemosine doctor)',
   'error.MISSING_ROLE_ACCOUNT.ieps':
-    'No hay cuenta mapeada al rol "{role}" en esta entidad, y una factura aparcó IEPS que se causa con {event, select, collection {este cobro} unapply {esta desaplicación} other {{event}}} (LIEPS art. 10). Mapea la cuenta con: mnemosine account map set (o revisa con: mnemosine doctor)',
+    'No hay cuenta mapeada al rol "{role}" en esta entidad, y una factura aparcó IEPS que se causa con {event, select, collection {este cobro} unapply {esta desaplicación} check {el cobro del cheque {check} el {date}} other {{event}}} (LIEPS art. 10). Mapea la cuenta con: mnemosine account map set (o revisa con: mnemosine doctor)',
   'error.IVA_ROLE_UNRESOLVED.same_role':
     'La taxonomía CFDI manda el IVA de un PPD recibido a {role}: un pago no tendría de dónde liberarlo. Revisa CASES en src/services/xml-ingestion/cfdi-taxonomy.ts.',
   'error.ENTRY_NOT_FOUND.ref': 'No se encontró la póliza {entry}',
@@ -207,6 +216,8 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-862 part 2g · the engine refuses a line finer than the minor unit of the functional currency, posting.ts (issue #1066) ----
   'error.LINE_FINER_THAN_MINOR_UNIT':
     'El renglón {line} de «{description}» declara {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales). No se registró nada: el mayor lleva {currency} a su unidad mínima, así que quien preparó esta póliza debe declarar cada importe a esa unidad.',
+  'error.LINE_FINER_THAN_MINOR_UNIT.draft':
+    'El renglón {line} del borrador {entry} («{description}») declara {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales). El borrador se escribió antes de que el mayor negara un renglón así, y no se registró nada: corrige ese renglón a la unidad mínima (entry edit {entry}) y vuelve a postearlo.',
   // ---- end of MNE-001-862 part 2g ----
   // ---- MNE-001-866 · the revaluation reaches every marked monetary account, fx-revaluation.ts, posting.ts and account-service.ts (issue #1066) ----
   'error.LINE_WITHOUT_ORIGIN_ON_MONETARY_ACCOUNT':
@@ -220,9 +231,80 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.account_monetary_not_balance_sheet':
     '{code} es {type}: sólo un activo o un pasivo es partida monetaria (NIF B-15). Ingresos, gastos y capital conservan el tipo con el que nacieron.',
   // ---- end of MNE-001-866 ----
+  // ---- MNE-001-1226 (#1373, part 3) · the refusals and findings of src/services/accounting that were Spanish prose ----
+  // account-service.ts, parent-child-coherence.ts and account-roles-service.ts
+  'error.VALIDATION_ERROR.account_archive_with_balance':
+    'La cuenta tiene saldo vivo ({balance}): salda o reclasifica antes de archivar, o usa --force con razón.',
+  'error.VALIDATION_ERROR.account_governance_no_flag':
+    'Ninguna bandera de gobierno dada. Una de: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, income-statement-category, iva-credit, cash-flow-interest.',
+  'error.VALIDATION_ERROR.account_currency_unreadable':
+    'Moneda ilegible "{currency}": tres letras (MXN, USD) o vacía para limpiar.',
+  'error.VALIDATION_ERROR.account_header_takes_no_entries':
+    'Una cuenta agrupadora (header=true) no puede aceptar pólizas manuales: fija también allow-manual=false.',
+  'error.VALIDATION_ERROR.account_as_of_unreadable': 'Fecha ilegible "{date}": se espera YYYY-MM-DD.',
+  'error.VALIDATION_ERROR.account_scheme_without_column':
+    'El esquema "{scheme}" aún no tiene columna en el catálogo: hoy se soportan {supported}.',
+  'error.VALIDATION_ERROR.account_scheme_unknown': 'Esquema desconocido "{scheme}". Soportados: {supported}.',
+  'error.VALIDATION_ERROR.account_section_apart_from_parent':
+    'La cuenta {child} ({childCategory}) quedaría en la sección «{childSection}» colgando de {parent} ({parentCategory}), que está en «{parentSection}»: el importe saldría en una sección distinta de la de su padre en un estado que alguien firma. Corrige la categoría, o cambia el criterio {policy} en el panel de políticas.',
+  'error.VALIDATION_ERROR.account_role.unknown': 'Rol contable desconocido "{role}". Válidos: {known}.',
+  'error.VALIDATION_ERROR.account_role.account_archived':
+    'La cuenta {code} está archivada: un rol que apunta a una cuenta retirada rompe el posteo automático.',
+  // the SAT grouping codes
+  'accounting.grouping_code.catalog_not_seeded':
+    'El catálogo del SAT no está sembrado para {date}: el código "{code}" se guarda SIN VALIDAR. Siembra el c_CodAgrup del Anexo 24 de ese ejercicio para que esta comprobación sirva.',
+  'accounting.grouping_code.not_in_catalog':
+    'El código agrupador "{code}" no está en el catálogo c_CodAgrup vigente al {date}. El SAT revisa ese catálogo por ejercicio: un código válido hace unos años puede no serlo hoy.',
+  'accounting.grouping_code.invalid': 'Código agrupador inválido: {code}',
+  // journal-entry-service.ts: `entry preview` and `entry edit`
+  'accounting.entry_preview.period_closed': 'el periodo está {status}: aplicar fallará',
+  'accounting.entry_preview.soft_close_refuses':
+    'el periodo está en soft_close y `soft_close_posting` no admite esta póliza: aplicar fallará',
+  'accounting.entry_preview.unbalanced': 'la póliza no cuadra ({debits} vs {credits}): aplicar fallará',
+  'error.VALIDATION_ERROR.entry_edit_nothing_to_change':
+    'Nada que cambiar: pasa --description, --reference, --note, --date, --line o --file.',
+  // ledger-checks.ts: `dated` says whether the entry carries its posting date
+  'ledger.check.balance.lines_differ':
+    'account_balances dice {balance_debit}/{balance_credit}; las líneas posteadas suman {lines_debit}/{lines_credit}',
+  'ledger.check.balance.ending_differs':
+    'ending_balance dice {ending}; inicial {beginning} + cargos {debits} − abonos {credits} da {expected} — el saldo final no es el que declara la tabla',
+  'ledger.check.balance.carry_broken':
+    '{period} cierra en {ending} y {next} abre en {beginning}: el arrastre no encadena, y el ejercicio siguiente parte de un inicial falso',
+  'ledger.check.audit_trail.no_author':
+    "posteada{dated, select, yes { el {posted}} other {}} sin fila 'post' en audit_log — un hecho sin autor",
+  'ledger.check.continuity.gaps': 'la serie tiene {found} folios de {expected} esperados: hay huecos',
+  'error.VALIDATION_ERROR.ledger_check_unknown': 'Verificación desconocida: {unknown}. Disponibles: {known}.',
+  // close-explain.ts
+  'accounting.close.remedy.previous_period_closed': 'mnemosine close  (sin --period cierra siempre el más viejo)',
+  'accounting.close.remedy.entries_posted':
+    'mnemosine entry post <entry_number>  (o mnemosine review para los pendientes de aprobación)',
+  'error.VALIDATION_ERROR.close_check_unknown': 'Verificación de cierre desconocida "{check}". Las disponibles son: {known}.',
+  'error.VALIDATION_ERROR.close_explain_limit': '--limit tiene que ser un entero positivo; llegó {value}.',
+  // iva-ppd-reclass.ts
+  'accounting.vat_reclass.no_pending_account': '{entity} no tiene cuenta «IVA Pendiente de Acreditar» (1135)',
+  'accounting.vat_reclass.period_locked': "{period} está 'locked': su información ya salió del sistema",
+  'accounting.vat_reclass.period_not_reopened': "{period} está '{status}' y no se pidió reabrir",
+  'accounting.vat_reclass.already_paid': '{document} ya está pagado: su IVA es acreditable y se queda donde está',
+  'accounting.vat_reclass.reclassed_meanwhile': '{entry} lo reclasificó otra corrida mientras ésta trabajaba',
+  'accounting.vat_reclass.period_left_open': 'no se pudo volver a cerrar {period}: {reason}',
+  // account-roles-backfill.ts
+  'accounting.role_backfill.no_user_to_seed':
+    '{entity}: el inquilino {tenant} no tiene ningún usuario activo que pueda firmar el alta de cuentas.',
+  'accounting.role_backfill.no_user_to_change':
+    '{entity}: el inquilino {tenant} no tiene ningún usuario activo que firme el cambio.',
+  'accounting.role_backfill.already_mapped': '{entity}: el rol {role} ya estaba mapeado; no se tocó.',
+  'accounting.role_backfill.changed_since_census': '{entity}: el rol {role} cambió desde el censo; no se tocó.',
+  // the period of a run: `run` is the engine that asked for it
+  'error.VALIDATION_ERROR.run_period_not_of_entity':
+    'El periodo fiscal {period} no existe o no es de esta entidad. La corrida de {run, select, depreciation {depreciación} prepaid_amortization {amortización de pagos anticipados} deferred_revenue {reconocimiento de ingresos diferidos} benefit_accruals {provisiones de prestaciones} other {{run}}} no cruza entidades.',
+  // ---- end of MNE-001-1226 ----
   // ---- MNE-001-873 · an account states its cash-flow activity, account-service.ts (issue #1067) ----
   'error.VALIDATION_ERROR.account_cash_flow_activity_unknown':
     'Actividad de flujo de efectivo desconocida "{value}": una de {known}, o vacía para volver a la regla por categoría.',
+  'error.VALIDATION_ERROR.account_income_statement_category_unknown':
+    'Categoría del estado de resultados desconocida "{value}": una de {known}, o vacía para volver al lugar que le da su categoría.',
+  'error.VALIDATION_ERROR.account_income_statement_category_not_income':
+    '{code} es {type}: sólo una cuenta de ingresos o de gastos tiene lugar en los niveles del estado de resultados.',
   'error.VALIDATION_ERROR.account_cash_flow_activity_not_balance_sheet':
     '{code} es {type}: sólo un activo o un pasivo declara su actividad en el flujo de efectivo. Ingresos y gastos forman la utilidad neta, el primer renglón del estado, y el capital ya es financiamiento.',
   // ---- end of MNE-001-873 ----
@@ -231,6 +313,13 @@ export const ES: Record<keyof typeof EN, string> = {
     'Destino del IVA acreditable desconocido "{value}": uno de {known}, o vacío para volver a mixto.',
   'error.VALIDATION_ERROR.account_iva_credit_destination_not_expense':
     '{code} es {type}: sólo un gasto o un activo al que va un gasto declara dónde se acredita su IVA (LIVA art. 5o. fr. V).',
+  'sat.unattended.error.no_efirma':
+    'Esta entidad no tiene una e.firma activa, así que no hay nada que aprobar. Guárdala con "mnemosine sat cred add".',
+  'sat.unattended.error.forbidden_by_efirma':
+    'Esta e.firma se guardó con --no-unattended, que prohíbe usarla sin nadie presente. Una aprobación no levanta esa prohibición.',
+  'sat.unattended.error.rfc_mismatch': 'Lo que escribiste no es el RFC de la e.firma de esta entidad. No se aprobó nada.',
+  'error.FORBIDDEN.sat_unattended_not_admin':
+    'Sólo un dueño o un administrador con acceso a esta entidad puede aprobar el uso desatendido de su e.firma.',
   'error.FORBIDDEN.account_iva_credit_destination_not_admin':
     'Dónde se acredita el IVA de {code} lo responde el administrador de la entidad: hace falta un usuario con settings:manage en esta entidad.',
   'filing.workpaper.iva.finding_proration_by_destination':
@@ -246,6 +335,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.workpaper.iva.finding_tool_form_unverified':
     'El IVA de {year} se presenta en «Otras obligaciones», no en la herramienta «IVA personas morales» de los periodos desde enero de 2024 (preguntas frecuentes del SAT, pregunta 2). Su formato no se verificó: el papel no marca ningún renglón como capturado ni agrega renglones de comprobación.',
   // ---- end of MNE-001-631 ----
+  // ---- MNE-001-1172 · an income or expense account states it holds interest; see en.ts ----
+  'error.VALIDATION_ERROR.account_cash_flow_interest_unknown':
+    'Interés del flujo de efectivo desconocido "{value}": uno de {known}, o vacío para dejar la cuenta en la utilidad neta.',
+  'error.VALIDATION_ERROR.account_cash_flow_interest_wrong_type':
+    '{code} es {type}: los intereses cobrados se marcan en una cuenta de ingreso y los pagados en una de gasto.',
+  // ---- end of MNE-001-1172 ----
 
   // ---- MNE-001-864 · a hand entry keeps its foreign origin; see en.ts ----
   'error.VALIDATION_ERROR.entry_line_origin_incomplete':
@@ -264,6 +359,84 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.entry.line_keys.foreign_amount': 'importe en esa moneda; debit= o credit= sigue siendo el importe en libros',
   'help.entry.line_keys.exchange_rate': 'tipo de cambio de la fecha de la operación; importe de origen por tipo debe dar el importe en libros a la unidad mínima',
   // ---- end of MNE-001-864 ----
+  // ---- MNE-001-796 · the reasons inside a refusal of the books; see en.ts ----
+  'accounting.close.finding.previous_period_open':
+    "{period} sigue en '{status}' y va antes que este periodo: ciérralo primero (previous_period_open_at_close = block)",
+  'accounting.close.finding.entries_unposted': '{count, plural, one {# póliza sin contabilizar} other {# pólizas sin contabilizar}}',
+  'accounting.close.finding.ai_drafts_pending':
+    '{count, plural, one {# borrador de la IA con fecha de este periodo sigue} other {# borradores de la IA con fecha de este periodo siguen}} en revisión: apruébalos o recházalos primero (mnemosine review): {ids}{more, select, 0 {} other { (+{more})}}',
+  'accounting.close.finding.banks_unreconciled':
+    '{count, plural, one {# cuenta bancaria} other {# cuentas bancarias}} sin una sesión de conciliación cuadrada, aprobada o contabilizada que cubra el periodo: {accounts} (bank_reconciliation_missing_at_close = block)',
+  'accounting.close.finding.sessions_without_arithmetic':
+    "{count} sesión(es) de conciliación en 'balanced' sin aritmética calculada: su cuadre es un cero por omisión, no una verificación (054)",
+  'accounting.close.finding.bank_lines_unexplained':
+    '{count} movimiento(s) del extracto sin explicar al cierre: ni cotejo vivo ni partida conciliatoria los reclama',
+  'accounting.close.finding.assets_undepreciated':
+    '{count, plural, one {# activo sin depreciación contabilizada} other {# activos sin depreciación contabilizada}}',
+  'accounting.close.finding.units_of_production':
+    '{count, plural, one {# activo se omitió} other {# activos se omitieron}} por depreciarse por unidades de producción (unidades_de_produccion), sin contabilizar nada por ellos: {assets}{more, select, 0 {} other { (+{more} más)}}. La producción del periodo todavía no se puede capturar: registra a mano el cargo del mes (entry create), o dale otro método al activo (asset edit --method)',
+  'accounting.close.finding.trial_balance_off': 'La balanza de comprobación está descuadrada por {amount}',
+  'accounting.close.finding.stale_openings':
+    '{count, plural, one {# cuenta abre} other {# cuentas abren}} con una cifra que el mayor no da: una corrección a la que el arrastre no llegó (closing explain trial-balance las lista)',
+  'accounting.close.finding.ledger_checks':
+    'el mayor no pasa {count} verificación(es) bloqueante(s): ledger check las lista renglón por renglón',
+  'accounting.close.finding.rep_missing_received':
+    '{count} pago(s) a proveedor sobre gastos PPD sin REP: el REP es el comprobante que respalda el acreditamiento del IVA de ese pago',
+  'accounting.close.finding.rep_missing_issued': '{count} cobro(s) sin REP emitido: obligación fiscal propia con plazo',
+  'accounting.close.finding.accounts_without_agrupador':
+    '{count} cuenta(s) con movimiento no tienen código agrupador del SAT: el catálogo del Anexo 24 de este periodo no se puede armar hasta mapearlas (account map check --check coverage las lista)',
+  'accounting.close.finding.box': '{title}: {parts}',
+  'accounting.close.box.prepaid_amortized': 'Gastos anticipados amortizados en el periodo',
+  'accounting.close.box.deferred_revenue_recognized': 'Ingreso diferido reconocido y respaldado en el periodo',
+  'accounting.close.box.benefits_accrued': 'Prestaciones a los empleados devengadas en el periodo',
+  'accounting.close.box.fx_revalued': 'Saldos en moneda extranjera revaluados al tipo de cambio de cierre',
+  'accounting.close.box.ar_subledger_delta': 'El auxiliar de clientes cuadra con su cuenta de control',
+  'accounting.close.box.ap_subledger_delta': 'El auxiliar de proveedores cuadra con su cuenta de control',
+  'accounting.close.box.sat_census_missing': 'Todos los CFDI que el SAT lista en el periodo están en los libros',
+  'accounting.close.box.year_months_revalued_accrued': 'Cada mes del ejercicio tiene su revaluación y su devengo de prestaciones',
+  'accounting.close.box.year_attestations_signed': 'Negocio en marcha, hechos posteriores y entorno inflacionario atestados',
+  'accounting.close.part.prepaid_pending':
+    '{count, plural, one {# calendario de gasto anticipado} other {# calendarios de gasto anticipado}} sin amortizar en {period} (prepaid run)',
+  'accounting.close.part.deferred_pending':
+    '{count, plural, one {# calendario de ingreso diferido} other {# calendarios de ingreso diferido}} sin reconocer en {period} (deferred-revenue run)',
+  'accounting.close.part.deferred_apart': '{account}: {ledger} en el mayor, {scheduled} en calendarios ({apart} de diferencia)',
+  'accounting.close.part.benefits_to_accrue':
+    '{count, plural, one {# empleado} other {# empleados}} por devengar en {period}, {total} en total (payroll accrue)',
+  'accounting.close.part.benefits_stopped':
+    '{count, plural, one {# empleado cuyo expediente detiene} other {# empleados cuyo expediente detiene}} el devengo: {errors}',
+  'accounting.close.part.fx_not_revalued':
+    '{count, plural, one {# saldo} other {# saldos}} en moneda extranjera al {date} sin corrida de revaluación: {balances}{more, select, 0 {} other { (+{more})}} (closing fx revalue)',
+  'accounting.close.part.fx_balance':
+    '{account} {currency} {amount} (en libros {book}, {rate, select, none {sin tipo de cambio de cierre} other {tipo de cambio {rate}}})',
+  'accounting.close.part.subledger_delta': 'control {control} contra auxiliar {subledger} · diferencia {delta} ({command} lista las causas)',
+  'accounting.close.part.census_gap':
+    '{count} CFDI {direction, select, issued {emitidos} other {recibidos}} que el SAT lista o canceló no están en los libros',
+  'accounting.close.part.census_not_loaded':
+    'no hay censo del SAT cargado para los CFDI {direction, select, issued {emitidos} other {recibidos}} del periodo: no se puede afirmar que estén completos',
+  'accounting.close.part.year_months_without': 'Meses del ejercicio que no los tienen: {months}',
+  'accounting.close.part.year_month_gap':
+    '{period} ({lacks, select, both {revaluación, devengo de prestaciones} revaluation {revaluación} other {devengo de prestaciones}})',
+  'accounting.close.part.attestations_unsigned':
+    'Sin firmar para el ejercicio: {kinds} (closing attestation record <kind> <year> --text <statement>)',
+  'accounting.entry.invalid.too_few_lines': 'La póliza debe tener al menos 2 renglones',
+  'accounting.entry.invalid.unbalanced':
+    'Los cargos ({debits}) deben ser iguales a los abonos ({credits}). Diferencia: {difference}. [{basis}]',
+  'accounting.entry.invalid.line_one_side': 'Renglón {line}: debe llevar exactamente uno de los dos, debit_amount o credit_amount',
+  'accounting.entry.invalid.line_debit_not_positive': 'Renglón {line}: debit_amount debe ser positivo',
+  'accounting.entry.invalid.line_credit_not_positive': 'Renglón {line}: credit_amount debe ser positivo',
+  'accounting.entry.invalid.period_not_found': 'No se encontró el periodo fiscal',
+  'accounting.entry.invalid.date_outside_period':
+    'La fecha de la póliza, {date}, queda fuera de su periodo fiscal {period}: vuelve a cambiar la fecha para que el periodo la siga [RCFF art. 33, apartado B, fr. I: la póliza se hace en el mes en que ocurre la operación]',
+  'accounting.entry.invalid.period_closed': 'No se puede contabilizar en un periodo en {status}',
+  'accounting.entry.invalid.account_not_found': 'Renglón {line}: la cuenta {account} no existe en esta entidad',
+  'accounting.entry.invalid.account_inactive': 'Renglón {line}: la cuenta "{account}" está inactiva',
+  'accounting.entry.invalid.account_is_header': 'Renglón {line}: no se puede contabilizar en la cuenta de encabezado "{account}"',
+  'accounting.entry.invalid.account_not_manual': 'Renglón {line}: la cuenta "{account}" no admite pólizas manuales',
+  'accounting.entry.invalid.currency_without_rate':
+    'Renglón {line}: la moneda extranjera necesita exchange_rate [{basis}]',
+  'accounting.entry.invalid.currency_without_amount': 'Renglón {line}: la moneda extranjera necesita foreign_debit o foreign_credit',
+  'accounting.entry.invalid.conversion_mismatch': 'Renglón {line}: la conversión de moneda no coincide. Se esperaba {expected} y llegó {actual}',
+  // ---- end of MNE-001-796 ----
 
   // ---- MNE-001-863 · ledger subcent: the census of balances with a fraction of a cent and its adjusting draft; see en.ts ----
   'help.ledger.subcent.description': 'Saldos registrados con fracción de centavo: el censo y el borrador de ajuste',
@@ -418,6 +591,105 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.vendor_amount_minor_unit':
     '{amount} es más fino que la unidad mínima de {currency} ({decimals} decimales). Un pago a proveedor, lo que aplica y el descuento que toma se escriben a la unidad mínima y no se redondean para que quepan: corrige el importe.',
   // ---- end of MNE-001-862 part 2d ----
+
+  // ---- MNE-001-733 (#1369): prepaid expenses, amortization-math.ts and prepaid-service.ts ----
+  'error.VALIDATION_ERROR.prepaid.amount_not_positive':
+    'Un pago anticipado tiene que tener importe positivo (llegó "{amount}"). Una devolución o una nota de crédito se registra por reversa contra el asiento que la causó, no como un anticipo con signo.',
+  'error.VALIDATION_ERROR.prepaid.coverage_reversed':
+    'La cobertura de un pago anticipado no puede terminar antes de empezar: {start} → {end}.',
+  'error.VALIDATION_ERROR.prepaid.tenant_unknown': 'No se pudo determinar el inquilino de la entidad {entityId}.',
+  'error.VALIDATION_ERROR.prepaid.role_prepaid_unmapped':
+    'No hay cuenta mapeada al rol "gasto_anticipado" (1160) en esta entidad. Sin ella no hay de dónde devengar. Siembra los roles con: mnemosine init --section identity (o revisa qué falta con: mnemosine doctor)',
+  'error.VALIDATION_ERROR.prepaid.role_expense_unmapped':
+    'No hay cuenta mapeada al rol "gasto" en esta entidad: el devengo no tiene contra qué cargar. Siembra los roles con: mnemosine init --section identity',
+  'error.VALIDATION_ERROR.prepaid.roles_same_account':
+    'Los roles "gasto_anticipado" y "gasto" apuntan a la MISMA cuenta en esta entidad: el asiento de devengo se cargaría y se abonaría a sí mismo y no movería nada.',
+  'error.VALIDATION_ERROR.prepaid.policy_convention_unknown':
+    'La política `amortizacion_anticipados_convencion` vale "{value}", que no es ninguna de las dos convenciones posibles ({known}). Corrígela con `mnemosine pending reopen amortizacion_anticipados_convencion` (si ya estaba definida) y luego `mnemosine pending define amortizacion_anticipados_convencion` antes de dar de alta el calendario.',
+  'error.VALIDATION_ERROR.prepaid.policy_threshold_not_amount':
+    'La política `umbral_anticipado_mxn` vale "{value}", que no es un importe. Corrígela con `mnemosine pending reopen umbral_anticipado_mxn` (si ya estaba definida) y luego `mnemosine pending define umbral_anticipado_mxn`.',
+  'error.VALIDATION_ERROR.prepaid.policy_threshold_negative':
+    'La política `umbral_anticipado_mxn` vale "{value}", que no es un importe válido para un umbral (tiene que ser cero o positivo).',
+  'error.VALIDATION_ERROR.prepaid.cfdi_needs_entry':
+    'Un anticipo con origen "cfdi" tiene que decir qué asiento cargó la 1160: si el calendario nace con la factura el vínculo se conoce, y no anotarlo es perderlo para siempre.',
+  'error.VALIDATION_ERROR.prepaid.below_threshold':
+    'El importe {amount} queda por debajo del umbral de {threshold} {currency} que fija la política `umbral_anticipado_mxn`{answered, select, yes {} other { (por defecto)}}: por materialidad (NIF A-4) este gasto se reconoce completo en el mes en que se pagó, no se parte. Si aun así quiere devengarse, dese de alta con --forzar y quedará anotado.',
+  'error.VALIDATION_ERROR.prepaid.account_outside_entity':
+    'La cuenta de pagos anticipados {account} no existe o no es de la entidad {entityId}. Un calendario no se devenga contra la cuenta de otra entidad.',
+  'error.VALIDATION_ERROR.prepaid.not_backed':
+    'No hay saldo posteado que respalde este calendario. La cuenta de pagos anticipados tiene {posted} en el mayor, de los cuales {scheduled} ya tienen calendario: quedan {left} y este anticipo pide {asked}. Un calendario sin cargo detrás abonaría la 1160 hasta dejarla en negativo, y el balance seguiría cuadrando. Postea primero el cargo, o revisa si este saldo ya está adoptado por otro calendario.',
+  'error.VALIDATION_ERROR.prepaid.entity_outside_tenant':
+    'La entidad {entityId} no existe o no es de este inquilino: no se dio de alta el anticipo.',
+  'error.VALIDATION_ERROR.prepaid.period_outside_entity':
+    'El periodo fiscal {period} no existe o no es de esta entidad. La revisión de amortizaciones no cruza entidades.',
+  'ap.prepaid.create.forced_below_threshold':
+    'Alta forzada por debajo del umbral de {threshold} {currency} (`umbral_anticipado_mxn`).',
+  'ap.prepaid.close.not_amortized':
+    '{count} pago(s) anticipado(s) sin amortizar en {period}: el gasto de ese mes no está en el resultado y la 1160 lo sigue mostrando como activo. Corre `accruals run` antes de cerrar.',
+  // ---- MNE-001-733 (#1369): what `ap reconcile` refuses and says of each item, ap-controls.ts ----
+  'error.VALIDATION_ERROR.ap_reconcile.cut_date_invalid': 'La fecha de corte no es una fecha válida.',
+  'error.VALIDATION_ERROR.ap_reconcile.cut_date_unreadable':
+    'La fecha de corte debe venir como YYYY-MM-DD y existir en el calendario; llegó "{value}".',
+  'error.MISSING_ROLE_ACCOUNT.ap_control':
+    'No hay cuenta mapeada al rol "cxp" en esta entidad: sin cuenta de control no hay nada contra qué cuadrar el subdiario de proveedores. Siembra la contabilidad con: mnemosine init --section identity',
+  'ap.reconcile.item.manual_entry':
+    'asiento manual sobre el control · {creator}{described, select, yes { · {description}} other {}}',
+  'ap.reconcile.item.manual_entry_why':
+    'Asiento contabilizado directo contra la cuenta de control sin documento de CxP detrás. {side, select, none {Cargó y abonó el control por el mismo importe, así que no mueve la diferencia; aun así alguien tocó el pasivo de proveedores a mano.} credit {Abonó {amount} al control —subió el pasivo del mayor— sin que ningún gasto lo respalde en el subdiario, de modo que resta {amount} a la diferencia.} other {Cargó {amount} al control —bajó el pasivo del mayor— sin que ningún pago lo respalde en el subdiario, de modo que suma {amount} a la diferencia.}} Lo creó {creator}.{described, select, yes { Descripción: «{description}».} other {}}',
+  'ap.reconcile.item.bill_without_entry':
+    '{named, select, no {proveedor sin nombre} other {{vendor}}} · saldo {amount} · asiento «{entry, select, none {sin asiento} other {{status}}}»',
+  'ap.reconcile.item.bill_without_entry_why':
+    'El gasto debe {amount} a {named, select, no {proveedor sin nombre} other {{vendor}}} y el subdiario lo cuenta, pero el mayor no: su asiento está «{entry, select, none {sin asiento} other {{status}}}». Mientras no se contabilice dentro del corte, el subdiario va {amount} por encima del control. El pasivo existe y la contabilidad no lo reconoce: se corrige aprobando el gasto, no ajustando el mayor.',
+  'ap.reconcile.item.entry_without_bill':
+    '{named, select, no {proveedor sin nombre} other {{vendor}}} · gasto en «{status}» · asiento {entry} vivo por {amount}',
+  'ap.reconcile.item.entry_without_bill_why':
+    'El gasto está en «{status}» y ya no pesa en el subdiario, pero su asiento {entry} ({date}) sigue contabilizado y sin reversar, dejando {amount} vivos en la cuenta de control a favor de {named, select, no {proveedor sin nombre} other {{vendor}}}. Ningún pago contabilizado lo liquidó. El mayor sigue reconociendo un pasivo que el subdiario dio por muerto: se corrige reversando el asiento (NIF B-1), nunca borrándolo.',
+  'ap.reconcile.item.residue_reference': 'sin explicar',
+  'ap.reconcile.item.residue': 'diferencia que ninguna sonda sabe atribuir',
+  'ap.reconcile.item.residue_why':
+    'Lo que ninguna de las sondas sabe atribuir: {amount}. Los sospechosos habituales son un pago corto cuya condonación no se guarda por gasto, un asiento de CxP con líneas repartidas entre varias cuentas de control, o un movimiento al 2110 desde un flujo cuyo origen todavía no está en la lista de orígenes de CxP. Es el número que hay que perseguir a mano: el instrumento ya dijo todo lo que sabe.',
+  // ---- MNE-001-733 (#1369): what the opening says of the open vendor bills, opening-bills.ts ----
+  'migration.opening.payable_no_role':
+    'Las facturas de proveedores entran al auxiliar, pero ninguna cuenta tiene el rol "cxp": \'ap reconcile\' no tiene contra qué compararlas y un pago no sabe qué cuenta cargar. Fíjalo con: mnemosine account role set cxp {account}',
+  'migration.opening.payable_outside_role':
+    'Los documentos de "{account}" entran como renglones de la apertura, NO como facturas de proveedor: el rol "cxp" apunta a "{roleAccount}", la única cuenta que los pagos cargan y que \'ap reconcile\' concilia. Si "{account}" es la cuenta de proveedores, apunta el rol ahí (mnemosine account role set cxp {account}) antes de cargar.',
+  'migration.opening.payable_in_favor':
+    '"{document}" de {counterparty} trae {amount}: un saldo a favor frente al proveedor (un anticipo, una nota de crédito) no es una factura por pagar, y dejarlo fuera del auxiliar descuadra \'ap reconcile\' por ese importe. Nétalo contra las facturas abiertas del mismo proveedor en el origen.',
+  'migration.opening.payable_rate_unreadable':
+    '"{document}" trae ivaRate "{rate}". Se espera la TasaOCuota del CFDI (0.16, 0.08, 0) o "exento".',
+  'migration.opening.payable_rate_missing':
+    '"{document}" de {counterparty} no dice su tasa de IVA (ivaRate). El IVA de una compra no pagada se acredita al pagarla (LIVA art. 5 fr. III) y la DIOT lo declara por tasa: sin ella, el pago no libera el IVA pendiente y la DIOT del mes se detiene. Agrega ivaRate (0.16, 0.08, 0 o "exento"), o decide otra cosa en la política opening_payable_iva.',
+  'migration.opening.payable_number_taken':
+    'La factura "{document}" de {vendor}{by, select, uuid { (UUID {uuid})} other {}} ya está registrada en esta entidad: cargarla otra vez contaría dos veces el mismo pasivo. Quítala del auxiliar o corrige el folio.',
+  'migration.opening.payable_rate_assumed':
+    '{count} documento(s) de proveedores sin ivaRate entran a tasa 0 % (opening_payable_iva = assume_zero_rate): su pago no libera IVA pendiente y la DIOT los declara al 0 %: {documents}.',
+  'migration.opening.payable_iva_not_parked':
+    'Las facturas de proveedores traen {tax} de IVA pendiente de acreditar y {role, select, none {ninguna cuenta tiene el rol "iva_pendiente_acreditar"} other {la apertura sólo pone {parked} en "{account}", la cuenta con el rol "iva_pendiente_acreditar"}}. Cada pago liberaría IVA que el mayor nunca aparcó. Apunta el rol a la cuenta de IVA pendiente de la balanza (mnemosine account role set iva_pendiente_acreditar <cuenta>) o corrige la tasa de los documentos. Un documento cuyo IVA ya acreditó el sistema anterior dice "ivaPending": false: conserva su tasa, y no se aparca ni se libera nada por él.',
+  'migration.opening.payable_changed':
+    'La factura {invoice} de {vendor} cambió mientras se cargaba la apertura; no se escribió nada.',
+  'migration.opening.payable_orphan_changed':
+    'Una factura de la apertura reversada cambió mientras se cargaba la apertura; no se escribió nada.',
+  // ---- MNE-001-733 (#1369): the export of one tenant (`backup export`) ----
+  'error.VALIDATION_ERROR.tenant_export.child_policy_unreadable':
+    'No se pudo leer de qué padre cuelga "{table}": su política tenant_isolation_child dice «{policy}» y no encaja con el patrón que rls-policies.sql genera. Antes que exportar esa tabla sin acotarla —o dejarla fuera sin decirlo— se detiene aquí.',
+  'error.VALIDATION_ERROR.tenant_export.table_not_listed':
+    'La base acota {count} tabla(s) que esta exportación no enumera: {tables}. Un archivo al que le faltan tablas acotadas parece completo y no lo está. Revisa src/database/rls-policies.sql contra la enumeración de src/services/backup/exportacion-inquilino.ts antes de volver a exportar.',
+  'error.VALIDATION_ERROR.tenant_export.user_columns_changed':
+    '`users` ya no tiene las columnas que esta exportación sabe redactar{added, select, yes { (nuevas: {new_columns})} other {}}{removed, select, yes { (desaparecidas: {missing_columns})} other {}}. Decide si cada columna nueva es secreto ANTES de que salga en un archivo: actualiza COLUMNAS_DE_USERS y, si toca, la lista de redacción en src/services/backup/exportacion-inquilino.ts.',
+  'error.VALIDATION_ERROR.tenant_export.name_not_exportable': 'Nombre de objeto no exportable: "{name}".',
+  'error.VALIDATION_ERROR.tenant_export.role_unreadable': 'No se pudo leer el rol de conexión.',
+  'error.VALIDATION_ERROR.tenant_export.role_not_assumed':
+    'El rol de conexión "{role}" ignora row level security (superusuario o BYPASSRLS) y no se pudo asumir "{reader}" para bajar de privilegio: {reason}\nEse rol lo crea scripts/provision-roles.sql. Exportar un inquilino con un rol que ve todas las filas produciría un archivo con datos de otros despachos y un manifiesto que dice que no — exactamente el defecto que esta exportación existe para cerrar.',
+  'error.VALIDATION_ERROR.tenant_export.reader_bypasses':
+    'El rol "{role}" también ignora row level security. Quien recorta las filas de esta exportación es la política tenant_isolation, y para un rol con BYPASSRLS esa política no existe. Nombra un rol NOBYPASSRLS (mnemosine_app) o no exportes.',
+  'error.VALIDATION_ERROR.tenant_export.write_failed':
+    'No se pudo escribir la exportación: {reason}. El archivo a medias se borra.',
+  'error.VALIDATION_ERROR.tenant_export.tenant_missing': 'Una exportación por inquilino necesita el id del inquilino.',
+  'error.VALIDATION_ERROR.tenant_export.tenant_unknown':
+    'No existe el inquilino {tenant}. Una exportación de un inquilino que no existe no es un archivo vacío: es un archivo que no se sabe de quién es.',
+  'error.VALIDATION_ERROR.tenant_export.entity_unknown': 'El inquilino {tenant} no tiene ninguna entidad {entity}.',
+  // ---- end of MNE-001-733 (accruals, ap, backup) ----
+
   // ---- MNE-001-988 · sales tax paid on a purchase is cost of the bill's lines; see en.ts ----
   'error.PURCHASE_TAX_WITHOUT_BASE':
     '{document} trae {tax} de impuesto y sus renglones suman cero o menos. No se registró nada: el impuesto sobre ventas de una compra es costo de sus renglones, repartido por su importe, así que dale a la factura los renglones que paga.',
@@ -500,6 +772,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'El archivo OFX está cortado: termina con <{tag}> todavía abierto. Un pedazo de estado de cuenta entraría con el saldo completo del banco y sólo parte de sus movimientos, así que no se leyó nada: descárgalo otra vez.',
   'error.VALIDATION_ERROR.bank_ofx.credit_card':
     'El archivo es un estado de tarjeta de crédito (<CCSTMTRS>) y esta cuenta es {type}: el estado de una tarjeta es una deuda y sólo entra a una cuenta de tipo credit-card, donde su saldo se lee como lo que se debe. No se importó nada.',
+  'error.VALIDATION_ERROR.bank_statement.not_card_statement':
+    'El archivo es un estado de cuenta bancaria {format, select, ofx {OFX (<STMTRS>)} qfx {QFX (<STMTRS>)} csv {CSV} camt053 {camt.053} mt940 {MT940} other {{format}}}, no un estado de tarjeta de crédito, y «{account}» es una cuenta de tipo credit-card: sus líneas están escritas como dinero que se tiene, y en una tarjeta entrarían con el signo de un activo, una compra bajando la deuda que sube. Sólo entra a una cuenta credit-card un estado que se declara de tarjeta, un <CCSTMTRS> de OFX o QFX. No se importó nada.',
   'error.VALIDATION_ERROR.bank_ofx.no_statement':
     'El archivo es OFX pero no trae estado de cuenta bancaria (<STMTRS>){code, select, none {.} other {: el banco respondió con el estado {code}{message, select, none {} other { ({message})}}.}}',
   // MNE-001-1155 · the bank's correction (CORRECTACTION) of a movement already reconciled; see en.ts
@@ -657,6 +931,457 @@ export const ES: Record<keyof typeof EN, string> = {
   'bank.reconciliation.finding.bank_line_unexplained':
     '{count} movimiento(s) del extracto sin cotejo y sin partida que los explique. Qué hacer con ellos lo decide la política `linea_banco_sin_partida_al_cierre`.',
   // ---- end of MNE-001-858 ----
+  // ---- MNE-001-826 · I9 by folder, part 2d: the reconciliation session, reconciliation-service.ts in src/services/banking; see en.ts ----
+  'error.VALIDATION_ERROR.bank_session.needs_one_entity':
+    'Esta operación escribe sobre una entidad concreta y el alcance recibido es de inquilino. `--all-entities` sólo existe para la vista de despacho de `bank reconciliation list`.',
+  'error.VALIDATION_ERROR.bank_session.amount_unreadable': 'Importe ilegible en {field}: "{value}".',
+  'error.VALIDATION_ERROR.bank_session.amount_not_finite': 'Importe no finito en {field}: "{value}".',
+  'error.VALIDATION_ERROR.bank_session.date_unreadable': 'Fecha ilegible en {field}: "{value}". Se espera YYYY-MM-DD.',
+  'error.VALIDATION_ERROR.bank_session.period_unreadable':
+    'Periodo ilegible: "{period}". Se espera YYYY-MM (por ejemplo 2026-08).',
+  'error.VALIDATION_ERROR.bank_session.period_month_out_of_range':
+    'Periodo ilegible: "{period}". El mes tiene que estar entre 01 y 12.',
+  'error.VALIDATION_ERROR.bank_session.period_given_twice':
+    '`--period` y `--since/--until` dicen lo mismo de dos maneras: da una sola, o el rango que se use quedará a merced del orden en que se leyeron.',
+  'error.VALIDATION_ERROR.bank_session.period_missing':
+    'Falta el periodo de la sesión: da `--period YYYY-MM`, o `--since` y `--until` juntas.',
+  'error.VALIDATION_ERROR.bank_session.period_ends_before_start': 'El periodo termina ({until}) antes de empezar ({since}).',
+  'error.VALIDATION_ERROR.bank_session.account_archived':
+    'La cuenta {account} está archivada: no se abren sesiones de conciliación nuevas sobre ella.',
+  'bank.reconciliation.open.petty_cash':
+    'Es una caja chica: se concilia contra ARQUEO, no contra extracto. La sesión se abre igual porque la maquinaria sirve, pero el saldo del "banco" será el que alguien contó.',
+  'bank.reconciliation.open.gl_outside_entity':
+    'La cuenta de mayor {account} no pertenece al catálogo de esta entidad: el saldo de libros NO se podrá observar y la sesión no podrá cerrarse hasta que `bank account set` corrija el mapeo.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.overlap':
+    'La cuenta {account} ya tiene la sesión {session} ({start} → {end}, {status}) traslapada con {since} → {until}. Dos sesiones sobre las mismas fechas explican el mismo movimiento dos veces, cada una en un cierre distinto.',
+  'error.VALIDATION_ERROR.bank_session.no_statement':
+    'No hay ningún estado de cuenta importado para {account} entre {since} y {until}. La sesión saldría con el saldo inicial en cero —que es el defecto que este tramo vino a quitar—, así que no se abre: importa el extracto con `bank statement import` y vuelve.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.statements_not_contiguous':
+    'Los estados de cuenta del periodo no son contiguos: el {statement} termina el {end} y el siguiente empieza el {start}, no el {expected}. Tomar el saldo inicial del primero y el final del último ignoraría en silencio los movimientos del extracto que falta.',
+  'error.VALIDATION_ERROR.bank_session.statement_other_currency':
+    'El extracto {statement} está en {currency} y la cuenta {account} en {accountCurrency}: no se concilian dos monedas.',
+  'error.VALIDATION_ERROR.bank_session.closing_balance_differs':
+    'El saldo final que afirmas ({declared}) no es el que declara el extracto {statement} ({closing}). Uno de los dos está mal, y conciliar contra el equivocado produciría un cuadre falso.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.opening_drift':
+    'El extracto abre con {opening} y la sesión anterior {session} cerró afirmando {closing}: difieren en {difference}. Uno de los dos números es falso, y cuál no lo puede decidir el programa: revisa el extracto anterior antes de abrir este mes.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.gap':
+    'La sesión anterior {session} termina el {end} y ésta empezaría el {start}, no el {expected}. Un tramo sin conciliar entre dos conciliados es dinero que nadie miró, y el tablero de cierre no lo distingue de un mes verificado.',
+  'bank.reconciliation.open.first_session':
+    'Es la primera sesión de esta cuenta: no hay cierre anterior contra el que aseverar la continuidad del saldo inicial. El saldo sale del extracto, y sólo de él.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.baseline_not_first':
+    'La cuenta {account} ya tiene la sesión {session} antes de este periodo: la línea base se declara sólo la primera sesión de una cuenta. Las siguientes parten del cierre de la anterior.',
+  'error.VALIDATION_ERROR.bank_session.baseline_not_before_period':
+    'La línea base ({date}) tiene que ser antes del periodo, que empieza el {start}: afirma lo que ya estaba conciliado cuando el periodo empezó.',
+  'error.VALIDATION_ERROR.bank_session.baseline_no_books':
+    'La cuenta de mayor de {account} no pertenece al catálogo de esta entidad: no hay libros contra los que aseverar la línea base. Corrige el mapeo con `bank account set`.',
+  'error.VALIDATION_ERROR.bank_session.baseline_differs':
+    'La línea base afirma {baseline} al {date} y los libros dicen {books}: difieren en {difference} (libros − línea base). No se abre: con esa línea base la historia que no cuadra quedaría escondida en vez de explicada.',
+  'bank.reconciliation.open.baseline_vs_statement':
+    'El extracto abre con {opening} y la línea base es {baseline}: difieren en {difference}. Esa diferencia quedará en la variación hasta que se explique.',
+  'error.VALIDATION_ERROR.bank_session.several_in_progress':
+    'Esa cuenta tiene más de una sesión en curso: nombra cuál con `bank reconciliation status <session>`.',
+  'error.VALIDATION_ERROR.bank_session.tolerance_not_allowed':
+    'La política `conciliacion_tolerancia` de este despacho está en "{policy}": la conciliación cierra con variación EXACTAMENTE cero y `--tolerance` no la afloja. Si el criterio tiene que cambiar, cámbialo donde vive: `mnemosine pending reopen conciliacion_tolerancia` (si ya estaba definida) y luego `mnemosine pending define conciliacion_tolerancia`.',
+  'error.VALIDATION_ERROR.bank_session.tolerance_negative': 'Tolerancia ilegible: "{value}". Se espera un importe no negativo.',
+  'error.VALIDATION_ERROR.bank_session.tolerance_over_ceiling':
+    'La tolerancia que pides ({value}) pasa del techo irrompible de {ceiling} que este programa admite para `--tolerance`. Ese techo no es configuración y no hay bandera que lo suba: por encima de él una diferencia deja de ser polvo de redondeo y es un HALLAZGO, y un hallazgo se arrastra como partida conciliatoria con responsable y fecha esperada —que es lo que la política "tolerancia_con_residual" promete— en vez de cerrarse llamándolo tolerancia.',
+  'error.VALIDATION_ERROR.bank_session.which_session':
+    'Di qué sesión: `bank reconciliation status <session>`, o `--account` para la que esté en curso.',
+  'bank.reconciliation.finding.statement_drift':
+    'El extracto {statement} cierra hoy en {balance} y la sesión se abrió afirmando {stated}. La aritmética de abajo usa el documento, que es la evidencia; la diferencia hay que explicarla antes de cerrar.',
+  'bank.reconciliation.finding.unexplained_as_item':
+    '{finding} Con "partida_conciliatoria" no hace falta que nadie diga qué son: `bank reconciliation run` las levanta y las tipifica por su signo. Lo que sí hace falta después es fecharlas y asignarles responsable, y eso no lo puede inventar el programa.',
+  'bank.reconciliation.finding.unexplained_to_suspense':
+    '{finding} La política de este despacho es "suspenso", y llevar una línea a una cuenta puente exige CONTABILIZAR, que es F05d (`bank reconciliation post`). Mientras tanto no se cierra: parkear la diferencia sin asiento la escondería detrás de un saldo sin dejar rastro.',
+  'error.VALIDATION_ERROR.bank_session.account_needs_entity':
+    '`--account` resuelve un nombre dentro de UNA entidad y el alcance es de inquilino: dos entidades pueden llamar igual a su cuenta operativa. Usa el identificador, o quita `--all-entities`.',
+  'error.VALIDATION_ERROR.bank_session.status_unknown': 'Estado desconocido: "{value}". Los admitidos son: {known}.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.already_closed':
+    'La sesión {session} ya está en \'{status}\': cerrarla otra vez escribiría un resumen distinto encima de una aseveración ya hecha. Para rehacerla hace falta reabrirla, que deja constancia del delta.',
+  'error.VALIDATION_ERROR.bank_session.blocked':
+    'La sesión {session} no cierra. Banco ajustado {bank, select, none {sin observar} other {{bank}}} contra libros ajustado {books, select, none {sin observar} other {{books}}}; variación {variance, select, none {NO CALCULADA (no es cero: es que falta un lado)} other {{variance}}}.\n  · {blockers}\nMarcarla "balanced" con esto abierto le diría al tablero de cierre que el efectivo de esta cuenta está verificado contra el banco.',
+  'bank.reconciliation.finding.line': '[{code}] {finding}',
+  'error.VALIDATION_ERROR.bank_session.variance_over_tolerance':
+    'La sesión {session} no cierra: la variación es {variance, select, none {NO CALCULADA} other {{variance}}} y la tolerancia vigente es {tolerance}.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.close_race':
+    'La sesión {session} cambió de estado mientras se cerraba: el cierre no escribió ninguna fila. Vuelve a mirarla con `bank reconciliation status` antes de reintentar.',
+  'error.VALIDATION_ERROR.bank_session.reader_missing':
+    'Para importar un extracto hace falta el lector de formatos: `run` no lo elige por su cuenta, lo recibe, igual que `bank statement import`.',
+  'bank.reconciliation.run.imported':
+    'Importado {file}: {added} línea(s) nuevas, {duplicated} no entraron por id nativo repetido, {overlaps} traslapadas con otro estado ({policy}). Cierre declarado {closing}.',
+  'bank.reconciliation.run.statement_taken': 'Se toma el extracto ya importado ({count} documento(s), cierre {closing}).',
+  'bank.reconciliation.run.no_statement':
+    'No hay extracto importado entre {since} y {until}. Da `--file` o corre `bank statement import` antes: sin documento no hay saldo de banco que conciliar.',
+  'bank.reconciliation.run.missing.statement': 'Importar el estado de cuenta del periodo.',
+  'bank.reconciliation.run.matched':
+    '{applied} cotejo(s) aplicados de {evaluated} movimiento(s) evaluados; {skipped} omitido(s){limit, select, reached {. La corrida alcanzó su tope: quedan movimientos sin evaluar.} other {.}}',
+  'bank.reconciliation.run.missing.match_again':
+    'Volver a correr el cotejo: la corrida alcanzó su tope y quedaron movimientos sin evaluar.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.needs_resume':
+    'La cuenta {account} ya tiene la sesión {session} para {since} → {until}. Usa `--resume` para continuar donde se detuvo; abrir otra explicaría el mismo movimiento dos veces.',
+  'bank.reconciliation.run.resumed': 'Se reanuda la sesión {session}.',
+  'bank.reconciliation.run.rehearsed':
+    'Ensayo: la sesión abriría con saldo inicial {opening} y cierre de banco {closing}. Los pasos siguientes necesitan una sesión real.',
+  'bank.reconciliation.run.missing.real_run': 'Repetir sin `--dry-run` para clasificar partidas y ver el estado.',
+  'bank.reconciliation.run.opened':
+    'Sesión {session} abierta: saldo inicial {opening}, cierre de banco {closing}, extracto {statement}.{warned, select, yes { Avisos: {warnings}} other {}}',
+  'bank.reconciliation.run.items_raised':
+    '{count} partida(s) levantadas ({bankSide} que corrigen el saldo del banco, {bookSide} el de libros); {undated} nacen sin fecha esperada, que es lo que una persona tiene que poner.{limit, select, reached { La pasada alcanzó su tope: quedan candidatos sin levantar.} other {}}',
+  'bank.reconciliation.run.missing.classify_again':
+    'Volver a clasificar: la pasada alcanzó su tope y quedaron candidatos sin levantar.',
+  'bank.reconciliation.run.ready':
+    'Variación {variance, select, none {sin calcular} other {{variance}}}: la sesión está lista para `bank reconciliation close`.',
+  'bank.reconciliation.run.open_findings':
+    'Variación {variance, select, none {SIN CALCULAR} other {{variance}}} con {count} reparo(s) abiertos.',
+  'bank.reconciliation.run.missing.close': 'Cerrar con `bank reconciliation close`, que es un acto de una persona.',
+  'bank.reconciliation.run.missing.approve_and_post':
+    'Después de cerrar: `bank reconciliation approve` (el aprobador no puede ser el preparador) y `bank reconciliation post`. `run` no hace ninguna de las dos.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_in_progress':
+    'La sesión {session} está en curso: no se firma lo que todavía no cuadra. Ciérrala con `bank reconciliation close`, que es donde se hace la aritmética.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.already_signed':
+    'La sesión {session} ya está en \'{status}\': volver a firmarla escribiría otro hash encima del primero, y «¿esto es lo que se aprobó?» dejaría de tener una sola respuesta.',
+  'error.FORBIDDEN.bank_session.maker_checker':
+    'La sesión {session} la cerró {user}, que es quien intenta aprobarla, y la política de segregación de funciones de este despacho está en "exigir": quien hace la conciliación no la firma. Que la apruebe otro usuario, o cambia el criterio donde vive, con `mnemosine pending reopen segregacion_de_funciones` (si ya estaba definida) y luego `mnemosine pending define segregacion_de_funciones`.',
+  'bank.reconciliation.approve.same_person':
+    'SoD: quien aprueba la conciliación es quien la cerró (política en alertar). La coincidencia queda en la bitácora.',
+  'error.FORBIDDEN.bank_session.preparer_unknown':
+    'La sesión {session} no registra quién la cerró, así que no se puede comprobar que el aprobador sea otro, y la política de segregación de funciones está en "exigir". Un control que no se puede ejercer no se da por cumplido.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_drift':
+    'La sesión {session} no se firma: el extracto cambió después de cerrarla.\n  · {findings}\nUna firma sobre un documento que ya no es el que se concilió no prueba nada.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_not_observed':
+    'La sesión {session} cerró con variación {variance} y hoy la variación NO SE PUEDE CALCULAR: uno de los dos lados dejó de observarse (banco {bank, select, none {sin observar} other {{bank}}}, libros {books, select, none {sin observar} other {{books}}}). No se firma lo que no se puede volver a restar.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_books_moved':
+    'La sesión {session} se cerró afirmando una variación de {closed} y hoy la aritmética da {today}: los libros se movieron entre el cierre y la firma. Firmar ahora sería firmar una aseveración que ya es falsa. Revisa qué se posteó contra la cuenta de mayor del banco dentro del periodo antes de aprobar.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.sign_race':
+    'La sesión {session} cambió de estado mientras se firmaba: la firma no escribió ninguna fila. Vuelve a mirarla con `bank reconciliation status` antes de reintentar.',
+  'error.VALIDATION_ERROR.bank_session.reopen_needs_reason':
+    'Reabrir una conciliación aprobada retira una firma: el motivo (`--reason`) es obligatorio.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.reopen_not_signed':
+    'La sesión {session} está en \'{status}\', no en \'approved\' ni en \'posted\': reabrir es sólo para una conciliación firmada. {status, select, in_progress {Ya es editable.} other {Una sesión cuadrada sin firmar todavía no tiene una firma que retirar.}}',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.reopen_period_locked':
+    'El periodo "{period}" está \'locked\': su información ya salió del sistema y no se reabre, así que su conciliación tampoco. La corrección va en el periodo abierto más próximo.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.reopen_period_closed':
+    'La sesión {session} cubre {start} → {end} y el periodo "{period}" está en \'{status}\': su cierre leyó esta conciliación como la evidencia de que la cuenta se verificó contra el banco. Reabre primero el periodo con `mnemosine period reopen "{period}"{force} --reason …`.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.reopen_race':
+    'La sesión {session} cambió de estado mientras se reabría: la reapertura no escribió ninguna fila. Vuelve a mirarla con `bank reconciliation status` antes de reintentar.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.post_unsigned':
+    'La sesión {session} está cuadrada pero SIN FIRMAR. Contabilizar mueve el mayor, y eso va detrás de una firma: `bank reconciliation approve` primero.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.post_not_approved':
+    'La sesión {session} está en \'{status}\': sólo se contabiliza una sesión aprobada.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.adjustment_adopt_race':
+    'El ajuste {adjustment} cambió mientras se adoptaba su asiento: la escritura tocó {rows} filas en vez de una. Nada se confirma.',
+  'error.VALIDATION_ERROR.bank_session.adjustment_without_draft':
+    'El ajuste {adjustment} ({type}, {amount}) no tiene borrador del que sacar el asiento. La sesión no se contabiliza a medias: recréalo con `bank adjustment create` o bórralo antes de aprobar.',
+  'error.VALIDATION_ERROR.bank_session.adjustment_draft_rejected':
+    'El borrador {draft} del ajuste {adjustment} ({type}, {amount}) fue RECHAZADO en `mnemosine review`, y la sesión se firmó contándolo. Una de las dos decisiones está equivocada y el programa no puede elegir cuál: revisa la sesión antes de contabilizarla.',
+  'error.VALIDATION_ERROR.bank_session.adjustment_draft_not_pending':
+    'El borrador {draft} del ajuste {adjustment} está en "{status, select, none {sin estado} other {{status}}}" y no trae asiento: no hay de dónde contabilizarlo.',
+  'error.VALIDATION_ERROR.bank_session.adjustment_entry_invalid':
+    'El asiento del ajuste {adjustment} ({type}, {amount}) no se puede contabilizar: {errors}.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.adjustment_post_race':
+    'El ajuste {adjustment} cambió mientras se contabilizaba: la escritura tocó {rows} filas en vez de una. Nada se confirma.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.draft_post_race':
+    'El borrador {draft} cambió de estado mientras se contabilizaba: la escritura tocó {rows} filas en vez de una. Nada se confirma.',
+  'error.VALIDATION_ERROR.bank_session.adjustments_vs_entries':
+    'Los ajustes de la sesión {session} suman {adjustments} sobre la cuenta de banco y los asientos que se acaban de contabilizar mueven {entries} contra su cuenta de mayor. Las dos cifras describen el mismo hecho: si no coinciden, el asiento no dice lo que el ajuste decía, y no se sella nada.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.post_race':
+    'La sesión {session} cambió de estado mientras se contabilizaba: nada se escribió. Vuelve a mirarla con `bank reconciliation status` antes de reintentar.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.draft_reissue_race':
+    'El borrador {draft} del ajuste {adjustment} no pudo volver a emitirse: la escritura tocó {rows} filas en vez de una. Nada se confirma.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_session.adjustment_reverse_race':
+    'El ajuste {adjustment} cambió mientras se revertía su asiento: la escritura tocó {rows} filas en vez de una. Nada se confirma.',
+  // ---- end of MNE-001-826 ----
+  // ---- MNE-001-827 · I9 by folder, part 2e: bank fees, interest and check cashing, treasury-posting.ts in src/services/banking; see en.ts ----
+  'error.VALIDATION_ERROR.bank_treasury.finer_than_minor_unit':
+    '{amount} es más fino que la unidad mínima de la moneda ({decimals} decimales). No se redondea para que quepa: corrige el importe.',
+  'bank.treasury.skipped.finer_than_minor_unit':
+    'el movimiento trae una fracción de la unidad mínima de la moneda ({decimals} decimales), que ningún extracto lleva y el mayor no contabiliza: corrige el importe importado',
+  'error.VALIDATION_ERROR.bank_treasury.amount_unreadable':
+    'Importe ilegible en {field, select, fee {el importe de la comisión} fee_vat {el IVA de la comisión} interest {el interés recibido} withholding {la retención de ISR} vat_rate {IVA} isr_rate {retención de ISR} movement {el movimiento {id}} other {{field}}}: "{value}".',
+  'error.VALIDATION_ERROR.bank_treasury.amount_not_finite':
+    'Importe no finito en {field, select, fee {el importe de la comisión} fee_vat {el IVA de la comisión} interest {el interés recibido} withholding {la retención de ISR} vat_rate {IVA} isr_rate {retención de ISR} movement {el movimiento {id}} other {{field}}}: "{value}".',
+  'error.VALIDATION_ERROR.bank_treasury.rate_out_of_range':
+    'La tasa de {rate, select, vat_rate {IVA} other {retención de ISR}} tiene que ir entre 0 y 1 (0.16 para el 16%); llegó "{value}".',
+  'error.VALIDATION_ERROR.bank_treasury.fee_not_positive_magnitude':
+    'Una comisión bancaria tiene que ser un importe positivo; llegó {amount}. El signo del extracto se quita antes de llamar aquí: lo que se desglosa es la magnitud.',
+  'error.VALIDATION_ERROR.bank_treasury.fee_not_positive':
+    'Una comisión bancaria tiene que ser un importe positivo; llegó {amount}.',
+  'error.VALIDATION_ERROR.bank_treasury.fee_vat_negative': 'El IVA de una comisión no puede ser negativo; llegó {amount}.',
+  'error.VALIDATION_ERROR.bank_treasury.fee_vat_over_total':
+    'El IVA declarado ({vat}) es mayor que el cargo entero ({total}). No se ajusta por su cuenta: revisa si se capturó la base donde iba el impuesto.',
+  'error.VALIDATION_ERROR.bank_treasury.interest_not_positive_credit':
+    'Un interés ganado tiene que ser un importe positivo; llegó {amount}. Un abono que no entra a la cuenta no es un interés.',
+  'error.VALIDATION_ERROR.bank_treasury.interest_not_positive':
+    'Un interés ganado tiene que ser un importe positivo; llegó {amount}.',
+  'error.VALIDATION_ERROR.bank_treasury.withholding_negative':
+    'La retención de ISR no puede ser negativa; llegó {amount}. Es un impuesto que el banco retiene, no uno que devuelve.',
+  'error.VALIDATION_ERROR.bank_treasury.role_unmapped':
+    'No hay cuenta mapeada al rol "{role}" en esta entidad, y no se elige una parecida: apúntala con `mnemosine account role set {role} <cuenta>` o siembra la capa semántica con `mnemosine init --section identity`.',
+  'error.VALIDATION_ERROR.bank_treasury.gl_outside_entity':
+    'La cuenta bancaria "{account}" apunta a una cuenta de mayor que no pertenece al catálogo de esta entidad. No se postea contra ella: átala a una cuenta propia con `mnemosine bank account edit`.',
+  'error.VALIDATION_ERROR.bank_treasury.other_currency':
+    'La cuenta "{account}" lleva {currency} y la entidad contabiliza en {functional}. Aquí no se convierte: un importe posteado sin tipo de cambio cuadra igual y deja el mayor equivocado por la diferencia entera.',
+  'error.VALIDATION_ERROR.bank_treasury.credit_card':
+    '"{account}" es una tarjeta de crédito, y su cuenta de mayor es un pasivo: sus cargos no salen de un activo y su interés es interés PAGADO, no un producto financiero. Estos dos verbos son para cuentas de depósito.',
+  'error.VALIDATION_ERROR.bank_treasury.max_amount_not_positive':
+    'El tope --max-amount tiene que ser positivo; llegó "{value}".',
+  'bank.treasury.period.none': 'no hay periodo fiscal que contenga el {date}',
+  'bank.treasury.period.in_status': 'el periodo {period} está en \'{status}\'',
+  'bank.treasury.skipped.fee_brings_money_in':
+    'el movimiento está clasificado como comisión pero METE dinero en la cuenta ({amount}): una devolución de comisión no es un gasto y no se contabiliza aquí con el signo volteado',
+  'bank.treasury.skipped.fee_already_posted': 'ya la contabilizó la póliza {entry}',
+  'bank.treasury.skipped.over_max_amount': 'pasa del tope de {limit} y quiere ojos humanos',
+  'bank.treasury.skipped.period_closed': '{reason}; no se postea a la fuerza',
+  'bank.treasury.skipped.interest_takes_money_out':
+    'el movimiento está clasificado como interés pero SACA dinero de la cuenta ({amount}): un interés pagado es un costo financiero y no un producto, y no se abona a 4310',
+  'bank.treasury.skipped.interest_already_posted': 'ya lo contabilizó la póliza {entry}',
+  'error.VALIDATION_ERROR.bank_treasury.as_of_unreadable': 'Fecha ilegible en --as-of: "{value}". Se espera YYYY-MM-DD.',
+  'error.VALIDATION_ERROR.bank_treasury.payment_not_a_cheque':
+    'El pago {payment} se hizo por "{method}", no con cheque. El cobro del cheque es un hecho que sólo existe cuando hay cheque: en una transferencia el pago se entiende efectuado el día que salió el dinero.',
+  'error.VALIDATION_ERROR.bank_treasury.payment_not_standing':
+    'El pago {payment} está en \'{status}\': un cheque anulado o fallido que el banco cobra es un incidente, no una conciliación. Resuelve el pago antes de registrar el cobro.',
+  'error.VALIDATION_ERROR.bank_treasury.cheque_already_cashed':
+    'El cheque del pago {payment} ya consta cobrado el {date} contra el movimiento {transaction}. Un cheque se cobra una vez.',
+  'error.VALIDATION_ERROR.bank_treasury.as_of_differs':
+    '--as-of dice {asOf} y el banco fecha el cobro el {cashedOn}. La fecha del cobro la pone el movimiento, no la declaración: si el {asOf} es el día correcto, el movimiento elegido no es el que pagó este cheque.',
+  'error.VALIDATION_ERROR.bank_treasury.cashed_before_issue':
+    'El movimiento {transaction} es del {cashedOn} y el cheque se expidió el {issued}: un cheque no se cobra antes de existir.',
+  'error.VALIDATION_ERROR.bank_treasury.cashing_period_closed':
+    'El cobro es del {cashedOn} y {reason}. La reclasificación de IVA de un cheque PERTENECE al mes del cobro —bajo la LIVA el pago se entiende efectuado al cobrarse—, así que no se postea con otra fecha: reabre el periodo con `mnemosine close --reopen` o deja constancia del cobro cuando se pueda contabilizar.',
+  'bank.check.reconcile.note.nothing_period_closed':
+    'No había IVA que reclasificar, así que el cobro se registra sin asiento; {reason}, y con IVA que mover esto se habría rechazado en vez de postearse con otra fecha.',
+  'bank.check.reconcile.note.already_credited':
+    'El asiento del pago ya lo acreditó en la fecha del cheque ({issued}), así que el cobro se registra y no acredita ese IVA otra vez. Si el cobro cae en otro mes, la declaración del mes de la firma puede necesitar complementaria.',
+  'bank.check.reconcile.note.nothing_parked':
+    'No quedaba IVA aparcado en 1135 para este pago, así que no hay nada que reclasificar. Casi siempre significa que los gastos que pagó eran PUE —su IVA ya era acreditable desde la factura— o que el pago sigue a cuenta, sin aplicar a ningún gasto.',
+  'bank.check.reconcile.note.not_cash_basis':
+    'La entidad no contabiliza el IVA por flujo de efectivo (no es mexicana), así que el cobro del cheque se registra pero no reclasifica impuesto ninguno.',
+  'error.VALIDATION_ERROR.bank_treasury.payment_without_account':
+    'El pago {payment} no dice de qué cuenta bancaria salió, así que no hay dónde buscar el cargo. Nombra el movimiento con `--transaction`.',
+  'error.VALIDATION_ERROR.bank_treasury.no_charge':
+    'No hay en "{payment}" ningún cargo sin usar de {amount} a partir del {since} en esa cuenta. O el cheque sigue en circulación, o el banco lo cobró por otro importe: nombra el movimiento con `--transaction`.',
+  'error.VALIDATION_ERROR.bank_treasury.several_charges':
+    'Hay {count} cargos de {amount} que podrían ser este cheque: {charges}. No se elige uno: dos cheques del mismo importe son lo más normal del mundo y atar el pago al equivocado fecha su IVA en el mes equivocado. Nombra el bueno con `--transaction`.',
+  'error.VALIDATION_ERROR.bank_treasury.charge_already_used':
+    'El movimiento {transaction} ya consta como el cobro del cheque del pago {payment}. Un cargo del banco paga un cheque, no dos.',
+  'error.VALIDATION_ERROR.bank_treasury.charge_other_account':
+    'El movimiento {transaction} es de otra cuenta bancaria que la del pago {payment}. Un cheque lo paga el banco contra el que se giró.',
+  'error.VALIDATION_ERROR.bank_treasury.charge_other_currency':
+    'El movimiento {transaction} está en {currency} y el cheque del pago {payment} en {paymentCurrency}. Dos importes iguales en monedas distintas no son el mismo importe, y aquí no se convierte.',
+  'error.VALIDATION_ERROR.bank_treasury.charge_other_amount':
+    'El movimiento {transaction} vale {amount} y el cheque del pago {payment} es de {expected} saliendo de la cuenta. No casan, y aquí no se admite diferencia: un cheque cobrado por otro importe es un incidente, no una conciliación.',
+  // ---- end of MNE-001-827 ----
+  // ---- MNE-001-828 · I9 by folder, part 2f: the statement import and its seven checks, bank-statement-service.ts and statement-checks.ts; see en.ts ----
+  'error.VALIDATION_ERROR.bank_statement.account_ambiguous':
+    '"{name}" nombra más de una cuenta bancaria. Usa el identificador que imprime \'bank account list\'.',
+  'error.VALIDATION_ERROR.bank_statement.date_unreadable':
+    'Fecha ilegible en {field, select, line {línea {at}} value_date {fecha valor de la línea {at}} fitid {FITID {at}} period_start {periodo de inicio} period_end {periodo de fin} period_start_of {periodo de inicio de {at}} period_end_of {periodo de fin de {at}} file_opening {saldo inicial del archivo} file_closing {saldo final del archivo} previous_closing {saldo final del estado anterior} prior_closing {saldo final del anterior} opening {saldo inicial} closing {saldo final} amount {importe} other {{field}}}: "{value}". Se espera YYYY-MM-DD.',
+  'error.VALIDATION_ERROR.bank_statement.amount_unreadable':
+    'Importe ilegible en {field, select, line {línea {at}} value_date {fecha valor de la línea {at}} fitid {FITID {at}} period_start {periodo de inicio} period_end {periodo de fin} period_start_of {periodo de inicio de {at}} period_end_of {periodo de fin de {at}} file_opening {saldo inicial del archivo} file_closing {saldo final del archivo} previous_closing {saldo final del estado anterior} prior_closing {saldo final del anterior} opening {saldo inicial} closing {saldo final} amount {importe} other {{field}}}: "{value}".',
+  'error.VALIDATION_ERROR.bank_statement.format_not_admitted':
+    'El lector devolvió el formato "{format}", que bank_statements.source_format no admite. Admitidos: {admitted}.',
+  'error.VALIDATION_ERROR.bank_statement.no_period':
+    'El archivo no declara periodo y no trae ninguna línea de la que deducirlo: no hay estado de cuenta que guardar.',
+  'bank.import.warning.period_deduced':
+    'el archivo no declara el periodo; se dedujo de las fechas de sus líneas: {start} a {end}',
+  'error.VALIDATION_ERROR.bank_statement.period_ends_before_start': 'El periodo termina el {end}, antes de empezar el {start}.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_statement.closing_balance_differs':
+    'El archivo cierra en {declared} y --closing-balance afirma {asserted}: no se importa nada. Si el archivo tiene razón, quita la bandera; si la tienes tú, el archivo está incompleto.',
+  'bank.import.warning.opening_from_previous':
+    'el archivo no declara saldo inicial; se tomó el final del estado anterior de la cuenta ({opening})',
+  'bank.import.warning.opening_deduced':
+    'el archivo no declara saldo inicial y no hay estado anterior; se dedujo del final menos las líneas ({opening})',
+  'error.VALIDATION_ERROR.bank_statement.no_balances':
+    'El archivo no trae saldo inicial ni final, y la cuenta no tiene un estado anterior del que arrastrar el saldo. Afirma el saldo final con --closing-balance: sin uno de los dos saldos, el estado no sirve para conciliar.',
+  'bank.import.warning.closing_deduced':
+    'el archivo no declara saldo final; se dedujo como inicial + líneas ({closing}), así que la cadena de saldos cuadrará por construcción y no prueba nada',
+  'bank.import.warning.closing_asserted':
+    'el saldo final ({closing}) lo afirma --closing-balance y no el archivo: si la cadena de saldos no cierra, el archivo está incompleto',
+  'bank.import.warning.currency_assumed': 'el archivo no declara moneda; se asumió la de la cuenta ({currency})',
+  'bank.import.warning.petty_cash':
+    'la cuenta es de caja chica: se concilia contra arqueo y no contra extracto, así que este documento no cierra por sí solo',
+  'error.VALIDATION_ERROR.bank_statement.account_archived':
+    'La cuenta {account} está archivada: no admite estados de cuenta nuevos.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_statement.already_imported':
+    'Este archivo ya se importó a {account}: entró el {importedAt} como {file, select, none {archivo sin nombre} other {{file}}} con {lines} línea(s) (estado {statement}). El mismo documento no entra dos veces.',
+  'error.RESOURCE_ALREADY_EXISTS.bank_statement.not_this_account':
+    'El archivo no corresponde a {account} y no se importó: {findings}',
+  'bank.statement.check.line': '{check} — {finding}',
+  'bank.import.warning.lines_skipped':
+    '{count} línea(s) no entraron porque su id nativo del banco ya está en la cuenta: {lines}',
+  'bank.import.warning.line_skipped':
+    'línea {line} ({reference}, ya en {statement, select, none {un movimiento sin estado de cuenta} other {{statement}}})',
+  'error.RESOURCE_ALREADY_EXISTS.bank_statement.overlap_blocked':
+    '{found}. La política `bank_statement_overlap` está en "block": el archivo no se importó. Recorta el archivo a lo que falta, o cambia la política si este despacho importa el traslape y lo resuelve después.',
+  'bank.import.warning.overlap_imported':
+    '{found}. Entraron DOS veces en la cuenta (política `bank_statement_overlap` = "{policy}"){policy, select, mark {; cada una lleva la marca del estado con el que se traslapa} other {}}',
+  'error.RESOURCE_ALREADY_EXISTS.bank_statement.already_imported_race':
+    'Este archivo ya se importó a esa cuenta (sha256 {sha}…). El mismo documento no entra dos veces.',
+  'bank.import.overlap.found':
+    '{count} línea(s) de este archivo ya están en otro estado de cuenta de la cuenta ({files}): {lines}',
+  'bank.import.overlap.line': 'línea {line} · {date} · {amount} · {description} (en {statement})',
+  'bank.statement.check.cadena-de-saldos.too_many_lines':
+    'el estado tiene {lines} líneas y la verificación carga {limit}: cadena-de-saldos y reversos no se corrieron. La aritmética del documento sigue disponible en \'bank statement list\', que la calcula sobre el total dentro del SQL',
+  'bank.statement.check.cadena-de-saldos.lines_missing':
+    'el documento declara {declared} líneas y en la base hay {stored}: {missing} se dedujeron contra otro estado por hash de contenido (periodos traslapados) o no entraron',
+  'bank.statement.check.cadena-de-saldos.does_not_close':
+    'saldo inicial {opening} + {count} líneas por {sum} da {expected}, y el documento declara {closing}: {difference} de diferencia',
+  'bank.statement.check.continuidad.broken':
+    'abre en {opening} y el estado anterior ({previous}, cerrado el {closedOn}) cerró en {previousClosing}: faltan {difference} sin documento que los explique',
+  'bank.statement.check.huecos-y-traslapes.gap':
+    'abre el {start} y la cuenta estaba cubierta sólo hasta el {covered} ({previous}): {days} día(s) sin estado de cuenta',
+  'bank.statement.check.huecos-y-traslapes.overlap':
+    'abre el {start}, dentro del periodo de {previous} que llega al {covered}: {days} día(s) contados dos veces',
+  'bank.statement.check.identidad.not_declared':
+    'no consta qué cuenta declaró el archivo, así que no se puede afirmar que sea la de {account}{last4, select, none {} other { (…{last4})}}: la identidad se comprueba en el import y bank_statements no conserva ese dato',
+  'bank.statement.check.identidad.other_account':
+    'el archivo declara la cuenta {declared} y se está usando la de {account}{last4, select, none {} other { (…{last4})}}: es el extracto de otra cuenta',
+  'bank.statement.check.identidad.not_comparable':
+    'el archivo declara "{declared}" y la cuenta {account} {registered, select, last4 {sólo tiene registrados sus últimos 4} other {no tiene identificador registrado}}: no hay con qué comparar',
+  'bank.statement.check.identidad.other_ending':
+    'el archivo termina en …{fileEnding} y la cuenta {account} termina en …{ending}: es el extracto de otra cuenta',
+  'bank.statement.check.moneda.other_currency':
+    'el estado viene en {currency} y la cuenta {account} opera en {accountCurrency}: sumar los dos daría un saldo que no existe en ninguna de las dos monedas',
+  'bank.statement.check.secuencia.not_advancing':
+    'lleva el número {number} y el estado anterior ya llevaba el {previous}: la numeración no avanza, así que uno de los dos documentos está mal identificado',
+  'bank.statement.check.secuencia.missing':
+    'entre el {previous} y el {number} falta(n) {missing} estado(s) —{first}{last, select, none {} other {…{last}}}— aunque las fechas no dejen hueco',
+  'bank.statement.check.reversos.pair':
+    '{date} «{text}» por {amount} y {otherDate} «{otherText}» por {otherAmount} ({absolute} en sentidos opuestos, {days} día(s) aparte): devolución legítima o el mismo movimiento cargado dos veces',
+  'bank.statement.check.reversos.more': 'y {count} par(es) más no enumerado(s): el tope de la prueba es {limit}',
+  'error.VALIDATION_ERROR.bank_statement.check_unknown': 'Verificación desconocida: {unknown}. Disponibles: {available}.',
+  'error.VALIDATION_ERROR.bank_statement.period_of_ends_before_start':
+    'El periodo de {statement} termina el {end}, antes de empezar el {start}.',
+  // ---- end of MNE-001-828 ----
+  // ---- MNE-001-829 · I9 by folder, part 2g: the bank file readers, src/services/banking/parsers; see en.ts ----
+  'bank.reader.warnings_left_out': '… y {count} avisos más, omitidos por el tope de {limit}.',
+  'bank.reader.text.utf16_le': 'El archivo venía en UTF-16 LE (por su BOM).',
+  'bank.reader.text.utf16_be': 'El archivo venía en UTF-16 BE (por su BOM); se convirtió a LE para leerlo.',
+  'bank.reader.text.not_utf8_as_profile':
+    'Se leyó como UTF-8 porque el perfil lo exige, pero el archivo tiene bytes que UTF-8 no explica: hay caracteres perdidos. Revisa la codificación del perfil.',
+  'bank.reader.text.read_as_latin1':
+    'El archivo no es UTF-8 válido; se leyó como Latin-1 (ISO-8859-1). Si el banco exporta en otra codificación, fíjala en el perfil.',
+  'bank.reader.date.empty': 'la fecha viene vacía',
+  'bank.reader.date.format_unknown': 'el perfil declara un formato de fecha que no se entiende: «{format}»',
+  'bank.reader.date.other_shape': '«{value}» no tiene la forma «{format}»',
+  'bank.reader.date.month_unknown': '«{value}»: mes no reconocido',
+  'bank.reader.date.not_in_calendar': '«{value}» no es una fecha del calendario',
+  'bank.reader.date.not_mmdd': '«{value}» no es un MMDD',
+  'bank.reader.date.ambiguous':
+    '«{value}» es ambigua: día y mes caben los dos. Se leyó como DD/MM ({date}). Declara `formatoFecha` en el perfil para que no se adivine.',
+  'bank.reader.date.not_a_date': '«{value}» no se reconoce como fecha',
+  'bank.reader.amount.empty': 'el importe viene vacío',
+  'bank.reader.amount.no_digits': '«{value}» no tiene dígitos',
+  'bank.reader.amount.not_an_amount': '«{value}» no se lee como importe',
+  'bank.reader.amount.value_because': '«{value}»: {reason}',
+  'bank.reader.amount.not_finite': '«{value}» no es un número finito',
+  'bank.reader.amount.does_not_fit':
+    '«{value}» no cabe en DECIMAL(19,4); casi siempre significa que se leyó como importe algo que no lo era',
+  'bank.reader.amount.rounded': '«{value}» traía {decimals} decimales y la columna guarda {kept}: se redondeó.',
+  'bank.reader.amount.charge': 'cargo: {reason}',
+  'bank.reader.amount.credit': 'abono: {reason}',
+  'bank.reader.amount.both_sides':
+    'cargo «{charge}» y abono «{credit}» vienen los dos con importe; la fila no dice en qué sentido se movió el dinero',
+  'bank.reader.amount.neither_side': 'ni cargo ni abono traen importe',
+  'bank.reader.amount.zero_both_sides': 'la fila trae cargo y abono en cero; se importó como movimiento de 0.00',
+  'bank.reader.amount.separator_contradicted':
+    'el perfil declara «{separator}» como separador decimal y el importe lo contradice',
+  'bank.reader.amount.ambiguous_separator':
+    '«{value}» es ambiguo (un solo «{separator}» con tres dígitos detrás): se leyó como separador de miles. Fija `separadorDecimal` en el perfil para que no se adivine.',
+  'bank.reader.amount.grouping': 'la agrupación de miles no cuadra («{value}»); el separador decidido no era el correcto',
+  'error.VALIDATION_ERROR.bank_file.empty': 'El archivo está vacío: no tiene ni una línea que leer.',
+  'error.VALIDATION_ERROR.bank_file.profile_does_not_match':
+    'El perfil «{profile}» no reconoce este archivo: no encontró sus columnas requeridas ({columns}) en las primeras {rows} filas.',
+  'bank.reader.csv.header_moved':
+    'El perfil «{profile}» espera el encabezado en la fila {expected} y se encontró en la {found}.',
+  'bank.reader.csv.column_repeated': 'La columna «{column}» aparece más de una vez en el encabezado; se usó la primera.',
+  'bank.reader.csv.currency_assumed':
+    'El archivo no declara moneda; se asumió {currency} porque lo dice el perfil «{profile}». Verifícalo si la cuenta opera en otra divisa.',
+  'bank.reader.csv.no_rows': 'El archivo tiene encabezado pero ninguna fila de movimiento legible.',
+  'error.VALIDATION_ERROR.bank_file.no_profile':
+    'Ningún perfil reconoce este archivo. Encabezado visto: «{header, select, none {(archivo vacío)} other {{header}}}». Perfiles disponibles: {profiles}. Fija uno con --profile o crea el que falta con `bank format create --file <muestra>`.',
+  'error.VALIDATION_ERROR.bank_file.several_profiles':
+    'El archivo casa con {count} perfiles a la vez ({profiles}) y ninguno es más específico. Elige uno con --profile: importar con el perfil equivocado no falla, entra torcido.',
+  'error.VALIDATION_ERROR.bank_file.profile_unknown': 'No existe el perfil «{profile}». Disponibles: {profiles}.',
+  'bank.reader.csv.row_left_out': 'Línea {line}: {reason}. Se omitió: «{row}».',
+  'bank.reader.line': 'Línea {line}: {warning}',
+  'bank.reader.csv.value_date_unreadable': 'Línea {line}: fecha valor ilegible ({reason}); se ignoró.',
+  'bank.reader.csv.sign_unknown': 'la columna de signo dice «{value}», que el perfil no reconoce',
+  'bank.reader.csv.no_account_number':
+    'No se encontró el número de cuenta en el membrete: la prueba de identidad de cuenta no podrá correrse con este archivo.',
+  'bank.reader.csv.newest_first':
+    'El archivo viene del movimiento más reciente al más antiguo; los saldos se derivaron de los extremos por fecha, no por posición.',
+  'bank.reader.csv.balance_missing':
+    'Hay columna de saldo pero falta el valor en algún extremo del periodo: no se derivaron los saldos de apertura y cierre.',
+  'bank.reader.csv.balances_derived':
+    'El archivo no publica saldos de estado: se DERIVARON del saldo corrido (inicial {opening}, final {closing}). Confírmalos contra el estado en papel antes de cerrar la conciliación.',
+  'bank.reader.csv.open_quote':
+    'El archivo termina con una comilla sin cerrar (desde la línea {line}); la última fila puede haber quedado mal cortada.',
+  'error.VALIDATION_ERROR.bank_file.other_camt':
+    'Este XML declara «{namespace}», que no es camt.053. Un camt.052 o un camt.054 no traen saldos de apertura y cierre, así que no pueden entrar como estado de cuenta.',
+  'bank.reader.camt053.no_namespace': 'El XML no declara espacio de nombres camt; se leyó como camt.053 por su estructura.',
+  'error.VALIDATION_ERROR.bank_file.xml_malformed':
+    'El archivo no es XML bien formado: {detail, select, none {estructura inválida} other {{detail}}}{line, select, none {} other { (línea {line})}}',
+  'error.VALIDATION_ERROR.bank_file.xml_invalid': 'El archivo no es XML válido: {detail}',
+  'error.VALIDATION_ERROR.bank_file.no_stmt': 'El XML no contiene ningún <Stmt> dentro de <BkToCstmrStmt>: no es un camt.053.',
+  'bank.reader.camt053.several_statements':
+    'El archivo trae {count} estados (<Stmt>); se leyó el primero y se ignoraron {ignored}. Sepáralos en archivos distintos para importarlos todos.',
+  'bank.reader.camt053.period_from_entries':
+    'El estado no declara periodo (<FrToDt>) ni fecha en sus saldos; se tomó el rango de las fechas de los movimientos, que puede ser más corto que el periodo real.',
+  'bank.reader.camt053.opening_not_opbd': 'El estado no trae saldo de apertura OPBD; se usó {code} como saldo inicial.',
+  'bank.reader.camt053.no_opening':
+    'El estado no trae saldo de apertura (ni OPBD ni PRCD): `bank_statements.opening_balance` tendrá que venir de otra parte.',
+  'bank.reader.camt053.closing_not_clbd': 'El estado no trae saldo de cierre CLBD; se usó {code} como saldo final.',
+  'bank.reader.camt053.no_closing': 'El estado no trae saldo de cierre (CLBD ni CLAV).',
+  'bank.reader.camt053.balance_unreadable': 'El saldo {code} no se pudo leer: {reason}.',
+  'bank.reader.camt053.period_start_unreadable': 'La fecha de inicio del periodo no se pudo leer: {reason}.',
+  'bank.reader.camt053.period_end_unreadable': 'La fecha de fin del periodo no se pudo leer: {reason}.',
+  'bank.reader.camt053.entry_not_booked':
+    '{entry} (ref {reference, select, none {sin referencia} other {{reference}}}) viene con Sts={status} y no contabilizado: se excluyó. Un camt.053 sólo debería traer movimientos BOOK; revisa si lo que exportaste era en realidad un camt.052.',
+  'bank.reader.camt053.entry_no_direction':
+    '{entry}: CdtDbtInd dice «{value, select, none {(nada)} other {{value}}}»; sin sentido no hay signo. Se omitió.',
+  'bank.reader.camt053.entry_left_out': '{entry}: {reason}. Se omitió.',
+  'bank.reader.camt053.entry_no_date': 'no trae fecha',
+  'bank.reader.camt053.batch_entry':
+    '{entry} (ref {reference, select, none {sin referencia} other {{reference}}}) es un asiento por lote con {count} transacciones; se importó como UN movimiento y el detalle quedó en raw_data.',
+  'error.VALIDATION_ERROR.bank_file.not_mt940':
+    'El archivo no parece un MT940: no se encontró ningún campo :61: (movimiento) ni :60F: (saldo de apertura).',
+  'bank.reader.mt940.several_statements':
+    'El archivo trae {count} extractos (:20: repetido); se leyó el primero y se ignoraron {ignored}. Sepáralos para importarlos todos.',
+  'bank.reader.mt940.tag_unknown':
+    'El archivo trae campos :{tag}: que este lector no interpreta (visto por primera vez en la línea {line}); se ignoraron.',
+  'bank.reader.mt940.period_from_entries':
+    'Falta algún saldo con su fecha; el periodo se tomó del rango de los movimientos, que puede ser más corto que el periodo real del estado.',
+  'bank.reader.mt940.no_balance': 'El archivo no trae el saldo de {which, select, opening {apertura} other {cierre}} (:{tag}:).',
+  'bank.reader.mt940.balance_unreadable':
+    'Línea {line}: el saldo de {which, select, opening {apertura} other {cierre}} no se pudo leer: «{value}».',
+  'bank.reader.mt940.balance_intermediate':
+    'El saldo de {which, select, opening {apertura} other {cierre}} viene como :{tag}: (intermedio): el archivo es una página de un extracto más largo, no el estado completo.',
+  'bank.reader.mt940.two_currencies':
+    'Los saldos de apertura ({opening}) y cierre ({closing}) vienen en monedas distintas; se conservó la de apertura.',
+  'bank.reader.mt940.orphan_86':
+    'Línea {line}: hay un :86: antes del primer movimiento; es información del estado, no de una línea, y se ignoró.',
+  'bank.reader.mt940.bad_61': 'Línea {line}: el campo :61: no tiene la forma esperada. Se omitió: «{value}».',
+  'bank.reader.mt940.line_left_out': 'Línea {line}: {reason}. Se omitió.',
+  'bank.reader.mt940.value_date_used': 'Línea {line}: {reason}; se usó la fecha valor.',
+  'bank.reader.format.csv':
+    'Con perfiles por banco. No trae saldos: se derivan del saldo corrido cuando el perfil mapea esa columna.',
+  'bank.reader.format.camt053': 'ISO 20022. Trae saldos OPBD/CLBD, periodo y secuencia electrónica.',
+  'bank.reader.format.mt940': 'SWIFT. Trae saldos :60F:/:62F: con fecha y moneda.',
+  'bank.reader.format.ofx': 'OFX 1.x (SGML) y 2.x (XML). Trae el saldo contable al cierre y el FITID de cada movimiento.',
+  'bank.reader.format.qfx': 'OFX con los elementos INTU.* de Intuit; se lee con el mismo lector que OFX.',
+  'bank.reader.format.mt942':
+    'Informe intradía. Sin lector, y además NO trae saldo de cierre: no puede escribir un bank_statements por sí solo.',
+  'bank.reader.format.camt054': 'Notificación de abono/cargo, no estado de cuenta: no trae saldos. Sin lector.',
+  'bank.reader.format.bai2': 'Formato de tesorería estadounidense. Sin lector: no se ha escrito.',
+  'bank.reader.format.xlsx': 'Necesitaría una dependencia de lectura de hoja de cálculo, y el proyecto no la tiene.',
+  'error.VALIDATION_ERROR.bank_file.format_not_recognised':
+    'No se reconoce el formato del archivo. Dilo con --format (hoy se leen: {formats}).',
+  'error.VALIDATION_ERROR.bank_file.format_without_reader':
+    'El formato «{format}» está en el catálogo pero todavía no tiene lector: {note} Hoy se leen: {formats}.',
+  'error.VALIDATION_ERROR.bank_file.format_unknown':
+    '«{format}» no es un formato de estado de cuenta. Formatos del catálogo: {formats}.',
+  // ---- end of MNE-001-829 ----
   // ---- MNE-001-727 · I9 by folder, part 4: the refusals of src/services/fiscal; see en.ts ----
   'error.POLICY_VALUE_UNKNOWN.fiscal_reader':
     'La política {policy} vale "{value}" y este lector sólo entiende {known}. Corrígela en mnemosine pending.',
@@ -716,6 +1441,8 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-326 · a figure of the law with no row in force on the date of the fact (issue #123) ----
   'error.LEGAL_PARAMETER_NOT_IN_FORCE':
     'El parámetro legal {key} de {jurisdiction} no tiene cifra vigente al {date}, la fecha del hecho: {gap, select, never_loaded {nunca se cargó ninguna fila} not_yet_in_force {la fila cargada empieza después} repealed {está derogado y sin sustituto} other {su fila no guarda una cifra}}. No se supone ninguna cifra. Carga la ley con `{command}`; una fila cargada a mano se corrige con su fuente oficial. No se escribió nada.',
+  'error.LEGAL_PARAMETER_NOT_IN_FORCE.starts_later':
+    'El parámetro legal {key} de {jurisdiction} no tiene cifra vigente al {date}, la fecha del hecho: la fila más antigua cargada rige desde el {from}. No se supone ninguna cifra. Si a esta base le faltan migraciones, carga la ley con `{command}`; si no le faltan, el programa no tiene fuente para una fecha anterior. No se escribió nada.',
   // ---- end of MNE-001-326 ----
 
   // ---- MNE-001-922 · a CFDI at 8 % outside the border decrees, and the region an entity declares (issue #1465) ----
@@ -743,9 +1470,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.legal_parameter.source_note': 'Fila {row}: source_note debe ser texto: el artículo y el decreto de donde sale la cifra. No se escribió nada.',
   'error.VALIDATION_ERROR.legal_parameter.source': '--source «{value}» no es una URL: da la dirección http(s) del texto oficial de donde salen las cifras (DOF, SAT, IRS, SSA…). No se escribió nada.',
   'error.LEGAL_PARAMETER_OVERLAP':
-    'La fila {row} se traslapa con la ley: {jurisdiction} {key} desde {date} {overlap, select, same_date {ya tiene la cifra {loaded} en esa fecha, y el archivo trae otra} inside {cae dentro de la vigencia que corre desde {from} y que cerró la fila del {until}} other {repite la fecha de la fila {first} del mismo archivo}}. Una cifra de la ley se corrige desde su fuente, no se sobrescribe. No se escribió nada.',
+    'La fila {row} se traslapa con la ley: {jurisdiction} {key} desde {date} {overlap, select, same_date {ya tiene la cifra {loaded} en esa fecha, y el archivo trae otra} inside {cae dentro de la vigencia que corre desde {from} y que cerró la fila del {until}} other {repite la fecha de la fila {first} del mismo archivo}}. Una cifra de la ley se corrige desde su fuente, no se sobrescribe: si la guardada está mal, la corrige quien administra la instalación (docs/RUNBOOK.md, «Corregir una cifra de ley»). No se escribió nada.',
   // ---- end of MNE-001-328 ----
   // ---- MNE-001-729 · I9 by folder, part 6: the messages of src/api/rest; see en.ts ----
+  'error.UNAUTHORIZED.local_tokens_off':
+    'Esta instalación sólo acepta los tokens de su proveedor de identidad (AUTH_LOCAL_TOKENS está apagado).',
+  'error.UNAUTHORIZED.local_user_not_active': 'El token nombra a un usuario que no existe en este despacho o está desactivado.',
+  'error.FORBIDDEN.identity_email_not_verified':
+    'Ya existe un usuario con el correo {email} y {issuer} no dice que ese correo esté verificado, así que el inicio de sesión no se vinculó a ese usuario. Verifica el correo en el proveedor de identidad y vuelve a entrar. Si el proveedor nunca envía email_verified (Microsoft Entra no lo envía por omisión), quien administra la instalación puede declarar que confía en sus correos con AUTH_OIDC_TRUSTED_EMAIL_ISSUER={issuer}.',
   'error.FORBIDDEN.entity_header_repeated': 'x-entity-id viene repetida: la petición actúa sobre una sola entidad',
   'error.VALIDATION_ERROR.entity.several_named':
     'La petición nombra {count} entidades distintas ({named}). Cada ruta usa la fuente que le corresponde y la bitácora registra la de la cabecera, así que con dos no se puede saber sobre cuál se trabajó. Manda una sola.',
@@ -763,6 +1495,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.UNAUTHORIZED.no_tenant': 'El token no identifica un inquilino: la petición no puede acotarse y se rechaza.',
   'error.VALIDATION_ERROR.xml.batch_cap': 'xml_contents debe ser un arreglo de a lo más {max} documentos.',
   'error.FORBIDDEN.detail.issued_payment_receipt': 'Un comprobante de pago emitido registra cobros de clientes.',
+  'error.FORBIDDEN.missing_permission': 'Este acto necesita el permiso {permission}. No se escribió nada.',
+  'inbox.batch.no_longer_running':
+    'El lote dejó de estar en curso antes de que esta corrida lo cerrara, así que su estado quedó como está. Se procesaron {successful} de {total} documentos, y siguen procesados.',
   'api.invoices.send_note': 'La factura queda registrada como enviada; el sistema no transmite correo. El envío es del usuario.',
   'error.NOT_IMPLEMENTED.cfdi_cancellation':
     'mnemosine todavía no cancela CFDI ante el SAT. Cancela en el portal de tu PAC o en el del SAT, y después reversa el asiento con `mnemosine entry reverse <numero> --reason "CFDI cancelado, acuse <folio>"`. Cuando exista, la cancelación irá por pac-router con acuse archivado y reversa encadenada.',
@@ -782,6 +1517,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'La política isn_estado_que_causa vale "{value}" y este motor sólo entiende {known}. No se elige uno por ti: de esa respuesta depende a qué estado se le declara el ISN, y aplicar la omisión como si fuera tu criterio es cómo se le acaba debiendo a un estado durante años. Corrígela con `mnemosine pending define isn_estado_que_causa <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.policy.us_federal_deposit_schedule':
     'La política us_federal_deposit_schedule vale "{value}" y este motor sólo entiende {known}. No se elige uno por ti: de esa respuesta depende si los impuestos de la forma 941 de un día de pago vencen en la semana o el 15 del mes siguiente, y un depósito fechado por el calendario equivocado llega tarde. Corrígela con `mnemosine pending define us_federal_deposit_schedule <{choices}>`.',
+  'error.VALIDATION_ERROR.payroll.policy.payroll_wages_recognition':
+    'La política payroll_wages_recognition vale "{value}" y este motor sólo entiende {known}. No se elige uno por ti: de esa respuesta depende en qué fecha se lleva a gasto la nómina de una corrida y si su neto se debe en sueldos por pagar. Corrígela con `mnemosine pending define payroll_wages_recognition <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.policy.us_supplemental_wage_method':
     'La política us_supplemental_wage_method vale "{value}" y este motor sólo entiende {known}. No se elige uno por ti: de esa respuesta depende cuánto impuesto federal retiene un bono o una comisión, y una cifra por el método equivocado es una que ven el trabajador y el IRS. Corrígela con `mnemosine pending define us_supplemental_wage_method <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.date_unreadable':
@@ -857,8 +1594,13 @@ export const ES: Record<keyof typeof EN, string> = {
     'el archivo declara {file} de {concept} y no hay ningún renglón de pasivo apuntado para {monthStart}..{monthEnd} contra el que cotejarlo: la cifra sale de un solo camino y nadie la confirma',
   'payroll.sua.finding.mismatch':
     '{concept}: el archivo declara {file} y el pasivo apuntado dice {ledger} (diferencia {difference}). Si un periodo cruza el cambio de mes y su pasivo se apuntó antes del reparto por días cotizados, ese renglón lo lleva entero en un solo mes: `npm run backfill:straddling-liabilities -- --tenant <id>` lo reparte',
+  'error.PAYROLL_ACCOUNT_MAPPING_MISSING.required_bucket': 'Falta en payroll_account_mapping la cuenta de la cubeta: {bucket}',
   'error.PAYROLL_ACCOUNT_MAPPING_MISSING.subsidy_in_cash':
     'Missing payroll_account_mapping for bucket: {bucket}. La corrida entregó {amount} de subsidio al empleo en efectivo y la política subsidio_al_empleo_entregado_registro dice registrarlo como {value}.',
+  'error.PAYROLL_ACCOUNT_MAPPING_MISSING.wages_payable':
+    'Missing payroll_account_mapping for bucket: {bucket}. La política {policy} dice {value}, así que el neto se debe en sueldos por pagar hasta su pago. Mapea la cubeta a tu cuenta de sueldos por pagar, o contesta `mnemosine pending define {policy} on_payment_date`.',
+  'error.PAYROLL_ACCOUNT_MAPPING_MISSING.isn':
+    'Missing payroll_account_mapping for bucket: {bucket}. La corrida devengó {amount} de ISN de {state}, y su póliza lleva el gasto de ISN y su pasivo por estado. Mapea isn_expense e isn_payable.',
   'error.EMPLOYMENT_SUBSIDY_PERIOD_UNSUPPORTED':
     'No hay regla del subsidio al empleo para el periodo «{frequency}»: el decreto prorratea por días entre 30.4, y sólo la semana (7), la quincena (15) y el mes tienen tarifa del art. 96 con la que acreditarlo. Configura la nómina como semanal, quincenal o mensual.',
   'error.ISR_TARIFF_PERIOD_UNSUPPORTED':
@@ -922,14 +1664,25 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.sua.sheet.first_line':
     'Cédula de cotejo de las cuotas del IMSS y del INFONAVIT de {period}: las cuotas de los recibos aprobados del mes, cotejadas contra el pasivo patronal. NO es el archivo de importación del SUA: el SUA no lo importa.',
   // ---- end of MNE-001-929 ----
+  // ---- MNE-001-1222 (#1330): the IDSE batch says it is a draft; see en.ts ----
+  'payroll.idse.draft.first_line':
+    '{count, plural, one {BORRADOR de # movimiento afiliatorio} other {BORRADOR de # movimientos afiliatorios}} ante el IMSS, para que una persona lo revise. NO es el archivo de carga del IDSE: sus registros no siguen el formato oficial del IMSS, así que no lo subas.',
+  // ---- end of MNE-001-1222 ----
   // ---- MNE-001-278 · the payroll CFDI's issuer and receiver from their own records; see en.ts ----
   'error.VALIDATION_ERROR.payroll.cfdi_parties_missing':
-    'El recibo {id} no se timbró: su CFDI de nómina necesita datos que no están registrados, y en su lugar no se ' +
-    'escriben ceros ni datos de relleno. Falta: {missing}. No se envió nada al PAC ni se escribió nada.',
+    'El recibo {id} no se timbró: su CFDI de nómina necesita datos que no están registrados o que el SAT rechaza, y en su ' +
+    'lugar no se escriben ceros ni datos de relleno. Falta o hay que corregir: {missing}. No se envió nada al PAC ni se escribió nada.',
   'payroll.cfdi.party.entity_tax_regime':
     'el régimen fiscal de {entity} (el RegimenFiscal del emisor), que se fija con `mnemosine entity edit {entity} --tax-regime <clave>`',
   'payroll.cfdi.party.entity_postal_code':
     'el código postal fiscal de {entity} (el LugarExpedicion), que se fija con `mnemosine entity edit {entity} --tax-postal-code <cp>`',
+  // MNE-001-768 (#1340); ver en.ts.
+  'payroll.cfdi.party.entity_postal_code_unknown':
+    'el código postal fiscal de {entity} es «{value}» (el LugarExpedicion), que el catálogo del SAT no lista con un huso ' +
+    'horario, así que no se sabe la hora local de la Fecha, que se corrige con `mnemosine entity edit {entity} --tax-postal-code <cp>`',
+  'error.VALIDATION_ERROR.cfdi.place_of_issue_zone_unknown':
+    'El CFDI no se puede fechar: su lugar de expedición es el código postal «{value}», que el catálogo del SAT no lista con un ' +
+    'huso horario, y la hora de la Fecha es la local. Corrígelo con `mnemosine entity edit <entidad> --tax-postal-code <cp>`.',
   'payroll.entity.imss_registration_missing':
     'el registro patronal del IMSS de {entity}, que se fija con `mnemosine entity edit {entity} --imss-registration <número>`',
   'payroll.cfdi.party.employee_postal_code':
@@ -939,10 +1692,40 @@ export const ES: Record<keyof typeof EN, string> = {
     'el código postal del empleado {employee} es «{value}», que no son 5 dígitos (el DomicilioFiscalReceptor), ' +
     'que se corrige con `mnemosine employee edit {employee} --postal-code <cp>`',
   'error.VALIDATION_ERROR.entity.imss_registration_invalid':
-    'El registro patronal del IMSS «{value}» no son 11 letras y dígitos (se quitan los espacios y los guiones). No se escribió nada.',
+    'El registro patronal del IMSS «{value}» no es una letra o un dígito seguidos de diez dígitos (se quitan los espacios y los guiones). No se escribió nada.',
   'error.VALIDATION_ERROR.employee.postal_code_invalid':
     'El código postal «{value}» no son 5 dígitos. No se escribió nada.',
   // ---- end of MNE-001-278 ----
+  // ---- MNE-001-1041 · entity edit judges the regime against the RFC and the registration's check digit; see en.ts ----
+  'error.VALIDATION_ERROR.entity.tax_regime_person_mismatch':
+    'El régimen fiscal {regime} no corresponde al RFC {rfc}: un RFC de {length} caracteres es de ' +
+    '{person, select, moral {persona moral} other {persona física}}, y c_RegimenFiscal le da {allowed}. No se escribió nada.',
+  'error.VALIDATION_ERROR.entity.imss_registration_check_digit':
+    'El registro patronal del IMSS «{value}» no termina en su dígito verificador: el carácter 11 no coincide con el que dan ' +
+    'los diez primeros según la regla del IMSS. Cópialo de nuevo de un documento del IMSS. No se escribió nada.',
+  'error.VALIDATION_ERROR.entity.tax_regime_not_in_force':
+    'El régimen fiscal {regime} ({name}) no está en la hoja vigente de c_RegimenFiscal (catCFDI_V_4_20261204.xls): ' +
+    'captura un régimen que ella liste. No se escribió nada.',
+  // ---- end of MNE-001-1041 ----
+  // ---- MNE-001-467 · the entity's language; see en.ts ----
+  'error.VALIDATION_ERROR.entity.language_unsupported':
+    '«{value}» no es un idioma que pueda tener una entidad. Usa uno de: {supported}. No se escribió nada.',
+  // ---- end of MNE-001-467 ----
+  // ---- #1340 · the CURP of an entity that is a natural person; see en.ts ----
+  'error.VALIDATION_ERROR.entity.curp_invalid':
+    'La CURP dada no es una CURP: 18 caracteres, como la expide el RENAPO y la escribe el esquema del SAT. No se escribió nada.',
+  'error.VALIDATION_ERROR.entity.curp_not_natural_person':
+    'Sólo una entidad que es persona física tiene CURP, y su RFC lleva 13 caracteres; {taxId} no lo es. No se escribió nada.',
+  'platform.entity.file_not_curp': '--file debe traer un objeto JSON con "curp", su valor como texto, y nada más.',
+  'platform.entity.create.curp_missing':
+    'Creada sin su CURP: el CFDI de nómina de un patrón persona física la declara. ' +
+    'Si va a pagar sueldos, fíjala con: mnemosine entity edit {taxId} --file <archivo>',
+  'platform.entity.edit.curp_updated': 'CURP de {name}: {curp}',
+  'platform.entity.edit.nothing_to_set':
+    'Nada que fijar: pasa --tax-regime, --tax-postal-code, --imss-registration o --file (la CURP de una persona física).',
+  'help.entity.option.file':
+    'objeto JSON con "curp", la CURP de una entidad persona física: nunca va en la línea de comandos; la declara el CFDI de nómina',
+  // ---- end of #1340, the CURP ----
   // ---- MNE-001-928 · the payroll CFDI's receiver from the employee's own record; see en.ts ----
   'payroll.cfdi.party.employee_rfc':
     'el RFC del empleado {employee} (el Rfc del receptor, los 13 caracteres de una persona física)' +
@@ -968,14 +1751,76 @@ export const ES: Record<keyof typeof EN, string> = {
     'riesgo_puesto {La clase de riesgo de trabajo «{value}» no es de 1 a 5 ni 99} ' +
     'sbc {El salario diario integrado «{value}» no es un importe mayor que cero con hasta cuatro decimales (sin separador de miles ni signo de moneda)} ' +
     'minimum_wage_zone {La zona de salario mínimo «{value}» no es general ni northern_border, o el empleado no es de México} ' +
+    'tipo_contrato_sat {El tipo de contrato «{value}» no es una clave de c_TipoContrato (01 a 10, 99), o el empleado no es de México} ' +
+    'tipo_regimen_sat {El régimen «{value}» no es una clave de c_TipoRegimen (02 a 13, 99), o el empleado no es de México} ' +
+    'employee_number {El número de empleado «{value}» no cabe: el de un empleado de México tiene de 1 a 15 caracteres sin barra vertical, como los admite el CFDI de nómina, y cualquier otro de 1 a 30} ' +
     'other {El estado de trabajo «{value}» no es la clave de un estado de México en el catálogo del SAT (JAL, CMX…)}}. No se escribió nada.',
   // ---- end of MNE-001-928 ----
+  // ---- MNE-001-1039 (#1340) · what the SAT rejects of a payroll receipt; see en.ts ----
+  'payroll.cfdi.party.entity_curp':
+    'la CURP de {entity}, un patrón persona física (la Curp del Emisor del complemento, que el SAT exige cuando el RFC del emisor ' +
+    'tiene 13 caracteres: NOM6), que se fija con `mnemosine entity edit {entity} --file <archivo>`, un objeto JSON con "curp"',
+  'payroll.cfdi.party.employee_sat_contract':
+    'el tipo de contrato del empleado {employee} (TipoContrato), registrado como «{value}», que no es una clave del catálogo del SAT, ' +
+    'que se corrige con `mnemosine employee edit {employee} --sat-contract <clave>`',
+  'payroll.cfdi.party.employee_sat_regime':
+    'el régimen del empleado {employee} (TipoRegimen), registrado como «{value}», que no es una clave del catálogo del SAT, ' +
+    'que se corrige con `mnemosine employee edit {employee} --sat-regime <clave>`',
+  'payroll.cfdi.party.employee_contract_regime':
+    'un tipo de contrato y un régimen que vayan juntos para el empleado {employee}, que tiene TipoContrato {contract} con TipoRegimen {regime}: ' +
+    'un contrato 01 a 08 lleva el régimen 02, 03 o 04 (NOM57) y uno de 09 en adelante lleva del 05 al 99 (NOM58); sin registrar se lee como ' +
+    'contrato 01 y régimen 02. Se corrige con `mnemosine employee edit {employee} --sat-contract <clave> --sat-regime <clave>`',
+  'payroll.cfdi.party.employee_number':
+    'un número de empleado que el recibo pueda llevar (NumEmpleado, de 1 a 15 caracteres sin barra vertical): «{employee}» no lo es, ' +
+    'que se cambia con `mnemosine employee edit <empleado> --number <número>`',
+  'error.VALIDATION_ERROR.payroll.cfdi_subsidy_outside_regime':
+    'El recibo del empleado {employee} no se timbró: causa un subsidio para el empleo de {caused}, {cash} de él entregado en efectivo, y ' +
+    'su TipoRegimen {regime} no puede declararlo (NOM106: sólo el régimen 02 lleva el TipoOtroPago 002). Si es asalariado, corrige su ' +
+    'registro con `mnemosine employee edit {employee} --sat-contract <clave> --sat-regime 02` y vuelve a timbrar. Si no lo es, el subsidio ' +
+    'no le tocaba y se le retuvo menos ISR del debido: esta corrida ya está aprobada, ningún comando la vuelve a calcular ni la anula, y ' +
+    'su recibo no se puede timbrar aquí. La siguiente corrida ya no le causa subsidio. No se envió nada al PAC ni se escribió nada.',
+  'payroll.employee.edit.number_taken': 'El número de empleado «{number}» ya es de otro empleado de este despacho. No se escribió nada.',
+  'help.employee.edit.option.sat_contract':
+    'tipo de contrato del SAT (c_TipoContrato), 01 a 10 o 99; desde la siguiente corrida decide también las cuotas del IMSS y el subsidio para el empleo (01 a 08 los llevan)',
+  'help.employee.edit.option.sat_regime':
+    'régimen del SAT (c_TipoRegimen), 02 a 13 o 99: 02, 03 o 04 con un contrato 01 a 08, del 05 al 99 con los demás; desde la siguiente corrida, sólo el 02 lleva subsidio para el empleo',
+  'help.employee.edit.option.number': 'un número de empleado nuevo, único en el despacho; el CFDI de nómina admite 15 caracteres sin barra vertical',
+  // ---- end of MNE-001-1039 ----
   // ---- MNE-001-1029 · the payroll CFDI states SalarioDiarioIntegrado; see en.ts ----
   'payroll.cfdi.party.employee_sbc':
-    'el salario diario integrado del empleado {employee} (SalarioDiarioIntegrado, el SBC con el que se calculan las cuotas del IMSS, ' +
+    'el salario diario integrado del empleado {employee} (SalarioBaseCotApor y SalarioDiarioIntegrado, el SBC con el que se calculan las cuotas del IMSS, ' +
     'que acompaña al registro patronal de un contrato 01 a 08){state, select, invalid {, registrado como «{value}»} other {}}, ' +
     'que se fija con `mnemosine employee edit {employee} --sbc <importe>`',
   // ---- end of MNE-001-1029 ----
+  // ---- MNE-001-931 · each perception's SAT key from its type; see en.ts ----
+  'error.VALIDATION_ERROR.payroll.cfdi_perceptions_refused':
+    'El recibo {id} no se timbró: su CFDI de nómina declararía una percepción o una deducción con una clave que ' +
+    'falta, no corresponde o pide un nodo que este recibo todavía no escribe. Se niega: {refused}. No se envió ' +
+    'nada al PAC ni se escribió nada.',
+  'payroll.cfdi.perception.no_key':
+    'la línea de tipo {type} no tiene clave de c_TipoPercepcion: su tipo no tiene una propia y la línea no ' +
+    'guardó ninguna; la corrida se calcula de nuevo con la clave que eligió el patrón en el `cfdi_clave_sat` de la línea',
+  'payroll.cfdi.perception.key_not_in_catalogue':
+    'la línea de tipo {type} lleva la clave {stored}, que c_TipoPercepcion no tiene',
+  'payroll.cfdi.perception.key_contradicts_type':
+    'la línea de tipo {type} lleva la clave {stored}, y su tipo es {expected}; la corrida se calcula de nuevo ' +
+    'sin `cfdi_clave_sat` en esa línea, o con {expected}',
+  'payroll.cfdi.perception.overtime_days':
+    'los días en que se trabajaron las horas extra de la línea de tipo {type} (los Dias de HorasExtra), que se ' +
+    'mandan como `days` en la línea al calcular la corrida',
+  'payroll.cfdi.perception.overtime_hours':
+    'las horas completas de las horas extra de la línea de tipo {type} (las HorasExtra de su nodo), que se ' +
+    'mandan como `hours` en la línea al calcular la corrida',
+  'payroll.cfdi.perception.overtime_hours_type':
+    'la línea de tipo {type} lleva la clave 019, y su tipo no dice si sus horas son dobles o triples ' +
+    '(TipoHoras); se manda como `overtime` u `overtime_triple`',
+  'payroll.cfdi.line.node_not_written':
+    'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} lleva la clave {key}, que ' +
+    'necesita el nodo {node}, y este recibo todavía no lo escribe',
+  'error.VALIDATION_ERROR.payroll.earning_days_invalid':
+    'La línea de tipo {type} manda days = {value}: los días en que se trabajaron sus horas son un número entero de 1 ' +
+    'a {max}, los días de calendario del periodo de pago. No se escribió ningún recibo.',
+  // ---- end of MNE-001-931 ----
   // ---- MNE-001-1052 · the run refuses a worker with the registration and no SBC; see en.ts ----
   'error.VALIDATION_ERROR.payroll.imss_base_missing':
     'La corrida {run} no se calculó: las cuotas del IMSS de un trabajador con registro patronal (un contrato 01 a 08, ' +
@@ -1069,7 +1914,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.DIOT_NO_ENTREGABLE.sat_batch.foreign_zero_rate':
     '{who}: tiene actos a tasa 0 % ({base}) de un proveedor extranjero. El campo 51 es para actos nacionales a tasa 0 %; lo de un extranjero va en el 53 (no objeto, sin establecimiento en México), en importación de servicios (IVA autodeterminado) o en el 49 (importación exenta), según la operación. Captúralo en el portal.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.negative_net':
-    '{who}: el neto del mes es negativo ({fields}): lo que el mes deshizo o devolvió supera a lo que pagó. Gastos de un pago desaplicado o reversado en el mes: {anyUndone, select, no {ninguno} other {{undone}}}. El layout no admite importes negativos y declara las devoluciones, descuentos y bonificaciones en sus propios campos de §3.2, que este archivo todavía no llena; captúralo en el portal.',
+    '{who}: el neto del mes es negativo ({fields}): lo que el mes deshizo o devolvió supera a lo que pagó. Gastos de un pago desaplicado o reversado en el mes: {anyUndone, select, no {ninguno} other {{undone}}}. El layout no admite importes negativos, y sus campos de §3.2 para devoluciones, descuentos y bonificaciones llevan las notas de crédito recibidas, no un pago deshecho; captúralo en el portal.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.negative_net.field': 'campo {field}: {amount}',
   'error.DIOT_NO_ENTREGABLE.sat_batch.proportion':
     'La política diot_creditable_iva_proportion vale "{proportion}": el IVA acreditable se reparte a mano en el portal. Contesta "workpaper_proration" para que el archivo lo declare a la proporción del art. 5 frac. V LIVA del papel de trabajo del IVA.',
@@ -1167,6 +2012,55 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.depreciation.policy_convention_unknown':
     'La política `convencion_primer_mes` vale "{value}", que no es ninguna de las dos convenciones posibles ({known}). Corrígela con `mnemosine pending reopen convencion_primer_mes` (si ya estaba definida) y luego `mnemosine pending define convencion_primer_mes` antes de correr la depreciación.',
   'error.VALIDATION_ERROR.depreciation.tenant_unknown': 'No se pudo determinar el inquilino de la entidad {entityId}.',
+  // ---- MNE-001-845 · I9 by folder, part 8b: the approved plan's file and the run stopped by its accounts; see en.ts ----
+  'error.VALIDATION_ERROR.depreciation.plan_file_empty': '{file} está vacío: no hay plan que verificar.',
+  'error.VALIDATION_ERROR.depreciation.plan_file_shape':
+    '{file} no tiene forma de plan: se esperaba el sobre `{envelope}` que escribe `mnemosine depreciation run --format json`, o un arreglo de renglones.',
+  'error.VALIDATION_ERROR.depreciation.plan_file_line_not_json':
+    '{file}: la línea {line} no es JSON. Si el archivo es csv o tsv, vuelve a generarlo con `--format json`: reconstruir importes desde un csv es decidir a ojo qué es separador y qué es decimal.',
+  'error.VALIDATION_ERROR.depreciation.plan_file_no_rows':
+    '{file} no trae un solo renglón con activo e importe. Un plan sin renglones no aprueba nada: si la corrida de ese periodo no tenía nada que postear, no hace falta contabilizarla.',
+  'error.VALIDATION_ERROR.depreciation.accounts_unresolved':
+    '{count} activo(s) de esta corrida no resuelven sus cuentas contra el catálogo de esta entidad, así que la corrida entera se detiene: postear los demás enterraría el hallazgo en un renglón de avisos. {assets}.',
+  'error.VALIDATION_ERROR.depreciation.account_not_in_chart':
+    '{asset}: la cuenta de {role, select, expense {gasto por depreciación} other {depreciación acumulada}} no está en el catálogo de esta entidad',
+  'error.VALIDATION_ERROR.depreciation.account_is_header':
+    '{asset}: la cuenta de {role, select, expense {gasto por depreciación} other {depreciación acumulada}} ({code}) es de encabezado y no admite movimientos',
+  // ---- end of MNE-001-845 ----
+  // ---- MNE-001-846 · I9 by folder, part 8c: the registration's warnings, the plan's reasons for skipping and its differences; see en.ts ----
+  'assets.asset.create.cost_not_posted':
+    'El costo de este activo NO está en el mayor: el alta registra el bien y no postea. Falta el cargo de {cost} a la cuenta de activo; el abono depende de cómo se pagó (banco, cuentas por pagar o capital si fue aportación) y esa es una decisión que el alta no puede tomar por ti.',
+  'assets.asset.create.base_undecided':
+    'Rige la depreciación {base} porque nadie ha contestado `base_depreciacion`: es el defecto declarado, no una elección del despacho.',
+  'assets.asset.create.convention_undecided':
+    'El arranque se fijó en {start} por la convención {convention}, que es el defecto de `convencion_primer_mes` y no una elección del despacho.',
+  'assets.depreciation.skip.posted_on_other_book': 'su gasto de {period} ya está en el mayor por el libro {book}',
+  'assets.depreciation.skip.already_run': 'ya tiene renglón {book} de {period}',
+  'assets.depreciation.skip.units_of_production':
+    'se deprecia por unidades y la corrida mensual no tiene de dónde leer la producción del periodo',
+  'assets.depreciation.skip.not_in_service': 'entra en servicio el {date}, después de {period}',
+  'assets.depreciation.skip.life_ended': 'mes {month} de una vida de {life} mes(es)',
+  'assets.depreciation.skip.zero_amount': 'el renglón del calendario vale cero: no hay asiento que hacer',
+  'assets.depreciation.plan_diff.gone': '{asset} estaba en el plan aprobado y ya no entra en la corrida',
+  'assets.depreciation.plan_diff.amount': '{asset}: el plan decía {approved} y ahora sale {now}',
+  'assets.depreciation.plan_diff.new': '{asset} ({amount}) no estaba en el plan aprobado',
+  // ---- end of MNE-001-846 ----
+  // ---- MNE-001-847 · I9 by folder, part 8d: the errors per asset of the run, and units of production; see en.ts ----
+  'assets.depreciation.asset_failed': 'Activo {asset}: {reason}',
+  'assets.depreciation.asset_locked': 'Activo {asset}: {reason}.',
+  'assets.depreciation.skip.basis_locked':
+    'ya posteó renglones en el libro {posted}, y `base_depreciacion` ahora dice {book}: la base de un activo con renglones posteados no puede cambiar, o podría depreciar más que su costo',
+  'error.VALIDATION_ERROR.depreciation.asset_changed':
+    'cambió en el registro mientras esta corrida posteaba: no se posteó nada por él. Vuelve a correr el mes.',
+  'error.VALIDATION_ERROR.depreciation.row_replaced':
+    'otra corrida sustituyó entretanto su renglón reversado o sin postear de {period}: no se posteó nada',
+  'error.VALIDATION_ERROR.depreciation.row_not_written': 'El activo {asset} no es de esta entidad: no se escribió su renglón.',
+  'error.VALIDATION_ERROR.depreciation.card_not_updated': 'El activo {asset} no es de esta entidad: no se actualizó su valor en libros.',
+  'error.VALIDATION_ERROR.depreciation.capacity_not_positive':
+    'La capacidad total de un activo por unidades de producción tiene que ser mayor que cero.',
+  'error.VALIDATION_ERROR.depreciation.production_missing':
+    'La depreciación por unidades de producción necesita la capacidad total y la producción del periodo: sin producción no hay importe que calcular.',
+  // ---- end of MNE-001-847 ----
   // ---- MNE-001-881 · units of production: refused at registration, skipped by the run; see en.ts ----
   'error.VALIDATION_ERROR.asset.units_of_production_unsupported':
     'El método de depreciación {book, select, tax {fiscal} other {contable}} todavía no puede ser units_of_production: nada captura la producción del periodo, así que la corrida mensual no podría calcular un solo renglón de este activo. Elige otro método (straight_line cuando no se indica ninguno). No se registró nada.',
@@ -1199,6 +2093,86 @@ export const ES: Record<keyof typeof EN, string> = {
   'assets.book_diff.locked':
     '{asset} no se compara: contabilizó renglones en el libro {book}, que el panel ya no contabiliza (base_depreciacion = {base}). La corrida mensual lo rechaza por la misma razón.',
   // ---- end of MNE-001-885, part 2 ----
+  // ---- MNE-001-917 · asset tax-schedule export; see en.ts ----
+  'help.asset.tax_schedule.description': 'La cédula fiscal de las inversiones: lo que se deduce en el año, actualizado por el INPC (LISR art. 31)',
+  'help.asset.tax_schedule.export.description':
+    'Por activo, la deducción del año según el calendario fiscal, el factor del INPC y la deducción actualizada (LISR art. 31)',
+  'help.asset.tax_schedule.export.option.year': 'el año calendario de la deducción (AAAA)',
+  'help.asset.tax_schedule.export.option.base':
+    'la base del INPC que se lee (como la imprime mnemosine inpc list), cuando un mes está cargado en más de una',
+  'help.asset.tax_schedule.export.footer':
+    'La deducción es lo que tiene el calendario fiscal en los meses del año, contabilizado o no. El factor divide el INPC del último mes de la primera mitad del periodo de uso en el año entre el INPC del mes de adquisición, a cuatro decimales; uno menor que 1 se muestra y se aplica 1 (CFF art. 17-A). Un activo con un mes sin correr, con un solo mes de uso, o con un INPC que falta o está en otra base se nombra, queda fuera del total y hace que el comando salga con 4. Lo que a un activo vendido o retirado le faltaba por deducir no está aquí. No se contabiliza ni se escribe nada.\n' +
+    '\nEjemplos:\n' +
+    '  El año, por activo:\n' +
+    '    mnemosine asset tax-schedule export --year 2026\n' +
+    '  Como archivo para la declaración anual:\n' +
+    '    mnemosine asset tax-schedule export --year 2026 --format csv -o deduccion-2026.csv',
+  'assets.tax_schedule.year_invalid': '--year debe ser un año de cuatro dígitos; llegó "{value}".',
+  'assets.tax_schedule.summary':
+    'Deducción de inversiones de {year}, {count, plural, one {# activo} other {# activos}}: {deduction}, actualizada {updated}. No se contabilizó nada.',
+  'assets.tax_schedule.not_updated': '{asset} no se actualiza y no está en el total: {reason}.',
+  'assets.tax_schedule.factor_below_one':
+    '{asset}: el factor sale en {factor}, menor que 1, así que se aplica 1 (CFF art. 17-A).',
+  'assets.tax_schedule.blocked.tax_book_locked':
+    'tiene renglones vivos en el libro que el panel no contabiliza (se contabiliza {book}), así que su columna fiscal mezclaría los dos libros',
+  'assets.tax_schedule.blocked.months_missing':
+    'su calendario fiscal no tiene renglón de {months}, así que la deducción del año no está completa. Corre {count, plural, one {ese mes} other {esos meses}} (mnemosine depreciation post); lo deducido antes de que este sistema empezara a depreciarlo no está aquí',
+  'assets.tax_schedule.blocked.one_month_of_use':
+    'se usó un solo mes en el año ({month}), y con un mes el último mes de la primera mitad que nombra el art. 31 de la LISR cae fuera del periodo',
+  'assets.tax_schedule.blocked.inpc': 'no se puede leer el factor del INPC de {from} a {to} ({detail})',
+  'error.VALIDATION_ERROR.asset.tax_schedule_not_mexican':
+    'La actualización por INPC de la deducción de inversiones es ley mexicana (LISR art. 31), y esta entidad no lleva libros mexicanos.',
+  // ---- end of MNE-001-917 ----
+  // ---- MNE-001-886, part 1 · the opening accumulated depreciation, asset list and asset show; see en.ts ----
+  'error.VALIDATION_ERROR.asset.opening_accumulated_negative':
+    'La depreciación acumulada de apertura no puede ser negativa; llegó {opening}. No se registró nada.',
+  'error.VALIDATION_ERROR.asset.opening_accumulated_exceeds_base':
+    'La depreciación acumulada de apertura ({opening}) supera lo que este activo puede depreciar ({base}): el valor en libros quedaría por debajo de su valor de desecho. Escribe la cifra de su balanza de apertura, o corrige el costo o el valor de desecho. No se registró ni se cambió nada.',
+  'help.asset.create.option.opening_accumulated':
+    'depreciación acumulada que el activo ya trae en la balanza de apertura, cuando se depreció en otro sistema: se registra, no se contabiliza; la corrida deprecia lo que falta',
+  'assets.asset.create.opening_not_posted':
+    'La depreciación acumulada de apertura de {opening} queda sólo en el registro: no se contabilizó nada. Tiene que estar ya en el mayor, en el saldo de apertura de la cuenta de depreciación acumulada; el valor en libros arranca en {book}.',
+  'help.asset.list.description': 'El registro de activos: costo, depreciación acumulada (de apertura y contabilizada) y valor en libros, por activo',
+  'help.asset.list.option.status': 'sólo los activos en este estatus: {statuses}',
+  'help.asset.show.description':
+    'Un activo: su costo, su depreciación acumulada (la de apertura y la que contabilizó este sistema) y su valor en libros',
+  'help.asset.show.argument.asset': 'el activo: su número en el registro o su id',
+  'help.asset.list.footer':
+    'La depreciación acumulada es la de apertura con la que entró el activo más sus renglones vivos, lo que tiene el mayor; el valor en libros es el costo menos ambas. No se escribe nada.\n' +
+    '\nEjemplos:\n' +
+    '  Los activos en uso:\n' +
+    '    mnemosine asset list --status active\n' +
+    '  Como archivo:\n' +
+    '    mnemosine asset list --format csv -o activos.csv',
+  'help.asset.show.footer':
+    'La depreciación acumulada es la de apertura con la que entró el activo más sus renglones vivos, lo que tiene el mayor; el valor en libros es el costo menos ambas. No se escribe nada.\n' +
+    '\nEjemplos:\n' +
+    '  mnemosine asset show AF-2026-00007\n' +
+    '  mnemosine asset show AF-2026-00007 --json',
+  'assets.asset.list.status_unknown': 'El estatus "{value}" no es ninguno de {statuses}.',
+  'assets.asset.show.summary':
+    '{asset}: costo {cost} − acumulada {accumulated} (de apertura {opening}, contabilizada por este sistema {posted}) = valor en libros {book}.',
+  // ---- end of MNE-001-886, part 1 ----
+  // ---- MNE-001-886, part 2 · asset reconcile; see en.ts ----
+  'help.asset.reconcile.description':
+    'El registro de activos contra sus cuentas de control a una fecha: por cuenta de activo y de depreciación acumulada, el registro, el mayor y la diferencia',
+  'help.asset.reconcile.option.as_of': 'la fecha a la que se concilia (AAAA-MM-DD); hoy si se omite',
+  'help.asset.reconcile.footer':
+    'El registro a la fecha tiene los activos adquiridos a esa fecha y no dados de baja a esa fecha: su costo en cada cuenta de activo y, en cada cuenta de depreciación acumulada, la depreciación acumulada de apertura con la que entraron más los meses cuya póliza tenía el mayor a la fecha. El mayor es toda póliza contabilizada con fecha hasta ese día. Cada cuenta se lee en su saldo natural; diferencia = mayor − registro. Sale con 4 si alguna cuenta difiere. El cierre comprueba lo mismo al fin de cada periodo y sólo avisa. No se escribe nada.\n' +
+    '\nEjemplos:\n' +
+    '  Al cierre del ejercicio:\n' +
+    '    mnemosine asset reconcile --as-of 2026-12-31\n' +
+    '  Como archivo para los papeles de trabajo:\n' +
+    '    mnemosine asset reconcile --as-of 2026-12-31 --format csv -o activos-conciliacion.csv',
+  'assets.asset.reconcile.balanced':
+    'Al {date} el registro casa con {count, plural, one {su cuenta de control} other {sus # cuentas de control}}.',
+  'assets.asset.reconcile.differs':
+    '{account} ({role, select, cost {costo} other {depreciación acumulada}}): registro {register}, mayor {ledger}, diferencia {difference}.',
+  'assets.asset.reconcile.summary':
+    'Al {date}, {count} de {total} cuentas de control difieren del registro (diferencia = mayor − registro). Un activo que falta en el registro se da de alta con asset create; una cifra del mayor que el registro explica se corrige con una póliza.',
+  'assets.asset.reconcile.no_accounts':
+    'Al {date} no hay nada que conciliar: no hay activos registrados y ninguna clase de activo tiene cuentas.',
+  // ---- end of MNE-001-886, part 2 ----
   // ---- MNE-001-880 · asset edit; see en.ts ----
   'error.VALIDATION_ERROR.asset.edit_has_posted_months':
     '{asset} no se puede editar: tiene depreciación contabilizada en {months, plural, one {# mes} other {# meses}} ({entries}{more, plural, =0 {} other { y # más}}), calculada con los valores que quieres cambiar. Reversa primero esas pólizas (mnemosine entry reverse <numero> --reason "..."): un mes reversado vuelve a deberse, y la siguiente corrida lo contabiliza con los valores corregidos. Para sacar el activo de los libros: mnemosine asset dispose. No se cambió nada.',
@@ -1282,7 +2256,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'Da de baja un activo, desechado, donado, perdido o vendido: deja en mnemosine review un borrador que cancela su costo y su depreciación acumulada y registra el resultado, pérdida sin importe, utilidad o pérdida en una venta',
   'help.asset.dispose.option.date': 'el día en que el activo salió (AAAA-MM-DD): no después de hoy, no antes de su adquisición; el borrador lleva esa fecha',
   'help.asset.dispose.footer':
-    'No se contabiliza nada: el borrador espera en mnemosine review, y cuando una persona lo aprueba el activo queda dado de baja y la corrida mensual deja de tomarlo. Qué meses se deprecian antes lo decide la clave del panel asset_disposal_month_depreciation. `asset retire` sólo saca un activo de uso y lo deja en los libros; un activo retirado se puede dar de baja aquí; una baja aprobada se deshace con `asset restore`, también una venta. Una venta carga su importe, sin IVA, a la cuenta indicada, y lleva lo que excede o le falta al valor en libros a utilidad (utilidad_venta_activo) o a pérdida (perdida_baja_activo). Con --cfdi-uuid el precio y el IVA salen del CFDI que la entidad emitió por la venta: el borrador carga el total recibido, abona el IVA a iva_trasladado y toma el CFDI, así que cfdi post no lo registrará como una segunda venta. Con --proceeds el IVA no va en la póliza, y en libros mexicanos la venta declara su tratamiento con --vat-treatment: la venta de un bien usado por una empresa causa IVA (LIVA art. 9o. fr. IV), así que sólo exempt_land (el suelo, fr. I) y exempt_housing (construcciones destinadas a casa habitación, fr. II) van sin IVA, y cfdi_to_follow deja la venta nombrada en el papel de trabajo del IVA de su mes, con su IVA pendiente, hasta que se ligue su CFDI. La ganancia fiscal no va en ninguna.\n' +
+    'No se contabiliza nada: el borrador espera en mnemosine review, y cuando una persona lo aprueba el activo queda dado de baja y la corrida mensual deja de tomarlo. Qué meses se deprecian antes lo decide la clave del panel asset_disposal_month_depreciation. `asset retire` sólo saca un activo de uso y lo deja en los libros; un activo retirado se puede dar de baja aquí; una baja aprobada se deshace con `asset restore`, también una venta. Una venta carga su importe, sin IVA, a la cuenta indicada, y lleva lo que excede o le falta al valor en libros a utilidad (utilidad_venta_activo) o a pérdida (perdida_baja_activo). Con --cfdi-uuid el precio y el IVA salen del CFDI que la entidad emitió por la venta: el borrador carga el total recibido, abona el IVA a iva_trasladado y toma el CFDI, así que cfdi post no lo registrará como una segunda venta. Con --proceeds el IVA no va en la póliza, y en libros mexicanos la venta declara su tratamiento con --vat-treatment: la venta de un bien usado por una empresa causa IVA (LIVA art. 9o. fr. IV), así que sólo exempt_land (el suelo, fr. I) y exempt_housing (construcciones destinadas a casa habitación, fr. II) van sin IVA, y cfdi_to_follow deja la venta nombrada en el papel de trabajo del IVA de su mes, con su IVA pendiente, hasta que se ligue su CFDI: aprobada la venta, con asset sale apply. La ganancia fiscal no va en ninguna.\n' +
     '\nEjemplos:\n' +
     '  Una camioneta perdida en un accidente; ve primero el borrador, sin escribir nada:\n' +
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Pérdida total en un accidente; sin seguro" --dry-run\n' +
@@ -1307,15 +2281,97 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.ASSET_DISPOSAL_NOT_REVERSIBLE':
     'La póliza {entry} dio de baja el activo {asset}: reversarla o anularla sola devolvería el costo a los libros con el activo dado de baja y la corrida mensual saltándolo. Deshaz la baja con mnemosine asset restore {asset} --reason "...": reversa esta póliza y le devuelve al activo su estado en un solo paso. No se escribió nada.',
   // ---- end of MNE-001-879, part 1 ----
+  // ---- MNE-001-969 · the vault key at the terminal and in doctor, part 3 of 4; see en.ts ----
+  'help.vault.description': 'La bóveda de secretos de este equipo: la e.firma y las llaves de API, cifradas',
+  'help.vault.key.description': 'El archivo de llave que abre la bóveda local-file',
+  'help.vault.key.create.description': 'Crea un archivo de llave nuevo y aleatorio para la bóveda local-file; nunca sobrescribe un archivo y sólo imprime el id de la llave',
+  'help.vault.key.create.option.output': 'el archivo de llave por crear, una ruta absoluta fuera de VAULT_DIR; su carpeta debe existir',
+  'help.vault.key.create.footer':
+    'Ejemplos:\n' +
+    '  mnemosine vault key create --output /etc/mnemosine/vault.key\n\n' +
+    'Guarda dos copias del archivo de llave fuera de línea, nunca junto a los respaldos. Una llave perdida no se recupera.',
+  'help.vault.key.rotate.description':
+    'Vuelve a cifrar todos los secretos de la bóveda local-file con una llave nueva; córrelo con la API y los trabajos detenidos',
+  'help.vault.key.rotate.option.new_key_file': 'el archivo de la llave nueva, una ruta absoluta; créalo antes con `mnemosine vault key create`',
+  'help.vault.key.rotate.footer':
+    'Ejemplos:\n' +
+    '  mnemosine vault key rotate --new-key-file /etc/mnemosine/vault-2.key --dry-run\n' +
+    '  mnemosine vault key rotate --new-key-file /etc/mnemosine/vault-2.key\n\n' +
+    'VAULT_KEY_FILE nombra la llave actual hasta que termine la rotación; después apúntala a la nueva.\n' +
+    'Si se interrumpe, corre el mismo comando otra vez: sigue donde se quedó.',
+  'vault.key.refused.unsupported_platform':
+    'La bóveda local no corre en Windows, donde no se pueden comprobar los permisos del archivo de llave {file}.',
+  'vault.key.refused.not_absolute': 'El archivo de llave y VAULT_DIR deben ser rutas absolutas (archivo de llave: {file}).',
+  'vault.key.refused.missing': 'El archivo de llave {file}, o la carpeta donde va, no existe.',
+  'vault.key.refused.unreadable': 'El usuario que corre Mnemosine no puede leer o escribir el archivo de llave {file}.',
+  'vault.key.refused.not_a_file': 'El archivo de llave {file} no es un archivo regular, o cambió mientras se abría.',
+  'vault.key.refused.permissions': 'Otros usuarios pueden leer o escribir el archivo de llave {file}. Corrígelo con: chmod 600 {file}',
+  'vault.key.refused.owner': 'El archivo de llave {file} pertenece a otro usuario, no al que corre Mnemosine.',
+  'vault.key.refused.malformed': '{file} no es una llave de la bóveda de Mnemosine: su encabezado o su longitud no corresponde.',
+  'vault.key.refused.shares_data_dir':
+    'El archivo de llave {file} debe vivir fuera de VAULT_DIR: su carpeta no puede ser esa carpeta, contenerla ni estar dentro de ella.',
+  'vault.key.refused.exists': '{file} ya existe. Una llave de la bóveda nunca se sobrescribe: elige otro nombre.',
+  'vault.key.create.done': 'Llave de la bóveda creada en {file} · id de la llave {id}',
+  'vault.key.create.two_copies': 'Guarda dos copias de este archivo fuera de línea, y nunca junto a los respaldos: juntos abren todos los secretos.',
+  'vault.key.create.no_recovery': 'No hay llave de recuperación: si se pierde, hay que volver a cargar cada credencial, y los respaldos hechos con ella ya no se abren.',
+  'vault.key.create.next': 'Para una bóveda nueva: VAULT_BACKEND=local-file, VAULT_DIR=<carpeta> y VAULT_KEY_FILE={file}. Para una bóveda en uso: mnemosine vault key rotate --new-key-file {file}. Para los respaldos, una llave propia: BACKUP_KEY_FILE={file}',
+  'vault.key.rotate.other_backend': 'Sólo la bóveda local-file tiene un archivo de llave que rotar, y VAULT_BACKEND es {backend}.',
+  'vault.key.rotate.unset': 'Falta {variable}: una rotación necesita VAULT_DIR y VAULT_KEY_FILE tal como la bóveda los usa hoy.',
+  'vault.key.rotate.key_unneeded': 'una repetición salta los archivos que ya están con la llave nueva',
+  'vault.key.rotate.confirm':
+    '¿Están detenidos la API y los trabajos? {pending, plural, one {# secreto} other {# secretos}} de {files} pasarán de la llave {old} a la llave {new}. ¿Continuar?',
+  'vault.key.rotate.no_terminal': 'No hay terminal donde confirmar. Detén la API y los trabajos, y repite con --yes. No se escribió nada.',
+  'vault.key.rotate.would': '{pending, plural, one {# secreto} other {# secretos}} de {files} pasarían de la llave {old} a la llave {new}; todos los archivos abren.',
+  'vault.key.rotate.nothing_written': 'Ensayo: no se escribió nada.',
+  'vault.key.rotate.done': 'Rotación terminada: la bóveda guarda {files, plural, one {# secreto} other {# secretos}}, todos con la llave {new} ({pending} rotados ahora).',
+  'vault.key.rotate.point_to': 'Antes de arrancar la API y los trabajos, pon VAULT_KEY_FILE={file}',
+  'vault.key.rotate.old_key':
+    'La llave anterior {file} ya no abre ningún archivo de la bóveda, pero sí las copias viejas de la carpeta. Consérvala sólo mientras conserves esas copias.',
+  'vault.key.rotate.refused.same_key':
+    'La llave nueva es la actual, así que no hay nada que rotar. Si una rotación se interrumpió, VAULT_KEY_FILE debe nombrar la llave ANTERIOR hasta que termine.',
+  'vault.key.rotate.refused.no_folder': 'No se puede leer la carpeta de la bóveda {subject}. Revisa VAULT_DIR; si nunca se guardó un secreto, apunta VAULT_KEY_FILE a la llave nueva.',
+  'vault.key.rotate.refused.not_a_vault_file': 'El archivo {subject}.enc no es de esta bóveda, o está truncado. Restáuralo de una copia, o sácalo de la carpeta.',
+  'vault.key.rotate.refused.other_key': 'El secreto {subject} está con una llave que no es la actual ni la nueva: {detail}.',
+  'vault.key.rotate.refused.altered':
+    'El secreto {subject} no abre: su archivo fue alterado, renombrado o sustituido. Restaura el archivo de una copia, o revoca esa credencial y vuelve a cargarla.',
+  'vault.key.rotate.refused.io': 'La rotación se detuvo en el secreto {subject}: {detail}.',
+  'vault.key.rotate.refused.changed': 'Otro proceso escribió el secreto {subject} durante la rotación. Detén la API y los trabajos antes de seguir.',
+  'vault.key.rotate.untouched': 'Esta corrida no cambió ningún archivo.',
+  'vault.key.rotate.half_way':
+    '{rotated} de {total} secretos ya están con la llave nueva y el resto con la anterior; ninguno se perdió. No arranques la API: deja VAULT_KEY_FILE como está, resuelve la causa y corre el mismo comando otra vez.',
+  'doctor.vault.none': 'sin bóveda: VAULT_BACKEND no está puesta con NODE_ENV=production, así que no se puede guardar ninguna e.firma ni llave de API',
+  'doctor.vault.dev_in_production': 'VAULT_BACKEND=local-dev con NODE_ENV=production: la bóveda de desarrollo guarda su llave junto a los datos y se niega a arrancar',
+  'doctor.vault.choose_fix': '{command}, y luego VAULT_BACKEND=local-file, VAULT_DIR y VAULT_KEY_FILE en el entorno (o VAULT_BACKEND=aws-secrets-manager)',
+  'doctor.vault.unknown': 'VAULT_BACKEND={backend} no es un backend: usa local-file, aws-secrets-manager o, en desarrollo, local-dev',
+  'doctor.vault.unset': 'VAULT_BACKEND={backend} necesita {variable}, que no está puesta',
+  'doctor.vault.unusable': 'el backend {backend} no responde: {detail}',
+  'doctor.vault.refused': 'el backend local-file rechaza su llave: {reason}',
+  'doctor.vault.refused_fix': 'pon el archivo de llave correcto en VAULT_KEY_FILE (una de sus copias fuera de línea si se perdió) y corre otra vez mnemosine doctor',
+  'doctor.vault.ok_key': '{backend}, id de la llave {id}',
+  'doctor.vault.ok_dev': 'local-dev, sólo para desarrollo',
+  'doctor.vault.refs_ok': '{summary} · {count, plural, one {# credencial activa, encontrada} other {# credenciales activas, todas encontradas}}',
+  'doctor.vault.refs_not_looked_up': '{summary} · {count, plural, one {# credencial activa, no buscada} other {# credenciales activas, no buscadas}} en este backend',
+  'doctor.vault.refs_blind': '{summary} · no se pudieron leer las credenciales de {count, plural, one {# inquilino} other {# inquilinos}}, así que de ellas no se dice nada',
+  'doctor.vault.refs_blind_fix': 'revisa la conexión a la base y las migraciones, y corre otra vez mnemosine doctor',
+  'doctor.vault.refs_lost': '{summary} · {count} de {total} credencial(es) activa(s) no se pueden usar: {list}',
+  'doctor.vault.refs_lost_fix':
+    'restaura la carpeta VAULT_DIR de la misma fecha que la base, termina la rotación que se haya interrumpido, o vuelve a cargar cada credencial (mnemosine sat cred add)',
+  'doctor.vault.ref.missing': '{count} sin archivo en la bóveda ({names})',
+  'doctor.vault.ref.unreadable': '{count} con el archivo dañado ({names})',
+  'doctor.vault.ref.other_key': '{count} con otra llave ({names})',
+  'doctor.vault.ref.other_version': '{count} con un archivo de otra fecha ({names})',
+  'doctor.vault.ref.other_backend': '{count} guardada(s) en otro backend ({names})',
+  'doctor.check.vault_backend_usable': 'Bóveda de secretos',
+  // ---- end of MNE-001-969 ----
   // ---- MNE-001-1204 · inventory cost engine, part 3 of 14; see en.ts ----
   'policy.inventory_cost_formula.question': '¿Con qué fórmula de costo se valúan los artículos intercambiables de la entidad?',
   'policy.inventory_cost_formula.impact':
-    'Rige la fórmula con la que nace un artículo; cost-formula.ts la lee una vez por cada `inventory item create`, y el artículo conserva esa fórmula después. Con "weighted_average" una venta se costeará al costo promedio de lo que hay en existencia. Con "fifo" salen primero las unidades que se compraron primero. UEPS se niega por clave: la NIF C-4 y la NIC 2 no la admiten, y en libros US GAAP espera el trabajo de Estados Unidos de la liberación 1.2. Los artículos sólo se dan de alta con lleva_inventarios = perpetuos, y ninguna venta postea todavía su costo.',
+    'Rige la fórmula con la que nace un artículo intercambiable; cost-formula.ts la lee una vez por cada `inventory item create` sin --specific, y el artículo conserva esa fórmula después. Con "weighted_average" una venta se costeará al costo promedio de lo que hay en existencia. Con "fifo" salen primero las unidades que se compraron primero. UEPS se niega por clave: la NIF C-4 y la NIC 2 no la admiten, y en libros US GAAP espera el trabajo de Estados Unidos de la liberación 1.2. Los artículos sólo se dan de alta con lleva_inventarios = perpetuos, y la línea de una factura que nombra un artículo postea su costo de ventas por esa fórmula al emitirse la factura.',
   'policy.inventory_cost_formula.rationale':
     'La NIF C-4, como la resume el manual de registro de este sistema, acepta costos identificados, promedios y PEPS y no permite UEPS; la NIC 2, como la lleva el manual de NIIF de este sistema, admite PEPS o costo promedio ponderado para las partidas intercambiables, prohíbe UEPS y pide la misma fórmula para inventarios de naturaleza y uso similares. Cuando los precios suben, el promedio ponderado deja el inventario más bajo y el costo de ventas más alto de los dos, la opción conservadora del ADR-0006. PEPS también se admite, y queda para el despacho que la decida.',
   'policy.inventory_cost_formula.why':
     'Las dos fórmulas se admiten para bienes que pueden intercambiarse entre sí, y dan un costo de ventas y un inventario distintos cuando los precios se mueven. Cuál llevan los libros lo decide el despacho.',
-  'policy.inventory_cost_formula.what': 'Cada artículo que des de alta toma la fórmula que contestes aquí y la conserva. Una respuesta UEPS la niego, nombrando la norma.',
+  'policy.inventory_cost_formula.what': 'Cada artículo que des de alta toma la fórmula que contestes aquí y la conserva, salvo que lo des de alta con --specific, para bienes que no son intercambiables: ése se costea por el lote que nombra cada venta. Una respuesta UEPS la niego, nombrando la norma.',
   'policy.inventory_cost_formula.if_skipped': 'Cada artículo se da de alta con el promedio ponderado.',
   'policy.inventory_cost_formula.option.weighted_average': 'Promedio ponderado: una venta al costo promedio de lo que hay en existencia',
   'policy.inventory_cost_formula.option.fifo': 'Primeras entradas, primeras salidas (PEPS): salen primero las unidades que se compraron primero',
@@ -1349,15 +2405,367 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.inventory.item.create.option.type': 'el tipo de artículo: {types}; sólo la mercancía se costea',
   'help.inventory.item.create.option.json': 'salida en JSON',
   'help.inventory.item.create.footer':
-    'La entidad debe contestar lleva_inventarios = perpetuos. El artículo toma la fórmula que da inventory_cost_formula al darse de alta (weighted_average o fifo; UEPS se niega) y la conserva; sus cuentas de inventario, costo de ventas e ingreso son las de los roles inventario, costo_ventas e ingreso. No se postea nada: el artículo nace sin unidades y sin valor.\n\nEjemplos:\n  mnemosine inventory item create REF-COLA-600 --name "Refresco de cola 600 ml" --entity "Distribuidora del Norte"\n  mnemosine inventory item create REF-COLA-600 --name "Refresco de cola 600 ml" --json',
+    'La entidad debe contestar lleva_inventarios = perpetuos. El artículo toma la fórmula que da inventory_cost_formula al darse de alta (weighted_average o fifo; UEPS se niega) y la conserva; con --specific, para bienes que no son intercambiables, toma en su lugar la identificación específica, cada entrada abre un lote y cada venta nombra el lote que vende; sus cuentas de inventario, costo de ventas e ingreso son las de los roles inventario, costo_ventas e ingreso. No se postea nada: el artículo nace sin unidades y sin valor.\n\nEjemplos:\n  mnemosine inventory item create REF-COLA-600 --name "Refresco de cola 600 ml" --entity "Distribuidora del Norte"\n  mnemosine inventory item create REF-COLA-600 --name "Refresco de cola 600 ml" --json\n  mnemosine inventory item create SEDAN-26 --name "Sedán 2026" --specific --entity "Distribuidora del Norte"',
   'help.inventory.item.list.description': 'Lista los artículos de la entidad con su fórmula, unidades, valor y cuentas',
   'help.inventory.item.list.footer':
     'Ejemplos:\n  mnemosine inventory item list --entity "Distribuidora del Norte"\n  mnemosine inventory item list --status inactive --json',
-  'help.inventory.item.show.description': 'Muestra un artículo: su fórmula, unidades, valor, costo unitario promedio y cuentas',
+  'help.inventory.item.show.description': 'Muestra un artículo: su fórmula, unidades, valor, costo unitario promedio y cuentas, y sus lotes cuando se vende por ellos',
   'help.inventory.item.show.argument.code': 'el código del artículo',
   'help.inventory.item.show.footer':
-    'Ejemplos:\n  mnemosine inventory item show REF-COLA-600 --entity "Distribuidora del Norte"\n  mnemosine inventory item show REF-COLA-600 --json',
+    'Un artículo dado de alta con --specific lista también sus lotes: el número con que una venta nombra cada uno, el gasto y el texto de la línea de donde salió, y lo que le queda.\n\nEjemplos:\n  mnemosine inventory item show REF-COLA-600 --entity "Distribuidora del Norte"\n  mnemosine inventory item show REF-COLA-600 --json',
   // ---- end of MNE-001-1204 ----
+  // ---- MNE-001-1205 (#1464, part 4 of 14) · the movement writer, the re-costing poster and inventory opening; see en.ts ----
+  'inventory.opening.quantity_invalid': '"{quantity}" no es una cantidad de apertura: es un número mayor que cero con hasta cuatro decimales. No se escribió nada.',
+  'inventory.opening.value_invalid': '"{value}" no es un valor de apertura: es un importe de cero o más, al centavo. No se escribió nada.',
+  'inventory.opening.date_invalid': '"{date}" no es una fecha; --as-of se escribe AAAA-MM-DD. No se escribió nada.',
+  'inventory.opening.source_required': 'Una apertura dice de dónde sale su cifra (--source): el conteo o el saldo inicial. No se escribió nada.',
+  'inventory.opening.after_movements':
+    'El artículo {code} ya tiene movimientos, el primero un {kind} del {date}: la apertura carga las existencias una vez, antes del primer movimiento, para que todo costo posterior se recalcule desde ella. No se escribió nada.',
+  'inventory.opening.recorded': 'Apertura de {code}: {quantity} unidades por {value}',
+  'inventory.opening.recorded_detail': '(no se posteó nada: el valor ya está en la cuenta de inventario desde el saldo inicial)',
+  'inventory.movement.item_moved': 'El artículo {code} se movió mientras se escribía este movimiento. No se escribió nada; escríbelo de nuevo.',
+  'inventory.recost.draft_stale':
+    'El borrador de recosteo del artículo {code} propuso {proposed} y el recálculo de sus movimientos da ahora {now} para sus periodos cerrados (se reabrió un periodo, o se escribió un movimiento en medio), o la corrección movió su día o el importe de la cuenta de inventario. No se posteó nada: rechaza el borrador; el siguiente movimiento del artículo vuelve a proponer la diferencia.',
+  'inventory.recost.no_open_period':
+    'Un movimiento del artículo {code} con fecha {date} cambia lo que debieron costar movimientos anteriores en periodos cerrados, y no hay un periodo abierto el {date} o después donde reconocer la diferencia. Abre el periodo y escribe el movimiento de nuevo. No se escribió nada.',
+  'help.inventory.opening.description': 'La apertura de un artículo: las existencias que tiene cuando la entidad adopta el motor, a su costo',
+  'help.inventory.opening.record.description': 'Carga las existencias de un artículo al adoptar el motor, a su costo; no se postea nada',
+  'help.inventory.opening.record.argument.code': 'el código del artículo',
+  'help.inventory.opening.record.option.quantity': 'las unidades en existencia, mayores que cero, hasta cuatro decimales',
+  'help.inventory.opening.record.option.value': 'su costo, al centavo',
+  'help.inventory.opening.record.option.as_of': 'la fecha de la cifra (AAAA-MM-DD)',
+  'help.inventory.opening.record.option.source': 'de dónde sale la cifra: el conteo, el saldo inicial',
+  'help.inventory.opening.record.option.json': 'salida en JSON',
+  'help.inventory.opening.record.footer':
+    'Una vez por artículo, antes de su primer movimiento. El valor ya está en la cuenta de inventario desde el saldo inicial, así que no se postea póliza; la apertura es el primer movimiento desde el que se recalcula todo costo posterior.\n\nEjemplos:\n  mnemosine inventory opening record REF-COLA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "conteo del 28 de febrero" --entity "Distribuidora del Norte"\n  mnemosine inventory opening record REF-COLA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "saldo inicial" --json',
+  // ---- end of MNE-001-1205 ----
+  // ---- MNE-001-1206 (#1464, part 5 of 14) · receipts from bills, inventory receipt record, and the void that reverses them; see en.ts ----
+  'inventory.bill.item_unknown': 'La línea {line} nombra el artículo {item}, que no es un artículo de esta entidad. No se escribió nada.',
+  'inventory.bill.item_account':
+    'La línea {line} nombra el artículo {code} y está codificada a {account}; una compra de {code} se postea a su cuenta de inventario, {inventory}. Codifica la línea a {inventory} o quita el artículo. No se escribió nada.',
+  'inventory.receive.quantity_invalid': 'Línea {line}: «{quantity}» no es una cantidad recibida; es un número mayor que cero con hasta cuatro decimales. No se escribió nada.',
+  'inventory.receive.value_required':
+    'Línea {line}: la póliza del gasto no dice cuánto posteó esta línea a la cuenta de inventario (más de una línea postea ahí). Pasa --value con el importe que posteó. No se escribió nada.',
+  'inventory.receive.bill_not_posted': '{bill} está {status} y no tiene póliza vigente: sólo un gasto posteado entra al inventario. No se escribió nada.',
+  'inventory.receive.other_item': 'La línea {line} de {bill} ya nombra un artículo distinto de {code}. No se escribió nada.',
+  'inventory.receive.already': 'La línea {line} de {bill} ya entró al inventario el {date}; una línea entra una vez. No se escribió nada.',
+  'inventory.receive.value_differs':
+    'La línea {line} de {bill} posteó {posted} a la cuenta de inventario y --value dice {value}: la entrada toma lo que la línea posteó. Quita --value. No se escribió nada.',
+  'inventory.receive.recorded': 'Entraron {quantity} unidades de {code} por {value} desde {bill} línea {line}, el {date}',
+  'inventory.receive.recorded_detail': '(no se posteó nada por la entrada: la línea ya la posteó a la cuenta de inventario)',
+  'inventory.recost.entry_posted': 'Recosteo de lo ya vendido: póliza {entry} del {date}, {amount}',
+  'inventory.recost.draft_proposed': 'Recosteo de un periodo cerrado: borrador {draft} del {date}, {amount}, espera en mnemosine review',
+  'inventory.invoice.item_unknown': 'Factura {invoice}, línea {line}: nombra el artículo {item}, que no es un artículo de esta entidad. No se emitió nada.',
+  'inventory.invoice.quantity_invalid': 'Factura {invoice}, línea {line}: «{quantity}» no es una cantidad vendida de un artículo; es un número mayor que cero con hasta cuatro decimales. No se emitió nada.',
+  'inventory.invoice.cost_posted': 'Costo de ventas: póliza {entry} del {date}, {amount}',
+  'inventory.invoice.uncosted': 'Línea {line} ({item}): se vendió antes de que el artículo tuviera costo, así que no posteó costo; la compra que cubra sus {quantity} unidades la costea',
+  'inventory.invoice.uncovered': 'Línea {line} ({item}): {quantity} unidades vendidas más allá de lo que hay en existencia, al costo actual; la compra que las cubra recostea la venta',
+  'inventory.return.spec_invalid': '--return "{spec}" no es <línea>=<cantidad>: el número de la línea de la factura y las unidades que regresan, como en --return 1=4',
+  'inventory.return.needs_devolucion': 'Sólo una nota de tipo devolucion ligada a su factura (--invoice) regresa unidades; ésta es de tipo {type}. No se escribió nada.',
+  'inventory.return.line_twice': 'La línea {line} aparece dos veces entre las unidades que regresan: suma sus unidades. No se escribió nada.',
+  'inventory.return.quantity_invalid': 'Línea {line}: "{quantity}" no es una cantidad devuelta; es un número mayor que cero con hasta cuatro decimales. No se escribió nada.',
+  'inventory.return.no_sale': 'La línea {line} de {invoice} no tiene registrada la venta de un artículo (la factura no tiene esa línea, no está emitida, se emitió antes de que se costearan los artículos, o la línea no nombra ninguno), así que no hay unidades que regresar. Quita esa línea. No se escribió nada.',
+  'inventory.return.sale_undone': 'Línea {line} de {invoice}: su venta ya se deshizo al anular la factura, y sus unidades regresaron entonces. No se escribió nada.',
+  'inventory.return.before_sale': 'La línea {line} de {invoice} se vendió el {sold} y la nota de crédito tiene fecha {date}: las unidades no regresan antes de salir. No se escribió nada.',
+  'inventory.return.exceeds': 'La línea {line} de {invoice} ({item}) vendió {sold} unidades y quedan {left} por devolver, contando las notas en borrador: {quantity} son demasiadas. No se escribió nada.',
+  'inventory.return.line': 'Línea {line} ({item}): {quantity} unidades de regreso al inventario en {cost}',
+  'inventory.return.cost_posted': 'Costo de las unidades devueltas: póliza {entry} del {date}, {amount}',
+  'inventory.void.units_returned': '{invoice} no se anula: {notes} ya regresó unidades de su línea {line} ({item}), y la anulación las regresaría otra vez. Anula primero esa nota de crédito (mnemosine credit-note void), o devuelve el resto con otra nota. No se escribió nada.',
+  'inventory.void.cost_reversed': 'Costo de ventas reversado: póliza {entry} del {date}, {amount}',
+  'help.inventory.receipt.description': 'Entradas al inventario: las compras de un artículo, desde los gastos que las reconocieron',
+  'help.inventory.receipt.record.description': 'Da entrada al inventario a una línea de un gasto posteado que fue a la cuenta de inventario del artículo; no se postea nada por ella',
+  'help.inventory.receipt.record.option.bill': 'el gasto: su número o el folio del proveedor',
+  'help.inventory.receipt.record.option.line': 'el número de línea',
+  'help.inventory.receipt.record.option.item': 'el código del artículo',
+  'help.inventory.receipt.record.option.quantity': 'las unidades recibidas; por omisión, la cantidad de la línea',
+  'help.inventory.receipt.record.option.value': 'sólo cuando más de una línea del gasto postea a la cuenta de inventario: lo que posteó esta línea',
+  'help.inventory.receipt.record.option.json': 'salida en JSON',
+  'help.inventory.receipt.record.footer':
+    'Para un gasto ya posteado cuya línea fue a la cuenta de inventario del artículo sin nombrarlo, como un CFDI de la bandeja contestado como inventario. Un gasto creado con item= en su línea entra al aprobarse. La entrada se fecha en la póliza del gasto y vale lo que la línea posteó. Si cubre unidades vendidas en negativo, el costo de esas ventas se corrige: una póliza en un periodo abierto, un borrador en mnemosine review para uno cerrado. bill void reversa la entrada.\n\nEjemplos:\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 1 --item REF-COLA-600 --entity "Distribuidora del Norte"\n  mnemosine inventory receipt record --bill BILL-2026-00012 --line 2 --item REF-COLA-600 --quantity 24 --json',
+  // ---- end of MNE-001-1206 ----
+
+  // ---- MNE-001-1209 (#1464, part 8 of 14) · inventory sale assign, the cost of a sale whose CFDI was issued outside the system ----
+  'inventory.assign.line_invalid': '"{line}" no es un número de línea de la factura; es un entero desde 1.',
+  'inventory.assign.not_from_cfdi':
+    '{invoice} no viene de un CFDI emitido que se registró con `cfdi post` ni de la aprobación de su borrador, y aquí sólo se asigna una venta así. Una venta facturada en este sistema postea su costo con `invoice issue`, en las líneas que nombran un artículo. No se escribió nada.',
+  'inventory.assign.not_standing': '{invoice} está en {status} y su CFDI en {cfdi}: sólo se asigna un artículo a una venta posteada cuyo CFDI sigue vigente. No se escribió nada.',
+  'inventory.assign.already':
+    'La línea {line} de {invoice} ya se asignó: {quantity} unidades de {item} el {date}, póliza de costo {entry}. Una línea se asigna una vez. No se posteó nada por segunda vez.',
+  'inventory.assign.lines_not_concepts':
+    'Las líneas de {invoice} no son los conceptos de su CFDI uno a uno ({lines} líneas, {concepts} conceptos), como cuando un borrador posteó varios conceptos en una sola línea, así que ninguna línea dice cuántas unidades vendió. No se escribió nada.',
+  'inventory.assign.other_unit':
+    'La línea {line} de {invoice} vendió {sold} {soldUnit} en su CFDI y --unit dice {unit}. Aquí no se convierten unidades: el artículo debe contarse en la unidad que vende el CFDI. No se escribió nada.',
+  'inventory.assign.quantity_invalid': 'Línea {line} de {invoice}: "{quantity}" no es una cantidad vendida de un artículo; es un número mayor que cero con hasta cuatro decimales. No se escribió nada.',
+  'inventory.assign.exceeds': 'La línea {line} de {invoice} vendió {sold} {unit} en su CFDI: {quantity} es demasiado. No se escribió nada.',
+  'inventory.assign.period_not_open':
+    'La línea {line} de {invoice} se vendió el {date}, en un periodo que no está abierto ({period}, {status}): su costo es de ese periodo y no se postea en otro. No se escribió nada.',
+  'inventory.assign.question': '¿Asignar {quantity} {unit} de {code} a la línea {line} de {invoice}, vendida el {date}, y postear su costo de ventas de {cost}?',
+  'inventory.assign.would_assign': 'Se asignarían {quantity} {unit} de {code} a la línea {line} de {invoice}, vendida el {date}, a un costo de {cost}',
+  'inventory.assign.assigned': 'Se asignaron {quantity} {unit} de {code} a la línea {line} de {invoice}, vendida el {date}, a un costo de {cost}',
+  'inventory.assign.unassigned': 'Línea {line}: {unassigned} {unit} de su CFDI se quedan sin artículo y sin costo; una línea se asigna una vez',
+  'inventory.assign.key_unneeded': 'una línea se asigna una vez: una repetición encuentra su venta y se rechaza, nombrándola',
+  'help.inventory.sale.description': 'Ventas de artículos cuyo CFDI se emitió fuera del sistema',
+  'help.inventory.sale.assign.description': 'Dice qué artículo vendió una línea de un CFDI emitido y postea su costo de ventas en la fecha de la venta',
+  'help.inventory.sale.assign.option.invoice': 'la factura que `cfdi post` hizo del CFDI: su número o su id',
+  'help.inventory.sale.assign.option.line': 'el número de línea, en el orden de los conceptos del CFDI',
+  'help.inventory.sale.assign.option.item': 'la clave del artículo',
+  'help.inventory.sale.assign.option.unit': 'la unidad en que se cuenta el artículo, como clave de unidad del SAT (ClaveUnidad), por ejemplo H87; debe ser la del CFDI',
+  'help.inventory.sale.assign.option.quantity': 'las unidades vendidas; por omisión la cantidad del CFDI, y nunca más que ella',
+  'help.inventory.sale.assign.option.json': 'salida JSON',
+  'help.inventory.sale.assign.footer':
+    'Para una venta emitida fuera de este sistema y registrada con cfdi post; una facturada aquí la costea invoice issue. La venta se fecha en la factura, cuyo periodo debe estar abierto, y se costea por la fórmula del artículo; una segunda póliza carga costo de ventas y abona inventarios. Si el artículo tiene ventas posteriores, su costo se corrige: una póliza en un periodo abierto, un borrador en mnemosine review para uno cerrado. Una línea se asigna una vez. invoice void, ya cancelado el CFDI, devuelve el costo, y credit-note create --return regresa unidades.\n\nEjemplos:\n  mnemosine inventory sale assign --invoice INV-2026-00031 --line 1 --item REF-COLA-600 --unit H87 --dry-run --entity "Distribuidora del Norte"\n  mnemosine inventory sale assign --invoice INV-2026-00031 --line 2 --item REF-COLA-600 --unit H87 --quantity 24 --yes --json\n  mnemosine inventory sale assign --invoice INV-2026-00032 --line 1 --item SEDAN-26 --unit H87 --lot 2 --dry-run',
+  // ---- end of MNE-001-1209 ----
+  // ---- MNE-001-1210 (#1464, part 9 of 14) · specific identification; see en.ts ----
+  'inventory.lot.required':
+    'El artículo {item} se costea por identificación específica: cada venta nombra el lote que vende (lot= en la línea de la factura, --lot en inventory sale assign), y ésta no nombra ninguno. mnemosine inventory item show {item} lista sus lotes. No se escribió nada.',
+  'inventory.lot.unknown':
+    'El artículo {item} no tiene el lote {lot}: un lote nace cuando se recibe su compra, y sólo se vende uno recibido. mnemosine inventory item show {item} lista sus lotes por número. No se escribió nada.',
+  'inventory.lot.received_later': 'El lote {lot} de {item} se recibió el {received}, y una venta de él tiene fecha {date}: un lote no se vende antes de recibirse. No se escribió nada.',
+  'inventory.lot.receipt_voided':
+    'La venta del {date} toma el lote {lot} de {item}, cuya compra está anulada: un lote vendido conserva su compra. Deshaz antes la venta, o nombra otro lote. No se escribió nada.',
+  'inventory.lot.exhausted':
+    'La venta del {date} toma {quantity} unidades del lote {lot} de {item}, que en ese punto tiene {left}: un lote nunca baja de cero. mnemosine inventory item show {item} lista lo que le queda a cada lote. No se escribió nada.',
+  'inventory.lot.not_by_lot':
+    'La línea {line} nombra el lote {lot}, y no es la venta de un artículo dado de alta con --specific: sólo un artículo así se vende por lotes. Quita el lote. No se escribió nada.',
+  'inventory.lot.quantity_invalid': 'Línea {line}: «{quantity}» no es una cantidad vendida de un lote; es un número mayor que cero. No se escribió nada.',
+  'inventory.lot.named': '{code}, lote {lot}',
+  'inventory.lot.none': 'Todavía sin lotes: cada entrada de {code}, o su apertura, abre uno.',
+  'help.inventory.item.create.option.specific':
+    'el artículo no es intercambiable (un vehículo, una máquina con número de serie): se costea por identificación específica, conteste lo que conteste inventory_cost_formula, y cada venta nombra el lote que vende',
+  'help.inventory.sale.assign.option.lot': 'el lote vendido, por su número en inventory item show; obligatorio cuando el artículo se dio de alta con --specific',
+  // ---- end of MNE-001-1210 ----
+  // ---- MNE-001-1213 (#1464, part 12 of 14) · a cost that arrives after its goods; see en.ts ----
+  'inventory.landed.with_item':
+    'La línea {line} nombra un artículo y también la entrada a la que se suma un costo: una línea es una compra de unidades o un costo de unidades ya recibidas, no las dos. No se escribió nada.',
+  'inventory.landed.line_unknown': 'La línea {line} se suma a la línea de gasto {target}, que no es de un gasto de esta entidad. No se escribió nada.',
+  'inventory.landed.not_received':
+    'La línea {line} se suma a la línea {goods} de {bill}, que no tiene una entrada vigente en el inventario: primero aprueba ese gasto con item= en su línea, o corre inventory receipt record. No se escribió nada.',
+  'inventory.landed.account':
+    'La línea {line} es un costo de {code} y está codificada a {account}; se postea a la cuenta de inventario de {code}, {inventory}. Codifica la línea a {inventory}. No se escribió nada.',
+  'inventory.landed.void_first':
+    'La mercancía de {bill} lleva un costo posterior facturado en {bills}. Anula primero {bills} (mnemosine bill void) y después {bill}. No se escribió nada.',
+  'ap.bill.line.landed_unreadable': 'landed recibe <gasto>:<línea>, como en BILL-2026-00007:2, y "{value}" no lo es. No se escribió nada.',
+  // ---- end of MNE-001-1213 ----
+  // ---- MNE-001-1211 (#1464, part 10 of 14) · the drafts of the physical count ----
+  'inventory.count.quantity_invalid': '"{quantity}" no es una cantidad contada: es un número de cero o más con hasta cuatro decimales. No se escribió nada.',
+  'inventory.count.date_invalid': '"{date}" no es una fecha; --as-of lleva AAAA-MM-DD. No se escribió nada.',
+  'inventory.count.source_required': 'Un conteo dice de dónde sale su cifra (--source): la hoja de conteo. No se escribió nada.',
+  'inventory.count.draft_open':
+    'Un conteo de {code} ya espera como borrador {draft}: apruébalo o recházalo en mnemosine review y registra el conteo otra vez. No se escribió nada.',
+  'inventory.count.no_cost':
+    'El conteo de {code} al {date} difiere de los libros en {units} unidades que no tienen costo: a esa fecha el artículo nunca se compró, o sus unidades están en 0.00. Registra la compra, o la apertura de un artículo sin movimientos, y cuenta otra vez. No se escribió nada.',
+  'inventory.count.period_closed':
+    'El conteo de {code} al {date} difiere de los libros en {difference} unidades ({value}), y {date} no está en un periodo abierto, así que su borrador nunca podría contabilizarse. Abre el periodo, o cuenta otra vez a una fecha de un periodo abierto. No se escribió nada.',
+  'error.MISSING_ROLE_ACCOUNT.inventory_count':
+    'La entidad no tiene cuenta para el rol {role}, donde se carga la diferencia de un conteo. Asígnala con mnemosine account role set {role} <cuenta>, o siembra los roles que faltan con mnemosine account role seed. No se escribió nada.',
+  'inventory.count.item_moved':
+    'El artículo {code} se movió después de registrar su conteo del {date}: desde entonces se escribió un movimiento {kind} de {quantity} unidades con fecha {moved}, así que la diferencia que propone el borrador puede ya no ser la que encontró el conteo. No se contabilizó nada: rechaza el borrador y registra el conteo otra vez.',
+  'inventory.count.correction_moves_inventory':
+    'La corrección cambia lo que encontró el conteo de {code}: su borrador lleva fecha {date} y mueve {amount} en la cuenta de inventario {account}. Sólo se puede corregir la otra parte de la póliza. No se contabilizó nada: apruébalo así, o recházalo y registra el conteo otra vez.',
+  'inventory.count.lot_required':
+    'El artículo {code} se vende por lotes, así que su conteo nombra el lote contado (--lot). mnemosine inventory item show {code} lista sus lotes por número; cuenta cada lote aparte. No se escribió nada.',
+  'inventory.count.lot_not_by_lot':
+    'El artículo {code} no se vende por lotes, así que su conteo no nombra ninguno: quita --lot {lot}. No se escribió nada.',
+  'inventory.count.lot_unknown':
+    'El artículo {code} no tenía el lote {lot} al {date}: no existe, se recibió después, o su compra se anuló. mnemosine inventory item show {code} lista sus lotes por número y fecha. No se escribió nada.',
+  'inventory.count.lot_surplus':
+    'El conteo del lote {lot} de {code} al {date} encontró {counted} unidades y los libros tienen {booked}: {units} más de las que le quedan. Un lote no admite sobrante, porque las unidades de otro lote no le dan un costo. Si una venta se registró contra este lote por error, deshazla (mnemosine invoice void, o una nota de crédito con --return); si las unidades vienen de una compra sin registrar, regístrala, y abre su propio lote. No se escribió nada.',
+  'help.inventory.count.record.option.lot':
+    'el lote contado, por su número en inventory item show; obligatorio cuando el artículo se dio de alta con --specific',
+  'inventory.count.matches': 'El conteo de {code} al {date} cuadra con los libros: {counted} unidades. No hay nada que ajustar y no se escribió nada.',
+  'inventory.count.shortage': 'El conteo de {code} al {date} encontró {counted} unidades y los libros tienen {booked}: un faltante de {units} unidades, {value}',
+  'inventory.count.surplus': 'El conteo de {code} al {date} encontró {counted} unidades y los libros tienen {booked}: un sobrante de {units} unidades, {value}',
+  'inventory.count.drafted': 'El borrador {draft} espera en mnemosine review; no se contabiliza nada ni se mueve una unidad hasta que una persona lo apruebe.',
+  'inventory.count.vat_not_computed': 'El IVA de un faltante no se calcula en la versión 1.0: el borrador no lo lleva.',
+  'help.inventory.count.description': 'El conteo físico de un artículo contra sus libros',
+  'help.inventory.count.record.description': 'Registra las unidades contadas de un artículo a una fecha; una diferencia con los libros espera como borrador a que una persona la apruebe',
+  'help.inventory.count.record.argument.code': 'el código del artículo',
+  'help.inventory.count.record.option.counted': 'las unidades encontradas, cero o más, con hasta cuatro decimales',
+  'help.inventory.count.record.option.as_of': 'la fecha del conteo (AAAA-MM-DD), que se compara con los libros al final de ese día',
+  'help.inventory.count.record.option.source': 'de dónde sale la cifra: la hoja de conteo',
+  'help.inventory.count.record.option.json': 'salida JSON',
+  'help.inventory.count.record.footer':
+    'El conteo se compara con las unidades que los movimientos del artículo tienen a esa fecha. Si cuadran, no se escribe nada. Un faltante se propone como merma, a lo que costaría vender esas unidades por la fórmula del artículo; un sobrante, a su costo unitario actual. Los dos van contra la cuenta del rol ajuste_inventario. Un artículo dado de alta con --specific se cuenta lote por lote: --lot nombra el lote, un faltante sale de ese lote a su propio costo, y un sobrante de un lote se niega, porque ninguna otra unidad le da un costo. El IVA de un faltante no se calcula en la versión 1.0, y el borrador lo dice. Aprobar el borrador en mnemosine review contabiliza la póliza y mueve las unidades juntas; se niega si el artículo se movió después de registrar el conteo.\n\nEjemplos:\n  mnemosine inventory count record SODA-600 --counted 145 --as-of 2026-03-31 --source "hoja de conteo 7" --entity "Acme SA"\n  mnemosine inventory count record SODA-600 --counted 145 --as-of 2026-03-31 --source "hoja de conteo 7" --json\n  mnemosine inventory count record SEDAN-26 --lot 2 --counted 0 --as-of 2026-03-31 --source "hoja de patio 3"',
+  'error.INVENTORY_COUNT_NOT_REVERSIBLE':
+    'La póliza {entry} ajustó el artículo {code} a un conteo físico: reversarla o anularla sola devolvería el importe a la cuenta de inventario mientras el artículo conserva las unidades contadas. Corrígelo con otro conteo del artículo a la fecha que quieras, mnemosine inventory count record {code} --counted <n> --as-of <fecha> --source "...": la diferencia espera como su propio borrador. No se escribió nada.',
+  // ---- end of MNE-001-1211 ----
+  // ---- MNE-001-1212 (#1464, part 11 of 14) · the net realizable value of an item and its write-down; see en.ts ----
+  'policy.inventory_nrv_writedown_credit.question':
+    'Cuando un artículo de inventario vale menos que su costo, ¿la baja se abona a una estimación o al propio inventario?',
+  'policy.inventory_nrv_writedown_credit.impact':
+    'Rige qué cuenta abona `inventory nrv record` cuando el valor neto de realización que captura una persona queda debajo del costo; nrv-record.ts la lee una vez por cada captura. Con "allowance" la baja va a la cuenta del rol estimacion_inventario (1149): el artículo conserva su costo, una venta posterior sale a ese costo y la siguiente captura libera lo que las unidades vendidas ya no necesitan. Con "direct" va a la cuenta de inventario del artículo (1140), y una venta posterior sale al costo ya rebajado. En los dos casos espera como borrador a que una persona lo apruebe, y una recuperación nunca excede lo que se dio de baja.',
+  'policy.inventory_nrv_writedown_credit.rationale':
+    'La NIF C-4, como la resume el manual de registro de este sistema, lleva el inventario al menor entre costo y valor neto de realización; la NIC 2, como la lleva el manual de NIIF de este sistema, admite abonar la baja a una estimación o directamente al inventario, y hace obligatoria la recuperación hasta el costo original. Entre las dos, la estimación es la opción conservadora del ADR-0006 por lectura de este sistema, no por la norma: deja a la vista el costo de cada artículo, así que la recuperación se topa sin reconstruirlo. Abonar al inventario también se admite, y queda para el despacho que lo decida.',
+  'policy.inventory_nrv_writedown_credit.why':
+    'Los dos abonos se admiten y dejan el mismo total en el balance. Cambian dónde se ve la baja y a qué costo salen las unidades cuando se venden.',
+  'policy.inventory_nrv_writedown_credit.what':
+    'Cuando capturas el valor neto de realización de un artículo con su fuente, lo comparo con su costo y dejo la baja, o su recuperación, como borrador. Nunca estimo la cifra.',
+  'policy.inventory_nrv_writedown_credit.if_skipped':
+    'Cada baja se propone contra la estimación (1149).',
+  'policy.inventory_nrv_writedown_credit.option.allowance':
+    'Una estimación (1149): el artículo conserva su costo',
+  'policy.inventory_nrv_writedown_credit.option.direct':
+    'El propio inventario (1140): el artículo toma el costo rebajado',
+  'error.INVENTORY_NRV_CREDIT_UNKNOWN':
+    '"{value}" no es una respuesta de inventory_nrv_writedown_credit: una baja se abona a una de {options}. Corrígela con mnemosine pending. No se escribió nada.',
+  'error.INVENTORY_NRV_RECOVERY_US_GAAP':
+    'La recuperación de {amount} del artículo {code} no se propone en libros US GAAP: los manuales de este sistema no llevan la regla de US GAAP sobre ella, y espera el trabajo de Estados Unidos de la liberación 1.2. La baja se queda como está. No se escribió nada.',
+  'error.INVENTORY_NRV_NOT_REVERSIBLE':
+    'La póliza {entry} dio de baja el artículo {code} a su valor neto de realización, o lo recuperó: reversarla o anularla sola dejaría al artículo, o a la baja de la que parte su siguiente captura, sin cuadrar con los libros. Corrígela con otra captura, mnemosine inventory nrv record {code} --nrv <importe> --as-of <fecha> --source "...", con su misma fecha o una posterior: la diferencia espera como su propio borrador. No se escribió nada.',
+  'error.MISSING_ROLE_ACCOUNT.inventory_nrv':
+    'La entidad no tiene cuenta para el rol {role}, que necesita la baja de un artículo a su valor neto de realización. Asígnala con mnemosine account role set {role} <cuenta>, o siembra los roles que faltan con mnemosine account role seed. No se escribió nada.',
+  'inventory.nrv.amount_invalid':
+    '"{amount}" no es un valor neto de realización: es un importe de cero o más, al centavo, por todas las unidades en existencia. No se escribió nada.',
+  'inventory.nrv.date_invalid':
+    '"{date}" no es una fecha; --as-of lleva AAAA-MM-DD. No se escribió nada.',
+  'inventory.nrv.source_required':
+    'Un valor neto de realización dice de dónde sale (--source): la lista de precios, la oferta, la venta posterior. No se escribió nada.',
+  'inventory.nrv.draft_open':
+    'Un valor neto de realización de {code} ya espera como borrador {draft}: apruébalo o recházalo en mnemosine review y registra la cifra otra vez. No se escribió nada.',
+  'inventory.nrv.later_recorded':
+    'El artículo {code} ya tiene una baja o recuperación aprobada con fecha {last}, posterior a {date}: la que está en pie se midió a esa fecha. Registra la cifra al {last} o después. No se escribió nada.',
+  'inventory.nrv.period_closed':
+    'El valor neto de realización de {code} al {date} cambia su baja en {amount}, y {date} no está en un periodo abierto, así que su borrador nunca podría contabilizarse. Abre el periodo, o registra la cifra a una fecha de un periodo abierto. No se escribió nada.',
+  'inventory.nrv.draft_stale':
+    'Lo que tenía el artículo {code} al {date} cambió después de registrar su valor neto de realización: entonces {quantity} unidades con costo de {cost} y {written} dados de baja, ahora {now_quantity} unidades con {now_cost} y {now_written}. No se contabilizó nada: rechaza el borrador y registra la cifra otra vez.',
+  'inventory.nrv.correction_moves_writedown':
+    'La corrección cambia la baja de {code}: su borrador lleva fecha {date} y mueve {amount} en {account}. Sólo se puede corregir el lado de resultados de la póliza. No se contabilizó nada: apruébalo así, o recházalo y registra la cifra otra vez.',
+  'inventory.nrv.no_change':
+    'Las {quantity} unidades de {code} al {date} cuestan {cost} y su valor neto de realización es {nrv}: la baja que está en pie, {written}, es la necesaria. No hay nada que proponer y no se escribió nada.',
+  'inventory.nrv.write_down':
+    'Las {quantity} unidades de {code} al {date} cuestan {cost} y su valor neto de realización es {nrv}: una baja de {amount}, con abono a {accounts}',
+  'inventory.nrv.recovery':
+    'Las {quantity} unidades de {code} al {date} cuestan {cost} y su valor neto de realización es {nrv}: de los {written} dados de baja se recuperan {amount} en {accounts}',
+  'inventory.nrv.drafted':
+    'El borrador {draft} espera en mnemosine review; no se contabiliza nada hasta que una persona lo apruebe.',
+  'help.inventory.nrv.description':
+    'El valor neto de realización de un artículo contra su costo',
+  'help.inventory.nrv.record.description':
+    'Registra el valor neto de realización de las unidades en existencia de un artículo a una fecha; una baja o su recuperación espera como borrador a que una persona la apruebe',
+  'help.inventory.nrv.record.argument.code':
+    'el código del artículo',
+  'help.inventory.nrv.record.option.nrv':
+    'el valor neto de realización de todas las unidades en existencia, no de una: cero o más, al centavo',
+  'help.inventory.nrv.record.option.as_of':
+    'la fecha de la cifra (AAAA-MM-DD), por lo común el último día del periodo; se compara con el costo al final de ese día',
+  'help.inventory.nrv.record.option.source':
+    'de dónde sale la cifra: la lista de precios, la oferta, la venta posterior',
+  'help.inventory.nrv.record.option.json':
+    'salida JSON',
+  'help.inventory.nrv.record.footer':
+    'El valor neto de realización es el precio de venta estimado menos los costos de terminar y de vender; lo captura una persona, aquí nunca se estima. Si queda debajo del costo de las unidades en existencia a esa fecha, la diferencia se propone como baja en la cuenta del rol ajuste_inventario, con abono según conteste inventory_nrv_writedown_credit: a la estimación (allowance, por omisión) o al inventario del artículo (direct). Una cifra posterior que necesita menos propone la recuperación, nunca más de lo que se dio de baja. Un artículo dado de alta con --specific lleva una sola cifra por todos los lotes que tiene: suma, lote por lote, el menor entre su costo y su valor neto de realización, para que un lote que vale más que su costo no esconda la pérdida de otro. No se contabiliza nada hasta que una persona apruebe el borrador en mnemosine review, y un periodo con ese borrador pendiente no se cierra.\n\nEjemplos:\n  mnemosine inventory nrv record SODA-600 --nrv 1450.00 --as-of 2026-03-31 --source "lista de precios de marzo" --entity "Acme SA"\n  mnemosine inventory nrv record SODA-600 --nrv 1560.00 --as-of 2026-04-30 --source "lista de precios de abril" --json',
+  // ---- end of MNE-001-1212 ----
+  // ---- MNE-001-1214 (#1464, part 13 of 14) · the inventory subledger against its control account, and the close box; see en.ts ----
+  'policy.inventory_subledger_difference_at_close.question':
+    'Cuando la cuenta de inventario y los artículos no coinciden al final de un periodo, ¿el cierre se detiene o sólo avisa?',
+  'policy.inventory_subledger_difference_at_close.impact':
+    'Rige la casilla del cierre `inventory-subledger-delta`; period-close.ts la lee una vez por cada revisión de cierre de una entidad que lleva artículos con inventarios perpetuos. La casilla compara lo que tienen las cuentas de inventario de los artículos (1140) el último día del periodo con el valor de los movimientos de esos artículos, como lo imprime `inventory reconcile --as-of`. Con "block" una diferencia detiene el cierre; con "warn" la lista lo dice y el cierre sigue. Una entidad sin artículos nunca ve la casilla.',
+  'policy.inventory_subledger_difference_at_close.rationale':
+    'La NIF C-4, como la resume el manual de registro de este sistema, y la NIC 2, como la lleva el manual de NIIF de este sistema, llevan el inventario al menor entre costo y valor neto de realización; ninguna dice qué hace un cierre cuando la cuenta y los artículos no coinciden. Bloquear es la opción conservadora del ADR-0006 por lectura de este sistema, no por la norma: un mes sellado con la diferencia deja en el balance un inventario que ningún artículo explica, y corregirlo después exige reabrir. Las casillas de clientes y de proveedores de la misma lista siempre bloquean.',
+  'policy.inventory_subledger_difference_at_close.why':
+    'La diferencia suele ser una póliza registrada a mano en la cuenta de inventario, o una compra enviada a ella que ningún artículo recibió. Sólo tu despacho sabe si sella un mes con eso pendiente.',
+  'policy.inventory_subledger_difference_at_close.what':
+    'En cada revisión de cierre comparo los dos lados y nombro las pólizas que explican la diferencia, los borradores de recosteo que nadie revisó y las ventas que todavía no tienen costo. No corrijo nada por mi cuenta.',
+  'policy.inventory_subledger_difference_at_close.if_skipped':
+    'Una diferencia entre la cuenta de inventario y los artículos bloquea el cierre.',
+  'policy.inventory_subledger_difference_at_close.option.block':
+    'Bloquear el cierre hasta que los dos lados coincidan',
+  'policy.inventory_subledger_difference_at_close.option.warn':
+    'Avisar en la lista y dejar que el cierre siga',
+  'inventory.reconcile.date_invalid':
+    '"{date}" no es una fecha: escríbela como AAAA-MM-DD. No se leyó nada.',
+  'inventory.reconcile.title':
+    'El inventario contra su cuenta de control',
+  'inventory.reconcile.not_adopted':
+    '{entity} no tiene un auxiliar de artículos que comparar al {date}: el motor de costos corre con lleva_inventarios = perpetuos cuando la entidad ya tiene un artículo y cargó su apertura. Hasta entonces el inventario se ajusta una vez al año a un total contado, con `mnemosine annual inventory close`.',
+  'inventory.reconcile.row.control':
+    'Mayor, cuenta {account} {name}',
+  'inventory.reconcile.row.subledger':
+    'Movimientos de sus artículos',
+  'inventory.reconcile.row.difference':
+    'Diferencia',
+  'inventory.reconcile.balanced':
+    'El mayor tiene lo que valen los artículos.',
+  'inventory.reconcile.unbalanced':
+    'El mayor y los artículos difieren en {difference}. La casilla del cierre inventory-subledger-delta lee esta misma diferencia.',
+  'inventory.reconcile.causes_title':
+    'De qué se compone la diferencia',
+  'inventory.reconcile.causes_note':
+    'entry: una póliza que movió la cuenta en ese tanto más que los movimientos que la nombran. opening: lo que dejaron en la cuenta las pólizas hasta la apertura, menos las unidades cargadas. movement: un movimiento con valor y sin póliza. Una compra enviada a la cuenta se recibe con mnemosine inventory receipt record; una póliza registrada ahí por error se reversa.',
+  'inventory.reconcile.causes_more':
+    '{count, plural, one {# causa más no se lista} other {# causas más no se listan}}.',
+  'inventory.reconcile.waiting_title':
+    'Borradores del motor que esperan a una persona (mnemosine review)',
+  'inventory.reconcile.uncosted_title':
+    'Ventas que todavía no tienen costo: lo toman cuando sus unidades se reciben o se cargan en la apertura',
+  'inventory.reconcile.stale_title':
+    'Artículos cuyos totales guardados no son los de sus movimientos: sólo lo causa una escritura fuera del motor',
+  'help.inventory.reconcile.description':
+    'Compara las cuentas de inventario con el valor de los movimientos de los artículos a una fecha, y nombra lo que explica la diferencia',
+  'help.inventory.reconcile.option.as_of':
+    'el día a cuyo final se leen los dos lados (AAAA-MM-DD); hoy si falta',
+  'help.inventory.reconcile.footer':
+    'Control: lo que el mayor tiene en las cuentas de inventario de los artículos (1140). Auxiliar: el valor de todos los movimientos de esos artículos con fecha hasta ese día. Una diferencia sale con 4 y se reparte al centavo: una póliza que movió la cuenta en más o en menos que los movimientos que la nombran, la apertura, o un movimiento sin póliza. También nombra los borradores del motor que nadie revisó, cada venta que todavía no tiene costo y cada artículo cuyos totales guardados no son los de sus movimientos; éstos salen con 4 sólo con --strict. La estimación de una baja (1149) tiene su propia cuenta y no se compara. La lista de cierre lee la misma comparación al último día del periodo (inventory-subledger-delta), y la clave del panel inventory_subledger_difference_at_close dice si una diferencia bloquea el cierre o avisa.\n\nPara quién es: una entidad con lleva_inventarios = perpetuos y al menos un artículo, cuyo costo sale con cada venta y cuyas unidades se cuentan artículo por artículo (inventory count record). El ajuste anual de la 1140 a un solo total contado es `annual inventory close` y es para las demás: con perpetuos y sin artículos, las compras se quedan en la 1140 sin costo hasta ese ajuste; con periodico o directo, son costo desde el principio y el ajuste regresa a la 1140 lo que quedó.\n\nEjemplos:\n  mnemosine inventory reconcile --as-of 2026-03-31 --entity "Acme SA"\n  mnemosine inventory reconcile --as-of 2026-03-31 --strict --json',
+  // ---- end of MNE-001-1214 ----
+  // ---- MNE-001-1215 (#1464, part 14): the card of an item, the valuation and the cost of sales ----
+  'inventory.card.kind.opening': 'Apertura',
+  'inventory.card.kind.receipt': 'Entrada',
+  'inventory.card.kind.sale': 'Venta',
+  'inventory.card.kind.sale_return': 'Devolución',
+  'inventory.card.kind.count_adjustment': 'Diferencia de conteo',
+  'inventory.card.kind.late_cost': 'Costo tardío de una entrada',
+  'inventory.card.kind.write_down': 'Baja a valor neto o su recuperación',
+  'inventory.card.kind.recost': 'Recosteo de la {number}',
+  'inventory.card.kind.reversal': 'Reversa',
+  'inventory.report.range_inverted':
+    'El rango empieza el {since}, después de su final el {until}. No se leyó nada.',
+  'inventory.card.title':
+    '{item} {name} · {entity} · {formula} · de {since} a {until}',
+  'inventory.card.from_start':
+    'su primer movimiento',
+  'inventory.card.to_last':
+    'el último',
+  'inventory.card.balances':
+    'Existencia antes: {opening_units} unidades, {opening_value}. Existencia después: {closing_units} unidades, {closing_value}.',
+  'inventory.card.corrected_note':
+    'Un recosteo se imprime bajo el movimiento que corrige y cuenta desde su propia fecha. Un movimiento sin saldo está fuera de las fechas pedidas y sale por su corrección.',
+  'inventory.valuation.title':
+    'Valuación del inventario al final del {date} · {entity}',
+  'inventory.valuation.totals':
+    '{count, plural, one {# artículo} other {# artículos}}: costo {value}, estimación {allowance}, neto {net}',
+  'inventory.valuation.control':
+    'Cuenta {account} {name}: mayor {control}, artículos {subledger}, diferencia {difference}',
+  'inventory.valuation.differs':
+    '{line}. mnemosine inventory reconcile --as-of {date} nombra lo que explica la diferencia de una cuenta de inventario.',
+  'inventory.cost_of_sales.period_required':
+    'El costo de ventas cubre un periodo: pasa --period (2026-07, 2026-Q3, 2026-01..2026-06).',
+  'inventory.cost_of_sales.title':
+    'Costo de ventas por artículo y periodo · {entity} · del {start} al {end}',
+  'inventory.cost_of_sales.totals':
+    'Vendido {sold}, devuelto {returned}, anulado {voided}, recosteado {recosted}: costo de ventas {total}',
+  'help.inventory.card.description':
+    'La tarjeta de un artículo: cada movimiento con su documento, su costo y la existencia que dejó',
+  'help.inventory.card.show.description':
+    'Muestra los movimientos de un artículo, cada recosteo bajo el movimiento que corrige',
+  'help.inventory.card.show.argument.code':
+    'el código del artículo',
+  'help.inventory.card.show.footer':
+    'Cada renglón es un movimiento con su número, fecha, documento, póliza, unidades, costo y la existencia que dejó, como se posteó. Un costo que un documento posterior cambió nunca se reescribe: la diferencia es un renglón propio (recost), impreso bajo el movimiento que corrige, cuyo número va en `corrects`. Cuenta desde su propia fecha, que es la del primer periodo abierto cuando el del movimiento estaba cerrado, así que la existencia de cada renglón es la que tenían los libros ese día. Con --since o --until, un movimiento fuera de esas fechas se imprime sin saldo cuando lo corrige un recosteo dentro de ellas. Un recosteo que espera como borrador no está aquí hasta que una persona lo aprueba: inventory reconcile lo nombra.\n\nEjemplos:\n  mnemosine inventory card show SODA --entity "Acme SA"\n  mnemosine inventory card show SODA --since 2026-03-01 --until 2026-03-31 --format csv -o soda-2026-03.csv',
+  'help.inventory.valuation.description':
+    'Lo que valen los artículos en existencia a una fecha',
+  'help.inventory.valuation.show.description':
+    'Valúa el inventario al final de un día, artículo por artículo: costo, estimación y neto, contra el mayor',
+  'help.inventory.valuation.show.option.as_of':
+    'el día a cuyo final se valúan las unidades (AAAA-MM-DD); hoy si falta',
+  'help.inventory.valuation.show.footer':
+    'Costo: la suma de los movimientos con fecha hasta ese día, que es lo que la cuenta de inventario (1140) lleva por el artículo. Estimación: las bajas a valor neto de realización que una persona aprobó hasta entonces, en su propia cuenta (1149); la que se abona al inventario mismo (inventory_nrv_writedown_credit = direct) ya está en el costo. Neto: lo que queda. Las unidades vendidas antes de su compra salen bajo cero hasta que llega. Un artículo sin existencia y sin baja no aparece. Los totales y las dos cuentas se comparan bajo la tabla; inventory reconcile explica una diferencia.\n\nEjemplos:\n  mnemosine inventory valuation show --as-of 2026-03-31 --entity "Acme SA"\n  mnemosine inventory valuation show --as-of 2026-03-31 --format csv -o inventario-2026-03.csv',
+  'help.inventory.cost_of_sales.description':
+    'El costo de lo vendido, por artículo y periodo',
+  'help.inventory.cost_of_sales.show.description':
+    'Muestra el costo de ventas de un periodo por artículo: vendido, devuelto, anulado y recosteado',
+  'help.inventory.cost_of_sales.show.footer':
+    'Un renglón por artículo y periodo fiscal, sobre los movimientos con fecha en él: lo vendido, menos lo que devolvieron las notas de crédito y lo que regresaron las facturas anuladas, más lo que corrigieron documentos posteriores. Una corrección cuenta en el periodo de su póliza: el de la venta mientras estaba abierto, o el primero abierto después. El total es lo que el motor posteó a la cuenta de costo de ventas de los artículos (5100). Esa cuenta puede tener más: el faltante de un conteo y una baja no son costo de ventas aquí, aunque van a la 5100 si el rol ajuste_inventario no dice otra cosa, y tampoco lo es una póliza registrada a mano.\n\nEjemplos:\n  mnemosine inventory cost-of-sales show --period 2026-03 --entity "Acme SA"\n  mnemosine inventory cost-of-sales show --period 2026-01..2026-03 --format csv -o costo-de-ventas-t1.csv',
+  // ---- end of MNE-001-1215 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together; see en.ts ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':
     '{asset} está en estado {status}: no hay una baja aprobada que siga en pie, así que no hay nada que deshacer. No se escribió nada.',
@@ -1415,12 +2823,114 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.asset.create.option.macrs_class':
     'clase de recuperación MACRS, obligatoria cuando algún método es macrs: {classes} (IRS Pub. 946, tabla A-1)',
   // ---- end of MNE-001-989 ----
+  // ---- MNE-001-916 · an automobile deducts up to the cap of LISR art. 36 fr. II; see en.ts ----
+  'help.asset.create.option.automobile':
+    'el activo es un automóvil, por propulsión ({kinds}): su depreciación fiscal aplica la tasa a su costo hasta el tope del art. 36 fr. II de la LISR vigente en la fecha de adquisición (175,000.00; 250,000.00 eléctrico o híbrido desde 2017). Omítela en un camión, y en el automóvil de una arrendadora que lo destina sólo a arrendarlo',
+  'error.VALIDATION_ERROR.asset.automobile_kind_unknown':
+    '--automobile "{value}" no es una propulsión que este registro conozca. Las que hay son {kinds}. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.automobile_not_mexican':
+    '--automobile aplica el tope del art. 36 fr. II de la LISR, que es ley mexicana, y esta entidad no lleva libros mexicanos. No se escribió nada.',
+  // ---- end of MNE-001-916 ----
   // ---- MNE-001-990 · a United States entity is born with its asset classes; the LISR seed refuses; see en.ts ----
   'error.VALIDATION_ERROR.asset.category_seed_no_law':
     'El país de esta entidad ({country}) no tiene clases de activo aquí: sólo los libros mexicanos (arts. 34 y 35 de la LISR) y Estados Unidos (IRS Pub. 946, tabla B-1) las tienen, y no se siembra una clase de la ley de otro país. No se escribió nada.',
   'platform.entity.create.assets_macrs':
     '{count, plural, one {# clase de activo} other {# clases de activo}} con su clase MACRS (IRS Pub. 946, tabla B-1)',
   // ---- end of MNE-001-990 ----
+  // ---- MNE-001-887 · asset category create: a class outside LISR art. 34; see en.ts ----
+  'error.VALIDATION_ERROR.asset.class_name_empty': 'La clase necesita un nombre: llegó vacío. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.class_name_taken':
+    'Esta entidad ya tiene una clase llamada "{name}" (los nombres se comparan sin mayúsculas ni espacios en los extremos): `asset create` encuentra la clase por su nombre, y dos con el mismo la volverían ambigua. Elige otro nombre. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.class_life_missing':
+    'La clase necesita su vida útil: da --life-months o --life-years. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.class_account_unknown':
+    '{field} "{value}" no es una cuenta activa del catálogo de esta entidad que acepte movimientos (un código o un id; las cuentas de encabezado no los aceptan). No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.class_lisr_rate_not_mx':
+    '--lisr-rate es una tasa máxima de los arts. 33 a 35 de la LISR, y esta entidad no lleva libros mexicanos. Quítala: una clase sin tasa corre sobre su vida útil. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.class_lisr_rate_unknown':
+    '--lisr-rate "{value}" no es una fracción de los arts. 33, 34 y 35 de la LISR que el sistema tenga: {known}. Qué abarca cada una lo dice `asset category create --help`. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.class_macrs_not_us':
+    '--macrs-class es una clase MACRS de la IRS Pub. 946, y esta entidad no es de Estados Unidos. Quítala. No se escribió nada.',
+  'help.asset.category.create.description':
+    'Crea una clase de activo que la siembra no trae (un intangible, una mejora, la maquinaria de tu actividad): su vida útil y sus tres cuentas; la corrida mensual deprecia o amortiza sus activos',
+  'help.asset.category.create.argument.name': 'el nombre de la clase, único en la entidad; asset create --category la encuentra por él',
+  'help.asset.category.create.option.asset_account': 'cuenta donde está el costo de sus activos: un código o un id de esta entidad',
+  'help.asset.category.create.option.accum_account': 'cuenta de depreciación o amortización acumulada: un código o un id',
+  'help.asset.category.create.option.expense_account': 'cuenta del gasto por depreciación o amortización: un código o un id',
+  'help.asset.category.create.option.lisr_rate':
+    'libros mexicanos: la fracción de la LISR (art. 33, 34 o 35) cuya tasa máxima lleva la clase, con uno de los nombres que se listan abajo. Sin ella la clase corre sobre su vida útil en cualquier base',
+  'help.asset.category.create.option.macrs_class':
+    'Estados Unidos: la clase MACRS ({classes}) que toma de la clase un activo en MACRS que no escribe ninguna',
+  'assets.asset.category_create.without_lisr_rate':
+    '"{name}" no lleva tasa máxima de la LISR: con base_depreciacion = tasa_lisr sus activos se deducen sobre su vida útil, que puede ser más rápido de lo que la ley permite. Si sus activos caen en una fracción de los arts. 33, 34 o 35 de la LISR, créala con --lisr-rate.',
+  'help.asset.category.create.footer':
+    'La clase no escribe póliza. Sus activos se dan de alta con asset create --category y la corrida mensual los deprecia o amortiza; una clase sin --lisr-rate corre sobre su vida útil en cualquier base. Una clase creada con --non-depreciable (terrenos) no tiene vida: sus activos se registran y la corrida los deja fuera.\n' +
+    '\nEjemplos:\n' +
+    '  Una licencia de software amortizada en 36 meses:\n' +
+    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150\n' +
+    '  La misma clase a la tasa máxima del art. 33 fr. III de la LISR (15 %), ensayada:\n' +
+    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run\n' +
+    '  La maquinaria de una mina, a la tasa máxima de su actividad (art. 35 fr. VIII de la LISR):\n' +
+    '    mnemosine asset category create "Maquinaria de mina" --life-months 120 --asset-account 1260 --accum-account 1290 --expense-account 6140 --lisr-rate machinery_mining_and_road_transport\n' +
+    '  Terrenos, que no se deprecian:\n' +
+    '    mnemosine asset category create Terrenos --non-depreciable --asset-account 1250 --accum-account 1290 --expense-account 6140',
+  'help.asset.category.create.lisr_fractions':
+    'Fracciones que acepta --lisr-rate. Cada tasa máxima se lee de la ley vigente:\n' +
+    '  Art. 33, gastos y cargos diferidos:\n' +
+    '    deferred_charges                          fr. I: cargos diferidos\n' +
+    '    preoperative_expenses                     fr. II: erogaciones de periodos preoperativos\n' +
+    '    deferred_expenses                         fr. III: regalías, asistencia técnica y otros gastos diferidos\n' +
+    '  Art. 34, por tipo de bien:\n' +
+    '    historic_buildings                        fr. I, a): inmuebles declarados monumentos, con certificado de restauración del INAH o del INBA\n' +
+    '    buildings                                 fr. I, b): las demás construcciones, con sus instalaciones y mejoras, también las de un lote minero\n' +
+    '    train_fuel_pumps                          fr. II, a): bombas de suministro de combustible a trenes\n' +
+    '    railway_tracks                            fr. II, b): vías férreas\n' +
+    '    rolling_stock                             fr. II, c): carros de ferrocarril, locomotoras, armones y autoarmones\n' +
+    '    track_machinery                           fr. II, d): maquinaria para nivelar, levantar o reparar vías\n' +
+    '    railway_signalling                        fr. II, e): comunicación, señalización y telemando de ferrocarriles\n' +
+    '    office_furniture                          fr. III: mobiliario y equipo de oficina\n' +
+    '    vessels                                   fr. IV: embarcaciones\n' +
+    '    crop_dusting_aircraft                     fr. V, a): aviones de aerofumigación agrícola\n' +
+    '    aircraft                                  fr. V, b): los demás aviones\n' +
+    '    vehicles                                  fr. VI: automóviles, autobuses, camiones de carga, tractocamiones, montacargas y remolques\n' +
+    '    computers                                 fr. VII: computadoras, servidores, impresoras y concentradores de red\n' +
+    '    dies_and_tools                            fr. VIII: dados, troqueles, moldes, matrices y herramental\n' +
+    '    livestock_and_plants                      fr. IX: semovientes y vegetales\n' +
+    '    telephone_towers_and_cables               fr. X, a): torres de transmisión y cables telefónicos, excepto fibra óptica\n' +
+    '    telephone_radio_systems                   fr. X, b): sistemas de radio de telefonía, torres de microondas y guías de onda\n' +
+    '    telephone_transmission                    fr. X, c): equipo de transmisión: multiplexores, concentradores y ruteadores\n' +
+    '    telephone_switching                       fr. X, d): equipo de conmutación de la central telefónica, no electromecánico\n' +
+    '    telephone_other                           fr. X, e): los demás equipos de comunicación telefónica\n' +
+    '    satellite_space_segment                   fr. XI, a): el satélite y su equipo en el espacio\n' +
+    '    satellite_ground_equipment                fr. XI, b): equipo satelital en tierra\n' +
+    '    accessibility_adaptations                 fr. XII: adaptaciones que facilitan el acceso a personas con discapacidad\n' +
+    '    renewable_energy                          fr. XIII: generación con fuentes renovables o cogeneración eficiente, en operación al menos los 5 años siguientes al ejercicio en que se deduce\n' +
+    '    bicycles_and_electric_motorcycles         fr. XIV: bicicletas, y motocicletas de baterías recargables\n' +
+    '    real_estate_usufruct                      fr. XV: derecho de usufructo sobre un inmueble\n' +
+    '  Art. 35, la demás maquinaria y equipo, por la actividad en que se usa; con dos o más actividades, la de más ingresos en el ejercicio anterior:\n' +
+    '    machinery_electricity_and_milling         fr. I: electricidad; molienda de granos; azúcar; aceites comestibles; transporte marítimo, fluvial y lacustre\n' +
+    '    machinery_primary_metal_and_tobacco       fr. II: metal de primer proceso; productos de tabaco; derivados del carbón natural\n' +
+    '    machinery_paper                           fr. III: pulpa, papel y productos similares\n' +
+    '    machinery_metal_products_and_food         fr. IV: vehículos de motor y sus partes; ferrocarriles y navíos; productos de metal, maquinaria e instrumentos; alimentos y bebidas distintos de los de la fr. I\n' +
+    '    machinery_leather_and_chemicals           fr. V: piel; químicos, petroquímicos y farmacobiológicos; caucho y plástico; impresión y publicación gráfica\n' +
+    '    machinery_electric_transport_and_oil      fr. VI: transporte eléctrico; infraestructura fija, plataformas y embarcaciones para hidrocarburos\n' +
+    '    machinery_textiles                        fr. VII: productos textiles y prendas de vestir\n' +
+    '    machinery_mining_and_road_transport       fr. VIII: minería, salvo lo de la fr. II; construcción de aeronaves; transporte terrestre de carga y pasajeros\n' +
+    '    machinery_air_transport_and_broadcasting  fr. IX: transporte aéreo; transmisión por telégrafo, radio y televisión\n' +
+    '    machinery_restaurants                     fr. X: restaurantes\n' +
+    '    machinery_construction_and_farming        fr. XI: construcción; agricultura, ganadería, silvicultura y pesca\n' +
+    '    machinery_research                        fr. XII: investigación de nuevos productos o desarrollo de tecnología en el país\n' +
+    '    machinery_computer_components             fr. XIII: componentes magnéticos para discos duros y tarjetas electrónicas de cómputo\n' +
+    '    machinery_other                           fr. XIV: las demás actividades; es la clase que la siembra da a la maquinaria',
+  'help.asset.category.create.option.non_depreciable':
+    'terrenos, que no se deprecian: la clase y sus activos no llevan vida, tasa fiscal ni clase MACRS, y la corrida mensual los deja fuera; sigue nombrando sus tres cuentas',
+  'error.VALIDATION_ERROR.asset.class_non_depreciable_with_life':
+    'Una clase creada con --non-depreciable es de terrenos, que no se deprecian: no lleva {fields}. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.non_depreciable_with_life':
+    '"{name}" no se deprecia (terrenos): no lleva {fields}. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.non_depreciable_no_schedule':
+    'El activo {asset} no se deprecia (terrenos): no tiene vida útil ni calendario que calcular.',
+  // ---- end of MNE-001-887 ----
   // ---- MNE-001-1028, part 1 · asset dispose --cfdi-uuid: the sale of an asset takes its price and VAT from its CFDI, once; see en.ts ----
   'error.VALIDATION_ERROR.asset.dispose_cfdi_with_proceeds':
     'La venta de {asset} toma su precio del CFDI {cfdi}: da --cfdi-uuid o --proceeds, no los dos. No se escribió nada.',
@@ -1457,9 +2967,43 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.asset.dispose.option.vat_treatment':
     'con --proceeds en libros mexicanos, cómo queda la venta ante el IVA: exempt_land (LIVA art. 9o. fr. I), exempt_housing (fr. II) o cfdi_to_follow (gravada, fr. IV; su CFDI por llegar)',
   /** IVA workpaper finding IVA-WP-ASSET-SALE-AWAITS-CFDI: `status` is pending_review or approved; `rate` the percentage of LIVA art. 1o. on `date`. */
+  'filing.workpaper.iva.finding_border_region_not_declared':
+    'El mes tiene importes al 8 % (cobrado {chargedBase}, IVA {chargedIva}; pagado {creditableBase}, IVA {creditableIva}), la tasa de los decretos fronterizos, y la entidad {declared, select, undeclared {no ha declarado su región fronteriza} none {declaró que no está en ninguna región fronteriza} other {declaró la región fronteriza {declared, select, northern {norte} other {sur}} sólo desde el {from}, después del {to}}}. El papel los liquida, pero no los muestra bajo ninguna región, y la DIOT se niega por los pagados. Decláralo con `mnemosine entity edit <entidad> --border-region <northern|southern> --border-region-from <fecha> --border-region-evidence <aviso>`, o corrige la tasa del documento.',
   'filing.workpaper.asset_sale.finding_awaiting_cfdi':
-    'La venta del activo {asset} del {date} por {proceeds} se registró con --proceeds y se declaró cfdi_to_follow: su IVA, {vat} al {rate} % (LIVA arts. 1o. y 9o. fr. IV), se causa este mes y no está ni en los libros ni en este papel hasta que se ligue un CFDI a su baja (borrador {draft}, {status, select, approved {aprobado} other {pendiente de revisión}}). Emite el CFDI de la venta (CFF art. 29); hoy la baja lo toma dándola de baja otra vez con --cfdi-uuid (antes asset restore si está aprobada, o rechaza el borrador).',
+    'La venta del activo {asset} del {date} por {proceeds} se registró con --proceeds y se declaró cfdi_to_follow: su IVA, {vat} al {rate} % (LIVA arts. 1o. y 9o. fr. IV), se causa este mes y no está ni en los libros ni en este papel hasta que se ligue un CFDI a su baja (borrador {draft}, {status, select, approved {aprobado} other {pendiente de revisión}}). Emite el CFDI de la venta (CFF art. 29) y lígalo: aprobada la venta, con mnemosine asset sale apply {asset} --cfdi-uuid <uuid>; mientras el borrador espera, recházalo y da de baja otra vez con --cfdi-uuid.',
   // ---- end of decision review #1505 ----
+  // ---- MNE-001-1061 · asset sale apply: the CFDI of a sale approved before it came is linked to it, once; see en.ts ----
+  'error.VALIDATION_ERROR.asset.sale_apply_not_sold':
+    '{asset} está en estado {status}: no hay una venta aprobada de él que siga en pie, así que no hay venta a la cual ligar un CFDI. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.sale_apply_linked':
+    'La venta de {asset} ya está ligada al CFDI {cfdi}: una venta tiene un solo CFDI. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.sale_apply_price_differs':
+    'El CFDI {cfdi} no puede ser la venta de {asset}: su precio es {price} y la venta se aprobó por {proceeds}. Un precio distinto se deshace con mnemosine asset restore {asset} y se da de baja otra vez con --cfdi-uuid. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.sale_apply_treatment_differs':
+    'El CFDI {cfdi} contradice la venta de {asset}: {treatment, select, cfdi_to_follow {la venta se declaró gravada, y el CFDI no traslada IVA} other {la venta se declaró {treatment}, exenta, y el CFDI traslada {vat} de IVA}}. Deshazla con mnemosine asset restore {asset} y dala de baja otra vez con --cfdi-uuid. No se escribió nada.',
+  'error.ISSUED_CFDI_NOT_OPEN.asset_disposal':
+    'El CFDI {uuid} no está abierto: es la venta del activo {asset}, cuya baja registró su precio, así que no es ingreso por segunda vez. No se posteó nada.',
+  'error.ASSET_DISPOSAL_NOT_REVERSIBLE.sale_vat':
+    'La póliza {entry} registró el IVA de la venta del activo {asset}: reversarla o anularla sola dejaría la venta sin su IVA con su CFDI todavía ligado. Deshaz la venta con mnemosine asset restore {asset} --reason "...": reversa esta póliza junto con la de la baja. No se escribió nada.',
+  'assets.asset.sale_apply.question':
+    '¿Ligar el CFDI {cfdi} a la venta de {asset} en {entity}{booked, select, yes {, contabilizando sus {vat} de IVA el {date} (cargo {account} · abono {vat_account})} other {, sin IVA que contabilizar}}?',
+  'assets.asset.sale_apply.done':
+    'El CFDI {cfdi} es la venta de {asset} (póliza {entry}, {proceeds} cargados a {account}): {booked, select, yes {sus {vat} de IVA quedan contabilizados el {date} con la póliza {vat_entry}, cargo {account} · abono {vat_account}} other {no traslada IVA, y no se contabiliza nada}}. cfdi post no la registrará como una segunda venta, y el papel de trabajo del IVA la cuenta en el mes de la venta.',
+  'assets.asset.sale_apply.key_unneeded':
+    'No hacía falta --idempotency-key: una venta ya ligada a su CFDI niega una segunda liga, así que un reintento no escribe nada.',
+  'help.asset.sale.description': 'La venta de un activo dado de baja y el CFDI que se emitió por ella',
+  'help.asset.sale.apply.description':
+    'Liga el CFDI de una venta aprobada antes de que llegara: contabiliza su IVA el día de la venta y cierra el CFDI como esa venta, para que cfdi post no la registre dos veces',
+  'help.asset.sale.apply.option.cfdi_uuid':
+    'el UUID de la factura de venta que emitió esta entidad: un Ingreso PUE abierto, en la moneda de los libros, cuyo precio es el importe aprobado',
+  'help.asset.sale.apply.footer':
+    'Para una venta aprobada con --proceeds antes de que se emitiera su CFDI (en libros mexicanos, --vat-treatment cfdi_to_follow). El precio del CFDI (SubTotal menos Descuento) debe ser el importe aprobado; su IVA se contabiliza con cargo a la cuenta a la que se cargó el importe y abono a iva_trasladado, con fecha del día de la venta, donde el papel de trabajo del IVA lo esperaba (LIVA arts. 1o.-B y 11). El borrador de la venta toma el CFDI, que se cierra como esa venta: cfdi post lo niega nombrando el activo. Un precio distinto, o un CFDI que contradice el tratamiento declarado, se niega: deshaz la venta con asset restore y dala de baja otra vez con --cfdi-uuid. asset restore reversa este IVA con la venta y vuelve a abrir el CFDI.\n' +
+    '\nEjemplos:\n' +
+    '  Velo primero, sin escribir nada:\n' +
+    '    mnemosine asset sale apply AF-2026-00007 --cfdi-uuid 6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D --reason "Se emitió la factura de la venta" --dry-run\n' +
+    '  Después lígalo:\n' +
+    '    mnemosine asset sale apply AF-2026-00007 --cfdi-uuid 6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D --reason "Se emitió la factura de la venta"',
+  // ---- end of MNE-001-1061 ----
   // ---- MNE-001-417 · la puerta a mano de un CFDI emitido; see en.ts ----
   'error.ISSUED_CFDI_NOT_SUPPORTED':
     'El CFDI {uuid} no se contabiliza en CxC{reason, select, applies_advance {} other { a mano}}: {reason, select, received {la entidad lo recibió; contabilízalo con: mnemosine bill inbox run {detail}} document_type {es un {detail}, no una factura de venta} currency {está en {detail}, y este camino no convierte monedas} advance {es un anticipo de cliente, un pasivo y no una venta} applies_advance {aplica un anticipo (TipoRelacion 07)} other {su caso es {detail}, no una venta PUE o PPD}}. No se posteó nada.',
@@ -1528,6 +3072,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.schema.invoice_min_lines': 'Hace falta al menos 1 renglón',
   'error.VALIDATION_ERROR.schema.entry_min_lines': 'Hacen falta al menos 2 renglones',
   'error.VALIDATION_ERROR.schema.void_reason_required': 'Para anular hace falta un motivo',
+  'error.VALIDATION_ERROR.invoice_payment.not_read':
+    'esta ruta no lee {field}, mándalo como {read}',
+  'error.VALIDATION_ERROR.invoice_payment.not_read.notes':
+    'esta ruta no lee notes y un cobro no guarda notas, quítalo del cuerpo',
   'error.VALIDATION_ERROR.bill.vat_regime_unknown': 'Renglón {line}: "{value}" no es un régimen de IVA. Usa uno de {allowed}.',
   'error.VALIDATION_ERROR.bill.vat_regime_tax_mismatch':
     'El renglón {line} declara IVA al {regime} %, que son {expected} sobre su importe, y trae {tax} de impuesto.',
@@ -1549,6 +3097,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.cap.xml_documents':
     'llegaron {received} documentos y caben {maximum} por petición. Parte el lote, o cárgalo con `mnemosine ingest`, que procesa por archivo.',
   // ---- MNE-001-150 · a path no route serves; see en.ts ----
+  'error.INTERNAL_SERVER_ERROR.item': 'Este elemento no se pudo procesar por un error inesperado.',
   'error.ROUTE_NOT_FOUND': 'No hay ninguna ruta para {method} {path}.',
   // ==== fin de error.* ================================================
 
@@ -1751,19 +3300,19 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.inventory_method.question':
     '¿Qué sistema de inventarios lleva la empresa para su mercancía?',
   'policy.inventory_method.impact':
-    'Gobierna los CFDI recibidos de mercancía. Perpetuos: un CFDI de un proveedor marcado como de mercancía, sea cual sea su importe, y cualquier CFDI que alcance el umbral de capitalización se detienen con inventario (1140) entre las respuestas; nada llega a la 1140 sin una persona, y ninguna venta postea su costo todavía. Periódico o sin control de inventarios: una compra a un proveedor marcado como de mercancía va a costo de ventas (5100) sin pregunta, y no se ofrece inventario; el ajuste de fin de año al inventario contado todavía no se postea. Un proveedor sin marcar conserva su cuenta de gasto en las tres. `inventory item create` da de alta un artículo sólo bajo inventarios perpetuos (item-service.ts).',
+    'Gobierna los CFDI recibidos de mercancía. Perpetuos: un CFDI de un proveedor marcado como de mercancía, sea cual sea su importe, y cualquier CFDI que alcance el umbral de capitalización se detienen con inventario (1140) entre las respuestas; nada llega a la 1140 sin una persona; la línea de una factura que nombra un artículo postea su costo de ventas al emitirse la factura, y una venta que llega como CFDI emitido lo postea cuando `inventory sale assign` nombra su artículo. Periódico o sin control de inventarios: una compra a un proveedor marcado como de mercancía va a costo de ventas (5100) sin pregunta, y no se ofrece inventario. Una entidad que no lleva artículos no postea el costo de ninguna venta en ninguna de las tres: `annual inventory close` deja como borrador el ajuste de fin de año al inventario contado. Un proveedor sin marcar conserva su cuenta de gasto en las tres. `inventory item create` da de alta un artículo sólo bajo inventarios perpetuos (item-service.ts).',
   'policy.inventory_method.rationale':
     'La LISR art. 76 fr. XIV obliga a la empresa a llevar el control de inventarios conforme al sistema de inventarios perpetuos, y el CFF art. 55 fr. IV permite la determinación presuntiva cuando no se lleva. El valor por omisión no postea nada sin una persona: sólo añade inventario a las respuestas de un CFDI de mercancía detenido.',
   'policy.inventory_method.why':
     'La ley pide inventarios perpetuos (LISR art. 76 fr. XIV). La variación periódica del RLISR art. 83 sólo la pueden usar las actividades que lista la regla 3.3.3.2 de la RMF: hospedaje, salones de belleza y peluquerías que proporcionan bienes, y elaboración y venta de pan, pasteles y canapés. La factura se ve idéntica en los dos casos: sólo tú sabes cuál lleva la empresa.',
   'policy.inventory_method.what':
-    'Con inventarios perpetuos detengo cada factura de un proveedor marcado como de mercancía, y cada una que alcance el umbral de capitalización, con inventario entre sus respuestas. Con inventarios periódicos o sin ellos, una compra a un proveedor marcado como de mercancía va a costo de ventas (5100). Todavía no posteo el costo de una venta ni el ajuste de fin de año al conteo.',
+    'Con inventarios perpetuos detengo cada factura de un proveedor marcado como de mercancía, y cada una que alcance el umbral de capitalización, con inventario entre sus respuestas. Con inventarios periódicos o sin ellos, una compra a un proveedor marcado como de mercancía va a costo de ventas (5100). Al emitirse una factura cuya línea nombra un artículo, posteo su costo de ventas; el de una venta que llega como CFDI emitido lo posteo cuando `inventory sale assign` nombra su artículo. El conteo de un artículo que difiere de sus libros espera como borrador a que una persona lo apruebe. Para una entidad que no lleva artículos, `annual inventory close` deja como borrador el ajuste de fin de año al conteo.',
   'policy.inventory_method.if_skipped':
     'Trabajo con inventarios perpetuos: una factura de un proveedor marcado como de mercancía, o una que alcance el umbral de capitalización, se detiene con inventario entre sus respuestas, y nada llega a inventario hasta que alguien la contesta.',
   'policy.inventory_method.option.perpetuos':
-    'Perpetuos (LISR art. 76 fr. XIV): las compras de mercancía se ofrecen a inventario (1140); el costo de una venta todavía no se postea',
+    'Perpetuos (LISR art. 76 fr. XIV): las compras de mercancía se ofrecen a inventario (1140); la línea de una factura que nombra un artículo postea su costo de ventas al emitirse',
   'policy.inventory_method.option.periodico':
-    'Periódico (RLISR art. 83, sólo para las actividades de la regla 3.3.3.2 de la RMF): una compra a un proveedor marcado como de mercancía va a costo de ventas (5100) como compra del año; el ajuste de fin de año al conteo todavía no se postea',
+    'Periódico (RLISR art. 83, sólo para las actividades de la regla 3.3.3.2 de la RMF): una compra a un proveedor marcado como de mercancía va a costo de ventas (5100) como compra del año; `annual inventory close` deja como borrador el ajuste de fin de año al conteo',
   'policy.inventory_method.option.directo':
     'Sin control de inventarios: una compra a un proveedor marcado como de mercancía va a costo de ventas (5100); las demás, a su cuenta de gasto',
 
@@ -2047,7 +3596,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.monthly_ptu_accrual.question':
     '¿El despacho provisiona la PTU cada mes o sólo al cierre del ejercicio?',
   'policy.monthly_ptu_accrual.impact':
-    'Una provisión mensual de PTU necesita una ESTIMACIÓN de la utilidad fiscal del año, que es un juicio. Provisionar sólo al cierre deja once meses sin el cargo y un duodécimo que lo lleva todo.',
+    'Una provisión mensual de PTU necesita una ESTIMACIÓN de la utilidad fiscal del año, y con ella de su PTU, que es un juicio: con si, `ptu accrue` propone cada mes 1/12 de la estimación del despacho y `ptu close` registra la diferencia al cierre. Provisionar sólo al cierre deja once meses sin el cargo y un duodécimo que lo lleva todo.',
   'policy.monthly_ptu_accrual.rationale':
     'Un devengo mensual de PTU descansa en la estimación de una cifra que no existirá hasta la declaración anual, y una provisión construida sobre una suposición es peor que una ausencia revelada: parece una medición. El despacho que tiene un pronóstico confiable la activa y se hace cargo de la estimación.',
   'policy.monthly_ptu_accrual.why':
@@ -2064,7 +3613,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.ptu_provision_cap.question':
     '¿Al cierre, puede `ptu close` proponer la PTU bruta, o sólo la cifra con los topes por trabajador de la LFT art. 127 fr. VIII?',
   'policy.ptu_provision_cap.impact':
-    'ptu.ts la lee sólo cuando `ptu close` llega sin --capped-amount. Con "gross" el borrador es la PTU del ejercicio antes de los topes de la LFT art. 127 fr. VIII (tres meses del salario del trabajador o el promedio de lo que recibió en los últimos tres años, lo que más le favorezca), menos lo que el ejercicio ya provisionó, y lleva el hallazgo PTU-CAP-NOT-APPLIED. Con "capped_amount_required" el cierre se niega, y no se escribe nada, hasta que se da la cifra con tope con --capped-amount y su fuente con --cap-source. Una cifra con tope, cuando se da, se usa con cualquiera de las dos respuestas: el borrador la registra menos lo que el ejercicio provisionó, nunca por encima de la PTU bruta, y guarda la PTU bruta, la cifra con tope y su fuente. Los topes son por trabajador y este sistema todavía no reparte la PTU, así que la cifra con tope sale de la cédula de reparto del despacho.',
+    'ptu.ts la lee sólo cuando `ptu close` llega sin --capped-amount. Con "gross" el borrador es la PTU del ejercicio antes de los topes de la LFT art. 127 fr. VIII (tres meses del salario del trabajador o el promedio de lo que recibió en los últimos tres años, lo que más le favorezca), menos lo que el ejercicio ya provisionó, y lleva el hallazgo PTU-CAP-NOT-APPLIED. Con "capped_amount_required" el cierre se niega, y no se escribe nada, hasta que se da la cifra con tope con --capped-amount y su fuente con --cap-source. Una cifra con tope, cuando se da, se usa con cualquiera de las dos respuestas: el borrador la registra menos lo que el ejercicio provisionó, nunca por encima de la PTU bruta, y guarda la PTU bruta, la cifra con tope y su fuente. Los topes son por trabajador, así que la cifra con tope es el total repartido de la hoja de reparto, la de `ptu allocate` o la del despacho.',
   'policy.ptu_provision_cap.rationale':
     'La NIF D-3, como la resume el corpus, provisiona la PTU causada del ejercicio contra los resultados de ese ejercicio. Los topes de la LFT art. 127 fr. VIII sólo pueden bajar esa PTU, así que la cifra bruta es el pasivo mayor: proponerla nunca subestima lo que el ejercicio debe, y es lo que decía todo borrador de PTU antes de esta clave. Cuando el reparto da la cifra con tope, --capped-amount la trae con cualquiera de las dos respuestas. Negar el cierre sin ella deja al ejercicio sin PTU alguna hasta que se hace el reparto, así que la opción conservadora del ADR-0006 es la bruta, dicha en voz alta por su hallazgo.',
   'policy.ptu_provision_cap.why':
@@ -2373,6 +3922,23 @@ export const ES: Record<keyof typeof EN, string> = {
     'Sí: declarar el IVA pagado a la proporción del papel de trabajo del IVA, en las casillas de proporción (§3.3 y §3.4)',
   'policy.diot_creditable_iva_proportion.option.block':
     'Sí, pero negarse a generar el archivo de carga masiva: el IVA se reparte a mano en el portal',
+  // MNE-001-1003 · a bill paid on behalf of a third party, in the DIOT
+  'policy.diot_third_party_vat.question':
+    'Un gasto se pagó a cuenta de un tercero (un CFDI con ACuentaTerceros, contestado cxc_tercero): ¿lo declara la DIOT de la entidad?',
+  'policy.diot_third_party_vat.impact':
+    'Rige `diot generate` y `diot export`; diot-service.ts la lee una vez por cada DIOT y la aplica a los gastos cuya propia póliza carga la cuenta del rol cxc_terceros (MNE-001-1003). Con cualquiera de las dos el gasto no acredita nada de su IVA: su póliza llevó el CFDI entero, IVA incluido, a lo que el tercero debe, y sus pagos no liberan nada. Con "exclude" la DIOT deja fuera el gasto, sus actos y su IVA, y lo nombra con DIOT-THIRD-PARTY-LEFT-OUT. Con "declare_not_creditable" la DIOT declara sus actos sin IVA acreditable, y el archivo del SAT pone su IVA en el campo 37 del formato 2025 (§3.4; el 45 si el proveedor es extranjero), como el de un gasto no deducible. El papel de trabajo del IVA es el mismo con las dos.',
+  'policy.diot_third_party_vat.rationale':
+    'El IVA de un gasto pagado a cuenta de un tercero es del tercero: la entidad lo pagó por ese tercero, que se lo debe completo, así que la erogación no es deducible para la entidad, y la LIVA art. 5o. fr. I, como la cita el manual de cuentas por pagar de este sistema, sólo hace acreditable el IVA de las erogaciones que el propio contribuyente deduce. Dejar fuera el gasto mantiene la DIOT de la entidad en sus propias operaciones, la opción conservadora del ADR-0006 y la decisión del dueño del 21 de diciembre de 2026. El corpus no trae una regla de la RMF ni de sus anexos para este caso, así que no se cita ninguna; un despacho que declara todo pago que hizo contesta "declare_not_creditable".',
+  'policy.diot_third_party_vat.why':
+    'Algunos despachos declaran en su DIOT todo pago que hicieron a un proveedor, incluidos los hechos a cuenta de un tercero, con el IVA como no acreditable; otros se los dejan al tercero. Mientras no elijas, los dejo fuera.',
+  'policy.diot_third_party_vat.what':
+    'Con "exclude" dejo el gasto fuera de la DIOT y lo nombro. Con "declare_not_creditable" declaro sus actos y pongo su IVA en el campo 37 como no acreditable.',
+  'policy.diot_third_party_vat.if_skipped':
+    'Dejo fuera de la DIOT los gastos pagados a cuenta de un tercero, y nombro cada uno.',
+  'policy.diot_third_party_vat.option.exclude':
+    'Dejarlo fuera: su IVA es del tercero, no de la entidad',
+  'policy.diot_third_party_vat.option.declare_not_creditable':
+    'Declararlo, con su IVA como no acreditable (campo 37)',
 
   'policy.efirma_sealing_e_accounting.question':
     '¿El sistema sella los archivos del Anexo 24 con tu e.firma, o los sellas tú?',
@@ -2423,6 +3989,24 @@ export const ES: Record<keyof typeof EN, string> = {
     'Rechazar el archivo hasta que cada una tenga un pago registrado con su rastro',
   'policy.anexo24_voucher_money_without_trace.option.warn':
     'Entregar el archivo sin nodo de pago y listar las pólizas',
+  'policy.anexo24_debit_card_method.question':
+    'Un pago a proveedor o un cobro a cliente con tarjeta de débito entra al archivo de pólizas del Anexo 24: ¿qué código de c_MetPagos declara?',
+  'policy.anexo24_debit_card_method.impact':
+    'Decide el MetPagoPol del nodo OtrMetodoPago de cada pago y cada cobro con tarjeta de débito en `e-accounting voucher generate`; polizas-service.ts la lee una vez por archivo. Sólo cambia el código: el nodo, su beneficiario, RFC e importe son los mismos, y todo otro método conserva su código (tarjeta de crédito 04, efectivo 01). No se contabiliza nada.',
+  'policy.anexo24_debit_card_method.rationale':
+    'El apartado H del Anexo 24 de la RMF 2026 («Catálogo de métodos de pago») no tiene clave para la tarjeta de débito: 03 es «Transferencia», 04 «Tarjetas de crédito», 07 «Tarjetas digitales» y 99 «Otros». 99 no afirma nada sobre el instrumento, así que es la respuesta conservadora (ADR-0006) y lo que el archivo declaraba antes de esta clave. 04 no se ofrece: declararía una tarjeta de crédito. La LISR art. 27 fr. III nombra la tarjeta de débito entre las formas de pagar por encima de 2,000.00; el código no cambia eso, sólo describe el pago ante la autoridad.',
+  'policy.anexo24_debit_card_method.why':
+    'El catálogo del SAT para el archivo de pólizas no tiene tarjeta de débito. Unos despachos la declaran como transferencia, porque el dinero sale de la cuenta; otros como tarjeta digital; «Otros» no afirma ninguna de las dos.',
+  'policy.anexo24_debit_card_method.what':
+    'Pongo tu código en el MetPagoPol de cada pago y cada cobro con tarjeta de débito del archivo de pólizas, y dejo todo otro método como está.',
+  'policy.anexo24_debit_card_method.if_skipped':
+    'Declaro 99 (Otros).',
+  'policy.anexo24_debit_card_method.option.99':
+    'Otros (99): la clave residual, que no nombra instrumento',
+  'policy.anexo24_debit_card_method.option.03':
+    'Transferencia (03): la tarjeta saca los fondos de la cuenta',
+  'policy.anexo24_debit_card_method.option.07':
+    'Tarjetas digitales (07)',
 
   'policy.chart_parent_child_coherence.question':
     '¿Una subcuenta puede estar en una sección de los estados distinta de la de su cuenta padre?',
@@ -2715,6 +4299,40 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.closing_entries_in_reports.option.incluir_siempre_y_advertir':
     'Todos los informes las cuentan y avisan que el rango contiene un cierre',
 
+  'policy.income_statement_classification.question':
+    '¿El estado de resultados presenta sus costos y gastos por función o por naturaleza?',
+  'policy.income_statement_classification.impact':
+    'Lo lee el estado de resultados (`report income-statement show`, GET /v1/reports/income-statement). Con "by_function" el costo de ventas sale aparte de los gastos de operación y la utilidad bruta lo cierra; con "by_nature" el costo de ventas es un costo más entre los costos y gastos, y no hay utilidad bruta. Ventas de 10,000.00, costo de ventas de 6,000.00 y gastos de operación de 1,500.00 dan una utilidad bruta de 4,000.00 y una de operación de 2,500.00 por función, y los mismos 2,500.00 por naturaleza, sin utilidad bruta. La utilidad de operación, el resultado de financiamiento, la utilidad antes de impuestos a la utilidad y la neta no cambian con la respuesta.',
+  'policy.income_statement_classification.rationale':
+    'La NIF B-3 deja a la entidad presentar sus costos y gastos por función o por naturaleza, como política contable que conserva (proyecto de la nueva NIF B-3, párr. 52.2.8 y 52.2.11; corpus nif-registro.md, «B-3»). Por función presenta el costo de ventas aparte de los demás costos y gastos (52.2.15), con la utilidad bruta como su subtotal (52.2.16). Es la de omisión porque no reclasifica ninguna cuenta: el catálogo ya separa el costo de ventas (categoría cogs) de los gastos de operación, así que cada cuenta sale donde su categoría la pone. Por naturaleza lista el costo de ventas entre los costos y gastos (52.2.12-52.2.13, 52.2.16).',
+  'policy.income_statement_classification.why':
+    'La norma deja a cada entidad presentar sus costos por función o por naturaleza, y la elección es suya y se conserva de un año al otro.',
+  'policy.income_statement_classification.what':
+    'Presento el costo de ventas aparte de los gastos de operación y lo cierro con la utilidad bruta.',
+  'policy.income_statement_classification.if_skipped':
+    'Presento por función, con la utilidad bruta.',
+  'policy.income_statement_classification.option.by_function':
+    'Por función: el costo de ventas aparte de los gastos de operación, con la utilidad bruta',
+  'policy.income_statement_classification.option.by_nature':
+    'Por naturaleza: cada costo y gasto según lo que se consumió, sin renglón de costo de ventas',
+
+  'policy.comprehensive_income_presentation.question':
+    '¿El resultado integral va en un solo estado o en dos?',
+  'policy.comprehensive_income_presentation.impact':
+    'Lo lee el estado de resultados de una entidad con libros NIF (`report income-statement show`, GET /v1/reports/income-statement). Con "single_statement" los otros resultados integrales del periodo y el resultado integral salen debajo de la utilidad neta, en 0.00 cuando no hay. Con "two_statements" el estado de resultados termina en la utilidad neta, y un segundo estado parte de ella y cierra con el resultado integral; sin otros resultados integrales en los periodos que se muestran, sale sólo el primero y una nota lo dice. Una utilidad neta de 1,700.00 y una revaluación de 900.00 dan un resultado integral de 2,600.00 en los dos casos: ninguna cifra cambia con la respuesta. Una entidad con libros US GAAP o NIIF no lee esta clave.',
+  'policy.comprehensive_income_presentation.rationale':
+    'La entidad presenta su resultado integral en un estado o en dos, como política contable que conserva: el corpus lo lee en el proyecto de la nueva NIF B-3 (párr. 51.6 y 51.8), y de la B-3 vigente sólo tiene un resumen (nif-registro.md, «B-3»). Un solo estado es la opción por omisión porque los otros resultados integrales siempre quedan a la vista, también en cero; con dos, el proyecto deja omitir el segundo cuando el periodo no los tiene (51.7).',
+  'policy.comprehensive_income_presentation.why':
+    'La norma deja a cada entidad presentar su resultado integral en un estado o en dos, y la elección es suya y se conserva de un año al otro.',
+  'policy.comprehensive_income_presentation.what':
+    'Presento los otros resultados integrales y el resultado integral debajo de la utilidad neta, en el mismo estado.',
+  'policy.comprehensive_income_presentation.if_skipped':
+    'Presento un solo estado de resultado integral.',
+  'policy.comprehensive_income_presentation.option.single_statement':
+    'Un solo estado: los otros resultados integrales debajo de la utilidad neta, siempre a la vista',
+  'policy.comprehensive_income_presentation.option.two_statements':
+    'Dos estados: el de resultados, y el de otros resultados integrales que parte de su utilidad neta',
+
   'policy.year_result_destination.question':
     'En el cierre del ejercicio, ¿a dónde va el resultado: directo a «Resultado de Ejercicios Anteriores», o antes a «Resultado del Ejercicio»?',
   'policy.year_result_destination.impact':
@@ -2792,6 +4410,19 @@ export const ES: Record<keyof typeof EN, string> = {
     'Negar el sello anual hasta que todos los demás periodos del ejercicio estén en cierre duro',
   'policy.year_seal_with_unsealed_months.option.accept_unsealed':
     'Sellar el ejercicio sobre ellos: el checklist avisa y los nombra',
+  'policy.year_seal_attestations.question':
+    '¿Se puede sellar un ejercicio antes de firmar sus atestaciones de negocio en marcha, hechos posteriores y entorno inflacionario?',
+  'policy.year_seal_attestations.impact':
+    'Rige la casilla year-attestations-signed del checklist del cierre, en el último periodo de un ejercicio (el periodo 13, o diciembre en un ejercicio que conservó doce periodos). La casilla está en rojo mientras el ejercicio no tenga firma de alguno de los tres tipos que escribe closing attestation record: going_concern (NIF A-2, incertidumbres sobre negocio en marcha), subsequent_events (NIF B-13) e inflationary_environment (NIF B-10). Con "require" el cierre duro de ese periodo, el sello que barre el resultado, se niega nombrando cada tipo sin firmar; su cierre suave sólo avisa. Con "warn" el ejercicio se sella y el checklist avisa. El sistema no evalúa ninguna de las tres: una persona firma cada una.',
+  'policy.year_seal_attestations.rationale':
+    'La NIF A-2 (Incertidumbres sobre negocio en marcha), como la trae el corpus de este sistema, pide a la administración evaluar a la fecha de cierre si la entidad sigue como negocio en marcha; la NIF B-13 separa los hechos posteriores al cierre que ajustan las cifras de los que sólo se revelan; y conforme a la NIF B-10 en cada cierre anual se documenta la verificación del entorno económico. El sello barre el resultado a capital y sólo se deshace reabriendo, así que negarlo hasta que una persona firme las tres, salvo que el despacho conteste otra cosa, es la opción conservadora de ADR-0006; avisar es para un despacho que guarda esas firmas en otra parte.',
+  'policy.year_seal_attestations.why':
+    'Algunos despachos guardan sus memorandos de negocio en marcha, hechos posteriores e inflación en sus propios papeles de trabajo; otros no quieren que los libros se sellen hasta firmarlos aquí. Necesito saber si el sello del ejercicio los espera.',
+  'policy.year_seal_attestations.what':
+    'Con "require" niego el sello del ejercicio y nombro cada atestación sin firmar. Con "warn" lo sello y el checklist las nombra.',
+  'policy.year_seal_attestations.if_skipped': 'Niego el sello de un ejercicio hasta que sus tres atestaciones estén firmadas.',
+  'policy.year_seal_attestations.option.require': 'Exigir: negar el sello del ejercicio hasta que las tres estén firmadas',
+  'policy.year_seal_attestations.option.warn': 'Avisar: sellarlo y nombrar las atestaciones sin firmar',
 
   'policy.exchange_rate_source.question':
     'Cuando necesito un tipo de cambio para una fecha, ¿qué fuente publicada uso?',
@@ -3087,7 +4718,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.efirma_anomaly_action.why':
     'Cuando el patrón de acceso se ve mal puedo bloquear la credencial o sólo alertar. Bloquear protege pero un falso positivo tumba tu sincronización; alertar nunca interrumpe pero necesita a alguien vigilando.',
   'policy.efirma_anomaly_action.what':
-    'Decide qué pasa en el momento en que se detecta una anomalía.',
+    'Decide qué pasa en el momento en que se detecta una anomalía. Sin nadie presente, al llegar al límite diario niego el acceso, elijas lo que elijas aquí.',
   'policy.efirma_anomaly_action.if_skipped':
     'Sólo alerto. Si nadie vigila las alertas, un acceso anormal podría seguir sin que nadie lo note.',
   'policy.efirma_anomaly_action.option.bloquear':
@@ -3321,10 +4952,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'Negarse: ninguna cuenta por pagar cierra corta; exigir la nota de crédito del proveedor',
 
   'policy.received_credit_note_cost.question': 'Cuando un proveedor manda una nota de crédito de un gasto, ¿qué cuenta recibe el costo que baja?',
-  'policy.received_credit_note_cost.impact': 'Gobierna la póliza de una nota de crédito recibida que se contabiliza desde la bandeja (`bill inbox run`). Con «bill_accounts» el costo regresa a las cuentas de gasto que el gasto cargó, en proporción a sus renglones. Con «purchase_returns» va a devoluciones y descuentos sobre compras (5200), haya cargado lo que haya cargado el gasto. El pasivo y el IVA se mueven igual en los dos casos.',
+  'policy.received_credit_note_cost.impact': 'Gobierna la póliza de una nota de crédito recibida que se contabiliza desde la bandeja (`bill inbox run`). Con «bill_accounts» el costo regresa a las cuentas de gasto que el gasto cargó, en proporción a sus renglones. Con «purchase_returns» va a devoluciones y descuentos sobre compras (5200), haya cargado lo que haya cargado el gasto. El pasivo y el IVA se mueven igual en los dos casos: el IVA que no era acreditable sale de la cuenta donde lo puso el gasto. Un gasto que debe un tercero no tiene costo, así que su nota baja lo que debe el tercero con cualquier respuesta.',
   'policy.received_credit_note_cost.rationale': 'Reversa lo que el gasto registró, así que nada se mueve entre el costo de ventas y los gastos de operación, dos categorías que el catálogo lleva por separado. En el catálogo sembrado la 5200 pertenece al costo de ventas, y la cuenta a la que va un gasto por omisión (6100), a los gastos de operación: un gasto de operación bajado por la 5200 subestimaría un costo de ventas del que nunca fue parte. La razón es el catálogo; no se cita ningún párrafo de una norma contable para sostenerla.',
   'policy.received_credit_note_cost.why': 'Una nota de crédito baja lo que costó una compra. Unos despachos lo quieren en la misma cuenta del gasto; otros llevan las devoluciones y descuentos en su propia cuenta para ver cuánto regresan los proveedores.',
-  'policy.received_credit_note_cost.what': 'Cuando contabilizas desde la bandeja la nota de crédito de un proveedor, cargo proveedores por su total, saco su IVA de donde está el IVA de su gasto y abono el costo a la cuenta que elijas aquí.',
+  'policy.received_credit_note_cost.what': 'Cuando contabilizas desde la bandeja la nota de crédito de un proveedor, cargo proveedores por su total (sobre un gasto ya pagado, el saldo a tu favor con el proveedor), saco su IVA de donde está el IVA de su gasto y abono el costo a la cuenta que elijas aquí.',
   'policy.received_credit_note_cost.if_skipped': 'El costo regresa a las cuentas de gasto del gasto.',
   'policy.received_credit_note_cost.option.bill_accounts': 'Las cuentas que el gasto cargó: la nota reversa lo que se registró',
   'policy.received_credit_note_cost.option.purchase_returns': 'Devoluciones y descuentos sobre compras (5200): lo que regresan los proveedores se ve aparte',
@@ -3338,6 +4969,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.received_credit_note_spread.option.hold': 'Dejarla en espera: la nota espera y nombra sus gastos hasta que alguien decida',
   'policy.received_credit_note_spread.option.pro_rata_by_total': 'En proporción al total de cada gasto; el último toma el centavo que sobre',
   'policy.received_credit_note_spread.option.oldest_first': 'El gasto más antiguo primero: cada uno toma todo lo que debe antes que el siguiente',
+  'policy.payroll_wages_recognition.question': '¿El neto de una corrida de nómina se debe desde el fin de su periodo, o se registra sólo cuando se paga?',
+  'policy.payroll_wages_recognition.impact': 'Gobierna la póliza de `pay-run post`. Con «accrue_at_period_end» la póliza se fecha el fin del periodo y abona el neto a sueldos por pagar, y una segunda póliza en la fecha de pago lo paga desde el banco. Con «on_payment_date» una sola póliza en la fecha de pago abona el neto al banco. El bruto, las retenciones, las cuotas patronales y el ISN son los mismos con cualquiera; lo que se mueve es la fecha del gasto.',
+  'policy.payroll_wages_recognition.rationale': 'La NIF D-3 registra la nómina al devengarse: sueldos y carga social, impuesto sobre nómina incluido, contra sueldos por pagar («Nómina devengada: Cargo Sueldos y salarios (+ carga social: IMSS patronal, Infonavit, SAR, impuesto sobre nómina) · Abono Sueldos por pagar»). El trabajo de un periodo queda prestado su último día, así que su gasto y su deuda son de esa fecha aunque el dinero salga después. Es la respuesta conservadora: reconoce el pasivo antes.',
+  'policy.payroll_wages_recognition.why': 'Una quincena pagada dos días después de terminar, o un mes pagado el primer día del siguiente, es una sola nómina con dos fechas posibles en el mayor.',
+  'policy.payroll_wages_recognition.what': 'Cuando contabilizas una corrida fecho su póliza y abono su neto como elijas aquí; al fin del periodo, agrego la póliza de su pago en la fecha de pago.',
+  'policy.payroll_wages_recognition.if_skipped': 'La póliza de la corrida se fecha el fin del periodo y su neto se debe en sueldos por pagar hasta la póliza del pago en la fecha de pago.',
+  'policy.payroll_wages_recognition.option.accrue_at_period_end': 'Al fin del periodo: el neto se debe en sueldos por pagar hasta que su pago lo cancela',
+  'policy.payroll_wages_recognition.option.on_payment_date': 'En la fecha de pago: una sola póliza, el neto directo al banco',
 
   'policy.employment_subsidy_paid_treatment.question':
     'El subsidio para el empleo sobre el ISR que se le entregó en efectivo al trabajador (la regla anterior al 1 de mayo de 2024): ¿es una cuenta por cobrar al fisco o un gasto del despacho?',
@@ -3527,6 +5166,22 @@ export const ES: Record<keyof typeof EN, string> = {
     'Deducción: los ingresos nominales son brutos y las devoluciones esperan a la declaración anual',
   'policy.provisional_isr_sales_returns.option.net_of_income':
     'Netas del ingreso: las devoluciones del ejercicio se restan de los ingresos nominales',
+  'policy.provisional_isr_customer_advances.question':
+    'En el ISR provisional, ¿los anticipos de clientes cobrados en el ejercicio se suman a los ingresos nominales, o sólo se avisan para que una persona los sume al declarar?',
+  'policy.provisional_isr_customer_advances.impact':
+    'Mueve los ingresos nominales de cada pago provisional de ISR; provisional-isr-customer-advances.ts la lee una vez por cada papel. Con "add" el papel suma el abono neto del ejercicio a las cuentas de anticipos de clientes (rol anticipo_clientes) de los cobros registrados con un tratamiento de IVA, por su base: el cobro lo abona y su aplicación a la factura lo carga, así que una venta cuenta una sola vez, en ingresos, ya aplicada; un traspaso entre clientes no suma nada. El efectivo a cuenta registrado sin tratamiento todavía lleva su IVA, y un CFDI de anticipo se abona por su documento: los dos siguen en el aviso ISR-WP-ADVANCES con su importe. Con "warn_only" no se suma nada y el aviso lista todos los anticipos cobrados en el ejercicio, como antes.',
+  'policy.provisional_isr_customer_advances.rationale':
+    'LISR art. 17 fr. I: los ingresos por enajenación de bienes o prestación de servicios se obtienen con lo que ocurra primero entre su comprobante, su entrega, o «c) Se cobre o sea exigible total o parcialmente el precio o la contraprestación pactada, aun cuando provenga de anticipos». El art. 14 de la LISR toma como ingresos nominales del pago provisional los ingresos acumulables, así que un anticipo cobrado es ingreso del mes en que se cobra. Sumarlo nunca deja corto el pago, la opción conservadora de ADR-0006; sólo se suma lo que el mayor tiene sin IVA, la base de un cobro registrado con su tratamiento, y lo demás se deja a una persona con su importe.',
+  'policy.provisional_isr_customer_advances.why':
+    'La ley acumula el anticipo al cobrarse, pero algunos despachos suman los anticipos a mano al declarar, desde sus propios papeles de trabajo, y prefieren que el sistema avise en vez de sumar.',
+  'policy.provisional_isr_customer_advances.what':
+    'Con "add" sumo la base de cada anticipo registrado con su tratamiento de IVA, neta de lo que sus aplicaciones sacaron, y nombro las cuentas y los importes (ISR-WP-ADVANCES-ADDED); el efectivo a cuenta sin tratamiento sigue en el aviso. Con "warn_only" no sumo nada y listo todos los anticipos cobrados en el ejercicio (ISR-WP-ADVANCES), para que los sumes sin IVA al declarar.',
+  'policy.provisional_isr_customer_advances.if_skipped':
+    'Sumo los anticipos registrados con su tratamiento de IVA, por su base.',
+  'policy.provisional_isr_customer_advances.option.add':
+    'Sumarlos: la base de cada anticipo registrado con su tratamiento de IVA entra a los ingresos nominales',
+  'policy.provisional_isr_customer_advances.option.warn_only':
+    'Sólo avisar: una persona los suma, sin IVA, al declarar',
   'policy.isr_deduction_control_exclusion.question':
     '¿La sociedad está fuera del control de deducciones del Capítulo X de la LISR (art. 78-E), de modo que su ISR provisional conserva el coeficiente del art. 14 y aplica completas sus pérdidas pendientes?',
   'policy.isr_deduction_control_exclusion.impact':
@@ -3780,6 +5435,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'payslip.minimum_wage_isr.tariff_on_excess':
     'Se retiene ISR sólo sobre el excedente del salario mínimo del área (zona {zone}): artículo 96, primer párrafo, de la LISR; clave del panel minimum_wage_isr_exemption = {policy}. Base de ISR del periodo {taxable}; salario mínimo del periodo {minimum} ({days} días a {daily}).',
   // ---- end of MNE-001-923 ----
+  // ---- MNE-001-1008 ----
+  'payslip.minimum_wage_isr.not_measured.annual_salary_missing':
+    'Se retiene ISR por tarifa: no se midió si el trabajador sólo gana el salario mínimo del área (artículo 96, primer párrafo, de la LISR), porque el empleado no tiene sueldo anual capturado. Base de ISR del periodo {taxable}; salario mínimo del periodo en la zona {zone} {minimum} ({days} días a {daily}). Captura el sueldo anual con {command}: los recibos que se calculen después miden la exención, y este conserva su cifra.',
+  // ---- end of MNE-001-1008 ----
 
   'policy.archived_accounts_in_reports.question':
     'Una vez archivada una cuenta, ¿conserva su renglón en una balanza donde no tiene nada que mostrar?',
@@ -3886,7 +5545,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.note_reversal_after_cashing_iva.question':
     'Una nota de crédito emitida mientras esperaba el cheque de un cliente se reversa después de que el banco lo cobró: ¿en qué mes cuenta el papel del IVA el IVA que la nota ya no restituye?',
   'policy.note_reversal_after_cashing_iva.impact':
-    'Gobierna el papel de trabajo del IVA después de `entry reverse` o `entry void` de esa nota. Con cualquiera de las dos respuestas el mayor postea DR 2150 / CR 2120 por ese IVA, con la fecha de la reversa, o con la del cobro cuando la reversa lleva una fecha anterior. Con "reversal_month" el papel lo cuenta en el mes de esa póliza, así que cada mes cuadra con el mayor y ningún mes ya declarado se mueve. Con "cashing_month" el papel lee la nota como nunca emitida y lo cuenta en el mes del cobro; el cotejo nombra la complementaria que ese mes necesita y la corrección en el mes de la reversa.',
+    'Gobierna el papel de trabajo del IVA después de `credit-note void` de esa nota. Con cualquiera de las dos respuestas el mayor postea DR 2150 / CR 2120 por ese IVA, con la fecha de la reversa, o con la del cobro cuando la reversa lleva una fecha anterior. Con "reversal_month" el papel lo cuenta en el mes de esa póliza, así que cada mes cuadra con el mayor y ningún mes ya declarado se mueve. Con "cashing_month" el papel lee la nota como nunca emitida y lo cuenta en el mes del cobro; el cotejo nombra la complementaria que ese mes necesita y la corrección en el mes de la reversa.',
   'policy.note_reversal_after_cashing_iva.rationale':
     'LIVA art. 1-B y la decisión (A) sobre el efectivo a cuenta: el efectivo que cubría la nota se le debía al cliente, no era contraprestación, y la cancelación es el acto que lo vuelve contraprestación guardada a cuenta. El mayor fecha esa corrección con la reversa (NIF B-1), y contarla ahí no cambia ningún mes ya declarado ni baja ninguno, la opción conservadora de ADR-0006. Leer el CFDI cancelado como nunca emitido (CFF art. 29-A) también se acepta, y pide una complementaria del mes del cobro (CFF art. 32).',
   'policy.note_reversal_after_cashing_iva.why':
@@ -3933,17 +5592,31 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.withheld_vat_credit_month.question':
     'La factura de un proveedor trae IVA que la entidad retiene y entera (LIVA art. 1o.-A): ¿en qué mes acredita el papel de trabajo del IVA ese IVA retenido?',
   'policy.withheld_vat_credit_month.impact':
-    'Gobierna el IVA acreditable del papel de trabajo del IVA para una factura cuyo CFDI retiene IVA; withheld-vat-credit.ts la lee una vez por cada mes que el papel arma. Con "after_remittance" el mes del pago acredita sólo el IVA pagado al proveedor, y la parte retenida se acredita en el papel del mes siguiente, y en ningún otro, cuando una persona declara ahí su entero (`--withheld-vat-remitted`, el mes en que se retuvo y el acuse de la declaración que lo enteró); sin esa declaración no se acredita en ningún mes, y ese papel lo nombra. Con "payment_month" todo el IVA de la factura se acredita en el mes de su pago, como antes de esta clave. Con cualquiera de las dos respuestas el mayor carga el IVA acreditable (1130) al pagar, así que con "after_remittance" el amarre nombra la diferencia en los dos meses. La DIOT no lee esta clave.',
+    'Gobierna el IVA acreditable del papel de trabajo del IVA para una factura cuyo CFDI retiene IVA; su lector está en withheld-vat-parking.ts, y el papel le pregunta una vez por cada mes que arma. Con "after_remittance" el mes del pago acredita sólo el IVA pagado al proveedor, y la parte retenida se acredita en el papel del mes siguiente, y en ningún otro, hasta lo que la declaración de retenciones registrada del mes dice que se enteró (`filing record --form withholdings`); si no hay ninguna registrada, una persona puede declarar el entero en ese papel (`--withheld-vat-remitted`, el mes en que se retuvo y el acuse de la declaración que lo enteró), y sin ninguna de las dos no se acredita en ningún mes, y ese papel lo nombra. Con "payment_month" todo el IVA de la factura se acredita en el mes de su pago, como antes de esta clave. También la lee el mayor en cada pago: con "after_remittance" la póliza aparca el IVA retenido en una cuenta propia (rol iva_retenido_por_acreditar, 1137) y con "payment_month" deja todo el IVA en el acreditable (1130). Un pago ya contabilizado conserva su póliza, y el amarre nombra lo que dejó en la otra cuenta. La DIOT la sigue: el mes del pago declara el IVA retenido aparte y no como acreditable, y el mes siguiente lo declara como acreditable cuando su entero está registrado; un pago que el mayor acreditó entero se queda entero en su mes.',
   'policy.withheld_vat_credit_month.rationale':
     'LIVA art. 5o. fr. IV, como la trae el manual de cuentas por pagar de este sistema del texto oficial: el IVA retenido y enterado puede acreditarse en la declaración mensual siguiente a aquella en la que se enteró la retención. Esperar al entero nunca acredita antes de lo que la ley permite, la opción conservadora del ADR-0006. Acreditarlo con el pago es lo que este sistema hacía antes de la clave, y queda para el despacho que así lo decida.',
   'policy.withheld_vat_credit_month.why':
-    'La ley acredita el IVA retenido sólo después de enterarlo, y yo no guardo registro de ese entero: una persona lo declara con su acuse. Antes de esta clave lo acreditaba con el pago.',
+    'La ley acredita el IVA retenido sólo después de enterarlo. Ese entero lo leo de la declaración de retenciones que una persona registró, o de lo que una persona declara con su acuse. Antes de esta clave lo acreditaba con el pago.',
   'policy.withheld_vat_credit_month.what':
-    'Con "after_remittance" dejo el IVA retenido fuera del mes del pago y lo acredito en el papel del mes siguiente, cuando declares ahí su entero. Con "payment_month" acredito todo el IVA de la factura en el mes de su pago.',
+    'Con "after_remittance" dejo el IVA retenido fuera del mes del pago y lo acredito en el papel del mes siguiente, hasta lo que cubre su entero registrado. Con "payment_month" acredito todo el IVA de la factura en el mes de su pago.',
   'policy.withheld_vat_credit_month.if_skipped':
-    'Lo acredito sólo en el papel del mes siguiente, cuando ahí se declara su entero.',
+    'Lo acredito sólo en el papel del mes siguiente, una vez registrado su entero o declarado ahí.',
   'policy.withheld_vat_credit_month.option.after_remittance': 'Acreditarlo en la declaración siguiente a la que lo enteró',
   'policy.withheld_vat_credit_month.option.payment_month': 'Acreditarlo con el resto del IVA de la factura, en el mes de su pago',
+  'policy.tax_settlement_entry_date.question':
+    'La póliza de determinación del IVA del mes salda el IVA trasladado contra el acreditable y deja el IVA por pagar o el saldo a favor: ¿con qué fecha se registra?',
+  'policy.tax_settlement_entry_date.impact':
+    'Rige la fecha del borrador que propone `filing post --form iva`; iva-settlement.ts la lee una vez por borrador. Con "month_end" la póliza lleva el último día del mes que cubre la declaración, así que el IVA por pagar o el saldo a favor aparece en el balance de ese mes. Con "filing_date" lleva el día en que se presentó la declaración vigente del mes, como la registró `filing record`, y el borrador se niega mientras no haya declaración registrada. Con cualquiera de las dos, una persona contabiliza el borrador desde mnemosine review, y el papel de trabajo del IVA deja la póliza fuera de sus amarres.',
+  'policy.tax_settlement_entry_date.rationale':
+    'NIF A-1, cap. 20 (devengación contable), como la trae el manual del marco de este sistema: los efectos de una operación se reconocen cuando ocurren. El IVA se calcula por mes de calendario (LIVA art. 5o.-D, como lo trae del texto oficial el manual de registro de este sistema), así que lo que el mes deja por pagar o a favor es de ese mes, aunque su declaración se presente a más tardar el día 17 del siguiente. Fecharla al cierre del mes muestra en el balance del mes lo que debe, la opción conservadora del ADR-0006. Fecharla el día de la presentación es lo que hace el despacho que registra el impuesto con su declaración, y queda para quien lo decida.',
+  'policy.tax_settlement_entry_date.why':
+    'Unos despachos registran el IVA del mes al cierre del mes y otros cuando presentan su declaración. Las cifras son las mismas; el mes cuyo balance las muestra, no.',
+  'policy.tax_settlement_entry_date.what':
+    'Con "month_end" fecho el borrador el último día del mes. Con "filing_date" lo fecho el día en que se presentó la declaración registrada del mes, y lo niego mientras no haya ninguna.',
+  'policy.tax_settlement_entry_date.if_skipped':
+    'Lo fecho el último día del mes.',
+  'policy.tax_settlement_entry_date.option.month_end': 'El último día del mes que cubre la declaración',
+  'policy.tax_settlement_entry_date.option.filing_date': 'El día en que se presentó la declaración del mes',
 
   'policy.us_federal_deposit_schedule.question': '¿La entidad deposita este año los impuestos de su forma 941 con calendario mensual o bisemanal?',
   'policy.us_federal_deposit_schedule.impact':
@@ -4410,7 +6083,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'cli.flag.locale':
     'Idioma y convenciones de lo que se IMPRIME ({locales}). Precedencia: esta bandera > ' +
     '{envVar} ({envAlias} es su alias permanente) > ~/.mnemosine/config.json > ' +
-    './mnemosine.config.json > lo que diga el inquilino > {fallback}. No cambia nada de lo que ' +
+    './mnemosine.config.json > el idioma de la entidad en contexto > {fallback}. No cambia nada de lo que ' +
     'se entrega a una autoridad',
 
   // --- Las hojas que `src/cli/mnemosine.ts` registra por su cuenta ------
@@ -4710,8 +6383,61 @@ export const ES: Record<keyof typeof EN, string> = {
     'Una nota de crédito de {total} no cabe en la factura {invoice}: la factura es por {invoiced}, las notas de crédito que ya tiene suman {credited} y le quedan {left} por acreditar. Una nota de crédito nunca baja una factura más de lo que le queda. No se escribió nada.',
   'credit_note.create.tax_required':
     'Una nota de crédito sin factura ligada necesita su IVA explícito (--tax, 0 si no lleva): sin factura no hay proporción de la cual tomarlo. No se escribió nada.',
+  // ---- MNE-001-1220 · credit-note void: the refusals of `voidCreditNote` (#1695) ----
+  'credit_note.void.already_void': '{note} ya está anulada. No se escribió nada.',
+  'credit_note.void.applied':
+    '{note} está aplicada a {invoices}: deshaz primero esa aplicación (mnemosine credit-note unapply {note} --invoice <ref> --reason "..."), una factura a la vez, y después anula la nota. No se escribió nada.',
+  'credit_note.void.cfdi_in_force':
+    '{note} lleva el CFDI {uuid}, que no consta como cancelado: todavía ampara el IVA que restituye (LIVA art. 7). Anular aquí la nota no lo cancela: cancela el CFDI ante el SAT con su motivo (CFF art. 29-A), registra la cancelación con `cfdi status sync` y después anula la nota. No se escribió nada.',
+  'credit_note.void.date': 'El espejo de {note} lleva una fecha entre el {from}, el día de su póliza o de la última aplicación que se le deshizo, y el {to}: {date} queda fuera. No se escribió nada.',
+  'credit_note.void.race': '{note} cambió mientras se anulaba; no se escribió nada.',
+  // MNE-001-1233 (#1695): `credit-note unapply`, the undo of one application.
+  'credit_note.unapply.no_reason': 'Di por qué se deshace la aplicación: el motivo va al rastro de auditoría. No se escribió nada.',
+  'credit_note.unapply.nothing_to_unapply':
+    '{note} no tiene nada aplicado a {invoice}: nunca se aplicó, o la aplicación ya se deshizo. No se escribió nada.',
+  'credit_note.unapply.date_future': 'Deshacer una aplicación no puede llevar una fecha futura: {date} es posterior a hoy, {today}. No se escribió nada.',
+  'credit_note.unapply.date_before_application':
+    '{note} se aplicó a {invoice} el {appliedOn}: deshacerla con fecha {date} la quitaría antes de que existiera. No se escribió nada.',
+  'credit_note.unapply.invoice_status':
+    '{invoice} está en {status}: una aplicación sólo se deshace sobre una factura emitida, cobrada en parte o cobrada. No se escribió nada.',
+  'credit_note.unapply.period_closed':
+    'Ningún periodo contable abierto admite el {date}: deshacer la aplicación ese día cambiaría el saldo de un mes cerrado. Dale una fecha de un periodo abierto (--date) o reabre el periodo. No se escribió nada.',
+  'credit_note.unapply.race': '{note} o {invoice} cambió mientras se deshacía la aplicación; no se escribió nada.',
   'credit_note.create.vat_without_relation':
     'Una nota de crédito que devuelve {vat} de IVA tiene que decir qué operación baja: lígala a su factura con --invoice <ref>, o nombra el CFDI original con --relates-to <uuid>. Sin ninguna de las dos, su IVA es 0. No se escribió nada.',
+  // ---- MNE-001-732 (#1369): the refusals of credit-note-service.ts and of the customer's tax profile ----
+  'credit_note.create.type_unknown': "El tipo de nota '{type}' no existe: usa {types}.",
+  'credit_note.create.subtotal_not_positive': 'El subtotal de la nota tiene que ser mayor que cero.',
+  'credit_note.create.vat_negative': 'El IVA de la nota no puede ser negativo.',
+  'credit_note.create.invoice_other_customer':
+    '{invoice} es del cliente {customer}: la nota quedaría en el auxiliar equivocado.',
+  'credit_note.create.exceeds_invoiced':
+    'La nota es de {total} y {invoice} es de {invoiced}: no se acredita más de lo facturado.',
+  'credit_note.create.customer_required':
+    'Una nota sin factura ligada necesita el cliente explícito: sin él no hay auxiliar donde vivir.',
+  'credit_note.currency_mismatch':
+    '{invoice} está en {invoiceCurrency} y la nota en {noteCurrency}: sin tipo de cambio no se pueden mezclar.',
+  'credit_note.issue.not_draft': "La nota {note} está en '{status}': sólo un borrador se emite.",
+  'credit_note.apply.which_invoices': 'Indica a qué factura(s) se aplica la nota.',
+  'credit_note.apply.invoice_repeated':
+    'La factura {invoice} aparece dos veces en la misma aplicación: súmalas en una.',
+  'credit_note.apply.not_issued':
+    "La nota {note} está en '{status}': sólo una nota emitida con saldo por aplicar se aplica (un borrador se emite primero).",
+  'credit_note.apply.exceeds_available': 'La nota {note} tiene {available} por aplicar y se intentan aplicar {total}.',
+  'credit_note.apply.other_customer': '{invoice} es de otro cliente: una nota sólo se aplica dentro de su auxiliar.',
+  'credit_note.apply.invoice_status':
+    '{invoice} está en "{status}" y una nota sólo se aplica a una factura {statuses}.',
+  'credit_note.apply.linked_elsewhere':
+    'La nota {note} está ligada a otra factura: se aplica a ella o se emite una nota nueva ligada a ésta. Cruzarlas descuadraría el IVA por método de pago.',
+  'credit_note.apply.unlinked_to_ppd':
+    '{invoice} es PPD y la nota {note} se emitió sin liga (IVA tratado como PUE): aplicarla aquí dejaría IVA aparcado para siempre. Crea la nota ligada a la factura (--invoice) para que su IVA salga de la cuenta correcta.',
+  'credit_note.apply.amount_not_positive': 'El importe a aplicar tiene que ser mayor que cero.',
+  'error.VALIDATION_ERROR.customer.tax_regime_unknown':
+    "El régimen '{regime}' no está en c_RegimenFiscal: usa un código del catálogo (601, 612, 626…).",
+  'error.VALIDATION_ERROR.customer.postal_code_invalid': "El CP '{postalCode}' no es un código postal de 5 dígitos.",
+  'error.VALIDATION_ERROR.customer.uso_cfdi_unknown':
+    "El UsoCFDI '{usoCfdi}' no está en c_UsoCFDI: usa un código del catálogo (G01, G03, P01…).",
+  // ---- end of MNE-001-732 ----
   // MNE-001-489 (#692): why a received credit note waits for a person.
   'credit_note.received.refusal.not_received': 'El CFDI {note} es de {issuer} para {receiver}: la entidad no es su receptor. Sólo una nota de crédito que un proveedor le emitió a la entidad se contabiliza contra un gasto.',
   'credit_note.received.refusal.not_credit_note': 'El CFDI {note} es tipo {type} con TipoRelacion {relation}. Sólo un tipo E con TipoRelacion 01 (nota de crédito) o 03 (devolución) se contabiliza contra un gasto.',
@@ -4723,6 +6449,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'credit_note.received.refusal.bill_not_payable': 'El gasto {bill} está en "{status}". La nota de crédito {note} se contabiliza sólo contra un gasto en {payable}.',
   'credit_note.received.refusal.release_not_recorded': 'Un pago aplicado al gasto {bill} no guardó el IVA que liberó, así que no se puede saber cuánto IVA pendiente le queda al gasto. La nota de crédito {note} espera a una persona.',
   'credit_note.received.refusal.exceeds_balance': 'La nota de crédito {note} es por {total} y el gasto {bill} debe {due}. Una nota de crédito mayor que el saldo de su gasto no se contabiliza.',
+  'credit_note.received.refusal.exceeds_paid': 'La nota de crédito {note} es por {total}. El gasto {bill} debe {due}, y de él se pagaron {paid}, de los que notas anteriores ya devolvieron {credited}: una nota no puede devolver más de lo que queda entre los dos. Espera a una persona.',
+  'credit_note.received.refusal.cheque_not_cashed': 'La nota de crédito {note} devuelve parte de lo que el pago {payment} pagó del gasto {bill}, y ese cheque aún no está registrado como cobrado, así que el IVA del gasto todavía no es acreditable (LIVA art. 1o.-B). Registra primero su cobro: mnemosine bank check reconcile {payment}',
   'credit_note.received.refusal.vat_out_of_proportion': 'La nota de crédito {note} trae {vat} de IVA, y en la proporción del gasto {bill} traería {expected}. Un gasto con más de una tasa de IVA no dice qué parte baja la nota; espera a una persona.',
   'credit_note.received.refusal.spread_on_hold': 'La nota de crédito {note} nombra {count} gastos de esta entidad ({bills}) y no dice cuánto le toca a cada uno. Espera a que el despacho elija cómo se reparte una nota sobre varios gastos: mnemosine pending define {key} pro_rata_by_total (u oldest_first).',
   'credit_note.received.refusal.exceeds_balances': 'La nota de crédito {note} es por {total} y los gastos {bills} deben {due} entre todos. Una nota de crédito mayor que lo que deben sus gastos no se contabiliza.',
@@ -4755,6 +6483,11 @@ export const ES: Record<keyof typeof EN, string> = {
   // Decision review #1506: the application entry does not convert a foreign advance yet.
   'payment.apply.foreign_currency':
     'El pago {payment} está en {currency} y esta entidad lleva sus libros en {functional}. Su saldo a cuenta se registró al tipo de cambio del pago y cada gasto al suyo, así que aplicarlo exige convertir y asentar una diferencia cambiaria realizada que `payment apply` todavía no asienta: movería {currency} al pasivo como si fueran {functional}. No se aplicó nada. Aplica un pago en {currency} a sus gastos al registrarlo.',
+  // MNE-001-898, part 2; see en.ts.
+  'payment.reverse.vendor_credit':
+    '{payment} no es un pago: es el saldo que dejó la nota de crédito {note} al contabilizarse sobre el gasto pagado {bill}. Deshaz la nota, con: mnemosine vendor-credit unapply {note} --bill {bill} --reason "<por qué>". No se escribió nada.',
+  'payment.trace.vendor_credit':
+    '{number} es el saldo que una nota de crédito dejó con el proveedor: no lo movió ningún cheque, transferencia ni cuenta de banco, así que no tiene rastro que completar. No se escribió nada.',
   // MNE-001-458 (#623): a customer advance recorded with its IVA treatment.
   'receipt.advance.treatment_unknown':
     'No conozco el tratamiento de IVA "{value}" para un anticipo: declara uno de {allowed}.',
@@ -5716,6 +7449,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.backup.no_manifest': '(sin manifiesto)',
   'platform.backup.schema_of': 'esquema {schema}',
   'platform.backup.manifest_line': 'manifiesto: {file}',
+  'platform.backup.not_sealed':
+    'Este archivo se hizo antes de que los respaldos se cifraran: quien lo tenga puede leerlo. Guárdalo en un lugar seguro, y bórralo cuando tengas uno nuevo ya probado.',
+  'platform.backup.create.sealed':
+    'Sólo se abre con la llave {id}. Si pierdes esa llave, pierdes este respaldo: guarda sus copias fuera de esta máquina y aparte de los respaldos.',
   'platform.backup.create.not_scoped':
     '`backup create` vuelca la instalación ENTERA con pg_dump, que no filtra filas: acotarlo a un inquilino o a una entidad es imposible por construcción, y hasta hoy la bandera se aceptaba y se ignoraba en silencio.\nPara el archivo de UN despacho: `mnemosine backup export --tenant <id>` (con `--entity <id|nombre>` para una sola sociedad).\nPara la recuperación ante desastre de la instalación completa: `backup create` sin banderas.',
   'platform.backup.create.unredacted':
@@ -5723,7 +7460,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.backup.create.one_tenant_hint': 'Para el archivo de uno solo: `mnemosine backup export --tenant <id>`.',
   'platform.backup.create.no_crypto': 'Y NO incluye el material criptográfico:',
   'platform.backup.create.crypto_detail':
-    'la llave del vault y ENCRYPTION_KEY viven fuera de la base. Sin ellas, al restaurar las credenciales fiscales y los datos bancarios quedan ilegibles. Respáldalas aparte.',
+    'la bóveda (su carpeta y su archivo de llave, o el gestor de secretos) y ENCRYPTION_KEY viven fuera de la base. Sin la bóveda, al restaurar no se pueden usar las credenciales guardadas; sin ENCRYPTION_KEY, los datos bancarios quedan ilegibles. Copia la carpeta de la bóveda con cada respaldo y guarda las dos llaves aparte.',
   'platform.backup.create.untested_hint':
     'Y un respaldo no probado no es un respaldo: `mnemosine backup verify <archivo> --restore`.',
   'platform.backup.export.tenant_required':
@@ -5739,6 +7476,11 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count, plural, one {# tabla acotada queda} other {# tablas acotadas quedan}} fuera de este alcance; el manifiesto las nombra una por una.',
   'platform.backup.export.unredacted':
     'Lleva datos sin redactar del despacho, RFC de terceros incluidos: trátalo como tal.',
+  'platform.backup.export.sealed':
+    'Sólo se abre con la llave {id}, usando `mnemosine backup decrypt`. Si pierdes esa llave, este archivo ya no se puede leer.',
+  'platform.backup.decrypt.done': 'La exportación quedó en {file} ({mb} MB)',
+  'platform.backup.decrypt.open_copy':
+    'Esta copia no está cifrada y lleva datos sin redactar del despacho: guárdala en un lugar seguro y bórrala al terminar.',
   'platform.backup.list.no_status':
     '`backup list` no tiene estado que filtrar: un respaldo es un archivo, no un documento con ciclo.',
   'platform.backup.list.not_scoped':
@@ -5746,6 +7488,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.backup.list.scope_installation':
     'instalación ({tenants, plural, one {# inquilino} other {# inquilinos}})',
   'platform.backup.list.scope_installation_unknown': 'instalación (inquilinos desconocidos)',
+  'platform.backup.list.encrypted': 'cifrado',
+  'platform.backup.list.readable': 'en claro',
   'platform.backup.list.intact_yes': 'sí',
   'platform.backup.list.never_verified': 'nunca',
   'platform.backup.list.verified_on': '{date} ({findings, plural, one {# hallazgo} other {# hallazgos}})',
@@ -5769,6 +7513,21 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.backup.restore.previous_intact':
     'La base anterior sigue intacta: apuntar la aplicación a la nueva es un acto aparte.',
   'platform.backup.restore.check_first': 'Compruébala antes: mnemosine backup verify {file} --restore',
+  'platform.backup.restore.text_order_kept': 'Guarda y ordena el texto como la base de la que salió: {order}',
+  'platform.backup.restore.text_order_unknown':
+    'El archivo no dice cómo ordenaba el texto su origen: la base nueva lo ordena con {collation}.',
+  'platform.backup.restore.text_order_refused':
+    'Este servidor no tiene un orden del texto como el del origen ({order}), así que la base nueva lo ordena con {collation}. PostgreSQL dijo: {reason}',
+  'platform.backup.restore.not_ready':
+    '{database} AÚN NO ESTÁ LISTA PARA USARSE. Falta esto, en este orden, desde la carpeta del programa; psql se corre como administrador de PostgreSQL (sudo -u postgres psql):',
+  'platform.backup.restore.step_roles':
+    'Dar al programa sus roles y permisos. APP_PW y OWNER_PW son las contraseñas que mnemosine_app y mnemosine_owner tienen HOY, en .env: esto las vuelve a fijar.',
+  'platform.backup.restore.step_owner': 'Pasar a mnemosine_owner lo que creó {role}.',
+  'platform.backup.restore.step_env': 'Con el programa detenido, nombrar {database} en estas variables de .env: {variables}.',
+  'platform.backup.restore.step_isolation': 'Aplicar las políticas de aislamiento, aunque no haya migraciones pendientes.',
+  'platform.backup.restore.step_doctor': 'Comprobarla, antes de arrancar el programa.',
+  'platform.backup.restore.step_backup_role':
+    'Borrar {database} y restaurar de nuevo con un rol hecho para respaldos en BACKUP_DATABASE_URL; docs/wiki/Production-install.md lo crea. PostgreSQL no deja que {role}, el superusuario con el que se instaló, pase a otro lo que crea.',
 
 
   'platform.audit.user_not_found':
@@ -5795,7 +7554,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.ai.stats.header':
     'ai stats · {entity} · {drafts, plural, one {# borrador} other {# borradores}}, {decided, plural, one {# decidido} other {# decididos}}',
   'platform.ai.stats.human_intervention':
-    'intervención humana {rate} ({human} aprobados + {rejected} rechazados de {decided} decididos; {policy} por política, {auto} auto-posteados)',
+    'intervención humana {rate} ({human} aprobados + {rejected} rechazados de {decided} decididos; {policy} por política, {auto} auto-posteados{system, plural, =0 {} one {, # rechazado por el sistema} other {, # rechazados por el sistema}})',
   'platform.ai.stats.ingest':
     'ingesta: {runs, plural, one {# corrida} other {# corridas}}, {drafts, plural, one {# borrador} other {# borradores}}{priced, select, yes {, ~${perDraft} USD por borrador (total ${total})} other {, costo no estimable (modelo sin precio)}}',
   'platform.ai.stats.latency':
@@ -5875,6 +7634,37 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.jobs.unadopt.argument.job_id': 'Id del trabajo',
 
   // ==== end of I8.6 ====
+
+  // ==== MNE-001-653 · backup files sealed with the operator's key: what the service refuses ====
+  'backup.key.unset':
+    'No hay llave de respaldos, así que no se escribió nada: falta BACKUP_KEY_FILE. Crea la llave una sola vez, fuera de la carpeta de respaldos: `mnemosine vault key create --output /etc/mnemosine/backup.key`. Después pon esa ruta en BACKUP_KEY_FILE.\nGuarda dos copias de la llave fuera de esta máquina y aparte de los respaldos. Si la pierdes, pierdes todos los respaldos hechos con ella: no hay otra forma de abrirlos.',
+  'backup.key.needed':
+    'Este archivo sólo se abre con la llave {id}, y falta BACKUP_KEY_FILE. Pon ahí la ruta de ese archivo de llave o de una de sus copias.',
+  'backup.key.missing':
+    'La llave de respaldos {file}, la que nombra BACKUP_KEY_FILE, no existe. Si nunca la creaste: `mnemosine vault key create --output {file}`, en una carpeta que exista. Si la perdiste, trae una de sus copias: una llave nueva no abre los respaldos anteriores.',
+  'backup.key.not_absolute': 'BACKUP_KEY_FILE debe ser una ruta absoluta, y es {file}.',
+  'backup.key.beside_backups':
+    'La llave de respaldos {file} debe vivir aparte de los respaldos de {directory}: su carpeta no puede ser esa carpeta, contenerla ni estar dentro de ella. Pasa la llave a una carpeta propia.',
+  'backup.key.unsupported_platform':
+    'Los respaldos no corren en Windows, donde no se pueden comprobar los permisos del archivo de llave {file}.',
+  'backup.key.same_as_vault':
+    'BACKUP_KEY_FILE es la llave de la bóveda. Los respaldos necesitan una propia, para que ninguna abra lo que cierra la otra: créala con `mnemosine vault key create`.',
+  'backup.sealed.other_key':
+    '{file} se abre con la llave {needed}, y BACKUP_KEY_FILE es la llave {given}. Pon en BACKUP_KEY_FILE la llave con la que se hizo este archivo.',
+  'backup.sealed.altered':
+    '{file} está incompleto o cambió después de hacerse, así que no se usó nada de él. Prueba con otra copia, o con un archivo anterior.',
+  'backup.sealed.unknown_format': '{file} lo cifró una versión más nueva del programa. Ábrelo con esa versión.',
+  'backup.sealed.expected':
+    'El manifiesto de {file} dice que está cifrado, y no lo está: no es el archivo que se hizo con ese manifiesto, así que no se usó.',
+  'backup.sealed.exists': '{file} ya existe, y un archivo nunca se escribe sobre otro.',
+  'backup.sealed.not_a_backup':
+    '{file} es la exportación de un despacho, no un respaldo: no se puede restaurar. Para leerla: `mnemosine backup decrypt {file} --output <ruta>`.',
+  'backup.decrypt.missing': 'No existe la exportación {file}.',
+  'backup.decrypt.no_folder': 'La carpeta {folder} no existe. Créala, o elige otro --output.',
+  'backup.decrypt.not_sealed': '{file} no está cifrado: se puede leer tal como está.',
+  'backup.decrypt.is_backup':
+    '{file} es un respaldo de toda la instalación, y así sólo se abre una exportación. Para recuperarlo: `mnemosine backup restore {file} --target <base>`.',
+  // ==== end of MNE-001-653 ====
 
   // ==== I8.7 · CLI leaves by key, family fiscal-mx (issue #269) ====
 
@@ -5959,6 +7749,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'cada tercero trae un tipo de operación capturado que el catálogo 2025 admite para su tipo de tercero, no supuesto',
   'fiscal_mx.diot.check.creditable_iva_proportion':
     'todo el IVA se declara como vinculado exclusivamente a actividades gravadas sólo si el mayor no tiene ingresos exentos en el ejercicio y el papel de trabajo del IVA no aplica proporción; a la proporción del papel, se nombra la proporción',
+  'fiscal_mx.diot.check.withheld_iva': 'el IVA retenido a un proveedor se declara como acreditable después de su entero',
   'fiscal_mx.diot.check.catalog_policy': 'las políticas de la DIOT valen algo que su propio catálogo admite',
   'fiscal_mx.diot.check.envelope':
     '{rfc} · DIOT {month}/{year} · {parties, plural, one {# tercero} other {# terceros}} · IVA acreditable pagado {amount} · verificaciones: {checks}',
@@ -5966,6 +7757,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'IVA pagado en el mes {paid} a la proporción {factor} del papel de trabajo del IVA ({taxedActs} de actos gravados de {totalActs} cobrados, del {from} al {to}) = {creditable} acreditable, en el campo 23 (§3.3; el 27 si el proveedor es extranjero), + {notCreditable} no acreditable, en el campo 36 (§3.4; el 44 si el proveedor es extranjero).',
   'fiscal_mx.diot.check.vat_paid_tie':
     'IVA pagado en el mes {paid} = {creditable} acreditable, que amarra contra la cuenta de IVA acreditable, + {notCreditable} no acreditable, que el archivo del SAT declara en el campo 37 (§3.4; el 45 si el proveedor es extranjero){atBorder, select, none {} other {; {atBorder} de él, de gastos al 8 %, en el campo {borderField} de la región fronteriza}}.',
+  'fiscal_mx.diot.check.credit_notes':
+    'Notas de crédito recibidas: {base} de actos y {iva} de IVA, ya restados de estos totales (LIVA art. 7o.). El archivo del SAT declara los actos sin restarlas en los campos de valor de §3.2, y su base en el campo de devoluciones que sigue (el 13 al 16 %).',
   'fiscal_mx.diot.check.border_tie':
     'IVA pagado al 8 % {iva} sobre actos por {base}: región fronteriza {region, select, northern {norte} other {sur}}, campo {value} (§3.2) y campo {creditable} (§3.3){prorated, select, yes {, y el resto de la proporción en el campo {notCreditable} (§3.4)} other {}}.',
   'fiscal_mx.diot.check.clean':
@@ -6081,6 +7874,80 @@ export const ES: Record<keyof typeof EN, string> = {
   'fiscal_mx.sat.cred.revoke.confirm_prompt': 'Escribe el RFC de la entidad para confirmar',
   'fiscal_mx.sat.cred.revoke.cancelled': 'Cancelado.',
   'fiscal_mx.sat.cred.revoke.done': 'Credencial revocada y material borrado de la bóveda.',
+  'fiscal_mx.sat.unattended.consent_text': `Estás por aprobar que una corrida programada use la e.firma del SAT de esta entidad sin nadie presente.
+
+QUÉ APRUEBAS
+  · La corrida firma con la e.firma para pedirle al SAT la lista (los metadatos) de los CFDI que
+    esta entidad emitió y recibió, y para recoger esa lista.
+  · Nada más. No descarga XML, así que no gasta el límite de solicitudes de por vida del SAT. No
+    sella ni firma ningún documento, y no presenta nada.
+  · Vale para esta entidad y para la e.firma guardada hoy. No incluye a ninguna otra entidad.
+
+CUÁNTO DURA
+  · Una vez: una corrida le pide al SAT, y las siguientes sólo recogen lo que esa pidió. Vence 72
+    horas después de que la apruebas.
+  · Siempre: cada corrida puede pedir, hasta que la retires. Vence a los 12 meses.
+  · Las dos terminan si la e.firma vence, se revoca o se vuelve a guardar.
+
+QUÉ QUEDA REGISTRADO
+  · Quién la aprobó y cuándo, y cada uso de la e.firma, con esta aprobación. Lo lees con
+    "mnemosine sat cred audit".
+  · La retiras cuando quieras con "mnemosine sat unattended withdraw". Desde ese momento se
+    niega la siguiente llamada de la corrida al SAT.`,
+  'fiscal_mx.sat.unattended.pick_one': 'Di por cuánto tiempo: --once o --always, una de las dos.',
+  'fiscal_mx.sat.unattended.yes_approves_nothing':
+    '--yes no aprueba esto: una persona lee el texto y escribe el RFC de la entidad. Córrelo otra vez sin --yes.',
+  'fiscal_mx.sat.unattended.no_terminal':
+    'Esto sólo lo aprueba una persona en una terminal, y aquí no hay terminal. No se aprobó nada.',
+  'fiscal_mx.sat.unattended.about_to':
+    'Apruebas {mode, select, once {UNA corrida} other {TODAS las corridas}} para {entity}, como {by} (texto {version}).',
+  'fiscal_mx.sat.unattended.prompt': 'Escribe el RFC de la entidad para aprobar',
+  'fiscal_mx.sat.unattended.cancelled': 'Cancelado. No se aprobó nada.',
+  'fiscal_mx.sat.unattended.approved': 'Uso desatendido aprobado para {entity}',
+  'fiscal_mx.sat.unattended.line':
+    '{id} · {mode, select, once {una vez} other {siempre}} · la aprobó {by} ({verified, select, yes {sesión verificada} other {declarado, nadie lo comprobó}}) el {at} · vence {until} · texto {version}',
+  'fiscal_mx.sat.unattended.live': 'vigente',
+  'fiscal_mx.sat.unattended.over': 'terminada',
+  'fiscal_mx.sat.unattended.withdrawn': 'retirada el {at} por {by}: {reason}',
+  'fiscal_mx.sat.unattended.reason_empty': '--reason dice por qué se retira, y está vacía.',
+  'fiscal_mx.sat.unattended.withdraw_done':
+    'Retirada para {entity}. Ninguna corrida puede usar su e.firma sin nadie presente; a la que esté en curso se le niega su siguiente llamada.',
+  'fiscal_mx.sat.unattended.withdraw_nothing': 'No hay aprobación que retirar para {entity}.',
+  'fiscal_mx.sat.cred.status.approval': 'aprobación desatendida: {approval}',
+  'fiscal_mx.sat.cred.status.approval_none':
+    'ninguna. Una corrida programada no puede usarla hasta que una persona la apruebe con: {command}',
+  'fiscal_mx.sat.cred.audit.under': 'aprobación {id}',
+  'fiscal_mx.sat.cred.audit.approvals': 'Aprobaciones de uso desatendido',
+  'fiscal_mx.sat.sync.actor':
+    '{who, select, person {Corre {by}, en esta terminal.} other {Corre el planificador, sin nadie presente: cada entidad necesita una aprobación vigente.}}',
+  'fiscal_mx.sat.sync.asks':
+    '{directions, select, both {emitidos y recibidos} issued {emitidos} received {recibidos} other {nada}}',
+  'fiscal_mx.sat.sync.plan':
+    '· {entity} ({rfc}) · {from} a {to}: verificaría {verify, plural, one {# solicitud} other {# solicitudes}}, cargaría {collect, plural, one {# paquete} other {# paquetes}} y le pediría al SAT: {ask}.',
+  'fiscal_mx.sat.sync.done':
+    '{mark} {entity} ({rfc}) · {from} a {to}: verificó {verified, plural, one {# solicitud} other {# solicitudes}}, cargó {loaded, plural, one {# paquete} other {# paquetes}}, pidió: {ask}. Marcados cancelados: {mirror} en el espejo, {invoices, plural, one {# factura} other {# facturas}}, {bills, plural, one {# factura de proveedor} other {# facturas de proveedor}}. Por traer: {fetch}.',
+  'fiscal_mx.sat.sync.fetch':
+    '{count, plural, one {Falta # CFDI {direction, select, issued {emitido} other {recibido}}} other {Faltan # CFDI {direction, select, issued {emitidos} other {recibidos}}}} aquí. Pedir el XML gasta una de las dos solicitudes que el SAT admite para ese periodo: {command}',
+  'fiscal_mx.sat.sync.skipped':
+    '⊘ {entity} ({rfc}): se saltó; no se leyó ni se llamó nada. {reason, select, no_efirma {No tiene una e.firma activa. Guárdala con: mnemosine sat cred add} efirma_expired {Su e.firma venció. Guarda la nueva con: mnemosine sat cred add} unattended_disabled {Su e.firma se guardó con --no-unattended.} other {No hay una aprobación vigente de uso desatendido. Una persona la da con: mnemosine sat unattended approve}}',
+  'fiscal_mx.sat.sync.busy': '⊘ {entity} ({rfc}): ocupada. Otra corrida la está sincronizando y ésta no la tocó.',
+  'fiscal_mx.sat.sync.ask_spent':
+    'La única petición de su aprobación ya se usó, así que esta ventana no se pide. Para que otra corrida pida: mnemosine sat unattended approve',
+  'fiscal_mx.sat.sync.lost':
+    '{count, plural, one {# paquete de esta ventana no se descargó} other {# paquetes de esta ventana no se descargaron}} en las 72 horas que el SAT los guarda. Una corrida con otra ventana los vuelve a pedir.',
+  'fiscal_mx.sat.sync.refused':
+    'El SAT rechazó la solicitud de CFDI {direction, select, issued {emitidos} other {recibidos}} (código {code}).',
+  'fiscal_mx.sat.sync.failed':
+    '{count, plural, one {# error} other {# errores}} en la salida de errores. La siguiente corrida sigue desde aquí.',
+  'fiscal_mx.sat.sync.broken': '✘ {entity} ({rfc}): la corrida se rompió, y la salida de errores dice por qué.',
+  'fiscal_mx.sat.sync.nothing_called':
+    '{mode, select, dry_run {Simulación: no se usó la e.firma ni se llamó al SAT.} other {No se llamó al SAT. Pasa --live para correrla.}}',
+  'fiscal_mx.sat.sync.summary': '{done} sincronizadas, {skipped} saltadas, {busy} ocupadas, {failed} con falla.',
+  'fiscal_mx.sat.sync.none': 'Ninguna entidad activa de este despacho tiene una e.firma activa. Guarda una con: mnemosine sat cred add',
+  'fiscal_mx.sat.sync.one_scope': 'Di --entity o --all-entities, no las dos.',
+  'fiscal_mx.sat.sync.no_firm': '--all-entities necesita saber el despacho: pasa --tenant <uuid> o fija MNEMOSINE_TENANT.',
+  'fiscal_mx.sat.download.sync.key_unneeded':
+    'cada ventana se pide una vez y cada paquete se carga una vez, así que repetir sólo recoge lo que el SAT terminó desde entonces',
   'fiscal_mx.sat.download.check.key_unneeded':
     'preguntar otra vez el estado no hace daño y registra el estado más reciente',
   'fiscal_mx.sat.download.package.key_unneeded':
@@ -6349,6 +8216,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'ap.bill.inbox.run.detail.bill': 'factura {bill}',
   'ap.bill.inbox.run.detail.entry': 'póliza {entry}',
   'ap.bill.inbox.run.detail.payment': 'pago {payment}',
+  'ap.bill.inbox.run.detail.vendor_credit': '{amount} a tu favor como {credit} (aplícalo con: mnemosine payment apply {credit} --bill <gasto>)',
   'ap.bill.inbox.run.detail.posted': 'contabilizado',
   'ap.bill.inbox.run.detail.approved': 'aprobado',
   'ap.bill.inbox.run.detail.rejected': 'rechazado',
@@ -6373,8 +8241,17 @@ export const ES: Record<keyof typeof EN, string> = {
     'Su gasto {bill} se anuló ({reason}), y el SAT reporta el CFDI cancelado: no se vuelve a ofrecer.',
   'inbox.process.completed':
     'El pre-registro {id} ya está procesado: contabilizar otra vez su CFDI lo registraría dos veces. No se escribió nada.',
+  'inbox.process.not_open': 'El pre-registro {id} está en {status}: sólo se contabiliza uno que esté abierto. No se escribió nada.',
+  'inbox.process.needs_approval':
+    'El pre-registro {id} pide aprobación y la suya está en {state}: apruébalo primero, con `mnemosine bill inbox run {id} --action approve`. No se escribió nada.',
+  'inbox.process.in_progress':
+    'Otra corrida está procesando el pre-registro {id}. Si esa corrida se detuvo, inténtalo de nuevo 15 minutos después de que empezó. No se escribió nada.',
+  'inbox.process.taken_over':
+    'El pre-registro {id} cambió mientras se contabilizaba su CFDI, así que esta corrida no lo cerró. Un gasto de esta corrida se deshizo; un pago o una nota de crédito ya contabilizados se conservan, y al procesar otra vez el CFDI se encuentran en lugar de contabilizar otro.',
   'inbox.process.voided_bill':
     'Su gasto {bill} se anuló. Volver a procesar el CFDI lo registra de nuevo, así que una persona lo nombra por su id, con un motivo: `mnemosine bill inbox run {id} --reason "<por qué>"`. No se escribió nada.',
+  'inbox.edit.not_open':
+    'El pre-registro {id} está en {status}: sólo se cambia uno en draft, ready o error. No se escribió nada.',
   'inbox.reprocess.reason_required': 'Volver a procesar el CFDI de un gasto anulado pide un motivo. No se escribió nada.',
   'inbox.reprocess.not_voided':
     'El pre-registro {id} no es el CFDI de un gasto anulado que espera a una persona (está en {status}): no hay nada que volver a procesar. No se escribió nada.',
@@ -6417,7 +8294,32 @@ export const ES: Record<keyof typeof EN, string> = {
     'Las respuestas {answers} quedan guardadas y el CFDI sigue detenido: {panelKey, select, none {ninguna póliza sigue a todas juntas (dos respuestas sobre el mismo hecho que se contradicen, o dos lugares a la vez para el gasto). Cambia una con `mnemosine bill inbox answer {id} <decision> <value>` y córrelo de nuevo} other {una compra contestada como activo o inventario y como no deducible tiene un IVA que no es acreditable, y a dónde va lo decide el despacho en {panelKey}, que por omisión la deja en espera. Elige con `mnemosine pending define {panelKey} vat_to_non_deductible_expense`, o cambia una respuesta con `mnemosine bill inbox answer {id} <decision> <value>`, y córrelo de nuevo}}. No se contabilizó nada.',
   'diot.finding.vat_not_creditable':
     'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. Su póliza llevó el IVA al gasto no deducible junto con el gasto (LIVA art. 5o. fr. I), así que el mes acredita 0.00 por él, como el mayor. La DIOT declara el valor de sus actos sin IVA acreditable, y el archivo del SAT declara los {iva} como IVA no acreditable por no cumplir con requisitos: campo 37 del formato 2025, §3.4 (el 45 si el proveedor es extranjero).',
+  'diot.finding.vat_not_creditable_third_party':
+    'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. El gasto se pagó a cuenta de un tercero, y su póliza llevó el total, IVA incluido, a lo que ese tercero debe (rol cxc_terceros; LIVA art. 5o. fr. I), así que el mes acredita 0.00 por él, como el mayor. Con diot_third_party_vat = declare_not_creditable el archivo del SAT declara los {iva} como IVA no acreditable por no cumplir con requisitos: campo 37 del formato 2025, §3.4 (el 45 si el proveedor es extranjero). Con exclude, la opción por omisión, la DIOT deja fuera el gasto.',
+  // MNE-001-909 · the IVA withheld to a supplier, declared as creditable after its remittance (withheld-vat.ts).
+  'diot.finding.withheld_vat_waits':
+    '{amount} del IVA pagado en {month} se retuvo al proveedor ({bills}): la DIOT lo declara en el IVA retenido y no como acreditable. LIVA art. 5o. fr. IV lo acredita en el mes siguiente, una vez registrado su entero (withheld_vat_credit_month = after_remittance).',
+  'diot.finding.withheld_vat_credited':
+    '{amount} del IVA retenido a proveedores en {period} ({bills}) se declara como acreditable este mes, con sus actos de este mes: la declaración de retenciones registrada de {period}, acuse {acknowledgement}, lo enteró (LIVA art. 5o. fr. IV).',
+  'diot.finding.withheld_vat_without_acts':
+    '{amount} del IVA retenido a proveedores en {period} ({bills}) es acreditable este mes y no está en esta DIOT: su formato recibe el IVA acreditable de una tasa sólo junto a actos de esa tasa, y el proveedor no tiene ninguno este mes. La declaración de IVA lo acredita de todos modos (LIVA art. 5o. fr. IV); pregunta al contador si hay que declararlo en el portal.',
+  'diot.finding.withheld_vat_not_remitted':
+    '{amount} del IVA retenido a proveedores en {period} no se declara como acreditable en {month}: ninguna declaración de retenciones registrada lo cubre. Si se enteró, regístrala con filing record --form withholdings --period {period} y genera esta DIOT otra vez; el papel del IVA también recibe lo que una persona declara, y esta DIOT no.',
+  'diot.finding.third_party_left_out':
+    'El gasto {billNumber} queda fuera de la DIOT. Se pagó a cuenta de un tercero, y su póliza hizo del total, IVA incluido, una deuda de ese tercero (rol cxc_terceros): sus actos y los {iva} de IVA pagado este mes son del tercero, no de la entidad (diot_third_party_vat = exclude). Para declarar ese IVA como no acreditable (campo 37 del formato 2025), contesta declare_not_creditable.',
   // ==== end of MNE-001-906 ====
+  // ==== MNE-001-791 · a received credit note in the DIOT; see en.ts ====
+  'diot.finding.returns_above_acts':
+    '{who}: las notas de crédito recibidas en el mes ({notes}) devuelven {base} de actos y {iva} de IVA por encima de los actos y del IVA acreditable que se le pagaron en el mes. En el archivo del SAT, un campo de devoluciones no puede ser mayor que el valor de los actos que lo precede (formato 2025, §3.2), y ningún importe lleva signo. Por eso el archivo declara las notas hasta los actos del mes, sin registro para un tercero que no tiene ninguno, y esos {base} y {iva} no van en ningún campo. El papel de trabajo del IVA resta las notas enteras (LIVA art. 7o.). Guarda este aviso con la declaración.',
+  'diot.finding.credit_note_reversed':
+    'La nota de crédito recibida {uuid} se deshizo el {reversedOn}, así que no cuenta en ningún mes de la DIOT, igual que en el papel de trabajo del IVA.{declaredHere, select, yes { Si la DIOT de este mes ya se presentó con ella, necesita una complementaria (CFF art. 32).} other {}}',
+  'diot.finding.credit_note_without_vat':
+    'La nota de crédito recibida {uuid}, de {total}, no trae IVA, y la DIOT no la resta: el formato 2025 no tiene campo de devoluciones para los actos a tasa 0 %, exentos o no objeto. Si su gasto se declaró completo en su mes (PUE), revisa el valor de sus actos en los campos 50 a 53; si se declara por sus pagos, ya vienen netos de la nota.',
+  'diot.finding.credit_note_on_paid_bill':
+    'La nota de crédito recibida {uuid} devuelve {amount} de un gasto ya pagado cuyo IVA no se acreditó, o sólo en parte. Los pagos de ese gasto se declararon completos en su mes, y esta DIOT sólo resta el IVA que la nota sacó de la cuenta de acreditable. Revisa los actos y el IVA no acreditable de ese gasto en la DIOT del mes en que se pagó.',
+  'diot.finding.third_party_credit_note_left_out':
+    'La nota de crédito recibida {uuid} queda fuera de la DIOT junto con su gasto, que se pagó a cuenta de un tercero (rol cxc_terceros; diot_third_party_vat = exclude).',
+  // ==== end of MNE-001-791 ====
   // ==== MNE-001-908 · a restaurant meal split by LISR art. 28 fr. XX; see en.ts ====
   'diot.finding.vat_partly_not_creditable':
     'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. Su póliza partió el consumo por la LISR art. 28 fr. XX y sólo aparcó el IVA de la parte deducible (LIVA art. 5o. fr. I), así que el mes acredita {credited} por él, como el mayor; el resto fue al gasto no deducible. El archivo del SAT declara los {iva} como IVA no acreditable por no cumplir con requisitos: campo 37 del formato 2025, §3.4 (el 45 si el proveedor es extranjero).',
@@ -6495,6 +8397,48 @@ export const ES: Record<keyof typeof EN, string> = {
     'El CFDI {uuid} fue sustituido (TipoRelacion 04) por el CFDI {substitute}{through, select, none {} other {, a través del CFDI {through}, que una persona rechazó}}, emitido también por esta entidad: la venta es la del CFDI que lo sustituye, y contabilizar éste la registraría dos veces. No se contabilizó nada. Un CFDI sustituido queda cancelado ante el SAT; recházalo con `mnemosine bill inbox run {id} --action reject --reason <texto>`. Si el que no debe quedarse es el que lo sustituye, recházalo a él y vuelve a contabilizar este CFDI.',
   // ---- end of MNE-001-1032 ----
 
+  // ---- #1373, part 1; see en.ts ----
+  'error.VALIDATION_ERROR.batch.amount_not_decimal':
+    'línea {line}: el {side} debe ser una cadena decimal (o número JSON finito), no {type}',
+  'error.VALIDATION_ERROR.batch.field_not_text':
+    '{line, select, none {} other {línea {line}: }}el campo {field} debe ser texto, no {type}',
+  'error.VALIDATION_ERROR.batch.payload_not_entry': 'el payload de la fila no es un objeto de póliza',
+  'error.VALIDATION_ERROR.batch.date_not_text': 'la fecha de la póliza debe ser texto YYYY-MM-DD',
+  'error.VALIDATION_ERROR.batch.lines_not_list': 'el campo lines debe ser una lista de líneas',
+  'error.VALIDATION_ERROR.batch.line_not_object': 'línea {line}: no es un objeto de línea',
+  'error.VALIDATION_ERROR.batch.account_not_text': 'línea {line}: el código de cuenta debe ser texto',
+  'error.VALIDATION_ERROR.batch.kind_unknown':
+    'Clase de lote desconocida "{value}". Hoy sólo existe: {known} (las corridas recurrentes, revaluaciones y cierres llegarán con su propio productor).',
+  'error.VALIDATION_ERROR.batch.status_unknown': 'Estado de lote desconocido "{value}". El flujo de la 045: {known}.',
+  'error.VALIDATION_ERROR.batch.date_unreadable': '"{value}" no es una fecha YYYY-MM-DD.',
+  'error.VALIDATION_ERROR.batch.rows_no_longer_valid':
+    'El lote estaba verificado pero {count} fila(s) ya no pasan (filas {rows}): nada se aplicó. Corre `batch check` para el detalle o `batch post --partial` para aplicar sólo lo válido.',
+  'error.VALIDATION_ERROR.batch.reverse_reason_required':
+    'batch reverse exige --reason: una reversa sin motivo no deja rastro utilizable.',
+  'error.RESOURCE_ALREADY_EXISTS.batch.status':
+    "El lote {batch} está '{status}' y este acto exige {required, select, staged_or_checked {'staged' o 'checked'} other {'{required}'}}: {why, select, check_twice {verificar dos veces no aporta y verificar lo aplicado engaña.} moved_in_check {otro acto movió el lote mientras se verificaba.} nothing_to_apply {un lote aplicado o descartado ya no tiene nada que aplicar.} unchecked {postear sin verificar es exactamente lo que este flujo existe para impedir — corre `batch check` primero, o usa --partial.} moved_in_post {otro acto movió el lote mientras se validaba.} other {sólo lo que tocó el mayor tiene algo que reversar.}} El flujo del lote es staged → checked → posted.",
+  'error.RESOURCE_ALREADY_EXISTS.batch.no_entries':
+    "El lote {batch} está 'posted' pero no se encontró ninguna póliza suya en el mayor: nada que reversar. Revisa el vínculo source_type/source_id antes de tocar nada.",
+  'error.RESOURCE_ALREADY_EXISTS.batch.already_reversed':
+    'El lote {batch} ya fue reversado entero: máximo una reversa por póliza (041).',
+  'error.RESOURCE_ALREADY_EXISTS.batch.entries_reversed_outside':
+    'No se reversa el lote: {entries} ya {count, plural, one {fue reversada} other {fueron reversadas}} fuera del lote (entry reverse o entry void). El lote se reversa como unidad o no se reversa: resuelve esas pólizas a mano y reversa las demás una por una.',
+  'entry_batch.reference.post': 'El lote {batch}',
+  'entry_batch.reference.reverse': 'La reversa del lote {batch}',
+  'entry_batch.strict_reason': 'estricto: {warning}',
+  'error.VALIDATION_ERROR.entry_import.layout_pending':
+    'El layout "{layout}" aún no está soportado (falta el parser con fixtures reales). Hoy: {supported}.',
+  'error.VALIDATION_ERROR.entry_import.layout_unknown': 'Layout desconocido "{layout}". Soportados: {supported}.',
+  'error.VALIDATION_ERROR.entry_import.nothing_readable':
+    'El archivo no trae una sola póliza legible: nada que preparar.',
+  'entry_import.row.date_unreadable': 'fecha ilegible "{value}"',
+  'entry_import.row.two_lines': 'una póliza necesita al menos dos líneas',
+  'entry_import.row.no_account': 'línea {line}: sin código de cuenta',
+  'entry_import.row.one_side': 'línea {line}: exactamente un lado (debit o credit)',
+  'entry_import.row.json_unreadable': 'JSON ilegible: {reason}',
+  'entry_import.row.mixed_dates': 'fechas mezcladas en la clave {entry} ({first} vs {other})',
+  // ---- end of #1373, part 1 ----
+
   // ==== I8.9 · CLI leaves by key, family ledger (issue #271) ====
   // MNE-001-229: batch.
   'ledger.batch.title': 'LOTE {id}',
@@ -6571,8 +8515,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'ledger.account.set.pair_unreadable': 'Par ilegible "{pair}": se espera clave=valor.',
   'ledger.account.set.key_unknown': 'Clave desconocida "{key}". Válidas: {keys}.',
   'ledger.account.set.value_unreadable': 'Valor ilegible "{value}" para {key}: usa true o false.',
+  'ledger.account.set.interest_unreadable': 'Valor ilegible "{value}" para {key}: usa received o paid, o déjalo vacío para limpiarlo.',
   'ledger.account.set.activity_unreadable': 'Valor ilegible "{value}" para {key}: usa operating, investing o financing, o déjalo vacío para limpiarla.',
   'ledger.account.set.iva_credit_unreadable': 'Valor ilegible "{value}" para {key}: usa taxed_only, exempt_only o mixed, o déjalo vacío para limpiarlo.',
+  'ledger.account.set.income_statement_category_unreadable': 'Valor ilegible "{value}" para {key}: usa financing u operating, o déjalo vacío para limpiarla.',
   'ledger.account.balance.open_period_note':
     'Nota: beginning_balance solo se siembra en el cierre duro; en periodos abiertos lee la actividad, no el acumulado.',
   'ledger.account.role.set.would_point': 'El rol {role}{qualifier} apuntaría a {code} {name}',
@@ -6769,6 +8715,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'El expediente de cierre deja de coincidir con los libros en cuanto cambie una cifra: emítelo de nuevo después de volver a cerrar.',
   'ledger.period.reopen.filed.obligation.iva_monthly': 'IVA mensual',
   'ledger.period.reopen.filed.obligation.isr_provisional': 'pago provisional de ISR',
+  'ledger.period.reopen.filed.obligation.withholdings': 'retenciones',
+  'ledger.period.reopen.filed.obligation.ieps_monthly': 'IEPS mensual',
+  'ledger.period.reopen.filed.obligation.diot': 'operaciones con terceros (DIOT)',
+  'ledger.period.reopen.filed.obligation.e_accounting': 'contabilidad electrónica',
   'ledger.period.reopen.filed.return_type.original': 'normal',
   'ledger.period.reopen.filed.return_type.amended': 'complementaria',
   'ledger.period.reopen.filed.kind.catalogo': 'catálogo de cuentas',
@@ -7199,6 +9149,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'root.review.done':
     'Listo: {approved, plural, one {# aprobado} other {# aprobados}} ({corrected, plural, one {# corregido} other {# corregidos}} antes), {rejected, plural, one {# rechazado} other {# rechazados}}, {seeded, plural, one {# criterio sembrado} other {# criterios sembrados}}.',
   'root.ingest.files': '{count, plural, one {# archivo} other {# archivos}}',
+  'root.ingest.cfdi_type': 'tipo {type}',
   'root.ingest.dry_run':
     '(ensayo: no se escribió nada ni se llamó a nada externo. Las reglas del despacho, la clasificación de la IA y el plan del asiento se deciden en la corrida real.)',
   'root.ingest.idempotency_ignored': '--idempotency-key no aplica al lote: cada CFDI se deduplica por su propio UUID/hash.',
@@ -7348,6 +9299,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'ar.invoice.series.check.all_explained': 'Cada hueco tiene su rastro de auditoría (borradores eliminados con motivo).',
   'ar.reconcile.title': 'Conciliación de CxC',
   'ar.reconcile.header': 'cuenta de control {code} {name}',
+  'ar.reconcile.header_as_of': 'cuenta de control {code} {name} · al {date}',
   'ar.reconcile.row.control_balance': 'Saldo de la cuenta de control',
   'ar.reconcile.row.open_invoices': 'Facturas abiertas',
   'ar.reconcile.row.unapplied_credit_notes': 'Notas de crédito sin aplicar',
@@ -7415,6 +9367,18 @@ export const ES: Record<keyof typeof EN, string> = {
   'ar.credit_note.apply.confirm': '¿Aplicar {number} a {documents} en {entity}?',
   'ar.credit_note.apply.applied': '{number} aplicada',
   'ar.credit_note.apply.applied_detail': 'disponible {available} · nota {status}',
+  'ar.credit_note.show.application_state': '{live, select, yes {vigente} other {deshecha el {date}}}',
+  'ar.credit_note.unapply.confirm':
+    '¿Deshacer la aplicación de {note} a {invoice} ({amount}) con fecha {date}? La factura debe {dueBefore} → {dueAfter} y la nota tiene por aplicar {availableBefore} → {availableAfter}. No se contabiliza ninguna póliza.',
+  'ar.credit_note.unapply.result':
+    '{mode, select, dry_run {Se desharía {note} sobre {invoice}} other {{note} deshecha sobre {invoice}}} · {amount} con fecha {date} · factura {dueBefore} → {dueAfter} ({invoiceStatus}) · nota {availableBefore} → {availableAfter} por aplicar ({noteStatus})',
+  'ar.credit_note.unapply.key_not_needed': '--idempotency-key no hacía falta: una aplicación ya deshecha no se deshace otra vez.',
+  'ar.credit_note.void.confirm':
+    '¿Anular {number} ({amount} {currency})? {mirror, select, posted {El espejo de su póliza se contabiliza el {date}, y las unidades que haya regresado vuelven a salir del inventario.} standing {Su póliza ya tiene el espejo {entry}: no se contabiliza otro.} other {Nunca llegó al mayor: no se contabiliza nada.}} Esto no se puede deshacer.',
+  'ar.credit_note.void.result':
+    '{mode, select, dry_run {Se anularía {number}} other {{number} anulada}} · {mirror, select, posted {espejo {entry} con fecha {date}} standing {su póliza ya tenía el espejo {entry} del {date}; no se contabilizó otro} other {nunca había llegado al mayor}}',
+  'ar.credit_note.void.also_posted': 'También contabilizada con ella: póliza {entry} del {date}, {amount}',
+  'ar.credit_note.void.key_not_needed': '--idempotency-key no hacía falta: una nota ya anulada no se anula otra vez.',
   'ar.customer.list.balance_not_number': '--balance-gt tiene que ser un número; llegó "{value}".',
   'ar.customer.list.status_unknown': '--status "{value}" desconocido. El estado de ciclo de vida de un cliente es su estado de crédito: {statuses}.',
   'ar.customer.show.point_in_time': '`{command}` es una ficha a una fecha: usa --as-of para la fecha de referencia. Para un rango de fechas, usa `{range}`.',
@@ -7481,14 +9445,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.isn_rate_set.effective_from_missing': '--effective-from es obligatorio: una tasa sin vigencia no es una tasa, es un recuerdo. Los congresos estatales las mueven por decreto, y calcular la nómina de marzo con la tasa de diciembre da un número verosímil y equivocado.',
   'payroll.isn_rate_set.superseded_before': '--superseded-on {to} no es posterior a --effective-from {from}. Una vigencia que termina antes de empezar no es una vigencia (el CHECK isn_vigencia_coherente de la migración 067 también la rechaza).',
   'payroll.isn_rate_set.dry_run': 'Ensayo: no se escribió nada.',
-  'payroll.isn_rate_set.overlap_refused': '{state} ya tiene {count, plural, one {# vigencia que se solapa} other {# vigencias que se solapan}} con {from}{to, select, none { en adelante} other {..{to}}}: {clashes}. Dos vigencias solapadas hacen que el ISN del mes dependa de cuál se lea primero. Cierra la anterior con --superseded-on y vuelve a capturar ésta.',
+  'payroll.isn_rate_set.overlap_refused': '{state} ya tiene {count, plural, one {# vigencia que se solapa} other {# vigencias que se solapan}} con {from}{to, select, none { en adelante} other {..{to}}}: {clashes}. Dos vigencias solapadas hacen que el ISN del mes dependa de cuál se lea primero. Si la anterior tiene su término, captura ésta con fechas que no se solapen (--effective-from, --superseded-on); si se capturó abierta, primero la cierra quien administra la instalación (docs/RUNBOOK.md, «Corregir una cifra de ley»).',
   'payroll.isn_rate_set.clash': '{from}->{to} a {rate}',
   'payroll.isn_rate_set.confirm': '¿Capturar {state} a {rate} desde {from}? Toda corrida de nómina MX de ese estado a partir de esa fecha la multiplicará, para TODOS los despachos de esta instalación: la tabla de tasas de ISN es ley pública, no dato del inquilino, y no lleva tenant_id. Tu id de usuario es el único rastro de quién la capturó.',
   'payroll.isn_rate_set.aborted': 'No se capturó nada.',
   'payroll.isn_rate_set.aborted_no_terminal': 'No se capturó nada: no hay terminal donde confirmar. Agrega -y para capturar sin preguntar, o --dry-run para ver qué se escribiría.',
   'payroll.isn_rate_set.captured': 'Capturada. {state} calcula ahora a {rate} desde {from}{to, select, none { en adelante} other { hasta {to}}}. No se acumuló nada: el pasivo se escribe cuando cierra una corrida de nómina.',
   'payroll.isn_rate_set.duplicate': '{state} ya tiene una tasa capturada con vigencia desde {from}. Una tasa no se edita a ciegas: mírala primero con `{command}` y, si tiene que cambiar, ciérrala con --superseded-on y captura la nueva.',
-  'payroll.isn_rate_set.db_refused': 'La base rechazó la escritura: {message}. Dos vigencias solapadas hacen que el ISN del mes dependa de cuál lea primero el motor, así que el disparador lo impide. Cierra la anterior con --superseded-on y vuelve a capturar ésta.',
+  'payroll.isn_rate_set.db_refused': 'La base rechazó la escritura: {message}. Dos vigencias solapadas hacen que el ISN del mes dependa de cuál lea primero el motor, así que el disparador lo impide. Si la anterior tiene su término, captura ésta con fechas que no se solapen (--effective-from, --superseded-on); si se capturó abierta, primero la cierra quien administra la instalación (docs/RUNBOOK.md, «Corregir una cifra de ley»).',
   'payroll.isn_rate_list.none_captured': 'No hay ninguna tasa de ISN capturada. La tabla nace vacía a propósito (migración 067): treinta y dos estados recordados de memoria son treinta y dos números inventados, así que el motor se niega a calcular en vez de reportar un cero que parece un resultado.',
   'payroll.isn_rate_list.none_in_force': 'Nada rige el {date}{state, select, none {} other { para {state}}}, aunque {count, plural, one {hay # vigencia capturada} other {hay # vigencias capturadas}}. Usa -a para verlas.',
   'payroll.isn_rate_list.capture_hint': 'Captura una con: {command}',
@@ -7523,10 +9487,25 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.garnishment.record.missing': 'Falta {flags}. Una orden sin tipo no se puede calcular, una sin autoridad emisora no se puede rastrear hasta el juzgado que la dictó, y `start_date` es NOT NULL.',
   'payroll.garnishment.record.rehearsal': 'Ensayo: la transacción se deshizo. No se registró ninguna orden.',
   'payroll.garnishment.record.cascade': 'este trabajador tiene ahora {count} órdenes vivas. El día de pago las toma en esta secuencia (sus topes combinados se cotejaron contra el ingreso disponible antes de registrar):',
+  'payroll.garnishment.record.maintenance_cascade': 'este trabajador tiene ahora {count} órdenes de pensión alimenticia vivas. Cada recibo las retiene todas después de los impuestos, y se rechaza si tomarían más de lo que le queda:',
   'payroll.garnishment.record.cascade_row': '{type} · rango {rank} · prioridad {priority} · {amountType} {amountValue}',
   'payroll.garnishment.list.status_unknown': '--status {values}: una orden está activa o archivada. Usa -a/--all para las dos.',
   'payroll.garnishment.list.none': 'Ninguna orden de embargo coincide. Aquí no se está reteniendo nada.',
   'payroll.garnishment.archive.stays_on_file': 'La orden sigue en el expediente. Lo que se detuvo es la retención: el motor lee is_active y nada más.',
+  // MNE-001-307 (#1330): the Mexican maintenance order. `flags` and `type` are literals; `orders` lists ids with their case.
+  'error.VALIDATION_ERROR.garnishment.maintenance_order_not_mx':
+    'pension_alimenticia es la orden mexicana de pensión alimenticia de los arts. 110 fr. V y 112 de la LFT, que retiene el recibo mexicano, y este empleado no cobra bajo la ley mexicana (country_code "{country}"). Para un empleado de EE. UU. la cascada la leería como manutención con los topes del título III de la CCPA, que no es la orden que dictó el juez: registra una orden de manutención estadounidense como child_support. No se escribió nada.',
+  'error.VALIDATION_ERROR.garnishment.mx_wage_not_garnishable':
+    'Este empleado cobra bajo la ley mexicana, y el salario mexicano sólo se embarga por pensión alimenticia. LFT art. 112: «Los salarios de los trabajadores no podrán ser embargados, salvo el caso de pensiones alimenticias decretadas por la autoridad competente…» y «Los patrones no están obligados a cumplir ninguna otra orden judicial o administrativa de embargo.» Se rechaza una orden {type}, y la cascada de los demás tipos sólo corre para empleados de EE. UU. Si un juez decretó alimentos, regístrala como pension_alimenticia. No se escribió nada.',
+  'error.VALIDATION_ERROR.garnishment.maintenance_takes_no_ccpa':
+    '{flags}: una pension_alimenticia no lleva ninguna. Contestan los topes del título III de la CCPA y la exención de la Pub 1494 de una orden estadounidense; la LFT no pone tope a la pensión alimenticia, y la cifra que escribió el juez es la orden. Quítalas. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.maintenance_above_net':
+    'Se rechaza el recibo de {employee}: sus órdenes de pensión alimenticia retienen {withheld} y le quedan {available} después de los impuestos y de los demás descuentos. La ley no pone tope a la pensión alimenticia (LFT arts. 97 fr. I y 110 fr. V), así que no se recorta, y no se puede retener dinero que no existe. Órdenes: {orders}. Coteja el importe registrado con el oficio del juzgado, o archiva la orden que ya no aplica. No se escribió nada.',
+  // MNE-001-1221 (#1330): a Mexican net below zero; see en.ts.
+  'error.VALIDATION_ERROR.payroll.negative_net':
+    'Se rechaza el recibo de {employee}: paga {income} y {count, plural, =0 {no lleva ningún descuento} other {sus descuentos suman {withheld}}}, así que su neto sería {net}. {count, plural, =0 {} other {Descuentos, del mayor al menor: {deductions}. }}Un recibo no puede pagar menos de cero, y ningún descuento se recorta solo. Baja o quita el descuento que no cabe, o corrige las percepciones, y vuelve a calcular la corrida. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.negative_net.item':
+    '{type, select, isr {ISR} imss_employee {cuota obrera del IMSS} infonavit_credit {crédito INFONAVIT} other {{type}}} {amount}',
   'payrun.type_unknown': 'se esperaba uno de {types}',
   // ==== end of I8b · payroll ====
   // ==== I8b · run-time strings by key, family report (MNE-001-807, issue #150) ====
@@ -7543,10 +9522,57 @@ export const ES: Record<keyof typeof EN, string> = {
   'report.title.trial_balance': 'Balanza de comprobación',
   'report.title.balance_sheet': 'Balance general',
   'report.title.income_statement': 'Estado de resultados',
+  'report.title.comprehensive_income': 'Estado de resultado integral',
+  'report.title.other_comprehensive_income': 'Estado de otros resultados integrales',
+  'report.title.two_statements': 'Estado de resultados y estado de otros resultados integrales',
   'report.title.general_ledger': 'Libro mayor',
   'report.title.aged_receivables': 'Antigüedad de saldos por cobrar',
   'report.title.aged_payables': 'Antigüedad de saldos por pagar',
   'report.title.views': 'Vistas de informes',
+  // ---- MNE-001-871 · the statement of changes in equity, statement-command.ts (issue #1067) ----
+  'report.title.equity_statement': 'Estado de cambios en el capital contable',
+  'report.equity.line.opening': 'Saldo inicial',
+  'report.equity.line.owners': 'Movimientos de propietarios',
+  'report.equity.line.transfers': 'Traspasos entre componentes',
+  'report.equity.line.comprehensive_income': 'Resultado integral',
+  'report.equity.line.closing': 'Saldo final',
+  'report.equity.period_required': 'Un estado de cambios en el capital contable cubre un periodo. Pasa --period <expr>, o --since y --until juntos.',
+  'report.equity.ties': 'El capital final {closing} es el capital del balance general al {date}.',
+  'report.equity.untied': 'El estado no amarra: capital final {closing} contra el capital del balance general {equity} al {date}, una diferencia de {difference}. Corre `mnemosine report balance-sheet show --as-of {date}` y `mnemosine entry check` antes de confiar en cualquiera de los dos.',
+  // ---- end of MNE-001-871 ----
+  // ---- MNE-001-874 · the statements tied to each other, tie-out-command.ts (issue #1067) ----
+  'report.title.statement_ties': 'Amarres entre los estados financieros',
+  'tie_out.tie.profit_cash_flow': 'Utilidad del periodo en el flujo',
+  'tie_out.tie.profit_balance_sheet': 'Utilidad del ejercicio en el balance',
+  'tie_out.tie.cash_change': 'Variación del efectivo',
+  'tie_out.tie.closing_equity': 'Capital contable final',
+  'tie_out.tie.trial_balance': 'Cargos y abonos de la balanza',
+  'tie_out.source.income_statement': 'Estado de resultados',
+  'tie_out.source.balance_sheet': 'Balance general',
+  'tie_out.source.cash_flow_statement': 'Estado de flujos de efectivo',
+  'tie_out.source.cash_accounts': 'Cuentas de efectivo en el mayor',
+  'tie_out.source.equity_statement': 'Estado de cambios en el capital contable',
+  'tie_out.source.trial_balance_debits': 'Total de cargos',
+  'tie_out.source.trial_balance_credits': 'Total de abonos',
+  'tie_out.status.ties': 'amarra',
+  'tie_out.status.differs': 'NO AMARRA',
+  'tie_out.status.not_applicable': 'no aplica',
+  'tie_out.reason.nothing_posted': 'no hay pólizas contabilizadas del {since} al {until}, así que no hay qué comparar',
+  'tie_out.reason.no_balance': 'el balance general al {until} no tiene ningún saldo, así que no hay qué comparar',
+  'tie_out.reason.cash_flow_method_direct': 'la política `flujo_efectivo_metodo` pide el método directo, que no está construido, así que esta entidad no tiene estado de flujos que comparar',
+  'tie_out.reason.no_fiscal_year': 'esta entidad no tiene un ejercicio que llegue al {until}, así que su balance general no muestra el resultado de un ejercicio',
+  'tie_out.reason.closing_counted_in_income_statement': 'la política `informes_asientos_de_cierre` cuenta los asientos de cierre en el estado de resultados, así que después del cierre ya no imprime la utilidad del ejercicio',
+  'tie_out.reason.result_not_shown_apart': 'el ejercicio del {since} al {until} está cerrado y el balance general no muestra su resultado por separado: {amount} del resultado pasó a otro capital, o vino de otro ejercicio',
+  'tie_out.not_applicable': '{tie}: no aplica, porque {reason}.',
+  'tie_out.differs': '{tie}: {statement} dice {amount} y {against} dice {against_amount}, una diferencia de {difference}.',
+  'tie_out.failed': '{count, plural, one {# amarre entre los estados no casa} other {# amarres entre los estados no casan}}: {ties}. No se corrigió nada.',
+  'tie_out.summary': 'Casan {held} de {total} amarres{inapplicable, plural, =0 {} one {; # no aplica y no se comparó} other {; # no aplican y no se compararon}}.',
+  'tie_out.period_required': 'Los amarres entre los estados cubren un periodo. Pasa --period <expr>, o --since y --until juntos.',
+  'tie_out.range_reversed': 'El rango termina ({end}) antes de empezar ({start}).',
+  'tie_out.scope_not_built': 'El alcance "{scope}" de tie-out check todavía no está construido: no se comparó nada. El que está construido es "{built}".',
+  'tie_out.scope_unknown': '"{scope}" no es un alcance de tie-out check: no se comparó nada. El que está construido es "{built}".',
+  'tie_out.scope_subledger_remedy': 'Ese auxiliar contra su cuenta de control: mnemosine {command}',
+  // ---- end of MNE-001-874 ----
   'report.trial_balance.level_invalid': '--level tiene que ser un número entero de 1 o más; llegó "{value}".',
   'report.trial_balance.sat_mismatch': 'SaldoIni + Debe - Haber no da SaldoFin en {count, plural, one {# cuenta} other {# cuentas}}: {accounts}',
   'report.trial_balance.footing': 'Cargos {debits}   Abonos {credits}   ({count, plural, one {# cuenta} other {# cuentas}})',
@@ -7697,6 +9723,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.entity.zone_undeclared': '{zone} (sin declarar)',
   'platform.entity.use.active': 'Entidad activa: {name}',
   'platform.entity.use.stored_in': 'guardada en {file}',
+  'platform.entity.use.language_changes': 'los siguientes comandos saldrán en {language} ({locale}), el idioma de esta entidad; para fijar un solo idioma con todas: mnemosine lang {keep}',
   'platform.entity.none_selected': 'No hay entidad seleccionada. Fija una con `mnemosine entity use <id|name>`, pasa --entity o define MNEMOSINE_ENTITY.',
   'platform.entity.create.country_unknown': '--country "{country}" desconocido. Se admiten: {supported}.',
   'platform.entity.create.chart_unknown': '--chart "{chart}" desconocido. Usa auto, siempre o nunca.',
@@ -7714,7 +9741,16 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.entity.edit.profile_detail': '(régimen {regime}, código postal {postalCode})',
   'platform.entity.edit.zone_updated': 'Zona de salario mínimo de {name}: {zone}',
   'platform.entity.edit.border_region_updated': 'Región fronteriza de {name}: {region} desde el {from}',
+  'platform.entity.edit.language_updated': 'Idioma de {name}: {language} ({source})',
+  'platform.entity.edit.language_unchanged': 'El idioma de {name} ya era {language} ({source}); no se escribió nada',
+  'platform.entity.language_source.configured': 'configurado',
+  'platform.entity.language_source.jurisdiction': 'jurisdicción',
   'platform.entity.archive.pin_cleared': 'era la entidad fijada; se quitó la fijación',
+  'platform.entity.restore.done': '{name} está activa de nuevo.',
+  'entity.archive.already_archived': '{name} ya está archivada.',
+  'entity.restore.already_active': '{name} ya está activa.',
+  'entity.restore.not_found': 'Ninguna entidad archivada coincide con «{ref}». Las activas están en `mnemosine entity list`.',
+  'entity.restore.ambiguous': '«{ref}» es más de una entidad archivada: {matches}. Nómbrala por su id.',
   'platform.entity.unset.done': 'Se quitó la fijación de {name}.',
   'platform.entity.unset.none': 'No había entidad fijada.',
   'platform.archived': 'Se archivó {name}.',
@@ -7765,6 +9801,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.webhooks.not_found': 'No hay en esta entidad un token de webhook activo llamado "{name}".',
   'platform.webhooks.no_deliveries': 'No hay entregas de webhook registradas para esta entidad.',
   'platform.webhooks.suspicious': '[contenido sospechoso]',
+  'webhooks.url.address_not_public':
+    '«{host}» no es una dirección pública de internet (es privada, local, de enlace, de documentación, multicast o reservada): un webhook debe apuntar a un destino público.',
+  'webhooks.url.resolves_not_public':
+    '«{host}» resuelve a {address}, que no es una dirección pública de internet: la entrega no se envió.',
+  'webhooks.delivery.redirect_not_followed':
+    'El receptor contestó {status}, una redirección, y una entrega no la sigue. Vuelve a crear la suscripción con la dirección final.',
+  'webhooks.subscription.event_never_sent':
+    'El sistema todavía no envía {events}: la suscripción no recibiría ningún aviso. Los eventos que sí se envían son: {sent}. Suscríbete sólo a ésos.',
   'platform.sweep.scope_required': 'El barrido necesita un alcance: pasa --tenant <uuid> (o define MNEMOSINE_TENANT) para barrer un despacho, o --all-tenants para barrer todos los despachos activos. No barre todo por omisión: cruzar todos los despachos es una decisión, no un valor de respaldo.',
   'platform.sweep.sandbox': 'sandbox: no se envió nada. Un webhook no tiene destino de pruebas: la URL es la del cliente. Agrega --live para reintentar de verdad.',
   'platform.sweep.key_ignored': '--idempotency-key no aplica al barrido: cada entrega ya lleva su propia llave estable (X-Webhook-ID), y deduplicar pasadas enteras saltaría entregas vencidas.',
@@ -7810,6 +9854,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.approvals.pattern': 'patrón: {pattern}',
   'platform.approvals.always_warning': "Aviso: una política 'always' sigue activa hasta que se revoca. Lo que puede autorizar tiene un tope de {cap} que fija el piso (FLOOR_MAX_AUTO_POST = {floor}); nada puede subir ese límite.",
   'platform.approvals.revoked': 'Política de aprobación {id} revocada.',
+  'platform.approvals.engine_drafts_excluded': 'Ninguna política cubre un borrador que producen los motores de Mnemosine (cierre del ejercicio, correcciones, corridas de nómina, saldos iniciales...): sólo una persona lo aprueba en mnemosine review.',
   // ==== end of I8b · platform, part 2 ====
   // ==== I8b · run-time strings by key, family platform, status and prompt-size (MNE-001-855, issue #150) ====
   // Same keys, same order as en.ts; the plurals are ICU. Flags, variables, providers, models and counts are parameters.
@@ -7893,6 +9938,53 @@ export const ES: Record<keyof typeof EN, string> = {
   'assets.asset.category_seed.no_asset_account': '"{category}" no tiene cuenta de activo en este catálogo',
   'assets.asset.category_seed.account_missing': 'falta la cuenta {code}, así que la depreciación no tiene dónde contabilizarse',
   // ==== end of I8b · ap, bank and assets ====
+  // ==== I8b · run-time strings by key, family root, part 5 (MNE-001-810, issue #1360) ====
+  'cli.output.truncated': 'Se {shown, plural, one {muestra # fila} other {muestran # filas}} de {total}. Sube --limit, pagina con --offset, o usa --all para ver el resto.',
+  'cli.output.no_rows': 'Sin filas.',
+  'root.deprecated_split': 'obsoleto: `{old}` se partió en `{first}` y `{second}`; este atajo va a desaparecer.',
+  'root.question.card.title': 'Pregunta {index}/{total}',
+  'root.question.header': '{entity} · {count, plural, one {# pendiente} other {# pendientes}} · responde: {email}',
+  'root.question.none_pending': 'No hay preguntas pendientes.',
+  'root.question.menu': '[respuesta / número de opción / ENTER=saltar / d=descartar / q=salir]',
+  'root.question.bare':
+    '«{said}» es un sí o un no a secas. Lo que escribas aquí SE GUARDA COMO PRECEDENTE FIRME y entra en las ' +
+    'instrucciones de cada sesión posterior, así que «{said}» sería todo el criterio que el agente llegaría a leer. ' +
+    'Responde con {exits} (p. ej. «sí, se deduce al 100%»); ENTER deja la pregunta pendiente.',
+  'root.question.bare_in_menu':
+    '«{said}» es un sí o un no a secas, y aquí también hay un menú: no puedo distinguirlo de una tecla. ' +
+    'Lo que escribas aquí SE GUARDA COMO PRECEDENTE FIRME y entra en las ' +
+    'instrucciones de cada sesión posterior, así que «{said}» sería todo el criterio que el agente llegaría a leer. ' +
+    'Responde con {exits} (p. ej. «sí, se deduce al 100%»); ENTER deja la pregunta pendiente.',
+  'root.question.exits.options': 'el número de una opción (1-{count}), o el criterio en palabras',
+  'root.question.exits.words': 'el criterio en palabras',
+  'root.question.no_such_option':
+    'No existe la opción «{said}»: esta pregunta ofrece 1-{count}. ' +
+    'Escribe una de ésas, o repite «{said}» para registrarlo tal cual como la respuesta.',
+  'root.question.skipped': 'Se saltó: la pregunta sigue pendiente.',
+  'root.question.nothing_recorded': 'No se registró nada: la pregunta sigue pendiente y no se sembró ningún precedente.',
+  'root.question.recorded': 'Respondida y guardada como precedente: {answer}',
+  'root.question.dismissed': 'Pregunta descartada.',
+  'root.question.done':
+    'Listo: {answered, plural, one {# respondida} other {# respondidas}}, {dismissed, plural, one {# descartada} other {# descartadas}}.',
+  'root.question.answer_missing': 'question answer <id> necesita la respuesta: mnemosine question answer <id> "<texto o número de opción>"',
+  'root.question.not_found': 'No hay ninguna pregunta pendiente con id {id}. Míralas con: mnemosine question list',
+  'root.login.not_configured': 'OIDC no está configurado.',
+  'root.login.set_variables': 'Define AUTH_OIDC_ISSUER, AUTH_OIDC_CLIENT_ID y AUTH_OIDC_AUDIENCE en tu .env.',
+  'root.login.authorize_in_browser': 'Autoriza en el navegador; esta terminal está esperando.',
+  'root.login.open_address': 'Abre esta dirección:',
+  'root.login.type_code': 'y escribe el código:',
+  'root.login.done': 'Sesión iniciada. La credencial se guardó en {where}.',
+  'root.login.keychain': 'el llavero del sistema',
+  'root.login.expires': 'Vence en {minutes} min; se renueva sola.',
+  'root.logout.done': 'Sesión cerrada.',
+  'root.whoami.none': 'No hay sesión. Usa `mnemosine login`.',
+  'root.whoami.provider': 'Proveedor: {issuer}',
+  'root.whoami.valid': 'Sirve {minutes} min más.',
+  'root.whoami.valid_renewable': 'Sirve {minutes} min más (renovable).',
+  'root.whoami.expired': 'Vencida.',
+  'root.whoami.will_renew': 'Se renovará en el próximo uso.',
+  'root.whoami.sign_in_again': 'Vuelve a iniciar sesión.',
+  // ==== end of I8b · root, part 5 ====
   // ==== W1 · the browser board (issue #117) ========================
   // Same keys, same order as en.ts. The Spanish is what the board shows by
   // default (src/gateway/app/messages.ts falls back to es).
@@ -8066,6 +10158,26 @@ export const ES: Record<keyof typeof EN, string> = {
   'migration.opening.receivable_orphan_changed':
     'Una factura de clientes de la apertura reversada cambió mientras se cargaba la apertura; no se escribió nada.',
   // ---- end of #1510 ----
+  // ---- MNE-001-732 (#1369): the rest of what the opening says of the open customer invoices ----
+  'migration.opening.receivable_no_role':
+    'Las facturas de clientes entran al auxiliar, pero ninguna cuenta tiene el rol "cxc": ' +
+    "'ar reconcile' no tiene contra qué compararlas y un cobro no sabe qué cuenta abonar. " +
+    'Fíjalo con: mnemosine account role set cxc {account}',
+  'migration.opening.receivable_role_elsewhere':
+    'Los documentos de "{account}" entrarían como facturas, pero el rol "cxc" apunta a "{roleAccount}": cada cobro ' +
+    'abonaría "{roleAccount}" mientras el saldo vive en "{account}", y \'ar reconcile\' compararía el auxiliar ' +
+    'contra la cuenta equivocada. Apunta el rol a la cuenta de control migrada ' +
+    '(mnemosine account role set cxc {account}) y vuelve a correr la carga.',
+  'migration.opening.receivable_in_favor':
+    '"{document}" de {counterparty} trae {amount}: un saldo a favor del cliente no es una factura por cobrar, y ' +
+    "dejarlo fuera del auxiliar descuadra 'ar reconcile' por ese importe. Nétalo contra las facturas abiertas del " +
+    'mismo cliente en el origen.',
+  'migration.opening.receivable_number_taken':
+    'El folio "{document}" ya nombra otra factura de esta entidad: dos facturas con el mismo número no se pueden ' +
+    'cobrar por separado. Corrige el folio en el auxiliar.',
+  'migration.opening.receivable_changed':
+    'La factura {invoice} cambió mientras se cargaba la apertura; no se escribió nada.',
+  // ---- end of MNE-001-732 ----
   // ---- MNE-001-1005 (#1078): an open payable whose IVA the previous system already credited ----
   'migration.opening.payable_iva_settled':
     '{count} documento(s) de proveedores dicen "ivaPending": false, {tax} de IVA que el sistema anterior ya había ' +
@@ -8082,6 +10194,203 @@ export const ES: Record<keyof typeof EN, string> = {
   'migration.opening.prior_year_not_sealed':
     'El ejercicio {year} no se pudo sellar con su apertura: ninguno de sus periodos seguía abierto. No se escribió nada.',
   // ---- end of MNE-001-1216 ----
+  // ---- #1373, part 2 · the opening load and the chart import, by key ----
+  'error.VALIDATION_ERROR.migration.entity_not_found': 'La entidad {entity} no existe en este inquilino.',
+  'error.VALIDATION_ERROR.migration.balance_other_rfc':
+    'La balanza es del RFC {fileRfc} y "{name}" es {entityRfc}. No se carga: posar los saldos de otro contribuyente mezcla ' +
+    'dos contabilidades en una entidad, y separarlas después exige saber cuál era cuál cuenta por cuenta.',
+  'error.VALIDATION_ERROR.migration.check_other_rfc':
+    'La balanza es del RFC {fileRfc} y la entidad es {entityRfc}: no hay nada que cotejar.',
+  'error.VALIDATION_ERROR.migration.fiscal_year_not_found':
+    'El ejercicio {id} no existe o no es de esta entidad. La apertura no cruza entidades.',
+  'error.VALIDATION_ERROR.migration.no_fiscal_year':
+    'La balanza cierra el corte {year}-{month}, así que la apertura va al {start}, y esta entidad no tiene ningún ejercicio ' +
+    'que empiece ese día (no tiene ninguno). Crea el ejercicio y sus periodos antes de cargar la apertura: sin periodo ' +
+    'abierto no hay dónde postear.',
+  'error.VALIDATION_ERROR.migration.no_fiscal_year_that_day':
+    'La balanza cierra el corte {year}-{month}, así que la apertura va al {start}, y esta entidad no tiene ningún ejercicio ' +
+    'que empiece ese día (tiene: {years}). Crea el ejercicio que arranca ese día, o trae la balanza del cierre del ' +
+    'ejercicio anterior al que quieres abrir.',
+  'migration.opening.year_start': '{year} desde {start}',
+  'error.VALIDATION_ERROR.migration.chart_other_rfc':
+    'El archivo es del RFC {fileRfc} y "{name}" es {entityRfc}. No se importa: cargar el catálogo de otro contribuyente ' +
+    'mezcla dos contabilidades en una entidad, y separarlas después exige saber cuál era cuál cuenta por cuenta.',
+  'error.VALIDATION_ERROR.migration.chart_parent_unresolved':
+    'No se pudo resolver el padre "{parent}" de la cuenta "{account}" al escribir. Se deshace la importación: media ' +
+    'jerarquía es peor que ninguna.',
+  'error.VALIDATION_ERROR.migration.chart_account_lost':
+    'La cuenta "{account}" ni se insertó ni se pudo releer: otra escritura la creó y la retiró mientras ésta corría. Se ' +
+    'deshace la importación entera; vuelve a correrla.',
+  'migration.opening.cutoff_not_year_end':
+    'El archivo declara el corte {year}-{month} y el ejercicio que se abre empieza el {start}, no el {due}. La apertura se ' +
+    'carga al PRIMER día del ejercicio: entre el corte del archivo y esa fecha hay movimientos que este asiento no ' +
+    'representa, y la balanza de cierre no cuadrará contra la del sistema viejo por una diferencia imposible de rastrear. ' +
+    'Trae la balanza del cierre del ejercicio anterior (Mes 12 o Mes 13).',
+  'migration.opening.account_unknown':
+    'La balanza declara un saldo para "{account}" y esa cuenta no existe en esta entidad. El saldo no tiene dónde posarse: ' +
+    'importa primero el catálogo de cuentas (la capa anterior de esta migración), que es de donde salen el código, el ' +
+    'nombre y la naturaleza.',
+  'migration.opening.document_orphan':
+    'El documento "{document}" dice colgar de la cuenta "{account}", que esta balanza no declara. O el auxiliar y la balanza ' +
+    'son de cortes distintos, o el código está mal escrito: en cualquiera de los dos casos, cargarlo posaría dinero donde ' +
+    'el archivo no lo declara.',
+  'migration.opening.document_twice':
+    'El documento "{document}" de la cuenta "{account}" viene dos veces. Dos renglones con el mismo folio se cobran dos ' +
+    'veces y se concilian una: no se elige uno, se corrige el auxiliar.',
+  'migration.opening.document_not_decimal':
+    'El documento "{document}" trae el importe "{amount}", que no es una cifra decimal.',
+  'migration.opening.document_scale':
+    'El documento "{document}" de "{account}" trae el importe "{amount}", con {decimals} decimales, y el mayor guarda ' +
+    '{scale} (DECIMAL(19,4)). No se redondea en silencio: el auxiliar dejaría de cuadrar con su cuenta de control por una ' +
+    'diferencia que nadie nombró.',
+  'migration.opening.document_out_of_range':
+    'El documento "{document}" de "{account}" trae "{amount}", que no cabe en DECIMAL(19,4): el mayor admite {digits} ' +
+    'dígitos enteros. Revisa el auxiliar: casi siempre es un separador de miles leído como parte del número.',
+  'migration.opening.document_zero':
+    'El documento "{document}" de "{account}" viene con saldo cero. Un documento saldado no es un renglón del auxiliar de ' +
+    'apertura: si se carga, aparece abierto en la antigüedad de saldos y alguien lo va a intentar cobrar.',
+  'migration.opening.document_contrary':
+    'El documento "{document}" de "{account}" trae {amount}, contrario a la naturaleza de la cuenta. Es legítimo —una nota ' +
+    'de crédito o un cobro sin aplicar—, y se dice porque en la antigüedad de saldos va a salir como un saldo a favor.',
+  'migration.opening.document_no_due_date':
+    'El documento "{document}" de "{account}" no trae vencimiento. Entra igual, y la antigüedad de saldos no lo podrá ' +
+    'clasificar por días: para eso hace falta la fecha en la que se hace exigible.',
+  'migration.opening.residual_contrary':
+    '"{account}" ({name}) declara {declared} y sus subcuentas de este mismo archivo declaran {children}: más que ella. Lo ' +
+    'que se le postea es la diferencia, {residual}, contraria a su naturaleza. Sumado el árbol cuadra con el archivo, pero ' +
+    'un mayor que declara menos que sus hijas suele ser un exportador que mezcló dos cortes o que repitió una subcuenta ' +
+    'bajo dos padres: compruébalo en el origen antes de dar la migración por buena.',
+  'migration.opening.account_not_postable':
+    '"{account}" ({name}) lleva saldo de apertura y no admite asientos: {reason, select, archived {está archivada} header ' +
+    '{es una cuenta cabecera} other {tiene los asientos manuales cerrados}}. El saldo existe y hay que posarlo en algún ' +
+    'sitio: abre la cuenta, o mueve el saldo a la subcuenta que lo lleve en el origen.',
+  'migration.opening.control_aggregated':
+    '"{account}" ({name}) es la cuenta de {kind, select, cxc {CLIENTES} other {PROVEEDORES}} y la balanza sólo trae su ' +
+    'TOTAL: {amount}. Un total no se cobra ni se paga —se cobra la factura A-123, no «12 000 de clientes»— y cargado como un ' +
+    "renglón único deja la conciliación del auxiliar descuadrada por ese importe para siempre: sale en 'ar reconcile' como " +
+    'un asiento manual sobre la cuenta de control, que es la causa número uno de un descuadre que nadie encuentra. Trae el ' +
+    'auxiliar documento a documento de esta cuenta y vuelve a correr la carga. No hay bandera que se lo salte: cargar el ' +
+    'agregado es escribir el defecto.{ancestor, select, none {} other { (Lo es porque cuelga de "{ancestor}", que es la que ' +
+    'el agrupador identifica como cuenta de control: ésta no trae un CodAgrup del c_CodAgrup con el que decirlo por sí misma.)}}',
+  'migration.opening.control_detail_differs':
+    'Los {count} documento(s) de "{account}" suman {total} y la balanza declara {declared} para esa cuenta: {direction, ' +
+    'select, short {faltan} other {sobran}} {gap}. El auxiliar y la balanza del mismo corte tienen que decir lo mismo AL ' +
+    'PESO; que no lo digan es un descuadre del origen, y cargarlo lo traería aquí convertido en un misterio.',
+  'migration.opening.result_accounts_open':
+    'La balanza trae {count} cuenta(s) de resultado con saldo ({accounts}; neto {net} en el eje deudor). Un ejercicio nuevo ' +
+    'no abre con ingresos ni con gastos: el resultado del anterior ya está en el capital, y volver a cargarlo lo cuenta dos ' +
+    'veces y estrena el estado de resultados del año con las cifras del año pasado. Cierra el ejercicio en el sistema de ' +
+    'origen y trae su balanza de CIERRE (Mes 13), que es la que ya lleva el resultado llevado a capital.',
+  'migration.opening.nothing_to_open':
+    'La balanza no declara ni un saldo distinto de cero, así que no hay apertura que cargar. Un asiento sin renglones no se ' +
+    'puede postear, y decir que la carga tuvo éxito sería informar de un efecto que no existe.',
+  'migration.opening.entry_unbalanced':
+    'El asiento de apertura no cuadra: {debit} al debe contra {credit} al haber, {difference} de diferencia. No se pone una ' +
+    'cuenta puente: esta diferencia ES la del libro de origen —su activo no iguala a su pasivo más capital— y un plug la ' +
+    'escondería dentro de esta contabilidad en vez de enseñarla. Cuádrala allá y vuelve a exportar.',
+  'migration.opening.already_loaded':
+    'Esta entidad ya tiene una apertura {state, select, draft {en borrador} other {posteada}} el {date}: el asiento {entry}. ' +
+    'Cargarla otra vez DUPLICARÍA todos los saldos de una sola vez. {state, select, draft {Aplícala con `mnemosine entry post ' +
+    '{entry}`, o anúlala con `entry void` y vuelve a correr ésta.} other {Si aquélla estaba mal, anúlala primero —queda el ' +
+    'rastro de quién y por qué— y vuelve a correr ésta.}}',
+  'migration.opening.loaded_meanwhile':
+    'Otra carga posteó la apertura de esta entidad el {date} mientras ésta calculaba, así que ésta no escribió nada. Vuelve ' +
+    'a consultarla: si aquélla estaba mal, anúlala —queda el rastro de quién y por qué— y corre ésta otra vez.',
+  'migration.opening.report.title': 'Apertura del ejercicio {year} · RFC {rfc} · desde la balanza {sourceYear}-{sourceMonth}',
+  'migration.opening.report.entry': 'Asiento al {date} · {rows} filas leídas · {lines} renglones',
+  'migration.opening.report.totals': 'Debe {debit} · Haber {credit}',
+  'migration.opening.report.from_subledger': '{count} renglón(es) vienen del auxiliar, documento a documento.',
+  'migration.opening.report.receivables':
+    '{count} factura(s) de clientes entran al auxiliar de CxC, ligadas a la apertura.',
+  'migration.opening.report.payables':
+    '{count} factura(s) de proveedores entran al auxiliar de CxP, ligadas a la apertura.',
+  'migration.opening.report.control_header': 'Cuentas de control:',
+  'migration.opening.report.control_account':
+    '{account} ({kind}) · balanza {balance} · auxiliar {detail} · {count} documento(s) · {state, select, matches {cuadra} ' +
+    'other {NO CUADRA}}',
+  'migration.opening.report.will_be_draft':
+    'Con apertura_modo_de_carga = borrador, la carga dejará un BORRADOR sin postear.',
+  'migration.opening.report.draft':
+    'BORRADOR: asiento {entry}. Aplícalo con `mnemosine entry post {entry}`; sus renglones y su fecha no se editan.',
+  'migration.opening.report.posted': 'POSTEADO: asiento {entry}.',
+  'migration.report.nothing_written':
+    'NADA ESCRITO: {why, select, dry_run {es un ensayo (--dry-run)} other {ver los hallazgos}}.',
+  'migration.report.findings_header': 'Hallazgos:',
+  'migration.report.finding':
+    '[{severity, select, bloquea {bloquea} other {aviso}}] {rule}{row, select, none {} other { fila {row}}}{account}: {text}',
+  'migration.check.equal': '{column}: {count} cuentas cotejadas · IGUALES AL PESO.',
+  'migration.check.unequal':
+    '{column}: {count} cuentas cotejadas · {differences} con diferencia · {missing} sin cuenta en el plan · {surplus} con ' +
+    'saldo que el origen no declara',
+  'migration.check.difference': '{account}: el origen dice {expected} y aquí hay {actual} ({difference})',
+  'migration.check.missing': '{account}: el origen la declara y no existe en el plan de cuentas',
+  'migration.check.surplus': '{account}: aquí lleva {amount} y el origen no la declara ni a ella ni a un padre suyo',
+  'migration.check.surplus_memorandum':
+    '{account}: aquí lleva {amount} en una cuenta de orden, que no se migra: ese saldo no debería estar en el mayor (ver {doctrine})',
+  'migration.check.excluded':
+    '{account}: cuenta de orden, fuera del cuadre (el origen declara {amount}); no se migra, ver {doctrine}',
+  'migration.chart.cycle':
+    'La jerarquía del archivo se muerde la cola: {rows}. Ninguna de esas cuentas puede insertarse antes que su padre porque ' +
+    'cada una es antepasada de sí misma. No se importa nada: arregla el SubCtaDe en el origen.',
+  'migration.chart.cycle_row': '"{account}" (fila {row}) cuelga de "{parent}"',
+  'migration.chart.memorandum':
+    '{why, select, parent {"{account}" cuelga de "{parent}"{existing, select, yes { (ya existe en la entidad y no se toca)} ' +
+    'other {}}, que es cuenta de orden, así que también lo es.} other {"{account}" tiene agrupador {group} ({groupName}).}} ' +
+    'Una cuenta de ORDEN es de memoria, fuera del balance y en pareja con su contracuenta. Este esquema sólo tiene activo, ' +
+    'pasivo, capital, ingreso y gasto, así que no hay casilla honesta donde ponerla; meterla en cualquiera sumaría al balance ' +
+    'dinero que no existe. Las cuentas de orden NO se migran en esta versión: se quedan fuera, no bloquean la importación, y ' +
+    'la doctrina —qué hacer con la CUFIN, la CUCA o la UFIN— está en {doctrine}.',
+  'migration.chart.memorandum_in_ledger':
+    '"{account}" es cuenta de orden —por su agrupador o porque cuelga de una— y ya existe en la entidad como {type}. NO se ' +
+    'toca —una importación no borra ni retipa lo que ya está—, pero según la doctrina ({doctrine}) no debería estar en el ' +
+    'mayor: revísala a mano. Sus subcuentas nuevas no se crean.',
+  'migration.chart.already_different':
+    '"{account}" ya existe en la entidad y NO se toca, pero el archivo la describe de otra manera: {differences}. Gana lo que ' +
+    'ya está: una reimportación no puede borrar la corrección que alguien hizo a mano. Si la buena es la del archivo, ' +
+    'cámbiala a propósito.',
+  'migration.chart.difference': '{field} archivo="{file}" sistema="{system}"',
+  'migration.chart.parent_left_out':
+    '"{account}" cuelga de "{parent}", que tampoco se pudo crear, así que se queda fuera con él. Arreglar el padre arregla a ' +
+    'toda su descendencia de una vez.',
+  'migration.chart.parent_missing':
+    '"{account}" declara SubCtaDe="{parent}", que no está en el archivo ni entre las cuentas de la entidad. La referencia no ' +
+    'resuelve contra nada, así que la cuenta no se crea: colgarla de la raíz cambiaría la jerarquía que el SAT lee.',
+  'migration.chart.group_ambiguous':
+    'El agrupador {group} ({groupName}) cubre gasto e ingreso a la vez, así que el tipo se toma de la naturaleza declarada ' +
+    '({nature}) y la cuenta nace como {type, select, expense {gasto} other {ingreso}}. Mapéala a 701/702/703/704 para que no ' +
+    'dependa de eso.',
+  'migration.chart.no_type':
+    '"{account}" no se crea: el XML no dice si es activo, pasivo, capital, ingreso o gasto, y aquí no hay de dónde ' +
+    'deducirlo. {state, select, absent {No trae CodAgrup} other {Su agrupador "{group}" no está en el c_CodAgrup del árbol}} ' +
+    'y no cuelga de ninguna cuenta cuyo tipo se conozca. Mapéale un agrupador o dale un padre y vuelve a importar.',
+  'migration.chart.no_type_detail':
+    '{state, select, absent {sin CodAgrup} other {CodAgrup="{group}" fuera del c_CodAgrup}} y sin padre del que heredar',
+  'migration.chart.type_inherited':
+    '"{account}" nace como {type} porque lo hereda de su padre "{parent}": {state, select, absent {la fila no trae CodAgrup} ' +
+    'other {su agrupador "{group}" no está en el c_CodAgrup del árbol}}. La cuenta entra, pero NO se podrá declarar al SAT ' +
+    'hasta que se le mapee un agrupador.',
+  'migration.chart.level_differs':
+    '"{account}" declara Nivel {declared} y la jerarquía del archivo la deja en el {actual}{place, select, root { (no cuelga ' +
+    'de nadie)} other { (bajo "{parent}")}}. Manda la jerarquía: account_level lo calcula el disparador de la base desde el ' +
+    'padre, no se inserta. Si el Nivel del archivo es el bueno, falta un SubCtaDe.',
+  'migration.chart.nature_against_type':
+    '"{account}" entra como {type} con saldo normal {balance}, y ese tipo implica naturaleza {nature}. Se respeta la del ' +
+    'archivo porque es la que hace que la balanza cuadre —es el caso de las devoluciones sobre ingresos y sobre compras, que ' +
+    'este esquema no tiene cómo tipar aparte—, y se dice para que nadie lo descubra en el primer estado financiero.',
+  'migration.chart.incomplete':
+    'No se escribe nada: {count} de {total} cuentas del archivo no se pueden crear ({reasons}). Un catálogo a medias hace que ' +
+    'la balanza de apertura cuadre o descuadre por razones que nadie puede rastrear, y el criterio de esta migración es que ' +
+    'cuadre AL PESO. Arregla lo nombrado, o vuelve a correr con --partial a sabiendas.',
+  'migration.chart.report.title': 'Catálogo del SAT · RFC {rfc} · ejercicio {year}-{month}',
+  'migration.chart.report.counts':
+    '{rows} filas en el archivo · {created} cuentas creadas · {existing} ya existían · {leftOut} fuera',
+  'migration.chart.report.groups': 'Agrupador: {valid} con código del c_CodAgrup · {invalid} sin él',
+  'migration.chart.report.invalid_header': 'Sin agrupador válido:',
+  'migration.chart.report.invalid_row':
+    'fila {row} · {account} · {state, select, empty {(vacío)} other {{group}}} · {verdict}',
+  'migration.chart.report.left_out_header': 'No entraron:',
+  'migration.chart.report.left_out_row': 'fila {row} · {account} · {reason} · {detail}',
+  // ---- end of #1373, part 2 ----
   // ---- MNE-001-865 (#1078): the origin of a balance in another currency, --foreign-balances ----
   'migration.foreign_balances_not_array':
     '--foreign-balances espera un arreglo JSON: un objeto por cuenta, con account, currency y foreignAmount.',
@@ -8260,6 +10569,18 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.closing.fx.revalue.description':
     'Revalúa las cuentas por cobrar, por pagar, los bancos y las cuentas marcadas monetarias en moneda extranjera al tipo de cierre, y lo revierte el día 1 del periodo siguiente. Va después del cierre suave; una corrida posterior postea sólo lo que se movió desde entonces',
   'help.closing.fx.revalue.argument.period': 'periodo a revaluar: 2026-08, su id o parte de su nombre',
+  // MNE-001-869 (#1068): closing attestation record
+  'help.closing.attestation.description': 'Las atestaciones que una persona firma antes de sellar el ejercicio',
+  'help.closing.attestation.record.description':
+    'Firmar una atestación que el sello del ejercicio espera: going_concern (NIF A-2, incertidumbres sobre negocio en marcha), subsequent_events (NIF B-13) o inflationary_environment (NIF B-10). Cada firma se conserva; una más nueva queda a su lado',
+  'help.closing.attestation.record.argument.kind': 'going_concern, subsequent_events o inflationary_environment',
+  'help.closing.attestation.record.argument.year': 'el ejercicio que se atestigua: 2026',
+  'help.closing.attestation.record.option.text': 'el texto que se firma, en tus palabras: el sistema no evalúa ninguna de las tres',
+  'help.closing.attestation.record.footer':
+    'Ejemplos:\n  mnemosine closing attestation record going_concern 2026 --text "Sin incertidumbre importante sobre el negocio en marcha en los próximos 12 meses."\n  mnemosine closing attestation record inflationary_environment 2026 --text "Inflación acumulada del INPC 2024-2026 verificada: entorno no inflacionario."',
+  'closing.attestation.unknown_kind': '«{kind}» no es una atestación del cierre del ejercicio. Tipos: {kinds}.',
+  'closing.attestation.statement_required': 'Una atestación se firma con su texto: pásalo con --text.',
+  'closing.attestation.signed': '✔ {kind} ({source}) de {year} firmada el {signedAt}.',
 
   'closing.fx.revalue.already_run':
     '{period} ya se revaluó (corrida {sequence}) y nada se ha movido desde entonces; no se posteó nada otra vez.',
@@ -8445,6 +10766,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.ar.reconcile.description':
     'Auxiliar (facturas abiertas − notas de crédito sin aplicar) contra la cuenta de control de cxc, nombrando las pólizas manuales',
   'help.ar.reconcile.option.strict': 'sale con 4 ante cualquier diferencia, por corta que sea la lista de sospechosos',
+  'help.ar.reconcile.option.as_of':
+    'lee los dos lados al cierre de este día (AAAA-MM-DD): el mayor cortado ahí y lo que cada factura debía entonces; por omisión, hoy',
   'ar.check.cross_party_application.found':
     'el dinero de un cliente salda la factura de otro: revísalo; no se bloquea nada',
   'ar.check.cross_party_application.none': 'ninguna',
@@ -8454,6 +10777,26 @@ export const ES: Record<keyof typeof EN, string> = {
     'ciérrala con `receipt allocation close <cobro> --invoice <factura> --reason "<por qué>"`, que no postea nada, ' +
     'antes de volver a cobrar esa factura. En un cobro anulado o fallido, repórtala',
   'ar.check.orphan_application.none': 'ninguna',
+  // ---- MNE-001-732 (#1369): what `ar reconcile` refuses and the probes of `ar check` say, ar-controls.ts ----
+  'error.MISSING_ROLE_ACCOUNT.ar_control':
+    'No hay cuenta mapeada al rol "cxc" en esta entidad: sin control no hay qué conciliar. Siembra la contabilidad con: mnemosine init --section identity',
+  'ar.check.unknown': 'Diagnóstico(s) desconocido(s): {unknown}. Los que existen: {known}.',
+  'ar.check.none': 'ninguna',
+  'ar.check.subledger_delta.found':
+    'control {control} vs auxiliar neto {net} · delta {delta}{manual, plural, =0 {} other { · # asiento(s) manual(es) sobre el control}}',
+  'ar.check.subledger_delta.none': 'cuadra en {balance}',
+  'ar.check.negative_balance.found': 'sobre-aplicación o corrección a medias',
+  'ar.check.over_application.found': 'el auxiliar promete más de lo facturado',
+  'ar.check.duplicate_invoice.found': 'candidatas a captura doble — revisar, no borrar',
+  'ar.check.stale_unapplied_cash.found': 'dinero del cliente sin encontrar su factura',
+  'ar.check.stale_unapplied_cash.none': 'ninguno',
+  'ar.check.missing_uuid.found': 'emitidas sin timbrar: la contabilidad electrónica pide el UUID',
+  'ar.check.cancelled_cfdi_open.found': 'se cobra un comprobante que fiscalmente ya no existe',
+  'ar.check.stamped_without_entry.found': 'existe ante el SAT y no en el mayor: el peor de los huecos',
+  'ar.check.sample.owes': '{invoice} debe {amount}',
+  'ar.check.sample.over_applied': '{invoice}: {applied} sobre {total}',
+  'ar.check.sample.on_account': '{receipt}: {amount} a cuenta',
+  // ---- end of MNE-001-732 ----
   'ledger.check.year_sweep.found':
     'posteada en {period} el {posted}, después de que {sealed} barrió el ejercicio el {sealed_at}: {accounts} ya no cuadran con ese barrido. Cierra {sealed} otra vez (period reopen y después close dos veces), o reversa la póliza',
   'help.ar.check.description':
@@ -8464,7 +10807,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'Controles de cuentas por pagar: concilia el auxiliar de proveedores contra la cuenta de control y corre las verificaciones por nombre',
   'help.ap.reconcile.description':
     'Auxiliar de proveedores (facturas abiertas) contra la cuenta de control de cxp, nombrando las partidas en conciliación',
-  'help.ap.reconcile.option.as_of': 'fecha de corte de los dos lados de la conciliación (AAAA-MM-DD; por omisión, hoy)',
+  'help.ap.reconcile.option.as_of':
+    'lee los dos lados al cierre de este día (AAAA-MM-DD): el mayor cortado ahí y lo que cada gasto debía entonces; por omisión, hoy',
   'help.ap.reconcile.option.explain': 'explica en prosa cada partida en conciliación, no sólo la tabla',
   'help.ap.check.description':
     'Verificaciones de cuentas por pagar por nombre; `--check` sin valor las lista, `--check a,b` elige',
@@ -8503,6 +10847,26 @@ export const ES: Record<keyof typeof EN, string> = {
     'Concilia el estado de flujos de efectivo derivado contra el movimiento real de efectivo y equivalentes, e imprime el residuo en vez de absorberlo',
   'help.cashflow.reconcile.option.show_candidates':
     'lista los renglones de póliza que más probablemente explican el residuo (sospechosos, no un veredicto)',
+  'help.statement.description': 'Los estados financieros que todavía no son un informe propio: el estado de cambios en el capital contable',
+  'help.statement.equity.description': 'Estado de cambios en el capital contable, por componente, amarrado al balance general',
+  'help.statement.equity.show.footer':
+    'Ejemplos:\n' +
+    '  Los cambios en el capital contable del ejercicio, amarrados al balance general:\n' +
+    '    mnemosine statement equity show --period FY2026\n' +
+    '  Medio año, en CSV para el papel de trabajo:\n' +
+    '    mnemosine statement equity show --since 2026-07-01 --until 2026-12-31 --format csv',
+  'help.statement.equity.show.description':
+    'Imprime los cambios en el capital contable de un periodo: capital contribuido, reservas, resultados acumulados, resultado del ejercicio y ORI, del saldo inicial al final, y sale con 4 cuando el saldo final no es el capital del balance general',
+  'help.tie_out.description': 'Amarres entre cifras que tienen que ser la misma: los estados financieros entre sí',
+  'help.tie_out.check.option.scope': 'qué se amarra; {built} es el único alcance construido',
+  'help.tie_out.check.footer':
+    'Ejemplos:\n' +
+    '  Todos los amarres entre los estados del ejercicio:\n' +
+    '    mnemosine tie-out check --scope statements --period FY2026\n' +
+    '  Un mes, y que salga con 4 también cuando un amarre no aplica:\n' +
+    '    mnemosine tie-out check --scope statements --period 2026-07 --strict',
+  'help.tie_out.check.description':
+    'Compara las cifras que los estados financieros comparten, cada una con sus dos importes y su diferencia: la utilidad en resultados, balance y flujo, la variación del efectivo, el capital final, y los cargos y abonos de la balanza; sale con 4 y nombra el amarre cuando uno no casa',
   'help.depreciation.description': 'La corrida mensual de depreciación: calcularla, revisarla y luego contabilizarla',
   'help.depreciation.run.description':
     'Calcula la corrida del periodo y la muestra activo por activo — no escribe ni contabiliza nada',
@@ -8563,19 +10927,27 @@ export const ES: Record<keyof typeof EN, string> = {
   // ==== end of MNE-001-912 ====
   // ==== MNE-001-909 · the IVA withheld to a vendor is credited after its remittance (issue #1075) ====
   'help.filing.workpaper.generate.option.withheld_vat_remitted':
-    'IVA retenido a proveedores en el mes anterior, que esta declaración acredita (IVA): ese mes y el acuse de la declaración que lo enteró',
+    'IVA retenido a proveedores en el mes anterior, que esta declaración acredita (IVA), cuando filing record no guarda una declaración de retenciones de ese mes: ese mes y el acuse de la declaración que lo enteró',
   'filing.workpaper.withheld_vat.remittance_invalid':
     '--withheld-vat-remitted "{value}" no es un entero: da el mes en que se retuvo el IVA y el acuse de la declaración que lo enteró, como AAAA-MM:acuse, con un solo acuse para el mes.',
   'filing.workpaper.withheld_vat.remittance_other_month':
     'El IVA retenido en {period} se acredita en el papel de {belongs} y en ningún otro: se entera con la declaración de {period} (LIVA art. 1o.-A) y se acredita en la declaración mensual que le sigue (art. 5o. fr. IV). El papel de {month} sólo recibe --withheld-vat-remitted {before}:<acuse>.',
+  'filing.workpaper.withheld_vat.remittance_recorded':
+    '--withheld-vat-remitted {period}:{stated} nombra otra declaración que la registrada: las retenciones de {period} se enteraron con el acuse {recorded} (filing record). El papel lee ésa: quita la opción, o registra la complementaria con filing correct.',
   'filing.workpaper.withheld_vat.remittance_not_asked':
     'Con withheld_vat_credit_month = payment_month el papel acredita el IVA retenido en el mes de su pago y no recibe enteros: quita --withheld-vat-remitted, o contesta after_remittance en el panel.',
   'filing.workpaper.withheld_vat.finding_awaiting':
-    'Los pagos de este mes traen {amount} de IVA retenido a proveedores ({bills}). El papel lo deja fuera del IVA acreditable: se entera con la declaración de este mes (LIVA art. 1o.-A) y se acredita en la siguiente (art. 5o. fr. IV; withheld_vat_credit_month = after_remittance). Acredítalo en el papel de {next}, y en ningún otro, con --withheld-vat-remitted {period}:<acuse>.',
+    'Los pagos de este mes traen {amount} de IVA retenido a proveedores ({bills}). El papel lo deja fuera del IVA acreditable: se entera con la declaración de este mes (LIVA art. 1o.-A) y se acredita en la siguiente (art. 5o. fr. IV; withheld_vat_credit_month = after_remittance). Se acredita en el papel de {next}, y en ningún otro: registra su entero cuando lo presentes (filing record --form withholdings --period {period}), o decláralo ahí con --withheld-vat-remitted {period}:<acuse>.',
   'filing.workpaper.withheld_vat.finding_not_credited':
-    '{amount} de IVA retenido a proveedores en {period} ({bills}) no se acredita: no se declaró su entero. Se acredita en este papel, el de {month}, y en ningún otro (LIVA art. 5o. fr. IV): una vez enterado, genera este papel otra vez con --withheld-vat-remitted {period}:<acuse>. Si la declaración de {month} ya se presentó, el acreditamiento va en una complementaria de {month} (CFF art. 32).',
+    '{amount} de IVA retenido a proveedores en {period} ({bills}) no se acredita: no hay entero registrado ni declarado. Se acredita en este papel, el de {month}, y en ningún otro (LIVA art. 5o. fr. IV): una vez enterado, registra esa declaración (filing record --form withholdings --period {period}) o da --withheld-vat-remitted {period}:<acuse>, y genera este papel otra vez. Si la declaración de {month} ya se presentó, el acreditamiento va en una complementaria de {month} (CFF art. 32).',
   'filing.workpaper.withheld_vat.finding_credited':
-    '{amount} de IVA retenido a proveedores en {period} ({bills}) se acredita en este papel, declarado como enterado con el acuse {acknowledgement} (LIVA art. 5o. fr. IV). El acuse se imprime como se escribió: el sistema no lo comprobó, ni el importe enterado, así que compara {amount} con lo que se pagó.',
+    '{amount} de IVA retenido a proveedores en {period} ({bills}) se acredita en este papel, declarado como enterado con el acuse {acknowledgement} (LIVA art. 5o. fr. IV). El acuse se imprime como se escribió: el sistema no lo comprobó, ni el importe enterado, así que compara {amount} con lo que se pagó. En el mayor espera en iva_retenido_por_acreditar, salvo que su pago se haya contabilizado antes de ese rol: la póliza que determina el mes lo toma de ahí.',
+  'filing.workpaper.withheld_vat.finding_credited_recorded':
+    '{amount} de IVA retenido a proveedores en {period} ({bills}) se acredita en este papel (LIVA art. 5o. fr. IV): la declaración de retenciones registrada de {period}, acuse {acknowledgement}, enteró {remitted} de IVA. En el mayor espera en iva_retenido_por_acreditar, salvo que su pago se haya contabilizado antes de ese rol: la póliza que determina el mes lo toma de ahí.',
+  'filing.workpaper.withheld_vat.finding_remittance_short':
+    '{amount} de los {withheld} de IVA retenido a proveedores en {period} ({bills}) no se acredita: la declaración de retenciones registrada de {period}, acuse {acknowledgement}, cubre {remitted} (IVA {vat} de {payable} a cargo, {paid} pagado; lo no pagado se resta primero del IVA). LIVA art. 5o. fr. IV acredita sólo lo enterado: registra el pago o la complementaria con filing correct, y genera este papel otra vez.',
+  'filing.workpaper.withheld_vat.finding_recorded_nothing_withheld':
+    'La declaración de retenciones registrada de {period}, acuse {acknowledgement}, enteró {vat} de IVA, y los libros no tienen IVA retenido a proveedores que cuente en {period}: no se acredita nada. Revisa a cuál de los dos le falta un documento.',
   'filing.workpaper.withheld_vat.finding_nothing_withheld':
     'Ningún IVA retenido a proveedores cuenta en {period}: --withheld-vat-remitted {period}:{acknowledgement} no acredita nada.',
   'filing.workpaper.asset_sale.finding_restore_kept':
@@ -8586,6 +10958,9 @@ export const ES: Record<keyof typeof EN, string> = {
     '{asset}: su venta del {sale_date} con el CFDI {cfdi} ({vat} de IVA, póliza {sale_entry}) se deshizo con `asset restore` el {restore_date} (póliza {restore_entry}). Con {key} = sale_month este papel ya no la cuenta: si la declaración de este mes se presentó con ella, necesita una complementaria (CFF art. 32). El mayor la conserva en este mes, y el cotejo lo nombra.',
   'filing.workpaper.asset_sale.finding_undone_restore_month':
     '{asset}: `asset restore` del {restore_date} (póliza {restore_entry}) deshizo su venta del {sale_date} con el CFDI {cfdi} ({vat} de IVA). Con {key} = sale_month este papel no saca nada: el mes de la venta ya no la cuenta. El mayor la sacó de la 2120 con la restauración, y el cotejo lo nombra.',
+  // MNE-001-1062 · IVA-WP-ASSET-SALE-CFDI-OTHER-MONTH; see en.ts
+  'filing.workpaper.asset_sale.finding_cfdi_other_month':
+    '{asset}: este papel cuenta el IVA de su venta, {vat}, en {counted_in}, el mes de su baja ({sale_date}, póliza {sale_entry}), y su CFDI {cfdi} tiene fecha {cfdi_date}. Ese IVA se causa cuando se cobra el precio (LIVA arts. 1o.-B y 11), no en la fecha del CFDI: revisa qué día se cobró. Si fue en {counted_in}, no hay nada que corregir. Si fue en otro mes, el IVA es de la declaración de ese mes y este papel no lo mueve: decláralo allá y no aquí, con una complementaria del mes que ya se haya presentado (CFF art. 32).',
   // ==== end of MNE-001-909 ====
   // ==== Decision review #1505 · the provisional ISR leaves out the book gain on an asset sale ====
   'filing.workpaper.isr.finding_asset_sale_fiscal_gain':
@@ -8612,20 +10987,34 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.workpaper.isr.finding_coefficient_stale':
     'El coeficiente de utilidad capturado es de la declaración de {source}, pero el pago de {period}, que vence el {dueOn}, toma el de la declaración de {year}, la última presentada o exigible a esa fecha (LISR art. 14 fr. I). Un coeficiente anterior sólo se aplica cuando las declaraciones posteriores no dieron coeficiente, y ninguna captura lo dice de {years}: con el coeficiente de {source} el pago podría estar mal. Captura el coeficiente de la declaración de {year} con `mnemosine annual figure record --kind profit_coefficient --year {year}` o, si esa declaración no dio coeficiente (una pérdida fiscal), dilo con `--kind no_profit_coefficient --year {year}`; lo mismo con cada año de la lista.',
   // ==== end of decision review #1507 ====
+  // ==== MNE-001-913 · a profit coefficient of zero is never used ====
+  'filing.workpaper.isr.finding_coefficient_zero_skipped':
+    'El coeficiente de utilidad capturado de la declaración de {years} es cero, y cero no es un coeficiente: un ejercicio sin utilidad no da coeficiente, y el pago toma entonces el del último ejercicio que lo tenga, dentro de cinco años (LISR art. 14 fr. I). El pago de {period} usa el {value} de la declaración de {source}. Si la declaración de {years} sí dio coeficiente, captúralo con `mnemosine annual figure record --kind profit_coefficient`.',
+  // ==== end of MNE-001-913 ====
   // ==== Decision review #1507 · non-accumulable revenue is out of the nominal income ====
   'filing.workpaper.isr.finding_non_accumulable':
     'Los ingresos marcados como no acumulables (rol ingreso_no_acumulable_isr) quedan fuera de los ingresos nominales: {accounts}. El art. 14 de la LISR toma como ingresos nominales los ingresos acumulables, y el art. 16 nombra ingresos que no se acumulan para el Título II, como los dividendos de personas morales residentes en México. Un administrador marca las cuentas con `account role set`: revisa que cada una lleve sólo esos ingresos, porque todo lo que movió queda fuera.',
   // ==== end of decision review #1507 ====
+  // ==== MNE-001-914 · customer advances in the provisional ISR ====
+  'filing.workpaper.isr.finding_advances_added':
+    'Los anticipos de clientes registrados con su tratamiento de IVA están en los ingresos nominales por su base, netos de lo que sus aplicaciones a una factura sacaron: {accounts}. El art. 17 fr. I c) de la LISR acumula el anticipo al cobrarse. Lo decide la clave del panel provisional_isr_customer_advances = add.',
+  'filing.workpaper.isr.finding_advances_not_added':
+    'Los anticipos de clientes cobrados en el ejercicio sin tratamiento de IVA ({accounts}) no están en los ingresos nominales, y el art. 17 fr. I c) de la LISR los acumula al cobrarse. El efectivo a cuenta registrado sin tratamiento todavía lleva su IVA, y un CFDI de anticipo se abonó por su documento. Súmalos sin IVA al declarar, menos los ya facturados.',
+  // ==== end of MNE-001-914 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
-    'Registra una declaración mensual de IVA o de ISR provisional ya presentada en el portal del SAT: su acuse, lo que quedó a cargo o a favor, su pago y, en el IVA, los saldos que acreditó',
-  'help.filing.record.option.form': 'qué declaración es: {forms} (iva el IVA mensual, isr el ISR provisional)',
+    'Registra una declaración mensual ya presentada en el portal del SAT (IVA, ISR provisional, retenciones, IEPS, DIOT o contabilidad electrónica): su acuse, lo que quedó a cargo o a favor, su pago y, en el IVA, los saldos que acreditó',
+  'help.filing.record.option.form': 'qué declaración es: {forms} (iva el IVA mensual, isr el ISR provisional, withholdings el ISR y el IVA retenidos que se enteraron, ieps el IEPS mensual, diot la información de proveedores, e-accounting la balanza enviada)',
   'help.filing.record.option.period': 'mes que cubre la declaración',
   'help.filing.record.option.filed_on': 'día en que se presentó (AAAA-MM-DD), después de que termina su mes',
   'help.filing.record.option.acuse': 'número de operación del acuse: así nombra el registro a esta declaración',
+  'help.filing.record.option.same_submission':
+    'esta declaración fue en el mismo envío que otra ya registrada, con el mismo número de operación; sin esta bandera se rechaza un número que ya tiene otra declaración',
   'help.filing.record.option.capture_line': 'línea de captura del pago, cuando la declaración tiene algo que pagar',
   'help.filing.record.option.payable': 'importe a cargo que dejó la declaración, hasta dos decimales (0 para una declaración en ceros)',
   'help.filing.record.option.in_favor': 'saldo a favor que dejó la declaración, hasta dos decimales; nunca junto con --payable',
+  'help.filing.record.option.withheld_vat':
+    'sólo en retenciones, y ahí obligatorio: cuánto de --payable es IVA retenido a proveedores (LIVA art. 1o.-A), 0 si no hubo; lo demás es ISR',
   'help.filing.record.option.paid': 'lo que se pagó con la línea de captura; va con --paid-on',
   'help.filing.record.option.paid_on': 'día en que se pagó (AAAA-MM-DD), el de la presentación o después; va con --paid',
   'help.filing.record.option.credit':
@@ -8639,7 +11028,9 @@ export const ES: Record<keyof typeof EN, string> = {
     '  Agosto: 8,000.00 de IVA menos 3,000.00 acreditados de julio, 5,000.00 a cargo pagados al día siguiente:\n' +
     '    mnemosine filing record --form iva --period 2026-08 --filed-on 2026-09-15 --acuse OP-0801 --capture-line LC-0801 --payable 5000.00 --paid 5000.00 --paid-on 2026-09-16 --credit OP-0701:3000.00 --json\n' +
     '  El ISR provisional de enero, 12,000.00 a cargo pagados ese día; el papel de trabajo de febrero lo toma como pago ya hecho (LISR art. 14 fr. III):\n' +
-    '    mnemosine filing record --form isr --period 2026-01 --filed-on 2026-02-17 --acuse OP-ISR-0101 --capture-line LC-ISR-0101 --payable 12000.00 --paid 12000.00 --paid-on 2026-02-17',
+    '    mnemosine filing record --form isr --period 2026-01 --filed-on 2026-02-17 --acuse OP-ISR-0101 --capture-line LC-ISR-0101 --payable 12000.00 --paid 12000.00 --paid-on 2026-02-17\n' +
+    '  Las retenciones de marzo, 2,067.00 enterados ese día: 1,067.00 de IVA retenido a proveedores y 1,000.00 de ISR:\n' +
+    '    mnemosine filing record --form withholdings --period 2026-03 --filed-on 2026-04-17 --acuse OP-RET-0301 --capture-line LC-RET-0301 --payable 2067.00 --withheld-vat 1067.00 --paid 2067.00 --paid-on 2026-04-17',
   'filing.record.form_invalid': '--form "{value}" no es una declaración que este comando registre: usa {forms}. No se escribió nada.',
   'filing.record.period_invalid': '--period "{value}" no es un mes: usa AAAA-MM (por ejemplo 2026-08). No se escribió nada.',
   'filing.record.date_invalid': '{flag} "{value}" no es un día real: usa AAAA-MM-DD (por ejemplo 2026-09-15). No se escribió nada.',
@@ -8648,6 +11039,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.record.result_required': 'Di qué dejó la declaración: --payable <importe> o --in-favor <importe> (--payable 0 para una declaración en ceros). No se escribió nada.',
   'filing.record.result_both': 'Una declaración deja un importe a cargo o un saldo a favor, nunca los dos: da --payable o --in-favor, no ambos. No se escribió nada.',
   'filing.record.amount_invalid': '{flag} "{value}" no es un importe: usa cero o más, con a lo más dos decimales y sin separador de miles (por ejemplo 5000.00). No se escribió nada.',
+  'filing.record.informative_amount': 'Una declaración de --form {form} sólo informa: no tiene nada que pagar ni saldo, así que {flag} no va con ella. No se escribió nada.',
+  'filing.record.withheld_vat_required': 'Falta --withheld-vat: di cuánto de --payable es IVA retenido a proveedores (--withheld-vat 0 si la declaración sólo enteró ISR). No se escribió nada.',
   'filing.record.payment_incomplete': 'Falta {missing}: un pago dice lo que se pagó (--paid) y el día (--paid-on). No se escribió nada.',
   'filing.record.credit_invalid': '--credit "{value}" no es válido: usa <acuse>:<importe>, el acuse de la declaración anterior y el importe acreditado (por ejemplo OP-0701:3000.00). No se escribió nada.',
   'filing.record.filed_on_in_future': '--filed-on {value} es posterior a hoy ({today}): sólo se registra una declaración ya presentada. No se escribió nada.',
@@ -8656,7 +11049,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.record.recorded': 'Registrada: {acuse} es la declaración vigente de {period}. No se envió nada al SAT.',
   // ==== MNE-001-629 · filing correct (issue #308) ====
   'help.filing.correct.description':
-    'Registra una declaración complementaria mensual de IVA o de ISR provisional ya presentada en el portal del SAT, ligada a la declaración que sustituye; las dos se conservan',
+    'Registra una declaración complementaria mensual ya presentada en el portal del SAT, ligada a la declaración que sustituye; las dos se conservan',
   'help.filing.correct.option.replaces': 'acuse de la declaración vigente que ésta sustituye: la última presentada de ese mes',
   'help.filing.correct.footer':
     'Esto registra una complementaria que una persona ya presentó (CFF art. 32). No envía nada al SAT.\n' +
@@ -8669,10 +11062,135 @@ export const ES: Record<keyof typeof EN, string> = {
     '  Corregir agosto: 8,500.00 de IVA menos los mismos 3,000.00 acreditados de julio, 5,500.00 a cargo, y los 500.00 de diferencia pagados ese día:\n' +
     '    mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json',
   'filing.correct.replaces_required': 'Falta --replaces: da el acuse de la declaración vigente que esta complementaria sustituye. La primera declaración de un mes se registra con `mnemosine filing record`. No se escribió nada.',
+  // ==== MNE-001-915 · filing post, the month's IVA determination as a draft; see en.ts ====
+  'help.filing.post.description':
+    'Propone como borrador para revisión la póliza de determinación del IVA del mes: el trasladado saldado contra el acreditable, a IVA por pagar o a favor',
+  'help.filing.post.option.form': 'qué determinación: {forms} (iva el IVA mensual)',
+  'help.filing.post.option.period': 'mes que cubre la determinación',
+  'help.filing.post.footer':
+    'Lee el papel de trabajo del IVA del mes y escribe un borrador para `mnemosine review`; no contabiliza nada, y una persona lo aprueba.\n' +
+    'Cada renglón de la liquidación del papel va a su rol, al centavo: el IVA trasladado sale de iva_trasladado, el acreditado de iva_acreditable, el que retuvieron los clientes de iva_retenido_a_favor, el saldo a favor anterior acreditado de iva_a_favor, y el resultado entra a iva_por_pagar o a iva_a_favor.\n' +
+    'La clave del panel tax_settlement_entry_date lo fecha: el último día del mes (month_end, por omisión) o el día en que se presentó su declaración (filing_date). El papel de trabajo del IVA deja la póliza contabilizada fuera de sus amarres.\n' +
+    'Se niega mientras el papel tenga un hallazgo bloqueante, mientras un borrador del mes espere revisión, y cuando haya uno contabilizado y no revertido.\n' +
+    '\nEjemplos:\n' +
+    '  Ver la póliza que propondría la determinación de marzo, sin escribir nada:\n' +
+    '    mnemosine filing post --form iva --period 2026-03 --dry-run\n' +
+    '  Proponerla para revisión:\n' +
+    '    mnemosine filing post --form iva --period 2026-03 --json',
+  'filing.post.form_invalid': '--form "{value}" no es una determinación que este comando proponga: usa {forms}. No se escribió nada.',
+  'filing.post.period_invalid': '--period "{value}" no es un mes: usa AAAA-MM (por ejemplo 2026-03). No se escribió nada.',
+  'filing.post.dry_run': 'Ensayo: éste es el borrador que propondría una corrida; no se escribió nada.',
+  'filing.post.proposed': 'El borrador {draft} espera revisión en mnemosine review. No se contabilizó nada.',
+  'fiscal.iva_settlement.month_unreadable':
+    'El mes "{value}" no es un mes: dalo como AAAA-MM (--period). No se escribió nada.',
+  'fiscal.iva_settlement.draft_pending':
+    'La determinación del IVA de {month} ya espera revisión: el borrador {draft}. Apruébalo o recházalo en mnemosine review; un segundo saldaría dos veces el mes. No se escribió nada.',
+  'fiscal.iva_settlement.already_posted':
+    'El IVA de {month} ya se determinó con la póliza {entry}. Para proponerlo otra vez, revierte antes esa póliza (entry reverse). No se escribió nada.',
+  'fiscal.iva_settlement.blocked':
+    'El papel de trabajo del IVA de {month} tiene hallazgos bloqueantes ({codes}): no tiene liquidación que contabilizar. Resuélvelos (filing workpaper generate --form iva nombra cada uno) y vuelve a proponerla. No se escribió nada.',
+  'fiscal.iva_settlement.nothing_to_settle':
+    'Nada que saldar en {month}: el papel de trabajo del IVA no tiene IVA trasladado, acreditado, retenido ni saldo a favor anterior. No se escribió nada.',
+  'fiscal.iva_settlement.not_filed':
+    'La clave del panel {key} dice filing_date y no hay declaración de IVA registrada para {month}: regístrala antes con mnemosine filing record --form iva, o contesta month_end. No se escribió nada.',
+  'fiscal.iva_settlement.period_not_open':
+    'La determinación quedaría fechada el {date}, y ese día no está en un periodo abierto (periodo {period}, estado {status}). No se escribió nada: esto nunca escribe en un periodo cerrado ni reabre ninguno.',
+  'fiscal.iva_settlement.entity_unknown':
+    'La entidad no existe en este inquilino. No se escribió nada.',
+  // ==== end of MNE-001-915 ====
   'filing.correct.recorded': 'Registrada: {acuse} sustituye a {replaced} y es la declaración vigente de {period}. Las dos se conservan. No se envió nada al SAT.',
   // MNE-001-749 (issue #1321)
   'filing.correct.credit_left_out':
     'Aviso: la declaración {replacedReturn}, que ésta sustituye, acreditó {replaced} del saldo de {sourcePeriod} ({acuse}); esta complementaria acredita {amended}. Una complementaria vuelve a decir cada acreditamiento (CFF art. 32): lo que deja fuera se lee otra vez como disponible. Si eso es lo que corrige, no hace falta nada más.',
+  // ==== #1321 · obligation list ====
+  'help.obligation.description': 'Obligaciones de la entidad con la autoridad fiscal: qué vence y qué se presentó',
+  'help.obligation.list.description': 'Lista las declaraciones mensuales al SAT de un mes: cuáles tocan, cuándo vence cada una, el acuse que la cumple, y si se presentó a tiempo, se pagó y coincide con los libros',
+  'help.obligation.list.option.period': 'mes de las declaraciones, por ejemplo 2026-03',
+  'help.obligation.list.option.status': 'muestra sólo las declaraciones en este estado: {states}',
+  'help.obligation.list.option.check': 'sale con 4 cuando falta una declaración ya vencida o alguna no coincide',
+  'help.obligation.list.footer':
+    'Ejemplos:\n' +
+    '  Qué toca en marzo y cómo se presentó:\n' +
+    '    mnemosine obligation list --period 2026-03\n' +
+    '  En un script, fallar cuando falta algo o no coincide:\n' +
+    '    mnemosine obligation list --period 2026-03 --check --json\n' +
+    '  Desde mayo el papel del ISR pide la PTU pagada en el año (0 si no hubo):\n' +
+    '    mnemosine obligation list --period 2026-06 --ptu-paid 0\n' +
+    '\n' +
+    'Lee las declaraciones que una persona registró con `filing record`. No presenta nada ni consulta al SAT.',
+  'obligation.name.iva_monthly': 'IVA mensual',
+  'obligation.name.isr_provisional': 'ISR, pago provisional',
+  'obligation.name.withholdings': 'Entero de retenciones',
+  'obligation.name.ieps_monthly': 'IEPS mensual',
+  'obligation.name.diot': 'DIOT, operaciones con proveedores',
+  'obligation.name.e_accounting': 'Contabilidad electrónica (balanza)',
+  'obligation.applies.yes': 'toca',
+  'obligation.applies.no': 'no toca',
+  'obligation.applies.unknown': 'no se sabe',
+  'obligation.status.pending': 'pendiente',
+  'obligation.status.due': 'vencida',
+  'obligation.status.filed': 'presentada',
+  'obligation.status.waived': 'no aplica',
+  'obligation.list.title': 'Declaraciones mensuales al SAT · {entity} · {period} · al {today}',
+  'obligation.list.period_invalid': '--period "{value}" no es un mes: usa AAAA-MM (por ejemplo 2026-03).',
+  'obligation.list.status_invalid': '--status "{value}" no existe: usa uno de {states}.',
+  'obligation.list.entity_not_mexican': 'La entidad no lleva libros mexicanos: esta lista es de las declaraciones mensuales al SAT.',
+  'obligation.list.coverage': 'No cubre: IMSS, INFONAVIT, impuesto sobre nóminas estatal, declaraciones anuales ni las que se presentan por trimestre (entre ellas las del IEPS). Lo presentado es lo que una persona registró con `filing record`: no se consultó al SAT, ni se leen las obligaciones de la constancia de situación fiscal.',
+  'obligation.list.extension': 'La prórroga por el sexto dígito del RFC no es para quien dictamina sus estados financieros (CFF art. 32-A), presenta la información del CFF art. 32-H, es un organismo público o un partido, o pertenece a un grupo de sociedades integradas. El sistema no sabe si esta entidad es una de ellas: si lo es, toma el día sin la prórroga.',
+  'obligation.list.failed': '{count} declaración(es) de {period} faltan o no coinciden: {obligations}. El motivo de cada una está en la lista.',
+  'obligation.due.day_17_extended': 'Día 17 del mes siguiente ({article}), más {days} día(s) hábil(es) por el sexto dígito del RFC, {digit} (decreto DOF 26-12-2013, art. 5.1); días hábiles según el CFF art. 12. Sin esa prórroga: {base}.',
+  'obligation.due.day_17_no_rfc': 'Día 17 del mes siguiente ({article}), recorrido a día hábil según el CFF art. 12. El RFC de la entidad no se puede leer, así que no se suma la prórroga por su sexto dígito.',
+  'obligation.due.diot': 'Durante el mes siguiente ({rmf}, regla 4.5.1; LIVA art. 32 fr. V y VIII). El sexto dígito del RFC no suma días: la DIOT no es un pago.',
+  'obligation.due.e_accounting': 'Los primeros {days} días hábiles del segundo mes posterior ({rmf}, regla 2.8.1.6 fr. II; CFF arts. 12 y 28 fr. IV). Una emisora de bolsa la envía por trimestre, y el sistema no sabe si es el caso.',
+  'obligation.due.diot_rmf_not_read': 'No se sabe qué día vence: la Resolución Miscelánea Fiscal de {year}, que lo fija, no está en el sistema. La LIVA art. 32 fr. VIII dice el día 17 del mes siguiente, y la RMF 2026 dio el mes completo (regla 4.5.1).',
+  'obligation.due.e_accounting_rmf_not_read': 'No se sabe qué día vence: la Resolución Miscelánea Fiscal de {year}, que lo fija, no está en el sistema (en 2026 fue la regla 2.8.1.6).',
+  'obligation.why.month_not_booked': 'No se sabe: los libros no lo pueden decir, porque el mes no está contabilizado o no tiene pólizas.',
+  'obligation.why.iva': 'Toca: el mes tiene actos gravados en los libros, y el impuesto se calcula por mes de calendario (LIVA art. 5o.-D).',
+  'obligation.why.iva_nothing': 'No se sabe: los libros no muestran IVA a cargo, acreditable ni a favor, y entonces el CFF art. 31 no pide la declaración. Si la obligación está en la constancia de situación fiscal, el SAT revisa que esté presentada antes de dar una opinión de cumplimiento positiva (RMF 2026, regla 2.1.36): preséntala en ceros, o confirma que no te la piden.',
+  'obligation.why.iva_quarterly_option': 'No se sabe: quien sólo renta inmuebles puede declarar el IVA por trimestre (LIVA art. 5o.-F), y el sistema no guarda esa opción.',
+  'obligation.why.rif_own_terms': 'No se sabe: quien sigue en el Régimen de Incorporación Fiscal (621) conserva sus propios plazos para esta declaración (RMF 2026, regla 4.5.1), y el sistema no los tiene.',
+  'obligation.why.regime_missing': 'No se sabe: la entidad no declara su régimen fiscal. Captúralo con `entity edit --tax-regime`.',
+  'obligation.why.isr': 'Toca: el régimen {regime} hace pagos mensuales ({article}).',
+  'obligation.why.isr_quarterly_option': 'No se sabe: quien sólo renta inmuebles puede pagar por trimestre (LISR art. 116), y el sistema no guarda esa opción.',
+  'obligation.why.isr_regime_unknown': 'No se sabe: el sistema no tiene la regla del régimen {regime} sobre pagos provisionales.',
+  'obligation.why.isr_no_coefficient': 'No se sabe: no hay coeficiente de utilidad capturado. En el ejercicio de inicio de operaciones no se presentan pagos provisionales (LISR art. 14); si no es ese ejercicio, captúralo con `annual figure record --kind profit_coefficient`.',
+  'obligation.why.isr_nothing': 'No se sabe: el papel de trabajo no da impuesto a cargo, y entonces sólo se presenta la primera declaración en esa situación (LISR art. 14). El sistema no sabe si ésta es la primera.',
+  'obligation.why.withholdings': 'Toca: los libros abonan impuesto retenido en el mes (CFF art. 6o. fr. I; LIVA art. 1o.-A).',
+  'obligation.why.withholdings_nothing': 'No se sabe: las cuentas de retenciones no muestran impuesto retenido, y entonces el CFF art. 31 no pide la declaración. Si la obligación está en la constancia de situación fiscal, el SAT revisa que esté presentada antes de dar una opinión de cumplimiento positiva (RMF 2026, regla 2.1.36): preséntala en ceros, o confirma que no te la piden.',
+  'obligation.why.withholdings_no_accounts': 'No se sabe: ninguna cuenta tiene un rol de impuesto retenido ({roles}).',
+  'obligation.why.ieps': 'Toca: los libros abonan IEPS por pagar en el mes (LIEPS art. 5o.).',
+  'obligation.why.ieps_taxpayer_no_movement': 'No se sabe: el panel dice que la empresa es contribuyente del IEPS (tratamiento_ieps), pero el mes no muestra IEPS por pagar.',
+  'obligation.why.ieps_not_taxpayer': 'No toca: el panel dice que la empresa no es contribuyente del IEPS (tratamiento_ieps), y los libros no muestran IEPS por pagar.',
+  'obligation.why.ieps_not_answered': 'No toca, por la omisión del panel: nadie contestó tratamiento_ieps, y los libros no muestran IEPS por pagar.',
+  'obligation.why.diot': 'Toca: el mes tiene pagos a proveedores, que se informan cada mes (LIVA art. 32 fr. VIII).',
+  'obligation.why.diot_no_payments': 'No se sabe: los libros no muestran pagos a proveedores en el mes, y ningún texto que el sistema haya leído dice si hay que enviar una DIOT sin operaciones.',
+  'obligation.why.diot_refused': 'No se sabe: no se pudo armar la DIOT de {period}. {reason}',
+  'obligation.why.e_accounting': 'Toca: una persona moral del régimen general envía su balanza cada mes (CFF art. 28 fr. IV).',
+  'obligation.why.e_accounting_regime_unknown': 'No se sabe: el sistema no tiene si el régimen {regime} debe enviar su contabilidad cada mes.',
+  'obligation.why.relief_resico': 'No toca: el Régimen Simplificado de Confianza está relevado de ella ({rmf}, regla 3.13.17).',
+  'obligation.why.relief_by_income': 'No se sabe: una persona física del régimen {regime} con ingresos de hasta 4,000,000.00 en el ejercicio anterior está relevada de ella ({rmf}, regla 2.8.1.17), y el sistema no guarda ese ingreso.',
+  'obligation.why.relief_rmf_not_read': 'No se sabe: la Resolución Miscelánea Fiscal de {year}, que dice si el régimen {regime} está relevado de ella, no está en el sistema.',
+  'obligation.books.paper_blocked': 'El papel de trabajo de {form} de {period} está bloqueado por {codes}: revisa `filing workpaper generate --form {form} --period {period}`.',
+  'obligation.books.paper_refused': 'No se pudo armar el papel de trabajo de {form} de {period}. {reason}',
+  'obligation.books.isr_only_general': 'El papel de trabajo del ISR sólo calcula el régimen general (601), y la entidad está en el {regime}.',
+  'obligation.books.ieps_no_paper': 'El sistema no tiene papel de trabajo del IEPS.',
+  'obligation.why.withholdings_paid_bills': 'Toca: en el mes se pagaron facturas con impuesto retenido (CFF art. 6o. fr. I; LIVA art. 1o.-A).',
+  'obligation.books.withheld_in_another_month': 'Las cuentas de retenciones del mes no son lo que declara el entero: lo retenido a un proveedor se debe desde el mes en que se le paga (LIVA art. 1o.-A), y los libros lo abonan con la factura. Facturas del mes sin pagar por completo al cierre: {unpaid}; facturas anteriores pagadas en el mes: {earlier}. Compáralo a mano.',
+  'obligation.finding.not_filed': 'Falta: venció el {due_on} y no hay declaración registrada. Si ya se presentó, regístrala con `filing record`.',
+  'obligation.finding.not_filed_applies_unknown': 'No hay declaración registrada; si toca, venció el {due_on}.',
+  'obligation.finding.filed_late': 'Presentada tarde: {acknowledgement} es del {filed_on}, y vencía el {due_on}.',
+  'obligation.finding.extension_used': '{acknowledgement} se presentó el {filed_on}, a tiempo sólo por la prórroga del sexto dígito: sin ella, vencía el {base}. Confirma que la entidad tiene esa prórroga.',
+  'obligation.finding.not_paid': 'Sin pago: {acknowledgement} quedó con {payable} a cargo y no hay pago registrado.',
+  'obligation.finding.paid_short': 'Pago incompleto: {acknowledgement} quedó con {payable} a cargo y hay {paid} registrados; faltan {missing}.',
+  'obligation.finding.paid_late': 'Pago tardío: {acknowledgement} se pagó el {paid_on}, y vencía el {due_on}.',
+  'obligation.finding.amount_differs': 'El importe no coincide: {acknowledgement} declaró {declared} y los libros dan {books}; la diferencia es {difference} (un saldo a favor va en negativo).',
+  'obligation.finding.withheld_vat_differs': 'El IVA retenido no coincide: {acknowledgement} declaró {declared} y los libros dan {books}; la diferencia es {difference}.',
+  'obligation.finding.amount_not_compared': 'El importe de {acknowledgement} no se comparó con los libros. {reason}',
+  'obligation.finding.diot_check_blocks': '{acknowledgement} se presentó, y la DIOT de los libros no pasa su verificación ({codes}): revisa `diot check --period {period}`.',
+  'obligation.finding.no_file_generated': 'Aquí no se generó la balanza de {period}, así que no se puede comparar lo que envió {acknowledgement}.',
+  'obligation.finding.file_changed_after_filing': 'La balanza de {period} cambió después del envío: {acknowledgement} es del {filed_on} y el {day} se generó un archivo distinto. Si cambiaron los libros, falta enviar la complementaria.',
+  'obligation.finding.file_sealed_after_filing': 'La balanza de {period} se selló el {day}, después del envío: {acknowledgement} es del {filed_on}.',
+  // ==== end of #1321 ====
   // ==== MNE-001-980 · filing prepare: the Form 941 line by line (issue #1084) ====
   'help.filing.prepare.description':
     'Prepara una declaración patronal de EE. UU. renglón por renglón con las corridas aprobadas, y la guarda como la única de su trimestre o su año hasta que se presente',
@@ -8741,6 +11259,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.w2.already_filed':
     'El W-2 de {employee} de {year} ya está en estado {status} (declaración {id}) y no se reescribe. Corregir un W-2 presentado es una forma W-2c, que este sistema no prepara.',
   // ==== end of MNE-001-641 ====
+  // MNE-001-281 · the employee behind /payroll/me
+  'payroll.me.several_employees':
+    'El correo de este usuario está en más de un empleado del despacho, así que no se sabe cuál pregunta. No se muestra nada: deja el correo sólo en el registro de esa persona.',
   // ==== MNE-001-982 · w2 prepare: boxes 12, 13 and 15 to 20 of the W-2 (issue #1084) ====
   'help.w2.description': 'El W-2 de cada trabajador de EE. UU.: la constancia anual de sueldos e impuestos, preparada aquí y presentada por una persona',
   'help.w2.prepare.description':
@@ -8790,18 +11311,18 @@ export const ES: Record<keyof typeof EN, string> = {
     'No hay forma 941 preparada para {quarters} de {year}: prepárala con `mnemosine filing prepare --form 941 --quarter {year}-QN`.',
   // ==== end of MNE-001-982 part 2 ====
   // ==== MNE-001-457 · annual figure record (issue #622) ====
-  'help.annual.description': 'El ejercicio fiscal de la entidad: las cifras que se toman de su declaración anual presentada, y su ISR propuesto al cierre',
+  'help.annual.description': 'El ejercicio de la entidad: las cifras leídas de su declaración anual presentada, y su ISR y su inventario contado propuestos al cierre',
   'help.annual.figure.description': 'Cifras de una declaración anual presentada que los pagos provisionales necesitan',
   'help.annual.figure.record.description': 'Registra una cifra de una declaración anual presentada, con esa declaración como fuente y quién la capturó',
   'help.annual.figure.record.option.kind': 'qué cifra es: {kinds}',
-  'help.annual.figure.record.option.value': 'la cifra como la dice la declaración: cero o más, hasta cuatro decimales (ninguna con no_profit_coefficient)',
+  'help.annual.figure.record.option.value': 'la cifra como la dice la declaración: cero o más, hasta cuatro decimales; un coeficiente de utilidad es mayor que cero (ninguna con no_profit_coefficient)',
   'help.annual.figure.record.option.year': 'ejercicio de la declaración anual',
   'help.annual.figure.record.option.filed_on': 'día en que se presentó la declaración, o su complementaria (AAAA-MM-DD)',
   'help.annual.figure.record.option.source': 'cómo identificas esa declaración: su número de operación',
   'help.annual.figure.record.option.updated_through': 'sólo pérdidas fiscales pendientes: el mes del INPC al que ya están actualizadas (AAAA-MM, LISR art. 57)',
   'help.annual.figure.record.footer':
     'Esto registra lo que dice una declaración presentada. No presenta nada, y la última captura de una declaración es la vigente.\n' +
-    'Una declaración que no dio coeficiente (una pérdida fiscal) se captura con --kind no_profit_coefficient y sin --value: sólo así el papel usa un coeficiente anterior, dentro de cinco años (LISR art. 14 fr. I).\n' +
+    'Una declaración que no dio coeficiente (una pérdida fiscal) se captura con --kind no_profit_coefficient y sin --value, nunca como un coeficiente de cero: sólo así el papel usa un coeficiente anterior, dentro de cinco años (LISR art. 14 fr. I).\n' +
     '\nEjemplos:\n' +
     '  Ver el renglón que dejaría el coeficiente de utilidad de la declaración de 2025, sin escribir nada:\n' +
     '    mnemosine annual figure record --kind profit_coefficient --value 0.0875 --year 2025 --filed-on 2026-03-20 --source "operación 000111" --dry-run\n' +
@@ -8817,6 +11338,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'annual.figure.kind_invalid': '--kind "{value}" no es una cifra que este comando registre: usa {kinds}. No se escribió nada.',
   'annual.figure.value_invalid': '--value "{value}" no es válido: usa cero o más, con hasta quince dígitos antes del punto y cuatro decimales (por ejemplo 0.0875). No se escribió nada.',
   'annual.figure.value_not_allowed': '--value no va con --kind {kind}: una declaración que no dio coeficiente no dice ninguna cifra. No se escribió nada.',
+  // MNE-001-913 · a profit coefficient of zero is never used
+  'annual.figure.coefficient_zero': '--value {value} no es un coeficiente de utilidad: un ejercicio sin utilidad no da coeficiente (LISR art. 14 fr. I), y un ejercicio sin coeficiente no se captura como cero. Dilo con `--kind no_profit_coefficient` y sin --value: los pagos usan entonces el último coeficiente dentro de cinco años. No se escribió nada.',
   'annual.figure.year_invalid': '--year "{value}" no es válido: usa los cuatro dígitos del ejercicio de la declaración, de {min} a {max}. No se escribió nada.',
   'annual.figure.filed_on_invalid': '--filed-on "{value}" no es un día real: usa AAAA-MM-DD (por ejemplo 2026-03-20). No se escribió nada.',
   'annual.figure.source_required': 'Falta --source: di de qué declaración se tomó la cifra (su número de operación). No se escribió nada.',
@@ -8853,6 +11376,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.ptu.close.footer':
     'La base son los ingresos acumulables menos las deducciones autorizadas menos lo no deducible de los pagos exentos; no se restan la PTU pagada ni las pérdidas pendientes (LISR art. 9).\n' +
     'El borrador registra la PTU menos lo que el ejercicio ya abonó a la provisión de PTU, y no postea nada: revísalo y corre `mnemosine entry post`.\n' +
+    'Un devengo mensual de `mnemosine ptu accrue` cuenta una vez posteado, uno revertido no cuenta, y el cierre se niega mientras uno del ejercicio siga sin postear.\n' +
     'La PTU es bruta de los topes por trabajador de la LFT art. 127 fr. VIII salvo que --capped-amount dé la cifra después de ellos, con su fuente en --cap-source; la clave del panel ptu_provision_cap puede exigirla.\n' +
     '\nEjemplos:\n' +
     '  Ver la PTU de 2026 sin escribir nada:\n' +
@@ -8871,6 +11395,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'ptu.close.nothing_to_propose': 'El ejercicio ya provisionó exactamente esta PTU: no hay nada que proponer. No se escribió nada.',
   'ptu.finding.regime_undeclared': 'La entidad no declara su régimen fiscal: la base de la PTU asume el régimen general (601, LISR art. 9).',
   'ptu.finding.first_year': 'La entidad no tiene periodos antes de {year}: si es su primer año de funcionamiento, no reparte PTU por él (LFT art. 126 fr. I).',
+  'ptu.finding.base_law_before_2014': 'La base se calcula como dice el art. 9 de la LISR, ley vigente desde 2014, y {year} es anterior: revísala contra la ley de ese ejercicio. De 2002 a 2013 regía el art. 16 de la LISR 2002, que excluye el ajuste anual por inflación, toma las inversiones a su monto original y suma los dividendos recibidos en acciones. Para usarla, da en --accumulable-income el resultado de su fracción I, en --authorized-deductions el total de su fracción II y en --non-deductible-exempt-pay 0.',
   'ptu.finding.cap_not_applied': 'La PTU es bruta: no se aplicaron los topes por trabajador de la LFT art. 127 fr. VIII (tres meses de salario o el promedio de los últimos tres años, lo que más favorezca al trabajador). Si el reparto da menos, dala con --capped-amount y --cap-source.',
   'error.VALIDATION_ERROR.ptu.regime': 'La entidad tributa en el régimen {regime}: la base de la PTU del art. 9 LISR es la del régimen general (601). No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.no_adjustment_period': 'El ejercicio {year} no tiene abierto el periodo de ajustes de cierre (13) donde va el borrador. No se escribió nada.',
@@ -8879,6 +11404,90 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.ptu.other_figures_posted': 'La PTU de {year} ya está posteada como {entry}, con otras cifras. Revérsala (`mnemosine entry reverse {entry}`) y vuelve a correr esto. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.cap_above_gross': '--capped-amount {capped} está por encima de la PTU del ejercicio, {gross}: los topes de la LFT art. 127 fr. VIII sólo pueden bajarla. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.cap_required': 'El despacho contesta capped_amount_required a ptu_provision_cap: la PTU de {year} sólo se propone con la cifra con el tope de la LFT art. 127 fr. VIII. Dala con --capped-amount y su fuente con --cap-source, o contesta `mnemosine pending define ptu_provision_cap gross`. No se escribió nada.',
+  'help.ptu.allocate.description': 'Reparte la PTU del ejercicio entre los trabajadores por días y salarios, con los topes de la LFT art. 127; no escribe nada',
+  'help.ptu.allocate.option.year': 'ejercicio cuya PTU se reparte (AAAA); la PTU sale de su póliza de `ptu close`',
+  'help.ptu.allocate.option.excluded': 'números de empleado, separados por comas, que no participan: directores, administradores y gerentes generales (LFT art. 127 fr. I) y trabajadores del hogar (fr. VI)',
+  'help.ptu.allocate.option.eventual': 'números de empleado, separados por comas, de trabajadores eventuales: participan sólo con sesenta días en el año (LFT art. 127 fr. VII)',
+  'help.ptu.allocate.option.confidence': 'números de empleado, separados por comas, de trabajadores de confianza: su salario cuenta hasta el del trabajador ordinario mejor pagado más 20 % (LFT art. 127 fr. II)',
+  'help.ptu.allocate.footer':
+    'La mitad de la PTU va por los días en que a cada trabajador se le pagó salario en el año y la otra mitad por el salario devengado (LFT arts. 123 y 124: horas extra, gratificaciones y primas no son salario aquí).\n' +
+    'Cada parte tiene el tope de 90 días del salario diario del trabajador o el promedio de la PTU recibida en los últimos tres años, lo que más le favorezca (art. 127 fr. VIII); lo que quitan los topes se muestra como no repartido, no se vuelve a repartir.\n' +
+    'La última fila es la hoja: la PTU, lo repartido y lo que queda. Da el total repartido a `ptu close --capped-amount`.\n' +
+    '\nEjemplos:\n' +
+    '  El reparto de 2026, sin el gerente general y con dos eventuales:\n' +
+    '    mnemosine ptu allocate --year 2026 --excluded E001 --eventual E014,E015',
+  'ptu.allocate.worker_twice': 'El trabajador {worker} aparece dos veces en --excluded, --eventual o --confidence: nombra a cada trabajador una vez. No se leyó nada.',
+  'ptu.allocate.summary': 'PTU {year}: {ptu} de la póliza {entry} ({status}); repartido {distributed}, lo que dejan los topes {undistributed}; la provisión de PTU tiene {provisioned}.',
+  'ptu.allocate.confidence_reference': 'El salario de confianza cuenta hasta {max} diarios: el del trabajador ordinario mejor pagado, {worker}, más 20 % (LFT art. 127 fr. II).',
+  'ptu.allocate.finding.provision_differs': 'La provisión de PTU tiene {provisioned} al cierre de {year} y la hoja reparte {distributed}. Si la hoja es correcta, da esa cifra a `ptu close --capped-amount` (LFT art. 127 fr. VIII).',
+  'ptu.allocate.finding.history_incomplete': 'El mayor no tiene corridas pagadas desde {from}: el promedio de tres años de la LFT art. 127 fr. VIII sólo lee la PTU pagada con este sistema, así que el tope de un trabajador puede ser mayor que el que se muestra.',
+  'error.VALIDATION_ERROR.ptu.allocate.no_close': 'La PTU de {year} no tiene póliza viva: corre primero `mnemosine ptu close --year {year}` y la hoja reparte la PTU que propone. No se leyó nada.',
+  'error.VALIDATION_ERROR.ptu.allocate.unknown_worker': '{workers}: ningún trabajador con ese número cobró salario en {year} en una corrida aprobada de esta entidad. No se leyó nada.',
+  // ==== MNE-001-943 · the run that pays the PTU (issue #1419) ====
+  'help.ptu.run.description': 'Calcula una corrida de tipo bonus que paga a cada trabajador su PTU del ejercicio, como la reparte `ptu allocate`',
+  'help.ptu.run.argument.pay_run': 'id de la corrida de tipo bonus, sin aprobar, que paga la PTU (`mnemosine pay-run create --type bonus`)',
+  'help.ptu.run.option.year': 'ejercicio cuya PTU se paga (AAAA); la corrida se paga después de que termina',
+  'help.ptu.run.option.unclaimed': 'números de empleado, separados por comas, que no han cobrado: su parte queda en la provisión de PTU y la paga una corrida posterior',
+  'help.ptu.run.footer':
+    'No se teclea ningún importe: cada recibo es la parte del trabajador en la hoja de reparto, incluidos los que ya no trabajan. Nombra en --excluded, --eventual y --confidence a los mismos que en `ptu allocate`.\n' +
+    'Las primeras 15 UMA de la PTU están exentas de ISR (LISR art. 93 fr. XIV) y el resto se retiene como dice la clave del panel separate_payment_isr, igual que el aguinaldo. La PTU no integra el salario base de cotización (LSS art. 27 fr. IV).\n' +
+    'A un trabajador se le paga la PTU de un ejercicio una sola vez. Si se corre otra vez, recalcula; la corrida se aprueba, contabiliza, timbra y paga con `pay-run`. Su póliza carga la provisión de PTU, nunca el gasto.\n' +
+    '\nEjemplos:\n' +
+    '  La PTU de 2025, sin el gerente general y con un extrabajador que no ha cobrado:\n' +
+    '    mnemosine ptu run 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --year 2025 --excluded E001 --unclaimed E014',
+  'ptu.run.next': 'Calculada desde la hoja; no se posteó nada. Sigue: `mnemosine pay-run approve {id} --dry-run`.',
+  'error.VALIDATION_ERROR.ptu.run.not_a_bonus_run': 'La corrida {run} es de tipo {type}: la PTU se paga en una corrida propia, de tipo bonus (`mnemosine pay-run create --type bonus`). No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.run.paid_within_the_year': 'La corrida se paga el {date}: la PTU de {year} se paga después del 31 de diciembre de {year}, ya conocida la utilidad del ejercicio. No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.run.other_roles': 'La corrida {run} ya paga la PTU de {year} desde una hoja con otros trabajadores en --excluded, --eventual o --confidence. Nombra a los mismos, o anula esa corrida (`mnemosine ptu void {run}`). No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.run.unclaimed_without_share': '--unclaimed nombra a {workers}: ningún trabajador con ese número tiene parte que pagar en la PTU de {year}. No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.run.nobody_left': 'No queda ningún trabajador por pagar en la PTU de {year}: cada uno con parte está en otra corrida o en --unclaimed. No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.run.typed_line': 'La PTU de {year} ya tiene su `ptu close`, así que sus importes salen de la hoja de reparto y no se teclean. Quita los renglones `ptu` y págala con `mnemosine ptu run <pay-run> --year {year}`, en una corrida bonus. No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.run.paid_twice': 'La corrida {run} paga la PTU de {year} a trabajadores que otra corrida ya paga: {workers}. Vuelve a calcularla con `mnemosine ptu run {run} --year {year}`, o anula una de las dos. No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.run.not_the_sheet': 'La corrida {run} ya no cuadra con la hoja de PTU de {year} (pagado ≠ hoja): {workers}. Si no está aprobada, vuelve a calcularla con `mnemosine ptu run`; si lo está, anúlala primero (`mnemosine ptu void {run}`). No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.run.provision_short': 'La corrida {run} paga {amount} de PTU de {year} y la provisión {account} tiene {held} de ese ejercicio. Postea el `ptu close` de {year} por lo que reparte la hoja y vuelve a intentarlo: la diferencia nunca se carga aquí al gasto. No se escribió nada.',
+  'help.ptu.void.description': 'Anula una corrida de PTU sin pagar: sus pólizas se reversan y la provisión de PTU regresa',
+  'help.ptu.void.argument.pay_run': 'id de la corrida que calculó `ptu run`',
+  'help.ptu.void.footer':
+    'Reversa la póliza de la corrida y la de su pago, quita su impuesto estatal sobre nómina pendiente y deja la corrida anulada con su motivo. Después, otra `ptu run` puede pagar a esos trabajadores.\n' +
+    'Se niega si la corrida está pagada, si un recibo tiene un CFDI vivo o está en un archivo de depósito, si su borrador espera en `mnemosine review` o si su impuesto estatal ya se enteró.\n' +
+    '\nEjemplos:\n' +
+    '  Ver qué desharía y después hacerlo:\n' +
+    '    mnemosine ptu void 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --dry-run\n' +
+    '    mnemosine ptu void 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --reason "La hoja dejó fuera a un trabajador"',
+  'ptu.void.key_not_needed': 'una corrida anulada se niega la segunda vez, así que un reintento no cambia nada',
+  'ptu.void.no_terminal': 'No hay terminal donde confirmar: pasa --yes para anular la corrida. No se escribió nada.',
+  'ptu.void.confirm': '¿Anular la corrida {run}, que paga {amount} de PTU de {year} a {workers} trabajadores, y reversar {entries} pólizas posteadas?',
+  'ptu.void.dry_run': 'Ensayo: esto es lo que desharía la anulación; no se escribió nada.',
+  'ptu.void.done': 'Corrida anulada. La PTU de {year} que pagaba se puede volver a pagar con `mnemosine ptu run`.',
+  'error.VALIDATION_ERROR.ptu.void.not_a_ptu_run': 'La corrida {run} no la calculó `ptu run`: esta hoja sólo anula corridas de PTU. No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.void.status': 'La corrida {run} está en {status}: aquí sólo se anula una corrida de PTU calculada o aprobada. No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.void.paycheck_out': 'La corrida {run} tiene un recibo con CFDI de nómina vivo o en un archivo de depósito: cancela el CFDI o sácalo del archivo primero. No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.void.draft_open': 'La corrida {run} espera revisión en {drafts}: rechaza primero cada uno de esos borradores en `mnemosine review`. No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.void.tax_deposited': 'El impuesto estatal sobre nómina de la corrida {run} ya se enteró, así que la corrida no se anula aquí. No se escribió nada.',
+  // ==== MNE-001-849 · the monthly PTU (issue #111) ====
+  'help.ptu.accrue.description': 'Propone un mes de la PTU: 1/12 de la estimación del despacho de la PTU del ejercicio, cuando la clave del panel provision_ptu_mensual es si',
+  'help.ptu.accrue.option.period': 'mes a devengar (AAAA-MM)',
+  'help.ptu.accrue.option.estimated_ptu': 'la estimación del despacho de la PTU de todo el ejercicio, al centavo; el borrador registra 1/12 de ella',
+  'help.ptu.accrue.footer':
+    'La estimación es del despacho, como dice la clave del panel provision_ptu_mensual: aquí nada la calcula. Con la clave en no (la de omisión) el comando se niega.\n' +
+    'El borrador carga el gasto de PTU (rol ptu_gasto) y abona la provisión de PTU (rol provision_ptu), con fecha del último día del mes, y no postea nada: revísalo y corre `mnemosine entry post`.\n' +
+    'Un borrador por mes: la misma estimación lo encuentra, otra se niega hasta que se anule o se revierta. Al cierre, `mnemosine ptu close` registra la PTU del ejercicio menos lo que provisionaron los meses posteados.\n' +
+    '\nEjemplos:\n' +
+    '  Ver la doceava parte de una estimación de 96,000.00 sin escribir nada:\n' +
+    '    mnemosine ptu accrue --period 2026-03 --estimated-ptu 96000 --dry-run\n' +
+    '  Proponerla:\n' +
+    '    mnemosine ptu accrue --period 2026-03 --estimated-ptu 96000',
+  'ptu.accrue.period_invalid': '--period "{value}" no es válido: usa el año y el mes como AAAA-MM, de {min} a {max}. No se escribió nada.',
+  'ptu.accrue.estimate_invalid': '--estimated-ptu "{value}" no es válido: usa la PTU del ejercicio al centavo, cero o más, con hasta quince dígitos antes del punto y dos decimales. No se escribió nada.',
+  'ptu.accrue.dry_run': 'Ensayo: éste es el borrador que dejaría el mes; no se escribió nada.',
+  'ptu.accrue.proposed': 'Borrador {entry} en {period}. No se posteó nada: revísalo y luego `mnemosine entry post {entry}`.',
+  'ptu.accrue.exists': 'La PTU de {period} con esta estimación ya es la póliza {entry} ({status}). No se escribió nada.',
+  'ptu.accrue.nothing_to_propose': 'Una estimación de cero no devenga nada este mes. No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.monthly_off': 'El despacho registra la PTU sólo al cierre: provision_ptu_mensual está en no, así que {period} no devenga nada. Para provisionarla cada mes sobre tu estimación, contesta `mnemosine pending define provision_ptu_mensual si`. No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.no_month_period': '{period} no tiene un periodo mensual abierto de esta entidad donde quepa el borrador. No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.other_estimate_draft': 'La PTU de {period} ya es el borrador {entry}, con otra estimación. Anúlalo (`mnemosine entry void {entry}`) y vuelve a correr esto. No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.other_estimate_posted': 'La PTU de {period} ya está posteada como {entry}, con otra estimación. Reviértela (`mnemosine entry reverse {entry}`) y vuelve a correr esto. No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.monthly_drafts_open': 'Hay devengos mensuales de la PTU de {year} sin postear: {entries}. El cierre cuenta sólo lo que el ejercicio posteó a la provisión, así que postéalos o anúlalos primero. No se escribió nada.',
   // ==== MNE-001-300 · annual income-tax close (issue #111) ====
   'help.annual.income_tax.description': 'El impuesto sobre la renta del ejercicio (LISR art. 9, NIF D-4)',
   'help.annual.income_tax.close.description': 'Propone el ISR causado del ejercicio como borrador para revisión, desde el resultado fiscal con su fuente',
@@ -8909,6 +11518,51 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.income_tax_provision.other_figures_pending': 'El ISR de {year} ya espera revisión como el borrador {draft}, con otras cifras. Recházalo en `mnemosine review` y vuelve a correr esto. No se escribió nada.',
   // ==== end of MNE-001-300 ====
   // ==== MNE-001-328 · legal-parameter list and import (issue #123) ====
+  // ==== MNE-001-884 · annual inventory close (issue #1464) ====
+  'policy.inventory_period_end_method.question':
+    'Al cierre del ejercicio, ¿la cuenta de inventarios se lleva al inventario contado, en una entidad que no lleva su inventario por artículo?',
+  'policy.inventory_period_end_method.impact':
+    'Gobierna `annual inventory close`, que atiende year-end-count.ts; lee esta clave una vez en cada corrida. Con "counted_adjustment_draft" el comando toma el inventario contado al cierre, con su fuente, y deja un borrador para `mnemosine review` que lleva la cuenta de inventarios (1140) al conteo contra costo de ventas (5100), en cualquiera de los dos sentidos y con cualquier respuesta a lleva_inventarios; aprobado, se postea en el periodo 13. Con "no_adjustment" el comando se niega y no deja nada. Con las dos, la lista de verificación del último periodo del ejercicio avisa cuando la 1140 tuvo cargos en el año y ningún abono. Una entidad cuyos artículos tienen movimientos se rechaza con las dos: su conteo es por artículo.',
+  'policy.inventory_period_end_method.rationale':
+    'La NIF C-4, como la resume el manual de registro de este sistema, carga costo de ventas y abona inventarios por lo que se vende, y la NIC 2, como la trae el manual NIIF de este sistema, lleva el valor en libros de lo vendido a costo de ventas en el periodo de su ingreso. Sin artículos ninguna venta postea ese costo, así que el ejercicio termina con compras que son todas inventario o todas costo; el conteo al cierre da el costo en su conjunto. Un borrador que una persona aprueba lo dice sin postear nada sin revisión, la opción conservadora del ADR-0006. "no_adjustment" es para el despacho que registra el conteo a mano.',
+  'policy.inventory_period_end_method.why':
+    'Sin un inventario por artículo no puedo saber cuánto costó lo vendido: sólo lo dice el conteo al cierre. Hay despachos que me dan el conteo y revisan mi borrador; otros registran ese ajuste ellos mismos.',
+  'policy.inventory_period_end_method.what':
+    'Con "counted_adjustment_draft" convierto el conteo que me das en un borrador y no posteo nada. Con "no_adjustment" niego el comando y el ajuste queda en tus manos.',
+  'policy.inventory_period_end_method.if_skipped':
+    'Cuando me das el conteo del cierre dejo su ajuste como borrador para revisión; nada se postea sin una persona.',
+  'policy.inventory_period_end_method.option.counted_adjustment_draft':
+    'Un borrador que lleva inventarios al conteo contra costo de ventas, para que una persona lo apruebe',
+  'policy.inventory_period_end_method.option.no_adjustment':
+    'Sin ajuste de este sistema: el despacho registra el conteo a mano',
+  'help.annual.inventory.description': 'El inventario del ejercicio, para una entidad que no lo lleva por artículo (NIF C-4)',
+  'help.annual.inventory.close.description': 'Propone el ajuste de fin de año al inventario contado como borrador para revisión, a partir del conteo con su fuente',
+  'help.annual.inventory.close.option.year': 'ejercicio cuyo inventario final se contó (AAAA)',
+  'help.annual.inventory.close.option.counted': 'el inventario contado al cierre, al costo, en la moneda de los libros; cero si no quedó nada',
+  'help.annual.inventory.close.option.source': 'de dónde se leyó la cifra: la hoja de conteo y su valuación',
+  'help.annual.inventory.close.footer':
+    'El borrador lleva la cuenta de inventarios (rol inventario, 1140) al conteo contra costo de ventas (rol costo_ventas, 5100): por debajo de los libros es costo, por encima es inventario, e igual a ellos no hay borrador.\n' +
+    'No se postea nada: una persona aprueba el borrador en `mnemosine review`, y su póliza queda en el periodo de ajustes de fin de año (13). La aprobación se rechaza si la cuenta de inventarios cambió después del borrador.\n' +
+    'La clave del panel inventory_period_end_method lo apaga (no_adjustment). Una entidad cuyos artículos tienen movimientos se rechaza: cuenta cada artículo con `inventory count record`.\n' +
+    '\nEjemplos:\n' +
+    '  Ver el ajuste de 2026 sin escribir nada:\n' +
+    '    mnemosine annual inventory close --year 2026 --counted 120000 --source "hoja de conteo del 31 de diciembre de 2026" --dry-run',
+  'annual.inventory.year_invalid': '--year "{value}" no es válido: usa los cuatro dígitos del ejercicio, de {min} a {max}. No se escribió nada.',
+  'annual.inventory.counted_invalid': '--counted "{value}" no es válido: usa cero o más, con hasta quince dígitos antes del punto y dos decimales. No se escribió nada.',
+  'annual.inventory.source_required': 'Falta --source: di de dónde se leyó el conteo. No se escribió nada.',
+  'annual.inventory.dry_run': 'Simulación: éste es el borrador que dejaría el conteo; no se escribió nada.',
+  'annual.inventory.proposed': 'El borrador {draft} espera en `mnemosine review`. No se posteó nada: una persona lo revisa y lo aprueba ahí.',
+  'annual.inventory.exists': 'El inventario de {year} con este conteo ya es el borrador {draft}, que espera en `mnemosine review`. No se escribió nada.',
+  'annual.inventory.nothing_to_propose': '{account} ya tiene el inventario contado: no hay nada que proponer. No se escribió nada.',
+  'annual.inventory.finding.above_books': 'El conteo ({counted}) está por encima de lo que tiene {account} ({books}), y con lleva_inventarios = perpetuos las compras van a inventario: busca una compra sin registrar, o registrada en un gasto, antes de aprobar.',
+  'annual.inventory.finding.negative_cost': 'Con este borrador posteado, el costo de ventas del ejercicio ({account}) quedaría en {cost}, por debajo de cero: los libros no tienen la compra de todo lo contado.',
+  'error.VALIDATION_ERROR.inventory_year_end.no_adjustment': 'inventory_period_end_method = no_adjustment: esta entidad registra a mano el ajuste al inventario contado de {year}, así que este comando no deja borrador. Una persona lo cambia con `mnemosine pending define inventory_period_end_method counted_adjustment_draft`. No se escribió nada.',
+  'error.VALIDATION_ERROR.inventory_year_end.no_adjustment_period': 'El ejercicio {year} no tiene abierto el periodo de ajustes de fin de año (13) donde va el ajuste de inventarios. No se escribió nada.',
+  'error.VALIDATION_ERROR.inventory_year_end.roles_missing': 'Ninguna cuenta tiene el rol {roles} en esta entidad, así que el ajuste al conteo no tiene dónde registrarse. Asígnalo con `mnemosine account role set`. No se escribió nada.',
+  'error.VALIDATION_ERROR.inventory_year_end.other_figures_pending': 'El inventario de {year} ya espera revisión en el borrador {draft}, hecho para un conteo de {held_count} sobre {held_books} en libros; {account} tiene ahora {books}. Recházalo en `mnemosine review` y vuelve a correr esto. No se escribió nada.',
+  'error.RESOURCE_ALREADY_EXISTS.inventory_year_end.kept_by_item': 'Esta entidad lleva su inventario por artículo ({item} tiene movimientos), y un total no se puede registrar contra artículos: cuenta cada uno con `inventory count record`. No se escribió nada.',
+  'error.RESOURCE_ALREADY_EXISTS.inventory_year_end.not_the_count': 'Aprobar este borrador dejaría {account} en {after}, no en los {counted} contados: una póliza tocó {account} después del borrador, o la corrección cambió su importe. Recházalo y corre otra vez `mnemosine annual inventory close --year {year}`. No se escribió nada.',
+  // ==== end of MNE-001-884 ====
   'help.legal_parameter.description': 'Las cifras de la ley, cada una con la fecha en que empieza a regir y su fuente oficial',
   'help.legal_parameter.list.description': 'Lista las cifras de la ley con su vigencia y su fuente',
   'help.legal_parameter.list.option.jurisdiction': 'sólo esta jurisdicción: MX o US',
@@ -8944,10 +11598,71 @@ export const ES: Record<keyof typeof EN, string> = {
   'legal_parameter.import.done':
     '{inserted, plural, one {# fila cargada} other {# filas cargadas}}, {loaded} ya cargadas, con la fuente {source}. Míralas con `mnemosine legal-parameter list`.',
   // ==== end of MNE-001-328 ====
+  // ==== MNE-001-306 · inpc import, list and check (issue #308) ====
+  'help.inpc.description': 'La serie del INPC (índice nacional de precios al consumidor) que actualiza pérdidas, inversiones y saldos por inflación, con su base y su fuente',
+  'help.inpc.import.description': 'Carga meses del INPC desde un archivo CSV que tú das, con su base y su fuente; un mes ya cargado se salta',
+  'help.inpc.import.option.file': 'archivo CSV (coma, punto y coma o tabulador): anio,mes,valor o periodo,valor, con columnas opcionales para la base y la fecha de publicación (AAAA-MM-DD); obligatorio',
+  'help.inpc.import.option.source': 'de dónde vienen las cifras: dof (el que rige para efectos fiscales), inegi o manual; obligatorio',
+  'help.inpc.import.option.base': 'la base del índice para las filas sin columna base (por ejemplo "2018-Jul2=100")',
+  'help.inpc.import.footer':
+    'El archivo nunca se descarga: lo das tú. Cada fila necesita su base, en una columna o con --base: dos índices de bases distintas nunca se dividen.\n' +
+    'Un mes y base ya cargados con el mismo valor se saltan. Uno cargado con otro valor es una contradicción: se rechaza el archivo entero y no se escribe nada.\n' +
+    '\nEjemplos:\n' +
+    '  Revisar un archivo sin escribir nada:\n' +
+    '    mnemosine inpc import --file inpc.csv --source dof --base "2018-Jul2=100" --dry-run\n' +
+    '  Cargarlo:\n' +
+    '    mnemosine inpc import --file inpc.csv --source dof --base "2018-Jul2=100"',
+  'help.inpc.list.description': 'Lista los meses del INPC cargados, con su base, su fuente y su fecha de publicación',
+  'help.inpc.list.option.since': 'desde este mes (AAAA-MM)',
+  'help.inpc.list.option.until': 'hasta este mes (AAAA-MM)',
+  'help.inpc.list.option.base': 'sólo los meses de esta base',
+  'help.inpc.list.footer':
+    'Ejemplos:\n' +
+    '  Los meses de 2026:\n' +
+    '    mnemosine inpc list --since 2026-01 --until 2026-12\n' +
+    '  La serie entera en JSON:\n' +
+    '    mnemosine inpc list --json',
+  'help.inpc.check.description': 'Busca los meses del INPC que faltan hasta un mes; un mes faltante es hallazgo bloqueante',
+  'help.inpc.check.option.until': 'el mes al que debe llegar la serie (AAAA-MM); obligatorio',
+  'help.inpc.check.option.since': 'desde qué mes la serie debe ser continua (AAAA-MM); por omisión, su primer mes cargado',
+  'help.inpc.check.option.base': 'revisa sólo los meses de esta base',
+  'help.inpc.check.option.check': 'sólo estos hallazgos (inpc-series-loaded, inpc-months-missing, inpc-base-ambiguity); sin valor, los lista',
+  'help.inpc.check.footer':
+    'Sale con 4 cuando falta un mes, o con --strict cuando un mes está cargado en más de una base.\n' +
+    '\nEjemplos:\n' +
+    '  ¿Está completa la serie para el pago provisional de agosto de 2026 (pérdidas actualizadas a junio)?\n' +
+    '    mnemosine inpc check --since 2025-12 --until 2026-06\n' +
+    '  Sólo los meses faltantes, en JSON:\n' +
+    '    mnemosine inpc check --until 2026-12 --check inpc-months-missing --json',
+  'inpc.month_invalid': '{flag} "{value}" no es un mes: usa AAAA-MM, de {first} en adelante (por ejemplo 2026-06).',
+  'inpc.import.file_required': 'Falta --file: da el archivo CSV con los meses del INPC. No se escribió nada.',
+  'inpc.import.file_unreadable': 'No se puede leer el archivo {file}: revisa la ruta. No se escribió nada.',
+  'inpc.import.source_required': 'Falta --source: di de dónde vienen las cifras ({sources}). La serie no entra sin su fuente. No se escribió nada.',
+  'inpc.import.source_invalid': '--source "{value}" no es válido: usa uno de {sources}. No se escribió nada.',
+  'inpc.import.dry_run':
+    'Ensayo: {inserted, plural, one {se cargaría # mes} other {se cargarían # meses}} y {loaded, plural, one {# ya está cargado} other {# ya están cargados}}, de {first} a {last}; no se escribió nada.',
+  'inpc.import.done':
+    '{inserted, plural, one {# mes cargado} other {# meses cargados}}, {loaded} ya cargados, de {first} a {last}. Revisa la serie con `mnemosine inpc check --until <aaaa-mm>`.',
+  'inpc.list.empty': 'Ningún mes del INPC coincide. Carga la serie con `mnemosine inpc import --file <archivo.csv> --source <dof|inegi|manual>`.',
+  'inpc.check.until_required': 'Falta --until: di el mes al que debe llegar la serie (AAAA-MM).',
+  'inpc.check.unknown': '--check nombra {names}, que inpc check no tiene: usa {known}.',
+  'inpc.check.title': 'Serie del INPC hasta {until}',
+  'inpc.check.summary': '{blocking, plural, one {# hallazgo bloqueante} other {# hallazgos bloqueantes}} · {warning, plural, one {# aviso} other {# avisos}}',
+  // ==== end of MNE-001-306 ====
   'income_tax_input.year_out_of_range': 'El ejercicio de la declaración fuente va de {min} a {max}: {year} queda fuera.',
   'income_tax_input.filed_on_not_a_day': '"{value}" no es un día real (AAAA-MM-DD): no puede ser la fecha de presentación de la declaración.',
   'income_tax_input.value_too_large': '"{value}" no cabe: una cifra tiene a lo más quince dígitos antes del punto.',
+  'income_tax_input.coefficient_zero': 'Un coeficiente de utilidad de cero no se captura: un ejercicio sin utilidad no da coeficiente (LISR art. 14 fr. I). Registra que su declaración no dio coeficiente, y los pagos usan el último coeficiente dentro de cinco años.',
   'filed_return.credits_not_for_obligation': 'Una declaración {obligation} no acredita saldos a favor anteriores: acreditarlos es del IVA mensual (LIVA art. 6). No se escribió nada.',
+  'filed_return.withheld_vat_required': 'Un entero de retenciones dice cuánto de su importe a cargo es IVA retenido, 0 si no hubo: sólo esa parte se puede acreditar en una declaración de IVA posterior (LIVA art. 5o. fr. IV). No se escribió nada.',
+  'filed_return.withheld_vat_not_for_obligation': 'Una declaración {obligation} no dice IVA retenido a proveedores: ése se entera con la declaración de retenciones del mes. No se escribió nada.',
+  'filed_return.withheld_vat_above_payable': 'El IVA retenido, {withheldVat}, es parte del importe a cargo, {payable}: no puede ser mayor. No se escribió nada.',
+  'filed_return.withholdings_in_favor': 'Un entero de retenciones no deja saldo a favor: contra él no se acredita, compensa ni disminuye nada (LIVA art. 1o.-A). No se escribió nada.',
+  'filed_return.informative_states_no_amount': 'Una declaración {obligation} sólo informa: no dice importe a cargo, saldo a favor, línea de captura ni pago. No se escribió nada.',
+  'filed_return.number_held_by_another': 'El número de operación {acknowledgement} ya es el de la declaración {holder} de {period}. Revisa el acuse: si este impuesto se declaró en ese mismo envío, dilo con --same-submission. No se escribió nada.',
+  'filed_return.number_of_another_submission': 'El número de operación {acknowledgement} ya es el de la declaración {holder} de {period}, y una declaración {apart} siempre es un envío aparte, con su propio número. Revisa el acuse. No se escribió nada.',
+  'filed_return.submission_differs': 'El número de operación {acknowledgement} es el de la declaración {holder}, registrada con {recorded}; ésta dice {given}. Un envío tiene un solo mes, una sola fecha de presentación y una sola línea de captura: revisa el acuse. No se escribió nada.',
+  'filed_return.submission_unknown': 'Ninguna otra declaración de esta entidad tiene el número de operación {acknowledgement}, así que no hay envío que compartir. Revisa el número; en la primera declaración de un envío, deja fuera --same-submission. No se escribió nada.',
   'filed_return.obligation_invalid': '"{value}" no es una obligación del registro de declaraciones presentadas: usa {obligations}.',
   'filed_return.period_invalid': '"{value}" no es un mes: usa AAAA-MM (por ejemplo 2026-08).',
   'filed_return.filed_on_not_a_day': 'La fecha de presentación "{value}" no es un día real: usa AAAA-MM-DD (por ejemplo 2026-09-15). No se escribió nada.',
@@ -8969,7 +11684,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'filed_return.replaced_unknown': 'No hay registrada una declaración con número de operación {acknowledgement} para esta entidad y este impuesto: una complementaria reemplaza una ya registrada. No se escribió nada.',
   'filed_return.replaced_other_period': 'La declaración {acknowledgement} es de {replacedPeriod}: una complementaria de {period} reemplaza una declaración del mismo mes. No se escribió nada.',
   'filed_return.amended_before_replaced': 'La complementaria se presenta el {filedOn}, antes de que se presentara el {replacedFiledOn} la declaración {acknowledgement} que reemplaza: una complementaria va después (CFF art. 32). No se escribió nada.',
-  'filed_return.acknowledgement_taken': 'El número de operación {acknowledgement} ya está registrado para esta entidad: cada acuse es una declaración. No se escribió nada.',
+  'filed_return.acknowledgement_taken': 'El número de operación {acknowledgement} ya está registrado para este impuesto de la entidad: un envío es una declaración de cada impuesto que declara. No se escribió nada.',
   'iva_reclass.month_invalid': 'El mes va como AAAA-MM, p. ej. 2026-03; llegó «{value}». No se leyó ni se escribió nada.',
   'iva_reclass.month_filed': 'La declaración de IVA de {month} de esta entidad está guardada como presentada (acuse {acknowledgement}): su IVA no se reclasifica. Ese mes sólo cambia con una complementaria (CFF art. 32). No se escribió nada.',
   'filed_return.original_exists': 'La declaración de {period} de este impuesto ya está registrada: otra declaración de ese mes es una complementaria, que nombra la vigente que reemplaza. No se escribió nada.',
@@ -9046,7 +11761,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.account.set.description':
     'Fija las banderas de gobierno de una cuenta (quién puede contabilizar en ella, y cómo)',
   'help.account.set.argument.code': 'código o id de la cuenta',
-  'help.account.set.argument.pairs': 'clave=valor: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, iva-credit',
+  'help.account.set.argument.pairs': 'clave=valor: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, income-statement-category, iva-credit, cash-flow-interest',
   'help.account.set.option.dry_run': 'valida e informa, sin escribir nada',
   'help.account.set.option.reason': 'por qué cambian estas banderas; queda en el rastro de auditoría',
   'help.account.balance.description': 'Saldos de una cuenta, descompuestos por periodo fiscal',
@@ -9146,9 +11861,9 @@ export const ES: Record<keyof typeof EN, string> = {
     'Registra una orden judicial ya dictada, con su fundamento, su autoridad y sus topes',
   'help.garnishment.record.argument.employee': 'número de empleado o id contra el que va la orden',
   'help.garnishment.record.option.type': 'el tipo de orden, en el vocabulario que guarda la columna',
-  'help.garnishment.record.option.amount': 'un importe fijo por periodo',
+  'help.garnishment.record.option.amount': 'un importe fijo por periodo de pago (una orden mexicana: se retiene sólo en la corrida ordinaria)',
   'help.garnishment.record.option.percent_disposable':
-    'un porcentaje del ingreso DISPONIBLE (bruto menos los impuestos del empleado)',
+    'un porcentaje del ingreso DISPONIBLE: el bruto menos los impuestos retenidos (en México, el ISR y la cuota del IMSS)',
   'help.garnishment.record.option.percent_gross':
     'un porcentaje del salario BRUTO: dinero distinto del de --percent-disposable',
   'help.garnishment.record.option.priority': 'desempate DENTRO de un rango legal; no decide el rango',
@@ -9205,7 +11920,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.payroll.accrue.option.period': 'periodo a devengar: 2026-03, o cualquier parte inequívoca de su nombre',
   // ---- MNE-001-278 · the writers of the payroll CFDI's party data; see en.ts ----
   'help.employee.edit.description':
-    'Corrige lo que el CFDI de nómina declara de un empleado: código postal fiscal, clase de riesgo, estado, salario diario integrado, RFC, CURP, NSS; declara la zona de salario mínimo de un empleado de México; o registra el nuevo Form W-4 de un empleado de EE. UU.',
+    'Corrige lo que el CFDI de nómina declara de un empleado: código postal fiscal, clase de riesgo, estado, salario diario integrado, contrato y régimen del SAT, número de empleado, RFC, CURP, NSS; declara la zona de salario mínimo de un empleado de México; o registra el nuevo Form W-4 de un empleado de EE. UU.',
   'help.employee.edit.argument.employee': 'número de empleado o id',
   'help.employee.edit.option.postal_code': 'código postal del domicilio fiscal, el de la constancia de situación fiscal (5 dígitos)',
   'help.employee.edit.option.reason': 'justificación que queda en el rastro de auditoría',
@@ -9217,11 +11932,13 @@ export const ES: Record<keyof typeof EN, string> = {
     '    mnemosine employee edit E-0042 --risk-class 2 --work-state QUE\n' +
     '  Un trabajador de una entidad fronteriza que trabaja en la zona general:\n' +
     '    mnemosine employee edit E-0042 --minimum-wage-zone general --reason "Trabaja en la planta de Querétaro"\n' +
+    '  Un asimilado registrado con el régimen de un asalariado:\n' +
+    '    mnemosine employee edit E-0042 --sat-contract 09 --sat-regime 09\n' +
     '  RFC, CURP y NSS desde un archivo, un objeto JSON con "rfc", "curp" y "nss", para que nunca queden en el historial:\n' +
     '    mnemosine employee edit E-0042 --file ana-ids.json\n' +
     '  El nuevo Form W-4 de un empleado de EE. UU., un objeto JSON con sus campos, como "form_year" y "filing_status":\n' +
     '    mnemosine employee edit US-0007 --w4 w4-2026.json --reason "W-4 nuevo entregado el 1 de agosto"',
-  'help.entity.edit.option.imss_registration': 'registro patronal del IMSS, 11 caracteres; lo declara el CFDI de nómina',
+  'help.entity.edit.option.imss_registration': 'registro patronal del IMSS, 11 caracteres, el último su dígito verificador; lo declara el CFDI de nómina',
   'platform.entity.edit.imss_registration_updated': 'Registro patronal del IMSS de {name}: {registration}',
   // ---- end of MNE-001-278 ----
   // ---- MNE-001-928 · employee edit sets the payroll CFDI's receiver data; see en.ts ----
@@ -9229,7 +11946,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.employee.edit.option.risk_class': 'clase de riesgo de trabajo, de 1 a 5 (99 si no aplica)',
   'help.employee.edit.option.work_state': 'estado donde trabaja el empleado: la clave del SAT si es de México (JAL, CMX, NLE…), la de dos letras si es de Estados Unidos (TX, CA, NY…)',
   'payroll.employee.edit.nothing_to_set':
-    'Nada que fijar: pasa --postal-code, --risk-class, --work-state, --sbc, --minimum-wage-zone o --file (RFC, CURP, NSS), o --w4 (el Form W-4).',
+    'Nada que fijar: pasa --postal-code, --risk-class, --work-state, --sbc, --minimum-wage-zone, --sat-contract, --sat-regime, --number o --file (RFC, CURP, NSS), o --w4 (el Form W-4).',
   // ---- end of MNE-001-928 ----
   // ---- MNE-001-1029 · employee edit --sbc; see en.ts ----
   'help.employee.edit.option.sbc':
@@ -9316,6 +12033,57 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.form_940.opening_ytd_not_carried':
     'La forma 940 de {year} no se prepara: {count, plural, one {# trabajador tiene} other {# trabajadores tienen}} salarios pagados antes del sistema registrados para ese año: {workers}{more, plural, =0 {} other { y # más}}. Las líneas 3 y 7 llevan todo salario del año y la parte 5 su trimestre, y la forma todavía no los lleva. No se escribió nada.',
   // ---- end of decision review #1515 (opening year to date) ----
+  // ---- decision review #1502 · per-employee benefit terms (setting employee_benefit_terms) ----
+  'help.employee.benefit_terms.description':
+    'Los días de aguinaldo, la prima vacacional y los días de vacaciones adicionales propios de un trabajador, fechados, sobre las respuestas de la entidad',
+  'help.employee.benefit_terms.argument.employee': 'número de empleado o id',
+  'help.employee.benefit_terms.set.description':
+    'Declara desde una fecha si el trabajador hereda las prestaciones de la entidad o tiene las suyas; sólo el administrador de la entidad',
+  'help.employee.benefit_terms.set.option.terms': 'una de {terms}',
+  'help.employee.benefit_terms.set.option.effective_from': 'el día desde el que rigen, como AAAA-MM-DD',
+  'help.employee.benefit_terms.set.option.year_end_bonus_days':
+    'días de aguinaldo al año, un número entero no menor que el piso de la ley (15, LFT art. 87); sólo con employee_override',
+  'help.employee.benefit_terms.set.option.vacation_premium':
+    'prima vacacional como fracción, 0.30 para 30 %, no menor que el piso de la ley (0.25, LFT art. 80); sólo con employee_override',
+  'help.employee.benefit_terms.set.option.extra_vacation_days':
+    'días de vacaciones al año por encima de la tabla de la entidad, un número entero; sólo con employee_override',
+  'help.employee.benefit_terms.set.option.source':
+    'el documento del que salen: el contrato individual, su adenda, la cláusula del contrato colectivo',
+  'help.employee.benefit_terms.set.footer':
+    'El finiquito y la provisión mensual de prestaciones leen las condiciones vigentes en la fecha de su hecho: la fecha de la baja, o el último día del mes que se devenga. Una cifra que no se da es la de la entidad (dias_aguinaldo, prima_vacacional_pct, vacation_days_schedule). Una cifra bajo el piso de la ley vigente en la fecha se niega, aquí y al leerla. Un cambio es otro fijar desde su fecha; inherit_entity termina unas condiciones propias. Los meses ya devengados conservan sus cifras. No se registra póliza.\n' +
+    '\nEjemplos:\n' +
+    '  Un contrato que da 30 días de aguinaldo desde el 1 de enero de 2026:\n' +
+    '    mnemosine empleado prestaciones fijar E-0042 --terms employee_override --effective-from 2026-01-01 --year-end-bonus-days 30 --source "Contrato individual, cláusula 7"\n' +
+    '  De vuelta a las respuestas de la entidad desde el 1 de enero de 2027:\n' +
+    '    mnemosine empleado prestaciones fijar E-0042 --terms inherit_entity --effective-from 2027-01-01 --source "Adenda del 15 dic 2026"',
+  'help.employee.benefit_terms.list.description':
+    'Lista las condiciones de prestaciones declaradas de un trabajador, la fecha más reciente primero; sólo lee',
+  'help.employee.benefit_terms.list.footer':
+    'Cada renglón es una declaración tal como se registró, con su fuente. La vigente en una fecha es la más reciente en o antes de ella; un trabajador sin ninguna hereda las respuestas de la entidad.\n' +
+    '\nEjemplos:\n' +
+    '  Las condiciones del trabajador número E-0042:\n' +
+    '    mnemosine empleado prestaciones listar E-0042\n' +
+    '  Lo mismo, en JSON:\n' +
+    '    mnemosine empleado prestaciones listar E-0042 --json',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.terms_invalid':
+    'Las condiciones «{value}» no son una de {known}. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.date_invalid':
+    'La fecha «{value}» no es una fecha de calendario AAAA-MM-DD. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.source_missing':
+    'Las condiciones necesitan --source: el documento del que salen, como el contrato individual. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.inherit_takes_no_figure':
+    'inherit_entity toma las respuestas de la entidad y ninguna cifra propia: quita --year-end-bonus-days, --vacation-premium y --extra-vacation-days. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.override_needs_a_figure':
+    'employee_override nombra al menos una cifra: --year-end-bonus-days, --vacation-premium o --extra-vacation-days. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.premium_invalid':
+    'La prima vacacional «{value}» no es una fracción entre 0 y 1 con a lo sumo cuatro decimales: 0.30 es 30 %. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.days_invalid':
+    'El valor {field} «{value}» no es un número entero de días. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.benefit_terms.not_mx':
+    'El empleado {employee} está en la nómina de {country}: el aguinaldo y la prima vacacional son prestaciones de la LFT mexicana. No se escribió nada.',
+  'error.FORBIDDEN.employee_benefit_terms_not_admin':
+    'Las condiciones de prestaciones propias de un trabajador ({code}) las declara el administrador de la entidad: hace falta un usuario con settings:manage en esta entidad.',
+  // ---- end of decision review #1502 (benefit terms) ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   'help.bank.description': 'Cuentas bancarias y estados de cuenta: los datos maestros y los estados importados',
   'help.bank.account.description':
@@ -9748,7 +12516,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.invoice.issue.argument.ref': 'folio de la factura o id',
   'help.invoice.issue.option.json': 'salida en JSON',
   'help.invoice.void.description':
-    'Anula una factura local y revierte su póliza; se niega si su CFDI no consta cancelado o tiene cobro aplicado',
+    'Anula una factura local y revierte su póliza y la de su costo de ventas; se niega si su CFDI no consta cancelado o tiene cobro aplicado',
   'help.invoice.void.argument.ref': 'folio de la factura o id',
   'help.invoice.void.option.json': 'salida en JSON',
   'help.invoice.edit.description':
@@ -9878,6 +12646,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.credit_note.create.option.invoice':
     'la factura que acredita esta nota (recomendado: de ella depende el lado del IVA)',
   'help.credit_note.create.option.customer': 'el cliente, cuando no hay factura ligada',
+  'help.credit_note.create.option.return': 'unidades que regresan al inventario al emitir la nota, como <línea de la factura>=<cantidad>; repetible',
   'help.credit_note.create.option.relates_to': 'UUID del CFDI original, cuando la factura no está en el sistema',
   'help.credit_note.create.option.date':
     'fecha del crédito (AAAA-MM-DD); por omisión, hoy en la zona de la política zona_horaria',
@@ -9892,7 +12661,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.credit_note.list.option.open':
     'sólo las notas emitidas con saldo por aplicar (el crédito vigente del cliente)',
   'help.credit_note.issue.description':
-    'Emite la nota: postea cargo a devoluciones + cargo al IVA / abono a clientes. No timbra',
+    'Emite la nota: postea cargo a devoluciones + cargo al IVA / abono a clientes, y regresa a su costo las unidades que devuelve. No timbra',
   'help.credit_note.issue.argument.ref': 'número o id de la nota de crédito',
   'help.credit_note.issue.option.json': 'salida en JSON',
   'help.credit_note.apply.description':
@@ -9903,6 +12672,32 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.credit_note.apply.option.amount': 'importe para una sola --invoice que no trae importe',
   'help.credit_note.apply.option.dry_run': 'recorre el camino real y lo revierte al final',
   'help.credit_note.apply.option.json': 'salida en JSON',
+  'help.credit_note.unapply.description':
+    'Deshace la aplicación de una nota a una factura: la factura vuelve a deberla y la nota vuelve a tenerla por aplicar. No contabiliza póliza, porque aplicarla no contabilizó ninguna',
+  'help.credit_note.unapply.argument.ref': 'número o id de la nota de crédito',
+  'help.credit_note.unapply.option.invoice': 'la factura a la que se aplicó la nota: número o id',
+  'help.credit_note.unapply.option.reason': 'por qué se deshace; queda en la aplicación y en el rastro de auditoría',
+  'help.credit_note.unapply.option.date': 'día en que se deshace (AAAA-MM-DD, por omisión hoy); nunca antes de la aplicación, y sólo en un periodo abierto',
+  'help.credit_note.unapply.option.json': 'salida en JSON',
+  'help.credit_note.unapply.footer':
+    'Se deshace todo lo que la nota tiene en esa factura; aplícala otra vez si el importe era otro. La aplicación se conserva, cerrada, con quién la deshizo y por qué. Cuando ya no queda nada aplicado, la nota se puede anular con `credit-note void`.\n' +
+    '\nEjemplos:\n' +
+    '  Ver los dos saldos que dejaría, sin escribir nada:\n' +
+    '    mnemosine credit-note unapply CN-2026-00007 --invoice INV-2026-00042 --reason "Se aplicó a la factura equivocada" --dry-run\n' +
+    '  Deshacerla el último día de julio, todavía abierto:\n' +
+    '    mnemosine credit-note unapply CN-2026-00007 --invoice INV-2026-00042 --reason "Se aplicó a la factura equivocada" --date 2026-07-31',
+  'help.credit_note.void.description':
+    'Anula una nota sin aplicar: reversa su póliza y su IVA, vuelve a sacar las unidades que regresó y la deja anulada. Se niega si su CFDI no consta cancelado',
+  'help.credit_note.void.argument.ref': 'número o id de la nota de crédito',
+  'help.credit_note.void.option.date': 'fecha del espejo (AAAA-MM-DD, por omisión hoy); nunca antes de la nota ni de su última aplicación deshecha. Una póliza ya reversada conserva el espejo que tiene',
+  'help.credit_note.void.option.json': 'salida en JSON',
+  'help.credit_note.void.footer':
+    'Se niega con una nota aplicada a una factura, hasta que `credit-note unapply` la deshace, y con una cuyo CFDI no consta cancelado: esto no cancela nada ante el SAT.\n' +
+    '\nEjemplos:\n' +
+    '  Ver el espejo que se postearía, sin escribir nada:\n' +
+    '    mnemosine credit-note void CN-2026-00007 --reason "La nota era de otro cliente" --dry-run\n' +
+    '  Anularla con el espejo en el último día de julio, todavía abierto:\n' +
+    '    mnemosine credit-note void CN-2026-00007 --reason "La nota era de otro cliente" --date 2026-07-31',
   'help.rep.description': 'Complementos de pago (REP): a qué le falta uno, y los aparcados por reintentar',
   'help.rep.missing.description': 'Pagos y cobros cuyo REP no ha llegado o no se ha emitido',
   'help.rep.missing.list.description':
@@ -9953,6 +12748,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.bill.line.set.option.cost_center': 'id del centro de costo',
   'help.bill.line.set.option.project': 'id del proyecto',
   'help.bill.line.set.option.description': 'descripción de la línea',
+  'help.bill.line.set.option.landed': 'la factura y línea cuya mercancía lleva este costo (flete, aranceles), como BILL-2026-00007:2; al aprobar se suma a su entrada. Vacío es ninguna',
   'help.bill.line.set.option.iva_credit': 'taxed_only, exempt_only o mixed: los actos a los que sirve este renglón, sobre su cuenta (LIVA art. 5o. fr. V); vacío sigue a la cuenta. Cualquier factura viva; requiere settings:manage',
   'help.bill.line.set.option.reason': 'por qué cambia el destino del IVA; queda en la bitácora',
   'help.bill.approve.description':
@@ -9985,7 +12781,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.bill.inbox.run.option.allow_new_vendor':
     'autoriza dar de alta como proveedor al emisor del CFDI cuando no está en el catálogo; sin esta bandera, ' +
     'esos CFDI se rechazan',
-  'help.bill.inbox.run.option.reason': 'por qué se rechaza; obligatorio con --action reject',
+  'help.bill.inbox.run.option.reason':
+    'por qué se rechaza, o por qué se vuelve a procesar el CFDI de una factura anulada; obligatorio en los dos casos',
   'help.bill.inbox.run.option.note': 'anotación que se guarda con la aprobación',
   'help.bill.inbox.run.option.dry_run': 'calcula y muestra el efecto completo; no escribe nada',
   'help.bill.inbox.run.option.json': 'salida en JSON',
@@ -10028,7 +12825,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.bill.void.option.json': 'salida en JSON',
   'help.bill.void.footer':
     'Un borrador nunca llegó al mayor: sólo pasa a anulado. Un gasto aprobado que se debe entero recibe además el espejo de su póliza, con la fecha que decide la clave del panel bill_void_mirror_date.\n' +
-    'Se niega con un pago aplicado (deshazlo primero con `payment unapply`), con una nota de crédito recibida aplicada (deshazla primero con `vendor-credit unapply`) y con un gasto que entró con el saldo de apertura. No cancela nada ante el SAT.\n' +
+    'Se niega con un pago aplicado (deshazlo primero con `payment unapply`), con una nota de crédito recibida aplicada (deshazla primero con `vendor-credit unapply`), mientras su mercancía lleve un costo posterior de otro gasto (anula primero ese gasto) y con un gasto que entró con el saldo de apertura. No cancela nada ante el SAT.\n' +
     '\nEjemplos:\n' +
     '  El proveedor canceló el CFDI: ver el espejo que se postearía, sin escribir nada:\n' +
     '    mnemosine bill void BILL-2026-00007 --reason "CFDI cancelado por el proveedor" --dry-run\n' +
@@ -10046,13 +12843,17 @@ export const ES: Record<keyof typeof EN, string> = {
     '{bill} está en {status}: una nota sólo se deshace sobre un gasto aprobado, contabilizado, pagado en parte o pagado. No se escribió nada.',
   'vendor_credit.unapply.closed_short':
     '{bill} se cerró con un pago corto después de la nota ({amount} condonado): ninguna fila guarda esa condonación, así que devolver la nota la dejaría sin explicar. No se escribió nada.',
+  'vendor_credit.unapply.credit_applied':
+    'La nota {note} dejó el saldo {credit} con el proveedor, y con él se pagó {bills}. Quítalo primero con: mnemosine payment unapply {credit} --bill <gasto>. No se escribió nada.',
+  'vendor_credit.unapply.before_credit_undo':
+    'El saldo {credit} se quitó de un gasto el {since}: deshacer su nota con fecha {date} se llevaría el saldo antes de eso. No se escribió nada.',
   'vendor_credit.unapply.race': '{bill} cambió mientras se deshacía la nota {note}; no se escribió nada.',
   'ap.vendor_credit.unapply.confirm':
-    '¿Deshacer la nota de crédito recibida {note} sobre {bill}? Se contabiliza el espejo de su póliza con fecha {date} y el gasto vuelve a deber {amount}: {before} → {after}. Esto no se puede deshacer.',
+    '¿Deshacer la nota de crédito recibida {note} sobre {bill}? Se contabiliza el espejo de su póliza con fecha {date} y el gasto vuelve a deber {amount}: {before} → {after}.{credit, select, none {} other { Se reversa el saldo {credit} de {creditAmount} con el proveedor.}} Esto no se puede deshacer.',
   'ap.vendor_credit.unapply.no_terminal':
     'Esto deshace una nota de crédito y no hay terminal donde confirmarlo. Vuelve a correrlo con --yes cuando lo quieras, o con --dry-run para ver el espejo.',
   'ap.vendor_credit.unapply.result':
-    '{mode, select, dry_run {Se desharía la nota {note} sobre {bill}} other {Nota {note} deshecha sobre {bill}}} · saldo {before} → {after} · espejo {entry} con fecha {date}',
+    '{mode, select, dry_run {Se desharía la nota {note} sobre {bill}} other {Nota {note} deshecha sobre {bill}}} · saldo {before} → {after}{credit, select, none {} other { · saldo con el proveedor {credit} de {creditAmount} reversado}} · espejo {entry} con fecha {date}',
   'ap.vendor_credit.unapply.key_not_needed':
     'No hacía falta --idempotency-key: una nota ya deshecha no se deshace otra vez.',
   'ap.vendor_credit.unapply.dry_run': 'Ensayo: no se escribió nada.',
@@ -10072,6 +12873,122 @@ export const ES: Record<keyof typeof EN, string> = {
     '  Deshacerla el último día de septiembre:\n' +
     '    mnemosine vendor-credit unapply 9F2C61B8-4E0A-4C5B-9D1E-2B7A3C4D5E6F --bill BILL-2026-00007 --reason "Nota cancelada por el proveedor" --date 2026-09-30',
   // ---- end of MNE-001-1000 ----
+  // ---- MNE-001-733 part b (#1369): fx, integrations, policy, reporting, webhooks, idempotency and blockchain ----
+  // src/services/fx
+  'error.FX_ORIGEN_INCOMPLETO.no_currency':
+    'Línea {line}: trae {fields} sin currency_code. Un importe de origen sin su moneda no es un origen: di en qué moneda está la línea.',
+  'error.FX_ORIGEN_INCOMPLETO.currency_malformed':
+    'Línea {line}: currency_code "{currency}" no es un código ISO 4217 de tres letras mayúsculas (p. ej. USD, EUR).',
+  'error.FX_ORIGEN_INCOMPLETO.functional_currency':
+    'Línea {line}: currency_code {currency} ES la moneda funcional de la entidad: una línea en la moneda funcional no lleva columnas de origen. Quita currency_code, foreign_debit/foreign_credit y exchange_rate, o usa la moneda extranjera real de la operación.',
+  'error.FX_ORIGEN_INCOMPLETO.incomplete':
+    'Línea {line}: declara moneda {currency} pero no trae {missing, select, rate {exchange_rate} amount {foreign_debit o foreign_credit} other {exchange_rate ni foreign_debit o foreign_credit}}. Sin el importe de origen y su tipo de cambio la línea perdería su origen al nacer, que es exactamente lo que NIF B-15 prohíbe: da los cuatro campos juntos.',
+  'error.FX_ORIGEN_INCOMPLETO.debit_side':
+    'Línea {line}: es un CARGO (debit_amount) pero su origen viene como foreign_credit: el importe de origen va del mismo lado que el funcional (foreign_debit).',
+  'error.FX_ORIGEN_INCOMPLETO.credit_side':
+    'Línea {line}: es un ABONO (credit_amount) pero su origen viene como foreign_debit: el importe de origen va del mismo lado que el funcional (foreign_credit).',
+  'error.FX_ORIGEN_INCOMPLETO.both_sides':
+    'Línea {line}: trae foreign_debit Y foreign_credit a la vez: una línea tiene un solo lado, también en su origen.',
+  'error.FX_ORIGEN_INCOMPLETO.amount_not_positive':
+    'Línea {line}: el importe de origen "{amount}" no es un número positivo.',
+  'error.FX_ORIGEN_INCOMPLETO.amount_too_fine':
+    'Línea {line}: el importe de origen "{amount}" trae más de {decimals} decimales: la columna es DECIMAL(19,4) y Postgres lo redondearía en silencio al guardar.',
+  'error.FX_ORIGEN_INCOMPLETO.rate_not_positive': 'Línea {line}: el tipo de cambio "{rate}" no es un número positivo.',
+  'error.FX_ORIGEN_INCOMPLETO.rate_too_fine':
+    'Línea {line}: el tipo de cambio "{rate}" trae más de {decimals} decimales: la columna es DECIMAL(19,10) y Postgres lo redondearía en silencio, con lo que el importe ya verificado dejaría de salir de la tasa guardada.',
+  'error.FX_ORIGEN_INCOMPLETO.no_functional_amount':
+    'Línea {line}: no trae importe funcional (debit_amount/credit_amount) que verificar.',
+  'error.FX_CONVERSION_NO_CASA':
+    'Línea {line}: la conversión no casa. {amount} {currency} × {rate} = {expected} (redondeo half-up a {decimals} decimales, la unidad mínima de {functional}), pero la línea dice {stated}. El importe funcional se calcula del origen, no se afirma.',
+  'error.VALIDATION_ERROR.fx_rate.pair_malformed':
+    'El par "{pair}" no se entiende: usa dos códigos ISO 4217 separados por "/", p. ej. USD/MXN.',
+  'error.VALIDATION_ERROR.fx_rate.pair_same_currency':
+    'El par "{pair}" convierte una moneda a sí misma; el tipo sería 1 por definición.',
+  'error.VALIDATION_ERROR.fx_rate.source_unknown': 'Fuente "{source}" desconocida. Las fuentes válidas son: {known}.',
+  'error.VALIDATION_ERROR.fx_rate.type_unknown': 'Tipo de tasa "{type}" desconocido. Los tipos válidos son: {known}.',
+  'error.VALIDATION_ERROR.fx_rate.not_a_number': 'El tipo de cambio "{rate}" no es un número.',
+  'error.VALIDATION_ERROR.fx_rate.not_positive': 'El tipo de cambio "{rate}" debe ser un número positivo.',
+  'error.VALIDATION_ERROR.fx_rate.too_fine':
+    'El tipo de cambio "{rate}" trae más de 10 decimales; la columna es DECIMAL(19,10).',
+  'error.RESOURCE_ALREADY_EXISTS.fx_rate':
+    'Ya hay un tipo {from}/{to} de la fuente {source} ({type}) para {date}. Un tipo publicado no se pisa; si es un error, el camino con rastro es fx rate correct (fase 3).',
+  'error.FX_AMBIGUOUS_SOURCE':
+    'Hay más de un tipo {from}/{to} publicado para {date}: {sources}. No elijo por ti cuál vale —eso es criterio fiscal— y tampoco quiero contestarte el que la base lea primero, que cambia solo. Pide uno con --source <{options}>, o fija la política fuente_tipo_cambio con mnemosine pending.',
+  'error.FX_SIN_TIPO_DE_LA_FUENTE':
+    'No hay tipo {from}/{to} de la fuente {source} para {date}, y la política fuente_tipo_cambio de este despacho dice {policy}. No uso el de otra fuente ni el de otra fecha: sería elegir criterio fiscal por ti. Captúralo con fx rate set {from}/{to} {date} <tasa> --source {source}, o cambia la política.',
+  // src/services/integrations/mexico/pac
+  'error.PAC_SIMULADO':
+    'El proveedor de timbrado "{provider}" es una simulación: fabrica el UUID y el sello, no los emite el SAT. Guardar ese folio como real dejaría facturas que el sistema da por timbradas y la autoridad desconoce. {environment, select, production {En producción no se puede habilitar: configura un PAC real (ver docs/pac-proveedores.md).} other {Para pruebas locales: CFDI_PERMITIR_SIMULACION=true, y el folio quedará marcado como simulado, nunca como timbrado.}}',
+  'error.INVALID_CONFIG.sovos_api_key_missing':
+    'Sovos necesita apiKey, o apiKeyEnv con el nombre de la variable de entorno que la contiene.',
+  'error.INVALID_CONFIG.sovos_environment_unknown':
+    'Ambiente "{environment}" desconocido: usa \'uat\' (oat.reachcore.com) o \'production\' (go.reachcore.com).',
+  'error.INVALID_CONFIG.sovos_variable_empty':
+    'La variable de entorno {variable} está vacía. Las API keys de Sovos NO son recuperables desde su portal: si se pierde, hay que generar otra.',
+  'error.PAC_ERROR.sovos_rejected_text': 'Sovos rechazó el comprobante: {message}',
+  'error.PAC_ERROR.sovos_rejected':
+    'Sovos rechazó el comprobante ({code}): {told, select, no {error sin mensaje} other {{message}}}',
+  'error.PAC_ERROR.sovos_cancel_rejected': 'Sovos rechazó la cancelación: {message}',
+  'error.PAC_ERROR.sovos_balance': 'Sovos devolvió {status} al consultar saldos.',
+  'error.PAC_AUTH.sovos': 'Sovos rechazó la ApiKey ({code}): {told, select, no {error sin mensaje} other {{message}}}',
+  'error.PAC_AUTH.sovos_health': 'ApiKey inválida (401)',
+  'error.PAC_YA_TIMBRADO.sovos':
+    'Sovos ya timbró este comprobante (311): {told, select, no {error sin mensaje} other {{message}}}. NO retimbrar: recupera el folio con GET {path}?rfcEmisor=…&serie=…&folio=… o por folioOperacion.',
+  'error.PAC_RESPUESTA_ILEGIBLE.sovos':
+    'Sovos respondió {status} sin UUID o sin XML timbrado. No se fabrica un folio: revisa el contrato del servicio (targetNamespace del WSDL) antes de reintentar.',
+  'error.VALIDATION_FAILED.sovos_replacement_missing': 'El motivo 01 exige el UUID del comprobante que sustituye.',
+  'error.PAC_NOT_CONFIGURED.sovos':
+    'Sovos no está configurado para este inquilino. Configúralo con las credenciales del portal de Sovos Reachcore.',
+  'error.PAC_NOT_CONFIGURED.sovos_variable_empty':
+    'La variable de entorno {variable} está vacía: sin ApiKey no se puede timbrar.',
+  'error.PAC_NOT_CONFIGURED.sovos_api_key_missing': 'Falta la ApiKey de Sovos.',
+  'error.PAC_PETICION_GRANDE.sovos':
+    'El sobre SOAP mide {size} MB y Sovos rechaza más de 10 MB (el límite es del sobre completo, no sólo del XML).',
+  // src/services/policy
+  'error.VALIDATION_ERROR.policy.not_a_number': '"{policy}" es un número ({unit, select, dias {dias} fraccion {fraccion} conteo {conteo} other {{unit}}}) y "{value}" no lo es.',
+  'error.VALIDATION_ERROR.policy.too_many_decimals':
+    '"{policy}" admite {allowed} decimal(es) y "{value}" trae {given}.',
+  'error.VALIDATION_ERROR.policy.below_min': '"{policy}" no puede ser menor que {min}; llegó "{value}".',
+  'error.VALIDATION_ERROR.policy.above_max': '"{policy}" no puede pasar de {max}; llegó "{value}".{why}',
+  'error.VALIDATION_ERROR.policy.below_legal_floor':
+    '"{policy}" vale {value} y la ley fija un mínimo de {floor} a la fecha {date}. {note} Ese mínimo no es criterio del despacho y el panel no puede ofrecer bajarlo: pagar por encima es una prestación, pagar por debajo es una demanda laboral con el cálculo de este sistema como prueba.',
+  'error.VALIDATION_ERROR.policy.blank':
+    'Una política no se contesta en blanco: "{policy}" quedaría marcada como decidida por el despacho con un valor vacío, y el motor lo leería como cero. Da un valor, o déjala pendiente.',
+  'error.VALIDATION_ERROR.policy.shadow_evidence':
+    "Encender el auto-posteo exige evidencia de sombra: {days} día(s) con veredictos (hay {daysSeen}), {verdicts} veredicto(s) decididos por un humano (hay {verdictsSeen}) y acuerdo ≥ {agreement} (va {agreementSeen}). Contesta 'shadow', deja que la sombra opine unos días, y vuelve: el encendido será una decisión con historial.",
+  // src/services/reporting, the cash flow statement and its tie-out
+  'error.VALIDATION_ERROR.cash_flow.list_not_supported':
+    'La política `flujo_efectivo_cuentas_de_efectivo` dice «lista», y esta versión no tiene dónde guardar esa lista: declarar cuentas de efectivo una por una necesita `mnemosine cashflow category set`, que todavía no existe. Resuelve la política como «rol» (el mapa de roles) o «subtipo» con `mnemosine pending define flujo_efectivo_cuentas_de_efectivo` mientras tanto — no se emite un estado por rol llamándolo lista.',
+  'error.VALIDATION_ERROR.cash_flow.no_cash_subtype':
+    'Ninguna cuenta de esta entidad declara un subtipo de efectivo ({subtypes}), así que no hay contra qué cuadrar el estado de flujos. Cambia `flujo_efectivo_cuentas_de_efectivo` a «rol» o marca el subtipo en el catálogo.',
+  'error.VALIDATION_ERROR.cash_flow.no_cash_role':
+    'Esta entidad no tiene efectivo identificable: ni el rol `efectivo` ni el rol `banco` están mapeados y ninguna cuenta bancaria apunta a una cuenta de mayor. Mapea el rol con `mnemosine account role set efectivo <código>` (o ata la cuenta bancaria a su cuenta de mayor) — sin eso, el estado de flujos no se puede contrastar contra el banco.',
+  'error.VALIDATION_ERROR.cash_flow.direct_method':
+    'El método directo no se puede construir con estos datos, y no se devuelve el indirecto rotulado como directo —que es justo el defecto que este motor vino a corregir—. El directo exige cobros y pagos brutos POR CONCEPTO (clientes, proveedores, empleados, impuestos), y el concepto es de la operación, no de la cuenta: al pagar una factura con IVA, todo el efectivo se fue al proveedor, y repartir el pago entre sus contrapartidas reportaría el IVA como impuesto pagado al fisco. Falta una clasificación por concepto de cada movimiento de efectivo en el momento de registrarlo. Mientras no exista, resuelve `flujo_efectivo_metodo` como «indirecto».',
+  'error.VALIDATION_ERROR.cash_flow.unclassified_blocked':
+    'El estado de flujos no se emite: {count} cuenta(s) se movieron sin caer en ninguna sección —{offset, select, yes {sus importes se compensan, así que el neto ata contra el efectivo y el estado se puede leer como sano cuando al menos una sección no lo está} other {el estado no puede cuadrar contra el efectivo por {difference}}}—, y la política `flujo_efectivo_sin_clasificar` dice «bloquear». Las cuentas: {accounts}. Dales una fs_category en el catálogo, o cambia la política a «avisar» para emitirlo con la diferencia declarada.',
+  'error.VALIDATION_ERROR.cash_flow.no_cash_accounts':
+    'Ninguna cuenta de esta entidad califica como efectivo con el criterio «{criterion}». {criterion, select, rol {Apunta el rol con `mnemosine account role set efectivo <cuenta>` o siembra la capa semántica con `mnemosine init --section identity`.} other {Marca las cuentas de efectivo con account_subtype en ({subtypes}).}}',
+  'error.VALIDATION_ERROR.cash_flow.period_reversed': 'El periodo termina ({end}) antes de empezar ({start}).',
+  'report.cashflow_reconcile.notice.residue':
+    'El estado de flujos no amarra con el efectivo: afirma un neto de {derived} y caja y bancos se movió {ledger} en el mayor. Residuo de {residue}, sin absorber en ningún renglón.',
+  'report.cashflow_reconcile.notice.blocked':
+    'La política `flujo_efectivo_descuadre` está en «bloquear»: el estado no se emite hasta que amarre.',
+  'report.cashflow_reconcile.notice.silenced':
+    'La política `flujo_efectivo_descuadre` está en «silencio»: el estado se publicará SIN mencionar este residuo.',
+  'report.cashflow_reconcile.notice.unclassified':
+    '{count} cuenta(s) se movieron sin caer en ninguna sección: el neto ata contra el efectivo, así que este cotejo no lo ve, pero al menos una sección del estado no se sostiene. Corre `mnemosine cashflow generate` para verlas por nombre.',
+  // src/services/webhooks, idempotency and blockchain
+  'platform.sweep.trace.rehearsed':
+    '[marcha seca] {id} {event} intento {attempt}/{max}{last, select, yes { → moriría en este intento} other {}}',
+  'platform.sweep.trace.not_processed': 'no se pudo procesar: {id} {event} — {cause}',
+  'platform.sweep.trace.outcome':
+    '{outcome, select, dead {ENTREGA MUERTA: {id} {event} tras {attempts} intento(s)} delivered {entregada: {id} {event} (intento {attempts})} other {reintentable: {id} {event} (intento {attempts})}}',
+  'error.RESOURCE_ALREADY_EXISTS.idempotency_key':
+    'La llave de idempotencia "{key}" ya se usó en "{scope}" con una carga DISTINTA. Un reintento idéntico habría devuelto el resultado grabado; esto es un reuso de llave. Elige otra llave, o revisa qué ejecutó la primera.',
+  'error.VALIDATION_ERROR.disclosure_rounding_zero':
+    'El redondeo de publicación guardado es {value}: la columna admite dos decimales, así que un valor menor que 0.01 quedó en cero. Corrige round_to_nearest en la configuración de divulgación antes de publicar.',
+  // ---- end of MNE-001-733 part b ----
   // ---- MNE-001-953 (#1079): one vendor invoice, one bill ----
   /** `bills`: the live bills of the vendor that already carry the number, comma-separated. */
   'bill.duplicate_vendor_invoice.refused':
@@ -10315,7 +13232,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.payment.create.argument.bill': 'número propio, folio del proveedor o id',
   'help.payment.create.option.amount': 'importe, en la moneda del documento',
   'help.payment.create.option.date': 'fecha valor (AAAA-MM-DD); por omisión, hoy',
-  'help.payment.create.option.method': 'forma de pago, una de: cash, check, ach, wire, spei, credit_card, other',
+  'help.payment.create.option.method': 'forma de pago, una de: cash, check, ach, wire, spei, credit_card, debit_card, other',
   'help.payment.create.option.bank':
     'nombre o id de la cuenta bancaria; sin ella se usa la cuenta con el rol `banco` de la entidad',
   'help.payment.create.option.json': 'salida en JSON',
@@ -10568,6 +13485,43 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.sat.cred.audit.description': 'Historial de accesos a la credencial (quién la usó, cuándo y para qué)',
   'help.sat.cred.audit.option.entity': 'Entidad legal',
   'help.sat.cred.audit.option.limit': 'Cuántos eventos mostrar',
+  'help.sat.unattended.description': 'Aprobación para que una corrida programada use la e.firma sin nadie presente',
+  'help.sat.unattended.option.entity': 'Entidad legal',
+  'help.sat.unattended.approve.description':
+    'Aprueba que una corrida programada le pida al SAT la lista (los metadatos) de los CFDI sin nadie presente; una persona en una terminal escribe el RFC',
+  'help.sat.unattended.approve.option.once': 'Una corrida pide y las siguientes recogen; vence en 72 horas',
+  'help.sat.unattended.approve.option.always': 'Cada corrida pide hasta que la retires; vence a los 12 meses',
+  'help.sat.unattended.approve.option.user': 'Quién aprueba: un dueño o un administrador de la entidad',
+  'help.sat.unattended.withdraw.description':
+    'Retira la aprobación; se niega la siguiente llamada de una corrida al SAT',
+  'help.sat.unattended.withdraw.option.reason': 'Por qué se retira; queda en el registro',
+  'help.sat.unattended.withdraw.option.user': 'Quién la retira',
+  'help.sat.download.sync.description':
+    'Trae del SAT los metadatos de los últimos días, marca lo que el SAT canceló y cuenta lo que falta. Sólo metadatos: nunca pide XML. Para cron',
+  'help.sat.download.sync.option.window': 'Cuántos días completos de fecha de emisión, que terminan ayer',
+  'help.sat.download.sync.option.all_entities': 'Cada entidad activa del despacho con una e.firma activa, cada una por su cuenta',
+  'help.sat.download.sync.option.concurrency': 'Cuántas entidades a la vez',
+  'help.sat.download.sync.footer': `Ejemplos:
+  Ver qué recogería y pediría cada entidad, sin llamar al SAT:
+    mnemosine sat download sync --all-entities
+  En cron, todos los días. La corrida de las 6:23 pide y la de las 10:23 recoge:
+    23 6,10 * * * MNEMOSINE_TENANT=<tenant> mnemosine sat download sync --all-entities --live
+  En cron, cada domingo, una ventana de 186 días: un CFDI emitido antes de la ventana diaria puede cancelarse después:
+    23 3,7 * * 0 MNEMOSINE_TENANT=<tenant> mnemosine sat download sync --all-entities --window 186 --live
+
+Sin nadie presente, cada entidad necesita antes una aprobación: mnemosine sat unattended approve
+--idempotency-key no cambia nada: cada ventana se pide una vez y cada paquete se carga una vez,
+así que repetir sólo recoge lo que el SAT terminó desde entonces.
+Códigos de salida: 0 hecho, 4 un documento contabilizado lleva un CFDI cancelado, 5 ocupada, 7 saltada o negada, 8 el SAT no contestó, 9 el SAT rechazó.
+Con --all-entities una entidad saltada u ocupada no es una falla.`,
+  'help.sat.unattended.approve.footer': `Ejemplos:
+  Deja que la siguiente corrida programada le pida al SAT una vez; vence en 72 horas:
+    mnemosine sat unattended approve --entity "Demo Corp" --once
+  Deja que cada corrida programada pida, hasta retirarla o hasta que pasen 12 meses:
+    mnemosine sat unattended approve --entity "Demo Corp" --always`,
+  'help.sat.unattended.withdraw.footer': `Ejemplos:
+  Desde ahora ninguna corrida programada puede usar la e.firma de esta entidad:
+    mnemosine sat unattended withdraw --entity "Demo Corp" --reason "descargamos a mano"`,
   'help.sat.cred.revoke.description': 'Revoca la credencial y borra el material de la bóveda (irreversible)',
   'help.sat.cred.revoke.option.entity': 'Entidad legal',
   'help.sat.cred.revoke.option.user': 'Quién revoca',
@@ -10582,7 +13536,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.report.balance_sheet.show.option.compare':
     'añade la columna comparativa y la variación: prior-year (por omisión, el cierre del ejercicio anterior) o prior-period (el cierre del periodo anterior)',
   'help.report.income_statement.description': 'Estado de resultados',
-  'help.report.income_statement.show.description': 'Ingresos, gastos y utilidad neta de un periodo',
+  'help.report.income_statement.show.description': 'Ingresos, gastos y utilidad neta de un periodo; con libros NIF, también el resultado integral',
   'help.report.income_statement.show.option.compare':
     'añade la columna comparativa y la variación: prior-year (por omisión, el mismo periodo del año anterior) o prior-period (el periodo de igual duración inmediato anterior)',
   'help.report.general_ledger.description': 'Detalle del mayor general',
@@ -10925,7 +13879,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.batch.reverse.option.json': 'salida en JSON',
   'help.fx.description': 'Tipos de cambio: el origen del que se convierte todo importe en moneda extranjera',
   'help.fx.rate.description': 'Tipos de cambio publicados, por par, fecha, clase y fuente',
-  'help.fx.rate.list.description': 'Lista los tipos de cambio guardados, por par, fecha, clase y fuente',
+  'help.fx.rate.list.description': 'Lista los tipos de cambio que lee tu despacho, por par, fecha, clase y fuente',
   'help.fx.rate.list.option.pair': 'par de monedas, p. ej. USD/MXN',
   'help.fx.rate.list.option.since': 'límite inferior inclusivo (AAAA-MM-DD)',
   'help.fx.rate.list.option.until': 'límite superior inclusivo (AAAA-MM-DD)',
@@ -10937,7 +13891,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.fx.rate.show.argument.date': 'fecha a la que aplica el tipo de cambio (AAAA-MM-DD)',
   'help.fx.rate.show.option.rate_type': 'clase de tipo de cambio a resolver',
   'help.fx.rate.show.option.source': 'resuelve sólo con lo que publicó esta fuente',
-  'help.fx.rate.set.description': 'Registra un tipo de cambio, con la fuente que lo publicó',
+  'help.fx.rate.set.description': 'Registra un tipo de cambio para tu despacho, con la fuente que lo publicó',
   'help.fx.rate.set.argument.pair': 'par de monedas, p. ej. USD/MXN',
   'help.fx.rate.set.argument.date': 'fecha desde la que rige (AAAA-MM-DD)',
   'help.fx.rate.set.argument.rate': 'el tipo de cambio, hasta 10 decimales',
@@ -10968,9 +13922,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.entity.create.option.chart': 'auto | siempre | nunca: si se siembra el catálogo base',
   'help.entity.create.option.tax_regime': 'clave de c_RegimenFiscal: 601, 612, 626…',
   'help.entity.create.option.tax_postal_code': 'código postal del domicilio fiscal (5 dígitos)',
+  'help.entity.create.option.language': 'idioma que la entidad da a sus usuarios: es-MX o en-US; omítelo (o auto) para el de su jurisdicción',
   'help.entity.create.option.json': 'salida en JSON',
   'help.entity.edit.description':
-    'Fija el régimen fiscal, el código postal fiscal, el registro patronal del IMSS o la zona de salario mínimo de una entidad',
+    'Fija el régimen fiscal, el código postal fiscal, el registro patronal del IMSS, la CURP o la zona de salario mínimo de una entidad',
   'help.entity.edit.argument.id_or_name': 'id de la entidad, su RFC o una parte del nombre',
   'help.entity.edit.option.tax_regime': 'clave de c_RegimenFiscal: 601, 612, 626…',
   'help.entity.edit.option.tax_postal_code': 'código postal del domicilio fiscal (5 dígitos)',
@@ -10978,9 +13933,17 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.entity.edit.option.border_region': 'northern, southern o none: la región fronteriza del crédito de IVA al 8 % (decretos de estímulos, DOF 31-12-2018 y 30-12-2020), con --border-region-from',
   'help.entity.edit.option.border_region_from': 'primer día en que aplica la región fronteriza declarada (AAAA-MM-DD)',
   'help.entity.edit.option.border_region_evidence': 'evidencia de la región norte o sur: el folio o la fecha del aviso del decreto',
+  'help.entity.edit.option.language': 'idioma que la entidad da a sus usuarios: es-MX o en-US; auto vuelve al de su jurisdicción',
   'help.entity.edit.option.json': 'salida en JSON',
   'help.entity.archive.description': 'Archiva una entidad (nunca la borra: su contabilidad tiene que sobrevivir)',
   'help.entity.archive.argument.id_or_name': 'entidad que se archiva',
+  'help.entity.restore.description': 'Vuelve a poner en servicio una entidad archivada',
+  'help.entity.restore.argument.id_or_name': 'entidad archivada que se restaura: id, RFC o un fragmento del nombre',
+  'help.entity.restore.option.reason': 'justificación que se guarda en la bitácora',
+  'help.entity.restore.footer':
+    'Ejemplos:\n' +
+    '  Regresa una empresa que se archivó; su contabilidad está como quedó:\n' +
+    '    mnemosine entity restore GAL150623QK8 --reason "Se retoma el encargo"',
   'help.entity.unset.description': 'Quita la entidad fijada; los comandos vuelven a pedir --entity',
   'help.init.description':
     'Configuración guiada: infraestructura, entidad, usuarios, proveedor de IA y tu contabilidad',
@@ -11084,7 +14047,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.jobs.history.option.tenant': 'Inquilino (despacho)',
   'help.jobs.history.option.job': 'Sólo este trabajo',
   'help.jobs.history.option.limit': 'Filas que se muestran (por omisión, 20)',
-  'help.webhooks.description': 'Tokens de webhook entrantes: credenciales dedicadas que despiertan a un agente lector restringido',
+  'help.webhooks.description':
+    'Tokens de webhook entrantes: la entrega que llega con uno se registra y no pasa nada más (no despierta a ningún agente)',
   'help.webhooks.create.description': 'Crea un token de webhook (el token en claro se muestra UNA vez y nunca se guarda)',
   'help.webhooks.create.option.entity': 'Entidad legal (id, RFC o parte del nombre)',
   'help.webhooks.create.option.tenant': 'Inquilino (despacho)',
@@ -11123,7 +14087,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.backup.description':
     'Respaldos lógicos de toda la instalación (create, list, verify ensayando la restauración, restore) y exportaciones lógicas por inquilino (export)',
   'help.backup.create.description':
-    'Hace un volcado lógico de TODA la instalación, con su manifiesto de versión del esquema',
+    'Hace un volcado lógico de TODA la instalación, cifrado con la llave de BACKUP_KEY_FILE, con su manifiesto de versión del esquema',
   'help.backup.create.option.tenant':
     'AQUÍ NO: este volcado no se acota. El archivo de un solo inquilino es `mnemosine backup export --tenant <id>`',
   'help.backup.create.option.entity':
@@ -11131,11 +14095,18 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.backup.create.option.target': 'directorio donde se escribe (por omisión: {dir})',
   'help.backup.create.option.json': 'salida en JSON',
   'help.backup.export.description':
-    'EXPORTACIÓN lógica de UN inquilino (o de una entidad): consistente, acotada por la propia RLS de la base de datos y con manifiesto. NO es un respaldo restaurable',
+    'EXPORTACIÓN lógica de UN inquilino (o de una entidad): consistente, acotada por la propia RLS de la base de datos y con manifiesto. NO es un respaldo restaurable. Va cifrada con la llave de BACKUP_KEY_FILE',
   'help.backup.export.option.tenant': 'inquilino (despacho) que se exporta (por omisión, --tenant / MNEMOSINE_TENANT)',
   'help.backup.export.option.entity': 'la acota además a una entidad legal de ese inquilino',
   'help.backup.export.option.target': 'directorio donde se escribe (por omisión: {dir})',
   'help.backup.export.option.json': 'salida en JSON',
+  'help.backup.decrypt.description':
+    'Abre una exportación con la llave de BACKUP_KEY_FILE y escribe su contenido en un archivo nuevo; no abre respaldos, que se restauran',
+  'help.backup.decrypt.argument.file': 'exportación que se abre',
+  'help.backup.decrypt.option.output': 'archivo que se crea, legible sólo para su dueño; uno que ya existe nunca se sobrescribe',
+  'help.backup.decrypt.option.json': 'salida en JSON',
+  'help.backup.decrypt.footer':
+    'Ejemplo:\n  $ mnemosine backup decrypt ./respaldos/despacho.exportacion.ndjson --output ./despacho.ndjson',
   'help.backup.list.description':
     'Lista los respaldos y las exportaciones conocidos con su fecha, alcance, tamaño, versión del esquema y si su hash todavía coincide',
   'help.backup.list.option.target': 'directorio que se lee (por omisión: {dir})',
@@ -11180,6 +14151,24 @@ export const ES: Record<keyof typeof EN, string> = {
   // Both words, always. The label does not depend on the sign.
   'report.section.result_of_the_period': 'Utilidad (pérdida) del ejercicio',
   'report.section.unswept_prior_years': 'Resultados de ejercicios anteriores sin traspasar',
+  // MNE-001-870 · the NIF B-3 levels of the income statement.
+  'report.section.cost_of_sales': 'Costo de ventas',
+  'report.section.gross_profit': 'Utilidad (pérdida) bruta',
+  'report.section.operating_expenses': 'Gastos de operación',
+  'report.section.costs_and_expenses': 'Costos y gastos por naturaleza',
+  'report.section.other_income': 'Otros ingresos',
+  'report.section.other_expenses': 'Otros gastos',
+  'report.section.operating_profit': 'Utilidad (pérdida) de operación',
+  'report.section.financing': 'Resultado de financiamiento',
+  'report.section.profit_before_tax': 'Utilidad (pérdida) antes de impuestos a la utilidad',
+  'report.section.income_tax': 'Impuestos a la utilidad',
+  'report.income_statement.by_function': 'Costos y gastos por función (income_statement_classification = by_function).',
+  'report.income_statement.by_nature': 'Costos y gastos por naturaleza (income_statement_classification = by_nature).',
+  // MNE-001-870, part 2 · what NIF B-3 puts below the net.
+  'report.section.net_income': 'Utilidad neta',
+  'report.section.other_comprehensive_income': 'Otros resultados integrales',
+  'report.section.comprehensive_income': 'Resultado integral',
+  'report.income_statement.no_other_comprehensive_income': 'Sin otros resultados integrales: el estado de resultados sale solo y el resultado integral es su utilidad neta, {total} (comprehensive_income_presentation = two_statements).',
   'report.category.current_assets': 'Activo circulante',
   'report.category.non_current_assets': 'Activo no circulante',
   'report.category.current_liabilities': 'Pasivo a corto plazo',
@@ -11214,6 +14203,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'Valor en libros de {count, plural, one {la factura abierta} other {las # facturas abiertas}}: {book} {functional}',
   'report.aging.book_value.payable':
     'Valor en libros de {count, plural, one {la factura de proveedor abierta} other {las # facturas de proveedor abiertas}}: {book} {functional}',
+  'report.aging.vendor_credit':
+    'A favor de la entidad: {left} {currency} con {vendor} ({credit}, nota de crédito del {date} sobre el gasto pagado {bill}); aplícalo con: mnemosine payment apply {credit} --bill <gasto>',
 
   // ==== I11 · doctor by key (MNE-001-475, issue #153) ====
   'doctor.summary.title': 'Revisión de salud de Mnemosine',
@@ -11315,10 +14306,13 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- end of MNE-001-328 ----
   // ==== doctor and init by key, part 1 (MNE-001-813, issue #153); see en.ts ====
   'doctor.check.database_connection': 'Base de datos',
+  'doctor.check.database_text_collation': 'Orden del texto',
   'doctor.check.migrations_applied': 'Migraciones',
   'doctor.check.active_legal_entities': 'Entidades legales',
   'doctor.check.account_roles_seeded': 'Roles de cuenta',
   'doctor.check.withholding_roles_follow_layout': 'Cuentas de retenciones',
+  'doctor.check.creditable_ieps_can_post': 'Roles del IEPS recibido',
+  'doctor.check.risk_premium_of_next_pay_period': 'Prima de riesgo de trabajo',
   'doctor.check.cli_surface_baseline': 'Coherencia del CLI',
   'doctor.check.database_transport_security': 'Transporte de la conexión',
   'doctor.check.rls_enforced_on_connection': 'Aislamiento por inquilino',
@@ -11351,10 +14345,189 @@ export const ES: Record<keyof typeof EN, string> = {
   'doctor.check.opening_balance_unapproved': 'Borrador de arranque',
   'doctor.database.no_connection': 'sin conexión: {message}',
   'doctor.database.fix': 'Revisa DATABASE_URL en .env y que PostgreSQL esté corriendo ({command})',
+  'doctor.text_order.declared': 'ordena el texto con {name}, la colación declarada',
+  'doctor.text_order.stand_in':
+    'ordena el texto con el sustituto ICU de {declared} ({standIn}): el mismo orden, salvo entre textos con las mismas letras y cifras',
+  'doctor.text_order.other':
+    'ordena el texto con {name}, y un despliegue declara {declared}: las listas ordenadas por texto pueden salir en otro orden',
+  'doctor.text_order.by_byte': 'dice {name} pero ordena el texto por bytes: la biblioteca C de su sistema no trae ese orden',
+  'doctor.text_order.fix':
+    'El orden queda fijo al crear la base, y doctor no cambia nada. Para tenerlo: CREATE DATABASE <nueva> {clause}, y pasar los datos ahí. Los pasos están en docs/RUNBOOK.md, «El orden del texto de la base».',
   'doctor.migrations.unreadable': 'no se pudo leer {dir}',
   'doctor.migrations.unapplied': '{count} sin aplicar: {list}{truncated, select, yes {…} other {}}',
   'doctor.migrations.ok': '{count, plural, one {# aplicada} other {# aplicadas}}',
   // ==== end of doctor and init by key, part 1 ====
+  // ==== doctor's setup checks speak by key (MNE-001-1168, issue #1367, part 2 of MNE-001-813); see en.ts ====
+  'doctor.entities.none': 'ninguna entidad activa',
+  'doctor.entities.none_fix': '{init}  (o {seed} para datos de demostración)',
+  'doctor.entities.ok': '{count, plural, one {# activa} other {# activas}}',
+  'doctor.account_roles.no_entities': 'ninguna entidad activa que revisar',
+  'doctor.account_roles.unseeded':
+    '{count, plural, one {# entidad} other {# entidades}} sin roles de cuenta: {list} — no se pueden contabilizar sus facturas emitidas ni las recibidas',
+  'doctor.account_roles.iva_missing':
+    '{count, plural, one {a # entidad mexicana le faltan} other {a # entidades mexicanas les faltan}} roles de IVA: {list} — el IVA en flujo de efectivo no se puede contabilizar sin los cuatro',
+  'doctor.account_roles.iva_fix': '{command}  (vuelve a sembrar los roles sin duplicar ninguno)',
+  'doctor.account_roles.ok':
+    '{roles, plural, one {# rol mapeado} other {# roles mapeados}} en {entities, plural, one {# entidad} other {# entidades}}',
+  'doctor.withholding_accounts.ok': 'los roles de retenciones siguen {key}',
+  'doctor.withholding_accounts.off':
+    '{count, plural, one {# entidad} other {# entidades}} cuyos roles de retenciones no siguen {key}: {list}',
+  'doctor.withholding_accounts.fix': '{command} --dry-run, y después sin --dry-run',
+  'doctor.received_ieps_roles.ok': 'toda entidad con el IEPS acreditable ({key}) tiene las cuentas que necesita',
+  'doctor.received_ieps_roles.missing':
+    '{count, plural, one {a # entidad} other {a # entidades}} con {key} = acreditable {count, plural, one {le} other {les}} faltan roles de IEPS: {list}. Sus compras con IEPS esperan sin contabilizarse',
+  'doctor.received_ieps_roles.fix':
+    '{seed}; si el catálogo usa la 1166 para otra cosa, apunta el rol a una cuenta de activo de saldo deudor: {set}',
+  'doctor.risk_premium.no_workers': 'ninguna entidad mexicana tiene trabajadores',
+  'doctor.risk_premium.ok':
+    '{count, plural, one {# entidad mexicana tiene} other {# entidades mexicanas tienen}} la prima del siguiente periodo de nómina',
+  'doctor.risk_premium.missing':
+    'la siguiente nómina no se va a calcular en {count, plural, one {# entidad mexicana} other {# entidades mexicanas}} ' +
+    'sin prima de riesgo de trabajo registrada: {list}',
+  'doctor.risk_premium.entity': '{entity} (registro patronal {registration}, desde el {date})',
+  'doctor.risk_premium.entity_unregistered': '{entity} (sin registro patronal del IMSS, desde el {date})',
+  'doctor.encryption_key.unset': 'ENCRYPTION_KEY no está definida (se usa el valor por omisión del código)',
+  'doctor.encryption_key.unset_fix': '{command}  → ENCRYPTION_KEY en .env',
+  'doctor.encryption_key.example': 'ENCRYPTION_KEY es la llave de EJEMPLO (ceros): los datos «cifrados» no están protegidos',
+  'doctor.encryption_key.example_fix': '{command}  → reemplaza ENCRYPTION_KEY en .env',
+  'doctor.encryption_key.length':
+    'ENCRYPTION_KEY mide {length, plural, one {# carácter} other {# caracteres}}; se esperan 64 hexadecimales',
+  'doctor.encryption_key.ok': 'llave propia de 256 bits',
+  'doctor.lookup.payroll_account_mapping.breaks':
+    'una nómina no se puede contabilizar — postPayRunToGL falla en el primer bucket que no logra resolver',
+  'doctor.lookup.sat_code_mappings.breaks':
+    'cada CFDI recibido cae en la conjetura por el patrón histórico, así que la cuenta se infiere peor de lo necesario ' +
+    '(sigue funcionando: es calidad, no un bloqueo)',
+  'doctor.lookup.sat_code_mappings.fix': 'mapea las ClaveProdServ que este cliente recibe de verdad',
+  'doctor.lookup.employer_tax_liabilities.breaks':
+    'las formas 940 y 941 SUMAN esta tabla, así que sin filas declaran CERO impuesto patronal — ' +
+    'una declaración presentada con una cifra falsa, no una función que falte',
+  'doctor.lookup.employer_tax_liabilities.fix':
+    'la nómina debe escribir la parte patronal de cada impuesto al contabilizarse; mientras no lo haga, no presentes las formas 940 ni 941',
+  'doctor.lookup.unused': 'ninguna entidad usa todavía esta capacidad',
+  'doctor.lookup.missing_keys':
+    '{count, plural, one {a # entidad le faltan} other {a # entidades les faltan}} valores obligatorios de {column}: {list} — {breaks}',
+  'doctor.lookup.empty':
+    '{count} de {total, plural, one {# entidad} other {# entidades}} no {count, plural, one {tiene} other {tienen}} filas en {table} ({list}) — {breaks}',
+  'doctor.lookup.ok': '{rows, plural, one {# fila} other {# filas}} en {entities, plural, one {# entidad} other {# entidades}}',
+  // ==== end of doctor's setup checks by key, part 2 ====
+  // ==== doctor's operation checks speak by key (MNE-001-1169, issue #1367, part 3 of MNE-001-813); see en.ts ====
+  'doctor.transport.provider': 'proveedor {provider}',
+  'doctor.transport.route': '{route, select, tunnel {por túnel SSH} local {local} other {directa}}',
+  'doctor.transport.clear': '{connection} — las credenciales y los datos viajan en claro',
+  'doctor.transport.clear_fix': 'Define DATABASE_SSL_MODE=verify-full',
+  'doctor.transport.unverified': '{connection} — cifra pero NO verifica el certificado',
+  'doctor.transport.unverified_fix': 'Define DATABASE_SSL_MODE=verify-full (o verify-ca detrás de un túnel)',
+  'doctor.tenant_isolation.off': 'la RLS no está habilitada en ninguna tabla',
+  'doctor.tenant_isolation.off_fix': '{command} (vuelve a aplicar src/database/rls-policies.sql)',
+  'doctor.tenant_isolation.bypassed':
+    'RLS habilitada en {count, plural, one {# tabla} other {# tablas}}, pero el rol "{role}" la ignora ({attribute})',
+  'doctor.tenant_isolation.bypassed_fix': 'Conéctate como mnemosine_app: ver scripts/provision-roles.sql',
+  'doctor.tenant_isolation.ok':
+    'RLS habilitada en {count, plural, one {# tabla} other {# tablas}}, y el rol "{role}" está sujeto a sus políticas',
+  'doctor.pending_work.none': 'nada en cola',
+  'doctor.pending_work.drafts': '{count, plural, one {# borrador} other {# borradores}}',
+  'doctor.pending_work.questions': '{count, plural, one {# pregunta} other {# preguntas}}',
+  'doctor.pending_work.external_ops': '{count, plural, one {# operación externa} other {# operaciones externas}}',
+  'doctor.credentials.none': 'ninguna cargada (no hace falta para operar)',
+  'doctor.credentials.none_fix': '{command}  (sólo si vas a descargar del SAT)',
+  'doctor.credentials.expired': '{count, plural, one {# cargada, y YA VENCIÓ} other {# cargadas, y la primera YA VENCIÓ}}',
+  'doctor.credentials.expired_fix': 'Renueva la e.firma en el SAT y vuelve a cargarla: {command}',
+  'doctor.credentials.expiring':
+    '{count, plural, one {# cargada, vence en} other {# cargadas, la primera vence en}} {days, plural, one {# día} other {# días}}',
+  'doctor.credentials.expiring_fix': 'Renueva la e.firma en el SAT antes de esa fecha',
+  'doctor.credentials.ok': '{count, plural, one {# vigente} other {# vigentes}}',
+  'doctor.contalink_key.unset': 'CONTALINK_API_KEY no está definida',
+  'doctor.contalink_key.unread':
+    'CONTALINK_API_KEY está definida, pero la {issue} la retiró y no se lee: cada entidad necesita su propia llave',
+  'doctor.contalink_key.unread_fix': '{command}  (opción 1, por entidad), y después quita CONTALINK_API_KEY de .env',
+  'doctor.xsd_validator.ok': 'libxml versión {version}',
+  'doctor.xsd_validator.missing':
+    'xmllint no está en el PATH: ningún archivo del Anexo 24 se puede comprobar contra el XSD del SAT, así que ' +
+    '`e-accounting catalog generate`, `balance generate`, `voucher generate` y `subledger generate` ' +
+    'no dan nada por entregable y los comandos de sellado se niegan',
+  'doctor.xsd_validator.missing_fix': 'instala libxml2-utils (apt, apk) o libxml2 (Homebrew), y vuelve a correr {command}',
+  'doctor.reopened_periods.none': 'ninguno quedó abierto',
+  'doctor.reopened_periods.open':
+    '{count, plural, one {# periodo reabierto que no se volvió a cerrar — es} other {# periodos reabiertos que no se volvieron a cerrar — el primero es}} {period} de {entity}. ' +
+    'Un periodo que se queda abierto admite pólizas que descuadrarían un cierre ya presentado.',
+  'doctor.guarantee_triggers.none': 'ningún disparador de garantía sellado: la migración 058 no ha corrido en esta base',
+  // ==== end of doctor's operation checks by key, part 3 ====
+  // ==== doctor's model provider speaks by key (MNE-001-1170, issue #1367, part 4 of MNE-001-813); see en.ts ====
+  'doctor.model_provider.trial_default':
+    'en la prueba alojada de NVIDIA ({host}), que registra lo que recibe: nunca con datos de un cliente',
+  'doctor.model_provider.trial_chain':
+    'la cadena de failover nombra a {links}, en la prueba alojada de NVIDIA ({host}); un failover nunca entra ahí',
+  'doctor.model_provider.trial_fix': 'Para trabajo de clientes elige otro proveedor: {command}',
+  'doctor.model_provider.config_fix': 'Corrige {file}',
+  'doctor.model_provider.unknown_default': 'el proveedor por omisión "{name}" no existe',
+  'doctor.model_provider.unknown_default_fix': '{command}  (elige uno que exista)',
+  'doctor.model_provider.refused_fix':
+    'Nombra en api_key_env la variable de la llave del propio proveedor, definida en tu shell o en ~/.mnemosine/.env' +
+    '{alternative, select, yes {, o usa --provider {ready}} other {}}',
+  'doctor.model_provider.pair_fix': 'Si le confías {variable} a {host}: {command}',
+  'doctor.model_provider.unbindable_fix':
+    'Pide a quien mantiene {file} que apunte providers.{name}.api_key_cmd a un script dentro del proyecto, ' +
+    'corrido directo o con sh/bash/node/python, o a un comando fuera de él',
+  'doctor.model_provider.never_fix': 'Define {name} en ~/.mnemosine/config.json, donde "project_helpers" es "never"',
+  'doctor.model_provider.unapproved_fix': 'Lee providers.{name}.api_key_cmd en {file}; si confías en él: {command}',
+  'doctor.model_provider.missing':
+    '{name} necesita {variable} y no está definida{hidden, select, yes {; el {variable}= vacío de ./.env tapa ~/.mnemosine/.env} other {}}',
+  'doctor.model_provider.missing_fix':
+    'Define {variable} en tu shell o en ~/.mnemosine/.env{located, select, yes { (se obtiene en {where})} other {}}' +
+    '{alternative, select, yes {, o usa --provider {ready}} other {}}',
+  'doctor.model_provider.keyless_fix':
+    'Si {named, select, yes {{endpoint}} other {su endpoint}} necesita credencial, dale al perfil un api_key_env o un api_key_cmd',
+  'doctor.model_provider.folder_key_fix':
+    'Guarda tu propia llave en tu shell o en ~/.mnemosine/.env y quita {variable} de ./.env',
+  'doctor.model_provider.folder_routing_fix':
+    'Si necesitas {variables}, defínelo en tu shell o en ~/.mnemosine/.env, y quítalo de ./.env',
+  // ==== end of doctor's model provider by key, part 4 ====
+  // ==== doctor's memory and unreachable capability speak by key (MNE-001-1171, issue #1367, part 5 of MNE-001-813); see en.ts ====
+  'doctor.orphaned_capability.no_source':
+    'aquí no hay árbol de fuentes: esta verificación lee el repositorio, no la instalación',
+  'doctor.orphaned_capability.none':
+    '{tables, plural, one {# tabla} other {# tablas}} y {exports, plural, one {# función exportada} other {# funciones exportadas}}, ' +
+    'todo alcanzable{watched, select, yes { o ya vigilado} other {}}',
+  'doctor.orphaned_capability.figures':
+    '{count, plural, one {# que alimenta} other {# que alimentan}} una cifra sin que nadie avise que está vacía ({list})',
+  'doctor.orphaned_capability.no_way_in': '{count, plural, one {# capacidad} other {# capacidades}} sin puerta de entrada ({list})',
+  'doctor.orphaned_capability.unreferenced':
+    '{count, plural, one {# función exportada} other {# funciones exportadas}} que nadie usa',
+  'doctor.orphaned_capability.found':
+    '{findings} — de {tables, plural, one {# tabla} other {# tablas}} y {exports, plural, one {# función exportada} other {# funciones exportadas}}',
+  'doctor.orphaned_capability.fix':
+    'dale a cada una su puerta (algo que la escriba, un comando, algo que la llame) o bórrala: el código inalcanzable también cuesta mantenerlo',
+  'doctor.memory_conflicts.empty': 'todavía no hay precedentes activos',
+  'doctor.memory_conflicts.ok':
+    '{count, plural, one {# precedente activo} other {# precedentes activos}}, ninguno compite por la misma decisión',
+  'doctor.memory_conflicts.sample': '{entity} · {scope, select, topic {tema} other {misma pregunta}} "{key}" → {answers}',
+  'doctor.memory_conflicts.found':
+    '{count, plural, one {# decisión} other {# decisiones}} con precedentes que se contradicen, de {active, plural, one {# activo} other {# activos}}: {list}' +
+    ' — el modelo los lee de la misma memoria y aplica uno sin decir cuál. ' +
+    '(Si alguno quedó además fuera del resumen de la sesión, ve «{check}».)',
+  'doctor.memory_conflicts.fix':
+    '{list}  → decide cuál se queda y retira el otro: {retire} --reason "<por qué ya no aplica>"',
+  'doctor.memory_visibility.hidden':
+    '{entity}: {hidden} de {active} {hidden, plural, one {queda} other {quedan}} fuera del resumen de la sesión (máximo {max})',
+  'doctor.memory_visibility.ok':
+    '{visible} de {active, plural, one {# precedente activo} other {# precedentes activos}} {visible, plural, one {va} other {van}} en el resumen de cada sesión',
+  'doctor.memory_visibility.stranded':
+    '{count, plural, one {# precedente anclado} other {# precedentes anclados}} a una entidad desactivada ({list}) — ' +
+    'ninguna sesión {count, plural, one {lo} other {los}} puede cargar',
+  'doctor.memory_visibility.found':
+    '{findings} — esos criterios dejan de aplicarse por omisión; el modelo sólo los ve si llega a correr search_precedents',
+  'doctor.memory_visibility.fix':
+    '{list}  → retira lo que ya no aplica ({retire} --reason "<por qué>") para que los criterios que sí aplican quepan en el resumen',
+  'doctor.memory_policies.ok': 'ningún precedente contradice una decisión ya contestada en el panel',
+  'doctor.memory_policies.sample':
+    '{entity} · {policy} se contestó "{value}", pero un precedente dice "{answer}" ({instead})',
+  'doctor.memory_policies.found':
+    '{count, plural, one {# precedente reabre} other {# precedentes reabren}} una decisión que el panel ya cerró: {list}',
+  'doctor.memory_policies.fix':
+    'Corrige el precedente ({correct} "<respuesta>") o cambia la decisión donde viven las decisiones: ' +
+    '{panel}  — pero no dejes que cada uno diga una cosa distinta',
+  // ==== end of doctor's memory and unreachable capability by key, part 5 ====
   // ==== el periodo de prueba alojado de NVIDIA (MNE-001-448, #644 P8) ====
   'providers.trial.terms.what':
     '{profile} usa el catálogo de API alojado de NVIDIA ({host}), una prueba para desarrollo y evaluación.',
@@ -11409,6 +14582,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'payrun.approve.done': 'Corrida {id} aprobada · {status}',
   'payrun.approve.repeated': 'La corrida {id} ya se aprobó con esta llave: se muestra el resultado grabado · {status}',
   'payrun.approve.dry_run': 'Ensayo: la corrida {id} se aprobó y se deshizo; sigue en {status}.',
+  'payrun.mark_paid.not_approved': 'La corrida {id} está en {status}: sólo una corrida aprobada se marca pagada. No se escribió nada.',
   // --- pay-schedule (MNE-001-403, #587) · pay-period (MNE-001-404, #613) --
   'paycalendar.value_invalid': '{flag} {value} no es válido: usa uno de {allowed}. No se escribió nada.',
   'paycalendar.number_invalid': '{flag} {value} no es válido: usa un número entero de {min} a {max}.',
@@ -11488,6 +14662,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'sin pasar por la revisión. Una póliza contabilizada sólo se deshace con una reversa. ¿Continuar?',
   'payrun.post.aborted': 'Sin cambios: la póliza no se contabilizó.',
   'payrun.post.dry_run': 'Ensayo: la póliza de la corrida {id} cuadra (cargos {debits} = abonos {credits}); no se escribió nada.',
+  'payrun.post.payment': 'El neto de {net} se debe desde {owed} y se paga el {paid}: su pago es una segunda póliza, abajo.',
   'payrun.post.drafted': 'La póliza de la corrida {id} quedó como borrador {draft}: apruébala con `mnemosine review`.',
   'payrun.post.posted': 'Póliza de la corrida {id} contabilizada como {number}.',
   'payrun.post.repeated': 'La póliza de la corrida {id} ya se escribió con esta llave: se muestra el resultado grabado.',
@@ -11845,6 +15020,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'cli.lang.step.title': 'Idioma',
   'cli.lang.step.prompt': '¿Qué idioma?',
   // ==== end of MNE-001-470 ====
+
+  // The two lines the harness's grounding check asks the agent for (src/ai/grounding.ts).
+  'agent.grounding.no_system_data': '(sin datos del sistema)',
+  'agent.grounding.checking_docs': 'Verificando la documentación:',
   // ==== MNE-001-469 · lang names the rung that decided, and lang --unset (issue #653) ====
   'help.lang.argument.language':
     'el idioma que se fija: {choices}; sin él, muestra el idioma en efecto y qué lo decidió',
@@ -11883,7 +15062,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'inventory.costing.duplicate_seq':
     'Los movimientos {other} y {movement} comparten el orden de captura {seq}; desempata dentro de una fecha, así que cada movimiento de un artículo lleva el suyo.',
   'inventory.costing.kind_not_replayed':
-    'El movimiento {movement} es un {kind}; la repetición del costo sólo maneja movimientos opening, receipt, sale, sale_return y recost.',
+    'El movimiento {movement} es un {kind}; la repetición del costo sólo maneja movimientos opening, receipt, sale, sale_return, count_adjustment, recost y reversal, y el cost_adjustment que es una baja a valor neto de realización o que nombra la entrada a la que se suma.',
   'inventory.costing.bad_date': 'El movimiento {movement} tiene la fecha «{date}»; la fecha de un movimiento se escribe AAAA-MM-DD.',
   'inventory.costing.quantity_too_fine':
     'El movimiento {movement} tiene la cantidad «{quantity}»; una cantidad es un número con cuatro decimales a lo más.',
@@ -11892,6 +15071,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'inventory.costing.wrong_sign': 'El movimiento {movement} es un {kind} con cantidad {quantity} y valor {value}, un signo que ese tipo no admite.',
   'inventory.costing.recost_target_unknown':
     'El recosteo {movement} corrige {target}, que no es un movimiento de este artículo que pueda corregir.',
+  'inventory.costing.reversal_target_unknown':
+    'La reversa {movement} devuelve {target}, que no es una entrada, venta, devolución ni costo tardío de este artículo que pueda devolver entero (una vez, con su propia cantidad y valor).',
+  'inventory.costing.landed_receipt_unknown': 'El costo tardío {movement} se suma a {target}, que no es una entrada vigente de este artículo. Una entrada se devuelve después de sus costos tardíos, nunca antes.',
   'inventory.costing.return_sale_unknown': 'La devolución {movement} revierte {sale}, que no es una venta de este artículo.',
   'inventory.costing.return_before_sale': 'La devolución {movement} tiene fecha anterior a la venta {sale} que revierte.',
   'inventory.costing.return_exceeds_sale':

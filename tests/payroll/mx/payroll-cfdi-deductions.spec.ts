@@ -15,6 +15,11 @@ vi.mock('../../../src/services/integrations/mexico/pac/pac-router.js', () => ({
   pacRouter: { stamp: vi.fn() },
 }));
 
+// The UMA the stamp reads to cap SalarioBaseCotApor at 25 UMA (MNE-001-1217): 117.31, in force from 1 February 2026.
+vi.mock('../../../src/services/payroll/tax-engine/tax-tables.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/services/payroll/tax-engine/tax-tables.js')>()),
+  getTaxParameters: vi.fn(async () => ({ uma_daily: 117.31 })),
+}));
 import { generateAndStampCfdiNomina } from '../../../src/services/payroll/mx/cfdi-nomina-generator.js';
 import { validateAgainstPayrollComplementXsd } from '../../../src/services/sat/cfdi40/official-xsd.js';
 import { query } from '../../../src/database/connection.js';
@@ -53,7 +58,7 @@ async function xmlFor(over: Record<string, string | null>, deductions: unknown[]
           tipo_jornada_sat: '01', riesgo_puesto: '1', puesto: null, hire_date: '2026-01-05',
           entity_tax_id: 'AAA010101AAA', entity_name: 'Empresa',
           // The parties' own data (MNE-001-278): without them the stamp is refused.
-          entity_tax_regime: '601', entity_postal_code: '06600', entity_imss_registration: 'A1234567890', emp_postal_code: '06600',
+          entity_tax_regime: '601', entity_postal_code: '06600', entity_imss_registration: 'A1234567895', emp_postal_code: '06600',
           run_id: 'run-1', run_status: 'approved', run_type: 'regular', pay_frequency: 'quincenal',
           ...ORDINARY, ...over,
         }],
@@ -214,7 +219,7 @@ describe('Total = SubTotal − Descuento, SubTotal with the other payments, the 
   });
 
   it('a regime other than 02 with no subsidy carries no OtrosPagos: the key 002 is not allowed there', async () => {
-    const xml = await xmlFor({ tipo_regimen_sat: '09', subsidio_empleo: '0.00', net_pay: '2328.75' });
+    const xml = await xmlFor({ tipo_regimen_sat: '03', subsidio_empleo: '0.00', net_pay: '2328.75' });
     expect(xml).not.toMatch(/OtrosPagos|OtroPago/);
     expect(attr(xml, 'Total')).toBe(new Decimal(attr(xml, 'SubTotal')).minus(attr(xml, 'Descuento')).toFixed(2));
   });

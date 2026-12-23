@@ -14,7 +14,9 @@ import {
   type ResultadoReclasificacion,
 } from '../src/services/accounting/iva-ppd-reclass.js';
 import { AppError } from '../src/utils/errors.js';
+import { t } from '../src/i18n/index.js';
 import { drainAttestations } from '../src/services/accounting/posting.js';
+import { logOperatorError } from '../src/utils/safe-error-log.js';
 
 // ============================================================
 // Envoltorio de línea de comandos sobre services/accounting/iva-ppd-reclass.
@@ -99,11 +101,12 @@ function printResult(r: ResultadoReclasificacion): void {
   );
   const motivos = new Map<string, number>();
   for (const h of r.omitidos) {
-    const m = r.motivosOmision.get(h.entry_id) ?? 'sin motivo';
+    const why = r.motivosOmision.get(h.entry_id);
+    const m = why ? t(why.key, why.params) : 'sin motivo';
     motivos.set(m, (motivos.get(m) ?? 0) + 1);
   }
   for (const [m, n] of motivos) console.log(`  · ${n} — ${m}`);
-  for (const f of r.fallos) console.log(`  ✗ ${f}`);
+  for (const f of r.fallos) console.log(`  ✗ ${typeof f === 'string' ? f : t(f.key, f.params)}`);
   if (r.fallos.length > 0) process.exitCode = 1;
 }
 
@@ -192,7 +195,7 @@ async function primerUsuario(tenantId: string): Promise<string | null> {
 
 main()
   .catch((e) => {
-    console.error(e);
+    logOperatorError(e);
     process.exitCode = 1;
   })
   // Las atestaciones de los asientos de reclasificación son dispara-y-olvida:

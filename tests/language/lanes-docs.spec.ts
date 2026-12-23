@@ -407,6 +407,20 @@ describe('the twin lanes read the root pages too (MNE-001-192)', () => {
     fs.rmSync(path.join(root, 'ALONE.md'));
   });
 
+  it('a dated report without a twin does not count; a live page beside it does (MNE-001-213)', () => {
+    const reports = [
+      'docs/auditorias/2026-01-01-review/A1.md',
+      'docs/investigacion/2026-01-02-study/issues/b.md',
+      'docs/archive/old/plan.md',
+    ];
+    // The folder is matched whole: a page whose name only starts the same is live.
+    const live = ['docs/archive-guide.md', 'docs/guides/auditorias/how-to.md'];
+    for (const page of [...reports, ...live]) write(page, `# Page\n\n${LONG_ENGLISH}\n`);
+    expect(linesFor('docs-english-pages-untwinned', root)).toEqual(live);
+    expect(laneValue('docs-english-pages-untwinned')).toBe(live.length);
+    for (const page of [...reports, ...live]) fs.rmSync(path.join(root, page));
+  });
+
   it('a fresh root twin does not count, and goes stale when its source changes', () => {
     expect(laneValue('docs-spanish-twins-stale')).toBe(0);
     fs.appendFileSync(path.join(root, 'GUIDE.md'), '\nOne more paragraph nobody translated.\n');

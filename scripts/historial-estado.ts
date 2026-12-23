@@ -2,7 +2,7 @@
  * Verifica —y genera el censo de— la completitud de docs/HISTORY.md.
  *
  *   npx tsx scripts/historial-estado.ts            escribe el bloque en el documento
- *   npx tsx scripts/historial-estado.ts --check    sale con 1 si el historial se quedó atrás de `main`
+ *   npx tsx scripts/historial-estado.ts --check    sale con 1 si el historial se quedó atrás de `develop`
  *
  * POR QUÉ EXISTE
  *
@@ -21,14 +21,23 @@
  * `catalogo-estado.ts`: la mitad DERIVABLE la cuenta la máquina y la mitad
  * JUZGABLE se sigue escribiendo a mano.
  *
- *   · Derivable — qué PRs entraron a `main`. Lo dice `git log --first-parent`,
- *     sin red y sin la API. Esto es lo que aquí se exige.
+ *   · Derivable — qué PRs entraron a `develop`, que es donde entra el trabajo
+ *     (ADR-0008). Lo dice `git log --first-parent`, sin red y sin la API. Esto
+ *     es lo que aquí se exige.
  *   · Juzgable — a qué sprint pertenece cada uno, qué tramos incluye, qué nota
  *     merece. Eso no es mecánico y aquí no se toca.
  *
  * O sea: esto NO comprueba que el historial sea bueno. Comprueba que no le
  * FALTE nada, que es el modo exacto en que se estropeó — y con una semana de
  * gracia, para que exigirlo no rompa el trabajo ajeno (ver DIAS_DE_GRACIA).
+ *
+ * SOBRE `release` Y SOBRE `main` TAMBIÉN (MNE-001-965)
+ *
+ * Una versión llega a `main` dentro de dos fusiones de promoción, `develop` →
+ * `release` y `release` → `main`, así que el primer padre de `main` son esas
+ * fusiones y nada de lo que traen: el recorrido saldría en verde sin haber
+ * mirado un solo PR de la versión. En una fusión de promoción se camina también
+ * el SEGUNDO padre. En la de un PR de trabajo no: sus commits son del PR.
  *
  * POR QUÉ FALLA CUANDO NO PUEDE MIRAR
  *
@@ -49,11 +58,11 @@ const INICIO = '<!-- HISTORIAL-GENERADO:INICIO -->';
 const FIN = '<!-- HISTORIAL-GENERADO:FIN -->';
 
 /**
- * Cuánto puede ir el documento por detrás de `main` sin que esto falle.
+ * Cuánto puede ir el documento por detrás de `develop` sin que esto falle.
  *
  * NO es indulgencia: es lo que impide que esta compuerta acople entre sí a los
  * PRs abiertos. CI corre sobre `refs/pull/N/merge`, o sea sobre la punta de
- * `main`: si se exigiera que TODO PR fusionado apareciera ya en el documento,
+ * `develop`: si se exigiera que TODO PR fusionado apareciera ya en el documento,
  * cada fusión pondría en rojo los demás PRs vivos —había DIECIOCHO el día que
  * esto se escribió— hasta que alguien añadiera la fila. Una compuerta que rompe
  * el trabajo ajeno se acaba desactivando, y entonces no hay compuerta.
@@ -66,7 +75,7 @@ const FIN = '<!-- HISTORIAL-GENERADO:FIN -->';
 const DIAS_DE_GRACIA = 7;
 
 /**
- * Un PR que llegó a `main`, tal como lo cuenta el propio árbol.
+ * Un PR que llegó a `develop`, o una promoción, tal como lo cuenta el propio árbol.
  *
  * `commit` es el commit de PRIMER PADRE que lo introdujo — el squash, o el
  * commit de fusión. No es el commit de la rama: la rama puede tener veinte y
@@ -142,13 +151,6 @@ export function prOfCommit(sha: string, asunto: string): number | null {
 }
 
 /**
- * La columna vertebral de `main`, que es la misma que el documento declara usar.
- *
- * Se camina desde HEAD a propósito: en CI el checkout es `refs/pull/N/merge`,
- * cuyo primer padre es la punta de `main`. Así el guardián exige exactamente lo
- * ya fusionado y nunca el PR en curso, que todavía no es historia.
- */
-/**
  * Los commits donde un clon superficial CORTA la historia.
  *
  * `--is-shallow-repository` a secas no sirve como predicado: un árbol de
@@ -172,43 +174,112 @@ function cortesSuperficiales(): Set<string> {
   );
 }
 
-function columnaVertebral(): Entrada[] {
-  const crudo = git(
+/** A commit of the walk, with the parents that say whether it brought a promotion. */
+interface WalkedCommit extends Entrada {
+  parents: string[];
+}
+
+/** The first-parent lines of `starts`, each commit once. One `git` call, however many starts. */
+function firstParentLines(starts: string[]): WalkedCommit[] {
+  return git(
     'log',
     '--first-parent',
-    '--format=%H%x09%h%x09%cd%x09%s',
+    '--format=%H%x09%h%x09%P%x09%cd%x09%s',
     '--date=format-local:%Y-%m-%d',
-    'HEAD'
-  );
-  const entradas = crudo
+    ...starts
+  )
     .split('\n')
     .filter((l) => l.trim() !== '')
     .map((l) => {
-      const [sha, commit, fecha, ...resto] = l.split('\t');
+      const [sha, commit, parents, fecha, ...resto] = l.split('\t');
       const asunto = resto.join('\t');
-      return { sha, commit, fecha, pr: prOfCommit(sha, asunto), asunto };
+      return { sha, commit, parents: parents.split(' ').filter(Boolean), fecha, pr: prOfCommit(sha, asunto), asunto };
     });
+}
+
+/**
+ * Whether a two-parent commit promotes a branch (ADR-0008): develop into
+ * release, or release into main.
+ *
+ * GitHub's own subject names the head branch, and then the name decides. A
+ * subject that names no head is a hand-typed title or the `Merge X into Y` that
+ * GitHub makes for `refs/pull/N/merge`: there the second parent decides, because
+ * the tip of an integration branch is itself a commit where a PR landed and the
+ * tip of a work branch is not. So the promotion PR is judged in its own CI run,
+ * before the merge, and a retitled promotion does not go unread.
+ */
+export function isPromotion(subject: string, secondParentPr: number | null): boolean {
+  const head = /^Merge pull request #\d+ from [^/\s]+\/(\S+)/.exec(subject)?.[1];
+  if (head !== undefined) return head === 'develop' || head === 'release';
+  return secondParentPr !== null;
+}
+
+/** The second parents of the promotions in a line: where the promoted branch stood. */
+function promotedTips(line: WalkedCommit[]): string[] {
+  const merges = line.filter((e) => e.parents.length > 1);
+  if (merges.length === 0) return [];
+  const tips = git('log', '--no-walk=unsorted', '--format=%H%x09%s', ...merges.map((e) => e.parents[1]));
+  const prAtTip = new Map(
+    tips
+      .split('\n')
+      .filter((l) => l !== '')
+      .map((l) => {
+        const [sha, ...subject] = l.split('\t');
+        return [sha, prOfCommit(sha, subject.join('\t'))];
+      })
+  );
+  return merges
+    .filter((e) => isPromotion(e.asunto, prAtTip.get(e.parents[1]) ?? null))
+    .map((e) => e.parents[1]);
+}
+
+/**
+ * La columna vertebral de `develop`, vista desde cualquiera de las tres ramas.
+ *
+ * Se camina desde HEAD a propósito: en CI el checkout es `refs/pull/N/merge`,
+ * cuyo primer padre es la punta de la base. Así el guardián exige exactamente lo
+ * ya fusionado y nunca el PR en curso, que todavía no es historia.
+ *
+ * Each round of promotions costs one more `git log`, not one per promotion: from
+ * `main` that is two rounds (release, develop), and from `develop` none.
+ */
+function columnaVertebral(): Entrada[] {
+  const line = firstParentLines(['HEAD']);
+  const seen = new Set(line.map((e) => e.sha));
+  const promoted: WalkedCommit[] = [];
+  let tips = promotedTips(line).filter((sha) => !seen.has(sha));
+  while (tips.length > 0) {
+    const fresh = firstParentLines(tips).filter((e) => !seen.has(e.sha));
+    for (const e of fresh) seen.add(e.sha);
+    promoted.push(...fresh);
+    tips = promotedTips(fresh).filter((sha) => !seen.has(sha));
+  }
 
   // LO QUE DE VERDAD IMPORTA: que el recorrido llegue al principio.
   //
-  // Si el commit más viejo de la línea de primer padre ES un borde de corte, la
+  // Si el commit donde muere una de las líneas ES un borde de corte, la
   // historia está truncada justo por donde este guardián cuenta, y entonces no
   // puede saber qué PRs faltan. `actions/checkout` clona a profundidad 1 por
   // omisión, así que ése es el caso normal en CI si nadie pide lo contrario: el
   // recorrido daría UN commit y el documento saldría en verde sin comprobarse.
   // No se salta: se falla. Es el mismo falso verde que tenía `doctor` antes del
   // T1b, que contaba sin contexto de inquilino y firmaba el cero.
-  const masViejo = entradas[entradas.length - 1];
-  if (masViejo !== undefined && cortesSuperficiales().has(masViejo.sha)) {
+  //
+  // Git lists a cut commit without parents, so only the ends need asking.
+  const ends = [...line, ...promoted].filter((e) => e.parents.length === 0);
+  const truncated = ends.find((e) => cortesSuperficiales().has(e.sha));
+  if (truncated !== undefined) {
     throw new Error(
-      `La historia está TRUNCADA: el recorrido de primer padre muere en ${masViejo.commit} ` +
+      `La historia está TRUNCADA: el recorrido de primer padre muere en ${truncated.commit} ` +
         '(un borde de clon superficial),\n' +
-        `así que sólo se ven ${entradas.length} commit(s) y no se puede saber qué PRs faltan.\n` +
+        `así que sólo se ven ${seen.size} commit(s) y no se puede saber qué PRs faltan.\n` +
         'Este guardián no se salta cuando no puede mirar — eso sería el falso verde que viene a\n' +
         'impedir. Pide `fetch-depth: 0` en el paso de actions/checkout.'
     );
   }
-  return entradas;
+  // Only the tip of HEAD's own line can hold work in progress; what a
+  // promotion brought is merged history from its first commit.
+  return [...soloHistoria(line), ...promoted];
 }
 
 /** Los PRs que el documento nombra, por su enlace — que es como los escribe. */
@@ -276,7 +347,7 @@ export function clasificarAtraso(
 }
 
 export function medir(md: string): Censo {
-  const vertebral = soloHistoria(columnaVertebral());
+  const vertebral = columnaVertebral();
   const conPr = vertebral.filter((e) => e.pr !== null);
   const nombrados = prsNombrados(md);
 
@@ -305,10 +376,9 @@ export function medir(md: string): Censo {
 
   // EL BLOQUE PUBLICADO SE DERIVA DEL DOCUMENTO, NO DEL RECORRIDO.
   //
-  // Y es una corrección con causa: al fusionar `main` en una rama, los PRs que
-  // entraron mientras tanto llegan por el SEGUNDO padre, así que el recorrido
-  // de primer padre de la rama no los ve — pero el `refs/pull/N/merge` que CI
-  // construye sí, porque allí su primer padre es la punta de `main`. Un censo
+  // Y es una corrección con causa: una rama atrasada no tiene los PRs que
+  // entraron a `develop` después de nacer ella — pero el `refs/pull/N/merge`
+  // que CI construye sí, porque allí su primer padre es la punta. Un censo
   // que contara el recorrido daría un número en la rama y otro en CI, y
   // `--check` se pondría rojo por un bloque «desfasado» que estaba bien.
   //
@@ -337,7 +407,8 @@ export function render(c: Censo): string {
   l.push('');
   l.push(
     `CI lo verifica con \`--check\`, que falla cuando un PR lleva más de **${DIAS_DE_GRACIA} días** ` +
-      'fusionado sin aparecer aquí. La gracia existe para que una fusión no ponga en rojo los demás ' +
+      'fusionado a `develop` sin aparecer aquí, también cuando mira `release` o `main`, donde el PR ' +
+      'llega dentro de una fusión de promoción (ADR-0008). La gracia existe para que una fusión no ponga en rojo los demás ' +
       'PRs abiertos; el techo, para que el documento no pueda pudrirse.'
   );
   l.push('');

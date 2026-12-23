@@ -89,6 +89,7 @@ exactly that, and every catalog use of `pull`/`push` was a one-way fetch or send
 | `restore` | `restaurar` | Undo an `archive`, or rehydrate from a backup. Absorbs `reinstate`, `reactivate`, `undelete`. | same as `archive`, plus `backup`, `cfdi` |
 | `grant` **EXT** | `otorgar` | Give a principal a permission or a role. | `role`, `permission`, `user access`, `delegation`, `auditor` |
 | `revoke` **EXT** | `revocar` | Take a permission, role or credential away. Pinned by the repo (`sat cred revoke\|revocar`). | same as `grant`, plus `secret`, `integration`, `token` |
+| `withdraw` **EXT** | `desautorizar` | Take back an approval a person gave, before it lapses. Requires `--reason`. Not `revoke`: `sat cred revoke` destroys the credential itself (MNE-001-429, #441). | `sat unattended` |
 | `enable` **EXT** | `activar` | Turn a **control, rule or feature** on. Distinct from `restore`, which returns a master record to active use. | `rule`, `control`, `webhook`, `integration`, `policy`, `skill`, `anomaly rule`, `daemon` |
 | `disable` **EXT** | `desactivar` | Turn a control, rule or feature off. Always `✗` for the agent (turning off a control is not the agent's decision). | same as `enable` |
 
@@ -116,6 +117,7 @@ exactly that, and every catalog use of `pull`/`push` was a one-way fetch or send
 | `retry` | `reintentar` | Re-attempt a **failed** external delivery or job. | `outbox`, `webhook delivery`, `attest`, `job`, `integration event`, `payment` |
 | `resume` | `reanudar` | Continue a **paused or interrupted** multi-step process from where it stopped. | `payroll run`, `bank reconciliation run`, `closing run`, `sat download`, `ingest` |
 | `recover` **EXT** | `recuperar` | Return a **stranded** operation to a consistent state when neither `retry` nor `resume` applies (an orphaned lock, a half-written batch). | `job`, `pay-run`, `batch`, `session`, `bank reconciliation` |
+| `decrypt` **EXT** | `descifrar` | Write the content of a file sealed with the operator's key to a new file. Never for the agent, and never for a backup, which goes to `restore`. | `backup` (exports only) |
 | `rotate` **EXT** | `rotar` | Replace a credential with a new one, proving the new one first. | `secret`, `integration`, `token`, `sat cred`, `webhook` |
 | `install` **EXT** | `instalar` | Add an external component to the local environment. Pinned by `platform.md`. | `skill`, `completion`, `daemon`, `integration` |
 | `start` **EXT** / `stop` **EXT** | `iniciar` / `detener` | Begin / halt a long-running local process. | `daemon`, `job`, `watch`, `session` |

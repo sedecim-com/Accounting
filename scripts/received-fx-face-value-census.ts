@@ -5,6 +5,7 @@ import dotenv from 'dotenv';
 dotenv.config({ quiet: true });
 import { query, enterTenant, closeDatabase } from '../src/database/connection.js';
 import { censusReceivedFxAtFaceValue, type FaceValueCensus } from '../src/services/ap/received-fx-face-value-census.js';
+import { logOperatorError } from '../src/utils/safe-error-log.js';
 
 // ============================================================
 // Command-line wrapper over services/ap/received-fx-face-value-census
@@ -94,7 +95,7 @@ async function main(): Promise<void> {
 
 main()
   .catch((e) => {
-    console.error(e);
+    logOperatorError(e);
     process.exitCode = 1;
   })
   .finally(async () => {

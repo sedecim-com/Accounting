@@ -15,6 +15,11 @@ import {
   readVacationDaysSchedule,
   type VacationDaysScheduleAnswer,
 } from '../payroll/mx/benefit-policies.js';
+import {
+  benefitTermsInForce,
+  resolveBenefitTerms,
+  type ResolvedBenefitTerms,
+} from '../payroll/mx/employee-benefit-terms.js';
 import { RENGLON_VIGENTE, inquilinoDeLaEntidad } from './prepaid-service.js';
 import { queryAccumulatedBalances } from '../reporting/report-service.js';
 import {
@@ -75,10 +80,11 @@ import {
 //   · LA PTU. La política `provision_ptu_mensual` existe y por omisión está
 //     APAGADA. La 2205 no se toca, y el resultado lo DICE: un cero silencioso y
 //     una ausencia declarada no son lo mismo. Y si el panel la enciende, esta
-//     corrida sigue sin tocarla y lo dice más fuerte todavía —la PTU es el 10 %
-//     de la renta gravable DE LA ENTIDAD (LFT 120), no una proporción del
-//     salario de una persona: no hay prorrateo por trabajador que la ley mande,
-//     y fabricar uno sería inventar el pasivo—.
+//     corrida sigue sin tocarla —la PTU es el 10 % de la renta gravable DE LA
+//     ENTIDAD (LFT 120), no una proporción del salario de una persona: no hay
+//     prorrateo por trabajador que la ley mande, y fabricar uno sería inventar
+//     el pasivo—, y la nota la manda a `ptu accrue` (MNE-001-849), que propone
+//     1/12 de la estimación del despacho como borrador (accruals/ptu.ts).
 //   · LA PRIMA DE ANTIGÜEDAD (LFT 162). Beneficio por terminación de largo
 //     plazo que la NIF D-3 manda valuar ACTUARIALMENTE. Está declarada fuera de
 //     alcance en `ai/docs/nif-registro.md` y no tiene ni cuenta ni línea aquí.
@@ -91,9 +97,6 @@ import {
 // TODA LECTURA Y ESCRITURA ACOTADA POR ENTIDAD DENTRO DEL SQL, y además en las
 // foráneas compuestas de la 079: el esquema es la segunda línea, no la primera.
 // ============================================================
-
-/** El nombre de esta corrida en los mensajes de error del periodo. */
-const MOTOR = 'provisiones de prestaciones';
 
 /**
  * 'YYYY-MM-DD' desde los componentes LOCALES del `Date`.
@@ -420,8 +423,9 @@ export function declararPtu(panel: string): DeclaracionDePtu {
         'PTU: la cuenta de Provisión de PTU queda intacta. No es un olvido — la PTU es el 10 % ' +
         'de la renta gravable DE LA ENTIDAD (LFT art. 120), no una proporción del salario de ' +
         'cada trabajador, así que no se puede prorratear por persona ni por días trabajados. ' +
-        'Necesita una estimación de la utilidad fiscal del ejercicio, que es otro módulo. ' +
-        'Mientras tanto, la PTU del ejercicio se reconoce al cierre.'
+        'El mes de PTU lo propone `mnemosine ptu accrue --period <AAAA-MM> --estimated-ptu ' +
+        '<importe>`: 1/12 de la estimación del despacho, como borrador; el cierre (`ptu close`) ' +
+        'registra la diferencia con la PTU del ejercicio.'
       : 'La política provision_ptu_mensual está en «no» (el valor por omisión): la PTU se ' +
         'reconoce al cierre del ejercicio, cuando la renta gravable existe, y esta corrida no ' +
         'toca la cuenta de Provisión de PTU.',
@@ -447,6 +451,11 @@ export interface ProvisionPlanRow {
   salary: SalaryOfRecord;
   /** What was taken off each benefit of this row; absent when nothing was. */
   paidOverProvision?: Partial<Record<AccruedBenefit, string>>;
+  /**
+   * The worker's own terms the row was accrued on (`employee_benefit_terms`,
+   * decision review #1502); absent when the worker inherits the entity's.
+   */
+  benefitTerms?: ResolvedBenefitTerms;
 }
 
 /** Un trabajador que no entra, y por cuál de las dos razones legítimas. */
@@ -523,7 +532,7 @@ export async function planMonthlyProvisions(
   let vacaciones = new Decimal(0);
   let prima = new Decimal(0);
 
-  const periodo = await periodoDeLaCorrida(entityId, fiscalPeriodId, MOTOR);
+  const periodo = await periodoDeLaCorrida(entityId, fiscalPeriodId, 'benefit_accruals');
   const tenantId = await inquilinoDeLaEntidad(entityId);
   const criterios = await criteriosDeLaProvision(tenantId, entityId, fechaISO(periodo.fin));
 
@@ -604,6 +613,17 @@ export async function planMonthlyProvisions(
   // El freno de doble corrida, resuelto de una sola consulta para todo el mes.
   const yaCorridos = await trabajadoresYaProvisionados(entityId, periodo.id);
 
+  // EACH WORKER'S OWN TERMS (decision review #1502), in force on the last day
+  // of the period, as the entity's answers are checked on it: one query for
+  // the roll. A contract that grants more than the entity's answer (LFT art.
+  // 25 fr. IX) accrues on its own figure, floored by the law of that date.
+  const termsInForce = await benefitTermsInForce({ tenantId, entityId }, fechaISO(periodo.fin));
+  const entityFigures = {
+    aguinaldo_days: criterios.dias_aguinaldo,
+    vacation_premium_rate: criterios.prima_vacacional_pct,
+    vacation_days_schedule: criterios.vacation_days_schedule.schedule,
+  };
+
   for (const t of plantilla) {
     const etiqueta = `${t.employee_number} ${t.nombre}`.trim();
     try {
@@ -619,17 +639,18 @@ export async function planMonthlyProvisions(
         );
       }
       const salary = salarioDelTrabajador(t, criterios.daily_salary_divisor);
+      const benefits = await resolveBenefitTerms(entityFigures, termsInForce.get(t.id), fechaISO(periodo.fin));
       const provision = calcularProvisionMensual({
         fecha_alta: t.hire_date,
         fecha_baja: t.termination_date,
         periodo: { inicio: periodo.inicio, fin: periodo.fin },
         salario_diario: salary.diario,
         sbc: salary.sbc,
-        dias_aguinaldo_por_anio: criterios.dias_aguinaldo,
-        prima_vacacional_pct: criterios.prima_vacacional_pct,
+        dias_aguinaldo_por_anio: benefits.aguinaldo_days,
+        prima_vacacional_pct: benefits.vacation_premium_rate,
         base_salarial: criterios.base_salarial,
         convencion_vacaciones: criterios.convencion_vacaciones,
-        vacation_days_schedule: criterios.vacation_days_schedule.schedule,
+        vacation_days_schedule: benefits.vacation_days_schedule,
       });
       // UN MES EN CERO NO ES UNA FILA. Pasa de verdad y por dos motivos
       // legítimos: bajo la convención `aniversario`, once meses de cada doce; y
@@ -641,7 +662,12 @@ export async function planMonthlyProvisions(
         skipped.push({ worker: t, reason: 'zero-month' });
         continue;
       }
-      rows.push({ worker: t, provision, salary });
+      rows.push({
+        worker: t,
+        provision,
+        salary,
+        ...(benefits.terms === 'employee_override' ? { benefitTerms: benefits } : {}),
+      });
       aguinaldo = aguinaldo.plus(provision.aguinaldo);
       vacaciones = vacaciones.plus(provision.vacaciones);
       prima = prima.plus(provision.prima_vacacional);
@@ -903,6 +929,7 @@ export async function runMonthlyProvisions(
               salario: r.salary,
               periodo,
               paidOverProvision: r.paidOverProvision,
+              benefitTerms: r.benefitTerms,
             })
           ),
         ]
@@ -1031,8 +1058,24 @@ export function metadatosDeProvision(a: {
   salario: SalaryOfRecord;
   periodo: PeriodoDeCorrida;
   paidOverProvision?: Partial<Record<AccruedBenefit, string>>;
+  benefitTerms?: ResolvedBenefitTerms;
 }): Record<string, unknown> {
   return {
+    // The worker's own terms this row was accrued on, instead of the entity's
+    // `dias_aguinaldo` and `prima_vacacional_pct` under `politicas` (decision
+    // review #1502). Absent when the worker inherits them.
+    ...(a.benefitTerms
+      ? {
+          employee_benefit_terms: {
+            id: a.benefitTerms.terms_id,
+            effective_from: a.benefitTerms.effective_from,
+            source: a.benefitTerms.source,
+            dias_aguinaldo: a.benefitTerms.aguinaldo_days,
+            prima_vacacional_pct: a.benefitTerms.vacation_premium_rate,
+            dias_vacaciones_adicionales: a.benefitTerms.extra_vacation_days,
+          },
+        }
+      : {}),
     // What was taken off this row because the month's pay runs had already
     // expensed it (MNE-001-878). The segments below explain the accrual
     // before it; a later run of the period reads this key. Never rename it.

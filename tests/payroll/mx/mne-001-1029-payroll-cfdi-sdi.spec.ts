@@ -28,6 +28,11 @@ vi.mock('../../../src/services/integrations/mexico/pac/pac-router.js', () => ({
   pacRouter: { stamp: vi.fn() },
 }));
 
+// The UMA the stamp reads to cap SalarioBaseCotApor at 25 UMA (MNE-001-1217): 117.31, in force from 1 February 2026.
+vi.mock('../../../src/services/payroll/tax-engine/tax-tables.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/services/payroll/tax-engine/tax-tables.js')>()),
+  getTaxParameters: vi.fn(async () => ({ uma_daily: 117.31 })),
+}));
 import { generateAndStampCfdiNomina } from '../../../src/services/payroll/mx/cfdi-nomina-generator.js';
 import { factorDeIntegracion } from '../../../src/services/payroll/mx/finiquito-math.js';
 import { validateAgainstPayrollComplementXsd } from '../../../src/services/sat/cfdi40/official-xsd.js';
@@ -52,7 +57,7 @@ const ROW = {
   tipo_regimen_sat: '02', tipo_contrato_sat: '01', tipo_jornada_sat: '01', riesgo_puesto: '02',
   puesto: null, hire_date: '2025-01-06', emp_postal_code: '76028', emp_work_state: 'QUE',
   entity_tax_id: 'EKU9003173C9', entity_name: 'ESCUELA KEMPER URGATE', entity_tax_regime: '601',
-  entity_postal_code: '42501', entity_imss_registration: 'B5510768108',
+  entity_postal_code: '42501', entity_imss_registration: 'B5510768100',
   run_id: 'run-1', run_status: 'approved', run_type: 'regular', pay_frequency: 'quincenal',
 };
 
@@ -113,7 +118,7 @@ describe('MNE-001-1029 · the payroll CFDI states SalarioDiarioIntegrado', () =>
 
   it('ACCEPTANCE: a contract 01 states the stored integrated wage to two decimals, with the registration, and passes both schemas', async () => {
     const xml = await stamp();
-    expect(xml).toContain('<nomina12:Emisor RegistroPatronal="B5510768108"/>');
+    expect(xml).toContain('<nomina12:Emisor RegistroPatronal="B5510768100"/>');
     expect(receiver(xml)).toMatchObject({ SalarioDiarioIntegrado: '524.66', RiesgoPuesto: '2', TipoContrato: '01' });
     expect(bothSchemas(xml)).toEqual({ voucher: [], complement: [] });
   }, 60_000);
@@ -189,11 +194,11 @@ describe('MNE-001-1029 · employee edit --sbc takes a plain amount above zero', 
   it('the refusal of the stamp says what the datum is and how it is set, en then es', async () => {
     const err = await refusal({ emp_sbc: null });
     expect(err.message).toContain(
-      'the integrated daily wage of employee E-928 (SalarioDiarioIntegrado, the SBC the IMSS quotas are computed on, ' +
+      'the integrated daily wage of employee E-928 (SalarioBaseCotApor and SalarioDiarioIntegrado, the SBC the IMSS quotas are computed on, ' +
         'which goes with the employer registration of a contract 01 to 08), set with `mnemosine employee edit E-928 --sbc <amount>`'
     );
     expect(err.localized('es')).toContain(
-      'el salario diario integrado del empleado E-928 (SalarioDiarioIntegrado, el SBC con el que se calculan las cuotas ' +
+      'el salario diario integrado del empleado E-928 (SalarioBaseCotApor y SalarioDiarioIntegrado, el SBC con el que se calculan las cuotas ' +
         'del IMSS, que acompaña al registro patronal de un contrato 01 a 08), que se fija con ' +
         '`mnemosine employee edit E-928 --sbc <importe>`'
     );

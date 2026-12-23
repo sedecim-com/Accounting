@@ -17,7 +17,9 @@ import {
 import { PreRegistrationService } from '../../src/services/xml-ingestion/pre-registration-service.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
+import { exigirPar, fijarTipo } from '../../src/services/fx/rate-service.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
+import { anotherFirmRecords } from './helpers/another-firms-rates.js';
 
 // ============================================================
 // MNE-001-325 part 2a (J0.3, #123), against Postgres.
@@ -31,7 +33,7 @@ import { apartarCatalogos } from './helpers/catalogos-globales.js';
 // for the CFDI's date, and asks when there is none.
 //
 // The rates are synthetic and on days no other spec uses; `exchange_rates`
-// is a global catalogue, so it is set aside and restored.
+// is a table the whole run shares, so it is set aside and restored.
 // ============================================================
 
 apartarCatalogos('exchange_rates');
@@ -50,11 +52,7 @@ let inbox: Fixture; // a US entity that keeps its books in pesos and receives CF
  * would: the source a US entity reads until the firm picks one (MNE-001-325 part 2c).
  */
 const rate = (day: string, value: string) =>
-  query(
-    `INSERT INTO exchange_rates (id, from_currency, to_currency, rate, effective_date, source, rate_type, created_by)
-     VALUES ($1, 'USD', 'MXN', $2::numeric, $3::date, 'manual', 'spot', $4)`,
-    [uuidv4(), value, day, inbox.userId]
-  );
+  fijarTipo({ par: exigirPar('USD/MXN'), fecha: day, tasa: value, fuente: 'manual', creadoPor: inbox.userId });
 
 /** The fixture bill (subtotal 8,000.00 MXN, a consulting service) dated `day`, through the inbox. */
 async function receive(day: string): Promise<{ ok: true } | { ok: false; error: { code?: string; message: string } }> {
@@ -107,6 +105,8 @@ beforeAll(async () => {
      VALUES ($1, $2, 'V-325', 'Servicios Integrales SA', $3, 'rfc', 'MXN', $4, $5)`,
     [uuidv4(), inbox.entityId, VENDOR_RFC, inbox.userId, inbox.cuentas['6100']]
   );
+  // Another firm recorded its own rate by hand for the three days (MNE-001-656).
+  await anotherFirmRecords(['2026-10-13', '2026-10-14', '2026-10-15'], ['manual']);
 }, 240_000);
 
 afterAll(async () => {

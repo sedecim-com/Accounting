@@ -7,6 +7,7 @@ import {
 } from '../assets/depreciation-math.js';
 
 import { DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion.js';
+import { ValidationError } from '../../utils/errors.js';
 // ============================================================
 // LA ARITMÉTICA DEL DEVENGO, SIN POSTGRES (D1a)
 //
@@ -248,25 +249,22 @@ export function ventanasMensuales(
 export function calcularAmortizacion(input: AmortizationInput): AmortizationResult[] {
   const convencion = input.convencion ?? 'proporcional_dias';
   if (!esConvencionDeAmortizacion(convencion)) {
-    throw new Error(
-      `Convención de amortización desconocida: "${String(convencion)}". Las declaradas son ` +
-        `${CONVENCIONES_AMORTIZACION.join(', ')}.`
-    );
+    // Developer-only: every caller reads the convention from the panel or from the row, and checks it first.
+    throw new Error(`Unknown amortization convention "${String(convencion)}": it is one of ${CONVENCIONES_AMORTIZACION.join(', ')}.`);
   }
 
   const importe = new Decimal(input.importe);
   if (!importe.isFinite() || importe.lessThanOrEqualTo(0)) {
-    throw new Error(
-      `Un pago anticipado tiene que tener importe positivo (llegó "${input.importe}"). Una ` +
-        'devolución o una nota de crédito se registra por reversa contra el asiento que la ' +
-        'causó, no como un anticipo con signo.'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.prepaid.amount_not_positive',
+      params: { amount: input.importe },
+    });
   }
   if (input.fin.getTime() < input.inicio.getTime()) {
-    throw new Error(
-      'La cobertura de un pago anticipado no puede terminar antes de empezar: ' +
-        `${fechaISO(input.inicio)} → ${fechaISO(input.fin)}.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.prepaid.coverage_reversed',
+      params: { start: fechaISO(input.inicio), end: fechaISO(input.fin) },
+    });
   }
 
   const ventanas = ventanasMensuales(input.inicio, input.fin, convencion);

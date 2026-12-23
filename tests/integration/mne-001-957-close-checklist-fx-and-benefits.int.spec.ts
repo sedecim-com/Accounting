@@ -169,6 +169,7 @@ describe('MNE-001-957 · fx-revalued: a balance already at the closing rate owes
     const g = await crearInquilino('MNE-001-957 already at the closing rate');
     await closeOverEarlierOpenPeriods(g);
     await seedPolicies({ tenantId: g.tenantId, entityId: g.entityId });
+    await RATE('2026-10-31', '18.2000', g.userId);
     await dollarsInTheBank(g, '2026-10-31', '1000.0000', '18.2000', '18200.0000');
     expect(await box(g, 'fx-revalued')).toMatchObject({ is_complete: true, details: undefined });
   });
@@ -221,6 +222,7 @@ describe('MNE-001-957 · closing run takes both steps before its checklist, and 
     const h = await crearInquilino('MNE-001-957 closing run');
     await closeOverEarlierOpenPeriods(h);
     await seedPolicies({ tenantId: h.tenantId, entityId: h.entityId });
+    await RATE('2026-10-31', '18.2000', h.userId);
     await dollarsInTheBank(h, '2026-10-10', '10000.0000', '17.5000', '175000.0000');
     await hire(h);
     const out = await conductClose(contextOf(h), await periodOf(h, OCTOBER), { userId: h.userId, stopAt: 'soft-close' });

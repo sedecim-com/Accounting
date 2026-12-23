@@ -4,6 +4,7 @@ import type { Command } from 'commander';
 import Decimal from 'decimal.js';
 import { bootstrapTenant } from '../ai/context.js';
 import {
+  baseDelDesglose,
   construirDiot,
   contarHallazgos,
   esEntregable,
@@ -237,6 +238,14 @@ export const CODIGOS_POR_CHECK = Object.freeze({
     'DIOT-PAYMENT-UNDONE',
     // MNE-001-906: IVA the month paid that the ledger did not credit (a non-deductible expense).
     'DIOT-IVA-NOT-CREDITABLE',
+    // MNE-001-1003: a bill paid on behalf of a third party, left out by diot_third_party_vat.
+    'DIOT-THIRD-PARTY-LEFT-OUT',
+    // MNE-001-791: a received credit note above the month's acts, or undone.
+    'DIOT-RETURNS-ABOVE-ACTS',
+    'DIOT-CREDIT-NOTE-REVERSED',
+    'DIOT-CREDIT-NOTE-WITHOUT-VAT',
+    // MNE-001-898: what it gave back of a bill already paid, whose VAT was not credited.
+    'DIOT-CREDIT-NOTE-ON-PAID-BILL',
   ]),
   /** El reparto por tasa: la DIOT declara por casilla, no un total. */
   'desglose-por-tasa': Object.freeze([
@@ -281,6 +290,12 @@ export const CODIGOS_POR_CHECK = Object.freeze({
     'DIOT-EXEMPT-REVENUE-NOT-PRORATED',
   ]),
   /** Una política del panel con un valor que su propio catálogo no admite. */
+  /** MNE-001-909 · The IVA withheld to a supplier: declared as creditable after its remittance (LIVA art. 5o. fr. IV). */
+  'withheld-iva': Object.freeze([
+    'DIOT-WITHHELD-VAT-WAITS',
+    'DIOT-WITHHELD-VAT-CREDITED',
+    'DIOT-WITHHELD-VAT-NOT-DECLARED',
+  ]),
   'politica-en-catalogo': Object.freeze(['DIOT-POLITICA-FUERA-DE-CATALOGO']),
 } as const);
 
@@ -298,6 +313,7 @@ const CHECK_DESCRIPTION_KEYS: Readonly<Record<DiotCheckName, TranslationKey>> = 
   'tercero-identificado': 'fiscal_mx.diot.check.third_party_identified',
   'tipo-de-operacion': 'fiscal_mx.diot.check.operation_type',
   'creditable-iva-proportion': 'fiscal_mx.diot.check.creditable_iva_proportion',
+  'withheld-iva': 'fiscal_mx.diot.check.withheld_iva',
   'politica-en-catalogo': 'fiscal_mx.diot.check.catalog_policy',
 });
 
@@ -595,7 +611,15 @@ export function registerDiotCommand(program: Command, deps: DiotCommandDeps): vo
   /** MNE-001-918 · The IVA the month paid and may not credit (§3.4 of the SAT file). */
   const notCreditable = (d: DiotConstruida): Decimal => new Decimal(d.totales.nonCreditableVat ?? '0');
   /** MNE-001-918 · The IVA paid, split in what ties to 1130 and what the file's §3.4 boxes declare; '' when nothing is split. */
-  const vatPaidTie = (d: DiotConstruida): string => prorationTie(d) + requisitesTie(d) + borderTie(d);
+  const vatPaidTie = (d: DiotConstruida): string => prorationTie(d) + requisitesTie(d) + borderTie(d) + creditNotesTie(d);
+  /** MNE-001-791 · The received credit notes the totals are net of, and where the file declares them. */
+  const creditNotesTie = (d: DiotConstruida): string => {
+    const notes = d.renglones.flatMap((r) => r.documentos).filter((x) => x.creditNote !== undefined);
+    if (notes.length === 0) return '';
+    const back = (of: (x: (typeof notes)[number]) => string): string =>
+      formatMoneyMx(notes.reduce((sum, x) => sum.minus(of(x)), new Decimal(0)).toFixed(4));
+    return `  ${t('fiscal_mx.diot.check.credit_notes', { base: back((x) => baseDelDesglose(x.desglose)), iva: back((x) => x.ivaPagado) })}\n`;
+  };
   const requisitesTie = (d: DiotConstruida): string => {
     if (notCreditable(d).isZero()) return '';
     const creditable = new Decimal(d.totales.ivaAcreditablePagado);
@@ -667,6 +691,7 @@ export function registerDiotCommand(program: Command, deps: DiotCommandDeps): vo
       c.bold(total('fiscal_mx.diot.totals.creditable_paid', d.totales.ivaAcreditablePagado)) +
       (notCreditable(d).isZero() ? '' : c.dim(total('fiscal_mx.diot.totals.not_creditable_paid', notCreditable(d).toFixed(4)))) +
       c.dim(total('fiscal_mx.diot.totals.withheld', d.totales.ivaRetenido)) +
+      c.dim(creditNotesTie(d)) +
       c.dim(`  ${t('fiscal_mx.diot.totals.tie_out')}\n`)
     );
   };

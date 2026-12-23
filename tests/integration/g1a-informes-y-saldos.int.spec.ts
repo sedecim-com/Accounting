@@ -288,7 +288,7 @@ describe('el chequeo «balance» mira las columnas que el cierre escribe', () =>
     );
 
     const hallazgos = await hallazgosBalance();
-    const h = hallazgos.find((x) => x.detalle.includes('no encadena'));
+    const h = hallazgos.find((x) => x.detail_key === 'ledger.check.balance.carry_broken');
     expect(h, 'la rotura del arrastre tiene que salir').toBeDefined();
     expect(h!.referencia).toContain('Periodo 1/2026');
     expect(h!.referencia).toContain('Periodo 2/2026');

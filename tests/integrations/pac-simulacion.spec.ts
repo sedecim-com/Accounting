@@ -36,7 +36,7 @@ afterEach(() => {
 
 describe('cerrojo antisimulación del timbrado', () => {
   it('un adaptador simulado NO puede timbrar por omisión', () => {
-    expect(() => assertPuedeTimbrar('finkok', true)).toThrow(/es una simulación/);
+    expect(() => assertPuedeTimbrar('finkok', true)).toThrow(/is a simulation/);
   });
 
   it('el mensaje explica la consecuencia, no solo el error', () => {
@@ -45,7 +45,7 @@ describe('cerrojo antisimulación del timbrado', () => {
       throw new Error('debió lanzar');
     } catch (e) {
       const msg = (e as Error).message;
-      expect(msg).toMatch(/la autoridad desconoce/);
+      expect(msg).toMatch(/the authority does not know/);
       expect(msg).toMatch(/CFDI_PERMITIR_SIMULACION/);
     }
   });
@@ -64,7 +64,7 @@ describe('cerrojo antisimulación del timbrado', () => {
     configFalso.env = 'production';
     process.env.CFDI_PERMITIR_SIMULACION = 'true';
     expect(simulacionPermitida()).toBe(false);
-    expect(() => assertPuedeTimbrar('finkok', true)).toThrow(/En producción no se puede habilitar/);
+    expect(() => assertPuedeTimbrar('finkok', true)).toThrow(/cannot be enabled in production/);
   });
 });
 

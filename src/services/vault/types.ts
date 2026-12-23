@@ -6,6 +6,8 @@
 //     only the reference. A Postgres dump contains nothing.
 //   kms-envelope (future) → ciphertext in the DB, DEK wrapped by
 //     KMS. Cheaper at scale ($1/month total vs $0.40/secret/month).
+//   local-file → encrypted files on the firm's own machine, with
+//     the key in a file outside their folder.
 //   local-dev → development ONLY; never in production.
 // ============================================================
 
@@ -23,7 +25,7 @@ export interface SecretContext {
 }
 
 export interface StoredSecretRef {
-  /** Opaque backend identifier (ARN in AWS, path locally). */
+  /** Opaque backend identifier (ARN in AWS, logical name in local-file, path in local-dev). */
   ref: string;
   /** Name of the backend that stored it, to route the read. */
   backend: string;

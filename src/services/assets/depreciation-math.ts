@@ -122,6 +122,12 @@ export interface DepreciationInput {
    * actually applied: see `effectiveInvestmentBase`.
    */
   investment_base?: InvestmentBase;
+  /**
+   * MNE-001-916 · The most of the investment the law lets deduct (LISR art. 36
+   * fr. II: an automobile, `fixed_assets.tax_base`). Only the tax base gets it:
+   * the base never exceeds it, and the rest stays on the card.
+   */
+  deductible_investment?: string;
 }
 
 export interface DepreciationResult {
@@ -227,7 +233,8 @@ export function effectiveInvestmentBase(input: DepreciationInput): InvestmentBas
 
 function baseDepreciable(input: DepreciationInput): Decimal {
   const cost = new Decimal(input.acquisition_cost);
-  return effectiveInvestmentBase(input) === 'original_investment' ? cost : cost.minus(input.salvage_value);
+  const base = effectiveInvestmentBase(input) === 'original_investment' ? cost : cost.minus(input.salvage_value);
+  return input.deductible_investment === undefined ? base : Decimal.min(base, input.deductible_investment);
 }
 
 /**
@@ -436,7 +443,7 @@ export function serieUnidadesDeProduccion(
   const base = baseDepreciable(input);
   const capacidad = new Decimal(totalCapacity);
   if (capacidad.lessThanOrEqualTo(0)) {
-    throw new Error('La capacidad total de un activo por unidades de producción tiene que ser mayor que cero.');
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.depreciation.capacity_not_positive' });
   }
 
   // La serie es DENSA aunque la producción venga salteada: el índice de una
@@ -618,9 +625,7 @@ export function calculateDepreciation(
       return calculateMACRS(input);
     case DepreciationMethod.UNITS_OF_PRODUCTION:
       if (!unitsOfProductionData) {
-        throw new Error(
-          'La depreciación por unidades de producción necesita la capacidad total y la producción del periodo: sin producción no hay importe que calcular.'
-        );
+        throw new ValidationError({ key: 'error.VALIDATION_ERROR.depreciation.production_missing' });
       }
       return calculateUnitsOfProduction(
         input,
@@ -662,6 +667,15 @@ export type RowToPost = Pick<
  *
  * The accumulated figure and the book value are what the ledger holds after
  * this month, not the theoretical row. Null after the life.
+ *
+ * MNE-001-886 · THE OPENING ACCUMULATED DEPRECIATION IS WHAT THE LEDGER HELD
+ * before this system's first month: it counts as posted, for what the base
+ * still holds and for the plug. The months before the first one this system
+ * posted (or before this month, when none) are the opening's, not «never
+ * posted»: so the life of an asset that entered with months depreciated
+ * elsewhere closes against cost less salvage, and an opening that differs
+ * from the schedule's months before entry is closed by the last month (or
+ * ends the life early). Without an opening nothing changes.
  */
 export function rowToPost(a: {
   cost: string;
@@ -670,20 +684,24 @@ export function rowToPost(a: {
   calendar: readonly DepreciationResult[];
   index: number;
   posted: readonly PostedMonth[];
+  /** MNE-001-886 · `opening_accumulated_depreciation` of the asset; none is zero. */
+  opening?: string;
 }): RowToPost | null {
   const scheduledRow = a.calendar[a.index];
   if (!scheduledRow) return null;
   const base = new Decimal(a.base);
-  const posted = a.posted.reduce((sum, p) => sum.plus(p.expense), new Decimal(0));
+  const opening = new Decimal(a.opening ?? 0);
+  const posted = a.posted.reduce((sum, p) => sum.plus(p.expense), opening);
   const left = base.minus(posted);
 
   let scheduled = new Decimal(scheduledRow.depreciation_expense);
   const exhausts = new Decimal(a.calendar[a.calendar.length - 1].accumulated_depreciation).equals(base);
   if (exhausts && a.index === a.calendar.length - 1) {
     const postedAt = new Set(a.posted.map((p) => p.index));
+    const firstHere = opening.isZero() ? 0 : Math.min(a.index, ...postedAt);
     const neverPosted = a.calendar
       .slice(0, a.index)
-      .reduce((sum, row, j) => (postedAt.has(j) ? sum : sum.plus(row.depreciation_expense)), new Decimal(0));
+      .reduce((sum, row, j) => (postedAt.has(j) || j < firstHere ? sum : sum.plus(row.depreciation_expense)), new Decimal(0));
     scheduled = left.minus(neverPosted);
   }
 

@@ -4,6 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
+import { anotherFirmRecords } from './helpers/another-firms-rates.js';
 import { levantar, pedir, sesionDe, type Servidor } from './helpers/servidor.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { approveBill } from '../../src/services/ap/bill-service.js';
@@ -118,6 +119,8 @@ beforeAll(async () => {
      VALUES ($1,$2,'V-1159','Servicios Bimoneda SA','SBI010101AB1','rfc','USD',$3)`,
     [vendorId, f.entityId, f.userId]
   );
+  // Another firm of the installation recorded its own rate for the same days (MNE-001-656).
+  await anotherFirmRecords([DOC_DAY, DAY]);
   await fijarTipo({ par: exigirPar('USD/MXN'), fecha: DOC_DAY, tasa: '18.0000', fuente: 'dof', creadoPor: f.userId });
   await fijarTipo({ par: exigirPar('USD/MXN'), fecha: DAY, tasa: '18.3000', fuente: 'dof', creadoPor: f.userId });
   // The language is negotiated as src/index.ts does, so the refusal is read in en and in es.

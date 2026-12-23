@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import type { CFDIParsed, CfdiRelation } from './cfdi-parser.js';
+import type { CFDIParsed, CfdiRelation, ThirdParty } from './cfdi-parser.js';
 import type { UnwithheldFeesPolicy } from './withholding-law.js';
 
 // ============================================================
@@ -59,6 +59,9 @@ export interface PagoREP {
   /** CtaOrdenante and CtaBeneficiario as the receipt writes them: the payer's account and the payee's. */
   payerAccount?: string;
   payeeAccount?: string;
+  /** RfcEmisorCtaOrd and NomBancoOrdExt: the RFC of the payer's bank, and its name when it is a foreign one. */
+  payerBankRfc?: string;
+  payerBankName?: string;
   docsRelacionados: DoctoRelacionado[];
 }
 
@@ -145,6 +148,12 @@ export interface CfdiFacts {
 
   // Complements and relations
   complementos: string[];
+  /**
+   * MNE-001-1003: who the concepts are billed on behalf of (ACuentaTerceros, or the
+   * 3.3 complement PorCuentadeTerceros), each third party once. Present only when
+   * the parser named the third-party complement, and the third-party question names them.
+   */
+  thirdParties?: ThirdParty[];
   docsRelacionados: DoctoRelacionado[];
   /**
    * Every CfdiRelacionados node, in the order of the file: CFDI 4.0 admits
@@ -233,6 +242,7 @@ export function extractFacts(cfdi: CFDIParsed, entityRfc: string): CfdiFacts {
     ...tax,
 
     complementos: cfdi.complementos.map((c) => c.type),
+    ...thirdPartiesOf(cfdi),
     docsRelacionados: pagos,
     relations: cfdi.cfdiRelacionados,
 
@@ -337,6 +347,12 @@ export function extractImpuestosLocales(cfdi: CFDIParsed): { trasladados: number
   };
 }
 
+/** The third parties the parser named (cfdi-parser.ts, `thirdParties`). */
+function thirdPartiesOf(cfdi: CFDIParsed): { thirdParties?: ThirdParty[] } {
+  const parties = cfdi.complementos.find((x) => x.type === 'Terceros')?.data.thirdParties;
+  return Array.isArray(parties) && parties.length > 0 ? { thirdParties: parties as ThirdParty[] } : {};
+}
+
 /** DoctoRelacionado from the Pagos complement: which invoice and how much was applied. */
 function extractPagos(cfdi: CFDIParsed): DoctoRelacionado[] {
   return extractPagosCompletos(cfdi).flatMap((p) => p.docsRelacionados);
@@ -387,6 +403,8 @@ export function extractPagosCompletos(cfdi: CFDIParsed): PagoREP[] {
       numOperacion: (p['@_NumOperacion'] ?? p.NumOperacion) as string | undefined,
       payerAccount: (p['@_CtaOrdenante'] ?? p.CtaOrdenante) as string | undefined,
       payeeAccount: (p['@_CtaBeneficiario'] ?? p.CtaBeneficiario) as string | undefined,
+      payerBankRfc: (p['@_RfcEmisorCtaOrd'] ?? p.RfcEmisorCtaOrd) as string | undefined,
+      payerBankName: (p['@_NomBancoOrdExt'] ?? p.NomBancoOrdExt) as string | undefined,
       docsRelacionados: docs,
     });
   }

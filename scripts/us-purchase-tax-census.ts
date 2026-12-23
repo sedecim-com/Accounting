@@ -5,6 +5,7 @@ import dotenv from 'dotenv';
 dotenv.config({ quiet: true });
 import { query, enterTenant, closeDatabase } from '../src/database/connection.js';
 import { censusPurchaseTaxHeld, type PurchaseTaxCensus } from '../src/services/accounting/purchase-tax-cost.js';
+import { logOperatorError } from '../src/utils/safe-error-log.js';
 
 // ============================================================
 // Command-line wrapper over services/accounting/purchase-tax-cost
@@ -82,7 +83,7 @@ async function main(): Promise<void> {
 
 main()
   .catch((e) => {
-    console.error(e);
+    logOperatorError(e);
     process.exitCode = 1;
   })
   .finally(async () => {

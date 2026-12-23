@@ -1,14 +1,18 @@
-import { Router, Response } from 'express';
+import { Router, Response, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { boundedString, emailString, uuidString } from '../../../utils/zod-compat.js';
 import { schemaMessage } from '../../../utils/zod-client-errors.js';
 import { query, withTransaction } from '../../../database/connection.js';
 import { requirePermission, requireEntityAccess } from '../middleware/auth.js';
 import { asyncHandler, validateBody, type RouteRequest as Request } from '../middleware/async-handler.js';
-import { AppError, ConflictError, NotFoundError, ValidationError, NotImplementedError } from '../../../utils/errors.js';
+import {
+  AppError, ConflictError, NotFoundError, RequestValidationError, ValidationError, NotImplementedError,
+  type ErrorMessageKey,
+} from '../../../utils/errors.js';
 import { t } from '../../../i18n/index.js';
-import { responseLanguage } from '../middleware/locale.js';
+import { answerUnrequestedIn, responseLanguage } from '../middleware/locale.js';
 import { logger } from '../../../utils/logger.js';
+import { safeErrorLog } from '../../../utils/safe-error-log.js';
 import { attestEntryAsync } from '../../../services/accounting/index.js';
 import { recordCustomerPayment } from '../../../services/payments/payment-service.js';
 import {
@@ -40,6 +44,9 @@ const router = Router();
 const numericLike = z.union([z.string(), z.number()]);
 const invoiceLineSchema = z.object({
   item_id: uuidString().nullable().optional(),
+  // CONTRACT (MNE-001-1210): the lot sold, by its number, when `item_id` is costed by specific
+  // identification. Such a line without it, or `lot` on any other line, answers 422.
+  lot: numericLike.nullable().optional(),
   description: z.string().optional(),
   quantity: numericLike.optional(),
   unit_price: numericLike,
@@ -88,13 +95,44 @@ const sendInvoiceSchema = z.object({
 });
 
 const recordPaymentSchema = z.object({
-  amount: numericLike,
   payment_date: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
-  payment_method: z.string().optional(),
+  payment_method: z.string(),
   bank_account_id: uuidString().optional(),
-  reference: z.string().optional(),
-  notes: z.string().optional(),
-}).passthrough();
+  payment_amount: numericLike,
+  reference_number: z.string().optional(),
+  // CONTRACT (MNE-001-634): the payer's side of the Anexo 24 payment node, the
+  // four options of `receipt record` (#611). No rule here: recordCustomerPayment
+  // refuses them by its own keys, as it does for the CLI.
+  check_number: z.string().optional(),
+  payer_bank: z.string().optional(),
+  payer_account: z.string().optional(),
+  payer_foreign_bank: z.string().optional(),
+  // CONTRACT (MNE-001-634): an unknown key is refused naming it, not dropped:
+  // a misspelled trace field used to answer 201 with the receipt untraced.
+}).strict();
+
+/**
+ * CONTRACT (MNE-001-1187): the three fields this body published and the route
+ * never read, each with the key that says what to send instead. They answered
+ * 201 and were dropped. Refused rather than read as synonyms: `payment_amount`
+ * is required, so `amount` beside it would be a second figure for the same
+ * money, and a receipt stores no note. Asked before the schema, whose own
+ * refusal of an unknown key cannot name the field that is read.
+ */
+const FIELDS_NOT_READ: ReadonlyArray<readonly [string, ErrorMessageKey]> = [
+  ['amount', { key: 'error.VALIDATION_ERROR.invoice_payment.not_read', params: { field: 'amount', read: 'payment_amount' } }],
+  ['reference', { key: 'error.VALIDATION_ERROR.invoice_payment.not_read', params: { field: 'reference', read: 'reference_number' } }],
+  ['notes', { key: 'error.VALIDATION_ERROR.invoice_payment.not_read.notes' }],
+];
+const refuseFieldsNotRead: RequestHandler = (req, res, next) => {
+  const body: unknown = req.body;
+  if (typeof body !== 'object' || body === null) return next();
+  const sent = FIELDS_NOT_READ.filter(([field]) => Object.hasOwn(body, field));
+  if (sent.length === 0) return next();
+  answerUnrequestedIn(res, 'en');
+  next(new RequestValidationError({ kind: 'body' },
+    sent.map(([path, key]) => ({ path, message: t(key.key, key.params ?? {}, 'en'), key }))));
+};
 
 // Required, not optional: a void with no stated reason is the audit-trail gap.
 // Enforcing it is an observable API change -- a body-less POST that used to
@@ -143,8 +181,9 @@ router.get('/', requirePermission('invoices:read'), requireEntityAccess, asyncHa
 }));
 
 // GET /v1/invoices/:id
-router.get('/:id', requirePermission('invoices:read'), asyncHandler(async (req: Request, res: Response) => {
-  const invoice = await getInvoiceById(req.params.id, { includeLines: true });
+// CONTRACT (MNE-001-283): an invoice of the active entity; any other id is a 404.
+router.get('/:id', requirePermission('invoices:read'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
+  const invoice = await getInvoiceById(req.entityId!, req.params.id, { includeLines: true });
   if (!invoice) throw new NotFoundError('Invoice', req.params.id);
   res.json({ data: invoice, meta: meta(req) });
 }));
@@ -164,6 +203,10 @@ router.post('/', declararRiesgoRuta({ riesgo: 'escritura', escribe: "invoices + 
 // here, atomically with the delivery fields. `issueInvoice` owns both halves
 // now — `markSent` is what separates delivering from merely issuing, and the
 // CLI's `invoice issue` passes it as false.
+// CONTRACT (MNE-001-1207): on an entity with inventory items, a line carrying
+// `item_id` also posts its cost of sales (an `invoice_cost` entry) in the same
+// transaction; an `item_id` that is no item of the entity answers 422 and
+// nothing is issued. The response body is unchanged.
 // `irreversible` y no `externo`: el nombre dice enviar, pero lo que hace es
 // EMITIR —la poliza de ingreso postea aqui— y marcar. No sale nada de la casa.
 router.post('/:id/send', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'journal_entries de ingreso y CxC POSTEADOS + invoices.status; NO transmite correo' }), requirePermission('invoices:send'), requireEntityAccess, validateBody(sendInvoiceSchema), asyncHandler(async (req: Request, res: Response) => {
@@ -196,23 +239,7 @@ router.post('/:id/send', declararRiesgoRuta({ riesgo: 'irreversible', escribe: '
 }));
 
 // POST /v1/invoices/:id/payments
-router.post('/:id/payments', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'customer_payments + payment_allocations + invoices.amount_due + journal_entries' }), requirePermission('invoices:create'), requireEntityAccess, validateBody(recordPaymentSchema.extend({
-  // payment_amount y payment_method se habían caído del esquema al extraer
-  // el servicio, y el manejador los seguía leyendo: llegaban sin validar.
-  payment_amount: numericLike,
-  payment_method: z.string(),
-  bank_account_id: uuidString().optional(),
-  reference_number: z.string().optional(),
-  // CONTRACT (MNE-001-634): the payer's side of the Anexo 24 payment node, the
-  // four options of `receipt record` (#611). No rule here: recordCustomerPayment
-  // refuses them by its own keys, as it does for the CLI.
-  check_number: z.string().optional(),
-  payer_bank: z.string().optional(),
-  payer_account: z.string().optional(),
-  payer_foreign_bank: z.string().optional(),
-  // CONTRACT (MNE-001-634): an unknown key is refused naming it, not dropped:
-  // a misspelled trace field used to answer 201 with the receipt untraced.
-}).partial({ amount: true, reference: true }).strict()), asyncHandler(async (req: Request, res: Response) => {
+router.post('/:id/payments', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'customer_payments + payment_allocations + invoices.amount_due + journal_entries' }), requirePermission('invoices:create'), requireEntityAccess, refuseFieldsNotRead, validateBody(recordPaymentSchema), asyncHandler(async (req: Request, res: Response) => {
   const {
     payment_date, payment_amount, payment_method, reference_number, bank_account_id,
     check_number, payer_bank, payer_account, payer_foreign_bank,
@@ -262,11 +289,15 @@ router.post('/:id/payments', declararRiesgoRuta({ riesgo: 'irreversible', escrib
 // CFDI is not recorded cancelled or cash is applied. This route opted out of
 // them until 15 Dec 2026 and reversed income a CFDI in force still supported.
 //
+// CONTRACT (MNE-001-1208, compatible): an invoice whose lines sold an inventory
+// item also has its cost entry reversed, in the same transaction, and answers 409
+// when a credit note already brought back units of it. The body does not change.
+//
 // The reason IS required, and is not cosmetic: voidInvoice persists it in the
 // reversal's description, in the original entry's notes and in the audit
 // record, so it is the only account of WHY revenue was annulled. Same rule as
 // POST /v1/journal-entries/:id/void.
-router.post('/:id/void', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'invoices.status + una poliza de reversa' }), requirePermission('invoices:void'), requireEntityAccess, validateBody(voidInvoiceSchema), asyncHandler(async (req: Request, res: Response) => {
+router.post('/:id/void', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'invoices.status + una poliza de reversa (y la de su costo de ventas, con inventory_movements)' }), requirePermission('invoices:void'), requireEntityAccess, validateBody(voidInvoiceSchema), asyncHandler(async (req: Request, res: Response) => {
   const { reason } = req.body as { reason: string };
   const { invoice, attest } = await voidInvoice(req.params.id, req.user!.user_id, {
     entityId: req.entityId!,
@@ -292,7 +323,7 @@ function stampNotRecorded(invoiceId: string, cfdi: { uuid: string; provider: str
     invoiceId,
     cfdiUuid: cfdi.uuid,
     provider: cfdi.provider,
-    error: cause instanceof Error ? cause.message : 'the write of the UUID touched no row',
+    error: cause instanceof Error ? safeErrorLog(cause).message : 'the write of the UUID touched no row',
   });
   return new AppError(500, 'INVOICE_CFDI_NOT_RECORDED', {
     key: 'ar.invoice.cfdi.stamped_not_recorded',

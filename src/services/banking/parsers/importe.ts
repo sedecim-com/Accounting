@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import type { KeyedText } from '../../../utils/errors.js';
 import type { ResultadoValor, SeparadorDecimal } from './tipos.js';
 
 // ============================================================
@@ -54,7 +55,7 @@ export function analizarImporte(bruto: string, opciones: OpcionesImporte = {}): 
   const { separadorDecimal = 'auto', parentesisNegativo = true, invertirSigno = false } = opciones;
 
   const original = (bruto ?? '').trim();
-  if (original === '') return { ok: false, motivo: 'el importe viene vacío' };
+  if (original === '') return { ok: false, motivo: { key: 'bank.reader.amount.empty' } };
 
   // NFKC unifica el espacio duro y los dígitos de ancho completo que a veces
   // sueltan los exportadores de hoja de cálculo.
@@ -88,23 +89,32 @@ export function analizarImporte(bruto: string, opciones: OpcionesImporte = {}): 
     t = marca[1];
   }
 
-  if (t === '') return { ok: false, motivo: `«${original}» no tiene dígitos` };
+  if (t === '') return { ok: false, motivo: { key: 'bank.reader.amount.no_digits', params: { value: original } } };
   if (/[^0-9.,]/.test(t)) {
-    return { ok: false, motivo: `«${original}» no se lee como importe` };
+    return { ok: false, motivo: { key: 'bank.reader.amount.not_an_amount', params: { value: original } } };
   }
 
   const decidido = decidirSeparadores(t, separadorDecimal);
-  if (!decidido.ok) return { ok: false, motivo: `«${original}»: ${decidido.motivo}` };
+  if (!decidido.ok) {
+    return {
+      ok: false,
+      motivo: {
+        key: 'bank.reader.amount.value_because',
+        params: { value: original },
+        lists: { reason: { join: '', items: [decidido.motivo] } },
+      },
+    };
+  }
 
   const { entero, fraccion } = decidido;
   if (!/^\d*$/.test(entero) || !/^\d*$/.test(fraccion)) {
-    return { ok: false, motivo: `«${original}» no se lee como importe` };
+    return { ok: false, motivo: { key: 'bank.reader.amount.not_an_amount', params: { value: original } } };
   }
   if (entero === '' && fraccion === '') {
-    return { ok: false, motivo: `«${original}» no tiene dígitos` };
+    return { ok: false, motivo: { key: 'bank.reader.amount.no_digits', params: { value: original } } };
   }
 
-  const avisos: string[] = [];
+  const avisos: KeyedText[] = [];
   if (decidido.aviso) avisos.push(decidido.aviso);
 
   const canonico = `${negativo ? '-' : ''}${entero === '' ? '0' : entero}${
@@ -115,13 +125,13 @@ export function analizarImporte(bruto: string, opciones: OpcionesImporte = {}): 
   try {
     valor = new Decimal(canonico);
   } catch {
-    return { ok: false, motivo: `«${original}» no se lee como importe` };
+    return { ok: false, motivo: { key: 'bank.reader.amount.not_an_amount', params: { value: original } } };
   }
-  if (!valor.isFinite()) return { ok: false, motivo: `«${original}» no es un número finito` };
+  if (!valor.isFinite()) return { ok: false, motivo: { key: 'bank.reader.amount.not_finite', params: { value: original } } };
   if (valor.abs().gte(MAXIMO)) {
     return {
       ok: false,
-      motivo: `«${original}» no cabe en DECIMAL(19,4); casi siempre significa que se leyó como importe algo que no lo era`,
+      motivo: { key: 'bank.reader.amount.does_not_fit', params: { value: original } },
     };
   }
 
@@ -131,9 +141,10 @@ export function analizarImporte(bruto: string, opciones: OpcionesImporte = {}): 
   if (valor.isZero()) valor = new Decimal(0);
 
   if (fraccion.length > DECIMALES_COLUMNA) {
-    avisos.push(
-      `«${original}» traía ${fraccion.length} decimales y la columna guarda ${DECIMALES_COLUMNA}: se redondeó.`
-    );
+    avisos.push({
+      key: 'bank.reader.amount.rounded',
+      params: { value: original, decimals: fraccion.length, kept: DECIMALES_COLUMNA },
+    });
   }
 
   // Mínimo dos decimales para que el importe se LEA como dinero, máximo los
@@ -143,7 +154,7 @@ export function analizarImporte(bruto: string, opciones: OpcionesImporte = {}): 
   return {
     ok: true,
     valor: valor.toFixed(decimales),
-    aviso: avisos.length > 0 ? avisos.join(' ') : undefined,
+    ...(avisos.length > 0 ? { avisos } : {}),
   };
 }
 
@@ -170,8 +181,12 @@ export function combinarCargoAbono(
   const c = leerLado(cargo);
   const a = leerLado(abono);
 
-  if (c !== null && !c.ok) return { ok: false, motivo: `cargo: ${c.motivo}` };
-  if (a !== null && !a.ok) return { ok: false, motivo: `abono: ${a.motivo}` };
+  if (c !== null && !c.ok) {
+    return { ok: false, motivo: { key: 'bank.reader.amount.charge', lists: { reason: { join: '', items: [c.motivo] } } } };
+  }
+  if (a !== null && !a.ok) {
+    return { ok: false, motivo: { key: 'bank.reader.amount.credit', lists: { reason: { join: '', items: [a.motivo] } } } };
+  }
 
   const textoCargo = c !== null && c.ok ? c.valor : null;
   const textoAbono = a !== null && a.ok ? a.valor : null;
@@ -184,7 +199,7 @@ export function combinarCargoAbono(
   if (hayCargo && hayAbono) {
     return {
       ok: false,
-      motivo: `cargo «${cargo.trim()}» y abono «${abono.trim()}» vienen los dos con importe; la fila no dice en qué sentido se movió el dinero`,
+      motivo: { key: 'bank.reader.amount.both_sides', params: { charge: cargo.trim(), credit: abono.trim() } },
     };
   }
 
@@ -204,7 +219,7 @@ export function combinarCargoAbono(
   }
 
   if (cargoVal === null && abonoVal === null) {
-    return { ok: false, motivo: 'ni cargo ni abono traen importe' };
+    return { ok: false, motivo: { key: 'bank.reader.amount.neither_side' } };
   }
 
   // Movimiento de cero: existe (una comisión condonada, un ajuste) y no es una
@@ -213,7 +228,7 @@ export function combinarCargoAbono(
   return {
     ok: true,
     valor: aplicar(new Decimal(0), opciones).toFixed(2),
-    aviso: 'la fila trae cargo y abono en cero; se importó como movimiento de 0.00',
+    avisos: [{ key: 'bank.reader.amount.zero_both_sides' }],
   };
 }
 
@@ -228,8 +243,8 @@ function decimalesDe(valor: string): number {
 }
 
 type Separadores =
-  | { ok: true; entero: string; fraccion: string; aviso?: string }
-  | { ok: false; motivo: string };
+  | { ok: true; entero: string; fraccion: string; aviso?: KeyedText }
+  | { ok: false; motivo: KeyedText };
 
 /**
  * Decide cuál de los dos separadores era el decimal y cuál el de miles, y
@@ -245,7 +260,7 @@ function decidirSeparadores(t: string, preferido: SeparadorDecimal): Separadores
   const tienePunto = t.includes('.');
 
   let decimal: '.' | ',' | null = null;
-  let aviso: string | undefined;
+  let aviso: KeyedText | undefined;
 
   if (preferido !== 'auto') {
     const otro = preferido === '.' ? ',' : '.';
@@ -254,7 +269,7 @@ function decidirSeparadores(t: string, preferido: SeparadorDecimal): Separadores
     if (t.includes(preferido) && t.includes(otro) && t.lastIndexOf(otro) > t.lastIndexOf(preferido)) {
       return {
         ok: false,
-        motivo: `el perfil declara «${preferido}» como separador decimal y el importe lo contradice`,
+        motivo: { key: 'bank.reader.amount.separator_contradicted', params: { separator: preferido } },
       };
     }
     decimal = t.includes(preferido) ? preferido : null;
@@ -270,9 +285,7 @@ function decidirSeparadores(t: string, preferido: SeparadorDecimal): Separadores
       decimal = null; // repetido: sólo puede ser separador de miles
     } else if (digitosDetras === 3) {
       decimal = null;
-      aviso =
-        `«${t}» es ambiguo (un solo «${sep}» con tres dígitos detrás): se leyó como separador de ` +
-        'miles. Fija `separadorDecimal` en el perfil para que no se adivine.';
+      aviso = { key: 'bank.reader.amount.ambiguous_separator', params: { value: t, separator: sep } };
     } else {
       decimal = sep;
     }
@@ -295,7 +308,7 @@ function decidirSeparadores(t: string, preferido: SeparadorDecimal): Separadores
     if (grupos[0].length < 1 || grupos[0].length > 3 || grupos.slice(1).some((g) => g.length !== 3)) {
       return {
         ok: false,
-        motivo: `la agrupación de miles no cuadra («${entero}»); el separador decidido no era el correcto`,
+        motivo: { key: 'bank.reader.amount.grouping', params: { value: entero } },
       };
     }
     entero = grupos.join('');

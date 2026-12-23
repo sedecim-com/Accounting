@@ -11,12 +11,12 @@ import { Readable } from 'node:stream';
 // machine formats of `entity show` keep their English. The English was compared by a dump.
 
 const CTX = { tenantId: 't1', entityId: 'e1', entityName: 'Entidad Sintetica SA', taxId: 'ESI010101AA1', country: 'MX', currency: 'MXN', accountingStandard: 'mx_nif' };
-vi.mock('../../src/ai/context.js', () => ({ bootstrapTenant: vi.fn(), resolveEntity: vi.fn(async () => CTX), listEntities: vi.fn(async () => []), inquilinoDeLaSesion: vi.fn(() => ({ tenantId: 't1' })) }));
+vi.mock('../../src/ai/context.js', () => ({ bootstrapTenant: vi.fn(), resolveEntity: vi.fn(async () => CTX), listEntities: vi.fn(async () => []), resolveArchivedEntity: vi.fn(), inquilinoDeLaSesion: vi.fn(() => ({ tenantId: 't1' })) }));
 vi.mock('../../src/ai/draft-service.js', () => ({ resolveReviewer: vi.fn(async () => ({ email: 'ana@example.com', userId: 'u1' })) }));
 vi.mock('../../src/services/policy/today.js', () => ({ zoneFor: vi.fn(async () => 'America/Mexico_City') }));
 vi.mock('../../src/ai/memory-service.js', () => ({ listMemory: vi.fn(), memoryStats: vi.fn(), correctMemory: vi.fn(), retireMemory: vi.fn(), restoreMemory: vi.fn(), teachMemory: vi.fn(), detectMemoryConflicts: vi.fn(), digestCoverage: vi.fn() }));
 vi.mock('../../src/cli/kernel/entity-context.js', async (o) => ({ ...(await o<Record<string, unknown>>()), resolveActiveEntity: vi.fn(), useEntity: vi.fn() }));
-vi.mock('../../src/services/entity/entity-service.js', async (o) => ({ ...(await o<Record<string, unknown>>()), createEntity: vi.fn(), archiveEntity: vi.fn(), getEntityTaxProfile: vi.fn(), updateEntityTaxProfile: vi.fn() }));
+vi.mock('../../src/services/entity/entity-service.js', async (o) => ({ ...(await o<Record<string, unknown>>()), createEntity: vi.fn(), archiveEntity: vi.fn(), restoreEntity: vi.fn(), getEntityTaxProfile: vi.fn(), updateEntityTaxProfile: vi.fn() }));
 vi.mock('../../src/services/payroll/mx/minimum-wage-zone.js', async (o) => ({ ...(await o<Record<string, unknown>>()), minimumWageZoneOf: vi.fn(), setEntityMinimumWageZone: vi.fn() }));
 vi.mock('../../src/services/user/user-service.js', () => ({ listUsers: vi.fn(), createUser: vi.fn(), archiveUser: vi.fn(), resolveUserTenant: vi.fn(async () => 't1') }));
 vi.mock('../../src/services/tenant/tenant-service.js', () => ({ listTenants: vi.fn(async () => []), createTenant: vi.fn() }));
@@ -33,6 +33,8 @@ import { registerTenantCommand } from '../../src/cli/tenant-command.js';
 import { resetDeclarations } from '../../src/cli/kernel/risk.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
 import { englishUserStrings } from '../../scripts/language/lanes/cli-strings.js';
+import { DEFAULT_LOCALE } from '../../src/i18n/locale.js';
+import * as ctxModule from '../../src/ai/context.js';
 import * as mem from '../../src/ai/memory-service.js';
 import * as ec from '../../src/cli/kernel/entity-context.js';
 import * as ent from '../../src/services/entity/entity-service.js';
@@ -153,9 +155,49 @@ describe('under es-MX, entity, user and tenant speak Spanish', () => {
     const archive = await es('entity', 'archive', 'e1', '--reason', 'baja');
     expect(archive).toContain('era la entidad fijada; se quitó la fijación');
     expect(archive).toContain('✔ Se archivó Entidad Sintetica SA.');
+    expect(m(ent.archiveEntity)).toHaveBeenLastCalledWith('e1', 't1', { userId: 'u1', tenantId: 't1', reason: 'baja' });
+    m(ctxModule.resolveArchivedEntity).mockResolvedValue(CTX);
+    m(ent.restoreEntity).mockResolvedValue({ name: 'Entidad Sintetica SA' });
+    expect(await es('entity', 'restaurar', 'e1', '--reason', 'alta')).toContain('✔ Entidad Sintetica SA está activa de nuevo.');
+    expect(m(ent.restoreEntity)).toHaveBeenLastCalledWith('e1', 't1', { userId: 'u1', tenantId: 't1', reason: 'alta' });
     ec.writeState({ entityId: 'e1', entityName: 'Entidad Sintetica SA' }, HOME);
     expect(await es('entity', 'unset')).toContain('✔ Se quitó la fijación de Entidad Sintetica SA.');
     expect(await es('entity', 'unset')).toContain('No había entidad fijada.');
+  });
+
+  it('entity create caches the only entity for the next run, archive forgets it, and use says when the language changes', async () => {
+    const created = { id: 'e9', name: 'X', incorporation_country: 'US', language: null };
+    ec.clearActiveEntity(HOME);
+    ec.followEntityLanguage(() => undefined);
+    try {
+      m(ctxModule.listEntities).mockResolvedValue([created]);
+      m(ent.createEntity).mockResolvedValue({ entityId: 'e9', tenantId: 't9', name: 'X', taxId: '12-3456789', country: 'US', currency: 'USD', attributedToSystem: false, warnings: [],
+        accounting: { cuentasBaseCreadas: [], accountsCreated: [], nomina: { bucketsMapped: [], bucketsUnmappable: [] } } });
+      await es('entity', 'create', 'X', '--tax-id', '12-3456789', '--country', 'USA');
+      expect(ec.cachedEntityLocale(HOME)).toEqual({ tag: 'en-US', label: 'X' });
+
+      m(ec.resolveActiveEntity).mockResolvedValue({ ctx: { ...CTX, entityId: 'e9' }, source: 'flag' });
+      m(ent.archiveEntity).mockResolvedValue({ name: 'X' });
+      expect(await es('entity', 'archive', 'e9', '--reason', 'baja')).not.toContain('fijación');
+      expect(ec.cachedEntityLocale(HOME)).toBeNull();
+
+      vi.stubEnv('MNEMOSINE_LOCALE', '');
+      vi.stubEnv('MNEMOSINE_LANG', '');
+      const other = DEFAULT_LOCALE === 'es-MX' ? 'en-US' : 'es-MX';
+      m(ec.useEntity).mockImplementation(async () => {
+        ec.writeState({ entityId: 'e1', entityName: 'X', entityLanguage: { entityId: 'e1', entityName: 'X', tag: other } }, HOME);
+        return { ctx: CTX, file: '/x/state.json' };
+      });
+      const name = other === 'en-US' ? 'inglés' : 'español';
+      expect(await es('entity', 'use', 'e1')).toContain(
+        `los siguientes comandos saldrán en ${name} (${other}), el idioma de esta entidad; para fijar un solo idioma con todas: mnemosine lang ${DEFAULT_LOCALE}`
+      );
+    } finally {
+      vi.unstubAllEnvs();
+      ec.followEntityLanguage(null);
+      ec.clearActiveEntity(HOME);
+      m(ctxModule.listEntities).mockResolvedValue([]);
+    }
   });
 
   it('user and tenant: the password refusals, the lifecycle refusal, the labels', async () => {
@@ -216,6 +258,9 @@ describe('under es-MX, skills and approvals speak Spanish', () => {
     expect(grant).toContain('Política de aprobación concedida: ap-1 (draft, always)');
     expect(grant).toContain('patrón: {"max_amount":"5000"}');
     expect(grant).toContain("Aviso: una política 'always' sigue activa hasta que se revoca. Lo que puede autorizar tiene un tope de 5,000 que fija el piso (FLOOR_MAX_AUTO_POST = 50,000); nada puede subir ese límite.");
+    // MNE-001-1018: a draft-scope grant says what it never covers.
+    expect(grant).toContain('Ninguna política cubre un borrador que producen los motores de Mnemosine (cierre del ejercicio, correcciones, corridas de nómina, saldos iniciales...): sólo una persona lo aprueba en mnemosine review.');
+    expect(await es('approvals', 'grant', '--scope', 'external_op', '--mode', 'once', '--provider', 'pac')).not.toContain('Ninguna política cubre');
     expect(await es('approvals', 'revoke', 'ap-1')).toContain('Política de aprobación ap-1 revocada.');
   });
 });

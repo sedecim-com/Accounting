@@ -31,7 +31,8 @@
 // más a una que no las usa se manifiesta como cuatro renglones en cero.
 // ============================================================
 
-import type { Locale } from '../../i18n/locale.js';
+import type { EntityLocale } from '../../i18n/locale.js';
+import { LOCALES, normalizeLocale, type Locale } from '../../utils/locale-tags.js';
 import { AccountingError, ValidationError } from '../../utils/errors.js';
 
 /** Autoridad fiscal que gobierna a la entidad. El producto arranca con dos. */
@@ -400,13 +401,9 @@ export function sqlSatTaxpayer(alias: string): string {
 //
 // MNE-001-177 (issue #159). `statutoryLanguage` is the BCP 47 tag of the
 // language a fiscal authority's statutory names (its chart of accounts) are
-// written in. It is not the viewer's UI language, which stays per user.
-//
-// The table has no reader yet: the first one arrives with MNE-001-178, when
-// the chart seed renders its names. Which language a given entity gets is
-// deliberately not decided here: for an entity whose fiscal authority and
-// books point to different countries the owner has not chosen between the
-// two, and that rule is settled together with its first reader.
+// written in. Its reader is `entityLocaleOf`, below: the default of an entity
+// nobody configured. It is not the viewer's language, which each person
+// chooses, nor what goes to the SAT, which is Spanish whatever this says.
 // ============================================================
 
 /** A statutory language is one of the product's locales (owner decision D12). */
@@ -450,6 +447,61 @@ export const JURISDICTIONS: Readonly<Record<JurisdictionCode, JurisdictionPackag
     fiscalYear: Object.freeze({ fixedStart: null, adjustmentPeriod: true }),
   }),
 });
+
+/**
+ * What `entityLocaleOf` reads of the entity, in the two shapes the code holds
+ * it: a row of `legal_entities`, or the session's `AgentContext`. A row must
+ * bring `language`: a query that left the column out would answer «nobody
+ * configured one» for an entity somebody did configure.
+ */
+export type EntityWithLanguage =
+  | (EntityWithJurisdiction & { readonly language: string | null })
+  | { readonly country: string | null; readonly language?: string | null };
+
+export interface EntityLanguage {
+  readonly tag: Locale;
+  /** `configured`: somebody set it on the entity. `jurisdiction`: nobody did. */
+  readonly source: 'configured' | 'jurisdiction';
+}
+
+/**
+ * THE language of an entity (#651, MNE-001-467), and the only place that
+ * decides it: the default its users read, and the language its stored text is
+ * written in. The configured one, else its FISCAL AUTHORITY's, never the
+ * books' (the owner's rule of 16 Nov 2026): a US company with NIF books reads
+ * English, and one of a country this product does not model reads Spanish.
+ *
+ * Pure and synchronous: the caller brings the entity already read. It is not
+ * the language of what goes to the SAT, which stays Spanish whatever this says.
+ */
+export function entityLocaleOf(
+  e: EntityWithLanguage,
+  options: { onWarning?: (message: string) => void } = {}
+): EntityLanguage {
+  const configured = normalizeLocale(e.language);
+  if (configured !== null) return { tag: configured, source: 'configured' };
+  if (e.language !== null && e.language !== undefined) {
+    // Only a write outside the service gets here: presentation is not a reason to fail.
+    (options.onWarning ?? console.warn)(
+      `[mnemosine] the entity's stored language "${e.language}" is not supported (use ${LOCALES.join('|')}); ` +
+        `reading its jurisdiction's.`
+    );
+  }
+  const country = 'country' in e ? e.country : e.incorporation_country;
+  return { tag: JURISDICTIONS[jurisdictionOf({ incorporation_country: country }).fiscal].statutoryLanguage, source: 'jurisdiction' };
+}
+
+/**
+ * The entity as rung 4 of `describeLocale` (#655): its language and the name
+ * the decision is shown with.
+ */
+export function entityRungOf(ctx: {
+  readonly entityName: string;
+  readonly country: string | null;
+  readonly language?: string | null;
+}): EntityLocale {
+  return { tag: entityLocaleOf(ctx).tag, label: ctx.entityName };
+}
 
 /**
  * The first month of an entity's fiscal year, judged by its fiscal authority.

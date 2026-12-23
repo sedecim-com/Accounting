@@ -52,7 +52,7 @@ function books(l: Ledger): void {
     if (/AS total_entries/.test(sql)) return { rows: /AND je\.id = ANY/.test(sql) ? (l.nets ?? []) : (l.manual ?? []) };
     if (/FROM users/.test(sql)) return { rows: [{ id: 'u-1', email: 'ana@example.test' }] };
     if (/source_type = 'opening_balance'/.test(sql)) return { rows: [{ id: 'je-open' }] };
-    if (/SUM\(b\.amount_due\)/.test(sql)) {
+    if (/SUM\(d\.amount_due\)/.test(sql)) {
       return { rows: [{ currency: 'MXN', functional: true, foreign: '1250.0000', book: '1250.0000' }] };
     }
     if (/fecha_asiento/.test(sql)) return { rows: l.bills ?? [] };
@@ -122,7 +122,7 @@ describe('apReconcile reads the ledger through report-service (MNE-001-435)', ()
       ['asiento-manual', 'PD-0002', '2026-03-20', '-750.00'],
       ['asiento-manual', 'PD-0001', '2026-03-10', '200.00'],
       ['asiento-sin-gasto', 'B-3', '2026-03-05', '-300.00'],
-      ['residuo', 'sin explicar', null, '1100.00'],
+      ['residuo', 'unexplained', null, '1100.00'],
     ]);
     expect(r.explicado).toBe('-850.00');
     expect(r.sinExplicar).toBe('1100.00');
@@ -163,5 +163,41 @@ describe('apReconcile reads the ledger through report-service (MNE-001-435)', ()
     expect(r.partidas).toEqual([]);
     expect(queryEntryMovementsOnAccount).toHaveBeenCalledTimes(1);
     expect(mockQuery.mock.calls.some(([s]) => /FROM users/.test(flat(s)))).toBe(false);
+  });
+});
+
+describe('apReconcile at a stated date reads what each bill owed that day (MNE-001-650)', () => {
+  const statementsOver = (re: RegExp) =>
+    (mockQuery.mock.calls as Array<[string, unknown[] | undefined]>)
+      .filter(([s]) => re.test(flat(s)))
+      .map(([s, params]) => ({ sql: flat(s), params }));
+
+  it('with a date, the three probes bind the dated balance, the never-payable statuses and the void-after predicate', async () => {
+    books({ balance: '-1250.0000' });
+
+    const r = await apReconcile(ENTITY, { asOf: '2026-03-31' });
+
+    expect(r.balance_basis).toBe('as_of_date');
+    const probes = statementsOver(/FROM bills b/);
+    expect(probes).toHaveLength(3);
+    for (const { sql, params } of probes) {
+      expect(sql).toContain('CROSS JOIN LATERAL (SELECT (CASE WHEN b.status = \'paid\'');
+      expect(sql).toMatch(/COALESCE\(pa\.applied_on, p\.payment_date\) <= \$3::date/);
+      expect(sql).toMatch(/b\.status <> ALL\(\$2::text\[\]\) OR \(b\.status = 'void' AND \(SELECT rev\.entry_date/);
+      expect(params?.[1]).toEqual(['draft', 'pending_approval', 'void', 'cancelled']);
+      expect(params?.[2]).toBe('2026-03-31');
+    }
+  });
+
+  it('without a date, it is today and the maintained balances, as before', async () => {
+    books({ balance: '-1250.0000' });
+
+    const r = await apReconcile(ENTITY);
+
+    expect(r.balance_basis).toBe('current');
+    for (const { sql, params } of statementsOver(/FROM bills b/)) {
+      expect(sql).toContain('CROSS JOIN LATERAL (SELECT b.amount_due AS amount_due OFFSET 0) d');
+      expect(params?.[1]).toEqual(['approved', 'posted', 'partially_paid']);
+    }
   });
 });

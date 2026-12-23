@@ -24,6 +24,11 @@ vi.mock('../../../src/services/integrations/mexico/pac/pac-router.js', () => ({
   pacRouter: { stamp: vi.fn() },
 }));
 
+// The UMA the stamp reads to cap SalarioBaseCotApor at 25 UMA (MNE-001-1217): 117.31, in force from 1 February 2026.
+vi.mock('../../../src/services/payroll/tax-engine/tax-tables.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/services/payroll/tax-engine/tax-tables.js')>()),
+  getTaxParameters: vi.fn(async () => ({ uma_daily: 117.31 })),
+}));
 import { generateAndStampCfdiNomina } from '../../../src/services/payroll/mx/cfdi-nomina-generator.js';
 import { query } from '../../../src/database/connection.js';
 import { pacRouter } from '../../../src/services/integrations/mexico/pac/pac-router.js';
@@ -35,7 +40,7 @@ const mockStamp = pacRouter.stamp as unknown as Mock;
 
 const PARTIES = {
   entity_tax_id: 'EKU9003173C9', entity_name: 'ESCUELA KEMPER URGATE',
-  entity_tax_regime: '601', entity_postal_code: '42501', entity_imss_registration: 'B5510768108',
+  entity_tax_regime: '601', entity_postal_code: '42501', entity_imss_registration: 'B5510768100',
   emp_first: 'INGRID', emp_last: 'XODAR JIMENEZ', emp_second_last: null,
   emp_rfc: 'XOJI740919U48', emp_curp: 'XOJI740919MQTDMN01', emp_nss: '12345678901', emp_sbc: '400.0000', emp_postal_code: '76028',
   emp_work_state: 'QUE',
@@ -108,7 +113,7 @@ describe('MNE-001-278 · the issuer and the receiver of the payroll CFDI', () =>
       Rfc: 'XOJI740919U48', Nombre: 'INGRID XODAR JIMENEZ', DomicilioFiscalReceptor: '76028',
       RegimenFiscalReceptor: '605', UsoCFDI: 'CN01',
     });
-    expect(attrs(doc, 'nomina12:Emisor')).toEqual({ RegistroPatronal: 'B5510768108' });
+    expect(attrs(doc, 'nomina12:Emisor')).toEqual({ RegistroPatronal: 'B5510768100' });
     const receiver = attrs(doc, 'nomina12:Receptor');
     expect(receiver.Curp).toBe('XOJI740919MQTDMN01');
     expect(receiver.NumSeguridadSocial).toBe('12345678901');
@@ -120,8 +125,8 @@ describe('MNE-001-278 · the issuer and the receiver of the payroll CFDI', () =>
   });
 
   it('a registration stored with surrounding blanks is written trimmed', async () => {
-    const doc = await stamp({ entity_imss_registration: ' B5510768108 ' });
-    expect(attrs(doc, 'nomina12:Emisor').RegistroPatronal).toBe('B5510768108');
+    const doc = await stamp({ entity_imss_registration: ' B5510768100 ' });
+    expect(attrs(doc, 'nomina12:Emisor').RegistroPatronal).toBe('B5510768100');
   });
 
   const ONE_MISSING: Array<[string, Record<string, string | null>, string, RegExp, RegExp]> = [

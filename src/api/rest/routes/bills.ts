@@ -46,6 +46,10 @@ const numericLike = z.union([z.string(), z.number()]);
 const billLineSchema = z.object({
   account_id: uuidString(),
   item_id: uuidString().nullable().optional(),
+  // CONTRACT (MNE-001-1213): the id of the line of another bill whose goods this cost
+  // belongs to (freight, duties). Approval adds it to their receipt and makes none; 422
+  // when that line has no receipt standing, or with item_id.
+  landed_bill_line_id: uuidString().nullable().optional(),
   description: z.string().nullable().optional(),
   quantity: numericLike.optional(),
   unit_price: numericLike,
@@ -141,8 +145,9 @@ router.get('/', requirePermission('bills:read'), requireEntityAccess, asyncHandl
 }));
 
 // GET /v1/bills/:id
-router.get('/:id', requirePermission('bills:read'), asyncHandler(async (req: Request, res: Response) => {
-  const bill = await getBillById(req.params.id, { includeLines: true });
+// CONTRACT (MNE-001-283): a bill of the active entity; any other id is a 404.
+router.get('/:id', requirePermission('bills:read'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
+  const bill = await getBillById(req.entityId!, req.params.id, { includeLines: true });
   if (!bill) throw new NotFoundError('Bill', req.params.id);
 
   res.json({ data: bill, meta: meta(req) });

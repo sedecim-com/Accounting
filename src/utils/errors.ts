@@ -17,10 +17,11 @@ export interface ErrorMessageKey {
  * A keyed message some of whose parameters are lists of keyed items
  * (MNE-001-726, the refusals of the DIOT batch file): each item renders in the
  * language of its frame, and the items join with `join`. A param is a flat
- * string, so a list that must follow the reader's language cannot be one.
+ * string, so a list that must follow the reader's language cannot be one. An
+ * item with no key is prose, and reads as it was written (MNE-001-796).
  */
 export interface KeyedText extends ErrorMessageKey {
-  readonly lists?: Readonly<Record<string, { readonly join: string; readonly items: readonly KeyedText[] }>>;
+  readonly lists?: Readonly<Record<string, { readonly join: string; readonly items: ReadonlyArray<string | KeyedText> }>>;
 }
 
 /** The params of `text` with each of its lists rendered in `language`. */
@@ -28,7 +29,9 @@ function paramsIn(text: KeyedText, language: Language | undefined): MessageParam
   if (text.lists === undefined) return text.params ?? {};
   const params: Record<string, string | number> = { ...text.params };
   for (const [name, list] of Object.entries(text.lists)) {
-    params[name] = list.items.map((item) => t(item.key, paramsIn(item, language), language)).join(list.join);
+    params[name] = list.items
+      .map((item) => (typeof item === 'string' ? item : t(item.key, paramsIn(item, language), language)))
+      .join(list.join);
   }
   return params;
 }
@@ -79,6 +82,18 @@ export class AppError extends Error {
       ? t(this.messageKey.key, paramsIn(this.messageKey, language), language)
       : this.message;
   }
+}
+
+/**
+ * MNE-001-846 · What went wrong, to travel inside another text: the key of an
+ * error written by key, or the message of one that is not. Render it with
+ * `textIn`, or put it in a frame's `lists`, so the reason and its frame read
+ * in one language. Not for a `RequestValidationError`, whose issues render
+ * only through `localized()`.
+ */
+export function reasonOf(err: unknown): string | KeyedText {
+  if (err instanceof AppError && err.messageKey !== undefined) return err.messageKey;
+  return err instanceof Error ? err.message : String(err);
 }
 
 export class ValidationError extends AppError {
@@ -189,7 +204,7 @@ export class NotFoundError extends AppError {
 }
 
 export class ConflictError extends AppError {
-  constructor(message: string | ErrorMessageKey) {
+  constructor(message: string | KeyedText) {
     super(409, 'RESOURCE_ALREADY_EXISTS', message);
     this.name = 'ConflictError';
   }
@@ -279,7 +294,7 @@ export class ExternalRejectedError extends AppError {
 }
 
 export class AccountingError extends AppError {
-  constructor(code: string, message: string | ErrorMessageKey, details?: Record<string, unknown>) {
+  constructor(code: string, message: string | KeyedText, details?: Record<string, unknown>) {
     super(422, code, message, undefined, details);
     this.name = 'AccountingError';
   }

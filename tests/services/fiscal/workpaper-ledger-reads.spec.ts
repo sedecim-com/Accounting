@@ -22,6 +22,7 @@ vi.mock('../../../src/services/reporting/report-service.js', async (importOrigin
     queryEntriesMovingAccounts: vi.fn(real.queryEntriesMovingAccounts),
     queryEntriesNetOnAccounts: vi.fn(real.queryEntriesNetOnAccounts),
     queryWithholdingNetByEntry: vi.fn(real.queryWithholdingNetByEntry),
+    queryTreatedAdvanceNetByEntry: vi.fn(real.queryTreatedAdvanceNetByEntry),
     queryTrialBalanceRows: vi.fn(),
   };
 });
@@ -40,6 +41,7 @@ import {
   queryEntriesMovingAccounts,
   queryEntriesNetOnAccounts,
   queryTrialBalanceRows,
+  queryTreatedAdvanceNetByEntry,
   queryWithholdingNetByEntry,
 } from '../../../src/services/reporting/report-service.js';
 import { getPolicy } from '../../../src/services/policy/policy-service.js';
@@ -56,6 +58,7 @@ const pool = query as unknown as Mock;
 const moving = queryEntriesMovingAccounts as unknown as Mock;
 const byIds = queryEntriesNetOnAccounts as unknown as Mock;
 const withheld = queryWithholdingNetByEntry as unknown as Mock;
+const treated = queryTreatedAdvanceNetByEntry as unknown as Mock;
 
 /** A client that answers each statement by the first words that tell it apart, and nothing else. */
 function clientAnswering(answers: Array<[RegExp, unknown[]]>) {
@@ -77,6 +80,7 @@ beforeEach(() => {
   moving.mockClear();
   byIds.mockClear();
   withheld.mockClear();
+  treated.mockClear();
 });
 
 describe('entriesMoving — the entries that move a line\'s accounts in the month', () => {
@@ -149,7 +153,9 @@ describe('the provisional ISR\'s withholding — read per entry through report-s
     (getPolicy as unknown as Mock).mockImplementation(async (_ctx: unknown, key: string) =>
       key === 'provisional_isr_sales_returns'
         ? { value: 'deduction', defined: true }
-        : { value: 'cada_renglon', defined: true });
+        : key === 'provisional_isr_customer_advances'
+          ? { value: 'add', defined: false }
+          : { value: 'cada_renglon', defined: true });
     (incomeTaxInputForPayment as unknown as Mock).mockResolvedValue(null);
     (corporateIncomeTaxRateAt as unknown as Mock).mockResolvedValue({
       value: '0.3000', effectiveFrom: '2014-01-01', sourceUrl: 'https://example.invalid/lisr-9',
@@ -174,6 +180,57 @@ describe('the provisional ISR\'s withholding — read per entry through report-s
     expect(wp.withholdingAccounts).toEqual([{ code: '1145', amount: '123.4500' }]);
     expect([...wp.withholdingEntryIds].sort()).toEqual(['je-aug', 'je-jun', 'je-may']);
     expect(withheld.mock.calls).toEqual([[ENTITY, ['acc-1145'], '2026-01-01', '2026-08-31', client]]);
+    expect(pool).not.toHaveBeenCalled();
+  });
+});
+
+describe('the provisional ISR\'s customer advances — read per entry through report-service (MNE-001-914)', () => {
+  // By hand: sales 800,000.00 on 4100; 2150 credited 111,600.00 in the year:
+  // 100,000.00 by the receipt of an advance recorded at 16 % (entry je-adv),
+  // 11,600.00 by cash on account with no treatment. Under `add` the nominal
+  // income is 800,000.00 + 100,000.00 = 900,000.00, and 11,600.00 is warned.
+  const tb = (id: string, code: string, type: string, credit: string) => ({
+    account_id: id, account_code: code, account_name: code, account_type: type,
+    debit_total: '0', credit_total: credit, ending_balance: credit,
+  });
+
+  it('adds the treated receipts\' net, warns the rest, and reads it on the builder\'s own client', async () => {
+    (getPolicy as unknown as Mock).mockImplementation(async (_ctx: unknown, key: string) =>
+      key === 'provisional_isr_sales_returns'
+        ? { value: 'deduction', defined: true }
+        : key === 'provisional_isr_customer_advances'
+          ? { value: 'add', defined: false }
+          : { value: 'cada_renglon', defined: true });
+    (incomeTaxInputForPayment as unknown as Mock).mockResolvedValue(null);
+    (corporateIncomeTaxRateAt as unknown as Mock).mockResolvedValue({
+      value: '0.3000', effectiveFrom: '2014-01-01', sourceUrl: 'https://example.invalid/lisr-9',
+    });
+    (queryTrialBalanceRows as unknown as Mock).mockResolvedValue([
+      tb('acc-4100', '4100', 'revenue', '800000.0000'),
+      tb('acc-2150', '2150', 'liability', '111600.0000'),
+    ]);
+    const client = clientAnswering([
+      [/FROM legal_entities/, [{ tax_regime: '601' }]],
+      [/FROM legal_parameters/, [{ value: '1.0000', unit: 'factor', effectiveFrom: '2014-01-01', sourceUrl: 'https://example.invalid/lisr' }]],
+      [/FROM account_roles/, [{ account_id: 'acc-2150', role: 'anticipo_clientes' }]],
+      [/advance_factor_type IS NOT NULL/, [{ account_id: 'acc-2150', entry_id: 'je-adv', net: '100000.0000', credit: '100000.0000' }]],
+      [/customer_credit_transfer/, []],
+      [/JOIN fixed_assets fa/, []],
+    ]);
+
+    const wp = await buildProvisionalIncomeTaxWorkpaper({
+      tenantId: TENANT, entityId: ENTITY, year: 2026, month: 3, client: client as never,
+    });
+
+    expect(wp.figures.nominalIncome).toBe('900000.0000');
+    expect(wp.customerAdvances).toMatchObject({
+      value: 'add', accounts: [{ code: '2150', amount: '100000.0000' }], accountIds: ['acc-2150'], entryIds: ['je-adv'],
+    });
+    expect(wp.advancesCollected).toEqual([{ code: '2150', amount: '11600.0000' }]);
+    expect(treated.mock.calls).toEqual([[
+      ENTITY, ['acc-2150'], ['customer_payment', 'customer_cheque_cashing', 'receipt_application', 'receipt_unapplication'],
+      '2026-01-01', '2026-03-31', client,
+    ]]);
     expect(pool).not.toHaveBeenCalled();
   });
 });

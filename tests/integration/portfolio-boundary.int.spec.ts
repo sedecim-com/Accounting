@@ -148,7 +148,7 @@ function tokenFor(
 ): string {
   return jwt.sign(
     {
-      user_id: a.userId,
+      user_id: tenantId === foreign.tenantId ? foreign.userId : a.userId,
       tenant_id: tenantId,
       email: 'reader@example.test',
       roles: ['viewer'],

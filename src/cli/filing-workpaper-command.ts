@@ -109,6 +109,8 @@ export function workpaperRows(wp: FilingWorkpaper, cap?: number): Row[] {
       line: `${s.form}.${l.key}`,
       cents: l.cents,
       whole: l.whole,
+      // Its own column only when a line at 8 % is under a border region (MNE-001-1201).
+      ...(s.lines.some((x) => x.region) ? { region: l.region ?? '' } : {}),
       source:
         l.source.kind === 'accounts' ? l.source.accounts.join('+')
         : l.source.kind === 'documents' ? `documents(${l.source.accounts.join('+')})`

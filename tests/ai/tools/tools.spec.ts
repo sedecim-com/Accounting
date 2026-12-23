@@ -448,11 +448,26 @@ describe('get_aged_payables', () => {
     mockQuery.mockResolvedValue({ rows: [] });
     const dated = parseResultado((await getTool('get_aged_payables').run({ as_of_date: '2026-06-21' })) as string) as { balance_basis: string };
     expect(dated.balance_basis).toBe('as_of_date');
-    expect(String(mockQuery.mock.calls.at(-1)![0])).toContain('b.bill_date <= $2::date');
+    expect(String(mockQuery.mock.calls.at(-2)![0])).toContain('b.bill_date <= $2::date');
 
     const current = parseResultado((await getTool('get_aged_payables').run({})) as string) as { balance_basis: string };
     expect(current.balance_basis).toBe('current');
-    expect(String(mockQuery.mock.calls.at(-1)![0])).toContain('AND b.amount_due > 0');
+    expect(String(mockQuery.mock.calls.at(-2)![0])).toContain('AND b.amount_due > 0');
+    expect(current).not.toHaveProperty('vendor_credits');
+  });
+
+  // MNE-001-898: the second statement reads what a vendor owes the entity; it is told beside the total, never off it.
+  it('a balance in the entity\'s favour is told apart from what is owed', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({
+      rows: [{
+        vendor_name: 'Servicios', credit_number: 'VCR-2026-00001', credit_date: '2026-09-10', credit_note_uuid: 'u', bill_number: 'BILL-1',
+        currency_code: 'MXN', amount: '116.0000', amount_left: '58.0000',
+      }],
+    });
+    const seen = parseResultado((await getTool('get_aged_payables').run({ as_of_date: '2026-10-31' })) as string) as Record<string, unknown>;
+    expect(seen).toMatchObject({
+      total_due: '0.00', total_vendor_credits: '58.00', vendor_credits: [{ credit_number: 'VCR-2026-00001', amount: '116.00', amount_left: '58.00' }],
+    });
   });
 });
 

@@ -165,6 +165,13 @@ export MIGRATION_DATABASE_URL=postgresql://mnemosine_owner:...@localhost:5432/mn
 npm run migrate
 ```
 
+**Si el error es «must be owner of function …».** La base se migró primero con otro
+rol (el administrador, casi siempre) y sus funciones siguen siendo suyas:
+Postgres sólo deja borrar o sustituir una función a su dueño. Vuelve a correr
+`scripts/provision-roles.sql`, que las pasa a `mnemosine_owner`, con las mismas
+contraseñas que ya tienes en `.env`, porque el guion las fija; después,
+`npm run migrate`. La migración que falló no dejó nada a medias.
+
 **Si el error es «números de migración duplicados».** No es un bug: es la guarda
 `assertNumeracionUnica`, que rechaza cualquier prefijo repetido y te dice cuál es
 el siguiente número libre. Hay cuatro duplicados históricos tolerados —012, 014,
@@ -319,7 +326,9 @@ de defecto llega a producción.
 [`src/config/index.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/config/index.ts)
 comprueba dos valores. Un `JWT_SECRET` que está **en este repositorio** no es un
 secreto débil: es un secreto **publicado**, y quien tenga una copia del código
-puede firmar un token para cualquier inquilino y cualquier rol. Y una
+puede firmar un token para cualquier inquilino y cualquier rol. Uno de menos de 32
+caracteres tampoco pasa: `openssl rand -base64 48` da uno, y cambiarlo sólo termina
+los tokens locales ya emitidos. Y una
 `ENCRYPTION_KEY` de 32 bytes de ceros significa que las cuentas bancarias, las
 CLABE y las credenciales fiscales están guardadas en algo que parece cifrado y no
 lo es.

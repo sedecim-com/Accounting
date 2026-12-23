@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 // MNE-001-769 (#1308) · What the Anexo 20 says of the time and zone of a CFDI's
 // Fecha enters the corpus from the SAT documents, with the day they were read,
-// so that MNE-001-768 can say whether the income CFDI complies without anyone
-// quoting it from memory.
+// without anyone quoting it from memory. MNE-001-768 wrote what the two CFDIs do
+// with it and the time-zone law it read.
 
 const docs = path.resolve(__dirname, '../../src/ai/docs');
 
@@ -49,9 +49,16 @@ describe('the Fecha of a CFDI in the corpus (MNE-001-769)', () => {
     }
   });
 
-  it('says what the income CFDI does today and leaves the verdict to MNE-001-768', () => {
+  it('says that both CFDIs follow it since MNE-001-768, with no zone given in silence', () => {
     const s = section();
-    expect(s).toMatch(/America\/Mexico_City/);
-    expect(s).toMatch(/MNE-001-768/);
+    expect(s).toContain('src/services/sat/cfdi40/place-of-issue-clock.ts');
+    expect(s).toMatch(/Both CFDIs it writes, the income one and the payroll one/);
+    expect(s).toMatch(/never takes another zone in silence/);
+  });
+
+  it('quotes the time-zone law on the five municipalities of Chihuahua, which reads as the catalog does', () => {
+    const s = section();
+    expect(s).toContain('https://www.diputados.gob.mx/LeyesBiblio/pdf/LHHEUM.pdf');
+    expect(s).toContain('se aplica el meridiano 105 grados al oeste de Greenwich');
   });
 });

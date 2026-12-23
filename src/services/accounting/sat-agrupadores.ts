@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import { query } from '../../database/connection.js';
-import { ValidationError } from '../../utils/errors.js';
+import { ValidationError, type KeyedText } from '../../utils/errors.js';
 import { getPolicy } from '../policy/policy-service.js';
 import type { PolicyContext } from '../policy/policy-service.js';
 import { C_CODAGRUP, VIGENCIA_C_CODAGRUP, rubroDe } from './sat-agrupadores-catalogo.js';
@@ -130,8 +130,8 @@ export interface ResultadoValidacionAgrupador {
   nombre: string | null;
   /** Qué debe hacer el llamador. `sin_catalogo` nunca bloquea. */
   accion: 'aceptar' | 'aceptar_con_aviso' | 'rechazar';
-  /** El aviso ya redactado, cuando lo hay. */
-  aviso?: string;
+  /** The warning by key, when there is one: the surface renders it in its reader's language (#1373). */
+  aviso?: KeyedText;
 }
 
 /**
@@ -188,9 +188,7 @@ export async function validarCodigoAgrupador(
       veredicto: 'sin_catalogo',
       nombre: null,
       accion: 'aceptar_con_aviso',
-      aviso:
-        `El catálogo del SAT no está sembrado para ${ctxVal.fecha}: el código "${codigo}" se guarda ` +
-        `SIN VALIDAR. Siembra el c_CodAgrup del Anexo 24 de ese ejercicio para que esta comprobación sirva.`,
+      aviso: { key: 'accounting.grouping_code.catalog_not_seeded', params: { date: ctxVal.fecha, code: codigo } },
     };
   }
 
@@ -199,9 +197,10 @@ export async function validarCodigoAgrupador(
     return { codigo, veredicto: 'valido', nombre: fila.nombre, accion: 'aceptar' };
   }
 
-  const aviso =
-    `El código agrupador "${codigo}" no está en el catálogo c_CodAgrup vigente al ${ctxVal.fecha}. ` +
-    `El SAT revisa ese catálogo por ejercicio: un código válido hace unos años puede no serlo hoy.`;
+  const aviso: KeyedText = {
+    key: 'accounting.grouping_code.not_in_catalog',
+    params: { code: codigo, date: ctxVal.fecha },
+  };
   return {
     codigo,
     veredicto: 'fuera_de_catalogo',
@@ -217,6 +216,8 @@ export async function exigirAgrupadorValido(
   codigo: string
 ): Promise<ResultadoValidacionAgrupador> {
   const r = await validarCodigoAgrupador(ctxVal, codigo);
-  if (r.accion === 'rechazar') throw new ValidationError(r.aviso ?? `Código agrupador inválido: ${codigo}`);
+  if (r.accion === 'rechazar') {
+    throw new ValidationError(r.aviso ?? { key: 'accounting.grouping_code.invalid', params: { code: codigo } });
+  }
   return r;
 }

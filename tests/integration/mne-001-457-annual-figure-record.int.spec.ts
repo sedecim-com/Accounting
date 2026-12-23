@@ -144,14 +144,16 @@ describe('annual figure record --kind profit_coefficient', () => {
     expect(isrOf(await cli(paper('2026-05'), me(b))).inputs.coefficient).toEqual(once);
   }, 120_000);
 
-  it('zero and a coefficient above one are accepted', async () => {
+  it('MNE-001-913 · zero is refused by key and writes nothing; a coefficient above one is accepted', async () => {
     const c = await crearEntidadHermana(f, 'MNE-001-457 · zero and above one');
-    for (const value of ['0', '1.2000']) {
-      const r = await cli(record({ value }, ['--json']), me(c));
-      expect(r.exitCode, r.err).toBe(0);
-      expect(rowOf(r).value).toBe(Number(value).toFixed(4));
-    }
-    expect((await stored(c.entityId)).map((r) => r.value)).toEqual(['0.0000', '1.2000']);
+    const zero = await cli(record({ value: '0' }, ['--json']), me(c));
+    expect(zero.exitCode).toBe(4);
+    expect(zero.err).toContain('--kind no_profit_coefficient');
+    expect(zero.err).toContain('Nothing was written');
+    const r = await cli(record({ value: '1.2000' }, ['--json']), me(c));
+    expect(r.exitCode, r.err).toBe(0);
+    expect(rowOf(r).value).toBe('1.2000');
+    expect((await stored(c.entityId)).map((x) => x.value)).toEqual(['1.2000']);
   }, 120_000);
 
   it('#1486 · the accumulable income and the authorized deductions go to the totals of the return, with no INPC month', async () => {
@@ -283,7 +285,7 @@ describe('annual figure record --kind pending_tax_losses — MNE-001-420', () =>
     const who = await withCoefficient('MNE-001-420 · losses not updated');
     const captured = await cli(record({ ...LOSSES, 'updated-through': '2025-07' }), who);
     expect(captured.exitCode, captured.err).toBe(0);
-    // No migration seeds inpc_serie, and the binary cannot load it (MNE-001-306).
+    // No migration seeds inpc_serie and this spec loads none: `inpc import` (MNE-001-306) is the door.
     expect(isrOf(await cli(paper('2026-05'), who)).blockedBy).toEqual(['ISR-WP-LOSSES-NOT-UPDATED']);
   }, 120_000);
 });

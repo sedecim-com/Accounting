@@ -134,7 +134,10 @@ output when a connection problem is unclear.
   first file that exists wins entire, project before user) and is still read
   as a fallback below `locale`. `mnemosine lang --unset` (`unsetUserLocale`)
   removes `locale` and the legacy `language` from the USER file only, keeps
-  every other key, and writes nothing when neither is there.
+  every other key, and writes nothing when neither is there. With no flag,
+  variable or config key choosing one, the language is the entity's: its own
+  setting (`entity edit --language`), else its jurisdiction's (Spanish for
+  Mexico, English for the United States). The agent uses its session's entity.
 - A second key is read from `~/.mnemosine/config.json` ALONE: `jobs.run_due`,
   `"adopted"` or `"all"`, which due jobs `jobs run-due` runs on the
   credential of whoever runs it (#646). `adopted` runs only the jobs that

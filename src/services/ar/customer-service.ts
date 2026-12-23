@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { query, withTransaction } from '../../database/connection.js';
-import { findByIdInScope, condicionDeAlcance, type Scope } from '../../database/scope.js';
+import { findByIdInScope, condicionDeAlcance, requireIdsOfEntity, type Scope } from '../../database/scope.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { NotFoundError, ValidationError, ConflictError } from '../../utils/errors.js';
 import { generateEntryNumber } from '../../utils/sequence.js';
@@ -64,6 +64,7 @@ export const OPEN_INVOICE_STATUSES = [
  * the document never was a receivable at all. A `paid` invoice belongs in an
  * as-of balance — it may well have been open on the reference date — so the
  * question there is not "is it open now?" but "did it exist and survive?".
+ * A `void` one survived until the day of its void (`receivableOnSql`).
  */
 export const NEVER_RECEIVABLE_STATUSES = ['draft', 'void', 'cancelled'] as const;
 
@@ -189,7 +190,8 @@ export interface CustomerListPage {
  *     credited invoice reappears as owed.
  *
  * NOTE: `credit_note_applications` has only `created_at` (migration 049), no
- * application date and no unapply. Dating a credit note "as of" therefore uses
+ * application date; its undo has one, `unapplied_on` (414), a day already on
+ * the entity's calendar. Dating a credit note "as of" therefore uses
  * the moment it was applied, not the note's issue date: a note issued in
  * January and applied in March still leaves the invoice owed at 31 January,
  * which is what the auxiliary showed that day.
@@ -234,15 +236,17 @@ export function amountDueAsOfSql(asOfParam: string, zoneParam: string): string {
           SELECT SUM(cna.amount_applied)
           FROM credit_note_applications cna
           WHERE cna.invoice_id = i.id AND ${dayOf('cna.created_at')} <= ${asOf}
+            AND (cna.unapplied_on IS NULL OR cna.unapplied_on > ${asOf})
         ), 0) END)`;
 }
 
 /**
  * Whether document `alias`, void today, was voided after `asOfParam`
- * (MNE-001-648): an invoice `i`, or a bill `b` (MNE-001-649). The document
- * keeps no day of its void; the ledger does: the reversal that annulled its
- * entry (`voidInvoice`, `voidBill`, a reversed opening; NIF B-1). One voided
- * before it was posted has no reversal and never was owed.
+ * (MNE-001-648): an invoice `i`, a bill `b` (MNE-001-649) or a credit note
+ * `cn` (MNE-001-1220). The document keeps no day of its void; the ledger does:
+ * the reversal that annulled its entry (`voidInvoice`, `voidBill`,
+ * `voidCreditNote`, a reversed opening; NIF B-1). One voided before it was
+ * posted has no reversal and never was owed.
  *
  * NOTE: a scalar subquery, not EXISTS: it stays two primary-key reads per
  * void document, where EXISTS can be planned as a hash over every entry.
@@ -251,6 +255,16 @@ export function voidedAfterSql(asOfParam: string, alias = 'i'): string {
   return `(SELECT rev.entry_date FROM journal_entries je
         JOIN journal_entries rev ON rev.id = je.reversed_by_entry_id
        WHERE je.id = ${alias}.journal_entry_id AND je.entity_id = ${alias}.entity_id) > ${asOfParam}::date`;
+}
+
+/**
+ * Whether invoice `i` was a receivable at the end of `asOfParam`, its date
+ * apart: any status but `neverParam` (NEVER_RECEIVABLE_STATUSES), or a void
+ * document whose reversal is dated after that day. It is the set of the dated
+ * aging, bound by the two `--as-of` doors (MNE-001-758, #596).
+ */
+export function receivableOnSql(asOfParam: string, neverParam: string): string {
+  return `(i.status <> ALL(${neverParam}::text[]) OR (i.status = 'void' AND ${voidedAfterSql(asOfParam)}))`;
 }
 
 /**
@@ -264,10 +278,9 @@ export function voidedAfterSql(asOfParam: string, alias = 'i'): string {
  *
  *   AS OF A DATE (`reconstruct: true`) rebuilds it with `amountDueAsOfSql`:
  *   what was billed on documents dated on or before the reference date, minus
- *   what had settled them by then. The known limit, stated rather than hidden:
- *   a document VOIDED after the reference date is treated as never having been
- *   open here. The ledger does date the void (`voidedAfterSql`), and the aged
- *   receivables read it (MNE-001-648); these doors do not yet.
+ *   what had settled them by then. A document VOIDED after the reference date
+ *   was owed that day and is in it (`receivableOnSql`), as in the aged
+ *   receivables since MNE-001-648; one voided on or before it is not.
  */
 function openDocumentExpr(
   asOfParam: string,
@@ -283,7 +296,7 @@ function openDocumentExpr(
   }
   return {
     amount: amountDueAsOfSql(asOfParam, zoneParam),
-    where: `i.status <> ALL(${statusParam}::text[]) AND i.invoice_date <= ${asOfParam}::date`,
+    where: `${receivableOnSql(asOfParam, statusParam)} AND i.invoice_date <= ${asOfParam}::date`,
   };
 }
 
@@ -597,6 +610,8 @@ export async function createCustomer(input: CreateCustomerInput): Promise<Custom
     throw new ValidationError('company_name or first_name is required');
   }
 
+  await requireIdsOfEntity('accounts', [input.default_revenue_account_id, input.default_ar_account_id], input.entity_id);
+
   // Historical numbering, kept byte for byte: C-<year>-<count+1>. It is
   // COUNT-based and therefore race-prone, which is why the unique violation
   // below is translated instead of surfacing as an unhandled 500.
@@ -882,24 +897,29 @@ export async function setCustomerTaxProfile(
   if (patch.taxRegime !== undefined) {
     const regimenes = SAT_CATALOGS.REGIMEN_FISCAL as Record<string, string>;
     if (!regimenes[patch.taxRegime]) {
-      throw new ValidationError(
-        `El régimen '${patch.taxRegime}' no está en c_RegimenFiscal: usa un código del catálogo (601, 612, 626…).`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.customer.tax_regime_unknown',
+        params: { regime: patch.taxRegime },
+      });
     }
     cambios.tax_regime = patch.taxRegime;
   }
   if (patch.postalCode !== undefined) {
     if (!/^\d{5}$/.test(patch.postalCode)) {
-      throw new ValidationError(`El CP '${patch.postalCode}' no es un código postal de 5 dígitos.`);
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.customer.postal_code_invalid',
+        params: { postalCode: patch.postalCode },
+      });
     }
     cambios.tax_postal_code = patch.postalCode;
   }
   if (patch.usoCfdi !== undefined) {
     const usos = SAT_CATALOGS.USO_CFDI as Record<string, string>;
     if (!usos[patch.usoCfdi]) {
-      throw new ValidationError(
-        `El UsoCFDI '${patch.usoCfdi}' no está en c_UsoCFDI: usa un código del catálogo (G01, G03, P01…).`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.customer.uso_cfdi_unknown',
+        params: { usoCfdi: patch.usoCfdi },
+      });
     }
     cambios.uso_cfdi = patch.usoCfdi;
   }

@@ -2,11 +2,14 @@ import type pg from 'pg';
 import * as crypto from 'node:crypto';
 import { withTransaction, query } from '../../database/connection.js';
 import { ensureEntityAccounting, type ResultadoContabilidad } from '../accounting/entity-accounting.js';
-import { ValidationError, ConflictError, NotFoundError } from '../../utils/errors.js';
+import { ValidationError, ConflictError, NotFoundError, type KeyedText } from '../../utils/errors.js';
 import { SAT_CATALOGS } from '../xml-ingestion/sat-catalogs.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { parseMinimumWageZone } from '../payroll/mx/minimum-wage-zone.js';
-import { fiscalYearStartMonth, jurisdictionOf } from '../jurisdiction/jurisdiction.js';
+import { entityLocaleOf, fiscalYearStartMonth, jurisdictionOf, type EntityLanguage } from '../jurisdiction/jurisdiction.js';
+import { LOCALES, normalizeLocale, type Locale } from '../../utils/locale-tags.js';
+import { EMPLOYEE_FISCAL_PATTERNS, maskedIdentifier } from '../payroll/common/employee-service.js';
+import { imssRegistrationProblem, regimeInForce, regimePersonMismatch, regimesFor, rfcPersonType } from './fiscal-identity.js';
 
 // ============================================================
 // ENTITY CREATION — the root of the dependency graph
@@ -99,10 +102,14 @@ export interface CreateEntityInput {
   taxRegime?: string;
   /** Postal code of the fiscal address (5 digits). */
   taxPostalCode?: string;
+  /** The entity's own CURP, only of a natural person (#1340). */
+  curp?: string;
   /** general | northern_border. Omitted: the column default (general), undeclared. */
   minimumWageZone?: string;
   /** 1..12, judged by the country's law (MNE-001-330). Omitted: January. */
   fiscalYearStartMonth?: number;
+  /** es-MX | en-US (or es, en), or `auto`. Omitted or `auto`: its jurisdiction's (#651). */
+  language?: string;
 }
 
 export interface CreateEntityResult {
@@ -120,8 +127,13 @@ export interface CreateEntityResult {
   accounting: ResultadoContabilidad;
   taxRegime: string | null;
   taxPostalCode: string | null;
+  /** SECURITY: masked to its last three characters; null when it was not given. */
+  curp: string | null;
   /** The first month of its fiscal year, as written in `legal_entities.fiscal_year_start_month`. */
   fiscalYearStartMonth: number;
+  /** The language in effect and who decided it (`entityLocaleOf`). */
+  language: Locale;
+  languageSource: EntityLanguage['source'];
   /** What the entity was created without and will be asked for later. */
   warnings: string[];
 }
@@ -139,6 +151,8 @@ export interface EntityTaxProfilePatch {
   taxPostalCode?: string;
   /** The IMSS employer registration, the payroll CFDI's RegistroPatronal (#92, MNE-001-278). */
   imssRegistration?: string;
+  /** The CURP of an entity that is a natural person, which the payroll CFDI states of its issuer (#1340). */
+  curp?: string;
 }
 
 export interface EntityTaxProfile {
@@ -147,13 +161,47 @@ export interface EntityTaxProfile {
   tax_postal_code: string | null;
 }
 
+/** The columns `validateEntityTaxProfile` writes. */
+type EntityTaxProfileColumns = {
+  tax_regime?: string;
+  tax_postal_code?: string;
+  imss_registro_patronal?: string;
+  curp?: string;
+};
+
 const REGIMES = SAT_CATALOGS.REGIMEN_FISCAL as Record<string, string>;
 
-/** The columns to write, validated. An omitted field is left out, not cleared. */
-export function validateEntityTaxProfile(
-  patch: EntityTaxProfilePatch
-): { tax_regime?: string; tax_postal_code?: string; imss_registro_patronal?: string } {
-  const out: { tax_regime?: string; tax_postal_code?: string; imss_registro_patronal?: string } = {};
+/**
+ * Refuses a regime c_RegimenFiscal does not give to the RFC's type of person
+ * (#1340, MNE-001-1041; the table and its source: fiscal-identity.ts).
+ */
+export function assertRegimeFitsRfc(regime: string, taxId: string | null | undefined): void {
+  const person = regimePersonMismatch(regime, taxId);
+  if (person === null) return;
+  throw new ValidationError(
+    {
+      key: 'error.VALIDATION_ERROR.entity.tax_regime_person_mismatch',
+      params: { regime, rfc: String(taxId).trim().toUpperCase(), person, length: person === 'moral' ? 12 : 13, allowed: regimesFor(person).join(', ') },
+    },
+    'tax_regime'
+  );
+}
+
+/** Only a natural person has a CURP: the SAT refuses one in the payroll CFDI of a legal person (NOM5, #1340). */
+export function assertCurpFitsRfc(taxId: string | null | undefined): void {
+  if (rfcPersonType(taxId) === 'fisica') return;
+  throw new ValidationError(
+    { key: 'error.VALIDATION_ERROR.entity.curp_not_natural_person', params: { taxId: (taxId ?? '').trim() || '-' } },
+    'curp'
+  );
+}
+
+/**
+ * The columns to write, validated. An omitted field is left out, not cleared.
+ * With the RFC, the regime and the CURP are also judged against its type of person.
+ */
+export function validateEntityTaxProfile(patch: EntityTaxProfilePatch, taxId?: string | null): EntityTaxProfileColumns {
+  const out: EntityTaxProfileColumns = {};
   if (patch.taxRegime !== undefined) {
     const regime = patch.taxRegime.trim();
     if (!REGIMES[regime]) {
@@ -161,6 +209,16 @@ export function validateEntityTaxProfile(
         `The tax regime '${patch.taxRegime}' is not in c_RegimenFiscal: use a catalog code (601, 612, 626…).`
       );
     }
+    // A code catCFDI.xsd still enumerates but the SAT sheet in force does not
+    // list is refused at capture (#1340, owner's decision of 21 Dec 2026).
+    // SAT_CATALOGS stays whole: it labels stored rows and customers' regimes.
+    if (!regimeInForce(regime)) {
+      throw new ValidationError(
+        { key: 'error.VALIDATION_ERROR.entity.tax_regime_not_in_force', params: { regime, name: REGIMES[regime] } },
+        'tax_regime'
+      );
+    }
+    assertRegimeFitsRfc(regime, taxId);
     out.tax_regime = regime;
   }
   if (patch.taxPostalCode !== undefined) {
@@ -173,17 +231,32 @@ export function validateEntityTaxProfile(
   if (patch.imssRegistration !== undefined) {
     // NOTE: an IMSS registration is 11 characters, the width the IDSE batch
     // writes it in (imss-idse-adapter.ts); its printed form carries hyphens.
+    // Its eleventh is the check digit, computed as IMSS's SUA validator does
+    // (fiscal-identity.ts, MNE-001-1041). The refusal never names the digit
+    // it should be: a typo is not to be "fixed" into another number.
     const registration = patch.imssRegistration.toUpperCase().replace(/[\s-]/g, '');
-    if (!/^[A-Z0-9]{11}$/.test(registration)) {
-      throw new ValidationError(
-        { key: 'error.VALIDATION_ERROR.entity.imss_registration_invalid', params: { value: patch.imssRegistration } },
-        'imss_registro_patronal'
-      );
+    const problem = imssRegistrationProblem(registration);
+    if (problem !== null) {
+      const key = problem === 'shape'
+        ? 'error.VALIDATION_ERROR.entity.imss_registration_invalid'
+        : 'error.VALIDATION_ERROR.entity.imss_registration_check_digit';
+      throw new ValidationError({ key, params: { value: patch.imssRegistration } }, 'imss_registro_patronal');
     }
     out.imss_registro_patronal = registration;
   }
+  if (patch.curp !== undefined) {
+    const curp = patch.curp.trim().toUpperCase();
+    // SECURITY: the refusal does not repeat the value: it is personal data and a log keeps it.
+    if (!EMPLOYEE_FISCAL_PATTERNS.curp.test(curp)) {
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.entity.curp_invalid' }, 'curp');
+    }
+    if (taxId !== undefined) assertCurpFitsRfc(taxId);
+    out.curp = curp;
+  }
   return out;
 }
+
+const maskedCurp = (curp: string | null | undefined): string | null => (curp ? maskedIdentifier(curp) : null);
 
 function profileOf(row: { tax_regime: string | null; tax_postal_code: string | null }): EntityTaxProfile {
   return {
@@ -193,39 +266,49 @@ function profileOf(row: { tax_regime: string | null; tax_postal_code: string | n
   };
 }
 
-/** Reads the fiscal profile, scoped to the tenant: outside it is a 404. */
-export async function getEntityTaxProfile(entityId: string, tenantId: string): Promise<EntityTaxProfile> {
-  const r = await query<{ tax_regime: string | null; tax_postal_code: string | null }>(
-    'SELECT tax_regime, tax_postal_code FROM legal_entities WHERE id = $1 AND tenant_id = $2',
+/**
+ * Reads the fiscal profile, scoped to the tenant: outside it is a 404.
+ * SECURITY: the CURP comes masked to its last three characters, as an
+ * employee's does; the whole one never leaves the service.
+ */
+export async function getEntityTaxProfile(entityId: string, tenantId: string): Promise<EntityTaxProfile & { curp: string | null }> {
+  const r = await query<{ tax_regime: string | null; tax_postal_code: string | null; curp: string | null }>(
+    'SELECT tax_regime, tax_postal_code, curp FROM legal_entities WHERE id = $1 AND tenant_id = $2',
     [entityId, tenantId]
   );
   if (r.rows.length === 0) throw new NotFoundError('Legal entity', entityId);
-  return profileOf(r.rows[0]);
+  return { ...profileOf(r.rows[0]), curp: maskedCurp(r.rows[0].curp) };
 }
 
 /**
- * Sets regime and/or postal code of an active entity, validated before the
- * transaction opens, with the tenant in the UPDATE and the change audited.
+ * Sets the regime, the postal code, the employer registration or the CURP of
+ * an active entity, validated before the transaction opens, with the tenant in
+ * the UPDATE and the change audited, the CURP masked. The regime and the CURP
+ * against the RFC need the stored RFC, so those checks run on the locked row,
+ * before the UPDATE (MNE-001-1041, #1340).
  */
 export async function updateEntityTaxProfile(
   entityId: string,
   tenantId: string,
   patch: EntityTaxProfilePatch,
   audit: { userId: string; tenantId: string; reason?: string }
-): Promise<EntityTaxProfile & { imss_registro_patronal?: string }> {
+): Promise<EntityTaxProfile & { imss_registro_patronal?: string; curp?: string | null }> {
   const changes = validateEntityTaxProfile(patch);
   const columns = Object.keys(changes) as Array<keyof typeof changes>;
   if (columns.length === 0) {
-    throw new ValidationError('Nothing to set: pass --tax-regime, --tax-postal-code or --imss-registration.');
+    throw new ValidationError({ key: 'platform.entity.edit.nothing_to_set' });
   }
 
   return withTransaction(async (client) => {
-    const before = await client.query<{ tax_regime: string | null; tax_postal_code: string | null }>(
-      `SELECT tax_regime, tax_postal_code FROM legal_entities
+    const before = await client.query<{ tax_id: string | null; tax_regime: string | null; tax_postal_code: string | null; curp: string | null }>(
+      `SELECT tax_id, tax_regime, tax_postal_code, curp FROM legal_entities
         WHERE id = $1 AND tenant_id = $2 AND is_active = true FOR UPDATE`,
       [entityId, tenantId]
     );
     if (before.rows.length === 0) throw new NotFoundError('Active legal entity', entityId);
+    const { tax_id: taxId, curp: oldCurp, ...old } = before.rows[0];
+    if (changes.tax_regime !== undefined) assertRegimeFitsRfc(changes.tax_regime, taxId);
+    if (changes.curp !== undefined) assertCurpFitsRfc(taxId);
 
     const sets = columns.map((c, i) => `${c} = $${i + 3}`).join(', ');
     const updated = await client.query(
@@ -244,13 +327,102 @@ export async function updateEntityTaxProfile(
       action: 'update',
       entityType: 'legal_entities',
       entityId,
-      oldValues: { ...before.rows[0] },
-      newValues: changes,
+      // SECURITY: the CURP goes to the trail masked, and only when it is what changed.
+      oldValues: changes.curp === undefined ? { ...old } : { ...old, curp: maskedCurp(oldCurp) },
+      newValues: changes.curp === undefined ? changes : { ...changes, curp: maskedCurp(changes.curp) },
       reason: audit.reason,
     });
 
     const registration = changes.imss_registro_patronal;
-    return { ...profileOf({ ...before.rows[0], ...changes }), ...(registration ? { imss_registro_patronal: registration } : {}) };
+    return {
+      ...profileOf({ ...old, ...changes }),
+      ...(registration ? { imss_registro_patronal: registration } : {}),
+      ...(changes.curp ? { curp: maskedCurp(changes.curp) } : {}),
+    };
+  });
+}
+
+// ============================================================
+// THE ENTITY'S LANGUAGE (#651 · MNE-001-467)
+//
+// The one writer of `legal_entities.language`. Who reads it asks
+// `entityLocaleOf` (jurisdiction.ts), never the column.
+// ============================================================
+
+/** The word that gives the choice back to the jurisdiction: the column goes to NULL. */
+export const ENTITY_LANGUAGE_AUTO = 'auto';
+
+/** What to store for a typed language: the canonical tag, null for `auto`, undefined when it is not one of ours. */
+export function readEntityLanguage(raw: string): Locale | null | undefined {
+  if (raw.trim().toLowerCase() === ENTITY_LANGUAGE_AUTO) return null;
+  return normalizeLocale(raw) ?? undefined;
+}
+
+/** The refusal of an unsupported language, shared by the service and the terminal, which exits with the usage code. */
+export function entityLanguageRefusal(raw: string): KeyedText {
+  return {
+    key: 'error.VALIDATION_ERROR.entity.language_unsupported',
+    params: { value: raw, supported: [...LOCALES, ENTITY_LANGUAGE_AUTO].join(', ') },
+  };
+}
+
+function parseEntityLanguage(raw: string): Locale | null {
+  const language = readEntityLanguage(raw);
+  if (language === undefined) throw new ValidationError(entityLanguageRefusal(raw), 'language');
+  return language;
+}
+
+export interface EntityLanguageUpdate {
+  language: Locale;
+  language_source: EntityLanguage['source'];
+  /** False when the column already held the value: nothing was written or audited. */
+  changed: boolean;
+}
+
+/**
+ * Sets the language of an active entity, or gives it back to its jurisdiction
+ * with `auto`: judged before the transaction opens, scoped to the tenant and
+ * audited with the stored values, NULL included.
+ */
+export async function setEntityLanguage(
+  entityId: string,
+  tenantId: string,
+  value: string,
+  audit: { userId: string; tenantId: string; reason?: string }
+): Promise<EntityLanguageUpdate> {
+  const language = parseEntityLanguage(value);
+  return withTransaction(async (client) => {
+    const before = await client.query<{ language: string | null; incorporation_country: string }>(
+      `SELECT language, incorporation_country FROM legal_entities
+        WHERE id = $1 AND tenant_id = $2 AND is_active = true FOR UPDATE`,
+      [entityId, tenantId]
+    );
+    if (before.rows.length === 0) throw new NotFoundError('Active legal entity', entityId);
+    const old = before.rows[0];
+    const effective = entityLocaleOf({ ...old, language });
+    const result = { language: effective.tag, language_source: effective.source };
+    if (old.language === language) return { ...result, changed: false };
+
+    const updated = await client.query(
+      `UPDATE legal_entities SET language = $3, updated_at = NOW()
+        WHERE id = $1 AND tenant_id = $2 AND is_active = true`,
+      [entityId, tenantId, language]
+    );
+    if (updated.rowCount !== 1) {
+      throw new ConflictError(`Legal entity ${entityId} changed while its language was being set.`);
+    }
+    await registrarAuditoria(client, {
+      tenantId: audit.tenantId,
+      legalEntityId: entityId,
+      userId: audit.userId,
+      action: 'update',
+      entityType: 'legal_entities',
+      entityId,
+      oldValues: { language: old.language },
+      newValues: { language },
+      reason: audit.reason,
+    });
+    return { ...result, changed: true };
   });
 }
 
@@ -356,10 +528,12 @@ export async function createEntity(
   }
   const taxId = normalizeTaxId(input.taxId, input.country);
   const currency = input.currency ?? profile.currency;
-  const fiscal = validateEntityTaxProfile(input);
+  const fiscal = validateEntityTaxProfile(input, taxId);
   const taxRegime = fiscal.tax_regime ?? null;
   const taxPostalCode = fiscal.tax_postal_code ?? null;
   const minimumWageZone = input.minimumWageZone === undefined ? null : parseMinimumWageZone(input.minimumWageZone);
+  const language = input.language === undefined ? null : parseEntityLanguage(input.language);
+  const effectiveLanguage = entityLocaleOf({ incorporation_country: profile.iso2, language });
   // The calendar asks the same rule (ensureFiscalYear): a Mexican entity in July is refused here, before any write.
   const fiscalYearStart = fiscalYearStartMonth(
     jurisdictionOf({ incorporation_country: profile.iso2, accounting_standard: profile.standard }).fiscal,
@@ -379,6 +553,15 @@ export async function createEntity(
 
   const run = async (client: pg.PoolClient): Promise<CreateEntityResult> => {
     const { tenantId } = await resolveTenantForCreation(client, input.tenantId, name);
+    // SECURITY: everything below belongs to that tenant, so under mnemosine_app it
+    // is written in its context, local to this transaction, as createTenant does
+    // (MNE-001-1223). Only when none is set: a caller already scoped to another
+    // tenant keeps its scope, and the policies refuse it.
+    await client.query(
+      `SELECT set_config('app.current_tenant', $1, true)
+        WHERE COALESCE(current_setting('app.current_tenant', true), '') = ''`,
+      [tenantId]
+    );
 
     const duplicate = await client.query<{ id: string; name: string }>(
       'SELECT id, name FROM legal_entities WHERE tenant_id = $1 AND tax_id = $2',
@@ -404,14 +587,14 @@ export async function createEntity(
          organization_id, tenant_id, name, entity_type, tax_id, tax_id_type,
          incorporation_country, functional_currency, accounting_standard,
          minimum_wage_zone, minimum_wage_zone_declared_at,
-         fiscal_year_start_month, tax_regime, tax_postal_code
+         fiscal_year_start_month, tax_regime, tax_postal_code, curp, language
        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,
          COALESCE($10::text, 'general'), CASE WHEN $10::text IS NULL THEN NULL ELSE NOW() END,
-         $11,$12,$13) RETURNING id`,
+         $11,$12,$13,$14,$15) RETURNING id`,
       [
         org.rows[0].id, tenantId, name, profile.entityType, taxId,
         profile.taxIdType, profile.iso2, currency, profile.standard,
-        minimumWageZone, fiscalYearStart, taxRegime, taxPostalCode,
+        minimumWageZone, fiscalYearStart, taxRegime, taxPostalCode, fiscal.curp ?? null, language,
       ]
     );
     const entityId = entity.rows[0].id;
@@ -435,7 +618,10 @@ export async function createEntity(
       accounting,
       taxRegime,
       taxPostalCode,
+      curp: maskedCurp(fiscal.curp),
       fiscalYearStartMonth: fiscalYearStart,
+      language: effectiveLanguage.tag,
+      languageSource: effectiveLanguage.source,
       warnings,
     };
   };
@@ -443,13 +629,58 @@ export async function createEntity(
   return options.client ? run(options.client) : withTransaction(run);
 }
 
+type EntityAudit = { userId: string; tenantId: string; reason?: string };
+
 /** Archives an entity. Nothing is ever deleted: its ledger has to survive. */
-export async function archiveEntity(entityId: string): Promise<{ name: string }> {
-  const result = await query<{ name: string }>(
-    `UPDATE legal_entities SET is_active = false, updated_at = NOW()
-     WHERE id = $1 AND is_active = true RETURNING name`,
-    [entityId]
-  );
-  if (result.rows.length === 0) throw new NotFoundError('Active legal entity', entityId);
-  return result.rows[0];
+export async function archiveEntity(entityId: string, tenantId: string, audit: EntityAudit): Promise<{ name: string }> {
+  return setEntityActive(entityId, tenantId, false, audit);
+}
+
+/** Puts an archived entity back in service. */
+export async function restoreEntity(entityId: string, tenantId: string, audit: EntityAudit): Promise<{ name: string }> {
+  return setEntityActive(entityId, tenantId, true, audit);
+}
+
+/**
+ * The one writer of `legal_entities.is_active`. The UPDATE carries the tenant
+ * and the state it starts from, and the audit row goes in its transaction
+ * (MNE-001-639). Outside the tenant is a 404; already there is a 409.
+ */
+async function setEntityActive(
+  entityId: string,
+  tenantId: string,
+  active: boolean,
+  audit: EntityAudit
+): Promise<{ name: string }> {
+  return withTransaction(async (client) => {
+    const updated = await client.query<{ name: string }>(
+      `UPDATE legal_entities SET is_active = $3, updated_at = NOW()
+        WHERE id = $1 AND tenant_id = $2 AND is_active = NOT $3::boolean RETURNING name`,
+      [entityId, tenantId, active]
+    );
+    if (updated.rowCount !== 1) {
+      const there = await client.query<{ name: string }>(
+        'SELECT name FROM legal_entities WHERE id = $1 AND tenant_id = $2',
+        [entityId, tenantId]
+      );
+      if (there.rows.length === 0) throw new NotFoundError('Legal entity', entityId);
+      throw new ConflictError({
+        key: active ? 'entity.restore.already_active' : 'entity.archive.already_archived',
+        params: { name: there.rows[0].name },
+      });
+    }
+
+    await registrarAuditoria(client, {
+      tenantId: audit.tenantId,
+      legalEntityId: entityId,
+      userId: audit.userId,
+      action: 'update',
+      entityType: 'legal_entities',
+      entityId,
+      oldValues: { is_active: !active },
+      newValues: { is_active: active },
+      reason: audit.reason,
+    });
+    return updated.rows[0];
+  });
 }

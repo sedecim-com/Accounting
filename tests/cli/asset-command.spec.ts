@@ -23,6 +23,7 @@ import {
   leerPlanAprobado,
   type PlanDeDepreciacion,
 } from '../../src/services/assets/depreciation-plan.js';
+import { textIn } from '../../src/utils/errors.js';
 import { exigirLibroDelPanel } from '../../src/services/assets/asset-lookup.js';
 import { type CliError } from '../../src/cli/kernel/index.js';
 import { resetLanguage } from '../../src/i18n/index.js';
@@ -58,7 +59,7 @@ let violations: ReturnType<typeof auditProgram>;
  */
 const risks = new Map<string, ReturnType<typeof riskOf>>();
 
-const LEAVES = ['asset create', 'asset edit', 'asset retire', 'asset dispose', 'asset restore', 'asset book diff', 'asset category seed', 'depreciation run', 'depreciation post'];
+const LEAVES = ['asset create', 'asset edit', 'asset retire', 'asset dispose', 'asset restore', 'asset sale apply', 'asset book diff', 'asset list', 'asset show', 'asset reconcile', 'asset tax-schedule export', 'asset category seed', 'asset category create', 'depreciation run', 'depreciation post'];
 
 beforeAll(() => {
   program = new Command('mnemosine');
@@ -91,7 +92,7 @@ describe('the rulebook', () => {
     expect(violations).toEqual([]);
   });
 
-  it('ships exactly the declared leaves (three of phase 1, category seed of #322, asset edit and asset retire of MNE-001-880, asset dispose and asset restore of MNE-001-879, asset book diff of MNE-001-885) and no invented surface', () => {
+  it('ships exactly the declared leaves (three of phase 1, category seed of #322, asset edit and asset retire of MNE-001-880, asset dispose and asset restore of MNE-001-879, asset sale apply of MNE-001-1061, asset book diff of MNE-001-885, asset tax-schedule export of MNE-001-917, asset category create of MNE-001-887, asset list and asset show of MNE-001-886, asset reconcile of its part 2) and no invented surface', () => {
     const hojas: string[] = [];
     const walk = (cmd: Command, prefix: string[]) => {
       const path = [...prefix, cmd.name()];
@@ -117,10 +118,18 @@ describe('the bilingual surface', () => {
   const ALIASES: Record<string, string> = {
     asset: 'activo',
     'asset create': 'crear',
+    'asset sale': 'venta',
+    'asset sale apply': 'aplicar',
     'asset book': 'libro',
     'asset book diff': 'comparar',
+    'asset tax-schedule': 'cedula-fiscal',
+    'asset tax-schedule export': 'exportar',
+    'asset list': 'listar',
+    'asset show': 'ver',
+    'asset reconcile': 'conciliar',
     'asset category': 'categoria',
     'asset category seed': 'sembrar',
+    'asset category create': 'crear',
     depreciation: 'depreciacion',
     'depreciation run': 'ejecutar',
     'depreciation post': 'contabilizar',
@@ -243,7 +252,7 @@ describe('the flags the catalog names', () => {
       '--in-service', '--cost', '--salvage', '--life-years', '--life-months',
       '--asset-account', '--accum-account', '--expense-account', '--capitalized',
       '--source-entry', '--number', '--serial', '--location', '--description',
-      '--effective', '--undo', '--proceeds', '--proceeds-account', '--macrs-class',
+      '--effective', '--undo', '--proceeds', '--proceeds-account', '--macrs-class', '--lisr-rate', '--opening-accumulated',
     ]) {
       expect(Object.prototype.hasOwnProperty.call(FLAG_DICTIONARY, flag), flag).toBe(true);
       expect(FLAG_DICTIONARY[flag], flag).toBeNull();
@@ -281,10 +290,46 @@ describe('the flags the catalog names', () => {
     );
   });
 
+  it('`asset sale apply` links the CFDI of an approved sale and posts its VAT, so it is irreversible and human-only (MNE-001-1061)', () => {
+    expect(VERBS.apply).toBe('aplicar');
+    expect(longs('asset sale apply')).toEqual(
+      expect.arrayContaining(['--cfdi-uuid', '--reason', '--dry-run', '--yes', '--idempotency-key', '--entity'])
+    );
+    expect(risks.get('asset sale apply')).toMatchObject({ risk: 'irreversible', agentAllowed: false });
+    expect(risks.get('asset sale apply')?.llave).toHaveProperty('innecesaria');
+  });
+
+  it('`asset list` and `asset show` read the register, the agent may call them; `asset create` takes the opening accumulated depreciation (MNE-001-886)', () => {
+    expect(longs('asset list')).toEqual(expect.arrayContaining(['--status', '--limit', '--entity', '--format', '--output']));
+    expect(find('asset list').options.find((o) => o.long === '--status')?.short).toBe('-s');
+    expect(longs('asset show')).toEqual(expect.arrayContaining(['--entity', '--format', '--fields']));
+    expect(risks.get('asset list')).toMatchObject({ risk: 'lectura', agentAllowed: true });
+    expect(risks.get('asset show')).toMatchObject({ risk: 'lectura', agentAllowed: true });
+    expect(longs('asset create')).toContain('--opening-accumulated');
+    expect(risks.get('asset create')?.writes).toBe('fixed_assets (record) + entity_sequences (number) + audit_log; no journal entry');
+  });
+
   it('`asset book diff` compares the two books: a read the agent may call, on the verb `diff` (MNE-001-885 part 2)', () => {
     expect(VERBS.diff).toBe('comparar');
     expect(longs('asset book diff')).toEqual(expect.arrayContaining(['--as-of', '--entity', '--format', '--output']));
     expect(risks.get('asset book diff')).toMatchObject({ risk: 'lectura', agentAllowed: true });
+  });
+
+  it('`asset tax-schedule export` updates the deduction of the year: a read the agent may call (MNE-001-917)', () => {
+    expect(longs('asset tax-schedule export')).toEqual(expect.arrayContaining(['--year', '--base', '--entity', '--format', '--output']));
+    expect(risks.get('asset tax-schedule export')).toMatchObject({ risk: 'lectura', agentAllowed: true });
+  });
+
+  it('`asset category create` gives a class its life and three accounts: master data, human-only (MNE-001-887)', () => {
+    expect(longs('asset category create')).toEqual(expect.arrayContaining([
+      '--life-years', '--life-months', '--method', '--asset-account', '--accum-account', '--expense-account',
+      '--lisr-rate', '--macrs-class', '--dry-run',
+    ]));
+    for (const flag of ['--asset-account', '--accum-account', '--expense-account']) {
+      expect(find('asset category create').options.find((o) => o.long === flag)?.mandatory, flag).toBe(true);
+    }
+    expect(risks.get('asset category create')).toMatchObject({ risk: 'escritura', agentAllowed: false });
+    expect(risks.get('asset category create')?.writes).toBe('asset_categories (one class) + audit_log; no journal entry');
   });
 
   it('never claims -m for the asset model: that letter is the AI model', () => {
@@ -405,18 +450,18 @@ describe('leerPlanAprobado', () => {
   });
 
   it('rechaza un archivo vacío en vez de aprobar la nada', () => {
-    expect(() => leerPlanAprobado('   ', 'plan.json')).toThrow(/está vacío/);
+    expect(() => leerPlanAprobado('   ', 'plan.json')).toThrow(/is empty/);
   });
 
   it('rechaza un csv nombrando por qué, en vez de leer importes a ojo', () => {
     expect(() => leerPlanAprobado('asset_id,depreciacion\na1,2083.3333\n', 'plan.csv')).toThrow(
-      /csv o tsv/
+      /csv or tsv/
     );
   });
 
   it('rechaza un JSON que no trae un solo renglón con activo e importe', () => {
     expect(() => leerPlanAprobado(JSON.stringify({ rows: [{ hola: 1 }] }), 'plan.json')).toThrow(
-      /no trae un solo renglón/
+      /does not carry a single row/
     );
   });
 });
@@ -438,7 +483,7 @@ describe('diferenciasContraPlan', () => {
     const aprobado = [{ asset_id: 'a1', asset_number: 'AF-2026-00001', depreciacion: '2000.0000' }];
     const d = diferenciasContraPlan(aprobado, planFalso([RENGLON]));
     expect(d).toHaveLength(1);
-    expect(d[0]).toMatch(/el plan decía 2000.0000 y ahora sale 2083.3333/);
+    expect(textIn(d[0], 'es')).toMatch(/el plan decía 2000.0000 y ahora sale 2083.3333/);
   });
 
   it('acusa el activo que estaba aprobado y ya no entra', () => {
@@ -446,7 +491,7 @@ describe('diferenciasContraPlan', () => {
       { asset_id: 'a1', asset_number: 'AF-2026-00001', depreciacion: '2083.3333' },
       { asset_id: 'a2', asset_number: 'AF-2026-00002', depreciacion: '500.0000' },
     ];
-    expect(diferenciasContraPlan(aprobado, planFalso([RENGLON]))).toEqual([
+    expect(diferenciasContraPlan(aprobado, planFalso([RENGLON])).map((d) => textIn(d, 'es'))).toEqual([
       'AF-2026-00002 estaba en el plan aprobado y ya no entra en la corrida',
     ]);
   });
@@ -454,7 +499,7 @@ describe('diferenciasContraPlan', () => {
   it('acusa el activo que apareció después de la aprobación', () => {
     const aprobado = [{ asset_id: 'a1', asset_number: 'AF-2026-00001', depreciacion: '2083.3333' }];
     const plan = planFalso([RENGLON, { ...RENGLON, asset_id: 'a3', asset_number: 'AF-2026-00003' }]);
-    expect(diferenciasContraPlan(aprobado, plan)).toEqual([
+    expect(diferenciasContraPlan(aprobado, plan).map((d) => textIn(d, 'es'))).toEqual([
       'AF-2026-00003 (2083.3333) no estaba en el plan aprobado',
     ]);
   });

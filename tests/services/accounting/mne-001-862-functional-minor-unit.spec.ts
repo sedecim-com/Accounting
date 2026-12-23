@@ -111,13 +111,13 @@ describe('the engine verifies a foreign line against the same rounding', () => {
 
   it('accepts 570.76 and refuses the four-decimal product, naming the minor unit', () => {
     expect(() => verificarOrigenFx(line('570.7600'), 'MXN', 1)).not.toThrow();
-    expect(() => verificarOrigenFx(line('570.7552'), 'MXN', 1)).toThrow(/570\.7600 .*2 decimales.*MXN/);
+    expect(() => verificarOrigenFx(line('570.7552'), 'MXN', 1)).toThrow(/570\.7600 .*2 decimals.*MXN/);
   });
 
   it('judges by the functional currency of the entity, not by the peso', () => {
     const yen = { debit_amount: '1493.0000', credit_amount: null, currency_code: 'USD', foreign_debit: '10.00', exchange_rate: '149.256' };
     expect(() => verificarOrigenFx(yen, 'JPY', 1)).not.toThrow();
-    expect(() => verificarOrigenFx({ ...yen, debit_amount: '1492.5600' }, 'JPY', 1)).toThrow(/0 decimales.*JPY/);
+    expect(() => verificarOrigenFx({ ...yen, debit_amount: '1492.5600' }, 'JPY', 1)).toThrow(/0 decimals.*JPY/);
   });
 });
 

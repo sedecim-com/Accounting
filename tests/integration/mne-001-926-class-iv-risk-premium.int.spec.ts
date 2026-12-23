@@ -13,7 +13,7 @@ import Decimal from 'decimal.js';
 // 7.58875». Migration 009 seeded class IV as 0.046325.
 //
 // THE CORRECTION IS TESTED BY RUNNING IT, as migration 070's is: on a database
-// of its own, migrated with every file but the correction, so the seeded value
+// of its own, migrated with every file before the correction, so the seeded value
 // is the one migration 009 leaves on any deployed installation. The census
 // reads that same database, after rows written here by hand.
 //
@@ -57,7 +57,7 @@ import {
 /** The correction, by what its name says: its number is given when its pull request goes up. */
 const CORRECTION = fs.readdirSync(DIR).filter((f) => f.endsWith(CORRECTION_FILE_SUFFIX));
 const earlier = (): string[] =>
-  fs.readdirSync(DIR).filter((f) => f.endsWith('.sql') && !f.endsWith(CORRECTION_FILE_SUFFIX)).sort();
+  fs.readdirSync(DIR).filter((f) => f.endsWith('.sql') && f < CORRECTION[0]).sort();
 const correctionSql = (): string => fs.readFileSync(path.join(DIR, CORRECTION[0]), 'utf-8');
 
 const withDatabase = (url: string, name: string): string => {
@@ -112,7 +112,7 @@ async function riskOfTheFortnight(): Promise<string> {
     imss_old_age_band_edge: 'above_upper_edge', imss_quota_rounding: 'total_to_the_cent',
     imss_minimum_wage_area: { zone: 'general', rule: 'general_zone', declared: false },
     imss_risk_premiums: {
-      registration: 'A1234567890',
+      registration: 'A1234567895',
       windows: [{ seq: 1, kind: 'class_mean', riskClass: 4, premiumPercent, from: '2026-11-01', to: '2027-02-28', source: 'class IV mean' }],
     },
   });
@@ -245,7 +245,7 @@ beforeEach(() => {
 });
 
 describe('the mean work-risk premium of class IV, on an installation that carried the seeded value', () => {
-  it('the bench: every migration but the correction is applied, and class IV holds 0.046325 where the other four hold the table of art. 73', async () => {
+  it('the bench: every migration before the correction is applied, and class IV holds 0.046325 where the other four hold the table of art. 73', async () => {
     expect(CORRECTION, 'one file, and only one, carries the correction').toHaveLength(1);
     const applied = await db.query<{ n: string }>('SELECT count(*)::text AS n FROM public.migrations');
     expect(Number(applied.rows[0].n)).toBe(earlier().length);
