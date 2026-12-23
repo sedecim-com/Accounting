@@ -112,8 +112,6 @@ npm run mnemosine -- question answer <id> "Los servicios de CFE van a 5140 Energ
 
 Si la pregunta trae opciones numeradas, puedes contestar con el número.
 
-**Qué hacer si sale distinto.** Si un mensaje del sistema te dice «Contesta las preguntas con: mnemosine questions», ese nombre está obsoleto: todavía funciona, con un aviso. Los comandos vigentes son `question list` y `question answer`.
-
 Y si quieres sembrar un criterio sin esperar a que el agente pregunte:
 
 ```bash

@@ -308,7 +308,7 @@ treatment), its mandatory flow is:
      precedent.
    - **In `ask`/batch**: the question stays `pending` in `ai_questions`; the
      agent continues without making up data and tells you what got blocked.
-3. **`mnemosine questions`** — interactive queue to answer or dismiss pending
+3. **`mnemosine question answer`** — interactive queue to answer or dismiss pending
    ones. Each answer becomes a precedent (the most recent one wins), and the
    agent cross-checks them against the chart of accounts before using them.
 
@@ -327,7 +327,7 @@ treatment), its mandatory flow is:
    With `--auto-post`, the harness approves and posts only if ALL of these
    hold: confidence ≥ minimum, amount ≤ cap and the vendor is already
    registered. The rest falls to `mnemosine review`; the questions, to
-   `mnemosine questions`.
+   `mnemosine question answer`.
 
 Thresholds configurable in `mnemosine.config.json`:
 

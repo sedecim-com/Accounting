@@ -492,7 +492,7 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
       if (veredicto.si) return;
       throw abortedByUser(
         veredicto.incomprendida !== undefined
-          ? `Aborted — ${noEntendi(veredicto.incomprendida)}.`
+          ? { key: 'bank.confirm.taken_as_no', params: { reason: noEntendi(veredicto.incomprendida) } }
           : undefined
       );
     } finally {
