@@ -151,7 +151,7 @@ Lo que esa revisión deja dicho, para no confundir la visión con el estado:
   - la contabilidad y los CFDI se conservan 5 años desde la última declaración relacionada (CFF, art. 30), y no se borran antes;
   - las credenciales fiscales van cifradas en reposo, en la bóveda;
   - de la nómina van cifrados en reposo el SSN y la cuenta bancaria del empleado. **Su RFC, su CURP, su NSS y su sueldo no:** en la 1.0 se guardan legibles en la base, protegidos por el aislamiento y los permisos. Cifrar el RFC, la CURP y el NSS es de la 1.1 (MNE-001-1257; enmienda del 23 dic 2026, decisión del dueño);
-  - la terminal enseña sólo los tres últimos caracteres del RFC, la CURP y el NSS, y así quedan en la bitácora cuando se editan. La API los entrega enteros a quien tiene permiso de leer la nómina, y un alta por la API deja el RFC legible en la bitácora;
+  - la terminal enseña sólo los tres últimos caracteres del RFC, la CURP y el NSS, y así quedan en la bitácora cuando se editan; en un alta por la API, la bitácora los tapa. La API los entrega enteros a quien tiene permiso de leer la nómina;
   - el acceso bancario del agregador va cifrado en reposo, y se revoca y se borra cuando el cliente retira su consentimiento o deja el despacho (enmienda del 12 dic 2026, decisión del dueño Q17);
   - la PII se suprime al terminar la relación y su plazo legal (LFPDPPP);
   - los respaldos y las exportaciones van cifrados con la llave de respaldos de la instalación.
