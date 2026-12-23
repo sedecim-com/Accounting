@@ -376,6 +376,30 @@ export const ES: Record<keyof typeof EN, string> = {
   'accounting.close.finding.accounts_without_agrupador':
     '{count} cuenta(s) con movimiento no tienen código agrupador del SAT: el catálogo del Anexo 24 de este periodo no se puede armar hasta mapearlas (account map check --check coverage las lista)',
   'accounting.close.finding.box': '{title}: {parts}',
+  // ---- What the checklist says of a box, and its warnings (MNE-001-1226, #1373). Without a reader's language they are Spanish. ----
+  'accounting.close.detail.previous_period_open': '{period} sigue \'{status}\': cerrar fuera de orden deja huecos',
+  'accounting.close.detail.no_bank_account': '0 cuentas bancarias registradas: no se pudo comprobar',
+  'accounting.close.detail.no_arithmetic': 'sin aritmética',
+  'accounting.close.detail.items_overdue':
+    '{count} partida(s) vencida(s) por {amount} en total (bank reconciling-item list)',
+  'accounting.close.detail.bank_lines_unexplained':
+    '{count} movimiento(s) por {amount} sin cotejo ni partida (bank reconciliation run)',
+  'accounting.close.detail.no_fixed_asset': '0 activos fijos registrados: no se pudo comprobar',
+  'accounting.close.detail.rep_parked': '{count} REP(s) esperando decisión: rep reconcile los reintenta',
+  'accounting.close.detail.rep_missing':
+    '{received} pago(s) sin REP del proveedor, {issued} cobro(s) sin REP emitido (closing explain rep-missing)',
+  'accounting.close.detail.no_account_moved': '0 cuentas con movimiento posteado hasta {date}: no se pudo comprobar',
+  'accounting.close.detail.accounts_without_agrupador':
+    '{count} de {moved} cuenta(s) con movimiento sin agrupador: {accounts}',
+  'accounting.close.warning.previous_period_open':
+    'hay un periodo anterior sin cerrar ({period}, \'{status}\'): cerrarlo primero evita huecos en el arrastre de saldos',
+  'accounting.close.warning.frozen_variance':
+    '{count} sesión(es) cerraron con variación congelada distinta de cero: el residual debe vivir como partida conciliatoria con responsable y fecha',
+  'accounting.close.warning.items_overdue':
+    '{count} partida(s) conciliatoria(s) pasaron su fecha esperada sin resolverse: una partida que envejece es donde una diferencia se esconde',
+  'accounting.close.warning.rep_parked': '{count} REP(s) aparcados en needs_review',
+  'accounting.close.warning.payment_method_unknown':
+    '{count} cobro(s) de facturas timbradas sin método de pago conocido: el mayor las trató como PUE; si alguna fue PPD, su REP es obligación propia (rep missing list --direction issued)',
   'accounting.close.box.prepaid_amortized': 'Gastos anticipados amortizados en el periodo',
   'accounting.close.box.deferred_revenue_recognized': 'Ingreso diferido reconocido y respaldado en el periodo',
   'accounting.close.box.benefits_accrued': 'Prestaciones a los empleados devengadas en el periodo',
@@ -408,6 +432,18 @@ export const ES: Record<keyof typeof EN, string> = {
     '{period} ({lacks, select, both {revaluación, devengo de prestaciones} revaluation {revaluación} other {devengo de prestaciones}})',
   'accounting.close.part.attestations_unsigned':
     'Sin firmar para el ejercicio: {kinds} (closing attestation record <kind> <year> --text <statement>)',
+  // ---- The standard that a check of an entry cites (MNE-001-1226, #1373). ----
+  'accounting.entry.basis.double_entry': 'NIF A-1, cap. 20, dualidad económica: todo asiento debe estar balanceado',
+  'accounting.entry.basis.natural_side':
+    'NIF A-5: un cargo contra-natural suele indicar cuenta equivocada o una corrección — las correcciones de errores se hacen por reversa, no editando (NIF B-1)',
+  'accounting.entry.basis.accrual':
+    'NIF A-1, cap. 20, devengación contable: los efectos se reconocen en el periodo en que ocurren, no antes',
+  'accounting.entry.basis.historical_rate':
+    'NIF B-15: las operaciones en moneda extranjera se reconocen al tipo de cambio histórico de la fecha de la transacción',
+  'accounting.entry.basis.customer_advance':
+    'NIF D-1: el anticipo de un cliente es PASIVO hasta que se transfiere el control del bien o servicio; el ingreso se reconoce entonces',
+  'accounting.entry.basis.equity_act':
+    'NIF C-11: los movimientos de capital contable derivan de actos formales (aportaciones, dividendos, acuerdos de asamblea) — verifica que exista el acta o acuerdo',
   'accounting.entry.invalid.too_few_lines': 'La póliza debe tener al menos 2 renglones',
   'accounting.entry.invalid.unbalanced':
     'Los cargos ({debits}) deben ser iguales a los abonos ({credits}). Diferencia: {difference}. [{basis}]',

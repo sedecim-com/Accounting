@@ -89,6 +89,9 @@ const AUDIT_REASON =
 const MATCH_NOTE =
   'stored: the note of a bank match row, which keeps its language (rule 3 of docs/language.md, MNE-001-826)';
 const LAW_QUOTE = 'the article of the LISR that sets the rate, in the words of the law (MNE-001-845)';
+const CHART_NAME =
+  'the name or description of an account of the seeded Mexican chart, which the books of an entity keep (MNE-001-1226)';
+const STORED_ENTRY = 'stored: the text of a posted entry or of its lines, which keeps its language (MNE-001-1226)';
 const BACKUP_MANIFEST =
   'stored: the manifest written beside the backup or the export, which no command prints and keeps its language ' +
   '(rule 3 of docs/language.md, MNE-001-733)';
@@ -203,6 +206,87 @@ export const SERVICE_DATA_STRINGS: Readonly<Record<string, Readonly<Record<strin
     'sin error registrado': DEAD_DELIVERY,
     '{MUERTA_PREFIJO} tras {intentos} intento(s): no se reintentará automáticamente. Último fallo: {causa}':
       DEAD_DELIVERY,
+  },
+  // MNE-001-1226 (#1373): what is left of src/services/accounting once its messages have a key.
+  'src/services/accounting/account-roles-backfill.ts': {
+    '{origin}: el rol {role} se añadió a la semilla después del alta': AUDIT_REASON,
+    '{origin}: la semilla crea {code} para el rol {role}, y el catálogo no la tenía': AUDIT_REASON,
+    'BAN-1 (#324): {fromCode} tiene subcuentas; el rol pasa a la hoja {toCode}': AUDIT_REASON,
+  },
+  'src/services/accounting/chart-seed.ts': {
+    'Caja y Bancos': CHART_NAME,
+    'Cuentas por Cobrar': CHART_NAME,
+    'Activo Fijo': CHART_NAME,
+    'Equipo de Cómputo': CHART_NAME,
+    'Equipo de Transporte': CHART_NAME,
+    'Herramientas, Dados, Troqueles y Moldes': CHART_NAME,
+    'Depreciación Acumulada': CHART_NAME,
+    'Estimación para Cuentas de Cobro Dudoso': CHART_NAME,
+    'Estimación de Inventarios Obsoletos': CHART_NAME,
+    'Cuentas por Pagar': CHART_NAME,
+    'Provisiones de Beneficios a Empleados': CHART_NAME,
+    'Impuestos Diferidos por Pagar': CHART_NAME,
+    'Resultado de Ejercicios Anteriores': CHART_NAME,
+    'Resultado del Ejercicio': CHART_NAME,
+    'Otros Resultados Integrales': CHART_NAME,
+    'Resumen de Ingresos y Gastos': CHART_NAME,
+    'Ingresos por Servicios': CHART_NAME,
+    'Otros Ingresos': CHART_NAME,
+    'Costos y Gastos': CHART_NAME,
+    'Costo de Ventas': CHART_NAME,
+    'Gastos de Operación': CHART_NAME,
+    'Gastos de Administración': CHART_NAME,
+    'Sueldos y Salarios': CHART_NAME,
+    'Gastos de Venta': CHART_NAME,
+    'Provisión de Aguinaldo': CHART_NAME,
+    'Provisión de Vacaciones': CHART_NAME,
+    'Provisión de Prima Vacacional': CHART_NAME,
+    'Provisión de PTU': CHART_NAME,
+    'Provisión de Prestaciones al Personal': CHART_NAME,
+    'Participación de los Trabajadores en las Utilidades': CHART_NAME,
+    'ISR Causado del Ejercicio': CHART_NAME,
+    'Banco Nacional - MXN': CHART_NAME,
+    'Banco Nacional - USD': CHART_NAME,
+    'ISR por Pagar': CHART_NAME,
+    'Retenciones por Pagar': CHART_NAME,
+    'Cuenta Bancaria Operativa': CHART_NAME,
+    'Impuesto Acreditable sobre Compras': CHART_NAME,
+    'Impuesto sobre Ventas por Pagar': CHART_NAME,
+  },
+  'src/services/accounting/iva-ppd-reclass.ts': {
+    'Reclasificación de IVA: el CFDI {cfdi_uuid} es PPD y su IVA no era acreditable al recibir la factura (se acredita con el REP).{value}':
+      AUDIT_REASON,
+    ' Sólo la parte no pagada: {aReclasificar} de {value}.': AUDIT_REASON,
+    'Reclasificación IVA PPD — {entry_number}': STORED_ENTRY,
+    'IVA pendiente de acreditar — CFDI {cfdi_uuid}': STORED_ENTRY,
+    'Sale de IVA acreditable — {value}': STORED_ENTRY,
+    'Cierre restaurado tras la reclasificación de IVA PPD.': AUDIT_REASON,
+  },
+  'src/services/accounting/opening-balance.ts': {
+    'Saldos de apertura del ejercicio {yearNumber} · BalanzaComprobacion {anio}-{mes} del sistema anterior':
+      STORED_ENTRY,
+  },
+  'src/services/accounting/period-close.ts': {
+    'Recierre de periodo reabierto: se reversa el cierre anterior antes de volver a emitirlo{value}': AUDIT_REASON,
+    'El cierre dejó {length} cuenta(s) de resultados con saldo ({detalle}): revisa el barrido antes de firmar los estados del ejercicio.':
+      'stored: audit_log.new_values.resultados_sin_barrer of the close and its log line, which keep their language (MNE-001-1226)',
+  },
+  'src/services/accounting/posting.ts': {
+    'SoD: quien aplica es quien lo preparó (política en alertar)':
+      'stored: the note of the segregation rule in audit_log.reason and in the log, which keeps its language (MNE-001-1226)',
+    'SoD: quien postea es quien creó el borrador (política en alertar)':
+      'stored: the note of the segregation rule in audit_log.reason and in the log, which keeps its language (MNE-001-1226)',
+    'Reversión de {value}': AUDIT_REASON,
+    'un asiento': AUDIT_REASON,
+  },
+  'src/services/accounting/withholding-accounts.ts': {
+    'ISR e IVA Retenidos por Enterar': CHART_NAME,
+    'ISR e IVA retenidos a proveedores, pendientes de enterar el día 17, en una sola cuenta.': CHART_NAME,
+    'ISR Retenido por Arrendamiento': CHART_NAME,
+    'ISR retenido a personas físicas por el uso de inmuebles (LISR 116), pendiente de enterar el día 17.': CHART_NAME,
+    'ISR Retenido por Servicios Profesionales': CHART_NAME,
+    'ISR retenido a personas físicas por servicios profesionales (LISR 106), pendiente de enterar el día 17.':
+      CHART_NAME,
   },
 };
 

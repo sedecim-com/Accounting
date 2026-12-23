@@ -685,7 +685,7 @@ export async function explainCloseCheck(
       params: { check: codigo, known: CLOSE_CHECK_CODES.join(', ') },
     });
   }
-  const limit = opts.limit ?? LIMITE_POR_OMISION;
+  const { limit = LIMITE_POR_OMISION, language = 'es' } = opts;
   if (!Number.isInteger(limit) || limit <= 0) {
     throw new ValidationError({
       key: 'error.VALIDATION_ERROR.close_explain_limit',
@@ -703,13 +703,13 @@ export async function explainCloseCheck(
   if (dueno.rows.length === 0) {
     throw new NotFoundError('Fiscal period', periodId);
   }
-  const found = await RUNNERS[codigo](entityId, periodId, limit, opts.language ?? 'es');
+  const found = await RUNNERS[codigo](entityId, periodId, limit, language);
   return {
     codigo,
     item: CLOSE_CHECK_ITEMS[codigo],
     remedio: REMEDIO_DE[codigo],
     ...(codigo in REMEDY_KEYS ? { remedy_key: REMEDY_KEYS[codigo as keyof typeof REMEDY_KEYS] } : {}),
-    ...(found.total > 0 ? found : await findingOfTheBox(entityId, periodId, codigo)),
+    ...(found.total > 0 ? found : await findingOfTheBox(entityId, periodId, codigo, language)),
   };
 }
 
@@ -724,9 +724,10 @@ export async function explainCloseCheck(
 async function findingOfTheBox(
   entityId: string,
   periodId: string,
-  code: CloseCheckCode
+  code: CloseCheckCode,
+  language: Language
 ): Promise<{ total: number; renglones: RenglonOfensor[] }> {
-  const box = (await getPeriodCloseStatus(periodId, entityId)).checklist.find((c) => c.codigo === code);
+  const box = (await getPeriodCloseStatus(periodId, entityId, undefined, language)).checklist.find((c) => c.codigo === code);
   return box && !box.is_complete
     ? { total: 1, renglones: [{ finding: box.details ?? box.item }] }
     : { total: 0, renglones: [] };

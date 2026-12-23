@@ -567,7 +567,7 @@ export function registerClosingCommand(program: Command, deps: ClosingCommandDep
     run(async () => {
       const ctx = await entityOf(opts);
       const periodo = await periodoOMasViejo(ctx, periodArg);
-      const readiness = await getCloseReadiness(ctx, periodo);
+      const readiness = await getCloseReadiness(ctx, periodo, getLanguage());
 
       if (!legible(opts)) {
         // UN documento con la listeza entera (periodo, veredicto, bloqueos,
@@ -649,7 +649,7 @@ export function registerClosingCommand(program: Command, deps: ClosingCommandDep
 
       const ctx = await entityOf(opts);
       const periodo = await periodoOMasViejo(ctx, opts.period);
-      const readiness = await getCloseReadiness(ctx, periodo);
+      const readiness = await getCloseReadiness(ctx, periodo, getLanguage());
       const seleccion = pedidos
         ? readiness.checklist.filter((c) => pedidos.includes(c.codigo))
         : readiness.checklist;

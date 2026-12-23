@@ -440,6 +440,32 @@ export const EN = {
     '{count} account(s) with movement have no SAT grouping code: the Anexo 24 catalogue of this period cannot be built until they are mapped (account map check --check coverage lists them)',
   /** A box that opens with its title; `title` and `parts` are the keys below. */
   'accounting.close.finding.box': '{title}: {parts}',
+  // ---- What the checklist says of a box, and its warnings (MNE-001-1226, #1373). Without a reader's language they are Spanish. ----
+  'accounting.close.detail.previous_period_open': '{period} is still \'{status}\': closing out of order leaves gaps',
+  'accounting.close.detail.no_bank_account': '0 bank accounts registered: it could not be checked',
+  'accounting.close.detail.no_arithmetic': 'no arithmetic',
+  'accounting.close.detail.items_overdue':
+    '{count, plural, one {# reconciling item past its} other {# reconciling items past their}} date for {amount} in total (bank reconciling-item list)',
+  'accounting.close.detail.bank_lines_unexplained':
+    '{count, plural, one {# statement line} other {# statement lines}} for {amount} with neither a match nor a reconciling item (bank reconciliation run)',
+  'accounting.close.detail.no_fixed_asset': '0 fixed assets registered: it could not be checked',
+  'accounting.close.detail.rep_parked':
+    '{count, plural, one {# REP waiting for a decision: rep reconcile tries it again} other {# REPs waiting for a decision: rep reconcile tries them again}}',
+  'accounting.close.detail.rep_missing':
+    '{received, plural, one {# payment} other {# payments}} with no REP from the vendor, {issued, plural, one {# collection} other {# collections}} with no REP issued (closing explain rep-missing)',
+  'accounting.close.detail.no_account_moved':
+    '0 accounts with a posted movement up to {date}: it could not be checked',
+  'accounting.close.detail.accounts_without_agrupador':
+    '{count} of {moved, plural, one {# account} other {# accounts}} with movement and no SAT grouping code: {accounts}',
+  'accounting.close.warning.previous_period_open':
+    'an earlier period is not closed ({period}, \'{status}\'): closing it first avoids gaps in the balances carried forward',
+  'accounting.close.warning.frozen_variance':
+    '{count, plural, one {# session was} other {# sessions were}} closed with a frozen variance other than zero: the residual has to live as a reconciling item with an owner and a date',
+  'accounting.close.warning.items_overdue':
+    '{count, plural, one {# reconciling item} other {# reconciling items}} went past the expected date unresolved: an item that ages is where a difference hides',
+  'accounting.close.warning.rep_parked': '{count, plural, one {# REP} other {# REPs}} parked in needs_review',
+  'accounting.close.warning.payment_method_unknown':
+    '{count, plural, one {# collection} other {# collections}} on stamped invoices with no known payment method: the ledger treated them as PUE; if any was PPD, its REP is an obligation of the entity (rep missing list --direction issued)',
   'accounting.close.box.prepaid_amortized': 'Prepaid expenses amortized for the period',
   'accounting.close.box.deferred_revenue_recognized': 'Deferred revenue recognized and backed for the period',
   'accounting.close.box.benefits_accrued': 'Employee benefits accrued for the period',
@@ -468,6 +494,18 @@ export const EN = {
   'accounting.close.part.attestations_unsigned':
     'Not signed for the fiscal year: {kinds} (closing attestation record <kind> <year> --text <statement>)',
   // validation.ts · why an entry is not posted, listed in `error.VALIDATION_FAILED`. `basis` cites the NIF in its own words, in either language.
+  // ---- The standard that a check of an entry cites (MNE-001-1226, #1373). ----
+  'accounting.entry.basis.double_entry': 'NIF A-1, ch. 20, double entry: every entry has to balance',
+  'accounting.entry.basis.natural_side':
+    'NIF A-5: a posting against the natural side usually means a wrong account or a correction — errors are corrected by a reversal, not by editing (NIF B-1)',
+  'accounting.entry.basis.accrual':
+    'NIF A-1, ch. 20, accrual accounting: effects are recognized in the period in which they occur, not before',
+  'accounting.entry.basis.historical_rate':
+    'NIF B-15: transactions in a foreign currency are recognized at the historical exchange rate of the transaction date',
+  'accounting.entry.basis.customer_advance':
+    'NIF D-1: the advance of a customer is a LIABILITY until control of the good or service is transferred; revenue is recognized then',
+  'accounting.entry.basis.equity_act':
+    'NIF C-11: movements of equity come from formal acts (contributions, dividends, resolutions of the shareholders) — check that the minutes or the resolution exist',
   'accounting.entry.invalid.too_few_lines': 'Journal entry must have at least 2 lines',
   'accounting.entry.invalid.unbalanced':
     'Debits ({debits}) must equal credits ({credits}). Difference: {difference}. [{basis}]',
