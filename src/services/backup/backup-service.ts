@@ -52,7 +52,7 @@ import { SEALED_FILE_ALGORITHM, isSealed, unsealedRefusal } from './sealed-file.
 // (MNE-001-653): sealed-file.ts documents the format, pg-archive.ts keeps
 // pg_dump and pg_restore on pipes. Without the key no backup is written, and
 // none that it sealed can be opened. A dump made before that still restores
-// when the person says so (`--allow-unsealed`, decided by the owner on 22
+// when the person says so (`--allow-unsealed`, decided by the owner on 23
 // December 2026), and the result says it with `sealed: false`.
 // ============================================================
 
