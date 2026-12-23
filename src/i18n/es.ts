@@ -6149,7 +6149,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'cli.flag.status': 'filtra por estado del ciclo de vida (se puede repetir)',
   'cli.flag.all': 'sin límite por omisión; incluye lo archivado y lo cerrado',
   'cli.flag.period':
-    'selector de periodo: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06',
+    'selector de periodo: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06',
   'cli.flag.since': 'límite inferior inclusivo (AAAA-MM-DD)',
   'cli.flag.until': 'límite superior inclusivo (AAAA-MM-DD)',
   'cli.flag.as_of': 'fecha de valuación o de saldo (AAAA-MM-DD)',

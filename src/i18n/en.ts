@@ -6643,7 +6643,7 @@ export const EN = {
   'cli.flag.status': 'filter by lifecycle state (repeatable)',
   'cli.flag.all': 'no default limit; include archived and closed',
   'cli.flag.period':
-    'period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06',
+    'period selector: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06',
   'cli.flag.since': 'inclusive lower bound (YYYY-MM-DD)',
   'cli.flag.until': 'inclusive upper bound (YYYY-MM-DD)',
   'cli.flag.as_of': 'valuation/balance date (YYYY-MM-DD)',
