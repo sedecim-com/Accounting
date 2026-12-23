@@ -556,7 +556,7 @@ export const EN = {
   // ---- end of MNE-001-863 ----
   // ---- MNE-001-1026 · ledger subcent list names a parent account whose rolled-up month does not square (issue #1066) ----
   'ledger.ledger.subcent.parents':
-    '{count, plural, one {# parent account does not square} other {# parent accounts do not square}} once rounded in the months named, declared with {count, plural, one {its} other {their}} subaccounts summed, although every subaccount squares: the file rounds the debits and the credits apart. ledger subcent correct posts on subaccounts only and does not square those months; posted, its own month can join them when the fractions below one parent lie on both sides.',
+    '{count, plural, one {# parent account does not square} other {# parent accounts do not square}} once rounded in the months named, declared with {count, plural, one {its} other {their}} subaccounts summed, although every subaccount squares: the file rounds the debits and the credits apart. ledger subcent correct posts on subaccounts only and does not square those months; posted, its own month can join them when the fractions below one parent lie on both sides, unless subcent_adjustment_side answers one_side.',
   // ---- end of MNE-001-1026 ----
   // ---- MNE-001-330 · the first month of the fiscal year, judged by the entity's fiscal authority, jurisdiction.ts (issue #123) ----
   'error.FISCAL_YEAR_START_FIXED_BY_LAW':
@@ -4566,6 +4566,23 @@ export const EN = {
     'Refuse the file until each one has a registered payment with its trace',
   'policy.anexo24_voucher_money_without_trace.option.warn':
     'Deliver the file without the payment node and list the vouchers',
+  'policy.subcent_adjustment_side.question':
+    'The draft of `ledger subcent correct` takes each account to its nearest cent, and with fractions on both sides below one parent account that parent no longer squares in the Anexo 24 trial balance: is it only named, or are its fractions placed on one side?',
+  'policy.subcent_adjustment_side.impact':
+    'Governs the lines of `ledger subcent correct`; subcent-census.ts reads it only when the draft\'s own month would leave a parent account unsquared. The SAT rounds the debits and the credits of a parent apart, so subaccounts that square one by one can leave their parent a cent off. With "nearest_cent" each account goes to its nearest cent and `ledger subcent list` names the parent and the month. With "one_side" the fractions below that parent are all debited or all credited, whichever squares it, so some of those accounts end one cent past their nearest cent; what the lines do not cancel goes where fx_conversion_cent_difference says. A month already closed is not rewritten under either.',
+  'policy.subcent_adjustment_side.rationale':
+    'RMF 2026 rule 2.8.1.5 fr. II asks for the trial balance with opening balances, movements and ending balances of each account, and does not say on which side a rounding cent goes. The nearest cent moves each balance the least and changes no account beyond its own fraction, and the census names the parent that does not square, so nothing moves without somebody asking: the conservative option of ADR-0006.',
+  'policy.subcent_adjustment_side.why':
+    'Both are accepted practice: some firms keep each balance at its nearest cent and explain the parent\'s cent, others want every parent of the file to square with its subaccounts.',
+  'policy.subcent_adjustment_side.what':
+    'With "nearest_cent" I draft each account to its nearest cent and name the parent that does not square. With "one_side" I put the fractions below that parent on the side that squares it. Either way it is a draft a person posts.',
+  'policy.subcent_adjustment_side.if_skipped':
+    'I draft each account to its nearest cent and name the parent account and the month that do not square.',
+  'policy.subcent_adjustment_side.option.nearest_cent':
+    'Each account to its nearest cent; the parent that does not square is named',
+  'policy.subcent_adjustment_side.option.one_side':
+    'The fractions below that parent on one side, so that it squares',
+
   'policy.anexo24_debit_card_method.question':
     'A payment to a vendor or a collection from a customer by debit card goes into the Anexo 24 vouchers file: which c_MetPagos code does it declare?',
   'policy.anexo24_debit_card_method.impact':

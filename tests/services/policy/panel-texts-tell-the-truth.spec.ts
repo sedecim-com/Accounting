@@ -1221,6 +1221,32 @@ describe('us_futa_credit_reduction_accrual — the text names its reader and cit
   });
 });
 
+describe('subcent_adjustment_side — the text names its reader, the default only warns, and it cites what the corpus carries (MNE-001-1165)', () => {
+  const s = spec('subcent_adjustment_side');
+
+  it('names subcent-census.ts as its reader, which reads it once and knows its two values; the default is the nearest cent', () => {
+    expect(s.impact).toMatch(/subcent-census\.ts reads it only when the draft's own month would leave a parent account unsquared/);
+    const reader = fs.readFileSync(sourcesNamed('subcent-census.ts')[0], 'utf8');
+    expect(reader).toMatch(/SIDE_POLICY = 'subcent_adjustment_side'/);
+    expect(reader).toMatch(/SIDE_VALUES = \['nearest_cent', 'one_side'\]/);
+    expect(reader.match(/SIDE_POLICY, client\)/g)).toHaveLength(1);
+    expect(s.defaultValue).toBe('nearest_cent');
+    expect(s.options.map((o) => o.value)).toEqual(['nearest_cent', 'one_side']);
+    expect(s.jurisdictions).toEqual({ US: { applies: false } });
+  });
+
+  it('cites rule 2.8.1.5 fr. II where mexico-cfdi.md carries it, the same in English and in Spanish', () => {
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/mexico-cfdi.md'), 'utf8');
+    expect(manual).toContain('rule 2.8.1.5');
+    expect(manual).toContain('«que incluya saldos iniciales, movimientos del periodo y saldos finales de todas y cada una de las cuentas');
+    expect(s.defaultRationale).toBe(t('policy.subcent_adjustment_side.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.subcent_adjustment_side.impact', {}, 'en'));
+    for (const lang of ['en', 'es'] as const) {
+      expect(t('policy.subcent_adjustment_side.rationale', {}, lang)).toMatch(/2\.8\.1\.5 fr\. II.*ADR-0006/);
+    }
+  });
+});
+
 describe('anexo24_debit_card_method — the text names its reader and cites what the corpus carries (MNE-001-959)', () => {
   const s = spec('anexo24_debit_card_method');
 

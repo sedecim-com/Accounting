@@ -7173,6 +7173,30 @@
     },
     {
       "class": "policy-key",
+      "where": "subcent_adjustment_side",
+      "es": "subcent_adjustment_side",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-1165): whether the sub-cent adjustment places the fractions below a parent account on one side so that it squares in the Anexo 24 trial balance."
+    },
+    {
+      "class": "policy-value",
+      "where": "subcent_adjustment_side/nearest_cent",
+      "es": "nearest_cent",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: each account goes to its nearest cent, and the parent that does not square is only named."
+    },
+    {
+      "class": "policy-value",
+      "where": "subcent_adjustment_side/one_side",
+      "es": "one_side",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the fractions below the parent all go to the side that squares it."
+    },
+    {
+      "class": "policy-key",
       "where": "anexo24_debit_card_method",
       "es": "anexo24_debit_card_method",
       "en": null,

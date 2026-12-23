@@ -494,7 +494,7 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- end of MNE-001-863 ----
   // ---- MNE-001-1026 · ledger subcent list names a parent account whose rolled-up month does not square; see en.ts (issue #1066) ----
   'ledger.ledger.subcent.parents':
-    '{count, plural, one {# cuenta mayor no cuadra} other {# cuentas mayores no cuadran}} redondeada{count, plural, one {} other {s}} en los meses nombrados, declarada{count, plural, one {} other {s}} con sus subcuentas sumadas, aunque cada subcuenta cuadra: el archivo redondea aparte los cargos y los abonos. ledger subcent correct sólo asienta en subcuentas y no cuadra esos meses; aplicado, su propio mes puede sumarse a ellos cuando las fracciones bajo una mayor van de los dos lados.',
+    '{count, plural, one {# cuenta mayor no cuadra} other {# cuentas mayores no cuadran}} redondeada{count, plural, one {} other {s}} en los meses nombrados, declarada{count, plural, one {} other {s}} con sus subcuentas sumadas, aunque cada subcuenta cuadra: el archivo redondea aparte los cargos y los abonos. ledger subcent correct sólo asienta en subcuentas y no cuadra esos meses; aplicado, su propio mes puede sumarse a ellos cuando las fracciones bajo una mayor van de los dos lados, salvo que subcent_adjustment_side diga one_side.',
   // ---- end of MNE-001-1026 ----
   // ---- MNE-001-330 · the first month of the fiscal year; see en.ts ----
   'error.FISCAL_YEAR_START_FIXED_BY_LAW':
@@ -4138,6 +4138,23 @@ export const ES: Record<keyof typeof EN, string> = {
     'Rechazar el archivo hasta que cada una tenga un pago registrado con su rastro',
   'policy.anexo24_voucher_money_without_trace.option.warn':
     'Entregar el archivo sin nodo de pago y listar las pólizas',
+  'policy.subcent_adjustment_side.question':
+    'El borrador de `ledger subcent correct` lleva cada cuenta a su centavo más cercano y, con fracciones en los dos lados debajo de una misma cuenta mayor, esa mayor deja de cuadrar en la balanza del Anexo 24: ¿sólo se avisa, o sus fracciones se cargan en un solo lado?',
+  'policy.subcent_adjustment_side.impact':
+    'Gobierna los renglones de `ledger subcent correct`; subcent-census.ts la lee sólo cuando el mes del propio borrador dejaría una cuenta mayor sin cuadrar. El SAT redondea aparte los cargos y los abonos de una mayor, así que unas subcuentas que cuadran una por una pueden dejar a su mayor con un centavo de diferencia. Con «nearest_cent» cada cuenta va a su centavo más cercano y `ledger subcent list` nombra la mayor y el mes. Con «one_side» las fracciones debajo de esa mayor van todas al cargo o todas al abono, el lado que la haga cuadrar, así que algunas de esas cuentas quedan un centavo más allá de su centavo más cercano; lo que los renglones no cancelan va donde diga fx_conversion_cent_difference. Un mes ya cerrado no se reescribe con ninguna de las dos.',
+  'policy.subcent_adjustment_side.rationale':
+    'La regla 2.8.1.5 fr. II de la RMF 2026 pide la balanza con saldos iniciales, movimientos del periodo y saldos finales de cada cuenta, y no dice en qué lado va un centavo de redondeo. El centavo más cercano es lo que menos mueve cada saldo y no cambia ninguna cuenta más allá de su propia fracción, y el censo nombra la mayor que no cuadra, así que nada se mueve sin que alguien lo pida: la opción conservadora del ADR-0006.',
+  'policy.subcent_adjustment_side.why':
+    'Las dos son práctica aceptada: unos despachos dejan cada saldo en su centavo más cercano y explican el centavo de la mayor, otros quieren que cada mayor del archivo cuadre con sus subcuentas.',
+  'policy.subcent_adjustment_side.what':
+    'Con «nearest_cent» dejo en borrador cada cuenta en su centavo más cercano y nombro la mayor que no cuadra. Con «one_side» pongo las fracciones debajo de esa mayor en el lado que la hace cuadrar. En los dos casos es un borrador que contabiliza una persona.',
+  'policy.subcent_adjustment_side.if_skipped':
+    'Dejo en borrador cada cuenta en su centavo más cercano y nombro la cuenta mayor y el mes que no cuadran.',
+  'policy.subcent_adjustment_side.option.nearest_cent':
+    'Cada cuenta a su centavo más cercano; se avisa la mayor que no cuadra',
+  'policy.subcent_adjustment_side.option.one_side':
+    'Las fracciones debajo de esa mayor en un solo lado, para que cuadre',
+
   'policy.anexo24_debit_card_method.question':
     'Un pago a proveedor o un cobro a cliente con tarjeta de débito entra al archivo de pólizas del Anexo 24: ¿qué código de c_MetPagos declara?',
   'policy.anexo24_debit_card_method.impact':
