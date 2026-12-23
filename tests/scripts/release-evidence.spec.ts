@@ -8,6 +8,8 @@ import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
+  ANEXO24_FINDING,
+  ANEXO24_MANUAL,
   assess,
   CI_PIECES,
   exitCodeOf,
@@ -41,6 +43,7 @@ const clean = (over: Partial<Inputs> = {}): Inputs => ({
   measuredOn: '2026-12-22',
   checks: { ok: true, value: allGreen() },
   monthSpec: true,
+  anexo24Names: true,
   plan: { ok: true, value: [{ id: 'E1.1', green: 9, total: 9, red: [] }] },
   build: { ok: true, value: { passed: true } },
   audit: { ok: true, value: [] },
@@ -89,6 +92,7 @@ Read on 2026-12-22 with \`scripts/release-evidence.ts\`.
 | Tenant isolation | **passed** | «Aislamiento por inquilino» passed | [CI run](https://github.com/x/y/actions/runs/1/job/25) |
 | Built binary (MNE-001-970) | **missing** | the gate was skipped: psql is not installed | \`scripts/verify.sh --only build\` |
 | Production dependencies | **failed** | 1 vulnerable: node-forge (low) | \`npm audit --omit=dev\` |
+| Anexo 24 file names (MNE-001-1190) | **passed** | read against the SAT technical document: it names the ZIP, and does not name the XML inside, which keeps the name of the ZIP with .XML | [manual](https://github.com/x/y/blob/${COMMIT}/src/ai/docs/mexico-cfdi.md) |
 | Must tasks of the backlog | **open** | 2 open, listed below | [backlog](https://github.com/x/y/blob/${COMMIT}/docs/backlog/PRD-001.md) |
 
 ### Red plan packages
@@ -113,7 +117,7 @@ Not checked here, and not counted as done:
 
   it('says so when every piece passed, and still leaves the owner’s two unticked', () => {
     const report = render(clean());
-    expect(assess(clean()).map((p) => p.state)).toEqual(Array(8).fill('passed'));
+    expect(assess(clean()).map((p) => p.state)).toEqual(Array(9).fill('passed'));
     expect(report).toContain('**Every piece above passed.**');
     expect(report.match(/^- \[ \] /gm)).toHaveLength(2);
     expect(report).not.toContain('- [x]');
@@ -160,6 +164,12 @@ describe('what could not be checked never reads as fine', () => {
     expect(pieceOf(clean({ monthSpec: false }), "The month's spec").state).toBe('missing');
   });
 
+  it('nor do the Anexo 24 names, in a commit whose manual does not say what the SAT document names', () => {
+    const inputs = clean({ anexo24Names: false });
+    expect(pieceOf(inputs, 'Anexo 24 file names').state).toBe('missing');
+    expect(exitCodeOf(assess(inputs))).toBe(1);
+  });
+
   it('open packages and open tasks do not fail the command; a failed gate does', () => {
     const open = clean({ openMust: { ok: true, value: ['MNE-001-963'] } });
     expect(exitCodeOf(assess(open))).toBe(0);
@@ -192,6 +202,10 @@ describe('what the script counts on in the repository', () => {
   it('each job it asks CI for is a job of ci.yml, by that name', () => {
     const ci = fs.readFileSync(path.join(ROOT, '.github/workflows/ci.yml'), 'utf8');
     for (const { job } of CI_PIECES) expect(ci).toContain(`\n    name: ${job}\n`);
+  });
+
+  it('the manual says what the SAT document leaves unnamed, in the words the script looks for', () => {
+    expect(fs.readFileSync(path.join(ROOT, ANEXO24_MANUAL), 'utf8')).toContain(ANEXO24_FINDING);
   });
 
   it('the month’s spec is where it says', () => {
