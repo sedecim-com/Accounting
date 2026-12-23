@@ -1,6 +1,6 @@
 # mnemosine
 
-> Gemela en español de [`README.md`](README.md) · source_sha: 2d22b3ce847f6ba7e1d38d8bc89bf3c598f86e2c
+> Gemela en español de [`README.md`](README.md) · source_sha: bb3800952567b376ad5945fc897581912d5bc6c9
 
 > Agente contable de partida doble para despachos en México, desde la terminal · Tier-1 · Dominio: contabilidad · Owner: @vic2099 · Ficha: [`catalog-info.yaml`](catalog-info.yaml)
 
@@ -32,7 +32,7 @@ jurisdicción completa, Estados Unidos es parcial y las NIIF son conocimiento
 del agente, no comportamiento del motor. Lo que falta, medido, está en
 [`docs/SCOPE.md`](docs/SCOPE.md) («El objetivo»); el primer hito, en
 [`docs/MVP.md`](docs/MVP.md); lo planeado, en
-[PRD-003](docs/prd/PRD-003-producto-completo.md), todavía en revisión; sus
+[PRD-003](docs/prd/PRD-003-producto-completo.md), aprobado el 2026-12-12; sus
 decisiones D-01 a D-10, que este archivo cita, las respondió el dueño el
 2026-11-17 en [#603](https://github.com/sedecim-com/Accounting/issues/603).
 
@@ -88,8 +88,9 @@ lo mismo en palabras más sencillas está en las notas de la versión,
   `zkverify-client.ts`): no hay transacción en ninguna red. Por eso la
   verificación pública está **apagada por omisión** —se enciende con
   `PUBLIC_VERIFICATION_ENABLED=true`— y, aun encendida, cada endpoint se niega a
-  servir una fila simulada. No es parte del objetivo: PRD-003 (D-04) la retira,
-  junto con los adaptadores de pago simulados.
+  servir una fila simulada. No es parte del objetivo: el
+  [ADR-0009](docs/adr/0009-retire-the-simulated-attestation.md) la retira, junto
+  con los adaptadores de pago simulados.
 - **El timbrado con PAC no se puede usar en producción.** De los cuatro
   adaptadores, tres (Finkok, Edicom, SW Sapien) se declaran simulados y un
   cerrojo les impide timbrar fuera de sandbox; sólo Sovos/Reachcore declara

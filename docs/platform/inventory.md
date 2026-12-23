@@ -12,9 +12,9 @@
 | Autores principales | @vic2099; Dependabot; dos commits de otra persona de Sedecim | `git shortlog -sne` |
 | Qué expone | CLI `mnemosine`; API REST `/v1` (contrato v0: `docs/openapi.json`); `/public/v1` apagada por omisión; archivos para el SAT y el IMSS | `docs/SCOPE.md`, «Interacciones» |
 | Qué consume de otros repos | Nada | búsqueda de URLs y clientes HTTP en `src/` |
-| Qué consume de terceros | Contalink, SAT (estado de CFDI), PAC, proveedores de modelo, AWS Secrets Manager, zkVerify | `catalog-info.yaml`, campo `external` |
+| Qué consume de terceros | Contalink, SAT (estado de CFDI), PAC, proveedores de modelo, AWS Secrets Manager. zkVerify está declarado y es simulado: lo retira el [ADR-0009](../adr/0009-retire-the-simulated-attestation.md) | `catalog-info.yaml`, campo `external` |
 | Datos | Postgres propio (dueño único), Redis sólo para el limitador de la API | `src/config/index.ts`, `src/api/rest/middleware/rate-limiter.ts` |
-| Datos personales | Sí: RFC, domicilio fiscal, CURP, NSS, sueldos, e.firma y CSD cifrados | `docs/SCOPE.md`, «Datos y clasificación» |
+| Datos personales | Sí: RFC, domicilio fiscal, CURP, NSS, SSN, cuentas bancarias, sueldos, e.firma y CSD. Cuáles van cifrados lo dice el alcance | `docs/SCOPE.md`, «Datos y clasificación» |
 | Configuración | Todas las variables en `.env.example`, documentadas en `docs/wiki/Puesta-en-marcha.md` | — |
 | Salud | CI con tipos, lint, unitarias e integración con cobertura, aislamiento, restauración, plan, eval y CodeQL; `scripts/verify.sh`; README, AGENTS.md y SCOPE | `.github/workflows/`, ADR-0001 |
 | Secretos en el historial | **Sin escanear.** No hay gitleaks ni trufflehog en el entorno; CI no corre escaneo de secretos (#338) | — |
