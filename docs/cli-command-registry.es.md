@@ -1,6 +1,6 @@
 # REGISTRY — los diccionarios vinculantes del árbol de comandos de mnemosine
 
-> Gemela en español de [`cli-command-registry.md`](cli-command-registry.md) · source_sha: b05b357f7f8c73f2673efe89b69ea4651bd58bdc
+> Gemela en español de [`cli-command-registry.md`](cli-command-registry.md) · source_sha: cf7390f8c006d52c5019aa892bfb051eea4a147d
 
 **Estado: vinculante.** Este archivo prevalece sobre los once archivos de sección. Donde una sección discrepe de
 este archivo, la sección está mal y debe reescribirse. Donde este archivo calle, gobierna `research/cli-ux.md`
@@ -155,7 +155,7 @@ exactamente eso, y todo uso de `pull`/`push` en el catálogo era una descarga o 
 
 ## 2. REGISTRO DE SUSTANTIVOS
 
-232 sustantivos canónicos. En singular, minúsculas, con guion cuando son de varias palabras, en inglés. Los alias en español
+233 sustantivos canónicos. En singular, minúsculas, con guion cuando son de varias palabras, en inglés. Los alias en español
 también son sustantivos en singular. **Un archivo dueño por sustantivo**; todo otro archivo lo referencia.
 
 Los valores de `--status` son la máquina de estados publicada del sustantivo (R7), tomada del esquema distribuido donde

@@ -153,7 +153,7 @@ exactly that, and every catalog use of `pull`/`push` was a one-way fetch or send
 
 ## 2. NOUN REGISTRY
 
-232 canonical nouns. Singular, lowercase, hyphenated when multi-word, English. Spanish aliases are
+233 canonical nouns. Singular, lowercase, hyphenated when multi-word, English. Spanish aliases are
 singular nouns too. **One owner file per noun**; every other file references it.
 
 `--status` values are the noun's published state machine (R7), taken from the shipping schema where
