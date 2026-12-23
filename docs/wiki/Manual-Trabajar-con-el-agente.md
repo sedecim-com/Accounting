@@ -49,7 +49,7 @@ mnemosine chat
 
 | Orden | Qué hace |
 |---|---|
-| `/help`, `/ayuda` | Ejemplos de qué preguntar (hoy salen en inglés) |
+| `/help`, `/ayuda` | Ejemplos de qué preguntar |
 | `/pending [-v]` | El panel de decisiones sin salir del chat |
 | `/compact` | Resume los turnos viejos para liberar contexto |
 | `/provider <nombre>` | Cambia de modelo a media sesión (arranca conversación nueva) |
@@ -113,17 +113,17 @@ mnemosine review
 
 Recorre uno por uno los borradores pendientes. De cada uno ves: identificador, fecha, **confianza de la IA**, descripción, referencia (serie, folio y UUID del CFDI cuando viene de una ingesta), el **razonamiento** del modelo, y la póliza completa renglón por renglón con cargos, abonos y su suma al pie.
 
-Al final de cada borrador, cuatro teclas:
+Al final de cada borrador, estas teclas:
 
 ```text
-[a]pprove and post  [r]eject  [s]kip  [q]uit >
+[a]probar y contabilizar  [e]ditar y aprobar  [r]echazar  ENTER siguiente  [q] salir
 ```
 
 Cuatro cosas que hay que saber antes de tocarlas:
 
-- **`a` aprueba Y postea.** No hay un paso intermedio: la póliza se crea y entra al mayor en el mismo acto. Deshacerla después es `entry reverse`, que deja el espejo y su rastro; no hay borrado.
-- **`s` es *skip*, no «sí».** Y cualquier otra tecla —incluido Enter en blanco, incluido escribir `si`— hace exactamente lo mismo que `s`: pasa al siguiente **sin decir nada**. Si tecleaste algo esperando aprobar y no viste el mensaje `✔ Journal entry … created and posted.`, no aprobaste.
-- **`r` pide el motivo.** Escríbelo bien: queda guardado y es lo que vas a leer dentro de tres meses cuando alguien pregunte por qué ese CFDI no está en el mayor.
+- **`a` aprueba Y postea.** No hay un paso intermedio: la póliza se crea y entra al mayor en el mismo acto. Deshacerla después es `entry reverse` —o `bill void`, si el borrador venía de un CFDI recibido—, que deja el espejo y su rastro; no hay borrado.
+- **`s` no aprueba.** Aquí `s`, `sí` y `y` no valen: el sistema te lo explica y vuelve a preguntar. Enter pasa al siguiente sin tocar el borrador. Si no viste el mensaje «Asiento … creado y contabilizado.», no aprobaste.
+- **`r` pide el motivo.** Escríbelo bien: queda guardado y es lo que vas a leer dentro de tres meses cuando alguien pregunte por qué ese CFDI no está en el mayor. Después te ofrece sembrarlo como precedente.
 - **Apruebas lo que viste, no una fila.** El sistema calcula la huella del contenido que se te mostró y la vuelve a comprobar al aprobar. Si el borrador cambió entremedias, la aprobación se aborta en vez de postear algo distinto de lo que juzgaste.
 
 Si el catálogo de cuentas cambió desde que se creó el borrador y ya no valida, `review` te lo dice con la lista de errores y lo deja pendiente en vez de tirarlo.
@@ -173,7 +173,7 @@ mnemosine entry check --entry <numero>
 
 ### Sobre las compuertas de confirmación
 
-Cuando salgas de `review` y trabajes con `entry post`, `invoice issue`, `payment create` o `bill approve`, vas a ver un `[y/N]`. **Ahí sólo se acepta `y` o `yes`.** Escribir `s`, `si` o `sí` **cancela** la operación, y el mensaje que recibes es un escueto `Aborted.` que no explica que la respuesta no se entendió. Es un defecto conocido y está en [[Auditorias]]; mientras se arregla, la costumbre segura es `y` para sí y `n` para no, siempre, en todo el producto.
+Cuando salgas de `review` y trabajes con `entry post`, `invoice issue`, `payment create` o `bill approve`, vas a ver un `[s/N]`. **Ahí valen `s`, `si`, `sí`, `y` y `yes`.** Con `n` o Enter se cancela. Si escribes otra cosa, el comando dice que no te entendió y vuelve a preguntar una vez.
 
 ---
 
@@ -181,7 +181,7 @@ Cuando salgas de `review` y trabajes con `entry post`, `invoice issue`, `payment
 
 Aquí está la parte que más cambia la relación con el agente, y la que menos se descubre sola.
 
-**Rechazar un borrador no le enseña nada.** El motivo que escribes se guarda junto al borrador y ahí se queda. El modelo *puede* ir a leerlo si en una conversación decide consultar los rechazados, pero eso es una lectura opcional, no un ciclo de aprendizaje. Si rechazas catorce facturas del mismo proveedor por la misma razón, el mes que viene te va a proponer lo mismo catorce veces.
+**Rechazar un borrador, por sí solo, no le enseña nada.** El motivo que escribes se guarda junto al borrador y ahí se queda, salvo que aceptes sembrarlo como precedente cuando `review` te lo ofrece. El modelo *puede* ir a leerlo si en una conversación decide consultar los rechazados, pero eso es una lectura opcional, no un ciclo de aprendizaje. Si rechazas catorce facturas del mismo proveedor por la misma razón, el mes que viene te va a proponer lo mismo catorce veces.
 
 Lo que sí entra al conocimiento permanente del agente son los **precedentes**. Se siembran a mano:
 
@@ -223,7 +223,7 @@ mnemosine question answer <id> 2     # cuando la pregunta trae opciones numerada
 
 ## El panel de decisiones: `pending`
 
-Hay bifurcaciones que el sistema no puede resolver por su cuenta porque no son técnicas sino de criterio del despacho: desde qué monto se capitaliza un activo, qué se hace con un CFDI de un periodo ya cerrado, cuánta diferencia entre un REP y el pago registrado sigue siendo redondeo. Son **17** y viven en un solo lugar:
+Hay bifurcaciones que el sistema no puede resolver por su cuenta porque no son técnicas sino de criterio del despacho: desde qué monto se capitaliza un activo, qué se hace con un CFDI de un periodo ya cerrado, cuánta diferencia entre un REP y el pago registrado sigue siendo redondeo. Todas viven en un solo lugar:
 
 ```bash
 mnemosine pending          # trabajo por resolver + decisiones por definir
@@ -231,7 +231,7 @@ mnemosine pending -v       # con impacto, opciones y por qué esa omisión
 mnemosine pending -a       # incluidas las ya resueltas y las descartadas
 ```
 
-La propiedad importante: **el sistema nunca se bloquea por falta de definición.** Mientras nadie conteste, se opera con la omisión declarada y la pregunta queda visible con la leyenda `operating with: <valor>`. No hay pantallas que se atoren esperando una política.
+La propiedad importante: **el sistema nunca se bloquea por falta de definición.** Mientras nadie conteste, se opera con la omisión declarada y la pregunta queda visible con la leyenda «operando con: <valor>». No hay pantallas que se atoren esperando una política.
 
 Definir, descartar y reabrir:
 
@@ -244,7 +244,7 @@ mnemosine pending reopen rep_tolerancia_importe       # la política cambió
 
 La nota (`-n`) no es decorativa: es lo que explica, meses después, por qué el umbral es el que es.
 
-**Un truco que vale la pena conocer.** El panel de `pending -v` te da impacto, opciones y la razón de la omisión. Pero hay una capa explicativa más larga —por qué se pregunta, qué hace el sistema con cada respuesta, qué pasa si la dejas abierta— y una **vista previa contra tus propios datos** («con un umbral de 20,000 te habría interrumpido 8 veces el año pasado; con 50,000, dos»). Esa capa hoy sólo la muestra el asistente:
+**Un truco que vale la pena conocer.** El panel de `pending -v` te da impacto, opciones, por qué se pregunta, qué hace el sistema con cada respuesta, qué pasa si la dejas abierta y, donde la hay, una **vista previa contra tus propios datos** («con un umbral de 20,000 te habría interrumpido 8 veces el año pasado; con 50,000, dos»). El asistente recorre lo mismo pregunta por pregunta:
 
 ```bash
 mnemosine init --section policies
@@ -341,7 +341,7 @@ Lo que **no** hay hoy: el resumen que imprime `ingest` al terminar no incluye el
 Esta lista existe para que no la descubras en un cierre.
 
 - **No conduce el cierre de mes.** Sabe qué periodo toca y qué le falta —incluidas las colas de la IA: borradores esperando revisión, que bloquean el cierre por cualquier puerta, preguntas sin contestar, operaciones encoladas— y te lo puede decir. Pero `mnemosine close` está declarado irreversible y por construcción no puede ser una herramienta suya. El cierre lo teclea una persona. Ver [[Manual-El-cierre-de-mes]].
-- **No aprende de tus rechazos.** Ya está dicho arriba: el ciclo de aprendizaje pasa por `question answer` y `memory teach`, no por el motivo del rechazo.
+- **No aprende de tus rechazos.** Ya está dicho arriba: el ciclo de aprendizaje pasa por `question answer` y `memory teach` (o por el precedente que `review` te ofrece sembrar), no por el motivo del rechazo.
 - **`--continue` no le devuelve la memoria**, sólo te devuelve la transcripción a ti.
 - **`review` no filtra ni aprueba en lote.** Es una cola primero-en-entrar, completa y sin cota. Con 200 borradores son 200 decisiones a mano.
 - **La pantalla de revisión no trae el comprobante al lado.** Hay que copiar el UUID y consultarlo aparte.

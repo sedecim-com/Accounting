@@ -1,6 +1,6 @@
 # Manual: el día a día
 
-Esta página es el trabajo cotidiano sobre una empresa que ya está dada de alta. Si todavía no lo está, empieza por [[Manual-Primer-cliente]]. Si no has leído las convenciones —cómo se teclea, qué es una entidad, y por qué a las confirmaciones se contesta `y` y jamás `s`—, están en [[Manual-de-usuario]].
+Esta página es el trabajo cotidiano sobre una empresa que ya está dada de alta. Si todavía no lo está, empieza por [[Manual-Primer-cliente]]. Si no has leído las convenciones —cómo se teclea, qué es una entidad, y qué se contesta a las confirmaciones—, están en [[Manual-de-usuario]].
 
 Recuerda la forma de invocación: donde dice `mnemosine algo`, tecleas `npm run mnemosine -- algo`. Los bloques ya vienen bien.
 
@@ -24,7 +24,9 @@ Y para ver qué tienes pendiente en esa empresa:
 npm run mnemosine -- pending
 ```
 
-**Aviso sobre el trabajo de despacho:** el panel de pendientes es **por entidad**. No hay ninguna vista que te diga de un vistazo, para tus cuarenta clientes, a cuáles les falta revisar borradores y a cuáles cerrar el mes. Si llevas varios, hoy la única forma es recorrerlos uno por uno.
+Con más de una empresa dada de alta, `pending`, `ingest`, `question`, `memory`, `drafts`, `review`, `usage` y los comandos `sat` no leen la entidad fijada: se niegan y piden `-e <RFC>`.
+
+**Aviso sobre el trabajo de despacho:** el panel de pendientes es **por entidad**. La vista que te dice de un vistazo, para tus cuarenta clientes, a cuáles les falta revisar borradores y a cuáles cerrar el mes es el tablero del navegador (`mnemosine web start`), que necesita la API y un proveedor de identidad configurados. En la terminal, se recorren uno por uno.
 
 ---
 
@@ -67,22 +69,22 @@ npm run mnemosine -- ingest ./cfdis/2026-08/*.xml
 
 **Qué hace, en tres capas y por orden de confianza:**
 
-1. **Reglas deterministas.** Deduplicación contra el espejo, identificación del proveedor y reglas de procesamiento. Si una regla cubre el documento, gana y no se gasta ni un token. *(Nota: hoy esas reglas sólo se administran por la API REST, no hay comandos para crearlas. Es una limitación conocida.)*
+1. **Reglas deterministas.** Deduplicación contra el espejo, identificación del proveedor y reglas de procesamiento. Si una regla cubre el documento, gana y no se gasta ni un token. Se crean con `bill rule create` y se consultan con `bill rule list`.
 2. **Clasificación por IA.** Lo que las reglas no cubren se clasifica y se propone como **borrador**.
-3. **Umbrales de auto-posteo.** Apagados por omisión. Todo se queda en borrador salvo que lo enciendas con `--auto-post`.
+3. **Umbrales de auto-posteo.** Apagados por omisión. Todo se queda en borrador salvo que el panel lo autorice con la política `ingest_auto_post`; `--auto-post` por sí solo no lo enciende.
 
-**No enciendas `--auto-post` hasta haber revisado a mano varios meses.** El sistema tiene forma de medir si el agente merece esa confianza (`mnemosine ai stats`), y el modo correcto es mirar esos números antes, no después.
+**No lo enciendas hasta haber revisado a mano varios meses.** El sistema tiene forma de medir si el agente merece esa confianza (`mnemosine ai stats`), y el modo correcto es mirar esos números antes, no después.
 
 **Qué vas a ver.** Una línea de progreso por archivo y, al final, un resumen:
 
 ```
-Summary: 0 auto-posted, 12 by rules, 143 draft(s), 9 blocked, 4 duplicate(s), 2 with errors
+Resumen: 0 auto-posteados, 12 por reglas, 143 borradores, 9 bloqueados, 4 duplicados, 2 con errores
 ```
 
 **Qué hacer si sale distinto.**
 
-- *«blocked»* significa que el agente levantó una pregunta y no puede seguir sin respuesta: ve a la tarea 2.
-- *«with errors»* son XML que no se pudieron leer. Revísalos a mano.
+- *«bloqueados»* significa que el agente levantó una pregunta y no puede seguir sin respuesta: ve a la tarea 2.
+- *«con errores»* son XML que no se pudieron leer. Revísalos a mano.
 - Con muchos archivos el progreso no dice en cuál va —sólo el nombre del archivo en curso—, así que no hay forma de estimar cuánto falta. Si lo interrumpes con Ctrl-C, lo ya procesado queda hecho y el resto intacto; se puede volver a correr sobre la misma carpeta, porque la detección de duplicados lo cubre.
 - El costo de tokens de la corrida se calcula y se guarda, pero **no se imprime**. Para verlo: `npm run mnemosine -- usage`.
 
@@ -110,7 +112,7 @@ npm run mnemosine -- question answer <id> "Los servicios de CFE van a 5140 Energ
 
 Si la pregunta trae opciones numeradas, puedes contestar con el número.
 
-**Qué hacer si sale distinto.** Si un mensaje del sistema te dice «Answer the questions with: `mnemosine questions`», ignora ese nombre: está deprecado y te va a regañar. Los comandos vigentes son `question list` y `question answer`.
+**Qué hacer si sale distinto.** Si un mensaje del sistema te dice «Contesta las preguntas con: mnemosine questions», ese nombre está obsoleto: todavía funciona, con un aviso. Los comandos vigentes son `question list` y `question answer`.
 
 Y si quieres sembrar un criterio sin esperar a que el agente pregunte:
 
@@ -148,7 +150,7 @@ Una preparación que sí ayuda mucho: **antes de entrar a la cola, abre una segu
 npm run mnemosine -- cfdi list --since 2026-08-01 --until 2026-08-31 --direction recibido
 ```
 
-**`cfdi list --period` no filtra nada, así que aquí va con fechas.** El comando declara la bandera —se la da el juego de banderas de tiempo— pero su acción nunca la lee (`cfdi-command.ts:103-111`: la llamada a `listCfdis` recibe `since` y `until`, jamás `period`). Un CFDI de agosto sale igual con `--period 2026-01` y con `--period no-existe-este-periodo`, y sale con 0: no avisa de que no filtró. `--since`/`--until` sí funcionan.
+**`cfdi list --period` no filtra nada, así que aquí va con fechas.** El comando declara la bandera —se la da el juego de banderas de tiempo— pero su acción nunca la lee (la llamada a `listCfdis` recibe `since` y `until`, jamás `period`). Un CFDI de agosto sale igual con `--period 2026-01` y con `--period no-existe-este-periodo`, y sale con 0: no avisa de que no filtró. `--since`/`--until` sí funcionan.
 
 Atención al idioma de esa bandera: en `cfdi list` los valores de `--direction` son **en español** (`emitido`, `recibido`, `ajeno`), mientras que en `rep missing list` la misma bandera se escribe **en inglés** (`received`, `issued`). No es un error tuyo; el producto es así hoy.
 
@@ -161,39 +163,38 @@ npm run mnemosine -- review
 **Qué vas a ver.** Un borrador a la vez, así:
 
 ```
-─── Draft 1/143 ───
+─── Borrador 1/143 ───
 id: 8f3a...
-date: 2026-08-14   AI confidence: 0.86
-description: Servicios profesionales
-reference: A-1042 · 3F2A9C7E-...
-reasoning: El emisor es un despacho de ingeniería; el concepto describe...
+fecha: 2026-08-14   confianza de la IA: 0.86
+descripción: Servicios profesionales
+referencia: A-1042 · 3F2A9C7E-...
+razonamiento: El emisor es un despacho de ingeniería; el concepto describe...
 
-  account     description                                     debit       credit
-  6110        Honorarios                                     10000.00
-  1190        IVA acreditable                                 1600.00
-  2100        Proveedores                                                11600.00
+  cuenta      descripción                                     cargo        abono
+  6100        Honorarios                                     10000.00
+  1135        IVA pendiente de acreditar                      1600.00
+  2110        Proveedores                                                11600.00
                                                              11600.00    11600.00
 ```
 
 Y debajo, el prompt:
 
 ```
-[a]pprove and post  [r]eject  [s]kip  [q]uit >
+[a]probar y contabilizar  [e]ditar y aprobar  [r]echazar  ENTER siguiente  [q] salir >
 ```
 
 ### Qué hace cada tecla
 
 | Tecla | Qué hace |
 |---|---|
-| `a` | **Crea la póliza y la contabiliza en el mismo acto.** Irreversible por la vía normal: sólo se corrige con `entry reverse` |
+| `a` | **Crea la póliza y la contabiliza en el mismo acto.** Irreversible por la vía normal: sólo se corrige con su espejo (`bill void` si nació de un CFDI recibido, `entry reverse` si no) |
+| `e` | Corrige las cuentas, los importes o la descripción, te enseña lo que cambió y pregunta si apruebas esa versión |
 | `r` | Rechaza el borrador. Te pide un motivo, que queda escrito |
-| `s` | Salta al siguiente y lo deja pendiente |
+| ENTER | Pasa al siguiente y lo deja pendiente |
 | `q` | Sale de la cola |
-| **cualquier otra cosa** | **Salta el borrador, en silencio, sin avisar** |
+| **cualquier otra cosa** | No decide nada: dice que no entendió y vuelve a preguntar una vez; después pasa al siguiente y el borrador sigue pendiente |
 
-Esa última fila es la trampa. Si escribes `aprobar`, o `sí`, o das Enter en vacío, el borrador **se salta** y el sistema no dice nada: pasa al siguiente como si nada. Si al final la línea de resumen dice `Done: 0 approved, 0 rejected` después de que creíste aprobar cincuenta, es esto lo que pasó.
-
-Y nota la colisión de mnemónicos: `s` aquí significa *skip*, saltar. No significa «sí».
+`aprobar` escrito completo vale lo mismo que `a`. `s` y `sí` no aprueban ni saltan: el sistema te pide la tecla.
 
 ### Qué mirar antes de teclear `a`
 
@@ -201,14 +202,13 @@ Y nota la colisión de mnemónicos: `s` aquí significa *skip*, saltar. No signi
 2. **Que cuadre.** La última línea trae los totales de cargos y abonos.
 3. **Las retenciones.** Si el proveedor retuvo ISR o IVA, el asiento debe traer esos renglones. Ésa es la revisión que más se le escapa a la IA, y el número de confianza no la cubre.
 4. **El razonamiento.** Si el modelo dice que adivinó, lo dice ahí.
-5. **La confianza, con reservas.** `AI confidence: 0.86` es autorreporte del modelo, no una probabilidad medida. No hay leyenda en pantalla que te diga qué significa 0.86 en tu despacho. Lo que sí lo dice es `mnemosine ai stats`, que calcula la aprobación real por bucket de confianza; vale la pena correrlo una vez al mes y calibrar tu propio umbral.
+5. **La confianza, con reservas.** `confianza de la IA: 0.86` es autorreporte del modelo, no una probabilidad medida. No hay leyenda en pantalla que te diga qué significa 0.86 en tu despacho. Lo que sí lo dice es `mnemosine ai stats`, que calcula la aprobación real por bucket de confianza; vale la pena correrlo una vez al mes y calibrar tu propio umbral.
 
 ### Lo que la cola no te deja hacer
 
 Dicho sin adornos, para que no lo descubras a la mitad:
 
-- **No hay corregir-y-aprobar.** Si el asiento está casi bien, la única salida es rechazarlo y capturar la póliza a mano.
-- **No hay deshacer.** Una `a` contabiliza. Se corrige con `entry reverse`, que deja los dos asientos visibles.
+- **No hay deshacer.** Una `a` contabiliza. Se corrige con el espejo, que deja los dos asientos visibles.
 - **No hay aprobación por lote** ni filtros de entrada.
 - **No guarda por dónde ibas.** Si sales con `q` en el borrador 90 de 143, la próxima vez la cola arranca desde el principio. Los ya resueltos no vuelven a salir, pero los saltados sí.
 - **No puedes ver el CFDI desde dentro.** De ahí la segunda terminal.
@@ -217,8 +217,8 @@ Una cosa sí está resuelta y es la que más importa: **la aprobación está ama
 
 ### Cuando algo sale mal en la revisión
 
-- *«The draft no longer passes validation (the chart of accounts may have changed)»*: alguien archivó o cambió una cuenta que el borrador usaba. El borrador se queda pendiente; recházalo si ya no aplica.
-- *Un rechazo no enseña nada.* El motivo se guarda, pero **no** se convierte en precedente. Si rechazaste catorce veces al mismo proveedor por la misma razón, el mes que viene el agente va a proponer lo mismo. La forma de que aprenda es la tarea 2: contestar una pregunta o sembrar el criterio con `memory teach`.
+- *«El borrador ya no pasa la validación (puede que el catálogo de cuentas haya cambiado)»*: alguien archivó o cambió una cuenta que el borrador usaba. El borrador se queda pendiente; recházalo si ya no aplica.
+- *Un rechazo no enseña nada por sí solo.* Después de rechazar, el sistema te ofrece sembrar el motivo como criterio y pregunta. Si contestas que no, el mes que viene el agente va a proponer lo mismo. También aprende con la tarea 2: contestar una pregunta o sembrar el criterio con `memory teach`.
 
 ### Después de la cola
 
@@ -235,7 +235,7 @@ npm run mnemosine -- cfdi show 3F2A9C7E-1234-5678-9ABC-DEF012345678
 Y para revalidar el estatus de los CFDI contra el SAT, empezando por los más viejos de consultar:
 
 ```bash
-npm run mnemosine -- cfdi status sync --limit 200
+npm run mnemosine -- cfdi status sync --limit 200 --live
 ```
 
 ---
@@ -244,7 +244,7 @@ npm run mnemosine -- cfdi status sync --limit 200
 
 Antes de los comandos, la advertencia que ahorra más tiempo de todo el manual.
 
-### Los tres formatos de renglón
+### El formato de renglón
 
 Los tres comandos de captura usan **una sola forma**: `clave=valor` separados por punto y coma (#327). `cargo`/`abono` valen lo mismo que `debit`/`credit`, y el guion bajo lo mismo que el guion. La clave del IVA dice lo que es:
 
@@ -270,7 +270,7 @@ Las claves aceptadas en `--line` son: `account`, `qty` (o `quantity`), `price` (
 
 **Sobre `--terms` y el PPD/PUE.** Ese `PPD` dentro de las condiciones de pago no es decorativo: **es hoy la única forma de declarar el método de pago en una captura manual**. No existe una bandera `--metodo-pago`. El sistema busca las palabras `PUE` o `PPD` en `--terms` o en el memo; si no las encuentra, aplica el criterio conservador —para una factura recibida, PPD— y **lo escribe en la descripción del asiento** («MetodoPago missing: PPD assumed»), de modo que quede visible en el mayor de dónde salió el criterio. Está bien resuelto, pero depende de que tú escribas la palabra.
 
-Si es PPD, el IVA acreditable se aparca en la cuenta de IVA pendiente de acreditar y se reclasifica cuando registres el pago. Si es PUE, se acredita al aprobar.
+Sea PUE o PPD, el IVA acreditable se aparca en la cuenta de IVA pendiente de acreditar y se reclasifica cuando registres el pago.
 
 Revisa antes de aprobar, y recodifica si hace falta:
 
@@ -323,10 +323,11 @@ Para anular una factura local:
 npm run mnemosine -- invoice void F-2026-0088 --reason "error en el importe"
 ```
 
-Se niega si ya está timbrada o pagada. Si el CFDI ya se timbró, el camino correcto es cancelarlo en el PAC y después reversar su asiento:
+Se niega si ya está timbrada o pagada. Si el CFDI ya se timbró, el camino correcto es cancelarlo en el PAC, dejar que el sistema lea la cancelación y después anular la factura. `entry reverse` no sirve aquí: rechaza el asiento de un documento.
 
 ```bash
-npm run mnemosine -- entry reverse JE-2026-00188 --reason "CFDI cancelado, acuse 0000123456"
+npm run mnemosine -- cfdi status sync --live
+npm run mnemosine -- invoice void F-2026-0088 --reason "CFDI cancelado, acuse 0000123456"
 ```
 
 ### Una póliza manual
@@ -338,11 +339,11 @@ npm run mnemosine -- entry create \
   --date 2026-08-31 \
   --type adjusting \
   --description "Comisiones bancarias agosto" \
-  --line "account=5910;cargo=850.00;description=Comisión manejo de cuenta" \
-  --line "account=1120;abono=850.00;description=Cargo BBVA 31/08"
+  --line "account=6310;cargo=850.00;description=Comisión manejo de cuenta" \
+  --line "account=1111;abono=850.00;description=Cargo BBVA 31/08"
 ```
 
-La misma forma `clave=valor` separada por `;` que en `invoice` y `bill`. El lado se escribe `cargo=`/`abono=` o `debit=`/`credit=`, que son la misma clave; el importe, con punto decimal y sin comas de millares. El atajo posicional `5910:debit:850.00:texto` se sigue aceptando.
+La misma forma `clave=valor` separada por `;` que en `invoice` y `bill`. El lado se escribe `cargo=`/`abono=` o `debit=`/`credit=`, que son la misma clave; el importe, con punto decimal y sin comas de millares. El atajo posicional `6310:debit:850.00:texto` se sigue aceptando.
 
 Los tipos disponibles en `--type` son `standard`, `adjusting` y `correction`. **No existe la clasificación mexicana de póliza** —ingresos, egresos, diario—: no hay campo donde guardarla, y no se puede reconstruir después. Si tu despacho la necesita para archivar, ponla en la descripción o en `--reference`.
 
@@ -374,7 +375,7 @@ npm run mnemosine -- payment create F-0001 \
 
 Los métodos son `cash`, `check`, `ach`, `wire`, `spei`, `credit_card` y `other`.
 
-**Sobre `--bank`:** pide el **id** de una cuenta bancaria dada de alta con `bank account create`; el id sale en `bank account list`, y con `-q` sólo los ids (ver [[Manual-Bancos-y-conciliacion]]). Si la omites, el sistema usa la cuenta del rol `banco` de la entidad, que fijaste en el alta; con dos chequeras, pásala para que el pago caiga en la correcta.
+**Sobre `--bank`:** pide el nombre o el id de una cuenta bancaria dada de alta con `bank account create`; los dos salen en `bank account list` (ver [[Manual-Bancos-y-conciliacion]]). Si la omites, el sistema usa la cuenta del rol `banco` de la entidad, que fijaste en el alta; con dos chequeras, pásala para que el pago caiga en la correcta.
 
 ### Un cobro de cliente
 
@@ -425,9 +426,9 @@ Con menos detalle y sin cuentas en ceros:
 npm run mnemosine -- report trial-balance show --period 2026-08 --level 4 --exclude-zero
 ```
 
-`--period` acepta varias formas: `2026-08`, `2026-Q3`, `FY2026`, `2026`, y rangos como `2026-01..2026-06`. **No** acepta `last-month`, aunque la ayuda de la bandera lo anuncie: no hay código que resuelva expresiones relativas y la corrida sale con 4 (ver [[Manual-Reportes-y-entregables]]).
+`--period` acepta varias formas: `2026-08`, `2026-Q3`, `FY2026`, `2026`, y rangos como `2026-01..2026-06`.
 
-**Qué vas a ver, y cómo leerlo.** Las columnas salen con nombres técnicos en inglés (`account_code`, `account_name`, `debit_total`, `credit_total`, `ending_balance`) sobre nombres de cuenta en español, y los importes salen **sin separador de miles y con cuatro decimales**: `12458930.5500`, no `12,458,930.55`. Hay que contar dígitos con el dedo. Está reconocido como una brecha; hoy es así, y es una razón más para exportar a CSV cuando el reporte es para alguien más.
+**Qué vas a ver, y cómo leerlo.** Las columnas salen con nombres técnicos en inglés (`account_code`, `account_name`, `beginning_balance`, `debit_total`, `credit_total`, `final_balance`) sobre nombres de cuenta en español. Los importes de esas columnas salen con separador de miles y dos decimales; `net_change` y la línea de sumas, sin separador y con cuatro (`12458930.5500`).
 
 Una cosa que sí está bien y conviene saber: **los totales del pie se calculan sobre todo, no sobre la página que ves**. Un `--limit` cambia lo que aparece, nunca lo que la balanza dice. Y si la lista se truncó, te lo avisa con los tres remedios: subir `--limit`, paginar con `--offset`, o pedir `--all`.
 
@@ -443,7 +444,9 @@ npm run mnemosine -- report aged-payable show --as-of 2026-08-31
 
 El estado de flujos de efectivo (NIF B-2) no está en la familia `report`: sale con `cashflow generate --period 2026-08`, y `cashflow reconcile` lo amarra contra el efectivo real.
 
-**Lo que no hay:** estado de variaciones en el capital contable (NIF B-4), ni columna comparativa contra el mes o el ejercicio anterior. Cada reporte es de un corte; si quieres agosto contra julio, corres dos veces y comparas fuera.
+El de cambios en el capital contable (NIF B-4) tampoco: sale con `statement equity show --period FY2026`.
+
+**La columna comparativa** contra el mes o el ejercicio anterior sólo la tienen el balance general y el estado de resultados, con `--compare prior-period` o `--compare prior-year`. Los demás reportes son de un corte; si quieres agosto contra julio, corres dos veces y comparas fuera.
 
 ### El auxiliar de una cuenta
 
@@ -531,9 +534,9 @@ npm run mnemosine -- close --period 2026-08 --dry-run
 npm run mnemosine -- close --period 2026-08 --reason "cierre mensual agosto"
 ```
 
-**Y aquí, más que en ningún otro sitio, cuida la respuesta.** La compuerta de `close` es laxa: cualquier respuesta que empiece con `s` —incluida `salir`— se toma como **sí**. Para cancelar escribe `n`. Un cierre suave se deshace con `period reopen <periodo> --reason "..."`; uno duro pide además `--force`, y uno bloqueado no se reabre nunca (ver [[Manual-El-cierre-de-mes]]).
+La compuerta de `close` sólo acepta la respuesta completa: `s`, `si`, `sí`, `y` o `yes`. Para cancelar escribe `n`. Un cierre suave se deshace con `period reopen <periodo> --reason "..."`; uno duro pide además `--force`, y uno bloqueado no se reabre nunca (ver [[Manual-El-cierre-de-mes]]).
 
-El cierre normal es reversible por diseño (`soft close`); el `--hard` es irreversible y sólo se hace al final del ejercicio.
+El cierre normal es reversible por diseño (`soft close`); el `--hard` sella el mes y arrastra sus saldos al siguiente.
 
 ---
 
@@ -544,9 +547,9 @@ La regla del sistema, que es la regla del oficio: **una póliza contabilizada no
 | Qué pasó | Qué hacer |
 |---|---|
 | Póliza **en borrador** con un renglón mal | `entry edit`, o anúlala con `entry void <folio> --reason "..."` |
-| Póliza **contabilizada** mal | `entry reverse <folio> --reason "..."` y captura la correcta |
+| Póliza **contabilizada** mal, capturada a mano | `entry reverse <folio> --reason "..."` y captura la correcta |
 | Factura de cliente local, sin timbrar ni cobrar | `invoice void <folio> --reason "..."` |
-| Factura de cliente **ya timbrada** | Cancelar en el PAC, después `entry reverse` con el acuse en el motivo |
+| Factura de cliente **ya timbrada** | Cancelar en el PAC, `cfdi status sync --live` y después `invoice void` con el acuse en el motivo |
 | Factura de proveedor **ya aprobada**, que se debe entera | `bill void <factura> --reason "..."` (contabiliza el espejo) y captura otra factura |
 | Renglón mal codificado en una factura **no aprobada** | `bill line set <factura> --line <n> --account <cuenta>` |
 
@@ -556,7 +559,7 @@ npm run mnemosine -- entry reverse P-2026-0107 --reason "la comisión correspond
 
 `--reason` es obligatorio en todas las correcciones y queda en la bitácora de auditoría. Escríbelo pensando en quien lo va a leer dentro de dos años, no en salir del paso.
 
-Un detalle que el sistema resuelve bien: si intentas reversar una póliza que ya tiene reversa, se niega y te explica por qué —«a second mirror would double the correction»—. No te está estorbando: te está evitando duplicar la corrección.
+Un detalle que el sistema resuelve bien: si intentas reversar una póliza que ya tiene reversa, se niega y te explica por qué —«un segundo espejo duplicaría la corrección»—. No te está estorbando: te está evitando duplicar la corrección.
 
 ---
 
@@ -566,7 +569,7 @@ Un detalle que el sistema resuelve bien: si intentas reversar una póliza que ya
 npm run mnemosine -- usage
 ```
 
-**Qué vas a ver.** El consumo de tokens y el costo estimado por modelo, con dos honestidades bien puestas: dice explícitamente que son **estimaciones locales, no facturación**, y arrastra la fecha de la tabla de precios que usó. Los modelos cuyo precio no conoce salen marcados como `unpriced` en vez de descartarse en silencio.
+**Qué vas a ver.** El consumo de tokens y el costo estimado por modelo, con dos honestidades bien puestas: dice explícitamente que son **estimaciones locales, no facturación**, y arrastra la fecha de la tabla de precios que usó. Los modelos cuyo precio no conoce salen marcados como «sin precio» en vez de descartarse en silencio.
 
 Los importes están en dólares y con cuatro decimales. El presupuesto máximo, si lo hay, vive en el archivo de configuración y no tiene comando: `usage` te dice lo gastado, no cuánto te falta para el tope.
 
@@ -619,9 +622,9 @@ Y lo que sigue haciéndose fuera de mnemosine, sin excepción:
 
 - comparar tu primera descarga masiva con lo que muestra el portal del SAT: `sat download` existe, y sólo se ha probado contra un simulador;
 - timbrar, cancelar ante el SAT y emitir los REP, en el portal del PAC;
-- sellar con la e.firma y presentar ante el SAT los XML del Anexo 24 y la DIOT.
+- presentar ante el SAT los XML del Anexo 24 y la DIOT.
 
-La conciliación del banco, en cambio, se hace aquí con `bank reconciliation` ([[Manual-Bancos-y-conciliacion]]), y los archivos del SAT se generan aquí con `e-accounting` y `diot` ([[Manual-El-cierre-de-mes]]): lo único que queda de tu lado es sellarlos y presentarlos.
+La conciliación del banco, en cambio, se hace aquí con `bank reconciliation` ([[Manual-Bancos-y-conciliacion]]), y los archivos del SAT se generan aquí con `e-accounting` y `diot` ([[Manual-El-cierre-de-mes]]): lo que queda de tu lado es presentarlos, y sellar los del Anexo 24 si tu despacho no guarda la e.firma aquí.
 
 ```bash
 npm run mnemosine -- bank reconciliation run "BBVA Operativa MXN" --period 2026-08 --dry-run

@@ -39,10 +39,9 @@ Si no encuentra, el comando enumera los que se pueden cerrar. Si el mes existe p
 | **Resuelto contra el calendario** | `close` · `closing preview/check/explain/run` · `ledger auxiliary show` · `ledger check` · `ledger stale-draft list` · `ledger balance show` · `account balance show` · `entry list` · `entry export` · `invoice list` · `period show` | `2026-08`, el nombre, un fragmento inequívoco, o el uuid. Un periodo que no existe **lanza** en vez de contestar sobre la nada. |
 | **Selector de rango (reportes)** | `report trial-balance show` y los demás `report`, `bill list` | `2026-08`, `2026-Q3`, `FY2026`, `2026`, y rangos `2026-01..2026-06`. |
 
-Dos advertencias sobre esa tabla, las dos comprobadas corriendo:
+Una advertencia sobre esa tabla, comprobada corriendo:
 
-- **`last-month` no funciona en ninguna parte**, aunque la ayuda de la propia bandera lo anuncie (`flags.ts:131`). No hay código que lo resuelva: `report trial-balance show --period last-month` sale con 4 y `No period matches "last-month"`. Usa `2026-08` o un rango.
-- **`cfdi list --period` no filtra nada.** El comando declara la bandera pero su acción nunca la lee (`cfdi-command.ts:103-111`, la llamada a `listCfdis` no recibe `period`): un CFDI de agosto sale igual con `--period 2026-01` y con `--period no-existe-este-periodo`. Ahí el mes se acota con `--since` y `--until`, que sí funcionan.
+- **`cfdi list --period` no filtra nada.** El comando declara la bandera pero su acción nunca la lee (la llamada a `listCfdis` no recibe `period`): un CFDI de agosto sale igual con `--period 2026-01` y con `--period no-existe-este-periodo`. Ahí el mes se acota con `--since` y `--until`, que sí funcionan.
 
 Para ver qué hay:
 
@@ -86,7 +85,7 @@ mnemosine drafts -s pending_review
 mnemosine review
 ```
 
-`review` abre la cola de borradores de la IA uno por uno: `[a]` aprueba **y contabiliza** en un solo acto, `[r]` rechaza pidiendo el motivo, `[s]` salta, `[q]` sale. Cualquier otra tecla **salta en silencio**, así que un Enter de más pasa el borrador de largo sin decírtelo. La cola no se puede filtrar ni ordenar; si son cientos, conviene trabajarla en varias sesiones y volver a correr `stale-draft list` al final para ver qué quedó.
+`review` abre la cola de borradores de la IA uno por uno: `[a]` aprueba **y contabiliza** en un solo acto, `[e]` corrige y después pide aprobar, `[r]` rechaza pidiendo el motivo, ENTER pasa al siguiente y lo deja pendiente, `[q]` sale. Una respuesta que no entiende no decide nada: lo dice y vuelve a preguntar. La cola no se puede filtrar ni ordenar; si son cientos, conviene trabajarla en varias sesiones y volver a correr `stale-draft list` al final para ver qué quedó.
 
 Si la póliza no es de la IA sino tuya:
 
@@ -102,9 +101,9 @@ mnemosine entry check --entry JE-2026-0455 --strict
 mnemosine entry post JE-2026-0455
 ```
 
-### 2. `Bank reconciliations complete` — avisa
+### 2. `Bank reconciliations complete` — **bloquea o avisa, según el panel**
 
-Cuenta las cuentas bancarias activas sin una sesión `balanced`, `approved` o `posted` que cubra el periodo completo.
+Cuenta las cuentas bancarias activas sin una sesión `balanced`, `approved` o `posted` que cubra el periodo completo. Lo decide la política `bank_reconciliation_missing_at_close`, y por omisión bloquea.
 
 **Con cero cuentas bancarias dadas de alta la partida no sale en verde**: dice «0 cuentas bancarias registradas: no se pudo comprobar». Nada que revisar no es lo mismo que revisado y bien. Las cuentas se dan de alta con `bank account create` y la sesión del mes se cierra con `bank reconciliation close`, que sólo la pasa a `balanced` si la aritmética de verdad cuadra. El recorrido completo está en [[Manual-Bancos-y-conciliacion]].
 
@@ -300,7 +299,7 @@ mnemosine rep missing list --direction received --min-amount 1000
 mnemosine rep missing list --direction issued
 ```
 
-**3. Comprobar el saldo de las dos cuentas de aparcado.** Ojo: no se cuadran contra la lista de faltantes. Un pago ya registrado liberó su IVA aunque le falte el REP; lo que queda en la 1135 y la 2125 es el IVA de las facturas PPD **todavía sin pagar o sin cobrar**.
+**3. Comprobar el saldo de las dos cuentas de aparcado.** Ojo: no se cuadran contra la lista de faltantes. Un pago ya registrado liberó su IVA aunque le falte el REP; lo que queda en la 1135 es el IVA de las facturas de proveedor **todavía sin pagar**, PUE o PPD, y en la 2125 el de las facturas PPD **todavía sin cobrar**.
 
 ```bash
 mnemosine ledger balance show --account 1135 --as-of 2026-08-31
@@ -315,12 +314,9 @@ mnemosine ledger auxiliary show --account 1135 --period 2026-08 \
   --format csv -o iva-pendiente-agosto.csv
 ```
 
-El saldo de la 1135 al cierre **es** el IVA que no vas a acreditar este mes: el de los gastos PPD que aún no pagas. Si no coincide con el IVA de esas facturas pendientes de pago, hay algo mal capturado, y conviene encontrarlo antes de firmar la declaración, no después.
+El saldo de la 1135 al cierre **es** el IVA que no vas a acreditar este mes: el de los gastos, PUE o PPD, que aún no pagas. Si no coincide con el IVA de esas facturas pendientes de pago, hay algo mal capturado, y conviene encontrarlo antes de firmar la declaración, no después.
 
-Dos causas frecuentes de descuadre, las dos con remedio:
-
-- Una factura que era PUE se capturó sin decirlo, y el valor conservador del lado recibido es PPD, así que su IVA se aparcó de más. Se corrige solo al registrar el pago, un mes tarde. Para prevenirlo, escribe el literal `PUE` dentro de `--terms` al capturar (ver [[Manual-Cobrar-y-pagar]]).
-- La entidad no tiene sembrada la capa de roles semánticos. En ese caso el motor se detiene con un mensaje explícito en vez de liberar cero en silencio, y el remedio es `mnemosine account role seed`.
+Una causa frecuente de descuadre, con remedio: la entidad no tiene sembrada la capa de roles semánticos. En ese caso el motor se detiene con un mensaje explícito en vez de liberar cero en silencio, y el remedio es `mnemosine account role seed`.
 
 Cuando el asiento tomó una suposición, la lleva escrita: busca `· MetodoPago missing: PPD assumed` en la descripción de la póliza con `entry show`.
 
@@ -340,9 +336,7 @@ mnemosine close --period 2026-08 --reason "Cierre mensual de agosto"
 
 El periodo pasa a `soft_close`. El `--reason` no es decorativo: queda en la bitácora de auditoría junto con quién cerró y cuándo, dentro de la misma transacción del cierre. Antes esa transacción y el renglón de auditoría eran dos operaciones distintas, y si la segunda fallaba el periodo quedaba cerrado sin constancia de quién lo cerró.
 
-**La compuerta de confirmación de `close` tiene una trampa que hay que conocer.** Pregunta `Proceed with soft close (reversible)? [y/N]` y acepta como «sí» **cualquier respuesta que empiece con `y` o con `s`** ([`close-command.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/cli/close-command.ts), línea 179). Eso incluye `s`, `si` y `sí` —que es lo que quieres— pero también incluye `salir`, `stop` y `sale`. Y `salir` es, en este mismo binario, el alias en español de `logout`.
-
-**Responde `y` para seguir y `n` para cancelar. Nada más.** Si te arrepientes a media pregunta, escribe `n`, no `salir`.
+**La compuerta de confirmación de `close` sólo acepta la respuesta completa.** Pregunta `¿Proceder con el cierre suave (reversible)? [s/N]` y sólo cuentan como «sí» `s`, `si`, `sí`, `y` y `yes`. Cualquier otra palabra, `salir` incluida, no cierra nada. El cierre duro pide además escribir el nombre del periodo.
 
 Sin terminal el comando no asume tu consentimiento: se niega y te dice que vuelvas a correrlo con `--yes` o con `--dry-run`. Un guion desatendido tiene que llevar `--yes` explícito.
 
@@ -512,7 +506,7 @@ Dos notas de lectura. En la balanza, la fila de totales sale por el flujo de dia
 
 ### Los entregables del SAT y el flujo de efectivo
 
-Se generan desde aquí, y ninguno se sella ni se presenta desde aquí: sellar con la e.firma y enviar por el Buzón Tributario o capturar en el portal son actos tuyos, fuera del sistema.
+Se generan desde aquí, y ninguno se presenta desde aquí: enviar por el Buzón Tributario o capturar en el portal son actos tuyos, fuera del sistema. Por omisión tampoco se sellan: `e-accounting catalog seal` y `e-accounting balance seal` sólo sellan si la política `efirma_sellado_contabilidad_electronica` está en `sellar_con_custodia`.
 
 ```bash
 mnemosine e-accounting catalog generate --period 2026-08 --dry-run
@@ -525,17 +519,12 @@ mnemosine cashflow generate --period 2026-08
 mnemosine cashflow reconcile --period 2026-08
 ```
 
-- **Anexo 24.** `e-accounting` arma el catálogo (CtaCatalogo 1.3) y la balanza (BCE 1.3, normal, complementaria con `--type C --modified <fecha>`, o de cierre con `--closing`). Las pólizas y los auxiliares en XML no se generan.
-- **DIOT.** `diot export` saca hoy el papel de trabajo por tercero; `--layout sat` se niega en vez de inventar el formato de carga masiva. `vendor list --no-tax-id` sigue siendo la lista de proveedores que la bloquean.
+- **Anexo 24.** `e-accounting` arma el catálogo (CtaCatalogo 1.3) y la balanza (BCE 1.3, normal, complementaria con `--type C --modified <fecha>`, o de cierre con `--closing`). Las pólizas y los auxiliares, que el SAT pide sólo por requerimiento o trámite, salen con `e-accounting voucher generate` y `e-accounting subledger generate`.
+- **DIOT.** `diot export` saca el papel de trabajo por tercero, y con `--layout sat` el archivo de carga masiva (ejercicios 2025 en adelante). `vendor list --no-tax-id` sigue siendo la lista de proveedores que la bloquean.
 - **Flujos de efectivo (NIF B-2).** `cashflow generate` usa el método de la política `flujo_efectivo_metodo` salvo que pases `--method`, y `cashflow reconcile` imprime el residuo contra el efectivo real en vez de absorberlo.
 
-### Lo que no se genera
-
-| Entregable | Estado | Sustituto |
-|---|---|---|
-| Pólizas y auxiliares del Anexo 24 en XML | ❌ No existe el generador | Exportar pólizas y auxiliar a CSV y armarlos fuera |
-| Estado de variaciones en el capital contable (NIF B-4) | ❌ No existe | Fuera del sistema |
-| Comparativo contra el mes o el ejercicio anterior | ❌ No hay columna de variación | Correr el reporte dos veces y comparar |
+- **Cambios en el capital contable (NIF B-4).** `statement equity show --period FY2026`.
+- **Comparativo.** El balance general y el estado de resultados aceptan `--compare prior-year` o `prior-period`; los demás reportes no.
 
 Antes del catálogo XML va la compuerta de cobertura del agrupador, que sale con código 4 si quedan cuentas sin mapear:
 
@@ -573,7 +562,8 @@ mnemosine report view show
 mnemosine report view sync
 mnemosine ledger check --period 2026-08
 
-# 2 · la conciliación, fuera del sistema; dejar los papeles en el expediente
+# 2 · la conciliación del banco (BLOQUEA por omisión)
+mnemosine bank reconciliation list --status in_progress
 
 # cerrar
 mnemosine close --period 2026-08 --dry-run
@@ -590,7 +580,7 @@ mnemosine entry export --period 2026-08 --format csv -o polizas-2026-08.csv
 ## Ver también
 
 - [[Manual-Cobrar-y-pagar]] — de dónde salen las pólizas, las facturas y los REP que el cierre revisa.
-- [[Manual-Bancos-y-conciliacion]] — por qué la partida de conciliación sale en verde sin haber comprobado nada.
+- [[Manual-Bancos-y-conciliacion]] — la sesión de conciliación que la partida 2 pide para el mes.
 - [[El-tablero-y-los-criterios]] — el panel de decisiones donde viven `rep_faltante_recibido` y `rep_faltante_emitido`.
 - [[Fiscal-mexicano]] — la base de flujo del IVA, las cuentas de control y los límites del timbrado.
 - [[Solucion-de-problemas]] — qué hacer cuando un comando falla con un error de Postgres en crudo.
