@@ -23,7 +23,7 @@ vi.mock('../../src/services/ar/customer-service.js', () => ({ resolveCustomer: v
 vi.mock('../../src/services/accounting/account-service.js', () => ({ resolveAccount: vi.fn() }));
 vi.mock('../../src/services/accounting/posting.js', () => ({ attestEntryAsync: vi.fn() }));
 vi.mock('../../src/services/policy/today.js', () => ({ todayFor: vi.fn(async () => '2026-07-31'), zoneFor: vi.fn(async () => 'UTC') }));
-vi.mock('../../src/services/ar/ar-controls.js', () => ({ arReconcile: vi.fn(), runArChecks: vi.fn(), AR_CHECK_NAMES: [] }));
+vi.mock('../../src/services/ar/ar-controls.js', async (importOriginal) => ({ ...(await importOriginal<object>()), arReconcile: vi.fn(), runArChecks: vi.fn() }));
 
 import { legacyInvoiceTaxKeyWarning, registerInvoiceCommand } from '../../src/cli/invoice-command.js';
 import { registerArCommand } from '../../src/cli/ar-command.js';
@@ -160,6 +160,16 @@ describe('under es-MX, ar prints Spanish', () => {
     expect(await es(['ar', 'check'])).toContain('Controles de CxC · Entidad Sintetica SA 1 bloqueante · 3 advertencias');
     mock(runArChecks).mockResolvedValueOnce({ results: [], blocking: 0, warnings: 0 });
     expect(await es(['ar', 'check'])).toContain('0 bloqueantes · 0 advertencias');
+  });
+  it('check: each finding and its sample, for a person and in JSON (MNE-001-732)', async () => {
+    const results = [{ name: 'cancelled-cfdi-open', level: 'blocking', count: 1, detail: 'the English source', detailKey: 'ar.check.cancelled_cfdi_open.found',
+      sample: [{ key: 'ar.check.sample.owes', params: { invoice: 'INV-2026-00007', amount: '116.00' } }] }];
+    mock(runArChecks).mockResolvedValueOnce({ results, blocking: 1, warnings: 0 });
+    expect(await es(['ar', 'check'])).toContain('✘ cancelled-cfdi-open se cobra un comprobante que fiscalmente ya no existe · INV-2026-00007 debe 116.00');
+    mock(runArChecks).mockResolvedValueOnce({ results, blocking: 1, warnings: 0 });
+    const json = await es(['ar', 'check', '--json']);
+    expect(json).toContain('"detail": "se cobra un comprobante que fiscalmente ya no existe"');
+    expect(json).toContain('"sample": "INV-2026-00007 debe 116.00"');
   });
 });
 
