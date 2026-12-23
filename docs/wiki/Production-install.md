@@ -14,7 +14,7 @@ It was followed command by command on Ubuntu 24.04 with Node 22 and PostgreSQL 1
 - **An encrypted disk.** `.env` holds the keys and the database holds your clients' books. Turn on the system's disk encryption first; mnemosine does not do it for you.
 - **Where the copies go.** Backups on another machine or disk, and the keys, those of `.env` and the backup key of step 8, in a third place, never beside the backups.
 - **The model provider**, which sees the documents you give the agent. This page writes `ollama`, which runs on your machine and needs no key. Step 7 says how to choose another.
-- **The e.firma.** In production this version keeps it in one place only, AWS Secrets Manager. See [The vault](#the-vault).
+- **The e.firma.** In production it goes in a vault: an encrypted folder on this machine, or AWS Secrets Manager. See [The vault](#the-vault).
 
 The program speaks Spanish. For English, add `MNEMOSINE_LOCALE=en-US` to `.env` after step 5.
 
@@ -109,7 +109,21 @@ Do not start from `.env.example`: it is written for development, and its `VAULT_
 
 ### The vault
 
-In production this version accepts one vault, `VAULT_BACKEND=aws-secrets-manager`, which needs an AWS account and `AWS_REGION`. **There is no vault on your own machine yet.** Without one, leave `VAULT_BACKEND` out, as above: the books work, and any command that stores or uses an e.firma, a CSD or a Contalink key stops with an error that names `VAULT_BACKEND`.
+Skip this if the firm will not store an e.firma, a CSD or a Contalink key. Without a vault the books work, and any command that needs one of those stops with an error that names `VAULT_BACKEND`. You can come back to it later.
+
+The vault on this machine is a folder of encrypted files, opened by a key kept in another folder:
+
+```bash
+install -d -m 700 ~/mnemosine-keys
+node dist/cli/mnemosine.js vault key create --output ~/mnemosine-keys/vault.key
+printf '\nVAULT_BACKEND=local-file\nVAULT_DIR=%s\nVAULT_KEY_FILE=%s\n' "$HOME/mnemosine-vault" "$HOME/mnemosine-keys/vault.key" >> .env
+```
+
+**Make two copies of `~/mnemosine-keys/vault.key` now**, off this machine and apart from the backups. If you lose it, nobody can open the vault again and you load each e.firma once more; the books are not affected. Whoever has the key and the folder can use your clients' e.firmas. Copy `.env` again too: it has three new lines.
+
+A backup of step 8 does not include the vault: copy `~/mnemosine-vault` with each one. `docs/RUNBOOK.md` («La bóveda local», in Spanish) says how to restore it and how to change its key.
+
+The other vault is `VAULT_BACKEND=aws-secrets-manager`, which needs an AWS account and `AWS_REGION`.
 
 ## 6. The tables, the firm and the first company
 

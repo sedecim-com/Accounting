@@ -209,7 +209,7 @@ Cada secreto es un archivo cifrado (AES-256-GCM, modo 600) en `VAULT_DIR`, y la 
   4. La rotación no toca las copias viejas de la carpeta: siguen abriendo con la llave anterior. Para que dejen de abrir, destruye esa llave y sus copias. Si conservas una copia vieja para restaurarla, conserva también su llave.
 - **Revocar** (`mnemosine sat cred revoke`) borra el archivo del secreto. Una copia de la carpeta hecha antes sigue abriendo con la llave de entonces: si la copia pudo salir de tus manos, rota la llave y destruye la anterior.
 - **Si se pierde la llave no hay recuperación.** Los libros quedan intactos. Crea otra llave, apunta `VAULT_KEY_FILE` a ella y vuelve a cargar cada credencial: la e.firma con `mnemosine sat cred add`, la llave de Contalink con `mnemosine init --section import`.
-- **Cambiar de `VAULT_BACKEND` no mueve los secretos.** Defecto conocido, reportado en el PR #1674: si vuelves a cargar la misma e.firma después de cambiar de backend, su renglón sigue nombrando el anterior y la e.firma no se puede usar. `doctor` la muestra como guardada en otro backend.
+- **Cambiar de `VAULT_BACKEND` no mueve los secretos.** `doctor` cuenta las credenciales que siguen guardadas en otro backend y nombra las tres primeras. Al volver a cargar una, queda en el nuevo.
 
 ## Dónde vive el `.env`
 
