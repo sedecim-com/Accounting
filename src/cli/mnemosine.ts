@@ -175,6 +175,7 @@ import { registerDiotCommand } from './diot-command.js';
 import { registerFilingWorkpaperCommand } from './filing-workpaper-command.js';
 import { registerFilingRecordCommand } from './filing-record-command.js';
 import { registerFilingPostCommand } from './filing-post-command.js';
+import { registerFilingBalanceCommand } from './filing-balance-command.js';
 import { registerFilingListCommand } from './filing-list-command.js';
 import { registerFilingPrepareCommand } from './filing-prepare-command.js';
 import { registerObligationCommand } from './obligation-command.js';
@@ -3671,6 +3672,8 @@ registerFilingWorkpaperCommand(program, { palette: c, shutdown, reportError });
 registerFilingRecordCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-915 (#308): the month's IVA determination, proposed as a draft for review.
 registerFilingPostCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-630 (#1405): that a balance in favour was asked back or offset.
+registerFilingBalanceCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-1265 (#1331): the returns recorded for a year, with their amendments, of one client or of all.
 registerFilingListCommand(program, { palette: c, shutdown, reportError });
 // #1321: the monthly returns to the SAT of one month, and whether each was filed in time and for what the books say.

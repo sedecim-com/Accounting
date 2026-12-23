@@ -10,7 +10,6 @@ import {
   recordFiledReturn,
   type CreditLeftOut,
   type FiledReturnFiling,
-  type RecordedReturn,
 } from '../services/fiscal/filed-returns.js';
 import { todayFor } from '../services/policy/today.js';
 import { isRealCalendarDate } from '../utils/calendar-date.js';
@@ -120,13 +119,13 @@ const AMOUNT = /^\d{1,17}(\.\d{1,2})?$/;
 /** The filing as the service takes it, without who records it. */
 export type FilingCapture = Omit<FiledReturnFiling, 'recordedBy'>;
 
-function amount(flag: string, value: string | undefined): string | undefined {
+export function amount(flag: string, value: string | undefined): string | undefined {
   if (value === undefined) return undefined;
   if (!AMOUNT.test(value)) throw usageError({ key: 'filing.record.amount_invalid', params: { flag, value } });
   return value;
 }
 
-function day(flag: string, value: string | undefined): string {
+export function day(flag: string, value: string | undefined): string {
   if (!isRealCalendarDate(value ?? '')) {
     throw usageError({ key: 'filing.record.date_invalid', params: { flag, value: value ?? '' } });
   }
@@ -215,15 +214,15 @@ export function creditsLeftOutNotes(list: readonly CreditLeftOut[], replacedAckn
 
 /** Carries a rehearsed row out of the transaction it rolls back. Never reaches the user. */
 class Rehearsal extends Error {
-  constructor(readonly saved: RecordedReturn) {
+  constructor(readonly saved: unknown) {
     super();
   }
 }
 
 /** Runs the write in a transaction that is always rolled back, and returns the row it left. */
-async function rehearse(write: (c: pg.PoolClient) => Promise<RecordedReturn>): Promise<RecordedReturn> {
+export async function rehearse<T>(write: (c: pg.PoolClient) => Promise<T>): Promise<T> {
   return withTransaction(async (c) => { throw new Rehearsal(await write(c)); }).catch((e: unknown) => {
-    if (e instanceof Rehearsal) return e.saved;
+    if (e instanceof Rehearsal) return e.saved as T;
     throw e;
   });
 }

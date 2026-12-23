@@ -36,6 +36,9 @@ import { ConflictError, NotFoundError, ValidationError } from '../../utils/error
 //   · balancesInFavorBefore (MNE-001-386) reads, for the IVA workpaper, each
 //     earlier balance and what was already credited, compensated or asked
 //     back from it.
+//   · recordBalanceUse (MNE-001-630) writes what a person did with a balance
+//     outside the return that credits it: asked it back or offset it. Its
+//     door is `filing balance record`.
 //   · provisionalPaymentsBefore (MNE-001-912) reads, for the ISR workpaper,
 //     the provisional ISR returns in force of the earlier months of the same
 //     fiscal year (LISR art. 14 fr. III), with what their chains record paid.
@@ -69,10 +72,17 @@ import { ConflictError, NotFoundError, ValidationError } from '../../utils/error
 // already used is refused too, naming them: the later returns are amended
 // first (CFF art. 32). Every write of an entity's record of one tax takes the
 // advisory lock `filed_tax_returns:<entity>:<obligation>` first, so two
-// filings that credit one balance run one after the other; the writer of
-// tax_balance_uses, when it comes, takes the same lock. The cap at the
+// filings that credit one balance run one after the other; recordBalanceUse,
+// the writer of tax_balance_uses, takes the same lock. The cap at the
 // month's tax payable stays the workpaper's (prior-balance.ts): this writer
 // records what was filed and does not know that tax.
+//
+// WHAT EACH TAX LETS A PERSON DO WITH A BALANCE (MNE-001-630) is BALANCE_USES,
+// each refusal with its article. The IVA is asked back whole or credited, and
+// never offset (LIVA art. 6). A provisional ISR balance is offset (CFF art.
+// 23) and not asked back before the annual return (CFF art. 22). The IEPS is
+// offset, and only some exporters may ask it back (LIEPS art. 5), which the
+// record cannot tell.
 //
 // ONE OPERATION NUMBER SERVES SEVERAL OBLIGATIONS ONLY WHEN THEY ARE ONE
 // SUBMISSION (migration 408). The SAT's monthly return may declare IVA, ISR,
@@ -510,6 +520,158 @@ async function readBalances(
   );
   if (r.rows.length === 0) throw new NotFoundError('Entity', scope.entityId);
   return r.rows.filter((x) => x.acknowledgementNumber) as BalanceInFavorSource[];
+}
+
+/** What was done with a balance in favour, apart from crediting it in a later return. */
+export type BalanceUseInput = {
+  obligation: FiledReturnObligation;
+  /** The operation number of the return in force that left the balance. */
+  sourceAcknowledgement: string;
+  /** YYYY-MM-DD: the day the refund was asked, or the offset filed. */
+  usedOn: string;
+  /** The number of the refund request, or of the return the offset was stated in. */
+  reference: string;
+  /** A user of the scope's tenant; any other answers 404. */
+  recordedBy?: string;
+} & (
+  /** A refund is of everything left, so it takes no amount. */
+  | { kind: 'refund_request' }
+  /** The amount offset, as the balance states it (before the update of CFF art. 17-A), and the month whose tax it paid, YYYY-MM. */
+  | { kind: 'compensation'; amount: string; offsetPeriod: string }
+);
+
+export interface RecordedBalanceUse {
+  id: string;
+  sourceAcknowledgement: string;
+  /** YYYY-MM */
+  sourcePeriod: string;
+  amount: string;
+  recordedAt: string;
+  /** What the balance still holds after this use. */
+  left: string;
+}
+
+/** The uses each tax allows, and the refusal of the other one. A tax not here leaves no balance in favour. */
+const BALANCE_USES: Readonly<Partial<Record<FiledReturnObligation, Partial<Record<BalanceUseInput['kind'], TranslationKey>>>>> = {
+  iva_monthly: { compensation: 'filed_return.use_iva_not_offset' },
+  isr_provisional: { refund_request: 'filed_return.use_provisional_not_refunded' },
+  ieps_monthly: {},
+};
+
+/**
+ * Records that a balance in favour was asked back or offset: one row that is
+ * never edited, in the caller's transaction when `client` is given. The
+ * amount of a refund is everything the balance holds, and an offset takes no
+ * more than that. A retry is refused, never written twice.
+ */
+export async function recordBalanceUse(
+  scope: EntityScope,
+  use: BalanceUseInput,
+  client?: pg.PoolClient
+): Promise<RecordedBalanceUse> {
+  assertBalanceUse(use);
+  const write = (c: pg.PoolClient) => writeBalanceUse(c, scope, use);
+  return client ? write(client) : withTransaction(write);
+}
+
+function assertBalanceUse(use: BalanceUseInput): void {
+  const refused = BALANCE_USES[use.obligation];
+  if (!refused) throw invalid('obligation', 'filed_return.use_obligation_without_balance', { obligation: use.obligation });
+  const refusal = refused[use.kind];
+  if (refusal) throw invalid('kind', refusal, {});
+  if (use.sourceAcknowledgement.trim() === '') throw invalid('sourceAcknowledgement', 'filed_return.acknowledgement_required', {});
+  if (use.reference.trim() === '') throw invalid('reference', 'filed_return.use_reference_blank', {});
+  if (!isRealCalendarDate(use.usedOn)) throw invalid('usedOn', 'filed_return.use_day_invalid', { value: use.usedOn });
+  if (use.kind === 'compensation') {
+    assertAmount('amount', use.amount);
+    if (Number(use.amount) === 0) throw invalid('amount', 'filed_return.use_amount_not_positive', {});
+    assertPeriod(use.offsetPeriod);
+  }
+}
+
+async function writeBalanceUse(c: pg.PoolClient, scope: EntityScope, use: BalanceUseInput): Promise<RecordedBalanceUse> {
+  const acknowledgement = use.sourceAcknowledgement.trim();
+  const reference = use.reference.trim();
+  const lookup = await c.query<{ entityFound: boolean; userFound: boolean; period: string | null }>(
+    `SELECT EXISTS (SELECT 1 FROM legal_entities WHERE id = $1 AND tenant_id = $2) AS "entityFound",
+            ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM users WHERE id = $3::uuid AND tenant_id = $2)) AS "userFound",
+            (SELECT to_char(r.period, 'YYYY-MM') FROM filed_tax_returns r
+               JOIN legal_entities le ON le.id = r.entity_id AND le.tenant_id = $2
+              WHERE r.entity_id = $1 AND r.obligation = $4 AND r.acknowledgement_number = $5) AS period`,
+    [scope.entityId, scope.tenantId, use.recordedBy ?? null, use.obligation, acknowledgement]
+  );
+  const { entityFound, userFound, period } = lookup.rows[0];
+  if (!entityFound) throw new NotFoundError('Entity', scope.entityId);
+  if (!userFound) throw new NotFoundError('User', use.recordedBy);
+  if (period === null) throw invalid('sourceAcknowledgement', 'filed_return.use_source_unknown', { acknowledgement });
+
+  // From here on no other filing or use of this tax can change what is read.
+  await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+    [`filed_tax_returns:${scope.entityId}:${use.obligation}`]);
+  const source = (await filedReturnInForce(scope, use.obligation, period, c))!;
+  if (source.acknowledgementNumber !== acknowledgement) {
+    throw invalid('sourceAcknowledgement', 'filed_return.use_source_replaced',
+      { acknowledgement, inForce: source.acknowledgementNumber, period });
+  }
+  if (Number(source.balanceInFavor) === 0) throw invalid('sourceAcknowledgement', 'filed_return.use_no_balance', { acknowledgement });
+  if (use.usedOn < source.filedOn) {
+    throw invalid('usedOn', 'filed_return.use_before_filed', { usedOn: use.usedOn, acknowledgement, filedOn: source.filedOn });
+  }
+  const offsetPeriod = use.kind === 'compensation' ? use.offsetPeriod : null;
+  if (offsetPeriod !== null) assertOffsetPeriod(use, offsetPeriod, period);
+
+  const taken = await c.query(
+    `SELECT 1 FROM tax_balance_uses
+      WHERE entity_id = $1 AND obligation = $2 AND kind = 'compensation' AND source_period = $3::date
+        AND offset_period = $4::date AND reference = $5`,
+    [scope.entityId, use.obligation, `${period}-01`, offsetPeriod && `${offsetPeriod}-01`, reference]
+  );
+  if (taken.rows.length > 0) {
+    throw new ConflictError({ key: 'filed_return.use_already_recorded', params: { acknowledgement, offsetPeriod: offsetPeriod!, reference } });
+  }
+  // The row is there: the return in force of this month left a balance.
+  const balance = (await readBalances(scope, use.obligation, period, true, c)).find((x) => x.period === period)!;
+  if (Number(balance.refundRequested) > 0) throw invalid('sourceAcknowledgement', 'filed_return.use_already_refunded', { acknowledgement, period });
+  const available = availableOf(balance);
+  const used = new Decimal(balance.credited).plus(balance.compensated);
+  if (use.kind === 'refund_request' && use.obligation === 'iva_monthly' && used.greaterThan(0)) {
+    throw invalid('sourceAcknowledgement', 'filed_return.use_refund_not_whole',
+      { acknowledgement, balance: balance.balanceInFavor, used: used.toFixed(2) });
+  }
+  const amount = use.kind === 'compensation' ? new Decimal(use.amount) : available;
+  if (amount.greaterThan(available) || available.isZero()) {
+    throw invalid('amount', 'filed_return.use_above_available',
+      {
+        acknowledgement, period, available: available.toFixed(2),
+        requested: use.kind === 'compensation' ? amount.toFixed(2) : balance.balanceInFavor,
+      });
+  }
+
+  const ins = await c.query<{ id: string; recordedAt: string }>(
+    `INSERT INTO tax_balance_uses
+       (entity_id, obligation, kind, source_return_id, source_period, used_on, amount, reference, offset_period, recorded_by)
+     SELECT le.id, $3, $4, $5::uuid, $6::date, $7::date, $8::numeric, $9, $10::date, $11::uuid
+       FROM legal_entities le WHERE le.id = $1 AND le.tenant_id = $2
+     RETURNING id, to_char(recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "recordedAt"`,
+    [scope.entityId, scope.tenantId, use.obligation, use.kind, source.id, `${period}-01`, use.usedOn, amount.toFixed(2),
+     reference, offsetPeriod && `${offsetPeriod}-01`, use.recordedBy ?? null]
+  );
+  if (ins.rows.length !== 1) throw new NotFoundError('Entity', scope.entityId);
+  return {
+    ...ins.rows[0], sourceAcknowledgement: acknowledgement, sourcePeriod: period, amount: amount.toFixed(2),
+    left: available.minus(amount).toFixed(2),
+  };
+}
+
+/** An offset pays another month's tax, in or after the return of that month; the IEPS, only a later month's (LIEPS art. 5). */
+function assertOffsetPeriod(use: BalanceUseInput, offsetPeriod: string, sourcePeriod: string): void {
+  if (offsetPeriod === sourcePeriod || (use.obligation === 'ieps_monthly' && offsetPeriod < sourcePeriod)) {
+    throw invalid('offsetPeriod', 'filed_return.use_offset_not_later', { offsetPeriod, sourcePeriod });
+  }
+  if (use.usedOn < dayAfterPeriod(offsetPeriod)) {
+    throw invalid('usedOn', 'filed_return.use_before_offset_month_ends',
+      { usedOn: use.usedOn, offsetPeriod, earliest: dayAfterPeriod(offsetPeriod) });
+  }
 }
 
 async function writeFiling(c: pg.PoolClient, scope: EntityScope, f: FiledReturnFiling): Promise<RecordedReturn> {
