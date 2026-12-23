@@ -21,7 +21,17 @@ El owner eligió la primera. `develop` y `release` existen en `origin` desde el 
 
 - Una rama de trabajo nace de `develop` y su PR va contra `develop`.
 - `release` se corta de `develop` cuando hay algo que entregar, y se fusiona a `main` con un tag.
-- `main` sólo recibe fusiones de `release`, pasada la transición de abajo. Cómo se trata un arreglo urgente sobre `main` no se decidió aquí.
+- `main` sólo recibe fusiones de `release`, pasada la transición de abajo, y los arreglos urgentes de la sección siguiente.
+
+**Un arreglo urgente entra por una rama `hotfix/*`.** *Enmienda del owner, 2026-12-22 (MNE-001-964).* Vale desde el primer tag, y sólo para lo que no puede esperar a la siguiente versión:
+
+1. La rama `hotfix/<tema>` nace del tag de la última versión, no de `develop`, y lleva sólo el arreglo con su prueba.
+2. Su PR va contra `main`, con la CI en verde, y deja un tag de parche (`v1.0.1`).
+3. El mismo día se fusiona de regreso a `develop`, con `git merge` y por su PR, y a `release` si hay un corte abierto. Sin ese paso, la versión siguiente volvería a traer el defecto.
+
+Una ventana de congelamiento de `release` (MNE-001-252) no detiene a `hotfix/*`. Se descartó pasar todo por `develop`: un despacho en pleno cierre de mes recibiría, junto con el arreglo, todo lo que `develop` trajera ese día.
+
+`scripts/branch-flow.sh` acepta `hotfix/*` hacia `main` y `release` por el nombre de la rama. Que haya nacido del tag y que lleve sólo el arreglo lo comprueba quien revisa el PR.
 
 **La transición:**
 
