@@ -1934,7 +1934,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question:
-      'The draft of `ledger subcent correct` takes each account to its nearest cent, and with fractions on both sides below one parent account that parent no longer squares in the Anexo 24 trial balance: is it only named, or are its fractions placed on one side?',
+      'The draft of `ledger subcent correct` can leave a parent account a cent off in the trial balance: is it only named, or do the fractions below it go to one side?',
     impact:
       'Governs the lines of `ledger subcent correct`; subcent-census.ts reads it only when the draft\'s own month would leave a parent account unsquared. The SAT rounds the debits and the credits of a parent apart, so subaccounts that square one by one can leave their parent a cent off. With "nearest_cent" each account goes to its nearest cent and `ledger subcent list` names the parent and the month. With "one_side" the fractions below that parent are all debited or all credited, whichever squares it, so some of those accounts end one cent past their nearest cent; what the lines do not cancel goes where fx_conversion_cent_difference says. A month already closed is not rewritten under either.',
     options: [

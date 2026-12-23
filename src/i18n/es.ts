@@ -4139,7 +4139,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.anexo24_voucher_money_without_trace.option.warn':
     'Entregar el archivo sin nodo de pago y listar las pólizas',
   'policy.subcent_adjustment_side.question':
-    'El borrador de `ledger subcent correct` lleva cada cuenta a su centavo más cercano y, con fracciones en los dos lados debajo de una misma cuenta mayor, esa mayor deja de cuadrar en la balanza del Anexo 24: ¿sólo se avisa, o sus fracciones se cargan en un solo lado?',
+    'El borrador de `ledger subcent correct` puede dejar una cuenta mayor con un centavo de diferencia en la balanza: ¿sólo se nombra, o las fracciones debajo de ella van a un solo lado?',
   'policy.subcent_adjustment_side.impact':
     'Gobierna los renglones de `ledger subcent correct`; subcent-census.ts la lee sólo cuando el mes del propio borrador dejaría una cuenta mayor sin cuadrar. El SAT redondea aparte los cargos y los abonos de una mayor, así que unas subcuentas que cuadran una por una pueden dejar a su mayor con un centavo de diferencia. Con «nearest_cent» cada cuenta va a su centavo más cercano y `ledger subcent list` nombra la mayor y el mes. Con «one_side» las fracciones debajo de esa mayor van todas al cargo o todas al abono, el lado que la haga cuadrar, así que algunas de esas cuentas quedan un centavo más allá de su centavo más cercano; lo que los renglones no cancelan va donde diga fx_conversion_cent_difference. Un mes ya cerrado no se reescribe con ninguna de las dos.',
   'policy.subcent_adjustment_side.rationale':
