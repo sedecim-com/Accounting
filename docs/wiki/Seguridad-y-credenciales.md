@@ -457,15 +457,36 @@ camino local y el del IdP coexistan. El primer inicio de sesión de una persona
 nueva crea su usuario **con cero entidades accesibles**: verá «sin acceso» hasta
 que un administrador se las conceda, y eso es diseño, no falla.
 
-**Corrección, 2026-09-16 (W0):** esta página decía «ligado por proveedor+sujeto y
-nunca por correo». El código no hace eso: `provisioning.ts` busca primero por
-`(proveedor, sujeto)` y, si no encuentra, **por inquilino y correo**, sin mirar
-`email_verified`. Un IdP que deja elegir el correo sin verificarlo puede así
-tomar la identidad de un usuario creado a mano. Existía antes del tablero y el
-gateway no lo ensancha —la API acepta el mismo token del CLI—, pero cambiarlo
-afecta a todos los clientes, así que va como pendiente con su propia decisión:
-vincular sólo con correo verificado (el precedente de `sujeto-activo`) o no
-vincular por correo nunca, como esta página prometía.
+**A quién se vincula un primer inicio de sesión.** La identidad se guarda por
+proveedor y sujeto, y quien ya está vinculado entra por ahí aunque su correo
+cambie. La primera vez, si en el despacho ya existe un usuario con ese correo, la
+identidad se vincula a él sólo si se cumplen dos cosas; si no, no se escribe nada:
+
+- **El correo está verificado.** Lo dice el proveedor con `email_verified`. Sin
+  eso la API contesta 403 y explica qué hacer: verificar el correo en el proveedor
+  y volver a entrar.
+- **El usuario está activo.** Uno desactivado recibe 401, igual que si ya
+  estuviera vinculado.
+
+Hay proveedores que no envían `email_verified`; Microsoft Entra ID no lo hace por
+omisión. No hay un comando para vincular una identidad a mano: quien administra la
+instalación declara que confía en los correos de ese proveedor con
+`AUTH_OIDC_TRUSTED_EMAIL_ISSUER`, que lleva su issuer, el mismo valor que
+`AUTH_OIDC_ISSUER`. Está vacío por omisión. Úsalo sólo si nadie más que los
+administradores del proveedor puede fijar el correo de una cuenta. Un
+`email_verified` que llega en falso se rechaza aunque el issuer esté declarado.
+
+**El token local.** Un token firmado con `JWT_SECRET` tiene que traer `iat` y
+`exp`, no tener más edad que `JWT_ACCESS_EXPIRATION` (una hora por omisión) y
+nombrar a un usuario que exista en su inquilino y esté activo. Ningún comando los
+emite: son para un script propio de la instalación. Con `AUTH_LOCAL_TOKENS=false`
+la API no acepta ninguno y sólo entran los del proveedor.
+
+**Desactivar a alguien cierra su acceso en la siguiente petición.** `user archive`
+apaga al usuario, y la API lo consulta en cada petición por los dos caminos. El
+navegador entra por el gateway, que usa la misma API. La tabla `sessions` guarda una
+fila por petición con token del proveedor y nada la lee: hoy no se puede cerrar una
+sola sesión sin desactivar al usuario.
 
 ## Sesión de navegador (W0)
 

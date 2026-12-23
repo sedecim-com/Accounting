@@ -971,7 +971,7 @@ export const E2_1: Criterio[] = [
         return falla('el guardián de URL desapareció: SSRF de libro con las credenciales del servidor');
       }
       const g = codigoDe('src/services/webhooks/url-guard.ts');
-      if (!/a === 169 && b === 254/.test(g) || !/ipPrivada/.test(g)) {
+      if (!/\['169\.254\.0\.0', 16\]/.test(g) || !/if \(isNotPublic\(host/.test(g) || !/isNotPublic\(d\.address\)/.test(g)) {
         return falla('el guardián no conoce los rangos privados o el metadata endpoint');
       }
       const s = codigoDe('src/services/webhooks/webhook-service.ts');
@@ -980,6 +980,9 @@ export const E2_1: Criterio[] = [
       }
       if (!/assertDestinoPublico\(subscription\.url\)/.test(s)) {
         return falla('la entrega ya no resuelve y verifica el destino: un dominio público que apunte adentro se entrega');
+      }
+      if (!/redirect: 'manual'/.test(s)) {
+        return falla('la entrega sigue redirecciones: la dirección verificada deja de ser la que recibe el evento');
       }
       if (!/t=\$\{timestamp\},v1=/.test(s)) {
         return falla('la firma dejó de cubrir el timestamp: el receptor no puede rechazar un replay por firma');

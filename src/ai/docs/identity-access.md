@@ -145,11 +145,17 @@ this mode.
 This happens on the REST API path, when a token from the provider arrives. The
 user is auto-created and linked to their IdP identity — the link is keyed by
 provider+subject, never by the email (which can change at the IdP), although an
-existing user with that email in the tenant is ADOPTED instead of duplicated —
-and it is created with ZERO accessible entities, zero roles and zero
-permissions. The API answers 403 "authenticated but has no access to any
-entity" until an administrator grants entities. That is by design, not an
-error: tell the human to ask their admin for access.
+existing user with that email in the tenant is ADOPTED instead of duplicated.
+Adoption needs the provider to send the email as verified (`email_verified`) and
+the user to be active: otherwise the API answers 403 (email not verified) or 401
+(deactivated) and links nothing. Some providers never send the claim, Microsoft
+Entra ID by default among them; for those the operator of the installation can
+set `AUTH_OIDC_TRUSTED_EMAIL_ISSUER` to the issuer, only if nobody but the
+provider's administrators can set an account's email. There is no command to link
+an identity by hand. A user nobody had created is created with ZERO accessible
+entities, zero roles and zero permissions. The API answers 403 "authenticated
+but has no access to any entity" until an administrator grants entities. That is
+by design, not an error: tell the human to ask their admin for access.
 
 The CLI does NOT provision. `mnemosine login` only stores the credential; if a
 verified session has no user row in the tenant, the write fails with "your

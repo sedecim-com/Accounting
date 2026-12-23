@@ -1463,6 +1463,11 @@ export const ES: Record<keyof typeof EN, string> = {
     'La fila {row} se traslapa con la ley: {jurisdiction} {key} desde {date} {overlap, select, same_date {ya tiene la cifra {loaded} en esa fecha, y el archivo trae otra} inside {cae dentro de la vigencia que corre desde {from} y que cerró la fila del {until}} other {repite la fecha de la fila {first} del mismo archivo}}. Una cifra de la ley se corrige desde su fuente, no se sobrescribe: si la guardada está mal, la corrige quien administra la instalación (docs/RUNBOOK.md, «Corregir una cifra de ley»). No se escribió nada.',
   // ---- end of MNE-001-328 ----
   // ---- MNE-001-729 · I9 by folder, part 6: the messages of src/api/rest; see en.ts ----
+  'error.UNAUTHORIZED.local_tokens_off':
+    'Esta instalación sólo acepta los tokens de su proveedor de identidad (AUTH_LOCAL_TOKENS está apagado).',
+  'error.UNAUTHORIZED.local_user_not_active': 'El token nombra a un usuario que no existe en este despacho o está desactivado.',
+  'error.FORBIDDEN.identity_email_not_verified':
+    'Ya existe un usuario con el correo {email} y {issuer} no dice que ese correo esté verificado, así que el inicio de sesión no se vinculó a ese usuario. Verifica el correo en el proveedor de identidad y vuelve a entrar. Si el proveedor nunca envía email_verified (Microsoft Entra no lo envía por omisión), quien administra la instalación puede declarar que confía en sus correos con AUTH_OIDC_TRUSTED_EMAIL_ISSUER={issuer}.',
   'error.FORBIDDEN.entity_header_repeated': 'x-entity-id viene repetida: la petición actúa sobre una sola entidad',
   'error.VALIDATION_ERROR.entity.several_named':
     'La petición nombra {count} entidades distintas ({named}). Cada ruta usa la fuente que le corresponde y la bitácora registra la de la cabecera, así que con dos no se puede saber sobre cuál se trabajó. Manda una sola.',
@@ -9753,6 +9758,12 @@ QUÉ QUEDA REGISTRADO
   'platform.webhooks.not_found': 'No hay en esta entidad un token de webhook activo llamado "{name}".',
   'platform.webhooks.no_deliveries': 'No hay entregas de webhook registradas para esta entidad.',
   'platform.webhooks.suspicious': '[contenido sospechoso]',
+  'webhooks.url.address_not_public':
+    '«{host}» no es una dirección pública de internet (es privada, local, de enlace, de documentación, multicast o reservada): un webhook debe apuntar a un destino público.',
+  'webhooks.url.resolves_not_public':
+    '«{host}» resuelve a {address}, que no es una dirección pública de internet: la entrega no se envió.',
+  'webhooks.delivery.redirect_not_followed':
+    'El receptor contestó {status}, una redirección, y una entrega no la sigue. Vuelve a crear la suscripción con la dirección final.',
   'webhooks.subscription.event_never_sent':
     'El sistema todavía no envía {events}: la suscripción no recibiría ningún aviso. Los eventos que sí se envían son: {sent}. Suscríbete sólo a ésos.',
   'platform.sweep.scope_required': 'El barrido necesita un alcance: pasa --tenant <uuid> (o define MNEMOSINE_TENANT) para barrer un despacho, o --all-tenants para barrer todos los despachos activos. No barre todo por omisión: cruzar todos los despachos es una decisión, no un valor de respaldo.',

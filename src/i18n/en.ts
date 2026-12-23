@@ -1667,6 +1667,12 @@ export const EN = {
   // site printed. Header names, fields, commands and values are parameters or
   // literals, never translated.
   // middleware/auth.ts
+  'error.UNAUTHORIZED.local_tokens_off':
+    'This installation accepts only the tokens of its identity provider (AUTH_LOCAL_TOKENS is off).',
+  'error.UNAUTHORIZED.local_user_not_active': 'The token names a user that does not exist in this firm or is deactivated.',
+  // src/auth/provisioning.ts
+  'error.FORBIDDEN.identity_email_not_verified':
+    'A user with the email {email} already exists, and {issuer} does not say that this email is verified, so the sign-in was not linked to that user. Verify the email at the identity provider and sign in again. If the provider never sends email_verified (Microsoft Entra does not by default), whoever administers the installation can declare that its emails are trusted with AUTH_OIDC_TRUSTED_EMAIL_ISSUER={issuer}.',
   'error.FORBIDDEN.entity_header_repeated': 'x-entity-id is repeated: a request acts on a single entity',
   'error.VALIDATION_ERROR.entity.several_named':
     "The request names {count} different entities ({named}). Each route uses the source that belongs to it and the audit log records the header's, so with two there is no knowing which one was worked on. Send only one.",
@@ -10929,6 +10935,14 @@ WHAT IS RECORDED
   'platform.webhooks.no_deliveries': 'No webhook deliveries recorded for this entity.',
   'platform.webhooks.suspicious': '[suspicious content]',
   /** #1316 · `createWebhook` refuses an outgoing event no code sends. The names are machine values. */
+  /** The outbound address guard (url-guard.ts) and the answer of a receiver (webhook-service.ts). */
+  'webhooks.url.address_not_public':
+    '"{host}" is not a public internet address (private, loopback, link-local, documentation, multicast or reserved): a webhook must point at a public endpoint.',
+  'webhooks.url.resolves_not_public':
+    '"{host}" resolves to {address}, which is not a public internet address: the delivery was not sent.',
+  /** Stored with the delivery, in Spanish: `error_message` keeps the language it was written in. */
+  'webhooks.delivery.redirect_not_followed':
+    'The receiver answered {status}, a redirect, and a delivery does not follow it. Create the subscription again with the final address.',
   'webhooks.subscription.event_never_sent':
     'The system does not send {events} yet, so a subscription would never receive anything. The events that are sent: {sent}. Subscribe only to those.',
   'platform.sweep.scope_required': 'The sweep needs a scope: pass --tenant <uuid> (or set MNEMOSINE_TENANT) to sweep one tenant, or --all-tenants to sweep every active tenant. It does not default to everything: crossing every tenant is a decision, not a fallback.',

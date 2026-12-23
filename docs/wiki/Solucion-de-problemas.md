@@ -326,7 +326,9 @@ de defecto llega a producción.
 [`src/config/index.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/config/index.ts)
 comprueba dos valores. Un `JWT_SECRET` que está **en este repositorio** no es un
 secreto débil: es un secreto **publicado**, y quien tenga una copia del código
-puede firmar un token para cualquier inquilino y cualquier rol. Y una
+puede firmar un token para cualquier inquilino y cualquier rol. Uno de menos de 32
+caracteres tampoco pasa: `openssl rand -base64 48` da uno, y cambiarlo sólo termina
+los tokens locales ya emitidos. Y una
 `ENCRYPTION_KEY` de 32 bytes de ceros significa que las cuentas bancarias, las
 CLABE y las credenciales fiscales están guardadas en algo que parece cifrado y no
 lo es.
