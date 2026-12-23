@@ -66,7 +66,7 @@ Se sigue entera y en orden, una vez por versión ([ADR-0008](adr/0008-develop-re
 **1. Antes de congelar (coordinador).** Por PR contra `develop`, como cualquier cambio:
 
 - `package.json` ya dice el número de la versión.
-- `docs/releases/X.Y.Z.md` y su gemela existen, y su tabla de tareas Must abiertas es la de «Open Must tasks» de la evidencia, sin lo que el candidato ya trae.
+- Las notas de la versión y su gemela existen en `docs/releases/`, y su tabla de tareas Must abiertas es la de «Open Must tasks» de la evidencia, sin lo que el candidato ya trae.
 - `docs/HISTORY.md` tiene la fila de cada PR fusionado, y el backlog, su estado.
 
 **2. Congelar (coordinador).** El PR sale de la rama `develop`, así que **nada se fusiona a `develop` hasta que cierre el paso 5**: lo que entrara antes viajaría en la versión sin haberse comprobado. El candidato es un commit, no una rama:
