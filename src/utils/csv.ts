@@ -1,7 +1,9 @@
 // ============================================================
 // CSV (RFC 4180)
 //
-// Shared by the report endpoints that offer ?format=csv. Deliberately small:
+// Shared by the report endpoints that offer ?format=csv and by the terminal's
+// --format csv and tsv (src/cli/kernel/output.ts), which quotes and guards a
+// field through `csvField` with its own delimiter. Deliberately small:
 // no streaming, no schema inference, no dependency. Rows are already in memory
 // by the time a handler calls this, and a report's row count is bounded by the
 // chart of accounts, not by the ledger.
@@ -14,7 +16,8 @@
 const FORMULA_LEAD = /^[=+\-@\t\r]/;
 
 /**
- * A plain decimal literal, optional sign, optional exponent.
+ * A plain decimal literal, optional sign, optional exponent; also as a person
+ * writes it, with thousands separators or a percent sign.
  *
  * This is the exemption that makes the guard below usable in an accounting
  * export. Half the dangerous set is also how numbers legitimately begin:
@@ -22,7 +25,7 @@ const FORMULA_LEAD = /^[=+\-@\t\r]/;
  * account. A guard that fired on the leading character alone would turn every
  * negative amount into text and break the columns the report exists for.
  */
-const NUMERIC_LITERAL = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
+const NUMERIC_LITERAL = /^[+-]?(\d{1,3}(,\d{3})+(\.\d*)?|(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?)%?$/;
 
 /**
  * Quote one field per RFC 4180 §2: wrap in double quotes when the value
@@ -44,7 +47,7 @@ const NUMERIC_LITERAL = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
  * see NUMERIC_LITERAL -- so the debit, credit and balance columns are
  * untouched.
  */
-export function csvField(value: unknown): string {
+export function csvField(value: unknown, delimiter: ',' | '\t' = ','): string {
   if (value === null || value === undefined) return '';
   const text = String(value);
 
@@ -52,7 +55,7 @@ export function csvField(value: unknown): string {
     return `"'${text.replace(/"/g, '""')}"`;
   }
 
-  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  return text.includes(delimiter) || /["\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /**
@@ -68,7 +71,7 @@ export function toCsv<T>(
   columns: readonly (keyof T & string)[],
   rows: readonly T[]
 ): string {
-  const lines = [columns.map(csvField).join(',')];
+  const lines = [columns.map((c) => csvField(c)).join(',')];
   for (const row of rows) {
     lines.push(columns.map((column) => csvField(row[column])).join(','));
   }

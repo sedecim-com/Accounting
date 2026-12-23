@@ -1,7 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
 import pg from 'pg';
-import { query, getClient, withTransaction } from '../../database/connection.js';
+import { query, withTransaction } from '../../database/connection.js';
 import { createJournalEntry, attestEntryAsync } from '../accounting/posting.js';
 import { conversionCentLine } from '../accounting/ar-ap-posting.js';
 import { convertirAFuncional, resolverTipoCambio } from '../accounting/moneda-origen.js';
@@ -798,13 +798,20 @@ export class PreRegistrationService {
         }))
       : preReg.lines;
 
+    // A reprocessed document may be approved already. A rule that asks for
+    // approval, or that codes it anew, leaves it to be approved again.
+    const recoded = 'lines IS DISTINCT FROM $12::jsonb OR default_account_id IS DISTINCT FROM COALESCE($2, default_account_id)';
+    const withdrawn = `approval_status = 'approved' AND ($5 = true OR ${recoded})`;
+
     await query(
       `UPDATE pre_registrations SET
         default_account_id = COALESCE($2, default_account_id),
         account_mapping_method = COALESCE($3, account_mapping_method),
         processing_mode = COALESCE($4, processing_mode),
         requires_approval = COALESCE($5, requires_approval),
-        approval_status = CASE WHEN $5 = true THEN 'pending' ELSE approval_status END,
+        approval_status = CASE WHEN $5 = true OR (${withdrawn}) THEN 'pending' ELSE approval_status END,
+        approved_by = CASE WHEN ${withdrawn} THEN NULL ELSE approved_by END,
+        approved_at = CASE WHEN ${withdrawn} THEN NULL ELSE approved_at END,
         batch_priority = COALESCE($6, batch_priority),
         tags = COALESCE($7::jsonb, tags),
         status = $8,
@@ -1310,8 +1317,9 @@ export class PreRegistrationService {
     billNumber: string
   ): Promise<Array<{ account_id: string; debit_amount: string | null; credit_amount: string | null; description: string }>> {
     const entityId = preReg.entity_id as string;
-    const cliente = await getClient();
-    try {
+    // A transaction, so the reads carry the tenant: on a bare client the
+    // application's role reads no account role, and AP looked missing.
+    return withTransaction(async (cliente) => {
       // Sin CFDI no hay MetodoPago declarado, pero eso no autoriza a inventar
       // un tratamiento propio: el mismo gasto no puede caer en una cuenta u
       // otra según por qué puerta entró. Antes esta función resolvía por los
@@ -1376,9 +1384,7 @@ export class PreRegistrationService {
         });
       }
       return jeLines;
-    } finally {
-      cliente.release();
-    }
+    });
   }
 
   /**

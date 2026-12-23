@@ -2752,7 +2752,8 @@
         "x-escribe": "journal_entries + journal_entry_lines POSTEADOS al aprobar el borrador; ai_drafts.status; bills + bill_lines + pre_registrations cuando el borrador viene de un CFDI recibido (#318)",
         "x-alcance-idempotencia": "POST /v1/ai/drafts/:id/approve",
         "x-permisos-requeridos": [
-          "journal_entries:create"
+          "journal_entries:create",
+          "journal_entries:post"
         ],
         "security": [
           {
@@ -5463,7 +5464,7 @@
         "x-exige-marcha-seca": true,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": true,
-        "x-escribe": "journal_entries + journal_entry_lines; con auto_post: true, POSTEADOS al mayor",
+        "x-escribe": "journal_entries + journal_entry_lines; con auto_post: true, POSTEADOS al mayor (y pide además journal_entries:post)",
         "x-alcance-idempotencia": "POST /v1/journal-entries",
         "x-permisos-requeridos": [
           "journal_entries:create"
@@ -5743,7 +5744,8 @@
         "x-escribe": "una poliza nueva POSTEADA + account_balances",
         "x-alcance-idempotencia": "POST /v1/journal-entries/:id/reverse",
         "x-permisos-requeridos": [
-          "journal_entries:create"
+          "journal_entries:create",
+          "journal_entries:post"
         ],
         "security": [
           {

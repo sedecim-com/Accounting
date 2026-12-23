@@ -3,6 +3,7 @@ import { resolve as resolvePath } from 'node:path';
 import { formatMoney } from '../../i18n/format.js';
 import { t } from '../../i18n/index.js';
 import type { Jurisdiction } from '../../services/jurisdiction/jurisdiction.js';
+import { csvField } from '../../utils/csv.js';
 import { palette, type Palette } from '../palette.js';
 import { ExitCode } from './exit.js';
 import { CliError } from './cli-error.js';
@@ -348,14 +349,9 @@ function toTable(
   return [p.bold(header), p.dim(rule), ...body].join('\n');
 }
 
-function escapeDelimited(value: string, delimiter: string): string {
-  const needsQuotes = value.includes(delimiter) || value.includes('"') || /[\r\n]/.test(value);
-  return needsQuotes ? `"${value.replace(/"/g, '""')}"` : value;
-}
-
-function toDelimited(rows: Row[], cols: string[], delimiter: string): string {
-  const head = cols.map((c) => escapeDelimited(c, delimiter)).join(delimiter);
-  const body = rows.map((r) => cols.map((c) => escapeDelimited(cell(r[c]), delimiter)).join(delimiter));
+function toDelimited(rows: Row[], cols: string[], delimiter: ',' | '\t'): string {
+  const head = cols.map((c) => csvField(c, delimiter)).join(delimiter);
+  const body = rows.map((r) => cols.map((c) => csvField(cell(r[c]), delimiter)).join(delimiter));
   return [head, ...body].join('\n');
 }
 

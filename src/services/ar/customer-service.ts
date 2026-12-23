@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { query, withTransaction } from '../../database/connection.js';
-import { findByIdInScope, condicionDeAlcance, type Scope } from '../../database/scope.js';
+import { findByIdInScope, condicionDeAlcance, requireIdsOfEntity, type Scope } from '../../database/scope.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { NotFoundError, ValidationError, ConflictError } from '../../utils/errors.js';
 import { generateEntryNumber } from '../../utils/sequence.js';
@@ -609,6 +609,8 @@ export async function createCustomer(input: CreateCustomerInput): Promise<Custom
   if (!input.company_name && !input.first_name) {
     throw new ValidationError('company_name or first_name is required');
   }
+
+  await requireIdsOfEntity('accounts', [input.default_revenue_account_id, input.default_ar_account_id], input.entity_id);
 
   // Historical numbering, kept byte for byte: C-<year>-<count+1>. It is
   // COUNT-based and therefore race-prone, which is why the unique violation

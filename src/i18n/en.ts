@@ -3492,6 +3492,7 @@ export const EN = {
     '{received} documents arrived and {maximum} fit in one request. Split the batch, or load it with `mnemosine ingest`, which processes one file at a time.',
   // ---- MNE-001-150 · a path no route serves (issue #151) ----
   /** `AppError('ROUTE_NOT_FOUND')` from `routeNotFound`: no router served the method and path. Distinct from `RESOURCE_NOT_FOUND`, where the route exists and the record does not. */
+  'error.INTERNAL_SERVER_ERROR.item': 'This item could not be processed because of an unexpected error.',
   'error.ROUTE_NOT_FOUND': 'No route matches {method} {path}.',
 
   // ==== end of error.* ================================================
@@ -9186,6 +9187,8 @@ WHAT IS RECORDED
     'Pre-registration {id} changed while its CFDI was being posted, so this run did not close it. A bill of this run was undone; a payment or a credit note already posted stays, and processing the CFDI again finds it instead of posting another.',
   'inbox.process.voided_bill':
     'Its bill {bill} was voided. Processing the CFDI again books it anew, so a person names it by its id, with a reason: `mnemosine bill inbox run {id} --reason "<why>"`. Nothing was written.',
+  'inbox.edit.not_open':
+    'Pre-registration {id} is {status}: only one in draft, ready or error can be changed. Nothing was written.',
   'inbox.reprocess.reason_required': 'Processing again the CFDI of a voided bill needs a reason. Nothing was written.',
   'inbox.reprocess.not_voided':
     'Pre-registration {id} is not the CFDI of a voided bill waiting for a person (it is {status}): there is nothing to process again. Nothing was written.',

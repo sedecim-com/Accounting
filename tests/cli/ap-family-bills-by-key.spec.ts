@@ -122,8 +122,9 @@ const inbox = (rows: unknown[], o: { waiting?: number; update?: number; raw?: Re
     if (/status = 'draft' AND validation_status/.test(text)) return { rows: [{ n: String(o.waiting ?? 0) }], rowCount: 1 };
     if (/COUNT\(\*\) AS n/.test(text)) return { rows: [{ n: String(rows.length) }], rowCount: 1 };
     if (/FROM pre_registrations pr/.test(text)) return { rows, rowCount: rows.length };
+    if (/^\s*SELECT 1 FROM pre_registrations/.test(text)) return { rows, rowCount: rows.length };
     if (/^\s*SELECT \* FROM pre_registrations/.test(text)) return { rows: o.raw === null ? [] : [raw], rowCount: 1 };
-    if (/UPDATE pre_registrations/.test(text)) return { rows: [], rowCount: o.update ?? 1 };
+    if (/UPDATE pre_registrations/.test(text)) return { rows: o.update === 0 ? [] : [raw], rowCount: o.update ?? 1 };
     if (/FROM processing_batches/.test(text)) return o.batch === false ? { rows: [], rowCount: 0 } : { rows: [{ id: 'B1' }], rowCount: 1 };
     if (/FROM xml_documents/.test(text)) return { rows: [{ cfdi_uuid: o.uuid ?? null }], rowCount: 1 };
     return { rows: [], rowCount: 0 };

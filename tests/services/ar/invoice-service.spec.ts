@@ -8,6 +8,13 @@ vi.mock('../../../src/database/connection.js', () => ({
   query: vi.fn(),
   withTransaction: vi.fn(async (fn: (c: unknown) => Promise<unknown>) => fn(client)),
 }));
+// Whose ids a document may name is tests/database/scope-ids-of-entity.spec.ts;
+// here, that the service asks, and of what.
+const requireIds = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('../../../src/database/scope.js', async (importActual) => ({
+  ...(await importActual<Record<string, unknown>>()),
+  requireIdsOfEntity: requireIds,
+}));
 // "Today" comes from zona_horaria through its own resolver (#242), which the
 // zone tests cover; here it is a fixed day so the query sequences stay aligned.
 vi.mock('../../../src/services/policy/today.js', () => ({
@@ -422,10 +429,11 @@ describe('createInvoice', () => {
       expect(reads('legal_entities')[0][1]).toEqual([ENTITY]);
     });
 
-    it('a customer the entity does not have leaves the entity\'s', async () => {
+    it('a customer the entity does not have is not found, and nothing is written', async () => {
       arrange('MXN', false);
-      await createInvoice(base);
-      expect(written('INSERT INTO invoices ')[0][8]).toBe('MXN');
+      requireIds.mockRejectedValueOnce(new NotFoundError('Customer', base.customer_id));
+      await expect(createInvoice(base)).rejects.toThrow(NotFoundError);
+      expect(written('INSERT INTO invoices ')).toHaveLength(0);
     });
 
     it.each([

@@ -6,6 +6,7 @@ import { getPolicy } from '../policy/policy-service.js';
 import { todayFor } from '../policy/today.js';
 import type pg from 'pg';
 import { withTransaction, currentTenant } from '../../database/connection.js';
+import { requireIdsOfEntity } from '../../database/scope.js';
 import { traeCamposFx, verificarOrigenFx, finerThanMinorUnit, minorUnitDecimals, DECIMALES_IMPORTE } from '../fx/conversion.js';
 import { validateJournalEntry } from './validation.js';
 import { judgeSoftClosedPosting } from './soft-close-posting.js';
@@ -450,6 +451,10 @@ export async function createJournalEntry(
     }
     refuseFinerThanMinorUnit(entityId, description, lines, monedaFuncional, options);
     refuseLineWithoutOriginOnMonetary(entityId, description, lines, periodResult.rows[0].monetary ?? [], options);
+
+    // A draft names accounts of its entity, as a posted entry does: with
+    // autoPost, `validateJournalEntry` asks it of the same lines below.
+    if (!options?.autoPost) await requireIdsOfEntity('accounts', lines.map((l) => l.account_id), entityId, client);
 
     // Generate entry number (atomic per-entity counter; the row lock it
     // takes lives until this transaction commits, so concurrent posts can
