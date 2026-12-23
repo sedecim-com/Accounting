@@ -82,7 +82,7 @@ describe('each firm converts with the rate it recorded', () => {
   it('a firm that recorded none is told the date and the command, by both resolvers', async () => {
     await record(b, 'USD/MXN', '2026-04-03', '18.4000');
     await expect(as(a, () => tipoParaConversion(a.tenantId, a.entityId, '2026-04-03', USD_MXN))).rejects.toThrow(
-      /fx rate set USD\/MXN 2026-04-03 <tasa> --source dof/
+      /fx rate set USD\/MXN 2026-04-03 <rate> --source dof/
     );
     await expect(
       as(a, () => withTransaction((c) =>
@@ -92,7 +92,7 @@ describe('each firm converts with the rate it recorded', () => {
   });
 
   it('the same figure twice in one firm is still a conflict', async () => {
-    await expect(record(a, 'USD/MXN', '2026-04-01', '17.6000')).rejects.toThrow(/Ya hay un tipo USD\/MXN/);
+    await expect(record(a, 'USD/MXN', '2026-04-01', '17.6000')).rejects.toThrow(/There is already a USD\/MXN/);
   });
 
   it('a user who is not in the installation records nothing', async () => {
