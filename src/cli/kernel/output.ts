@@ -133,7 +133,6 @@ export interface RenderOptions {
   stderr?: NodeJS.WriteStream;
 }
 
-/** A control character, or one that reorders the line it is in (bidi marks, overrides and isolates). */
 export function resolveFormat(opts: RenderOptions): Format {
   if (opts.quiet) return 'table'; // quiet short-circuits before formatting
   const raw = opts.json ? 'json' : (opts.format ?? 'table');
