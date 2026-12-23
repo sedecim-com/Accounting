@@ -299,6 +299,8 @@ npm run mnemosine -- batch post <batch_id>
 
 `batch post` se niega con un lote que no pasó `batch check`; `--partial` aplica los renglones válidos y deja los demás escenificados. Si el archivo venía mal, `batch reverse <batch_id> --reason "..."` refleja todas sus pólizas como una unidad. Los layouts de CONTPAQi, Aspel, IIF y pólizas del SAT están anunciados en la ayuda pero todavía sin lector: los formatos que sí lee son `csv` y `ndjson`.
 
+También lee lo que escribe `entry export`, y conserva la referencia y el tipo de cada póliza (el estado no: un lote siempre se revisa y se aplica). El CSV admite saltos de línea dentro de una celda entre comillas y el punto y coma como separador. Un renglón con celdas de menos se niega con su número. Un tipo que sólo escribe el motor (`auto_invoice`, `payroll`, `closing`…) también se niega: si traes un histórico así, cambia esa columna a `standard`, `adjusting` o `correction` antes de cargarlo.
+
 ### Camino D · Desde los XML del Anexo 24 del sistema anterior (CONTPAQi, Aspel y cualquier otro)
 
 Todo sistema contable mexicano exporta el catálogo (`CatalogoCuentas`) y la balanza (`BalanzaComprobacion`) que se le presentan al SAT. Con esos dos archivos, primero el catálogo, con los códigos y la jerarquía del despacho:

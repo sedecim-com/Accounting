@@ -8613,11 +8613,18 @@ QUÉ QUEDA REGISTRADO
   'entry_batch.reference.post': 'El lote {batch}',
   'entry_batch.reference.reverse': 'La reversa del lote {batch}',
   'entry_batch.strict_reason': 'estricto: {warning}',
+  'error.VALIDATION_ERROR.csv.quote_never_closes':
+    'El renglón {row} del archivo abre unas comillas que nunca se cierran, y el resto del archivo no se puede leer. Ciérralas, o escríbelas dos veces si son parte del texto.',
   'error.VALIDATION_ERROR.entry_import.layout_pending':
     'El layout "{layout}" aún no está soportado (falta el parser con fixtures reales). Hoy: {supported}.',
   'error.VALIDATION_ERROR.entry_import.layout_unknown': 'Layout desconocido "{layout}". Soportados: {supported}.',
   'error.VALIDATION_ERROR.entry_import.nothing_readable':
     'El archivo no trae una sola póliza legible: nada que preparar.',
+  'entry_import.row.cell_count':
+    'el renglón {row} del archivo trae {cells, plural, one {# celda} other {# celdas}} y se esperan {expected}',
+  'entry_import.row.type_not_manual':
+    'el tipo «{type}» no lo puede declarar un archivo: puede decir {types}, y los demás son del motor del sistema',
+  'entry_import.row.mixed_field': '{field} mezclado en la clave {entry} («{first}» vs «{other}»)',
   'entry_import.row.date_unreadable': 'fecha ilegible "{value}"',
   'entry_import.row.two_lines': 'una póliza necesita al menos dos líneas',
   'entry_import.row.no_account': 'línea {line}: sin código de cuenta',

@@ -9642,6 +9642,9 @@ WHAT IS RECORDED
   'entry_batch.reference.reverse': 'The reversal of batch {batch}',
   /** `batch check --strict`: a warning that blocks. */
   'entry_batch.strict_reason': 'strict: {warning}',
+  // utils/csv.ts: the one reader of the imports
+  'error.VALIDATION_ERROR.csv.quote_never_closes':
+    'Row {row} of the file opens a quotation mark that never closes, so the rest of the file cannot be read. Close it, or write it twice if it is part of the text.',
   // entry-import-service.ts: the layout and the file
   'error.VALIDATION_ERROR.entry_import.layout_pending':
     'The layout "{layout}" is not supported yet (its parser needs real sample files). Today: {supported}.',
@@ -9650,6 +9653,11 @@ WHAT IS RECORDED
     'The file has no readable entry: there is nothing to stage.',
   // entry-import-service.ts: a row that does not read. The staging table stores
   // the Spanish text, as it always has; `reason` is JSON.parse's own message.
+  'entry_import.row.cell_count':
+    'row {row} of the file has {cells, plural, one {# cell} other {# cells}} and {expected} are expected',
+  'entry_import.row.type_not_manual':
+    'the type "{type}" is not one a file may declare: it may say {types}, and the others belong to the engine of the system',
+  'entry_import.row.mixed_field': 'mixed {field} under the key {entry} ("{first}" vs "{other}")',
   'entry_import.row.date_unreadable': 'unreadable date "{value}"',
   'entry_import.row.two_lines': 'an entry needs at least two lines',
   'entry_import.row.no_account': 'line {line}: no account code',
