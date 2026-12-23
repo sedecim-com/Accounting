@@ -15324,4 +15324,52 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'inventory.costing.return_before_sale': 'La devolución {movement} tiene fecha anterior a la venta {sale} que revierte.',
   'inventory.costing.return_exceeds_sale':
     'La devolución {movement} regresa {quantity} unidades de la venta {sale}, a la que le quedan {left} por devolver.',
+
+  // ==== record_import.* ====
+
+  'error.VALIDATION_ERROR.record_import.refused':
+    'No se escribió nada: {defects, plural, one {# dato} other {# datos}} del archivo no se {defects, plural, one {puede} other {pueden}} cargar ({rows, plural, one {# renglón leído} other {# renglones leídos}}). Corrige el archivo y vuelve a cargarlo.\n{list}{more, plural, =0 {} one {\nHay # más que no se lista.} other {\nHay # más que no se listan.}}',
+  'error.VALIDATION_ERROR.record_import.not_utf8':
+    'El archivo no es texto UTF-8, así que sus acentos y sus eñes se guardarían rotos. En Excel, guárdalo como «CSV UTF-8 (delimitado por comas)» y carga ese archivo. No se escribió nada.',
+  'error.VALIDATION_ERROR.record_import.no_rows':
+    'El archivo no trae renglones que cargar: el primero nombra las columnas y cada uno de los siguientes es un registro.',
+  'error.VALIDATION_ERROR.record_import.unknown_columns':
+    '{count, plural, one {La columna {columns} no es de las que carga este comando} other {Estas columnas no son de las que carga este comando: {columns}}}. Carga: {known}. Quita lo que no carga, o nómbralo como una de ésas. No se escribió nada.',
+  'error.VALIDATION_ERROR.record_import.column_twice':
+    'Dos columnas del archivo son {column}. Deja una. No se escribió nada.',
+  'error.VALIDATION_ERROR.record_import.column_missing':
+    'El primer renglón del archivo nombra las columnas, y necesita una de éstas: {columns}. Este comando carga: {known}. No se escribió nada.',
+  'record_import.defect': 'Renglón {row}, columna {column}: {reason}',
+  'record_import.too_long': 'trae {length} caracteres y admite {max}.',
+  'record_import.not_yes_no': '«{value}» no es sí ni no.',
+  'record_import.currency_invalid': '«{value}» no es una clave de moneda de tres letras, como MXN.',
+  'record_import.tax_id_type_alone': 'dice el tipo de un identificador fiscal que el renglón no trae.',
+  'record_import.tax_id_type_needed':
+    'el país de la entidad no tiene un tipo de identificador fiscal propio, así que cada identificador necesita esta columna con uno de: {types}.',
+  'record_import.tax_id_type_unknown': '«{value}» no es uno de: {types}.',
+  'record_import.cell_count':
+    'el renglón trae {cells, plural, one {# celda} other {# celdas}} y el encabezado nombra {expected}, así que no hay certeza de que cada dato esté en su columna.',
+  'record_import.nameless_column': 'la celda trae un valor y su columna no tiene nombre en el primer renglón.',
+  'record_import.name_missing': 'el registro necesita un nombre.',
+  'record_import.repeated': 'es el mismo que el del renglón {first}. Deja uno de los dos.',
+  'record_import.file_unreadable': 'No se puede leer el archivo {file}: revisa la ruta. No se escribió nada.',
+  'record_import.preview':
+    '{rows, plural, one {# renglón leído, válido} other {# renglones leídos, todos válidos}}: {created, plural, =0 {no se crearía ninguno} one {se crearía #} other {se crearían #}}, {already, plural, one {# ya está} other {# ya están}}. SHA-256 del archivo {sha256}.',
+  'record_import.done':
+    '{created, plural, =0 {No se creó ninguno} one {Se creó #} other {Se crearon #}}, {already, plural, one {# ya estaba y no cambió} other {# ya estaban y no cambiaron}}. SHA-256 del archivo {sha256}.',
+  'record_import.same_name':
+    'Renglón {row}: {number} ya tiene el nombre «{name}» con otro identificador fiscal o sin ninguno. Revisa que no sean el mismo.',
+  'record_import.confirm': '¿Crear {count, plural, one {# registro} other {# registros}} en {entity}?',
+
+  'help.customer.import.description':
+    'Crea los clientes de un archivo CSV, todos o ninguno; los que ya están no cambian',
+  'help.customer.import.option.file':
+    'archivo CSV en UTF-8, con coma o punto y coma; su primer renglón nombra las columnas',
+  'help.customer.import.footer':
+    'El primer renglón nombra las columnas: nombre (o nombre_de_pila y apellidos), rfc, tipo_de_identificador, correo, telefono, condiciones, moneda. También valen sus nombres en inglés (name, tax_id, email, phone, terms, currency). El RFC distingue a un cliente de otro; sin él, o con uno genérico, lo hace el nombre.\n' +
+    '\nEjemplos:\n' +
+    '  Siempre primero: el renglón y la columna de cada dato que no se puede cargar, sin escribir nada:\n' +
+    '    mnemosine customer import --file ./clientes.csv --dry-run\n' +
+    '  Todos, o ninguno:\n' +
+    '    mnemosine customer import --file ./clientes.csv --yes',
 };

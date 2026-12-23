@@ -4935,6 +4935,9 @@ Commands:
                                      balance and open documents
   create|crear [options]             Register a customer with its tax id,
                                      payment terms and currency
+  import|importar [options]          Create the customers of a CSV file, all of
+                                     them or none; the ones already there do not
+                                     change
   edit|editar [options] <ref>        Change commercial and contact data; never
                                      the tax profile or credit
   archive|archivar [options] <ref>   Deactivate a customer; refused while they
@@ -5044,6 +5047,37 @@ Examples:
   mnemosine customer create --name "Grupo Alameda SA de CV" --tax-id GAL150623QK8 --terms "Net 30" --currency MXN --email cobranza@grupoalameda.mx
   # An individual: given and family name, and a persona fisica RFC (4 letters).
   mnemosine customer create --first-name "Maria" --last-name "Robledo Cruz" --tax-id ROCM850214J78 --tax-id-type rfc
+```
+
+### `mnemosine customer import` (alias: importar)
+
+```
+Usage: mnemosine customer import|importar [options]
+
+Create the customers of a CSV file, all of them or none; the ones already there
+do not change
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --file <path>                            CSV file in UTF-8, comma or semicolon; its first row names the columns
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+The first row names the columns: name (or first_name and last_name), tax_id, tax_id_type, email, phone, terms, currency. Their Spanish names work too (nombre, rfc, correo, telefono, condiciones, moneda). A tax id tells one customer from another; without one, or with a generic RFC, the name does.
+
+Examples:
+  Always first: the row and the column of every datum that cannot be loaded, and nothing written:
+    mnemosine customer import --file ./customers.csv --dry-run
+  All of them, or none:
+    mnemosine customer import --file ./customers.csv --yes
 ```
 
 ### `mnemosine customer edit` (alias: editar)

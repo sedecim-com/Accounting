@@ -16643,6 +16643,57 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'inventory.costing.return_before_sale': 'The return {movement} is dated before the sale {sale} it reverses.',
   'inventory.costing.return_exceeds_sale':
     'The return {movement} brings back {quantity} units of the sale {sale}, which has {left} left to return.',
+
+  // ==== record_import.* — records created from a CSV file (MNE-001-1267, MNE-001-1268) ====
+  // The refusals of `customer import` and `vendor import`
+  // (services/record-import/engine.ts) and what the command prints.
+
+  'error.VALIDATION_ERROR.record_import.refused':
+    'Nothing was written: {defects, plural, one {# datum} other {# data}} of the file cannot be loaded ({rows, plural, one {# row} other {# rows}} read). Correct the file and load it again.\n{list}{more, plural, =0 {} one {\n# more is not listed.} other {\n# more are not listed.}}',
+  'error.VALIDATION_ERROR.record_import.not_utf8':
+    'The file is not UTF-8 text, so its accents would be stored broken. In Excel, save it as "CSV UTF-8 (comma delimited)" and load that file. Nothing was written.',
+  'error.VALIDATION_ERROR.record_import.no_rows':
+    'The file has no rows to load: the first row names the columns and each row after it is one record.',
+  'error.VALIDATION_ERROR.record_import.unknown_columns':
+    '{count, plural, one {The column {columns} is not one this command loads} other {These columns are not ones this command loads: {columns}}}. It loads: {known}. Take out what it does not load, or name it as one of those. Nothing was written.',
+  'error.VALIDATION_ERROR.record_import.column_twice':
+    'Two columns of the file are {column}. Leave one. Nothing was written.',
+  'error.VALIDATION_ERROR.record_import.column_missing':
+    'The first row of the file names the columns, and it needs one of these: {columns}. This command loads: {known}. Nothing was written.',
+  'record_import.defect': 'Row {row}, column {column}: {reason}',
+  'record_import.too_long': '{length} characters, and the most it takes is {max}.',
+  'record_import.not_yes_no': '"{value}" is neither yes nor no.',
+  'record_import.currency_invalid': '"{value}" is not a currency code of three letters, such as MXN.',
+  'record_import.tax_id_type_alone': 'it states the type of a tax id, and the row has no tax id.',
+  'record_import.tax_id_type_needed':
+    "the entity's country has no tax id type of its own, so each tax id needs this column with one of: {types}.",
+  'record_import.tax_id_type_unknown': '"{value}" is not one of: {types}.',
+  'record_import.cell_count':
+    'the row has {cells, plural, one {# cell} other {# cells}} and the header names {expected}, so no datum of it can be trusted to be in its column.',
+  'record_import.nameless_column': 'the cell has a value and its column has no name in the first row.',
+  'record_import.name_missing': 'the record needs a name.',
+  'record_import.repeated': 'it is the same one as row {first}. Leave one of the two.',
+  'record_import.file_unreadable': 'The file {file} cannot be read: check the path. Nothing was written.',
+  'record_import.preview':
+    '{rows, plural, one {# row} other {# rows}} read, all of them valid: {created, plural, =0 {none would be created} one {# would be created} other {# would be created}}, {already, plural, one {# is already there} other {# are already there}}. File SHA-256 {sha256}.',
+  'record_import.done':
+    '{created, plural, =0 {Nothing was created} one {# created} other {# created}}, {already, plural, one {# was already there} other {# were already there}} and did not change. File SHA-256 {sha256}.',
+  'record_import.same_name':
+    'Row {row}: {number} already has the name "{name}" with another tax id or none. Check that they are not the same one.',
+  'record_import.confirm': 'Create {count, plural, one {# record} other {# records}} in {entity}?',
+
+  'help.customer.import.description':
+    'Create the customers of a CSV file, all of them or none; the ones already there do not change',
+  'help.customer.import.option.file':
+    'CSV file in UTF-8, comma or semicolon; its first row names the columns',
+  'help.customer.import.footer':
+    'The first row names the columns: name (or first_name and last_name), tax_id, tax_id_type, email, phone, terms, currency. Their Spanish names work too (nombre, rfc, correo, telefono, condiciones, moneda). A tax id tells one customer from another; without one, or with a generic RFC, the name does.\n' +
+    '\nExamples:\n' +
+    '  Always first: the row and the column of every datum that cannot be loaded, and nothing written:\n' +
+    '    mnemosine customer import --file ./customers.csv --dry-run\n' +
+    '  All of them, or none:\n' +
+    '    mnemosine customer import --file ./customers.csv --yes',
+
 // Not `as const`: the literal type of every message no longer fits what tsc
 // serializes for the declaration (TS7056). Only the keys are read as types
 // (`keyof typeof EN`, es.ts, TranslationKey), and they stay exact.

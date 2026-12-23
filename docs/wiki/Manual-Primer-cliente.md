@@ -459,7 +459,16 @@ npm run mnemosine -- customer create \
 
 **Fíjate en la asimetría**, porque cuesta un intento fallido: el nombre del **proveedor** va como argumento suelto, y el del **cliente** va en la bandera `--name`. Son la misma idea escrita de dos formas distintas.
 
-**Qué hacer si sale distinto.** No hay alta masiva: no existen `vendor import` ni `customer import`. Un cliente con trescientos proveedores se captura de uno en uno. En la práctica conviene dar de alta sólo los recurrentes y dejar que la ingesta de CFDI vaya revelando el resto.
+**Si son muchos clientes**, cárgalos de un CSV. El primer renglón nombra las columnas (`nombre`, `rfc`, `correo`, `telefono`, `condiciones`, `moneda`) y cada uno de los siguientes es un cliente:
+
+```bash
+npm run mnemosine -- customer import --file ./clientes.csv --dry-run
+npm run mnemosine -- customer import --file ./clientes.csv --yes
+```
+
+El ensayo nombra el renglón y la columna de cada dato que no se puede cargar. Entran todos o ninguno, y cargar el archivo otra vez no los duplica: el RFC distingue a un cliente de otro, y sin él, o con uno genérico, el nombre. En Excel, guárdalo como «CSV UTF-8». El régimen, el código postal y el uso del CFDI no van en el archivo: se capturan con `customer tax set`.
+
+**Qué hacer si sale distinto.** No existe `vendor import`: un cliente con trescientos proveedores los captura de uno en uno. En la práctica conviene dar de alta sólo los recurrentes y dejar que la ingesta de CFDI vaya revelando el resto.
 
 Una consulta que agradecerás en la primera DIOT:
 
