@@ -13,6 +13,7 @@ import { contributionMonths, getTaxParameters, requiredParameter, requiredRates 
 import { riskPremiumStretches } from './risk-premium.js';
 import { IMSS_QUOTA_ROUNDING_POLICY, settleBranches, type ImssQuotaRounding } from './imss-quota-rounding.js';
 import { SBC_CEILING_UMA, cappedContributionBase } from './contribution-base.js';
+import { countDatesWithin } from './disability-leave.js';
 
 // ============================================================
 // MX — IMSS employer/employee contributions (cuotas obrero-patronales)
@@ -39,6 +40,11 @@ import { SBC_CEILING_UMA, cappedContributionBase } from './contribution-base.js'
 // policy `imss_quota_rounding` (#1076, MNE-001-945): the side's total, or each
 // branch first. No official text fixes how the SUA rounds a branch; see
 // ./imss-quota-rounding.ts. The breakdown and the last note state the branches.
+//
+// THE DAYS OF A LEAVE THE IMSS CERTIFIED OWE ONLY RETIREMENT (LSS art. 31
+// fr. IV; #1340, MNE-001-1258): the caller passes them in
+// `imss_quota_free_dates`, and every branch but the employer's 2 % of art. 168
+// fr. I is charged on the other days of each month. See ./disability-leave.ts.
 // ============================================================
 
 /** The rounding rule the caller read (`readImssQuotaRounding`); the engine never picks one. */
@@ -52,6 +58,9 @@ function requiredRounding(input: TaxInput): ImssQuotaRounding {
   }
   return input.imss_quota_rounding;
 }
+
+const certifiedLeaveNote = (days: number): string =>
+  `${days} days of a leave the IMSS certified: only the employer's retirement quota is due on them (LSS art. 31 fr. IV)`;
 
 interface ImssEmployerRates {
   enfermedades_maternidad_fija: number;
@@ -88,12 +97,20 @@ export class MexicoImssEmployeeCalculator implements ITaxCalculator {
 
     const rounding = requiredRounding(input);
     const branches: Record<string, Decimal> = {};
-    const add = (k: string, v: Decimal): void => { branches[k] = (branches[k] ?? new Decimal(0)).plus(v); };
+    let monthTotal = new Decimal(0);
+    const add = (k: string, v: Decimal): void => {
+      branches[k] = (branches[k] ?? new Decimal(0)).plus(v);
+      monthTotal = monthTotal.plus(v);
+    };
+    const quotaMonths: NonNullable<TaxOutput['quota_months']> = [];
     let taxableUsed = new Decimal(0);
     const notes: string[] = [];
 
     // Each month's days with that month's UMA (#242): see `contributionMonths`.
-    for (const { tax_year, date, days } of contributionMonths(input, 15)) {
+    for (const { tax_year, date, days: calendarDays } of contributionMonths(input, 15)) {
+      const leaveDays = countDatesWithin(input.imss_quota_free_dates, date, calendarDays);
+      const days = calendarDays - leaveDays;
+      monthTotal = new Decimal(0);
       const params = await getTaxParameters('MX', tax_year, date);
       const uma = new Decimal(requiredParameter(params, 'uma_daily', 'MX', tax_year));
       const topeSbc = uma.times(SBC_CEILING_UMA);
@@ -121,6 +138,8 @@ export class MexicoImssEmployeeCalculator implements ITaxCalculator {
 
       taxableUsed = taxableUsed.plus(sbcCapped.times(days));
       notes.push(`Daily SBC ${sbc_daily.toFixed(2)}, cap ${topeSbc.toFixed(2)}, days ${days}`);
+      if (leaveDays > 0) notes.push(certifiedLeaveNote(leaveDays));
+      if (date) quotaMonths.push({ month: date.slice(0, 7), days, amount: monthTotal.toString() });
     }
 
     const settled = settleBranches(branches, rounding);
@@ -133,6 +152,7 @@ export class MexicoImssEmployeeCalculator implements ITaxCalculator {
       taxable_wages_used: taxableUsed.toNumber(),
       breakdown: settled.branches,
       notes: notes.join('; '),
+      ...(input.imss_quota_free_dates?.length ? { quota_months: quotaMonths } : {}),
     };
   }
 }
@@ -173,12 +193,20 @@ export class MexicoImssEmployerCalculator implements ITaxCalculator {
 
     const rounding = requiredRounding(input);
     const branches: Record<string, Decimal> = {};
-    const add = (k: string, v: Decimal): void => { branches[k] = (branches[k] ?? new Decimal(0)).plus(v); };
+    let monthTotal = new Decimal(0);
+    const add = (k: string, v: Decimal): void => {
+      branches[k] = (branches[k] ?? new Decimal(0)).plus(v);
+      monthTotal = monthTotal.plus(v);
+    };
+    const quotaMonths: NonNullable<TaxOutput['quota_months']> = [];
     let taxableUsed = new Decimal(0);
     const notes: string[] = [];
 
     // Each month's days with that month's UMA (#242): see `contributionMonths`.
-    for (const { tax_year, date, days } of contributionMonths(input, 15)) {
+    for (const { tax_year, date, days: calendarDays } of contributionMonths(input, 15)) {
+      const leaveDays = countDatesWithin(input.imss_quota_free_dates, date, calendarDays);
+      const days = calendarDays - leaveDays;
+      monthTotal = new Decimal(0);
       const params = await getTaxParameters('MX', tax_year, date);
       const uma = new Decimal(requiredParameter(params, 'uma_daily', 'MX', tax_year));
       const sbcCapped = cappedContributionBase(sbc_daily, uma);
@@ -219,12 +247,13 @@ export class MexicoImssEmployerCalculator implements ITaxCalculator {
         );
       }
       // Work risk (riesgo de trabajo): each day at the registration's premium in force that day.
-      for (const piece of riskPremiumStretches(riskPremiums, date, days)) {
+      for (const piece of riskPremiumStretches(riskPremiums, date, calendarDays)) {
         const w = piece.window;
-        add('riesgo_trabajo', sbcCapped.times(w.premiumPercent).div(100).times(piece.days));
+        const pieceDays = piece.days - countDatesWithin(input.imss_quota_free_dates, piece.from, piece.days);
+        add('riesgo_trabajo', sbcCapped.times(w.premiumPercent).div(100).times(pieceDays));
         notes.push(
           `Work risk premium ${w.premiumPercent} % of registration ${riskPremiums.registration} ` +
-            `(${w.kind} in force ${w.from} to ${w.to}), ${piece.days} days`
+            `(${w.kind} in force ${w.from} to ${w.to}), ${pieceDays} days`
         );
       }
       const area = input.imss_minimum_wage_area;
@@ -244,10 +273,16 @@ export class MexicoImssEmployerCalculator implements ITaxCalculator {
           `${new Decimal(oldAge.value).times(100).toFixed(3)} %, UMA ${uma.toFixed(2)}, ` +
           `minimum wage ${minimumWage.toFixed(2)} (${describeMinimumWageArea(area)}), edge rule ${edge}`
       );
-      // Retirement (SAR) — 2% paid directly to the AFORE
+      // Retirement (SAR) — 2% paid directly to the AFORE. The one branch due on
+      // the days of a certified leave too, so the base used is every day's.
       add('retiro', onCapped(er.retiro));
+      if (leaveDays > 0) {
+        add('retiro', sbcCapped.times(er.retiro).times(leaveDays));
+        notes.push(certifiedLeaveNote(leaveDays));
+      }
+      quotaMonths.push({ month: date.slice(0, 7), days, amount: monthTotal.toString() });
 
-      taxableUsed = taxableUsed.plus(sbcCapped.times(days));
+      taxableUsed = taxableUsed.plus(sbcCapped.times(calendarDays));
     }
 
     const settled = settleBranches(branches, rounding);
@@ -260,6 +295,7 @@ export class MexicoImssEmployerCalculator implements ITaxCalculator {
       taxable_wages_used: taxableUsed.toNumber(),
       breakdown: settled.branches,
       notes: notes.join('; '),
+      ...(input.imss_quota_free_dates?.length ? { quota_months: quotaMonths } : {}),
     };
   }
 }

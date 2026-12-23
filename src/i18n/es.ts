@@ -376,6 +376,30 @@ export const ES: Record<keyof typeof EN, string> = {
   'accounting.close.finding.accounts_without_agrupador':
     '{count} cuenta(s) con movimiento no tienen código agrupador del SAT: el catálogo del Anexo 24 de este periodo no se puede armar hasta mapearlas (account map check --check coverage las lista)',
   'accounting.close.finding.box': '{title}: {parts}',
+  // ---- What the checklist says of a box, and its warnings (MNE-001-1226, #1373). Without a reader's language they are Spanish. ----
+  'accounting.close.detail.previous_period_open': '{period} sigue \'{status}\': cerrar fuera de orden deja huecos',
+  'accounting.close.detail.no_bank_account': '0 cuentas bancarias registradas: no se pudo comprobar',
+  'accounting.close.detail.no_arithmetic': 'sin aritmética',
+  'accounting.close.detail.items_overdue':
+    '{count} partida(s) vencida(s) por {amount} en total (bank reconciling-item list)',
+  'accounting.close.detail.bank_lines_unexplained':
+    '{count} movimiento(s) por {amount} sin cotejo ni partida (bank reconciliation run)',
+  'accounting.close.detail.no_fixed_asset': '0 activos fijos registrados: no se pudo comprobar',
+  'accounting.close.detail.rep_parked': '{count} REP(s) esperando decisión: rep reconcile los reintenta',
+  'accounting.close.detail.rep_missing':
+    '{received} pago(s) sin REP del proveedor, {issued} cobro(s) sin REP emitido (closing explain rep-missing)',
+  'accounting.close.detail.no_account_moved': '0 cuentas con movimiento posteado hasta {date}: no se pudo comprobar',
+  'accounting.close.detail.accounts_without_agrupador':
+    '{count} de {moved} cuenta(s) con movimiento sin agrupador: {accounts}',
+  'accounting.close.warning.previous_period_open':
+    'hay un periodo anterior sin cerrar ({period}, \'{status}\'): cerrarlo primero evita huecos en el arrastre de saldos',
+  'accounting.close.warning.frozen_variance':
+    '{count} sesión(es) cerraron con variación congelada distinta de cero: el residual debe vivir como partida conciliatoria con responsable y fecha',
+  'accounting.close.warning.items_overdue':
+    '{count} partida(s) conciliatoria(s) pasaron su fecha esperada sin resolverse: una partida que envejece es donde una diferencia se esconde',
+  'accounting.close.warning.rep_parked': '{count} REP(s) aparcados en needs_review',
+  'accounting.close.warning.payment_method_unknown':
+    '{count} cobro(s) de facturas timbradas sin método de pago conocido: el mayor las trató como PUE; si alguna fue PPD, su REP es obligación propia (rep missing list --direction issued)',
   'accounting.close.box.prepaid_amortized': 'Gastos anticipados amortizados en el periodo',
   'accounting.close.box.deferred_revenue_recognized': 'Ingreso diferido reconocido y respaldado en el periodo',
   'accounting.close.box.benefits_accrued': 'Prestaciones a los empleados devengadas en el periodo',
@@ -408,6 +432,18 @@ export const ES: Record<keyof typeof EN, string> = {
     '{period} ({lacks, select, both {revaluación, devengo de prestaciones} revaluation {revaluación} other {devengo de prestaciones}})',
   'accounting.close.part.attestations_unsigned':
     'Sin firmar para el ejercicio: {kinds} (closing attestation record <kind> <year> --text <statement>)',
+  // ---- The standard that a check of an entry cites (MNE-001-1226, #1373). ----
+  'accounting.entry.basis.double_entry': 'NIF A-1, cap. 20, dualidad económica: todo asiento debe estar balanceado',
+  'accounting.entry.basis.natural_side':
+    'NIF A-5: un cargo contra-natural suele indicar cuenta equivocada o una corrección — las correcciones de errores se hacen por reversa, no editando (NIF B-1)',
+  'accounting.entry.basis.accrual':
+    'NIF A-1, cap. 20, devengación contable: los efectos se reconocen en el periodo en que ocurren, no antes',
+  'accounting.entry.basis.historical_rate':
+    'NIF B-15: las operaciones en moneda extranjera se reconocen al tipo de cambio histórico de la fecha de la transacción',
+  'accounting.entry.basis.customer_advance':
+    'NIF D-1: el anticipo de un cliente es PASIVO hasta que se transfiere el control del bien o servicio; el ingreso se reconoce entonces',
+  'accounting.entry.basis.equity_act':
+    'NIF C-11: los movimientos de capital contable derivan de actos formales (aportaciones, dividendos, acuerdos de asamblea) — verifica que exista el acta o acuerdo',
   'accounting.entry.invalid.too_few_lines': 'La póliza debe tener al menos 2 renglones',
   'accounting.entry.invalid.unbalanced':
     'Los cargos ({debits}) deben ser iguales a los abonos ({credits}). Diferencia: {difference}. [{basis}]',
@@ -474,6 +510,8 @@ export const ES: Record<keyof typeof EN, string> = {
     '«{name}» está identificada con {type} y no con RFC. Lo que se pide ' +
     '—{document, select, catalogo {el catálogo de cuentas del Anexo 24} balanza {la balanza de comprobación del Anexo 24} ' +
     'polizas {las pólizas del Anexo 24} other {un CFDI}}— se presenta ante el SAT y se coteja contra el RFC de un contribuyente mexicano.',
+  'error.EXTERNAL_CREDENTIAL_UNUSABLE.folder_url':
+    '{variables} en {file} lleva a {host}, que no es un host del servicio, así que no se envió nada. Si le confías {credential} a {host}, corre: {command}. Otro host pide otra aprobación.',
   'error.EXTERNAL_CREDENTIAL_UNUSABLE.entity_not_mexican':
     'La entidad responde ante la autoridad fiscal de {jurisdiction} (país «{country}»), no ante el SAT, así que no se le puede atar ninguna empresa de contabilidad externa (Contalink, que se ata por RFC)',
   'error.EXTERNAL_CREDENTIAL_UNUSABLE.entity_without_rfc': 'La entidad no tiene RFC, así que no se le puede atar ninguna empresa de contabilidad externa',
@@ -616,6 +654,58 @@ export const ES: Record<keyof typeof EN, string> = {
     'Alta forzada por debajo del umbral de {threshold} {currency} (`umbral_anticipado_mxn`).',
   'ap.prepaid.close.not_amortized':
     '{count} pago(s) anticipado(s) sin amortizar en {period}: el gasto de ese mes no está en el resultado y la 1160 lo sigue mostrando como activo. Corre `accruals run` antes de cerrar.',
+  // ---- MNE-001-733 (#1369): the two monthly runs, provisions-math.ts, provisions-run.ts and amortization-run.ts ----
+  'error.VALIDATION_ERROR.provisions.month_out_of_range': 'El mes de una provisión va de 1 a 12; llegó {month}.',
+  'error.VALIDATION_ERROR.provisions.amount_not_number':
+    '{field} tiene que ser un número en cadena; llegó "{value}".',
+  'error.VALIDATION_ERROR.provisions.amount_not_finite': '{field} tiene que ser finito; llegó "{value}".',
+  'error.VALIDATION_ERROR.provisions.amount_negative':
+    '{field} no puede ser negativo (llegó "{value}"). Un devengo negativo abona el resultado y publica una utilidad que nadie ganó; una ficha mal capturada se corrige en la ficha, no en la provisión.',
+  'error.VALIDATION_ERROR.provisions.salary_base_unknown':
+    'Base salarial desconocida: "{value}". Las que declara la política provision_base_salarial son {known}.',
+  'error.VALIDATION_ERROR.provisions.vacation_convention_unknown':
+    'Convención de devengo de vacaciones desconocida: "{value}". Las que declara la política devengo_vacaciones son {known}.',
+  'error.VALIDATION_ERROR.provisions.leave_before_hire':
+    'La baja ({leave}) es anterior al alta ({hire}). Con las fechas invertidas el devengo saldría negativo y abonaría la provisión.',
+  'error.VALIDATION_ERROR.provisions.period_reversed':
+    'El periodo que se provisiona no puede terminar antes de empezar: {start} → {end}.',
+  'error.VALIDATION_ERROR.provisions.period_over_two_years':
+    'El periodo {start} → {end} cruza el fin de ejercicio. El aguinaldo se prorratea sobre el ejercicio (LFT art. 87), que dura 365 días o 366: una ventana a caballo de dos años tendría dos denominadores. Corre un periodo por ejercicio.',
+  'error.VALIDATION_ERROR.provisions.no_salary':
+    'Una provisión necesita un salario: pasa `salario_diario` (el contratado) o `sbc` (el integrado). Sin ninguno de los dos no hay base, y una base inventada es un pasivo inventado.',
+  'error.VALIDATION_ERROR.provisions.roles_without_account':
+    'No hay cuenta mapeada a {count, plural, one {el rol} other {los roles}} {roles} en esta entidad, así que la provisión de prestaciones no tiene dónde escribirse. Siémbralas con: mnemosine init --section identity (o revisa qué falta con: mnemosine doctor).',
+  'error.VALIDATION_ERROR.provisions.policy_salary_base_unknown':
+    'La política provision_base_salarial vale "{value}", que no es ninguna de las declaradas ({known}). Ningún importe se puede calcular con ella, y elegir una en silencio movería la provisión de todos los meses.',
+  'error.VALIDATION_ERROR.provisions.policy_vacation_convention_unknown':
+    'La política devengo_vacaciones vale "{value}", que no es ninguna de las declaradas ({known}).',
+  'error.VALIDATION_ERROR.provisions.period_not_regular':
+    'El periodo "{period}" es de tipo "{type}", no un mes de operación. La provisión de prestaciones se devenga por días trabajados, y correrla sobre un periodo de ajuste volvería a contar los días que su mes de calendario ya provisionó.',
+  'error.VALIDATION_ERROR.provisions.period_closed':
+    'El periodo "{period}" está en "{status}" y el mayor no admite asientos ahí, así que la provisión no se puede escribir. Reabre el periodo si el devengo de ese mes falta de verdad; si ya se devengó antes de cerrarlo, no hay nada que hacer.',
+  'error.VALIDATION_ERROR.provisions.worker_left_without_date':
+    'su ficha dice «terminated» y no tiene fecha de baja: no hay manera de saber hasta qué día devengó, y suponer el mes entero le carga al patrón un pasivo por alguien que ya no está.',
+  'error.VALIDATION_ERROR.provisions.worker_without_salary':
+    'su ficha no tiene sueldo anual ni salario base de cotización. Una provisión sin base es un pasivo inventado, y un cero en silencio es un hueco que sólo aparece al cierre.',
+  'error.VALIDATION_ERROR.provisions.worker_outside_entity':
+    'El trabajador {worker} no es de esta entidad: no se escribió su renglón, y la corrida entera se deshace en vez de postear un asiento cuya cédula no cuadra.',
+  'error.VALIDATION_ERROR.prepaid.stored_convention_unknown':
+    'su convención guardada vale "{value}", que no es ninguna de las declaradas. Ningún importe se puede calcular con ella.',
+  'error.VALIDATION_ERROR.prepaid.schedule_gone':
+    'no es de esta entidad o está cancelado: no se escribió su renglón.',
+  'error.VALIDATION_ERROR.prepaid.schedule_not_updated':
+    'no es de esta entidad: no se actualizó lo que lleva devengado.',
+  'error.VALIDATION_ERROR.prepaid.deferred_convention_unknown':
+    'The policy `{policy}` is "{value}", none of {known}. Correct it with `mnemosine pending reopen {policy}` (si ya estaba definida) y luego `mnemosine pending define {policy}` before creating the schedule.',
+  'ap.prepaid.run.schedule_failed':
+    '{kind, select, deferred_revenue {Deferred revenue} other {Anticipo}} {schedule}: {reason}',
+  'payroll.accrue.worker_failed': 'Trabajador {worker}: {reason}',
+  'payroll.accrue.ptu_on':
+    'La política provision_ptu_mensual está ENCENDIDA y esta corrida NO ha provisionado PTU: la cuenta de Provisión de PTU queda intacta. No es un olvido — la PTU es el 10 % de la renta gravable DE LA ENTIDAD (LFT art. 120), no una proporción del salario de cada trabajador, así que no se puede prorratear por persona ni por días trabajados. El mes de PTU lo propone `mnemosine ptu accrue --period <AAAA-MM> --estimated-ptu <importe>`: 1/12 de la estimación del despacho, como borrador; el cierre (`ptu close`) registra la diferencia con la PTU del ejercicio.',
+  'payroll.accrue.ptu_off':
+    'La política provision_ptu_mensual está en «no» (el valor por omisión): la PTU se reconoce al cierre del ejercicio, cuando la renta gravable existe, y esta corrida no toca la cuenta de Provisión de PTU.',
+  'pending.change_hint':
+    '`mnemosine pending reopen {policy}` (si ya estaba definida) y luego `mnemosine pending define {policy}`',
   // ---- MNE-001-733 (#1369): what `ap reconcile` refuses and says of each item, ap-controls.ts ----
   'error.VALIDATION_ERROR.ap_reconcile.cut_date_invalid': 'La fecha de corte no es una fecha válida.',
   'error.VALIDATION_ERROR.ap_reconcile.cut_date_unreadable':
@@ -659,6 +749,9 @@ export const ES: Record<keyof typeof EN, string> = {
     'La factura {invoice} de {vendor} cambió mientras se cargaba la apertura; no se escribió nada.',
   'migration.opening.payable_orphan_changed':
     'Una factura de la apertura reversada cambió mientras se cargaba la apertura; no se escribió nada.',
+  'migration.opening.payable_orphans_voided':
+    'La apertura reversada dejó {count} factura(s) de proveedores sin pagar que esta carga no trae otra vez; se anulan en el mismo acto para que nadie pague un pasivo reversado: {documents}.',
+  'migration.opening.payable_document_of': '{document} de {vendor}',
   // ---- MNE-001-733 (#1369): the export of one tenant (`backup export`) ----
   'error.VALIDATION_ERROR.tenant_export.child_policy_unreadable':
     'No se pudo leer de qué padre cuelga "{table}": su política tenant_isolation_child dice «{policy}» y no encaja con el patrón que rls-policies.sql genera. Antes que exportar esa tabla sin acotarla —o dejarla fuera sin decirlo— se detiene aquí.',
@@ -678,6 +771,33 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.tenant_export.tenant_unknown':
     'No existe el inquilino {tenant}. Una exportación de un inquilino que no existe no es un archivo vacío: es un archivo que no se sabe de quién es.',
   'error.VALIDATION_ERROR.tenant_export.entity_unknown': 'El inquilino {tenant} no tiene ninguna entidad {entity}.',
+  // ---- MNE-001-733 (#1369): what `backup create`, `backup verify` and `backup restore` say, backup-service.ts ----
+  'error.VALIDATION_ERROR.backup.no_url': 'No hay URL de base de datos configurada para respaldar.',
+  'error.VALIDATION_ERROR.backup.no_database_named':
+    'Ninguna URL nombra una base que respaldar: DATABASE_URL dice QUÉ se vuelca y BACKUP_DATABASE_URL con qué privilegio, y ninguna de las dos trae nombre de base.',
+  'error.VALIDATION_ERROR.backup.pg_dump_missing':
+    'pg_dump no está en el PATH: el respaldo lo hace la herramienta de Postgres, no este proceso. Instala el cliente de PostgreSQL (postgresql-client) y vuelve a intentarlo.',
+  'error.VALIDATION_ERROR.backup.pg_dump_failed': 'pg_dump falló: {reason}',
+  'error.VALIDATION_ERROR.backup.not_found': 'No existe el respaldo: {file}',
+  'error.VALIDATION_ERROR.backup.database_name_invalid':
+    'Nombre de base inválido: "{database}". Sólo minúsculas, dígitos y guión bajo.',
+  'error.VALIDATION_ERROR.backup.database_exists':
+    'La base "{database}" ya existe. La restauración crea una base NUEVA a propósito: sobrescribir una viva destruiría lo que se intenta salvar. Elige otro nombre.',
+  'error.VALIDATION_ERROR.backup.nothing_restored':
+    'pg_restore no restauró nada: "{database}" quedó sin una sola tabla, así que se eliminó. {said, select, yes {Lo que dijo pg_restore: {reason}. } other {}}Si el archivo es una exportación por inquilino (.ndjson), `backup restore` no la lee: es una exportación, no un respaldo, y su propio manifiesto lo declara con `restaurable: false`.',
+  'platform.backup.role.unreadable': 'no se pudo leer el rol actual',
+  'platform.backup.role.superuser': 'superusuario',
+  'platform.backup.role.limited':
+    'el rol "{role}" está sujeto a las políticas de aislamiento (FORCE ROW LEVEL SECURITY), así que pg_dump fallaría a mitad del volcado — y un respaldo parcial es peor que ninguno, porque parece uno.\nApunta BACKUP_DATABASE_URL a un rol con BYPASSRLS (o superusuario): un respaldo tiene que ver todas las filas por definición. No se hereda del migrador a propósito.',
+  'platform.backup.ended.signal': 'terminó por la señal {signal} sin alcanzar a explicarse',
+  'platform.backup.ended.silent':
+    'terminó con código {code, select, unknown {desconocido} other {{code}}} y sin decir nada por stderr',
+  'platform.backup.verify.reviewed': 'restaurado y revisado: {entities} entidad(es), {findings} hallazgo(s)',
+  'platform.backup.verify.could_not_restore': 'no se pudo restaurar',
+  'platform.backup.verify.entry_unbalanced': 'débitos {debits} ≠ créditos {credits} en un asiento POSTEADO',
+  'platform.backup.verify.balance_apart':
+    'saldo materializado {stored} ≠ suma de líneas posteadas {posted} (periodo {period})',
+  'platform.backup.restore.pg_restore_notice': 'Avisos de pg_restore: {notice}',
   // ---- end of MNE-001-733 (accruals, ap, backup) ----
 
   // ---- MNE-001-988 · sales tax paid on a purchase is cost of the bill's lines; see en.ts ----
@@ -1414,6 +1534,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.CFDI_REQUIERE_DECISION.missing_accounts':
     'La entidad no tiene cuenta para: {missing}. Siembra la contabilidad con: mnemosine init --section identity',
   'error.CFDI_REQUIERE_DECISION.unbalanced': 'El asiento propuesto no cuadra: cargos {debits} vs abonos {credits}.',
+  'error.VALIDATION_ERROR.cfdi.forbidden_character':
+    'CFDI inválido: el archivo trae el carácter {character}, que XML no permite. Pide el archivo otra vez a quien lo emitió.',
+  'error.VALIDATION_ERROR.cfdi.uuid_form':
+    'CFDI inválido: su UUID «{uuid}» no tiene la forma oficial, 8-4-4-4-12 dígitos hexadecimales separados por guiones.',
   'error.VALIDATION_ERROR.cfdi.direction': '--direction ilegible "{direction}": emitido, recibido o ajeno.',
   'error.RESOURCE_NOT_FOUND.classification_trail':
     'Clasificación with id {uuid} (el rastro existe para lo ingerido desde F02; lo anterior se clasificó y se tiró) not found',
@@ -1805,12 +1929,47 @@ export const ES: Record<keyof typeof EN, string> = {
     'la línea de tipo {type} lleva la clave 019, y su tipo no dice si sus horas son dobles o triples ' +
     '(TipoHoras); se manda como `overtime` u `overtime_triple`',
   'payroll.cfdi.line.node_not_written':
-    'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} lleva la clave {key}, que ' +
-    'necesita el nodo {node}, y este recibo todavía no lo escribe',
+    'la percepción de tipo {type} lleva la clave {key}, que necesita el nodo {node}, y este recibo todavía no lo ' +
+    'escribe',
   'error.VALIDATION_ERROR.payroll.earning_days_invalid':
     'La línea de tipo {type} manda days = {value}: los días en que se trabajaron sus horas son un número entero de 1 ' +
     'a {max}, los días de calendario del periodo de pago. No se escribió ningún recibo.',
   // ---- end of MNE-001-931 ----
+  // ---- MNE-001-1258 · a disability leave stated on its line; see en.ts ----
+  'error.VALIDATION_ERROR.payroll.disability_leave_refused':
+    'Empleado {employee}: la incapacidad de la corrida no se puede registrar. Se niega: {refused}. No se escribió ningún recibo.',
+  'payroll.leave.days':
+    'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} lleva la clave {key} y necesita ' +
+    '`days`, los días naturales enteros de la incapacidad en el periodo de pago{sent, select, yes { (dice {value})} other {}}',
+  'payroll.leave.type':
+    'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} lleva la clave {key} y necesita ' +
+    '`disability_type`, una clave de c_TipoIncapacidad: «01» riesgo de trabajo, «02» enfermedad en general, «03» ' +
+    'maternidad o «04» la licencia por cuidados médicos de hijos con cáncer{sent, select, yes { (dice {value})} other {}}',
+  'payroll.leave.from':
+    'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} lleva la clave {key} y necesita ' +
+    '`disability_from`, el primer día de la incapacidad en el periodo de pago, como AAAA-MM-DD{sent, select, yes { (dice {value})} other {}}',
+  'payroll.leave.certified':
+    'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} lleva la clave {key} y necesita ' +
+    '`disability_imss_certified`: true si el IMSS expidió el certificado, false si no',
+  'payroll.leave.amount':
+    'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} lleva la clave {key} y necesita un ' +
+    'importe mayor que cero (dice {value})',
+  'payroll.leave.outside_period':
+    'la incapacidad de la {kind, select, deduction {deducción} other {percepción}} de tipo {type} va del {from} al {to}, ' +
+    'y el periodo de pago del {start} al {end}: se mandan sólo sus días dentro del periodo',
+  'payroll.leave.overlap':
+    'la incapacidad del {from} al {to} comparte días con la del {other_from} al {other_to}',
+  'payroll.leave.wrong_line':
+    'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} declara una incapacidad, que sólo va con ' +
+    '`cfdi_clave_sat` «014» en una percepción (el patrón la paga) o «006» en una deducción del trabajador (el patrón la descuenta)',
+  'payroll.leave.two_keys':
+    'un mismo recibo lleva una incapacidad que el patrón paga (014) y una que descuenta (006), y el SAT las pide en dos ' +
+    'comprobantes: una de las dos se manda en otra corrida del periodo, de tipo off_cycle',
+  'payroll.cfdi.line.leave_not_recorded':
+    'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} lleva la clave {key}, que necesita el ' +
+    'nodo Incapacidades, y su línea no declara la incapacidad; la corrida se calcula de nuevo con `days`, ' +
+    '`disability_type`, `disability_from` y `disability_imss_certified` en esa línea',
+  // ---- end of MNE-001-1258 ----
   // ---- MNE-001-1052 · the run refuses a worker with the registration and no SBC; see en.ts ----
   'error.VALIDATION_ERROR.payroll.imss_base_missing':
     'La corrida {run} no se calculó: las cuotas del IMSS de un trabajador con registro patronal (un contrato 01 a 08, ' +
@@ -9202,7 +9361,7 @@ QUÉ QUEDA REGISTRADO
   'root.outbox.skipped': 'Se saltó.',
   'root.outbox.executed': 'Ejecutada. Respuesta: {response}',
   'root.outbox.credential_failed':
-    'No se envió nada; la operación volvió a pendiente. Registra la llave de la entidad (mnemosine init --section import) y vuelve a correrla; se sigue.',
+    'No se envió nada; la operación volvió a pendiente. Haz lo que dice el mensaje de arriba (una llave se registra con mnemosine init --section import) y vuelve a correrla; se sigue.',
   'root.outbox.left_as_is.scripted': 'La operación se queda como está (revisa outbox list --status failed); se sigue.',
   'root.outbox.done.scripted':
     'Listo: {executed, plural, one {# ejecutada} other {# ejecutadas}}, {failed, plural, one {# fallida} other {# fallidas}}.',
@@ -12906,6 +13065,10 @@ QUÉ QUEDA REGISTRADO
     'Hay más de un tipo {from}/{to} publicado para {date}: {sources}. No elijo por ti cuál vale —eso es criterio fiscal— y tampoco quiero contestarte el que la base lea primero, que cambia solo. Pide uno con --source <{options}>, o fija la política fuente_tipo_cambio con mnemosine pending.',
   'error.FX_SIN_TIPO_DE_LA_FUENTE':
     'No hay tipo {from}/{to} de la fuente {source} para {date}, y la política fuente_tipo_cambio de este despacho dice {policy}. No uso el de otra fuente ni el de otra fecha: sería elegir criterio fiscal por ti. Captúralo con fx rate set {from}/{to} {date} <tasa> --source {source}, o cambia la política.',
+  // src/services/fiscal-credentials: written in English, as the access log and the rest of the message
+  'fiscal_credentials.limit_alert':
+    'anomaly_alert: límite diario alcanzado ({limit}); la política efirma_accion_anomalia=alertar deja continuar y este registro es el aviso',
+  'fiscal_credentials.firm_limit': '(techo del panel, más estricto que el de la credencial)',
   // src/services/integrations/mexico/pac
   'error.PAC_SIMULADO':
     'El proveedor de timbrado "{provider}" es una simulación: fabrica el UUID y el sello, no los emite el SAT. Guardar ese folio como real dejaría facturas que el sistema da por timbradas y la autoridad desconoce. {environment, select, production {En producción no se puede habilitar: configura un PAC real (ver docs/pac-proveedores.md).} other {Para pruebas locales: CFDI_PERMITIR_SIMULACION=true, y el folio quedará marcado como simulado, nunca como timbrado.}}',
@@ -12915,6 +13078,12 @@ QUÉ QUEDA REGISTRADO
     'Ambiente "{environment}" desconocido: usa \'uat\' (oat.reachcore.com) o \'production\' (go.reachcore.com).',
   'error.INVALID_CONFIG.sovos_variable_empty':
     'La variable de entorno {variable} está vacía. Las API keys de Sovos NO son recuperables desde su portal: si se pierde, hay que generar otra.',
+  'error.INVALID_CONFIG.sovos_variable_name':
+    'apiKeyEnv nombra {variable}, y sólo se acepta SOVOS_API_KEY o un nombre que empiece con SOVOS_API_KEY_. Pon la llave en una variable con un nombre así y da ese nombre.',
+  'error.PAC_ERROR.sovos_redirect':
+    'Sovos respondió {status}, una redirección a otra dirección, y no se sigue: la petición lleva la ApiKey. Prueba más tarde; si se repite, pregunta a Sovos si cambió su dirección.',
+  'error.PAC_ERROR.sovos_timeout':
+    'Sovos no respondió en {seconds} segundos. Aun así pudo haber procesado la petición: busca el comprobante en su portal antes de volver a enviarlo.',
   'error.PAC_ERROR.sovos_rejected_text': 'Sovos rechazó el comprobante: {message}',
   'error.PAC_ERROR.sovos_rejected':
     'Sovos rechazó el comprobante ({code}): {told, select, no {error sin mensaje} other {{message}}}',
@@ -12931,6 +13100,8 @@ QUÉ QUEDA REGISTRADO
     'Sovos no está configurado para este inquilino. Configúralo con las credenciales del portal de Sovos Reachcore.',
   'error.PAC_NOT_CONFIGURED.sovos_variable_empty':
     'La variable de entorno {variable} está vacía: sin ApiKey no se puede timbrar.',
+  'error.PAC_NOT_CONFIGURED.sovos_variable_name':
+    'La configuración de Sovos nombra la variable {variable}, y sólo se acepta SOVOS_API_KEY o un nombre que empiece con SOVOS_API_KEY_. No se envió nada. Cambia el nombre de la variable donde corre el programa y vuelve a guardar la configuración con el nombre nuevo.',
   'error.PAC_NOT_CONFIGURED.sovos_api_key_missing': 'Falta la ApiKey de Sovos.',
   'error.PAC_PETICION_GRANDE.sovos':
     'El sobre SOAP mide {size} MB y Sovos rechaza más de 10 MB (el límite es del sobre completo, no sólo del XML).',
@@ -12939,7 +13110,7 @@ QUÉ QUEDA REGISTRADO
   'error.VALIDATION_ERROR.policy.too_many_decimals':
     '"{policy}" admite {allowed} decimal(es) y "{value}" trae {given}.',
   'error.VALIDATION_ERROR.policy.below_min': '"{policy}" no puede ser menor que {min}; llegó "{value}".',
-  'error.VALIDATION_ERROR.policy.above_max': '"{policy}" no puede pasar de {max}; llegó "{value}".{why}',
+  'error.VALIDATION_ERROR.policy.above_max': '"{policy}" no puede pasar de {max}; llegó "{value}".{explained, select, yes { {why}} other {}}',
   'error.VALIDATION_ERROR.policy.below_legal_floor':
     '"{policy}" vale {value} y la ley fija un mínimo de {floor} a la fecha {date}. {note} Ese mínimo no es criterio del despacho y el panel no puede ofrecer bajarlo: pagar por encima es una prestación, pagar por debajo es una demanda laboral con el cálculo de este sistema como prueba.',
   'error.VALIDATION_ERROR.policy.blank':
@@ -12978,6 +13149,10 @@ QUÉ QUEDA REGISTRADO
     'La llave de idempotencia "{key}" ya se usó en "{scope}" con una carga DISTINTA. Un reintento idéntico habría devuelto el resultado grabado; esto es un reuso de llave. Elige otra llave, o revisa qué ejecutó la primera.',
   'error.VALIDATION_ERROR.disclosure_rounding_zero':
     'El redondeo de publicación guardado es {value}: la columna admite dos decimales, así que un valor menor que 0.01 quedó en cero. Corrige round_to_nearest en la configuración de divulgación antes de publicar.',
+  'pending.ceiling.prima_vacacional_pct':
+    'Es una FRACCIÓN: 0.25 son 25 %. El tope de 1 (100 %) lo ponemos nosotros, no la ley — el art. 80 LFT fija el mínimo y ningún máximo. Está ahí para atajar la errata de teclear «25» leyendo la etiqueta «25 %», que multiplica la prima por cien sobre un finiquito que se paga y no vuelve. Un despacho que de verdad pague por encima del 100 % tiene que ensanchar este tope en el catálogo, y entonces queda escrito quién y cuándo.',
+  'error.VALIDATION_ERROR.trial_balance.no_carried_opening':
+    'La balanza desde {from} no tiene saldo inicial arrastrado y la política \'anexo24_balanza_saldo_inicial\' está en \'exigir_cierre_duro\': {previous, select, none {no hay periodo anterior} other {{period} está en \'{status}\'}}. Cierre en duro el periodo anterior o cambie el criterio a \'derivar_del_mayor\'.',
   // ---- end of MNE-001-733 part b ----
   // ---- MNE-001-953 (#1079): one vendor invoice, one bill ----
   /** `bills`: the live bills of the vendor that already carry the number, comma-separated. */
@@ -13468,8 +13643,9 @@ QUÉ QUEDA REGISTRADO
   'help.sat.cred.add.option.key': 'Llave privada .key del SAT (DER)',
   'help.sat.cred.add.option.entity': 'Entidad legal',
   'help.sat.cred.add.option.user': 'Quién otorga el consentimiento',
+  'help.sat.cred.add.option.unattended': 'Permite el uso sin un operador presente (lo normal en un certificado nuevo)',
   'help.sat.cred.add.option.no_unattended': 'Prohíbe el uso sin un operador presente',
-  'help.sat.cred.add.option.max_diario': 'Límite de accesos por 24 h',
+  'help.sat.cred.add.option.max_diario': 'Límite de accesos por 24 h (24 en un certificado nuevo). El límite que no digas se queda como estaba',
   'help.sat.cred.status.description': 'Muestra las credenciales de la entidad y su vigencia',
   'help.sat.cred.status.option.entity': 'Entidad legal',
   'help.sat.cred.audit.description': 'Historial de accesos a la credencial (quién la usó, cuándo y para qué)',
@@ -14561,6 +14737,23 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     '{parameter}: en la fecha de pago {pay_date} sigue vigente {value}, desde el {since}. Su valor nuevo ' +
     'debía regir desde el {due} y no está cargado, así que la corrida se calcula con {value}; no se cambió ' +
     'ningún importe. Carga el valor nuevo de su publicación en el DOF y vuelve a calcular la corrida.',
+  // What the run says of a disability leave (MNE-001-1258); see en.ts.
+  'payrun.calculate.leave_not_certified':
+    'Empleado {employee}: el IMSS no certificó la incapacidad de {days, plural, one {# día} other {# días}} del {from} al {to}, ' +
+    'así que las cuotas del IMSS se cobran por esos días: el art. 31 fr. IV de la LSS sólo exime la que el IMSS expidió. ' +
+    'Si sí la expidió, manda `disability_imss_certified` como true y vuelve a calcular la corrida.',
+  'payrun.calculate.leave_child_care_licence':
+    'Empleado {employee}: la licencia por cuidados médicos de hijos con cáncer (tipo 04), {days, plural, one {# día} other {# días}} ' +
+    'del {from} al {to}, conserva esos días en las cuotas del IMSS: la ley no dice si el art. 31 fr. IV de la LSS, que ' +
+    'exime los días de una incapacidad, alcanza a la licencia del art. 140 Bis. Pregúntale al IMSS antes de pagarlas.',
+  'payrun.calculate.leave_discount_in_isr_base':
+    'Empleado {employee}: los {amount} descontados por la incapacidad del {from} al {to} salieron del neto y no de la ' +
+    'base del ISR, que son los sueldos enviados: el art. 96 de la LISR no nombra este descuento entre lo que baja la ' +
+    'base. Si el trabajador no ganó esos sueldos, consúltalo con tu contador antes de aprobar la corrida.',
+  'payrun.calculate.leave_already_charged':
+    'Empleado {employee}: otra corrida del periodo ya había cobrado las cuotas del IMSS de {days, plural, one {# día} other {# días}} ' +
+    'de incapacidad ({from} al {to}). Cobró {charged_employee} al trabajador y {charged_employer} al patrón, y el periodo ' +
+    'debe {due_employee} y {due_employer}. Vuelve a calcular esa corrida si no está aprobada; si ya lo está, la diferencia queda por devolver.',
   'payroll.parameter.minimum_wage_general': 'Salario mínimo general',
   'payroll.parameter.minimum_wage_border': 'Salario mínimo de la Zona Libre de la Frontera Norte',
   'payroll.parameter.uma_daily': 'UMA diaria',
@@ -14984,12 +15177,14 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'provider.credential.hint.unapproved_never':
     'El proveedor {name} corre un api_key_cmd de {file}, un archivo de proyecto compartido, y "project_helpers" es "never" en ~/.mnemosine/config.json: define el perfil en tu propio archivo.',
   'help.providers.approve.description':
-    'Aprueba, sólo para ti, lo que corre o envía un perfil del mnemosine.config.json de esta carpeta (como direnv allow)',
-  'help.providers.approve.argument.profile': 'el perfil, como lo nombra el archivo de proyecto',
+    'Aprueba, sólo para ti, lo que corre o envía un perfil del mnemosine.config.json de esta carpeta, o el host al que su .env lleva tu llave (como direnv allow)',
+  'help.providers.approve.argument.profile': 'el perfil, o contalink o sat para las URL de esos servicios en .env',
   'help.providers.approve.footer':
     'Ejemplos:\n' +
     '  Lee primero providers.vault.api_key_cmd en ./mnemosine.config.json; luego apruébalo para ti:\n' +
-    '    mnemosine providers approve vault',
+    '    mnemosine providers approve vault\n' +
+    '  ANTHROPIC_BASE_URL en ./.env lleva a un host al que le confías tu propia llave:\n' +
+    '    mnemosine providers approve anthropic',
   'provider.approve.builtin': '{name} es un perfil de fábrica: no hay nada que aprobar.',
   'provider.approve.own_file': '{name} viene de tu propio {file}: no hay nada que aprobar.',
   'provider.approve.nothing':
@@ -15001,6 +15196,24 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'Corre en esta carpeta, con el ./.env de la carpeta en su entorno. Un script de este proyecto que nombre queda aprobado por su contenido; un comando que se encuentra por PATH o npx, sólo por su nombre.',
   'provider.approve.never': '"project_helpers" es "never" en ~/.mnemosine/config.json, así que sigue sin correr.',
   // ==== end of MNE-001-452 ====
+  // ==== MNE-001-975: what a folder's ./.env may set ====
+  'config.env_file.not_taken':
+    '{file}: no se toma {variables}. Una variable que cambia cómo cargan los programas va en tu shell o en ~/.mnemosine/.env, no en el .env de una carpeta.',
+  'provider.folder_url.refused':
+    'Proveedor {name}: {variable} en {file} lleva a {host}, y {credential} no viene de ese archivo, así que no se envió nada. Si se lo confías a {host}, corre: {command}. Otro host pide otra aprobación.',
+  'provider.folder_url.credential.anthropic': 'tu sesión de Anthropic',
+  'provider.folder_url.credential.contalink': 'tu llave de Contalink',
+  'provider.folder_url.credential.efirma': 'una petición firmada con tu e.firma',
+  'provider.credential.unapproved_folder_url':
+    '{variable}, pero {url} en {file} lleva a {host}: sin aprobar aquí',
+  'provider.credential.hint.unapproved_folder_url':
+    'El proveedor {name} mandaría {variable} a {host}, a donde lleva {url} en {file}: si se lo confías a ese host, corre `mnemosine providers approve {name}`.',
+  'provider.approve.folder_url':
+    'Aprobado para ti: {credential} puede ir a {host}, a donde lleva {variable} en {file}. Otro host pide otra aprobación.',
+  'provider.approve.service_nothing':
+    'El .env de esta carpeta no saca a {name} de los hosts propios del servicio: no hay nada que aprobar.',
+  'provider.host_note': 'va a {host}',
+  // ==== end of MNE-001-975 ====
   // ==== MNE-001-447 (#644): a failover walk skips a link with no credential ====
   'provider.failover.unconfigured':
     'el proveedor {from} no tiene aquí una credencial que sirva, así que se saltó (`mnemosine status` dice por qué); se prueba {to}',

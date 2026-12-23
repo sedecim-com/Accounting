@@ -1,4 +1,5 @@
 import { t, type MessageParams } from '../../i18n/index.js';
+import { printableJson } from '../../utils/printable-text.js';
 import { CliError } from './cli-error.js';
 import { ERROR_SCHEMA_NAME, ERROR_SCHEMA_VERSION } from './output.js';
 
@@ -162,5 +163,5 @@ export function writeErrorEnvelope(
   told: ToldError = {},
   out: Pick<NodeJS.WritableStream, 'write'> = process.stderr
 ): void {
-  out.write(`${JSON.stringify(errorEnvelope(err, exitCode, told))}\n`);
+  out.write(`${printableJson(JSON.stringify(errorEnvelope(err, exitCode, told)))}\n`);
 }

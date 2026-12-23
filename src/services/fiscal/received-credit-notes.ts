@@ -202,7 +202,7 @@ export async function receivedCreditNotesOfRange(
       ? fromCfdi
       : [{ tipoFactor: 'tasa', tasa: null, valorActos: q4(subtotal), importe: q4(subtotal), iva: q4(vat) }];
     // NOTE: the CFDI's lines are the whole note's; the entry is one bill's share of it (MNE-001-898).
-    const shares = fromCfdi.length > 0 ? rows.filter((s) => s.uuid === n.uuid) : [n];
+    const shares = fromCfdi.length > 0 ? rows.filter((s) => s.uuid.toLowerCase() === n.uuid.toLowerCase()) : [n];
     const sum = (pick: (s: NoteRow) => string): Decimal => shares.reduce((acc, s) => acc.plus(pick(s)), new Decimal(0));
     const cfdiVat = fromCfdi.length > 0 && shares.some(billNotCredited) ? fromCfdi.reduce((acc, l) => acc.plus(l.iva), new Decimal(0)) : null;
     const [noteVat, noteTotal] = [cfdiVat ?? sum((s) => s.vat), sum((s) => s.total)];

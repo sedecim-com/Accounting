@@ -1,5 +1,6 @@
 import { query, withTransaction } from '../../database/connection.js';
 import { entityScope } from '../../database/scope.js';
+import { textIn } from '../../utils/errors.js';
 import { getPolicy, getPolicyNumber } from '../policy/policy-service.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { getVault, zeroize, type SecretContext } from '../vault/index.js';
@@ -65,7 +66,11 @@ export interface StoreCredentialInput {
   entityId: string;
   material: EfirmaMaterial;
   consentBy: string;
+  /** The user of `consentBy`, for the audit log. Without it a repeated consent leaves no entry there. */
+  consentByUserId?: string;
+  /** Left out: what the row of this certificate already says, or `true` on a new one. */
   unattendedAccess?: boolean;
+  /** Left out: what the row of this certificate already says, or 24 on a new one. */
   maxDailyAccess?: number;
 }
 
@@ -183,6 +188,15 @@ export async function storeCredential(input: StoreCredentialInput): Promise<Cred
        WHERE entity_id = $1 AND credential_type = 'efirma' AND status = 'active'`,
       [input.entityId]
     );
+    // SECURITY: the row of the same certificate keeps every limit not stated
+    // this time, so that storing it again never loosens one by omission.
+    const earlier = await client.query<Pick<CredentialRow, 'unattended_access' | 'max_daily_access'>>(
+      `SELECT unattended_access, max_daily_access FROM fiscal_credentials
+       WHERE entity_id = $1 AND tenant_id = $2 AND credential_type = 'efirma' AND cert_serial = $3
+       FOR UPDATE`,
+      [input.entityId, input.tenantId, info.serial]
+    );
+    const before = earlier.rows[0];
     const inserted = await client.query<CredentialRow>(
       `INSERT INTO fiscal_credentials (
          tenant_id, entity_id, credential_type, rfc, cert_serial, cert_subject,
@@ -191,15 +205,33 @@ export async function storeCredential(input: StoreCredentialInput): Promise<Cred
        ) VALUES ($1,$2,'efirma',$3,$4,$5,$6,$7,$8,$9,$10,NOW(),$11,$12,$13,$14)
        ON CONFLICT (entity_id, credential_type, cert_serial) DO UPDATE SET
          status = 'active', vault_backend = EXCLUDED.vault_backend, vault_ref = EXCLUDED.vault_ref,
-         vault_version = EXCLUDED.vault_version, updated_at = NOW()
+         vault_version = EXCLUDED.vault_version, unattended_access = EXCLUDED.unattended_access,
+         max_daily_access = EXCLUDED.max_daily_access, updated_at = NOW()
        RETURNING ${CREDENTIAL_COLUMNS}`,
       [
         input.tenantId, input.entityId, info.rfc, info.serial, info.subject,
         info.validFrom, info.validTo, ref.backend, ref.ref, ref.version ?? null,
         input.consentBy, CONSENT_VERSION,
-        input.unattendedAccess ?? true, input.maxDailyAccess ?? 24,
+        input.unattendedAccess ?? before?.unattended_access ?? true,
+        input.maxDailyAccess ?? before?.max_daily_access ?? 24,
       ]
     );
+    // The row keeps its first consent (efirma-consent-states-actual-uses); the
+    // one typed now, and the limits it came with, stay in the audit log.
+    if (before && input.consentByUserId) {
+      const { id, unattended_access, max_daily_access } = inserted.rows[0];
+      await registrarAuditoria(client, {
+        tenantId: input.tenantId,
+        legalEntityId: input.entityId,
+        userId: input.consentByUserId,
+        action: 'update',
+        entityType: 'fiscal_credentials',
+        entityId: id,
+        oldValues: { ...before },
+        newValues: { unattended_access, max_daily_access, consent_by: input.consentBy, consent_version: CONSENT_VERSION },
+        reason: 'the e.firma was stored again, with a new consent',
+      });
+    }
     // SECURITY: whoever approved unattended use approved the credential that was
     // here before. The same certificate stored again keeps its row (ON CONFLICT
     // above), so without this its old approval would come back to life.
@@ -316,15 +348,13 @@ export async function withCredential<T>(
     const accion = await getPolicy(ctxPanel, 'efirma_accion_anomalia');
     if (accion.value === 'alertar' && !opts.unattended) {
       await logAccess(row, opts, 'denied', {
-        deniedReason:
-          `anomaly_alert: límite diario alcanzado (${techo}); la política ` +
-          `efirma_accion_anomalia=alertar deja continuar y este registro es el aviso`,
+        deniedReason: textIn({ key: 'fiscal_credentials.limit_alert', params: { limit: techo } }, 'en'),
       });
     } else {
       return deny(
         'rate_limit',
         `The limit of ${techo} accesses in 24 h was reached for this credential` +
-          (techo < row.max_daily_access ? ' (techo del panel, más estricto que el de la credencial)' : '') +
+          (techo < row.max_daily_access ? ` ${textIn({ key: 'fiscal_credentials.firm_limit' }, 'en')}` : '') +
           '.'
       );
     }

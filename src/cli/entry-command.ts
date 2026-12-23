@@ -725,7 +725,7 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
       if (opts.dryRun) {
         // The dry run is the real check: same rules, same period resolution,
         // nothing written.
-        const check = await checkDraftDocument(input);
+        const check = await checkDraftDocument(input, { language: getLanguage() });
         printCheck(check, deps.palette, opts, 'ledger.entry.verdict.would_draft');
         return check.isValid ? ExitCode.OK : ExitCode.VALIDATION;
       }
@@ -768,12 +768,12 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
       }
 
       const result = opts.entry
-        ? await checkExistingEntry(ctx.entityId, opts.entry)
+        ? await checkExistingEntry(ctx.entityId, opts.entry, { language: getLanguage() })
         : await checkDraftDocument({
             ...parseEntryDocument(readFileSync(opts.file as string, 'utf-8')),
             entityId: ctx.entityId,
             createdBy: '',
-          });
+          }, { language: getLanguage() });
 
       printCheck(result, deps.palette, opts, 'ledger.entry.verdict.checked');
       // A check that FOUND something exits 4 so it can gate a pipeline; a
@@ -1027,7 +1027,7 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
         throw blockedByState({ key: 'ledger.entry.post.void', params: { number: target.entry_number } });
       }
 
-      const verdict = await checkExistingEntry(ctx.entityId, target.entry_number);
+      const verdict = await checkExistingEntry(ctx.entityId, target.entry_number, { language: getLanguage() });
       if (dryRun) {
         printCheck(verdict, deps.palette, opts, 'ledger.entry.verdict.would_post');
         return verdict.isValid ? ExitCode.OK : ExitCode.VALIDATION;

@@ -112,7 +112,7 @@ describe('el panel: lo que se escribe es lo que se paga', () => {
     // Y el mensaje explica que el techo es NUESTRO, no de la ley: un despacho
     // que de verdad pague más tiene que ensancharlo, no pelearse a ciegas.
     await expect(resolvePolicy(ctx(), 'prima_vacacional_pct', '25', f.userId)).rejects.toThrow(
-      /art\. 80 LFT fija el mínimo y ningún máximo/
+      /LFT art\. 80 sets the minimum and no maximum/
     );
     // La fila sigue pendiente: un rechazo no decide nada.
     const { rows } = await query<{ status: string }>(

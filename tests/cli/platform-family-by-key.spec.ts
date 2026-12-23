@@ -381,7 +381,9 @@ describe('I8.6 · backup list and the plain verify, over a directory', () => {
 });
 
 describe('I8.6 · backup verify --restore speaks by key', () => {
-  const finding = { entidad: 'Demo', check: 'balance', severity: 'warning', referencia: '', detalle: 'd' };
+  const finding = { entidad: 'Demo', check: 'balance', severity: 'warning', referencia: '',
+    detalle: { key: 'platform.backup.verify.entry_unbalanced', params: { debits: '100.0000', credits: '90.0000' } },
+  } as const;
 
   it('says it restored, what it checked and that the hash does not match', async () => {
     vi.mocked(service.verificarRespaldo).mockResolvedValue({
@@ -390,6 +392,7 @@ describe('I8.6 · backup verify --restore speaks by key', () => {
     const r = await cli(['verify', DUMP, '--restore']);
     expect(r.out).toContain('✔ restored into a throwaway database · 1 entity checked · 2 findings\n');
     expect(r.out).toContain('  ✘ the hash does NOT match the manifest\n');
+    expect(r.out).toContain('Demo · balance ·  debits 100.0000 ≠ credits 90.0000 in a POSTED entry\n');
     expect(r.err).toBe('');
   });
 
@@ -400,6 +403,7 @@ describe('I8.6 · backup verify --restore speaks by key', () => {
     setLanguage('es');
     const r = await cli(['verify', DUMP, '--restore']);
     expect(r.out).toContain('✘ NO restauró · 2 entidades revisadas · 1 hallazgo\n');
+    expect(r.out).toContain('Demo · balance ·  débitos 100.0000 ≠ créditos 90.0000 en un asiento POSTEADO\n');
     expect(r.err).toContain('Este archivo se hizo antes de que los respaldos se cifraran');
   });
 });
@@ -407,7 +411,7 @@ describe('I8.6 · backup verify --restore speaks by key', () => {
 describe('I8.6 · backup restore speaks by key', () => {
   const RESTORE = ['restore', 'x.dump', '--target', 'restored_db'];
   const RESTORED: service.ResultadoRestauracion = {
-    archivo: '/backups/x.dump', destino: 'restored_db', creada: true, restoredAs: 'backup_role', sealed: true,
+    archivo: '/backups/x.dump', destino: 'restored_db', creada: true, restoredAs: 'backup_role', sealed: true, notice: null,
     textOrder: { fromDump: true, source: "ENCODING = 'UTF8' LOCALE = 'en_US.UTF-8'", refusal: null, collation: 'en_US.UTF-8' },
     nextSteps: [
       { step: 'owner', run: 'psql -d restored_db' },
@@ -428,6 +432,17 @@ describe('I8.6 · backup restore speaks by key', () => {
     setLanguage('es');
     const spanish = await cli([...RESTORE, '--dry-run']);
     expect(spanish.out).toContain('Restauraría x.dump en una base NUEVA «restored_db»');
+  });
+
+  it('hands over what pg_restore said on stderr, and never inside the --json document', async () => {
+    const notice = { key: 'platform.backup.ended.silent', params: { code: '1' } } as const;
+    vi.mocked(service.restaurarRespaldo).mockResolvedValue({ ...RESTORED, notice });
+    const r = await cli([...RESTORE, '--yes']);
+    expect(r.err).toContain('Notices from pg_restore: it ended with code 1 and said nothing on stderr\n');
+    setLanguage('es');
+    const spanish = await cli([...RESTORE, '--yes', '--json']);
+    expect(spanish.err).toContain('Avisos de pg_restore: terminó con código 1 y sin decir nada por stderr\n');
+    expect(spanish.out).not.toContain('notice');
   });
 
   it('asks before creating the database, in both languages', async () => {
@@ -508,7 +523,8 @@ describe('I8.6 · backup restore speaks by key', () => {
 
   it('--json carries the same facts as fields', async () => {
     const r = await cli([...RESTORE, '--yes', '--json']);
-    expect(JSON.parse(r.out)).toMatchObject({ rows: [{ ...RESTORED, readyToUse: false }] });
+    const { notice: _notice, ...facts } = RESTORED;
+    expect(JSON.parse(r.out)).toMatchObject({ rows: [{ ...facts, readyToUse: false }] });
   });
 
   it('a key it does not honour is refused with its reason', async () => {

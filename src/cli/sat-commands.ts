@@ -84,6 +84,7 @@ export function registerSatCommands(program: Command, deps: SatCommandDeps): voi
   optionByKey(add, '--key <file>', 'help.sat.cred.add.option.key', { mandatory: true });
   optionByKey(add, '-e, --entity <idOrName>', 'help.sat.cred.add.option.entity');
   optionByKey(add, '-u, --user <email>', 'help.sat.cred.add.option.user');
+  optionByKey(add, '--unattended', 'help.sat.cred.add.option.unattended');
   optionByKey(add, '--no-unattended', 'help.sat.cred.add.option.no_unattended');
   optionByKey(add, '--max-diario <n>', 'help.sat.cred.add.option.max_diario', { parser: (v) => parseInt(v, 10) });
   // Externo, declarado junto a su registro (S0.6): el material viaja a la
@@ -110,7 +111,8 @@ Examples:
   });
   add.action(async (opts: {
       cer: string; key: string; entity?: string; user?: string;
-      unattended: boolean; maxDiario?: number;
+      /** Neither flag leaves it undefined: the row of the same certificate keeps its own. */
+      unattended?: boolean; maxDiario?: number;
       dryRun?: boolean; live?: boolean; yes?: boolean; idempotencyKey?: string;
     }) => {
       let rl: readline.Interface | undefined;
@@ -209,6 +211,7 @@ Examples:
           entityId: ctx.entityId,
           material: { cer, key, password },
           consentBy: reviewer.email,
+          consentByUserId: reviewer.userId,
           unattendedAccess: opts.unattended,
           maxDailyAccess: opts.maxDiario,
         });

@@ -3,6 +3,8 @@ import { XMLParser } from 'fast-xml-parser';
 import { query } from '../../database/connection.js';
 import { entityScope } from '../../database/scope.js';
 import { config } from '../../config/index.js';
+import { serviceUrlRefusal } from '../../ai/providers/folder-url.js';
+import { ExternalCredentialError } from '../integrations/accounting/entity-credentials.js';
 import { withCredential } from '../fiscal-credentials/service.js';
 import { liveGrant, type UnattendedOperation } from '../fiscal-credentials/unattended-grants.js';
 import { AUTENTICA_SOAP_ACTION, TIMESTAMP_LIFETIME_MS, buildSignedAutentica } from './ws-security.js';
@@ -148,6 +150,12 @@ function parseAutenticaResponse(status: number, xml: string, now: Date): SatToke
  * its e.firma only when no cached one is still good.
  */
 export async function authenticateWithSat(ctx: SatAuthContext, deps: SatAuthDeps = {}): Promise<SatToken> {
+  // SECURITY: every step of the download starts here, before the key is read.
+  // An address the folder's ./.env sets, away from the service's own hosts,
+  // gets a signed request only once a person approved it (folder-url.ts).
+  const refusal = serviceUrlRefusal('sat');
+  if (refusal) throw new ExternalCredentialError(refusal);
+
   const now = deps.now ?? (() => new Date());
   const key = cacheKey(ctx);
   const cached = tokenCache.get(key);

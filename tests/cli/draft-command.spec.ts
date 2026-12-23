@@ -27,7 +27,7 @@ import {
 } from '../../src/ai/draft-service.js';
 import { buildCommandManifest } from '../../src/cli/command-manifest.js';
 import { registerDraftCommand } from '../../src/cli/draft-command.js';
-import { exitCodeFor, printable } from '../../src/cli/kernel/index.js';
+import { exitCodeFor } from '../../src/cli/kernel/index.js';
 import { resetOutputTargets } from '../../src/cli/kernel/output.js';
 import { resetDeclarations, riskOf } from '../../src/cli/kernel/risk.js';
 import { ConflictError } from '../../src/utils/errors.js';
@@ -93,13 +93,6 @@ afterEach(() => { vi.restoreAllMocks(); });
 
 const ESC = String.fromCharCode(27);
 
-describe('printable: third-party text on a terminal', () => {
-  it('turns line breaks into a space and any other control or bidi character into a mark', () => {
-    expect(printable(`a\r\nb\tc${ESC}[2Kd\u009be\u202ef`)).toBe('a b c\ufffd[2Kd\ufffde\ufffdf');
-    expect(printable('Señal de «renta» 1,160.00 €')).toBe('Señal de «renta» 1,160.00 €');
-  });
-});
-
 describe('draft list and draft show (MNE-001-1259)', () => {
   it('are reads, open to the agent', () => {
     const p = program();
@@ -129,7 +122,7 @@ describe('draft list and draft show (MNE-001-1259)', () => {
       expect(r.out).not.toContain('\nApproved');
     }
     const row = (JSON.parse((await run('show', ID, '--json')).out) as { rows: Array<Record<string, unknown>> }).rows[0];
-    expect(row.reasoning).toBe('ok\ufffd[2K Approved');
+    expect(row.reasoning).toBe('ok [2K Approved');
     // The hash is of the stored content, never of what was cleaned to print it.
     expect(row.hash).toBe(hashOf(d));
   });

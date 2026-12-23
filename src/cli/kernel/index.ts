@@ -27,8 +27,6 @@ export {
   fieldNames,
   dateOnly,
   formatMoneyMx,
-  printable,
-  printableDeep,
   FORMATS,
   SCHEMA_VERSION,
   ERROR_SCHEMA_NAME,

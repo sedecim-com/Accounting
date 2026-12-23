@@ -380,6 +380,12 @@ provides:
     # `folderRouting`: ANTHROPIC_BASE_URL / ANTHROPIC_CONFIG_DIR (anthropic) or
     # OPENAI_BASE_URL (openai-compatible with no base_url) set in the folder's ./.env,
     # which doctor warns about. Criterion shared-project-file-runs-and-sends-nothing-unapproved.
+    # CONTRACT (MNE-001-975): ANTHROPIC_BASE_URL or OPENAI_BASE_URL taken from the folder's
+    # ./.env, away from the provider's own host, with a credential from any other source, is
+    # refused the same way (ProjectFileRefusalError, before a key is read or a helper runs)
+    # until `providers approve <profile>`; `providers approve contalink|sat` does it for
+    # CONTALINK_BASE_URL and SAT_DESCARGA_*, refused with 423 EXTERNAL_CREDENTIAL_UNUSABLE
+    # (exit 5). Loader variables of that file are not taken, with one line on stderr.
     # Both approvals bind the destination as origins (scheme and host) resolved as the
     # SDKs do: base_url, else OPENAI_BASE_URL, for openai-compatible; ANTHROPIC_BASE_URL
     # (the session) and base_url (the probe) for anthropic. A helper's approval also binds

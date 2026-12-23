@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -376,5 +376,62 @@ describe('un «ya timbrado» no puede hacer failover', () => {
     } catch (e) {
       expect((e as { code?: string }).code).toBe('PAC_YA_TIMBRADO');
     }
+  });
+});
+
+describe('the variable that holds the ApiKey', () => {
+  const named = (apiKeyEnv: string) =>
+    new SovosReachcoreAdapter().configure({ apiKeyEnv, environment: 'uat' }, CTX).then(() => 'saved', (e: Error) => e.message);
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('takes SOVOS_API_KEY and any name that starts with SOVOS_API_KEY_', async () => {
+    vi.stubEnv('SOVOS_API_KEY', 'k');
+    vi.stubEnv('SOVOS_API_KEY_FIRM_2', 'k');
+    expect(await named('SOVOS_API_KEY')).toBe('saved');
+    expect(await named('SOVOS_API_KEY_FIRM_2')).toBe('saved');
+  });
+
+  it('gives any other name the same answer, set or not, with what to do', async () => {
+    vi.stubEnv('MY_STAMPING_KEY', 'k');
+    const set = await named('MY_STAMPING_KEY');
+    vi.stubEnv('MY_STAMPING_KEY', undefined);
+    expect(await named('MY_STAMPING_KEY')).toBe(set);
+    expect(set).toContain('SOVOS_API_KEY_');
+    for (const name of ['SOVOS_API_KEYS', 'XSOVOS_API_KEY', 'SOVOS_API_KEY_']) {
+      expect(await named(name)).toContain('is accepted');
+    }
+  });
+
+  it('a configuration saved with another name says what to rename, and sends nothing', async () => {
+    vi.stubEnv('MY_STAMPING_KEY', 'k');
+    credenciales.actual = { apiKeyEnv: 'MY_STAMPING_KEY', environment: 'uat' };
+    const send = vi.fn(async () => ({ status: 200, body: TIMBRE_OK }));
+    await expect(new SovosReachcoreAdapter(send).stamp(CFDI, CTX)).rejects.toThrow(/MY_STAMPING_KEY.*Rename the variable/);
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe('the call to Sovos', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('stays on its host and ends', async () => {
+    const fetchImpl = vi.fn(async (_url: string, _init: RequestInit) => new Response(TIMBRE_OK));
+    vi.stubGlobal('fetch', fetchImpl);
+    await new SovosReachcoreAdapter().stamp(CFDI, CTX);
+    const init = fetchImpl.mock.calls[0][1];
+    expect(init.redirect).toBe('manual');
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('a redirect is a refusal in every operation, never a cancellation in progress', async () => {
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 307, headers: { location: 'https://other.example.test' } }));
+    const adapter = new SovosReachcoreAdapter();
+    await expect(adapter.stamp(CFDI, CTX)).rejects.toThrow(/answered 307, a redirect/);
+    await expect(adapter.cancel({ uuid: 'U', rfcEmisor: 'AAA010101AAA', reason: '02' }, CTX)).rejects.toThrow(/a redirect/);
+  });
+
+  it('a time limit says that the request may have been processed', async () => {
+    vi.stubGlobal('fetch', async () => { throw new DOMException('The operation was aborted due to timeout', 'TimeoutError'); });
+    await expect(new SovosReachcoreAdapter().stamp(CFDI, CTX)).rejects.toThrow(/within 120 seconds.*may have processed/);
   });
 });

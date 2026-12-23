@@ -8108,6 +8108,7 @@
         {"name":"live","flags":"--live","type":"boolean","required":false},
         {"name":"maxDiario","flags":"--max-diario <n>","type":"string","required":false},
         {"name":"unattended","flags":"--no-unattended","type":"boolean","required":false},
+        {"name":"unattended","flags":"--unattended","type":"boolean","required":false},
         {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
       ],

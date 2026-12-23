@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import type pg from 'pg';
 
 // Every statement the product sends is kept, so the plan asked of Postgres
 // below is the plan of the reader's own SQL and not of a copy written here.
@@ -14,9 +15,14 @@ vi.mock('../../src/database/connection.js', async (importOriginal) => {
   return { ...real, query };
 });
 
-import { query, closeDatabase } from '../../src/database/connection.js';
+import { query, withTransaction, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
 import { getCfdiByUuid, getClassificationTrail } from '../../src/services/xml-ingestion/cfdi-query-service.js';
+import { ligarPagoREP } from '../../src/services/xml-ingestion/rep-linkage.js';
+import { billCfdiPaidInCash } from '../../src/services/ap/cash-deductibility.js';
+import { resolveInvoiceMetodoPago } from '../../src/services/accounting/iva-cash-basis.js';
+import { parkWithheldVat } from '../../src/services/accounting/withheld-vat-parking.js';
+import { previewCfdiFiles } from '../../src/ai/ingest-service.js';
 
 // ============================================================
 // MNE-001-723 (#853) · THE LOOKUP OF A CFDI BY ITS UUID IS AN INDEX PROBE.
@@ -25,28 +31,23 @@ import { getCfdiByUuid, getClassificationTrail } from '../../src/services/xml-in
 // (entity_id, cfdi_uuid) past entity_id: Postgres read every row of the
 // entity and kept one. Migration 345 gives the mirror (xml_documents) and the
 // classifier's trail (cfdi_classifications) an index on (entity_id,
-// lower(cfdi_uuid)). The spec asks Postgres how it runs each lookup and
-// counts the rows it read from the table.
+// lower(cfdi_uuid)). Migration 420 put a unique one in the place of each: the
+// same lookup, and one row per CFDI. The spec asks Postgres how it runs each
+// lookup and counts the rows it read from the table.
 //
 // In each table two entities of one tenant hold 20,001 rows each, enough for
 // the planner to choose by cost; enable_seqscan is left as it is. Synthetic
 // rows: the generic RFCs and made-up UUIDs.
 // ============================================================
 
-const MIRROR_INDEX = 'idx_xml_documents_entity_cfdi_lower';
-const TRAIL_INDEX = 'idx_cfdi_classifications_entity_cfdi_lower';
-const MIGRATION = path.join(
-  __dirname, '..', '..', 'src', 'database', 'migrations', '345_a_cfdi_lookup_in_any_case_probes_an_index.sql'
-);
+const MIRROR_INDEX = 'uq_xml_documents_entity_cfdi_any_case';
+const TRAIL_INDEX = 'uq_cfdi_classifications_entity_cfdi_any_case';
 const FILLERS = 20_000;
 const STORED = 'C3D4E5F6-A7B8-4C9D-8E0F-A1B2C3D4E5F6';
 const LOWER = STORED.toLowerCase();
-/** Stored twice, once in each case, in the third entity. */
-const TWIN = 'D4E5F6A7-B8C9-4D0E-9F1A-B2C3D4E5F6A7';
 
 let f: Fixture;
 let sibling: Fixture;
-let twice: Fixture;
 
 const MIRROR_COLUMNS = `entity_id, document_type, cfdi_uuid, cfdi_version, cfdi_fecha,
        emisor_rfc, receptor_rfc, subtotal, total, xml_content, xml_hash, import_source`;
@@ -148,14 +149,11 @@ let siblingId: string;
 beforeAll(async () => {
   f = await crearInquilino('723 uuid lower index');
   sibling = await crearEntidadHermana(f, '723 the sibling');
-  twice = await crearEntidadHermana(f, '723 the same uuid twice');
   await fill(f);
   await fill(sibling);
   ownId = await store(f, STORED);
   // The other side of the operation keeps the same folio, written in lower case.
   siblingId = await store(sibling, LOWER);
-  await store(twice, TWIN);
-  await store(twice, TWIN.toLowerCase());
   await query(
     `INSERT INTO cfdi_classifications (${TRAIL_COLUMNS}) VALUES ($1::uuid, $2::uuid, $3::text, ${A_TRAIL})`,
     [f.tenantId, f.entityId, STORED]
@@ -170,9 +168,9 @@ afterAll(async () => {
   await closeDatabase();
 });
 
-describe('MNE-001-723 · migration 345 gives the mirror and the trail an index on (entity_id, lower(cfdi_uuid))', () => {
+describe('MNE-001-723 · the mirror and the trail have an index on (entity_id, lower(cfdi_uuid))', () => {
   it.each([['xml_documents', MIRROR_INDEX], ['cfdi_classifications', TRAIL_INDEX]])(
-    'the index of %s exists, is valid, covers both columns in that order and is not unique',
+    'the index of %s exists, is valid, covers both columns in that order and is unique',
     async (table, index) => {
       const found = await query<{ definition: string; indisunique: boolean; indisvalid: boolean }>(
         `SELECT pg_get_indexdef(i.indexrelid) AS definition, i.indisunique, i.indisvalid
@@ -182,12 +180,11 @@ describe('MNE-001-723 · migration 345 gives the mirror and the trail an index o
       );
       expect(found.rows).toHaveLength(1);
       expect(found.rows[0].definition).toMatch(/USING btree \(entity_id, lower\(\(cfdi_uuid\)::text\)\)$/);
-      expect([found.rows[0].indisunique, found.rows[0].indisvalid]).toEqual([false, true]);
+      expect([found.rows[0].indisunique, found.rows[0].indisvalid]).toEqual([true, true]);
     }
   );
 
-  it('the file is idempotent: run again over the migrated database, it builds nothing and fails nothing', async () => {
-    await query(fs.readFileSync(MIGRATION, 'utf-8'));
+  it('it is the only one on those columns: the two of 345, which were not unique, are gone', async () => {
     const lowered = await query<{ indexname: string }>(
       `SELECT indexname FROM pg_indexes
         WHERE tablename IN ('xml_documents', 'cfdi_classifications') AND indexdef LIKE '%lower((cfdi_uuid)::text)%'`
@@ -207,11 +204,8 @@ describe('MNE-001-723 · the mirror: getCfdiByUuid probes the index', () => {
     expectOneProbe(await explainReader(() => getCfdiByUuid(sibling.entityId, STORED), 'xml_documents'), 'xml_documents', MIRROR_INDEX);
   });
 
-  it('not unique: two rows that differ only by case are still stored, and the reader still refuses them by name', async () => {
-    await expect(getCfdiByUuid(twice.entityId, TWIN)).rejects.toMatchObject({
-      statusCode: 409,
-      messageKey: { key: 'cfdi.lookup.same_uuid_twice', params: { count: 2 } },
-    });
+  it('unique: a second row that differs only by case is not stored', async () => {
+    await expect(store(f, LOWER)).rejects.toMatchObject({ code: '23505' });
   });
 });
 
@@ -239,4 +233,87 @@ describe('MNE-001-723 · the trail: a lookup by lower(cfdi_uuid) probes the inde
     const { nodes, text } = await explainReader(() => getClassificationTrail(f.entityId, STORED), 'cfdi_classifications');
     expect(rowsRead(nodes, 'cfdi_classifications'), text).toBe(1);
   });
+});
+
+// ============================================================
+// THE OTHER DOORS THAT ASK FOR A CFDI IN ANY LETTER CASE
+//
+// Each one runs as the product runs it, through a recording of what it sends,
+// and Postgres is asked how it ran that statement.
+// ============================================================
+
+/** A pool client that keeps what the product sends through it. */
+const recording = (client: pg.PoolClient): pg.PoolClient =>
+  ({
+    query: (sql: string, params?: unknown[]) => {
+      sent.statements.push({ sql, params: params ?? [] });
+      return client.query(sql, params);
+    },
+  }) as unknown as pg.PoolClient;
+
+describe('the comparison in any letter case is an index probe at every door', () => {
+  it('«is this CFDI already here», asked by UUID or by the hash of the file, reads one row', async () => {
+    const xml = fs.readFileSync(path.resolve(__dirname, '../golden/cfdi/pue-recibido.xml'), 'utf-8')
+      .replace('11A1A1A1-0001-4A01-8A01-A1A1A1A1A001', LOWER);
+    const plan = await explainReader(async () => {
+      const rows = await previewCfdiFiles({
+        files: ['one.xml'], entityId: f.entityId, readFile: () => xml,
+        thresholds: { autoPost: false } as Parameters<typeof previewCfdiFiles>[0]['thresholds'],
+      });
+      expect(rows.map((r) => r.verdict)).toEqual(['duplicate']);
+    }, 'xml_documents');
+    const probed = plan.nodes.map((n) => n['Index Name']).filter(Boolean);
+    expect(probed, plan.text).toEqual([MIRROR_INDEX, expect.stringMatching(/_hash$/)]);
+    expect(rowsRead(plan.nodes, 'xml_documents'), plan.text).toBe(1);
+  });
+
+  it.each([
+    ['the form of payment of a bill', (c: pg.PoolClient) => billCfdiPaidInCash(c, f.entityId, LOWER, ownId)],
+    ['the payment method of an invoice', (c: pg.PoolClient) =>
+      resolveInvoiceMetodoPago(c, { id: ownId, entity_id: f.entityId, cfdi_uuid: LOWER })],
+  ])('%s, read from its CFDI', async (_what, read) => {
+    const plan = await withTransaction((client) => explainReader(() => read(recording(client)), 'xml_documents'));
+    expect(plan.nodes.map((n) => n['Index Name']), plan.text).toContain(MIRROR_INDEX);
+    expect(rowsRead(plan.nodes, 'xml_documents'), plan.text).toBe(1);
+  });
+
+  it('the VAT a bill withheld, joined from the bill to its CFDI', async () => {
+    const vendor = await query<{ id: string }>(
+      `INSERT INTO vendors (entity_id, vendor_number, company_name, created_by) VALUES ($1, 'V-1', 'Vendor', $2) RETURNING id`,
+      [f.entityId, f.userId]
+    );
+    await query(`UPDATE xml_documents SET total_iva_retenido = 10 WHERE id = $1`, [ownId]);
+    const bill = await query<{ id: string }>(
+      `INSERT INTO bills (entity_id, bill_number, vendor_id, subtotal, tax_amount, total_amount, amount_due, currency_code,
+         bill_date, due_date, status, created_by, cfdi_uuid)
+       VALUES ($1, 'B-1', $2, 100, 16, 106, 106, 'MXN', '2026-03-10', '2026-03-10', 'approved', $3, $4) RETURNING id`,
+      [f.entityId, vendor.rows[0].id, f.userId, LOWER]
+    );
+    await query('ANALYZE bills');
+    const plan = await withTransaction((client) => explainReader(
+      () => parkWithheldVat(recording(client), f.entityId, [{ billId: bill.rows[0].id, billNumber: 'B-1', amount: '16' }], false), 'bills'));
+    expect(plan.nodes.map((n) => n['Index Name']), plan.text).toContain(MIRROR_INDEX);
+    expect(rowsRead(plan.nodes, 'xml_documents'), plan.text).toBe(1);
+  });
+
+  it.each([['recibido', 'vendor_payments'], ['emitido', 'customer_payments']] as const)(
+    'the payment a REP (%s) is already linked to: the whole key is in the condition of the index', async (direction, table) => {
+      sent.statements.length = 0;
+      await ligarPagoREP({
+        tenantId: f.tenantId, entityId: f.entityId, userId: f.userId, cfdiUuid: LOWER, direction, indice: 0,
+        pago: { fechaPago: '2026-03-10T12:00:00', formaDePagoP: '03', monedaP: 'MXN', monto: 1, docsRelacionados: [] },
+        fechaCfdi: new Date('2026-03-10T12:00:00'), monedaFuncional: 'MXN',
+      }).catch(() => undefined);
+      const asked = sent.statements.find((s) => s.sql.includes(`FROM ${table}`) && s.sql.includes('cfdi_pago_indice'));
+      if (!asked) throw new Error(`nothing asked ${table}`);
+      // The table is empty here, and a planner reads an empty table whole: it is told not to.
+      const nodes = await withTransaction(async (client) => {
+        await client.query('SET LOCAL enable_seqscan = off');
+        const { rows } = await client.query<{ 'QUERY PLAN': Array<{ Plan: PlanNode }> }>(`EXPLAIN (FORMAT JSON) ${asked.sql}`, asked.params);
+        return flatten(rows[0]['QUERY PLAN'][0].Plan);
+      });
+      const probe = nodes.find((n) => n['Index Name'] === `uq_${table}_rep_any_case`);
+      expect(probe?.['Index Cond'], JSON.stringify(nodes)).toMatch(/entity_id = .*lower\(\(cfdi_uuid\)::text\) = .*cfdi_pago_indice = /);
+    }
+  );
 });

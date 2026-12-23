@@ -497,7 +497,7 @@ export function registerBatchCommand(program: Command, deps: BatchCommandDeps): 
       const p = deps.palette;
 
       const r = await checkBatch(contexto(ctx), id, reviewer.userId, {
-        strict: opts.strict === true,
+        strict: opts.strict === true, language: getLanguage(),
       });
 
       const conHallazgo = r.filas.filter((f) => !f.ok || f.advertencias.length > 0);
@@ -589,7 +589,7 @@ export function registerBatchCommand(program: Command, deps: BatchCommandDeps): 
       const cx = contexto(ctx);
 
       const ensayar = (): Promise<ResultadoAplicacion> =>
-        postBatch(cx, id, reviewer.userId, { partial, dryRun: true });
+        postBatch(cx, id, reviewer.userId, { partial, dryRun: true, language: getLanguage() });
 
       /** Lo que va a pasar (o pasó), fila por fila y con el total enfrente. */
       const mostrar = (r: ResultadoAplicacion): void => {
@@ -654,7 +654,7 @@ export function registerBatchCommand(program: Command, deps: BatchCommandDeps): 
             // contestarse con el informe del primero.
             payloadHash: hashDeCarga(id, 'post', partial),
           },
-          async () => ({ v: await postBatch(cx, id, reviewer.userId, { partial }) })
+          async () => ({ v: await postBatch(cx, id, reviewer.userId, { partial, language: getLanguage() }) })
         );
         repetido = acto.repetido;
         resultado = acto.resultado.v;

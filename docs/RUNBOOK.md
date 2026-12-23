@@ -262,6 +262,66 @@ Las cifras de ley son de toda la instalación: `legal_parameters`, `inpc_serie` 
 - **`tax_tables` y `tax_parameters`** no se corrigen a mano: la corrección es una migración de una versión nueva. Abre una issue con la fuente.
 - **Si `npm run migrate` se detiene en la 417** porque `tax_tables` tiene un tramo más de una vez, el mensaje dice cuáles. Lee esas filas, comprueba cuál es la de la ley, borra las demás por su `id` (`DELETE FROM tax_tables WHERE id = '…';`, una por una, en una transacción) y vuelve a correr `npm run migrate`.
 
+## Un CFDI guardado dos veces
+
+El UUID de un CFDI nombra el mismo documento en mayúsculas y en minúsculas, y cada entidad guarda uno solo. Antes de la 1.0 se comparaba letra por letra, así que una base puede tener el mismo CFDI dos veces, una con cada escritura. En ese caso `npm run migrate` se detiene en la 420, nombra cada uno y no cambia nada. **Quien administra la instalación** los ve así, antes o después de que se detenga; sólo lee:
+
+```bash
+sudo -u postgres psql -X -d mnemosine < scripts/cfdi-case-pairs.sql
+```
+
+Sale un renglón por cada fila, y los del mismo CFDI van juntos. `produced` dice qué salió de cada una: una factura de proveedor, una póliza, un pago o un cobro.
+
+1. **Respalda:** `mnemosine backup create`.
+2. **Decide cuál se queda.** Si sólo una produjo algo, ésa. Si las dos produjeron, el gasto o el pago está dos veces en los libros: la contadora decide cuál vale y deshace la otra **con el programa**, para que quede su reversa: `mnemosine bill void`, `mnemosine payment reverse` o `mnemosine receipt reverse`. Mientras `npm run migrate` no termine, no subas ningún CFDI.
+3. **Quita la fila que sobra** con `sudo -u postgres psql -X -d mnemosine`, una por una. En lugar de los ids de ejemplo van los de la lista. Si algo no sale como dice el comentario, escribe `ROLLBACK;` y revisa.
+
+   Un CFDI repetido en `xml_documents`. Se va también lo que el clasificador anotó de la fila que sobra:
+
+```sql
+\set se_queda '00000000-0000-0000-0000-000000000001'
+\set sobra '00000000-0000-0000-0000-000000000002'
+BEGIN;
+UPDATE journal_entry_supports s SET xml_document_id = :'se_queda'
+ WHERE s.xml_document_id = :'sobra'
+   AND NOT EXISTS (SELECT 1 FROM journal_entry_supports k
+                    WHERE k.journal_entry_id = s.journal_entry_id AND k.xml_document_id = :'se_queda');
+DELETE FROM journal_entry_supports WHERE xml_document_id = :'sobra';
+UPDATE pre_registrations SET status = 'duplicate', xml_document_id = NULL, updated_at = NOW()
+ WHERE xml_document_id = :'sobra';
+DELETE FROM cfdi_classifications c USING xml_documents x
+ WHERE x.id = :'sobra' AND c.entity_id = x.entity_id AND c.cfdi_uuid = x.cfdi_uuid;
+-- DELETE 1: la que se queda es el mismo CFDI, de la misma entidad.
+DELETE FROM xml_documents x USING xml_documents k
+ WHERE x.id = :'sobra' AND k.id = :'se_queda' AND k.id <> x.id
+   AND k.entity_id = x.entity_id AND lower(k.cfdi_uuid) = lower(x.cfdi_uuid);
+COMMIT;
+```
+
+   Una fila que sólo se repite en `cfdi_classifications`. Se queda la que tiene póliza en `produced`:
+
+```sql
+\set sobra '00000000-0000-0000-0000-000000000002'
+BEGIN;
+-- DELETE 1
+DELETE FROM cfdi_classifications WHERE id = :'sobra' AND journal_entry_id IS NULL;
+COMMIT;
+```
+
+   Un pago en `vendor_payments`, o un cobro en `customer_payments`, con el complemento de pago de otro. La fila no se borra: el que ya deshiciste en el paso 2 deja de nombrar el complemento:
+
+```sql
+\set sobra '00000000-0000-0000-0000-000000000002'
+BEGIN;
+-- UPDATE 1
+UPDATE vendor_payments SET cfdi_uuid = NULL, cfdi_pago_indice = NULL
+ WHERE id = :'sobra' AND status IN ('reversed', 'void');
+COMMIT;
+```
+
+4. **Vuelve a correr la lista.** Sin renglones, `npm run migrate` ya no se detiene.
+5. **Anota** qué fila se quitó, qué día, quién lo decidió y lo que imprimió `psql`.
+
 ## Trabajos programados
 
 `mnemosine jobs run-due`, el tic que corre cron o launchd, gasta la credencial de modelo de **quien lo corre** (#646). Qué trabajos vencidos de la entidad corre lo elige cada operador en su propio `~/.mnemosine/config.json`, con `"jobs": { "run_due": "adopted" }` o `"all"`:

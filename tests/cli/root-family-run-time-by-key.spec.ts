@@ -380,7 +380,7 @@ describe('under es-MX, onboard and the outbox speak Spanish (MNE-001-1149)', () 
     world.verdicts = ['ok', 'credential', 'fails'];
     const out = await es(run('outbox', 'run', '--live', '--yes', U1, U2, U3));
     expect(out).toContain('✔ Ejecutada. Respuesta: {"ok":true}\n');
-    expect(out).toContain('No se envió nada; la operación volvió a pendiente. Registra la llave de la entidad (mnemosine init --section import) y vuelve a correrla; se sigue.\n');
+    expect(out).toContain('No se envió nada; la operación volvió a pendiente. Haz lo que dice el mensaje de arriba (una llave se registra con mnemosine init --section import) y vuelve a correrla; se sigue.\n');
     expect(out).toContain('La operación se queda como está (revisa outbox list --status failed); se sigue.\n');
     expect(out).toContain('\nListo: 1 ejecutada, 2 fallidas.\n');
   });

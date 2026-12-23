@@ -8,13 +8,13 @@ import path from 'node:path';
 // catalogue, written here by hand before the code; periods, steps, statuses and commands stay as they are.
 // The English was compared by a dump.
 
-const W = vi.hoisted(() => ({ periods: [] as unknown[], readiness: undefined as unknown, open: null as unknown, verdict: undefined as unknown, pack: undefined as unknown }));
+const W = vi.hoisted(() => ({ periods: [] as unknown[], asked: [] as unknown[], readiness: undefined as unknown, open: null as unknown, verdict: undefined as unknown, pack: undefined as unknown }));
 const CTX = { tenantId: 't1', entityId: 'e1', entityName: 'Entidad Sintetica SA', country: 'MX', currency: 'MXN', accountingStandard: 'mx_nif' };
 vi.mock('../../src/ai/context.js', () => ({ bootstrapTenant: vi.fn() }));
 vi.mock('../../src/ai/draft-service.js', () => ({ resolveReviewer: vi.fn(async () => ({ userId: 'u1', email: 'contador@example.test' })) }));
 vi.mock('../../src/cli/kernel/entity-context.js', async (o) => ({ ...(await o<Record<string, unknown>>()),
   resolveActiveEntity: vi.fn(async () => ({ ctx: CTX })), requireExplicitEntity: vi.fn(async () => CTX) }));
-vi.mock('../../src/ai/close-service.js', () => ({ listClosablePeriods: async () => W.periods, nextPeriodToClose: async () => W.periods[0], getCloseReadiness: async () => W.readiness }));
+vi.mock('../../src/ai/close-service.js', () => ({ listClosablePeriods: async () => W.periods, nextPeriodToClose: async () => W.periods[0], getCloseReadiness: async (...asked: unknown[]) => { W.asked.push(asked[2]); return W.readiness; } }));
 vi.mock('../../src/services/accounting/fiscal-calendar-service.js', async (o) => {
   const { NotFoundError } = await import('../../src/utils/errors.js');
   return { ...(await o<Record<string, unknown>>()), resolvePeriod: async (_e: string, ref: string) => {
@@ -150,6 +150,18 @@ describe('under es-MX, the leaves of the close speak Spanish', () => {
     expect(await es(['close', '--hard', '--dry-run'])).toContain('Listo para cerrar. Haría el cierre duro de 2026-08. (ensayo: no se escribió nada)');
     expect(await es(['close'])).toContain('¿Proceder con el cierre suave (reversible)? — no hay terminal donde preguntar.');
     expect(await es(['close', '--yes'])).toContain('✔ 2026-08 queda en soft_close (por contador@example.test) El cierre suave es reversible. Para sellarlo: mnemosine close --hard');
+  });
+});
+
+describe('the checklist is asked for in the language of the reader (MNE-001-1226)', () => {
+  it('by `closing preview`, `closing check` and `close`', async () => {
+    W.periods = [P('2026-08')];
+    W.readiness = READY(true);
+    W.asked.length = 0;
+    await es(['closing', 'preview']);
+    await es(['closing', 'check']);
+    await es(['close', '--yes']);
+    expect(W.asked).toEqual(['es', 'es', 'es']);
   });
 });
 

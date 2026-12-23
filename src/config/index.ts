@@ -1,13 +1,15 @@
-import dotenv from 'dotenv';
-import { envFileCandidates } from './env-file.js';
+import { loadEnvFiles } from './env-file.js';
+import { t } from '../i18n/index.js';
 
-// `quiet` NO es cosmética: desde dotenv 17 la carga IMPRIME en stdout
-// —«injected env (N) from .env // tip: … dotenv[x].com»—, y la salida de este
-// binario se consume por tubería. Medido: rompía el guion de completado que
-// `tests/cli/codigos-de-salida.spec.ts` genera ejecutando el binario, porque el
-// anuncio salía mezclado con el bash. Un CLI cuya salida es su producto no
-// puede llevar publicidad dentro.
-dotenv.config({ path: envFileCandidates(process.cwd()), quiet: true });
+// Everything below reads the environment these two files complete: ./.env and
+// ~/.mnemosine/.env. The warning goes to stderr, because a command's stdout is
+// its product and is read by pipes.
+const folderEnv = loadEnvFiles();
+if (folderEnv.notTaken.length > 0) {
+  process.stderr.write(
+    `${t('config.env_file.not_taken', { file: folderEnv.file ?? '', variables: folderEnv.notTaken.join(', ') })}\n`
+  );
+}
 
 // ============================================================
 // DEVELOPMENT DEFAULTS FOR SECRETS

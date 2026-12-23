@@ -20,7 +20,7 @@ import { auditProgram } from '../../src/cli/kernel/audit.js';
 import { riskOf, ExitCode } from '../../src/cli/kernel/index.js';
 import { BALANZA_CHECK_NAMES } from '../../src/services/sat/anexo24/balanza-invariantes.js';
 import { OfficialXsdRefusal } from '../../src/services/sat/anexo24/official-xsd.js';
-import { ValidationError } from '../../src/utils/errors.js';
+import { ValidationError, textIn } from '../../src/utils/errors.js';
 import { resetLanguage, setLanguage, t } from '../../src/i18n/index.js';
 import { changePolicyHint } from '../../src/services/policy/policy-hint.js';
 
@@ -1105,7 +1105,7 @@ describe('I8.7 · the e-accounting leaves speak by key (MNE-001-225)', () => {
     expect(r.err).toContain(
       '  No deliverable file was produced. 1 account in scope has no grouping code and the policy ' +
         "`anexo24_cuenta_sin_agrupador` is set to 'bloquear'. Assign it, or change the policy with " +
-        `${changePolicyHint('anexo24_cuenta_sin_agrupador')}.\n`
+        `${textIn(changePolicyHint('anexo24_cuenta_sin_agrupador'), 'en')}.\n`
     );
   });
 
@@ -1118,7 +1118,8 @@ describe('I8.7 · the e-accounting leaves speak by key (MNE-001-225)', () => {
     const es = await correr(['e-accounting', 'catalog', 'generate', '--period', '2026-02', ...E]);
     expect(es.err).toContain(
       '  No se generó ningún archivo entregable. 2 cuentas del alcance no tienen código agrupador y la política ' +
-        "`anexo24_cuenta_sin_agrupador` está en 'bloquear'. Asígnalos, o cambia la política con "
+        "`anexo24_cuenta_sin_agrupador` está en 'bloquear'. Asígnalos, o cambia la política con " +
+        `${textIn(changePolicyHint('anexo24_cuenta_sin_agrupador'), 'es')}.\n`
     );
   });
 

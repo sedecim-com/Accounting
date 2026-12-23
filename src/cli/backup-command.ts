@@ -35,7 +35,8 @@ import {
   checkExitCode,
 } from './kernel/index.js';
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
-import { t, type MessageParams, type TranslationKey } from '../i18n/index.js';
+import { getLanguage, t, type MessageParams, type TranslationKey } from '../i18n/index.js';
+import { textIn } from '../utils/errors.js';
 
 // ============================================================
 // mnemosine backup · respaldo
@@ -552,12 +553,12 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
             )
         );
         for (const h of r.hallazgos.slice(0, 10)) {
-          process.stdout.write(`  ${p.red('✘')} ${h.entidad} · ${h.check} · ${h.referencia ?? ''} ${p.dim(h.detalle)}\n`);
+          process.stdout.write(`  ${p.red('✘')} ${h.entidad} · ${h.check} · ${h.referencia ?? ''} ${p.dim(textIn(h.detalle, getLanguage()))}\n`);
         }
         if (r.integro === false) {
           process.stdout.write(p.red(`  ✘ ${t('platform.backup.verify.hash_mismatch')}\n`));
         }
-        process.stdout.write(p.dim(`  ${r.detalle}\n`));
+        process.stdout.write(p.dim(`  ${textIn(r.detalle, getLanguage())}\n`));
         notSealed(r.sealed);
       }
 
@@ -599,9 +600,15 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
         params: { database: destino, file: path.basename(archivo) },
       });
       const r = await restaurarRespaldo(archivo, destino);
+      if (r.notice !== null) {
+        const said = textIn(r.notice, getLanguage());
+        process.stderr.write(`${t('platform.backup.restore.pg_restore_notice', { notice: said })}\n`);
+      }
       if (opts.json) {
         // readyToUse is always false: no restore leaves a database in service.
-        render([{ ...r, readyToUse: false }], { json: true });
+        // The notice went to stderr, as always.
+        const { notice: _notice, ...document } = r;
+        render([{ ...document, readyToUse: false }], { json: true });
         return;
       }
       process.stdout.write(restoreReport(r, p));

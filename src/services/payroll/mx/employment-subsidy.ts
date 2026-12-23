@@ -6,6 +6,7 @@ import { AccountingError } from '../../../utils/errors.js';
 import { legalParameterAt } from '../../jurisdiction/legal-parameters.js';
 import type { PayFrequency } from '../tax-engine/tax-engine.interface.js';
 import { payrollDataGap } from '../tax-engine/tax-tables.js';
+import { CERTIFIED_LEAVE_DETAIL } from './disability-leave.js';
 // Types only: minimum-wage-worker.ts imports this module, and a type import
 // leaves no import cycle at run time.
 import type { MINIMUM_WAGE_ISR_DETAIL, MinimumWageIsr } from './minimum-wage-worker.js';
@@ -211,6 +212,8 @@ export interface OtherPaychecksInPeriod {
   infonavitCredit: Decimal;
   /** The SBC base those quotas were charged on (`paychecks.taxable_wages_imss`). */
   contributionBase: Decimal;
+  /** The certified days their own lines state (`CERTIFIED_LEAVE_DETAIL`, MNE-001-1258): the period's quotas leave them out in every run. */
+  certifiedLeaveDates: string[];
   /**
    * The subsidy caused by the worker's other paychecks paid in the same
    * calendar month, those of this period included (MNE-001-942): what the
@@ -285,6 +288,7 @@ export async function otherPaychecksInPeriod(ctx: {
     infonavit_employer: string;
     infonavit_credit: string;
     contribution_base: string;
+    certified_leave_dates: string[] | null;
     subsidy_in_month: string;
     subsidy_not_withheld: string;
     subsidy_not_withheld_credited: string;
@@ -299,6 +303,9 @@ export async function otherPaychecksInPeriod(ctx: {
             COALESCE(SUM(p.infonavit_employer), 0) AS infonavit_employer,
             COALESCE(SUM(p.infonavit_withheld), 0) AS infonavit_credit,
             COALESCE(SUM(p.taxable_wages_imss), 0) AS contribution_base,
+            jsonb_path_query_array(
+              COALESCE(jsonb_agg(p.calculation_details -> $10 -> 'own_dates'), '[]'::jsonb), '$[*][*]'
+            ) AS certified_leave_dates,
             COALESCE(SUM(p.subsidio_empleo) FILTER (WHERE p.calculation_details -> $7 ->> 'treatment' = $8), 0)
               AS subsidy_not_withheld,
             COALESCE(SUM((p.calculation_details -> $7 ->> $9)::numeric), 0) AS subsidy_not_withheld_credited,
@@ -321,7 +328,7 @@ export async function otherPaychecksInPeriod(ctx: {
         AND pr.status IN ('calculated', 'approved', 'paid')`,
     [
       ctx.tenantId, ctx.employeeId, ctx.payPeriodId, ctx.payRunId, IMSS_WORKER_QUOTA_ABSORBED, ctx.payDate,
-      ART_96_DETAIL, ART_96_NOT_WITHHELD, SUBSIDY_CREDITED_FROM_PAYCHECKS_NOT_WITHHELD,
+      ART_96_DETAIL, ART_96_NOT_WITHHELD, SUBSIDY_CREDITED_FROM_PAYCHECKS_NOT_WITHHELD, CERTIFIED_LEAVE_DETAIL,
     ]
   );
   const row = r.rows[0];
@@ -336,6 +343,7 @@ export async function otherPaychecksInPeriod(ctx: {
     infonavitEmployer: new Decimal(row?.infonavit_employer ?? 0),
     infonavitCredit: new Decimal(row?.infonavit_credit ?? 0),
     contributionBase: new Decimal(row?.contribution_base ?? 0),
+    certifiedLeaveDates: (row?.certified_leave_dates ?? []).filter((d) => d !== null),
     subsidyInMonth: new Decimal(row?.subsidy_in_month ?? 0),
     subsidyNotWithheld: new Decimal(row?.subsidy_not_withheld ?? 0),
     subsidyNotWithheldCredited: new Decimal(row?.subsidy_not_withheld_credited ?? 0),

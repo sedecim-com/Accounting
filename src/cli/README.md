@@ -173,6 +173,17 @@ short-lived token from **your own** login:
   `./.env` sets a provider key, `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL` or
   `ANTHROPIC_CONFIG_DIR`: that value serves everyone who runs mnemosine
   there. Keep yours in your shell or `~/.mnemosine/.env`.
+- **A base URL of the folder's `./.env` goes with the key of that same file.**
+  When `ANTHROPIC_BASE_URL` or `OPENAI_BASE_URL` comes from it and the key from
+  another source (your shell, `~/.mnemosine/.env`, a helper, an Anthropic
+  sign-in), the profile stops and names the host until you run
+  `mnemosine providers approve <profile>`: the same approval, in the same file.
+  `mnemosine providers approve contalink` and `sat` do it for
+  `CONTALINK_BASE_URL` and `SAT_DESCARGA_*`, whose credential is in the vault.
+  The provider's own address asks nothing.
+- **Variables that change how programs load are not taken from the folder's
+  `./.env`** (`NODE_OPTIONS`, `NODE_PATH`, `LD_*`, `PYTHON*`, `GIT_*`, …): one
+  line on stderr names them. They go in your shell or `~/.mnemosine/.env`.
 - The `gcloud` recipes use **your own** `gcloud auth login`, not a machine's
   service account. The Agent Platform URL carries your project and region:
   copy it from Google's page above, and the same pattern serves Grok's
@@ -425,7 +436,8 @@ mnemosine acquires and synchronizes accounting from other systems via API
 (first: [Contalink](https://apidocs.contalink.com)). Credentials: one key per
 entity, bound to the entity's RFC and kept in the vault (#357, ADR-0004),
 registered with `mnemosine init --section import` (option 1); only the
-optional `CONTALINK_BASE_URL` comes from `.env`.
+optional `CONTALINK_BASE_URL` comes from the environment, and one set in the
+folder's `./.env` takes the key only after `mnemosine providers approve contalink`.
 
 - **Direct reads** (`external_pull`): remote trial balance, account balance,
   fiscal documents registered over there.

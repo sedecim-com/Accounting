@@ -20,6 +20,7 @@ import { formatMoney } from '../i18n/format.js';
 import { t } from '../i18n/index.js';
 import { assetOfDisposalDraft } from '../services/assets/asset-disposal-link.js';
 import { vendorToRegister } from '../services/xml-ingestion/pre-registration-service.js';
+import { printable } from '../utils/printable-text.js';
 import { parseDraftQuery } from './draft-query.js';
 import type { Palette } from './palette.js';
 import {
@@ -33,8 +34,6 @@ import {
   needsHuman,
   notFound,
   optionByKey,
-  printable,
-  printableDeep,
   render,
   requireExplicitEntity,
   resolveActiveEntity,
@@ -147,7 +146,7 @@ function originLine(draft: DraftRow): string | null {
  * one prints what it has.
  */
 export function draftCard(stored: DraftRow, c: Palette): string {
-  const draft = printableDeep(stored);
+  const draft = printable(stored);
   const p = draft.payload;
   const born = originLine(draft);
   const field = (key: 'date' | 'confidence' | 'description' | 'reference' | 'reasoning') => c.dim(t(`root.review.card.${key}`));
@@ -161,7 +160,7 @@ export function draftCard(stored: DraftRow, c: Palette): string {
     `${field('description')} ${p.description}`,
     ...(p.reference ? [`${field('reference')} ${p.reference}`] : []),
     ...(born ? [c.bold(born)] : []),
-    `${field('reasoning')} ${c.dim(draft.ai_reasoning)}`,
+    `${field('reasoning')} ${c.dim(draft.ai_reasoning ?? '')}`,
     '',
     c.dim(row(account, description, debit, credit)),
     ...linesOf(draft).flatMap((l) => [
@@ -205,7 +204,7 @@ async function reviewable(ctx: AgentContext, id: string, hash?: string): Promise
 }
 
 const invalidDraft = (id: string, errors: string[]) =>
-  validationFailed({ key: 'draft.approve.invalid', params: { id, errors: errors.map(printable).join('\n- ') } }, { id, errors });
+  validationFailed({ key: 'draft.approve.invalid', params: { id, errors: errors.map((e) => printable(e)).join('\n- ') } }, { id, errors });
 
 /** A refusal of approveDraft, as this command says it. */
 function refusalOf(err: unknown, id: string): unknown {
@@ -262,7 +261,7 @@ export function registerDraftCommand(program: Command, deps: DraftCommandDeps): 
     const from = opts.offset ?? 0;
     const shown = drafts.slice(from, opts.all ? undefined : from + (opts.limit ?? DEFAULT_LIMIT));
     if (legible(opts)) note(t('ledger.period.active_entity', { entity: ctx.entityName }));
-    render(shown.map((d) => printableDeep(summary(d))), {
+    render(shown.map((d) => printable(summary(d))), {
       ...opts, total: drafts.length, idField: 'id', numeric: ['lines', 'total', 'confidence'],
     });
   }));
@@ -276,7 +275,7 @@ export function registerDraftCommand(program: Command, deps: DraftCommandDeps): 
   show.action((id: string, opts: CommonOpts) => run(async () => {
     const draft = await draftOf(await entityOf(opts), id);
     if (!legible(opts)) {
-      render([printableDeep(detail(draft))], { ...opts, idField: 'id' });
+      render([printable(detail(draft))], { ...opts, idField: 'id' });
       return;
     }
     const c = deps.palette;
@@ -318,7 +317,7 @@ export function registerDraftCommand(program: Command, deps: DraftCommandDeps): 
     const matches = parseDraftQuery(expression);
     const found = (await listDrafts(await entityOf(opts), 'pending_review')).filter(matches);
     const here = found.filter((d) => !onlyAPersonApproves(d.ai_model));
-    render(here.map((d) => printableDeep({ ...summary(d), hash: canonicalDraftHash(d.payload, d.origin) })), {
+    render(here.map((d) => printable({ ...summary(d), hash: canonicalDraftHash(d.payload, d.origin) })), {
       ...opts, idField: 'id', numeric: ['lines', 'total', 'confidence'],
     });
     const total = here.reduce((acc, d) => acc.plus(deriveDraftAmount(d.payload) ?? 0), new Decimal(0));

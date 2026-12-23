@@ -26,7 +26,12 @@ service REFUSED (bad credentials, a rejected payload, its own `status: 0`) —
 retrying unchanged will refuse again, so something has to change first. **5**
 = blocked before any call: this entity has no usable key (none, or one for
 another RFC); the op is back in pending with the reason, and the human must
-register the key before approving it again. Any other non-zero is a local
+register the key before approving it again. It is
+also **5** when a `CONTALINK_BASE_URL` of the folder's `./.env` waits for
+`mnemosine providers approve contalink`: tell the human the host it names and
+never approve it for them. An **8** that says «no answer … may have landed»
+is the exception to running again: look the document up in Contalink first.
+Any other non-zero is a local
 failure, not the provider's.
 
 ## Your tools

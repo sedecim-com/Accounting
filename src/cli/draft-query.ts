@@ -1,6 +1,7 @@
 import { Decimal } from 'decimal.js';
 import { deriveDraftAmount, type DraftRow } from '../ai/draft-service.js';
-import { printable, usageError } from './kernel/index.js';
+import { printable } from '../utils/printable-text.js';
+import { usageError } from './kernel/index.js';
 
 // ============================================================
 // The expression of `draft approve --query` (#1456): conditions that all have

@@ -56,6 +56,7 @@ import { LANGUAGES, setLanguage as pinPrintedLanguage, t } from '../i18n/index.j
 import { languageInEffectLine, languageName, otherLanguageOffer, rungPhrase, shownPath } from './lang-line.js';
 import { sessionLanguage } from '../ai/session-language.js';
 import { AppError } from '../utils/errors.js';
+import { printable, printableJson, terminalLines, terminalText } from '../utils/printable-text.js';
 import {
   createSession,
   latestSession,
@@ -133,7 +134,7 @@ import { registerCompactCommand } from './compact-command.js';
 import { registerApprovalsCommand } from './approvals-command.js';
 import { registerUsageCommand } from './usage-command.js';
 import { registerStatusCommand } from './status-command.js';
-import { approveProfileLines, credentialErrorHint, providerLines, switchProvider } from './provider-readiness.js';
+import { approveProfileLines, credentialErrorHint, hostNote, providerLines, switchProvider } from './provider-readiness.js';
 import { registerJobsCommand } from './jobs-command.js';
 import { registerSkillsCommand } from './skills-command.js';
 import { registerWebhooksCommand } from './webhooks-command.js';
@@ -443,7 +444,7 @@ export function reportError(err: unknown, exitCode: number = exitCodeFor(err)): 
     // `message` is English when it was written by key, and `localized()` renders
     // that key in the active language. One born from prose returns its message
     // unchanged, so for those this branch prints exactly what it printed before.
-    const mensaje = errorText(err);
+    const mensaje = terminalLines(errorText(err));
     console.error(ce.red(`\n${mensaje}`));
     // El redactor de remedios existía y solo lo veía el arranque desnudo
     // (renderBrokenFlow): cualquier otra hoja escupía «role postgres does
@@ -601,10 +602,10 @@ export function makeAskUser(rl: () => readline.Interface | undefined): AskUserFn
     const run = async (): Promise<string | null> => {
       const iface = rl();
       if (!iface) return null;
-      stdout.write('\n' + c.bold(t('root.ask.heading')) + `\n${prompt.question}\n`);
-      if (prompt.context) console.log(c.dim(prompt.context));
+      stdout.write('\n' + c.bold(t('root.ask.heading')) + `\n${terminalLines(prompt.question)}\n`);
+      if (prompt.context) console.log(c.dim(terminalLines(prompt.context)));
       if (prompt.options?.length) {
-        prompt.options.forEach((o, i) => console.log(`  ${i + 1}) ${o}`));
+        prompt.options.forEach((o, i) => console.log(`  ${i + 1}) ${terminalText(o)}`));
       }
       console.log(c.dim(`  ${t('root.ask.hint')}`));
       // EL MISMO CRITERIO QUE LA COLA, porque es la misma escritura: lo que
@@ -1422,7 +1423,7 @@ askCommand
       const callbacks = makeCallbacks();
       const { session, ctx } = await buildSession(opts.entity, opts.provider, opts.model, callbacks);
       callbacks.onUsage = (usage) => recordUsageInBackground(ctx, null, usage);
-      stderr.write(ce.dim(`[${ctx.entityName} · ${session.label}]\n\n`));
+      stderr.write(ce.dim(`[${ctx.entityName} · ${session.label}${hostNote(opts.provider)}]\n\n`));
       await session.runTurn(questionParts.join(' '));
       stdout.write('\n');
       await shutdown(0);
@@ -1560,13 +1561,13 @@ chatCommand
           version: CLI_VERSION,
           entityName: ctx.entityName,
           taxId: ctx.taxId,
-          providerLabel: session.label,
+          providerLabel: `${session.label}${hostNote(opts.provider)}`,
           language: sessionLanguage(ctx),
           pending: await fetchPendingCounts(ctx.entityId),
         };
         for (const line of renderBanner(info, stdout.columns || 80, c)) console.log(line);
       } else {
-        console.log(c.bold('\nmnemosine') + c.dim(` · ${ctx.entityName} (${ctx.taxId}) · ${ctx.currency} · ${session.label}`));
+        console.log(c.bold('\nmnemosine') + c.dim(` · ${ctx.entityName} (${ctx.taxId}) · ${ctx.currency} · ${session.label}${hostNote(opts.provider)}`));
       }
       console.log(c.dim(`${t('root.chat.commands')}\n`));
 
@@ -1844,7 +1845,7 @@ draftsCommand
       if (drafts.length === 0) {
         console.log(opts.status ? t('root.drafts.none_with_status', { status: opts.status }) : t('root.drafts.none'));
       } else {
-        for (const d of drafts) {
+        for (const d of printable(drafts)) {
           const tag = d.status === 'pending_review' ? '⏳' : d.status === 'approved' ? '✔' : '✘';
           console.log(
             `${tag} ${c.bold(d.payload.entry_date)}  ${d.payload.description}  ` +
@@ -1969,7 +1970,7 @@ async function editDraftPayload(
   };
   let sinEntender = 0;
   for (;;) {
-    console.log(c.dim(`  ${t('root.review.card.description')} ${edited.description}`));
+    console.log(c.dim(`  ${t('root.review.card.description')} ${terminalText(edited.description)}`));
     edited.lines.forEach((l, i) => console.log(c.dim(`  ${i + 1}) ${editorLine(l)}`)));
 
     const raw = await preguntar(
@@ -1980,7 +1981,7 @@ async function editDraftPayload(
     if (resp === '') return { abort: false, payload: edited };
 
     if (DESC_WORDS.includes(resp)) {
-      const nueva = await preguntar(c.cyan(`${t('root.review.editor.new_description', { current: edited.description })} > `));
+      const nueva = await preguntar(c.cyan(`${t('root.review.editor.new_description', { current: terminalText(edited.description) })} > `));
       if (nueva === null) return { abort: true };
       if (nueva.trim() !== '') edited.description = nueva.trim();
       sinEntender = 0;
@@ -2052,7 +2053,7 @@ async function offerToSeedPrecedent(
 ): Promise<boolean> {
   const propuesta = rejectionPrecedent(draft, reason);
   console.log(c.dim(`  ${t('root.review.seed.offer')}`));
-  console.log(c.dim(`    ${t('root.review.seed.when', { rule: propuesta.rule })}`));
+  console.log(c.dim(`    ${t('root.review.seed.when', { rule: terminalText(propuesta.rule) })}`));
   console.log(c.dim(`    ${t('root.review.seed.then', { criterion: propuesta.criterion })}`));
   const veredicto = await confirmarConReintento(preguntar, c.cyan(yesNoPrompt(`  ${t('root.review.seed.ask')}`)));
   if (!veredicto.si) {
@@ -2208,7 +2209,7 @@ review.action(async (opts: { entity?: string; user?: string; yes?: boolean; idem
           } catch (err) {
             if (err instanceof DraftValidationError) {
               console.log(ce.red(t('root.review.invalid')));
-              for (const e of err.errors) console.log(ce.red(`  - ${e}`));
+              for (const e of err.errors) console.log(ce.red(`  - ${terminalLines(e)}`));
               console.log(c.dim(t('root.review.invalid_stays')));
             } else {
               reportError(err);
@@ -2422,7 +2423,7 @@ ingest.action(async (files: string[], opts: {
       console.log(
         c.bold('\nmnemosine ingest') +
           c.dim(
-            ` · ${ctx.entityName} · ${t('root.ingest.files', { count: files.length })} · ${session?.label ?? t('root.ingest.no_provider')} · ` +
+            ` · ${ctx.entityName} · ${t('root.ingest.files', { count: files.length })} · ${session ? `${session.label}${hostNote(opts.provider)}` : t('root.ingest.no_provider')} · ` +
               (thresholds.autoPost
                 ? t('root.ingest.auto_post', { minConfidence: thresholds.minConfidence, maxAmount: thresholds.maxAmount })
                 : t('root.ingest.no_auto_post'))
@@ -2458,7 +2459,7 @@ ingest.action(async (files: string[], opts: {
           fila.id = corridaId;
           return ingestCfdiFiles({
             ctx, reviewer, files, thresholds, session, capture, retry: opts.retry === true,
-            onProgress: (msg) => stderr.write(ce.dim(`\n── ${msg}\n`)),
+            onProgress: (msg) => stderr.write(ce.dim(`\n── ${terminalText(msg)}\n`)),
           });
         },
         // Si la corrida reventó (`resultado` null) NO se inventan counts: se
@@ -2502,7 +2503,7 @@ ingest.action(async (files: string[], opts: {
         duplicate: '↩', invalid: '✘', error: '✘',
       };
       console.log('');
-      for (const r of report.results) {
+      for (const r of printable(report.results)) {
         console.log(
           `${icon[r.status] ?? '·'} ${r.file}  ${c.dim(`${r.status}${r.entryNumber ? ` → ${r.entryNumber}` : ''}${r.detail ? ` · ${r.detail}` : ''}`)}`
         );
@@ -2781,9 +2782,9 @@ onboard.action(async (opts: {
 function renderExternalOp(op: ExternalOpRow, index: number, total: number): void {
   console.log(c.bold(`\n─── ${t('root.outbox.card.title', { index: index + 1, total })} ───`));
   console.log(`${c.dim(t('root.outbox.card.target'))} ${op.provider}   ${c.dim(t('root.outbox.card.operation'))} ${op.operation}`);
-  console.log(`${c.dim(t('root.outbox.card.reasoning'))} ${c.dim(op.ai_reasoning)}`);
+  console.log(`${c.dim(t('root.outbox.card.reasoning'))} ${c.dim(terminalLines(op.ai_reasoning))}`);
   console.log(`${c.dim(t('root.outbox.card.payload'))}`);
-  console.log(JSON.stringify(op.payload, null, 2).split('\n').map((l) => '  ' + l).join('\n'));
+  console.log(printableJson(JSON.stringify(op.payload, null, 2)).split('\n').map((l) => '  ' + l).join('\n'));
   console.log(c.dim(`id: ${op.id}`));
 }
 
@@ -3105,9 +3106,9 @@ function splitNotice(old: string, first: string, second: string): string {
 
 function renderQuestion(q: QuestionRow, index: number, total: number, zone: string): void {
   console.log(c.bold(`\n─── ${t('root.question.card.title', { index: index + 1, total })} ───`) + c.dim(`  (${q.created_at instanceof Date ? calendarDateIn(zone, q.created_at) : q.created_at})`));
-  console.log(q.question);
-  if (q.context) console.log(c.dim(q.context));
-  if (q.options?.length) q.options.forEach((o, i) => console.log(`  ${i + 1}) ${o}`));
+  console.log(terminalLines(q.question));
+  if (q.context) console.log(c.dim(terminalLines(q.context)));
+  if (q.options?.length) q.options.forEach((o, i) => console.log(`  ${i + 1}) ${terminalText(o)}`));
   console.log(c.dim(`id: ${q.id}`));
 }
 
