@@ -25,6 +25,8 @@ const CALL_SITES: Record<string, readonly string[]> = {
   'src/services/ap/form-1099-nec.ts': ['src/services/ap/form-1099-nec.ts'],
   'src/services/assets/asset-class-create.ts': ['src/services/assets/lisr-max-rates.ts'],
   'src/services/assets/asset-service.ts': ['src/services/assets/asset-service.ts'],
+  // MNE-001-1305: the rates a sale line may state, by the keys of the two files that spell them.
+  'src/services/ar/sale-line-vat.ts': ['src/services/fiscal/asset-sales.ts', 'src/services/jurisdiction/border-region.ts'],
   'src/services/fiscal/asset-sales.ts': ['src/services/fiscal/asset-sales.ts'],
   'src/services/fiscal/deduction-control.ts': ['src/services/fiscal/deduction-control.ts'],
   'src/services/fiscal/provisional-income-tax-inputs.ts': ['src/services/fiscal/provisional-income-tax-inputs.ts'],

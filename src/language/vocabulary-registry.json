@@ -341,6 +341,14 @@
     },
     {
       "class": "column",
+      "where": "invoice_lines.tipo_factor",
+      "es": "tipo_factor",
+      "en": null,
+      "keptBecause": "authority-field",
+      "why": "The same `TipoFactor` attribute of CFDI 4.0 as `bill_lines.tipo_factor`, on the sale side (migration 423, MNE-001-1305): one name for the regime a line states, whichever side of the books it is on."
+    },
+    {
+      "class": "column",
       "where": "legal_entities.curp",
       "es": "curp",
       "en": null,
@@ -1313,6 +1321,30 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "FALTANTE ACEPTADA Y VERIFICADA. Tercer valor del mismo CHECK. El registro ya anota `manual` en tres sitios (reconciliation_match_groups.origen, exchange_rates.source, prepaid_expenses.origin) con la razón identical-in-both y con el argumento explícito de «que el tramo que reescriba esta lista no lo traduzca por simetría con su vecino»; ese mismo argumento aplica aquí y este sitio había quedado fuera."
+    },
+    {
+      "class": "check-value",
+      "where": "invoice_lines.tipo_factor",
+      "es": "tasa",
+      "en": null,
+      "keptBecause": "authority-field",
+      "why": "Kept: the same value of c_TipoFactor as `bill_lines.tipo_factor`. The rate, 0 included, goes in `tax_rate`, and the income CFDI writes both."
+    },
+    {
+      "class": "check-value",
+      "where": "invoice_lines.tipo_factor",
+      "es": "exento",
+      "en": null,
+      "keptBecause": "authority-field",
+      "why": "Kept: the same value of c_TipoFactor as `bill_lines.tipo_factor`. It is what tells an exempt sale from one at 0 %, which carry the same zero and count apart in the proportion of LIVA art. 5o. fr. V."
+    },
+    {
+      "class": "check-value",
+      "where": "invoice_lines.tipo_factor",
+      "es": "no_objeto",
+      "en": null,
+      "keptBecause": "authority-field",
+      "why": "Kept: the SAT's own words for an act outside the object of VAT (ObjetoImp 01 of CFDI 4.0), as `bill_lines.tipo_factor` and `customer_payments.advance_factor_type` store it."
     },
     {
       "class": "check-value",

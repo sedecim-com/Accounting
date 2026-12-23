@@ -2,6 +2,7 @@ import { query } from '../../../database/connection.js';
 import { NotFoundError, ValidationError } from '../../../utils/errors.js';
 import type { Queryable } from '../../../utils/sequence.js';
 import { assertSatTaxpayer } from '../../jurisdiction/jurisdiction.js';
+import { factorOfSaleLine } from '../../fiscal/vat-regime.js';
 import { buildValidatedIncomeCfdi, type IncomeCfdiInput } from './income-cfdi.js';
 
 // ============================================================
@@ -60,9 +61,9 @@ export async function loadIncomeCfdiInput(
 
   const lines = await db.query<{
     line_number: number; description: string | null; quantity: string; unit_price: string;
-    tax_code: string | null; tax_rate: string | null; cfdi_product_code: string | null; cfdi_unit_code: string | null;
+    tipo_factor: string | null; tax_code: string | null; tax_rate: string | null; cfdi_product_code: string | null; cfdi_unit_code: string | null;
   }>(
-    `SELECT il.line_number, il.description, il.quantity::text, il.unit_price::text, il.tax_code,
+    `SELECT il.line_number, il.description, il.quantity::text, il.unit_price::text, il.tipo_factor, il.tax_code,
             il.tax_rate::text, il.cfdi_product_code, il.cfdi_unit_code
        FROM invoice_lines il
       WHERE il.invoice_id = $1
@@ -86,7 +87,8 @@ export async function loadIncomeCfdiInput(
       description: l.description,
       quantity: l.quantity,
       unitPrice: l.unit_price,
-      taxCode: l.tax_code,
+      // The regime the line states; one written before the column that typed a rate, 0 included, keeps it.
+      factor: factorOfSaleLine(l) ?? (l.tax_rate === null ? null : 'tasa'),
       taxRate: l.tax_rate,
       productCode: l.cfdi_product_code,
       unitCode: l.cfdi_unit_code,

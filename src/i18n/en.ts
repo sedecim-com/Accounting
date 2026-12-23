@@ -3639,6 +3639,16 @@ export const EN = {
   'error.VALIDATION_ERROR.invoice_payment.not_read.notes':
     'this route does not read notes and a receipt keeps none, leave it out',
   /** #1511 · the VAT regime a bill line states. */
+  'error.VALIDATION_ERROR.invoice.vat_missing':
+    'Line {line} does not say its VAT, and a zero does not tell a sale at 0 % from an exempt one or one not subject to the tax. Add one of these to the line: {allowed}, vat=exento (exempt: LIVA arts. 9, 15 and 20) or vat=no_objeto (not subject: LIVA art. 4-A). In the API it is the field `vat_regime`. Nothing was written.',
+  'error.VALIDATION_ERROR.invoice.vat_rate_not_in_force':
+    'Line {line}: {value} is not a VAT rate in force on {date} (it is typed in percent, 16 for 16 %). This entity can use {allowed} that day; for a sale with no VAT, vat=exento or vat=no_objeto. Nothing was written.',
+  'error.VALIDATION_ERROR.invoice.vat_border_rate':
+    'Line {line}: 8 % is the VAT of the border-region decrees, and on {date} this entity cannot use it: {why, select, undeclared {it has not declared its border region} none {it declared that it is in no border region} starts_later {it declared its border region only from {from}} other {no decree in force that day grants it}}. It can use {allowed}.{why, select, not_in_force {} other { If its establishment is in the region and it filed the aviso, declare it with `mnemosine entity edit <entity> --border-region <northern|southern> --border-region-from <date> --border-region-evidence <aviso>`.}} Nothing was written.',
+  'error.VALIDATION_ERROR.invoice.vat_contradicted':
+    'Line {line} says two things of its VAT: vat={regime} and {other}. Leave the one that is right. Nothing was written.',
+  'error.VALIDATION_ERROR.invoice.vat_regime_not_mexican':
+    'Line {line} states a Mexican VAT regime (vat=), and this entity does not keep Mexican books. Take it out of the line. Nothing was written.',
   'error.VALIDATION_ERROR.bill.vat_regime_unknown': 'Line {line}: "{value}" is not a VAT regime. Use one of {allowed}.',
   'error.VALIDATION_ERROR.bill.vat_regime_tax_mismatch':
     'Line {line} states VAT at {regime} %, which is {expected} on its amount, and carries {tax} of tax.',
@@ -10558,7 +10568,7 @@ WHAT IS RECORDED
   'ar.invoice.show.lines': 'Lines',
   'ar.invoice.show.cash_applied': 'Cash applied',
   'ar.invoice.create.customer_archived': '{number} is archived. Restore it with `{command}` before billing it.',
-  'ar.invoice.create.lines_missing': 'An invoice needs at least one line: pass --line "account=<code>;qty=<n>;price=<amount>;tax-rate=<%>" (repeatable) or --from-file <path>.',
+  'ar.invoice.create.lines_missing': 'An invoice needs at least one line: pass --line "account=<code>;qty=<n>;price=<amount>;tax-rate=<%>" (repeatable; vat=0, vat=exento or vat=no_objeto in place of tax-rate= when the sale carries no VAT) or --from-file <path>.',
   'ar.invoice.create.terms_unreadable': 'Cannot derive a due date from this customer\'s terms ("{terms}"). Pass --due-date <YYYY-MM-DD>.',
   'ar.invoice.create.not_revenue': 'Note: {code} {name} has type "{type}", not revenue.',
   'ar.invoice.create.drafted': '{number} drafted for {customer}',
@@ -13920,7 +13930,7 @@ WHAT IS RECORDED
   'help.invoice.create.option.customer': 'customer number, name or id',
   'help.invoice.create.option.line':
     'a line: "account=4100;qty=2;price=1500;tax-rate=16;description=…". tax-rate= is a RATE in % (16 means 16%), ' +
-    'not an amount. See the key list below',
+    'not an amount. On Mexican books a line with no rate says vat=0, vat=exento or vat=no_objeto. See the key list below',
   'help.invoice.create.option.from_file': 'JSON array of lines instead of repeated --line',
   'help.invoice.create.option.date': 'invoice date (YYYY-MM-DD); defaults to today',
   'help.invoice.create.option.due_date': "due date; defaults to the customer's payment terms",

@@ -170,7 +170,7 @@ beforeAll(async () => {
   janPartial = await build(late, 2027, 1);
   const broken = await sale(g, '2026-12-03', '1000', '16');
   // The line now says exempt and still carries its 160 of IVA.
-  await query(`UPDATE invoice_lines SET tax_code = 'exento' WHERE invoice_id = $1`, [broken]);
+  await query(`UPDATE invoice_lines SET tax_code = 'exento', tipo_factor = NULL WHERE invoice_id = $1`, [broken]);
   janBroken = await build(late, 2027, 1);
 }, 300_000);
 

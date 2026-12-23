@@ -45,6 +45,11 @@ let invoiceEntryId: string;
 beforeAll(async () => {
   f = await crearInquilino('MNE-001-060 papel de trabajo');
   await seedPolicies({ tenantId: f.tenantId });
+  // The 8 % sales below need the region declared (MNE-001-1305).
+  await query(
+    `UPDATE legal_entities SET border_region = 'northern', border_region_from = '2026-01-01', border_region_evidence = 'aviso' WHERE id = $1`,
+    [f.entityId]
+  );
   const customerId = uuidv4();
   await query(
     `INSERT INTO customers (id, entity_id, customer_number, company_name, currency_code, created_by)
@@ -478,7 +483,7 @@ describe('the command', () => {
   it('a blocked IVA carries no result and also exits 4', async () => {
     const customer = await customerOf(f, 'C-060X');
     const bare = await saleIn(f, customer, 'PUE', [['1000', '16']], '2026-09-05');
-    await query(`UPDATE invoice_lines SET tax_amount = 0, tax_rate = NULL WHERE invoice_id = $1`, [bare]);
+    await query(`UPDATE invoice_lines SET tax_amount = 0, tax_rate = NULL, tipo_factor = NULL WHERE invoice_id = $1`, [bare]);
     const paper = await generateFilingWorkpaper({ tenantId: f.tenantId, entityId: f.entityId, year: 2026, month: 9, forms: ['iva'] });
     expect(paper.sections[0]).toMatchObject({ resultCents: null, resultWhole: null, lines: [], blockedBy: ['DIOT-IVA-CABECERA'] });
     const r = await run(['--period', '2026-09', '--form', 'iva']);

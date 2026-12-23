@@ -3235,6 +3235,16 @@ export const ES: Record<keyof typeof EN, string> = {
     'esta ruta no lee {field}, mándalo como {read}',
   'error.VALIDATION_ERROR.invoice_payment.not_read.notes':
     'esta ruta no lee notes y un cobro no guarda notas, quítalo del cuerpo',
+  'error.VALIDATION_ERROR.invoice.vat_missing':
+    'El renglón {line} no dice su IVA, y un cero no distingue una venta al 0 % de una exenta ni de una no objeto del impuesto. Agrega al renglón una de estas respuestas: {allowed}, vat=exento (exento: LIVA arts. 9o., 15 y 20) o vat=no_objeto (no objeto: LIVA art. 4o.-A). En la API es el campo `vat_regime`. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.vat_rate_not_in_force':
+    'Renglón {line}: {value} no es una tasa de IVA vigente el {date} (se escribe en por ciento, 16 para el 16 %). Ese día esta entidad puede usar {allowed}; en una venta que no lleva IVA, vat=exento o vat=no_objeto. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.vat_border_rate':
+    'Renglón {line}: el 8 % es el IVA de los decretos de la región fronteriza, y el {date} esta entidad no puede usarlo: {why, select, undeclared {no ha declarado su región fronteriza} none {declaró que no está en ninguna región fronteriza} starts_later {declaró su región fronteriza sólo desde el {from}} other {ningún decreto vigente ese día lo concede}}. Puede usar {allowed}.{why, select, not_in_force {} other { Si su establecimiento está en la región y presentó el aviso, decláralo con `mnemosine entity edit <entidad> --border-region <northern|southern> --border-region-from <fecha> --border-region-evidence <aviso>`.}} No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.vat_contradicted':
+    'El renglón {line} dice dos cosas de su IVA: vat={regime} y {other}. Deja la correcta. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.vat_regime_not_mexican':
+    'El renglón {line} declara un régimen de IVA mexicano (vat=) y esta entidad no lleva libros mexicanos. Quítalo del renglón. No se escribió nada.',
   'error.VALIDATION_ERROR.bill.vat_regime_unknown': 'Renglón {line}: "{value}" no es un régimen de IVA. Usa uno de {allowed}.',
   'error.VALIDATION_ERROR.bill.vat_regime_tax_mismatch':
     'El renglón {line} declara IVA al {regime} %, que son {expected} sobre su importe, y trae {tax} de impuesto.',
@@ -9437,7 +9447,7 @@ QUÉ QUEDA REGISTRADO
   'ar.invoice.show.lines': 'Líneas',
   'ar.invoice.show.cash_applied': 'Cobros aplicados',
   'ar.invoice.create.customer_archived': '{number} está archivado. Restáuralo con `{command}` antes de facturarle.',
-  'ar.invoice.create.lines_missing': 'Una factura necesita al menos una línea: pasa --line "account=<código>;qty=<n>;price=<importe>;tax-rate=<%>" (repetible) o --from-file <ruta>.',
+  'ar.invoice.create.lines_missing': 'Una factura necesita al menos una línea: pasa --line "account=<código>;qty=<n>;price=<importe>;tax-rate=<%>" (repetible; vat=0, vat=exento o vat=no_objeto en lugar de tax-rate= si la venta no lleva IVA) o --from-file <ruta>.',
   'ar.invoice.create.terms_unreadable': 'No se puede calcular un vencimiento con las condiciones de este cliente ("{terms}"). Pasa --due-date <AAAA-MM-DD>.',
   'ar.invoice.create.not_revenue': 'Nota: {code} {name} es de tipo "{type}", no de ingresos.',
   'ar.invoice.create.drafted': '{number} quedó en borrador para {customer}',
@@ -12677,7 +12687,8 @@ QUÉ QUEDA REGISTRADO
   'help.invoice.create.option.customer': 'número, nombre o id del cliente',
   'help.invoice.create.option.line':
     'una línea: "account=4100;qty=2;price=1500;tax-rate=16;description=…". tax-rate= es una TASA en % ' +
-    '(16 quiere decir 16%), no un importe. La lista de claves está abajo',
+    '(16 quiere decir 16%), no un importe. En libros mexicanos, una línea sin tasa dice vat=0, vat=exento o vat=no_objeto. ' +
+    'La lista de claves está abajo',
   'help.invoice.create.option.from_file': 'arreglo JSON de líneas en vez de repetir --line',
   'help.invoice.create.option.date': 'fecha de la factura (AAAA-MM-DD); por omisión, hoy',
   'help.invoice.create.option.due_date':

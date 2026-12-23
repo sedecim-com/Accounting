@@ -151,7 +151,7 @@ function isHumanTable(opts: CommonOpts): boolean {
  */
 const INVOICE_LINE_GRAMMAR: LineGrammar = {
   known: [
-    'account', 'qty', 'quantity', 'price', 'unit-price', 'tax-rate', 'tax', 'tax-code',
+    'account', 'qty', 'quantity', 'price', 'unit-price', 'vat', 'tax-rate', 'tax', 'tax-code',
     'description', 'cost-center', 'project', 'item', 'lot',
   ],
   sameField: [['qty', 'quantity'], ['price', 'unit-price']],
@@ -164,7 +164,8 @@ const invoiceLineKeysHelp = (): string => lineKeysHelp([
   ['quantity', 'same as qty'],
   ['price', 'unit price before tax (required)'],
   ['unit-price', 'same as price'],
-  ['tax-rate', 'IVA RATE in percent: 16 means 16% — NOT an amount'],
+  ['vat', 'VAT of the line: 16, 8 (border region), 0, exento or no_objeto; required on Mexican books unless tax-rate says the rate'],
+  ['tax-rate', 'IVA RATE in percent: 16 means 16% — NOT an amount; one in force on the invoice date'],
   ['tax', `deprecated (warns; retired in ${LEGACY_LINE_FORMS_RETIRE_IN}): same as tax-rate`],
   ['tax-code', 'tax code of the line'],
   ['description', "the line's text; defaults to the account name"],
@@ -239,6 +240,7 @@ async function invoiceLinesFrom(
       quantity: fields.qty ?? fields.quantity ?? '1',
       unit_price: fields.price ?? fields['unit-price'],
       tax_rate: tax.tax_rate,
+      vat_regime: fields.vat ?? null,
       tax_code: fields['tax-code'] ?? null,
       cost_center_id: fields['cost-center'] ?? null,
       project_id: fields.project ?? null,
@@ -294,6 +296,9 @@ Examples:
   mnemosine invoice create --customer "Grupo Alameda" --date 2026-07-15 --line "account=4200;qty=1;price=85000.00;tax-rate=16;description=Servicios contables julio"
   # Goods and services on one document, against the customer's purchase order.
   mnemosine invoice create --customer "Grupo Alameda" --po-number OC-2026-118 --line "account=4100;qty=10;price=1250.00;tax-rate=16" --line "account=4200;qty=1;price=32000.00;tax-rate=16"
+  # On Mexican books every line says its VAT. With no rate to give, vat= says why:
+  # vat=0 (taxed at 0%), vat=exento (exempt) or vat=no_objeto (not subject to VAT).
+  mnemosine invoice create --customer "Grupo Alameda" --line "account=4200;price=18000.00;vat=exento;description=Renta de casa habitacion"
 `,
   issue: `
 Examples:
@@ -540,7 +545,8 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
             description: line.description,
             qty: line.quantity,
             unit_price: line.unit_price,
-            tax_rate: line.tax_rate ?? '',
+            // An exempt or not-subject line has no rate: it says its regime there.
+            tax_rate: line.tax_rate ?? line.tipo_factor ?? '',
             line_amount: line.line_amount,
             total: line.total_amount,
           })),
