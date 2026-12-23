@@ -52,6 +52,10 @@ const BACKFILL = '`npm run backfill:straddling-liabilities -- --tenant <id>`';
 
 // [key, params, the Spanish of before, the English source]
 const CASES: readonly Case[] = [
+  // The one site that printed English to everybody (MNE-001-848): its English is the one of before.
+  ['error.PAYROLL_ACCOUNT_MAPPING_MISSING.required_bucket', { bucket: 'cash_payroll' },
+    'Falta en payroll_account_mapping la cuenta de la cubeta: cash_payroll',
+    'Missing payroll_account_mapping for bucket: cash_payroll'],
   ['error.PAYROLL_ACCOUNT_MAPPING_MISSING.subsidy_in_cash', MAPPING,
     'Missing payroll_account_mapping for bucket: isr_payable. La corrida entregó 100.00 de subsidio al empleo en ' +
       'efectivo y la política subsidio_al_empleo_entregado_registro dice registrarlo como cuenta_por_cobrar_fisco.',
@@ -144,8 +148,13 @@ async function thrown(act: () => unknown): Promise<AppError> {
   throw new Error('it did not throw');
 }
 
+const REQUIRED_BUCKETS = ['wages_expense', 'payroll_tax_expense', 'cash_payroll'];
+
+/** A run of a company that has no account for the money it pays from. */
+const runWithoutItsCashAccount = (): Promise<unknown> => cashSubsidyWithoutAccount(REQUIRED_BUCKETS.slice(0, 2));
+
 /** A run whose cash subsidy (100.00) has no account: only the three mandatory buckets are mapped. */
-function cashSubsidyWithoutAccount(): Promise<unknown> {
+function cashSubsidyWithoutAccount(mapped = REQUIRED_BUCKETS): Promise<unknown> {
   const rows = (sql: string): unknown[] => {
     if (/FROM pay_runs pr/.test(sql)) {
       return [{ status: 'approved', journal_entry_id: null, entity_id: 'n-1', pay_date: '2026-01-15', totals_gross: '0.00' }];
@@ -153,7 +162,7 @@ function cashSubsidyWithoutAccount(): Promise<unknown> {
     if (/calculation_details \?/.test(sql)) return []; // not a PTU run (MNE-001-943)
     if (/FROM paychecks/.test(sql)) return [{ isr: '-100.00' }];
     if (!/FROM payroll_account_mapping/.test(sql)) return [];
-    return ['wages_expense', 'payroll_tax_expense', 'cash_payroll'].map((bucket, i) => ({ bucket, account_id: `a-${i}`, code: `60${i}` }));
+    return mapped.map((bucket, i) => ({ bucket, account_id: `a-${i}`, code: `60${i}` }));
   };
   mockTransaction.mockImplementation(async (fn: (c: unknown) => unknown) => fn({ query: async (sql: string) => ({ rows: rows(sql) }) }));
   mockPolicy.mockImplementation(async (_ctx: unknown, key: string) =>
@@ -164,9 +173,10 @@ function cashSubsidyWithoutAccount(): Promise<unknown> {
   return previewPayRunEntry('run-1', 't-1', 'n-1');
 }
 
-describe('the eight gaps are a 500 with their own code, logged where they are thrown', () => {
+describe('the gaps are a 500 with their own code, logged where they are thrown', () => {
   it.each([
-    ['PAYROLL_ACCOUNT_MAPPING_MISSING', 'error.PAYROLL_ACCOUNT_MAPPING_MISSING.subsidy_in_cash', cashSubsidyWithoutAccount],
+    ['PAYROLL_ACCOUNT_MAPPING_MISSING', 'error.PAYROLL_ACCOUNT_MAPPING_MISSING.required_bucket', runWithoutItsCashAccount],
+    ['PAYROLL_ACCOUNT_MAPPING_MISSING', 'error.PAYROLL_ACCOUNT_MAPPING_MISSING.subsidy_in_cash', () => cashSubsidyWithoutAccount()],
     ['TAX_PARAMETER_MISSING', 'error.TAX_PARAMETER_MISSING', () => requiredParameter({}, 'uma_daily', 'MX', 2027)],
     ['TAX_RATES_MISSING', 'error.TAX_RATES_MISSING.block', () => requiredRates({}, 'imss_employee', ['x'], 2027)],
     ['TAX_RATES_MISSING', 'error.TAX_RATES_MISSING.rates',
@@ -238,6 +248,7 @@ describe('a REST client reads the code, and the message in its language', () => 
     const app = express();
     app.use(negotiateLocale);
     app.get('/gap', () => requiredParameter({}, 'uma_daily', 'MX', 2027));
+    app.get('/bucket', (_req, _res, next) => { runWithoutItsCashAccount().catch(next); });
     app.get('/sua', () => {
       throw new SuaMismatchError([{ key: 'payroll.sua.finding.mismatch', params: SUA_OFF }], { findings: [] });
     });
@@ -263,6 +274,7 @@ describe('a REST client reads the code, and the message in its language', () => 
 
   it.each([
     ['/gap', 500, 'TAX_PARAMETER_MISSING', '', caseOf('error.TAX_PARAMETER_MISSING')],
+    ['/bucket', 500, 'PAYROLL_ACCOUNT_MAPPING_MISSING', '', caseOf('error.PAYROLL_ACCOUNT_MAPPING_MISSING.required_bucket')],
     ['/sua', 422, 'VALIDATION_ERROR', 'frame', caseOf('payroll.sua.finding.mismatch')],
   ] as const)('%s: %i %s, es-MX without a header, English when asked', async (path, status, code, frame, c) => {
     const none = await call(path);

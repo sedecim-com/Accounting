@@ -131,7 +131,7 @@ export const E3_2: Criterio[] = [
   {
     paquete: 'E3.2',
     id: 'sat-metadata-cancellation-reaches-invoice',
-    enunciado: 'Una cancelación que entra al censo del SAT marca el espejo y, por el puente de #313, la factura, con UPDATE guardados',
+    enunciado: 'Una cancelación que entra al censo del SAT marca el espejo y, por el puente de #313, la factura, con UPDATE guardados; el ciclo de una entidad la trae pidiendo sólo metadatos, y sin nadie presente es del scheduler; sat download sync corre ese ciclo por cada entidad',
     mutantes: [
       {
         archivo: 'src/services/sat-census/cancellations.ts',
@@ -150,6 +150,30 @@ export const E3_2: Criterio[] = [
         de: 'const marked = await markCensusCancellations(opts.scope, ...span);',
         a: 'const marked = { mirror: 0, invoices: 0 };',
         porque: 'runCensus loads the cancellation into the census and never runs the marks: the mirror and the invoice keep saying current',
+      },
+      {
+        archivo: 'src/services/sat-download/sync.ts',
+        de: 'run.marks = await markCensusCancellations(scope, window.from, window.to);',
+        a: '',
+        porque: 'the sync loads the metadata and never runs the marks: a cancellation the SAT reported stays in the census',
+      },
+      {
+        archivo: 'src/services/sat-download/sync.ts',
+        de: "ctx, { direction, requestType: 'Metadata', ...periodOf(opts.window), askClaim }, opts.sat",
+        a: "ctx, { direction, requestType: 'CFDI', ...periodOf(opts.window), askClaim }, opts.sat",
+        porque: 'the sync asks for XML: a scheduled run spends one of the two requests the SAT allows for life, and no approval names it',
+      },
+      {
+        archivo: 'src/services/sat-download/sync.ts',
+        de: "actor: 'scheduler', unattended: true, operation: SYNC_OPERATION",
+        a: "actor: 'scheduler', unattended: false, operation: SYNC_OPERATION",
+        porque: 'a run with nobody present says a person is there: the gate asks for no approval and the log says it was attended',
+      },
+      {
+        archivo: 'src/cli/sat-sync-command.ts',
+        de: 'const run = await syncEntity(entityScope(x.tenantId, x.entityId), { window, person, sat: io.sat });',
+        a: "const run = { status: 'done' } as SyncResult;",
+        porque: 'the leaf reports every entity as synced and never runs the cycle: the cron exits 0 and no cancellation arrives',
       },
     ],
     evaluar: () => {
@@ -189,9 +213,31 @@ export const E3_2: Criterio[] = [
       if (load < 0 || mark < load) {
         return falla('runCensus no corre las marcas tras cada carga: ingest --kind metadata y sat package download --import dejan la cancelación en el censo');
       }
-      return /await cancelledCfdiFindings\(opts\.scope/.test(run)
-        ? ok('cada carga del censo marca el espejo con un UPDATE guardado y la factura por el puente de #313, y nombra cada documento contabilizado que aún lleva un CFDI cancelado')
-        : falla('runCensus marca y no nombra los documentos contabilizados que aún llevan un CFDI cancelado');
+      if (!/await cancelledCfdiFindings\(opts\.scope/.test(run)) {
+        return falla('runCensus marca y no nombra los documentos contabilizados que aún llevan un CFDI cancelado');
+      }
+      // MNE-001-429: the sync brings the metadata on its own, with nobody present.
+      const cycleFile = 'src/services/sat-download/sync.ts';
+      if (!existe(cycleFile)) return falla('no existe el ciclo que trae los metadatos del SAT');
+      const cycle = codigoDe(cycleFile);
+      const s = cycle.indexOf('export async function syncEntity');
+      const entity = s >= 0 ? cycle.slice(s, cycle.indexOf('\n}\n', s)) : '';
+      const steps = ['await skipReason(', 'await underSyncLock(', 'await collect(', 'await ask(', 'run.marks = await markCensusCancellations(', 'run.findings = await cancelledCfdiFindings(']
+        .map((step) => entity.indexOf(step));
+      if (steps.some((at, n) => at < 0 || (n > 0 && at < steps[n - 1]))) {
+        return falla('el ciclo no hace, en orden, lo que promete: saltar sin aprobación, candado, recoger, pedir, marcar y nombrar los hallazgos');
+      }
+      if (/'CFDI'/.test(cycle) || !/requestDownload\(\s*ctx, \{ direction, requestType: 'Metadata',/.test(cycle)) {
+        return falla('el ciclo pide XML: gasta una de las dos solicitudes de por vida del SAT sin que nadie lo apruebe');
+      }
+      if (!/actor: 'scheduler', unattended: true, operation: SYNC_OPERATION/.test(cycle) || /actor: 'scheduler', unattended: false/.test(cycle)) {
+        return falla('una corrida sin persona no se declara desatendida: la compuerta de la e.firma no pide aprobación');
+      }
+      if (!/pg_try_advisory_xact_lock/.test(cycle)) return falla('dos corridas de la misma entidad pueden pedir la misma ventana');
+      const leaf = 'src/cli/sat-sync-command.ts';
+      return existe(leaf) && /const run = await syncEntity\(entityScope\(x\.tenantId, x\.entityId\), \{ window, person, sat: io\.sat \}\);/.test(codigoDe(leaf))
+        ? ok('cada carga del censo marca el espejo con un UPDATE guardado y la factura por el puente de #313, y nombra cada documento contabilizado que aún lleva un CFDI cancelado; el ciclo de una entidad pide sólo metadatos, bajo candado y como scheduler cuando no hay nadie, y sat download sync lo corre')
+        : falla('sat download sync no corre el ciclo: el cron sale con 0 y ninguna cancelación llega');
     },
   },
 
@@ -523,7 +569,7 @@ export const E3_2: Criterio[] = [
   {
     paquete: 'E3.2',
     id: 'sat-auth-signs-through-withcredential',
-    enunciado: 'La autenticación con el SAT firma con la e.firma sólo dentro de withCredential, con purpose sat_auth, y cada uso deja su fila en la bitácora',
+    enunciado: 'La autenticación con el SAT firma con la e.firma sólo dentro de withCredential, con purpose sat_auth, y cada uso deja su fila en la bitácora; sin nadie presente sólo se abre con la aprobación vigente de una persona, para esa entidad, esa e.firma y esa operación',
     mutantes: [
       {
         archivo: 'src/services/sat-download/authentication.ts',
@@ -545,7 +591,7 @@ export const E3_2: Criterio[] = [
       },
       {
         archivo: 'src/services/fiscal-credentials/service.ts',
-        de: "await logAccess(row, opts, 'success');",
+        de: "await logAccess(row, opts, 'success', { grantId });",
         a: 'void row;',
         porque: 'a successful use of the e.firma leaves no row in the log',
       },
@@ -554,6 +600,60 @@ export const E3_2: Criterio[] = [
         de: "await logAccess(row, opts, 'error',",
         a: 'void (',
         porque: 'a refusal from the SAT leaves no error row in the log',
+      },
+      {
+        archivo: 'src/services/fiscal-credentials/service.ts',
+        de: 'if (live?.credentialId !== row.id) {',
+        a: 'if (false) {',
+        porque: 'the gate stops asking for the approval: any scheduled run opens the e.firma nobody approved',
+      },
+      {
+        archivo: 'src/services/fiscal-credentials/service.ts',
+        de: "const live = opts.purpose === 'sat_auth' && opts.operation",
+        a: 'const live = opts.operation',
+        porque: 'an approval of the metadata sync also opens the e.firma to seal or export it',
+      },
+      {
+        archivo: 'src/services/fiscal-credentials/service.ts',
+        de: "if (accion.value === 'alertar' && !opts.unattended) {",
+        a: "if (accion.value === 'alertar') {",
+        porque: 'with nobody present the alert is read by nobody and the daily cap stops bounding the run',
+      },
+      {
+        archivo: 'src/services/fiscal-credentials/service.ts',
+        de: 'await endGrants(client, entityScope(input.tenantId, input.entityId), {',
+        a: 'void ({',
+        porque: 'storing the same certificate again keeps its row, and the approval given for the earlier e.firma stays live',
+      },
+      {
+        archivo: 'src/services/fiscal-credentials/service.ts',
+        de: "await endGrants(client, entityScope(tenantId, entityId), { by: revokedBy, reason: 'the e.firma was revoked' });",
+        a: '',
+        porque: 'revoking the e.firma leaves its approval standing: storing the same certificate again brings it back to life',
+      },
+      {
+        archivo: 'src/services/fiscal-credentials/unattended-grants.ts',
+        de: 'AND g.expires_at > NOW()',
+        a: '',
+        porque: 'an approval never lapses: a once of last year still opens the e.firma',
+      },
+      {
+        archivo: 'src/services/fiscal-credentials/unattended-grants.ts',
+        de: 'WHERE g.tenant_id = $2 AND g.entity_id = $3`;',
+        a: 'WHERE g.tenant_id = $2 AND $3::uuid IS NOT NULL`;',
+        porque: 'the approval of one entity opens the e.firma of another of the same firm',
+      },
+      {
+        archivo: 'src/services/sat-download/authentication.ts',
+        de: '?.credentialId === row.id;',
+        a: '?.credentialId !== null;',
+        porque: 'the token cache serves a run whose approval was withdrawn: it signs nothing and still enters the SAT',
+      },
+      {
+        archivo: 'src/database/migrations/416_a_person_approves_unattended_efirma_use.sql',
+        de: 'AND OLD.revoked_at IS NULL',
+        a: '',
+        porque: 'the database lets a withdrawal be undone: a withdrawn approval comes back to life with no trace',
       },
     ],
     evaluar: () => {
@@ -579,9 +679,51 @@ export const E3_2: Criterio[] = [
       const svc = codigoDe('src/services/fiscal-credentials/service.ts');
       const j = svc.indexOf('export async function withCredential');
       const body = j >= 0 ? svc.slice(j, svc.indexOf('\nasync function logAccess', j)) : '';
-      return body.includes("await logAccess(row, opts, 'success');") && body.includes("await logAccess(row, opts, 'error',")
-        ? ok('el Autentica se firma sólo dentro de withCredential con purpose sat_auth, y el éxito y el error dejan su fila')
-        : falla('withCredential dejó de escribir la bitácora en el éxito o en el error: un uso de la e.firma queda sin rastro');
+      if (!body.includes("await logAccess(row, opts, 'success', { grantId });") || !body.includes("await logAccess(row, opts, 'error',")) {
+        return falla('withCredential dejó de escribir la bitácora en el éxito o en el error: un uso de la e.firma queda sin rastro');
+      }
+      // MNE-001-429 (#441), nobody present:
+      // The owner's decision on #441 (15 Nov and 12 Dec 2026): the person
+      // decides, once or always, and nothing else opens the credential with
+      // nobody present. The behaviour is measured by
+      // tests/integration/efirma-3-unattended-approval.int.spec.ts; this reads
+      // that each gate is still in its place, before the vault.
+      const gate = body.slice(0, body.indexOf('vault.get('));
+      const asked = /if \(opts\.unattended\) \{\s+const live = opts\.purpose === 'sat_auth' && opts\.operation\s+\? await liveGrant\(entityScope\(row\.tenant_id, row\.entity_id\), opts\.operation\)\s+: null;\s+if \(live\?\.credentialId !== row\.id\) \{\s+return deny\(/;
+      if (!asked.test(gate)) {
+        return falla('withCredential abre la bóveda sin pedir la aprobación vigente de esa e.firma, esa operación y ese propósito');
+      }
+      if (!/if \(accion\.value === 'alertar' && !opts\.unattended\) \{/.test(gate)) {
+        return falla('al tope diario, un uso desatendido pasa con un aviso que nadie está para leer');
+      }
+      const functionOf = (head: string): string => {
+        const at = svc.indexOf(head);
+        return at < 0 ? '' : svc.slice(at, svc.indexOf('\n}\n', at));
+      };
+      if (!/await endGrants\(client, entityScope\(input\.tenantId, input\.entityId\), \{\s+by: input\.consentBy, reason: '[^']+',/.test(functionOf('export async function storeCredential'))) {
+        return falla('guardar de nuevo la e.firma no termina su aprobación: el mismo certificado conserva su renglón y la aprobación vieja revive');
+      }
+      if (!/await endGrants\(client, entityScope\(tenantId, entityId\), \{ by: revokedBy, reason: '[^']+' \}\)/.test(functionOf('export async function revokeCredential'))) {
+        return falla('revocar la e.firma no termina su aprobación');
+      }
+      const grants = codigoDe('src/services/fiscal-credentials/unattended-grants.ts');
+      if (!/g\.revoked_at IS NULL AND g\.expires_at > NOW\(\)\s+AND \(g\.mode = 'once' OR g\.consent_version = \$1\)\s+AND c\.status = 'active' AND c\.valid_to > NOW\(\) AND c\.unattended_access/.test(grants)) {
+        return falla('una aprobación retirada, vencida, de otro texto o de una e.firma que ya no está activa cuenta como vigente');
+      }
+      if (!/WHERE g\.tenant_id = \$2 AND g\.entity_id = \$3`/.test(grants)) {
+        return falla('la aprobación vigente se lee sin el inquilino o la entidad en el SQL: invariante 4');
+      }
+      if (!/if \(!row\.unattended_access \|\| !ctx\.operation\) return false;\s+return \(await liveGrant\(entityScope\(ctx\.tenantId, ctx\.entityId\), ctx\.operation\)\)\?\.credentialId === row\.id;/.test(auth)) {
+        return falla('el token guardado en memoria se sirve a una corrida desatendida sin su aprobación vigente');
+      }
+      const migration = 'src/database/migrations/416_a_person_approves_unattended_efirma_use.sql';
+      if (!existe(migration)) return falla('no existe la tabla de aprobaciones');
+      const sql = sinProsa(crudoDe(migration));
+      return /to_jsonb\(NEW\) - settable = to_jsonb\(OLD\) - settable\s+AND OLD\.revoked_at IS NULL/.test(sql) &&
+        /BEFORE UPDATE OR DELETE ON public\.fiscal_credential_unattended_grants/.test(sql) &&
+        /ENABLE ALWAYS TRIGGER unattended_grants_keep_the_approval/.test(sql)
+        ? ok('el Autentica se firma sólo dentro de withCredential con purpose sat_auth, y el éxito y el error dejan su fila; sin nadie presente la e.firma sólo se abre con una aprobación vigente, que termina con su e.firma y que la base no deja reescribir')
+        : falla('la base deja reescribir, revivir o borrar una aprobación');
     },
   },
   // ---- MNE-001-119 (#312) · the SAT census against the books ----
@@ -643,6 +785,59 @@ export const E3_2: Criterio[] = [
       return /ExitCode\.VALIDATION/.test(cli) && /reconcileCensus\(/.test(cli)
         ? ok('sat download reconcile lista lo que falta traer, contabilizar, cancelar y lo que sobra; el cierre pesa emitido y recibido por la política census_missing_at_close')
         : falla('sat download reconcile no sale con 4 cuando el mes no está completo');
+    },
+  },
+  // ---- MNE-001-969 (#1292) · the production vault on the firm's own machine ----
+  {
+    paquete: 'E3.2',
+    id: 'production-vault-refuses-unsafe-key',
+    enunciado: 'La bóveda del equipo se niega si su llave comparte carpeta con los datos o la puede leer otro usuario, y producción sin backend nunca cae a local-dev',
+    mutantes: [
+      {
+        archivo: 'src/services/vault/key-file.ts',
+        de: 'assertOutsideDataDir(path.dirname(real), opts.dataDir, opts.keyFile);',
+        a: 'void opts.dataDir;',
+        porque: 'the key may live in the vault folder: whoever copies the folder takes the key with it',
+      },
+      {
+        archivo: 'src/services/vault/key-file.ts',
+        de: 'if ((st.mode & 0o077) !== 0) {',
+        a: 'if (false) {',
+        porque: 'a key any user of the machine can read is accepted',
+      },
+      {
+        archivo: 'src/services/vault/index.ts',
+        de: "(process.env.NODE_ENV === 'production' ? '' : 'local-dev')",
+        a: "'local-dev'",
+        porque: 'production with no backend asks for the development vault, which keeps its key beside the data',
+      },
+    ],
+    evaluar: () => {
+      // Decision D-06: the key is outside the data folder or the vault does not
+      // start. That the refusals work is proven by tests/vault and by the
+      // integration spec of MNE-001-969; this keeps them in the path every read
+      // of the key takes.
+      const file = 'src/services/vault/key-file.ts';
+      if (!existe(file)) return falla('no existe key-file.ts: nadie comprueba la llave de la bóveda');
+      const src = codigoDe(file);
+      const i = src.indexOf('export function readKeyFile');
+      const read = i >= 0 ? src.slice(i, src.indexOf('fs.readSync(', i)) : '';
+      if (!read.includes('assertOutsideDataDir(path.dirname(real), opts.dataDir, opts.keyFile);') ||
+          !src.includes('if (within(keyDir, data) || within(data, keyDir)) {')) {
+        return falla('la llave se lee sin comprobar que vive fuera de la carpeta de los datos: una copia de la carpeta se la lleva');
+      }
+      if (!/if \(\(st\.mode & 0o077\) !== 0\) \{\s+throw new VaultKeyError\(\s+'permissions'/.test(read)) {
+        return falla('la llave se lee aunque otros usuarios puedan leerla');
+      }
+      const vault = codigoDe('src/services/vault/local-file.ts');
+      if (!vault.includes('readKeyFile({ keyFile: this.opts.keyFile, dataDir: this.opts.dir })')) {
+        return falla('la bóveda local-file no toma su llave por readKeyFile: se salta las negativas');
+      }
+      const factory = codigoDe('src/services/vault/index.ts');
+      return factory.includes("process.env.VAULT_BACKEND || (process.env.NODE_ENV === 'production' ? '' : 'local-dev')") &&
+        /case '':\s+throw new SecretVaultError\(/.test(factory)
+        ? ok('la llave se comprueba antes de leerse (fuera de la carpeta de los datos y sólo del usuario), y producción sin VAULT_BACKEND se niega')
+        : falla('producción sin VAULT_BACKEND cae a la bóveda de desarrollo, que guarda su llave junto a los datos');
     },
   },
 

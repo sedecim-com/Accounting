@@ -7,6 +7,8 @@ import pg from 'pg';
 import { config } from '../../config/index.js';
 import { ValidationError } from '../../utils/errors.js';
 import { collationOf, createDatabaseSortingAsCi } from '../../database/ci-collation.js';
+import { vaultBackendName } from '../vault/index.js';
+import { VaultKeyError, readKeyFile, type VaultKeyRefusal } from '../vault/key-file.js';
 
 const ejecutar = promisify(execFile);
 
@@ -31,11 +33,14 @@ const ejecutar = promisify(execFile);
 //
 // LO QUE ESTE RESPALDO **NO** CUBRE, dicho aquí y en el manifiesto porque
 // callarlo sería la clase de promesa que esta casa persigue: el material
-// criptográfico vive FUERA de la base — la llave del vault
-// (.mnemosine-vault/vault.key o el gestor de secretos) y ENCRYPTION_KEY. Un
-// volcado restaurado sin ellas deja las cuentas bancarias, las CLABE y las
-// credenciales fiscales como texto cifrado ilegible. El respaldo de esas
-// llaves es del operador, y el manifiesto se lo recuerda cada vez.
+// criptográfico vive FUERA de la base.
+//
+// That material is the vault (its folder and its key file, or the secrets
+// manager) and ENCRYPTION_KEY. Without the vault a restored dump only has the
+// reference of each stored credential; without ENCRYPTION_KEY the bank
+// accounts and CLABEs are unreadable ciphertext. Backing them up is the
+// operator's, so the manifest says it every time and names the vault backend
+// and the key a restore needs (MNE-001-969).
 // ============================================================
 
 /**
@@ -58,6 +63,20 @@ export interface AlcanceDelVolcado {
   inquilinos: number;
 }
 
+/**
+ * The vault a restore needs to open the stored credentials, by name
+ * (MNE-001-969): the one of the environment that took the backup.
+ * SECURITY: the id of the key, which reveals nothing; never vault material.
+ */
+export interface VaultForRestore {
+  /** VAULT_BACKEND in force; null when production names none. */
+  backend: string | null;
+  /** Id of the `local-file` key; null for any other backend, or when the key was refused. */
+  keyId: string | null;
+  /** Why the key file was refused. The books are backed up all the same. */
+  keyRefused?: VaultKeyRefusal;
+}
+
 export interface Manifiesto {
   /** Versión del formato del manifiesto, para que un lector futuro sepa leerlo. */
   formato: 1;
@@ -73,6 +92,8 @@ export interface Manifiesto {
   sha256: string;
   /** Lo que el volcado NO lleva. Se escribe SIEMPRE. */
   noIncluye: string[];
+  /** Absent in the manifests written before MNE-001-969. */
+  vault?: VaultForRestore;
   verificacion?: {
     fecha: string;
     restauro: boolean;
@@ -85,9 +106,10 @@ const NO_INCLUYE = [
   'ESTE VOLCADO NO ESTÁ ACOTADO A NINGÚN INQUILINO: lleva los datos SIN REDACTAR de todos los ' +
     'que haya en la instalación (ver `alcance.inquilinos`). Para el archivo de UN despacho, ' +
     '`mnemosine backup export --tenant <id>`.',
-  'La llave del vault (.mnemosine-vault/vault.key o el gestor de secretos): sin ella, ' +
-    'las credenciales fiscales y los datos bancarios cifrados quedan ilegibles tras restaurar.',
-  'ENCRYPTION_KEY del entorno: misma consecuencia.',
+  'La bóveda: su carpeta cifrada (VAULT_DIR) y su archivo de llave (VAULT_KEY_FILE), o el gestor ' +
+    'de secretos. Sin ella, las credenciales guardadas no se pueden usar tras restaurar; `vault` nombra ' +
+    'el backend y la llave que hacen falta. Copia la carpeta con cada respaldo y guarda la llave aparte.',
+  'ENCRYPTION_KEY del entorno: sin ella, los datos bancarios cifrados quedan ilegibles.',
   'Los archivos XML/PDF que vivan fuera de la base (rutas en cfdi_xml_url / pdf_url).',
   'El archivado continuo (WAL/PITR) del motor: esto es un volcado lógico puntual, ' +
     'no un punto de recuperación arbitrario.',
@@ -246,6 +268,20 @@ function urlConBase(url: string, base: string): string {
   return u.toString();
 }
 
+function vaultForRestore(): VaultForRestore {
+  const backend = vaultBackendName();
+  if (backend !== 'local-file') return { backend: backend || null, keyId: null };
+  try {
+    // A variable that is not set reads as a path that is not absolute.
+    const key = readKeyFile({ keyFile: process.env.VAULT_KEY_FILE ?? '', dataDir: process.env.VAULT_DIR ?? '' });
+    key.wipe();
+    return { backend, keyId: key.keyId };
+  } catch (err) {
+    if (!(err instanceof VaultKeyError)) throw err;
+    return { backend, keyId: null, keyRefused: err.reason };
+  }
+}
+
 async function sha256De(archivo: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const hash = crypto.createHash('sha256');
@@ -354,6 +390,7 @@ export async function crearRespaldo(opts: OpcionesRespaldo): Promise<ResultadoRe
     bytes: fs.statSync(archivo).size,
     sha256: await sha256De(archivo),
     noIncluye: NO_INCLUYE,
+    vault: vaultForRestore(),
   };
   const manifiestoEn = `${archivo}${SUFIJO_MANIFIESTO}`;
   fs.writeFileSync(manifiestoEn, JSON.stringify(manifiesto, null, 2) + '\n');

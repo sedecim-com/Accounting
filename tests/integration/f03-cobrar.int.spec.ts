@@ -542,7 +542,7 @@ describe('receipt apply stays within the receipt\'s own customer', () => {
 
   it('T6 · the party refusal speaks before the currency one', async () => {
     // The row is set to USD by hand: issuing a USD invoice needs a published
-    // rate in `exchange_rates`, a global table other suites read. The locked
+    // rate in `exchange_rates`, a table other suites read. The locked
     // read sees the same row either way.
     const usd = await facturaEmitida('100.00', '16.00', customerB);
     await query(`UPDATE invoices SET currency_code = 'USD' WHERE id = $1 AND entity_id = $2`, [usd.id, f.entityId]);

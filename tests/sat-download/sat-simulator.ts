@@ -118,6 +118,8 @@ function asksForCancelledReceivedXml(op: string, envelope: string): boolean {
     !request.includes('EstadoComprobante="Vigente"');
 }
 
+const attribute = (envelope: string, name: string): string => new RegExp(` ${name}="([^"]*)"`).exec(envelope)?.[1] ?? '';
+
 function answer(action: string, envelope: string, sim: SatSimulator): string {
   const script = sim.script;
   const op = action.slice(action.lastIndexOf('/') + 1);
@@ -128,16 +130,18 @@ function answer(action: string, envelope: string, sim: SatSimulator): string {
     sim.lastRequestId = code === '5000' ? script.request.id ?? randomUUID() : undefined;
     const id = sim.lastRequestId ? ` IdSolicitud="${sim.lastRequestId}"` : '';
     body = `<${op}Response xmlns="${DES}"><${op}Result${id} RfcSolicitante="AAA010101AAA" CodEstatus="${code}" Mensaje="Simulated"/></${op}Response>`;
+    if (sim.lastRequestId) sim.asked.push({ id: sim.lastRequestId, operation: op });
   } else if (op === 'VerificaSolicitudDescarga') {
-    const v = script.verify;
+    const v = { ...script.verify, ...sim.verifyById.get(attribute(envelope, 'IdSolicitud')) };
     body =
       `<${op}Response xmlns="${DES}"><${op}Result CodEstatus="${v.code}" EstadoSolicitud="${v.state}" ` +
       `CodigoEstadoSolicitud="${v.requestCode}" NumeroCFDIs="${v.count}" Mensaje="Simulated">` +
       v.packages.map((p) => `<IdsPaquetes>${p}</IdsPaquetes>`).join('') +
       `</${op}Result></${op}Response>`;
   } else {
+    const zip = sim.zipById.get(attribute(envelope, 'IdPaquete')) ?? script.download.zip;
     header = `<s:Header><h:respuesta CodEstatus="${script.download.code}" Mensaje="Simulated" xmlns:h="${DES}"/></s:Header>`;
-    body = `<RespuestaDescargaMasivaTercerosSalida xmlns="${DES}"><Paquete>${script.download.zip.toString('base64')}</Paquete></RespuestaDescargaMasivaTercerosSalida>`;
+    body = `<RespuestaDescargaMasivaTercerosSalida xmlns="${DES}"><Paquete>${zip.toString('base64')}</Paquete></RespuestaDescargaMasivaTercerosSalida>`;
   }
   return `<s:Envelope ${NS}>${header}<s:Body>${body}</s:Body></s:Envelope>`;
 }
@@ -152,13 +156,22 @@ export interface SatSimulator {
   /** Forces the next answers to be a SOAP fault. */
   failing: boolean;
   script: SatScript;
+  /** The requests the simulated SAT accepted, in order. */
+  asked: { id: string; operation: string }[];
+  /** What one request answers when it is verified, over `script.verify`. */
+  verifyById: Map<string, Partial<SatScript['verify']>>;
+  /** The bytes of one package, over `script.download.zip`. */
+  zipById: Map<string, Buffer>;
   /** The IdSolicitud of the last SolicitaDescarga answer. */
   lastRequestId?: string;
   close(): Promise<void>;
 }
 
 export async function startSatSimulator(): Promise<SatSimulator> {
-  const sim = { requests: [] as string[], actions: [] as string[], failing: false, script: defaultScript() } as SatSimulator;
+  const sim = {
+    requests: [] as string[], actions: [] as string[], failing: false, script: defaultScript(),
+    asked: [] as SatSimulator['asked'], verifyById: new Map(), zipById: new Map(),
+  } as unknown as SatSimulator;
   const server = http.createServer((req, res) => {
     let body = '';
     req.on('data', (c: Buffer) => (body += c.toString('utf8')));

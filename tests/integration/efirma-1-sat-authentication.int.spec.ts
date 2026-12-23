@@ -6,6 +6,8 @@ import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { storeCredential, CredentialAccessDenied } from '../../src/services/fiscal-credentials/service.js';
+import { grant } from '../../src/services/fiscal-credentials/unattended-grants.js';
+import { entityScope } from '../../src/database/scope.js';
 import { setVaultForTesting, type SecretVault } from '../../src/services/vault/index.js';
 import {
   authenticateWithSat,
@@ -41,8 +43,11 @@ async function logRows(): Promise<LogRow[]> {
   return r.rows;
 }
 
-const authenticate = () =>
-  authenticateWithSat({ tenantId: f.tenantId, entityId: f.entityId, actor: ACTOR, unattended: true }, { url: sim.url });
+const authenticate = (unattended = true) =>
+  authenticateWithSat(
+    { tenantId: f.tenantId, entityId: f.entityId, actor: ACTOR, unattended, operation: 'sat_metadata_sync' },
+    { url: sim.url }
+  );
 
 beforeAll(async () => {
   f = await crearInquilino('EFIRMA-1 SAT authentication');
@@ -69,6 +74,11 @@ beforeAll(async () => {
     consentBy: 'owner@efirma-1.test',
   });
   credentialId = stored.id;
+  // An unattended use needs a person's approval (MNE-001-429).
+  await grant(entityScope(f.tenantId, f.entityId), {
+    operation: 'sat_metadata_sync', mode: 'always', typedRfc: FIEL_RFC,
+    approver: { userId: f.userId, email: 'owner@efirma-1.test', verified: false },
+  });
   sim = await startSatSimulator();
 });
 
@@ -110,9 +120,11 @@ describe('EFIRMA-1 · authentication signed with the vault e.firma', () => {
     expect((await logRows()).at(-1)).toMatchObject({ purpose: 'sat_auth', outcome: 'error' });
   });
 
-  it('at the daily cap, efirma_accion_anomalia = alertar lets it through with an alert row', async () => {
+  it('at the daily cap, efirma_accion_anomalia = alertar lets a person through with an alert row, and nobody else', async () => {
     await query(`UPDATE fiscal_credentials SET max_daily_access = 1 WHERE id = $1 AND tenant_id = $2`, [credentialId, f.tenantId]);
-    await authenticate();
+    await expect(authenticate()).rejects.toMatchObject({ reason: 'rate_limit' });
+    expect(sim.requests).toHaveLength(0);
+    await authenticate(false);
     expect(sim.requests).toHaveLength(1);
     expect((await logRows()).slice(-2).map((r) => r.outcome)).toEqual(['denied', 'success']);
   });

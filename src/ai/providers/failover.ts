@@ -73,9 +73,22 @@ const BILLING_RE =
   /insufficient_quota|exceeded your current quota|billing|credit balance|insufficient credit|payment required|plan and billing/i;
 const TIMEOUT_RE = /\btim(ed|e).?out\b|deadline exceeded/i;
 
-// The Anthropic SDK's own «no credential» error, a plain Error raised before
-// any request is sent (node_modules/@anthropic-ai/sdk/client.js:410 in 1.12.0).
+// The Anthropic SDK's own «no credential» error, raised before any request is
+// sent (node_modules/@anthropic-ai/sdk/client.js:429 in 1.23.0).
 const ANTHROPIC_NO_CREDENTIAL_RE = /could not resolve authentication method/i;
+
+/**
+ * True for the Anthropic SDK's CredentialsError: no source gave a credential, or
+ * it refused the profile file or active_config (another user can change it, or it
+ * cannot be read; core/credentials.js:303-312). Readiness answers «missing» to
+ * both. The class is told by name, as every SDK error here, and the text still
+ * counts alone.
+ */
+export function isAnthropicCredentialsError(err: unknown): boolean {
+  const e = err as { name?: unknown; message?: unknown } | null | undefined;
+  const text = typeof err === 'string' ? err : e?.message;
+  return e?.name === 'CredentialsError' || (typeof text === 'string' && ANTHROPIC_NO_CREDENTIAL_RE.test(text));
+}
 
 /**
  * True when the link has no credential to call with, as readiness would say
@@ -93,7 +106,7 @@ function isUnconfigured(err: unknown): boolean {
   }
   // A renewal that failed: the openai SDK wraps it as an OpenAIError with it as its cause.
   if ((err as { cause?: unknown } | null)?.cause instanceof CredentialHelperError) return true;
-  return err instanceof Error && ANTHROPIC_NO_CREDENTIAL_RE.test(err.message);
+  return err instanceof Error && isAnthropicCredentialsError(err);
 }
 
 const TIMEOUT_CODES = new Set(['ETIMEDOUT', 'ESOCKETTIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT']);

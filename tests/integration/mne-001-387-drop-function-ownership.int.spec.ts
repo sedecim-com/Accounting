@@ -46,12 +46,15 @@ const sqlOf = (file: string): string => fs.readFileSync(path.join(MIGRATIONS, fi
 /**
  * Every migration that drops a function, and which one. Each is tried below as
  * mnemosine_owner with the function in other hands, and applied after the
- * script. A new one belongs here once its function exists before 042, or with a
- * bench of its own.
+ * script. A new one belongs here once its function exists before 042, or in LATER.
  */
 const COVERED: Record<string, string> = {
   '042_el_refresco_sale_del_posteo.sql': 'refresh_materialized_views',
   '084_the_rate_is_not_chosen_by_physical_order.sql': 'get_exchange_rate',
+};
+/** The ones that drop what a migration after 042 created: each is tried on the database migrated up to it. */
+const LATER: Record<string, string> = {
+  '418_an_exchange_rate_belongs_to_the_firm_that_recorded_it.sql': 'get_exchange_rate',
 };
 /** One that replaces a function of an earlier migration: the same rule stops it. */
 const REPLACES = { '069_el_predicado_que_se_paga_por_fila.sql': 'app_current_tenant' };
@@ -148,7 +151,7 @@ describe('the census of migrations that drop a function', () => {
     expect(
       drops,
       'a migration that drops a function is not in COVERED: run as mnemosine_owner it fails wherever the function has another owner'
-    ).toEqual(Object.keys(COVERED).sort());
+    ).toEqual([...Object.keys(COVERED), ...Object.keys(LATER)].sort());
   });
 });
 
@@ -163,6 +166,20 @@ describe('a database the administrator migrated and provision-roles.sql provisio
     expect(rows.map((r) => r.owner)).not.toContain(OWNER);
   });
 
+  it('the script leaves the application reading the tax tables and writing its own (MNE-001-655)', async () => {
+    // Only the script has run here, not rls-policies.sql: this is what it grants on its own.
+    const { rows } = await admin.query<{ tbl: string; verbs: string }>(
+      `SELECT t AS tbl, (SELECT string_agg(v, ',' ORDER BY v COLLATE "C")
+                           FROM unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE']) v
+                          WHERE has_table_privilege($1, t, v)) AS verbs
+         FROM unnest(ARRAY['tax_tables','tax_parameters','accounts']) t`,
+      [APP]
+    );
+    expect(Object.fromEntries(rows.map((r) => [r.tbl, r.verbs]))).toEqual({
+      tax_tables: 'SELECT', tax_parameters: 'SELECT', accounts: 'DELETE,INSERT,SELECT,UPDATE',
+    });
+  });
+
   it('with a function in other hands, each DROP and a CREATE OR REPLACE fail with 42501 and leave nothing', async () => {
     for (const fn of Object.keys(await functionOwners())) {
       await admin.query(`ALTER ROUTINE public.${fn} OWNER TO ${STRANGER}`);
@@ -173,6 +190,16 @@ describe('a database the administrator migrated and provision-roles.sql provisio
     }
     expect(await recorded()).toEqual(before);
   });
+
+  it.each(Object.entries(LATER))('%s stops the same way on the database migrated up to it', async (file, fn) => {
+    await provision();
+    for (const f of files.filter((x) => x < file)) fs.copyFileSync(path.join(MIGRATIONS, f), path.join(firstFiles, f));
+    expect(await applyMigrations(owner, { migrationsDir: firstFiles, hardeningPath: null })).toBe(true);
+    await admin.query(`ALTER ROUTINE public.${fn} OWNER TO ${STRANGER}`);
+    const before = await recorded();
+    expect(await codeOf(sqlOf(file))).toEqual({ code: '42501', message: `must be owner of function ${fn}` });
+    expect(await recorded()).toEqual(before);
+  }, 600_000);
 
   it('running the script again repairs it: the owner migrates to the tip, hardening included', async () => {
     await provision();

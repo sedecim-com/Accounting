@@ -895,7 +895,7 @@ describe('postInvoiceEntry · MNE-001-081: a foreign-currency invoice converts a
     // The rate is the one the policy's source published for the invoice
     // date, and it is written back to the invoice for its collection.
     const rateLookup = sqlLog.find((q) => q.sql.includes('FROM exchange_rates'));
-    expect(rateLookup?.params).toEqual(['USD', 'MXN', '2026-08-15', 'dof']);
+    expect(rateLookup?.params).toEqual(['t0000000-0000-0000-0000-000000000001', 'USD', 'MXN', '2026-08-15', 'dof']);
     const link = sqlLog.find((q) => q.sql.startsWith('UPDATE invoices'));
     expect(link?.sql).toContain('exchange_rate = $2');
     expect(link?.sql).toContain('journal_entry_id IS NULL');

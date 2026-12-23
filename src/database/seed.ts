@@ -163,10 +163,10 @@ async function seed() {
 
   // 9. Exchange rates
   await query(
-    `INSERT INTO exchange_rates (id, from_currency, to_currency, rate, effective_date, source, rate_type, created_by)
-     VALUES ($1, 'USD', 'MXN', 17.25, '2026-01-01', 'banco_mexico', 'spot', $2)
+    `INSERT INTO exchange_rates (id, from_currency, to_currency, rate, effective_date, source, rate_type, created_by, tenant_id)
+     VALUES ($1, 'USD', 'MXN', 17.25, '2026-01-01', 'banco_mexico', 'spot', $2, $3)
      ON CONFLICT DO NOTHING`,
-    [uuidv4(), USER_ID]
+    [uuidv4(), USER_ID, TENANT_ID]
   );
 
   // 10. Bank account

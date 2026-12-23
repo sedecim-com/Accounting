@@ -89,6 +89,7 @@ exactly that, and every catalog use of `pull`/`push` was a one-way fetch or send
 | `restore` | `restaurar` | Undo an `archive`, or rehydrate from a backup. Absorbs `reinstate`, `reactivate`, `undelete`. | same as `archive`, plus `backup`, `cfdi` |
 | `grant` **EXT** | `otorgar` | Give a principal a permission or a role. | `role`, `permission`, `user access`, `delegation`, `auditor` |
 | `revoke` **EXT** | `revocar` | Take a permission, role or credential away. Pinned by the repo (`sat cred revoke\|revocar`). | same as `grant`, plus `secret`, `integration`, `token` |
+| `withdraw` **EXT** | `desautorizar` | Take back an approval a person gave, before it lapses. Requires `--reason`. Not `revoke`: `sat cred revoke` destroys the credential itself (MNE-001-429, #441). | `sat unattended` |
 | `enable` **EXT** | `activar` | Turn a **control, rule or feature** on. Distinct from `restore`, which returns a master record to active use. | `rule`, `control`, `webhook`, `integration`, `policy`, `skill`, `anomaly rule`, `daemon` |
 | `disable` **EXT** | `desactivar` | Turn a control, rule or feature off. Always `✗` for the agent (turning off a control is not the agent's decision). | same as `enable` |
 

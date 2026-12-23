@@ -64,7 +64,7 @@ const SITES: readonly Site[] = [
     mockQuery
       .mockRejectedValueOnce(Object.assign(new Error('ambiguous'), { code: 'FX001' }))
       .mockResolvedValueOnce({ rows: [{ source: 'dof' }, { source: 'fix' }] });
-    return refusal(() => rates.verTipo(PAIR, '2026-09-03'), 'FX_AMBIGUOUS_SOURCE', 422);
+    return refusal(() => rates.verTipo('t-1', PAIR, '2026-09-03'), 'FX_AMBIGUOUS_SOURCE', 422);
   }],
   ['a policy this reader does not know', () => {
     mockPolicy.mockResolvedValue({ value: 'bce' });

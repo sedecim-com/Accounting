@@ -7,15 +7,14 @@ import { AccountingError, ConflictError, ValidationError } from '../../utils/err
 // ============================================================
 // EL SERVICIO DE TIPOS DE CAMBIO (R4 · NIF B-15)
 //
-// `exchange_rates` es GLOBAL POR DISEÑO: no tiene tenant_id ni entity_id y
-// vive fuera de RLS, porque el tipo que el DOF publicó un día es un hecho del
-// mundo, no de un inquilino — dos despachos que guarden «el DOF del 3 de
-// septiembre» deben guardar EL MISMO número, y duplicarlo por inquilino
-// invitaría a que difieran. Aquí la entidad NO se acota dentro del SQL como
-// en el resto del sistema; lo que se acota es la ESCRITURA, por permisos:
-// `fijarTipo` exige un usuario resuelto (created_by NOT NULL) y sus comandos
-// declaran riesgo `escritura`/`externo` con agente ✗, así que ningún agente
-// escribe la tabla compartida y todo tipo fijado tiene autor en el rastro.
+// AN EXCHANGE RATE BELONGS TO THE FIRM THAT RECORDED IT, whatever source it
+// names (MNE-001-656, migration 418): there is no official download, so every
+// rate is typed by a person, and each firm reads what it recorded. A row with
+// no tenant is a figure published for the whole installation: a firm reads it
+// when it has not recorded the same figure itself, and never writes it.
+//
+// Every read below starts at `exchange_rates_of(tenant)`, the function of 418
+// that says which rows those are. Nothing reads the table directly.
 //
 // LA POLÍTICA `fuente_tipo_cambio` es el criterio fiscal del despacho (DOF,
 // el del art. 20 CFF | FIX de Banxico | manual) y tiene TRES lectores, no
@@ -130,10 +129,13 @@ export interface FiltrosDeLista {
   fuente?: FuenteDeTipo;
 }
 
-/** Lista los tipos guardados. Lectura global: ver la cabecera del módulo. */
-export async function listarTipos(filtros: FiltrosDeLista = {}): Promise<RenglonTipoDeCambio[]> {
+/** Lists the rates a firm reads: its own and the shared ones. Without a firm, the shared ones. */
+export async function listarTipos(
+  tenantId: string | null,
+  filtros: FiltrosDeLista = {}
+): Promise<RenglonTipoDeCambio[]> {
   const condiciones: string[] = [];
-  const params: unknown[] = [];
+  const params: unknown[] = [tenantId];
   const donde = (sql: string, valor: unknown): void => {
     params.push(valor);
     condiciones.push(sql.replace('?', `$${params.length}`));
@@ -149,7 +151,7 @@ export async function listarTipos(filtros: FiltrosDeLista = {}): Promise<Renglon
   if (filtros.fuente) donde('source = ?', filtros.fuente);
 
   const r = await query<RenglonTipoDeCambio>(
-    `SELECT ${COLUMNAS} FROM exchange_rates
+    `SELECT ${COLUMNAS} FROM exchange_rates_of($1)
      ${condiciones.length ? `WHERE ${condiciones.join(' AND ')}` : ''}
      ORDER BY effective_date DESC, from_currency, to_currency, rate_type, source`,
     params
@@ -184,6 +186,7 @@ export interface TipoResuelto {
  * el orden físico de las filas, que cambia con un VACUUM (T1, #88).
  */
 export async function verTipo(
+  tenantId: string | null,
   par: ParDeMonedas,
   fecha: string,
   rateType: TipoDeTasa = 'spot',
@@ -192,8 +195,8 @@ export async function verTipo(
   let rate: string | null;
   try {
     const resuelto = await query<{ rate: string | null }>(
-      'SELECT get_exchange_rate($1, $2, $3::date, $4, $5)::text AS rate',
-      [par.de, par.a, fecha, rateType, source ?? null]
+      'SELECT get_exchange_rate($1, $2, $3, $4::date, $5, $6)::text AS rate',
+      [tenantId, par.de, par.a, fecha, rateType, source ?? null]
     );
     rate = resuelto.rows[0]?.rate ?? null;
   } catch (e) {
@@ -201,13 +204,13 @@ export async function verTipo(
     // crudo porque el operador necesita SABER cuáles son y qué teclear.
     if ((e as { code?: string }).code !== 'FX001') throw e;
     const published = await query<{ source: string }>(
-      `SELECT DISTINCT source FROM exchange_rates
-        WHERE ((from_currency = $1 AND to_currency = $2) OR (from_currency = $2 AND to_currency = $1))
-          AND rate_type = $3
-          AND effective_date <= $4::date
-          AND (effective_until IS NULL OR effective_until >= $4::date)
+      `SELECT DISTINCT source FROM exchange_rates_of($1)
+        WHERE ((from_currency = $2 AND to_currency = $3) OR (from_currency = $3 AND to_currency = $2))
+          AND rate_type = $4
+          AND effective_date <= $5::date
+          AND (effective_until IS NULL OR effective_until >= $5::date)
         ORDER BY source`,
-      [par.de, par.a, rateType, fecha]
+      [tenantId, par.de, par.a, rateType, fecha]
     );
     const names = published.rows.map((f) => f.source).join(', ');
     throw new AccountingError(
@@ -225,15 +228,15 @@ export async function verTipo(
   // fuentes del mismo día, `show` podía imprimir la tasa de una etiquetada con
   // el nombre de la otra.
   const directo = await query<RenglonTipoDeCambio>(
-    `SELECT ${COLUMNAS} FROM exchange_rates
-     WHERE from_currency = $1 AND to_currency = $2
-       AND effective_date <= $3::date
-       AND (effective_until IS NULL OR effective_until >= $3::date)
-       AND rate_type = $4
-       AND ($5::text IS NULL OR source = $5)
+    `SELECT ${COLUMNAS} FROM exchange_rates_of($1)
+     WHERE from_currency = $2 AND to_currency = $3
+       AND effective_date <= $4::date
+       AND (effective_until IS NULL OR effective_until >= $4::date)
+       AND rate_type = $5
+       AND ($6::text IS NULL OR source = $6)
      ORDER BY effective_date DESC
      LIMIT 1`,
-    [par.de, par.a, fecha, rateType, source ?? null]
+    [tenantId, par.de, par.a, fecha, rateType, source ?? null]
   );
   const renglon = directo.rows[0] ?? null;
   const arrastradoDe =
@@ -249,11 +252,11 @@ export interface EntradaFijar {
   fuente: FuenteDeTipo;
   rateType?: TipoDeTasa;
   hasta?: string;
-  /** Quien fija el tipo; created_by es NOT NULL y es la cota de escritura. */
+  /** Who records the rate: it stays as created_by, and the rate belongs to that user's firm. */
   creadoPor: string;
 }
 
-/** Inserta un tipo. La unicidad (par, fecha, tipo, fuente) viene de la 057. */
+/** Inserta un tipo. One per firm, pair, date, type and source: the key of 418. */
 export async function fijarTipo(entrada: EntradaFijar): Promise<RenglonTipoDeCambio> {
   let tasa: Decimal;
   try {
@@ -276,17 +279,21 @@ export async function fijarTipo(entrada: EntradaFijar): Promise<RenglonTipoDeCam
     const r = await query<RenglonTipoDeCambio>(
       `INSERT INTO exchange_rates
          (id, from_currency, to_currency, rate, effective_date, effective_until,
-          source, rate_type, created_by)
-       VALUES ($1, $2, $3, $4::numeric, $5::date, $6::date, $7, $8, $9)
+          source, rate_type, created_by, tenant_id)
+       SELECT $1, $2, $3, $4::numeric, $5::date, $6::date, $7, $8, u.id, u.tenant_id
+         FROM users u WHERE u.id = $9
        RETURNING ${COLUMNAS}`,
       [
         id, entrada.par.de, entrada.par.a, tasa.toString(), entrada.fecha,
         entrada.hasta ?? null, entrada.fuente, rateType, entrada.creadoPor,
       ]
     );
+    if (r.rows.length === 0) {
+      throw new ValidationError({ key: 'error.FX_RATE_RECORDER_UNKNOWN', params: { user: entrada.creadoPor } });
+    }
     return r.rows[0];
   } catch (err) {
-    // unique_violation de la 057: la fila ya existe. Sustituir un tipo NO es
+    // unique_violation de la 418: este despacho ya registró esa fila. Sustituir un tipo NO es
     // volver a fijarlo: `fx rate correct` (fase 3) es el camino con rastro.
     if ((err as { code?: string }).code === '23505') {
       throw new ConflictError({
@@ -340,22 +347,22 @@ export async function tipoParaConversion(
   }
 
   const directo = await query<{ rate: string }>(
-    `SELECT rate::text AS rate FROM exchange_rates
-     WHERE from_currency = $1 AND to_currency = $2
-       AND effective_date = $3::date AND source = $4 AND rate_type = 'spot'
+    `SELECT rate::text AS rate FROM exchange_rates_of($1)
+     WHERE from_currency = $2 AND to_currency = $3
+       AND effective_date = $4::date AND source = $5 AND rate_type = 'spot'
      LIMIT 1`,
-    [par.de, par.a, fecha, fuente]
+    [tenantId, par.de, par.a, fecha, fuente]
   );
   if (directo.rows.length > 0) {
     return { tasa: directo.rows[0].rate, fuente, politica: politica.value, invertida: false };
   }
 
   const inverso = await query<{ inverse_rate: string }>(
-    `SELECT inverse_rate::text AS inverse_rate FROM exchange_rates
-     WHERE from_currency = $2 AND to_currency = $1
-       AND effective_date = $3::date AND source = $4 AND rate_type = 'spot'
+    `SELECT inverse_rate::text AS inverse_rate FROM exchange_rates_of($1)
+     WHERE from_currency = $3 AND to_currency = $2
+       AND effective_date = $4::date AND source = $5 AND rate_type = 'spot'
      LIMIT 1`,
-    [par.de, par.a, fecha, fuente]
+    [tenantId, par.de, par.a, fecha, fuente]
   );
   if (inverso.rows.length > 0) {
     return { tasa: inverso.rows[0].inverse_rate, fuente, politica: politica.value, invertida: true };

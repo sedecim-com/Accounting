@@ -112,6 +112,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'No existe la entidad {entity}: sin su moneda funcional no se puede convertir nada.',
   'error.FX_POLITICA_DESCONOCIDA.rate_source':
     'La política fuente_tipo_cambio vale "{value}" y este lector solo entiende {known}. Corrige la política en mnemosine pending.',
+  'error.FX_RATE_RECORDER_UNKNOWN':
+    'No hay un usuario {user} en esta instalación: un tipo de cambio es del despacho de quien lo registra, así que no se registra.',
   'error.FX_RATE_MISSING.policy_source':
     "No hay tipo de cambio {from}→{to} de la fuente '{source}' para {date}. Captúralo con: mnemosine fx rate set {from}/{to} {date} <tasa> --source {source} — o descárgalo con: mnemosine fx rate download. No se toma otra fuente ni otra fecha en silencio: la política fuente_tipo_cambio ({policy}) es un criterio fiscal del despacho, no una preferencia de esta función.",
   'error.TENANT_NO_RESUELTO.close':
@@ -311,6 +313,13 @@ export const ES: Record<keyof typeof EN, string> = {
     'Destino del IVA acreditable desconocido "{value}": uno de {known}, o vacío para volver a mixto.',
   'error.VALIDATION_ERROR.account_iva_credit_destination_not_expense':
     '{code} es {type}: sólo un gasto o un activo al que va un gasto declara dónde se acredita su IVA (LIVA art. 5o. fr. V).',
+  'sat.unattended.error.no_efirma':
+    'Esta entidad no tiene una e.firma activa, así que no hay nada que aprobar. Guárdala con "mnemosine sat cred add".',
+  'sat.unattended.error.forbidden_by_efirma':
+    'Esta e.firma se guardó con --no-unattended, que prohíbe usarla sin nadie presente. Una aprobación no levanta esa prohibición.',
+  'sat.unattended.error.rfc_mismatch': 'Lo que escribiste no es el RFC de la e.firma de esta entidad. No se aprobó nada.',
+  'error.FORBIDDEN.sat_unattended_not_admin':
+    'Sólo un dueño o un administrador con acceso a esta entidad puede aprobar el uso desatendido de su e.firma.',
   'error.FORBIDDEN.account_iva_credit_destination_not_admin':
     'Dónde se acredita el IVA de {code} lo responde el administrador de la entidad: hace falta un usuario con settings:manage en esta entidad.',
   'filing.workpaper.iva.finding_proration_by_destination':
@@ -1451,7 +1460,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.legal_parameter.source_note': 'Fila {row}: source_note debe ser texto: el artículo y el decreto de donde sale la cifra. No se escribió nada.',
   'error.VALIDATION_ERROR.legal_parameter.source': '--source «{value}» no es una URL: da la dirección http(s) del texto oficial de donde salen las cifras (DOF, SAT, IRS, SSA…). No se escribió nada.',
   'error.LEGAL_PARAMETER_OVERLAP':
-    'La fila {row} se traslapa con la ley: {jurisdiction} {key} desde {date} {overlap, select, same_date {ya tiene la cifra {loaded} en esa fecha, y el archivo trae otra} inside {cae dentro de la vigencia que corre desde {from} y que cerró la fila del {until}} other {repite la fecha de la fila {first} del mismo archivo}}. Una cifra de la ley se corrige desde su fuente, no se sobrescribe. No se escribió nada.',
+    'La fila {row} se traslapa con la ley: {jurisdiction} {key} desde {date} {overlap, select, same_date {ya tiene la cifra {loaded} en esa fecha, y el archivo trae otra} inside {cae dentro de la vigencia que corre desde {from} y que cerró la fila del {until}} other {repite la fecha de la fila {first} del mismo archivo}}. Una cifra de la ley se corrige desde su fuente, no se sobrescribe: si la guardada está mal, la corrige quien administra la instalación (docs/RUNBOOK.md, «Corregir una cifra de ley»). No se escribió nada.',
   // ---- end of MNE-001-328 ----
   // ---- MNE-001-729 · I9 by folder, part 6: the messages of src/api/rest; see en.ts ----
   'error.FORBIDDEN.entity_header_repeated': 'x-entity-id viene repetida: la petición actúa sobre una sola entidad',
@@ -1570,6 +1579,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'el archivo declara {file} de {concept} y no hay ningún renglón de pasivo apuntado para {monthStart}..{monthEnd} contra el que cotejarlo: la cifra sale de un solo camino y nadie la confirma',
   'payroll.sua.finding.mismatch':
     '{concept}: el archivo declara {file} y el pasivo apuntado dice {ledger} (diferencia {difference}). Si un periodo cruza el cambio de mes y su pasivo se apuntó antes del reparto por días cotizados, ese renglón lo lleva entero en un solo mes: `npm run backfill:straddling-liabilities -- --tenant <id>` lo reparte',
+  'error.PAYROLL_ACCOUNT_MAPPING_MISSING.required_bucket': 'Falta en payroll_account_mapping la cuenta de la cubeta: {bucket}',
   'error.PAYROLL_ACCOUNT_MAPPING_MISSING.subsidy_in_cash':
     'Missing payroll_account_mapping for bucket: {bucket}. La corrida entregó {amount} de subsidio al empleo en efectivo y la política subsidio_al_empleo_entregado_registro dice registrarlo como {value}.',
   'error.PAYROLL_ACCOUNT_MAPPING_MISSING.wages_payable':
@@ -4692,7 +4702,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.efirma_anomaly_action.why':
     'Cuando el patrón de acceso se ve mal puedo bloquear la credencial o sólo alertar. Bloquear protege pero un falso positivo tumba tu sincronización; alertar nunca interrumpe pero necesita a alguien vigilando.',
   'policy.efirma_anomaly_action.what':
-    'Decide qué pasa en el momento en que se detecta una anomalía.',
+    'Decide qué pasa en el momento en que se detecta una anomalía. Sin nadie presente, al llegar al límite diario niego el acceso, elijas lo que elijas aquí.',
   'policy.efirma_anomaly_action.if_skipped':
     'Sólo alerto. Si nadie vigila las alertas, un acceso anormal podría seguir sin que nadie lo note.',
   'policy.efirma_anomaly_action.option.bloquear':
@@ -7397,7 +7407,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.backup.create.one_tenant_hint': 'Para el archivo de uno solo: `mnemosine backup export --tenant <id>`.',
   'platform.backup.create.no_crypto': 'Y NO incluye el material criptográfico:',
   'platform.backup.create.crypto_detail':
-    'la llave del vault y ENCRYPTION_KEY viven fuera de la base. Sin ellas, al restaurar las credenciales fiscales y los datos bancarios quedan ilegibles. Respáldalas aparte.',
+    'la bóveda (su carpeta y su archivo de llave, o el gestor de secretos) y ENCRYPTION_KEY viven fuera de la base. Sin la bóveda, al restaurar no se pueden usar las credenciales guardadas; sin ENCRYPTION_KEY, los datos bancarios quedan ilegibles. Copia la carpeta de la bóveda con cada respaldo y guarda las dos llaves aparte.',
   'platform.backup.create.untested_hint':
     'Y un respaldo no probado no es un respaldo: `mnemosine backup verify <archivo> --restore`.',
   'platform.backup.export.tenant_required':
@@ -7773,6 +7783,80 @@ export const ES: Record<keyof typeof EN, string> = {
   'fiscal_mx.sat.cred.revoke.confirm_prompt': 'Escribe el RFC de la entidad para confirmar',
   'fiscal_mx.sat.cred.revoke.cancelled': 'Cancelado.',
   'fiscal_mx.sat.cred.revoke.done': 'Credencial revocada y material borrado de la bóveda.',
+  'fiscal_mx.sat.unattended.consent_text': `Estás por aprobar que una corrida programada use la e.firma del SAT de esta entidad sin nadie presente.
+
+QUÉ APRUEBAS
+  · La corrida firma con la e.firma para pedirle al SAT la lista (los metadatos) de los CFDI que
+    esta entidad emitió y recibió, y para recoger esa lista.
+  · Nada más. No descarga XML, así que no gasta el límite de solicitudes de por vida del SAT. No
+    sella ni firma ningún documento, y no presenta nada.
+  · Vale para esta entidad y para la e.firma guardada hoy. No incluye a ninguna otra entidad.
+
+CUÁNTO DURA
+  · Una vez: una corrida le pide al SAT, y las siguientes sólo recogen lo que esa pidió. Vence 72
+    horas después de que la apruebas.
+  · Siempre: cada corrida puede pedir, hasta que la retires. Vence a los 12 meses.
+  · Las dos terminan si la e.firma vence, se revoca o se vuelve a guardar.
+
+QUÉ QUEDA REGISTRADO
+  · Quién la aprobó y cuándo, y cada uso de la e.firma, con esta aprobación. Lo lees con
+    "mnemosine sat cred audit".
+  · La retiras cuando quieras con "mnemosine sat unattended withdraw". Desde ese momento se
+    niega la siguiente llamada de la corrida al SAT.`,
+  'fiscal_mx.sat.unattended.pick_one': 'Di por cuánto tiempo: --once o --always, una de las dos.',
+  'fiscal_mx.sat.unattended.yes_approves_nothing':
+    '--yes no aprueba esto: una persona lee el texto y escribe el RFC de la entidad. Córrelo otra vez sin --yes.',
+  'fiscal_mx.sat.unattended.no_terminal':
+    'Esto sólo lo aprueba una persona en una terminal, y aquí no hay terminal. No se aprobó nada.',
+  'fiscal_mx.sat.unattended.about_to':
+    'Apruebas {mode, select, once {UNA corrida} other {TODAS las corridas}} para {entity}, como {by} (texto {version}).',
+  'fiscal_mx.sat.unattended.prompt': 'Escribe el RFC de la entidad para aprobar',
+  'fiscal_mx.sat.unattended.cancelled': 'Cancelado. No se aprobó nada.',
+  'fiscal_mx.sat.unattended.approved': 'Uso desatendido aprobado para {entity}',
+  'fiscal_mx.sat.unattended.line':
+    '{id} · {mode, select, once {una vez} other {siempre}} · la aprobó {by} ({verified, select, yes {sesión verificada} other {declarado, nadie lo comprobó}}) el {at} · vence {until} · texto {version}',
+  'fiscal_mx.sat.unattended.live': 'vigente',
+  'fiscal_mx.sat.unattended.over': 'terminada',
+  'fiscal_mx.sat.unattended.withdrawn': 'retirada el {at} por {by}: {reason}',
+  'fiscal_mx.sat.unattended.reason_empty': '--reason dice por qué se retira, y está vacía.',
+  'fiscal_mx.sat.unattended.withdraw_done':
+    'Retirada para {entity}. Ninguna corrida puede usar su e.firma sin nadie presente; a la que esté en curso se le niega su siguiente llamada.',
+  'fiscal_mx.sat.unattended.withdraw_nothing': 'No hay aprobación que retirar para {entity}.',
+  'fiscal_mx.sat.cred.status.approval': 'aprobación desatendida: {approval}',
+  'fiscal_mx.sat.cred.status.approval_none':
+    'ninguna. Una corrida programada no puede usarla hasta que una persona la apruebe con: {command}',
+  'fiscal_mx.sat.cred.audit.under': 'aprobación {id}',
+  'fiscal_mx.sat.cred.audit.approvals': 'Aprobaciones de uso desatendido',
+  'fiscal_mx.sat.sync.actor':
+    '{who, select, person {Corre {by}, en esta terminal.} other {Corre el planificador, sin nadie presente: cada entidad necesita una aprobación vigente.}}',
+  'fiscal_mx.sat.sync.asks':
+    '{directions, select, both {emitidos y recibidos} issued {emitidos} received {recibidos} other {nada}}',
+  'fiscal_mx.sat.sync.plan':
+    '· {entity} ({rfc}) · {from} a {to}: verificaría {verify, plural, one {# solicitud} other {# solicitudes}}, cargaría {collect, plural, one {# paquete} other {# paquetes}} y le pediría al SAT: {ask}.',
+  'fiscal_mx.sat.sync.done':
+    '{mark} {entity} ({rfc}) · {from} a {to}: verificó {verified, plural, one {# solicitud} other {# solicitudes}}, cargó {loaded, plural, one {# paquete} other {# paquetes}}, pidió: {ask}. Marcados cancelados: {mirror} en el espejo, {invoices, plural, one {# factura} other {# facturas}}, {bills, plural, one {# factura de proveedor} other {# facturas de proveedor}}. Por traer: {fetch}.',
+  'fiscal_mx.sat.sync.fetch':
+    '{count, plural, one {Falta # CFDI {direction, select, issued {emitido} other {recibido}}} other {Faltan # CFDI {direction, select, issued {emitidos} other {recibidos}}}} aquí. Pedir el XML gasta una de las dos solicitudes que el SAT admite para ese periodo: {command}',
+  'fiscal_mx.sat.sync.skipped':
+    '⊘ {entity} ({rfc}): se saltó; no se leyó ni se llamó nada. {reason, select, no_efirma {No tiene una e.firma activa. Guárdala con: mnemosine sat cred add} efirma_expired {Su e.firma venció. Guarda la nueva con: mnemosine sat cred add} unattended_disabled {Su e.firma se guardó con --no-unattended.} other {No hay una aprobación vigente de uso desatendido. Una persona la da con: mnemosine sat unattended approve}}',
+  'fiscal_mx.sat.sync.busy': '⊘ {entity} ({rfc}): ocupada. Otra corrida la está sincronizando y ésta no la tocó.',
+  'fiscal_mx.sat.sync.ask_spent':
+    'La única petición de su aprobación ya se usó, así que esta ventana no se pide. Para que otra corrida pida: mnemosine sat unattended approve',
+  'fiscal_mx.sat.sync.lost':
+    '{count, plural, one {# paquete de esta ventana no se descargó} other {# paquetes de esta ventana no se descargaron}} en las 72 horas que el SAT los guarda. Una corrida con otra ventana los vuelve a pedir.',
+  'fiscal_mx.sat.sync.refused':
+    'El SAT rechazó la solicitud de CFDI {direction, select, issued {emitidos} other {recibidos}} (código {code}).',
+  'fiscal_mx.sat.sync.failed':
+    '{count, plural, one {# error} other {# errores}} en la salida de errores. La siguiente corrida sigue desde aquí.',
+  'fiscal_mx.sat.sync.broken': '✘ {entity} ({rfc}): la corrida se rompió, y la salida de errores dice por qué.',
+  'fiscal_mx.sat.sync.nothing_called':
+    '{mode, select, dry_run {Simulación: no se usó la e.firma ni se llamó al SAT.} other {No se llamó al SAT. Pasa --live para correrla.}}',
+  'fiscal_mx.sat.sync.summary': '{done} sincronizadas, {skipped} saltadas, {busy} ocupadas, {failed} con falla.',
+  'fiscal_mx.sat.sync.none': 'Ninguna entidad activa de este despacho tiene una e.firma activa. Guarda una con: mnemosine sat cred add',
+  'fiscal_mx.sat.sync.one_scope': 'Di --entity o --all-entities, no las dos.',
+  'fiscal_mx.sat.sync.no_firm': '--all-entities necesita saber el despacho: pasa --tenant <uuid> o fija MNEMOSINE_TENANT.',
+  'fiscal_mx.sat.download.sync.key_unneeded':
+    'cada ventana se pide una vez y cada paquete se carga una vez, así que repetir sólo recoge lo que el SAT terminó desde entonces',
   'fiscal_mx.sat.download.check.key_unneeded':
     'preguntar otra vez el estado no hace daño y registra el estado más reciente',
   'fiscal_mx.sat.download.package.key_unneeded':
@@ -9268,14 +9352,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.isn_rate_set.effective_from_missing': '--effective-from es obligatorio: una tasa sin vigencia no es una tasa, es un recuerdo. Los congresos estatales las mueven por decreto, y calcular la nómina de marzo con la tasa de diciembre da un número verosímil y equivocado.',
   'payroll.isn_rate_set.superseded_before': '--superseded-on {to} no es posterior a --effective-from {from}. Una vigencia que termina antes de empezar no es una vigencia (el CHECK isn_vigencia_coherente de la migración 067 también la rechaza).',
   'payroll.isn_rate_set.dry_run': 'Ensayo: no se escribió nada.',
-  'payroll.isn_rate_set.overlap_refused': '{state} ya tiene {count, plural, one {# vigencia que se solapa} other {# vigencias que se solapan}} con {from}{to, select, none { en adelante} other {..{to}}}: {clashes}. Dos vigencias solapadas hacen que el ISN del mes dependa de cuál se lea primero. Cierra la anterior con --superseded-on y vuelve a capturar ésta.',
+  'payroll.isn_rate_set.overlap_refused': '{state} ya tiene {count, plural, one {# vigencia que se solapa} other {# vigencias que se solapan}} con {from}{to, select, none { en adelante} other {..{to}}}: {clashes}. Dos vigencias solapadas hacen que el ISN del mes dependa de cuál se lea primero. Si la anterior tiene su término, captura ésta con fechas que no se solapen (--effective-from, --superseded-on); si se capturó abierta, primero la cierra quien administra la instalación (docs/RUNBOOK.md, «Corregir una cifra de ley»).',
   'payroll.isn_rate_set.clash': '{from}->{to} a {rate}',
   'payroll.isn_rate_set.confirm': '¿Capturar {state} a {rate} desde {from}? Toda corrida de nómina MX de ese estado a partir de esa fecha la multiplicará, para TODOS los despachos de esta instalación: la tabla de tasas de ISN es ley pública, no dato del inquilino, y no lleva tenant_id. Tu id de usuario es el único rastro de quién la capturó.',
   'payroll.isn_rate_set.aborted': 'No se capturó nada.',
   'payroll.isn_rate_set.aborted_no_terminal': 'No se capturó nada: no hay terminal donde confirmar. Agrega -y para capturar sin preguntar, o --dry-run para ver qué se escribiría.',
   'payroll.isn_rate_set.captured': 'Capturada. {state} calcula ahora a {rate} desde {from}{to, select, none { en adelante} other { hasta {to}}}. No se acumuló nada: el pasivo se escribe cuando cierra una corrida de nómina.',
   'payroll.isn_rate_set.duplicate': '{state} ya tiene una tasa capturada con vigencia desde {from}. Una tasa no se edita a ciegas: mírala primero con `{command}` y, si tiene que cambiar, ciérrala con --superseded-on y captura la nueva.',
-  'payroll.isn_rate_set.db_refused': 'La base rechazó la escritura: {message}. Dos vigencias solapadas hacen que el ISN del mes dependa de cuál lea primero el motor, así que el disparador lo impide. Cierra la anterior con --superseded-on y vuelve a capturar ésta.',
+  'payroll.isn_rate_set.db_refused': 'La base rechazó la escritura: {message}. Dos vigencias solapadas hacen que el ISN del mes dependa de cuál lea primero el motor, así que el disparador lo impide. Si la anterior tiene su término, captura ésta con fechas que no se solapen (--effective-from, --superseded-on); si se capturó abierta, primero la cierra quien administra la instalación (docs/RUNBOOK.md, «Corregir una cifra de ley»).',
   'payroll.isn_rate_list.none_captured': 'No hay ninguna tasa de ISN capturada. La tabla nace vacía a propósito (migración 067): treinta y dos estados recordados de memoria son treinta y dos números inventados, así que el motor se niega a calcular en vez de reportar un cero que parece un resultado.',
   'payroll.isn_rate_list.none_in_force': 'Nada rige el {date}{state, select, none {} other { para {state}}}, aunque {count, plural, one {hay # vigencia capturada} other {hay # vigencias capturadas}}. Usa -a para verlas.',
   'payroll.isn_rate_list.capture_hint': 'Captura una con: {command}',
@@ -13281,6 +13365,43 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.sat.cred.audit.description': 'Historial de accesos a la credencial (quién la usó, cuándo y para qué)',
   'help.sat.cred.audit.option.entity': 'Entidad legal',
   'help.sat.cred.audit.option.limit': 'Cuántos eventos mostrar',
+  'help.sat.unattended.description': 'Aprobación para que una corrida programada use la e.firma sin nadie presente',
+  'help.sat.unattended.option.entity': 'Entidad legal',
+  'help.sat.unattended.approve.description':
+    'Aprueba que una corrida programada le pida al SAT la lista (los metadatos) de los CFDI sin nadie presente; una persona en una terminal escribe el RFC',
+  'help.sat.unattended.approve.option.once': 'Una corrida pide y las siguientes recogen; vence en 72 horas',
+  'help.sat.unattended.approve.option.always': 'Cada corrida pide hasta que la retires; vence a los 12 meses',
+  'help.sat.unattended.approve.option.user': 'Quién aprueba: un dueño o un administrador de la entidad',
+  'help.sat.unattended.withdraw.description':
+    'Retira la aprobación; se niega la siguiente llamada de una corrida al SAT',
+  'help.sat.unattended.withdraw.option.reason': 'Por qué se retira; queda en el registro',
+  'help.sat.unattended.withdraw.option.user': 'Quién la retira',
+  'help.sat.download.sync.description':
+    'Trae del SAT los metadatos de los últimos días, marca lo que el SAT canceló y cuenta lo que falta. Sólo metadatos: nunca pide XML. Para cron',
+  'help.sat.download.sync.option.window': 'Cuántos días completos de fecha de emisión, que terminan ayer',
+  'help.sat.download.sync.option.all_entities': 'Cada entidad activa del despacho con una e.firma activa, cada una por su cuenta',
+  'help.sat.download.sync.option.concurrency': 'Cuántas entidades a la vez',
+  'help.sat.download.sync.footer': `Ejemplos:
+  Ver qué recogería y pediría cada entidad, sin llamar al SAT:
+    mnemosine sat download sync --all-entities
+  En cron, todos los días. La corrida de las 6:23 pide y la de las 10:23 recoge:
+    23 6,10 * * * MNEMOSINE_TENANT=<tenant> mnemosine sat download sync --all-entities --live
+  En cron, cada domingo, una ventana de 186 días: un CFDI emitido antes de la ventana diaria puede cancelarse después:
+    23 3,7 * * 0 MNEMOSINE_TENANT=<tenant> mnemosine sat download sync --all-entities --window 186 --live
+
+Sin nadie presente, cada entidad necesita antes una aprobación: mnemosine sat unattended approve
+--idempotency-key no cambia nada: cada ventana se pide una vez y cada paquete se carga una vez,
+así que repetir sólo recoge lo que el SAT terminó desde entonces.
+Códigos de salida: 0 hecho, 4 un documento contabilizado lleva un CFDI cancelado, 5 ocupada, 7 saltada o negada, 8 el SAT no contestó, 9 el SAT rechazó.
+Con --all-entities una entidad saltada u ocupada no es una falla.`,
+  'help.sat.unattended.approve.footer': `Ejemplos:
+  Deja que la siguiente corrida programada le pida al SAT una vez; vence en 72 horas:
+    mnemosine sat unattended approve --entity "Demo Corp" --once
+  Deja que cada corrida programada pida, hasta retirarla o hasta que pasen 12 meses:
+    mnemosine sat unattended approve --entity "Demo Corp" --always`,
+  'help.sat.unattended.withdraw.footer': `Ejemplos:
+  Desde ahora ninguna corrida programada puede usar la e.firma de esta entidad:
+    mnemosine sat unattended withdraw --entity "Demo Corp" --reason "descargamos a mano"`,
   'help.sat.cred.revoke.description': 'Revoca la credencial y borra el material de la bóveda (irreversible)',
   'help.sat.cred.revoke.option.entity': 'Entidad legal',
   'help.sat.cred.revoke.option.user': 'Quién revoca',
@@ -13638,7 +13759,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.batch.reverse.option.json': 'salida en JSON',
   'help.fx.description': 'Tipos de cambio: el origen del que se convierte todo importe en moneda extranjera',
   'help.fx.rate.description': 'Tipos de cambio publicados, por par, fecha, clase y fuente',
-  'help.fx.rate.list.description': 'Lista los tipos de cambio guardados, por par, fecha, clase y fuente',
+  'help.fx.rate.list.description': 'Lista los tipos de cambio que lee tu despacho, por par, fecha, clase y fuente',
   'help.fx.rate.list.option.pair': 'par de monedas, p. ej. USD/MXN',
   'help.fx.rate.list.option.since': 'límite inferior inclusivo (AAAA-MM-DD)',
   'help.fx.rate.list.option.until': 'límite superior inclusivo (AAAA-MM-DD)',
@@ -13650,7 +13771,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.fx.rate.show.argument.date': 'fecha a la que aplica el tipo de cambio (AAAA-MM-DD)',
   'help.fx.rate.show.option.rate_type': 'clase de tipo de cambio a resolver',
   'help.fx.rate.show.option.source': 'resuelve sólo con lo que publicó esta fuente',
-  'help.fx.rate.set.description': 'Registra un tipo de cambio, con la fuente que lo publicó',
+  'help.fx.rate.set.description': 'Registra un tipo de cambio para tu despacho, con la fuente que lo publicó',
   'help.fx.rate.set.argument.pair': 'par de monedas, p. ej. USD/MXN',
   'help.fx.rate.set.argument.date': 'fecha desde la que rige (AAAA-MM-DD)',
   'help.fx.rate.set.argument.rate': 'el tipo de cambio, hasta 10 decimales',

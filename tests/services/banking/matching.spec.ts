@@ -609,7 +609,7 @@ describe('autoMatchUnreconciled', () => {
         if (sql.includes('FROM invoices')) return Promise.resolve(filas([facturaGemela('4000.0000')]));
         // The DOF publishes USD/MXN 20.00 for the day: read from MXN to USD, its inverse.
         if (sql.includes('SELECT inverse_rate::text') && inverseRate) {
-          expect(params.slice(0, 4)).toEqual(['MXN', 'USD', '2026-03-10', 'dof']);
+          expect(params.slice(0, 5)).toEqual(['inq-1', 'MXN', 'USD', '2026-03-10', 'dof']);
           return Promise.resolve(filas([{ inverse_rate: inverseRate }]));
         }
         return Promise.resolve(filas([]));

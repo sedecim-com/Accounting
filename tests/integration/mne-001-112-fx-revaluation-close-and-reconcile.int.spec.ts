@@ -28,8 +28,8 @@ import type { ClosablePeriod } from '../../src/ai/close-service.js';
 
 let f: Fixture;
 const DAY = '2026-08-20';
-const RATE = (day: string, rate: string) =>
-  fijarTipo({ par: exigirPar('USD/MXN'), fecha: day, tasa: rate, fuente: 'dof', creadoPor: f.userId });
+const RATE = (day: string, rate: string, by = f.userId) =>
+  fijarTipo({ par: exigirPar('USD/MXN'), fecha: day, tasa: rate, fuente: 'dof', creadoPor: by });
 
 const contextOf = (x: Fixture): AgentContext => ({
   entityId: x.entityId,
@@ -319,8 +319,8 @@ describe('MNE-001-112 review · the key changes at the start of a fiscal year', 
   beforeAll(async () => {
     h = await crearInquilino('MNE-001-112 start of the fiscal year');
     await seedPolicies({ tenantId: h.tenantId });
-    await RATE('2026-12-10', '17.5000');
-    await RATE('2026-12-31', '18.2000');
+    await RATE('2026-12-10', '17.5000', h.userId);
+    await RATE('2026-12-31', '18.2000', h.userId);
     const year = uuidv4();
     await query(
       `INSERT INTO fiscal_years (id, entity_id, year_number, start_date, end_date, is_calendar_year, status)
