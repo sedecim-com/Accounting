@@ -8,6 +8,7 @@ import { riskOf } from '../../src/cli/kernel/risk.js';
 import { auditProgram } from '../../src/cli/kernel/audit.js';
 import { palette } from '../../src/cli/palette.js';
 import { ValidationError } from '../../src/utils/errors.js';
+import { t } from '../../src/i18n/index.js';
 
 // ============================================================
 // MNE-001-018 · THE ANEXO 24 MIGRATION LEAVES, WITHOUT A DATABASE
@@ -41,6 +42,10 @@ vi.mock('../../src/cli/kernel/entity-context.js', async (orig) => {
 vi.mock('../../src/services/accounting/sat-chart-import.js', () => ({
   importSatChart: m.importSatChart,
   renderSatChartImportReport: () => 'chart report',
+  localizeChartImportReport: (report: unknown, translate: unknown) => {
+    edge.translators.push(translate);
+    return report;
+  },
 }));
 vi.mock('../../src/services/accounting/opening-balance.js', () => ({
   importOpeningBalance: m.importOpeningBalance,
@@ -230,6 +235,8 @@ describe('the gesture: --dry-run, then --yes', () => {
     m.importSatChart.mockResolvedValue(plan);
     expect(await build().run('chart', 'import', FILE, '--yes')).toBe(0);
     expect(m.importSatChart).toHaveBeenCalledTimes(2);
+    // #1373: the preview and the result both speak the language of the CLI.
+    expect(edge.translators).toEqual([t, t]);
 
     m.importSatChart.mockReset();
     m.importSatChart.mockResolvedValue({ ...plan, completa: false, escrito: false });

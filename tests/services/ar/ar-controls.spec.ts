@@ -219,7 +219,8 @@ describe('arReconcile at a stated date (MNE-001-650)', () => {
     expect(invoices.params).toEqual([ENTITY, '2026-08-31', ['draft', 'void', 'cancelled'], 'America/Mexico_City']);
     const notes = calls.find((c) => /FROM credit_notes cn/.test(c.sql))!;
     expect(notes.sql).toMatch(/\(cna\.created_at AT TIME ZONE \$3::text\)::date <= \$2::date/);
-    expect(notes.sql).toMatch(/cn\.status IN \('issued', 'applied'\) AND cn\.credit_date <= \$2::date/);
+    // MNE-001-1220: a note voided after the date still stood that day.
+    expect(notes.sql).toMatch(/cn\.credit_date <= \$2::date\s+AND \(cn\.status IN \('issued', 'applied'\) OR \(cn\.status = 'void' AND/);
     expect(vi.mocked(queryEntryMovementsOnAccount)).toHaveBeenCalledWith(ENTITY, 'acc-1', expect.objectContaining({ asOf: '2026-08-31' }));
     expect(r).toMatchObject({
       as_of: '2026-08-31',

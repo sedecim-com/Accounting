@@ -528,7 +528,7 @@ export async function createJournalEntry(
       if (!validation.isValid) {
         throw new AccountingError(
           'VALIDATION_FAILED',
-          { key: 'error.VALIDATION_FAILED', params: { errors: validation.errors.join('; ') } }
+          { key: 'error.VALIDATION_FAILED', lists: { errors: { join: '; ', items: validation.reasons } } }
         );
       }
 
@@ -660,7 +660,7 @@ export async function postJournalEntry(
     if (!validation.isValid) {
       throw new AccountingError(
         'VALIDATION_FAILED',
-        { key: 'error.VALIDATION_FAILED', params: { errors: validation.errors.join('; ') } }
+        { key: 'error.VALIDATION_FAILED', lists: { errors: { join: '; ', items: validation.reasons } } }
       );
     }
 
@@ -918,6 +918,28 @@ export async function reverseWithinTransaction(
       );
     }
   }
+  // MNE-001-1211: nor is the entry of an approved physical count. No part of
+  // #1464 reverses its movement, so the ledger would take the units back while
+  // the item stays adjusted. Another count of the item corrects it.
+  if (entry.source_type === 'ai_draft') {
+    const { countedItemOfEntry } = await import('../inventory/count-link.js');
+    const code = await countedItemOfEntry(client, entry);
+    if (code) {
+      throw new AccountingError(
+        'INVENTORY_COUNT_NOT_REVERSIBLE',
+        { key: 'error.INVENTORY_COUNT_NOT_REVERSIBLE', params: { entry: entry.entry_number, code } }
+      );
+    }
+    // MNE-001-1212: nor that of an approved write-down of inventory; another capture corrects it.
+    const { writtenDownItemOfEntry } = await import('../inventory/nrv-link.js');
+    const writtenDown = await writtenDownItemOfEntry(client, entry);
+    if (writtenDown) {
+      throw new AccountingError(
+        'INVENTORY_NRV_NOT_REVERSIBLE',
+        { key: 'error.INVENTORY_NRV_NOT_REVERSIBLE', params: { entry: entry.entry_number, code: writtenDown } }
+      );
+    }
+  }
 
   const linesResult = await client.query<JournalEntryLine>(
     'SELECT * FROM journal_entry_lines WHERE journal_entry_id = $1 ORDER BY line_number',
@@ -1032,7 +1054,7 @@ export async function reverseJournalEntry(
     const followUps = await reversalFollowUps(client, entry, created, userId);
 
     const tenantId = await resolveTenantId(client, entry.entity_id);
-    if (tenantId) attest.info = { tenantId, entityId: entry.entity_id, entryIds: [created.id, ...followUps.map((f) => f.id)] };
+    if (tenantId) attest.info = { tenantId, entityId: entry.entity_id, entryIds: [created, ...followUps].map((e) => e.id) };
     return created;
   });
 
@@ -1057,10 +1079,11 @@ export async function mirrorDay(client: pg.PoolClient, entityId: string): Promis
 
 /**
  * MNE-001-612 · What the reversal of one entry posts besides its mirror, in
- * the same transaction: today only a credit note's, whose held restitution
- * the cheque's cashing already netted (`followNoteReversal`). Loaded on
- * demand, since ar-ap-posting.ts imports this module. The caller attests
- * what it returns after commit.
+ * the same transaction: a credit note's, whose held restitution the cheque's
+ * cashing already netted (`followNoteReversal`), and whose returned units leave
+ * inventory again (MNE-001-1208, `reverseNoteReturns`). Loaded on demand,
+ * since both modules import this one. The caller attests what it returns
+ * after commit.
  *
  * MNE-001-646 · A depreciation entry posts nothing more, but its asset card
  * is a stored sum of the rows the ledger backs, so it is refreshed here:
@@ -1086,7 +1109,8 @@ async function reversalFollowUps(
   }
   if (entry.source_type !== 'credit_note') return [];
   const { followNoteReversal } = await import('./ar-ap-posting.js');
-  return followNoteReversal(client, entry, mirror, userId);
+  const { reverseNoteReturns } = await import('../inventory/sale-returns.js');
+  return [...await followNoteReversal(client, entry, mirror, userId), ...await reverseNoteReturns(client, entry, mirror, userId)];
 }
 
 /**
@@ -1207,7 +1231,7 @@ export async function voidJournalEntry(
       const tenantId = await resolveTenantId(client, entry.entity_id);
       if (tenantId) {
         // MNE-001-612: and what the reversal posted besides its mirror.
-        attest.info = { tenantId, entityId: entry.entity_id, entryIds: [reversal.id, ...followUps.map((f) => f.id)] };
+        attest.info = { tenantId, entityId: entry.entity_id, entryIds: [reversal, ...followUps].map((e) => e.id) };
       }
     }
     return entry;

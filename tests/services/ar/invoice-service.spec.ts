@@ -20,6 +20,7 @@ vi.mock('../../../src/services/policy/today.js', () => ({
 
 vi.mock('../../../src/services/accounting/ar-ap-posting.js', () => ({ postInvoiceEntry: vi.fn() }));
 vi.mock('../../../src/services/accounting/posting.js', () => ({ voidJournalEntryInTx: vi.fn() }));
+vi.mock('../../../src/services/inventory/sale-returns.js', () => ({ reverseInvoiceCost: vi.fn(async () => null), attestReturns: vi.fn() }));
 vi.mock('../../../src/utils/sequence.js', async (importActual) => ({
   // formatDocumentNumber real (R3: firma de tres argumentos, el año en medio);
   // un doble a mano aquí ya nos mintió una vez cuando la firma cambió.
@@ -43,6 +44,7 @@ import { query } from '../../../src/database/connection.js';
 import { nextEntityNumber } from '../../../src/utils/sequence.js';
 import { postInvoiceEntry } from '../../../src/services/accounting/ar-ap-posting.js';
 import { voidJournalEntryInTx } from '../../../src/services/accounting/posting.js';
+import { attestReturns, reverseInvoiceCost } from '../../../src/services/inventory/sale-returns.js';
 import { OPEN_INVOICE_STATUSES, NEVER_RECEIVABLE_STATUSES } from '../../../src/services/ar/customer-service.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../src/utils/errors.js';
 
@@ -607,7 +609,7 @@ describe('voidInvoice', () => {
   it('voids an invoice whose CFDI is recorded cancelled', async () => {
     mockQuery.mockResolvedValueOnce(guardRow({ cfdi_uuid: 'UUID-1', cfdi_status: 'cancelled' }));
     client.query.mockResolvedValue({ rows: [voided] });
-    mockVoidJe.mockResolvedValue({ entry: {}, reversal: { id: 'rev-1' } });
+    mockVoidJe.mockResolvedValue({ entry: {}, reversal: { id: 'rev-1', entry_date: '2026-10-31' } });
     const result = await voidInvoice(INVOICE, USER, { entityId: ENTITY });
     expect(result.reversalEntryId).toBe('rev-1');
   });
@@ -625,7 +627,7 @@ describe('voidInvoice', () => {
   it('reads the guard in the caller\'s entity, and counts only allocations still applied', async () => {
     clear();
     client.query.mockResolvedValue({ rows: [voided] });
-    mockVoidJe.mockResolvedValue({ entry: {}, reversal: { id: 'rev-1' } });
+    mockVoidJe.mockResolvedValue({ entry: {}, reversal: { id: 'rev-1', entry_date: '2026-10-31' } });
     await voidInvoice(INVOICE, USER, { entityId: ENTITY });
     expect(sql(0)).toMatch(/i\.id = \$1 AND i\.entity_id = \$2/);
     expect(sql(0)).toMatch(/pa\.unapplied_at IS NULL/);
@@ -635,11 +637,29 @@ describe('voidInvoice', () => {
   it('annuls the ledger entry with a linked reversal, in the same transaction', async () => {
     clear();
     client.query.mockResolvedValue({ rows: [voided] });
-    mockVoidJe.mockResolvedValue({ entry: {}, reversal: { id: 'rev-1' } });
+    mockVoidJe.mockResolvedValue({ entry: {}, reversal: { id: 'rev-1', entry_date: '2026-10-31' } });
     const result = await voidInvoice(INVOICE, USER, { entityId: ENTITY });
     expect(mockVoidJe).toHaveBeenCalledWith(client, 'je-1', USER, 'Invoice INV-2026-00002 voided');
     expect(result.reversalEntryId).toBe('rev-1');
     expect(result.attest).toEqual({ entityId: ENTITY, entryId: 'rev-1' });
+  });
+
+  it('MNE-001-1208 · the cost is reversed in the same transaction, on the day of the mirror, and attested only once committed', async () => {
+    const back = { costReversals: [] };
+    vi.mocked(reverseInvoiceCost).mockResolvedValue(back as never);
+    client.query.mockResolvedValue({ rows: [voided] });
+    mockVoidJe.mockResolvedValue({ entry: {}, reversal: { id: 'rev-1', entry_date: '2026-10-31' } });
+    clear();
+    await voidInvoice(INVOICE, USER, { entityId: ENTITY, dryRun: true });
+    expect(attestReturns).not.toHaveBeenCalled();
+    clear();
+    expect((await voidInvoice(INVOICE, USER, { entityId: ENTITY })).inventory).toBe(back);
+    expect(reverseInvoiceCost).toHaveBeenLastCalledWith(
+      client, { tenantId: 'tenant-1', entityId: ENTITY }, { id: INVOICE, number: 'INV-2026-00002' },
+      { date: '2026-10-31', memo: 'Invoice INV-2026-00002 voided' }, USER
+    );
+    expect(attestReturns).toHaveBeenCalledExactlyOnceWith(back);
+    vi.mocked(reverseInvoiceCost).mockResolvedValue(null);
   });
 
   it('refuses an invoice migrated with the opening: reversing its entry would undo the whole opening', async () => {
@@ -657,7 +677,7 @@ describe('voidInvoice', () => {
   it('carries the reason into the reversal when one was given', async () => {
     clear();
     client.query.mockResolvedValue({ rows: [voided] });
-    mockVoidJe.mockResolvedValue({ entry: {}, reversal: { id: 'rev-1' } });
+    mockVoidJe.mockResolvedValue({ entry: {}, reversal: { id: 'rev-1', entry_date: '2026-10-31' } });
     await voidInvoice(INVOICE, USER, { entityId: ENTITY, reason: 'billed twice' });
     expect(mockVoidJe).toHaveBeenCalledWith(
       client, 'je-1', USER, 'Invoice INV-2026-00002 voided: billed twice'
@@ -682,7 +702,7 @@ describe('voidInvoice', () => {
   it('computes the reversal and throws it away, for --dry-run', async () => {
     clear();
     client.query.mockResolvedValue({ rows: [voided] });
-    mockVoidJe.mockResolvedValue({ entry: {}, reversal: { id: 'rev-1' } });
+    mockVoidJe.mockResolvedValue({ entry: {}, reversal: { id: 'rev-1', entry_date: '2026-10-31' } });
     const result = await voidInvoice(INVOICE, USER, { entityId: ENTITY, dryRun: true });
     expect(result.dryRun).toBe(true);
     expect(result.reversalEntryId).toBe('rev-1');

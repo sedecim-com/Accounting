@@ -24,11 +24,13 @@ import { restoreDisposedAsset } from '../services/assets/asset-restore.js';
 import { applySaleCfdi } from '../services/assets/asset-sale-cfdi.js';
 import { assetBookDiff } from '../services/assets/asset-book-diff.js';
 import { ASSET_STATUSES, listAssets, showAsset, type AssetCard, type AssetStatusName } from '../services/assets/asset-register.js';
+import { reconcileAssetRegister } from '../services/assets/asset-reconcile.js';
 import {
   exigirLibroDelPanel,
   libroQueRige,
   resolverCategoriaDeActivo,
 } from '../services/assets/asset-lookup.js';
+import { investmentDeductionSchedule } from '../services/fiscal/investment-deduction-schedule.js';
 import type { Palette } from './palette.js';
 import {
   ExitCode,
@@ -65,13 +67,15 @@ import { t } from '../i18n/index.js';
 // any more. `asset dispose` (MNE-001-879) takes one off the books as a
 // draft, and `asset restore` undoes an approved disposal; `asset sale apply`
 // (MNE-001-1061) links the CFDI that came after a sale was approved. `asset book diff`
-// (MNE-001-885) compares the posted book with the one kept unposted, and
+// (MNE-001-885) compares the posted book with the one kept unposted,
+// `asset tax-schedule export` (MNE-001-917) updates the year's deduction, and
 // `asset category create` (MNE-001-887) gives a class the seed does not have.
 // `asset list` and `asset show` (MNE-001-886) read the register: cost,
 // accumulated depreciation (the opening one and what was posted) and book
-// value. The rest of the family —the other `category` verbs— is phase 2 and is
-// not registered here: surface the catalog puts in another phase is worse than
-// none.
+// value; `asset reconcile` (MNE-001-886, part 2) ties it to its control
+// accounts at a date. The rest of the family —the other `category` verbs— is
+// phase 2 and is not registered here: surface the catalog puts in another
+// phase is worse than none.
 //
 // CUATRO DECISIONES QUE NO SON DE ESTILO.
 //
@@ -937,6 +941,46 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
     })
   );
 
+  // ---- asset reconcile (MNE-001-886, part 2) ---------------------------
+  // A read: per control account, the register's figure at the date beside
+  // the ledger's, and the difference. Exits 4 when any account differs, like
+  // a check that found something; the close box reads the same service and
+  // only warns. The agent may call it.
+  const reconcile = describeCommand(asset.command('reconcile').alias('conciliar'), 'help.asset.reconcile.description');
+  withOutput(withContext(reconcile));
+  optionByKey(reconcile, '--as-of <date>', 'help.asset.reconcile.option.as_of');
+  declareRisk(reconcile, { risk: 'lectura', agent: true, remote: 'server', fileOutputs: ['output'] });
+  reconcile.addHelpText('after', () => `\n${t('help.asset.reconcile.footer')}\n`);
+  reconcile.action((opts: CommonOpts & { asOf?: string }) =>
+    run(async () => {
+      const asOf = opts.asOf === undefined ? undefined : exigirFecha('--as-of', opts.asOf);
+      const ctx = await readEntity(opts);
+      const tie = await reconcileAssetRegister(ctx.tenantId, ctx.entityId, asOf);
+      render(
+        tie.rows.map((r) => ({
+          account: r.code, name: r.name, role: r.role, assets: r.assets,
+          register_amount: r.register, ledger_amount: r.ledger, difference_amount: r.difference,
+        })),
+        { ...opts, idField: 'account', numeric: ['assets', 'register_amount', 'ledger_amount', 'difference_amount'] }
+      );
+      const err = process.stderr;
+      const apart = tie.rows.filter((r) => !new Decimal(r.difference).isZero());
+      if (tie.rows.length === 0) {
+        err.write(deps.palette.yellow(`  ⚠ ${t('assets.asset.reconcile.no_accounts', { date: tie.as_of })}\n`));
+      } else if (apart.length === 0) {
+        err.write(deps.palette.green(`${t('assets.asset.reconcile.balanced', { date: tie.as_of, count: tie.rows.length })}\n`));
+      } else {
+        for (const r of apart) {
+          err.write(deps.palette.red(`  ✘ ${t('assets.asset.reconcile.differs', {
+            account: r.code, role: r.role, register: r.register, ledger: r.ledger, difference: r.difference,
+          })}\n`));
+        }
+        err.write(deps.palette.dim(`${t('assets.asset.reconcile.summary', { date: tie.as_of, count: apart.length, total: tie.rows.length })}\n`));
+      }
+      return apart.length === 0 ? ExitCode.OK : ExitCode.VALIDATION;
+    })
+  );
+
   // ---- asset book diff (MNE-001-885, part 2) ---------------------------
   // A read: the book the panel posts beside the one each run writes without
   // posting, per asset, and the temporary difference (NIF D-4). The agent may
@@ -984,6 +1028,54 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         err.write(deps.palette.yellow(`  ⚠ ${t('assets.book_diff.locked', { asset: number, book: other, base: diff.base })}\n`));
       }
       return ExitCode.OK;
+    })
+  );
+
+  // ---- asset tax-schedule export (MNE-001-917) -------------------------
+  // A read: the year's deduction of investments updated by the INPC (LISR
+  // art. 31), per asset. `--book` of the catalogue row is left out: the
+  // deduction is the tax calendar's, whichever book the panel posts.
+  const taxSchedule = describeCommand(asset.command('tax-schedule').alias('cedula-fiscal'), 'help.asset.tax_schedule.description');
+  const taxExport = describeCommand(taxSchedule.command('export').alias('exportar'), 'help.asset.tax_schedule.export.description');
+  withOutput(withContext(taxExport));
+  optionByKey(taxExport, '--year <yyyy>', 'help.asset.tax_schedule.export.option.year', { mandatory: true });
+  optionByKey(taxExport, '--base <base>', 'help.asset.tax_schedule.export.option.base');
+  declareRisk(taxExport, { risk: 'lectura', agent: true, remote: 'server', fileOutputs: ['output'] });
+  taxExport.addHelpText('after', () => `\n${t('help.asset.tax_schedule.export.footer')}\n`);
+  taxExport.action((opts: CommonOpts & { year: string; base?: string }) =>
+    run(async () => {
+      if (!/^(19|20)\d{2}$/.test(opts.year)) {
+        throw usageError({ key: 'assets.tax_schedule.year_invalid', params: { value: opts.year } });
+      }
+      bootstrapTenant(opts.tenant);
+      const { ctx } = await resolveActiveEntity(
+        { entity: opts.entity },
+        { home: deps.home, warn: (m) => process.stderr.write(deps.palette.yellow(`${m}\n`)) }
+      );
+      const schedule = await investmentDeductionSchedule(ctx.tenantId, ctx.entityId, Number(opts.year), { base: opts.base });
+      render(
+        schedule.rows.map(({ asset_id: _id, reason: _reason, ...figures }) => figures),
+        {
+          ...opts,
+          idField: 'asset_number',
+          numeric: ['deductible_investment', 'months', 'deduction', 'oldest_index', 'latest_index', 'factor', 'factor_applied', 'updated_deduction'],
+        }
+      );
+      const err = process.stderr;
+      err.write(deps.palette.dim(`${t('assets.tax_schedule.summary', {
+        year: schedule.year, count: schedule.rows.length - schedule.blocked,
+        deduction: schedule.totals.deduction, updated: schedule.totals.updated_deduction,
+      })}\n`));
+      for (const r of schedule.rows) {
+        if (r.reason) {
+          err.write(deps.palette.yellow(`  ⚠ ${t('assets.tax_schedule.not_updated', {
+            asset: r.asset_number, reason: t(r.reason.key, r.reason.params),
+          })}\n`));
+        } else if (r.factor !== r.factor_applied) {
+          err.write(deps.palette.dim(`  ${t('assets.tax_schedule.factor_below_one', { asset: r.asset_number, factor: r.factor ?? '' })}\n`));
+        }
+      }
+      return schedule.blocked > 0 ? ExitCode.VALIDATION : ExitCode.OK;
     })
   );
 

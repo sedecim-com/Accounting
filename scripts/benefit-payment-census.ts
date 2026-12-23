@@ -12,6 +12,7 @@ import {
   type UnconsumedProvisionNotice,
 } from '../src/services/payroll/common/benefit-payment-census.js';
 import { todayForEntity } from '../src/services/policy/today.js';
+import { logOperatorError } from '../src/utils/safe-error-log.js';
 
 // ============================================================
 // Command-line wrapper over services/payroll/common/benefit-payment-census
@@ -119,7 +120,7 @@ async function main(): Promise<void> {
 
 main()
   .catch((e) => {
-    console.error(e);
+    logOperatorError(e);
     process.exitCode = 1;
   })
   .finally(async () => {

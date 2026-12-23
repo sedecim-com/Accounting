@@ -70,7 +70,7 @@ vi.mock('../../src/services/idempotency/idempotency-store.js', async (original) 
 }));
 vi.mock('../../src/services/policy/today.js', () => ({ todayFor: vi.fn(async () => '2026-07-31') }));
 vi.mock('../../src/services/accounting/posting.js', () => ({ attestEntryAsync: vi.fn() }));
-vi.mock('../../src/services/reporting/report-service.js', () => ({ resolvePeriodRange: vi.fn() }));
+vi.mock('../../src/services/reporting/report-service.js', () => ({ resolvePeriodRange: vi.fn(), postedBalanceOnAccountSql: vi.fn(() => '') }));
 vi.mock('../../src/cli/bill-rule-command.js', () => ({ registerBillRuleCommands: vi.fn() }));
 vi.mock('node:fs', async (original) => {
   const real = await original<typeof import('node:fs')>();
@@ -261,6 +261,9 @@ const CASES: Case[] = [
   { key: 'ap.bill.line.iva_credit_unreadable', argv: ['bill', 'line', 'set', 'BILL-9', '--line', '2', '--iva-credit', 'x'], where: 'error',
     en: 'Unreadable VAT destination "x": use taxed_only, exempt_only or mixed, or leave it empty to follow the account.',
     es: 'Destino del IVA ilegible "x": usa taxed_only, exempt_only o mixed, o déjalo vacío para seguir a la cuenta.' },
+  { key: 'ap.bill.line.landed_unreadable', argv: ['bill', 'line', 'set', 'BILL-9', '--line', '2', '--landed', 'BILL-7'], where: 'error',
+    en: 'landed takes <bill>:<line>, as in BILL-2026-00007:2, and "BILL-7" is not that. Nothing was written.',
+    es: 'landed recibe <gasto>:<línea>, como en BILL-2026-00007:2, y "BILL-7" no lo es. No se escribió nada.' },
   { key: 'ap.bill.line.iva_credit_set', argv: ['bill', 'line', 'set', 'BILL-9', '--line', '2', '--iva-credit', 'exempt_only'], where: 'out',
     setup: () => { withBill()(); vi.mocked(setBillLineIvaCredit).mockResolvedValue({ line_number: 2 } as never); },
     en: '✔ BILL-2026-00007 line 2: its VAT serves only acts that pay no VAT and is not credited (LIVA art. 5o. fr. V)\n',

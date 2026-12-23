@@ -54,6 +54,18 @@ describe('MNE-001-295 CFDI 4.0 ingreso from the invoice', () => {
     expect(xml).toContain('LugarExpedicion="06600"');
   });
 
+  it('MNE-001-768: Fecha is the local time of the entity postal code, and a code with no zone is refused', async () => {
+    const { f, invoiceId } = await world(true);
+    const at = new Date('2027-01-01T05:30:00Z');
+    const issuedFrom = async (code: string): Promise<string> => {
+      await query('UPDATE legal_entities SET tax_postal_code = $2 WHERE id = $1', [f.entityId, code]);
+      return buildInvoiceCfdiXml(invoiceId, f.entityId, at);
+    };
+    expect(await issuedFrom('77500')).toContain(' Fecha="2027-01-01T00:30:00"');
+    expect(await issuedFrom('22000')).toContain(' Fecha="2026-12-31T21:30:00"');
+    await expect(issuedFrom('00999')).rejects.toThrow(/entity edit <entity> --tax-postal-code/);
+  });
+
   it('refuses an entity without a declared regime, naming the gap', async () => {
     const { f, invoiceId } = await world(false);
     await expect(buildInvoiceCfdiXml(invoiceId, f.entityId)).rejects.toThrow(/issuer\.tax_regime/);

@@ -3777,6 +3777,13 @@
                           ],
                           "format": "uuid"
                         },
+                        "landed_bill_line_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "uuid"
+                        },
                         "description": {
                           "type": [
                             "string",
@@ -4865,6 +4872,19 @@
                           ],
                           "format": "uuid"
                         },
+                        "lot": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "description": {
                           "type": "string"
                         },
@@ -5181,16 +5201,6 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "amount": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "number"
-                      }
-                    ]
-                  },
                   "payment_date": {
                     "type": "string",
                     "pattern": "^\\d{4}-\\d{2}-\\d{2}"
@@ -5201,12 +5211,6 @@
                   "bank_account_id": {
                     "type": "string",
                     "format": "uuid"
-                  },
-                  "reference": {
-                    "type": "string"
-                  },
-                  "notes": {
-                    "type": "string"
                   },
                   "payment_amount": {
                     "anyOf": [
@@ -5350,7 +5354,7 @@
         "x-exige-marcha-seca": true,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": true,
-        "x-escribe": "invoices.status + una poliza de reversa",
+        "x-escribe": "invoices.status + una poliza de reversa (y la de su costo de ventas, con inventory_movements)",
         "x-alcance-idempotencia": "POST /v1/invoices/:id/void",
         "x-permisos-requeridos": [
           "invoices:void"

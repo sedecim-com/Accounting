@@ -1703,7 +1703,7 @@
       "where": "account_roles.role",
       "es": "ieps_pendiente_acreditar",
       "en": "ieps_pending_credit",
-      "why": "The role where the IEPS of a received bill waits until the bill is paid, and from which each payment moves its share (src/services/accounting/ieps-roles.ts:RECEIVED_IEPS_PENDING_ROLE, MNE-001-495). It mirrors `iva_pending_credit` (1135) and keeps the IEPS acronym as `ieps_creditable` does. No entity maps it until part 3 of #694 seeds its account."
+      "why": "The role where the IEPS of a received bill waits until the bill is paid, and from which each payment moves its share (src/services/accounting/ieps-roles.ts:RECEIVED_IEPS_PENDING_ROLE, MNE-001-495). It mirrors `iva_pending_credit` (1135) and keeps the IEPS acronym as `ieps_creditable` does. 1166 in ROLE_MAP, seeded only for an entity whose `tratamiento_ieps` answer is `acreditable` (MNE-001-496)."
     },
     {
       "class": "account-role",
@@ -1935,6 +1935,27 @@
       "es": "isr_causado_gasto",
       "en": "current_income_tax_expense",
       "why": "6410 in ROLE_MAP (account-roles-seed.ts), «ISR Causado del Ejercicio» of the Mexican stratum (chart-seed.ts), in ROLES_FISCALES_MX: the charge against which income-tax-provision.ts credits `isr_por_pagar` (MNE-001-300, #111). «Causado» is NIF D-4's current tax, as opposed to the deferred one, whose roles arrive with part 2; `gasto` -> `expense` as in `ptu_gasto` -> `ptu_expense`."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
+      "es": "iva_por_pagar",
+      "en": "iva_due",
+      "why": "2122 «IVA por Pagar» (account-roles-seed.ts, MNE-001-915, #308): what the month's IVA determination leaves payable once the IVA charged is settled against the IVA creditable (LIVA art. 5o.-D), credited by the draft of `filing post --form iva`. Not `iva_payable`, which the registry already gave to `iva_trasladado` (2120, the IVA caused in the month); `due` is what the return leaves to pay. Spanish-named like its siblings."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
+      "es": "iva_a_favor",
+      "en": "iva_credit_balance",
+      "why": "1131 «IVA a Favor» (account-roles-seed.ts, MNE-001-915, #308): the balance in favour a month's IVA determination leaves, and a later month credits (LIVA art. 6o.). Not `iva_creditable` (1130, the IVA paid in the month) nor `iva_withheld_receivable` (1146): `credit_balance` is the balance the return carries forward. Spanish-named like its siblings."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
+      "es": "isr_pagos_provisionales",
+      "en": "income_tax_provisional_payments",
+      "why": "1147 «Pagos Provisionales de ISR» (account-roles-seed.ts, MNE-001-915, #308): the provisional ISR paid in the year (LISR art. 14), credited against the annual tax. `isr` -> `income_tax` as in `isr_por_pagar` -> `income_tax_payable`. Spanish-named like its siblings."
     },
     {
       "class": "account-role",
@@ -4200,6 +4221,30 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: the costs and expenses by what was consumed, with no cost of sales line; compared as a literal by `readIncomeStatementClassification` and keys `INCOME_STATEMENT_LAYOUT`."
+    },
+    {
+      "class": "policy-key",
+      "where": "comprehensive_income_presentation",
+      "es": "comprehensive_income_presentation",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-870): whether the comprehensive income goes in one statement or in two (NIF B-3). Read by `readComprehensiveIncomePresentation` (reporting/comprehensive-income.ts)."
+    },
+    {
+      "class": "policy-value",
+      "where": "comprehensive_income_presentation/single_statement",
+      "es": "single_statement",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the ORI and the comprehensive income below the net, in the same statement; compared as a literal by `readComprehensiveIncomePresentation`."
+    },
+    {
+      "class": "policy-value",
+      "where": "comprehensive_income_presentation/two_statements",
+      "es": "two_statements",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the income statement ends at the net and a second statement starts from it; compared as a literal by `readComprehensiveIncomePresentation`."
     },
     {
       "class": "policy-value",
@@ -6713,6 +6758,78 @@
     },
     {
       "class": "policy-key",
+      "where": "inventory_nrv_writedown_credit",
+      "es": "inventory_nrv_writedown_credit",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-1212, #1464): where the write-down of an inventory item to its net realizable value is credited."
+    },
+    {
+      "class": "policy-value",
+      "where": "inventory_nrv_writedown_credit/allowance",
+      "es": "allowance",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the write-down goes to the allowance account and the item keeps its cost."
+    },
+    {
+      "class": "policy-value",
+      "where": "inventory_nrv_writedown_credit/direct",
+      "es": "direct",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the write-down goes to the inventory account of the item, which takes the lower cost."
+    },
+    {
+      "class": "policy-key",
+      "where": "inventory_subledger_difference_at_close",
+      "es": "inventory_subledger_difference_at_close",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-1214, #1464): what a close does when the inventory account and the items disagree."
+    },
+    {
+      "class": "policy-value",
+      "where": "inventory_subledger_difference_at_close/block",
+      "es": "block",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the difference blocks the close."
+    },
+    {
+      "class": "policy-value",
+      "where": "inventory_subledger_difference_at_close/warn",
+      "es": "warn",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the difference is a warning of the checklist."
+    },
+    {
+      "class": "policy-key",
+      "where": "inventory_period_end_method",
+      "es": "inventory_period_end_method",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-884, #1464): what the year end does with the inventory counted when no item keeps it."
+    },
+    {
+      "class": "policy-value",
+      "where": "inventory_period_end_method/counted_adjustment_draft",
+      "es": "counted_adjustment_draft",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: one draft takes the inventory account to the count against cost of sales."
+    },
+    {
+      "class": "policy-value",
+      "where": "inventory_period_end_method/no_adjustment",
+      "es": "no_adjustment",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the command refuses, and the firm books the count by hand."
+    },
+    {
+      "class": "policy-key",
       "where": "asset_disposal_month_depreciation",
       "es": "asset_disposal_month_depreciation",
       "en": null,
@@ -6758,6 +6875,30 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: credited with the rest of the bill's IVA, in the month of its payment."
+    },
+    {
+      "class": "policy-key",
+      "where": "tax_settlement_entry_date",
+      "es": "tax_settlement_entry_date",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-915): the day the month's IVA determination draft of `filing post --form iva` is dated."
+    },
+    {
+      "class": "policy-value",
+      "where": "tax_settlement_entry_date/month_end",
+      "es": "month_end",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: dated the last day of the month the return covers."
+    },
+    {
+      "class": "policy-value",
+      "where": "tax_settlement_entry_date/filing_date",
+      "es": "filing_date",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: dated the day the month's return in force was filed, as `filing record` recorded it."
     },
     {
       "class": "policy-key",

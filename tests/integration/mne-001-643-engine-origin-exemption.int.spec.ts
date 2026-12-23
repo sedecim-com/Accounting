@@ -81,7 +81,7 @@ describe('MNE-001-643 · POST /v1/journal-entries cannot declare an automatic ty
     const before = await entries();
     const r = await pedir(s, 'POST', '/v1/journal-entries', body('standard'));
     expect(r.status).toBe(422);
-    expect(JSON.stringify(r.body.errors)).toMatch(/does not allow manual entries|no admite asientos manuales/);
+    expect(JSON.stringify(r.body.errors)).toMatch(/does not allow manual entries|no admite pólizas manuales/);
     expect(await entries()).toBe(before);
   });
 
@@ -109,7 +109,7 @@ describe('MNE-001-643 · the validation exempts by the origin the engine sets, n
     const r = await pedir(s, 'POST', `/v1/journal-entries/${draft.id}/post`);
     expect(r.status).toBe(422);
     expect((r.body.errors as Array<{ code: string }>)[0].code).toBe('VALIDATION_FAILED');
-    expect(JSON.stringify(r.body.errors)).toMatch(/does not allow manual entries|no admite asientos manuales/);
+    expect(JSON.stringify(r.body.errors)).toMatch(/does not allow manual entries|no admite pólizas manuales/);
     const row = await query<{ status: string }>('SELECT status FROM journal_entries WHERE id = $1', [draft.id]);
     expect(row.rows[0].status).toBe('draft');
   });

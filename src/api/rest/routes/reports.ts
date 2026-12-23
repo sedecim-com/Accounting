@@ -20,6 +20,7 @@ import {
   getCashFlowStatement,
   type MetodoDeFlujo,
 } from '../../../services/reporting/cash-flow-service.js';
+import { getComprehensiveIncome, type ComprehensiveIncome } from '../../../services/reporting/comprehensive-income.js';
 import { compareBasisOf, type CompareBasis } from '../../../services/reporting/comparative.js';
 import { toCsv, csvAttachment } from '../../../utils/csv.js';
 import { localizedSection, reportGroupLabel, unsweptPriorYearsWarning } from '../../../i18n/report-labels.js';
@@ -98,11 +99,26 @@ const localizedPresentation = (p: IncomeStatementReport['presentation'], languag
   levels: p.levels,
 });
 
-const priorIncomeStatement = (prior: IncomeStatementReport, language: Language) => ({
+/**
+ * What NIF B-3 puts below the net (MNE-001-870): the ORI by account and the
+ * comprehensive income. Absent for an entity whose books are not NIF.
+ */
+const localizedComprehensiveIncome = (income: ComprehensiveIncome | null, language: Language) =>
+  income
+    ? {
+        comprehensive_income: {
+          ...income,
+          other_comprehensive_income: localizedSection(income.other_comprehensive_income, language),
+        },
+      }
+    : {};
+
+const priorIncomeStatement = (prior: IncomeStatementReport, income: ComprehensiveIncome | null, language: Language) => ({
   revenue: localizedSection(prior.revenue, language),
   expenses: localizedSection(prior.expenses, language),
   net_income: prior.net_income,
   presentation: localizedPresentation(prior.presentation, language),
+  ...localizedComprehensiveIncome(income, language),
   ...(prior.closing ? { closing_entries: prior.closing } : {}),
 });
 
@@ -287,16 +303,19 @@ router.get('/income-statement', requirePermission('reports:read'), requireEntity
   const prior = compared?.available
     ? await getIncomeStatement(entityId, { startDate: compared.start_date!, endDate: compared.end_date! })
     : null;
+  const income = await getComprehensiveIncome(report);
+  const priorIncome = prior && (await getComprehensiveIncome(prior));
 
   res.json({
     data: {
       entity_id: entityId,
       start_date, end_date,
-      ...(compared ? { comparative: { ...compared, statement: prior && priorIncomeStatement(prior, language) } } : {}),
+      ...(compared ? { comparative: { ...compared, statement: prior && priorIncomeStatement(prior, priorIncome, language) } } : {}),
       revenue: localizedSection(report.revenue, language),
       expenses: localizedSection(report.expenses, language),
       net_income: report.net_income,
       presentation: localizedPresentation(report.presentation, language),
+      ...localizedComprehensiveIncome(income, language),
       ...(report.closing ? { closing_entries: report.closing } : {}),
     },
     meta: { ...meta(req), language },

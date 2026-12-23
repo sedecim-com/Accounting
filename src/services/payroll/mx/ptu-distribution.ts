@@ -200,20 +200,41 @@ function refuse(key: KeyedText['key'], params?: Record<string, string | number>)
   return new ValidationError({ key, params });
 }
 
+/** The live `ptu close` entry of a year, as `ptu close` finds it. One statement. */
+export async function liveClose(
+  client: pg.PoolClient,
+  entityId: string,
+  year: number
+): Promise<{ entry_number: string; status: string; ptu: string | null } | undefined> {
+  const { rows: [close] } = await client.query<{ entry_number: string; status: string; ptu: string | null }>(
+    `SELECT je.entry_number, je.status,
+            (SELECT jel.tags->'calculation_metadata'->>'ptu' FROM journal_entry_lines jel
+              WHERE jel.journal_entry_id = je.id ORDER BY jel.line_number LIMIT 1) AS ptu
+       FROM journal_entries je
+       JOIN fiscal_periods fp ON fp.id = je.source_id AND fp.entity_id = je.entity_id
+      WHERE je.entity_id = $1 AND je.source_type = $2 AND fp.period_number = $3 AND fp.end_date = $4::date
+        AND je.status <> 'void' AND je.reversed_by_entry_id IS NULL AND NOT je.is_reversal
+      ORDER BY je.created_at DESC LIMIT 1`,
+    [entityId, PTU_SOURCE_TYPE, YEAR_END_PERIOD_NUMBER, `${year}-12-31`]
+  );
+  return close;
+}
+
 /**
  * Reads the sheet of `year`. `roles` maps an employee number to its role; a
  * number not among the entity's paid workers of the year is refused. Five
- * statements, all bounded by the entity, none per worker.
+ * statements, all bounded by the entity, none per worker. On `tx` when given.
  */
 export async function readPtuDistribution(
   scope: EntityScope,
-  input: { year: number; roles: ReadonlyMap<string, Exclude<PtuRole, 'ordinary'>> }
+  input: { year: number; roles: ReadonlyMap<string, Exclude<PtuRole, 'ordinary'>> },
+  tx?: pg.PoolClient
 ): Promise<PtuDistributionSheet> {
   const { tenantId, entityId } = scope;
   const { year } = input;
   const from = `${year}-01-01`;
   const to = `${year}-12-31`;
-  return withTransaction(async (client: pg.PoolClient) => {
+  const read = async (client: pg.PoolClient): Promise<PtuDistributionSheet> => {
     const { rows: [entity] } = await client.query<{ provision_id: string | null }>(
       `SELECT (SELECT r.account_id FROM account_roles r
                 WHERE r.entity_id = le.id AND r.tenant_id = le.tenant_id AND r.role = 'provision_ptu' AND r.qualifier IS NULL) AS provision_id
@@ -222,18 +243,7 @@ export async function readPtuDistribution(
     );
     if (!entity) throw new NotFoundError('Legal entity', entityId);
 
-    // The live close of the year, as `ptu close` finds it: its gross PTU.
-    const { rows: [close] } = await client.query<{ entry_number: string; status: string; ptu: string | null }>(
-      `SELECT je.entry_number, je.status,
-              (SELECT jel.tags->'calculation_metadata'->>'ptu' FROM journal_entry_lines jel
-                WHERE jel.journal_entry_id = je.id ORDER BY jel.line_number LIMIT 1) AS ptu
-         FROM journal_entries je
-         JOIN fiscal_periods fp ON fp.id = je.source_id AND fp.entity_id = je.entity_id
-        WHERE je.entity_id = $1 AND je.source_type = $2 AND fp.period_number = $3 AND fp.end_date = $4::date
-          AND je.status <> 'void' AND je.reversed_by_entry_id IS NULL AND NOT je.is_reversal
-        ORDER BY je.created_at DESC LIMIT 1`,
-      [entityId, PTU_SOURCE_TYPE, YEAR_END_PERIOD_NUMBER, to]
-    );
+    const close = await liveClose(client, entityId, year);
     if (!close?.ptu) throw refuse('error.VALIDATION_ERROR.ptu.allocate.no_close', { year });
 
     // Per worker: the days of the periods paid with salary, the salary in the
@@ -317,5 +327,6 @@ export async function readPtuDistribution(
       year, close_entry: { number: close.entry_number, status: close.status },
       ...sheet, provisioned: cents(provisioned), findings,
     };
-  });
+  };
+  return tx ? read(tx) : withTransaction(read);
 }

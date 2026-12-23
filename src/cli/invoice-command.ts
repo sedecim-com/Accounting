@@ -56,6 +56,8 @@ import {
   type LineGrammar,
 } from './kernel/line-spec.js';
 import { t, type MessageParams, type TranslationKey } from '../i18n/index.js';
+import { showInventoryItem } from '../services/inventory/item-service.js';
+import { invoiceCostNotices, returnNotices } from './inventory-command.js';
 
 // ============================================================
 // mnemosine invoice · factura
@@ -150,7 +152,7 @@ function isHumanTable(opts: CommonOpts): boolean {
 const INVOICE_LINE_GRAMMAR: LineGrammar = {
   known: [
     'account', 'qty', 'quantity', 'price', 'unit-price', 'tax-rate', 'tax', 'tax-code',
-    'description', 'cost-center', 'project',
+    'description', 'cost-center', 'project', 'item', 'lot',
   ],
   sameField: [['qty', 'quantity'], ['price', 'unit-price']],
 };
@@ -168,6 +170,8 @@ const invoiceLineKeysHelp = (): string => lineKeysHelp([
   ['description', "the line's text; defaults to the account name"],
   ['cost-center', 'cost center id'],
   ['project', 'project id'],
+  ['item', 'inventory item code: the line is a sale of that item, and issuing the invoice posts its cost of sales'],
+  ['lot', 'the lot sold, by its number in inventory item show; required when the item was created with --specific'],
 ]);
 
 /** One stderr line, once per invocation, when a line used the bare `tax=`; read when printed. */
@@ -212,7 +216,7 @@ export function resolveInvoiceTaxRate(fields: Record<string, string>): {
  * the legacy `tax=`.
  */
 async function invoiceLinesFrom(
-  entityId: string,
+  scope: { tenantId: string; entityId: string },
   specs: Array<string | Record<string, unknown>>,
   palette: Palette,
   onAccount: (account: Awaited<ReturnType<typeof resolveAccount>>) => void = () => undefined
@@ -221,12 +225,16 @@ async function invoiceLinesFrom(
   let legacyTax = false;
   for (const spec of specs) {
     const fields = parseInvoiceLine(spec);
-    const account = await resolveAccount(entityId, fields.account);
+    const account = await resolveAccount(scope.entityId, fields.account);
     onAccount(account);
+    // MNE-001-1207: the item by its code; `invoice issue` posts the line's cost.
+    const item = fields.item ? await showInventoryItem(scope, fields.item) : null;
     const tax = resolveInvoiceTaxRate(fields);
     legacyTax ||= tax.usedLegacyTaxKey;
     lines.push({
       revenue_account_id: account.id,
+      item_id: item?.id ?? null,
+      lot: fields.lot ?? null,
       description: fields.description ?? account.name,
       quantity: fields.qty ?? fields.quantity ?? '1',
       unit_price: fields.price ?? fields['unit-price'],
@@ -572,7 +580,7 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
   optionByKey(create, '--memo <text>', 'help.invoice.create.option.memo');
   optionByKey(create, '--po-number <text>', 'help.invoice.create.option.po_number');
   optionByKey(create, '--json', 'help.invoice.create.option.json');
-  declareRisk(create, { risk: 'escritura', agent: false, writes: 'invoices + invoice_lines (draft)' });
+  declareRisk(create, { risk: 'escritura', agent: false, writes: 'invoices + invoice_lines + invoice_line_lots (draft)' });
   create.addHelpText('after', invoiceLineKeysHelp);
   create.addHelpText('after', EJEMPLOS.create);
   create.action(
@@ -610,7 +618,7 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
           throw usageError({ key: 'ar.invoice.due_before_date', params: { due: dueDate, date: invoiceDate } });
         }
 
-        const lines = await invoiceLinesFrom(ctx.entityId, specs, deps.palette, (account) => {
+        const lines = await invoiceLinesFrom(ctx, specs, deps.palette, (account) => {
           if (account.account_type !== AccountType.REVENUE && account.account_type !== AccountType.CONTRA_ASSET) {
             process.stderr.write(
               deps.palette.yellow(
@@ -658,7 +666,7 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
   declareRisk(issue, {
     risk: 'irreversible',
     llave: { sinLlave: { key: 'ar.invoice.retry_reissues' } },
-    writes: 'journal_entries + account_balances + invoices.status',
+    writes: 'journal_entries + account_balances + invoices.status, inventory_movements (the lines that name an item)',
   });
   issue.addHelpText('after', EJEMPLOS.issue);
   issue.action((ref: string, opts: CommonOpts) =>
@@ -702,6 +710,11 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
               entry_number: result.entry?.entry_number ?? null,
               total_debits: result.entry?.total_debits ?? null,
               dry_run: result.dryRun,
+              ...(result.inventory ? {
+                cost_entry: result.inventory.costEntry,
+                cost_lines: result.inventory.lines,
+                inventory_recost: { entries: result.inventory.entries, drafts: result.inventory.drafts },
+              } : {}),
             },
           ],
           { json: true }
@@ -728,6 +741,7 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
           { format: 'table', numeric: ['debit', 'credit'] }
         );
       }
+      for (const n of invoiceCostNotices(result.inventory)) out.write(`  ${n}\n`);
       out.write(
         p.dim(
           dryRun
@@ -747,7 +761,7 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
   declareRisk(voidCmd, {
     risk: 'irreversible',
     llave: { sinLlave: { key: 'ar.invoice.retry_void_mirror' } },
-    writes: 'invoices.status + a reversing journal_entry',
+    writes: 'invoices.status + a reversing journal_entry, and its cost of sales reversed with inventory_movements (the lines that sold an item)',
   });
   voidCmd.addHelpText('after', EJEMPLOS.void);
   voidCmd.action((ref: string, opts: CommonOpts) =>
@@ -787,6 +801,10 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
               status: result.invoice.status,
               reversal_entry_id: result.reversalEntryId,
               dry_run: result.dryRun,
+              ...(result.inventory ? {
+                cost_reversals: result.inventory.costReversals,
+                inventory_recost: { entries: result.inventory.entries, drafts: result.inventory.drafts },
+              } : {}),
             },
           ],
           { json: true }
@@ -803,6 +821,7 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
           (dryRun ? p.dim(` ${t('ar.invoice.dry_run')}`) : '') +
           '\n'
       );
+      for (const n of returnNotices(result.inventory)) process.stdout.write(`  ${n}\n`);
     })
   );
 
@@ -817,7 +836,7 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
   optionByKey(edit, '--memo <text>', 'help.invoice.edit.option.memo');
   optionByKey(edit, '--po-number <text>', 'help.invoice.edit.option.po_number');
   optionByKey(edit, '--json', 'help.invoice.edit.option.json');
-  declareRisk(edit, { risk: 'escritura', agent: false, writes: 'invoices + invoice_lines (draft only)' });
+  declareRisk(edit, { risk: 'escritura', agent: false, writes: 'invoices + invoice_lines + invoice_line_lots (draft only)' });
   edit.addHelpText('after', EJEMPLOS.edit);
   edit.action(
     (
@@ -838,7 +857,7 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
           ...(opts.line ?? []),
           ...(opts.fromFile ? readLineFile(opts.fromFile) : []),
         ];
-        const lines = specs.length > 0 ? await invoiceLinesFrom(ctx.entityId, specs, deps.palette) : undefined;
+        const lines = specs.length > 0 ? await invoiceLinesFrom(ctx, specs, deps.palette) : undefined;
         if (opts.dueDate && opts.date && opts.dueDate < opts.date) {
           throw usageError({ key: 'ar.invoice.due_before_date', params: { due: opts.dueDate, date: opts.date } });
         }

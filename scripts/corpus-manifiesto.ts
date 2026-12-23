@@ -18,6 +18,7 @@ import { exitWhenDrained } from './lib/exit-when-drained.js';
 //
 //   npx tsx scripts/corpus-manifiesto.ts              → informa
 //   npx tsx scripts/corpus-manifiesto.ts --check      → sale 1 si algo caducó
+//                                                       or a manual outgrew its page
 //   npx tsx scripts/corpus-manifiesto.ts --actualizar → sella los hashes de hoy
 // ============================================================
 
@@ -183,6 +184,58 @@ export function checkCoverage(m: Manifiesto): Gap[] {
   return gaps;
 }
 
+// ============================================================
+// THE PAGE (MNE-001-1087)
+//
+// read_docs serves a manual whole up to DOC_PART_MAX_CHARS and in parts above
+// it. Several PRs edit the same manual at once and none sees the sum until they
+// merge: on 1 December 2026 mnemosine.md went over twice in one afternoon, and
+// the spec that turned red named neither the manual nor its size. Here both are
+// named, and a manual close to its page is said before it gets there.
+// ============================================================
+
+/**
+ * The manuals the agent already reads in parts. Growing past the page is a
+ * decision, not an accident of a merge: whoever takes it adds the manual here.
+ */
+export const SERVED_IN_PARTS: readonly string[] = [
+  'accounting.md', 'banking.md', 'cli-reference.md', 'mexico-cfdi.md', 'nif-registro.md', 'niif-activos.md',
+  'niif-grupos.md', 'niif-ingresos-arrendamientos.md', 'niif-instrumentos-financieros.md',
+  'niif-interpretaciones.md', 'niif-marco-presentacion.md', 'niif-moneda-seguros-adopcion.md',
+  'niif-pasivos-empleados-impuestos.md', 'niif-pymes-convergencia.md', 'payables.md', 'payroll.md',
+  'receivables.md',
+];
+
+/** From this share of the page on, a manual is close enough to say so. */
+const NEAR_THE_PAGE = 0.9;
+
+/** The cap, and the characters of every manual of the corpus as read_docs counts them. */
+export function manualSizes(): { cap: number; sizes: Record<string, number> } {
+  // Read from the source for the same reason as DOC_TOPICS above.
+  const cap = /DOC_PART_MAX_CHARS\s*=\s*(\d+)/.exec(fs.readFileSync(TOPICS_SOURCE, 'utf-8'))?.[1];
+  if (cap === undefined) throw new Error('DOC_PART_MAX_CHARS is not a plain number in src/ai/tools/docs-tools.ts');
+  const sizes = Object.fromEntries(
+    fs.readdirSync(DIR_CORPUS)
+      .filter((f) => f.endsWith('.md') && f !== 'MANIFIESTO.md')
+      .map((f) => [f, fs.readFileSync(path.join(DIR_CORPUS, f), 'utf-8').length])
+  );
+  return { cap: Number(cap), sizes };
+}
+
+/** One line per manual that outgrew its page, and one per manual close to it. */
+export function checkPageSizes(sizes: Record<string, number>, cap: number): { over: string[]; near: string[] } {
+  const over: string[] = [];
+  const near: string[] = [];
+  for (const [manual, size] of Object.entries(sizes)) {
+    if (SERVED_IN_PARTS.includes(manual)) continue;
+    if (size > cap) over.push(`${manual}: ${size} characters, ${size - cap} over the ${cap} of one page of read_docs`);
+    else if (size >= cap * NEAR_THE_PAGE) {
+      near.push(`${manual}: ${size} characters, ${cap - size} left of the ${cap} of one page of read_docs`);
+    }
+  }
+  return { over, near };
+}
+
 function main(argv: string[]): number {
   const m = leerManifiesto();
   const caducados = revisar(m);
@@ -243,6 +296,19 @@ function main(argv: string[]): number {
         '                                y `read_docs` no lo alcanza. Es peso muerto.\n' +
         '  lo pide el agente y no existe → DOC_TOPICS promete una página que no está: la\n' +
         '                                herramienta falla en manos del agente, no aquí.\n'
+    );
+    return 1;
+  }
+
+  const { cap, sizes } = manualSizes();
+  const { over, near } = checkPageSizes(sizes, cap);
+  for (const line of near) process.stdout.write(`Close to its page: ${line}\n`);
+  if (over.length > 0) {
+    process.stderr.write(
+      `A manual no longer fits in one page of read_docs (${over.length}):\n\n` +
+        over.map((line) => `  ${line}\n`).join('') +
+        '\nMove part of it to a topic of its own, as us-tax.md was taken out of mnemosine.md. If the agent\n' +
+        'should read it in parts, add it to SERVED_IN_PARTS in scripts/corpus-manifiesto.ts.\n'
     );
     return 1;
   }

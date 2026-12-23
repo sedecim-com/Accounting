@@ -7,7 +7,7 @@ import { reopenClosedPeriod, restorePeriodStatus } from './fiscal-calendar-servi
 import { JournalEntryType } from '../../types/index.js';
 import { sqlKeepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { filedReturnInForce } from '../fiscal/filed-returns.js';
-import { ValidationError } from '../../utils/errors.js';
+import { ValidationError, type KeyedText } from '../../utils/errors.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { atMinorUnit } from '../fx/conversion.js';
 
@@ -210,8 +210,9 @@ export async function censusUnpaidLegacyPue(scope: EntityScope, month: string): 
 export interface ResultadoReclasificacion {
   reclasificados: number;
   omitidos: HallazgoIvaPpd[];
-  motivosOmision: Map<string, string>;
-  fallos: string[];
+  /** By key: whoever prints them renders them in its reader's language (#1373). */
+  motivosOmision: Map<string, KeyedText>;
+  fallos: Array<string | KeyedText>;
   montoReclasificado: number;
 }
 
@@ -246,8 +247,8 @@ export async function reclasificarIvaPpd(
   opts: OpcionesReclasificacion = {}
 ): Promise<ResultadoReclasificacion> {
   const omitidos: HallazgoIvaPpd[] = [];
-  const motivosOmision = new Map<string, string>();
-  const fallos: string[] = [];
+  const motivosOmision = new Map<string, KeyedText>();
+  const fallos: Array<string | KeyedText> = [];
   // Los asientos creados, para atestarlos DESPUÉS de sus transacciones.
   // Se acumulan en vez de dispararse dentro del bucle porque el orquestador
   // vuelve a leer el asiento de la base: lanzarlo antes del commit es una
@@ -256,22 +257,22 @@ export async function reclasificarIvaPpd(
   let reclasificados = 0;
   let montoReclasificado = 0;
 
-  const omitir = (h: HallazgoIvaPpd, motivo: string): void => {
+  const omitir = (h: HallazgoIvaPpd, motivo: KeyedText): void => {
     omitidos.push(h);
     motivosOmision.set(h.entry_id, motivo);
   };
 
   for (const h of hallazgos) {
     if (!h.cuenta_pendiente_id) {
-      omitir(h, `${h.entity_name} no tiene cuenta «IVA Pendiente de Acreditar» (1135)`);
+      omitir(h, { key: 'accounting.vat_reclass.no_pending_account', params: { entity: h.entity_name } });
       continue;
     }
     if (h.period_status === 'locked') {
-      omitir(h, `${h.period_name} está 'locked': su información ya salió del sistema`);
+      omitir(h, { key: 'accounting.vat_reclass.period_locked', params: { period: h.period_name } });
       continue;
     }
     if (h.period_status !== 'open' && !opts.reabrirCerrados) {
-      omitir(h, `${h.period_name} está '${h.period_status}' y no se pidió reabrir`);
+      omitir(h, { key: 'accounting.vat_reclass.period_not_reopened', params: { period: h.period_name, status: h.period_status } });
       continue;
     }
 
@@ -286,10 +287,7 @@ export async function reclasificarIvaPpd(
     const aReclasificar = unpaidShareOfIva(h.importe, h.saldo_documento, h.total_documento);
 
     if (aReclasificar.lessThanOrEqualTo(0)) {
-      omitir(
-        h,
-        `${h.bill_number ?? h.entry_number} ya está pagado: su IVA es acreditable y se queda donde está`
-      );
+      omitir(h, { key: 'accounting.vat_reclass.already_paid', params: { document: h.bill_number ?? h.entry_number } });
       continue;
     }
 
@@ -391,7 +389,7 @@ export async function reclasificarIvaPpd(
       montoReclasificado += aReclasificar.toNumber();
     } catch (e) {
       if (e instanceof YaReclasificado) {
-        omitir(h, `${h.entry_number} lo reclasificó otra corrida mientras ésta trabajaba`);
+        omitir(h, { key: 'accounting.vat_reclass.reclassed_meanwhile', params: { entry: h.entry_number } });
       } else {
         fallos.push(`${h.entry_number}: ${(e as Error).message}`);
       }
@@ -401,7 +399,10 @@ export async function reclasificarIvaPpd(
           h.entity_id, h.period_id, estadoPrevio, actorUserId,
           'Cierre restaurado tras la reclasificación de IVA PPD.'
         ).catch((e) =>
-          fallos.push(`no se pudo volver a cerrar ${h.period_name}: ${(e as Error).message}`)
+          fallos.push({
+            key: 'accounting.vat_reclass.period_left_open',
+            params: { period: h.period_name, reason: (e as Error).message },
+          })
         );
       }
     }

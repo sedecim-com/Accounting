@@ -18,6 +18,9 @@ Lo que un despacho le entrega a su cliente cada mes: la balanza, los estados fin
 | Saldos de una cuenta por periodo | `ledger balance show` · `account balance show` | Sí |
 | Antigüedad de cuentas por cobrar | `report aged-receivable show` | Sí |
 | Antigüedad de cuentas por pagar | `report aged-payable show` | Sí |
+| Tarjeta de un artículo | `inventory card show` | Sí, si la entidad lleva artículos |
+| Valuación del inventario a una fecha | `inventory valuation show` | Sí, si la entidad lleva artículos |
+| Costo de ventas por artículo y periodo | `inventory cost-of-sales show` | Sí, si la entidad lleva artículos |
 | Pólizas con sus renglones, planas | `entry export` | Sí |
 | Espejo de CFDI y el XML original | `cfdi list` · `cfdi show --format xml` | Sí |
 | Estado de flujos de efectivo (NIF B-2) | `cashflow generate` · `cashflow reconcile` | Sí |
@@ -334,6 +337,50 @@ mnemosine entity list -q
 ```
 
 Devuelve un identificador por renglón, listo para un bucle. No hay todavía una vista de todos los clientes a la vez: cada reporte es de una entidad por invocación.
+
+---
+
+## Inventarios y costo de ventas
+
+Para la entidad que lleva sus inventarios por artículo (`lleva_inventarios = perpetuos` y al menos un artículo dado de alta). El motor hace esto con lo que ya capturas:
+
+- La línea de un gasto que nombra un artículo le da **entrada** a lo que costó, sin el IVA acreditable. Un flete posterior se suma a la entrada que nombra.
+- La línea de una factura que nombra un artículo postea, al emitirse, su **costo de ventas** junto al ingreso, por promedio ponderado, PEPS o el lote que se vendió. Se puede vender sin existencia: la compra que llega después corrige ese costo.
+- La nota de crédito que devuelve unidades y la factura anulada **regresan** las unidades y su costo.
+- Un documento con fecha anterior cambia lo que debió costar lo ya vendido. La póliza original no se toca: la diferencia se postea aparte, dentro del mes de la venta si está abierto, o queda como **borrador** en el primer mes abierto si está cerrado.
+- El conteo físico y el valor neto de realización dejan un borrador, y una persona lo aprueba.
+
+Tres reportes leen esos movimientos, tal como se postearon:
+
+```bash
+mnemosine inventory card show <artículo> --since 2026-03-01 --until 2026-03-31
+mnemosine inventory valuation show --as-of 2026-03-31
+mnemosine inventory cost-of-sales show --period 2026-03
+```
+
+**La tarjeta** lista cada movimiento con su documento, su póliza, su costo y la existencia que dejó. Un recosteo se imprime justo **bajo el movimiento que corrige**, aunque su fecha sea otra, y cuenta desde su propia fecha: por eso su saldo es el que tenían los libros ese día y no el del renglón de arriba.
+
+**La valuación** da, artículo por artículo, unidades, costo, estimación (1149) y neto al final de un día, y compara los totales con el mayor. Sirve para cualquier fecha pasada, no sólo para hoy.
+
+**El costo de ventas** separa por artículo y periodo lo vendido, lo devuelto, lo anulado y lo recosteado. Es lo que el motor posteó a la 5100. Esa cuenta puede traer más: ahí van también, por omisión, los faltantes de conteo y las bajas a valor neto, y lo que alguien haya registrado a mano.
+
+Un mes cerrado no cambia por lo que se aprueba después: la corrección sale en el mes de su póliza. Un recosteo que espera como borrador no está en ninguno de los tres, y `inventory reconcile` lo nombra. Antes de entregar, corre los dos:
+
+```bash
+mnemosine inventory reconcile --as-of 2026-03-31
+mnemosine review
+```
+
+**Los límites, dichos en voz alta:**
+
+- La apertura de un artículo es **un solo lote**, aunque la mercancía venga de varias compras.
+- Un flete que llega como CFDI a la bandeja no puede decir a qué entrada pertenece (`landed=`): sólo puede decirlo un gasto capturado con `bill create` o `bill line set`.
+- El gasto de una mercancía no se anula mientras un flete siga sobre su entrada. Se anula antes el del flete.
+- Una baja a valor neto de realización es por todo el artículo; no nombra un lote.
+- No hay almacenes: la existencia es una sola por artículo.
+- Una factura con unidades ya devueltas no se anula hasta anular la nota de crédito con `mnemosine credit-note void`, que reversa su póliza, vuelve a sacar las unidades y la saca de cuentas por cobrar. Una nota ya aplicada a una factura no se anula, y todavía no hay comando que deshaga su aplicación.
+
+Si la entidad no lleva artículos, los tres salen vacíos. Su inventario se ajusta una vez al año a un total contado, y ese ajuste no sale de estos comandos.
 
 ---
 

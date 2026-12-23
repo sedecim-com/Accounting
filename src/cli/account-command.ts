@@ -712,7 +712,7 @@ export function registerAccountCommand(program: Command, deps: AccountCommandDep
       // sembrado») no puede quedarse en el log del servicio: quien teclea el
       // comando es el único que puede sembrarlo.
       const avisar = (r: ResultadoValidacionAgrupador): void => {
-        if (r.aviso) process.stderr.write(deps.palette.yellow(`${r.aviso}\n`));
+        if (r.aviso) process.stderr.write(deps.palette.yellow(`${t(r.aviso.key, r.aviso.params)}\n`));
       };
 
       if (opts.dryRun) {

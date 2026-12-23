@@ -7,13 +7,15 @@ import type { AccountingError } from '../../src/utils/errors.js';
 // vi.hoisted eleva estas referencias junto con los vi.mock que las capturan:
 // sin esto haría falta un import dinámico (await de nivel superior), que bajo
 // CommonJS es un error de compilación aunque el runtime lo soporte.
-const { arnes, validateJournalEntry, attest, followNoteReversal, refreshAssetCard, disposedAssetOfEntry } = vi.hoisted(() => ({
+const { arnes, validateJournalEntry, attest, followNoteReversal, refreshAssetCard, disposedAssetOfEntry, countedItemOfEntry, writtenDownItemOfEntry } = vi.hoisted(() => ({
   arnes: { actual: null as ClienteFalso | null },
   validateJournalEntry: vi.fn(),
   attest: vi.fn(),
   followNoteReversal: vi.fn<(...a: unknown[]) => Promise<JournalEntry[]>>(),
   refreshAssetCard: vi.fn<(...a: unknown[]) => Promise<number>>(),
   disposedAssetOfEntry: vi.fn<(...a: unknown[]) => Promise<string | null>>(),
+  countedItemOfEntry: vi.fn<(...a: unknown[]) => Promise<string | null>>(),
+  writtenDownItemOfEntry: vi.fn<(...a: unknown[]) => Promise<string | null>>(),
 }));
 
 vi.mock('../../src/database/connection.js', () => ({
@@ -46,6 +48,9 @@ vi.mock('../../src/services/accounting/ar-ap-posting.js', () => ({
   followNoteReversal: (...a: unknown[]) => followNoteReversal(...a),
 }));
 
+// MNE-001-1208: the units a credit note returned, taken back with its entry; this note returned none.
+vi.mock('../../src/services/inventory/sale-returns.js', () => ({ reverseNoteReturns: vi.fn(async () => []) }));
+
 // MNE-001-646: the asset card a depreciation entry's reversal refreshes, loaded on demand by posting.ts.
 vi.mock('../../src/services/assets/depreciation.js', () => ({
   refreshAssetCard: (...a: unknown[]) => refreshAssetCard(...a),
@@ -54,6 +59,16 @@ vi.mock('../../src/services/assets/depreciation.js', () => ({
 // MNE-001-879: the asset an entry disposed of, loaded on demand by posting.ts.
 vi.mock('../../src/services/assets/asset-disposal-link.js', () => ({
   disposedAssetOfEntry: (...a: unknown[]) => disposedAssetOfEntry(...a),
+}));
+
+// MNE-001-1211: the item an approved count adjusted, loaded on demand by posting.ts.
+vi.mock('../../src/services/inventory/count-link.js', () => ({
+  countedItemOfEntry: (...a: unknown[]) => countedItemOfEntry(...a),
+}));
+
+// MNE-001-1212: and the item an approved write-down to net realizable value belongs to.
+vi.mock('../../src/services/inventory/nrv-link.js', () => ({
+  writtenDownItemOfEntry: (...a: unknown[]) => writtenDownItemOfEntry(...a),
 }));
 
 import {
@@ -97,6 +112,10 @@ beforeEach(() => {
   refreshAssetCard.mockResolvedValue(1);
   disposedAssetOfEntry.mockReset();
   disposedAssetOfEntry.mockResolvedValue(null);
+  countedItemOfEntry.mockReset();
+  countedItemOfEntry.mockResolvedValue(null);
+  writtenDownItemOfEntry.mockReset();
+  writtenDownItemOfEntry.mockResolvedValue(null);
 });
 
 describe('postJournalEntry · candados', () => {
@@ -126,11 +145,24 @@ describe('postJournalEntry · candados', () => {
   });
 
   it('valida antes de postear: si falla, ni UPDATE ni saldos', async () => {
-    validateJournalEntry.mockResolvedValue({ isValid: false, errors: ['desbalanceado'], warnings: [] });
+    validateJournalEntry.mockResolvedValue({ isValid: false, errors: ['desbalanceado'], reasons: ['desbalanceado'], warnings: [] });
     const cf = (arnes.actual = reglas(asientoFalso()));
     await expect(postJournalEntry(ID.asiento, ID.usuario)).rejects.toThrow(/Validation failed/);
     expect(cf.coincidencias(/UPDATE journal_entries/)).toHaveLength(0);
     expect(cf.coincidencias(/INSERT INTO account_balances/)).toHaveLength(0);
+  });
+
+  it('the refusal renders each reason of the validation in the language of its reader (MNE-001-796)', async () => {
+    validateJournalEntry.mockResolvedValue({
+      isValid: false, warnings: [],
+      errors: ['Line 1: debit_amount must be positive', 'desbalanceado'],
+      reasons: [{ key: 'accounting.entry.invalid.line_debit_not_positive', params: { line: 1 } }, 'desbalanceado'],
+    });
+    arnes.actual = reglas(asientoFalso());
+    const err = (await postJournalEntry(ID.asiento, ID.usuario).catch((e: unknown) => e)) as AccountingError;
+    expect(err.code).toBe('VALIDATION_FAILED');
+    expect(err.message).toBe('Validation failed: Line 1: debit_amount must be positive; desbalanceado');
+    expect(err.localized('es')).toBe('La póliza no pasó la validación: Renglón 1: debit_amount debe ser positivo; desbalanceado');
   });
 
   it('al postear aplica un upsert de saldos por línea', async () => {
@@ -175,7 +207,7 @@ describe('postJournalEntry · candados', () => {
   });
 
   it('si la validación falla no se atesta nada', async () => {
-    validateJournalEntry.mockResolvedValue({ isValid: false, errors: ['desbalanceado'], warnings: [] });
+    validateJournalEntry.mockResolvedValue({ isValid: false, errors: ['desbalanceado'], reasons: ['desbalanceado'], warnings: [] });
     arnes.actual = reglas(asientoFalso());
     await expect(postJournalEntry(ID.asiento, ID.usuario)).rejects.toThrow(/Validation failed/);
     await drainAttestations(200);
@@ -383,17 +415,13 @@ describe('reverseJournalEntry · NIF B-1', () => {
     expect(cf.coincidencias(/INSERT INTO account_balances/)).toHaveLength(2);
   });
 
-  // MNE-001-612 · A credit note's reversal also posts what `followNoteReversal` returns, and both are attested after commit.
-  it('MNE-001-612 · a credit note\'s reversal posts its follow-up on the same client and attests the mirror and the pair', async () => {
-    followNoteReversal.mockResolvedValue([asientoFalso({ id: 'pair-1', status: 'posted' } as Partial<JournalEntry>)]);
-    const note = asientoFalso({ status: 'posted', source_type: 'credit_note' } as Partial<JournalEntry>);
-    const cf = (arnes.actual = reglasReversa(note));
-    const mirror = await reverseJournalEntry(ID.asiento, ID.usuario, { reversalDate: '2026-07-10' });
-    expect(followNoteReversal).toHaveBeenCalledTimes(1);
-    const [client, entry, passedMirror, user] = followNoteReversal.mock.calls[0] as [unknown, JournalEntry, JournalEntry, string];
-    expect([client, entry.id, passedMirror.id, user]).toEqual([cf.client, ID.asiento, mirror.id, ID.usuario]);
-    await drainAttestations(200);
-    expect(attest.mock.calls.map((c) => (c[0] as { journalEntryId: string }).journalEntryId)).toEqual([mirror.id, 'pair-1']);
+  it('MNE-001-1220 · a credit note\'s entry is refused naming `credit-note void`, and no follow-up is posted', async () => {
+    const cf = (arnes.actual = reglasReversa(asientoFalso({ status: 'posted', source_type: 'credit_note' } as Partial<JournalEntry>)));
+    await expect(reverseJournalEntry(ID.asiento, ID.usuario, { reversalDate: '2026-07-10' })).rejects.toMatchObject({
+      messageKey: { key: 'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR', params: { command: 'credit-note void' } },
+    });
+    expect(followNoteReversal).not.toHaveBeenCalled();
+    expect(cf.coincidencias(/INSERT INTO journal_entries/)).toHaveLength(0);
   });
 
   it('MNE-001-612 · an entry of any other source posts no follow-up and attests the mirror alone', async () => {
@@ -478,6 +506,37 @@ describe('reverseJournalEntry · NIF B-1', () => {
     expect(disposedAssetOfEntry).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['reversed', () => reverseJournalEntry(ID.asiento, ID.usuario)],
+    ['voided', () => voidJournalEntry(ID.asiento, ID.usuario, 'Miscounted')],
+  ])('MNE-001-1211 · the entry of an approved count is not %s: refused by key, naming the item, and nothing is written', async (_how, door) => {
+    countedItemOfEntry.mockResolvedValue('SODA-600');
+    const cf = (arnes.actual = reglasReversa(fromDraft()));
+    const err = (await door().catch((e: unknown) => e)) as AccountingError;
+    expect(err).toMatchObject({
+      code: 'INVENTORY_COUNT_NOT_REVERSIBLE',
+      messageKey: { key: 'error.INVENTORY_COUNT_NOT_REVERSIBLE', params: { entry: 'JE-2026-00007', code: 'SODA-600' } },
+    });
+    expect(cf.coincidencias(/INSERT INTO journal_entries|INSERT INTO account_balances|UPDATE journal_entries/)).toHaveLength(0);
+  });
+
+  it('MNE-001-1212 · nor is the entry of an approved write-down of inventory, and nothing is written', async () => {
+    writtenDownItemOfEntry.mockResolvedValue('SODA-600');
+    const cf = (arnes.actual = reglasReversa(fromDraft()));
+    await expect(reverseJournalEntry(ID.asiento, ID.usuario)).rejects.toMatchObject({
+      code: 'INVENTORY_NRV_NOT_REVERSIBLE',
+      messageKey: { key: 'error.INVENTORY_NRV_NOT_REVERSIBLE', params: { entry: 'JE-2026-00007', code: 'SODA-600' } },
+    });
+    expect(cf.coincidencias(/INSERT INTO journal_entries|INSERT INTO account_balances|UPDATE journal_entries/)).toHaveLength(0);
+  });
+
+  it('MNE-001-1211 · an entry that did not come from a draft never asks the count link, nor the write-down link (MNE-001-1212)', async () => {
+    arnes.actual = reglasReversa(asientoFalso({ status: 'posted', source_type: 'inventory_recost' } as Partial<JournalEntry>));
+    await reverseJournalEntry(ID.asiento, ID.usuario);
+    expect(countedItemOfEntry).not.toHaveBeenCalled();
+    expect(writtenDownItemOfEntry).not.toHaveBeenCalled();
+  });
+
   // MNE-001-952 · NIF B-1: the reversal of a document's entry is the document's.
   it.each([
     ['invoice', 'invoice void'], ['bill', 'bill void'], ['customer_payment', 'receipt reverse'], ['vendor_payment', 'payment reverse'],
@@ -534,12 +593,12 @@ describe('voidJournalEntry · el estado void es solo para borradores', () => {
     expect(r.status).toBe('posted');
   });
 
-  // MNE-001-612 · `entry void` of a posted credit note reaches the same follow-up: voidJournalEntryInTx returns it and
-  // voidJournalEntry attests it with the mirror.
-  it('MNE-001-612 · voiding a posted credit note returns its follow-up and attests it with the mirror', async () => {
+  // MNE-001-612 · The core `credit-note void` calls posts what `followNoteReversal` returns, on its client, and returns it
+  // for `voidCreditNote` to attest with the mirror (MNE-001-1220).
+  it('MNE-001-612 · the core returns the follow-up of a posted credit note with its mirror, posted on the same client', async () => {
     followNoteReversal.mockResolvedValue([asientoFalso({ id: 'pair-2', status: 'posted' } as Partial<JournalEntry>)]);
     const note = asientoFalso({ status: 'posted', source_type: 'credit_note' } as Partial<JournalEntry>);
-    const rules = (): ClienteFalso => clienteFalso([
+    const inTx = clienteFalso([
       AUDITORIA,
       { cuando: /FOR UPDATE/, responde: { rows: [note] } },
       { cuando: /SELECT \* FROM journal_entry_lines WHERE journal_entry_id/, responde: { rows: LINEAS_BD } },
@@ -555,16 +614,9 @@ describe('voidJournalEntry · el estado void es solo para borradores', () => {
       { cuando: /SELECT \* FROM journal_entries WHERE id = \$1$/, responde: { rows: [note] } },
     ]);
 
-    const inTx = rules();
     const { reversal, followUps } = await voidJournalEntryInTx(inTx.client, ID.asiento, ID.usuario, 'CFDI cancelado');
     expect(followUps.map((f) => f.id)).toEqual(['pair-2']);
-    expect((followNoteReversal.mock.calls[0] as unknown[])[2]).toBe(reversal);
-
-    // The fake answers the mirror's re-read with the note's row, so the mirror attested carries the note's id here.
-    arnes.actual = rules();
-    await voidJournalEntry(ID.asiento, ID.usuario, 'CFDI cancelado');
-    await drainAttestations(200);
-    expect(attest.mock.calls.map((c) => (c[0] as { journalEntryId: string }).journalEntryId)).toEqual([ID.asiento, 'pair-2']);
+    expect(followNoteReversal.mock.calls).toEqual([[inTx.client, note, reversal, ID.usuario]]);
   });
 
   it("MNE-001-952 · a bill's entry is refused by key, naming `bill void`, before the core runs: nothing is written", async () => {

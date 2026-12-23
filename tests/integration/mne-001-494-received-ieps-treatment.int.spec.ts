@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
+import { seedAccountRoles } from '../../src/services/xml-ingestion/account-roles-seed.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { PreRegistrationService } from '../../src/services/xml-ingestion/pre-registration-service.js';
 
@@ -12,7 +13,8 @@ import { PreRegistrationService } from '../../src/services/xml-ingestion/pre-reg
 // The panel's answer used to re-role the expense line: `costo`, or no answer,
 // left the IEPS on 1165, and `acreditable` sent the whole purchase there.
 // Now the answer places the IEPS alone: as cost, inside the expense lines,
-// or on its creditable role, with the expense line untouched. The CFDI is
+// or on its own role, with the expense line untouched. Since part 3
+// (MNE-001-496) that role is the pending one, 1166. The CFDI is
 // the issue's: SubTotal 1,000.00, IEPS 80.00, VAT 172.80, Total 1,252.80.
 // All data is synthetic.
 // ============================================================
@@ -85,11 +87,12 @@ describe('MNE-001-494 · the bill entry of a received IEPS, by tratamiento_ieps'
     }
   }, 120_000);
 
-  it('acreditable, PPD and PUE: the expense is 1,000.0000 and only the 80.0000 is on 1165', async () => {
+  it('acreditable, PPD and PUE: the expense is 1,000.0000 and only the 80.0000 waits on 1166 (MNE-001-496)', async () => {
     await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'tratamiento_ieps', 'acreditable', f.userId, 'test');
+    await seedAccountRoles(f.entityId, f.tenantId, f.userId);
     for (const [method, month] of [['PPD', 4], ['PUE', 5]] as const) {
       expect(await inbox(cfdi(method, month)), method).toEqual({
-        '1135': '172.8000', '1165': '80.0000', '2110': '-1252.8000', '6100': '1000.0000',
+        '1135': '172.8000', '1166': '80.0000', '2110': '-1252.8000', '6100': '1000.0000',
       });
     }
   }, 120_000);

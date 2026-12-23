@@ -15,7 +15,8 @@ export interface PaidDocument {
  * `alsoPays` adds a second related document to the same payment node, also
  * paid in full; the node's Monto is then the sum of both. `form` is the node's
  * FormaDePagoP (default 03); `payerAccount` and `beneficiaryAccount` are its
- * CtaOrdenante and CtaBeneficiario; `secondNode` adds another payment node
+ * CtaOrdenante and CtaBeneficiario; `payerBankRfc` and `payerBankName` are its
+ * RfcEmisorCtaOrd and NomBancoOrdExt; `secondNode` adds another payment node
  * that pays its own document in full under its own form.
  */
 export function repXml(
@@ -23,7 +24,8 @@ export function repXml(
   repUuid: string,
   o: {
     issuerRfc?: string; issuerName?: string; receiverRfc?: string; date?: Date; alsoPays?: PaidDocument;
-    form?: string; payerAccount?: string; beneficiaryAccount?: string; secondNode?: { doc: PaidDocument; form: string };
+    form?: string; payerAccount?: string; beneficiaryAccount?: string;
+    payerBankRfc?: string; payerBankName?: string; secondNode?: { doc: PaidDocument; form: string };
   } = {}
 ): string {
   const when = (o.date ?? fechaEnPeriodo()).toISOString().slice(0, 19);
@@ -39,6 +41,8 @@ export function repXml(
         ${related(docs)}
       </pago20:Pago>`;
   const accounts =
+    (o.payerBankRfc ? ` RfcEmisorCtaOrd="${o.payerBankRfc}"` : '') +
+    (o.payerBankName ? ` NomBancoOrdExt="${o.payerBankName}"` : '') +
     (o.payerAccount ? ` CtaOrdenante="${o.payerAccount}"` : '') +
     (o.beneficiaryAccount ? ` CtaBeneficiario="${o.beneficiaryAccount}"` : '');
   return `<?xml version="1.0" encoding="UTF-8"?>

@@ -102,6 +102,9 @@ const DOCUMENTS: Array<[string, string]> = [
   ['bill', 'bill void'],
   ['customer_payment', 'receipt reverse'],
   ['vendor_payment', 'payment reverse'],
+  // MNE-001-1220: a note was reversed as a manual entry until it had a void of its own.
+  ['credit_note', 'credit-note void'],
+  ['credit_note_cost', 'credit-note void'],
 ];
 
 describe('MNE-001-952 · entry reverse and entry void refuse a document\'s entry', () => {
@@ -139,7 +142,7 @@ describe('MNE-001-952 · entry reverse and entry void refuse a document\'s entry
     );
   });
 
-  it.each([null, 'bank_fee', 'credit_note', 'depreciation'])('an entry of source %s is reversed and voided as today', async (source) => {
+  it.each([null, 'bank_fee', 'depreciation'])('an entry of source %s is reversed and voided as today', async (source) => {
     const reversed = await run(['entry', 'reverse', 'JE-0042', ...REASON, '--yes'], source);
     expect(reversed.code ?? 0).toBe(0);
     expect(reverseJournalEntry).toHaveBeenCalledTimes(1);
@@ -151,8 +154,9 @@ describe('MNE-001-952 · entry reverse and entry void refuse a document\'s entry
 });
 
 describe('MNE-001-952 · the map names a command for every document source', () => {
-  it("covers the AR engine's sources but the credit note's, and every AP subledger source, and no other", () => {
-    const expected = [...ENGINE_SOURCE_TYPES.filter((s) => s !== 'credit_note'), ...ORIGENES_CXP];
+  it("covers the AR engine's sources, every AP subledger source and the two entries of cost of sales, and no other", () => {
+    // MNE-001-1208: a sale's cost and a return's post to inventory, not to receivables, so neither list has them.
+    const expected = [...ENGINE_SOURCE_TYPES, ...ORIGENES_CXP, 'invoice_cost', 'credit_note_cost'];
     expect(new Set(Object.keys(DOCUMENT_ENTRY_COMMANDS))).toEqual(new Set(expected));
   });
 

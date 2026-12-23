@@ -17,6 +17,7 @@ import {
   payRunReference,
 } from './pay-run-entry-link.js';
 import { provisionChargesOfRun } from './benefit-payment.js';
+import { ptuChargeOfRun } from '../mx/ptu-run.js';
 
 export { payRunReference };
 
@@ -319,6 +320,8 @@ async function buildPayRunEntry(
     entityId: pr.entity_id,
     payDate: entryDate,
   });
+  // The PTU of a PTU run is all provision (MNE-001-943), or the run is refused.
+  provisionCharges.push(...(await ptuChargeOfRun(client, tenantId, payRunId)));
   const wages = provisionCharges.reduce((left, c) => left.minus(c.amount), new Decimal(pr.totals_gross));
   const wagesLine = `Gross wages for pay run ${payRunId.slice(0, 8)}`;
   if (wages.greaterThan(0)) debit(accounts.wages_expense, wages.toFixed(2), wagesLine);

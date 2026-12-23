@@ -827,6 +827,36 @@ export const E5_1: Criterio[] = [
           'the issued credit note door creates and issues a customer credit note with its entry: importing its ' +
           'module must turn red by its MODULE, since the name imported is on no list (MNE-001-1188)',
       },
+      {
+        archivo: 'src/ai/tools/ledger-tools.ts',
+        de: "import { query } from '../../database/connection.js';",
+        a:
+          "import { query } from '../../database/connection.js';\n" +
+          "import { INVOICE_COST_SOURCE } from '../../services/inventory/invoice-cost.js';",
+        porque:
+          'the module that posts an invoice\'s cost of sales at issue: importing it must turn red by its MODULE, ' +
+          'since the name imported is on no list (MNE-001-1207)',
+      },
+      {
+        archivo: 'src/ai/tools/ledger-tools.ts',
+        de: "import { query } from '../../database/connection.js';",
+        a:
+          "import { query } from '../../database/connection.js';\n" +
+          "import { NOTE_COST_SOURCE } from '../../services/inventory/sale-returns.js';",
+        porque:
+          'the module that takes the cost of a sale back, by a credit note or a void: importing it must turn red by its ' +
+          'MODULE, since the name imported is on no list (MNE-001-1208)',
+      },
+      {
+        archivo: 'src/ai/tools/ledger-tools.ts',
+        de: "import { query } from '../../database/connection.js';",
+        a:
+          "import { query } from '../../database/connection.js';\n" +
+          "import { conceptsOfLines } from '../../services/inventory/sale-assign.js';",
+        porque:
+          'the module that posts the cost of a sale whose CFDI was issued outside the system: importing it must turn red ' +
+          'by its MODULE, since the name imported is on no list (MNE-001-1209)',
+      },
     ],
     evaluar: () => {
       // ESTE CRITERIO ESTABA EN ROJO POR UNA AFIRMACIÓN FALSA.
@@ -876,6 +906,12 @@ export const E5_1: Criterio[] = [
         'createBankTransaction',
         // MNE-001-869: a signature of the year close is a person's act.
         'signYearCloseAttestation',
+        // MNE-001-1207: the cost of sales an invoice posts at issue.
+        'costIssuedInvoice',
+        // MNE-001-1208: the cost a credit note's returned units or an invoice's void takes back.
+        'returnNoteUnits', 'reverseInvoiceCost', 'reverseNoteReturns',
+        // MNE-001-1209: the cost of a sale whose CFDI was issued outside the system.
+        'assignSaleLine',
       ];
       // 2. MÓDULOS prohibidos: llamar a un servicio que a su vez postea es la
       //    evasión transitiva. Los módulos de dinero no se importan desde las
@@ -884,8 +920,11 @@ export const E5_1: Criterio[] = [
       //    doors share; it writes the customer invoice of an issued CFDI.
       //    MNE-001-1188: issued-credit-note is the door of an issued type E;
       //    it creates and issues the customer's credit note and its entry.
+      //    MNE-001-1207: inventory/invoice-cost posts an invoice's cost of sales.
+      //    MNE-001-1208: inventory/sale-returns takes that cost back.
+      //    MNE-001-1209: inventory/sale-assign posts it for a sale from an issued CFDI.
       const MODULOS_PROHIBIDOS =
-        /from\s+'[^']*(accounting\/posting|payments\/payment-service|xml-ingestion\/rep-linkage|accounting\/period-close|xml-ingestion\/pre-registration-service|xml-ingestion\/issued-invoice-approval|xml-ingestion\/issued-credit-note|accounting\/year-close-attestations)/;
+        /from\s+'[^']*(accounting\/posting|payments\/payment-service|xml-ingestion\/rep-linkage|accounting\/period-close|xml-ingestion\/pre-registration-service|xml-ingestion\/issued-invoice-approval|xml-ingestion\/issued-credit-note|accounting\/year-close-attestations|inventory\/invoice-cost|inventory\/sale-returns|inventory\/sale-assign)/;
       const culpables: string[] = [];
       for (const f of archivos) {
         const codigo = sinComentarios(leer(f));
@@ -1029,14 +1068,14 @@ export const E5_1: Criterio[] = [
       // los caminos de aprobación dejan a propósito (la nota del auto-post,
       // el reviewed_by 'policy:'), no de una columna que no existe.
       const svc = codigoDe('src/ai/stats-service.ts');
-      // Conteos, no presencia: la nota del auto-post aparece en TRES brazos
-      // del CASE (el filtro de auto y los dos NOT LIKE que separan política
-      // y humano) y el prefijo 'policy:' en DOS. Mutar uno deja los demás y
+      // Conteos, no presencia: la nota del auto-post aparece en CUATRO brazos
+      // (el filtro de auto y los tres NOT LIKE: política, humano y la confianza
+      // media de lo humano) y el prefijo 'policy:' en TRES. Mutar uno deja los demás y
       // un chequeo de presencia lo bendice — la lección de R1 (la resta
       // JSONB contada una vez, existiendo en dos funciones).
       const notasAuto = (svc.match(/'auto-post by threshold%'/g) ?? []).length;
       const prefijosPolitica = (svc.match(/'policy:%'/g) ?? []).length;
-      if (!/FROM ai_drafts/.test(svc) || notasAuto < 3 || prefijosPolitica < 2) {
+      if (!/FROM ai_drafts/.test(svc) || notasAuto < 4 || prefijosPolitica < 3) {
         return falla(
           `las estadísticas dejaron de leer el rastro de atribución completo (nota auto ×${notasAuto}, prefijo policy ×${prefijosPolitica}): auto, política y humano se confundirían`
         );

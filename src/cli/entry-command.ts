@@ -72,9 +72,9 @@ import {
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
 import { registerEntrySupportCommands } from './entry-support-command.js';
 import { isKeyValueLine, lineKeysHelp, parseKeyValueLine, SIDE_ALIASES, type LineGrammar } from './kernel/line-spec.js';
-import { AppError } from '../utils/errors.js';
+import { AppError, textIn } from '../utils/errors.js';
 import { registerEntryTraceRecord } from './entry-trace-command.js';
-import { t, type MessageParams, type TranslationKey } from '../i18n/index.js';
+import { getLanguage, t, type MessageParams, type TranslationKey } from '../i18n/index.js';
 
 /** A question to confirm, by key (MNE-001-626). */
 interface Question {
@@ -842,7 +842,7 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
         })}\n`
       ));
       render(p.deltas as unknown as Record<string, unknown>[], { ...opts, idField: 'account_code' });
-      for (const a of p.advertencias) process.stderr.write(deps.palette.yellow(`  ⚠ ${a}\n`));
+      for (const a of p.advertencias) process.stderr.write(deps.palette.yellow(`  ⚠ ${t(a.key, a.params)}\n`));
     })
   );
 
@@ -964,7 +964,8 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
           `${t('ledger.entry.import.dry_run', { valid: lote.validas, invalid: lote.invalidas })}\n`
         );
         for (const f of lote.filas.filter((x) => x.parse_error).slice(0, 10)) {
-          process.stderr.write(deps.palette.yellow(`  · ${t('ledger.batch.row', { row: f.row_number })}: ${f.parse_error}\n`));
+          const defect = f.parseErrorText ? textIn(f.parseErrorText, getLanguage()) : f.parse_error;
+          process.stderr.write(deps.palette.yellow(`  · ${t('ledger.batch.row', { row: f.row_number })}: ${defect}\n`));
         }
         return lote.invalidas > 0 ? ExitCode.VALIDATION : ExitCode.OK;
       }

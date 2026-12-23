@@ -4,10 +4,9 @@ import { AccountingError } from '../../utils/errors.js';
 import { atMinorUnit, convertirImporte } from '../fx/conversion.js';
 import { sumTax } from '../xml-ingestion/cfdi-amounts.js';
 import type { CFDIParsed } from '../xml-ingestion/cfdi-parser.js';
-import type { AccountRole } from '../xml-ingestion/cfdi-taxonomy.js';
 import { entityUsesCashBasisIva, ivaToReclassify, RELEASE_DECIMALS } from './iva-cash-basis.js';
 import type { JeLine } from './ar-ap-posting.js';
-import { RECEIVED_IEPS_PENDING_ROLE } from './ieps-roles.js';
+import { RECEIVED_IEPS_CREDITABLE_ROLE, RECEIVED_IEPS_PENDING_ROLE } from './ieps-roles.js';
 import { queryReceivedIepsParkedByBill } from '../reporting/report-service.js';
 
 // ============================================================
@@ -18,7 +17,7 @@ import { queryReceivedIepsParkedByBill } from '../reporting/report-service.js';
 // paid to whoever transferred it. No line by MetodoPago, so there is no method
 // test here: what the bill parked decides, PUE or PPD. When the panel's IEPS
 // treatment makes it creditable, the bill parks its IEPS in the pending role
-// (part 3 seeds it, 1166); each payment moves its pro rata share to the
+// (1166, seeded by MNE-001-496); each payment moves its pro rata share to the
 // creditable role (1165), in the payment's own entry, so a reversal mirrors
 // it, and stores it on the application (`ieps_reclass_amount`, migration 399).
 //
@@ -30,17 +29,15 @@ import { queryReceivedIepsParkedByBill } from '../reporting/report-service.js';
 // THE CAP is what the bill's own entry and an entry sourced from it (part 4's
 // correction) put on the pending role, read in two hops as `ivaStillParked`
 // does, less what the live applications stored. A bill that parked nothing
-// (any bill until part 3 seeds the role, an entity whose IEPS is cost, a CFDI
-// with no IEPS) has a cap of zero, and its payments store 0 and post nothing.
+// (one posted before MNE-001-496, an entity whose IEPS is cost, a CFDI with
+// no IEPS) has a cap of zero, and its payments store 0 and post nothing.
 //
 // A short-paid bill's written-off share is never paid, so never creditable:
 // it leaves the pending role with the write-off, as its VAT does.
 // ============================================================
 
-// The pending role lives in the leaf ieps-roles.ts, which the report layer reads too.
-export { RECEIVED_IEPS_PENDING_ROLE } from './ieps-roles.js';
-/** Where a paid received IEPS is creditable (1165). */
-export const RECEIVED_IEPS_CREDITABLE_ROLE: AccountRole = 'ieps_acreditable';
+// Both roles live in the leaf ieps-roles.ts, which the classifier and the report layer read too.
+export { RECEIVED_IEPS_CREDITABLE_ROLE, RECEIVED_IEPS_PENDING_ROLE } from './ieps-roles.js';
 
 const SCALE = 4;
 

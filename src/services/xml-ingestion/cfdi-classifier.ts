@@ -14,6 +14,7 @@ import type { TranslationKey } from '../../i18n/index.js';
 import { convertirImporte } from '../fx/conversion.js';
 import { reclassRoles } from '../accounting/iva-cash-basis.js';
 import { IEPS_DUE_ROLE, IEPS_UNCOLLECTED_ROLE } from '../accounting/ieps-cash-basis.js';
+import { RECEIVED_IEPS_CREDITABLE_ROLE, RECEIVED_IEPS_PENDING_ROLE } from '../accounting/ieps-roles.js';
 import {
   isBorderRateFreight, isUnwithheldProfessionalFees, settleWithholding, substituteCfdiFinding,
   unwithheldFeesPolicyOf, withholdingByLaw, withholdingMismatchPolicyOf, withholdingQualifierOf,
@@ -98,14 +99,14 @@ const parser = new CFDIParser();
 const ADVANCE_OR_EXPENSE = 'anticipo_o_gasto';
 
 /**
- * MNE-001-494 · The question the panel's IEPS treatment key answers, and the
- * role the taxonomy debits a received IEPS to. The answer places the IEPS line
- * alone: answered creditable, it keeps this role; answered cost, or with no
- * answer, it joins the expense line (LIEPS art. 4: only a taxpayer of the tax
- * credits it). It never moves the expense line, so `resolveRoleOverride` skips it.
+ * MNE-001-494 · The question the panel's IEPS treatment key answers. The answer
+ * places the IEPS line alone: answered creditable, it keeps the role the
+ * taxonomy debits it to, the pending one until it is paid (MNE-001-496);
+ * answered cost, or with no answer, it joins the expense line (LIEPS art. 4:
+ * only a taxpayer of the tax credits it). It never moves the expense line, so
+ * `resolveRoleOverride` skips it.
  */
 const IEPS_TREATMENT = 'ieps_acreditable';
-const RECEIVED_IEPS_ROLE: AccountRole = 'ieps_acreditable';
 
 /** Key of a qualified mapping in the role map: `isr_retenido_por_pagar:lease`. */
 export const qualifiedRole = (role: string, qualifier: string): string => `${role}:${qualifier}`;
@@ -312,7 +313,8 @@ function foreignCurrencyHold(f: CfdiFacts, functional: string): { stated: string
  * by parked role. The pairs are the ones a vendor payment and a collection
  * reclassify (iva-cash-basis.ts, ieps-cash-basis.ts), so the bill and invoice
  * doors, the credit note and this one agree on where the tax of such books
- * sits: MNE-001-742 for a purchase, MNE-001-759 for a sale.
+ * sits: MNE-001-742 for a purchase, MNE-001-759 for a sale, MNE-001-496 for
+ * the IEPS of a purchase.
  */
 function offCashBasis(): Map<AccountRole, { role: AccountRole; description: string }> {
   const received = reclassRoles('received');
@@ -320,6 +322,7 @@ function offCashBasis(): Map<AccountRole, { role: AccountRole; description: stri
   return new Map([
     [received.from, { role: received.to, description: 'Creditable tax on the purchase (books off the Mexican cash basis)' }],
     [issued.from, { role: issued.to, description: 'Tax on the sale (books off the Mexican cash basis)' }],
+    [RECEIVED_IEPS_PENDING_ROLE, { role: RECEIVED_IEPS_CREDITABLE_ROLE, description: 'IEPS on the purchase (books off the Mexican cash basis)' }],
     [IEPS_UNCOLLECTED_ROLE, { role: IEPS_DUE_ROLE, description: 'IEPS on the sale (books off the Mexican cash basis)' }],
   ]);
 }
@@ -610,8 +613,9 @@ export async function classifyParsed(
   // fr. I and V); whether the entity is one is the panel's IEPS treatment key, cost by default. Answered
   // cost, or unanswered, the IEPS is cost of the purchase: it joins the expense line, whatever role an
   // answer gives that line, and the plan opens it by concept with each concept's IEPS. Answered
-  // creditable, its own line keeps the IEPS role. Books off the Mexican ones keep the line as written.
-  const isReceivedIeps = (t: (typeof matched.posting)[number]): boolean => t.side === 'debit' && t.role === RECEIVED_IEPS_ROLE;
+  // creditable, its own line keeps the pending IEPS role. Books off the Mexican ones keep a line of its
+  // own on the creditable role (`offCashBasis`): no payment releases an IEPS there.
+  const isReceivedIeps = (t: (typeof matched.posting)[number]): boolean => t.side === 'debit' && t.role === RECEIVED_IEPS_PENDING_ROLE;
   const iepsWithExpense =
     facts.direction === 'recibido' && opts.cashBasisVat !== false && answers[IEPS_TREATMENT] !== 'acreditable' &&
     matched.posting.some((t) => t.role === 'gasto')

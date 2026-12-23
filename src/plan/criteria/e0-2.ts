@@ -27,7 +27,7 @@ import {
  */
 const MIGRATE_CATCH_FINALLY_HARDENING =
   '  } catch (error) {\n' +
-  "    console.error('Migration failed:', error);\n" +
+  "    logOperatorError(error, 'Migration failed:');\n" +
   '    fallo = true;\n' +
   '  } finally {\n' +
   '    if (!(await applyHardening(client, options.hardeningPath))) {\n' +
@@ -40,7 +40,7 @@ const MIGRATE_HARDENING_INSIDE_TRY =
   '      fallo = true;\n' +
   '    }\n' +
   '  } catch (error) {\n' +
-  "    console.error('Migration failed:', error);\n" +
+  "    logOperatorError(error, 'Migration failed:');\n" +
   '    fallo = true;\n' +
   '  } finally {\n';
 

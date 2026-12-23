@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import { query } from '../../database/connection.js';
-import { ValidationError } from '../../utils/errors.js';
+import { ValidationError, textIn } from '../../utils/errors.js';
 import type { MessageParams, TranslationKey } from '../../i18n/index.js';
 import { resolvePeriod } from './fiscal-calendar-service.js';
 import { resolveAccount } from './account-service.js';
@@ -42,6 +42,16 @@ export interface LedgerFinding {
   detail_key?: TranslationKey;
   detail_params?: MessageParams;
 }
+
+/** The detail of a finding by key: its English, and the key a surface renders (#1373). */
+const detailByKey = (
+  key: TranslationKey,
+  params: MessageParams
+): Pick<LedgerFinding, 'detalle' | 'detail_key' | 'detail_params'> => ({
+  detalle: textIn({ key, params }, 'en'),
+  detail_key: key,
+  detail_params: params,
+});
 
 export const LEDGER_CHECK_NAMES = ['balance', 'audit-trail', 'continuity', 'year-sweep'] as const;
 export type LedgerCheckName = (typeof LEDGER_CHECK_NAMES)[number];
@@ -138,7 +148,9 @@ async function balanceContraLineas(
     check: 'balance',
     severity: 'blocking' as const,
     referencia: `${r.code} · ${r.period_name}`,
-    detalle: `account_balances dice ${r.ab_d}/${r.ab_c}; las líneas posteadas suman ${r.l_d}/${r.l_c}`,
+    ...detailByKey('ledger.check.balance.lines_differ', {
+      balance_debit: r.ab_d, balance_credit: r.ab_c, lines_debit: r.l_d, lines_credit: r.l_c,
+    }),
   }));
 }
 
@@ -195,9 +207,9 @@ async function balanceInvarianteDeclarado(
     check: 'balance',
     severity: 'blocking' as const,
     referencia: `${r.code} · ${r.period_name}`,
-    detalle:
-      `ending_balance dice ${r.e}; inicial ${r.b} + cargos ${r.d} − abonos ${r.c} ` +
-      `da ${r.esperado} — el saldo final no es el que declara la tabla`,
+    ...detailByKey('ledger.check.balance.ending_differs', {
+      ending: r.e, beginning: r.b, debits: r.d, credits: r.c, expected: r.esperado,
+    }),
   }));
 }
 
@@ -276,9 +288,9 @@ async function balanceEncadenamiento(
     check: 'balance',
     severity: 'blocking' as const,
     referencia: `${r.code} · ${r.period_name} → ${r.sig_name}`,
-    detalle:
-      `${r.period_name} cierra en ${r.e} y ${r.sig_name} abre en ${r.b}: ` +
-      `el arrastre no encadena, y el ejercicio siguiente parte de un inicial falso`,
+    ...detailByKey('ledger.check.balance.carry_broken', {
+      period: r.period_name, ending: r.e, next: r.sig_name, beginning: r.b,
+    }),
   }));
 }
 
@@ -299,7 +311,7 @@ async function checkAuditTrail(entityId: string): Promise<LedgerFinding[]> {
     check: 'audit-trail',
     severity: 'blocking' as const,
     referencia: r.entry_number,
-    detalle: `posteada${r.posted_date ? ` el ${r.posted_date}` : ''} sin fila 'post' en audit_log — un hecho sin autor`,
+    ...detailByKey('ledger.check.audit_trail.no_author', { dated: r.posted_date ? 'yes' : 'no', posted: r.posted_date ?? '' }),
   }));
 }
 
@@ -324,7 +336,7 @@ async function checkContinuity(entityId: string): Promise<LedgerFinding[]> {
     check: 'continuity',
     severity: 'warning' as const,
     referencia: r.serie,
-    detalle: `la serie tiene ${r.n} folios de ${r.esperados} esperados: hay huecos`,
+    ...detailByKey('ledger.check.continuity.gaps', { found: r.n, expected: r.esperados }),
   }));
 }
 
@@ -461,9 +473,10 @@ export async function runLedgerChecks(
   const pedidos = nombres?.length ? nombres : BLOQUEANTES;
   const desconocidos = pedidos.filter((n) => !(LEDGER_CHECK_NAMES as readonly string[]).includes(n));
   if (desconocidos.length > 0) {
-    throw new ValidationError(
-      `Verificación desconocida: ${desconocidos.join(', ')}. Disponibles: ${LEDGER_CHECK_NAMES.join(', ')}.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.ledger_check_unknown',
+      params: { unknown: desconocidos.join(', '), known: LEDGER_CHECK_NAMES.join(', ') },
+    });
   }
   const resultados: LedgerFinding[] = [];
   for (const nombre of pedidos as LedgerCheckName[]) {

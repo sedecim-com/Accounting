@@ -5,7 +5,8 @@ import { query, withTransaction } from '../../database/connection.js';
 import { nextEntityNumber } from '../../utils/sequence.js';
 import { postCreditNoteEntry } from '../accounting/ar-ap-posting.js';
 import { resolveInvoiceMetodoPago, entityUsesCashBasisIva } from '../accounting/iva-cash-basis.js';
-import { AccountingError, NotFoundError, ValidationError } from '../../utils/errors.js';
+import { AccountingError, ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
+import { attestEntryAsync, voidJournalEntryInTx } from '../accounting/posting.js';
 import { functionalCurrencyOf } from '../accounting/moneda-origen.js';
 import { finerThanMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
@@ -15,6 +16,8 @@ import { todayFor } from '../policy/today.js';
 import { queryOpenInvoicedAdvance } from '../reporting/report-service.js';
 import { sqlKeepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { proportionalNoteVat, vatOffProportion } from './credit-note-vat.js';
+import { toCalendarDate } from '../../utils/calendar-date.js';
+import { attestReturns, recordNoteReturns, returnNoteUnits, type NoteReturn, type ReturnedUnits } from '../inventory/sale-returns.js';
 
 // ============================================================
 // NOTAS DE CRÉDITO (049 · F03)
@@ -50,6 +53,16 @@ import { proportionalNoteVat, vatOffProportion } from './credit-note-vat.js';
 // notes already drafted or issued on it caps the next. A note with no invoice
 // states its VAT, and on Mexican books carries none unless it names the CFDI
 // it lowers (--relates-to): with nothing to point at, no VAT is given back.
+//
+// THE UNITS IT RETURNS (MNE-001-1208, #1464). A note of returned goods may state how
+// many units of each invoice line come back; issuing it returns them to
+// inventory at the cost they left at, in the same transaction
+// (inventory/sale-returns.ts). A note that states none moves no unit.
+//
+// IT IS UNDONE WHOLE (MNE-001-1220, #1695). `voidCreditNote` is the only door
+// that reverses a note's entry (document-entry-door.ts), and leaves the note at
+// `void`: reversed alone, the note stayed `issued`, `ar reconcile` went on
+// subtracting it and the month did not close.
 //
 // La entidad va DENTRO de cada SQL (frontera TEN) y el ensayo recorre el
 // camino real y revierte.
@@ -101,6 +114,8 @@ export interface CreateCreditNoteInput {
   memo?: string | null;
   /** The note's own CFDI type E, when it arrived issued already (MNE-001-897); the census and the vouchers read it. */
   cfdi_uuid?: string | null;
+  /** MNE-001-1208: the units of each invoice line that come back to inventory when the note is issued. */
+  returns?: readonly ReturnedUnits[];
 }
 
 /** With `client`, the note is written in the caller's transaction (`cfdi post` of an issued type E, MNE-001-897). */
@@ -131,6 +146,7 @@ export async function createCreditNote(
     let customerId = input.customer_id ?? null;
     let currency = input.currency_code ?? null;
     let tax = typedTax ?? new Decimal(0);
+    let invoice: { id: string; number: string } | null = null;
 
     if (input.invoice_id) {
       // The lock serialises the notes of one invoice: two cannot both fit in what it has left.
@@ -147,6 +163,7 @@ export async function createCreditNote(
       );
       if (inv.rows.length === 0) throw new NotFoundError('Invoice', input.invoice_id);
       const factura = inv.rows[0];
+      invoice = { id: factura.id, number: factura.invoice_number };
       if (customerId && customerId !== factura.customer_id) {
         throw new ValidationError(
           `${factura.invoice_number} es del cliente ${factura.customer_id}: la nota quedaría en el auxiliar equivocado.`
@@ -244,6 +261,7 @@ export async function createCreditNote(
        subtotal.toFixed(4), tax.toFixed(4), total.toFixed(4),
        currency, input.reason ?? null, input.memo ?? null, userId, input.cfdi_uuid ?? null]
     );
+    await recordNoteReturns(client, { tenantId, entityId: input.entity_id }, { id, type: input.type, date: fecha, invoice }, input.returns ?? []);
 
     await registrarAuditoria(client, {
       tenantId,
@@ -418,6 +436,8 @@ export interface ResultadoEmision {
   attestation: { entityId: string; entryId: string } | null;
   alreadyPosted: boolean;
   dryRun: boolean;
+  /** MNE-001-1208 · the units that came back and their cost; null when the note returns none. Attested here after commit. */
+  inventory: NoteReturn | null;
 }
 
 /**
@@ -455,7 +475,7 @@ export async function issueCreditNote(
       if (nota.journal_entry_id) {
         return {
           creditNoteNumber: nota.credit_note_number,
-          journalEntry: null, attestation: null, alreadyPosted: true, dryRun: opts.dryRun === true,
+          journalEntry: null, attestation: null, alreadyPosted: true, dryRun: opts.dryRun === true, inventory: null,
         };
       }
       throw new ValidationError(
@@ -491,6 +511,12 @@ export async function issueCreditNote(
       }
     }
     const entry = await postCreditNoteEntry(client, nota, userId);
+    // MNE-001-1208: the units the note returns, at the cost they left at, in this transaction.
+    const inventory = nota.type === 'devolucion' && nota.invoice_id
+      ? await returnNoteUnits(client, { tenantId: nota.tenant_id, entityId }, {
+          id: nota.id, number: nota.credit_note_number, date: toCalendarDate(nota.credit_date), invoiceId: nota.invoice_id,
+        }, userId)
+      : null;
     const issued = await client.query(
       `UPDATE credit_notes SET status = 'issued', updated_at = NOW()
         WHERE id = $1 AND entity_id = $2 AND status = 'draft'`,
@@ -519,11 +545,14 @@ export async function issueCreditNote(
       attestation: entry ? { entityId, entryId: entry.id } : null,
       alreadyPosted: false,
       dryRun: opts.dryRun === true,
+      inventory,
     };
     if (opts.dryRun) throw new EnsayoNota(salida);
     return salida;
   };
-  return ensayable(correr, opts);
+  const issued = await ensayable(correr, opts);
+  if (!opts.dryRun && !opts.client) attestReturns(issued.inventory);
+  return issued;
 }
 
 export interface AplicacionNota {
@@ -715,4 +744,127 @@ export async function applyCreditNote(
     return salida;
   };
   return ensayable(correr, opts);
+}
+
+export interface VoidCreditNoteResult {
+  creditNoteNumber: string;
+  /** Null for a draft, which never reached the ledger; `posted` is false when somebody had already reversed the entry. */
+  mirror: { entryNumber: string; date: string; posted: boolean } | null;
+  /** What the mirror brought with it: the cost of the returned units, a held check's IVA. */
+  followUps: { entryNumber: string; date: string; amount: string }[];
+  dryRun: boolean;
+}
+
+/**
+ * Voids a note with nothing applied, in one transaction: the mirror of its
+ * entry (NIF B-1) with what follows it (the IVA of a cashed check, the units
+ * it returned), the note at `void`, and its audit row. The twin of
+ * `voidInvoice` and `voidBill`; a draft goes to `void` with no mirror. An entry
+ * somebody already reversed gets no second one: the note is closed against the
+ * mirror that stands.
+ *
+ * Refused, writing nothing: with no reason; already void; applied to an
+ * invoice; and with a CFDI not recorded as cancelled, as `voidInvoice` refuses
+ * (decision review #1513): in force it still supports the restitution of the
+ * IVA (LIVA art. 7), and only the SAT cancels it (CFF art. 29-A). A note keeps
+ * no status of its CFDI, so the mirror of the SAT's answer is read
+ * (`xml_documents`, which `cfdi status sync` and the census mark).
+ *
+ * THE DATE is today in the entity's zone, as `invoice void`, so no month
+ * already closed or declared moves; `date` names another day, as
+ * `entry reverse --date` did for this entry. Never before the note's entry.
+ */
+export async function voidCreditNote(
+  entityId: string,
+  noteId: string,
+  args: { reason: string; date?: string },
+  userId: string,
+  opts: { dryRun?: boolean } = {}
+): Promise<VoidCreditNoteResult> {
+  const reason = args.reason.trim();
+  if (!reason) throw new ValidationError({ key: 'error.VALIDATION_ERROR.schema.void_reason_required' }, 'reason');
+  const attest: string[] = [];
+  let tenantId = '';
+  const result = await ensayable(async (client): Promise<VoidCreditNoteResult> => {
+    const { rows: [note] } = await client.query<CreditNote>(
+      `SELECT * FROM credit_notes WHERE id = $1 AND entity_id = $2 FOR UPDATE`,
+      [noteId, entityId]
+    );
+    if (!note) throw new NotFoundError('Credit note', noteId);
+    tenantId = note.tenant_id;
+    const number = note.credit_note_number;
+    if (note.status === 'void') throw new ConflictError({ key: 'credit_note.void.already_void', params: { note: number } });
+    const { rows: [facts] } = await client.query<{ applied: string | null; cancelled: boolean }>(
+      `SELECT (SELECT string_agg(i.invoice_number || ' (' || a.amount_applied::numeric(19,2) || ')', ', ' ORDER BY a.created_at, i.invoice_number COLLATE "C")
+                 FROM credit_note_applications a JOIN invoices i ON i.id = a.invoice_id AND i.entity_id = $2
+                WHERE a.credit_note_id = $1) AS applied,
+              EXISTS (SELECT 1 FROM xml_documents x
+                       WHERE x.entity_id = $2 AND lower(x.cfdi_uuid) = lower($3) AND x.sat_validation_status = 'cancelled') AS cancelled`,
+      [noteId, entityId, note.cfdi_uuid]
+    );
+    if (facts.applied) throw new ConflictError({ key: 'credit_note.void.applied', params: { note: number, invoices: facts.applied } });
+    if (note.cfdi_uuid && !facts.cancelled) {
+      throw new ConflictError({ key: 'credit_note.void.cfdi_in_force', params: { note: number, uuid: note.cfdi_uuid } });
+    }
+
+    let mirror: VoidCreditNoteResult['mirror'] = null;
+    let mirrorId: string | null = null;
+    let followUps: JournalEntry[] = [];
+    if (note.journal_entry_id) {
+      // The mirror somebody already posted, while it stands. One itself reversed is not found, and the core refuses a second.
+      const { rows: [entry] } = await client.query<{ day: string; mirror_id: string | null; mirror_number: string; mirror_day: string }>(
+        `SELECT to_char(je.entry_date, 'YYYY-MM-DD') AS day, m.id AS mirror_id, m.entry_number AS mirror_number,
+                to_char(m.entry_date, 'YYYY-MM-DD') AS mirror_day
+           FROM journal_entries je
+           LEFT JOIN journal_entries m ON m.id = je.reversed_by_entry_id AND m.entity_id = $2
+                AND m.status = 'posted' AND m.reversed_by_entry_id IS NULL
+          WHERE je.id = $1 AND je.entity_id = $2`,
+        [note.journal_entry_id, entityId]
+      );
+      if (entry.mirror_id) {
+        mirrorId = entry.mirror_id;
+        mirror = { entryNumber: entry.mirror_number, date: entry.mirror_day, posted: false };
+      } else {
+        const today = await todayFor({ tenantId, entityId }, { client });
+        const latest = today < entry.day ? entry.day : today;
+        const date = args.date === undefined ? latest : toCalendarDate(args.date);
+        if (date < entry.day || date > latest) {
+          throw new ValidationError({ key: 'credit_note.void.date', params: { note: number, date, from: entry.day, to: latest } }, 'date');
+        }
+        const done = await voidJournalEntryInTx(client, note.journal_entry_id, userId, `Credit note ${number} voided: ${reason}`, date);
+        const posted = done.reversal!; // The entry of an issued note is posted, so its void posts a mirror or throws.
+        followUps = done.followUps;
+        mirrorId = posted.id;
+        mirror = { entryNumber: posted.entry_number, date, posted: true };
+        attest.push(posted.id, ...followUps.map((e) => e.id));
+      }
+    }
+
+    const voided = await client.query(
+      `UPDATE credit_notes SET status = 'void', updated_at = NOW()
+        WHERE id = $1 AND entity_id = $2 AND status = $3 AND amount_applied = 0`,
+      [noteId, entityId, note.status]
+    );
+    if (voided.rowCount !== 1) throw new ConflictError({ key: 'credit_note.void.race', params: { note: number } });
+    await registrarAuditoria(client, {
+      tenantId, legalEntityId: entityId, userId,
+      action: 'void', entityType: 'credit_notes', entityId: noteId,
+      oldValues: { status: note.status },
+      newValues: { status: 'void', credit_note_number: number, reversal_entry_id: mirrorId, mirror_date: mirror?.date ?? null },
+      reason,
+    });
+
+    const out: VoidCreditNoteResult = {
+      creditNoteNumber: number,
+      mirror,
+      followUps: followUps.map((e) => ({
+        entryNumber: e.entry_number, date: toCalendarDate(e.entry_date), amount: new Decimal(e.total_debits).toFixed(2),
+      })),
+      dryRun: opts.dryRun === true,
+    };
+    if (opts.dryRun) throw new EnsayoNota(out);
+    return out;
+  }, {});
+  if (!opts.dryRun) for (const id of attest) attestEntryAsync(tenantId, entityId, id);
+  return result;
 }

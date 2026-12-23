@@ -92,7 +92,7 @@ describe('the backfill of an entity seeded before efectivo existed', () => {
     };
     const r = await addMissingRoles([replay], await actoresPorInquilino([mx.tenantId]));
     expect(r.added).toBe(0);
-    expect(r.failures[0]).toMatch(/ya estaba mapeado/);
+    expect(r.failures[0]).toMatchObject({ key: 'accounting.role_backfill.already_mapped' });
     const rows = await query(
       `SELECT 1 FROM account_roles WHERE entity_id = $1 AND role = 'efectivo'`, [mx.entityId]
     );
@@ -121,6 +121,6 @@ describe('a tenant with no active user', () => {
       }],
       new Map()
     );
-    expect(r).toEqual({ added: 0, failures: [expect.stringMatching(/ningún usuario activo/)] });
+    expect(r).toEqual({ added: 0, failures: [expect.objectContaining({ key: 'accounting.role_backfill.no_user_to_change' })] });
   });
 });

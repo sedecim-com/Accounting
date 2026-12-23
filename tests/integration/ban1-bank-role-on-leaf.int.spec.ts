@@ -114,7 +114,7 @@ describe('the backfill of an entity seeded with banco → 1110', () => {
     };
     const r = await repointRolesToLeaves([stale], await actoresPorInquilino([mx.tenantId]));
     expect(r.repointed).toBe(0);
-    expect(r.failures[0]).toMatch(/cambió desde el censo/);
+    expect(r.failures[0]).toMatchObject({ key: 'accounting.role_backfill.changed_since_census' });
     expect(await bankCode(mx.entityId)).toBe('1111');
   });
 });
@@ -140,6 +140,6 @@ describe('a tenant with no active user', () => {
       }],
       new Map()
     );
-    expect(r).toEqual({ repointed: 0, failures: [expect.stringMatching(/ningún usuario activo/)] });
+    expect(r).toEqual({ repointed: 0, failures: [expect.objectContaining({ key: 'accounting.role_backfill.no_user_to_change' })] });
   });
 });

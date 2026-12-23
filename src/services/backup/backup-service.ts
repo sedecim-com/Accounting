@@ -603,10 +603,10 @@ export interface RestoreStep {
  *   mnemosine_owner. The passwords reach psql through a pipe, never in argv, and
  *   `:?` stops the command when one is missing: the script SETS both, so an
  *   empty one would cut off the installation that is running.
- * - `owner` is REASSIGN and not only that script, which does not move functions
- *   or types. It also moves the database, given back to the administrator, and
- *   the dump carries no permissions, so it withdraws again the one that
- *   migration 031 withdraws from PUBLIC.
+ * - `owner` is REASSIGN and not only that script, which does not move types. It
+ *   also moves the database, given back to the administrator, and the dump
+ *   carries no permissions, so it withdraws again the one that migration 031
+ *   withdraws from PUBLIC.
  * - `isolation` is the last step of `npm run migrate`, even with nothing pending.
  */
 export function restoreNextSteps(database: string, role: string, bootstrap: boolean): RestoreStep[] {

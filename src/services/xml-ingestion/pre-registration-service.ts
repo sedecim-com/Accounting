@@ -710,6 +710,8 @@ export class PreRegistrationService {
 
     // 3. Historical pattern (same vendor or similar description). An issuer
     // with no vendor has no history: it used to inherit every vendor's.
+    // MNE-001-1191: a line on the non-deductible account is there for how that one CFDI was paid or
+    // answered, which says nothing of the next one.
     if (!vendor?.id) return { accountId: null, confidence: 0, reason: 'no_match' };
     const historical = await query<{ account_id: string; frequency: string }>(
       `SELECT bl.account_id, COUNT(*) as frequency
@@ -719,6 +721,8 @@ export class PreRegistrationService {
        WHERE b.entity_id = $1
          AND (b.vendor_id = $2::uuid OR similarity(bl.description, $3) > 0.7)
          AND ${ELIGIBLE_EXPENSE_ACCOUNT_SQL}
+         AND NOT EXISTS (SELECT 1 FROM account_roles nd
+                          WHERE nd.entity_id = $1 AND nd.account_id = a.id AND nd.role = 'gasto_no_deducible')
        GROUP BY bl.account_id, a.code ORDER BY frequency DESC, a.code LIMIT 1`,
       [entityId, vendor.id, descripcion]
     );
@@ -1706,12 +1710,21 @@ export class PreRegistrationService {
       const plan = await this.lineasDelAsiento(preReg, lines, billNumber, fx);
       // MNE-001-1001: a line the entry took to the account of its role says so on the bill too, since a
       // credit note under `received_credit_note_cost = bill_accounts` reverses the bill's lines.
+      // MNE-001-1191: so does a line of an expense posted whole. Between expense accounts the purchase
+      // still serves the acts its coding said (LIVA art. 5o. fr. V), so the line keeps that destination.
       const moved = plan.movedToRoleAccount;
       if (moved.length > 0) {
         const written = await client.query(
-          `UPDATE bill_lines bl SET account_id = m.account_id
-             FROM unnest($3::int[], $4::uuid[]) AS m(line_number, account_id), bills b
-            WHERE bl.bill_id = $1 AND b.id = bl.bill_id AND b.entity_id = $2 AND bl.line_number = m.line_number`,
+          `UPDATE bill_lines bl
+              SET account_id = m.account_id,
+                  iva_credit_destination = CASE
+                    WHEN posted.account_type = 'expense' AND coded.account_type = 'expense'
+                     AND posted.iva_credit_destination IS DISTINCT FROM coded.iva_credit_destination
+                    THEN COALESCE(coded.iva_credit_destination, 'mixed') ELSE bl.iva_credit_destination END
+             FROM unnest($3::int[], $4::uuid[]) AS m(line_number, account_id), bills b, accounts coded, accounts posted
+            WHERE bl.bill_id = $1 AND b.id = bl.bill_id AND b.entity_id = $2 AND bl.line_number = m.line_number
+              AND coded.id = bl.account_id AND coded.entity_id = b.entity_id
+              AND posted.id = m.account_id AND posted.entity_id = b.entity_id`,
           [billId, entityId, moved.map((m) => m.line_number), moved.map((m) => m.account_id)]
         );
         if (written.rowCount !== moved.length) {
@@ -1923,14 +1936,9 @@ export class PreRegistrationService {
         .map((d) => `mnemosine pending define ${d.topic}${d.id === 'periodo_cerrado' ? ' periodo_actual' : ''}`);
       throw new AccountingError('CFDI_REQUIERE_DECISION', {
         key: 'error.ISSUED_CFDI_HELD',
-        params: {
-          uuid,
-          // A param is text: the plan's two keyed refusals travel as the Spanish they carried here before.
-          reason: typeof postable.motivo === 'string'
-            ? postable.motivo
-            : reasonText(new AccountingError('CFDI_REQUIERE_DECISION', postable.motivo)),
-          commands: commands.join(' · ') || 'none',
-        },
+        params: { uuid, commands: commands.join(' · ') || 'none' },
+        // MNE-001-821: nested, so a keyed reason reads in the reader's language; the classifier's prose stays as it is.
+        lists: { reason: { join: '', items: [postable.motivo] } },
       });
     }
     const caseId = plan.clasificacion.case?.id;

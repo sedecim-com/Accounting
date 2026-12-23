@@ -140,6 +140,18 @@ corre, o en la de no ensayadas, con lo que escribe; una nueva con el opt-in
 hace fallar la prueba hasta que alguien la apunte en una de las dos. El
 conteo se pregunta a ese archivo, no a este.
 
+### Una migración que borra o sustituye una función
+
+`DROP FUNCTION` y `CREATE OR REPLACE FUNCTION` sólo los puede correr el **dueño**
+de la función. Donde el administrador migró antes de aprovisionar, las funciones
+eran suyas, y la 042, la 069 y la 084 fallaban como `mnemosine_owner` con
+«must be owner of function». `scripts/provision-roles.sql` pasa hoy a
+`mnemosine_owner` toda función de `public` que no sea de una extensión, y
+volver a correrlo repara una base que ya estaba así (MNE-001-387).
+`tests/integration/mne-001-387-drop-function-ownership.int.spec.ts` lo ensaya
+hasta la punta de la cadena, y lleva el censo de las migraciones con
+`DROP FUNCTION`: una nueva la hace fallar hasta que alguien la cubra ahí.
+
 ### Censo del daño y su reparación (2026-08-31)
 
 Auditadas todas las migraciones con DML en tiempo de migración (las 033/035/041

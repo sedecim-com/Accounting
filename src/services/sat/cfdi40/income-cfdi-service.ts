@@ -12,17 +12,6 @@ import { buildValidatedIncomeCfdi, type IncomeCfdiInput } from './income-cfdi.js
 // hands its client, so the reads ride on that connection (MNE-001-763).
 // ============================================================
 
-/** `YYYY-MM-DDThh:mm:ss` on the wall clock of Mexico City, the CFDI Fecha. */
-export function cfdiTimestamp(at: Date): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Mexico_City',
-    year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
-  }).formatToParts(at);
-  const p = Object.fromEntries(parts.map((x) => [x.type, x.value]));
-  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}`;
-}
-
 interface InvoiceRow {
   invoice_number: string;
   currency_code: string;
@@ -82,7 +71,7 @@ export async function loadIncomeCfdiInput(
   );
 
   return {
-    issuedAt: cfdiTimestamp(at),
+    issuedAt: at,
     invoice: {
       invoiceNumber: r.invoice_number,
       currencyCode: r.currency_code,

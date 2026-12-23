@@ -87,7 +87,7 @@ describe('setAccountGovernance — el CHECK de la 001, antes del UPDATE', () => 
     });
     await expect(
       setAccountGovernance('a1', { is_header: true }, 'u1')
-    ).rejects.toThrow(/agrupadora/);
+    ).rejects.toThrow(/header account/);
     expect(mockQuery.mock.calls).toHaveLength(1); // nada se escribió
   });
 
@@ -131,7 +131,7 @@ describe('setAccountGovernance — el CHECK de la 001, antes del UPDATE', () => 
     mockQuery.mockResolvedValueOnce({
       rows: [{ id: 'a1', entity_id: 'e-1', is_header: false, allow_manual_entries: true }],
     });
-    await expect(setAccountGovernance('a1', { is_header: true }, 'u1')).rejects.toThrow(/agrupadora/);
+    await expect(setAccountGovernance('a1', { is_header: true }, 'u1')).rejects.toThrow(/header account/);
     expect(mockQuery.mock.calls).toHaveLength(1);
   });
 });
@@ -142,8 +142,8 @@ describe('resolverEsquema — sin columna se rechaza, no se finge', () => {
     // decía mx_nif_code, que es el código de PRESENTACIÓN bajo NIF.
     expect(resolverEsquema('sat-agrupador')).toBe('codigo_agrupador_sat');
     expect(resolverEsquema('us-tax-line')).toBe('us_gaap_code');
-    expect(() => resolverEsquema('fs-line')).toThrow(/aún no tiene columna/);
-    expect(() => resolverEsquema('marciano')).toThrow(/Esquema desconocido/);
+    expect(() => resolverEsquema('fs-line')).toThrow(/has no column in the chart yet/);
+    expect(() => resolverEsquema('marciano')).toThrow(/Unknown scheme/);
   });
 });
 
@@ -165,7 +165,7 @@ describe('parseMappingCsv', () => {
 describe('roles contables — el vocabulario es ROLE_MAP', () => {
   it('acepta los roles del mapa y rechaza inventos listando los válidos', () => {
     expect(() => assertRolConocido('banco')).not.toThrow();
-    expect(() => assertRolConocido('rol_inventado')).toThrow(/Válidos:/);
+    expect(() => assertRolConocido('rol_inventado')).toThrow(/Valid:/);
     expect(rolesValidos()).toContain('iva_pendiente_acreditar');
   });
 
@@ -179,8 +179,8 @@ describe('roles contables — el vocabulario es ROLE_MAP', () => {
 
 describe('entry import — parsers del lote (045)', () => {
   it('los layouts propietarios se rechazan con mensaje, no se fingen', () => {
-    expect(() => assertLayoutSoportado('contpaqi')).toThrow(/aún no está soportado/);
-    expect(() => assertLayoutSoportado('xml-magico')).toThrow(/Layout desconocido/);
+    expect(() => assertLayoutSoportado('contpaqi')).toThrow(/is not supported yet/);
+    expect(() => assertLayoutSoportado('xml-magico')).toThrow(/Unknown layout/);
     expect(() => assertLayoutSoportado('csv')).not.toThrow();
   });
 
@@ -211,7 +211,7 @@ describe('entry import — parsers del lote (045)', () => {
   });
 
   it('parseImportFile enruta por layout y valida el layout ANTES de leer nada', () => {
-    expect(() => parseImportFile('aspel', 'lo que sea')).toThrow(/aún no está soportado/);
+    expect(() => parseImportFile('aspel', 'lo que sea')).toThrow(/is not supported yet/);
     expect(parseImportFile('ndjson', '').filas).toEqual([]);
   });
 });

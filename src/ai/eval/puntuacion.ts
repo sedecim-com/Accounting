@@ -9,7 +9,9 @@ import type { EsperadoGolden, LineaEsperada } from './golden.js';
 // con la cuenta equivocada. Por eso la puntuación es POR CLASE:
 //
 //   resultado    ¿hizo lo que tocaba? (draft / pregunta / determinista)
-//   cuentas      cada línea esperada casada por (código, lado)
+//   cuentas      each expected line matched by (code, side), and each observed
+//                line that answers for none counted as one more miss
+//                (MNE-001-292)
 //   montos       la línea casada, además con el importe a ±0.01
 //   tratamiento  PUE/PPD inferido del asiento observado (1130+banco vs
 //                1135/2110), comparado con el que muestra el asiento
@@ -67,8 +69,22 @@ export function inferirTratamiento(lineas: LineaObservada[]): 'PUE' | 'PPD' | nu
   return null;
 }
 
-function casaLinea(esperada: LineaEsperada, lineas: LineaObservada[]): LineaObservada | undefined {
-  return lineas.find((l) => l.lado === esperada.lado && esperada.cuenta.includes(l.cuenta));
+// Decimal, not a float: 100.01 − 100.00 gives 0.01000…5 in binary and the exact
+// edge of the tolerance would fail.
+function sameAmount(expected: LineaEsperada, observed: LineaObservada): boolean {
+  return new Decimal(observed.monto).minus(expected.monto).abs().lte('0.01');
+}
+
+/**
+ * Takes the matching line OUT of `pending`, so one observed line answers for one
+ * expected line and what stays was expected by nobody. The line with the
+ * expected amount goes first: the order the model wrote them in decides nothing.
+ */
+function casaLinea(esperada: LineaEsperada, pending: LineaObservada[]): LineaObservada | undefined {
+  const candidates = pending.filter((l) => l.lado === esperada.lado && esperada.cuenta.includes(l.cuenta));
+  const match = candidates.find((l) => sameAmount(esperada, l)) ?? candidates[0];
+  if (match) pending.splice(pending.indexOf(match), 1);
+  return match;
 }
 
 export function puntuarCaso(esperado: EsperadoGolden, observado: ObservadoCaso): PuntuacionCaso {
@@ -102,15 +118,12 @@ export function puntuarCaso(esperado: EsperadoGolden, observado: ObservadoCaso):
 
   if (esperado.asiento) {
     const lineas = observado.lineas ?? [];
+    const pending = [...lineas];
     for (const linea of esperado.asiento) {
       const etiqueta = `${linea.cuenta.join('|')} ${linea.lado} ${linea.monto}`;
-      const casada = casaLinea(linea, lineas);
+      const casada = casaLinea(linea, pending);
       marca('cuentas', casada !== undefined, `cuenta: falta ${etiqueta}`);
-      // Decimal, no flotante: 100.01 − 100.00 en float da 0.01000…5 y el
-      // borde exacto de la tolerancia fallaría por época binaria.
-      const montoOk =
-        casada !== undefined &&
-        new Decimal(casada.monto).minus(linea.monto).abs().lte('0.01');
+      const montoOk = casada !== undefined && sameAmount(linea, casada);
       marca(
         'montos',
         montoOk,
@@ -120,6 +133,9 @@ export function puntuarCaso(esperado: EsperadoGolden, observado: ObservadoCaso):
             ? undefined
             : `monto: ${etiqueta} vino con ${casada.monto}`
       );
+    }
+    for (const extra of pending) {
+      marca('cuentas', false, `cuenta: sobra ${extra.cuenta} ${extra.lado} ${extra.monto}`);
     }
     if (esperado.tratamiento !== null) {
       const inferido = lineas.length > 0 ? inferirTratamiento(lineas) : null;

@@ -1493,6 +1493,47 @@ describe('inventory_cost_formula — the text names its reader, and cites C-4 an
   });
 });
 
+// MNE-001-1212 (#1464). Where the write-down of an inventory item to its net
+// realizable value is credited. IAS 2 admits both, as the corpus carries it, so
+// the default is ADR-0006's conservative one, and the text says that is this
+// system's reading and not the norm's.
+describe('inventory_nrv_writedown_credit — the text names its reader, and says what the norm states and what is a reading', () => {
+  const s = spec('inventory_nrv_writedown_credit');
+  const corpus = (file: string): string => fs.readFileSync(path.join(ROOT, 'src/ai/docs', file), 'utf8');
+
+  it('names nrv-record.ts as its reader, and that file reads the key', () => {
+    expect(s.impact).toMatch(/nrv-record\.ts reads it once for each capture/);
+    const reader = fs.readFileSync(sourcesNamed('nrv-record.ts')[0], 'utf8');
+    expect(reader).toMatch(/NRV_WRITEDOWN_CREDIT_KEY = 'inventory_nrv_writedown_credit'/);
+    expect(reader).toMatch(/getPolicy\(scope, NRV_WRITEDOWN_CREDIT_KEY, client\)/);
+  });
+
+  it('the options are the reader\'s, the allowance is the default, and it is asked in every jurisdiction', async () => {
+    const { NRV_WRITEDOWN_CREDITS } = await import('../../../src/services/inventory/nrv-link.js');
+    expect(s.options.map((o) => o.value)).toEqual([...NRV_WRITEDOWN_CREDITS]);
+    expect(s.defaultValue).toBe('allowance');
+    expect(s.jurisdictions).toBeUndefined();
+  });
+
+  it('the corpus carries what the text cites: the lower of cost and NRV, both credits, and a recovery up to the original cost', () => {
+    expect(corpus('nif-registro.md')).toMatch(/## C-4 — Inventarios[\s\S]{0,400}costo o valor neto de\s+realización, el menor/);
+    expect(corpus('niif-activos.md')).toMatch(/abono a estimación o directamente al inventario/);
+    expect(corpus('niif-activos.md')).toMatch(/Reversión obligatoria:[^\n]*sin exceder el costo original/);
+  });
+
+  it('the texts are the dictionary\'s, cite only C-4, IAS 2 and ADR-0006, and call the default a reading, in both languages', () => {
+    const norms = (text: string): string[] =>
+      [...new Set([...text.matchAll(/\b(NIF [A-E]-\d+|IAS \d+|NIC \d+|ADR-\d{4}|LISR|ASC \d+)\b/g)].map((m) => m[1]))].sort();
+    const es = t('policy.inventory_nrv_writedown_credit.rationale', {}, 'es');
+    expect(s.defaultRationale).toBe(t('policy.inventory_nrv_writedown_credit.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.inventory_nrv_writedown_credit.impact', {}, 'en'));
+    expect(norms(s.defaultRationale)).toEqual(['ADR-0006', 'IAS 2', 'NIF C-4']);
+    expect(norms(es)).toEqual(['ADR-0006', 'NIC 2', 'NIF C-4']);
+    expect(s.defaultRationale).toContain('by the reading of this system, not by the norm');
+    expect(es).toContain('por lectura de este sistema, no por la norma');
+  });
+});
+
 // MNE-001-1003 (#1318). Whether the DIOT declares a bill paid on behalf of a
 // third party: the owner's decision of 21 Dec 2026 leaves it out by default.
 // The text names its reader and cites LIVA art. 5o. fr. I as the payables
@@ -1522,5 +1563,38 @@ describe('diot_third_party_vat — the text names its reader, the default leaves
     }
     expect(s.defaultRationale).toMatch(/The corpus carries no rule of the RMF or its annexes for this case, so none is cited/);
     expect(t('policy.diot_third_party_vat.rationale', {}, 'es')).toMatch(/El corpus no trae una regla de la RMF ni de sus anexos para este caso, así que no se cita ninguna/);
+  });
+});
+
+// MNE-001-1214 (#1464). What a close does when the inventory account and the
+// items disagree. Neither norm says it, so the text calls the default a reading.
+describe('inventory_subledger_difference_at_close — the text names its reader and its box, and says no norm rules it', () => {
+  const s = spec('inventory_subledger_difference_at_close');
+  const src = (file: string): string => fs.readFileSync(path.join(ROOT, file), 'utf8');
+
+  it('names period-close.ts and the box, and that file reads the key only for an entity that keeps items', () => {
+    expect(s.impact).toMatch(/`inventory-subledger-delta`; period-close\.ts reads it once for each close check/);
+    expect(src('src/services/accounting/period-close.ts')).toMatch(
+      /if \(inventory\.applies\) \{\s+const box = inventorySubledgerBox\(inventory, \(await getPolicy\(ctxPanel, 'inventory_subledger_difference_at_close'\)\)\.value\)/
+    );
+  });
+
+  it('blocks by default, offers warn, and is asked in every jurisdiction', () => {
+    expect(s.options.map((o) => o.value)).toEqual(['block', 'warn']);
+    expect(s.defaultValue).toBe('block');
+    expect(s.jurisdictions).toBeUndefined();
+  });
+
+  it('the corpus carries the measure both norms are cited for', () => {
+    expect(src('src/ai/docs/nif-registro.md')).toMatch(/## C-4 — Inventarios[\s\S]{0,400}costo o valor neto de\s+realización, el menor/);
+    expect(src('src/ai/docs/niif-activos.md')).toMatch(/IAS 2|NIC 2/);
+  });
+
+  it('the texts are the dictionary\'s, and call the default a reading and not the norm, in both languages', () => {
+    expect(s.defaultRationale).toBe(t('policy.inventory_subledger_difference_at_close.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.inventory_subledger_difference_at_close.impact', {}, 'en'));
+    expect(s.defaultRationale).toContain('neither says what a close does');
+    expect(s.defaultRationale).toContain('by the reading of this system, not by the norm');
+    expect(t('policy.inventory_subledger_difference_at_close.rationale', {}, 'es')).toContain('por lectura de este sistema, no por la norma');
   });
 });

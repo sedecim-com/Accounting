@@ -70,8 +70,11 @@ function medianocheLocal(valor: Date | string): Date {
   return new Date(valor.getFullYear(), valor.getMonth(), valor.getDate());
 }
 
+/** The runs that ask for their period here, as their refusal names them. */
+export type PeriodRun = 'depreciation' | 'prepaid_amortization' | 'deferred_revenue' | 'benefit_accruals';
+
 /**
- * @param motor Cómo se llama la corrida EN EL MENSAJE DE ERROR. Es todo lo que
+ * @param run Cómo se llama la corrida EN EL MENSAJE DE ERROR. Es todo lo que
  *   distinguía a las dos copias anteriores, y no es cosmético: el mensaje lo
  *   lee un operador que está corriendo un cierre, y decirle que «la corrida de
  *   depreciación no cruza entidades» cuando está devengando la nómina lo manda
@@ -80,7 +83,7 @@ function medianocheLocal(valor: Date | string): Date {
 export async function periodoDeLaCorrida(
   entityId: string,
   fiscalPeriodId: string,
-  motor: string
+  run: PeriodRun
 ): Promise<PeriodoDeCorrida> {
   const r = await query<{
     id: string;
@@ -98,10 +101,10 @@ export async function periodoDeLaCorrida(
   );
   const fila = r.rows[0];
   if (!fila) {
-    throw new ValidationError(
-      `El periodo fiscal ${fiscalPeriodId} no existe o no es de esta entidad. La corrida de ` +
-        `${motor} no cruza entidades.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.run_period_not_of_entity',
+      params: { period: fiscalPeriodId, run },
+    });
   }
   return {
     id: fila.id,

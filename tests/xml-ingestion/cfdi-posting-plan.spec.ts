@@ -423,6 +423,9 @@ describe('MNE-001-1001 · an answer that moves the expense to an asset takes its
       if (/account_type = 'expense'/.test(sql)) {
         return Promise.resolve({ rows: (params[1] as string[]).filter((id) => EXPENSE.has(id)).map((id) => ({ id })) });
       }
+      if (/account_subtype = 'fixed_asset'/.test(sql)) {
+        return Promise.resolve({ rows: (params[1] as string[]).filter((id) => id === 'cuenta-1220').map((id) => ({ id })) });
+      }
       throw new Error(`Consulta no esperada: ${sql}`);
     });
   });
@@ -454,6 +457,38 @@ describe('MNE-001-1001 · an answer that moves the expense to an asset takes its
     ]);
     expect(plan.openedOffRoleAccount).toEqual({ inventario: '1140' });
     expect(plan.movedToRoleAccount).toEqual([{ line_number: 1, account_id: idDe('1140') }]);
+  });
+
+  it('MNE-001-1191 · under «activo_fijo» another fixed-asset account keeps its line and holds nothing; one that is not holds', async () => {
+    const plan = await answered('activo_fijo', [
+      { line_number: 1, descripcion: 'Laptop', importe: 700, account_id: 'cuenta-1220' },
+      { line_number: 2, descripcion: 'Escritorio', importe: 300, account_id: 'cuenta-6100' },
+    ]);
+    expect(plan.lineas.filter((l) => l.expense).map((l) => `${l.account_id} ${l.debit_amount}`)).toEqual([
+      'cuenta-1220 700.0000', 'cuenta-1210 300.0000',
+    ]);
+    expect(plan.openedOffRoleAccount).toEqual({});
+    expect(plan.movedToRoleAccount).toEqual([{ line_number: 2, account_id: idDe('1210') }]);
+
+    const other = await answered('activo_fijo', [
+      { line_number: 1, descripcion: 'Laptop', importe: 700, account_id: 'cuenta-1220' },
+      { line_number: 2, descripcion: 'Mercancía', importe: 300, account_id: 'cuenta-1140' },
+    ]);
+    expect(other.openedOffRoleAccount).toEqual({ activo_fijo: '1210' });
+  });
+
+  it('MNE-001-1191 · an expense posted whole moves every line coded elsewhere to the account it posted on', async () => {
+    // 1,050.00 of concepts against 1,000.00 of expense: one line on the role's account.
+    const lines = [
+      { line_number: 1, descripcion: 'Silla', importe: 650, account_id: 'cuenta-6120' },
+      { line_number: 2, descripcion: 'Mesa', importe: 400, account_id: 'cuenta-1210' },
+    ];
+    const plan = await answered('activo_fijo', lines);
+    expect(plan.desglose).toBe('generica');
+    expect(plan.movedToRoleAccount).toEqual([{ line_number: 1, account_id: idDe('1210') }]);
+    expect((await answered('gasto', lines)).movedToRoleAccount).toEqual([
+      { line_number: 1, account_id: idDe('6100') }, { line_number: 2, account_id: idDe('6100') },
+    ]);
   });
 
   it('«gasto» moves nothing and asks no account its type', async () => {
@@ -505,7 +540,7 @@ describe('MNE-001-494 · under costo each concept carries its own IEPS, so the e
     consultaFalsa.mockImplementation((sql: string, params: unknown[]) => {
       if (/FROM account_roles/.test(sql)) {
         return Promise.resolve({
-          rows: [...ROLES, ['ieps_acreditable', '1165', 'IEPS Acreditable']].map(([role, code, name]) => ({ role, code, name })),
+          rows: [...ROLES, ['ieps_acreditable', '1165', 'IEPS Acreditable'], ['ieps_pendiente_acreditar', '1166', 'IEPS Pendiente de Acreditar']].map(([role, code, name]) => ({ role, code, name })),
         });
       }
       if (/FROM accounts WHERE entity_id/.test(sql)) {
@@ -516,11 +551,12 @@ describe('MNE-001-494 · under costo each concept carries its own IEPS, so the e
   });
 
   for (const [label, answers] of [['no answer', {}], ['costo', { ieps_acreditable: 'costo' }]] as const) {
-    it(`${label}: the concept with IEPS carries its 80.00, the other none; the split stays open and no line hits 1165`, async () => {
+    it(`${label}: the concept with IEPS carries its 80.00, the other none; the split stays open and no line hits 1165 or 1166`, async () => {
       const plan = await planOf(LINES, answers);
       expect(plan.desglose).toBe('abierta');
       expect(expenseLines(plan)).toEqual(['cuenta-5010 1080.0000', 'cuenta-6120 500.0000']);
       expect(lineaDe(plan, idDe('1165'))).toBeUndefined();
+      expect(lineaDe(plan, idDe('1166'))).toBeUndefined();
       expect(lineaDe(plan, idDe('1135'))?.debit_amount).toBe('252.8000');
       expect(planContabilizable(plan).ok).toBe(true);
     });
@@ -533,11 +569,12 @@ describe('MNE-001-494 · under costo each concept carries its own IEPS, so the e
     expect(planContabilizable(plan).ok).toBe(true);
   });
 
-  it('acreditable: each concept keeps its amount and the 80.00 goes to the IEPS role alone', async () => {
+  it('acreditable: each concept keeps its amount and the 80.00 waits on the pending IEPS role alone', async () => {
     const plan = await planOf(LINES, { ieps_acreditable: 'acreditable' });
     expect(plan.desglose).toBe('abierta');
     expect(expenseLines(plan)).toEqual(['cuenta-5010 1000.0000', 'cuenta-6120 500.0000']);
-    expect(lineaDe(plan, idDe('1165'))?.debit_amount).toBe('80.0000');
+    expect(lineaDe(plan, idDe('1166'))?.debit_amount).toBe('80.0000');
+    expect(lineaDe(plan, idDe('1165'))).toBeUndefined();
     expect(planContabilizable(plan).ok).toBe(true);
   });
 });

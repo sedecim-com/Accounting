@@ -251,6 +251,36 @@ describe('MNE-001-928 · the payroll CFDI of a paycheck in Postgres passes the S
     expect(bothSchemas(xml)).toEqual({ voucher: [], complement: [] });
   }, 120_000);
 
+  it('MNE-001-1039: a regime and a number the SAT rejects stop the stamp, and employee edit corrects both, in scope and audited', async () => {
+    const sent = pac.mock.calls.length;
+    await query(
+      `UPDATE employees SET tipo_regimen_sat = '02', employee_number = 'ASIMILADO-000928' WHERE id = $1 AND tenant_id = $2`,
+      [asimilado.id, f.tenantId]
+    );
+    const err = await stamp(asimilado.paycheck).then(() => null, (e: unknown) => e as ValidationError);
+    expect(err?.details).toEqual({ missing: ['payroll.cfdi.party.employee_contract_regime', 'payroll.cfdi.party.employee_number'] });
+    expect(pac.mock.calls.length).toBe(sent);
+
+    const taken = await cli(['employee', 'edit', 'ASIMILADO-000928', '--number', 'E-928']);
+    expect(taken.exitCode).not.toBe(0);
+    expect(taken.err).toContain('The employee number "E-928" already belongs to another employee');
+    const ok = await cli([
+      'employee', 'edit', 'ASIMILADO-000928', '--sat-regime', '09', '--number', 'A-928', '--reason', 'regimen 1039', '--json',
+    ]);
+    expect(ok.exitCode, ok.err).toBe(0);
+    expect((JSON.parse(ok.out) as { rows: unknown[] }).rows).toEqual([
+      { number: 'A-928', tipo_regimen_sat: '09', employee_number: 'A-928', id: asimilado.id },
+    ]);
+    const audit = await query<{ old_values: unknown; new_values: unknown }>(
+      `SELECT old_values, new_values FROM audit_log WHERE entity_type = 'employees' AND entity_id = $1 AND reason = 'regimen 1039'`,
+      [asimilado.id]
+    );
+    expect(audit.rows).toEqual([{
+      old_values: { tipo_regimen_sat: '02', employee_number: 'ASIMILADO-000928' },
+      new_values: { tipo_regimen_sat: '09', employee_number: 'A-928' },
+    }]);
+  }, 120_000);
+
   it('an asimilado (contract 09, regime 09) states no RegistroPatronal, no NSS and no class, and passes both schemas', async () => {
     const xml = await stamp(asimilado.paycheck);
     expect(xml).not.toContain('RegistroPatronal');

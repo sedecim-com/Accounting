@@ -1,7 +1,6 @@
 import Decimal from 'decimal.js';
 import { query, withTenant, withTransaction } from '../../database/connection.js';
 import { ValidationError } from '../../utils/errors.js';
-import type { MessageParams, TranslationKey } from '../../i18n/index.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { archiveSourceFile, sourceFileOf, sourceText } from './source-file-archive.js';
 import { JournalEntryType } from '../../types/index.js';
@@ -11,12 +10,18 @@ import { createJournalEntry, attestEntryAsync } from './posting.js';
 import { rubroDe } from './sat-agrupadores-catalogo.js';
 import { MEMORANDUM_DOCTRINE, readAgrupador } from './sat-agrupador-account-type.js';
 import { memorandumClassifier, rowsInAHierarchyCycle } from './sat-chart-import.js';
+import {
+  findingLines,
+  keyedFinding,
+  localizeFindings,
+  type MigrationFinding,
+  type Translate,
+} from './migration-findings.js';
 import { readCtaCatalogo, type CatalogFileRow } from '../sat/anexo24/catalog-reader.js';
 import {
   readBalanzaComprobacion,
   type BalanceFileRead,
   type BalanceFileRow,
-  type BalanceReadFinding,
   ESCALA_DEL_MAYOR,
   ENTEROS_DEL_MAYOR,
 } from '../sat/anexo24/balance-reader.js';
@@ -269,43 +274,13 @@ export interface ControlAccountPlan {
   cubierto: boolean;
 }
 
-/**
- * Un defecto de la carga. Es el mismo tipo que usan los dos lectores.
- *
- * A finding written by key (MNE-001-456) carries the key instead of prose:
- * no service reads the language, so the surface that prints it renders it
- * with `localizeOpeningReport`. Until then `mensaje` holds the key and its
- * parameters, which is language-neutral and still says everything.
- */
-export type OpeningFinding = BalanceReadFinding & {
-  /** The whole message, by key. */
-  messageKey?: KeyedText;
-  /** A sentence by key that follows the prose of `mensaje`. */
-  hintKey?: KeyedText;
-};
-
-/** A text of the catalog, not yet rendered. */
-interface KeyedText {
-  key: TranslationKey;
-  params: MessageParams;
-}
-
-/** `t()` as the surface hands it over: the CLI's, with its own language. */
-export type Translate = (key: TranslationKey, params: MessageParams) => string;
-
-/** What a keyed text reads as before a surface renders it. */
-const unrendered: Translate = (key, params) => `${key} ${JSON.stringify(params)}`;
+/** A defect of the load: the readers' type, written by key (`migration-findings.ts`). */
+export type OpeningFinding = MigrationFinding;
+export type { Translate };
 
 /** Renders the keyed findings of a plan or a report in the language of the surface. */
-export function localizeOpeningReport<R extends { findings: readonly OpeningFinding[] }>(
-  report: R,
-  translate: Translate
-): R {
-  const findings = report.findings.map((f) => {
-    const text = f.messageKey === undefined ? f.mensaje : translate(f.messageKey.key, f.messageKey.params);
-    return { ...f, mensaje: f.hintKey === undefined ? text : `${text} ${translate(f.hintKey.key, f.hintKey.params)}` };
-  });
-  return { ...report, findings };
+export function localizeOpeningReport<R extends { findings: readonly OpeningFinding[] }>(report: R, translate: Translate): R {
+  return { ...report, findings: localizeFindings(report.findings, translate) };
 }
 
 export interface OpeningPlan {
@@ -493,22 +468,6 @@ export function resolveSubledgerKind(
 /** Los tipos cuyo saldo NO se arrastra a un ejercicio nuevo. */
 const TIPOS_DE_RESULTADO = new Set(['revenue', 'expense']);
 
-function finding(
-  regla: string,
-  severidad: 'bloquea' | 'aviso',
-  numCta: string | undefined,
-  mensaje: string,
-  fila?: number
-): OpeningFinding {
-  return {
-    regla,
-    severidad,
-    ...(fila === undefined ? {} : { fila }),
-    ...(numCta === undefined ? {} : { numCta }),
-    mensaje,
-  };
-}
-
 /**
  * El primer día DESPUÉS del corte que el archivo declara.
  *
@@ -541,18 +500,6 @@ function antepasadoDeclarado(
     actual = padre.get(actual) ?? null;
   }
   return null;
-}
-
-/** A finding whose whole message is written by key. */
-function keyedFinding(
-  rule: string,
-  severity: 'bloquea' | 'aviso',
-  account: string,
-  key: TranslationKey,
-  params: MessageParams,
-  row?: number
-): OpeningFinding {
-  return { ...finding(rule, severity, account, unrendered(key, params), row), messageKey: { key, params } };
 }
 
 /**
@@ -591,16 +538,12 @@ export function planOpeningBalance(
   const debidoInicio = dayAfterCutoff(lectura.header.anio, lectura.header.mes);
   if (debidoInicio !== ejercicio.startDate) {
     findings.push(
-      finding(
-        'APE-CORTE',
-        'bloquea',
-        undefined,
-        `El archivo declara el corte ${lectura.header.anio}-${lectura.header.mes} y el ejercicio que se ` +
-          `abre empieza el ${ejercicio.startDate}, no el ${debidoInicio}. La apertura se carga al PRIMER ` +
-          `día del ejercicio: entre el corte del archivo y esa fecha hay movimientos que este asiento no ` +
-          `representa, y la balanza de cierre no cuadrará contra la del sistema viejo por una diferencia ` +
-          `imposible de rastrear. Trae la balanza del cierre del ejercicio anterior (Mes 12 o Mes 13).`
-      )
+      keyedFinding('APE-CORTE', 'bloquea', undefined, 'migration.opening.cutoff_not_year_end', {
+        year: lectura.header.anio,
+        month: lectura.header.mes,
+        start: ejercicio.startDate,
+        due: debidoInicio,
+      })
     );
     return vacio();
   }
@@ -640,15 +583,7 @@ export function planOpeningBalance(
     if (cuenta === undefined) {
       faltantes++;
       findings.push({
-        ...finding(
-          'APE-CUENTA-DESCONOCIDA',
-          'bloquea',
-          f.numCta,
-          `La balanza declara un saldo para "${f.numCta}" y esa cuenta no existe en esta entidad. El ` +
-            `saldo no tiene dónde posarse: importa primero el catálogo de cuentas (la capa anterior de ` +
-            `esta migración), que es de donde salen el código, el nombre y la naturaleza.`,
-          f.fila
-        ),
+        ...keyedFinding('APE-CUENTA-DESCONOCIDA', 'bloquea', f.numCta, 'migration.opening.account_unknown', { account: f.numCta }, f.fila),
         // Without the catalog nothing was classified: the row may be an 8xx one.
         ...(chart === undefined
           ? { hintKey: { key: 'migration.opening.unknown_account_chart_hint', params: { doctrine: MEMORANDUM_DOCTRINE } } }
@@ -731,28 +666,20 @@ export function planOpeningBalance(
     if (!declaradas.has(d.cuenta)) {
       documentosInvalidos++;
       findings.push(
-        finding(
-          'APE-DOCUMENTO-HUERFANO',
-          'bloquea',
-          d.cuenta,
-          `El documento "${d.documento}" dice colgar de la cuenta "${d.cuenta}", que esta balanza no ` +
-            `declara. O el auxiliar y la balanza son de cortes distintos, o el código está mal escrito: ` +
-            `en cualquiera de los dos casos, cargarlo posaría dinero donde el archivo no lo declara.`
-        )
+        keyedFinding('APE-DOCUMENTO-HUERFANO', 'bloquea', d.cuenta, 'migration.opening.document_orphan', {
+          document: d.documento,
+          account: d.cuenta,
+        })
       );
       continue;
     }
     if (vistos.has(clave)) {
       documentosInvalidos++;
       findings.push(
-        finding(
-          'APE-DOCUMENTO-DUPLICADO',
-          'bloquea',
-          d.cuenta,
-          `El documento "${d.documento}" de la cuenta "${d.cuenta}" viene dos veces. Dos renglones con ` +
-            `el mismo folio se cobran dos veces y se concilian una: no se elige uno, se corrige el ` +
-            `auxiliar.`
-        )
+        keyedFinding('APE-DOCUMENTO-DUPLICADO', 'bloquea', d.cuenta, 'migration.opening.document_twice', {
+          document: d.documento,
+          account: d.cuenta,
+        })
       );
       continue;
     }
@@ -763,12 +690,10 @@ export function planOpeningBalance(
     } catch {
       documentosInvalidos++;
       findings.push(
-        finding(
-          'APE-DOCUMENTO-IMPORTE',
-          'bloquea',
-          d.cuenta,
-          `El documento "${d.documento}" trae el importe "${d.importe}", que no es una cifra decimal.`
-        )
+        keyedFinding('APE-DOCUMENTO-IMPORTE', 'bloquea', d.cuenta, 'migration.opening.document_not_decimal', {
+          document: d.documento,
+          amount: d.importe,
+        })
       );
       continue;
     }
@@ -787,15 +712,13 @@ export function planOpeningBalance(
     if (importe.decimalPlaces() > ESCALA_DEL_MAYOR) {
       documentosInvalidos++;
       findings.push(
-        finding(
-          'APE-DOCUMENTO-ESCALA',
-          'bloquea',
-          d.cuenta,
-          `El documento "${d.documento}" de "${d.cuenta}" trae el importe "${d.importe}", con ` +
-            `${importe.decimalPlaces()} decimales, y el mayor guarda ${ESCALA_DEL_MAYOR} ` +
-            `(DECIMAL(19,4)). No se redondea en silencio: el auxiliar dejaría de cuadrar con su ` +
-            `cuenta de control por una diferencia que nadie nombró.`
-        )
+        keyedFinding('APE-DOCUMENTO-ESCALA', 'bloquea', d.cuenta, 'migration.opening.document_scale', {
+          document: d.documento,
+          account: d.cuenta,
+          amount: d.importe,
+          decimals: importe.decimalPlaces(),
+          scale: ESCALA_DEL_MAYOR,
+        })
       );
       continue;
     }
@@ -805,53 +728,40 @@ export function planOpeningBalance(
     if (importe.abs().gte(new Decimal(10).pow(ENTEROS_DEL_MAYOR))) {
       documentosInvalidos++;
       findings.push(
-        finding(
-          'APE-DOCUMENTO-FUERA-DE-RANGO',
-          'bloquea',
-          d.cuenta,
-          `El documento "${d.documento}" de "${d.cuenta}" trae "${d.importe}", que no cabe en ` +
-            `DECIMAL(19,4): el mayor admite ${ENTEROS_DEL_MAYOR} dígitos enteros. Revisa el ` +
-            `auxiliar: casi siempre es un separador de miles leído como parte del número.`
-        )
+        keyedFinding('APE-DOCUMENTO-FUERA-DE-RANGO', 'bloquea', d.cuenta, 'migration.opening.document_out_of_range', {
+          document: d.documento,
+          account: d.cuenta,
+          amount: d.importe,
+          digits: ENTEROS_DEL_MAYOR,
+        })
       );
       continue;
     }
     if (importe.isZero()) {
       documentosInvalidos++;
       findings.push(
-        finding(
-          'APE-DOCUMENTO-SIN-SALDO',
-          'bloquea',
-          d.cuenta,
-          `El documento "${d.documento}" de "${d.cuenta}" viene con saldo cero. Un documento saldado no ` +
-            `es un renglón del auxiliar de apertura: si se carga, aparece abierto en la antigüedad de ` +
-            `saldos y alguien lo va a intentar cobrar.`
-        )
+        keyedFinding('APE-DOCUMENTO-SIN-SALDO', 'bloquea', d.cuenta, 'migration.opening.document_zero', {
+          document: d.documento,
+          account: d.cuenta,
+        })
       );
       continue;
     }
     if (importe.isNegative()) {
       findings.push(
-        finding(
-          'APE-DOCUMENTO-CONTRARIO',
-          'aviso',
-          d.cuenta,
-          `El documento "${d.documento}" de "${d.cuenta}" trae ${d.importe}, contrario a la naturaleza ` +
-            `de la cuenta. Es legítimo —una nota de crédito o un cobro sin aplicar—, y se dice porque ` +
-            `en la antigüedad de saldos va a salir como un saldo a favor.`
-        )
+        keyedFinding('APE-DOCUMENTO-CONTRARIO', 'aviso', d.cuenta, 'migration.opening.document_contrary', {
+          document: d.documento,
+          account: d.cuenta,
+          amount: d.importe,
+        })
       );
     }
     if (d.vencimiento === undefined || d.vencimiento === '') {
       findings.push(
-        finding(
-          'APE-SIN-VENCIMIENTO',
-          'aviso',
-          d.cuenta,
-          `El documento "${d.documento}" de "${d.cuenta}" no trae vencimiento. Entra igual, y la ` +
-            `antigüedad de saldos no lo podrá clasificar por días: para eso hace falta la fecha en la ` +
-            `que se hace exigible.`
-        )
+        keyedFinding('APE-SIN-VENCIMIENTO', 'aviso', d.cuenta, 'migration.opening.document_no_due_date', {
+          document: d.documento,
+          account: d.cuenta,
+        })
       );
     }
     const lista = porCuenta.get(d.cuenta) ?? [];
@@ -889,20 +799,20 @@ export function planOpeningBalance(
     // reproduce tal como vino.
     if (declaradoPorLasHijas !== undefined && saldoDelMayor(residuo.toString(), natur).isNegative()) {
       findings.push(
-        finding(
+        keyedFinding(
           'APE-RESIDUO-CONTRARIO',
           'aviso',
           f.numCta,
-          // El SaldoFin va TAL COMO EL ARCHIVO LO DECLARA —en la naturaleza de
-          // la cuenta—, que es como quien lee el aviso lo tiene delante.
-          `"${f.numCta}" (${cuenta.name}) declara ${f.saldoFin} y sus ` +
-            `subcuentas de este mismo archivo declaran ` +
-            `${saldoDelMayor(declaradoPorLasHijas.toString(), natur).toFixed(2)}: más que ella. Lo que ` +
-            `se le postea es la diferencia, ` +
-            `${saldoDelMayor(residuo.toString(), natur).toFixed(2)}, contraria a su naturaleza. Sumado ` +
-            `el árbol cuadra con el archivo, pero un mayor que declara menos que sus hijas suele ser ` +
-            `un exportador que mezcló dos cortes o que repitió una subcuenta bajo dos padres: ` +
-            `compruébalo en el origen antes de dar la migración por buena.`,
+          'migration.opening.residual_contrary',
+          {
+            account: f.numCta,
+            name: cuenta.name,
+            // El SaldoFin va TAL COMO EL ARCHIVO LO DECLARA —en la naturaleza de
+            // la cuenta—, que es como quien lee el aviso lo tiene delante.
+            declared: f.saldoFin,
+            children: saldoDelMayor(declaradoPorLasHijas.toString(), natur).toFixed(2),
+            residual: saldoDelMayor(residuo.toString(), natur).toFixed(2),
+          },
           f.fila
         )
       );
@@ -944,14 +854,16 @@ export function planOpeningBalance(
     if (!cuenta.is_active || cuenta.is_header || !cuenta.allow_manual_entries) {
       bloqueado = true;
       findings.push(
-        finding(
+        keyedFinding(
           'APE-CUENTA-NO-POSTEABLE',
           'bloquea',
           f.numCta,
-          `"${f.numCta}" (${cuenta.name}) lleva saldo de apertura y no admite asientos: ` +
-            `${!cuenta.is_active ? 'está archivada' : cuenta.is_header ? 'es una cuenta cabecera' : 'tiene los asientos manuales cerrados'}. ` +
-            `El saldo existe y hay que posarlo en algún sitio: abre la cuenta, o mueve el saldo a la ` +
-            `subcuenta que lo lleve en el origen.`,
+          'migration.opening.account_not_postable',
+          {
+            account: f.numCta,
+            name: cuenta.name,
+            reason: !cuenta.is_active ? 'archived' : cuenta.is_header ? 'header' : 'closed_to_manual',
+          },
           f.fila
         )
       );
@@ -977,27 +889,22 @@ export function planOpeningBalance(
       if (kind !== null && docs.length === 0) {
         bloqueado = true;
         findings.push(
-          finding(
+          keyedFinding(
             kind === 'cxc' ? 'APE-CXC-AGREGADA' : 'APE-CXP-AGREGADA',
             'bloquea',
             f.numCta,
-            `"${f.numCta}" (${cuenta.name}) es la cuenta de ${kind === 'cxc' ? 'CLIENTES' : 'PROVEEDORES'} ` +
-              `y la balanza sólo trae su TOTAL: ${saldoDelMayor(residuo.toString(), natur).toFixed(2)}. ` +
-              `Un total no se cobra ni se paga —se cobra la factura A-123, no «12 000 de clientes»— y ` +
-              `cargado como un renglón único deja la conciliación del auxiliar descuadrada por ese ` +
-              `importe para siempre: sale en 'ar reconcile' como un asiento manual sobre la cuenta de ` +
-              `control, que es la causa número uno de un descuadre que nadie encuentra. Trae el auxiliar ` +
-              `documento a documento de esta cuenta y vuelve a correr la carga. No hay bandera que se ` +
-              `lo salte: cargar el agregado es escribir el defecto.` +
+            'migration.opening.control_aggregated',
+            {
+              account: f.numCta,
+              name: cuenta.name,
+              kind,
+              amount: saldoDelMayor(residuo.toString(), natur).toFixed(2),
               // Cuando lo decidió un antepasado hay que DECIRLO: si no, el
               // mensaje afirma que esta cuenta es la de clientes y quien lo
               // lee va a mirar su CodAgrup —que no dice eso— y a pensar que
               // el sistema se equivocó de cuenta.
-              (heredado === null
-                ? ''
-                : ` (Lo es porque cuelga de "${heredado}", que es la que el agrupador identifica como ` +
-                  `cuenta de control: ésta no trae un CodAgrup del c_CodAgrup con el que decirlo por ` +
-                  `sí misma.)`)
+              ancestor: heredado ?? 'none',
+            }
           )
         );
         continue;
@@ -1010,17 +917,14 @@ export function planOpeningBalance(
         // surplus of a negative amount; the stop names what is missing.
         const diferencia = saldoDelMayor(suma.minus(residuo).toString(), natur);
         findings.push(
-          finding(
-            'APE-DETALLE-NO-CUADRA',
-            'bloquea',
-            f.numCta,
-            `Los ${docs.length} documento(s) de "${f.numCta}" suman ` +
-              `${saldoDelMayor(suma.toString(), natur).toFixed(2)} y la balanza declara ` +
-              `${saldoDelMayor(residuo.toString(), natur).toFixed(2)} para esa cuenta: ` +
-              `${diferencia.isNegative() ? 'faltan' : 'sobran'} ${diferencia.abs().toFixed(2)}. El auxiliar y la balanza del ` +
-              `mismo corte tienen que decir lo mismo AL PESO; que no lo digan es un descuadre del ` +
-              `origen, y cargarlo lo traería aquí convertido en un misterio.`
-          )
+          keyedFinding('APE-DETALLE-NO-CUADRA', 'bloquea', f.numCta, 'migration.opening.control_detail_differs', {
+            count: docs.length,
+            account: f.numCta,
+            total: saldoDelMayor(suma.toString(), natur).toFixed(2),
+            declared: saldoDelMayor(residuo.toString(), natur).toFixed(2),
+            direction: diferencia.isNegative() ? 'short' : 'over',
+            gap: diferencia.abs().toFixed(2),
+          })
         );
         continue;
       }
@@ -1038,20 +942,15 @@ export function planOpeningBalance(
   if (resultadoAbierto.length > 0) {
     const total = resultadoAbierto.reduce((a, r) => a.plus(r.importe), new Decimal(0));
     findings.push(
-      finding(
-        'APE-RESULTADO-ABIERTO',
-        'bloquea',
-        undefined,
-        `La balanza trae ${resultadoAbierto.length} cuenta(s) de resultado con saldo ` +
-          `(${resultadoAbierto
+      keyedFinding('APE-RESULTADO-ABIERTO', 'bloquea', undefined, 'migration.opening.result_accounts_open', {
+        count: resultadoAbierto.length,
+        accounts:
+          resultadoAbierto
             .slice(0, 8)
             .map((r) => `${r.code} ${r.importe.toFixed(2)}`)
-            .join(', ')}${resultadoAbierto.length > 8 ? ', …' : ''}; neto ${total.toFixed(2)} en el eje ` +
-          `deudor). Un ejercicio nuevo no abre con ingresos ni con gastos: el resultado del anterior ya ` +
-          `está en el capital, y volver a cargarlo lo cuenta dos veces y estrena el estado de resultados ` +
-          `del año con las cifras del año pasado. Cierra el ejercicio en el sistema de origen y trae su ` +
-          `balanza de CIERRE (Mes 13), que es la que ya lleva el resultado llevado a capital.`
-      )
+            .join(', ') + (resultadoAbierto.length > 8 ? ', …' : ''),
+        net: total.toFixed(2),
+      })
     );
   }
 
@@ -1060,14 +959,7 @@ export function planOpeningBalance(
 
   if (!bloqueado && lines.length === 0) {
     findings.push(
-      finding(
-        'APE-SIN-IMPORTES',
-        'bloquea',
-        undefined,
-        `La balanza no declara ni un saldo distinto de cero, así que no hay apertura que cargar. Un ` +
-          `asiento sin renglones no se puede postear, y decir que la carga tuvo éxito sería informar de ` +
-          `un efecto que no existe.`
-      )
+      keyedFinding('APE-SIN-IMPORTES', 'bloquea', undefined, 'migration.opening.nothing_to_open', {})
     );
     bloqueado = true;
   }
@@ -1076,16 +968,11 @@ export function planOpeningBalance(
   if (!bloqueado && !totalDebe.equals(totalHaber)) {
     bloqueado = true;
     findings.push(
-      finding(
-        'APE-NO-CUADRA',
-        'bloquea',
-        undefined,
-        `El asiento de apertura no cuadra: ${totalDebe.toFixed(2)} al debe contra ` +
-          `${totalHaber.toFixed(2)} al haber, ${totalDebe.minus(totalHaber).toFixed(2)} de diferencia. ` +
-          `No se pone una cuenta puente: esta diferencia ES la del libro de origen —su activo no iguala ` +
-          `a su pasivo más capital— y un plug la escondería dentro de esta contabilidad en vez de ` +
-          `enseñarla. Cuádrala allá y vuelve a exportar.`
-      )
+      keyedFinding('APE-NO-CUADRA', 'bloquea', undefined, 'migration.opening.entry_unbalanced', {
+        debit: totalDebe.toFixed(2),
+        credit: totalHaber.toFixed(2),
+        difference: totalDebe.minus(totalHaber).toFixed(2),
+      })
     );
   }
 
@@ -1255,7 +1142,7 @@ export async function importOpeningBalance(
   );
   const fila = entidad.rows[0];
   if (fila === undefined) {
-    throw new ValidationError(`La entidad ${opts.entityId} no existe en este inquilino.`);
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.migration.entity_not_found', params: { entity: opts.entityId } });
   }
   assertSatTaxpayer(fila, 'balanza');
   const rfc = fila.tax_id.trim().toUpperCase();
@@ -1263,11 +1150,10 @@ export async function importOpeningBalance(
   const source = sourceFileOf(opts.xml);
   const lectura = readBalanzaComprobacion(sourceText(opts.xml));
   if (lectura.header.rfc !== rfc) {
-    throw new ValidationError(
-      `La balanza es del RFC ${lectura.header.rfc} y "${fila.name}" es ${rfc}. No se carga: posar los ` +
-        `saldos de otro contribuyente mezcla dos contabilidades en una entidad, y separarlas después ` +
-        `exige saber cuál era cuál cuenta por cuenta.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.migration.balance_other_rfc',
+      params: { fileRfc: lectura.header.rfc, name: fila.name, entityRfc: rfc },
+    });
   }
 
   // Third-party input, refused before anything else is read or written.
@@ -1360,21 +1246,12 @@ export async function importOpeningBalance(
     puedeCargarse = false;
     // A draft holds the 081 slot too: two drafts posted one after the other
     // would double every balance just the same.
-    const draft = anterior.status === 'draft';
     findings.push(
-      finding(
-        'APE-YA-CARGADA',
-        'bloquea',
-        undefined,
-        `Esta entidad ya tiene una apertura ${draft ? 'en borrador' : 'posteada'} el ` +
-          `${anterior.entry_date}: el asiento ${anterior.entry_number}. Cargarla otra vez DUPLICARÍA ` +
-          `todos los saldos de una sola vez. ` +
-          (draft
-            ? `Aplícala con \`mnemosine entry post ${anterior.entry_number}\`, o anúlala con \`entry void\` ` +
-              `y vuelve a correr ésta.`
-            : `Si aquélla estaba mal, anúlala primero —queda el rastro de quién y por qué— y vuelve a ` +
-              `correr ésta.`)
-      )
+      keyedFinding('APE-YA-CARGADA', 'bloquea', undefined, 'migration.opening.already_loaded', {
+        state: anterior.status === 'draft' ? 'draft' : 'posted',
+        date: anterior.entry_date,
+        entry: anterior.entry_number,
+      })
     );
   }
 
@@ -1518,14 +1395,7 @@ export async function importOpeningBalance(
       puedeCargarse: false,
       findings: [
         ...base.findings,
-        finding(
-          'APE-YA-CARGADA',
-          'bloquea',
-          undefined,
-          `Otra carga posteó la apertura de esta entidad el ${closingDay} mientras ésta ` +
-            `calculaba, así que ésta no escribió nada. Vuelve a consultarla: si aquélla estaba mal, ` +
-            `anúlala —queda el rastro de quién y por qué— y corre ésta otra vez.`
-        ),
+        keyedFinding('APE-YA-CARGADA', 'bloquea', undefined, 'migration.opening.loaded_meanwhile', { date: closingDay }),
       ],
     };
   }
@@ -1683,14 +1553,15 @@ export async function checkOpeningBalance(
   );
   const row = entity.rows[0];
   if (row === undefined) {
-    throw new ValidationError(`La entidad ${opts.entityId} no existe en este inquilino.`);
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.migration.entity_not_found', params: { entity: opts.entityId } });
   }
   const source = readBalanzaComprobacion(opts.xml);
   const rfc = row.tax_id.trim().toUpperCase();
   if (source.header.rfc !== rfc) {
-    throw new ValidationError(
-      `La balanza es del RFC ${source.header.rfc} y la entidad es ${rfc}: no hay nada que cotejar.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.migration.check_other_rfc',
+      params: { fileRfc: source.header.rfc, entityRfc: rfc },
+    });
   }
   const chart = opts.chartXml === undefined ? null : readMigrationChart(opts.chartXml, rfc);
   const asOf = dayAfterCutoff(source.header.anio, source.header.mes);
@@ -1806,9 +1677,7 @@ async function ejercicioDeApertura(
     );
     const e = r.rows[0];
     if (!e) {
-      throw new ValidationError(
-        `El ejercicio ${fiscalYearId} no existe o no es de esta entidad. La apertura no cruza entidades.`
-      );
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.migration.fiscal_year_not_found', params: { id: fiscalYearId } });
     }
     return { id: e.id, yearNumber: e.year_number, startDate: e.start_date };
   }
@@ -1827,15 +1696,20 @@ async function ejercicioDeApertura(
        FROM fiscal_years WHERE entity_id = $1 ORDER BY start_date`,
     [entityId]
   );
+  const cutoff = { year: lectura.header.anio, month: lectura.header.mes, start: inicio };
   throw new ValidationError(
-    `La balanza cierra el corte ${lectura.header.anio}-${lectura.header.mes}, así que la apertura va ` +
-      `al ${inicio}, y esta entidad no tiene ningún ejercicio que empiece ese día` +
-      (todos.rows.length === 0
-        ? ` (no tiene ninguno). Crea el ejercicio y sus periodos antes de cargar la apertura: sin ` +
-          `periodo abierto no hay dónde postear.`
-        : ` (tiene: ${todos.rows.map((t) => `${t.year_number} desde ${t.start_date}`).join(', ')}). ` +
-          `Crea el ejercicio que arranca ese día, o trae la balanza del cierre del ejercicio anterior ` +
-          `al que quieres abrir.`)
+    todos.rows.length === 0
+      ? { key: 'error.VALIDATION_ERROR.migration.no_fiscal_year', params: cutoff }
+      : {
+          key: 'error.VALIDATION_ERROR.migration.no_fiscal_year_that_day',
+          params: cutoff,
+          lists: {
+            years: {
+              join: ', ',
+              items: todos.rows.map((y) => ({ key: 'migration.opening.year_start', params: { year: y.year_number, start: y.start_date } })),
+            },
+          },
+        }
   );
 }
 
@@ -1843,16 +1717,21 @@ async function ejercicioDeApertura(
  * El informe en texto. Quien migra necesita ver QUÉ entró y qué no antes de
  * confiar en el sistema, y lo está mirando en una terminal.
  *
- * `translate` is the surface's `t()`: it writes the one line here that has a
- * key. The findings come already rendered, by `localizeOpeningReport`.
+ * `translate` is the surface's `t()`: it writes every line (#1373). The
+ * findings come already rendered, by `localizeOpeningReport`.
  */
-export function renderOpeningBalanceReport(r: OpeningBalanceReport, translate: Translate = unrendered): string {
+export function renderOpeningBalanceReport(r: OpeningBalanceReport, translate: Translate): string {
   const l: string[] = [];
   l.push(
-    `Apertura del ejercicio ${r.ejercicio} · RFC ${r.rfc} · desde la balanza ${r.origenAnio}-${r.origenMes}`
+    translate('migration.opening.report.title', {
+      year: String(r.ejercicio),
+      rfc: r.rfc,
+      sourceYear: r.origenAnio,
+      sourceMonth: r.origenMes,
+    })
   );
-  l.push(`  Asiento al ${r.entryDate} · ${r.filasLeidas} filas leídas · ${r.lines.length} renglones`);
-  l.push(`  Debe ${r.totalDebe} · Haber ${r.totalHaber}`);
+  l.push(`  ${translate('migration.opening.report.entry', { date: r.entryDate, rows: r.filasLeidas, lines: r.lines.length })}`);
+  l.push(`  ${translate('migration.opening.report.totals', { debit: r.totalDebe, credit: r.totalHaber })}`);
   if (r.excluded.length > 0) {
     l.push(`  ${translate('migration.opening.memorandum_excluded_header', { doctrine: MEMORANDUM_DOCTRINE })}`);
     for (const x of r.excluded) l.push(`    ${x.code} ${x.amount}`);
@@ -1866,50 +1745,38 @@ export function renderOpeningBalanceReport(r: OpeningBalanceReport, translate: T
     }
   }
   const conDocumento = r.lines.filter((x) => x.documento !== undefined).length;
-  if (conDocumento > 0) {
-    l.push(`  ${conDocumento} renglón(es) vienen del auxiliar, documento a documento.`);
+  if (conDocumento > 0) l.push(`  ${translate('migration.opening.report.from_subledger', { count: conDocumento })}`);
+  // #1510: under `draft`, written by `entry post`, not by the load.
+  const onPost = r.loadMode === 'draft';
+  if (r.arInvoices > 0) {
+    const key = onPost ? 'migration.opening.report.receivables_on_post' : 'migration.opening.report.receivables';
+    l.push(`  ${translate(key, { count: r.arInvoices })}`);
   }
-  if (r.loadMode === 'draft') {
-    // #1510: written by `entry post`, not by the load.
-    if (r.arInvoices > 0) l.push(`  ${translate('migration.opening.report.receivables_on_post', { count: r.arInvoices })}`);
-    if (r.apBills > 0) l.push(`  ${translate('migration.opening.report.payables_on_post', { count: r.apBills })}`);
-  } else {
-    if (r.arInvoices > 0) {
-      l.push(`  ${r.arInvoices} factura(s) de clientes entran al auxiliar de CxC, ligadas a la apertura.`);
-    }
-    if (r.apBills > 0) {
-      l.push(`  ${r.apBills} factura(s) de proveedores entran al auxiliar de CxP, ligadas a la apertura.`);
-    }
+  if (r.apBills > 0) {
+    const key = onPost ? 'migration.opening.report.payables_on_post' : 'migration.opening.report.payables';
+    l.push(`  ${translate(key, { count: r.apBills })}`);
   }
   if (r.control.length > 0) {
-    l.push('  Cuentas de control:');
+    l.push(`  ${translate('migration.opening.report.control_header', {})}`);
     for (const c of r.control) {
-      l.push(
-        `    ${c.code} (${c.kind}) · balanza ${c.residual} · auxiliar ${c.detalle} · ` +
-          `${c.documentos} documento(s) · ${c.cubierto ? 'cuadra' : 'NO CUADRA'}`
-      );
+      const params = {
+        account: c.code,
+        kind: c.kind,
+        balance: c.residual,
+        detail: c.detalle,
+        count: c.documentos,
+        state: c.cubierto ? 'matches' : 'differs',
+      };
+      l.push(`    ${translate('migration.opening.report.control_account', params)}`);
     }
   }
   if (r.asiento === null) {
-    l.push(r.dryRun ? '  NADA ESCRITO: es un ensayo (--dry-run).' : '  NADA ESCRITO: ver los hallazgos.');
-    if (r.dryRun && r.loadMode === 'draft') {
-      l.push('  Con apertura_modo_de_carga = borrador, la carga dejará un BORRADOR sin postear.');
-    }
-  } else if (r.loadMode === 'draft') {
-    l.push(
-      `  BORRADOR: asiento ${r.asiento.entry_number}. Aplícalo con ` +
-        `\`mnemosine entry post ${r.asiento.entry_number}\`; sus renglones y su fecha no se editan.`
-    );
+    l.push(`  ${translate('migration.report.nothing_written', { why: r.dryRun ? 'dry_run' : 'findings' })}`);
+    if (r.dryRun && r.loadMode === 'draft') l.push(`  ${translate('migration.opening.report.will_be_draft', {})}`);
   } else {
-    l.push(`  POSTEADO: asiento ${r.asiento.entry_number}.`);
+    const key = r.loadMode === 'draft' ? 'migration.opening.report.draft' : 'migration.opening.report.posted';
+    l.push(`  ${translate(key, { entry: r.asiento.entry_number })}`);
   }
-  if (r.findings.length > 0) {
-    l.push('  Hallazgos:');
-    for (const f of r.findings) {
-      const donde = f.fila === undefined ? '' : ` fila ${f.fila}`;
-      const cuenta = f.numCta === undefined ? '' : ` ${f.numCta}`;
-      l.push(`    [${f.severidad}] ${f.regla}${donde}${cuenta}: ${f.mensaje}`);
-    }
-  }
+  l.push(...findingLines(r.findings, translate, true));
   return l.join('\n');
 }

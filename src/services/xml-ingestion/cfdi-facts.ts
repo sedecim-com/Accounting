@@ -59,6 +59,9 @@ export interface PagoREP {
   /** CtaOrdenante and CtaBeneficiario as the receipt writes them: the payer's account and the payee's. */
   payerAccount?: string;
   payeeAccount?: string;
+  /** RfcEmisorCtaOrd and NomBancoOrdExt: the RFC of the payer's bank, and its name when it is a foreign one. */
+  payerBankRfc?: string;
+  payerBankName?: string;
   docsRelacionados: DoctoRelacionado[];
 }
 
@@ -400,6 +403,8 @@ export function extractPagosCompletos(cfdi: CFDIParsed): PagoREP[] {
       numOperacion: (p['@_NumOperacion'] ?? p.NumOperacion) as string | undefined,
       payerAccount: (p['@_CtaOrdenante'] ?? p.CtaOrdenante) as string | undefined,
       payeeAccount: (p['@_CtaBeneficiario'] ?? p.CtaBeneficiario) as string | undefined,
+      payerBankRfc: (p['@_RfcEmisorCtaOrd'] ?? p.RfcEmisorCtaOrd) as string | undefined,
+      payerBankName: (p['@_NomBancoOrdExt'] ?? p.NomBancoOrdExt) as string | undefined,
       docsRelacionados: docs,
     });
   }

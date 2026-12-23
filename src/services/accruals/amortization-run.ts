@@ -96,7 +96,7 @@ export async function periodoDeLaCorrida(
   entityId: string,
   fiscalPeriodId: string
 ): Promise<PeriodoDeCorrida> {
-  return periodoDeLaCorridaComun(entityId, fiscalPeriodId, 'amortización de pagos anticipados');
+  return periodoDeLaCorridaComun(entityId, fiscalPeriodId, 'prepaid_amortization');
 }
 
 /**
@@ -138,7 +138,7 @@ export async function runMonthlyAmortization(
 
   const periodo =
     kind === 'deferred_revenue'
-      ? await periodoDeLaCorridaComun(entityId, fiscalPeriodId, 'deferred revenue recognition')
+      ? await periodoDeLaCorridaComun(entityId, fiscalPeriodId, 'deferred_revenue')
       : await periodoDeLaCorrida(entityId, fiscalPeriodId);
   const tenantId = await inquilinoDeLaEntidad(entityId);
 

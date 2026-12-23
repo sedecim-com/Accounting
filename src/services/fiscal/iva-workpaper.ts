@@ -16,6 +16,7 @@ import { receivedCreditNotesOfRange } from './received-credit-notes.js';
 import { bankFeesOfRange } from './bank-fee-iva.js';
 import { art5cValuesOfSales, destinationSharesOfBills, prorationClosesOfRange } from './credit-destination.js';
 import { balancesInFavorBefore } from './filed-returns.js';
+import { settlementMovementOnAccounts } from './iva-settlement-link.js';
 import { overrideFindings, proposePriorCredit, type PriorBalance } from './prior-balance.js';
 import {
   awaitingFinding, checkedRemittance, readWithheldVatCreditMonth, splitWithheld, withheldOfMonthBefore,
@@ -1578,7 +1579,7 @@ const NOTE_UNDO_TAIL = 'Las pólizas posteadas se quedan (NIF B-1); si hace falt
 /**
  * MNE-001-606 (#814, part 2/2 of MNE-001-583; 581 risks 5 and 6) · The undoes
  * of the month that a credit note's restitution should have capped and did
- * not, and the notes reversed by hand in the month after an unapply they
+ * not, and the notes voided or reversed in the month after an unapply they
  * capped. Read from the entries, since no row stores what 581 kept: a note
  * restituted from 2120 what its entry debited there (575), and each later
  * unapply or reversal on its invoice should have left in 2120 the part of its
@@ -1589,7 +1590,7 @@ const NOTE_UNDO_TAIL = 'Las pólizas posteadas se quedan (NIF B-1); si hace falt
  * by the description `postReceiptUnapplicationEntry` writes), or what its
  * `receipt_reversal_iva` debited to 2125 (a reversal's). Kept less than due:
  * it was posted under the rule before 581. Kept more, and a note it counted
- * was reversed by hand since: that IVA is owed again and nothing re-parked it.
+ * was reversed or voided since: that IVA is owed again and nothing re-parked it.
  * It only names: nothing posted changes (NIF B-1). Scoped by `entity_id`.
  */
 async function undoesAfterNotes(client: pg.PoolClient, entityId: string, month: string): Promise<Hallazgo[]> {
@@ -1605,7 +1606,7 @@ async function undoesAfterNotes(client: pg.PoolClient, entityId: string, month: 
        JOIN journal_entries je ON je.id = cn.journal_entry_id AND je.entity_id = $1 AND je.status = 'posted'
                               AND je.source_type = 'credit_note'
        LEFT JOIN journal_entries m ON m.id = je.reversed_by_entry_id AND m.entity_id = $1
-      WHERE cn.entity_id = $1 AND cn.status NOT IN ('draft', 'void')
+      WHERE cn.entity_id = $1 AND cn.status <> 'draft'
         AND EXISTS (SELECT 1 FROM payment_allocations pa JOIN customer_payments cp ON cp.id = pa.payment_id AND cp.entity_id = $1
                      WHERE pa.invoice_id = cn.invoice_id AND pa.unapplied_at IS NOT NULL)
       ORDER BY written, cn.credit_note_number`,
@@ -1704,7 +1705,7 @@ async function undoesAfterNotes(client: pg.PoolClient, entityId: string, month: 
             `restituyó (LIVA art. 7): iva_trasladado_no_cobrado guarda ese IVA y ningún cobro lo va a liberar. ${NOTE_UNDO_TAIL}`,
         });
       }
-      // 581 risk 6: what it kept beyond what is due now was kept for a note reversed by hand since.
+      // 581 risk 6: what it kept beyond what is due now was kept for a note voided or reversed since.
       let excess = kept.minus(due);
       for (const x of mine.filter((m) => m.n.written < at && m.n.mirror_written !== null && m.n.mirror_written > at)) {
         const amount = Decimal.min(excess, x.n.debit);
@@ -1713,7 +1714,7 @@ async function undoesAfterNotes(client: pg.PoolClient, entityId: string, month: 
         if (!(x.n.mirror_date ?? '').startsWith(month)) continue;
         findings.push({
           codigo: 'IVA-WP-NOTE-REVERSED-AFTER-CAP', severidad: 'aviso', documentId: x.n.id, documentNumber: x.n.credit_note_number,
-          mensaje: `La póliza ${x.n.entry_number} de la nota de crédito ${x.n.credit_note_number} se reversó a mano con la póliza ` +
+          mensaje: `La póliza ${x.n.entry_number} de la nota de crédito ${x.n.credit_note_number} se reversó con la póliza ` +
             `${x.n.mirror_number} del ${x.n.mirror_date}, después de la desaplicación ${entry} del cobro ${u.payment_number} del ` +
             `${u.day}, que dejó ${q4(amount)} en iva_trasladado porque esa nota los había restituido (MNE-001-581). Sin la nota, ` +
             `la factura ${invoiceNumber} vuelve a deber ese IVA y nada lo re-aparcó en iva_trasladado_no_cobrado (LIVA art. 1-B). ` +
@@ -2543,7 +2544,12 @@ interface RoleMovement {
   credit: Decimal;
 }
 
-/** The month's debits and credits of each role, read on the caller's client. */
+/**
+ * The month's debits and credits of each role, read on the caller's client,
+ * without the month's own IVA determination (MNE-001-915): that entry empties
+ * 2120, 1130 and 1146 into the payable or the balance in favour, and counted,
+ * it would make the tie-outs warn about the entry the paper itself proposed.
+ */
 async function roleMovements(
   client: pg.PoolClient,
   tenantId: string,
@@ -2560,10 +2566,15 @@ async function roleMovements(
   const out = Object.fromEntries(
     ROLES.map((r) => [r, { debit: new Decimal(0), credit: new Decimal(0) }])
   ) as Record<IvaRole, RoleMovement>;
+  const settled = await settlementMovementOnAccounts(client, entityId, mapped.map((m) => m.account_id), range);
   for (const m of mapped) {
     const b = byAccount.get(m.account_id);
     if (!b) continue;
-    out[m.role] = { debit: out[m.role].debit.plus(b.debit_total), credit: out[m.role].credit.plus(b.credit_total) };
+    const s = settled.get(m.account_id);
+    out[m.role] = {
+      debit: out[m.role].debit.plus(b.debit_total).minus(s?.debit ?? 0),
+      credit: out[m.role].credit.plus(b.credit_total).minus(s?.credit ?? 0),
+    };
   }
   return out;
 }
@@ -2608,7 +2619,7 @@ export interface IvaWorkpaper {
     credited: string;
     balances: PriorBalance[];
   };
-  /** The month's net movement of each IVA role account, debit positive. */
+  /** The month's net movement of each IVA role account, debit positive, without the month's IVA determination (MNE-001-915). */
   ledger: Record<IvaRole, string>;
   /** MNE-001-909 · The answer to `withheld_vat_credit_month` and what the paper did with the IVA withheld to vendors. */
   withheldVat: WithheldVatCredit;
@@ -2859,7 +2870,7 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     const net = (r: IvaRole): Decimal => ledger[r].debit.minus(ledger[r].credit);
     const receiptLedger = await receiptLedgerOfMonth(client, entityId, range);
     findings.push(...(await reversalFindings(client, entityId, range, receiptLedger, charged.uncaused)));
-    // MNE-001-606: undoes after a note posted under the rule before 581, and notes reversed by hand after a capped unapply.
+    // MNE-001-606: undoes after a note posted under the rule before 581, and notes voided or reversed after a capped unapply.
     findings.push(...(await undoesAfterNotes(client, entityId, range.desde.slice(0, 7))));
     findings.push(...(await checkFindings(client, entityId, range)));
     tieOut(

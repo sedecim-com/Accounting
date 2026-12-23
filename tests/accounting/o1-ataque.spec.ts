@@ -27,13 +27,19 @@ import {
   type AccountShape,
 } from '../../src/services/accounting/opening-balance-check.js';
 import {
-  planOpeningBalance,
+  localizeOpeningReport,
+  planOpeningBalance as planByKey,
   subledgerKindOf,
   type OpeningAccountRow,
   type OpeningDocument,
 } from '../../src/services/accounting/opening-balance.js';
 import { readBalanzaComprobacion } from '../../src/services/sat/anexo24/balance-reader.js';
+import { t } from '../../src/i18n/index.js';
 import type { BalanceFileRow } from '../../src/services/sat/anexo24/balance-reader.js';
+
+/** The plan with its findings as a surface under es-MX prints them (#1373: by key). */
+const planOpeningBalance = (...args: Parameters<typeof planByKey>) =>
+  localizeOpeningReport(planByKey(...args), (key, params) => t(key, params, 'es'));
 
 let n = 1;
 const fila = (

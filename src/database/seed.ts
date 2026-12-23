@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { closeDatabase, query } from './connection.js';
 import { seedLegalParameters } from '../services/jurisdiction/legal-parameters-seed.js';
+import { logOperatorError } from '../utils/safe-error-log.js';
 
 const TENANT_ID = uuidv4();
 const ORG_ID = uuidv4();
@@ -221,7 +222,7 @@ Generate JWT token with:
 // cuesta encontrar por qué la base de alguien tiene datos que no puso.
 if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) {
   seed().catch((err) => {
-    console.error('Seed failed:', err);
+    logOperatorError(err, 'Seed failed:');
     process.exit(1);
   });
 }

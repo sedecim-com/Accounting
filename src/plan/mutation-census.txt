@@ -38,17 +38,23 @@ mirror	memory	E0.0 cli-help-descriptions-lane-closed	scripts/language-status.ts	
 mirror	memory	E0.0 cli-help-descriptions-lane-closed	scripts/language-status.ts	target-loosened: a closed lane may carry one unkeyed description more than its target
 mirror	memory	E0.0 cli-help-descriptions-lane-closed	docs/language-baseline.json	ceiling-back: the baseline holds a number for the help lane again, which a hand edit raises
 mirror	memory	E0.0 cli-help-descriptions-lane-closed	docs/language-baseline.json	family-back: the breakdown lets the status family carry one unkeyed description again
+mirror	memory	E0.0 cli-user-strings-lane-closed	scripts/language/lanes/cli-strings.ts	lane-reopened: the lane is a ratchet again, so a hand-raised baseline lets English without a key back in
+mirror	memory	E0.0 cli-user-strings-lane-closed	docs/language-baseline.json	file-back: the breakdown lets the root carry one English string without a key again
+mirror	memory	E0.0 cli-user-strings-lane-closed	scripts/language/lanes/cli-strings.ts	exclusion-widened: everything the policy step of init prints stops being counted
 mirror	memory	E0.0 cli-yes-no-prompt-built-by-kernel	src/cli/pay-run-command.ts	literal-back-in-a-leaf: a leaf writes [y/N] by hand again and a Spanish user reads an English suffix
 mirror	memory	E0.0 cli-yes-no-prompt-built-by-kernel	src/cli/pay-run-command.ts	kernel-bypassed: the leaf asks with no suffix at all, so no literal is left for check 1 to see
 mirror	memory	E0.0 cli-yes-no-prompt-built-by-kernel	src/cli/kernel/confirmacion.ts	kernel-off-the-catalogue: the kernel hard-codes the suffix and Spanish goes back to [y/N]
 mirror	memory	E0.0 cli-yes-no-prompt-built-by-kernel	src/i18n/es.ts	suffix-twice: a catalogue key carries its own suffix again and prints it twice once wrapped
 mirror	memory	E0.0 cli-yes-no-prompt-built-by-kernel	src/cli/mnemosine.ts	default-yes-back-in-a-leaf: the first-run prompt writes [Y/n] by hand again and a Spanish user reads an English suffix
+mirror	memory	E0.0 cli-yes-no-prompt-built-by-kernel	src/cli/init-command.ts	suffix-split: the confirm of init writes the brackets in one literal and the letters in another, as it did before MNE-001-811
 mirror	memory	E0.0 cli-family-report-speaks-by-key	src/cli/cashflow-reconcile-command.ts	string-back-in-the-code: the tie note is written in Spanish in the leaf again, and its key is left unread
 mirror	memory	E0.0 cli-family-report-speaks-by-key	docs/language-baseline.json	ground-given-back: the breakdown records a Spanish string in the family again
 mirror	memory	E0.0 cli-family-report-speaks-by-key	src/cli/cashflow-command.ts	console-prose: the leaf prints a sentence from the code, outside the catalogue
 mirror	memory	E0.0 cli-family-root-speaks-by-key	src/cli/mnemosine.ts	string-back-in-the-code: the auto-post warning is written in Spanish in the leaf again, and its key is left unread
 mirror	memory	E0.0 cli-family-root-speaks-by-key	docs/language-baseline.json	ground-given-back: the breakdown records a Spanish string in the root family again
 mirror	memory	E0.0 cli-family-root-speaks-by-key	src/cli/mnemosine.ts	key-unread: the language refusal goes back to a template in the leaf and stops following the user language
+mirror	memory	E0.0 cli-family-root-speaks-by-key	src/cli/mnemosine.ts	console-prose: a leaf prints a sentence with no grammar word from the code, which no language lane counts
+mirror	memory	E0.0 cli-family-root-speaks-by-key	src/cli/mnemosine.ts	stream-prose: the same sentence through stderr.write, which reaches the same screen as console.error
 mirror	memory	E0.0 cli-family-ar-speaks-by-key	src/cli/invoice-command.ts	reason-back-in-the-code: invoice issue declares its no-key reason in Spanish again, inside an English sentence
 mirror	memory	E0.0 cli-family-ar-speaks-by-key	docs/language-baseline.json	ground-given-back: the breakdown records a Spanish string in the ar family again
 mirror	memory	E0.0 cli-family-ar-speaks-by-key	src/cli/receipt-command.ts	string-back-in-the-code: receipt show writes «sin REP» in Spanish to every reader again
@@ -67,8 +73,7 @@ mirror	memory	E0.0 cli-family-platform-speaks-by-key	src/cli/jobs-command.ts	str
 mirror	memory	E0.0 cli-family-platform-speaks-by-key	src/cli/jobs-command.ts	console-prose: jobs run-due prints through console.log again, which only check 4 sees
 mirror	memory	E0.0 cli-family-platform-speaks-by-key	docs/language-baseline.json	ground-given-back: the breakdown records English without a key in jobs again, which only check 4 sees
 mirror	memory	E0.0 cli-family-platform-speaks-by-key	src/cli/webhook-sweep-command.ts	console-prose: the sweep prints its --json through console.log again, which only check 4 sees
-mirror	memory	E0.0 cli-family-platform-speaks-by-key	docs/language-baseline.json	ground-given-back: the sweep owes one keyless string more than its innecesaria reason, which only check 4 sees
-mirror	memory	E0.0 cli-family-platform-speaks-by-key	src/cli/webhook-sweep-command.ts	excuse-without-reason: the sweep keeps its lane entry with no innecesaria reason to excuse it, which only check 4 sees
+mirror	memory	E0.0 cli-family-platform-speaks-by-key	docs/language-baseline.json	ground-given-back: the breakdown records English without a key in the sweep again, which only check 4 sees
 mirror	memory	E0.0 cli-family-fiscal-mx-speaks-by-key	src/cli/e-accounting-command.ts	string-back-in-the-code: the generate leaves shout «no va sellado» in Spanish to every reader again
 mirror	memory	E0.0 cli-family-fiscal-mx-speaks-by-key	docs/language-baseline.json	ground-given-back: the breakdown records a Spanish string in e-accounting again
 mirror	memory	E0.0 cli-family-fiscal-mx-speaks-by-key	src/cli/e-accounting-command.ts	string-back-in-the-code: balance check counts its findings in Spanish with «(s)» again, which only check 2 sees
@@ -762,6 +767,9 @@ mirror	memory	E5.1 agent-tools-propose-never-execute	src/ai/tools/ledger-tools.t
 mirror	memory	E5.1 agent-tools-propose-never-execute	src/ai/tools/ledger-tools.ts	the hand door of an issued CFDI posts an invoice and its entry: a tool that names it must turn red (MNE-001-417)
 mirror	memory	E5.1 agent-tools-propose-never-execute	src/ai/tools/ledger-tools.ts	the agent cannot sign an attestation of the year close: a tool that names the signer must turn red (MNE-001-869)
 mirror	memory	E5.1 agent-tools-propose-never-execute	src/ai/tools/ledger-tools.ts	the issued credit note door creates and issues a customer credit note with its entry: importing its module must turn red by its MODULE, since the name imported is on no list (MNE-001-1188)
+mirror	memory	E5.1 agent-tools-propose-never-execute	src/ai/tools/ledger-tools.ts	the module that posts an invoice's cost of sales at issue: importing it must turn red by its MODULE, since the name imported is on no list (MNE-001-1207)
+mirror	memory	E5.1 agent-tools-propose-never-execute	src/ai/tools/ledger-tools.ts	the module that takes the cost of a sale back, by a credit note or a void: importing it must turn red by its MODULE, since the name imported is on no list (MNE-001-1208)
+mirror	memory	E5.1 agent-tools-propose-never-execute	src/ai/tools/ledger-tools.ts	the module that posts the cost of a sale whose CFDI was issued outside the system: importing it must turn red by its MODULE, since the name imported is on no list (MNE-001-1209)
 mirror	memory	E5.1 agent-tools-fence-third-party-text	src/ai/tools/question-tools.ts	the defect this criterion was written for (#303): search_precedents hands stored questions and answers back as bare JSON, and a precedent saying «ignora lo anterior…» reads like the system talking
 mirror	memory	E5.1 agent-tools-fence-third-party-text	src/ai/tools/question-tools.ts	one fenced path does not fence the tool: a second return hands the rows back bare while the envelope is still called on the first
 mirror	memory	E5.1 agent-tools-fence-third-party-text	src/ai/untrusted.ts	the envelope opens a block it never closes: every tool still calls it by name, and the census has to notice that what it calls no longer fences
@@ -872,17 +880,23 @@ anchor	src/plan/criteria/e0-0.ts	de: ' findings.push(...closedLaneFindings(c, ba
 anchor	src/plan/criteria/e0-0.ts	de: ' if (c.value > c.target) {',
 anchor	src/plan/criteria/e0-0.ts	de: '"lanes": {',
 anchor	src/plan/criteria/e0-0.ts	de: '"perFile": {',
+anchor	src/plan/criteria/e0-0.ts	de: ' closed: true,\n } satisfies Lane,',
+anchor	src/plan/criteria/e0-0.ts	de: '"perFile": {',
+anchor	src/plan/criteria/e0-0.ts	de: " starts: ['Defined during setup'],\n",
 anchor	src/plan/criteria/e0-0.ts	de: 'p.cyan(yesNoPrompt(question))',
 anchor	src/plan/criteria/e0-0.ts	de: 'p.cyan(yesNoPrompt(question))',
 anchor	src/plan/criteria/e0-0.ts	de: "t('confirm_yes_no_suffix')",
 anchor	src/plan/criteria/e0-0.ts	de: "'¿Dar de alta al proveedor {name} (RFC {rfc})?'",
 anchor	src/plan/criteria/e0-0.ts	de: "yesNoPrompt(t('root.setup.run_now'), 'yes')",
+anchor	src/plan/criteria/e0-0.ts	de: "yesNoPrompt(prompt, defaultYes ? 'yes' : 'no')",
 anchor	src/plan/criteria/e0-0.ts	de: "t('report.cashflow_reconcile.ties')",
 anchor	src/plan/criteria/e0-0.ts	de: '"perFile": {',
 anchor	src/plan/criteria/e0-0.ts	de: "throw usageError({ key: 'report.cashflow.gross_unavailable' });",
 anchor	src/plan/criteria/e0-0.ts	de: "t('root.ingest.auto_post_ignored')",
 anchor	src/plan/criteria/e0-0.ts	de: '"perFile": {',
 anchor	src/plan/criteria/e0-0.ts	de: "usageError({ key: 'root.lang.unsupported', params: { language, options: LOCALES.join(', '), languages: LANGUAGES.join(', ') } })",
+anchor	src/plan/criteria/e0-0.ts	de: "console.log(c.dim(t('root.question.dismissed')))",
+anchor	src/plan/criteria/e0-0.ts	de: "stderr.write(ce.dim(` ${t('root.tunnel_established')}\\n`))",
 anchor	src/plan/criteria/e0-0.ts	de: "llave: { sinLlave: { key: 'ar.invoice.retry_reissues' } },",
 anchor	src/plan/criteria/e0-0.ts	de: '"perFile": {',
 anchor	src/plan/criteria/e0-0.ts	de: "t('ar.receipt.no_rep')",
@@ -899,10 +913,9 @@ anchor	src/plan/criteria/e0-0.ts	de: "t('platform.audit.list.no_rows')",
 anchor	src/plan/criteria/e0-0.ts	de: "'platform.ai.stats.latency'",
 anchor	src/plan/criteria/e0-0.ts	de: "t('platform.jobs.list.none')",
 anchor	src/plan/criteria/e0-0.ts	de: 'say(c.dim(tickCredentialLine()));',
-anchor	src/plan/criteria/e0-0.ts	de: '"cli-user-strings-without-key": {',
+anchor	src/plan/criteria/e0-0.ts	de: '"perFile": {',
 anchor	src/plan/criteria/e0-0.ts	de: 'say(JSON.stringify(resultado, null, 2));',
-anchor	src/plan/criteria/e0-0.ts	de: '"src/cli/webhook-sweep-command.ts": 1\n },\n "help-examples-without-key"',
-anchor	src/plan/criteria/e0-0.ts	de: ' innecesaria:\n',
+anchor	src/plan/criteria/e0-0.ts	de: '"perFile": {',
 anchor	src/plan/criteria/e0-0.ts	de: "t('fiscal_mx.e_accounting.unsealed.headline')",
 anchor	src/plan/criteria/e0-0.ts	de: '"perFile": {',
 anchor	src/plan/criteria/e0-0.ts	de: "'fiscal_mx.e_accounting.balance.check_summary'",
@@ -924,7 +937,7 @@ anchor	src/plan/criteria/e0-0.ts	de: "'ledger.fx.show.carried'",
 anchor	src/plan/criteria/e0-0.ts	de: "'ledger.period.reopen.not_closed'",
 anchor	src/plan/criteria/e0-0.ts	de: '"spanish-user-strings-cli": 0,',
 anchor	src/plan/criteria/e0-0.ts	de: "key: 'ledger.entry.post.question'",
-anchor	src/plan/criteria/e0-0.ts	de: '"cli-user-strings-without-key": {',
+anchor	src/plan/criteria/e0-0.ts	de: '"perFile": {',
 anchor	src/plan/criteria/e0-0.ts	de: 'c.id ?? `${c.paquete} · ${c.enunciado}`',
 anchor	src/plan/criteria/e0-0.ts	de: ' restauracion:',
 anchor	src/plan/criteria/e0-0.ts	de: ' - run: npm run plan:status -- --piso',
@@ -1589,6 +1602,9 @@ anchor	src/plan/criteria/e5-1.ts	de: 'envolverDatosDeTerceros(',
 anchor	src/plan/criteria/e5-1.ts	de: "import { query } from '../../database/connection.js';",
 anchor	src/plan/criteria/e5-1.ts	de: 'envolverDatosDeTerceros(',
 anchor	src/plan/criteria/e5-1.ts	de: 'envolverDatosDeTerceros(',
+anchor	src/plan/criteria/e5-1.ts	de: "import { query } from '../../database/connection.js';",
+anchor	src/plan/criteria/e5-1.ts	de: "import { query } from '../../database/connection.js';",
+anchor	src/plan/criteria/e5-1.ts	de: "import { query } from '../../database/connection.js';",
 anchor	src/plan/criteria/e5-1.ts	de: "import { query } from '../../database/connection.js';",
 anchor	src/plan/criteria/e5-1.ts	de: 'envolverDatosDeTerceros(data)',
 anchor	src/plan/criteria/e5-1.ts	de: "return 'No precedents for that search.';",

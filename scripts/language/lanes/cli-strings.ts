@@ -9,8 +9,9 @@
  * string written in English at a call site of `src/cli/` (`console.log('No
  * pending external operations.')`, `throw new CliError('… is not a four-digit
  * year.')`, `out.write(…)`) is read in English whatever `--locale` says. This
- * lane counts those literals, per file, so I8b (MNE-001-479) can pay them one
- * family at a time and no new leaf can add more without the ratchet seeing it.
+ * lane counted those literals, per file, while I8b (MNE-001-479) paid them one
+ * family at a time. The last slice (MNE-001-810, #1360) brought it to 0 and
+ * CLOSED it: `--check` refuses the first new one, with no baseline to raise.
  * The decision is the owner's answer 3 of 2026-11-16 on #141; the lane is step
  * S12 of the D14 plan there.
  *
@@ -44,9 +45,13 @@
  *     `addHelpText`, belongs to them. The walk up from the literal stops at
  *     the first function: an `argParser` arrow's error message is printed at
  *     run time and counts.
- *   · `writes:`, the risk metadata of `declareRisk`. No screen prints it, and
- *     it stays English and out of the catalog by the convention written in
- *     `src/cli/kernel/riesgos-retrofit.ts`.
+ *   · `writes:` and `innecesaria:`, the risk metadata of `declareRisk`. No
+ *     screen prints them, and they stay English and out of the catalog by the
+ *     convention written in `src/cli/kernel/riesgos-retrofit.ts`. The help of
+ *     `--idempotency-key` says only `cli.flag.idempotency_key_unneeded`; the
+ *     reason itself is read by R11 of `src/cli/kernel/audit.ts`, a developer's
+ *     check. `sinLlave:` is not here: its reason reaches the user inside
+ *     `cli.risk.key_not_honored`, so it counts.
  *   · SQL FRAGMENTS (`SQL_FRAGMENT`). The shared walker drops a statement by
  *     its first word; a `WHERE` built piece by piece (`' AND pr.status =
  *     ANY($2::text[])'`) starts with a condition instead, and the `AND`, `OR`
@@ -56,13 +61,19 @@
  *     prints a script for the shell to evaluate; its text is code and its
  *     comments are code comments. Named by file and function, so a new message
  *     anywhere else in that file still counts.
+ *   · WHAT NO USER READS (`NOT_USER_TEXT`, MNE-001-810): a value the program
+ *     stores, a text it sends to the model, an error only a developer can
+ *     cause. Named by file, by the function or constant that holds it and by
+ *     how the text starts, each with its reason, so a new message beside it
+ *     still counts; `tests/language/lanes-cli-strings.spec.ts` fails if an
+ *     entry stops excusing anything.
  *
  * What it does not reach, so nobody assumes it: the help-text analysis is per
  * file, like `comparedValues` in `extract.ts` (`kernel/line-spec.ts` builds a
  * help footer that `entry-command.ts` hands to `addHelpText`, and it counts
- * where it is written). An invariant error thrown at registration time
- * (`kernel/risk.ts`) counts like any other `throw`: one rule for every throw,
- * and I8b rules on the few that only a developer can see.
+ * where it is written). An invariant error thrown at registration time counts
+ * like any other `throw`: one rule for every throw, and the few that only a
+ * developer can see are named in `NOT_USER_TEXT`.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -98,11 +109,66 @@ const HELP_FUNCTIONS: ReadonlySet<string> = new Set([
   'describeArgument', 'optionByKey', 'argumentByKey',
 ]);
 
+/** The prose of a `declareRisk` declaration that no screen prints. */
+const RISK_METADATA: ReadonlySet<string> = new Set(['writes', 'innecesaria']);
+
 /** Functions whose literals are a program another tool runs, by file. */
 const GENERATED_PROGRAMS: Readonly<Record<string, ReadonlySet<string>>> = {
   // `mnemosine completion bash|zsh`: the script the shell evaluates.
   'src/cli/completion-command.ts': new Set(['resolveArms', 'wordArms', 'tables', 'bashScript', 'zshScript']),
 };
+
+/** An English text of `src/cli/` that no user reads: where it is, how it starts, and why it needs no key. */
+interface NotUserText {
+  file: string;
+  /** The nearest function around the literal or, at module level, the constant that holds it. */
+  holder: string;
+  /** The text starts with one of these; without them, the holder is excused whole. */
+  starts?: readonly string[];
+  reason: string;
+}
+
+const INVARIANT = 'an invariant: thrown while the program registers its commands, so only who writes one can read it';
+const TO_THE_MODEL = 'what the provider probe sends to the model, not to the person';
+
+export const NOT_USER_TEXT: readonly NotUserText[] = [
+  {
+    file: 'src/cli/init/s4-policies.ts',
+    holder: 'askOne',
+    starts: ['Defined during setup'],
+    reason: 'the note stored with a policy answer: data, and stored data stays as written',
+  },
+  {
+    file: 'src/cli/mnemosine.ts',
+    holder: 'rejectionReasonFrom',
+    starts: ['No reason'],
+    reason: 'the reason stored in ai_drafts.review_notes when the person gave none: data, as above',
+  },
+  {
+    file: 'src/cli/init/s3-ai.ts',
+    holder: 'defaultProbe',
+    starts: ['Returns pong. Use it to confirm you can call tools.', 'Call the ping tool.'],
+    reason: TO_THE_MODEL,
+  },
+  { file: 'src/cli/kernel/risk.ts', holder: 'declareRisk', starts: ['Command "'], reason: INVARIANT },
+  {
+    file: 'src/cli/kernel/render-keyed.ts',
+    holder: 'known',
+    starts: ['i18n: "{key}" is not in the catalog'],
+    reason: 'an invariant: a key that is not in the catalogue, which is a mistake in the code',
+  },
+  {
+    file: 'src/cli/kernel/audit.ts',
+    holder: 'visit',
+    starts: ['no short form'],
+    reason: 'the detail of rule R6, which the command auditor tells a developer',
+  },
+  {
+    file: 'src/cli/kernel/locality-baseline.ts',
+    holder: 'LOCALITY_BASELINE',
+    reason: 'a list of command paths that a developer check reads, not a sentence',
+  },
+];
 
 /** A piece of a SQL `WHERE`: a cast, a `$n` parameter, or a leading condition keyword. */
 const SQL_FRAGMENT = /::[a-z_]+|\$\d+(?![\d,.])|^\s*(AND|OR|WHERE|ORDER BY|GROUP BY)\s/;
@@ -205,7 +271,12 @@ export function notRunTimeReason(
     ) {
       return 'help registration';
     }
-    if (ts.isPropertyAssignment(up) && up.initializer === child && ts.isIdentifier(up.name) && up.name.text === 'writes') {
+    if (
+      ts.isPropertyAssignment(up) &&
+      up.initializer === child &&
+      ts.isIdentifier(up.name) &&
+      RISK_METADATA.has(up.name.text)
+    ) {
       return 'risk metadata';
     }
     if (ts.isVariableDeclaration(up) && ts.isIdentifier(up.name) && helpNames.has(up.name.text)) {
@@ -217,12 +288,34 @@ export function notRunTimeReason(
   return null;
 }
 
+/** What holds a literal: the nearest function around it or, at module level, the constant. */
+function holderOf(node: ts.Node): string | null {
+  for (let up: ts.Node | undefined = node.parent; up !== undefined; up = up.parent) {
+    if (ts.isFunctionLike(up)) return functionName(up);
+    if (ts.isVariableDeclaration(up) && ts.isVariableStatement(up.parent.parent) && ts.isSourceFile(up.parent.parent.parent)) {
+      return ts.isIdentifier(up.name) ? up.name.text : null;
+    }
+  }
+  return null;
+}
+
+/** The entry of `NOT_USER_TEXT` that excuses a text, or `undefined`. */
+function excuseFor(text: string, node: ts.Node, file: string): NotUserText | undefined {
+  return NOT_USER_TEXT.find(
+    (entry) =>
+      entry.file === file &&
+      (entry.starts === undefined || entry.starts.some((start) => text.startsWith(start))) &&
+      entry.holder === holderOf(node)
+  );
+}
+
 /** The English run-time strings of ONE file, in reading order. */
 export function englishUserStrings(code: string, file: string): UserString[] {
   return userStringsWhere(code, file, (source) => {
     const helpNames = helpTextNames(source);
     return (text, node) =>
-      !SQL_FRAGMENT.test(text) && isEnglishProse(text) && notRunTimeReason(node, file, helpNames) === null;
+      !SQL_FRAGMENT.test(text) && isEnglishProse(text) && notRunTimeReason(node, file, helpNames) === null &&
+      excuseFor(text, node, file) === undefined;
   });
 }
 
@@ -262,6 +355,7 @@ export const cliStringsLanes: LaneMeter = () => {
       examples: hits.slice(0, EXAMPLE_COUNT).map(example),
       perFile,
       perEntryRule: CLI_STRINGS_PER_ENTRY_RULE,
+      closed: true,
     } satisfies Lane,
   ];
 };

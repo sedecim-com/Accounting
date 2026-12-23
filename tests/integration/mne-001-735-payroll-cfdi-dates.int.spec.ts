@@ -36,6 +36,9 @@ const DATE_ATTRIBUTES = [
   'Folio', 'Fecha', 'FechaPago', 'FechaInicialPago', 'FechaFinalPago', 'FechaInicioRelLaboral',
 ] as const;
 
+/** 17:30:15 of 13 August in Mexico City (UTC-6), the day before the pay date. */
+const ISSUED_AT = new Date('2026-08-13T23:30:15Z');
+
 describe('the payroll CFDI of a paycheck read from Postgres', () => {
   let f: Fixture;
   let xml: string;
@@ -109,7 +112,8 @@ describe('the payroll CFDI of a paycheck read from Postgres', () => {
     const stamped = await generateAndStampCfdiNomina(
       paycheck.rows[0].id,
       { tenantId: f.tenantId, userId: f.userId },
-      scope
+      scope,
+      ISSUED_AT
     );
     xml = stamped.xml;
     // What went to the PAC is the document the caller got back.
@@ -122,7 +126,8 @@ describe('the payroll CFDI of a paycheck read from Postgres', () => {
   });
 
   it('writes Fecha as AAAA-MM-DDThh:mm:ss and a Folio of 40 characters at most', () => {
-    expect(attribute('Fecha')).toBe('2026-08-14T10:00:00');
+    // The moment of issue in the zone of LugarExpedicion 06600, not the pay date (MNE-001-768).
+    expect(attribute('Fecha')).toBe('2026-08-13T17:30:15');
     expect(attribute('Folio')).toBe('NOM-N-735-2026-08-14');
   });
 
@@ -148,7 +153,7 @@ describe('the payroll CFDI of a paycheck read from Postgres', () => {
 
   it('and the schemas are the ones that judge: the text of a JavaScript Date is named by both', () => {
     const asADate = String(new Date(2026, 7, 14));
-    const voucher = validateUnsealedCfdi(xml.replace('Fecha="2026-08-14T10:00:00"', `Fecha="${asADate}T10:00:00"`));
+    const voucher = validateUnsealedCfdi(xml.replace('Fecha="2026-08-13T17:30:15"', `Fecha="${asADate}T10:00:00"`));
     expect(aboutTheDates(voucher.errors).join('\n')).toMatch(/attribute 'Fecha'/);
     const complement = validateAgainstPayrollComplementXsd(
       complementOf(xml).replace('FechaPago="2026-08-14"', `FechaPago="${asADate}"`)

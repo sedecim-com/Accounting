@@ -1,6 +1,6 @@
 # Actualizar una instalación a una versión nueva
 
-> Gemela en español de [[Production-upgrade]] · source_sha: 54476a23a064bcd1b2349ef567713afbe41427e0
+> Gemela en español de [[Production-upgrade]] · source_sha: cea25abed079f758adefd3aef0b11504d52f1b34
 
 Esta página lleva una instalación hecha con [[Production-install.es]] de su tag al siguiente, en el mismo equipo y con libros de verdad adentro. Síguela de arriba abajo en **una sola terminal**, con la cuenta que es dueña de la instalación: los pasos de adelante usan las variables que fijan los de atrás.
 
@@ -120,6 +120,14 @@ Conserva el respaldo del paso 3. Es de `$OLD_TAG`: sus tablas son las que esa ve
 - El candado se soltó.
 
 La base queda entonces entre dos versiones, y ninguno de los dos programas está hecho para ella: el viejo no conoce las tablas nuevas, y el nuevo espera tablas que faltan. **No arranques ninguno de los dos sobre ella.**
+
+**Qué se calla el mensaje.** Nombra el código, la restricción, la tabla y la columna, y no la fila que la rompió, porque una fila puede llevar un RFC, una CURP o un NSS y esta salida suele acabar en un registro. Tampoco pone la sugerencia de la base. Para verlo todo, pídelo en una terminal que nadie más lea, y no guardes la salida:
+
+```bash
+npm run migrate -- --show-row
+```
+
+Corre otra vez las migraciones, desde el archivo que falló.
 
 **Si la causa vino de fuera** (un disco lleno, una conexión perdida, el equipo que se apagó), repárala y corre `npm run migrate` otra vez. Salta lo que está registrado y empieza en el archivo que falló. Si termina, sigue con el paso 6.
 

@@ -32,6 +32,9 @@ export const INVENTORY_RECOST_PRODUCER = 'mnemosine/inventory-recost';
 /** The source an automatic re-costing entry carries (an engine's, engine-origin.ts). */
 export const INVENTORY_RECOST_SOURCE = 'inventory_recost';
 
+/** The source of a `cost_adjustment` a person approved as a write-down to net realizable value, or its recovery (MNE-001-1212). */
+export const INVENTORY_NRV_SOURCE = 'nrv_draft';
+
 /** The reference that ties a re-costing draft to its item. */
 export function recostReference(itemId: string): string {
   return `inventory-recost:${itemId}`;
@@ -88,11 +91,10 @@ export async function lockItems(client: pg.PoolClient, scope: InventoryScope, id
   for (const id of ids) {
     const row = found.get(id);
     if (!row) throw new NotFoundError({ key: 'inventory.item.not_found', params: { code: id } });
-    // Specific identification is part 9; until then no item can hold it (item-service.ts).
-    if (row.formula !== 'weighted_average' && row.formula !== 'fifo') {
+    if (row.formula !== 'weighted_average' && row.formula !== 'fifo' && row.formula !== 'specific_identification') {
       throw new AccountingError('INVENTORY_COST_FORMULA_UNKNOWN', {
         key: 'error.INVENTORY_COST_FORMULA_UNKNOWN',
-        params: { value: row.formula, options: 'weighted_average, fifo' },
+        params: { value: row.formula, options: 'weighted_average, fifo, specific_identification' },
       });
     }
   }
@@ -106,9 +108,10 @@ export interface StoredMovement extends InventoryMovementInput {
 
 /** Every movement of the item, recost rows included, in replay order. */
 export async function loadMovements(client: pg.PoolClient, scope: InventoryScope, itemId: string): Promise<StoredMovement[]> {
-  const r = await client.query<{ id: string; seq: string; date: string; kind: StoredMovement['kind']; quantity: string; value: string; corrects: string | null; reverses: string | null }>(
+  const r = await client.query<{ id: string; seq: string; date: string; kind: StoredMovement['kind']; quantity: string; value: string; corrects: string | null; reverses: string | null; returns: string | null; lot: string | null; source: string | null; lands: string | null }>(
     `SELECT id, seq::text AS seq, movement_date::text AS date, kind, quantity::text AS quantity,
-            value::numeric(19,2)::text AS value, corrects_movement_id AS corrects, reverses_movement_id AS reverses
+            value::numeric(19,2)::text AS value, corrects_movement_id AS corrects, reverses_movement_id AS reverses,
+            returns_movement_id AS returns, lot_movement_id AS lot, source_type AS source, lands_on_movement_id AS lands
        FROM inventory_movements
       WHERE item_id = $1 AND entity_id = $2 AND tenant_id = $3
       ORDER BY movement_date, seq`,
@@ -117,7 +120,51 @@ export async function loadMovements(client: pg.PoolClient, scope: InventoryScope
   return r.rows.map((m) => ({
     id: m.id, seq: Number(m.seq), movementDate: m.date, kind: m.kind,
     quantity: new Decimal(m.quantity).toString(), value: m.value, correctsMovementId: m.corrects, reversesMovementId: m.reverses,
+    returnsMovementId: m.returns, lotMovementId: m.lot,
+    writedown: m.kind === 'cost_adjustment' && m.source === INVENTORY_NRV_SOURCE,
+    landsOnMovementId: m.lands,
   }));
+}
+
+/** What one item held at the end of a day: the sum of its movements dated by then, as each was posted. */
+export type ItemBalance = {
+  id: string;
+  item: string;
+  name: string;
+  formula: string;
+  account_id: string;
+  account: string;
+  account_name: string;
+  quantity: string;
+  value: string;
+  /** The day of its opening, when it had one. */
+  opened: string | null;
+  /** Whether any movement is dated by that day. */
+  moved: boolean;
+};
+
+/**
+ * Every item of the entity at the end of `asOf`, by code. The one place the
+ * subledger is summed at a date: `inventory reconcile`, the close box and
+ * `inventory valuation show` read it, so they cannot disagree.
+ */
+export async function itemBalancesAt(client: pg.PoolClient, scope: InventoryScope, asOf: string): Promise<ItemBalance[]> {
+  return (await client.query<ItemBalance>(
+    `SELECT i.id, i.item_code AS item, i.item_name AS name, i.costing_method AS formula,
+            a.id AS account_id, a.code AS account, a.name AS account_name,
+            COALESCE(SUM(m.quantity) FILTER (WHERE m.movement_date <= $3::date), 0)::numeric(19,4)::text AS quantity,
+            COALESCE(SUM(m.value) FILTER (WHERE m.movement_date <= $3::date), 0)::numeric(19,2)::text AS value,
+            MIN(m.movement_date) FILTER (WHERE m.kind = 'opening')::text AS opened,
+            COALESCE(bool_or(m.movement_date <= $3::date), false) AS moved
+       FROM inventory_items i
+       JOIN legal_entities le ON le.id = i.entity_id AND le.tenant_id = $2
+       JOIN accounts a ON a.id = i.inventory_account_id AND a.entity_id = i.entity_id
+       LEFT JOIN inventory_movements m ON m.item_id = i.id AND m.entity_id = i.entity_id AND m.tenant_id = $2
+      WHERE i.entity_id = $1
+      GROUP BY i.id, a.id
+      ORDER BY i.item_code COLLATE "C"`,
+    [scope.entityId, scope.tenantId, asOf]
+  )).rows;
 }
 
 export const nextSeq = (rows: readonly StoredMovement[]): number => rows.reduce((max, m) => Math.max(max, m.seq), 0) + 1;
@@ -188,7 +235,10 @@ export async function insertRecostRows(
  * The caches the item keeps: units and the sum of every value written (what
  * was posted), so they always tie to the ledger. The UPDATE is guarded by the
  * figures read under the lock (invariant 3). Under FIFO the layer cache is
- * rebuilt from the replay; it is a cache, not a history, so it is replaced.
+ * rebuilt from the replay; it is a cache, not a history, so it is replaced. A
+ * lot keeps its row, updated in place, because the invoice lines that sell it
+ * name it (invoice_line_lots); one whose receipt was voided is left at zero, and
+ * one a late cost landed on takes its new cost.
  */
 export async function refreshItemCaches(client: pg.PoolClient, scope: InventoryScope, item: LockedItem, replay: ItemReplay): Promise<void> {
   const totals = (await client.query<{ q: string; v: string }>(
@@ -207,29 +257,34 @@ export async function refreshItemCaches(client: pg.PoolClient, scope: InventoryS
   if (updated.rowCount !== 1) {
     throw new ConflictError({ key: 'inventory.movement.item_moved', params: { code: item.code } });
   }
-  if (replay.formula !== 'fifo') return;
+  if (replay.formula === 'weighted_average') return;
 
   // The layer tables carry no entity: the scope is the item's, inside the SQL (invariant 4).
   const ofItem = `item_id = $1 AND EXISTS (SELECT 1 FROM inventory_items i WHERE i.id = $1 AND i.entity_id = $2)`;
   await client.query(`DELETE FROM inventory_layer_consumption WHERE ${ofItem}`, [item.id, scope.entityId]);
-  await client.query(`DELETE FROM inventory_layers WHERE ${ofItem}`, [item.id, scope.entityId]);
-  const layerIds = new Map<string, string>();
+  await client.query(
+    replay.formula === 'fifo'
+      ? `DELETE FROM inventory_layers WHERE ${ofItem}`
+      : `UPDATE inventory_layers SET remaining_quantity = 0, remaining_value = 0 WHERE ${ofItem}`,
+    [item.id, scope.entityId]
+  );
+  // A layer is known by the movement that opened it.
   for (const l of replay.layers) {
-    const id = uuidv4();
-    layerIds.set(l.movementId, id);
     await client.query(
       `INSERT INTO inventory_layers (id, item_id, acquired_date, quantity, remaining_quantity, unit_cost, total_cost,
                                      remaining_value, receipt_movement_id)
-       VALUES ($1, $2, $3, $4, $5, round($6::numeric / $4::numeric, 4), $6, $7, $8)`,
-      [id, item.id, l.acquiredDate, l.quantity.toString(), l.remainingQuantity.toString(), l.value.toFixed(2),
-        l.remainingValue.toFixed(2), l.movementId]
+       VALUES ($1, $2, $3, $4, $5, round($6::numeric / $4::numeric, 4), $6, $7, $1)
+       ON CONFLICT (id) DO UPDATE SET unit_cost = EXCLUDED.unit_cost, total_cost = EXCLUDED.total_cost,
+                                      remaining_quantity = EXCLUDED.remaining_quantity, remaining_value = EXCLUDED.remaining_value`,
+      [l.movementId, item.id, l.acquiredDate, l.quantity.toString(), l.remainingQuantity.toString(), l.value.toFixed(2),
+        l.remainingValue.toFixed(2)]
     );
   }
   for (const c of replay.consumptions) {
     await client.query(
       `INSERT INTO inventory_layer_consumption (layer_id, item_id, quantity_consumed, unit_cost, total_cost, movement_id)
        VALUES ($1, $2, $3, round($4::numeric / $3::numeric, 4), $4, $5)`,
-      [layerIds.get(c.layerMovementId), item.id, c.quantity.toString(), c.value.toFixed(2), c.movementId]
+      [c.layerMovementId, item.id, c.quantity.toString(), c.value.toFixed(2), c.movementId]
     );
   }
 }
@@ -237,7 +292,7 @@ export async function refreshItemCaches(client: pg.PoolClient, scope: InventoryS
 /** Replays the item as it stands in the table. */
 export async function replayStored(client: pg.PoolClient, scope: InventoryScope, item: LockedItem): Promise<{ rows: StoredMovement[]; replay: ItemReplay }> {
   const rows = await loadMovements(client, scope, item.id);
-  return { rows, replay: replayItem(item.formula, rows) };
+  return { rows, replay: replayItem(item.formula, rows, item.code) };
 }
 
 /** The closed-period differences as a draft stores them, sorted, to compare a draft with the replay. */

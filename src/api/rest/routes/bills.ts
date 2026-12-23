@@ -46,6 +46,10 @@ const numericLike = z.union([z.string(), z.number()]);
 const billLineSchema = z.object({
   account_id: uuidString(),
   item_id: uuidString().nullable().optional(),
+  // CONTRACT (MNE-001-1213): the id of the line of another bill whose goods this cost
+  // belongs to (freight, duties). Approval adds it to their receipt and makes none; 422
+  // when that line has no receipt standing, or with item_id.
+  landed_bill_line_id: uuidString().nullable().optional(),
   description: z.string().nullable().optional(),
   quantity: numericLike.optional(),
   unit_price: numericLike,

@@ -397,8 +397,20 @@ describe('employee edit', () => {
   it('with nothing to set it refuses by key before touching the database', async () => {
     await run(['employee', 'edit', 'E-0042']);
     expect((errors[0] as CliError).exitCode).toBe(ExitCode.USAGE);
-    expect((errors[0] as CliError).message).toMatch(/^Nothing to set: pass --postal-code, --risk-class, --work-state, --sbc, --minimum-wage-zone or --file/);
+    expect((errors[0] as CliError).message).toMatch(/^Nothing to set: pass --postal-code, --risk-class, --work-state, --sbc, --minimum-wage-zone, --sat-contract, --sat-regime, --number or --file/);
     expect(setEmployeeFiscalData).not.toHaveBeenCalled();
+  });
+
+  it('MNE-001-1039: --sat-contract, --sat-regime and --number reach the writer as the columns they set', async () => {
+    setEmployeeFiscalData.mockResolvedValueOnce({
+      id: RECORD.id, employee_number: 'E-43', values: { tipo_contrato_sat: '09', tipo_regimen_sat: '09', employee_number: 'E-43' },
+    });
+    await run(['employee', 'edit', 'E-0042', '--sat-contract', '09', '--sat-regime', '09', '--number', 'E-43', '--json']);
+    expect(exitCode).toBe(ExitCode.OK);
+    expect(setEmployeeFiscalData).toHaveBeenCalledWith(
+      'E-0042', { tipo_contrato_sat: '09', tipo_regimen_sat: '09', employee_number: 'E-43' }, SCOPE, { userId: 'U1', reason: undefined }
+    );
+    expect(rowsOf()[0]).toMatchObject({ number: 'E-43', tipo_contrato_sat: '09', tipo_regimen_sat: '09' });
   });
 
   // MNE-001-1029: the integrated daily wage the payroll CFDI states and the IMSS quotas are computed on.

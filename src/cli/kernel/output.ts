@@ -1,6 +1,7 @@
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
 import { formatMoney } from '../../i18n/format.js';
+import { t } from '../../i18n/index.js';
 import type { Jurisdiction } from '../../services/jurisdiction/jurisdiction.js';
 import { palette, type Palette } from '../palette.js';
 import { ExitCode } from './exit.js';
@@ -452,9 +453,7 @@ function compose(rows: Row[], opts: RenderOptions, p: Palette): Composed {
     ? [
         {
           tone: 'yellow',
-          text:
-            `Showing ${rows.length} of ${opts.total as number} rows. ` +
-            'Raise --limit, page with --offset, or use --all to see the rest.\n',
+          text: `${t('cli.output.truncated', { shown: rows.length, total: opts.total as number })}\n`,
         },
       ]
     : [];
@@ -512,7 +511,7 @@ function compose(rows: Row[], opts: RenderOptions, p: Palette): Composed {
     // nota por stderr y `-o` recibe su archivo, vacío. Vacío y no truncado:
     // `emit` sabe si esta invocación ya escribió ahí (`cfdi show` rinde dos
     // veces), y en ese caso añade nada en vez de borrar lo anterior.
-    return { data: '', notes: [{ tone: 'dim', text: 'No rows.\n' }, ...aviso] };
+    return { data: '', notes: [{ tone: 'dim', text: `${t('cli.output.no_rows')}\n` }, ...aviso] };
   }
 
   const numeric = new Set(opts.numeric ?? [...inferNumeric(rows, cols)]);

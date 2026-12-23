@@ -8,6 +8,7 @@ import {
 import { runDoctor } from '../ai/doctor-service.js';
 import { bootstrapTenant } from '../ai/context.js';
 import { describeCommand, exitCodeFor, optionByKey } from './kernel/index.js';
+import { yesNoPrompt } from './kernel/confirmacion.js';
 import { t } from '../i18n/index.js';
 
 // ============================================================
@@ -111,7 +112,7 @@ export function makeSectionContext(
 
   const confirm = async (prompt: string, defaultYes = true): Promise<boolean> => {
     if (nonInteractive) return defaultYes;
-    const raw = await askText(`${prompt} [${defaultYes ? 'Y/n' : 'y/N'}] `, '');
+    const raw = await askText(yesNoPrompt(prompt, defaultYes ? 'yes' : 'no'), '');
     if (!raw) return defaultYes;
     return /^s|^y/i.test(raw);
   };

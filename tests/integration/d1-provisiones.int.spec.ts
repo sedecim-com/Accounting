@@ -490,7 +490,7 @@ describe('la corrida no cruza entidades', () => {
     enterTenant(A.tenantId);
     await expect(
       runMonthlyProvisions(A.entityId, B.periodos[3], A.userId)
-    ).rejects.toThrow(/provisiones de prestaciones no cruza entidades/);
+    ).rejects.toThrow(/benefit accrual run does not cross entities/);
   });
 
   it('no devenga a los trabajadores de la hermana', async () => {

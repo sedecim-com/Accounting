@@ -55,7 +55,7 @@ afterAll(async () => {
   await closeDatabase();
 });
 
-const descuadre = (h: { detalle: string }): boolean => h.detalle.includes('account_balances dice');
+const descuadre = (h: { detalle: string }): boolean => h.detalle.includes('account_balances says');
 
 describe('con el mayor corrupto, ninguna forma válida de --period sale limpia', () => {
   it('sin filtro: denuncia el descuadre', async () => {
@@ -137,5 +137,27 @@ describe('las otras dos superficies con --period', () => {
     await expect(
       getAccountBalanceByPeriod(f.entityId, cuentaId, { period: '1999-01' })
     ).rejects.toThrow(/Fiscal period/i);
+  });
+});
+
+// The same promise for what is not a period: a name nobody runs or an age that
+// is no number is refused, never read as a ledger with nothing to report.
+describe('an unreadable question is refused, not answered with an empty list', () => {
+  it('a check that does not exist is named, with the ones that do', async () => {
+    await expect(runLedgerChecks(f.entityId, ['balance', 'saldo'])).rejects.toThrow(/saldo.*audit-trail, .*continuity/s);
+  });
+
+  it('with no names, or an empty list, the blocking checks run and find the mismatch', async () => {
+    for (const names of [undefined, []]) {
+      expect((await runLedgerChecks(f.entityId, names)).some(descuadre)).toBe(true);
+    }
+  });
+
+  it('audit-trail and continuity run by name, and a ledger with no entries has nothing to report', async () => {
+    expect(await runLedgerChecks(f.entityId, ['audit-trail', 'continuity'])).toEqual([]);
+  });
+
+  it.each([Number.NaN, -1])('stale-draft list refuses an age of %s days', async (days) => {
+    await expect(listStaleDrafts(f.entityId, { days })).rejects.toThrow(/--days/);
   });
 });

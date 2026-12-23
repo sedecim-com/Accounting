@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
-import { NotFoundError, ValidationError } from '../../utils/errors.js';
+import { NotFoundError, ValidationError, textIn } from '../../utils/errors.js';
 import { runLedgerChecks } from './ledger-checks.js';
 import {
   CLOSE_CHECK_CODES,
@@ -14,11 +14,14 @@ import {
   staleOpenings,
   yearMonthGaps,
 } from './period-close.js';
+import { inventoryWithoutOutflow } from '../inventory/year-end-count-link.js';
 import { missingYearCloseAttestations, SOURCE_OF_ATTESTATION } from './year-close-attestations.js';
 import { MAPPING_SCHEMES } from './account-service.js';
 import { censusWithholdingLayout, describeWithholdingPlan, needsSync } from './withholding-accounts.js';
 import { deferredRevenueBacking, revisionDeAmortizacionAlCierre } from '../accruals/prepaid-service.js';
 import { LIVE_ROW } from '../assets/depreciation.js';
+import { reconcileInventory } from '../inventory/reconcile.js';
+import { reconcileAssetRegister } from '../assets/asset-reconcile.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { reconcileCensus } from '../sat-census/reconcile.js';
 import { entityScope } from '../../database/scope.js';
@@ -26,7 +29,7 @@ import { listPaymentsAwaitingRep, watchedAtClose } from './rep-expected.js';
 import { unrevaluedBalancesAtClose } from './fx-revaluation.js';
 import { planMonthlyProvisions } from '../accruals/provisions-run.js';
 import { BENEFIT_PAYMENT_POLICY } from '../payroll/common/benefit-payment.js';
-import type { MessageParams } from '../../i18n/index.js';
+import type { MessageParams, TranslationKey } from '../../i18n/index.js';
 
 // ============================================================
 // F06b · `closing explain <codigo>` — LOS RENGLONES OFENSORES
@@ -57,10 +60,22 @@ export interface ExplicacionDeCierre {
   item: string;
   /** El comando exacto que corrige lo listado. */
   remedio: string;
+  /** Present when the remedy above is the English of this key. */
+  remedy_key?: TranslationKey;
   /** Cuántos renglones ofensores hay EN TOTAL (renglones puede venir acotado). */
   total: number;
   renglones: RenglonOfensor[];
 }
+
+/**
+ * The remedies that explain themselves in words, by key (#1373): the leaf
+ * renders them in its reader's language. The others are a command, or a
+ * command with an English note, and are printed as they are.
+ */
+const REMEDY_KEYS = {
+  'previous-period-closed': 'accounting.close.remedy.previous_period_closed',
+  'entries-posted': 'accounting.close.remedy.entries_posted',
+} as const satisfies Partial<Record<CloseCheckCode, TranslationKey>>;
 
 /**
  * El remedio de cada casilla, UNA vez: es lo que `closing explain` promete
@@ -68,8 +83,8 @@ export interface ExplicacionDeCierre {
  * exige que exista para todo código del registro.
  */
 export const REMEDIO_DE: Readonly<Record<CloseCheckCode, string>> = {
-  'previous-period-closed': 'mnemosine close  (sin --period cierra siempre el más viejo)',
-  'entries-posted': 'mnemosine entry post <entry_number>  (o mnemosine review para los pendientes de aprobación)',
+  'previous-period-closed': textIn({ key: REMEDY_KEYS['previous-period-closed'] }, 'en'),
+  'entries-posted': textIn({ key: REMEDY_KEYS['entries-posted'] }, 'en'),
   'bank-reconciled': 'mnemosine bank reconciliation run <account> --period <YYYY-MM>',
   'bank-variance-frozen': 'mnemosine bank reconciliation status <session>',
   'bank-items-overdue': 'mnemosine bank reconciling-item assign <session> <item> --expected <YYYY-MM-DD>',
@@ -94,6 +109,12 @@ export const REMEDIO_DE: Readonly<Record<CloseCheckCode, string>> = {
   'ar-subledger-delta':
     'mnemosine ar reconcile --as-of <period end>  (lists the manual entries on the control account)',
   'ap-subledger-delta': 'mnemosine ap reconcile --as-of <period end> --explain  (splits the delta into named items)',
+  'inventory-subledger-delta':
+    'mnemosine inventory reconcile --as-of <period end>  (names each entry that explains the difference; or answer the policy ' +
+    'inventory_subledger_difference_at_close with mnemosine pending)',
+  'asset-register-delta':
+    'mnemosine asset reconcile --as-of <period end>  (then asset create for an asset the register lacks, ' +
+    'or the entry that brings the ledger to the register)',
   'withholding-accounts-layout': 'mnemosine account role sync --dry-run  (then without --dry-run to apply it)',
   'sat-census-missing': 'mnemosine sat download reconcile --period <YYYY-MM>',
   'year-months-sealed':
@@ -104,6 +125,8 @@ export const REMEDIO_DE: Readonly<Record<CloseCheckCode, string>> = {
     '(or answer fx_revaluation_missing_at_close or benefit_accrual_missing_at_close with mnemosine pending)',
   'year-attestations-signed':
     'mnemosine closing attestation record <kind> <year> --text <statement>  (or answer the policy year_seal_attestations with mnemosine pending)',
+  'inventory-outflow-recorded':
+    'mnemosine annual inventory close --year <year> --counted <amount> --source <text>  (then approve its draft in mnemosine review)',
 };
 
 export interface OpcionesDeExplicacion {
@@ -163,6 +186,29 @@ async function subledgerRows(entityId: string, periodId: string, code: Subledger
   return {
     total: 1,
     renglones: [{ control_balance: side.control, subledger_balance: side.subledger, delta: side.delta }],
+  };
+}
+
+/**
+ * MNE-001-886 part 2 · The control accounts that differ from the register at
+ * the period's last day, read by the service the box and `asset reconcile` use.
+ */
+async function assetRegisterRows(entityId: string, periodId: string, limit: number): ReturnType<Runner> {
+  const month = await query<{ tenant_id: string; end_date: string }>(
+    `SELECT le.tenant_id, to_char(fp.end_date, 'YYYY-MM-DD') AS end_date
+       FROM fiscal_periods fp JOIN legal_entities le ON le.id = fp.entity_id
+      WHERE fp.id = $2 AND fp.entity_id = $1`,
+    [entityId, periodId]
+  );
+  if (!month.rows[0]) return { total: 0, renglones: [] };
+  const tie = await reconcileAssetRegister(month.rows[0].tenant_id, entityId, month.rows[0].end_date);
+  const apart = tie.rows.filter((r) => !new Decimal(r.difference).isZero());
+  return {
+    total: apart.length,
+    renglones: apart.slice(0, limit).map((r) => ({
+      account: r.code, name: r.name, role: r.role, assets: r.assets,
+      register: r.register, ledger: r.ledger, difference: r.difference,
+    })),
   };
 }
 
@@ -561,9 +607,34 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
     const missing = await missingYearCloseAttestations(entityId, periodId);
     return { total: missing.length, renglones: missing.map((kind) => ({ kind, source: SOURCE_OF_ATTESTATION[kind] })) };
   },
+  // Mirror of check 11c (MNE-001-884): the inventory account and what the year charged it.
+  'inventory-outflow-recorded': async (entityId, periodId) => {
+    const t = await query<{ tenant_id: string }>('SELECT tenant_id FROM legal_entities WHERE id = $1', [entityId]);
+    const found = await inventoryWithoutOutflow(entityScope(t.rows[0].tenant_id, entityId), periodId);
+    return found ? { total: 1, renglones: [{ ...found, credits: '0.00' }] } : { total: 0, renglones: [] };
+  },
 
   'ar-subledger-delta': (entityId, periodId) => subledgerRows(entityId, periodId, 'ar-subledger-delta'),
   'ap-subledger-delta': (entityId, periodId) => subledgerRows(entityId, periodId, 'ap-subledger-delta'),
+  // Mirror of check 8b (MNE-001-1214): everything the box names, by the service it reads.
+  'inventory-subledger-delta': async (entityId, periodId, limit) => {
+    const { rows: [p] } = await query<{ tenant_id: string; end_date: string }>(
+      `SELECT le.tenant_id, to_char(fp.end_date, 'YYYY-MM-DD') AS end_date
+         FROM fiscal_periods fp JOIN legal_entities le ON le.id = fp.entity_id
+        WHERE fp.id = $2 AND fp.entity_id = $1`,
+      [entityId, periodId]
+    );
+    if (!p) return { total: 0, renglones: [] };
+    const r = await reconcileInventory({ tenantId: p.tenant_id, entityId }, p.end_date);
+    const all = [
+      ...r.causes.map((c) => ({ kind: 'cause', ...c })),
+      ...r.waiting.map((w) => ({ kind: 'waiting-draft', ...w })),
+      ...r.uncosted.map((u) => ({ kind: 'uncosted-sale', ...u })),
+      ...r.stale_items.map((i) => ({ kind: 'stale-item', ...i })),
+    ];
+    return { total: all.length + r.causes_omitted, renglones: all.slice(0, limit) };
+  },
+  'asset-register-delta': assetRegisterRows,
   // Mirror of check 9 (MNE-001-147): one row per change the plan would make.
   'withholding-accounts-layout': async (entityId) => {
     const [plan] = await censusWithholdingLayout({ entityId });
@@ -591,13 +662,17 @@ export async function explainCloseCheck(
   opts: OpcionesDeExplicacion = {}
 ): Promise<ExplicacionDeCierre> {
   if (!esCodigoDeCierre(codigo)) {
-    throw new ValidationError(
-      `Verificación de cierre desconocida "${codigo}". Las disponibles son: ${CLOSE_CHECK_CODES.join(', ')}.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.close_check_unknown',
+      params: { check: codigo, known: CLOSE_CHECK_CODES.join(', ') },
+    });
   }
   const limit = opts.limit ?? LIMITE_POR_OMISION;
   if (!Number.isInteger(limit) || limit <= 0) {
-    throw new ValidationError(`--limit tiene que ser un entero positivo; llegó ${String(opts.limit)}.`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.close_explain_limit',
+      params: { value: String(opts.limit) },
+    });
   }
   // La misma pertenencia que getPeriodCloseStatus y por lo mismo: cada
   // consulta filtra por entidad, así que sobre un periodo ajeno (o
@@ -615,6 +690,7 @@ export async function explainCloseCheck(
     codigo,
     item: CLOSE_CHECK_ITEMS[codigo],
     remedio: REMEDIO_DE[codigo],
+    ...(codigo in REMEDY_KEYS ? { remedy_key: REMEDY_KEYS[codigo as keyof typeof REMEDY_KEYS] } : {}),
     ...(found.total > 0 ? found : await findingOfTheBox(entityId, periodId, codigo)),
   };
 }

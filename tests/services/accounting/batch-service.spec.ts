@@ -114,20 +114,20 @@ beforeEach(() => {
 
 describe('normalizarPayload — la aduana del JSONB', () => {
   it('rechaza un payload que no es objeto de póliza', () => {
-    expect(() => normalizarPayload('ent-1', 'u1', 'hola')).toThrow(/objeto de póliza/);
-    expect(() => normalizarPayload('ent-1', 'u1', null)).toThrow(/objeto de póliza/);
-    expect(() => normalizarPayload('ent-1', 'u1', [1, 2])).toThrow(/objeto de póliza/);
+    expect(() => normalizarPayload('ent-1', 'u1', 'hola')).toThrow(/not an entry object/);
+    expect(() => normalizarPayload('ent-1', 'u1', null)).toThrow(/not an entry object/);
+    expect(() => normalizarPayload('ent-1', 'u1', [1, 2])).toThrow(/not an entry object/);
   });
 
   it('la fecha debe ser texto: un número JSON no pasa', () => {
-    expect(() => normalizarPayload('ent-1', 'u1', { date: 20260820, lines: [] })).toThrow(/fecha.*texto/);
+    expect(() => normalizarPayload('ent-1', 'u1', { date: 20260820, lines: [] })).toThrow(/entry date must be text/);
   });
 
   it('lines debe ser una lista; una línea que no es objeto se rechaza con su número', () => {
-    expect(() => normalizarPayload('ent-1', 'u1', { date: '2026-08-20', lines: 'x' })).toThrow(/lista/);
+    expect(() => normalizarPayload('ent-1', 'u1', { date: '2026-08-20', lines: 'x' })).toThrow(/must be a list of lines/);
     expect(() =>
       normalizarPayload('ent-1', 'u1', { date: '2026-08-20', lines: [{ account: '6100', debit: '1' }, 'pum'] })
-    ).toThrow(/línea 2: no es un objeto/);
+    ).toThrow(/line 2: it is not a line object/);
   });
 
   it('un importe numérico JSON se NORMALIZA a cadena sin aritmética flotante', () => {
@@ -146,10 +146,10 @@ describe('normalizarPayload — la aduana del JSONB', () => {
   it('un importe booleano u objeto se rechaza nombrando el lado y la línea', () => {
     expect(() =>
       normalizarPayload('ent-1', 'u1', { date: '2026-08-20', lines: [{ account: '6100', debit: true }] })
-    ).toThrow(/línea 1: el debit debe ser una cadena decimal/);
+    ).toThrow(/line 1: the debit must be a decimal string/);
     expect(() =>
       normalizarPayload('ent-1', 'u1', { date: '2026-08-20', lines: [{ account: '6100', credit: {} }] })
-    ).toThrow(/línea 1: el credit/);
+    ).toThrow(/line 1: the credit/);
   });
 
   it('el lado vacío queda null; un código de cuenta numérico se acepta como texto', () => {
@@ -167,7 +167,7 @@ describe('normalizarPayload — la aduana del JSONB', () => {
   it('description y reference deben ser texto si vienen', () => {
     expect(() =>
       normalizarPayload('ent-1', 'u1', { date: '2026-08-20', description: 7, lines: [] })
-    ).toThrow(/description debe ser texto/);
+    ).toThrow(/description must be text/);
     const borrador = normalizarPayload('ent-1', 'u1', {
       date: '2026-08-20',
       reference: 'FAC-9',
@@ -289,7 +289,7 @@ describe('checkBatch — sólo desde staged, error por fila con su número', () 
     const estricto = await checkBatch(CTX, 'lote-1', 'u1', { strict: true });
     expect(estricto.status).toBe('staged');
     expect(estricto.filas[0].ok).toBe(false);
-    expect(estricto.filas[0].errores[0]).toMatch(/^estricto:/);
+    expect(estricto.filas[0].errores[0]).toMatch(/^strict:/);
 
     mockQuery.mockResolvedValueOnce({ rows: [lote('staged', { rows_total: 1 })] });
     mockQuery.mockResolvedValueOnce({ rows: [fila(1, payloadValido())] });
@@ -363,7 +363,7 @@ describe('postBatch — postear sin verificar es lo que el flujo impide', () => 
     cliente.query.mockResolvedValueOnce({ rows: [lote('checked')] });
     cliente.query.mockResolvedValueOnce({ rows: [] });
 
-    await expect(postBatch(CTX, 'lote-1', 'u1')).rejects.toThrow(/filas 2.*nada se aplicó/);
+    await expect(postBatch(CTX, 'lote-1', 'u1')).rejects.toThrow(/row 2\).*nothing was posted/);
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
@@ -469,7 +469,8 @@ describe('postBatch — the four-eyes lock is handed two user ids', () => {
     expect(sql).toContain('WHERE b.id = $1 AND b.tenant_id = $2 AND b.entity_id = $3');
     expect(params).toEqual(['lote-1', 'ten-1', 'ent-1']);
     expect(mockLock).toHaveBeenCalledWith({
-      tenantId: 'ten-1', entityId: 'ent-1', creador: 'u-ana', ejecutor: 'u-ana', referencia: 'El lote lote-1',
+      tenantId: 'ten-1', entityId: 'ent-1', creador: 'u-ana', ejecutor: 'u-ana', referencia: 'The batch lote-1',
+      refusal: expect.objectContaining({ key: 'error.SOD_QUIEN_CREA_NO_POSTEA.apply' }) as unknown,
     });
     expect(mockTx).not.toHaveBeenCalled();
   });
@@ -529,7 +530,7 @@ describe('reverseBatch — el lote se reversa como unidad', () => {
     cliente.query.mockResolvedValueOnce({
       rows: [poliza(1, { reversed_by_entry_id: 'x' }), poliza(2, { reversed_by_entry_id: 'y' })],
     });
-    await expect(reverseBatch(CTX, 'lote-1', 'u1', { reason: 'error' })).rejects.toThrow(/ya fue reversado entero/);
+    await expect(reverseBatch(CTX, 'lote-1', 'u1', { reason: 'error' })).rejects.toThrow(/already reversed whole/);
   });
 
   it('camino feliz: un espejo por póliza, UNA transacción, y el lote sigue posted', async () => {
@@ -581,7 +582,7 @@ describe('reverseBatch — el lote se reversa como unidad', () => {
   it('un lote posted sin pólizas en el mayor es una incoherencia, no una reversa vacía', async () => {
     cliente.query.mockResolvedValueOnce({ rows: [lote('posted')] });
     cliente.query.mockResolvedValueOnce({ rows: [] });
-    await expect(reverseBatch(CTX, 'lote-1', 'u1', { reason: 'error' })).rejects.toThrow(/nada que reversar/);
+    await expect(reverseBatch(CTX, 'lote-1', 'u1', { reason: 'error' })).rejects.toThrow(/nothing to reverse/);
   });
 });
 
@@ -591,8 +592,8 @@ describe('reverseBatch — el lote se reversa como unidad', () => {
 
 describe('listBatches y showBatch', () => {
   it('rechaza estados y clases fuera del vocabulario de la 045', async () => {
-    await expect(listBatches(CTX, { status: 'running' })).rejects.toThrow(/Estado de lote desconocido/);
-    await expect(listBatches(CTX, { kind: 'revaluacion' })).rejects.toThrow(/Clase de lote desconocida/);
+    await expect(listBatches(CTX, { status: 'running' })).rejects.toThrow(/Unknown batch status/);
+    await expect(listBatches(CTX, { kind: 'revaluacion' })).rejects.toThrow(/Unknown batch kind/);
     await expect(listBatches(CTX, { since: 'ayer' })).rejects.toThrow(/YYYY-MM-DD/);
     expect(mockQuery).not.toHaveBeenCalled();
   });

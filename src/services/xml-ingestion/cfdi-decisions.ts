@@ -117,7 +117,7 @@ export interface PolicyThresholds {
  * #1508: the inventory-method answers that send a purchase from a vendor of merchandise to cost
  * of sales (5100) instead of asking for inventory: the periodic method (RLISR art. 83) books it as
  * a purchase of the year, and no inventory control at all does the same; the year-end adjustment
- * to the count is MNE-001-884's for both. Any other value, the perpetual one included, does not.
+ * to the count is `annual inventory close`'s for both (MNE-001-884). Any other value, the perpetual one included, does not.
  */
 export const purchasesToCostOfSales = (inventoryPolicy: string): boolean =>
   inventoryPolicy === 'periodico' || inventoryPolicy === 'directo';
@@ -587,7 +587,7 @@ export const DECISIONS: DecisionPoint[] = [
       `otherwise it is part of the cost of the good.`,
     options: [
       { value: 'costo', label: 'Part of the cost (not creditable)', role: 'gasto' },
-      { value: 'acreditable', label: 'Creditable IEPS', role: 'ieps_acreditable' },
+      { value: 'acreditable', label: 'Creditable IEPS', role: 'ieps_pendiente_acreditar' },
     ],
     default: 'costo',
     topic: () => 'ieps_tratamiento',

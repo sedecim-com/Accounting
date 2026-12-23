@@ -219,7 +219,7 @@ describe('Total = SubTotal − Descuento, SubTotal with the other payments, the 
   });
 
   it('a regime other than 02 with no subsidy carries no OtrosPagos: the key 002 is not allowed there', async () => {
-    const xml = await xmlFor({ tipo_regimen_sat: '09', subsidio_empleo: '0.00', net_pay: '2328.75' });
+    const xml = await xmlFor({ tipo_regimen_sat: '03', subsidio_empleo: '0.00', net_pay: '2328.75' });
     expect(xml).not.toMatch(/OtrosPagos|OtroPago/);
     expect(attr(xml, 'Total')).toBe(new Decimal(attr(xml, 'SubTotal')).minus(attr(xml, 'Descuento')).toFixed(2));
   });

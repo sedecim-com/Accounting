@@ -201,11 +201,12 @@ router.get('/entities/:entityId', asyncHandler(async (req: Request, res: Respons
 
   if (entity.rows.length === 0) throw new NotFoundError('Entity', entityId);
 
-  // Aggregate stats (public info only)
+  // Aggregate stats (public info only). A simulated row proves nothing, so it is
+  // not counted, as the other routes of this file refuse or leave it out (MNE-001-291).
   const stats = await consultaPublica<{ total_attestations: string; total_periods: string }>(
     `SELECT
-      (SELECT COUNT(*)::text FROM blockchain_attestations WHERE entity_id = $1 AND status = 'confirmed') as total_attestations,
-      (SELECT COUNT(*)::text FROM period_commitments WHERE entity_id = $1) as total_periods`,
+      (SELECT COUNT(*)::text FROM blockchain_attestations WHERE entity_id = $1 AND status = 'confirmed' AND is_simulated = false) as total_attestations,
+      (SELECT COUNT(*)::text FROM period_commitments WHERE entity_id = $1 AND is_simulated = false) as total_periods`,
     [entityId]
   );
 

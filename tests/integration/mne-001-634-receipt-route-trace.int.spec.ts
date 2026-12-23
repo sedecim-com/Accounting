@@ -20,6 +20,10 @@ import invoicesRouter from '../../src/api/rest/routes/invoices.js';
 // the route takes the four fields, stores them through recordCustomerPayment,
 // refuses them by the service's own keys, and refuses a field it does not
 // know instead of dropping it. One case per field; every party is synthetic.
+//
+// MNE-001-1187 (#1394) · The body also declared `amount`, `reference` and
+// `notes`, which nothing read: a receipt sent with `reference` answered 201 and
+// was stored without it. Each is refused by key, naming the field that is read.
 // ============================================================
 
 const DAY = '2026-07-15';
@@ -144,5 +148,41 @@ describe('it refuses them by the keys of receipt record, and writes nothing', ()
 
   it('a field the route does not know is refused naming it, never dropped', async () => {
     await refused({ cheque_number: '4501' }, "Invalid request body: <root>: Unrecognized key(s) in object: 'cheque_number'", 'check');
+  }, 60_000);
+});
+
+describe('MNE-001-1187 · it refuses the three fields it published and never read, and writes nothing', () => {
+  const NOT_READ = 'error.VALIDATION_ERROR.invoice_payment.not_read';
+  it.each([
+    ['amount', '232.00', 'payment_amount'],
+    ['reference', 'SPEI-77', 'reference_number'],
+  ])('%s · names the field the route reads', async (field, value, read) => {
+    await refused({ [field]: value }, `Invalid request body: ${field}: ${keyed(NOT_READ, { field, read })}`);
+  }, 60_000);
+
+  it('notes · says the receipt keeps none', async () => {
+    await refused({ notes: 'paid at the counter' }, `Invalid request body: notes: ${keyed(`${NOT_READ}.notes`)}`);
+  }, 60_000);
+
+  it('the three together are named at once, also without the field that is read', async () => {
+    const inv = await issuedInvoice();
+    const r = await pedir(server, 'POST', `/v1/invoices/${inv.id}/payments`,
+      { payment_date: DAY, payment_method: 'spei', amount: '232.00', reference: 'SPEI-77', notes: 'x' },
+      { 'Idempotency-Key': uuidv4(), 'Accept-Language': 'es' });
+    expect(r.status).toBe(422);
+    const { message } = (r.body as { errors: Array<{ message: string }> }).errors[0];
+    for (const word of ['amount', 'payment_amount', 'reference', 'reference_number', 'notes']) expect(message).toContain(word);
+    expect(message).toContain('no lee');
+    expect(await owed(inv.id)).toBe(inv.total);
+  }, 60_000);
+
+  it('reference_number · is still stored', async () => {
+    const inv = await issuedInvoice();
+    const r = await collect(inv.id, 'spei', { reference_number: 'SPEI-77' });
+    expect(r.status).toBe(201);
+    const number = (r.body as { data: { payment_number: string } }).data.payment_number;
+    const stored = await query<{ reference_number: string }>(
+      'SELECT reference_number FROM customer_payments WHERE entity_id = $1 AND payment_number = $2', [f.entityId, number]);
+    expect(stored.rows).toEqual([{ reference_number: 'SPEI-77' }]);
   }, 60_000);
 });

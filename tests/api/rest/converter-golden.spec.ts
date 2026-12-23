@@ -155,7 +155,8 @@ describe('the census of every published request body', () => {
       refined: 18,
       maxItems: 9,
       // 60 since MNE-001-286: that body's optional `statement_id`.
-      uuid: 60,
+      // 61 since MNE-001-1213: `landed_bill_line_id` of a line of POST /bills.
+      uuid: 61,
       email: 10,
       uri: 3,
       // 12 since decision review #1515: `calendar_year` of `POST /payroll/employees/:id/opening-ytd`.

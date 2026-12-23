@@ -3,6 +3,7 @@ import { query, withTransaction } from '../../database/connection.js';
 import { ensureEntityAccounting } from './entity-accounting.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { keepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
+import type { KeyedText } from '../../utils/errors.js';
 import {
   NON_POSTING_ROLES, REQUIRED_ACCOUNTS, cuentasRequeridasPara, rolesPara, type AccountSpec,
 } from '../xml-ingestion/account-roles-seed.js';
@@ -70,7 +71,8 @@ export interface ResultadoRelleno {
   cuentasCreadas: number;
   rolesMapeados: number;
   sinMapear: Array<{ entidad: string; role: string; code: string }>;
-  fallos: string[];
+  /** By key where this file writes it; the text of an error of the seed travels as it came (#1373). */
+  fallos: Array<string | KeyedText>;
 }
 
 /**
@@ -92,9 +94,10 @@ export async function rellenarRoles(
   for (const e of entidades) {
     const actor = actorPorInquilino.get(e.tenant_id);
     if (!actor) {
-      salida.fallos.push(
-        `${e.entity_name}: el inquilino ${e.tenant_id} no tiene ningún usuario activo que pueda firmar el alta de cuentas.`
-      );
+      salida.fallos.push({
+        key: 'accounting.role_backfill.no_user_to_seed',
+        params: { entity: e.entity_name, tenant: e.tenant_id },
+      });
       continue;
     }
     try {
@@ -188,6 +191,10 @@ const LATE_ROLE_ORIGIN: Partial<Record<AccountRole, string>> = {
   estimacion_inventario: 'MNE-001-1204 (#1464)',
   // Mexican books only, with its account 1175 and grouping code 107.05.
   cxc_terceros: 'MNE-001-1003 (#1318)',
+  // No migration: their accounts are new to every chart, so this pass creates them as the seed would.
+  iva_por_pagar: 'MNE-001-915 (#308)',
+  iva_a_favor: 'MNE-001-915 (#308)',
+  isr_pagos_provisionales: 'MNE-001-915 (#308)',
 };
 
 export interface MissingRole {
@@ -261,7 +268,7 @@ export async function censusMissingRole(
 
 export interface AddRolesResult {
   added: number;
-  failures: string[];
+  failures: Array<string | KeyedText>;
 }
 
 /** Adds each census row in its own transaction, with an audit row per mapping. */
@@ -273,7 +280,10 @@ export async function addMissingRoles(
   for (const row of rows) {
     const actor = actorByTenant.get(row.tenantId);
     if (!actor) {
-      out.failures.push(`${row.entityName}: el inquilino ${row.tenantId} no tiene ningún usuario activo que firme el cambio.`);
+      out.failures.push({
+        key: 'accounting.role_backfill.no_user_to_change',
+        params: { entity: row.entityName, tenant: row.tenantId },
+      });
       continue;
     }
     const origin = LATE_ROLE_ORIGIN[row.role] ?? 'ROLE_MAP';
@@ -303,7 +313,7 @@ export async function addMissingRoles(
       return true;
     });
     if (added) out.added += 1;
-    else out.failures.push(`${row.entityName}: el rol ${row.role} ya estaba mapeado; no se tocó.`);
+    else out.failures.push({ key: 'accounting.role_backfill.already_mapped', params: { entity: row.entityName, role: row.role } });
   }
   return out;
 }
@@ -446,7 +456,7 @@ export async function censusRolesOnParentAccounts(
 
 export interface RepointResult {
   repointed: number;
-  failures: string[];
+  failures: Array<string | KeyedText>;
 }
 
 /**
@@ -462,7 +472,10 @@ export async function repointRolesToLeaves(
   for (const row of rows) {
     const actor = actorByTenant.get(row.tenantId);
     if (!actor) {
-      out.failures.push(`${row.entityName}: el inquilino ${row.tenantId} no tiene ningún usuario activo que firme el cambio.`);
+      out.failures.push({
+        key: 'accounting.role_backfill.no_user_to_change',
+        params: { entity: row.entityName, tenant: row.tenantId },
+      });
       continue;
     }
     // The guard is the state we censused: same row, same entity, still on the
@@ -490,7 +503,7 @@ export async function repointRolesToLeaves(
       return true;
     });
     if (moved) out.repointed += 1;
-    else out.failures.push(`${row.entityName}: el rol ${row.role} cambió desde el censo; no se tocó.`);
+    else out.failures.push({ key: 'accounting.role_backfill.changed_since_census', params: { entity: row.entityName, role: row.role } });
   }
   return out;
 }
@@ -571,7 +584,8 @@ export async function censusRootRoleAccounts(
   const census: RootRoleAccountsCensus = { fixable: [], leftAlone: [] };
   for (const row of r.rows) {
     const mexican = keepsMexicanBooks(row.incorporation_country, row.accounting_standard);
-    const spec = cuentasRequeridasPara(mexican).find((s) => s.code === row.code);
+    // With 1166 (MNE-001-496): a root one is the seed's whatever the panel answers today.
+    const spec = cuentasRequeridasPara(mexican, true).find((s) => s.code === row.code);
     if (!spec?.parent) continue;
     const leave = (why: string): void => {
       census.leftAlone.push({ entityId: row.entity_id, entityName: row.entity_name, code: row.code, why });
@@ -611,7 +625,7 @@ export async function censusRootRoleAccounts(
 
 export interface RehangResult {
   rehung: number;
-  failures: string[];
+  failures: Array<string | KeyedText>;
 }
 
 /** Re-hangs each census row in its own transaction, with an audit row per move. */

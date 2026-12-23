@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
-import { reclassRoles } from '../accounting/iva-cash-basis.js';
+import { reclassRoles, vatNotCredited } from '../accounting/iva-cash-basis.js';
 import { VENDOR_CREDIT_NOTE_SOURCE } from '../xml-ingestion/received-credit-note.js';
 import {
   desglosarDocumento,
@@ -44,6 +44,10 @@ import type { DocumentContribution } from './iva-workpaper.js';
 //     the lowered bill are already net of it.
 //   · A note over several bills (MNE-001-898) has one entry per bill and one
 //     CFDI: its lines are compared with the VAT of all its entries.
+//   · A note on a bill whose VAT was not credited, or only in part, credits a
+//     VAT account for less than its CFDI's VAT, or for none (MNE-001-1219).
+//     Its lines are then read against the CFDI's own VAT. It lowers a balance
+//     never paid, so the payments of its bill are already net of it.
 // ============================================================
 
 /** MNE-001-791 · One note on one bill, as the DIOT declares it. */
@@ -61,6 +65,8 @@ export interface ReceivedNote {
   reversedOn: string | null;
   /** The note's own entry is dated in the range. */
   datedHere: boolean;
+  /** MNE-001-1219 · The ledger did not credit its bill's VAT, or only a part of it, so a null `breakdown` is not a note with no VAT. */
+  billNotCredited: boolean;
 }
 
 export interface ReceivedCreditNotesOfRange {
@@ -159,11 +165,13 @@ export async function receivedCreditNotesOfRange(
 ): Promise<ReceivedCreditNotesOfRange> {
   const out: ReceivedCreditNotesOfRange = { contributions: [], breakdown: desgloseCero(), findings: [], causes: [], notes: [] };
   const rows = await notesOfRange(client, entityId, range);
+  const { whole, part } = await vatNotCredited(client, entityId, [...new Set(rows.flatMap((n) => n.bill_id ?? []))]);
+  const billNotCredited = (n: NoteRow): boolean => n.bill_id !== null && (whole.has(n.bill_id) || part.has(n.bill_id));
   const record = (n: NoteRow, breakdown: Desglose | null): void => {
     if (n.bill_id === null || n.vendor_id === null) return;
     out.notes.push({
       uuid: n.uuid, documentNumber: nameOf(n), billId: n.bill_id, vendorId: n.vendor_id, breakdown, total: new Decimal(n.total).toFixed(2),
-      reversedOn: n.mirror_date, datedHere: inRange(n.entry_date, range),
+      reversedOn: n.mirror_date, datedHere: inRange(n.entry_date, range), billNotCredited: billNotCredited(n),
     });
   };
   for (const n of rows) {
@@ -189,7 +197,8 @@ export async function receivedCreditNotesOfRange(
     // NOTE: the CFDI's lines are the whole note's; the entry is one bill's share of it (MNE-001-898).
     const shares = fromCfdi.length > 0 ? rows.filter((s) => s.uuid === n.uuid) : [n];
     const sum = (pick: (s: NoteRow) => string): Decimal => shares.reduce((acc, s) => acc.plus(pick(s)), new Decimal(0));
-    const [noteVat, noteTotal] = [sum((s) => s.vat), sum((s) => s.total)];
+    const cfdiVat = fromCfdi.length > 0 && shares.some(billNotCredited) ? fromCfdi.reduce((acc, l) => acc.plus(l.iva), new Decimal(0)) : null;
+    const [noteVat, noteTotal] = [cfdiVat ?? sum((s) => s.vat), sum((s) => s.total)];
     const r = desglosarDocumento({
       documentId: n.note_id ?? n.entry_id,
       documentNumber: nameOf(n),

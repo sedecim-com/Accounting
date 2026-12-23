@@ -118,6 +118,9 @@ describe('MNE-001-870 · by function, the default', () => {
       ['financing', '-200.0000'],
       ['profit_before_tax', '2300.0000'],
       ['', '1700.0000'],
+      // Part 2: below the net, the ORI of a period that has none and the comprehensive income.
+      ['other_comprehensive_income', '0.0000'],
+      ['comprehensive_income', '1700.0000'],
     ]);
     expect(r.rows.find((x) => x.code === '5100')?.section).toBe('cost_of_sales');
     expect(r.rows.find((x) => x.code === '6300')).toMatchObject({ section: 'financing', amount: '-200.0000' });
@@ -140,6 +143,9 @@ describe('MNE-001-870 · by nature, as the panel says', () => {
       ['financing', '-200.0000'],
       ['profit_before_tax', '2300.0000'],
       ['', '1700.0000'],
+      // Part 2: below the net, the ORI of a period that has none and the comprehensive income.
+      ['other_comprehensive_income', '0.0000'],
+      ['comprehensive_income', '1700.0000'],
     ]);
     expect(r.err).toContain('income_statement_classification = by_nature');
   });
