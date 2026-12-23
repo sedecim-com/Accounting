@@ -2137,6 +2137,11 @@ export const EN = {
     'their record with `mnemosine employee edit {employee} --sat-contract <key> --sat-regime 02` and stamp again. If they are not, the ' +
     'subsidy was not theirs and less ISR was withheld than was due: this run is already approved, no command calculates it again or voids ' +
     'it, and its receipt cannot be stamped here. The next run causes no subsidy for them. Nothing was sent to the PAC and nothing was written.',
+  'error.VALIDATION_ERROR.payroll.cfdi_subsidy_recovery_outside_regime':
+    'The paycheck of employee {employee} was not stamped: it takes back {amount} of employment subsidy that the month did not grant, and ' +
+    'their TipoRegimen {regime} cannot state it (NOM106: only the regime 02 states TipoOtroPago 007 or 008). The run was calculated with ' +
+    'the regime 02: set it back with `mnemosine employee edit {employee} --sat-contract <key> --sat-regime 02`, stamp, and then change it. ' +
+    'Nothing was sent to the PAC and nothing was written.',
   'payroll.employee.edit.number_taken': 'The employee number "{number}" already belongs to another employee of this firm. Nothing was written.',
   'help.employee.edit.option.sat_contract':
     'SAT contract type (c_TipoContrato), 01 to 10 or 99; from the next run it also decides the IMSS quotas and the employment subsidy (01 to 08 have them)',
@@ -5604,7 +5609,7 @@ export const EN = {
   'policy.employment_subsidy_separate_run.impact':
     'It decides the subsidy, the ISR withheld, the cash handed to the worker and the payroll CFDI of each paycheck of the period. Either way the period never receives the subsidy twice; with the recomputation it follows the income of the whole period, and with "none" it stays on the regular paycheck.',
   'policy.employment_subsidy_separate_run.rationale':
-    'The decree that governs the subsidy (DOF 31-12-2025) grants one amount per period to whoever earns no more than a monthly cap, so both the amount and the cap are measured on the income of the period, not of each payslip. Recomputing on the combined income applies that cap to the whole period, and a later paycheck credits only what the earlier ones did not. When the combined income is over the cap, the subsidy an earlier paycheck already caused was not due: the later paycheck credits nothing more, but that subsidy is not recovered, so the result then differs from paying the aguinaldo with the salary, which would give no subsidy at all.',
+    'The decree that governs the subsidy (DOF 31-12-2025) grants one amount per period to whoever earns no more than a monthly cap, so both the amount and the cap are measured on the income of the period, not of each payslip. Recomputing on the combined income applies that cap to the whole period, and a later paycheck credits only what the earlier ones did not. When the combined income is over the cap, the subsidy an earlier paycheck already caused was not due: the later paycheck credits nothing more, and with either answer the last paycheck of the month settles the subsidy on the income of the calendar month: over the cap it takes back what was given, and within it, it gives what was missing, as the decree and the SAT payroll guide say.',
   'policy.employment_subsidy_separate_run.why':
     'The decree measures the subsidy and its income cap per pay period, not per payslip, and paying the aguinaldo in its own run is common. Without a rule the second paycheck of the period received the subsidy again and handed the part over its ISR to the worker as cash.',
   'policy.employment_subsidy_separate_run.what':
@@ -5625,7 +5630,7 @@ export const EN = {
   'policy.employment_subsidy_eligibility_base.why':
     'The decree prorates the amount of the subsidy by 30.4 days but does not say how to measure the income against the cap before the month ends. For a wage close to the cap the two readings disagree: 5,700.00 a fortnight is under the cap counting two fortnights a month and over it counting 30.4 days.',
   'policy.employment_subsidy_eligibility_base.what':
-    'For a weekly or fortnightly paycheck I compute its monthly income both ways. When both are under the cap or both over it, I do not ask. When they disagree, I use your answer and name it in the note of the subsidy row. A monthly paycheck is its own monthly income either way.',
+    'This is the estimate before the month ends: the last paycheck of the month goes by the real income of the calendar month and settles the subsidy. For a weekly or fortnightly paycheck I compute its monthly income both ways. When both are under the cap or both over it, I do not ask. When they disagree, I use your answer and name it in the note of the subsidy row. A monthly paycheck is its own monthly income either way.',
   'policy.employment_subsidy_eligibility_base.if_skipped':
     'I take the wage over the days of the period times 30.4, the larger income: fewer paychecks carry the subsidy.',
   'policy.employment_subsidy_eligibility_base.option.period_wage_over_days_times_30_4':
@@ -10825,7 +10830,7 @@ WHAT IS RECORDED
     'The paycheck of {employee} is refused: it pays {income} and {count, plural, =0 {it takes no deduction} other {its deductions take {withheld}}}, so its net would be {net}. {count, plural, =0 {} other {Deductions, the largest first: {deductions}. }}A paycheck cannot pay less than zero, and no deduction is trimmed on its own. Lower or leave out the deduction that does not fit, or correct the perceptions, and calculate the run again. Nothing was written.',
   /** One deduction: `type` is a stored code, and `amount` is money. */
   'error.VALIDATION_ERROR.payroll.negative_net.item':
-    "{type, select, isr {ISR} imss_employee {IMSS quota of the worker} infonavit_credit {INFONAVIT credit} other {{type}}} {amount}",
+    "{type, select, isr {ISR} imss_employee {IMSS quota of the worker} infonavit_credit {INFONAVIT credit} employment_subsidy_recovered {employment subsidy of the month taken back} other {{type}}} {amount}",
   'payrun.type_unknown': 'expected one of {types}',
   // ==== end of I8b · payroll ====
   // ==== I8b · run-time strings by key, family report (MNE-001-807, issue #150) ====

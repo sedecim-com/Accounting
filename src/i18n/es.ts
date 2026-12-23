@@ -1893,6 +1893,11 @@ export const ES: Record<keyof typeof EN, string> = {
     'registro con `mnemosine employee edit {employee} --sat-contract <clave> --sat-regime 02` y vuelve a timbrar. Si no lo es, el subsidio ' +
     'no le tocaba y se le retuvo menos ISR del debido: esta corrida ya está aprobada, ningún comando la vuelve a calcular ni la anula, y ' +
     'su recibo no se puede timbrar aquí. La siguiente corrida ya no le causa subsidio. No se envió nada al PAC ni se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.cfdi_subsidy_recovery_outside_regime':
+    'El recibo del empleado {employee} no se timbró: recupera {amount} de subsidio para el empleo que el mes no daba, y su TipoRegimen ' +
+    '{regime} no puede declararlo (NOM106: sólo el régimen 02 lleva el TipoOtroPago 007 u 008). La corrida se calculó con el régimen 02: ' +
+    'regrésalo con `mnemosine employee edit {employee} --sat-contract <clave> --sat-regime 02`, timbra, y después cámbialo. ' +
+    'No se envió nada al PAC ni se escribió nada.',
   'payroll.employee.edit.number_taken': 'El número de empleado «{number}» ya es de otro empleado de este despacho. No se escribió nada.',
   'help.employee.edit.option.sat_contract':
     'tipo de contrato del SAT (c_TipoContrato), 01 a 10 o 99; desde la siguiente corrida decide también las cuotas del IMSS y el subsidio para el empleo (01 a 08 los llevan)',
@@ -5176,7 +5181,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.employment_subsidy_separate_run.impact':
     'Decide el subsidio, el ISR retenido, el efectivo que se entrega al trabajador y el CFDI de nómina de cada recibo del periodo. En cualquier caso el periodo nunca recibe el subsidio dos veces; con el recálculo sigue al ingreso de todo el periodo, y con "ninguno" se queda en el recibo ordinario.',
   'policy.employment_subsidy_separate_run.rationale':
-    'El decreto que rige el subsidio (DOF 31-12-2025) otorga un importe por periodo a quien no gana más de un tope mensual, así que el importe y el tope se miden sobre el ingreso del periodo, no de cada recibo. Recalcular sobre el ingreso combinado aplica ese tope a todo el periodo, y un recibo posterior acredita sólo lo que los anteriores no. Cuando el ingreso combinado rebasa el tope, el subsidio que ya causó un recibo anterior no procedía: el recibo posterior no acredita nada más, pero ese subsidio no se recupera, así que entonces el resultado difiere de pagar el aguinaldo junto con el sueldo, que no daría subsidio alguno.',
+    'El decreto que rige el subsidio (DOF 31-12-2025) otorga un importe por periodo a quien no gana más de un tope mensual, así que el importe y el tope se miden sobre el ingreso del periodo, no de cada recibo. Recalcular sobre el ingreso combinado aplica ese tope a todo el periodo, y un recibo posterior acredita sólo lo que los anteriores no. Cuando el ingreso combinado rebasa el tope, el subsidio que ya causó un recibo anterior no procedía: el recibo posterior no acredita nada más, y con cualquiera de las dos respuestas el último recibo del mes ajusta el subsidio al ingreso del mes de calendario: arriba del tope recupera lo que se dio, y dentro de él da lo que faltó, como dicen el decreto y la guía del SAT para la nómina.',
   'policy.employment_subsidy_separate_run.why':
     'El decreto mide el subsidio y su tope de ingreso por periodo de pago, no por recibo, y pagar el aguinaldo en su propia corrida es común. Sin una regla el segundo recibo del periodo volvía a recibir el subsidio y entregaba en efectivo al trabajador la parte que excedía su ISR.',
   'policy.employment_subsidy_separate_run.what':
@@ -5197,7 +5202,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.employment_subsidy_eligibility_base.why':
     'El decreto prorratea el importe del subsidio entre 30.4 días, pero no dice cómo medir el ingreso contra el tope antes de que termine el mes. Con un sueldo cercano al tope las dos lecturas no coinciden: 5,700.00 por quincena queda bajo el tope contando dos quincenas al mes y sobre él contando 30.4 días.',
   'policy.employment_subsidy_eligibility_base.what':
-    'En un recibo semanal o quincenal calculo su ingreso mensual de las dos maneras. Si ambos quedan bajo el tope o ambos sobre él, no pregunto. Si no coinciden, uso tu respuesta y la nombro en la nota del renglón del subsidio. Un recibo mensual es su propio ingreso mensual en cualquier caso.',
+    'Es la estimación antes de que termine el mes: el último recibo del mes toma el ingreso real del mes de calendario y ajusta el subsidio. En un recibo semanal o quincenal calculo su ingreso mensual de las dos maneras. Si ambos quedan bajo el tope o ambos sobre él, no pregunto. Si no coinciden, uso tu respuesta y la nombro en la nota del renglón del subsidio. Un recibo mensual es su propio ingreso mensual en cualquier caso.',
   'policy.employment_subsidy_eligibility_base.if_skipped':
     'Tomo el sueldo entre los días del periodo por 30.4, el ingreso mayor: menos recibos llevan el subsidio.',
   'policy.employment_subsidy_eligibility_base.option.period_wage_over_days_times_30_4':
@@ -9682,7 +9687,7 @@ QUÉ QUEDA REGISTRADO
   'error.VALIDATION_ERROR.payroll.negative_net':
     'Se rechaza el recibo de {employee}: paga {income} y {count, plural, =0 {no lleva ningún descuento} other {sus descuentos suman {withheld}}}, así que su neto sería {net}. {count, plural, =0 {} other {Descuentos, del mayor al menor: {deductions}. }}Un recibo no puede pagar menos de cero, y ningún descuento se recorta solo. Baja o quita el descuento que no cabe, o corrige las percepciones, y vuelve a calcular la corrida. No se escribió nada.',
   'error.VALIDATION_ERROR.payroll.negative_net.item':
-    '{type, select, isr {ISR} imss_employee {cuota obrera del IMSS} infonavit_credit {crédito INFONAVIT} other {{type}}} {amount}',
+    '{type, select, isr {ISR} imss_employee {cuota obrera del IMSS} infonavit_credit {crédito INFONAVIT} employment_subsidy_recovered {subsidio para el empleo del mes que se recupera} other {{type}}} {amount}',
   'payrun.type_unknown': 'se esperaba uno de {types}',
   // ==== end of I8b · payroll ====
   // ==== I8b · run-time strings by key, family report (MNE-001-807, issue #150) ====
