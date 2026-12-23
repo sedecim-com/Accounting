@@ -18,7 +18,7 @@ import { hasPermission } from '../../../auth/roles.js';
 import { itemErrorText } from '../item-error.js';
 import { declararRiesgoRuta } from '../risk.js';
 import { arregloAcotado } from '../topes.js';
-import { createProcessingRuleSchema, requireAccountOfRule } from '../../../services/xml-ingestion/processing-rules.js';
+import { createProcessingRuleSchema, deleteProcessingRule, requireAccountOfRule } from '../../../services/xml-ingestion/processing-rules.js';
 
 const router = Router();
 const service = new PreRegistrationService();
@@ -732,16 +732,12 @@ router.put('/processing-rules/:id', declararRiesgoRuta({ riesgo: 'escritura', es
 }));
 
 // DELETE /v1/processing-rules/:id
-router.delete('/processing-rules/:id', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'DELETE de processing_rules: borrado duro, sin copia' }), requirePermission('settings:manage'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
+router.delete('/processing-rules/:id', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'DELETE de processing_rules: borrado duro; sólo la bitácora guarda la regla' }), requirePermission('settings:manage'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
   // Mismo `AND entity_id` que el PUT de arriba, y aquí importa más: esto es
-  // un borrado duro y sin copia —así lo dice su propia declaración—, o sea el
+  // un borrado duro —así lo dice su propia declaración—, o sea el
   // acto que la clase `irreversible` describe. Sin acotar, un UUID ajeno
   // borraba la regla de otra entidad del mismo inquilino.
-  const result = await query(
-    'DELETE FROM processing_rules WHERE id = $1 AND entity_id = $2',
-    [req.params.id, req.entityId]
-  );
-  if (result.rowCount === 0) throw new NotFoundError('Processing Rule', req.params.id);
+  await deleteProcessingRule(req.entityId!, req.user!.user_id, req.params.id);
   res.status(204).send();
 }));
 

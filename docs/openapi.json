@@ -9060,7 +9060,7 @@
         "x-exige-marcha-seca": true,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": true,
-        "x-escribe": "DELETE de processing_rules: borrado duro, sin copia",
+        "x-escribe": "DELETE de processing_rules: borrado duro; sólo la bitácora guarda la regla",
         "x-alcance-idempotencia": "DELETE /v1/processing-rules/:id",
         "x-permisos-requeridos": [
           "settings:manage"
@@ -11378,7 +11378,7 @@
         "x-exige-marcha-seca": true,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": true,
-        "x-escribe": "DELETE de processing_rules: borrado duro, sin copia",
+        "x-escribe": "DELETE de processing_rules: borrado duro; sólo la bitácora guarda la regla",
         "x-alcance-idempotencia": "DELETE /v1/xml/processing-rules/:id",
         "x-permisos-requeridos": [
           "settings:manage"

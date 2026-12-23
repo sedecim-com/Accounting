@@ -4,7 +4,10 @@
  */
 import { beforeEach, vi, type Mock } from 'vitest';
 
-vi.mock('../../../src/database/connection.js', () => ({ query: vi.fn() }));
+vi.mock('../../../src/database/connection.js', () => {
+  const query = vi.fn();
+  return { query, withTransaction: (fn: (client: unknown) => unknown) => fn({ query }) };
+});
 vi.mock('../../../src/services/policy/policy-service.js', () => ({ getPolicy: vi.fn() }));
 
 import { query } from '../../../src/database/connection.js';
