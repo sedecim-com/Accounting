@@ -34,7 +34,7 @@ import {
   optionByKey,
   argumentByKey,
 } from './kernel/index.js';
-import { registerRecordImport, type RecordImportDeps } from './record-import-command.js';
+import { addRecordImportLeaf, type RecordImportDeps } from './record-import-command.js';
 import { registerVendorTaxFormLeaves, type VendorTaxFormIo } from './vendor-1099-command.js';
 
 // ============================================================
@@ -404,7 +404,7 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
   );
 
   // ---- vendor import (MNE-001-1268) ----------------------------------
-  registerRecordImport(vendor, deps, vendorImport, {
+  addRecordImportLeaf(vendor, deps, vendorImport, {
     command: 'vendor import',
     description: 'help.vendor.import.description',
     file: 'help.vendor.import.option.file',

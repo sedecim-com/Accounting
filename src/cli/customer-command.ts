@@ -19,7 +19,7 @@ import {
   listCustomerTaxProfiles,
 } from '../services/ar/customer-service.js';
 import { customerImport } from '../services/ar/customer-import.js';
-import { registerRecordImport, type RecordImportDeps } from './record-import-command.js';
+import { addRecordImportLeaf, type RecordImportDeps } from './record-import-command.js';
 import { t } from '../i18n/index.js';
 import { entityScope } from '../database/scope.js';
 import {
@@ -465,7 +465,7 @@ export function registerCustomerCommand(program: Command, deps: CustomerCommandD
   );
 
   // ---- customer import (MNE-001-1267) --------------------------------
-  registerRecordImport(customer, deps, customerImport, {
+  addRecordImportLeaf(customer, deps, customerImport, {
     command: 'customer import',
     description: 'help.customer.import.description',
     table: 'customers',

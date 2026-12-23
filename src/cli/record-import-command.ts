@@ -57,7 +57,7 @@ interface Opts {
   format?: string;
 }
 
-export function registerRecordImport<Input>(
+export function addRecordImportLeaf<Input>(
   family: Command,
   deps: RecordImportDeps,
   spec: RecordImport<Input>,
