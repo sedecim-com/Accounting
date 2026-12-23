@@ -2286,7 +2286,7 @@ export function serializacionCanonica(valor: unknown): string {
     return `[${valor.map((v) => serializacionCanonica(v)).sort().join(',')}]`;
   }
   if (typeof valor === 'object') {
-    const claves = Object.keys(valor as Record<string, unknown>)
+    const claves = Object.keys(valor)
       .filter((k) => (valor as Record<string, unknown>)[k] !== undefined)
       .sort();
     const partes = claves.map(

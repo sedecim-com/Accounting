@@ -10,6 +10,7 @@ import {
   type NamedProfile,
   type ProviderErrorCategory,
 } from '../../../src/ai/providers/failover.js';
+import Anthropic from '@anthropic-ai/sdk';
 import OpenAI from 'openai';
 import {
   MissingProviderCredentialError,
@@ -89,10 +90,15 @@ describe('classifyProviderError — unconfigured', () => {
     ['CredentialHelperError as the cause of the openai SDK wrapper', new OpenAI.OpenAIError('Failed to get the API key', { cause: helper })],
     [
       "the Anthropic SDK's own no-credential error, as client.js raises it",
-      new Error(
+      new Anthropic.CredentialsError(
         'Could not resolve authentication method. Expected one of apiKey, authToken, credentials, config, or profile to be set. Or for the "Authorization" header to be explicitly omitted'
       ),
     ],
+    [
+      'the Anthropic SDK refusing a profile file that others can change',
+      new Anthropic.CredentialsError('failed to read config file: owner or permissions are too open: "/fake/configs/default.json"'),
+    ],
+    ['the same text as a plain Error', new Error('Could not resolve authentication method.')],
     ['ProjectFileRefusalError, an unapproved project helper', new ProjectFileRefusalError('helper_unapproved', 'Provider "shared" runs an api_key_cmd you have not approved')],
     ['ProjectFileRefusalError, an unapproved pair', new ProjectFileRefusalError('pair_unapproved', 'Provider "shared" would send OPENAI_API_KEY to https://other.example.test')],
   ];
