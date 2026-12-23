@@ -3021,7 +3021,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whyAsking:
       'When the access pattern looks wrong I can block the credential or just alert. Blocking protects but a false positive takes down your sync; alerting never interrupts but needs someone watching.',
     whatIDo:
-      'It decides what happens the moment an anomaly is detected.',
+      'It decides what happens the moment an anomaly is detected. With nobody present, at the daily limit I deny the access whatever you choose here.',
     ifSkipped:
       'I only alert. If nobody is watching the alerts, an abnormal access could continue unnoticed.',
     priority: 18,
@@ -3420,7 +3420,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whyAsking:
       'A credit note lowers what a purchase cost. Some firms want that in the same account as the expense; others keep returns and discounts in their own account to see how much vendors give back.',
     whatIDo:
-      'When you run a vendor credit note from the inbox, I debit accounts payable for its total, take its VAT out of where the VAT of its bill is, and credit the cost to the account you choose here.',
+      'When you run a vendor credit note from the inbox, I debit accounts payable for its total (on a bill already paid, the balance in your favour with the vendor), take its VAT out of where the VAT of its bill is, and credit the cost to the account you choose here.',
     ifSkipped: 'The cost goes back to the expense accounts of the bill.',
     priority: 36,
   },

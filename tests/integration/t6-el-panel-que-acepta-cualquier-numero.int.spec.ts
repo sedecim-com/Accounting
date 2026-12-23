@@ -107,7 +107,7 @@ describe('el panel: lo que se escribe es lo que se paga', () => {
     // El contador teclea «25» leyendo la etiqueta «25 % — the legal minimum».
     // Antes se guardaba y pagaba 275.000,00 donde tocaban 2.750,00.
     await expect(resolvePolicy(ctx(), 'prima_vacacional_pct', '25', f.userId)).rejects.toThrow(
-      /no puede pasar de 1/
+      /cannot be more than 1/
     );
     // Y el mensaje explica que el techo es NUESTRO, no de la ley: un despacho
     // que de verdad pague más tiene que ensancharlo, no pelearse a ciegas.
@@ -132,7 +132,7 @@ describe('el panel: lo que se escribe es lo que se paga', () => {
       [f.tenantId]
     );
     await expect(calculateFiniquito({ employee_id: EMPLEADO, ...BAJA }, ctx())).rejects.toThrow(
-      /no puede pasar de 1/
+      /cannot be more than 1/
     );
     await query(
       `UPDATE policy_decisions SET status = 'pending', resolved_value = NULL
@@ -148,7 +148,7 @@ describe('el panel: lo que se escribe es lo que se paga', () => {
     // fuente. Antes el finiquito pagaba con cinco días.
     await resolvePolicy(ctx(), 'dias_aguinaldo', '5', f.userId);
     await expect(calculateFiniquito({ employee_id: EMPLEADO, ...BAJA }, ctx())).rejects.toThrow(
-      /la ley fija un mínimo de 15\.0000\b/
+      /the law sets a minimum of 15\.0000\b/
     );
   }, 120_000);
 
@@ -169,6 +169,6 @@ describe('el panel: lo que se escribe es lo que se paga', () => {
     // El valor sale de la tabla TAL CUAL se guardó —'15.0000', el formato
     // uniforme de la casa—, y el ancla lo cierra por la derecha para que no
     // empareje con un 150 o un 15.5 futuros.
-    ).rejects.toThrow(/mínimo de 15\.0000 a la fecha 2019-06-30\./);
+    ).rejects.toThrow(/minimum of 15\.0000 on 2019-06-30\./);
   }, 120_000);
 });

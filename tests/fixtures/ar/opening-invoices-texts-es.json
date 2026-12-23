@@ -1,0 +1,7 @@
+{
+  "no account has the receivable role": "Las facturas de clientes entran al auxiliar, pero ninguna cuenta tiene el rol \"cxc\": 'ar reconcile' no tiene contra qué compararlas y un cobro no sabe qué cuenta abonar. Fíjalo con: mnemosine account role set cxc 105-001",
+  "the role is on another account": "Los documentos de \"105-001\" entrarían como facturas, pero el rol \"cxc\" apunta a \"1120\": cada cobro abonaría \"1120\" mientras el saldo vive en \"105-001\", y 'ar reconcile' compararía el auxiliar contra la cuenta equivocada. Apunta el rol a la cuenta de control migrada (mnemosine account role set cxc 105-001) y vuelve a correr la carga.",
+  "a balance in the customer's favour": "\"A-1\" de Aceros del Norte SA trae -250.00: un saldo a favor del cliente no es una factura por cobrar, y dejarlo fuera del auxiliar descuadra 'ar reconcile' por ese importe. Nétalo contra las facturas abiertas del mismo cliente en el origen.",
+  "a number that names another invoice": "El folio \"A-1\" ya nombra otra factura de esta entidad: dos facturas con el mismo número no se pueden cobrar por separado. Corrige el folio en el auxiliar.",
+  "an invoice that changed while the opening loaded": "La factura A-1 cambió mientras se cargaba la apertura; no se escribió nada."
+}

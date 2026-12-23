@@ -705,7 +705,7 @@ describe('ataque 6 · mnemosine_auditor', () => {
     // El censo de verdad: relaciones sin política que el auditor PUEDE leer.
     // Antes de tocar el guion aquí salían `identities` y las dos vistas
     // materializadas; lo que quede tiene que ser dato que no es de ningún
-    // cliente —Banxico, el SAT, las tarifas de ISR—.
+    // cliente —el SAT, las tarifas de ISR—.
     const r = await c.query<{ relname: string }>(
       `SELECT c.relname
          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -719,7 +719,7 @@ describe('ataque 6 · mnemosine_auditor', () => {
       // `legal_parameters` entra con la 080 (J0.2): la ley con su fecha de
       // entrada. Es referencia global igual que las otras cinco —la UMA no es
       // de nadie— y por eso el auditor la ve sin aislamiento.
-      ['exchange_rates', 'legal_parameters', 'migrations', 'sat_codigos_agrupadores',
+      ['legal_parameters', 'migrations', 'sat_codigos_agrupadores',
        'tax_parameters', 'tax_tables']
     );
   });

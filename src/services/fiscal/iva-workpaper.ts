@@ -2473,7 +2473,7 @@ async function billEntryIds(
          JOIN vendor_payments vp ON vp.id = pa.payment_id
          JOIN bills b ON b.id = pa.bill_id
         WHERE b.entity_id = $1 AND vp.entity_id = $1 AND pa.bill_id = ANY($2::uuid[])
-          AND vp.journal_entry_id IS NOT NULL AND vp.status <> 'void'
+          AND vp.journal_entry_id IS NOT NULL AND vp.status <> 'void' AND vp.payment_method <> 'vendor_credit'
           AND vp.payment_date >= $3::date AND vp.payment_date <= $4::date
           AND ${APPLIED_ON} >= $3::date AND ${APPLIED_ON} <= $4::date
         GROUP BY pa.bill_id`,

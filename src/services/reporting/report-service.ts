@@ -22,6 +22,7 @@ import { resolvePeriod } from '../accounting/fiscal-calendar-service.js';
 import { IEPS_DUE_ROLE, IEPS_MOVE_TAG, IEPS_UNCOLLECTED_ROLE, RECEIVED_IEPS_PENDING_ROLE } from '../accounting/ieps-roles.js';
 import { NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql, voidedAfterSql } from '../ar/customer-service.js';
 import { NEVER_PAYABLE_STATUSES, billAmountDueAsOfSql } from '../ap/bill-amount-due-as-of.js';
+import { queryVendorCredits, totalVendorCredits, type VendorCreditRow } from '../ap/vendor-credit-balance.js';
 import { HELD_RESTITUTION_TAG } from '../payments/customer-advance.js';
 import { sqlKeepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { minorUnitDecimalsSql } from '../fx/conversion.js';
@@ -3198,18 +3199,28 @@ export async function getAgedReceivables(
   };
 }
 
+/** The payables aging, and beside it what the vendors owe the entity (MNE-001-898): never netted, so the bills keep tying to accounts payable. */
+export interface AgedPayablesReport extends AgingReport<AgedPayableRow> {
+  vendor_credits: VendorCreditRow[];
+  /** Σ of what is left of them, in the functional currency. */
+  total_vendor_credits: string;
+}
+
 export async function getAgedPayables(
   entityId: string,
   /** `reconstruct`: read the balances of `asOfDate` (MNE-001-649), as `getAgedReceivables` does. */
   opts: AgingOptions & { reconstruct?: boolean }
-): Promise<AgingReport<AgedPayableRow>> {
+): Promise<AgedPayablesReport> {
   const all = await queryAgedPayableRows(entityId, opts);
+  const credits = await queryVendorCredits(entityId, opts);
   return {
     entity_id: entityId,
     as_of_date: opts.asOfDate,
     balance_basis: opts.reconstruct ? 'as_of_date' : 'current',
     rows: paginate(all, opts.limit, opts.offset),
     total: all.length,
+    vendor_credits: credits,
+    total_vendor_credits: totalVendorCredits(credits, opts.scale ?? LEDGER_SCALE),
     ...totalAging(all, opts.scale),
   };
 }

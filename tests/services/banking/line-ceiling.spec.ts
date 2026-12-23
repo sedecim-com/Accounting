@@ -32,9 +32,9 @@ const rows = <T>(r: T[]) => ({ rows: r, rowCount: r.length });
 function dofPublished(day: string) {
   mockGetPolicy.mockResolvedValue({ key: 'fuente_tipo_cambio', value: 'dof' });
   mockQuery.mockImplementation((sql: string, params: unknown[]) => {
-    if (params[2] !== day) return Promise.resolve(rows([]));
-    if (sql.includes('SELECT inverse_rate::text') && params[0] === 'MXN') return Promise.resolve(rows([{ inverse_rate: '0.0500000000' }]));
-    if (sql.includes('SELECT rate::text') && params[0] === 'USD') return Promise.resolve(rows([{ rate: '20.0000000000' }]));
+    if (params[3] !== day) return Promise.resolve(rows([]));
+    if (sql.includes('SELECT inverse_rate::text') && params[1] === 'MXN') return Promise.resolve(rows([{ inverse_rate: '0.0500000000' }]));
+    if (sql.includes('SELECT rate::text') && params[1] === 'USD') return Promise.resolve(rows([{ rate: '20.0000000000' }]));
     return Promise.resolve(rows([]));
   });
 }

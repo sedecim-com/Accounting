@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
+import { anotherFirmRecords } from './helpers/another-firms-rates.js';
 import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
@@ -98,6 +99,8 @@ beforeAll(async () => {
   f = await crearInquilino('MNE-001-865 opening fx origin');
   enterTenant(f.tenantId);
   await seedPolicies({ tenantId: f.tenantId });
+  // Another firm recorded its own for the same days (MNE-001-656).
+  await anotherFirmRecords(['2026-01-31', '2025-12-31'], ['dof', 'banco_mexico']);
   await fijarTipo({ par: exigirPar('USD/MXN'), fecha: '2026-01-31', tasa: '19.0000', fuente: 'dof', creadoPor: f.userId });
   await fijarTipo({ par: exigirPar('USD/MXN'), fecha: '2025-12-31', tasa: '18.5000', fuente: 'dof', creadoPor: f.userId });
   await fijarTipo({ par: exigirPar('USD/MXN'), fecha: '2025-12-31', tasa: '18.4000', fuente: 'banco_mexico', creadoPor: f.userId });

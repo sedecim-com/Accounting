@@ -16,6 +16,7 @@ import {
   totalAging,
   queryLedgerRows,
 } from '../../services/reporting/report-service.js';
+import { queryVendorCredits, totalVendorCredits } from '../../services/ap/vendor-credit-balance.js';
 import { avisoDeCierreEnRango } from '../../services/reporting/criterio-cierre.js';
 import { todayFor } from '../../services/policy/today.js';
 
@@ -392,7 +393,8 @@ export function buildReportTools(ctx: AgentContext, observe?: ToolObserver) {
       'Aged payables: vendor bills with outstanding balance and days overdue ' +
       '(negative days_overdue = not yet due). Amounts are in each row currency_code; ' +
       'book_amount_due and total_due are in the entity currency. With as_of_date the balances ' +
-      'are what was owed at the end of that day (balance_basis as_of_date); without it, today (current).',
+      'are what was owed at the end of that day (balance_basis as_of_date); without it, today (current). ' +
+      'vendor_credits are balances in the entity\'s favour with a vendor, not subtracted from total_due.',
     inputSchema: z.object({
       as_of_date: dateInput('Reference date YYYY-MM-DD; omit for today').optional(),
     }),
@@ -402,6 +404,7 @@ export function buildReportTools(ctx: AgentContext, observe?: ToolObserver) {
       const reconstruct = input.as_of_date !== undefined;
       const asOf = input.as_of_date ?? (await todayFor({ tenantId: ctx.tenantId, entityId: ctx.entityId }));
       const all = await queryAgedPayableRows(ctx.entityId, { asOfDate: asOf, order: 'overdue', reconstruct });
+      const credits = await queryVendorCredits(ctx.entityId, { asOfDate: asOf, reconstruct });
       const bills = all.map((r) => ({
         vendor_name: r.vendor_name,
         vendor_number: r.vendor_number,
@@ -420,6 +423,13 @@ export function buildReportTools(ctx: AgentContext, observe?: ToolObserver) {
         as_of_date: asOf, balance_basis: reconstruct ? 'as_of_date' : 'current', currency: ctx.currency,
         total_due: totals.total_book_amount_due, totals_by_currency: totals.totals_by_currency,
         count: bills.length, bills,
+        ...(credits.length === 0 ? {} : {
+          vendor_credits: credits.map((c) => ({
+            vendor_name: c.vendor_name, credit_number: c.credit_number, credit_date: c.credit_date, credit_note_uuid: c.credit_note_uuid,
+            bill_number: c.bill_number, currency_code: c.currency_code, amount: aEscala(c.amount), amount_left: aEscala(c.amount_left),
+          })),
+          total_vendor_credits: totalVendorCredits(credits, AGENT_SCALE),
+        }),
         ...(residuo ? { rounding_residual: { book_amount_due: residuo } } : {}),
       });
     },

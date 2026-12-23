@@ -135,7 +135,7 @@ Commands:
   status|estado [options]                Health snapshot: config, live provider probes, database and RLS (redacted, shareable)
   jobs|tareas                            Persisted scheduled agent tasks (all output is reviewable drafts, never direct writes)
   skills|habilidades                     Firm skills: list, review staged changes, view content
-  webhooks|ganchos                       Inbound webhook tokens: dedicated credentials that wake a restricted reader agent
+  webhooks|ganchos                       Inbound webhook tokens: a delivery that carries one is recorded and nothing else happens (no agent is woken)
   init|configurar [options]              Guided setup: infrastructure, entity, users, AI provider, and your books
   close|cierre [options]                 Month-end close: checks what is missing and closes the period
   web                                    The browser board: a read-only gateway in front of the API
@@ -604,15 +604,17 @@ Usage: mnemosine sat [options] [command]
 SAT services (e.firma credentials and the CFDI bulk download)
 
 Options:
-  -h, --help         display help for command
+  -h, --help              display help for command
 
 Commands:
-  cred               Fiscal credentials (e.firma)
-  download|descarga  Bulk download of CFDI from the SAT, and the census against
-                     the books
-  package|paquete    Packages of a finished download request
-  quota|cuota        The SAT's lifetime limit on identical XML requests
-  help [command]     display help for command
+  cred                    Fiscal credentials (e.firma)
+  download|descarga       Bulk download of CFDI from the SAT, and the census
+                          against the books
+  unattended|desatendido  Approval for a scheduled run to use the e.firma with
+                          nobody present
+  package|paquete         Packages of a finished download request
+  quota|cuota             The SAT's lifetime limit on identical XML requests
+  help [command]          display help for command
 ```
 
 ### `mnemosine sat cred`
@@ -746,6 +748,10 @@ Commands:
                                   local mirror (does not call the SAT)
   list|listar [options]           The entity's download requests with their
                                   state, CFDI count and packages
+  sync|sincronizar [options]      Brings the SAT metadata of the last days,
+                                  marks what the SAT cancelled and counts what
+                                  is missing. Metadata only: it never asks for
+                                  XML. For cron
   help [command]                  display help for command
 ```
 
@@ -891,6 +897,110 @@ Options:
 Examples:
   # Finished requests, as JSON.
   mnemosine sat download list --status finished --format json
+```
+
+#### `mnemosine sat download sync` (alias: sincronizar)
+
+```
+Usage: mnemosine sat download sync|sincronizar [options]
+
+Brings the SAT metadata of the last days, marks what the SAT cancelled and
+counts what is missing. Metadata only: it never asks for XML. For cron
+
+Options:
+  --window <days>          How many whole days of issue date, ending yesterday
+                           (default: 62)
+  --all-entities           Every active entity of the firm with an active
+                           e.firma, each on its own
+  --concurrency <n>        How many entities at a time (default: 1)
+  -e, --entity <idOrName>  Legal entity
+  -y, --yes                skip the confirmation prompt
+  --dry-run                compute and show the full effect; write nothing and
+                           call nothing external
+  --idempotency-key <key>  not needed: this command already deduplicates on the
+                           state it writes; accepted and ignored
+  --live                   perform the real external effect (default is the
+                           sandbox endpoint)
+  -h, --help               display help for command
+
+Examples:
+  See what each entity would collect and ask, with no call to the SAT:
+    mnemosine sat download sync --all-entities
+  In cron, every day. The run of 6:23 asks and the run of 10:23 collects:
+    23 6,10 * * * MNEMOSINE_TENANT=<tenant> mnemosine sat download sync --all-entities --live
+  In cron, every Sunday, a window of 186 days: a CFDI issued before the daily window can be cancelled later:
+    23 3,7 * * 0 MNEMOSINE_TENANT=<tenant> mnemosine sat download sync --all-entities --window 186 --live
+
+With nobody present, each entity needs an approval first: mnemosine sat unattended approve
+--idempotency-key changes nothing: each window is asked for once and each package is loaded once,
+so a repeat only collects what the SAT finished since.
+Exit codes: 0 done, 4 a posted document carries a cancelled CFDI, 5 busy, 7 skipped or denied, 8 the SAT did not answer, 9 the SAT refused.
+With --all-entities a skipped or busy entity is not a failure.
+```
+
+### `mnemosine sat unattended` (alias: desatendido)
+
+```
+Usage: mnemosine sat unattended|desatendido [options] [command]
+
+Approval for a scheduled run to use the e.firma with nobody present
+
+Options:
+  -h, --help                       display help for command
+
+Commands:
+  approve|aprobar [options]        Approves that a scheduled run asks the SAT
+                                   for the list (metadata) of the CFDI with
+                                   nobody present; a person at a terminal types
+                                   the RFC
+  withdraw|desautorizar [options]  Withdraws the approval; the next call of a
+                                   run to the SAT is denied
+  help [command]                   display help for command
+```
+
+#### `mnemosine sat unattended approve` (alias: aprobar)
+
+```
+Usage: mnemosine sat unattended approve|aprobar [options]
+
+Approves that a scheduled run asks the SAT for the list (metadata) of the CFDI
+with nobody present; a person at a terminal types the RFC
+
+Options:
+  --once                   One run asks and later ones collect; it lapses in 72
+                           hours
+  --always                 Every run asks until you withdraw it; it lapses in 12
+                           months
+  -e, --entity <idOrName>  Legal entity
+  -u, --user <email>       Who approves: an owner or an administrator of the
+                           entity
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Examples:
+  Let the next scheduled run ask the SAT once; it lapses in 72 hours:
+    mnemosine sat unattended approve --entity "Demo Corp" --once
+  Let every scheduled run ask, until it is withdrawn or 12 months pass:
+    mnemosine sat unattended approve --entity "Demo Corp" --always
+```
+
+#### `mnemosine sat unattended withdraw` (alias: desautorizar)
+
+```
+Usage: mnemosine sat unattended withdraw|desautorizar [options]
+
+Withdraws the approval; the next call of a run to the SAT is denied
+
+Options:
+  --reason <text>          Why it is withdrawn; it stays in the record
+  -e, --entity <idOrName>  Legal entity
+  -u, --user <email>       Who withdraws it
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Examples:
+  From now on no scheduled run may use the e.firma of this entity:
+    mnemosine sat unattended withdraw --entity "Demo Corp" --reason "we download by hand"
 ```
 
 ### `mnemosine sat package` (alias: paquete)
@@ -1369,18 +1479,19 @@ Usage: mnemosine entity|entidad [options] [command]
 Select and inspect the legal entity commands operate on
 
 Options:
-  -h, --help                             display help for command
+  -h, --help                              display help for command
 
 Commands:
-  list|listar [options]                  List the active legal entities
-  show|ver [options] [idOrName]          Show one entity — with no argument, the one commands would use, and why
-  use|usar [options] <idOrName>          Pin the entity that later commands operate on
-  create|crear [options] <name>          Create a legal entity with its chart of accounts, roles and payroll mapping
-  edit|editar [options] <idOrName>       Set the tax regime, fiscal postal code, IMSS employer registration, CURP or minimum-wage zone of an entity
-  risk-premium|prima-riesgo              The work-risk premium of the entity's IMSS employer registration, with its window
-  archive|archivar [options] <idOrName>  Archive an entity (never deletes: its ledger has to survive)
-  unset|limpiar [options]                Clear the pinned entity; commands go back to requiring --entity
-  help [command]                         display help for command
+  list|listar [options]                   List the active legal entities
+  show|ver [options] [idOrName]           Show one entity — with no argument, the one commands would use, and why
+  use|usar [options] <idOrName>           Pin the entity that later commands operate on
+  create|crear [options] <name>           Create a legal entity with its chart of accounts, roles and payroll mapping
+  edit|editar [options] <idOrName>        Set the tax regime, fiscal postal code, IMSS employer registration, CURP or minimum-wage zone of an entity
+  risk-premium|prima-riesgo               The work-risk premium of the entity's IMSS employer registration, with its window
+  archive|archivar [options] <idOrName>   Archive an entity (never deletes: its ledger has to survive)
+  restore|restaurar [options] <idOrName>  Put an archived entity back in service
+  unset|limpiar [options]                 Clear the pinned entity; commands go back to requiring --entity
+  help [command]                          display help for command
 ```
 
 ### `mnemosine entity list` (alias: listar)
@@ -1677,6 +1788,31 @@ Options:
 Examples:
   # Archive a company the firm no longer keeps; its ledger stays.
   mnemosine entity archive GAL150623QK8 --reason "Engagement ended"
+```
+
+### `mnemosine entity restore` (alias: restaurar)
+
+```
+Usage: mnemosine entity restore|restaurar [options] <idOrName>
+
+Put an archived entity back in service
+
+Arguments:
+  idOrName                 archived entity to restore: entity id, tax id, or a
+                           fragment of the name
+
+Options:
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  --reason <text>          justification recorded in the audit trail
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Examples:
+  Bring back a company that was archived; its ledger is as it was left:
+    mnemosine entity restore GAL150623QK8 --reason "Engagement resumed"
 ```
 
 ### `mnemosine entity unset` (alias: limpiar)
@@ -9860,9 +9996,9 @@ Options:
   -h, --help                                display help for command
 
 Commands:
-  list|listar [options]                     List stored exchange rates by pair, date, type and source
+  list|listar [options]                     List the exchange rates your firm reads, by pair, date, type and source
   show|ver [options] <pair> <date>          Resolve the applicable rate: direct, then inverse, then crossed through USD
-  set|fijar [options] <pair> <date> <rate>  Record an exchange rate, naming its source
+  set|fijar [options] <pair> <date> <rate>  Record an exchange rate for your firm, naming its source
   download|descargar [options]              Download the DOF or Banxico FIX rate, stored per source (they differ on the same day)
   help [command]                            display help for command
 ```
@@ -9872,7 +10008,7 @@ Commands:
 ```
 Usage: mnemosine fx rate list|listar [options]
 
-List stored exchange rates by pair, date, type and source
+List the exchange rates your firm reads, by pair, date, type and source
 
 Options:
   -e, --entity <idOrName>                                          legal entity to operate on (defaults to the active one)
@@ -9940,7 +10076,7 @@ Examples:
 ```
 Usage: mnemosine fx rate set|fijar [options] <pair> <date> <rate>
 
-Record an exchange rate, naming its source
+Record an exchange rate for your firm, naming its source
 
 Arguments:
   pair                                                             currency pair, e.g. USD/MXN
@@ -14953,8 +15089,8 @@ Options:
 ```
 Usage: mnemosine webhooks|ganchos [options] [command]
 
-Inbound webhook tokens: dedicated credentials that wake a restricted reader
-agent
+Inbound webhook tokens: a delivery that carries one is recorded and nothing else
+happens (no agent is woken)
 
 Options:
   -h, --help                           display help for command

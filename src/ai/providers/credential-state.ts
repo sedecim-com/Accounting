@@ -144,32 +144,38 @@ function readFolderEnv(cwd: string): Record<string, string> | null {
 // ============================================================
 // THE ANTHROPIC SDK'S OWN SOURCES
 //
-// MIRRORS @anthropic-ai/sdk 1.12.0 (node_modules/@anthropic-ai/sdk). An SDK
+// MIRRORS @anthropic-ai/sdk 1.23.0 (node_modules/@anthropic-ai/sdk). An SDK
 // upgrade can add or reorder a source: re-read the files cited at each step
 // and move this with it. credential-state.spec.ts compares this version with
 // the installed one, so an upgrade is red until that is done. The answer
 // stays advisory, so a source the mirror misses makes it say «missing» while
-// the session still works, never the other way round. Order, as the SDK
-// resolves it:
-//   1. ANTHROPIC_API_KEY, then ANTHROPIC_AUTH_TOKEN (client.js:122-138);
+// the session still works, never the other way round, except for what the
+// SECURITY note below keeps it from opening. Order, as the SDK resolves it:
+//   1. ANTHROPIC_API_KEY, then ANTHROPIC_AUTH_TOKEN (client.js:132-141);
 //   2. an x-api-key or Authorization line of ANTHROPIC_CUSTOM_HEADERS, which
-//      validateHeaders accepts as authentication (client.js:178-191, :388-391);
+//      validateHeaders accepts as authentication (client.js:183-196, :407-410);
 //   3. the config root: ANTHROPIC_CONFIG_DIR; on Windows APPDATA\Anthropic,
 //      else USERPROFILE\AppData\Roaming\Anthropic, else none; elsewhere
 //      $XDG_CONFIG_HOME/anthropic, else $HOME/.config/anthropic, else none
-//      (core/credentials.js:272-306). With no root nothing below is read;
+//      (core/credentials.js:255-287). With no root nothing below is read;
 //   4. when ANTHROPIC_PROFILE is unset, federation from the environment:
 //      ANTHROPIC_FEDERATION_RULE_ID and ANTHROPIC_ORGANIZATION_ID, and
 //      ANTHROPIC_IDENTITY_TOKEN_FILE or ANTHROPIC_IDENTITY_TOKEN, ahead of any
-//      profile file (core/credentials.js:108-137; without a token the chain
-//      throws, lib/credentials/credential-chain.js:79-120, :166-188);
+//      profile file (core/credentials.js:96-125; without a token the chain
+//      throws, lib/credentials/credential-chain.js:81-122, :167-189);
 //   5. <root>/configs/<profile>.json, the profile being ANTHROPIC_PROFILE, else
-//      the contents of <root>/active_config, else `default` (:139-159, :311-331).
-//      A profile ANTHROPIC_PROFILE names with no file throws (:154-157).
-// SECURITY: it reads variables only to see whether they are set, checks that
-// the profile file EXISTS without opening it, and never opens
-// credentials/<profile>.json or the identity token file. It reads
-// active_config, which holds a profile name and no secret.
+//      the contents of <root>/active_config, else `default` (:127-140, :292-302).
+//      A profile ANTHROPIC_PROFILE names with no file throws (:135-138).
+// Both files of step 5 decide where a secret goes, so the SDK throws on one that
+// another user can change (internal/secure-fs/node.js:383-385, :798-827), and
+// here such a file is no source: sdkConfigFile, below. Windows has neither uids
+// nor those mode bits, so there the SDK checks neither, and nor does this.
+// SECURITY: it reads variables only to see whether they are set, checks the
+// profile file by its metadata without opening it, never looks at
+// credentials/<profile>.json, and never opens the identity token file. It reads
+// active_config, which holds a profile name and no secret. So a profile file
+// that is not valid JSON, or a credentials file that is absent, expired or too
+// open, still reads as signed in: only the session can tell.
 // ============================================================
 
 /** The SDK's readEnv: trimmed, and empty counts as unset (internal/utils/env.js:11-19). */
@@ -177,9 +183,44 @@ function sdkEnv(value: string | undefined): string | undefined {
   return value?.trim() || undefined;
 }
 
-/** The SDK's validateProfileName (core/credentials.js:44-58), as a predicate. */
-function isSdkProfileName(name: string): boolean {
-  return name !== '.' && name !== '..' && /^[A-Za-z0-9_.-]+$/.test(name);
+/** What the SDK takes for a control, text-direction or half-surrogate character (internal/secure-fs/node.js:955). */
+const SDK_UNPRINTABLE = /[\p{Cc}\p{Cs}\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/u;
+/** Names that Windows takes for another file or for a device (internal/secure-fs/node.js:953). */
+const SDK_WINDOWS_ALIAS = /[. ]$|:|~[0-9]|^(con|prn|aux|nul|(com|lpt)[1-9¹²³]|con(in|out)\$) *(\.|$)/i;
+
+/**
+ * The SDK's parseName and nameProblem (internal/secure-fs/node.js:428-436,
+ * :465-471), as a predicate over the file name it checks, `<profile>.json`. Any
+ * other character a file name may hold is accepted, a space included.
+ */
+function isSdkFileName(name: string, platform: NodeJS.Platform): boolean {
+  if (SDK_UNPRINTABLE.test(name)) return false;
+  return platform === 'win32' ? !/[\\/]/.test(name) && !SDK_WINDOWS_ALIAS.test(name) : !name.includes('/');
+}
+
+/** The SDK's cap on a config file (internal/secure-fs/node.js:948). */
+const SDK_MAX_CONFIG_BYTES = 1024 * 1024;
+
+/**
+ * What the SDK's readConfigFile makes of a file, told from its metadata alone
+ * (internal/secure-fs/node.js:798-827): `absent`, `refused` (it throws) or
+ * `accepted`. Links are followed, as the SDK follows them.
+ */
+function sdkConfigFile(file: string, platform: NodeJS.Platform): 'absent' | 'refused' | 'accepted' {
+  let st: fs.Stats;
+  try {
+    st = fs.statSync(file);
+    fs.accessSync(file, fs.constants.R_OK);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    return code === 'ENOENT' || code === 'ENOTDIR' ? 'absent' : 'refused';
+  }
+  if (!st.isFile() || st.size > SDK_MAX_CONFIG_BYTES) return 'refused';
+  const uid = platform === 'win32' ? undefined : process.geteuid?.();
+  if (uid === undefined) return 'accepted';
+  // Root reads anyone's file, and a file of root's is trusted; nobody else may be able to write it.
+  const ownerOk = uid === 0 || st.uid === uid || st.uid === 0;
+  return ownerOk && (st.mode & 0o022) === 0 ? 'accepted' : 'refused';
 }
 
 /** The auth header an ANTHROPIC_CUSTOM_HEADERS value carries, parsed as the SDK parses it. */
@@ -219,25 +260,19 @@ export function anthropicConfigRoot(env: NodeJS.ProcessEnv, platform: NodeJS.Pla
 }
 
 /** The SDK's active profile name under `root`, or null when the SDK would throw on it. */
-function activeAnthropicProfile(root: string, env: NodeJS.ProcessEnv): string | null {
+function activeAnthropicProfile(root: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string | null {
   let name = sdkEnv(env.ANTHROPIC_PROFILE);
   if (!name) {
+    const file = path.join(root, 'active_config');
+    const found = sdkConfigFile(file, platform);
+    if (found === 'refused') return null;
     try {
-      name = fs.readFileSync(path.join(root, 'active_config'), 'utf-8').trim() || 'default';
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') return null;
-      name = 'default';
+      name = (found === 'accepted' && fs.readFileSync(file, 'utf-8').trim()) || 'default';
+    } catch {
+      return null;
     }
   }
-  return isSdkProfileName(name) ? name : null;
-}
-
-function isFile(file: string): boolean {
-  try {
-    return fs.statSync(file).isFile();
-  } catch {
-    return false;
-  }
+  return isSdkFileName(`${name}.json`, platform) ? name : null;
 }
 
 /** The first of the SDK's own sources that is present, in the SDK's order, or null. */
@@ -258,10 +293,10 @@ export function anthropicSdkSource(
     (sdkEnv(env.ANTHROPIC_IDENTITY_TOKEN_FILE) || sdkEnv(env.ANTHROPIC_IDENTITY_TOKEN));
   if (federation && !sdkEnv(env.ANTHROPIC_PROFILE)) return { via: 'federation' };
 
-  const profile = activeAnthropicProfile(root, env);
+  const profile = activeAnthropicProfile(root, env, platform);
   if (profile === null) return null;
   const file = path.join(root, 'configs', `${profile}.json`);
-  return isFile(file) ? { via: 'profile', profile, file } : null;
+  return sdkConfigFile(file, platform) === 'accepted' ? { via: 'profile', profile, file } : null;
 }
 
 function anthropicLabel(sdk: AnthropicSdkSource, home: string): string {

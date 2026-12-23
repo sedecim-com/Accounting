@@ -2267,7 +2267,7 @@ export const E4_1: Criterio[] = [
           'la reproducción dejó de exigir el 422 que NOMBRA el campo retirado: un descarte mudo empieza a pagar otra cantidad sobre un finiquito real sin que nadie se entere'
         );
       }
-      if (!/mínimo de 15\\.0000/.test(t)) {
+      if (!/minimum of 15\\.0000/.test(t)) {
         return falla(
           'la reproducción dejó de exigir que el rechazo cite la CIFRA de la ley: «el sistema no me deja» y «el art. 87 no te deja» no son lo mismo para quien lo lee'
         );

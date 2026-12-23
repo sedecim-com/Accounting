@@ -61,7 +61,7 @@ import { apartarCatalogos } from './helpers/catalogos-globales.js';
  * traspaso sale gratis y sin una línea de impuesto escrita en la ingesta.
  */
 
-// The USD block below publishes DOF rates, and `exchange_rates` is global:
+// The USD block below publishes DOF rates, and `exchange_rates` is shared by the whole run:
 // it is returned as it was found (helpers/catalogos-globales.ts).
 apartarCatalogos('exchange_rates');
 

@@ -22,7 +22,7 @@ import { registrarAuditoria } from '../audit/audit-log.js';
 //
 // THE MARK of that state is `bill_id` naming a void bill on a row that is not
 // `completed`. Every door that posts a CFDI asks for `bill_id IS NULL`
-// (`processToAccounting`'s claim, the retry, the AI draft, inbox coding), so
+// (`claimForPosting`, the retry, the AI draft, inbox coding), so
 // none of them takes it. Only `claimVoidedBillCfdi` does: a person, by the
 // pre-registration's id, with a reason, through `reprocessVoidedBill`.
 //
@@ -43,8 +43,8 @@ const CANCELLED_AT_SAT = `(x.sat_validation_status IS NOT DISTINCT FROM 'cancell
     OR EXISTS (SELECT 1 FROM sat_cfdi_census c
                 WHERE c.entity_id = x.entity_id AND c.cfdi_uuid::text = lower(x.cfdi_uuid) AND c.sat_status = 'cancelled'))`;
 
-/** The live bills of the entity that carry the CFDI's UUID. */
-const LIVE_BILLS = `(SELECT string_agg(l.bill_number, ', ' ORDER BY l.bill_number COLLATE "C") FROM bills l
+/** The live bills of the entity that carry the UUID of the CFDI `x`. */
+export const LIVE_BILLS = `(SELECT string_agg(l.bill_number, ', ' ORDER BY l.bill_number COLLATE "C") FROM bills l
                       WHERE l.entity_id = x.entity_id AND l.cfdi_uuid IS NOT NULL
                         AND lower(l.cfdi_uuid) = lower(x.cfdi_uuid) AND l.status NOT IN ('void', 'cancelled'))`;
 
@@ -103,6 +103,8 @@ export async function freeCfdiOfVoidedBill(client: pg.PoolClient, v: VoidedBill)
 /** What `claimVoidedBillCfdi` took: the row to post and the bill it replaces. */
 export interface ClaimedVoidedCfdi {
   preRegistration: Record<string, unknown>;
+  /** `updated_at` as this claim wrote it: what the posting closes the row under (posting-claim.ts). */
+  token: string;
   /** The status it was claimed from, which a failed posting puts back. */
   from: string;
   voidedBill: { id: string; number: string };
@@ -114,7 +116,7 @@ export interface ClaimedVoidedCfdi {
  */
 export async function claimVoidedBillCfdi(entityId: string, preRegistrationId: string, reason: string): Promise<ClaimedVoidedCfdi> {
   if (!reason.trim()) throw new ValidationError({ key: 'inbox.reprocess.reason_required' }, 'reason');
-  const claimed = await query<Record<string, unknown> & { voided_bill_number: string; claimed_from: string }>(
+  const claimed = await query<Record<string, unknown> & { voided_bill_number: string; claimed_from: string; claim_token: string }>(
     `UPDATE pre_registrations p SET status = 'processing', updated_at = NOW()
        FROM bills b, xml_documents x, (SELECT status FROM pre_registrations WHERE id = $1 AND entity_id = $2) was
       WHERE p.id = $1 AND p.entity_id = $2
@@ -123,12 +125,12 @@ export async function claimVoidedBillCfdi(entityId: string, preRegistrationId: s
         AND x.id = p.xml_document_id AND x.entity_id = p.entity_id
         AND NOT ${CANCELLED_AT_SAT}
         AND ${LIVE_BILLS} IS NULL
-      RETURNING p.*, b.bill_number AS voided_bill_number, was.status AS claimed_from`,
+      RETURNING p.*, b.bill_number AS voided_bill_number, was.status AS claimed_from, p.updated_at::text AS claim_token`,
     [preRegistrationId, entityId]
   );
   if (claimed.rowCount === 1) {
-    const { voided_bill_number: number, claimed_from: from, ...row } = claimed.rows[0];
-    return { preRegistration: row, from, voidedBill: { id: String(row.bill_id), number } };
+    const { voided_bill_number: number, claimed_from: from, claim_token: token, ...row } = claimed.rows[0];
+    return { preRegistration: row, token, from, voidedBill: { id: String(row.bill_id), number } };
   }
 
   // Why not: read after the refused claim, so it names what stands now.
@@ -174,23 +176,4 @@ export async function recordVoidedBillCfdiPosted(
     newValues: { status: 'completed', voided_bill: e.claim.voidedBill.number, bill: e.bill, bill_id: e.billId },
     reason: e.reason,
   });
-}
-
-/**
- * Why `processToAccounting` did not take a row: a completed CFDI, or the CFDI
- * of a voided bill, which only `reprocessVoidedBill` takes. A row of another
- * entity, or none, is not found.
- */
-export async function notProcessable(preReg: Record<string, unknown>): Promise<Error> {
-  const { rows: [found] } = await query<{ status: string; bill: string | null; bill_status: string | null }>(
-    `SELECT p.status, b.bill_number AS bill, b.status AS bill_status
-       FROM pre_registrations p LEFT JOIN bills b ON b.id = p.bill_id AND b.entity_id = p.entity_id
-      WHERE p.id = $1 AND p.entity_id = $2`,
-    [preReg.id, preReg.entity_id]
-  );
-  if (!found) return new NotFoundError('Pre-Registration', String(preReg.id));
-  if (found.status !== 'completed' && found.bill_status === 'void') {
-    return new ConflictError({ key: 'inbox.process.voided_bill', params: { bill: String(found.bill), id: String(preReg.id) } });
-  }
-  return new ConflictError({ key: 'inbox.process.completed', params: { id: String(preReg.id) } });
 }

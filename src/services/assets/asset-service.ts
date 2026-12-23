@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { withTransaction } from '../../database/connection.js';
-import { ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
+import { ConflictError, NotFoundError, ValidationError, type ErrorMessageKey } from '../../utils/errors.js';
 import { nextEntityNumber } from '../../utils/sequence.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { getPolicy } from '../policy/policy-service.js';
@@ -465,7 +465,8 @@ export interface ResultadoDeAlta {
   depreciation_start_date: string;
   /** Qué decidió el panel, para que la respuesta lo pueda decir. */
   politicas: { base_depreciacion: string; convencion_primer_mes: string };
-  avisos: string[];
+  /** What the registration left to say, each a key the surface renders in the reader's language. */
+  avisos: ErrorMessageKey[];
 }
 
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -916,7 +917,7 @@ export async function crearActivo(
 ): Promise<ResultadoDeAlta> {
   const correr = async (client: pg.PoolClient): Promise<ResultadoDeAlta> => {
     const tenantId = await tenantDe(client, entityId);
-    const avisos: string[] = [];
+    const avisos: ErrorMessageKey[] = [];
 
     const nombre = datos.asset_name?.trim() ?? '';
     if (nombre.length === 0) {
@@ -1190,22 +1191,17 @@ export async function crearActivo(
 
     if (datos.contabilizacion === 'sin_contabilizar') {
       avisos.push(
-        `El costo de este activo NO está en el mayor: el alta registra el bien y no ` +
-          `postea. Falta el cargo de ${costo} a la cuenta de activo; el abono depende ` +
-          `de cómo se pagó (banco, cuentas por pagar o capital si fue aportación) y esa ` +
-          `es una decisión que el alta no puede tomar por ti.`
+        { key: 'assets.asset.create.cost_not_posted', params: { cost: costo } }
       );
     }
     if (!base.defined && !land) {
       avisos.push(
-        `Rige la depreciación ${base.value} porque nadie ha contestado ` +
-          '`base_depreciacion`: es el defecto declarado, no una elección del despacho.'
+        { key: 'assets.asset.create.base_undecided', params: { base: base.value } }
       );
     }
     if (!convencion.defined && !land) {
       avisos.push(
-        `El arranque se fijó en ${inicio} por la convención ${convencion.value}, que es ` +
-          'el defecto de `convencion_primer_mes` y no una elección del despacho.'
+        { key: 'assets.asset.create.convention_undecided', params: { start: inicio, convention: convencion.value } }
       );
     }
 

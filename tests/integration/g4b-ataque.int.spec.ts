@@ -193,7 +193,7 @@ describe('§2 el riesgo y la idempotencia que la especificación afirma', () => 
     expect(alcancePublicado).toBe('DELETE /v1/webhooks/:id');
 
     const wh = await withTenant(f.tenantId, () =>
-      createWebhook(f.tenantId, 'https://ataque-alcance.invalid/hook', ['invoice.paid'])
+      createWebhook(f.tenantId, 'https://ataque-alcance.invalid/hook', ['payroll.run.paid'])
     );
     const llave = `g4b-${uuidv4()}`;
 
@@ -215,10 +215,10 @@ describe('§2 el riesgo y la idempotencia que la especificación afirma', () => 
 
   it('reusar la llave con otra carga da el 409 que la especificación promete', async () => {
     const wh1 = await withTenant(f.tenantId, () =>
-      createWebhook(f.tenantId, 'https://ataque-409-a.invalid/hook', ['invoice.paid'])
+      createWebhook(f.tenantId, 'https://ataque-409-a.invalid/hook', ['payroll.run.paid'])
     );
     const wh2 = await withTenant(f.tenantId, () =>
-      createWebhook(f.tenantId, 'https://ataque-409-b.invalid/hook', ['invoice.paid'])
+      createWebhook(f.tenantId, 'https://ataque-409-b.invalid/hook', ['payroll.run.paid'])
     );
     const llave = `g4b-${uuidv4()}`;
 
@@ -267,7 +267,7 @@ describe('§2 el riesgo y la idempotencia que la especificación afirma', () => 
    */
   it('la ruta de prueba contesta «sent: true» y no manda NADA (defecto fijado)', async () => {
     const wh = await withTenant(f.tenantId, () =>
-      createWebhook(f.tenantId, 'https://ataque-test.invalid/hook', ['invoice.paid'])
+      createWebhook(f.tenantId, 'https://ataque-test.invalid/hook', ['payroll.run.paid'])
     );
     const antes = await contarEntregas(wh.id);
 
@@ -312,7 +312,7 @@ describe('§3 el cuerpo que la especificación declara, contra el que la ruta ad
 
     const r = await pedir(servidor, 'POST', CAMINO, {
       url: 'https://integrador.invalid/hook',
-      events: ['invoice.paid'],
+      events: ['payroll.run.paid'],
     });
     expect(r.status).toBe(201);
   });
@@ -322,7 +322,7 @@ describe('§3 el cuerpo que la especificación declara, contra el que la ruta ad
     expect((await pedir(servidor, 'POST', CAMINO, { url: 'https://x.invalid/h' })).status).toBe(422);
     // `format: uri` incumplido.
     expect(
-      (await pedir(servidor, 'POST', CAMINO, { url: 'no-es-una-url', events: ['invoice.paid'] })).status
+      (await pedir(servidor, 'POST', CAMINO, { url: 'no-es-una-url', events: ['payroll.run.paid'] })).status
     ).toBe(422);
     // `minItems: 1` incumplido.
     expect(
@@ -345,7 +345,7 @@ describe('§3 el cuerpo que la especificación declara, contra el que la ruta ad
     // mitad: la petición pasa (201) y el campo de más no llegó a la fila.
     const r = await pedir(servidor, 'POST', CAMINO, {
       url: 'https://descartadas.invalid/hook',
-      events: ['invoice.paid'],
+      events: ['payroll.run.paid'],
       retry_config: { max_retries: 999 },
       is_active: false,
     });
@@ -384,6 +384,31 @@ describe('§3 el cuerpo que la especificación declara, contra el que la ruta ad
       events: ['no.existe'],
     });
     expect(r.status).toBe(422);
+  });
+
+  it('a published event no code sends is refused, and a subscription stored with it stays (#1316)', async () => {
+    const url = 'https://evento-sin-emisor.invalid/hook';
+    const r = await pedir(servidor, 'POST', CAMINO, { url, events: ['payroll.run.paid', 'invoice.paid'] });
+    expect(r.status).toBe(422);
+    const [error] = r.body.errors as Array<{ code: string; field: string; message: string; details: unknown }>;
+    expect(error).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      field: 'events',
+      details: {
+        never_sent: ['invoice.paid'],
+        sent: ['payroll.run.calculated', 'payroll.run.approved', 'payroll.run.paid'],
+      },
+    });
+    expect(error.message).toContain('invoice.paid');
+
+    // A row written before the rule: it is still listed with the events it holds.
+    await query(
+      `INSERT INTO webhook_subscriptions (id, tenant_id, url, events, secret, is_active)
+       VALUES ($1, $2, $3, ARRAY['invoice.paid'], 'synthetic', true)`,
+      [uuidv4(), f.tenantId, url]
+    );
+    const list = (await pedir(servidor, 'GET', CAMINO)).body.data as Array<{ url: string; events: string[] }>;
+    expect(list.filter((w) => w.url === url).map((w) => w.events)).toEqual([['invoice.paid']]);
   });
 
   it('el documento advierte que el manejador puede rechazar lo que el esquema admite', () => {
@@ -474,7 +499,7 @@ async function suscripcion(
   url: string,
   retry?: Record<string, number>
 ): Promise<string> {
-  const wh = await withTenant(fx.tenantId, () => createWebhook(fx.tenantId, url, ['invoice.paid']));
+  const wh = await withTenant(fx.tenantId, () => createWebhook(fx.tenantId, url, ['payroll.run.paid']));
   if (retry) {
     await query('UPDATE webhook_subscriptions SET retry_config = $2::jsonb WHERE id = $1', [
       wh.id,
@@ -544,7 +569,7 @@ describe('§4 el barrido: el tope, el solape en vuelo y lo que nunca verá', () 
    */
   it('una suscripción recién creada nace con la política que el módulo argumenta', async () => {
     const wh = await withTenant(g.tenantId, () =>
-      createWebhook(g.tenantId, 'https://politica-nueva.invalid/hook', ['invoice.paid'])
+      createWebhook(g.tenantId, 'https://politica-nueva.invalid/hook', ['payroll.run.paid'])
     );
     const { rows } = await query<{ retry_config: WebhookSubscription['retry_config'] }>(
       'SELECT retry_config FROM webhook_subscriptions WHERE id = $1',

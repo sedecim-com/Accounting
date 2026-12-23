@@ -1,6 +1,6 @@
 # REGISTRY — los diccionarios vinculantes del árbol de comandos de mnemosine
 
-> Gemela en español de [`cli-command-registry.md`](cli-command-registry.md) · source_sha: c95517dd361e81af0a9f42917ea037e15b1189be
+> Gemela en español de [`cli-command-registry.md`](cli-command-registry.md) · source_sha: cb845cc2949bda09ebefc95ea620fde64c0ee4d4
 
 **Estado: vinculante.** Este archivo prevalece sobre los once archivos de sección. Donde una sección discrepe de
 este archivo, la sección está mal y debe reescribirse. Donde este archivo calle, gobierna `research/cli-ux.md`
@@ -91,6 +91,7 @@ exactamente eso, y todo uso de `pull`/`push` en el catálogo era una descarga o 
 | `restore` | `restaurar` | Deshacer un `archive`, o rehidratar desde un respaldo. Absorbe `reinstate`, `reactivate`, `undelete`. | igual que `archive`, más `backup`, `cfdi` |
 | `grant` **EXT** | `otorgar` | Dar a un principal un permiso o un rol. | `role`, `permission`, `user access`, `delegation`, `auditor` |
 | `revoke` **EXT** | `revocar` | Quitar un permiso, rol o credencial. Fijado por el repositorio (`sat cred revoke\|revocar`). | igual que `grant`, más `secret`, `integration`, `token` |
+| `withdraw` **EXT** | `desautorizar` | Retirar una aprobación que dio una persona, antes de que venza. Exige `--reason`. No es `revoke`: `sat cred revoke` destruye la credencial misma (MNE-001-429, #441). | `sat unattended` |
 | `enable` **EXT** | `activar` | Encender un **control, regla o función**. Distinto de `restore`, que devuelve un registro maestro al uso activo. | `rule`, `control`, `webhook`, `integration`, `policy`, `skill`, `anomaly rule`, `daemon` |
 | `disable` **EXT** | `desactivar` | Apagar un control, regla o función. Siempre `✗` para el agente (apagar un control no es decisión del agente). | igual que `enable` |
 

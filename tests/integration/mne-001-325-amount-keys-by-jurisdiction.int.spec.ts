@@ -14,6 +14,7 @@ import { criteriosDeAnticipo, registrarPagoAnticipado } from '../../src/services
 import { previsualizarCotejo } from '../../src/services/banking/match-service.js';
 import { autoMatchUnreconciled } from '../../src/services/banking/matching.js';
 import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
+import { exigirPar, fijarTipo } from '../../src/services/fx/rate-service.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
 
 // ============================================================
@@ -27,7 +28,7 @@ import { apartarCatalogos } from './helpers/catalogos-globales.js';
 // Mexican entity reads 5,000 / 10,000 / 50,000 MXN, as before.
 //
 // The rates are synthetic and on days no other spec uses; `exchange_rates`
-// is a global catalogue, so it is set aside and restored.
+// is a table the whole run shares, so it is set aside and restored.
 // ============================================================
 
 apartarCatalogos('exchange_rates');
@@ -54,11 +55,7 @@ const ctxOf = (f: Fixture) => ({ tenantId: f.tenantId, entityId: f.entityId });
  * would: the source a US entity reads until the firm picks one (MNE-001-325 part 2c).
  */
 const rate = (day: string, value: string) =>
-  query(
-    `INSERT INTO exchange_rates (id, from_currency, to_currency, rate, effective_date, source, rate_type, created_by)
-     VALUES ($1, 'USD', 'MXN', $2::numeric, $3::date, 'manual', 'spot', $4)`,
-    [uuidv4(), value, day, inbox.userId]
-  );
+  fijarTipo({ par: exigirPar('USD/MXN'), fecha: day, tasa: value, fuente: 'manual', creadoPor: inbox.userId });
 
 interface Received {
   ok: boolean;
@@ -236,7 +233,7 @@ describe('prepaid create reads the threshold in the entity’s currency', () => 
         entityId: us.entityId, descripcion: 'Software license', importe: '600.00',
         inicio: '2026-05-01', fin: '2027-04-30', origen: 'manual', createdBy: us.userId,
       })
-    ).rejects.toThrow(/600\.00 queda por debajo del umbral de 1000\.00 USD/);
+    ).rejects.toThrow(/600\.00 is below the threshold of 1000\.00 USD/);
     expect(await criteriosDeAnticipo(mx.tenantId, mx.entityId)).toMatchObject({ umbral: '5000.0000', thresholdCurrency: 'MXN' });
   });
 });

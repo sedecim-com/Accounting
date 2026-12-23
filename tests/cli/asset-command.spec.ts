@@ -23,6 +23,7 @@ import {
   leerPlanAprobado,
   type PlanDeDepreciacion,
 } from '../../src/services/assets/depreciation-plan.js';
+import { textIn } from '../../src/utils/errors.js';
 import { exigirLibroDelPanel } from '../../src/services/assets/asset-lookup.js';
 import { type CliError } from '../../src/cli/kernel/index.js';
 import { resetLanguage } from '../../src/i18n/index.js';
@@ -449,18 +450,18 @@ describe('leerPlanAprobado', () => {
   });
 
   it('rechaza un archivo vacío en vez de aprobar la nada', () => {
-    expect(() => leerPlanAprobado('   ', 'plan.json')).toThrow(/está vacío/);
+    expect(() => leerPlanAprobado('   ', 'plan.json')).toThrow(/is empty/);
   });
 
   it('rechaza un csv nombrando por qué, en vez de leer importes a ojo', () => {
     expect(() => leerPlanAprobado('asset_id,depreciacion\na1,2083.3333\n', 'plan.csv')).toThrow(
-      /csv o tsv/
+      /csv or tsv/
     );
   });
 
   it('rechaza un JSON que no trae un solo renglón con activo e importe', () => {
     expect(() => leerPlanAprobado(JSON.stringify({ rows: [{ hola: 1 }] }), 'plan.json')).toThrow(
-      /no trae un solo renglón/
+      /does not carry a single row/
     );
   });
 });
@@ -482,7 +483,7 @@ describe('diferenciasContraPlan', () => {
     const aprobado = [{ asset_id: 'a1', asset_number: 'AF-2026-00001', depreciacion: '2000.0000' }];
     const d = diferenciasContraPlan(aprobado, planFalso([RENGLON]));
     expect(d).toHaveLength(1);
-    expect(d[0]).toMatch(/el plan decía 2000.0000 y ahora sale 2083.3333/);
+    expect(textIn(d[0], 'es')).toMatch(/el plan decía 2000.0000 y ahora sale 2083.3333/);
   });
 
   it('acusa el activo que estaba aprobado y ya no entra', () => {
@@ -490,7 +491,7 @@ describe('diferenciasContraPlan', () => {
       { asset_id: 'a1', asset_number: 'AF-2026-00001', depreciacion: '2083.3333' },
       { asset_id: 'a2', asset_number: 'AF-2026-00002', depreciacion: '500.0000' },
     ];
-    expect(diferenciasContraPlan(aprobado, planFalso([RENGLON]))).toEqual([
+    expect(diferenciasContraPlan(aprobado, planFalso([RENGLON])).map((d) => textIn(d, 'es'))).toEqual([
       'AF-2026-00002 estaba en el plan aprobado y ya no entra en la corrida',
     ]);
   });
@@ -498,7 +499,7 @@ describe('diferenciasContraPlan', () => {
   it('acusa el activo que apareció después de la aprobación', () => {
     const aprobado = [{ asset_id: 'a1', asset_number: 'AF-2026-00001', depreciacion: '2083.3333' }];
     const plan = planFalso([RENGLON, { ...RENGLON, asset_id: 'a3', asset_number: 'AF-2026-00003' }]);
-    expect(diferenciasContraPlan(aprobado, plan)).toEqual([
+    expect(diferenciasContraPlan(aprobado, plan).map((d) => textIn(d, 'es'))).toEqual([
       'AF-2026-00003 (2083.3333) no estaba en el plan aprobado',
     ]);
   });

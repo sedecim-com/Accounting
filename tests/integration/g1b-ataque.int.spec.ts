@@ -483,7 +483,7 @@ describe('flujo_efectivo_descuadre', () => {
     expect(avisar.residuo.importe).toBe('12000.0000');
     expect(avisar.trato).toBe('nombrado');
     expect(avisar.hallazgos).toEqual({ blocking: 0, warning: 1 });
-    expect(avisar.aviso).toContain('12000.0000');
+    expect(JSON.stringify(avisar.aviso)).toContain('12000.0000');
 
     await sembrarPoliticasDeFlujo(f, { flujo_efectivo_descuadre: 'bloquear' });
     const bloquear = await conciliarFlujoDeEfectivo(f.entityId, { ...JULIO, derivado });
@@ -1134,8 +1134,8 @@ describe('una cuenta sin clasificar que NO se compensa', () => {
     expect(error).toBeDefined();
     const mensaje = String((error as Error).message);
     expect(mensaje).toContain('1296');
-    expect(mensaje, 'sin compensación el hueco llega al NETO').toContain('no puede cuadrar');
-    expect(mensaje).not.toContain('se puede leer como sano');
+    expect(mensaje, 'sin compensación el hueco llega al NETO').toContain('cannot tie to cash');
+    expect(mensaje).not.toContain('can read as sound');
   }, 60_000);
 });
 
@@ -1222,8 +1222,8 @@ describe('dos cuentas sin clasificar que se compensan', () => {
     expect(mensaje).toContain('2295');
     // Y el motivo que da es el correcto: no dice «no puede cuadrar» —el neto
     // cuadra—, dice que las tres secciones no se sostienen.
-    expect(mensaje).toContain('el neto ata contra el efectivo');
-    expect(mensaje).not.toContain('no puede cuadrar');
+    expect(mensaje).toContain('the net ties to cash');
+    expect(mensaje).not.toContain('cannot tie to cash');
   });
 
   it('con una fs_category en cada una, el estado se emite y las secciones aparecen', async () => {

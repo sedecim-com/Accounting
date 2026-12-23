@@ -35,7 +35,7 @@ const KEY = 'discount_vat_correction_period';
 const TODAY = '2026-11-20';
 
 // Paying in dollars with an explicit rate may write `exchange_rates`, which is
-// global: it is put back as it was (helpers/catalogos-globales.ts).
+// shared by the whole run: it is put back as it was (helpers/catalogos-globales.ts).
 apartarCatalogos('exchange_rates');
 
 beforeAll(async () => {

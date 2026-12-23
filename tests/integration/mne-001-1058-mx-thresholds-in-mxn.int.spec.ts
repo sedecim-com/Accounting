@@ -28,7 +28,7 @@ import { getClassificationTrail } from '../../src/services/xml-ingestion/cfdi-qu
 //   books in dollars (no conversion at the door), the entity's source (DOF) for the CFDI's day:
 //     USD/MXN 20.00, so 20,000.00 MXN × 0.05 = 1,000.00 USD; USD 1,500.00 ≥ 1,000.00: held;
 //     no rate published that day: held, naming the threshold and the missing MXN/USD rate.
-// `exchange_rates` is a global catalogue, so it is set aside and restored.
+// `exchange_rates` is a table the whole run shares, so it is set aside and restored.
 // ============================================================
 
 apartarCatalogos('exchange_rates');

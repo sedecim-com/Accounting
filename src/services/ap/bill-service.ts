@@ -166,14 +166,16 @@ export interface GetBillOptions {
   includeCfdi?: boolean;
 }
 
+/** One bill of the entity, or null: one of another entity and a missing one answer alike. */
 export async function getBillById(
+  entityId: string,
   id: string,
   opts: GetBillOptions = {}
 ): Promise<Record<string, unknown> | null> {
   const result = await query<Bill & { vendor_name: string }>(
     `SELECT b.*, v.company_name as vendor_name
-     FROM bills b LEFT JOIN vendors v ON v.id = b.vendor_id WHERE b.id = $1`,
-    [id]
+     FROM bills b LEFT JOIN vendors v ON v.id = b.vendor_id WHERE b.id = $1 AND b.entity_id = $2`,
+    [id, entityId]
   );
   if (result.rows.length === 0) return null;
   const bill = result.rows[0] as unknown as Record<string, unknown>;

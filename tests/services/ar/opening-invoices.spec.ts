@@ -98,7 +98,7 @@ describe('planOpeningInvoices', () => {
     expect(r.findings).toEqual([
       expect.objectContaining({ regla: 'APE-CXC-SIN-ROL', severidad: 'aviso', numCta: '105-001' }),
     ]);
-    expect(r.findings[0].mensaje).toContain('mnemosine account role set cxc 105-001');
+    expect(r.findings[0].messageKey).toEqual({ key: 'migration.opening.receivable_no_role', params: { account: '105-001' } });
     expect(r.drafts).toHaveLength(1);
   });
 

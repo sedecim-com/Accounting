@@ -136,7 +136,7 @@ export interface EnsuredPackage extends DownloadedPackage {
  * BEFORE the caller reads anything out of them.
  */
 export async function ensurePackage(
-  ctx: SatAuthContext, scope: EntityScope, request: MirrorRequest, packageId: string, deps: BulkDownloadDeps = {}
+  ctx: SatAuthContext, scope: EntityScope, request: Pick<MirrorRequest, 'id'>, packageId: string, deps: BulkDownloadDeps = {}
 ): Promise<EnsuredPackage> {
   const kept = await archivedPackage(scope, packageId);
   if (kept) return { ...kept, from: 'archive' };

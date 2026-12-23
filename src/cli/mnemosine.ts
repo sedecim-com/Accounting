@@ -3714,7 +3714,7 @@ registerTieOutCommand(program, { palette: c, shutdown, reportError });
 registerAuditCommand(program, { palette: c, shutdown, reportError });
 // G4b · el barrido de entregas SALIENTES. Cuelga de `subscription`·`suscripcion`,
 // que es la familia de SALIDA del catálogo — `webhooks`·`ganchos` es la de
-// ENTRADA (tokens que despiertan al agente lector) y son tablas distintas: el
+// ENTRADA (tokens cuyas entregas se registran) y son tablas distintas: el
 // mismo sustantivo para las dos cosas habría sido el defecto de nombre que
 // esta casa lleva un mes cazando en otras formas.
 const subscription = describeCommand(

@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
 import type pg from 'pg';
 import { query, withTransaction } from '../../database/connection.js';
+import { entityScope } from '../../database/scope.js';
 import { config } from '../../config/index.js';
 import { createXmlReader, normalizeAttributes } from '../../utils/xml-reader.js';
 import { CredentialError, withCredential } from '../fiscal-credentials/service.js';
+import { liveGrant } from '../fiscal-credentials/unattended-grants.js';
 import { authenticateWithSat, forgetSatToken, type SatAuthContext, type SatAuthDeps } from './authentication.js';
 import { buildSignedRequest, SAT_DOWNLOAD_NS } from './ws-security.js';
 import { REQUEST_STATES, requestedDocumentStatus, satCode, type SatRetryClass } from './sat-codes.js';
@@ -28,6 +30,11 @@ import { REQUEST_STATES, requestedDocumentStatus, satCode, type SatRetryClass } 
 //
 // The lifetime limit on identical XML requests (5002) is refused BEFORE the
 // call, from the counter of migration 167, never from memory.
+//
+// WITH NOBODY PRESENT (#441) the engine moves metadata only: a CFDI request is
+// refused at each of its three operations, and an ask under a `once` approval
+// must carry the one claim that approval gives. Both are refused before the
+// quota, the row and the call, and a denied ask leaves no row.
 // ============================================================
 
 export type Direction = 'issued' | 'received';
@@ -56,6 +63,8 @@ export interface DownloadRequestInput {
   /** The SAT's wall-clock datetimes, 'YYYY-MM-DDTHH:mm:ss'. */
   start: string;
   end: string;
+  /** With nobody present, the one ask of a `once` approval, as `claimAsk` gave it (#441). */
+  askClaim?: Date;
 }
 
 export interface DownloadRequestState {
@@ -94,11 +103,13 @@ const clean = (s: string | undefined): string | null => (s ? s.replace(/[\u0000-
 /** Signs `attrs` into the operation's node, posts it with the token, returns the parsed envelope. */
 async function callSat(
   ctx: SatAuthContext, deps: BulkDownloadDeps, url: string, action: string,
-  operation: string, node: string, attrs: Record<string, string | undefined>, onSend?: () => void
+  operation: string, node: string, attrs: Record<string, string | undefined>, onSend?: () => Promise<void>
 ): Promise<{ header: XmlNode; body: XmlNode }> {
   const fetchImpl = deps.fetchImpl ?? fetch;
   const token = await authenticateWithSat(ctx, deps);
-  const access = { purpose: 'sat_auth' as const, actor: ctx.actor, unattended: ctx.unattended, requestId: ctx.requestId };
+  const access = {
+    purpose: 'sat_auth' as const, actor: ctx.actor, unattended: ctx.unattended, operation: ctx.operation, requestId: ctx.requestId,
+  };
   return withCredential(ctx.entityId, ctx.tenantId, access, async (material, cred) => {
     if (cred.rfc !== attrs.RfcSolicitante) {
       throw new SatDownloadError('The active e.firma is not the one this request was made with', 'sat_download.credential_changed', 'ambiguous');
@@ -107,7 +118,7 @@ async function callSat(
     material.key.fill(0);
     material.cer.fill(0);
     material.password = '';
-    onSend?.();
+    await onSend?.();
     const res = await fetchImpl(url, {
       method: 'POST',
       headers: {
@@ -194,17 +205,36 @@ async function settleRequest(ctx: SatAuthContext, id: string, from: string[], s:
   return { id, ...s };
 }
 
+/** Nobody present approves XML: the approval names metadata, and an XML request spends a lifetime slot. */
+function refuseUnattendedXml(ctx: SatAuthContext, requestType: RequestType): void {
+  if (ctx.unattended && requestType !== 'Metadata') {
+    throw new SatDownloadError('With nobody present only metadata is requested, verified or downloaded', 'sat_download.unattended_metadata_only', 'ambiguous');
+  }
+}
+
+/** Under a `once`, an ask carries the claim of the run that took it. No approval at all is withCredential's denial. */
+async function refuseSpentAsk(ctx: SatAuthContext, askClaim: Date | undefined): Promise<void> {
+  if (!ctx.unattended || !ctx.operation) return;
+  const grant = await liveGrant(entityScope(ctx.tenantId, ctx.entityId), ctx.operation);
+  if (grant?.mode !== 'once') return;
+  if (!askClaim || grant.askClaimedAt?.getTime() !== askClaim.getTime()) {
+    throw new SatDownloadError('The one ask of this approval is taken', 'sat_download.unattended_ask_spent', 'ambiguous');
+  }
+}
+
 /** Sends SolicitaDescarga for the period. The request row is written before the call. */
 export async function requestDownload(ctx: SatAuthContext, input: DownloadRequestInput, deps: BulkDownloadDeps = {}): Promise<DownloadRequestState> {
   const datetime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/;
   if (!datetime.test(input.start) || !datetime.test(input.end) || input.start >= input.end) {
     throw new SatDownloadError('The period must be two SAT datetimes (YYYY-MM-DDTHH:mm:ss), start before end', 'sat_download.invalid_period', 'ambiguous');
   }
+  refuseUnattendedXml(ctx, input.requestType);
+  await refuseSpentAsk(ctx, input.askClaim);
   const rfc = await activeRfc(ctx);
   const key: QuotaKey = { rfc, direction: input.direction, start: input.start, end: input.end };
   // The slot and the row that explains it commit together: a request row that
   // cannot be written takes no lifetime slot with it.
-  const id = await withTransaction(async (client) => {
+  const writeRow = (): Promise<string> => withTransaction(async (client) => {
     if (input.requestType === 'CFDI') await reserveXmlRequest(client, ctx, key);
     const inserted = await client.query<{ id: string }>(
       `INSERT INTO sat_download_requests (tenant_id, entity_id, rfc, direction, request_type, period_start, period_end, actor)
@@ -213,6 +243,9 @@ export async function requestDownload(ctx: SatAuthContext, input: DownloadReques
     );
     return inserted.rows[0].id;
   });
+  // With nobody present the row waits until the credential is granted, so a
+  // denial leaves none; it is still written before the request leaves.
+  let id = ctx.unattended ? undefined : await writeRow();
   const operation = SOLICITA_OPERATIONS[input.direction];
   const party = input.direction === 'issued' ? { RfcEmisor: rfc } : { RfcReceptor: rfc };
   const state = requestedDocumentStatus(input.direction, input.requestType);
@@ -222,14 +255,14 @@ export async function requestDownload(ctx: SatAuthContext, input: DownloadReques
     const { body } = await callSat(ctx, deps, deps.requestUrl ?? config.sat.descargaMasivaSolicitaUrl,
       `${SAT_DOWNLOAD_NS}/ISolicitaDescargaService/${operation}`, operation, 'solicitud',
       { ...party, RfcSolicitante: rfc, TipoSolicitud: input.requestType, FechaInicial: input.start, FechaFinal: input.end, EstadoComprobante: state },
-      () => { sent = true; });
+      async () => { id ??= await writeRow(); sent = true; });
     answer = child(child(body, `${operation}Response`), `${operation}Result`);
   } catch (e) {
     // Once the request left, the slot stays taken: whether the SAT kept it is unknown.
     if (!sent && input.requestType === 'CFDI') await settleQuota(ctx, key, 'release');
     const errorKey = e instanceof SatDownloadError ? e.key
       : e instanceof CredentialError ? 'sat_download.credential_denied' : 'sat_download.transport_failed';
-    await settleRequest(ctx, id, ['submitted'], { status: 'failed', satRequestId: null, satCode: null, errorKey, cfdiCount: null, packageIds: [] }, null);
+    if (id) await settleRequest(ctx, id, ['submitted'], { status: 'failed', satRequestId: null, satCode: null, errorKey, cfdiCount: null, packageIds: [] }, null);
     throw e;
   }
   const code = attr(answer, 'CodEstatus');
@@ -238,6 +271,7 @@ export async function requestDownload(ctx: SatAuthContext, input: DownloadReques
   if (input.requestType === 'CFDI' && (code === '5002' || !meaning.consumesQuota)) {
     await settleQuota(ctx, key, code === '5002' ? 'exhaust' : 'release');
   }
+  if (!id) throw new Error('A request was sent without its row');
   const status = meaning.outcome === 'ok' ? 'accepted' : meaning.outcome === 'empty' ? 'no_data' : 'rejected';
   return settleRequest(ctx, id, ['submitted'], {
     status,
@@ -265,6 +299,7 @@ async function loadRequest(ctx: SatAuthContext, id: string): Promise<RequestRow>
 /** Sends VerificaSolicitudDescarga and records the state and the package ids. */
 export async function verifyDownload(ctx: SatAuthContext, id: string, deps: BulkDownloadDeps = {}): Promise<DownloadRequestState> {
   const row = await loadRequest(ctx, id);
+  refuseUnattendedXml(ctx, row.request_type);
   if (!row.sat_request_id || !OPEN_STATES.includes(row.status)) {
     throw new SatDownloadError(`Download request ${id} is ${row.status}, not open`, 'sat_download.request_not_open', 'ambiguous');
   }
@@ -309,6 +344,7 @@ export interface DownloadedPackage {
 /** Sends Descargar for one package of a finished request and returns the ZIP as the SAT sent it. */
 export async function downloadPackage(ctx: SatAuthContext, id: string, packageId: string, deps: BulkDownloadDeps = {}): Promise<DownloadedPackage> {
   const row = await loadRequest(ctx, id);
+  refuseUnattendedXml(ctx, row.request_type);
   if (row.status !== 'finished' || !row.package_ids.includes(packageId)) {
     throw new SatDownloadError(`Package ${packageId} is not a package of finished request ${id}`, 'sat_download.package_not_in_request', 'ambiguous');
   }

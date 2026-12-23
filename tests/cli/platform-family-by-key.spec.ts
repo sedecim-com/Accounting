@@ -122,8 +122,9 @@ describe('I8.6 · backup create speaks by key', () => {
     expect(r.err).toContain('  For the archive of one only: `mnemosine backup export --tenant <id>`.\n');
     expect(r.err).toContain('  And it does NOT include the cryptographic material:\n');
     expect(r.err).toContain(
-      '  the vault key and ENCRYPTION_KEY live outside the database. Without them, after a restore the fiscal ' +
-        'credentials and the bank data are unreadable. Back them up separately.\n'
+      '  the vault (its folder and its key file, or the secrets manager) and ENCRYPTION_KEY live outside the database. ' +
+        'After a restore, without the vault the stored credentials cannot be used, and without ENCRYPTION_KEY the bank ' +
+        'data is unreadable. Copy the vault folder with each backup and keep both keys apart from it.\n'
     );
     expect(r.err).toContain('  And an untested backup is not a backup: `mnemosine backup verify <file> --restore`.\n');
   });

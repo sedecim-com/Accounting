@@ -44,8 +44,8 @@ import {
 //     DOF, del INEGI o de una captura a mano.
 //
 // LA TABLA ES GLOBAL, SIN tenant_id (lo dice el COMMENT de la 065): el índice
-// de un mes es un hecho del país, no del inquilino. Aquí, igual que en R4 y
-// en el catálogo c_CodAgrup de F07a, NO hay entidad dentro del SQL, y es la
+// de un mes es un hecho del país, no del inquilino. Aquí, igual que en
+// el catálogo c_CodAgrup de F07a, NO hay entidad dentro del SQL, y es la
 // excepción que la migración sostiene, no un descuido.
 //
 // WHAT THIS MODULE DOES NOT DO: it does not touch depreciation. The year's
@@ -308,7 +308,8 @@ export async function importarSerie(entrada: EntradaImportacion): Promise<Result
     throw new ConflictError(
       `El archivo contradice ${discrepantes.length} mes(es) ya cargados y no los piso: ` +
         `${muestra.join('; ')}${discrepantes.length > muestra.length ? '; …' : ''}. ` +
-        'Un índice publicado no cambia; corrige el archivo o el dato guardado antes de reintentar.'
+        'Un índice publicado no cambia: corrige el archivo antes de reintentar. Si el equivocado es el dato guardado, ' +
+        'lo corrige quien administra la instalación (docs/RUNBOOK.md, «Corregir una cifra de ley»).'
     );
   }
 

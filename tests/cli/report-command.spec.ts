@@ -318,7 +318,7 @@ describe('truncation is announced and the footing is not truncated with it', () 
       }],
       total: 6,
       totals_by_currency: [{ currency_code: 'MXN', documents: 6, amount_due: '12528.0000', book_amount_due: '12528.0000' }],
-      total_book_amount_due: '12528.0000',
+      total_book_amount_due: '12528.0000', vendor_credits: [], total_vendor_credits: '0.0000',
     });
     const { out, err } = await runCli(['report', 'aged-payable', 'show', '--entity', 'Demo', '--limit', '1']);
     expect(err).toMatch(/Total due 12528\.0000 MXN across 6 open bills\n/);
@@ -399,10 +399,25 @@ describe('truncation is announced and the footing is not truncated with it', () 
   it('an empty ageing still says the total, in the entity currency', async () => {
     vi.mocked(reportService.getAgedPayables).mockResolvedValue({
       entity_id: 'ent-1', as_of_date: '2026-08-25', balance_basis: 'current', rows: [], total: 0,
-      totals_by_currency: [], total_book_amount_due: '0.0000',
+      totals_by_currency: [], total_book_amount_due: '0.0000', vendor_credits: [], total_vendor_credits: '0.0000',
     });
     const { err } = await runCli(['report', 'aged-payable', 'show', '--entity', 'Demo']);
     expect(err).toMatch(/Total due 0\.0000 MXN across 0 open bills\n/);
+  });
+
+  // MNE-001-898: a balance in the entity's favour is named beside the bills, never off their total.
+  it('a vendor credit is named after the total, with the command that applies it', async () => {
+    vi.mocked(reportService.getAgedPayables).mockResolvedValue({
+      entity_id: 'ent-1', as_of_date: '2026-09-30', balance_basis: 'as_of_date', rows: [], total: 0,
+      totals_by_currency: [], total_book_amount_due: '0.0000', total_vendor_credits: '116.0000',
+      vendor_credits: [{
+        vendor_id: 'v', vendor_name: 'Servicios Integrales SA', vendor_number: 'V-1', credit_number: 'VCR-2026-00001', credit_date: '2026-09-10',
+        credit_note_uuid: 'u', bill_number: 'BILL-2026-00007', currency_code: 'MXN', amount: '116.0000', amount_left: '116.0000',
+      }],
+    });
+    const { err } = await runCli(['report', 'aged-payable', 'show', '--entity', 'Demo', '--as-of', '2026-09-30']);
+    expect(err).toMatch(/Total due 0\.0000 MXN across 0 open bills\n/);
+    expect(err).toMatch(/In the entity's favour: 116\.0000 MXN with Servicios Integrales SA \(VCR-2026-00001, credit note of 2026-09-10 on paid bill BILL-2026-00007\); apply it with: mnemosine payment apply VCR-2026-00001 --bill <bill>\n/);
   });
 });
 
@@ -434,7 +449,7 @@ describe('the family refuses rather than guessing', () => {
   it('aged payables with a stated cutoff ask for the balances of that day, and say nothing about due dates only', async () => {
     vi.mocked(reportService.getAgedPayables).mockResolvedValue({
       entity_id: 'ent-1', as_of_date: '2020-12-31', balance_basis: 'as_of_date', rows: [], total: 0,
-      totals_by_currency: [], total_book_amount_due: '0.0000',
+      totals_by_currency: [], total_book_amount_due: '0.0000', vendor_credits: [], total_vendor_credits: '0.0000',
     });
     const { err } = await runCli([
       'report', 'aged-payable', 'show', '--entity', 'Demo', '--as-of', '2020-12-31',

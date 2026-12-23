@@ -152,7 +152,7 @@ describe('el lector del servicio no fabrica un enlace a un explorador público',
     ).toBeNull();
     // Y las instrucciones de verificación independiente tampoco se sirven:
     // son una receta para ir a comprobar algo que no está en la cadena.
-    expect(p!.verificationCode).toMatch(/SIMULADO/);
+    expect(p!.verificationCode).toMatch(/SIMULATED/);
     expect(p!.verificationCode).not.toContain('bitcoinjs-lib');
   });
 

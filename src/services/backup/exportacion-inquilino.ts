@@ -72,13 +72,17 @@ const NO_INCLUYE = [
     'autenticación, corre antes del contexto de inquilino y no atribuye ningún asiento.',
   '`migrations`: describe el ESQUEMA, no al inquilino. Su estado viaja resumido en ' +
     '`esquema.ultimaMigracion`, que es lo que hace falta para saber contra qué código leer esto.',
-  'Los datos de referencia globales (`exchange_rates`, `tax_parameters`, `tax_tables`): no son ' +
-    'de nadie en particular y los repone el esquema, no este archivo.',
+  'Los datos de referencia globales (`tax_parameters`, `tax_tables`): no son ' +
+    'de nadie en particular y los repone el esquema, no este archivo. Los tipos de cambio ' +
+    '(`exchange_rates`) SÍ viajan en el alcance «inquilino»: los que registró el despacho y los ' +
+    'compartidos de la instalación, que llevan `tenant_id` vacío.',
   'Los archivos XML/PDF que vivan fuera de la base (rutas en cfdi_xml_url / pdf_url).',
 ];
 
 export const SUFIJO_EXPORTACION = '.exportacion.ndjson';
 export const SUFIJO_MANIFIESTO = '.manifiesto.json';
+
+const ROLE_NOT_ASSUMED = 'error.VALIDATION_ERROR.tenant_export.role_not_assumed';
 
 /** Rol bajo el que se lee cuando el de conexión ignora RLS. */
 const ROL_DE_LA_APLICACION = 'mnemosine_app';
@@ -284,12 +288,10 @@ async function tablasHijas(client: pg.PoolClient): Promise<Hija[]> {
       f.qual ?? ''
     );
     if (!m) {
-      throw new ValidationError(
-        `No se pudo leer de qué padre cuelga "${f.tabla}": su política tenant_isolation_child ` +
-          `dice «${(f.qual ?? '').replace(/\s+/g, ' ').trim()}» y no encaja con el patrón que ` +
-          'rls-policies.sql genera. Antes que exportar esa tabla sin acotarla —o dejarla fuera ' +
-          'sin decirlo— se detiene aquí.'
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.tenant_export.child_policy_unreadable',
+        params: { table: f.tabla, policy: (f.qual ?? '').replace(/\s+/g, ' ').trim() },
+      });
     }
     return { tabla: f.tabla, padre: m[1], fk: m[2] };
   });
@@ -306,12 +308,10 @@ async function tablasHijas(client: pg.PoolClient): Promise<Hija[]> {
 function comprobarQueNoFaltaNinguna(conPolitica: string[], planeadas: Set<string>): void {
   const huerfanas = conPolitica.filter((t) => !planeadas.has(t));
   if (huerfanas.length > 0) {
-    throw new ValidationError(
-      `La base acota ${huerfanas.length} tabla(s) que esta exportación no enumera: ` +
-        `${huerfanas.join(', ')}. Un archivo al que le faltan tablas acotadas parece completo y ` +
-        'no lo está. Revisa src/database/rls-policies.sql contra la enumeración de ' +
-        'src/services/backup/exportacion-inquilino.ts antes de volver a exportar.'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.tenant_export.table_not_listed',
+      params: { count: huerfanas.length, tables: huerfanas.join(', ') },
+    });
   }
 }
 
@@ -345,20 +345,21 @@ async function comprobarColumnasDeUsers(client: pg.PoolClient): Promise<void> {
   if (hoy.join(',') !== esperadas.join(',')) {
     const nuevas = hoy.filter((c) => !esperadas.includes(c));
     const idas = esperadas.filter((c) => !hoy.includes(c));
-    throw new ValidationError(
-      '`users` ya no tiene las columnas que esta exportación sabe redactar' +
-        (nuevas.length ? ` (nuevas: ${nuevas.join(', ')})` : '') +
-        (idas.length ? ` (desaparecidas: ${idas.join(', ')})` : '') +
-        '. Decide si cada columna nueva es secreto ANTES de que salga en un archivo: ' +
-        'actualiza COLUMNAS_DE_USERS y, si toca, la lista de redacción en ' +
-        'src/services/backup/exportacion-inquilino.ts.'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.tenant_export.user_columns_changed',
+      params: {
+        added: nuevas.length ? 'yes' : 'no',
+        new_columns: nuevas.join(', '),
+        removed: idas.length ? 'yes' : 'no',
+        missing_columns: idas.join(', '),
+      },
+    });
   }
 }
 
 function identificador(nombre: string): string {
   if (!IDENTIFICADOR.test(nombre)) {
-    throw new ValidationError(`Nombre de objeto no exportable: "${nombre}".`);
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.tenant_export.name_not_exportable', params: { name: nombre } });
   }
   return nombre;
 }
@@ -401,7 +402,7 @@ async function leerBajoRolSujetoARls(client: pg.PoolClient, rolPedido: string): 
          FROM pg_roles WHERE rolname = current_user`
     );
     const f = r.rows[0];
-    if (!f) throw new ValidationError('No se pudo leer el rol de conexión.');
+    if (!f) throw new ValidationError({ key: 'error.VALIDATION_ERROR.tenant_export.role_unreadable' });
     return f;
   };
 
@@ -411,22 +412,18 @@ async function leerBajoRolSujetoARls(client: pg.PoolClient, rolPedido: string): 
   try {
     await client.query(`SET LOCAL ROLE ${identificador(rolPedido)}`);
   } catch (err) {
+    const params = { role: inicial.rol, reader: rolPedido };
+    // The reason is the database's own words, or this module's refusal of the name, which is a key.
     throw new ValidationError(
-      `El rol de conexión "${inicial.rol}" ignora row level security (superusuario o BYPASSRLS) ` +
-        `y no se pudo asumir "${rolPedido}" para bajar de privilegio: ${(err as Error).message}\n` +
-        'Ese rol lo crea scripts/provision-roles.sql. Exportar un inquilino con un rol que ve ' +
-        'todas las filas produciría un archivo con datos de otros despachos y un manifiesto que ' +
-        'dice que no — exactamente el defecto que esta exportación existe para cerrar.'
+      err instanceof ValidationError && err.messageKey
+        ? { key: ROLE_NOT_ASSUMED, params, lists: { reason: { join: '', items: [err.messageKey] } } }
+        : { key: ROLE_NOT_ASSUMED, params: { ...params, reason: (err as Error).message } }
     );
   }
 
   const efectivo = await preguntar();
   if (efectivo.ignora) {
-    throw new ValidationError(
-      `El rol "${efectivo.rol}" también ignora row level security. Quien recorta las filas de ` +
-        'esta exportación es la política tenant_isolation, y para un rol con BYPASSRLS esa ' +
-        'política no existe. Nombra un rol NOBYPASSRLS (mnemosine_app) o no exportes.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.tenant_export.reader_bypasses', params: { role: efectivo.rol } });
   }
   return efectivo.rol;
 }
@@ -588,9 +585,10 @@ function abrirSalida(archivo: string): Salida {
 
 function siFalloLaEscritura(salida: Salida): void {
   if (!salida.error) return;
-  throw new ValidationError(
-    `No se pudo escribir la exportación: ${salida.error.message}. El archivo a medias se borra.`
-  );
+  throw new ValidationError({
+    key: 'error.VALIDATION_ERROR.tenant_export.write_failed',
+    params: { reason: salida.error.message },
+  });
 }
 
 async function escribir(salida: Salida, linea: string): Promise<void> {
@@ -659,7 +657,7 @@ export async function exportarInquilino(
   opts: OpcionesExportacion
 ): Promise<ResultadoExportacion> {
   if (!opts.tenantId) {
-    throw new ValidationError('Una exportación por inquilino necesita el id del inquilino.');
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.tenant_export.tenant_missing' });
   }
   fs.mkdirSync(opts.destino, { recursive: true });
 
@@ -688,10 +686,10 @@ export async function exportarInquilino(
       [opts.tenantId]
     );
     if (elInquilino.rows.length === 0) {
-      throw new ValidationError(
-        `No existe el inquilino ${opts.tenantId}. Una exportación de un inquilino que no existe ` +
-          'no es un archivo vacío: es un archivo que no se sabe de quién es.'
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.tenant_export.tenant_unknown',
+        params: { tenant: opts.tenantId },
+      });
     }
 
     const alcance: Alcance = {
@@ -709,9 +707,10 @@ export async function exportarInquilino(
         [opts.entityId]
       );
       if (laEntidad.rows.length === 0) {
-        throw new ValidationError(
-          `El inquilino ${opts.tenantId} no tiene ninguna entidad ${opts.entityId}.`
-        );
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.tenant_export.entity_unknown',
+          params: { tenant: opts.tenantId, entity: opts.entityId },
+        });
       }
       alcance.entityId = laEntidad.rows[0].id;
       alcance.entityNombre = laEntidad.rows[0].name;

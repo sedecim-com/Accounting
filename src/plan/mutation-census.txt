@@ -160,6 +160,13 @@ mirror	memory	E0.2 migration-numbering-guard-forgives-files-not-numbers	src/data
 mirror	memory	E0.2 migration-numbering-guard-forgives-files-not-numbers	src/database/migrate.ts	un choque con UN solo archivo histórico dentro deja de denunciarse: basta acompañar al intruso de un histórico para colarlo
 mirror	memory	E0.2 historic-runs-backfill-sees-its-rows	src/database/migrations/060_la_corrida_que_se_abre_antes.sql	sin el opt-in, migrate.ts corre con row_security=off y el UPDATE sobre una tabla acotada lanza 42501 en vez de filtrar: revierte el archivo entero en cualquier despacho instalado (#88)
 mirror	memory	E0.2 historic-runs-backfill-sees-its-rows	src/database/migrations/060_la_corrida_que_se_abre_antes.sql	el bucle deja de recorrer inquilinos: la migración se aplica sin error y cierra CERO corridas, que es peor que fallar porque nadie se entera
+mirror	memory	E0.3 law-tables-are-added-to-not-rewritten	src/database/rls-policies.sql	legal_parameters leaves one of the two lists, and only the general grant, with UPDATE and DELETE, covers it
+mirror	memory	E0.3 law-tables-are-added-to-not-rewritten	scripts/provision-roles.sql	a database that is provisioned again keeps the general grant on tax_parameters until its next migration
+mirror	memory	E0.3 law-tables-are-added-to-not-rewritten	src/database/rls-policies.sql	the list still names the table and the grant under it is the general one
+mirror	memory	E0.3 law-tables-are-added-to-not-rewritten	src/services/fiscal/inpc/inpc-service.ts	the import overwrites a month every firm reads, and as mnemosine_app it stops with a permission error
+mirror	memory	E0.3 an-exchange-rate-is-read-by-its-firm	src/services/fx/rate-service.ts	the inverse pair of a conversion is looked up in the table and not among the rates of the firm
+mirror	memory	E0.3 an-exchange-rate-is-read-by-its-firm	src/services/fx/rate-service.ts	`fx rate show` stops asking for the firm and answers with the shared rates alone
+mirror	memory	E0.3 an-exchange-rate-is-read-by-its-firm	src/database/migrations/418_an_exchange_rate_belongs_to_the_firm_that_recorded_it.sql	the inverse branch of get_exchange_rate picks its day among rows that exchange_rates_of leaves out
 mirror	memory	E0.3 audit-log-redacts-encrypted-fields	src/api/rest/middleware/audit.ts	the raw body is written again: every credential a request carries becomes a row that 033 forbids anyone to delete
 mirror	memory	E0.3 audit-log-redacts-encrypted-fields	src/api/rest/middleware/audit.ts	one stem leaves the list and nothing else changes: the middleware still redacts, and every password reaches the trail
 mirror	memory	E0.3 reconciliation-approval-sealed-snapshot	src/database/migrations/055_la_firma_y_el_sello.sql	una sesión podría quedar contabilizada sin decir cuándo ni por quién
@@ -327,7 +334,7 @@ mirror	memory	E1.2 short-payment-clears-parked-iva	src/services/accounting/ar-ap
 mirror	memory	E1.2 short-payment-clears-parked-iva	src/services/accounting/ar-ap-posting.ts	la parte de IVA se abonaría DOS veces —a 1135 y a la cuenta del pago corto— y el asiento saldría descuadrado por el importe del impuesto
 mirror	memory	E1.2 payment-applied-without-moving-cash	src/services/payments/payment-service.ts	se podría aplicar más de lo que el pago tiene sin repartir: el anticipo quedaría en negativo y el auxiliar dejaría de cuadrar
 mirror	memory	E1.2 payment-applied-without-moving-cash	src/services/accounting/ar-ap-posting.ts	la aplicación se disfraza del pago que la originó: la conciliación contaría dos veces el mismo movimiento de efectivo
-mirror	memory	E1.2 exchange-rate-refuses-to-pick-a-source	src/database/migrations/084_the_rate_is_not_chosen_by_physical_order.sql	el esquema vuelve a elegir entre DOF y FIX por el orden en que lea las filas, y la respuesta cambia sola con un VACUUM sin que nada lo diga
+mirror	memory	E1.2 exchange-rate-refuses-to-pick-a-source	src/database/migrations/418_an_exchange_rate_belongs_to_the_firm_that_recorded_it.sql	el esquema vuelve a elegir entre DOF y FIX por el orden en que lea las filas, y la respuesta cambia sola con un VACUUM sin que nada lo diga
 mirror	memory	E1.2 cfdi-declared-zero-is-not-an-absence	src/services/xml-ingestion/cfdi-parser.ts	vuelve a preguntar por la VERDAD del atributo: con parseAttributeValue un TasaOCuota="0.000000" llega como el número 0, se borra, y con él lo único que distingue una tasa 0 % de un exento
 mirror	memory	E1.2 cfdi-declared-zero-is-not-an-absence	src/services/xml-ingestion/cfdi-parser.ts	quita la puerta del tipo de factor: un traslado exento —que no declara tasa— vuelve a caer en el cubo de 0 %, y el desglose declara como acreditable una operación que no lo es
 mirror	memory	E1.2 cfdi-declared-zero-is-not-an-absence	src/services/xml-ingestion/cfdi-parser.ts	vuelve a sumar el importe en el cubo de tasa 0, que vale cero por definición: total_iva_0 regresa a ser siempre 0.00 con la columna llena de ceros que parecen un dato
@@ -386,6 +393,9 @@ mirror	memory	E2.1 graphql-surface-withdrawn	src/index.ts	algo vuelve a montarse
 mirror	memory	E2.1 route-entity-access-verified	src/api/rest/routes/xml-ingestion.ts	#588: a by-id read that names no entity comes back, the shape that read a sibling entity CFDI inside the same tenant while this criterion skipped it for not naming an entity
 mirror	memory	E2.1 route-entity-access-verified	src/api/rest/routes/xml-ingestion.ts	#588, the other half: the lines read by their foreign key, in double quotes, with `entity_id` named only in the response; any of the three used to pass for scoped
 mirror	memory	E2.1 route-entity-access-verified	src/api/rest/routes/xml-ingestion.ts	#588: the scope column named only inside an SQL comment; the statement still filters by id alone and reads the sibling entity document
+mirror	memory	E2.1 route-entity-access-verified	src/services/ap/bill-service.ts	the route still mounts the guard and hands its entity over, and the service reads the bill by its id alone
+mirror	memory	E2.1 route-entity-access-verified	src/api/rest/routes/customers.ts	the service is bounded and the route hands it the wider axis: every entity of the firm
+mirror	memory	E2.1 route-entity-access-verified	src/services/payroll/common/pay-run-service.ts	a pay run holds no `entity_id`: bounded by its tenant alone, it is bounded by the wider axis and not by the payroll path
 mirror	memory	E2.1 payroll-run-scope-is-a-path-not-a-column	src/services/payroll/common/paycheck-service.ts	TEN-12: el recibo vuelve a aceptar al empleado de la sociedad hermana en la corrida propia — su sueldo entra en la póliza de nómina de quien calcula y sus cuotas patronales salen del pasivo de la suya
 mirror	memory	E2.1 payroll-run-scope-is-a-path-not-a-column	src/services/payroll/common/paycheck-service.ts	TEN-12: el periodo vuelve a salir del cuerpo y no de la corrida — medido, el IMSS del mismo trabajador pasaba de 71.25 a 133.00 con un periodo de 28 días nombrado en la petición
 mirror	memory	E2.1 payroll-run-scope-is-a-path-not-a-column	src/services/payroll/common/paycheck-service.ts	TEN-12: el empleado se acota contra un valor que no es la entidad de la corrida — la columna sigue escrita en el SQL, pero la llave que la alimenta ya no es la del camino
@@ -531,6 +541,10 @@ mirror	memory	E3.2 sat-cancellation-reaches-invoice	src/services/ar/ar-controls.
 mirror	memory	E3.2 sat-metadata-cancellation-reaches-invoice	src/services/sat-census/cancellations.ts	the mirror learns the cancellation and the invoice never does: the AR control stays quiet over a cancelled CFDI
 mirror	memory	E3.2 sat-metadata-cancellation-reaches-invoice	src/services/sat-census/cancellations.ts	the mirror UPDATE loses its state predicate: a row already cancelled is rewritten on every load
 mirror	memory	E3.2 sat-metadata-cancellation-reaches-invoice	src/cli/ingest-census.ts	runCensus loads the cancellation into the census and never runs the marks: the mirror and the invoice keep saying current
+mirror	memory	E3.2 sat-metadata-cancellation-reaches-invoice	src/services/sat-download/sync.ts	the sync loads the metadata and never runs the marks: a cancellation the SAT reported stays in the census
+mirror	memory	E3.2 sat-metadata-cancellation-reaches-invoice	src/services/sat-download/sync.ts	the sync asks for XML: a scheduled run spends one of the two requests the SAT allows for life, and no approval names it
+mirror	memory	E3.2 sat-metadata-cancellation-reaches-invoice	src/services/sat-download/sync.ts	a run with nobody present says a person is there: the gate asks for no approval and the log says it was attended
+mirror	memory	E3.2 sat-metadata-cancellation-reaches-invoice	src/cli/sat-sync-command.ts	the leaf reports every entity as synced and never runs the cycle: the cron exits 0 and no cancellation arrives
 mirror	memory	E3.2 sat-cancellation-reaches-bill	src/services/sat/cfdi-status.ts	cfdi status sync marks the mirror and the invoice and never the bill: a cancelled received CFDI stays payable with no mark
 mirror	memory	E3.2 sat-cancellation-reaches-bill	src/services/xml-ingestion/sat-validation.ts	the ingest check and cfdi status show --refresh learn the cancellation and forget the bill
 mirror	memory	E3.2 sat-cancellation-reaches-bill	src/services/sat-census/cancellations.ts	the census marks skip the bill: one with no mirror row, such as an opening bill, is never reached
@@ -557,11 +571,23 @@ mirror	memory	E3.2 sat-auth-signs-through-withcredential	src/services/sat-downlo
 mirror	memory	E3.2 sat-auth-signs-through-withcredential	src/services/sat-download/authentication.ts	the log row calls an authentication with the SAT a healthcheck: the use is not auditable as what it was
 mirror	memory	E3.2 sat-auth-signs-through-withcredential	src/services/fiscal-credentials/service.ts	a successful use of the e.firma leaves no row in the log
 mirror	memory	E3.2 sat-auth-signs-through-withcredential	src/services/fiscal-credentials/service.ts	a refusal from the SAT leaves no error row in the log
+mirror	memory	E3.2 sat-auth-signs-through-withcredential	src/services/fiscal-credentials/service.ts	the gate stops asking for the approval: any scheduled run opens the e.firma nobody approved
+mirror	memory	E3.2 sat-auth-signs-through-withcredential	src/services/fiscal-credentials/service.ts	an approval of the metadata sync also opens the e.firma to seal or export it
+mirror	memory	E3.2 sat-auth-signs-through-withcredential	src/services/fiscal-credentials/service.ts	with nobody present the alert is read by nobody and the daily cap stops bounding the run
+mirror	memory	E3.2 sat-auth-signs-through-withcredential	src/services/fiscal-credentials/service.ts	storing the same certificate again keeps its row, and the approval given for the earlier e.firma stays live
+mirror	memory	E3.2 sat-auth-signs-through-withcredential	src/services/fiscal-credentials/service.ts	revoking the e.firma leaves its approval standing: storing the same certificate again brings it back to life
+mirror	memory	E3.2 sat-auth-signs-through-withcredential	src/services/fiscal-credentials/unattended-grants.ts	an approval never lapses: a once of last year still opens the e.firma
+mirror	memory	E3.2 sat-auth-signs-through-withcredential	src/services/fiscal-credentials/unattended-grants.ts	the approval of one entity opens the e.firma of another of the same firm
+mirror	memory	E3.2 sat-auth-signs-through-withcredential	src/services/sat-download/authentication.ts	the token cache serves a run whose approval was withdrawn: it signs nothing and still enters the SAT
+mirror	memory	E3.2 sat-auth-signs-through-withcredential	src/database/migrations/416_a_person_approves_unattended_efirma_use.sql	the database lets a withdrawal be undone: a withdrawn approval comes back to life with no trace
 mirror	memory	E3.2 sat-census-reconcile-weighs-by-direction	src/services/sat-census/reconcile.ts	the weights are swapped: a missing received CFDI stops the close and a missing issued one only warns
 mirror	memory	E3.2 sat-census-reconcile-weighs-by-direction	src/services/sat-census/reconcile.ts	a direction nobody loaded reads as «everything the books carry is surplus»
 mirror	memory	E3.2 sat-census-reconcile-weighs-by-direction	src/services/sat-census/reconcile.ts	a CFDI already brought in but not posted is asked for again instead of being posted
 mirror	memory	E3.2 sat-census-reconcile-weighs-by-direction	src/services/sat-census/reconcile.ts	a voided invoice still counts as the CFDI being in the books
 mirror	memory	E3.2 sat-census-reconcile-weighs-by-direction	src/services/accounting/period-close.ts	the close never asks for the census: a month closes with CFDI the SAT lists and the books lack
+mirror	memory	E3.2 production-vault-refuses-unsafe-key	src/services/vault/key-file.ts	the key may live in the vault folder: whoever copies the folder takes the key with it
+mirror	memory	E3.2 production-vault-refuses-unsafe-key	src/services/vault/key-file.ts	a key any user of the machine can read is accepted
+mirror	memory	E3.2 production-vault-refuses-unsafe-key	src/services/vault/index.ts	production with no backend asks for the development vault, which keeps its key beside the data
 mirror	memory	E4.1 garnishment-order-has-a-reachable-writer	src/cli/mnemosine.ts	el escritor se queda de capacidad huérfana: el INSERT existe, typechecka y no lo alcanza ningún camino, que es exactamente el estado que este criterio existe para prohibir — y el criterio del literal seguiría verde
 mirror	memory	E4.1 garnishment-order-has-a-reachable-writer	src/services/payroll/common/garnishment-service.ts	el llamador vuelve a afirmar un hecho DERIVADO: el disparador de la 077 sobrescribe `tenant_id` con el del empleado, así que la columna en la lista no cambia lo guardado y sí publica una propiedad que el escritor no decide
 mirror	memory	E4.1 garnishment-order-has-a-reachable-writer	src/services/payroll/common/garnishment-service.ts	`is_active` es NULABLE y la 085 no la restringe a propósito, así que una orden dada de alta sin ella queda invisible para el motor —que filtra `is_active = true`— y retiene cero en silencio: el mismo cero que la 075 vino a cerrar
@@ -733,6 +759,7 @@ mirror	memory	E4.2 agent-balance-sheet-foots	src/ai/tools/report-tools.ts	el det
 mirror	memory	E4.2 agent-balance-sheet-foots	src/api/rest/routes/reports.ts	el sobre REST vuelve a tirar el cuadre que su propio informe calcula
 mirror	memory	E4.2 balance-sql-copies-do-not-grow	src/services/ar/ar-controls.ts	service-sums-its-own: a service that already reads report-service writes the debit-first sum beside it, the second layer #101 is retiring
 mirror	memory	E4.2 balance-sql-copies-do-not-grow	src/ai/tools/report-tools.ts	agent-tool-sums-its-own: the credit-first sum on the bare column, outside src/services, so the ratchet watches all of src and both sign orders
+mirror	memory	E4.2 balance-sql-copies-do-not-grow	src/services/ar/ar-controls.ts	service-sums-under-a-condition: the form customer-advance.ts writes today (MNE-001-819), the same ledger sum inside a CASE, which the detector passed over until it learnt to read it
 mirror	memory	E4.2 report-sections-are-identified-by-key	src/ai/tools/report-tools.ts	categoria-derivada-del-rotulo: el agente volvería a agrupar por el nombre, así que el día que se traduzca recibiría `activo_circulante` donde su manual le promete `current_assets`
 mirror	memory	E4.2 report-sections-are-identified-by-key	src/ai/tools/report-tools.ts	resultado-buscado-por-nombre: traducido el rótulo, la búsqueda no encuentra nada y `equity.result_of_the_period` desaparece del JSON sin que nada lo acuse
 mirror	memory	E4.2 report-sections-are-identified-by-key	src/services/reporting/report-service.ts	subseccion-sin-clave: la única subsección que no viene de `fs_category` se quedaría sin identidad, y quien la busque tendría que volver al rótulo
@@ -1002,6 +1029,13 @@ anchor	src/plan/criteria/e0-2.ts	de: " '014_rls_tenant_isolation.sql',",
 anchor	src/plan/criteria/e0-2.ts	de: 'fs.some((f) => !DUPLICADOS_HISTORICOS.has(f))',
 anchor	src/plan/criteria/e0-2.ts	de: 'SET LOCAL row_security = on;\nDO $cierre$',
 anchor	src/plan/criteria/e0-2.ts	de: 'FOR t IN SELECT id FROM tenants LOOP',
+anchor	src/plan/criteria/e0-3.ts	de: "law_tables text[] := ARRAY['legal_parameters', ",
+anchor	src/plan/criteria/e0-3.ts	de: "law_tables_read_only text[] := ARRAY['tax_tables', 'tax_parameters'];",
+anchor	src/plan/criteria/e0-3.ts	de: " EXECUTE format('GRANT SELECT ON public.%I TO mnemosine_app', r.relname);",
+anchor	src/plan/criteria/e0-3.ts	de: 'ON CONFLICT (anio, mes, base) DO NOTHING',
+anchor	src/plan/criteria/e0-3.ts	de: 'AS inverse_rate FROM exchange_rates_of($1)',
+anchor	src/plan/criteria/e0-3.ts	de: `SELECT get_exchange_rate($1, $2, $3, $4::date, $5, $6)`,
+anchor	src/plan/criteria/e0-3.ts	de: ` SELECT max(effective_date) INTO v_day
 anchor	src/plan/criteria/e0-3.ts	de: 'JSON.stringify(redactarSensibles(req.body))',
 anchor	src/plan/criteria/e0-3.ts	de: "'secret', 'password', ",
 anchor	src/plan/criteria/e0-3.ts	de: "CHECK (status <> 'posted' OR (posted_at IS NOT NULL AND posted_by IS NOT NULL))",
@@ -1228,6 +1262,9 @@ anchor	src/plan/criteria/e2-1.ts	de: 'app.use(helmet());',
 anchor	src/plan/criteria/e2-1.ts	de: 'export default router;',
 anchor	src/plan/criteria/e2-1.ts	de: 'export default router;',
 anchor	src/plan/criteria/e2-1.ts	de: 'export default router;',
+anchor	src/plan/criteria/e2-1.ts	de: 'WHERE b.id = $1 AND b.entity_id = $2`',
+anchor	src/plan/criteria/e2-1.ts	de: 'getCustomerById(req.params.id, entityScope(req.tenantId!, req.entityId!))',
+anchor	src/plan/criteria/e2-1.ts	de: "WHERE id = $1 AND ${alcance.sql} AND status = 'approved' RETURNING tenant_id",
 anchor	src/plan/criteria/e2-1.ts	de: 'FROM employees WHERE id = $1 AND tenant_id = $2 AND entity_id = $3',
 anchor	src/plan/criteria/e2-1.ts	de: '[run.pay_period_id, input.tenant_id]',
 anchor	src/plan/criteria/e2-1.ts	de: '[input.employee_id, input.tenant_id, run.entity_id]',
@@ -1368,6 +1405,10 @@ anchor	src/plan/criteria/e3-2.ts	de: "cfdi_status = 'cancelled' AND amount_due >
 anchor	src/plan/criteria/e3-2.ts	de: 'invoices += await markInvoiceCfdiCancelled(scope.entityId, row.u);',
 anchor	src/plan/criteria/e3-2.ts	de: "AND xd.sat_validation_status IS DISTINCT FROM 'cancelled'",
 anchor	src/plan/criteria/e3-2.ts	de: 'const marked = await markCensusCancellations(opts.scope, ...span);',
+anchor	src/plan/criteria/e3-2.ts	de: 'run.marks = await markCensusCancellations(scope, window.from, window.to);',
+anchor	src/plan/criteria/e3-2.ts	de: "ctx, { direction, requestType: 'Metadata', ...periodOf(opts.window), askClaim }, opts.sat",
+anchor	src/plan/criteria/e3-2.ts	de: "actor: 'scheduler', unattended: true, operation: SYNC_OPERATION",
+anchor	src/plan/criteria/e3-2.ts	de: 'const run = await syncEntity(entityScope(x.tenantId, x.entityId), { window, person, sat: io.sat });',
 anchor	src/plan/criteria/e3-2.ts	de: 'resumen.bills_marked += await markBillCfdiCancelled(ctx.entityId, fila.cfdi_uuid);',
 anchor	src/plan/criteria/e3-2.ts	de: 'result.billsMarked = await markBillCfdiCancelled(d.entity_id, d.cfdi_uuid);',
 anchor	src/plan/criteria/e3-2.ts	de: 'bills += await markBillCfdiCancelled(scope.entityId, row.u);',
@@ -1392,13 +1433,25 @@ anchor	src/plan/criteria/e3-2.ts	de: "AND b.status = 'paid'",
 anchor	src/plan/criteria/e3-2.ts	de: "import { withCredential } from '../fiscal-credentials/service.js';",
 anchor	src/plan/criteria/e3-2.ts	de: 'await withCredential(',
 anchor	src/plan/criteria/e3-2.ts	de: "purpose: 'sat_auth'",
-anchor	src/plan/criteria/e3-2.ts	de: "await logAccess(row, opts, 'success');",
+anchor	src/plan/criteria/e3-2.ts	de: "await logAccess(row, opts, 'success', { grantId });",
 anchor	src/plan/criteria/e3-2.ts	de: "await logAccess(row, opts, 'error',",
+anchor	src/plan/criteria/e3-2.ts	de: 'if (live?.credentialId !== row.id) {',
+anchor	src/plan/criteria/e3-2.ts	de: "const live = opts.purpose === 'sat_auth' && opts.operation",
+anchor	src/plan/criteria/e3-2.ts	de: "if (accion.value === 'alertar' && !opts.unattended) {",
+anchor	src/plan/criteria/e3-2.ts	de: 'await endGrants(client, entityScope(input.tenantId, input.entityId), {',
+anchor	src/plan/criteria/e3-2.ts	de: "await endGrants(client, entityScope(tenantId, entityId), { by: revokedBy, reason: 'the e.firma was revoked' });",
+anchor	src/plan/criteria/e3-2.ts	de: 'AND g.expires_at > NOW()',
+anchor	src/plan/criteria/e3-2.ts	de: 'WHERE g.tenant_id = $2 AND g.entity_id = $3`;',
+anchor	src/plan/criteria/e3-2.ts	de: '?.credentialId === row.id;',
+anchor	src/plan/criteria/e3-2.ts	de: 'AND OLD.revoked_at IS NULL',
 anchor	src/plan/criteria/e3-2.ts	de: "if (policyValue === 'issued_blocks' && direction === 'issued') return 'blocking';",
 anchor	src/plan/criteria/e3-2.ts	de: 'out.surplus = surplus.rows.filter((s) => covered[s.direction]);',
 anchor	src/plan/criteria/e3-2.ts	de: 'else (fetched ? out.toPost : out.toFetch).push(item);',
 anchor	src/plan/criteria/e3-2.ts	de: "AND i.cfdi_uuid IS NOT NULL AND i.status NOT IN ('void', 'cancelled')",
 anchor	src/plan/criteria/e3-2.ts	de: 'if (census.hasLoads) {',
+anchor	src/plan/criteria/e3-2.ts	de: 'assertOutsideDataDir(path.dirname(real), opts.dataDir, opts.keyFile);',
+anchor	src/plan/criteria/e3-2.ts	de: 'if ((st.mode & 0o077) !== 0) {',
+anchor	src/plan/criteria/e3-2.ts	de: "(process.env.NODE_ENV === 'production' ? '' : 'local-dev')",
 anchor	src/plan/criteria/e4-1.ts	de: 'registerGarnishmentCommand(program, { palette: c, shutdown, reportError });',
 anchor	src/plan/criteria/e4-1.ts	de: ' employee_id, garnishment_type, priority, amount_type, amount_value,',
 anchor	src/plan/criteria/e4-1.ts	de: ' case_number, issuing_authority, payee_name, start_date, is_active, metadata',
@@ -1569,6 +1622,7 @@ anchor	src/plan/criteria/e4-2.ts	de: 'ending_balance: aEscala(',
 anchor	src/plan/criteria/e4-2.ts	de: 'out_of_balance: report.out_of_balance',
 anchor	src/plan/criteria/e4-2.ts	de: "} from '../reporting/report-service.js';\nimport { NEVER_RECEIVABLE_STATUSES",
 anchor	src/plan/criteria/e4-2.ts	de: "import { z } from 'zod/v4';",
+anchor	src/plan/criteria/e4-2.ts	de: "} from '../reporting/report-service.js';\nimport { NEVER_RECEIVABLE_STATUSES",
 anchor	src/plan/criteria/e4-2.ts	de: ' category: sub.key,',
 anchor	src/plan/criteria/e4-2.ts	de: " (x: Seccion['subsections'][number]) => x.key === 'result_of_the_period'",
 anchor	src/plan/criteria/e4-2.ts	de: " key: 'result_of_the_period',\n",

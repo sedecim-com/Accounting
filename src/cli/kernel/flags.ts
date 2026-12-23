@@ -121,8 +121,11 @@ export const FLAG_DICTIONARY: Record<string, string | null> = {
   // `bank account show --redacted`: oculta hasta los últimos 4, para la
   // pantalla que se comparte. No es lo mismo que enmascarar, que es siempre.
   '--redacted': null,
-  // Lecturas de despacho: la misma pregunta sobre todas las entidades del
-  // inquilino. Sólo lecturas — un alta necesita saber en cuál entidad ocurre.
+  // The whole firm in one call: a read asks the same question of every entity
+  // of the tenant. A write needs to know which entity it happens in, so only
+  // a leaf that handles and reports each entity on its own may take it:
+  // `sat download sync` (MNE-001-430, #441) does, and one entity that is
+  // skipped, busy or failing never stops the next.
   '--all-entities': null,
   // `bank statement import --dir`: el directorio del que se toman los
   // archivos, complementario a los posicionales.

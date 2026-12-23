@@ -652,9 +652,18 @@ function docsPages(root: string): { originals: string[]; twins: string[] } {
   };
 }
 
+/**
+ * The folders of dated reports. They are records, like an applied migration:
+ * they keep the language they were written in and owe no twin (rule 8 and D1 of
+ * docs/language.md, amended 2026-11-16), so the lane of missing twins does not
+ * count them.
+ */
+const DATED_REPORT_FOLDERS = ['docs/auditorias/', 'docs/investigacion/', 'docs/archive/'];
+
 function englishPagesWithoutTwin(root: string): string[] {
   const out: string[] = [];
   for (const page of docsPages(root).originals) {
+    if (DATED_REPORT_FOLDERS.some((folder) => relativePath(root, page).startsWith(folder))) continue;
     const ratio = spanishRatio(fs.readFileSync(page, 'utf8'));
     if (ratio === null || ratio >= ENGLISH_THRESHOLD) continue;
     if (fs.existsSync(twinOf(page))) continue;
