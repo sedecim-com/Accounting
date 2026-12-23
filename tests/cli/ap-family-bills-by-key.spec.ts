@@ -130,6 +130,12 @@ const inbox = (rows: unknown[], o: { waiting?: number; update?: number; raw?: Re
     return { rows: [], rowCount: 0 };
   };
 
+/** The processed row of a credit note that was undone on BILL-2026-00007. */
+const undoneNote = () => {
+  const listed = inbox([row({ status: 'completed', document_type: 'credit_note' })]);
+  return (text: string): Resp => /bool_and\(je\.reversed_by_entry_id/.test(text) ? { rows: [{ bill: 'BILL-2026-00007' }], rowCount: 1 } : listed(text);
+};
+
 const BILL = { id: 'b1', bill_number: 'BILL-2026-00007', status: 'draft', total_amount: '1160.00', currency_code: 'MXN', journal_entry_id: null };
 const ENTRY = { entry: { entry_number: 'JE-2026-00042', entry_date: '2026-07-08' }, entryLines: [], deductibilityFindings: [] };
 
@@ -568,6 +574,15 @@ const CASES: Case[] = [
     setup: () => { responder = inbox([row({ status: 'draft', voided_bill: 'BILL-2026-00007' })]); },
     en: '  skipped  its bill BILL-2026-00007 was voided: it is processed again only by its id, with --reason  ',
     es: '  skipped  su gasto BILL-2026-00007 se anuló: se vuelve a procesar sólo por su id, con --reason  ' },
+  // MNE-001-1271: so does it a credit note a person undid; by its id and with a reason, the run says it is posted again.
+  { key: 'ap.bill.inbox.run.detail.undone_by_id', argv: [...RUN, '--bulk', '--query', 'status=completed', '--reason', 'otra vez', '--yes'], where: 'out',
+    setup: () => { responder = undoneNote(); },
+    en: '  skipped  its credit note was undone on BILL-2026-00007: it is posted again only by its id, with --reason  ',
+    es: '  skipped  su nota de crédito se deshizo sobre BILL-2026-00007: se vuelve a contabilizar sólo por su id, con --reason  ' },
+  { key: 'ap.bill.inbox.run.note_again', argv: [...RUN, ID, '--reason', 'otra vez', '--dry-run'], where: 'err',
+    setup: () => { responder = undoneNote(); },
+    en: '  Its credit note was undone on BILL-2026-00007: this posts it there again, with a new entry dated the day it was undone.',
+    es: '  Su nota de crédito se deshizo sobre BILL-2026-00007: esto la vuelve a contabilizar ahí, con una póliza nueva fechada el día en que se deshizo.' },
   { key: 'ap.bill.inbox.run.not_schedulable', argv: [...RUN, ID, '--action', 'set-batch', '--batch', 'LOTE-7'], where: 'out',
     setup: () => { responder = inbox([row()], { update: 0 }); },
     en: 'it is completed or rejected: it is no longer scheduled', es: 'está completado o rechazado: ya no se programa' },

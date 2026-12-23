@@ -2296,6 +2296,7 @@ Options:
   -h, --help               display help for command
 
 The mirror takes back every line of the note's entry: the cost, the VAT it took out of 1135 and the VAT it took out of 1130. The bill owes the note's total again, never above its own total, and can then be voided with `bill void`. It cancels nothing before the SAT.
+The inbox does not post the note again on its own. If it was undone by mistake, ask for it: `bill inbox run <id> --reason "<why>"`, with the id this command prints.
 
 Examples:
   See the mirror it would post, writing nothing:
@@ -4818,7 +4819,7 @@ Options:
   --query <expr>                               selection for --bulk, comma-separated key=value: status, mode, requires-approval, vendor, since, until, search
   --batch <ref>                                processing batch to schedule into; required by --action set-batch
   --allow-new-vendor                           authorize creating the CFDI issuer as a vendor when the catalog does not have it; without it, those are refused
-  --reason <text>                              why it is rejected, or why the CFDI of a voided bill is processed again; required by both
+  --reason <text>                              why it is rejected, or why the CFDI of a voided bill or an undone credit note is posted again; required by all three
   --note <text>                                annotation stored with the approval
   --dry-run                                    compute and show the full effect; write nothing
   -y, --yes                                    skip the confirmation prompt
@@ -4833,6 +4834,8 @@ Examples:
   mnemosine bill inbox run --bulk --query "status=ready,mode=batch" --action approve --dry-run
   # Reject one, with the reason that lands in the audit trail.
   mnemosine bill inbox run 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 --action reject --reason "CFDI de otro contribuyente"
+  # Post again a received credit note that `vendor-credit unapply` undid.
+  mnemosine bill inbox run 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 --reason "It was undone by mistake"
 ```
 
 ### `mnemosine bill rule` (alias: regla)

@@ -1076,7 +1076,8 @@ export async function receivedReleaseAtSettlement(
                 FROM journal_entry_lines jel JOIN journal_entries je ON je.id = jel.journal_entry_id
                 JOIN account_roles ar ON ar.account_id = jel.account_id AND ar.entity_id = $1
                                      AND ar.role = 'cxp' AND ar.qualifier IS NULL
-               WHERE je.entity_id = $1 AND je.source_type = $3 AND je.source_id = b.id AND je.status = 'posted')`,
+               WHERE je.entity_id = $1 AND je.source_type = $3 AND je.source_id = b.id AND je.status = 'posted'
+                 AND je.reversed_by_entry_id IS NULL)`,
     [entityId, billId, VENDOR_CREDIT_NOTE_SOURCE]
   );
   return rows.length > 0 ? receivedVatStillParked(client, entityId, billId) : proRata;
