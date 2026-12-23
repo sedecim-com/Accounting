@@ -59,6 +59,110 @@ Es un archivo propio, distinto del de la bóveda (`VAULT_KEY_FILE`): perder o fi
 - **La evidencia del candidato:** `npm run release:evidence -- <commit> --build`, con ese commit en el árbol de trabajo y sin cambios, imprime lo que se comprobó sobre él (MNE-001-973). Va al cuerpo del PR de `release` a `main` y a las notas de la versión. Lo que falta o falla se lee así, y lo que sólo puede comprobar el owner queda en su lista, sin marcar. `--build` borra y reconstruye `dist/`.
 - **No se publica en npm:** `private: true` en `package.json` lo impide. Si el owner quiere publicarlo, lo dice en #1080.
 
+### La lista de cada corte
+
+Se sigue entera y en orden, una vez por versión ([ADR-0008](adr/0008-develop-release-branches.md)). **El coordinador** congela, comprueba el candidato y abre los dos PR, con esta lista en el cuerpo de cada uno. **El owner** dictamina, fusiona los dos, pone la etiqueta y publica. Los comandos usan `VERSION` y `SHA`, del paso 2: en otra terminal, se ponen otra vez.
+
+**1. Antes de congelar (coordinador).** Por PR contra `develop`, como cualquier cambio:
+
+- `package.json` ya dice el número de la versión.
+- `docs/releases/X.Y.Z.md` y su gemela existen, y su tabla de tareas Must abiertas es la de «Open Must tasks» de la evidencia, sin lo que el candidato ya trae.
+- `docs/HISTORY.md` tiene la fila de cada PR fusionado, y el backlog, su estado.
+
+**2. Congelar (coordinador).** El PR sale de la rama `develop`, así que **nada se fusiona a `develop` hasta que cierre el paso 5**: lo que entrara antes viajaría en la versión sin haberse comprobado. El candidato es un commit, no una rama:
+
+```bash
+VERSION=1.0.0
+git fetch origin --tags
+SHA=$(git rev-parse origin/develop)
+git show "$SHA:package.json" | grep '"version"'
+gh api "repos/sedecim-com/Accounting/commits/$SHA/check-runs?per_page=100" --jq '.check_runs[] | "\(.conclusion // .status) \(.name)"' | sort
+git rev-list --count "origin/main..$SHA"
+```
+
+La versión es la de `VERSION`, y todo dice `success`, salvo `Commit subjects` y `Branch flow`, que sólo corren en un PR. Uno en `cancelled` o `in_progress` no cuenta como verde. La última línea dice cuántos commits lleva la versión.
+
+**3. Comprobar el candidato (coordinador).** En un árbol de trabajo aparte, con su `npm ci` y el `.env` de las pruebas; sin base de datos, el tablero no se puede evaluar:
+
+```bash
+git worktree add --detach "../candidato-$VERSION" "$SHA"
+cd "../candidato-$VERSION"
+npm run -s release:evidence -- "$SHA" --build > "../evidencia-$VERSION.md"
+npx vitest run tests/supply/package-version.spec.ts tests/docs/release-notes.spec.ts
+npx tsx scripts/historial-estado.ts --check
+npx tsx scripts/language/commit-subjects.ts --range "origin/release..$SHA"
+npm audit --omit=dev
+```
+
+- **La evidencia** termina en 0 si nada falta ni falla, y en 1 si algo falta o falla. Lo que quede abierto se dice en el PR; que se libere así lo decide el owner.
+- **Los asuntos:** en el PR hacia `release`, el check `Commit subjects` juzga todo lo que `develop` trae, y puede salir en rojo por un asunto que ya está ahí. La historia no se reescribe, y ese check no está entre los requeridos: los asuntos que nombre se copian al PR.
+- **`npm audit`** da cero, o cada excepción queda escrita en la issue de la liberación, con su motivo.
+
+**4. La pasada de seguridad y el dictamen (MNE-001-975).** Sin esto no hay etiqueta:
+
+- **El coordinador** corre la revisión de seguridad sobre lo que cambió desde la versión anterior; en la 1.0, `git diff 711ad88f.."$SHA"`. Lo que encuentre va por el canal privado de [`SECURITY.md`](../SECURITY.md), nunca a una issue pública ni al cuerpo de un PR.
+- **El owner** deja en #1080 un dictamen por cada issue reservada, sólo con su número: **hecha en esta versión**, o **aceptada para después**, con su motivo. En la 1.0 son #96, #185, #589, #590, #591, #593, #598, #599, #674, #675 y el paso operativo de #370.
+- **El owner** confirma la protección de push de secretos y la regla de las ramas. Así se leen:
+
+```bash
+gh api repos/sedecim-com/Accounting --jq '.security_and_analysis.secret_scanning_push_protection.status'
+gh api repos/sedecim-com/Accounting/rules/branches/main --jq '.[] | select(.type == "pull_request") | .parameters.allowed_merge_methods'
+```
+
+La primera dice `enabled`. La segunda debe decir sólo `merge`, en `main` y en `release`: es un ajuste del owner, y mientras diga otra cosa, el botón de los pasos 5 y 6 se elige a mano.
+
+**5. De `develop` a `release`.** El coordinador abre [el PR](https://github.com/sedecim-com/Accounting/compare/release...develop), con esta lista y la evidencia en el cuerpo. Con los checks requeridos en verde, **el owner lo fusiona con «Create a merge commit»**, nunca con squash ni con rebase: sólo así la etiqueta queda sobre la historia de `develop`. Después:
+
+```bash
+git fetch origin
+git rev-list --count "origin/release..$SHA"
+git diff --stat "$SHA" origin/release
+```
+
+La cuenta es 0 y el `diff` no imprime nada. Desde aquí `develop` vuelve a recibir PR.
+
+**6. De `release` a `main`.** Igual, con [el segundo PR](https://github.com/sedecim-com/Accounting/compare/main...release): lo abre el coordinador, y el owner lo fusiona con commit de fusión. Se comprueba con las mismas tres líneas, con `origin/main` en lugar de `origin/release`.
+
+**7. La etiqueta (owner).** Sobre `main`, en un clon sin cambios y con su `npm ci`. Se comprueba antes de empujarla:
+
+```bash
+VERSION=1.0.0
+git fetch origin
+git switch --detach origin/main
+git tag -a "v$VERSION" -m "mnemosine $VERSION"
+npx vitest run tests/supply/package-version.spec.ts
+git push origin "v$VERSION"
+```
+
+Si la prueba falla, la etiqueta no se empuja: `git tag -d "v$VERSION"`, y se corrige el número por el camino del paso 1.
+
+**8. El release de GitHub (owner).** Su cuerpo son las notas y, debajo, la evidencia del paso 3, que está en el PR:
+
+```bash
+{ cat "docs/releases/$VERSION.md"; echo; cat "../evidencia-$VERSION.md"; } > "../release-$VERSION.md"
+gh release create "v$VERSION" --verify-tag --title "mnemosine $VERSION" --notes-file "../release-$VERSION.md"
+```
+
+**9. Comprobación final (coordinador).**
+
+```bash
+git fetch origin --tags
+git tag --list 'v*'
+git rev-parse "v$VERSION^{commit}" origin/main
+git rev-list --count "origin/main..$SHA"
+gh api "repos/sedecim-com/Accounting/releases/tags/v$VERSION" --jq '.html_url'
+gh api "repos/sedecim-com/Accounting/actions/workflows/release-sbom.yml/runs?per_page=1" --jq '.workflow_runs[] | "\(.head_branch) \(.conclusion)"'
+```
+
+La lista trae `v1.0.0`; las dos líneas de `rev-parse` son el mismo commit; la cuenta es 0; el release tiene su página; y el inventario de dependencias de esa etiqueta terminó en `success`. Además, el paso 2 de [`Production-install.es.md`](wiki/Production-install.es.md), seguido en una carpeta vacía con esa etiqueta, imprime la versión.
+
+**10. Después del corte (coordinador).** Un PR contra `develop`:
+
+- En `docs/HISTORY.md`, una fila para cada uno de los dos PR de promoción, y en el backlog, hechas las tareas del corte.
+- **Sólo en el primer corte**, los renglones que dicen que todavía no lo hubo: en este documento, «hasta el primer corte no hay tag anterior al que volver» (sección «Rollback»); en el ADR-0008, «Este ADR se revisa en el primer corte de `release`» y «Hasta que el owner las active, `develop` y `release` **no están protegidas**». El de [`docs/SCOPE.md`](SCOPE.md), «todavía no hay un primer corte» (sección «Operación»), lo aprueba el owner, porque ese documento está firmado. Al cambiarlos se borra también este punto.
+
+**Lo que esta lista no decide:** un arreglo que no puede esperar a la siguiente versión sigue la sección de `hotfix/*` del ADR-0008, y el despliegue en la plataforma es #372.
+
 ## Rollback
 
 - **Código:** revertir el PR y reinstalar. Cada fusión de `release` a `main` deja un tag (ADR-0008); hasta el primer corte no hay tag anterior al que volver (#338).

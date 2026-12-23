@@ -19,6 +19,10 @@ import { fencedLines, problemWith } from '../helpers/cli-invocations.js';
 // And for the version of package.json alone, because the notes of an older one
 // describe a tree that is gone: its commands parse, and the files it links to
 // at its own tag exist.
+//
+// MNE-001-963 · «La lista de cada corte» of docs/RUNBOOK.md, followed by hand
+// at every cut with nobody running it in CI: what it names exists, its steps
+// keep the order a cut depends on, and the two promotions are merge commits.
 // ============================================================
 
 const ROOT = path.resolve(__dirname, '../..');
@@ -142,5 +146,54 @@ describe.each(files.filter((f) => f.replace(/(\.es)?\.md$/, '') === current))('%
 
   it('it names the dated maintenance the release was cut with', () => {
     expect(tasksIn(text)).toEqual(expect.arrayContaining(['MNE-001-425', 'MNE-001-450', 'MNE-001-637', 'MNE-001-638']));
+  });
+});
+
+describe('docs/RUNBOOK.md, the list of every cut', () => {
+  const runbook = readRepo('docs/RUNBOOK.md');
+  const from = runbook.indexOf('### La lista de cada corte');
+  const list = from < 0 ? '' : runbook.slice(from, runbook.indexOf('\n## ', from));
+  const commands = fencedLines(list).map((l) => l.line);
+
+  it('is numbered from 1, with nothing skipped', () => {
+    const steps = [...list.matchAll(/^\*\*(\d+)\. /gm)].map((m) => Number(m[1]));
+    expect(steps.length).toBeGreaterThan(5);
+    expect(steps).toEqual(steps.map((_, i) => i + 1));
+  });
+
+  it('checks the candidate and rules on it before the tag, and publishes after it', () => {
+    const order = [
+      'SHA=$(git rev-parse origin/develop)',
+      'npm run -s release:evidence -- "$SHA" --build',
+      'La pasada de seguridad y el dictamen (MNE-001-975)',
+      'compare/release...develop',
+      'compare/main...release',
+      'npx vitest run tests/supply/package-version.spec.ts\ngit push origin "v$VERSION"',
+      'gh release create "v$VERSION" --verify-tag',
+      'git rev-list --count "origin/main..$SHA"\ngh api',
+    ];
+    const at = order.map((step) => list.indexOf(step));
+    expect(order.filter((_, i) => at[i] < 0)).toEqual([]);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  });
+
+  it('has the owner merge both promotions with a merge commit, never squash or rebase', () => {
+    expect(list).toMatch(/el owner lo fusiona con «Create a merge commit»\*\*, nunca con squash ni con rebase/);
+    expect(list).toMatch(/el owner lo fusiona con commit de fusión/);
+    expect(commands.filter((line) => /squash|rebase|--force|reset --hard/.test(line))).toEqual([]);
+  });
+
+  it('names every script, spec and workflow as it is in the tree', () => {
+    const { scripts } = JSON.parse(readRepo('package.json')) as { scripts: Record<string, string> };
+    const npm = unique([...list.matchAll(/npm run (?:-s )?([a-z][\w:-]*)/g)].map((m) => m[1]));
+    expect(npm).toEqual(['release:evidence']);
+    expect(npm.filter((name) => !(name in scripts))).toEqual([]);
+    const named = [
+      ...[...list.matchAll(/\b((?:scripts|tests)\/[\w./-]*\w)/g)].map((m) => m[1]),
+      ...[...list.matchAll(/workflows\/([\w-]+\.yml)/g)].map((m) => `.github/workflows/${m[1]}`),
+      ...[...list.matchAll(/\]\(((?!https:)[^)#]+)\)/g)].map((m) => path.join('docs', m[1])),
+    ];
+    expect(named).toContain('.github/workflows/release-sbom.yml');
+    expect(named.filter((file) => !fs.existsSync(path.join(ROOT, file)))).toEqual([]);
   });
 });
