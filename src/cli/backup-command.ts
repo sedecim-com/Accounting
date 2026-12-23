@@ -14,6 +14,7 @@ import {
   type Alcance,
   type ResultadoExportacion,
 } from '../services/backup/exportacion-inquilino.js';
+import { isSealed, unsealedRefusal } from '../services/backup/sealed-file.js';
 import { decryptExport } from '../services/backup/decrypt-export.js';
 import { enterTenant, currentTenant } from '../database/connection.js';
 import { resolveEntity } from '../ai/context.js';
@@ -64,7 +65,11 @@ import { textIn } from '../utils/errors.js';
 // The files of `create` and `export` are sealed with the operator's key,
 // BACKUP_KEY_FILE (MNE-001-653, MNE-001-654): `verify --restore` and `restore`
 // open a backup with the same one, and `decrypt` an export. A dump made before
-// that still restores, with a notice.
+// that still restores with `--allow-unsealed`, and a warning comes first.
+//
+// `verify` is IA ✗ as a whole (MNE-001-975): with `--restore` it creates and
+// fills a database, and what the agent may run cannot depend on an option
+// (kernel/risk.ts). `list` tells it whether each file still matches its hash.
 //
 // `create`, `export` y `decrypt` son IA ✗ por la regla (f) del catálogo: los
 // tres materializan datos sin redactar. `restore` es irreversible y crea una base
@@ -98,6 +103,7 @@ interface CommonOpts {
   dryRun?: boolean;
   reason?: string;
   idempotencyKey?: string;
+  allowUnsealed?: boolean;
 }
 
 const DESTINO_OMISION = './respaldos';
@@ -168,7 +174,7 @@ export function restoreReport(r: ResultadoRestauracion, p: Palette): string {
     `${p.green('✔')} ${t('platform.backup.restore.done', { database: p.bold(database) })}\n` +
     order +
     p.dim(`  ${t('platform.backup.restore.previous_intact')}\n`) +
-    p.dim(`  ${t('platform.backup.restore.check_first', { file: path.basename(r.archivo) })}\n`) +
+    p.dim(`  ${t('platform.backup.restore.check_first', { file: path.basename(r.archivo) + (r.sealed ? '' : ' --allow-unsealed') })}\n`) +
     p.yellow(`  ${t('platform.backup.restore.not_ready', { database })}\n`) +
     steps.join('')
   );
@@ -209,6 +215,17 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
   /** The notice for a file made before backups were sealed: it needs care of its own. */
   const notSealed = (sealed: boolean | null): void => {
     if (sealed === false) process.stderr.write(deps.palette.yellow(`  ${t('platform.backup.not_sealed')}\n`));
+  };
+
+  /**
+   * Before anything is asked or started: a file with no seal is refused, or, when
+   * the person allowed it, goes on after the warning. The service refuses it too.
+   */
+  const checkSeal = async (file: string, opts: CommonOpts): Promise<void> => {
+    if ((await isSealed(file)) !== false) return;
+    if (!opts.allowUnsealed) throw unsealedRefusal(file);
+    process.stderr.write(deps.palette.yellow(`  ${t('platform.backup.restore.unsealed', { file: path.basename(file) })}\n`));
+    notSealed(false);
   };
 
   /** What a restore could not be compared on, when the backup does not say it. */
@@ -513,12 +530,14 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
   withOutput(withContext(verify));
   optionByKey(verify, '--restore', 'help.backup.verify.option.restore');
   optionByKey(verify, '--strict', 'help.backup.verify.option.strict');
-  declareRisk(verify, { risk: 'lectura', agent: true });
+  optionByKey(verify, '--allow-unsealed', 'help.backup.verify.option.allow_unsealed');
+  declareRisk(verify, { risk: 'lectura', agent: false });
   verify.action((archivo: string, opts: CommonOpts) =>
     run(async () => {
       const p = deps.palette;
 
       if (!opts.restore) {
+        if (opts.allowUnsealed) throw usageError({ key: 'platform.backup.verify.allow_unsealed_alone' });
         // Lo barato, y se DICE que es lo barato.
         const dir = path.dirname(archivo);
         const encontrado = (await listarRespaldos(dir)).find(
@@ -547,7 +566,8 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
         return;
       }
 
-      const r = await verificarRespaldo(archivo);
+      await checkSeal(archivo, opts);
+      const r = await verificarRespaldo(archivo, { allowUnsealed: opts.allowUnsealed === true });
       const bloqueantes = r.hallazgos.filter((h) => h.severity === 'blocking').length;
 
       if (opts.json) {
@@ -569,7 +589,6 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
         }
         process.stdout.write(p.dim(`  ${textIn(r.detalle, getLanguage())}\n`));
         notCompared(r.notCompared);
-        notSealed(r.sealed);
       }
 
       const code = checkExitCode(
@@ -586,6 +605,7 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
   withContext(restore);
   optionByKey(restore, '--target <database>', 'help.backup.restore.option.target', { mandatory: true });
   optionByKey(restore, '--json', 'help.backup.restore.option.json');
+  optionByKey(restore, '--allow-unsealed', 'help.backup.restore.option.allow_unsealed');
   declareRisk(restore, {
     risk: 'irreversible',
     llave: { sinLlave: { key: 'platform.backup.restore.retry_restores' } },
@@ -597,6 +617,7 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
       const { dryRun } = gateMutation(restore, opts as unknown as Record<string, unknown>);
       const p = deps.palette;
       const destino = opts.target as string;
+      await checkSeal(archivo, opts);
 
       if (dryRun) {
         process.stdout.write(
@@ -609,7 +630,7 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
         key: 'platform.backup.restore.confirm',
         params: { database: destino, file: path.basename(archivo) },
       });
-      const r = await restaurarRespaldo(archivo, destino);
+      const r = await restaurarRespaldo(archivo, destino, { allowUnsealed: opts.allowUnsealed === true });
       if (r.notice !== null) {
         const said = textIn(r.notice, getLanguage());
         process.stderr.write(`${t('platform.backup.restore.pg_restore_notice', { notice: said })}\n`);
@@ -623,7 +644,6 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
       }
       process.stdout.write(restoreReport(r, p));
       notCompared(r.notCompared);
-      notSealed(r.sealed);
     })
   );
 }

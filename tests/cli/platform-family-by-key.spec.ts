@@ -438,7 +438,69 @@ describe('I8.6 · backup verify --restore speaks by key', () => {
     const r = await cli(['verify', DUMP, '--restore']);
     expect(r.out).toContain('✘ NO restauró · 2 entidades revisadas · 1 hallazgo\n');
     expect(r.out).toContain('Demo · balance ·  débitos 100.0000 ≠ créditos 90.0000 en un asiento POSTEADO\n');
-    expect(r.err).toContain('Este archivo se hizo antes de que los respaldos se cifraran');
+  });
+});
+
+describe('MNE-001-975 · a backup with no seal', () => {
+  let dir: string;
+  let file: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'mne-975-'));
+    file = join(dir, 'old.dump');
+    writeFileSync(file, 'a readable dump');
+    vi.mocked(service.verificarRespaldo).mockClear();
+    vi.mocked(service.restaurarRespaldo).mockClear();
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  const commands = (): string[][] => [
+    ['verify', file, '--restore'],
+    ['restore', file, '--target', 'restored_db', '--yes'],
+    ['restore', file, '--target', 'restored_db', '--dry-run'],
+  ];
+
+  it('is refused before anything starts or is asked: the file, why, and the option', async () => {
+    for (const args of commands()) {
+      const r = await cli(args);
+      const e = r.errs[0] as CliError;
+      expect(e.message, args.join(' ')).toBe(
+        `${file} has no seal: it was made before backups were encrypted, or not by this program, and nothing shows that it is ` +
+          'as it was made. Nothing was restored. If you know where it comes from, run it again with --allow-unsealed.'
+      );
+      expect(e.localized('es')).toContain('no lleva sello');
+      expect(r.codes[0]).not.toBe(0);
+    }
+    expect(service.verificarRespaldo).not.toHaveBeenCalled();
+    expect(service.restaurarRespaldo).not.toHaveBeenCalled();
+  });
+
+  it('with the option it goes on, and the warning is on stderr before the restore starts', async () => {
+    let warned = '';
+    vi.mocked(service.restaurarRespaldo).mockImplementation(() => {
+      warned = vi.mocked(process.stderr.write).mock.calls.map((c) => String(c[0])).join('');
+      return Promise.reject(new Error('stop here'));
+    });
+    await cli(['restore', file, '--target', 'restored_db', '--yes', '--allow-unsealed']);
+    expect(warned).toContain('old.dump has no seal, so nothing shows that it is as it was made.');
+    expect(warned).toContain('This file was made before backups were sealed');
+    expect(service.restaurarRespaldo).toHaveBeenCalledWith(file, 'restored_db', { allowUnsealed: true });
+
+    vi.mocked(service.verificarRespaldo).mockRejectedValue(new Error('stop here'));
+    await cli(['verify', file, '--restore', '--allow-unsealed']);
+    expect(service.verificarRespaldo).toHaveBeenCalledWith(file, { allowUnsealed: true });
+  });
+
+  it('the plain verify restores nothing, so it does not take the option', async () => {
+    const r = await cli(['verify', file, '--allow-unsealed']);
+    expect((r.errs[0] as CliError).message).toBe('--allow-unsealed only goes with --restore: without it nothing is restored.');
+  });
+
+  it('neither command is for the agent: what the agent may run does not depend on an option', async () => {
+    const { program } = await cli(['verify', file, '--allow-unsealed']);
+    const leaf = (name: string) => program.commands[0].commands.find((c) => c.name() === name)!;
+    expect(riskOf(leaf('verify'))).toMatchObject({ risk: 'lectura', agent: false });
+    expect(riskOf(leaf('restore'))).toMatchObject({ agent: false });
+    expect(riskOf(leaf('list'))).toMatchObject({ agent: true });
   });
 });
 
@@ -547,12 +609,9 @@ describe('I8.6 · backup restore speaks by key', () => {
     expect((await cli([...RESTORE, '--yes'])).out).toContain('  The file does not say how its source sorted text: the new database sorts as C.UTF-8.\n');
   });
 
-  it('a file made before backups were sealed restores with a notice', async () => {
-    expect((await cli([...RESTORE, '--yes'])).err).toBe('');
+  it('the check it recommends for a file with no seal carries the option it needs', async () => {
     vi.mocked(service.restaurarRespaldo).mockResolvedValue({ ...RESTORED, sealed: false });
-    const r = await cli([...RESTORE, '--yes']);
-    expect(r.out).toContain('✔ restored into the database restored_db\n');
-    expect(r.err).toMatch(/^ {2}This file was made before backups were sealed/);
+    expect((await cli([...RESTORE, '--yes'])).out).toContain('mnemosine backup verify x.dump --allow-unsealed --restore\n');
   });
 
   it('says what it could not compare, on stderr', async () => {

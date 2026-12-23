@@ -863,7 +863,7 @@ export const EN = {
   'error.VALIDATION_ERROR.backup.nothing_restored':
     'pg_restore restored nothing: "{database}" was left without a single table, so it was dropped. {said, select, yes {What pg_restore said: {reason}. } other {}}If the file is the export of one tenant (.ndjson), `backup restore` does not read it: it is an export, not a backup, and its own manifest says so with `restaurable: false`.',
   'error.VALIDATION_ERROR.backup.restore_cut_short':
-    'pg_restore did not finish, so "{database}" held only a part of the backup and was dropped. How it ended: {reason}. The backup file was not touched: try again, and if it ends the same way use another backup.',
+    'pg_restore did not finish ({reason}), so "{database}" held only a part of the backup and was dropped. The backup file was not touched: try again, and if it ends the same way use another backup.',
   'error.VALIDATION_ERROR.backup.restore_not_whole':
     'The restore into "{database}" is not whole: {reason}. The database was kept only so that what came out can be copied: do not point the program at it. To try again, delete it or give another name.',
   /** What a restore that is not whole left out; also the detail of `backup verify --restore`. */
@@ -8361,6 +8361,10 @@ export const EN = {
   'platform.backup.verify.restored': 'restored into a throwaway database',
   /** The rehearsed restore failed. */
   'platform.backup.verify.not_restored': 'did NOT restore',
+  /** Before restoring a file with no seal that the person allowed. */
+  'platform.backup.restore.unsealed': '{file} has no seal, so nothing shows that it is as it was made.',
+  'platform.backup.verify.allow_unsealed_alone':
+    '--allow-unsealed only goes with --restore: without it nothing is restored.',
   /** An older manifest does not count what the backup holds, and the file does not list everything. */
   'platform.backup.restore.not_compared':
     'Neither the manifest nor the file says how many of these the backup holds, so they were not compared: {kinds}.',
@@ -8604,6 +8608,9 @@ export const EN = {
   'backup.sealed.unknown_format': '{file} was sealed by a newer version of the program. Open it with that version.',
   'backup.sealed.expected':
     'The manifest of {file} says it is sealed, and it is not: it is not the file that was made with that manifest, so it was not used.',
+  /** `backup restore` and `backup verify --restore` of a file with no seal, without --allow-unsealed. */
+  'backup.sealed.missing':
+    '{file} has no seal: it was made before backups were encrypted, or not by this program, and nothing shows that it is as it was made. Nothing was restored. If you know where it comes from, run it again with --allow-unsealed.',
   'backup.sealed.exists': '{file} already exists, and a file is never written over another.',
   'backup.sealed.not_a_backup':
     '{file} is an export of one firm, not a backup: it cannot be restored. To read it: `mnemosine backup decrypt {file} --output <path>`.',
@@ -15565,10 +15572,14 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.backup.verify.option.restore':
     'RESTORE it into a throwaway database and run the ledger checks (the only real proof)',
   'help.backup.verify.option.strict': 'exit 4 on warnings too',
+  'help.backup.verify.option.allow_unsealed':
+    'with --restore: restore a file that has no seal, made before backups were encrypted; only one you know the origin of',
   'help.backup.restore.description': 'Restore a backup into a NEW database; never over an existing one',
   'help.backup.restore.argument.file': 'backup file to restore',
   'help.backup.restore.option.target': 'name of the NEW database to create and restore into',
   'help.backup.restore.option.json': 'JSON output',
+  'help.backup.restore.option.allow_unsealed':
+    'restore a file that has no seal, made before backups were encrypted; only one you know the origin of',
   'help.status.description': 'Health snapshot: config, live provider probes, database and RLS (redacted, shareable)',
   'help.status.option.all': 'Probe every configured profile, not only the active failover chain',
   'help.status.option.tenant': 'Tenant (for the RLS-active check)',

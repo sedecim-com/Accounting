@@ -786,7 +786,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.backup.nothing_restored':
     'pg_restore no restauró nada: "{database}" quedó sin una sola tabla, así que se eliminó. {said, select, yes {Lo que dijo pg_restore: {reason}. } other {}}Si el archivo es una exportación por inquilino (.ndjson), `backup restore` no la lee: es una exportación, no un respaldo, y su propio manifiesto lo declara con `restaurable: false`.',
   'error.VALIDATION_ERROR.backup.restore_cut_short':
-    'pg_restore no terminó, así que "{database}" tenía sólo una parte del respaldo y se eliminó. Cómo terminó: {reason}. El archivo del respaldo no se tocó: vuelve a intentarlo, y si termina igual usa otro respaldo.',
+    'pg_restore no llegó al final ({reason}), así que "{database}" tenía sólo una parte del respaldo y se eliminó. El archivo del respaldo no se tocó: vuelve a intentarlo, y si termina igual usa otro respaldo.',
   'error.VALIDATION_ERROR.backup.restore_not_whole':
     'La restauración en "{database}" no quedó completa: {reason}. La base se conservó sólo para que se pueda copiar lo que sí salió: no apuntes el programa a ella. Para volver a intentarlo, bórrala o da otro nombre.',
   'platform.backup.restore.incomplete':
@@ -7689,6 +7689,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.backup.verify.repeat_with_restore': 'Un respaldo no probado no es un respaldo: repite con --restore.',
   'platform.backup.verify.restored': 'restauró en una base de usar y tirar',
   'platform.backup.verify.not_restored': 'NO restauró',
+  'platform.backup.restore.unsealed': '{file} no lleva sello, así que nada muestra que esté como se hizo.',
+  'platform.backup.verify.allow_unsealed_alone':
+    '--allow-unsealed sólo va con --restore: sin ella no se restaura nada.',
   'platform.backup.restore.not_compared':
     'Ni el manifiesto ni el archivo dicen cuántos de éstos lleva el respaldo, así que no se compararon: {kinds}.',
   'platform.backup.contents.tables': 'tablas',
@@ -7851,6 +7854,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'backup.sealed.unknown_format': '{file} lo cifró una versión más nueva del programa. Ábrelo con esa versión.',
   'backup.sealed.expected':
     'El manifiesto de {file} dice que está cifrado, y no lo está: no es el archivo que se hizo con ese manifiesto, así que no se usó.',
+  'backup.sealed.missing':
+    '{file} no lleva sello: se hizo antes de que los respaldos se cifraran, o no lo hizo este programa, y nada muestra que esté como se hizo. No se restauró nada. Si sabes de dónde viene, repítelo con --allow-unsealed.',
   'backup.sealed.exists': '{file} ya existe, y un archivo nunca se escribe sobre otro.',
   'backup.sealed.not_a_backup':
     '{file} es la exportación de un despacho, no un respaldo: no se puede restaurar. Para leerla: `mnemosine backup decrypt {file} --output <ruta>`.',
@@ -14328,10 +14333,14 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.backup.verify.option.restore':
     'lo RESTAURA en una base de datos desechable y corre las comprobaciones del mayor (la única prueba real)',
   'help.backup.verify.option.strict': 'sale con 4 también ante avisos',
+  'help.backup.verify.option.allow_unsealed':
+    'con --restore: restaura un archivo sin sello, hecho antes de que los respaldos se cifraran; sólo uno cuyo origen conozcas',
   'help.backup.restore.description': 'Restaura un respaldo en una base de datos NUEVA; nunca sobre una existente',
   'help.backup.restore.argument.file': 'archivo de respaldo que se restaura',
   'help.backup.restore.option.target': 'nombre de la base de datos NUEVA que se crea y en la que se restaura',
   'help.backup.restore.option.json': 'salida en JSON',
+  'help.backup.restore.option.allow_unsealed':
+    'restaura un archivo sin sello, hecho antes de que los respaldos se cifraran; sólo uno cuyo origen conozcas',
   'help.status.description':
     'Foto del estado: configuración, sondeo en vivo de los proveedores, base de datos y RLS (sin secretos, se puede compartir)',
   'help.status.option.all': 'Sondea todos los perfiles configurados, no sólo la cadena de failover activa',

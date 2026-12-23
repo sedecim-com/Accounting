@@ -16,7 +16,7 @@ import {
   type Contents,
   type Missing,
 } from './restore-outcome.js';
-import { SEALED_FILE_ALGORITHM, isSealed } from './sealed-file.js';
+import { SEALED_FILE_ALGORITHM, isSealed, unsealedRefusal } from './sealed-file.js';
 
 // ============================================================
 // RESPALDO Y RESTAURACIÓN (S3)
@@ -51,8 +51,9 @@ import { SEALED_FILE_ALGORITHM, isSealed } from './sealed-file.js';
 // The backup file is sealed with the operator's key, BACKUP_KEY_FILE
 // (MNE-001-653): sealed-file.ts documents the format, pg-archive.ts keeps
 // pg_dump and pg_restore on pipes. Without the key no backup is written, and
-// none that it sealed can be opened. A dump made before that still restores,
-// and the result says so with `sealed: false`.
+// none that it sealed can be opened. A dump made before that still restores
+// when the person says so (`--allow-unsealed`, decided by the owner on 22
+// December 2026), and the result says it with `sealed: false`.
 // ============================================================
 
 /**
@@ -426,9 +427,21 @@ function readManifest(file: string): Partial<Manifiesto> | null {
   }
 }
 
-/** Opens a backup for pg_restore, held to what its manifest says of it. The caller closes it. */
-async function openArchive(file: string): Promise<PgArchive> {
-  return PgArchive.open(file, readManifest(file)?.encryption !== undefined);
+export interface RestoreOptions {
+  /** The person knows where a file with no seal comes from, and wants it restored. */
+  allowUnsealed?: boolean;
+}
+
+/**
+ * Opens a backup for pg_restore, held to what its manifest says of it. The
+ * caller closes it. A file with no seal is refused here, before a database
+ * exists, unless the person allowed it; one in the place of a sealed one, always.
+ */
+async function openArchive(file: string, { allowUnsealed = false }: RestoreOptions): Promise<PgArchive> {
+  const archive = await PgArchive.open(file, readManifest(file)?.encryption !== undefined);
+  if (archive.sealed || allowUnsealed) return archive;
+  await archive.close();
+  throw unsealedRefusal(file);
 }
 
 export async function listarRespaldos(directorio: string): Promise<Respaldo[]> {
@@ -579,12 +592,12 @@ export interface ResultadoVerificacion {
  * Se restaura en una base efímera con nombre propio y se destruye siempre —
  * también si algo revienta a mitad. Nunca toca la base de origen.
  */
-export async function verificarRespaldo(archivo: string): Promise<ResultadoVerificacion> {
+export async function verificarRespaldo(archivo: string, options: RestoreOptions = {}): Promise<ResultadoVerificacion> {
   if (!fs.existsSync(archivo)) {
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.backup.not_found', params: { file: archivo } });
   }
   // It does not open without its key, or altered: that is said before a database exists.
-  const archive = await openArchive(archivo);
+  const archive = await openArchive(archivo, options);
   try {
     return await verifyArchive(archive);
   } finally {
@@ -785,7 +798,8 @@ export function restoreNextSteps(database: string, role: string, bootstrap: bool
  */
 export async function restaurarRespaldo(
   archivo: string,
-  destino: string
+  destino: string,
+  options: RestoreOptions = {}
 ): Promise<ResultadoRestauracion> {
   if (!fs.existsSync(archivo)) {
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.backup.not_found', params: { file: archivo } });
@@ -793,7 +807,7 @@ export async function restaurarRespaldo(
   if (!/^[a-z_][a-z0-9_]*$/.test(destino)) {
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.backup.database_name_invalid', params: { database: destino } });
   }
-  const archive = await openArchive(archivo);
+  const archive = await openArchive(archivo, options);
   try {
     return await restoreArchive(archive, destino);
   } finally {

@@ -169,10 +169,10 @@ describe('a restore that stopped half-way is a failure', () => {
     const plain = path.join(dir, 'cut.dump');
     const content = await contentOfSealed(backup, mine.file);
     fs.writeFileSync(plain, content.subarray(0, content.byteLength - 20));
-    const r = await verificarRespaldo(plain);
+    const r = await verificarRespaldo(plain, { allowUnsealed: true });
     expect(r.restauro).toBe(false);
     expect(r.detalle).toContain('could not read from input file');
-    await expect(restaurarRespaldo(plain, TARGET)).rejects.toThrow(/did not finish.*could not read from input file/s);
+    await expect(restaurarRespaldo(plain, TARGET, { allowUnsealed: true })).rejects.toThrow(/did not finish.*could not read from input file/s);
     expect(await exists(TARGET)).toBe(false);
   }, 60_000);
 });

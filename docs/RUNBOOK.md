@@ -31,7 +31,7 @@
   - Llegó al final, pero con errores o con menos tablas, políticas de aislamiento, llaves primarias y foráneas, restricciones CHECK o disparadores de los que lleva el respaldo: el error dice qué falta y la base nueva se conserva, sólo para copiar lo que sí salió. No apuntes el programa a ella.
 - El manifiesto dice cuántos objetos lleva el respaldo (`contents`). Uno anterior no lo dice: se compara con lo que el propio archivo lista, y la salida nombra lo que no se pudo comparar.
 - Con el rol de respaldos de la guía es normal un aviso de `pg_restore` sobre una extensión que instaló el administrador (`pg_stat_statements`, por ejemplo). No es una falla.
-- Un respaldo hecho antes de que se cifraran se restaura igual, con un aviso. `backup list` dice en la columna `encryption` cuál es cuál.
+- Un respaldo hecho antes de que se cifraran no lleva sello, y nada muestra que esté como se hizo: `backup restore` y `backup verify --restore` lo rechazan, y se restaura con `--allow-unsealed`, con un aviso antes de empezar. Úsalo sólo con un archivo cuyo origen conozcas. `backup list` dice en la columna `encryption` cuál es cuál.
 
 ### La llave de los respaldos
 
