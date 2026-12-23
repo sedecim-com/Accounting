@@ -2,6 +2,7 @@ import Decimal from 'decimal.js';
 import { query } from '../../../database/connection.js';
 import { SuaMismatchError, ValidationError, textIn, type ErrorMessageKey } from '../../../utils/errors.js';
 import { splitByContributionMonth } from '../tax-engine/tax-tables.js';
+import { CERTIFIED_LEAVE_DETAIL, imssShareInMonth, type CertifiedLeaveDetail } from './disability-leave.js';
 
 // ============================================================
 // THE MONTH'S QUOTA RECONCILIATION SHEET (MNE-001-929, #92)
@@ -180,6 +181,7 @@ export async function generateSuaFile(
     imss_employer: string | null;
     infonavit_withheld: string | null;
     infonavit_employer: string | null;
+    certified_leave: CertifiedLeaveDetail | null;
     period_start: string | null;
     period_end: string | null;
   }>(
@@ -212,13 +214,13 @@ export async function generateSuaFile(
        e.last_name, e.second_last_name, e.first_name,
        e.sbc,
        m.imss_employee::text, m.imss_employer::text,
-       m.infonavit_withheld::text, m.infonavit_employer::text,
+       m.infonavit_withheld::text, m.infonavit_employer::text, m.certified_leave,
        m.period_start, m.period_end
      FROM employees e
      LEFT JOIN (
        SELECT p.employee_id,
               p.imss_employee, p.imss_employer,
-              p.infonavit_withheld, p.infonavit_employer,
+              p.infonavit_withheld, p.infonavit_employer, p.calculation_details -> $5::text AS certified_leave,
               pp.period_start::text AS period_start, pp.period_end::text AS period_end
          FROM paychecks p
          JOIN pay_runs pr ON pr.id = p.pay_run_id
@@ -227,7 +229,7 @@ export async function generateSuaFile(
           AND pp.period_start <= $4 AND pp.period_end >= $3
      ) m ON m.employee_id = e.id
      WHERE e.tenant_id = $1 AND e.entity_id = $2 AND e.country_code = 'MX'`,
-    [tenantId, entityId, periodStart, periodEnd]
+    [tenantId, entityId, periodStart, periodEnd, CERTIFIED_LEAVE_DETAIL]
   );
 
   const records: string[] = [];
@@ -235,7 +237,10 @@ export async function generateSuaFile(
   // The days of a period are counted once per worker, whatever the number of
   // payslips the period has (MNE-001-658): the fortnight and a year-end bonus
   // paid in its own run are the same fifteen contribution days.
-  const countedPeriods = new Set<string>();
+  // A day of a leave the IMSS certified is quoted only in retirement (LSS art.
+  // 31 fr. IV) and is not counted, whichever payslip of the period states it (MNE-001-1258).
+  const countedPeriods = new Map<string, number>();
+  const sheetMonth = periodStart.slice(0, 7);
   for (const r of result.rows) {
     let e = byEmployee.get(r.employee_id);
     if (!e) {
@@ -266,12 +271,16 @@ export async function generateSuaFile(
     // below compares these totals with `equals`.
     const add = (acc: number, amount: string | null) => share(amount).amount.plus(acc).toNumber();
     const period = `${r.employee_id}|${r.period_start}|${r.period_end}`;
-    if (!countedPeriods.has(period)) {
-      countedPeriods.add(period);
-      e.days_worked += share(r.imss_employer).days;
+    const quoted = r.certified_leave?.months.find((m) => m.month === sheetMonth)?.days ?? share(r.imss_employer).days;
+    const counted = countedPeriods.get(period);
+    if (counted === undefined || quoted < counted) {
+      countedPeriods.set(period, quoted);
+      e.days_worked += quoted - (counted ?? 0);
     }
-    e.imss_employer_amount = add(e.imss_employer_amount, r.imss_employer);
-    e.imss_employee_amount = add(e.imss_employee_amount, r.imss_employee);
+    const addImss = (acc: number, side: 'employee' | 'employer', amount: string | null) =>
+      (imssShareInMonth(r.certified_leave, side, amount, sheetMonth) ?? share(amount).amount).plus(acc).toNumber();
+    e.imss_employer_amount = addImss(e.imss_employer_amount, 'employer', r.imss_employer);
+    e.imss_employee_amount = addImss(e.imss_employee_amount, 'employee', r.imss_employee);
     e.infonavit_employer_amount = add(e.infonavit_employer_amount, r.infonavit_employer);
     e.infonavit_employee_amount = add(e.infonavit_employee_amount, r.infonavit_withheld);
   }

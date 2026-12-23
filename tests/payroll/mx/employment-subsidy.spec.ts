@@ -288,12 +288,14 @@ describe('the subsidy of a later paycheck of the same period', () => {
       rows: [{
         paychecks: 1, taxable: '1500.00', subsidy: '264.30',
         imss_employee: '35.63', imss_employer: '400.10', infonavit_employer: '75.00', infonavit_credit: '600.00',
-        contribution_base: '1500.00',
+        contribution_base: '1500.00', certified_leave_dates: ['2026-10-20'],
       }],
     });
     const r = await otherPaychecksInPeriod({
       tenantId: 't', employeeId: 'emp', payRunId: 'run', payPeriodId: 'per', payDate: '2026-10-30',
     });
+    // MNE-001-1258: and the days of a leave the IMSS certified that their lines state.
+    expect(r.certifiedLeaveDates).toEqual(['2026-10-20']);
     expect([r.paychecks, r.taxableIsr.toFixed(2), r.subsidy.toFixed(2)]).toEqual([1, '1500.00', '264.30']);
     // MNE-001-658: the same read brings what those paychecks charged of IMSS and INFONAVIT.
     expect([r.imssEmployee, r.imssEmployer, r.infonavitEmployer, r.infonavitCredit, r.contributionBase].map((d) => d.toFixed(2)))
@@ -306,7 +308,7 @@ describe('the subsidy of a later paycheck of the same period', () => {
     expect(sql).toMatch(/pr\.status IN \('calculated', 'approved', 'paid'\)/);
     expect(args).toEqual([
       't', 'emp', 'per', 'run', 'imss_worker_quota_absorbed', '2026-10-30',
-      'minimum_wage_isr_exemption', 'not_withheld', 'subsidy_credited_from_paychecks_not_withheld',
+      'minimum_wage_isr_exemption', 'not_withheld', 'subsidy_credited_from_paychecks_not_withheld', 'imss_certified_leave',
     ]);
   });
 

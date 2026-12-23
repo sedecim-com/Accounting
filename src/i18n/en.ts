@@ -2052,13 +2052,50 @@ export const EN = {
     'the line of type {type} carries the key 019, and its type does not say whether its hours are double or ' +
     'triple (TipoHoras); send it as `overtime` or `overtime_triple`',
   'payroll.cfdi.line.node_not_written':
-    'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key}, which ' +
-    'needs the node {node}, and this receipt does not write it yet',
+    'the perception of type {type} carries the key {key}, which needs the node {node}, and this receipt does not ' +
+    'write it yet',
   // The refusal of a run whose earning line sends `days` that are not whole days of the period. `max` is its calendar days.
   'error.VALIDATION_ERROR.payroll.earning_days_invalid':
     'The line of type {type} sends days = {value}: the days on which its hours were worked are a whole number from 1 ' +
     'to {max}, the calendar days of the pay period. No paycheck was written.',
   // ---- end of MNE-001-931 ----
+  // ---- MNE-001-1258 · a disability leave stated on its line (issue #1340) ----
+  // `kind` is `perception` or `deduction`, `key` 014 or 006, `sent` whether the datum came at all; field names,
+  // keys and catalogue names are literals. `refused` is a list of the payroll.leave.* items below.
+  'error.VALIDATION_ERROR.payroll.disability_leave_refused':
+    'Employee {employee}: the disability leave of the pay run cannot be recorded. Refused: {refused}. No paycheck was written.',
+  'payroll.leave.days':
+    'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key} and needs ' +
+    '`days`, the whole calendar days of the leave in the pay period{sent, select, yes { (it says {value})} other {}}',
+  'payroll.leave.type':
+    'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key} and needs ' +
+    '`disability_type`, a key of c_TipoIncapacidad: "01" work risk, "02" illness, "03" maternity or "04" the licence ' +
+    'for the care of a child with cancer{sent, select, yes { (it says {value})} other {}}',
+  'payroll.leave.from':
+    'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key} and needs ' +
+    '`disability_from`, the first day of the leave in the pay period, as YYYY-MM-DD{sent, select, yes { (it says {value})} other {}}',
+  'payroll.leave.certified':
+    'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key} and needs ' +
+    '`disability_imss_certified`: true if the IMSS issued the certificate, false if it did not',
+  'payroll.leave.amount':
+    'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key} and needs an ' +
+    'amount above zero (it says {value})',
+  'payroll.leave.outside_period':
+    'the leave of the {kind, select, deduction {deduction} other {perception}} of type {type} goes from {from} to {to}, ' +
+    'and the pay period from {start} to {end}: send only its days in the period',
+  'payroll.leave.overlap':
+    'the leave from {from} to {to} shares days with the one from {other_from} to {other_to}',
+  'payroll.leave.wrong_line':
+    'the {kind, select, deduction {deduction} other {perception}} of type {type} states a leave, which goes only with ' +
+    '`cfdi_clave_sat` "014" on an earning (the employer pays it) or "006" on a deduction of the worker (the employer discounts it)',
+  'payroll.leave.two_keys':
+    'one paycheck carries a leave the employer pays (014) and one it discounts (006), which the SAT asks for on two ' +
+    'receipts: send one of them in another run of the period, of type off_cycle',
+  'payroll.cfdi.line.leave_not_recorded':
+    'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key}, which needs ' +
+    'the node Incapacidades, and its line does not state the leave; calculate the run again with `days`, ' +
+    '`disability_type`, `disability_from` and `disability_imss_certified` on that line',
+  // ---- end of MNE-001-1258 ----
   // ---- MNE-001-1052 · the run refuses a worker with the registration and no SBC (issue #92) ----
   // `missing` is a list of MNE-001-1029's `payroll.cfdi.party.employee_sbc`, so the run and the payroll CFDI name it alike.
   'error.VALIDATION_ERROR.payroll.imss_base_missing':
@@ -15804,6 +15841,23 @@ With --all-entities a skipped or busy entity is not a failure.`,
     '{parameter}: on the pay date {pay_date} the value in force is still {value}, which rules since {since}. ' +
     'Its new value was due from {due} and is not loaded, so the run is calculated with {value}; no amount ' +
     'was changed. Load the new value from its DOF publication and calculate the run again.',
+  // What the run says of a disability leave (MNE-001-1258): `from`, `to` and `days` are the days it speaks of.
+  'payrun.calculate.leave_not_certified':
+    'Employee {employee}: the IMSS did not certify the leave of {days, plural, one {# day} other {# days}} from {from} to {to}, ' +
+    'so the IMSS quotas are charged on those days: LSS art. 31 fr. IV excuses only a leave the IMSS issued. If it did ' +
+    'issue it, send `disability_imss_certified` as true and calculate the run again.',
+  'payrun.calculate.leave_child_care_licence':
+    'Employee {employee}: the licence for the care of a child with cancer (type 04), {days, plural, one {# day} other {# days}} ' +
+    'from {from} to {to}, keeps those days in the IMSS quotas: the law does not say whether LSS art. 31 fr. IV, which ' +
+    'excuses the days of a disability leave, reaches the licence of art. 140 Bis. Ask the IMSS before paying them.',
+  'payrun.calculate.leave_discount_in_isr_base':
+    'Employee {employee}: the {amount} discounted for the leave from {from} to {to} came off the net pay and not off the ' +
+    'ISR base, which is the wages sent: LISR art. 96 does not name this discount among what lowers the base. If the ' +
+    'worker did not earn those wages, ask your accountant before approving the run.',
+  'payrun.calculate.leave_already_charged':
+    'Employee {employee}: another run of the period had already charged the IMSS quotas of {days, plural, one {# day} other {# days}} ' +
+    'of leave ({from} to {to}). It charged {charged_employee} to the worker and {charged_employer} to the employer, and ' +
+    'the period owes {due_employee} and {due_employer}. Calculate that run again if it is not approved; if it is, the difference is still to be returned.',
   'payroll.parameter.minimum_wage_general': 'General minimum wage',
   'payroll.parameter.minimum_wage_border': 'Minimum wage of the northern border free zone',
   'payroll.parameter.uma_daily': 'Daily UMA',
