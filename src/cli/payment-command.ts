@@ -38,6 +38,7 @@ import {
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
 import { conLlave, mirarLlave, hashDeCarga, cargaDelOperador } from '../services/idempotency/idempotency-store.js';
 import { todayFor } from '../services/policy/today.js';
+import { terminalText } from '../utils/printable-text.js';
 import { getVendorPayment, type VendorPaymentDetail } from '../services/payments/vendor-payment-detail.js';
 import { completePaymentTrace } from '../services/payments/payment-trace-service.js';
 import { listedTraceFields, warnUntracedPayment, writeTraceCompletion } from './trace-completion-output.js';
@@ -1021,8 +1022,8 @@ function printVendorPayment(vp: VendorPaymentDetail, p: Palette): void {
     [t('ap.payment.show.reversed'), vp.reversed_on],
   ];
   const width = Math.max(...facts.map(([label]) => label.length)) + 2;
-  out.write(`\n${p.bold(vp.payment_number)} ${p.dim(vp.status)}  ${vp.vendor_name ?? ''}\n`);
-  for (const [label, value] of facts) if (value) out.write(`  ${p.dim(label.padEnd(width))}${value}\n`);
+  out.write(`\n${p.bold(vp.payment_number)} ${p.dim(vp.status)}  ${terminalText(vp.vendor_name ?? '')}\n`);
+  for (const [label, value] of facts) if (value) out.write(`  ${p.dim(label.padEnd(width))}${terminalText(value)}\n`);
 
   out.write(`\n${p.bold(t('ap.payment.show.applications'))} ${p.dim(`(${vp.applications.length})`)}\n`);
   if (vp.applications.length > 0) {
