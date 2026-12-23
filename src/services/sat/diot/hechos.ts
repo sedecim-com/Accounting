@@ -195,6 +195,11 @@ export interface HechoPagado {
   /** El IVA retenido a este tercero en el tramo, en moneda funcional. */
   ivaRetenido: string;
   /**
+   * MNE-001-909 · Of `ivaRetenido`, what the month's payments took to the parked role's account (migration
+   * 408): the DIOT credits it after its remittance. '0.0000' for a payment the ledger credited whole.
+   */
+  withheldParked: string;
+  /**
    * MNE-001-906 · The IVA of the month's share that is not creditable, in the
    * functional currency: the bill's entry took it to the non-deductible expense,
    * whole or, for a split meal (MNE-001-908), but for the share it parked.
@@ -237,6 +242,8 @@ interface FilaGasto {
   /** MNE-001-754 · Under payment_month: the two cumulatives as the ledger moved them (`stoodOn`). */
   ledger_hasta_fin?: string;
   ledger_hasta_inicio?: string;
+  /** MNE-001-909 · What the applications of the month that count at its end took to the parked role's account. */
+  withheld_parked?: string;
   /** MNE-001-754 · Applied in the month and undone after it, and the first day of that undo. */
   undone_later?: string;
   first_undone_on?: string | null;
@@ -282,7 +289,7 @@ const q = (d: Decimal): string => {
 /**
  * MNE-001-909 · Narrows a reading to the bills whose CFDI withheld IVA: the IVA
  * workpaper's look at an earlier month, for what that month withheld (LIVA art.
- * 5o. fr. IV). The DIOT never asks for it.
+ * 5o. fr. IV). The DIOT asks for it through that same look.
  */
 const WITHHELD_ONLY = `AND EXISTS (SELECT 1 FROM xml_documents x
                      WHERE x.cfdi_uuid = b.cfdi_uuid AND x.entity_id = b.entity_id AND x.total_iva_retenido > 0)`;
@@ -449,6 +456,8 @@ async function gastosPagadosEnElMes(
             to_char(MIN(cd.credited_on) FILTER (WHERE ${undoneInMonth(true)}), 'YYYY-MM-DD') AS counted_since,
             ${ledgerAtEnd}::text AS ledger_hasta_fin,
             ${ledgerAtStart}::text AS ledger_hasta_inicio,
+            COALESCE(SUM(pa.withheld_vat_parked) FILTER (
+              WHERE cd.credited_on >= $2::date AND ${countsOn('$3::date', '$4::boolean')}), 0)::text AS withheld_parked,
             ${sumWhere(undoneLater)}::text AS undone_later,
             to_char(MIN(cd.undone_on) FILTER (WHERE ${undoneLater}), 'YYYY-MM-DD') AS first_undone_on
        FROM bills b
@@ -804,6 +813,7 @@ export async function hechosDelMes(
     ivaCabecera: g.tax_amount,
     ivaPagado,
     ivaRetenido: porcionDelDocumento(retenciones.get(g.id) ?? '0', porcion),
+    withheldParked: q(new Decimal(event === 'payment' ? g.withheld_parked ?? '0' : '0')),
     nonCreditableVat,
     // Under payment_month the papers take nothing out, so nothing undone is traced.
     undoneInMonth: q(new Decimal(amend ? '0' : g.undone_in_month ?? '0')),

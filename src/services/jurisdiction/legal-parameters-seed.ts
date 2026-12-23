@@ -17,7 +17,7 @@ import type { JurisdictionCode } from './jurisdiction.js';
 // It was born with six rows; the LFT minimums (T6 · #93) and the five rows of
 // the 2026 employment subsidy (#298) and the two of its excess over the ISR
 // (#600) have joined since, each with its source, and the PTU's 10 %
-// (MNE-001-854), which migration 353 also loads.
+// (MNE-001-854), which migration 353 also loads, and the rates of LISR arts. 34 and 35.
 // The rule below still holds: a row enters when its figure is verified.
 //
 // El grueso de la ley lo carga J0.4 —UMA de cada año, tarifas del art. 96,
@@ -89,6 +89,83 @@ const LIVA_PDF = 'https://www.diputados.gob.mx/LeyesBiblio/pdf/LIVA.pdf';
 const LFT_PDF = 'https://www.diputados.gob.mx/LeyesBiblio/pdf/LFT.pdf';
 const SUBSIDY_DECREE_2024 = 'https://dof.gob.mx/nota_detalle.php?codigo=5725287&fecha=01/05/2024';
 const SUBSIDY_DECREE_2026 = 'https://dof.gob.mx/nota_detalle.php?codigo=5777649&fecha=31/12/2025';
+
+/**
+ * LISR arts. 34 and 35: the maximum rates the six seeded classes do not use
+ * (MNE-001-1231). Last segment of the key, first day the rate was in force,
+ * rate, and the fraction as the law in force words it. Migration 412 says where
+ * each was read and loads these same rows; a unit test holds the two together.
+ */
+const LISR_INVESTMENT_RATES: ReadonlyArray<readonly [name: string, effectiveFrom: string, value: string, sourceNote: string]> = [
+  ['historic_buildings', '2014-01-01', '0.1000',
+    'LISR art. 34, fr. I, a): «10% para inmuebles declarados como monumentos arqueológicos, artísticos, históricos o patrimoniales, conforme a la Ley Federal sobre Monumentos y Zonas Arqueológicos, Artísticos e Históricos, que cuenten con el certificado de restauración expedido por el Instituto Nacional de Antropología e Historia o el Instituto Nacional de Bellas Artes.»'],
+  ['train_fuel_pumps', '2014-01-01', '0.0300',
+    'LISR art. 34, fr. II, a): «3% para bombas de suministro de combustible a trenes.»'],
+  ['railway_tracks', '2014-01-01', '0.0500',
+    'LISR art. 34, fr. II, b): «5% para vías férreas.»'],
+  ['rolling_stock', '2014-01-01', '0.0600',
+    'LISR art. 34, fr. II, c): «6% para carros de ferrocarril, locomotoras, armones y autoarmones.»'],
+  ['track_machinery', '2014-01-01', '0.0700',
+    'LISR art. 34, fr. II, d): «7% para maquinaria niveladora de vías, desclavadoras, esmeriles para vías, gatos de motor para levantar la vía, removedora, insertadora y taladradora de durmientes.»'],
+  ['railway_signalling', '2014-01-01', '0.1000',
+    'LISR art. 34, fr. II, e): «10% para el equipo de comunicación, señalización y telemando.»'],
+  ['vessels', '2014-01-01', '0.0600',
+    'LISR art. 34, fr. IV: «6% para embarcaciones.»'],
+  ['crop_dusting_aircraft', '2014-01-01', '0.2500',
+    'LISR art. 34, fr. V, a): «25% para los dedicados a la aerofumigación agrícola.» (fr. V, aircraft.)'],
+  ['aircraft', '2014-01-01', '0.1000',
+    'LISR art. 34, fr. V, b): «10% para los demás.» (fr. V, aircraft.)'],
+  ['livestock_and_plants', '2014-01-01', '1.0000',
+    'LISR art. 34, fr. IX: «100% para semovientes y vegetales.»'],
+  ['telephone_towers_and_cables', '2014-01-01', '0.0500',
+    'LISR art. 34, fr. X, a): «5% para torres de transmisión y cables, excepto los de fibra óptica.»'],
+  ['telephone_radio_systems', '2014-01-01', '0.0800',
+    'LISR art. 34, fr. X, b): «8% para sistemas de radio, incluyendo equipo de transmisión y manejo que utiliza el espectro radioeléctrico, tales como el de radiotransmisión de microonda digital o analógica, torres de microondas y guías de onda.»'],
+  ['telephone_transmission', '2014-01-01', '0.1000',
+    'LISR art. 34, fr. X, c): «10% para equipo utilizado en la transmisión, tales como circuitos de la planta interna que no forman parte de la conmutación y cuyas funciones se enfocan hacia las troncales que llegan a la central telefónica, incluye multiplexores, equipos concentradores y ruteadores.»'],
+  ['telephone_switching', '2014-01-01', '0.2500',
+    'LISR art. 34, fr. X, d): «25% para equipo de la central telefónica destinado a la conmutación de llamadas de tecnología distinta a la electromecánica.»'],
+  ['telephone_other', '2014-01-01', '0.1000',
+    'LISR art. 34, fr. X, e): «10% para los demás.» (fr. X, telephone communications.)'],
+  ['satellite_space_segment', '2014-01-01', '0.0800',
+    'LISR art. 34, fr. XI, a): «8% para el segmento satelital en el espacio, incluyendo el cuerpo principal del satélite, los transpondedores, las antenas para la transmisión y recepción de comunicaciones digitales y análogas, y el equipo de monitoreo en el satélite.»'],
+  ['satellite_ground_equipment', '2014-01-01', '0.1000',
+    'LISR art. 34, fr. XI, b): «10% para el equipo satelital en tierra, incluyendo las antenas para la transmisión y recepción de comunicaciones digitales y análogas y el equipo para el monitoreo del satélite.»'],
+  ['accessibility_adaptations', '2014-01-01', '1.0000',
+    'LISR art. 34, fr. XII: «100% para adaptaciones que se realicen a instalaciones que impliquen adiciones o mejoras al activo fijo, siempre que dichas adaptaciones tengan como finalidad facilitar a las personas con discapacidad a que se refiere el artículo 186 de esta Ley, el acceso y uso de las instalaciones del contribuyente.»'],
+  ['renewable_energy', '2014-01-01', '1.0000',
+    'LISR art. 34, fr. XIII: «100% para maquinaria y equipo para la generación de energía proveniente de fuentes renovables o de sistemas de cogeneración de electricidad eficiente.» Only while the equipment stays in operation at least 5 years after the year of the deduction (third paragraph).'],
+  ['bicycles_and_electric_motorcycles', '2017-01-01', '0.2500',
+    'LISR art. 34, fr. XIV: «25% para bicicletas convencionales, bicicletas y motocicletas cuya propulsión sea a través de baterías eléctricas recargables.» Added by the decree of DOF 30-11-2016, in force on 1 January 2017.'],
+  ['real_estate_usufruct', '2022-01-01', '0.0500',
+    'LISR art. 34, fr. XV: «5% para el derecho de usufructo constituido sobre un bien inmueble.» Added by the decree of DOF 12-11-2021, in force on 1 January 2022.'],
+  ['machinery_electricity_and_milling', '2014-01-01', '0.0500',
+    'LISR art. 35, fr. I: «5% en la generación, conducción, transformación y distribución de electricidad; en la molienda de granos; en la producción de azúcar y sus derivados; en la fabricación de aceites comestibles; en el transporte marítimo, fluvial y lacustre.»'],
+  ['machinery_primary_metal_and_tobacco', '2014-01-01', '0.0600',
+    'LISR art. 35, fr. II: «6% en la producción de metal obtenido en primer proceso; en la fabricación de productos de tabaco y derivados del carbón natural.»'],
+  ['machinery_paper', '2014-01-01', '0.0700',
+    'LISR art. 35, fr. III: «7% en la fabricación de pulpa, papel y productos similares.» Reworded by the decree of DOF 30-11-2016 (it dropped oil and gas); the rate is the one of 2014.'],
+  ['machinery_metal_products_and_food', '2014-01-01', '0.0800',
+    'LISR art. 35, fr. IV: «8% en la fabricación de vehículos de motor y sus partes; en la construcción de ferrocarriles y navíos; en la fabricación de productos de metal, de maquinaria y de instrumentos profesionales y científicos; en la elaboración de productos alimenticios y de bebidas, excepto granos, azúcar, aceites comestibles y derivados.»'],
+  ['machinery_leather_and_chemicals', '2014-01-01', '0.0900',
+    'LISR art. 35, fr. V: «9% en el curtido de piel y la fabricación de artículos de piel; en la elaboración de productos químicos, petroquímicos y farmacobiológicos; en la fabricación de productos de caucho y de plástico; en la impresión y publicación gráfica.»'],
+  ['machinery_electric_transport_and_oil', '2014-01-01', '0.1000',
+    'LISR art. 35, fr. VI: «10% en el transporte eléctrico; en infraestructura fija para el transporte, almacenamiento y procesamiento de hidrocarburos, en plataformas y embarcaciones de perforación de pozos, y embarcaciones de procesamiento y almacenamiento de hidrocarburos.» The hydrocarbon part was added by the decree of DOF 30-11-2016, in force on 1 January 2017; the rate is the one of 2014.'],
+  ['machinery_textiles', '2014-01-01', '0.1100',
+    'LISR art. 35, fr. VII: «11% en la fabricación, acabado, teñido y estampado de productos textiles, así como de prendas para el vestido.»'],
+  ['machinery_mining_and_road_transport', '2014-01-01', '0.1200',
+    'LISR art. 35, fr. VIII: «12% en la industria minera; en la construcción de aeronaves y en el transporte terrestre de carga y pasajeros. Lo dispuesto en esta fracción no será aplicable a la maquinaria y equipo señalada en la fracción II de este artículo.»'],
+  ['machinery_air_transport_and_broadcasting', '2014-01-01', '0.1600',
+    'LISR art. 35, fr. IX: «16% en el transporte aéreo; en la transmisión de los servicios de comunicación proporcionados por telégrafos y por las estaciones de radio y televisión.»'],
+  ['machinery_restaurants', '2014-01-01', '0.2000',
+    'LISR art. 35, fr. X: «20% en restaurantes.»'],
+  ['machinery_construction_and_farming', '2014-01-01', '0.2500',
+    'LISR art. 35, fr. XI: «25% en la industria de la construcción; en actividades de agricultura, ganadería, silvicultura y pesca.»'],
+  ['machinery_research', '2014-01-01', '0.3500',
+    'LISR art. 35, fr. XII: «35% para los destinados directamente a la investigación de nuevos productos o desarrollo de tecnología en el país.»'],
+  ['machinery_computer_components', '2014-01-01', '0.5000',
+    'LISR art. 35, fr. XIII: «50% en la manufactura, ensamble y transformación de componentes magnéticos para discos duros y tarjetas electrónicas para la industria de la computación.»'],
+];
 
 /**
  * Lo que se siembra, y sólo lo que se pudo fundamentar.
@@ -231,6 +308,17 @@ export const LEGAL_PARAMETERS_SEED: readonly LegalParameterSeedRow[] = [
       'engine, «sólo serán deducibles hasta por un monto de $250,000.00». In force on 1 January 2017. ' +
       'Unchanged in the text in force (last reform DOF 13-11-2026).',
   },
+
+  // ── LISR arts. 34 and 35: the maximum rates `asset category create` gives a class (MNE-001-1231, 412) ──
+  ...LISR_INVESTMENT_RATES.map(([name, effectiveFrom, value, sourceNote]): LegalParameterSeedRow => ({
+    jurisdiction: 'MX',
+    key: `income_tax.depreciation_max_rate.${name}`,
+    effectiveFrom,
+    value,
+    unit: 'rate',
+    sourceUrl: LISR_PDF,
+    sourceNote,
+  })),
 
   // ── UMA: la fila que justifica el tramo entero ─────────────────────────
   {
@@ -389,6 +477,27 @@ export const LEGAL_PARAMETERS_SEED: readonly LegalParameterSeedRow[] = [
   // 03-02-2009), in force the day after its publication. A row dated 2020
   // would say a new figure began then, and the Sixth says the opposite.
   // Migration 353 loads this same row; a unit test holds the two together.
+  // The Fourth's (DOF 26-12-1996, MNE-001-1050) is the same 10 % from 1997 to the
+  // Fifth, which abrogates it: migration 413 loads that row, held by the same test.
+  {
+    jurisdiction: 'MX',
+    key: 'ptu.rate',
+    effectiveFrom: '1997-01-01',
+    value: '0.1000',
+    unit: 'rate',
+    sourceUrl: 'https://dof.gob.mx/nota_detalle.php?codigo=4907063&fecha=26/12/1996',
+    sourceNote:
+      'LFT art. 117: the workers share in the profits by the percentage the Comisión Nacional ' +
+      'sets. Resolution of the Fourth Comisión Nacional para la Participación de los Trabajadores ' +
+      'en las Utilidades de las Empresas, signed 10-12-1996, DOF 26-12-1996 (second publication), ' +
+      'first resolution: «Los trabajadores participarán en un diez por ciento de las utilidades de ' +
+      'las empresas en las que presten sus servicios», and the second takes as profit «la renta ' +
+      'gravable, determinada según lo dispuesto en la Ley del Impuesto sobre la Renta». In force ' +
+      '«el día 1 de enero de 1997» (its first transitory article), until the Fifth (DOF ' +
+      '03-02-2009, https://dof.gob.mx/nota_detalle.php?codigo=5079190&fecha=03/02/2009), whose ' +
+      'second transitory article abrogates it and which has its own row from 04-02-2009. Both ' +
+      'texts read on dof.gob.mx on 2026-12-22.',
+  },
   {
     jurisdiction: 'MX',
     key: 'ptu.rate',
@@ -430,6 +539,35 @@ export const LEGAL_PARAMETERS_SEED: readonly LegalParameterSeedRow[] = [
     sourceNote:
       'Minimum wage of the Zona Libre de la Frontera Norte 2026: $440.87 a day (a 5 % increase), ' +
       'same CONASAMI resolution published in the DOF on 09-12-2025, in force since 1 January 2026.',
+  },
+  // 2027: migration 407 loads these two rows word for word (MNE-001-637).
+  {
+    jurisdiction: 'MX',
+    key: 'minimum_wage.daily_general',
+    effectiveFrom: '2027-01-01',
+    value: '348.1200',
+    unit: 'MXN',
+    sourceUrl: 'https://dof.gob.mx/nota_detalle.php?codigo=5808309&fecha=21/12/2026',
+    sourceNote:
+      'General minimum wage 2027: $348.12 a day in the Zona del Salario Mínimo General, set by the ' +
+      'resolution of the Consejo de Representantes of CONASAMI dated 07-12-2026, DOF 21-12-2026, in ' +
+      'force from 1 January 2027. Third resolutive: «En 10.5% en la Zona del Salario Mínimo General ' +
+      '(ZSMG), con lo que será de 348.12 pesos por jornada diaria de trabajo; que se compone de ' +
+      '11.83 pesos de MIR más un aumento por fijación de 6.5%.» Read on 2026-12-22.',
+  },
+  {
+    jurisdiction: 'MX',
+    key: 'minimum_wage.daily_border_zone',
+    effectiveFrom: '2027-01-01',
+    value: '462.9100',
+    unit: 'MXN',
+    sourceUrl: 'https://dof.gob.mx/nota_detalle.php?codigo=5808309&fecha=21/12/2026',
+    sourceNote:
+      'Minimum wage of the Zona Libre de la Frontera Norte 2027: $462.91 a day, same CONASAMI ' +
+      'resolution, DOF 21-12-2026, in force from 1 January 2027. Third resolutive: «En 5.0% en la ' +
+      'Zona Libre de la Frontera Norte (ZLFN), con lo que será de 462.91 pesos por jornada diaria ' +
+      'de trabajo. En este caso el MIR es de cero pesos.» Its municipalities are those of the 2026 ' +
+      'resolution. Read on 2026-12-22.',
   },
 ];
 

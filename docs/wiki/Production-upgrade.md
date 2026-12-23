@@ -100,7 +100,11 @@ It applies only the migrations your database does not have yet, and ends with `A
 node dist/cli/mnemosine.js doctor
 ```
 
-It must end with `Operational with warnings.` (in Spanish, `Opera con avisos.`) and no ✘. Any ✘ prints its remedy below it. When there is none, turn the `cron` on again, start the API if you use it, and tell everyone they can come back:
+It must end with `Operational with warnings.` (in Spanish, `Opera con avisos.`) and no ✘. Any ✘ prints its remedy below it.
+
+**If you run payroll in Mexico, read the line «Work-risk premium» too.** It is a warning, not a ✘, and it matters before the next payroll: since version 1.0 a Mexican pay run is refused until the work-risk premium of the employer registration is recorded. The line names each entity that lacks it and the command that loads it, `entity risk-premium add`; the figure is in the annual determination the firm filed with the IMSS, or in the resolution of the IMSS.
+
+When there is no ✘, turn the `cron` on again, start the API if you use it, and tell everyone they can come back:
 
 ```bash
 crontab ~/crontab-before-upgrade

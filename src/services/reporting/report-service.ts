@@ -691,6 +691,8 @@ export interface EntryMovementFilters {
   excludeEntryIds?: readonly string[];
   /** Only entries dated on or before this day (YYYY-MM-DD), the control's cut. */
   asOf?: string;
+  /** Only entries dated on or after this day: with `asOf`, a month's movement (MNE-001-909). */
+  since?: string;
   /** Only these entries: the net a document's own entry left on the account. */
   entryIds?: readonly string[];
   /** Only entries whose net movement on the account is a debit. */
@@ -753,6 +755,10 @@ export async function queryEntryMovementsOnAccount(
   if (filters.asOf !== undefined) {
     params.push(filters.asOf);
     where.push(`AND je.entry_date <= $${params.length}::date`);
+  }
+  if (filters.since !== undefined) {
+    params.push(filters.since);
+    where.push(`AND je.entry_date >= $${params.length}::date`);
   }
   if (filters.entryIds) {
     params.push([...filters.entryIds]);

@@ -1323,6 +1323,8 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-326 · a figure of the law with no row in force on the date of the fact (issue #123) ----
   'error.LEGAL_PARAMETER_NOT_IN_FORCE':
     'El parámetro legal {key} de {jurisdiction} no tiene cifra vigente al {date}, la fecha del hecho: {gap, select, never_loaded {nunca se cargó ninguna fila} not_yet_in_force {la fila cargada empieza después} repealed {está derogado y sin sustituto} other {su fila no guarda una cifra}}. No se supone ninguna cifra. Carga la ley con `{command}`; una fila cargada a mano se corrige con su fuente oficial. No se escribió nada.',
+  'error.LEGAL_PARAMETER_NOT_IN_FORCE.starts_later':
+    'El parámetro legal {key} de {jurisdiction} no tiene cifra vigente al {date}, la fecha del hecho: la fila más antigua cargada rige desde el {from}. No se supone ninguna cifra. Si a esta base le faltan migraciones, carga la ley con `{command}`; si no le faltan, el programa no tiene fuente para una fecha anterior. No se escribió nada.',
   // ---- end of MNE-001-326 ----
 
   // ---- MNE-001-922 · a CFDI at 8 % outside the border decrees, and the region an entity declares (issue #1465) ----
@@ -1578,6 +1580,25 @@ export const ES: Record<keyof typeof EN, string> = {
     'El régimen fiscal {regime} ({name}) no está en la hoja vigente de c_RegimenFiscal (catCFDI_V_4_20261204.xls): ' +
     'captura un régimen que ella liste. No se escribió nada.',
   // ---- end of MNE-001-1041 ----
+  // ---- MNE-001-467 · the entity's language; see en.ts ----
+  'error.VALIDATION_ERROR.entity.language_unsupported':
+    '«{value}» no es un idioma que pueda tener una entidad. Usa uno de: {supported}. No se escribió nada.',
+  // ---- end of MNE-001-467 ----
+  // ---- #1340 · the CURP of an entity that is a natural person; see en.ts ----
+  'error.VALIDATION_ERROR.entity.curp_invalid':
+    'La CURP dada no es una CURP: 18 caracteres, como la expide el RENAPO y la escribe el esquema del SAT. No se escribió nada.',
+  'error.VALIDATION_ERROR.entity.curp_not_natural_person':
+    'Sólo una entidad que es persona física tiene CURP, y su RFC lleva 13 caracteres; {taxId} no lo es. No se escribió nada.',
+  'platform.entity.file_not_curp': '--file debe traer un objeto JSON con "curp", su valor como texto, y nada más.',
+  'platform.entity.create.curp_missing':
+    'Creada sin su CURP: el CFDI de nómina de un patrón persona física la declara. ' +
+    'Si va a pagar sueldos, fíjala con: mnemosine entity edit {taxId} --file <archivo>',
+  'platform.entity.edit.curp_updated': 'CURP de {name}: {curp}',
+  'platform.entity.edit.nothing_to_set':
+    'Nada que fijar: pasa --tax-regime, --tax-postal-code, --imss-registration o --file (la CURP de una persona física).',
+  'help.entity.option.file':
+    'objeto JSON con "curp", la CURP de una entidad persona física: nunca va en la línea de comandos; la declara el CFDI de nómina',
+  // ---- end of #1340, the CURP ----
   // ---- MNE-001-928 · the payroll CFDI's receiver from the employee's own record; see en.ts ----
   'payroll.cfdi.party.employee_rfc':
     'el RFC del empleado {employee} (el Rfc del receptor, los 13 caracteres de una persona física)' +
@@ -1611,8 +1632,7 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-1039 (#1340) · what the SAT rejects of a payroll receipt; see en.ts ----
   'payroll.cfdi.party.entity_curp':
     'la CURP de {entity}, un patrón persona física (la Curp del Emisor del complemento, que el SAT exige cuando el RFC del emisor ' +
-    'tiene 13 caracteres: NOM6). El sistema todavía no registra la CURP de una entidad, así que ningún comando la fija y los recibos ' +
-    'de nómina de este patrón no se pueden timbrar aquí',
+    'tiene 13 caracteres: NOM6), que se fija con `mnemosine entity edit {entity} --file <archivo>`, un objeto JSON con "curp"',
   'payroll.cfdi.party.employee_sat_contract':
     'el tipo de contrato del empleado {employee} (TipoContrato), registrado como «{value}», que no es una clave del catálogo del SAT, ' +
     'que se corrige con `mnemosine employee edit {employee} --sat-contract <clave>`',
@@ -1629,14 +1649,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.payroll.cfdi_subsidy_outside_regime':
     'El recibo del empleado {employee} no se timbró: causa un subsidio para el empleo de {caused}, {cash} de él entregado en efectivo, y ' +
     'su TipoRegimen {regime} no puede declararlo (NOM106: sólo el régimen 02 lleva el TipoOtroPago 002). Si es asalariado, corrige su ' +
-    'registro con `mnemosine employee edit {employee} --sat-contract <clave> --sat-regime 02`. Si no lo es, el subsidio no le tocaba: ' +
-    'corrige su contrato y vuelve a calcular la corrida con `mnemosine pay-run calculate`, lo que una corrida ya aprobada no permite. ' +
-    'No se envió nada al PAC ni se escribió nada.',
+    'registro con `mnemosine employee edit {employee} --sat-contract <clave> --sat-regime 02` y vuelve a timbrar. Si no lo es, el subsidio ' +
+    'no le tocaba y se le retuvo menos ISR del debido: esta corrida ya está aprobada, ningún comando la vuelve a calcular ni la anula, y ' +
+    'su recibo no se puede timbrar aquí. La siguiente corrida ya no le causa subsidio. No se envió nada al PAC ni se escribió nada.',
   'payroll.employee.edit.number_taken': 'El número de empleado «{number}» ya es de otro empleado de este despacho. No se escribió nada.',
   'help.employee.edit.option.sat_contract':
     'tipo de contrato del SAT (c_TipoContrato), 01 a 10 o 99; desde la siguiente corrida decide también las cuotas del IMSS y el subsidio para el empleo (01 a 08 los llevan)',
   'help.employee.edit.option.sat_regime':
-    'régimen del SAT (c_TipoRegimen), 02 a 13 o 99: 02, 03 o 04 con un contrato 01 a 08, del 05 al 99 con los demás',
+    'régimen del SAT (c_TipoRegimen), 02 a 13 o 99: 02, 03 o 04 con un contrato 01 a 08, del 05 al 99 con los demás; desde la siguiente corrida, sólo el 02 lleva subsidio para el empleo',
   'help.employee.edit.option.number': 'un número de empleado nuevo, único en el despacho; el CFDI de nómina admite 15 caracteres sin barra vertical',
   // ---- end of MNE-001-1039 ----
   // ---- MNE-001-1029 · the payroll CFDI states SalarioDiarioIntegrado; see en.ts ----
@@ -2085,6 +2105,88 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.ASSET_DISPOSAL_NOT_REVERSIBLE':
     'La póliza {entry} dio de baja el activo {asset}: reversarla o anularla sola devolvería el costo a los libros con el activo dado de baja y la corrida mensual saltándolo. Deshaz la baja con mnemosine asset restore {asset} --reason "...": reversa esta póliza y le devuelve al activo su estado en un solo paso. No se escribió nada.',
   // ---- end of MNE-001-879, part 1 ----
+  // ---- MNE-001-969 · the vault key at the terminal and in doctor, part 3 of 4; see en.ts ----
+  'help.vault.description': 'La bóveda de secretos de este equipo: la e.firma y las llaves de API, cifradas',
+  'help.vault.key.description': 'El archivo de llave que abre la bóveda local-file',
+  'help.vault.key.create.description': 'Crea un archivo de llave nuevo y aleatorio para la bóveda local-file; nunca sobrescribe un archivo y sólo imprime el id de la llave',
+  'help.vault.key.create.option.output': 'el archivo de llave por crear, una ruta absoluta fuera de VAULT_DIR; su carpeta debe existir',
+  'help.vault.key.create.footer':
+    'Ejemplos:\n' +
+    '  mnemosine vault key create --output /etc/mnemosine/vault.key\n\n' +
+    'Guarda dos copias del archivo de llave fuera de línea, nunca junto a los respaldos. Una llave perdida no se recupera.',
+  'help.vault.key.rotate.description':
+    'Vuelve a cifrar todos los secretos de la bóveda local-file con una llave nueva; córrelo con la API y los trabajos detenidos',
+  'help.vault.key.rotate.option.new_key_file': 'el archivo de la llave nueva, una ruta absoluta; créalo antes con `mnemosine vault key create`',
+  'help.vault.key.rotate.footer':
+    'Ejemplos:\n' +
+    '  mnemosine vault key rotate --new-key-file /etc/mnemosine/vault-2.key --dry-run\n' +
+    '  mnemosine vault key rotate --new-key-file /etc/mnemosine/vault-2.key\n\n' +
+    'VAULT_KEY_FILE nombra la llave actual hasta que termine la rotación; después apúntala a la nueva.\n' +
+    'Si se interrumpe, corre el mismo comando otra vez: sigue donde se quedó.',
+  'vault.key.refused.unsupported_platform':
+    'La bóveda local no corre en Windows, donde no se pueden comprobar los permisos del archivo de llave {file}.',
+  'vault.key.refused.not_absolute': 'El archivo de llave y VAULT_DIR deben ser rutas absolutas (archivo de llave: {file}).',
+  'vault.key.refused.missing': 'El archivo de llave {file}, o la carpeta donde va, no existe.',
+  'vault.key.refused.unreadable': 'El usuario que corre Mnemosine no puede leer o escribir el archivo de llave {file}.',
+  'vault.key.refused.not_a_file': 'El archivo de llave {file} no es un archivo regular, o cambió mientras se abría.',
+  'vault.key.refused.permissions': 'Otros usuarios pueden leer o escribir el archivo de llave {file}. Corrígelo con: chmod 600 {file}',
+  'vault.key.refused.owner': 'El archivo de llave {file} pertenece a otro usuario, no al que corre Mnemosine.',
+  'vault.key.refused.malformed': '{file} no es una llave de la bóveda de Mnemosine: su encabezado o su longitud no corresponde.',
+  'vault.key.refused.shares_data_dir':
+    'El archivo de llave {file} debe vivir fuera de VAULT_DIR: su carpeta no puede ser esa carpeta, contenerla ni estar dentro de ella.',
+  'vault.key.refused.exists': '{file} ya existe. Una llave de la bóveda nunca se sobrescribe: elige otro nombre.',
+  'vault.key.create.done': 'Llave de la bóveda creada en {file} · id de la llave {id}',
+  'vault.key.create.two_copies': 'Guarda dos copias de este archivo fuera de línea, y nunca junto a los respaldos: juntos abren todos los secretos.',
+  'vault.key.create.no_recovery': 'No hay llave de recuperación: si se pierde, hay que volver a cargar cada credencial.',
+  'vault.key.create.next': 'Para una bóveda nueva: VAULT_BACKEND=local-file, VAULT_DIR=<carpeta> y VAULT_KEY_FILE={file}. Para una bóveda en uso: mnemosine vault key rotate --new-key-file {file}',
+  'vault.key.rotate.other_backend': 'Sólo la bóveda local-file tiene un archivo de llave que rotar, y VAULT_BACKEND es {backend}.',
+  'vault.key.rotate.unset': 'Falta {variable}: una rotación necesita VAULT_DIR y VAULT_KEY_FILE tal como la bóveda los usa hoy.',
+  'vault.key.rotate.key_unneeded': 'una repetición salta los archivos que ya están con la llave nueva',
+  'vault.key.rotate.confirm':
+    '¿Están detenidos la API y los trabajos? {pending, plural, one {# secreto} other {# secretos}} de {files} pasarán de la llave {old} a la llave {new}. ¿Continuar?',
+  'vault.key.rotate.no_terminal': 'No hay terminal donde confirmar. Detén la API y los trabajos, y repite con --yes. No se escribió nada.',
+  'vault.key.rotate.would': '{pending, plural, one {# secreto} other {# secretos}} de {files} pasarían de la llave {old} a la llave {new}; todos los archivos abren.',
+  'vault.key.rotate.nothing_written': 'Ensayo: no se escribió nada.',
+  'vault.key.rotate.done': 'Rotación terminada: la bóveda guarda {files, plural, one {# secreto} other {# secretos}}, todos con la llave {new} ({pending} rotados ahora).',
+  'vault.key.rotate.point_to': 'Antes de arrancar la API y los trabajos, pon VAULT_KEY_FILE={file}',
+  'vault.key.rotate.old_key':
+    'La llave anterior {file} ya no abre ningún archivo de la bóveda, pero sí las copias viejas de la carpeta. Consérvala sólo mientras conserves esas copias.',
+  'vault.key.rotate.refused.same_key':
+    'La llave nueva es la actual, así que no hay nada que rotar. Si una rotación se interrumpió, VAULT_KEY_FILE debe nombrar la llave ANTERIOR hasta que termine.',
+  'vault.key.rotate.refused.no_folder': 'No se puede leer la carpeta de la bóveda {subject}. Revisa VAULT_DIR; si nunca se guardó un secreto, apunta VAULT_KEY_FILE a la llave nueva.',
+  'vault.key.rotate.refused.not_a_vault_file': 'El archivo {subject}.enc no es de esta bóveda, o está truncado. Restáuralo de una copia, o sácalo de la carpeta.',
+  'vault.key.rotate.refused.other_key': 'El secreto {subject} está con una llave que no es la actual ni la nueva: {detail}.',
+  'vault.key.rotate.refused.altered':
+    'El secreto {subject} no abre: su archivo fue alterado, renombrado o sustituido. Restaura el archivo de una copia, o revoca esa credencial y vuelve a cargarla.',
+  'vault.key.rotate.refused.io': 'La rotación se detuvo en el secreto {subject}: {detail}.',
+  'vault.key.rotate.refused.changed': 'Otro proceso escribió el secreto {subject} durante la rotación. Detén la API y los trabajos antes de seguir.',
+  'vault.key.rotate.untouched': 'Esta corrida no cambió ningún archivo.',
+  'vault.key.rotate.half_way':
+    '{rotated} de {total} secretos ya están con la llave nueva y el resto con la anterior; ninguno se perdió. No arranques la API: deja VAULT_KEY_FILE como está, resuelve la causa y corre el mismo comando otra vez.',
+  'doctor.vault.none': 'sin bóveda: VAULT_BACKEND no está puesta con NODE_ENV=production, así que no se puede guardar ninguna e.firma ni llave de API',
+  'doctor.vault.dev_in_production': 'VAULT_BACKEND=local-dev con NODE_ENV=production: la bóveda de desarrollo guarda su llave junto a los datos y se niega a arrancar',
+  'doctor.vault.choose_fix': '{command}, y luego VAULT_BACKEND=local-file, VAULT_DIR y VAULT_KEY_FILE en el entorno (o VAULT_BACKEND=aws-secrets-manager)',
+  'doctor.vault.unknown': 'VAULT_BACKEND={backend} no es un backend: usa local-file, aws-secrets-manager o, en desarrollo, local-dev',
+  'doctor.vault.unset': 'VAULT_BACKEND={backend} necesita {variable}, que no está puesta',
+  'doctor.vault.unusable': 'el backend {backend} no responde: {detail}',
+  'doctor.vault.refused': 'el backend local-file rechaza su llave: {reason}',
+  'doctor.vault.refused_fix': 'pon el archivo de llave correcto en VAULT_KEY_FILE (una de sus copias fuera de línea si se perdió) y corre otra vez mnemosine doctor',
+  'doctor.vault.ok_key': '{backend}, id de la llave {id}',
+  'doctor.vault.ok_dev': 'local-dev, sólo para desarrollo',
+  'doctor.vault.refs_ok': '{summary} · {count, plural, one {# credencial activa, encontrada} other {# credenciales activas, todas encontradas}}',
+  'doctor.vault.refs_not_looked_up': '{summary} · {count, plural, one {# credencial activa, no buscada} other {# credenciales activas, no buscadas}} en este backend',
+  'doctor.vault.refs_blind': '{summary} · no se pudieron leer las credenciales de {count, plural, one {# inquilino} other {# inquilinos}}, así que de ellas no se dice nada',
+  'doctor.vault.refs_blind_fix': 'revisa la conexión a la base y las migraciones, y corre otra vez mnemosine doctor',
+  'doctor.vault.refs_lost': '{summary} · {count} de {total} credencial(es) activa(s) no se pueden usar: {list}',
+  'doctor.vault.refs_lost_fix':
+    'restaura la carpeta VAULT_DIR de la misma fecha que la base, termina la rotación que se haya interrumpido, o vuelve a cargar cada credencial (mnemosine sat cred add)',
+  'doctor.vault.ref.missing': '{count} sin archivo en la bóveda ({names})',
+  'doctor.vault.ref.unreadable': '{count} con el archivo dañado ({names})',
+  'doctor.vault.ref.other_key': '{count} con otra llave ({names})',
+  'doctor.vault.ref.other_version': '{count} con un archivo de otra fecha ({names})',
+  'doctor.vault.ref.other_backend': '{count} guardada(s) en otro backend ({names})',
+  'doctor.check.vault_backend_usable': 'Bóveda de secretos',
+  // ---- end of MNE-001-969 ----
   // ---- MNE-001-1204 · inventory cost engine, part 3 of 14; see en.ts ----
   'policy.inventory_cost_formula.question': '¿Con qué fórmula de costo se valúan los artículos intercambiables de la entidad?',
   'policy.inventory_cost_formula.impact':
@@ -2568,23 +2670,23 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.asset.class_account_unknown':
     '{field} "{value}" no es una cuenta activa del catálogo de esta entidad que acepte movimientos (un código o un id; las cuentas de encabezado no los aceptan). No se escribió nada.',
   'error.VALIDATION_ERROR.asset.class_lisr_rate_not_mx':
-    '--lisr-rate es una tasa máxima del art. 33 de la LISR, y esta entidad no lleva libros mexicanos. Quítala: una clase sin tasa corre sobre su vida útil. No se escribió nada.',
+    '--lisr-rate es una tasa máxima de los arts. 33 a 35 de la LISR, y esta entidad no lleva libros mexicanos. Quítala: una clase sin tasa corre sobre su vida útil. No se escribió nada.',
   'error.VALIDATION_ERROR.asset.class_lisr_rate_unknown':
-    '--lisr-rate "{value}" no es una fracción del art. 33 de la LISR que el sistema tenga: {known} (fr. I, II y III). No se escribió nada.',
+    '--lisr-rate "{value}" no es una fracción de los arts. 33, 34 y 35 de la LISR que el sistema tenga: {known}. Qué abarca cada una lo dice `asset category create --help`. No se escribió nada.',
   'error.VALIDATION_ERROR.asset.class_macrs_not_us':
     '--macrs-class es una clase MACRS de la IRS Pub. 946, y esta entidad no es de Estados Unidos. Quítala. No se escribió nada.',
   'help.asset.category.create.description':
-    'Crea una clase de activo que la siembra no trae (un intangible, una mejora): su vida útil y sus tres cuentas; la corrida mensual deprecia o amortiza sus activos',
+    'Crea una clase de activo que la siembra no trae (un intangible, una mejora, la maquinaria de tu actividad): su vida útil y sus tres cuentas; la corrida mensual deprecia o amortiza sus activos',
   'help.asset.category.create.argument.name': 'el nombre de la clase, único en la entidad; asset create --category la encuentra por él',
   'help.asset.category.create.option.asset_account': 'cuenta donde está el costo de sus activos: un código o un id de esta entidad',
   'help.asset.category.create.option.accum_account': 'cuenta de depreciación o amortización acumulada: un código o un id',
   'help.asset.category.create.option.expense_account': 'cuenta del gasto por depreciación o amortización: un código o un id',
   'help.asset.category.create.option.lisr_rate':
-    'libros mexicanos: la tasa máxima del art. 33 de la LISR que lleva la clase, leída de la ley vigente: {fractions}. Sin ella la clase corre sobre su vida útil en cualquier base',
+    'libros mexicanos: la fracción de la LISR (art. 33, 34 o 35) cuya tasa máxima lleva la clase, con uno de los nombres que se listan abajo. Sin ella la clase corre sobre su vida útil en cualquier base',
   'help.asset.category.create.option.macrs_class':
     'Estados Unidos: la clase MACRS ({classes}) que toma de la clase un activo en MACRS que no escribe ninguna',
   'assets.asset.category_create.without_lisr_rate':
-    '"{name}" no lleva tasa máxima de la LISR: con base_depreciacion = tasa_lisr sus activos se deducen sobre su vida útil, que puede ser más rápido de lo que la ley permite. Si es un gasto o cargo diferido del art. 33 de la LISR, créala con --lisr-rate.',
+    '"{name}" no lleva tasa máxima de la LISR: con base_depreciacion = tasa_lisr sus activos se deducen sobre su vida útil, que puede ser más rápido de lo que la ley permite. Si sus activos caen en una fracción de los arts. 33, 34 o 35 de la LISR, créala con --lisr-rate.',
   'help.asset.category.create.footer':
     'La clase no escribe póliza. Sus activos se dan de alta con asset create --category y la corrida mensual los deprecia o amortiza; una clase sin --lisr-rate corre sobre su vida útil en cualquier base. Una clase creada con --non-depreciable (terrenos) no tiene vida: sus activos se registran y la corrida los deja fuera.\n' +
     '\nEjemplos:\n' +
@@ -2592,8 +2694,58 @@ export const ES: Record<keyof typeof EN, string> = {
     '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150\n' +
     '  La misma clase a la tasa máxima del art. 33 fr. III de la LISR (15 %), ensayada:\n' +
     '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run\n' +
+    '  La maquinaria de una mina, a la tasa máxima de su actividad (art. 35 fr. VIII de la LISR):\n' +
+    '    mnemosine asset category create "Maquinaria de mina" --life-months 120 --asset-account 1260 --accum-account 1290 --expense-account 6140 --lisr-rate machinery_mining_and_road_transport\n' +
     '  Terrenos, que no se deprecian:\n' +
     '    mnemosine asset category create Terrenos --non-depreciable --asset-account 1250 --accum-account 1290 --expense-account 6140',
+  'help.asset.category.create.lisr_fractions':
+    'Fracciones que acepta --lisr-rate. Cada tasa máxima se lee de la ley vigente:\n' +
+    '  Art. 33, gastos y cargos diferidos:\n' +
+    '    deferred_charges                          fr. I: cargos diferidos\n' +
+    '    preoperative_expenses                     fr. II: erogaciones de periodos preoperativos\n' +
+    '    deferred_expenses                         fr. III: regalías, asistencia técnica y otros gastos diferidos\n' +
+    '  Art. 34, por tipo de bien:\n' +
+    '    historic_buildings                        fr. I, a): inmuebles declarados monumentos, con certificado de restauración del INAH o del INBA\n' +
+    '    buildings                                 fr. I, b): las demás construcciones, con sus instalaciones y mejoras, también las de un lote minero\n' +
+    '    train_fuel_pumps                          fr. II, a): bombas de suministro de combustible a trenes\n' +
+    '    railway_tracks                            fr. II, b): vías férreas\n' +
+    '    rolling_stock                             fr. II, c): carros de ferrocarril, locomotoras, armones y autoarmones\n' +
+    '    track_machinery                           fr. II, d): maquinaria para nivelar, levantar o reparar vías\n' +
+    '    railway_signalling                        fr. II, e): comunicación, señalización y telemando de ferrocarriles\n' +
+    '    office_furniture                          fr. III: mobiliario y equipo de oficina\n' +
+    '    vessels                                   fr. IV: embarcaciones\n' +
+    '    crop_dusting_aircraft                     fr. V, a): aviones de aerofumigación agrícola\n' +
+    '    aircraft                                  fr. V, b): los demás aviones\n' +
+    '    vehicles                                  fr. VI: automóviles, autobuses, camiones de carga, tractocamiones, montacargas y remolques\n' +
+    '    computers                                 fr. VII: computadoras, servidores, impresoras y concentradores de red\n' +
+    '    dies_and_tools                            fr. VIII: dados, troqueles, moldes, matrices y herramental\n' +
+    '    livestock_and_plants                      fr. IX: semovientes y vegetales\n' +
+    '    telephone_towers_and_cables               fr. X, a): torres de transmisión y cables telefónicos, excepto fibra óptica\n' +
+    '    telephone_radio_systems                   fr. X, b): sistemas de radio de telefonía, torres de microondas y guías de onda\n' +
+    '    telephone_transmission                    fr. X, c): equipo de transmisión: multiplexores, concentradores y ruteadores\n' +
+    '    telephone_switching                       fr. X, d): equipo de conmutación de la central telefónica, no electromecánico\n' +
+    '    telephone_other                           fr. X, e): los demás equipos de comunicación telefónica\n' +
+    '    satellite_space_segment                   fr. XI, a): el satélite y su equipo en el espacio\n' +
+    '    satellite_ground_equipment                fr. XI, b): equipo satelital en tierra\n' +
+    '    accessibility_adaptations                 fr. XII: adaptaciones que facilitan el acceso a personas con discapacidad\n' +
+    '    renewable_energy                          fr. XIII: generación con fuentes renovables o cogeneración eficiente, en operación al menos los 5 años siguientes al ejercicio en que se deduce\n' +
+    '    bicycles_and_electric_motorcycles         fr. XIV: bicicletas, y motocicletas de baterías recargables\n' +
+    '    real_estate_usufruct                      fr. XV: derecho de usufructo sobre un inmueble\n' +
+    '  Art. 35, la demás maquinaria y equipo, por la actividad en que se usa; con dos o más actividades, la de más ingresos en el ejercicio anterior:\n' +
+    '    machinery_electricity_and_milling         fr. I: electricidad; molienda de granos; azúcar; aceites comestibles; transporte marítimo, fluvial y lacustre\n' +
+    '    machinery_primary_metal_and_tobacco       fr. II: metal de primer proceso; productos de tabaco; derivados del carbón natural\n' +
+    '    machinery_paper                           fr. III: pulpa, papel y productos similares\n' +
+    '    machinery_metal_products_and_food         fr. IV: vehículos de motor y sus partes; ferrocarriles y navíos; productos de metal, maquinaria e instrumentos; alimentos y bebidas distintos de los de la fr. I\n' +
+    '    machinery_leather_and_chemicals           fr. V: piel; químicos, petroquímicos y farmacobiológicos; caucho y plástico; impresión y publicación gráfica\n' +
+    '    machinery_electric_transport_and_oil      fr. VI: transporte eléctrico; infraestructura fija, plataformas y embarcaciones para hidrocarburos\n' +
+    '    machinery_textiles                        fr. VII: productos textiles y prendas de vestir\n' +
+    '    machinery_mining_and_road_transport       fr. VIII: minería, salvo lo de la fr. II; construcción de aeronaves; transporte terrestre de carga y pasajeros\n' +
+    '    machinery_air_transport_and_broadcasting  fr. IX: transporte aéreo; transmisión por telégrafo, radio y televisión\n' +
+    '    machinery_restaurants                     fr. X: restaurantes\n' +
+    '    machinery_construction_and_farming        fr. XI: construcción; agricultura, ganadería, silvicultura y pesca\n' +
+    '    machinery_research                        fr. XII: investigación de nuevos productos o desarrollo de tecnología en el país\n' +
+    '    machinery_computer_components             fr. XIII: componentes magnéticos para discos duros y tarjetas electrónicas de cómputo\n' +
+    '    machinery_other                           fr. XIV: las demás actividades; es la clase que la siembra da a la maquinaria',
   'help.asset.category.create.option.non_depreciable':
     'terrenos, que no se deprecian: la clase y sus activos no llevan vida, tasa fiscal ni clase MACRS, y la corrida mensual los deja fuera; sigue nombrando sus tres cuentas',
   'error.VALIDATION_ERROR.asset.class_non_depreciable_with_life':
@@ -2639,6 +2791,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.asset.dispose.option.vat_treatment':
     'con --proceeds en libros mexicanos, cómo queda la venta ante el IVA: exempt_land (LIVA art. 9o. fr. I), exempt_housing (fr. II) o cfdi_to_follow (gravada, fr. IV; su CFDI por llegar)',
   /** IVA workpaper finding IVA-WP-ASSET-SALE-AWAITS-CFDI: `status` is pending_review or approved; `rate` the percentage of LIVA art. 1o. on `date`. */
+  'filing.workpaper.iva.finding_border_region_not_declared':
+    'El mes tiene importes al 8 % (cobrado {chargedBase}, IVA {chargedIva}; pagado {creditableBase}, IVA {creditableIva}), la tasa de los decretos fronterizos, y la entidad {declared, select, undeclared {no ha declarado su región fronteriza} none {declaró que no está en ninguna región fronteriza} other {declaró la región fronteriza {declared, select, northern {norte} other {sur}} sólo desde el {from}, después del {to}}}. El papel los liquida, pero no los muestra bajo ninguna región, y la DIOT se niega por los pagados. Decláralo con `mnemosine entity edit <entidad> --border-region <northern|southern> --border-region-from <fecha> --border-region-evidence <aviso>`, o corrige la tasa del documento.',
   'filing.workpaper.asset_sale.finding_awaiting_cfdi':
     'La venta del activo {asset} del {date} por {proceeds} se registró con --proceeds y se declaró cfdi_to_follow: su IVA, {vat} al {rate} % (LIVA arts. 1o. y 9o. fr. IV), se causa este mes y no está ni en los libros ni en este papel hasta que se ligue un CFDI a su baja (borrador {draft}, {status, select, approved {aprobado} other {pendiente de revisión}}). Emite el CFDI de la venta (CFF art. 29) y lígalo: aprobada la venta, con mnemosine asset sale apply {asset} --cfdi-uuid <uuid>; mientras el borrador espera, recházalo y da de baja otra vez con --cfdi-uuid.',
   // ---- end of decision review #1505 ----
@@ -5261,15 +5415,15 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.withheld_vat_credit_month.question':
     'La factura de un proveedor trae IVA que la entidad retiene y entera (LIVA art. 1o.-A): ¿en qué mes acredita el papel de trabajo del IVA ese IVA retenido?',
   'policy.withheld_vat_credit_month.impact':
-    'Gobierna el IVA acreditable del papel de trabajo del IVA para una factura cuyo CFDI retiene IVA; withheld-vat-credit.ts la lee una vez por cada mes que el papel arma. Con "after_remittance" el mes del pago acredita sólo el IVA pagado al proveedor, y la parte retenida se acredita en el papel del mes siguiente, y en ningún otro, cuando una persona declara ahí su entero (`--withheld-vat-remitted`, el mes en que se retuvo y el acuse de la declaración que lo enteró); sin esa declaración no se acredita en ningún mes, y ese papel lo nombra. Con "payment_month" todo el IVA de la factura se acredita en el mes de su pago, como antes de esta clave. Con cualquiera de las dos respuestas el mayor carga el IVA acreditable (1130) al pagar, así que con "after_remittance" el amarre nombra la diferencia en los dos meses. La DIOT no lee esta clave.',
+    'Gobierna el IVA acreditable del papel de trabajo del IVA para una factura cuyo CFDI retiene IVA; su lector está en withheld-vat-parking.ts, y el papel le pregunta una vez por cada mes que arma. Con "after_remittance" el mes del pago acredita sólo el IVA pagado al proveedor, y la parte retenida se acredita en el papel del mes siguiente, y en ningún otro, hasta lo que la declaración de retenciones registrada del mes dice que se enteró (`filing record --form withholdings`); si no hay ninguna registrada, una persona puede declarar el entero en ese papel (`--withheld-vat-remitted`, el mes en que se retuvo y el acuse de la declaración que lo enteró), y sin ninguna de las dos no se acredita en ningún mes, y ese papel lo nombra. Con "payment_month" todo el IVA de la factura se acredita en el mes de su pago, como antes de esta clave. También la lee el mayor en cada pago: con "after_remittance" la póliza aparca el IVA retenido en una cuenta propia (rol iva_retenido_por_acreditar, 1137) y con "payment_month" deja todo el IVA en el acreditable (1130). Un pago ya contabilizado conserva su póliza, y el amarre nombra lo que dejó en la otra cuenta. La DIOT la sigue: el mes del pago declara el IVA retenido aparte y no como acreditable, y el mes siguiente lo declara como acreditable cuando su entero está registrado; un pago que el mayor acreditó entero se queda entero en su mes.',
   'policy.withheld_vat_credit_month.rationale':
     'LIVA art. 5o. fr. IV, como la trae el manual de cuentas por pagar de este sistema del texto oficial: el IVA retenido y enterado puede acreditarse en la declaración mensual siguiente a aquella en la que se enteró la retención. Esperar al entero nunca acredita antes de lo que la ley permite, la opción conservadora del ADR-0006. Acreditarlo con el pago es lo que este sistema hacía antes de la clave, y queda para el despacho que así lo decida.',
   'policy.withheld_vat_credit_month.why':
-    'La ley acredita el IVA retenido sólo después de enterarlo, y yo no guardo registro de ese entero: una persona lo declara con su acuse. Antes de esta clave lo acreditaba con el pago.',
+    'La ley acredita el IVA retenido sólo después de enterarlo. Ese entero lo leo de la declaración de retenciones que una persona registró, o de lo que una persona declara con su acuse. Antes de esta clave lo acreditaba con el pago.',
   'policy.withheld_vat_credit_month.what':
-    'Con "after_remittance" dejo el IVA retenido fuera del mes del pago y lo acredito en el papel del mes siguiente, cuando declares ahí su entero. Con "payment_month" acredito todo el IVA de la factura en el mes de su pago.',
+    'Con "after_remittance" dejo el IVA retenido fuera del mes del pago y lo acredito en el papel del mes siguiente, hasta lo que cubre su entero registrado. Con "payment_month" acredito todo el IVA de la factura en el mes de su pago.',
   'policy.withheld_vat_credit_month.if_skipped':
-    'Lo acredito sólo en el papel del mes siguiente, cuando ahí se declara su entero.',
+    'Lo acredito sólo en el papel del mes siguiente, una vez registrado su entero o declarado ahí.',
   'policy.withheld_vat_credit_month.option.after_remittance': 'Acreditarlo en la declaración siguiente a la que lo enteró',
   'policy.withheld_vat_credit_month.option.payment_month': 'Acreditarlo con el resto del IVA de la factura, en el mes de su pago',
   'policy.tax_settlement_entry_date.question':
@@ -5752,7 +5906,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'cli.flag.locale':
     'Idioma y convenciones de lo que se IMPRIME ({locales}). Precedencia: esta bandera > ' +
     '{envVar} ({envAlias} es su alias permanente) > ~/.mnemosine/config.json > ' +
-    './mnemosine.config.json > lo que diga el inquilino > {fallback}. No cambia nada de lo que ' +
+    './mnemosine.config.json > el idioma de la entidad en contexto > {fallback}. No cambia nada de lo que ' +
     'se entrega a una autoridad',
 
   // --- Las hojas que `src/cli/mnemosine.ts` registra por su cuenta ------
@@ -6055,11 +6209,23 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-1220 · credit-note void: the refusals of `voidCreditNote` (#1695) ----
   'credit_note.void.already_void': '{note} ya está anulada. No se escribió nada.',
   'credit_note.void.applied':
-    '{note} está aplicada a {invoices}: esa aplicación se deshace antes de anular la nota, y mnemosine todavía no tiene un comando que la deshaga. No se escribió nada.',
+    '{note} está aplicada a {invoices}: deshaz primero esa aplicación (mnemosine credit-note unapply {note} --invoice <ref> --reason "..."), una factura a la vez, y después anula la nota. No se escribió nada.',
   'credit_note.void.cfdi_in_force':
     '{note} lleva el CFDI {uuid}, que no consta como cancelado: todavía ampara el IVA que restituye (LIVA art. 7). Anular aquí la nota no lo cancela: cancela el CFDI ante el SAT con su motivo (CFF art. 29-A), registra la cancelación con `cfdi status sync` y después anula la nota. No se escribió nada.',
-  'credit_note.void.date': 'El espejo de {note} lleva una fecha entre el {from}, el día de su póliza, y el {to}: {date} queda fuera. No se escribió nada.',
+  'credit_note.void.date': 'El espejo de {note} lleva una fecha entre el {from}, el día de su póliza o de la última aplicación que se le deshizo, y el {to}: {date} queda fuera. No se escribió nada.',
   'credit_note.void.race': '{note} cambió mientras se anulaba; no se escribió nada.',
+  // MNE-001-1233 (#1695): `credit-note unapply`, the undo of one application.
+  'credit_note.unapply.no_reason': 'Di por qué se deshace la aplicación: el motivo va al rastro de auditoría. No se escribió nada.',
+  'credit_note.unapply.nothing_to_unapply':
+    '{note} no tiene nada aplicado a {invoice}: nunca se aplicó, o la aplicación ya se deshizo. No se escribió nada.',
+  'credit_note.unapply.date_future': 'Deshacer una aplicación no puede llevar una fecha futura: {date} es posterior a hoy, {today}. No se escribió nada.',
+  'credit_note.unapply.date_before_application':
+    '{note} se aplicó a {invoice} el {appliedOn}: deshacerla con fecha {date} la quitaría antes de que existiera. No se escribió nada.',
+  'credit_note.unapply.invoice_status':
+    '{invoice} está en {status}: una aplicación sólo se deshace sobre una factura emitida, cobrada en parte o cobrada. No se escribió nada.',
+  'credit_note.unapply.period_closed':
+    'Ningún periodo contable abierto admite el {date}: deshacer la aplicación ese día cambiaría el saldo de un mes cerrado. Dale una fecha de un periodo abierto (--date) o reabre el periodo. No se escribió nada.',
+  'credit_note.unapply.race': '{note} o {invoice} cambió mientras se deshacía la aplicación; no se escribió nada.',
   'credit_note.create.vat_without_relation':
     'Una nota de crédito que devuelve {vat} de IVA tiene que decir qué operación baja: lígala a su factura con --invoice <ref>, o nombra el CFDI original con --relates-to <uuid>. Sin ninguna de las dos, su IVA es 0. No se escribió nada.',
   // MNE-001-489 (#692): why a received credit note waits for a person.
@@ -7324,6 +7490,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'cada tercero trae un tipo de operación capturado que el catálogo 2025 admite para su tipo de tercero, no supuesto',
   'fiscal_mx.diot.check.creditable_iva_proportion':
     'todo el IVA se declara como vinculado exclusivamente a actividades gravadas sólo si el mayor no tiene ingresos exentos en el ejercicio y el papel de trabajo del IVA no aplica proporción; a la proporción del papel, se nombra la proporción',
+  'fiscal_mx.diot.check.withheld_iva': 'el IVA retenido a un proveedor se declara como acreditable después de su entero',
   'fiscal_mx.diot.check.catalog_policy': 'las políticas de la DIOT valen algo que su propio catálogo admite',
   'fiscal_mx.diot.check.envelope':
     '{rfc} · DIOT {month}/{year} · {parties, plural, one {# tercero} other {# terceros}} · IVA acreditable pagado {amount} · verificaciones: {checks}',
@@ -7786,6 +7953,15 @@ export const ES: Record<keyof typeof EN, string> = {
     'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. Su póliza llevó el IVA al gasto no deducible junto con el gasto (LIVA art. 5o. fr. I), así que el mes acredita 0.00 por él, como el mayor. La DIOT declara el valor de sus actos sin IVA acreditable, y el archivo del SAT declara los {iva} como IVA no acreditable por no cumplir con requisitos: campo 37 del formato 2025, §3.4 (el 45 si el proveedor es extranjero).',
   'diot.finding.vat_not_creditable_third_party':
     'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. El gasto se pagó a cuenta de un tercero, y su póliza llevó el total, IVA incluido, a lo que ese tercero debe (rol cxc_terceros; LIVA art. 5o. fr. I), así que el mes acredita 0.00 por él, como el mayor. Con diot_third_party_vat = declare_not_creditable el archivo del SAT declara los {iva} como IVA no acreditable por no cumplir con requisitos: campo 37 del formato 2025, §3.4 (el 45 si el proveedor es extranjero). Con exclude, la opción por omisión, la DIOT deja fuera el gasto.',
+  // MNE-001-909 · the IVA withheld to a supplier, declared as creditable after its remittance (withheld-vat.ts).
+  'diot.finding.withheld_vat_waits':
+    '{amount} del IVA pagado en {month} se retuvo al proveedor ({bills}): la DIOT lo declara en el IVA retenido y no como acreditable. LIVA art. 5o. fr. IV lo acredita en el mes siguiente, una vez registrado su entero (withheld_vat_credit_month = after_remittance).',
+  'diot.finding.withheld_vat_credited':
+    '{amount} del IVA retenido a proveedores en {period} ({bills}) se declara como acreditable este mes, con sus actos de este mes: la declaración de retenciones registrada de {period}, acuse {acknowledgement}, lo enteró (LIVA art. 5o. fr. IV).',
+  'diot.finding.withheld_vat_without_acts':
+    '{amount} del IVA retenido a proveedores en {period} ({bills}) es acreditable este mes y no está en esta DIOT: su formato recibe el IVA acreditable de una tasa sólo junto a actos de esa tasa, y el proveedor no tiene ninguno este mes. La declaración de IVA lo acredita de todos modos (LIVA art. 5o. fr. IV); pregunta al contador si hay que declararlo en el portal.',
+  'diot.finding.withheld_vat_not_remitted':
+    '{amount} del IVA retenido a proveedores en {period} no se declara como acreditable en {month}: ninguna declaración de retenciones registrada lo cubre. Si se enteró, regístrala con filing record --form withholdings --period {period} y genera esta DIOT otra vez; el papel del IVA también recibe lo que una persona declara, y esta DIOT no.',
   'diot.finding.third_party_left_out':
     'El gasto {billNumber} queda fuera de la DIOT. Se pagó a cuenta de un tercero, y su póliza hizo del total, IVA incluido, una deuda de ese tercero (rol cxc_terceros): sus actos y los {iva} de IVA pagado este mes son del tercero, no de la entidad (diot_third_party_vat = exclude). Para declarar ese IVA como no acreditable (campo 37 del formato 2025), contesta declare_not_creditable.',
   // ==== end of MNE-001-906 ====
@@ -8194,6 +8370,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'El expediente de cierre deja de coincidir con los libros en cuanto cambie una cifra: emítelo de nuevo después de volver a cerrar.',
   'ledger.period.reopen.filed.obligation.iva_monthly': 'IVA mensual',
   'ledger.period.reopen.filed.obligation.isr_provisional': 'pago provisional de ISR',
+  'ledger.period.reopen.filed.obligation.withholdings': 'retenciones',
+  'ledger.period.reopen.filed.obligation.ieps_monthly': 'IEPS mensual',
+  'ledger.period.reopen.filed.obligation.diot': 'operaciones con terceros (DIOT)',
+  'ledger.period.reopen.filed.obligation.e_accounting': 'contabilidad electrónica',
   'ledger.period.reopen.filed.return_type.original': 'normal',
   'ledger.period.reopen.filed.return_type.amended': 'complementaria',
   'ledger.period.reopen.filed.kind.catalogo': 'catálogo de cuentas',
@@ -8842,6 +9022,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'ar.credit_note.apply.confirm': '¿Aplicar {number} a {documents} en {entity}?',
   'ar.credit_note.apply.applied': '{number} aplicada',
   'ar.credit_note.apply.applied_detail': 'disponible {available} · nota {status}',
+  'ar.credit_note.show.application_state': '{live, select, yes {vigente} other {deshecha el {date}}}',
+  'ar.credit_note.unapply.confirm':
+    '¿Deshacer la aplicación de {note} a {invoice} ({amount}) con fecha {date}? La factura debe {dueBefore} → {dueAfter} y la nota tiene por aplicar {availableBefore} → {availableAfter}. No se contabiliza ninguna póliza.',
+  'ar.credit_note.unapply.result':
+    '{mode, select, dry_run {Se desharía {note} sobre {invoice}} other {{note} deshecha sobre {invoice}}} · {amount} con fecha {date} · factura {dueBefore} → {dueAfter} ({invoiceStatus}) · nota {availableBefore} → {availableAfter} por aplicar ({noteStatus})',
+  'ar.credit_note.unapply.key_not_needed': '--idempotency-key no hacía falta: una aplicación ya deshecha no se deshace otra vez.',
   'ar.credit_note.void.confirm':
     '¿Anular {number} ({amount} {currency})? {mirror, select, posted {El espejo de su póliza se contabiliza el {date}, y las unidades que haya regresado vuelven a salir del inventario.} standing {Su póliza ya tiene el espejo {entry}: no se contabiliza otro.} other {Nunca llegó al mayor: no se contabiliza nada.}} Esto no se puede deshacer.',
   'ar.credit_note.void.result':
@@ -9192,6 +9378,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.entity.zone_undeclared': '{zone} (sin declarar)',
   'platform.entity.use.active': 'Entidad activa: {name}',
   'platform.entity.use.stored_in': 'guardada en {file}',
+  'platform.entity.use.language_changes': 'los siguientes comandos saldrán en {language} ({locale}), el idioma de esta entidad; para fijar un solo idioma con todas: mnemosine lang {keep}',
   'platform.entity.none_selected': 'No hay entidad seleccionada. Fija una con `mnemosine entity use <id|name>`, pasa --entity o define MNEMOSINE_ENTITY.',
   'platform.entity.create.country_unknown': '--country "{country}" desconocido. Se admiten: {supported}.',
   'platform.entity.create.chart_unknown': '--chart "{chart}" desconocido. Usa auto, siempre o nunca.',
@@ -9209,6 +9396,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.entity.edit.profile_detail': '(régimen {regime}, código postal {postalCode})',
   'platform.entity.edit.zone_updated': 'Zona de salario mínimo de {name}: {zone}',
   'platform.entity.edit.border_region_updated': 'Región fronteriza de {name}: {region} desde el {from}',
+  'platform.entity.edit.language_updated': 'Idioma de {name}: {language} ({source})',
+  'platform.entity.edit.language_unchanged': 'El idioma de {name} ya era {language} ({source}); no se escribió nada',
+  'platform.entity.language_source.configured': 'configurado',
+  'platform.entity.language_source.jurisdiction': 'jurisdicción',
   'platform.entity.archive.pin_cleared': 'era la entidad fijada; se quitó la fijación',
   'platform.entity.unset.done': 'Se quitó la fijación de {name}.',
   'platform.entity.unset.none': 'No había entidad fijada.',
@@ -10338,19 +10529,27 @@ export const ES: Record<keyof typeof EN, string> = {
   // ==== end of MNE-001-912 ====
   // ==== MNE-001-909 · the IVA withheld to a vendor is credited after its remittance (issue #1075) ====
   'help.filing.workpaper.generate.option.withheld_vat_remitted':
-    'IVA retenido a proveedores en el mes anterior, que esta declaración acredita (IVA): ese mes y el acuse de la declaración que lo enteró',
+    'IVA retenido a proveedores en el mes anterior, que esta declaración acredita (IVA), cuando filing record no guarda una declaración de retenciones de ese mes: ese mes y el acuse de la declaración que lo enteró',
   'filing.workpaper.withheld_vat.remittance_invalid':
     '--withheld-vat-remitted "{value}" no es un entero: da el mes en que se retuvo el IVA y el acuse de la declaración que lo enteró, como AAAA-MM:acuse, con un solo acuse para el mes.',
   'filing.workpaper.withheld_vat.remittance_other_month':
     'El IVA retenido en {period} se acredita en el papel de {belongs} y en ningún otro: se entera con la declaración de {period} (LIVA art. 1o.-A) y se acredita en la declaración mensual que le sigue (art. 5o. fr. IV). El papel de {month} sólo recibe --withheld-vat-remitted {before}:<acuse>.',
+  'filing.workpaper.withheld_vat.remittance_recorded':
+    '--withheld-vat-remitted {period}:{stated} nombra otra declaración que la registrada: las retenciones de {period} se enteraron con el acuse {recorded} (filing record). El papel lee ésa: quita la opción, o registra la complementaria con filing correct.',
   'filing.workpaper.withheld_vat.remittance_not_asked':
     'Con withheld_vat_credit_month = payment_month el papel acredita el IVA retenido en el mes de su pago y no recibe enteros: quita --withheld-vat-remitted, o contesta after_remittance en el panel.',
   'filing.workpaper.withheld_vat.finding_awaiting':
-    'Los pagos de este mes traen {amount} de IVA retenido a proveedores ({bills}). El papel lo deja fuera del IVA acreditable: se entera con la declaración de este mes (LIVA art. 1o.-A) y se acredita en la siguiente (art. 5o. fr. IV; withheld_vat_credit_month = after_remittance). Acredítalo en el papel de {next}, y en ningún otro, con --withheld-vat-remitted {period}:<acuse>.',
+    'Los pagos de este mes traen {amount} de IVA retenido a proveedores ({bills}). El papel lo deja fuera del IVA acreditable: se entera con la declaración de este mes (LIVA art. 1o.-A) y se acredita en la siguiente (art. 5o. fr. IV; withheld_vat_credit_month = after_remittance). Se acredita en el papel de {next}, y en ningún otro: registra su entero cuando lo presentes (filing record --form withholdings --period {period}), o decláralo ahí con --withheld-vat-remitted {period}:<acuse>.',
   'filing.workpaper.withheld_vat.finding_not_credited':
-    '{amount} de IVA retenido a proveedores en {period} ({bills}) no se acredita: no se declaró su entero. Se acredita en este papel, el de {month}, y en ningún otro (LIVA art. 5o. fr. IV): una vez enterado, genera este papel otra vez con --withheld-vat-remitted {period}:<acuse>. Si la declaración de {month} ya se presentó, el acreditamiento va en una complementaria de {month} (CFF art. 32).',
+    '{amount} de IVA retenido a proveedores en {period} ({bills}) no se acredita: no hay entero registrado ni declarado. Se acredita en este papel, el de {month}, y en ningún otro (LIVA art. 5o. fr. IV): una vez enterado, registra esa declaración (filing record --form withholdings --period {period}) o da --withheld-vat-remitted {period}:<acuse>, y genera este papel otra vez. Si la declaración de {month} ya se presentó, el acreditamiento va en una complementaria de {month} (CFF art. 32).',
   'filing.workpaper.withheld_vat.finding_credited':
-    '{amount} de IVA retenido a proveedores en {period} ({bills}) se acredita en este papel, declarado como enterado con el acuse {acknowledgement} (LIVA art. 5o. fr. IV). El acuse se imprime como se escribió: el sistema no lo comprobó, ni el importe enterado, así que compara {amount} con lo que se pagó.',
+    '{amount} de IVA retenido a proveedores en {period} ({bills}) se acredita en este papel, declarado como enterado con el acuse {acknowledgement} (LIVA art. 5o. fr. IV). El acuse se imprime como se escribió: el sistema no lo comprobó, ni el importe enterado, así que compara {amount} con lo que se pagó. En el mayor espera en iva_retenido_por_acreditar, salvo que su pago se haya contabilizado antes de ese rol: la póliza que determina el mes lo toma de ahí.',
+  'filing.workpaper.withheld_vat.finding_credited_recorded':
+    '{amount} de IVA retenido a proveedores en {period} ({bills}) se acredita en este papel (LIVA art. 5o. fr. IV): la declaración de retenciones registrada de {period}, acuse {acknowledgement}, enteró {remitted} de IVA. En el mayor espera en iva_retenido_por_acreditar, salvo que su pago se haya contabilizado antes de ese rol: la póliza que determina el mes lo toma de ahí.',
+  'filing.workpaper.withheld_vat.finding_remittance_short':
+    '{amount} de los {withheld} de IVA retenido a proveedores en {period} ({bills}) no se acredita: la declaración de retenciones registrada de {period}, acuse {acknowledgement}, cubre {remitted} (IVA {vat} de {payable} a cargo, {paid} pagado; lo no pagado se resta primero del IVA). LIVA art. 5o. fr. IV acredita sólo lo enterado: registra el pago o la complementaria con filing correct, y genera este papel otra vez.',
+  'filing.workpaper.withheld_vat.finding_recorded_nothing_withheld':
+    'La declaración de retenciones registrada de {period}, acuse {acknowledgement}, enteró {vat} de IVA, y los libros no tienen IVA retenido a proveedores que cuente en {period}: no se acredita nada. Revisa a cuál de los dos le falta un documento.',
   'filing.workpaper.withheld_vat.finding_nothing_withheld':
     'Ningún IVA retenido a proveedores cuenta en {period}: --withheld-vat-remitted {period}:{acknowledgement} no acredita nada.',
   'filing.workpaper.asset_sale.finding_restore_kept':
@@ -10406,14 +10605,18 @@ export const ES: Record<keyof typeof EN, string> = {
   // ==== end of MNE-001-914 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
-    'Registra una declaración mensual de IVA o de ISR provisional ya presentada en el portal del SAT: su acuse, lo que quedó a cargo o a favor, su pago y, en el IVA, los saldos que acreditó',
-  'help.filing.record.option.form': 'qué declaración es: {forms} (iva el IVA mensual, isr el ISR provisional)',
+    'Registra una declaración mensual ya presentada en el portal del SAT (IVA, ISR provisional, retenciones, IEPS, DIOT o contabilidad electrónica): su acuse, lo que quedó a cargo o a favor, su pago y, en el IVA, los saldos que acreditó',
+  'help.filing.record.option.form': 'qué declaración es: {forms} (iva el IVA mensual, isr el ISR provisional, withholdings el ISR y el IVA retenidos que se enteraron, ieps el IEPS mensual, diot la información de proveedores, e-accounting la balanza enviada)',
   'help.filing.record.option.period': 'mes que cubre la declaración',
   'help.filing.record.option.filed_on': 'día en que se presentó (AAAA-MM-DD), después de que termina su mes',
   'help.filing.record.option.acuse': 'número de operación del acuse: así nombra el registro a esta declaración',
+  'help.filing.record.option.same_submission':
+    'esta declaración fue en el mismo envío que otra ya registrada, con el mismo número de operación; sin esta bandera se rechaza un número que ya tiene otra declaración',
   'help.filing.record.option.capture_line': 'línea de captura del pago, cuando la declaración tiene algo que pagar',
   'help.filing.record.option.payable': 'importe a cargo que dejó la declaración, hasta dos decimales (0 para una declaración en ceros)',
   'help.filing.record.option.in_favor': 'saldo a favor que dejó la declaración, hasta dos decimales; nunca junto con --payable',
+  'help.filing.record.option.withheld_vat':
+    'sólo en retenciones, y ahí obligatorio: cuánto de --payable es IVA retenido a proveedores (LIVA art. 1o.-A), 0 si no hubo; lo demás es ISR',
   'help.filing.record.option.paid': 'lo que se pagó con la línea de captura; va con --paid-on',
   'help.filing.record.option.paid_on': 'día en que se pagó (AAAA-MM-DD), el de la presentación o después; va con --paid',
   'help.filing.record.option.credit':
@@ -10427,7 +10630,9 @@ export const ES: Record<keyof typeof EN, string> = {
     '  Agosto: 8,000.00 de IVA menos 3,000.00 acreditados de julio, 5,000.00 a cargo pagados al día siguiente:\n' +
     '    mnemosine filing record --form iva --period 2026-08 --filed-on 2026-09-15 --acuse OP-0801 --capture-line LC-0801 --payable 5000.00 --paid 5000.00 --paid-on 2026-09-16 --credit OP-0701:3000.00 --json\n' +
     '  El ISR provisional de enero, 12,000.00 a cargo pagados ese día; el papel de trabajo de febrero lo toma como pago ya hecho (LISR art. 14 fr. III):\n' +
-    '    mnemosine filing record --form isr --period 2026-01 --filed-on 2026-02-17 --acuse OP-ISR-0101 --capture-line LC-ISR-0101 --payable 12000.00 --paid 12000.00 --paid-on 2026-02-17',
+    '    mnemosine filing record --form isr --period 2026-01 --filed-on 2026-02-17 --acuse OP-ISR-0101 --capture-line LC-ISR-0101 --payable 12000.00 --paid 12000.00 --paid-on 2026-02-17\n' +
+    '  Las retenciones de marzo, 2,067.00 enterados ese día: 1,067.00 de IVA retenido a proveedores y 1,000.00 de ISR:\n' +
+    '    mnemosine filing record --form withholdings --period 2026-03 --filed-on 2026-04-17 --acuse OP-RET-0301 --capture-line LC-RET-0301 --payable 2067.00 --withheld-vat 1067.00 --paid 2067.00 --paid-on 2026-04-17',
   'filing.record.form_invalid': '--form "{value}" no es una declaración que este comando registre: usa {forms}. No se escribió nada.',
   'filing.record.period_invalid': '--period "{value}" no es un mes: usa AAAA-MM (por ejemplo 2026-08). No se escribió nada.',
   'filing.record.date_invalid': '{flag} "{value}" no es un día real: usa AAAA-MM-DD (por ejemplo 2026-09-15). No se escribió nada.',
@@ -10436,6 +10641,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.record.result_required': 'Di qué dejó la declaración: --payable <importe> o --in-favor <importe> (--payable 0 para una declaración en ceros). No se escribió nada.',
   'filing.record.result_both': 'Una declaración deja un importe a cargo o un saldo a favor, nunca los dos: da --payable o --in-favor, no ambos. No se escribió nada.',
   'filing.record.amount_invalid': '{flag} "{value}" no es un importe: usa cero o más, con a lo más dos decimales y sin separador de miles (por ejemplo 5000.00). No se escribió nada.',
+  'filing.record.informative_amount': 'Una declaración de --form {form} sólo informa: no tiene nada que pagar ni saldo, así que {flag} no va con ella. No se escribió nada.',
+  'filing.record.withheld_vat_required': 'Falta --withheld-vat: di cuánto de --payable es IVA retenido a proveedores (--withheld-vat 0 si la declaración sólo enteró ISR). No se escribió nada.',
   'filing.record.payment_incomplete': 'Falta {missing}: un pago dice lo que se pagó (--paid) y el día (--paid-on). No se escribió nada.',
   'filing.record.credit_invalid': '--credit "{value}" no es válido: usa <acuse>:<importe>, el acuse de la declaración anterior y el importe acreditado (por ejemplo OP-0701:3000.00). No se escribió nada.',
   'filing.record.filed_on_in_future': '--filed-on {value} es posterior a hoy ({today}): sólo se registra una declaración ya presentada. No se escribió nada.',
@@ -10444,7 +10651,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.record.recorded': 'Registrada: {acuse} es la declaración vigente de {period}. No se envió nada al SAT.',
   // ==== MNE-001-629 · filing correct (issue #308) ====
   'help.filing.correct.description':
-    'Registra una declaración complementaria mensual de IVA o de ISR provisional ya presentada en el portal del SAT, ligada a la declaración que sustituye; las dos se conservan',
+    'Registra una declaración complementaria mensual ya presentada en el portal del SAT, ligada a la declaración que sustituye; las dos se conservan',
   'help.filing.correct.option.replaces': 'acuse de la declaración vigente que ésta sustituye: la última presentada de ese mes',
   'help.filing.correct.footer':
     'Esto registra una complementaria que una persona ya presentó (CFF art. 32). No envía nada al SAT.\n' +
@@ -10497,6 +10704,95 @@ export const ES: Record<keyof typeof EN, string> = {
   // MNE-001-749 (issue #1321)
   'filing.correct.credit_left_out':
     'Aviso: la declaración {replacedReturn}, que ésta sustituye, acreditó {replaced} del saldo de {sourcePeriod} ({acuse}); esta complementaria acredita {amended}. Una complementaria vuelve a decir cada acreditamiento (CFF art. 32): lo que deja fuera se lee otra vez como disponible. Si eso es lo que corrige, no hace falta nada más.',
+  // ==== #1321 · obligation list ====
+  'help.obligation.description': 'Obligaciones de la entidad con la autoridad fiscal: qué vence y qué se presentó',
+  'help.obligation.list.description': 'Lista las declaraciones mensuales al SAT de un mes: cuáles tocan, cuándo vence cada una, el acuse que la cumple, y si se presentó a tiempo, se pagó y coincide con los libros',
+  'help.obligation.list.option.period': 'mes de las declaraciones, por ejemplo 2026-03',
+  'help.obligation.list.option.status': 'muestra sólo las declaraciones en este estado: {states}',
+  'help.obligation.list.option.check': 'sale con 4 cuando falta una declaración ya vencida o alguna no coincide',
+  'help.obligation.list.footer':
+    'Ejemplos:\n' +
+    '  Qué toca en marzo y cómo se presentó:\n' +
+    '    mnemosine obligation list --period 2026-03\n' +
+    '  En un script, fallar cuando falta algo o no coincide:\n' +
+    '    mnemosine obligation list --period 2026-03 --check --json\n' +
+    '  Desde mayo el papel del ISR pide la PTU pagada en el año (0 si no hubo):\n' +
+    '    mnemosine obligation list --period 2026-06 --ptu-paid 0\n' +
+    '\n' +
+    'Lee las declaraciones que una persona registró con `filing record`. No presenta nada ni consulta al SAT.',
+  'obligation.name.iva_monthly': 'IVA mensual',
+  'obligation.name.isr_provisional': 'ISR, pago provisional',
+  'obligation.name.withholdings': 'Entero de retenciones',
+  'obligation.name.ieps_monthly': 'IEPS mensual',
+  'obligation.name.diot': 'DIOT, operaciones con proveedores',
+  'obligation.name.e_accounting': 'Contabilidad electrónica (balanza)',
+  'obligation.applies.yes': 'toca',
+  'obligation.applies.no': 'no toca',
+  'obligation.applies.unknown': 'no se sabe',
+  'obligation.status.pending': 'pendiente',
+  'obligation.status.due': 'vencida',
+  'obligation.status.filed': 'presentada',
+  'obligation.status.waived': 'no aplica',
+  'obligation.list.title': 'Declaraciones mensuales al SAT · {entity} · {period} · al {today}',
+  'obligation.list.period_invalid': '--period "{value}" no es un mes: usa AAAA-MM (por ejemplo 2026-03).',
+  'obligation.list.status_invalid': '--status "{value}" no existe: usa uno de {states}.',
+  'obligation.list.entity_not_mexican': 'La entidad no lleva libros mexicanos: esta lista es de las declaraciones mensuales al SAT.',
+  'obligation.list.coverage': 'No cubre: IMSS, INFONAVIT, impuesto sobre nóminas estatal, declaraciones anuales ni las que se presentan por trimestre (entre ellas las del IEPS). Lo presentado es lo que una persona registró con `filing record`: no se consultó al SAT, ni se leen las obligaciones de la constancia de situación fiscal.',
+  'obligation.list.extension': 'La prórroga por el sexto dígito del RFC no es para quien dictamina sus estados financieros (CFF art. 32-A), presenta la información del CFF art. 32-H, es un organismo público o un partido, o pertenece a un grupo de sociedades integradas. El sistema no sabe si esta entidad es una de ellas: si lo es, toma el día sin la prórroga.',
+  'obligation.list.failed': '{count} declaración(es) de {period} faltan o no coinciden: {obligations}. El motivo de cada una está en la lista.',
+  'obligation.due.day_17_extended': 'Día 17 del mes siguiente ({article}), más {days} día(s) hábil(es) por el sexto dígito del RFC, {digit} (decreto DOF 26-12-2013, art. 5.1); días hábiles según el CFF art. 12. Sin esa prórroga: {base}.',
+  'obligation.due.day_17_no_rfc': 'Día 17 del mes siguiente ({article}), recorrido a día hábil según el CFF art. 12. El RFC de la entidad no se puede leer, así que no se suma la prórroga por su sexto dígito.',
+  'obligation.due.diot': 'Durante el mes siguiente ({rmf}, regla 4.5.1; LIVA art. 32 fr. V y VIII). El sexto dígito del RFC no suma días: la DIOT no es un pago.',
+  'obligation.due.e_accounting': 'Los primeros {days} días hábiles del segundo mes posterior ({rmf}, regla 2.8.1.6 fr. II; CFF arts. 12 y 28 fr. IV). Una emisora de bolsa la envía por trimestre, y el sistema no sabe si es el caso.',
+  'obligation.due.diot_rmf_not_read': 'No se sabe qué día vence: la Resolución Miscelánea Fiscal de {year}, que lo fija, no está en el sistema. La LIVA art. 32 fr. VIII dice el día 17 del mes siguiente, y la RMF 2026 dio el mes completo (regla 4.5.1).',
+  'obligation.due.e_accounting_rmf_not_read': 'No se sabe qué día vence: la Resolución Miscelánea Fiscal de {year}, que lo fija, no está en el sistema (en 2026 fue la regla 2.8.1.6).',
+  'obligation.why.month_not_booked': 'No se sabe: los libros no lo pueden decir, porque el mes no está contabilizado o no tiene pólizas.',
+  'obligation.why.iva': 'Toca: el mes tiene actos gravados en los libros, y el impuesto se calcula por mes de calendario (LIVA art. 5o.-D).',
+  'obligation.why.iva_nothing': 'No se sabe: los libros no muestran IVA a cargo, acreditable ni a favor, y entonces el CFF art. 31 no pide la declaración. Si la obligación está en la constancia de situación fiscal, el SAT revisa que esté presentada antes de dar una opinión de cumplimiento positiva (RMF 2026, regla 2.1.36): preséntala en ceros, o confirma que no te la piden.',
+  'obligation.why.iva_quarterly_option': 'No se sabe: quien sólo renta inmuebles puede declarar el IVA por trimestre (LIVA art. 5o.-F), y el sistema no guarda esa opción.',
+  'obligation.why.rif_own_terms': 'No se sabe: quien sigue en el Régimen de Incorporación Fiscal (621) conserva sus propios plazos para esta declaración (RMF 2026, regla 4.5.1), y el sistema no los tiene.',
+  'obligation.why.regime_missing': 'No se sabe: la entidad no declara su régimen fiscal. Captúralo con `entity edit --tax-regime`.',
+  'obligation.why.isr': 'Toca: el régimen {regime} hace pagos mensuales ({article}).',
+  'obligation.why.isr_quarterly_option': 'No se sabe: quien sólo renta inmuebles puede pagar por trimestre (LISR art. 116), y el sistema no guarda esa opción.',
+  'obligation.why.isr_regime_unknown': 'No se sabe: el sistema no tiene la regla del régimen {regime} sobre pagos provisionales.',
+  'obligation.why.isr_no_coefficient': 'No se sabe: no hay coeficiente de utilidad capturado. En el ejercicio de inicio de operaciones no se presentan pagos provisionales (LISR art. 14); si no es ese ejercicio, captúralo con `annual figure record --kind profit_coefficient`.',
+  'obligation.why.isr_nothing': 'No se sabe: el papel de trabajo no da impuesto a cargo, y entonces sólo se presenta la primera declaración en esa situación (LISR art. 14). El sistema no sabe si ésta es la primera.',
+  'obligation.why.withholdings': 'Toca: los libros abonan impuesto retenido en el mes (CFF art. 6o. fr. I; LIVA art. 1o.-A).',
+  'obligation.why.withholdings_nothing': 'No se sabe: las cuentas de retenciones no muestran impuesto retenido, y entonces el CFF art. 31 no pide la declaración. Si la obligación está en la constancia de situación fiscal, el SAT revisa que esté presentada antes de dar una opinión de cumplimiento positiva (RMF 2026, regla 2.1.36): preséntala en ceros, o confirma que no te la piden.',
+  'obligation.why.withholdings_no_accounts': 'No se sabe: ninguna cuenta tiene un rol de impuesto retenido ({roles}).',
+  'obligation.why.ieps': 'Toca: los libros abonan IEPS por pagar en el mes (LIEPS art. 5o.).',
+  'obligation.why.ieps_taxpayer_no_movement': 'No se sabe: el panel dice que la empresa es contribuyente del IEPS (tratamiento_ieps), pero el mes no muestra IEPS por pagar.',
+  'obligation.why.ieps_not_taxpayer': 'No toca: el panel dice que la empresa no es contribuyente del IEPS (tratamiento_ieps), y los libros no muestran IEPS por pagar.',
+  'obligation.why.ieps_not_answered': 'No toca, por la omisión del panel: nadie contestó tratamiento_ieps, y los libros no muestran IEPS por pagar.',
+  'obligation.why.diot': 'Toca: el mes tiene pagos a proveedores, que se informan cada mes (LIVA art. 32 fr. VIII).',
+  'obligation.why.diot_no_payments': 'No se sabe: los libros no muestran pagos a proveedores en el mes, y ningún texto que el sistema haya leído dice si hay que enviar una DIOT sin operaciones.',
+  'obligation.why.diot_refused': 'No se sabe: no se pudo armar la DIOT de {period}. {reason}',
+  'obligation.why.e_accounting': 'Toca: una persona moral del régimen general envía su balanza cada mes (CFF art. 28 fr. IV).',
+  'obligation.why.e_accounting_regime_unknown': 'No se sabe: el sistema no tiene si el régimen {regime} debe enviar su contabilidad cada mes.',
+  'obligation.why.relief_resico': 'No toca: el Régimen Simplificado de Confianza está relevado de ella ({rmf}, regla 3.13.17).',
+  'obligation.why.relief_by_income': 'No se sabe: una persona física del régimen {regime} con ingresos de hasta 4,000,000.00 en el ejercicio anterior está relevada de ella ({rmf}, regla 2.8.1.17), y el sistema no guarda ese ingreso.',
+  'obligation.why.relief_rmf_not_read': 'No se sabe: la Resolución Miscelánea Fiscal de {year}, que dice si el régimen {regime} está relevado de ella, no está en el sistema.',
+  'obligation.books.paper_blocked': 'El papel de trabajo de {form} de {period} está bloqueado por {codes}: revisa `filing workpaper generate --form {form} --period {period}`.',
+  'obligation.books.paper_refused': 'No se pudo armar el papel de trabajo de {form} de {period}. {reason}',
+  'obligation.books.isr_only_general': 'El papel de trabajo del ISR sólo calcula el régimen general (601), y la entidad está en el {regime}.',
+  'obligation.books.ieps_no_paper': 'El sistema no tiene papel de trabajo del IEPS.',
+  'obligation.why.withholdings_paid_bills': 'Toca: en el mes se pagaron facturas con impuesto retenido (CFF art. 6o. fr. I; LIVA art. 1o.-A).',
+  'obligation.books.withheld_in_another_month': 'Las cuentas de retenciones del mes no son lo que declara el entero: lo retenido a un proveedor se debe desde el mes en que se le paga (LIVA art. 1o.-A), y los libros lo abonan con la factura. Facturas del mes sin pagar por completo al cierre: {unpaid}; facturas anteriores pagadas en el mes: {earlier}. Compáralo a mano.',
+  'obligation.finding.not_filed': 'Falta: venció el {due_on} y no hay declaración registrada. Si ya se presentó, regístrala con `filing record`.',
+  'obligation.finding.not_filed_applies_unknown': 'No hay declaración registrada; si toca, venció el {due_on}.',
+  'obligation.finding.filed_late': 'Presentada tarde: {acknowledgement} es del {filed_on}, y vencía el {due_on}.',
+  'obligation.finding.extension_used': '{acknowledgement} se presentó el {filed_on}, a tiempo sólo por la prórroga del sexto dígito: sin ella, vencía el {base}. Confirma que la entidad tiene esa prórroga.',
+  'obligation.finding.not_paid': 'Sin pago: {acknowledgement} quedó con {payable} a cargo y no hay pago registrado.',
+  'obligation.finding.paid_short': 'Pago incompleto: {acknowledgement} quedó con {payable} a cargo y hay {paid} registrados; faltan {missing}.',
+  'obligation.finding.paid_late': 'Pago tardío: {acknowledgement} se pagó el {paid_on}, y vencía el {due_on}.',
+  'obligation.finding.amount_differs': 'El importe no coincide: {acknowledgement} declaró {declared} y los libros dan {books}; la diferencia es {difference} (un saldo a favor va en negativo).',
+  'obligation.finding.withheld_vat_differs': 'El IVA retenido no coincide: {acknowledgement} declaró {declared} y los libros dan {books}; la diferencia es {difference}.',
+  'obligation.finding.amount_not_compared': 'El importe de {acknowledgement} no se comparó con los libros. {reason}',
+  'obligation.finding.diot_check_blocks': '{acknowledgement} se presentó, y la DIOT de los libros no pasa su verificación ({codes}): revisa `diot check --period {period}`.',
+  'obligation.finding.no_file_generated': 'Aquí no se generó la balanza de {period}, así que no se puede comparar lo que envió {acknowledgement}.',
+  'obligation.finding.file_changed_after_filing': 'La balanza de {period} cambió después del envío: {acknowledgement} es del {filed_on} y el {day} se generó un archivo distinto. Si cambiaron los libros, falta enviar la complementaria.',
+  'obligation.finding.file_sealed_after_filing': 'La balanza de {period} se selló el {day}, después del envío: {acknowledgement} es del {filed_on}.',
+  // ==== end of #1321 ====
   // ==== MNE-001-980 · filing prepare: the Form 941 line by line (issue #1084) ====
   'help.filing.prepare.description':
     'Prepara una declaración patronal de EE. UU. renglón por renglón con las corridas aprobadas, y la guarda como la única de su trimestre o su año hasta que se presente',
@@ -10698,6 +10994,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'ptu.close.nothing_to_propose': 'El ejercicio ya provisionó exactamente esta PTU: no hay nada que proponer. No se escribió nada.',
   'ptu.finding.regime_undeclared': 'La entidad no declara su régimen fiscal: la base de la PTU asume el régimen general (601, LISR art. 9).',
   'ptu.finding.first_year': 'La entidad no tiene periodos antes de {year}: si es su primer año de funcionamiento, no reparte PTU por él (LFT art. 126 fr. I).',
+  'ptu.finding.base_law_before_2014': 'La base se calcula como dice el art. 9 de la LISR, ley vigente desde 2014, y {year} es anterior: revísala contra la ley de ese ejercicio. De 2002 a 2013 regía el art. 16 de la LISR 2002, que excluye el ajuste anual por inflación, toma las inversiones a su monto original y suma los dividendos recibidos en acciones. Para usarla, da en --accumulable-income el resultado de su fracción I, en --authorized-deductions el total de su fracción II y en --non-deductible-exempt-pay 0.',
   'ptu.finding.cap_not_applied': 'La PTU es bruta: no se aplicaron los topes por trabajador de la LFT art. 127 fr. VIII (tres meses de salario o el promedio de los últimos tres años, lo que más favorezca al trabajador). Si el reparto da menos, dala con --capped-amount y --cap-source.',
   'error.VALIDATION_ERROR.ptu.regime': 'La entidad tributa en el régimen {regime}: la base de la PTU del art. 9 LISR es la del régimen general (601). No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.no_adjustment_period': 'El ejercicio {year} no tiene abierto el periodo de ajustes de cierre (13) donde va el borrador. No se escribió nada.',
@@ -10956,6 +11253,15 @@ export const ES: Record<keyof typeof EN, string> = {
   'income_tax_input.value_too_large': '"{value}" no cabe: una cifra tiene a lo más quince dígitos antes del punto.',
   'income_tax_input.coefficient_zero': 'Un coeficiente de utilidad de cero no se captura: un ejercicio sin utilidad no da coeficiente (LISR art. 14 fr. I). Registra que su declaración no dio coeficiente, y los pagos usan el último coeficiente dentro de cinco años.',
   'filed_return.credits_not_for_obligation': 'Una declaración {obligation} no acredita saldos a favor anteriores: acreditarlos es del IVA mensual (LIVA art. 6). No se escribió nada.',
+  'filed_return.withheld_vat_required': 'Un entero de retenciones dice cuánto de su importe a cargo es IVA retenido, 0 si no hubo: sólo esa parte se puede acreditar en una declaración de IVA posterior (LIVA art. 5o. fr. IV). No se escribió nada.',
+  'filed_return.withheld_vat_not_for_obligation': 'Una declaración {obligation} no dice IVA retenido a proveedores: ése se entera con la declaración de retenciones del mes. No se escribió nada.',
+  'filed_return.withheld_vat_above_payable': 'El IVA retenido, {withheldVat}, es parte del importe a cargo, {payable}: no puede ser mayor. No se escribió nada.',
+  'filed_return.withholdings_in_favor': 'Un entero de retenciones no deja saldo a favor: contra él no se acredita, compensa ni disminuye nada (LIVA art. 1o.-A). No se escribió nada.',
+  'filed_return.informative_states_no_amount': 'Una declaración {obligation} sólo informa: no dice importe a cargo, saldo a favor, línea de captura ni pago. No se escribió nada.',
+  'filed_return.number_held_by_another': 'El número de operación {acknowledgement} ya es el de la declaración {holder} de {period}. Revisa el acuse: si este impuesto se declaró en ese mismo envío, dilo con --same-submission. No se escribió nada.',
+  'filed_return.number_of_another_submission': 'El número de operación {acknowledgement} ya es el de la declaración {holder} de {period}, y una declaración {apart} siempre es un envío aparte, con su propio número. Revisa el acuse. No se escribió nada.',
+  'filed_return.submission_differs': 'El número de operación {acknowledgement} es el de la declaración {holder}, registrada con {recorded}; ésta dice {given}. Un envío tiene un solo mes, una sola fecha de presentación y una sola línea de captura: revisa el acuse. No se escribió nada.',
+  'filed_return.submission_unknown': 'Ninguna otra declaración de esta entidad tiene el número de operación {acknowledgement}, así que no hay envío que compartir. Revisa el número; en la primera declaración de un envío, deja fuera --same-submission. No se escribió nada.',
   'filed_return.obligation_invalid': '"{value}" no es una obligación del registro de declaraciones presentadas: usa {obligations}.',
   'filed_return.period_invalid': '"{value}" no es un mes: usa AAAA-MM (por ejemplo 2026-08).',
   'filed_return.filed_on_not_a_day': 'La fecha de presentación "{value}" no es un día real: usa AAAA-MM-DD (por ejemplo 2026-09-15). No se escribió nada.',
@@ -10977,7 +11283,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'filed_return.replaced_unknown': 'No hay registrada una declaración con número de operación {acknowledgement} para esta entidad y este impuesto: una complementaria reemplaza una ya registrada. No se escribió nada.',
   'filed_return.replaced_other_period': 'La declaración {acknowledgement} es de {replacedPeriod}: una complementaria de {period} reemplaza una declaración del mismo mes. No se escribió nada.',
   'filed_return.amended_before_replaced': 'La complementaria se presenta el {filedOn}, antes de que se presentara el {replacedFiledOn} la declaración {acknowledgement} que reemplaza: una complementaria va después (CFF art. 32). No se escribió nada.',
-  'filed_return.acknowledgement_taken': 'El número de operación {acknowledgement} ya está registrado para esta entidad: cada acuse es una declaración. No se escribió nada.',
+  'filed_return.acknowledgement_taken': 'El número de operación {acknowledgement} ya está registrado para este impuesto de la entidad: un envío es una declaración de cada impuesto que declara. No se escribió nada.',
   'iva_reclass.month_invalid': 'El mes va como AAAA-MM, p. ej. 2026-03; llegó «{value}». No se leyó ni se escribió nada.',
   'iva_reclass.month_filed': 'La declaración de IVA de {month} de esta entidad está guardada como presentada (acuse {acknowledgement}): su IVA no se reclasifica. Ese mes sólo cambia con una complementaria (CFF art. 32). No se escribió nada.',
   'filed_return.original_exists': 'La declaración de {period} de este impuesto ya está registrada: otra declaración de ese mes es una complementaria, que nombra la vigente que reemplaza. No se escribió nada.',
@@ -11965,13 +12271,27 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.credit_note.apply.option.amount': 'importe para una sola --invoice que no trae importe',
   'help.credit_note.apply.option.dry_run': 'recorre el camino real y lo revierte al final',
   'help.credit_note.apply.option.json': 'salida en JSON',
+  'help.credit_note.unapply.description':
+    'Deshace la aplicación de una nota a una factura: la factura vuelve a deberla y la nota vuelve a tenerla por aplicar. No contabiliza póliza, porque aplicarla no contabilizó ninguna',
+  'help.credit_note.unapply.argument.ref': 'número o id de la nota de crédito',
+  'help.credit_note.unapply.option.invoice': 'la factura a la que se aplicó la nota: número o id',
+  'help.credit_note.unapply.option.reason': 'por qué se deshace; queda en la aplicación y en el rastro de auditoría',
+  'help.credit_note.unapply.option.date': 'día en que se deshace (AAAA-MM-DD, por omisión hoy); nunca antes de la aplicación, y sólo en un periodo abierto',
+  'help.credit_note.unapply.option.json': 'salida en JSON',
+  'help.credit_note.unapply.footer':
+    'Se deshace todo lo que la nota tiene en esa factura; aplícala otra vez si el importe era otro. La aplicación se conserva, cerrada, con quién la deshizo y por qué. Cuando ya no queda nada aplicado, la nota se puede anular con `credit-note void`.\n' +
+    '\nEjemplos:\n' +
+    '  Ver los dos saldos que dejaría, sin escribir nada:\n' +
+    '    mnemosine credit-note unapply CN-2026-00007 --invoice INV-2026-00042 --reason "Se aplicó a la factura equivocada" --dry-run\n' +
+    '  Deshacerla el último día de julio, todavía abierto:\n' +
+    '    mnemosine credit-note unapply CN-2026-00007 --invoice INV-2026-00042 --reason "Se aplicó a la factura equivocada" --date 2026-07-31',
   'help.credit_note.void.description':
     'Anula una nota sin aplicar: reversa su póliza y su IVA, vuelve a sacar las unidades que regresó y la deja anulada. Se niega si su CFDI no consta cancelado',
   'help.credit_note.void.argument.ref': 'número o id de la nota de crédito',
-  'help.credit_note.void.option.date': 'fecha del espejo (AAAA-MM-DD, por omisión hoy); nunca antes de la nota. Una póliza ya reversada conserva el espejo que tiene',
+  'help.credit_note.void.option.date': 'fecha del espejo (AAAA-MM-DD, por omisión hoy); nunca antes de la nota ni de su última aplicación deshecha. Una póliza ya reversada conserva el espejo que tiene',
   'help.credit_note.void.option.json': 'salida en JSON',
   'help.credit_note.void.footer':
-    'Se niega con una nota aplicada a una factura y con una cuyo CFDI no consta cancelado: esto no cancela nada ante el SAT.\n' +
+    'Se niega con una nota aplicada a una factura, hasta que `credit-note unapply` la deshace, y con una cuyo CFDI no consta cancelado: esto no cancela nada ante el SAT.\n' +
     '\nEjemplos:\n' +
     '  Ver el espejo que se postearía, sin escribir nada:\n' +
     '    mnemosine credit-note void CN-2026-00007 --reason "La nota era de otro cliente" --dry-run\n' +
@@ -13043,9 +13363,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.entity.create.option.chart': 'auto | siempre | nunca: si se siembra el catálogo base',
   'help.entity.create.option.tax_regime': 'clave de c_RegimenFiscal: 601, 612, 626…',
   'help.entity.create.option.tax_postal_code': 'código postal del domicilio fiscal (5 dígitos)',
+  'help.entity.create.option.language': 'idioma que la entidad da a sus usuarios: es-MX o en-US; omítelo (o auto) para el de su jurisdicción',
   'help.entity.create.option.json': 'salida en JSON',
   'help.entity.edit.description':
-    'Fija el régimen fiscal, el código postal fiscal, el registro patronal del IMSS o la zona de salario mínimo de una entidad',
+    'Fija el régimen fiscal, el código postal fiscal, el registro patronal del IMSS, la CURP o la zona de salario mínimo de una entidad',
   'help.entity.edit.argument.id_or_name': 'id de la entidad, su RFC o una parte del nombre',
   'help.entity.edit.option.tax_regime': 'clave de c_RegimenFiscal: 601, 612, 626…',
   'help.entity.edit.option.tax_postal_code': 'código postal del domicilio fiscal (5 dígitos)',
@@ -13053,6 +13374,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.entity.edit.option.border_region': 'northern, southern o none: la región fronteriza del crédito de IVA al 8 % (decretos de estímulos, DOF 31-12-2018 y 30-12-2020), con --border-region-from',
   'help.entity.edit.option.border_region_from': 'primer día en que aplica la región fronteriza declarada (AAAA-MM-DD)',
   'help.entity.edit.option.border_region_evidence': 'evidencia de la región norte o sur: el folio o la fecha del aviso del decreto',
+  'help.entity.edit.option.language': 'idioma que la entidad da a sus usuarios: es-MX o en-US; auto vuelve al de su jurisdicción',
   'help.entity.edit.option.json': 'salida en JSON',
   'help.entity.archive.description': 'Archiva una entidad (nunca la borra: su contabilidad tiene que sobrevivir)',
   'help.entity.archive.argument.id_or_name': 'entidad que se archiva',
@@ -13414,6 +13736,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'doctor.check.account_roles_seeded': 'Roles de cuenta',
   'doctor.check.withholding_roles_follow_layout': 'Cuentas de retenciones',
   'doctor.check.creditable_ieps_can_post': 'Roles del IEPS recibido',
+  'doctor.check.risk_premium_of_next_pay_period': 'Prima de riesgo de trabajo',
   'doctor.check.cli_surface_baseline': 'Coherencia del CLI',
   'doctor.check.database_transport_security': 'Transporte de la conexión',
   'doctor.check.rls_enforced_on_connection': 'Aislamiento por inquilino',
@@ -13479,6 +13802,14 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count, plural, one {a # entidad} other {a # entidades}} con {key} = acreditable {count, plural, one {le} other {les}} faltan roles de IEPS: {list}. Sus compras con IEPS esperan sin contabilizarse',
   'doctor.received_ieps_roles.fix':
     '{seed}; si el catálogo usa la 1166 para otra cosa, apunta el rol a una cuenta de activo de saldo deudor: {set}',
+  'doctor.risk_premium.no_workers': 'ninguna entidad mexicana tiene trabajadores',
+  'doctor.risk_premium.ok':
+    '{count, plural, one {# entidad mexicana tiene} other {# entidades mexicanas tienen}} la prima del siguiente periodo de nómina',
+  'doctor.risk_premium.missing':
+    'la siguiente nómina no se va a calcular en {count, plural, one {# entidad mexicana} other {# entidades mexicanas}} ' +
+    'sin prima de riesgo de trabajo registrada: {list}',
+  'doctor.risk_premium.entity': '{entity} (registro patronal {registration}, desde el {date})',
+  'doctor.risk_premium.entity_unregistered': '{entity} (sin registro patronal del IMSS, desde el {date})',
   'doctor.encryption_key.unset': 'ENCRYPTION_KEY no está definida (se usa el valor por omisión del código)',
   'doctor.encryption_key.unset_fix': '{command}  → ENCRYPTION_KEY en .env',
   'doctor.encryption_key.example': 'ENCRYPTION_KEY es la llave de EJEMPLO (ceros): los datos «cifrados» no están protegidos',
@@ -14112,6 +14443,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'cli.lang.step.title': 'Idioma',
   'cli.lang.step.prompt': '¿Qué idioma?',
   // ==== end of MNE-001-470 ====
+
+  // The two lines the harness's grounding check asks the agent for (src/ai/grounding.ts).
+  'agent.grounding.no_system_data': '(sin datos del sistema)',
+  'agent.grounding.checking_docs': 'Verificando la documentación:',
   // ==== MNE-001-469 · lang names the rung that decided, and lang --unset (issue #653) ====
   'help.lang.argument.language':
     'el idioma que se fija: {choices}; sin él, muestra el idioma en efecto y qué lo decidió',

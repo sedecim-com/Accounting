@@ -18,7 +18,7 @@ import type { AssetSaleInRange } from './provisional-isr-asset-sales.js';
 // one (LISR, official text of the Chamber of Deputies, last reform DOF
 // 13-11-2026; the NIF manual of src/ai/docs quotes the paragraphs):
 //
-//   original investment (art. 31: the acquisition cost)
+//   original investment (art. 31: the acquisition cost; a car's capped base)
 //   − what the tax book deducted through the last month of use
 //   = pending deduction (art. 31, the paragraph on a sale)
 //   × update factor: INPC of the last month of the first half of the period
@@ -55,9 +55,12 @@ import type { AssetSaleInRange } from './provisional-isr-asset-sales.js';
 //   · prior_deductions: the asset depreciated before the year of the sale
 //     and the tax book holds no row for its first month: what earlier
 //     returns deducted is not in this system.
-// Not modelled: the car cap and the partially deductible investments of
-// art. 36 (MNE-001-916), and the non-deductible ones whose whole price is
-// the gain.
+// A CAR UNDER THE CAP OF ART. 36 FR. II (MNE-001-1232) is measured on the
+// investment the law lets deduct, `fixed_assets.tax_base`, and not on its cost
+// (art. 31, the paragraph on the gain of a partially deductible investment).
+// The part above the cap was never deductible, so it lowers no gain.
+// Not modelled: the partially deductible investments of art. 36 fr. III, and
+// the non-deductible ones whose whole price is the gain.
 //
 // LAND (MNE-001-887, migration 401) is not deducted, so it follows art. 19
 // instead (same text, first paragraph, quoted in the corpus): the
@@ -141,7 +144,8 @@ interface AssetRow {
   id: string;
   acquired: string;
   started: string;
-  cost: string;
+  /** What the law lets deduct: the cost, or a car's capped base (MNE-001-1232). */
+  investment: string;
   land: boolean;
 }
 
@@ -152,8 +156,8 @@ async function landSale(a: AssetRow, sale: AssetSaleInRange): Promise<AssetSaleT
   const through = compararPeriodos(before, acquired) < 0 ? acquired : before;
   const record: AssetSaleTaxSchedule = {
     assetId: a.id, assetNumber: sale.assetNumber, assetName: sale.assetName, date: sale.date,
-    entryNumber: sale.entryNumber, acquired: a.acquired, originalInvestment: toCents(new Decimal(a.cost)),
-    deducted: '0.00', deductedMonths: 0, pending: toCents(new Decimal(a.cost)), useFrom: null, useThrough: null,
+    entryNumber: sale.entryNumber, acquired: a.acquired, originalInvestment: toCents(new Decimal(a.investment)),
+    deducted: '0.00', deductedMonths: 0, pending: toCents(new Decimal(a.investment)), useFrom: null, useThrough: null,
     updateMonth: formatearPeriodo(through), factor: null, updated: null, proceeds: sale.proceeds, result: null,
     blocked: null, reason: null,
   };
@@ -166,7 +170,7 @@ async function landSale(a: AssetRow, sale: AssetSaleInRange): Promise<AssetSaleT
       return { ...record, blocked: 'inpc', reason: { key: 'filing.workpaper.isr.asset_sale_blocked.inpc', params } };
     }
   }
-  return { ...record, ...settleAssetSale({ originalInvestment: a.cost, deducted: '0', factor, proceeds: sale.proceeds }), factor };
+  return { ...record, ...settleAssetSale({ originalInvestment: a.investment, deducted: '0', factor, proceeds: sale.proceeds }), factor };
 }
 
 /** One schedule per sale, read on the caller's client. Writes nothing. */
@@ -180,7 +184,7 @@ export async function assetSaleTaxSchedules(
   const ids = [...new Set(sales.map((s) => s.assetId))];
   const { rows: assets } = await client.query<AssetRow>(
     `SELECT id::text AS id, acquisition_date::text AS acquired, depreciation_start_date::text AS started,
-            acquisition_cost::text AS cost, non_depreciable AS land
+            COALESCE(tax_base, acquisition_cost)::text AS investment, non_depreciable AS land
        FROM fixed_assets WHERE entity_id = $1 AND id = ANY($2::uuid[])`,
     [entityId, ids]
   );
@@ -206,9 +210,9 @@ export async function assetSaleTaxSchedules(
     const deducted = books?.tax ?? new Decimal(0);
     const base: AssetSaleTaxSchedule = {
       assetId: a.id, assetNumber: sale.assetNumber, assetName: sale.assetName, date: sale.date,
-      entryNumber: sale.entryNumber, acquired: a.acquired, originalInvestment: toCents(new Decimal(a.cost)),
+      entryNumber: sale.entryNumber, acquired: a.acquired, originalInvestment: toCents(new Decimal(a.investment)),
       deducted: toCents(deducted), deductedMonths: books?.taxRows.length ?? 0,
-      pending: toCents(new Decimal(a.cost).minus(deducted)),
+      pending: toCents(new Decimal(a.investment).minus(deducted)),
       useFrom: use ? formatearPeriodo(use.from) : null, useThrough: use ? formatearPeriodo(use.through) : null,
       updateMonth: null, factor: null, updated: null, proceeds: sale.proceeds, result: null, blocked: null, reason: null,
     };
@@ -238,7 +242,7 @@ export async function assetSaleTaxSchedules(
       block('inpc', { from: formatearPeriodo(acquired), to: formatearPeriodo(half), detail: (e as Error).message });
       continue;
     }
-    const settled = settleAssetSale({ originalInvestment: a.cost, deducted: deducted.toString(), factor, proceeds: sale.proceeds });
+    const settled = settleAssetSale({ originalInvestment: a.investment, deducted: deducted.toString(), factor, proceeds: sale.proceeds });
     out.push({ ...base, ...settled, updateMonth: formatearPeriodo(half), factor });
   }
   return out;

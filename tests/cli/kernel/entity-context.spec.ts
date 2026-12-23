@@ -17,6 +17,10 @@ import {
   writeState,
   clearActiveEntity,
   statePath,
+  cachedEntityLocale,
+  refreshEntityLanguage,
+  followEntityLanguage,
+  followCreatedEntity,
 } from '../../../src/cli/kernel/entity-context.js';
 import { resolveEntity, listEntities } from '../../../src/ai/context.js';
 
@@ -192,7 +196,11 @@ describe('useEntity', () => {
     mockResolve.mockResolvedValueOnce(CTX);
     const { ctx } = await useEntity('Demo', home);
     expect(ctx.entityId).toBe('e-1');
-    expect(readState(home)).toEqual({ entityId: 'e-1', entityName: 'Demo Corp MX' });
+    expect(readState(home)).toEqual({
+      entityId: 'e-1',
+      entityName: 'Demo Corp MX',
+      entityLanguage: { entityId: 'e-1', entityName: 'Demo Corp MX', tag: 'es-MX' },
+    });
   });
 });
 
@@ -222,5 +230,155 @@ describe('requireExplicitEntity — a write never guesses', () => {
     mockResolve.mockResolvedValueOnce(CTX);
     expect((await requireExplicitEntity({}, { home })).entityId).toBe('e-1');
     expect(mockList).not.toHaveBeenCalled();
+  });
+});
+
+// ============================================================
+// THE ENTITY'S LANGUAGE NEXT TO THE PIN (MNE-001-468 · #655)
+// ============================================================
+describe('the language of the entity in context, cached for the next command', () => {
+  const US = { ...CTX, entityId: 'e-us', entityName: 'Synthetic US LLC', country: 'US', currency: 'USD', language: null };
+  const cacheOf = (entityId: string, tag: string) => ({ entityId, entityName: `Name of ${entityId}`, tag });
+  const bytes = () => fs.readFileSync(statePath(home), 'utf-8');
+  let spoken: string[];
+
+  beforeEach(() => {
+    spoken = [];
+    followEntityLanguage((e) => void spoken.push(String(e.tag)));
+  });
+  afterEach(() => followEntityLanguage(null));
+
+  it('is the pinned entity\'s, or the only one\'s when nothing is pinned', () => {
+    expect(cachedEntityLocale(home)).toBeNull();
+    writeState({ entityLanguage: cacheOf('e-us', 'en-US') }, home);
+    expect(cachedEntityLocale(home)).toEqual({ tag: 'en-US', label: 'Name of e-us' });
+    writeState({ entityId: 'e-us' }, home);
+    expect(cachedEntityLocale(home)?.tag).toBe('en-US');
+  });
+
+  it('is ignored when it belongs to an entity that is not the pinned one', () => {
+    writeState({ entityId: 'e-1', entityLanguage: cacheOf('e-us', 'en-US') }, home);
+    expect(cachedEntityLocale(home)).toBeNull();
+  });
+
+  it.each([
+    ['an unsupported tag', { entityId: 'e-1', entityName: 'X', tag: 'pt-BR' }],
+    ['a missing name', { entityId: 'e-1', tag: 'es-MX' }],
+    ['a string', 'es-MX'],
+    ['null', null],
+  ])('is ignored when it is %s, and the pin survives', (_what, entityLanguage) => {
+    fs.mkdirSync(path.dirname(statePath(home)), { recursive: true });
+    fs.writeFileSync(statePath(home), JSON.stringify({ entityId: 'e-1', entityLanguage }));
+    expect(cachedEntityLocale(home)).toBeNull();
+    expect(readState(home).entityId).toBe('e-1');
+  });
+
+  it('a pin written before this change gets its language when a command resolves it, and only then is the file written', async () => {
+    writeState({ entityId: 'e-us', entityName: US.entityName }, home);
+    mockResolve.mockResolvedValue(US);
+    await resolveActiveEntity({}, { home });
+    expect(cachedEntityLocale(home)).toEqual({ tag: 'en-US', label: US.entityName });
+    const before = fs.statSync(statePath(home)).mtimeMs;
+    const written = bytes();
+    fs.utimesSync(statePath(home), 1, 1);
+    await resolveActiveEntity({}, { home });
+    expect(bytes()).toBe(written);
+    expect(before).toBeGreaterThan(1);
+    expect(fs.statSync(statePath(home)).mtimeMs).toBe(1000);
+  });
+
+  it('the only entity is cached without being pinned, and dropped when there are two', async () => {
+    mockResolve.mockResolvedValueOnce(US);
+    await resolveActiveEntity({}, { home });
+    expect(readState(home).entityId).toBeUndefined();
+    expect(cachedEntityLocale(home)?.tag).toBe('en-US');
+    mockResolve.mockRejectedValueOnce(new Error('There are 2 active entities; name one.'));
+    await expect(resolveActiveEntity({}, { home })).rejects.toThrow('2 active entities');
+    expect(cachedEntityLocale(home)).toBeNull();
+  });
+
+  it('a pin that no longer resolves keeps the pin and loses the language; a dropped connection loses neither', async () => {
+    writeState({ entityId: 'e-us', entityLanguage: cacheOf('e-us', 'en-US') }, home);
+    mockResolve.mockRejectedValueOnce(new Error('connect ECONNREFUSED 127.0.0.1:5432'));
+    await expect(resolveActiveEntity({}, { home })).rejects.toThrow();
+    expect(cachedEntityLocale(home)?.tag).toBe('en-US');
+    mockResolve.mockRejectedValueOnce(new Error('No active entity exists with id e-us'));
+    await expect(resolveActiveEntity({}, { home })).rejects.toThrow();
+    expect(cachedEntityLocale(home)).toBeNull();
+    expect(readState(home).entityId).toBe('e-us');
+  });
+
+  it('--entity decides the language of the run and leaves the pin\'s for the next one', async () => {
+    writeState({ entityId: 'e-1', entityLanguage: cacheOf('e-1', 'es-MX') }, home);
+    const written = bytes();
+    mockResolve.mockResolvedValueOnce(US);
+    await resolveActiveEntity({ entity: 'e-us' }, { home });
+    expect(spoken).toEqual(['en-US']);
+    expect(bytes()).toBe(written);
+  });
+
+  it('the language is decided again once per process, by the first entity resolved', async () => {
+    mockResolve.mockResolvedValueOnce(US).mockResolvedValueOnce(CTX);
+    await resolveActiveEntity({ entity: 'e-us' }, { home });
+    await resolveActiveEntity({ entity: 'e-1' }, { home });
+    expect(spoken).toEqual(['en-US']);
+  });
+
+  it('a home that cannot be written does not fail the command', async () => {
+    fs.writeFileSync(path.join(home, '.mnemosine'), 'a file where the directory goes');
+    mockResolve.mockResolvedValueOnce(US);
+    await expect(resolveActiveEntity({}, { home })).resolves.toMatchObject({ source: 'only' });
+  });
+
+  it('outside the binary nothing is decided again and nothing is written', async () => {
+    followEntityLanguage(null);
+    mockResolve.mockResolvedValueOnce(US);
+    await resolveActiveEntity({}, { home });
+    await followCreatedEntity('e-us', home);
+    expect(fs.existsSync(statePath(home))).toBe(false);
+    expect(mockList).not.toHaveBeenCalled();
+  });
+
+  it('an edit refreshes the cached entity and no other', () => {
+    writeState({ entityLanguage: { entityId: 'e-us', entityName: US.entityName, tag: 'en-US' } }, home);
+    refreshEntityLanguage({ ...CTX, language: 'en-US' }, false, home);
+    expect(cachedEntityLocale(home)?.label).toBe(US.entityName);
+    refreshEntityLanguage({ ...US, language: 'es-MX' }, false, home);
+    expect(cachedEntityLocale(home)?.tag).toBe('es-MX');
+  });
+
+  it('unsetting the entity forgets its language too', () => {
+    writeState({ entityId: 'e-us', entityLanguage: cacheOf('e-us', 'en-US') }, home);
+    clearActiveEntity(home);
+    expect(cachedEntityLocale(home)).toBeNull();
+  });
+
+  describe('a created entity', () => {
+    const row = (id: string, country: string) => ({ id, name: `Name of ${id}`, incorporation_country: country, language: null });
+
+    it('is cached when it is the only one', async () => {
+      mockList.mockResolvedValueOnce([row('e-us', 'US')]);
+      await followCreatedEntity('e-us', home);
+      expect(cachedEntityLocale(home)).toEqual({ tag: 'en-US', label: 'Name of e-us' });
+    });
+
+    it('drops the only-entity language when it is the second', async () => {
+      writeState({ entityLanguage: cacheOf('e-1', 'es-MX') }, home);
+      mockList.mockResolvedValueOnce([row('e-1', 'MX'), row('e-us', 'US')]);
+      await followCreatedEntity('e-us', home);
+      expect(cachedEntityLocale(home)).toBeNull();
+    });
+
+    it('changes nothing when another entity is pinned', async () => {
+      writeState({ entityId: 'e-1', entityLanguage: cacheOf('e-1', 'es-MX') }, home);
+      await followCreatedEntity('e-us', home);
+      expect(cachedEntityLocale(home)?.tag).toBe('es-MX');
+      expect(mockList).not.toHaveBeenCalled();
+    });
+
+    it('does not fail the creation when the list cannot be read', async () => {
+      mockList.mockRejectedValueOnce(new Error('connection terminated'));
+      await expect(followCreatedEntity('e-us', home)).resolves.toBeUndefined();
+    });
   });
 });

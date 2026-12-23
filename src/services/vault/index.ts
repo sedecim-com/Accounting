@@ -31,8 +31,13 @@ export function setVaultForTesting(vault: SecretVault | null): void {
   cached = vault;
 }
 
+/** The backend the environment asks for; '' when production names none. */
+export function vaultBackendName(): string {
+  return process.env.VAULT_BACKEND || (process.env.NODE_ENV === 'production' ? '' : 'local-dev');
+}
+
 function buildVault(): SecretVault {
-  const backend = process.env.VAULT_BACKEND || (process.env.NODE_ENV === 'production' ? '' : 'local-dev');
+  const backend = vaultBackendName();
 
   switch (backend) {
     case 'aws-secrets-manager': {

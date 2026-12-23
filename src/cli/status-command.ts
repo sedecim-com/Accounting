@@ -18,7 +18,7 @@ import { probeAll, type NamedProbeResult, type ProbeOptions } from '../ai/provid
 import { credentialState } from '../ai/providers/credential-state.js';
 import { FLOOR_MAX_AUTO_POST, floorMaxAutoAmount } from '../ai/floor.js';
 import type { ResolvedProfile } from '../ai/providers/types.js';
-import { describeCommand, exitCodeFor, optionByKey } from './kernel/index.js';
+import { cachedEntityLocale, describeCommand, exitCodeFor, optionByKey } from './kernel/index.js';
 import { t } from '../i18n/index.js';
 
 // ============================================================
@@ -290,7 +290,7 @@ export async function buildStatusReport(options: BuildStatusOptions = {}): Promi
       source: redactHomePath(source),
       provider: defaultName,
       model: active?.model ?? '(unknown provider)',
-      language: resolveLanguage(cwd),
+      language: resolveLanguage(cachedEntityLocale(), cwd),
       thresholds: {
         autoPost: thresholds.autoPost,
         minConfidence: thresholds.minConfidence,

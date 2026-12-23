@@ -1,3 +1,4 @@
+import * as fs from 'node:fs';
 import type { Command } from 'commander';
 import { bootstrapTenant, listEntities } from '../ai/context.js';
 import {
@@ -5,9 +6,13 @@ import {
   archiveEntity,
   getEntityTaxProfile,
   updateEntityTaxProfile,
+  setEntityLanguage,
+  readEntityLanguage,
+  entityLanguageRefusal,
   COUNTRY_PROFILES,
   type Country,
 } from '../services/entity/entity-service.js';
+import { rfcPersonType } from '../services/entity/fiscal-identity.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import {
   minimumWageZoneOf,
@@ -16,6 +21,7 @@ import {
 } from '../services/payroll/mx/minimum-wage-zone.js';
 import { MINIMUM_WAGE_ZONES } from '../database/enums.js';
 import { declareBorderRegion, parseBorderRegionDeclaration } from '../services/jurisdiction/border-region.js';
+import { entityLocaleOf } from '../services/jurisdiction/jurisdiction.js';
 import { registerEntityRiskPremium } from './entity-risk-premium-command.js';
 import type { Palette } from './palette.js';
 import {
@@ -28,6 +34,9 @@ import {
   useEntity,
   resolveActiveEntity,
   clearActiveEntity,
+  cachedEntityLocale,
+  refreshEntityLanguage,
+  followCreatedEntity,
   readState,
   statePath,
   notFound,
@@ -39,8 +48,15 @@ import {
   describeCommand,
 } from './kernel/index.js';
 import { t, type TranslationKey } from '../i18n/index.js';
+import { describeLocale, type Locale } from '../i18n/locale.js';
+import { languageName } from './lang-line.js';
 
 const ZONE_PARAMS = { params: { zones: MINIMUM_WAGE_ZONES.join(' | ') } };
+
+/** An unsupported --language is a usage error, said before anything is read or written. */
+function assertLanguageFlag(raw: string | undefined): void {
+  if (raw !== undefined && readEntityLanguage(raw) === undefined) throw usageError(entityLanguageRefusal(raw));
+}
 
 // ============================================================
 // mnemosine entity
@@ -54,6 +70,11 @@ const ZONE_PARAMS = { params: { zones: MINIMUM_WAGE_ZONES.join(' | ') } };
 // that one?" — by naming the source of the choice, not just the
 // name. A pinned entity that silently differs from the one the
 // user has in mind is how a posting lands in the wrong company.
+//
+// SECURITY: the CURP of an entity that is a natural person (#1340) comes from
+// a file and never from the command line, as an employee's: a flag would leave
+// it in shell history and in `ps` output. It is shown and audited by its last
+// three characters, with no flag that prints it whole.
 //
 // Supersedes the flat `entities` command, which stays as a
 // deprecated alias per the naming rulebook (R9): old names keep
@@ -86,6 +107,10 @@ Examples:
   mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA
   # A US company whose fiscal year runs July to June (year create 2027: July 2026 to June 2027).
   mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA --fiscal-year-start 7
+  # A US company whose firm reads Spanish; without --language it is its jurisdiction's, English.
+  mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA --language es-MX
+  # A natural person: the CURP from a file, {"curp": "…"}, so it never reaches shell history.
+  mnemosine entity create "Xochilt Casas Chávez" --tax-id CACX7605101P8 --tax-regime 612 --tax-postal-code 36257 --file curp.json
 `,
   edit: `
 Examples:
@@ -95,6 +120,10 @@ Examples:
   mnemosine entity edit GAL150623QK8 --tax-postal-code 64000
   # The IMSS employer registration the payroll CFDI states.
   mnemosine entity edit GAL150623QK8 --imss-registration Y5412345109
+  # The language the company gives its users; auto goes back to its jurisdiction's.
+  mnemosine entity edit GAL150623QK8 --language en-US --reason "Foreign parent company"
+  # The CURP of an employer that is a natural person, from a file: {"curp": "…"}.
+  mnemosine entity edit CACX7605101P8 --file curp.json
 `,
   archive: `
 Examples:
@@ -129,6 +158,21 @@ interface ListOpts {
   all?: boolean;
 }
 
+/** The CURP of `--file`, checked before anything touches the database: a JSON object with "curp" and nothing else. */
+export function readEntityIdentifiers(raw: string): { curp: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    parsed = null;
+  }
+  const curp = parsed !== null && typeof parsed === 'object' && Object.keys(parsed).join() === 'curp'
+    ? (parsed as { curp: unknown }).curp
+    : undefined;
+  if (typeof curp !== 'string') throw usageError({ key: 'platform.entity.file_not_curp' });
+  return { curp };
+}
+
 export function registerEntityCommand(program: Command, deps: EntityCommandDeps): void {
   const entity = describeCommand(program.command('entity').alias('entidad'), 'help.entity.description');
 
@@ -141,6 +185,10 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
       await deps.shutdown(exitCodeFor(err));
     }
   };
+
+  /** The language the NEXT command starts in: this run's --locale dies with it. */
+  const laterLocale = (): Locale =>
+    describeLocale({ argv: [], home: deps.home, entityLocale: cachedEntityLocale(deps.home), onWarning: () => undefined }).locale;
 
   // ---- entity list -------------------------------------------------
   const list = describeCommand(entity.command('list').alias('listar'), 'help.entity.list.description');
@@ -161,6 +209,7 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
         currency: e.functional_currency,
         standard: e.accounting_standard,
         active: e.id === active ? '*' : '',
+        language: entityLocaleOf(e).tag,
       }));
       render(rows, { ...opts, total: all.length, idField: 'id' });
     })
@@ -185,6 +234,7 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
       const fiscal = await getEntityTaxProfile(ctx.entityId, ctx.tenantId);
       const zone = await minimumWageZoneOf({ tenantId: ctx.tenantId, entityId: ctx.entityId });
       const undeclared = t('platform.entity.zone_undeclared', { zone: zone.zone }, 'en');
+      const language = entityLocaleOf(ctx);
       render(
         [
           {
@@ -197,13 +247,18 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
             tax_regime: fiscal.tax_regime,
             tax_regime_name: fiscal.tax_regime_name,
             tax_postal_code: fiscal.tax_postal_code,
+            curp: fiscal.curp,
             minimum_wage_zone: zone.declaredBy ? zone.zone : undeclared,
             selected_because: t(sourceKey, {}, 'en'),
+            // Last, so a csv read by position keeps its columns.
+            language: language.tag,
+            language_source: language.source,
           },
         ],
         { ...opts, idField: 'id', labelled: {
           minimum_wage_zone: (v) => (v === undeclared ? t('platform.entity.zone_undeclared', { zone: zone.zone }) : v),
           selected_because: () => t(sourceKey),
+          language_source: () => t(`platform.entity.language_source.${language.source}`),
         } }
       );
     })
@@ -221,12 +276,18 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
   use.action((idOrName: string, opts: { tenant?: string }) =>
     run(async () => {
       bootstrapTenant(opts.tenant);
+      const before = laterLocale();
       const { ctx, file } = await useEntity(idOrName, deps.home);
+      const after = laterLocale();
       process.stdout.write(
         `${deps.palette.green('✔')} ${t('platform.entity.use.active', { name: deps.palette.bold(ctx.entityName) })} ` +
           `${deps.palette.dim(`(${ctx.taxId}, ${ctx.country}, ${ctx.currency})`)}\n`
       );
       process.stderr.write(deps.palette.dim(`  ${t('platform.entity.use.stored_in', { file })}\n`));
+      if (after !== before) {
+        const said = t('platform.entity.use.language_changes', { language: languageName({ locale: after }), locale: after, keep: before });
+        process.stderr.write(deps.palette.dim(`  ${said}\n`));
+      }
     })
   );
 
@@ -244,8 +305,10 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
   optionByKey(create, '--chart <strategy>', 'help.entity.create.option.chart', { defaultValue: 'auto' });
   optionByKey(create, '--tax-regime <code>', 'help.entity.create.option.tax_regime');
   optionByKey(create, '--tax-postal-code <cp>', 'help.entity.create.option.tax_postal_code');
+  optionByKey(create, '--file <path>', 'help.entity.option.file');
   optionByKey(create, '--minimum-wage-zone <zone>', 'help.entity.option.minimum_wage_zone', ZONE_PARAMS);
   optionByKey(create, '--fiscal-year-start <month>', 'help.entity.create.option.fiscal_year_start');
+  optionByKey(create, '--language <tag>', 'help.entity.create.option.language');
   optionByKey(create, '--json', 'help.entity.create.option.json');
   // Creates rows but touches no ledger, and it is not the agent's to do:
   // bringing a company into existence is a decision with legal consequences.
@@ -263,9 +326,10 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
         // opts.tenant is undefined. See globalsOf() in the kernel.
         const opts = globalsOf<ListOpts & {
           taxId: string; country?: string; currency?: string; chart?: string;
-          taxRegime?: string; taxPostalCode?: string; minimumWageZone?: string; fiscalYearStart?: string;
+          taxRegime?: string; taxPostalCode?: string; minimumWageZone?: string; fiscalYearStart?: string; language?: string; file?: string;
         }>(command);
         bootstrapTenant(opts.tenant);
+        assertLanguageFlag(opts.language);
         const country = (opts.country ?? 'MX').toUpperCase();
         if (!(country in COUNTRY_PROFILES)) {
           throw usageError({ key: 'platform.entity.create.country_unknown', params: { country: String(opts.country), supported: Object.keys(COUNTRY_PROFILES).join(', ') } });
@@ -280,6 +344,7 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
           throw usageError({ key: 'error.FISCAL_YEAR_START_INVALID', params: { month: rawMonth } });
         }
         const fiscalYearStartMonth = rawMonth === undefined ? undefined : Number(rawMonth);
+        const identifiers = opts.file === undefined ? undefined : readEntityIdentifiers(fs.readFileSync(opts.file, 'utf8'));
 
         // Attribution: a real user when one is reachable, and the tenant's
         // system account otherwise — never the entity's own id, which is what
@@ -303,14 +368,22 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
           estrategia: chart as 'auto' | 'siempre' | 'nunca',
           taxRegime: opts.taxRegime,
           taxPostalCode: opts.taxPostalCode,
+          curp: identifiers?.curp,
           minimumWageZone: opts.minimumWageZone,
           fiscalYearStartMonth,
+          language: opts.language,
         });
+
+        await followCreatedEntity(result.entityId, deps.home);
 
         // Warnings go to stderr in both modes: a --json consumer still gets
         // clean stdout, and the operator still sees what is missing.
         for (const w of result.warnings) {
           process.stderr.write(deps.palette.yellow(`  ! ${w}\n`));
+        }
+        // Asked of a natural person only, and not required: an entity with no payroll never states it (#1340).
+        if (result.curp === null && rfcPersonType(result.taxId) === 'fisica') {
+          process.stderr.write(deps.palette.yellow(`  ! ${t('platform.entity.create.curp_missing', { taxId: result.taxId })}\n`));
         }
         if (opts.json) {
           render([result as unknown as Record<string, unknown>], { json: true });
@@ -345,57 +418,67 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
 
   // ---- entity edit -------------------------------------------------
   //
-  // Only the fiscal profile for now (#321): regime and fiscal postal code,
-  // validated like `entity create` validates them. Name, RFC and standard
-  // stay out until their own slice decides what a posted ledger allows.
+  // The fiscal profile (#321), the wage zone, the border region and the
+  // language (#651), each validated like `entity create` validates it and
+  // written by its own service. Name, RFC and standard stay out until their own slice decides what a posted ledger allows.
   const edit = describeCommand(entity.command('edit').alias('editar'), 'help.entity.edit.description');
   argumentByKey(edit, '<idOrName>', 'help.entity.edit.argument.id_or_name');
   withContext(edit);
   optionByKey(edit, '--tax-regime <code>', 'help.entity.edit.option.tax_regime');
   optionByKey(edit, '--tax-postal-code <cp>', 'help.entity.edit.option.tax_postal_code');
   optionByKey(edit, '--imss-registration <number>', 'help.entity.edit.option.imss_registration');
+  optionByKey(edit, '--file <path>', 'help.entity.option.file');
   optionByKey(edit, '--minimum-wage-zone <zone>', 'help.entity.option.minimum_wage_zone', ZONE_PARAMS);
   optionByKey(edit, '--border-region <region>', 'help.entity.edit.option.border_region');
   optionByKey(edit, '--border-region-from <date>', 'help.entity.edit.option.border_region_from');
   optionByKey(edit, '--border-region-evidence <text>', 'help.entity.edit.option.border_region_evidence');
+  optionByKey(edit, '--language <tag>', 'help.entity.edit.option.language');
   optionByKey(edit, '--reason <text>', 'help.entity.edit.option.reason');
   optionByKey(edit, '--json', 'help.entity.edit.option.json');
-  declareRisk(edit, { risk: 'escritura', agent: false, writes: 'legal_entities.tax_regime/tax_postal_code/imss_registro_patronal/minimum_wage_zone/border_region' });
+  declareRisk(edit, { risk: 'escritura', agent: false, writes: 'legal_entities.tax_regime/tax_postal_code/imss_registro_patronal/curp/minimum_wage_zone/border_region/language' });
   edit.addHelpText('after', EXAMPLES.edit);
   edit.action((idOrName: string, _opts: ListOpts, command: Command) =>
     run(async () => {
       const opts = globalsOf<ListOpts & {
         taxRegime?: string; taxPostalCode?: string; imssRegistration?: string; minimumWageZone?: string; reason?: string; json?: boolean;
         borderRegion?: string; borderRegionFrom?: string; borderRegionEvidence?: string;
+        language?: string; file?: string;
       }>(command);
       bootstrapTenant(opts.tenant);
+      assertLanguageFlag(opts.language);
       if (opts.minimumWageZone !== undefined) parseMinimumWageZone(opts.minimumWageZone);
       const border = opts.borderRegion === undefined
         ? undefined
         : { region: opts.borderRegion, from: opts.borderRegionFrom, evidence: opts.borderRegionEvidence };
       if (border) parseBorderRegionDeclaration(border);
+      const identifiers = opts.file === undefined ? undefined : readEntityIdentifiers(fs.readFileSync(opts.file, 'utf8'));
       const { ctx } = await resolveActiveEntity({ entity: idOrName }, { home: deps.home });
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
       const audit = { userId: reviewer.userId, tenantId: ctx.tenantId, reason: opts.reason };
-      // The zone is a payroll datum with its own writer. The fiscal profile is
-      // written first, and only when one of its flags is given (or to say that
-      // nothing was), so a refused regime leaves the zone untouched too.
-      const zoneOnly = (opts.minimumWageZone !== undefined || border !== undefined) && opts.taxRegime === undefined &&
-        opts.taxPostalCode === undefined && opts.imssRegistration === undefined;
-      const profile = zoneOnly
+      // The zone, the border region and the language have their own writers. The
+      // fiscal profile is written first, and only when one of its flags is given
+      // (or to say that nothing was), so a refused regime leaves them untouched.
+      const noProfile = (opts.minimumWageZone !== undefined || border !== undefined || opts.language !== undefined) && opts.taxRegime === undefined &&
+        opts.taxPostalCode === undefined && opts.imssRegistration === undefined && identifiers === undefined;
+      const profile = noProfile
         ? undefined
         : await updateEntityTaxProfile(
           ctx.entityId,
           ctx.tenantId,
-          { taxRegime: opts.taxRegime, taxPostalCode: opts.taxPostalCode, imssRegistration: opts.imssRegistration },
+          { taxRegime: opts.taxRegime, taxPostalCode: opts.taxPostalCode, imssRegistration: opts.imssRegistration, curp: identifiers?.curp },
           audit
         );
       const zone = opts.minimumWageZone === undefined
         ? undefined
         : await setEntityMinimumWageZone(ctx.entityId, ctx.tenantId, opts.minimumWageZone, audit);
       const region = border === undefined ? undefined : await declareBorderRegion(ctx.entityId, ctx.tenantId, border, audit);
+      const language = opts.language === undefined
+        ? undefined
+        : await setEntityLanguage(ctx.entityId, ctx.tenantId, opts.language, audit);
+      if (language) refreshEntityLanguage({ ...ctx, language: language.language }, false, deps.home);
       if (opts.json) {
-        render([{ id: ctx.entityId, ...profile, ...zone, ...region }], { json: true });
+        const spoken = language && { language: language.language, language_source: language.language_source };
+        render([{ id: ctx.entityId, ...profile, ...zone, ...region, ...spoken }], { json: true });
         return;
       }
       const p = deps.palette;
@@ -408,11 +491,19 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
       if (profile?.imss_registro_patronal) {
         process.stdout.write(`${p.green('✔')} ${t('platform.entity.edit.imss_registration_updated', { name: p.bold(ctx.entityName), registration: profile.imss_registro_patronal })}\n`);
       }
+      if (profile?.curp) {
+        process.stdout.write(`${p.green('✔')} ${t('platform.entity.edit.curp_updated', { name: p.bold(ctx.entityName), curp: profile.curp })}\n`);
+      }
       if (zone) {
         process.stdout.write(`${p.green('✔')} ${t('platform.entity.edit.zone_updated', { name: p.bold(ctx.entityName), zone: zone.minimum_wage_zone })}\n`);
       }
       if (region) {
         process.stdout.write(`${p.green('✔')} ${t('platform.entity.edit.border_region_updated', { name: p.bold(ctx.entityName), region: region.border_region, from: region.border_region_from })}\n`);
+      }
+      if (language) {
+        const key = language.changed ? 'platform.entity.edit.language_updated' : 'platform.entity.edit.language_unchanged';
+        const source = t(`platform.entity.language_source.${language.language_source}`);
+        process.stdout.write(`${p.green('✔')} ${t(key, { name: p.bold(ctx.entityName), language: language.language, source })}\n`);
       }
     })
   );
@@ -435,7 +526,9 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
       const { ctx } = await resolveActiveEntity({ entity: idOrName }, { home: deps.home });
       gateMutation(archive, opts as Record<string, unknown>);
       const { name } = await archiveEntity(ctx.entityId);
-      if (readState(deps.home).entityId === ctx.entityId) {
+      const state = readState(deps.home);
+      if (state.entityId === undefined && state.entityLanguage?.entityId === ctx.entityId) clearActiveEntity(deps.home);
+      if (state.entityId === ctx.entityId) {
         clearActiveEntity(deps.home);
         process.stderr.write(deps.palette.dim(`  ${t('platform.entity.archive.pin_cleared')}\n`));
       }

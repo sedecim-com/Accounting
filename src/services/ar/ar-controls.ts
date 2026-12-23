@@ -110,7 +110,8 @@ const datedOpenInvoicesSql = (): string => `
 /**
  * The credit notes unapplied at the end of `$2`: issued on or before it (the
  * note's entry carries its `credit_date`), less what had been applied by then.
- * An application keeps only its instant (`created_at`), cut to the day on the
+ * An application undone by then no longer counts (`unapplied_on`, 414).
+ * It keeps its start as an instant (`created_at`), cut to the day on the
  * entity's calendar (`$3`), the reading `amountDueAsOfSql` gives the invoice
  * it lowered: the note and its invoice move on the same day. A note voided
  * after `$2` still stood that day (MNE-001-1220), by the day of its entry's
@@ -131,6 +132,7 @@ const datedUnappliedNotesSql = (): string => `
       SELECT cn.total_amount - COALESCE((
         SELECT SUM(cna.amount_applied) FROM credit_note_applications cna
          WHERE cna.credit_note_id = cn.id AND (cna.created_at AT TIME ZONE $3::text)::date <= $2::date
+           AND (cna.unapplied_on IS NULL OR cna.unapplied_on > $2::date)
       ), 0) AS unapplied OFFSET 0) n
    WHERE cn.entity_id = $1 AND cn.credit_date <= $2::date
      AND (cn.status IN ('issued', 'applied') OR (cn.status = 'void' AND ${voidedAfterSql('$2', 'cn')}))
@@ -351,7 +353,7 @@ const SONDAS: Sonda[] = [
                                 FROM payment_allocations
                                WHERE invoice_id = i.id AND unapplied_at IS NULL) pa ON true
            LEFT JOIN LATERAL (SELECT SUM(amount_applied) AS s FROM credit_note_applications
-                               WHERE invoice_id = i.id) cna ON true
+                               WHERE invoice_id = i.id AND unapplied_on IS NULL) cna ON true
           WHERE i.entity_id = $1
             AND COALESCE(pa.s,0) + COALESCE(cna.s,0) > i.total_amount + 0.005
           ORDER BY i.invoice_number LIMIT 5`,

@@ -1,6 +1,6 @@
 # Actualizar una instalación a una versión nueva
 
-> Gemela en español de [[Production-upgrade]] · source_sha: cea25abed079f758adefd3aef0b11504d52f1b34
+> Gemela en español de [[Production-upgrade]] · source_sha: 57c1a0b8be29b716b39b0613c3906fabb80acd47
 
 Esta página lleva una instalación hecha con [[Production-install.es]] de su tag al siguiente, en el mismo equipo y con libros de verdad adentro. Síguela de arriba abajo en **una sola terminal**, con la cuenta que es dueña de la instalación: los pasos de adelante usan las variables que fijan los de atrás.
 
@@ -100,7 +100,11 @@ Aplica sólo las migraciones que tu base todavía no tiene, y termina con `All m
 node dist/cli/mnemosine.js doctor
 ```
 
-Debe terminar con `Opera con avisos.` y sin ninguna ✘. Toda ✘ trae su remedio debajo. Cuando no haya ninguna, enciende otra vez el `cron`, arranca la API si la usas, y avisa a todos que ya pueden volver:
+Debe terminar con `Opera con avisos.` y sin ninguna ✘. Toda ✘ trae su remedio debajo.
+
+**Si llevas nómina en México, lee también el renglón «Prima de riesgo de trabajo».** Es un aviso, no una ✘, e importa antes de la siguiente nómina: desde la versión 1.0 una nómina mexicana no se calcula hasta que esté registrada la prima de riesgo de trabajo del registro patronal. El renglón nombra cada entidad a la que le falta y el comando que la carga, `entity risk-premium add`; la cifra está en la determinación anual que la empresa presentó al IMSS, o en la resolución del IMSS.
+
+Cuando no haya ninguna ✘, enciende otra vez el `cron`, arranca la API si la usas, y avisa a todos que ya pueden volver:
 
 ```bash
 crontab ~/crontab-before-upgrade

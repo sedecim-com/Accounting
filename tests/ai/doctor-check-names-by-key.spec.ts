@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // ============================================================
 // MNE-001-813 · doctor and init name each check by a key of its id (#153), part 1
 //
-// Every check label (the 26 of CHECK_IDENTITIES, the three lookup tables and
+// Every check label (those of CHECK_IDENTITIES, the three lookup tables and
 // the seven init checks) is read from `doctor.check.<id with _>`, so the key
 // is derived from the identity and never from the prose. The details that
 // init's infrastructure step prints itself (the database and the migrations,
@@ -53,6 +53,8 @@ const NAMES: Record<string, [string, string]> = {
   'account-roles-seeded': ['Account roles', 'Roles de cuenta'],
   'withholding-roles-follow-layout': ['Withholding accounts', 'Cuentas de retenciones'],
   'creditable-ieps-can-post': ['Received IEPS roles', 'Roles del IEPS recibido'],
+  // MNE-001-1042: born after the change, so its English was never printed before.
+  'risk-premium-of-next-pay-period': ['Work-risk premium', 'Prima de riesgo de trabajo'],
   'cli-surface-baseline': ['CLI consistency', 'Coherencia del CLI'],
   'database-transport-security': ['Connection transport', 'Transporte de la conexión'],
   'rls-enforced-on-connection': ['Tenant isolation', 'Aislamiento por inquilino'],
@@ -60,6 +62,7 @@ const NAMES: Record<string, [string, string]> = {
   'fiscal-credential-expiry': ['Fiscal credentials', 'Credenciales fiscales'],
   'default-provider-usable': ['Model provider', 'Proveedor del modelo'],
   'encryption-key-strength': ['Encryption key', 'Llave de cifrado'],
+  'vault-backend-usable': ['Vault of secrets', 'Bóveda de secretos'],
   'global-contalink-key-unread': ['Retired Contalink key', 'Llave de Contalink retirada'],
   'unreachable-capability': ['Orphaned capability', 'Capacidad huérfana'],
   'balances-match-posted-lines': ['Ledger integrity', 'Integridad del mayor'],

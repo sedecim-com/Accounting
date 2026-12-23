@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
 import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
-import { crearActivo, sembrarCategoriasDeActivo } from '../../src/services/assets/asset-service.js';
+import { CATALOGO_LISR, crearActivo, sembrarCategoriasDeActivo } from '../../src/services/assets/asset-service.js';
 import { runMonthlyDepreciation } from '../../src/services/assets/depreciation.js';
 import { planDeDepreciacion } from '../../src/services/assets/depreciation-plan.js';
 
@@ -87,8 +87,10 @@ describe('a Mexican entity is born with its asset classes', () => {
     expect(c).toHaveLength(6);
     const laws = await query<{ value: string }>(
       `SELECT value FROM legal_parameters
-        WHERE jurisdiction = 'MX' AND key LIKE 'income_tax.depreciation_max_rate.%' ORDER BY key`
+        WHERE jurisdiction = 'MX' AND key = ANY($1::text[])`,
+      [CATALOGO_LISR.map((e) => e.maxRateKey)]
     );
+    expect(laws.rows).toHaveLength(6);
     expect(c.map((x) => x.max_tax_rate).sort()).toEqual(laws.rows.map((x) => x.value).sort());
     for (const x of c) {
       expect(x.legal_basis, x.name).toMatch(/^LISR art\. 3[45]/);

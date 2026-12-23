@@ -101,7 +101,11 @@ external system · `opening-balance import` the Anexo 24 opening, with its open 
 answer you · `outbox` external writes · `close` month end · `pending` to-do board ·
 `account create` one more account · `account role seed` map unmapped roles (doctor names the ones a creditable IEPS lacks) ·
 `account role sync` withholding roles to the panel's layout (doctor names it) ·
+`entity risk-premium add` the IMSS work-risk premium a Mexican pay run needs (doctor and the close name who lacks it) ·
 `year create` another fiscal year · `sat cred add|status|audit|revoke` e.firma ·
+`vault key create|rotate` the key file of the local vault, by the operator on the
+server (rotate with the API and jobs stopped; doctor fails when there is no usable
+vault or an active credential is not in it) ·
 `legal-parameter list|import` the law's figures with their validity and source
 (import needs `--source <official URL>`; doctor fails when a figure the system
 reads has no row in force today, except the 8 % of the border region, whose decree ends on a date and
@@ -111,6 +115,6 @@ whose CFDIs are refused by key after it; a figure of a law that starts later, su
 Spanish aliases: configurar (init), alta (onboard), ingesta (ingest), revisar
 (review), duda/dudas (the command is `question`, singular; `questions` is
 another alias of it), envio/envios (outbox), cierre (close), pendientes
-(pending), cuenta (account), ejercicio (year), parametro-legal (legal-parameter). `doctor` has no alias; `sat` and
+(pending), cuenta (account), ejercicio (year), boveda llave (vault key), parametro-legal (legal-parameter). `doctor` has no alias; `sat` and
 `cred` have none either, but their leaves do: agregar, estado, auditoria,
 revocar.

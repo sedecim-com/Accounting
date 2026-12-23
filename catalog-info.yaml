@@ -476,6 +476,18 @@ provides:
     # entries, `inputs.customer_advances` carries the key, its value and the amount added, the
     # warning ISR-WP-ADVANCES-ADDED names it, and ISR-WP-ADVANCES keeps only what was not added,
     # by key. Under warn_only the paper is as before. No migration; the ledger does not change.
+    # CONTRACT: each entity has a language (MNE-001-467, #651): `entity create` and `entity
+    # edit` take `--language <tag>` (es-MX, en-US, es, en; `auto` goes back to its
+    # jurisdiction's), any other tag exits 2, and `entity show` (json and csv included) gains
+    # `language` and `language_source` (configured | jurisdiction), and `entity list`
+    # `language`, after the columns they had. Rollback: revert the commit; the nullable
+    # column `legal_entities.language` stays and nothing reads it.
+    # CONTRACT: with no --locale, MNEMOSINE_LOCALE or config locale, the CLI and the agent use
+    # the language of the entity in context: for help, the pinned or only entity; for a
+    # command's own lines, the entity it resolves; for the agent, its session's; mnemosine
+    # idioma <tag> sets one for you (MNE-001-468, #655). A US entity's user who chose nothing
+    # reads English. No key of json or csv changes. Rollback: revert the commit; the key
+    # `entityLanguage` left in ~/.mnemosine/state.json is ignored.
   - file: sat-anexo24            # XML de catálogo, balanza, pólizas y auxiliares (a requerimiento, MNE-001-054); DIOT, SUA, CFDI de nómina (los presenta el contribuyente, en el portal).
     # CONTRACT: under efirma_sellado_contabilidad_electronica = sellar_con_custodia,
     # `e-accounting catalog seal` and `balance seal` hand over the archived CtaCatalogo and
@@ -614,7 +626,8 @@ external:
     # MNE-001-770). Compatible: a number of up to 25 characters with no | keeps its Folio.
     # CONTRACT: the payroll CFDI's parties carry their own data (#92, MNE-001-278):
     # LugarExpedicion and the issuer's RegimenFiscal are legal_entities.tax_postal_code and
-    # tax_regime, RegistroPatronal is legal_entities.imss_registro_patronal, and
+    # tax_regime, RegistroPatronal is legal_entities.imss_registro_patronal, the Curp of the
+    # complement's Emisor is legal_entities.curp for a natural-person employer only (#1340), and
     # DomicilioFiscalReceptor is employees.postal_code (five digits). A missing one answers
     # 422 error.VALIDATION_ERROR.payroll.cfdi_parties_missing naming every missing datum and
     # its command, before the PAC is called; no zero or placeholder is written.

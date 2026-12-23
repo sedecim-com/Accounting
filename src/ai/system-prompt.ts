@@ -3,7 +3,7 @@ import { query } from '../database/connection.js';
 import { docsIndex } from './tools/docs-tools.js';
 import { skillsPromptIndex, UNTRUSTED_SKILL_OPEN, UNTRUSTED_SKILL_CLOSE } from './skills/store.js';
 import { UNTRUSTED_OPEN, UNTRUSTED_CLOSE } from './untrusted.js';
-import { resolveLanguage } from './providers/config.js';
+import { LANGUAGE_LINE, sessionLanguage } from './session-language.js';
 import { buildMemoryDigest } from './memory-service.js';
 import type { AgentContext } from './context.js';
 import { todayFor } from '../services/policy/today.js';
@@ -183,11 +183,6 @@ async function fetchChartOfAccounts(entityId: string): Promise<string> {
   return lines.join('\n');
 }
 
-const LANGUAGE_LINE = {
-  es: 'Always respond in Spanish',
-  en: 'Always respond in English',
-} as const;
-
 const DRAFTING_LANGUAGE_LINE = {
   mexicanBooks:
     "- Write the description of every draft_journal_entry, the entry's and each line's, in Spanish, " +
@@ -251,7 +246,7 @@ export async function buildSystemBlocks(
   const stable: Anthropic.Beta.BetaTextBlockParam = {
     type: 'text',
     text:
-      `${ROLE_INSTRUCTIONS.replace('__RESPONSE_LANGUAGE__', LANGUAGE_LINE[resolveLanguage()])
+      `${ROLE_INSTRUCTIONS.replace('__RESPONSE_LANGUAGE__', LANGUAGE_LINE[sessionLanguage(ctx)])
         .replace('__DRAFTING_LANGUAGE__', draftingLanguageLine(ctx))
         .replace('__NORMATIVE_GROUNDING__', normativeGroundingLine(ctx))}\n\n` +
       memorySection(memoryDigest) +

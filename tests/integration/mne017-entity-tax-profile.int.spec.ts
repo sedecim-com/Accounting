@@ -77,7 +77,7 @@ describe('the service', () => {
     expect(r.warnings).toEqual([]);
     expect(await row(r.entityId)).toEqual({ tax_regime: '601', tax_postal_code: '01000' });
     expect(await getEntityTaxProfile(r.entityId, f.tenantId)).toEqual({
-      tax_regime: '601', tax_regime_name: 'General de Ley Personas Morales', tax_postal_code: '01000',
+      tax_regime: '601', tax_regime_name: 'General de Ley Personas Morales', tax_postal_code: '01000', curp: null,
     });
   }, 120_000);
 

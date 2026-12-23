@@ -252,6 +252,15 @@ Los tipos son `devolucion`, `descuento`, `correccion` y `anticipo`. `issue` cont
 mnemosine credit-note list --open
 ```
 
+Si la aplicaste a la factura equivocada, o la nota no procedía, deshaz la aplicación con su motivo:
+
+```bash
+mnemosine credit-note unapply CN-2026-00007 --invoice F-2026-0088 --reason "Se aplicó a la factura equivocada" --dry-run
+mnemosine credit-note unapply CN-2026-00007 --invoice F-2026-0088 --reason "Se aplicó a la factura equivocada"
+```
+
+La factura vuelve a deber ese importe y la nota vuelve a tenerlo por aplicar. No se contabiliza ninguna póliza, porque `apply` tampoco contabilizó. La aplicación no se borra: queda cerrada, con quién la deshizo, qué día y por qué, y `credit-note show` la lista. Lleva la fecha de hoy, o la de `--date`, que no puede caer antes de la aplicación ni en un mes cerrado.
+
 Una nota que no procedía se anula con su motivo, mientras no esté aplicada a una factura:
 
 ```bash

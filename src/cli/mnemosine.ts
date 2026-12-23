@@ -28,7 +28,6 @@ import {
   type LlmSession,
 } from '../ai/providers/index.js';
 import {
-  resolveLanguage,
   setUserLocale,
   unsetUserLocale,
   configFilePaths,
@@ -56,6 +55,7 @@ import { zoneFor } from '../services/policy/today.js';
 import { LANGUAGES, setLanguage as pinPrintedLanguage, t } from '../i18n/index.js';
 import { languageInEffectLine, languageName, otherLanguageOffer, rungPhrase, shownPath } from './lang-line.js';
 import { formatMoney } from '../i18n/format.js';
+import { sessionLanguage } from '../ai/session-language.js';
 import { AppError } from '../utils/errors.js';
 import {
   createSession,
@@ -104,6 +104,8 @@ import {
   optionByKey,
   argumentByKey,
   renderKeyed,
+  cachedEntityLocale,
+  followEntityLanguage,
   type ExitCodeValue,
   type KeyedMessage,
 } from './kernel/index.js';
@@ -173,6 +175,7 @@ import { registerFilingWorkpaperCommand } from './filing-workpaper-command.js';
 import { registerFilingRecordCommand } from './filing-record-command.js';
 import { registerFilingPostCommand } from './filing-post-command.js';
 import { registerFilingPrepareCommand } from './filing-prepare-command.js';
+import { registerObligationCommand } from './obligation-command.js';
 import { registerW2PrepareCommand } from './w2-prepare-command.js';
 import { registerW2ReconcileCommand } from './w2-reconcile-command.js';
 import { registerAnnualFigureCommand } from './annual-figure-command.js';
@@ -192,6 +195,7 @@ import { registerTieOutCommand } from './tie-out-command.js';
 import { registerAuditCommand } from './audit-command.js';
 import { registerWebhookSweepCommand } from './webhook-sweep-command.js';
 import { registerBackupCommand } from './backup-command.js';
+import { registerVaultCommand } from './vault-command.js';
 import { registerReportCommand } from './report-command.js';
 import { recordUsage, estimateCostUsd, clampTokenCount } from '../ai/usage-ledger.js';
 import { registrarEventoEnSegundoPlano } from '../ai/agent-events.js';
@@ -1066,10 +1070,11 @@ Examples:
 // Es el llamador que el docstring de `getLanguage()` (src/i18n/index.ts) dejó
 // anunciado como I7.
 //
-// WHAT IT DOES NOT REACH: the entity's rung is not walked here (it needs a
-// connection that does not exist yet at this point), so an entity with its
-// own language does NOT change this decision. `getLanguage()` says the same;
-// repeating it here is cheaper than a reader who assumes otherwise.
+// THE ENTITY'S RUNG COMES FROM A FILE HERE (#655). There is no connection yet
+// to ask which entity is active, so this reads the language cached next to the
+// pin in ~/.mnemosine/state.json (`cachedEntityLocale`): help follows the
+// pinned or the only entity. A command that resolves its entity decides once
+// more, with that entity (`followEntityLanguage`, in the entry block below).
 //
 // ── 2. EL CROMO, ANTES DE LA PRIMERA `.command()` ───────────────────────
 //
@@ -1083,7 +1088,7 @@ Examples:
 // puesto después no llegaría a ninguno de esos nodos y sólo la raíz saldría
 // traducida.
 // ============================================================
-pinPrintedLanguage(languageOfLocale(resolveLocale()));
+pinPrintedLanguage(languageOfLocale(resolveLocale({ entityLocale: cachedEntityLocale() })));
 installHelpChrome(program);
 
 program.name('mnemosine').version(CLI_VERSION);
@@ -1138,7 +1143,8 @@ const NO_DB_COMMANDS = new Set(['lang', 'idioma']);
 // missing DATABASE_URL or a dead tunnel must not stop it. A bare 'start' in
 // NO_DB_COMMANDS would silently exempt every other `<noun> start` too (the
 // catalog already has `daemon start`), so leaves with a common verb go here.
-const NO_DB_COMMAND_PATHS = new Set(['web start']);
+// The two leaves of `vault key` (MNE-001-969) touch files of this machine only.
+const NO_DB_COMMAND_PATHS = new Set(['web start', 'vault key create', 'vault key rotate']);
 
 /** The canonical path of a command below the root: `web start`, `bank account list`. */
 function commandPathOf(cmd: Command): string {
@@ -1556,7 +1562,7 @@ chatCommand
           entityName: ctx.entityName,
           taxId: ctx.taxId,
           providerLabel: session.label,
-          language: resolveLanguage(),
+          language: sessionLanguage(ctx),
           pending: await fetchPendingCounts(ctx.entityId),
         };
         for (const line of renderBanner(info, stdout.columns || 80, c)) console.log(line);
@@ -2596,7 +2602,7 @@ optionByKey(
     try {
       // The language in effect, for the CLI and the agent, and the rung that
       // chose it: the first line of every answer `lang` gives.
-      const inEffect = (): string => languageInEffectLine(describeLocale(), undefined, undefined, (text) => c.bold(text));
+      const inEffect = (): string => languageInEffectLine(describeLocale({ entityLocale: cachedEntityLocale() }), undefined, undefined, (text) => c.bold(text));
       if (options.unset) {
         // An OPTION and not a fifth spelling of the argument: E0.0 refuses a
         // raw argument compared with a string, and `lang unset` would be a
@@ -2610,8 +2616,8 @@ optionByKey(
         } else {
           console.log(`✔ ${t('cli.lang.unset.done', { keys: removed.join(', '), file: shownPath(file) })}`);
         }
-        // Asked AFTER removing: what decides now is the next rung — today the
-        // default, once #655 passes it the entity's.
+        // Asked AFTER removing: what decides now is the next rung, the
+        // folder's file, the entity's language or the default.
         console.log(inEffect());
       } else if (!language) {
         console.log(inEffect());
@@ -2677,7 +2683,7 @@ optionByKey(
         // I11 the answer can only be the flag or the environment — no config
         // file outranks the one just written — so the «I wrote it and nothing
         // happened» case this change exists to kill cannot come back silently.
-        const winner = describeLocale();
+        const winner = describeLocale({ entityLocale: cachedEntityLocale() });
         if (winner.locale !== locale && winner.label !== null) {
           // This invocation's own flag does not «take precedence» over anything
           // in the future: it dies with the process. Warning about it would
@@ -3660,6 +3666,8 @@ registerFilingWorkpaperCommand(program, { palette: c, shutdown, reportError });
 registerFilingRecordCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-915 (#308): the month's IVA determination, proposed as a draft for review.
 registerFilingPostCommand(program, { palette: c, shutdown, reportError });
+// #1321: the monthly returns to the SAT of one month, and whether each was filed in time and for what the books say.
+registerObligationCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-980 (#1084): the US Form 941 of a quarter, line by line, kept as one filing until it is filed.
 registerFilingPrepareCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-982 (#1084): one worker's W-2 of a year, box by box, the SSN masked.
@@ -3715,6 +3723,8 @@ const subscription = describeCommand(
 );
 registerWebhookSweepCommand(subscription, { palette: c, shutdown, reportError });
 registerBackupCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-969: the key file of the vault on the firm's own machine.
+registerVaultCommand(program, { palette: c, shutdown, reportError });
 registerReportCommand(program, { palette: c, shutdown, reportError });
 registerLedgerCommand(program, { palette: c, shutdown, reportError });
 registerCfdiCommand(program, { palette: c, shutdown, reportError });
@@ -3904,6 +3914,10 @@ export function runChatTurn(
 if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) {
   void (async () => {
     prepareCliProcess();
+    followEntityLanguage((entityLocale) =>
+      // Startup already warned about an unusable value above the entity.
+      pinPrintedLanguage(languageOfLocale(resolveLocale({ entityLocale, onWarning: () => undefined })))
+    );
     const argv = [...process.argv];
     const veredicto = veredictoDeRaiz(argv[2], comandosRegistrados(program));
     if (veredicto.tipo === 'desconocido') {

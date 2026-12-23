@@ -54,6 +54,9 @@ export type AccountRole =
   | 'devolucion_compras' | 'anticipo_proveedores' | 'cxp'
   // Creditable VAT. Under PPD it is credited when PAYING (with the REP), not on receipt.
   | 'iva_acreditable' | 'iva_pendiente_acreditar'
+  // MNE-001-909: the part of it the entity withheld to the vendor, which is creditable only in the
+  // return after the one that remitted it (LIVA art. 5o. fr. IV). It waits here from the payment on.
+  | 'iva_retenido_por_acreditar'
   // Withholdings: as withholder (liability) or as withheld party (asset in favor)
   | 'isr_retenido_por_pagar' | 'iva_retenido_por_pagar'
   | 'isr_retenido_a_favor' | 'iva_retenido_a_favor'

@@ -16,6 +16,7 @@ import {
   postCustomerCreditTransferEntry,
   type AplicacionPosterior,
 } from '../accounting/ar-ap-posting.js';
+import { parkedOf } from '../accounting/withheld-vat-parking.js';
 import { BALANCE_TRANSFER_METHOD, CUSTOMER_CREDIT_TRANSFER_SOURCE, cashOnAccountSql } from './cash-on-account.js';
 import { voidJournalEntryInTx, reverseWithinTransaction } from '../accounting/posting.js';
 import { earlyPaymentDiscount } from '../ap/bill-service.js';
@@ -4010,7 +4011,7 @@ export async function applyVendorPayment(
       filas.push({ allocId, billId: bill.id });
     }
 
-    const { entry, ivaPorGasto, ivaNoAcreditablePorGasto, discountVatByBill, iepsByBill } = await postVendorApplicationEntry(
+    const { entry, ivaPorGasto, ivaNoAcreditablePorGasto, discountVatByBill, iepsByBill, parked } = await postVendorApplicationEntry(
       client,
       {
         id: pago.id, entity_id: entityId, payment_number: pago.payment_number,
@@ -4035,8 +4036,8 @@ export async function applyVendorPayment(
     // written before anyone stored it.
     for (const fila of filas) {
       await client.query(
-        `UPDATE payment_applications SET iva_reclass_amount = $1, discount_iva_amount = $2 WHERE id = $3`,
-        [ivaPorGasto.get(fila.billId) ?? '0', discountVatByBill.get(fila.billId) ?? '0', fila.allocId]
+        `UPDATE payment_applications SET iva_reclass_amount = $1, discount_iva_amount = $2, withheld_vat_parked = $3 WHERE id = $4`,
+        [ivaPorGasto.get(fila.billId) ?? '0', discountVatByBill.get(fila.billId) ?? '0', parkedOf(parked, fila.billId), fila.allocId]
       );
       // MNE-001-495 · and the received IEPS it made creditable, 0 included, so an unapply gives it back.
       await storeIepsReleased(client, entityId, {
@@ -4248,11 +4249,12 @@ export async function unapplyVendorPayment(
 
     const live = await client.query<{
       id: string; amount_applied: string; discount_amount: string; iva_reclass_amount: string | null;
-      discount_iva_amount: string; ieps_reclass_amount: string;
+      discount_iva_amount: string; ieps_reclass_amount: string; withheld_vat_parked: string;
     }>(
       `SELECT id, amount_applied::text, COALESCE(discount_amount, 0)::text AS discount_amount,
               iva_reclass_amount::text, COALESCE(discount_iva_amount, 0)::text AS discount_iva_amount,
-              COALESCE(ieps_reclass_amount, 0)::text AS ieps_reclass_amount
+              COALESCE(ieps_reclass_amount, 0)::text AS ieps_reclass_amount,
+              COALESCE(withheld_vat_parked, 0)::text AS withheld_vat_parked
          FROM payment_applications
         WHERE payment_id = $1 AND bill_id = $2 AND unapplied_at IS NULL
         FOR UPDATE`,
@@ -4288,6 +4290,8 @@ export async function unapplyVendorPayment(
     // MNE-001-597: the discount's VAT that left 1135 goes back to it; a row
     // written before 341 stores NULL, read as 0, because its VAT never left.
     const discountIva = live.rows.reduce((s, r) => s.plus(r.discount_iva_amount), new Decimal(0));
+    // MNE-001-909: what the application parked of the VAT withheld to the vendor; a row before 408 parked none.
+    const withheldVat = live.rows.reduce((s, r) => s.plus(r.withheld_vat_parked), new Decimal(0));
     // MNE-001-495: the received IEPS the rows made creditable goes back to its pending role; a row
     // written before 399 stores NULL, read as 0, because it released none.
     const ieps = live.rows.reduce((s, r) => s.plus(r.ieps_reclass_amount), new Decimal(0));
@@ -4326,7 +4330,8 @@ export async function unapplyVendorPayment(
       },
       {
         billNumber: bill.bill_number, amount: amount.toFixed(4), discount: discount.toFixed(4),
-        discountIva: discountIva.toFixed(4), iva: iva.toFixed(4), ieps: ieps.toFixed(4), date,
+        discountIva: discountIva.toFixed(4), iva: iva.toFixed(4), ieps: ieps.toFixed(4),
+        withheldVat: withheldVat.toFixed(4), date,
       },
       userId
     );

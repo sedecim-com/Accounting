@@ -3188,6 +3188,31 @@
       "output": {"formats":["table","json","ndjson","csv","tsv","md"],"file":true}
     },
     {
+      "path": "credit-note unapply",
+      "aliases": ["desaplicar"],
+      "risk": "irreversible",
+      "agent": false,
+      "draft_only": false,
+      "idempotency_key": {"behaviour":"unneeded"},
+      "locality": {"remote":"server","file_inputs":[],"file_outputs":[],"interactive":false,"long_running":false},
+      "arguments": [
+        {"name":"ref","type":"string","required":true}
+      ],
+      "options": [
+        {"name":"date","flags":"--date <date>","type":"string","required":false},
+        {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
+        {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"idempotencyKey","flags":"--idempotency-key <key>","type":"string","required":false},
+        {"name":"invoice","flags":"--invoice <ref>","type":"string","required":true},
+        {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"reason","flags":"--reason <text>","type":"string","required":true},
+        {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
+        {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
+        {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
+      ],
+      "output": {"formats":["json"],"file":false}
+    },
+    {
       "path": "credit-note void",
       "aliases": ["anular"],
       "risk": "irreversible",
@@ -4126,8 +4151,10 @@
         {"name":"country","flags":"--country <code>","type":"string","required":false,"default":"MX"},
         {"name":"currency","flags":"--currency <code>","type":"string","required":false},
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"file","flags":"--file <path>","type":"string","required":false},
         {"name":"fiscalYearStart","flags":"--fiscal-year-start <month>","type":"string","required":false},
         {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"language","flags":"--language <tag>","type":"string","required":false},
         {"name":"minimumWageZone","flags":"--minimum-wage-zone <zone>","type":"string","required":false},
         {"name":"taxId","flags":"--tax-id <id>","type":"string","required":true},
         {"name":"taxPostalCode","flags":"--tax-postal-code <cp>","type":"string","required":false},
@@ -4154,8 +4181,10 @@
         {"name":"borderRegionEvidence","flags":"--border-region-evidence <text>","type":"string","required":false},
         {"name":"borderRegionFrom","flags":"--border-region-from <date>","type":"string","required":false},
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"file","flags":"--file <path>","type":"string","required":false},
         {"name":"imssRegistration","flags":"--imss-registration <number>","type":"string","required":false},
         {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"language","flags":"--language <tag>","type":"string","required":false},
         {"name":"minimumWageZone","flags":"--minimum-wage-zone <zone>","type":"string","required":false},
         {"name":"reason","flags":"--reason <text>","type":"string","required":false},
         {"name":"taxPostalCode","flags":"--tax-postal-code <cp>","type":"string","required":false},
@@ -4711,8 +4740,10 @@
         {"name":"period","flags":"--period <YYYY-MM>","type":"string","required":false},
         {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false},
         {"name":"replaces","flags":"--replaces <acuse>","type":"string","required":false},
+        {"name":"sameSubmission","flags":"--same-submission","type":"boolean","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
         {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
+        {"name":"withheldVat","flags":"--withheld-vat <amount>","type":"string","required":false},
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
       ],
       "output": {"formats":["table","json","ndjson","csv","tsv","md"],"file":true}
@@ -4794,8 +4825,10 @@
         {"name":"payable","flags":"--payable <amount>","type":"string","required":false},
         {"name":"period","flags":"--period <YYYY-MM>","type":"string","required":false},
         {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false},
+        {"name":"sameSubmission","flags":"--same-submission","type":"boolean","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
         {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
+        {"name":"withheldVat","flags":"--withheld-vat <amount>","type":"string","required":false},
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
       ],
       "output": {"formats":["table","json","ndjson","csv","tsv","md"],"file":true}
@@ -6233,6 +6266,32 @@
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
       ],
       "output": {"formats":[],"file":false}
+    },
+    {
+      "path": "obligation list",
+      "aliases": ["listar"],
+      "risk": "lectura",
+      "agent": true,
+      "draft_only": false,
+      "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"server","file_inputs":[],"file_outputs":["output"],"interactive":false,"long_running":false},
+      "arguments": [],
+      "options": [
+        {"name":"check","flags":"--check","type":"boolean","required":false},
+        {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"fields","flags":"--fields [names]","type":"boolean|string","required":false},
+        {"name":"format","flags":"--format <table|json|ndjson|csv|tsv|md>","type":"string","required":false,"choices":["table","json","ndjson","csv","tsv","md"],"default":"table"},
+        {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"limit","flags":"-n, --limit <n>","type":"string","required":false},
+        {"name":"output","flags":"-o, --output <path>","type":"string","required":false},
+        {"name":"period","flags":"--period <YYYY-MM>","type":"string","required":false},
+        {"name":"ptuPaid","flags":"--ptu-paid <amount>","type":"string","required":false},
+        {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false},
+        {"name":"status","flags":"-s, --status <status>","type":"string","required":false},
+        {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
+        {"name":"user","flags":"-u, --user <email>","type":"string","required":false}
+      ],
+      "output": {"formats":["table","json","ndjson","csv","tsv","md"],"file":true}
     },
     {
       "path": "onboard",
@@ -8442,6 +8501,38 @@
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false}
       ],
       "output": {"formats":["table","json","ndjson","csv","tsv","md"],"file":true}
+    },
+    {
+      "path": "vault key create",
+      "aliases": ["crear"],
+      "risk": "escritura",
+      "agent": false,
+      "draft_only": false,
+      "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"local-only","file_inputs":[],"file_outputs":["output"],"interactive":false,"long_running":false},
+      "arguments": [],
+      "options": [
+        {"name":"output","flags":"-o, --output <file>","type":"string","required":true},
+        {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
+      ],
+      "output": {"formats":[],"file":true}
+    },
+    {
+      "path": "vault key rotate",
+      "aliases": ["rotar"],
+      "risk": "irreversible",
+      "agent": false,
+      "draft_only": false,
+      "idempotency_key": {"behaviour":"unneeded"},
+      "locality": {"remote":"local-only","file_inputs":["newKeyFile"],"file_outputs":[],"interactive":false,"long_running":false},
+      "arguments": [],
+      "options": [
+        {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
+        {"name":"idempotencyKey","flags":"--idempotency-key <key>","type":"string","required":false},
+        {"name":"newKeyFile","flags":"--new-key-file <file>","type":"string","required":true},
+        {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
+      ],
+      "output": {"formats":[],"file":false}
     },
     {
       "path": "vendor 1099 generate",

@@ -13,6 +13,7 @@ import { reconcileInventory, type InventoryReconciliation } from '../inventory/r
 import { censusGapPolicy, gapsOf, reconcileCensus, severityOfCensusGap, type CensusReconciliation, type Direction } from '../sat-census/reconcile.js';
 import { entityScope } from '../../database/scope.js';
 import { censusWithholdingLayout, describeWithholdingPlan, needsSync } from './withholding-accounts.js';
+import { censusRiskPremiumOfNextPeriod, riskPremiumCommand } from '../payroll/mx/risk-premium-of-next-period.js';
 import {
   deferredRevenueBacking,
   revisionDeAmortizacionAlCierre,
@@ -35,6 +36,7 @@ import { sqlFiscalJurisdiction } from '../jurisdiction/jurisdiction.js';
 import { AccountingError, NotFoundError, textIn, type KeyedText } from '../../utils/errors.js';
 import type { Language, TranslationKey } from '../../i18n/index.js';
 import { logger } from '../../utils/logger.js';
+import { toCalendarDate } from '../../utils/calendar-date.js';
 import { DepreciationMethod, FiscalPeriodStatus } from '../../types/index.js';
 import type { FiscalPeriod, FixedAsset, JournalEntry, JournalEntryType } from '../../types/index.js';
 
@@ -99,6 +101,7 @@ export const CLOSE_CHECK_CODES = [
   'inventory-subledger-delta',
   'asset-register-delta',
   'withholding-accounts-layout',
+  'risk-premium-missing',
   'sat-census-missing',
   'year-months-sealed',
   'year-months-revalued-accrued',
@@ -135,6 +138,7 @@ export const CLOSE_CHECK_ITEMS: Readonly<Record<CloseCheckCode, string>> = {
   'inventory-subledger-delta': 'Inventory subledger agrees with its control account',
   'asset-register-delta': 'Fixed-asset register agrees with its control accounts',
   'withholding-accounts-layout': 'Withholding roles follow the withholding accounts layout',
+  'risk-premium-missing': 'The next pay period has its work-risk premium recorded',
   'sat-census-missing': 'Every CFDI the SAT lists for the period is in the books',
   'year-months-sealed': 'Every other period of the fiscal year is hard-closed',
   'year-months-revalued-accrued': 'Every month of the fiscal year has its revaluation and its benefit accrual',
@@ -1940,6 +1944,25 @@ export async function getPeriodCloseStatus(
       : undefined,
   });
   if (withholdingOff) warnings.push(`${CLOSE_CHECK_ITEMS['withholding-accounts-layout']}: account role sync`);
+
+  // 9b. MNE-001-1042 (#1076) · THE NEXT PAY RUN HAS ITS WORK-RISK PREMIUM.
+  // Only for a Mexican entity with workers. A warning and never a block: the
+  // month being closed does not depend on it, the next pay run does.
+  const nextPremium = await censusRiskPremiumOfNextPeriod({ tenantId: ctxPanel.tenantId, entityId }, toCalendarDate(new Date()));
+  if (nextPremium.entities > 0) {
+    const [lacks] = nextPremium.missing;
+    checklist.push({
+      codigo: 'risk-premium-missing',
+      item: CLOSE_CHECK_ITEMS['risk-premium-missing'],
+      is_complete: !lacks,
+      severity: 'warning',
+      details: lacks
+        ? `${lacks.entityName}: ${lacks.registration === null ? 'no IMSS employer registration' : `no premium of registration ${lacks.registration}`} ` +
+          `on ${lacks.missingOn}, so the next pay-run calculate is refused (${riskPremiumCommand(lacks)})`
+        : undefined,
+    });
+    if (lacks) warnings.push(`${CLOSE_CHECK_ITEMS['risk-premium-missing']}: ${riskPremiumCommand(lacks)}`);
+  }
 
   // 10. MNE-001-119 (#312) · THE SAT CENSUS AGAINST THE BOOKS. Only for an
   // entity that has loaded a census at all: the box is opt-in by use, so a

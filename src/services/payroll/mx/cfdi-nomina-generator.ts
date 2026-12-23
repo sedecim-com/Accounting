@@ -23,6 +23,7 @@ import {
   MX_STATE_KEYS,
   REGIME_TYPE_KEYS,
   SUBORDINATE_CONTRACTS,
+  WAGES_REGIME,
   riskClassOf,
 } from '../common/employee-service.js';
 import { rfcPersonType } from '../../entity/fiscal-identity.js';
@@ -194,6 +195,7 @@ async function stampHoldingThePaycheck(
     entity_tax_regime: string | null;
     entity_postal_code: string | null;
     entity_imss_registration: string | null;
+    entity_curp: string | null;
     run_id: string;
     run_status: PayRunStatus;
     run_type: PayRunType;
@@ -213,7 +215,7 @@ async function stampHoldingThePaycheck(
             e.riesgo_puesto, e.puesto, e.hire_date, e.postal_code AS emp_postal_code,
             ent.tax_id AS entity_tax_id, ent.name AS entity_name,
             ent.tax_regime AS entity_tax_regime, ent.tax_postal_code AS entity_postal_code,
-            ent.imss_registro_patronal AS entity_imss_registration,
+            ent.imss_registro_patronal AS entity_imss_registration, ent.curp AS entity_curp,
             pr.id AS run_id, pr.status AS run_status, pr.run_type, ps.frequency AS pay_frequency
      FROM paychecks p
      JOIN pay_runs pr ON pr.id = p.pay_run_id
@@ -361,6 +363,10 @@ async function stampHoldingThePaycheck(
   // the future or older than 72 hours (RMF 2.7.2.9 fr. I). Read here, once the paycheck's lock is held.
   const issuedAt = cfdiTimestampAt(parties.placeOfIssue, at ?? new Date());
 
+  // CONTRACT: the complement's issuer node carries the CURP of a natural-person employer (NOM6, #1340) and the
+  // registration of a contract 01 to 08; with neither, the optional node is left out.
+  const issuer = optionalAttribute('Curp', parties.issuerCurp) + optionalAttribute('RegistroPatronal', parties.employerRegistration);
+
   // Build minimal CFDI 4.0 payroll (Nomina) XML
   // CONTRACT: the receipt carries no FormaPago (decision review #1509). The
   // SAT's payroll guide for CFDI 3.3 asked for 99; the guide for CFDI 4.0, as
@@ -385,7 +391,7 @@ async function stampHoldingThePaycheck(
       NumDiasPagados="${days}" TotalPercepciones="${totalPercepciones.toFixed(2)}"${
         discount === null ? '' : `\n      TotalDeducciones="${discount}"`
       }${subsidyOtherPayment ? ` TotalOtrosPagos="${subsidyOtherPayment.total}"` : ''}>
-${parties.employerRegistration === null ? '' : `      <nomina12:Emisor${optionalAttribute('RegistroPatronal', parties.employerRegistration)}/>\n`}      <nomina12:Receptor Curp="${parties.receiverCurp}"${optionalAttribute('NumSeguridadSocial', parties.socialSecurityNumber)}
+${issuer === '' ? '' : `      <nomina12:Emisor${issuer}/>\n`}      <nomina12:Receptor Curp="${parties.receiverCurp}"${optionalAttribute('NumSeguridadSocial', parties.socialSecurityNumber)}
         FechaInicioRelLaboral="${hireDate}" Antigüedad="${seniority}"
         TipoContrato="${parties.contract}" TipoJornada="${r.tipo_jornada_sat || '01'}"
         TipoRegimen="${parties.regime}" NumEmpleado="${escapeXml(r.emp_number)}"${optionalAttribute('Puesto', r.puesto?.trim() || null)}${optionalAttribute('RiesgoPuesto', parties.riskClass)}${optionalAttribute('SalarioBaseCotApor', contributionBase)}${optionalAttribute('SalarioDiarioIntegrado', parties.integratedWage)}
@@ -477,10 +483,11 @@ function paycheckChildInScope(table: 'paycheck_earnings' | 'paycheck_deductions'
  * Any other regime must not carry the key 002 (NOM106): with nothing caused
  * above the ISR and nothing handed over no node is written, and otherwise the
  * stamp is refused by key (#1340, MNE-001-1039), because the receipt can
- * neither declare that subsidy nor leave it out. Since MNE-001-1080 the
- * calculation causes none for a contract 09 or above (the decree grants it
- * only to LISR art. 94, first paragraph and fr. I), so it is left only on a
- * paycheck calculated before, or on a regime 03 or 04. A cash amount with no
+ * neither declare that subsidy nor leave it out. The calculation causes none
+ * for a contract 09 or above (MNE-001-1080) nor for a regime other than 02
+ * (MNE-001-1230): the decree grants it only to LISR art. 94, first paragraph
+ * and fr. I. So it is left only on a paycheck calculated before, or on one
+ * whose regime was changed after its run. A cash amount with no
  * excess (a stored paycheck that does not add up) is still declared, so Total
  * keeps its identity; one above the subsidy caused is refused, because a
  * stamped CFDI cannot be taken back.
@@ -496,7 +503,7 @@ export function employmentSubsidyOtherPayment(p: {
 }): { xml: string; total: string } | null {
   const caused = new Decimal(p.subsidyCaused);
   const cash = new Decimal(p.cashHandedOver);
-  if (p.regime !== '02') {
+  if (p.regime !== WAGES_REGIME) {
     if (!caused.greaterThan(p.isr) && !cash.greaterThan(0)) return null;
     throw new ValidationError(
       {
@@ -865,9 +872,10 @@ type PayRunType = (typeof PAY_RUN_TYPES)[number];
  * and the regime are keys of their catalogues (NOM51, NOM56); a contract 01
  * to 08 goes with a regime 02, 03 or 04 (NOM57) and one of 09 or above with
  * 05 to 99 (NOM58); and an issuer whose RFC has 13 characters states its own
- * CURP (NOM6). The entity keeps no CURP, so a natural-person employer is
- * refused and told so. The employee's number is 1 to 15 characters with no
- * pipe among them (nomina12.xsd), and is refused rather than cut: it is the
+ * CURP (NOM6): `legal_entities.curp`, or an item that names `entity edit
+ * --file` (#1340); a legal person states none (NOM5). The employee's number is
+ * 1 to 15 characters with no pipe among them (nomina12.xsd), and is refused
+ * rather than cut: it is the
  * employer's own.
  */
 export function payrollCfdiParties(r: {
@@ -875,6 +883,7 @@ export function payrollCfdiParties(r: {
   entity_tax_regime: string | null;
   entity_postal_code: string | null;
   entity_imss_registration: string | null;
+  entity_curp: string | null;
   emp_number: string;
   emp_postal_code: string | null;
   emp_rfc: string | null;
@@ -890,6 +899,8 @@ export function payrollCfdiParties(r: {
   issuerRegime: string;
   placeOfIssue: string;
   employerRegistration: string | null;
+  /** The employer's own CURP; only of a natural person. */
+  issuerCurp: string | null;
   receiverPostalCode: string;
   receiverRfc: string;
   receiverCurp: string;
@@ -905,13 +916,14 @@ export function payrollCfdiParties(r: {
   // The contract the complement states; an employee with none is a wage earner
   // with an indefinite contract, the case the payroll engine computes.
   const contract = present(r.tipo_contrato_sat) || '01';
-  const regime = present(r.tipo_regimen_sat) || '02';
+  const regime = present(r.tipo_regimen_sat) || WAGES_REGIME;
   const subordinate = SUBORDINATE_CONTRACTS.test(contract);
   const registration = present(r.entity_imss_registration);
   const parties = {
     issuerRegime: present(r.entity_tax_regime),
     placeOfIssue: present(r.entity_postal_code),
     employerRegistration: subordinate ? registration : null,
+    issuerCurp: rfcPersonType(r.entity_tax_id) === 'fisica' ? present(r.entity_curp) : null,
     receiverPostalCode: present(r.emp_postal_code),
     receiverRfc: present(r.emp_rfc).toUpperCase(),
     receiverCurp: present(r.emp_curp).toUpperCase(),
@@ -931,7 +943,7 @@ export function payrollCfdiParties(r: {
     // No zone in the SAT's catalogue, so no local time to date the CFDI with (MNE-001-768).
     missing.push({ key: 'payroll.cfdi.party.entity_postal_code_unknown', params: { ...entity, value: parties.placeOfIssue } });
   }
-  if (rfcPersonType(r.entity_tax_id) === 'fisica') missing.push({ key: 'payroll.cfdi.party.entity_curp', params: entity });
+  if (parties.issuerCurp === '') missing.push({ key: 'payroll.cfdi.party.entity_curp', params: entity });
   if (subordinate && registration === '') missing.push({ key: 'payroll.entity.imss_registration_missing', params: entity });
   if (parties.receiverPostalCode === '') {
     missing.push({ key: 'payroll.cfdi.party.employee_postal_code', params: employee });

@@ -341,6 +341,14 @@
     },
     {
       "class": "column",
+      "where": "legal_entities.curp",
+      "es": "curp",
+      "en": null,
+      "keptBecause": "official-acronym",
+      "why": "The CURP of an entity that is a natural person (411), the `Curp` attribute of the payroll complement's Emisor. The same official identifier as employees.curp, kept for the same reason: it has no translation."
+    },
+    {
+      "class": "column",
       "where": "legal_entities.imss_registro_patronal",
       "es": "imss_registro_patronal",
       "en": null,
@@ -1837,6 +1845,13 @@
       "es": "cxc_terceros",
       "en": "third_party_receivable",
       "why": "MNE-001-1003: what a third party owes for a received CFDI billed on its behalf (the CFDI 4.0 node ACuentaTerceros), when a person answers por_cuenta_terceros = cxc_tercero. Never the customers' control account (cxc), whose balance must match the open invoices at the close. Mexican books are seeded with it on 1175 «Otros Deudores Diversos», SAT grouping code 107.05 (owner's decision of 21 Dec 2026); an entity seeded before gets it from `npm run backfill:account-roles`, and an administrator repoints it with `account role set`. Unmapped, the inbox holds the CFDI naming the role. Born with the Spanish of its siblings, since role names are persisted Spanish until the internal renaming (D-05). Read by cfdi-classifier.ts and iva-cash-basis.ts (vatNotCredited)."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
+      "es": "iva_retenido_por_acreditar",
+      "en": "withheld_vat_awaiting_credit",
+      "why": "MNE-001-909: the VAT the entity withheld to a vendor on what it paid, creditable only in the monthly return after the one that remitted it (LIVA art. 5o. fr. IV). Mexican books are seeded with it on 1137, SAT grouping code 119.01; an entity seeded before gets it from `npm run backfill:account-roles`, and an administrator repoints it with `account role set`. Unmapped, the payment leaves the VAT in iva_acreditable as before and the IVA paper names it. Not iva_retenido_por_pagar, the liability of the same withholding, nor iva_retenido_a_favor, what customers withheld from the entity. Born with the Spanish of its siblings, since role names are persisted Spanish until the internal renaming (D-05). Written by withheld-vat-parking.ts."
     },
     {
       "class": "account-role",

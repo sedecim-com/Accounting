@@ -771,7 +771,7 @@ describe('I8.7 · diot speaks by key (MNE-001-226)', () => {
 
   const CHECKS =
     'hecho-pagado, desglose-por-tasa, base-de-lo-exento, tercero-identificado, tipo-de-operacion, ' +
-    'creditable-iva-proportion, politica-en-catalogo';
+    'creditable-iva-proportion, withheld-iva, politica-en-catalogo';
 
   const usageOf = (fn: () => unknown): { message: string; es: string } => {
     try {
@@ -860,6 +860,7 @@ describe('I8.7 · diot speaks by key (MNE-001-226)', () => {
         'all IVA is declared as tied exclusively to taxed activities only if the ledger has no exempt revenue ' +
         'in the fiscal year and the IVA workpaper prorates nothing; at the workpaper\'s proportion, the ' +
         'proportion is named',
+      'withheld-iva': 'the IVA withheld to a supplier is declared as creditable after its remittance',
       'politica-en-catalogo': 'the DIOT policies hold a value their own catalogue allows',
     });
   });
@@ -965,7 +966,7 @@ describe('I8.7 · diot speaks by key (MNE-001-226)', () => {
   it('check, clean: the checks it ran and the verdict, in both languages', async () => {
     const all = await correr(['diot', 'check', '--period', '2026-02', ...E]);
     expect(all.out).toContain(`  checks: ${CHECKS}\n\n`);
-    expect(all.out).toContain('  ✔ no findings: the DIOT passes the 7 checks asked for.\n\n');
+    expect(all.out).toContain('  ✔ no findings: the DIOT passes the 8 checks asked for.\n\n');
     const one = await correr(['diot', 'check', '--period', '2026-02', '--check', 'tercero-identificado', ...E]);
     expect(one.out).toContain('  ✔ no findings: the DIOT passes the 1 check asked for.\n\n');
     setLanguage('es');
@@ -973,7 +974,7 @@ describe('I8.7 · diot speaks by key (MNE-001-226)', () => {
     expect(es.out).toContain('  verificaciones: tercero-identificado\n\n');
     expect(es.out).toContain('  ✔ sin hallazgos: la DIOT pasa la 1 verificación pedida.\n\n');
     const esAll = await correr(['diot', 'check', '--period', '2026-02', ...E]);
-    expect(esAll.out).toContain('  ✔ sin hallazgos: la DIOT pasa las 7 verificaciones pedidas.\n\n');
+    expect(esAll.out).toContain('  ✔ sin hallazgos: la DIOT pasa las 8 verificaciones pedidas.\n\n');
   });
 
   it('check with findings: the summary, singular and plural', async () => {

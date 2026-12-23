@@ -169,7 +169,8 @@ describe('MNE-001-1039 · the employment subsidy outside regime 02 (NOM106)', ()
     expect(err.message).toContain('180.00');
     expect(err.message).toContain('TipoRegimen 09');
     expect(err.message).toContain('mnemosine employee edit E-1039 --sat-contract <key> --sat-regime 02');
-    expect(err.message).toContain('mnemosine pay-run calculate');
+    // A stamp only reaches an approved run, which no command calculates again (MNE-001-1230).
+    expect(err.message).toContain('no command calculates it again or voids it');
     expect(mockStamp).not.toHaveBeenCalled();
   });
 
@@ -203,11 +204,31 @@ describe('MNE-001-1039 · NumEmpleado is 1 to 15 characters with no vertical bar
 });
 
 describe('MNE-001-1039 · an employer that is a natural person states its Curp (NOM6)', () => {
-  it('is refused, because the system does not record it, and the refusal says so', async () => {
-    const err = await refusal({ entity_tax_id: 'XOJI740919U48', entity_tax_regime: '612' });
+  const NATURAL = { entity_tax_id: 'CACX7605101P8', entity_name: 'XOCHILT CASAS CHAVEZ', entity_tax_regime: '612' };
+
+  it('is refused while it is not recorded, naming the command that sets it', async () => {
+    const err = await refusal(NATURAL);
     expect(itemsOf(err)).toEqual(['payroll.cfdi.party.entity_curp']);
-    expect(err.message).toContain('CURP');
+    expect(err.message).toContain('mnemosine entity edit CACX7605101P8 --file <file>');
+    expect(err.localized('es')).toContain('mnemosine entity edit CACX7605101P8 --file <archivo>');
     nothingWasSent();
+  });
+
+  it('is written with the employer registration, and both schemas take it', async () => {
+    const xml = await stamp({ ...NATURAL, entity_curp: 'CACX760510MQTSHC01' });
+    expect(attrs(xml, 'nomina12:Emisor')).toEqual({ Curp: 'CACX760510MQTSHC01', RegistroPatronal: 'B5510768100' });
+    expect(bothSchemas(xml)).toEqual({ voucher: [], complement: [] });
+  });
+
+  it('is written alone for a contract 09, which states no registration', async () => {
+    const xml = await stamp({ ...NATURAL, entity_curp: 'CACX760510MQTSHC01', tipo_contrato_sat: '09', tipo_regimen_sat: '09' });
+    expect(attrs(xml, 'nomina12:Emisor')).toEqual({ Curp: 'CACX760510MQTSHC01' });
+    expect(bothSchemas(xml)).toEqual({ voucher: [], complement: [] });
+  });
+
+  it('a legal person with one recorded still states none (NOM5)', async () => {
+    const xml = await stamp({ entity_curp: 'CACX760510MQTSHC01' });
+    expect(attrs(xml, 'nomina12:Emisor')).toEqual({ RegistroPatronal: 'B5510768100' });
   });
 
   it('a legal person states none (NOM5)', async () => {

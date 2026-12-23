@@ -62,7 +62,8 @@ import { attestReturns, recordNoteReturns, returnNoteUnits, type NoteReturn, typ
 // IT IS UNDONE WHOLE (MNE-001-1220, #1695). `voidCreditNote` is the only door
 // that reverses a note's entry (document-entry-door.ts), and leaves the note at
 // `void`: reversed alone, the note stayed `issued`, `ar reconcile` went on
-// subtracting it and the month did not close.
+// subtracting it and the month did not close. One applied to an invoice is
+// unapplied first (`credit-note unapply`, credit-note-unapply.ts).
 //
 // La entidad va DENTRO de cada SQL (frontera TEN) y el ensayo recorre el
 // camino real y revierte.
@@ -299,7 +300,8 @@ export interface CreditNoteDetail extends CreditNote {
   invoice_number: string | null;
   journal_entry_number: string | null;
   amount_available: string;
-  aplicaciones: { invoice_number: string; amount_applied: string; created_at: Date }[];
+  /** The undone ones too: `unapplied_on` is the day `credit-note unapply` closed it (414), null while it stands. */
+  aplicaciones: { invoice_number: string; amount_applied: string; created_at: Date; unapplied_on: string | null; unapply_reason: string | null }[];
 }
 
 export async function getCreditNote(entityId: string, ref: string): Promise<CreditNoteDetail> {
@@ -313,8 +315,8 @@ export async function getCreditNote(entityId: string, ref: string): Promise<Cred
       WHERE cn.id = $1 AND cn.entity_id = $2`,
     [nota.id, entityId]
   );
-  const apps = await query<{ invoice_number: string; amount_applied: string; created_at: Date }>(
-    `SELECT i.invoice_number, a.amount_applied::text, a.created_at
+  const apps = await query<CreditNoteDetail['aplicaciones'][number]>(
+    `SELECT i.invoice_number, a.amount_applied::text, a.created_at, a.unapplied_on::text, a.unapply_reason
        FROM credit_note_applications a
        JOIN invoices i ON i.id = a.invoice_id AND i.entity_id = $2
       WHERE a.credit_note_id = $1
@@ -333,6 +335,8 @@ export async function getCreditNote(entityId: string, ref: string): Promise<Cred
       invoice_number: a.invoice_number,
       amount_applied: new Decimal(a.amount_applied).toFixed(2),
       created_at: a.created_at,
+      unapplied_on: a.unapplied_on,
+      unapply_reason: a.unapply_reason,
     })),
   };
 }
@@ -772,7 +776,8 @@ export interface VoidCreditNoteResult {
  *
  * THE DATE is today in the entity's zone, as `invoice void`, so no month
  * already closed or declared moves; `date` names another day, as
- * `entry reverse --date` did for this entry. Never before the note's entry.
+ * `entry reverse --date` did for this entry. Never before the note's entry,
+ * nor before the day its last application was undone (MNE-001-1233).
  */
 export async function voidCreditNote(
   entityId: string,
@@ -794,10 +799,11 @@ export async function voidCreditNote(
     tenantId = note.tenant_id;
     const number = note.credit_note_number;
     if (note.status === 'void') throw new ConflictError({ key: 'credit_note.void.already_void', params: { note: number } });
-    const { rows: [facts] } = await client.query<{ applied: string | null; cancelled: boolean }>(
+    const { rows: [facts] } = await client.query<{ applied: string | null; unapplied_on: string | null; cancelled: boolean }>(
       `SELECT (SELECT string_agg(i.invoice_number || ' (' || a.amount_applied::numeric(19,2) || ')', ', ' ORDER BY a.created_at, i.invoice_number COLLATE "C")
                  FROM credit_note_applications a JOIN invoices i ON i.id = a.invoice_id AND i.entity_id = $2
-                WHERE a.credit_note_id = $1) AS applied,
+                WHERE a.credit_note_id = $1 AND a.unapplied_on IS NULL) AS applied,
+              (SELECT MAX(a.unapplied_on)::text FROM credit_note_applications a WHERE a.credit_note_id = $1) AS unapplied_on,
               EXISTS (SELECT 1 FROM xml_documents x
                        WHERE x.entity_id = $2 AND lower(x.cfdi_uuid) = lower($3) AND x.sat_validation_status = 'cancelled') AS cancelled`,
       [noteId, entityId, note.cfdi_uuid]
@@ -826,10 +832,12 @@ export async function voidCreditNote(
         mirror = { entryNumber: entry.mirror_number, date: entry.mirror_day, posted: false };
       } else {
         const today = await todayFor({ tenantId, entityId }, { client });
-        const latest = today < entry.day ? entry.day : today;
+        // Until its application was undone the note stood on an invoice, so its mirror is not dated before that day either.
+        const from = facts.unapplied_on !== null && facts.unapplied_on > entry.day ? facts.unapplied_on : entry.day;
+        const latest = today < from ? from : today;
         const date = args.date === undefined ? latest : toCalendarDate(args.date);
-        if (date < entry.day || date > latest) {
-          throw new ValidationError({ key: 'credit_note.void.date', params: { note: number, date, from: entry.day, to: latest } }, 'date');
+        if (date < from || date > latest) {
+          throw new ValidationError({ key: 'credit_note.void.date', params: { note: number, date, from, to: latest } }, 'date');
         }
         const done = await voidJournalEntryInTx(client, note.journal_entry_id, userId, `Credit note ${number} voided: ${reason}`, date);
         const posted = done.reversal!; // The entry of an issued note is posted, so its void posts a mirror or throws.

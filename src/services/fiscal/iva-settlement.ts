@@ -5,6 +5,7 @@ import { entityScope } from '../../database/scope.js';
 import { AccountingError, ConflictError } from '../../utils/errors.js';
 import { createDraft, type DraftPayload } from '../../ai/draft-service.js';
 import { getPolicy, type PolicyContext } from '../policy/policy-service.js';
+import { PARKED_WITHHELD_VAT_ROLE } from '../accounting/withheld-vat-parking.js';
 import { filedReturnInForce } from './filed-returns.js';
 import { buildIvaWorkpaper, type IvaSettlement } from './iva-workpaper.js';
 import { IVA_SETTLEMENT_PRODUCER, ivaSettlementReference } from './iva-settlement-link.js';
@@ -27,7 +28,8 @@ import { IVA_SETTLEMENT_PRODUCER, ivaSettlementReference } from './iva-settlemen
 // seed maps: the IVA charged out of 2120, the IVA credited out of 1130 (with a
 // proportion, only the credited share: the rest is the close draft's, decision
 // review #1516), the IVA customers withheld out of 1146, the earlier balance
-// credited out of 1131, and the result into the IVA payable, 2122, or, when
+// credited out of 1131, the IVA withheld to vendors that the payment parked
+// (MNE-001-909) out of 1137 instead of 1130, and the result into the IVA payable, 2122, or, when
 // negative, the balance in favour, 1131. With 16,000.00 charged and 9,600.00 creditable:
 // DR 2120 16,000.00 · CR 1130 9,600.00 · CR 2122 6,400.00. A paper blocked by
 // a finding proposes nothing.
@@ -65,7 +67,9 @@ export async function readTaxSettlementEntryDate(
 }
 
 /** The roles the determination moves, in the order its lines are written. */
-export const SETTLEMENT_ROLES = ['iva_trasladado', 'iva_acreditable', 'iva_retenido_a_favor', 'iva_a_favor', 'iva_por_pagar'] as const;
+export const SETTLEMENT_ROLES = [
+  'iva_trasladado', 'iva_acreditable', PARKED_WITHHELD_VAT_ROLE, 'iva_retenido_a_favor', 'iva_a_favor', 'iva_por_pagar',
+] as const;
 export type SettlementRole = (typeof SETTLEMENT_ROLES)[number];
 
 export interface SettlementLine {
@@ -76,7 +80,7 @@ export interface SettlementLine {
 }
 
 /** The role a settlement line that adds or subtracts settles. Shown-only lines (sign 0) settle nothing. */
-function roleOfLine(key: string): Exclude<SettlementRole, 'iva_por_pagar'> {
+function roleOfLine(key: string): Exclude<SettlementRole, 'iva_por_pagar' | typeof PARKED_WITHHELD_VAT_ROLE> {
   if (key.startsWith('charged.') && key.endsWith('.iva')) return 'iva_trasladado';
   if ((key.startsWith('creditable.') && key.endsWith('.iva')) || key === 'creditable.prorated') return 'iva_acreditable';
   if (key === 'withheld_by_customers') return 'iva_retenido_a_favor';
@@ -90,8 +94,13 @@ function roleOfLine(key: string): Exclude<SettlementRole, 'iva_por_pagar'> {
  * cent: the lines of `settleIva` that add (sign 1) or subtract (sign −1), and
  * the result to the IVA payable or the balance in favour. Balanced
  * by construction, since the result is the signed sum of those lines.
+ *
+ * `parked` is the part of the creditable figure the ledger holds in 1137
+ * (`parkedVatSettled`): it is inside the creditable lines, so it moves between
+ * the two accounts and leaves the result alone. It leaves 1137 whole even with
+ * a proportion, because the close draft takes the share not credited out of 1130.
  */
-export function settlementLines(settlement: IvaSettlement): SettlementLine[] {
+export function settlementLines(settlement: IvaSettlement, parked: Decimal.Value = 0): SettlementLine[] {
   const net = new Map<SettlementRole, Decimal>();
   const add = (role: SettlementRole, amount: Decimal.Value): void => {
     net.set(role, (net.get(role) ?? new Decimal(0)).plus(amount));
@@ -100,6 +109,9 @@ export function settlementLines(settlement: IvaSettlement): SettlementLine[] {
     if (line.sign === 0) continue;
     add(roleOfLine(line.key), new Decimal(line.cents).times(line.sign));
   }
+  const fromParked = new Decimal(parked).toDecimalPlaces(2);
+  add('iva_acreditable', fromParked);
+  add(PARKED_WITHHELD_VAT_ROLE, fromParked.negated());
   const result = new Decimal(settlement.resultCents);
   if (result.isPositive()) add('iva_por_pagar', result.negated());
   else add('iva_a_favor', result.negated());
@@ -138,6 +150,7 @@ const refuse = (key: Refusal, params: Record<string, string | number> = {}): nev
 const ROLE_DESCRIPTION: Record<SettlementRole, string> = {
   iva_trasladado: 'IVA charged of the month',
   iva_acreditable: 'IVA credited in the month',
+  [PARKED_WITHHELD_VAT_ROLE]: 'IVA withheld to vendors and remitted, credited in the month',
   iva_retenido_a_favor: 'IVA customers withheld in the month',
   iva_a_favor: 'IVA balance in favour',
   iva_por_pagar: 'IVA payable of the month',
@@ -165,7 +178,7 @@ export async function planIvaSettlement(scope: Scope, month: string, client?: pg
     const [year, mm] = month.split('-').map(Number);
     const paper = await buildIvaWorkpaper({ ...scope, year, month: mm, client: c });
     if (!paper.settlement) return refuse('blocked', { month, codes: paper.blockedBy.join(', ') });
-    const lines = settlementLines(paper.settlement);
+    const lines = settlementLines(paper.settlement, paper.parkedVatSettled);
     if (lines.length === 0) return refuse('nothing_to_settle', { month });
 
     const entryDate = await readTaxSettlementEntryDate(scope, c);

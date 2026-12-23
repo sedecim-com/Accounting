@@ -233,6 +233,7 @@ describe('the locality baseline', () => {
       // MNE-001-1000: it only writes the database, and --yes answers its confirmation.
       'vendor-credit unapply': local({ remote: 'server' }),
       // MNE-001-1220: it only writes the database, and --yes answers its confirmation.
+      'credit-note unapply': local({ remote: 'server' }),
       'credit-note void': local({ remote: 'server' }),
       // MNE-001-1204 (#1464): they read and write the database only.
       'inventory item create': local({ remote: 'server' }),
@@ -273,6 +274,9 @@ describe('the locality baseline', () => {
       // MNE-001-943 · they write the database only; --yes answers the confirmation of the second.
       'ptu run': local({ remote: 'server', file_outputs: ['output'] }),
       'ptu void': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-969 · the key file and the encrypted folder are this machine's; --yes answers the confirmation.
+      'vault key create': local({ file_outputs: ['output'] }),
+      'vault key rotate': local({ file_inputs: ['newKeyFile'] }),
       'web start': local({ file_outputs: ['output'], long_running: true }),
       // MNE-001-888 · they write a draft and its audit row to the database only.
       'prepaid cancel': local({ remote: 'server', file_outputs: ['output'] }),
@@ -281,6 +285,8 @@ describe('the locality baseline', () => {
       'statement equity show': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-874 · it reads the database only.
       'tie-out check': local({ remote: 'server', file_outputs: ['output'] }),
+      // #1321 · it reads the database only.
+      'obligation list': local({ remote: 'server', file_outputs: ['output'] }),
     });
   });
 });

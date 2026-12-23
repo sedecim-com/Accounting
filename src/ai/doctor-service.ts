@@ -10,6 +10,10 @@ import { sqlFiscalJurisdiction, sqlKeepsMexicanBooks } from '../services/jurisdi
 import { LEGAL_PARAMETER_READERS } from '../services/jurisdiction/legal-parameter-readers.js';
 import { isLegalFigure } from '../services/jurisdiction/legal-parameters.js';
 import { toCalendarDate } from '../utils/calendar-date.js';
+import { LocalFileVault, SecretVaultError, getVault, vaultBackendName } from '../services/vault/index.js';
+import { VaultKeyError, readKeyFile } from '../services/vault/key-file.js';
+import { locateSecret, type SecretLocation } from '../services/vault/local-file.js';
+import { KEY_REFUSAL_KEYS } from '../services/vault/refusal-keys.js';
 import { xmllintVersion } from '../services/sat/anexo24/official-xsd.js';
 import {
   censusWithholdingLayout,
@@ -18,6 +22,7 @@ import {
 } from '../services/accounting/withholding-accounts.js';
 import { RECEIVED_IEPS_CREDITABLE_ROLE, RECEIVED_IEPS_PENDING_ROLE } from '../services/accounting/ieps-roles.js';
 import { getPolicy } from '../services/policy/policy-service.js';
+import { censusRiskPremiumOfNextPeriod, riskPremiumCommand } from '../services/payroll/mx/risk-premium-of-next-period.js';
 import { config } from '../config/index.js';
 import { isLocalHost, defaultSslMode } from '../database/ssl.js';
 import { DB_PROVIDERS } from '../database/providers.js';
@@ -31,7 +36,7 @@ import {
   detectStrandedMemory,
   digestCoverage,
 } from './memory-service.js';
-import { t } from '../i18n/index.js';
+import { t, type TranslationKey } from '../i18n/index.js';
 
 // ============================================================
 // DOCTOR — health diagnostics
@@ -101,6 +106,7 @@ export const CHECK_IDENTITIES = {
   accountRoles: { id: 'account-roles-seeded', get name(): string { return t('doctor.check.account_roles_seeded'); } },
   withholdingAccounts: { id: 'withholding-roles-follow-layout', get name(): string { return t('doctor.check.withholding_roles_follow_layout'); } },
   receivedIepsRoles: { id: 'creditable-ieps-can-post', get name(): string { return t('doctor.check.creditable_ieps_can_post'); } },
+  riskPremium: { id: 'risk-premium-of-next-pay-period', get name(): string { return t('doctor.check.risk_premium_of_next_pay_period'); } },
   cliConsistency: { id: 'cli-surface-baseline', get name(): string { return t('doctor.check.cli_surface_baseline'); } },
   connectionTransport: { id: 'database-transport-security', get name(): string { return t('doctor.check.database_transport_security'); } },
   tenantIsolation: { id: 'rls-enforced-on-connection', get name(): string { return t('doctor.check.rls_enforced_on_connection'); } },
@@ -108,6 +114,7 @@ export const CHECK_IDENTITIES = {
   credentials: { id: 'fiscal-credential-expiry', get name(): string { return t('doctor.check.fiscal_credential_expiry'); } },
   modelProvider: { id: 'default-provider-usable', get name(): string { return t('doctor.check.default_provider_usable'); } },
   encryptionKey: { id: 'encryption-key-strength', get name(): string { return t('doctor.check.encryption_key_strength'); } },
+  vaultBackend: { id: 'vault-backend-usable', get name(): string { return t('doctor.check.vault_backend_usable'); } },
   retiredContalinkKey: { id: 'global-contalink-key-unread', get name(): string { return t('doctor.check.global_contalink_key_unread'); } },
   orphanedCapability: { id: 'unreachable-capability', get name(): string { return t('doctor.check.unreachable_capability'); } },
   ledgerIntegrity: { id: 'balances-match-posted-lines', get name(): string { return t('doctor.check.balances_match_posted_lines'); } },
@@ -155,6 +162,7 @@ export async function runDoctor(deps: DoctorDeps = {}): Promise<DoctorReport> {
     checks.push(await checkAccountRoles());
     checks.push(await checkWithholdingAccounts());
     checks.push(await checkReceivedIepsRoles());
+    checks.push(await checkRiskPremiumOfNextPeriod(toCalendarDate(deps.now ?? new Date())));
     checks.push(...(await checkLookupTables()));
     checks.push(await checkLegalParametersInForce(toCalendarDate(deps.now ?? new Date())));
     checks.push(checkOrphanedCapability(deps));
@@ -180,6 +188,7 @@ export async function runDoctor(deps: DoctorDeps = {}): Promise<DoctorReport> {
   }
   checks.push(checkModelProvider(deps.cwd));
   checks.push(checkEncryptionKey());
+  checks.push(await checkVaultBackend(checks[0].level !== 'fail'));
   checks.push(checkRetiredContalinkKey());
   checks.push(checkXsdValidator());
 
@@ -451,6 +460,38 @@ export async function checkReceivedIepsRoles(scope: { tenantId?: string } = {}):
       seed: 'mnemosine account role seed --entity <entity>',
       set: `mnemosine account role set ${RECEIVED_IEPS_PENDING_ROLE} <account> --entity <entity>`,
     }),
+  };
+}
+
+/**
+ * MNE-001-1042 (#1076): the Mexican entities with workers whose next pay run
+ * would be refused because a day of its period has no work-risk premium of
+ * the employer registration. A warning: the books are right, and what stops
+ * is a run nobody has asked for yet. Every entity is named, with its command.
+ *
+ * @param today 'YYYY-MM-DD', the calendar date where doctor runs.
+ */
+export async function checkRiskPremiumOfNextPeriod(today: string, scope: { tenantId?: string } = {}): Promise<CheckResult> {
+  const { entities, missing } = await censusRiskPremiumOfNextPeriod(scope, today);
+  if (missing.length === 0) {
+    return {
+      ...CHECK_IDENTITIES.riskPremium,
+      level: 'ok',
+      detail: entities === 0 ? t('doctor.risk_premium.no_workers') : t('doctor.risk_premium.ok', { count: entities }),
+    };
+  }
+  return {
+    ...CHECK_IDENTITIES.riskPremium,
+    level: 'warn',
+    detail: t('doctor.risk_premium.missing', {
+      count: missing.length,
+      list: missing
+        .map((m) => m.registration === null
+          ? t('doctor.risk_premium.entity_unregistered', { entity: m.entityName, date: m.missingOn })
+          : t('doctor.risk_premium.entity', { entity: m.entityName, registration: m.registration, date: m.missingOn }))
+        .join(' · '),
+    }),
+    fix: missing.map(riskPremiumCommand).join(' · '),
   };
 }
 
@@ -1127,6 +1168,145 @@ export function checkEncryptionKey(): CheckResult {
   return { ...CHECK_IDENTITIES.encryptionKey, level: 'ok', detail: t('doctor.encryption_key.ok') };
 }
 
+const VAULT_CHOICE_COMMAND = 'mnemosine vault key create --output <file>';
+
+/**
+ * The vault that keeps the stored credentials (MNE-001-969): the backend in
+ * force, its key id, each refusal, and the active credentials the vault cannot
+ * find, which is what a restore of another date leaves behind. It decrypts
+ * nothing: it reads the key file, and the header of each secret file.
+ */
+export async function checkVaultBackend(databaseUp: boolean): Promise<CheckResult> {
+  const identity = CHECK_IDENTITIES.vaultBackend;
+  const fail = (detail: string, fix: string): CheckResult => ({ ...identity, level: 'fail', detail, fix });
+  const choose = t('doctor.vault.choose_fix', { command: VAULT_CHOICE_COMMAND });
+  const backend = vaultBackendName();
+  let summary: string;
+  let locate: ((ref: VaultReference) => SecretLocation) | undefined;
+
+  switch (backend) {
+    case '':
+      return fail(t('doctor.vault.none'), choose);
+    case 'local-dev':
+      if (process.env.NODE_ENV === 'production') return fail(t('doctor.vault.dev_in_production'), choose);
+      // NOTE: its healthCheck() is not called, because it creates the key when there is none.
+      summary = t('doctor.vault.ok_dev');
+      break;
+    case 'local-file': {
+      const { VAULT_DIR: dir, VAULT_KEY_FILE: keyFile } = process.env;
+      if (!dir || !keyFile) {
+        return fail(t('doctor.vault.unset', { backend, variable: dir ? 'VAULT_KEY_FILE' : 'VAULT_DIR' }), choose);
+      }
+      let keyId: string;
+      try {
+        const key = readKeyFile({ keyFile, dataDir: dir });
+        keyId = key.keyId;
+        key.wipe();
+      } catch (err) {
+        if (!(err instanceof VaultKeyError)) throw err;
+        const reason = t(KEY_REFUSAL_KEYS[err.reason], { file: keyFile });
+        return fail(t('doctor.vault.refused', { reason }), t('doctor.vault.refused_fix'));
+      }
+      const health = await new LocalFileVault({ dir, keyFile }).healthCheck();
+      if (!health.healthy) return fail(t('doctor.vault.unusable', { backend, detail: health.detail ?? '' }), choose);
+      summary = t('doctor.vault.ok_key', { backend, id: keyId });
+      locate = (r) => locateSecret(dir, { ref: r.vault_ref, backend, version: r.vault_version ?? undefined }, keyId);
+      break;
+    }
+    case 'aws-secrets-manager': {
+      if (!process.env.AWS_REGION) return fail(t('doctor.vault.unset', { backend, variable: 'AWS_REGION' }), choose);
+      let health: { healthy: boolean; detail?: string };
+      try {
+        health = await getVault().healthCheck();
+      } catch (err) {
+        if (!(err instanceof SecretVaultError)) throw err;
+        health = { healthy: false, detail: err.message };
+      }
+      if (!health.healthy) return fail(t('doctor.vault.unusable', { backend, detail: health.detail ?? '' }), choose);
+      summary = `${backend}, ${health.detail ?? ''}`;
+      break;
+    }
+    default:
+      return fail(t('doctor.vault.unknown', { backend }), choose);
+  }
+
+  if (!databaseUp) return { ...identity, level: 'ok', detail: summary };
+
+  const { rows, blind } = await activeVaultReferences();
+  const lost = new Map<TranslationKey, string[]>();
+  for (const row of rows) {
+    const finding = row.vault_backend === backend ? (locate?.(row) ?? 'found') : 'other-backend';
+    if (finding === 'found') continue;
+    const key = VAULT_FINDING_KEYS[finding];
+    lost.set(key, [...(lost.get(key) ?? []), row.vault_ref]);
+  }
+  if (lost.size > 0) {
+    const list = [...lost].map(([key, names]) =>
+      t(key, { count: names.length, names: names.slice(0, 3).join(', ') + (names.length > 3 ? '…' : '') })
+    );
+    const count = [...lost.values()].reduce((n, names) => n + names.length, 0);
+    return fail(
+      t('doctor.vault.refs_lost', { summary, count, total: rows.length, list: list.join('; ') }),
+      t('doctor.vault.refs_lost_fix')
+    );
+  }
+  if (blind > 0) {
+    return {
+      ...identity,
+      level: 'warn',
+      detail: t('doctor.vault.refs_blind', { summary, count: blind }),
+      fix: t('doctor.vault.refs_blind_fix'),
+    };
+  }
+  const found = locate ? 'doctor.vault.refs_ok' : 'doctor.vault.refs_not_looked_up';
+  return { ...identity, level: 'ok', detail: t(found, { summary, count: rows.length }) };
+}
+
+interface VaultReference {
+  vault_backend: string;
+  vault_ref: string;
+  vault_version: string | null;
+}
+
+const VAULT_FINDING_KEYS: Readonly<Record<Exclude<SecretLocation, 'found'> | 'other-backend', TranslationKey>> = {
+  missing: 'doctor.vault.ref.missing',
+  unreadable: 'doctor.vault.ref.unreadable',
+  'other-key': 'doctor.vault.ref.other_key',
+  'other-version': 'doctor.vault.ref.other_version',
+  'other-backend': 'doctor.vault.ref.other_backend',
+};
+
+/**
+ * The active rows of the two tables that keep a vault reference, read tenant
+ * by tenant, as the statement check above does: without a context RLS answers
+ * zero rows, and zero would read as «nothing is missing». A tenant that could
+ * not be read is counted, never taken as clean.
+ */
+async function activeVaultReferences(): Promise<{ rows: VaultReference[]; blind: number }> {
+  const tenants = await query<{ id: string }>('SELECT id FROM tenants ORDER BY created_at');
+  const rows: VaultReference[] = [];
+  let blind = 0;
+  for (const tenant of tenants.rows) {
+    try {
+      const r = await withTenant(tenant.id, () =>
+        query<VaultReference>(
+          `SELECT vault_backend, vault_ref, vault_version FROM fiscal_credentials
+            WHERE tenant_id = $1 AND status = 'active'
+           UNION ALL
+           SELECT vault_backend, vault_ref, vault_version FROM external_system_credentials
+            WHERE tenant_id = $1 AND status = 'active'`,
+          [tenant.id]
+        )
+      );
+      rows.push(...r.rows);
+    } catch {
+      blind++;
+    }
+  }
+  // Sorted here and not in the SQL: the names are printed, and a collation varies by server.
+  rows.sort((a, b) => (a.vault_ref < b.vault_ref ? -1 : a.vault_ref > b.vault_ref ? 1 : 0));
+  return { rows, blind };
+}
 
 // ============================================================
 // CAPACIDAD HUÉRFANA
